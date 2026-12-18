@@ -8,7 +8,7 @@ import { DIRECT_TOKEN_HEADER, ensureDirectToken } from "./direct-token.js";
 import { healthShapeProblems } from "@wolfpack/protocol/testing";
 import { WorkerdServer, isLoopbackPeer } from "./proxy.js";
 import { staticRegistry } from "../adapters/registry.js";
-import { Supervisor } from "../supervisor.js";
+import { Supervisor } from "../services/supervisor.js";
 import { FAKE_COMMAND, makeWolves } from "../testing/helpers.js";
 
 let root = "";

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createHubServer, createTokenStore, type HubServer } from "@wolfpack/hubd";
 import { Outbox, flushOutbox, httpOutboxSender } from "./outbox.js";
 import { readWorkCopy, syncWorkCopy } from "./work-copy.js";
-import { packSeeder } from "../../hubd/src/testing/pack-seed.js";
+import { packSeeder } from "../../../hubd/src/testing/pack-seed.js";
 
 const temps: string[] = [];
 const hubs: HubServer[] = [];

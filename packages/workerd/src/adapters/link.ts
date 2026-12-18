@@ -10,7 +10,7 @@ import WebSocket from "ws";
 import { machineName } from "@wolfpack/protocol/health-lag";
 import { LINK_PATH, LINK_PROTOCOL_VERSION, encodeLinkFrame, parseLinkFrame, type LinkFrame, type LinkReceipt, type LinkWelcome, type LinkWolf } from "@wolfpack/protocol";
 import type { CommandKind, ContributionQueuedBody, LinkCmd, LinkCmdResult, ReportedInstance } from "@wolfpack/protocol";
-import type { Outbox } from "../outbox.js";
+import type { Outbox } from "../services/outbox.js";
 
 export type LinkState = "idle" | "connecting" | "online" | "backoff" | "incompatible" | "unauthorized" | "replaced" | "stopped";
 /** What the hub was told about a wolf (domains and color): a change in either is re-sent after a handshake race. */

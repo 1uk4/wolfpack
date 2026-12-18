@@ -23,7 +23,7 @@ vi.mock("node:fs", async (orig) => {
 });
 
 import { KbSync } from "./kb-sync.js";
-import { badGroupReadValue, envKbMirror, groupReadConflict } from "./run.js";
+import { badGroupReadValue, envKbMirror, groupReadConflict } from "../core/run.js";
 
 const hashOf = (t: string) => "sha256:" + createHash("sha256").update(t, "utf-8").digest("hex");
 const FILES = ["entries/kb-p-aaaaaaa.md", "versions/kb-p-aaaaaaa/2026-01-01.md", "_registry.md", "_digest.json", "INDEX.md"];

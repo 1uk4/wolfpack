@@ -5,8 +5,8 @@
  */
 import { execFile } from "node:child_process";
 import { open } from "node:fs/promises";
-import type { MacUpdate } from "../mac-update.js";
-import { readSubscriptionFile, writeSubscriptionFile, type SubscriptionResult } from "../subscription.js";
+import type { MacUpdate } from "../services/mac-update.js";
+import { readSubscriptionFile, writeSubscriptionFile, type SubscriptionResult } from "../services/subscription.js";
 import {
   COMMAND_LOGS_MAX_BYTES,
   UPDATE_COMPONENTS,

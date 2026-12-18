@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { sandboxPaths, takeSnapshot } from "@wolfpack/engine";
 import { runWorkerd, type RunningWorkerd } from "./run.js";
-import { FAKE_COMMAND } from "./testing/helpers.js";
+import { FAKE_COMMAND } from "../testing/helpers.js";
 
 const cleanup: Array<() => Promise<void> | void> = [];
 afterEach(async () => {

@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createHubServer, createTokenStore, type HubServer } from "@wolfpack/hubd";
 import { runWorkerd } from "./run.js";
-import { FAKE_COMMAND, makeWolves, until } from "./testing/helpers.js";
+import { FAKE_COMMAND, makeWolves, until } from "../testing/helpers.js";
 
 const temps: string[] = [];
 const closers: Array<() => Promise<void> | void> = [];

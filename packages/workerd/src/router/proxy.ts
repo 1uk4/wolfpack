@@ -7,7 +7,7 @@ import { getJson, socketOf } from "../adapters/socket.js";
 import { DIRECT_TOKEN_HEADER, directTokenMatches } from "./direct-token.js";
 import { verifySignedToken } from "@wolfpack/protocol/signed-token";
 import { DEVICE_WRITE_ROUTES, signedScopeAllows, wolfScopeOf, type CachedSigningKey } from "./signed-auth.js";
-import { readKbDirect, type KbDirectOptions } from "../kb-direct.js";
+import { readKbDirect, type KbDirectOptions } from "../services/kb-direct.js";
 import { parseTokenScope, type TokenClaims } from "@wolfpack/protocol";
 
 export interface WorkerdServerOptions {

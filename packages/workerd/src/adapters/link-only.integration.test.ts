@@ -3,8 +3,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { parseServeArgs } from "../cli-args.js";
-import { runWorkerd } from "../run.js";
+import { parseServeArgs } from "../core/cli-args.js";
+import { runWorkerd } from "../core/run.js";
 import { startLinkRig, type LinkRig } from "../testing/link-rig.js";
 
 const cleanup: Array<() => Promise<void> | void> = [];

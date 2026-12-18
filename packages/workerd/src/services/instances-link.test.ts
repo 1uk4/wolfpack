@@ -2,8 +2,8 @@
 import { afterEach, expect, it } from "vitest";
 import { WebSocketServer } from "ws";
 import { LINK_PROTOCOL_VERSION, type ReportedInstance } from "@wolfpack/protocol";
-import { HubLink } from "./adapters/link.js";
-import { until } from "./testing/helpers.js";
+import { HubLink } from "../adapters/link.js";
+import { until } from "../testing/helpers.js";
 
 const cleanup: Array<() => Promise<void> | void> = [];
 afterEach(async () => {

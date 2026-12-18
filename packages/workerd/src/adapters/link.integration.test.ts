@@ -6,7 +6,7 @@ import WebSocket, { WebSocketServer } from "ws";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HubLink, linkBackoff } from "./link.js";
 import { insecureHubWarning, loadHubConfig, pairWithHub } from "./hub-config.js";
-import { startWakeMonitor } from "../wake.js";
+import { startWakeMonitor } from "../services/wake.js";
 import { makeWolves, until } from "../testing/helpers.js";
 import { startLinkRig, type LinkRig } from "../testing/link-rig.js";
 import { packSeeder } from "../../../hubd/src/testing/pack-seed.js";

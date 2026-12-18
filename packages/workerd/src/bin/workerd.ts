@@ -3,9 +3,9 @@
  * workerd --wolves <dir> --port N [--only name]...
  * Supervises one wolfd per wolf under <dir> and serves the /v1 protocol for all of them on one port.
  */
-import { parseServeArgs } from "../cli-args.js";
+import { parseServeArgs } from "../core/cli-args.js";
 import { pairWithHub } from "../adapters/hub-config.js";
-import { runWorkerd } from "../run.js";
+import { runWorkerd } from "../core/run.js";
 
 const USAGE = "usage: workerd pair <hub-url> <code>\n       workerd [--wolves <dir>] [--port N] [--host H] [--only name]... [--wolfd <command>] [--wolfd-transport socket|tcp]\n       workerd --link-only --announce <wolf>... [--host 127.0.0.1] [--port N]   (hub link + KB sync only; spawns no wolfd)\n       key store: --key-file <path> (or WORKERD_KEY_FILE); one-time copy of existing keys: --migrate-keys [--migrate-wolf-env-file F]... [--migrate-env-file F]... [--migrate-auth-json F] (or WORKERD_MIGRATE_KEYS=1)";
 

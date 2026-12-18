@@ -2,9 +2,9 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { WorkerdServer } from "./router/proxy.js";
+import { WorkerdServer } from "../router/proxy.js";
 import { Supervisor, backoffDelay, defaultWolfdCommand } from "./supervisor.js";
-import { FAKE_COMMAND, FAKE_WOLF, makeWolves, until } from "./testing/helpers.js";
+import { FAKE_COMMAND, FAKE_WOLF, makeWolves, until } from "../testing/helpers.js";
 
 let sup: Supervisor | undefined;
 let root = "";
@@ -219,7 +219,7 @@ describe("Supervisor (socket transport, fake wolf)", { timeout: 20_000 }, () => 
 });
 
 describe("Supervisor (real wolfd bin)", () => {
-  const bin = new URL("../../harness/dist/bin/wolfd.js", import.meta.url).pathname;
+  const bin = new URL("../../../harness/dist/bin/wolfd.js", import.meta.url).pathname;
   it.skipIf(!existsSync(bin))("default command resolves the harness bin without PATH", () => {
     const [node, entry] = defaultWolfdCommand();
     expect(node).toBe(process.execPath);

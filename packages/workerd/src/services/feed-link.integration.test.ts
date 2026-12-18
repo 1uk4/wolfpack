@@ -11,7 +11,7 @@ import { ContributionQueuedBodySchema } from "@wolfpack/protocol";
 import { feedContributions, feedDisabledReason, feedId } from "./feed.js";
 import { OutboxError } from "./outbox.js";
 import { Outbox } from "./outbox.js";
-import { startLinkRig, type LinkRig } from "./testing/link-rig.js";
+import { startLinkRig, type LinkRig } from "../testing/link-rig.js";
 
 const cleanup: Array<() => Promise<void> | void> = [];
 afterEach(async () => {

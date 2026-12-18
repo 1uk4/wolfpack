@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveKbOps } from "./run.js";
+import { resolveKbOps } from "../core/run.js";
 
 describe("workerd kb ops location", () => {
   const HOME = "/h";

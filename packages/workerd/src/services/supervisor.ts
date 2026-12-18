@@ -4,11 +4,11 @@ import { createRequire } from "node:module";
 import { hostname } from "node:os";
 import { basename, dirname, join } from "node:path";
 import type { WolfConfig } from "@wolfpack/engine";
-import { UNIX_PREFIX, getJson, postJson, probeSocket } from "./adapters/socket.js";
+import { UNIX_PREFIX, getJson, postJson, probeSocket } from "../adapters/socket.js";
 import { readKeyFileEnv } from "./key-store.js";
-import { wolfTransport } from "./adapters/wolf-transport.js";
-import type { WolfEntry, WolfRegistry } from "./adapters/registry.js";
-import { applyPack, type ApplyOptions, type ApplyReport } from "./pack/apply.js";
+import { wolfTransport } from "../adapters/wolf-transport.js";
+import type { WolfEntry, WolfRegistry } from "../adapters/registry.js";
+import { applyPack, type ApplyOptions, type ApplyReport } from "../pack/apply.js";
 
 export type ChildState = "starting" | "online" | "restarting" | "failed" | "stopped";
 

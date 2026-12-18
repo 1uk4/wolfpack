@@ -7,7 +7,7 @@
 import { createV1Client } from "@wolfpack/client";
 import { observationIds } from "@wolfpack/memory";
 import { WORK_OBSERVATIONS_POST_MAX } from "@wolfpack/protocol";
-import { readPool } from "../memory/consolidation.js";
+import { readPool } from "@wolfpack/memory/consolidation";
 import type { HubEventsTarget } from "./hub-approvals.js";
 
 export async function flushWorkObservations(o: { den: string; workId: string; wolf: string; target: HubEventsTarget }): Promise<{ pushed: number; pending: number }> {

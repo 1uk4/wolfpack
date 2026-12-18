@@ -71,12 +71,12 @@ describe("wolfd /prompts", () => {
 
   it("answers 400 invalid_request with the missing and unknown placeholders for a memory prompt edit", async () => {
     const { url } = await boot();
-    const got = await (await send(`${url}/memory.consolidate-legacy-user`, "GET")).json();
+    const got = await (await send(`${url}/memory.consolidate-user`, "GET")).json();
     expect(got).toMatchObject({ group: "memory", editable: true, source: "default" });
-    const res = await send(`${url}/memory.consolidate-legacy-user`, "PUT", { text: "{{obsLines}} {{nope}}" }, { "If-Match": got.etag });
+    const res = await send(`${url}/memory.consolidate-user`, "PUT", { text: "{{obsLines}} {{existingSection}} {{nope}}" }, { "If-Match": got.etag });
     expect(res.status).toBe(400);
-    expect(await res.json()).toMatchObject({ code: "invalid_request", details: { kind: "placeholder", missing: ["existingSection"], unknown: ["nope"] } });
-    expect((await (await send(`${url}/memory.consolidate-legacy-user`, "GET")).json()).source).toBe("default");
+    expect(await res.json()).toMatchObject({ code: "invalid_request", details: { kind: "placeholder", missing: ["journeyBlock"], unknown: ["nope"] } });
+    expect((await (await send(`${url}/memory.consolidate-user`, "GET")).json()).source).toBe("default");
   });
 
   it("answers 412 precondition_failed for a stale etag and keeps the current text", async () => {

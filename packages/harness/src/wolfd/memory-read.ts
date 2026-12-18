@@ -12,7 +12,7 @@ import type { KbWorkSource } from "@wolfpack/kb/graph";
 import { isV1Error } from "@wolfpack/client";
 import { HttpError } from "./http-error.js";
 import { workHub } from "./work-hub.js";
-import { DURABLE_SESSION_ID, getPoolStats, readPool } from "../memory/consolidation.js";
+import { DURABLE_SESSION_ID, getPoolStats, readPool } from "@wolfpack/memory/consolidation";
 
 /** What wolfd knows of this wolf's memory configuration (wolf.yaml, after the sandbox redirect). */
 export interface MemoryReadConfig {

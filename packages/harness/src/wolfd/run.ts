@@ -60,7 +60,7 @@ import type { SweepManager, SweepWorkerConfig } from "../sweep-worker.js";
 import type { KbRoots } from "@wolfpack/kb/shared";
 import { patchProcessEnv, startSandbox, type RunningSandbox, type StartWorkServer } from "./sandbox.js";
 import { hubEventsTargetFrom } from "./hub-approvals.js";
-import { wolfToken } from "./work-hub.js";
+import { wolfToken } from "@wolfpack/client/node";
 import { ActivityPublisher } from "./activity-publisher.js";
 import { hubKbFromEnv, startHubKb, type RunningHubKb } from "./hub-kb.js";
 import { prepareSocketPath } from "./socket.js";

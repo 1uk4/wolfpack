@@ -3,7 +3,7 @@
  * and /wolf:promote). Hosts (the wolfd interval timer, task 10's routes) look them up by den
  * (memoryActionsFor), as they do the conversation reader. Lives in the harness so the host can reach it.
  */
-import type { ConsolidationResult } from "./consolidation.js";
+import type { ConsolidationResult } from "@wolfpack/memory/consolidation";
 import type { ConsolidateResult } from "@wolfpack/memory";
 
 export interface PromoteOutcome {

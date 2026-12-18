@@ -16,7 +16,7 @@ import { fauxAssistantMessage } from "../../packages/harness/src/wolfd/testing/s
 import { parkExtension, startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/testing/test-wolf.js";
 import createMemoryExtension from "./unified.js";
 import createDurableMemory from "./durable.js";
-import { consolidatePool } from "../../packages/harness/src/memory/consolidation.js";
+import { consolidatePool } from "@wolfpack/memory/consolidation";
 import { writeFocusOfConversation } from "./conversation-binding.js";
 
 const dirs: string[] = [];

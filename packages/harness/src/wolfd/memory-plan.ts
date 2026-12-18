@@ -11,8 +11,8 @@ import { buildDomainContext, indexLine, readConsolidateState, readTopics, refuse
 import { PageQuerySchema, type MemoryPlan } from "@wolfpack/protocol";
 import { join } from "node:path";
 import { memoryActionsFor } from "../memory/actions.js";
-import { buildConsolidationPrompt, markerScope } from "../memory/consolidation-prompt.js";
-import { durableSessionTopics, overflowAbove, readPool, type PoolObservation } from "../memory/consolidation.js";
+import { buildConsolidationPrompt, markerScope } from "@wolfpack/memory/consolidation";
+import { durableSessionTopics, overflowAbove, readPool, type PoolObservation } from "@wolfpack/memory/consolidation";
 import { costOf } from "../memory/plan-cost.js";
 import { priceOverrideFromEnv } from "./usage-ingest.js";
 import { HttpError } from "./http-error.js";

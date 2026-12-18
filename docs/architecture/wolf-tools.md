@@ -67,7 +67,7 @@ Every bind and unbind (task_bind, creating with bind, move, ship, a graduation r
 
 ## The wolf token
 
-`wolfToken(env)` (`packages/harness/src/wolfd/work-hub.ts`) picks the Bearer token, never from `wolf.yaml` or argv. First hit wins:
+`wolfToken(env)` (`packages/client/src/wolf-identity.ts`) picks the Bearer token, never from `wolf.yaml` or argv. First hit wins:
 
 1. `WORK_ENDPOINT` and `WORK_TOKEN` both set: that explicit pair (a sandboxed wolf's local Work server must not receive the host's credential). `perWolf` is false.
 2. The per-wolf credential: `$CREDENTIALS_DIRECTORY/wolfpack-token`, then the file named by `WOLFPACK_TOKEN_FILE`. `perWolf` is true.

@@ -18,7 +18,7 @@ export const MEMORY_MAP: SystemMap = {
   ],
   modelCalls: [
     { id: "observe", label: "Observe a turn", step: "classify", tier: "fast", promptIds: ["pipeline.observer", "pipeline.observer-user"], row: 0, codeRef: "packages/memory/src/observer/observe.ts:50" },
-    { id: "consolidate", label: "Consolidate pool into den topics", step: "consolidate", tier: "smart", promptIds: ["memory.consolidate-system", "memory.consolidate-user", "memory.consolidate-legacy-user", "pipeline.pack-digest"], row: 1, codeRef: "packages/memory/src/consolidation/consolidation.ts:101" },
+    { id: "consolidate", label: "Consolidate pool into den topics", step: "consolidate", tier: "smart", promptIds: ["memory.consolidate-system", "memory.consolidate-user", "pipeline.pack-digest"], row: 1, codeRef: "packages/memory/src/consolidation/consolidation.ts:101" },
     { id: "distill", label: "Distill a topic into a KB contribution", step: "distill", tier: "smart", promptIds: ["pipeline.distill", "pipeline.distill-graduation", "pipeline.distill-graduation-standing"], row: 2, codeRef: "packages/memory/src/den/distill.ts:231" },
   ],
   codeSteps: [

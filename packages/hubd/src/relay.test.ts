@@ -37,12 +37,13 @@ function setup(hostBuffered?: number) {
   const get = async (path: string, paused: boolean) => {
     const port = await listening;
     let bytes = 0;
+    let body = "";
     let state: "open" | "end" | "error" = "open";
     let resp: import("node:http").IncomingMessage | undefined;
     const q = request({ hostname: "127.0.0.1", port, path }, (x) => {
       resp = x;
       if (paused) x.pause();
-      x.on("data", (b) => (bytes += b.length));
+      x.on("data", (b) => { bytes += b.length; body += b; });
       x.on("end", () => (state = "end"));
       x.on("error", () => (state = "error"));
       x.on("aborted", () => (state = "error"));
@@ -50,7 +51,7 @@ function setup(hostBuffered?: number) {
     });
     q.on("error", () => (state = "error"));
     q.end();
-    return { read: () => resp?.resume(), pause: () => resp?.pause(), state: () => state, bytes: () => bytes };
+    return { answer: () => new Promise<{ status: number; json: any }>((r) => { const w = setInterval(() => { if (state === "end" && resp) { clearInterval(w); r({ status: resp.statusCode ?? 0, json: JSON.parse(body) }); } }, 5); }), read: () => resp?.resume(), pause: () => resp?.pause(), state: () => state, bytes: () => bytes };
   };
   return { relay, sent, responses, idOf, chunk, head, get };
 }
@@ -112,5 +113,39 @@ describe("hub relay flow control", () => {
     await sleep(100);
     expect(fast.state()).toBe("end");
     expect(fast.bytes()).toBe(40 * 128 * 1024);
+  });
+});
+
+describe("hub relay of a worker's error answer", () => {
+  /** The answer the client gets when the worker replies `body` with `status`. */
+  async function answer(status: number, body: unknown): Promise<{ status: number; json: any }> {
+    const t = setup();
+    const c = await t.get("/e", false);
+    const id = await t.idOf("/e");
+    t.relay.onFrame("h", 1, { t: "res", id, status, headers: { "content-type": "application/json" } });
+    t.relay.onFrame("h", 1, { t: "chunk", id, seq: 0, enc: "b64", data: Buffer.from(JSON.stringify(body)).toString("base64") });
+    t.relay.onFrame("h", 1, { t: "end", id });
+    return await c.answer();
+  }
+
+  it("keeps the code, message and details of a flat wolfd-style body (older workers still send it)", async () => {
+    expect(await answer(409, { code: "thread_closed", message: "closed", retryable: false, details: { thread: "t1" } })).toMatchObject({ json: { error: { code: "thread_closed", message: "closed", details: { thread: "t1" } } } });
+    for (const code of ["not_ready", "preview_stale", "kb_unavailable", "knowledge_disabled", "busy"]) {
+      const r = await answer(409, { code, message: "m", retryable: false });
+      expect(r.json.error.code).toBe(code);
+      expect(r.json.error.message).toBe("m");
+    }
+  });
+
+  it("maps the flat legacy codes to their v1 code with the reason in details", async () => {
+    expect((await answer(409, { code: "memory_busy", message: "m", details: { a: "1" } })).json.error).toMatchObject({ code: "busy", details: { a: "1", reason: "memory_busy" } });
+    expect((await answer(409, { code: "thread_running", message: "m" })).json.error).toMatchObject({ code: "busy", details: { reason: "thread_running" } });
+    expect((await answer(403, { code: "request_forbidden", message: "m" })).json.error).toMatchObject({ code: "forbidden", details: { reason: "request_forbidden" } });
+    expect((await answer(401, { code: "unauthorized", message: "m" })).json.error.code).toBe("unauthenticated");
+  });
+
+  it("still takes the envelope, and a 503 engine_error is machine_offline", async () => {
+    expect((await answer(409, { error: { code: "busy", message: "m", details: { x: "1" } } })).json.error).toMatchObject({ code: "busy", message: "m", details: { x: "1" } });
+    expect((await answer(503, { code: "engine_error", message: "down" })).json.error.code).toBe("machine_offline");
   });
 });

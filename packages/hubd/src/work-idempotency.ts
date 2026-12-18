@@ -10,7 +10,7 @@
  * the same key with a different hash is a 422 `idempotency_mismatch` (the key was reused for another request).
  * ON DISK the hash is the field `bodyHash` (F1c's name); older lines call it `h` and still load.
  * HASH-LESS LINES: a line with neither `bodyHash` nor `h` (written before 2026-11-08, long past the keep window) is skipped on load
- * and counted in a debug log. The file is rewritten once at load when any line was skipped or read from `h`.
+ * and counted in a log line. An expired line (older than the keep window) is dropped on load too. The file is rewritten once at load when any line was dropped, normalised or read from `h`.
  * The hash covers method + route pathname + canonical body. NOT the query string and NOT If-Match: If-Match is checked against current
  * state when the write executes, so a resend with another If-Match is still the same request.
  * KEY SCOPE: callers pass JSON.stringify([actor kind, actor id, Idempotency-Key]) (`[kind, id, key]`), so keys survive an export/import.
@@ -23,7 +23,7 @@
 import { chmodSync, closeSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync, writeSync } from "node:fs";
 import { dirname } from "node:path";
 import { createHash } from "node:crypto";
-import { GENERIC_CODE_BY_STATUS, V1_ERROR_STATUS } from "@wolfpack/protocol";
+import { GENERIC_CODE_BY_STATUS, LEGACY_TO_V1_CODE, V1_ERROR_STATUS } from "@wolfpack/protocol";
 import { HubError } from "./errors.js";
 
 export interface StoredAnswer {
@@ -79,7 +79,10 @@ export class WorkIdempotency {
       try { chmodSync(file, 0o600); } catch { /* best effort: an imported or older file may be wider */ }
     }
     if (text.length && !text.endsWith("\n")) this.needNewline = true;
+    // Load and compact run synchronously once, at hub start-up (the constructor), before any request is served.
+    const cutoff = this.now() - this.keepMs;
     let skipped = 0;
+    let expired = 0;
     let normalised = false;
     for (const l of text.split("\n")) {
       if (!l) continue;
@@ -95,20 +98,24 @@ export class WorkIdempotency {
           let body = o.b;
           const flat = body as { error?: unknown; code?: unknown; details?: unknown } | null;
           if (o.s >= 400 && flat && typeof flat.error === "string") {
-            const reason = flat.code === "request_forbidden" ? "request_forbidden" : undefined;
-            const code = reason ? "forbidden" : typeof flat.code === "string" && flat.code in V1_ERROR_STATUS ? flat.code : (GENERIC_CODE_BY_STATUS[o.s] ?? "invalid_request");
+            const mapped = typeof flat.code === "string" && Object.prototype.hasOwnProperty.call(LEGACY_TO_V1_CODE, flat.code) ? LEGACY_TO_V1_CODE[flat.code] : undefined;
+            const code = mapped ? mapped.code : typeof flat.code === "string" && flat.code in V1_ERROR_STATUS ? flat.code : (GENERIC_CODE_BY_STATUS[o.s] ?? "invalid_request");
+            const reason = mapped?.reason;
             const details = reason || flat.details ? { ...(flat.details && typeof flat.details === "object" ? flat.details : {}), ...(reason ? { reason } : {}) } : undefined;
             body = { error: { code, message: flat.error, ...(details ? { details } : {}) } };
             normalised = true;
           }
-          this.m.set(o.k, { status: o.s, body, t: typeof o.t === "number" ? o.t : 0, hash });
+          const t = typeof o.t === "number" ? o.t : 0;
+          // An expired record is dropped here whatever its place in the file (evict only stops at the first fresh key).
+          if (t < cutoff) { expired++; continue; }
+          this.m.set(o.k, { status: o.s, body, t, hash });
           this.lines++;
         }
       } catch { /* torn line: skip */ }
     }
     this.evict();
-    if (skipped) console.debug(`hubd: work idempotency: skipped ${skipped} hash-less record(s)`);
-    if ((skipped || normalised)) this.compact();
+    if (skipped || expired) console.log(`hubd: work idempotency: dropped ${skipped} hash-less and ${expired} expired record(s)`);
+    if (skipped || expired || normalised) this.compact();
   }
 
   get(key: string): StoredAnswer | undefined {

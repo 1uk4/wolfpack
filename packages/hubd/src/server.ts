@@ -435,7 +435,10 @@ const USAGE_BODY_LIMIT = 2 * 1024 * 1024;
 
 /** An error answer (status 400 and up) with its `requestId`; a success body is returned as it is. */
 function stamped(status: number, body: unknown): unknown {
-  return status >= 400 ? { error: { ...(body as { error: object }).error, requestId: randomUUID() } } : body;
+  if (status < 400) return body;
+  const inner = (body as { error?: unknown } | null)?.error;
+  // A body that is not an envelope is passed on as it is: stamping it would make `{error: {requestId}}`.
+  return inner && typeof inner === "object" ? { error: { ...inner, requestId: randomUUID() } } : body;
 }
 
 /** An answer of a keyed /v1/work write: an item-shaped body carries its `etag`, which is also the `ETag` header (quoted). */

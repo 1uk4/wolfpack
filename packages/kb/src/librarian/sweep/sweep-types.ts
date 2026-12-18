@@ -276,3 +276,9 @@ export function overflowContribution(
 export function clampFit(x: number): number {
   return x < 0 ? 0 : x > 1 ? 1 : x;
 }
+
+export function emptyResult(): SweepResult {
+  return {
+    processed: 0, created: 0, merged: 0, rejected: 0, errors: 0,
+    unclassified: 0, touchedDomains: [], failures: [], parked: [], remaining: 0 };
+}

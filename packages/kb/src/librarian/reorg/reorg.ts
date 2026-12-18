@@ -4,6 +4,8 @@
  * Extracted from cli.ts for reuse by the harness sweep worker.
  */
 import { join } from "node:path";
+import type { ReorgResult } from "./reorg-types.js";
+export type { ReorgResult } from "./reorg-types.js";
 import { parseFrontmatter } from "@wolfpack/engine";
 import type { Engine } from "@wolfpack/engine";
 import type { KbRoots } from "../../shared/index.js";
@@ -83,20 +85,6 @@ export interface ReorgOptions {
   /** Treat every section as dirty (re-label all, not just changed ones). */
   resummarizeAll?: boolean;
   notify?: (msg: string) => void;
-}
-
-export interface ReorgResult {
-  splits: number;
-  merges: number;
-  crystallized: number;
-  placements: number;
-  labelsUpdated: number;
-  domains: string[];
-  /** Set when a full rebuild was performed */
-  rebuilt?: boolean;
-  /** Rebuild: the planned trees and the proposal markdown. */
-  plans?: RebuildPlan[];
-  proposal?: string;
 }
 
 /**

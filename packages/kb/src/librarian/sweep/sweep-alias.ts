@@ -5,7 +5,7 @@ import type { KbEvent, KbRoots, ParsedContribution } from "../../shared/index.js
 import { contentHash } from "@wolfpack/kb-core/hash";
 import { resolveAliasedEntry } from "../../store/index.js";
 import type { foldRegistry } from "../../store/index.js";
-import type { RoutingRecord } from "./sweep.js";
+import type { RoutingRecord } from "./sweep-types.js";
 
 /** Lowercase, collapse whitespace. */
 export function normalizeClaim(body: string): string {

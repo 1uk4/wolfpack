@@ -12,7 +12,7 @@ import { entryHashText } from "../../store/index.js";
 import { addCitedHistory, existingRelations, preserveHistory } from "../reorg/preserve.js";
 import { ANCHOR_BODY_CAP } from "../sweep/sweep-size.js";
 import { foldHistory, historyChildIdOf, mergeHistoryFrom } from "../../store/index.js";
-import type { ProduceEntryInput, ProduceEntryResult } from "./produce.js";
+import type { ProduceEntryInput, ProduceEntryResult } from "./produce-types.js";
 
 
 /** The entry's text split the way produce hashes it: title, summary, detail. */

@@ -13,7 +13,7 @@ import {
 
 import { SweepContext, SweepResult, cleanError } from "./sweep-types.js";
 import { SweepWriter } from "./sweep-writer.js";
-import { emptyResult } from "./sweep.js";
+import { emptyResult } from "./sweep-types.js";
 
   // Backlog step (sweep-backlog.ts): split ONE oversized section per tick. A settled KB costs a few stat() calls.
   // `own` = the caller's in-memory tree and extra vectors (the placement path); the idle path reads them itself.

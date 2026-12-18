@@ -56,8 +56,8 @@ import {
 import type { Engine } from "@wolfpack/engine";
 import { performance } from "node:perf_hooks";
 
-import { domainSectionsByFit, SweepEvent, SweepTuning, SweepContext, SweepResult, cleanError, mkSectionId, contributionTitle, mergeBand, RoutingRecord, routingSummary, liveEntryIds, liveSurvivor, overflowContribution, clampFit } from "./sweep-types.js";
-export { SweepEvent, SweepTuning, SweepContext, SweepFailure, SweepResult, cleanError, contributionTitle, MergeBand, mergeBand, RoutingRecord, routingSummary, liveEntryIds, liveSurvivor, overflowContribution } from "./sweep-types.js";
+import { domainSectionsByFit, SweepEvent, SweepTuning, SweepContext, SweepResult, cleanError, mkSectionId, contributionTitle, mergeBand, RoutingRecord, routingSummary, liveEntryIds, liveSurvivor, overflowContribution, clampFit, emptyResult } from "./sweep-types.js";
+export { SweepEvent, SweepTuning, SweepContext, SweepFailure, SweepResult, cleanError, contributionTitle, MergeBand, mergeBand, RoutingRecord, routingSummary, liveEntryIds, liveSurvivor, overflowContribution, emptyResult } from "./sweep-types.js";
 
 /**
  * The KB sweep: hierarchical section-tree placement.
@@ -76,12 +76,6 @@ export async function sweep(ctx: SweepContext): Promise<SweepResult> {
     ctx.notify?.("sweep: skipped, the KB is busy (a reorg or rebuild is running)");
     return emptyResult();
   }
-}
-
-export function emptyResult(): SweepResult {
-  return {
-    processed: 0, created: 0, merged: 0, rejected: 0, errors: 0,
-    unclassified: 0, touchedDomains: [], failures: [], parked: [], remaining: 0 };
 }
 
 async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {

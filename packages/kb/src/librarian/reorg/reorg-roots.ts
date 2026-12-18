@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { Section, SectionId } from "../../schema/knowledge.js";
 import { SECTION_TREE } from "@wolfpack/engine";
 import { cosine, type EntryVector } from "../state/embed.js";
-import { ReorgResult } from "./reorg.js";
+import type { ReorgResult } from "./reorg-types.js";
 import { entriesPointingAt, writeEntrySection } from "./reorg-disk.js";
 
 // ════════════════════════════════════════════════════════════════════════════

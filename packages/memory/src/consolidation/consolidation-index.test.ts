@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { Engine } from "@wolfpack/engine";
-import { writeTopic, readTopics } from "@wolfpack/memory";
+import { writeTopic, readTopics } from "../index.js";
 import { consolidatePool, durableSessionTopics, readPool } from "./consolidation.js";
 import { buildConsolidationPrompt } from "./consolidation-prompt.js";
 

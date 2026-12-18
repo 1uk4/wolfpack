@@ -12,16 +12,27 @@
     "test": "vitest run --project default --root ../.. --config vitest.config.ts packages/memory/src"
   },
   "dependencies": {
+    "@wolfpack/agents": "*",
     "@wolfpack/client": "*",
     "@wolfpack/engine": "*",
     "@wolfpack/kb": "*",
     "@wolfpack/kb-core": "*",
     "@wolfpack/protocol": "*",
-    "zod": "^3.24.0",
-    "yaml": "^2.6.0"
+    "yaml": "^2.6.0",
+    "zod": "^3.24.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
     "typescript": "^5.7.0"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./consolidation": {
+      "types": "./dist/consolidation/index.d.ts",
+      "default": "./dist/consolidation/index.js"
+    }
   }
 }

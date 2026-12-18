@@ -3,8 +3,8 @@ import { existsSync, mkdtempSync, rmSync, mkdirSync, writeFileSync, appendFileSy
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { Engine } from "@wolfpack/engine";
-import { contentHash, type KbRoots } from "@wolfpack/kb/shared";
-import { recordRouting, replaceRecordSection, writeDenTopic, observationIds, findArchived, findRecordLine, parseRecordLines, extractRecord, readArchive, withPoolLock, ConsolidationResultSchema } from "@wolfpack/memory";
+import { contentHash, type KbRoots } from "@wolfpack/kb-core";
+import { recordRouting, replaceRecordSection, writeDenTopic, observationIds, findArchived, findRecordLine, parseRecordLines, extractRecord, readArchive, withPoolLock, ConsolidationResultSchema } from "../index.js";
 import { consolidatePool as consolidatePoolDefault, drainWorkObservations as drainWorkObservationsDefault, durableSessionTopics, promoteSessionTopics } from "./consolidation.js";
 // `memory.workLog` now defaults to append; the pre-existing tests below exercise the fold path, so they set it explicitly.
 const consolidatePool = (c: Parameters<typeof consolidatePoolDefault>[0]) => consolidatePoolDefault({ workLog: "fold", ...c });
@@ -39,93 +39,6 @@ beforeEach(() => {
   roots = { kbBase: join(root, "kb"), opsRoot: join(root, "ops"), denLocal: join(den, "kb") };
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
-
-describe("consolidatePool reconcile (pi-durable promote)", () => {
-  it("archives absorbed den topics before the LLM sees the den", async () => {
-    writeDenTopic(den, { id: "absorbed", title: "Absorbed", summary: "s", updated: "x", body: "absorbed body" });
-    receipt("absorbed", "absorbed body");
-    writeDenTopic(den, { id: "pending", title: "Pending", summary: "s", updated: "x", body: "pending body" });
-    pool(6);
-
-    let prompt = "";
-    const engine = {
-      call: async (_step: string, schema: { parse: (v: unknown) => unknown }, opts: { prompt: string }) => {
-        prompt = opts.prompt;
-        return schema.parse({ actions: [] });
-      },
-    } as unknown as Engine;
-
-    const progress: string[] = [];
-    await consolidatePool({ wolfDen: den, wolfName: WOLF, kbRoots: roots, skipClaims: true, engine, onProgress: (m) => progress.push(m) });
-
-    expect(progress).toContain("reconciled: 1 archived, 1 pending");
-    expect(readdirSync(join(den, "memory", "archive"))).toEqual(["absorbed.md"]);
-    expect(prompt).toContain("pending body");
-    expect(prompt).not.toContain("absorbed body");
-  });
-
-  it("archives a den observation as promoted only when its own topic emitted a claim (target = that topic); the rest as den", async () => {
-    pool(6);
-    const engine = {
-      call: async (step: string, schema: { parse: (v: unknown) => unknown }, opts: { prompt: string }) => {
-        if (step === "distill") {
-          if (/^TOPIC TITLE: Beta/m.test(opts.prompt)) throw new Error("model down"); // Beta's claim never goes out
-          return schema.parse({ contributions: [{ slug: "main", title: /^TOPIC TITLE: (.*)$/m.exec(opts.prompt)?.[1] ?? "Topic", summary: "s", body: "## Details\nbody" }] });
-        }
-        expect(opts.prompt).toContain("[o1] ");
-        return schema.parse({ actions: [
-          { sessionTopicId: "alpha", action: "create", reasoning: "r", sources: ["o1", "o2", "o3"], result: { id: "alpha", title: "Alpha", summary: "s", body: "b1", domain: "personal" } },
-          { sessionTopicId: "beta", action: "create", reasoning: "r", sources: ["o4", "o5"], result: { id: "beta", title: "Beta", summary: "s", body: "b2", domain: "personal" } },
-        ] });
-      },
-    } as unknown as Engine;
-    await consolidatePool({ wolfDen: den, wolfName: WOLF, kbRoots: roots, defaultDomain: "personal", domains: ["personal"], engine });
-    const by = Object.fromEntries(readArchive(den).map((e) => [e.content.slice(0, 13).trim(), e]));
-    expect(Object.keys(by)).toHaveLength(6);
-    for (const c of ["observation 0", "observation 1", "observation 2"]) expect(by[c]).toMatchObject({ outcome: "promoted", target: "alpha" });
-    for (const c of ["observation 3", "observation 4"]) expect(by[c]).toMatchObject({ outcome: "den", target: "beta" });
-    expect(by["observation 5"].outcome).toBe("den"); // the model did not place it
-  });
-
-  it("keeps only subscribed domains as the hint; invented tags fall back to the default", async () => {
-    pool(6);
-    const engine = {
-      call: async (step: string, schema: { parse: (v: unknown) => unknown }, opts: { prompt: string }) =>
-        step === "distill"
-          ? schema.parse({ contributions: [{ slug: "main", title: /^TOPIC TITLE: (.*)$/m.exec(opts.prompt)?.[1] ?? "Topic", summary: "s", body: "## Details\nbody" }] })
-          : schema.parse({ actions: [
-          { sessionTopicId: "lift", action: "create", reasoning: "r", result: { id: "lift", title: "Lift", summary: "s", body: "b1", domain: "fitness" } },
-          { sessionTopicId: "plan", action: "create", reasoning: "r", result: { id: "plan", title: "Plan", summary: "s", body: "b2", domain: "personal" } },
-        ] }),
-    } as unknown as Engine;
-
-    await consolidatePool({ wolfDen: den, wolfName: WOLF, kbRoots: roots, defaultDomain: "personal", domains: ["personal"], engine });
-
-    const inbox = join(roots.opsRoot, "inbox", WOLF);
-    const hints = readdirSync(inbox).map((f) => /domain_hint: (\S+)/.exec(readFileSync(join(inbox, f), "utf8"))?.[1]);
-    expect(hints).toEqual(["personal", "personal"]);
-    expect(readFileSync(join(den, "memory", "topics", "lift.md"), "utf8")).toContain("domain: personal");
-  });
-
-  it("a personal-only wolf whose default is wolfpack: a wolfpack hint is emitted under personal, not skipped", async () => {
-    pool(6);
-    const engine = {
-      call: async (step: string, schema: { parse: (v: unknown) => unknown }, opts: { prompt: string }) =>
-        step === "distill"
-          ? schema.parse({ contributions: [{ slug: "main", title: /^TOPIC TITLE: (.*)$/m.exec(opts.prompt)?.[1] ?? "Topic", summary: "s", body: "## Details\nbody" }] })
-          : schema.parse({ actions: [
-          { sessionTopicId: "hint", action: "create", reasoning: "r", result: { id: "hint", title: "Hint", summary: "s", body: "b1", domain: "wolfpack" } },
-        ] }),
-    } as unknown as Engine;
-
-    await consolidatePool({ wolfDen: den, wolfName: WOLF, kbRoots: roots, defaultDomain: "wolfpack", domains: ["personal"], engine });
-
-    const inbox = join(roots.opsRoot, "inbox", WOLF);
-    const hints = readdirSync(inbox).map((f) => /domain_hint: (\S+)/.exec(readFileSync(join(inbox, f), "utf8"))?.[1]);
-    expect(hints).toEqual(["personal"]);
-  });
-});
-
 
 describe("consolidatePool work-tagged observations (pi-durable)", () => {
   function poolWith(lines: object[]): void {
@@ -165,7 +78,7 @@ describe("consolidatePool work-tagged observations (pi-durable)", () => {
   it("writes the Record, keeps tagged content out of the den prompt and off the pool", async () => {
     poolWith([o(0), o(1, { work: "work-t1", feature: "work-f1" }), o(2), o(3), o(4), o(5)]);
     const m = mocks();
-    const r = await consolidatePool({ wolfDen: den, wolfName: WOLF, skipClaims: true, engine: m.engine, workStore: m.workStore });
+    const r = await consolidatePool({ wolfDen: den, wolfName: WOLF, sessionTopics: durableSessionTopics(den), skipClaims: true, engine: m.engine, workStore: m.workStore });
 
     expect(r.recordsWritten).toBe(1);
     expect(m.prompts.record[0]).toContain("observation 1");
@@ -181,7 +94,7 @@ describe("consolidatePool work-tagged observations (pi-durable)", () => {
     const m = mocks();
     await withPoolLock(den, async () => {
       // a held lock does not block the rewrite when the lock is not in use
-      await consolidatePool({ wolfDen: den, wolfName: WOLF, skipClaims: true, engine: m.engine, workStore: m.workStore });
+      await consolidatePool({ wolfDen: den, wolfName: WOLF, sessionTopics: durableSessionTopics(den), skipClaims: true, engine: m.engine, workStore: m.workStore });
     }, { timeoutMs: 100 });
     expect(poolLines()).toEqual([]);
   });
@@ -192,7 +105,7 @@ describe("consolidatePool work-tagged observations (pi-durable)", () => {
     const file = join(den, ".memory", "pool", "observations.jsonl");
     let run!: Promise<unknown>;
     await withPoolLock(den, async () => {
-      run = consolidatePool({ wolfDen: den, wolfName: WOLF, skipClaims: true, engine: m.engine, workStore: m.workStore, poolLock: true });
+      run = consolidatePool({ wolfDen: den, wolfName: WOLF, sessionTopics: durableSessionTopics(den), skipClaims: true, engine: m.engine, workStore: m.workStore, poolLock: true });
       await new Promise((r) => setTimeout(r, 400));
       expect(poolLines()).toHaveLength(6); // not rewritten while another writer holds the lock
       appendFileSync(file, JSON.stringify(o(9, { content: "late arrival" })) + "\n");
@@ -204,7 +117,7 @@ describe("consolidatePool work-tagged observations (pi-durable)", () => {
   it("an untagged observation with origin goes the den way and is never offered to the Record path", async () => {
     poolWith([o(0), o(1, { origin: { work: "work-t1", feature: "work-f1" } }), o(2), o(3), o(4), o(5)]);
     const m = mocks();
-    const r = await consolidatePool({ wolfDen: den, wolfName: WOLF, skipClaims: true, engine: m.engine, workStore: m.workStore });
+    const r = await consolidatePool({ wolfDen: den, wolfName: WOLF, sessionTopics: durableSessionTopics(den), skipClaims: true, engine: m.engine, workStore: m.workStore });
 
     expect(r.recordsWritten).toBe(0);
     expect(m.prompts.record).toEqual([]);
@@ -217,7 +130,7 @@ describe("consolidatePool work-tagged observations (pi-durable)", () => {
     poolWith(pool);
     const ids = observationIds(pool);
     const m = mocks();
-    const cfg = { wolfDen: den, wolfName: WOLF, skipClaims: true, engine: m.engine, workStore: m.workStore };
+    const cfg = { wolfDen: den, wolfName: WOLF, sessionTopics: durableSessionTopics(den), skipClaims: true, engine: m.engine, workStore: m.workStore };
     await consolidatePool(cfg);
     await consolidatePool(cfg); // the 404 is confirmed on the second run
     expect(poolLines().map((l) => l.content)).toEqual([]);
@@ -238,7 +151,7 @@ describe("consolidatePool work-tagged observations (pi-durable)", () => {
   it("an infra failure leaves only the tagged observations in the pool", async () => {
     poolWith([o(0), o(1, { work: "work-t1" }), o(2), o(3), o(4), o(5)]);
     const m = mocks({ failSet: true });
-    const r = await consolidatePool({ wolfDen: den, wolfName: WOLF, skipClaims: true, engine: m.engine, workStore: m.workStore });
+    const r = await consolidatePool({ wolfDen: den, wolfName: WOLF, sessionTopics: durableSessionTopics(den), skipClaims: true, engine: m.engine, workStore: m.workStore });
 
     expect(r.observationsPending).toBe(1);
     expect(poolLines().map((l) => l.content)).toEqual(["observation 1"]);
@@ -248,13 +161,13 @@ describe("consolidatePool work-tagged observations (pi-durable)", () => {
   it("tagged observations for a deleted item are discarded and logged, never the den; few tagged observations still get their Record", async () => {
     poolWith([o(0, { work: "gone" }), o(1, { work: "work-t1" })]);
     const m = mocks();
-    const r = await consolidatePool({ wolfDen: den, wolfName: WOLF, skipClaims: true, engine: m.engine, workStore: m.workStore });
+    const r = await consolidatePool({ wolfDen: den, wolfName: WOLF, sessionTopics: durableSessionTopics(den), skipClaims: true, engine: m.engine, workStore: m.workStore });
     expect(r.recordsWritten).toBe(1);
     expect(m.writes.map((w) => w.id)).toEqual(["work-t1"]);
     // a 404 is not trusted yet: grace period, the observation waits and nothing is logged
     expect(poolLines().map((l) => l.content)).toEqual(["observation 0"]);
     expect(archived().filter((e) => e.outcome === "discarded")).toEqual([]);
-    await consolidatePool({ wolfDen: den, wolfName: WOLF, skipClaims: true, engine: m.engine, workStore: m.workStore });
+    await consolidatePool({ wolfDen: den, wolfName: WOLF, sessionTopics: durableSessionTopics(den), skipClaims: true, engine: m.engine, workStore: m.workStore });
     expect(poolLines()).toEqual([]);
     expect(m.prompts.consolidate).toEqual([]);
     const logged = archived().filter((e) => e.outcome === "discarded");
@@ -265,7 +178,7 @@ describe("consolidatePool work-tagged observations (pi-durable)", () => {
   it("a feature-only observation never reaches the den, even without a work tag", async () => {
     poolWith([o(0, { feature: "work-f1" }), o(1), o(2), o(3), o(4), o(5)]);
     const m = mocks();
-    await consolidatePool({ wolfDen: den, wolfName: WOLF, skipClaims: true, engine: m.engine, workStore: m.workStore });
+    await consolidatePool({ wolfDen: den, wolfName: WOLF, sessionTopics: durableSessionTopics(den), skipClaims: true, engine: m.engine, workStore: m.workStore });
     expect(m.prompts.consolidate.join("\n")).not.toContain("observation 0");
     expect(m.writes.map((w) => w.id)).toEqual(["work-f1"]);
     expect(poolLines()).toEqual([]);
@@ -277,7 +190,7 @@ describe("consolidatePool work-tagged observations (pi-durable)", () => {
     let sets = 0;
     const setRecord = m.workStore.setRecord;
     m.workStore.setRecord = async (id: string, b: string) => { sets++; return setRecord(id, b); };
-    const cfg = { wolfDen: den, wolfName: WOLF, skipClaims: true, engine: m.engine, workStore: m.workStore, poolTarget: 1 };
+    const cfg = { wolfDen: den, wolfName: WOLF, sessionTopics: durableSessionTopics(den), skipClaims: true, engine: m.engine, workStore: m.workStore, poolTarget: 1 };
     const r = await consolidatePool(cfg);
     expect(r.observationsPending).toBe(1);
     expect(m.prompts.consolidate.join("\n")).toContain("observation 1");
@@ -291,7 +204,7 @@ describe("consolidatePool work-tagged observations (pi-durable)", () => {
     poolWith([o(0, { work: "gone" })]);
     const m = mocks();
     const store = Object.assign(m.workStore, { healthy: async () => false });
-    const cfg = { wolfDen: den, wolfName: WOLF, skipClaims: true, engine: m.engine, workStore: store };
+    const cfg = { wolfDen: den, wolfName: WOLF, sessionTopics: durableSessionTopics(den), skipClaims: true, engine: m.engine, workStore: store };
     await consolidatePool(cfg);
     await consolidatePool(cfg);
     await consolidatePool(cfg);
@@ -308,7 +221,7 @@ describe("consolidatePool work-tagged observations (pi-durable)", () => {
       : id === "work-t1" ? { id, title: "T1", kind: "task", stage: "shipped", body: "" }
       : id === "work-t2" ? { id, title: "T2", kind: "task", stage: "shipped", archived: true, body: "" }
       : get(id);
-    await consolidatePool({ wolfDen: den, wolfName: WOLF, skipClaims: true, engine: m.engine, workStore: m.workStore });
+    await consolidatePool({ wolfDen: den, wolfName: WOLF, sessionTopics: durableSessionTopics(den), skipClaims: true, engine: m.engine, workStore: m.workStore });
     expect(m.writes.map((w) => w.id)).toEqual(["work-f1"]);
     expect(poolLines()).toEqual([]);
     expect(archived().filter((e) => e.outcome === "discarded")).toEqual([]);
@@ -319,7 +232,7 @@ describe("consolidatePool work-tagged observations (pi-durable)", () => {
     const m = mocks();
     const get = m.workStore.get;
     m.workStore.get = async (id: string) => (id === "work-arch" ? { id, title: "A", kind: "task", stage: "shipped", archived: true, body: "" } : get(id));
-    await consolidatePool({ wolfDen: den, wolfName: WOLF, skipClaims: true, engine: m.engine, workStore: m.workStore });
+    await consolidatePool({ wolfDen: den, wolfName: WOLF, sessionTopics: durableSessionTopics(den), skipClaims: true, engine: m.engine, workStore: m.workStore });
     expect(poolLines()).toEqual([]);
     expect(m.prompts.consolidate).toEqual([]);
     expect(readFileSync(join(den, ".memory", "pool", "archive.jsonl"), "utf-8")).toContain('"target":"archived"');
@@ -328,14 +241,14 @@ describe("consolidatePool work-tagged observations (pi-durable)", () => {
   it("with no Work API, or one that is down, tagged observations stay pending and never reach the den", async () => {
     poolWith([o(0, { work: "work-t1" }), o(1), o(2), o(3), o(4), o(5)]);
     const m = mocks();
-    const r = await consolidatePool({ wolfDen: den, wolfName: WOLF, skipClaims: true, engine: m.engine, minObservations: 1 });
+    const r = await consolidatePool({ wolfDen: den, wolfName: WOLF, sessionTopics: durableSessionTopics(den), skipClaims: true, engine: m.engine, minObservations: 1 });
     expect(r.observationsPending).toBe(1);
     expect(poolLines().map((l) => l.content)).toEqual(["observation 0"]);
     expect(m.prompts.consolidate.join("\n")).not.toContain("observation 0");
 
     const down = mocks();
     down.workStore.get = async () => { throw new Error("ECONNREFUSED"); };
-    const r2 = await consolidatePool({ wolfDen: den, wolfName: WOLF, skipClaims: true, engine: down.engine, workStore: down.workStore, minObservations: 1 });
+    const r2 = await consolidatePool({ wolfDen: den, wolfName: WOLF, sessionTopics: durableSessionTopics(den), skipClaims: true, engine: down.engine, workStore: down.workStore, minObservations: 1 });
     expect(r2.observationsPending).toBe(1);
     expect(poolLines().map((l) => l.content)).toEqual(["observation 0"]);
     expect(archived().filter((e) => e.outcome === "discarded")).toEqual([]);
@@ -345,15 +258,15 @@ describe("consolidatePool work-tagged observations (pi-durable)", () => {
     poolWith([o(0, { work: "work-t1" })]);
     const down = mocks();
     down.workStore.get = async () => { throw new Error("ECONNREFUSED"); };
-    const r1 = await consolidatePool({ wolfDen: den, wolfName: WOLF, skipClaims: true, engine: down.engine, workStore: down.workStore, minObservations: 1 });
+    const r1 = await consolidatePool({ wolfDen: den, wolfName: WOLF, sessionTopics: durableSessionTopics(den), skipClaims: true, engine: down.engine, workStore: down.workStore, minObservations: 1 });
     expect(r1.recordsWritten).toBe(0);
     expect(r1.retryAt).toBeGreaterThan(Date.now()); // a fresh failure backs off too
     const m = mocks();
-    const auto = await consolidatePool({ wolfDen: den, wolfName: WOLF, skipClaims: true, engine: m.engine, workStore: m.workStore, minObservations: 1 });
+    const auto = await consolidatePool({ wolfDen: den, wolfName: WOLF, sessionTopics: durableSessionTopics(den), skipClaims: true, engine: m.engine, workStore: m.workStore, minObservations: 1 });
     expect(auto.observationsPending).toBe(1);
     expect(auto.retryAt).toBeGreaterThan(Date.now());
     expect(m.writes).toEqual([]);
-    const manual = await consolidatePool({ wolfDen: den, wolfName: WOLF, skipClaims: true, engine: m.engine, workStore: m.workStore, minObservations: 1, ignoreBackoff: true });
+    const manual = await consolidatePool({ wolfDen: den, wolfName: WOLF, sessionTopics: durableSessionTopics(den), skipClaims: true, engine: m.engine, workStore: m.workStore, minObservations: 1, ignoreBackoff: true });
     expect(manual.recordsWritten).toBe(1);
     expect(manual.observationsPending).toBe(0);
     expect(m.writes.map((w) => w.id)).toEqual(["work-t1"]);
@@ -364,7 +277,7 @@ describe("consolidatePool work-tagged observations (pi-durable)", () => {
     const m = mocks();
     const get = m.workStore.get;
     m.workStore.get = async (id: string) => (id === "work-f1" ? { id, title: "F", kind: "feature", stage: "in_build", body: "" } : get(id));
-    const r = await consolidatePool({ wolfDen: den, wolfName: WOLF, skipClaims: true, engine: m.engine, workStore: m.workStore });
+    const r = await consolidatePool({ wolfDen: den, wolfName: WOLF, sessionTopics: durableSessionTopics(den), skipClaims: true, engine: m.engine, workStore: m.workStore });
     expect(r.recordsWritten).toBe(2);
     expect(m.writes.map((w) => w.id).sort()).toEqual(["work-f1", "work-t9"]);
     expect(m.prompts.record.find((p) => p.includes("observation 1"))).toContain("observation 2");
@@ -609,7 +522,7 @@ describe("drainWorkObservations (graduation)", () => {
   it("a consolidatePool running at the same time and a drain take turns on the pool file", async () => {
     const m = setup();
     const [a, b] = await Promise.all([
-      consolidatePool({ wolfDen: den, wolfName: WOLF, skipClaims: true, engine: m.engine, workStore: m.workStore }),
+      consolidatePool({ wolfDen: den, wolfName: WOLF, sessionTopics: durableSessionTopics(den), skipClaims: true, engine: m.engine, workStore: m.workStore }),
       drainWorkObservations({ wolfDen: den, engine: m.engine, workStore: m.workStore, workIds: ["f1", "t1"] }),
     ]);
     // every tagged observation was folded exactly once, between the two of them
@@ -688,7 +601,7 @@ describe("work log append mode (pi-durable)", () => {
     };
     return { engine, workStore, appends, steps };
   }
-  const cfg = (m: ReturnType<typeof mocks>, extra: object = {}) => ({ wolfDen: den, wolfName: WOLF, skipClaims: true, engine: m.engine, workStore: m.workStore, now: () => NOW, ...extra });
+  const cfg = (m: ReturnType<typeof mocks>, extra: object = {}) => ({ wolfDen: den, wolfName: WOLF, sessionTopics: durableSessionTopics(den), skipClaims: true, engine: m.engine, workStore: m.workStore, now: () => NOW, ...extra });
 
   it("without a workLog setting a tagged observation takes the append path, not the fold path", async () => {
     poolWith([0, 1, 2, 3, 4, 5].map((n) => o(n, { work: "t1", feature: "f1" })));

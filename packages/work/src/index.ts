@@ -5,3 +5,8 @@ export * from "./roles.js";
 export * from "./rules.js";
 export * from "./work-log.js";
 export * from "./work-tidy.js";
+export * from "./record/clip.js";
+export * from "./record/record-sources.js";
+export * from "./links/workLinks.js";
+export * from "./ship/ship-policy.js";
+export * from "./ship/file-observation.js";

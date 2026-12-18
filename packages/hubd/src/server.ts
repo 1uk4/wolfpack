@@ -37,17 +37,16 @@ import {
   KB_COMMIT_BODY_LIMIT,
   type KbCommitRequest,
   type KbCommitResponse,
-  ERROR_HTTP_STATUS,
+  GENERIC_CODE_BY_STATUS,
   PROTOCOL_VERSION,
   PROTOCOL_VERSION_HEADER,
   type Actor,
   type EventActor,
   type ErrorCode,
-  toV1ErrorBody,
 } from "@wolfpack/protocol";
 import { isSafeSegment, type KbRoots } from "@wolfpack/kb/shared";
 import { acquireWorkWriterLock, type WriterLock } from "@wolfpack/engine";
-import { HubError } from "./errors.js";
+import { HubError, requestForbidden, v1Error } from "./errors.js";
 import { createKbActivity, type KbActivity } from "./kb-activity.js";
 import { DEFAULT_SOCKET_MODE, listenOnSocket, removeSocket, type SocketIdentity } from "./socket.js";
 import { contributionsRoot, hubRoots } from "./layout.js";
@@ -434,9 +433,14 @@ function checkV1Body(method: string, path: string, raw: unknown): void {
 /** A day summary: 5000 rows of about 250 bytes, with headroom. */
 const USAGE_BODY_LIMIT = 2 * 1024 * 1024;
 
+/** An error answer (status 400 and up) with its `requestId`; a success body is returned as it is. */
+function stamped(status: number, body: unknown): unknown {
+  return status >= 400 ? { error: { ...(body as { error: object }).error, requestId: randomUUID() } } : body;
+}
+
 /** An answer of a keyed /v1/work write: an item-shaped body carries its `etag`, which is also the `ETag` header (quoted). */
 function sendWork(res: ServerResponse, status: number, body: unknown): void {
-  if (status >= 400) ({ status, body } = toV1ErrorBody(status, body, randomUUID()));
+  body = stamped(status, body);
   const etag = (body as { etag?: unknown } | null)?.etag;
   const text = JSON.stringify(body);
   res.writeHead(status, { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(text), ...(typeof etag === "string" ? { ETag: `"${etag}"` } : {}) });
@@ -445,15 +449,16 @@ function sendWork(res: ServerResponse, status: number, body: unknown): void {
 
 /** A machine command's answer: 200 is the result itself; a 409 (not_sent_*) or 504 (timeout) is an envelope with the command result under `error.details` (decision 0106). */
 function sendResult(res: ServerResponse, status: number, body: unknown): void {
-  if (status >= 400) ({ status, body } = toV1ErrorBody(status, { message: (body as { message?: string }).message, details: body }, randomUUID()));
+  if (status >= 400) body = { error: { code: GENERIC_CODE_BY_STATUS[status] ?? "engine_error", message: (body as { message?: string }).message ?? `HTTP ${status}`, details: body } };
+  body = stamped(status, body);
   const text = JSON.stringify(body);
   res.writeHead(status, { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(text) });
   res.end(text);
 }
 
-/** Every answer of 400 and up is the v1 envelope (decision 0106); callers may still pass a legacy body, it is converted here. */
+/** Every answer of 400 and up is a v1 envelope `{error: {code, message, details?}}` built by the caller (see `v1Error`); this adds its `requestId`. */
 function send(res: ServerResponse, status: number, body: unknown): void {
-  if (status >= 400) ({ status, body } = toV1ErrorBody(status, body, randomUUID()));
+  body = stamped(status, body);
   const text = JSON.stringify(body);
   res.writeHead(status, { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(text) });
   res.end(text);
@@ -677,7 +682,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     if (gate && !replayed) await gate(); // a replayed answer is returned as first given, before any gate is asked again
     return writeWork(actor, () => {
       const seen = key ? workIdempotency.get(key) : undefined;
-      if (seen && seen.hash !== hash) return { status: 422, body: { error: IDEMPOTENCY_MISMATCH_MESSAGE, code: "idempotency_mismatch" } };
+      if (seen && seen.hash !== hash) return v1Error("idempotency_mismatch", IDEMPOTENCY_MISMATCH_MESSAGE);
       if (seen) return { status: seen.status, body: seen.body };
       const ctx: ConflictCtx = { scope: key, hash };
       const body = fn(ctx);
@@ -706,7 +711,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     try { const d = loadWorkState(roots).get(id as never)?.domain; return typeof d === "string" ? d : undefined; } catch { return undefined; }
   };
   /** The hub files a conflict card (and tells the console) for a replayed stale write; one per idempotency scope. */
-  const mismatchAnswer = { status: 422, body: { error: IDEMPOTENCY_MISMATCH_MESSAGE, code: "idempotency_mismatch" } };
+  const mismatchAnswer = v1Error("idempotency_mismatch", IDEMPOTENCY_MISMATCH_MESSAGE);
   /** What `fileStaleWrite` needs for a /v1/work write: a replay is an outbox resend (Wolfpack-Replay) by a worker token; a live write keeps the plain 409. */
   const filingFor = (req: IncomingMessage, actor: Actor, worker: boolean) => ({ roots, replay: worker && req.headers[REPLAY_HEADER.toLowerCase()] === "1", fileConflict: fileConflictCard, actorId: actor.id, key: idempotencyKeyOf(req.headers["idempotency-key"]) });
   const fileConflictCard = (wid: string, c: ConflictPayload, wolf: string) => {
@@ -1061,7 +1066,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     function requireRole(wolf: string, workspace: string, permission: WorkspacePermission, what: string): void {
       const roles = registry.rolesOf(wolf);
       const role = roles && Object.hasOwn(roles, workspace) ? roles[workspace] : undefined;
-      if (role === undefined || !roleCan(role, permission)) throw new HubError("request_forbidden", `${role ? `the ${role} role` : "no role"} on workspace ${JSON.stringify(workspace.slice(0, 60))} cannot ${what}`);
+      if (role === undefined || !roleCan(role, permission)) throw requestForbidden(`${role ? `the ${role} role` : "no role"} on workspace ${JSON.stringify(workspace.slice(0, 60))} cannot ${what}`);
     }
     /**
      * A worker token's item write on /v1/work (work-wolfpack-AuW1yc4): the same rules as the legacy proxy (work-write-gate.ts), per item touched.
@@ -1087,7 +1092,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         const item = loadWorkState(roots).get(e.id as never);
         if (!item) continue;
         const gates = (await readWorkspaceShape(opts.dataDir, String(item.domain)).catch(() => undefined))?.gates ?? DEFAULT_WORKSPACE_SHAPE.gates;
-        if (gates.archive === "owner") throw new HubError("request_forbidden", "this workspace needs the owner to approve this; file an approval request (POST /v1/work/:id/requests) instead");
+        if (gates.archive === "owner") throw requestForbidden("this workspace needs the owner to approve this; file an approval request (POST /v1/work/:id/requests) instead");
       }
     }
     function wolfActorFor(actor: Actor, named?: string): Actor {
@@ -1331,8 +1336,8 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       let identity: AuthIdentity | undefined;
       if (!isPublic) {
         const id = authenticate(req); // 401 before 404/405/body reads
-        if (!id && LEGACY_REFUSED.has(req)) throw new HubError("unauthorized", LEGACY_TOKEN_MESSAGE, { reason: "repair_required" });
-        if (!id) throw new HubError("unauthorized", "missing or invalid bearer token");
+        if (!id && LEGACY_REFUSED.has(req)) throw new HubError("unauthenticated", LEGACY_TOKEN_MESSAGE, { reason: "repair_required" });
+        if (!id) throw new HubError("unauthenticated", "missing or invalid bearer token");
         tokenId = id.tokenId;
         identity = id;
         const holder = writerActor.getStore();
@@ -1384,7 +1389,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           if (pairFailureCount(addr, t) >= PAIR_FAILS_PER_MIN) {
             console.log(`hubd: pairing redeem rate-limited remote=${addr}`);
             res.setHeader("Retry-After", "60");
-            return send(res, 429, { code: "rate_limited", message: "too many failed pairing attempts; retry in a minute" });
+            return send(res, 429, v1Error("rate_limited", "too many failed pairing attempts; retry in a minute").body);
           }
           const body = parseBody(PairRequestSchema, await readBody(req));
           try {
@@ -1392,7 +1397,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
             console.log(`hubd: paired token ${out.tokenId} kind=${out.kind} label=${JSON.stringify(out.label)}${out.hostId ? ` hostId=${out.hostId}` : ""}`);
             return send(res, 200, { token: out.token, tokenId: out.tokenId, ...(out.hostId ? { hostId: out.hostId } : {}), ...(out.signedToken ? { signedToken: out.signedToken, publicKey: tokens.publicKey() } : {}) });
           } catch (e) {
-            if (e instanceof HubError && e.code === "unauthorized") recordPairFailure(addr, t);
+            if (e instanceof HubError && e.code === "unauthenticated") recordPairFailure(addr, t);
             if (e instanceof HubError) console.log(`hubd: pairing redeem refused reason=${e.message} kind=${body.kind ?? "console"} remote=${addr}`); // never the code
             throw e;
           }
@@ -1658,7 +1663,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         }
         case "hubKbMatch": {
           const raw = await readJson(req, { maxBytes: KB_COMMIT_BODY_LIMIT, timeoutMs: opts.bodyTimeoutMs ?? 10_000 });
-          if (!identity) throw new HubError("unauthorized", "missing or invalid bearer token"); // dispatch already guarantees this; never fall through to "every domain"
+          if (!identity) throw new HubError("unauthenticated", "missing or invalid bearer token"); // dispatch already guarantees this; never fall through to "every domain"
           if (raw && typeof raw === "object" && "text" in raw) {
             // The v1 body: one text, the best matches as {id, score}. The {candidates} batch below is the release review's older shape.
             checkV1Body("POST", "/v1/kb/match", raw);
@@ -1673,7 +1678,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         }
         case "hubKbSearch": {
           const body = parseBody(KbSearchBodySchema, await readJson(req, { maxBytes: KB_COMMIT_BODY_LIMIT, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
-          if (!identity) throw new HubError("unauthorized", "missing or invalid bearer token");
+          if (!identity) throw new HubError("unauthenticated", "missing or invalid bearer token");
           if (body.workspace) requireKbDomain(identity, body.workspace);
           return send(res, 200, await searchKb(roots, body, opts.ollama ?? ollamaFromEnv(), readableDomains(identity), kbMatchCache));
         }
@@ -1824,7 +1829,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
                   requestId = filed.id;
                 } catch (f) {
                   if (!(f instanceof HubError)) throw f;
-                  if (f.code === "request_pending") requestId = f.details?.requestId === undefined ? undefined : String(f.details.requestId);
+                  if (f.details?.reason === "request_pending") requestId = f.details?.requestId === undefined ? undefined : String(f.details.requestId);
                 }
                 throw new HubError("forbidden", e.message, { code: NOT_ASSIGNEE, ...(requestId ? { requestId } : {}) });
               }
@@ -2057,7 +2062,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         }
         case "hubKbUsage": {
           deviceCaller(identity);
-          if (!kbUsageRef) return send(res, 503, { error: "kb usage counters are not running", code: "kb_unavailable" });
+          if (!kbUsageRef) return send(res, 409, v1Error("kb_unavailable", "kb usage counters are not running").body);
           const readable = readableDomains(identity!);
           if ((readable && !readable.has(params.domain!)) || !listDomainDirs(roots.kbBase).includes(params.domain!)) throw new HubError("not_found", "no such domain");
           return send(res, 200, await kbUsageReport(roots, kbUsageRef, params.domain!));
@@ -2299,7 +2304,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
               gateRole(registry.rolesOf(actor.id), actor.id, target.domain, "write-items");
               gateAssignee(target, actor.id, [{ op: "stage", to: "shipped" }]);
               const gates = (await readWorkspaceShape(opts.dataDir, String(target.domain)).catch(() => undefined))?.gates ?? DEFAULT_WORKSPACE_SHAPE.gates;
-              if (gates.graduate !== "none") throw new HubError("request_forbidden", "this workspace needs the owner to approve this; file an approval request (POST /v1/work/:id/requests) instead");
+              if (gates.graduate !== "none") throw requestForbidden("this workspace needs the owner to approve this; file an approval request (POST /v1/work/:id/requests) instead");
             }
           } else ownerCaller(identity);
           const item = await writeWork(actor, () => graduateItem(roots, params.id));
@@ -2315,7 +2320,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           if (!item) throw new HubError("not_found", `no work item ${params.id}`);
           const worker = identity?.kind === "worker";
           if (m.name === "hubGraduateWorkNow") {
-            if (worker) throw new HubError("request_forbidden", "only the owner can graduate a work item directly");
+            if (worker) throw requestForbidden("only the owner can graduate a work item directly");
             ownerCaller(identity);
           }
           const tokenActor = writeActor(req);
@@ -2388,7 +2393,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         case "hubGraduateDirect": {
           // Explicit even though ownerCaller refuses a worker too: this keeps the `request_forbidden` code (and its message) that a wolf
           // sees on every owner-only work route; ownerCaller alone answers with a different code.
-          if (identity?.kind === "worker") throw new HubError("request_forbidden", "only the owner can graduate a work item directly");
+          if (identity?.kind === "worker") throw requestForbidden("only the owner can graduate a work item directly");
           ownerCaller(identity);
           const actor = writeActor(req);
           requireKnowledge("graduation");
@@ -2403,18 +2408,18 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           return send(res, 200, done);
         }
         case "hubListApprovals": {
-          if (identity?.kind === "worker") throw new HubError("request_forbidden", "a worker token can only file approval requests");
+          if (identity?.kind === "worker") throw requestForbidden("a worker token can only file approval requests");
           const status = url.searchParams.get("status") ?? "pending";
           if (!["pending", "approved", "rejected"].includes(status)) throw new HubError("invalid_request", "status must be pending, approved or rejected");
           return send(res, 200, { requests: approvals.list({ status, workId: url.searchParams.get("workId") ?? undefined }) });
         }
         case "hubGetApproval": {
           const r = approvals.get(params.rid);
-          if (identity?.kind === "worker" && !(registry.list("wolves") as { name: string; host?: string }[]).some((w) => w.name === r.requestedBy.wolf && w.host === identity.hostId)) throw new HubError("request_forbidden", "not your request");
+          if (identity?.kind === "worker" && !(registry.list("wolves") as { name: string; host?: string }[]).some((w) => w.name === r.requestedBy.wolf && w.host === identity.hostId)) throw requestForbidden("not your request");
           return send(res, 200, { request: r });
         }
         case "hubDecideApprovals": {
-          if (identity?.kind === "worker") throw new HubError("request_forbidden", "only the owner can decide an approval request");
+          if (identity?.kind === "worker") throw requestForbidden("only the owner can decide an approval request");
           ownerCaller(identity);
           const { decisions } = parseBody(DecideRequestsBodySchema, await readBody(req));
           const actor = writeActor(req);
@@ -2437,7 +2442,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         case "hubApproveApproval":
         case "hubRejectApproval": {
           // Owner-only by owner decision (3 Dec, decision 0027): no wolf role decides a request; the `approve` permission is not consulted here.
-          if (identity?.kind === "worker") throw new HubError("request_forbidden", "only the owner can decide an approval request");
+          if (identity?.kind === "worker") throw requestForbidden("only the owner can decide an approval request");
           ownerCaller(identity);
           let reason: string | undefined;
           if (m.name === "hubRejectApproval") {
@@ -2545,7 +2550,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       derive.run(req.headers, () => writerActor.run({}, () => dispatch(req, res))).catch((e: unknown) => {
         if (!(e instanceof HubError)) console.error(`hubd: ${req.method} ${req.url} failed:`, e); // detail stays server-side
         const err = e instanceof HubError ? e : new HubError("engine_error", "internal hub error");
-        if (!res.headersSent) send(res, ERROR_HTTP_STATUS[err.code], { code: err.code, message: err.message, ...(err.details ? { details: err.details } : {}) });
+        if (!res.headersSent) { const a = v1Error(err.code, err.message, err.details); send(res, a.status, a.body); }
         else res.end();
       });
     });

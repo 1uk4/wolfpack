@@ -53,7 +53,7 @@ import {
   type SectionName,
 } from "@wolfpack/kb/shared";
 import { HubError } from "./errors.js";
-import { DEFAULT_WORKSPACE_SHAPE, LOG_FULL, recordFullLimitMessage, recordLimits, recordOverLimit, startPlan, type WorkspaceShape, type Actor, type CreateWorkRequest, type ErrorCode, type PatchWorkOp, type PatchWorkRequest, type RecordLimits } from "@wolfpack/protocol";
+import { DEFAULT_WORKSPACE_SHAPE, LOG_FULL, recordFullLimitMessage, recordLimits, recordOverLimit, startPlan, type WorkspaceShape, type Actor, type CreateWorkRequest, type V1ErrorCode, type PatchWorkOp, type PatchWorkRequest, type RecordLimits } from "@wolfpack/protocol";
 
 /** One ledger line appended by a write, as parsed JSON (the WorkEvent shape; opaque here). */
 export type LedgerEvent = Record<string, unknown> & { type: string; id: string };
@@ -537,7 +537,7 @@ export function graduateItem(roots: KbRoots, id: string) {
  * `engine_error` with a generic message (detail logged server-side). kb work-ops error types are deliberately NOT changed (my-hub
  * runs that code), so a reworded guard message fails the per-message tests in hubd.writes.test.ts instead of silently degrading.
  */
-export const GUARD_MESSAGES: readonly { name: string; re: RegExp; code: ErrorCode }[] = [
+export const GUARD_MESSAGES: readonly { name: string; re: RegExp; code: V1ErrorCode }[] = [
   { name: "not found", re: /^work item \S+ not found$/, code: "not_found" },
   { name: "unknown parent", re: /^parent work item \S+ not found$/, code: "invalid_request" },
   { name: "placement (create/move)", re: /^Cannot (?:create|move) "[\s\S]*": [\s\S]+$/, code: "invalid_request" },

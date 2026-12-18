@@ -226,7 +226,7 @@ export function createGraduationJobs(d: GraduationJobsDeps) {
       await save(itemId, { jobId, state: "preview_ready", preview: withTidy, ...(tidiedRecord !== undefined && tidyHeld ? { tidy: { recordHash: recordHash!, record: tidiedRecord } } : {}), expiresAt: new Date(d.now().getTime() + ttl).toISOString(), ...(warnings.length ? { warnings } : {}) });
       settle(itemId, "preview_ready");
     } catch (e) {
-      const code: ErrorCode = e instanceof CostCapError ? "cost_cap_exceeded" : e instanceof HubError ? e.code : "engine_error";
+      const code: ErrorCode = e instanceof CostCapError ? "cost_cap_exceeded" : e instanceof HubError ? (e.code as ErrorCode) : "engine_error"; // v1 codes the job schema also names; the job never sees unauthenticated
       await save(itemId, { jobId, state: "error", ...(warnings.length ? { warnings } : {}), error: { kind: "preview", code, message: `${(e as Error).message.split("\n")[0]!.slice(0, 280)}${code === "busy" ? " (the curator is mid-sweep; preview again shortly)" : ""}` } }).catch(() => undefined);
       settle(itemId, "error");
     } finally {

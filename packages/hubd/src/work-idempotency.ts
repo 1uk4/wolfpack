@@ -23,6 +23,7 @@
 import { chmodSync, closeSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync, writeSync } from "node:fs";
 import { dirname } from "node:path";
 import { createHash } from "node:crypto";
+import { GENERIC_CODE_BY_STATUS, V1_ERROR_STATUS } from "@wolfpack/protocol";
 import { HubError } from "./errors.js";
 
 export interface StoredAnswer {
@@ -90,7 +91,17 @@ export class WorkIdempotency {
           if (typeof o.bodyHash !== "string") normalised = true;
           // A line without a time (written before times were kept) gets time 0: it is the oldest, so it is evicted on load and the
           // map stays oldest-first (evict stops at the first fresh key).
-          this.m.set(o.k, { status: o.s, body: o.b, t: typeof o.t === "number" ? o.t : 0, hash });
+          // A stored refusal in the old flat shape `{error: "text", code}` becomes the v1 envelope, so a replay answers in the v1 shape.
+          let body = o.b;
+          const flat = body as { error?: unknown; code?: unknown; details?: unknown } | null;
+          if (o.s >= 400 && flat && typeof flat.error === "string") {
+            const reason = flat.code === "request_forbidden" ? "request_forbidden" : undefined;
+            const code = reason ? "forbidden" : typeof flat.code === "string" && flat.code in V1_ERROR_STATUS ? flat.code : (GENERIC_CODE_BY_STATUS[o.s] ?? "invalid_request");
+            const details = reason || flat.details ? { ...(flat.details && typeof flat.details === "object" ? flat.details : {}), ...(reason ? { reason } : {}) } : undefined;
+            body = { error: { code, message: flat.error, ...(details ? { details } : {}) } };
+            normalised = true;
+          }
+          this.m.set(o.k, { status: o.s, body, t: typeof o.t === "number" ? o.t : 0, hash });
           this.lines++;
         }
       } catch { /* torn line: skip */ }

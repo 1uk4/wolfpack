@@ -22,4 +22,13 @@ describe("WorkIdempotency load", () => {
     const lines = readFileSync(file, "utf8").trim().split("\n").map((l) => JSON.parse(l));
     expect(lines.map((l) => [l.k, l.bodyHash])).toEqual([["a", "h1"], ["b", "h2"]]);
   });
+
+  it("rewrites a stored flat refusal body into the v1 envelope", () => {
+    const dir = mkdtempSync(join(tmpdir(), "idem-"));
+    mkdirSync(join(dir, "link"));
+    const file = join(dir, "link", "work-idempotency.jsonl");
+    writeFileSync(file, JSON.stringify({ k: "r", s: 409, b: { error: "kept the other", code: "conflict", details: { requestId: "q1", status: "rejected" } }, t: 1_000_000, bodyHash: "h" }) + "\n");
+    const idem = new WorkIdempotency(file, { now: () => 1_000_000 });
+    expect(idem.get("r")?.body).toEqual({ error: { code: "conflict", message: "kept the other", details: { requestId: "q1", status: "rejected" } } });
+  });
 });

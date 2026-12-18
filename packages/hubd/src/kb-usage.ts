@@ -12,6 +12,7 @@
 import { readFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
+import { isSafeKbId } from "@wolfpack/kb-core";
 import { writeFileAtomic } from "@wolfpack/memory";
 import type { ActivityEvent } from "@wolfpack/protocol";
 
@@ -41,9 +42,7 @@ const pruneDays = (e: KbEntryUsage, now: number): void => {
 };
 const KINDS = new Set(["home", "feature", "subagent"]);
 const TOOLS = new Set(["read", "map", "search"]);
-// Same rule as isSafeKbId in @wolfpack/harness (kb-mirror.ts): [A-Za-z0-9_.-], 1-96 chars, no `..`. Replicated: hubd does not depend on the harness.
-const SAFE = /^[A-Za-z0-9_.-]{1,96}$/;
-const safeEntryId = (v: unknown): v is string => typeof v === "string" && v.startsWith("kb-") && SAFE.test(v) && !v.includes("..");
+const safeEntryId = (v: unknown): v is string => typeof v === "string" && v.startsWith("kb-") && isSafeKbId(v);
 const num = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const counts = (v: unknown): Record<string, number> | undefined => {
   if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;

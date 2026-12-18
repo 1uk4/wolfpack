@@ -16,6 +16,7 @@
     "test": "vitest run --project default --root ../.. --config vitest.config.ts packages/hubd/src"
   },
   "dependencies": {
+    "@wolfpack/kb-core": "*",
     "@wolfpack/engine": "*",
     "@wolfpack/graph": "*",
     "@wolfpack/kb": "*",

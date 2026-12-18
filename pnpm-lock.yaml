@@ -584,6 +584,9 @@ importers:
       '@wolfpack/kb':
         specifier: '*'
         version: link:../kb
+      '@wolfpack/kb-core':
+        specifier: '*'
+        version: link:../kb-core
       '@wolfpack/memory':
         specifier: '*'
         version: link:../memory
@@ -633,6 +636,9 @@ importers:
       '@wolfpack/kb':
         specifier: '*'
         version: link:../kb
+      '@wolfpack/kb-core':
+        specifier: '*'
+        version: link:../kb-core
       '@wolfpack/memory':
         specifier: '*'
         version: link:../memory

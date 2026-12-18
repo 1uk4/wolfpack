@@ -11,7 +11,8 @@
  */
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { defineExtension, defineTool, Type, type ExtensionContext, type ToolContext, type ToolResult } from "@wolfpack/harness/extension";
+import { defineExtension, Type, type ExtensionContext, type ToolContext, type Tool, type ToolResult } from "@wolfpack/harness/extension";
+import { defineTypedTool, type DetailedToolResult } from "./typed-tool.js";
 import { readDeclaredDomains } from "@wolfpack/kb/librarian";
 import { resolveDefaultDomain } from "@wolfpack/engine";
 import { createCrawlCore, crawlPlanTools, type DraftOptions } from "./crawl-core.js";
@@ -27,7 +28,7 @@ export interface CrawlConfig {
   runner?: Partial<CrawlRunner>;
 }
 
-const text = (t: string, extra: Partial<ToolResult> = {}): ToolResult => ({ content: [{ type: "text", text: t }], ...extra });
+const text = (t: string, extra: Partial<DetailedToolResult> = {}): ToolResult => ({ content: [{ type: "text", text: t }], ...extra });
 const fail = (e: unknown, prefix = ""): ToolResult => text(`${prefix}${e instanceof Error ? e.message : String(e)}`, { isError: true });
 
 export default function createCrawlExtension(config: CrawlConfig, context: ExtensionContext): ReturnType<typeof defineExtension> {
@@ -83,7 +84,7 @@ export default function createCrawlExtension(config: CrawlConfig, context: Exten
     name: "wolfpack-crawl",
     runtimes: ["pi-durable"], // the wolfd bundle (durable.ts); the pi TUI has its own /wolf:crawl commands
     tools: [
-      defineTool({
+      defineTypedTool({
         name: "crawl_start",
         description:
           "Start planning a crawl (ingesting a directory into the KB). Returns the questionnaire to run (a questionnaire the owner submits once, raised with ask) " +
@@ -123,7 +124,7 @@ export default function createCrawlExtension(config: CrawlConfig, context: Exten
         },
       }),
 
-      defineTool({
+      defineTypedTool({
         name: "crawl_plan",
         ...docs.plan,
         async execute(args: DraftOptions, ctx: ToolContext) {
@@ -141,7 +142,7 @@ export default function createCrawlExtension(config: CrawlConfig, context: Exten
         },
       }),
 
-      defineTool({
+      defineTypedTool({
         name: "crawl_preview",
         ...docs.preview,
         async execute(args: { planPath?: string }) {
@@ -154,7 +155,7 @@ export default function createCrawlExtension(config: CrawlConfig, context: Exten
         },
       }),
 
-      defineTool({
+      defineTypedTool({
         name: "crawl_validate",
         ...docs.validate,
         async execute(args: { planPath?: string }) {
@@ -169,7 +170,7 @@ export default function createCrawlExtension(config: CrawlConfig, context: Exten
         },
       }),
 
-      defineTool({
+      defineTypedTool({
         name: "crawl_finalize",
         ...docs.finalize,
         async execute(args: { planPath?: string }, ctx: ToolContext) {
@@ -190,7 +191,7 @@ export default function createCrawlExtension(config: CrawlConfig, context: Exten
         },
       }),
 
-      defineTool({
+      defineTypedTool({
         name: "crawl_cancel",
         description: "Abandon the crawl planning in this conversation (the user does not want to continue). Resumes normal memory observation.",
         parameters: Type.Object({}),

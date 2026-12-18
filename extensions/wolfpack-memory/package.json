@@ -12,7 +12,8 @@
     "@wolfpack/engine": "*",
     "@wolfpack/agents": "*",
     "@wolfpack/memory": "*",
-    "@wolfpack/kb": "*"
+    "@wolfpack/kb": "*",
+    "@wolfpack/kb-core": "*"
   },
   "wolfpack": {
     "assets": ["../../packages/agents/prompts"]

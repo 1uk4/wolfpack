@@ -19,7 +19,8 @@
  */
 import { createHash } from "node:crypto";
 import { basename, dirname, join } from "node:path";
-import { defineTool, Type, type ExtensionContext, type ToolContext, type ToolResult } from "@wolfpack/harness/extension";
+import { Type, type ExtensionContext, type ToolContext, type Tool, type ToolResult } from "@wolfpack/harness/extension";
+import { defineTypedTool, type DetailedToolResult } from "./typed-tool.js";
 import type { Card } from "@wolfpack/protocol";
 import { engineSteps, createEngine, loadModelTable } from "@wolfpack/engine";
 import { confirmCard, pagedCard } from "@wolfpack/harness/engine";
@@ -39,7 +40,7 @@ import {
 export { CRAWL_CONCURRENCY_MAX };
 export type { CrawlRunner };
 
-const text = (t: string, extra: Partial<ToolResult> = {}): ToolResult => ({ content: [{ type: "text", text: t }], ...extra });
+const text = (t: string, extra: Partial<DetailedToolResult> = {}): ToolResult => ({ content: [{ type: "text", text: t }], ...extra });
 const fail = (t: string): ToolResult => text(t, { isError: true });
 
 /** The engine entry points for this host: the wolf's resolved models (as the memory observer does), not the daemon's process env. */
@@ -70,7 +71,7 @@ export interface CrawlRunToolsInput {
   onRunStart?: (ctx: ToolContext) => void;
 }
 
-export function createCrawlRunTools(i: CrawlRunToolsInput): { tools: ReturnType<typeof defineTool>[]; stop: () => void } {
+export function createCrawlRunTools(i: CrawlRunToolsInput): { tools: Tool[]; stop: () => void } {
   const { core, service, env, crawlHome, askCards } = i;
   const stop = () => service.shutdown();
   const bases = [crawlHome];
@@ -139,7 +140,7 @@ export function createCrawlRunTools(i: CrawlRunToolsInput): { tools: ReturnType<
     return pagedCard({ tool: "crawl_run", title: `Run crawl — ${planName}`, fields }, "Run settings");
   }
 
-  const runTool = defineTool({
+  const runTool = defineTypedTool({
     name: "crawl_run",
     description:
       "Run a finalized crawl plan in the background (extract → consolidate → journey; costs model tokens). Call it only when the user asked to run the crawl. " +
@@ -241,7 +242,7 @@ export function createCrawlRunTools(i: CrawlRunToolsInput): { tools: ReturnType<
     }
   };
 
-  const statusTool = defineTool({
+  const statusTool = defineTypedTool({
     name: "crawl_status",
     description: "Progress of the crawl run(s) recorded under the crawl home (run.json: batches finished, failures, tokens; a run whose process is gone reads 'interrupted, resumable') and the state of crawls on disk. Pass runDir for one run.",
     parameters: Type.Object({ runDir: Type.Optional(Type.String({ description: "A run directory (defaults to every run in flight and the recent crawls on disk)" })) }),
@@ -258,7 +259,7 @@ export function createCrawlRunTools(i: CrawlRunToolsInput): { tools: ReturnType<
     },
   });
 
-  const stopTool = defineTool({
+  const stopTool = defineTypedTool({
     name: "crawl_stop",
     description:
       "Stop a crawl run held by THIS process: in-flight batches finish, nothing new starts; finished batches are kept and crawl_run can resume it. " +
@@ -289,7 +290,7 @@ export function createCrawlRunTools(i: CrawlRunToolsInput): { tools: ReturnType<
     return (typeof c === "string" ? c : (block?.text ?? "")).split("\n")[0];
   };
 
-  const releaseTool = defineTool({
+  const releaseTool = defineTypedTool({
     name: "crawl_release",
     description:
       "Review a finished crawl and release it to the librarian (a SHARED, one-way handoff into the KB inbox). Without `runDir` it asks which crawl when several qualify. " +

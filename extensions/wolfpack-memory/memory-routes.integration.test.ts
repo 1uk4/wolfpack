@@ -210,7 +210,8 @@ describe("memory action routes", { timeout: 30_000 }, () => {
   });
 
   it("two copies of the actions module share one registry", async () => {
-    const copy = (await import("../../packages/harness/src/memory/actions.ts?copy")) as typeof import("../../packages/harness/src/memory/actions.js");
+    const copySpecifier: string = "../../packages/harness/src/memory/actions.ts?copy";
+    const copy = (await import(copySpecifier)) as typeof import("../../packages/harness/src/memory/actions.js");
     expect(copy.memoryActionsFor).not.toBe(memoryActionsFor);
     const fake = { promoteEnabled: false, isBusy: () => false, consolidate: async () => ({}) as never, promote: () => ({ status: "already_running" as const, jobId: "x" }) };
     copy.registerMemoryActions("/den/x", fake);

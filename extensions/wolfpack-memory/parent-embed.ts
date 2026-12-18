@@ -7,7 +7,8 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { WorkItem, KbRoots } from "@wolfpack/kb/client";
+import type { WorkItem } from "@wolfpack/kb/client";
+import type { KbRoots } from "@wolfpack/kb-core";
 import { commitWorkItem } from "@wolfpack/kb/client";
 import { wolfWorkIdentity } from "@wolfpack/harness/memory";
 import { WorkClient } from "./work-client.js";

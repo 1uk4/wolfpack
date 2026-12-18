@@ -7,7 +7,7 @@
  *   minimum-client-version setting is 426 `version_mismatch`.
  * - Auth is `Authorization: Bearer <token>` only. `/healthz` and `/v1/pair` skip the auth check.
  */
-import { PROTOCOL_VERSION } from "../schemas.js";
+import { PROTOCOL_VERSION } from "../schema/index.js";
 import type { V1ErrorCode } from "./errors.js";
 
 export const CLIENT_HEADER = "X-Wolfpack-Client";

@@ -3,7 +3,7 @@
  */
 import { z } from "zod";
 import { GRAPH_LABEL_MAX } from "./positions.js";
-import type { ActivityTarget } from "../activity.js";
+import type { ActivityTarget } from "../schema/activity/activity.js";
 
 export const PACK_GRAPH_NODE_STATUSES = ["active", "idle", "queued", "offline", "needs-you"] as const;
 export const PackGraphNodeStatusSchema = z.enum(PACK_GRAPH_NODE_STATUSES);

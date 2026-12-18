@@ -3,7 +3,7 @@
  * Pure (global fetch + timers only) so the console server and the browser bundle can both import it.
  * The event-loop lag monitor lives in ./health-lag.ts (node-only).
  */
-import type { CommandKind } from "./command.js";
+import type { CommandKind } from "./schema/cards/command.js";
 
 /** Body of GET /healthz on hubd, workerd and wolfd. Services may add fields (workerd keeps `wolves`, `kb`, `hub`). */
 export interface HealthBody {

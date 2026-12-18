@@ -12,11 +12,11 @@
  *   strict one is defined here (owner of the real shape named in `note`).
  * - Path params are derived from the path (`:id` -> string).
  */
-import { ThreadChangesResponseSchema, ThreadChangeSetResponseSchema, WorkspaceBaseDiffResponseSchema, WorkspaceDiffResponseSchema, WorkspaceEventSchema, WorkspaceFileResponseSchema, WorkspaceListingResponseSchema, WorkspaceTreeResponseSchema, WorkspaceCleanupPlanBodySchema, WorkspaceCleanupPlanResponseSchema, WorkspaceCleanupApplyBodySchema, WorkspaceCleanupApplyResponseSchema, WorkspaceRebuildPlanBodySchema, WorkspaceRebuildPlanResponseSchema, WorkspaceRebuildBodySchema, WorkspaceRebuildStartResponseSchema, WorkspaceRebuildJobSchema, WorkspaceRebuildAbortResponseSchema } from "../workspace-api.js";
+import { ThreadChangesResponseSchema, ThreadChangeSetResponseSchema, WorkspaceBaseDiffResponseSchema, WorkspaceDiffResponseSchema, WorkspaceEventSchema, WorkspaceFileResponseSchema, WorkspaceListingResponseSchema, WorkspaceTreeResponseSchema, WorkspaceCleanupPlanBodySchema, WorkspaceCleanupPlanResponseSchema, WorkspaceCleanupApplyBodySchema, WorkspaceCleanupApplyResponseSchema, WorkspaceRebuildPlanBodySchema, WorkspaceRebuildPlanResponseSchema, WorkspaceRebuildBodySchema, WorkspaceRebuildStartResponseSchema, WorkspaceRebuildJobSchema, WorkspaceRebuildAbortResponseSchema } from "../schema/work/workspace-api.js";
 import { z } from "zod";
-import { ContributionBodySchema } from "../contribution.js";
-import { KbCommitListQuerySchema, KbCommitListResponseSchema } from "../kb-commits.js";
-import { KbSearchBodySchema, KbSearchResponseSchema } from "../kb-search.js";
+import { ContributionBodySchema } from "../schema/graduation/contribution.js";
+import { KbCommitListQuerySchema, KbCommitListResponseSchema } from "../schema/kb/kb-commits.js";
+import { KbSearchBodySchema, KbSearchResponseSchema } from "../schema/kb/kb-search.js";
 import { V1_ERROR_STATUS, type V1ErrorCode } from "./errors.js";
 import { isAuthExempt } from "./headers.js";
 import { PageQuerySchema, pageSchema } from "./pagination.js";
@@ -28,42 +28,42 @@ import {
   KbActivityResponseSchema, KbEntryDetailSchema, KbGraphSchema, MemoryObservationsSchema, MemoryStatusSchema, MemoryTopicsSchema,
   PromoteBodySchema, PromoteResponseSchema, RemoveThreadResponseSchema, SkipCardRequestSchema, SubmitAckSchema, SubmitRequestSchema,
   ThreadModelSchema, ThreadSettingsPatchSchema, ThreadSummarySchema, ThreadDetailSchema, ThreadContextSchema, ThreadGitSchema, ThreadCostSchema, LedgerResponseSchema, SubagentSummarySchema, AnyThreadSummarySchema, WorkListItemSchema, WorkRecordResponseSchema,
-} from "../schemas.js";
-import { DecideRequestsBodySchema, DecideRequestsResponseSchema, ApprovalListResponseSchema, ApprovalResponseSchema, CreateApprovalRequestBodySchema, DirectGraduateBodySchema, DirectGraduateResponseSchema } from "../work-approvals.js";
-import { FlushWorkObservationsResponseSchema, PostWorkObservationsBodySchema, PostWorkObservationsResponseSchema, WorkObservationsResponseSchema } from "../work-observations.js";
-import { DeviceSchema, MintPairingCodeRequestSchema, MintPairingCodeResponseSchema, PairRequestSchema, PairResponseSchema, RevokeDeviceResponseSchema } from "../pairing.js";
+} from "../schema/index.js";
+import { DecideRequestsBodySchema, DecideRequestsResponseSchema, ApprovalListResponseSchema, ApprovalResponseSchema, CreateApprovalRequestBodySchema, DirectGraduateBodySchema, DirectGraduateResponseSchema } from "../schema/work/work-approvals.js";
+import { FlushWorkObservationsResponseSchema, PostWorkObservationsBodySchema, PostWorkObservationsResponseSchema, WorkObservationsResponseSchema } from "../schema/work/work-observations.js";
+import { DeviceSchema, MintPairingCodeRequestSchema, MintPairingCodeResponseSchema, PairRequestSchema, PairResponseSchema, RevokeDeviceResponseSchema } from "../schema/hub/pairing.js";
 import { WorkspaceBranchesSchema, WorkspaceDocDeleteQuerySchema, WorkspaceDocPutBodySchema, WorkspaceDocPutResponseSchema, WorkspaceDocRevisionsSchema, WorkspaceDocSchema, WorkspaceInstructionsManifestSchema, WorkspaceCreateBodySchema, WorkspaceDeleteResponseSchema, WorkspaceShapePutBodySchema, WorkspaceShapePutResponseSchema, WorkspaceSummarySchema, WorkspaceUpdateBodySchema, WorkspaceViewSchema } from "./workspace.js";
-import { HubSettingsSchema } from "../hub-settings.js";
-import { KbDeleteRequestSchema, KbHistoryResponseSchema, KbManageResponseSchema, KbMoveRequestSchema, KbRestoreRequestSchema, KbRetireRequestSchema } from "../kb-manage.js";
-import { KbCurationPlanSchema, KbSettingsPatchSchema, KbSettingsViewSchema } from "../kb-settings.js";
-import { PrefBodySchema, PrefResponseSchema } from "../prefs.js";
+import { HubSettingsSchema } from "../schema/hub/hub-settings.js";
+import { KbDeleteRequestSchema, KbHistoryResponseSchema, KbManageResponseSchema, KbMoveRequestSchema, KbRestoreRequestSchema, KbRetireRequestSchema } from "../schema/kb/kb-manage.js";
+import { KbCurationPlanSchema, KbSettingsPatchSchema, KbSettingsViewSchema } from "../schema/kb/kb-settings.js";
+import { PrefBodySchema, PrefResponseSchema } from "../schema/hub/prefs.js";
 import { GraphPositionsAckSchema, GraphPositionsBodySchema, GraphPositionsResponseSchema } from "../graph/positions.js";
-import { ActivityBatchSchema, ActivityIngestResponseSchema, ActivityStatsSchema } from "../activity.js";
-import { ContributionCheckBodySchema, ContributionCheckResponseSchema, ContributionReceiptsResponseSchema } from "../contribution-receipt.js";
-import { MaintenanceKbRetireBodySchema, MaintenanceKbRetireResponseSchema, MaintenanceRebuildBodySchema, MaintenanceRebuildResponseSchema } from "../hub-maintenance.js";
-import { KbCommitRequestSchema, KbCommitResponseSchema, KbSectionRemoveRequestSchema, KbSectionRemoveResponseSchema } from "../kb-commits.js";
-import { RebuildApplyRequestSchema, RebuildApplyResponseSchema, RebuildListResponseSchema, RebuildPreviewRequestSchema, RebuildPreviewResponseSchema, RebuildRestoreRequestSchema, RebuildRestoreResponseSchema } from "../kb-rebuild.js";
-import { KbChangesResponseSchema, KbManifestDiffRequestSchema, KbManifestDiffResponseSchema, KbManifestResponseSchema } from "../kb-sync.js";
-import { GateTokenResponseSchema, IssueTokenRequestSchema, IssueTokenResponseSchema } from "../pairing.js";
+import { ActivityBatchSchema, ActivityIngestResponseSchema, ActivityStatsSchema } from "../schema/activity/activity.js";
+import { ContributionCheckBodySchema, ContributionCheckResponseSchema, ContributionReceiptsResponseSchema } from "../schema/graduation/contribution-receipt.js";
+import { MaintenanceKbRetireBodySchema, MaintenanceKbRetireResponseSchema, MaintenanceRebuildBodySchema, MaintenanceRebuildResponseSchema } from "../schema/hub/hub-maintenance.js";
+import { KbCommitRequestSchema, KbCommitResponseSchema, KbSectionRemoveRequestSchema, KbSectionRemoveResponseSchema } from "../schema/kb/kb-commits.js";
+import { RebuildApplyRequestSchema, RebuildApplyResponseSchema, RebuildListResponseSchema, RebuildPreviewRequestSchema, RebuildPreviewResponseSchema, RebuildRestoreRequestSchema, RebuildRestoreResponseSchema } from "../schema/kb/kb-rebuild.js";
+import { KbChangesResponseSchema, KbManifestDiffRequestSchema, KbManifestDiffResponseSchema, KbManifestResponseSchema } from "../schema/kb/kb-sync.js";
+import { GateTokenResponseSchema, IssueTokenRequestSchema, IssueTokenResponseSchema } from "../schema/hub/pairing.js";
 import { ListCardsResponseSchema } from "../routes.js";
-import { ArchiveThreadResponseSchema, AttachmentSchema, GraduationJobSchema, SessionSizesSchema, ThreadSettingsResponseSchema, WorkListResponseSchema, WorkspaceStatusSchema } from "../schemas.js";
-import { WolfFlushObservationsBodySchema, WolfFlushObservationsResponseSchema, WolfGraduationBusyBodySchema, WolfGraduationBusyResponseSchema, WolfGraduationPromoteBodySchema, WolfGraduationPromoteResponseSchema } from "../work-observations.js";
-import { ActivityHistoryPageSchema, ActivityHistoryQuerySchema } from "../activity-record.js";
-import { PresenceSnapshotSchema } from "../activity.js";
-import { ModelCatalogQuerySchema, ModelCatalogSchema } from "../models.js";
-import { NeedsYouQuerySchema, NeedsYouSchema } from "../needs-you.js";
-import { CommandRequestSchema, CommandResponseSchema } from "../command.js";
-import { ConsolePresenceBodySchema, PackHealthSchema, PresenceResponseSchema } from "../presence.js";
+import { ArchiveThreadResponseSchema, AttachmentSchema, GraduationJobSchema, SessionSizesSchema, ThreadSettingsResponseSchema, WorkListResponseSchema, WorkspaceStatusSchema } from "../schema/index.js";
+import { WolfFlushObservationsBodySchema, WolfFlushObservationsResponseSchema, WolfGraduationBusyBodySchema, WolfGraduationBusyResponseSchema, WolfGraduationPromoteBodySchema, WolfGraduationPromoteResponseSchema } from "../schema/work/work-observations.js";
+import { ActivityHistoryPageSchema, ActivityHistoryQuerySchema } from "../schema/activity/activity-record.js";
+import { PresenceSnapshotSchema } from "../schema/activity/activity.js";
+import { ModelCatalogQuerySchema, ModelCatalogSchema } from "../schema/hub/models.js";
+import { NeedsYouQuerySchema, NeedsYouSchema } from "../schema/hub/needs-you.js";
+import { CommandRequestSchema, CommandResponseSchema } from "../schema/cards/command.js";
+import { ConsolePresenceBodySchema, PackHealthSchema, PresenceResponseSchema } from "../schema/activity/presence.js";
 import { PackGraphSchema } from "../graph/schema.js";
-import { UpdateNotesQuerySchema, UpdateNotesSchema, UpdatesViewSchema } from "../hub-updates.js";
-import { ListPromptsResponseSchema, PromptViewSchema, PutPromptBodySchema } from "../prompts.js";
+import { UpdateNotesQuerySchema, UpdateNotesSchema, UpdatesViewSchema } from "../schema/hub/hub-updates.js";
+import { ListPromptsResponseSchema, PromptViewSchema, PutPromptBodySchema } from "../schema/thread/prompts.js";
 import { RegistryInstancesResponseSchema } from "../registry.js";
-import { ListSystemMapsResponseSchema } from "../system-map.js";
-import { PutWolfSettingsBodySchema, RestartResponseSchema, RevealBodySchema, RevealResponseSchema, WolfSettingsViewSchema } from "../wolf-settings.js";
-import { MachineKeyAckBodySchema } from "../inventory.js";
+import { ListSystemMapsResponseSchema } from "../schema/pack/system-map.js";
+import { PutWolfSettingsBodySchema, RestartResponseSchema, RevealBodySchema, RevealResponseSchema, WolfSettingsViewSchema } from "../schema/hub/wolf-settings.js";
+import { MachineKeyAckBodySchema } from "../schema/pack/inventory.js";
 import {
   CreateWorkRequestSchema, DeleteWorkResponseSchema, PostWorkResponseSchema, RecordAppendBodySchema, RecordAppendResponseSchema, SinglePatchWorkOpSchema, WorkItemResponseSchema,
-} from "../work-writes.js";
+} from "../schema/work/work-writes.js";
 import { BatchPatchRequestSchema, BatchPatchResponseSchema } from "./batch.js";
 import { MemoryPlanSchema, MemorySettingsPatchSchema, MemorySettingsUpdateSchema, MemorySettingsViewSchema } from "./memory.js";
 import { UsagePageSchema, UsageQuerySchema, UsageStatsQuerySchema, UsageStatsSchema, UsageSummaryAckSchema, UsageSummaryBodySchema } from "./usage.js";

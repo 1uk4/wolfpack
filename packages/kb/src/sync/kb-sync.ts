@@ -29,7 +29,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { constants as FS, existsSync, closeSync, fchmodSync, fchownSync, fstatSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, writeSync, lstatSync, statSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { createV1Client } from "@wolfpack/client";
-import { WORKSPACES_FILE } from "../shared/domain-registry.js";
+import { WORKSPACES_FILE } from "@wolfpack/kb-core/domain-registry";
 import { KB_SYNC_PATH, KbChangesResponseSchema, KbManifestDiffResponseSchema, type KbSyncFile } from "@wolfpack/protocol";
 
 const DOMAIN = /^[a-z0-9][a-z0-9-]*$/;

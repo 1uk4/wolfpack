@@ -6,7 +6,7 @@
  * `## Context`), so an edit made on the file keeps the hash produce would give.
  */
 import { parseFrontmatter } from "@wolfpack/engine";
-import { contentHash } from "../shared/hash.js";
+import { contentHash } from "@wolfpack/kb-core/hash";
 
 export function entryHashText(title: string, summary: string, detail: string): string {
   return [title, summary, detail].join("\n");

@@ -5,7 +5,7 @@
 import { randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { KbRoots } from "./paths.js";
+import type { KbRoots } from "@wolfpack/kb-core/paths";
 
 export interface LastSweep {
   /** ISO. */

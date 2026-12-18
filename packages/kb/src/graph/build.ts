@@ -4,9 +4,9 @@
  * Never writes. Positions are not computed here.
  */
 import { join } from "node:path";
-import { readDomainRegistry, type DomainRegistryEntry } from "../shared/domain-registry.js";
-import { isSafeSegment } from "../shared/safe-path.js";
-import type { KbRoots } from "../shared/paths.js";
+import { readDomainRegistry, type DomainRegistryEntry } from "@wolfpack/kb-core/domain-registry";
+import { isSafeSegment } from "@wolfpack/kb-core/safe-path";
+import type { KbRoots } from "@wolfpack/kb-core/paths";
 import { readDigestSections, readMarkdownDir, str, strList, type DigestSection } from "./read.js";
 import { listDomainDirNames } from "../store/index.js";
 import { KB_NODE_DEPTH, type KbGraph, type KbGraphDomain, type KbGraphEdge, type KbGraphLayers, type KbGraphNode } from "./types.js";

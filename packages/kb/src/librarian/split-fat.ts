@@ -24,7 +24,7 @@ import { anchorOf } from "../store/index.js";
 import { writeEntryFile, readEntryFile, listEntryIds, entryFileSize, listDomainDirs } from "../store/index.js";
 import { appendLedger } from "../store/index.js";
 import { withKbLock } from "../store/index.js";
-import { BODY_CAP } from "../shared/knowledgeLint.js";
+import { BODY_CAP } from "@wolfpack/kb-core/knowledgeLint";
 import { ANCHOR_BODY_CAP } from "./sweep-size.js";
 import { foldHistory, historyChildIdOf, mergeHistoryFrom, writeHistoryChild } from "../store/index.js";
 import { recordEntryMoves, readSectionIndex } from "../store/index.js";

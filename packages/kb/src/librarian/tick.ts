@@ -12,7 +12,7 @@
 import { performance } from "node:perf_hooks";
 import { SWEEP, type Engine } from "@wolfpack/engine";
 import { readDeclaredDomains } from "./domains.js";
-import { WORKSPACES_FILE } from "../shared/domain-registry.js";
+import { WORKSPACES_FILE } from "@wolfpack/kb-core/domain-registry";
 import { rebuildJournalPresent } from "../store/index.js";
 import { tryRecoverAndRender, badJournalNote } from "./rebuild-recover.js";
 import type { KbRoots, KbEvent } from "../shared/index.js";

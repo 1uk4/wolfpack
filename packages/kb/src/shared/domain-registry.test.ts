@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readDeclaredDomains } from "../librarian/domains.js";
-import { formatDomainChoices, listSubscribedDomains, readDomainRegistry, resolveDomainsFile } from "./domain-registry.js";
+import { formatDomainChoices, listSubscribedDomains, readDomainRegistry, resolveDomainsFile } from "@wolfpack/kb-core/domain-registry";
 
 /** `<kbBase>/workspaces.json` as KbSync writes it. */
 function ws(base: string, workspaces: object[]): void {

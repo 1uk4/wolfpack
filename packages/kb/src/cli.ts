@@ -68,14 +68,14 @@ import {
 } from "./librarian/index.js";
 import { retireEntries } from "./librarian/retire.js";
 import { HubCallError, hubPost, resolveHubCreds } from "./hub-client.js";
-import { listVersions, readVersion } from "./librarian/versions.js";
+import { listVersions, readVersion } from "./store/versions.js";
 import { EntryId } from "./schema/knowledge.js";
 import { ledgeredByDomain, driftOf } from "./librarian/drift.js";
 import { reorg as reorgFn } from "./librarian/reorg.js";
-import { listRebuildBackups, rebuildJournalFile } from "./librarian/rebuild-commit.js";
+import { listRebuildBackups, rebuildJournalFile } from "./store/rebuild-commit.js";
 import { restoreAndRender, badJournalNote, recoveryPausedNote } from "./librarian/rebuild-recover.js";
 import { unpark, listParked } from "./librarian/park.js";
-import { acquireKbLock, kbLockFile, pidAlive, releaseOwnedLock } from "./librarian/lock.js";
+import { acquireKbLock, kbLockFile, pidAlive, releaseOwnedLock } from "./store/lock.js";
 import { countPending } from "./librarian/intake.js";
 import { assertNoLiveHub, hubOwnership } from "./store/index.js";
 import { readCurrent, oldestInbox, formatAge } from "./librarian/progress.js";

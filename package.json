@@ -40,6 +40,7 @@
     "@wolfpack/engine": "*",
     "@wolfpack/harness": "*",
     "@wolfpack/kb": "*",
+    "@wolfpack/kb-core": "*",
     "@wolfpack/memory": "*",
     "@wolfpack/protocol": "*",
     "@wolfpack/workspaces": "*",

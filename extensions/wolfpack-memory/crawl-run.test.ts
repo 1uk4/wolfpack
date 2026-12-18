@@ -72,6 +72,7 @@ function setup(opts: { cards?: boolean; opsRoot?: string | null; env?: Record<st
         skipped: 0,
         dest: join(ops ?? "", "inbox", "w"),
         dir: runDir,
+        delta: [],
         contributions: [
           { kind: "topic", topic: "docs", denTopicId: "crawl-wolfpack-docs", title: "Docs", summary: "s", bodyChars: 100, currency: "current", status: "emit" },
           { kind: "history", topic: "history", denTopicId: "crawl-wolfpack-history", title: "History", summary: "s", bodyChars: 50, currency: "archived", status: "emit" },

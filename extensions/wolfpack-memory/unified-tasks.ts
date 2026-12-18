@@ -4,6 +4,7 @@
  * Work system tools for agent-managed task workflows.
  * Uses @wolfpack/kb/client for work operations.
  */
+import { defineTypedTool } from "./typed-tool.js";
 import { readFile, writeFile, mkdir, unlink } from "node:fs/promises";
 import { existsSync, readFileSync } from "node:fs";
 import { createEngine, engineSteps, loadModelTable, type Engine } from "@wolfpack/engine";
@@ -11,7 +12,6 @@ import type { KbRoots } from "@wolfpack/kb/shared";
 import { join, dirname } from "node:path";
 import {
   defineExtension,
-  defineTool,
   section,
   Type,
   type ExtensionContext,
@@ -1174,7 +1174,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
 
     tools: [
       // ─── task_bind ───────────────────────────────────────────────────────
-      defineTool({
+      defineTypedTool({
         name: "task_bind",
         description:
           "Bind to the task/issue/spike you are working on. Do it BEFORE you start: the bound item decides where what you learn is kept (its feature's Record, not den topics). " +
@@ -1221,7 +1221,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
       }),
 
       // ─── task_claim / task_release (hub) ─────────────────────────────────
-      defineTool({
+      defineTypedTool({
         name: "task_claim",
         description: "Start a unit (task, issue, spike) assigned to you on the hub: an item in the ready phase moves to in_build. Another wolf's item is refused by the reassign gate; features and containers cannot be started. Needs a configured hub. Does not bind; use task_bind for that.",
         parameters: Type.Object({ id: routeField("task_claim", "id", "Work item ID to claim") }),
@@ -1241,7 +1241,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
         },
       }),
 
-      defineTool({
+      defineTypedTool({
         name: "task_release",
         description: "Release a work item you claimed on the hub, so another wolf can take it. Needs a configured hub. Does not unbind; use task_unbind for that.",
         parameters: Type.Object({ id: routeField("task_release", "id", "Work item ID to release") }),
@@ -1259,7 +1259,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
       }),
 
       // ─── task_unbind ─────────────────────────────────────────────────────
-      defineTool({
+      defineTypedTool({
         name: "task_unbind",
         description: "Unbind from the current task without shipping it.",
         parameters: Type.Object({}),
@@ -1283,7 +1283,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
       }),
 
       // ─── task_query ──────────────────────────────────────────────────────
-      defineTool({
+      defineTypedTool({
         name: "task_query",
         description: "Query work items across subscribed domains (parents and children). current: true returns the bound task in full (stage, hierarchy, criteria, plan, Record). kind: \"feature\" with open: true lists the open features to pick a partOf parent.",
         parameters: Type.Object({
@@ -1426,7 +1426,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
       }),
 
       // ─── task_create ─────────────────────────────────────────────────────
-      defineTool({
+      defineTypedTool({
         name: "task_create",
         description:
           "Create a work item, or several with items (created in order, nothing bound, one reply line each; partOf \"$0\" names an earlier item). Tasks/issues/spikes default to the bound task's feature if partOf is not specified. " +
@@ -1566,7 +1566,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
       }),
 
       // ─── task_note ───────────────────────────────────────────────────────
-      defineTool({
+      defineTypedTool({
         name: "task_note",
         description: "Add a progress note to the active task." + ID_NOTE,
         parameters: Type.Object({
@@ -1596,7 +1596,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
       }),
 
       // ─── task_update ─────────────────────────────────────────────────────
-      defineTool({
+      defineTypedTool({
         name: "task_update",
         description: "Update the active work item's working document (plan, notes, findings). Replaces the body of the .md file." + ID_NOTE,
         parameters: Type.Object({
@@ -1638,7 +1638,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
       }),
 
       // ─── task_stage ──────────────────────────────────────────────────────
-      defineTool({
+      defineTypedTool({
         name: "task_stage",
         description:
           "Advance the active task to a new stage. Moving an item to in_build binds it when nothing is bound. Moving to archived does not archive: it files an owner-approval request, approved from the thread card, the Work page or Needs-you." + ID_NOTE,
@@ -1685,7 +1685,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
       }),
 
       // ─── task_done ───────────────────────────────────────────────────────
-      defineTool({
+      defineTypedTool({
         name: "task_done",
         raisesCard: true,
         description:
@@ -1703,7 +1703,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
       }),
 
       // ─── task_schedule ───────────────────────────────────────────────────
-      defineTool({
+      defineTypedTool({
         name: "task_schedule",
         description:
           "Pin a task to a calendar slot. scheduledFor is 'YYYY-MM-DD HH:MM' " +
@@ -1775,7 +1775,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
       }),
 
       // ─── task_link ───────────────────────────────────────────────────────
-      defineTool({
+      defineTypedTool({
         name: "task_link",
         description: "Add dependency links between work items, or remove them with remove:true. Pass rel + target, or several in links. A link's source is its own id, else id, else the active task.",
         parameters: Type.Object({
@@ -1816,7 +1816,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
       }),
 
       // ─── task_move ───────────────────────────────────────────────────────
-      defineTool({
+      defineTypedTool({
         name: "task_move",
         description: "Move a task under a different parent (default: the bound task). Pass id to move another item: that never binds it or changes your binding, so never bind an item just to move it. Moving the bound task itself does not refresh its cached feature (the memory fold resolves the feature at fold time anyway).",
         parameters: Type.Object({
@@ -1847,7 +1847,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
       }),
 
       // ─── task_graduate ───────────────────────────────────────────────────
-      defineTool({
+      defineTypedTool({
         name: "task_graduate",
         raisesCard: true,
         description:

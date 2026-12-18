@@ -88,7 +88,7 @@ function boot(dev: string) {
       extensions: ({ config, den, env: sandboxEnv }) => {
         // KB_BASE is the live read-only mirror, which a sandbox does not copy: a temp dir stands in.
         const env = { ...sandboxEnv, KB_BASE: kbBase, WOLFPACK_HUB_URL: "http://hub.test", WOLFPACK_HUB_TOKEN: "wolf-token" };
-        opsRoot = env.KB_OPS!;
+        opsRoot = (env as Record<string, string | undefined>).KB_OPS!;
         const c = { wolfDen: den, wolfName: "testwolf", domains: ["wolfpack"], wolfConfig: { sandbox: config.sandbox }, env };
         const e = engine();
         const tasks = createTasksExtension({ autoShip: true, workLog: "fold", engine: () => e }, c);

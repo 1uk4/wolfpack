@@ -103,7 +103,7 @@ function scripted(): FauxResponseStep {
     const users = ctx.messages.filter((m) => m.role === "user");
     const last = [...ctx.messages].reverse().find((m) => m.role !== "system")!;
     const lastText = stripSupersededNotes(textOf(last.content)); // a bound-item change puts a "Task update:" line before an operator message
-    const tool = (name: string, args: Record<string, unknown>) => fauxAssistantMessage(fauxToolCall(name, args), { stopReason: "toolUse" });
+    const tool = (name: string, args: Record<string, unknown>) => fauxAssistantMessage(fauxToolCall(name, args as never), { stopReason: "toolUse" });
     if (last.role === "toolResult") {
       toolResults.push(lastText);
       return fauxAssistantMessage(child ? "CHILD_DONE" : `ok:${last.toolName}`);
@@ -163,7 +163,7 @@ async function start() {
     root: wolfRoot,
     env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t" },
     workspace: repo!.dir,
-    yaml: `worktree:\n  root: ${repo.root}\n`,
+    yaml: `worktree:\n  root: ${repo!.root}\n`,
     hooks: {
       extensions: (rt) => [
         adaptToDurable(

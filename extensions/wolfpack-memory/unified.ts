@@ -11,7 +11,6 @@ import { join } from "node:path";
 import { resolveWolfHome } from "./wolf-home.js";
 import {
   defineExtension,
-  defineTool,
   section,
   Type,
   type ExtensionContext,
@@ -42,8 +41,10 @@ import { forgetCompletions, readBoundTask } from "./unified-tasks.js";
 import { resolveBindingRoot } from "./conversation-binding.js";
 import { sharedFeature, subagentReportTag } from "./observation-tag.js";
 import { durableSubagent, knownChildren, featureResolver, FINAL_ONLY_AGENTS, SUBAGENT_OBSERVE_EVERY_TURNS, SUBAGENT_OBSERVE_TOKENS, type SubagentTag } from "./subagent-tag.js";
+import { defineTypedTool } from "./typed-tool.js";
 import { WorkClient } from "./work-client.js";
-import { drainInbox, kbLockFile, listParked, readEntryMarkdown, readLedger, resolveAliasedEntry, type ParsedContribution, type KbRoots, type ParkedItem } from "@wolfpack/kb/librarian";
+import { drainInbox, kbLockFile, listParked, readEntryMarkdown, readLedger, resolveAliasedEntry, type ParkedItem } from "@wolfpack/kb/librarian";
+import type { ParsedContribution, KbRoots } from "@wolfpack/kb-core";
 import { dailyPassDue, markDailyPass, readFocus, readStamps, stampMessage, threadOfConversation, type PassTrigger, type StampedFocus } from "@wolfpack/memory";
 import { runSessionPromotePass, wolfWorkIdentity } from "@wolfpack/harness/memory";
 import { V1ClientError } from "@wolfpack/client";
@@ -1082,7 +1083,7 @@ export default function createMemoryExtension(
     lifecycle: { stop: () => { stopped = true; stopTimer(); for (const wake of [...retrySleeps]) wake(); unregisterMemoryActions(wolfDen, actions); mem.dispose(); } },
 
     tools: [
-      defineTool({
+      defineTypedTool({
         name: "memory_consolidate",
         description: "Consolidate the observation pool into session topics (promote publishes them to the den and KB). Use when you have important context to preserve, or when the pool is getting large.",
         parameters: Type.Object({
@@ -1123,7 +1124,7 @@ export default function createMemoryExtension(
       
       // Librarian tools (read-only for now)
       ...(isLibrarian && kbRoots ? [
-        defineTool({
+        defineTypedTool({
           name: "kb_inbox",
           description: "List pending contributions in the KB inbox. Shows what wolves have submitted for integration.",
           parameters: Type.Object({
@@ -1154,8 +1155,7 @@ export default function createMemoryExtension(
               lines.push(`### ${wolf} (${items.length})`);
               for (const c of items.slice(0, limit - shown)) {
                 const domain = c.domainHint || "?";
-                const grad = c.graduation ? ` [${c.graduation}]` : "";
-                lines.push(`- ${c.denTopicId} → ${domain}${grad}`);
+                lines.push(`- ${c.denTopicId} → ${domain}`);
                 shown++;
                 if (shown >= limit) break;
               }
@@ -1170,7 +1170,7 @@ export default function createMemoryExtension(
           },
         }),
         
-        defineTool({
+        defineTypedTool({
           name: "kb_contribution",
           description: "View a specific contribution's details by topic ID.",
           parameters: Type.Object({
@@ -1195,15 +1195,14 @@ export default function createMemoryExtension(
               `Hash: ${match.contentHash.slice(0, 12)}`,
             ];
             
-            if (match.graduation) lines.push(`Graduation: ${match.graduation}`);
-            if (match.entryId) lines.push(`Entry: ${match.entryId}`);
-            if (match.partOf) lines.push(`Part of: ${match.partOf}`);
+            if (match.target) lines.push(`Entry: ${match.target}`);
+            if (match.group) lines.push(`Part of: ${match.group}`);
             
             return { content: [{ type: "text", text: lines.join("\n") }] };
           },
         }),
         
-        defineTool({
+        defineTypedTool({
           name: "kb_parked",
           description: "List parked (stuck) contributions that failed processing. These need manual intervention.",
           parameters: Type.Object({}),
@@ -1218,11 +1217,7 @@ export default function createMemoryExtension(
             
             const lines: string[] = [`## Parked Items (${parked.length})`, ""];
             for (const p of parked) {
-              lines.push(`### ${p.contribution.denTopicId}`);
-              lines.push(`  From: ${p.contribution.from}`);
-              lines.push(`  Domain: ${p.contribution.domainHint || "(none)"}`);
-              lines.push(`  Reason: ${p.reason}`);
-              lines.push(`  Parked: ${p.parkedAt}`);
+              lines.push(`### ${p.wolf}/${p.file}`);
               lines.push("");
             }
             
@@ -1230,7 +1225,7 @@ export default function createMemoryExtension(
           },
         }),
         
-        defineTool({
+        defineTypedTool({
           name: "kb_status",
           description: "Get KB status overview: inbox count, parked count, and domain health.",
           parameters: Type.Object({}),
@@ -1264,7 +1259,7 @@ export default function createMemoryExtension(
           },
         }),
         
-        defineTool({
+        defineTypedTool({
           name: "kb_sweep_status",
           description: "Check the status of the KB sweep. Shows progress if running, or last result if completed.",
           parameters: Type.Object({}),

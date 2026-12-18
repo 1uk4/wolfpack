@@ -197,7 +197,22 @@ async function compactOnce(opts: {
   }
 }
 
-/** Append; on `log_full` compact once and retry once. Still full (or compaction failed): the original result. */
+/** Most hub appends one call may make (bounds the chunk loop); a batch needing more stays pending as log_full. */
+const MAX_APPEND_CALLS = 24;
+/** Rendered characters a line adds beyond its text (`- HH:MM [src·kind] ` and the id comment), a deliberate over-estimate. */
+const LINE_OVERHEAD = 40;
+
+/** A line whose text alone would not fit `budget` is cut deterministically (with an ellipsis). */
+function fitLine(l: RecordAppendLine, budget: number): RecordAppendLine {
+  const room = Math.max(1, budget - LINE_OVERHEAD - l.src.length - l.kind.length - l.ids.join(",").length);
+  return l.text.length <= room ? l : { ...l, text: `${l.text.slice(0, Math.max(1, room - 1)).trimEnd()}\u2026` };
+}
+
+/**
+ * Append; on `log_full` compact and append the batch in chunks that each fit the room a compaction leaves (about cap/2), compacting
+ * again when a chunk finds the Record full. At most MAX_APPEND_CALLS hub appends; a line bigger than the room is trimmed. Still
+ * full, or compaction failed: the `log_full` (or other) result of the failing append, so the caller keeps the observations pending.
+ */
 export async function appendCompacting(opts: {
   store: WorkRecordStore;
   engine: Pick<Engine, "call">;
@@ -207,11 +222,55 @@ export async function appendCompacting(opts: {
   lines: RecordAppendLine[];
   group?: string;
 }): Promise<AppendRecordResult> {
-  const { store, id, lines } = opts;
+  const { store, id } = opts;
   const o = opts.group ? { group: opts.group } : undefined;
-  const first = await store.appendRecord(id, lines, o);
+  const cap = recordCap(opts.kind);
+  const budget = Math.floor(cap * 0.5);
+  let calls = 1;
+  const first = await store.appendRecord(id, opts.lines, o);
   if (first.ok || first.code !== "log_full") return first;
-  const c = await compactRecord({ store, engine: opts.engine, id, cap: recordCap(opts.kind), src: opts.src });
-  if (!c.ok) return first;
-  return store.appendRecord(id, lines, o);
+
+  const queue = opts.lines.map((l) => fitLine(l, budget));
+  const sizeOf = (l: RecordAppendLine) => l.text.length + LINE_OVERHEAD + l.src.length + l.kind.length + l.ids.join(",").length;
+  let last: AppendRecordResult = first;
+  // Each round: read the room the Record has now, append what fits it, and compact when nothing fits (a compaction that frees nothing ends the loop).
+  let lastVisible = Infinity;
+  let squeezed = false;
+  while (queue.length) {
+    if (calls >= MAX_APPEND_CALLS) return last;
+    const rec = extractRecord((await store.get(id))?.body ?? "") ?? "";
+    const visible = recordVisibleLength(rec);
+    const room = cap - visible;
+    const chunk: RecordAppendLine[] = [];
+    let used = 0;
+    for (const l of queue) {
+      if (chunk.length >= 20 || used + sizeOf(l) > room) break;
+      chunk.push(l);
+      used += sizeOf(l);
+    }
+    if (!chunk.length) {
+      // A compaction that freed nothing is repeated once with half the cap (the trim then keeps only half); freeing nothing again: stop.
+      if (visible >= lastVisible) {
+        if (squeezed) return last;
+        squeezed = true;
+      }
+      lastVisible = visible;
+      const c = await compactRecord({ store, engine: opts.engine, id, cap: squeezed ? Math.floor(cap / 2) : cap, src: opts.src });
+      if (!c.ok) return last;
+      calls++; // a compaction costs hub calls too (read and write): count it against the bound
+      continue;
+    }
+    calls++;
+    last = await store.appendRecord(id, chunk, o);
+    if (last.ok) {
+      queue.splice(0, chunk.length);
+      lastVisible = Infinity;
+    } else if (last.code === "log_full") {
+      // The estimate was too generous (id comments, group headings): compact and size the next chunk from the room then (bounded by the call count).
+      const c = await compactRecord({ store, engine: opts.engine, id, cap, src: opts.src });
+      if (!c.ok) return last;
+      calls++;
+    } else return last;
+  }
+  return { ok: true };
 }

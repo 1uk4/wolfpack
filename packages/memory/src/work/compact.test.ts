@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { compactRecord } from "./compact.js";
+import { appendCompacting, compactRecord } from "./compact.js";
+import { recordVisibleLength } from "@wolfpack/protocol";
 import { InMemoryWorkRecordStore, extractRecord } from "../work-record.js";
 
 const L = (n: number, kind: string, ids: string, text = `line ${n} ${"x".repeat(60)}`) => `- 10:0${n} [alpha\u00b7${kind}] ${text} <!-- src:${ids} -->`;
@@ -131,5 +132,52 @@ describe("compactRecord", () => {
     const { store, run } = setup(["## Record", "", ...lines].join("\n"), "task", { lines: [{ kind: "change", text: "y".repeat(200), from: ["l1"] }, { kind: "change", text: "z".repeat(200), from: ["l2", "l3"] }] });
     expect((await run(300)).ok).toBe(true);
     expect((await rec(store)).length).toBeLessThanOrEqual(180);
+  });
+});
+
+describe("appendCompacting with a batch bigger than the room", () => {
+  const mk = (n: number, len = 200) => Array.from({ length: n }, (_, i) => ({ at: "2026-01-01T10:00:00Z", src: "alpha", kind: "change" as const, text: `obs ${i} `.padEnd(len, "y"), ids: [`o${i}`] }));
+  // Stand-in hub: refuses an append that would push the visible Record past the cap, like the real one.
+  const setupFull = (kind: "task" | "feature", n: number) => {
+    const body = ["## Record", "", ...Array.from({ length: n }, (_, i) => L(i % 10, "change", `old${i}`, "z".repeat(150)))].join("\n");
+    const store = new InMemoryWorkRecordStore({ i: { id: "i", title: "Item", kind, stage: "in_build", body } });
+    let appends = 0;
+    const real = store.appendRecord.bind(store);
+    store.appendRecord = async (id, lines, o) => {
+      appends++;
+      const cap = kind === "feature" ? 4000 : 6000;
+      const before = store.items.i!.body;
+      const r = await real(id, lines, o);
+      if (r.ok && recordVisibleLength(extractRecord(store.items.i!.body)!) > cap) { store.items.i!.body = before; return { ok: false, code: "log_full" }; }
+      return r;
+    };
+    const engine = { call: async () => { throw new Error("model down"); } } as never;
+    return { store, engine, appends: () => appends };
+  };
+
+  it("folds a batch several times the cap in chunks, within a bounded number of hub calls", async () => {
+    const { store, engine, appends } = setupFull("task", 28);
+    const lines = mk(60);
+    const r = await appendCompacting({ store, engine, id: "i", kind: "task", src: "alpha", lines });
+    expect(r.ok).toBe(true);
+    expect(appends()).toBeLessThanOrEqual(24);
+    // Everything not compacted away is there; the newest line landed.
+    expect(extractRecord((await store.get("i"))!.body)).toContain("obs 59 ");
+  });
+
+  it("trims a single line bigger than the room instead of failing", async () => {
+    const { store, engine } = setupFull("feature", 20);
+    const r = await appendCompacting({ store, engine, id: "i", kind: "feature", src: "alpha", lines: mk(1, 9000) });
+    expect(r.ok).toBe(true);
+    const out = extractRecord((await store.get("i"))!.body)!;
+    expect(out).toContain("obs 0 ");
+    expect(out).toContain("\u2026");
+  });
+
+  it("still reports log_full when compaction cannot make room", async () => {
+    const { store, engine } = setupFull("task", 28);
+    store.appendRecord = async () => ({ ok: false, code: "log_full" });
+    const r = await appendCompacting({ store, engine, id: "i", kind: "task", src: "alpha", lines: mk(3) });
+    expect(r).toMatchObject({ ok: false, code: "log_full" });
   });
 });

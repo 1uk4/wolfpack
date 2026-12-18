@@ -164,7 +164,7 @@ See section 8.3.
 
 ### 5.1 One loader
 
-A new `packages/harness/src/plugin-host/load.ts` replaces the two entry points. `loadPlugins` today is called at `harness/src/index.ts` (createWolfHarness) and `wolfd/run.ts` (startConfigured). Both call the new loader. Order:
+A new `packages/harness/src/plugin-host/load.ts` replaces `loadPlugins`, which today is called only at `wolfd/run.ts` (startConfigured); the standalone `createWolfHarness` entry point was deleted in #180. That call site uses the new loader. Order:
 
 1. **Resolve.** Read the enabled list from wolf.yaml (section 7). Bundled first-party plugins resolve from the install itself, not the plugins dir. Everything else resolves from `pluginsDir()/<id>/`.
 2. **Validate.** Parse the manifest. Check `id`, the SDK range, `provides`, and the env variables the manifest says are required. Failure reports the plugin id and the fix.

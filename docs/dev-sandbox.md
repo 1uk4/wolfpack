@@ -45,7 +45,7 @@ pi's consolidation defaults (trigger hybrid, 4h; threshold 20000, poolTarget 100
   (unset or live is refused). The sandbox env overrides ambient `KB_BASE/KB_OPS/WORK_*/WOLF_DEN` (checked with decoy dirs).
 * **Librarian only on a copy.** `librarian: true` is allowed only when `<root>/kb-base` exists and KB_BASE, KB_OPS, the
   den-local state, the sweep lock, vectors and both ledgers all resolve inside the root
-  (`assertLibrarianSandboxed`, enforced in `startSandbox`, the memory gate and `createWolfHarness`). Otherwise it is refused.
+  (`assertLibrarianSandboxed`, enforced in `startSandbox` and the memory gate). Otherwise it is refused.
 * **Exactly one work-ledger writer.** The work server is hubd (`startSandboxHub` in `@wolfpack/harness/sandbox`), started on the
   writer lock the sandbox already holds; each start revokes the previous sandbox token and mints a new owner token. It is started once per root: workerd starts it before the wolves and every
   wolfd attaches via `run/work-server.json` (pid + url + token). Without workerd the first wolf starts it. A second writer

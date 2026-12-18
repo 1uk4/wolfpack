@@ -48,7 +48,7 @@ on the same path**), so only wolfd and its claude child get the token (workerd n
 Models: `models.json` beside `wolf.yaml`, transport `subscription`, all tiers `claude-stateless/claude-haiku-5-5`.
 
 **No wolfd/workerd TypeScript changed.** wolfd and workerd load no `.env` themselves (they use `process.env`; the env file is the service manager's job), and
-the stateless provider already strips `ANTHROPIC_API_KEY`/`ANTHROPIC_AUTH_TOKEN` from the claude child and `createWolfHarness` already requires the token.
+the stateless provider already strips `ANTHROPIC_API_KEY`/`ANTHROPIC_AUTH_TOKEN` from the claude child.
 
 Guards (fail loudly, exit 78): `ANTHROPIC_API_KEY` set in the container env (entrypoint), both key and token set, or the key set at all, or no token (`wolfd-max.sh`).
 Tested: `TRACER_DOCKER_ARGS="-e ANTHROPIC_API_KEY=x" run-tracer.sh --max` aborts before anything starts.

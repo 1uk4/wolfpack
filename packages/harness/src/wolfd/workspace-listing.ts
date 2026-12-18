@@ -65,6 +65,14 @@ async function countLines(abs: string): Promise<{ lines: number; binary: boolean
   } catch { return { lines: 0, binary: false, link: false, mtimeMs: ls.mtimeMs }; } finally { await fh.close(); }
 }
 
+/** False only when `root` is inside a repo whose top is elsewhere; true when it is the top of its own git checkout. A folder inside a parent repo it does not own must never be listed with git. */
+async function ownsToplevel(root: string, deadline: number): Promise<boolean> {
+  try {
+    const top = (await git(root, ["rev-parse", "--show-toplevel"], deadline)).trim();
+    return !!top && (await realpath(top)) === (await realpath(root));
+  } catch { return true; } // not a git checkout at all: build() reports that as an error
+}
+
 /** HEAD plus the dirty set (count and newest mtime, statting at most 500 files). */
 async function signature(root: string, deadline: number): Promise<string> {
   let head = "";
@@ -166,6 +174,11 @@ async function indexFor(deps: WorkspaceApiDeps, root: string): Promise<Index> {
   const gen = st.gen.get(root) ?? 0;
   const p: Promise<Index> = (async () => {
     const deadline = Date.now() + LISTING_BUILD_TIMEOUT_MS;
+    if (!(await ownsToplevel(root, deadline))) {
+      const empty: Index = { files: new Map(), truncated: false, builtAt: now, usedAt: now, sig: "" };
+      if ((st.gen.get(root) ?? 0) === gen) st.byRoot.set(root, empty);
+      return empty;
+    }
     const sig = await signature(root, deadline);
     // Older than the TTL but HEAD and the dirty set are unchanged: keep it, unless it was cut short.
     if (hit && !hit.truncated && hit.sig === sig) { hit.builtAt = now; hit.usedAt = now; return hit; }

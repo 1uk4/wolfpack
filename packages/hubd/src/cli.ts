@@ -108,7 +108,7 @@ export function parseArgs(argv: string[]): CliArgs {
   const [command, ...rest0] = argv;
   if (command === "work-server") return { command, port: 0, host: "127.0.0.1", allowNetwork: false, seedWolves: [], workServerArgv: rest0 };
   if (command === "rebuild") return { command, port: hubdPort(process.env, 3142), host: "127.0.0.1", allowNetwork: false, seedWolves: [], rebuild: parseRebuildArgs(rest0) };
-  if (command !== "serve" && command !== "dev" && command !== "export" && command !== "import" && command !== "pair" && command !== "tokens" && command !== "work-orphans" && command !== "kb-retire" && command !== "work-compact") throw new Error(USAGE);
+  if (command !== "serve" && command !== "dev" && command !== "export" && command !== "import" && command !== "pair" && command !== "tokens" && command !== "work-orphans" && command !== "kb-retire" && command !== "work-compact") throw new Error(command ? `unknown command ${command}\n${USAGE}` : USAGE);
   let rest = rest0;
   let sub: CliArgs["sub"];
   let tokenId: string | undefined;

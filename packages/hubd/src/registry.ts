@@ -313,7 +313,7 @@ export function createRegistry(opts: RegistryOptions): Registry {
   let curPack: PackFile | undefined;
   let cwd: Record<string, string> = {};
   let packError: string | undefined;
-  let startup: "none" | "seed" = "none";
+  let startup = false;
   if (existsSync(packFile(opts.dataDir))) {
     try {
       curPack = parsePack(yamlParse(readFileSync(packFile(opts.dataDir), "utf8")));
@@ -328,7 +328,7 @@ export function createRegistry(opts: RegistryOptions): Registry {
   } else if (opts.seed && (opts.seed.domainsYaml || opts.seed.wolfYamls?.length)) {
     reg = buildSeed(opts.seed);
     cwd = cwdOf(reg);
-    if (!packError) startup = "seed";
+    if (!packError) startup = true;
   } else reg = empty();
   // A registry domain with no KB folder at all (seeded domains, installs made before this existed) gets one at start, because KB
   // revisions only know domains that have a folder, so the wolf's kb sync would get 404 forever. A folder that already exists is
@@ -365,7 +365,7 @@ export function createRegistry(opts: RegistryOptions): Registry {
   // poll the disk. Another writer of pack.yaml is outside the contract (decision 0015): restart hubd after a hand edit.
   // One queue for every registry write; a failed write does not poison the next. The first queue entry is the startup seed.
   let tail: Promise<unknown> = (async () => {
-    if (startup === "none") return;
+    if (!startup) return;
     try {
       const written = await writePack(opts.dataDir, pinSigning(applyToPack(undefined, reg, identity)), { expectRevision: 0 });
       log(`hubd: registry seeded (${reg.domains.length} domains, ${reg.wolves.length} wolves) into ${packFile(opts.dataDir)} (revision ${written.revision})`);

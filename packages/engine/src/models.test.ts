@@ -180,6 +180,7 @@ describe("tier coverage", () => {
 
   it("workRecord is a smart step that resolves with no config edits", () => {
     expect(STEP_TIERS.workRecord).toBe("smart");
+    expect(STEP_TIERS.workTidy).toBe("smart");
     const t = local({ models: { smart: { model: "claude-opus-5-5" } } });
     expect(t.steps.workRecord).toEqual({ tier: "smart" });
     expect(engineSteps(t).workRecord.model).toBe("claude-opus-5-5");

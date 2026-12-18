@@ -524,6 +524,9 @@ importers:
       '@wolfpack/usage':
         specifier: '*'
         version: link:../usage
+      '@wolfpack/work':
+        specifier: '*'
+        version: link:../work
       yaml:
         specifier: ^2.6.0
         version: 2.9.1

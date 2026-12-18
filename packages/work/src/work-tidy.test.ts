@@ -1,6 +1,5 @@
 import { describe, it, expect } from "vitest";
 import { buildWorkTidyPrompt, parseWorkTidyOutput } from "./work-tidy.js";
-import { STEP_TIERS } from "./models.js";
 
 describe("parseWorkTidyOutput", () => {
   it("keeps valid lines with their from refs, also inside a fenced block", () => {
@@ -19,10 +18,9 @@ describe("parseWorkTidyOutput", () => {
 });
 
 describe("workTidy prompt and tier", () => {
-  it("numbers the Record lines l1… under their headings and runs on the smart tier", () => {
+  it("numbers the Record lines l1… under their headings", () => {
     const p = buildWorkTidyPrompt({ title: "Feat", outcomes: ["Shipped cache"], lines: [{ group: "Decisions", text: "a" }, { group: "Changes", text: "b" }] });
     expect(p).toContain("### Decisions\n[l1] a");
     expect(p).toContain("### Changes\n[l2] b");
-    expect(STEP_TIERS.workTidy).toBe("smart");
   });
 });

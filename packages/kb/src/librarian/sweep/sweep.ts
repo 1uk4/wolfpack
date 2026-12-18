@@ -13,31 +13,23 @@
  * reachability. See docs/kb-implementation.md §Phase 5.
  */
 import { patchSourceProperties, sourceDiffers, withSourceProperties } from "../produce/source-props.js";
-import { listDomainDirs, listEntryIds } from "../../store/index.js";
-import { dirname, join } from "node:path";
 import { parseFrontmatter, SWEEP } from "@wolfpack/engine";
-import { type KbEvent, type ParsedContribution, ev, now, contentHash } from "../../shared/index.js";
+import { type KbEvent, type ParsedContribution, type DecisionSummary, ev, now, contentHash } from "../../shared/index.js";
 import { writeIntent, clearIntent, replayIntent, intentDigest, intentWrittenCount } from "../../store/index.js";
 import { renderEntry } from "../produce/commit.js";
 import { readLedger, readLedgerAsync, seenHashes, foldRegistry } from "../../store/index.js";
 import { drainInbox, countPending, DEFAULT_LANE, requeueOverflow } from "../intake.js";
-import { defaultSweepWriter, type SweepWriter } from "./sweep-writer.js";
-import { createEmbedder, embedInput, entrySummary, cosine, type Embedder } from "../state/embed.js";
+import { backlogStep, idleBacklogStep } from "./sweep-idle.js";
+import { defaultSweepWriter } from "./sweep-writer.js";
+import { createEmbedder, embedInput, entrySummary, cosine } from "../state/embed.js";
 import { anchorIndex, anchorOf, oldHubFor } from "../../store/index.js";
 import { type EntryVector } from "../tree/route.js";
 import { placeEntry } from "../tree/section-tree.js";
 import { computeCentroid, type EntryWithVector as EWV } from "../tree/hierarchy.js";
 import { createOracles } from "../produce/oracles.js";
-import { survivorOf } from "../../store/index.js";
 import { lookupAlias, applyAliasRoute, aliasClaim, claimHashes } from "./sweep-alias.js";
 import { maxMergeTargetCharsFor, mergeSizeLimit, exemptFromSizeGuard, notifyKeptOversize, shouldRoutePlacement } from "./sweep-size.js";
-import { replaceMisfits, type SplitDueHook } from "./sweep-replace.js";
-import { settleBacklog } from "./sweep-backlog.js";
-import type { TreeRules } from "../tree/tree-rules.js";
-import { engineNamer, type Namer } from "../rebuild/rebuild.js";
-import { enginePartitioner, fileSplitCache, type Partitioner, type SplitCache } from "../tree/llm-split.js";
-import { placeUnplaced } from "./sweep-unplaced.js";
-import { stripSectionLines } from "./sweep-strip.js";
+import { replaceMisfits } from "./sweep-replace.js";
 import { ancestorRepairEnabled, repairAncestorsAfterSweep } from "./sweep-ancestors.js";
 import { produceEntry, produceVerbatim, type ProduceEntryInput } from "../produce/produce.js";
 import { type VerbatimResult } from "../produce/produce-verbatim.js";
@@ -50,7 +42,7 @@ import { readDeclaredDomains, describeGateSource, isDeclared } from "../produce/
 import { readSections, ensureEntryIds, applyPlacedEvents, reconcileEntryIds, sectionIndexOf, membershipOf } from "../../store/index.js";
 import { isGenericSectionLabel, hasGenericSplitSuffix } from "../tree/section-labels.js";
 import { withBudget, BudgetExceeded, recordFailure, recordOverrun, clearAttempts, park } from "../state/park.js";
-import { classifyError, shouldParkNow, backoffRemainingMs, noteInfraFailure, noteSweepSuccess, type Alert } from "../state/backoff.js";
+import { classifyError, shouldParkNow, backoffRemainingMs, noteInfraFailure, noteSweepSuccess } from "../state/backoff.js";
 import { writeCurrent, clearCurrent } from "../state/progress.js";
 import { queueWorkLink, workIdOfTopic } from "../produce/work-links.js";
 import {
@@ -60,271 +52,12 @@ import {
   IsoDate,
   type Section,
   type Placement,
-  type RelationResolver,
-} from "../../schema/knowledge.js";
+  type RelationResolver } from "../../schema/knowledge.js";
 import type { Engine } from "@wolfpack/engine";
 import { performance } from "node:perf_hooks";
-import type { Timings } from "./timings.js";
 
-/** Sections of a domain, closest centroid first. */
-function domainSectionsByFit(sections: Section[], domain: string, vec: number[]): Section[] {
-  return sections
-    .filter((s) => s.domain === domain && Array.isArray(s.centroid) && s.centroid.length === vec.length)
-    .sort((a, b) => cosine(vec, b.centroid as number[]) - cosine(vec, a.centroid as number[]));
-}
-import { type KbRoots, type DecisionSummary, type DecisionRouting } from "../../shared/index.js";
-export { requeueOverflow };
-
-/** Structured sweep progress for hosts that surface it (wolfd's event stream). Metadata only. */
-export type SweepEvent =
-  | { type: "started"; pending: number }
-  | { type: "item"; from: string; denTopicId: string; outcome: "create" | "merge" | "reject" | "parked"; entryId?: string; decision?: DecisionSummary };
-
-/** The merge tuning a host may override per tick (the hub's KB settings); each absent value falls back to SWEEP. */
-export interface SweepTuning {
-  mergeLow: number;
-  mergeHigh: number;
-  mergeMargin: number;
-  nearMissScore: number;
-  mergeCandidates: number;
-  /** Merge-target size limit in chars (default: the sweep's own guard, 2x BODY_CAP or KB_MAX_MERGE_TARGET_CHARS). */
-  mergeSizeLimit?: number;
-}
-
-export interface SweepContext {
-  /** Effective merge tuning (default: SWEEP). */
-  tuning?: Partial<SweepTuning>;
-  engine: Engine;
-  roots: KbRoots;
-  /** The declared-domain gate (runSweepTick always sets it). Unset: readDeclaredDomains(roots); null: unconstrained. */
-  declared?: ReadonlySet<string> | null;
-  /** Load current entry vectors (from cache). Injected for testability. */
-  loadEntryVectors: () => Promise<EntryVector[]>;
-  /** The tick's embedder, built on first use so a run with nothing to embed
-   *  never reads the vector cache (default: a new one). */
-  getEmbedder?: () => Embedder;
-  notify?: (msg: string) => void;
-  /** Messages worth a human's attention (sweep paused/recovered, item parked).
-   *  Unlike notify (progress chatter), these are sent to Telegram. */
-  alert?: Alert;
-  /** Time budget for the run's one contribution (default SWEEP.runBudgetMs).
-   *  A test seam: lets tests exercise parking without waiting minutes. */
-  budgetMs?: number;
-  /** The caller's outer budget: when it aborts, the sweep stops at the next item boundary and cancels the engine call in flight. */
-  signal?: AbortSignal;
-  /** Called when the run starts real work ("started", once) and when a contribution ends in create/merge/reject/parked
-   *  ("item"). Never called for an empty inbox. A throwing callback is ignored. */
-  onEvent?: (event: SweepEvent) => void;
-  /** Intake role re-check: a reason when the contributor may no longer contribute (the item is parked with it), else undefined. */
-  contributeGate?: (c: ParsedContribution) => string | undefined;
-  /** The lane under the ops root holding `<wolf>/*.md` (default `inbox`; hubd's is `contributions`). */
-  lane?: string;
-  /** Where the sweep's writes go (default: straight to disk; see sweep-writer.ts). */
-  writer?: SweepWriter;
-  /** An empty or all-duplicate inbox still advances the split backlog (default true; the tick passes false for wolf-side sweeps). */
-  idleBacklog?: boolean;
-  /** The tick's once-per-tick ledger read (memoized by the caller, so vectors and sweep parse the file once). Default: read it. */
-  readLog?: () => KbEvent[] | Promise<KbEvent[]>;
-  /** Step timings for the tick's one log line (see timings.ts). */
-  timings?: Timings;
-  /** Host hook: a domain has parent sections over the split threshold. Called once per domain per sweep, never awaited; a throw is logged and ignored. */
-  onSplitDue?: SplitDueHook;
-  /** Re-placement of misfit entries (replaceMisfits): default TRUE = only log the planned moves; false writes them. */
-  replaceDryRun?: boolean;
-  /** Split rule inputs (default: the rebuild's). The partitioner proposes groups, the namer names the new sections (default: the engine). Test seams. */
-  partitioner?: Partitioner;
-  namer?: Namer;
-  splitCache?: SplitCache;
-  splitRules?: TreeRules;
-  /** Clock (ms) for the split-failure expiry; tests inject it. */
-  now?: () => number;
-}
-
-/** One contribution the sweep could not commit, with a human-readable reason. */
-export interface SweepFailure {
-  from: string;
-  denTopicId: string;
-  reason: string;
-}
-
-export interface SweepResult {
-  processed: number;
-  created: number;
-  merged: number;
-  rejected: number;
-  errors: number;
-  unclassified: number;
-  /** Domains where an entry was created or merged (the post-sweep reorg's scope). */
-  touchedDomains: string[];
-  /** Per-contribution failures (concise reasons), so callers can surface them
-   *  instead of leaving them buried in notify() log lines. Still in the inbox. */
-  failures: SweepFailure[];
-  /** Contributions moved to parked/ this run (over budget or out of attempts). */
-  parked: SweepFailure[];
-  /** Contributions left in the inbox after this run (await next tick). */
-  remaining: number;
-  /** Set when the tick did no work because of an outage: skipped inside the
-   *  backoff window, or an infrastructure error just started/extended it. */
-  paused?: string;
-  /** Set while a quarantined rebuild journal (.rebuild-journal.bad) is present: an operator must look at it. */
-  journalBad?: string;
-}
-
-/** Turn a thrown error — especially a ZodError — into a short, readable reason.
- *  Raw ZodError messages are multi-line JSON blobs; collapse them to a compact
- *  `path: message` list so a skip is legible at a glance. */
-export function cleanError(err: unknown): string {
-  const issuesOf = (v: unknown): string | null => {
-    const arr = (v as { issues?: unknown })?.issues ?? v;
-    if (!Array.isArray(arr)) return null;
-    return arr
-      .map((i: { path?: unknown[]; message?: string }) =>
-        `${(i.path ?? []).join(".") || "(root)"}: ${i.message ?? "invalid"}`
-      )
-      .join("; ");
-  };
-  // ZodError instance, or an Error whose .message is a JSON issues array.
-  const direct = issuesOf(err);
-  if (direct) return direct.slice(0, 240);
-  const msg = err instanceof Error ? err.message : String(err);
-  if (msg.trim().startsWith("[")) {
-    try {
-      const parsed = issuesOf(JSON.parse(msg));
-      if (parsed) return parsed.slice(0, 240);
-    } catch {
-      /* not JSON — fall through */
-    }
-  }
-  return msg.split("\n")[0].slice(0, 240);
-}
-
-/** Generate a fresh SectionId: sec-<domain>-<6 alphanumerics>. */
-function mkSectionId(domain: string): SectionId {
-  const chars = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
-  let tail = "";
-  for (let i = 0; i < 6; i++) tail += chars[Math.floor(Math.random() * chars.length)];
-  // Domain is sanitized to the brand's [a-z0-9-] alphabet by DomainId elsewhere.
-  return SectionId.parse(`sec-${domain}-${tail}`);
-}
-
-/** The contribution's title: the first H1 of the den topic, else its den topic id. */
-export function contributionTitle(c: Pick<ParsedContribution, "body" | "denTopicId">): string {
-  const h1 = /^#\s+(.+)$/m.exec(c.body ?? "");
-  return (h1?.[1] ?? c.denTopicId.replace(/[-_]+/g, " ")).trim();
-}
-
-/** What to do with a contribution that has no alias: from the top-3 scores. */
-export type MergeBand =
-  | { kind: "create" }
-  | { kind: "merge"; id: string }
-  | { kind: "ask" };
-
-/**
- * The score band (SWEEP.mergeLow/mergeHigh/mergeMargin): clearly different →
- * create; clearly the same with a clear lead over the runner-up → merge; else
- * ask the LLM. `ranked` is best first.
- */
-export function mergeBand(ranked: Array<{ id: string; score: number }>, t: Pick<SweepTuning, "mergeLow" | "mergeHigh" | "mergeMargin"> = SWEEP): MergeBand {
-  const top = ranked[0];
-  if (!top || top.score < t.mergeLow) return { kind: "create" };
-  const lead = top.score - (ranked[1]?.score ?? 0);
-  if (top.score >= t.mergeHigh && lead >= t.mergeMargin) return { kind: "merge", id: top.id };
-  return { kind: "ask" };
-}
-
-/** How a contribution was routed; written to its receipt as `routing:` JSON. */
-export interface RoutingRecord {
-  route: "alias" | "anchor" | "similarity" | "new";
-  /** The entry written (set on commit). With a split it is the first of `targets`. */
-  target?: string;
-  /** Every entry the contribution produced, in order (main entry first, then a split-out overflow). */
-  targets?: string[];
-  /** Top-3 similarity candidates (best first). */
-  candidates: Array<{ id: string; score: number }>;
-  band?: string;
-  subject?: { match: string; valid: boolean; reason?: string };
-  /** The near-miss second check (full bodies) that ran before a create. */
-  confirm?: { candidate: string; score: number; merge: boolean; valid: boolean; reason?: string };
-  /** The entry distill named for this contribution. */
-  targetHint?: string;
-  domainMismatch?: { hint: string; entry: string };
-  warning?: string;
-  /** The second subject produce split out, and how it was routed. */
-  overflow?: {
-    title: string;
-    denTopicId: string;
-    target?: string;
-    action?: string;
-    route: string;
-    candidates?: Array<{ id: string; score: number }>;
-    band?: string;
-    subject?: { match: string; valid: boolean; reason?: string };
-    confirm?: RoutingRecord["confirm"];
-    error?: string;
-  };
-}
-
-/** The RoutingRecord fields the decision event carries (the same object the receipt gets; nothing recomputed). */
-export function routingSummary(r: RoutingRecord, target?: string): DecisionRouting {
-  const t = target ?? r.target;
-  return {
-    route: r.route,
-    candidates: r.candidates.map((x) => ({ ...x })),
-    ...(r.band !== undefined ? { band: r.band } : {}),
-    ...(r.subject ? { subject: r.subject } : {}),
-    ...(r.confirm ? { confirm: r.confirm } : {}),
-    ...(t ? { target: t } : {}),
-    ...(r.warning ? { warning: r.warning } : {}),
-  };
-}
-
-/** Ids of every live entry in every domain (a directory listing). */
-export function liveEntryIds(roots: KbRoots): Set<string> {
-  const ids = new Set<string>();
-  for (const d of listDomainDirs(roots)) for (const id of listEntryIds(roots, d)) ids.add(id);
-  return ids;
-}
-
-/** `id` if it is a live entry, else the live entry its retirement chain ends at, else null. */
-export function liveSurvivor(log: KbEvent[], live: ReadonlySet<string>, id: string): string | null {
-  let cur: string | null = id;
-  for (let hops = 0; cur && hops < 5; hops++) {
-    if (live.has(cur)) return cur;
-    cur = survivorOf(log, cur);
-  }
-  return null;
-}
-
-/** The contribution for a second subject split out of `c` (its own den topic id: the alias of `c` stays on the main entry). */
-export function overflowContribution(
-  c: ParsedContribution,
-  o: { title: string; summary: string; body: string },
-  domain: string
-): ParsedContribution {
-  const slug = o.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "overflow";
-  const body = `# ${o.title}\n\n${o.summary}\n\n${o.body}`.trim();
-  return {
-    ...c,
-    denTopicId: `${c.denTopicId}~split-${slug}`,
-    change: "create",
-    contentHash: contentHash(body),
-    prevHash: null,
-    domainHint: domain,
-    summary: o.summary,
-    body,
-    anchor: undefined,
-    target: undefined,
-    filePath: join(dirname(c.filePath), `${c.denTopicId}~split-${slug}.md`),
-  };
-}
-
-
-/** Clamp a routing score into the Placement.fit [0,1] range. Guards against a
- *  cosine FP overshoot (>1) or a reused _unplaced score (<0) hard-failing the
- *  whole contribution at schema-parse time. */
-function clampFit(x: number): number {
-  return x < 0 ? 0 : x > 1 ? 1 : x;
-}
+import { domainSectionsByFit, SweepEvent, SweepTuning, SweepContext, SweepResult, cleanError, mkSectionId, contributionTitle, mergeBand, RoutingRecord, routingSummary, liveEntryIds, liveSurvivor, overflowContribution, clampFit } from "./sweep-types.js";
+export { SweepEvent, SweepTuning, SweepContext, SweepFailure, SweepResult, cleanError, contributionTitle, MergeBand, mergeBand, RoutingRecord, routingSummary, liveEntryIds, liveSurvivor, overflowContribution } from "./sweep-types.js";
 
 /**
  * The KB sweep: hierarchical section-tree placement.
@@ -348,8 +81,7 @@ export async function sweep(ctx: SweepContext): Promise<SweepResult> {
 export function emptyResult(): SweepResult {
   return {
     processed: 0, created: 0, merged: 0, rejected: 0, errors: 0,
-    unclassified: 0, touchedDomains: [], failures: [], parked: [], remaining: 0,
-  };
+    unclassified: 0, touchedDomains: [], failures: [], parked: [], remaining: 0 };
 }
 
 async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
@@ -364,72 +96,8 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
   }
   const budgetMs = ctx.budgetMs ?? SWEEP.runBudgetMs;
 
-  // Backlog step (sweep-backlog.ts): split ONE oversized section per tick. A settled KB costs a few stat() calls.
-  // `own` = the caller's in-memory tree and extra vectors (the placement path); the idle path reads them itself.
-  const backlog = async (own?: { sections: Section[]; vectors: EntryVector[]; extra: EntryVector[]; landings: Array<{ domain: string; sectionId: string }> }): Promise<{ sections?: Section[]; splitDomain?: string }> => {
-    if (ctx.signal?.aborted) return {};
-    try {
-      return await settleBacklog({
-        roots, sections: own?.sections, rules: ctx.splitRules, notify: ctx.notify, onSplitDue: ctx.onSplitDue, now: ctx.now,
-        landings: own?.landings, extraVectors: own?.extra,
-        readSections: () => readSections(roots),
-        makeDeps: async () => ({
-          roots, writer: w, vectors: own?.vectors ?? await ctx.loadEntryVectors(), rules: ctx.splitRules,
-          namer: ctx.namer ?? engineNamer(ctx.engine), partitioner: ctx.partitioner ?? enginePartitioner(ctx.engine),
-          cache: ctx.splitCache ?? fileSplitCache(join(roots.denLocal, "split-cache.json")), notify: ctx.notify,
-        }),
-      });
-    } catch (err) {
-      // An idle tick (nothing placed) has nothing to lose: an infra error goes to the tick, which backs off. After a placement it is
-      // skipped, so the committed item is still reported.
-      if (!own && classifyError(err) === "infra") throw err;
-      ctx.notify?.(`sweep: backlog step failed (skipped): ${cleanError(err)}`);
-      return {};
-    }
-  };
-  // An empty (or all-duplicate) inbox still advances the backlog; a split is rendered and committed here.
-  const idleBacklog = async (): Promise<SweepResult> => {
-    // Heal first: an idle hub never reaches the tick-start reconcile below, so entryIds would stay unwritten on a quiet KB.
-    // Writes only when something disagreed (the ~1 MB snapshot is not rewritten on a healthy tree), through the writer's merged (locked) write.
-    try {
-      const tree = readSections(roots);
-      const domains = new Set(tree.map((s) => String(s.domain)));
-      if (tree.length && reconcileEntryIds(roots, tree, domains) > 0) {
-        await w.writeSectionsMerged(roots, tree, domains);
-        ctx.notify?.("sweep: idle tick re-derived entryIds from the section lines");
-      }
-    } catch (err) {
-      ctx.notify?.(`sweep: idle membership heal failed (next tick retries): ${cleanError(err)}`);
-    }
-    if (ctx.idleBacklog === false) return emptyResult();
-    // Place a few entries no section lists (bounded; cached vectors only), the same descent a new entry takes.
-    try {
-      const tree = readSections(roots);
-      if (tree.length) {
-        const moved = await placeUnplaced({ roots, sections: tree, loadEntryVectors: ctx.loadEntryVectors, writer: w, notify: ctx.notify });
-        const domains = new Set(moved.map((m) => String(tree.find((s) => String(s.id) === m.to)?.domain ?? "")).filter(Boolean));
-        for (const d of domains) await w.renderDomain(roots, d);
-      }
-    } catch (err) {
-      ctx.notify?.(`sweep: placing unplaced entries failed (next tick retries): ${cleanError(err)}`);
-    }
-    // Strip the legacy section: line once every entry is listed (bounded chunk, backed up, verified).
-    try {
-      await stripSectionLines({ roots, writer: { patchEntry: (r, d, id, c) => (w.patchMaintenance ?? w.patchEntry).call(w, r, d, id, c) }, notify: ctx.notify });
-    } catch (err) {
-      ctx.notify?.(`sweep: section: line strip failed (next tick retries): ${cleanError(err)}`);
-    }
-    const r = await backlog();
-    if (r.splitDomain) {
-      try {
-        await w.renderDomain(roots, r.splitDomain);
-      } catch (err) {
-        ctx.notify?.(`sweep: backlog render/commit failed (next tick or reorg re-renders): ${cleanError(err)}`);
-      }
-      return { ...emptyResult(), touchedDomains: [r.splitDomain] };
-    }
-    return emptyResult();
-  };
+  const backlog = (own?: Parameters<typeof backlogStep>[2]) => backlogStep(ctx, w, own);
+  const idleBacklog = () => idleBacklogStep(ctx, w);
 
   // One contribution per run, oldest first. The timer fires every minute, so the
   // next one is picked up within a minute. An empty inbox returns here: no
@@ -461,8 +129,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
           await w.writeSectionsMerged(roots, tree, into, moves);
         }
       },
-      notify: ctx.notify,
-    });
+      notify: ctx.notify });
   } catch (err) {
     ctx.notify?.(`sweep: BLOCKED: could not replay the pending commit intent (pending-commit.json is kept; the next tick retries): ${cleanError(err)}`);
     throw err;
@@ -610,15 +277,13 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
           } finally {
             llmMs += Date.now() - t;
           }
-        },
-      };
+        } };
       const oracles = createOracles(itemEngine);
       // No domain: park as unclassified rather than guess one.
       if (!c.domainHint) {
         throw Object.assign(new Error("unclassified: contribution has no domain"), {
           parkNow: true,
-          parkReason: "unclassified: no domain",
-        });
+          parkReason: "unclassified: no domain" });
       }
       // May change to the aliased entry's own domain (see below).
       let domain = c.domainHint;
@@ -741,8 +406,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
             id: e.entryId,
             score: cosine(vec, e.vector),
             title: String(f.title ?? e.entryId),
-            summary: entrySummary(md),
-          });
+            summary: entrySummary(md) });
         }
         ranked.sort((x, y) => y.score - x.score);
         let top = ranked.slice(0, tune.mergeCandidates);
@@ -953,8 +617,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
               summaryHash: "",
               dirty: true, memberCountAtLastLabel: 0,
               created: nowIso,
-              updated: nowIso,
-            };
+              updated: nowIso };
             sections = [...sections, newSection];
             batch.push(
               ev.sectionCreated({ sectionId, domain, parent: null, label: String(newSection.label) })
@@ -990,8 +653,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
         liveIds,
         resolveLinks: (links) => links.map((id) => liveSurvivor(log, liveIds, id)).filter((id): id is string => !!id),
         allowOverflow: overflowOk,
-        updateInPlace: routing.route === "alias" && !!targetId && claim === "update-in-place",
-      };
+        updateInPlace: routing.route === "alias" && !!targetId && claim === "update-in-place" };
       // Verbatim: the anchored entry is the contribution as authored, no model call.
       const childId0 = historyChildIdOf(existingMarkdown);
       const verbatim: VerbatimResult | undefined = c.anchor && c.verbatim
@@ -1025,14 +687,12 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
         denTopicId: c.denTopicId,
         hash: c.contentHash,
         prevHash: c.prevHash,
-        domainHint: domain,
-      }));
+        domainHint: domain }));
       // The decision lands in the same ledger append as the contribution event.
       const decision: DecisionSummary = {
         outcome: unchanged ? "unchanged" : action === "create" ? "create" : "merge",
         entryId: entry.id,
-        routing: routingSummary(routing, entry.id),
-      };
+        routing: routingSummary(routing, entry.id) };
       pend.push(ev.decision({ from: c.from, denTopicId: c.denTopicId, hash: c.contentHash, ...decision }));
       if (!unchanged) {
         pend.push(ev.entryWritten(entry.id, entry.id, action));
@@ -1040,8 +700,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
           entryId: entry.id,
           sectionId,
           basis: placement.basis,
-          fit: placement.fit,
-        }));
+          fit: placement.fit }));
       }
       pend.push(ev.aliased(c.from, c.denTopicId, entry.id, c.contentHash, claimHashes(c.body)));
       // The intent (same events) goes to disk BEFORE the entry is live; replayed at the next tick if we crash before the append.
@@ -1226,8 +885,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
   if (!ctx.signal?.aborted) {
     const r = await backlog({
       sections, vectors: entryVectors, extra: landings.map((l) => l.vector),
-      landings: landings.map((l) => ({ domain: l.domain, sectionId: l.sectionId })),
-    });
+      landings: landings.map((l) => ({ domain: l.domain, sectionId: l.sectionId })) });
     if (r.sections) sections = r.sections;
     if (r.splitDomain) { splitDone = true; touchedDomains.add(r.splitDomain); }
   }

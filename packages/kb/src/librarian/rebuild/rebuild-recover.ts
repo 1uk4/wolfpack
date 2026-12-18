@@ -6,10 +6,8 @@
 import { join } from "node:path";
 import type { KbRoots } from "../../shared/index.js";
 import {
-  recoverRebuild, pendingJournalDomain, rebuildJournalFile, rebuildBadJournalFile, restoreRebuild, rebuildOldValuesFile,
-  type RecoverResult, type RestoreResult, type CommitHooks,
-  rebuildJournalPresent, rebuildBadJournalPresent, rebuildJournalMtimeMs, quarantineRebuildJournal, rebuildRestorePointDomain,
-} from "../../store/index.js";
+  recoverRebuild, pendingJournalDomain, rebuildJournalFile, rebuildBadJournalFile, restoreRebuild, type RecoverResult, type RestoreResult, type CommitHooks,
+  rebuildJournalPresent, rebuildBadJournalPresent, rebuildJournalMtimeMs, quarantineRebuildJournal, rebuildRestorePointDomain } from "../../store/index.js";
 import { readState, removeState, writeState } from "../state/curator-state.js";
 import { readLedger, foldRegistry } from "../../store/index.js";
 import { renderRegistry } from "../../store/index.js";

@@ -7,21 +7,19 @@ import { join } from "node:path";
 import { parseFrontmatter } from "@wolfpack/engine";
 import type { Engine } from "@wolfpack/engine";
 import type { KbRoots } from "../../shared/index.js";
-import type { Section, SectionId, DomainId } from "../../schema/knowledge.js";
-import { readSections, writeSections, foldSections, syncEntryIds, readSectionIndex, recordEntryMoves, writeDomainMerged } from "../../store/index.js";
+import type { Section, SectionId } from "../../schema/knowledge.js";
+import { readSections, foldSections, readSectionIndex } from "../../store/index.js";
 import { readLedger, appendLedger, foldRegistry } from "../../store/index.js";
 import { renderDomainDigest, renderDomainIndex } from "../produce/domains.js";
-import { renderRegistry } from "../../store/index.js";
-import { anchorIndex, groupOf, hasDomainsDir, listDomainDirs, listEntryIdsIn, readEntryFileIn } from "../../store/index.js";
+import { hasDomainsDir, listDomainDirs, listEntryIdsIn, readEntryFileIn } from "../../store/index.js";
 import { writeState } from "../state/curator-state.js";
 import {
   shouldMerge,
-  type EntryWithVector,
-} from "../tree/hierarchy.js";
-import { labelSection, sectionSummary, type SectionMember } from "../sweep/summarize.js";
+  type EntryWithVector } from "../tree/hierarchy.js";
+import { type SectionMember } from "../sweep/summarize.js";
 import { splitAsParentChild, placeEntry, checkInvariants } from "../tree/section-tree.js";
 import { SECTION_TREE } from "@wolfpack/engine";
-import { createEmbedder, buildEntryVectors, cosine, type Embedder, type EntryVector } from "../state/embed.js";
+import { createEmbedder, buildEntryVectors, type Embedder, type EntryVector } from "../state/embed.js";
 import { computeCentroid } from "../tree/hierarchy.js";
 import { ev, type KbEvent } from "../../shared/index.js";
 import { withKbLock } from "../../store/index.js";
@@ -29,6 +27,12 @@ import { planRebuild, renderProposal, loadRebuildEntries, loadGrouped, listEntry
 import { commitRebuild } from "../../store/index.js";
 import { recoverAndRender } from "../rebuild/rebuild-recover.js";
 import { enginePartitioner, fileSplitCache, freshOrCached, readOnlyOverlay, type SplitCache } from "../tree/llm-split.js";
+
+import { primeListed, resetRunState, secOf, mkSectionId, writeEntrySection, repinGroups, mkChildSection, rerenderRegistry, persistDomains } from "./reorg-disk.js";
+export { flushEntryMoves, writeEntrySection, repinGroups, readSectionCounts, persistDomains } from "./reorg-disk.js";
+import { collapseSingleChildChains, llmLabelSection } from "./reorg-labels.js";
+
+import { mergeSimilarRoots, promoteDominantChildren } from "./reorg-roots.js";
 
 /** Shared state for a single incremental `reorgDomain` call. */
 interface IncrementalCtx {
@@ -93,381 +97,6 @@ export interface ReorgResult {
   /** Rebuild: the planned trees and the proposal markdown. */
   plans?: RebuildPlan[];
   proposal?: string;
-}
-
-/**
- * Where a run sees each entry: this run's own moves (movedNow) first, then what _sections.json lists (primed at the start of a run and of
- * repinGroups), then a legacy `section:` line. Run state: reset when the run ends, however it ends.
- */
-let listedFallback: Map<string, string> = new Map();
-/** Moves made in this run, id to section: the in-memory tree is the working store, a move never rewrites an entry file. */
-let movedNow: Map<string, string> = new Map();
-function primeListed(roots: KbRoots): void { listedFallback = new Map(readSectionIndex(roots)); movedNow = new Map(); }
-function resetRunState(): void { listedFallback = new Map(); movedNow = new Map(); }
-const secOf = (id: string, fields: Record<string, unknown>): string => movedNow.get(id) || listedFallback.get(id) || String(fields.section ?? "");
-/** Write this run's moves to _sections.json (for callers outside a persistDomains run) and forget them. */
-export function flushEntryMoves(roots: KbRoots): void {
-  recordEntryMoves(roots, [...movedNow].map(([id, to]) => ({ id, to })));
-  movedNow = new Map();
-}
-
-function mkSectionId(domain: string): SectionId {
-  const chars = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
-  let tail = "";
-  for (let i = 0; i < 6; i++) tail += chars[Math.floor(Math.random() * chars.length)];
-  return `sec-${domain}-${tail}` as unknown as SectionId;
-}
-
-/**
- * Move an entry to a section IN MEMORY (movedNow). No entry file is written: membership lives in _sections.json, which persistDomains
- * (or flushEntryMoves) writes from these moves. No-op if the file is missing or if `dryRun` is set.
- */
-export function writeEntrySection(
-  eDir: string,
-  entryId: string,
-  sectionId: SectionId | string,
-  dryRun?: boolean,
-): boolean {
-  if (dryRun) return false;
-  if (readEntryFileIn(eDir, entryId) === null) return false;
-  movedNow.set(entryId, String(sectionId));
-  return true;
-}
-
-/**
- * Scan an entries/ directory for files whose frontmatter `section:` field
- * matches `sectionId`. Returns the entry ids (filename without .md).
- *
- * Used as the ground-truth check before deleting a section: the in-memory
- * `memberCount` can lie (stale after mutations), but the disk never lies.
- */
-function entriesPointingAt(eDir: string, sectionId: SectionId | string): string[] {
-  const matches: string[] = [];
-  for (const id of listEntryIdsIn(eDir)) {
-    const raw = readEntryFileIn(eDir, id);
-    if (raw === null) continue;
-    const { fields } = parseFrontmatter(raw);
-    if (secOf(id, fields) === String(sectionId)) {
-      matches.push(id);
-    }
-  }
-  return matches;
-}
-
-/**
- * Put every grouped entry in its holder's section (the entry anchored by its
- * `group:` key), so the group stays together whatever the tree did. Returns the
- * ids repinned. No-op under `dryRun`.
- */
-export function repinGroups(roots: KbRoots, domains: string[], dryRun?: boolean): string[] {
-  const moved: string[] = [];
-  if (dryRun) return moved;
-  primeListed(roots);
-  for (const domain of domains) {
-    const eDir = join(roots.kbBase, "domains", domain, "entries");
-    const { byKey, grouped } = anchorIndex(roots, domain);
-    for (const id of grouped) {
-      const mine = readEntryFileIn(eDir, id);
-      if (mine === null) continue;
-      const key = groupOf(mine);
-      const holder = key ? byKey.get(key) : undefined;
-      if (!holder || holder === id) continue;
-      const holderRaw = readEntryFileIn(eDir, holder);
-      if (holderRaw === null) continue;
-      const section = secOf(holder, parseFrontmatter(holderRaw).fields);
-      if (!section) continue;
-      const have = secOf(id, parseFrontmatter(mine).fields);
-      if (have === section) continue;
-      writeEntrySection(eDir, id, section);
-      moved.push(id);
-    }
-  }
-  try {
-    flushEntryMoves(roots);
-  } finally {
-    resetRunState();
-  }
-  return moved;
-}
-
-/**
- * Scan an entries/ directory and return a map of sectionId -> count of
- * entry files whose frontmatter points at that section.
- */
-/** Exported for tests. */
-export function readSectionCounts(eDir: string): Map<string, number> {
-  const counts = new Map<string, number>();
-  for (const id of listEntryIdsIn(eDir)) {
-    const raw = readEntryFileIn(eDir, id);
-    if (raw === null) continue;
-    // A grouped entry follows its holder; it is not a member of the section's tree.
-    if (groupOf(raw)) continue;
-    const { fields } = parseFrontmatter(raw);
-    const sec = secOf(id, fields);
-    if (sec) counts.set(sec, (counts.get(sec) ?? 0) + 1);
-  }
-  return counts;
-}
-
-/**
- * Set every domain section's memberCount to the actual count on disk. Used
- * after mutations so section.memberCount matches entry.frontmatter.section.
- */
-function reconcileMemberCounts(
-  sections: Section[],
-  domain: string,
-  eDir: string,
-): void {
-  const counts = readSectionCounts(eDir);
-  for (const sec of sections.filter((s) => s.domain === domain)) {
-    sec.memberCount = counts.get(sec.id as string) ?? 0;
-  }
-}
-
-/**
- * True if any entry file in `eDir` has `section: <sectionId>` in its
- * frontmatter. Uses a text match (not a parse) because it's cheap and
- * fine for the collapse passes.
- */
-function sectionHasEntriesOnDisk(eDir: string, sectionId: SectionId | string): boolean {
-  for (const id of listEntryIdsIn(eDir)) {
-    const raw = readEntryFileIn(eDir, id);
-    if (raw === null) continue;
-    if (secOf(id, parseFrontmatter(raw).fields) === String(sectionId)) return true;
-  }
-  return false;
-}
-
-/**
- * Create a new Section with the structural boilerplate filled in. Avoids
- * 3 copies of the full Section literal spread across rebuild post-split and
- * incremental branching-factor control. All sections are born `dirty: true`
- * so the next label pass picks them up.
- */
-function mkChildSection(args: {
-  id: SectionId;
-  domain: string;
-  parent: SectionId | null;
-  depth: number;
-  centroid: number[];
-  memberCount: number;
-  childIds?: SectionId[];
-}): Section {
-  const today = new Date().toISOString().split("T")[0];
-  return {
-    id: args.id,
-    domain: args.domain as DomainId,
-    parent: args.parent,
-    depth: args.depth,
-    label: args.id.slice(-7) as any,
-    title: "",
-    centroid: args.centroid,
-    memberCount: args.memberCount,
-    childIds: args.childIds ?? [],
-    summary: "",
-    summaryHash: "",
-    dirty: true,
-    memberCountAtLastLabel: 0,
-    created: today as any,
-    updated: today as any,
-  } as Section;
-}
-
-/**
- * Re-fold the ledger into the registry file. No-op if `dryRun`.
- */
-function rerenderRegistry(roots: KbRoots, dryRun?: boolean): void {
-  if (dryRun) return;
-  const freshLog = readLedger(roots);
-  renderRegistry(roots, foldRegistry(freshLog));
-}
-
-/**
- * Write sections.json and re-render per-domain digest + index. No-op if
- * `dryRun`. Called from both rebuild (early return) and incremental (bottom).
- */
-/** Exported for tests. */
-export function persistDomains(
-  roots: KbRoots,
-  sections: Section[],
-  domains: string[],
-  dryRun?: boolean,
-): void {
-  if (dryRun) return;
-  // The snapshot holds every domain. Replace only the domains this run
-  // worked on, so a stale in-memory copy of another domain never overwrites
-  // that domain's current tree.
-  // The file as it is now is the base for membership (a commit that landed after this run read the tree is listed there); the run's own moves
-  // (movedNow) go on top. Merged write rather than a whole-tree overwrite: not every caller is proven to hold the writer lock for the whole run
-  // (a rebuild plans outside it), and the merge costs nothing when it does.
-  for (const domain of new Set(domains)) {
-    const mine = sections.filter((s) => String(s.domain) === domain);
-    const ids = new Set(mine.map((s) => String(s.id)));
-    const moves = [...movedNow].filter(([, to]) => ids.has(to)).map(([id, to]) => ({ id, to }));
-    writeDomainMerged(roots, domain, mine, { reconcile: true, moves, fallbackOthers: sections });
-  }
-  movedNow = new Map(); // persisted
-  for (const domain of domains) {
-    renderDomainDigest(roots, domain);
-    renderDomainIndex(roots, domain);
-  }
-}
-
-/**
- * Collapse single-child chains at ANY depth: a section with 0 direct entries
- * and exactly 1 child adds no navigational value. Promote the child in place
- * (child inherits the chain-link's parent and depth, cascading down).
- *
- * Multi-child wrappers (0 direct + ≥2 children) are LEGITIMATE grouping nodes
- * from post-split and are kept. If a multi-child wrapper is dominated by one
- * child, promoteDominantChildren handles that separately.
- */
-function collapseSingleChildChains(
-  sections: Section[],
-  domain: string,
-  eDir: string,
-  notify?: (msg: string) => void,
-  dryRun?: boolean,
-): Section[] {
-  let out = sections;
-  let collapsed = true;
-  while (collapsed) {
-    collapsed = false;
-    for (const sec of out) {
-      if (String(sec.domain) !== domain) continue;
-      const actualChildren = out.filter((s) => s.parent === sec.id);
-      if (actualChildren.length !== 1) continue;
-      const only = actualChildren[0];
-
-      // Verify-and-reassign: in-memory state says sec has 0 members and 1
-      // child, but if any entries physically point at it on disk (stale
-      // memberCount from an upstream mutation whose writeEntrySection may
-      // have been dropped), reassign them to the only child before deleting.
-      // With fix-1 to writeEntrySection this should never fire — but is kept
-      // as a belt-and-suspenders invariant.
-      const strays = entriesPointingAt(eDir, sec.id);
-      if (strays.length > 0) {
-        notify?.(`    reassigning ${strays.length} stray entries from chain-link "${sec.id}" → "${only.id}"`);
-        for (const eid of strays) writeEntrySection(eDir, eid, only.id, dryRun);
-        only.memberCount += strays.length;
-        only.dirty = true;
-      }
-      only.parent = sec.parent;
-      only.depth = sec.depth;
-      const fixDepth = (parentId: SectionId, d: number): void => {
-        for (const s of out) {
-          if (s.parent === parentId) {
-            s.depth = d;
-            fixDepth(s.id, d + 1);
-          }
-        }
-      };
-      fixDepth(only.id, only.depth + 1);
-      if (sec.parent) {
-        const parent = out.find((s) => s.id === sec.parent);
-        if (parent) {
-          parent.childIds = parent.childIds.filter((c) => c !== sec.id);
-          if (!parent.childIds.includes(only.id)) parent.childIds.push(only.id);
-          parent.dirty = true;
-        }
-      }
-      out = out.filter((s) => s.id !== sec.id);
-      notify?.(`  collapse: single-child chain "${sec.title || sec.id}" at depth ${sec.depth}`);
-      collapsed = true;
-      break;
-    }
-  }
-  return out;
-}
-
-/**
- * Read all `.md` entries from a directory and return title+summary pairs for
- * those whose `section:` frontmatter matches `sectionId`.
- */
-function readDirectMembersFromDisk(
-  eDir: string,
-  sectionId: SectionId | string,
-): SectionMember[] {
-  const members: SectionMember[] = [];
-  for (const id of listEntryIdsIn(eDir)) {
-    const raw = readEntryFileIn(eDir, id);
-    if (raw === null) continue;
-    const { fields } = parseFrontmatter(raw);
-    if (fields.group) continue; // grouped entries do not describe their section
-    if (secOf(id, fields) === String(sectionId)) {
-      members.push({
-        title: String(fields.title ?? id),
-        summary: fields.summary ? String(fields.summary) : undefined,
-      });
-    }
-  }
-  return members;
-}
-
-/**
- * Run the LLM naming oracle for a single section and apply the result.
- * Returns true on success, false on exception. Caller is responsible for
- * the dry-run short-circuit, depth-cap guard, and any member collection.
- */
-async function llmLabelSection(args: {
-  engine: Engine;
-  sec: Section;
-  memberInfo: SectionMember[];
-  sections: Section[];
-  domain: string;
-  withContext: boolean;
-  touchUpdated: boolean;
-  bubbleUp: boolean;
-  logPrefix?: string;
-  notify?: (msg: string) => void;
-}): Promise<boolean> {
-  const { engine, sec, memberInfo, sections, domain, notify } = args;
-  const prefix = args.logPrefix ?? "labeled";
-  const maxTreeDepth = Math.max(
-    ...sections.filter((s) => s.domain === domain).map((s) => s.depth),
-    0,
-  );
-  try {
-    sec.summary = await sectionSummary(engine, memberInfo, {
-      depth: sec.depth,
-      maxDepth: maxTreeDepth,
-    });
-    const labelOpts: {
-      sampleTitles: string[];
-      depth: number;
-      maxDepth: number;
-      parentTitle?: string;
-      siblingSummaries?: string[];
-      domain?: string;
-    } = {
-      sampleTitles: memberInfo.map((m) => m.title),
-      depth: sec.depth,
-      maxDepth: maxTreeDepth,
-      domain,
-    };
-    if (args.withContext) {
-      const parent = sec.parent ? sections.find((s) => s.id === sec.parent) : null;
-      labelOpts.parentTitle = parent?.title;
-      labelOpts.siblingSummaries = sections
-        .filter((s) => s.parent === sec.parent && s.id !== sec.id && s.domain === domain)
-        .map((s) => s.summary);
-    }
-    sec.title = await labelSection(engine, sec.summary, labelOpts);
-    sec.dirty = false;
-    (sec as any).memberCountAtLastLabel = sec.memberCount;
-    if (args.touchUpdated) {
-      sec.updated = new Date().toISOString().split("T")[0] as any;
-    }
-    if (args.bubbleUp && sec.parent) {
-      const parentSec = sections.find((s) => s.id === sec.parent);
-      if (parentSec && !parentSec.dirty) parentSec.dirty = true;
-    }
-    notify?.(`  ${prefix}: ${sec.id} → "${sec.title}"`);
-    return true;
-  } catch (e) {
-    notify?.(`  ${prefix} failed: ${sec.id}: ${e}`);
-    return false;
-  }
 }
 
 /**
@@ -574,8 +203,7 @@ async function reorgRun(opts: ReorgOptions): Promise<ReorgResult> {
           summaryHash: "",
           dirty: true, memberCountAtLastLabel: 0,
           created: today,
-          updated: today,
-        } as unknown as Section);
+          updated: today } as unknown as Section);
       }
       notify?.(`Bootstrapped ${sections.length} sections from entry frontmatter`);
     }
@@ -599,8 +227,7 @@ async function reorgRun(opts: ReorgOptions): Promise<ReorgResult> {
           domain, entries, namer: engineNamer(engine), notify, start, applyCrossMoves: opts.applyCrossMoves, approvedCrossMoves: opts.approvedCrossMoves,
           partitioner: enginePartitioner(engine), splitCache: splitCacheFor(opts, roots), diagnostics: opts.dryRun,
           grouped: loadGrouped(domainsRoot, domain),
-          oldSections,
-        });
+          oldSections });
         plan.fileIds = fileIds;
         result.splits += plan.splitChildren.size;
         result.placements += plan.state.assignment.size;
@@ -682,176 +309,6 @@ async function reorgRun(opts: ReorgOptions): Promise<ReorgResult> {
 
 
 // ════════════════════════════════════════════════════════════════════════════
-// Rebuild phases
-// ════════════════════════════════════════════════════════════════════════════
-
-/**
- * Collapse root pairs with centroid cosine > rootMergeSimilarity. The smaller
- * root becomes a child of the larger one, preserving its subtree. Catches
- * semantically overlapping roots (e.g. "Pi-Durable Infrastructure" and
- * "Pi Durable Integration") that both exceed minRootRatio independently.
- *
- * Shared by rebuild + incremental. Both paths should produce the same tree
- * invariants after their structural work — that's how we avoid ever needing
- * a rebuild to recover shape quality.
- */
-function mergeSimilarRoots(
-  sections: Section[],
-  allVectors: EntryVector[],
-  domains: string[],
-  result: ReorgResult,
-  notify: ((m: string) => void) | undefined,
-): Section[] {
-  const stConfig = SECTION_TREE;
-
-  // Count descendants (direct + all children's direct) once per section.
-  function totalFor(sec: Section): number {
-    let total = sec.memberCount;
-    for (const c of sections.filter((s) => s.parent === sec.id)) total += totalFor(c);
-    return total;
-  }
-
-  for (const domain of domains) {
-    const domainEntries = allVectors.filter((v) => v.domain === domain).length;
-    // Floor: don't collapse below the target root count. All wolfpack entries
-    // are naturally similar; without a floor, every pair above threshold
-    // chains into one mega-root.
-    const targetRoots = Math.max(3, Math.round(Math.sqrt(domainEntries) * stConfig.rootCountFactor));
-
-    let changed = true;
-    while (changed) {
-      changed = false;
-      const roots = sections.filter((s) => s.domain === domain && s.parent === null);
-      if (roots.length <= targetRoots) break;
-      // Find the MOST similar pair across all pairs; merge only that one per
-      // iteration so we don't chain-collapse through a weakly-similar bridge.
-      let bestI = -1, bestJ = -1;
-      let bestSim: number = stConfig.rootMergeSimilarity;
-      for (let i = 0; i < roots.length; i++) {
-        for (let j = i + 1; j < roots.length; j++) {
-          const sim = cosine(roots[i].centroid, roots[j].centroid);
-          if (sim > bestSim) { bestSim = sim; bestI = i; bestJ = j; }
-        }
-      }
-      if (bestI < 0) break;
-      const [larger, smaller] = totalFor(roots[bestI]) >= totalFor(roots[bestJ])
-        ? [roots[bestI], roots[bestJ]]
-        : [roots[bestJ], roots[bestI]];
-      notify?.(`  merge root: "${smaller.title || smaller.id}" (${totalFor(smaller)}) → "${larger.title || larger.id}" (${totalFor(larger)}) [cos=${bestSim.toFixed(2)}]`);
-      smaller.parent = larger.id;
-      smaller.depth = larger.depth + 1;
-      const bump = (parentId: SectionId, d: number): void => {
-        for (const s of sections) {
-          if (s.parent === parentId) {
-            s.depth = d;
-            bump(s.id, d + 1);
-          }
-        }
-      };
-      bump(smaller.id, smaller.depth + 1);
-      if (!larger.childIds.includes(smaller.id)) larger.childIds.push(smaller.id);
-      larger.dirty = true;
-      result.merges++;
-      changed = true;
-    }
-  }
-  return sections;
-}
-
-/**
- * Collapse grouping wrappers whose entries are concentrated in a single
- * dominant child (>= dominantChildThreshold). The wrapper is removed and
- * all its children (dominant + minority) are promoted to the wrapper's
- * parent, becoming siblings there. Kills "wrapper named after its dominant
- * child" chains that add no navigational value.
- *
- * Shared by rebuild + incremental.
- */
-function promoteDominantChildren(
-  sections: Section[],
-  domains: string[],
-  domainsRoot: string,
-  result: ReorgResult,
-  notify: ((m: string) => void) | undefined,
-  dryRun?: boolean,
-): Section[] {
-  const stConfig = SECTION_TREE;
-
-  function totalFor(sec: Section): number {
-    let total = sec.memberCount;
-    for (const c of sections.filter((s) => s.parent === sec.id)) total += totalFor(c);
-    return total;
-  }
-
-  for (const domain of domains) {
-    const eDir = join(domainsRoot, domain, "entries");
-    let changed = true;
-    while (changed) {
-      changed = false;
-      // Walk deepest-first so promotions cascade correctly up the tree.
-      const wrappers = sections
-        .filter((s) => s.domain === domain && s.memberCount === 0)
-        .sort((a, b) => b.depth - a.depth);
-      for (const wrapper of wrappers) {
-        const kids = sections.filter((s) => s.parent === wrapper.id);
-        if (kids.length < 2) continue; // nothing to collapse
-        const totals = kids.map((k) => ({ k, n: totalFor(k) }));
-        const grand = totals.reduce((sum, t) => sum + t.n, 0);
-        if (grand === 0) continue;
-        const dominant = totals.find((t) => t.n / grand >= stConfig.dominantChildThreshold);
-        if (!dominant) continue;
-
-        notify?.(`  promote: wrapper "${wrapper.title || wrapper.id}" dominated by "${dominant.k.title || dominant.k.id}" (${dominant.n}/${grand}); promoting ${kids.length} children to parent`);
-
-        // Safety check: in-memory memberCount==0 may be stale after upstream
-        // mutations. Before deleting the wrapper, scan disk for any entries
-        // whose frontmatter still points at it and reassign them to the
-        // dominant child so we never orphan an entry via wrapper deletion.
-        const strays = entriesPointingAt(eDir, wrapper.id);
-        if (strays.length > 0) {
-          notify?.(`    reassigning ${strays.length} stray entries from "${wrapper.id}" → "${dominant.k.id}"`);
-          for (const eid of strays) writeEntrySection(eDir, eid, dominant.k.id, dryRun);
-          dominant.k.memberCount += strays.length;
-          dominant.k.dirty = true;
-        }
-
-        // Reparent every child of the wrapper to the wrapper's parent.
-        for (const kid of kids) {
-          kid.parent = wrapper.parent;
-          kid.depth = wrapper.depth; // depth of wrapper's parent + 1 == wrapper's depth
-          // Fix all its descendants' depths.
-          const bump = (parentId: SectionId, d: number): void => {
-            for (const s of sections) {
-              if (s.parent === parentId) {
-                s.depth = d;
-                bump(s.id, d + 1);
-              }
-            }
-          };
-          bump(kid.id, kid.depth + 1);
-        }
-        // Rewire parent's childIds.
-        if (wrapper.parent) {
-          const parent = sections.find((s) => s.id === wrapper.parent);
-          if (parent) {
-            parent.childIds = parent.childIds.filter((c) => c !== wrapper.id);
-            for (const kid of kids) {
-              if (!parent.childIds.includes(kid.id)) parent.childIds.push(kid.id);
-            }
-            parent.dirty = true;
-          }
-        }
-        sections = sections.filter((s) => s.id !== wrapper.id);
-        result.merges++;
-        changed = true;
-        break; // re-sort after each change
-      }
-    }
-  }
-  return sections;
-}
-
-// ════════════════════════════════════════════════════════════════════════════
 // Incremental per-domain
 // ════════════════════════════════════════════════════════════════════════════
 
@@ -897,8 +354,7 @@ for (const v of domainVectors) {
     sectionMembers.get(sec)!.push({
       entryId: v.entryId,
       sectionId: sec as SectionId,
-      vector: v.vector,
-    });
+      vector: v.vector });
   } else {
     unplaced.push({ entryId: v.entryId, sectionId: "" as SectionId, vector: v.vector });
   }
@@ -943,8 +399,7 @@ for (const sec of toSplit) {
   result.splits++;
 
   events.push(ev.sectionCreated({
-    sectionId: splitResult.childSection.id, domain, parent: sec.id, label: String(splitResult.childSection.label),
-  }));
+    sectionId: splitResult.childSection.id, domain, parent: sec.id, label: String(splitResult.childSection.label) }));
 
   // Update entry frontmatter for reassigned entries
   for (const [entryId, newSecId] of splitResult.reassignment) {
@@ -1143,8 +598,7 @@ for (const sec of dirty) {
       const { fields } = parseFrontmatter(raw);
       memberInfo.push({
         title: String(fields.title ?? m.entryId),
-        summary: fields.summary ? String(fields.summary) : undefined,
-      });
+        summary: fields.summary ? String(fields.summary) : undefined });
     }
   }
   // For parent sections with no direct members, collect descendant entry titles
@@ -1173,8 +627,7 @@ for (const sec of dirty) {
   } else if (memberInfo.length > 0) {
     const ok = await llmLabelSection({
       engine, sec, memberInfo, sections, domain,
-      withContext: true, touchUpdated: true, bubbleUp: true, notify,
-    });
+      withContext: true, touchUpdated: true, bubbleUp: true, notify });
     if (ok) result.labelsUpdated++;
   }
 } // end while (label passes)

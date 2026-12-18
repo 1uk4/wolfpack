@@ -102,7 +102,7 @@ describe("entry groups", () => {
       syncDelivered(roots, "wp", KEY);
       const detail = read(HOLDER).split("\n").slice(read(HOLDER).split("\n").indexOf("## How")).join("\n").trim();
       // produce hashes title, summary and detail joined by newlines
-      return import("../shared/hash.js").then(({ contentHash }) => {
+      return import("@wolfpack/kb-core/hash").then(({ contentHash }) => {
         expect(read(HOLDER)).toContain(`contentHash: ${contentHash(["Holder title", "Summary of kb-wp-HOLDER1.", detail].join("\n"))}`);
       });
     });
@@ -144,7 +144,7 @@ describe("entry groups", () => {
         facts: { id: "kb-wp-HASHEDD", domain: "wp", created: "2026-10-01", updated: "2026-10-01", contentHash: "x", currency: "live", relations: [], section: "sec-wp-aaaaaa", placement: { basis: "routed", fit: 1 } } as any,
         resolve: () => null,
       });
-      return import("../shared/hash.js").then(({ contentHash }) => {
+      return import("@wolfpack/kb-core/hash").then(({ contentHash }) => {
         const real = contentHash(["Holder title", o.summary, o.detail].join("\n"));
         commitEntry(roots, { ...entry, contentHash: real });
         return { real, fromFile: entryHashOf(read("kb-wp-HASHEDD")) };

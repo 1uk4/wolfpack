@@ -2,7 +2,7 @@
  * sweep-alias — the alias route, split out of sweep.ts: a den topic already bound to an entry in the registry.
  */
 import type { KbEvent, KbRoots, ParsedContribution } from "../shared/index.js";
-import { contentHash } from "../shared/hash.js";
+import { contentHash } from "@wolfpack/kb-core/hash";
 import { resolveAliasedEntry } from "../store/index.js";
 import type { foldRegistry } from "../store/index.js";
 import type { RoutingRecord } from "./sweep.js";

@@ -22,7 +22,7 @@ import {
   type ContextDigest,
   type DigestSection,
 } from "../shared/index.js";
-import { readWorkspacesFile, resolveDomainsFile } from "../shared/domain-registry.js";
+import { readWorkspacesFile, resolveDomainsFile } from "@wolfpack/kb-core/domain-registry";
 import { listEntryFiles, readEntryCached } from "../store/index.js";
 import { readSections, getRoots, buildParentIndex, membershipOf } from "../store/index.js";
 import type { Section, SectionId, Currency } from "../schema/knowledge.js";

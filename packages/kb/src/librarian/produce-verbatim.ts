@@ -6,7 +6,7 @@ import { parseFrontmatter } from "@wolfpack/engine";
 import type { ParsedContribution } from "../shared/index.js";
 import { entryId as mkEntryId, now } from "../shared/index.js";
 import { type DerivedFacts, LlmOpinion, assembleEntry, DomainId, EntryId, IsoDate } from "../schema/knowledge.js";
-import { contentHash as hashContent } from "../shared/hash.js";
+import { contentHash as hashContent } from "@wolfpack/kb-core/hash";
 import { anchorOf, groupDateOf, groupOf } from "../store/index.js";
 import { entryHashText } from "../store/index.js";
 import { addCitedHistory, existingRelations, preserveHistory } from "./preserve.js";

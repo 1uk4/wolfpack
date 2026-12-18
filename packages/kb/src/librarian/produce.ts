@@ -21,12 +21,12 @@ import {
   EntryId,
   IsoDate,
 } from "../schema/knowledge.js";
-import { contentHash as hashContent } from "../shared/hash.js";
+import { contentHash as hashContent } from "@wolfpack/kb-core/hash";
 import {
   lintKnowledge, hardFindings, describeFindings, stripProperties, stripLedeRepeat, stripDetailHeading, stripBrokenLinks, splitHistory,
   DEFAULT_BODY_CAP,
   type LintFinding,
-} from "../shared/knowledgeLint.js";
+} from "@wolfpack/kb-core/knowledgeLint";
 import { anchorOf, groupDateOf, groupOf } from "../store/index.js";
 import { entryHashText } from "../store/index.js";
 import { deliveredBullets, mapDeliveredLinks, mergeDelivered } from "../shared/index.js";

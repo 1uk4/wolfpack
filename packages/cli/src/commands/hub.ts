@@ -135,18 +135,6 @@ export async function hubWorkOrphans(ctx: Ctx, flags: Flags, write: Write = stdo
   await hubdVerb(ctx, ["work-orphans", "--data-dir", await hubDataDir(flags), ...opt("apply", flags.apply), ...opt("force", flags.force)], write);
 }
 
-export async function hubWorkImport(ctx: Ctx, flags: Flags, write: Write = stdout): Promise<void> {
-  if (flags["dry-run"] !== true) needYes(ctx, "hub work-import");
-  const domains = s(flags.domains);
-  await hubdVerb(ctx, ["work-import", "--data-dir", await hubDataDir(flags), ...opt("from-domains", s(flags["from-domains"])), ...opt("from-ledger", s(flags["from-ledger"])), ...opt("domains", domains), ...opt("dry-run", flags["dry-run"])], write);
-}
-
-export async function hubKbBackfill(ctx: Ctx, flags: Flags, write: Write = stdout): Promise<void> {
-  if (flags["dry-run"] !== true) needYes(ctx, "hub kb-backfill");
-  await hubdVerb(ctx, ["kb-backfill", "--data-dir", await hubDataDir(flags), ...opt("aliases", flags.aliases), ...opt("receipts", s(flags.receipts)), ...opt("inbox", s(flags.inbox)),
-    ...opt("librarian-ledger", s(flags["librarian-ledger"])), ...opt("tz", s(flags.tz)), ...opt("dry-run", flags["dry-run"]), ...opt("force", flags.force)], write);
-}
-
 /** The maintenance routes return JSON already: it is the data, and the human form is the same document indented. */
 const show = (ctx: Ctx, write: Write, v: unknown) => emit({ json: true }, write, { data: v, human: "" });
 

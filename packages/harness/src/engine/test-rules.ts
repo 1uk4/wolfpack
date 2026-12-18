@@ -1,5 +1,5 @@
 import { statSync } from "node:fs";
-import { checkTestRules, type TestRules } from "@wolfpack/agents";
+import { checkTestRules, type TestRules } from "@wolfpack/engine";
 import { findWorkspaceFile, readWorkspaceFile } from "@wolfpack/workspaces";
 
 const cache = new Map<string, { mtimeMs: number; rules: TestRules | undefined }>();

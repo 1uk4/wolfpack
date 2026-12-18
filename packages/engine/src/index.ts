@@ -54,3 +54,6 @@ export { UsageTracker, type UsageSummary } from "./usage.js";
 export * from "./pipeline/index.js";
 export * from "./work-tidy.js";
 export * from "./focus-verdict.js";
+
+// Command guards (read-only, worker git lockdown, test rules)
+export * from "./guards/command-guard.js";

@@ -5,7 +5,7 @@ import { defineExtension, type Extension } from "@earendil-works/pi-durable";
 import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { checkWorkerCommand } from "@wolfpack/agents";
+import { checkWorkerCommand } from "@wolfpack/engine";
 import { trackBashTool, trackWriteTool } from "./change-hook.js";
 import { checkWorkspaceTests } from "./test-rules.js";
 import { bashViolation, fenceReadTool, fenceWriteTool, isSubagentConversation, threadIdOfConversation } from "./fence.js";

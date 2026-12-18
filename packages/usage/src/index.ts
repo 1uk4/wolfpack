@@ -17,3 +17,4 @@ export * from "./stamp.js";
 export * from "./summary.js";
 export * from "./thread-map.js";
 export * from "./usage-log.js";
+export * from "./usage-poster.js";

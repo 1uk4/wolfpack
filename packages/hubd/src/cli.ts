@@ -23,7 +23,7 @@ import { startSdNotify } from "./sd-notify.js";
 import { assertNotLiveMirror, assertSafeDevDataDir, defaultDevDataDir, snapshotState, takeSnapshot } from "./snapshot.js";
 
 export interface CliArgs {
-  command: "serve" | "dev" | "export" | "import" | "pair" | "tokens" | "work-orphans" | "work-import" | "kb-backfill" | "kb-retire" | "kb-migrate-retired" | "work-migrate-archived" | "work-compact" | "rebuild" | "cutover";
+  command: "serve" | "dev" | "export" | "import" | "pair" | "tokens" | "work-orphans" | "work-import" | "kb-backfill" | "kb-retire" | "kb-migrate-retired" | "work-migrate-archived" | "work-compact" | "rebuild" | "cutover" | "work-server";
   /** cutover: the verb and flags, parsed in cutover/cli.ts. */
   cutover?: string[];
   /** rebuild: the parsed sub-command (see rebuild-cli.ts). */
@@ -131,6 +131,7 @@ env: HUBD_IDEMPOTENCY_KEEP_DAYS (how long Idempotency-Keys are remembered; defau
 
 export function parseArgs(argv: string[]): CliArgs {
   const [command, ...rest0] = argv;
+  if (command === "work-server") return { command, port: 0, host: "127.0.0.1", allowNetwork: false, seedWolves: [], cutover: rest0 };
   if (command === "cutover") return { command, port: hubdPort(process.env, 3142), host: "127.0.0.1", allowNetwork: false, seedWolves: [], cutover: rest0 };
   if (command === "rebuild") return { command, port: hubdPort(process.env, 3142), host: "127.0.0.1", allowNetwork: false, seedWolves: [], rebuild: parseRebuildArgs(rest0) };
   if (command !== "serve" && command !== "dev" && command !== "export" && command !== "import" && command !== "pair" && command !== "tokens" && command !== "work-orphans" && command !== "work-import" && command !== "kb-backfill" && command !== "kb-retire" && command !== "kb-migrate-retired" && command !== "work-migrate-archived" && command !== "work-compact") throw new Error(USAGE);
@@ -256,6 +257,7 @@ export function parseArgs(argv: string[]): CliArgs {
 
 export async function main(argv: string[], env = process.env, log: (m: string) => void = console.log) {
   const args = parseArgs(argv);
+  if (args.command === "work-server") return (await import("./work-server.js")).workServerMain(args.cutover!);
   if (args.command === "cutover") return cutoverMain(args.cutover!, log);
   if (args.command === "rebuild") return runRebuildCli(args.rebuild!, log);
   if (args.command === "export") {

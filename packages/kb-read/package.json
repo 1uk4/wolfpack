@@ -26,7 +26,8 @@
   "dependencies": {
     "@wolfpack/kb-core": "*",
     "@wolfpack/kb-store": "*",
-    "@wolfpack/protocol": "*"
+    "@wolfpack/protocol": "*",
+    "yaml": "^2.6.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

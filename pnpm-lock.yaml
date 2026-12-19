@@ -729,6 +729,9 @@ importers:
       '@wolfpack/protocol':
         specifier: '*'
         version: link:../protocol
+      yaml:
+        specifier: ^2.6.0
+        version: 2.9.1
     devDependencies:
       '@types/node':
         specifier: ^22.0.0

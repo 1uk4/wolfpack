@@ -11,7 +11,7 @@
  */
 import { createHash } from "node:crypto";
 import { join } from "node:path";
-import { createSyncFilesPort, type SyncFilesPort } from "../../ports/sync-files.js";
+import { createSyncStoreFilesPort, type SyncStoreFilesPort } from "../../ports/sync-store-files.js";
 
 export const REBUILD_PREVIEW_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
@@ -40,7 +40,7 @@ export interface RebuildRequesterDeps {
   now?: () => number;
   log?: (m: string) => void;
   /** The disk port (default: the real one). */
-  files?: SyncFilesPort;
+  files?: SyncStoreFilesPort;
 }
 
 /** Another preview of the domain is already running: not a failure, and it does not use up the day's preview. */
@@ -48,7 +48,7 @@ export class PreviewBusyError extends Error {}
 
 export function createRebuildRequester(d: RebuildRequesterDeps) {
   const file = rebuildRequestsFile(d.dataDir);
-  const files = d.files ?? createSyncFilesPort();
+  const files = d.files ?? createSyncStoreFilesPort();
   const now = d.now ?? Date.now;
   const log = d.log ?? ((m: string) => console.log(`[rebuild-requests] ${m}`));
   const running = new Set<string>();

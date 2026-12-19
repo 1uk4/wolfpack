@@ -2,7 +2,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createSyncFilesPort } from "./sync-files.js";
+import { createSyncStoreFilesPort } from "./sync-store-files.js";
 
 let dir = "";
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "hubd-syncfiles-")); });
@@ -10,7 +10,7 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("sync files port", () => {
   it("writes through a temp file into a new directory with the default mode, and reads it back", () => {
-    const p = createSyncFilesPort();
+    const p = createSyncStoreFilesPort();
     const f = join(dir, "a", "b.json");
     expect(p.readIfExists(f)).toBeUndefined();
     p.writeViaTmp(f, "x");
@@ -21,7 +21,7 @@ describe("sync files port", () => {
   });
 
   it("lists, stats and removes files, and throws for a missing one", () => {
-    const p = createSyncFilesPort();
+    const p = createSyncStoreFilesPort();
     writeFileSync(join(dir, "f"), "x");
     expect(p.list(dir)).toEqual(["f"]);
     expect(Math.abs(p.mtimeMs(join(dir, "f")) - statSync(join(dir, "f")).mtimeMs)).toBe(0);
@@ -31,7 +31,7 @@ describe("sync files port", () => {
   });
 
   it("reports a change in a watched directory until closed", async () => {
-    const p = createSyncFilesPort();
+    const p = createSyncStoreFilesPort();
     const seen: Array<string | null | undefined> = [];
     const close = p.watchDir(dir, (n) => seen.push(n));
     writeFileSync(join(dir, "w"), "x");

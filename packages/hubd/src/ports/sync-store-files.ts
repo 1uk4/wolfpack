@@ -2,7 +2,7 @@
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, watch as fsWatch, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
-export interface SyncFilesPort {
+export interface SyncStoreFilesPort {
   /** The file as utf8, or `undefined` when it does not exist. Read errors on an existing file are thrown. */
   readIfExists(path: string): string | undefined;
   /** `mkdir -p` the parent, write `<path>.<pid>.tmp`, rename over `path`. Default file mode. */
@@ -17,7 +17,7 @@ export interface SyncFilesPort {
   watchDir(dir: string, onEvent: (name: string | null | undefined) => void, onError?: () => void): () => void;
 }
 
-export function createSyncFilesPort(): SyncFilesPort {
+export function createSyncStoreFilesPort(): SyncStoreFilesPort {
   return {
     readIfExists: (path) => (existsSync(path) ? readFileSync(path, "utf8") : undefined),
     writeViaTmp(path, text) {

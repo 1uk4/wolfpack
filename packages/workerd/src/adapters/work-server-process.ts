@@ -1,7 +1,6 @@
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+import { resolveEntry, type EntryResolveDeps } from "./entry-resolve.js";
 import type { LocalWorkServerHandle } from "../ports/work-server.js";
 
 export interface WorkServerProcessOptions {
@@ -15,26 +14,19 @@ export interface WorkServerProcessOptions {
   env?: NodeJS.ProcessEnv;
 }
 
-/** explicit option, then WORKERD_HUBD_ENTRY, then hubd.mjs beside the running bundle, then the repo's packages/hubd/dist/cli.js. */
-export function resolveHubdEntry(explicit?: string, env: NodeJS.ProcessEnv = process.env, here: string = dirname(fileURLToPath(import.meta.url))): string {
-  if (explicit) return explicit;
-  if (env.WORKERD_HUBD_ENTRY) return env.WORKERD_HUBD_ENTRY;
-  const beside = [join(here, "hubd.mjs"), join(dirname(process.argv[1] ?? here), "hubd.mjs")].find((p) => existsSync(p));
-  if (beside) return beside;
-  // packages/workerd/dist/{adapters,...}/x.js -> packages/hubd/dist/cli.js
-  let dir = here;
-  for (let i = 0; i < 4; i++, dir = dirname(dir)) {
-    const p = join(dir, "hubd", "dist", "cli.js");
-    if (existsSync(p)) return p;
-    const sib = join(dir, "..", "hubd", "dist", "cli.js");
-    if (existsSync(sib)) return sib;
-  }
-  throw new Error("cannot find the hubd entry (set WORKERD_HUBD_ENTRY)");
+/** explicit option, WORKERD_HUBD_ENTRY, hubd.mjs beside the bundle (desktop), /opt/wolfpack-hubd/current/hubd.mjs (server install), then the repo's packages/hubd/dist/cli.js. */
+export function resolveHubdEntry(explicit?: string, deps: EntryResolveDeps = {}): string {
+  const found = resolveEntry(
+    { explicit, envVar: "WORKERD_HUBD_ENTRY", beside: "hubd.mjs", installed: ["/opt/wolfpack-hubd/current/hubd.mjs"], repo: join("hubd", "dist", "cli.js") },
+    deps,
+  );
+  if (!found) throw new Error("the shared sandbox needs hubd installed to run its work server: set WORKERD_HUBD_ENTRY to hubd.mjs (or packages/hubd/dist/cli.js)");
+  return found;
 }
 
 /** Spawn `<entry> work-server --ledger-dir <dir>` and wait for its one JSON line. */
 export function startWorkServerProcess(ledgerDir: string, opts: WorkServerProcessOptions = {}): Promise<LocalWorkServerHandle> {
-  const entry = resolveHubdEntry(opts.entry, opts.env ?? process.env);
+  const entry = resolveHubdEntry(opts.entry, { env: opts.env ?? process.env });
   const args = [entry, "work-server", "--ledger-dir", ledgerDir, "--port", "0", ...(opts.host ? ["--host", opts.host] : [])];
   const child = spawn(process.execPath, args, { stdio: ["pipe", "pipe", "inherit"], env: opts.env ?? process.env, windowsHide: true });
   let exited = false;

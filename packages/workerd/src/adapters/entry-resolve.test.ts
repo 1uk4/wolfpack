@@ -1,0 +1,20 @@
+import { describe, expect, it } from "vitest";
+import { resolveHubdEntry } from "./work-server-process.js";
+
+const has = (...present: string[]) => (p: string) => present.includes(p);
+const base = { env: {}, here: "/opt/wolfpack-workerd/current", argv1: "/opt/wolfpack-workerd/current/workerd.mjs" };
+
+describe("resolveHubdEntry", () => {
+  it("prefers explicit, then the env var, then hubd.mjs beside the bundle, then the server install, then the repo dist", () => {
+    const all = has("/opt/wolfpack-workerd/current/hubd.mjs", "/opt/wolfpack-hubd/current/hubd.mjs", "/repo/packages/hubd/dist/cli.js");
+    expect(resolveHubdEntry("/x/h.mjs", { ...base, exists: all })).toBe("/x/h.mjs");
+    expect(resolveHubdEntry(undefined, { ...base, env: { WORKERD_HUBD_ENTRY: "/e/h.mjs" }, exists: all })).toBe("/e/h.mjs");
+    expect(resolveHubdEntry(undefined, { ...base, exists: all })).toBe("/opt/wolfpack-workerd/current/hubd.mjs");
+    expect(resolveHubdEntry(undefined, { ...base, exists: has("/opt/wolfpack-hubd/current/hubd.mjs", "/repo/packages/hubd/dist/cli.js") })).toBe("/opt/wolfpack-hubd/current/hubd.mjs");
+    expect(resolveHubdEntry(undefined, { env: {}, here: "/repo/packages/workerd/dist/adapters", argv1: "/repo/node_modules/.bin/x", exists: has("/repo/packages/hubd/dist/cli.js") })).toBe("/repo/packages/hubd/dist/cli.js");
+  });
+
+  it("throws naming WORKERD_HUBD_ENTRY when no hubd is installed", () => {
+    expect(() => resolveHubdEntry(undefined, { ...base, exists: () => false })).toThrow(/needs hubd installed.*WORKERD_HUBD_ENTRY/);
+  });
+});

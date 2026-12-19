@@ -36,7 +36,7 @@ import {
 } from "@wolfpack/protocol";
 import { type KbRoots } from "@wolfpack/kb/shared";
 import { acquireWorkWriterLock, type WriterLock } from "@wolfpack/engine";
-import { HubError, requestForbidden, v1Error } from "./errors.js";
+import { HubError, v1Error } from "./errors.js";
 import { createRouter, type RouteArgs } from "./server/router.js";
 import type { HubCtx } from "./server/context.js";
 import { createAuthLimits } from "./server/auth-limits.js";
@@ -71,7 +71,6 @@ import { loadOrCreateSigningKey } from "./signing-key.js";
 import { CLIENT_HEADER, checkVersionGate, LINK_RELAY_MAX_BODY, REPLAY_HEADER, type ThreadRelaySettings, type ConflictPayload, type FlushWarning, type FlushWorkObservationsResponse } from "@wolfpack/protocol";
 import { createWorkObservationStore } from "./work-observations.js";
 import { createGraduationJobs, graduationEngine } from "./graduation-job.js";
-import { WORK_ID } from "@wolfpack/work";
 import { graduationHolders } from "./graduation-holders.js";
 import { createPendingPromotes, type PendingPromotes } from "./pending-promotes.js";
 import { fileStaleWrite, type ConflictCtx } from "./work-conflict.js";
@@ -102,6 +101,7 @@ import { createGraphCache, graphKbEntries, loadGraphWorkItems, DEFAULT_GRAPH_MAX
 import { UnknownDomainError, buildKbGraph, type KbWorkSource, listDomainDirs, readKbEntry } from "@wolfpack/kb/graph";
 import { createRegistry, handOffWolfWork, type RegistrySeed } from "./registry.js";
 import { createHubWorkRoutes } from "./server/routes/work.js";
+import { createHubApprovalsRoutes } from "./server/routes/approvals.js";
 import { createHubGraduationRoutes } from "./server/routes/graduation.js";
 import { createHubWorkObservationsRoutes } from "./server/routes/work-observations.js";
 import { createPackRoutes } from "./pack-routes.js";
@@ -111,7 +111,7 @@ import { createLink, type Link, type LinkTimers } from "./link.js";
 import { createApprovalStore } from "./work-approvals.js";
 import { OWNER_ASSIGNEE, roleCan } from "@wolfpack/protocol";
 import { recordLimitsOf, storedAdapterKindSync } from "./workspace-shapes.js";
-import { ActivityHistoryQuerySchema, CreateApprovalRequestBodySchema, DecideRequestsBodySchema, UsageQuerySchema, UsageStatsQuerySchema, UsageSummaryBodySchema } from "@wolfpack/protocol";
+import { ActivityHistoryQuerySchema, UsageQuerySchema, UsageStatsQuerySchema, UsageSummaryBodySchema } from "@wolfpack/protocol";
 import { THREAD_COLOR_KEYS, INVENTORY_MAX_ENTRIES, LINK_PATH, wolfForRoute } from "@wolfpack/protocol";
 import { createPresence, type Presence } from "./presence.js";
 import { modelCatalog, modelQueryAllowed } from "./model-catalog.js";
@@ -1041,6 +1041,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     router.register(createHubEventsRoutes());
     router.register(createHubWorkspacesRoutes());
     router.register(createHubWorkRoutes());
+    router.register(createHubApprovalsRoutes());
     router.register(createHubGraduationRoutes());
     router.register(createHubWorkObservationsRoutes());
     router.fallback(legacySwitch);
@@ -1496,76 +1497,6 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
             snap = { v: 1, pack: packOf(identity!), at: (opts.now ?? Date.now)(), wolves: [], threads: [], subagents: [], owner: [] };
           }
           return send(res, 200, snap);
-        }
-        case "hubCreateApproval": {
-          const tokenActor = writeActor(req);
-          if (!WORK_ID.test(params.id)) throw new HubError("invalid_request", "malformed work item id");
-          const body = parseBody(CreateApprovalRequestBodySchema, await readBody(req));
-          const actor = wolfActorFor(tokenActor, body.wolf);
-          const worker = identity?.kind === "worker";
-          const made = await writeWork(actor, () => {
-            if (worker) {
-              const item = loadWorkState(roots).get(params.id as never);
-              if (item) requireRole(actor.id, String(item.domain), "write-items", "file an approval request");
-              if (item && String(item.assignee ?? "") !== actor.id) throw new HubError("forbidden", `assigned to ${String(item.assignee ?? "nobody")}; only that wolf or the owner can ask for this`);
-            }
-            // `preview.tidy` is the hub's own (the preview job holds it): a filed request never brings one.
-            const { tidy: _drop, ...previewRest } = body.preview ?? ({} as { tidy?: unknown });
-            return approvals.create(params.id, body.preview ? { ...body, preview: previewRest as never } : body, { wolf: body.wolf ?? actor.id, ...(body.thread ? { thread: body.thread } : {}) });
-          });
-          bus.emit({ type: "work-request-changed", requestId: made.id, itemId: made.workId, kind: made.kind, status: "pending" });
-          bus.requestFiled(made, itemDomain(made.workId));
-          return send(res, 201, { request: made });
-        }
-        case "hubListApprovals": {
-          if (identity?.kind === "worker") throw requestForbidden("a worker token can only file approval requests");
-          const status = url.searchParams.get("status") ?? "pending";
-          if (!["pending", "approved", "rejected"].includes(status)) throw new HubError("invalid_request", "status must be pending, approved or rejected");
-          return send(res, 200, { requests: approvals.list({ status, workId: url.searchParams.get("workId") ?? undefined }) });
-        }
-        case "hubGetApproval": {
-          const r = approvals.get(params.rid);
-          if (identity?.kind === "worker" && !(registry.list("wolves") as { name: string; host?: string }[]).some((w) => w.name === r.requestedBy.wolf && w.host === identity.hostId)) throw requestForbidden("not your request");
-          return send(res, 200, { request: r });
-        }
-        case "hubDecideApprovals": {
-          if (identity?.kind === "worker") throw requestForbidden("only the owner can decide an approval request");
-          ownerCaller(identity);
-          const { decisions } = parseBody(DecideRequestsBodySchema, await readBody(req));
-          const actor = writeActor(req);
-          const by = { actor: actor.id, device: identity?.tokenId ?? "unknown" };
-          // One writeWork for the batch; each id has its own try/catch so one failure never aborts the rest.
-          const seen = new Set<string>(); // the first occurrence of an id wins
-          const outcomes = await writeWork(actor, () => decisions.map((d) => {
-            if (seen.has(d.id)) return { id: d.id, ok: false as const, error: { code: "invalid_request", message: "duplicate in batch" } };
-            seen.add(d.id);
-            try { return { id: d.id, ok: true as const, request: decideRequestOnce(d.id, d.action, by, d.reason) }; }
-            catch (e) { return { id: d.id, ok: false as const, error: { code: e instanceof HubError ? e.code : "internal", message: e instanceof Error ? e.message : String(e) } }; }
-          }));
-          for (const o of outcomes) {
-            if (!o.ok) continue;
-            try { await announceRequestDecided(o.request); }
-            catch (e) { console.warn(`[hubd] announce of decided request ${o.id} failed: ${e instanceof Error ? e.message : String(e)}`); }
-          }
-          return send(res, 200, { results: outcomes });
-        }
-        case "hubApproveApproval":
-        case "hubRejectApproval": {
-          // Owner-only by owner decision (3 Dec, decision 0027): no wolf role decides a request; the `approve` permission is not consulted here.
-          if (identity?.kind === "worker") throw requestForbidden("only the owner can decide an approval request");
-          ownerCaller(identity);
-          let reason: string | undefined;
-          if (m.name === "hubRejectApproval") {
-            const raw = await readBody(req);
-            checkV1Body("POST", "/v1/work/requests/:rid/reject", raw); // the body is `{reason?}` and nothing else
-            const r = (raw as { reason?: unknown } | null)?.reason;
-            if (typeof r === "string" && r.trim() !== "") reason = r;
-          }
-          const actor = writeActor(req);
-          const by = { actor: actor.id, device: identity?.tokenId ?? "unknown" };
-          const done = await writeWork(actor, () => decideRequestOnce(params.rid, m.name === "hubApproveApproval" ? "approve" : "reject", by, reason));
-          await announceRequestDecided(done);
-          return send(res, 200, { request: done });
         }
         default: {
           // Wolf-scoped routes (threads, memory, KB, graduation, ...) belong to the wolf hosts: tunnelled over the host's link (relay.ts).

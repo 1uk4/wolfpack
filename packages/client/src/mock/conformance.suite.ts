@@ -12,7 +12,7 @@ import { PreconditionFailedError, V1ClientError, VersionMismatchError } from "..
 import type { V1Api } from "../routes/client.js";
 
 /** One frame of a scripted event connection: an id with an event, or an id alone (a keepalive that only moves the cursor). */
-export interface Frame { id: string; event?: Record<string, unknown> }
+interface Frame { id: string; event?: Record<string, unknown> }
 /** One connection of an event stream: its frames, then a dropped connection or a clean close. */
 export interface EventConn { frames: Frame[]; drop?: boolean }
 

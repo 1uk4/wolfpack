@@ -1,7 +1,7 @@
 import { CLIENT_HEADER, PROTOCOL_VERSION, PROTOCOL_VERSION_HEADER, parseClientHeader } from "@wolfpack/protocol";
 
 /** Version of this SDK, sent in the default `X-Wolfpack-Client`. Kept as a literal: the SDK reads no package.json (browser-safe). */
-export const SDK_VERSION = "0.1.0";
+const SDK_VERSION = "0.1.0";
 
 /** The caller's `client` option (`name/semver`) or the default; a malformed value throws at construction. */
 export function resolveClientId(client?: string): string {

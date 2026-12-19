@@ -4,7 +4,6 @@
  * Not the ledger: observations are working material, not history, and a graduated item's file is removed.
  */
 import { join } from "node:path";
-import { createFileOpsPort, type FileOpsPort } from "../../ports/file-ops.js";
 import { createTextFilePort, type TextFilePort } from "../../ports/text-file.js";
 import { HubError } from "../../server/errors.js";
 import { WORK_OBSERVATIONS_CAP_DEFAULT, type PostWorkObservationsResponse, type WorkObservation } from "@wolfpack/protocol";
@@ -24,9 +23,8 @@ export interface WorkObservationStore {
 /** Total cap: how many items may hold a pool at once. A pool lives until its item graduates, so this bounds the directory (about cap x items files). */
 export const WORK_OBSERVATIONS_MAX_ITEMS_DEFAULT = 500;
 
-export function createWorkObservationStore(o: { dir: string; cap?: number; maxItems?: number }, deps: { files?: TextFilePort; ops?: FileOpsPort } = {}): WorkObservationStore {
+export function createWorkObservationStore(o: { dir: string; cap?: number; maxItems?: number }, deps: { files?: TextFilePort } = {}): WorkObservationStore {
   const files = deps.files ?? createTextFilePort();
-  const ops = deps.ops ?? createFileOpsPort();
   const cap = Math.max(1, o.cap ?? WORK_OBSERVATIONS_CAP_DEFAULT);
   const maxItems = Math.max(1, o.maxItems ?? WORK_OBSERVATIONS_MAX_ITEMS_DEFAULT);
   const file = (id: string) => join(o.dir, `${id}.json`); // the id is checked by the caller (WORK_ID) before it gets here
@@ -46,7 +44,7 @@ export function createWorkObservationStore(o: { dir: string; cap?: number; maxIt
     } catch (e) {
       // Damaged JSON: keep the bytes aside for the owner and start an empty pool, loudly.
       const aside = `${file(id)}.corrupt-${Date.now()}`;
-      await ops.rename(file(id), aside).catch(() => undefined);
+      await files.rename(file(id), aside).catch(() => undefined);
       console.error(`hubd: work observations for ${id} are not valid JSON (${(e as Error).message}); moved to ${aside}`);
       return { v: 1, observations: [], pending: null };
     }
@@ -77,6 +75,6 @@ export function createWorkObservationStore(o: { dir: string; cap?: number; maxIt
       const s = await serial(id, () => load(id));
       return { observations: s.observations, pending: s.pending };
     },
-    clear: (id) => serial(id, () => ops.remove(file(id))),
+    clear: (id) => serial(id, () => files.remove(file(id))),
   };
 }

@@ -12,7 +12,7 @@
 import { join } from "node:path";
 import { activityLedgerDir, activityLedgerFile } from "@wolfpack/kb-store/shared";
 import { ActivityRecordSchema, type ActivityEvent, type ActivityRecord } from "@wolfpack/protocol";
-import { createActivityMonthFilesPort, type ActivityMonthFilesPort } from "../../ports/activity-month-files.js";
+import { createSyncFilePort, type SyncFilePort } from "../../ports/sync-files.js";
 import { hubRoots } from "../../ports/layout.js";
 
 /** Settings (HubOptions `activityRecentIds`, `activityTailRows`): how many recent ids the dedupe set holds, and how many trailing rows of each of the two newest monthly files seed it on start. */
@@ -50,8 +50,8 @@ const prevMonth = (m: string): string => {
   return mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, "0")}`;
 };
 
-export function createActivityStore(o: ActivityStoreOptions, deps: { files?: ActivityMonthFilesPort } = {}): ActivityStore {
-  const files = deps.files ?? createActivityMonthFilesPort();
+export function createActivityStore(o: ActivityStoreOptions, deps: { files?: SyncFilePort } = {}): ActivityStore {
+  const files = deps.files ?? createSyncFilePort();
   const roots = hubRoots(o.dataDir);
   const now = o.now ?? Date.now;
   const recentMax = o.recentMax ?? DEFAULT_ACTIVITY_RECENT_IDS;
@@ -63,7 +63,12 @@ export function createActivityStore(o: ActivityStoreOptions, deps: { files?: Act
     if (recent.size > recentMax) recent.delete(recent.values().next().value as string);
   };
   const parseLines = (file: string): ActivityRecord[] => {
-    const text = files.readText(file);
+    let text: string | undefined;
+    try {
+      text = files.read(file);
+    } catch {
+      return []; // unreadable reads as empty, like a missing file
+    }
     if (text === undefined) return [];
     const out: ActivityRecord[] = [];
     for (const line of text.split("\n")) {
@@ -78,6 +83,12 @@ export function createActivityStore(o: ActivityStoreOptions, deps: { files?: Act
     return out;
   };
 
+  const sizeOf = (file: string): number => {
+    const st = files.stat(file);
+    if (!st) throw new Error(`cannot stat ${file}`); // sizeBytes answers 0 when any ledger file is unreadable
+    return st.size;
+  };
+
   const month = monthOf(now());
   for (const m of [prevMonth(month), month]) for (const r of parseLines(activityLedgerFile(roots, m)).slice(-tailRows)) remember(r.id);
 
@@ -86,14 +97,14 @@ export function createActivityStore(o: ActivityStoreOptions, deps: { files?: Act
       const parsed = ActivityRecordSchema.safeParse(record);
       if (!parsed.success) return "invalid";
       if (recent.has(parsed.data.id)) return "duplicate";
-      files.append(activityLedgerDir(roots), activityLedgerFile(roots, monthOf(now())), JSON.stringify(parsed.data) + "\n");
+      files.appendInDir(activityLedgerDir(roots), activityLedgerFile(roots, monthOf(now())), JSON.stringify(parsed.data) + "\n");
       remember(parsed.data.id);
       return "stored";
     },
     readAll() {
       let names: string[];
       try {
-        names = files.listNames(activityLedgerDir(roots)).filter((n) => FILE_RE.test(n)).sort();
+        names = files.list(activityLedgerDir(roots)).filter((n) => FILE_RE.test(n)).sort();
       } catch {
         return [];
       }
@@ -101,7 +112,7 @@ export function createActivityStore(o: ActivityStoreOptions, deps: { files?: Act
     },
     sizeBytes() {
       try {
-        return files.listNames(activityLedgerDir(roots)).filter((n) => FILE_RE.test(n)).reduce((s, n) => s + files.sizeOf(join(activityLedgerDir(roots), n)), 0);
+        return files.list(activityLedgerDir(roots)).filter((n) => FILE_RE.test(n)).reduce((s, n) => s + sizeOf(join(activityLedgerDir(roots), n)), 0);
       } catch {
         return 0;
       }

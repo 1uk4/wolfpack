@@ -22,7 +22,7 @@ import { acquireWorkWriterLock } from "@wolfpack/engine";
 import { deleteWork, loadWorkState, readWorkLedger } from "@wolfpack/kb-store/client";
 import { workDir } from "@wolfpack/kb-store/shared";
 import { hubRoots } from "../../ports/layout.js";
-import { createWorkDirProbePort, type WorkDirProbePort } from "../../ports/work-dir-probe.js";
+import { createSyncFilePort, type SyncFilePort } from "../../ports/sync-files.js";
 
 export interface OrphanReport {
   orphans: Array<{ id: string; domain: string; title: string }>;
@@ -50,8 +50,8 @@ export function overLimit(orphans: number, total: number): boolean {
   return orphans > Math.max(3, Math.ceil(total * 0.1));
 }
 
-export function cleanOrphans(dataDir: string, opts: { apply: boolean; force?: boolean }, deps: { probe?: WorkDirProbePort } = {}): OrphanReport {
-  const probe = deps.probe ?? createWorkDirProbePort();
+export function cleanOrphans(dataDir: string, opts: { apply: boolean; force?: boolean }, deps: { probe?: SyncFilePort } = {}): OrphanReport {
+  const probe = deps.probe ?? createSyncFilePort();
   const roots = hubRoots(dataDir);
   let lock: { release(): void };
   try {

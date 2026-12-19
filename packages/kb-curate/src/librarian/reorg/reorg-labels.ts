@@ -77,7 +77,7 @@ export function collapseSingleChildChains(
  * Read all `.md` entries from a directory and return title+summary pairs for
  * those whose `section:` frontmatter matches `sectionId`.
  */
-export function readDirectMembersFromDisk(
+function readDirectMembersFromDisk(
   eDir: string,
   sectionId: SectionId | string,
 ): SectionMember[] {

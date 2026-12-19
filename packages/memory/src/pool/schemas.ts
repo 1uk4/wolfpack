@@ -7,7 +7,7 @@ import { toTopicId } from "@wolfpack/kb-core";
 /**
  * A single merge/create/skip decision for one session topic.
  */
-export const TopicActionSchema = z.object({
+const TopicActionSchema = z.object({
   sessionTopicId: z.string().describe("The session topic being processed"),
   action: z.enum(["merge", "create", "skip"]),
   /** If merge: which den topic to merge into */

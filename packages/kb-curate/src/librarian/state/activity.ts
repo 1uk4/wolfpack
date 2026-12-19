@@ -20,13 +20,13 @@ import { isRealDirState, readStateDirents, readStateHead, readStateNames, regula
 export type ActivityOutcome = "create" | "merge" | "unchanged" | "reject" | "parked" | "unclassified";
 export const ACTIVITY_OUTCOMES: ActivityOutcome[] = ["create", "merge", "unchanged", "reject", "parked", "unclassified"];
 export const UNPLACED = "(unplaced)";
-export const CHANGES_PER_DOMAIN = 10;
-export const INCOMING_ITEMS_PER_WOLF = 20;
+const CHANGES_PER_DOMAIN = 10;
+const INCOMING_ITEMS_PER_WOLF = 20;
 export const REASON_MAX = 240;
 
 type Decision = Extract<KbEvent, { t: "decision" }>;
 
-export interface ActivityDecision {
+interface ActivityDecision {
   id: string;
   at: string;
   from: string;
@@ -42,7 +42,7 @@ export interface ActivityDecision {
   /** Title of the resulting entry (read on demand). */
   title?: string;
 }
-export interface ActivityChange {
+interface ActivityChange {
   at: string;
   entryId: string;
   title?: string;
@@ -65,7 +65,7 @@ export interface ActivityIndex {
   /** domainHint of the contribution event, keyed JSON.stringify([from, denTopicId, hash]) (as the decisions are). */
   hints: Map<string, string>;
 }
-export interface DomainActivity {
+interface DomainActivity {
   domain: string;
   /** Wolves with decisions in range for this domain. */
   contributors: Array<{ wolf: string; count: number }>;
@@ -77,15 +77,15 @@ export interface DomainActivity {
   recent: ActivityDecision[];
 }
 /** Per wolf: contributions that need a look, over the range (not just the loaded page), plus up to ATTENTION_ITEMS_PER_WOLF newest. */
-export interface WolfAttention {
+interface WolfAttention {
   wolf: string;
   reject: number;
   parked: number;
   unclassified: number;
   items: ActivityDecision[];
 }
-export const RECENT_PER_DOMAIN = 8;
-export const ATTENTION_ITEMS_PER_WOLF = 20;
+const RECENT_PER_DOMAIN = 8;
+const ATTENTION_ITEMS_PER_WOLF = 20;
 /** Outcomes that make a wolf a contributor of a domain (something was written or agreed with). */
 const CONTRIBUTING: ReadonlySet<ActivityOutcome> = new Set(["create", "merge", "unchanged"]);
 export interface ActivityPage {
@@ -141,7 +141,7 @@ export function scanEntryDomains(kbBase: string): Map<string, string> {
 }
 
 /** The frontmatter title of one entry file (redacted, one line), or undefined. */
-export function readEntryTitle(kbBase: string, domain: string, id: string): string | undefined {
+function readEntryTitle(kbBase: string, domain: string, id: string): string | undefined {
   try {
     const t = parseFrontmatter(readEntryFileAt(join(kbBase, "domains"), domain, id) ?? "").fields.title;
     return typeof t === "string" && t.trim() ? oneLine(t, 200) : undefined;
@@ -411,14 +411,14 @@ export function foldKbActivity(events: KbEvent[], opts: ActivityQuery & { entryI
   return pageActivity(buildActivityIndex(events), opts, asResolver(opts.entryInfo));
 }
 
-export interface IncomingWolf {
+interface IncomingWolf {
   wolf: string;
   pending: number;
   oldestAgeMs?: number;
   bad?: number;
   items: Array<{ denTopicId: string; hash?: string; ageMs: number; domain?: string }>;
 }
-export interface BadContribution {
+interface BadContribution {
   /** The quarantined file's full name (stable key; `x.md` and `x.raw` stay distinct). */
   id: string;
   wolf: string;
@@ -430,7 +430,7 @@ export interface BadContribution {
   at: string;
 }
 export const BAD_MAX = 50;
-export const BAD_REASON_MAX = 300;
+const BAD_REASON_MAX = 300;
 const HEAD_BYTES = 4096;
 /** The hub's domain-name shape: a hint or directory that fails it is never a domain. */
 export const DOMAIN_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;

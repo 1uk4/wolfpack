@@ -47,7 +47,7 @@ interface Memo {
 const memos = new Map<string, Memo>();
 
 /** Settling passes allowed per domain while its signature stays the same (flipping findings near a threshold never settle on their own). */
-export const MAX_SETTLING_PASSES = 4;
+const MAX_SETTLING_PASSES = 4;
 /** key (den + domain) -> unchanged-signature passes run so far; in memory only, a restart may re-run one round. */
 const settling = new Map<string, { signature: string; passes: number }>();
 const settlingKey = (roots: KbRoots, d: string) => `${roots.denLocal}\0${d}`;

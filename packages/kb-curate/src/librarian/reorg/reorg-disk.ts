@@ -13,9 +13,9 @@ import { anchorIndex, groupOf, listEntryIdsIn, readEntryFileIn } from "@wolfpack
  * Where a run sees each entry: this run's own moves (movedNow) first, then what _sections.json lists (primed at the start of a run and of
  * repinGroups), then a legacy `section:` line. Run state: reset when the run ends, however it ends.
  */
-export let listedFallback: Map<string, string> = new Map();
+let listedFallback: Map<string, string> = new Map();
 /** Moves made in this run, id to section: the in-memory tree is the working store, a move never rewrites an entry file. */
-export let movedNow: Map<string, string> = new Map();
+let movedNow: Map<string, string> = new Map();
 export function primeListed(roots: KbRoots): void { listedFallback = new Map(readSectionIndex(roots)); movedNow = new Map(); }
 export function resetRunState(): void { listedFallback = new Map(); movedNow = new Map(); }
 export const secOf = (id: string, fields: Record<string, unknown>): string => movedNow.get(id) || listedFallback.get(id) || String(fields.section ?? "");
@@ -127,7 +127,7 @@ export function readSectionCounts(eDir: string): Map<string, number> {
  * Set every domain section's memberCount to the actual count on disk. Used
  * after mutations so section.memberCount matches entry.frontmatter.section.
  */
-export function reconcileMemberCounts(
+function reconcileMemberCounts(
   sections: Section[],
   domain: string,
   eDir: string,
@@ -143,7 +143,7 @@ export function reconcileMemberCounts(
  * frontmatter. Uses a text match (not a parse) because it's cheap and
  * fine for the collapse passes.
  */
-export function sectionHasEntriesOnDisk(eDir: string, sectionId: SectionId | string): boolean {
+function sectionHasEntriesOnDisk(eDir: string, sectionId: SectionId | string): boolean {
   for (const id of listEntryIdsIn(eDir)) {
     const raw = readEntryFileIn(eDir, id);
     if (raw === null) continue;

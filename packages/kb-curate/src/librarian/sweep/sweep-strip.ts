@@ -18,7 +18,7 @@ import type { SweepWriter } from "./sweep-writer.js";
 
 export const STRIP_BACKUP_DIR = "section-line-backup";
 export const STRIP_MARKER = "STRIP-BACKUP.json";
-export const STRIP_PER_TICK = 20;
+const STRIP_PER_TICK = 20;
 
 export interface StripDeps {
   roots: KbRoots;

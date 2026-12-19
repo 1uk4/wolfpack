@@ -53,7 +53,7 @@ const itemsDone = (s: DrainState) => s.merged + s.created + s.parked + s.unclass
 const total = (s: DrainState) => itemsDone(s);
 
 /** "sweep: inbox drained — 7 processed (5 merged, 2 created, 0 parked, 0 failed) since 19:03" */
-export function formatDrain(s: DrainState): string {
+function formatDrain(s: DrainState): string {
   const parts = [`${s.merged} merged`, `${s.created} created`, `${s.parked} parked`, `${s.failed} failed`];
   if (s.unclassified > 0) parts.push(`${s.unclassified} unclassified`);
   if (s.rejected > 0) parts.push(`${s.rejected} skipped`);

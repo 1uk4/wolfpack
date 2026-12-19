@@ -53,7 +53,7 @@ export function ancestorRepairEnabled(env: NodeJS.ProcessEnv = process.env): boo
   return SECTION_TREE.ancestorRepair;
 }
 
-export function readJudged(roots: KbRoots): Map<string, number> {
+function readJudged(roots: KbRoots): Map<string, number> {
   try {
     const raw = JSON.parse(readState(ancestorJudgedFile(roots)) ?? "") as unknown;
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return new Map();
@@ -63,7 +63,7 @@ export function readJudged(roots: KbRoots): Map<string, number> {
   }
 }
 
-export function writeJudged(roots: KbRoots, judged: Map<string, number>, liveIds: Set<string>): void {
+function writeJudged(roots: KbRoots, judged: Map<string, number>, liveIds: Set<string>): void {
   const file = ancestorJudgedFile(roots);
   const out: Record<string, number> = {};
   for (const [k, v] of judged) if (liveIds.has(k)) out[k] = v; // drop sections that no longer exist

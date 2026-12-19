@@ -25,9 +25,7 @@
     "@wolfpack/engine": "*",
     "@wolfpack/kb-core": "*",
     "@wolfpack/protocol": "*",
-    "@wolfpack/work": "*",
-    "yaml": "^2.6.0",
-    "zod": "^4.6.7"
+    "@wolfpack/work": "*"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

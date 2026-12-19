@@ -5,7 +5,7 @@ import { consolidateWorkRecords, appendWorkLog, type WorkRecordOutcome, type Wor
 import { withPoolLock, settlePool, readPool, safely, type PoolObservation, type Handled, poolKey } from "./pool.js";
 
 /** Append mode batches per target by the memory package's one rule (`shouldFlushWorkLog`): the oldest pending observation decides the age. */
-export function dueToFlush(pendingForTarget: Array<{ recordedAt?: string; timestamp: string }>, now: Date): boolean {
+function dueToFlush(pendingForTarget: Array<{ recordedAt?: string; timestamp: string }>, now: Date): boolean {
   const times = pendingForTarget.map((o) => Date.parse(o.recordedAt ?? o.timestamp)).filter(Number.isFinite);
   return shouldFlushWorkLog(pendingForTarget.length, times.length ? Math.min(...times) : undefined, now.getTime());
 }

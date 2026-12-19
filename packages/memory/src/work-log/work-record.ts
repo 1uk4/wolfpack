@@ -169,13 +169,13 @@ export function renderFeatureRecord(featureTitle: string, featureBody: string, c
 // ── the feature view: feature Record + live tails of its open tasks ──────────
 
 /** The feature Record part of the view. */
-export const FEATURE_VIEW_RECORD_CAP = 2500;
+const FEATURE_VIEW_RECORD_CAP = 2500;
 /** The open-tasks block of the view, header included. */
-export const FEATURE_VIEW_TASKS_CAP = 1500;
+const FEATURE_VIEW_TASKS_CAP = 1500;
 /** Open sibling tasks shown; the rest is "+N more". */
-export const FEATURE_VIEW_TASKS_MAX = 5;
+const FEATURE_VIEW_TASKS_MAX = 5;
 /** Record characters kept per open task. */
-export const FEATURE_VIEW_TAIL = 300;
+const FEATURE_VIEW_TAIL = 300;
 
 export interface FeatureViewTask {
   id: string;
@@ -419,7 +419,7 @@ export const APPEND_CAP_TASK = RECORD_CAP_TASK;
 export const APPEND_CAP_FEATURE = RECORD_CAP_FEATURE;
 
 /** Deterministic key for a batch: the item plus its sorted line ids (line text when a line has none), so a retry of the same lines replays. */
-export function appendKey(id: string, lines: RecordAppendLine[]): string {
+function appendKey(id: string, lines: RecordAppendLine[]): string {
   const parts = lines.map((l) => (l.ids.length ? [...l.ids].sort().join(",") : `t:${l.text}`)).sort();
   return `ra:${createHash("sha256").update(`${id}\n${parts.join("\n")}`).digest("hex").slice(0, 40)}`;
 }
@@ -606,7 +606,7 @@ export interface WorkObservation {
 }
 
 /** A real feature can hold a shared Record; the Inbox and other containers cannot. */
-export const isRecordFeature = (it: WorkRecordItem | null): it is WorkRecordItem =>
+const isRecordFeature = (it: WorkRecordItem | null): it is WorkRecordItem =>
   !!it && roleOfWorkKind(String(it.kind)) === "deliverable" && !it.container && !it.archived;
 
 export type WorkRecordOutcome =
@@ -618,10 +618,10 @@ export type WorkRecordOutcome =
   | { work: string; ids: string[]; status: "pending"; reason: string; cause: PendingCause; /** Next attempt (ms epoch) while the group backs off. */ retryAt?: number; assignee?: string };
 
 /** The hub's code for a Record write to an archived item (hubd RECORD_CLOSED). */
-export const RECORD_CLOSED_CODE = "record_closed";
+const RECORD_CLOSED_CODE = "record_closed";
 
 /** The reason a pending outcome carries when the Work API is missing or unreachable. */
-export const WORK_API_UNAVAILABLE = "work-api-unavailable";
+const WORK_API_UNAVAILABLE = "work-api-unavailable";
 
 export interface ConsolidateWorkOptions {
   engine: Engine;

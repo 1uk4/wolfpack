@@ -11,7 +11,7 @@ import { computeCentroid, type EntryWithVector } from "../tree/hierarchy.js";
 import type { EntryVector } from "../tree/route.js";
 import type { SweepWriter } from "./sweep-writer.js";
 
-export const UNPLACED_PER_TICK = 5;
+const UNPLACED_PER_TICK = 5;
 const UNROUTABLE_TTL_MS = 10 * 60_000;
 /** Entries the descent could not place, by kb|domain/id → when (per process): they must not use up every tick's attempts. */
 const unroutable = new Map<string, number>();

@@ -357,7 +357,7 @@ export function sourceOf(item: WorkItem, all: WorkItem[], rawBody: string, picke
 export type DrainWork = (workIds: string[]) => Promise<{ folded: number; /** Observations of an archived/deleted item, logged and dropped (not counted in folded). */ discarded?: number }>;
 
 /** The longest a graduation waits for the drain (the model and the Work API are involved). */
-export const DRAIN_TIMEOUT_MS = 3 * 60 * 1000;
+const DRAIN_TIMEOUT_MS = 3 * 60 * 1000;
 
 /** The ids a graduation drains: the item and everything under it (its tasks; an initiative's features and their tasks). */
 export function drainScope(item: WorkItem, all: WorkItem[]): string[] {

@@ -10,7 +10,7 @@ import { HISTORY_HEADING, bodyHistory, historyLines, listEntries } from "@wolfpa
 export { historyLines };
 
 /** Past this many History lines the model may fold the oldest ones, so the guard stands down. */
-export const HISTORY_FOLD_AT = 15;
+const HISTORY_FOLD_AT = 15;
 
 
 const norm = (l: string) => l.replace(/\s+/g, " ").trim();
@@ -127,7 +127,7 @@ export function addCitedHistory(detail: string, contributionBody: string): { det
 // ── No duplicate content on merge ───────────────────────────────────────────
 
 /** Near-duplicate threshold on normalized text (word-bigram Dice). */
-export const DUPLICATE_SIMILARITY = 0.9;
+const DUPLICATE_SIMILARITY = 0.9;
 
 const words = (s: string): string[] => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim().split(" ").filter(Boolean);
 

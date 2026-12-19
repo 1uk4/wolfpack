@@ -131,7 +131,7 @@ export function placeEntry(
  * coherence gaps are the same scale), so 0.05 ignores near-ties without blocking clear fits. The parent's direct-entry
  * count no longer matters beyond minGroup: a crowded parent keeps an entry only when no child clearly fits better.
  */
-export const CHILD_MARGIN = 0.05;
+const CHILD_MARGIN = 0.05;
 
 /**
  * The stay-in-parent rule, the same coherence test tree-rules.validatePartition applies to a proposed split:

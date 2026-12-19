@@ -1,7 +1,7 @@
 /** Receipt / decision text redaction shared by pipeline.ts and activity.ts. */
 // kb cannot import @wolfpack/memory's scanSecrets (memory depends on kb), so receipt text is redacted with the
 // same conservative patterns here.
-export const SECRET_PATTERNS: RegExp[] = [
+const SECRET_PATTERNS: RegExp[] = [
   /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g,
   /\b(?:sk|pk|rk)-[A-Za-z0-9_-]{20,}/g,
   /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}/g,

@@ -83,7 +83,7 @@ export interface BackoffState {
   reason: string;
 }
 
-export const backoffFile = (roots: KbRoots) => join(roots.opsRoot, "sweep-backoff.json");
+const backoffFile = (roots: KbRoots) => join(roots.opsRoot, "sweep-backoff.json");
 
 export function readBackoff(roots: KbRoots): BackoffState | null {
   try {

@@ -56,7 +56,7 @@ export async function repairPath(
 }
 
 /** Turn a split decision into child sections of `sec` (members with label -1 stay). Returns the new section ids. */
-export function applySplit(
+function applySplit(
   t: Tree, state: RebuildState, sec: Section, members: string[],
   d: { labels: number[]; k: number; names?: string[] }, vec: Map<string, number[]>,
 ): string[] {
@@ -184,7 +184,7 @@ export async function labelNewSections(
 }
 
 /** Recompute centroid and counts for a section and its ancestors only. */
-export function refreshPath(state: RebuildState, fromId: string, vec: Map<string, number[]>): void {
+function refreshPath(state: RebuildState, fromId: string, vec: Map<string, number[]>): void {
   const t = new Tree(state, vec, "");
   let cur: Section | undefined = state.sections.find((s) => String(s.id) === fromId);
   while (cur) {

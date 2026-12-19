@@ -27,7 +27,7 @@ import { noComments } from "@wolfpack/work/node";
 
 export type CompactResult = { ok: true; before: number; after: number; mode: "model" | "trim" } | { ok: false; reason: string };
 
-export const recordCap = (kind: string): number => (roleOfWorkKind(kind) === "deliverable" ? APPEND_CAP_FEATURE : APPEND_CAP_TASK);
+const recordCap = (kind: string): number => (roleOfWorkKind(kind) === "deliverable" ? APPEND_CAP_FEATURE : APPEND_CAP_TASK);
 
 /** The `log_full` reason text says which limit tripped; see `recordFullMessage` (protocol). */
 const COMPACTED = "earlier lines compacted";

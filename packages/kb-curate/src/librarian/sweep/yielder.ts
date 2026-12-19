@@ -5,7 +5,7 @@
  * These helpers look at the clock instead: a loop calls the check at every cheap boundary and only really gives the
  * loop back once `budgetMs` has passed since the last time it did.
  */
-export const DEFAULT_YIELD_BUDGET_MS = 15;
+const DEFAULT_YIELD_BUDGET_MS = 15;
 
 /** Sync check for generator-driven scans: true when the slice budget is spent (and the slice restarts). */
 export function timeSlice(budgetMs = DEFAULT_YIELD_BUDGET_MS, now: () => number = () => performance.now()): () => boolean {

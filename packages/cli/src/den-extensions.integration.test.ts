@@ -27,7 +27,7 @@ describe("den extensions", () => {
 
   it("builds index.ts into a loadable CJS file, bundling @wolfpack imports", async () => {
     put("p", "index.ts", `
-      import { defineExtension } from "@wolfpack/harness/extension";
+      import { defineExtension } from "@wolfpack/engine/extension";
       export default () => defineExtension({ name: "p", lifecycle: { start() {} } });
     `);
     const out = path.join(root, "out", "p", "index.js");

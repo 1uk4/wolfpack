@@ -7,7 +7,7 @@
  */
 import type { Static } from "typebox";
 import { CardSchema, DIAGRAM_ID_RE, sliderProblem, type Card, type CardField } from "@wolfpack/protocol";
-import { defineExtension, defineTool, Type, type Extension } from "../extension-api.js";
+import { defineExtension, defineTool, Type, type Extension } from "@wolfpack/engine/extension";
 
 const Choice = Type.Object({
   label: Type.String({ description: "Text on the option." }),

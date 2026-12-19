@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Card } from "@wolfpack/protocol";
-import type { ToolContext } from "../extension-api.js";
+import type { ToolContext } from "@wolfpack/engine/extension";
 import { abandonGate } from "./subagent-tools.js";
 
 const BRANCH = "feat/kid";

@@ -2,7 +2,7 @@ import { mkdtempSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { KbMirror, formatKbSearchLines, parseKbSearchHits } from "./kb-mirror.js";
+import { KbMirror, formatKbSearchLines, parseKbSearchHits } from "@wolfpack/kb-read";
 import { kbTargetsOfTool } from "./wolfd/activity-kb.js";
 
 function fixture(): string {

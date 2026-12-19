@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createObjectsExtension, objectFromCall } from "../engine/index.js";
+import { createObjectsExtension, objectFromCall } from "@wolfpack/engine/turn";
 import { FRAME_MAX_BYTES, frameProblem, framesRoot } from "./frames.js";
 
 let home: string;

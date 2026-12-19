@@ -5,7 +5,7 @@
  * touches Playwright. Enabling needs `extensions: [browser]` plus the block (see README.md for the keys).
  * Loading never throws: a bad config yields a tool-less extension, so it cannot stop a wolf from starting.
  */
-import { defineExtension, defineTool, Type, type ExtensionContext } from "@wolfpack/harness/extension";
+import { defineExtension, defineTool, Type, type ExtensionContext } from "@wolfpack/engine/extension";
 import { BrowserSession, parseViewport, type Tab, type BrowserConfig } from "./session.js";
 
 const text = (t: string) => ({ content: [{ type: "text" as const, text: t }] });

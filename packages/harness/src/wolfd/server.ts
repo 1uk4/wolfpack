@@ -59,7 +59,7 @@ import {
 import { matchWolfdRoute } from "./route-names.js";
 import {
   type EngineConversation,
-} from "../engine/index.js";
+} from "@wolfpack/engine/turn";
 import { graduationActionsFor, memoryActionsFor, registerThreadRunningCheck, unregisterThreadRunningCheck, THREAD_RUNNING_MESSAGE, type MemoryActions, type ThreadRunningCheck } from "../memory/actions.js";
 import { runningReasonFor } from "./graduation-busy.js";
 import { createPromotedLedger, type PromotedLedger } from "./graduation-promoted.js";

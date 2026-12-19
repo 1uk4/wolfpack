@@ -10,7 +10,7 @@
  *  - any other `kb_*` tool: args `entryId` / `sectionId` / `domain` (entry, else section, else domain).
  */
 import { kbEntryOfPath } from "./activity-publisher.js";
-import { isSafeKbId, normalizeKbId } from "../kb-mirror.js";
+import { isSafeKbId, normalizeKbId } from "@wolfpack/kb-read";
 
 export interface KbTarget { kind: "kb-entry" | "kb-section" | "domain"; id: string; domain?: string }
 

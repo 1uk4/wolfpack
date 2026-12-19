@@ -28,14 +28,12 @@ import {
   createObjectsExtension,
   openWolfEngine,
   createCardGuardExtension,
-  resolveToolNames,
-  ReadOnlyTools,
-  readOnlyToolsExcluding,
   type ConfigureOptions,
   type EngineConversation,
   type ThinkingLevel,
   type WolfEngine,
-} from "../engine/index.js";
+} from "@wolfpack/engine/turn";
+import { resolveToolNames, ReadOnlyTools, readOnlyToolsExcluding } from "@wolfpack/engine/tools";
 import type { ThreadTier } from "@wolfpack/protocol";
 import { runDir } from "@wolfpack/client/node";
 import { ensureFolderWorkspace, loadWorkspaceSettings } from "@wolfpack/workspaces";

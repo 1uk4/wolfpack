@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineExtension, defineTool, type Extension } from "@earendil-works/pi-durable";
 import type { Card } from "@wolfpack/protocol";
-import { Type } from "../extension-api.js";
+import { Type } from "@wolfpack/engine/extension";
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import { cardResult, createCardGuardExtension } from "@wolfpack/engine/turn/cards.js";
 import { askCall, answerPaged, plainCall, plainCardExtension } from "./testing/test-ask-call.js";

@@ -6,7 +6,7 @@
  */
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import type { Extension } from "@earendil-works/pi-durable";
-import { Type, defineExtension, defineTool, type ToolResult } from "../extension-api.js";
+import { Type, defineExtension, defineTool, type ToolResult } from "@wolfpack/engine/extension";
 import { isWorkId, readWorkRecord } from "./memory-read.js";
 
 /** What wolfd knows of one feature thread. */

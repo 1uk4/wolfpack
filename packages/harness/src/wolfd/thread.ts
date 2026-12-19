@@ -42,7 +42,7 @@ import {
   type ResyncDraft,
   type SubmitOptions,
   type ThreadEventDraft,
-} from "../engine/index.js";
+} from "@wolfpack/engine/turn";
 import { applyEntry, messagesFromEntries } from "./messages.js";
 import { AttachmentError, attachmentExists, attachmentsInText, imageParts, inlineAttachments, recordSubmission } from "./attachments.js";
 import type { PendingNotice } from "./task-notice.js";

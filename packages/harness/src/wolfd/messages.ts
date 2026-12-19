@@ -19,7 +19,7 @@
  * - `at` is the message's own timestamp (ms epoch) when present, else the time we first saw the entry.
  */
 import { visibleFields, type ThreadMessage, type ThreadObject } from "@wolfpack/protocol";
-import { CARD_ANSWER_KIND, USER_ENTRY_KIND, cardOfToolMessage, objectFromCall, pinFromCall, type CardAnswerData, type EngineEvent } from "../engine/index.js";
+import { CARD_ANSWER_KIND, USER_ENTRY_KIND, cardOfToolMessage, objectFromCall, pinFromCall, type CardAnswerData, type EngineEvent } from "@wolfpack/engine/turn";
 import { answerValue } from "./cards.js";
 import { stripSupersededNotes, stripTaskNotice, type SupersededCard } from "@wolfpack/engine/notices/superseded-note.js";
 

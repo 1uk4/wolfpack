@@ -7,7 +7,7 @@ import { GenerationTask, defineExtension as defineDurable, hook, type Extension 
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import type { Card } from "@wolfpack/protocol";
 import { confirmCard, pagedCard } from "@wolfpack/engine/turn/cards.js";
-import { Type, defineExtension, defineTool, type Tool, type ToolContext, type ToolResult } from "../extension-api.js";
+import { Type, defineExtension, defineTool, type Tool, type ToolContext, type ToolResult } from "@wolfpack/engine/extension";
 import type { SubagentManager, ToolOutcome } from "./subagents.js";
 import { SPAWN_TOOLS } from "./subagents.js";
 

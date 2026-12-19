@@ -1196,10 +1196,23 @@ ${text}`;
   }
 
   /** A finished child whose task shipped before it finished (or while wolfd was down): merge it, once. */
-  private async mergeIfShipped(rec: ChildRecord): Promise<void> {
-    if (!rec.workspace || !rec.taskId || rec.mergeTried || !this.opts.workStage || this.isActive(rec)) return;
+  private async mergeIfShipped(rec: ChildRecord, attempt = 0): Promise<void> {
+    if (this.closed || !rec.workspace || !rec.taskId || rec.mergeTried || !this.opts.workStage || this.isActive(rec)) return;
     const stage = await this.opts.workStage(rec.taskId);
-    if (stage && isCompleteStage(stage)) await this.mergeRec(rec);
+    if (stage && isCompleteStage(stage)) return void (await this.mergeRec(rec));
+    // No answer (the hub was slow or down, e.g. at boot): ask again later while running, so a ship is not missed until the next restart.
+    if (!stage && attempt < 8) this.retryStageLater(rec, attempt + 1);
+  }
+
+  private retryStageLater(rec: ChildRecord, attempt: number): void {
+    const key = `stage:${rec.id}`;
+    if (this.closed || this.retryTimers.has(key)) return;
+    const t = setTimeout(() => {
+      this.retryTimers.delete(key);
+      void this.mergeIfShipped(rec, attempt).catch((e) => this.port.onError(e));
+    }, Math.min(30_000, (this.opts.retryBaseMs ?? 500) * 2 ** (attempt - 1)));
+    t.unref();
+    this.retryTimers.set(key, t);
   }
 
   private isActive(rec: ChildRecord): boolean {

@@ -41,6 +41,7 @@
     "@wolfpack/harness": "*",
     "@wolfpack/kb": "*",
     "@wolfpack/kb-core": "*",
+    "@wolfpack/kb-read": "*",
     "@wolfpack/memory": "*",
     "@wolfpack/protocol": "*",
     "@wolfpack/workspaces": "*",

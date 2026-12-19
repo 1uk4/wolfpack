@@ -4,7 +4,7 @@
     "rootDir": "src",
     "outDir": "dist"
   },
-  "references": [{ "path": "../kb-core" }, { "path": "../client" }, { "path": "../protocol" }, { "path": "../kb" }, { "path": "../memory" }, { "path": "../work" }, { "path": "../engine" }, { "path": "../usage" }],
+  "references": [{ "path": "../kb-core" }, { "path": "../kb-read" }, { "path": "../client" }, { "path": "../protocol" }, { "path": "../kb" }, { "path": "../memory" }, { "path": "../work" }, { "path": "../engine" }, { "path": "../usage" }],
   "include": ["src"],
   "exclude": ["**/*.test.ts", "src/testing/**"]
 }

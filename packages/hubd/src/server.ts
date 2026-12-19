@@ -23,6 +23,7 @@ import type { HubCtx } from "./server/context.js";
 import { wireActivity } from "./server/wire-activity.js";
 import { wireWork } from "./server/wire-work.js";
 import { wireGraduation } from "./server/wire-graduation.js";
+import { wirePack } from "./server/wire-pack.js";
 import { wireAuth } from "./server/wire-auth.js";
 import { createHubHttp, listenHub, LEGACY_TOKEN_MESSAGE } from "./server/wire-http.js";
 import { createAuthRoutes } from "./server/routes/auth.js";
@@ -464,100 +465,14 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     tokensFlush = auth.tokensFlush;
     authenticateFn = authenticate;
     onRevokeFn = auth.onRevoke;
-    const hostOf = (wolf: string): string | undefined => {
-      try {
-        const w = registry.get("wolves", wolf) as { host?: string; status?: string };
-        return w.status === "retired" ? undefined : w.host || undefined;
-      } catch {
-        return undefined;
-      }
-    };
-    const kbUsage = createKbUsage({ file: join(opts.dataDir, "ledger", "kb-usage.json"), domains: () => (registry.list("domains") as { name: string }[]).map((d) => d.name) });
-    kbUsageRef = kbUsage;
-    const activityIngest = createActivityIngest({
-      onEvent: (ev) => { threadActivity(ev); kbUsage.record(ev); },
-      onKbSearch: (ev) => kbUsage.record(ev),
-      bus: activityBus,
-      presence,
-      stats: activityStats,
-      store: activityStore,
-      onRecorded: recorded,
-      pack: packId,
-      wolfOnHost: (wolf, hostId) => hostOf(wolf) === hostId,
-      domainReadable: (domain, hostId) => (registry.list("wolves") as { host?: string; domains?: string[]; status?: string }[]).some((w) => w.host === hostId && w.status !== "retired" && (w.domains ?? []).includes(domain)),
-      now: opts.now,
-      ratePerSec: opts.activityRatePerSec,
-      burst: opts.activityBurst,
-    });
-    activityIngestFn = activityIngest.ingest;
-    linkContrib = createLinkContributions({
-      knowledgeEnabled: () => kbSettings.effective().knowledge.enabled,
-      domainsOf,
-      roleRefusal,
-      dataDir: opts.dataDir,
-      inboxRoot,
-      receiptsRoot,
-      hostOf,
-      send: (h, f) => link.sendToHost(h, f),
-      receiptPollMs: opts.receiptPollMs,
-      receiptAckTimeoutMs: opts.receiptAckTimeoutMs,
-      maxItemBytes: opts.linkContributionMaxBytes,
-      seenMax: opts.linkSeenMax,
-      faults: opts.linkFaults,
-    });
-    link = createLink({ authenticate, machineInPack: (h) => (registry.list("hosts") as { name: string }[]).some((x) => x.name === h), refusalOf: (req) => (LEGACY_REFUSED.has(req) ? { message: LEGACY_TOKEN_MESSAGE, reason: "repair_required" } : undefined), registry, timers: opts.linkTimers, onHello: (h, hello) => { if (hello.pubkey) void machineKeys.observe(h, hello.pubkey).catch((e) => console.error(`hubd: recording machine key for ${h} failed: ${(e as Error).message}`)); }, onReport: (h, m, entries, wolves) => { presenceStore.report(h, m, entries.slice(0, INVENTORY_MAX_ENTRIES), wolves); void pendingPromotes?.deliver(h); }, onRelayFrame: (h, e, f) => relay.onFrame(h, e, f), onDown: (h, e, dead) => { relay.onDown(h, e, dead); commandHub.onDown(h, e); }, onCommandResult: (h, e, f) => commandHub.onResult(h, e, f), contributions: { onContribute: (h, f) => linkContrib.onContribute(h, f), onReceiptAck: (h, id) => linkContrib.onReceiptAck(h, id) } });
-    linkRef = link;
-    link.onPresence((h, p) => presenceStore.setLink(h, p === "online"));
-    link.onPresence((h, p) => p === "online" && linkContrib.onHostOnline(h));
-    link.onPresence((h, p) => { if (p === "online") void pendingPromotes?.deliver(h, { force: true }); }); // F9d: a machine that comes back takes the promotes it missed
-    packSummary = createPackSummary({
-      hosts: () => registry.list("hosts") as { name: string }[],
-      wolves: () => registry.list("wolves") as { name: string; host?: string; status?: string }[],
-      presence: (h) => link.presence(h),
-      machine: (h) => link.machine(h),
-      commands: (h) => link.commands(h),
-      // A host's label is its newest worker token's label (operator `--label`, else the hostname workerd sent when pairing).
-      labels: () => new Map(tokens.list().filter((t) => t.kind === "worker" && t.hostId && t.label).sort((a, b) => a.createdAt.localeCompare(b.createdAt)).map((t) => [t.hostId!, t.label] as const)),
-      now: opts.now,
-    });
-    link.onPresence((h) => packSummary?.presenceChanged(h));
-    registry.onChange(() => packSummary?.registryChanged());
-    // Scoped tokens follow the pack: a wolf or machine scope must fit it at issue and redeem, and a retired or removed one loses its tokens.
-    const scopeFits = (p: ParsedTokenScope): boolean => {
-      const hosts = new Set((registry.list("hosts") as { name: string }[]).map((h) => h.name));
-      if (p.kind === "machine") return hosts.has(p.machine);
-      if (p.kind !== "wolf") return true;
-      const w = (registry.list("wolves") as { name: string; host?: string; status?: string }[]).find((x) => x.name === p.wolf);
-      return !!w && w.status === "active" && w.host === p.machine && hosts.has(p.machine);
-    };
-    tokens.setScopeCheck((scope) => {
-      const p = parseTokenScope(scope);
-      if (!p) throw new HubError("invalid_request", "scope must be owner, device, wolf:<name>@<machine> or machine:<id>");
-      if (!scopeFits(p)) throw new HubError("invalid_request", p.kind === "wolf" ? `wolf ${p.wolf} is not an active wolf of machine ${p.machine} in the pack` : `machine ${(p as { machine: string }).machine} is not in the pack`);
-    });
-    registry.onChange(() => {
-      try {
-        const goneIds = tokens.revokeWhere((t) => {
-          const p = t.scope ? parseTokenScope(t.scope) : undefined;
-          return !!p && (p.kind === "wolf" || p.kind === "machine") && !scopeFits(p);
-        });
-        for (const id of goneIds) fireRevoked(id); // closes open SSE streams and links of the revoked token now
-        if (goneIds.length) console.log(`hubd: revoked ${goneIds.length} scoped token(s) whose wolf or machine left the pack`);
-      } catch (e) {
-        console.error(`hubd: revoking scoped tokens failed: ${(e as Error).message}`);
-      }
-    });
-    // Publish the PUBLIC half of the signing key (and its kid) into pack.yaml, once: a second start changes nothing (decision 0016).
-    try {
-      const k = tokens.publicKey();
-      await registry.mutatePack((cur) => (cur.signing?.publicKey === k.publicKeyPem && cur.signing.kid === k.kid ? { next: undefined, out: undefined } : { next: { ...cur, signing: { alg: "ed25519" as const, publicKey: k.publicKeyPem, kid: k.kid } }, out: undefined }));
-    } catch (e) {
-      // Not fatal: the hub verifies signed tokens with the public half of auth/signing-key.json (auth.ts), never with pack.yaml `signing`; the pack copy is only for machines that cache it.
-      console.error(`hubd: could not publish the signing key into pack.yaml: ${(e as Error).message}`);
-    }
-    commandHub = createCommandHub({ presence: (h) => link.presence(h), advertised: (h) => link.commands(h), epoch: (h) => link.epoch(h), send: (h, f) => link.sendToHost(h, f), timeoutMs: opts.commandTimeoutMs });
-    pendingPromotes = createPendingPromotes({ dataDir: opts.dataDir, now: () => new Date(opts.now?.() ?? Date.now()), run: (h, r) => commandHub.run(h, r), wolvesOf: (h) => (registry.list("wolves") as { name: string; host?: string }[]).filter((w) => w.host === h).map((w) => w.name), log: (m) => console.error(m), ...(opts.pendingPromoteRetryMs !== undefined ? { retryMs: opts.pendingPromoteRetryMs } : {}) });
-    await pendingPromotes.load();
+    const wiredPack = await wirePack(opts, { packId, registry, tokens, authenticate, fireRevoked, kbSettings, machineKeys, presenceStore, presence, activityStats, activityStore, activityBus, bus, threadActivity, recorded, domainsOf, roleRefusal, inboxRoot, receiptsRoot, relay: () => relay, onLink: (l) => { linkRef = l; }, onPackSummary: (p) => { packSummary = p; } });
+    const { hostOf } = wiredPack;
+    kbUsageRef = wiredPack.kbUsage;
+    activityIngestFn = wiredPack.activityIngest.ingest;
+    linkContrib = wiredPack.linkContrib;
+    link = wiredPack.link;
+    commandHub = wiredPack.commandHub;
+    pendingPromotes = wiredPack.pendingPromotes;
     relay = createRelay({ onThreadEvent: (wolf, threadId, type) => { if (type === "turn-start" || type === "turn-end" || type === "message") bus.emitV1("thread.changed", { wolf, threadId, kind: type === "message" ? "message" : "turn" }, { kind: "system", id: "hub" }); }, link, registry, bodyTimeoutMs: opts.bodyTimeoutMs, thread: opts.threadRelay });
     revokeListeners.add((id) => link.closeByToken(id));
     const { announceGraduated, needsYou, flushObservations, graduationJobs, readableDomains, requireKbDomain, readableKbDomains, decideRequestOnce, announceRequestDecided } = wireGraduation(opts, { roots, kbSettings, workObservations, approvals, bus, itemDomain, workRev, registry: () => registry, relay: () => relay, commandHub: () => commandHub, curator: () => curator, pendingPromotes: () => pendingPromotes });

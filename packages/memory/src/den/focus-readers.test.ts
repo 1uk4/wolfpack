@@ -148,7 +148,10 @@ describe("one reader of memory/topics", () => {
     }
     const files = ["packages", "extensions", "apps"]
       .flatMap((d) => walk(join(REPO, d)))
-      .filter((f) => tracked === null || tracked.has(relative(REPO, f).split("\\").join("/")));
+      .filter((f) => {
+        const r = relative(REPO, f).split("\\").join("/");
+        return tracked === null ? !r.startsWith("apps/desktop/runtime/") : tracked.has(r); // no git: skip the desktop runtime bundle
+      });
     // Allowed: the den helpers themselves. The crawl's own store (packages/memory/src/crawl) keeps its topics elsewhere, so none of it matches.
     const allowed = [join("packages", "memory", "src", "den", "den.ts"), join("packages", "memory", "src", "den", "layout.ts"), join("packages", "memory", "src", "den", "migrate.ts"),
       // the cutover den tool copies the legacy topics tree aside before the layout switch

@@ -12,9 +12,9 @@ import { NodeExecutionEnv } from "../../packages/harness/node_modules/@earendil-
 import { openNodeSqliteStorage } from "../../packages/harness/node_modules/@earendil-works/pi-durable/dist/storage/sqlite/node.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Engine } from "@wolfpack/engine";
-import { adaptToDurable } from "../../packages/harness/src/adapters/durable.js";
-import { attachConversationReader } from "../../packages/harness/src/engine/conversation-reader.js";
-import { ENGINE_CONTEXT as ctx } from "../../packages/harness/src/engine/index.js";
+import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
+import { attachConversationReader } from "@wolfpack/engine/turn/conversation-reader.js";
+import { ENGINE_CONTEXT as ctx } from "@wolfpack/engine/turn";
 import { createScriptedModel, fauxAssistantMessage } from "../../packages/harness/src/wolfd/testing/scripted-model.js";
 import { effectiveConsolidationInterval, parseConsolidationInterval } from "@wolfpack/engine";
 import createMemoryExtension from "./unified.js";

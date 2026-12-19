@@ -11,7 +11,7 @@
  */
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { defineExtension, Type, type ExtensionContext, type ToolContext, type Tool, type ToolResult } from "@wolfpack/harness/extension";
+import { defineExtension, Type, type ExtensionContext, type ToolContext, type Tool, type ToolResult } from "@wolfpack/engine/extension";
 import { defineTypedTool, type DetailedToolResult } from "./typed-tool.js";
 import { readDeclaredDomains } from "@wolfpack/kb-curate/librarian";
 import { resolveDefaultDomain } from "@wolfpack/engine";

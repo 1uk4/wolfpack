@@ -9,7 +9,7 @@
  */
 import { readFocusOfConversation, writeFocusOfConversation, type Focus } from "@wolfpack/memory";
 export { readFocusOfConversation, writeFocusOfConversation, type Focus };
-import type { ConversationClass, ConversationReads } from "@wolfpack/harness/extension";
+import type { ConversationClass, ConversationReads } from "@wolfpack/engine/extension";
 
 /** What focus code needs from a tool / hook / section context. */
 export interface BindingScope {

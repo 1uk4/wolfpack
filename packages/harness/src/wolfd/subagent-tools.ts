@@ -4,9 +4,9 @@
  * The tools are offered to home and feature threads only: a child's conversation is configured without them (depth 1).
  */
 import { GenerationTask, defineExtension as defineDurable, hook, type Extension } from "@earendil-works/pi-durable";
-import { adaptToDurable } from "../adapters/durable.js";
+import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import type { Card } from "@wolfpack/protocol";
-import { confirmCard, pagedCard } from "../engine/cards.js";
+import { confirmCard, pagedCard } from "@wolfpack/engine/turn/cards.js";
 import { Type, defineExtension, defineTool, type Tool, type ToolContext, type ToolResult } from "../extension-api.js";
 import type { SubagentManager, ToolOutcome } from "./subagents.js";
 import { SPAWN_TOOLS } from "./subagents.js";

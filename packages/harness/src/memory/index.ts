@@ -51,5 +51,5 @@ export {
   type MemoryEventListener,
 } from "./events.js";
 
-export { stripSupersededNotes, supersededNotes, type SupersededCard } from "../superseded-note.js";
+export { stripSupersededNotes, supersededNotes, type SupersededCard } from "@wolfpack/engine/notices/superseded-note.js";
 export { wolfToken, wolfWorkIdentity } from "@wolfpack/client/node";

@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createChangeTracker } from "./index.js";
-import { clearChangeHook, setChangeHook, trackWriteTool, type ChangeHook } from "../../engine/change-hook.js";
-import { markConversationThread } from "../../engine/fence.js";
+import { clearChangeHook, setChangeHook, trackWriteTool, type ChangeHook } from "@wolfpack/engine/tools/change-hook.js";
+import { markConversationThread } from "@wolfpack/engine/tools/fence.js";
 
 const dirs: string[] = [];
 let hook: ChangeHook | undefined;

@@ -1,10 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { roundNotes } from "./max-turns.js";
 import { DROPPED_CALL_MESSAGE, EMPTY_ACK_MESSAGE, EMPTY_ACK_NUDGE, NEUTRAL_LINE, withDroppedCallNet } from "./dropped-call.js";
-import { subAgentHead } from "../injected-text.js";
-import { supersededNotes } from "../superseded-note.js";
-import { answerText } from "../wolfd/cards.js";
-import { describeChange } from "../wolfd/task-notice.js";
 
 const usage = (n: number) => ({ input: n, output: n, cacheRead: n, cacheWrite: n, totalTokens: 4 * n, cost: { input: n, output: n, cacheRead: n, cacheWrite: n, total: 4 * n } });
 const msg = (content: any[], u = usage(1), stopReason = "stop") => ({ role: "assistant", content, stopReason, usage: u });
@@ -186,27 +182,6 @@ describe("withDroppedCallNet (work-wolfpack-7g4ZFMJ)", () => {
       expect(q).toHaveBeenCalledTimes(1);
       expect(events.at(-1).type).toBe("done");
       expect(events.at(-1).message.content.at(-1).text).toBe("Done: merged.");
-    });
-
-    it("retries an empty ack once when the turn began with wolfd-injected user text (ask result, superseded note, task notice, sub-agent delivery)", async () => {
-      // The real producers' output, not hand-copied strings.
-      const card = { tool: "ask", fields: [{ id: "a", kind: "free-text" as const, label: "A" }] };
-      const snap = { workId: "w", stage: "a", record: "r" };
-      const injected = [
-        answerText([{ callId: "c1", card, answers: {}, skipped: true }]),
-        answerText([{ callId: "c1", card, answers: { a: { value: "x" } } }]),
-        answerText([{ callId: "c1", card: { ...card, paged: true }, answers: { a: { value: "x" } } }]),
-        `${supersededNotes([{ callId: "c1", tool: "ask" }])}actually do X`,
-        `${describeChange(snap, { ...snap, stage: "b" })}\n\nhello`,
-        `${subAgentHead("scout", "completed")}2m 1s).\n\nfound it`,
-        `${subAgentHead("scout", "failed")}2m 1s: boom`,
-        `${subAgentHead("scout", "merge")}merged`,
-      ];
-      for (const text of injected) {
-        const q = rounds(textRound("No response requested."), real);
-        const events = await collect(withDroppedCallNet(q, vi.fn())({}, { messages: [{ role: "user", content: text }] }, {}));
-        expect(events.at(-1).message.content[0].text).toBe("Started the worker; expect a report in a few minutes.");
-      }
     });
 
     it("does not retry an ack to an owner message that only looks like wolfd text (merge:, Task update:, quoted mid-text)", async () => {

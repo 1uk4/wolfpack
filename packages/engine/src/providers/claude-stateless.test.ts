@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 const engineMock = vi.hoisted(() => ({ loadQuery: vi.fn() }));
-vi.mock("@wolfpack/engine", async (orig) => ({ ...(await orig<object>()), loadQuery: engineMock.loadQuery }));
+vi.mock("../adapters/claude-agent-sdk.js", async (orig) => ({ ...(await orig<object>()), loadQuery: engineMock.loadQuery }));
 import { createProvider } from "@earendil-works/pi-ai/models";
-import { buildWolfModels, providersInUse } from "../wolfd/models.js";
+import { buildWolfModels, providersInUse } from "../models/registry.js";
 import { buildSubscriptionModels, claudeStatelessFactory, claudeStatelessPaths, lazySdkQuery, makeStatelessFactory, withFreshSystemPrompt } from "./claude-stateless.js";
 
 const fakeStateless = () => {

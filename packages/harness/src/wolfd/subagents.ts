@@ -39,11 +39,11 @@ import { WriterGuard, abandonChild, dependenciesLine, installDependencies, wants
 import type { Card, LedgerEntry, LedgerKind, LedgerParty, SubagentState, SubmitAck, ThreadEvent, AnyThreadSummary } from "@wolfpack/protocol";
 import { runDir } from "@wolfpack/client/node";
 import type { ConfigureOptions, EngineConversation, ThinkingLevel, WhenBusy } from "../engine/index.js";
-import { fenceRoot, fenceViolation, markSubagentConversation, offLimitsRegex, unfenceRoot, unmarkSubagentConversation } from "../engine/fence.js";
+import { fenceRoot, fenceViolation, markSubagentConversation, offLimitsRegex, unfenceRoot, unmarkSubagentConversation } from "@wolfpack/engine/tools/fence.js";
 import { HttpError } from "./http-error.js";
 import { DEFAULT_HOST_MAX, SlotPool } from "./subagent-slots.js";
 import { conflictBrief, conflictText, dirtyText, homeText, manualText, mergedText, ShipEvents } from "./subagent-merge.js";
-import { subAgentHead } from "../injected-text.js";
+import { subAgentHead } from "@wolfpack/engine/notices/injected-text.js";
 import { appendLedger, loadChildren, readLedger, saveChildren, type ChildRecord, type Delivery } from "./subagent-store.js";
 import { STALL_ERROR_PREFIX, type ThreadRuntime, type WolfEventDraft } from "./thread.js";
 import { loadThreads, setThreadWorkspace, type SavedThread } from "./threads.js";

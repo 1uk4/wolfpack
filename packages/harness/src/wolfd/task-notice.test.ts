@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { writeFocusOfConversation } from "@wolfpack/memory";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { section } from "../extension-api.js";
-import { adaptToDurable } from "../adapters/durable.js";
+import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import { pendingNotices, pendingTaskNotice, stripTaskNotice, withTaskNotice, type TaskNoticeReader, type WorkItemLite } from "./task-notice.js";
 
 let den: string;

@@ -9,7 +9,6 @@
  */
 import { defineExtension, defineTool, type ToolExecutionApi } from "@earendil-works/pi-durable";
 import { OBJECT_TOOL_PARAMS, PinParamsSchema, objectToolJsonSchema, parseObjectData, pinToolJsonSchema, type ObjectToolName } from "@wolfpack/protocol";
-import { readFocusOfConversation } from "@wolfpack/memory";
 import { conversationReaderFor } from "./conversation-reader.js";
 
 const DESCRIPTIONS: Record<ObjectToolName, string> = {
@@ -109,6 +108,8 @@ const PIN_DESCRIPTION =
 export interface FrameOptions {
   wolf: string;
   check(path: string): string | undefined | Promise<string | undefined>;
+  /** Whether a task is bound to the conversation (the memory layer knows; the engine does not). Absent: none is. */
+  taskBound?(conversationId: number): boolean;
 }
 
 /** Why a frame view cannot be shown (wrong wolf, missing or oversize file), or undefined. Other view kinds pass. */
@@ -155,7 +156,7 @@ export function createObjectsExtension(den: string, frames?: FrameOptions) {
           const p = pinFromCall(PIN_TOOL, args);
           if (!p) return { output: [{ type: "text" as const, text: "Invalid arguments." }], isError: true };
           if (p.objectId === TASK_PIN_ID) {
-            if (!readFocusOfConversation(den, Number(api.conversationId))?.itemId) {
+            if (!frames?.taskBound?.(Number(api.conversationId))) {
               return { output: [{ type: "text" as const, text: "No task is bound to this thread, so there is no task chip to pin or unpin." }], isError: true };
             }
             return { output: [{ type: "text" as const, text: `${p.pinned ? "Pinned" : "Unpinned"} "task".` }] };

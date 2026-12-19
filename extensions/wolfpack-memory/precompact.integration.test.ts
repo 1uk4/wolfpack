@@ -13,9 +13,9 @@ import { createRegistry, Harness } from "../../packages/harness/node_modules/@ea
 import { NodeExecutionEnv } from "../../packages/harness/node_modules/@earendil-works/pi-durable/dist/env/node.js";
 import { openNodeSqliteStorage } from "../../packages/harness/node_modules/@earendil-works/pi-durable/dist/storage/sqlite/node.js";
 import { seedWatermark } from "./unified.js";
-import { adaptToDurable } from "../../packages/harness/src/adapters/durable.js";
-import { attachConversationReader, conversationReaderFor } from "../../packages/harness/src/engine/conversation-reader.js";
-import { ENGINE_CONTEXT as ctx } from "../../packages/harness/src/engine/index.js";
+import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
+import { attachConversationReader, conversationReaderFor } from "@wolfpack/engine/turn/conversation-reader.js";
+import { ENGINE_CONTEXT as ctx } from "@wolfpack/engine/turn";
 import { createScriptedModel, fauxAssistantMessage } from "../../packages/harness/src/wolfd/testing/scripted-model.js";
 import { Park, parkExtension } from "../../packages/harness/src/wolfd/testing/test-wolf.js";
 import createMemoryExtension from "./unified.js";

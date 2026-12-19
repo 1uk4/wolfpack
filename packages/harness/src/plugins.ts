@@ -10,8 +10,8 @@ import { join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { registerAdapter, type AdapterFactory } from "@wolfpack/engine";
 import { packStateDir } from "@wolfpack/client/node";
-import { hasProviderFactory, LOOKUP_MODELS, registerProviderFactory } from "./providers/index.js";
-import type { ProviderContext, ProviderFactory } from "./providers/types.js";
+import { hasProviderFactory, LOOKUP_MODELS, registerProviderFactory } from "@wolfpack/engine/providers/index.js";
+import type { ProviderContext, ProviderFactory } from "@wolfpack/engine/providers/types.js";
 
 export const PLUGIN_API_VERSION = 1;
 

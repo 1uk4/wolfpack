@@ -17,7 +17,7 @@
  * new transcript entry kind for little gain.
  */
 import { ATTACHMENT_MAX_PER_SUBMIT, BIND_TEXT_MAX, pageCard, reviseCard, visibleFields, type AnyField, type Card, type CardAnswers, type CardClosed, type CardFieldAnswer, type PendingCard } from "@wolfpack/protocol";
-import { ANSWER_ANSWERED, ANSWER_SKIPPED, ANSWER_SUBMITTED, REVISE_NOT_APPLIED } from "../injected-text.js";
+import { ANSWER_ANSWERED, ANSWER_SKIPPED, ANSWER_SUBMITTED, REVISE_NOT_APPLIED } from "@wolfpack/engine/notices/injected-text.js";
 import { fieldKind, type AnyAnswer } from "./card-kinds/index.js";
 import { attachmentIds } from "./card-kinds/types.js";
 import { CARD_ANSWER_KIND, USER_ENTRY_KIND, cardOfToolMessage, type CardAnswerData, type EngineEvent } from "../engine/index.js";
@@ -557,7 +557,7 @@ export function answerText(cards: readonly ReadyAnswer[]): string {
   return lines.join("\n");
 }
 
-export { stripSupersededNotes, supersededNotes } from "../superseded-note.js";
+export { stripSupersededNotes, supersededNotes } from "@wolfpack/engine/notices/superseded-note.js";
 
 function validateField(f: Card["fields"][number], a: CardFieldAnswer): string | undefined {
   return fieldKind(f.kind).validate(asField(f), a as AnyAnswer);

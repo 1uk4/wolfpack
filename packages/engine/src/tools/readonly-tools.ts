@@ -12,7 +12,7 @@ import { getOrThrow, type ExecutionEnv } from "@earendil-works/pi-durable/env";
 import { createBashTool, type BashExecution } from "@earendil-works/pi-durable/tools";
 import type { Extension } from "@earendil-works/pi-durable";
 import { fenceReadTool } from "./fence.js";
-import { checkReadOnlyCommand } from "@wolfpack/engine";
+import { checkReadOnlyCommand } from "../guards/command-guard.js";
 import { checkWorkspaceTests } from "./test-rules.js";
 
 export const READONLY_TOOL_NAMES = ["ls", "grep", "find", "guarded_bash"] as const;

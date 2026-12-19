@@ -19,7 +19,7 @@ import {
   type HookContext,
   type AssistantMessage,
   type ConversationMessage,
-} from "@wolfpack/harness/extension";
+} from "@wolfpack/engine/extension";
 import {
   observe,
   renderDenContext,

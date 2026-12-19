@@ -44,8 +44,8 @@ import {
 import { checkReadOnlyCommand, checkWorkerCommand } from "@wolfpack/engine";
 import { placeholdersIn as placeholdersOf } from "@wolfpack/agents";
 import type { AgentDefinition } from "@wolfpack/agents";
-import { CONTINUE_PROMPT, DROPPED_CALL_MESSAGE, EMPTY_ACK_MESSAGE, EMPTY_ACK_NUDGE } from "../providers/dropped-call.js";
-import { ANSWER_ANSWERED, ANSWER_SKIPPED, ANSWER_SUBMITTED, REVISE_NOT_APPLIED, subAgentHead } from "../injected-text.js";
+import { CONTINUE_PROMPT, DROPPED_CALL_MESSAGE, EMPTY_ACK_MESSAGE, EMPTY_ACK_NUDGE } from "@wolfpack/engine/providers/dropped-call.js";
+import { ANSWER_ANSWERED, ANSWER_SKIPPED, ANSWER_SUBMITTED, REVISE_NOT_APPLIED, subAgentHead } from "@wolfpack/engine/notices/injected-text.js";
 import { memoryPromptDefs } from "@wolfpack/memory/consolidation";
 import type { PromptBlock } from "./context.js";
 import { childInstructions } from "./subagents.js";
@@ -307,7 +307,7 @@ function deliveryEntries(): CatalogEntry[] {
   const worktree = { ws: { path: "<worktree path>", branch: "<branch>", repo: { mainDir: "<main checkout>", toplevel: "<main checkout>" } }, offLimits: ["<main checkout>", "<feature worktree>"] };
   const guard = (r: string | null): string => r ?? "(not blocked)";
   const SUB = "packages/harness/src/wolfd/subagents.ts";
-  const DROP = "packages/harness/src/providers/dropped-call.ts";
+  const DROP = "packages/engine/src/providers/dropped-call.ts";
   return [
     del("task-notice", "Task update notice (one line before the next user message)", "main wolf; written by wolfd, no model call", "packages/harness/src/wolfd/task-notice.ts describeChange",
       describeChange({ workId: "<id>", stage: "in_build", record: "a" }, { workId: "<id>", stage: "shipped", record: "b" })),

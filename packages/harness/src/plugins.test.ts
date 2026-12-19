@@ -5,7 +5,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { createAdapter } from "@wolfpack/engine";
 import { loadWolfConfig } from "./config.js";
 import { loadPlugins } from "./plugins.js";
-import { PROVIDER_FACTORIES } from "./providers/index.js";
+import { PROVIDER_FACTORIES } from "@wolfpack/engine/providers/index.js";
 
 const dir = mkdtempSync(join(tmpdir(), "plugins-test-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));

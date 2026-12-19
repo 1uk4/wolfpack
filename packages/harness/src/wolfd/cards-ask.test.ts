@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { askRecord, askSupersedeDetail } from "@wolfpack/protocol";
 import { CARD_ANSWER_KIND, CARD_DETAILS_KEY } from "../engine/index.js";
 import { askCard, type AskQuestion } from "../extensions/ask.js";
-import { supersededNotes } from "../superseded-note.js";
+import { supersededNotes } from "@wolfpack/engine/notices/superseded-note.js";
 import { CardTracker, answerText } from "./cards.js";
 import { messagesFromEntries } from "./messages.js";
 

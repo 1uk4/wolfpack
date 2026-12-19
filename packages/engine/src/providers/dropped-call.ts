@@ -1,5 +1,5 @@
 import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
-import { isInjectedUserText } from "../injected-text.js";
+import { isInjectedUserText } from "../notices/injected-text.js";
 import { roundNotes, type RoundSlot } from "./max-turns.js";
 
 export const DROPPED_CALL_MESSAGE = "The model's tool call was lost (bridge dropped it); please resend";

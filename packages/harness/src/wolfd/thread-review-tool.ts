@@ -4,7 +4,7 @@
  * (status, branch, opener, last assistant reply, open asks). Read-only; markdown sized for the model's context (< 4k chars).
  * Home thread only: wolfd refuses any other caller, and SPAWN_TOOLS keeps it from sub-agents.
  */
-import { adaptToDurable } from "../adapters/durable.js";
+import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import type { Extension } from "@earendil-works/pi-durable";
 import { Type, defineExtension, defineTool, type ToolResult } from "../extension-api.js";
 import { isWorkId, readWorkRecord } from "./memory-read.js";

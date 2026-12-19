@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "./testing/scripted-model.js";
 import { startTestWolf, type TestWolf } from "./testing/test-wolf.js";
-import { globToRegExp, prepareGuardedBash, readOnlyToolsExcluding, runSearch } from "../engine/readonly-tools.js";
+import { globToRegExp, prepareGuardedBash, readOnlyToolsExcluding, runSearch } from "@wolfpack/engine/tools/readonly-tools.js";
 
 let tw: TestWolf | undefined;
 const dirs: string[] = [];

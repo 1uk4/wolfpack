@@ -1,4 +1,4 @@
-import { defineTool, type Tool, type ToolContext, type ToolResult } from "@wolfpack/harness/extension";
+import { defineTool, type Tool, type ToolContext, type ToolResult } from "@wolfpack/engine/extension";
 
 /** A tool result that also carries `details` (structured data beside the text; the runtime reads only the fields of ToolResult). */
 export type DetailedToolResult = ToolResult & { details?: unknown };

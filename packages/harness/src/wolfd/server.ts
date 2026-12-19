@@ -113,10 +113,10 @@ import { createBranchIndex, type BranchIndex, type Owner } from "./branches/inde
 import { createChangeTracker, createIgnore, sweepChangeSnapshots, type ChangeTracker } from "./changes/index.js";
 import { createWatcher } from "./changes/watcher.js";
 import { createViewedRoots } from "./viewed-roots.js";
-import { clearChangeHook, setChangeHook, type ChangeHook } from "../engine/change-hook.js";
+import { clearChangeHook, setChangeHook, type ChangeHook } from "@wolfpack/engine/tools/change-hook.js";
 import { SubagentManager, cwdMoveNote, type SubagentOptions } from "./subagents.js";
 import { gitOk, type Workspace } from "@wolfpack/workspaces";
-import { markConversationThread } from "../engine/fence.js";
+import { markConversationThread } from "@wolfpack/engine/tools/fence.js";
 import { readFeatureClosed, readFocus, unfocusOnGraduation, writeFocus, writeThreadAutoShip } from "@wolfpack/memory";
 import { convThreadsFile, createConvThreadMap } from "@wolfpack/usage";
 import type { ThreadReviewBridge } from "./thread-review-tool.js";

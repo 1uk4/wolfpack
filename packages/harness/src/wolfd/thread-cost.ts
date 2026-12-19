@@ -10,7 +10,8 @@
  */
 import { open, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { parseUsageEvent, type UsageEvent } from "@wolfpack/usage";
+import { usage } from "./adapters/usage.js";
+import type { UsageEvent } from "./ports/usage.js";
 import type { ThreadCost } from "@wolfpack/protocol";
 
 const DEFAULT_MAX_BYTES = 64 * 1024 * 1024;
@@ -200,7 +201,7 @@ export class ThreadCosts implements ThreadCostSource {
     for (const line of text.split("\n")) {
       if (!line.trim()) continue;
       try {
-        const e = parseUsageEvent(JSON.parse(line));
+        const e = usage().parseEvent(JSON.parse(line));
         if (e) this.add(e);
       } catch {
         /* a torn line */

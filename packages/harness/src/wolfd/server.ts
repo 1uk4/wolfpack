@@ -118,7 +118,7 @@ import { SubagentManager, cwdMoveNote, type SubagentOptions } from "./subagents.
 import { gitOk, type Workspace } from "@wolfpack/workspaces";
 import { markConversationThread } from "@wolfpack/engine/tools/fence.js";
 import { readFeatureClosed, readFocus, unfocusOnGraduation, writeFocus, writeThreadAutoShip } from "@wolfpack/memory";
-import { convThreadsFile, createConvThreadMap } from "@wolfpack/usage";
+import { usage } from "./adapters/usage.js";
 import type { ThreadReviewBridge } from "./thread-review-tool.js";
 import { endOfFeatureText } from "./end-of-feature.js";
 import { AUTOSHIP_KEY, BRANCH_BASE_KEY, readDirective } from "./body-directives.js";
@@ -724,7 +724,7 @@ export class WolfServer {
     markConversationThread(conv.id, summary.id);
     // The memory extension finds a thread's focus from its engine conversation through this map (ADR 0036, 0039).
     if (this.opts.den && !summary.id.includes("/sub-")) {
-      try { createConvThreadMap({ file: convThreadsFile(this.opts.den) }).record(String(conv.id), summary.id); } catch (e) { this.opts.onError?.(e); }
+      try { usage().createConvThreadMap({ file: usage().convThreadsFile(this.opts.den) }).record(String(conv.id), summary.id); } catch (e) { this.opts.onError?.(e); }
     }
     const t = new ThreadRuntime(summary, conv, {
       name: this.name,

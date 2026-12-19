@@ -8,7 +8,7 @@
   "exclude": ["**/*.test.ts"],
   "references": [
     { "path": "../client" },
-    { "path": "../engine" },
+    { "path": "../kb-curate" },
     { "path": "../kb-core" },
     { "path": "../kb-read" },
     { "path": "../kb-store" },

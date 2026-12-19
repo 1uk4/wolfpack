@@ -5,9 +5,6 @@
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
-  "bin": {
-    "wolfpack-kb": "dist/cli.js"
-  },
   "exports": {
     ".": "./dist/index.js",
     "./shared": "./dist/shared/index.js",
@@ -19,29 +16,22 @@
     "./sync": "./dist/sync/index.js"
   },
   "scripts": {
-    "build": "tsc --build && node -e \"import('node:fs').then(f=>{f.chmodSync('dist/cli.js',0o755);})\"",
+    "build": "tsc --build",
     "typecheck": "tsc --noEmit",
     "lint": "echo \"no lint configured for @wolfpack/kb\"",
     "test": "vitest run --project default --root ../.. --config vitest.config.ts packages/kb/src"
   },
   "dependencies": {
     "@wolfpack/client": "*",
-    "@wolfpack/engine": "*",
     "@wolfpack/kb-core": "*",
+    "@wolfpack/kb-curate": "*",
     "@wolfpack/kb-read": "*",
     "@wolfpack/kb-store": "*",
     "@wolfpack/protocol": "*",
-    "@wolfpack/work": "*",
-    "yaml": "^2.6.0",
-    "zod": "^3.24.0"
+    "@wolfpack/work": "*"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
-    "typescript": "^5.7.0",
-    "vite-node": "^3.2.4"
-  },
-  "optionalDependencies": {
-    "@huggingface/tokenizers": "0.2.0",
-    "onnxruntime-node": "1.31.1"
+    "typescript": "^5.7.0"
   }
 }

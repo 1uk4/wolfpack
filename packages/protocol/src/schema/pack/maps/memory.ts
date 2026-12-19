@@ -29,7 +29,7 @@ export const MEMORY_MAP: SystemMap = {
     { id: "pool", kind: "pool", label: "Observation pool", row: 0, codeRef: "packages/memory/src/consolidation/pool.ts:36" },
     { id: "den", kind: "den", label: "Den topics", row: 1, codeRef: "packages/memory/src/consolidation/consolidation.ts:256" },
     { id: "inbox", kind: "hub-inbox", label: "Hub inbox", row: 2, codeRef: "packages/hubd/src/contributions.ts:126" },
-    { id: "kb", kind: "kb", label: "Knowledge base", row: 3, codeRef: "packages/kb/src/librarian/sweep/sweep.ts:69" },
+    { id: "kb", kind: "kb", label: "Knowledge base", row: 3, codeRef: "packages/kb-curate/src/librarian/sweep/sweep.ts:69" },
   ],
   edges: [
     { from: "t-turn", to: "wolf", label: "triggers", crosses: "the finished turn" },

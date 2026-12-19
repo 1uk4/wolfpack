@@ -194,6 +194,9 @@ importers:
       '@wolfpack/kb-core':
         specifier: '*'
         version: link:packages/kb-core
+      '@wolfpack/kb-curate':
+        specifier: '*'
+        version: link:packages/kb-curate
       '@wolfpack/kb-read':
         specifier: '*'
         version: link:packages/kb-read
@@ -654,15 +657,65 @@ importers:
       '@wolfpack/client':
         specifier: '*'
         version: link:../client
+      '@wolfpack/kb-core':
+        specifier: '*'
+        version: link:../kb-core
+      '@wolfpack/kb-curate':
+        specifier: '*'
+        version: link:../kb-curate
+      '@wolfpack/kb-read':
+        specifier: '*'
+        version: link:../kb-read
+      '@wolfpack/kb-store':
+        specifier: '*'
+        version: link:../kb-store
+      '@wolfpack/protocol':
+        specifier: '*'
+        version: link:../protocol
+      '@wolfpack/work':
+        specifier: '*'
+        version: link:../work
+    devDependencies:
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.20.5
+      typescript:
+        specifier: ^5.7.0
+        version: 5.9.3
+
+  packages/kb-core:
+    dependencies:
+      '@wolfpack/protocol':
+        specifier: '*'
+        version: link:../protocol
+      '@wolfpack/work':
+        specifier: '*'
+        version: link:../work
+      zod:
+        specifier: ^3.24.0
+        version: 3.25.76
+    devDependencies:
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.20.5
+      typescript:
+        specifier: ^5.7.0
+        version: 5.9.3
+      vitest:
+        specifier: ^3.0.0
+        version: 3.2.7(@types/debug@4.1.13)(@types/node@22.20.5)(jiti@2.7.0)(lightningcss@1.32.0)(supports-color@10.2.2)(tsx@4.23.15)(yaml@2.9.1)
+
+  packages/kb-curate:
+    dependencies:
+      '@wolfpack/client':
+        specifier: '*'
+        version: link:../client
       '@wolfpack/engine':
         specifier: '*'
         version: link:../engine
       '@wolfpack/kb-core':
         specifier: '*'
         version: link:../kb-core
-      '@wolfpack/kb-read':
-        specifier: '*'
-        version: link:../kb-read
       '@wolfpack/kb-store':
         specifier: '*'
         version: link:../kb-store
@@ -688,6 +741,9 @@ importers:
       vite-node:
         specifier: ^3.2.4
         version: 3.2.4(@types/node@22.20.5)(jiti@2.7.0)(lightningcss@1.32.0)(supports-color@10.2.2)(tsx@4.23.15)(yaml@2.9.1)
+      vitest:
+        specifier: ^3.0.0
+        version: 3.2.7(@types/debug@4.1.13)(@types/node@22.20.5)(jiti@2.7.0)(lightningcss@1.32.0)(supports-color@10.2.2)(tsx@4.23.15)(yaml@2.9.1)
     optionalDependencies:
       '@huggingface/tokenizers':
         specifier: 0.2.0
@@ -695,28 +751,6 @@ importers:
       onnxruntime-node:
         specifier: 1.31.1
         version: 1.31.1
-
-  packages/kb-core:
-    dependencies:
-      '@wolfpack/protocol':
-        specifier: '*'
-        version: link:../protocol
-      '@wolfpack/work':
-        specifier: '*'
-        version: link:../work
-      zod:
-        specifier: ^3.24.0
-        version: 3.25.76
-    devDependencies:
-      '@types/node':
-        specifier: ^22.0.0
-        version: 22.20.5
-      typescript:
-        specifier: ^5.7.0
-        version: 5.9.3
-      vitest:
-        specifier: ^3.0.0
-        version: 3.2.7(@types/debug@4.1.13)(@types/node@22.20.5)(jiti@2.7.0)(lightningcss@1.32.0)(supports-color@10.2.2)(tsx@4.23.15)(yaml@2.9.1)
 
   packages/kb-read:
     dependencies:

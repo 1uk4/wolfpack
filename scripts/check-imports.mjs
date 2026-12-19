@@ -15,7 +15,8 @@ export const PACKAGE_LAYERS = [
   // The kb split (lane 3): store, then read, then curate; kb is the package being split.
   ["kb-store"],
   ["kb-read"],
-  ["kb-curate", "kb"],
+  ["kb-curate"],
+  ["kb"], // the compatibility barrel over the three
   ["memory"],
   // The daemons are peers: none may import another.
   ["hubd", "harness", "workerd"],

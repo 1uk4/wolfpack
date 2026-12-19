@@ -4,8 +4,8 @@ import os from "node:os";
 import { join } from "node:path";
 import { createUsageIngester, priceOverrideFromEnv } from "./usage-ingest.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fauxAssistantMessage } from "./scripted-model.js";
-import { startTestWolf, type TestWolf } from "./test-wolf.js";
+import { fauxAssistantMessage } from "./testing/scripted-model.js";
+import { startTestWolf, type TestWolf } from "./testing/test-wolf.js";
 
 let tw: TestWolf | undefined;
 afterEach(async () => {

@@ -1,7 +1,7 @@
 /** Guard for wolfd's V1 name table: no stale rows, and every row reaches its handler instead of the dispatcher's 404/405. */
 import { afterEach, describe, expect, it } from "vitest";
 import { V1_ROUTE_KEYS } from "@wolfpack/protocol";
-import { ScriptedEngine } from "./scripted-engine.js";
+import { ScriptedEngine } from "./testing/scripted-engine.js";
 import { WolfServer } from "./server.js";
 import { WOLFD_ROUTE_NAMES } from "./route-names.js";
 

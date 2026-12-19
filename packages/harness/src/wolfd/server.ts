@@ -90,7 +90,7 @@ import { baseHealth, createLagMonitor, stampedVersion, type LagMonitor } from "@
 import { HttpError } from "./http-error.js";
 import { PROMPTS, PROMPT_MAX_BYTES, PromptWriteError, hasOriginalIdentity, overridePath, promptDef, promptEtag, resetPromptOverride, resolvePrompt, writePromptOverride } from "@wolfpack/agents";
 import type { PromptBlock } from "./context.js";
-import { CORE_SYSTEM_MAPS } from "./system-maps/index.js";
+import { CORE_SYSTEM_MAPS } from "@wolfpack/protocol";
 import { MEMORY_PROMPT_CONTRACTS, readOnlyCatalog, type ToolInfo } from "./prompt-catalog.js";
 import { GraduationJobs } from "./graduation-jobs.js";
 import { ActivityTap } from "./activity-tap.js";

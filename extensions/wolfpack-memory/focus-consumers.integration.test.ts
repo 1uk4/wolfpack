@@ -14,8 +14,8 @@ import { readStamps, threadOfConversation } from "@wolfpack/memory";
 import { adaptToDurable } from "../../packages/harness/src/adapters/durable.js";
 import { memoryActionsFor } from "../../packages/harness/src/memory/actions.js";
 import { conversationReaderFor } from "../../packages/harness/src/engine/conversation-reader.js";
-import { fauxAssistantMessage } from "../../packages/harness/src/wolfd/scripted-model.js";
-import { parkExtension, startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/test-wolf.js";
+import { fauxAssistantMessage } from "../../packages/harness/src/wolfd/testing/scripted-model.js";
+import { parkExtension, startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/testing/test-wolf.js";
 import { writeFocusOfConversation } from "./conversation-binding.js";
 import createMemoryExtension from "./unified.js";
 

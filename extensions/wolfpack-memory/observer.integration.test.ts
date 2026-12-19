@@ -13,8 +13,8 @@ import { ENGINE_STEPS, takeSnapshot } from "@wolfpack/engine";
 import { adaptToDurable } from "../../packages/harness/src/adapters/durable.js";
 import { ENGINE_CONTEXT as ctx } from "../../packages/harness/src/engine/index.js";
 import { conversationReaderFor } from "../../packages/harness/src/engine/conversation-reader.js";
-import { fauxAssistantMessage, fauxText, fauxToolCall, type FauxResponseStep } from "../../packages/harness/src/wolfd/scripted-model.js";
-import { Park, parkExtension, startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/test-wolf.js";
+import { fauxAssistantMessage, fauxText, fauxToolCall, type FauxResponseStep } from "../../packages/harness/src/wolfd/testing/scripted-model.js";
+import { Park, parkExtension, startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/testing/test-wolf.js";
 import createMemoryExtension from "./unified.js";
 
 const dirs: string[] = [];

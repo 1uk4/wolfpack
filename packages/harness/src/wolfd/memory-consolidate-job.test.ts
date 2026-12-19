@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { MemoryStatusSchema, parseMemoryEvent, PROTOCOL_VERSION, type MemoryEvent } from "@wolfpack/protocol";
 import { registerMemoryActions, unregisterMemoryActions, type MemoryActions } from "../memory/actions.js";
 import { memoryEventsFor } from "../memory/events.js";
-import { ScriptedEngine } from "./scripted-engine.js";
+import { ScriptedEngine } from "./testing/scripted-engine.js";
 import { WolfServer } from "./server.js";
 
 const dens: string[] = [];

@@ -12,9 +12,9 @@ import type { Engine } from "@wolfpack/engine";
 import { acquireWorkWriterLock, takeSnapshot } from "@wolfpack/engine";
 import { startSandboxHub } from "../../packages/harness/src/wolfd/sandbox.js";
 import { adaptToDurable } from "../../packages/harness/src/adapters/durable.js";
-import { fauxAssistantMessage } from "../../packages/harness/src/wolfd/scripted-model.js";
+import { fauxAssistantMessage } from "../../packages/harness/src/wolfd/testing/scripted-model.js";
 import { getSweepManager } from "../../packages/harness/src/sweep-worker.js";
-import { startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/test-wolf.js";
+import { startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/testing/test-wolf.js";
 import createMemoryExtension, { type MemoryConfig } from "./unified.js";
 import createTasksExtension from "./unified-tasks.js";
 

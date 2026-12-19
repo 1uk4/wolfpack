@@ -2,9 +2,9 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createChangeTracker } from "../wolfd/changes/index.js";
-import { clearChangeHook, setChangeHook, trackWriteTool, type ChangeHook } from "./change-hook.js";
-import { markConversationThread } from "./fence.js";
+import { createChangeTracker } from "./index.js";
+import { clearChangeHook, setChangeHook, trackWriteTool, type ChangeHook } from "../../engine/change-hook.js";
+import { markConversationThread } from "../../engine/fence.js";
 
 const dirs: string[] = [];
 let hook: ChangeHook | undefined;

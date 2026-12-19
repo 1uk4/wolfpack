@@ -1,8 +1,8 @@
 /** Thread stream cursor `<boot>:<seq>` on a real wolfd: gap-free resume in one boot, snapshot (resync) after a restart. */
 import { afterEach, describe, expect, it } from "vitest";
 import { parseThreadEvent } from "@wolfpack/protocol";
-import { fauxAssistantMessage } from "./scripted-model.js";
-import { startTestWolf, type TestWolf } from "./test-wolf.js";
+import { fauxAssistantMessage } from "./testing/scripted-model.js";
+import { startTestWolf, type TestWolf } from "./testing/test-wolf.js";
 
 let tw: TestWolf | undefined;
 afterEach(async () => {

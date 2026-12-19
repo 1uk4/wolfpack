@@ -96,7 +96,7 @@ export interface StartWolfOptions {
    * read them at construction see the sandbox, not the live roots.
    */
   extraExtensions?: readonly Extension[] | ((rt: ExtensionRuntime) => readonly Extension[]);
-  /** @internal test seam: how the sandbox's local Work server is started (default: an in-process hubd on the sandbox root). */
+  /** @internal injected: how the sandbox's local Work server is started (required when wolf.yaml has a sandbox; entry points pass startSandboxHub from @wolfpack/harness/sandbox-hub). */
   startWorkServer?: StartWorkServer;
   /** @internal test seam: replaces the librarian sweep's tick (see SweepWorkerConfig.sweepTick). */
   sweepTick?: SweepWorkerConfig["sweepTick"];
@@ -110,8 +110,6 @@ export interface StartWolfOptions {
   usageLedgerDir?: string;
   /** The pack's price override (usage.prices); the wolfd bin reads it from WOLFPACK_USAGE_PRICES. */
   usagePriceOverride?: import("@wolfpack/usage").PriceTable;
-  /** @internal test seam: replaces the one-time removal of the retired hourly usage job (default: nothing; only the wolfd bin passes the real ~/Library/LaunchAgents cleanup). */
-  legacyUsageCleanup?: () => Promise<unknown>;
   /** @internal test seam: runs before a handoff records the opener on a feature thread; a throw fails only that save. */
   beforeOpenerSave?: (threadId: string) => void | Promise<void>;
 }
@@ -156,6 +154,7 @@ export async function startWolf(opts: StartWolfOptions): Promise<RunningWolf> {
   let sandbox: RunningSandbox | undefined;
   let config = loaded.config;
   if (config.sandbox) {
+    if (!opts.startWorkServer) throw new Error("wolf.yaml has a sandbox but no startWorkServer was injected (wolfd does not start hubd itself)");
     sandbox = await startSandbox(config.sandbox.root, { startWorkServer: opts.startWorkServer, librarian: config.memory.librarian, wolf: config.identity.name });
     config = { ...config, den: sandbox.resolved.den };
     log(`sandbox: den=${config.den} KB_OPS=${sandbox.resolved.kbOps} WORK_ENDPOINT=${sandbox.resolved.workEndpoint}`);
@@ -367,8 +366,6 @@ async function startConfigured(
     await reconcile(conversation, withTier(desired, homeTier, homeStored), dropProviderSession(conversation));
 
     const stallEnv = Number(env.WOLFPACK_STALL_TIMEOUT_MS);
-    // One-time, fire-and-forget: drop the retired hourly usage launchd job on an old Mac. Never throws.
-    void (opts.legacyUsageCleanup ?? (async () => {}))().catch(() => {});
     // Finished turns feed the usage ledger (nothing else does since wolfd replaced the pi launcher).
     // Rows are stamped with machine/workspace/item as of the turn boundary (ADR 0018), not as of the ingest.
     const stamper = createWolfStamper({ den: config.den, workspace: cwd, env, home: { wolf: config.identity.name, cid: String(conversation.id) } });

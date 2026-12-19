@@ -14,8 +14,8 @@ import type { Engine } from "@wolfpack/engine";
 import { takeSnapshot } from "@wolfpack/engine";
 import { ErrorEnvelopeSchema, MemoryObservationsSchema, MemoryStatusSchema, MemoryTopicSchema, PROTOCOL_VERSION, WorkRecordResponseSchema, type MemoryEvent } from "@wolfpack/protocol";
 import { adaptToDurable } from "../../packages/harness/src/adapters/durable.js";
-import { fauxAssistantMessage } from "../../packages/harness/src/wolfd/scripted-model.js";
-import { startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/test-wolf.js";
+import { fauxAssistantMessage } from "../../packages/harness/src/wolfd/testing/scripted-model.js";
+import { startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/testing/test-wolf.js";
 import { memoryState, readWorkRecord } from "../../packages/harness/src/wolfd/memory-read.js";
 import createMemoryExtension from "./unified.js";
 

@@ -52,4 +52,4 @@ export {
 } from "./events.js";
 
 export { stripSupersededNotes, supersededNotes, type SupersededCard } from "../superseded-note.js";
-export { wolfToken, wolfWorkIdentity } from "../wolfd/work-hub.js";
+export { wolfToken, wolfWorkIdentity } from "@wolfpack/client/node";

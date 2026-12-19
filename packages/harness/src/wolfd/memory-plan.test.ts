@@ -10,7 +10,7 @@ import { MemoryPlanSchema, MemorySettingsViewSchema, PROTOCOL_VERSION } from "@w
 import { registerMemoryActions, unregisterMemoryActions, type MemoryActions } from "../memory/actions.js";
 import { consolidatePool, durableSessionTopics } from "../memory/consolidation.js";
 import { MEMORY_PROMPT_IDS } from "../memory/prompt-templates.js";
-import { ScriptedEngine } from "./scripted-engine.js";
+import { ScriptedEngine } from "./testing/scripted-engine.js";
 import { WolfServer } from "./server.js";
 import { buildMemoryPlan } from "./memory-plan.js";
 

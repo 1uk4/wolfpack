@@ -5,8 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ThreadEvent } from "@wolfpack/protocol";
 import { ThreadRuntime } from "./thread.js";
 import { storeAttachment } from "./attachments.js";
-import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "./scripted-model.js";
-import { startTestWolf, type TestWolf } from "./test-wolf.js";
+import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "./testing/scripted-model.js";
+import { startTestWolf, type TestWolf } from "./testing/test-wolf.js";
 
 /** A fake engine whose queued steers are withdrawn on abort, like pi-durable's. */
 function fakeEngine(snapshotExtra: Record<string, unknown> = {}) {

@@ -10,8 +10,8 @@
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { expectGolden } from "@wolfpack/engine/dist/golden.js";
-import { fauxAssistantMessage } from "./scripted-model.js";
-import { startTestWolf, type TestWolf } from "./test-wolf.js";
+import { fauxAssistantMessage } from "./testing/scripted-model.js";
+import { startTestWolf, type TestWolf } from "./testing/test-wolf.js";
 
 let tw: TestWolf | undefined;
 afterEach(async () => {
@@ -26,5 +26,5 @@ it("the tool descriptions the wolf offers the model", async () => {
   const tools = body.prompts.filter((p) => p.id.startsWith("tool.")).sort((a, b) => (a.id < b.id ? -1 : 1));
   expect(tools.length).toBeGreaterThan(0);
   const out = tools.map((t) => `===== ${t.id} (${t.file}) =====\n${t.text}`).join("\n\n");
-  expectGolden(join(__dirname, "fixtures", "prompts"), "A-main-wolf/tool-descriptions.txt", out);
+  expectGolden(join(__dirname, "testing", "fixtures", "prompts"), "A-main-wolf/tool-descriptions.txt", out);
 });

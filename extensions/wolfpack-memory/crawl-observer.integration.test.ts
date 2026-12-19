@@ -14,8 +14,8 @@ import { startWolf } from "../../packages/harness/src/wolfd/run.js";
 import { adaptToDurable } from "../../packages/harness/src/adapters/durable.js";
 import { ENGINE_CONTEXT as ctx } from "../../packages/harness/src/engine/index.js";
 import { conversationReaderFor } from "../../packages/harness/src/engine/conversation-reader.js";
-import { createScriptedModel, fauxAssistantMessage, fauxText, fauxToolCall, type FauxResponseStep } from "../../packages/harness/src/wolfd/scripted-model.js";
-import { Park, parkExtension, startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/test-wolf.js";
+import { createScriptedModel, fauxAssistantMessage, fauxText, fauxToolCall, type FauxResponseStep } from "../../packages/harness/src/wolfd/testing/scripted-model.js";
+import { Park, parkExtension, startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/testing/test-wolf.js";
 import createMemoryExtension from "./unified.js";
 import createCrawlExtension from "./unified-crawl.js";
 

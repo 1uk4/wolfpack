@@ -20,7 +20,7 @@ import {
   type EngineWatch,
   type SubmitOptions,
   type SubmitResult,
-} from "../engine/index.js";
+} from "../../engine/index.js";
 
 export interface ScriptedEngineOptions {
   script?: ScriptStep[];

@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFocus } from "@wolfpack/memory";
 import type { ToolContext } from "../extension-api.js";
-import { ScriptedEngine } from "./scripted-engine.js";
+import { ScriptedEngine } from "./testing/scripted-engine.js";
 import { WolfServer } from "./server.js";
 import { ThreadRuntime } from "./thread.js";
 import { ThreadBridge, createThreadTools } from "./thread-tools.js";

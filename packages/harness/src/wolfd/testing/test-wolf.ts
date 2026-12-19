@@ -10,7 +10,7 @@ import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { writeFocus } from "@wolfpack/memory";
 import { HttpConsoleClient, type ThreadEvent } from "@wolfpack/client";
 import { createScriptedModel, type FauxResponseStep, type ScriptedModel } from "./scripted-model.js";
-import { startWolf, type ExtensionRuntime, type RunningWolf, type StartWolfOptions } from "./run.js";
+import { startWolf, type ExtensionRuntime, type RunningWolf, type StartWolfOptions } from "../run.js";
 
 export interface AfterResponseCall {
   message: AssistantMessage;

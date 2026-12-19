@@ -4,7 +4,6 @@
  * a live location. A shared sandbox (several wolves, one root) has exactly one work-ledger writer, enforced on disk
  * by the writer lock (see engine/sandbox/work-writer.ts); workerd normally owns it so it outlives the wolves.
  */
-import { existsSync, lstatSync, mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import {
   acquireWorkWriterLock,
@@ -37,36 +36,6 @@ export interface RunningSandbox {
   env: Record<string, string>;
   close(): Promise<void>;
 }
-
-/** Label of the sandbox's own hub token; each start revokes the previous one, so restarts do not pile up tokens. */
-const SANDBOX_TOKEN_LABEL = "sandbox work server";
-
-/**
- * The hub reads work item files under `<dataDir>/kb/base`; a snapshot keeps them in `<root>/base`. Link the one to the other
- * (relative, inside the root) unless something is already there.
- */
-function linkWorkBase(root: string): void {
-  const kbBase = join(root, "kb", "base");
-  try {
-    lstatSync(kbBase);
-    return;
-  } catch { /* absent: link it */ }
-  if (!existsSync(join(root, "base"))) mkdirSync(join(root, "base", "domains"), { recursive: true });
-  mkdirSync(join(root, "kb"), { recursive: true });
-  symlinkSync(join("..", "base"), kbBase);
-}
-
-/** The default work server: an in-process hubd on the sandbox root, with an owner token of its own for the sandbox's wolves. */
-export const startSandboxHub: StartWorkServer = async ({ ledgerDir, writerLock }) => {
-  const { createHubServer, createTokenStore } = await import("@wolfpack/hubd");
-  linkWorkBase(ledgerDir);
-  const store = createTokenStore(ledgerDir);
-  store.revokeWhere((t) => t.label === SANDBOX_TOKEN_LABEL);
-  const minted = store.redeem(store.mintPairingCode({ kind: "console" }).code, SANDBOX_TOKEN_LABEL, "console");
-  store.setOwner(minted.tokenId, true);
-  const hub = await createHubServer({ dataDir: ledgerDir, writerLock });
-  return { url: hub.url, token: minted.token, close: () => hub.close() };
-};
 
 /** One sandboxed wolf per process: its env patch is process-wide (see {@link patchProcessEnv}). */
 let active: string | undefined;
@@ -163,14 +132,16 @@ export async function startSharedWorkServer(root: string, opts: { startWorkServe
   requireSnapshotRoot(root);
   const pre = resolveSandbox(root);
   assertSandboxedPaths(root, pre);
-  const s = await acquireWorkServer(root, opts.startWorkServer ?? startSandboxHub, pre.workLedgerDir);
+  // Signature kept for workerd until lane 6 moves it off this function (then it goes); the hubd default is loaded lazily.
+  const start = opts.startWorkServer ?? (await import("../sandbox-hub.js")).startSandboxHub;
+  const s = await acquireWorkServer(root, start, pre.workLedgerDir);
   if (!s.owned) throw new SandboxError(`the work ledger in ${root} already has a running work server (${s.url}); not starting a second`);
   return { url: s.url, close: s.close };
 }
 
 export async function startSandbox(
   root: string,
-  opts: { startWorkServer?: StartWorkServer; librarian?: boolean; wolf?: string } = {},
+  opts: { startWorkServer: StartWorkServer; librarian?: boolean; wolf?: string },
 ): Promise<RunningSandbox> {
   if (active) throw new SandboxError(`a sandbox (${active}) is already running in this process; one sandboxed wolf per process`);
   requireSnapshotRoot(root);
@@ -181,7 +152,7 @@ export async function startSandbox(
   active = root;
   let server: Awaited<ReturnType<typeof acquireWorkServer>>;
   try {
-    server = await acquireWorkServer(root, opts.startWorkServer ?? startSandboxHub, pre.workLedgerDir);
+    server = await acquireWorkServer(root, opts.startWorkServer, pre.workLedgerDir);
   } catch (e) {
     active = undefined;
     throw e;

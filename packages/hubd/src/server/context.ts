@@ -100,4 +100,6 @@ export interface HubCtx {
   readonly kbWriter: ReturnType<typeof createKbWriter> | undefined;
   readonly revisions: ReturnType<typeof createKbRevisions>;
   readonly kbUsageRef: KbUsage | undefined;
+  readonly domainsOf: (wolf: string) => string[] | undefined;
+  readonly roleRefusal: (wolf: string, domain: string) => string | undefined;
 }

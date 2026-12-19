@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { normalizeConsoleUrl } from "./pair-page.js";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { RebuildApplyRequestSchema, RebuildPreviewRequestSchema, RebuildRestoreRequestSchema, ContributionCheckBodySchema, ContributionReceiptsQuerySchema, type KbCommitRequest, type KbCommitResponse, PROTOCOL_VERSION, PROTOCOL_VERSION_HEADER, type Actor, type EventActor } from "@wolfpack/protocol";
+import { RebuildApplyRequestSchema, RebuildPreviewRequestSchema, RebuildRestoreRequestSchema, type KbCommitRequest, type KbCommitResponse, PROTOCOL_VERSION, PROTOCOL_VERSION_HEADER, type Actor, type EventActor } from "@wolfpack/protocol";
 import { type KbRoots } from "@wolfpack/kb/shared";
 import { acquireWorkWriterLock, type WriterLock } from "@wolfpack/engine";
 import { HubError, v1Error } from "./errors.js";
@@ -37,9 +37,8 @@ import { loadPlanFile } from "@wolfpack/kb/librarian";
 import { activity } from "./activity-tracker.js";
 import { createHubHealth, createPackSummary, type HubHealth, type PackSummary } from "./health.js";
 import { createCurator, curatorEmbedderFactory, curatorEngineFactory, DEFAULT_CURATOR_POLL_MS, type Curator, type CuratorOptions, type CuratorRun } from "./curator.js";
-import { createEmbeddingCache, curatedTopics, ollamaFromEnv, receiptsPage, unchangedItems, type OllamaConfig } from "./crawl-endpoints.js";
+import { createEmbeddingCache, ollamaFromEnv, type OllamaConfig } from "./crawl-endpoints.js";
 import { contributeRefusal, type RegistryWolf } from "./contribute-role.js";
-import { ContributionError, readJsonObject, storeContribution } from "./contributions.js";
 import {
   createWorkWriter,
   sweepProbeFiles,
@@ -82,6 +81,7 @@ import { createHubWorkRoutes } from "./server/routes/work.js";
 import { createHubApprovalsRoutes } from "./server/routes/approvals.js";
 import { createHubGraduationRoutes } from "./server/routes/graduation.js";
 import { createHubKbRoutes } from "./server/routes/kb.js";
+import { createHubContributionsRoutes } from "./server/routes/contributions.js";
 import { createHubWorkObservationsRoutes } from "./server/routes/work-observations.js";
 import { createPackRoutes } from "./pack-routes.js";
 import { createLiveState } from "./live-state.js";
@@ -1014,6 +1014,8 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       inboxRoot,
       kbMatchCache,
       revisions,
+      domainsOf,
+      roleRefusal,
       get health() { return health; },
       get registry() { return registry; },
       get link() { return link; },
@@ -1033,6 +1035,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     router.register(createHubGraduationRoutes());
     router.register(createHubWorkObservationsRoutes());
     router.register(createHubKbRoutes());
+    router.register(createHubContributionsRoutes());
     router.fallback(legacySwitch);
 
     async function dispatch(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -1101,54 +1104,6 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
             return { ...pw, ...w, ...(w.host ? { machine: w.host } : {}), state: w.status };
           });
           return send(res, 200, { items, next: null, wolves });
-        }
-        case "submitContribution": {
-          const tokenActor = writeActor(req);
-          requireKnowledge("contribution");
-          try {
-            const submitted = await readJsonObject(req, res);
-            const named = typeof submitted.json.from === "string" ? submitted.json.from : undefined;
-            const stored = storeContribution(opts.dataDir, wolfActorFor(tokenActor, named), submitted, inboxRoot, (() => {
-              const a = wolfActorFor(tokenActor, named);
-              return a.kind === "wolf" ? domainsOf(a.id) : undefined; // an operator may submit for any lane
-            })(), roleRefusal);
-            return send(res, stored.duplicate ? 200 : 201, stored);
-          } catch (e) {
-            if (e instanceof ContributionError) throw new HubError(e.code, e.message, e.details);
-            throw e;
-          }
-        }
-        case "hubContributionReceipts": {
-          const wolf = receiptWolf(req, url);
-          const q = parseBody(ContributionReceiptsQuerySchema, Object.fromEntries(url.searchParams));
-          const page = await receiptsPage(roots, opts.dataDir, wolf, { ...(q.limit !== undefined ? { limit: q.limit } : {}), ...(q.cursor !== undefined ? { cursor: q.cursor } : {}) }, inboxRoot);
-          // `curated` (a synchronous scan of the whole handled directory) is for old readers and rides the first page only.
-          return send(res, 200, { ...(q.cursor === undefined ? { curated: curatedTopics(opts.dataDir, wolf, inboxRoot) } : {}), ...page });
-        }
-        case "hubContributions": {
-          const wolf = receiptWolf(req, url);
-          const q = parseBody(V1_BY_KEY.get("GET /v1/contributions")!.query as never, Object.fromEntries(url.searchParams)) as { limit: number; cursor?: string; workspace?: string };
-          // A `workspace` filter applies after paging, so a page can come back short. Scan at most limit*4 receipts per call (the scan is synchronous disk work): a short page with a `next` cursor means "ask again".
-          const items: { id: string; workspace?: string }[] = [];
-          let scanned = 0;
-          let cursor = q.cursor;
-          let next: string | null = null;
-          const budget = q.limit * 4;
-          while (items.length < q.limit && scanned < budget) {
-            const page = await receiptsPage(roots, opts.dataDir, wolf, { limit: Math.min(q.limit, budget - scanned), ...(cursor !== undefined ? { cursor } : {}) }, inboxRoot);
-            scanned += page.receipts.length;
-            for (const r of page.receipts) if (!q.workspace || r.workspace === q.workspace) items.push({ id: r.id, ...(r.workspace !== undefined ? { workspace: r.workspace } : {}) });
-            next = page.next ?? null;
-            if (next === null) break;
-            cursor = next;
-          }
-          if (items.length > q.limit) { items.length = q.limit; next = items[q.limit - 1]!.id; } // a receipt id is its own paging cursor
-          return send(res, 200, { items, next });
-        }
-        case "hubContributionCheck": {
-          const wolf = receiptWolf(req, url);
-          const body = parseBody(ContributionCheckBodySchema, await readJson(req, { maxBytes: WORK_BODY_LIMIT, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
-          return send(res, 200, { unchanged: unchangedItems(opts.dataDir, wolf, body.items, inboxRoot) });
         }
         case "hubModels": {
           const q = parseBody(ModelCatalogQuerySchema, Object.fromEntries(url.searchParams));

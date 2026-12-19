@@ -8,10 +8,10 @@
  * Routes with no handler here throw `unavailable` with owner "mock"; add a handler when a test needs one.
  */
 import { EventsQuerySchema, V1_ERROR_STATUS, findV1Route, matchesEventFilter, type V1ErrorCode } from "@wolfpack/protocol";
-import { withNearest, type V1Api } from "./client.js";
-import { V1ClientError, errorFromBody } from "./errors.js";
-import { ops, type Op } from "./ops.js";
-import { check, type CallArgs } from "./request.js";
+import { withNearest, type V1Api } from "../routes/client.js";
+import { V1ClientError, errorFromBody } from "../transport/errors.js";
+import { ops, type Op } from "../routes/ops.js";
+import { check, type CallArgs } from "../transport/request.js";
 
 /** What the hub does server-side for GET /v1/events: the types and workspace filters; `resync` always passes; the pack map frame only with `activity=1`. */
 function eventFilter(ev: unknown, a: { query?: Record<string, unknown> }): unknown {

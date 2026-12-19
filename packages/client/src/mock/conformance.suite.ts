@@ -8,8 +8,8 @@
  */
 import { describe, expect, it } from "vitest";
 import type { V1ErrorCode } from "@wolfpack/protocol";
-import { PreconditionFailedError, V1ClientError, VersionMismatchError } from "./errors.js";
-import type { V1Api } from "./client.js";
+import { PreconditionFailedError, V1ClientError, VersionMismatchError } from "../transport/errors.js";
+import type { V1Api } from "../routes/client.js";
 
 /** One frame of a scripted event connection: an id with an event, or an id alone (a keepalive that only moves the cursor). */
 export interface Frame { id: string; event?: Record<string, unknown> }

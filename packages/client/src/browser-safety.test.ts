@@ -3,7 +3,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { createV1Client } from "./index.js";
-import { createMockV1Client } from "./v1/mock.js";
+import { createMockV1Client } from "./mock/mock.js";
 
 // Browser safety (work-wolfpack-Rwl02Eb): the SDK must run where there is no Node.
 // Two proofs. (1) The calls run with Node's globals removed (not stubbed to undefined), so any use in a call path throws a

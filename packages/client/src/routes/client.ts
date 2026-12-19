@@ -1,4 +1,4 @@
-import { V1Core, type CallArgs, type CallOptions, type V1ClientOptions } from "./request.js";
+import { V1Core, type CallArgs, type CallOptions, type V1ClientOptions } from "../transport/request.js";
 import { ATTACHMENT_NAME_HEADER, commandResultOf, kbSearchHubFirst, type Attachment, type KbSearchBody, type KbSearchResult } from "@wolfpack/protocol";
 import { ops, type Op } from "./ops.js";
 

@@ -1,5 +1,5 @@
 import { AttachmentSchema, findV1Route, type Attachment, type KbSearchBody, type KbSearchHit, type V1Route } from "@wolfpack/protocol";
-import { buildHeaders, resolveClientId } from "../headers.js";
+import { buildHeaders, resolveClientId } from "./headers.js";
 import { V1ClientError, errorFromBody, normaliseError } from "./errors.js";
 
 export interface V1ClientOptions {

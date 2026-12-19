@@ -6,8 +6,6 @@ const root = join(import.meta.dirname, "../../../..");
 const SKIP_DIRS = new Set(["node_modules", "dist", ".next", "out", "build", "coverage"]);
 const SOURCE = /\.(ts|tsx|mts|js|mjs)$/;
 const TEST_FILE = /\.(test|spec)\.(ts|tsx|mts)$|\.test-helpers?\.ts$/;
-/** Test-only files that are not named *.test.ts (nothing in production imports them). */
-const TEST_ONLY = new Set(["packages/harness/src/wolfd/scripted-engine.ts"]);
 
 function walk(dir: string, out: string[]): void {
   for (const name of readdirSync(dir)) {
@@ -40,7 +38,7 @@ describe("@wolfpack/protocol/testing", () => {
     const offenders = files
       .map((f) => relative(root, f))
       .filter((f) => !f.startsWith("packages/protocol/src/testing/"))
-      .filter((f) => !TEST_FILE.test(f) && !/\.integration\.test\./.test(f) && !/(^|\/)(tests?|__tests__)\//.test(f) && !TEST_ONLY.has(f))
+      .filter((f) => !TEST_FILE.test(f) && !/\.integration\.test\./.test(f) && !/(^|\/)(tests?|__tests__|testing)\//.test(f))
       .filter((f) => /(?:from|import\(?)\s*["'][^"'\n]*protocol\/(src\/)?testing["'\/]/.test(readFileSync(join(root, f), "utf8")));
     expect(offenders).toEqual([]);
   });

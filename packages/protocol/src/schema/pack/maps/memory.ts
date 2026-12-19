@@ -9,27 +9,27 @@ export const MEMORY_MAP: SystemMap = {
   triggers: [
     { id: "t-turn", kind: "event", label: "A turn ends", description: "any thread", codeRef: "packages/memory/src/observer/observe.ts:33", row: 0 },
     { id: "t-consolidate", kind: "schedule", label: "Every 4h or 20k tokens", description: "Every 4 hours or 20k tokens, whichever comes first (you can change this per wolf)", codeRef: "packages/engine/src/wolfconfig/schema.ts:67", row: 1 },
-    { id: "t-promote", kind: "event", label: "Topic ready to promote", description: "changed, not in the KB", codeRef: "packages/harness/src/memory/promote-run.ts:52", row: 2 },
-    { id: "t-poll", kind: "schedule", label: "Every 60 s", description: "hub poll", codeRef: "packages/hubd/src/curator.ts:68", row: 3 },
+    { id: "t-promote", kind: "event", label: "Topic ready to promote", description: "changed, not in the KB", codeRef: "packages/memory/src/consolidation/promote-run.ts:52", row: 2 },
+    { id: "t-poll", kind: "schedule", label: "Every 60 s", description: "hub poll", codeRef: "packages/hubd/src/curator.ts:70", row: 3 },
   ],
   actors: [
     { id: "wolf", kind: "wolf", label: "wolfd memory extension", codeRef: "packages/memory/src/observer/observe.ts:33", row: 0 },
-    { id: "hubd", kind: "hubd", label: "Hub curator", codeRef: "packages/hubd/src/curator.ts:336", row: 3 },
+    { id: "hubd", kind: "hubd", label: "Hub curator", codeRef: "packages/hubd/src/curator.ts:337", row: 3 },
   ],
   modelCalls: [
     { id: "observe", label: "Observe a turn", step: "classify", tier: "fast", promptIds: ["pipeline.observer", "pipeline.observer-user"], row: 0, codeRef: "packages/memory/src/observer/observe.ts:50" },
-    { id: "consolidate", label: "Consolidate pool into den topics", step: "consolidate", tier: "smart", promptIds: ["memory.consolidate-system", "memory.consolidate-user", "memory.consolidate-legacy-user", "pipeline.pack-digest"], row: 1, codeRef: "packages/harness/src/memory/consolidation.ts:86" },
-    { id: "distill", label: "Distill a topic into a KB contribution", step: "distill", tier: "smart", promptIds: ["pipeline.distill", "pipeline.distill-graduation", "pipeline.distill-graduation-standing"], row: 2, codeRef: "packages/memory/src/distill.ts:231" },
+    { id: "consolidate", label: "Consolidate pool into den topics", step: "consolidate", tier: "smart", promptIds: ["memory.consolidate-system", "memory.consolidate-user", "memory.consolidate-legacy-user", "pipeline.pack-digest"], row: 1, codeRef: "packages/memory/src/consolidation/consolidation.ts:101" },
+    { id: "distill", label: "Distill a topic into a KB contribution", step: "distill", tier: "smart", promptIds: ["pipeline.distill", "pipeline.distill-graduation", "pipeline.distill-graduation-standing"], row: 2, codeRef: "packages/memory/src/den/distill.ts:231" },
   ],
   codeSteps: [
-    { id: "pool-stats", label: "wolfd consolidation: check the pool against the trigger", row: 1, codeRef: "packages/harness/src/memory/consolidation.ts:246" },
-    { id: "promote-pass", label: "wolfd promote pass", row: 2, codeRef: "packages/harness/src/memory/promote-run.ts:52" },
+    { id: "pool-stats", label: "wolfd consolidation: check the pool against the trigger", row: 1, codeRef: "packages/memory/src/consolidation/pool.ts:54" },
+    { id: "promote-pass", label: "wolfd promote pass", row: 2, codeRef: "packages/memory/src/consolidation/promote-run.ts:52" },
   ],
   stores: [
-    { id: "pool", kind: "pool", label: "Observation pool", row: 0, codeRef: "packages/harness/src/memory/consolidation.ts:228" },
-    { id: "den", kind: "den", label: "Den topics", row: 1, codeRef: "packages/harness/src/memory/consolidation.ts:127" },
+    { id: "pool", kind: "pool", label: "Observation pool", row: 0, codeRef: "packages/memory/src/consolidation/pool.ts:36" },
+    { id: "den", kind: "den", label: "Den topics", row: 1, codeRef: "packages/memory/src/consolidation/consolidation.ts:256" },
     { id: "inbox", kind: "hub-inbox", label: "Hub inbox", row: 2, codeRef: "packages/hubd/src/contributions.ts:126" },
-    { id: "kb", kind: "kb", label: "Knowledge base", row: 3, codeRef: "packages/kb/src/librarian/sweep.ts:334" },
+    { id: "kb", kind: "kb", label: "Knowledge base", row: 3, codeRef: "packages/kb/src/librarian/sweep.ts:336" },
   ],
   edges: [
     { from: "t-turn", to: "wolf", label: "triggers", crosses: "the finished turn" },

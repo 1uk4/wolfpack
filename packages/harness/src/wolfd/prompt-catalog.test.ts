@@ -75,7 +75,7 @@ describe("read-only prompt catalog", () => {
         for (const m of readFileSync(f, "utf8").matchAll(/\b([A-Z][A-Z_]*_SYSTEM|DISTILL_GRADUATION(?:_STANDING)?)\b/g)) found.add(m[1]!);
       }
     }
-    const hub = new Set([...readFileSync(join(root, "hubd", "src", "settings.ts"), "utf8").matchAll(/\b([A-Z][A-Z_]*_SYSTEM)\b/g)].map((m) => m[1]!));
+    const hub = new Set([...readFileSync(join(root, "hubd", "src", "services", "settings", "settings.ts"), "utf8").matchAll(/\b([A-Z][A-Z_]*_SYSTEM)\b/g)].map((m) => m[1]!));
     // The editable memory.* prompts name their constant last in `file` ("<path> CONSOLIDATE_SYSTEM"); they have no read-only twin here.
     const editable = memoryPromptDefs().map((d) => d.file.split(" ").pop()!);
     const registered = new Set([...catalog().flatMap((e) => e.constants ?? []), ...editable]);

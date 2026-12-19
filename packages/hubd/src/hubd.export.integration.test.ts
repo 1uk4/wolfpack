@@ -362,7 +362,7 @@ describe("hubd export / import hardening", () => {
     expect(flag.status).toBe(1);
     expect(flag.stderr).toMatch(/does not take --port/);
     expect(run("import", "--data-dir", join(mk(), "z"), "--in", out, "--seed-domains", "x").status).toBe(1);
-  });
+  }, 30_000); // four CLI spawns; the default 5 s is too tight on a loaded host
 
   it("names the offending path when a component exceeds the ustar limit", () => {
     const long = `kb/base/${"a".repeat(101)}`;

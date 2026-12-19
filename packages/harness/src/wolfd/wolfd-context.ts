@@ -2,15 +2,17 @@
  * What route modules see of the daemon: the ports (taken from the accessors once, in the WolfdServer constructor) plus the wolf
  * state the migrated handlers need. It grows per migrated route family; handlers never import `server.ts`.
  */
-import type { CardAnswers, SubmitAck, ThreadTier, WolfSummary } from "@wolfpack/protocol";
+import type { AnyThreadSummary, CardAnswers, SubmitAck, ThreadSettings, ThreadSettingsResponse, ThreadTier, ThreadWorkspace, WolfSummary } from "@wolfpack/protocol";
 import type { HubPort } from "./ports/hub.js";
 import type { KbPort } from "./ports/kb.js";
 import type { MemoryPort } from "./ports/memory.js";
 import type { UsagePort } from "./ports/usage.js";
-import type { WorkspacePort } from "./ports/workspace.js";
+import type { GitInfo, WorkspacePort } from "./ports/workspace.js";
+import type { SubagentManager } from "./subagents.js";
+import type { ThreadCostSource } from "./thread-cost.js";
 import type { PromptBlock } from "./context.js";
 import type { ToolInfo } from "./prompt-catalog.js";
-import type { ThreadRuntime } from "./thread.js";
+import type { ThreadRuntime, WolfEventDraft } from "./thread.js";
 import type { WolfSettingsStore } from "./wolf-settings.js";
 
 /** The slice of WolfServerOptions the migrated handlers read (WolfServerOptions satisfies it). */
@@ -27,6 +29,40 @@ export interface WolfdRouteOptions {
   uptimeMs?: () => number;
   tierModels?: Partial<Record<ThreadTier, string>>;
   tierProviders?: Partial<Record<ThreadTier, string>>;
+  den?: string;
+  onError?: (error: unknown) => void;
+  threadCosts?: ThreadCostSource;
+  conversations?: { setTier?: unknown };
+}
+
+/** The live thread registry and the thread operations the thread routes call (closures over private WolfdServer state). */
+export interface ThreadOps {
+  all(): ThreadRuntime[];
+  home(): ThreadRuntime;
+  subagents(): SubagentManager | undefined;
+  gitInfo(): GitInfo;
+  withWorkspace<S extends AnyThreadSummary>(summary: S): Promise<S>;
+  workspaceOf(t: ThreadRuntime): Promise<ThreadWorkspace | undefined>;
+  openFeature(workItemId: string): Promise<{ summary: AnyThreadSummary; created: boolean }>;
+  handoff(open: { summary: AnyThreadSummary; created: boolean }, h: { firstPrompt?: string | undefined; openerThreadId?: string | undefined }): Promise<AnyThreadSummary>;
+  /** Marks the home thread created; true when this call created it (201). */
+  claimHomeCreated(): boolean;
+  settingsResponse(t: ThreadRuntime): ThreadSettingsResponse;
+  checkFeature(id: string): ThreadRuntime;
+  closedReasonOf(workItemId: string, threadId: string): Promise<string | undefined>;
+  markClosed(t: ThreadRuntime, reason: string): string[];
+  closeByOwner(t: ThreadRuntime): void;
+  persistSettings(t: ThreadRuntime, s: ThreadSettings): void;
+  mirrorAutoShip(t: ThreadRuntime): void;
+  forgetCloseCheck(threadId: string): void;
+  emitWolf(draft: WolfEventDraft): void;
+  /** Stop the thread's sub-agents and drop it from the live registry. */
+  detach(t: ThreadRuntime): void;
+  effectiveModelView(t: ThreadRuntime, stored: { provider: string; id: string } | null): { effective?: { provider: string; id: string }; fallback?: boolean };
+  assertPickableModel(m: { provider: string; id: string }): Promise<void>;
+  focusView(t: ThreadRuntime): { workspace: string | null; itemId: string | null };
+  moveFocus(t: ThreadRuntime, body: { workspace?: string; itemId?: string }): Promise<void>;
+  emitFocusChanged(t: ThreadRuntime, previousItemId: string | null): void;
 }
 
 export interface WolfdContext {
@@ -45,5 +81,7 @@ export interface WolfdContext {
   pendingCards(): unknown[];
   checkThread(id: string): ThreadRuntime;
   assertOpen(t: ThreadRuntime): Promise<void>;
+  checkWolf(name: string): void;
+  threads: ThreadOps;
   answerClassifierCard(t: ThreadRuntime, callId: string, answers: CardAnswers | undefined, tool?: string): Promise<SubmitAck>;
 }

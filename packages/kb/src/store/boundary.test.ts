@@ -105,7 +105,6 @@ describe("store boundary", () => {
 
   it("files allowed to touch the disk are exactly the known list (adding one needs an edit here)", () => {
     expect(files.filter((f) => marker(f.text, "allow")).map((f) => f.rel).sort()).toEqual([
-      "graph/fixture.ts",
       "librarian/intake.ts",
       "librarian/produce/commit.ts",
       "librarian/state/curator-state.ts",

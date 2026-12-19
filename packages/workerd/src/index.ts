@@ -6,7 +6,6 @@ export * from "./adapters/hub-config.js";
 export * from "./adapters/link.js";
 export * from "./services/wake.js";
 export * from "./services/outbox.js";
-export * from "./services/kb-sync.js";
 export * from "./core/cli-args.js";
 export * from "./router/commands.js";
 export * from "./services/activity-feed.js";

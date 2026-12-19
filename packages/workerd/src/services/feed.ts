@@ -12,9 +12,9 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
-import { renderContribution } from "@wolfpack/kb/client";
-import { parseContribution } from "@wolfpack/kb/librarian/intake";
-import { contentHash, hashTag } from "@wolfpack/kb/shared";
+import { renderContribution } from "@wolfpack/kb-store/client";
+import { parseContribution } from "@wolfpack/kb-curate/librarian/intake";
+import { contentHash, hashTag } from "@wolfpack/kb-store/shared";
 import { OutboxError } from "./outbox.js";
 
 const WOLF_RE = /^[a-z0-9][a-z0-9._-]*$/;

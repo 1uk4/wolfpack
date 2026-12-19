@@ -2,11 +2,11 @@
 import { existsSync, mkdirSync, rmSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { contributionFileName, emitDelta, renderContribution } from "@wolfpack/kb/client";
-import { contentHash, type Contribution } from "@wolfpack/kb/shared";
+import { contributionFileName, emitDelta, renderContribution } from "@wolfpack/kb-store/client";
+import { contentHash, type Contribution } from "@wolfpack/kb-store/shared";
 import { chmodSync, mkdtempSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { parseContribution } from "@wolfpack/kb/librarian/intake";
+import { parseContribution } from "@wolfpack/kb-curate/librarian/intake";
 import { ContributionQueuedBodySchema } from "@wolfpack/protocol";
 import { feedContributions, feedDisabledReason, feedId } from "./feed.js";
 import { OutboxError } from "./outbox.js";

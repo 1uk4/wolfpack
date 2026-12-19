@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { KbSync } from "./kb-sync.js";
+import { KbSync } from "@wolfpack/kb-store/sync";
 
 const dirs: string[] = [];
 afterEach(() => {

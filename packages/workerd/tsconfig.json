@@ -7,7 +7,9 @@
   "references": [
     { "path": "../protocol" },
     { "path": "../engine" },
-    { "path": "../kb" },
+    { "path": "../kb-curate" },
+    { "path": "../kb-read" },
+    { "path": "../kb-store" },
     { "path": "../usage" },
     { "path": "../client" },
     { "path": "../hubd" },

@@ -1,7 +1,7 @@
-import { HubError } from "../../errors.js";
+import { HubError } from "../errors.js";
 import { writeActor } from "../actor.js";
 import { parseBody, send } from "../http.js";
-import { NOT_ASSIGNEE } from "../../work-writes.js";
+import { NOT_ASSIGNEE } from "../../services/work/work-writes.js";
 import { PostWorkObservationsBodySchema } from "@wolfpack/protocol";
 import { WORK_ID } from "@wolfpack/work";
 import { loadWorkState } from "@wolfpack/kb/client";

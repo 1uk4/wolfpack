@@ -36,7 +36,7 @@ export const HOME_CONFIG_TESTS = [
   // read by hand: real homedir() / HOME
   "packages/harness/src/wolfd/subagents-containment.integration.test.ts",
   "packages/devtools/src/sandbox-cmd.integration.test.ts",
-  "packages/hubd/src/devmode.test.ts",
+  "packages/hubd/src/cli/devmode.test.ts",
   "packages/kb/src/shared/mirror-guard.test.ts",
 ];
 

@@ -3,16 +3,16 @@ import type { AsyncLocalStorage } from "node:async_hooks";
 import type { EventActor } from "@wolfpack/protocol";
 import { loadWorkState } from "@wolfpack/kb/client";
 import type { KbRoots } from "@wolfpack/kb/shared";
-import { createMemoryBus, guardBus } from "../activity/bus.js";
-import { createPresenceStore } from "../activity/presence.js";
-import { createActivityStats } from "../activity/stats.js";
-import { createActivityStore } from "../activity/store.js";
-import { createActivityHistory } from "../activity/history.js";
-import { createActivityDeriver } from "../activity/derive.js";
-import { createEventBus } from "../events.js";
-import { etagOfItem } from "../work-reads.js";
-import type { createWorkWriter } from "../work-writes.js";
-import type { createRegistry } from "../registry.js";
+import { createMemoryBus, guardBus } from "../services/activity/bus.js";
+import { createPresenceStore } from "../services/activity/presence.js";
+import { createActivityStats } from "../services/activity/stats.js";
+import { createActivityStore } from "../services/activity/store.js";
+import { createActivityHistory } from "../services/activity/history.js";
+import { createActivityDeriver } from "../services/activity/derive.js";
+import { createEventBus } from "../services/events/events.js";
+import { etagOfItem } from "../services/work/work-reads.js";
+import type { createWorkWriter } from "../services/work/work-writes.js";
+import type { createRegistry } from "../services/registry/registry.js";
 import type { HubOptions } from "../server.js";
 
 export interface WireActivityDeps {

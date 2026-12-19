@@ -1,4 +1,4 @@
-/** The REAL hubd `work-server` entry (packages/hubd/dist/cli.js) on a snapshot dir. */
+/** The REAL hubd `work-server` entry (packages/hubd/dist/cli/cli.js) on a snapshot dir. */
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { sandboxPaths, takeSnapshot } from "@wolfpack/engine";
 import { startWorkServerProcess } from "./work-server-process.js";
 
-const entry = join(dirname(fileURLToPath(import.meta.url)), "../../../hubd/dist/cli.js");
+const entry = join(dirname(fileURLToPath(import.meta.url)), "../../../hubd/dist/cli/cli.js");
 const cleanup: Array<() => Promise<void> | void> = [];
 afterEach(async () => {
   for (const c of cleanup.splice(0).reverse()) await c();

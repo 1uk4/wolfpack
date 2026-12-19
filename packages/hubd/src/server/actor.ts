@@ -1,6 +1,6 @@
 import type { IncomingMessage } from "node:http";
 import type { Actor, ParsedTokenScope } from "@wolfpack/protocol";
-import { HubError } from "../errors.js";
+import { HubError } from "./errors.js";
 
 /** Requests whose bearer was a legacy host-scoped worker token refused by `refuseLegacyTokens`. */
 export const LEGACY_REFUSED = new WeakSet<IncomingMessage>();

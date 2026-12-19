@@ -2,18 +2,18 @@
 import { join } from "node:path";
 import type { KbRoots } from "@wolfpack/kb/shared";
 import { loadPlanFile } from "@wolfpack/kb/librarian";
-import { HubError } from "../errors.js";
-import { createKbActivity } from "../kb-activity.js";
-import { createRebuildService, type RebuildService } from "../kb-rebuild.js";
-import { createRebuildRequester, PreviewBusyError } from "../rebuild-requests.js";
-import { createCurator, curatorEmbedderFactory, curatorEngineFactory, type Curator } from "../curator.js";
-import type { createKbSettingsStore } from "../kb-settings.js";
-import { createKbRevisions } from "../kb-revisions.js";
-import type { Link } from "../link.js";
-import type { createKbWriter } from "../kb-commits.js";
-import type { createEventBus } from "../events.js";
-import type { createActivityDeriver } from "../activity/derive.js";
-import { contributionsRoot } from "../layout.js";
+import { HubError } from "./errors.js";
+import { createKbActivity } from "../services/kb/kb-activity.js";
+import { createRebuildService, type RebuildService } from "../services/kb/kb-rebuild.js";
+import { createRebuildRequester, PreviewBusyError } from "../services/kb/rebuild-requests.js";
+import { createCurator, curatorEmbedderFactory, curatorEngineFactory, type Curator } from "../services/curator/curator.js";
+import type { createKbSettingsStore } from "../services/kb/kb-settings.js";
+import { createKbRevisions } from "../services/kb/kb-revisions.js";
+import type { Link } from "../services/registry/link.js";
+import type { createKbWriter } from "../services/kb/kb-commits.js";
+import type { createEventBus } from "../services/events/events.js";
+import type { createActivityDeriver } from "../services/activity/derive.js";
+import { contributionsRoot } from "../ports/layout.js";
 import type { HubOptions } from "../server.js";
 
 /** Sweep autonomy: a from=current preview through the rebuild service (same path as the admin route), then a request for the owner. Never applies. */

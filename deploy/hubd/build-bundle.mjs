@@ -17,7 +17,7 @@ const root = path.resolve(here, "../..");
 const out = path.resolve(process.argv[2] ?? path.join(here, "out"));
 mkdirSync(out, { recursive: true });
 await esbuild.build({
-	entryPoints: [path.join(root, "packages/hubd/src/cli.ts")],
+	entryPoints: [path.join(root, "packages/hubd/src/cli/cli.ts")],
 	outfile: path.join(out, "hubd.mjs"),
 	bundle: true,
 	platform: "node",

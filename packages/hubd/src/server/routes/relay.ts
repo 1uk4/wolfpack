@@ -2,7 +2,7 @@ import { V1_BY_KEY, WORK_BODY_LIMIT, parseBody, readJson, send } from "../http.j
 import { LINK_RELAY_MAX_BODY, THREAD_COLOR_KEYS, findV1Route, wolfForRoute } from "@wolfpack/protocol";
 import { EventEmitter } from "node:events";
 import { type ServerResponse } from "node:http";
-import { HubError } from "../../errors.js";
+import { HubError } from "../errors.js";
 import type { Handler } from "../router.js";
 
 export const RELAY_ROUTE_NAMES = ["listWolves"] as const;

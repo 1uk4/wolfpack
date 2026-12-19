@@ -1,6 +1,6 @@
 import { RELEASE_REPO } from "@wolfpack/client/runtime";
 import { parseBody, send } from "../http.js";
-import { buildUpdatesView } from "../../update-view.js";
+import { buildUpdatesView } from "../../services/updates/update-view.js";
 import { UpdateNotesQuerySchema } from "@wolfpack/protocol";
 import type { Handler } from "../router.js";
 

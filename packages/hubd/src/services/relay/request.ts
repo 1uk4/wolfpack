@@ -7,7 +7,7 @@ import {
   PROTOCOL_VERSION_HEADER,
   type LinkFrame,
 } from "@wolfpack/protocol";
-import { HubError } from "../../errors.js";
+import { HubError } from "../../server/errors.js";
 import { RELAY_HARD_BUFFERED, COLLECT_MAX_BYTES, ERR_BODY_MAX, UPLOAD_PATH } from "./context.js";
 import type { Pending, RelayCtx } from "./context.js";
 import { envelope, answerWorkerError, answerReshaped, reshapeFor, DROP_REQ, DROP_RES } from "./errors.js";

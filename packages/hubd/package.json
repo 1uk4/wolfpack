@@ -5,10 +5,10 @@
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
-  "bin": { "hubd": "dist/cli.js" },
+  "bin": { "hubd": "dist/cli/cli.js" },
   "exports": {
     ".": "./dist/index.js",
-    "./cli": "./dist/cli.js"
+    "./cli": "./dist/cli/cli.js"
   },
   "scripts": {
     "build": "tsc --build",

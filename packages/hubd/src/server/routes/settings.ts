@@ -1,10 +1,10 @@
-import { HubError } from "../../errors.js";
+import { HubError } from "../errors.js";
 import { parseBody, send } from "../http.js";
-import { modelCatalog, modelQueryAllowed } from "../../model-catalog.js";
+import { modelCatalog, modelQueryAllowed } from "../../adapters/model-catalog.js";
 import { ModelCatalogQuerySchema, NeedsYouQuerySchema } from "@wolfpack/protocol";
-import { DEFAULT_CURATOR_POLL_MS } from "../../curator.js";
-import { ollamaFromEnv } from "../../crawl-endpoints.js";
-import { buildHubSettings } from "../../settings.js";
+import { DEFAULT_CURATOR_POLL_MS } from "../../services/curator/curator.js";
+import { ollamaFromEnv } from "@wolfpack/kb-read/kb-match";
+import { buildHubSettings } from "../../services/settings/settings.js";
 import type { Handler } from "../router.js";
 
 export const SETTINGS_ROUTE_NAMES = ["hubModels", "hubNeedsYou", "hubGetPref", "hubPutPref", "hubSttToken", "hubSettings"] as const;

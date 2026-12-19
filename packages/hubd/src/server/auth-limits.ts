@@ -1,4 +1,4 @@
-import { HubError } from "../errors.js";
+import { HubError } from "./errors.js";
 
 export const PAIR_FAILS_PER_MIN = 10;
 const DEVICE_MUTATIONS_PER_MIN = 10;

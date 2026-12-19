@@ -26,7 +26,7 @@ const stubBridge = {
 };
 
 const entries = {
-	hubd: "packages/hubd/src/cli.ts",
+	hubd: "packages/hubd/src/cli/cli.ts",
 	workerd: "packages/workerd/src/bin/workerd.ts",
 	wolfd: "packages/harness/src/bin/wolfd.ts",
 };

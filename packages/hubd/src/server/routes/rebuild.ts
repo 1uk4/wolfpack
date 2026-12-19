@@ -1,5 +1,5 @@
 import { parseBody, readJson, send } from "../http.js";
-import { HubError } from "../../errors.js";
+import { HubError } from "../errors.js";
 import { writeActor } from "../actor.js";
 import { KbRetireRequestSchema, MaintenanceKbRetireBodySchema, MaintenanceRebuildBodySchema, RebuildApplyRequestSchema, RebuildFlagsSchema, RebuildPreviewRequestSchema, RebuildRestoreRequestSchema } from "@wolfpack/protocol";
 import type { Handler } from "../router.js";

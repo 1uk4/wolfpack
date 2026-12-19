@@ -1,12 +1,12 @@
 import { checkV1Body, parseBody, readJson, send } from "../http.js";
 import { KB_COMMIT_BODY_LIMIT, KbCommitListQuerySchema, KbCommitRequestSchema, KbDeleteRequestSchema, KbManifestDiffRequestSchema, KbMatchBodySchema, KbMoveRequestSchema, KbRestoreRequestSchema, KbRetireRequestSchema, KbSearchBodySchema, KbSectionRemoveRequestSchema, KbSettingsPatchSchema } from "@wolfpack/protocol";
 import { writeActor } from "../actor.js";
-import { HubError, v1Error } from "../../errors.js";
-import { matchKb, ollamaFromEnv } from "../../crawl-endpoints.js";
-import { searchKb } from "../../kb-search.js";
-import { listKbCommits } from "../../kb-commit-list.js";
+import { HubError, v1Error } from "../errors.js";
+import { matchKb, ollamaFromEnv } from "@wolfpack/kb-read/kb-match";
+import { searchKb } from "@wolfpack/kb-read/kb-search";
+import { listKbCommits } from "../../services/kb/kb-commit-list.js";
 import { listDomainDirs, readKbEntry } from "@wolfpack/kb/graph";
-import { kbUsageReport } from "../../kb-usage-report.js";
+import { kbUsageReport } from "../../services/kb/kb-usage-report.js";
 import type { Handler } from "../router.js";
 
 export const KB_ROUTE_NAMES = ["hubKbSettings", "hubKbSettingsPatch", "hubKbRetire", "hubKbMove", "hubKbDelete", "hubKbRestore", "hubKbHistory", "hubKbCurationPlan", "hubKbMatch", "hubKbSearch", "hubKbCommit", "hubKbRemoveSection", "hubKbCommitList", "hubKbChanges", "hubKbDomains", "hubKbDomain", "hubKbEntry", "hubKbManifest", "hubKbManifestDiff", "hubKbUsage"] as const;

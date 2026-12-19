@@ -6,10 +6,10 @@ export const KB_CURATOR_MAP: SystemMap = {
   title: "KB curator (hub)",
   summary: "The hub sweep places each inbox contribution in the section tree: embed, place, match and confirm the subject, produce the entry. Two flows: filing (each contribution) and tidying (a changed section is summarised, labelled and, if too large, split). Prompts are hub-side and not in the wolf catalog.",
   triggers: [
-    { id: "t-poll", kind: "schedule", label: "Every 60 s", description: "hub poll (default)", codeRef: "packages/hubd/src/curator.ts:68" },
-    { id: "t-section", kind: "event", label: "A section changes", description: "after an entry is written", codeRef: "packages/hubd/src/curator.ts:336" },
+    { id: "t-poll", kind: "schedule", label: "Every 60 s", description: "hub poll (default)", codeRef: "packages/hubd/src/services/curator/curator.ts:70" },
+    { id: "t-section", kind: "event", label: "A section changes", description: "after an entry is written", codeRef: "packages/hubd/src/services/curator/curator.ts:337" },
   ],
-  actors: [{ id: "hubd", kind: "hubd", label: "Hub curator", codeRef: "packages/hubd/src/curator.ts:336" }],
+  actors: [{ id: "hubd", kind: "hubd", label: "Hub curator", codeRef: "packages/hubd/src/services/curator/curator.ts:337" }],
   modelCalls: [
     { id: "section-pick", label: "Pick a section (fallback)", step: "classifyToSection", tier: "fast", promptSource: "hub", promptIds: ["sweep.section-pick"], codeRef: "packages/kb-curate/src/librarian/produce/oracles.ts:39" },
     { id: "match-subject", label: "Match subject", step: "matchSubject", tier: "fast", promptSource: "hub", promptIds: ["sweep.match-subject"], codeRef: "packages/kb-curate/src/librarian/produce/oracles.ts:77" },
@@ -24,7 +24,7 @@ export const KB_CURATOR_MAP: SystemMap = {
     { id: "place", label: "Place in the section tree", codeRef: "packages/kb-curate/src/librarian/tree/section-tree.ts:57" },
   ],
   stores: [
-    { id: "inbox", kind: "hub-inbox", label: "Hub inbox", codeRef: "packages/hubd/src/contributions.ts:126" },
+    { id: "inbox", kind: "hub-inbox", label: "Hub inbox", codeRef: "packages/hubd/src/services/contributions/contributions.ts:126" },
     { id: "kb", kind: "kb", label: "Knowledge base", codeRef: "packages/kb-curate/src/librarian/sweep/sweep.ts:69" },
   ],
   edges: [

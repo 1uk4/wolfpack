@@ -2,8 +2,8 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { createTokenStore, OWNER, type TokenRecord } from "../auth.js";
-import { tokensFile } from "../layout.js";
+import { createTokenStore, OWNER, type TokenRecord } from "../services/auth/auth.js";
+import { tokensFile } from "../ports/layout.js";
 import type { HubServer } from "../server.js";
 import { packSeeder } from "./pack-seed.js";
 

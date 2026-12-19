@@ -1,12 +1,12 @@
-import { HubError, requestForbidden } from "../../errors.js";
+import { HubError, requestForbidden } from "../errors.js";
 import { writeActor } from "../actor.js";
 import { send, parseBody } from "../http.js";
-import { graduateItem } from "../../work-writes.js";
+import { graduateItem } from "../../services/work/work-writes.js";
 import { WORK_ID } from "@wolfpack/work";
-import { gateAssignee, gateRole } from "../../work-write-gate.js";
+import { gateAssignee, gateRole } from "../../services/work/work-write-gate.js";
 import { loadWorkState } from "@wolfpack/kb/client";
 import { DEFAULT_WORKSPACE_SHAPE, GraduationConfirmBodySchema, GraduationPreviewBodySchema, type GraduationResult, DirectGraduateBodySchema } from "@wolfpack/protocol";
-import { readWorkspaceShape } from "../../workspace-shapes.js";
+import { readWorkspaceShape } from "../../services/workspaces/workspace-shapes.js";
 import type { Handler } from "../router.js";
 
 export const GRADUATION_ROUTE_NAMES = ["hubGraduateWork", "hubPreviewGraduation", "hubGraduationStatus", "hubGraduationObservations", "hubConfirmGraduation", "hubGraduateWorkNow", "hubGraduateDirect"] as const;

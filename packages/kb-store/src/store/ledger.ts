@@ -193,7 +193,7 @@ async function readLedgerOnce(file: string): Promise<KbEvent[]> {
 /**
  * Drop the cached events for this ledger so the next read parses the file from byte 0, and make any read already in
  * flight skip publishing its result to the cache. Call it after anything that rewrites the ledger in place. The one such
- * writer is the kb-commits rollback (rollbackLedger in packages/hubd/src/kb-commits.ts, which truncates the file): it
+ * writer is the kb-commits rollback (rollbackLedger in packages/hubd/src/services/kb/kb-commits.ts, which truncates the file): it
  * keeps the inode, and a later append can grow the file past the cached offset with different bytes, which the
  * size/mtime/tail probe catches only probabilistically. It runs in the hubd process, so invalidating here is exact.
  * Appends (appendLedger) never change the inode and need nothing; writeDurable (tmp + rename in kb-commits.ts) gives a

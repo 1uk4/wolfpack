@@ -18,7 +18,7 @@ export interface EntrySpec {
   beside: string;
   /** Absolute installed paths, tried in order. */
   installed: string[];
-  /** Repo layout path relative to the monorepo packages dir (an ancestor of here), e.g. "hubd/dist/cli.js". */
+  /** Repo layout path relative to the monorepo packages dir (an ancestor of here), e.g. "hubd/dist/cli/cli.js". */
   repo: string;
 }
 

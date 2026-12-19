@@ -1,9 +1,9 @@
-import { HubError } from "../../errors.js";
+import { HubError } from "../errors.js";
 import { writeActor } from "../actor.js";
 import { V1_BY_KEY, WORK_BODY_LIMIT, parseBody, readJson, send } from "../http.js";
-import { ContributionError, readJsonObject, storeContribution } from "../../contributions.js";
+import { ContributionError, readJsonObject, storeContribution } from "../../services/contributions/contributions.js";
 import { ContributionCheckBodySchema, ContributionReceiptsQuerySchema } from "@wolfpack/protocol";
-import { curatedTopics, receiptsPage, unchangedItems } from "../../crawl-endpoints.js";
+import { curatedTopics, receiptsPage, unchangedItems } from "../../services/kb/crawl-endpoints.js";
 import type { Handler } from "../router.js";
 
 export const CONTRIBUTIONS_ROUTE_NAMES = ["submitContribution", "hubContributionReceipts", "hubContributions", "hubContributionCheck"] as const;

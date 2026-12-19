@@ -35,17 +35,17 @@ as() { runuser -u "$1" -- env "${@:2}"; }
 rss() { awk '/VmRSS/{r=$2} /VmHWM/{h=$2} END{printf "%d %d", r/1024, h/1024}' "/proc/$1/status"; }  # MiB: current peak
 pidof_cmd() { pgrep -u "$1" -f "$2" | head -1; }  # -u: skip the root-owned runuser wrapper
 wait_for() { for _ in $(seq 1 60); do eval "$1" >/dev/null 2>&1 && return 0; sleep 1; done; echo "timeout waiting: $1" >&2; return 1; }
-cleanup() { pkill -TERM -f "bin/workerd.js" 2>/dev/null || true; pkill -TERM -f "hubd/dist/cli.js" 2>/dev/null || true; }
+cleanup() { pkill -TERM -f "bin/workerd.js" 2>/dev/null || true; pkill -TERM -f "hubd/dist/cli/cli.js" 2>/dev/null || true; }
 trap cleanup EXIT
 
 # A container restart reuses low PIDs, so the pid recorded in a kill -9 survivor's lock can name a live unrelated process; on a real host a reboot gives
 # fresh PIDs and the lock dir is stale-checked the same way. Clear it like a reboot would. (Finding for H5: lock liveness is by pid only.)
 [ -z "${TRACER_DURABLE:-}" ] || find "$D" /home/wolf-hal2 -name '*.lock' -path '*run*' -delete 2>/dev/null || true
 echo "== start hubd (user hubd)"
-as hubd HOME=/home/hubd node $APP/packages/hubd/dist/cli.js serve --data-dir "$HUBD_DATA" --port $HUB_PORT --host 127.0.0.1 >"$D/log/hubd.log" 2>&1 &
+as hubd HOME=/home/hubd node $APP/packages/hubd/dist/cli/cli.js serve --data-dir "$HUBD_DATA" --port $HUB_PORT --host 127.0.0.1 >"$D/log/hubd.log" 2>&1 &
 wait_for "grep -q 'hubd listening' $D/log/hubd.log" || { cat $D/log/hubd.log >&2; exit 1; }
 
-code() { as hubd HOME=/home/hubd node $APP/packages/hubd/dist/cli.js pair --data-dir "$HUBD_DATA" "$@" | sed -n 's/^pairing code: //p'; }
+code() { as hubd HOME=/home/hubd node $APP/packages/hubd/dist/cli/cli.js pair --data-dir "$HUBD_DATA" "$@" | sed -n 's/^pairing code: //p'; }
 CCODE=$(code --kind console --owner)
 CTOKEN=$(curl -fsS -H 'Content-Type: application/json' -d "{\"code\":\"$CCODE\",\"label\":\"tracer-console\"}" $HUB/v1/pair | node -p 'JSON.parse(require("fs").readFileSync(0,"utf8")).token')
 auth=(-H "Authorization: Bearer $CTOKEN" -H 'Content-Type: application/json')
@@ -136,7 +136,7 @@ if [ -n "${TRACER_DURABLE:-}" ]; then
   [ $RC -eq 0 ] && echo "DURABILITY PASS: the interrupted turn completed after kill -9 + container restart" || { echo "DURABILITY FAIL rc=$RC"; tail -n 20 $D/log/workerd.log; }
   exit $RC
 fi
-HUBD_PID=$(pidof_cmd hubd "hubd/dist/cli.js serve"); WORKERD_PID=$(pidof_cmd wolf-hal2 "bin/workerd.js --wolves"); WOLFD_PID=$(pidof_cmd wolf-hal2 "$WOLFD_PAT")
+HUBD_PID=$(pidof_cmd hubd "hubd/dist/cli/cli.js serve"); WORKERD_PID=$(pidof_cmd wolf-hal2 "bin/workerd.js --wolves"); WOLFD_PID=$(pidof_cmd wolf-hal2 "$WOLFD_PAT")
 echo "pids: hubd=$HUBD_PID workerd=$WORKERD_PID wolfd=$WOLFD_PID"
 echo "wolfd runs as: $(ps -o user= -p "$WOLFD_PID")  workerd runs as: $(ps -o user= -p "$WORKERD_PID")"
 sleep 3

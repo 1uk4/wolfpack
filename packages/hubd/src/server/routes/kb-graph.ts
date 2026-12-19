@@ -1,12 +1,12 @@
 import { buildKbGraph, type KbWorkSource } from "@wolfpack/kb/graph";
 import { buildGraph } from "@wolfpack/protocol/graph";
-import { createGraphCache, graphKbEntries, loadGraphWorkItems, DEFAULT_GRAPH_MAX_ENTRIES } from "../../graph-snapshot.js";
-import { loadMergedWorkStateAsync, queryWorkItems } from "../../work-reads.js";
-import { declaredWorkspaces } from "../../pack-file.js";
-import { storedAdapterKindSync } from "../../workspace-shapes.js";
-import type { AuthIdentity } from "../../auth.js";
+import { createGraphCache, graphKbEntries, loadGraphWorkItems, DEFAULT_GRAPH_MAX_ENTRIES } from "../../services/graph/graph-snapshot.js";
+import { loadMergedWorkStateAsync, queryWorkItems } from "../../services/work/work-reads.js";
+import { declaredWorkspaces } from "../../ports/pack-file.js";
+import { storedAdapterKindSync } from "../../services/workspaces/workspace-shapes.js";
+import type { AuthIdentity } from "../../services/auth/auth.js";
 import type { HubCtx } from "../context.js";
-import { HubError } from "../../errors.js";
+import { HubError } from "../errors.js";
 import { UnknownDomainError, listDomainDirs } from "@wolfpack/kb/graph";
 import { parseBody, send } from "../http.js";
 import { GraphPositionsBodySchema } from "@wolfpack/protocol";

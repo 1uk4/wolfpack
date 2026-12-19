@@ -189,7 +189,7 @@ function normalizeAnswers(a) {
 	return { apiKey, wolfId, wolfName, domains };
 }
 
-/** Mirrors hubd's assertValidDomainName (packages/hubd/src/registry.ts): the names hubd's seed accepts. */
+/** Mirrors hubd's assertValidDomainName (packages/hubd/src/services/registry/registry.ts): the names hubd's seed accepts. */
 const HUBD_DOMAIN_NAME = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
 const HUBD_RESERVED = new Set(["_unclassified", "entries", "registry", "domains"]);
 

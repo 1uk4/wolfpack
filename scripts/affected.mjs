@@ -91,7 +91,7 @@ export function computeAffected(changed, workspaces, scriptsDist = []) {
   const dirs = (f) => packages.map((n) => byName.get(n)).filter(f).map((w) => w.dir);
   // console tests import @wolfpack/* deps from dist, so build them too (tsc --build follows their references)
   const consoleTests = hit.has("@wolfpack/console");
-  // ...plus packages imported from dist by relative path (e.g. packages/harness/dist/wolfd/scripted-model.js), derived by scanning console sources
+  // ...plus packages imported from dist by relative path (e.g. packages/harness/dist/wolfd/testing/scripted-model.js), derived by scanning console sources
   const con = byName.get("@wolfpack/console");
   const consoleDeps = !all && consoleTests ? [...(con?.deps ?? []).map((n) => byName.get(n)?.dir), ...(con?.distImports ?? [])].filter((d) => workspaces.some((w) => w.dir === d && w.inTsRoot)) : [];
   const scriptsTests = has(/^scripts\/[^/]*\.test\.ts$|^scripts\/(runtime-update|dev-stack-extensions)\./);
@@ -112,6 +112,8 @@ export function computeAffected(changed, workspaces, scriptsDist = []) {
     extensionsTests: has(/^extensions\//) || packages.includes("@wolfpack/harness") || packages.includes("@wolfpack/memory"),
     scriptsTests,
     consoleTests,
+    /** PR-into-home-branch gate: the runtime packages, extensions and the tracer, whose breakage only the slow project or the stub tracer catches */
+    runtime: ["@wolfpack/harness", "@wolfpack/hubd", "@wolfpack/workerd", "@wolfpack/kb", "@wolfpack/kb-core", "@wolfpack/kb-read", "@wolfpack/memory"].some((p) => hit.has(p)) || has(/^extensions\//) || has(/^infra\/tracer\//),
     tracer: tracerPk.some((p) => hit.has(p)) || has(/^infra\/tracer\//),
     /** the app supervisor test runs real hubd/workerd/wolfd bundles (apps/desktop/electron); it needs the runtime build step */
     desktopTests: has(/^apps\/desktop\//) || tracerPk.some((p) => hit.has(p)) || hit.has("@wolfpack/memory") || hit.has("@wolfpack/protocol"),

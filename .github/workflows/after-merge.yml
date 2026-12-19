@@ -1,6 +1,7 @@
 # AFTER-MERGE CI: the slow work that is not in the PR gate (ci.yml).
 #   push to wolf/1uk4      affected only: `vitest --project slow`, tracer, console-smoke, release-smoke when their paths are affected. Also saves the setup caches the PR gate restores.
 #   push to stable, nightly, manual   everything (empty affected base), plus the eval job.
+#   PR into wolf/1uk4   called from ci.yml with scope=runtime: only slow and tracer, only when harness, hubd, workerd, kb*, memory, extensions or the private tracer are affected.
 #   PR into stable   called from ci.yml (workflow_call, base_ref == stable), so the required check `ci` enforces it. No pull_request trigger here: it would run twice.
 # Failure of a push/nightly run opens or comments on ONE issue labelled `ci-after-merge`; the next green run closes it.
 name: after-merge
@@ -8,6 +9,10 @@ on:
   push:
     branches: [wolf/1uk4, stable]
   workflow_call:
+    inputs:
+      scope:
+        type: string
+        default: ''   # 'runtime' (PR into wolf/1uk4): only slow + tracer, and only when runtime packages, extensions or the tracer are affected
   schedule:
     - cron: '0 3 * * *'
   workflow_dispatch:
@@ -35,6 +40,8 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - uses: ./.github/actions/affected
+        with:
+          scope: ${{ inputs.scope }}
       - id: setup
         if: env.ANY == 'true'
         uses: ./.github/actions/setup
@@ -73,6 +80,7 @@ jobs:
           if [ -n "${F[0]:-}" ]; then pnpm exec vitest run --project slow --passWithNoTests --shard "$SHARD" "${F[@]}"; else echo "no vitest paths affected"; fi
 
   console-smoke:
+    if: inputs.scope != 'runtime'
     # 390px headless smoke (apps/console/scripts/smoke-390.mjs): static-shell build served with no hub, each main hash route checked for overflow and page errors
     runs-on: ubuntu-24.04
     timeout-minutes: 6
@@ -106,6 +114,8 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - uses: ./.github/actions/affected
+        with:
+          scope: ${{ inputs.scope }}
       - name: stub tracer (hubd + workerd + stub wolfd, no secrets)
         if: env.TRACER == 'true' && hashFiles('infra/tracer/run-tracer.sh') != ''
         run: infra/tracer/run-tracer.sh
@@ -119,6 +129,7 @@ jobs:
           if-no-files-found: ignore
 
   release-smoke:
+    if: inputs.scope != 'runtime'
     runs-on: ubuntu-24.04
     timeout-minutes: 7
     steps:
@@ -141,7 +152,7 @@ jobs:
 
   eval:
     # slow evals (KB tree-rules, llm-split): full runs only (stable PR/push, nightly, manual); skipped (counts as passing) after a wolf/1uk4 push
-    if: github.base_ref == 'stable' || github.ref == 'refs/heads/stable' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: inputs.scope != 'runtime' && (github.base_ref == 'stable' || github.ref == 'refs/heads/stable' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
     timeout-minutes: 4
     concurrency:

@@ -31,8 +31,9 @@ describe("public export file list", () => {
 });
 
 describe("this repo's public export", () => {
-	// The single exemption: ci.yml guards its private tracer step with hashFiles(...), so the step is skipped when the path is absent.
-	const allowed = new Set([".github/workflows/ci.yml"]);
+	// The exemptions: workflows that guard their private steps with hashFiles(...), so a step is skipped when the path is absent.
+	// ci.yml (the privacy denylist) and after-merge.yml (the tracer step, which moved there from ci.yml).
+	const allowed = new Set([".github/workflows/ci.yml", ".github/workflows/after-merge.yml"]);
 
 	it("has no surviving file that mentions an excluded path", () => {
 		const patterns: string[] = parseExcludeList(readFileSync(join(repo, "public-export.exclude"), "utf8"));

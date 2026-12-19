@@ -376,6 +376,19 @@ describe("merge on ship", () => {
     expect(existsSync(rec.workspace.path)).toBe(false);
   });
 
+  it("a Work lookup that fails at boot is retried while wolfd runs, with no restart", async () => {
+    const { w, feature, rec, featureWs } = await withChild("EDIT a.txt one");
+    await w.stop();
+    items.get(TASK)!.stage = "shipped";
+    failGets = true;
+    await start();
+    await new Promise((r) => setTimeout(r, 300));
+    expect(existsSync(rec.workspace.path)).toBe(true);
+    failGets = false; // the hub answers again
+    await parentSaid(tw!, feature, `Merged ${rec.workspace.branch} into ${featureWs.branch} (1 commit)`);
+    expect(existsSync(rec.workspace.path)).toBe(false);
+  });
+
   it("recover merges a child whose task shipped while wolfd was down, once", async () => {
     const { w, feature, rec, featureWs } = await withChild("EDIT a.txt one");
     await w.stop();

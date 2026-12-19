@@ -306,7 +306,7 @@ export const LlmOpinion = z.object({
    *  non-slug values are stripped (coerceFacets) rather than failing the parse,
    *  so a bad facet never strands the entry. */
   facets: z
-    .preprocess(coerceFacets, z.record(z.enum(FACET_KEYS), Slug))
+    .preprocess(coerceFacets, z.partialRecord(z.enum(FACET_KEYS), Slug))
     .default({}),
   /** Open structured attributes from the source that are NOT classification
    *  axes (host, region, test-count, …). Keys normalized, values stringified,
@@ -394,7 +394,7 @@ const EntryObject = z.object({
   detail: z.string(),
   context: z.string().optional(),
   confidence: Confidence,
-  facets: z.record(z.enum(FACET_KEYS), Slug),
+  facets: z.partialRecord(z.enum(FACET_KEYS), Slug),
   properties: z.record(z.string(), z.string()).default({}),
   // structure (derived)
   relations: z.array(Relation),

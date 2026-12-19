@@ -68,12 +68,12 @@ export const DEFAULT_CONSOLIDATION = { threshold: 20000, poolTarget: 10000, trig
 
 const TierOverride = z
   .object({ model: z.string().min(1).optional(), thinking: z.string().min(1).optional() })
-  .passthrough();
+  .loose();
 
 /** One tier of the wolf.yaml `models:` block: pi provider id, model id, thinking level. */
 const ModelTierSetting = z
   .object({ provider: z.string().min(1).optional(), model: z.string().min(1).optional(), thinking: z.string().min(1).optional() })
-  .passthrough();
+  .loose();
 
 export const WolfFileSchema = z.object({
   id: z.string().min(1).optional(),
@@ -81,11 +81,11 @@ export const WolfFileSchema = z.object({
   /** The workspaces (KB domains) the wolf reads. */
   workspaces: z.array(z.string().min(1)).optional(),
   /** The git worktree block (`root`, `autosquash`), read by wolfd's readWorkspacesConfig and ignored here. */
-  worktree: z.record(z.unknown()).optional(),
+  worktree: z.record(z.string(), z.unknown()).optional(),
   tools: z.array(z.string().min(1)).default([...DEFAULT_TOOLS]),
   tiers: z
     .object({ main: TierOverride.optional(), smart: TierOverride.optional(), fast: TierOverride.optional() })
-    .passthrough()
+    .loose()
     .optional(),
   models: z
     .object({
@@ -95,7 +95,7 @@ export const WolfFileSchema = z.object({
       /** Glob patterns (`*`, `?`) of model ids this wolf must not use, e.g. `claude-fable-*`. The Settings save refuses a matching model. */
       deny: z.array(z.string().min(1)).optional(),
     })
-    .passthrough()
+    .loose()
     .optional(),
   /** The wolf's one main color: a THREAD_COLOR_KEYS key (validated by the settings store on write). Unset = automatic. */
   color: z.string().min(1).optional(),
@@ -109,12 +109,12 @@ export const WolfFileSchema = z.object({
       socket: z.string().min(1).optional(),
       port: z.number().int().min(1).max(65535).optional(),
     })
-    .passthrough()
-    .default({}),
-  subagents: z.object({ maxRunning: z.number().int().min(1).optional() }).passthrough().optional(),
-  sandbox: z.union([z.boolean(), z.object({ root: z.string().min(1) }).passthrough()]).optional(),
+    .loose()
+    .prefault({}),
+  subagents: z.object({ maxRunning: z.number().int().min(1).optional() }).loose().optional(),
+  sandbox: z.union([z.boolean(), z.object({ root: z.string().min(1) }).loose()]).optional(),
   identity: z.string().min(1).optional(),
-  prompts: z.object({ structuredOutput: z.union([z.string(), z.literal(false)]).optional() }).passthrough().optional(),
+  prompts: z.object({ structuredOutput: z.union([z.string(), z.literal(false)]).optional() }).loose().optional(),
   compaction: z
     .object({
       startAt: z.number().int().positive().optional(),
@@ -122,7 +122,7 @@ export const WolfFileSchema = z.object({
       keepRecentTokens: z.number().int().nonnegative().optional(),
       enabled: z.boolean().optional(),
     })
-    .passthrough()
+    .loose()
     .optional(),
   memory: z
     .object({
@@ -135,11 +135,11 @@ export const WolfFileSchema = z.object({
       /** F9a: the observer hook runs (default true). */
       observe: z.boolean().optional(),
       /** F9a: `record.mode` is the settings-surface name of `workLog`; when both are set, `record.mode` wins. */
-      record: z.object({ mode: z.enum(["append", "fold"]).optional() }).passthrough().optional(),
+      record: z.object({ mode: z.enum(["append", "fold"]).optional() }).loose().optional(),
       /** F9a: `auto` is stored and shown; the daily promote pass is not controlled by it (ADR 0020). */
-      promote: z.object({ auto: z.boolean().optional() }).passthrough().optional(),
+      promote: z.object({ auto: z.boolean().optional() }).loose().optional(),
       /** F9a: stored only; nothing reads it until the extract pass exists. */
-      extract: z.object({ onThreadEnd: z.boolean().optional() }).passthrough().optional(),
+      extract: z.object({ onThreadEnd: z.boolean().optional() }).loose().optional(),
       defaultDomain: z.string().min(1).optional(),
       /** The model the wolf's memory engine steps (observe, consolidate, ...) use, in place of the smart and fast tiers' models. */
       model: z.string().min(1).optional(),
@@ -153,11 +153,11 @@ export const WolfFileSchema = z.object({
           trigger: z.enum(["threshold", "timer", "hybrid", "manual"]).optional(),
           interval: z.string().regex(/^\d+(s|m|h|d)$/, 'expected a duration like "30m", "4h", "1d"').optional(),
         })
-        .passthrough()
-        .default({}),
+        .loose()
+        .prefault({}),
     })
-    .passthrough()
-    .default({}),
+    .loose()
+    .prefault({}),
 });
 
 /** Keys the v2 file schema knows; anything else is ignored with a warning. */

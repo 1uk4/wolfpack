@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { extractJSON } from "./json-extract.js";
+import { z } from "zod";
+import { describeSchema, extractJSON } from "./json-extract.js";
 
 describe("extractJSON", () => {
   it("parses pure JSON", () => {
@@ -67,5 +68,28 @@ describe("extractJSON", () => {
     expect(extractJSON(fenced)).toEqual({
       body: "{opening brace in string}",
     });
+  });
+});
+
+describe("describeSchema", () => {
+  it("describes object fields, enums, optionals and defaults", () => {
+    const schema = z.object({
+      name: z.string(),
+      n: z.number().describe("a count"),
+      kind: z.enum(["a", "b"]),
+      tags: z.array(z.string()).optional(),
+      flag: z.boolean().default(true),
+    });
+    expect(JSON.parse(describeSchema(schema))).toEqual({
+      name: "string",
+      n: "a count",
+      kind: 'enum: ["a","b"]',
+      tags: "(optional) array of string",
+      flag: "boolean (default: true)",
+    });
+  });
+
+  it("falls back to the generic text for a non-object schema", () => {
+    expect(describeSchema(z.string())).toContain("structured JSON object");
   });
 });

@@ -2,7 +2,6 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { WolfConfig } from "@wolfpack/engine";
 import { renderContribution } from "@wolfpack/kb-store/client";
 import { contentHash } from "@wolfpack/kb-store/shared";
 import { BACKOFF_CAP_MS, HubHttpError, feedInboxToHub, hubKbFromEnv, newFeedState, classify } from "./hub-kb.js";
@@ -14,7 +13,7 @@ const tmp = () => {
   return d;
 };
 afterEach(() => dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true })));
-const cfg = { file: "/home/wolf-my-host-2/wolf.yaml", identity: { name: "my-host-2", domains: ["x"] } } as unknown as WolfConfig;
+const cfg = { file: "/home/wolf-my-host-2/wolf.yaml", identity: { name: "my-host-2", domains: ["x"] } } ;
 
 describe("hubKbFromEnv", () => {
   it("is off unless WOLFPACK_HUB_KB=1 (Syncthing wolves unchanged)", () => {

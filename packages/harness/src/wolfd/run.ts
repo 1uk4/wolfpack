@@ -61,7 +61,8 @@ import { patchProcessEnv, startSandbox, type RunningSandbox, type StartWorkServe
 import { hub } from "./adapters/hub.js";
 import { wolfToken } from "@wolfpack/client/node";
 import { ActivityPublisher } from "./activity-publisher.js";
-import { hubKbFromEnv, startHubKb, type RunningHubKb } from "./hub-kb.js";
+import { kb } from "./adapters/kb.js";
+import type { RunningHubKb } from "./ports/kb.js";
 import { prepareSocketPath } from "./socket.js";
 import { usage } from "./adapters/usage.js";
 import type { PriceTable, UsageBackfillSource, UsageIngestCall } from "./ports/usage.js";
@@ -164,7 +165,7 @@ export async function startWolf(opts: StartWolfOptions): Promise<RunningWolf> {
   // The den env always comes from the config: a sandbox's redirect, else the wolf's own den. An inherited WOLF_DEN
   // (a stale launcher env) must never win: engine usage logs and memory pools read it.
   // Hub-backed KB (opt-in WOLFPACK_HUB_KB=1, VPS wolves): KB_BASE = the hub-synced mirror in the wolf's home, KB_OPS = its local inbox root.
-  const hubKb = hubKbFromEnv(config, env);
+  const hubKb = kb().hubKbFromEnv(config, env);
   const denEnv: Record<string, string> = {
     ...(sandbox ? sandbox.env : {}),
     ...(hubKb ? { KB_BASE: env.KB_BASE || hubKb.mirrorDir, KB_OPS: env.KB_OPS || hubKb.kbOps } : {}),
@@ -179,7 +180,7 @@ export async function startWolf(opts: StartWolfOptions): Promise<RunningWolf> {
     if (!hubKb) return running;
     let hub: RunningHubKb;
     try {
-      hub = startHubKb(hubKb, config, env, log);
+      hub = kb().startHubKb(hubKb, config, env, log);
     } catch (e) {
       await running.close().catch(() => {});
       throw e;

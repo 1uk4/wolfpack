@@ -82,7 +82,8 @@ import {
   writeFocusOfConversation,
 } from "./conversation-binding.js";
 import { WolfId as WolfIdSchema } from "@wolfpack/kb-core";
-import { hubTargetFromEnv, redactUrl } from "@wolfpack/memory";
+import { redactUrl } from "@wolfpack/kb-core/redact";
+import { hubTargetFromEnv } from "@wolfpack/memory";
 import { V1ClientError } from "@wolfpack/client";
 import { routeField } from "./tool-schema.js";
 import { WorkClient, WorkQueuedError, WorkRefusedError, handoffText, overrideNote, GRADUATION_TIMEOUT_MS, WORK_TIMEOUT_MS, shipAndRollup } from "./work-client.js";

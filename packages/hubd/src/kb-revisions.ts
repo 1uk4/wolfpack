@@ -33,7 +33,7 @@ import { buildManifest, diffManifests, planPrune } from "./kb-revisions-pure.js"
 const DOMAIN = /^[a-z0-9][a-z0-9-]*$/;
 const TMP_RE = /\.tmp-\d+-[0-9a-f]{8}$/;
 
-interface Row {
+export interface RevisionRow {
   rev: number;
   ts: number;
   path: string;
@@ -51,7 +51,7 @@ interface Dom {
   epoch: string;
   rev: number;
   floor: number;
-  rows: Row[];
+  rows: RevisionRow[];
   files: Map<string, string>;
   stat: Map<string, Stat>;
 }
@@ -73,7 +73,7 @@ const utf8 = (buf: Buffer): string | undefined => {
   const t = buf.toString("utf8");
   return Buffer.from(t, "utf8").equals(buf) ? t : undefined;
 };
-const rowLine = (r: Row) => JSON.stringify(r) + "\n";
+const rowLine = (r: RevisionRow) => JSON.stringify(r) + "\n";
 
 export function createKbRevisions(opts: KbRevisionsOptions) {
   const now = opts.now ?? Date.now;
@@ -153,7 +153,7 @@ export function createKbRevisions(opts: KbRevisionsOptions) {
   }
 
   // ------------------------------------------------------------- persistence
-  function appendRows(d: string, rows: Row[]): void {
+  function appendRows(d: string, rows: RevisionRow[]): void {
     if (rows.length === 0) return;
     const f = join(dirOf(d), "changes.jsonl");
     const fresh = !existsSync(f);
@@ -174,7 +174,7 @@ export function createKbRevisions(opts: KbRevisionsOptions) {
   }
   const writeManifest = (d: string, s: Dom) => writeDurable(join(dirOf(d), "manifest.json"), JSON.stringify({ v: 1, rev: s.rev, files: Object.fromEntries(s.files) }));
   const writeState = (d: string, s: Dom) => writeDurable(join(dirOf(d), "state.json"), JSON.stringify({ v: 1, epoch: s.epoch, rev: s.rev, floor: s.floor }));
-  const rewriteRows = (d: string, rows: Row[]) => writeDurable(join(dirOf(d), "changes.jsonl"), rows.map(rowLine).join(""));
+  const rewriteRows = (d: string, rows: RevisionRow[]) => writeDurable(join(dirOf(d), "changes.jsonl"), rows.map(rowLine).join(""));
 
   function loadDomain(d: string): Dom {
     const dir = dirOf(d);
@@ -184,7 +184,7 @@ export function createKbRevisions(opts: KbRevisionsOptions) {
     } catch {
       state = undefined;
     }
-    const rows: Row[] = [];
+    const rows: RevisionRow[] = [];
     let torn = false;
     let middleBad = false;
     try {
@@ -193,7 +193,7 @@ export function createKbRevisions(opts: KbRevisionsOptions) {
       if (endsClean) lines.pop();
       lines.forEach((ln, i) => {
         try {
-          const r = JSON.parse(ln) as Row;
+          const r = JSON.parse(ln) as RevisionRow;
           if (typeof r.rev !== "number" || typeof r.path !== "string" || !["create", "update", "delete"].includes(r.op)) throw new Error("shape");
           rows.push(r);
         } catch {
@@ -294,7 +294,7 @@ export function createKbRevisions(opts: KbRevisionsOptions) {
   /** Apply path->hash|null changes to the domain, one revision each. Queue-only. */
   function apply(d: string, changes: { path: string; hash: string | null }[], stats?: Map<string, Stat>): number {
     const s = dom(d);
-    const rows: Row[] = [];
+    const rows: RevisionRow[] = [];
     const ts = now();
     const first = s.rev + 1;
     for (const c of changes) {
@@ -477,7 +477,7 @@ export function createKbRevisions(opts: KbRevisionsOptions) {
     if (epoch !== undefined && epoch !== s.epoch) return reset("epoch_mismatch");
     if (since > s.rev) return reset("ahead_of_hub");
     if (since < s.floor) return reset("below_floor");
-    const last = new Map<string, Row>();
+    const last = new Map<string, RevisionRow>();
     for (let i = s.rows.length - 1; i >= 0 && s.rows[i].rev > since; i--) if (!last.has(s.rows[i].path)) last.set(s.rows[i].path, s.rows[i]);
     const items = [...last.values()].sort((a, b) => a.rev - b.rev);
     const files: KbSyncFile[] = [];
@@ -561,8 +561,8 @@ export function createKbRevisions(opts: KbRevisionsOptions) {
   }
 
   /** The recorded batches of a domain, oldest first (rows that share `c` are one batch). */
-  function commits(d: string): { c: number; ts: number; rows: Row[] }[] {
-    const out: { c: number; ts: number; rows: Row[] }[] = [];
+  function commits(d: string): { c: number; ts: number; rows: RevisionRow[] }[] {
+    const out: { c: number; ts: number; rows: RevisionRow[] }[] = [];
     for (const r of need(d).rows) {
       const c = r.c ?? r.rev;
       const last = out[out.length - 1];

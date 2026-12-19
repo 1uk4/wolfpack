@@ -443,8 +443,9 @@ export function createKbRevisions(opts: KbRevisionsOptions) {
 
   function prune(): void {
     lastPrune = now();
+    const at = now(); // one cutoff for every domain, as before
     for (const [d, s] of doms) {
-      const { drop, floor } = planPrune(s.rows, retention, now());
+      const { drop, floor } = planPrune(s.rows, retention, at);
       if (floor === undefined) continue;
       try {
         s.floor = Math.max(s.floor, floor);

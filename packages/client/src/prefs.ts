@@ -4,7 +4,7 @@
 import { V1ClientError } from "./v1/errors.js";
 import type { V1Api } from "./v1/client.js";
 
-/** The hub's per-key cap (packages/hubd/src/prefs.ts MAX_PREF_BYTES), in serialized UTF-8 bytes. */
+/** The hub's per-key cap (packages/hubd/src/services/settings/prefs.ts MAX_PREF_BYTES), in serialized UTF-8 bytes. */
 export const MAX_PREF_BYTES = 32 * 1024;
 
 export interface CachedPref { value: unknown; /** ISO time the hub last confirmed this value. */ asOf: string }

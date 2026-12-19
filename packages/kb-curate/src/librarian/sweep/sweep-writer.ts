@@ -1,7 +1,7 @@
 /**
  * SweepWriter — the sweep's write hook. Every write the sweep makes (entry, ledger, section tree, index/digest/registry
  * renders, receipts, the processed move, the git commit) goes through one of these methods. The default is today's
- * direct-to-disk code, so a wolf-side or CLI sweep behaves exactly as before. hubd passes its own (packages/hubd/src/curator.ts)
+ * direct-to-disk code, so a wolf-side or CLI sweep behaves exactly as before. hubd passes its own (packages/hubd/src/services/curator/curator.ts)
  * to route the KB files through the KB commit path. A method may return a promise; the sweep awaits it.
  *
  * A thrown error from a method is an item error like any other: the contribution stays in its lane (no receipt, no move) and

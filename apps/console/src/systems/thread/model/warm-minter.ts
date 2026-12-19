@@ -2,7 +2,7 @@
 
 /**
  * A token is reused for 90 s before it is minted again. The hub reuses a minted token for up to 150 s (TOKEN_REUSE_MS in
- * packages/hubd/src/stt.ts) and the Deepgram token lives 300 s, so the worst case age is 240 s, under the lifetime.
+ * packages/hubd/src/adapters/stt.ts) and the Deepgram token lives 300 s, so the worst case age is 240 s, under the lifetime.
  */
 export const WARM_TOKEN_TTL_MS = 90_000;
 

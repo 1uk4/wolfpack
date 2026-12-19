@@ -10,11 +10,11 @@ export const MEMORY_MAP: SystemMap = {
     { id: "t-turn", kind: "event", label: "A turn ends", description: "any thread", codeRef: "packages/memory/src/observer/observe.ts:33", row: 0 },
     { id: "t-consolidate", kind: "schedule", label: "Every 4h or 20k tokens", description: "Every 4 hours or 20k tokens, whichever comes first (you can change this per wolf)", codeRef: "packages/engine/src/wolfconfig/schema.ts:67", row: 1 },
     { id: "t-promote", kind: "event", label: "Topic ready to promote", description: "changed, not in the KB", codeRef: "packages/memory/src/consolidation/promote-run.ts:52", row: 2 },
-    { id: "t-poll", kind: "schedule", label: "Every 60 s", description: "hub poll", codeRef: "packages/hubd/src/curator.ts:70", row: 3 },
+    { id: "t-poll", kind: "schedule", label: "Every 60 s", description: "hub poll", codeRef: "packages/hubd/src/services/curator/curator.ts:70", row: 3 },
   ],
   actors: [
     { id: "wolf", kind: "wolf", label: "wolfd memory extension", codeRef: "packages/memory/src/observer/observe.ts:33", row: 0 },
-    { id: "hubd", kind: "hubd", label: "Hub curator", codeRef: "packages/hubd/src/curator.ts:337", row: 3 },
+    { id: "hubd", kind: "hubd", label: "Hub curator", codeRef: "packages/hubd/src/services/curator/curator.ts:337", row: 3 },
   ],
   modelCalls: [
     { id: "observe", label: "Observe a turn", step: "classify", tier: "fast", promptIds: ["pipeline.observer", "pipeline.observer-user"], row: 0, codeRef: "packages/memory/src/observer/observe.ts:50" },
@@ -28,7 +28,7 @@ export const MEMORY_MAP: SystemMap = {
   stores: [
     { id: "pool", kind: "pool", label: "Observation pool", row: 0, codeRef: "packages/memory/src/consolidation/pool.ts:36" },
     { id: "den", kind: "den", label: "Den topics", row: 1, codeRef: "packages/memory/src/consolidation/consolidation.ts:256" },
-    { id: "inbox", kind: "hub-inbox", label: "Hub inbox", row: 2, codeRef: "packages/hubd/src/contributions.ts:126" },
+    { id: "inbox", kind: "hub-inbox", label: "Hub inbox", row: 2, codeRef: "packages/hubd/src/services/contributions/contributions.ts:126" },
     { id: "kb", kind: "kb", label: "Knowledge base", row: 3, codeRef: "packages/kb-curate/src/librarian/sweep/sweep.ts:69" },
   ],
   edges: [

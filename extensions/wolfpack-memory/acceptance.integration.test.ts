@@ -36,7 +36,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Engine } from "@wolfpack/engine";
 import { acquireWorkWriterLock, takeSnapshot } from "@wolfpack/engine";
 import { startSandboxHub } from "../../packages/harness/src/sandbox-hub.js";
-import { ConsolidateResponseSchema, ErrorEnvelopeSchema, MemoryEventSchema, PROTOCOL_VERSION, type MemoryEvent } from "@wolfpack/protocol";
+import { ConsolidateResponseSchema, V1ErrorEnvelopeSchema, MemoryEventSchema, PROTOCOL_VERSION, type MemoryEvent } from "@wolfpack/protocol";
 import { adaptToDurable } from "../../packages/harness/src/adapters/durable.js";
 import { ENGINE_CONTEXT as ctx } from "../../packages/harness/src/engine/index.js";
 import { conversationReaderFor } from "../../packages/harness/src/engine/conversation-reader.js";
@@ -179,7 +179,7 @@ async function consolidate(t: TestWolf, events: MemoryEvent[]) {
       return ConsolidateResponseSchema.parse(fin && "result" in fin ? fin.result : undefined);
     }
     expect(res.status).toBe(409);
-    expect(ErrorEnvelopeSchema.parse(await res.json()).code).toBe("memory_busy");
+    expect(V1ErrorEnvelopeSchema.parse(await res.json()).error).toMatchObject({ code: "busy", details: { reason: "memory_busy" } });
     await new Promise((r) => setTimeout(r, 50));
   }
   throw new Error("consolidate stayed busy");

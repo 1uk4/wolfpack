@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Engine } from "@wolfpack/engine";
 import { takeSnapshot } from "@wolfpack/engine";
-import { ErrorEnvelopeSchema, MemoryObservationsSchema, MemoryStatusSchema, MemoryTopicSchema, PROTOCOL_VERSION, WorkRecordResponseSchema, type MemoryEvent } from "@wolfpack/protocol";
+import { V1ErrorEnvelopeSchema, MemoryObservationsSchema, MemoryStatusSchema, MemoryTopicSchema, PROTOCOL_VERSION, WorkRecordResponseSchema, type MemoryEvent } from "@wolfpack/protocol";
 import { adaptToDurable } from "../../packages/harness/src/adapters/durable.js";
 import { fauxAssistantMessage } from "../../packages/harness/src/wolfd/testing/scripted-model.js";
 import { startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/testing/test-wolf.js";
@@ -130,7 +130,7 @@ async function waitFor(cond: () => boolean, ms = 6000): Promise<void> {
   }
 }
 const types = (evs: MemoryEvent[]) => evs.map((e) => e.type);
-const errorOf = async (res: Response) => ErrorEnvelopeSchema.parse(await res.json());
+const errorOf = async (res: Response) => V1ErrorEnvelopeSchema.parse(await res.json()).error;
 
 /** A work item in the sandbox's local Work server, with a document body. */
 async function createWorkItem(t: TestWolf, body: string): Promise<string> {

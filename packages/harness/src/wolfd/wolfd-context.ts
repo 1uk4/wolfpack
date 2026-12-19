@@ -6,6 +6,9 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AnyThreadSummary, CardAnswers, SubmitAck, ThreadSettings, ThreadSettingsResponse, ThreadTier, ThreadWorkspace, WolfSummary } from "@wolfpack/protocol";
 import type { HubPort } from "./ports/hub.js";
 import type { KbPort } from "./ports/kb.js";
+import type { MemoryPlanInput } from "./memory-plan.js";
+import type { MemoryActions } from "../memory/actions.js";
+import type { MemoryEventBus } from "../memory/events.js";
 import type { MemoryPort } from "./ports/memory.js";
 import type { UsagePort } from "./ports/usage.js";
 import type { GitInfo, WorkspacePort } from "./ports/workspace.js";
@@ -18,6 +21,7 @@ import type { WorkspaceApiDeps } from "./workspace-api.js";
 import type { WsContext } from "./workspace-contexts.js";
 import type { WorkspaceEvents } from "./workspace-events.js";
 import type { WorkspaceOps } from "./workspace-ops.js";
+import type { LastConsolidate, LastPromote } from "@wolfpack/protocol";
 import type { WolfSettingsStore } from "./wolf-settings.js";
 
 /** The slice of WolfServerOptions the migrated handlers read (WolfServerOptions satisfies it). */
@@ -41,6 +45,7 @@ export interface WolfdRouteOptions {
   capabilities?: { isolate?: boolean; status?: boolean };
   workspaceId?: string;
   domains?: string[];
+  work?: { endpoint?: string; token?: string; perWolf?: boolean };
 }
 
 /** The live thread registry and the thread operations the thread routes call (closures over private WolfdServer state). */
@@ -73,6 +78,22 @@ export interface ThreadOps {
   emitFocusChanged(t: ThreadRuntime, previousItemId: string | null): void;
 }
 
+/** The memory routes' view of wolfd state: the extension's actions, the read inputs, and the manual-consolidation flags (closures over WolfdServer fields). */
+export interface MemoryOps {
+  /** The extension's actions; throws `memory_unavailable` when memory is inert or not loaded. */
+  actions(): MemoryActions;
+  /** The actions, or undefined when there is none. */
+  actionsFor(): MemoryActions | undefined;
+  readInput(): Parameters<MemoryPort["memoryState"]>[0];
+  planContext(): Omit<MemoryPlanInput, "doc" | "den" | "query" | "now">;
+  lastPromote(): LastPromote | null;
+  consolidating(): { jobId: string } | null;
+  setConsolidating(v: { jobId: string } | null): void;
+  lastConsolidate(): LastConsolidate | null;
+  setLastConsolidate(v: LastConsolidate | null): void;
+  emit(ev: Parameters<MemoryEventBus["emit"]>[0]): void;
+}
+
 export interface WolfdContext {
   name: string;
   opts: WolfdRouteOptions;
@@ -98,6 +119,7 @@ export interface WolfdContext {
   /** The wolf-level SSE streams; they write to `res` themselves. */
   streams: { activity(req: IncomingMessage, res: ServerResponse, url: URL): void; memory(req: IncomingMessage, res: ServerResponse): void };
   threads: ThreadOps;
+  memoryOps: MemoryOps;
   /** The Workspace API deps, ops, events stream and context lookups (lazy closures over WolfdServer state). */
   ws: {
     api(): WorkspaceApiDeps;

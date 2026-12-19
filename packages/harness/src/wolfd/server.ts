@@ -52,6 +52,7 @@ import { workspaceRoutes } from "./routes/workspace.js";
 import { streamsRoutes } from "./routes/streams.js";
 import { threadMetaRoutes } from "./routes/thread-meta.js";
 import { threadsRoutes } from "./routes/threads.js";
+import { memoryRoutes } from "./routes/memory.js";
 import { settingsRoutes } from "./routes/settings.js";
 import { wolvesRoutes } from "./routes/wolves.js";
 import {
@@ -469,6 +470,18 @@ export class WolfServer {
       boot: this.boot,
       parallelFolderNotice: (t) => this.parallelFolderNotice(t),
       classifierOwnerMessage: (id, input) => this.classifier?.ownerMessage(id, input),
+      memoryOps: {
+        actions: () => this.memoryActions(),
+        actionsFor: () => (opts.den ? memoryActionsFor(opts.den) : undefined),
+        readInput: () => this.memoryReadInput(),
+        planContext: () => this.planContext(),
+        lastPromote: () => this.lastPromote(),
+        consolidating: () => this.consolidating,
+        setConsolidating: (v) => void (this.consolidating = v),
+        lastConsolidate: () => this.lastConsolidate,
+        setLastConsolidate: (v) => void (this.lastConsolidate = v),
+        emit: (ev) => this.memoryBus?.emit(ev),
+      },
       streams: { activity: (req, res, url) => this.activityStream(req, res, url), memory: (req, res) => this.memoryStream(req, res) },
       ws: {
         api: () => this.workspaceApi(),
@@ -515,7 +528,7 @@ export class WolfServer {
       },
     };
     const router = new Router({
-      defs: [...settingsRoutes(), ...wolvesRoutes(), ...cardsRoutes(), ...threadsRoutes(), ...threadMetaRoutes(), ...messagesRoutes(), ...streamsRoutes(), ...workspaceRoutes()],
+      defs: [...settingsRoutes(), ...wolvesRoutes(), ...cardsRoutes(), ...threadsRoutes(), ...threadMetaRoutes(), ...messagesRoutes(), ...streamsRoutes(), ...workspaceRoutes(), ...memoryRoutes()],
       svc: routerSvc,
       checkWolf: (name) => this.checkWolf(name),
       health: () => ({ ...baseHealth("wolfd", (this.lag ??= createLagMonitor()), WOLFD_VERSION), wolf: this.name, postStartRejections: postStartRejectionCount(), ...(this.activityTap ? { threads: this.presenceThreads(this.activityTap) } : {}) }),
@@ -1425,150 +1438,6 @@ export class WolfServer {
 
     const { params } = m;
     switch (m.name) {
-      case "consolidateMemory": {
-        this.checkWolf(params.name);
-        const actions = this.memoryActions();
-        // Consolidate shares the promote queue: refuse now rather than hold the request behind a long job.
-        if (actions.isBusy() || actions.isConsolidating?.() || this.consolidating) throw new HttpError("memory_busy", "a promote or consolidation is running; retry when it finishes");
-        // A consolidation takes minutes: start it, answer at once, report the outcome as consolidate_finished.
-        const jobId = `consolidate-${randomUUID().slice(0, 8)}`;
-        this.consolidating = { jobId };
-        this.memoryBus?.emit({ type: "consolidate_started", domain: "memory", target: { kind: "session" }, jobId });
-        // Started from an async function so a synchronous throw from consolidate() also ends in consolidate_finished.
-        void (async () => actions.consolidate())()
-          .then((r) => {
-            const counts: ConsolidateResponse = {
-              observationsProcessed: r.observationsProcessed,
-              topicsCreated: r.topicsCreated,
-              topicsMerged: r.topicsMerged,
-              topicsSkipped: r.topicsSkipped,
-              claimsSubmitted: r.claimsSubmitted,
-              ...(r.recordsWritten !== undefined ? { recordsWritten: r.recordsWritten } : {}),
-              ...(r.observationsPending !== undefined ? { observationsPending: r.observationsPending } : {}),
-              ...(r.retryAt !== undefined ? { retryAt: r.retryAt } : {}),
-              topicIds: r.topicIds ?? [],
-            };
-            this.lastConsolidate = { jobId, at: new Date().toISOString(), result: "finished", counts };
-            this.consolidating = null;
-            this.memoryBus?.emit({ type: "consolidate_finished", domain: "memory", target: { kind: "session" }, jobId, result: counts });
-          })
-          .catch((e: unknown) => {
-            console.error(`[wolfd] consolidate failed: ${firstLine(e)}`);
-            const message = "consolidation failed";
-            this.lastConsolidate = { jobId, at: new Date().toISOString(), result: "failed", message };
-            this.consolidating = null;
-            this.memoryBus?.emit({ type: "consolidate_finished", domain: "memory", target: { kind: "session" }, jobId, error: message });
-          });
-        const body: ConsolidateStartedResponse = { jobId };
-        return this.json(res, 202, body);
-      }
-      case "getMemorySettings":
-      case "patchMemorySettings": {
-        this.checkWolf(params.name);
-        if (!this.opts.configFile) throw new HttpError("not_found", "this wolf has no wolf.yaml to configure");
-        const store = (this.settingsStore ??= new WolfSettingsStore(this.opts.configFile, this.opts.env, this.opts.wolfHome));
-        if (m.name === "getMemorySettings") {
-          res.setHeader("ETag", `"${store.rawDoc().etag}"`); // the etag PATCH needs as If-Match, the wolf.yaml hash PUT /settings uses
-          return this.json(res, 200, await readMemorySettingsView(store, this.opts.den, this.planContext()));
-        }
-        const ifMatch = typeof req.headers["if-match"] === "string" ? req.headers["if-match"].replace(/^W\//, "").replace(/^"|"$/g, "") : undefined;
-        return this.json(res, 200, await patchMemorySettings(store, this.opts.den, await readJson(req), ifMatch, this.planContext()));
-      }
-      case "getMemoryPlan": {
-        this.checkWolf(params.name);
-        const { state, reason } = memory().memoryState(this.memoryReadInput());
-        if (state === "inert" || state === "off") throw new HttpError("memory_unavailable", reason);
-        const doc = this.opts.configFile ? (this.settingsStore ??= new WolfSettingsStore(this.opts.configFile, this.opts.env, this.opts.wolfHome)).rawDoc().doc : {};
-        return this.json(res, 200, await buildMemoryPlan({ ...this.planContext(), doc, den: this.opts.den!, query: Object.fromEntries(url.searchParams) }));
-      }
-      case "getMemoryStatus": {
-        this.checkWolf(params.name);
-        const thread = url.searchParams.get("thread");
-        // The binding is per conversation: the asked thread's, else home's.
-        const t = thread !== null ? this.checkThread(thread) : this.home;
-        const bound = this.opts.den ? await memory().readBound(this.opts.den, t.conv.id, this.opts.work ?? {}) : null;
-        const status = await memory().readMemoryStatus(this.memoryReadInput(), this.lastPromote(), bound, (this.opts.den ? memoryActionsFor(this.opts.den)?.promotingJob?.() : null) ?? null);
-        const consolidating = this.consolidating ?? (this.opts.den && memoryActionsFor(this.opts.den)?.isConsolidating?.() ? { jobId: "auto" } : null);
-        return this.json(res, 200, { ...status, ...(consolidating ? { consolidating } : {}), lastConsolidate: this.lastConsolidate });
-      }
-      case "getFrameFile": {
-        this.checkWolf(params.name);
-        if (!this.opts.wolfHome) throw new HttpError("not_found", "this wolf has no home to keep frames in");
-        const framePath = url.searchParams.get("path");
-        // A cheap version for pollers: the file's mtime and size. A matching If-None-Match is a 304 without reading the file.
-        const st = await statFrame(this.opts.wolfHome, framePath);
-        const etag = `"${Math.floor(st.mtimeMs).toString(36)}-${st.size.toString(36)}"`;
-        const lastModified = new Date(st.mtimeMs).toUTCString();
-        if (req.headers["if-none-match"] === etag) {
-          res.writeHead(304, { ETag: etag, "Last-Modified": lastModified, "Cache-Control": "no-store" });
-          res.end();
-          return;
-        }
-        const bytes = await readFrameFile(this.opts.wolfHome, framePath);
-        res.writeHead(200, {
-          ETag: etag,
-          "Last-Modified": lastModified,
-          "Content-Type": "text/html; charset=utf-8",
-          "Content-Length": bytes.length,
-          "X-Content-Type-Options": "nosniff",
-          "Content-Security-Policy": "sandbox",
-          "Cache-Control": "no-store",
-        });
-        res.end(bytes);
-        return;
-      }
-      case "getMemoryTopic": {
-        this.checkWolf(params.name);
-        if (!memory().isTopicId(params.id)) throw new HttpError("invalid_request", "malformed topic id");
-        const scope = url.searchParams.get("scope");
-        if (scope !== null && scope !== "den" && scope !== "session") throw new HttpError("invalid_request", "scope must be den or session");
-        const { state, reason } = memory().memoryState(this.memoryReadInput());
-        if (state === "inert" || state === "off") throw new HttpError("memory_unavailable", reason);
-        const topic = memory().readMemoryTopic(this.opts.den!, params.id, scope ?? undefined);
-        if (!topic) throw new HttpError("not_found", `topic ${params.id}`);
-        return this.json(res, 200, topic);
-      }
-      case "getMemoryObservations": {
-        this.checkWolf(params.name);
-        const rawLimit = url.searchParams.get("limit");
-        if (rawLimit !== null && !/^[1-9]\d{0,6}$/.test(rawLimit)) throw new HttpError("invalid_request", "limit must be a positive integer");
-        const { state, reason } = memory().memoryState(this.memoryReadInput());
-        if (state === "inert" || state === "off") throw new HttpError("memory_unavailable", reason);
-        return this.json(res, 200, await memory().readMemoryObservations(this.opts.den!, rawLimit === null ? undefined : Number(rawLimit), this.opts.work ?? {}, Date.now(), url.searchParams.get("cursor")));
-      }
-      case "getMemorySessionTopics": {
-        this.checkWolf(params.name);
-        const { state, reason } = memory().memoryState(this.memoryReadInput());
-        if (state === "inert" || state === "off") throw new HttpError("memory_unavailable", reason);
-        const rawTopicLimit = url.searchParams.get("limit");
-        if (rawTopicLimit !== null && !/^[1-9]\d{0,6}$/.test(rawTopicLimit)) throw new HttpError("invalid_request", "limit must be a positive integer");
-        return this.json(res, 200, memory().readSessionTopics(this.opts.den!, { ...(rawTopicLimit === null ? {} : { limit: Number(rawTopicLimit) }), cursor: url.searchParams.get("cursor") }));
-      }
-      case "putMemoryKeepLocal": {
-        this.checkWolf(params.name);
-        if (!memory().isTopicId(params.id)) throw new HttpError("invalid_request", "malformed topic id");
-        const body = KeepLocalBodySchema.safeParse(await readJson(req));
-        if (!body.success) throw new HttpError("invalid_request", "body must be {keepLocal: boolean}");
-        const { state, reason } = memory().memoryState(this.memoryReadInput());
-        if (state === "inert" || state === "off") throw new HttpError("memory_unavailable", reason);
-        if (!memory().setTopicKeepLocal(this.opts.den!, params.id, body.data.keepLocal)) throw new HttpError("not_found", `topic ${params.id}`);
-        return this.json(res, 200, { id: params.id, keepLocal: body.data.keepLocal });
-      }
-      case "getMemoryTree": {
-        this.checkWolf(params.name);
-        const { state, reason } = memory().memoryState(this.memoryReadInput());
-        if (state === "inert" || state === "off") throw new HttpError("memory_unavailable", reason);
-        return this.json(res, 200, await memory().readMemoryTree(this.opts.den!, this.opts.work ?? {}));
-      }
-      case "getMemoryNodeObservations": {
-        this.checkWolf(params.name);
-        if (params.workId !== "den" && !memory().isWorkId(params.workId)) throw new HttpError("invalid_request", "malformed work id");
-        const rawLimit = url.searchParams.get("limit");
-        if (rawLimit !== null && !/^[1-9]\d{0,6}$/.test(rawLimit)) throw new HttpError("invalid_request", "limit must be a positive integer");
-        const { state, reason } = memory().memoryState(this.memoryReadInput());
-        if (state === "inert" || state === "off") throw new HttpError("memory_unavailable", reason);
-        return this.json(res, 200, await memory().readMemoryNode(this.opts.den!, params.workId, this.opts.work ?? {}, rawLimit === null ? undefined : Number(rawLimit)));
-      }
       case "listWork": {
         this.checkWolf(params.name);
         const domain = url.searchParams.get("domain");
@@ -1715,20 +1584,6 @@ export class WolfServer {
         if (!pb.success) throw new HttpError("invalid_request", "body must be {workId}");
         return this.json(res, 200, { status: await this.promoteOnce(pb.data.workId) });
       }
-      case "promoteMemory": {
-        this.checkWolf(params.name);
-        const actions = this.memoryActions();
-        if (!actions.promoteEnabled) throw new HttpError("promote_unavailable", "promote needs KB roots (KB_BASE and KB_OPS); this wolf has none");
-        // Optional body {ids}: promote only those topics. No body (or a malformed one): every topic.
-        const pbody = PromoteBodySchema.safeParse(await readJson(req));
-        const ids = pbody.success ? pbody.data.ids : undefined;
-        const start = actions.promote(ids?.length ? { ids } : undefined);
-        // The extension emits promote_started/finished/failed itself; `done` is only observed here so a failed job
-        // is not an unhandled rejection.
-        if (start.status === "started") start.done.catch(() => {});
-        const body: PromoteResponse = { jobId: start.jobId, status: start.status };
-        return this.json(res, 202, body);
-      }
       case "submit":
       case "uploadAttachment":
       case "getAttachment":
@@ -1791,6 +1646,19 @@ export class WolfServer {
       case "submitCard":
       case "bindCardText":
       case "skipCard":
+      case "consolidateMemory":
+      case "getMemorySettings":
+      case "patchMemorySettings":
+      case "getMemoryPlan":
+      case "getMemoryStatus":
+      case "getFrameFile":
+      case "getMemoryTopic":
+      case "getMemoryObservations":
+      case "getMemorySessionTopics":
+      case "putMemoryKeepLocal":
+      case "getMemoryTree":
+      case "getMemoryNodeObservations":
+      case "promoteMemory":
         throw new Error(`${m.name} is served by the router`); // migrated: a RouteDef answers it before this switch
       default: {
         const unserved: never = m.name; // every WOLFD_ROUTE_NAMES row has a case (typecheck), and every case a row

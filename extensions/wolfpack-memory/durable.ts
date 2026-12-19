@@ -7,7 +7,7 @@
 import {
   defineExtension,
   type ExtensionContext,
-} from "@wolfpack/harness/extension";
+} from "@wolfpack/engine/extension";
 import createMemoryExtension, { type MemoryConfig } from "./unified.js";
 import createCrawlExtension from "./unified-crawl.js";
 import createTasksExtension, { type TasksConfig } from "./unified-tasks.js";

@@ -105,8 +105,8 @@ function domainNameProblem(name) {
 }
 
 /**
- * The same rule as anthropicBaseUrlOverride in packages/harness/src/providers/anthropic.ts: https anywhere, or http on loopback only,
- * so the key can never go out in clear text. Copied (5 lines) because that module is TypeScript inside the harness. Anything else -> "".
+ * The same rule as anthropicBaseUrlOverride in packages/engine/src/providers/anthropic.ts: https anywhere, or http on loopback only,
+ * so the key can never go out in clear text. Copied (5 lines) because that module is TypeScript inside the engine. Anything else -> "".
  */
 function vetBaseUrl(raw) {
 	let u;

@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Engine } from "@wolfpack/engine";
 import { ENGINE_STEPS, takeSnapshot } from "@wolfpack/engine";
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
-import { ENGINE_CONTEXT as ctx } from "../../packages/harness/src/engine/index.js";
+import { ENGINE_CONTEXT as ctx } from "@wolfpack/engine/turn";
 import { conversationReaderFor } from "@wolfpack/engine/turn/conversation-reader.js";
 import { fauxAssistantMessage, fauxText, fauxToolCall, type FauxResponseStep } from "../../packages/harness/src/wolfd/testing/scripted-model.js";
 import { Park, parkExtension, startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/testing/test-wolf.js";

@@ -38,7 +38,7 @@ import { acquireWorkWriterLock, takeSnapshot } from "@wolfpack/engine";
 import { startSandboxHub } from "../../packages/harness/src/sandbox-hub.js";
 import { ConsolidateResponseSchema, V1ErrorEnvelopeSchema, MemoryEventSchema, PROTOCOL_VERSION, type MemoryEvent } from "@wolfpack/protocol";
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
-import { ENGINE_CONTEXT as ctx } from "../../packages/harness/src/engine/index.js";
+import { ENGINE_CONTEXT as ctx } from "@wolfpack/engine/turn";
 import { conversationReaderFor } from "@wolfpack/engine/turn/conversation-reader.js";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "../../packages/harness/src/wolfd/testing/scripted-model.js";
 import { Park, parkExtension, startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/testing/test-wolf.js";

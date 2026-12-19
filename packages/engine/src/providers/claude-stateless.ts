@@ -1,9 +1,9 @@
 /**
- * The ONLY other file in the harness that knows about the stateless pi-claude-bridge (a grep test enforces it).
+ * The ONLY other file in @wolfpack/engine that knows about the stateless pi-claude-bridge (a grep test enforces it).
  * Max-subscription transport (the default, replacing the retired pi-claude-bridge durable-core provider): each model round is one short-lived Agent SDK query over a
  * resumable session file (no parked child). Provider id `claude-stateless`.
  *
- * DEPENDENCY: `pi-claude-bridge-stateless` in packages/harness/package.json is a `git+https://github.com/1uk4/pi-claude-bridge.git#<commit>`
+ * DEPENDENCY: `pi-claude-bridge-stateless` in packages/engine/package.json is a `git+https://github.com/1uk4/pi-claude-bridge.git#<commit>`
  * ref (the pushed `stateless-core` branch, pinned by commit in the lockfile; npm builds dist via the fork's `prepare`). Bumping
  * it means re-checking the seams below (lazySdkQuery) and the model policy.
  *
@@ -23,7 +23,7 @@
 import { loadQuery } from "../adapters/claude-agent-sdk.js";
 // Load @wolfpack/protocol (zod 4) BEFORE the bridge. The bridge's MCP SDK builds zod 4 schemas at module top level; in the esbuild CJS
 // bundle zod's classes are lazily initialised and only the first static importer runs them, so with protocol loading later the bridge
-// crashed at load (`Class2 is not a constructor`). packages/cli/src/sdk-resolution.integration.test.ts ("harness bundle with the bridge") bundles and loads this module in CJS and catches a regression.
+// crashed at load (`Class2 is not a constructor`). packages/cli/src/sdk-resolution.integration.test.ts ("harness bundle with the bridge", the CLI bundle of the engine) bundles and loads this module in CJS and catches a regression.
 import "@wolfpack/protocol";
 import { createStatelessProvider } from "pi-claude-bridge-stateless/stateless";
 import { mkdirSync } from "node:fs";
@@ -99,7 +99,7 @@ export const withFreshSystemPrompt = (queryFn: (args: any) => any) => (args: any
 };
 
 /**
- * The host's Agent SDK `query`, loaded lazily (the bridge's own SDK import is stubbed in the bundle, so the harness gets it
+ * The host's Agent SDK `query`, loaded lazily (the bridge's own SDK import is stubbed in the bundle, so the engine gets it
  * from the engine's loader, which is async). The bridge only iterates the result and calls close(), so a deferred
  * proxy is enough.
  */

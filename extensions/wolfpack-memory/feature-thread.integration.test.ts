@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Engine } from "@wolfpack/engine";
 import { takeSnapshot } from "@wolfpack/engine";
-import type { ToolContext } from "@wolfpack/harness/extension";
+import type { ToolContext } from "@wolfpack/engine/extension";
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import { conversationReaderFor } from "@wolfpack/engine/turn/conversation-reader.js";
 import { fauxAssistantMessage, type FauxResponseStep } from "../../packages/harness/src/wolfd/testing/scripted-model.js";

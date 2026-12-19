@@ -6,7 +6,7 @@
  * task_link links/remove, task_graduate ids/named/reconcile, and every tool-only default-to-the-bound-item flag).
  * pi takes `parameters` as plain JSON Schema (typebox is JSON Schema), so a derived field is wrapped in `Type.Unsafe`.
  */
-import { Type } from "@wolfpack/harness/extension";
+import { Type } from "@wolfpack/engine/extension";
 import { taskToolSources, type JsonSchemaProps } from "@wolfpack/protocol";
 
 type SourceName = keyof ReturnType<typeof taskToolSources>;

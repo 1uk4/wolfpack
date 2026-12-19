@@ -19,8 +19,8 @@ import {
   type SectionContext,
   type ToolContext,
   type ToolResult,
-} from "@wolfpack/harness/extension";
-import { confirmCard, pagedCard } from "@wolfpack/harness/engine";
+} from "@wolfpack/engine/extension";
+import { confirmCard, pagedCard } from "@wolfpack/engine/turn";
 import { scheduledForToAt } from "./schedule-at.js";
 import { SHIP_UI_CHECKLIST, touchesConsole } from "./ship-checklist.js";
 import type { Card } from "@wolfpack/protocol";

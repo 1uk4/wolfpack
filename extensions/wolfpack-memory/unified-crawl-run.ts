@@ -19,11 +19,11 @@
  */
 import { createHash } from "node:crypto";
 import { basename, dirname, join } from "node:path";
-import { Type, type ExtensionContext, type ToolContext, type Tool, type ToolResult } from "@wolfpack/harness/extension";
+import { Type, type ExtensionContext, type ToolContext, type Tool, type ToolResult } from "@wolfpack/engine/extension";
 import { defineTypedTool, type DetailedToolResult } from "./typed-tool.js";
 import type { Card } from "@wolfpack/protocol";
 import { engineSteps, createEngine, loadModelTable } from "@wolfpack/engine";
-import { confirmCard, pagedCard } from "@wolfpack/harness/engine";
+import { confirmCard, pagedCard } from "@wolfpack/engine/turn";
 import { CONCURRENCY_CHOICES, CRAWL_CONCURRENCY_MAX, CrawlServiceError, defaultEmit, envConcurrency as envConcurrencyOf, describeTarget, parseConcurrency, readPlan, runCrawl, type CrawlRunner, type CrawlService, type RunView } from "@wolfpack/memory";
 import type { CrawlCore } from "./crawl-core.js";
 import {

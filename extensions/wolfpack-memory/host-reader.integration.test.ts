@@ -13,7 +13,7 @@ import type { Engine } from "@wolfpack/engine";
 import createMemoryExtension from "./unified.js";
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import { attachConversationReader, conversationReaderFor } from "@wolfpack/engine/turn/conversation-reader.js";
-import { ENGINE_CONTEXT as ctx } from "../../packages/harness/src/engine/index.js";
+import { ENGINE_CONTEXT as ctx } from "@wolfpack/engine/turn";
 import { createScriptedModel, fauxAssistantMessage } from "../../packages/harness/src/wolfd/testing/scripted-model.js";
 
 /**

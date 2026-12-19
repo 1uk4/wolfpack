@@ -126,7 +126,7 @@ export function adaptToDurable(
             await beforeCompact({ reason: compaction.reason, signal: ctx.abortSignal }, context);
           } catch (err) {
             // Capturing is best effort: it must never block or fail a compaction.
-            console.error("[harness] beforeCompact hook failed:", err instanceof Error ? err.message : err);
+            console.error("[engine] beforeCompact hook failed:", err instanceof Error ? err.message : err);
           }
           return undefined;
         },

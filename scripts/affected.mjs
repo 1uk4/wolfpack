@@ -112,6 +112,8 @@ export function computeAffected(changed, workspaces, scriptsDist = []) {
     extensionsTests: has(/^extensions\//) || packages.includes("@wolfpack/harness") || packages.includes("@wolfpack/memory"),
     scriptsTests,
     consoleTests,
+    /** PR-into-home-branch gate: the runtime packages, extensions and the tracer, whose breakage only the slow project or the stub tracer catches */
+    runtime: ["@wolfpack/harness", "@wolfpack/hubd", "@wolfpack/workerd", "@wolfpack/kb", "@wolfpack/kb-core", "@wolfpack/kb-read", "@wolfpack/memory"].some((p) => hit.has(p)) || has(/^extensions\//) || has(/^infra\/tracer\//),
     tracer: tracerPk.some((p) => hit.has(p)) || has(/^infra\/tracer\//),
     /** the app supervisor test runs real hubd/workerd/wolfd bundles (apps/desktop/electron); it needs the runtime build step */
     desktopTests: has(/^apps\/desktop\//) || tracerPk.some((p) => hit.has(p)) || hit.has("@wolfpack/memory") || hit.has("@wolfpack/protocol"),

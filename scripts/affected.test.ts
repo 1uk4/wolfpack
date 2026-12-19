@@ -31,6 +31,13 @@ describe("affected", () => {
     expect(r.components.sort()).toEqual(["console", "hubd", "wolfd", "workerd"]);
     expect(r.tracer).toBe(true);
   });
+  it("runtime flag: set for runtime packages, extensions and the tracer; not for a leaf package", () => {
+    const rt = (f: string[]) => (computeAffected(f, ws) as { runtime: boolean }).runtime;
+    expect(rt(["packages/kb-core/src/x.ts"])).toBe(true);
+    expect(rt(["extensions/foo/index.ts"])).toBe(true);
+    expect(rt(["infra/tracer/run-tracer.sh"])).toBe(true);
+    expect(rt(["packages/devtools/src/x.ts"])).toBe(false);
+  });
   it("lockfile change marks everything and triggers release smoke", () => {
     const r = run(["package-lock.json"]);
     expect(r.all).toBe(true);

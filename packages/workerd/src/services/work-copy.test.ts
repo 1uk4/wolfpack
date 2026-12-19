@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createHubServer, createTokenStore, type HubServer } from "@wolfpack/hubd";
 import { Outbox, flushOutbox, httpOutboxSender } from "./outbox.js";
-import { readWorkCopy, syncWorkCopy } from "./work-copy.js";
+import { readWorkCopy, syncWorkCopy } from "@wolfpack/work/node";
 import { packSeeder } from "../../../hubd/src/testing/pack-seed.js";
 
 const temps: string[] = [];

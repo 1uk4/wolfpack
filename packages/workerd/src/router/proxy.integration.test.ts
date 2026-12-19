@@ -52,7 +52,7 @@ describe("workerd proxy", () => {
     expect(await r.json()).toMatchObject({ served_by: "beta", workspace: "x" });
     const none = await fetch(`${base}/v1/workspaces/x/branches`);
     expect(none.status).toBe(404);
-    expect((await none.json()).message).toBe("unknown wolf: (none)");
+    expect((await none.json()).error.message).toBe("unknown wolf: (none)");
   });
 
   it("passes the librarian flag through the aggregate (omitted when the wolf does not report it)", async () => {
@@ -74,7 +74,7 @@ describe("workerd proxy", () => {
     for (const p of ["/v1/wolves/nope/memory", "/v1/wolves/nope/memory/topics/x", "/v1/wolves/nope/work/work-wolfpack-abcdefg/record"]) {
       const r = await fetch(`${base}${p}`);
       expect(r.status).toBe(404);
-      expect(await r.json()).toMatchObject({ code: "not_found" });
+      expect(await r.json()).toMatchObject({ error: { code: "not_found" } });
     }
   });
 
@@ -82,7 +82,7 @@ describe("workerd proxy", () => {
     for (const p of ["/v1/threads?wolf=nope", `/v1/threads/${encodeURIComponent("nope/home")}`, "/v1/threads/nohome"]) {
       const r = await fetch(`${base}${p}`);
       expect(r.status).toBe(404);
-      expect(await r.json()).toMatchObject({ code: "not_found", retryable: false });
+      expect(await r.json()).toMatchObject({ error: { code: "not_found" } });
     }
   });
 
@@ -128,7 +128,7 @@ describe("workerd proxy", () => {
       expect((await (await fetch(`${b}/v1/wolves`)).json()).wolves[0].status).toBe("offline");
       const r = await fetch(`${b}/v1/threads?wolf=solo`);
       expect(r.status).toBe(502);
-      expect(await r.json()).toMatchObject({ code: "engine_error", retryable: true });
+      expect(await r.json()).toMatchObject({ error: { code: "engine_error" } });
       await s.whenSettled();
       await new Promise((r) => setTimeout(r, 400));
       expect((await fetch(`${b}/v1/threads?wolf=solo`)).status).toBe(200);
@@ -193,7 +193,7 @@ describe("direct console path (/direct/v1)", () => {
   it("a missing or wrong token is 401 and nothing reaches the wolf", async () => {
     const r = await rig();
     const wrong = await fetch(`${r.url}/direct/v1/threads?wolf=alpha`, { headers: { [DIRECT_TOKEN_HEADER]: "nope" } });
-    expect([wrong.status, (await wrong.json()).code]).toEqual([401, "unauthorized"]);
+    expect([wrong.status, (await wrong.json()).error.code]).toEqual([401, "unauthenticated"]);
     expect((await fetch(`${r.url}/direct/v1/threads?wolf=alpha`)).status).toBe(401);
     expect(r.seen).toEqual([]);
   });
@@ -201,7 +201,7 @@ describe("direct console path (/direct/v1)", () => {
   it("a caller off loopback is 403, even with the right token", async () => {
     const r = await rig({ isLoopback: () => false });
     const res = await fetch(`${r.url}/direct/v1/threads?wolf=alpha`, { headers: { [DIRECT_TOKEN_HEADER]: r.token } });
-    expect([res.status, (await res.json()).code]).toEqual([403, "forbidden"]);
+    expect([res.status, (await res.json()).error.code]).toEqual([403, "forbidden"]);
     expect(r.seen).toEqual([]);
   });
 

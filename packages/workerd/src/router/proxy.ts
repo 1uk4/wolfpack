@@ -1,6 +1,7 @@
 import { request as httpRequest, createServer, type IncomingHttpHeaders, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { ERROR_HTTP_STATUS, PROTOCOL_VERSION, PROTOCOL_VERSION_HEADER, V1_ROUTE_KEYS, createV1RouteMatcher, type ErrorCode, type WolfSummary } from "@wolfpack/protocol";
+import { randomUUID } from "node:crypto";
+import { ERROR_HTTP_STATUS, PROTOCOL_VERSION, toV1ErrorBody, PROTOCOL_VERSION_HEADER, V1_ROUTE_KEYS, createV1RouteMatcher, type ErrorCode, type WolfSummary } from "@wolfpack/protocol";
 import { baseHealth, createLagMonitor, stampedVersion, type LagMonitor } from "@wolfpack/protocol/health-lag";
 import type { WolfRegistry } from "../adapters/registry.js";
 import { getJson, socketOf } from "../adapters/socket.js";
@@ -66,13 +67,14 @@ function publicHealth(extra: Record<string, unknown>): Record<string, unknown> {
 
 const HOP_BY_HOP = new Set(["connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailer", "transfer-encoding", "upgrade", "host"]);
 
-function sendError(res: ServerResponse, code: ErrorCode, message: string, retryable = false, status = ERROR_HTTP_STATUS[code]): void {
+function sendError(res: ServerResponse, code: ErrorCode, message: string, _retryable = false, status = ERROR_HTTP_STATUS[code]): void {
   if (res.headersSent) {
     res.end();
     return;
   }
-  const body = JSON.stringify({ code, message, retryable });
-  res.writeHead(status, { "content-type": "application/json", "content-length": Buffer.byteLength(body) });
+  const v1 = toV1ErrorBody(status, { code, message }, randomUUID());
+  const body = JSON.stringify(v1.body);
+  res.writeHead(status === 405 ? 405 : v1.status, { "content-type": "application/json", "content-length": Buffer.byteLength(body) });
   res.end(body);
 }
 
@@ -193,7 +195,7 @@ export class WorkerdServer {
         if (signedClaims && !signedScopeAllows(signedClaims, this.opts.signedAuth?.machine, undefined)) return sendError(res, "forbidden", "token scope does not cover this machine");
         if (method === "OPTIONS") {
           res.writeHead(405, { allow: "GET", "content-type": "application/json" });
-          res.end(JSON.stringify({ code: "invalid_request", message: "the offline KB mirror answers GET only", retryable: false }));
+          res.end(JSON.stringify(toV1ErrorBody(405, { code: "invalid_request", message: "the offline KB mirror answers GET only" }, randomUUID()).body));
           return;
         }
         if (method !== "GET" && method !== "HEAD") return sendError(res, "forbidden", "the offline KB mirror is read-only");

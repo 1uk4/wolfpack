@@ -23,4 +23,4 @@ The work item still carried three fields from the old model: `boundBy` (a holder
 ## Consequences
 
 - F7-5 owns the Record caps (the 6000/4000 constants vs the setting), the `/hold` route that replaces `claimItem`, the owner assignee, and moving content into the ledger (which lets `assertNotMixed` go).
-- The old import tool (`work-import`) still copies `work.noted` and `work.bound` lines; they are inert, and `work-compact` cleans them. Its report no longer counts bound items.
+- The old import tool (`work-import`, removed in #200) still copies `work.noted` and `work.bound` lines; they are inert, and `work-compact` cleans them. Its report no longer counts bound items.

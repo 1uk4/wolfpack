@@ -33,7 +33,7 @@ restorable revision. Until now retire was a two-step (copy to `versions/`, then 
    Credentials: `KB_HUB_URL` plus `KB_OWNER_TOKEN`; or, with neither set, the `hubUrl` and `token` of workerd's `hub.json`. The hub.json token is only
    used with the hub.json URL: with `KB_HUB_URL` set, `KB_OWNER_TOKEN` is required. A paired worker token is not an owner: the hub answers 403.
    Calls time out after 30 s. `reindex` stays refused on a hub-owned store (the hub re-renders the projections itself).
-7. **Migration.** `hubd kb-migrate-retired --data-dir <dir> [--dry-run]` calls `migrateRetiredFromVersions` per declared domain. A real
+7. **Migration** (note 2026-12: `hubd kb-migrate-retired` was removed in #200, work-wolfpack-B5jB0kf; historical). `hubd kb-migrate-retired --data-dir <dir> [--dry-run]` calls `migrateRetiredFromVersions` per declared domain. A real
    run needs the hub stopped (it takes the writer lock); the dry run reads only.
 
 ## Deferred

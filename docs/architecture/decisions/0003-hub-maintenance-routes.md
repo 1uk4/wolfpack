@@ -1,12 +1,12 @@
 # 0003. Hub maintenance verbs: names, routes and what stays local
 
-Status: accepted (F3-1, `work-wolfpack-3MbaO2l`). Closes the open item "exact names of the hub maintenance verbs, and where `work doctor` checks live" in 07-cli.md.
+Status: accepted (F3-1, `work-wolfpack-3MbaO2l`). Note 2026-12: `hubd work-import` and `hubd kb-backfill` were removed in #200 (work-wolfpack-B5jB0kf); the lines below drop them. Closes the open item "exact names of the hub maintenance verbs, and where `work doctor` checks live" in 07-cli.md.
 
 ## Context
 
 07 section 4 folds the `hubd` binary into `wolfpack`. Reading `packages/hubd/src/cli.ts` shows the verbs do not share one shape:
 
-- `work-orphans`, `work-import` and `kb-backfill` take the work or KB writer lock on the data dir and require **hubd stopped** (even the `work-orphans` dry run). They cannot be routes on a running hub.
+- `work-orphans` takes the work or KB writer lock on the data dir and require **hubd stopped** (even the `work-orphans` dry run). It cannot be routes on a running hub.
 - `kb-retire` works stopped (writer lock) or running (the hub's operator routes). `rebuild` talks to the running hub (`/v1/admin/kb/rebuild/*`), minting a short-lived token.
 - `export` needs the hub stopped; `import` needs a missing or empty dir.
 - `pair` and `tokens` read and write `<dataDir>/auth/tokens.json`; a running hub honours a revoke at once. `tokens owner` is host-CLI only by design.
@@ -34,8 +34,6 @@ Only `rebuild` and `kb-retire` (running mode) are API-shaped today.
 | `hubd export` | `wolfpack hub export --out` | local, hub stopped | lock held: 6 not_ready |
 | `hubd import` | `wolfpack hub import --in --yes` | local, dir missing or empty | dir not empty: 5 conflict |
 | `hubd work-orphans` | `wolfpack hub work-orphans [--apply] --yes [--force]` | local, hub stopped | lock held 6; over the safety limit without `--force` 5 |
-| `hubd work-import` | `wolfpack hub work-import --yes [--dry-run]` | local, hub stopped | lock held 6 |
-| `hubd kb-backfill` | `wolfpack hub kb-backfill --yes [--dry-run] [--force]` | local, hub stopped | lock held 6 |
 | `hubd kb-retire` | `wolfpack hub kb-retire --id ... --yes [--dry-run] [--force]` | `POST /v1/hub/maintenance/kb-retire`; local when the hub is stopped | unknown id 3, anchored without `--force` 5, not owner 4 |
 | `hubd rebuild preview\|apply\|restore\|list` | `wolfpack hub rebuild preview\|apply\|restore\|ls` (apply and restore need `--yes`) | `POST /v1/hub/maintenance/rebuild`, sub-op in the body, wrapping today's `/v1/admin/kb/rebuild/*` | stale plan 5, unknown plan 3 |
 | `work doctor` | `wolfpack workspace doctor <id>` | `GET /v1/workspaces/:id/doctor` | unknown workspace 3 |
@@ -44,7 +42,7 @@ Exit codes are the 07 section 2 table.
 
 ## Differences from the proposed direction
 
-`work-orphans`, `work-import` and `kb-backfill` are local, not routes, because they need the hub stopped. The route set is `kb-retire` and `rebuild` only. The contract's open line ("export, import, rebuild status, health, ledger") is narrowed to what a live hub can serve; health and ledger are not decided here.
+`work-orphans` is local, not a route, because they need the hub stopped. The route set is `kb-retire` and `rebuild` only. The contract's open line ("export, import, rebuild status, health, ledger") is narrowed to what a live hub can serve; health and ledger are not decided here.
 
 ## Consequences
 

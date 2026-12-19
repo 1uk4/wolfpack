@@ -13,7 +13,7 @@ import { createWorkObservationStore } from "../services/work/work-observations.j
 import { IDEMPOTENCY_MISMATCH_MESSAGE, WorkIdempotency, idempotencyKeyOf, requestHash } from "../services/work/work-idempotency.js";
 import type { ConflictCtx } from "../services/work/work-conflict.js";
 import type { createRegistry } from "../registry.js";
-import type { createActivityDeriver } from "../activity/derive.js";
+import type { createActivityDeriver } from "../services/activity/derive.js";
 import type { createEventBus } from "../events.js";
 import { TOKEN_INFO } from "./actor.js";
 import { WORK_BODY_LIMIT, readJson } from "./http.js";

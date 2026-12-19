@@ -6,13 +6,13 @@ import { HubError } from "./errors.js";
 import { createKbActivity } from "../services/kb/kb-activity.js";
 import { createRebuildService, type RebuildService } from "../services/kb/kb-rebuild.js";
 import { createRebuildRequester, PreviewBusyError } from "../services/kb/rebuild-requests.js";
-import { createCurator, curatorEmbedderFactory, curatorEngineFactory, type Curator } from "../curator.js";
+import { createCurator, curatorEmbedderFactory, curatorEngineFactory, type Curator } from "../services/curator/curator.js";
 import type { createKbSettingsStore } from "../services/kb/kb-settings.js";
 import { createKbRevisions } from "../services/kb/kb-revisions.js";
 import type { Link } from "../link.js";
 import type { createKbWriter } from "../services/kb/kb-commits.js";
 import type { createEventBus } from "../events.js";
-import type { createActivityDeriver } from "../activity/derive.js";
+import type { createActivityDeriver } from "../services/activity/derive.js";
 import { contributionsRoot } from "../ports/layout.js";
 import type { HubOptions } from "../server.js";
 

@@ -19,8 +19,8 @@
  *             NOT under the sweep lease and write the KB directly, bypassing commitKb: do not run them against a live hub KB.
  *   flag      off unless `enabled`. No decision logic lives here: sweep.ts decides, this file only writes and reports.
  */
-import { activity } from "./activity-tracker.js";
-import { HubError } from "./server/errors.js";
+import { activity } from "../activity/activity-tracker.js";
+import { HubError } from "../../server/errors.js";
 import { existsSync, readFileSync } from "node:fs";
 import { join, basename, dirname } from "node:path";
 import { loadModelTable, warmClaudeAgentSdk, type Engine } from "@wolfpack/engine";
@@ -53,7 +53,7 @@ import {
 } from "@wolfpack/kb/librarian";
 import { contentHash, entriesDir, type KbEvent, type KbRoots } from "@wolfpack/kb/shared";
 import type { Actor, KbChange, KbCommitRequest, KbCommitResponse } from "@wolfpack/protocol";
-import type { HubEventDraft } from "./events.js";
+import type { HubEventDraft } from "../../events.js";
 import type { KbSettingsValues } from "@wolfpack/protocol";
 
 /** The sweep's merge tuning from the KB settings. */
@@ -61,10 +61,10 @@ function tuningOf(s: KbSettingsValues) {
   const m = s.merge;
   return { mergeLow: m.low, mergeHigh: m.high, mergeMargin: m.margin, nearMissScore: m.nearMiss, mergeCandidates: m.candidates, mergeSizeLimit: m.sizeLimit };
 }
-import { watchSweepProgress } from "./services/kb/sweep-progress.js";
+import { watchSweepProgress } from "../kb/sweep-progress.js";
 import { resolveEntrySection } from "@wolfpack/kb-read/entry-section";
-import { CONTRIBUTIONS_LANE } from "./ports/layout.js";
-import { declaredWorkspaces } from "./ports/pack-file.js";
+import { CONTRIBUTIONS_LANE } from "../../ports/layout.js";
+import { declaredWorkspaces } from "../../ports/pack-file.js";
 
 export const SYSTEM_ACTOR: Actor = { id: "system", kind: "system" };
 export const DEFAULT_CURATOR_POLL_MS = 60_000;

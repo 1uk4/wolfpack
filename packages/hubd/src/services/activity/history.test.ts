@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { ActivityRecord } from "@wolfpack/protocol";
 import { createActivityHistory } from "./history.js";
 import { createActivityStore } from "./store.js";
-import { hubRoots } from "../ports/layout.js";
+import { hubRoots } from "../../ports/layout.js";
 
 const dirs: string[] = [];
 afterEach(() => {

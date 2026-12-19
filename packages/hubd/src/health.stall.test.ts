@@ -1,4 +1,4 @@
-import { createActivityTracker } from "./activity-tracker.js";
+import { createActivityTracker } from "./services/activity/activity-tracker.js";
 import { describe, expect, it } from "vitest";
 import { createStallWatch } from "./health.js";
 

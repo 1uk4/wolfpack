@@ -5,9 +5,9 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Engine } from "@wolfpack/engine";
 import { contentHash } from "@wolfpack/kb/shared";
-import { createHubServer, type HubServer } from "./server.js";
-import { OP, seedTokens, workerTokenFor } from "./testing/tokens.js";
-import { packSeeder } from "./testing/pack-seed.js";
+import { createHubServer, type HubServer } from "../../server.js";
+import { OP, seedTokens, workerTokenFor } from "../../testing/tokens.js";
+import { packSeeder } from "../../testing/pack-seed.js";
 
 const tmp: string[] = [];
 const servers: HubServer[] = [];

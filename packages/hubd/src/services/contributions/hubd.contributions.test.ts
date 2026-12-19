@@ -5,11 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { contentHash } from "@wolfpack/kb/shared";
-import { hubRoots } from "./ports/layout.js";
+import { hubRoots } from "../../ports/layout.js";
 import { drainInbox, countPending } from "@wolfpack/kb/librarian";
-import { createHubServer, type HubServer } from "./server.js";
-import { wolfCast } from "./testing/tokens.js";
-import { CONTRIBUTIONS_LANE, contributionsDir, contributionsRoot } from "./ports/layout.js";
+import { createHubServer, type HubServer } from "../../server.js";
+import { wolfCast } from "../../testing/tokens.js";
+import { CONTRIBUTIONS_LANE, contributionsDir, contributionsRoot } from "../../ports/layout.js";
 import { MAX_BAD_PER_LANE, MAX_BODY_BYTES, MAX_QUARANTINE_BYTES } from "./contributions.js";
 
 const dataDir = mkdtempSync(join(tmpdir(), "hubd-contrib-"));

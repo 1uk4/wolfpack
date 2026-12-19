@@ -13,7 +13,7 @@ import { ContributionBodySchema, SECRET_REFUSAL_REASON, describeContributionIssu
 import { ContributionSchema, contentHash, isSafeSegment, safeToKeep, secretFindings, type Contribution } from "@wolfpack/kb/shared";
 import { contributionFileName, renderContribution } from "@wolfpack/kb/client";
 import { parseContribution } from "@wolfpack/kb/librarian";
-import { contributionsRoot } from "./ports/layout.js";
+import { contributionsRoot } from "../../ports/layout.js";
 
 /** Largest accepted request body. */
 export const MAX_BODY_BYTES = 8 * 1024 * 1024;

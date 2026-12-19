@@ -1,6 +1,6 @@
 import { HubError } from "../errors.js";
 import { USAGE_BODY_LIMIT, parseBody, readJson, send } from "../http.js";
-import { ACTIVITY_BODY_LIMIT } from "../../activity/ingest.js";
+import { ACTIVITY_BODY_LIMIT } from "../../services/activity/ingest.js";
 import { ActivityHistoryQuerySchema, UsageQuerySchema, UsageStatsQuerySchema, UsageSummaryBodySchema } from "@wolfpack/protocol";
 import type { Handler } from "../router.js";
 

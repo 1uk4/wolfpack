@@ -6,7 +6,7 @@
  * Everything here is async or plain array work over a handful of rows: hubd runs on one CPU under a watchdog.
  */
 import type { ApprovalRequest, NeedsYou, NeedsYouItem } from "@wolfpack/protocol";
-import { HubError } from "./server/errors.js";
+import { HubError } from "../../server/errors.js";
 
 /** One wolf's raw answers: its pending cards and its thread list. Parsed loosely: a bad row is skipped, never thrown. */
 export interface WolfAnswer { cards: unknown[]; threads: unknown[] }

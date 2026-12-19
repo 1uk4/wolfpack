@@ -11,7 +11,7 @@ import { normalizeConsoleUrl } from "./server/pages/pair-page.js";
 import { hubdPort } from "@wolfpack/client/node";
 import { createHubServer } from "./server.js";
 import { parseRebuildArgs, runRebuildCli, type RebuildCliArgs } from "./rebuild-cli.js";
-import { DEFAULT_CURATOR_POLL_MS, type CuratorOptions } from "./curator.js";
+import { DEFAULT_CURATOR_POLL_MS, type CuratorOptions } from "./services/curator/curator.js";
 import { assertSocketPath, parseSocketMode } from "./server/socket.js";
 import { startSdNotify } from "./adapters/sd-notify.js";
 import { assertNotLiveMirror, assertSafeDevDataDir, defaultDevDataDir, snapshotState, takeSnapshot } from "./snapshot.js";

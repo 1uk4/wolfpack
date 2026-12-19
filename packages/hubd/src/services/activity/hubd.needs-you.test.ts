@@ -5,10 +5,10 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { LINK_PROTOCOL_VERSION, NeedsYouSchema, parseLinkFrame, type LinkFrame } from "@wolfpack/protocol";
-import { createTokenStore } from "./auth.js";
-import { createHubServer, type HubServer } from "./server.js";
-import { OP, registerWolfOnHost, seedTokens } from "./testing/tokens.js";
-import { packSeeder } from "./testing/pack-seed.js";
+import { createTokenStore } from "../../auth.js";
+import { createHubServer, type HubServer } from "../../server.js";
+import { OP, registerWolfOnHost, seedTokens } from "../../testing/tokens.js";
+import { packSeeder } from "../../testing/pack-seed.js";
 
 type Req = Extract<LinkFrame, { t: "req" }>;
 let dir = "";

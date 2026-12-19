@@ -14,7 +14,7 @@ import { HubError } from "../errors.js";
 import { modelCatalog } from "../../adapters/model-catalog.js";
 import { packFile } from "../../ports/layout.js";
 import { parsePack } from "../../ports/pack-file.js";
-import type { LiveState } from "../../live-state.js";
+import type { LiveState } from "../../services/presence/live-state.js";
 import type { Registry } from "../../registry.js";
 
 const epochs = new Map<string, string>();

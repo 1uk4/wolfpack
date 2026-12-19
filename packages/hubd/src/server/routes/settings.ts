@@ -2,7 +2,7 @@ import { HubError } from "../errors.js";
 import { parseBody, send } from "../http.js";
 import { modelCatalog, modelQueryAllowed } from "../../adapters/model-catalog.js";
 import { ModelCatalogQuerySchema, NeedsYouQuerySchema } from "@wolfpack/protocol";
-import { DEFAULT_CURATOR_POLL_MS } from "../../curator.js";
+import { DEFAULT_CURATOR_POLL_MS } from "../../services/curator/curator.js";
 import { ollamaFromEnv } from "@wolfpack/kb-read/kb-match";
 import { buildHubSettings } from "../../settings.js";
 import type { Handler } from "../router.js";

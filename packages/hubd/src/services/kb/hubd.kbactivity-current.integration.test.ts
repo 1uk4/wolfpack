@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { KbActivityResponseSchema } from "@wolfpack/protocol";
 import { hubRoots } from "../../ports/layout.js";
 import { createKbActivity } from "./kb-activity.js";
-import type { Curator } from "../../curator.js";
+import type { Curator } from "../curator/curator.js";
 
 const tmp: string[] = [];
 afterEach(() => {

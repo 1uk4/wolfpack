@@ -18,7 +18,7 @@ import { resolve } from "node:path";
 import { oneLine, buildActivityIndex, fsEntryResolver, listDomains, pageActivity, readIncoming, readSweepCurrent, readLedger, scanEntryDomains, UNPLACED, type ActivityIndex } from "@wolfpack/kb/librarian";
 import { ledgerFile, type KbRoots } from "@wolfpack/kb/shared";
 import type { KbActivityResponse } from "@wolfpack/protocol";
-import type { Curator } from "../../curator.js";
+import type { Curator } from "../curator/curator.js";
 import { HubError } from "../../server/errors.js";
 import { CONTRIBUTIONS_LANE } from "../../ports/layout.js";
 

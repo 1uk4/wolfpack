@@ -3,7 +3,7 @@ import { baseHealth, createLagMonitor, machineName, normaliseMachine, readMachin
 import { type CommandKind, type LinkPresence } from "@wolfpack/protocol";
 import { HUB_HEALTH_MAX_HOSTS, HUB_HEALTH_MAX_WOLVES, type HealthBody, type HubHealthHost } from "@wolfpack/client/runtime";
 import { hubVersion } from "./settings.js";
-import { activity } from "./activity-tracker.js";
+import { activity } from "./services/activity/activity-tracker.js";
 
 /**
  * GET /healthz for hubd. Unauthenticated on purpose: it leaks liveness numbers, the package version, and the pack summary

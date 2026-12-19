@@ -3,7 +3,7 @@
  * route in server.ts decides who may see what and passes only the visible workspaces in. No live fields: presence and running
  * state are layered by the client from /v1/events.
  */
-import { activity } from "../../activity-tracker.js";
+import { activity } from "../activity/activity-tracker.js";
 import type { GraphInput } from "@wolfpack/protocol/graph";
 import { isCompleteStage } from "@wolfpack/kb/client";
 import type { WorkListItem } from "@wolfpack/protocol";

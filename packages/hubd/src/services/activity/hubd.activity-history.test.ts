@@ -3,10 +3,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createHubServer, type HubServer } from "./server.js";
-import { seedFixture } from "./testing/fixture.js";
-import { OP, registerWolfOnHost, seedTokens } from "./testing/tokens.js";
-import { packSeeder } from "./testing/pack-seed.js";
+import { createHubServer, type HubServer } from "../../server.js";
+import { seedFixture } from "../../testing/fixture.js";
+import { OP, registerWolfOnHost, seedTokens } from "../../testing/tokens.js";
+import { packSeeder } from "../../testing/pack-seed.js";
 
 const tmp: string[] = [];
 const servers: HubServer[] = [];

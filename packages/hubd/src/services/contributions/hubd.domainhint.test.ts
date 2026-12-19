@@ -4,10 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { contentHash } from "@wolfpack/kb/shared";
-import { contributionsDir } from "./ports/layout.js";
-import { createHubServer, type HubServer } from "./server.js";
-import { bearer, mintOperatorToken, registerWolfOnHost } from "./testing/tokens.js";
-import { packSeeder } from "./testing/pack-seed.js";
+import { contributionsDir } from "../../ports/layout.js";
+import { createHubServer, type HubServer } from "../../server.js";
+import { bearer, mintOperatorToken, registerWolfOnHost } from "../../testing/tokens.js";
+import { packSeeder } from "../../testing/pack-seed.js";
 
 const dataDir = mkdtempSync(join(tmpdir(), "hubd-domainhint-"));
 let hub: HubServer;

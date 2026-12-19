@@ -5,12 +5,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ActivityEvent } from "@wolfpack/protocol";
-import { createMemoryBus, type ActivityBus } from "./activity/bus.js";
-import { createPresenceStore } from "./activity/presence.js";
-import { createEventBus } from "./events.js";
-import { createHubServer, type HubOptions, type HubServer } from "./server.js";
-import { FIXTURE_DOMAIN, seedFixture } from "./testing/fixture.js";
-import { OP, registerWolfOnHost, seedTokens } from "./testing/tokens.js";
+import { createMemoryBus, type ActivityBus } from "./bus.js";
+import { createPresenceStore } from "./presence.js";
+import { createEventBus } from "../../events.js";
+import { createHubServer, type HubOptions, type HubServer } from "../../server.js";
+import { FIXTURE_DOMAIN, seedFixture } from "../../testing/fixture.js";
+import { OP, registerWolfOnHost, seedTokens } from "../../testing/tokens.js";
 
 const tmp: string[] = [];
 const servers: HubServer[] = [];

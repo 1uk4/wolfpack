@@ -5,9 +5,9 @@ import { listDomainDirs } from "@wolfpack/kb/graph";
 import type { KbRoots } from "@wolfpack/kb/shared";
 import { HubError } from "./errors.js";
 import type { AuthIdentity } from "../auth.js";
-import { createGraduationJobs, graduationEngine } from "../graduation-job.js";
-import { graduationHolders } from "../graduation-holders.js";
-import { createNeedsYou } from "../needs-you.js";
+import { createGraduationJobs, graduationEngine } from "../services/graduation/graduation-job.js";
+import { graduationHolders } from "../services/graduation/graduation-holders.js";
+import { createNeedsYou } from "../services/activity/needs-you.js";
 import type { createKbSettingsStore } from "../services/kb/kb-settings.js";
 import type { createWorkObservationStore } from "../services/work/work-observations.js";
 import type { createApprovalStore } from "../services/work/work-approvals.js";
@@ -15,8 +15,8 @@ import type { createEventBus } from "../events.js";
 import type { createRegistry } from "../registry.js";
 import type { Relay } from "../services/relay/index.js";
 import type { CommandHub } from "../commands.js";
-import type { Curator } from "../curator.js";
-import type { PendingPromotes } from "../pending-promotes.js";
+import type { Curator } from "../services/curator/curator.js";
+import type { PendingPromotes } from "../services/curator/pending-promotes.js";
 import type { HubOptions } from "../server.js";
 
 export interface WireGraduationDeps {

@@ -210,9 +210,9 @@ function bindOfScope(scope: string): { kind: TokenKind; hostId?: string; isOwner
   return { kind: "worker", hostId: p.machine };
 }
 /** Lifetime of a gate-marked token. */
-export const GATE_TTL_MS = 5 * 60 * 1000;
+const GATE_TTL_MS = 5 * 60 * 1000;
 
-export const HOST_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
+const HOST_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 export function createTokenStore(dataDir: string, now: () => number = Date.now, lockOpts: LockOptions = {}, packId = "default", files: SecretFilesPort = DEFAULT_FILES) {
   let scopeCheck: (scope: string) => void = () => {};

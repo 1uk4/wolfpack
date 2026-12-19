@@ -18,8 +18,6 @@ import {
 } from "@wolfpack/engine";
 import { HUB_PROMPT_IDS, maskSecrets, type HubPrompt, type HubSettings } from "@wolfpack/protocol";
 
-export { maskSecrets };
-
 const GROUP = "KB sweep";
 
 /** The prompts of the sweep path: kb/src/librarian oracles.ts, produce.ts and summarize.ts. A test fails when one is added there and not here. */

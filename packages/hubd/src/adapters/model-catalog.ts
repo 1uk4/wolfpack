@@ -52,7 +52,7 @@ function reachability(row: ModelRow, entries: InventoryEntry[], wolf: string | u
 }
 
 /** Which machines a query names. `machine`: a host id exactly, else a machine name only when exactly one host has it (an ambiguous name matches none). `wolf`: the hosts reporting that wolf; when several do, only the freshest report counts. Offline links are ignored (stale keys). */
-export function pickMachines(q: ModelCatalogQuery, machines: CatalogMachine[]): CatalogMachine[] {
+function pickMachines(q: ModelCatalogQuery, machines: CatalogMachine[]): CatalogMachine[] {
   const live = machines.filter((m) => m.link !== "offline");
   if (q.wolf) {
     const hosts = live.filter((m) => m.entries.some((e) => e.kind === "wolfd" && e.id === q.wolf));

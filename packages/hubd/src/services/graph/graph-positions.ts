@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { createTextFilePort, type TextFilePort } from "../../ports/text-file.js";
 import { HubError } from "../../server/errors.js";
 
-export type GraphPositions = Record<string, { x: number; y: number }>;
+type GraphPositions = Record<string, { x: number; y: number }>;
 
 export interface GraphPositionsStore {
   get(): Promise<GraphPositions>;

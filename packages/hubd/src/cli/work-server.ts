@@ -11,11 +11,11 @@ import { createTokenStore } from "../services/auth/auth.js";
 import { createHubServer } from "../server.js";
 
 /** Label of the sandbox's own hub token; each start revokes the previous one. */
-export const SANDBOX_TOKEN_LABEL = "sandbox work server";
+const SANDBOX_TOKEN_LABEL = "sandbox work server";
 
-export interface WorkServerArgs { ledgerDir: string; host: string; port: number }
+interface WorkServerArgs { ledgerDir: string; host: string; port: number }
 
-export function parseWorkServerArgs(argv: string[]): WorkServerArgs {
+function parseWorkServerArgs(argv: string[]): WorkServerArgs {
   const out: WorkServerArgs = { ledgerDir: "", host: "127.0.0.1", port: 0 };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;

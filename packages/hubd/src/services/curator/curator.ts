@@ -148,7 +148,7 @@ export interface Curator {
   status(): CuratorStatus;
 }
 
-export interface CuratorStatus {
+interface CuratorStatus {
   enabled: boolean;
   running: boolean;
   /** ISO time since which a sweep that the outer budget aborted has not ended (it still holds the KB lock). Absent when none. */

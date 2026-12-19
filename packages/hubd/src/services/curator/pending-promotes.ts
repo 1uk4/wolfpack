@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { createTextFilePort, type TextFilePort } from "../../ports/text-file.js";
 import type { CommandResponse } from "@wolfpack/protocol";
 
-export interface PendingPromote {
+interface PendingPromote {
   itemId: string;
   wolf: string;
   /** The machine (host id) the command goes to. */

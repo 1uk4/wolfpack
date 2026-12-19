@@ -16,9 +16,9 @@ import type { ActivityEvent } from "@wolfpack/protocol";
 import { createSyncFilePort, type SyncFilePort } from "../../ports/sync-files.js";
 import { createTextFilePort, type TextFilePort } from "../../ports/text-file.js";
 
-export interface KbEntryUsage { domain?: string; reads: number; /** Times it was in a kb_search result. */ hits?: number; lastHit?: number; first: number; last: number; /** Reads per UTC day index (floor(ms/86400000)), last 30 days only; sparse. */ days?: Record<string, number>; wolves: Record<string, number>; kinds: Record<string, number> }
-export interface KbDomainUsage { map: number; search: number }
-export interface KbUsageFile { v: 1; entries: Record<string, KbEntryUsage>; domains: Record<string, KbDomainUsage> }
+interface KbEntryUsage { domain?: string; reads: number; /** Times it was in a kb_search result. */ hits?: number; lastHit?: number; first: number; last: number; /** Reads per UTC day index (floor(ms/86400000)), last 30 days only; sparse. */ days?: Record<string, number>; wolves: Record<string, number>; kinds: Record<string, number> }
+interface KbDomainUsage { map: number; search: number }
+interface KbUsageFile { v: 1; entries: Record<string, KbEntryUsage>; domains: Record<string, KbDomainUsage> }
 export interface KbUsage {
   record(ev: ActivityEvent): void;
   /** Counters of one domain (its entries and map/search counts); no domain: everything. */

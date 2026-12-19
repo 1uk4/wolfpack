@@ -5,7 +5,7 @@
  */
 
 /** The role a subscription gives a wolf (what the old registry `domains` list granted). */
-export const SUBSCRIBER_ROLE = "contributor";
+const SUBSCRIBER_ROLE = "contributor";
 
 export interface WolfSeed {
   /** The machine the wolf runs on (pack `machine`); none: the first machine whose link says hello with it adopts it. */

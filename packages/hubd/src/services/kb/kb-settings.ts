@@ -25,7 +25,7 @@ import { createTextFilePort, type TextFilePort } from "../../ports/text-file.js"
 import { HubError } from "../../server/errors.js";
 
 /** Today's tuning as settings. sizeLimit is the sweep's merge-target guard (2 x the body cap). */
-export function kbSettingsDefaults(): KbSettingsValues {
+function kbSettingsDefaults(): KbSettingsValues {
   return {
     curator: { enabled: true },
     merge: {

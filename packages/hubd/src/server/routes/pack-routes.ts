@@ -26,7 +26,7 @@ export function forgetPackEpoch(dataDir: string): void {
 }
 
 /** The pack epoch: 8 hex chars beside pack.yaml, created on first use. An import into a fresh data dir has no file, so it gets a new one. */
-export function packEpoch(dataDir: string): string {
+function packEpoch(dataDir: string): string {
   const file = join(dirname(packFile(dataDir)), "epoch");
   const known = epochs.get(file);
   if (known) return known;
@@ -52,7 +52,7 @@ const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
  * RFC 7396 JSON merge patch: objects merge key by key, `null` deletes a key, anything else (arrays included) replaces. Pure.
  * Throws invalid_request for a `__proto__`, `constructor` or `prototype` key anywhere in the patch.
  */
-export function applyMergePatch(target: unknown, patch: unknown): unknown {
+function applyMergePatch(target: unknown, patch: unknown): unknown {
   if (Array.isArray(patch)) {
     for (const v of patch) applyMergePatch(undefined, v); // keys inside array members are checked too
     return patch;

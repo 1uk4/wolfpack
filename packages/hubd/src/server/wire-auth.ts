@@ -97,4 +97,3 @@ export function wireAuth(opts: HubOptions, d: WireAuthDeps) {
   return { authLimits, tokens, streams, revokeListeners, fireRevoked, authenticate, onRevoke, stopWatcher, tokensFlush };
 }
 
-export type WiredAuth = ReturnType<typeof wireAuth>;

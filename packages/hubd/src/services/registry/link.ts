@@ -78,7 +78,7 @@ export interface LinkOptions {
   onDown?: (hostId: string, epoch: number, dead?: boolean) => void;
 }
 
-export type PresenceListener = (hostId: string, presence: LinkPresence) => void;
+type PresenceListener = (hostId: string, presence: LinkPresence) => void;
 
 export interface Link {
   handleUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer): void;

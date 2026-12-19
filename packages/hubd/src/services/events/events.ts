@@ -13,16 +13,16 @@ import { isDoneStage } from "@wolfpack/kb-core";
 import { HubError } from "../../server/errors.js";
 import type { LedgerEvent } from "../work/work-writes.js";
 
-export const DEFAULT_EVENT_BUFFER = 1000;
-export const DEFAULT_MAX_EVENT_STREAMS = 128;
+const DEFAULT_EVENT_BUFFER = 1000;
+const DEFAULT_MAX_EVENT_STREAMS = 128;
 /** The sequenced legacy events (`emit`, plus `resync`): the wire union minus the typed v1 envelopes, which the bus mints through `emitV1`. */
 type HubEvent = Exclude<WireHubEvent, { type: "graph.changed" | "activity.recorded" }>;
 /** At most one `graph.changed` per node kind per this many ms (default 1000); changes inside the window merge into one trailing event. */
-export const DEFAULT_GRAPH_COALESCE_MS = 1000;
+const DEFAULT_GRAPH_COALESCE_MS = 1000;
 const KEEPALIVE_MS = 20_000;
 const MAX_WRITABLE = 1_000_000;
 /** An activity subscriber with more than this many bytes queued is too slow: it gets `resync` and is closed (about 500 frames). */
-export const ACTIVITY_MAX_BACKLOG_BYTES = 128 * 1024;
+const ACTIVITY_MAX_BACKLOG_BYTES = 128 * 1024;
 
 /** Where a stream's `pack.activity` frames come from: the caller's pack on the activity bus. */
 export interface ActivityFeed {
@@ -57,7 +57,7 @@ export interface EventView {
 }
 
 /** The type of a legacy event with no v1 counterpart: no scope row allows its group, so no filtered view ever receives it. */
-export const UNKNOWN_EVENT_TYPE = "unknown.event";
+const UNKNOWN_EVENT_TYPE = "unknown.event";
 /** Genuinely pack-wide v1 types: no workspace, they pass every workspace filter and bound. Any other event without a workspace is dropped by one. */
 const PACK_WIDE_TYPES: ReadonlySet<string> = new Set(["presence.changed", "kb.curated", "pack.revision", "machine.online", "machine.offline", "wolf.state-changed", "update.state-changed", "needs-you.changed", "thread.changed"]);
 
@@ -111,12 +111,12 @@ export function legacyEventView(ev: BusEvent): { type: string; workspace?: strin
  * Per-scope rule as one pure function: may `scope` see an event of `type` (group = text before the first dot)? Rows come from the
  * protocol's EVENT_SCOPE_ALLOW (owner-approved rows; the machine row has no `presence` group). Default deny for a null scope, an unknown kind or an unknown group.
  */
-export function scopeAllows(scope: EventScope | null, type: string): boolean {
+function scopeAllows(scope: EventScope | null, type: string): boolean {
   return scope ? (EVENT_SCOPE_ALLOW[scope.kind]?.includes(type.split(".")[0]!) ?? false) : false;
 }
 
 /** Does this subscriber's view let `ev` through? `resync` always does. Pack-wide events pass workspace bounds and filters. */
-export function eventPasses(view: EventView, ev: BusEvent): boolean {
+function eventPasses(view: EventView, ev: BusEvent): boolean {
   const v = legacyEventView(ev);
   if (!v) return true;
   if (!scopeAllows(view.scope, v.type)) return false;

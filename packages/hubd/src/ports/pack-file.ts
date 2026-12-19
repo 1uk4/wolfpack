@@ -17,7 +17,7 @@ export function parsePack(doc: unknown, where = "pack.yaml"): PackFile {
   return r.data;
 }
 
-export function serializePack(pack: PackFile): string {
+function serializePack(pack: PackFile): string {
   return stringify(pack);
 }
 
@@ -75,7 +75,7 @@ export async function readPack(dataDir: string): Promise<PackFile | undefined> {
  * granted before (decision 0027), and one warning per migrated wolf names the role it got. An explicit role for the same workspace wins, and the
  * key is gone at the next write. Only a file read does this; the API refuses `reads`.
  */
-export function migrateLegacyReads(doc: unknown): unknown {
+function migrateLegacyReads(doc: unknown): unknown {
   if (typeof doc !== "object" || doc === null || Array.isArray(doc)) return doc;
   const wolves = (doc as { wolves?: unknown }).wolves;
   if (typeof wolves !== "object" || wolves === null) return doc;

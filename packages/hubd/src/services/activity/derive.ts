@@ -16,13 +16,13 @@ import type { ActorPresence } from "./actor-presence.js";
 import type { ActivityStatsStore } from "./stats.js";
 import { eventToRecord, type ActivityStore } from "./store.js";
 
-export const THREAD_HEADER = "x-wolfpack-thread-id";
-export const SUBAGENT_HEADER = "x-wolfpack-subagent";
+const THREAD_HEADER = "x-wolfpack-thread-id";
+const SUBAGENT_HEADER = "x-wolfpack-subagent";
 const TTL_MS = 30_000;
 const DRAIN_CHUNK = 50;
 const LEDGER_BATCH_CAP = 20;
 /** Events waiting for fan-out. Past this the newest are dropped (activity is lossy), so a slow loop cannot grow the queue without bound. */
-export const DERIVE_QUEUE_MAX = 2000;
+const DERIVE_QUEUE_MAX = 2000;
 
 export interface RequestActivityCtx {
   threadId?: string;

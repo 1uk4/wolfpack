@@ -9,7 +9,7 @@ import { accessSync, readSync, unlinkSync, appendFileSync, chmodSync, closeSync,
 import { dirname } from "node:path";
 import { atomicWrite } from "@wolfpack/engine";
 
-export interface FileStat {
+interface FileStat {
   mtimeMs: number;
   size: number;
   ino: number;

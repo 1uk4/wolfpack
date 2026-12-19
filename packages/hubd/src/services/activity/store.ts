@@ -16,8 +16,8 @@ import { createSyncFilePort, type SyncFilePort } from "../../ports/sync-files.js
 import { hubRoots } from "../../ports/layout.js";
 
 /** Settings (HubOptions `activityRecentIds`, `activityTailRows`): how many recent ids the dedupe set holds, and how many trailing rows of each of the two newest monthly files seed it on start. */
-export const DEFAULT_ACTIVITY_RECENT_IDS = 20_000;
-export const DEFAULT_ACTIVITY_TAIL_ROWS = 5_000;
+const DEFAULT_ACTIVITY_RECENT_IDS = 20_000;
+const DEFAULT_ACTIVITY_TAIL_ROWS = 5_000;
 
 /** The stored form of a live event: no pack, no ttl; `detail` becomes `data`; `domain` is the event's, else its target's. The verb is not checked here (the store does). */
 export function eventToRecord(e: ActivityEvent): ActivityRecord {
@@ -32,7 +32,7 @@ export interface ActivityStoreOptions {
   tailRows?: number;
 }
 
-export type AppendResult = "stored" | "duplicate" | "invalid";
+type AppendResult = "stored" | "duplicate" | "invalid";
 
 export interface ActivityStore {
   /** Validate, dedupe on `id`, append. Never publishes. Throws only when the disk write fails (the id is then not remembered). */
@@ -44,7 +44,7 @@ export interface ActivityStore {
 }
 
 const FILE_RE = /^activity-(\d{4}-\d{2})\.jsonl$/;
-export const monthOf = (ms: number): string => new Date(ms).toISOString().slice(0, 7);
+const monthOf = (ms: number): string => new Date(ms).toISOString().slice(0, 7);
 const prevMonth = (m: string): string => {
   const [y, mo] = m.split("-").map(Number);
   return mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, "0")}`;

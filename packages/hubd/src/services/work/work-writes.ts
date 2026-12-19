@@ -13,7 +13,7 @@ import { isCompleteStage, roleOfWorkKind } from "@wolfpack/kb-core";
 import { createHash, randomBytes } from "node:crypto";
 import { dirname, join, relative, isAbsolute } from "node:path";
 import { appendWorkLedger, runWorkTransaction, flushWorkTransaction, withLedgerAttribution, type LedgerAttribution, assignWork, commitWorkItem, createWork, deleteWork, graduateWork, linkWork, loadWorkState, moveWork, resolveWorkItem, retitleWork, scheduleWork, setCriteria, setStanding, stageWork, archiveWork, recordWorkContent, unlinkWork, type CreateWorkInput } from "@wolfpack/kb-store/client";
-import { WolfId as WolfIdSchema, type WolfId, type WorkId } from "@wolfpack/kb-core";
+import type { WorkId } from "@wolfpack/kb-core";
 import {
   now,
   workDir,
@@ -59,13 +59,12 @@ const limitProviders = new WeakMap<KbRoots, (domain: string, kind: string) => Re
 export function setRecordLimitsProvider(roots: KbRoots, fn: (domain: string, kind: string) => RecordLimits): void {
   limitProviders.set(roots, fn);
 }
-export function recordLimitsFor(roots: KbRoots, domain: string, kind: string): RecordLimits {
+function recordLimitsFor(roots: KbRoots, domain: string, kind: string): RecordLimits {
   return limitProviders.get(roots)?.(domain, kind) ?? recordLimits(DEFAULT_WORKSPACE_SHAPE, kind);
 }
 /** Structural bounds for the early (pre-queue) check of a line: the real limits are applied inside the write, per workspace. */
 const EARLY_LIMITS: RecordLimits = { lineMax: 10_000, linesPerCall: 1_000, totalMax: Number.MAX_SAFE_INTEGER };
-export { LOG_FULL };
-export const RECORD_GROUPS = ["Decisions", "Changes", "Findings", "Problems & fixes"] as const;
+const RECORD_GROUPS = ["Decisions", "Changes", "Findings", "Problems & fixes"] as const;
 
 /** The stored line: `- HH:MM [src·kind] text <!-- src:id1,id2 -->` (HH:MM is the UTC time of `at`). */
 function recordLineText(l: RecordLine, limits: RecordLimits = EARLY_LIMITS): string {
@@ -125,7 +124,7 @@ export function appendRecordLines(body: string, kind: string, lines: RecordLine[
 }
 
 /** The only section name the Record writer sends, matched exactly (case and spacing): the heading `## Record`. */
-export const RECORD_SECTION_NAME = "Record";
+const RECORD_SECTION_NAME = "Record";
 
 /** Ops only an operator may issue: whole-body replace and direct assignee writes. A non-operator gets 403 `forbidden`. */
 export function isOwnerOnlyOp(op: WorkOp): boolean {
@@ -205,7 +204,7 @@ function normaliseOne(b: PatchWorkOp): WorkOp[] {
 }
 
 /** `body` / `section` ops rewrite the .md only (no ledger event); every other op appends to the ledger. */
-export function isContentOp(op: WorkOp): boolean {
+function isContentOp(op: WorkOp): boolean {
   return op.op === "body" || op.op === "section" || op.op === "recordAppend";
 }
 
@@ -408,13 +407,6 @@ function applyOpsUnchecked(roots: KbRoots, id: string, ops: WorkOp[], opts: Appl
   return item;
 }
 
-/** The actor id as a typed WolfId, or 400 `invalid_request`. Call BEFORE entering the write queue. */
-export function parseWolfId(actor: Actor): WolfId {
-  const r = WolfIdSchema.safeParse(actor.id);
-  if (!r.success) throw new HubError("invalid_request", "the actor id is not a valid wolf id (lower-case letters, digits, hyphens)");
-  return r.data;
-}
-
 /** Re-render the .md from the folded state. The ledger is the truth: if the file cannot be resolved, skip and log. */
 function commitFolded(roots: KbRoots, item: Item): void {
   const resolved = resolveWorkItem(roots, item.domain as string, item.id as string);
@@ -566,7 +558,7 @@ export function applyPatchOps(roots: KbRoots, id: string, ops: WorkOp[], o: { ho
 export const WORK_STORE_READ_ONLY = "work_store_read_only";
 export const WORK_STORE_PERMISSION_DENIED = "work_store_permission_denied";
 /** The target parent graduated or is archived (thrown by kb createWork/moveWork as ParentClosedError). */
-export const PARENT_CLOSED = "parent_closed";
+const PARENT_CLOSED = "parent_closed";
 /** A worker wrote the Record of an archived item (the work is no longer needed; its Record is closed). */
 export const RECORD_CLOSED = "record_closed";
 

@@ -16,10 +16,10 @@ import { parseLedgerTime } from "@wolfpack/protocol/ledger-time";
 import type { ActivityActor, ActivityDetail, ActivityTarget } from "@wolfpack/protocol";
 import type { ActivityStore } from "./store.js";
 
-export const DEFAULT_HISTORY_LIMIT = 50;
-export const MAX_HISTORY_LIMIT = 200;
+const DEFAULT_HISTORY_LIMIT = 50;
+const MAX_HISTORY_LIMIT = 200;
 
-export interface ActivityHistoryRow {
+interface ActivityHistoryRow {
   source: "activity" | "work" | "kb";
   /** Unique within its source; `work:<item>:<type>:<at>` for work rows, the event id for kb rows, the record id for activity rows. */
   id: string;
@@ -32,7 +32,7 @@ export interface ActivityHistoryRow {
   data?: ActivityDetail;
 }
 
-export interface ActivityHistoryQuery {
+interface ActivityHistoryQuery {
   /** Only rows whose resolved workspace is in the set (undefined = no restriction; an empty set matches nothing). */
   workspaces?: ReadonlySet<string>;
   verb?: string;
@@ -46,7 +46,7 @@ export interface ActivityHistoryQuery {
   cursor?: string;
 }
 
-export interface ActivityHistoryPage {
+interface ActivityHistoryPage {
   rows: ActivityHistoryRow[];
   nextCursor?: string;
 }

@@ -20,7 +20,6 @@ import { createRequest, type RequestDeps } from "./request.js";
 import { createThreadStream } from "./thread-stream.js";
 import { createUpload } from "./upload.js";
 
-export type { ThreadListEntry } from "./context.js";
 
 export interface Relay {
   /** `path` is pathname+search of the URL the caller routed on; it is what crosses the link. */

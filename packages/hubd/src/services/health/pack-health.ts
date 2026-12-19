@@ -2,7 +2,7 @@
 import type { PackHealth, PresenceResponse } from "@wolfpack/protocol";
 
 /** An event-loop lag p99 at or above this many ms grades a link "degraded" (slow). */
-export const PACK_HEALTH_SLOW_LAG_MS = 250;
+const PACK_HEALTH_SLOW_LAG_MS = 250;
 
 const RANK = { ok: 0, degraded: 1, down: 2 } as const;
 type Grade = keyof typeof RANK;

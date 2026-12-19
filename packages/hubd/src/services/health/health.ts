@@ -39,7 +39,7 @@ function memoryTransport(): "subscription" | "api" | "none" {
   return "none";
 }
 
-export const DEFAULT_STALL_MS = 5_000;
+const DEFAULT_STALL_MS = 5_000;
 
 export interface StallWatchOptions {
   /** Warn when a tick arrives more than this many ms later than scheduled. Default 5000 (env HUBD_LOOP_STALL_MS). */

@@ -163,4 +163,3 @@ export function createUsageStore(opts: UsageStoreOptions, deps: { text?: TextFil
     },
   };
 }
-export type UsageStore = ReturnType<typeof createUsageStore>;

@@ -8,13 +8,13 @@ import { roleCan, type WolfRole, type WorkspacePermission } from "@wolfpack/prot
 import { HubError } from "../../server/errors.js";
 import { RECORD_CLOSED, type WorkOp } from "./work-writes.js";
 
-export const NO_ASSIGNEE = "this item has no assignee; only the owner can change it";
+const NO_ASSIGNEE = "this item has no assignee; only the owner can change it";
 
 /** A Record write: the `## Record` section (the name `normalisePatch` maps only the literal "Record" to) or a recordAppend line set. */
-export const isRecordWriteOp = (o: WorkOp): boolean => (o.op === "section" && o.name === "record") || o.op === "recordAppend";
+const isRecordWriteOp = (o: WorkOp): boolean => (o.op === "section" && o.name === "record") || o.op === "recordAppend";
 
 /** True when the request is only notes and Record writes: open to any item the wolf may write. */
-export const isAppendOnly = (ops: readonly WorkOp[]): boolean => ops.every((o) => o.op === "note" || isRecordWriteOp(o));
+const isAppendOnly = (ops: readonly WorkOp[]): boolean => ops.every((o) => o.op === "note" || isRecordWriteOp(o));
 
 /** The assignee rule: only the assignee changes an item (appends excepted). Throws `forbidden`. */
 export function gateAssignee(item: { assignee?: unknown; archived?: unknown }, wolf: string, ops: readonly WorkOp[]): void {

@@ -18,7 +18,7 @@ import type { Registry } from "../registry/registry.js";
  * The no-progress timer cuts a response only when its socket stops moving bytes for DRAIN_STALL_MS; a slow but advancing reader is never cut.
  */
 export const RELAY_HARD_BUFFERED = LINK_RELAY_PAUSE_HIGH + LINK_RELAY_HARD_SLACK;
-export const RELAY_MAX_BUFFERED_HOST = LINK_RELAY_HOST_BUFFERED;
+const RELAY_MAX_BUFFERED_HOST = LINK_RELAY_HOST_BUFFERED;
 /** Max chars of one unfinished SSE block the thread path buffers before it rejects the machine's stream. */
 export const SSE_BLOCK_MAX = 1024 * 1024;
 /** Cross-wolf list: concurrent per-wolf requests, and the largest per-wolf answer the hub collects. */

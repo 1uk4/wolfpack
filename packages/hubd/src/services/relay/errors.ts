@@ -44,7 +44,7 @@ export function envelope(res: ServerResponse, status: number, code: V1ErrorCode,
 }
 
 /** The one writer of an error answer: the v1 envelope with its code's status. A relayed engine_error that was a 503 is a machine that is not reachable. */
-export function sendV1Error(res: ServerResponse, code: V1ErrorCode, message: string, details?: Record<string, unknown>, headers: Record<string, string> = {}, relayedStatus?: number): void {
+function sendV1Error(res: ServerResponse, code: V1ErrorCode, message: string, details?: Record<string, unknown>, headers: Record<string, string> = {}, relayedStatus?: number): void {
   if (code === "engine_error" && relayedStatus === 503) code = "machine_offline";
   const body = JSON.stringify({ error: { code, message, ...(details ? { details } : {}), requestId: randomUUID() } });
   res.writeHead(V1_ERROR_STATUS[code], { ...headers, "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body) });

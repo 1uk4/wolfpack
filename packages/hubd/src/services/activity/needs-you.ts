@@ -28,9 +28,9 @@ export interface NeedsYouCaller {
   domain?: (domain: string) => boolean;
 }
 
-export const NEEDS_YOU_CACHE_MS = 60_000;
+const NEEDS_YOU_CACHE_MS = 60_000;
 /** One fan-out answers every read inside this window (and every read that arrives while it runs). */
-export const NEEDS_YOU_SHARE_MS = 1_500;
+const NEEDS_YOU_SHARE_MS = 1_500;
 const DEFAULT_LIMIT = 50;
 const MAX_PARENT_HOPS = 64;
 

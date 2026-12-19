@@ -5,7 +5,7 @@
  */
 import { ACTIVITY_VERSION, type ActivityEvent, type PresenceEntry, type PresenceSnapshot } from "@wolfpack/protocol";
 
-export const ACTOR_PRESENCE_MAX_ENTRIES = 5000;
+const ACTOR_PRESENCE_MAX_ENTRIES = 5000;
 const SWEEP_MS = 5000;
 
 /** State-bearing verbs each own a slot per actor (a later verb of the same slot replaces it); transient verbs share one slot. */

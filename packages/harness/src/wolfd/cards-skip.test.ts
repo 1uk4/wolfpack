@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { answerPaged, plainCall, plainCardExtension } from "./testing/test-ask-call.js";
 import { fauxAssistantMessage, fauxToolCall } from "./testing/scripted-model.js";
 import { startTestWolf, type TestWolf, type TestWolfOptions } from "./testing/test-wolf.js";
+import { V1ClientError } from "@wolfpack/client";
 import { answerText, stripSupersededNotes, supersededNotes } from "./cards.js";
 
 let tw: TestWolf | undefined;
@@ -46,9 +47,9 @@ describe("skip a card", () => {
     expect(call).toMatchObject({ closed: "skipped", dismissed: true, result: "(skipped by the user)" });
     expect(call.answer).toBeUndefined();
     expect(d.messages.filter((m) => m.role === "user").map((m) => m.text)).toEqual(["release it"]);
-    await expect(tw.client.cards.skip(tw.home, p.callId)).rejects.toMatchObject({ code: "not_found" });
-    await expect(answerPaged(tw.client, tw.home, p.callId, { answer: { value: "late" } })).rejects.toMatchObject({ code: "not_found" });
-    await expect(tw.client.cards.skip(tw.home, "no-such-call")).rejects.toMatchObject({ code: "not_found" });
+    await expect(tw.client.cards.skip(tw.home, p.callId)).rejects.toSatisfy((e: unknown) => e instanceof V1ClientError && e.code === "not_found");
+    await expect(answerPaged(tw.client, tw.home, p.callId, { answer: { value: "late" } })).rejects.toSatisfy((e: unknown) => e instanceof V1ClientError && e.code === "not_found");
+    await expect(tw.client.cards.skip(tw.home, "no-such-call")).rejects.toSatisfy((e: unknown) => e instanceof V1ClientError && e.code === "not_found");
   });
 
   it("a skip announces card-settled dismissed with closed:skipped", async () => {

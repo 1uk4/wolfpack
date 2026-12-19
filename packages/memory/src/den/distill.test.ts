@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { LlmInfraError, type Engine } from "@wolfpack/engine";
 import { contentHash, type KbRoots } from "@wolfpack/kb-core";
 import { promoteTopics, subscribedDomain, envDomains, resetNoDomainsWarning, distillTopic, existingFor, readDistillRecord, DistillOutputSchema, type PromoteTopic } from "./distill.js";
-import { drainInbox } from "@wolfpack/kb/librarian";
+import { drainInbox } from "@wolfpack/kb-curate/librarian";
 import { kbFor, memoryKb } from "../testing/kb.js";
 import { writeDenTopic, readDenTopics } from "./den.js";
 import { denTopicStates, isAbsorbed } from "./den-reconcile.js";

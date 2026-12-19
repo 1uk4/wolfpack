@@ -1,5 +1,5 @@
 /**
- * @wolfpack/kb/librarian — the librarian's side. The heavy pipeline, oracles, ledger,
+ * @wolfpack/kb-curate/librarian — the librarian's side. The heavy pipeline, oracles, ledger,
  * registry, embeddings. Runs ONLY where the librarian runs (the harness sweep timer or
  * the kb CLI, both through runSweepTick). Imports @wolfpack/engine. Never imported by the wolf client.
  */

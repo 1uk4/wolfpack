@@ -43,6 +43,7 @@
     "@wolfpack/kb-core": "*",
     "@wolfpack/kb-curate": "*",
     "@wolfpack/kb-read": "*",
+    "@wolfpack/kb-store": "*",
     "@wolfpack/memory": "*",
     "@wolfpack/protocol": "*",
     "@wolfpack/workspaces": "*",

@@ -13,7 +13,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { defineExtension, Type, type ExtensionContext, type ToolContext, type Tool, type ToolResult } from "@wolfpack/harness/extension";
 import { defineTypedTool, type DetailedToolResult } from "./typed-tool.js";
-import { readDeclaredDomains } from "@wolfpack/kb/librarian";
+import { readDeclaredDomains } from "@wolfpack/kb-curate/librarian";
 import { resolveDefaultDomain } from "@wolfpack/engine";
 import { createCrawlCore, crawlPlanTools, type DraftOptions } from "./crawl-core.js";
 import { buildCrawlDirective, canInterview } from "./crawl-interview.js";

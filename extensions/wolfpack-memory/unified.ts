@@ -43,13 +43,13 @@ import { sharedFeature, subagentReportTag } from "./observation-tag.js";
 import { durableSubagent, knownChildren, featureResolver, FINAL_ONLY_AGENTS, SUBAGENT_OBSERVE_EVERY_TURNS, SUBAGENT_OBSERVE_TOKENS, type SubagentTag } from "./subagent-tag.js";
 import { defineTypedTool } from "./typed-tool.js";
 import { WorkClient } from "./work-client.js";
-import { drainInbox, kbLockFile, listParked, readEntryMarkdown, readLedger, resolveAliasedEntry, type ParkedItem } from "@wolfpack/kb/librarian";
+import { drainInbox, kbLockFile, listParked, readEntryMarkdown, readLedger, resolveAliasedEntry, type ParkedItem } from "@wolfpack/kb-curate/librarian";
 import type { ParsedContribution, KbRoots } from "@wolfpack/kb-core";
 import { dailyPassDue, markDailyPass, readFocus, readStamps, stampMessage, threadOfConversation, type PassTrigger, type StampedFocus } from "@wolfpack/memory";
 import { runSessionPromotePass, wolfWorkIdentity } from "@wolfpack/harness/memory";
 import { V1ClientError } from "@wolfpack/client";
-import { ledgerFile, vectorsDir, workLedgerFile } from "@wolfpack/kb/shared";
-import { STAGE_PHASES, roleOfWorkKind } from "@wolfpack/kb/client";
+import { ledgerFile, vectorsDir, workLedgerFile } from "@wolfpack/kb-core";
+import { STAGE_PHASES, roleOfWorkKind } from "@wolfpack/kb-core";
 import { DEFAULT_CONSOLIDATION, resolveMemorySettings, DEFAULT_CONSOLIDATION_INTERVAL_MS, parseConsolidationInterval, effectiveConsolidationInterval, assertLibrarianSandboxed, assertSandboxed, resolveDefaultDomain, createEngine, engineSteps, loadModelTable, type Engine, type EngineConfig, type ModelTable } from "@wolfpack/engine";
 
 // ─── Config ────────────────────────────────────────────────────────────────

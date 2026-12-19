@@ -35,7 +35,7 @@ function sources(dir: string): string[] {
 }
 const code = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 
-/** The names a file imports from `@wolfpack/kb/*` (static or dynamic destructured). */
+/** The names a file imports from `@wolfpack/kb-*` (static or dynamic destructured). */
 function kbImports(text: string): string[] {
   const out: string[] = [];
   for (const m of code(text).matchAll(/import\s+(?:type\s+)?\{([^}]*)\}\s+from\s+["']@wolfpack\/kb[^"']*["']/g)) out.push(...m[1]!.split(",").map((s) => s.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0]!).filter(Boolean));
@@ -62,8 +62,8 @@ describe("memory and the KB (the port boundary)", () => {
     expect(bad).toEqual([]);
   });
 
-  it("memory source names @wolfpack/kb only in the two standalone CLI entry files and the wolf runtime port (consolidation/kb-port.ts) (everything else comes from @wolfpack/kb-core)", () => {
-    const named = files.filter((f) => /@wolfpack\/kb(?![-\w])/.test(code(readFileSync(f, "utf-8")))).map(rel).sort();
+  it("memory source names @wolfpack/kb-read (the port builder) only in the two standalone CLI entry files and the wolf runtime port (consolidation/kb-port.ts) (everything else comes from @wolfpack/kb-core)", () => {
+    const named = files.filter((f) => /@wolfpack\/kb-read/.test(code(readFileSync(f, "utf-8")))).map(rel).sort();
     expect(named).toEqual(["cli.ts", "consolidation/kb-port.ts"]);
   });
 

@@ -297,6 +297,10 @@ export async function runTests(o: RunOptions): Promise<number> {
     try {
       const info = cacheKeyInfo({ root: o.root, args: o.args, vitestVersion: resolved.version, env, resolver });
       if (first) selected = info.tests;
+      if (info.uncacheable) {
+        if (first) log("wolfpack test: a test carries `// wolfpack-test: no-cache` (it reads repo files); this run skips the cache");
+        return undefined;
+      }
       if (info.conservative && !said) {
         said = true;
         log(`wolfpack test: cache key covers the whole git state, not just these tests (${info.conservative})`);

@@ -16,7 +16,8 @@ import { entriesDir } from "@wolfpack/kb/shared";
 import { join } from "node:path";
 import type { KbEvent } from "@wolfpack/kb/shared";
 import type { KbRoots } from "@wolfpack/kb/shared";
-import { DAY_MS, WINDOW_DAYS, type KbUsage } from "./kb-usage.js";
+import { DAY_MS, WINDOW_DAYS } from "@wolfpack/kb-read";
+import type { KbUsage } from "./kb-usage.js";
 import { cachedWorkState } from "./work-state.js";
 
 export interface KbUsageEntry {

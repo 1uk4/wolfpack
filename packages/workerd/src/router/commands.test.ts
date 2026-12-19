@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type LinkCmd, type LinkCmdResult, UPDATE_COMPONENTS } from "@wolfpack/protocol";
-import { canRestartSelf, type KeyHandler, createCommandRunner, readWolfStatus, restartWolves, type WolfControl } from "./commands.js";
+import type { KeyHandler } from "../ports/key-handler.js";
+import { canRestartSelf, createCommandRunner, readWolfStatus, restartWolves, type WolfControl } from "./commands.js";
 
 const dirs: string[] = [];
 afterEach(() => {

@@ -10,7 +10,7 @@ import WebSocket from "ws";
 import { machineName } from "@wolfpack/client/node";
 import { LINK_PATH, LINK_PROTOCOL_VERSION, encodeLinkFrame, parseLinkFrame, type LinkFrame, type LinkReceipt, type LinkWelcome, type LinkWolf } from "@wolfpack/protocol";
 import type { CommandKind, ContributionQueuedBody, LinkCmd, LinkCmdResult, ReportedInstance } from "@wolfpack/protocol";
-import type { Outbox } from "../services/outbox.js";
+import type { ContributionOutbox } from "../ports/outbox.js";
 
 export type LinkState = "idle" | "connecting" | "online" | "backoff" | "incompatible" | "unauthorized" | "replaced" | "stopped";
 /** What the hub was told about a wolf (domains and color): a change in either is re-sent after a handshake race. */
@@ -66,7 +66,7 @@ export interface HubLinkOptions {
   /** Called with the welcome's domain mismatches (informational; the hub registry decides domains). */
   onDomainMismatch?: (m: { wolf: string; reported: string[]; granted: string[] }[]) => void;
   /** Durable contribution outbox. Items are sent on every (re)connect and removed when the hub acks them. */
-  outbox?: Outbox;
+  outbox?: ContributionOutbox;
   /** A receipt arrived. Must write it durably; the receipt.ack is sent only if this returns without throwing. */
   onReceipt?: (r: LinkReceipt) => void;
   /** A contribution was terminally rejected by the hub (kept under outbox/rejected). */

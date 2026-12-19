@@ -7,7 +7,8 @@ import { createPresenceReporter, type PresenceReporter } from "../services/prese
 import { machineName, readMachineChannel, subscriptionFile } from "@wolfpack/client/node";
 import { HubLink, type LinkStatus } from "../adapters/link.js";
 import { createMacUpdate } from "../services/mac-update.js";
-import { canRestartSelf, createCommandRunner, execSystemctl, restartWolves, type KeyHandler, type WolfControl } from "../router/commands.js";
+import { canRestartSelf, createCommandRunner, execSystemctl, restartWolves, type WolfControl } from "../router/commands.js";
+import type { KeyHandler } from "../ports/key-handler.js";
 import { autoUpdateStatusFile, readHostUpdateState } from "../services/host-update.js";
 import { createKeyStore, readKeyPresence } from "../services/key-store.js";
 import { migrateKeys, type MigrateOptions } from "../services/key-migrate.js";

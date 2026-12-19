@@ -11,7 +11,7 @@ import { chmodSync, chownSync, closeSync, existsSync, fsyncSync, mkdirSync, open
 import { dirname, join } from "node:path";
 import { type RestartedWolf } from "@wolfpack/protocol";
 import { PROVIDERS, maskKey, normalizeKey, providerForSlot, unseal, type CheckResult } from "@wolfpack/client/runtime";
-import type { KeyHandler, KeyResult } from "../router/commands.js";
+import type { KeyHandler, KeyResult } from "../ports/key-handler.js";
 
 /** Environment variable each key slot is stored under. */
 export const SLOT_ENV: Readonly<Record<string, string>> = { anthropic: "ANTHROPIC_API_KEY", deepgram: "DEEPGRAM_API_KEY" };

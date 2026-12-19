@@ -7,7 +7,7 @@ import WebSocket from "ws";
 import { createHubServer, createTokenStore, type HubServer } from "@wolfpack/hubd";
 import { LINK_PROTOCOL_VERSION, commandResultOf } from "@wolfpack/protocol";
 import { runWorkerd, type RunningWorkerd } from "../core/run.js";
-import type { KeyHandler } from "./commands.js";
+import type { KeyHandler } from "../ports/key-handler.js";
 import { FAKE_COMMAND, makeWolves, until } from "../testing/helpers.js";
 
 let hub: HubServer;

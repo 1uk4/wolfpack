@@ -30,6 +30,8 @@ import type { createKbWriter } from "../kb-commits.js";
 import type { createKbRevisions } from "../kb-revisions.js";
 import type { KbUsage } from "../kb-usage.js";
 import type { createGraphPositionsStore } from "../graph-positions.js";
+import type { KbActivity } from "../kb-activity.js";
+import type { RebuildService } from "../kb-rebuild.js";
 
 /**
  * What a route handler can reach. It starts minimal and grows as handlers move out of `createHubServer`'s closure.
@@ -104,4 +106,6 @@ export interface HubCtx {
   readonly domainsOf: (wolf: string) => string[] | undefined;
   readonly roleRefusal: (wolf: string, domain: string) => string | undefined;
   readonly graphPositions: ReturnType<typeof createGraphPositionsStore>;
+  readonly kbActivity: KbActivity | undefined;
+  readonly rebuild: RebuildService | undefined;
 }

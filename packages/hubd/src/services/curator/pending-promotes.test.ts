@@ -168,3 +168,12 @@ describe("pending promotes file", () => {
     expect(p.list()).toEqual([]);
   });
 });
+
+describe("pending promotes exact bytes", () => {
+  it("writes one marker as exactly these bytes", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hubd-pending-")); tmp.push(dir);
+    const p = createPendingPromotes({ dataDir: dir, now: () => new Date("2026-12-03T10:00:00Z"), run: async () => ({ status: 409, body: { id: "c", ok: false, code: "not_sent_offline" } }) });
+    await p.record({ itemId: "work-x-1", wolf: "alpha", host: "acme" });
+    expect(readFileSync(join(dir, "pending-promotes.json"), "utf8")).toBe("{\"v\":1,\"items\":[{\"itemId\":\"work-x-1\",\"wolf\":\"alpha\",\"host\":\"acme\",\"graduatedAt\":\"2026-12-03T10:00:00.000Z\"}]}");
+  });
+});

@@ -20,12 +20,12 @@ export const KB_CURATOR_MAP: SystemMap = {
     { id: "split", label: "Split a section", step: "splitSection", tier: "fast", promptSource: "hub", promptIds: ["sweep.split-section"], codeRef: "packages/kb/src/librarian/sweep/summarize.ts:111" },
   ],
   codeSteps: [
-    { id: "embed", label: "Embed the contribution", codeRef: "packages/kb/src/librarian/sweep/sweep.ts:645" },
-    { id: "place", label: "Place in the section tree", codeRef: "packages/kb/src/librarian/tree/section-tree.ts:476" },
+    { id: "embed", label: "Embed the contribution", codeRef: "packages/kb/src/librarian/sweep/sweep.ts:303" },
+    { id: "place", label: "Place in the section tree", codeRef: "packages/kb/src/librarian/tree/section-tree.ts:57" },
   ],
   stores: [
     { id: "inbox", kind: "hub-inbox", label: "Hub inbox", codeRef: "packages/hubd/src/contributions.ts:126" },
-    { id: "kb", kind: "kb", label: "Knowledge base", codeRef: "packages/kb/src/librarian/sweep/sweep.ts:334" },
+    { id: "kb", kind: "kb", label: "Knowledge base", codeRef: "packages/kb/src/librarian/sweep/sweep.ts:69" },
   ],
   edges: [
     { from: "t-poll", to: "hubd", label: "triggers", crosses: "poll tick" },

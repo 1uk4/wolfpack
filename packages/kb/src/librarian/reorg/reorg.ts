@@ -54,7 +54,7 @@ export interface ReorgOptions {
   domains?: string[];
   /** Only check these sections (for post-sweep targeted reorg) */
   touchedSections?: Set<string>;
-  /** Full bottom-up rebuild of the section tree (agglomerative clustering) */
+  /** Rebuild the section tree: by default from the current tree, judging and splitting only oversized sections (k-means split proposals, LLM labels); `rebuildFrom: "scratch"` starts from one root. */
   rebuild?: boolean;
   /**
    * Incremental reorg: no disk writes, no ledger appends, no LLM labeling.

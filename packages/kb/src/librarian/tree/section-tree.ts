@@ -1,7 +1,7 @@
 /**
  * section-tree.ts — New section tree algorithm for KB v2.
  *
- * Implements agglomerative hierarchical clustering for full rebuilds and
+ * Implements k-means splitting of oversized sections for rebuilds and
  * recursive descent placement for incremental updates. The tree serves as
  * a navigable taxonomy: entries are leaves, sections are internal nodes.
  */

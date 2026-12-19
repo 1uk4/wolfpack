@@ -12,6 +12,8 @@ const READ_ONLY_GIT = new Set(["ls-files", "rev-parse", "status", "log", "show",
 // First non-option argument must be an allowed subcommand; -C, --git-dir, --work-tree, -c and --exec-path before it are refused.
 const readOnlyGit = (file: unknown, args: unknown): boolean => {
   if (file !== "git" || !Array.isArray(args)) return false;
+  // `diff`/`log`/`show --output=<file>` would write a file.
+  if (args.some((a) => typeof a === "string" && a.startsWith("--output"))) return false;
   for (const a of args) {
     if (typeof a !== "string") return false;
     if (!a.startsWith("-")) return READ_ONLY_GIT.has(a);

@@ -20,14 +20,14 @@
  * ignored. A file modified less than `settleMs` ago is left for the next scan (non-atomic writers); atomic renames need no wait.
  * The KB base itself may be a symlink (it is only ever reached through its configured path); nothing below domains/<d> may be.
  */
-import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, writeSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { contentHash, type KbRoots } from "@wolfpack/kb-store/shared";
 import { KB_COMMIT_BODY_LIMIT, KB_DEN_DOMAIN, KB_SYNC_PATH, type KbChangesResponse, type KbCommitResponse, type KbManifestDiffResponse, type KbManifestResponse, type KbSyncFile } from "@wolfpack/protocol";
 import { DEFAULT_RETENTION, KB_REV_DIR, type KbRetention } from "@wolfpack/kb-read";
 import { HubError } from "../../server/errors.js";
-import { fsyncDir, writeDurable } from "./kb-commits.js";
+import { createSyncFilePort, type SyncFilePort } from "../../ports/sync-files.js";
+import { writeDurable } from "./kb-commits.js";
 import { buildManifest, diffManifests, planPrune } from "./kb-revisions-pure.js";
 
 const DOMAIN = /^[a-z0-9][a-z0-9-]*$/;
@@ -67,6 +67,8 @@ export interface KbRevisionsOptions {
   exclusive?: <T>(fn: () => T) => Promise<T | undefined>;
   /** Called (queue-side, after the new revision is durable) whenever a domain's revision advanced. Must not throw into the caller; errors are swallowed. */
   onRevision?: (domain: string, rev: number, epoch: string) => void;
+  /** Disk access; the real files by default. */
+  files?: SyncFilePort;
 }
 
 const utf8 = (buf: Buffer): string | undefined => {
@@ -77,6 +79,17 @@ const rowLine = (r: RevisionRow) => JSON.stringify(r) + "\n";
 
 export function createKbRevisions(opts: KbRevisionsOptions) {
   const now = opts.now ?? Date.now;
+  const files = opts.files ?? createSyncFilePort();
+  /** fsync a directory; a platform or directory that cannot be fsynced is fine. */
+  const fsyncDir = (dir: string) => {
+    try {
+      files.syncDir(dir);
+    } catch (e) {
+      const c = (e as NodeJS.ErrnoException).code;
+      if (c === "EINVAL" || c === "EPERM" || c === "ENOTSUP" || c === "ENOENT") return;
+      throw e;
+    }
+  };
   const retention = opts.retention ?? DEFAULT_RETENTION;
   const settleMs = opts.settleMs ?? 1500;
   const domainsDir = join(opts.roots.kbBase, "domains");
@@ -96,10 +109,7 @@ export function createKbRevisions(opts: KbRevisionsOptions) {
   const dirOf = (d: string) => join(revRoot, d);
 
   // ------------------------------------------------------------- disk walk
-  const isRealDir = (p: string) => {
-    const st = lstatSync(p, { throwIfNoEntry: false });
-    return !!st && st.isDirectory() && !st.isSymbolicLink();
-  };
+  const isRealDir = (p: string) => files.kind(p) === "dir";
   /** Relative synced paths of a domain (regular files only, no symlinks, no dot names, no tmp files). */
   function walk(domain: string): string[] {
     const base = join(domainsDir, domain);
@@ -108,24 +118,24 @@ export function createKbRevisions(opts: KbRevisionsOptions) {
     const ok = (rel: string, name: string) => !name.startsWith(".") && !TMP_RE.test(name) && KB_SYNC_PATH.test(rel);
     const list = (dir: string) => {
       try {
-        return readdirSync(dir, { withFileTypes: true });
+        return files.listEntries(dir);
       } catch (e) {
         if (missing(e)) return []; // really gone; anything else (EACCES, EMFILE, ...) propagates and fails this domain's scan
         throw e;
       }
     };
     for (const e of list(base)) {
-      if (e.isFile() && ok(e.name, e.name)) out.push(e.name);
-      else if (e.isDirectory() && (e.name === "entries" || e.name === "retired" || e.name === "versions")) {
+      if (e.kind === "file" && ok(e.name, e.name)) out.push(e.name);
+      else if (e.kind === "dir" && (e.name === "entries" || e.name === "retired" || e.name === "versions")) {
         const d1 = join(base, e.name);
         if (!isRealDir(d1)) continue;
         for (const f of list(d1)) {
           if (e.name === "entries" || e.name === "retired") {
-            if (f.isFile() && ok(`${e.name}/${f.name}`, f.name)) out.push(`${e.name}/${f.name}`);
-          } else if (f.isDirectory() && !f.name.startsWith(".")) {
+            if (f.kind === "file" && ok(`${e.name}/${f.name}`, f.name)) out.push(`${e.name}/${f.name}`);
+          } else if (f.kind === "dir" && !f.name.startsWith(".")) {
             const d2 = join(d1, f.name);
             if (!isRealDir(d2)) continue;
-            for (const g of list(d2)) if (g.isFile() && ok(`versions/${f.name}/${g.name}`, g.name)) out.push(`versions/${f.name}/${g.name}`);
+            for (const g of list(d2)) if (g.kind === "file" && ok(`versions/${f.name}/${g.name}`, g.name)) out.push(`versions/${f.name}/${g.name}`);
           }
         }
       }
@@ -135,11 +145,11 @@ export function createKbRevisions(opts: KbRevisionsOptions) {
   /** lstat + read one synced file; undefined when it is gone, not a regular file, or not UTF-8. */
   function readSynced(domain: string, rel: string): { text: string; st: Stat } | undefined {
     const abs = join(domainsDir, domain, ...rel.split("/"));
-    const st = lstatSync(abs, { bigint: true, throwIfNoEntry: false });
-    if (!st || !st.isFile() || st.isSymbolicLink()) return undefined;
+    const st = files.lstatNs(abs);
+    if (!st || st.kind !== "file") return undefined;
     let buf: Buffer;
     try {
-      buf = readFileSync(abs);
+      buf = files.readBytes(abs);
     } catch (e) {
       if (missing(e)) return undefined;
       throw e;
@@ -156,15 +166,9 @@ export function createKbRevisions(opts: KbRevisionsOptions) {
   function appendRows(d: string, rows: RevisionRow[]): void {
     if (rows.length === 0) return;
     const f = join(dirOf(d), "changes.jsonl");
-    const fresh = !existsSync(f);
-    mkdirSync(dirOf(d), { recursive: true });
-    const fd = openSync(f, "a", 0o644);
-    try {
-      writeSync(fd, rows.map(rowLine).join(""));
-      fsyncSync(fd);
-    } finally {
-      closeSync(fd);
-    }
+    const fresh = !files.exists(f);
+    files.ensureDir(dirOf(d));
+    files.appendFsync(f, rows.map(rowLine).join(""), 0o644);
     if (fresh) {
       // the new directory entry (and the dirs created on the way) must survive power loss too, or state.rev could outlive the log
       fsyncDir(dirOf(d));
@@ -180,7 +184,7 @@ export function createKbRevisions(opts: KbRevisionsOptions) {
     const dir = dirOf(d);
     let state: { epoch?: unknown; rev?: unknown; floor?: unknown } | undefined;
     try {
-      state = JSON.parse(readFileSync(join(dir, "state.json"), "utf8"));
+      state = JSON.parse(files.read(join(dir, "state.json")) ?? "");
     } catch {
       state = undefined;
     }
@@ -188,7 +192,9 @@ export function createKbRevisions(opts: KbRevisionsOptions) {
     let torn = false;
     let middleBad = false;
     try {
-      const lines = readFileSync(join(dir, "changes.jsonl"), "utf8").split("\n");
+      const raw = files.read(join(dir, "changes.jsonl"));
+      if (raw === undefined) throw new Error("no log yet");
+      const lines = raw.split("\n");
       const endsClean = lines[lines.length - 1] === "";
       if (endsClean) lines.pop();
       lines.forEach((ln, i) => {
@@ -235,12 +241,12 @@ export function createKbRevisions(opts: KbRevisionsOptions) {
     if (newFloor !== floor0) dirty = true;
     if (torn || repaired || middleBad) {
       if (torn) console.warn(`hubd: kb revisions: dropped a torn last row of ${d}`);
-      mkdirSync(dir, { recursive: true });
+      files.ensureDir(dir);
       rewriteRows(d, s.rows);
     }
     let man: { rev?: unknown; files?: unknown } | undefined;
     try {
-      man = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8"));
+      man = JSON.parse(files.read(join(dir, "manifest.json")) ?? "");
     } catch {
       man = undefined;
     }
@@ -268,12 +274,12 @@ export function createKbRevisions(opts: KbRevisionsOptions) {
       s.rev++;
       s.floor = s.rev;
       s.rows = [];
-      mkdirSync(dir, { recursive: true });
+      files.ensureDir(dir);
       rewriteRows(d, []);
       console.warn(`hubd: kb revisions: rebuilt the manifest of ${d} from disk (revision ${s.rev}, floor ${s.floor})`);
     }
     if (rebuilt || dirty || !state || !validFiles || (man!.rev as number) !== s.rev || stRev !== s.rev) {
-      mkdirSync(dir, { recursive: true });
+      files.ensureDir(dir);
       writeManifest(d, s);
       writeState(d, s);
     }
@@ -356,14 +362,14 @@ export function createKbRevisions(opts: KbRevisionsOptions) {
   function diskDomains(): string[] {
     let names: string[] = [];
     try {
-      names = readdirSync(domainsDir);
+      names = files.list(domainsDir);
     } catch {
       /* none */
     }
     const set = new Set(names.filter((n) => DOMAIN.test(n) && isRealDir(join(domainsDir, n))));
     for (const n of doms.keys()) set.add(n);
     try {
-      for (const n of readdirSync(revRoot)) if (DOMAIN.test(n)) set.add(n);
+      for (const n of files.list(revRoot)) if (DOMAIN.test(n)) set.add(n);
     } catch {
       /* none */
     }
@@ -374,13 +380,13 @@ export function createKbRevisions(opts: KbRevisionsOptions) {
   function domainStatus(d: string): "ok" | "gone" | "unavailable" {
     let st;
     try {
-      st = lstatSync(join(domainsDir, d), { throwIfNoEntry: false });
+      st = files.kind(join(domainsDir, d));
     } catch {
       return "unavailable";
     }
-    if (st) return st.isDirectory() ? "ok" : "unavailable";
+    if (st) return st === "dir" ? "ok" : "unavailable";
     try {
-      readdirSync(domainsDir);
+      files.list(domainsDir);
       return "gone";
     } catch {
       return "unavailable";
@@ -402,12 +408,12 @@ export function createKbRevisions(opts: KbRevisionsOptions) {
     const changes: { path: string; hash: string | null }[] = [];
     const stats = new Map<string, Stat>();
     for (const p of walk(d)) {
-      const st = lstatSync(join(domainsDir, d, ...p.split("/")), { bigint: true, throwIfNoEntry: false });
-      if (!st || !st.isFile()) continue;
+      const st = files.lstatNs(join(domainsDir, d, ...p.split("/")));
+      if (!st || st.kind !== "file") continue;
       seen.add(p);
       const c = s.stat.get(p);
       if (c && sameStat(c, statOf(st)) && s.files.has(p)) continue;
-      if (settle && Number(st.mtimeMs) > cutoff) continue; // still being written: look again next scan
+      if (settle && st.mtimeMs > cutoff) continue; // still being written: look again next scan
       const r = readSynced(d, p);
       if (!r) continue; // unreadable / non-UTF-8: keep whatever we had
       stats.set(p, r.st);
@@ -556,7 +562,7 @@ export function createKbRevisions(opts: KbRevisionsOptions) {
   }
   /** Startup: load every known domain and scan once (also prunes). Run after KB recovery, before listening. */
   function init(): void {
-    mkdirSync(revRoot, { recursive: true });
+    files.ensureDir(revRoot);
     scan({ settle: false, prune: true, log: true });
   }
 

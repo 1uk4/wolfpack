@@ -75,6 +75,10 @@ export interface SyncFilePort {
   writeWithMode(path: string, text: string, mode: number): void;
   /** Stat of a path (links followed) that throws when it cannot be read, with whether it is a regular file. */
   statStrict(path: string): FileStat & { isFile: boolean };
+  /** Entries of `dir` with their own kind (links not followed). Throws when it cannot be read. */
+  listEntries(dir: string): { name: string; kind: "file" | "dir" | "symlink" | "other" }[];
+  /** ns-resolution lstat (links not followed); `undefined` only when it does not exist (ENOENT), every other error is rethrown. */
+  lstatNs(path: string): { kind: "file" | "dir" | "symlink" | "other"; mtimeMs: number; mtimeNs: bigint; ctimeNs: bigint; size: bigint; ino: bigint } | undefined;
 }
 
 export function createSyncFilePort(): SyncFilePort {
@@ -211,6 +215,12 @@ export function createSyncFilePort(): SyncFilePort {
     appendInDir(dir, file, text) {
       mkdirSync(dir, { recursive: true });
       appendFileSync(file, text);
+    },
+    listEntries: (dir) => readdirSync(dir, { withFileTypes: true }).map((e) => ({ name: e.name, kind: e.isSymbolicLink() ? "symlink" : e.isDirectory() ? "dir" : e.isFile() ? "file" : "other" })),
+    lstatNs(path) {
+      const st = lstatSync(path, { bigint: true, throwIfNoEntry: false });
+      if (!st) return undefined;
+      return { kind: st.isSymbolicLink() ? "symlink" : st.isDirectory() ? "dir" : st.isFile() ? "file" : "other", mtimeMs: Number(st.mtimeMs), mtimeNs: st.mtimeNs, ctimeNs: st.ctimeNs, size: st.size, ino: st.ino };
     },
   };
 }

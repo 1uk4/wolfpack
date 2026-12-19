@@ -21,7 +21,7 @@
  */
 import { stallTracker } from "../activity/stall-tracker.js";
 import { HubError } from "../../server/errors.js";
-import { existsSync, readFileSync } from "node:fs";
+import { createSyncFilePort, type SyncFilePort } from "../../ports/sync-files.js";
 import { join, basename, dirname } from "node:path";
 import { loadModelTable, warmClaudeAgentSdk, type Engine } from "@wolfpack/engine";
 import {
@@ -167,6 +167,8 @@ export interface CuratorDeps {
   exclusive: <T>(fn: () => T) => Promise<T | undefined>;
   emit: (draft: HubEventDraft) => void;
   options?: CuratorOptions;
+  /** Disk access; the real files by default. */
+  files?: SyncFilePort;
 }
 
 /** The engine the curator (and the rebuild preview) use: the test seam, else the librarian engine on the model table. */
@@ -206,7 +208,7 @@ const err1 = (e: unknown) => (e instanceof Error ? e.message : String(e)).split(
  * an intent replayed at the next tick's start (kb/librarian/intent.ts) cannot rely on it; the intent compares the ledger's entry_written
  * count with the count it recorded (`written`) to tell whether commitKb already logged one for its commit.
  */
-export function createHubSweepWriter(d: Pick<CuratorDeps, "commit" | "exclusive"> & { closing?: () => boolean }, hooks: { afterEntryRead?: (id: string) => void } = {}): SweepWriter & { pending: Map<string, number> } {
+export function createHubSweepWriter(d: Pick<CuratorDeps, "commit" | "exclusive"> & { closing?: () => boolean }, hooks: { afterEntryRead?: (id: string) => void } = {}, files: SyncFilePort = createSyncFilePort()): SweepWriter & { pending: Map<string, number> } {
   const pending = new Map<string, number>();
   /** Run `fn` in the writer queue; the hub answers undefined only when it is shutting down (then the item fails and stays queued). */
   const excl = async <T>(fn: () => T): Promise<T> => {
@@ -217,7 +219,7 @@ export function createHubSweepWriter(d: Pick<CuratorDeps, "commit" | "exclusive"
   const fileOf = (roots: KbRoots, domain: string, path: string) => join(roots.kbBase, "domains", domain, path);
   const change = (roots: KbRoots, domain: string, path: string, content: string): KbChange | null => {
     const file = fileOf(roots, domain, path);
-    const prev = existsSync(file) ? readFileSync(file, "utf-8") : null;
+    const prev = files.read(file) ?? null;
     if (prev === content) return null;
     return prev === null
       ? { op: "create", domain, path, content, contentHash: contentHash(content), prevHash: null }
@@ -244,8 +246,8 @@ export function createHubSweepWriter(d: Pick<CuratorDeps, "commit" | "exclusive"
       const path = `entries/${entry.id}.md`;
       const next = renderEntry(entry);
       const file = fileOf(roots, entry.domain, path);
-      if (existsSync(file)) {
-        const prev = readFileSync(file, "utf-8");
+      const prev = files.read(file);
+      if (prev !== undefined) {
         if (prev !== next) await excl(() => snapshotIfChanged(roots, entry.domain, entry.id, prev, next)); // keep what is overwritten (versions/)
       }
       if (await commitFiles(roots, [{ domain: entry.domain, path, content: next }], () => hooks.afterEntryRead?.(entry.id))) pending.set(entry.id, (pending.get(entry.id) ?? 0) + 1);
@@ -293,11 +295,12 @@ export function createHubSweepWriter(d: Pick<CuratorDeps, "commit" | "exclusive"
     },
     async renderRegistry(roots, reg) {
       try {
-        const files = collect((sink) => void renderRegistry(roots, reg, [], sink)).filter((f) => {
+        const rendered = collect((sink) => void renderRegistry(roots, reg, [], sink)).filter((f) => {
           const file = fileOf(roots, f.domain, f.path);
-          return !existsSync(file) || stripStamp(readFileSync(file, "utf-8")) !== stripStamp(f.content); // only the timestamp moved: no commit
+          const cur = files.read(file);
+          return cur === undefined || stripStamp(cur) !== stripStamp(f.content); // only the timestamp moved: no commit
         });
-        await commitFiles(roots, files);
+        await commitFiles(roots, rendered);
       } catch (e) {
         // A derived projection: the next tick re-renders it. Never fails the item that is already committed.
         console.warn(`hubd curator: _registry.md not updated (${err1(e)})`);
@@ -381,7 +384,7 @@ export function createCurator(deps: CuratorDeps): Curator {
       if (!o.createEngine) curatorEngineFactory(o)();
       if (!o.getEmbedder) {
         const env = resolveEmbedConfig();
-        if (env.provider === "onnx" && (!env.modelDir || !existsSync(env.modelDir))) throw new Error("WOLFPACK_EMBED_PROVIDER=onnx needs WOLFPACK_EMBED_MODEL_DIR to point at the model");
+        if (env.provider === "onnx" && (!env.modelDir || !(deps.files ?? createSyncFilePort()).exists(env.modelDir))) throw new Error("WOLFPACK_EMBED_PROVIDER=onnx needs WOLFPACK_EMBED_MODEL_DIR to point at the model");
       }
       return undefined;
     } catch (e) {
@@ -450,7 +453,7 @@ export function createCurator(deps: CuratorDeps): Curator {
         void Promise.resolve().then(() => o.onSplitDue?.(domain, list)).catch((e) => console.warn(`[curator] onSplitDue ${domain} failed: ${err1(e)}`));
       }
     };
-    const base = createHubSweepWriter({ ...deps, closing: () => closing }, { afterEntryRead: o.afterEntryRead });
+    const base = createHubSweepWriter({ ...deps, closing: () => closing }, { afterEntryRead: o.afterEntryRead }, deps.files);
     const writer = o.wrapWriter ? o.wrapWriter(base) : base;
     try {
       const tick = await stallTracker.wrap("curator:tick", () => runSweepTick({

@@ -57,7 +57,7 @@ describe("startSandbox: dens and KB", () => {
     expect(a.env.KB_DEN_LOCAL).toBe(join(dev, "dens/librarian-dev/kb"));
   });
 
-  it("closing the sandbox closes the work server it started", async () => {
+  it("closing the sandbox twice closes its work server exactly once", async () => {
     const dev = snapshot();
     let closed = 0;
     const start: StartWorkServer = async () => ({ url: "http://127.0.0.1:45999", token: "t", close: async () => { closed++; } });

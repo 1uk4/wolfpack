@@ -1,6 +1,6 @@
 // Stages the package.json of every npm workspace (derived from the root package.json "workspaces" globs) plus the root manifest and lockfile
-// into <export-dir>/.manifests/, keeping relative paths. The tracer Dockerfile COPYs only that dir before `npm ci`, so a source-only change
-// does not invalidate the npm ci layer, and a new workspace package cannot be silently missed.
+// into <export-dir>/.manifests/, keeping relative paths. The tracer Dockerfile COPYs only that dir before `pnpm install`, so a source-only change
+// does not invalidate the install layer, and a new workspace package cannot be silently missed.
 //   node infra/tracer/stage-manifests.mjs <export-dir>      prints the staged relative paths, one per line
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -18,7 +18,7 @@ for (const g of globs) {
     if (existsSync(join(root, g, "package.json"))) dirs.push(g);
   } else { console.error(`stage-manifests: unsupported workspace glob '${g}' (only 'dir/*' and exact paths); extend this script`); process.exit(1); }
 }
-const files = ["package.json", "package-lock.json", ...dirs.map((d) => `${d}/package.json`)];
+const files = ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", ...dirs.map((d) => `${d}/package.json`)];
 const out = join(root, ".manifests");
 for (const f of files) {
   if (!existsSync(join(root, f))) { console.error(`stage-manifests: missing ${f}`); process.exit(1); }

@@ -116,8 +116,8 @@
             group: "{{ wolf_user }}"
             recurse: true
 
-        - name: npm install for each extension
-          command: npm install
+        - name: pnpm install for each extension
+          command: pnpm install --ignore-workspace
           args:
             chdir: "{{ wolf_config_dir }}/extensions/{{ item }}"
           become_user: "{{ wolf_user }}"
@@ -125,9 +125,9 @@
           environment:
             PATH: "/home/{{ wolf_user }}/.bun/bin:/usr/local/bin:/usr/bin:/bin"
             HOME: "/home/{{ wolf_user }}"
-          register: npm_result
-          changed_when: "'added' in npm_result.stdout"
-          failed_when: npm_result.rc != 0
+          register: pnpm_result
+          changed_when: "'Packages' in pnpm_result.stdout or 'Done' in pnpm_result.stdout"
+          failed_when: pnpm_result.rc != 0
 
   post_tasks:
     - name: Summary

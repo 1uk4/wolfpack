@@ -74,8 +74,6 @@ describe("ci.yml is the fast PR gate", () => {
 		const fail = steps.find((s) => s.name === "fail if any check failed")!;
 		expect(fail.env?.LINT).toBe(`\${{ steps.${lint.id}.outcome }}`);
 		expect(fail.run).toMatch(/\$LINT" != success/);
-		expect(steps.some((s) => s.run && /pnpm check:lockfiles/.test(s.run))).toBe(true);
-		expect(JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).scripts["check:lockfiles"]).toBe("node scripts/check-lockfiles.mjs .");
 	});
 
 	it("console tests are split over 5 shards", () => {

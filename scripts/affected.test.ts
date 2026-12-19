@@ -39,19 +39,17 @@ describe("affected", () => {
     expect(rt(["packages/devtools/src/x.ts"])).toBe(false);
   });
   it("lockfile change marks everything and triggers release smoke", () => {
-    const r = run(["package-lock.json"]);
+    const r = run(["pnpm-lock.yaml"]);
     expect(r.all).toBe(true);
     expect(r.packages.length).toBe(ws.length);
     expect(r.components.length).toBe(4);
     expect(r.tsProjects).toEqual(["."]);
     expect(r.release).toBe(true);
   });
-  it("the pnpm lockfile and workspace file mark everything affected, like package-lock.json", () => {
-    for (const f of ["pnpm-lock.yaml", "pnpm-workspace.yaml"]) {
-      const r = run([f]);
-      expect(r.all, f).toBe(true);
-      expect(r.packages.length, f).toBe(ws.length);
-    }
+  it("the pnpm workspace file marks everything affected, like the lockfile", () => {
+    const r = run(["pnpm-workspace.yaml"]);
+    expect(r.all).toBe(true);
+    expect(r.packages.length).toBe(ws.length);
   });
   it("workflow / root config change marks everything; unknown base marks everything", () => {
     expect(run([".github/workflows/ci.yml"]).all).toBe(true);
@@ -101,10 +99,10 @@ describe("affected", () => {
   it("the inputs that rerun everything are exactly the ones docs/testing.md lists", () => {
     const doc = readFileSync(new URL("../docs/testing.md", import.meta.url), "utf8");
     const section = doc.split("## What makes CI rerun everything")[1]?.split("\n## ")[0] ?? "";
-    const listed = ["package-lock.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "package.json", "tsconfig*.json", "vitest.config", "turbo.json", ".github/workflows/**", "scripts/affected.*"];
+    const listed = ["pnpm-lock.yaml", "pnpm-workspace.yaml", "package.json", "tsconfig*.json", "vitest.config", "turbo.json", ".github/workflows/**", "scripts/affected.*"];
     expect(ROOT_CONFIG.length).toBe(listed.length);
     for (const f of listed) expect(section, f).toContain(f);
-    for (const f of ["package-lock.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "package.json", "tsconfig.base.json", "vitest.config.ts", "turbo.json", ".github/workflows/ci.yml", "scripts/affected.mjs"]) expect(run([f]).all, f).toBe(true);
+    for (const f of ["pnpm-lock.yaml", "pnpm-workspace.yaml", "package.json", "tsconfig.base.json", "vitest.config.ts", "turbo.json", ".github/workflows/ci.yml", "scripts/affected.mjs"]) expect(run([f]).all, f).toBe(true);
   });
   it("no console tests, no extra build projects", () => {
     expect(run(["packages/devtools/src/x.ts"]).tsProjects).toEqual(["packages/devtools"]);

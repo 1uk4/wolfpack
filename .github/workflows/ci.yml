@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   checks:
-    # lockfile guard, dependency guard, private terms, console eslint, UI guard. No other workspace has a real lint script.
+    # dependency guard, private terms, console eslint, UI guard. No other workspace has a real lint script.
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
@@ -27,12 +27,6 @@ jobs:
       - uses: ./.github/actions/affected
       - if: env.ANY == 'true'
         uses: ./.github/actions/setup
-      - name: lockfile guard (package-lock.json is current, both locks agree)
-        # npm still builds the release from package-lock.json; this fails a PR that changed a package.json without regenerating both locks.
-        if: env.ANY == 'true'
-        id: lock
-        continue-on-error: true
-        run: pnpm check:lockfiles
       - name: dependency guard (every import is declared in its package.json)
         if: env.ANY == 'true'
         id: deps
@@ -69,13 +63,12 @@ jobs:
       - name: fail if any check failed
         if: always() && env.ANY == 'true'
         env:
-          LOCK: ${{ steps.lock.outcome }}
           DEPS: ${{ steps.deps.outcome }}
           PRIV: ${{ steps.priv.outcome }}
           LINT: ${{ steps.lint.outcome }}
         run: |
-          echo "lockfile guard: $LOCK; dependency guard: $DEPS; private terms: $PRIV; console lint: $LINT"
-          if [ "$LOCK" != success ] || [ "$DEPS" != success ] || [ "$PRIV" != success ] || [ "$LINT" != success ]; then exit 1; fi
+          echo "dependency guard: $DEPS; private terms: $PRIV; console lint: $LINT"
+          if [ "$DEPS" != success ] || [ "$PRIV" != success ] || [ "$LINT" != success ]; then exit 1; fi
 
   typecheck:
     # tsc --build of the affected projects, plus memory's test typecheck. Its own job so it runs parallel to the tests.

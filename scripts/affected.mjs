@@ -3,7 +3,7 @@
 //   node scripts/affected.mjs <base> <head> [--github-output]    prints JSON on stdout
 // Rules:
 //  - changed files come from `git diff --name-only <base> <head>`; a missing/zero/unknown base marks EVERYTHING.
-//  - root config (package-lock.json, pnpm-lock.yaml, pnpm-workspace.yaml, root package.json, root tsconfig*.json, vitest/turbo config, .github/workflows/**) marks everything.
+//  - root config (pnpm-lock.yaml, pnpm-workspace.yaml, root package.json, root tsconfig*.json, vitest/turbo config, .github/workflows/**) marks everything.
 //  - a file under a workspace dir marks that workspace; docs (*.md, docs/**, LICENSE) mark nothing.
 //  - affected packages = changed + everything that depends on them (dependencies/devDependencies/peer/optional, or the package.json `ci.affectedBy` list), transitively.
 import { execFileSync } from "node:child_process";
@@ -17,7 +17,7 @@ export const COMPONENTS = {
   hubd: "@wolfpack/hubd",
   console: "@wolfpack/console",
 };
-export const ROOT_CONFIG = [/^package-lock\.json$/, /^pnpm-lock\.yaml$/, /^pnpm-workspace\.yaml$/, /^package\.json$/, /^tsconfig[^/]*\.json$/, /^vitest\.(config|setup)\.[cm]?[jt]s$/, /^turbo\.json$/, /^\.github\/workflows\//, /^scripts\/affected\./];
+export const ROOT_CONFIG = [/^pnpm-lock\.yaml$/, /^pnpm-workspace\.yaml$/, /^package\.json$/, /^tsconfig[^/]*\.json$/, /^vitest\.(config|setup)\.[cm]?[jt]s$/, /^turbo\.json$/, /^\.github\/workflows\//, /^scripts\/affected\./];
 // Markdown in packages/agents/{agents,standards,prompts} is agent profiles, standards and prompts: prompt input
 // (golden-tested in harness), not docs. Same dirs as SHIPPED_ASSETS in packages/devtools/src/release.ts.
 const DOC = [/^(?!packages\/agents\/(agents|standards|prompts)\/).*\.md$/i, /^docs\//, /^LICENSE/, /^ATTRIBUTION/];
@@ -117,7 +117,7 @@ export function computeAffected(changed, workspaces, scriptsDist = []) {
     tracer: tracerPk.some((p) => hit.has(p)) || has(/^infra\/tracer\//),
     /** the app supervisor test runs real hubd/workerd/wolfd bundles (apps/desktop/electron); it needs the runtime build step */
     desktopTests: has(/^apps\/desktop\//) || tracerPk.some((p) => hit.has(p)) || hit.has("@wolfpack/memory") || hit.has("@wolfpack/protocol"),
-    release: has(/^infra\/release\//) || has(/^deploy\/release\//) || packages.includes("@wolfpack/harness") || has(/^scripts\/[^/]*release[^/]*$/) || has(/^package-lock\.json$/),
+    release: has(/^infra\/release\//) || has(/^deploy\/release\//) || packages.includes("@wolfpack/harness") || has(/^scripts\/[^/]*release[^/]*$/) || has(/^pnpm-lock\.yaml$/),
   };
 }
 

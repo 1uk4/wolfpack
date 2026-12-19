@@ -42,7 +42,7 @@ The git commit standard lives in [`packages/agents/standards/git.md`](../package
 Two workflows. `ci.yml` is the PR gate (target under 3 minutes); `after-merge.yml` is the slow stream. There is no serial `detect` job: every job runs `scripts/affected.mjs` itself (`.github/actions/affected`).
 | Event | What runs |
 |---|---|
-| PR into `wolf/1uk4` or any non-`stable` branch (`ci.yml`) | `checks` (lockfile, deps, privacy, console eslint, UI guard), `typecheck` (own job), `vitest --project default` on affected paths (3 shards), console tests if affected. No tracer, console-smoke, release-smoke, desktop runtime bundles or slow tests |
+| PR into `wolf/1uk4` or any non-`stable` branch (`ci.yml`) | `checks` (deps, privacy, console eslint, UI guard), `typecheck` (own job), `vitest --project default` on affected paths (3 shards), console tests if affected. No tracer, console-smoke, release-smoke, desktop runtime bundles or slow tests |
 | Push to `wolf/1uk4` (`after-merge.yml`) | `vitest --project slow` on affected paths, tracer, console-smoke and release-smoke when affected; saves the setup caches |
 | PR into `stable` | the `ci.yml` gate, plus `ci.yml` calls `after-merge.yml` as the `stable` job in full mode (everything, plus `eval`), so the required check `ci` enforces both |
 | Push to `stable`, nightly (03:00 UTC), manual (`after-merge.yml`) | full mode: everything affected, tracer, release-smoke, console-smoke, `eval` |
@@ -71,7 +71,7 @@ The new gate numbers are estimates until real runs exist; rerun `node scripts/ci
 
 ## What makes CI rerun everything
 Affected-only selection (`scripts/affected.mjs`) marks every workspace when a change touches one of these inputs (`ROOT_CONFIG`, checked by `scripts/affected.test.ts`):
-- `package-lock.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`
+- `pnpm-lock.yaml`, `pnpm-workspace.yaml`
 - root `package.json` and `tsconfig*.json`
 - `vitest.config` / `vitest.setup` files, `turbo.json`
 - `.github/workflows/**`

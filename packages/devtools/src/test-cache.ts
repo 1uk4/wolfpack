@@ -179,7 +179,7 @@ export const NO_CACHE_MARKER = /^[ \t]*\/\/ wolfpack-test: no-cache[ \t]*$/m;
 
 const TEST_FILE = /\.test\.[cm]?[jt]sx?$/;
 const CODE_FILE = /\.[cm]?[jt]sx?$/;
-const CONFIG_FILES = ["vitest.config.ts", "vitest.setup.ts", "vitest.config.mts", "vitest.workspace.ts", "tsconfig.json", "tsconfig.base.json", "tsconfig.extensions.json", "package.json", "pnpm-lock.yaml", "package-lock.json", "pnpm-workspace.yaml"];
+const CONFIG_FILES = ["vitest.config.ts", "vitest.setup.ts", "vitest.config.mts", "vitest.workspace.ts", "tsconfig.json", "tsconfig.base.json", "tsconfig.extensions.json", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"];
 
 /**
  * The test files a run selects and the files they depend on, or the reason that cannot be known.

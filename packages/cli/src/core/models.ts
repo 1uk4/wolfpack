@@ -5,25 +5,14 @@
  * the inputs — a local wolf's wolf.yaml, or a VPS wolf's config as returned
  * by its agent — and fixes the location.
  */
-import path from "node:path";
 import crypto from "node:crypto";
 import {
   modelTableFingerprint,
-  readWolfModels,
   resolveModelTable,
   type ModelTable,
   type WolfModels,
 } from "@wolfpack/engine";
-import { type CliConfig, localWolfDir } from "./config.js";
-
-/** File name of the resolved table, next to wolf.yaml (local wolf dir and VPS bundle). */
-const MODELS_FILE_NAME = "models.json";
-
-/** Resolve a local wolf's table: pack `models:` < <wolfDir>/wolf.yaml. */
-function resolveLocalWolfModels(config: CliConfig, name: string): ModelTable {
-  const wolfYaml = path.join(localWolfDir(config, name), "wolf.yaml");
-  return resolveModelTable({ pack: config.models, wolf: readWolfModels(wolfYaml), location: "local" });
-}
+import { type CliConfig } from "./config.js";
 
 /** Resolve a VPS wolf's table from its remote config (agent API `config`). */
 export function resolveRemoteWolfModels(

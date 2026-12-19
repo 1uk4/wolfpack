@@ -4,10 +4,6 @@
  * Pure helpers here (unit-tested); git/affected access is injected via ReleaseDeps.
  */
 
-interface ReleaseComponent {
-  name: string;
-}
-
 export type Bump = "patch" | "minor" | "major";
 
 export interface Semver {

@@ -379,7 +379,7 @@ export async function runTests(o: RunOptions): Promise<number> {
     const child =
       plan.kind === "console"
         ? spawn(process.execPath, args, { cwd: join(o.root, CONSOLE), env: { ...env, NODE_ENV: "test" }, stdio: ["ignore", "pipe", o.stdio === "ignore" ? "ignore" : "inherit"], detached: true })
-        : spawn(process.execPath, args, { cwd: o.root, env, stdio: o.stdio ?? "inherit", detached: true });
+        : spawn(process.execPath, args, { cwd: o.root, env: { ...env, WOLFPACK_TEST_QUEUED: "1" }, stdio: o.stdio ?? "inherit", detached: true });
     if (ticket && child.pid) await queue?.setChild(ticket, { pgid: child.pid });
     const killGroup = (sig: NodeJS.Signals) => {
       try {

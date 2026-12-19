@@ -5,7 +5,7 @@
  * Primitives only, no parsing and no error policy: each service adapts the result to its own old behaviour (work-wolfpack-Xh0dUUm).
  * The four writes stay distinct on purpose: they differ in tmp name, mode and sequence, and so in the bytes and files left on disk.
  */
-import { accessSync, appendFileSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, watch as fsWatch, writeFileSync } from "node:fs";
+import { accessSync, appendFileSync, chmodSync, closeSync, constants, copyFileSync, fsyncSync, openSync, writeSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, watch as fsWatch, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { atomicWrite } from "@wolfpack/engine";
 
@@ -30,6 +30,10 @@ export interface SyncFilePort {
   copy(from: string, to: string): void;
   /** Delete a file; no error when it is not there. */
   remove(path: string): void;
+  /** `rm -rf`: a directory tree or a file; a missing path is fine. */
+  removeTree(path: string): void;
+  /** chmod; errors propagate. */
+  chmod(path: string, mode: number): void;
   /** True when the path is a directory the process can list and enter (R and X); false on any error. */
   isReadableDir(dir: string): boolean;
   /** Watch a directory; the callback gets the changed name. Returns a closer. Throws when it cannot watch. */
@@ -40,6 +44,10 @@ export interface SyncFilePort {
   writeViaPidTmp(path: string, text: string): void;
   /** The engine's atomic write: parent created, temp file `<file>.tmp-<pid>-<ms>`, rename. */
   replaceAtomic(file: string, text: string): void;
+  /** Open for append with `mode` on creation, write `text`, fsync, close. */
+  appendFsync(path: string, text: string, mode: number): void;
+  /** Write `<path>.tmp` with `mode` (chmod'ed again), fsync it, rename over `path`. No mkdir. */
+  replaceFsync(path: string, text: string, mode: number): void;
   /** `mkdir -p` the directory, then append `text` to `file` (no atomic write, no fsync). */
   appendInDir(dir: string, file: string, text: string): void;
 }
@@ -77,6 +85,27 @@ export function createSyncFilePort(): SyncFilePort {
     copy: (from, to) => copyFileSync(from, to),
     remove(path) {
       rmSync(path, { force: true });
+    },
+    removeTree(path) {
+      rmSync(path, { recursive: true, force: true });
+    },
+    chmod: (path, mode) => chmodSync(path, mode),
+    appendFsync(path, text, mode) {
+      const fd = openSync(path, "a", mode);
+      try {
+        writeSync(fd, text);
+        fsyncSync(fd);
+      } finally {
+        closeSync(fd);
+      }
+    },
+    replaceFsync(path, text, mode) {
+      const tmp = `${path}.tmp`;
+      writeFileSync(tmp, text, { mode });
+      chmodSync(tmp, mode); // writeFileSync's mode is masked by the umask and ignored for an existing tmp
+      const fd = openSync(tmp, "r");
+      try { fsyncSync(fd); } finally { closeSync(fd); }
+      renameSync(tmp, path);
     },
     isReadableDir(dir) {
       try {

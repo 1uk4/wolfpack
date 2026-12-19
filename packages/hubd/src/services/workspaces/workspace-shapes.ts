@@ -16,13 +16,20 @@ import {
   type WorkspaceShape,
 } from "@wolfpack/protocol";
 import { HubError } from "../../server/errors.js";
-import { createB5FilesPort, type B5FilesPort } from "../../ports/b5-files.js";
+import { createSyncFilePort, type SyncFilePort } from "../../ports/sync-files.js";
 import { createTextFilePort, type TextFilePort } from "../../ports/text-file.js";
 import { workspaceShapeFile, workspaceShapesDir } from "../../ports/layout.js";
 
+/** The file as utf8; a missing file throws ENOENT, as readFileSync does (the sync port reads it as undefined). */
+const readRequired = (files: SyncFilePort, path: string): string => {
+  const text = files.read(path);
+  if (text === undefined) throw Object.assign(new Error(`ENOENT: no such file or directory, open '${path}'`), { code: "ENOENT" });
+  return text;
+};
+
 /** The disk ports; every function takes them as an optional trailing argument. */
-export interface ShapeDeps { text: TextFilePort; files: B5FilesPort }
-const REAL: ShapeDeps = { text: createTextFilePort(), files: createB5FilesPort() };
+export interface ShapeDeps { text: TextFilePort; files: SyncFilePort }
+const REAL: ShapeDeps = { text: createTextFilePort(), files: createSyncFilePort() };
 
 const NAME_RE = /^[a-z0-9][a-z0-9-]*$/;
 const badName = (name: string) => new HubError("invalid_request", `workspace name "${name}" must be lower-alnum with hyphens`);
@@ -51,7 +58,7 @@ export async function readWorkspaceShape(dataDir: string, name: string, deps: Sh
 export function shapeOfSync(dataDir: string, name: string, deps: ShapeDeps = REAL): WorkspaceShape {
   try {
     if (NAME_RE.test(name)) {
-      const r = WorkspaceShapeSchema.safeParse(JSON.parse(deps.files.readTextSync(workspaceShapeFile(dataDir, name))));
+      const r = WorkspaceShapeSchema.safeParse(JSON.parse(readRequired(deps.files, workspaceShapeFile(dataDir, name))));
       if (r.success) return r.data;
     }
   } catch {
@@ -64,7 +71,7 @@ export function shapeOfSync(dataDir: string, name: string, deps: ShapeDeps = REA
 export function storedAdapterKindSync(dataDir: string, name: string, deps: ShapeDeps = REAL): string | undefined {
   try {
     if (!NAME_RE.test(name)) return undefined;
-    const r = WorkspaceShapeSchema.safeParse(JSON.parse(deps.files.readTextSync(workspaceShapeFile(dataDir, name))));
+    const r = WorkspaceShapeSchema.safeParse(JSON.parse(readRequired(deps.files, workspaceShapeFile(dataDir, name))));
     return r.success ? r.data.adapter.kind : undefined;
   } catch {
     return undefined;
@@ -80,7 +87,7 @@ export function recordLimitsOf(dataDir: string, name: string, kind: string, deps
 export async function listWorkspaceShapes(dataDir: string, deps: ShapeDeps = REAL): Promise<string[]> {
   let names: string[];
   try {
-    names = await deps.files.listDir(workspaceShapesDir(dataDir));
+    names = (await deps.text.listIfExists(workspaceShapesDir(dataDir))) ?? []; // a missing directory: no shapes
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === "ENOENT") return [];
     throw e;
@@ -99,7 +106,7 @@ async function write(dataDir: string, name: string, shape: WorkspaceShape, deps:
 /** Remove a workspace's stored shape (its folder under `<dataDir>/workspaces`). Missing is fine. */
 export async function deleteWorkspaceShape(dataDir: string, name: string, deps: ShapeDeps = REAL): Promise<void> {
   if (!NAME_RE.test(name)) throw badName(name);
-  await deps.files.removeTree(dirname(workspaceShapeFile(dataDir, name)));
+  await deps.text.removeTree(dirname(workspaceShapeFile(dataDir, name)));
 }
 
 /** Create a workspace with the given roles-free starting shape (default: today's wolfpack shape) at revision 1. Refuses an existing name. */

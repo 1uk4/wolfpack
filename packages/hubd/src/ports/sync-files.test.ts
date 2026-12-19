@@ -67,6 +67,38 @@ describe("sync file port", () => {
     expect(p.lstat(join(dir, "nope"))).toBeUndefined();
   });
 
+  it("appendFsync adds the exact text with mode 0600 on creation and keeps what is there", () => {
+    const p = createSyncFilePort();
+    const f = join(dir, "f.jsonl");
+    p.appendFsync(f, "a\n", 0o600);
+    p.appendFsync(f, "b\n", 0o600);
+    expect(readFileSync(f, "utf8")).toBe("a\nb\n");
+    expect(statSync(f).mode & 0o777).toBe(0o600);
+  });
+
+  it("replaceFsync writes the exact text at mode 0600, even over a stale wide tmp, and leaves no tmp", () => {
+    const p = createSyncFilePort();
+    const f = join(dir, "f");
+    writeFileSync(f, "old");
+    writeFileSync(`${f}.tmp`, "stale");
+    chmodSync(`${f}.tmp`, 0o644);
+    p.replaceFsync(f, "new\n", 0o600);
+    expect(readFileSync(f, "utf8")).toBe("new\n");
+    expect(statSync(f).mode & 0o777).toBe(0o600);
+    expect(readdirSync(dir)).toEqual(["f"]);
+  });
+
+  it("chmod changes the mode and removeTree removes a tree, ignoring a missing one", () => {
+    const p = createSyncFilePort();
+    writeFileSync(join(dir, "f"), "x");
+    p.chmod(join(dir, "f"), 0o600);
+    expect(statSync(join(dir, "f")).mode & 0o777).toBe(0o600);
+    mkdirSync(join(dir, "x", "y"), { recursive: true });
+    p.removeTree(join(dir, "x"));
+    p.removeTree(join(dir, "x"));
+    expect(p.list(dir).sort()).toEqual(["f"]);
+  });
+
   it("ensureDir, copy and remove work; remove of a missing file is quiet", () => {
     const p = createSyncFilePort();
     writeFileSync(join(dir, "a"), "x\n");

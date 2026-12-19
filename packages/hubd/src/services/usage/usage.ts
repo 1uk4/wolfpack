@@ -16,7 +16,6 @@ import {
 } from "@wolfpack/protocol";
 import { readLedger, summarizeEvents } from "@wolfpack/usage";
 import { HubError } from "../../server/errors.js";
-import { createB6FilesPort, type B6FilesPort } from "../../ports/b6-files.js";
 import { createTextFilePort, type TextFilePort } from "../../ports/text-file.js";
 
 type Measures = Pick<UsageSummaryRow, "calls" | "input" | "output" | "cacheRead" | "cacheWrite" | "apiUsd" | "notionalUsd" | "otherUsd" | "unpriced">;
@@ -46,8 +45,7 @@ export interface UsageStoreOptions {
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 const rowKey = (r: UsageSummaryRow): string => [r.day, r.machine, r.wolf, r.workspace ?? "", r.step, r.item ?? "", r.model ?? ""].join("\u0001");
 
-export function createUsageStore(opts: UsageStoreOptions, deps: { files?: B6FilesPort; text?: TextFilePort } = {}) {
-  const files = deps.files ?? createB6FilesPort();
+export function createUsageStore(opts: UsageStoreOptions, deps: { text?: TextFilePort } = {}) {
   const text = deps.text ?? createTextFilePort();
   const localMachine = opts.localMachine ?? "local";
   let chain: Promise<unknown> = Promise.resolve();
@@ -116,7 +114,7 @@ export function createUsageStore(opts: UsageStoreOptions, deps: { files?: B6File
         } catch (e) {
           // Never overwrite other machines' summaries with a fresh file: set the bad one aside and refuse this post.
           const aside = `${fileOf(parsed.day)}.corrupt-${now.getTime()}`;
-          await files.rename(fileOf(parsed.day), aside).catch(() => undefined);
+          await text.rename(fileOf(parsed.day), aside).catch(() => undefined);
           throw new HubError("conflict", `usage day ${parsed.day} was unreadable and has been set aside; post again (${(e as Error).message})`);
         }
         const replaced = parsed.machine in machines;

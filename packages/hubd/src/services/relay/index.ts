@@ -32,10 +32,10 @@ import {
   type V1ErrorCode,
   type LinkFrame,
 } from "@wolfpack/protocol";
-import { HubError } from "./errors.js";
+import { HubError } from "../../errors.js";
 import { createThreadRing, parseCursor } from "./thread-ring.js";
-import type { Link } from "./link.js";
-import type { Registry } from "./registry.js";
+import type { Link } from "../../link.js";
+import type { Registry } from "../../registry.js";
 
 /**
  * Flow control: above PAUSE_HIGH queued on a client's response the hub sends `pause` (once per paused state); when the response drains

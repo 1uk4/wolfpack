@@ -141,7 +141,7 @@ import { createKbSettingsStore } from "./kb-settings.js";
 import { MaintenanceKbRetireBodySchema, MaintenanceRebuildBodySchema, RebuildFlagsSchema, KbSettingsPatchSchema, KbRetireRequestSchema, KbMoveRequestSchema, KbDeleteRequestSchema, KbRestoreRequestSchema } from "@wolfpack/protocol";
 import { createKbManage } from "./kb-manage.js";
 import { declaredWorkspaces } from "./pack-file.js";
-import { createRelay, type Relay } from "./relay.js";
+import { createRelay, type Relay } from "./services/relay/index.js";
 import { createStaticHost, type StaticHost } from "./static-host.js";
 import { isStaticPublicPath } from "./scope-policy.js";
 import { assertIfMatch, DOMAIN_RE, etagOfItem, ifMatchOf, loadMergedWorkStateAsync, queryWorkItems, readWorkRecordFor, WORK_LIST_MAX_IDS, workEtag } from "./work-reads.js";

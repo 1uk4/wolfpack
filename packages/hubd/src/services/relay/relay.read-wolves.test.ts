@@ -1,8 +1,8 @@
 /** The relay's hub-made fan-out read (needs-you): a stub link that answers, or never answers, per wolf. */
 import { describe, expect, it } from "vitest";
 import type { LinkFrame } from "@wolfpack/protocol";
-import type { Link } from "./link.js";
-import { createRelay } from "./relay.js";
+import type { Link } from "../../link.js";
+import { createRelay } from "./index.js";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 

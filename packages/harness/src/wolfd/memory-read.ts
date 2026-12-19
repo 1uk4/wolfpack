@@ -6,6 +6,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { join } from "node:path";
+import { WORK_ID as HUB_WORK_ID } from "@wolfpack/work";
 import { readFocusOfConversation, readPromoteState, setKeepLocal, readDenTopics, readTopics, readPendingSummary, observationIds, shapeWorkList, shapeWorkRecord, toWorkChild, CHILDREN_CAP, LOG_TAIL, type ShapeWorkItem } from "@wolfpack/memory";
 import type { MemoryTopicRow, MemoryTopics, MemoryTree, MemoryNodeObservations, WorkListItem, BoundWork, LastPromote, MemoryObservation, MemoryObservations, MemoryState, MemoryStatus, MemoryTopic, MemoryTopicRef, WorkChild, WorkRecordResponse } from "@wolfpack/protocol";
 import type { KbWorkSource } from "@wolfpack/kb/graph";
@@ -368,7 +369,6 @@ const LIST_TIMEOUT_MS = 10_000;
 /** Ids per `GET /work?domain=&ids=` request (keeps the URL short). */
 const IDS_CHUNK = 100;
 /** The hub's work id pattern (hubd WORK_ID); anything else is never sent. */
-const HUB_WORK_ID = /^work-[a-z0-9-]+-[a-z0-9]{4,}$/i;
 /** Past this many cached ids, expired entries are dropped, and everything if that is not enough. */
 const ITEM_CACHE_MAX = 5000;
 /** Per-process, keyed by endpoint + id. A failed fetch is cached too (null, FAILURE_TTL_MS) so a slow hub is not hit by every poll. */

@@ -562,6 +562,9 @@ importers:
       '@wolfpack/usage':
         specifier: '*'
         version: link:../usage
+      '@wolfpack/work':
+        specifier: '*'
+        version: link:../work
       '@wolfpack/workspaces':
         specifier: '*'
         version: link:../workspaces

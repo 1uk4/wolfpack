@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { kbFor } from "../testing/kb.js";
 import { emitCrawl } from "./emit.js";
-import { hubTargetFromEnv } from "./hub.js";
+import { hubTargetFromEnv } from "@wolfpack/client/glue";
 import { acquireLock } from "./lock.js";
 import { planCrawl, readPlan } from "./plan.js";
 import { readReleaseState } from "./runs.js";

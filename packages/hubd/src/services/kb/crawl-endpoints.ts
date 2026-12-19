@@ -8,23 +8,25 @@
  * Embeddings: Ollama (env HUBD_OLLAMA_URL, HUBD_OLLAMA_MODEL; unset URL = text matching only). If Ollama is unset, unreachable, slow
  * or answers badly, the whole response falls back to text matching and says so in `method`.
  */
-import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { contributionFileName } from "@wolfpack/kb-store/client";
 import { readReceiptPage, receiptsDir, type KbRoots } from "@wolfpack/kb-store/shared";
 import type { ContributionReceiptPage } from "@wolfpack/protocol";
 import { contributionsDir } from "../../ports/layout.js";
+import { createSyncFilePort, type SyncFilePort } from "../../ports/sync-files.js";
+
+const realFiles = createSyncFilePort();
 
 // ── receipts / check ────────────────────────────────────────────────────────
 
 const TAIL = /-[0-9a-f]{10}\.md$/;
 
 /** Den topic ids in `<lane>/_processed/` (handled by the curator). Files are `<denTopicId>-<hash10>.md`. */
-export function curatedTopics(dataDir: string, wolf: string, inboxRoot?: string): string[] {
+export function curatedTopics(dataDir: string, wolf: string, inboxRoot?: string, files: SyncFilePort = realFiles): string[] {
   const dir = join(inboxRoot ?? join(dataDir, "kb", "ops", "contributions"), wolf, "_processed");
   let names: string[];
   try {
-    names = readdirSync(dir);
+    names = files.listSync(dir);
   } catch {
     return [];
   }
@@ -40,7 +42,7 @@ export function receiptsPage(roots: KbRoots, dataDir: string, wolf: string, quer
 export const MAX_CHECK_ITEMS = 2000;
 
 /** denTopicIds whose exact (topic, contentHash) the hub already holds for `wolf` (pending or curated). Items without a hash are never unchanged. */
-export function unchangedItems(dataDir: string, wolf: string, items: { denTopicId: string; contentHash?: string }[], inboxRoot?: string): string[] {
+export function unchangedItems(dataDir: string, wolf: string, items: { denTopicId: string; contentHash?: string }[], inboxRoot?: string, files: SyncFilePort = realFiles): string[] {
   const lane = inboxRoot ? join(inboxRoot, wolf) : contributionsDir(dataDir, wolf);
   const out = new Set<string>();
   for (const it of items) {
@@ -51,7 +53,7 @@ export function unchangedItems(dataDir: string, wolf: string, items: { denTopicI
     } catch {
       continue; // an unsafe id or bad hash cannot be stored, so it is not held
     }
-    if (existsSync(join(lane, name)) || existsSync(join(lane, "_processed", name))) out.add(it.denTopicId);
+    if (files.exists(join(lane, name)) || files.exists(join(lane, "_processed", name))) out.add(it.denTopicId);
   }
   return [...out];
 }

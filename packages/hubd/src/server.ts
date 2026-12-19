@@ -24,6 +24,7 @@ import { wireWork } from "./server/wire-work.js";
 import { wireGraduation } from "./server/wire-graduation.js";
 import { wirePack } from "./server/wire-pack.js";
 import { wireStores, createHubRegistry } from "./server/wire-stores.js";
+import { createHubRebuildRequester, wireCurator } from "./server/wire-kb.js";
 import { wireAuth } from "./server/wire-auth.js";
 import { createHubHttp, listenHub } from "./server/wire-http.js";
 import { createAuthRoutes } from "./server/routes/auth.js";
@@ -304,34 +305,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   let rebuild: RebuildService | undefined; // set with the curator below
   // Sweep autonomy: a from=current preview through the rebuild service (same path as the admin route), then a request for the owner. Never applies.
   let hubClosing = false;
-  const rebuildRequester = createRebuildRequester({
-    dataDir: opts.dataDir,
-    now: opts.now,
-    stopped: () => hubClosing,
-    preview: async (domain, started) => {
-      if (!rebuild) throw new Error("the rebuild service is not up yet");
-      let jobId: string;
-      try {
-        ({ jobId } = rebuild.preview(domain, { from: "current", applyCrossMoves: false, approvedCrossMoves: [], allowCollapse: false, allowKmeansFallback: false }));
-      } catch (e) {
-        if (e instanceof HubError && e.code === "conflict") throw new PreviewBusyError(e.message);
-        throw e;
-      }
-      started();
-      for (let i = 0; i < 900; i++) { // up to 30 min; the preview runs in the background job, this only polls
-        if (hubClosing || !rebuild) throw new Error("hub closing");
-        const job = rebuild!.list().jobs.find((j) => j.jobId === jobId);
-        if (job?.state === "failed") throw new Error(job.error ?? "preview failed");
-        if (job?.state === "done" && job.planId) {
-          const p = loadPlanFile(join(opts.dataDir, "rebuild-plans", `${job.planId}.json`));
-          return { planId: job.planId, domain, sectionIds: p.tree.map((t) => String(t.id)), assignment: p.assignment };
-        }
-        await new Promise((r) => setTimeout(r, 2000));
-      }
-      throw new Error("preview timed out");
-    },
-    notify: (r) => console.log(`hubd: a rebuild is proposed for ${r.domain}: plan ${r.planId} (${r.sections} sections, ${r.entries} entries; over the split threshold: ${r.oversize.map((o) => `${o.id} (${o.count})`).join(", ")}). Review and apply it with POST /v1/admin/kb/rebuild/apply`),
-  });
+  const rebuildRequester = createHubRebuildRequester(opts, { stopped: () => hubClosing, rebuild: () => rebuild });
   let kbActivity: KbActivity | undefined; // set with the curator below (its on/off state is part of the answer)
   let kbManage: ReturnType<typeof createKbManage> | undefined;
   let kbWriter: ReturnType<typeof createKbWriter> | undefined; // taken inside the start try below, so a failed start releases it
@@ -499,15 +473,9 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     // After the KB writer, the bus and the link exist: a refused start (wolf lease, foreign lane) throws here and releases everything.
     // Default ON (F8). An implicit default never throws: with a custom lane or a fresh wolf-side sweep lease it stays off (an explicit
     // enabled:true still refuses to start, as before).
-    const ownLanes = inboxRoot === contributionsRoot(opts.dataDir) && opts.receiptsRoot === undefined;
-    const curatorOn = opts.curator?.enabled ?? ownLanes; // a fresh wolf lease does not decide it: each tick skips while the lease lasts
-    curator = createCurator({ dataDir: opts.dataDir, roots, inboxRoot, receiptsRoot, commit: (a, r) => kbWriter!.commit(a, r), exclusive: (fn) => kbWriter!.exclusive(fn), emit: (d) => { bus.emit(d); derive.onSweep(d); }, options: { now: opts.now, roleRefusal, ...opts.curator, enabled: curatorOn, ...(opts.curator?.enabled === undefined ? { implicitStart: true } : {}), getSettings: () => kbSettings.effective(), ...(opts.curator?.onSplitDue ? {} : { onSplitDue: (domain: string, list: { id: string; count: number }[]) => (opts.curator?.autoRebuildPreview === true || kbSettings.effective().rebuild.auto ? rebuildRequester.onSplitDue(domain, list).then(() => undefined) : undefined) }) } });
-    curator.start();
-    kbActivity = createKbActivity({ roots, inboxRoot, receiptsRoot, curator, now: opts.now });
-    rebuild = createRebuildService({
-      roots, dataDir: opts.dataDir, curator, exclusive: (fn) => kbWriter!.exclusive(fn), scan: () => revisions.scan({ settle: false }),
-      createEngine: curatorEngineFactory(opts.curator ?? {}), getEmbedder: curatorEmbedderFactory(roots, opts.curator ?? {}), now: opts.now,
-    });
+    const wiredKb = wireCurator(opts, { roots, inboxRoot, receiptsRoot, kbSettings, revisions, bus, derive, roleRefusal, rebuildRequester, kbWriter: () => kbWriter, onCurator: (c) => { curator = c; } });
+    kbActivity = wiredKb.kbActivity;
+    rebuild = wiredKb.rebuild;
   } catch (e) {
     // Anything between acquire and listening failed. Nothing is queued on this path, so release the lock SYNCHRONOUSLY: a caller
     // that retries the moment this rejects must not still see it held.

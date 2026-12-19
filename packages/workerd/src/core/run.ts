@@ -26,7 +26,7 @@ import { toLinkWolf } from "../adapters/link-wolf.js";
 import type { LinkWelcome, LinkWolf } from "@wolfpack/protocol";
 import { WorkerRelay } from "../router/relay.js";
 import { KbSync, type KbSyncOptions } from "@wolfpack/kb-store/sync";
-import { startWorkCopySync, type WorkCopySyncLoop } from "../services/work-copy.js";
+import { startWorkCopySync, type WorkCopySyncLoop } from "@wolfpack/work/node";
 import { Supervisor, type SupervisorOptions } from "../services/supervisor.js";
 import { ensureDirectToken } from "../router/direct-token.js";
 import { SigningKeyHolder } from "../router/signed-auth.js";

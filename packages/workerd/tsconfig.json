@@ -11,6 +11,7 @@
     { "path": "../kb-read" },
     { "path": "../kb-store" },
     { "path": "../usage" },
+    { "path": "../work" },
     { "path": "../client" },
     { "path": "../hubd" },
     { "path": "../workspaces" }

@@ -17,7 +17,7 @@ import { Outbox, flushOutbox, httpOutboxSender, type OutboxItem } from "../servi
 import { WorkerdServer } from "../router/proxy.js";
 import { staticRegistry } from "../adapters/registry.js";
 import { SigningKeyHolder } from "../router/signed-auth.js";
-import { readWorkCopy, syncWorkCopy } from "../services/work-copy.js";
+import { readWorkCopy, syncWorkCopy } from "@wolfpack/work/node";
 import { packSeeder } from "../../../hubd/src/testing/pack-seed.js";
 
 const temps: string[] = [];

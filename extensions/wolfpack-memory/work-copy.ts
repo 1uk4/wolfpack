@@ -1,5 +1,5 @@
 /**
- * Reader for the local work copy workerd writes (packages/workerd/src/services/work-copy.ts: same layout, keep the two in step):
+ * Reader for the local work copy workerd writes (packages/work/src/copy/work-copy.ts: same layout, keep the two in step):
  *   <dir>/index.json {version: 1, syncedAt: ms, items: {id: etag}}   <dir>/items/<id>.json {id, etag, item, body}
  * Used only when the hub does not answer a read: WorkClient serves `task_query` from it and says how old it is, and a write queued
  * meanwhile records the copy's etag as If-Match so a stale replay hits the hub's conflict card instead of overwriting.

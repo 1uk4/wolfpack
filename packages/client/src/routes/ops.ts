@@ -86,16 +86,15 @@ export const ops = {
     listPrompts: op<{ path: { name: string } }, I<typeof ListPromptsResponseSchema>>("GET", "/v1/wolves/:name/prompts"),
     /** The wolf route wants the prompt's current etag as If-Match (409 conflict when it moved): pass it as `ifMatch`. */
     putPrompts: op<{ path: { name: string; id: string }; body: I<typeof PutPromptBodySchema> }, I<typeof PromptViewSchema>>("PUT", "/v1/wolves/:name/prompts/:id"),
-    /** Resets the prompt to its built-in text; the answer is the view. Pass the prompt's etag as `ifMatch`. */
     /** Session store size per thread type (wolf host). */
     sessionSizes: op<{ path: { name: string } }, SessionSizes>("GET", "/v1/wolves/:name/session-sizes"),
     /** Every pending card of the wolf (wolf host). */
     listCards: op<{ path: { name: string } }, { cards: PendingCard[] }>("GET", "/v1/wolves/:name/cards"),
     /** The wolf's activity: thread status and card changes, resuming after a drop; a stale cursor is answered with `resync`. */
     activity: sse<{ path: { name: string } }, WolfEvent>("GET", "/v1/wolves/:name/activity"),
-    /** The wolf's memory events (live only, no replay). */
-    /** The wolf's own memory status (wolfd; the hub serves it as `memory.status` and relays here). */
+    /** The wolf's own memory status, straight from wolfd `/memory`. The hub's `memory.status` (`/memory/status`) is the same data via the hub. */
     memoryStatus: op<{ path: { name: string }; query?: { thread?: string } }, I<typeof MemoryStatusSchema>>("GET", "/v1/wolves/:name/memory"),
+    /** The wolf's memory events (live only, no replay). */
     memoryEvents: sse<{ path: { name: string } }, MemoryEvent>("GET", "/v1/wolves/:name/events"),
     /** The wolf-host KB graph; `domain`, `archivedWork` and `denTopics` narrow it. */
     kbGraph: op<{ path: { name: string }; query?: { domain?: string; archivedWork?: "1"; denTopics?: "1" } }, KbGraph>("GET", "/v1/wolves/:name/kb/graph"),
@@ -107,6 +106,7 @@ export const ops = {
     /** A work item's Record as the wolf host holds it. */
     workRecord: op<{ path: { name: string; id: string } }, WorkRecordResponse>("GET", "/v1/wolves/:name/work/:id/record"),
     kbEntry: op<{ path: { name: string; id: string } }, KbEntryDetail>("GET", "/v1/wolves/:name/kb/entries/:id"),
+    /** Resets the prompt to its built-in text; the answer is the view. Pass the prompt's etag as `ifMatch`. */
     resetPrompt: op<{ path: { name: string; id: string } }, I<typeof PromptViewSchema>>("DELETE", "/v1/wolves/:name/prompts/:id"),
   },
   workspaces: {
@@ -210,9 +210,9 @@ export const ops = {
     /** A subagent thread's ledger: hand-offs between parent, child and operator, oldest first. 404 for a thread that is not a subagent. */
     ledger: op<{ path: Id }, I<typeof LedgerResponseSchema>>("GET", "/v1/threads/:id/ledger"),
     context: op<{ path: Id }, I<typeof ThreadContextSchema>>("GET", "/v1/threads/:id/context"),
-    /** The thread page git row: branch, base, ahead/behind, dirty + changed count, last commit; `{worktree: null}` without a git workspace. */
     /** The thread's token and cost totals from the usage ledger; `partial` when older ledger rows were left out. */
     cost: op<{ path: Id }, I<typeof ThreadCostSchema>>("GET", "/v1/threads/:id/cost"),
+    /** The thread page git row: branch, base, ahead/behind, dirty + changed count, last commit; `{worktree: null}` without a git workspace. */
     git: op<{ path: Id }, I<typeof ThreadGitSchema>>("GET", "/v1/threads/:id/git"),
     /** The thread's settings (tier, model, workspace) as wolfd answers them. */
     settings: op<{ path: Id }, ThreadSettingsResponse>("GET", "/v1/threads/:id/settings"),
@@ -274,6 +274,7 @@ export const ops = {
     list: op<{ query?: PQ & { workspace?: string } } | void, Page<ContributionRef>>("GET", "/v1/contributions"),
   },
   memory: {
+    /** Memory status via the hub (`/memory/status`). `wolves.memoryStatus` is the wolfd `/memory` route for the same data. */
     status: op<{ path: { name: string }; query?: { thread?: string } }, I<typeof MemoryStatusSchema>>("GET", "/v1/wolves/:name/memory/status"),
     topics: op<{ path: { name: string }; query?: PQ }, I<typeof MemoryTopicsSchema>>("GET", "/v1/wolves/:name/memory/topics"),
     observations: op<{ path: { name: string }; query?: PQ }, I<typeof MemoryObservationsSchema>>("GET", "/v1/wolves/:name/memory/observations"),

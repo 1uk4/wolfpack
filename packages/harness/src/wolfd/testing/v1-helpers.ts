@@ -26,8 +26,8 @@ export interface WolfApi {
   submit(id: string, input: string, opts?: { whenBusy?: "steer" | "followUp" | "reject"; attachments?: { id: string }[] }): ReturnType<Threads["submit"]>;
   /**
    * The events of ONE turn. The stop rule, held here once: snapshot baselines are skipped, every other event is yielded, and the
-   * generator returns right after the first `turn-end` (or when the server sends [DONE]). A turn that has not ended after
-   * `timeoutMs` throws "watchTurn timed out" (never returns quietly), and a caller `signal` abort ends it silently.
+   * generator returns right after the first `turn-end` . A stream that ends without one throws. A turn that has not ended after
+   * `timeoutMs` throws "watchTurn timed out" (never returns quietly), and a caller `signal` abort (even a pre-aborted one) ends it silently.
    */
   watchTurn(id: string, opts?: WatchTurnOptions): AsyncGenerator<TurnEvent>;
   createThread(wolf: string, body: { kind: "home" } | { kind: "feature"; workItemId: string; firstPrompt?: string; openerThreadId?: string }): ReturnType<Threads["create"]>;
@@ -59,21 +59,26 @@ export function wolfApi(baseUrl: string, opts: Partial<V1ClientOptions> = {}): W
     submit: (id, input, o = {}) =>
       v1.threads.submit({ path: { id }, body: { input, whenBusy: o.whenBusy ?? "reject", ...(o.attachments?.length ? { attachments: o.attachments } : {}) } as never }),
     async *watchTurn(id, o = {}) {
+      if (o.signal?.aborted) return;
       const ctl = new AbortController();
       let timedOut = false;
+      let ended = false;
       const timer = setTimeout(() => { timedOut = true; ctl.abort(); }, o.timeoutMs ?? 60_000);
-      o.signal?.addEventListener("abort", () => ctl.abort(), { once: true });
+      const onAbort = () => ctl.abort();
+      o.signal?.addEventListener("abort", onAbort, { once: true });
       try {
         for await (const ev of v1.threads.stream({ path: { id } }, { signal: ctl.signal, ...(o.cursor ? { lastEventId: o.cursor } : {}) })) {
           const e = ev as ProtocolThreadEvent;
           if (e.type === "snapshot") { o.onSnapshot?.(e); continue; }
           yield e;
-          if (e.type === "turn-end") return;
+          if (e.type === "turn-end") { ended = true; return; }
         }
       } finally {
         clearTimeout(timer);
+        o.signal?.removeEventListener("abort", onAbort);
       }
       if (timedOut) throw new Error(`watchTurn timed out after ${o.timeoutMs ?? 60_000}ms waiting for turn-end on ${id}`);
+      if (!ended && !o.signal?.aborted) throw new Error(`watchTurn: the stream for ${id} ended without a turn-end`);
     },
     createThread: (wolf, body) => v1.threads.create({ body: { ...body, wolf } as never }),
     async listChildren(id, o = {}) { return (await v1.threads.children({ path: { id }, ...(o.all ? { query: { all: "1" as const } } : {}) } as never)).items; },

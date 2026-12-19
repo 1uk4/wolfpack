@@ -15,9 +15,12 @@ export interface V1ClientOptions {
   /** First wait (ms) before a stream reconnects; doubles per failed attempt up to 10 s. Default 500. */
   streamRetryBaseMs?: number;
   /** The offline fallback for `kb.nearest`: the mirror's lexical search (`mirrorSearch` of @wolfpack/kb/client). The SDK does not depend on the KB package. */
-  /** Send requests without checking them against the route schemas first, so the server's own refusal comes back (rigs that test the server's validation). Default false. */
-  skipRequestValidation?: boolean;
   mirror?: (req: KbSearchBody) => KbSearchHit[];
+  /**
+   * Send requests without checking them against the route schemas first, so the server's own refusal comes back. Test rigs only; default false.
+   * @internal
+   */
+  skipRequestValidation?: boolean;
 }
 
 /**
@@ -51,7 +54,11 @@ interface Call {
 export interface CallShape { accept?: readonly number[]; shape?: (data: unknown) => unknown }
 
 function fill(path: string, params: Record<string, string> = {}): string {
-  return path.replace(/:([A-Za-z]+)/g, (_, k: string) => encodeURIComponent(params[k] ?? ""));
+  return path.replace(/:([A-Za-z]+)/g, (_, k: string) => {
+    const v = params[k];
+    if (v === undefined) throw new V1ClientError("invalid_local", `missing path param ${k} for ${path}`);
+    return encodeURIComponent(v);
+  });
 }
 
 /** A GET list answered as a bare array or as `{items}` without `next` is one page. Anything else passes through. */
@@ -72,7 +79,7 @@ function newKey(): string {
  * batch PATCH /v1/work (06 §1; a retry with the same key is safe), If-Match when the caller gave an etag on a non-GET.
  * Batch PATCH ops keep their own per-op `if_match` in the body.
  */
-export function writeHeaders(route: V1Route, call: { method: string; body?: unknown }, opts: { ifMatch?: string; idempotencyKey?: string } = {}): Record<string, string> {
+function writeHeaders(route: V1Route, call: { method: string; body?: unknown }, opts: { ifMatch?: string; idempotencyKey?: string } = {}): Record<string, string> {
   const h: Record<string, string> = call.body !== undefined ? { "Content-Type": "application/json" } : {};
   if (call.method === "POST" || (call.method === "PATCH" && route.path === "/v1/work")) h["Idempotency-Key"] = opts.idempotencyKey ?? newKey();
   if (opts.ifMatch !== undefined && call.method !== "GET") h["If-Match"] = opts.ifMatch;
@@ -86,7 +93,7 @@ export function check(schema: { safeParse(x: unknown): { success: boolean; error
 }
 
 /** The X-Wolfpack-Unavailable header: percent-encoded JSON list of {wolf, presence, error?}. A header that does not decode is ignored, never an error. */
-export function decodeUnavailable(h: string | null | undefined): unknown[] | undefined {
+function decodeUnavailable(h: string | null | undefined): unknown[] | undefined {
   if (!h) return undefined;
   try {
     const v = JSON.parse(decodeURIComponent(h));

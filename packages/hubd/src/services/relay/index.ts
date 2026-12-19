@@ -62,7 +62,7 @@ export function createRelay(o: RelayOptions): Relay {
       if (up.hostId !== hostId || up.epoch !== epoch) continue;
       failSubs(up, dead ? 504 : 503, dead ? "machine_timeout" : "engine_error", dead ? `host ${hostId} stopped answering (missed heartbeats)` : `the link to host ${hostId} dropped`);
     }
-    for (const [id, c] of [...collectors]) {
+    for (const c of collectors.values()) {
       if (c.hostId !== hostId || c.epoch !== epoch) continue;
       c.settle({ ok: false, code: dead ? "machine_timeout" : "offline", message: `the link to host ${hostId} dropped` });
     }
@@ -86,7 +86,6 @@ export function createRelay(o: RelayOptions): Relay {
     if (up) return onUpstreamFrame(up, hostId, epoch, f);
     return onPendingFrame(hostId, epoch, f);
   }
-
 
   return { handle: request.handle, handleThread: request.handleThread, listThreads: collect.listThreads, readWolves: collect.readWolves, onFrame, onDown, inflight: () => pending.size + collectors.size + upById.size };
 }

@@ -165,42 +165,39 @@ export function createRequest(ctx: RelayCtx, deps: RequestDeps) {
 
   /** Queue bytes on the client's response: hard caps, host cap, pause/resume and the stall timer. Every client write goes through here. */
   function writeToClient(id: string, p: Pending, hostId: string, buf: Buffer): void {
-    const f = { id };
     const res = p.res;
-    {
-      if (res.writableLength + buf.length > RELAY_HARD_BUFFERED) {
-        log(`hubd: relay ${f.id} to ${hostId}: client too slow (${res.writableLength} bytes queued); cutting it off`);
-        return abort(f.id, p, () => res.destroy());
+    if (res.writableLength + buf.length > RELAY_HARD_BUFFERED) {
+      log(`hubd: relay ${id} to ${hostId}: client too slow (${res.writableLength} bytes queued); cutting it off`);
+      return abort(id, p, () => res.destroy());
+    }
+    // Host cap: cut the request holding the LARGEST buffer (the hog), not whichever chunk happened to cross the cap.
+    for (;;) {
+      let hostBuffered = buf.length;
+      let big: [string, Pending] | undefined;
+      for (const [qid, q] of pending) {
+        if (q.hostId !== hostId) continue;
+        hostBuffered += q.res.writableLength;
+        if (!big || q.res.writableLength > big[1].res.writableLength) big = [qid, q];
       }
-      // Host cap: cut the request holding the LARGEST buffer (the hog), not whichever chunk happened to cross the cap.
-      for (;;) {
-        let hostBuffered = buf.length;
-        let big: [string, Pending] | undefined;
-        for (const [qid, q] of pending) {
-          if (q.hostId !== hostId) continue;
-          hostBuffered += q.res.writableLength;
-          if (!big || q.res.writableLength > big[1].res.writableLength) big = [qid, q];
-        }
-        if (hostBuffered <= hostCap || !big) break;
-        log(`hubd: relay ${big[0]} to ${hostId}: host buffer cap exceeded; cutting off the largest (${big[1].res.writableLength} bytes queued)`);
-        abort(big[0], big[1], () => big![1].res.destroy());
-        if (big[0] === f.id) return;
+      if (hostBuffered <= hostCap || !big) break;
+      log(`hubd: relay ${big[0]} to ${hostId}: host buffer cap exceeded; cutting off the largest (${big[1].res.writableLength} bytes queued)`);
+      abort(big[0], big[1], () => big![1].res.destroy());
+      if (big[0] === id) return;
+    }
+    if (!res.write(buf)) {
+      armStall(id, p, hostId);
+      if (!p.paused && res.writableLength > LINK_RELAY_PAUSE_HIGH) {
+        p.paused = true; // one pause per paused state
+        o.link.sendToHost(hostId, { t: "pause", id });
       }
-      if (!res.write(buf)) {
-        armStall(f.id, p, hostId);
-        if (!p.paused && res.writableLength > LINK_RELAY_PAUSE_HIGH) {
-          p.paused = true; // one pause per paused state
-          o.link.sendToHost(hostId, { t: "pause", id: f.id });
-        }
-        if (!p.drainWatch) {
-          p.drainWatch = true;
-          res.once("drain", () => {
-            p.drainWatch = false;
-            clearTimeout(p.stallTimer);
-            p.stallTimer = undefined;
-            resumePaused(f.id, p, hostId); // drain: the queue is empty (node flushes its buffered chunks in one batch, so there is no earlier reliable point)
-          });
-        }
+      if (!p.drainWatch) {
+        p.drainWatch = true;
+        res.once("drain", () => {
+          p.drainWatch = false;
+          clearTimeout(p.stallTimer);
+          p.stallTimer = undefined;
+          resumePaused(id, p, hostId); // drain: the queue is empty (node flushes its buffered chunks in one batch, so there is no earlier reliable point)
+        });
       }
     }
   }

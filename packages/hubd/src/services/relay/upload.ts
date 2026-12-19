@@ -1,12 +1,10 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import {
-  LINK_RELAY_CHUNK_BYTES,
-} from "@wolfpack/protocol";
+import { LINK_RELAY_CHUNK_BYTES } from "@wolfpack/protocol";
 import { UPLOAD_HIGH, UPLOAD_LOW } from "./context.js";
 import type { Pending, RelayCtx } from "./context.js";
 import { envelope, DROP_REQ } from "./errors.js";
-
 import type { RequestFns } from "./request.js";
+
 export function createUpload(ctx: RelayCtx, fns: Pick<RequestFns, "finish" | "abort" | "refuseUpload">) {
   const { finish, abort, refuseUpload } = fns;
   const { o, settings, headTimeoutMs, log, pending, bump } = ctx;

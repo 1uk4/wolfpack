@@ -10,9 +10,12 @@ import { isTestOnly, sourceFiles } from "./walk-source.mjs";
 export const PACKAGE_LAYERS = [
   ["work", "usage", "agents"],
   ["protocol"],
-  ["kb-core", "graph", "client", "workspaces"],
+  ["kb-core", "client", "workspaces"],
   ["engine"],
-  ["kb"],
+  // The kb split (lane 3): store, then read, then curate; kb is the package being split.
+  ["kb-store"],
+  ["kb-read"],
+  ["kb-curate", "kb"],
   ["memory"],
   // The daemons are peers: none may import another.
   ["hubd", "harness", "workerd"],

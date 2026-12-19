@@ -11,8 +11,8 @@
  * cursor because logs.fetch returns bare lines. `window` defaults to 200 (the command's default; max 1000).
  */
 import { commandResultOf, COMMAND_LOGS_DEFAULT_LINES, COMMAND_LOGS_MAX_LINES, type CommandResponse } from "@wolfpack/protocol";
-import { buildHeaders, resolveClientId } from "./headers.js";
-import { V1ClientError, errorFromBody, normaliseError } from "./v1/errors.js";
+import { buildHeaders, resolveClientId } from "./transport/headers.js";
+import { V1ClientError, errorFromBody, normaliseError } from "./transport/errors.js";
 
 export interface MachineOpsOptions {
   /** The hub's origin and token. */

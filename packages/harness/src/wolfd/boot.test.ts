@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { createModels } from "@earendil-works/pi-ai/models";
 import { fauxAssistantMessage, fauxProvider } from "@earendil-works/pi-ai";
-import { HttpConsoleClient } from "@wolfpack/client";
+import { wolfApi } from "./testing/v1-helpers.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { startWolf, type RunningWolf } from "./run.js";
 
@@ -252,10 +252,10 @@ describe("startWolf", () => {
     expect(watch.snapshot.agent.model).toMatchObject({ provider: "claude-stateless", modelId: "claude-haiku-5-5" });
     await watch.stop();
 
-    const client = new HttpConsoleClient({ baseUrl: w.url });
+    const client = wolfApi(w.url);
     await client.submit("bootwolf/home", "ping", { whenBusy: "reject" });
     const events: any[] = [];
-    for await (const e of client.watch("bootwolf/home")) events.push(e);
+    for await (const e of client.watchTurn("bootwolf/home")) events.push(e);
     expect(events.at(-1)).toMatchObject({ type: "turn-end", reason: "complete" });
     const detail = await client.getThread("bootwolf/home");
     expect(detail.messages.map((m) => [m.role, m.text])).toEqual([["user", "ping"], ["assistant", "pong"]]);

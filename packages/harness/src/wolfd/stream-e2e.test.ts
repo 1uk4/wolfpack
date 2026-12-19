@@ -1,9 +1,10 @@
 /**
- * End to end: ScriptedEngine -> WolfServer -> HttpConsoleClient.watch (snapshots in order) -> the console's thread reducer.
+ * End to end: ScriptedEngine -> WolfServer -> wolfApi.watchTurn (snapshots in order) -> the console's thread reducer.
  * The view must finish with the full stored text, even when the provider restreamed or diverged.
  */
+import { wolfApi, type WolfApi } from "./testing/v1-helpers.js";
 import { afterEach, describe, expect, it } from "vitest";
-import { HttpConsoleClient, type SnapshotEvent, type ThreadEvent } from "@wolfpack/client";
+import { type SnapshotEvent, type ThreadEvent } from "@wolfpack/client";
 import { ScriptedEngine } from "./testing/scripted-engine.js";
 import { WolfServer } from "./server.js";
 
@@ -21,14 +22,14 @@ async function runThroughView(engine: ScriptedEngine): Promise<{ viewText: strin
   servers.push(server);
   await server.attach();
   const url = await server.listen();
-  const client = new HttpConsoleClient({ baseUrl: url, retryDelayMs: 5 });
+  const client = wolfApi(url);
   const { emptyThreadView, reduceThread } = await load("systems/thread/model/index.ts");
   const thread = (await client.listThreads("w"))[0];
   await client.submit(thread.id, "hi");
   // A snapshot is reported the instant the client reads it, between yielded events: fold both in arrival order.
   let view = emptyThreadView;
   const fold = (e: ThreadEvent | SnapshotEvent) => { view = reduceThread(view, e); };
-  for await (const e of client.watch(thread.id, { onSnapshot: fold })) fold(e);
+  for await (const e of client.watchTurn(thread.id, { onSnapshot: fold })) fold(e);
   const detail = await client.getThread(thread.id);
   const text = (ms: { role: string; text: string }[]) => ms.filter((m) => m.role === "assistant").map((m) => m.text).join("");
   return { viewText: text(view.messages), stored: text(detail.messages) };

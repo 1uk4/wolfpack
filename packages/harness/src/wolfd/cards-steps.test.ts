@@ -16,7 +16,7 @@ afterEach(async () => {
 
 const toolUse = (...calls: ReturnType<typeof fauxToolCall>[]) => fauxAssistantMessage(calls, { stopReason: "toolUse" });
 const drain = async (w: TestWolf) => {
-  for await (const _ of w.client.watch(w.home));
+  for await (const _ of w.client.watchTurn(w.home));
 };
 const lastUserText = (context: { messages: { role: string; content: unknown }[] }): string => {
   const u = context.messages.filter((m) => m.role === "user").at(-1);

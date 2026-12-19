@@ -16,7 +16,7 @@ afterEach(async () => {
 
 const ask = (...questions: string[]) => fauxAssistantMessage(questions.map((q) => plainCall({ question: q })), { stopReason: "toolUse" });
 const drain = async (w: TestWolf) => {
-  for await (const _ of w.client.watch(w.home));
+  for await (const _ of w.client.watchTurn(w.home));
 };
 
 /** Follow the wolf's activity stream into an array. */
@@ -24,7 +24,7 @@ function follow(w: TestWolf): WolfEvent[] {
   const seen: WolfEvent[] = [];
   stop = new AbortController();
   void (async () => {
-    for await (const ev of w.client.watchActivity("testwolf", { signal: stop!.signal })) seen.push(ev);
+    for await (const ev of w.client.v1.wolves.activity({ path: { name: "testwolf" } }, { signal: stop!.signal })) seen.push(ev);
   })().catch(() => {});
   return seen;
 }

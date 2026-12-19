@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { HttpConsoleClient } from "@wolfpack/client";
+import { createV1Client } from "@wolfpack/client";
 import { request as nodeRequest, type IncomingMessage } from "node:http";
 import { LINK_RELAY_PAUSE_HIGH, LINK_RELAY_HARD_SLACK, type LinkFrame } from "@wolfpack/protocol";
 import { startLinkRig, type LinkRig } from "../testing/link-rig.js";
@@ -42,18 +42,18 @@ describe("console relay through the hub", () => {
 
   it("prompt PUT and DELETE cross the hub and the worker link with body and If-Match; a stale etag comes back as a conflict", async () => {
     const { r, token } = await rig();
-    const c = new HttpConsoleClient({ baseUrl: r.hub.url, hub: { baseUrl: r.hub.url, token, relay: true } });
-    expect(await c.putPrompt!("alpha", "orchestrator-rules", "mine", "e1")).toMatchObject({ text: "mine", source: "override", etag: "PUT:e1" });
-    expect(await c.resetPrompt!("alpha", "orchestrator-rules", "e2")).toMatchObject({ text: "default", source: "default", etag: "DELETE:e2" });
-    await expect(c.putPrompt!("alpha", "orchestrator-rules", "x", "stale")).rejects.toMatchObject({ code: "conflict" });
+    const c = createV1Client({ baseUrl: r.hub.url, token });
+    expect(await c.wolves.putPrompts({ path: { name: "alpha", id: "orchestrator-rules" }, body: { text: "mine" } }, { ifMatch: "e1" })).toMatchObject({ text: "mine", source: "override", etag: "PUT:e1" });
+    expect(await c.wolves.resetPrompt({ path: { name: "alpha", id: "orchestrator-rules" } }, { ifMatch: "e2" })).toMatchObject({ text: "default", source: "default", etag: "DELETE:e2" });
+    await expect(c.wolves.putPrompts({ path: { name: "alpha", id: "orchestrator-rules" }, body: { text: "x" } }, { ifMatch: "stale" })).rejects.toMatchObject({ code: "conflict" });
   });
 
   it("wolf settings and the secret reveal cross the hub and the worker link", async () => {
     const { r, token } = await rig();
-    const c = new HttpConsoleClient({ baseUrl: r.hub.url, hub: { baseUrl: r.hub.url, token, relay: true } });
-    const v = await c.getWolfSettings!("alpha");
+    const c = createV1Client({ baseUrl: r.hub.url, token });
+    const v = await c.wolves.settingsView({ path: { name: "alpha" } });
     expect(v).toMatchObject({ etag: "e0", config: { memory: { hubToken: { set: true } } }, env: [{ name: "WORK_TOKEN", set: true, secret: true }] });
-    expect(await c.revealWolfSetting!("alpha", "env", "WORK_TOKEN")).toEqual({ name: "WORK_TOKEN", value: "revealed" });
+    expect(await c.wolves.revealSetting({ path: { name: "alpha" }, body: { source: "env", name: "WORK_TOKEN" } })).toEqual({ name: "WORK_TOKEN", value: "revealed" });
   });
 
   it("a large response is split into bounded chunk frames and arrives intact", async () => {
@@ -88,12 +88,12 @@ describe("console relay through the hub", () => {
 
   it("the console client chats through the hub with only the hub url and token", async () => {
     const { r, token } = await rig();
-    const c = new HttpConsoleClient({ baseUrl: r.hub.url, hub: { baseUrl: r.hub.url, token, relay: true } });
+    const c = createV1Client({ baseUrl: r.hub.url, token });
     // A wolf shows online once workerd's probe has seen it answer (the first report can precede its start), so wait for that.
     const end = Date.now() + 5000;
-    while ((await c.listWolves())[0]?.status !== "online" && Date.now() < end) await new Promise((x) => setTimeout(x, 50));
-    expect((await c.listWolves()).map((w) => [w.name, w.host, w.status])).toEqual([["alpha", "box", "online"]]);
-    expect((await c.listThreads("alpha")).map((t) => t.id)).toEqual(["alpha/home"]);
+    while ((await c.wolves.list()).items[0]?.status !== "online" && Date.now() < end) await new Promise((x) => setTimeout(x, 50));
+    expect((await c.wolves.list()).items.map((w) => [w.name, w.host, w.status])).toEqual([["alpha", "box", "online"]]);
+    expect((await c.threads.list({ query: { wolf: "alpha" } })).items.map((t) => t.id)).toEqual(["alpha/home"]);
   });
 
   it("the SDK's thread watch survives a dropped connection through the hub: resumes by cursor, no gap, no duplicate", async () => {
@@ -120,9 +120,12 @@ describe("console relay through the hub", () => {
       });
       return new Response(body, { status: res.status, headers: res.headers });
     };
-    const c = new HttpConsoleClient({ baseUrl: r.hub.url, hub: { baseUrl: r.hub.url, token, relay: true }, fetch: dropAfterThree, retryDelayMs: 1 });
+    const c = createV1Client({ baseUrl: r.hub.url, token, fetch: dropAfterThree, streamRetryBaseMs: 1 });
     const got: Array<[string, number]> = [];
-    for await (const e of c.watch("alpha/resume")) got.push([e.type, e.id]);
+    for await (const e of c.threads.stream({ path: { id: "alpha/resume" } })) {
+      got.push([e.type, e.id]);
+      if (e.type === "turn-end") break; // v1's stream ends on [DONE] only; the old watch stopped at the turn end
+    }
     expect(got).toEqual([["turn-start", 1], ["text-delta", 2], ["text-delta", 3], ["text-delta", 4], ["text-delta", 5], ["turn-end", 6]]);
     expect(sent[0]).toBeNull();
     expect(sent[1]).toMatch(/^b1:[1-5]$/);

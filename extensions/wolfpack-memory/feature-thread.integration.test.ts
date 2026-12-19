@@ -67,7 +67,7 @@ const pool = (den: string): Array<{ content: string; work?: string; feature?: st
   return existsSync(f) ? readFileSync(f, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
 };
 const drain = async (id: string) => {
-  for await (const _ of tw!.client.watch(id));
+  for await (const _ of tw!.client.watchTurn(id));
 };
 
 async function devRoot(): Promise<string> {
@@ -260,7 +260,7 @@ describe("unbound talk naming a work item: which ids count", () => {
     const ctl = new AbortController();
     void (async () => {
       try {
-        for await (const e of tw!.client.watchMemory!("testwolf", { signal: ctl.signal })) events.push(e as Record<string, any>);
+        for await (const e of tw!.client.v1.wolves.memoryEvents({ path: { name: "testwolf" } }, { signal: ctl.signal })) events.push(e as Record<string, any>);
       } catch { /* aborted */ }
     })();
     await talkOnce(tw, task, 1);
@@ -305,8 +305,8 @@ describe("feature threads", () => {
     expect(homeObs).toHaveLength(1);
     expect(homeObs[0].work).toBeUndefined();
     expect(pool(den).some((o) => o.content.includes("MARK_HOME") && o.content.includes("MARK_FEAT"))).toBe(false);
-    expect((await tw.client.getMemoryStatus!("testwolf", { thread: thread.id })).bound).toMatchObject({ workId: featureId });
-    expect((await tw.client.getMemoryStatus!("testwolf", { thread: tw.home })).bound).toBeNull();
+    expect((await tw.client.v1.wolves.memoryStatus({ path: { name: "testwolf" }, query: { thread: thread.id } })).bound).toMatchObject({ workId: featureId });
+    expect((await tw.client.v1.wolves.memoryStatus({ path: { name: "testwolf" }, query: { thread: tw.home } })).bound).toBeNull();
   });
 
   it("tag their talk with the feature alone once no task is bound", async () => {

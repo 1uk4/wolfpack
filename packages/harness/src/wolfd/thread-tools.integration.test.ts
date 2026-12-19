@@ -194,7 +194,7 @@ describe("thread_open on a real wolf", () => {
   });
   const toolUse = (...calls: ReturnType<typeof fauxToolCall>[]) => fauxAssistantMessage(calls, { stopReason: "toolUse" });
   const drain = async (w: TestWolf, id: string) => {
-    for await (const _ of w.client.watch(id));
+    for await (const _ of w.client.watchTurn(id));
   };
 
   it("raises the card from home; after a yes the real createThread opens the thread with the pointer and home as opener", async () => {
@@ -216,7 +216,7 @@ describe("thread_open on a real wolf", () => {
     const card = (await tw.client.getThread(tw.home)).pendingCards![0];
     expect(card.card.fields[0]).toMatchObject({ label: `Hand off ${FEATURE} Plan it to its thread?`, confirmLabel: "Hand off", rejectLabel: "Cancel" });
     expect((await tw.client.listThreads("testwolf")).filter((t) => t.kind === "feature")).toEqual([]); // nothing opened before the yes
-    await tw.client.submitCard!(tw.home, card.callId, { answers: { confirm: { value: true } } });
+    await tw.client.cards.submit(tw.home, card.callId, { answers: { confirm: { value: true } } });
     await drain(tw, tw.home);
     const [feature] = (await tw.client.listThreads("testwolf")).filter((t) => t.kind === "feature");
     expect(feature).toMatchObject({ boundWorkItem: FEATURE, openerThreadId: tw.home });

@@ -3,7 +3,6 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { NotFoundError } from "@wolfpack/client";
 import { fauxAssistantMessage, fauxToolCall } from "./testing/scripted-model.js";
 import { startTestWolf, type TestWolf, type TestWolfOptions } from "./testing/test-wolf.js";
 
@@ -15,7 +14,7 @@ afterEach(async () => {
 
 const toolUse = (...calls: ReturnType<typeof fauxToolCall>[]) => fauxAssistantMessage(calls, { stopReason: "toolUse" });
 const drain = async (w: TestWolf) => {
-  for await (const _ of w.client.watch(w.home));
+  for await (const _ of w.client.watchTurn(w.home));
 };
 const lastUserText = (context: { messages: { role: string; content: unknown }[] }): string => {
   const u = context.messages.filter((m) => m.role === "user").at(-1);
@@ -46,13 +45,13 @@ describe("ask questionnaire over /v1", () => {
   it("saving a page delivers nothing to the model; submit delivers one result with every page and the note", async () => {
     let seen = "";
     const { w, callId } = await askWolf([(context) => { seen = lastUserText(context as never); return fauxAssistantMessage("done"); }]);
-    await w.client.saveCardPage!(w.home, callId, 0, a0);
-    await w.client.saveCardPage!(w.home, callId, 1, { pick: { value: "a" } });
-    await w.client.putCardNote!(w.home, callId, { text: "mind the budget" });
+    await w.client.cards.save(w.home, callId, 0, a0);
+    await w.client.cards.save(w.home, callId, 1, { pick: { value: "a" } });
+    await w.client.cards.note(w.home, callId, { text: "mind the budget" });
     const open = (await w.client.getThread(w.home)).pendingCards![0];
     expect(open).toMatchObject({ pageIndex: 2, reached: 2, pageAnswers: { ...a0, pick: { value: "a" } }, note: { text: "mind the budget" } });
     expect(seen).toBe(""); // nothing reached the model yet
-    const ack = await w.client.submitCard!(w.home, callId, { answers: { size: { value: 7 } } });
+    const ack = await w.client.cards.submit(w.home, callId, { answers: { size: { value: 7 } } });
     expect(ack.disposition).toBe("started");
     await drain(w);
     expect(seen).toContain("- Q1 Name?: Ada");
@@ -66,25 +65,25 @@ describe("ask questionnaire over /v1", () => {
 
   it("refuses a bad page, a bad goto, the whole-card route and a missing required question at submit", async () => {
     const { w, callId } = await askWolf([fauxAssistantMessage("one")]);
-    await expect(w.client.saveCardPage!(w.home, callId, 5, {})).rejects.toMatchObject({ code: "invalid_request" });
-    await expect(w.client.saveCardPage!(w.home, callId, 0, {}, { goto: 9 })).rejects.toMatchObject({ code: "invalid_request" });
-    await expect(w.client.answerCard!(w.home, callId, { name: { value: "x" } })).rejects.toMatchObject({ code: "invalid_request" });
-    await w.client.saveCardPage!(w.home, callId, 0, {}); // required answers are not enforced when saving
-    await expect(w.client.submitCard!(w.home, callId, {})).rejects.toThrow(/Q1 "Name\?"/);
+    await expect(w.client.cards.save(w.home, callId, 5, {})).rejects.toMatchObject({ code: "invalid_request" });
+    await expect(w.client.cards.save(w.home, callId, 0, {}, { goto: 9 })).rejects.toMatchObject({ code: "invalid_request" });
+    await expect(w.client.cards.answer(w.home, callId, { name: { value: "x" } })).rejects.toMatchObject({ code: "invalid_request" });
+    await w.client.cards.save(w.home, callId, 0, {}); // required answers are not enforced when saving
+    await expect(w.client.cards.submit(w.home, callId, {})).rejects.toThrow(/Q1 "Name\?"/);
   });
 
   it("Back returns the saved answers and reached never goes down", async () => {
     const { w, callId } = await askWolf([fauxAssistantMessage("one")]);
-    await w.client.saveCardPage!(w.home, callId, 0, a0);
-    await w.client.saveCardPage!(w.home, callId, 1, { pick: { value: "a" } }, { goto: 2 });
-    await w.client.saveCardPage!(w.home, callId, 2, {}, { goto: 0 }); // Back to the start
+    await w.client.cards.save(w.home, callId, 0, a0);
+    await w.client.cards.save(w.home, callId, 1, { pick: { value: "a" } }, { goto: 2 });
+    await w.client.cards.save(w.home, callId, 2, {}, { goto: 0 }); // Back to the start
     const p = (await w.client.getThread(w.home)).pendingCards![0];
     expect(p).toMatchObject({ pageIndex: 0, reached: 2, pageAnswers: { ...a0, pick: { value: "a" } } });
   });
 
   it("answers a double-submitted questionnaire once: the other request is a conflict", async () => {
     const { w, callId } = await askWolf([fauxAssistantMessage("one")]);
-    const go = () => w.client.submitCard!(w.home, callId, { answers: a0 });
+    const go = () => w.client.cards.submit(w.home, callId, { answers: a0 });
     const results = await Promise.allSettled(Array.from({ length: 8 }, go)); // several, so some land while the first is still in flight
     await drain(w);
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
@@ -105,26 +104,26 @@ describe("ask questionnaire over /v1", () => {
       ],
       args,
     );
-    await w.client.saveCardPage!(w.home, callId, 0, a0);
-    await w.client.bindCardText!(w.home, callId, "why", "because");
+    await w.client.cards.save(w.home, callId, 0, a0);
+    await w.client.cards.bindText(w.home, callId, "why", "because");
     await w.client.submit(w.home, "forget the form", { whenBusy: "reject" });
     await drain(w);
     expect(seen).toContain("Page 1 of 4 (One): Name? => Ada | Page 2 of 4 (Two): Why => because (typed, not submitted) | Page 3 of 4 (Two): Other => unanswered | Page 4 of 4 (Three): Last => unanswered");
     expect((await toolResults(w, "write"))[0].isError).toBe(false);
     const user = (await w.client.getThread(w.home)).messages.filter((m) => m.role === "user").at(-1)!;
     expect(user.text).toBe("forget the form"); // the note is stripped from what the owner sees
-    await expect(w.client.submitCard!(w.home, callId, { answers: a0 })).rejects.toBeInstanceOf(NotFoundError);
+    await expect(w.client.cards.submit(w.home, callId, { answers: a0 })).rejects.toMatchObject({ code: "not_found" });
   });
 
   it("binds text to a question on any page and rejects a slider, blank or too-long text", async () => {
     const { w, callId } = await askWolf([fauxAssistantMessage("one")]);
-    const bind = (qid: string, text: string) => w.client.bindCardText!(w.home, callId, qid, text);
+    const bind = (qid: string, text: string) => w.client.cards.bindText(w.home, callId, qid, text);
     await expect(bind("size", "5")).rejects.toMatchObject({ code: "invalid_request" }); // slider
     await expect(bind("pick", "mine")).rejects.toMatchObject({ code: "invalid_request" }); // noOther
     await expect(bind("why", "   ")).rejects.toMatchObject({ code: "invalid_request" }); // blank
     await expect(bind("why", "x".repeat(4001))).rejects.toMatchObject({ code: "invalid_request" }); // too long
     await expect(bind("nope", "x")).rejects.toMatchObject({ code: "invalid_request" }); // not on the card
-    await expect(bind("why", "fine")).resolves.toBeUndefined(); // page 3 while viewing page 1
+    await expect(bind("why", "fine")).resolves.toEqual({ accepted: true }); // page 3 while viewing page 1
     expect((await w.client.getThread(w.home)).pendingCards![0].draft).toEqual({ why: { value: "fine" } });
   });
 });
@@ -134,7 +133,7 @@ describe("ask multi custom answers", () => {
     let seen = "";
     const args = { pages: [{ title: "One", questions: [{ id: "tags", ask: "Tags", kind: "multi", choices: [{ label: "A", value: "a", tradeoff: "t" }] }] }] };
     const { w, callId } = await askWolf([(context) => { seen = lastUserText(context as never); return fauxAssistantMessage("ok"); }], args);
-    const bind = (picked: string[], others: string[]) => w.client.bindCardText!(w.home, callId, "tags", "", undefined, { picked, others });
+    const bind = (picked: string[], others: string[]) => w.client.cards.bindText(w.home, callId, "tags", "", undefined, { picked, others });
     await bind(["a"], ["red"]);
     await bind(["a"], ["red", "blue"]);
     expect((await w.client.getThread(w.home)).pendingCards![0].draft).toEqual({ tags: { value: ["a", "red", "blue"], other: ["red", "blue"] } });
@@ -157,11 +156,11 @@ describe("ask diagrams", () => {
     mkdirSync(join(tw.wolf.config.den, "viz"), { recursive: true });
     writeFileSync(join(tw.wolf.config.den, "viz", diagram), PNG);
     writeFileSync(join(tw.wolf.config.den, "secret.png"), PNG);
-    const got = await tw.client.getDiagram!(tw.home, diagram);
-    expect(got.mimeType).toBe("image/png");
-    expect(Buffer.from(got.bytes)).toEqual(PNG);
+    const got = await tw.client.v1.diagrams.bytes({ path: { id: tw.home, diagramId: diagram } });
+    expect(got.type).toBe("image/png");
+    expect(Buffer.from(await got.arrayBuffer())).toEqual(PNG);
     for (const bad of ["viz-nope-1731000000001.png", "..%2Fsecret.png", "%2Fetc%2Fpasswd", "http%3A%2F%2Fx%2Fa.png", "secret.png"]) {
-      await expect(tw.client.getDiagram!(tw.home, decodeURIComponent(bad))).rejects.toBeInstanceOf(NotFoundError);
+      await expect(tw.client.v1.diagrams.bytes({ path: { id: tw.home, diagramId: decodeURIComponent(bad) } })).rejects.toMatchObject({ code: "not_found" });
     }
   });
 
@@ -170,8 +169,8 @@ describe("ask diagrams", () => {
     try {
       writeFileSync(join(viz, diagram), PNG);
       tw = await startTestWolf({ script: [fauxAssistantMessage("hi")], env: { WOLFPACK_VIZ_DIR: viz } });
-      const got = await tw.client.getDiagram!(tw.home, diagram);
-      expect(Buffer.from(got.bytes)).toEqual(PNG);
+      const got = await tw.client.v1.diagrams.bytes({ path: { id: tw.home, diagramId: diagram } });
+      expect(Buffer.from(await got.arrayBuffer())).toEqual(PNG);
     } finally {
       rmSync(viz, { recursive: true, force: true });
     }
@@ -181,7 +180,7 @@ describe("ask diagrams", () => {
     tw = await startTestWolf({ script: [fauxAssistantMessage("hi")] });
     mkdirSync(join(tw.wolf.config.den, "viz"), { recursive: true });
     writeFileSync(join(tw.wolf.config.den, "viz", "secret.png"), PNG);
-    await expect(tw.client.getDiagram!(tw.home, "secret.png")).rejects.toBeInstanceOf(NotFoundError);
+    await expect(tw.client.v1.diagrams.bytes({ path: { id: tw.home, diagramId: "secret.png" } })).rejects.toMatchObject({ code: "not_found" });
   });
 
   it("refuses a validly named symlink in the viz dir that points outside it", async () => {
@@ -189,7 +188,7 @@ describe("ask diagrams", () => {
     mkdirSync(join(tw.wolf.config.den, "viz"), { recursive: true });
     writeFileSync(join(tw.wolf.config.den, "outside.png"), PNG);
     symlinkSync(join(tw.wolf.config.den, "outside.png"), join(tw.wolf.config.den, "viz", diagram));
-    await expect(tw.client.getDiagram!(tw.home, diagram)).rejects.toBeInstanceOf(NotFoundError);
+    await expect(tw.client.v1.diagrams.bytes({ path: { id: tw.home, diagramId: diagram } })).rejects.toMatchObject({ code: "not_found" });
   });
 
   it("ask rejects an unpublished id, a path, a URL and .. so the agent sees the error; a published id is accepted", async () => {
@@ -219,7 +218,7 @@ describe("ask_revise errors reach the agent", () => {
       toolUse(fauxToolCall("ask_revise", { callId: "nope", pages: [{ title: "x", questions: [{ id: "n1", ask: "q", kind: "free" }] }] })),
       fauxAssistantMessage("ok"),
     ]);
-    await w.client.submitCard!(w.home, (await w.client.getThread(w.home)).pendingCards![0].callId, { answers: { name: { value: "Ada" } } });
+    await w.client.cards.submit(w.home, (await w.client.getThread(w.home)).pendingCards![0].callId, { answers: { name: { value: "Ada" } } });
     await drain(w);
     const rev = await toolResults(w, "ask_revise");
     expect(rev.map((r) => r.isError)).toEqual([true]);

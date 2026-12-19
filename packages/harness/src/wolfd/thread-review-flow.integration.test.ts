@@ -45,7 +45,7 @@ describe("thread_review over a real wolf", () => {
       env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t" },
     });
     const t = await tw.client.createThread!("testwolf", { kind: "feature", workItemId: FEATURE, firstPrompt: "build it", openerThreadId: tw.home });
-    for await (const _ of tw.client.watch(t.id));
+    for await (const _ of tw.client.watchTurn(t.id));
     await tw.submit("how is it going?");
     expect(seen).toContain("Thread: idle, branch feat/eat0001-demo-feature, opened by this home.");
     expect(seen).toContain("Last reply:\\nFEATURE_SAYS_DONE");

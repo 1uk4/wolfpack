@@ -17,6 +17,5 @@ try {
 
 - `createMachineOps` gives `status` and `logs` (with follow) for machines and wolves.
 - `@wolfpack/client/mock` gives `createMockV1Client()` for tests.
-- `HttpConsoleClient` and `MockConsoleClient` are the legacy console client, still used by the console.
 
 As built (request core, errors, the transition shim, the unavailable-until list): [docs/architecture/sdk.md](../../docs/architecture/sdk.md).

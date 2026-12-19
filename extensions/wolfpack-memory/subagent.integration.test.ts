@@ -67,7 +67,7 @@ const pool = (den: string): Array<{ content: string; work?: string; feature?: st
   return existsSync(f) ? readFileSync(f, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
 };
 const drain = async (id: string) => {
-  for await (const _ of tw!.client.watch(id));
+  for await (const _ of tw!.client.watchTurn(id));
 };
 
 async function devRoot(): Promise<string> {

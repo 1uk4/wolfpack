@@ -66,7 +66,7 @@ describe("compaction policy", () => {
   it("wolf.yaml compaction: is accepted (no unknown-field warning) and reaches the stats thresholds", async () => {
     tw = await startTestWolf({ script: [], yaml: "compaction:\n  startAt: 50000\n" });
     expect(tw.wolf.config.compaction).toEqual({ startAt: 50000 });
-    const c = await tw.client.getThreadContext!(tw.home);
+    const c = await tw.client.v1.threads.context({ path: { id: tw.home } });
     const m = tw.scripted.models.getModels()[0]!;
     expect(c.window).toBe(m.contextWindow);
     expect(c.startAt).toBe(Math.max(0, m.contextWindow - 16384 - backgroundTokensFor(m.contextWindow, 16384, 50000)));
@@ -97,7 +97,7 @@ describe("context stats and manual compact", () => {
     });
     await tw.submit("ping");
     await tw.submit("and again");
-    const before = await tw.client.getThreadContext!(tw.home);
+    const before = await tw.client.v1.threads.context({ path: { id: tw.home } });
     expect(before.tokens).toBeGreaterThan(0);
     expect(before.window).toBeGreaterThan(0);
     expect(before.waitAt).toBe(before.window! - 16384);
@@ -108,12 +108,12 @@ describe("context stats and manual compact", () => {
     const ac = new AbortController();
     void (async () => {
       try {
-        for await (const e of tw!.client.watchActivity!("testwolf", { signal: ac.signal })) if (e.type === "thread-updated") updates.push(e.thread.id);
+        for await (const e of tw!.client.v1.wolves.activity({ path: { name: "testwolf" } }, { signal: ac.signal })) if (e.type === "thread-updated") updates.push(e.thread.id);
       } catch { /* closed */ }
     })();
     await new Promise((r) => setTimeout(r, 50));
-    await tw.client.compactThread!(tw.home, "focus on the plan");
-    const after = await until(() => tw!.client.getThreadContext!(tw!.home), (c) => c.compactions.count === 1 && !c.compacting);
+    await tw.client.v1.threads.compact({ path: { id: tw.home }, body: { instructions: "focus on the plan" } });
+    const after = await until(() => tw!.client.v1.threads.context({ path: { id: tw!.home } }), (c) => c.compactions.count === 1 && !c.compacting);
     ac.abort();
     expect(after.compactions.lastAt).toBeTruthy();
     expect(order).toEqual(["before:manual", "summary"]);
@@ -131,10 +131,10 @@ describe("real engine: tokens after compaction, automatic compactions", () => {
     });
     await tw.submit("x".repeat(100_000));
     await tw.submit("second");
-    const before = await tw.client.getThreadContext!(tw.home);
+    const before = await tw.client.v1.threads.context({ path: { id: tw.home } });
     expect(before.tokens).toBeGreaterThanOrEqual(25_000);
-    await tw.client.compactThread!(tw.home);
-    const after = await until(() => tw!.client.getThreadContext!(tw!.home), (c) => c.compactions.count === 1 && !c.compacting);
+    await tw.client.v1.threads.compact({ path: { id: tw.home }, body: { } });
+    const after = await until(() => tw!.client.v1.threads.context({ path: { id: tw!.home } }), (c) => c.compactions.count === 1 && !c.compacting);
     expect(after.tokens).toBeLessThan(15_000);
   });
 
@@ -146,13 +146,13 @@ describe("real engine: tokens after compaction, automatic compactions", () => {
       yaml: "compaction:\n  startAt: 40000\n  keepRecentTokens: 1\n",
     });
     await tw.submit("x".repeat(100_000));
-    expect((await tw.client.getThreadContext!(tw.home)).compacting).toBe(false);
+    expect((await tw.client.v1.threads.context({ path: { id: tw.home } })).compacting).toBe(false);
     void tw.submit("y".repeat(100_000)).catch(() => {});
-    const during = await until(() => tw!.client.getThreadContext!(tw!.home), (c) => c.compacting);
+    const during = await until(() => tw!.client.v1.threads.context({ path: { id: tw!.home } }), (c) => c.compacting);
     expect(during.compacting).toBe(true);
     await new Promise((r) => setTimeout(r, 500));
     release();
-    const after = await until(() => tw!.client.getThreadContext!(tw!.home), (c) => !c.compacting && c.compactions.count === 1);
+    const after = await until(() => tw!.client.v1.threads.context({ path: { id: tw!.home } }), (c) => !c.compacting && c.compactions.count === 1);
     expect(after.compactions.count).toBe(1);
   }, 20_000);
 });

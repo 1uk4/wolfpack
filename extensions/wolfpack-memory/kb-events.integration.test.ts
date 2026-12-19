@@ -82,7 +82,7 @@ function collect(t: TestWolf): MemoryEvent[] {
   const ctl = new AbortController();
   aborts.push(ctl);
   (async () => {
-    for await (const e of t.client.watchMemory!("testwolf", { signal: ctl.signal })) events.push(e);
+    for await (const e of t.client.v1.wolves.memoryEvents({ path: { name: "testwolf" } }, { signal: ctl.signal })) events.push(e);
   })().catch(() => {});
   return events;
 }

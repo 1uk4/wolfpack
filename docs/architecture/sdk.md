@@ -20,21 +20,20 @@ Package exports (`package.json`): `.` (`dist/index.js`), `./mock` (`dist/mock.js
 
 | Export | File | What it is |
 |---|---|---|
-| `createV1Client(opts): V1Api` | `src/v1/client.ts` | The typed `/v1` client. |
+| `createV1Client(opts): V1Api` | `src/routes/client.ts` | The typed `/v1` client. |
 | `createMachineOps`, `pickTransport` | `src/machine-ops.ts` | `status` and `logs`, which have no `/v1` route. |
-| `V1ClientError`, `PreconditionFailedError`, `VersionMismatchError`, `isV1Error` | `src/v1/errors.ts` | Typed errors. |
-| `HttpConsoleClient`, `MockConsoleClient`, `ConsoleClient` and its types | `src/http.ts`, `src/mock.ts`, `src/types.ts` | The legacy console client (see below). |
-| `createMockV1Client` (from `@wolfpack/client/mock`) | `src/v1/mock.ts` | In-memory `V1Api` plus test levers (`failNext`, `calls`, `scriptEvents`, `resumeCursors`). |
+| `V1ClientError`, `PreconditionFailedError`, `VersionMismatchError`, `isV1Error` | `src/transport/errors.ts` | Typed errors. |
+| `createMockV1Client` (from `@wolfpack/client/mock`) | `src/mock/mock.ts` | In-memory `V1Api` plus test levers (`failNext`, `calls`, `scriptEvents`, `resumeCursors`). |
 
 **`createV1Client({ baseUrl, token?, client?, fetch?, requestTimeoutMs?, streamRetryBaseMs? })`.** Every method is `client.<namespace>.<verb>(args, { signal, ifMatch, idempotencyKey })`, with `args = { path?, query?, body? }`. Namespaces: `health`, `identity`, `machines`, `wolves`, `workspaces`, `work`, `threads`, `pack`, `presence`, `kb`, `contributions`, `memory`, `usage`, `events`, `settings`, `prefs`, `updates`, `attachments`. Verbs are `list`, `get`, `create`, `update`, `delete`; anything else is named for what it does (`threads.submit`, `work.approveRequest`).
 
-`src/v1/ops.ts` is the registry: one `op(method, path)` entry per route in `V1_ROUTES`. `client.ts` builds the client from it, and the `V1Api` type is derived from it. A coverage test walks the registry against `V1_ROUTES`, so a route without a method fails. An SSE route (`threads.stream`, `events.stream`) is an `AsyncGenerator`. Request and response types come from `@wolfpack/protocol` schemas; routes whose protocol schema is an unexported `shape: "minimal"` object use placeholder types in `src/v1/wire.ts`, and `contract.test.ts` checks a sample of each against the route schema.
+`src/routes/ops.ts` is the registry: one `op(method, path)` entry per route in `V1_ROUTES`. `client.ts` builds the client from it, and the `V1Api` type is derived from it. A coverage test walks the registry against `V1_ROUTES`, so a route without a method fails. An SSE route (`threads.stream`, `events.stream`) is an `AsyncGenerator`. Request and response types come from `@wolfpack/protocol` schemas; routes whose protocol schema is an unexported `shape: "minimal"` object use placeholder types in `src/v1/wire.ts`, and `contract.test.ts` checks a sample of each against the route schema.
 
-**Test-rig client.** `HttpConsoleClient` and `MockConsoleClient` (`ConsoleClient`: `listWolves`, `submit`, `watch`, ...) predate the v1 client. `HttpConsoleClient` is kept for the test rigs only (harness `test-wolf.ts`, `test-ask-call.ts`, workerd `testing/link-rig.ts`): its private table names each method's `V1_ROUTES` key, and method, path and response schema come from that route. `src/no-production-import.test.ts` fails when any other non-test source names it. The console imports only the types. It goes when the rigs move to the V1 SDK.
+**Test rigs.** Rigs use `createV1Client`; the harness rig wraps it in `wolfApi` (`packages/harness/src/wolfd/testing/v1-helpers.ts`, test-only).
 
 **Mock and conformance.** `createMockV1Client()` has the type `V1Api` and copies the real client's behaviour: local validation, `unavailable` (decided by the same transition table), typed errors from the same `errorFromBody`, Idempotency-Key replay on POST, If-Match checks, event resume. One suite, `src/v1/conformance.suite.ts`, runs against the real client over a fake hub (`conformance.hub.ts`) and against the mock (`conformance.test.ts`). Add a behaviour there, not to one side.
 
-## Request core (`src/v1/request.ts`, `src/headers.ts`)
+## Request core (`src/transport/request.ts`, `src/transport/headers.ts`)
 
 - **Headers.** `buildHeaders` is the one place they are built: `Authorization: Bearer <token>` (when a token is set), `X-Protocol-Version`, `X-Wolfpack-Client` (`name/semver`, default `wolfpack-client/<SDK_VERSION>`; a malformed `client` throws at construction). Never `X-API-Key`.
 - **Local validation.** Before sending, path params, query and body are checked with the route's schemas. A failure throws `V1ClientError` with code `invalid_local` and nothing is sent. The response is also parsed with the route schema; a mismatch is `bad_response`. An optional body (abort, skip) is `{}` when omitted.
@@ -43,7 +42,7 @@ Package exports (`package.json`): `.` (`dist/index.js`), `./mock` (`dist/mock.js
 - **Streams.** `core.stream` parses SSE frames to events, remembers the last frame `id` and, when the connection drops, reconnects with `Last-Event-ID`. Backoff starts at `streamRetryBaseMs` (default 500), doubles, caps at 10 s; 8 failed attempts in a row throw the last error. Only transient errors reconnect (a non-`V1ClientError`, status 500 or more, `timeout`, `rate_limited`); a 4xx is thrown. The stream ends at `[DONE]`, on a clean close with nothing received, or when the caller aborts. A frame with an `id` and no data (keepalive) is not yielded but advances the cursor. `resync` events are yielded like any other: the caller must refetch. `lastEventId` in the args starts from a cursor.
 - **Events filter.** Today's hub ignores `types` and `workspace` on `GET /v1/events`, so the shim filters each frame client-side (`eventFilter`; legacy `domain` stands in for `workspace`, and `work.*` matches `work.changed`). F4 moves this to the hub.
 
-## Errors (`src/v1/errors.ts`)
+## Errors (`src/transport/errors.ts`)
 
 `V1ClientError` has `code`, `message`, `details?`, `requestId?`, `status?`, `headers?` (lower-case names, `retry-after` today) and `idempotencyKey?`. Subclasses: `PreconditionFailedError` (412; `details.etag` has the current etag when the hub sends it) and `VersionMismatchError` (426; upgrade). `isV1Error(e, code?)` is the type guard.
 
@@ -59,7 +58,7 @@ Package exports (`package.json`): `.` (`dist/index.js`), `./mock` (`dist/mock.js
 
 ## No transition shim (F18)
 
-The SDK sends every `V1_ROUTES` call direct: `src/v1/transition.ts` and its `LEGACY` table were deleted in F18 (work-wolfpack-dbGLqeS, ADR 0001 superseded). `normaliseError` lives in `src/v1/errors.ts` and still reads the flat `{code, message}` body the workerd proxy writes. A stale `If-Match` is a 412 `precondition_failed` on every route; a 409 `conflict` stays a conflict even with `details.etag`. `machines.command` takes the hub's 409 and 504 command results as answers, not errors. The routes in `NO_SDK_OP_ROUTE_KEYS` (protocol `v1/routes.ts`, the `loose` entries) have no SDK op.
+The SDK sends every `V1_ROUTES` call direct: `src/v1/transition.ts` and its `LEGACY` table were deleted in F18 (work-wolfpack-dbGLqeS, ADR 0001 superseded). `normaliseError` lives in `src/transport/errors.ts` and still reads the flat `{code, message}` body the workerd proxy writes. A stale `If-Match` is a 412 `precondition_failed` on every route; a 409 `conflict` stays a conflict even with `details.etag`. `machines.command` takes the hub's 409 and 504 command results as answers, not errors. The routes in `NO_SDK_OP_ROUTE_KEYS` (protocol `v1/routes.ts`, the `loose` entries) have no SDK op.
 
 ## `status` and `logs` (`src/machine-ops.ts`)
 

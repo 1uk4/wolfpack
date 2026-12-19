@@ -148,7 +148,7 @@ Decision 0064; code in hubd (`scope-policy.ts` `isStaticPublicPath` and the stat
 | `/api/activity/history` | `api.activity.history()` (`{items, next}`) | `systems/activity/service.ts` |
 ## Migration (F17)
 
-One row per system, kept as the record of the move: every "old" path (under `apps/console/`: `app/` pages, `app/api` routes, `src/server` files) was deleted in F18. "New path" names the `/v1` routes and the SDK `api` methods (`packages/client/src/v1/ops.ts`) the view will use; "none yet: new hub route" marks a gap that needs a hub route before the view can leave `/api`.
+One row per system, kept as the record of the move: every "old" path (under `apps/console/`: `app/` pages, `app/api` routes, `src/server` files) was deleted in F18. "New path" names the `/v1` routes and the SDK `api` methods (`packages/client/src/routes/ops.ts`) the view will use; "none yet: new hub route" marks a gap that needs a hub route before the view can leave `/api`.
 
 | System | Feature/task | Old pages | Old server code | New path | Topics | Notes |
 |---|---|---|---|---|---|---|

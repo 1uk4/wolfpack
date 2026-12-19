@@ -94,7 +94,7 @@ describe("no second direct caller of /v1/contributions", () => {
       .sort();
     const ALLOWED = [
       // route table, SDK, the hub's own handler (definitions, not callers)
-      "packages/client/src/v1/ops.ts",
+      "packages/client/src/routes/ops.ts",
       "packages/client/src/v1/transition.ts",
       "packages/protocol/src/routes.ts",
       "packages/protocol/src/v1/outbox.ts",

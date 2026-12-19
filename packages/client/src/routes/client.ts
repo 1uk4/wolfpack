@@ -1,4 +1,4 @@
-import { V1Core, type CallArgs, type CallOptions, type V1ClientOptions } from "./request.js";
+import { V1Core, type CallArgs, type CallOptions, type V1ClientOptions } from "../transport/request.js";
 import { ATTACHMENT_NAME_HEADER, commandResultOf, kbSearchHubFirst, type Attachment, type KbSearchBody, type KbSearchResult } from "@wolfpack/protocol";
 import { ops, type Op } from "./ops.js";
 
@@ -15,8 +15,14 @@ type AttachmentBytes = {
   uploadToThread(args: { path: { id: string }; body: Blob | Uint8Array; name: string; mime: string }, opts?: CallOptions): Promise<Attachment>;
 };
 /** `frames.file`: a wolf's frame file (GET /v1/wolves/:name/frame-file?path=, relayed by the hub) as a Blob. */
-type FrameBytes = { file(args: { path: { name: string }; query: { path: string } }, opts?: CallOptions): Promise<Blob> };
-export type V1Api = Omit<Api<typeof ops>, "attachments"> & { attachments: Api<typeof ops>["attachments"] & AttachmentBytes; frames: FrameBytes } & KbNearest;
+type FrameBytes = {
+  file(args: { path: { name: string }; query: { path: string } }, opts?: CallOptions): Promise<Blob>;
+  /** `file` as a conditional GET: pass `ifNoneMatch` (the etag of the copy held); a 304 answers `notModified: true`. */
+  fileConditional(args: { path: { name: string }; query: { path: string } }, opts?: CallOptions): Promise<{ blob: Blob; etag?: string; notModified: boolean }>;
+};
+/** `diagrams.bytes`: a diagram the agent drew into a thread (GET /v1/threads/:id/diagrams/:diagramId) as a Blob. */
+type DiagramBytes = { bytes(args: { path: { id: string; diagramId: string } }, opts?: CallOptions): Promise<Blob> };
+export type V1Api = Omit<Api<typeof ops>, "attachments"> & { attachments: Api<typeof ops>["attachments"] & AttachmentBytes; frames: FrameBytes; diagrams: DiagramBytes } & KbNearest;
 
 /**
  * `kb.nearest`: `kb.search` on the hub, and when the hub cannot be reached (no answer, timeout, 5xx; never a 4xx) the `mirror` search the
@@ -55,7 +61,13 @@ export function createV1Client(opts: V1ClientOptions): V1Api {
     uploadToThread: (args: { path: { id: string }; body: Blob | Uint8Array; name: string; mime: string }, o?: CallOptions) =>
       core.upload(`/v1/threads/${encodeURIComponent(args.path.id)}/attachments`, args.body, { "Content-Type": args.mime, ...(args.name ? { [ATTACHMENT_NAME_HEADER]: encodeURIComponent(args.name) } : {}) }, o),
   });
+  api.diagrams = {
+    bytes: (args: { path: { id: string; diagramId: string } }, o?: CallOptions) =>
+      core.bytes(`/v1/threads/${encodeURIComponent(args.path.id)}/diagrams/${encodeURIComponent(args.path.diagramId)}`, o),
+  };
   api.frames = {
+    fileConditional: (args: { path: { name: string }; query: { path: string } }, o?: CallOptions) =>
+      core.bytesMeta(`/v1/wolves/${encodeURIComponent(args.path.name)}/frame-file?path=${encodeURIComponent(args.query.path)}`, o),
     file: (args: { path: { name: string }; query: { path: string } }, o?: CallOptions) =>
       core.bytes(`/v1/wolves/${encodeURIComponent(args.path.name)}/frame-file?path=${encodeURIComponent(args.query.path)}`, o),
   };

@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import esbuild from "esbuild";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { HttpConsoleClient } from "@wolfpack/client";
+import { wolfApi, type WolfApi } from "../../packages/harness/src/wolfd/testing/v1-helpers.js";
 import { createScriptedModel, fauxAssistantMessage, fauxToolCall } from "../../packages/harness/src/wolfd/testing/scripted-model.js";
 import { startWolf, type RunningWolf } from "../../packages/harness/src/wolfd/run.js";
 
@@ -65,10 +65,10 @@ async function boot(script: Parameters<typeof createScriptedModel>[0]) {
     home: root,
     models: scripted.models,
   });
-  const client = new HttpConsoleClient({ baseUrl: wolf.url });
+  const client = wolfApi(wolf.url);
   const home = "crawler/home";
   const drain = async () => {
-    for await (const _ of client.watch(home)) void _;
+    for await (const _ of client.watchTurn(home)) void _;
   };
   return { root, client, home, scripted, drain };
 }
@@ -148,7 +148,7 @@ describe("crawl run wizard as a stepped card (/v1, scripted model)", { timeout: 
     await b.client.submit(b.home, "run the crawl", { whenBusy: "reject" });
     await b.drain();
     const [p1] = (await b.client.getThread(b.home)).pendingCards!;
-    expect((await b.client.skipCard!(b.home, p1.callId)).disposition).toBe("started");
+    expect((await b.client.cards.skip(b.home, p1.callId)).disposition).toBe("started");
     await b.drain();
     expect(reply).toBe(`The user skipped your crawl_run question (call ${p1.callId}).\nReply to the owner or continue the work.`);
     const d = await b.client.getThread(b.home);

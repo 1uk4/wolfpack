@@ -190,7 +190,7 @@ async function boot() {
 
 const say = async (w: TestWolf, text: string, id: string) => {
   await w.client.submit(id, text, { whenBusy: "reject" });
-  for await (const _ of w.client.watch(id));
+  for await (const _ of w.client.watchTurn(id));
 };
 const regOf = (w: TestWolf): { children: Array<Record<string, any>> } => JSON.parse(readFileSync(join(w.wolf.config.den, "wolfd", "subagents.json"), "utf8"));
 const threadsOf = (w: TestWolf): Array<Record<string, any>> => JSON.parse(readFileSync(join(w.wolf.config.den, "wolfd", "threads.json"), "utf8")).threads;
@@ -275,7 +275,7 @@ describe("merge on ship", () => {
       expect(pending).toHaveLength(1);
     }, { timeout: 8000 });
     const p = pending![0];
-    return { p, answer: async (yes: boolean) => { await answerPaged(w.client, feature, p.callId, { confirm: { value: yes } }); for await (const _ of w.client.watch(feature)); } };
+    return { p, answer: async (yes: boolean) => { await answerPaged(w.client, feature, p.callId, { confirm: { value: yes } }); for await (const _ of w.client.watchTurn(feature)); } };
   };
 
   it("abandon with unmerged commits raises a card and does nothing without a yes; no keeps the branch", async () => {
@@ -433,7 +433,7 @@ describe("conflict card", () => {
     expect(repo!.git(["status", "--porcelain"], t.featureWs.path)).toBe("");
     const answer = async (value: string) => {
       await answerPaged(t.w.client, t.feature, p.callId, { [p.card.fields[0].id]: { value } });
-      for await (const _ of t.w.client.watch(t.feature));
+      for await (const _ of t.w.client.watchTurn(t.feature));
     };
     return { ...t, answer };
   }

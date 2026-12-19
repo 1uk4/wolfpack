@@ -14,7 +14,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { HttpConsoleClient } from "@wolfpack/client";
+import { createV1Client } from "@wolfpack/client";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -117,10 +117,13 @@ function procEnv(pid: number): string {
 }
 
 async function say(url: string, text: string): Promise<string> {
-  const c = new HttpConsoleClient({ baseUrl: url });
-  await c.submit("wolf/home", text, { whenBusy: "reject" });
+  const c = createV1Client({ baseUrl: url });
+  await c.threads.submit({ path: { id: "wolf/home" }, body: { input: text, whenBusy: "reject" } });
   let reply = "";
-  for await (const e of c.watch("wolf/home")) if (e.type === "text-delta") reply += e.text;
+  for await (const e of c.threads.stream({ path: { id: "wolf/home" } })) {
+    if (e.type === "text-delta") reply += e.text;
+    if (e.type === "turn-end") break; // v1's stream ends on [DONE] only; stop at the turn end
+  }
   return reply;
 }
 
@@ -204,7 +207,7 @@ describe("app runtime on one Mac", () => {
     second = share(make());
     await second.start();
     secondPids = second.allPids();
-    const thread = await new HttpConsoleClient({ baseUrl: second.urls.workerd }).getThread("wolf/home");
+    const thread = await createV1Client({ baseUrl: second.urls.workerd }).threads.get({ path: { id: "wolf/home" } });
     expect(thread.messages.map((m: { text: string }) => m.text)).toEqual(["my secret word is PINEAPPLE", "FAKE-REPLY-OK"]);
   }, 180_000);
 
@@ -470,10 +473,13 @@ describe("app runtime on one Mac", () => {
     await s.start();
     expect(s.status().running).toBe(true);
     const before = seenKeys.length;
-    const c = new HttpConsoleClient({ baseUrl: s.urls.workerd });
-    await c.submit("wolf/home", "hello", { whenBusy: "reject" });
+    const c = createV1Client({ baseUrl: s.urls.workerd });
+    await c.threads.submit({ path: { id: "wolf/home" }, body: { input: "hello", whenBusy: "reject" } });
     let error = "";
-    for await (const e of c.watch("wolf/home")) if (e.type === "error") error = e.message;
+    for await (const e of c.threads.stream({ path: { id: "wolf/home" } })) {
+      if (e.type === "error") error = e.message;
+      if (e.type === "turn-end") break;
+    }
     expect(error).toBe("No API key yet. Add one in Pack → Keys, then send again.");
     expect(seenKeys.length).toBe(before); // nothing went out to the model
     writeFileSync(join(root, "state-nokey", "keys.env"), "ANTHROPIC_API_KEY=sk-added-later\n", { mode: 0o600 });

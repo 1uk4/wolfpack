@@ -11,7 +11,7 @@ contract, and still work against today's servers.
 
 ## Decision
 
-1. SDK methods (`createV1Client`, `packages/client/src/v1/`) are typed from `V1_ROUTES`. One route, one method, registered in
+1. SDK methods (`createV1Client`, `packages/client/src/routes/`) are typed from `V1_ROUTES`. One route, one method, registered in
    `ops.ts`; request and response are validated with the route's schemas.
 2. One module, `v1/transition.ts`, is the only place that knows about the legacy servers. It does four things:
    - (a) a legacy list answer (bare array, `{items}` without `next`, or a named list such as `{wolves}`) becomes `{items, next: null}`;

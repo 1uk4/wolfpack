@@ -1,5 +1,5 @@
 import { AttachmentSchema, findV1Route, type Attachment, type KbSearchBody, type KbSearchHit, type V1Route } from "@wolfpack/protocol";
-import { buildHeaders, resolveClientId } from "../headers.js";
+import { buildHeaders, resolveClientId } from "./headers.js";
 import { V1ClientError, errorFromBody, normaliseError } from "./errors.js";
 
 export interface V1ClientOptions {
@@ -15,6 +15,8 @@ export interface V1ClientOptions {
   /** First wait (ms) before a stream reconnects; doubles per failed attempt up to 10 s. Default 500. */
   streamRetryBaseMs?: number;
   /** The offline fallback for `kb.nearest`: the mirror's lexical search (`mirrorSearch` of @wolfpack/kb/client). The SDK does not depend on the KB package. */
+  /** Send requests without checking them against the route schemas first, so the server's own refusal comes back (rigs that test the server's validation). Default false. */
+  skipRequestValidation?: boolean;
   mirror?: (req: KbSearchBody) => KbSearchHit[];
 }
 
@@ -27,6 +29,8 @@ export interface CallOptions {
   signal?: AbortSignal; ifMatch?: string; idempotencyKey?: string;
   /** Streams: resume point, sent as `Last-Event-ID`. */
   lastEventId?: string;
+  /** A conditional GET (`frames.fileConditional`): sent as If-None-Match; a 304 is the answer, not an error. */
+  ifNoneMatch?: string;
   /** Streams: called with the id of every frame as it arrives (keepalives included), so a caller that restarts the stream can resume. */
   onEventId?: (id: string) => void;
 }
@@ -108,9 +112,11 @@ export class V1Core {
     if (!route) throw new Error(`no /v1 route ${method} ${path}`);
     // An optional body (abort, skip) is `{}` when the caller gave none.
     const body = args.body !== undefined ? args.body : route.body?.safeParse({}).success ? {} : undefined;
-    check(route.params, args.path ?? {}, "path params");
-    check(route.query, args.query ?? {}, "query");
-    if (route.body) check(route.body, body, "body");
+    if (!this.opts.skipRequestValidation) {
+      check(route.params, args.path ?? {}, "path params");
+      check(route.query, args.query ?? {}, "query");
+      if (route.body) check(route.body, body, "body");
+    }
     const withBody: CallArgs = { ...args, ...(body !== undefined ? { body } : {}) };
     const call: Call = { method: route.method, path: fill(route.path, args.path), ...(args.query !== undefined ? { query: args.query } : {}), ...(body !== undefined ? { body } : {}) };
     return { route, call, args: withBody };
@@ -130,14 +136,15 @@ export class V1Core {
     const onAbort = () => ctl.abort();
     if (args.signal?.aborted) ctl.abort();
     else args.signal?.addEventListener("abort", onAbort, { once: true });
-    const ms = this.opts.requestTimeoutMs ?? 20_000;
+    // A machine command waits 30 s: the hub's own 504 (past its 25 s wait for the machine) must be able to arrive before we give up.
+    const ms = this.opts.requestTimeoutMs ?? (call.path.endsWith("/commands") ? 30_000 : 20_000);
     let timedOut = false;
     const handle = stream ? undefined : setTimeout(() => { timedOut = true; ctl.abort(); }, ms);
     let res: Response;
     try {
       res = await this.fetchFn(url, {
         method: call.method,
-        headers: buildHeaders(this.opts.token, this.clientId, { ...(stream ? { Accept: "text/event-stream" } : {}), ...(args.lastEventId !== undefined ? { "Last-Event-ID": args.lastEventId } : {}), ...writeHeaders(route, call, { ...(ifMatch !== undefined ? { ifMatch } : {}), ...(key !== undefined ? { idempotencyKey: key } : {}) }), ...call.raw?.headers }),
+        headers: buildHeaders(this.opts.token, this.clientId, { ...(stream ? { Accept: "text/event-stream" } : {}), ...(args.lastEventId !== undefined ? { "Last-Event-ID": args.lastEventId } : {}), ...(args.ifNoneMatch !== undefined ? { "If-None-Match": args.ifNoneMatch } : {}), ...writeHeaders(route, call, { ...(ifMatch !== undefined ? { ifMatch } : {}), ...(key !== undefined ? { idempotencyKey: key } : {}) }), ...call.raw?.headers }),
         ...(call.raw ? { body: call.raw.body } : call.body !== undefined ? { body: JSON.stringify(call.body) } : {}),
         signal: ctl.signal,
       });
@@ -193,6 +200,15 @@ export class V1Core {
     const route = { method: "GET", path } as V1Route;
     const res = await this.send(route, { method: "GET", path }, args, false);
     try { return await res.blob(); } catch { throw new V1ClientError("bad_response", "response body could not be read", undefined, undefined, res.status); }
+  }
+
+  /** A GET answered with bytes plus the response's `ETag`; with `ifNoneMatch` a 304 is `notModified` (no bytes). */
+  async bytesMeta(path: string, args: CallOptions = {}): Promise<{ blob: Blob; etag?: string; notModified: boolean }> {
+    const route = { method: "GET", path } as V1Route;
+    const res = await this.send(route, { method: "GET", path, accept: [304] }, args, false);
+    const etag = res.headers.get("etag") ?? undefined;
+    if (res.status === 304) return { blob: new Blob([]), ...(etag ? { etag } : {}), notModified: true };
+    try { return { blob: await res.blob(), ...(etag ? { etag } : {}), notModified: false }; } catch { throw new V1ClientError("bad_response", "response body could not be read", undefined, undefined, res.status); }
   }
 
   /**

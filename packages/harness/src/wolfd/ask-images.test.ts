@@ -12,7 +12,7 @@ afterEach(async () => {
 
 const toolUse = (...calls: ReturnType<typeof fauxToolCall>[]) => fauxAssistantMessage(calls, { stopReason: "toolUse" });
 const drain = async (w: TestWolf) => {
-  for await (const _ of w.client.watch(w.home));
+  for await (const _ of w.client.watchTurn(w.home));
 };
 type Part = { type: string; text?: string; mimeType?: string; data?: string };
 /** The last user message of a model call as content parts. */
@@ -56,7 +56,7 @@ const upload = (w: TestWolf, n = 1, thread = w.home) => w.client.uploadAttachmen
 const draftOf = async (w: TestWolf) => (await w.client.getThread(w.home)).pendingCards![0].draft;
 /** Go to page 1 of the questionnaire. */
 const toPageTwo = async (w: TestWolf, callId: string) => {
-  await w.client.saveCardPage!(w.home, callId, 0, { name: { value: "Ada" } });
+  await w.client.cards.save(w.home, callId, 0, { name: { value: "Ada" } });
 };
 
 describe("ask answers with images", () => {
@@ -64,18 +64,18 @@ describe("ask answers with images", () => {
     const { w, callId } = await askWolf([fauxAssistantMessage("one")]);
     await toPageTwo(w, callId);
     const [a, b, c] = [await upload(w, 1), await upload(w, 2), await upload(w, 3)];
-    await expect(w.client.bindCardText!(w.home, callId, "why", "  ")).rejects.toMatchObject({ code: "invalid_request" });
-    await expect(w.client.bindCardText!(w.home, callId, "why", "", ["00000000-0000-4000-8000-000000000000"])).rejects.toMatchObject({ code: "invalid_request" });
-    await w.client.bindCardText!(w.home, callId, "why", "", [a.id]);
-    await w.client.bindCardText!(w.home, callId, "tags", "", [b.id]);
-    await w.client.bindCardText!(w.home, callId, "pick", "", [c.id]);
+    await expect(w.client.cards.bindText(w.home, callId, "why", "  ")).rejects.toMatchObject({ code: "invalid_request" });
+    await expect(w.client.cards.bindText(w.home, callId, "why", "", ["00000000-0000-4000-8000-000000000000"])).rejects.toMatchObject({ code: "invalid_request" });
+    await w.client.cards.bindText(w.home, callId, "why", "", [a.id]);
+    await w.client.cards.bindText(w.home, callId, "tags", "", [b.id]);
+    await w.client.cards.bindText(w.home, callId, "pick", "", [c.id]);
     expect(await draftOf(w)).toEqual({
       why: { value: "", attachments: [a.id] },
       tags: { value: [], attachments: [b.id] },
       pick: { value: "", attachments: [c.id] },
     });
-    await w.client.bindCardText!(w.home, callId, "tags", "mine", [b.id]);
-    await w.client.bindCardText!(w.home, callId, "why", "words");
+    await w.client.cards.bindText(w.home, callId, "tags", "mine", [b.id]);
+    await w.client.cards.bindText(w.home, callId, "why", "words");
     expect(await draftOf(w)).toMatchObject({ tags: { value: ["mine"], other: ["mine"], attachments: [b.id] }, why: { value: "words" } });
   });
 
@@ -83,8 +83,8 @@ describe("ask answers with images", () => {
     const { w, callId } = await askWolf([fauxAssistantMessage("one")]);
     await toPageTwo(w, callId);
     const a = await upload(w);
-    for (const qid of ["size", "ok", "strict"]) await expect(w.client.bindCardText!(w.home, callId, qid, "", [a.id])).rejects.toMatchObject({ code: "invalid_request" });
-    await expect(w.client.saveCardPage!(w.home, callId, 1, { why: { value: "x", attachments: [a.id] } } as never)).rejects.toMatchObject({ code: "invalid_request" });
+    for (const qid of ["size", "ok", "strict"]) await expect(w.client.cards.bindText(w.home, callId, qid, "", [a.id])).rejects.toMatchObject({ code: "invalid_request" });
+    await expect(w.client.cards.save(w.home, callId, 1, { why: { value: "x", attachments: [a.id] } } as never)).rejects.toMatchObject({ code: "invalid_request" });
     expect(await draftOf(w)).toBeUndefined();
   });
 
@@ -93,7 +93,7 @@ describe("ask answers with images", () => {
     await toPageTwo(w, callId);
     const other = await w.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-feat0001" });
     const foreign = await upload(w, 1, other.id);
-    await expect(w.client.bindCardText!(w.home, callId, "why", "", [foreign.id])).rejects.toMatchObject({ code: "invalid_request" });
+    await expect(w.client.cards.bindText(w.home, callId, "why", "", [foreign.id])).rejects.toMatchObject({ code: "invalid_request" });
   });
 
   it("caps the images of all drafts of a card together, and one bind of more than 8", async () => {
@@ -101,12 +101,12 @@ describe("ask answers with images", () => {
     await toPageTwo(w, callId);
     const ids: string[] = [];
     for (let i = 0; i < 8; i++) ids.push((await upload(w, i + 1)).id);
-    await expect(w.client.bindCardText!(w.home, callId, "why", "", [...ids, "00000000-0000-4000-8000-000000000000"])).rejects.toMatchObject({ code: "invalid_request" });
-    await w.client.bindCardText!(w.home, callId, "why", "", ids.slice(0, 5));
-    await expect(w.client.bindCardText!(w.home, callId, "pick", "", ids.slice(4, 8))).rejects.toThrow(/at most 8 images/);
-    await w.client.bindCardText!(w.home, callId, "pick", "", ids.slice(5, 8));
+    await expect(w.client.cards.bindText(w.home, callId, "why", "", [...ids, "00000000-0000-4000-8000-000000000000"])).rejects.toMatchObject({ code: "invalid_request" });
+    await w.client.cards.bindText(w.home, callId, "why", "", ids.slice(0, 5));
+    await expect(w.client.cards.bindText(w.home, callId, "pick", "", ids.slice(4, 8))).rejects.toThrow(/at most 8 images/);
+    await w.client.cards.bindText(w.home, callId, "pick", "", ids.slice(5, 8));
     // A rebind of the same question counts only its new images.
-    await expect(w.client.bindCardText!(w.home, callId, "why", "", ids.slice(0, 5))).resolves.toBeUndefined();
+    await expect(w.client.cards.bindText(w.home, callId, "why", "", ids.slice(0, 5))).resolves.toEqual({ accepted: true });
   });
 
   it("delivers each question's images and the note's images once, in one message, each with its own label; picking an option keeps the draft's images", async () => {
@@ -115,15 +115,15 @@ describe("ask answers with images", () => {
     const { w, callId } = await askWolf([take("one")]);
     const [a, b, c, n] = [png(1), png(2), png(3), png(4)];
     const up = async (k: number) => (await upload(w, k)).id;
-    await w.client.bindCardText!(w.home, callId, "name", "Ada", [await up(1)]);
-    await w.client.saveCardPage!(w.home, callId, 0, {});
-    await w.client.bindCardText!(w.home, callId, "why", "", [await up(2)]);
-    await w.client.bindCardText!(w.home, callId, "pick", "", [await up(3)]);
+    await w.client.cards.bindText(w.home, callId, "name", "Ada", [await up(1)]);
+    await w.client.cards.save(w.home, callId, 0, {});
+    await w.client.cards.bindText(w.home, callId, "why", "", [await up(2)]);
+    await w.client.cards.bindText(w.home, callId, "pick", "", [await up(3)]);
     // The pick answer replaces the draft's value; its image stays attached.
     // Each question is its own page (name 0, why 1, tags 2, pick 3).
-    await w.client.saveCardPage!(w.home, callId, 3, { pick: { value: "a" } });
-    await w.client.putCardNote!(w.home, callId, { text: "see", attachments: [await up(4)] });
-    await w.client.submitCard!(w.home, callId, {});
+    await w.client.cards.save(w.home, callId, 3, { pick: { value: "a" } });
+    await w.client.cards.note(w.home, callId, { text: "see", attachments: [await up(4)] });
+    await w.client.cards.submit(w.home, callId, {});
     await drain(w);
     expect(seen).toHaveLength(1);
     expect(imagesOf(seen[0])).toEqual([a, b, c, n].map((p) => p.toString("base64")));
@@ -139,9 +139,9 @@ describe("ask answers with images", () => {
     const { w, callId } = await askWolf([fauxAssistantMessage("one")]);
     const ids: string[] = [];
     for (let i = 0; i < 9; i++) ids.push((await upload(w, i + 1)).id);
-    await w.client.bindCardText!(w.home, callId, "why", "", ids.slice(0, 5));
-    await expect(w.client.putCardNote!(w.home, callId, { attachments: ids.slice(5, 9) })).rejects.toThrow(/at most 8 images/);
-    await w.client.putCardNote!(w.home, callId, { attachments: ids.slice(5, 8) });
+    await w.client.cards.bindText(w.home, callId, "why", "", ids.slice(0, 5));
+    await expect(w.client.cards.note(w.home, callId, { attachments: ids.slice(5, 9) })).rejects.toThrow(/at most 8 images/);
+    await w.client.cards.note(w.home, callId, { attachments: ids.slice(5, 8) });
   });
 
   it("a plain message that supersedes the set carries the drafted images as image parts, labelled by question", async () => {
@@ -149,7 +149,7 @@ describe("ask answers with images", () => {
     const { w, callId } = await askWolf([(context) => ((seen = lastUserParts(context)), fauxAssistantMessage("ok"))]);
     await toPageTwo(w, callId);
     const att = await upload(w, 7);
-    await w.client.bindCardText!(w.home, callId, "why", "see this", [att.id]);
+    await w.client.cards.bindText(w.home, callId, "why", "see this", [att.id]);
     await w.client.submit(w.home, "never mind", { whenBusy: "reject" });
     await drain(w);
     expect(textOf(seen)).toContain("Why => see this [images attached below] (typed, not submitted)");
@@ -165,8 +165,8 @@ describe("ask answers with images", () => {
     for (let i = 1; i <= 7; i++) own.push((await upload(w, i)).id);
     const [d1, d2] = [await upload(w, 11), await upload(w, 12)];
     // `why` drafts one of the message's own images plus d1; `pick` drafts d2.
-    await w.client.bindCardText!(w.home, callId, "why", "", [own[0], d1.id]);
-    await w.client.bindCardText!(w.home, callId, "pick", "", [d2.id]);
+    await w.client.cards.bindText(w.home, callId, "why", "", [own[0], d1.id]);
+    await w.client.cards.bindText(w.home, callId, "pick", "", [d2.id]);
     await w.client.submit(w.home, "never mind", { whenBusy: "reject", attachments: own.map((id) => ({ id })) });
     await drain(w);
     // 7 own (the duplicate not repeated) + d1 fills the cap of 8; d2 is left out and said so.
@@ -179,10 +179,10 @@ describe("ask answers with images", () => {
     const { w, callId } = await askWolf([(context) => ((seen = lastUserParts(context)), fauxAssistantMessage("two"))]);
     await toPageTwo(w, callId);
     const a = await upload(w, 5);
-    await w.client.bindCardText!(w.home, callId, "why", "", [a.id]);
+    await w.client.cards.bindText(w.home, callId, "why", "", [a.id]);
     const dir = join(w.wolf.config.den, "attachments", w.home);
     for (const f of readdirSync(dir)) if (f.startsWith(a.id)) rmSync(join(dir, f));
-    await w.client.submitCard!(w.home, callId, {});
+    await w.client.cards.submit(w.home, callId, {});
     await drain(w);
     expect(textOf(seen)).toContain("Why: (image no longer available)");
     expect(textOf(seen)).not.toContain("(no answer)");

@@ -4,7 +4,7 @@
  */
 import { EventsQuerySchema, V1_ERROR_STATUS, findV1Route, matchesEventFilter, type V1ErrorCode } from "@wolfpack/protocol";
 import type { EventConn, Harness } from "./conformance.suite.js";
-import { createV1Client } from "./client.js";
+import { createV1Client } from "../routes/client.js";
 
 interface Stored { status: number; body: unknown }
 const reply = (status: number, body: unknown, headers: Record<string, string> = {}): Response =>

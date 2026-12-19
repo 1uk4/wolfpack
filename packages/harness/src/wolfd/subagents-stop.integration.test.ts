@@ -40,15 +40,15 @@ describe("steer to a running child, then it finishes", () => {
     writeFileSync(join(dir, "tester.md"), PROFILE);
 
     await tw.client.submit(tw.home, "spawn: x", { whenBusy: "reject" });
-    for await (const _ of tw.client.watch(tw.home));
+    for await (const _ of tw.client.watchTurn(tw.home));
     const [child] = await tw.client.listChildren!(tw.home);
     // a console client attached to the child's stream
     const frames: string[] = [];
     void (async () => {
-      for await (const ev of tw!.client.watch(child.id)) frames.push(ev.type);
+      for await (const ev of tw!.client.watchTurn(child.id)) frames.push(ev.type);
     })().catch(() => {});
     await tw.client.submit(tw.home, "message: go", { whenBusy: "reject" });
-    for await (const _ of tw.client.watch(tw.home));
+    for await (const _ of tw.client.watchTurn(tw.home));
     open();
     // the console detaches the moment the turn ends
     await vi.waitFor(async () => expect(frames).toContain("turn-end"), { timeout: 5000 });
@@ -91,7 +91,7 @@ async function bootToolChild(env?: Record<string, string>): Promise<{ w: TestWol
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "tester.md"), PROFILE);
   await w.client.submit(w.home, "spawn: x", { whenBusy: "reject" });
-  for await (const _ of w.client.watch(w.home));
+  for await (const _ of w.client.watchTurn(w.home));
   const [child] = await w.client.listChildren!(w.home);
   return { w, open, childId: child!.id };
 }

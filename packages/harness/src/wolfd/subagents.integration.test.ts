@@ -90,7 +90,7 @@ async function boot(agents: { step: FauxResponseStep }, root?: string, modelRele
 }
 
 const drain = async (w: TestWolf, id: string) => {
-  for await (const _ of w.client.watch(id));
+  for await (const _ of w.client.watchTurn(id));
 };
 const texts = async (w: TestWolf, id: string) => (await w.client.getThread(id)).messages.map((m) => m.text);
 const kids = (w: TestWolf, parent = w.home) => w.client.listChildren!(parent);
@@ -274,7 +274,7 @@ describe("resume", () => {
     await tw.client.submit(tw.home, "slowcard", { whenBusy: "reject" });
     const busy = await tw.client.getThread(tw.home);
     const seen: string[] = [];
-    for await (const ev of tw.client.watch(tw.home)) {
+    for await (const ev of tw.client.watchTurn(tw.home)) {
       if (ev.type === "turn-start" && ev.startedAt) seen.push(ev.startedAt);
       if (seen.length) break;
     }
@@ -304,7 +304,7 @@ describe("resume", () => {
     await vi.waitFor(() => expect(samples.some((x) => x.status === "busy")).toBe(true));
     await new Promise((r) => setTimeout(r, 30)); // sampled while the answer's turn is held
     const events: string[] = []; // a reattach now replays the running turn's buffer, turn-start first
-    for await (const ev of tw.client.watch(tw.home)) {
+    for await (const ev of tw.client.watchTurn(tw.home)) {
       if (ev.type === "turn-start" && ev.startedAt) events.push(ev.startedAt);
       if (events.length) break;
     }
@@ -359,7 +359,7 @@ describe("questions", () => {
       ["child", "parent", "result"],
     ]);
     // the question is the parent's to answer: it never reaches the operator's needs-you
-    expect(await tw.client.listCards!("testwolf")).toEqual([]);
+    expect(await tw.client.v1.wolves.listCards({ path: { name: "testwolf" } }).then((r) => r.cards)).toEqual([]);
   });
 
   it("the parent is shown a child's paged choice question with its page, context, choices and trade-offs", async () => {
@@ -391,7 +391,7 @@ describe("questions", () => {
     expect(child).toMatchObject({ state: "waiting", status: "idle" });
     expect((await tw.client.getThread(child.id)).pendingCards).toHaveLength(1);
     // the child's question now also reaches the needs-you list, and the parent's sheet queues it
-    const listed = await tw.client.listCards!("testwolf");
+    const listed = await tw.client.v1.wolves.listCards({ path: { name: "testwolf" } }).then((r) => r.cards);
     expect(listed.map((c) => [c.threadId, c.source?.kind])).toEqual([[child.id, "subagent"]]);
     expect((await tw.client.getThread(tw.home)).pendingCards?.map((c) => c.threadId)).toEqual([child.id]);
     expect((await tw.client.getThread(tw.home)).status).toBe("needs-you");
@@ -428,7 +428,7 @@ describe("questions", () => {
 
   it("a stopped child keeps its card, and answering it resumes the child", async () => {
     const child = await bootWaiting();
-    await tw!.client.abort(child.id);
+    await tw!.client.v1.threads.abort({ path: { id: child.id } });
     await vi.waitFor(async () => expect((await kids(tw!))[0].state).toBe("stopped"));
     expect((await tw!.client.getThread(tw!.home)).pendingCards?.map((c) => c.threadId)).toEqual([child.id]);
     await answerPaged(tw!.client, child.id, (await tw!.client.getThread(child.id)).pendingCards![0].callId, answer.answers);
@@ -460,7 +460,7 @@ describe("questions", () => {
     await parentSaw(tw, 'Sub-agent "tester" asks', 1, feature.id);
     expect((await tw.client.getThread(feature.id)).status).toBe("needs-you");
     const [kid] = await kids(tw, feature.id);
-    await tw.client.abort(kid.id); // closing only settles a child that has stopped, failed or finished
+    await tw.client.v1.threads.abort({ path: { id: kid.id } }); // closing only settles a child that has stopped, failed or finished
     await vi.waitFor(async () => expect((await kids(tw!, feature.id))[0].state).toBe("stopped"));
     expect((await tw.client.getThread(feature.id)).pendingCards).toHaveLength(1); // stopping alone keeps it
     (tw.wolf.server as unknown as { closeFeatureThreads(i: string[]): string[] }).closeFeatureThreads(["work-wolfpack-clos0001"]);
@@ -539,7 +539,7 @@ describe("stop", () => {
     await say(tw, "spawn: SLOW work");
     await vi.waitFor(() => expect(agents.calls.some((c) => c.child)).toBe(true));
     const [child] = await kids(tw);
-    await tw.client.abort(child.id);
+    await tw.client.v1.threads.abort({ path: { id: child.id } });
     await parentSaw(tw, 'Sub-agent "tester" was stopped by the operator');
     expect((await kids(tw))[0].state).toBe("stopped");
     expect((await tw.client.getLedger!(child.id)).map((e) => [e.from, e.kind])).toEqual([
@@ -657,7 +657,7 @@ describe("wolf activity", () => {
     const seen: WolfEvent[] = [];
     const stop = new AbortController();
     void (async () => {
-      for await (const ev of tw!.client.watchActivity!("testwolf", { signal: stop.signal })) seen.push(ev);
+      for await (const ev of tw!.client.v1.wolves.activity({ path: { name: "testwolf" } }, { signal: stop.signal })) seen.push(ev);
     })().catch(() => {});
     await say(tw, "spawn: quick");
     await parentSaw(tw, 'Sub-agent "tester" completed');
@@ -676,7 +676,7 @@ describe("a steer-triggered turn is as visible as a submitted one", () => {
     const seen: WolfEvent[] = [];
     const stop = new AbortController();
     void (async () => {
-      for await (const ev of tw!.client.watchActivity!("testwolf", { signal: stop.signal })) seen.push(ev);
+      for await (const ev of tw!.client.v1.wolves.activity({ path: { name: "testwolf" } }, { signal: stop.signal })) seen.push(ev);
     })().catch(() => {});
     const status = () => seen.filter((e) => e.type === "thread-status" && e.threadId === tw!.home).map((e) => (e as Extract<WolfEvent, { type: "thread-status" }>).status);
     await say(tw, "spawn: SLOW work");
@@ -692,7 +692,7 @@ describe("a steer-triggered turn is as visible as a submitted one", () => {
 
     // a console attaching on that busy reads the turn from its first event to its end
     const events = [];
-    for await (const ev of tw.client.watch(tw.home)) events.push(ev);
+    for await (const ev of tw.client.watchTurn(tw.home)) events.push(ev);
     expect(events.find((e) => e.type !== "message")?.type).toBe("turn-start"); // a stored user message may stream first
     expect(events.at(-1)?.type).toBe("turn-end");
     expect(events.filter((e) => e.type === "text-delta").map((e) => (e as { text: string }).text).join("")).toBe("parent saw the result");
@@ -1121,7 +1121,7 @@ describe("isolation of the tool set", () => {
     tw = await boot(scriptedAgents({ gate }));
     await say(tw, "spawn: SLOW work");
     await vi.waitFor(async () => expect((await kids(tw!))[0].state).toBe("running"));
-    await tw.client.abort(tw.home);
+    await tw.client.v1.threads.abort({ path: { id: tw.home } });
     await new Promise((r) => setTimeout(r, 200));
     const [c] = await kids(tw);
     expect(c.state).toBe("running");

@@ -3,7 +3,6 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BusyError } from "@wolfpack/client";
 import { fauxAssistantMessage, type FauxResponseStep } from "./testing/scripted-model.js";
 import { ScriptedEngine } from "./testing/scripted-engine.js";
 import { WolfServer } from "./server.js";
@@ -25,7 +24,7 @@ function gated(text: string): { step: FauxResponseStep; open: () => void } {
   return { step: async () => (await gate, fauxAssistantMessage(text)), open };
 }
 const drain = async (w: TestWolf, id: string) => {
-  for await (const _ of w.client.watch(id));
+  for await (const _ of w.client.watchTurn(id));
 };
 
 describe("feature threads on a real wolf", () => {
@@ -47,14 +46,14 @@ describe("feature threads on a real wolf", () => {
     expect((await tw.client.getThread(tw.home)).busy).toBe(true);
 
     // busy stays per thread: home refuses a second turn, and the status of the wolf follows its threads
-    await expect(tw.client.submit(tw.home, "again", { whenBusy: "reject" })).rejects.toBeInstanceOf(BusyError);
-    expect((await tw.client.listWolves())[0].status).toBe("busy");
+    await expect(tw.client.submit(tw.home, "again", { whenBusy: "reject" })).rejects.toMatchObject({ code: "busy" });
+    expect((await tw.client.v1.wolves.list().then((r) => r.items))[0].status).toBe("busy");
 
     home.open();
     await drain(tw, tw.home);
     const homeMessages = (await tw.client.getThread(tw.home)).messages.map((m) => m.text);
     expect(homeMessages).toEqual(["slow one", "HOME_REPLY"]);
-    expect((await tw.client.listWolves())[0].status).toBe("online");
+    expect((await tw.client.v1.wolves.list().then((r) => r.items))[0].status).toBe("online");
   });
 
   it("lists home and the feature threads; the same feature is one thread", async () => {
@@ -98,14 +97,14 @@ describe("feature threads on a real wolf", () => {
     const feature = await tw.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-feat0001" });
     await tw.client.submit(feature.id, "go", { whenBusy: "reject" });
     await drain(tw, feature.id);
-    const cards = await tw.client.listCards!("testwolf");
+    const cards = await tw.client.v1.wolves.listCards({ path: { name: "testwolf" } }).then((r) => r.cards);
     expect(cards).toHaveLength(1);
     expect(cards[0].threadId).toBe(feature.id);
     expect((await tw.client.getThread(feature.id)).pendingCards).toHaveLength(1);
     expect((await tw.client.listThreads("testwolf")).map((t) => t.status)).toEqual(["idle", "needs-you"]);
     await answerPaged(tw.client, feature.id, cards[0].callId, { answer: { value: "main" } });
     await drain(tw, feature.id);
-    expect(await tw.client.listCards!("testwolf")).toEqual([]);
+    expect(await tw.client.v1.wolves.listCards({ path: { name: "testwolf" } }).then((r) => r.cards)).toEqual([]);
   });
 
 });

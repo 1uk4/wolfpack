@@ -7,7 +7,7 @@
   "types": "dist/index.d.ts",
   "exports": {
     ".": "./dist/index.js",
-    "./mock": "./dist/mock.js",
+    "./mock": "./dist/mock/mock.js",
     "./browser": "./dist/browser.js",
     "./node": "./dist/runtime/node.js",
     "./runtime": "./dist/runtime/index.js"

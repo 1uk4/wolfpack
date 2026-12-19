@@ -16,7 +16,7 @@ describe("thread transcript paging", () => {
     tw = await startTestWolf({ script: Array.from({ length: turns }, (_, i) => fauxAssistantMessage(`reply ${i}`)) });
     for (let i = 0; i < turns; i++) {
       await tw.client.submit(tw.home, `q ${i}`, { whenBusy: "reject" });
-      for await (const _ of tw.client.watch(tw.home));
+      for await (const _ of tw.client.watchTurn(tw.home));
     }
     const all = await tw.client.getThread(tw.home);
     expect(all.messages).toHaveLength(10);
@@ -50,9 +50,9 @@ describe("thread transcript paging", () => {
       script: [fauxAssistantMessage("earlier"), fauxAssistantMessage([askCall({ question: "Which branch?" })], { stopReason: "toolUse" })],
     });
     await tw.client.submit(tw.home, "first", { whenBusy: "reject" });
-    for await (const _ of tw.client.watch(tw.home));
+    for await (const _ of tw.client.watchTurn(tw.home));
     await tw.client.submit(tw.home, "ask me", { whenBusy: "reject" });
-    for await (const _ of tw.client.watch(tw.home));
+    for await (const _ of tw.client.watchTurn(tw.home));
     const page = await tw.client.getThread(tw.home, { limit: 1 });
     expect(page.pendingCards).toHaveLength(1);
     expect(page.messages.some((m) => m.tools?.some((t) => t.callId === page.pendingCards![0]!.callId))).toBe(true);

@@ -1,8 +1,8 @@
 /** Ask card end to end over /v1: real pi-durable turns, scripted model (no LLM). */
+import { wolfApi, type WolfApi } from "./testing/v1-helpers.js";
 import { tmpdir } from "node:os";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineExtension, defineTool, type Extension } from "@earendil-works/pi-durable";
-import { BusyError, HttpConsoleClient, NotFoundError, ProtocolError } from "@wolfpack/client";
 import type { Card } from "@wolfpack/protocol";
 import { Type } from "../extension-api.js";
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
@@ -28,7 +28,7 @@ const lastUserText = (context: { messages: { role: string; content: unknown }[] 
 const wolfWithAsk = (script: TestWolfOptions["script"], more: Extension[] = []) => startTestWolf({ script, hooks: { extensions: (rt) => [plainCardExtension(rt), ...more] } });
 const toolUse = (...calls: ReturnType<typeof fauxToolCall>[]) => fauxAssistantMessage(calls, { stopReason: "toolUse" });
 const drain = async (w: TestWolf) => {
-  for await (const _ of w.client.watch(w.home));
+  for await (const _ of w.client.watchTurn(w.home));
 };
 
 describe("ask card (tool-raised, two-turn)", () => {
@@ -55,7 +55,7 @@ describe("ask card (tool-raised, two-turn)", () => {
     const pending = detail.pendingCards![0];
     expect(pending.card).toMatchObject({ tool: "ask", fields: [{ id: "answer", kind: "free-text", label: "Which branch?", description: "for the release" }] });
     expect((await tw.client.listThreads("testwolf"))[0].status).toBe("needs-you");
-    expect(await tw.client.listCards!("testwolf")).toEqual([pending]);
+    expect(await tw.client.v1.wolves.listCards({ path: { name: "testwolf" } }).then((r) => r.cards)).toEqual([pending]);
     const call = detail.messages.at(-1)!.tools![0];
     expect(call).toMatchObject({ name: "ask", callId: pending.callId, card: pending.card });
     expect(call.answer).toBeUndefined();
@@ -74,8 +74,8 @@ describe("ask card (tool-raised, two-turn)", () => {
     expect(answered.result).toBe("main");
     expect(after.messages.at(-1)).toMatchObject({ role: "assistant", text: "Shipping from main." });
     expect(after.messages.filter((m) => m.role === "user").map((m) => m.text)).toEqual(["release it"]);
-    expect(await tw.client.listCards!("testwolf")).toEqual([]);
-    await expect(answerPaged(tw.client, home, pending.callId, { answer: { value: "again" } })).rejects.toBeInstanceOf(NotFoundError);
+    expect(await tw.client.v1.wolves.listCards({ path: { name: "testwolf" } }).then((r) => r.cards)).toEqual([]);
+    await expect(answerPaged(tw.client, home, pending.callId, { answer: { value: "again" } })).rejects.toMatchObject({ code: "not_found" });
   });
 
   it("single: validates answers against the options; an Other answer is accepted", async () => {
@@ -112,12 +112,12 @@ describe("ask card (tool-raised, two-turn)", () => {
     await tw.submit("one");
     const [strictP] = (await tw.client.getThread(tw.home)).pendingCards!;
     await expect(answerPaged(tw.client, tw.home, strictP.callId, { x: { value: "mine", other: true } })).rejects.toMatchObject({ code: "invalid_request" });
-    await expect(answerPaged(tw.client, tw.home, "no-such-call", { x: { value: "yes" } })).rejects.toBeInstanceOf(NotFoundError);
+    await expect(answerPaged(tw.client, tw.home, "no-such-call", { x: { value: "yes" } })).rejects.toMatchObject({ code: "not_found" });
     await answerPaged(tw.client, tw.home, strictP.callId, { x: { value: "yes" } });
     await drain(tw);
     const [freeP] = (await tw.client.getThread(tw.home)).pendingCards!;
     expect(freeP.card.fields[0].kind).toBe("free-text");
-    await expect(answerPaged(tw.client, tw.home, freeP.callId, { answer: { value: "t", other: true } })).rejects.toBeInstanceOf(ProtocolError);
+    await expect(answerPaged(tw.client, tw.home, freeP.callId, { answer: { value: "t", other: true } })).rejects.toMatchObject({ code: "invalid_request" });
     expect((await tw.client.getThread(tw.home)).status).toBe("needs-you");
   });
 
@@ -205,10 +205,10 @@ describe("ask card (tool-raised, two-turn)", () => {
       const d = await tw.client.getThread(tw.home);
       expect(d.status).toBe("idle");
       expect(d.pendingCards).toBeUndefined();
-      expect(await tw.client.listCards!("testwolf")).toEqual([]);
+      expect(await tw.client.v1.wolves.listCards({ path: { name: "testwolf" } }).then((r) => r.cards)).toEqual([]);
       const calls = d.messages.flatMap((m) => m.tools ?? []);
       expect(calls.map((c) => [c.dismissed, c.answer])).toEqual([[true, undefined], [true, undefined]]);
-      for (const c of cards) await expect(answerPaged(tw.client, tw.home, c.callId, { answer: { value: "late" } })).rejects.toBeInstanceOf(NotFoundError);
+      for (const c of cards) await expect(answerPaged(tw.client, tw.home, c.callId, { answer: { value: "late" } })).rejects.toMatchObject({ code: "not_found" });
     });
   });
 
@@ -244,13 +244,13 @@ describe("ask card (tool-raised, two-turn)", () => {
     expect(d.status).toBe("idle");
     expect(seen).toContain("blue");
     expect(d.messages.flatMap((m) => m.tools ?? []).find((t) => t.callId === g.cards[0].callId)).toMatchObject({ answer: { answer: { value: "blue" } } });
-    await expect(answerPaged(tw!.client, tw!.home, g.cards[0].callId, { answer: { value: "x" } })).rejects.toBeInstanceOf(NotFoundError);
+    await expect(answerPaged(tw!.client, tw!.home, g.cards[0].callId, { answer: { value: "x" } })).rejects.toMatchObject({ code: "not_found" });
   });
 
   it("skipping while a turn runs is accepted and the model is told", async () => {
     let seen = "";
     const g = await gatedAsk([(context) => { seen = lastUserText(context as never); return fauxAssistantMessage("done"); }]);
-    const ack = await tw!.client.skipCard!(tw!.home, g.cards[0].callId);
+    const ack = await tw!.client.cards.skip(tw!.home, g.cards[0].callId);
     expect(["steered", "queued"]).toContain(ack.disposition);
     g.release();
     await drain(tw!);
@@ -281,9 +281,9 @@ describe("ask card (tool-raised, two-turn)", () => {
     const d = await tw!.client.getThread(tw!.home);
     expect(d.busy).toBe(true);
     expect(d.pendingCards).toBeUndefined();
-    expect(await tw!.client.listCards!("testwolf")).toEqual([]);
-    await expect(answerPaged(tw!.client, tw!.home, g.cards[0].callId, { answer: { value: "x" } })).rejects.toBeInstanceOf(NotFoundError);
-    await expect(tw!.client.skipCard!(tw!.home, g.cards[0].callId)).rejects.toBeInstanceOf(NotFoundError);
+    expect(await tw!.client.v1.wolves.listCards({ path: { name: "testwolf" } }).then((r) => r.cards)).toEqual([]);
+    await expect(answerPaged(tw!.client, tw!.home, g.cards[0].callId, { answer: { value: "x" } })).rejects.toMatchObject({ code: "not_found" });
+    await expect(tw!.client.cards.skip(tw!.home, g.cards[0].callId)).rejects.toMatchObject({ code: "not_found" });
     void settled;
     g.release();
     await drain(tw!);
@@ -302,7 +302,7 @@ describe("ask card (tool-raised, two-turn)", () => {
     ]);
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
     const failed = results.find((r) => r.status === "rejected") as PromiseRejectedResult;
-    expect(failed.reason).toBeInstanceOf(NotFoundError);
+    expect(failed.reason).toMatchObject({ code: "not_found" });
     await drain(tw);
     expect(tw.scripted.faux.state.callCount).toBe(2);
   });
@@ -317,13 +317,13 @@ describe("ask card (tool-raised, two-turn)", () => {
     await second.attach();
     const url = await second.listen();
     try {
-      const c2 = new HttpConsoleClient({ baseUrl: url });
+      const c2 = wolfApi(url);
       const d = await c2.getThread(tw.home);
       expect(d.status).toBe("needs-you");
       expect(d.pendingCards).toEqual(before.pendingCards);
-      expect(await c2.listCards("testwolf")).toEqual(before.pendingCards);
-      await c2.answerCard(tw.home, before.pendingCards![0].callId, { answer: { value: "x" } });
-      for await (const _ of c2.watch(tw.home));
+      expect(await c2.v1.wolves.listCards({ path: { name: "testwolf" } }).then((r) => r.cards)).toEqual(before.pendingCards);
+      await c2.cards.answer(tw.home, before.pendingCards![0].callId, { answer: { value: "x" } });
+      for await (const _ of c2.watchTurn(tw.home));
       expect((await c2.getThread(tw.home)).status).toBe("idle");
     } finally {
       await second.close();

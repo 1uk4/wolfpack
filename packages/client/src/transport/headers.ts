@@ -12,7 +12,7 @@ export function resolveClientId(client?: string): string {
 
 /**
  * The ONE place request headers are built (design 06 §1): the caller's own headers, then `Authorization: Bearer` when there is a token,
- * `X-Protocol-Version` and `X-Wolfpack-Client`. Never `X-API-Key`. Both HttpConsoleClient and V1Client use it.
+ * `X-Protocol-Version` and `X-Wolfpack-Client`. Never `X-API-Key`. The v1 client uses it.
  */
 export function buildHeaders(token: string | undefined, clientId: string, own: Record<string, string> = {}): Record<string, string> {
   return { ...own, ...(token ? { Authorization: `Bearer ${token}` } : {}), [PROTOCOL_VERSION_HEADER]: String(PROTOCOL_VERSION), [CLIENT_HEADER]: clientId };

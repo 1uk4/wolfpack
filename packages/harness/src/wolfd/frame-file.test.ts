@@ -7,7 +7,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mkdtempSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
-import { NotFoundError, ProtocolError } from "@wolfpack/client";
 import { fenceRoot, readViolation, unfenceRoot } from "@wolfpack/engine/tools/fence.js";
 import { startTestWolf, type TestWolf } from "./testing/test-wolf.js";
 
@@ -22,8 +21,11 @@ const boot = async () => {
   mkdirSync(join(tw.root, "frames", "sub"), { recursive: true });
   return tw;
 };
-const get = (w: TestWolf, path: string) => w.client.getFrameFile!(w.home.split("/")[0]!, path);
-const code = async (p: Promise<unknown>) => ((await p.then(() => undefined, (e: unknown) => e)) as ProtocolError | undefined)?.code;
+const get = async (w: TestWolf, path: string) => {
+  const blob = await w.client.v1.frames.file({ path: { name: w.home.split("/")[0]! }, query: { path } });
+  return { bytes: new Uint8Array(await blob.arrayBuffer()), mimeType: blob.type.replace(";charset", "; charset") }  // Blob drops the space the server sends after the semicolon;
+};
+const code = async (p: Promise<unknown>) => ((await p.then(() => undefined, (e: unknown) => e)) as { code?: string } | undefined)?.code;
 
 describe("frame-file route", () => {
   it("serves an html file under the frames directory as text/html", async () => {
@@ -114,6 +116,6 @@ describe("frame-file route", () => {
 
   it("answers 404 for a missing file", async () => {
     const w = await boot();
-    await expect(get(w, "gone.html")).rejects.toBeInstanceOf(NotFoundError);
+    await expect(get(w, "gone.html")).rejects.toMatchObject({ code: "not_found" });
   });
 });

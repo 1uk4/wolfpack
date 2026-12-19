@@ -2,6 +2,7 @@
  * KB graph + entry routes through a real WolfServer over /v1: the librarian serves them from its KB roots, any wolf with roots (a mirror)
  * serves them read-only, one without roots answers kb_unavailable; the den layer is the serving wolf's own den; the KB is never written.
  */
+import { wolfApi, type WolfApi } from "./testing/v1-helpers.js";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -9,7 +10,6 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { writeDenTopic } from "@wolfpack/memory";
 import { V1ErrorEnvelopeSchema, KbEntryDetailSchema, KbGraphSchema, PROTOCOL_VERSION } from "@wolfpack/protocol";
-import { HttpConsoleClient, NotFoundError, ProtocolError } from "@wolfpack/client";
 import { makeFixtureKb } from "../../../kb/src/graph/fixture.js";
 import { ScriptedEngine } from "./testing/scripted-engine.js";
 import { WolfServer } from "./server.js";
@@ -174,14 +174,14 @@ describe("kb routes", { timeout: 30_000 }, () => {
     const kb = makeFixtureKb();
     dirs.push(kb);
     const { url, name } = await boot({ librarian: true, kb });
-    const client = new HttpConsoleClient({ baseUrl: url });
-    const g = await client.getKbGraph(name, { domain: "alpha" });
+    const client = wolfApi(url);
+    const g = await client.v1.wolves.kbGraph({ path: { name }, query: { domain: "alpha" } });
     expect(g.domain).toBe("alpha");
     expect(g.layers).toEqual({ archivedWork: false, denTopics: false });
-    expect((await client.getKbEntry(name, "kb-alpha-AAA1111")).title).toBe("First");
-    await expect(client.getKbEntry(name, "kb-alpha-nope")).rejects.toBeInstanceOf(NotFoundError);
-    await expect(client.getKbGraph(name, { domain: "nope" })).rejects.toBeInstanceOf(NotFoundError);
+    expect((await client.v1.wolves.kbEntry({ path: { name: name, id: "kb-alpha-AAA1111" } })).title).toBe("First");
+    await expect(client.v1.wolves.kbEntry({ path: { name: name, id: "kb-alpha-nope" } })).rejects.toMatchObject({ code: "not_found" });
+    await expect(client.v1.wolves.kbGraph({ path: { name }, query: { domain: "nope" } })).rejects.toMatchObject({ code: "not_found" });
     const plain = await boot({ name: "plain", librarian: false });
-    await expect(new HttpConsoleClient({ baseUrl: plain.url }).getKbGraph("plain")).rejects.toBeInstanceOf(ProtocolError);
+    await expect(wolfApi(plain.url).v1.wolves.kbGraph({ path: { name: "plain" } })).rejects.toMatchObject({ code: "kb_unavailable" });
   });
 });

@@ -3,13 +3,14 @@
  * provider and optional extra generation hooks. Importable by any test; not part of the shipped surface.
  */
 import { startSandboxHub } from "../../sandbox-hub.js";
+import { wolfApi, type WolfApi } from "./v1-helpers.js";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defineExtension, defineTask, GenerationTask, hook, type Extension } from "@earendil-works/pi-durable";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { writeFocus } from "@wolfpack/memory";
-import { HttpConsoleClient, type ThreadEvent } from "@wolfpack/client";
+import { type ThreadEvent } from "@wolfpack/client";
 import { createScriptedModel, type FauxResponseStep, type ScriptedModel } from "./scripted-model.js";
 import { startWolf, type ExtensionRuntime, type RunningWolf, type StartWolfOptions } from "../run.js";
 
@@ -57,7 +58,7 @@ export interface TestWolf {
   /** Thread id of the home conversation, e.g. "testwolf/home". */
   home: string;
   wolf: RunningWolf;
-  client: HttpConsoleClient;
+  client: WolfApi;
   scripted: ScriptedModel;
   /** Every afterResponse seen (recorded even when no hook is given). */
   afterResponse: AfterResponseCall[];
@@ -116,7 +117,7 @@ export async function startTestWolf(opts: TestWolfOptions): Promise<TestWolf> {
     if (!opts.root) rmSync(root, { recursive: true, force: true });
     throw e;
   }
-  const client = new HttpConsoleClient({ baseUrl: wolf.url });
+  const client = wolfApi(wolf.url);
   const home = `${name}/home`;
   if (opts.homeFocus !== false) writeFocus(wolf.config.den, home, { workspace: "demo", since: new Date().toISOString() });
   return {
@@ -130,7 +131,7 @@ export async function startTestWolf(opts: TestWolfOptions): Promise<TestWolf> {
     async submit(text) {
       await client.submit(home, text, { whenBusy: "reject" });
       const events: ThreadEvent[] = [];
-      for await (const e of client.watch(home)) events.push(e);
+      for await (const e of client.watchTurn(home)) events.push(e);
       return events;
     },
     async stop() {

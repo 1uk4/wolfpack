@@ -138,7 +138,7 @@ const poolCount = (den: string) => (existsSync(pool(den)) ? readFileSync(pool(de
 async function pollUntil(id: string, timeoutMs = 15_000) {
   const until = Date.now() + timeoutMs;
   for (;;) {
-    const s = await tw!.client.graduationStatus!("testwolf", id);
+    const s = await tw!.client.v1.wolves.graduationStatus({ path: { name: "testwolf", id: id } });
     if (s.state !== "running") return s;
     if (Date.now() > until) throw new Error(`graduation of ${id} still running`);
     await new Promise((r) => setTimeout(r, 25));
@@ -147,7 +147,7 @@ async function pollUntil(id: string, timeoutMs = 15_000) {
 const failed = (s: { code: string; message: string }) => Object.assign(new Error(s.message), { code: s.code });
 /** Start a preview job and wait for it: the preview, or a rejection with the job's error code. */
 async function preview(id: string) {
-  await tw!.client.startGraduationPreview!("testwolf", id);
+  await tw!.client.v1.wolves.graduationPreview({ path: { name: "testwolf", id: id } });
   const s = await pollUntil(id);
   if (s.state === "error") throw failed(s);
   if (s.state !== "preview_ready") throw new Error(`unexpected status ${s.state}`);
@@ -155,7 +155,7 @@ async function preview(id: string) {
 }
 /** Start a confirm job and wait for it: the result, or a rejection with the job's error code. */
 async function confirm(id: string, token: string) {
-  await tw!.client.startGraduationConfirm!("testwolf", id, token);
+  await tw!.client.v1.wolves.graduationConfirm({ path: { name: "testwolf", id: id }, body: { token: token } });
   const s = await pollUntil(id);
   if (s.state === "error") throw failed(s);
   // A confirm that failed leaves the preview valid, so the status offers it again instead of the error.
@@ -178,11 +178,11 @@ describe("graduate routes", () => {
     const { feature } = await makeFeature(tw);
     let release!: () => void;
     behave.hold = new Promise<void>((r) => (release = r));
-    const a = await tw.client.startGraduationPreview!("testwolf", feature);
-    const b = await tw.client.startGraduationPreview!("testwolf", feature);
+    const a = await tw.client.v1.wolves.graduationPreview({ path: { name: "testwolf", id: feature } });
+    const b = await tw.client.v1.wolves.graduationPreview({ path: { name: "testwolf", id: feature } });
     expect(a).toMatchObject({ kind: "preview", state: "running" });
     expect(b.jobId).toBe(a.jobId);
-    expect(await tw.client.graduationStatus!("testwolf", feature)).toMatchObject({ state: "running", jobId: a.jobId });
+    expect(await tw.client.v1.wolves.graduationStatus({ path: { name: "testwolf", id: feature } })).toMatchObject({ state: "running", jobId: a.jobId });
     release();
     const done = await pollUntil(feature);
     expect(done).toMatchObject({ state: "preview_ready", jobId: a.jobId });
@@ -192,14 +192,14 @@ describe("graduate routes", () => {
   it("status runs none → running → preview_ready → running (confirm) → graduated", async () => {
     tw = await boot(await devRoot());
     const { feature } = await makeFeature(tw);
-    expect(await tw.client.graduationStatus!("testwolf", feature)).toEqual({ state: "none" });
+    expect(await tw.client.v1.wolves.graduationStatus({ path: { name: "testwolf", id: feature } })).toEqual({ state: "none" });
     const p = await preview(feature);
-    const ready = await tw.client.graduationStatus!("testwolf", feature);
+    const ready = await tw.client.v1.wolves.graduationStatus({ path: { name: "testwolf", id: feature } });
     expect(ready).toMatchObject({ state: "preview_ready", preview: { token: p.token } });
     let release!: () => void;
     behave.hold = new Promise<void>((r) => (release = r));
     behave.workRecordFails = false;
-    const job = await tw.client.startGraduationConfirm!("testwolf", feature, p.token);
+    const job = await tw.client.v1.wolves.graduationConfirm({ path: { name: "testwolf", id: feature }, body: { token: p.token } });
     expect(job.kind).toBe("confirm");
     release();
     const done = await pollUntil(feature);
@@ -211,7 +211,7 @@ describe("graduate routes", () => {
     const { feature } = await makeFeature(tw);
     // straight through the wolf's graduation actions: the token file exists, wolfd has no job
     const p = await graduationActionsFor(tw.wolf.config.den)!.preview(feature);
-    const s = await tw.client.graduationStatus!("testwolf", feature);
+    const s = await tw.client.v1.wolves.graduationStatus({ path: { name: "testwolf", id: feature } });
     expect(s).toMatchObject({ state: "preview_ready", preview: { token: p.token, itemId: feature } });
     // and the token confirms
     expect(await confirm(feature, p.token)).toMatchObject({ requestId: "req-new", status: "filed" });
@@ -220,7 +220,7 @@ describe("graduate routes", () => {
     const p2 = await graduationActionsFor(tw.wolf.config.den)!.preview(f2);
     const file = join(tw.wolf.config.den, "tasks", "graduation", `${p2.token}.json`);
     writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), createdAt: new Date(Date.now() - 7 * 3600_000).toISOString() }));
-    expect(await tw.client.graduationStatus!("testwolf", f2)).toEqual({ state: "none" });
+    expect(await tw.client.v1.wolves.graduationStatus({ path: { name: "testwolf", id: f2 } })).toEqual({ state: "none" });
   });
 
   it("refuses to preview, confirm or read the pending preview while the feature thread is running, files nothing, and works again once idle", async () => {
@@ -233,7 +233,7 @@ describe("graduate routes", () => {
     registerThreadRunningCheck(den, check);
     try {
       await expect(preview(feature)).rejects.toMatchObject({ code: "thread_running", message: expect.stringContaining("thread still running") });
-      await tw.client.startGraduationConfirm!("testwolf", feature, p.token);
+      await tw.client.v1.wolves.graduationConfirm({ path: { name: "testwolf", id: feature }, body: { token: p.token } });
       expect(await pollUntil(feature)).toMatchObject({ state: "preview_ready", lastError: { kind: "confirm", code: "thread_running" } });
       expect(filed).toEqual([]);
       expect(existsSync(join(den, "tasks", "graduation", `${p.token}.json`))).toBe(true);
@@ -284,10 +284,10 @@ describe("graduate routes", () => {
   it("a failed job reports its error code in the status, and a new start replaces it", async () => {
     tw = await boot(await devRoot());
     const { feature } = await makeFeature(tw, { open: 1 });
-    const job = await tw.client.startGraduationPreview!("testwolf", feature);
+    const job = await tw.client.v1.wolves.graduationPreview({ path: { name: "testwolf", id: feature } });
     const s = await pollUntil(feature);
     expect(s).toMatchObject({ state: "error", jobId: job.jobId, kind: "preview", code: "not_ready", message: expect.stringContaining("1 task open") });
-    const again = await tw.client.startGraduationPreview!("testwolf", feature);
+    const again = await tw.client.v1.wolves.graduationPreview({ path: { name: "testwolf", id: feature } });
     expect(again.jobId).not.toBe(job.jobId);
   });
 
@@ -296,7 +296,7 @@ describe("graduate routes", () => {
     const { feature, tasks } = await makeFeature(tw);
     const p = await preview(feature);
     hubMode = 500;
-    await tw.client.startGraduationConfirm!("testwolf", feature, p.token);
+    await tw.client.v1.wolves.graduationConfirm({ path: { name: "testwolf", id: feature }, body: { token: p.token } });
     // the preview is still valid, so the status offers it again with the failure
     expect(await pollUntil(feature)).toMatchObject({ state: "preview_ready", preview: { token: p.token }, lastError: { kind: "confirm", message: expect.stringContaining("boom") } });
     expect(existsSync(join(tw.wolf.config.den, "tasks", "graduation", `${p.token}.json`))).toBe(true);
@@ -324,7 +324,7 @@ describe("graduate routes", () => {
     const p = await preview(feature);
     tag(den, tasks[0]!, "a late observation");
     behave.workRecordFails = true;
-    await tw.client.startGraduationConfirm!("testwolf", feature, p.token);
+    await tw.client.v1.wolves.graduationConfirm({ path: { name: "testwolf", id: feature }, body: { token: p.token } });
     // the job's own state is the error, but the preview is still valid: status offers it again
     const s = await pollUntil(feature);
     expect(s).toMatchObject({ state: "preview_ready", preview: { token: p.token }, lastError: { kind: "confirm", code: "engine_error", message: expect.stringContaining("nothing archived") } });
@@ -332,7 +332,7 @@ describe("graduate routes", () => {
     expect(await confirm(feature, p.token)).toMatchObject({ requestId: "req-new", status: "filed" });
     // a stale token: the token file is gone, so the error stays
     const { feature: f2 } = await makeFeature(tw);
-    await tw.client.startGraduationConfirm!("testwolf", f2, "deadbeef0000");
+    await tw.client.v1.wolves.graduationConfirm({ path: { name: "testwolf", id: f2 }, body: { token: "deadbeef0000" } });
     expect(await pollUntil(f2)).toMatchObject({ state: "error", code: "preview_stale" });
   });
 
@@ -341,11 +341,11 @@ describe("graduate routes", () => {
     const { feature } = await makeFeature(tw);
     let release!: () => void;
     behave.hold = new Promise<void>((r) => (release = r));
-    const a = await tw.client.startGraduationPreview!("testwolf", feature);
+    const a = await tw.client.v1.wolves.graduationPreview({ path: { name: "testwolf", id: feature } });
     const res = await fetch(`${tw.url}/v1/wolves/testwolf/work/${feature}/graduate/confirm`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: "deadbeef0000" }) });
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ error: { code: "busy", message: expect.stringContaining("preview"), details: { kind: "preview" } } });
-    expect((await tw.client.startGraduationPreview!("testwolf", feature)).jobId).toBe(a.jobId);
+    expect((await tw.client.v1.wolves.graduationPreview({ path: { name: "testwolf", id: feature } })).jobId).toBe(a.jobId);
     release();
     expect(await pollUntil(feature)).toMatchObject({ state: "preview_ready", jobId: a.jobId });
   });
@@ -354,12 +354,12 @@ describe("graduate routes", () => {
     tw = await boot(await devRoot());
     const den = tw.wolf.config.den;
     const { feature, tasks } = await makeFeature(tw);
-    expect(await tw.client.graduationObservations!("testwolf", feature)).toEqual({ total: 0, byWork: [] });
+    expect(await tw.client.v1.wolves.graduationObservations({ path: { name: "testwolf", id: feature } })).toEqual({ total: 0, byWork: [] });
     tag(den, tasks[0]!);
     tag(den, tasks[0]!, "another");
     tag(den, tasks[1]!);
     tag(den, "work-wolfpack-ZZZZZZZ", "someone else's");
-    const c = await tw.client.graduationObservations!("testwolf", feature);
+    const c = await tw.client.v1.wolves.graduationObservations({ path: { name: "testwolf", id: feature } });
     expect(c.total).toBe(3);
     expect(c.byWork).toEqual([{ id: tasks[0], title: "Task 0", count: 2 }, { id: tasks[1], title: "Task 1", count: 1 }]);
     // counting changes nothing

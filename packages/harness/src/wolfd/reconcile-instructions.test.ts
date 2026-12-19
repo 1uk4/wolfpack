@@ -19,7 +19,7 @@ const putAgents = (root: string, names: string[]) => {
   for (const n of names) writeFileSync(join(dir, `${n}.md`), agent(n));
 };
 const drain = async (w: TestWolf, id: string) => {
-  for await (const _ of w.client.watch(id));
+  for await (const _ of w.client.watchTurn(id));
 };
 
 describe("reconcile on instructions change", () => {

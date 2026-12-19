@@ -1,6 +1,7 @@
 // GET /v1/updates: the hub and each machine with what they run and the newer release, from the presence store and the release manifests.
 // Pure: the caller does the (async, cached) manifest fetch. A dev build or an unknown version is never reported as behind.
-import { compareVersions, isDevVersion, type ManifestResult, type PresenceResponse, type UpdatesViewOut } from "@wolfpack/protocol";
+import { type PresenceResponse, type UpdatesViewOut } from "@wolfpack/protocol";
+import { compareVersions, isDevVersion, type ManifestResult } from "@wolfpack/client/runtime";
 
 type Channel = "stable" | "main";
 type Row = UpdatesViewOut["components"][number];

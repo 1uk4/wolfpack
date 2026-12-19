@@ -1,9 +1,9 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { machineName, normaliseMachine, stampedVersion, subscriptionFile } from "./health-lag.js";
+import { machineName, normaliseMachine, readMachineChannel, readMachineMode, stampedVersion, subscriptionFile } from "./health-lag.js";
 
 describe("subscriptionFile", () => {
   it("WOLFPACK_SUBSCRIPTION_FILE wins; a Mac uses ~/.wolfpack/release-channel.json; other hosts use the my-hub path", () => {
@@ -69,5 +69,28 @@ describe("stampedVersion", () => {
     writeFileSync(join(dir, "VERSION"), "  \n"); // an empty stamp counts as none
     expect(stampedVersion([at("VERSION")], at("package.json"))).toBe("0.1.0-dev");
     expect(stampedVersion([at("VERSION")], at("missing.json"))).toBeUndefined();
+  });
+});
+
+describe("readMachineChannel", () => {
+  const dir = mkdtempSync(join(tmpdir(), "chan-"));
+  const file = (name: string, text: string) => {
+    const f = join(dir, name);
+    writeFileSync(f, text);
+    return f;
+  };
+  it("reads the channel; a missing file is stable; an unreadable one is undefined", () => {
+    expect(readMachineChannel({ WOLFPACK_SUBSCRIPTION_FILE: file("a.json", '{"channel":"main","mode":"auto"}') })).toBe("main");
+    expect(readMachineChannel({ WOLFPACK_SUBSCRIPTION_FILE: join(dir, "missing.json") })).toBe("stable");
+    expect(readMachineChannel({ WOLFPACK_SUBSCRIPTION_FILE: file("b.json", "{nope") })).toBeUndefined();
+    expect(readMachineChannel({ WOLFPACK_SUBSCRIPTION_FILE: dir })).toBeUndefined();
+  });
+  it("reads the mode; a missing file or a file without a mode is button (manual) and the file is not created", () => {
+    expect(readMachineMode({ WOLFPACK_SUBSCRIPTION_FILE: file("c.json", '{"channel":"main","mode":"auto"}') })).toBe("auto");
+    expect(readMachineMode({ WOLFPACK_SUBSCRIPTION_FILE: file("d.json", '{"mode":"off"}') })).toBe("off");
+    expect(readMachineMode({ WOLFPACK_SUBSCRIPTION_FILE: file("e.json", "{}") })).toBe("button");
+    const missing = join(dir, "nope.json");
+    expect(readMachineMode({ WOLFPACK_SUBSCRIPTION_FILE: missing })).toBe("button");
+    expect(existsSync(missing)).toBe(false);
   });
 });

@@ -34,7 +34,7 @@ import {
   type LinkPresence,
   type CommandKind,
 } from "@wolfpack/protocol";
-import { normaliseMachine } from "@wolfpack/protocol/health-lag";
+import { normaliseMachine } from "@wolfpack/client/node";
 import type { AuthIdentity } from "./auth.js";
 import type { Registry } from "./registry.js";
 

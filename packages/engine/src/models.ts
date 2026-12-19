@@ -27,7 +27,7 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { packStateDir } from "@wolfpack/protocol/runtime-home";
+import { packStateDir } from "@wolfpack/client/node";
 import { parse as parseYaml } from "yaml";
 import { hasAdapter } from "./adapters/registry.js";
 

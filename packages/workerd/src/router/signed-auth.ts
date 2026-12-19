@@ -4,13 +4,13 @@
  * The hub signs device tokens (`wpt1.<claims>.<signature>`, Ed25519, at most 72 h). The matching PUBLIC key is published in
  * `pack.yaml` `signing` ({alg, publicKey, kid}) and the pack id is `pack.id` (the token's `iss`). While the hub is reachable
  * `SigningKeyHolder.refresh` caches both in `<configDir>/signing-key.json` (public data only, 0600) and in memory; verification
- * (`@wolfpack/protocol/signed-token`) then needs no hub. A token is accepted only until its own `exp`: a revoke reaches a machine
+ * (`@wolfpack/client/node`) then needs no hub. A token is accepted only until its own `exp`: a revoke reaches a machine
  * only when the token expires (no revocation list, signed default).
  */
 import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseTokenScope, type TokenClaims } from "@wolfpack/protocol";
-import { kidOfPublicKey, parseEd25519PublicKey, type SigningKeyInfo } from "@wolfpack/protocol/signed-token";
+import { kidOfPublicKey, parseEd25519PublicKey, type SigningKeyInfo } from "@wolfpack/client/node";
 import { workerdConfigDir } from "../adapters/hub-config.js";
 
 export type CachedSigningKey = SigningKeyInfo;

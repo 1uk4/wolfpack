@@ -9,7 +9,8 @@
     ".": "./dist/index.js",
     "./mock": "./dist/mock.js",
     "./browser": "./dist/browser.js",
-    "./node": "./dist/node.js"
+    "./node": "./dist/runtime/node.js",
+    "./runtime": "./dist/runtime/index.js"
   },
   "scripts": {
     "build": "tsc --build",

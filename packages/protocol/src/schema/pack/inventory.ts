@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { PRESENCE_CONSOLE_REPORT_EVERY_MS, PRESENCE_CONSOLE_TTL_MS, PRESENCE_MAX_CONSOLES, PRESENCE_WORKERD_REPORT_EVERY_MS, PRESENCE_WORKERD_TTL_MS } from "../activity/presence-limits.js";
-import { UPDATE_AUTO, UPDATE_CHANNELS, UPDATE_STAGES, UPDATE_TARGETS } from "../../update-state.js";
+import { UPDATE_AUTO, UPDATE_CHANNELS, UPDATE_STAGES, UPDATE_TARGETS } from "./update-enums.js";
 
 /**
  * Pack inventory (work-wolfpack-ZproKxi): every service on every machine reports its version to the hub, which lists them at

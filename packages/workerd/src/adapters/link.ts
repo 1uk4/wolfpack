@@ -7,7 +7,7 @@
  * incompatible every 15 min, replaced every 30 min +-20%) until a welcome arrives.
  */
 import WebSocket from "ws";
-import { machineName } from "@wolfpack/protocol/health-lag";
+import { machineName } from "@wolfpack/client/node";
 import { LINK_PATH, LINK_PROTOCOL_VERSION, encodeLinkFrame, parseLinkFrame, type LinkFrame, type LinkReceipt, type LinkWelcome, type LinkWolf } from "@wolfpack/protocol";
 import type { CommandKind, ContributionQueuedBody, LinkCmd, LinkCmdResult, ReportedInstance } from "@wolfpack/protocol";
 import type { Outbox } from "../services/outbox.js";

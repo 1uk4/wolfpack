@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { verifySignedToken } from "@wolfpack/protocol/signed-token";
+import { verifySignedToken } from "@wolfpack/client/node";
 import { generateHubKeyPair, signToken } from "./signed-token.js";
 
 const verifyToken = (k: { kid: string; publicKeyPem: string; iss: string }, token: string, now: number) => verifySignedToken({ iss: k.iss, kid: k.kid, publicKey: k.publicKeyPem }, token, now);

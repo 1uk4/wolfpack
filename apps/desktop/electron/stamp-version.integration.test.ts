@@ -5,7 +5,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { pathToFileURL } from "node:url";
 import { expect, it } from "vitest";
-import { stampedVersion } from "../../../packages/protocol/src/health-lag.ts";
+import { stampedVersion } from "../../../packages/client/src/runtime/health-lag.ts";
 
 const appVersion = JSON.parse(fs.readFileSync(path.join(__dirname, "../package.json"), "utf8")).version as string;
 

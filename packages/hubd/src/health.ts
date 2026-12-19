@@ -1,6 +1,7 @@
 import type { InventoryEntry } from "@wolfpack/protocol";
-import { baseHealth, createLagMonitor, machineName, normaliseMachine, readMachineChannel, type LagMonitor } from "@wolfpack/protocol/health-lag";
-import { HUB_HEALTH_MAX_HOSTS, HUB_HEALTH_MAX_WOLVES, type HealthBody, type CommandKind, type HubHealthHost, type LinkPresence } from "@wolfpack/protocol";
+import { baseHealth, createLagMonitor, machineName, normaliseMachine, readMachineChannel, type LagMonitor } from "@wolfpack/client/node";
+import { type CommandKind, type LinkPresence } from "@wolfpack/protocol";
+import { HUB_HEALTH_MAX_HOSTS, HUB_HEALTH_MAX_WOLVES, type HealthBody, type HubHealthHost } from "@wolfpack/client/runtime";
 import { hubVersion } from "./settings.js";
 import { activity } from "./activity-tracker.js";
 

@@ -12,7 +12,7 @@ import { createTokenStore } from "./auth.js";
 import { hubRoots, tokensFile } from "./layout.js";
 import { readPack, writePack } from "./pack-file.js";
 import { createHubServer, type HubServer } from "./server.js";
-import { verifySignedToken } from "@wolfpack/protocol/signed-token";
+import { verifySignedToken } from "@wolfpack/client/node";
 import { generateHubKeyPair, signToken } from "./signed-token.js";
 import { readSigningKey } from "./signing-key.js";
 import { V1_ROUTES } from "@wolfpack/protocol";

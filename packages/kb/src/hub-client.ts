@@ -9,7 +9,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { workerdConfigDir } from "@wolfpack/protocol/runtime-home";
+import { workerdConfigDir } from "@wolfpack/client/node";
 
 export interface HubCreds { url: string; token: string }
 

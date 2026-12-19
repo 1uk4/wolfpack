@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { packStateDir, wolvesDir } from "@wolfpack/protocol/runtime-home";
+import { packStateDir, wolvesDir } from "@wolfpack/client/node";
 import { parse as parseYaml } from "yaml";
 import { DEFAULT_CONSOLIDATION, KNOWN_TOP_LEVEL_KEYS, WolfFileSchema, type WolfConfig } from "./schema.js";
 

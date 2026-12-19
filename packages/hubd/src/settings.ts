@@ -6,7 +6,7 @@
  *   config   the effective options as loaded, with secrets masked.
  *   version  this package's version.
  */
-import { stampedVersion } from "@wolfpack/protocol/health-lag";
+import { stampedVersion } from "@wolfpack/client/node";
 import {
   CONFIRM_SUBJECT_SYSTEM,
   LABEL_SECTION_SYSTEM,
@@ -39,7 +39,7 @@ export function hubPrompts(): HubPrompt[] {
 let cachedVersion: string | undefined;
 /**
  * The hubd release version: the VERSION stamp next to the bundle (hubd.mjs) or the package root (packages/hubd/VERSION, written by
- * `pnpm runtime:update`), else `<package.json version>-dev`. See @wolfpack/protocol/health-lag stampedVersion.
+ * `pnpm runtime:update`), else `<package.json version>-dev`. See @wolfpack/client/node stampedVersion.
  */
 export function hubVersion(): string {
   cachedVersion ??= stampedVersion([new URL("./VERSION", import.meta.url), new URL("../VERSION", import.meta.url)], new URL("../package.json", import.meta.url), { component: "hubd" }) ?? "unknown";

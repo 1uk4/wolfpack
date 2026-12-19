@@ -37,7 +37,7 @@ import {
   type WolfEngine,
 } from "../engine/index.js";
 import type { ThreadTier } from "@wolfpack/protocol";
-import { runDir } from "@wolfpack/protocol/runtime-home";
+import { runDir } from "@wolfpack/client/node";
 import { ensureFolderWorkspace, loadWorkspaceSettings } from "@wolfpack/workspaces";
 import { parse as parseYaml } from "yaml";
 import { adaptToDurable } from "../adapters/durable.js";

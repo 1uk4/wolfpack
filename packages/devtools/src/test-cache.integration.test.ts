@@ -97,6 +97,12 @@ describe("test cache key by content", () => {
     expect(key({ args })).toBe(k);
   });
 
+  it("marks a run uncacheable when a selected test carries the no-cache marker", () => {
+    expect(cacheKeyInfo({ root: repo, args, vitestVersion: "1", env: {} }).uncacheable).toBeUndefined();
+    w("src/t.test.ts", '// wolfpack-test: no-cache\nimport { mid } from "./mid.js";\nmid();\n');
+    expect(cacheKeyInfo({ root: repo, args, vitestVersion: "1", env: {} }).uncacheable).toBe(true);
+  });
+
   it("misses when a file two imports deep changes, or the vitest config, or the test", () => {
     const k = key({ args });
     w("src/leaf.ts", "export const leaf = 2;\n");

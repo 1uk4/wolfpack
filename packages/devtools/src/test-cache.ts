@@ -170,7 +170,12 @@ export interface KeyInfo {
   conservative?: string;
   /** The test files the scanner selected (content keys only): a `related` run executes exactly these. */
   tests?: string[];
+  /** A selected test carries `// wolfpack-test: no-cache` (it reads repo files via fs): the run is never read from or written to the cache. */
+  uncacheable?: boolean;
 }
+
+export const NO_CACHE_MARKER = /^[ \t]*\/\/ wolfpack-test: no-cache[ \t]*$/m;
+
 
 const TEST_FILE = /\.test\.[cm]?[jt]sx?$/;
 const CODE_FILE = /\.[cm]?[jt]sx?$/;
@@ -252,7 +257,14 @@ export function cacheKeyInfo(i: KeyInput): KeyInfo {
       built.update(`${d}:gone`);
     }
   }
-  return { tests: sel.tests, key: sha("content", sel.tests.join("\n"), hashFiles(root, all), built.digest("hex"), ...common) };
+  const uncacheable = sel.tests.some((t) => {
+    try {
+      return NO_CACHE_MARKER.test(readFileSync(join(root, t), "utf8"));
+    } catch {
+      return false;
+    }
+  });
+  return { tests: sel.tests, ...(uncacheable ? { uncacheable } : {}), key: sha("content", sel.tests.join("\n"), hashFiles(root, all), built.digest("hex"), ...common) };
 }
 
 export function cacheKey(i: KeyInput): string {

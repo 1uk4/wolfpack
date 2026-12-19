@@ -45,6 +45,8 @@ import {
 import { isSafeSegment, type KbRoots } from "@wolfpack/kb/shared";
 import { acquireWorkWriterLock, type WriterLock } from "@wolfpack/engine";
 import { HubError, requestForbidden, v1Error } from "./errors.js";
+import { createRouter, type RouteArgs } from "./server/router.js";
+import type { HubCtx } from "./server/context.js";
 import { LEGACY_REFUSED, SYSTEM_ACTOR, TOKEN_ACTOR, TOKEN_INFO, assertedActor, readActor, writeActor } from "./server/actor.js";
 export { assertedActor, readActor, writeActor, SYSTEM_ACTOR };
 import { USAGE_BODY_LIMIT, V1_BY_KEY, WORK_BODY_LIMIT, checkV1Body, parseBody, readJson, send, sendResult, sendWork, stamped } from "./server/http.js";
@@ -1199,6 +1201,10 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       if (deviceMutations.size > 1000) deviceMutations.delete(deviceMutations.keys().next().value as string);
     }
 
+    const ctx: HubCtx = { dataDir: opts.dataDir };
+    const router = createRouter<HubCtx>();
+    router.fallback(legacySwitch);
+
     async function dispatch(req: IncomingMessage, res: ServerResponse): Promise<void> {
       const url = new URL(req.url ?? "/", "http://hubd");
       res.setHeader(PROTOCOL_VERSION_HEADER, String(PROTOCOL_VERSION));
@@ -1240,8 +1246,14 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       const gate = checkVersionGate({ protocolVersion: hdr(PROTOCOL_VERSION_HEADER), ...(opts.minClientVersion ? { client: hdr(CLIENT_HEADER), minClientVersion: opts.minClientVersion } : {}) });
       if (!gate.ok) throw new HubError(gate.code, gate.message, gate.details);
       if (identity) requireRouteScope(identity, m.name); // the one scope check (default deny); handlers keep their own finer checks
-      readActor(req); // validated for every request; write routes call writeActor() and record the token identity on the ledger event
+      const actor = readActor(req); // validated for every request; write routes call writeActor() and record the token identity on the ledger event
       const { params } = m;
+      return router.handle(m.name, ctx, { req, res, url, params, identity, tokenId, m, actor });
+    }
+
+    /** The old `switch (m.name)`, every route still in it; routes move out to `router.register` one family at a time. */
+    async function legacySwitch(_ctx: HubCtx, { req, res, url, params, identity, tokenId, m }: RouteArgs): Promise<void> {
+      const hdr = (n: string) => { const x = req.headers[n.toLowerCase()]; return typeof x === "string" ? x.trim() : undefined; };
       switch (m.name) {
         case "hubPairPage": {
           const html = pairPageHtml(consoleUrl);

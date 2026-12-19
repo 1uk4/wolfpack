@@ -1,3 +1,4 @@
+// wolfpack-test: no-cache
 /**
  * The store boundary (docs/architecture/decisions/0008-kb-store-boundary.md):
  * curate (src/librarian) reaches knowledge storage only through

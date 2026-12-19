@@ -1,3 +1,4 @@
+// wolfpack-test: no-cache
 /**
  * The KB boundary of memory (decisions 0080 and 0084): memory files contributions through `KbPort` and never reaches KB delivery code itself,
  * and no code other than the delivery transports sends to `/v1/contributions`.

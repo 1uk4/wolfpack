@@ -1,3 +1,4 @@
+// wolfpack-test: no-cache
 /** The read-only prompt catalog: registry integrity, the source-scan guard, and the real pi-durable compaction text. */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";

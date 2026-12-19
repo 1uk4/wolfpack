@@ -26,7 +26,7 @@ export function curatedTopics(dataDir: string, wolf: string, inboxRoot?: string,
   const dir = join(inboxRoot ?? join(dataDir, "kb", "ops", "contributions"), wolf, "_processed");
   let names: string[];
   try {
-    names = files.listSync(dir);
+    names = files.list(dir);
   } catch {
     return [];
   }

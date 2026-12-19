@@ -912,9 +912,6 @@ importers:
       '@wolfpack/engine':
         specifier: '*'
         version: link:../engine
-      '@wolfpack/harness':
-        specifier: '*'
-        version: link:../harness
       '@wolfpack/kb':
         specifier: '*'
         version: link:../kb

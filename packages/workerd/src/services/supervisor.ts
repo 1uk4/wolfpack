@@ -1,8 +1,8 @@
+import { resolveEntry, type EntryResolveDeps } from "../adapters/entry-resolve.js";
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { appendFileSync, mkdirSync, existsSync, rmSync } from "node:fs";
-import { createRequire } from "node:module";
 import { hostname } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, join } from "node:path";
 import type { WolfConfig } from "@wolfpack/engine";
 import { UNIX_PREFIX, getJson, postJson, probeSocket } from "../adapters/socket.js";
 import { readKeyFileEnv } from "./key-store.js";
@@ -77,10 +77,18 @@ export interface ChildStatus {
 const SERVING = /serving (https?:\/\/\S+|unix:\S+)/;
 const ADOPT_POLL_MS = 1000;
 
-/** The wolfd entry point of the installed @wolfpack/harness, run with the current node (no PATH lookup). */
-export function defaultWolfdCommand(): string[] {
-  const pkg = createRequire(import.meta.url).resolve("@wolfpack/harness/package.json");
-  return [process.execPath, join(dirname(pkg), "dist", "bin", "wolfd.js")];
+/**
+ * The wolfd command, run with the current node (no PATH lookup). Entry: WORKERD_WOLFD_ENTRY, then wolfd/wolfd.mjs beside the
+ * running bundle, then the repo's packages/harness/dist/bin/wolfd.js (dev). wolfd is released per wolf under
+ * ~/release/packages/harness/dist/bin/wolfd.js (deploy/release/launch.sh), so a host that runs workerd without a repo sets the env var.
+ */
+export function defaultWolfdCommand(deps: EntryResolveDeps = {}): string[] {
+  const entry = resolveEntry(
+    { envVar: "WORKERD_WOLFD_ENTRY", beside: join("wolfd", "wolfd.mjs"), installed: [], repo: join("harness", "dist", "bin", "wolfd.js") },
+    deps,
+  );
+  if (!entry) throw new Error("cannot find wolfd to supervise: set WORKERD_WOLFD_ENTRY to the wolfd entry (wolfd.mjs or packages/harness/dist/bin/wolfd.js)");
+  return [process.execPath, entry];
 }
 
 function execSystemctl(args: string[]): Promise<string> {

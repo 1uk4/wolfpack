@@ -1,6 +1,7 @@
 import { discoverWolves } from "@wolfpack/engine";
 import { kbOpsDir, wolvesDir as defaultWolvesDir, workerdPort } from "@wolfpack/client/node";
-import { startSharedWorkServer, type SharedWorkServer, type StartWorkServer } from "@wolfpack/harness/sandbox";
+import { startSharedWorkServer } from "../adapters/work-server.js";
+import type { SharedWorkServer, StartWorkServer } from "../ports/work-server.js";
 import { WorkerdServer, VERSION as WORKERD_VERSION } from "../router/proxy.js";
 import { createPresenceReporter, type PresenceReporter } from "../services/presence.js";
 import { machineName, readMachineChannel, subscriptionFile } from "@wolfpack/client/node";
@@ -18,7 +19,7 @@ import { Outbox, httpOutboxSender, writeReceiptFile } from "../services/outbox.j
 import { createOutboxFlusher, type OutboxFlusher } from "../services/outbox-flusher.js";
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { resolveWorkspacesRoot } from "@wolfpack/workspaces";
-import { readWorkspacesConfig } from "@wolfpack/harness";
+import { readWorkspacesConfig } from "../adapters/workspaces-config.js";
 import { dirname, join, relative, resolve, isAbsolute, sep } from "node:path";
 import { startWakeMonitor, type WakeOptions } from "../services/wake.js";
 import { toLinkWolf } from "../adapters/link-wolf.js";

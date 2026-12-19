@@ -56,11 +56,5 @@
     "ws": "^8.18.0",
     "yaml": "^2.6.0"
   },
-  "overrides": {
-    "katex": "0.18.2",
-    "@electron/osx-sign": {
-      "isbinaryfile": "5.0.7"
-    }
-  },
   "packageManager": "pnpm@12.18.0"
 }

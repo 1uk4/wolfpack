@@ -25,11 +25,16 @@ fi
 NODE_VERSION=$(node --version)
 green "✓ Node.js $NODE_VERSION"
 
-if ! command -v npm >/dev/null 2>&1; then
-  red "✗ npm not found"
+if ! command -v corepack >/dev/null 2>&1; then
+  red "✗ corepack not found (it ships with Node 22; reinstall Node or run: npm install -g corepack)"
   exit 1
 fi
-green "✓ npm $(npm --version)"
+corepack enable
+if ! command -v pnpm >/dev/null 2>&1; then
+  red "✗ pnpm not available through corepack"
+  exit 1
+fi
+green "✓ pnpm $(pnpm --version)"
 
 NODE_MAJOR=$(echo "$NODE_VERSION" | sed 's/v//' | cut -d. -f1)
 if [[ "$NODE_MAJOR" -lt 22 ]]; then
@@ -41,20 +46,20 @@ echo
 
 # 2. Install dependencies
 bold "▸ Installing dependencies..."
-npm install
+pnpm install --frozen-lockfile
 green "✓ Dependencies installed"
 echo
 
 # 3. Build all packages
 bold "▸ Building packages..."
-npm run build
+pnpm build
 green "✓ Build complete"
 echo
 
 # 4. Link CLI globally
 bold "▸ Linking wolfpack CLI..."
 cd packages/cli
-npm link
+pnpm link --global
 cd "$SCRIPT_DIR"
 green "✓ wolfpack command installed"
 echo
@@ -102,9 +107,9 @@ if command -v wolfpack >/dev/null 2>&1; then
   green "✓ wolfpack available at: $WOLFPACK_PATH"
 else
   red "⚠ wolfpack not in PATH"
-  NPM_BIN=$(npm config get prefix)/bin
+  PNPM_BIN=$(pnpm bin --global 2>/dev/null || echo "$HOME/.local/share/pnpm")
   dim "  Add this to your shell config:"
-  dim "    export PATH=\"$NPM_BIN:\$PATH\""
+  dim "    export PATH=\"$PNPM_BIN:\$PATH\""
   exit 1
 fi
 echo

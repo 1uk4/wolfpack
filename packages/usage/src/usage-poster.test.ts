@@ -2,9 +2,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { V1Api } from "@wolfpack/client";
-import { appendLedger, type UsageEvent } from "@wolfpack/usage";
-import { createUsagePoster, usagePosterConfig } from "./usage-poster.js";
+import { appendLedger } from "./ledger.js";
+import type { UsageEvent } from "./message.js";
+import { createUsagePoster, type UsagePostApi, usagePosterConfig } from "./usage-poster.js";
 
 const temps: string[] = [];
 afterEach(() => { while (temps.length) rmSync(temps.pop()!, { recursive: true, force: true }); });
@@ -28,7 +28,7 @@ function rig(opts: { pack?: unknown; packFails?: boolean; failFirst?: number } =
         return { rows: a.body.rows.length, replaced: false };
       },
     },
-  } as unknown as V1Api;
+  } as unknown as UsagePostApi;
   const logs: string[] = [];
   let at = new Date("2026-12-03T08:00:00Z");
   const poster = createUsagePoster({ ledgerDir, machine: "alpha", client, stateFile: join(dir, "workerd", "usage-posted.json"), log: (l) => logs.push(l), readPack: async () => { if (opts.packFails) throw new Error("hub unreachable"); return opts.pack; }, now: () => at });
@@ -99,7 +99,7 @@ describe("usage poster against a hub that never answers", () => {
     temps.push(dir);
     const ledgerDir = join(dir, "usage");
     appendLedger(ledgerDir, [ev({ id: "1" })]);
-    const client = { usage: { record: () => new Promise(() => {}) } } as unknown as V1Api;
+    const client = { usage: { record: () => new Promise(() => {}) } } as unknown as UsagePostApi;
     const logs: string[] = [];
     const poster = createUsagePoster({ ledgerDir, machine: "alpha", client, stateFile: join(dir, "s.json"), log: (l) => logs.push(l), timeoutMs: 30, intervalMs: 3_600_000 });
     poster.start();

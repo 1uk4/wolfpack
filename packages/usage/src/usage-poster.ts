@@ -10,8 +10,8 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
-import type { V1Api } from "@wolfpack/client";
-import { readLedger, summarizeMachineDays } from "@wolfpack/usage";
+import { readLedger } from "./ledger.js";
+import { summarizeMachineDays, type SummaryRow } from "./summary.js";
 
 /** The per-machine switch: pack.yaml `machines.<id>.usage.hubSummaries`; anything but an explicit false is on (ADR 0019). */
 export function hubSummariesEnabled(pack: unknown, machine: string): boolean {
@@ -30,6 +30,11 @@ export function usagePosterConfig(o: { usage?: { ledgerDir?: string; intervalMs?
   return o.hub === undefined && o.configDir === undefined ? {} : undefined;
 }
 
+/** The one client call the poster makes; the hub client (V1Api) satisfies it structurally. */
+export interface UsagePostApi {
+  usage: { record(args: { body: { machine: string; day: string; rows: Omit<SummaryRow, "day" | "machine">[] } }): Promise<unknown> };
+}
+
 const DEFAULT_TIMEOUT_MS = 10_000;
 
 export interface UsagePosterOptions {
@@ -39,7 +44,7 @@ export interface UsagePosterOptions {
   ledgerDir: string;
   /** The hub host id: the machine token may post only this machine. */
   machine: string;
-  client: Pick<V1Api, "usage">;
+  client: UsagePostApi;
   /** Where posted days are remembered, e.g. <workerd data dir>/usage-posted.json. */
   stateFile: string;
   log: (line: string) => void;

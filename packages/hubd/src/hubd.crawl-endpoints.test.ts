@@ -11,7 +11,7 @@ import { createHubServer, type HubServer } from "./server.js";
 import { wolfCast, bearer, mintOperatorToken, registerWolfOnHost } from "./testing/tokens.js";
 import { contributionsDir, hubRoots } from "./layout.js";
 import { DUPLICATE_BODY_SIMILARITY, EMBEDDING_THRESHOLDS, TEXT_THRESHOLDS, bodySimilarity } from "@wolfpack/kb-read";
-import { createEmbeddingCache, matchKb, type OllamaConfig } from "./crawl-endpoints.js";
+import { createEmbeddingCache, matchKb, type OllamaConfig } from "@wolfpack/kb-read/kb-match";
 import { storeContribution, ContributionError } from "./contributions.js";
 import { patternsIn, MAX_SCAN_CHARS, UNSCANNED } from "@wolfpack/kb/shared";
 import { packSeeder } from "./testing/pack-seed.js";

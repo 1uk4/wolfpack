@@ -62,7 +62,7 @@ function tuningOf(s: KbSettingsValues) {
   return { mergeLow: m.low, mergeHigh: m.high, mergeMargin: m.margin, nearMissScore: m.nearMiss, mergeCandidates: m.candidates, mergeSizeLimit: m.sizeLimit };
 }
 import { watchSweepProgress } from "./sweep-progress.js";
-import { resolveEntrySection } from "./entry-section.js";
+import { resolveEntrySection } from "@wolfpack/kb-read/entry-section";
 import { CONTRIBUTIONS_LANE } from "./layout.js";
 import { declaredWorkspaces } from "./pack-file.js";
 

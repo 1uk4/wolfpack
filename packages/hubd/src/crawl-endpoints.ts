@@ -56,6 +56,3 @@ export function unchangedItems(dataDir: string, wolf: string, items: { denTopicI
   }
   return [...out];
 }
-
-// ── kb match: moved to @wolfpack/kb-read (work-wolfpack-NUfPSkG); compatibility re-export.
-export * from "@wolfpack/kb-read/kb-match";

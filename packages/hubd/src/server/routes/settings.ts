@@ -3,7 +3,7 @@ import { parseBody, send } from "../http.js";
 import { modelCatalog, modelQueryAllowed } from "../../model-catalog.js";
 import { ModelCatalogQuerySchema, NeedsYouQuerySchema } from "@wolfpack/protocol";
 import { DEFAULT_CURATOR_POLL_MS } from "../../curator.js";
-import { ollamaFromEnv } from "../../crawl-endpoints.js";
+import { ollamaFromEnv } from "@wolfpack/kb-read/kb-match";
 import { buildHubSettings } from "../../settings.js";
 import type { Handler } from "../router.js";
 

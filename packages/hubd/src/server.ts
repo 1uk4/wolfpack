@@ -39,7 +39,7 @@ import { type RebuildService } from "./kb-rebuild.js";
 import { activity } from "./activity-tracker.js";
 import { createHubHealth, type HubHealth, type PackSummary } from "./health.js";
 import { type Curator, type CuratorOptions, type CuratorRun } from "./curator.js";
-import { createEmbeddingCache, type OllamaConfig } from "./crawl-endpoints.js";
+import { createEmbeddingCache, type OllamaConfig } from "@wolfpack/kb-read/kb-match";
 import { contributeRefusal, type RegistryWolf } from "./contribute-role.js";
 import { sweepProbeFiles, type WorkAppendedListener, setRecordLimitsProvider } from "./work-writes.js";
 import { type AuthIdentity } from "./auth.js";

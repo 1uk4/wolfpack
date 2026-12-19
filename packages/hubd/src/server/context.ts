@@ -26,7 +26,7 @@ import type { createKbSettingsStore } from "../kb-settings.js";
 import type { HubOptions } from "../server.js";
 import type { createKbManage } from "../kb-manage.js";
 import type { Curator } from "../curator.js";
-import type { createEmbeddingCache } from "../crawl-endpoints.js";
+import type { createEmbeddingCache } from "@wolfpack/kb-read/kb-match";
 import type { createKbWriter } from "../kb-commits.js";
 import type { createKbRevisions } from "../kb-revisions.js";
 import type { KbUsage } from "../kb-usage.js";

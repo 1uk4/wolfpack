@@ -1,5 +1,5 @@
 /** Per-person prefs routes: GET/PUT /v1/prefs/:key (work-wolfpack-H1OQNIh). */
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -73,5 +73,20 @@ describe("prefs store", () => {
     expect(await store.get("bob", "k")).toEqual({ v: 2 });
     expect(await store.get("cy", "k")).toBeNull();
     expect(readdirSync(join(dir, "prefs", "ann"))).toEqual(["k.json"]);
+  });
+
+  it("writes the value as bare JSON with no trailing newline", async () => {
+    const store = createPrefsStore(dir);
+    await store.put("ann", "k", { x: 1.5 });
+    expect(readFileSync(join(dir, "prefs", "ann", "k.json"), "utf8")).toBe('{"x":1.5}');
+  });
+
+  it("loads a hand-written file and reads a corrupt one as no value", async () => {
+    mkdirSync(join(dir, "prefs", "ann"), { recursive: true });
+    writeFileSync(join(dir, "prefs", "ann", "ok.json"), '{"a":[1,2]}\n');
+    writeFileSync(join(dir, "prefs", "ann", "bad.json"), "{nope");
+    const store = createPrefsStore(dir);
+    expect(await store.get("ann", "ok")).toEqual({ a: [1, 2] });
+    expect(await store.get("ann", "bad")).toBeNull();
   });
 });

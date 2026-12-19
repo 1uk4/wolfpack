@@ -7,9 +7,8 @@
  * Storage: <dataDir>/prefs/<person>/<key>.json, written atomically (writeFileAtomic); async I/O only (no sync disk on request paths).
  * A value is any JSON value, at most MAX_PREF_BYTES serialized.
  */
-import { mkdir, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { writeFileAtomic } from "@wolfpack/memory";
+import { createTextFilePort, type TextFilePort } from "../../ports/text-file.js";
 import { HubError } from "../../server/errors.js";
 
 export const MAX_PREF_BYTES = 32 * 1024;
@@ -30,17 +29,19 @@ function check(person: string, key: string): void {
   if (!KEY.test(key) || key.includes("..")) throw new HubError("invalid_request", "invalid pref key");
 }
 
-export function createPrefsStore(dataDir: string): PrefsStore {
+export function createPrefsStore(dataDir: string, deps: { files?: TextFilePort } = {}): PrefsStore {
+  const files = deps.files ?? createTextFilePort();
   const file = (person: string, key: string) => join(dataDir, "prefs", person, `${key}.json`);
   return {
     async get(person, key) {
       check(person, key);
-      let raw: string;
+      let raw: string | undefined;
       try {
-        raw = await readFile(file(person, key), "utf8");
+        raw = await files.read(file(person, key));
       } catch {
         return null;
       }
+      if (raw === undefined) return null;
       try {
         return JSON.parse(raw) as unknown;
       } catch {
@@ -52,13 +53,13 @@ export function createPrefsStore(dataDir: string): PrefsStore {
       const text = JSON.stringify(value);
       if (text === undefined) throw new HubError("invalid_request", "value must be JSON");
       if (Buffer.byteLength(text) > MAX_PREF_BYTES) throw new HubError("invalid_request", `value too large (max ${MAX_PREF_BYTES} bytes)`);
-      const existing = await readdir(join(dataDir, "prefs", person)).catch(() => [] as string[]);
+      const existing = await files.list(join(dataDir, "prefs", person));
       const mine = `${key}.json`;
       if (!existing.includes(mine) && existing.filter((f) => f.endsWith(".json")).length >= MAX_PREF_KEYS) {
         throw new HubError("invalid_request", `too many pref keys (max ${MAX_PREF_KEYS})`);
       }
-      await mkdir(join(dataDir, "prefs", person), { recursive: true });
-      await writeFileAtomic(file(person, key), text);
+      await files.ensureDir(join(dataDir, "prefs", person));
+      await files.writeAtomic(file(person, key), text);
     },
   };
 }

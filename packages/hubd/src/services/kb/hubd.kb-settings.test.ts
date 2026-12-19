@@ -1,10 +1,11 @@
 /** KB settings, the curation plan and knowledge.enabled (work-wolfpack-s6JUi4E; design 09 §6, §11). */
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createTokenStore } from "../auth/auth.js";
 import { createHubServer, type HubServer } from "../../server.js";
+import { createKbSettingsStore } from "./kb-settings.js";
 import { contributionsDir } from "../../ports/layout.js";
 import { contentHash } from "@wolfpack/kb-store/shared";
 import { OP, seedTokens, wolfCast } from "../../testing/tokens.js";
@@ -169,5 +170,22 @@ describe("KB settings validation and atomicity", () => {
     const { hub } = await start(dir);
     const body = (await (await call(hub, OP, "GET", "/v1/kb/settings")).json()) as any;
     expect(body.settings).toEqual(body.defaults);
+  });
+});
+
+describe("KB settings file", () => {
+  it("writes only the owner's partial as bare JSON, and loads a hand-written file", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hubd-kbset-"));
+    dirs.push(dir);
+    const a = createKbSettingsStore(dir);
+    await a.load();
+    await a.patch({ merge: { high: 0.95 } });
+    await a.patch({ curator: { enabled: false } });
+    expect(readFileSync(join(dir, "kb-settings.json"), "utf8")).toBe('{"merge":{"high":0.95},"curator":{"enabled":false}}');
+    writeFileSync(join(dir, "kb-settings.json"), '{ "knowledge": { "enabled": false } }\n');
+    const b = createKbSettingsStore(dir);
+    await b.load();
+    expect(b.effective().knowledge.enabled).toBe(false);
+    expect(b.effective().curator.enabled).toBe(true);
   });
 });

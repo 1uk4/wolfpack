@@ -9,11 +9,9 @@
  *
  * `plan()` is read-only and makes no model call: it lists the lane and the next tick's one item.
  */
-import { readFile, readdir, stat, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { loadModelTable, SWEEP } from "@wolfpack/engine";
 import { SPLIT_FAT } from "@wolfpack/kb-curate/librarian";
-import { writeFileAtomic } from "@wolfpack/memory";
 import {
   KbSettingsPatchSchema,
   validateKbSettings,
@@ -22,6 +20,8 @@ import {
   type KbSettingsValues,
   type KbSettingsView,
 } from "@wolfpack/protocol";
+import { createLaneFilesPort, type LaneFilesPort } from "../../ports/lane-files.js";
+import { createTextFilePort, type TextFilePort } from "../../ports/text-file.js";
 import { HubError } from "../../server/errors.js";
 
 /** Today's tuning as settings. sizeLimit is the sweep's merge-target guard (2 x the body cap). */
@@ -63,7 +63,9 @@ function merged(base: KbSettingsValues, p: KbSettingsPatch): KbSettingsValues {
   };
 }
 
-export function createKbSettingsStore(dataDir: string, o: { modelsFile?: string } = {}): KbSettingsStore {
+export function createKbSettingsStore(dataDir: string, o: { modelsFile?: string } = {}, deps: { files?: TextFilePort; lanes?: LaneFilesPort } = {}): KbSettingsStore {
+  const files = deps.files ?? createTextFilePort();
+  const lanes = deps.lanes ?? createLaneFilesPort();
   const file = join(dataDir, "kb-settings.json");
   let stored: KbSettingsPatch = {};
   let cache: KbSettingsValues = kbSettingsDefaults();
@@ -100,7 +102,7 @@ export function createKbSettingsStore(dataDir: string, o: { modelsFile?: string 
     async load() {
       let text: string | undefined;
       try {
-        text = await readFile(file, "utf8");
+        text = await files.read(file);
       } catch {
         text = undefined; // no file: all defaults
       }
@@ -132,8 +134,8 @@ export function createKbSettingsStore(dataDir: string, o: { modelsFile?: string 
         const next = merged(kbSettingsDefaults(), nextStored);
         const bad = validateKbSettings(next);
         if (bad) throw new HubError("invalid_request", bad);
-        await mkdir(dataDir, { recursive: true });
-        await writeFileAtomic(file, JSON.stringify(nextStored));
+        await files.ensureDir(dataDir);
+        await files.writeAtomic(file, JSON.stringify(nextStored));
         stored = nextStored;
         cache = next;
         return view();
@@ -142,15 +144,7 @@ export function createKbSettingsStore(dataDir: string, o: { modelsFile?: string 
       return run;
     },
     async plan(laneRoot, { curatorOn }) {
-      const items: Array<{ wolf: string; file: string; bytes: number; mtimeMs: number }> = [];
-      for (const wolf of await readdir(laneRoot).catch(() => [] as string[])) {
-        if (wolf.startsWith("_") || wolf.startsWith(".")) continue;
-        for (const f of await readdir(join(laneRoot, wolf)).catch(() => [] as string[])) {
-          if (!f.endsWith(".md")) continue;
-          const st = await stat(join(laneRoot, wolf, f)).catch(() => undefined);
-          if (st?.isFile()) items.push({ wolf, file: f, bytes: st.size, mtimeMs: st.mtimeMs });
-        }
-      }
+      const items = await lanes.list(laneRoot);
       items.sort((a, b) => a.mtimeMs - b.mtimeMs || a.file.localeCompare(b.file)); // oldest first, like the sweep
       const next = items.slice(0, 1).map(({ wolf, file: f, bytes }) => ({ wolf, file: f, bytes }));
       const take = next.length;

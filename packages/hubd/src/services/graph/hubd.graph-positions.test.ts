@@ -90,4 +90,13 @@ describe("graph positions store", () => {
     (await s.get()).z = { x: 9, y: 9 };
     expect(await s.get()).toEqual({ a: { x: 1, y: 1 } });
   });
+
+  it("writes the merged map as bare JSON with no trailing newline, and loads a hand-written file", async () => {
+    const s = createGraphPositionsStore(dir);
+    await s.merge({ a: { x: 1, y: 2 } });
+    await s.merge({ b: { x: 3.5, y: -4 } });
+    expect(readFileSync(join(dir, "graph-positions.json"), "utf8")).toBe('{"a":{"x":1,"y":2},"b":{"x":3.5,"y":-4}}');
+    writeFileSync(join(dir, "graph-positions.json"), '{ "z": { "x": 7, "y": 8 } }\n');
+    expect(await createGraphPositionsStore(dir).get()).toEqual({ z: { x: 7, y: 8 } });
+  });
 });

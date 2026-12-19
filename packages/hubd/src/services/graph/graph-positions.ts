@@ -3,9 +3,8 @@
  * written atomically, async I/O only. Kept in memory after the first read; a PUT merges by node id, so ids it does not mention survive.
  * No count cap in the store: the request schema bounds a batch. Writes run one at a time.
  */
-import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { writeFileAtomic } from "@wolfpack/memory";
+import { createTextFilePort, type TextFilePort } from "../../ports/text-file.js";
 import { HubError } from "../../server/errors.js";
 
 export type GraphPositions = Record<string, { x: number; y: number }>;
@@ -16,20 +15,21 @@ export interface GraphPositionsStore {
   merge(batch: GraphPositions): Promise<number>;
 }
 
-export function createGraphPositionsStore(dataDir: string): GraphPositionsStore {
+export function createGraphPositionsStore(dataDir: string, deps: { files?: TextFilePort } = {}): GraphPositionsStore {
+  const files = deps.files ?? createTextFilePort();
   const file = join(dataDir, "graph-positions.json");
   let cache: GraphPositions | null = null;
   let queue: Promise<unknown> = Promise.resolve();
   // Only a missing file reads as empty. A read or parse error throws (and is not cached), so a PUT never overwrites a file we could not read.
   const load = async (): Promise<GraphPositions> => {
     if (cache) return cache;
-    let text: string;
+    let text: string | undefined;
     try {
-      text = await readFile(file, "utf8");
+      text = await files.read(file);
     } catch (e) {
-      if ((e as NodeJS.ErrnoException).code === "ENOENT") return (cache = {});
       throw new HubError("positions_unreadable", `graph positions file unreadable: ${(e as Error).message}`);
     }
+    if (text === undefined) return (cache = {});
     try {
       return (cache = JSON.parse(text) as GraphPositions);
     } catch (e) {
@@ -42,7 +42,7 @@ export function createGraphPositionsStore(dataDir: string): GraphPositionsStore 
       const run = async (): Promise<number> => {
         const stored = await load();
         const next = { ...stored, ...batch }; // get() keeps seeing `stored` until the write lands
-        await writeFileAtomic(file, JSON.stringify(next));
+        await files.writeAtomic(file, JSON.stringify(next));
         cache = next;
         return Object.keys(next).length;
       };

@@ -208,4 +208,22 @@ describe("sync file port", () => {
     expect(f.lstatNs(join(dir, "ln"))!.kind).toBe("symlink");
     expect(f.lstatNs(join(dir, "nope"))).toBeUndefined();
   });
+
+  it("writeExclusive creates the file with the default mode and refuses an existing one", () => {
+    const f = createSyncFilePort();
+    f.writeExclusive(join(dir, "e"), "stub\n");
+    expect(readFileSync(join(dir, "e"), "utf8")).toBe("stub\n");
+    expect(() => f.writeExclusive(join(dir, "e"), "other")).toThrow(/EEXIST/);
+    expect(readFileSync(join(dir, "e"), "utf8")).toBe("stub\n");
+  });
+
+  it("writeViaTmp creates the parent, writes the exact text through <path>.tmp and leaves no tmp", () => {
+    const f = createSyncFilePort();
+    f.writeViaTmp(join(dir, "p", "q", "f.json"), "{}\n");
+    expect(readFileSync(join(dir, "p", "q", "f.json"), "utf8")).toBe("{}\n");
+    expect(readdirSync(join(dir, "p", "q"))).toEqual(["f.json"]);
+    mkdirSync(join(dir, "d"));
+    expect(() => f.writeViaTmp(join(dir, "d"), "x")).toThrow(); // rename onto a directory fails
+    expect(readFileSync(join(dir, "d.tmp"), "utf8")).toBe("x");
+  });
 });

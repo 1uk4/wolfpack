@@ -79,6 +79,10 @@ export interface SyncFilePort {
   listEntries(dir: string): { name: string; kind: "file" | "dir" | "symlink" | "other" }[];
   /** ns-resolution lstat (links not followed); `undefined` only when it does not exist (ENOENT), every other error is rethrown. */
   lstatNs(path: string): { kind: "file" | "dir" | "symlink" | "other"; mtimeMs: number; mtimeNs: bigint; ctimeNs: bigint; size: bigint; ino: bigint } | undefined;
+  /** Create a new file (flag `wx`, fails when present) with the default mode: no chmod, no tmp. */
+  writeExclusive(path: string, text: string): void;
+  /** `mkdir -p` the parent, write `<path>.tmp` with the default mode, rename over `path`. */
+  writeViaTmp(path: string, text: string): void;
 }
 
 export function createSyncFilePort(): SyncFilePort {
@@ -221,6 +225,15 @@ export function createSyncFilePort(): SyncFilePort {
       const st = lstatSync(path, { bigint: true, throwIfNoEntry: false });
       if (!st) return undefined;
       return { kind: st.isSymbolicLink() ? "symlink" : st.isDirectory() ? "dir" : st.isFile() ? "file" : "other", mtimeMs: Number(st.mtimeMs), mtimeNs: st.mtimeNs, ctimeNs: st.ctimeNs, size: st.size, ino: st.ino };
+    },
+    writeExclusive(path, text) {
+      writeFileSync(path, text, { flag: "wx" });
+    },
+    writeViaTmp(path, text) {
+      mkdirSync(dirname(path), { recursive: true });
+      const tmp = `${path}.tmp`;
+      writeFileSync(tmp, text);
+      renameSync(tmp, path);
     },
   };
 }

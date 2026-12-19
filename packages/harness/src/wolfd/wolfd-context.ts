@@ -2,6 +2,7 @@
  * What route modules see of the daemon: the ports (taken from the accessors once, in the WolfdServer constructor) plus the wolf
  * state the migrated handlers need. It grows per migrated route family; handlers never import `server.ts`.
  */
+import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AnyThreadSummary, CardAnswers, SubmitAck, ThreadSettings, ThreadSettingsResponse, ThreadTier, ThreadWorkspace, WolfSummary } from "@wolfpack/protocol";
 import type { HubPort } from "./ports/hub.js";
 import type { KbPort } from "./ports/kb.js";
@@ -33,6 +34,7 @@ export interface WolfdRouteOptions {
   onError?: (error: unknown) => void;
   threadCosts?: ThreadCostSource;
   conversations?: { setTier?: unknown };
+  capabilities?: { isolate?: boolean };
 }
 
 /** The live thread registry and the thread operations the thread routes call (closures over private WolfdServer state). */
@@ -82,6 +84,13 @@ export interface WolfdContext {
   checkThread(id: string): ThreadRuntime;
   assertOpen(t: ThreadRuntime): Promise<void>;
   checkWolf(name: string): void;
+  /** The per-process boot id the thread stream stamps on its frames. */
+  boot: string;
+  parallelFolderNotice(t: ThreadRuntime): Promise<string>;
+  /** Tell the focus classifier an owner message was accepted (no-op without a classifier). */
+  classifierOwnerMessage(threadId: string, input: string): void;
+  /** The wolf-level SSE streams; they write to `res` themselves. */
+  streams: { activity(req: IncomingMessage, res: ServerResponse, url: URL): void; memory(req: IncomingMessage, res: ServerResponse): void };
   threads: ThreadOps;
   answerClassifierCard(t: ThreadRuntime, callId: string, answers: CardAnswers | undefined, tool?: string): Promise<SubmitAck>;
 }

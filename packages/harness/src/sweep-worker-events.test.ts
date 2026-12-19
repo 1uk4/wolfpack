@@ -4,9 +4,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { ModelTable } from "@wolfpack/engine";
-import type { SweepResult, SweepTickOptions, SweepTickResult } from "@wolfpack/kb/librarian";
+import type { SweepResult, SweepTickOptions, SweepTickResult } from "@wolfpack/kb-curate/librarian";
 import { MemoryEventSchema, type MemoryEvent } from "@wolfpack/protocol";
-import { SweepManager } from "./sweep-worker.js";
+import { SweepManager } from "@wolfpack/kb-curate/sweep-runner/sweep-worker";
 import { memoryEventsFor } from "./memory/events.js";
 
 const emptyResult = (): SweepResult => ({ processed: 0, created: 0, merged: 0, rejected: 0, errors: 0, unclassified: 0, touchedDomains: [], failures: [], parked: [], remaining: 0 });

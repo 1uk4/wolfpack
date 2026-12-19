@@ -18,8 +18,8 @@ import {
   type ResolvedSandbox,
   type WriterLock,
 } from "@wolfpack/engine";
-import { kbLockFile } from "@wolfpack/kb/librarian";
-import { ledgerFile, vectorsDir, workLedgerFile, type KbRoots } from "@wolfpack/kb/shared";
+import { kbLockFile } from "@wolfpack/kb-curate/librarian";
+import { ledgerFile, vectorsDir, workLedgerFile, type KbRoots } from "@wolfpack/kb-store/shared";
 
 export interface LocalWorkServerHandle {
   url: string;

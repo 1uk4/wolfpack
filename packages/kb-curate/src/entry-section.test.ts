@@ -2,8 +2,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
-import type { KbRoots } from "@wolfpack/kb/shared";
-import { resolveEntrySection } from "./entry-section.js";
+import type { KbRoots } from "@wolfpack/kb-store/shared";
+import { resolveEntrySection } from "@wolfpack/kb-read/entry-section";
 
 let dir = "";
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
@@ -22,7 +22,7 @@ it("finds the domain and section of an entry from its frontmatter, and nothing f
 });
 
 it("names the section a flat entry (no section: line) is listed in, and prefers the list over a conflicting line", async () => {
-  const { buildFlatKb } = await import("@wolfpack/kb/librarian");
+  const { buildFlatKb } = await import("./librarian/index.js");
   dir = mkdtempSync(join(tmpdir(), "entry-section-"));
   const roots = { kbBase: join(dir, "base"), opsRoot: join(dir, "ops"), denLocal: join(dir, "den") } as unknown as KbRoots;
   buildFlatKb(roots, { domain: "wp", sections: [{ id: "sec-a", title: "Top", entries: ["kb-wp-aaaaaaa", "kb-wp-ccccccc"] }, { id: "sec-b", entries: [] }], unplaced: ["kb-wp-bbbbbbb"], withLine: [{ id: "kb-wp-ccccccc", line: "sec-b" }] });

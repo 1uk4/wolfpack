@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { WORK_ID as HUB_WORK_ID } from "@wolfpack/work";
 import { readFocusOfConversation, readPromoteState, setKeepLocal, readDenTopics, readTopics, readPendingSummary, observationIds, shapeWorkList, shapeWorkRecord, toWorkChild, CHILDREN_CAP, LOG_TAIL, type ShapeWorkItem } from "@wolfpack/memory";
 import type { MemoryTopicRow, MemoryTopics, MemoryTree, MemoryNodeObservations, WorkListItem, BoundWork, LastPromote, MemoryObservation, MemoryObservations, MemoryState, MemoryStatus, MemoryTopic, MemoryTopicRef, WorkChild, WorkRecordResponse } from "@wolfpack/protocol";
-import type { KbWorkSource } from "@wolfpack/kb/graph";
+import type { KbWorkSource } from "@wolfpack/kb-read/graph";
 import { isV1Error } from "@wolfpack/client";
 import { HttpError } from "./http-error.js";
 import { workHub } from "./work-hub.js";

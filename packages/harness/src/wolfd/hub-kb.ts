@@ -16,8 +16,8 @@
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { KbSync } from "@wolfpack/kb/sync";
-import { parseContribution } from "@wolfpack/kb/librarian/intake";
+import { KbSync } from "@wolfpack/kb-store/sync";
+import { parseContribution } from "@wolfpack/kb-curate/librarian/intake";
 import { SECRET_REFUSAL_REASON } from "@wolfpack/protocol";
 import { redactUrl, scrubSecrets } from "@wolfpack/memory";
 import type { WolfConfig } from "@wolfpack/engine";

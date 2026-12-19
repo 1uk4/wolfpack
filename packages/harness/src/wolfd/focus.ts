@@ -8,7 +8,7 @@
  * `PUT /v1/work/:id/hold`, taken when a thread starts a unit (`task_claim`), not here.
  * Pure of HTTP: it throws HttpError, the server maps it.
  */
-import { roleOfWorkKind } from "@wolfpack/kb/client";
+import { roleOfWorkKind } from "@wolfpack/kb-core";
 import { readFocus, writeFocus, type Focus } from "@wolfpack/memory";
 import { HttpError } from "./http-error.js";
 import { fetchWorkItem, isWorkId } from "./memory-read.js";

@@ -1,7 +1,7 @@
 /** The shared sweep host keeps what wolfd did inline: same manager options, same timer behaviour. */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ModelTable } from "@wolfpack/engine";
-import { getSweepManager, type SweepManager } from "./sweep-worker.js";
+import { getSweepManager, type SweepManager } from "@wolfpack/kb-curate/sweep-runner/sweep-worker";
 import { parseInterval, startLibrarianSweep, startSweepTimer } from "./sweep-host.js";
 
 afterEach(() => vi.useRealTimers());

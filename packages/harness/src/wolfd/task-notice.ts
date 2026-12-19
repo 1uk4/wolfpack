@@ -6,7 +6,7 @@
  * when nothing changed. The last-seen snapshot is kept per conversation on disk, so a restart does not repeat a notice.
  * Provider-agnostic: it is plain user text.
  */
-import { isCompleteStage, roleOfWorkKind } from "@wolfpack/kb/client";
+import { isCompleteStage, roleOfWorkKind } from "@wolfpack/kb-core";
 
 /** A deliverable-role kind (a feature in the default shape), by role, not by name. */
 const isDeliverable = (kind: string | undefined): boolean => roleOfWorkKind(kind ?? "") === "deliverable";

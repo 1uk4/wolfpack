@@ -10,7 +10,7 @@
     { "path": "../client" },
     { "path": "../engine" },
     { "path": "../kb-core" },
-    { "path": "../kb-store" },
+    { "path": "../kb-store" }, { "path": "../kb-read" },
     { "path": "../protocol" },
     { "path": "../work" }
   ]

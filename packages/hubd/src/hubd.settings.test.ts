@@ -64,7 +64,7 @@ describe("hub settings", () => {
     // Fails when a new `system: X_SYSTEM` appears in the sweep path without being listed in the settings.
     const kb = join(__dirname, "..", "..", "kb", "src", "librarian");
     const found = new Set<string>();
-    for (const f of ["oracles.ts", "produce.ts", "summarize.ts"]) {
+    for (const f of ["produce/oracles.ts", "produce/produce.ts", "sweep/summarize.ts"]) {
       for (const m of readFileSync(join(kb, f), "utf8").matchAll(/system: ([A-Z_]+_SYSTEM)\b/g)) found.add(m[1]!);
     }
     expect([...found].sort()).toEqual(

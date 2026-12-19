@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { ContributionReceiptSchema } from "@wolfpack/protocol";
-import { writeReceipt } from "../librarian/commit.js";
+import { writeReceipt } from "../librarian/produce/commit.js";
 import type { ParsedContribution } from "./index.js";
 import { readReceiptPage } from "./receipts.js";
 

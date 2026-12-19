@@ -4,8 +4,8 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, existsSync
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { Engine } from "@wolfpack/engine";
-import { sweep, type SweepEvent } from "./sweep.js";
-import { listParked } from "./park.js";
+import { sweep, type SweepEvent } from "./sweep/sweep.js";
+import { listParked } from "./state/park.js";
 import type { KbRoots } from "../shared/index.js";
 
 const at = (score: number): number[] => [score, Math.sqrt(1 - score * score), 0];

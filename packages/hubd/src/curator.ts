@@ -3,7 +3,7 @@
  *
  *   lane      <dataDir>/kb/ops/contributions/<wolf>/*.md (what link contributions land in), receipts to <dataDir>/kb/ops/receipts
  *             (link-contributions relays them back to the wolf), handled files to _processed/.
- *   writes    through a SweepWriter (kb/librarian/sweep-writer.ts): entries, _registry.md, _digest.json and INDEX.md go through
+ *   writes    through a SweepWriter (kb/librarian/sweep/sweep-writer.ts): entries, _registry.md, _digest.json and INDEX.md go through
  *             `commitKb` (actor system: validation, the writer queue, the journal, entry_written, kb.changed); the other KB
  *             files (ledger events, _sections.json, entry versions, Delivered-list rewrites) are written inside `kb.exclusive`,
  *             the same writer queue. The queue is held only around each write, never during an engine or embedding call.

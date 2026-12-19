@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readdirSync, readFileSync, exist
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { drainInbox, countPending } from "./intake.js";
-import { writeReceipt } from "./commit.js";
+import { writeReceipt } from "./produce/commit.js";
 import { emitDelta, tryEmitDelta } from "../client/emitDelta.js";
 import { contentHash, hashTag, isSafeSegment, safeSegment, toTopicId, type KbRoots } from "../shared/index.js";
 

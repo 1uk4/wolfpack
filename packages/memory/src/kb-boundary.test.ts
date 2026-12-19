@@ -85,7 +85,10 @@ describe("no second direct caller of /v1/contributions", () => {
     }
     const named = roots
       .flatMap((r) => { try { return sources(r); } catch { return []; } })
-      .filter((f) => tracked === null || tracked.has(relative(REPO, f).split("\\").join("/")))
+      .filter((f) => {
+        const r = relative(REPO, f).split("\\").join("/");
+        return tracked === null ? !r.startsWith("apps/desktop/runtime/") : tracked.has(r); // no git: skip the desktop runtime bundle
+      })
       .filter((f) => /\/v1\/contributions(?![/\w-])/.test(code(readFileSync(f, "utf-8"))))
       .map((f) => relative(REPO, f))
       .sort();

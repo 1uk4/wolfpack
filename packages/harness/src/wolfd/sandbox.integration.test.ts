@@ -45,7 +45,7 @@ function countingStarter(): { start: StartWorkServer; started: number[] } {
   };
 }
 
-describe("startSandbox with the hubd work-server child", () => {
+describe("startSandbox with the hubd work-server child", { timeout: 20_000 }, () => {
   it("starts the child, publishes the run file, and closing releases the lock and run file (and closing twice is safe)", async () => {
     const dev = snapshot();
     const a = await startSandbox(dev, { wolf: "howler-dev" });

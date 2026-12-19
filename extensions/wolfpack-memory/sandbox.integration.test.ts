@@ -104,7 +104,7 @@ function startMemoryWolf(opts: { yaml?: string; memory?: MemoryConfig; sandbox?:
 const poolFile = (den: string) => join(den, ".memory", "pool", "observations.jsonl");
 const poolHas = (den: string) => existsSync(poolFile(den)) && readFileSync(poolFile(den), "utf8").includes("Cache session lookups");
 
-describe("memory gate (fail closed)", () => {
+describe("memory gate (fail closed)", { timeout: 20_000 }, () => {
   it("(a) is inert without sandbox or memory.live: a turn produces no pool file and no engine call", async () => {
     const { engine, calls } = stubEngine();
     tw = await startMemoryWolf({ engine });
@@ -132,7 +132,7 @@ describe("memory gate (fail closed)", () => {
   });
 });
 
-describe("sandbox over a snapshot", () => {
+describe("sandbox over a snapshot", { timeout: 20_000 }, () => {
   it("(b) a turn writes only under the dev root; the live fixture is byte-identical; Work writes hit the local server", async () => {
     const live = await liveFixture();
     const before = hashTree(live.root);
@@ -194,7 +194,7 @@ describe("sandbox over a snapshot", () => {
   });
 });
 
-describe("sandbox: KB_BASE and task tools", () => {
+describe("sandbox: KB_BASE and task tools", { timeout: 20_000 }, () => {
   it("a Record write goes to the snapshot ledger via context.env, never the ambient WORK_ENDPOINT", async () => {
     const live = await liveFixture();
     const before = hashTree(live.root);

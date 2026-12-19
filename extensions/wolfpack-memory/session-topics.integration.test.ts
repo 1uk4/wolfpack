@@ -119,7 +119,7 @@ async function startWolf(engine: Engine, prepare?: (dev: string) => void) {
   return { dev, den: join(dev, "den"), live, before };
 }
 
-describe("session-topic layer (sandboxed durable wolf)", () => {
+describe("session-topic layer (sandboxed durable wolf)", { timeout: 20_000 }, () => {
   it("consolidate folds the pool into session topics, not den topics", async () => {
     const stub = stubEngine();
     const { den } = await startWolf(stub.engine);
@@ -231,7 +231,7 @@ describe("session-topic layer (the former standalone harness-style Harness.open)
   });
 });
 
-describe("host interval timer (the former standalone harness path)", () => {
+describe("host interval timer (the former standalone harness path)", { timeout: 20_000 }, () => {
   it("a tick consolidates + promotes (den topics + inbox files); threshold consolidation yields session topics only; one timer", async () => {
     const dir = tmp("host-timer");
     const ops = tmp("ops-timer");

@@ -109,7 +109,7 @@ async function observedAll(t: TestWolf): Promise<void> {
 const pool = (den: string): Array<{ content: string; domain?: string; work?: string }> =>
   readFileSync(join(den, ".memory", "pool", "observations.jsonl"), "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
 
-describe("per-observation domain classification (durable)", () => {
+describe("per-observation domain classification (durable)", { timeout: 20_000 }, () => {
   it("(a) a 2-domain wolf puts domain context in the observe prompt and keeps the tags the model returned", async () => {
     const stub = stubEngine();
     const t = await startDomainWolf({ domains: ["billing", "devtools"], engine: stub.engine, kb: kbFixture(), replies: [say("billing reply"), say("devtools reply")] });

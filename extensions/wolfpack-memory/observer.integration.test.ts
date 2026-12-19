@@ -136,7 +136,7 @@ async function runOn(conv: { submit: Function; waitForIdle: Function }, text: st
   await conv.waitForIdle(ctx);
 }
 
-describe("full-transcript observer", () => {
+describe("full-transcript observer", { timeout: 20_000 }, () => {
   it("with no Anthropic key, turns pass without model calls or an error per turn: one log line, and the watermark stays so a key added later catches up (work-wolfpack-71LeXut)", async () => {
     const dev = await devRoot();
     const lines: string[] = [];

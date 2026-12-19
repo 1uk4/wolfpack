@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { Engine } from "@wolfpack/engine";
 import { takeSnapshot } from "@wolfpack/engine";
 import { memoryActionsFor } from "./memory-actions.js";
-import { ConsolidateResponseSchema, ErrorEnvelopeSchema, PROTOCOL_VERSION, type MemoryEvent } from "@wolfpack/protocol";
+import { ConsolidateResponseSchema, V1ErrorEnvelopeSchema, PROTOCOL_VERSION, type MemoryEvent } from "@wolfpack/protocol";
 import { adaptToDurable } from "../../packages/harness/src/adapters/durable.js";
 import { fauxAssistantMessage } from "../../packages/harness/src/wolfd/testing/scripted-model.js";
 import { startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/testing/test-wolf.js";
@@ -165,7 +165,7 @@ describe("memory action routes", { timeout: 30_000 }, () => {
     // consolidate during a running promote: refused at once (not queued behind the gated job), retryable
     const busy = await post(t, "consolidate");
     expect(busy.status).toBe(409);
-    expect(ErrorEnvelopeSchema.parse(await busy.json())).toMatchObject({ code: "memory_busy", retryable: true });
+    expect(V1ErrorEnvelopeSchema.parse(await busy.json()).error).toMatchObject({ code: "busy", details: { reason: "memory_busy" } });
     // via the SDK too: already_running resolves, it does not throw
     expect(await t.client.promoteMemory!("testwolf")).toEqual({ jobId: job.jobId, status: "already_running" });
 
@@ -224,7 +224,7 @@ describe("memory action routes", { timeout: 30_000 }, () => {
     const t = await startWolf();
     const res = await fetch(`${t.url}/v1/wolves/nope/memory/promote`, { method: "POST" });
     expect(res.status).toBe(404);
-    expect(ErrorEnvelopeSchema.parse(await res.json()).code).toBe("not_found");
+    expect(V1ErrorEnvelopeSchema.parse(await res.json()).error.code).toBe("not_found");
     const events = collect(t);
     await new Promise((r) => setTimeout(r, 100));
     await t.submit("hello");
@@ -238,7 +238,7 @@ describe("memory action routes", { timeout: 30_000 }, () => {
     for (const action of ["consolidate", "promote"] as const) {
       const res = await post(t, action);
       expect(res.status).toBe(409);
-      const env = ErrorEnvelopeSchema.parse(await res.json());
+      const env = V1ErrorEnvelopeSchema.parse(await res.json()).error;
       expect(env.code).toBe("memory_unavailable");
       expect(env.message).toMatch(/inert/);
     }
@@ -254,7 +254,7 @@ describe("memory action routes", { timeout: 30_000 }, () => {
     expect((await post(t, "consolidate")).status).toBe(202);
     const res = await post(t, "promote");
     expect(res.status).toBe(409);
-    expect(ErrorEnvelopeSchema.parse(await res.json())).toMatchObject({ code: "promote_unavailable" });
+    expect(V1ErrorEnvelopeSchema.parse(await res.json()).error).toMatchObject({ code: "promote_unavailable" });
     await expect(t.client.promoteMemory!("testwolf")).rejects.toMatchObject({ code: "promote_unavailable" });
   });
 });

@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { writeDenTopic } from "@wolfpack/memory";
-import { ErrorEnvelopeSchema, KbEntryDetailSchema, KbGraphSchema, PROTOCOL_VERSION } from "@wolfpack/protocol";
+import { V1ErrorEnvelopeSchema, KbEntryDetailSchema, KbGraphSchema, PROTOCOL_VERSION } from "@wolfpack/protocol";
 import { HttpConsoleClient, NotFoundError, ProtocolError } from "@wolfpack/client";
 import { makeFixtureKb } from "../../../kb/src/graph/fixture.js";
 import { ScriptedEngine } from "./testing/scripted-engine.js";
@@ -58,7 +58,7 @@ async function boot(o: { name?: string; librarian?: boolean; kb?: string; withDe
 
 const H = { "X-Protocol-Version": String(PROTOCOL_VERSION) };
 const get = (url: string, path: string) => fetch(`${url}${path}`, { headers: H });
-const errorOf = async (res: Response) => ErrorEnvelopeSchema.parse(await res.json());
+const errorOf = async (res: Response) => V1ErrorEnvelopeSchema.parse(await res.json()).error;
 
 describe("kb routes", { timeout: 30_000 }, () => {
   it("the librarian serves a graph that parses through the protocol schema, and leaves the KB untouched", async () => {

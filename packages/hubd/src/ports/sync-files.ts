@@ -69,6 +69,12 @@ export interface SyncFilePort {
   createFsynced(path: string, text: string, mode: number): void;
   /** fsync a directory. Throws when it cannot be opened or synced. */
   syncDir(dir: string): void;
+  /** Names of the sub-directories of `dir` (entries that are directories themselves, links not followed). Throws when it cannot be read. */
+  listDirs(dir: string): string[];
+  /** Plain `writeFileSync(path, text, { mode })`: `mode` applies on creation only (umask-masked), no tmp, no fsync. */
+  writeWithMode(path: string, text: string, mode: number): void;
+  /** Stat of a path (links followed) that throws when it cannot be read, with whether it is a regular file. */
+  statStrict(path: string): FileStat & { isFile: boolean };
 }
 
 export function createSyncFilePort(): SyncFilePort {
@@ -193,6 +199,14 @@ export function createSyncFilePort(): SyncFilePort {
       } finally {
         closeSync(fd);
       }
+    },
+    listDirs: (dir) => readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name),
+    writeWithMode(path, text, mode) {
+      writeFileSync(path, text, { mode });
+    },
+    statStrict(path) {
+      const st = statSync(path);
+      return { ...toStat(st), isFile: st.isFile() };
     },
     appendInDir(dir, file, text) {
       mkdirSync(dir, { recursive: true });

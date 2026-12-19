@@ -59,4 +59,11 @@ describe("text file port", () => {
     expect(await p.listIfExists(join(dir, "nope"))).toBeUndefined();
     await expect(p.listIfExists(join(dir, "f"))).rejects.toThrow();
   });
+
+  it("stat answers mtime and size and rejects for a missing path", async () => {
+    const p = createTextFilePort();
+    writeFileSync(join(dir, "f"), "abcd");
+    expect((await p.stat(join(dir, "f"))).size).toBe(4);
+    await expect(p.stat(join(dir, "nope"))).rejects.toThrow(/ENOENT/);
+  });
 });

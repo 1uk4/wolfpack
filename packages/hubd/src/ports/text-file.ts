@@ -1,5 +1,5 @@
 /** Text file port: the disk reads and writes of hubd's small JSON stores. No parsing, no error policy (work-wolfpack-Xh0dUUm). */
-import { mkdir, readdir, readFile, rename, rm } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, stat } from "node:fs/promises";
 import { writeFileAtomic } from "@wolfpack/memory";
 
 export interface TextFilePort {
@@ -19,6 +19,8 @@ export interface TextFilePort {
   removeTree(path: string): Promise<void>;
   /** File names in a directory, `undefined` when it does not exist (ENOENT). Every other error is rethrown. */
   listIfExists(dir: string): Promise<string[] | undefined>;
+  /** mtime and size of a path (links followed). Rejects when it cannot be read. */
+  stat(path: string): Promise<{ mtimeMs: number; size: number }>;
 }
 
 export function createTextFilePort(): TextFilePort {
@@ -39,6 +41,10 @@ export function createTextFilePort(): TextFilePort {
     rename,
     remove: (path) => rm(path, { force: true }),
     removeTree: (path) => rm(path, { recursive: true, force: true }),
+    async stat(path) {
+      const st = await stat(path);
+      return { mtimeMs: st.mtimeMs, size: st.size };
+    },
     async listIfExists(dir) {
       try {
         return await readdir(dir);

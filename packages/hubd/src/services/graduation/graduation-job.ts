@@ -12,14 +12,14 @@
  * The model call lives here, not in memory's graduate module: that module keeps the pure helpers (input, assembly, readiness).
  */
 import { randomBytes } from "node:crypto";
-import { mkdir, readdir, readFile, rm } from "node:fs/promises";
+import { createTextFilePort, type TextFilePort } from "../../ports/text-file.js";
 import { join } from "node:path";
 import { createLibrarianEngine } from "@wolfpack/kb-curate/librarian";
 import { createKbPort } from "@wolfpack/kb-read/client";
 import { type WorkItem } from "@wolfpack/kb-core";
 import type { KbRoots } from "@wolfpack/kb-store/shared";
 import { loadModelTable, type Engine } from "@wolfpack/engine";
-import { assembleGraduationPreview, tidyRecord, distillTopic, existingFor, graduationDistillInput, graduationExistingQuery, readinessOf, writeFileAtomic } from "@wolfpack/memory";
+import { assembleGraduationPreview, tidyRecord, distillTopic, existingFor, graduationDistillInput, graduationExistingQuery, readinessOf } from "@wolfpack/memory";
 import { ErrorCodeSchema, GraduationPreviewSchema, type ErrorCode, type FlushWorkObservationsResponse, type GraduationObservations, type GraduationPreview, type GraduationResult, type GraduationStatus, type KbSettingsValues, type WorkObservation } from "@wolfpack/protocol";
 import { HubError } from "../../server/errors.js";
 import { loadMergedWorkState, readWorkRecordFor } from "../work/work-reads.js";
@@ -73,6 +73,8 @@ interface StoredRow {
 }
 
 export interface GraduationJobsDeps {
+  /** The disk access (default: the real text file port). */
+  files?: TextFilePort;
   roots: KbRoots;
   dataDir: string;
   now: () => Date;
@@ -98,6 +100,7 @@ export interface GraduationJobsDeps {
 export const GRADUATION_MAX_QUEUED_DEFAULT = 100;
 
 export function createGraduationJobs(d: GraduationJobsDeps) {
+  const files = d.files ?? createTextFilePort();
   const dir = join(d.dataDir, "graduation");
   const file = (id: string) => join(dir, `${id}.json`);
   const ttl = d.ttlMs ?? GRADUATION_PREVIEW_TTL_MS;
@@ -121,25 +124,25 @@ export function createGraduationJobs(d: GraduationJobsDeps) {
 
   const settle = (id: string, status: "preview_ready" | "error") => { try { d.onSettled?.(id, status); } catch { /* an event must never fail the job */ } };
   const load = async (id: string): Promise<StoredRow | undefined> => {
-    try { return JSON.parse(await readFile(file(id), "utf8")) as StoredRow; } catch { return undefined; }
+    try { return JSON.parse((await files.read(file(id))) ?? "") as StoredRow; } catch { return undefined; }
   };
   const save = async (id: string, row: StoredRow) => {
-    await mkdir(dir, { recursive: true });
-    await writeFileAtomic(file(id), JSON.stringify(row));
+    await files.ensureDir(dir);
+    await files.writeAtomic(file(id), JSON.stringify(row));
   };
   /** Delete every stored preview past its expiry (the lazy delete in status() alone leaves rows nobody asks about). */
   const sweepExpired = async () => {
-    const names = await readdir(dir).catch(() => [] as string[]);
+    const names = await files.list(dir);
     for (const n of names) {
       if (!n.endsWith(".json")) continue;
       const id = n.slice(0, -5);
       if (running.has(id) || confirming.has(id)) continue;
       const row = await load(id);
-      if (row?.state === "preview_ready" && row.expiresAt && Date.parse(row.expiresAt) <= d.now().getTime()) await rm(file(id), { force: true });
+      if (row?.state === "preview_ready" && row.expiresAt && Date.parse(row.expiresAt) <= d.now().getTime()) await files.remove(file(id));
       // A pending-archive error row is moot once the item is gone, or graduated and archived.
       else if (row?.state === "error" && row.error?.pendingArchive) {
         const it = itemNow(id);
-        if (!it || isDone(it)) await rm(file(id), { force: true });
+        if (!it || isDone(it)) await files.remove(file(id));
       }
     }
   };
@@ -265,12 +268,12 @@ export function createGraduationJobs(d: GraduationJobsDeps) {
       if (!row) return { state: "none" };
       // An item that is graduated AND archived is graduated, whatever the row says (a late archive-pending row must not show as an error).
       if (row.state !== "graduated" && row.preview && isDone(itemNow(itemId))) {
-        if (row.state === "error" && row.error?.pendingArchive && !confirming.has(itemId)) await rm(file(itemId), { force: true });
+        if (row.state === "error" && row.error?.pendingArchive && !confirming.has(itemId)) await files.remove(file(itemId));
         return { state: "graduated", jobId: row.jobId, result: { graduated: true, entries: row.preview.contributions.map((c) => c.id), archived: row.preview.archive.map((a) => a.id), lateFolded: 0, unbound: 0, closedThreads: [] } };
       }
       if (row.state === "preview_ready") {
         if (row.expiresAt && Date.parse(row.expiresAt) <= d.now().getTime()) {
-          await rm(file(itemId), { force: true });
+          await files.remove(file(itemId));
           return { state: "none" };
         }
         return { state: "preview_ready", jobId: row.jobId, preview: row.preview!, ...(row.expiresAt ? { expiresAt: row.expiresAt } : {}), ...(row.warnings ? { warnings: row.warnings } : {}) };
@@ -300,7 +303,7 @@ export function createGraduationJobs(d: GraduationJobsDeps) {
         const { item } = scope(itemId);
         if ((item as { graduated?: unknown }).graduated) {
           if ((item as { archived?: unknown }).archived === true) {
-            await rm(file(itemId), { force: true }); // graduated and archived (a crash before `finish`): the preview is spent
+            await files.remove(file(itemId)); // graduated and archived (a crash before `finish`): the preview is spent
             throw new HubError("preview_stale", `${item.title} is already graduated: nothing to confirm`);
           }
           resume = true; // graduated, archive never finished: the caller only archives, never re-sends
@@ -321,13 +324,13 @@ export function createGraduationJobs(d: GraduationJobsDeps) {
     /** A confirm graduated the item but the archive failed: keep the preview so the next confirm resumes. */
     async markArchivePending(itemId: string, jobId: string, preview: GraduationPreview, tidy?: PendingTidy): Promise<void> {
       confirming.delete(itemId);
-      if (isDone(itemNow(itemId))) { await rm(file(itemId), { force: true }); return; } // the archive landed after all: nothing is pending
+      if (isDone(itemNow(itemId))) { await files.remove(file(itemId)); return; } // the archive landed after all: nothing is pending
       await save(itemId, { jobId, state: "error", preview, ...(tidy ? { tidy } : {}), error: { kind: "confirm", code: "internal" as ErrorCode, message: "graduated, archive pending; confirm again to resume", pendingArchive: true } });
     },
 
     /** A direct graduate settled the item: drop any stored preview row for it. */
     async clear(itemId: string): Promise<void> {
-      if (!confirming.has(itemId)) await rm(file(itemId), { force: true });
+      if (!confirming.has(itemId)) await files.remove(file(itemId));
     },
 
     /** Put a taken preview back (the confirm failed before it graduated or filed anything). */

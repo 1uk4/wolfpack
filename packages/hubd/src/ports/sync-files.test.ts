@@ -180,4 +180,16 @@ describe("sync file port", () => {
     f.syncDir(dir);
     expect(() => f.syncDir(join(dir, "nope"))).toThrow();
   });
+
+  it("listDirs names only sub-directories, writeWithMode sets the mode on creation, statStrict reports file-ness and throws when missing", () => {
+    const f = createSyncFilePort();
+    mkdirSync(join(dir, "d"));
+    writeFileSync(join(dir, "plain"), "x");
+    expect(f.listDirs(dir)).toEqual(["d"]);
+    f.writeWithMode(join(dir, "m"), "abc", 0o600);
+    expect(readFileSync(join(dir, "m"), "utf8")).toBe("abc");
+    expect(statSync(join(dir, "m")).mode & 0o777).toBe(0o600);
+    expect([f.statStrict(join(dir, "m")).isFile, f.statStrict(join(dir, "m")).size, f.statStrict(dir).isFile]).toEqual([true, 3, false]);
+    expect(() => f.statStrict(join(dir, "nope"))).toThrow(/ENOENT/);
+  });
 });

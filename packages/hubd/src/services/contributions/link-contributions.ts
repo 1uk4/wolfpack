@@ -19,7 +19,7 @@
  * ownership can lag a registry change). `internal` is NOT terminal: the item stays in the worker's outbox and is retried with backoff.
  */
 import { createHash } from "node:crypto";
-import { closeSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, statSync, writeSync } from "node:fs";
+import { createSyncFilePort, type SyncFilePort } from "../../ports/sync-files.js";
 import { join } from "node:path";
 import {
   LINK_CONTRIBUTION_MAX_BYTES,
@@ -61,33 +61,31 @@ export interface LinkContributionsOptions {
   now?: () => number;
   /** @internal TEST-ONLY failure injection. */
   faults?: { beforeSeenAdd?: () => void };
+  /** The disk access (default: the real sync file port). */
+  files?: SyncFilePort;
 }
 
-function syncDir(dir: string): void {
+function syncDir(files: SyncFilePort, dir: string): void {
   try {
-    const fd = openSync(dir, "r");
-    try {
-      fsyncSync(fd);
-    } finally {
-      closeSync(fd);
-    }
+    files.syncDir(dir);
   } catch {
     /* some platforms cannot fsync a directory */
   }
 }
 
+/** The file as utf8; a missing file throws ENOENT as readFileSync did. */
+function mustRead(files: SyncFilePort, path: string): string {
+  const text = files.read(path);
+  if (text === undefined) throw new Error(`ENOENT: no such file or directory, open '${path}'`);
+  return text;
+}
+
 /** Atomic durable replace: temp, fsync, rename, fsync dir. */
-function writeDurable(file: string, data: string): void {
+function writeDurable(files: SyncFilePort, file: string, data: string): void {
   const tmp = `${file}.tmp`;
-  const fd = openSync(tmp, "w", 0o600);
-  try {
-    writeSync(fd, data);
-    fsyncSync(fd);
-  } finally {
-    closeSync(fd);
-  }
-  renameSync(tmp, file);
-  syncDir(join(file, ".."));
+  files.createFsynced(tmp, data, 0o600);
+  files.rename(tmp, file);
+  syncDir(files, join(file, ".."));
 }
 
 /** Append-only JSONL id set with bounded retention; durable (fsync) on add. Survives a torn last line. */
@@ -102,11 +100,12 @@ export class IdSet {
     private maxAgeMs: number,
     private now: () => number,
     private log: (m: string) => void,
+    private files: SyncFilePort = createSyncFilePort(),
   ) {
-    mkdirSync(join(file, ".."), { recursive: true });
+    this.files.ensureDir(join(file, ".."));
     let dirty = false;
-    try {
-      const text = readFileSync(file, "utf8");
+    const text = this.files.read(file); // a missing file is fine; any other error propagates
+    if (text !== undefined) {
       if (text.length && !text.endsWith("\n")) dirty = this.needNewline = true;
       for (const l of text.split("\n")) {
         if (!l) continue;
@@ -118,8 +117,6 @@ export class IdSet {
           dirty = true; // torn or garbage line: drop it by rewriting the file
         }
       }
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
     }
     this.compact(dirty);
   }
@@ -132,14 +129,8 @@ export class IdSet {
   add(k: string): void {
     if (this.m.has(k)) return;
     const at = this.now();
-    const fd = openSync(this.file, "a", 0o600);
-    try {
-      writeSync(fd, (this.needNewline ? "\n" : "") + JSON.stringify({ k, at }) + "\n");
-      fsyncSync(fd);
-      this.needNewline = false;
-    } finally {
-      closeSync(fd);
-    }
+    this.files.appendFsync(this.file, (this.needNewline ? "\n" : "") + JSON.stringify({ k, at }) + "\n", 0o600);
+    this.needNewline = false;
     this.m.set(k, at);
     this.lines++;
     if (this.lines > this.max * 1.25) this.compact(false);
@@ -150,7 +141,7 @@ export class IdSet {
     if (keep.length > this.max) keep = keep.slice(keep.length - this.max);
     if (!force && keep.length === this.m.size && this.lines === this.m.size) return;
     try {
-      writeDurable(this.file, keep.map(([k, at]) => JSON.stringify({ k, at })).join("\n") + (keep.length ? "\n" : ""));
+      writeDurable(this.files, this.file, keep.map(([k, at]) => JSON.stringify({ k, at })).join("\n") + (keep.length ? "\n" : ""));
       this.m = new Map(keep);
       this.lines = keep.length;
       this.needNewline = false;
@@ -177,20 +168,21 @@ export function createLinkContributions(o: LinkContributionsOptions): LinkContri
   const maxItem = o.maxItemBytes ?? LINK_CONTRIBUTION_MAX_BYTES;
   const max = o.seenMax ?? 100_000;
   const age = o.seenMaxAgeMs ?? 30 * 24 * 3600_000;
+  const files = o.files ?? createSyncFilePort();
   const dir = join(o.dataDir, "link");
-  mkdirSync(dir, { recursive: true });
-  const seen = new IdSet(join(dir, "contribution-ids.jsonl"), max, age, now, log);
-  const delivered = new IdSet(join(dir, "receipts-delivered.jsonl"), max, age, now, log);
+  files.ensureDir(dir);
+  const seen = new IdSet(join(dir, "contribution-ids.jsonl"), max, age, now, log, files);
+  const delivered = new IdSet(join(dir, "receipts-delivered.jsonl"), max, age, now, log, files);
   // High-water mark (mtime ms): receipts older than this are history and are never read again. First start = now (the previous transport already
   // delivered everything before the hub took over). It only moves forward (see scanReceipts).
   const sinceFile = join(dir, "receipts-since");
   let since: number;
   try {
-    since = Number(readFileSync(sinceFile, "utf8"));
+    since = Number(files.read(sinceFile) ?? "missing");
     if (!Number.isFinite(since)) throw new Error("bad");
   } catch {
     since = now();
-    writeDurable(sinceFile, String(since));
+    writeDurable(files, sinceFile, String(since));
   }
   const inflight = new Map<string, { host: string; at: number }>();
   const ackTimeout = o.receiptAckTimeoutMs ?? 10_000;
@@ -238,7 +230,7 @@ export function createLinkContributions(o: LinkContributionsOptions): LinkContri
   function scanReceipts(): void {
     let wolves: string[];
     try {
-      wolves = readdirSync(o.receiptsRoot, { withFileTypes: true }).filter((d) => d.isDirectory() && !/^[._]/.test(d.name)).map((d) => d.name);
+      wolves = files.listDirs(o.receiptsRoot).filter((n) => !/^[._]/.test(n));
     } catch {
       return; // no lane yet
     }
@@ -251,25 +243,25 @@ export function createLinkContributions(o: LinkContributionsOptions): LinkContri
       if (!host) continue; // retired or unknown wolf: nothing can be delivered, so it must not pin the mark either
       const laneDir = join(o.receiptsRoot, wolf);
       let dirM: number;
-      let files: string[];
+      let names: string[];
       try {
-        dirM = statSync(laneDir).mtimeMs;
+        dirM = files.statStrict(laneDir).mtimeMs;
         if (dirM <= since || cleanDir.get(wolf) === dirM) continue; // nothing new here since the last look (receipts land by rename, which bumps the dir)
-        files = readdirSync(laneDir).filter((n) => n.endsWith(".md") && !n.startsWith("."));
+        names = files.list(laneDir).filter((n) => n.endsWith(".md") && !n.startsWith("."));
       } catch {
         blockAdvance = true;
         continue;
       }
-      const present = new Set(files.map((n) => join(laneDir, n)));
+      const present = new Set(names.map((n) => join(laneDir, n)));
       for (const k of [...cache.keys()]) if (k.startsWith(laneDir + "/") && !present.has(k)) cache.delete(k); // deleted files
       let pending = false;
-      for (const name of files) {
+      for (const name of names) {
         const path = join(laneDir, name);
         let mtime = since;
         try {
-          const st = statSync(path);
+          const st = files.statStrict(path);
           mtime = st.mtimeMs;
-          if (!st.isFile() || st.mtimeMs <= since) continue; // the mark is exclusive
+          if (!st.isFile || st.mtimeMs <= since) continue; // the mark is exclusive
           if (st.size > LINK_RECEIPT_MAX_BYTES) {
             if (!oversizeLogged.has(path)) {
               oversizeLogged.add(path);
@@ -280,7 +272,7 @@ export function createLinkContributions(o: LinkContributionsOptions): LinkContri
           }
           let c = cache.get(path);
           if (!c || c.mtimeMs !== st.mtimeMs || c.size !== st.size) {
-            const content = readFileSync(path, "utf8");
+            const content = mustRead(files, path);
             c = { mtimeMs: st.mtimeMs, size: st.size, id: receiptId(wolf, name, content), content };
             cache.set(path, c);
           }
@@ -313,7 +305,7 @@ export function createLinkContributions(o: LinkContributionsOptions): LinkContri
       const next = Math.min(Number.isFinite(minPending) ? minPending - 1 : handled, handled, t - SETTLE_MS);
       if (next > since) {
         try {
-          writeDurable(sinceFile, String(next));
+          writeDurable(files, sinceFile, String(next));
           since = next;
         } catch (e) {
           log(`hubd: could not persist the receipts high-water mark: ${(e as Error).message}`);

@@ -12,7 +12,7 @@
  * cascade to every open child task, (c) the request is marked approved. The caller emits `work-request-changed`.
  * One pending request per item. No expiry.
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { createSyncFilePort, type SyncFilePort } from "../../ports/sync-files.js";
 import { dirname, join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { loadWorkState } from "@wolfpack/kb-store/client";
@@ -28,6 +28,8 @@ import { workEtag } from "./work-reads.js";
 export const approvalsFile = (dataDir: string): string => join(dataDir, "link", "work-approvals.json");
 
 export interface ApprovalDeps {
+  /** The disk access (default: the real sync file port). */
+  files?: SyncFilePort;
   /** Replaces the archive write of a graduation (a test seam to force a failure). */
   archive?: (roots: KbRoots, id: string) => void;
   roots: KbRoots;
@@ -54,19 +56,21 @@ export interface Decider {
 }
 
 export function createApprovalStore(d: ApprovalDeps) {
+  const files = d.files ?? createSyncFilePort();
   const file = approvalsFile(d.dataDir);
   const now = d.now ?? (() => new Date());
   const load = (): ApprovalRequest[] => {
-    if (!existsSync(file)) return [];
-    const parsed = JSON.parse(readFileSync(file, "utf8")) as { requests?: ApprovalRequest[] };
+    const text = files.read(file);
+    if (text === undefined) return [];
+    const parsed = JSON.parse(text) as { requests?: ApprovalRequest[] };
     // A conflict card stored in the pre-F7-3 shape is read as the current one (the file keeps the old shape until the next save).
     return (parsed.requests ?? []).map((r) => (r.kind === "conflict" && r.conflict ? { ...r, conflict: migrateConflictPayload(r.conflict, { wolf: r.requestedBy.wolf, workId: r.workId, raisedAt: r.requestedAt }) } : r));
   };
   const save = (requests: ApprovalRequest[]): void => {
-    mkdirSync(dirname(file), { recursive: true });
+    files.ensureDir(dirname(file));
     const tmp = `${file}.${randomBytes(4).toString("hex")}.tmp`;
-    writeFileSync(tmp, JSON.stringify({ requests }, null, 1), { mode: 0o600 });
-    renameSync(tmp, file);
+    files.writeWithMode(tmp, JSON.stringify({ requests }, null, 1), 0o600);
+    files.rename(tmp, file);
   };
   const itemOf = (id: string): WorkItem => {
     const item = loadWorkState(d.roots).get(id as WorkItem["id"]);

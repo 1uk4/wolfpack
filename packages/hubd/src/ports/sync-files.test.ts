@@ -192,4 +192,20 @@ describe("sync file port", () => {
     expect([f.statStrict(join(dir, "m")).isFile, f.statStrict(join(dir, "m")).size, f.statStrict(dir).isFile]).toEqual([true, 3, false]);
     expect(() => f.statStrict(join(dir, "nope"))).toThrow(/ENOENT/);
   });
+
+  it("listEntries gives each entry's own kind without following links, and lstatNs gives bigint ns stat or undefined when missing", () => {
+    const f = createSyncFilePort();
+    mkdirSync(join(dir, "d"));
+    writeFileSync(join(dir, "plain"), "abc");
+    symlinkSync(join(dir, "d"), join(dir, "ln"));
+    expect(f.listEntries(dir).sort((a, b) => a.name.localeCompare(b.name))).toEqual([
+      { name: "d", kind: "dir" },
+      { name: "ln", kind: "symlink" },
+      { name: "plain", kind: "file" },
+    ]);
+    const st = f.lstatNs(join(dir, "plain"))!;
+    expect([st.kind, st.size, typeof st.mtimeNs, typeof st.ctimeNs, typeof st.ino]).toEqual(["file", 3n, "bigint", "bigint", "bigint"]);
+    expect(f.lstatNs(join(dir, "ln"))!.kind).toBe("symlink");
+    expect(f.lstatNs(join(dir, "nope"))).toBeUndefined();
+  });
 });

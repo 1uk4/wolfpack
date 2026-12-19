@@ -126,11 +126,14 @@ describe("sync file port", () => {
     const p = createSyncFilePort();
     const seen: Array<string | null | undefined> = [];
     const close = p.watchDir(dir, (n) => seen.push(n));
-    writeFileSync(join(dir, "w"), "x");
     // fs.watch may report the name or, when the OS coalesces events under load, null; both are what sweep-progress reacts to.
     const hit = () => seen.some((n) => n === "w" || n === null || n === undefined);
+    // A write made before the OS watcher is armed is lost (macOS FSEvents under a loaded full run), so keep writing until one is seen.
     const end = Date.now() + 10_000;
-    while (!hit() && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
+    for (let i = 0; !hit() && Date.now() < end; i++) {
+      writeFileSync(join(dir, "w"), `x${i}`);
+      await new Promise((r) => setTimeout(r, 50));
+    }
     close();
     expect(hit()).toBe(true);
   });

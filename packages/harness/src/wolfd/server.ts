@@ -17,22 +17,17 @@ import { dirname, join, resolve } from "node:path";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import {
-  GraduationConfirmBodySchema,
   ERROR_HTTP_STATUS,
   toV1ErrorBody,
   PROTOCOL_VERSION,
   PROTOCOL_VERSION_HEADER,
   KeepLocalBodySchema,
   PromoteBodySchema,
-  WolfFlushObservationsBodySchema,
-  WolfGraduationBusyBodySchema,
-  WolfGraduationPromoteBodySchema,
   type ThreadSettings,
   type ThreadSettingsResponse,
   type ThreadTier,
   type ConsolidateResponse,
   type ErrorCode,
-  type GraduationResult,
   type LastPromote,
   type LastConsolidate,
   type ConsolidateStartedResponse,
@@ -44,7 +39,7 @@ import {
   type WolfSummary,
 } from "@wolfpack/protocol";
 import { matchWolfdRoute } from "./route-names.js";
-import { Router, checkProtocolVersion, readJson, sendJson } from "./router.js";
+import { Router, checkProtocolVersion, sendJson } from "./router.js";
 import type { WolfdContext } from "./wolfd-context.js";
 import { cardsRoutes } from "./routes/cards.js";
 import { messagesRoutes } from "./routes/messages.js";
@@ -53,12 +48,15 @@ import { streamsRoutes } from "./routes/streams.js";
 import { threadMetaRoutes } from "./routes/thread-meta.js";
 import { threadsRoutes } from "./routes/threads.js";
 import { memoryRoutes } from "./routes/memory.js";
+import { workRoutes } from "./routes/work.js";
+import { graduationRoutes } from "./routes/graduation.js";
+import { kbRoutes } from "./routes/kb.js";
 import { settingsRoutes } from "./routes/settings.js";
 import { wolvesRoutes } from "./routes/wolves.js";
 import {
   type EngineConversation,
 } from "@wolfpack/engine/turn";
-import { graduationActionsFor, memoryActionsFor, registerThreadRunningCheck, unregisterThreadRunningCheck, THREAD_RUNNING_MESSAGE, type MemoryActions, type ThreadRunningCheck } from "../memory/actions.js";
+import { graduationActionsFor, memoryActionsFor, registerThreadRunningCheck, unregisterThreadRunningCheck, type MemoryActions, type ThreadRunningCheck } from "../memory/actions.js";
 import { runningReasonFor } from "./graduation-busy.js";
 import type { PromotedLedger } from "./ports/memory.js";
 import { memory } from "./adapters/memory.js";
@@ -89,7 +87,6 @@ import { MEMORY_PROMPT_CONTRACTS, readOnlyCatalog, type ToolInfo } from "./promp
 import { GraduationJobs } from "./graduation-jobs.js";
 import { ActivityTap } from "./activity-tap.js";
 import type { ActivityPublisher } from "./activity-publisher.js";
-import { flushWorkObservations } from "./hub-observations.js";
 import { workspace } from "./adapters/workspace.js";
 import type { GitInfo } from "./ports/workspace.js";
 import { activeThreadsByCwd, parallelFolderNotice } from "./parallel-folder.js";
@@ -117,8 +114,7 @@ import { type SavedThread, focusFeature, claimEndOfFeature, releaseEndOfFeature,
 import { type LagMonitor } from "@wolfpack/client/node";
 import { type Workspace } from "@wolfpack/workspaces";
 import { kb } from "./adapters/kb.js";
-const { getPoolStats, InvalidCursorError, readDenTopics, readPool, readFeatureClosed, readFocus, unfocusOnGraduation, writeFocus, writeThreadAutoShip } = memory();
-const { UnknownDomainError, buildKbGraph, listDomainDirs, readKbEntry } = kb();
+const { getPoolStats, InvalidCursorError, readPool, readFeatureClosed, readFocus, unfocusOnGraduation, writeFocus, writeThreadAutoShip } = memory();
 const { baseHealth, createLagMonitor, stampedVersion } = hubPort();
 const { gitOk } = workspace();
 
@@ -482,6 +478,14 @@ export class WolfServer {
         setLastConsolidate: (v) => void (this.lastConsolidate = v),
         emit: (ev) => this.memoryBus?.emit(ev),
       },
+      kbRoots: () => this.requireKb(),
+      graduation: {
+        jobs: this.graduationJobs,
+        actions: () => (opts.den ? graduationActionsFor(opts.den) : undefined),
+        failure: (e) => this.graduationFailure(e),
+        threadRunningReason: (id) => this.threadRunningReason(id),
+        promoteOnce: (id) => this.promoteOnce(id),
+      },
       streams: { activity: (req, res, url) => this.activityStream(req, res, url), memory: (req, res) => this.memoryStream(req, res) },
       ws: {
         api: () => this.workspaceApi(),
@@ -528,7 +532,7 @@ export class WolfServer {
       },
     };
     const router = new Router({
-      defs: [...settingsRoutes(), ...wolvesRoutes(), ...cardsRoutes(), ...threadsRoutes(), ...threadMetaRoutes(), ...messagesRoutes(), ...streamsRoutes(), ...workspaceRoutes(), ...memoryRoutes()],
+      defs: [...settingsRoutes(), ...wolvesRoutes(), ...cardsRoutes(), ...threadsRoutes(), ...threadMetaRoutes(), ...messagesRoutes(), ...streamsRoutes(), ...workspaceRoutes(), ...memoryRoutes(), ...workRoutes(), ...graduationRoutes(), ...kbRoutes()],
       svc: routerSvc,
       checkWolf: (name) => this.checkWolf(name),
       health: () => ({ ...baseHealth("wolfd", (this.lag ??= createLagMonitor()), WOLFD_VERSION), wolf: this.name, postStartRejections: postStartRejectionCount(), ...(this.activityTap ? { threads: this.presenceThreads(this.activityTap) } : {}) }),
@@ -1438,152 +1442,6 @@ export class WolfServer {
 
     const { params } = m;
     switch (m.name) {
-      case "listWork": {
-        this.checkWolf(params.name);
-        const domain = url.searchParams.get("domain");
-        if (!domain) throw new HttpError("invalid_request", "domain is required");
-        const flag = url.searchParams.get("graduated");
-        if (flag !== null && flag !== "true" && flag !== "false") throw new HttpError("invalid_request", "graduated must be true or false");
-        const r = await memory().readWorkList(domain, flag === "true", this.opts.work ?? {});
-        if (r.kind === "unconfigured") throw new HttpError("memory_unavailable", "no Work API configured on this wolf (WORK_ENDPOINT / WORK_TOKEN)");
-        if (r.kind === "error") throw new HttpError("engine_error", `work API: ${r.message}`);
-        return this.json(res, 200, { items: r.items });
-      }
-      case "getWorkRecord": {
-        this.checkWolf(params.name);
-        if (!memory().isWorkId(params.id)) throw new HttpError("invalid_request", "malformed work item id");
-        const r = await memory().readWorkRecord(params.id, this.opts.work ?? {});
-        if (r.kind === "unconfigured") throw new HttpError("memory_unavailable", "no Work API configured on this wolf (WORK_ENDPOINT / WORK_TOKEN)");
-        if (r.kind === "not_found") throw new HttpError("not_found", `work item ${params.id}`);
-        if (r.kind === "error") throw new HttpError("engine_error", `work API: ${r.message}`);
-        return this.json(res, 200, r.value);
-      }
-      case "previewGraduation": {
-        const actions = this.graduationFor(params);
-        const job = this.graduationJobs.start(
-          params.name,
-          params.id,
-          "preview",
-          async () => ({ kind: "preview", preview: await actions.preview(params.id) }),
-          (e) => this.graduationFailure(e),
-        );
-        return this.json(res, 200, job);
-      }
-      case "confirmGraduation": {
-        const parsed = GraduationConfirmBodySchema.safeParse(await readJson(req));
-        const actions = this.graduationFor(params, () => {
-          if (!parsed.success) throw new HttpError("invalid_request", "body must be {token}");
-        });
-        if (!parsed.success) throw new HttpError("invalid_request", "body must be {token}");
-        const token = parsed.data.token;
-        const job = this.graduationJobs.start(
-          params.name,
-          params.id,
-          "confirm",
-          async () => {
-            const done = await actions.confirm(params.id, token);
-            // Filed, not graduated: the hub graduates on the owner's approval, and onApprovedRequest closes the feature threads then.
-            const result: GraduationResult = {
-              graduated: false,
-              requestId: done.requestId,
-              status: done.status,
-              entries: done.entries,
-              archived: done.archived,
-              lateFolded: done.lateFolded,
-              unbound: done.unbound,
-              closedThreads: [],
-            };
-            return { kind: "confirm", result };
-          },
-          (e) => this.graduationFailure(e),
-        );
-        return this.json(res, 200, job);
-      }
-      case "graduationStatus": {
-        const actions = this.graduationFor(params);
-        // A preview that could be approved is only shown while the feature thread is idle: a stale tab cannot approve a running feature.
-        const reply = (body: { state: string; [k: string]: unknown }) => {
-          const busy = body.state === "preview_ready" ? this.threadRunningReason(params.id) : undefined;
-          if (busy) throw new HttpError("thread_running", `${THREAD_RUNNING_MESSAGE}: ${busy}`);
-          return this.json(res, 200, body);
-        };
-        const known = this.graduationJobs.get(params.name, params.id);
-        // A confirm that failed for another reason than a stale token left the preview valid: it is ready to confirm again.
-        const retryable = known?.state === "error" && known.kind === "confirm" && known.code !== "preview_stale";
-        if (known && !retryable) return reply(known);
-        // No job in memory (wolfd restarted), or a failed confirm: a preview whose token file is still fresh is ready to confirm.
-        const preview = await actions.pendingPreview(params.id).catch(() => undefined);
-        if (!preview && known) return reply(known);
-        if (preview && known?.state === "error") return reply({ state: "preview_ready", preview, lastError: { kind: known.kind, code: known.code, message: known.message } });
-        return reply(preview ? { state: "preview_ready", preview } : { state: "none" });
-      }
-      case "graduationObservations": {
-        const actions = this.graduationFor(params);
-        try {
-          return this.json(res, 200, await actions.observations(params.id));
-        } catch (e) {
-          const f = this.graduationFailure(e);
-          throw new HttpError(f.code, f.message);
-        }
-      }
-      case "getKbGraph": {
-        this.checkWolf(params.name);
-        const roots = this.requireKb();
-        const flag = (k: string): boolean => {
-          const v = url.searchParams.get(k);
-          if (v === null || v === "false") return false;
-          if (v === "true") return true;
-          throw new HttpError("invalid_request", `${k} must be true or false`);
-        };
-        const domain = url.searchParams.get("domain") ?? undefined;
-        // The den layer is this wolf's own den only, never another wolf's; with no den it reports itself off.
-        const denTopics = flag("denTopics") && this.opts.den !== undefined;
-        const den = denTopics && this.opts.den ? { wolf: this.name, topics: readDenTopics(this.opts.den) } : undefined;
-        // Work items come from the Work API; unreachable or unconfigured, the builder falls back to the KB work files.
-        // Scoped to the requested domain, or one read per domain the graph covers (never the whole list).
-        const work = await memory().fetchWorkSources(this.opts.work?.endpoint || process.env.WORK_ENDPOINT, this.opts.work?.token || process.env.WORK_TOKEN, domain ? [domain] : listDomainDirs(roots.kbBase));
-        try {
-          return this.json(res, 200, buildKbGraph(roots, { domain, archivedWork: flag("archivedWork"), denTopics, den, work }));
-        } catch (e) {
-          if (e instanceof UnknownDomainError) throw new HttpError("not_found", `domain ${e.domain}`);
-          throw e;
-        }
-      }
-      case "getKbEntry": {
-        this.checkWolf(params.name);
-        const roots = this.requireKb();
-        if (!/^[A-Za-z0-9][A-Za-z0-9._~-]{0,127}$/.test(params.id)) throw new HttpError("invalid_request", "malformed entry id");
-        const entry = readKbEntry(roots, params.id);
-        if (!entry) throw new HttpError("not_found", `entry ${params.id}`);
-        return this.json(res, 200, entry);
-      }
-      case "flushWorkObservations": {
-        // F7-8: workerd's observations.flush command lands here. Pushes this item's pooled tagged observations to the hub.
-        this.checkWolf(params.name);
-        const fb = WolfFlushObservationsBodySchema.safeParse(await readJson(req));
-        if (!fb.success) throw new HttpError("invalid_request", "body must be {workId}");
-        if (!this.opts.den || !this.opts.hubEvents) throw new HttpError("memory_unavailable", "this wolf has no den or hub to push observations to");
-        const pushed = await flushWorkObservations({ den: this.opts.den, workId: fb.data.workId, wolf: params.name, target: this.opts.hubEvents }).catch((e: unknown) => {
-          console.error(`[wolfd] observation flush failed: ${firstLine(e)}`);
-          throw new HttpError("memory_unavailable", "the hub did not take the observations");
-        });
-        return this.json(res, 200, pushed);
-      }
-      case "graduationBusy": {
-        // F7-9: workerd's graduation.busy command lands here. The hub refuses a graduation preview while the assignee's feature thread runs.
-        this.checkWolf(params.name);
-        const bb = WolfGraduationBusyBodySchema.safeParse(await readJson(req));
-        if (!bb.success) throw new HttpError("invalid_request", "body must be {workId}");
-        const reason = this.threadRunningReason(bb.data.workId);
-        return this.json(res, 200, { busy: reason !== undefined, ...(reason ? { reason } : {}) });
-      }
-      case "graduationPromote": {
-        // F9d: workerd's graduation.promote command lands here: the item graduated while this machine was away. Once per item (the live event shares the ledger).
-        this.checkWolf(params.name);
-        const pb = WolfGraduationPromoteBodySchema.safeParse(await readJson(req));
-        if (!pb.success) throw new HttpError("invalid_request", "body must be {workId}");
-        return this.json(res, 200, { status: await this.promoteOnce(pb.data.workId) });
-      }
       case "submit":
       case "uploadAttachment":
       case "getAttachment":
@@ -1659,6 +1517,17 @@ export class WolfServer {
       case "getMemoryTree":
       case "getMemoryNodeObservations":
       case "promoteMemory":
+      case "listWork":
+      case "getWorkRecord":
+      case "previewGraduation":
+      case "confirmGraduation":
+      case "graduationStatus":
+      case "graduationObservations":
+      case "getKbGraph":
+      case "getKbEntry":
+      case "flushWorkObservations":
+      case "graduationBusy":
+      case "graduationPromote":
         throw new Error(`${m.name} is served by the router`); // migrated: a RouteDef answers it before this switch
       default: {
         const unserved: never = m.name; // every WOLFD_ROUTE_NAMES row has a case (typecheck), and every case a row
@@ -1853,6 +1722,3 @@ export class WolfServer {
   }
 }
 
-function firstLine(e: unknown): string {
-  return (e instanceof Error ? e.message : String(e)).split("\n")[0].slice(0, 200);
-}

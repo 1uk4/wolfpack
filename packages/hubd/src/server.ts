@@ -60,7 +60,6 @@ import { createEmbeddingCache, curatedTopics, matchKb, ollamaFromEnv, receiptsPa
 import { contributeRefusal, type RegistryWolf } from "./contribute-role.js";
 import { ContributionError, readJsonObject, storeContribution } from "./contributions.js";
 import {
-  NOT_ASSIGNEE,
   createWorkWriter,
   graduateItem,
   sweepProbeFiles,
@@ -70,7 +69,7 @@ import {
 import { OWNER, actorOf, createTokenStore, parsedScopeOf, type AuthIdentity } from "./auth.js";
 import { requireRouteScope } from "./scope-policy.js";
 import { loadOrCreateSigningKey } from "./signing-key.js";
-import { CLIENT_HEADER, checkVersionGate, LINK_RELAY_MAX_BODY, REPLAY_HEADER, PostWorkObservationsBodySchema, type ThreadRelaySettings, type ConflictPayload, type FlushWarning, type FlushWorkObservationsResponse } from "@wolfpack/protocol";
+import { CLIENT_HEADER, checkVersionGate, LINK_RELAY_MAX_BODY, REPLAY_HEADER, type ThreadRelaySettings, type ConflictPayload, type FlushWarning, type FlushWorkObservationsResponse } from "@wolfpack/protocol";
 import { createWorkObservationStore } from "./work-observations.js";
 import { createGraduationJobs, graduationEngine } from "./graduation-job.js";
 import { WORK_ID } from "@wolfpack/work";
@@ -106,6 +105,7 @@ import { createGraphCache, graphKbEntries, loadGraphWorkItems, DEFAULT_GRAPH_MAX
 import { UnknownDomainError, buildKbGraph, type KbWorkSource, listDomainDirs, readKbEntry } from "@wolfpack/kb/graph";
 import { createRegistry, handOffWolfWork, type RegistrySeed } from "./registry.js";
 import { createHubWorkRoutes } from "./server/routes/work.js";
+import { createHubWorkObservationsRoutes } from "./server/routes/work-observations.js";
 import { createPackRoutes } from "./pack-routes.js";
 import { createLiveState } from "./live-state.js";
 import { createLinkContributions, type LinkContributions } from "./link-contributions.js";
@@ -1043,6 +1043,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     router.register(createHubEventsRoutes());
     router.register(createHubWorkspacesRoutes());
     router.register(createHubWorkRoutes());
+    router.register(createHubWorkObservationsRoutes());
     router.fallback(legacySwitch);
 
     async function dispatch(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -1210,30 +1211,6 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           if (!identity) throw new HubError("unauthenticated", "missing or invalid bearer token");
           if (body.workspace) requireKbDomain(identity, body.workspace);
           return send(res, 200, await searchKb(roots, body, opts.ollama ?? ollamaFromEnv(), readableDomains(identity), kbMatchCache));
-        }
-        case "hubPostWorkObservations":
-        case "hubGetWorkObservations":
-        case "hubFlushWorkObservations": {
-          if (!WORK_ID.test(params.id)) throw new HubError("invalid_request", "malformed work item id");
-          const item = loadWorkState(roots).get(params.id as never) as { assignee?: string } | undefined;
-          if (!item) throw new HubError("not_found", `no work item ${params.id}`);
-          if (m.name === "hubFlushWorkObservations") {
-            ownerCaller(identity);
-            return send(res, 200, await flushObservations(params.id));
-          }
-          if (m.name === "hubGetWorkObservations") return send(res, 200, await workObservations.read(params.id));
-          // Post: the assignee wolf (its own token), or the operator. A wolf that is not the assignee is refused.
-          const tokenActor = writeActor(req);
-          const actor = wolfActorFor(tokenActor, url.searchParams.get("wolf") ?? undefined); // the wolf is named in the query: the body is the observations
-          if (identity?.kind === "worker" || actor.kind === "wolf") {
-            // Explicit worker gate (the /v1/work PATCH and Record handlers have none): the role on the item's workspace, then the assignee.
-            requireRole(actor.id, String((item as { domain?: string }).domain ?? ""), "write-items", "push observations");
-            if (item.assignee !== actor.id) throw new HubError("forbidden", `${params.id} is assigned to another wolf`, { code: NOT_ASSIGNEE });
-          }
-          const body = parseBody(PostWorkObservationsBodySchema, await readBody(req));
-          const untagged = body.observations.filter((o) => o.work !== params.id).map((o) => o.id);
-          if (untagged.length) throw new HubError("invalid_request", `observations must be tagged with ${params.id}`, { code: "untagged_observation", ids: untagged.slice(0, 20).join(",") });
-          return send(res, 200, await workObservations.add(params.id, body.observations, body.pending));
         }
         case "hubKbCommit": {
           const actor = writeActor(req); // `system` cannot be asserted, so over HTTP this is the operator; a wolf is 403 below

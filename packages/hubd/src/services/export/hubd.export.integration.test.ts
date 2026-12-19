@@ -14,7 +14,7 @@ import { hubRoots } from "../../ports/layout.js";
 import { createHubServer, type HubServer } from "../../server.js";
 import { exportHub, importHub, type ExportManifest } from "./export.js";
 import { readTar, writeTar, type TarEntry } from "../../adapters/tar.js";
-import { main, parseArgs } from "../../cli.js";
+import { main, parseArgs } from "../../cli/cli.js";
 import { kbJournalFile } from "../kb/kb-commits.js";
 import { seedFixture } from "../../testing/fixture.js";
 import { OP, seedTokens, workerHeaders } from "../../testing/tokens.js";
@@ -350,7 +350,7 @@ describe("hubd export / import hardening", () => {
     const s = await seed();
     const out = join(mk(), "cli.tar");
     exportHub({ dataDir: s.dir, out });
-    const cli = fileURLToPath(new URL("../../../dist/cli.d.js", import.meta.url));
+    const cli = fileURLToPath(new URL("../../../dist/cli/cli.js", import.meta.url));
     const run = (...a: string[]) => spawnSync(process.execPath, [cli, ...a], { encoding: "utf8", env: { PATH: process.env.PATH } });
     const target = join(mk(), "t");
     const ok = run("import", "--data-dir", target, "--in", out);

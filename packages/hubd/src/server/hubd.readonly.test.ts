@@ -12,7 +12,7 @@ import { packSeeder } from "../testing/pack-seed.js";
 import { DEFAULT_WORKSPACE_SHAPE } from "@wolfpack/protocol";
 import { hubRoots } from "../ports/layout.js";
 import { cleanOrphans, overLimit } from "../services/work/work-orphans.js";
-import { main } from "../cli.js";
+import { main } from "../cli/cli.js";
 import { holdItem, deleteItem, mapWorkError, probeWorkStore, setWorkStoreProbe, sweepProbeFiles } from "../services/work/work-writes.js";
 import { appendWorkLedger, createWork } from "@wolfpack/kb/client";
 import { loadWorkState } from "@wolfpack/kb/client";

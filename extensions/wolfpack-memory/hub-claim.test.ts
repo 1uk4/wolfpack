@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createWork } from "@wolfpack/kb-store/client";
 import { createHubServer, type HubServer } from "../../packages/hubd/src/server.js";
-import { hubRoots } from "../../packages/hubd/src/layout.js";
+import { hubRoots } from "../../packages/hubd/src/ports/layout.js";
 import { FIXTURE_DOMAIN, seedFixture } from "../../packages/hubd/src/testing/fixture.js";
 import { OP, seedTokens, workerTokenFor } from "../../packages/hubd/src/testing/tokens.js";
 import { packSeeder } from "../../packages/hubd/src/testing/pack-seed.js";

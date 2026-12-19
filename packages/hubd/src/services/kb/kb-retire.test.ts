@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readLedger, readSections, sectionsFile, writeSections } from "@wolfpack/kb/librarian";
 import { createTokenStore } from "../auth/auth.js";
-import { parseArgs } from "../../cli.js";
+import { parseArgs } from "../../cli/cli.js";
 import { acquireKbWriterLock, kbLockFile } from "./kb-commits.js";
 import { kbRetire, KbRetirePartialError } from "./kb-retire.js";
 import { hubRoots } from "../../ports/layout.js";

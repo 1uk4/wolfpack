@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { hubdPort } from "@wolfpack/client/node";
-import { createTokenStore } from "./services/auth/auth.js";
+import { createTokenStore } from "../services/auth/auth.js";
 
 export interface RebuildCliArgs {
   sub: "preview" | "apply" | "restore" | "list";

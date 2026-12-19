@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { seedFixture, FIXTURE_DOMAIN } from "../../testing/fixture.js";
-import { main, parseArgs } from "../../cli.js";
+import { main, parseArgs } from "../../cli/cli.js";
 import { normalizeConsoleUrl, pairPageHtml } from "./pair-page.js";
 import { createTokenStore } from "../../services/auth/auth.js";
 import { createHubServer, type HubServer } from "../../server.js";

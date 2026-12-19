@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { seedFixture, FIXTURE_DOMAIN } from "../../testing/fixture.js";
-import { main, parseArgs } from "../../cli.js";
+import { main, parseArgs } from "../../cli/cli.js";
 import { createTokenStore, PAIRING_TTL_MS, tryBreakStaleLock } from "./auth.js";
 import { createHubServer, type HubServer } from "../../server.js";
 import { loadOrCreateSigningKey, signingKeyFile } from "../../adapters/signing-key.js";

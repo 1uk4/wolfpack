@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Smoke the static console payload (work-wolfpack-HGo7YBr). Usage: smoke-console-release.sh <export dir>
 # 1. static: index.html is html and the bundle carries the #/pair route. 2. served: a hubd on a free loopback port with temp data and
-# HUBD_STATIC_DIR=<dir> answers GET / with 200 html. Step 2 runs when hubd is built (HUBD_SMOKE_CLI overrides packages/hubd/dist/cli.js).
+# HUBD_STATIC_DIR=<dir> answers GET / with 200 html. Step 2 runs when hubd is built (HUBD_SMOKE_CLI overrides packages/hubd/dist/cli/cli.js).
 set -euo pipefail
 DIR=${1:?export dir}
 [ -f "$DIR/index.html" ] || { echo "console smoke: no $DIR/index.html" >&2; exit 1; }
 grep -qi '<html' "$DIR/index.html" || { echo "console smoke: index.html is not html" >&2; exit 1; }
 grep -rlF '/pair' "$DIR/_next" >/dev/null 2>&1 || { echo "console smoke: no #/pair route in the bundle" >&2; exit 1; }
-CLI=${HUBD_SMOKE_CLI:-"$(cd "$(dirname "$0")/.." && pwd)/packages/hubd/dist/cli.js"}
+CLI=${HUBD_SMOKE_CLI:-"$(cd "$(dirname "$0")/.." && pwd)/packages/hubd/dist/cli/cli.js"}
 if [ ! -f "$CLI" ]; then echo "console smoke OK (static checks; hubd not built, served check skipped)"; exit 0; fi
 PORT=$(node -e 'const s=require("net").createServer().listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})')
 WORK=$(mktemp -d)

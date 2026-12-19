@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FIXTURE_DOMAIN, seedFixture } from "../../testing/fixture.js";
 
-const cli = fileURLToPath(new URL("../../../dist/cli.d.js", import.meta.url));
+const cli = fileURLToPath(new URL("../../../dist/cli/cli.js", import.meta.url));
 let dir = "";
 let child: ChildProcess;
 let proxy: Server;

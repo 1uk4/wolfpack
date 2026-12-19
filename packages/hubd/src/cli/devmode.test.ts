@@ -4,13 +4,13 @@ import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { isLoopback, main, parseArgs } from "./cli.js";
 
-import { createHubServer } from "./server.js";
+import { createHubServer } from "../server.js";
 import {
   assertNotLiveMirror, assertSafeDevDataDir, buildPullArgs, sshCommand, defaultDevDataDir, DEV_MARKER, snapshotState, REMOTE_KB_DOMAINS, REMOTE_LEDGER, resolveHost, SNAPSHOT_MANIFEST, takeSnapshot,
   type PullRunner, type RemoteHost,
 } from "./snapshot.js";
-import { FIXTURE_DOMAIN, seedFixture } from "./testing/fixture.js";
-import { OP, seedTokens } from "./testing/tokens.js";
+import { FIXTURE_DOMAIN, seedFixture } from "../testing/fixture.js";
+import { OP, seedTokens } from "../testing/tokens.js";
 
 const tmp: string[] = [];
 const mk = (p: string) => {

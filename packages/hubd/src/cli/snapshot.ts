@@ -6,14 +6,14 @@
  * flags that mutate the source (`--delete*`, `--remove-source-files`, `--*-from`-style tricks). Writes made to the served hub
  * stay in the local copy and are never sent back. The transport (`PullRunner`) is injectable so tests never touch a network.
  */
-import { sha256 } from "./ports/archive.js";
+import { sha256 } from "../ports/archive.js";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { packStateDir, wolvesRoot } from "@wolfpack/client/node";
 import { dirname, join, resolve, sep } from "node:path";
 import { parse as parseYaml } from "yaml";
-import { hubRoots } from "./ports/layout.js";
+import { hubRoots } from "../ports/layout.js";
 
 export const SNAPSHOT_MANIFEST = "snapshot-manifest.json";
 export const DEV_MARKER = "DEV-SNAPSHOT";

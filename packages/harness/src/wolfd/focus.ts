@@ -11,7 +11,7 @@
 import { roleOfWorkKind } from "@wolfpack/kb-core";
 import { readFocus, writeFocus, type Focus } from "@wolfpack/memory";
 import { HttpError } from "./http-error.js";
-import { fetchWorkItem, isWorkId } from "./memory-read.js";
+import { memory } from "./adapters/memory.js";
 
 /** Items a thread can focus directly (a feature is a workspace: only a feature thread may focus its own). */
 const FOCUSABLE = ["task", "issue", "spike"];
@@ -36,8 +36,8 @@ export async function focusThread(i: FocusInput): Promise<{ focus: Focus; previo
     writeFocus(i.den, i.threadId, focus);
     return { focus, ...(previous ? { previous } : {}) };
   }
-  if (!isWorkId(i.itemId)) throw new HttpError("invalid_request", "malformed work item id");
-  const r = await fetchWorkItem(i.itemId, i.work);
+  if (!memory().isWorkId(i.itemId)) throw new HttpError("invalid_request", "malformed work item id");
+  const r = await memory().fetchWorkItem(i.itemId, i.work);
   if (r.kind === "unconfigured") throw new HttpError("memory_unavailable", "this wolf has no Work API configured");
   if (r.kind === "not_found") throw new HttpError("not_found", `work item ${i.itemId}`);
   if (r.kind === "error") throw new HttpError("engine_error", r.message);
@@ -52,7 +52,7 @@ export async function focusThread(i: FocusInput): Promise<{ focus: Focus; previo
   // The Record lives on the parent when that is a real feature (not the Inbox container).
   let featureId: string | undefined = own ? i.itemId : undefined;
   if (!own && item.partOf) {
-    const parent = await fetchWorkItem(item.partOf, i.work);
+    const parent = await memory().fetchWorkItem(item.partOf, i.work);
     if (parent.kind === "ok" && roleOfWorkKind(String(parent.item.kind)) === "deliverable" && !parent.item.container) featureId = parent.item.id;
   }
   const focus: Focus = { workspace, itemId: i.itemId, since, ...(featureId ? { featureId } : {}) };

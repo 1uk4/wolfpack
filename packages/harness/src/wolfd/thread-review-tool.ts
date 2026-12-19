@@ -7,7 +7,7 @@
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import type { Extension } from "@earendil-works/pi-durable";
 import { Type, defineExtension, defineTool, type ToolResult } from "@wolfpack/engine/extension";
-import { isWorkId, readWorkRecord } from "./memory-read.js";
+import { memory } from "./adapters/memory.js";
 
 /** What wolfd knows of one feature thread. */
 export interface ThreadReviewFacts {
@@ -90,7 +90,7 @@ export async function reviewDigest(
   bridge: ThreadReviewBridge,
   work: { endpoint?: string; token?: string },
 ): Promise<{ text: string; isError?: true }> {
-  if (!isWorkId(workId) || !/^work-[A-Za-z0-9]+-[A-Za-z0-9]+$/.test(workId)) return { text: `thread_review: "${workId}" is not a work item id (work-<domain>-<id>).`, isError: true };
+  if (!memory().isWorkId(workId) || !/^work-[A-Za-z0-9]+-[A-Za-z0-9]+$/.test(workId)) return { text: `thread_review: "${workId}" is not a work item id (work-<domain>-<id>).`, isError: true };
   let answer: ThreadReviewAnswer;
   let threadProblem: string | undefined;
   try {
@@ -100,7 +100,7 @@ export async function reviewDigest(
   }
   if (answer && "refusal" in answer) return { text: `thread_review: ${answer.refusal}`, isError: true };
   const facts = answer;
-  const rec = await readWorkRecord(workId, work);
+  const rec = await memory().readWorkRecord(workId, work);
   if (rec.kind === "ok" && rec.value.kind !== "feature") return { text: `thread_review: ${workId} is a ${rec.value.kind || "work item"}, not a feature; only features have a feature thread.`, isError: true };
   if (rec.kind !== "ok" && !facts) {
     const why = rec.kind === "not_found" ? "does not exist" : `could not be read (${rec.kind === "error" ? rec.message : "Work API not configured"})`;

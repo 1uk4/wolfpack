@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { writeFocus } from "@wolfpack/memory";
 import { DEFAULT_THREAD_SETTINGS, ThreadModelRefSchema, ThreadSettingsSchema, ThreadColorSchema, type ThreadSettings } from "@wolfpack/protocol";
 import type { Workspace } from "@wolfpack/workspaces";
-import { fetchWorkItem } from "./memory-read.js";
+import { memory } from "./adapters/memory.js";
 import { HttpError } from "./http-error.js";
 
 export type ThreadModelRef = { provider: string; id: string };
@@ -240,7 +240,7 @@ export function unfocusThread(den: string, threadId: string): void {
 
 /** The feature's title and domain: from the Work API when configured, else from the id (`work-<domain>-<hash>`). */
 export async function featureInfo(workItemId: string, work: { endpoint?: string; token?: string }): Promise<{ title: string; domain: string }> {
-  const r = await fetchWorkItem(workItemId, work);
+  const r = await memory().fetchWorkItem(workItemId, work);
   const fromId = /^work-([^-]+)-/.exec(workItemId)?.[1] ?? "";
   if (r.kind === "ok") {
     // A thread is only for a feature; an item the API says is something else is refused (an unreadable or unconfigured API stays open).

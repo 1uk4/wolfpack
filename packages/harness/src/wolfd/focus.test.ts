@@ -135,4 +135,31 @@ describe("thread focus", () => {
     expect(mine[1]!.data).toMatchObject({ threadId: t.id, focus: null, previousItemId: "work-wolfpack-task0001" });
     expect(mine[2]!.data).toMatchObject({ threadId: t.id, reason: expect.any(String) });
   });
+
+  it("answers PUT and DELETE with the focus view, and DELETE on an unfocused thread changes and announces nothing", async () => {
+    const { url } = await boot();
+    const t = await feature(url, "work-wolfpack-feat0001");
+    const ac = new AbortController();
+    const stream = await fetch(`${url}/v1/wolves/w/activity`, { signal: ac.signal });
+    const reader = stream.body!.getReader();
+    const dec = new TextDecoder();
+    let text = "";
+    const until = async (needle: string) => {
+      while (!text.includes(needle)) { const r = await reader.read(); if (r.done) throw new Error("stream ended: " + text); text += dec.decode(r.value); }
+    };
+    await until("connected");
+    const del = () => fetch(`${url}/v1/threads/${encodeURIComponent(t.id)}/focus`, { method: "DELETE" });
+    const put = await bind(url, t.id, "work-wolfpack-task0001");
+    expect([put.status, await put.json()]).toEqual([200, { workspace: "wolfpack", itemId: "work-wolfpack-task0001" }]);
+    const first = await del();
+    expect([first.status, await first.json()]).toEqual([200, { workspace: null, itemId: null }]);
+    const second = await del();
+    expect([second.status, await second.json()]).toEqual([200, { workspace: null, itemId: null }]);
+    await fetch(`${url}/v1/threads/${encodeURIComponent(t.id)}`, { method: "PATCH", body: JSON.stringify({ closed: true }) });
+    await until("thread.closed");
+    ac.abort();
+    const events = text.split("\n").filter((l) => l.startsWith("data: ")).map((l) => JSON.parse(l.slice(6)) as { type: string });
+    // PUT and the first DELETE each announce once; the second DELETE announces nothing.
+    expect(events.filter((e) => e.type === "thread.focus-changed")).toHaveLength(2);
+  });
 });

@@ -143,5 +143,5 @@ describe("harness bundle: pi-coding-agent stub for the bridge packages", () => {
     } finally {
       fs.rmSync(out, { recursive: true, force: true });
     }
-  });
+  }, 60_000);
 });

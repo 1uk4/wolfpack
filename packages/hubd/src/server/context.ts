@@ -1,3 +1,4 @@
+import type { IncomingMessage } from "node:http";
 import type { TokenStore } from "../auth.js";
 import type { AuthLimits } from "./auth-limits.js";
 import type { Gates } from "./gates.js";
@@ -14,7 +15,7 @@ export interface HubCtx {
   readonly authLimits: AuthLimits;
   /** The normalised console URL for the pair page, when configured. */
   readonly consoleUrl: string | undefined;
-  readonly readBody: (req: import("node:http").IncomingMessage) => Promise<unknown>;
+  readonly readBody: (req: IncomingMessage) => Promise<unknown>;
   /** The hub clock (`opts.now`), read per call. */
   readonly now: () => number;
 }

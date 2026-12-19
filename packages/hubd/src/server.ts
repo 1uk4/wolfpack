@@ -11,14 +11,11 @@ export { WORK_BODY_LIMIT } from "./server/http.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { normalizeConsoleUrl, pairPageHtml } from "./pair-page.js";
-import { INSTALL_SCRIPT } from "./install-script.js";
+import { normalizeConsoleUrl } from "./pair-page.js";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import {
   CreateWorkRequestSchema,
-  PairRequestSchema,
-  MintPairingCodeRequestSchema,
   PatchWorkBatchSchema,
   SinglePatchWorkOpSchema,
   BatchPatchRequestSchema,
@@ -42,18 +39,17 @@ import {
   PROTOCOL_VERSION_HEADER,
   type Actor,
   type EventActor,
-  type ErrorCode,
 } from "@wolfpack/protocol";
-import { isSafeSegment, type KbRoots } from "@wolfpack/kb/shared";
+import { type KbRoots } from "@wolfpack/kb/shared";
 import { acquireWorkWriterLock, type WriterLock } from "@wolfpack/engine";
 import { HubError, requestForbidden, v1Error } from "./errors.js";
 import { createRouter, type RouteArgs } from "./server/router.js";
 import type { HubCtx } from "./server/context.js";
 import { createAuthLimits } from "./server/auth-limits.js";
 import { createAuthRoutes } from "./server/routes/auth.js";
-import { callerIsOwner, createGates } from "./server/gates.js";
-import { LEGACY_REFUSED, SYSTEM_ACTOR, TOKEN_ACTOR, TOKEN_INFO, assertedActor, readActor, writeActor } from "./server/actor.js";
-import { USAGE_BODY_LIMIT, V1_BY_KEY, WORK_BODY_LIMIT, checkV1Body, parseBody, readJson, send, sendResult, sendWork, stamped } from "./server/http.js";
+import { createGates } from "./server/gates.js";
+import { LEGACY_REFUSED, TOKEN_ACTOR, TOKEN_INFO, assertedActor, readActor, writeActor } from "./server/actor.js";
+import { USAGE_BODY_LIMIT, V1_BY_KEY, WORK_BODY_LIMIT, checkV1Body, parseBody, readJson, send, sendResult, sendWork } from "./server/http.js";
 import { createKbActivity, type KbActivity } from "./kb-activity.js";
 import { DEFAULT_SOCKET_MODE, listenOnSocket, removeSocket, type SocketIdentity } from "./socket.js";
 import { contributionsRoot, hubRoots } from "./layout.js";
@@ -79,12 +75,11 @@ import {
   graduateItem,
   isOwnerOnlyOp,
   normalisePatch,
-  parseWolfId,
   sweepProbeFiles,
   type WorkAppendedListener,
   setRecordLimitsProvider,
 } from "./work-writes.js";
-import { OWNER, actorOf, createTokenStore, parsedScopeOf, scopeOfRecord, type AuthIdentity } from "./auth.js";
+import { OWNER, actorOf, createTokenStore, parsedScopeOf, type AuthIdentity } from "./auth.js";
 import { requireRouteScope } from "./scope-policy.js";
 import { loadOrCreateSigningKey } from "./signing-key.js";
 import { CLIENT_HEADER, checkVersionGate, LINK_RELAY_MAX_BODY, REPLAY_HEADER, PostWorkObservationsBodySchema, type ThreadRelaySettings, type ConflictPayload, type FlushWarning, type FlushWorkObservationsResponse } from "@wolfpack/protocol";
@@ -97,7 +92,7 @@ import { GraduationConfirmBodySchema, GraduationPreviewBodySchema, type Graduati
 import { fileStaleWrite, type ConflictCtx } from "./work-conflict.js";
 import { gateAssignee, gateRole } from "./work-write-gate.js";
 import { deleteDoc, getDoc, listDocRevisions, listDocs, putDoc } from "./workspace-docs.js";
-import { IssueTokenRequestSchema, WorkspaceDocDeleteQuerySchema, WorkspaceDocPutBodySchema, WorkspaceCreateBodySchema, WorkspaceUpdateBodySchema, parseTokenScope, type ParsedTokenScope } from "@wolfpack/protocol";
+import { WorkspaceDocDeleteQuerySchema, WorkspaceDocPutBodySchema, WorkspaceCreateBodySchema, WorkspaceUpdateBodySchema, parseTokenScope, type ParsedTokenScope } from "@wolfpack/protocol";
 import { EventEmitter } from "node:events";
 import { createEventBus } from "./events.js";
 import { createPresenceEvents } from "./presence-events.js";
@@ -128,7 +123,7 @@ import { createLiveState } from "./live-state.js";
 import { createLinkContributions, type LinkContributions } from "./link-contributions.js";
 import { createLink, type Link, type LinkTimers } from "./link.js";
 import { createApprovalStore } from "./work-approvals.js";
-import { OWNER_ASSIGNEE, roleCan, DEFAULT_WORKSPACE_SHAPE, type ApprovalRequest, type WorkspacePermission } from "@wolfpack/protocol";
+import { OWNER_ASSIGNEE, roleCan, DEFAULT_WORKSPACE_SHAPE, type ApprovalRequest } from "@wolfpack/protocol";
 import { readWorkspaceShape, recordLimitsOf, shapeOfSync, storedAdapterKindSync } from "./workspace-shapes.js";
 import { ActivityHistoryQuerySchema, CreateApprovalRequestBodySchema, DecideRequestsBodySchema, DirectGraduateBodySchema, EventsQuerySchema, UsageQuerySchema, UsageStatsQuerySchema, UsageSummaryBodySchema, type EventScope } from "@wolfpack/protocol";
 import { CommandRequestSchema, THREAD_COLOR_KEYS, ConsolePresenceBodySchema, ConsolePresenceIdSchema, INVENTORY_MAX_ENTRIES, LINK_PATH, PRESENCE_CONSOLE_BODY_MAX_BYTES, MachineKeyAckBodySchema, PackWolfSchema, wolfForRoute } from "@wolfpack/protocol";
@@ -153,7 +148,7 @@ import { declaredWorkspaces } from "./pack-file.js";
 import { createRelay, type Relay } from "./services/relay/index.js";
 import { createStaticHost, type StaticHost } from "./static-host.js";
 import { isStaticPublicPath } from "./scope-policy.js";
-import { assertIfMatch, DOMAIN_RE, etagOfItem, ifMatchOf, loadMergedWorkStateAsync, queryWorkItems, readWorkRecordFor, WORK_LIST_MAX_IDS, workEtag } from "./work-reads.js";
+import { DOMAIN_RE, etagOfItem, ifMatchOf, loadMergedWorkStateAsync, queryWorkItems, readWorkRecordFor, WORK_LIST_MAX_IDS, workEtag } from "./work-reads.js";
 import { matchV1Route } from "./route-names.js";
 import { IDEMPOTENCY_MISMATCH_MESSAGE, WorkIdempotency, idempotencyKeyOf, requestHash } from "./work-idempotency.js";
 import { buildHubSettings } from "./settings.js";
@@ -1061,7 +1056,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     }
     const ctx: HubCtx = { dataDir: opts.dataDir, tokens, gates, authLimits, consoleUrl, readBody, now: () => (opts.now ?? Date.now)() };
     const router = createRouter<HubCtx>();
-    router.register(createAuthRoutes(ctx));
+    router.register(createAuthRoutes());
     router.fallback(legacySwitch);
 
     async function dispatch(req: IncomingMessage, res: ServerResponse): Promise<void> {

@@ -1,20 +1,20 @@
-import { HubError } from "../../errors.js";
+import { HubError, v1Error } from "../../errors.js";
 import { INSTALL_SCRIPT } from "../../install-script.js";
 import { pairPageHtml } from "../../pair-page.js";
 import { scopeOfRecord } from "../../auth.js";
 import { IssueTokenRequestSchema, MintPairingCodeRequestSchema, PairRequestSchema } from "@wolfpack/protocol";
-import type { HubCtx } from "../context.js";
 import { PAIR_FAILS_PER_MIN } from "../auth-limits.js";
 import { callerIsOwner } from "../gates.js";
 import { parseBody, send } from "../http.js";
-import { v1Error } from "../../errors.js";
 import type { Handler } from "../router.js";
 
 const auditLabel = (l: string) => JSON.stringify(l.slice(0, 40));
 
-/** Pairing, install, device list/revoke and token minting routes, keyed by route name. */
-export function createAuthRoutes(_ctx: HubCtx): Record<string, Handler> {
-  return {
+/** The route names this module registers (ctx-free, for the route-table guard). */
+export const AUTH_ROUTE_NAMES = ["hubPairPage", "hubInstall", "hubPair", "hubListDevices", "hubRevokeDevice", "hubMintPairingCode", "hubIssueToken", "hubGateToken"] as const;
+type AuthRouteName = (typeof AUTH_ROUTE_NAMES)[number];
+
+const routes: Record<AuthRouteName, Handler> = {
   hubPairPage: async (ctx, { res }) => {
     const html = pairPageHtml(ctx.consoleUrl);
     res.writeHead(200, {
@@ -28,7 +28,7 @@ export function createAuthRoutes(_ctx: HubCtx): Record<string, Handler> {
     });
     return void res.end(html);
   },
-  hubInstall: async (ctx, { res }) => {
+  hubInstall: async (_ctx, { res }) => {
     res.writeHead(200, { "Content-Type": "text/x-shellscript; charset=utf-8", "Content-Length": Buffer.byteLength(INSTALL_SCRIPT), "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
     return void res.end(INSTALL_SCRIPT);
   },
@@ -115,5 +115,9 @@ export function createAuthRoutes(_ctx: HubCtx): Record<string, Handler> {
     ctx.gates.ownerCaller(identity);
     return send(res, 200, ctx.tokens.issueGate(params.id!));
   },
-  };
+};
+
+/** The auth route handlers, keyed by route name. */
+export function createAuthRoutes(): Record<string, Handler> {
+  return routes;
 }

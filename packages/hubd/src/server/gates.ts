@@ -25,11 +25,6 @@ export interface GateDeps {
 
 /** The caller and role gates every route handler shares. Error codes, messages and order are those of the old closure helpers. */
 export function createGates(deps: GateDeps) {
-  /**
-   * The wolf a request acts as. Operator/console tokens: the token's actor, unchanged. Worker token: the token's actor is its HOST, so it
-   * may act for any ACTIVE wolf the registry places on that host (`named`, or the host's only active wolf when none is named; several = 400); a wolf on
-   * another host, an unregistered or retired wolf is 403 `forbidden`.
-   */
   /** The role table decides a wolf's authority on a workspace (decision 0027); refused with request_forbidden, the code a wolf sees on owner-only work routes. */
   function requireRole(wolf: string, workspace: string, permission: WorkspacePermission, what: string): void {
     const roles = deps.registry().rolesOf(wolf);
@@ -63,6 +58,11 @@ export function createGates(deps: GateDeps) {
       if (gates.archive === "owner") throw requestForbidden("this workspace needs the owner to approve this; file an approval request (POST /v1/work/:id/requests) instead");
     }
   }
+  /**
+   * The wolf a request acts as. Operator/console tokens: the token's actor, unchanged. Worker token: the token's actor is its HOST, so it
+   * may act for any ACTIVE wolf the registry places on that host (`named`, or the host's only active wolf when none is named; several = 400); a wolf on
+   * another host, an unregistered or retired wolf is 403 `forbidden`.
+   */
   function wolfActorFor(actor: Actor, named?: string): Actor {
     const info = TOKEN_INFO.get(actor);
     if (!info?.hostId) return actor;

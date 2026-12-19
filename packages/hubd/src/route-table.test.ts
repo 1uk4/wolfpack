@@ -14,8 +14,7 @@ import { tokensFile } from "./layout.js";
 import { writePack } from "./pack-file.js";
 import { HUB_ROUTE_NAMES } from "./route-names.js";
 import { createHubServer, type HubServer } from "./server.js";
-import { createAuthRoutes } from "./server/routes/auth.js";
-import type { HubCtx } from "./server/context.js";
+import { AUTH_ROUTE_NAMES } from "./server/routes/auth.js";
 import { seedFixture } from "./testing/fixture.js";
 import { OP, seedTokens, workerHeaders } from "./testing/tokens.js";
 
@@ -37,8 +36,10 @@ describe("route table (static)", () => {
     expect(hubNames.length + relayNames.length).toBe(MATCHED.length);
     expect(hubNames.filter((n) => relayNames.includes(n))).toEqual([]);
     // Handled = a `case` left in server.ts, or registered in the router (the route tables are read, not scanned).
-    const registered = Object.keys(createAuthRoutes({} as HubCtx));
-    const cases = new Set([...readFileSync(SERVER_SRC, "utf8").matchAll(/case "([A-Za-z0-9]+)":/g)].map((m) => m[1]!).concat(registered));
+    const registered: string[] = [...AUTH_ROUTE_NAMES];
+    const caseNames = new Set([...readFileSync(SERVER_SRC, "utf8").matchAll(/case "([A-Za-z0-9]+)":/g)].map((m) => m[1]!));
+    expect(registered.filter((n) => caseNames.has(n))).toEqual([]); // a name is in the router or in the switch, never both
+    const cases = new Set([...caseNames, ...registered]);
     const hubSet = new Set(hubNames);
     // hub: true names with no case: answered in the relay default branch (`m.name === ...`), pinned here so a change shows.
     expect(hubNames.filter((n) => !cases.has(n))).toEqual(["hubMemoryStatus", "hubMemoryTopics"]);

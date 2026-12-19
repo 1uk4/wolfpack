@@ -164,8 +164,8 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/test-env
-      - name: build kb and the projects it references (the evals import @wolfpack/engine from dist)
-        run: pnpm exec tsc --build packages/kb
+      - name: build kb-curate and the projects it references (the evals import @wolfpack/engine from dist)
+        run: pnpm exec tsc --build packages/kb-curate
       - run: pnpm test:eval
 
   report:

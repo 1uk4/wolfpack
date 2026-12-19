@@ -26,7 +26,7 @@ export type V1Api = Omit<Api<typeof ops>, "attachments"> & { attachments: Api<ty
 
 /**
  * `kb.nearest`: `kb.search` on the hub, and when the hub cannot be reached (no answer, timeout, 5xx; never a 4xx) the `mirror` search the
- * caller injected (`V1ClientOptions.mirror`, normally `@wolfpack/kb/client`'s `mirrorSearch`), same hit shape with `source: "mirror"`.
+ * caller injected (`V1ClientOptions.mirror`, normally `@wolfpack/kb-read/client`'s `mirrorSearch`), same hit shape with `source: "mirror"`.
  * Without a `mirror` there is no fallback and the hub's failure is thrown. The rule itself is `kbSearchHubFirst` in @wolfpack/protocol.
  */
 const withAnchorless = (a: { body: KbSearchBody }) => ({ body: { ...a.body, excludeAnchored: true } });

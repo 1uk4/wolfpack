@@ -37,7 +37,7 @@ export const HOME_CONFIG_TESTS = [
   "packages/harness/src/wolfd/subagents-containment.integration.test.ts",
   "packages/devtools/src/sandbox-cmd.integration.test.ts",
   "packages/hubd/src/cli/devmode.test.ts",
-  "packages/kb/src/shared/mirror-guard.test.ts",
+  "packages/kb-store/src/shared/mirror-guard.test.ts",
 ];
 
 const sha = (...parts: string[]) => {

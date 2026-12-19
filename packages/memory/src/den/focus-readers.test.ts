@@ -3,7 +3,7 @@
  * and no source outside den.ts reaches into memory/topics itself.
  */
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,8 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readDenTopics, readDenTopicStates, writeDenTopic } from "./den.js";
 import { renderDenIndex } from "./den-index.js";
 import { denTopicStates } from "./den-reconcile.js";
-import { denLayout } from "./layout.js";
-import { applyMigration } from "./migrate.js";
+import { denLayout, writeLayoutMarker } from "./layout.js";
 import { renderDenContext } from "./prompt-context.js";
 import { runPromotePass } from "../consolidation/promote-pass.js";
 
@@ -28,9 +27,13 @@ beforeEach(async () => {
   t("t-work", "work: work-wolfpack-Aaa1111\n");
   t("t-pack", "domain: pack\n");
   t("t-plain");
+  // The focus layout written directly: each topic in its place with a `place:` line, plus the layout marker.
   focus = join(base, "focus");
-  cpSync(legacy, focus, { recursive: true });
-  await applyMigration(focus, { isLive: async () => false, resolveWorkspace: async (id) => (id === "work-wolfpack-Aaa1111" ? "alpha" : undefined), now: () => new Date("2026-12-03T10:00:00Z") });
+  for (const [id, dir, place, extra] of [["t-work", "alpha/topics", "workspace:alpha", "work: work-wolfpack-Aaa1111\n"], ["t-pack", "pack/topics", "pack", "domain: pack\n"], ["t-plain", "inbox", "inbox", ""]] as const) {
+    mkdirSync(join(focus, dir), { recursive: true });
+    writeFileSync(join(focus, dir, `${id}.md`), `---\nid: ${id}\ntitle: T ${id}\nsummary: sum ${id}\nupdated: 2026-11-02 10:00\npromotable: true\n${extra}related: []\nplace: ${place}\n---\n\nbody of ${id}\n`);
+  }
+  await writeLayoutMarker(focus, new Date("2026-12-03T10:00:00Z"));
 });
 afterEach(() => rmSync(base, { recursive: true, force: true }));
 
@@ -38,7 +41,7 @@ const brief = (den: string) =>
   readDenTopics(den).map((t) => [t.id, t.title, t.summary, t.updated, t.body, t.promotable, t.work]).sort((a, b) => String(a[0]).localeCompare(String(b[0])));
 
 describe("den topic readers over the three places", () => {
-  it("the fixture really migrated", () => {
+  it("the fixture is a focus den", () => {
     expect(denLayout(focus)).toBe("focus");
     expect(readdirSync(join(focus, "alpha", "topics"))).toEqual(["t-work.md"]);
   });

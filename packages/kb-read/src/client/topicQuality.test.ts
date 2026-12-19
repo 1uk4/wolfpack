@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { assessTopic, isTrivialChange, normalizeBody } from "./topicQuality.js";
+import { assessTopic, isTrivialChange, normalizeBody } from "@wolfpack/kb-core/topicQuality";
 import { emitDelta, isTrivialRepromote } from "@wolfpack/kb-store/client";
 import type { KbRoots } from "@wolfpack/kb-store/shared";
 

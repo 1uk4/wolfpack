@@ -226,7 +226,6 @@ export { withPoolLock, type PoolLockOptions } from "./pool/pool-lock.js";
 export { writeFileAtomic } from "./pool/atomic-write.js";
 export { placeFor } from "./den/filing.js";
 export { LAYOUT_FOCUS_V1, RESERVED_DIRS, denLayout, isValidWorkspaceName, layoutMarkerPath, listPlaces, parsePlace, placeDir, placeKey, writeLayoutMarker, type DenLayout, type Place } from "./den/layout.js";
-export { applyMigration, planMigration, WolfLiveError, workspaceOfWorkId, type MigrationOptions, type MigrationPlan, type MigrationResult, type PlanOptions, type TopicMove } from "./den/migrate.js";
 export { changedSince, consolidateStatePath, indexLine, readConsolidateState, recordBlindDrop, renderExistingSection, topicHash, writeConsolidateState, type ConsolidateState, type ExistingSection, type SectionTopic } from "./den/existing-section.js";
 export { ACTIVE_HOURS_RETENTION_DAYS, activeHoursFile, activeHoursSince, hourKey, readActiveHours, recordOwnerMessage, seedActiveHours } from "./pool/active-hours.js";
 export { readRoutingIndex, recordReject, recordRouting, routingHint, subjectKey, type RoutingIndex, type RoutingSubject } from "./den/routing-index.js";

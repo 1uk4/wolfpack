@@ -28,6 +28,7 @@
  * not those lingering processes (lowering idleTtlMs would be provider-wide, home included).
  *
  */
+import type { FocusStore } from "./ports/focus-store.js";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, parse, relative, resolve } from "node:path";
@@ -49,7 +50,6 @@ import { memory } from "./adapters/memory.js";
 import { workspace } from "./adapters/workspace.js";
 import { hub as hubPort } from "./adapters/hub.js";
 const { isCompleteStage } = kb();
-const { readFocus } = memory();
 const { WriterGuard, abandonChild, dependenciesLine, installDependencies, wantsInstall, gitOk, mergeChild, createChildWorkspace, createHomeChildWorkspace, defaultIsolation, ensureFeatureWorkspace, isWriter, repoOf, resolveWorkspacesRoot, workspaceConflict, featureBranch } = workspace();
 const { runDir } = hubPort();
 
@@ -113,6 +113,7 @@ export interface SubagentOptions {
 export interface SubagentPort {
   readonly name: string;
   readonly den: string;
+  readonly focus: FocusStore;
   thread(id: string): ThreadRuntime | undefined;
   /** Is this a thread wolfd knows (attached, or registered on disk)? */
   knownThread(id: string): boolean;
@@ -463,7 +464,7 @@ export class SubagentManager {
     if (!params.task?.trim()) return fail("`task` (the brief) is required.");
 
     // From home a spawn needs a workspace (ADR 0038): a cwd, a profile pinned to its own dir, or a focus. The wolf's own dir is never a silent default.
-    if (parent.summary.kind === "home" && params.cwd === undefined && !def.cwd && !readFocus(this.port.den, parent.summary.id)) {
+    if (parent.summary.kind === "home" && params.cwd === undefined && !def.cwd && !this.port.focus.get(parent.summary.id)) {
       return fail(`Cannot spawn from the home thread without a workspace. Pass cwd (the project directory to work in), or focus this thread on a work item first.`);
     }
 
@@ -1992,7 +1993,7 @@ ${text}`;
 
   private boundTask(parent: ThreadRuntime): string | undefined {
     try {
-      return readFocus(this.port.den, parent.summary.id)?.itemId;
+      return this.port.focus.get(parent.summary.id)?.itemId;
     } catch {
       return undefined;
     }

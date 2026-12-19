@@ -14,6 +14,7 @@ import { ThreadRuntime } from "./thread.js";
 import { SubagentManager } from "./subagents.js";
 import { usage } from "./adapters/usage.js";
 import { kb } from "./adapters/kb.js";
+import type { FocusStore } from "./ports/focus-store.js";
 import type { WolfServerOptions } from "./options.js";
 import type { WolfEvents } from "./wolf-events.js";
 import type { ThreadRegistry } from "./thread-registry.js";
@@ -25,6 +26,7 @@ import type { MemoryHost } from "./memory-ops.js";
 import type { WorkspaceWiring } from "./workspace-wiring.js";
 
 export interface ContextModules {
+  focusStore: FocusStore;
   name: string;
   host: string;
   opts: WolfServerOptions;
@@ -55,6 +57,7 @@ export function buildContext(m: ContextModules): WolfdContext {
     usage: usage(),
     kb: kb(),
     memory: memory(),
+    focusStore: m.focusStore,
     settingsStore,
     subagentCaps: () => m.subagents?.caps(),
     // The wolf's chosen color is read live from wolf.yaml, so a Settings change shows without a restart.

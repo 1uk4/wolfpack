@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { createFocusStore } from "./adapters/focus-store.js";
 import { ThreadRuntime } from "./thread.js";
 
 /** A fake engine: input 1 is running; later submits queue and can be withdrawn like pi-durable's Submission.abort. */
@@ -53,7 +54,7 @@ function fakeEngine() {
 
 async function rig() {
   const eng = fakeEngine();
-  const host = { name: "w", settleMs: 20, closing: () => false, emitWolf() {}, onError() {}, stallTimeoutMs: 0 } as never;
+  const host = { name: "w", focus: createFocusStore(undefined), settleMs: 20, closing: () => false, emitWolf() {}, onError() {}, stallTimeoutMs: 0 } as never;
   const rt = new ThreadRuntime({ id: "w/home" } as never, eng.conv as never, host);
   await rt.attach();
   return { eng, rt };

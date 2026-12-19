@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createFocusStore } from "./adapters/focus-store.js";
 import type { Card, ThreadEvent } from "@wolfpack/protocol";
 import { CARD_DETAILS_KEY } from "@wolfpack/engine/turn";
 import { ThreadRuntime } from "./thread.js";
@@ -62,7 +63,7 @@ const toolEntry = (id: number, callId: string) =>
 async function rig(callIds: string[]) {
   const eng = fakeEngine({ run: { inputs: [1] }, entries: callIds.map((c, i) => toolEntry(10 + i, c)) });
   const events: ThreadEvent[] = [];
-  const host = { name: "w", settleMs: 200, closing: () => false, emitWolf() {}, onError() {}, stallTimeoutMs: 0 } as never;
+  const host = { name: "w", focus: createFocusStore(undefined), settleMs: 200, closing: () => false, emitWolf() {}, onError() {}, stallTimeoutMs: 0 } as never;
   const rt = new ThreadRuntime({ id: "w/home" } as never, eng.conv as never, host);
   rt.observe((e) => events.push(e));
   await rt.attach();

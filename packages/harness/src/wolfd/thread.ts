@@ -6,6 +6,7 @@
  * and `busy` is per thread. Wolf-wide concerns (the activity stream, memory routes, listeners) stay in the server and
  * reach it through `ThreadHost`.
  */
+import type { FocusStore } from "./ports/focus-store.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import {
   pageRange,
@@ -53,7 +54,7 @@ import { excludeFromFreeze, forgetContext } from "@wolfpack/engine/notices/conte
 import { CardTracker, sourceOf, answerText, attachmentIds, questionNumbers, type ReadyAnswer, dropHiddenAnswers, supersededNotes, validateAnswers } from "./cards.js";
 import { HttpError } from "./http-error.js";
 import { memory } from "./adapters/memory.js";
-const { readFocus, runInTurnContext } = memory();
+const { runInTurnContext } = memory();
 
 export type WolfEventDraft = WolfEvent extends infer E ? (E extends unknown ? Omit<E, "id" | "wolf" | "at"> : never) : never;
 
@@ -61,6 +62,7 @@ export type WolfEventDraft = WolfEvent extends infer E ? (E extends unknown ? Om
 export interface ThreadHost {
   readonly name: string;
   readonly den: string | undefined;
+  readonly focus: FocusStore;
   readonly settleMs: number;
   closing(): boolean;
   emitWolf(draft: WolfEventDraft): void;
@@ -823,9 +825,8 @@ export class ThreadRuntime {
   // --- feature progress: bound item ---
   /** `boundItem`: the item the conversation is bound to now (read fresh), when it is not the feature the thread was opened for. */
   private boundItemField(): { boundItem?: string } {
-    const den = this.host.den;
-    if (!den || this.isChild) return {};
-    const now = readFocus(den, this.summary.id)?.itemId;
+    if (!this.host.den || this.isChild) return {};
+    const now = this.host.focus.get(this.summary.id)?.itemId;
     return now && now !== this.summary.boundWorkItem ? { boundItem: now } : {};
   }
   // --- end feature progress ---
@@ -866,7 +867,7 @@ export class ThreadRuntime {
    */
   private submitTurn(req: Parameters<EngineConversation["submit"]>[0]): ReturnType<EngineConversation["submit"]> {
     const s = this.summary;
-    const f = this.host.den ? readFocus(this.host.den, s.id) : null;
+    const f = this.host.focus.get(s.id);
     return runInTurnContext({ threadId: s.id, ...(f ? { focus: { workspace: f.workspace, ...(f.itemId ? { itemId: f.itemId } : {}), since: f.since } } : {}), ...(s.kind === "subagent" ? { subagent: s.agent ?? s.title } : {}) }, () => this.conv.submit(req));
   }
 

@@ -10,6 +10,7 @@ import { loadThreads } from "./threads.js";
 import type { WolfServerOptions } from "./options.js";
 import type { ThreadRegistry } from "./thread-registry.js";
 import type { WorkspaceWiring } from "./workspace-wiring.js";
+import type { FocusStore } from "./ports/focus-store.js";
 import type { FeatureHandoff } from "./feature-handoff.js";
 
 export interface SubagentHostDeps {
@@ -22,6 +23,7 @@ export interface SubagentHostDeps {
   classifier(): FocusClassifier | undefined;
   ws: WorkspaceWiring;
   handoff: FeatureHandoff;
+  focusStore: FocusStore;
 }
 
 /** The sub-agent manager with wolfd's seams: sub-agents are threads in the registry, with their own change sets. Undefined without subagents options and a den. */
@@ -33,6 +35,7 @@ export function createSubagentManager(deps: SubagentHostDeps): SubagentManager |
       {
         name: deps.name,
         den: opts.den,
+        focus: deps.focusStore,
         settleMs: deps.settleMs,
         thread: (id) => deps.threads.get(id),
         knownThread: (id) => deps.threads.has(id) || (opts.den ? loadThreads(opts.den).some((t) => t.id === id) : false),

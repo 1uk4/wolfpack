@@ -10,16 +10,16 @@
  */
 import { HttpError } from "./http-error.js";
 import { memory } from "./adapters/memory.js";
-import { type Focus } from "@wolfpack/memory";
+import type { Focus, FocusStore } from "./ports/focus-store.js";
 import { kb } from "./adapters/kb.js";
 const { roleOfWorkKind } = kb();
-const { readFocus, writeFocus } = memory();
 
 /** Items a thread can focus directly (a feature is a workspace: only a feature thread may focus its own). */
 const FOCUSABLE = ["task", "issue", "spike"];
 
 export interface FocusInput {
   den: string;
+  store: FocusStore;
   work: { endpoint?: string; token?: string };
   threadId: string;
   /** The feature a feature thread was opened for; its tasks are the only items it accepts. */
@@ -29,13 +29,13 @@ export interface FocusInput {
 }
 
 export async function focusThread(i: FocusInput): Promise<{ focus: Focus; previous?: string }> {
-  const previous = readFocus(i.den, i.threadId)?.itemId;
+  const previous = i.store.get(i.threadId)?.itemId;
   const since = new Date().toISOString();
   if (i.itemId === undefined) {
     if (!i.workspace) throw new HttpError("invalid_request", "workspace or itemId is required");
     if (i.threadFeature) throw new HttpError("invalid_request", "a feature thread keeps its feature's workspace");
     const focus: Focus = { workspace: i.workspace, since };
-    writeFocus(i.den, i.threadId, focus);
+    i.store.set(i.threadId, focus);
     return { focus, ...(previous ? { previous } : {}) };
   }
   if (!memory().isWorkId(i.itemId)) throw new HttpError("invalid_request", "malformed work item id");
@@ -58,6 +58,6 @@ export async function focusThread(i: FocusInput): Promise<{ focus: Focus; previo
     if (parent.kind === "ok" && roleOfWorkKind(String(parent.item.kind)) === "deliverable" && !parent.item.container) featureId = parent.item.id;
   }
   const focus: Focus = { workspace, itemId: i.itemId, since, ...(featureId ? { featureId } : {}) };
-  writeFocus(i.den, i.threadId, focus);
+  i.store.set(i.threadId, focus);
   return { focus, ...(previous && previous !== i.itemId ? { previous } : {}) };
 }

@@ -1,4 +1,5 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { createFocusStore } from "./adapters/focus-store.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -64,7 +65,7 @@ async function rig(stallTimeoutMs?: number, snapshotExtra: Record<string, unknow
   const eng = fakeEngine(snapshotExtra);
   const events: ThreadEvent[] = [];
   const errors: unknown[] = [];
-  const host = { name: "w", den, settleMs: 200, closing: () => false, emitWolf() {}, onError: (e: unknown) => errors.push(e), ...(stallTimeoutMs !== undefined ? { stallTimeoutMs } : {}) } as never;
+  const host = { name: "w", den, focus: createFocusStore(den), settleMs: 200, closing: () => false, emitWolf() {}, onError: (e: unknown) => errors.push(e), ...(stallTimeoutMs !== undefined ? { stallTimeoutMs } : {}) } as never;
   const rt = new ThreadRuntime({ id: "w/home" } as never, eng.conv as never, host);
   rt.observe((e) => events.push(e));
   await rt.attach();

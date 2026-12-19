@@ -29,6 +29,7 @@ import type { createEmbeddingCache } from "../crawl-endpoints.js";
 import type { createKbWriter } from "../kb-commits.js";
 import type { createKbRevisions } from "../kb-revisions.js";
 import type { KbUsage } from "../kb-usage.js";
+import type { createGraphPositionsStore } from "../graph-positions.js";
 
 /**
  * What a route handler can reach. It starts minimal and grows as handlers move out of `createHubServer`'s closure.
@@ -102,4 +103,5 @@ export interface HubCtx {
   readonly kbUsageRef: KbUsage | undefined;
   readonly domainsOf: (wolf: string) => string[] | undefined;
   readonly roleRefusal: (wolf: string, domain: string) => string | undefined;
+  readonly graphPositions: ReturnType<typeof createGraphPositionsStore>;
 }

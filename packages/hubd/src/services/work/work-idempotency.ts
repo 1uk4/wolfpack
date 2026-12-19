@@ -20,10 +20,10 @@
  * next add starts on a fresh line).
  * WRITES: <dataDir>/link/work-idempotency.jsonl (0600).
  */
-import { chmodSync, closeSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync, writeSync } from "node:fs";
 import { dirname } from "node:path";
 import { createHash } from "node:crypto";
 import { GENERIC_CODE_BY_STATUS, LEGACY_TO_V1_CODE, V1_ERROR_STATUS } from "@wolfpack/protocol";
+import { createB6FilesPort, type B6FilesPort } from "../../ports/b6-files.js";
 import { HubError } from "../../server/errors.js";
 
 export interface StoredAnswer {
@@ -65,18 +65,13 @@ export class WorkIdempotency {
 
   private keepMs: number;
 
-  constructor(private file: string, opts: { now?: () => number; keepMs?: number } = {}) {
+  constructor(private file: string, opts: { now?: () => number; keepMs?: number } = {}, private files: B6FilesPort = createB6FilesPort()) {
     this.now = opts.now ?? Date.now;
     this.keepMs = opts.keepMs ?? KEEP_MS;
-    mkdirSync(dirname(file), { recursive: true });
-    let text = "";
-    try {
-      text = readFileSync(file, "utf8");
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
-    }
+    files.ensureDirSync(dirname(file));
+    const text = files.readSync(file) ?? "";
     if (text.length) {
-      try { chmodSync(file, 0o600); } catch { /* best effort: an imported or older file may be wider */ }
+      try { files.chmodSync(file, 0o600); } catch { /* best effort: an imported or older file may be wider */ }
     }
     if (text.length && !text.endsWith("\n")) this.needNewline = true;
     // Load and compact run synchronously once, at hub start-up (the constructor), before any request is served.
@@ -127,14 +122,8 @@ export class WorkIdempotency {
   add(key: string, answer: StoredAnswer): void {
     if (this.m.has(key)) return;
     const t = this.now();
-    const fd = openSync(this.file, "a", 0o600);
-    try {
-      writeSync(fd, (this.needNewline ? "\n" : "") + JSON.stringify({ k: key, s: answer.status, b: answer.body, t, bodyHash: answer.hash }) + "\n");
-      fsyncSync(fd);
-      this.needNewline = false;
-    } finally {
-      closeSync(fd);
-    }
+    this.files.appendSync(this.file, (this.needNewline ? "\n" : "") + JSON.stringify({ k: key, s: answer.status, b: answer.body, t, bodyHash: answer.hash }) + "\n", 0o600);
+    this.needNewline = false;
     this.m.set(key, { ...answer, t });
     this.lines++;
     this.evict();
@@ -151,12 +140,7 @@ export class WorkIdempotency {
   }
 
   private compact(): void {
-    const tmp = `${this.file}.tmp`;
-    writeFileSync(tmp, [...this.m].map(([k, e]) => JSON.stringify({ k, s: e.status, b: e.body, t: e.t, bodyHash: e.hash }) + "\n").join(""), { mode: 0o600 });
-    chmodSync(tmp, 0o600); // writeFileSync's mode is masked by the umask and ignored for an existing tmp
-    const fd = openSync(tmp, "r");
-    try { fsyncSync(fd); } finally { closeSync(fd); }
-    renameSync(tmp, this.file);
+    this.files.replaceSync(this.file, [...this.m].map(([k, e]) => JSON.stringify({ k, s: e.status, b: e.body, t: e.t, bodyHash: e.hash }) + "\n").join(""), 0o600);
     this.lines = this.m.size;
     this.needNewline = false;
   }

@@ -20,8 +20,19 @@ describe("startWorkServerProcess", () => {
     await h.close(); // idempotent
   });
 
+  it("close returns as soon as the child exits, not after the grace period", async () => {
+    const h = await startWorkServerProcess("/tmp/x", { entry, env: env("ok"), closeGraceMs: 20_000 });
+    const t = Date.now();
+    await h.close();
+    expect(Date.now() - t).toBeLessThan(5000);
+  });
+
   it("throws the child's error line", async () => {
     await expect(startWorkServerProcess("/tmp/x", { entry, env: env("error") })).rejects.toThrow(/WRITER_LOCKED.*already has a writer/);
+  });
+
+  it("includes the child's stderr in the error when it dies before ready", async () => {
+    await expect(startWorkServerProcess("/tmp/x", { entry, env: env("crash") })).rejects.toThrow(/code 3[\s\S]*boom: cannot open ledger/);
   });
 
   it("times out when no line arrives, and stops the child", async () => {

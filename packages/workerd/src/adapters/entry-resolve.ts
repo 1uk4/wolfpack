@@ -18,7 +18,7 @@ export interface EntrySpec {
   beside: string;
   /** Absolute installed paths, tried in order. */
   installed: string[];
-  /** Repo layout candidates relative to a `packages` dir or its parent, e.g. "hubd/dist/cli.js". */
+  /** Repo layout path relative to the monorepo packages dir (an ancestor of here), e.g. "hubd/dist/cli.js". */
   repo: string;
 }
 
@@ -40,7 +40,8 @@ export function resolveEntry(spec: EntrySpec, deps: EntryResolveDeps = {}): stri
   // packages/workerd/{src,dist}/<layer>/x -> the packages dir is 3 levels up from here
   let dir = here;
   for (let i = 0; i < 5; i++, dir = dirname(dir)) {
-    for (const p of [join(dir, spec.repo), join(dir, "packages", spec.repo)]) if (exists(p)) return p;
+    const p = join(dir, spec.repo);
+    if (exists(p)) return p;
   }
   return undefined;
 }

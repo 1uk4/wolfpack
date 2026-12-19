@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import type { Engine } from "@wolfpack/engine";
 import { createWork } from "@wolfpack/kb/client";
-import { applyOps, workRecordHash } from "./work-writes.js";
+import { applyOps, workRecordHash } from "./services/work/work-writes.js";
 import { LINK_PROTOCOL_VERSION, parseLinkFrame, type LinkFrame } from "@wolfpack/protocol";
 import { createHubServer, type HubServer } from "./server.js";
 import { contributionsDir, hubRoots } from "./ports/layout.js";

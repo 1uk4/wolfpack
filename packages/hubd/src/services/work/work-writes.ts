@@ -52,7 +52,7 @@ import {
   type KbRoots,
   type SectionName,
 } from "@wolfpack/kb/shared";
-import { HubError } from "./server/errors.js";
+import { HubError } from "../../server/errors.js";
 import { DEFAULT_WORKSPACE_SHAPE, LOG_FULL, recordFullLimitMessage, recordLimits, recordOverLimit, startPlan, type WorkspaceShape, type Actor, type CreateWorkRequest, type V1ErrorCode, type PatchWorkOp, type PatchWorkRequest, type RecordLimits } from "@wolfpack/protocol";
 
 /** One ledger line appended by a write, as parsed JSON (the WorkEvent shape; opaque here). */

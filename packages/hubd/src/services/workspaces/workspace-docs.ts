@@ -7,8 +7,8 @@ import { mkdir, readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { writeFileAtomic } from "@wolfpack/memory";
 import { INSTRUCTIONS_MAX_BYTES, INSTRUCTIONS_MAX_REVISIONS, InstructionsNameSchema, type WorkspaceDoc, type WorkspaceDocMeta } from "@wolfpack/protocol";
-import { HubError } from "./server/errors.js";
-import { workspaceDocsDir } from "./ports/layout.js";
+import { HubError } from "../../server/errors.js";
+import { workspaceDocsDir } from "../../ports/layout.js";
 
 interface DocFile { name: string; current: WorkspaceDoc; history: WorkspaceDoc[] }
 

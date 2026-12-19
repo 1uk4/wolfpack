@@ -21,9 +21,9 @@ import { loadModelTable, type Engine } from "@wolfpack/engine";
 import { assembleGraduationPreview, tidyRecord, distillTopic, existingFor, graduationDistillInput, graduationExistingQuery, readinessOf, writeFileAtomic } from "@wolfpack/memory";
 import { ErrorCodeSchema, GraduationPreviewSchema, type ErrorCode, type FlushWorkObservationsResponse, type GraduationObservations, type GraduationPreview, type GraduationResult, type GraduationStatus, type KbSettingsValues, type WorkObservation } from "@wolfpack/protocol";
 import { HubError } from "./server/errors.js";
-import { loadMergedWorkState, readWorkRecordFor } from "./work-reads.js";
-import { workRecordHash } from "./work-writes.js";
-import type { PendingTidy } from "./work-approvals.js";
+import { loadMergedWorkState, readWorkRecordFor } from "./services/work/work-reads.js";
+import { workRecordHash } from "./services/work/work-writes.js";
+import type { PendingTidy } from "./services/work/work-approvals.js";
 
 /** A stored preview stops being confirmable after this long (the wolf-side preview used the same 6 hours). */
 export const GRADUATION_PREVIEW_TTL_MS = 6 * 60 * 60 * 1000;

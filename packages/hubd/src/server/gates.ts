@@ -4,8 +4,8 @@ import { loadWorkState } from "@wolfpack/kb/client";
 import { DEFAULT_WORKSPACE_SHAPE, roleCan, type Actor, type WorkspacePermission } from "@wolfpack/protocol";
 import type { AuthIdentity, TokenStore } from "../auth.js";
 import { HubError, requestForbidden } from "./errors.js";
-import { gateAssignee, gateRole } from "../work-write-gate.js";
-import { readWorkspaceShape } from "../workspace-shapes.js";
+import { gateAssignee, gateRole } from "../services/work/work-write-gate.js";
+import { readWorkspaceShape } from "../services/workspaces/workspace-shapes.js";
 import { TOKEN_INFO, writeActor } from "./actor.js";
 import type { createRegistry } from "../registry.js";
 

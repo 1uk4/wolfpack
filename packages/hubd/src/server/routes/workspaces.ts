@@ -1,6 +1,6 @@
 import { HubError } from "../errors.js";
 import { WorkspaceCreateBodySchema, WorkspaceDocDeleteQuerySchema, WorkspaceDocPutBodySchema, WorkspaceUpdateBodySchema } from "@wolfpack/protocol";
-import { deleteDoc, getDoc, listDocRevisions, listDocs, putDoc } from "../../workspace-docs.js";
+import { deleteDoc, getDoc, listDocRevisions, listDocs, putDoc } from "../../services/workspaces/workspace-docs.js";
 import { parseBody, send } from "../http.js";
 import type { Handler } from "../router.js";
 

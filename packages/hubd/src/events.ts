@@ -11,7 +11,7 @@ import { EVENT_SCOPE_ALLOW, PACK_ACTIVITY_EVENT_TYPE, V1_EVENT_SCHEMAS, matchesE
 import type { ActivityBus } from "./activity/bus.js";
 import { isDoneStage } from "@wolfpack/kb/client";
 import { HubError } from "./server/errors.js";
-import type { LedgerEvent } from "./work-writes.js";
+import type { LedgerEvent } from "./services/work/work-writes.js";
 
 export const DEFAULT_EVENT_BUFFER = 1000;
 export const DEFAULT_MAX_EVENT_STREAMS = 128;

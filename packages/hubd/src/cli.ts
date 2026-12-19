@@ -3,8 +3,8 @@
 import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createTokenStore, PAIRING_TTL_MS } from "./auth.js";
-import { cleanOrphans, overLimit } from "./work-orphans.js";
-import { formatWorkCompact, workCompact } from "./work-compact.js";
+import { cleanOrphans, overLimit } from "./services/work/work-orphans.js";
+import { formatWorkCompact, workCompact } from "./services/work/work-compact.js";
 import { formatKbRetireReport, kbRetire, KbRetirePartialError } from "./kb-retire.js";
 import { exportHub, importHub } from "./export.js";
 import { normalizeConsoleUrl } from "./server/pages/pair-page.js";

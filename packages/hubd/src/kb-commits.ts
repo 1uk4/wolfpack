@@ -36,7 +36,7 @@ import { KbEventSchema, contentHash, ev, ledgerFile, type KbRoots } from "@wolfp
 import { declaredWorkspaces } from "./ports/pack-file.js";
 import { KB_COMMIT_PATH, KB_DEN_DOMAIN, KB_DEN_PATH, KB_HASH, KbCommitRequestSchema, type Actor, type KbChange, type KbCommitRequest, type KbCommitResponse, KbSectionRemoveRequestSchema, type KbSectionRemoveResponse } from "@wolfpack/protocol";
 import { HubError } from "./server/errors.js";
-import { WriteQueue } from "./work-writes.js";
+import { WriteQueue } from "./services/work/work-writes.js";
 
 const DOMAIN = /^[a-z0-9][a-z0-9-]*$/;
 const SUFFIX = /^[0-9A-Za-z]{7}$/;

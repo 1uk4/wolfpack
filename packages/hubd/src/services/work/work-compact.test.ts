@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createWork, loadWorkState, resolveWorkItem } from "@wolfpack/kb/client";
 import { workLedgerFile } from "@wolfpack/kb/shared";
-import { hubRoots } from "./ports/layout.js";
+import { hubRoots } from "../../ports/layout.js";
 import { workCompact } from "./work-compact.js";
 
 /** A hub data dir with one task whose ledger also carries the old note / bound / unbound lines. */

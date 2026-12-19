@@ -22,7 +22,7 @@ import { join } from "node:path";
 import { acquireWorkWriterLock } from "@wolfpack/engine";
 import { deleteWork, loadWorkState, readWorkLedger } from "@wolfpack/kb/client";
 import { workDir } from "@wolfpack/kb/shared";
-import { hubRoots } from "./ports/layout.js";
+import { hubRoots } from "../../ports/layout.js";
 
 export interface OrphanReport {
   orphans: Array<{ id: string; domain: string; title: string }>;

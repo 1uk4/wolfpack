@@ -11,7 +11,7 @@ import { hubRoots } from "../ports/layout.js";
 import { FIXTURE_DOMAIN, seedFixture } from "../testing/fixture.js";
 import { OP, seedTokens } from "../testing/tokens.js";
 import { HubError } from "./errors.js";
-import { GUARD_MESSAGES, createWorkWriter, mapWorkError } from "../work-writes.js";
+import { GUARD_MESSAGES, createWorkWriter, mapWorkError } from "../services/work/work-writes.js";
 
 /** createHubServer on a data dir that already holds the test operator token (OP). */
 const createHubServer = (o: Parameters<typeof createRawHubServer>[0]) => (seedTokens(o.dataDir), createRawHubServer(o));

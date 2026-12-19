@@ -13,7 +13,7 @@ import {
   pushWorkspaceShape,
   readWorkspaceShape,
   updateHubOwnedShape,
-} from "../../workspace-shapes.js";
+} from "../../services/workspaces/workspace-shapes.js";
 
 type Registry = ReturnType<typeof createRegistry>;
 interface Domain { name: string; label?: string; description?: string; color?: string; created?: string }

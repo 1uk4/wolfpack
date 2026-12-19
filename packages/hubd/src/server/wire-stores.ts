@@ -15,7 +15,7 @@ import { createKbSettingsStore } from "../kb-settings.js";
 import { createUsageStore } from "../usage.js";
 import { createRegistry, handOffWolfWork } from "../registry.js";
 import { loadOrCreateSigningKey } from "../adapters/signing-key.js";
-import type { createWorkWriter } from "../work-writes.js";
+import type { createWorkWriter } from "../services/work/work-writes.js";
 import type { createEventBus } from "../events.js";
 import type { HubOptions } from "../server.js";
 

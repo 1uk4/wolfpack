@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DEFAULT_WORKSPACE_SHAPE, type PackFile } from "@wolfpack/protocol";
-import { createHubServer, type HubServer } from "./server.js";
-import { writePack } from "./ports/pack-file.js";
-import { OP, seedTokens, workerHeaders } from "./testing/tokens.js";
+import { createHubServer, type HubServer } from "../../server.js";
+import { writePack } from "../../ports/pack-file.js";
+import { OP, seedTokens, workerHeaders } from "../../testing/tokens.js";
 
 let dir = "";
 let hub: HubServer;

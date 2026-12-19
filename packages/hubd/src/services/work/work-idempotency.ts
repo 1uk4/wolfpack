@@ -24,7 +24,7 @@ import { chmodSync, closeSync, fsyncSync, mkdirSync, openSync, readFileSync, ren
 import { dirname } from "node:path";
 import { createHash } from "node:crypto";
 import { GENERIC_CODE_BY_STATUS, LEGACY_TO_V1_CODE, V1_ERROR_STATUS } from "@wolfpack/protocol";
-import { HubError } from "./server/errors.js";
+import { HubError } from "../../server/errors.js";
 
 export interface StoredAnswer {
   status: number;

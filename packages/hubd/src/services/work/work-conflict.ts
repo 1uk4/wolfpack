@@ -5,7 +5,7 @@
 import { loadWorkState, resolveWorkItem } from "@wolfpack/kb/client";
 import type { KbRoots } from "@wolfpack/kb/shared";
 import { parseEtag, type ConflictPayload } from "@wolfpack/protocol";
-import { HubError, v1Error } from "./server/errors.js";
+import { HubError, v1Error } from "../../server/errors.js";
 import { assertIfMatch, etagOfItem } from "./work-reads.js";
 
 /** What the replayed write was: its method and path as sent, and the body the owner's approve will apply. */

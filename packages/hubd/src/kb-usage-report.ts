@@ -19,7 +19,7 @@ import type { KbEvent } from "@wolfpack/kb/shared";
 import type { KbRoots } from "@wolfpack/kb/shared";
 import { DAY_MS, WINDOW_DAYS } from "@wolfpack/kb-read";
 import type { KbUsage } from "./kb-usage.js";
-import { cachedWorkState } from "./work-state.js";
+import { cachedWorkState } from "./services/work/work-state.js";
 
 export interface KbUsageEntry {
   id: string; title: string; sectionId: string | null; reads: number; reads30d: number; hits: number; first: number | null; last: number | null; lastHit: number | null;

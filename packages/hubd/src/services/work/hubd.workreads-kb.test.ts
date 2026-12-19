@@ -5,11 +5,11 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { workDir, workLedgerFile, type KbRoots } from "@wolfpack/kb/shared";
 import { createWork } from "@wolfpack/kb/client";
-import { createHubServer, type HubServer } from "./server.js";
-import { hubRoots } from "./ports/layout.js";
+import { createHubServer, type HubServer } from "../../server.js";
+import { hubRoots } from "../../ports/layout.js";
 import { listWorkItems, loadMergedWorkState, readWorkRecordFor } from "./work-reads.js";
-import { OP, seedTokens, wolfCast } from "./testing/tokens.js";
-import { packSeeder } from "./testing/pack-seed.js";
+import { OP, seedTokens, wolfCast } from "../../testing/tokens.js";
+import { packSeeder } from "../../testing/pack-seed.js";
 
 const tmp: string[] = [];
 const servers: HubServer[] = [];

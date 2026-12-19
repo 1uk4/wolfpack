@@ -3,9 +3,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createHubServer as createRaw, type HubServer } from "./server.js";
-import { OP_TOKEN, bearer, registerWolfOnHost, seedTokens, workerTokenFor } from "./testing/tokens.js";
-import { seedFixture } from "./testing/fixture.js";
+import { createHubServer as createRaw, type HubServer } from "../../server.js";
+import { OP_TOKEN, bearer, registerWolfOnHost, seedTokens, workerTokenFor } from "../../testing/tokens.js";
+import { seedFixture } from "../../testing/fixture.js";
 
 const tmp: string[] = [];
 const servers: HubServer[] = [];

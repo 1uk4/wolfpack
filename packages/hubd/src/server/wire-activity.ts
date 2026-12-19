@@ -10,8 +10,8 @@ import { createActivityStore } from "../activity/store.js";
 import { createActivityHistory } from "../activity/history.js";
 import { createActivityDeriver } from "../activity/derive.js";
 import { createEventBus } from "../events.js";
-import { etagOfItem } from "../work-reads.js";
-import type { createWorkWriter } from "../work-writes.js";
+import { etagOfItem } from "../services/work/work-reads.js";
+import type { createWorkWriter } from "../services/work/work-writes.js";
 import type { createRegistry } from "../registry.js";
 import type { HubOptions } from "../server.js";
 

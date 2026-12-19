@@ -6,10 +6,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { LINK_PROTOCOL_VERSION, parseLinkFrame, type LinkFrame } from "@wolfpack/protocol";
 import { createWork } from "@wolfpack/kb/client";
-import { createHubServer, type HubServer } from "./server.js";
-import { hubRoots } from "./ports/layout.js";
-import { FIXTURE_DOMAIN, seedFixture } from "./testing/fixture.js";
-import { wolfCast } from "./testing/tokens.js";
+import { createHubServer, type HubServer } from "../../server.js";
+import { hubRoots } from "../../ports/layout.js";
+import { FIXTURE_DOMAIN, seedFixture } from "../../testing/fixture.js";
+import { wolfCast } from "../../testing/tokens.js";
 
 const tmp: string[] = [];
 const servers: HubServer[] = [];

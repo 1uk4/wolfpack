@@ -1,15 +1,15 @@
 import { HubError } from "../errors.js";
 import { send, checkV1Body, parseBody, sendWork } from "../http.js";
-import { DOMAIN_RE, queryWorkItems, WORK_LIST_MAX_IDS, readWorkRecordFor, workEtag, ifMatchOf } from "../../work-reads.js";
+import { DOMAIN_RE, queryWorkItems, WORK_LIST_MAX_IDS, readWorkRecordFor, workEtag, ifMatchOf } from "../../services/work/work-reads.js";
 import { WORK_ID } from "@wolfpack/work";
 import { CreateWorkRequestSchema, ifNoneMatchHits, BatchPatchRequestSchema, RecordAppendBodySchema, PatchWorkBatchSchema, SinglePatchWorkOpSchema, type ApprovalRequest } from "@wolfpack/protocol";
 import { writeActor } from "../actor.js";
-import { createItem, deleteItem, applyBatch, isOwnerOnlyOp, normalisePatch, applyOps, applyPatchOps, holdItem, holdTarget, NOT_ASSIGNEE } from "../../work-writes.js";
-import { gateRole } from "../../work-write-gate.js";
+import { createItem, deleteItem, applyBatch, isOwnerOnlyOp, normalisePatch, applyOps, applyPatchOps, holdItem, holdTarget, NOT_ASSIGNEE } from "../../services/work/work-writes.js";
+import { gateRole } from "../../services/work/work-write-gate.js";
 import { loadWorkState, resolveWorkItem } from "@wolfpack/kb/client";
-import { cachedWorkState } from "../../work-state.js";
-import { fileStaleWrite } from "../../work-conflict.js";
-import { shapeOfSync } from "../../workspace-shapes.js";
+import { cachedWorkState } from "../../services/work/work-state.js";
+import { fileStaleWrite } from "../../services/work/work-conflict.js";
+import { shapeOfSync } from "../../services/workspaces/workspace-shapes.js";
 import type { Handler } from "../router.js";
 
 export const WORK_ROUTE_NAMES = ["hubListWork", "hubGetWorkRecord", "hubCreateWork", "hubGetWork", "hubPatchWorkBatch", "hubRecordWork", "hubPatchWork", "hubDeleteWork", "hubHoldWork", "hubUnholdWork"] as const;

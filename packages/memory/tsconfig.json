@@ -12,6 +12,7 @@
     { "path": "../engine" },
     { "path": "../kb-core" },
     { "path": "../kb" },
-    { "path": "../protocol" }
+    { "path": "../protocol" },
+    { "path": "../work" }
   ]
 }

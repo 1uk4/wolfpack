@@ -562,6 +562,9 @@ importers:
       '@wolfpack/usage':
         specifier: '*'
         version: link:../usage
+      '@wolfpack/work':
+        specifier: '*'
+        version: link:../work
       '@wolfpack/workspaces':
         specifier: '*'
         version: link:../workspaces
@@ -608,6 +611,9 @@ importers:
       '@wolfpack/usage':
         specifier: '*'
         version: link:../usage
+      '@wolfpack/work':
+        specifier: '*'
+        version: link:../work
       qrcode-terminal:
         specifier: ^0.12.0
         version: 0.12.0
@@ -711,6 +717,9 @@ importers:
       '@wolfpack/protocol':
         specifier: '*'
         version: link:../protocol
+      '@wolfpack/work':
+        specifier: '*'
+        version: link:../work
       yaml:
         specifier: ^2.6.0
         version: 2.9.1

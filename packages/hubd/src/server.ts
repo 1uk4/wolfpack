@@ -83,6 +83,7 @@ import { loadOrCreateSigningKey } from "./signing-key.js";
 import { CLIENT_HEADER, checkVersionGate, LINK_RELAY_MAX_BODY, REPLAY_HEADER, PostWorkObservationsBodySchema, type ThreadRelaySettings, type ConflictPayload, type FlushWarning, type FlushWorkObservationsResponse } from "@wolfpack/protocol";
 import { createWorkObservationStore } from "./work-observations.js";
 import { createGraduationJobs, graduationEngine } from "./graduation-job.js";
+import { WORK_ID } from "@wolfpack/work";
 import { graduationHolders } from "./graduation-holders.js";
 import { createPendingPromotes, type PendingPromotes } from "./pending-promotes.js";
 import { GraduationConfirmBodySchema, GraduationPreviewBodySchema, type GraduationResult } from "@wolfpack/protocol";
@@ -319,7 +320,6 @@ export interface HubServer {
 
 export { HubError };
 
-const WORK_ID = /^work-[a-z0-9-]+-[a-z0-9]{4,}$/i;
 
 const PAIR_FAILS_PER_MIN = 10;
 const DEVICE_MUTATIONS_PER_MIN = 10;

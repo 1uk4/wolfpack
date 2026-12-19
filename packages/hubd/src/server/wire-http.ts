@@ -13,13 +13,11 @@ import type { HubHealth } from "../health.js";
 import type { Link } from "../link.js";
 import type { createActivityDeriver } from "../activity/derive.js";
 import { DEFAULT_SOCKET_MODE, listenOnSocket, type SocketIdentity } from "../socket.js";
-import { LEGACY_REFUSED, assertedActor, readActor } from "./actor.js";
+import { LEGACY_REFUSED, LEGACY_TOKEN_MESSAGE, assertedActor, readActor } from "./actor.js";
 import { send } from "./http.js";
 import type { HubCtx } from "./context.js";
 import type { createRouter } from "./router.js";
 import type { HubOptions } from "../server.js";
-
-export const LEGACY_TOKEN_MESSAGE = "this machine's token is host-scoped and no longer accepted: re-pair the machine (wolfpack pair) to get a scoped token";
 
 export interface WireHttpDeps {
   /** Late: the health body exists once startup reaches it. */

@@ -8,7 +8,7 @@ import { createLinkContributions } from "../link-contributions.js";
 import { createLink, type Link } from "../link.js";
 import { createPackSummary, type PackSummary } from "../health.js";
 import { createCommandHub } from "../commands.js";
-import { createPendingPromotes } from "../pending-promotes.js";
+import { createPendingPromotes, type PendingPromotes } from "../pending-promotes.js";
 import type { createRegistry } from "../registry.js";
 import type { createTokenStore, AuthIdentity } from "../auth.js";
 import type { createKbSettingsStore } from "../kb-settings.js";
@@ -21,8 +21,7 @@ import type { createPresenceStore } from "../activity/presence.js";
 import type { createActivityStats } from "../activity/stats.js";
 import type { createActivityStore } from "../activity/store.js";
 import type { IncomingMessage } from "node:http";
-import { LEGACY_REFUSED } from "./actor.js";
-import { LEGACY_TOKEN_MESSAGE } from "./wire-http.js";
+import { LEGACY_REFUSED, LEGACY_TOKEN_MESSAGE } from "./actor.js";
 import type { HubOptions } from "../server.js";
 
 export interface WirePackDeps {
@@ -93,11 +92,13 @@ export async function wirePack(opts: HubOptions, d: WirePackDeps) {
     seenMax: opts.linkSeenMax,
     faults: opts.linkFaults,
   });
-  const link = createLink({ authenticate, machineInPack: (h) => (registry.list("hosts") as { name: string }[]).some((x) => x.name === h), refusalOf: (req) => (LEGACY_REFUSED.has(req) ? { message: LEGACY_TOKEN_MESSAGE, reason: "repair_required" } : undefined), registry, timers: opts.linkTimers, onHello: (h, hello) => { if (hello.pubkey) void machineKeys.observe(h, hello.pubkey).catch((e) => console.error(`hubd: recording machine key for ${h} failed: ${(e as Error).message}`)); }, onReport: (h, m, entries, wolves) => { presenceStore.report(h, m, entries.slice(0, INVENTORY_MAX_ENTRIES), wolves); void pendingPromotes.deliver(h); }, onRelayFrame: (h, e, f) => d.relay().onFrame(h, e, f), onDown: (h, e, dead) => { d.relay().onDown(h, e, dead); commandHub.onDown(h, e); }, onCommandResult: (h, e, f) => commandHub.onResult(h, e, f), contributions: { onContribute: (h, f) => linkContrib.onContribute(h, f), onReceiptAck: (h, id) => linkContrib.onReceiptAck(h, id) } });
+  // Late, as in the old server.ts: a link callback before it is set is a no-op. Link traffic starts only after listenHub, so listen must stay after wirePack.
+  let pendingPromotes: PendingPromotes | undefined;
+  const link = createLink({ authenticate, machineInPack: (h) => (registry.list("hosts") as { name: string }[]).some((x) => x.name === h), refusalOf: (req) => (LEGACY_REFUSED.has(req) ? { message: LEGACY_TOKEN_MESSAGE, reason: "repair_required" } : undefined), registry, timers: opts.linkTimers, onHello: (h, hello) => { if (hello.pubkey) void machineKeys.observe(h, hello.pubkey).catch((e) => console.error(`hubd: recording machine key for ${h} failed: ${(e as Error).message}`)); }, onReport: (h, m, entries, wolves) => { presenceStore.report(h, m, entries.slice(0, INVENTORY_MAX_ENTRIES), wolves); void pendingPromotes?.deliver(h); }, onRelayFrame: (h, e, f) => d.relay().onFrame(h, e, f), onDown: (h, e, dead) => { d.relay().onDown(h, e, dead); commandHub.onDown(h, e); }, onCommandResult: (h, e, f) => commandHub.onResult(h, e, f), contributions: { onContribute: (h, f) => linkContrib.onContribute(h, f), onReceiptAck: (h, id) => linkContrib.onReceiptAck(h, id) } });
   d.onLink(link);
   link.onPresence((h, p) => presenceStore.setLink(h, p === "online"));
   link.onPresence((h, p) => p === "online" && linkContrib.onHostOnline(h));
-  link.onPresence((h, p) => { if (p === "online") void pendingPromotes.deliver(h, { force: true }); }); // F9d: a machine that comes back takes the promotes it missed
+  link.onPresence((h, p) => { if (p === "online") void pendingPromotes?.deliver(h, { force: true }); }); // F9d: a machine that comes back takes the promotes it missed
   const packSummary = createPackSummary({
     hosts: () => registry.list("hosts") as { name: string }[],
     wolves: () => registry.list("wolves") as { name: string; host?: string; status?: string }[],
@@ -145,7 +146,7 @@ export async function wirePack(opts: HubOptions, d: WirePackDeps) {
     console.error(`hubd: could not publish the signing key into pack.yaml: ${(e as Error).message}`);
   }
   const commandHub = createCommandHub({ presence: (h) => link.presence(h), advertised: (h) => link.commands(h), epoch: (h) => link.epoch(h), send: (h, f) => link.sendToHost(h, f), timeoutMs: opts.commandTimeoutMs });
-  const pendingPromotes = createPendingPromotes({ dataDir: opts.dataDir, now: () => new Date(opts.now?.() ?? Date.now()), run: (h, r) => commandHub.run(h, r), wolvesOf: (h) => (registry.list("wolves") as { name: string; host?: string }[]).filter((w) => w.host === h).map((w) => w.name), log: (m) => console.error(m), ...(opts.pendingPromoteRetryMs !== undefined ? { retryMs: opts.pendingPromoteRetryMs } : {}) });
+  pendingPromotes = createPendingPromotes({ dataDir: opts.dataDir, now: () => new Date(opts.now?.() ?? Date.now()), run: (h, r) => commandHub.run(h, r), wolvesOf: (h) => (registry.list("wolves") as { name: string; host?: string }[]).filter((w) => w.host === h).map((w) => w.name), log: (m) => console.error(m), ...(opts.pendingPromoteRetryMs !== undefined ? { retryMs: opts.pendingPromoteRetryMs } : {}) });
   await pendingPromotes.load();
   return { hostOf, kbUsage, activityIngest, linkContrib, link, packSummary, commandHub, pendingPromotes };
 }

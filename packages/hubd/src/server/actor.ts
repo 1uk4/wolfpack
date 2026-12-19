@@ -36,3 +36,5 @@ export function writeActor(req: Pick<IncomingMessage, "headers">, opts: { ownerO
 
 /** hubd's own identity for its internal jobs and unattributed reads; never accepted from a client. */
 export const SYSTEM_ACTOR: Actor = { id: "system", kind: "system" };
+
+export const LEGACY_TOKEN_MESSAGE = "this machine's token is host-scoped and no longer accepted: re-pair the machine (wolfpack pair) to get a scoped token";

@@ -29,13 +29,13 @@ export function createMachineKeys(dataDir: string, files: SyncFilePort = createS
   let state: Record<string, MachineKeyInfo> = {};
   if (files.exists(file)) {
     try {
-      state = JSON.parse(files.readSync(file) ?? "") as Record<string, MachineKeyInfo>;
+      state = JSON.parse(files.read(file) ?? "") as Record<string, MachineKeyInfo>;
     } catch {
       state = {}; // unreadable: start empty (next hello re-records; a change cannot be detected for that one reconnect)
     }
   }
   const save = () => {
-    files.writeSecretSync(file, JSON.stringify(state));
+    files.writeSecret(file, JSON.stringify(state));
   };
   return {
     async observe(hostId, pubkey) {

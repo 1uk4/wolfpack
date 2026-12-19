@@ -1,5 +1,5 @@
 /** Text file port: the disk reads and writes of hubd's small JSON stores. No parsing, no error policy (work-wolfpack-Xh0dUUm). */
-import { mkdir, readdir, readFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm } from "node:fs/promises";
 import { writeFileAtomic } from "@wolfpack/memory";
 
 export interface TextFilePort {
@@ -11,6 +11,12 @@ export interface TextFilePort {
   ensureDir(dir: string): Promise<void>;
   /** File names in a directory; `[]` when it cannot be read. */
   list(dir: string): Promise<string[]>;
+  /** Rename a file; rejects on failure. */
+  rename(from: string, to: string): Promise<void>;
+  /** Remove a file; a missing file is fine. */
+  remove(path: string): Promise<void>;
+  /** File names in a directory, `undefined` when it does not exist (ENOENT). Every other error is rethrown. */
+  listIfExists(dir: string): Promise<string[] | undefined>;
 }
 
 export function createTextFilePort(): TextFilePort {
@@ -28,5 +34,15 @@ export function createTextFilePort(): TextFilePort {
       await mkdir(dir, { recursive: true });
     },
     list: (dir) => readdir(dir).catch(() => [] as string[]),
+    rename,
+    remove: (path) => rm(path, { force: true }),
+    async listIfExists(dir) {
+      try {
+        return await readdir(dir);
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+        throw e;
+      }
+    },
   };
 }

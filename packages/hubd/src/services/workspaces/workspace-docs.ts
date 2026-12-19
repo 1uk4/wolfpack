@@ -4,15 +4,14 @@
  * Each document has its own revision; a write carries the revision it was based on. Delete is a tombstone revision.
  */
 import { join } from "node:path";
-import { createFileOpsPort, type FileOpsPort } from "../../ports/file-ops.js";
 import { createTextFilePort, type TextFilePort } from "../../ports/text-file.js";
 import { INSTRUCTIONS_MAX_BYTES, INSTRUCTIONS_MAX_REVISIONS, InstructionsNameSchema, type WorkspaceDoc, type WorkspaceDocMeta } from "@wolfpack/protocol";
 import { HubError } from "../../server/errors.js";
 import { workspaceDocsDir } from "../../ports/layout.js";
 
 /** The disk ports; tests may pass fakes. */
-export interface WorkspaceDocsDeps { files: TextFilePort; ops: FileOpsPort }
-const realDeps = (): WorkspaceDocsDeps => ({ files: createTextFilePort(), ops: createFileOpsPort() });
+export interface WorkspaceDocsDeps { files: TextFilePort }
+const realDeps = (): WorkspaceDocsDeps => ({ files: createTextFilePort() });
 
 interface DocFile { name: string; current: WorkspaceDoc; history: WorkspaceDoc[] }
 
@@ -55,7 +54,7 @@ export async function listDocRevisions(dataDir: string, ws: string, name: string
 
 /** The manifest: the instructions doc and every standard, tombstones left out. Text is included when `withText`. */
 export async function listDocs(dataDir: string, ws: string, withText: boolean, d: WorkspaceDocsDeps = realDeps()): Promise<{ instructions: (WorkspaceDocMeta & { text?: string }) | null; standards: (WorkspaceDocMeta & { text?: string })[] }> {
-  const files = (await d.ops.listIfExists(workspaceDocsDir(dataDir, ws))) ?? [];
+  const files = (await d.files.listIfExists(workspaceDocsDir(dataDir, ws))) ?? [];
   const shape = (d: WorkspaceDoc) => (withText ? d : meta(d));
   let instructions: (WorkspaceDocMeta & { text?: string }) | null = null;
   const standards: (WorkspaceDocMeta & { text?: string })[] = [];

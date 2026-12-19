@@ -1,9 +1,13 @@
 /**
- * Sync file port: the disk access of four small stores that stay synchronous (machine-keys, work-state, crawl-endpoints, kb-digest-refresh).
- * A separate file from TextFilePort because the async port must not grow sync twins. No parsing, no error policy (work-wolfpack-Xh0dUUm).
+ * Sync file port: the disk access of hubd's stores whose callers are synchronous (machine-keys, work-state, crawl-endpoints,
+ * kb-digest-refresh, rebuild-requests, sweep-progress, activity, work-compact, work-orphans, kb-activity).
+ * A separate file from TextFilePort because the async port must not grow sync twins.
+ * Primitives only, no parsing and no error policy: each service adapts the result to its own old behaviour (work-wolfpack-Xh0dUUm).
+ * The four writes stay distinct on purpose: they differ in tmp name, mode and sequence, and so in the bytes and files left on disk.
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { accessSync, appendFileSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, watch as fsWatch, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { atomicWrite } from "@wolfpack/engine";
 
 export interface FileStat {
   mtimeMs: number;
@@ -14,19 +18,37 @@ export interface FileStat {
 export interface SyncFilePort {
   exists(path: string): boolean;
   /** The file as utf8, or `undefined` when it does not exist (ENOENT). Every other error is rethrown. */
-  readSync(path: string): string | undefined;
+  read(path: string): string | undefined;
   /** File names in a directory. Throws when it cannot be read. */
-  listSync(dir: string): string[];
-  /** Stat of a path; `undefined` on any error. */
+  list(dir: string): string[];
+  /** Stat of a path (links followed); `undefined` on any error. */
   stat(path: string): FileStat | undefined;
+  /** Stat of the entry itself (links not followed); `undefined` on any error. */
+  lstat(path: string): FileStat | undefined;
+  /** `mkdir -p`. */
+  ensureDir(dir: string): void;
+  copy(from: string, to: string): void;
+  /** Delete a file; no error when it is not there. */
+  remove(path: string): void;
+  /** True when the path is a directory the process can list and enter (R and X); false on any error. */
+  isReadableDir(dir: string): boolean;
+  /** Watch a directory; the callback gets the changed name. Returns a closer. Throws when it cannot watch. */
+  watchDir(dir: string, onEvent: (name: string | null | undefined) => void, onError?: () => void): () => void;
   /** `mkdir -p` the parent, write `<path>.tmp` with mode 0600, rename over `path`. */
-  writeSecretSync(path: string, text: string): void;
+  writeSecret(path: string, text: string): void;
+  /** `mkdir -p` the parent, write `<path>.<pid>.tmp` with the default mode, rename over `path`. */
+  writeViaPidTmp(path: string, text: string): void;
+  /** The engine's atomic write: parent created, temp file `<file>.tmp-<pid>-<ms>`, rename. */
+  replaceAtomic(file: string, text: string): void;
+  /** `mkdir -p` the directory, then append `text` to `file` (no atomic write, no fsync). */
+  appendInDir(dir: string, file: string, text: string): void;
 }
 
 export function createSyncFilePort(): SyncFilePort {
+  const toStat = (st: { mtimeMs: number; size: number; ino: number }): FileStat => ({ mtimeMs: st.mtimeMs, size: st.size, ino: st.ino });
   return {
     exists: (path) => existsSync(path),
-    readSync(path) {
+    read(path) {
       try {
         return readFileSync(path, "utf8");
       } catch (e) {
@@ -34,20 +56,58 @@ export function createSyncFilePort(): SyncFilePort {
         throw e;
       }
     },
-    listSync: (dir) => readdirSync(dir),
+    list: (dir) => readdirSync(dir),
     stat(path) {
       try {
-        const st = statSync(path);
-        return { mtimeMs: st.mtimeMs, size: st.size, ino: st.ino };
+        return toStat(statSync(path));
       } catch {
         return undefined;
       }
     },
-    writeSecretSync(path, text) {
+    lstat(path) {
+      try {
+        return toStat(lstatSync(path));
+      } catch {
+        return undefined;
+      }
+    },
+    ensureDir(dir) {
+      mkdirSync(dir, { recursive: true });
+    },
+    copy: (from, to) => copyFileSync(from, to),
+    remove(path) {
+      rmSync(path, { force: true });
+    },
+    isReadableDir(dir) {
+      try {
+        if (!existsSync(dir) || !statSync(dir).isDirectory()) return false;
+        accessSync(dir, constants.R_OK | constants.X_OK);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    watchDir(dir, onEvent, onError) {
+      const w = fsWatch(dir, (_ev, name) => onEvent(name === null || name === undefined ? name : String(name)));
+      w.on("error", () => onError?.());
+      return () => w.close();
+    },
+    writeSecret(path, text) {
       mkdirSync(dirname(path), { recursive: true });
       const tmp = `${path}.tmp`;
       writeFileSync(tmp, text, { mode: 0o600 });
       renameSync(tmp, path);
+    },
+    writeViaPidTmp(path, text) {
+      mkdirSync(dirname(path), { recursive: true });
+      const tmp = `${path}.${process.pid}.tmp`;
+      writeFileSync(tmp, text);
+      renameSync(tmp, path);
+    },
+    replaceAtomic: (file, text) => atomicWrite(file, text),
+    appendInDir(dir, file, text) {
+      mkdirSync(dir, { recursive: true });
+      appendFileSync(file, text);
     },
   };
 }

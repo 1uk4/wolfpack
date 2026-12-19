@@ -19,7 +19,7 @@ import { ledgerFile, type KbRoots } from "@wolfpack/kb-store/shared";
 import type { KbActivityResponse } from "@wolfpack/protocol";
 import type { Curator } from "../curator/curator.js";
 import { HubError } from "../../server/errors.js";
-import { createLedgerStatPort, type LedgerStatPort } from "../../ports/kb-ledger-stat.js";
+import { createSyncFilePort, type SyncFilePort } from "../../ports/sync-files.js";
 import { CONTRIBUTIONS_LANE } from "../../ports/layout.js";
 
 /** A curator error for display: first line, absolute paths reduced to their basename (or <path>), secrets redacted, capped. */
@@ -48,8 +48,8 @@ export interface KbActivity {
 const DAY = 86_400_000;
 const ISO_RE = /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:?\d{2})?)?$/;
 
-export function createKbActivity(d: { roots: KbRoots; inboxRoot: string; receiptsRoot: string; curator?: Curator; now?: () => number }, deps: { ledgerStat?: LedgerStatPort } = {}): KbActivity {
-  const ledgerStat = deps.ledgerStat ?? createLedgerStatPort();
+export function createKbActivity(d: { roots: KbRoots; inboxRoot: string; receiptsRoot: string; curator?: Curator; now?: () => number }, deps: { ledgerStat?: SyncFilePort } = {}): KbActivity {
+  const ledgerStat = deps.ledgerStat ?? createSyncFilePort();
   const now = d.now ?? Date.now;
   let cached: { sig: string; index: ActivityIndex } | undefined;
   let domains: { at: number; map: Map<string, string> } | undefined;

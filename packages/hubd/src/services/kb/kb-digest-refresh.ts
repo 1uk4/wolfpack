@@ -17,9 +17,9 @@ function isStale(roots: KbRoots, domain: string, sectionIds: Set<string>, parent
   const file = domainDigest(roots, domain);
   if (!files.exists(file)) return false; // nothing stale to clear; the sweep renders a first digest
   let doc: { sections?: unknown };
-  try { doc = JSON.parse(files.readSync(file) ?? ""); } catch { return false; } // unreadable: leave it to the sweep's hash-guarded render
+  try { doc = JSON.parse(files.read(file) ?? ""); } catch { return false; } // unreadable: leave it to the sweep's hash-guarded render
   const dir = entriesDir(roots, domain);
-  const onDisk = new Set(files.exists(dir) ? files.listSync(dir).map((f) => f.replace(/\.md$/, "")) : []);
+  const onDisk = new Set(files.exists(dir) ? files.list(dir).map((f) => f.replace(/\.md$/, "")) : []);
   const listed = readSectionIndex(roots); // entry -> section from _sections.json: cached, no per-entry reads
   // A digest node may hold entries of a pruned sub-section (they roll up), so the entry's real section must be the node or below it.
   const under = (sec: string, top: string): boolean => { for (let s: string | undefined = sec, i = 0; s && i < 64; s = parentOf.get(s), i++) if (s === top) return true; return false; };

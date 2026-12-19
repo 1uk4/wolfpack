@@ -1,6 +1,6 @@
 import { buildKbGraph, type KbWorkSource } from "@wolfpack/kb/graph";
 import { buildGraph } from "@wolfpack/protocol/graph";
-import { createGraphCache, graphKbEntries, loadGraphWorkItems, DEFAULT_GRAPH_MAX_ENTRIES } from "../../graph-snapshot.js";
+import { createGraphCache, graphKbEntries, loadGraphWorkItems, DEFAULT_GRAPH_MAX_ENTRIES } from "../../services/graph/graph-snapshot.js";
 import { loadMergedWorkStateAsync, queryWorkItems } from "../../services/work/work-reads.js";
 import { declaredWorkspaces } from "../../ports/pack-file.js";
 import { storedAdapterKindSync } from "../../services/workspaces/workspace-shapes.js";

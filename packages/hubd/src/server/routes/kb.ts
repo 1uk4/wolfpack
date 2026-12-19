@@ -4,9 +4,9 @@ import { writeActor } from "../actor.js";
 import { HubError, v1Error } from "../errors.js";
 import { matchKb, ollamaFromEnv } from "@wolfpack/kb-read/kb-match";
 import { searchKb } from "@wolfpack/kb-read/kb-search";
-import { listKbCommits } from "../../kb-commit-list.js";
+import { listKbCommits } from "../../services/kb/kb-commit-list.js";
 import { listDomainDirs, readKbEntry } from "@wolfpack/kb/graph";
-import { kbUsageReport } from "../../kb-usage-report.js";
+import { kbUsageReport } from "../../services/kb/kb-usage-report.js";
 import type { Handler } from "../router.js";
 
 export const KB_ROUTE_NAMES = ["hubKbSettings", "hubKbSettingsPatch", "hubKbRetire", "hubKbMove", "hubKbDelete", "hubKbRestore", "hubKbHistory", "hubKbCurationPlan", "hubKbMatch", "hubKbSearch", "hubKbCommit", "hubKbRemoveSection", "hubKbCommitList", "hubKbChanges", "hubKbDomains", "hubKbDomain", "hubKbEntry", "hubKbManifest", "hubKbManifestDiff", "hubKbUsage"] as const;

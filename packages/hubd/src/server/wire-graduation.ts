@@ -8,7 +8,7 @@ import type { AuthIdentity } from "../auth.js";
 import { createGraduationJobs, graduationEngine } from "../graduation-job.js";
 import { graduationHolders } from "../graduation-holders.js";
 import { createNeedsYou } from "../needs-you.js";
-import type { createKbSettingsStore } from "../kb-settings.js";
+import type { createKbSettingsStore } from "../services/kb/kb-settings.js";
 import type { createWorkObservationStore } from "../services/work/work-observations.js";
 import type { createApprovalStore } from "../services/work/work-approvals.js";
 import type { createEventBus } from "../events.js";

@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { createTokenStore, PAIRING_TTL_MS } from "./auth.js";
 import { cleanOrphans, overLimit } from "./services/work/work-orphans.js";
 import { formatWorkCompact, workCompact } from "./services/work/work-compact.js";
-import { formatKbRetireReport, kbRetire, KbRetirePartialError } from "./kb-retire.js";
+import { formatKbRetireReport, kbRetire, KbRetirePartialError } from "./services/kb/kb-retire.js";
 import { exportHub, importHub } from "./export.js";
 import { normalizeConsoleUrl } from "./server/pages/pair-page.js";
 import { hubdPort } from "@wolfpack/client/node";

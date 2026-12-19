@@ -2,7 +2,7 @@
 import { join } from "node:path";
 import { INVENTORY_MAX_ENTRIES, parseTokenScope, type ParsedTokenScope } from "@wolfpack/protocol";
 import { HubError } from "./errors.js";
-import { createKbUsage } from "../kb-usage.js";
+import { createKbUsage } from "../services/kb/kb-usage.js";
 import { createActivityIngest } from "../activity/ingest.js";
 import { createLinkContributions } from "../link-contributions.js";
 import { createLink, type Link } from "../link.js";
@@ -11,7 +11,7 @@ import { createCommandHub } from "../commands.js";
 import { createPendingPromotes, type PendingPromotes } from "../pending-promotes.js";
 import type { createRegistry } from "../registry.js";
 import type { createTokenStore, AuthIdentity } from "../auth.js";
-import type { createKbSettingsStore } from "../kb-settings.js";
+import type { createKbSettingsStore } from "../services/kb/kb-settings.js";
 import type { MachineKeys } from "../machine-keys.js";
 import type { Presence } from "../presence.js";
 import type { Relay } from "../services/relay/index.js";

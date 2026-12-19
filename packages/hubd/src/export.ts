@@ -40,7 +40,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "nod
 import { acquireWorkWriterLock } from "@wolfpack/engine";
 import { parseWorkEvent } from "@wolfpack/kb/client";
 import { KbEventSchema } from "@wolfpack/kb/shared";
-import { acquireKbWriterLock, kbJournalFile } from "./kb-commits.js";
+import { acquireKbWriterLock, kbJournalFile } from "./services/kb/kb-commits.js";
 import { forgetPackEpoch } from "./server/routes/pack-routes.js";
 import { readTar, writeTar, type TarEntry } from "./adapters/tar.js";
 

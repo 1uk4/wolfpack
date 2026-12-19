@@ -15,7 +15,7 @@ import { createHubServer, type HubServer } from "./server.js";
 import { exportHub, importHub, type ExportManifest } from "./export.js";
 import { readTar, writeTar, type TarEntry } from "./adapters/tar.js";
 import { main, parseArgs } from "./cli.js";
-import { kbJournalFile } from "./kb-commits.js";
+import { kbJournalFile } from "./services/kb/kb-commits.js";
 import { seedFixture } from "./testing/fixture.js";
 import { OP, seedTokens, workerHeaders } from "./testing/tokens.js";
 import { packSeeder } from "./testing/pack-seed.js";

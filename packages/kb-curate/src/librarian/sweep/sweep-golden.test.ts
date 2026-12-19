@@ -1,7 +1,7 @@
 /**
  * Golden test: the default sweep (no writer, no lane) leaves exactly the tree and ledger the sweep produced BEFORE the write hook
  * existed (captured from 341aa774^, volatile ids and timestamps normalised). Regenerate only for an intended output change:
- *   GOLDEN_OUT=packages/kb/src/librarian/sweep-golden.json npx vitest run packages/kb/src/librarian/sweep-golden.test.ts
+ *   GOLDEN_OUT=packages/kb-curate/src/librarian/sweep/sweep-golden.json wolfpack run test -- run packages/kb-curate/src/librarian/sweep/sweep-golden.test.ts
  */
 import { describe, it, expect, afterEach } from "vitest";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";

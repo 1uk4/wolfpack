@@ -4,9 +4,9 @@
  * Accepted limit: the hub relays the public key to browsers, so a compromised hub could swap it; the change flag is the only defence here.
  * Sealed keys are never stored here or anywhere else in the hub.
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { keyFingerprint } from "@wolfpack/client/runtime";
+import { createSyncFilePort, type SyncFilePort } from "../../ports/sync-files.js";
 
 export interface MachineKeyInfo {
   pubkey: string;
@@ -24,21 +24,18 @@ export interface MachineKeys {
   ack(hostId: string, fingerprint: string): "ok" | "unknown" | "mismatch";
 }
 
-export function createMachineKeys(dataDir: string): MachineKeys {
+export function createMachineKeys(dataDir: string, files: SyncFilePort = createSyncFilePort()): MachineKeys {
   const file = join(dataDir, "machine-keys.json");
   let state: Record<string, MachineKeyInfo> = {};
-  if (existsSync(file)) {
+  if (files.exists(file)) {
     try {
-      state = JSON.parse(readFileSync(file, "utf8")) as Record<string, MachineKeyInfo>;
+      state = JSON.parse(files.readSync(file) ?? "") as Record<string, MachineKeyInfo>;
     } catch {
       state = {}; // unreadable: start empty (next hello re-records; a change cannot be detected for that one reconnect)
     }
   }
   const save = () => {
-    mkdirSync(dirname(file), { recursive: true });
-    const tmp = `${file}.tmp`;
-    writeFileSync(tmp, JSON.stringify(state), { mode: 0o600 });
-    renameSync(tmp, file);
+    files.writeSecretSync(file, JSON.stringify(state));
   };
   return {
     async observe(hostId, pubkey) {

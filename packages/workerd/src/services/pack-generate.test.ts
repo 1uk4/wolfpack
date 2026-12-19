@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { loadWolfConfig } from "@wolfpack/engine";
 import { LocalFileSchema, PackFileSchema } from "@wolfpack/protocol";
 import { describe, expect, it } from "vitest";
-import { generateWolfYaml } from "./generate.js";
+import { generateWolfYaml } from "./pack-generate.js";
 
 const pack = PackFileSchema.parse({
   version: 1,

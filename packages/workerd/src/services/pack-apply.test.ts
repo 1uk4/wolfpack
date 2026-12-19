@@ -5,8 +5,8 @@ import { loadWolfConfig } from "@wolfpack/engine";
 import { PackFileSchema, type PackFile } from "@wolfpack/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse as parseYaml } from "yaml";
-import { applyPack } from "./apply.js";
-import { readLocal, worktreeOf } from "./local.js";
+import { applyPack } from "./pack-apply.js";
+import { readLocal, worktreeOf } from "./pack-local.js";
 
 const dirs: string[] = [];
 afterEach(() => {

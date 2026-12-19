@@ -1,6 +1,6 @@
 import { PackWolfSchema } from "@wolfpack/protocol";
 import { describe, expect, it } from "vitest";
-import { CHANGE_RULES, UNCLASSIFIED_WOLF_KEYS } from "./changes.js";
+import { CHANGE_RULES, UNCLASSIFIED_WOLF_KEYS } from "./pack-changes.js";
 
 describe("CHANGE_RULES", () => {
   it("has a rule for every key of a pack wolf, so a new key is classified on purpose and never falls through", () => {

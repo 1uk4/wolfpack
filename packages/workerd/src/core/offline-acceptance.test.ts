@@ -12,7 +12,7 @@ import createTasksExtension from "../../../../extensions/wolfpack-memory/unified
 import { WorkClient, WorkQueuedError } from "../../../../extensions/wolfpack-memory/work-client.js";
 import { ensureDirectToken } from "../router/direct-token.js";
 import { PackFileSchema, type PackFile } from "@wolfpack/protocol";
-import { createPackRuntime } from "../pack/runtime.js";
+import { createPackRuntime } from "../services/pack-runtime.js";
 import { Outbox, flushOutbox, httpOutboxSender, type OutboxItem } from "../services/outbox.js";
 import { WorkerdServer } from "../router/proxy.js";
 import { staticRegistry } from "../adapters/registry.js";

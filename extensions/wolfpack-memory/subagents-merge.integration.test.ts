@@ -42,7 +42,10 @@ function gate(): { promise: Promise<void>; open: () => void } {
   return { promise, open };
 }
 
+/** Every request the stub Work API answered, with its time: printed when a wait times out, so a CI failure carries the evidence. */
+const requestLog: string[] = [];
 beforeEach(async () => {
+  requestLog.length = 0;
   items.clear();
   items.set(FEATURE, { id: FEATURE, kind: "feature", title: "Feat", stage: "in_build", log: [], container: false, dependsOn: [], domain: "wolfpack", partOf: null });
   items.set(TASK, { id: TASK, kind: "task", title: "Task", stage: "approved", log: [], container: false, dependsOn: [], domain: "wolfpack", partOf: FEATURE });
@@ -54,6 +57,7 @@ beforeEach(async () => {
       const u = new URL(req.url ?? "/", "http://x");
       const id = u.pathname.replace(/^\/v1\/work\/?/, "");
       const body = raw ? JSON.parse(raw) : {};
+      requestLog.push(`${new Date().toISOString()} ${req.method} ${u.pathname}${failGets ? " (failing)" : ""}`);
       const send = (data: unknown, status = 200) => {
         res.writeHead(status, { "content-type": "application/json" });
         res.end(JSON.stringify(data));
@@ -200,8 +204,14 @@ const doneKids = (w: TestWolf, parent: string, n: number) =>
     expect(k).toHaveLength(n);
     expect(k.every((c) => c.state === "done")).toBe(true);
   }, { timeout: 8000 });
-const parentSaid = (w: TestWolf, parent: string, needle: string) =>
-  vi.waitFor(async () => expect((await w.client.getThread(parent)).messages.map((m) => m.text).join("\n")).toContain(needle), { timeout: 8000 });
+const parentSaid = async (w: TestWolf, parent: string, needle: string) => {
+  try {
+    await vi.waitFor(async () => expect((await w.client.getThread(parent)).messages.map((m) => m.text).join("\n")).toContain(needle), { timeout: 8000 });
+  } catch (e) {
+    const kids = regOf(w).children.map((c) => `${c.id} state=${c.state} mergeTried=${c.mergeTried} workspace=${c.workspace ? "yes" : "no"}`);
+    throw new Error(`${e instanceof Error ? e.message : e}\n--- children\n${kids.join("\n")}\n--- work API requests (${new Date().toISOString()} now)\n${requestLog.join("\n")}`);
+  }
+};
 const branches = (r: TempRepo) => r.git(["branch", "--format=%(refname:short)"]).split("\n").sort();
 
 /** A feature thread with one finished child (named `kid`) that served TASK. */

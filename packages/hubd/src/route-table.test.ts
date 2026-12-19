@@ -1,0 +1,115 @@
+/**
+ * Pins the hub route table before server.ts becomes a router: which V1_ROUTES the hub handles itself, and what each route answers to every
+ * token kind (matching, public flags, auth-before-404, the scope gate). Handler answers (400/409/5xx, 2xx) are one class: the bodies vary.
+ * Regenerate the snapshot with UPDATE_ROUTE_TABLE=1 after an intended routing change.
+ */
+import { createHash } from "node:crypto";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, describe, expect, it } from "vitest";
+import { V1_ROUTES, type PackFile } from "@wolfpack/protocol";
+import { tokensFile } from "./layout.js";
+import { writePack } from "./pack-file.js";
+import { HUB_ROUTE_NAMES } from "./route-names.js";
+import { createHubServer, type HubServer } from "./server.js";
+import { seedFixture } from "./testing/fixture.js";
+import { OP, seedTokens, workerHeaders } from "./testing/tokens.js";
+
+const SNAPSHOT = fileURLToPath(new URL("./route-table.snapshot.json", import.meta.url));
+const SERVER_SRC = fileURLToPath(new URL("./server.ts", import.meta.url));
+
+const key = (r: { method: string; path: string }) => `${r.method} ${r.path}`;
+const entry = (r: { method: string; path: string }) => HUB_ROUTE_NAMES[key(r) as keyof typeof HUB_ROUTE_NAMES];
+
+// /healthz is answered before matching, so it has no HUB_ROUTE_NAMES entry.
+const MATCHED = V1_ROUTES.filter((r) => key(r) !== "GET /healthz");
+
+describe("route table (static)", () => {
+  it("names every V1_ROUTES entry once, hub and relay names partition it, and the server has a case for each hub name", () => {
+    const missing = MATCHED.filter((r) => !entry(r)).map(key);
+    expect(missing).toEqual([]);
+    const hubNames = MATCHED.filter((r) => entry(r)?.hub).map((r) => entry(r)!.name);
+    const relayNames = MATCHED.filter((r) => entry(r) && !entry(r)!.hub).map((r) => entry(r)!.name);
+    expect(hubNames.length + relayNames.length).toBe(MATCHED.length);
+    expect(hubNames.filter((n) => relayNames.includes(n))).toEqual([]);
+    // Isolated: a later PR replaces this source scan with the router registry.
+    const cases = new Set([...readFileSync(SERVER_SRC, "utf8").matchAll(/case "([A-Za-z0-9]+)":/g)].map((m) => m[1]));
+    const hubSet = new Set(hubNames);
+    // hub: true names with no case: answered in the relay default branch (`m.name === ...`), pinned here so a change shows.
+    expect(hubNames.filter((n) => !cases.has(n))).toEqual(["hubMemoryStatus", "hubMemoryTopics"]);
+    const relaySet = new Set(relayNames);
+    // A hub: false name that still has a case: the hub answers it before relaying (merges its own data).
+    expect([...cases].filter((c) => relaySet.has(c))).toEqual(["listWolves"]);
+    expect(hubSet.size).toBe(hubNames.length);
+  });
+});
+
+const wolf = (machine: string) => ({ machine, status: "active" as const, budget: { mode: "none" as const }, plugins: [] as string[], roles: { wolfpack: "contributor" as const } });
+const pack = (): PackFile => ({
+  version: 1, revision: 0, pack: { id: "demo", name: "demo", owner: "owner" }, devices: [],
+  machines: { "demo-mac": { roles: ["worker"], channel: "stable" } }, keys: {}, plugins: {}, channels: {},
+  wolves: { alpha: wolf("demo-mac") },
+});
+
+let dir = "";
+let hub: HubServer | undefined;
+afterEach(async () => {
+  await hub?.close();
+  hub = undefined;
+  if (dir) rmSync(dir, { recursive: true, force: true });
+});
+
+const DETAIL = new Set([401, 403, 404, 405, 503]);
+
+async function probe(base: string, r: { method: string; path: string }, headers: Record<string, string>): Promise<string> {
+  const path = r.path.replace(/:[A-Za-z]+/g, "nope");
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), 4000);
+  try {
+    const res = await fetch(base + path, {
+      method: r.method, headers: { "Content-Type": "application/json", ...headers }, signal: ac.signal,
+      body: r.method === "GET" || r.method === "DELETE" ? undefined : "{}",
+    });
+    if ((res.headers.get("content-type") ?? "").includes("text/event-stream")) { ac.abort(); return `${res.status} stream`; }
+    const text = await res.text();
+    if (!DETAIL.has(res.status)) return "handler";
+    let code = "";
+    try { const j = JSON.parse(text) as { error?: { code?: string }; code?: string }; code = j.error?.code ?? j.code ?? ""; } catch { /* not json */ }
+    return `${res.status} ${code}`.trim();
+  } catch {
+    return "aborted";
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+describe("route table (behaviour)", () => {
+  it("answers every V1_ROUTES entry the pinned way for no token, owner, browser, worker and a wolf-scoped token", async () => {
+    dir = mkdtempSync(join(tmpdir(), "hubd-routes-"));
+    seedFixture(dir);
+    await writePack(dir, pack(), { expectRevision: 0 });
+    seedTokens(dir, ["demo-mac"]);
+    const file = tokensFile(dir);
+    const store = JSON.parse(readFileSync(file, "utf8")) as { tokens: unknown[] };
+    store.tokens.push({ id: "tok-test-browser", hash: createHash("sha256").update("test-browser-token").digest("hex"), label: "b", kind: "browser", owner: "owner", createdAt: new Date().toISOString() });
+    writeFileSync(file, JSON.stringify(store));
+    hub = await createHubServer({ dataDir: dir, packId: "demo" });
+
+    const issued = await fetch(hub.url + "/v1/tokens", { method: "POST", headers: { "Content-Type": "application/json", ...OP }, body: JSON.stringify({ scope: "wolf:alpha@demo-mac", label: "t" }) });
+    const scoped = ((await issued.json()) as { signedToken: string }).signedToken;
+    const kinds: Record<string, Record<string, string>> = {
+      none: {}, browser: { Authorization: "Bearer test-browser-token" }, worker: workerHeaders("demo-mac"),
+      wolfScoped: { Authorization: `Bearer ${scoped}` }, owner: OP, // owner last: its writes must not change what the others see
+    };
+    const table: Record<string, Record<string, string>> = {};
+    for (const r of [...V1_ROUTES].sort((a, b) => key(a).localeCompare(key(b)))) {
+      const row: Record<string, string> = {};
+      for (const [k, h] of Object.entries(kinds)) row[k] = await probe(hub.url, r, h);
+      table[key(r)] = row;
+    }
+    if (process.env.UPDATE_ROUTE_TABLE) writeFileSync(SNAPSHOT, JSON.stringify(table, null, 2) + "\n");
+    expect(table).toEqual(JSON.parse(readFileSync(SNAPSHOT, "utf8")));
+  }, 60_000);
+});

@@ -27,12 +27,12 @@
  * INVARIANT: every writer of the hub's KB ledger MUST hold `run/kb-writer.lock`. Rollback truncates the ledger only when it still
  * ends with exactly the bytes this batch appended at the recorded offset; a later append is left alone (warning logged).
  */
-import { appendFileSync, closeSync, existsSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, statSync, truncateSync, writeFileSync, writeSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { parseFrontmatter } from "@wolfpack/engine";
 import { appendLedger, invalidateLedgerCache, pruneEmptySections, readSectionIndex, recordEntryMoves, removeEmptySection } from "@wolfpack/kb-curate/librarian";
 import { KbEventSchema, contentHash, ev, ledgerFile, type KbRoots } from "@wolfpack/kb-store/shared";
+import { createDurableFilesPort, type DurableFilesPort } from "../../ports/durable-files.js";
 import { declaredWorkspaces } from "../../ports/pack-file.js";
 import { KB_COMMIT_PATH, KB_DEN_DOMAIN, KB_DEN_PATH, KB_HASH, KbCommitRequestSchema, type Actor, type KbChange, type KbCommitRequest, type KbCommitResponse, KbSectionRemoveRequestSchema, type KbSectionRemoveResponse } from "@wolfpack/protocol";
 import { HubError } from "../../server/errors.js";
@@ -41,6 +41,7 @@ import { WriteQueue } from "../work/work-writes.js";
 const DOMAIN = /^[a-z0-9][a-z0-9-]*$/;
 const SUFFIX = /^[0-9A-Za-z]{7}$/;
 const LOCK_TORN_MAX_AGE_MS = 60_000;
+const defaultFiles = createDurableFilesPort();
 const TMP_RE = /\.tmp-\d+-[0-9a-f]{8}$/;
 
 export const kbLockFile = (dataDir: string) => join(dataDir, "run", "kb-writer.lock");
@@ -88,25 +89,25 @@ const clearHint = (file: string) => `if no hubd is running on this data director
  * A mutex that is unparseable or has no pid cannot be cleared automatically (its holder is unknown); it needs a hand clear, and
  * the error names the file. A mutex whose pid is dead IS cleared automatically by the next contender.
  */
-export function acquireKbWriterLock(dataDir: string, pid = process.pid, hooks: KbLockHooks = {}): { release(): void } {
+export function acquireKbWriterLock(dataDir: string, pid = process.pid, hooks: KbLockHooks = {}, files: DurableFilesPort = defaultFiles): { release(): void } {
   const file = kbLockFile(dataDir);
   const mutexFile = `${file}.takeover`;
-  mkdirSync(dirname(file), { recursive: true });
+  files.mkdir(dirname(file));
   const tmp = `${file}.${pid}.${randomBytes(4).toString("hex")}`;
-  writeFileSync(tmp, JSON.stringify({ pid, startedAt: new Date().toISOString() }), { mode: 0o600 });
+  files.writeFile(tmp, JSON.stringify({ pid, startedAt: new Date().toISOString() }), 0o600);
   const mutexBody = JSON.stringify({ pid, nonce: randomBytes(8).toString("hex") });
   const mutexTmp = `${file}.mutex.${pid}.${randomBytes(4).toString("hex")}`;
-  writeFileSync(mutexTmp, mutexBody, { mode: 0o600 });
+  files.writeFile(mutexTmp, mutexBody, 0o600);
   const readMutex = (): string | undefined => {
     try {
-      return readFileSync(mutexFile, "utf8");
+      return files.readText(mutexFile);
     } catch {
       return undefined;
     }
   };
   const withMutex = (fn: () => void): void => {
     try {
-      linkSync(mutexTmp, mutexFile);
+      files.link(mutexTmp, mutexFile);
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
       const seen = readMutex();
@@ -118,7 +119,7 @@ export function acquireKbWriterLock(dataDir: string, pid = process.pid, hooks: K
       }
       if (seen !== undefined && typeof holder === "number" && !pidAlive(holder)) {
         hooks.afterMutexJudgedDead?.();
-        if (readMutex() === seen) rmSync(mutexFile, { force: true }); // a dead contender's mutex, only if unchanged since judged
+        if (readMutex() === seen) files.rm(mutexFile); // a dead contender's mutex, only if unchanged since judged
         return; // the caller's loop re-judges (bounded)
       }
       if (seen === undefined) return; // vanished meanwhile: re-judge
@@ -127,21 +128,21 @@ export function acquireKbWriterLock(dataDir: string, pid = process.pid, hooks: K
     try {
       fn();
     } finally {
-      if (readMutex() === mutexBody) rmSync(mutexFile, { force: true }); // only our own (pid + nonce)
+      if (readMutex() === mutexBody) files.rm(mutexFile); // only our own (pid + nonce)
     }
   };
   try {
     for (let attempt = 0; ; attempt++) {
       if (attempt > LOCK_MAX_ATTEMPTS) throw new Error(`cannot take the KB writer lock ${file}: it kept changing; ${clearHint(file)}`);
       try {
-        linkSync(tmp, file); // atomic: the lock appears complete or not at all
+        files.link(tmp, file); // atomic: the lock appears complete or not at all
         break;
       } catch (e) {
         if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
       }
       let raw: string;
       try {
-        raw = readFileSync(file, "utf8");
+        raw = files.readText(file);
       } catch (e) {
         if ((e as NodeJS.ErrnoException).code === "ENOENT") continue; // released meanwhile: retry the link
         throw e;
@@ -152,7 +153,7 @@ export function acquireKbWriterLock(dataDir: string, pid = process.pid, hooks: K
         holder = (JSON.parse(raw) as { pid?: number }).pid;
         held = typeof holder === "number" && pidAlive(holder);
       } catch {
-        held = Date.now() - (statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0) < LOCK_TORN_MAX_AGE_MS;
+        held = Date.now() - (files.mtimeMs(file) ?? 0) < LOCK_TORN_MAX_AGE_MS;
       }
       if (held) {
         throw new Error(`the KB in ${dataDir} already has a writer (${holder ? `pid ${holder}` : "unreadable lock, still fresh"}); a second hubd would corrupt it. If that process is gone, ${clearHint(file)}`);
@@ -161,23 +162,23 @@ export function acquireKbWriterLock(dataDir: string, pid = process.pid, hooks: K
       withMutex(() => {
         let cur: string | undefined;
         try {
-          cur = readFileSync(file, "utf8");
+          cur = files.readText(file);
         } catch {
           cur = undefined;
         }
         if (cur !== raw) return; // changed since we judged it: do nothing, the loop re-judges
-        rmSync(file, { force: true });
+        files.rm(file);
         hooks.afterUnlinked?.();
       });
     }
   } finally {
-    rmSync(tmp, { force: true });
-    rmSync(mutexTmp, { force: true });
+    files.rm(tmp);
+    files.rm(mutexTmp);
   }
   return {
     release() {
       try {
-        if ((JSON.parse(readFileSync(file, "utf8")) as { pid?: number }).pid === pid) rmSync(file, { force: true });
+        if ((JSON.parse(files.readText(file)) as { pid?: number }).pid === pid) files.rm(file);
       } catch {
         /* gone */
       }
@@ -187,56 +188,16 @@ export function acquireKbWriterLock(dataDir: string, pid = process.pid, hooks: K
 
 // ------------------------------------------------------------------ durable io
 
-export function fsyncPath(p: string): void {
-  const fd = openSync(p, "r");
-  try {
-    fsyncSync(fd);
-  } finally {
-    closeSync(fd);
-  }
+export function fsyncPath(p: string, files: DurableFilesPort = defaultFiles): void {
+  files.fsyncPath(p);
 }
 
-export function fsyncDir(dir: string): void {
-  try {
-    fsyncPath(dir);
-  } catch (e) {
-    const c = (e as NodeJS.ErrnoException).code;
-    if (c === "EINVAL" || c === "EPERM" || c === "ENOTSUP" || c === "ENOENT") return; // a platform/dir that cannot be fsynced
-    throw e;
-  }
+export function fsyncDir(dir: string, files: DurableFilesPort = defaultFiles): void {
+  files.fsyncDir(dir);
 }
 
-/** mkdir -p, then fsync the parent of every directory it created. */
-function mkdirDurable(dir: string): void {
-  const created: string[] = [];
-  for (let c = dir; !existsSync(c); c = dirname(c)) created.push(c);
-  if (created.length === 0) return;
-  mkdirSync(dir, { recursive: true });
-  for (const d of created) fsyncDir(dirname(d));
-}
-
-export function writeDurable(file: string, data: string | Buffer): void {
-  mkdirDurable(dirname(file));
-  const tmp = `${file}.tmp-${process.pid}-${randomBytes(4).toString("hex")}`;
-  try {
-    const fd = openSync(tmp, "w", 0o644);
-    try {
-      writeSync(fd, typeof data === "string" ? Buffer.from(data, "utf8") : data);
-      fsyncSync(fd);
-    } finally {
-      closeSync(fd);
-    }
-    renameSync(tmp, file);
-  } catch (e) {
-    rmSync(tmp, { force: true });
-    throw e;
-  }
-  fsyncDir(dirname(file));
-}
-
-function removeDurable(file: string): void {
-  rmSync(file, { force: true });
-  fsyncDir(dirname(file));
+export function writeDurable(file: string, data: string | Buffer, files: DurableFilesPort = defaultFiles): void {
+  files.writeDurable(file, data);
 }
 
 // ------------------------------------------------------------------ journal
@@ -260,11 +221,11 @@ function assertKbLayout(roots: KbRoots, dataDir: string): void {
  * A journal path -> absolute path. Requires exactly `kb/base/domains/<valid domain>/<KB_COMMIT_PATH>` and applies the same
  * per-component lstat checks as a live commit (`confine`: no symlink, directories on the way, a regular file at the end).
  */
-function resolveRel(roots: KbRoots, dataDir: string, rel: string): string {
+function resolveRel(roots: KbRoots, dataDir: string, rel: string, files: DurableFilesPort): string {
   const parts = rel.split("/");
   if (KB_DEN_PATH.test(rel)) {
     try {
-      const abs = confinePath(roots, KB_DEN_DOMAIN, rel);
+      const abs = confinePath(roots, KB_DEN_DOMAIN, rel, files);
       if (resolve(abs) !== resolve(dataDir, ...parts)) throw new Error("path mismatch");
       return abs;
     } catch (e) {
@@ -275,7 +236,7 @@ function resolveRel(roots: KbRoots, dataDir: string, rel: string): string {
   const domain = parts[3];
   const path = parts.slice(4).join("/");
   try {
-    const abs = confinePath(roots, domain, path);
+    const abs = confinePath(roots, domain, path, files);
     if (resolve(abs) !== resolve(dataDir, ...parts)) throw new Error("path mismatch");
     return abs;
   } catch (e) {
@@ -283,25 +244,19 @@ function resolveRel(roots: KbRoots, dataDir: string, rel: string): string {
   }
 }
 
-function ledgerSize(roots: KbRoots): number {
-  return statSync(ledgerFile(roots), { throwIfNoEntry: false })?.size ?? 0;
+function ledgerSize(roots: KbRoots, files: DurableFilesPort): number {
+  return files.size(ledgerFile(roots)) ?? 0;
 }
 
 /** Cut our appended bytes off the ledger, but only if the file still ends with exactly them at the recorded offset. */
-function rollbackLedger(roots: KbRoots, j: Journal): void {
+function rollbackLedger(roots: KbRoots, j: Journal, files: DurableFilesPort): void {
   const exp = Buffer.from(j.ledgerAppend, "base64");
   if (exp.length === 0) return;
   const file = ledgerFile(roots);
-  const size = statSync(file, { throwIfNoEntry: false })?.size;
+  const size = files.size(file);
   if (size === undefined || size <= j.ledgerOffset) return; // our append never landed
   const len = Math.min(size - j.ledgerOffset, exp.length);
-  const got = Buffer.alloc(len);
-  const fd = openSync(file, "r");
-  try {
-    readSync(fd, got, 0, len, j.ledgerOffset);
-  } finally {
-    closeSync(fd);
-  }
+  const got = files.readAt(file, j.ledgerOffset, len);
   if (!got.equals(exp.subarray(0, len))) {
     console.warn(`hubd: KB ledger does not hold this batch's bytes at offset ${j.ledgerOffset}; left it alone`);
     return;
@@ -310,39 +265,39 @@ function rollbackLedger(roots: KbRoots, j: Journal): void {
     console.warn("hubd: KB ledger has later appends after the batch being rolled back; left it alone (all KB ledger writers must hold kb-writer.lock)");
     return;
   }
-  truncateSync(file, j.ledgerOffset);
+  files.truncate(file, j.ledgerOffset);
   invalidateLedgerCache(roots); // in-place cut, same inode: the async reader cache cannot tell (see ledger.ts)
-  fsyncPath(file);
+  fsyncPath(file, files);
 }
 
 /**
  * Restore every journalled file, cut the ledger back, drop the journal. Idempotent. Every journal path is validated FIRST
  * (no partial recovery from a tampered journal). `at` is a test seam: "rollback" at the start, "files-restored" before the ledger step.
  */
-function rollback(roots: KbRoots, dataDir: string, j: Journal, at?: (stage: string) => void): void {
-  const abs = j.files.map((f) => resolveRel(roots, dataDir, f.rel));
+function rollback(roots: KbRoots, dataDir: string, j: Journal, files: DurableFilesPort, at?: (stage: string) => void): void {
+  const abs = j.files.map((f) => resolveRel(roots, dataDir, f.rel, files));
   at?.("rollback");
   j.files.forEach((f, i) => {
-    if (f.prev === null) removeDurable(abs[i]);
-    else writeDurable(abs[i], Buffer.from(f.prev, "base64"));
+    if (f.prev === null) files.removeDurable(abs[i]);
+    else files.writeDurable(abs[i], Buffer.from(f.prev, "base64"));
   });
   at?.("files-restored");
-  rollbackLedger(roots, j);
-  rmSync(kbJournalFile(dataDir), { force: true });
-  fsyncDir(join(dataDir, "run"));
+  rollbackLedger(roots, j, files);
+  files.rm(kbJournalFile(dataDir));
+  files.fsyncDir(join(dataDir, "run"));
 }
 
-function sweepTmp(dir: string): number {
+function sweepTmp(dir: string, files: DurableFilesPort): number {
   let names: string[];
   try {
-    names = readdirSync(dir);
+    names = files.readdir(dir);
   } catch {
     return 0;
   }
   let n = 0;
   for (const name of names) {
     if (TMP_RE.test(name)) {
-      rmSync(join(dir, name), { force: true });
+      files.rm(join(dir, name));
       n++;
     }
   }
@@ -356,12 +311,12 @@ function sweepTmp(dir: string): number {
  * it is never deleted, startup is refused, and the operator inspects it (the KB may be half-applied) and moves it aside by hand.
  * Torn `*.tmp-*` journals are plain sweep targets.
  */
-export function recoverKbCommit(roots: KbRoots, dataDir: string, at?: (stage: string) => void): boolean {
+export function recoverKbCommit(roots: KbRoots, dataDir: string, at?: (stage: string) => void, files: DurableFilesPort = defaultFiles): boolean {
   assertKbLayout(roots, dataDir);
   const jf = kbJournalFile(dataDir);
   const jrel = relative(dataDir, jf).split(sep).join("/");
-  const swept = sweepTmp(join(dataDir, "run"));
-  if (!existsSync(jf)) {
+  const swept = sweepTmp(join(dataDir, "run"), files);
+  if (!files.exists(jf)) {
     if (swept > 0) console.warn(`hubd: swept ${swept} leftover temp file(s) in run/`);
     return false;
   }
@@ -370,20 +325,20 @@ export function recoverKbCommit(roots: KbRoots, dataDir: string, at?: (stage: st
   };
   let j: Journal;
   try {
-    j = JSON.parse(readFileSync(jf, "utf8")) as Journal;
+    j = JSON.parse(files.readText(jf)) as Journal;
   } catch {
     return refuse("unparseable");
   }
   if (j?.v !== 1 || !Array.isArray(j.files) || typeof j.ledgerAppend !== "string" || typeof j.ledgerOffset !== "number" || j.files.some((f) => typeof f?.rel !== "string" || (f.prev !== null && typeof f.prev !== "string"))) return refuse("malformed");
-  rollback(roots, dataDir, j, at);
+  rollback(roots, dataDir, j, files, at);
   const dirs = new Set<string>();
   for (const f of j.files) {
-    const abs = resolveRel(roots, dataDir, f.rel);
+    const abs = resolveRel(roots, dataDir, f.rel, files);
     dirs.add(dirname(abs));
     dirs.add(join(dataDir, ...f.rel.split("/").slice(0, 4))); // kb/base/domains/<domain>
   }
   let n = swept;
-  for (const d of dirs) n += sweepTmp(d);
+  for (const d of dirs) n += sweepTmp(d, files);
   console.warn(`hubd: recovered an interrupted KB commit: rolled back ${j.files.length} file(s) and the KB ledger append (${n} temp file(s) swept)`);
   return true;
 }
@@ -409,11 +364,11 @@ function bad(msg: string): never {
 }
 
 /** The absolute path of a change; every existing component under kbBase/domains must be a real directory (no symlink escape). */
-function confine(roots: KbRoots, c: KbChange): string {
-  return confinePath(roots, c.domain, c.path);
+function confine(roots: KbRoots, c: KbChange, files: DurableFilesPort): string {
+  return confinePath(roots, c.domain, c.path, files);
 }
 
-function confinePath(roots: KbRoots, domain: string, path: string): string {
+function confinePath(roots: KbRoots, domain: string, path: string, files: DurableFilesPort): string {
   const c = { domain, path };
   const den = c.domain === KB_DEN_DOMAIN; // den-local files sit under roots.denLocal (= dataDir), outside kb/base
   if (!den && !DOMAIN.test(c.domain)) bad(`bad domain name ${JSON.stringify(c.domain.slice(0, 60))}`);
@@ -422,11 +377,11 @@ function confinePath(roots: KbRoots, domain: string, path: string): string {
   let cur = den ? roots.denLocal : roots.kbBase;
   for (let i = 0; i < parts.length; i++) {
     cur = join(cur, parts[i]);
-    const st = lstatSync(cur, { throwIfNoEntry: false });
+    const st = files.lstat(cur);
     if (!st) break; // the rest does not exist yet
-    if (st.isSymbolicLink()) bad(`path crosses a symlink: ${c.domain}/${c.path}`);
-    if (i < parts.length - 1 && !st.isDirectory()) bad(`not a directory on the way to ${c.domain}/${c.path}`);
-    if (i === parts.length - 1 && !st.isFile()) bad(`not a regular file: ${c.domain}/${c.path}`);
+    if (st.isSymbolicLink) bad(`path crosses a symlink: ${c.domain}/${c.path}`);
+    if (i < parts.length - 1 && !st.isDirectory) bad(`not a directory on the way to ${c.domain}/${c.path}`);
+    if (i === parts.length - 1 && !st.isFile) bad(`not a regular file: ${c.domain}/${c.path}`);
   }
   return join(den ? roots.denLocal : roots.kbBase, ...parts);
 }
@@ -449,12 +404,12 @@ function checkEntry(c: Extract<WholeFile, { content: string }>): string {
   return id;
 }
 
-function plan(roots: KbRoots, dataDir: string, req: KbCommitRequest): Planned[] {
+function plan(roots: KbRoots, dataDir: string, req: KbCommitRequest, files: DurableFilesPort): Planned[] {
   const declared = declaredWorkspaces(dataDir);
   const seen = new Set<string>();
   const out: Planned[] = [];
   for (const c of req.changes) {
-    const abs = confine(roots, c);
+    const abs = confine(roots, c, files);
     if (isSynced(c.domain) && !Object.hasOwn(declared, c.domain)) bad(`domain ${c.domain} is not declared (no pack.yaml workspace of that name)`);
     if (c.op === "append") {
       // Every line must be one ledger event (readLedger would silently skip a bad line, so a bad write would vanish).
@@ -500,7 +455,7 @@ function plan(roots: KbRoots, dataDir: string, req: KbCommitRequest): Planned[] 
       if (!isEntryIdOf(entryId, c.domain)) bad(`${key}: not an entry id of ${c.domain}`);
     }
     // prevHash compare-and-set (a missing file reads as null).
-    const prev = existsSync(abs) ? readFileSync(abs) : null;
+    const prev = files.exists(abs) ? files.readBytes(abs) : null;
     const actual = prev === null ? null : contentHash(prev.toString("utf8"));
     if (actual !== c.prevHash) {
       throw new HubError("conflict", `stale write: ${key} changed (prevHash ${c.prevHash ?? "null"}, current ${actual ?? "absent"})`, { path: key, currentHash: actual ?? "absent" });
@@ -527,9 +482,9 @@ export class KbRollbackError extends HubError {
 }
 
 /** Validate then apply one batch. MUST run under the KB writer lock and queue. */
-export function applyKbCommit(roots: KbRoots, dataDir: string, req: KbCommitRequest, faults: KbCommitFaults = {}): KbCommitResponse {
+export function applyKbCommit(roots: KbRoots, dataDir: string, req: KbCommitRequest, faults: KbCommitFaults = {}, files: DurableFilesPort = defaultFiles): KbCommitResponse {
   assertKbLayout(roots, dataDir);
-  if (existsSync(kbJournalFile(dataDir))) throw new HubError("engine_error", "an interrupted KB commit is awaiting recovery; restart the hub");
+  if (files.exists(kbJournalFile(dataDir))) throw new HubError("engine_error", "an interrupted KB commit is awaiting recovery; restart the hub");
   const stage = (s: string) => faults.at?.(s);
   let planned: Planned[];
   let journal: Journal;
@@ -537,7 +492,7 @@ export function applyKbCommit(roots: KbRoots, dataDir: string, req: KbCommitRequ
   let appendLines: string[];
   let appendBytes: Buffer;
   try {
-    planned = plan(roots, dataDir, req);
+    planned = plan(roots, dataDir, req, files);
     events = planned.flatMap((p) => {
       if (!p.entryId) return [];
       if (p.change.op === "delete") return [ev.entryRetired(p.entryId, "kb commit")];
@@ -551,11 +506,11 @@ export function applyKbCommit(roots: KbRoots, dataDir: string, req: KbCommitRequ
     appendBytes = Buffer.from(eventBytes + appendLines.map((l) => l + "\n").join(""), "utf8");
     journal = {
       v: 1,
-      ledgerOffset: ledgerSize(roots),
+      ledgerOffset: ledgerSize(roots, files),
       ledgerAppend: appendBytes.toString("base64"),
       files: planned.filter(isFile).map((p) => {
         const rel = relative(dataDir, p.abs);
-        resolveRel(roots, dataDir, rel); // the journal must be able to name it
+        resolveRel(roots, dataDir, rel, files); // the journal must be able to name it
         return { rel: rel.split(sep).join("/"), prev: p.prev === null ? null : p.prev.toString("base64") };
       }),
     };
@@ -566,25 +521,25 @@ export function applyKbCommit(roots: KbRoots, dataDir: string, req: KbCommitRequ
   }
   try {
     // From here the journal may exist: any failure rolls back from `journal`.
-    writeDurable(kbJournalFile(dataDir), JSON.stringify(journal));
+    files.writeDurable(kbJournalFile(dataDir), JSON.stringify(journal));
     stage("journal");
     planned.filter(isFile).forEach((p, i) => {
-      if (p.change.op === "delete") removeDurable(p.abs);
-      else writeDurable(p.abs, p.change.content);
+      if (p.change.op === "delete") files.removeDurable(p.abs);
+      else files.writeDurable(p.abs, p.change.content);
       stage(`file:${i}`);
     });
     stage("ledger");
     appendLedger(roots, events);
-    if (appendLines.length > 0) (mkdirSync(dirname(ledgerFile(roots)), { recursive: true }), appendFileSync(ledgerFile(roots), appendLines.map((l) => l + "\n").join("")));
-    if (appendBytes.length > 0) fsyncPath(ledgerFile(roots));
+    if (appendLines.length > 0) (files.mkdir(dirname(ledgerFile(roots))), files.append(ledgerFile(roots), appendLines.map((l) => l + "\n").join("")));
+    if (appendBytes.length > 0) files.fsyncPath(ledgerFile(roots));
     stage("journal-drop");
-    rmSync(kbJournalFile(dataDir), { force: true });
-    fsyncDir(join(dataDir, "run"));
+    files.rm(kbJournalFile(dataDir));
+    files.fsyncDir(join(dataDir, "run"));
   } catch (e) {
     console.error("hubd: kb commit failed:", e);
     if (faults.crash) throw new HubError("engine_error", "kb commit failed (simulated crash)");
     try {
-      rollback(roots, dataDir, journal, stage);
+      rollback(roots, dataDir, journal, files, stage);
     } catch (re) {
       console.error("hubd: kb commit rollback FAILED; the journal is kept for recovery:", re);
       throw new KbRollbackError();
@@ -644,15 +599,18 @@ export interface KbWriterOptions {
   /** Called per domain after a committed batch with the entry ids in it (only when there are some). */
   onChanged: (entryIds: string[], domain: string) => void;
   faults?: KbCommitFaults;
+  /** Disk port (default: the real one). */
+  files?: DurableFilesPort;
   /** Called inside the commit's queue job with the applied batch (the revision log records it). Failure is logged, never fails the commit: the poll scan picks the files up. */
   onCommitted?: (out: KbCommitResponse) => void;
 }
 
 /** The KB writer: takes the lock, recovers an interrupted batch, serialises commits. */
 export function createKbWriter(opts: KbWriterOptions) {
-  const lock = acquireKbWriterLock(opts.dataDir);
+  const files = opts.files ?? defaultFiles;
+  const lock = acquireKbWriterLock(opts.dataDir, process.pid, {}, files);
   try {
-    recoverKbCommit(opts.roots, opts.dataDir);
+    recoverKbCommit(opts.roots, opts.dataDir, undefined, files);
   } catch (e) {
     lock.release();
     throw e;
@@ -674,7 +632,7 @@ export function createKbWriter(opts: KbWriterOptions) {
         if (poisoned) throw new HubError("engine_error", "a previous KB commit could not be rolled back; restart the hub so recovery can run");
         let out: KbCommitResponse;
         try {
-          out = applyKbCommit(opts.roots, opts.dataDir, req, opts.faults);
+          out = applyKbCommit(opts.roots, opts.dataDir, req, opts.faults, files);
         } catch (e) {
           if (e instanceof KbRollbackError) poisoned = true;
           throw e;

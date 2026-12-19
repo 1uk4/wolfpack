@@ -1,3 +1,5 @@
+> **Superseded.** The cutover tooling this page describes (`hubd cutover`, `wolfpack cutover dens`, the pack-import, work-import and kb-backfill steps) was deleted in #200 (work-wolfpack-B5jB0kf). The page is kept as a record of the F18 cutover; do not follow it as a procedure.
+
 # Cutover (F18)
 
 Status: Stub. Filled in as built by F18-13.

@@ -1,6 +1,6 @@
 # 0075: Cutover tooling runs from the hubd bundle
 
-Status: accepted (work-wolfpack-4sCA9Uv, F18).
+Status: superseded (#200, work-wolfpack-B5jB0kf, work-wolfpack-DyrrkNN): the cutover tooling (`hubd cutover`, `wolfpack cutover dens`) is deleted; the record stays as history. Was: accepted (work-wolfpack-4sCA9Uv, F18).
 
 ## Context
 

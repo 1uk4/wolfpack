@@ -35,7 +35,7 @@ export interface ConflictFiling {
   ifMatch?: string;
 }
 
-export const buildConflictPayload = (roots: KbRoots, id: string, q: QueuedWrite, f: { key: string; scope: string; hash: string; ifMatch: string; machine: string; now?: Date }): ConflictPayload | undefined => {
+const buildConflictPayload = (roots: KbRoots, id: string, q: QueuedWrite, f: { key: string; scope: string; hash: string; ifMatch: string; machine: string; now?: Date }): ConflictPayload | undefined => {
   const cur = loadWorkState(roots).get(id as never);
   if (!cur) return undefined;
   const { etag, revision } = etagOfItem(roots, cur as never);

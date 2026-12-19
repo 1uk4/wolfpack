@@ -19,7 +19,7 @@ export interface RebuildCliArgs {
   expectFlags: boolean;
 }
 
-export const REBUILD_USAGE = `hubd rebuild preview <domain> --data-dir <dir> [--port 3142] [--host 127.0.0.1] [--wait] [--from-scratch] [--allow-collapse] [--apply-cross-moves | --approve-move <entryId>...] [--allow-kmeans-fallback]
+const REBUILD_USAGE = `hubd rebuild preview <domain> --data-dir <dir> [--port 3142] [--host 127.0.0.1] [--wait] [--from-scratch] [--allow-collapse] [--apply-cross-moves | --approve-move <entryId>...] [--allow-kmeans-fallback]
 hubd rebuild apply <planId> --data-dir <dir> [--port 3142] [--host 127.0.0.1] [--expect-flags + the same flags]   applies exactly that plan under the hub's KB lock; no model calls; hubd keeps running
 hubd rebuild restore <domain> <stamp> --data-dir <dir> [--port 3142] [--host 127.0.0.1]                          one command back to the state before an apply
 hubd rebuild list --data-dir <dir> [--port 3142] [--host 127.0.0.1]                                               plans, preview jobs and restore points`;

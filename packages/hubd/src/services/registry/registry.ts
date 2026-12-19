@@ -38,7 +38,7 @@ export interface RegistrySeed {
   wolfYamls?: string[];
 }
 
-export type Collection = "hosts" | "wolves" | "domains" | "subscriptions";
+type Collection = "hosts" | "wolves" | "domains" | "subscriptions";
 
 export interface RegistryOptions {
   dataDir: string;
@@ -62,7 +62,7 @@ export interface RegistryOptions {
 
 /** Mirrors the CLI's `assertValidDomainName` (the CLI's domain-name rule): hubd does not depend on the cli package. */
 const RESERVED_DOMAINS = new Set(["_unclassified", "entries", "registry", "domains"]);
-export function assertValidDomainName(name: string): void {
+function assertValidDomainName(name: string): void {
   if (!DOMAIN_NAME.test(name)) throw bad(`invalid domain name "${name}" (lower-case letters, digits, hyphens, 2-40 chars, no leading/trailing hyphen)`);
   if (RESERVED_DOMAINS.has(name)) throw bad(`"${name}" is a reserved name and cannot be a domain`);
 }
@@ -98,7 +98,7 @@ function strip<T extends object>(o: T): T {
 }
 
 /** Build the one-time seed from explicit files. Throws HubError(invalid_request) on unreadable or invalid input. */
-export function buildSeed(seed: RegistrySeed, files: SyncFilePort = createSyncFilePort()): RegistryFile {
+function buildSeed(seed: RegistrySeed, files: SyncFilePort = createSyncFilePort()): RegistryFile {
   const reg = empty();
   if (seed.domainsYaml) {
     let doc: { domains?: Record<string, { label?: unknown; description?: unknown; color?: unknown; created?: unknown } | null> };

@@ -5,8 +5,8 @@
  */
 import { ACTIVITY_VERSION, type ActivityStats } from "@wolfpack/protocol";
 
-export const STATS_MAX_WOLVES = 200;
-export const STATS_OVERFLOW = "_other";
+const STATS_MAX_WOLVES = 200;
+const STATS_OVERFLOW = "_other";
 export type StatsReason = "invalid" | "spoofed";
 type Row = ActivityStats["wolves"][string];
 const blank = (): Row => ({ accepted: 0, rejected: {}, rateLimited: 0, derivedPublished: 0, queueDropped: 0 });

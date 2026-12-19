@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { createSyncFilePort, type SyncFilePort } from "../../ports/sync-files.js";
 import { readSweepCurrent, type SweepCurrent } from "@wolfpack/kb-curate/librarian";
 
-export const SWEEP_CURRENT_FILE = "sweep-current.json";
+const SWEEP_CURRENT_FILE = "sweep-current.json";
 const DEBOUNCE_MS = 25;
 const BACKSTOP_MS = 1000;
 

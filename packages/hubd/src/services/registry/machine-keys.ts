@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { keyFingerprint } from "@wolfpack/client/runtime";
 import { createSyncFilePort, type SyncFilePort } from "../../ports/sync-files.js";
 
-export interface MachineKeyInfo {
+interface MachineKeyInfo {
   pubkey: string;
   fingerprint: string;
   changed: boolean;

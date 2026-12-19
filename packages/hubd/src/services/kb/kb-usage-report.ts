@@ -21,12 +21,12 @@ import { DAY_MS, WINDOW_DAYS } from "@wolfpack/kb-read";
 import type { KbUsage } from "./kb-usage.js";
 import { cachedWorkState } from "../work/work-state.js";
 
-export interface KbUsageEntry {
+interface KbUsageEntry {
   id: string; title: string; sectionId: string | null; reads: number; reads30d: number; hits: number; first: number | null; last: number | null; lastHit: number | null;
   wolves: Record<string, number>; kinds: Record<string, number>;
   created: string | null; promoted: string | null; graduated: string | null; graduatedFrom: string | null;
 }
-export interface KbUsageSection {
+interface KbUsageSection {
   id: string; title: string; parentId: string | null; entries: number; reads: number; reads30d: number; hits: number; neverRead: number; neverReadShare: number;
   lastRead: number | null; lastPromoted: string | null; lastGraduated: string | null;
 }

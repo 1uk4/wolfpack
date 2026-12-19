@@ -1,7 +1,7 @@
 /** Pure logic of kb-revisions: data in, data out (no fs, no clock, no logging). */
 import { KB_SYNC_PATH } from "@wolfpack/protocol";
 
-export const KB_REV_DAY_MS = 86_400_000;
+const KB_REV_DAY_MS = 86_400_000;
 
 /**
  * Which rows to drop from the head of the log: a prefix only. A row is dropped when more than `maxChanges` rows remain

@@ -176,10 +176,10 @@ export function isStaticPublicPath(method: string, pathname: string): boolean {
 }
 
 /** Token, pairing and device writes: a gate-marked token (short-lived, for F10 gate routes only) never reaches them. */
-export const GATE_DENIED: ReadonlySet<string> = new Set(["hubMintPairingCode", "hubIssueToken", "hubGateToken", "hubRevokeDevice"]);
+const GATE_DENIED: ReadonlySet<string> = new Set(["hubMintPairingCode", "hubIssueToken", "hubGateToken", "hubRevokeDevice"]);
 
 /** 403 unless the identity's scope kind is in `allowed`. */
-export function requireScope(identity: { scope: ParsedTokenScope }, allowed: readonly ScopeKind[]): void {
+function requireScope(identity: { scope: ParsedTokenScope }, allowed: readonly ScopeKind[]): void {
   if (!allowed.includes(identity.scope.kind)) throw new HubError("forbidden", `a ${identity.scope.kind}-scoped token cannot do this`);
 }
 
@@ -197,7 +197,3 @@ export function requireRouteScope(identity: { scope: ParsedTokenScope; gate?: bo
   if (!HANDLER_CHECKED.has(name)) throw new HubError("forbidden", `route ${name} is not classified for token scopes`);
 }
 
-/** For the gate routes (F10): the caller must carry a gate-marked, device-scoped token. 403 otherwise. */
-export function requireGate(identity: { scope: ParsedTokenScope; gate?: boolean }): void {
-  if (identity.scope.kind !== "device" || identity.gate !== true) throw new HubError("forbidden", "this action needs a gate token: ask the owner to approve it");
-}

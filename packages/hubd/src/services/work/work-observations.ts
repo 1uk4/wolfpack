@@ -21,7 +21,7 @@ export interface WorkObservationStore {
 }
 
 /** Total cap: how many items may hold a pool at once. A pool lives until its item graduates, so this bounds the directory (about cap x items files). */
-export const WORK_OBSERVATIONS_MAX_ITEMS_DEFAULT = 500;
+const WORK_OBSERVATIONS_MAX_ITEMS_DEFAULT = 500;
 
 export function createWorkObservationStore(o: { dir: string; cap?: number; maxItems?: number }, deps: { files?: TextFilePort } = {}): WorkObservationStore {
   const files = deps.files ?? createTextFilePort();

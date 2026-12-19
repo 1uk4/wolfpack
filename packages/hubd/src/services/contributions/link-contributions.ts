@@ -160,7 +160,7 @@ export interface LinkContributions {
   stop(): void;
 }
 
-export const receiptId = (wolf: string, name: string, content: string): string => createHash("sha256").update(`${wolf}\0${name}\0${content}`).digest("hex").slice(0, 32);
+const receiptId = (wolf: string, name: string, content: string): string => createHash("sha256").update(`${wolf}\0${name}\0${content}`).digest("hex").slice(0, 32);
 
 export function createLinkContributions(o: LinkContributionsOptions): LinkContributions {
   const log = o.log ?? ((m: string) => console.log(m));

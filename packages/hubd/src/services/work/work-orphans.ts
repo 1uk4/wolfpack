@@ -37,10 +37,10 @@ export interface OrphanReport {
 }
 
 /** Strip control characters (incl. newlines/escapes) and cap the length, so a title cannot forge output lines. */
-export const sanitizeTitle = (t: string): string => t.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ").replace(/\s+/g, " ").trim().slice(0, 120);
+const sanitizeTitle = (t: string): string => t.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ").replace(/\s+/g, " ").trim().slice(0, 120);
 
 /** Same sanitising for ids and domain names (they come from the ledger, which a bad event could fill with control characters). */
-export const sanitizeToken = (t: unknown): string => String(t).replace(/[^\x20-\x7e]/g, "?").slice(0, 80);
+const sanitizeToken = (t: unknown): string => String(t).replace(/[^\x20-\x7e]/g, "?").slice(0, 80);
 
 /** The abort rule for --apply without --force. */
 export function overLimit(orphans: number, total: number): boolean {

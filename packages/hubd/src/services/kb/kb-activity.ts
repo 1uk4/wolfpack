@@ -32,9 +32,9 @@ export function safeError(e: string): string {
   return oneLine(paths, 240);
 }
 
-export const ENTRY_SCAN_TTL_MS = 5_000;
+const ENTRY_SCAN_TTL_MS = 5_000;
 
-export interface KbActivityQuery {
+interface KbActivityQuery {
   since?: string | null;
   before?: string | null;
   limit?: string | null;

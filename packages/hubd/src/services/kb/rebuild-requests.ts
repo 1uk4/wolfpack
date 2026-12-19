@@ -13,7 +13,7 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { createSyncFilePort, type SyncFilePort } from "../../ports/sync-files.js";
 
-export const REBUILD_PREVIEW_INTERVAL_MS = 24 * 60 * 60 * 1000;
+const REBUILD_PREVIEW_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 export const rebuildRequestsFile = (dataDir: string): string => join(dataDir, "ledger", "rebuild-requests.json");
 

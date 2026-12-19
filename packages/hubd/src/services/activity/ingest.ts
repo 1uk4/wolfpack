@@ -10,8 +10,8 @@ import type { ActivityStatsStore } from "./stats.js";
 import { eventToRecord, type ActivityStore } from "./store.js";
 
 export const ACTIVITY_BODY_LIMIT = 64 * 1024;
-export const DEFAULT_RATE_PER_SEC = 20;
-export const DEFAULT_BURST = 100;
+const DEFAULT_RATE_PER_SEC = 20;
+const DEFAULT_BURST = 100;
 /** Rate-limit buckets kept (one per token). When full, the oldest-inserted bucket is evicted: that token simply restarts with a full burst. 10k tokens is far beyond any real pack, so eviction is a memory bound, not a limiter. */
 const MAX_BUCKETS = 10_000;
 

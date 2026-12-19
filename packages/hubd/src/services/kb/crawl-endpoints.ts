@@ -39,7 +39,6 @@ export function receiptsPage(roots: KbRoots, dataDir: string, wolf: string, quer
   return readReceiptPage(receiptsDir(roots, wolf), { ...query, handledDir: join(lane, "_processed") });
 }
 
-export const MAX_CHECK_ITEMS = 2000;
 
 /** denTopicIds whose exact (topic, contentHash) the hub already holds for `wolf` (pending or curated). Items without a hash are never unchanged. */
 export function unchangedItems(dataDir: string, wolf: string, items: { denTopicId: string; contentHash?: string }[], inboxRoot?: string, files: SyncFilePort = realFiles): string[] {

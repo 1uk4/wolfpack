@@ -13,7 +13,7 @@ import { HubError } from "../../server/errors.js";
 
 export const MAX_PREF_BYTES = 32 * 1024;
 /** At most this many keys per person: a PUT that would create one more is 400. */
-export const MAX_PREF_KEYS = 32;
+const MAX_PREF_KEYS = 32;
 const KEY = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
 const PERSON = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
 

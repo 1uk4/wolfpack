@@ -9,9 +9,9 @@ import { isCompleteStage } from "@wolfpack/kb-core";
 import type { WorkListItem } from "@wolfpack/protocol";
 
 /** The snapshot is served from cache for this long unless a revision in its key changed. */
-export const DEFAULT_GRAPH_CACHE_MS = 5_000;
+const DEFAULT_GRAPH_CACHE_MS = 5_000;
 /** Distinct cached snapshots kept (one per token scope and filter). */
-export const DEFAULT_GRAPH_CACHE_ENTRIES = 16;
+const DEFAULT_GRAPH_CACHE_ENTRIES = 16;
 /** KB entries drawn at most (newest first); the graph is a map of what is open, not an index. */
 export const DEFAULT_GRAPH_MAX_ENTRIES = 200;
 

@@ -34,7 +34,7 @@ export interface StoredAnswer {
 }
 
 /** How long a key is remembered. A wolf's outbox replays well within this; an outage longer than a week is not deduplicated. */
-export const KEEP_MS = 7 * 24 * 60 * 60 * 1000;
+const KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 
 interface Entry extends StoredAnswer { t: number }
 

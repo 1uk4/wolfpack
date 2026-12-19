@@ -64,7 +64,7 @@ export function checkV1Body(method: string, path: string, raw: unknown): void {
 export const USAGE_BODY_LIMIT = 2 * 1024 * 1024;
 
 /** An error answer (status 400 and up) with its `requestId`; a success body is returned as it is. */
-export function stamped(status: number, body: unknown): unknown {
+function stamped(status: number, body: unknown): unknown {
   if (status < 400) return body;
   const inner = (body as { error?: unknown } | null)?.error;
   // A body that is not an envelope is passed on as it is: stamping it would make `{error: {requestId}}`.

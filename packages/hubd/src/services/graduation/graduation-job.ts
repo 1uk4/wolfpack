@@ -27,11 +27,11 @@ import { workRecordHash } from "../work/work-writes.js";
 import type { PendingTidy } from "../work/work-approvals.js";
 
 /** A stored preview stops being confirmable after this long (the wolf-side preview used the same 6 hours). */
-export const GRADUATION_PREVIEW_TTL_MS = 6 * 60 * 60 * 1000;
+const GRADUATION_PREVIEW_TTL_MS = 6 * 60 * 60 * 1000;
 const OBSERVATION_LINES = 20;
 const OBSERVATION_CHARS = 300;
 
-export class CostCapError extends Error {
+class CostCapError extends Error {
   readonly code: ErrorCode = "cost_cap_exceeded";
   constructor(spent: number, cap: number) {
     super(`this graduation's model calls cost $${spent.toFixed(2)}, over the $${cap.toFixed(2)} cap (kb settings graduation.maxCostUsd); nothing was stored`);
@@ -39,7 +39,7 @@ export class CostCapError extends Error {
 }
 
 /** The engine for one graduation, wrapped so the calls stop at `cap` dollars: refuses a call once spent, and aborts when a call overshoots. Spend is read from the engine's own usage records. */
-export function withCostCap(engine: Engine, cap: number): Engine {
+function withCostCap(engine: Engine, cap: number): Engine {
   const spent = () => engine.usage.getRecords().reduce((n, r) => n + (r.costUsd ?? 0), 0);
   const base = spent(); // an injected engine may carry earlier calls: only this graduation's count
   return {
@@ -97,7 +97,7 @@ export interface GraduationJobsDeps {
   clearObservations?: (itemIds: string[]) => Promise<void>;
 }
 
-export const GRADUATION_MAX_QUEUED_DEFAULT = 100;
+const GRADUATION_MAX_QUEUED_DEFAULT = 100;
 
 export function createGraduationJobs(d: GraduationJobsDeps) {
   const files = d.files ?? createTextFilePort();
@@ -360,4 +360,3 @@ export function createGraduationJobs(d: GraduationJobsDeps) {
     },
   };
 }
-export type GraduationJobs = ReturnType<typeof createGraduationJobs>;

@@ -2,7 +2,7 @@
 import { readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 
-export interface LaneFile {
+interface LaneFile {
   wolf: string;
   file: string;
   bytes: number;

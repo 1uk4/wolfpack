@@ -15,7 +15,7 @@ export interface SocketIdentity {
 }
 
 /** Throws unless `mode` gives the owner rw and grants nothing to "other" (no world access, no setuid bits). */
-export function assertSafeSocketMode(mode: number): void {
+function assertSafeSocketMode(mode: number): void {
   if (!Number.isInteger(mode) || mode < 0 || mode > 0o777) throw new Error(`socket mode ${mode.toString(8)} is not a permission mode (0..0777)`);
   if ((mode & 0o600) !== 0o600) throw new Error(`socket mode ${mode.toString(8)} must give the owner read and write (0600)`);
   if (mode & 0o007) throw new Error(`socket mode ${mode.toString(8)} is world-accessible; refusing (use 0600 or 0660)`);
@@ -44,7 +44,7 @@ export function assertSocketPath(p: string): void {
 }
 
 /** Remove a leftover socket file from a dead hubd. Refuses a non-socket file and a socket something still answers on. */
-export async function clearStaleSocket(p: string, probeTimeoutMs = PROBE_TIMEOUT_MS): Promise<void> {
+async function clearStaleSocket(p: string, probeTimeoutMs = PROBE_TIMEOUT_MS): Promise<void> {
   let st;
   try {
     st = lstatSync(p);

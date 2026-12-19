@@ -34,7 +34,7 @@ import { appendLedger, invalidateLedgerCache, pruneEmptySections, readSectionInd
 import { KbEventSchema, contentHash, ev, ledgerFile, type KbRoots } from "@wolfpack/kb-store/shared";
 import { createDurableFilesPort, type DurableFilesPort } from "../../ports/durable-files.js";
 import { declaredWorkspaces } from "../../ports/pack-file.js";
-import { KB_COMMIT_PATH, KB_DEN_DOMAIN, KB_DEN_PATH, KB_HASH, KbCommitRequestSchema, type Actor, type KbChange, type KbCommitRequest, type KbCommitResponse, KbSectionRemoveRequestSchema, type KbSectionRemoveResponse } from "@wolfpack/protocol";
+import { KB_COMMIT_PATH, KB_DEN_DOMAIN, KB_DEN_PATH, KbCommitRequestSchema, type Actor, type KbChange, type KbCommitRequest, type KbCommitResponse, KbSectionRemoveRequestSchema, type KbSectionRemoveResponse } from "@wolfpack/protocol";
 import { HubError } from "../../server/errors.js";
 import { WriteQueue } from "../work/work-writes.js";
 
@@ -188,12 +188,8 @@ export function acquireKbWriterLock(dataDir: string, pid = process.pid, hooks: K
 
 // ------------------------------------------------------------------ durable io
 
-export function fsyncPath(p: string, files: DurableFilesPort = defaultFiles): void {
+function fsyncPath(p: string, files: DurableFilesPort = defaultFiles): void {
   files.fsyncPath(p);
-}
-
-export function fsyncDir(dir: string, files: DurableFilesPort = defaultFiles): void {
-  files.fsyncDir(dir);
 }
 
 export function writeDurable(file: string, data: string | Buffer, files: DurableFilesPort = defaultFiles): void {
@@ -688,5 +684,3 @@ export function createKbWriter(opts: KbWriterOptions) {
     },
   };
 }
-
-export { KB_HASH };

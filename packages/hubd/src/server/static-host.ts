@@ -16,7 +16,7 @@ const TYPES: Record<string, string> = {
 };
 
 /** The same framing headers the Next config set; `nosniff` added now that the host owns content types. */
-export const STATIC_HEADERS: Readonly<Record<string, string>> = {
+const STATIC_HEADERS: Readonly<Record<string, string>> = {
   "Content-Security-Policy": "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'",
   "X-Frame-Options": "DENY",
   "X-Content-Type-Options": "nosniff",

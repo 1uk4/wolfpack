@@ -35,7 +35,7 @@ import { join, relative } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Engine } from "@wolfpack/engine";
 import { acquireWorkWriterLock, takeSnapshot } from "@wolfpack/engine";
-import { startSandboxHub } from "../../packages/harness/src/wolfd/sandbox.js";
+import { startSandboxHub } from "../../packages/harness/src/sandbox-hub.js";
 import { ConsolidateResponseSchema, ErrorEnvelopeSchema, MemoryEventSchema, PROTOCOL_VERSION, type MemoryEvent } from "@wolfpack/protocol";
 import { adaptToDurable } from "../../packages/harness/src/adapters/durable.js";
 import { ENGINE_CONTEXT as ctx } from "../../packages/harness/src/engine/index.js";

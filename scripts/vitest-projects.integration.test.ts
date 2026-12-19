@@ -1,3 +1,4 @@
+// wolfpack-test: no-cache
 // The default test selection must never collect a slow (.integration. / .live. / .eval.) file. A leak is silent: the paid or slow test
 // just runs in every default run. Uses `vitest list`, so nothing is executed.
 import { execFileSync } from "node:child_process";

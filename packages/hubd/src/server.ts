@@ -27,7 +27,7 @@ import { createHubWorkspacesRoutes } from "./server/routes/workspaces.js";
 import { createHubPackRoutes } from "./server/routes/pack.js";
 import { createGates } from "./server/gates.js";
 import { LEGACY_REFUSED, TOKEN_ACTOR, TOKEN_INFO, assertedActor, readActor, writeActor } from "./server/actor.js";
-import { USAGE_BODY_LIMIT, V1_BY_KEY, WORK_BODY_LIMIT, parseBody, readJson, send } from "./server/http.js";
+import { V1_BY_KEY, WORK_BODY_LIMIT, parseBody, readJson, send } from "./server/http.js";
 import { createKbActivity, type KbActivity } from "./kb-activity.js";
 import { DEFAULT_SOCKET_MODE, listenOnSocket, removeSocket, type SocketIdentity } from "./socket.js";
 import { contributionsRoot, hubRoots } from "./layout.js";
@@ -67,7 +67,7 @@ import { createKbUsage, type KbUsage } from "./kb-usage.js";
 import { createActivityStore } from "./activity/store.js";
 import { createActivityHistory } from "./activity/history.js";
 import { createActivityDeriver } from "./activity/derive.js";
-import { ACTIVITY_BODY_LIMIT, createActivityIngest } from "./activity/ingest.js";
+import { createActivityIngest } from "./activity/ingest.js";
 import { createKbWriter, type KbCommitFaults } from "./kb-commits.js";
 import { refreshStaleDigests } from "./kb-digest-refresh.js";
 import type { KbRetention } from "@wolfpack/kb-read";
@@ -83,6 +83,7 @@ import { createHubKbRoutes } from "./server/routes/kb.js";
 import { createHubContributionsRoutes } from "./server/routes/contributions.js";
 import { createHubKbGraphRoutes } from "./server/routes/kb-graph.js";
 import { createHubRebuildRoutes } from "./server/routes/rebuild.js";
+import { createHubActivityRoutes } from "./server/routes/activity.js";
 import { createHubWorkObservationsRoutes } from "./server/routes/work-observations.js";
 import { createPackRoutes } from "./pack-routes.js";
 import { createLiveState } from "./live-state.js";
@@ -91,7 +92,6 @@ import { createLink, type Link, type LinkTimers } from "./link.js";
 import { createApprovalStore } from "./work-approvals.js";
 import { OWNER_ASSIGNEE, roleCan } from "@wolfpack/protocol";
 import { recordLimitsOf } from "./workspace-shapes.js";
-import { ActivityHistoryQuerySchema, UsageQuerySchema, UsageStatsQuerySchema, UsageSummaryBodySchema } from "@wolfpack/protocol";
 import { THREAD_COLOR_KEYS, INVENTORY_MAX_ENTRIES, LINK_PATH, wolfForRoute } from "@wolfpack/protocol";
 import { createPresence, type Presence } from "./presence.js";
 import { modelCatalog, modelQueryAllowed } from "./model-catalog.js";
@@ -931,9 +931,15 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       domainsOf,
       roleRefusal,
       graphPositions,
+      usage,
+      activityHistory,
+      activityStore,
+      presence,
+      activityStats,
       get health() { return health; },
       get registry() { return registry; },
       get link() { return link; },
+      get activityIngestFn() { return activityIngestFn; },
       get rebuild() { return rebuild; },
       get kbActivity() { return kbActivity; },
       get kbUsageRef() { return kbUsageRef; },
@@ -955,6 +961,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     router.register(createHubContributionsRoutes());
     router.register(createHubKbGraphRoutes());
     router.register(createHubRebuildRoutes());
+    router.register(createHubActivityRoutes());
     router.fallback(legacySwitch);
 
     async function dispatch(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -1092,67 +1099,6 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
             curator: { enabled: true, pollMs: DEFAULT_CURATOR_POLL_MS, ...opts.curator },
             ollama: opts.ollama ?? ollamaFromEnv(),
           }));
-        }
-        case "hubActivityIngest": {
-          const body = await readJson(req, { maxBytes: ACTIVITY_BODY_LIMIT, timeoutMs: opts.bodyTimeoutMs ?? 10_000 });
-          if (!identity?.tokenId) throw new Error("invariant: an authenticated identity always carries its token id"); // a logged 500, never a shared bucket
-          if (identity.scope.kind === "wolf") throw new HubError("forbidden", "a wolf token cannot report presence as its machine");
-          const who = { tokenId: identity.tokenId, hostId: identity.hostId, worker: identity.kind === "worker" };
-          return send(res, 202, activityIngestFn(who, body));
-        }
-        case "hubUsage": {
-          if (identity?.kind !== "worker") deviceCaller(identity); // owner, device and wolf tokens (the dispatch scope check refuses a machine token)
-          const q = parseBody(UsageQuerySchema, Object.fromEntries(url.searchParams));
-          const { limit, cursor, ...filters } = q;
-          return send(res, 200, await usage.list(filters, limit, cursor));
-        }
-        case "hubUsageStats": {
-          if (identity?.kind !== "worker") deviceCaller(identity);
-          return send(res, 200, await usage.stats(parseBody(UsageStatsQuerySchema, Object.fromEntries(url.searchParams))));
-        }
-        case "hubUsagePost": {
-          // Deny before the body is read: only device tokens, or a worker token that carries a machine id.
-          if (identity?.kind === "worker" ? !identity.hostId : identity?.kind !== "console" && identity?.kind !== "browser") throw new HubError("forbidden", "this token cannot post usage summaries");
-          const body = parseBody(UsageSummaryBodySchema, await readJson(req, { maxBytes: USAGE_BODY_LIMIT, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
-          // Owner and device tokens may post for any machine; a machine (worker) token only for its own host id.
-          if (identity?.kind === "worker") {
-            if (!identity.hostId || identity.hostId !== body.machine) throw new HubError("forbidden", "a machine token can post only its own machine summary");
-          } else deviceCaller(identity);
-          const ack = await usage.post(body);
-          bus.emit({ type: "usage.summary", day: body.day, machine: body.machine, rows: ack.rows });
-          return send(res, 200, ack);
-        }
-        case "hubActivityHistory": {
-          // Owner and device tokens see everything; a worker token only the workspaces (= KB domains) its host subscribes to. A workspace it cannot read answers like a missing one.
-          const q = parseBody(ActivityHistoryQuerySchema, Object.fromEntries(url.searchParams));
-          const readable = identity?.kind === "worker" ? new Set(readableKbDomains(identity)) : undefined;
-          const workspaces = q.workspace === undefined ? readable : new Set(!readable || readable.has(q.workspace) ? [q.workspace] : []);
-          const page = activityHistory.read({
-            ...(workspaces ? { workspaces } : {}),
-            ...(q.verb ? { verb: q.verb } : {}),
-            ...(q.actor ? { actor: q.actor } : {}),
-            ...(q.targetId ? { target: { id: q.targetId, ...(q.targetKind ? { kind: q.targetKind } : {}) } } : {}),
-            ...(q.since !== undefined ? { since: q.since } : {}),
-            ...(q.until !== undefined ? { until: q.until } : {}),
-            ...(q.limit !== undefined ? { limit: q.limit } : {}),
-            ...(q.cursor ? { cursor: q.cursor } : {}),
-          });
-          return send(res, 200, { items: page.rows, next: page.nextCursor ?? null }); // {items, next}: decision 0106
-        }
-        case "hubActivityStats": {
-          if (identity?.kind !== "worker") deviceCaller(identity); // owner, device and wolf tokens (the dispatch scope check refuses a machine token)
-          return send(res, 200, { ...activityStats.snapshot(packOf(identity!), (opts.now ?? Date.now)()), ledgerBytes: activityStore.sizeBytes() });
-        }
-        case "hubActivityPresence": {
-          deviceCaller(identity); // device or owner tokens only (403 for a worker token)
-          let snap;
-          try {
-            snap = presence.snapshot(packOf(identity!));
-          } catch (e) {
-            console.error("hubd: presence snapshot failed:", (e as Error).message);
-            snap = { v: 1, pack: packOf(identity!), at: (opts.now ?? Date.now)(), wolves: [], threads: [], subagents: [], owner: [] };
-          }
-          return send(res, 200, snap);
         }
         default: {
           // Wolf-scoped routes (threads, memory, KB, graduation, ...) belong to the wolf hosts: tunnelled over the host's link (relay.ts).

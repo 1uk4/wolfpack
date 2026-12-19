@@ -22,6 +22,7 @@ import { APPROVALS_ROUTE_NAMES } from "./server/routes/approvals.js";
 import { GRADUATION_ROUTE_NAMES } from "./server/routes/graduation.js";
 import { WORK_OBSERVATIONS_ROUTE_NAMES } from "./server/routes/work-observations.js";
 import { PACK_ROUTE_NAMES } from "./server/routes/pack.js";
+import { ACTIVITY_ROUTE_NAMES } from "./server/routes/activity.js";
 import { REBUILD_ROUTE_NAMES } from "./server/routes/rebuild.js";
 import { KB_GRAPH_ROUTE_NAMES } from "./server/routes/kb-graph.js";
 import { CONTRIBUTIONS_ROUTE_NAMES } from "./server/routes/contributions.js";
@@ -47,7 +48,7 @@ describe("route table (static)", () => {
     expect(hubNames.length + relayNames.length).toBe(MATCHED.length);
     expect(hubNames.filter((n) => relayNames.includes(n))).toEqual([]);
     // Handled = a `case` left in server.ts, or registered in the router (the route tables are read, not scanned).
-    const registered: string[] = [...AUTH_ROUTE_NAMES, ...PACK_ROUTE_NAMES, ...EVENTS_ROUTE_NAMES, ...WORKSPACES_ROUTE_NAMES, ...WORK_ROUTE_NAMES, ...APPROVALS_ROUTE_NAMES, ...GRADUATION_ROUTE_NAMES, ...WORK_OBSERVATIONS_ROUTE_NAMES, ...KB_ROUTE_NAMES, ...CONTRIBUTIONS_ROUTE_NAMES, ...KB_GRAPH_ROUTE_NAMES, ...REBUILD_ROUTE_NAMES];
+    const registered: string[] = [...AUTH_ROUTE_NAMES, ...PACK_ROUTE_NAMES, ...EVENTS_ROUTE_NAMES, ...WORKSPACES_ROUTE_NAMES, ...WORK_ROUTE_NAMES, ...APPROVALS_ROUTE_NAMES, ...GRADUATION_ROUTE_NAMES, ...WORK_OBSERVATIONS_ROUTE_NAMES, ...KB_ROUTE_NAMES, ...CONTRIBUTIONS_ROUTE_NAMES, ...KB_GRAPH_ROUTE_NAMES, ...REBUILD_ROUTE_NAMES, ...ACTIVITY_ROUTE_NAMES];
     const caseNames = new Set([...readFileSync(SERVER_SRC, "utf8").matchAll(/case "([A-Za-z0-9]+)":/g)].map((m) => m[1]!));
     expect(registered.filter((n) => caseNames.has(n))).toEqual([]); // a name is in the router or in the switch, never both
     const cases = new Set([...caseNames, ...registered]);

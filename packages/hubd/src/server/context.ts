@@ -20,6 +20,7 @@ import type { ConflictCtx } from "../work-conflict.js";
 import type { createApprovalStore } from "../work-approvals.js";
 import type { createWorkObservationStore } from "../work-observations.js";
 import type { createGraduationJobs } from "../graduation-job.js";
+import type { createActivityStats } from "../activity/stats.js";
 import type { createRegistry } from "../registry.js";
 import type { createKbSettingsStore } from "../kb-settings.js";
 import type { HubOptions } from "../server.js";
@@ -32,6 +33,11 @@ import type { KbUsage } from "../kb-usage.js";
 import type { createGraphPositionsStore } from "../graph-positions.js";
 import type { KbActivity } from "../kb-activity.js";
 import type { RebuildService } from "../kb-rebuild.js";
+import type { createActivityIngest } from "../activity/ingest.js";
+import type { createUsageStore } from "../usage.js";
+import type { createActivityHistory } from "../activity/history.js";
+import type { createActivityStore } from "../activity/store.js";
+import type { createPresenceStore } from "../activity/presence.js";
 
 /**
  * What a route handler can reach. It starts minimal and grows as handlers move out of `createHubServer`'s closure.
@@ -108,4 +114,10 @@ export interface HubCtx {
   readonly graphPositions: ReturnType<typeof createGraphPositionsStore>;
   readonly kbActivity: KbActivity | undefined;
   readonly rebuild: RebuildService | undefined;
+  readonly activityIngestFn: ReturnType<typeof createActivityIngest>["ingest"];
+  readonly usage: ReturnType<typeof createUsageStore>;
+  readonly activityHistory: ReturnType<typeof createActivityHistory>;
+  readonly activityStore: ReturnType<typeof createActivityStore>;
+  readonly presence: ReturnType<typeof createPresenceStore>;
+  readonly activityStats: ReturnType<typeof createActivityStats>;
 }

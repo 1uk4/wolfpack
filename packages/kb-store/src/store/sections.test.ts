@@ -16,7 +16,7 @@ import {
   buildParentIndex,
 } from "./sections.js";
 import type { KbEvent } from "../shared/index.js";
-import type { Section, SectionId, DomainId } from "../schema/knowledge.js";
+import type { Section, SectionId, DomainId } from "@wolfpack/kb-core/knowledge";
 
 describe("sections — fold events into tree", () => {
   it("creates section from section_created event", () => {

@@ -12,8 +12,8 @@
  *   restore  the same lock and pause around restoreRebuild (+ re-render + revision).
  * The commit is synchronous file work: the event loop is busy for its duration (a few hundred ms for ~1000 entries).
  */
-import { existsSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { createB5FilesPort, type B5FilesPort } from "../../ports/b5-files.js";
 import { randomBytes } from "node:crypto";
 import type { Engine } from "@wolfpack/engine";
 import {
@@ -26,6 +26,8 @@ import type { RebuildListResponse } from "@wolfpack/protocol";
 import { HubError } from "../../server/errors.js";
 
 export interface RebuildDeps {
+  /** Disk port; the real one by default. */
+  files?: B5FilesPort;
   roots: KbRoots;
   dataDir: string;
   curator: { pause(): Promise<() => void> };
@@ -45,6 +47,7 @@ const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function createRebuildService(d: RebuildDeps) {
+  const files = d.files ?? createB5FilesPort();
   const plansDir = join(d.dataDir, "rebuild-plans");
   const backupsDir = join(d.dataDir, "rebuild-backups");
   const KEEP_BACKUPS = 5;
@@ -52,7 +55,7 @@ export function createRebuildService(d: RebuildDeps) {
   const planFile = (planId: string) => {
     if (!ID.test(planId)) throw new HubError("invalid_request", "malformed plan id");
     const f = join(plansDir, `${planId}.json`);
-    if (!existsSync(f)) throw new HubError("not_found", `no rebuild plan ${planId}`);
+    if (!files.exists(f)) throw new HubError("not_found", `no rebuild plan ${planId}`);
     return f;
   };
   const rerender = (domain: string) => {
@@ -94,7 +97,7 @@ export function createRebuildService(d: RebuildDeps) {
 
   return {
     preview(domain: string, flags: PlanFlags): { jobId: string; status: "started" } {
-      if (!ID.test(domain) || !existsSync(join(d.roots.kbBase, "domains", domain, "entries"))) throw new HubError("not_found", `no KB domain ${domain.slice(0, 60)}`);
+      if (!ID.test(domain) || !files.exists(join(d.roots.kbBase, "domains", domain, "entries"))) throw new HubError("not_found", `no KB domain ${domain.slice(0, 60)}`);
       if ([...jobs.values()].some((j) => j.domain === domain && j.state === "running")) throw new HubError("conflict", `a rebuild preview of ${domain} is already running`);
       const job: Job = { jobId: randomBytes(6).toString("hex"), domain, state: "running", startedAt: new Date((d.now ?? Date.now)()).toISOString() };
       jobs.set(job.jobId, job);
@@ -125,7 +128,7 @@ export function createRebuildService(d: RebuildDeps) {
           rerender(plan.domain);
           d.scan();
           try { // keep the extra copies bounded; restore never reads them
-            for (const old of readdirSync(backupsDir).sort().slice(0, -KEEP_BACKUPS)) rmSync(join(backupsDir, old), { recursive: true, force: true });
+            for (const old of files.listDirSync(backupsDir).sort().slice(0, -KEEP_BACKUPS)) files.removeTreeSync(join(backupsDir, old));
           } catch (e) { console.warn(`[rebuild] backup prune failed: ${msg(e)}`); }
           return { planId, domain: plan.domain, stamp: r.stamp, entriesWritten: r.entriesWritten, sections: plan.tree.length, backupDir: r.backupDir, centroids: centroidsMissing ? ("missing" as const) : ("set" as const), centroidsMissing };
         });
@@ -143,7 +146,7 @@ export function createRebuildService(d: RebuildDeps) {
         if (!known.includes(stamp)) throw notFound();
         let was: string;
         try {
-          was = (JSON.parse(readFileSync(join(d.roots.denLocal, `.rebuild-old-sections-${stamp}.json`), "utf-8")) as { domain: string }).domain;
+          was = (JSON.parse(files.readTextSync(join(d.roots.denLocal, `.rebuild-old-sections-${stamp}.json`))) as { domain: string }).domain;
         } catch { throw notFound(); } // missing or unreadable restore point
         if (was !== domain) throw new HubError("invalid_request", `restore point ${stamp} is for domain ${was}, not ${domain}`);
         const r = restoreAndRender(d.roots, stamp, { notify: (m) => console.log(`[rebuild] ${m}`) });
@@ -154,8 +157,8 @@ export function createRebuildService(d: RebuildDeps) {
 
     list(): RebuildListResponse {
       const plans: RebuildListResponse["plans"] = [];
-      if (existsSync(plansDir)) {
-        for (const f of readdirSync(plansDir).filter((x) => x.endsWith(".json")).sort()) {
+      if (files.exists(plansDir)) {
+        for (const f of files.listDirSync(plansDir).filter((x) => x.endsWith(".json")).sort()) {
           try {
             const p = loadPlanFile(join(plansDir, f));
             plans.push({ planId: f.slice(0, -5), domain: p.domain, createdAt: p.createdAt, sections: p.tree.length, entries: p.assignment.length, flags: p.flags });

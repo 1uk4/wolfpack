@@ -1,7 +1,7 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { watchApprovals, type ApprovedRequest } from "./hub-approvals.js";
+import { watchApprovals, type ApprovedRequest } from "./hub-events.js";
 
 let server: Server | undefined;
 let stop: (() => void) | undefined;

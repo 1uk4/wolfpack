@@ -12,7 +12,7 @@ import type { MemoryTopicRow, MemoryTopics, MemoryTree, MemoryNodeObservations, 
 import type { KbWorkSource } from "@wolfpack/kb-read/graph";
 import { isV1Error } from "@wolfpack/client";
 import { HttpError } from "./http-error.js";
-import { workHub } from "./work-hub.js";
+import { hub as hubPort } from "./adapters/hub.js";
 import { DURABLE_SESSION_ID, getPoolStats, readPool } from "@wolfpack/memory/consolidation";
 
 /** What wolfd knows of this wolf's memory configuration (wolf.yaml, after the sandbox redirect). */
@@ -245,7 +245,7 @@ const WORK_TIMEOUT_MS = 3000;
 
 /** `work.get` on the hub (`GET /v1/work/:id`): the item and its plan body. */
 export async function fetchWorkItem(id: string, work: { endpoint?: string; token?: string }): Promise<WorkFetch> {
-  const hub = workHub(work, WORK_TIMEOUT_MS);
+  const hub = hubPort().work(work, WORK_TIMEOUT_MS);
   if (!hub) return { kind: "unconfigured" };
   try {
     const data = (await hub.work.get({ path: { id } })) as { item?: ApiWorkItem; body?: string | null };
@@ -264,7 +264,7 @@ export async function fetchWorkItem(id: string, work: { endpoint?: string; token
  * Undefined when the API is unconfigured or unreachable, so the caller falls back to the KB work files.
  */
 export async function fetchWorkSources(endpoint: string | undefined, token: string | undefined, domains: string[]): Promise<KbWorkSource[] | undefined> {
-  const hub = workHub({ endpoint, token }, WORK_TIMEOUT_MS);
+  const hub = hubPort().work({ endpoint, token }, WORK_TIMEOUT_MS);
   if (!hub) return undefined;
   try {
     const pages = await Promise.all(domains.map(async (d) => {
@@ -298,7 +298,7 @@ export { CHILDREN_CAP, LOG_TAIL };
 
 /** `work.list` with `partOf`: the items directly under a feature (archived included). Undefined on any failure (children are best effort). */
 async function fetchChildren(id: string, work: { endpoint?: string; token?: string }): Promise<WorkChild[] | undefined> {
-  const hub = workHub(work, WORK_TIMEOUT_MS);
+  const hub = hubPort().work(work, WORK_TIMEOUT_MS);
   if (!hub) return undefined;
   try {
     const data = (await hub.work.list({ query: { partOf: id, archived: "1" } })) as { items?: ApiWorkItem[] };
@@ -320,7 +320,7 @@ export type WorkListResult = { kind: "ok"; items: WorkListItem[] } | { kind: "un
  * unless `includeGraduated`. Unlike the best-effort readers this reports failures, so the view can say why it is empty.
  */
 export async function readWorkList(domain: string, includeGraduated: boolean, work: { endpoint?: string; token?: string }): Promise<WorkListResult> {
-  const hub = workHub(work, WORK_TIMEOUT_MS);
+  const hub = hubPort().work(work, WORK_TIMEOUT_MS);
   if (!hub) return { kind: "unconfigured" };
   try {
     const data = (await hub.work.list({ query: { workspace: domain, fields: "summary", archived: includeGraduated ? "1" : "0" } })) as { items?: ApiWorkItem[] };
@@ -392,7 +392,7 @@ function boundItemCache(): void {
 async function fetchChunk(base: string, token: string, domain: string, ids: string[]): Promise<void> {
   let found: Map<string, LookedUp> | null = null;
   try {
-    const hub = workHub({ endpoint: base, token }, LIST_TIMEOUT_MS);
+    const hub = hubPort().work({ endpoint: base, token }, LIST_TIMEOUT_MS);
     const data = hub ? ((await hub.work.list({ query: { workspace: domain, fields: "summary", archived: "1", ids: ids.join(",") } })) as { items?: ApiWorkItem[] }) : undefined;
     if (data && Array.isArray(data.items)) {
       found = new Map();

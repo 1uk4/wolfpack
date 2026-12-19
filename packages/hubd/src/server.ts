@@ -20,7 +20,7 @@ import { acquireWorkWriterLock, type WriterLock } from "@wolfpack/engine";
 import { HubError, v1Error } from "./errors.js";
 import { createRouter } from "./server/router.js";
 import type { HubCtx } from "./server/context.js";
-import { createAuthLimits } from "./server/auth-limits.js";
+import { wireAuth } from "./server/wire-auth.js";
 import { createAuthRoutes } from "./server/routes/auth.js";
 import { createHubEventsRoutes } from "./server/routes/events.js";
 import { createHubWorkspacesRoutes } from "./server/routes/workspaces.js";
@@ -602,86 +602,12 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     kbManage = createKbManage({ dataDir: opts.dataDir, roots, commit: (a, r) => kbWriter!.commit(a, r) });
     // Startup scan after KB recovery, before listening: records edits made while the hub was down (and the first-ever baseline).
     await kbWriter.exclusive(() => revisions.init());
-    const authLimits = createAuthLimits(() => (opts.now ?? Date.now)());
-    const tokens = createTokenStore(opts.dataDir, opts.now, { waitMs: opts.authLockWaitMs ?? 0, staleMs: opts.authLockStaleMs }, packId);
-    /** Open SSE responses per token id, so a revoke can close them. */
-    const streams = new Map<string, Set<ServerResponse>>();
-    const revokeListeners = new Set<(tokenId: string) => void>();
-    const known = new Set<string>(tokens.ids()); // token ids seen live (file scans + authentications)
-    const fireRevoked = (id: string) => {
-      known.delete(id);
-      for (const l of [...revokeListeners]) {
-        try {
-          l(id);
-        } catch (e) {
-          console.error("hubd: onRevoke listener failed:", e);
-        }
-      }
-    };
-    // The SSE close is the first onRevoke subscriber.
-    revokeListeners.add((id) => {
-      for (const r of [...(streams.get(id) ?? [])]) r.destroy();
-      streams.delete(id);
-    });
-    const sweepRevoked = () => {
-      const live = new Set(tokens.ids());
-      for (const id of [...known]) if (!live.has(id)) fireRevoked(id);
-      for (const id of live) known.add(id);
-    };
-    let stamp = tokens.stamp();
-    const watcher = setInterval(() => {
-      try {
-        const now = tokens.stamp();
-        if (now === stamp) return;
-        stamp = now;
-        packSummary?.labelsChanged();
-        sweepRevoked();
-      } catch (e) {
-        console.error("hubd: token watch failed:", e);
-      }
-    }, opts.authPollMs ?? 1000);
-    watcher.unref();
-    stopWatcher = () => {
-      clearInterval(watcher);
-      authLimits.stop();
-      presence.stop();
-    };
-    tokensFlush = () => tokens.flush();
-    /** The shared check for dispatch AND the coming HTTP `upgrade` path. */
-    const legacySeen = new Set<string>(); // token ids already logged (bounded), so the warning is once per token, not per request
-    function authenticate(req: IncomingMessage): AuthIdentity | null {
-      const h = req.headers.authorization;
-      if (typeof h === "string" && /^bearer /i.test(h)) {
-        const verified = tokens.verifyFull(h.slice(7).trim());
-        if (!verified) return null;
-        const rec = verified.rec;
-        if (rec.kind === "worker" && !rec.scope) {
-          if (opts.refuseLegacyTokens) {
-            if (legacySeen.size < 1000 && !legacySeen.has(rec.id)) console.warn(`hubd: refused scope-less worker token id=${rec.id} label=${JSON.stringify(rec.label).slice(0, 80)}: re-pair this machine`);
-            legacySeen.add(rec.id);
-            LEGACY_REFUSED.add(req);
-            return null;
-          }
-          if (legacySeen.size < 1000 && !legacySeen.has(rec.id)) {
-            legacySeen.add(rec.id);
-            console.warn(`hubd: scope-less worker token used id=${rec.id} label=${JSON.stringify(rec.label).slice(0, 80)}: re-pair this machine before HUBD_REFUSE_LEGACY_TOKENS=1`);
-          }
-        }
-        const scope = parsedScopeOf(rec);
-        const actor = actorOf(rec);
-        TOKEN_ACTOR.set(req, actor);
-        TOKEN_INFO.set(actor, { tokenId: rec.id, ...(rec.hostId ? { hostId: rec.hostId } : {}), scope });
-        known.add(rec.id);
-        tokens.touch(rec.id);
-        return { tokenId: rec.id, kind: rec.kind, ...(rec.hostId ? { hostId: rec.hostId } : {}), owner: rec.owner, scope, ...(rec.scope ? { explicitScope: true } : {}), ...(verified.gate ? { gate: true } : {}) };
-      }
-      return null;
-    }
+    const auth = wireAuth(opts, { packId, presence, packSummary: () => packSummary });
+    const { authLimits, tokens, streams, revokeListeners, fireRevoked, authenticate } = auth;
+    stopWatcher = auth.stopWatcher;
+    tokensFlush = auth.tokensFlush;
     authenticateFn = authenticate;
-    onRevokeFn = (l) => {
-      revokeListeners.add(l);
-      return () => void revokeListeners.delete(l);
-    };
+    onRevokeFn = auth.onRevoke;
     const hostOf = (wolf: string): string | undefined => {
       try {
         const w = registry.get("wolves", wolf) as { host?: string; status?: string };

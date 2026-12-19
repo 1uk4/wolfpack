@@ -1,4 +1,5 @@
-import type { IncomingMessage } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import type { ActivityBus } from "../activity/bus.js";
 import type { TokenStore } from "../auth.js";
 import type { AuthLimits } from "./auth-limits.js";
 import type { Gates } from "./gates.js";
@@ -36,6 +37,12 @@ export interface HubCtx {
   readonly presenceStore: Presence;
   readonly machineKeys: MachineKeys;
   readonly bus: ReturnType<typeof createEventBus>;
+  /** The guarded activity bus (a reference). */
+  readonly activityBus: ActivityBus;
+  /** Maps a caller to its pack (a reference). */
+  readonly packOf: (identity: AuthIdentity) => string;
+  /** Open SSE responses per token id, so a revoke can close them (a shared mutable Map, by reference). */
+  readonly streams: Map<string, Set<ServerResponse>>;
   readonly bodyTimeoutMs: number | undefined;
   /** Getters: assigned during startup, read per request. */
   readonly health: HubHealth | undefined;

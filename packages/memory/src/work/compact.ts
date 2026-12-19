@@ -23,7 +23,7 @@ import { recordOverCap, recordVisibleLength } from "@wolfpack/protocol";
 import { z } from "zod";
 import { WORK_COMPACT_SYSTEM, buildWorkCompactPrompt, parseWorkCompactOutput, type Engine } from "@wolfpack/engine";
 import { APPEND_CAP_FEATURE, APPEND_CAP_TASK, RECORD_HEADING, WorkApiError, extractRecord, type AppendRecordResult, type RecordAppendLine, type WorkRecordStore } from "../work-log/work-record.js";
-import { noComments } from "../den/record-sources.js";
+import { noComments } from "@wolfpack/work/node";
 
 export type CompactResult = { ok: true; before: number; after: number; mode: "model" | "trim" } | { ok: false; reason: string };
 

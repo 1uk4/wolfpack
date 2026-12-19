@@ -10,7 +10,8 @@
  * Entries come from the domain's entry files (membershipOf), so never-read entries appear with zeros; unplaced entries (sectionId null) are in no section sum.
  * Section sums: `entries`/`reads`/`reads30d`/`hits`/`neverRead` include descendant sections; `lastRead`/`lastPromoted`/`lastGraduated` are the max over the subtree.
  */
-import { membershipOf, readLedgerAsync, readSectionsShared, workIdOfTopic } from "@wolfpack/kb/librarian";
+import { membershipOf, readLedgerAsync, readSectionsShared } from "@wolfpack/kb/librarian";
+import { workIdOfTopic } from "@wolfpack/work";
 import { readEntryCached } from "@wolfpack/kb/store";
 import { entriesDir } from "@wolfpack/kb/shared";
 import { join } from "node:path";

@@ -4,7 +4,7 @@
  * ledger fold). The output is structurally the protocol's WorkListItem / WorkRecordResponse / WorkChild.
  */
 import { extractRecord, withoutRecord, RECORD_HEADING } from "./work-record.js";
-import { stripSources } from "../den/record-sources.js";
+import { stripSources } from "@wolfpack/work/node";
 
 /** A work item as far as the page data needs it (the Work API's JSON or a folded ledger item). */
 export interface ShapeWorkItem {

@@ -1,1 +1,0 @@
-export { startFileTracking, stopFileTracking, recordFileChange, getFileSession, summarizeFileChanges, groupFilesByDirectory, detectPatterns, type FileChange, type WorkFileSession, type WorkPattern } from "@wolfpack/work";

@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { resolveRetiredIds, retiredInto, entryIdDomain, type KbRoots } from "./index.js";
-import { mapDeliveredLinks } from "./workLinks.js";
+import { mapDeliveredLinks } from "@wolfpack/work";
 
 describe("resolveRetiredIds (what a wolf can know: the mirror)", () => {
   let base: string;

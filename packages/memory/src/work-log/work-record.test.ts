@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import type { Engine } from "@wolfpack/engine";
 import { LlmInfraError } from "@wolfpack/engine";
 import { runInTurnContext } from "../den/turn-context.js";
-import { stripSources, parseRecordLines, formatSources } from "../den/record-sources.js";
+import { stripSources, parseRecordLines, formatSources } from "@wolfpack/work/node";
 import {
   consolidateWorkRecords,
   HttpWorkRecordStore,

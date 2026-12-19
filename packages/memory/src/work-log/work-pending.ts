@@ -6,7 +6,7 @@
 import { appendFileSync, closeSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { observationHash } from "../pool/observation-id.js";
-import { clip } from "../pool/clip.js";
+import { clip } from "@wolfpack/work";
 
 /**
  * Why a group is waiting. "forbidden": the hub refused the write (403) and said why. That is a final state, not an outage:

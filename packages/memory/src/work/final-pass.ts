@@ -13,7 +13,7 @@
 import type { Engine } from "@wolfpack/engine";
 import { WorkApiError, type WorkRecordStore } from "../work-log/work-record.js";
 import { finalPassId, tidyRecord } from "./record-tidy.js";
-import { clip } from "../pool/clip.js";
+import { clip } from "@wolfpack/work";
 import { appendCompacting } from "./compact.js";
 import { sweepPendingDistills, type SweepClient } from "./ship-distill.js";
 

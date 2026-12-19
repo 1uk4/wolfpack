@@ -235,7 +235,7 @@ export { QUIET_ACTIVE_HOURS, RETIRED_DIR, TOPICS_BYTE_CAP, TOPIC_CHAR_CAP, enfor
 export { dailyPassDue, markDailyPass, readPromoteState, updateTopicState, type PromoteState, type TopicPromoteState } from "./pool/promote-state.js";
 export { observationHash, observationIds, type ObservationIdFields } from "./pool/observation-id.js";
 export { CHILDREN_CAP, LOG_TAIL, shapeWorkList, shapeWorkRecord, toWorkChild, withoutLog, logTail, type ShapeWorkItem, type ShapedWorkChild, type ShapedWorkListItem, type ShapedWorkRecord } from "./work-log/work-shape.js";
-export { parseRecordLines, stripSources, lineRef, numberRecordLines, formatSources, SOURCE_CAP, type RecordLine, type SourceRef } from "./den/record-sources.js";
+export { parseRecordLines, stripSources, lineRef, numberRecordLines, formatSources, SOURCE_CAP, type RecordLine, type SourceRef } from "@wolfpack/work/node";
 
 // Every memory prompt template and stage text (the Prompts page lists them read-only)
 export * from "./config/prompts/index.js";

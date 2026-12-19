@@ -21,6 +21,7 @@ import { HubError, v1Error } from "./errors.js";
 import { createRouter } from "./server/router.js";
 import type { HubCtx } from "./server/context.js";
 import { wireAuth } from "./server/wire-auth.js";
+import { createHubHttp, listenHub, LEGACY_TOKEN_MESSAGE } from "./server/wire-http.js";
 import { createAuthRoutes } from "./server/routes/auth.js";
 import { createHubEventsRoutes } from "./server/routes/events.js";
 import { createHubWorkspacesRoutes } from "./server/routes/workspaces.js";
@@ -286,7 +287,6 @@ export interface HubServer {
 export { HubError };
 
 
-const LEGACY_TOKEN_MESSAGE = "this machine's token is host-scoped and no longer accepted: re-pair the machine (wolfpack pair) to get a scoped token";
 
 export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   if (opts.socketPath !== undefined && (opts.port !== undefined || opts.host !== undefined)) throw new Error("socketPath cannot be combined with port/host");
@@ -894,75 +894,10 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     router.register(createHubRelayRoutes());
     router.fallback(createRelayFallback());
 
-    async function dispatch(req: IncomingMessage, res: ServerResponse): Promise<void> {
-      const url = new URL(req.url ?? "/", "http://hubd");
-      res.setHeader(PROTOCOL_VERSION_HEADER, String(PROTOCOL_VERSION));
-      if (url.pathname === "/healthz" && req.method === "GET") return send(res, 200, health!.body()); // no auth, no KB/disk (health.ts)
-      const m = matchV1Route(req.method ?? "GET", url.pathname);
-      // Stall attribution: the route pattern only (never ids, query or auth), ended when the response closes.
-      const endActivity = activity.begin(`http:${req.method ?? "GET"} ${typeof m === "object" ? m.route.path : "(other)"}`);
-      res.once("close", endActivity);
-      // Static console at `/`: only a GET/HEAD no protocol route owns, never under /v1 (scope-policy.ts isStaticPublicPath). No token.
-      if (staticHost && m === undefined && isStaticPublicPath(req.method ?? "GET", url.pathname) && staticHost.handle(req, res, url.pathname)) return;
-      const isPublic = typeof m === "object" && m.route.public === true;
-      let tokenId: string | undefined;
-      let identity: AuthIdentity | undefined;
-      if (!isPublic) {
-        const id = authenticate(req); // 401 before 404/405/body reads
-        if (!id && LEGACY_REFUSED.has(req)) throw new HubError("unauthenticated", LEGACY_TOKEN_MESSAGE, { reason: "repair_required" });
-        if (!id) throw new HubError("unauthenticated", "missing or invalid bearer token");
-        tokenId = id.tokenId;
-        identity = id;
-        const holder = writerActor.getStore();
-        if (holder) holder.actor = { kind: id.scope.kind, id: id.scope.kind === "wolf" ? id.scope.wolf : id.scope.kind === "machine" ? id.scope.machine : (id.tokenId ?? id.owner) };
-        let wolfId: string | undefined;
-        if (id.kind === "worker") {
-          // The wolf the TOKEN resolves to (X-Wolf is only a hint, validated against the host's active wolves); never the raw header.
-          try {
-            const named = req.headers["x-wolf"];
-            const a = assertedActor(req);
-            if (a) wolfId = wolfActorFor(a, (Array.isArray(named) ? named[0] : named)?.trim() || undefined).id;
-          } catch {
-            wolfId = undefined; // unresolved: no wolf attribution
-          }
-        }
-        derive.setWorker(id.kind === "worker", wolfId);
-      }
-      if (m === undefined) throw new HubError("not_found", `no route ${url.pathname}`);
-      if (m === "method") throw new HubError("invalid_request", `method ${req.method} not allowed`);
-      const hdr = (n: string) => { const x = req.headers[n.toLowerCase()]; return typeof x === "string" ? x.trim() : undefined; };
-      // The client header is only judged when a floor is set: without one a malformed header must not start failing on switch day.
-      const gate = checkVersionGate({ protocolVersion: hdr(PROTOCOL_VERSION_HEADER), ...(opts.minClientVersion ? { client: hdr(CLIENT_HEADER), minClientVersion: opts.minClientVersion } : {}) });
-      if (!gate.ok) throw new HubError(gate.code, gate.message, gate.details);
-      if (identity) requireRouteScope(identity, m.name); // the one scope check (default deny); handlers keep their own finer checks
-      const actor = readActor(req); // validated for every request; write routes call writeActor() and record the token identity on the ledger event
-      const { params } = m;
-      return router.handle(m.name, ctx, { req, res, url, params, identity, tokenId, m, actor });
-    }
-
-    server = createServer((req, res) => {
-      derive.run(req.headers, () => writerActor.run({}, () => dispatch(req, res))).catch((e: unknown) => {
-        if (!(e instanceof HubError)) console.error(`hubd: ${req.method} ${req.url} failed:`, e); // detail stays server-side
-        const err = e instanceof HubError ? e : new HubError("engine_error", "internal hub error");
-        if (!res.headersSent) { const a = v1Error(err.code, err.message, err.details); send(res, a.status, a.body); }
-        else res.end();
-      });
-    });
-    server.on("upgrade", (req, socket, head) => {
-      if ((req.url ?? "").split("?")[0] === LINK_PATH) link.handleUpgrade(req, socket, head);
-      else {
-        socket.write("HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
-        socket.destroy();
-      }
-    });
-    await new Promise<void>((resolve, reject) => {
-      if (opts.socketPath !== undefined) listenOnSocket(server, opts.socketPath, opts.socketMode ?? DEFAULT_SOCKET_MODE).then((id) => ((socketId = id), resolve()), reject);
-      else {
-        server.once("error", reject);
-        server.listen(opts.port ?? 0, host, () => resolve());
-      }
-    });
-    if (opts.socketPath === undefined) port = (server.address() as AddressInfo).port;
+    server = createHubHttp(opts, { health: () => health, staticHost, authenticate, writerActor, wolfActorFor, derive, router, ctx, link: () => link });
+    const listening = await listenHub(server, opts, host);
+    socketId = listening.socketId;
+    if (listening.port !== undefined) port = listening.port;
     revisions.start();
     // After listen, not awaited: re-render any domain digest that lists a section or entry the hub no longer has (work-wolfpack-tykEfqy).
     // Delayed a few seconds (unref'd) so startup traffic and the first curator tick go first on a 1-CPU host.

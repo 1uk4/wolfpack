@@ -26,7 +26,7 @@ later slices can run the same image with `docker exec`/extra args. Pieces:
 
 | file | role |
 |---|---|
-| `Dockerfile.base` / `Dockerfile` | shared base (digest-pinned node, apt, claude, chromium) / per-run: repo on the base, `npm ci` (the Linux lockfile check), `tsc --build`; users `hubd` and `wolf-hal2` |
+| `Dockerfile.base` / `Dockerfile` | shared base (digest-pinned node, apt, claude, chromium) / per-run: repo on the base, `pnpm install --frozen-lockfile` (the Linux lockfile check), `tsc --build`; users `hubd` and `wolf-hal2` |
 | `entrypoint.sh` | starts hubd (user `hubd`), registers host `docker-01` + wolf `hal2`, pairs workerd, starts workerd (user `wolf-hal2`, **not** link-only, `--wolfd` = the stub), runs the client, prints RSS |
 | `wolfd-max.sh`, `billing-proof.sh` | `--max` only: wolf launcher (loads `.env`, guards, execs the real wolfd bin); billing evidence |
 | `stub-wolfd.mjs` | the real `startWolf` (sqlite, pi-durable, /v1) with pi-ai's faux provider as the model; replies `tracer-pong` (`TRACER_REPLY` overrides). Replace this with `wolfd` itself in later slices |
@@ -82,7 +82,7 @@ Idle = 3s after the wolf is online. Peak = `VmHWM`. Stub numbers (2 runs): hubd 
 So the claude child adds ~250 MiB while a turn runs (it exits afterwards: stateless). Trio + one concurrent turn is roughly 100+100+440 = **~650 MiB**; each *additional* concurrent turn adds ~250 MiB, so on 2 GB keep per-host concurrent claude children to about 3-4 (WOLFPACK_SUBAGENT_HOST_MAX exists for this).
 
 ## Dependency note
-`pi-claude-bridge-stateless` is `git+https://github.com/1uk4/pi-claude-bridge.git#45eb3f3…` (branch `stateless-core` is pushed there), so `npm ci` works without Mac paths.
+`pi-claude-bridge-stateless` is `git+https://github.com/1uk4/pi-claude-bridge.git#45eb3f3…` (branch `stateless-core` is pushed there), so `pnpm install --frozen-lockfile` works without Mac paths.
 
 ## Durability seam (H4): `infra/tracer/durability.sh` (stub mode, persistent volumes instead of tmpfs)
 Two named volumes (`/data`, `/home/wolf-hal2`). Phase 1 submits a turn through hubd's relay; with `TRACER_SLOW_MS` (default 15000) the stub model's first request takes 15 s and then calls the `write` tool, the second request answers `tracer-pong`. After 4 s the script `kill -9`s workerd then wolfd, `docker kill`s and removes the container, and starts a NEW container on the same volumes (phase 2: fresh hubd/workerd/wolfd, the turn is NOT resubmitted). Pass = the thread (`GET /v1/threads/hal2%2Fhome`) ends with one user message and the assistant reply `working\n\ntracer-pong` with its tool result, `busy:false`.

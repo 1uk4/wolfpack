@@ -27,12 +27,6 @@ jobs:
       - uses: ./.github/actions/affected
       - if: env.ANY == 'true'
         uses: ./.github/actions/setup
-      - name: lockfile guard (package-lock.json is current, both locks agree)
-        # npm still builds the release from package-lock.json; this fails a PR that changed a package.json without regenerating both locks.
-        if: env.ANY == 'true'
-        id: lock
-        continue-on-error: true
-        run: pnpm check:lockfiles
       - name: dependency guard (every import is declared in its package.json)
         if: env.ANY == 'true'
         id: deps

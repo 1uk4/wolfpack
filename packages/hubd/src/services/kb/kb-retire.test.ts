@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { readLedger, readSections, sectionsFile, writeSections } from "@wolfpack/kb/librarian";
+import { readLedger, readSections, sectionsFile, writeSections } from "@wolfpack/kb-curate/librarian";
 import { createTokenStore } from "../auth/auth.js";
 import { parseArgs } from "../../cli/cli.js";
 import { acquireKbWriterLock, kbLockFile } from "./kb-commits.js";

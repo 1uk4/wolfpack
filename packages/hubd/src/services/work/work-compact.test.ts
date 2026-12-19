@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { appendFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createWork, loadWorkState, resolveWorkItem } from "@wolfpack/kb/client";
-import { workLedgerFile } from "@wolfpack/kb/shared";
+import { createWork, loadWorkState, resolveWorkItem } from "@wolfpack/kb-store/client";
+import { workLedgerFile } from "@wolfpack/kb-store/shared";
 import { hubRoots } from "../../ports/layout.js";
 import { workCompact } from "./work-compact.js";
 

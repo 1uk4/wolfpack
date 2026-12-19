@@ -20,8 +20,8 @@
 import { accessSync, constants, existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { acquireWorkWriterLock } from "@wolfpack/engine";
-import { deleteWork, loadWorkState, readWorkLedger } from "@wolfpack/kb/client";
-import { workDir } from "@wolfpack/kb/shared";
+import { deleteWork, loadWorkState, readWorkLedger } from "@wolfpack/kb-store/client";
+import { workDir } from "@wolfpack/kb-store/shared";
 import { hubRoots } from "../../ports/layout.js";
 
 export interface OrphanReport {

@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { contentHash } from "@wolfpack/kb/shared";
+import { contentHash } from "@wolfpack/kb-store/shared";
 import { createLinkContributions } from "./link-contributions.js";
 
 const dirs: string[] = [];

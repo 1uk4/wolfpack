@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Engine } from "@wolfpack/engine";
-import { readLedger, membershipOf } from "@wolfpack/kb/librarian";
+import { readLedger, membershipOf } from "@wolfpack/kb-curate/librarian";
 import { createHubServer, type HubServer } from "../../server.js";
 import { OP, seedTokens, workerHeaders } from "../../testing/tokens.js";
 import { packSeeder } from "../../testing/pack-seed.js";

@@ -6,7 +6,7 @@ import { CreateWorkRequestSchema, ifNoneMatchHits, BatchPatchRequestSchema, Reco
 import { writeActor } from "../actor.js";
 import { createItem, deleteItem, applyBatch, isOwnerOnlyOp, normalisePatch, applyOps, applyPatchOps, holdItem, holdTarget, NOT_ASSIGNEE } from "../../services/work/work-writes.js";
 import { gateRole } from "../../services/work/work-write-gate.js";
-import { loadWorkState, resolveWorkItem } from "@wolfpack/kb/client";
+import { loadWorkState, resolveWorkItem } from "@wolfpack/kb-store/client";
 import { cachedWorkState } from "../../services/work/work-state.js";
 import { fileStaleWrite } from "../../services/work/work-conflict.js";
 import { shapeOfSync } from "../../services/workspaces/workspace-shapes.js";

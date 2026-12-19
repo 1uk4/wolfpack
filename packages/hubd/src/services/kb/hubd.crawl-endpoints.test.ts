@@ -3,9 +3,9 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { contentHash } from "@wolfpack/kb/shared";
-import { contributionFileName } from "@wolfpack/kb/client";
-import { checkContributions, readReceipts } from "@wolfpack/kb/client";
+import { contentHash } from "@wolfpack/kb-store/shared";
+import { contributionFileName } from "@wolfpack/kb-store/client";
+import { checkContributions, readReceipts } from "@wolfpack/kb-read/client";
 import { SECRET_REFUSAL_REASON } from "@wolfpack/protocol";
 import { createHubServer, type HubServer } from "../../server.js";
 import { wolfCast, bearer, mintOperatorToken, registerWolfOnHost } from "../../testing/tokens.js";
@@ -13,7 +13,7 @@ import { contributionsDir, hubRoots } from "../../ports/layout.js";
 import { DUPLICATE_BODY_SIMILARITY, EMBEDDING_THRESHOLDS, TEXT_THRESHOLDS, bodySimilarity } from "@wolfpack/kb-read";
 import { createEmbeddingCache, matchKb, type OllamaConfig } from "@wolfpack/kb-read/kb-match";
 import { storeContribution, ContributionError } from "../contributions/contributions.js";
-import { patternsIn, MAX_SCAN_CHARS, UNSCANNED } from "@wolfpack/kb/shared";
+import { patternsIn, MAX_SCAN_CHARS, UNSCANNED } from "@wolfpack/kb-store/shared";
 import { packSeeder } from "../../testing/pack-seed.js";
 
 const dataDir = mkdtempSync(join(tmpdir(), "hubd-crawlep-"));

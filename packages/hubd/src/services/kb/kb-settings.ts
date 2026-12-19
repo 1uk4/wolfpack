@@ -12,7 +12,7 @@
 import { readFile, readdir, stat, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { loadModelTable, SWEEP } from "@wolfpack/engine";
-import { SPLIT_FAT } from "@wolfpack/kb/librarian";
+import { SPLIT_FAT } from "@wolfpack/kb-curate/librarian";
 import { writeFileAtomic } from "@wolfpack/memory";
 import {
   KbSettingsPatchSchema,

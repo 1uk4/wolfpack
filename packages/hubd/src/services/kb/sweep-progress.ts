@@ -6,7 +6,7 @@
  */
 import { lstatSync, readdirSync, unlinkSync, watch, type FSWatcher } from "node:fs";
 import { join } from "node:path";
-import { readSweepCurrent, type SweepCurrent } from "@wolfpack/kb/librarian";
+import { readSweepCurrent, type SweepCurrent } from "@wolfpack/kb-curate/librarian";
 
 export const SWEEP_CURRENT_FILE = "sweep-current.json";
 const DEBOUNCE_MS = 25;

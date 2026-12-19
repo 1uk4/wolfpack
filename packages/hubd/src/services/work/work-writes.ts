@@ -9,38 +9,12 @@
  * - The write queue serialises every mutation in this process (hubd also holds the work-writer lock across processes).
  * - Guard failures thrown by work-ops are mapped to protocol error codes (`mapWorkError`); messages carry no absolute paths.
  */
-import { isCompleteStage, roleOfWorkKind } from "@wolfpack/kb/client";
+import { isCompleteStage, roleOfWorkKind } from "@wolfpack/kb-core";
 import { closeSync, writeFileSync, unlinkSync, lstatSync, openSync, readdirSync, readSync, statSync } from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
 import { dirname, join, relative, isAbsolute } from "node:path";
-import {
-  appendWorkLedger,
-  runWorkTransaction,
-  flushWorkTransaction,
-  withLedgerAttribution,
-  type LedgerAttribution,
-  assignWork,
-  commitWorkItem,
-  createWork,
-  deleteWork,
-  graduateWork,
-  linkWork,
-  loadWorkState,
-  moveWork,
-  resolveWorkItem,
-  retitleWork,
-  scheduleWork,
-  setCriteria,
-  setStanding,
-  stageWork,
-  archiveWork,
-  recordWorkContent,
-  unlinkWork,
-  type CreateWorkInput,
-  WolfIdSchema,
-  type WolfId,
-  type WorkId,
-} from "@wolfpack/kb/client";
+import { appendWorkLedger, runWorkTransaction, flushWorkTransaction, withLedgerAttribution, type LedgerAttribution, assignWork, commitWorkItem, createWork, deleteWork, graduateWork, linkWork, loadWorkState, moveWork, resolveWorkItem, retitleWork, scheduleWork, setCriteria, setStanding, stageWork, archiveWork, recordWorkContent, unlinkWork, type CreateWorkInput } from "@wolfpack/kb-store/client";
+import { WolfId as WolfIdSchema, type WolfId, type WorkId } from "@wolfpack/kb-core";
 import {
   now,
   workDir,
@@ -50,7 +24,7 @@ import {
   SectionTextError,
   type KbRoots,
   type SectionName,
-} from "@wolfpack/kb/shared";
+} from "@wolfpack/kb-store/shared";
 import { HubError } from "../../server/errors.js";
 import { DEFAULT_WORKSPACE_SHAPE, LOG_FULL, recordFullLimitMessage, recordLimits, recordOverLimit, startPlan, type WorkspaceShape, type Actor, type CreateWorkRequest, type V1ErrorCode, type PatchWorkOp, type PatchWorkRequest, type RecordLimits } from "@wolfpack/protocol";
 

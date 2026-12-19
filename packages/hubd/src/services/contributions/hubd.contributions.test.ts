@@ -4,9 +4,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { contentHash } from "@wolfpack/kb/shared";
+import { contentHash } from "@wolfpack/kb-store/shared";
 import { hubRoots } from "../../ports/layout.js";
-import { drainInbox, countPending } from "@wolfpack/kb/librarian";
+import { drainInbox, countPending } from "@wolfpack/kb-curate/librarian";
 import { createHubServer, type HubServer } from "../../server.js";
 import { wolfCast } from "../../testing/tokens.js";
 import { CONTRIBUTIONS_LANE, contributionsDir, contributionsRoot } from "../../ports/layout.js";

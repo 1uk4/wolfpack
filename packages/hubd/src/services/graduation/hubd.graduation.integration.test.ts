@@ -4,13 +4,13 @@
  * machine (playing workerd) stand in for the network.
  */
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { contentHash } from "@wolfpack/kb/shared";
+import { contentHash } from "@wolfpack/kb-store/shared";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import type { Engine } from "@wolfpack/engine";
-import { createWork } from "@wolfpack/kb/client";
+import { createWork } from "@wolfpack/kb-store/client";
 import { applyOps, workRecordHash } from "../work/work-writes.js";
 import { LINK_PROTOCOL_VERSION, parseLinkFrame, type LinkFrame } from "@wolfpack/protocol";
 import { createHubServer, type HubServer } from "../../server.js";

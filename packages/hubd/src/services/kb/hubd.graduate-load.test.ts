@@ -15,7 +15,7 @@ vi.mock("node:fs", async (orig) => {
 });
 
 import type { Engine } from "@wolfpack/engine";
-import { createWork, workFoldCount } from "@wolfpack/kb/client";
+import { createWork, workFoldCount } from "@wolfpack/kb-store/client";
 import { createHubServer, type HubServer } from "../../server.js";
 import { hubRoots } from "../../ports/layout.js";
 import { FIXTURE_DOMAIN } from "../../testing/fixture.js";

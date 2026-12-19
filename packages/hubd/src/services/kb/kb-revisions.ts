@@ -23,7 +23,7 @@
 import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, writeSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
-import { contentHash, type KbRoots } from "@wolfpack/kb/shared";
+import { contentHash, type KbRoots } from "@wolfpack/kb-store/shared";
 import { KB_COMMIT_BODY_LIMIT, KB_DEN_DOMAIN, KB_SYNC_PATH, type KbChangesResponse, type KbCommitResponse, type KbManifestDiffResponse, type KbManifestResponse, type KbSyncFile } from "@wolfpack/protocol";
 import { DEFAULT_RETENTION, KB_REV_DIR, type KbRetention } from "@wolfpack/kb-read";
 import { HubError } from "../../server/errors.js";

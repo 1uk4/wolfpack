@@ -6,8 +6,8 @@
  * so a 1-CPU box keeps serving. The caller starts it after listen and does not await it.
  */
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { renderDomainDigest, readSections, readSectionIndex, listDomains } from "@wolfpack/kb/librarian";
-import { domainDigest, entriesDir, type KbRoots } from "@wolfpack/kb/shared";
+import { renderDomainDigest, readSections, readSectionIndex, listDomains } from "@wolfpack/kb-curate/librarian";
+import { domainDigest, entriesDir, type KbRoots } from "@wolfpack/kb-store/shared";
 
 type DigestNode = { sectionId?: unknown; entryIds?: unknown; children?: unknown };
 

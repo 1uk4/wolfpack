@@ -17,14 +17,15 @@ import { mkdir as mkdirAsync, rename as renameAsync, writeFile as writeFileAsync
 import { dirname, join } from "node:path";
 import { parse as yamlParse } from "yaml";
 import { legacyKeyProblem, WolfFileSchema } from "@wolfpack/engine";
-import { WolfIdSchema } from "@wolfpack/kb/client";
+import { WolfId as WolfIdSchema } from "@wolfpack/kb-core";
 import {
   OWNER_ASSIGNEE, readableWorkspaces, RegistryDomainSchema, RegistryFileSchema, RegistryHostSchema, RegistryInstancesFileSchema, RegistrySubscriptionSchema, RegistryWolfSchema,
   UpdateRegistryDomainRequestSchema, UpdateRegistryHostRequestSchema, UpdateRegistryWolfRequestSchema,
   type LinkWolf, type PackFile, type RegistryFile, type RegistryInstance, type ReportedInstance, type WolfRole,
 } from "@wolfpack/protocol";
-import { isCompleteStage, loadWorkState } from "@wolfpack/kb/client";
-import type { KbRoots } from "@wolfpack/kb/shared";
+import { isCompleteStage } from "@wolfpack/kb-core";
+import { loadWorkState } from "@wolfpack/kb-store/client";
+import type { KbRoots } from "@wolfpack/kb-store/shared";
 import { HubError } from "../../server/errors.js";
 import { applyPatchOps } from "../work/work-writes.js";
 import { hubRoots, packFile } from "../../ports/layout.js";

@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { normalizeConsoleUrl } from "./server/pages/pair-page.js";
 import { type IncomingMessage, type Server } from "node:http";
 import { type KbCommitRequest, type KbCommitResponse, type Actor, type EventActor } from "@wolfpack/protocol";
-import { type KbRoots } from "@wolfpack/kb/shared";
+import { type KbRoots } from "@wolfpack/kb-store/shared";
 import { acquireWorkWriterLock, type WriterLock } from "@wolfpack/engine";
 import { HubError } from "./server/errors.js";
 import { createRouter } from "./server/router.js";

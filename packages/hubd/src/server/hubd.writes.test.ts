@@ -3,7 +3,7 @@ import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } fro
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createWork, loadWorkState, moveWork, stageWork, graduateWork, deleteWork, setCriteria } from "@wolfpack/kb/client";
+import { createWork, loadWorkState, moveWork, stageWork, graduateWork, deleteWork, setCriteria } from "@wolfpack/kb-store/client";
 import { createHubServer as createRawHubServer, type HubServer } from "../server.js";
 import { OP, seedTokens, workerHeaders } from "../testing/tokens.js";
 import { appendRecordLines, applyOps, assertSectionText, replaceSection } from "../services/work/work-writes.js";

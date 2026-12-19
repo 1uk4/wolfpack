@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { parseContribution } from "@wolfpack/kb/librarian";
+import { parseContribution } from "@wolfpack/kb-curate/librarian";
 import { ContributionError, storeContribution } from "./contributions.js";
 
 const root = mkdtempSync(join(tmpdir(), "hubd-typed-"));

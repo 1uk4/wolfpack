@@ -7,7 +7,7 @@
  * `.then` from the caller, so the context reaches the post-append hooks). No request context (the hub's own curator, startup scans)
  * or a system actor emits nothing.
  */
-import { isDoneStage } from "@wolfpack/kb/client";
+import { isDoneStage } from "@wolfpack/kb-core";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { sanitizeActivityTitle, type ActivityActor, type ActivityDetail, type ActivityEvent, type ActivityRecord, type ActivityVerb } from "@wolfpack/protocol";

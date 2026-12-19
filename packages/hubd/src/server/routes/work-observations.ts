@@ -4,7 +4,7 @@ import { parseBody, send } from "../http.js";
 import { NOT_ASSIGNEE } from "../../services/work/work-writes.js";
 import { PostWorkObservationsBodySchema } from "@wolfpack/protocol";
 import { WORK_ID } from "@wolfpack/work";
-import { loadWorkState } from "@wolfpack/kb/client";
+import { loadWorkState } from "@wolfpack/kb-store/client";
 import type { Handler } from "../router.js";
 
 export const WORK_OBSERVATIONS_ROUTE_NAMES = ["hubPostWorkObservations", "hubGetWorkObservations", "hubFlushWorkObservations"] as const;

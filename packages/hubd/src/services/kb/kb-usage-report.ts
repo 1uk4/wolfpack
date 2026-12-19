@@ -10,13 +10,13 @@
  * Entries come from the domain's entry files (membershipOf), so never-read entries appear with zeros; unplaced entries (sectionId null) are in no section sum.
  * Section sums: `entries`/`reads`/`reads30d`/`hits`/`neverRead` include descendant sections; `lastRead`/`lastPromoted`/`lastGraduated` are the max over the subtree.
  */
-import { membershipOf, readLedgerAsync, readSectionsShared } from "@wolfpack/kb/librarian";
+import { membershipOf, readLedgerAsync, readSectionsShared } from "@wolfpack/kb-curate/librarian";
 import { workIdOfTopic } from "@wolfpack/work";
-import { readEntryCached } from "@wolfpack/kb/store";
-import { entriesDir } from "@wolfpack/kb/shared";
+import { readEntryCached } from "@wolfpack/kb-store/store";
+import { entriesDir } from "@wolfpack/kb-store/shared";
 import { join } from "node:path";
-import type { KbEvent } from "@wolfpack/kb/shared";
-import type { KbRoots } from "@wolfpack/kb/shared";
+import type { KbEvent } from "@wolfpack/kb-store/shared";
+import type { KbRoots } from "@wolfpack/kb-store/shared";
 import { DAY_MS, WINDOW_DAYS } from "@wolfpack/kb-read";
 import type { KbUsage } from "./kb-usage.js";
 import { cachedWorkState } from "../work/work-state.js";

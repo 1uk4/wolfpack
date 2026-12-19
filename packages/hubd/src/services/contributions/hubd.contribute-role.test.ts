@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { contentHash } from "@wolfpack/kb/shared";
+import { contentHash } from "@wolfpack/kb-store/shared";
 import { contributionsDir } from "../../ports/layout.js";
 import { createHubServer, type HubServer } from "../../server.js";
 import { wolfCast, registerWolfOnHost } from "../../testing/tokens.js";

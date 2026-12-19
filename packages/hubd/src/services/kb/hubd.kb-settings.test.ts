@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createTokenStore } from "../auth/auth.js";
 import { createHubServer, type HubServer } from "../../server.js";
 import { contributionsDir } from "../../ports/layout.js";
-import { contentHash } from "@wolfpack/kb/shared";
+import { contentHash } from "@wolfpack/kb-store/shared";
 import { OP, seedTokens, wolfCast } from "../../testing/tokens.js";
 
 const dirs: string[] = [];

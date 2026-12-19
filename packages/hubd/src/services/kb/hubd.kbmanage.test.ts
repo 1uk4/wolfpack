@@ -3,8 +3,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { ledgerFile } from "@wolfpack/kb/shared";
-import { readSections, writeSections } from "@wolfpack/kb/librarian";
+import { ledgerFile } from "@wolfpack/kb-store/shared";
+import { readSections, writeSections } from "@wolfpack/kb-curate/librarian";
 import { createTokenStore } from "../auth/auth.js";
 import { createHubServer, type HubServer } from "../../server.js";
 import { recoverKbCommit } from "./kb-commits.js";

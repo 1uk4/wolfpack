@@ -5,7 +5,7 @@
  */
 import { stallTracker } from "../activity/stall-tracker.js";
 import type { GraphInput } from "@wolfpack/protocol/graph";
-import { isCompleteStage } from "@wolfpack/kb/client";
+import { isCompleteStage } from "@wolfpack/kb-core";
 import type { WorkListItem } from "@wolfpack/protocol";
 
 /** The snapshot is served from cache for this long unless a revision in its key changed. */

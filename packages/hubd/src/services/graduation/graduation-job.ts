@@ -14,9 +14,10 @@
 import { randomBytes } from "node:crypto";
 import { mkdir, readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { createLibrarianEngine } from "@wolfpack/kb/librarian";
-import { createKbPort, type WorkItem } from "@wolfpack/kb/client";
-import type { KbRoots } from "@wolfpack/kb/shared";
+import { createLibrarianEngine } from "@wolfpack/kb-curate/librarian";
+import { createKbPort } from "@wolfpack/kb-read/client";
+import { type WorkItem } from "@wolfpack/kb-core";
+import type { KbRoots } from "@wolfpack/kb-store/shared";
 import { loadModelTable, type Engine } from "@wolfpack/engine";
 import { assembleGraduationPreview, tidyRecord, distillTopic, existingFor, graduationDistillInput, graduationExistingQuery, readinessOf, writeFileAtomic } from "@wolfpack/memory";
 import { ErrorCodeSchema, GraduationPreviewSchema, type ErrorCode, type FlushWorkObservationsResponse, type GraduationObservations, type GraduationPreview, type GraduationResult, type GraduationStatus, type KbSettingsValues, type WorkObservation } from "@wolfpack/protocol";

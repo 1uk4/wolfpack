@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { type KbChange, type KbChangesResponse, type KbManifestDiffResponse } from "@wolfpack/protocol";
-import { contentHash } from "@wolfpack/kb/shared";
+import { contentHash } from "@wolfpack/kb-store/shared";
 import { createHubServer, type HubOptions, type HubServer } from "../../server.js";
 import { createTokenStore } from "../auth/auth.js";
 import { OP as OP_HEADERS, seedTokens } from "../../testing/tokens.js";

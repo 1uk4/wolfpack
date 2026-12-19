@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createWork, loadWorkState, stageWork } from "@wolfpack/kb/client";
+import { createWork, loadWorkState, stageWork } from "@wolfpack/kb-store/client";
 import { createHubServer, type HubServer } from "../../server.js";
 import { hubRoots } from "../../ports/layout.js";
 import { FIXTURE_DOMAIN, seedFixture } from "../../testing/fixture.js";

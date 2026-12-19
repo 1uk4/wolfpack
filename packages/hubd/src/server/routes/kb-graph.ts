@@ -1,4 +1,4 @@
-import { buildKbGraph, type KbWorkSource } from "@wolfpack/kb/graph";
+import { buildKbGraph, type KbWorkSource } from "@wolfpack/kb-read/graph";
 import { buildGraph } from "@wolfpack/protocol/graph";
 import { createGraphCache, graphKbEntries, loadGraphWorkItems, DEFAULT_GRAPH_MAX_ENTRIES } from "../../services/graph/graph-snapshot.js";
 import { loadMergedWorkStateAsync, queryWorkItems } from "../../services/work/work-reads.js";
@@ -7,7 +7,7 @@ import { storedAdapterKindSync } from "../../services/workspaces/workspace-shape
 import type { AuthIdentity } from "../../services/auth/auth.js";
 import type { HubCtx } from "../context.js";
 import { HubError } from "../errors.js";
-import { UnknownDomainError, listDomainDirs } from "@wolfpack/kb/graph";
+import { UnknownDomainError, listDomainDirs } from "@wolfpack/kb-read/graph";
 import { parseBody, send } from "../http.js";
 import { GraphPositionsBodySchema } from "@wolfpack/protocol";
 import type { Handler } from "../router.js";

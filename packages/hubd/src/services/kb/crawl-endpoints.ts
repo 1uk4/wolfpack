@@ -10,8 +10,8 @@
  */
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { contributionFileName } from "@wolfpack/kb/client";
-import { readReceiptPage, receiptsDir, type KbRoots } from "@wolfpack/kb/shared";
+import { contributionFileName } from "@wolfpack/kb-store/client";
+import { readReceiptPage, receiptsDir, type KbRoots } from "@wolfpack/kb-store/shared";
 import type { ContributionReceiptPage } from "@wolfpack/protocol";
 import { contributionsDir } from "../../ports/layout.js";
 

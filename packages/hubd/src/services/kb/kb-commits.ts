@@ -31,8 +31,8 @@ import { appendFileSync, closeSync, existsSync, fsyncSync, linkSync, lstatSync, 
 import { randomBytes } from "node:crypto";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { parseFrontmatter } from "@wolfpack/engine";
-import { appendLedger, invalidateLedgerCache, pruneEmptySections, readSectionIndex, recordEntryMoves, removeEmptySection } from "@wolfpack/kb/librarian";
-import { KbEventSchema, contentHash, ev, ledgerFile, type KbRoots } from "@wolfpack/kb/shared";
+import { appendLedger, invalidateLedgerCache, pruneEmptySections, readSectionIndex, recordEntryMoves, removeEmptySection } from "@wolfpack/kb-curate/librarian";
+import { KbEventSchema, contentHash, ev, ledgerFile, type KbRoots } from "@wolfpack/kb-store/shared";
 import { declaredWorkspaces } from "../../ports/pack-file.js";
 import { KB_COMMIT_PATH, KB_DEN_DOMAIN, KB_DEN_PATH, KB_HASH, KbCommitRequestSchema, type Actor, type KbChange, type KbCommitRequest, type KbCommitResponse, KbSectionRemoveRequestSchema, type KbSectionRemoveResponse } from "@wolfpack/protocol";
 import { HubError } from "../../server/errors.js";

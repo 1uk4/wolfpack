@@ -23,7 +23,6 @@
     { "path": "packages/kb-core" },
     { "path": "packages/kb-curate" },
     { "path": "packages/kb-read" },
-    { "path": "packages/kb" },
     { "path": "packages/client" },
     { "path": "packages/protocol" },
     { "path": "packages/harness" },

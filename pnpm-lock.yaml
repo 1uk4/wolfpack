@@ -188,9 +188,6 @@ importers:
       '@wolfpack/harness':
         specifier: '*'
         version: link:packages/harness
-      '@wolfpack/kb':
-        specifier: '*'
-        version: link:packages/kb
       '@wolfpack/kb-core':
         specifier: '*'
         version: link:packages/kb-core
@@ -672,37 +669,6 @@ importers:
       '@types/ws':
         specifier: ^8.18.2
         version: 8.18.2
-      typescript:
-        specifier: ^5.7.0
-        version: 5.9.3
-
-  packages/kb:
-    dependencies:
-      '@wolfpack/client':
-        specifier: '*'
-        version: link:../client
-      '@wolfpack/kb-core':
-        specifier: '*'
-        version: link:../kb-core
-      '@wolfpack/kb-curate':
-        specifier: '*'
-        version: link:../kb-curate
-      '@wolfpack/kb-read':
-        specifier: '*'
-        version: link:../kb-read
-      '@wolfpack/kb-store':
-        specifier: '*'
-        version: link:../kb-store
-      '@wolfpack/protocol':
-        specifier: '*'
-        version: link:../protocol
-      '@wolfpack/work':
-        specifier: '*'
-        version: link:../work
-    devDependencies:
-      '@types/node':
-        specifier: ^22.0.0
-        version: 22.20.5
       typescript:
         specifier: ^5.7.0
         version: 5.9.3

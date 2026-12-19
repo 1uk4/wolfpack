@@ -39,7 +39,6 @@
     "@wolfpack/client": "*",
     "@wolfpack/engine": "*",
     "@wolfpack/harness": "*",
-    "@wolfpack/kb": "*",
     "@wolfpack/kb-core": "*",
     "@wolfpack/kb-curate": "*",
     "@wolfpack/kb-read": "*",

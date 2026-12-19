@@ -14,7 +14,7 @@ export interface V1ClientOptions {
   requestTimeoutMs?: number;
   /** First wait (ms) before a stream reconnects; doubles per failed attempt up to 10 s. Default 500. */
   streamRetryBaseMs?: number;
-  /** The offline fallback for `kb.nearest`: the mirror's lexical search (`mirrorSearch` of @wolfpack/kb/client). The SDK does not depend on the KB package. */
+  /** The offline fallback for `kb.nearest`: the mirror's lexical search (`mirrorSearch` of @wolfpack/kb-read/client). The SDK does not depend on the KB package. */
   mirror?: (req: KbSearchBody) => KbSearchHit[];
   /**
    * Send requests without checking them against the route schemas first, so the server's own refusal comes back. Test rigs only; default false.

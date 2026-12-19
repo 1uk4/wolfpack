@@ -12,11 +12,10 @@ export const PACKAGE_LAYERS = [
   ["protocol"],
   ["kb-core", "client", "workspaces"],
   ["engine"],
-  // The kb split (lane 3): store, then read, then curate; kb is the package being split.
+  // The kb split (lane 3): store, then read, then curate; the old kb barrel is gone.
   ["kb-store"],
   ["kb-read"],
   ["kb-curate"],
-  ["kb"], // the compatibility barrel over the three
   ["memory"],
   // The daemons are peers: none may import another.
   ["hubd", "harness", "workerd"],

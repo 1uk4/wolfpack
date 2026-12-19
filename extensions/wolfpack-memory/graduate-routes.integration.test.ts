@@ -172,7 +172,9 @@ beforeEach(() => {
   behave.onRecord = null;
 });
 
-describe("graduate routes", () => {
+// Each test boots its own sandboxed wolf, and the sandbox now spawns hubd's work-server child (about 0.6 s idle, seconds
+// under a loaded test queue): 5 s per test is too tight for boot plus the graduation flow.
+describe("graduate routes", { timeout: 20_000 }, () => {
   it("a start answers at once with the running job; a second start returns that job, not a second run", async () => {
     tw = await boot(await devRoot());
     const { feature } = await makeFeature(tw);

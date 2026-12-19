@@ -14,7 +14,7 @@ import { createHubSweepWriter, SYSTEM_ACTOR } from "./curator.js";
 import { createTokenStore } from "./auth.js";
 import { curatorFromEnv } from "./cli.js";
 import { createHubServer, type HubServer, type HubOptions } from "./server.js";
-import { contributionsDir, contributionsRoot, hubRoots } from "./layout.js";
+import { contributionsDir, contributionsRoot, hubRoots } from "./ports/layout.js";
 import { OP, seedTokens } from "./testing/tokens.js";
 import { packSeeder } from "./testing/pack-seed.js";
 

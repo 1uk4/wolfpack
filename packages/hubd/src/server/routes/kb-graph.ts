@@ -2,7 +2,7 @@ import { buildKbGraph, type KbWorkSource } from "@wolfpack/kb/graph";
 import { buildGraph } from "@wolfpack/protocol/graph";
 import { createGraphCache, graphKbEntries, loadGraphWorkItems, DEFAULT_GRAPH_MAX_ENTRIES } from "../../graph-snapshot.js";
 import { loadMergedWorkStateAsync, queryWorkItems } from "../../work-reads.js";
-import { declaredWorkspaces } from "../../pack-file.js";
+import { declaredWorkspaces } from "../../ports/pack-file.js";
 import { storedAdapterKindSync } from "../../workspace-shapes.js";
 import type { AuthIdentity } from "../../auth.js";
 import type { HubCtx } from "../context.js";

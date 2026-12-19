@@ -10,7 +10,7 @@ import { createHubServer as createRaw, type HubServer } from "./server.js";
 import { OP, seedTokens, workerTokenFor } from "./testing/tokens.js";
 import { packSeeder } from "./testing/pack-seed.js";
 import { DEFAULT_WORKSPACE_SHAPE } from "@wolfpack/protocol";
-import { hubRoots } from "./layout.js";
+import { hubRoots } from "./ports/layout.js";
 import { cleanOrphans, overLimit } from "./work-orphans.js";
 import { main } from "./cli.js";
 import { holdItem, deleteItem, mapWorkError, probeWorkStore, setWorkStoreProbe, sweepProbeFiles } from "./work-writes.js";

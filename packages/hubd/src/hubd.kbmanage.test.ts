@@ -8,7 +8,7 @@ import { readSections, writeSections } from "@wolfpack/kb/librarian";
 import { createTokenStore } from "./auth.js";
 import { createHubServer, type HubServer } from "./server.js";
 import { recoverKbCommit } from "./kb-commits.js";
-import { hubRoots } from "./layout.js";
+import { hubRoots } from "./ports/layout.js";
 import { seedTokens } from "./testing/tokens.js";
 import { writeTestPack } from "./testing/fixture.js";
 

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createHubServer, type HubServer } from "./server.js";
 import { bearer, mintOperatorToken, registerWolfOnHost } from "./testing/tokens.js";
-import { hubRoots } from "./layout.js";
+import { hubRoots } from "./ports/layout.js";
 import { packSeeder } from "./testing/pack-seed.js";
 
 const dataDir = mkdtempSync(join(tmpdir(), "hubd-kbsearch-"));

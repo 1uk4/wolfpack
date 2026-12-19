@@ -7,7 +7,7 @@ import { createTokenStore } from "./auth.js";
 import { parseArgs } from "./cli.js";
 import { acquireKbWriterLock, kbLockFile } from "./kb-commits.js";
 import { kbRetire, KbRetirePartialError } from "./kb-retire.js";
-import { hubRoots } from "./layout.js";
+import { hubRoots } from "./ports/layout.js";
 import { createHubServer, type HubServer } from "./server.js";
 import { seedTokens } from "./testing/tokens.js";
 import { writeTestPack } from "./testing/fixture.js";

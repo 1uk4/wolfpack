@@ -12,8 +12,8 @@ import { chmodSync, closeSync, linkSync, mkdirSync, openSync, readFileSync, rena
 import { dirname, join } from "node:path";
 import { parseTokenScope, type Actor, type ParsedTokenScope, type TokenKind } from "@wolfpack/protocol";
 import { HubError } from "./errors.js";
-import { tokensFile } from "./layout.js";
-import { loadOrCreateSigningKey, publicHalf, readSigningKey } from "./signing-key.js";
+import { tokensFile } from "./ports/layout.js";
+import { loadOrCreateSigningKey, publicHalf, readSigningKey } from "./adapters/signing-key.js";
 import { SIGNED_TOKEN_TTL_MS, looksSigned, scopeOfKind, signToken } from "./signed-token.js";
 import { verifySignedToken } from "@wolfpack/client/node";
 

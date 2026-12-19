@@ -7,7 +7,7 @@ import { seedFixture, FIXTURE_DOMAIN } from "./testing/fixture.js";
 import { main, parseArgs } from "./cli.js";
 import { createTokenStore, PAIRING_TTL_MS, tryBreakStaleLock } from "./auth.js";
 import { createHubServer, type HubServer } from "./server.js";
-import { loadOrCreateSigningKey, signingKeyFile } from "./signing-key.js";
+import { loadOrCreateSigningKey, signingKeyFile } from "./adapters/signing-key.js";
 import { signToken } from "./signed-token.js";
 import { mintOperatorToken, registerWolfOnHost } from "./testing/tokens.js";
 

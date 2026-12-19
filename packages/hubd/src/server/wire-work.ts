@@ -6,7 +6,7 @@ import { OWNER_ASSIGNEE, REPLAY_HEADER, type Actor, type ConflictPayload, type E
 import { loadWorkState } from "@wolfpack/kb/client";
 import type { KbRoots } from "@wolfpack/kb/shared";
 import { HubError, v1Error } from "../errors.js";
-import { contributionsRoot } from "../layout.js";
+import { contributionsRoot } from "../ports/layout.js";
 import { createWorkWriter } from "../work-writes.js";
 import { createApprovalStore } from "../work-approvals.js";
 import { createWorkObservationStore } from "../work-observations.js";

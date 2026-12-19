@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { contributionFileName } from "@wolfpack/kb/client";
 import { contentHash, isSafeSegment, readReceiptPage, receiptsDir, type KbRoots } from "@wolfpack/kb/shared";
 import type { ContributionReceiptPage } from "@wolfpack/protocol";
-import { contributionsDir } from "./layout.js";
+import { contributionsDir } from "./ports/layout.js";
 
 // ── receipts / check ────────────────────────────────────────────────────────
 

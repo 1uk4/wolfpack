@@ -13,7 +13,7 @@ import type { Link } from "../link.js";
 import type { createKbWriter } from "../kb-commits.js";
 import type { createEventBus } from "../events.js";
 import type { createActivityDeriver } from "../activity/derive.js";
-import { contributionsRoot } from "../layout.js";
+import { contributionsRoot } from "../ports/layout.js";
 import type { HubOptions } from "../server.js";
 
 /** Sweep autonomy: a from=current preview through the rebuild service (same path as the admin route), then a request for the owner. Never applies. */

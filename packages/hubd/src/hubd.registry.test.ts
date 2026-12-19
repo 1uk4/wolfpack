@@ -10,8 +10,8 @@ import { createRegistry } from "./registry.js";
 import { createHubServer as createRawHubServer, type HubServer } from "./server.js";
 import { OP, seedTokens, workerHeaders } from "./testing/tokens.js";
 import { packSeeder, type WolfSeed } from "./testing/pack-seed.js";
-import { hubRoots, packFile } from "./layout.js";
-import { declaredWorkspaces, readPack, writePack } from "./pack-file.js";
+import { hubRoots, packFile } from "./ports/layout.js";
+import { declaredWorkspaces, readPack, writePack } from "./ports/pack-file.js";
 import { FIXTURE_DOMAIN, seedFixture } from "./testing/fixture.js";
 
 /** Wolves the tests act as: each has a worker token for its own host `h-<wolf>` (the wolf must be registered there, see `place`). */

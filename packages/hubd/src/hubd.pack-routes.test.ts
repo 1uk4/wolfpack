@@ -9,9 +9,9 @@ import type { PackFile } from "@wolfpack/protocol";
 import { createHubServer as createRawHubServer, type HubServer } from "./server.js";
 import { OP, seedTokens, workerHeaders } from "./testing/tokens.js";
 import { appendWorkLedger, createWork, loadWorkState } from "@wolfpack/kb/client";
-import { hubRoots, tokensFile } from "./layout.js";
-import { writePack } from "./pack-file.js";
-import { loadOrCreateSigningKey } from "./signing-key.js";
+import { hubRoots, tokensFile } from "./ports/layout.js";
+import { writePack } from "./ports/pack-file.js";
+import { loadOrCreateSigningKey } from "./adapters/signing-key.js";
 import { exportHub, importHub } from "./export.js";
 
 const tmp: string[] = [];

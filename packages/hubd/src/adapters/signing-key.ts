@@ -10,7 +10,7 @@
 import { randomBytes } from "node:crypto";
 import { chmodSync, linkSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { generateHubKeyPair, type HubKeyPair } from "./signed-token.js";
+import { generateHubKeyPair, type HubKeyPair } from "../signed-token.js";
 
 export function signingKeyFile(dataDir: string): string {
   return join(dataDir, "auth", "signing-key.json");

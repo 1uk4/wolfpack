@@ -5,7 +5,7 @@ import { dirname } from "node:path";
 import { writeFileAtomic } from "@wolfpack/memory";
 import { PackFileSchema, PackWorkspaceSchema, type PackFile } from "@wolfpack/protocol";
 import { parse, stringify } from "yaml";
-import { HubError } from "./errors.js";
+import { HubError } from "../errors.js";
 import { packFile } from "./layout.js";
 
 const bad = (m: string) => new HubError("invalid_request", m);

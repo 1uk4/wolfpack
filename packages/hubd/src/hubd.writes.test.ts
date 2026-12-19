@@ -7,7 +7,7 @@ import { createWork, loadWorkState, moveWork, stageWork, graduateWork, deleteWor
 import { createHubServer as createRawHubServer, type HubServer } from "./server.js";
 import { OP, seedTokens, workerHeaders } from "./testing/tokens.js";
 import { appendRecordLines, applyOps, assertSectionText, replaceSection } from "./work-writes.js";
-import { hubRoots } from "./layout.js";
+import { hubRoots } from "./ports/layout.js";
 import { acquireWorkWriterLock } from "@wolfpack/engine";
 import { FIXTURE_DOMAIN, seedFixture } from "./testing/fixture.js";
 

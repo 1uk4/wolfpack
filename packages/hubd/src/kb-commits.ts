@@ -33,7 +33,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { parseFrontmatter } from "@wolfpack/engine";
 import { appendLedger, invalidateLedgerCache, pruneEmptySections, readSectionIndex, recordEntryMoves, removeEmptySection } from "@wolfpack/kb/librarian";
 import { KbEventSchema, contentHash, ev, ledgerFile, type KbRoots } from "@wolfpack/kb/shared";
-import { declaredWorkspaces } from "./pack-file.js";
+import { declaredWorkspaces } from "./ports/pack-file.js";
 import { KB_COMMIT_PATH, KB_DEN_DOMAIN, KB_DEN_PATH, KB_HASH, KbCommitRequestSchema, type Actor, type KbChange, type KbCommitRequest, type KbCommitResponse, KbSectionRemoveRequestSchema, type KbSectionRemoveResponse } from "@wolfpack/protocol";
 import { HubError } from "./errors.js";
 import { WriteQueue } from "./work-writes.js";

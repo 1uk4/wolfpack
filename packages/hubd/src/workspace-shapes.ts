@@ -19,7 +19,7 @@ import {
   type WorkspaceShape,
 } from "@wolfpack/protocol";
 import { HubError } from "./errors.js";
-import { workspaceShapeFile, workspaceShapesDir } from "./layout.js";
+import { workspaceShapeFile, workspaceShapesDir } from "./ports/layout.js";
 
 const NAME_RE = /^[a-z0-9][a-z0-9-]*$/;
 const badName = (name: string) => new HubError("invalid_request", `workspace name "${name}" must be lower-alnum with hyphens`);

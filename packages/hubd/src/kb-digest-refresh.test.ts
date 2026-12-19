@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { writeSections } from "@wolfpack/kb/librarian";
 import { refreshStaleDigests } from "./kb-digest-refresh.js";
-import { hubRoots } from "./layout.js";
+import { hubRoots } from "./ports/layout.js";
 import { writeTestPack } from "./testing/fixture.js";
 
 const dirs: string[] = [];

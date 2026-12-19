@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ModelCatalogSchema, type PackFile } from "@wolfpack/protocol";
-import { createHubServer, type HubServer } from "./server.js";
-import { writePack } from "./pack-file.js";
-import { mintOperatorToken, mintWorkerToken, bearer, seedTokens } from "./testing/tokens.js";
+import { createHubServer, type HubServer } from "../server.js";
+import { writePack } from "../ports/pack-file.js";
+import { mintOperatorToken, mintWorkerToken, bearer, seedTokens } from "../testing/tokens.js";
 
 let dir = "";
 let hub: HubServer;

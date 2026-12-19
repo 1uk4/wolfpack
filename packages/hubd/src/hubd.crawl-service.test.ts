@@ -7,7 +7,7 @@ import { createKbPort } from "@wolfpack/kb/client";
 import { createCrawlService, planCrawl, readPlan, readRunRecord, defaultEmit, runCrawl } from "@wolfpack/memory";
 import { createHubServer, type HubServer } from "./server.js";
 import { wolfCast } from "./testing/tokens.js";
-import { contributionsDir } from "./layout.js";
+import { contributionsDir } from "./ports/layout.js";
 
 const dataDir = mkdtempSync(join(tmpdir(), "hubd-crawlsvc-"));
 const extra: string[] = [];

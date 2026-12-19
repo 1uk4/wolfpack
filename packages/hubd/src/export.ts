@@ -42,7 +42,7 @@ import { parseWorkEvent } from "@wolfpack/kb/client";
 import { KbEventSchema } from "@wolfpack/kb/shared";
 import { acquireKbWriterLock, kbJournalFile } from "./kb-commits.js";
 import { forgetPackEpoch } from "./pack-routes.js";
-import { readTar, writeTar, type TarEntry } from "./tar.js";
+import { readTar, writeTar, type TarEntry } from "./adapters/tar.js";
 
 export const EXPORT_FORMAT_VERSION = 1;
 export const MANIFEST_NAME = "manifest.json";

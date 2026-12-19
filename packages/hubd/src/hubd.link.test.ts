@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { LINK_PROTOCOL_VERSION, findV1Route, parseLinkFrame, type LinkFrame, type LinkPresence } from "@wolfpack/protocol";
 import { createTokenStore } from "./auth.js";
-import { packFile } from "./layout.js";
+import { packFile } from "./ports/layout.js";
 import { createHubServer, type HubServer } from "./server.js";
 import { OP as OP_AUTH, seedTokens } from "./testing/tokens.js";
 import { packSeeder } from "./testing/pack-seed.js";

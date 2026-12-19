@@ -11,9 +11,9 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { formatEtag, ifMatchHolds, parseIfMatch, type PackFile } from "@wolfpack/protocol";
 import { HubError } from "./errors.js";
-import { modelCatalog } from "./model-catalog.js";
-import { packFile } from "./layout.js";
-import { parsePack } from "./pack-file.js";
+import { modelCatalog } from "./adapters/model-catalog.js";
+import { packFile } from "./ports/layout.js";
+import { parsePack } from "./ports/pack-file.js";
 import type { LiveState } from "./live-state.js";
 import type { Registry } from "./registry.js";
 

@@ -20,7 +20,7 @@ import { ledgerFile, type KbRoots } from "@wolfpack/kb/shared";
 import type { KbActivityResponse } from "@wolfpack/protocol";
 import type { Curator } from "./curator.js";
 import { HubError } from "./errors.js";
-import { CONTRIBUTIONS_LANE } from "./layout.js";
+import { CONTRIBUTIONS_LANE } from "./ports/layout.js";
 
 /** A curator error for display: first line, absolute paths reduced to their basename (or <path>), secrets redacted, capped. */
 export function safeError(e: string): string {

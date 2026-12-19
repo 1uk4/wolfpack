@@ -7,7 +7,7 @@ import { appendLedger, writeSections } from "@wolfpack/kb/librarian";
 import { workLedgerFile } from "@wolfpack/kb/shared";
 import { ev } from "@wolfpack/kb/shared";
 import { createHubServer, type HubServer } from "./server.js";
-import { hubRoots } from "./layout.js";
+import { hubRoots } from "./ports/layout.js";
 import { bearer, mintWorkerToken, OP, registerWolfOnHost, seedTokens } from "./testing/tokens.js";
 
 const tmp: string[] = [];

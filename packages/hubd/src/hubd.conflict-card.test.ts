@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createHubServer as createRaw, type HubServer } from "./server.js";
-import { loadOrCreateSigningKey } from "./signing-key.js";
+import { loadOrCreateSigningKey } from "./adapters/signing-key.js";
 import { signToken } from "./signed-token.js";
 import { OP, OP_TOKEN, seedTokens, workerTokenFor } from "./testing/tokens.js";
 import { packSeeder } from "./testing/pack-seed.js";

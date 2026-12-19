@@ -40,7 +40,7 @@ import type { createActivityStore } from "../activity/store.js";
 import type { createPresenceStore } from "../activity/presence.js";
 import type { createNeedsYou } from "../needs-you.js";
 import type { createPrefsStore } from "../prefs.js";
-import type { createStt } from "../stt.js";
+import type { createStt } from "../adapters/stt.js";
 import type { createManifestFetcher } from "@wolfpack/client/runtime";
 import type { createReleaseNotes } from "../release-notes.js";
 import type { createLiveState } from "../live-state.js";

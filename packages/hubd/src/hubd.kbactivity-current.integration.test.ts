@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { KbActivityResponseSchema } from "@wolfpack/protocol";
-import { hubRoots } from "./layout.js";
+import { hubRoots } from "./ports/layout.js";
 import { createKbActivity } from "./kb-activity.js";
 import type { Curator } from "./curator.js";
 

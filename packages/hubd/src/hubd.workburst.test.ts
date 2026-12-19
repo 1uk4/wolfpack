@@ -6,7 +6,7 @@ import { monitorEventLoopDelay } from "node:perf_hooks";
 import { afterEach, describe, expect, it } from "vitest";
 import { workLedgerFile } from "@wolfpack/kb/shared";
 import { createHubServer, type HubServer } from "./server.js";
-import { hubRoots } from "./layout.js";
+import { hubRoots } from "./ports/layout.js";
 import { OP, seedTokens, workerTokenFor } from "./testing/tokens.js";
 import { packSeeder } from "./testing/pack-seed.js";
 

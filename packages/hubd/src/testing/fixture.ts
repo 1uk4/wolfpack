@@ -3,7 +3,7 @@ import { appendWorkLedger, createWork, commitWorkItem, loadWorkState } from "@wo
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { parse, stringify } from "yaml";
-import { hubRoots, packFile } from "../layout.js";
+import { hubRoots, packFile } from "../ports/layout.js";
 
 export const FIXTURE_DOMAIN = "wolfpack";
 

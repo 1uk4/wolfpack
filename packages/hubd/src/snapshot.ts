@@ -13,7 +13,7 @@ import { homedir } from "node:os";
 import { packStateDir, wolvesRoot } from "@wolfpack/client/node";
 import { dirname, join, resolve, sep } from "node:path";
 import { parse as parseYaml } from "yaml";
-import { hubRoots } from "./layout.js";
+import { hubRoots } from "./ports/layout.js";
 
 export const SNAPSHOT_MANIFEST = "snapshot-manifest.json";
 export const DEV_MARKER = "DEV-SNAPSHOT";

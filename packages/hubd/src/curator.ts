@@ -63,8 +63,8 @@ function tuningOf(s: KbSettingsValues) {
 }
 import { watchSweepProgress } from "./sweep-progress.js";
 import { resolveEntrySection } from "@wolfpack/kb-read/entry-section";
-import { CONTRIBUTIONS_LANE } from "./layout.js";
-import { declaredWorkspaces } from "./pack-file.js";
+import { CONTRIBUTIONS_LANE } from "./ports/layout.js";
+import { declaredWorkspaces } from "./ports/pack-file.js";
 
 export const SYSTEM_ACTOR: Actor = { id: "system", kind: "system" };
 export const DEFAULT_CURATOR_POLL_MS = 60_000;

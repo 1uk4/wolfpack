@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createReleaseNotes } from "./release-notes.js";
 import { createHubServer, type HubServer } from "./server.js";
-import { writePack } from "./pack-file.js";
+import { writePack } from "./ports/pack-file.js";
 import { bearer, mintOperatorToken, mintWorkerToken, seedTokens } from "./testing/tokens.js";
 
 let dir = "";

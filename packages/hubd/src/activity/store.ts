@@ -13,7 +13,7 @@ import { appendFileSync, mkdirSync, readFileSync, readdirSync, statSync } from "
 import { join } from "node:path";
 import { activityLedgerDir, activityLedgerFile } from "@wolfpack/kb/shared";
 import { ActivityRecordSchema, type ActivityEvent, type ActivityRecord } from "@wolfpack/protocol";
-import { hubRoots } from "../layout.js";
+import { hubRoots } from "../ports/layout.js";
 
 /** Settings (HubOptions `activityRecentIds`, `activityTailRows`): how many recent ids the dedupe set holds, and how many trailing rows of each of the two newest monthly files seed it on start. */
 export const DEFAULT_ACTIVITY_RECENT_IDS = 20_000;

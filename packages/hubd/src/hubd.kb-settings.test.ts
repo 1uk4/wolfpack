@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createTokenStore } from "./auth.js";
 import { createHubServer, type HubServer } from "./server.js";
-import { contributionsDir } from "./layout.js";
+import { contributionsDir } from "./ports/layout.js";
 import { contentHash } from "@wolfpack/kb/shared";
 import { OP, seedTokens, wolfCast } from "./testing/tokens.js";
 

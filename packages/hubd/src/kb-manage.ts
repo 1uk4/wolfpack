@@ -15,7 +15,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { anchorOf, listRetired, listVersions, liveText, planRetiredFiles, readLedger, readRetired, readSectionIndex, readSections, renderRetiredIndexText } from "@wolfpack/kb/librarian";
 import { contentHash, ev, type KbRoots } from "@wolfpack/kb/shared";
-import { declaredWorkspaces } from "./pack-file.js";
+import { declaredWorkspaces } from "./ports/pack-file.js";
 import type { Actor, KbChange, KbCommitRequest, KbCommitResponse, KbDeleteRequest, KbHistoryResponse, KbManageRefusal, KbManageResponse, KbMoveRequest, KbRestoreRequest, KbRetireRequest } from "@wolfpack/protocol";
 import { HubError } from "./errors.js";
 

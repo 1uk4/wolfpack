@@ -18,10 +18,10 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { anchorOf, pruneEmptySections, readSectionIndex, retireEntries, sectionsFile } from "@wolfpack/kb/librarian";
 import { entriesDir } from "@wolfpack/kb/shared";
-import { declaredWorkspaces } from "./pack-file.js";
+import { declaredWorkspaces } from "./ports/pack-file.js";
 import { createTokenStore } from "./auth.js";
 import { acquireKbWriterLock, recoverKbCommit } from "./kb-commits.js";
-import { hubRoots } from "./layout.js";
+import { hubRoots } from "./ports/layout.js";
 
 export interface KbRetireOptions {
   dataDir: string;

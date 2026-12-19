@@ -27,8 +27,8 @@ import { isCompleteStage, loadWorkState } from "@wolfpack/kb/client";
 import type { KbRoots } from "@wolfpack/kb/shared";
 import { HubError } from "./errors.js";
 import { applyPatchOps } from "./work-writes.js";
-import { hubRoots, packFile } from "./layout.js";
-import { parsePack, readPack, writePack } from "./pack-file.js";
+import { hubRoots, packFile } from "./ports/layout.js";
+import { parsePack, readPack, writePack } from "./ports/pack-file.js";
 
 export interface RegistrySeed {
   /** A domains.yaml (the `wolfpack workspace` registry). */

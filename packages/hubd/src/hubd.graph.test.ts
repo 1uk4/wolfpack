@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { contentHash } from "@wolfpack/kb/shared";
 import { appendWorkLedger, createWork, linkWork } from "@wolfpack/kb/client";
-import { hubRoots } from "./layout.js";
+import { hubRoots } from "./ports/layout.js";
 import { createHubServer, type HubServer } from "./server.js";
 import { createTokenStore } from "./auth.js";
 import { OP as OP_HEADERS, seedTokens } from "./testing/tokens.js";

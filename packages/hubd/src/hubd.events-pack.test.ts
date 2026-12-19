@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { LINK_PROTOCOL_VERSION, V1EventSchema, parseLinkFrame, type LinkFrame, type PackFile } from "@wolfpack/protocol";
 import { createEventBus } from "./events.js";
-import { writePack } from "./pack-file.js";
+import { writePack } from "./ports/pack-file.js";
 import { createHubServer, type HubServer } from "./server.js";
 import { createTokenStore } from "./auth.js";
 import { bearer, mintOperatorToken, mintWorkerToken, seedTokens } from "./testing/tokens.js";

@@ -7,7 +7,7 @@ import type { Engine } from "@wolfpack/engine";
 import { KbActivityResponseSchema } from "@wolfpack/protocol";
 import { contentHash } from "@wolfpack/kb/shared";
 import { createHubServer, type HubServer } from "./server.js";
-import { contributionsDir } from "./layout.js";
+import { contributionsDir } from "./ports/layout.js";
 import { OP, seedTokens } from "./testing/tokens.js";
 import { packSeeder } from "./testing/pack-seed.js";
 

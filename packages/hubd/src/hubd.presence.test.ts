@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { LINK_PROTOCOL_VERSION, parseLinkFrame, type LinkFrame, type PackFile } from "@wolfpack/protocol";
 import { createHubServer, type HubServer } from "./server.js";
-import { writePack } from "./pack-file.js";
+import { writePack } from "./ports/pack-file.js";
 import { mintOperatorToken, mintWorkerToken, bearer, seedTokens } from "./testing/tokens.js";
 
 let dir = "";

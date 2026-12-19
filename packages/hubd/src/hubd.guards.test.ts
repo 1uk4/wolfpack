@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ErrorEnvelopeSchema, V1ErrorEnvelopeSchema } from "@wolfpack/protocol";
 import { appendWorkLedger, createWork, linkWork, moveWork, setStanding, stageWork } from "@wolfpack/kb/client";
 import { createHubServer as createRawHubServer, type HubServer } from "./server.js";
-import { hubRoots } from "./layout.js";
+import { hubRoots } from "./ports/layout.js";
 import { FIXTURE_DOMAIN, seedFixture } from "./testing/fixture.js";
 import { OP, seedTokens } from "./testing/tokens.js";
 import { HubError } from "./errors.js";

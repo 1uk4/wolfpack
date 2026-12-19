@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createWork, loadWorkState, stageWork } from "@wolfpack/kb/client";
 import { createHubServer, type HubServer } from "./server.js";
-import { hubRoots } from "./layout.js";
+import { hubRoots } from "./ports/layout.js";
 import { FIXTURE_DOMAIN, seedFixture } from "./testing/fixture.js";
 import { wolfCast } from "./testing/tokens.js";
 

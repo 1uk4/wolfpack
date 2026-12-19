@@ -9,7 +9,7 @@ import { checkContributions, readReceipts } from "@wolfpack/kb/client";
 import { SECRET_REFUSAL_REASON } from "@wolfpack/protocol";
 import { createHubServer, type HubServer } from "./server.js";
 import { wolfCast, bearer, mintOperatorToken, registerWolfOnHost } from "./testing/tokens.js";
-import { contributionsDir, hubRoots } from "./layout.js";
+import { contributionsDir, hubRoots } from "./ports/layout.js";
 import { DUPLICATE_BODY_SIMILARITY, EMBEDDING_THRESHOLDS, TEXT_THRESHOLDS, bodySimilarity } from "@wolfpack/kb-read";
 import { createEmbeddingCache, matchKb, type OllamaConfig } from "@wolfpack/kb-read/kb-match";
 import { storeContribution, ContributionError } from "./contributions.js";

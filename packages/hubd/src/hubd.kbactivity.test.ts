@@ -7,7 +7,7 @@ import { KbActivityResponseSchema } from "@wolfpack/protocol";
 import { appendLedger } from "@wolfpack/kb/librarian";
 import { ev, ledgerFile } from "@wolfpack/kb/shared";
 import { createHubServer, type HubServer, type HubOptions } from "./server.js";
-import { hubRoots } from "./layout.js";
+import { hubRoots } from "./ports/layout.js";
 import { createKbActivity, safeError } from "./kb-activity.js";
 import { bearer, mintOperatorToken, mintWorkerToken, OP, seedTokens } from "./testing/tokens.js";
 

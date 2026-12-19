@@ -7,18 +7,19 @@
  * Export: the key is deliberately NOT part of `hubd export` / `import`. `auth/` is not exported (opaque tokens are not either), so a
  * moved hub re-pairs its devices anyway and mints a fresh key then; signed tokens of the old hub stop verifying, which is the point.
  */
-import { randomBytes } from "node:crypto";
-import { chmodSync, linkSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { createSecretFilesPort, type SecretFilesPort } from "../ports/secret-files.js";
+
+const DEFAULT_FILES = createSecretFilesPort();
 import { generateHubKeyPair, type HubKeyPair } from "../services/auth/signed-token.js";
 
 export function signingKeyFile(dataDir: string): string {
   return join(dataDir, "auth", "signing-key.json");
 }
 
-const read = (file: string): HubKeyPair | undefined => {
+const read = (file: string, files: SecretFilesPort): HubKeyPair | undefined => {
   try {
-    const j = JSON.parse(readFileSync(file, "utf8")) as Partial<HubKeyPair>;
+    const j = JSON.parse(files.read(file)) as Partial<HubKeyPair>;
     return j.kid && j.privateKeyPem && j.publicKeyPem ? { kid: j.kid, privateKeyPem: j.privateKeyPem, publicKeyPem: j.publicKeyPem } : undefined;
   } catch {
     return undefined;
@@ -26,12 +27,12 @@ const read = (file: string): HubKeyPair | undefined => {
 };
 
 /** Read the key if it exists and is valid; NEVER creates it (the verify path must not). Warns once per call when the file is group/world accessible. */
-export function readSigningKey(dataDir: string): HubKeyPair | undefined {
+export function readSigningKey(dataDir: string, files: SecretFilesPort = DEFAULT_FILES): HubKeyPair | undefined {
   const file = signingKeyFile(dataDir);
-  const k = read(file);
+  const k = read(file, files);
   if (k) {
     try {
-      if (statSync(file).mode & 0o077) console.error(`hubd: ${file} is readable by group/other; run chmod 600 on it`);
+      if (files.permissions(file) & 0o077) console.error(`hubd: ${file} is readable by group/other; run chmod 600 on it`);
     } catch {
       /* gone meanwhile */
     }
@@ -40,23 +41,14 @@ export function readSigningKey(dataDir: string): HubKeyPair | undefined {
 }
 
 /** Read the key, creating it on first use. Creation is race-safe across processes: a temp file is hard-linked into place, so the first writer wins and the rest read it. Throws when a file exists but is not a valid key. */
-export function loadOrCreateSigningKey(dataDir: string): HubKeyPair {
+export function loadOrCreateSigningKey(dataDir: string, files: SecretFilesPort = DEFAULT_FILES): HubKeyPair {
   const file = signingKeyFile(dataDir);
-  const existing = readSigningKey(dataDir);
+  const existing = readSigningKey(dataDir, files);
   if (existing) return existing;
-  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+  files.ensureDir(dirname(file), 0o700);
   const key = generateHubKeyPair();
-  const tmp = `${file}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
-  writeFileSync(tmp, JSON.stringify(key, null, 2) + "\n", { mode: 0o600 });
-  try {
-    chmodSync(tmp, 0o600);
-    linkSync(tmp, file);
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
-  } finally {
-    unlinkSync(tmp);
-  }
-  const won = read(file);
+  files.createExclusive(file, JSON.stringify(key, null, 2) + "\n");
+  const won = read(file, files);
   if (!won) throw new Error(`${file} exists but is not a valid signing key`);
   return won;
 }

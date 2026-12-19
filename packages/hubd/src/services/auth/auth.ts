@@ -8,11 +8,13 @@
  * change by the CLI is seen on the next request. The server also watches the stamp to close SSE streams of revoked tokens.
  */
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { chmodSync, closeSync, linkSync, mkdirSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parseTokenScope, type Actor, type ParsedTokenScope, type TokenKind } from "@wolfpack/protocol";
 import { HubError } from "../../server/errors.js";
 import { tokensFile } from "../../ports/layout.js";
+import { createSecretFilesPort, type SecretFilesPort } from "../../ports/secret-files.js";
+
+const DEFAULT_FILES = createSecretFilesPort();
 import { loadOrCreateSigningKey, publicHalf, readSigningKey } from "../../adapters/signing-key.js";
 import { SIGNED_TOKEN_TTL_MS, looksSigned, scopeOfKind, signToken } from "./signed-token.js";
 import { verifySignedToken } from "@wolfpack/client/node";
@@ -89,10 +91,10 @@ const eq = (a: string, b: string) => {
 const sleepSync = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 /** Read + parse. Missing = empty. Corrupt = throws (a writer must never overwrite a file it could not read). */
-function load(file: string): StoreFile {
+function load(file: string, files: SecretFilesPort): StoreFile {
   let raw: string;
   try {
-    raw = readFileSync(file, "utf8");
+    raw = files.read(file);
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === "ENOENT") return { tokens: [], pairings: [] };
     throw e;
@@ -100,18 +102,7 @@ function load(file: string): StoreFile {
   const j = JSON.parse(raw) as Partial<StoreFile>;
   return { tokens: Array.isArray(j.tokens) ? j.tokens : [], pairings: Array.isArray(j.pairings) ? j.pairings : [] };
 }
-function writeAtomic(file: string, text: string): void {
-  mkdirSync(dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
-  writeFileSync(tmp, text, { mode: 0o600 });
-  renameSync(tmp, file);
-  try {
-    chmodSync(file, 0o600);
-  } catch {
-    /* best effort */
-  }
-}
-const save = (file: string, s: StoreFile) => writeAtomic(file, JSON.stringify(s, null, 2) + "\n");
+const save = (files: SecretFilesPort, file: string, s: StoreFile) => files.writeAtomic(file, JSON.stringify(s, null, 2) + "\n");
 
 /** Lock options. `waitMs` 0 = fail fast with `busy` (the hub, so it never stalls its event loop); the CLI waits a little. */
 export interface LockOptions {
@@ -124,23 +115,23 @@ export interface LockOptions {
  * waiter's rename succeeds, the rest get ENOENT), then check what we moved really was stale. If a live lock slipped in between our
  * stat and our rename, put it back (link fails if yet another took the path). Returns true when WE removed a stale lock.
  */
-export function tryBreakStaleLock(lock: string, staleMs: number): boolean {
+export function tryBreakStaleLock(lock: string, staleMs: number, files: SecretFilesPort = DEFAULT_FILES): boolean {
   // Known best-effort window: stat -> rename is not atomic; a live lock refreshed in between is detected and restored below, not prevented.
   try {
-    if (Date.now() - statSync(lock).mtimeMs <= staleMs) return false;
+    if (Date.now() - files.mtimeMs(lock) <= staleMs) return false;
   } catch {
     return false; // gone meanwhile
   }
   const moved = `${lock}.${randomBytes(8).toString("hex")}`;
   try {
-    renameSync(lock, moved);
+    files.rename(lock, moved);
   } catch {
     return false; // another waiter won the break
   }
   try {
-    if (Date.now() - statSync(moved).mtimeMs <= staleMs) {
+    if (Date.now() - files.mtimeMs(moved) <= staleMs) {
       try {
-        linkSync(moved, lock); // we grabbed a live lock: restore it
+        files.link(moved, lock); // we grabbed a live lock: restore it
       } catch {
         /* someone else already took the path */
       }
@@ -149,7 +140,7 @@ export function tryBreakStaleLock(lock: string, staleMs: number): boolean {
     return true;
   } finally {
     try {
-      unlinkSync(moved);
+      files.unlink(moved);
     } catch {
       /* ignore */
     }
@@ -160,26 +151,21 @@ export function tryBreakStaleLock(lock: string, staleMs: number): boolean {
  * Cross-process exclusive lock: `<file>.lock` created O_EXCL holding a random nonce. A lock older than `staleMs` (holder died) is
  * broken via tryBreakStaleLock. Release removes the lock only while it still holds OUR nonce.
  */
-function withLock<T>(file: string, fn: () => T, o: LockOptions = {}): T {
+function withLock<T>(file: string, fn: () => T, o: LockOptions = {}, files: SecretFilesPort = DEFAULT_FILES): T {
   const lock = `${file}.lock`;
   const waitMs = o.waitMs ?? LOCK_WAIT_MS;
   const staleMs = o.staleMs ?? LOCK_STALE_MS;
-  mkdirSync(dirname(file), { recursive: true });
+  files.ensureDir(dirname(file));
   const nonce = randomBytes(12).toString("hex");
   const deadline = Date.now() + waitMs;
   for (;;) {
     try {
-      const fd = openSync(lock, "wx", 0o600);
-      try {
-        writeSync(fd, nonce);
-      } finally {
-        closeSync(fd);
-      }
+      files.createLock(lock, nonce);
       break;
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
     }
-    if (tryBreakStaleLock(lock, staleMs)) continue;
+    if (tryBreakStaleLock(lock, staleMs, files)) continue;
     if (Date.now() >= deadline) throw new HubError("busy", "token store is locked by another process; retry");
     sleepSync(Math.min(10 + Math.floor(Math.random() * 20), Math.max(1, deadline - Date.now())));
   }
@@ -187,7 +173,7 @@ function withLock<T>(file: string, fn: () => T, o: LockOptions = {}): T {
     return fn();
   } finally {
     try {
-      if (readFileSync(lock, "utf8") === nonce) unlinkSync(lock);
+      files.releaseLock(lock, nonce);
     } catch {
       /* already broken as stale */
     }
@@ -228,21 +214,21 @@ export const GATE_TTL_MS = 5 * 60 * 1000;
 
 export const HOST_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
-export function createTokenStore(dataDir: string, now: () => number = Date.now, lockOpts: LockOptions = {}, packId = "default") {
+export function createTokenStore(dataDir: string, now: () => number = Date.now, lockOpts: LockOptions = {}, packId = "default", files: SecretFilesPort = DEFAULT_FILES) {
   let scopeCheck: (scope: string) => void = () => {};
   const issuer = packId || "default"; // the `iss` of every signed token; an empty one would fail the claims schema
   const file = tokensFile(dataDir);
   const lastUsedFile = join(dirname(file), "last-used.json");
   const mutate = <T>(fn: (s: StoreFile) => T): T =>
     withLock(file, () => {
-      const s = load(file); // fresh, inside the lock
+      const s = load(file, files); // fresh, inside the lock
       const before = JSON.stringify(s);
       try {
         return fn(s);
       } finally {
-        if (JSON.stringify(s) !== before) save(file, s); // also persists a prune when the op then throws
+        if (JSON.stringify(s) !== before) save(files, file, s); // also persists a prune when the op then throws
       }
-    }, lockOpts);
+    }, lockOpts, files);
 
   // verify(): parsed file cached by stamp.
   let cache: { stamp: string; tokens: TokenRecord[]; ok: boolean } | undefined;
@@ -250,8 +236,8 @@ export function createTokenStore(dataDir: string, now: () => number = Date.now, 
   /** mtime/ctime in ns + size + inode (bigint), so a replaced file is not mistaken for the cached one. */
   const statStamp = (): { stamp: string; ageMs: number } => {
     try {
-      const st = statSync(file, { bigint: true });
-      return { stamp: `${st.mtimeNs}:${st.ctimeNs}:${st.size}:${st.ino}`, ageMs: Date.now() - Number(st.mtimeMs) };
+      const st = files.stat(file);
+      return { stamp: `${st.mtimeNs}:${st.ctimeNs}:${st.size}:${st.ino}`, ageMs: Date.now() - st.mtimeMs };
     } catch {
       return { stamp: "none", ageMs: Infinity };
     }
@@ -263,7 +249,7 @@ export function createTokenStore(dataDir: string, now: () => number = Date.now, 
     if (cache?.stamp === st) return { tokens: cache.tokens, ok: cache.ok };
     let result: { tokens: TokenRecord[]; ok: boolean };
     try {
-      result = { tokens: load(file).tokens, ok: true };
+      result = { tokens: load(file, files).tokens, ok: true };
     } catch (e) {
       if (warnedStamp !== st) {
         warnedStamp = st;
@@ -283,7 +269,7 @@ export function createTokenStore(dataDir: string, now: () => number = Date.now, 
   let timer: NodeJS.Timeout | undefined;
   const readLastUsed = (): Record<string, string> => {
     try {
-      return JSON.parse(readFileSync(lastUsedFile, "utf8")) as Record<string, string>;
+      return JSON.parse(files.read(lastUsedFile)) as Record<string, string>;
     } catch {
       return {};
     }
@@ -299,7 +285,7 @@ export function createTokenStore(dataDir: string, now: () => number = Date.now, 
       const live = new Set(state.tokens.map((t) => t.id));
       const out: Record<string, string> = {};
       for (const [id, at] of Object.entries({ ...readLastUsed(), ...Object.fromEntries(lastUsed) })) if (live.has(id)) out[id] = at;
-      writeAtomic(lastUsedFile, JSON.stringify(out) + "\n");
+      files.writeAtomic(lastUsedFile, JSON.stringify(out) + "\n");
     } catch (e) {
       console.error("hubd: could not write last-used.json:", e);
     }
@@ -307,9 +293,9 @@ export function createTokenStore(dataDir: string, now: () => number = Date.now, 
 
   let key: ReturnType<typeof loadOrCreateSigningKey> | undefined;
   /** Creates the key: only redeem (signed code) and publicKey() call this. */
-  const hubKey = () => (key ??= loadOrCreateSigningKey(dataDir));
+  const hubKey = () => (key ??= loadOrCreateSigningKey(dataDir, files));
   /** Never creates: the verify path. Undefined while no valid key file exists (not cached, so a later creation is seen). */
-  const peekKey = () => (key ??= readSigningKey(dataDir));
+  const peekKey = () => (key ??= readSigningKey(dataDir, files));
   const verifyOpaque = (token: string): TokenRecord | undefined => {
     const h = sha256(token);
     let found: TokenRecord | undefined;
@@ -342,7 +328,7 @@ export function createTokenStore(dataDir: string, now: () => number = Date.now, 
     publicKey: () => publicHalf(hubKey()),
     /** @internal TEST-ONLY: run `fn` under the store lock. */
     withLockForTest<T>(fn: () => T): T {
-      return withLock(file, fn, lockOpts);
+      return withLock(file, fn, lockOpts, files);
     },
     /** Mint a single-use pairing code (valid PAIRING_TTL_MS). Expired codes are pruned. */
     mintPairingCode(given: { kind?: TokenKind; hostId?: string; label?: string; mintedBy?: string; isOwner?: boolean; signed?: boolean; scope?: string }): { code: string; expiresAt: string } {
@@ -373,7 +359,7 @@ export function createTokenStore(dataDir: string, now: () => number = Date.now, 
       const tokenId = `tok-${randomBytes(5).toString("hex")}`;
       const h = sha256(code);
       // Load or create the signing key BEFORE the mutation when this code is signed: a key failure must not 500 mid-mutate or consume the code.
-      if (load(file).pairings.some((p) => p.signed && eq(p.hash, h))) hubKey();
+      if (load(file, files).pairings.some((p) => p.signed && eq(p.hash, h))) hubKey();
       return mutate((s) => {
         const live = s.pairings.filter((p) => Date.parse(p.expiresAt) > now());
         const hit = live.find((p) => eq(p.hash, h));
@@ -446,7 +432,7 @@ export function createTokenStore(dataDir: string, now: () => number = Date.now, 
     flush,
     list(): TokenView[] {
       const disk = readLastUsed();
-      return load(file).tokens.map(({ hash: _h, ...rest }) => {
+      return load(file, files).tokens.map(({ hash: _h, ...rest }) => {
         const a = lastUsed.get(rest.id);
         const b = disk[rest.id];
         return { ...rest, lastUsedAt: a && (!b || a > b) ? a : b ?? null };

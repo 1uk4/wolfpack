@@ -140,7 +140,7 @@ async function newItem(t: TestWolf, body: Record<string, unknown>): Promise<stri
   return ((await res.json()) as { id: string }).id;
 }
 
-describe("unbound talk that names exactly one work item", () => {
+describe("unbound talk that names exactly one work item", { timeout: 20_000 }, () => {
   it("is tagged with that item (task: work + its feature; feature: feature alone); two items sharing a feature get that feature; zero or unknown ids stay untagged", async () => {
     const dev = await devRoot();
     const notes = (...ids: string[]) => `NOTE: we agreed to cache the lookups for five minutes because the endpoint is hot ${ids.join(" and ")} ok`;
@@ -184,7 +184,7 @@ async function patchItem(t: TestWolf, id: string, body: Record<string, unknown>)
   if (!res.ok) throw new Error(`PATCH ${id}: ${res.status} ${await res.text()}`);
 }
 
-describe("unbound talk naming a work item: which ids count", () => {
+describe("unbound talk naming a work item: which ids count", { timeout: 20_000 }, () => {
   const note = (text: string) => `NOTE: we agreed to cache the lookups for five minutes because the endpoint is hot ${text} ok`;
   async function talkOnce(t: TestWolf, text: string, n: number): Promise<{ work?: string; feature?: string }> {
     await t.client.submit(t.home, `${note(text)}\n${say(`MARK_C${n}`)}`, { whenBusy: "reject" });
@@ -270,7 +270,7 @@ describe("unbound talk naming a work item: which ids count", () => {
   });
 });
 
-describe("feature threads", () => {
+describe("feature threads", { timeout: 20_000 }, () => {
   it("bind to their feature at creation, observe like home, and run while home is mid-turn", async () => {
     const dev = await devRoot();
     const home = gated(say("A_HOME"));

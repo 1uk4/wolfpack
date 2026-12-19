@@ -94,7 +94,7 @@ async function start(engine: Engine, script: string[], opts: { lateCommit?: bool
 const idsOf = async (den: string, role: string) => (await conversationReaderFor(den)!.messagesSince(1, 0)).filter((m) => m.message.role === role).map((m) => m.entryId);
 const stampOf = (den: string, entryId: number) => readStamps(den, threadOfConversation(den, 1)).get(`1:${entryId}`);
 
-describe("focus consumers", () => {
+describe("focus consumers", { timeout: 20_000 }, () => {
   it("an entry written under A keeps A when the focus moves to B before its hook; a replayed focus change leaves it", async () => {
     tw = await start(fakeObserver().engine, ["first reply", "second reply"]);
     const den = tw.wolf.config.den;

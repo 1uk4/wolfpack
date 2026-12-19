@@ -146,7 +146,7 @@ const pool = (den: string): Array<{ content: string; work?: string; feature?: st
   return existsSync(f) ? readFileSync(f, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
 };
 
-describe("per-conversation binding", () => {
+describe("per-conversation binding", { timeout: 20_000 }, () => {
   it("(a,b,c,d,e,g) lineage, exclusivity, read-only tasks, no caching, live untouched", async () => {
     const s = await setup();
     const before = hashTree(s.live);

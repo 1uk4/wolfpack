@@ -226,4 +226,27 @@ describe("sync file port", () => {
     expect(() => f.writeViaTmp(join(dir, "d"), "x")).toThrow(); // rename onto a directory fails
     expect(readFileSync(join(dir, "d.tmp"), "utf8")).toBe("x");
   });
+
+  it("readBytesFrom returns the bytes from an offset and throws for a missing file", () => {
+    const f = createSyncFilePort();
+    writeFileSync(join(dir, "l"), "abcdef\n");
+    expect(f.readBytesFrom(join(dir, "l"), 2, 3).toString()).toBe("cde");
+    expect(() => f.readBytesFrom(join(dir, "nope"), 0, 1)).toThrow(/ENOENT/);
+  });
+
+  it("unlink removes the file and, unlike remove, throws when it is missing", () => {
+    const f = createSyncFilePort();
+    writeFileSync(join(dir, "u"), "x");
+    f.unlink(join(dir, "u"));
+    expect(existsSync(join(dir, "u"))).toBe(false);
+    expect(() => f.unlink(join(dir, "u"))).toThrow(/ENOENT/);
+  });
+
+  it("isDirectory is true for a directory (and a link to one), false for a file or a missing path", () => {
+    const f = createSyncFilePort();
+    mkdirSync(join(dir, "d"));
+    symlinkSync(join(dir, "d"), join(dir, "ln"));
+    writeFileSync(join(dir, "plain"), "x");
+    expect([f.isDirectory(join(dir, "d")), f.isDirectory(join(dir, "ln")), f.isDirectory(join(dir, "plain")), f.isDirectory(join(dir, "nope"))]).toEqual([true, true, false, false]);
+  });
 });

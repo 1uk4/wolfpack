@@ -5,7 +5,7 @@
  * Primitives only, no parsing and no error policy: each service adapts the result to its own old behaviour (work-wolfpack-Xh0dUUm).
  * The four writes stay distinct on purpose: they differ in tmp name, mode and sequence, and so in the bytes and files left on disk.
  */
-import { accessSync, appendFileSync, chmodSync, closeSync, constants, copyFileSync, fsyncSync, linkSync, openSync, realpathSync, writeSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, watch as fsWatch, writeFileSync } from "node:fs";
+import { accessSync, readSync, unlinkSync, appendFileSync, chmodSync, closeSync, constants, copyFileSync, fsyncSync, linkSync, openSync, realpathSync, writeSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, watch as fsWatch, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { atomicWrite } from "@wolfpack/engine";
 
@@ -83,6 +83,12 @@ export interface SyncFilePort {
   writeExclusive(path: string, text: string): void;
   /** `mkdir -p` the parent, write `<path>.tmp` with the default mode, rename over `path`. */
   writeViaTmp(path: string, text: string): void;
+  /** `length` bytes of the file from `offset` (open `r`, one `readSync`, closed in a `finally`). Throws when it cannot be opened or read. */
+  readBytesFrom(path: string, offset: number, length: number): Buffer;
+  /** Delete one file; every error propagates, ENOENT included (unlike `remove`). */
+  unlink(path: string): void;
+  /** True when `path` (links followed) is a directory; false on any error. */
+  isDirectory(path: string): boolean;
 }
 
 export function createSyncFilePort(): SyncFilePort {
@@ -234,6 +240,24 @@ export function createSyncFilePort(): SyncFilePort {
       const tmp = `${path}.tmp`;
       writeFileSync(tmp, text);
       renameSync(tmp, path);
+    },
+    readBytesFrom(path, offset, length) {
+      const buf = Buffer.alloc(length);
+      const fd = openSync(path, "r");
+      try {
+        readSync(fd, buf, 0, buf.length, offset);
+      } finally {
+        closeSync(fd);
+      }
+      return buf;
+    },
+    unlink: (path) => unlinkSync(path),
+    isDirectory(path) {
+      try {
+        return statSync(path).isDirectory();
+      } catch {
+        return false;
+      }
     },
   };
 }

@@ -10,7 +10,6 @@
  * - Guard failures thrown by work-ops are mapped to protocol error codes (`mapWorkError`); messages carry no absolute paths.
  */
 import { isCompleteStage, roleOfWorkKind } from "@wolfpack/kb-core";
-import { closeSync, writeFileSync, unlinkSync, lstatSync, openSync, readdirSync, readSync, statSync } from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
 import { dirname, join, relative, isAbsolute } from "node:path";
 import { appendWorkLedger, runWorkTransaction, flushWorkTransaction, withLedgerAttribution, type LedgerAttribution, assignWork, commitWorkItem, createWork, deleteWork, graduateWork, linkWork, loadWorkState, moveWork, resolveWorkItem, retitleWork, scheduleWork, setCriteria, setStanding, stageWork, archiveWork, recordWorkContent, unlinkWork, type CreateWorkInput } from "@wolfpack/kb-store/client";
@@ -26,6 +25,7 @@ import {
   type SectionName,
 } from "@wolfpack/kb-store/shared";
 import { HubError } from "../../server/errors.js";
+import { createSyncFilePort } from "../../ports/sync-files.js";
 import { DEFAULT_WORKSPACE_SHAPE, LOG_FULL, recordFullLimitMessage, recordLimits, recordOverLimit, startPlan, type WorkspaceShape, type Actor, type CreateWorkRequest, type V1ErrorCode, type PatchWorkOp, type PatchWorkRequest, type RecordLimits } from "@wolfpack/protocol";
 
 /** One ledger line appended by a write, as parsed JSON (the WorkEvent shape; opaque here). */
@@ -616,14 +616,10 @@ class ProbeError extends Error {
 export type WorkStoreProbe = (dir: string, stopAt: string) => void;
 /** A valid domain name is one path segment: no separators, dots-only or traversal can ever reach the join. */
 const DOMAIN_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+/** Module-level disk port (threading it would touch every exported signature here). */
+const files = createSyncFilePort();
 const validDomain = (d: string): boolean => DOMAIN_NAME.test(d) && !d.includes("..");
-const isDir = (p: string): boolean => {
-  try {
-    return statSync(p).isDirectory();
-  } catch {
-    return false;
-  }
-};
+const isDir = (p: string): boolean => files.isDirectory(p);
 const defaultProbe: WorkStoreProbe = (dir, stopAt) => {
   // The dir may not exist yet (first item of a domain): probe the nearest existing ancestor (mkdir -p needs it writable), but
   // never climb to the hub's own KB root or out of it.
@@ -637,8 +633,8 @@ const defaultProbe: WorkStoreProbe = (dir, stopAt) => {
     d = up;
   }
   const f = join(d, `.probe-${randomBytes(8).toString("hex")}`);
-  writeFileSync(f, "", { flag: "wx" });
-  unlinkSync(f);
+  files.writeExclusive(f, "");
+  files.unlink(f);
 };
 let probeImpl: WorkStoreProbe = defaultProbe;
 /** TEST SEAM: replace the probe (e.g. to throw an EROFS error). Returns a restore function. */
@@ -663,18 +659,18 @@ export function sweepProbeFiles(roots: KbRoots): number {
   const base = join(roots.kbBase, "domains");
   let domains: string[] = [];
   try {
-    domains = readdirSync(base);
+    domains = files.list(base);
   } catch {
     return 0;
   }
   for (const d of domains) {
     const dir = join(base, d, "work");
     try {
-      if (lstatSync(join(base, d)).isSymbolicLink() || lstatSync(dir).isSymbolicLink()) continue;
-      for (const f of readdirSync(dir)) {
+      if (files.kind(join(base, d)) === "symlink" || files.kind(dir) === "symlink") continue;
+      for (const f of files.list(dir)) {
         if (!/^\.probe-[0-9a-f]+$/.test(f)) continue;
         try {
-          unlinkSync(join(dir, f));
+          files.unlink(join(dir, f));
           n++;
         } catch {
           /* read-only store: leave it */
@@ -741,20 +737,14 @@ export function readLedgerSince(roots: KbRoots, offset: number): { events: Ledge
   const file = workLedgerFile(roots);
   let size = 0;
   try {
-    size = statSync(file).size;
+    size = files.statStrict(file).size;
   } catch (e) {
     // A missing ledger is empty; any other failure is surfaced (the caller must not mistake it for "nothing appended").
     if ((e as NodeJS.ErrnoException).code === "ENOENT") return { events: [], end: 0 };
     throw e;
   }
   if (size <= offset) return { events: [], end: size };
-  const buf = Buffer.alloc(size - offset);
-  const fd = openSync(file, "r");
-  try {
-    readSync(fd, buf, 0, buf.length, offset);
-  } finally {
-    closeSync(fd);
-  }
+  const buf = files.readBytesFrom(file, offset, size - offset);
   const events: LedgerEvent[] = [];
   for (const line of buf.toString("utf8").split("\n")) {
     if (!line.trim()) continue;
@@ -771,7 +761,7 @@ export function readLedgerSince(roots: KbRoots, offset: number): { events: Ledge
 /** Current ledger size; a missing ledger is 0. Any other stat failure (EACCES, EIO, ...) throws, so the hook skips its diff. */
 export function ledgerSize(roots: KbRoots): number {
   try {
-    return statSync(workLedgerFile(roots)).size;
+    return files.statStrict(workLedgerFile(roots)).size;
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === "ENOENT") return 0;
     throw e;

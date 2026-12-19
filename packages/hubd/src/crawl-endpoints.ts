@@ -9,7 +9,6 @@
  * or answers badly, the whole response falls back to text matching and says so in `method`.
  */
 import { DUPLICATE_BODY_SIMILARITY, EMBEDDING_THRESHOLDS, TEXT_THRESHOLDS, bodySimilarity, jaccard, matchLabel, shingles, tokens, type MatchLabel, type Thresholds } from "@wolfpack/kb-read";
-export { DUPLICATE_BODY_SIMILARITY, EMBEDDING_THRESHOLDS, TEXT_THRESHOLDS, bodySimilarity, shingles, type MatchLabel, type Thresholds } from "@wolfpack/kb-read";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { contributionFileName } from "@wolfpack/kb/client";

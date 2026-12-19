@@ -32,7 +32,6 @@ const MAX_ENTRIES = 50_000;
 const MAX_WOLF_LEN = 64;
 const MAX_WOLVES_PER_ENTRY = 32;
 const SEEN_MAX = 2000;
-export { DAY_MS, WINDOW_DAYS } from "@wolfpack/kb-read";
 const pruneDays = (e: KbEntryUsage, now: number): void => {
   if (!e.days) return;
   const c = dayCutoff(now);

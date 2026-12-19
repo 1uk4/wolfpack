@@ -11,14 +11,11 @@ export { WORK_BODY_LIMIT } from "./server/http.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { normalizeConsoleUrl, pairPageHtml } from "./pair-page.js";
-import { INSTALL_SCRIPT } from "./install-script.js";
+import { normalizeConsoleUrl } from "./pair-page.js";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import {
   CreateWorkRequestSchema,
-  PairRequestSchema,
-  MintPairingCodeRequestSchema,
   PatchWorkBatchSchema,
   SinglePatchWorkOpSchema,
   BatchPatchRequestSchema,
@@ -42,15 +39,17 @@ import {
   PROTOCOL_VERSION_HEADER,
   type Actor,
   type EventActor,
-  type ErrorCode,
 } from "@wolfpack/protocol";
-import { isSafeSegment, type KbRoots } from "@wolfpack/kb/shared";
+import { type KbRoots } from "@wolfpack/kb/shared";
 import { acquireWorkWriterLock, type WriterLock } from "@wolfpack/engine";
 import { HubError, requestForbidden, v1Error } from "./errors.js";
 import { createRouter, type RouteArgs } from "./server/router.js";
 import type { HubCtx } from "./server/context.js";
-import { LEGACY_REFUSED, SYSTEM_ACTOR, TOKEN_ACTOR, TOKEN_INFO, assertedActor, readActor, writeActor } from "./server/actor.js";
-import { USAGE_BODY_LIMIT, V1_BY_KEY, WORK_BODY_LIMIT, checkV1Body, parseBody, readJson, send, sendResult, sendWork, stamped } from "./server/http.js";
+import { createAuthLimits } from "./server/auth-limits.js";
+import { createAuthRoutes } from "./server/routes/auth.js";
+import { createGates } from "./server/gates.js";
+import { LEGACY_REFUSED, TOKEN_ACTOR, TOKEN_INFO, assertedActor, readActor, writeActor } from "./server/actor.js";
+import { USAGE_BODY_LIMIT, V1_BY_KEY, WORK_BODY_LIMIT, checkV1Body, parseBody, readJson, send, sendResult, sendWork } from "./server/http.js";
 import { createKbActivity, type KbActivity } from "./kb-activity.js";
 import { DEFAULT_SOCKET_MODE, listenOnSocket, removeSocket, type SocketIdentity } from "./socket.js";
 import { contributionsRoot, hubRoots } from "./layout.js";
@@ -76,12 +75,11 @@ import {
   graduateItem,
   isOwnerOnlyOp,
   normalisePatch,
-  parseWolfId,
   sweepProbeFiles,
   type WorkAppendedListener,
   setRecordLimitsProvider,
 } from "./work-writes.js";
-import { OWNER, actorOf, createTokenStore, parsedScopeOf, scopeOfRecord, type AuthIdentity } from "./auth.js";
+import { OWNER, actorOf, createTokenStore, parsedScopeOf, type AuthIdentity } from "./auth.js";
 import { requireRouteScope } from "./scope-policy.js";
 import { loadOrCreateSigningKey } from "./signing-key.js";
 import { CLIENT_HEADER, checkVersionGate, LINK_RELAY_MAX_BODY, REPLAY_HEADER, PostWorkObservationsBodySchema, type ThreadRelaySettings, type ConflictPayload, type FlushWarning, type FlushWorkObservationsResponse } from "@wolfpack/protocol";
@@ -94,7 +92,7 @@ import { GraduationConfirmBodySchema, GraduationPreviewBodySchema, type Graduati
 import { fileStaleWrite, type ConflictCtx } from "./work-conflict.js";
 import { gateAssignee, gateRole } from "./work-write-gate.js";
 import { deleteDoc, getDoc, listDocRevisions, listDocs, putDoc } from "./workspace-docs.js";
-import { IssueTokenRequestSchema, WorkspaceDocDeleteQuerySchema, WorkspaceDocPutBodySchema, WorkspaceCreateBodySchema, WorkspaceUpdateBodySchema, parseTokenScope, type ParsedTokenScope } from "@wolfpack/protocol";
+import { WorkspaceDocDeleteQuerySchema, WorkspaceDocPutBodySchema, WorkspaceCreateBodySchema, WorkspaceUpdateBodySchema, parseTokenScope, type ParsedTokenScope } from "@wolfpack/protocol";
 import { EventEmitter } from "node:events";
 import { createEventBus } from "./events.js";
 import { createPresenceEvents } from "./presence-events.js";
@@ -125,7 +123,7 @@ import { createLiveState } from "./live-state.js";
 import { createLinkContributions, type LinkContributions } from "./link-contributions.js";
 import { createLink, type Link, type LinkTimers } from "./link.js";
 import { createApprovalStore } from "./work-approvals.js";
-import { OWNER_ASSIGNEE, roleCan, DEFAULT_WORKSPACE_SHAPE, type ApprovalRequest, type WorkspacePermission } from "@wolfpack/protocol";
+import { OWNER_ASSIGNEE, roleCan, DEFAULT_WORKSPACE_SHAPE, type ApprovalRequest } from "@wolfpack/protocol";
 import { readWorkspaceShape, recordLimitsOf, shapeOfSync, storedAdapterKindSync } from "./workspace-shapes.js";
 import { ActivityHistoryQuerySchema, CreateApprovalRequestBodySchema, DecideRequestsBodySchema, DirectGraduateBodySchema, EventsQuerySchema, UsageQuerySchema, UsageStatsQuerySchema, UsageSummaryBodySchema, type EventScope } from "@wolfpack/protocol";
 import { CommandRequestSchema, THREAD_COLOR_KEYS, ConsolePresenceBodySchema, ConsolePresenceIdSchema, INVENTORY_MAX_ENTRIES, LINK_PATH, PRESENCE_CONSOLE_BODY_MAX_BYTES, MachineKeyAckBodySchema, PackWolfSchema, wolfForRoute } from "@wolfpack/protocol";
@@ -150,7 +148,7 @@ import { declaredWorkspaces } from "./pack-file.js";
 import { createRelay, type Relay } from "./services/relay/index.js";
 import { createStaticHost, type StaticHost } from "./static-host.js";
 import { isStaticPublicPath } from "./scope-policy.js";
-import { assertIfMatch, DOMAIN_RE, etagOfItem, ifMatchOf, loadMergedWorkStateAsync, queryWorkItems, readWorkRecordFor, WORK_LIST_MAX_IDS, workEtag } from "./work-reads.js";
+import { DOMAIN_RE, etagOfItem, ifMatchOf, loadMergedWorkStateAsync, queryWorkItems, readWorkRecordFor, WORK_LIST_MAX_IDS, workEtag } from "./work-reads.js";
 import { matchV1Route } from "./route-names.js";
 import { IDEMPOTENCY_MISMATCH_MESSAGE, WorkIdempotency, idempotencyKeyOf, requestHash } from "./work-idempotency.js";
 import { buildHubSettings } from "./settings.js";
@@ -326,13 +324,6 @@ export interface HubServer {
 export { HubError };
 
 
-const PAIR_FAILS_PER_MIN = 10;
-const DEVICE_MUTATIONS_PER_MIN = 10;
-/** True when the token `tokenId` in `all` carries the owner flag (shared by ownerCaller and hubRevokeDevice). */
-function callerIsOwner(all: readonly { id: string; isOwner?: boolean }[], tokenId: string): boolean {
-  return all.some((t) => t.id === tokenId && !!t.isOwner);
-}
-const PAIR_LIMITER_MAX_KEYS = 10_000;
 const LEGACY_TOKEN_MESSAGE = "this machine's token is host-scoped and no longer accepted: re-pair the machine (wolfpack pair) to get a scoped token";
 
 /** Strict request bodies of the paged-ask write routes (unknown fields are refused by the hub before it relays). */
@@ -661,29 +652,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     kbManage = createKbManage({ dataDir: opts.dataDir, roots, commit: (a, r) => kbWriter!.commit(a, r) });
     // Startup scan after KB recovery, before listening: records edits made while the hub was down (and the first-ever baseline).
     await kbWriter.exclusive(() => revisions.init());
-    // Failed-redeem limiter, in memory, keyed by the socket peer address (behind a reverse proxy every client shares the proxy's
-    // address; X-Forwarded-For is NOT trusted because anyone could forge it). Only failures are stored; empty entries are deleted,
-    // a sweep runs every minute and the map is capped.
-    const pairFailures = new Map<string, number[]>();
-    const clock = () => (opts.now ?? Date.now)();
-    const pairFailureCount = (addr: string, t: number): number => {
-      const cur = (pairFailures.get(addr) ?? []).filter((x) => t - x < 60_000);
-      if (cur.length === 0) pairFailures.delete(addr);
-      else pairFailures.set(addr, cur);
-      return cur.length;
-    };
-    const recordPairFailure = (addr: string, t: number): void => {
-      // Read the CURRENT list now (not a snapshot from before the body was awaited): parallel requests must not lose counts.
-      const cur = pairFailures.get(addr) ?? [];
-      cur.push(t);
-      pairFailures.set(addr, cur);
-      if (pairFailures.size > PAIR_LIMITER_MAX_KEYS) pairFailures.delete(pairFailures.keys().next().value as string);
-    };
-    const sweeper = setInterval(() => {
-      const t = clock();
-      for (const addr of [...pairFailures.keys()]) pairFailureCount(addr, t);
-    }, 60_000);
-    sweeper.unref();
+    const authLimits = createAuthLimits(() => (opts.now ?? Date.now)());
     const tokens = createTokenStore(opts.dataDir, opts.now, { waitMs: opts.authLockWaitMs ?? 0, staleMs: opts.authLockStaleMs }, packId);
     /** Open SSE responses per token id, so a revoke can close them. */
     const streams = new Map<string, Set<ServerResponse>>();
@@ -724,7 +693,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     watcher.unref();
     stopWatcher = () => {
       clearInterval(watcher);
-      clearInterval(sweeper);
+      authLimits.stop();
       presence.stop();
     };
     tokensFlush = () => tokens.flush();
@@ -937,91 +906,9 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         }
       },
     });
-    /**
-     * The wolf a request acts as. Operator/console tokens: the token's actor, unchanged. Worker token: the token's actor is its HOST, so it
-     * may act for any ACTIVE wolf the registry places on that host (`named`, or the host's only active wolf when none is named; several = 400); a wolf on
-     * another host, an unregistered or retired wolf is 403 `forbidden`.
-     */
-    /** The role table decides a wolf's authority on a workspace (decision 0027); refused with request_forbidden, the code a wolf sees on owner-only work routes. */
-    function requireRole(wolf: string, workspace: string, permission: WorkspacePermission, what: string): void {
-      const roles = registry.rolesOf(wolf);
-      const role = roles && Object.hasOwn(roles, workspace) ? roles[workspace] : undefined;
-      if (role === undefined || !roleCan(role, permission)) throw requestForbidden(`${role ? `the ${role} role` : "no role"} on workspace ${JSON.stringify(workspace.slice(0, 60))} cannot ${what}`);
-    }
-    /**
-     * A worker token's item write on /v1/work (work-wolfpack-AuW1yc4): the same rules as the legacy proxy (work-write-gate.ts), per item touched.
-     * The wolf is X-Wolf or the host's only active wolf. Called inside the write queue after the idempotency replay check, so a refusal is not stored.
-     * Owner/console tokens pass untouched. An item that does not exist is left to the handler's not_found.
-     */
-    function gateWorkerWrites(req: IncomingMessage, tokenActor: Actor, entries: { id: string; ops: Parameters<typeof gateAssignee>[2] }[]): void {
-      if (!TOKEN_INFO.get(tokenActor)?.hostId) return; // a worker token (host-bound); owner and console tokens are never asked
-      const named = req.headers["x-wolf"];
-      const wolf = wolfActorFor(tokenActor, typeof named === "string" ? named : undefined).id;
-      for (const e of entries) {
-        const item = loadWorkState(roots).get(e.id as never);
-        if (!item) continue;
-        gateRole(registry.rolesOf(wolf), wolf, item.domain, "write-items");
-        gateAssignee(item, wolf, e.ops);
-      }
-    }
-    /** A worker's archive follows the workspace gate: `owner` means file a request, not write (as on the proxy). Before the queue: reads the shape file. */
-    async function gateWorkerArchive(tokenActor: Actor, entries: { id: string; ops: { op: string }[] }[]): Promise<void> {
-      if (!TOKEN_INFO.get(tokenActor)?.hostId) return;
-      for (const e of entries) {
-        if (!e.ops.some((o) => o.op === "archive")) continue;
-        const item = loadWorkState(roots).get(e.id as never);
-        if (!item) continue;
-        const gates = (await readWorkspaceShape(opts.dataDir, String(item.domain)).catch(() => undefined))?.gates ?? DEFAULT_WORKSPACE_SHAPE.gates;
-        if (gates.archive === "owner") throw requestForbidden("this workspace needs the owner to approve this; file an approval request (POST /v1/work/:id/requests) instead");
-      }
-    }
-    function wolfActorFor(actor: Actor, named?: string): Actor {
-      const info = TOKEN_INFO.get(actor);
-      if (!info?.hostId) return actor;
-      const wolves = registry.list("wolves") as { name: string; host?: string; status?: string }[];
-      // A wolf-scoped token acts as its own wolf and no other (06 section 5); a machine-scoped or legacy host token as any active wolf of its machine.
-      const own = info.scope?.kind === "wolf" ? info.scope.wolf : undefined;
-      if (own !== undefined && named !== undefined && named !== own) throw new HubError("forbidden", `this wolf token cannot act for wolf ${JSON.stringify(String(named)).slice(0, 60)}`);
-      let wolf = named ?? own;
-      if (wolf === undefined) {
-        const mine = wolves.filter((w) => w.host === info.hostId && w.status === "active");
-        if (mine.length > 1) throw new HubError("invalid_request", "this host has several active wolves: name the one this request acts for");
-        if (mine.length === 0) throw new HubError("forbidden", "this worker host has no active wolf to act for");
-        wolf = mine[0]!.name;
-      }
-      const w = wolves.find((x) => x.name === wolf);
-      if (!w || w.status !== "active" || w.host !== info.hostId) throw new HubError("forbidden", `this worker host cannot act for wolf ${JSON.stringify(String(wolf)).slice(0, 60)}`);
-      const out: Actor = { id: wolf, kind: "wolf" };
-      TOKEN_INFO.set(out, info);
-      return out;
-    }
+    const gates = createGates({ registry: () => registry, tokens, roots, dataDir: opts.dataDir, readBody });
+    const { requireRole, gateWorkerWrites, gateWorkerArchive, wolfActorFor, namedWolf, receiptWolf, deviceCaller, ownerCaller, packWriter } = gates;
     wolfActorLate = wolfActorFor;
-    /** The optional `{wolf}` a worker token's claim/unclaim names. Read whenever a body is present (Content-Length > 0 or Transfer-Encoding set; same cap as other JSON bodies); invalid JSON is 400. */
-    async function namedWolf(req: IncomingMessage, actor: Actor): Promise<string | undefined> {
-      if (!TOKEN_INFO.get(actor)?.hostId) return undefined;
-      const hasBody = Number(req.headers["content-length"]) > 0 || req.headers["transfer-encoding"] !== undefined;
-      if (!hasBody) return undefined;
-      const b = await readBody(req);
-      if (b === undefined || b === null) return undefined;
-      if (typeof b !== "object" || Array.isArray(b)) throw new HubError("invalid_request", "body must be a JSON object");
-      const w = (b as { wolf?: unknown }).wolf;
-      if (w !== undefined && typeof w !== "string") throw new HubError("invalid_request", "wolf must be a string");
-      return w;
-    }
-
-    /** The wolf a receipts/check request is about: query `wolf`, else (worker token) the host's only active wolf; an operator must name it. */
-    function receiptWolf(req: IncomingMessage, url: URL): string {
-      const named = url.searchParams.get("wolf") ?? undefined;
-      const actor = writeActor(req);
-      if (TOKEN_INFO.get(actor)?.hostId) return wolfActorFor(actor, named).id; // worker: only an active wolf of its host
-      if (actor.kind === "wolf") {
-        if (named !== undefined && named !== actor.id) throw new HubError("forbidden", "a wolf may only read its own contributions");
-        return actor.id;
-      }
-      if (named === undefined) throw new HubError("invalid_request", "name the wolf (query wolf=<name>)");
-      if (!isSafeSegment(named) || !/^[a-z0-9][a-z0-9._-]*$/.test(named)) throw new HubError("invalid_request", "bad wolf name");
-      return named;
-    }
 
     /** The KB domains `id` may read: undefined = all (console/operator/browser identities); a worker token: the domains its host's active wolves subscribe to. */
     function readableDomains(id: AuthIdentity): Set<string> | undefined {
@@ -1134,12 +1021,6 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       });
     }
 
-    /** Device management is an ALLOWLIST: console and browser tokens only (a worker token, or any future kind, gets 403). Returns the verified identity. */
-    function deviceCaller(identity: AuthIdentity | undefined): AuthIdentity & { tokenId: string } {
-      if (!identity || (identity.kind !== "console" && identity.kind !== "browser")) throw new HubError("forbidden", "only a console or browser token can manage devices");
-      if (!identity.tokenId) throw new Error("invariant: an authenticated identity always carries its token id"); // a 500, never a silent fallback
-      return { ...identity, tokenId: identity.tokenId };
-    }
     /** Decide one request (shared by the single and batch routes). Runs inside writeWork; throws HubError. */
     function decideRequestOnce(rid: string, action: "approve" | "reject", by: { actor: string; device: string }, reason?: string) {
       if (action === "approve") {
@@ -1163,19 +1044,6 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       workRevision++; bus.graphChanged(["work-item"]); // a decision changes the graph: bust the cache, tell consoles
       if (done.kind === "graduate" && done.status === "approved") announceGraduated(done.workId, (done.preview?.contributions ?? []).map((c) => c.id), doneDomain);
     }
-    /** Owner-only calls: the caller must be a console/browser token flagged isOwner (set on the host CLI). Else 403. */
-    function ownerCaller(identity: AuthIdentity | undefined): AuthIdentity & { tokenId: string } {
-      const caller = deviceCaller(identity);
-      if (!callerIsOwner(tokens.list(), caller.tokenId)) throw new HubError("forbidden", "only an owner device can do this");
-      return caller;
-    }
-    /** Pack writes (pack, machine and wolf routes): a console token acting as the operator. Worker and browser tokens are 403. */
-    function packWriter(req: IncomingMessage, identity: AuthIdentity | undefined): Actor {
-      if (!identity || identity.kind !== "console") throw new HubError("forbidden", "only a console token can change the pack");
-      const actor = writeActor(req);
-      if (actor.kind !== "operator") throw new HubError("forbidden", "pack writes need an operator actor");
-      return actor;
-    }
     /** A pack reply: the body plus `ETag`; a GET with a matching `If-None-Match` is 304. */
     function sendPack(req: IncomingMessage, res: ServerResponse, r: PackReply): void {
       res.setHeader("ETag", `"${r.etag}"`);
@@ -1186,23 +1054,9 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       }
       return send(res, r.status, r.body);
     }
-    /** A label for a log line: bounded, JSON-escaped (no control characters or line breaks reach the log). */
-    const auditLabel = (l: string) => JSON.stringify(l.slice(0, 40));
-    /** Mints and revokes: at most DEVICE_MUTATIONS_PER_MIN a minute per calling token (409 busy, retryable). */
-    const deviceMutations = new Map<string, number[]>();
-    function deviceMutationLimit(tokenId: string, t: number): void {
-      const cur = (deviceMutations.get(tokenId) ?? []).filter((x) => t - x < 60_000);
-      if (cur.length >= DEVICE_MUTATIONS_PER_MIN) {
-        deviceMutations.set(tokenId, cur);
-        throw new HubError("busy", "too many device changes; retry in a minute");
-      }
-      cur.push(t);
-      deviceMutations.set(tokenId, cur);
-      if (deviceMutations.size > 1000) deviceMutations.delete(deviceMutations.keys().next().value as string);
-    }
-
-    const ctx: HubCtx = { dataDir: opts.dataDir };
+    const ctx: HubCtx = { dataDir: opts.dataDir, tokens, gates, authLimits, consoleUrl, readBody, now: () => (opts.now ?? Date.now)() };
     const router = createRouter<HubCtx>();
+    router.register(createAuthRoutes());
     router.fallback(legacySwitch);
 
     async function dispatch(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -1255,106 +1109,6 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     async function legacySwitch(_ctx: HubCtx, { req, res, url, params, identity, tokenId, m }: RouteArgs): Promise<void> {
       const hdr = (n: string) => { const x = req.headers[n.toLowerCase()]; return typeof x === "string" ? x.trim() : undefined; };
       switch (m.name) {
-        case "hubPairPage": {
-          const html = pairPageHtml(consoleUrl);
-          res.writeHead(200, {
-            "Content-Type": "text/html; charset=utf-8",
-            "Content-Length": Buffer.byteLength(html),
-            "Cache-Control": "no-store",
-            "Referrer-Policy": "no-referrer",
-            "X-Content-Type-Options": "nosniff",
-            "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
-            "X-Frame-Options": "DENY",
-          });
-          return void res.end(html);
-        }
-        case "hubInstall": {
-          res.writeHead(200, { "Content-Type": "text/x-shellscript; charset=utf-8", "Content-Length": Buffer.byteLength(INSTALL_SCRIPT), "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
-          return void res.end(INSTALL_SCRIPT);
-        }
-        case "hubPair": {
-          const addr = req.socket.remoteAddress ?? "?"; // the socket peer; X-Forwarded-For is deliberately NOT trusted
-          const t = (opts.now ?? Date.now)();
-          // NOTE: the failure bucket is keyed on the socket peer. Behind a local reverse proxy (tailscale serve) every request is 127.0.0.1, so the bucket is GLOBAL (see RUNBOOK 5b).
-          if (pairFailureCount(addr, t) >= PAIR_FAILS_PER_MIN) {
-            console.log(`hubd: pairing redeem rate-limited remote=${addr}`);
-            res.setHeader("Retry-After", "60");
-            return send(res, 429, v1Error("rate_limited", "too many failed pairing attempts; retry in a minute").body);
-          }
-          const body = parseBody(PairRequestSchema, await readBody(req));
-          try {
-            const out = tokens.redeem(body.code, body.label, body.kind, body.hostId);
-            console.log(`hubd: paired token ${out.tokenId} kind=${out.kind} label=${JSON.stringify(out.label)}${out.hostId ? ` hostId=${out.hostId}` : ""}`);
-            return send(res, 200, { token: out.token, tokenId: out.tokenId, ...(out.hostId ? { hostId: out.hostId } : {}), ...(out.signedToken ? { signedToken: out.signedToken, publicKey: tokens.publicKey() } : {}) });
-          } catch (e) {
-            if (e instanceof HubError && e.code === "unauthenticated") recordPairFailure(addr, t);
-            if (e instanceof HubError) console.log(`hubd: pairing redeem refused reason=${e.message} kind=${body.kind ?? "console"} remote=${addr}`); // never the code
-            throw e;
-          }
-        }
-        case "hubListDevices": {
-          const caller = deviceCaller(identity);
-          const all = tokens.list();
-          const labelOf = new Map(all.map((t) => [t.id, t.label]));
-          const devices = all.filter((t) => t.kind !== "worker" || t.scope).map((t) => ({ id: t.id, label: t.label, kind: t.kind, scope: scopeOfRecord(t), createdAt: t.createdAt, lastUsedAt: t.lastUsedAt, self: t.id === caller.tokenId, addedBy: (t.mintedBy && labelOf.get(t.mintedBy)) || null, addedById: t.mintedBy ?? null, isOwner: !!t.isOwner }));
-          return send(res, 200, { items: devices, next: null });
-        }
-        case "hubRevokeDevice": {
-          const caller = deviceCaller(identity);
-          deviceMutationLimit(caller.tokenId, (opts.now ?? Date.now)());
-          const cascade = url.searchParams.get("cascade") === "1";
-          const all = tokens.list();
-          const target = all.find((t) => t.id === params.id && (t.kind !== "worker" || t.scope)); // a scoped wolf/machine token can be revoked here; a legacy host token cannot
-          if (!target) throw new HubError("not_found", "no such device");
-          if (!callerIsOwner(all, caller.tokenId)) {
-            // not an owner: only itself and the devices descended from it through mintedBy
-            const mine = new Set([caller.tokenId]);
-            for (let grew = true; grew; ) {
-              grew = false;
-              for (const t of all) if (t.mintedBy && mine.has(t.mintedBy) && !mine.has(t.id)) (mine.add(t.id), (grew = true));
-            }
-            if (!mine.has(target.id)) throw new HubError("forbidden", "you can revoke only this device and the devices it added; only an owner device can revoke it");
-            // what the revoke would remove (the target, plus its descendants on a cascade) must hold no owner
-            const doomed = new Set([target.id]);
-            if (cascade) for (let grew = true; grew; ) {
-              grew = false;
-              for (const t of all) if (t.mintedBy && doomed.has(t.mintedBy) && !doomed.has(t.id) && t.kind !== "worker") (doomed.add(t.id), (grew = true));
-            }
-            if (all.some((t) => doomed.has(t.id) && t.isOwner)) throw new HubError("forbidden", "only an owner device can revoke an owner device");
-          }
-          const gone = tokens.revokeDevice(target.id, cascade); // 409 conflict when it would remove the last console token
-          const ids = gone.map((t) => t.id);
-          console.log(`hubd: token ${caller.tokenId} revoked ${ids.length} device(s) ${ids.join(",")} label=${auditLabel(target.label)}${cascade ? " (cascade)" : ""}${ids.includes(caller.tokenId) ? " (incl. itself)" : ""}`);
-          return send(res, 200, { revoked: target.id, self: ids.includes(caller.tokenId), cascaded: ids.filter((i) => i !== target.id) });
-        }
-        case "hubMintPairingCode": {
-          // CSRF: a cross-site page cannot call this. It needs `Authorization: Bearer` (never a cookie, see authenticate) and the body must be JSON
-          // (readBody), so a plain cross-origin form/fetch cannot attach the credential; the console also requires its own bearer on /api/devices/pairing-code.
-          const device = deviceCaller(identity); // auth before the body is read or parsed
-          const body = parseBody(MintPairingCodeRequestSchema, await readBody(req));
-          // A machine code (scope machine:<id>) gives a machine its token: owner only. The store checks the machine is in the pack (400 otherwise).
-          const caller = body.scope ? ownerCaller(identity) : device;
-          deviceMutationLimit(caller.tokenId, (opts.now ?? Date.now)());
-          if (body.scope) {
-            const m = tokens.mintPairingCode({ scope: body.scope, mintedBy: caller.tokenId, ...(body.label ? { label: body.label } : {}) });
-            console.log(`hubd: token ${caller.tokenId} minted a machine pairing code scope=${body.scope} expires ${m.expiresAt}`);
-            return send(res, 200, m);
-          }
-          const out = tokens.mintPairingCode({ kind: "browser", mintedBy: caller.tokenId, ...(body.label ? { label: body.label } : {}) });
-          console.log(`hubd: token ${caller.tokenId} minted a browser pairing code label=${auditLabel(body.label ?? "")} expires ${out.expiresAt}`);
-          return send(res, 200, out);
-        }
-        case "hubIssueToken": {
-          const caller = ownerCaller(identity);
-          const body = parseBody(IssueTokenRequestSchema, await readBody(req));
-          const out = tokens.issue(body.scope, body.label ?? body.scope, caller.tokenId);
-          console.log(`hubd: token ${caller.tokenId} issued ${out.tokenId} scope=${out.scope} label=${auditLabel(body.label ?? body.scope)}`);
-          return send(res, 200, out);
-        }
-        case "hubGateToken": {
-          ownerCaller(identity);
-          return send(res, 200, tokens.issueGate(params.id!));
-        }
         case "hubGetPack": {
           return sendPack(req, res, await packRoutes.get());
         }

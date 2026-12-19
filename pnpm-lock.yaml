@@ -660,6 +660,9 @@ importers:
       '@wolfpack/kb-core':
         specifier: '*'
         version: link:../kb-core
+      '@wolfpack/kb-store':
+        specifier: '*'
+        version: link:../kb-store
       '@wolfpack/protocol':
         specifier: '*'
         version: link:../protocol
@@ -724,6 +727,43 @@ importers:
       typescript:
         specifier: ^5.7.0
         version: 5.9.3
+      vitest:
+        specifier: ^3.0.0
+        version: 3.2.7(@types/debug@4.1.13)(@types/node@22.20.5)(jiti@2.7.0)(lightningcss@1.32.0)(supports-color@10.2.2)(tsx@4.23.15)(yaml@2.9.1)
+
+  packages/kb-store:
+    dependencies:
+      '@wolfpack/client':
+        specifier: '*'
+        version: link:../client
+      '@wolfpack/engine':
+        specifier: '*'
+        version: link:../engine
+      '@wolfpack/kb-core':
+        specifier: '*'
+        version: link:../kb-core
+      '@wolfpack/protocol':
+        specifier: '*'
+        version: link:../protocol
+      '@wolfpack/work':
+        specifier: '*'
+        version: link:../work
+      yaml:
+        specifier: ^2.6.0
+        version: 2.9.1
+      zod:
+        specifier: ^3.24.0
+        version: 3.25.76
+    devDependencies:
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.20.5
+      typescript:
+        specifier: ^5.7.0
+        version: 5.9.3
+      vite-node:
+        specifier: ^3.2.4
+        version: 3.2.4(@types/node@22.20.5)(jiti@2.7.0)(lightningcss@1.32.0)(supports-color@10.2.2)(tsx@4.23.15)(yaml@2.9.1)
       vitest:
         specifier: ^3.0.0
         version: 3.2.7(@types/debug@4.1.13)(@types/node@22.20.5)(jiti@2.7.0)(lightningcss@1.32.0)(supports-color@10.2.2)(tsx@4.23.15)(yaml@2.9.1)

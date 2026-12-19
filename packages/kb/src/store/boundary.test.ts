@@ -112,7 +112,6 @@ describe("store boundary", () => {
       "librarian/state/embed-onnx.ts",
       "librarian/state/flat-fixture.ts",
       "librarian/state/park.ts",
-      "sync/kb-sync.ts",
     ]);
   });
 });

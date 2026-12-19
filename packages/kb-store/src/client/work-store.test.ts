@@ -15,8 +15,8 @@ import {
   runWorkTransaction,
   flushWorkTransaction,
 } from "./work-store.js";
-import { WorkId, WolfId, type WorkItem, type WorkEvent } from "../schema/work.js";
-import { DomainId, Slug, IsoDate } from "../schema/knowledge.js";
+import { WorkId, WolfId, type WorkItem, type WorkEvent } from "@wolfpack/kb-core/work";
+import { DomainId, Slug, IsoDate } from "@wolfpack/kb-core/knowledge";
 import { setWorkLedgerCache } from "./work-store.js";
 import { workLedgerFile } from "../shared/index.js";
 

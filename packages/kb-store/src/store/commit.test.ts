@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { parseFrontmatter } from "@wolfpack/engine";
-import { Entry } from "../schema/knowledge.js";
+import { Entry } from "@wolfpack/kb-core/knowledge";
 import { renderEntry } from "./commit.js";
 
 const legacy = {

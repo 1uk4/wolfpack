@@ -12,8 +12,6 @@
  * - Subscriptions mirror each wolf's `domains`; writing either side keeps the other in step.
  * - "Create wolf" writes only the entry. "Retire wolf" marks it retired and releases its claims through `releaseClaims`.
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { mkdir as mkdirAsync, rename as renameAsync, writeFile as writeFileAsync } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { parse as yamlParse } from "yaml";
 import { legacyKeyProblem, WolfFileSchema } from "@wolfpack/engine";
@@ -30,6 +28,8 @@ import { HubError } from "../../server/errors.js";
 import { applyPatchOps } from "../work/work-writes.js";
 import { hubRoots, packFile } from "../../ports/layout.js";
 import { parsePack, readPack, writePack } from "../../ports/pack-file.js";
+import { createSyncFilePort, type SyncFilePort } from "../../ports/sync-files.js";
+import { createTextFilePort, type TextFilePort } from "../../ports/text-file.js";
 
 export interface RegistrySeed {
   /** A domains.yaml (the `wolfpack workspace` registry). */
@@ -42,6 +42,9 @@ export type Collection = "hosts" | "wolves" | "domains" | "subscriptions";
 
 export interface RegistryOptions {
   dataDir: string;
+  /** Disk access (default: the real ports). */
+  files?: SyncFilePort;
+  textFiles?: TextFilePort;
   seed?: RegistrySeed;
   /** Hand every open item of `wolf` (its assignments and its claims) to `to`, inside the hub work writer queue. Returns the item ids reassigned and the claims released. Throws to abort a retire. */
   handOff: (wolf: string, to: string, by?: string) => Promise<{ reassigned: string[]; released: string[] }>;
@@ -71,14 +74,14 @@ const NEW_DOMAIN_NAME = /^[a-z0-9]{1,32}$/;
  * overwrites an INDEX.md the curator has already rewritten. A registry persist that fails after this leaves an empty folder, which is harmless.
  * An fs failure (permissions, a file in the way) becomes a HubError with the errno code, so the console shows a real reason.
  */
-function makeDomainFolder(kbBase: string, name: string): void {
+function makeDomainFolder(kbBase: string, name: string, files: SyncFilePort): void {
   const root = join(kbBase, "domains", name);
   try {
-    mkdirSync(join(root, "entries"), { recursive: true });
-    writeFileSync(join(root, "INDEX.md"), `# ${name}\n\nNo entries yet.\n`, { flag: "wx" });
+    files.ensureDir(join(root, "entries"));
+    files.writeExclusive(join(root, "INDEX.md"), `# ${name}\n\nNo entries yet.\n`);
   } catch (e) {
     const code = (e as NodeJS.ErrnoException).code;
-    if (code === "EEXIST" && existsSync(join(root, "INDEX.md"))) return;
+    if (code === "EEXIST" && files.exists(join(root, "INDEX.md"))) return;
     throw new HubError("invalid_request", `could not create the domain's KB folder: ${code ?? "unknown error"}`);
   }
 }
@@ -95,12 +98,12 @@ function strip<T extends object>(o: T): T {
 }
 
 /** Build the one-time seed from explicit files. Throws HubError(invalid_request) on unreadable or invalid input. */
-export function buildSeed(seed: RegistrySeed): RegistryFile {
+export function buildSeed(seed: RegistrySeed, files: SyncFilePort = createSyncFilePort()): RegistryFile {
   const reg = empty();
   if (seed.domainsYaml) {
     let doc: { domains?: Record<string, { label?: unknown; description?: unknown; color?: unknown; created?: unknown } | null> };
     try {
-      doc = (yamlParse(readFileSync(seed.domainsYaml, "utf8")) ?? {}) as typeof doc;
+      doc = (yamlParse(files.readBytes(seed.domainsYaml).toString("utf8")) ?? {}) as typeof doc;
     } catch (e) {
       throw bad(`seed domains.yaml unreadable: ${(e as Error).message.split("\n")[0]}`);
     }
@@ -113,7 +116,7 @@ export function buildSeed(seed: RegistrySeed): RegistryFile {
   for (const file of seed.wolfYamls ?? []) {
     let raw: unknown;
     try {
-      raw = yamlParse(readFileSync(file, "utf8"));
+      raw = yamlParse(files.readBytes(file).toString("utf8"));
     } catch (e) {
       throw bad(`seed wolf.yaml unreadable: ${(e as Error).message.split("\n")[0]}`);
     }
@@ -182,13 +185,6 @@ function applyToPack(cur: PackFile | undefined, d: RegistryFile, id: { id: strin
   return strip({ ...base, machines, wolves, workspaces: d.domains.length ? workspaces : undefined }) as PackFile;
 }
 
-function atomicWrite(file: string, text: string): void {
-  mkdirSync(dirname(file), { recursive: true });
-  const tmp = `${file}.tmp`;
-  writeFileSync(tmp, text);
-  renameSync(tmp, file);
-}
-
 export interface Registry {
   /** The one wolf list, derived from the pack (`list("wolves")` returns the same rows). */
   wolvesView(): unknown[];
@@ -234,6 +230,8 @@ export interface Registry {
 }
 
 export function createRegistry(opts: RegistryOptions): Registry {
+  const files = opts.files ?? createSyncFilePort();
+  const textFiles = opts.textFiles ?? createTextFilePort();
   /** Keep the hub's published signing block on every pack write: restore it when dropped, 400 when another key is named. */
   const pinSigning = (p: PackFile): PackFile => {
     let pin: ReturnType<NonNullable<RegistryOptions["signing"]>>;
@@ -258,20 +256,20 @@ export function createRegistry(opts: RegistryOptions): Registry {
   const cwdFile = join(dirname(packFile(opts.dataDir)), "wolf-cwd.json");
   const readCwd = (): Record<string, string> => {
     try {
-      return JSON.parse(readFileSync(cwdFile, "utf8")) as Record<string, string>;
+      return JSON.parse(files.readBytes(cwdFile).toString("utf8")) as Record<string, string>;
     } catch {
       return {};
     }
   };
   const cwdOf = (r: RegistryFile) => Object.fromEntries(r.wolves.filter((w) => w.workspace).map((w) => [w.name, w.workspace as string]));
-  const writeCwd = (c: Record<string, string>) => atomicWrite(cwdFile, JSON.stringify(c, null, 2) + "\n");
+  const writeCwd = (c: Record<string, string>) => files.writeViaTmp(cwdFile, JSON.stringify(c, null, 2) + "\n");
   // Instance rows live in a machine-local sidecar of their own (not in registry.json, not in pack.yaml). `seenAt` is kept in memory
   // and only a real change of the rows is written, so a heartbeat-like repeat report costs no disk write.
   const instancesFile = join(dirname(packFile(opts.dataDir)), "registry-instances.json");
   let instanceRows: RegistryInstance[] = (() => {
     let text: string;
     try {
-      text = readFileSync(instancesFile, "utf8");
+      text = files.readBytes(instancesFile).toString("utf8");
     } catch {
       return [];
     }
@@ -279,7 +277,7 @@ export function createRegistry(opts: RegistryOptions): Registry {
       return RegistryInstancesFileSchema.parse(JSON.parse(text)).instances;
     } catch (e) {
       log(`hubd: ${instancesFile} is unreadable (${(e as Error).message.split("\n")[0]}); moved to .corrupt, instances start empty`);
-      try { renameSync(instancesFile, `${instancesFile}.corrupt`); } catch { /* best effort */ }
+      try { files.rename(instancesFile, `${instancesFile}.corrupt`); } catch { /* best effort */ }
       return [];
     }
   })();
@@ -287,10 +285,8 @@ export function createRegistry(opts: RegistryOptions): Registry {
   const rowsKey = (l: RegistryInstance[]) => JSON.stringify(l.map(({ seenAt, ...r }) => r).sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0)));
   const sameRows = (a: RegistryInstance[], b: RegistryInstance[]) => rowsKey(a) === rowsKey(b);
   const persistInstances = async (rows: RegistryInstance[]) => {
-    await mkdirAsync(dirname(instancesFile), { recursive: true });
-    const tmp = `${instancesFile}.tmp`;
-    await writeFileAsync(tmp, JSON.stringify({ instances: rows }, null, 2) + "\n");
-    await renameAsync(tmp, instancesFile);
+    await textFiles.ensureDir(dirname(instancesFile));
+    await textFiles.writeViaTmp(instancesFile, JSON.stringify({ instances: rows }, null, 2) + "\n");
   };
   /** Serialised: every change of the rows (a report, a prune) queues behind the previous one. */
   const changeInstances = (edit: (rows: RegistryInstance[]) => RegistryInstance[]): Promise<void> => {
@@ -315,9 +311,9 @@ export function createRegistry(opts: RegistryOptions): Registry {
   let cwd: Record<string, string> = {};
   let packError: string | undefined;
   let startup = false;
-  if (existsSync(packFile(opts.dataDir))) {
+  if (files.exists(packFile(opts.dataDir))) {
     try {
-      curPack = parsePack(yamlParse(readFileSync(packFile(opts.dataDir), "utf8")));
+      curPack = parsePack(yamlParse(files.readBytes(packFile(opts.dataDir)).toString("utf8")));
     } catch (e) {
       packError = (e as Error).message.split("\n")[0] ?? "invalid";
       log(`hubd: ERROR ${packFile(opts.dataDir)} is invalid (${packError}). To repair: fix pack.yaml by hand and restart hubd. Until then registry writes are refused and wolves are refused (they are unknown to the hub).`);
@@ -327,7 +323,7 @@ export function createRegistry(opts: RegistryOptions): Registry {
     cwd = readCwd();
     reg = packToRegistry(curPack, cwd);
   } else if (opts.seed && (opts.seed.domainsYaml || opts.seed.wolfYamls?.length)) {
-    reg = buildSeed(opts.seed);
+    reg = buildSeed(opts.seed, files);
     cwd = cwdOf(reg);
     if (!packError) startup = true;
   } else reg = empty();
@@ -342,9 +338,9 @@ export function createRegistry(opts: RegistryOptions): Registry {
         log(`hubd: could not create the KB folder for domain ${shown}: not a valid domain name`);
         continue;
       }
-      if (existsSync(join(startKbBase, "domains", d.name))) continue;
+      if (files.exists(join(startKbBase, "domains", d.name))) continue;
       try {
-        makeDomainFolder(startKbBase, d.name);
+        makeDomainFolder(startKbBase, d.name, files);
       } catch (e) {
         log(`hubd: could not create the KB folder for domain ${shown}: ${(e as Error).message}`);
       }
@@ -601,7 +597,7 @@ export function createRegistry(opts: RegistryOptions): Registry {
           // New domains are stricter than the legacy rule: work ids cannot hold a hyphen in the domain.
           if (!NEW_DOMAIN_NAME.test(dom.name)) throw bad(`invalid domain name "${dom.name}" (lower-case letters and digits only, 1-32 chars)`);
           if (d.domains.some((x) => x.name === dom.name)) throw conflict(`domain ${dom.name} exists`);
-          makeDomainFolder(hubRoots(opts.dataDir).kbBase, dom.name);
+          makeDomainFolder(hubRoots(opts.dataDir).kbBase, dom.name, files);
           d.domains.push({ ...dom, created: dom.created ?? today() });
           return d.domains.at(-1);
         }

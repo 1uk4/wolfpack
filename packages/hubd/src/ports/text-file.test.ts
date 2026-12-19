@@ -66,4 +66,14 @@ describe("text file port", () => {
     expect((await p.stat(join(dir, "f"))).size).toBe(4);
     await expect(p.stat(join(dir, "nope"))).rejects.toThrow(/ENOENT/);
   });
+
+  it("writeViaTmp writes the exact text through <path>.tmp, leaves no tmp, and keeps the tmp when the rename fails", async () => {
+    const p = createTextFilePort();
+    await p.writeViaTmp(join(dir, "f.json"), "{}\n");
+    expect(readFileSync(join(dir, "f.json"), "utf8")).toBe("{}\n");
+    expect(readdirSync(dir)).toEqual(["f.json"]);
+    mkdirSync(join(dir, "d"));
+    await expect(p.writeViaTmp(join(dir, "d"), "x")).rejects.toThrow();
+    expect(readFileSync(join(dir, "d.tmp"), "utf8")).toBe("x");
+  });
 });

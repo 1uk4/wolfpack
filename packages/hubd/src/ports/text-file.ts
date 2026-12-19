@@ -1,5 +1,5 @@
 /** Text file port: the disk reads and writes of hubd's small JSON stores. No parsing, no error policy (work-wolfpack-Xh0dUUm). */
-import { mkdir, readdir, readFile, rename, rm, stat } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { writeFileAtomic } from "@wolfpack/memory";
 
 export interface TextFilePort {
@@ -21,6 +21,8 @@ export interface TextFilePort {
   listIfExists(dir: string): Promise<string[] | undefined>;
   /** mtime and size of a path (links followed). Rejects when it cannot be read. */
   stat(path: string): Promise<{ mtimeMs: number; size: number }>;
+  /** Write `<path>.tmp` with the default mode, then rename over `path`. No mkdir, no cleanup of the tmp on failure. */
+  writeViaTmp(path: string, text: string): Promise<void>;
 }
 
 export function createTextFilePort(): TextFilePort {
@@ -52,6 +54,11 @@ export function createTextFilePort(): TextFilePort {
         if ((e as NodeJS.ErrnoException).code === "ENOENT") return undefined;
         throw e;
       }
+    },
+    async writeViaTmp(path, text) {
+      const tmp = `${path}.tmp`;
+      await writeFile(tmp, text);
+      await rename(tmp, path);
     },
   };
 }

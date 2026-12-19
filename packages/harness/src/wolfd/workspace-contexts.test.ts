@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { HOME_THREAD_WORKSPACE, contextRoots, createContextCache, createWorkspaceNameCache, fileTree, loadContexts, resolveContext, threadWorkspace, watcherBudget, workspaceTreeOf } from "./workspace-contexts.js";
-import type { BranchNode } from "./branches/index.js";
+import type { BranchNode } from "@wolfpack/workspaces";
 
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), "wsctx-"));

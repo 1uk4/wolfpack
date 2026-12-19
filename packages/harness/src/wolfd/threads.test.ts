@@ -160,7 +160,7 @@ describe("listThreads and settled subagents", () => {
   }, 20000);
 
   it("looks up the git workspace for the parent thread only, never for a settled subagent", async () => {
-    const { GitInfo } = await import("./workspace-info.js");
+    const { GitInfo } = await import("@wolfpack/workspaces");
     tw = await wolfWithDoneChild();
     const spy = vi.spyOn(GitInfo.prototype, "workspaceOf");
     try {

@@ -3,11 +3,10 @@ import { open, realpath } from "node:fs/promises";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { isDeniedWorkspacePath } from "@wolfpack/protocol";
 import { HttpError } from "./http-error.js";
-import { isBinaryBuffer } from "./changes/snapshots.js";
-import type { BaseDiff, ChangeSet, ChangeTracker } from "./changes/index.js";
+import { workspace } from "./adapters/workspace.js";
+import type { BaseDiff, ChangeSet, ChangeTracker, BranchIndex, BranchNode } from "./ports/workspace.js";
 import { createWorkspaceListingState, type WorkspaceListingState } from "./workspace-listing.js";
 import { workspaceTreeOf, type WsContext } from "./workspace-contexts.js";
-import type { BranchIndex, BranchNode } from "./branches/index.js";
 
 /** Workspace API read routes (wolfd). Pure over its deps so the server stays a thin switch. */
 export interface WorkspaceApiDeps {
@@ -184,7 +183,7 @@ export async function workspaceFile(deps: WorkspaceApiDeps, root: string | null,
     const truncated = got > cap;
     let data: Buffer = buf.subarray(0, Math.min(got, cap));
     // Binary sniff on the first 8000 bytes only; isBinaryBuffer's size rule must not hide an over-cap text file.
-    if (data.subarray(0, 8000).includes(0) || isBinaryBuffer(data.subarray(0, 8000))) return { path: rel!, size: st.size, binary: true, truncated: false };
+    if (data.subarray(0, 8000).includes(0) || workspace().isBinaryBuffer(data.subarray(0, 8000))) return { path: rel!, size: st.size, binary: true, truncated: false };
     if (truncated) data = trimUtf8Tail(data);
     return { path: rel!, size: st.size, binary: false, truncated, content: data.toString("utf8") };
   } finally {

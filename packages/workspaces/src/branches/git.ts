@@ -1,26 +1,18 @@
-import { execFile, type ChildProcess } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
+import { gitRaw } from "../git.js";
 
 export interface Run { code: number; stdout: Buffer; stderr: string }
 /** Runs git with argv in cwd; `input` goes to stdin. Inject a counting wrapper in tests. */
 export type Exec = (cwd: string, args: string[], input?: string) => Promise<Run>;
-
-const ENV = { ...process.env, GIT_TERMINAL_PROMPT: "0", LC_ALL: "C", GIT_OPTIONAL_LOCKS: "0" };
 
 export const GIT_TIMEOUT_MS = 15_000;
 
 /** A git runner that kills a command after `timeoutMs` (code 124) and can kill whatever is still running (`kill`). */
 export function createExec(timeoutMs = GIT_TIMEOUT_MS): { exec: Exec; kill: () => void } {
   const running = new Set<ChildProcess>();
-  const exec: Exec = (cwd, args, input) => new Promise((resolve) => {
-    const child = execFile("git", ["-c", "core.quotePath=false", ...args], { cwd, encoding: "buffer", maxBuffer: 64 * 1024 * 1024, env: ENV, timeout: timeoutMs, killSignal: "SIGKILL" }, (err, stdout, stderr) => {
-      running.delete(child);
-      const e = err as { code?: unknown; killed?: boolean } | null;
-      const code = !e ? 0 : e.killed ? 124 : typeof e.code === "number" ? e.code : 1;
-      resolve({ code, stdout: stdout ?? Buffer.alloc(0), stderr: stderr ? stderr.toString("utf8") : "" });
-    });
-    running.add(child);
-    child.stdin?.on("error", () => {});
-    child.stdin?.end(input ?? "");
+  const exec: Exec = (cwd, args, input) => gitRaw(cwd, args, {
+    maxBuffer: 64 * 1024 * 1024, timeoutMs, killSignal: "SIGKILL", quotePathOff: true, noOptionalLocks: true, lcAll: true, input: input ?? "",
+    onChild: (child, done) => { running.add(child); void done.then(() => running.delete(child)); },
   });
   return { exec, kill: () => { for (const c of running) c.kill("SIGKILL"); } };
 }

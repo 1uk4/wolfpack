@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { makeTempRepo, type TempRepo } from "@wolfpack/workspaces";
+import { makeTempRepo, type TempRepo } from "../temp-repo.js";
 import { createBranchIndex, type BranchNode, type Exec, type Owner } from "./index.js";
 import { defaultExec } from "./git.js";
 

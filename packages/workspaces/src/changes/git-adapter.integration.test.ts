@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { makeTempRepo, type TempRepo } from "@wolfpack/workspaces";
+import { makeTempRepo, type TempRepo } from "../temp-repo.js";
 import { createChangeTracker } from "./index.js";
 
 let t: TempRepo | undefined;

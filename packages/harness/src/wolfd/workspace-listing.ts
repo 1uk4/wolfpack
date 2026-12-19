@@ -1,9 +1,9 @@
-import { execFile } from "node:child_process";
 import { constants, realpathSync } from "node:fs";
 import { lstat, open, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { isDeniedWorkspacePath } from "@wolfpack/protocol";
 import type { WorkspaceListingResponse } from "@wolfpack/protocol";
+import { workspace } from "./adapters/workspace.js";
 import { HttpError } from "./http-error.js";
 import { registeredRoot, type WorkspaceApiDeps } from "./workspace-api.js";
 
@@ -33,11 +33,9 @@ class Overflow extends Error {}
 function git(cwd: string, args: string[], deadline: number, maxBuffer = 256 * 1024 * 1024): Promise<string> {
   const left = deadline - Date.now();
   if (left <= 0) return Promise.reject(new Error("deadline"));
-  return new Promise((resolve, reject) => {
-    execFile("git", ["-c", "core.quotepath=false", ...args], { cwd, maxBuffer, timeout: left, encoding: "utf8" }, (err, out) => {
-      if (!err) return resolve(out);
-      reject((err as NodeJS.ErrnoException).code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" ? new Overflow("git output over buffer") : new Error("git failed"));
-    });
+  return workspace().gitRaw(cwd, args, { maxBuffer, timeoutMs: left, quotePathOff: true }).then((r) => {
+    if (r.code === 0) return r.stdout.toString("utf8");
+    throw r.overflow ? new Overflow("git output over buffer") : new Error("git failed");
   });
 }
 

@@ -15,8 +15,8 @@
  * Tiers: each thread has a saved model tier (main/smart/fast; composer controls, see threads.ts). A thread's conversation is
  * configured with its tier's model at boot/resume (reconcile) and on a tier change (ThreadConversations.setTier).
  */
+import { workspace } from "./adapters/workspace.js";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
 import { basename, dirname, join } from "node:path";
 import { homedir } from "node:os";
 import { fenceRoot, safeReadRoots } from "@wolfpack/engine/tools/fence.js";
@@ -296,7 +296,8 @@ async function startConfigured(
     const hit = rootCache.get(at);
     if (hit !== undefined) return hit;
     let root = at;
-    try { root = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: at, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim() || at; } catch { /* not a git dir: the path itself */ }
+    // Outside a git checkout no git runs: the path itself is the root.
+    if (workspace().insideGitCheckout(at)) try { root = workspace().gitSync(at, ["rev-parse", "--show-toplevel"]) || at; } catch { /* not a git dir: the path itself */ }
     rootCache.set(at, root);
     return root;
   };

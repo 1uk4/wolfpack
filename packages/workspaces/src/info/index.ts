@@ -3,9 +3,10 @@
  * header popover). Every call is an `execFile git` with a timeout, and answers are cached for a few seconds so a busy
  * header (a refresh per thread-updated / turn end / focus) does not fork git each time.
  */
-import { execFile } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
+import { gitRaw } from "../git.js";
+import { insideGitCheckout } from "../workspace-file.js";
 import type { ThreadGit, ThreadWorkspace, WorkspaceBranch, WorkspaceBranches, WorkspaceStatus } from "@wolfpack/protocol";
 
 const GIT_TIMEOUT_MS = 5000;
@@ -26,12 +27,11 @@ function worktreePaths(porcelain: string): Map<string, string> {
   return out;
 }
 
-function run(cwd: string, args: string[]): Promise<{ code: number; stdout: string }> {
-  return new Promise((done) => {
-    execFile("git", args, { cwd, timeout: GIT_TIMEOUT_MS, encoding: "utf8", maxBuffer: 8 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0" } }, (err, stdout) => {
-      done({ code: err ? (typeof (err as { code?: unknown }).code === "number" ? (err as { code: number }).code : 1) : 0, stdout: stdout ?? "" });
-    });
-  });
+async function run(cwd: string, args: string[]): Promise<{ code: number; stdout: string }> {
+  // Outside a git checkout no git runs: the answer is the one git gives there (exit 128).
+  if (!insideGitCheckout(cwd)) return { code: 128, stdout: "" };
+  const r = await gitRaw(cwd, args, { timeoutMs: GIT_TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024, noOptionalLocks: true });
+  return { code: r.code, stdout: r.stdout.toString("utf8") };
 }
 
 const real = (p: string): string => {

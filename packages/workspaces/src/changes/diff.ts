@@ -1,15 +1,10 @@
-import { execFile } from "node:child_process";
 import { devNull } from "node:os";
+import { gitRaw, type GitRawResult } from "../git.js";
 
-export interface Run { code: number; stdout: Buffer; stderr: string }
+export type Run = GitRawResult;
 
 export function run(cwd: string, args: string[]): Promise<Run> {
-  return new Promise((resolve) => {
-    execFile("git", args, { cwd, encoding: "buffer", maxBuffer: 32 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: "0", LC_ALL: "C" } }, (err, stdout, stderr) => {
-      const code = !err ? 0 : typeof (err as { code?: unknown }).code === "number" ? (err as { code: number }).code : 1;
-      resolve({ code, stdout: stdout ?? Buffer.alloc(0), stderr: stderr ? stderr.toString("utf8") : "" });
-    });
-  });
+  return gitRaw(cwd, args, { maxBuffer: 32 * 1024 * 1024, lcAll: true });
 }
 
 /** Counts for pre-image vs current file. null means absent. `same` when git reports no difference. */

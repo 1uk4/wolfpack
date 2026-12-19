@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { makeTempRepo, type TempRepo } from "@wolfpack/workspaces";
 import type { WorkspaceEvent } from "@wolfpack/protocol";
-import { createBranchIndex } from "./branches/index.js";
+import { createBranchIndex } from "@wolfpack/workspaces";
 import { createWorkspaceApiState } from "./workspace-api.js";
 import { createWorkspaceOps, type WorkspaceOps } from "./workspace-ops.js";
 

@@ -1,7 +1,7 @@
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { makeTempRepo, type TempRepo } from "@wolfpack/workspaces";
+import { makeTempRepo, type TempRepo } from "../temp-repo.js";
 import { createBranchIndex, type Owner } from "../branches/index.js";
 import { applyCleanup, planCleanup } from "./index.js";
 

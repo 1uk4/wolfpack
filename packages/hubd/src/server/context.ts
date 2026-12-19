@@ -1,4 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import type { EventActor } from "@wolfpack/protocol";
+import type { AsyncLocalStorage } from "node:async_hooks";
+import type { createWorkspaceRoutes } from "../workspace-routes.js";
 import type { ActivityBus } from "../activity/bus.js";
 import type { TokenStore } from "../auth.js";
 import type { AuthLimits } from "./auth-limits.js";
@@ -43,6 +46,10 @@ export interface HubCtx {
   readonly packOf: (identity: AuthIdentity) => string;
   /** Open SSE responses per token id, so a revoke can close them (a shared mutable Map, by reference). */
   readonly streams: Map<string, Set<ServerResponse>>;
+  /** The workspace CRUD service (a reference). */
+  readonly workspaceRoutes: ReturnType<typeof createWorkspaceRoutes>;
+  /** The per-request writer-actor holder (an AsyncLocalStorage, by reference; `getStore()` is read per request). */
+  readonly writerActor: AsyncLocalStorage<{ actor?: EventActor }>;
   readonly bodyTimeoutMs: number | undefined;
   /** Getters: assigned during startup, read per request. */
   readonly health: HubHealth | undefined;

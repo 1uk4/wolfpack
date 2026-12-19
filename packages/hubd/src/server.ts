@@ -48,6 +48,7 @@ import type { HubCtx } from "./server/context.js";
 import { createAuthLimits } from "./server/auth-limits.js";
 import { createAuthRoutes } from "./server/routes/auth.js";
 import { createHubEventsRoutes } from "./server/routes/events.js";
+import { createHubWorkspacesRoutes } from "./server/routes/workspaces.js";
 import { createHubPackRoutes } from "./server/routes/pack.js";
 import { createGates } from "./server/gates.js";
 import { LEGACY_REFUSED, TOKEN_ACTOR, TOKEN_INFO, assertedActor, readActor, writeActor } from "./server/actor.js";
@@ -93,8 +94,7 @@ import { createPendingPromotes, type PendingPromotes } from "./pending-promotes.
 import { GraduationConfirmBodySchema, GraduationPreviewBodySchema, type GraduationResult } from "@wolfpack/protocol";
 import { fileStaleWrite, type ConflictCtx } from "./work-conflict.js";
 import { gateAssignee, gateRole } from "./work-write-gate.js";
-import { deleteDoc, getDoc, listDocRevisions, listDocs, putDoc } from "./workspace-docs.js";
-import { WorkspaceDocDeleteQuerySchema, WorkspaceDocPutBodySchema, WorkspaceCreateBodySchema, WorkspaceUpdateBodySchema, parseTokenScope, type ParsedTokenScope } from "@wolfpack/protocol";
+import { parseTokenScope, type ParsedTokenScope } from "@wolfpack/protocol";
 import { EventEmitter } from "node:events";
 import { createEventBus } from "./events.js";
 import { createPresenceEvents } from "./presence-events.js";
@@ -1045,7 +1045,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     }
     const ctx: HubCtx = {
       dataDir: opts.dataDir, tokens, gates, authLimits, consoleUrl, readBody, now: () => (opts.now ?? Date.now)(),
-      packRoutes, fireRevoked, activityBus, packOf, streams, readableDomains, presenceStore, machineKeys, bus, bodyTimeoutMs: opts.bodyTimeoutMs,
+      packRoutes, workspaceRoutes, writerActor, fireRevoked, activityBus, packOf, streams, readableDomains, presenceStore, machineKeys, bus, bodyTimeoutMs: opts.bodyTimeoutMs,
       get health() { return health; },
       get registry() { return registry; },
       get link() { return link; },
@@ -1055,6 +1055,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     router.register(createAuthRoutes());
     router.register(createHubPackRoutes());
     router.register(createHubEventsRoutes());
+    router.register(createHubWorkspacesRoutes());
     router.fallback(legacySwitch);
 
     async function dispatch(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -1468,54 +1469,6 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const mb = q.get("maxBytes");
           if (mb !== null && !/^[1-9]\d{0,12}$/.test(mb)) throw new HubError("invalid_request", "maxBytes must be a positive integer");
           return send(res, 200, revisions.changesSince(params.domain, sinceRaw === null ? 0 : Number(sinceRaw), q.get("epoch") ?? undefined, mb === null ? undefined : Math.min(Number(mb), KB_COMMIT_BODY_LIMIT)));
-        }
-        case "hubListWorkspaces":
-          return send(res, 200, await workspaceRoutes.list());
-        case "hubGetWorkspace":
-          return send(res, 200, await workspaceRoutes.get(params.id!));
-        case "hubCreateWorkspace": {
-          ownerCaller(identity);
-          return send(res, 201, await workspaceRoutes.create(parseBody(WorkspaceCreateBodySchema, await readBody(req))));
-        }
-        case "hubPatchWorkspace": {
-          ownerCaller(identity);
-          return send(res, 200, await workspaceRoutes.update(params.id!, parseBody(WorkspaceUpdateBodySchema, await readBody(req)).settings));
-        }
-        case "hubDeleteWorkspace": {
-          ownerCaller(identity);
-          return send(res, 200, await workspaceRoutes.remove(params.id!));
-        }
-        case "hubPutWorkspaceShape": {
-          ownerCaller(identity);
-          return send(res, 200, await workspaceRoutes.pushShape(params.id!, await readBody(req)));
-        }
-        case "hubGetWorkspaceInstructions":
-          await workspaceRoutes.get(params.id!); // 404 for an unknown workspace
-          return send(res, 200, await listDocs(opts.dataDir, params.id!, url.searchParams.get("text") === "1"));
-        case "hubGetWorkspaceDoc": {
-          await workspaceRoutes.get(params.id!);
-          const doc = await getDoc(opts.dataDir, params.id!, params.name!);
-          if (!doc) throw new HubError("not_found", `no document "${params.name}"`);
-          return send(res, 200, doc);
-        }
-        case "hubListWorkspaceDocRevisions": {
-          await workspaceRoutes.get(params.id!);
-          return send(res, 200, { items: await listDocRevisions(opts.dataDir, params.id!, params.name!) });
-        }
-        case "hubPutWorkspaceDoc":
-        case "hubDeleteWorkspaceDoc": {
-          const caller = ownerCaller(identity);
-          await workspaceRoutes.get(params.id!);
-          const by = writerActor.getStore()?.actor?.id ?? caller.tokenId;
-          const doc =
-            m.name === "hubPutWorkspaceDoc"
-              ? await (async () => {
-                  const b = parseBody(WorkspaceDocPutBodySchema, await readBody(req));
-                  return putDoc(opts.dataDir, params.id!, params.name!, b.text, b.basedOnRevision, by);
-                })()
-              : await deleteDoc(opts.dataDir, params.id!, params.name!, parseBody(WorkspaceDocDeleteQuerySchema, Object.fromEntries(url.searchParams)).basedOnRevision, by);
-          bus.emitV1("workspace.instructions-changed", { workspace: params.id!, name: doc.name, revision: doc.revision, deleted: doc.deleted }, writerActor.getStore()?.actor ?? { kind: "system", id: "hub" }, params.id!);
-          return send(res, 200, { revision: doc.revision });
         }
         case "hubModels": {
           const q = parseBody(ModelCatalogQuerySchema, Object.fromEntries(url.searchParams));

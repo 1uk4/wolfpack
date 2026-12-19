@@ -16,6 +16,7 @@ import { HUB_ROUTE_NAMES } from "./route-names.js";
 import { createHubServer, type HubServer } from "./server.js";
 import { AUTH_ROUTE_NAMES } from "./server/routes/auth.js";
 import { EVENTS_ROUTE_NAMES } from "./server/routes/events.js";
+import { WORKSPACES_ROUTE_NAMES } from "./server/routes/workspaces.js";
 import { PACK_ROUTE_NAMES } from "./server/routes/pack.js";
 import { seedFixture } from "./testing/fixture.js";
 import { OP, seedTokens, workerHeaders } from "./testing/tokens.js";
@@ -38,7 +39,7 @@ describe("route table (static)", () => {
     expect(hubNames.length + relayNames.length).toBe(MATCHED.length);
     expect(hubNames.filter((n) => relayNames.includes(n))).toEqual([]);
     // Handled = a `case` left in server.ts, or registered in the router (the route tables are read, not scanned).
-    const registered: string[] = [...AUTH_ROUTE_NAMES, ...PACK_ROUTE_NAMES, ...EVENTS_ROUTE_NAMES];
+    const registered: string[] = [...AUTH_ROUTE_NAMES, ...PACK_ROUTE_NAMES, ...EVENTS_ROUTE_NAMES, ...WORKSPACES_ROUTE_NAMES];
     const caseNames = new Set([...readFileSync(SERVER_SRC, "utf8").matchAll(/case "([A-Za-z0-9]+)":/g)].map((m) => m[1]!));
     expect(registered.filter((n) => caseNames.has(n))).toEqual([]); // a name is in the router or in the switch, never both
     const cases = new Set([...caseNames, ...registered]);

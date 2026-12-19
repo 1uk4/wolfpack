@@ -293,7 +293,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   // Live pack map. One pack per hub today: `packOf` is the single place that maps a caller to its pack (multi-pack = change it here).
   const packId = opts.packId || "default"; // empty counts as unset: an empty `iss` fails the claims schema and would 500 every signed pairing
   const packOf = (_identity: AuthIdentity): string => packId;
-  const { activityBus, presence, activityStats, activityStore, activityHistory, derive, bus, workRev, recorded, threadActivity } = wireActivity(opts, { roots, packId, writer, domainCache, writerActor, registry: () => registry });
+  const { activityBus, actorPresence, activityStats, activityStore, activityHistory, derive, bus, workRev, recorded, threadActivity } = wireActivity(opts, { roots, packId, writer, domainCache, writerActor, registry: () => registry });
   let registry: ReturnType<typeof createRegistry>;
   let wolfActorLate: ((actor: Actor, named?: string) => Actor) | undefined; // set once the request handler (and its wolfActorFor) exists
   const { readBody, writeWork, workIdempotency, keyedWrite, workObservations, knownWolfOrThrow, approvals, sweepOrphanRequests, itemDomain, mismatchAnswer, filingFor, fileConflictCard } = wireWork(opts, { roots, writer, domainCache, derive, bus, registry: () => registry, wolfActor: () => wolfActorLate });
@@ -345,13 +345,13 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     kbManage = createKbManage({ dataDir: opts.dataDir, roots, commit: (a, r) => kbWriter!.commit(a, r) });
     // Startup scan after KB recovery, before listening: records edits made while the hub was down (and the first-ever baseline).
     await kbWriter.exclusive(() => revisions.init());
-    const auth = wireAuth(opts, { packId, presence, packSummary: () => packSummary });
+    const auth = wireAuth(opts, { packId, presence: actorPresence, packSummary: () => packSummary });
     const { authLimits, tokens, streams, revokeListeners, fireRevoked, authenticate } = auth;
     stopWatcher = auth.stopWatcher;
     tokensFlush = auth.tokensFlush;
     authenticateFn = authenticate;
     onRevokeFn = auth.onRevoke;
-    const wiredPack = await wirePack(opts, { packId, registry, tokens, authenticate, fireRevoked, kbSettings, machineKeys, presenceStore, presence, activityStats, activityStore, activityBus, bus, threadActivity, recorded, domainsOf, roleRefusal, inboxRoot, receiptsRoot, relay: () => relay, onLink: (l) => { linkRef = l; }, onPackSummary: (p) => { packSummary = p; } });
+    const wiredPack = await wirePack(opts, { packId, registry, tokens, authenticate, fireRevoked, kbSettings, machineKeys, presenceStore, actorPresence, activityStats, activityStore, activityBus, bus, threadActivity, recorded, domainsOf, roleRefusal, inboxRoot, receiptsRoot, relay: () => relay, onLink: (l) => { linkRef = l; }, onPackSummary: (p) => { packSummary = p; } });
     const { hostOf } = wiredPack;
     kbUsageRef = wiredPack.kbUsage;
     activityIngestFn = wiredPack.activityIngest.ingest;
@@ -372,7 +372,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       roots, keyedWrite, writeWork, filingFor, mismatchAnswer, knownWolfOrThrow, sweepOrphanRequests, itemDomain, approvals, workObservations, flushObservations, requireKbDomain, readableKbDomains, requireKnowledge, workRev,
       graduationJobs, announceGraduated, announceRequestDecided, decideRequestOnce,
       packRoutes, workspaceRoutes, writerActor, fireRevoked, activityBus, packOf, streams, readableDomains, presenceStore, machineKeys, bus, bodyTimeoutMs: opts.bodyTimeoutMs,
-      kbSettings, opts, inboxRoot, kbMatchCache, revisions, domainsOf, roleRefusal, graphPositions, usage, activityHistory, activityStore, presence, activityStats, host, needsYou, prefs, stt, receiptsRoot, updateManifests, releaseNotes, liveState, hostOf,
+      kbSettings, opts, inboxRoot, kbMatchCache, revisions, domainsOf, roleRefusal, graphPositions, usage, activityHistory, activityStore, actorPresence, activityStats, host, needsYou, prefs, stt, receiptsRoot, updateManifests, releaseNotes, liveState, hostOf,
       get health() { return health; },
       get registry() { return registry; },
       get link() { return link; },

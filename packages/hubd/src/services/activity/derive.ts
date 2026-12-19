@@ -12,7 +12,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { sanitizeActivityTitle, type ActivityActor, type ActivityDetail, type ActivityEvent, type ActivityRecord, type ActivityVerb } from "@wolfpack/protocol";
 import type { ActivityBus } from "./bus.js";
-import type { PresenceStore } from "./presence.js";
+import type { ActorPresence } from "./actor-presence.js";
 import type { ActivityStatsStore } from "./stats.js";
 import { eventToRecord, type ActivityStore } from "./store.js";
 
@@ -48,7 +48,7 @@ const one = (v: string | string[] | undefined): string | undefined => {
 
 export interface ActivityDeriverOptions {
   bus: ActivityBus;
-  presence: PresenceStore;
+  presence: ActorPresence;
   pack: string;
   now?: () => number;
   domainOf?: (workId: string) => string | undefined;

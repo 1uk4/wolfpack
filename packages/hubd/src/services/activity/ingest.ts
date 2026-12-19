@@ -5,7 +5,7 @@
 import { isPersistedActivityVerb, parseActivityBatch, parseActivityEvent, type ActivityEvent, type ActivityIngestResponse, type ActivityRecord } from "@wolfpack/protocol";
 import { HubError } from "../../server/errors.js";
 import type { ActivityBus } from "./bus.js";
-import type { PresenceStore } from "./presence.js";
+import type { ActorPresence } from "./actor-presence.js";
 import type { ActivityStatsStore } from "./stats.js";
 import { eventToRecord, type ActivityStore } from "./store.js";
 
@@ -24,7 +24,7 @@ export interface Publisher {
 
 export interface IngestOptions {
   bus: ActivityBus;
-  presence: PresenceStore;
+  presence: ActorPresence;
   /** Optional per-wolf counters. */
   stats?: ActivityStatsStore;
   /** Where persisted verbs are appended BEFORE they are published (write, then fan out). Unset: nothing is persisted. */

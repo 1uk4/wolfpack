@@ -8,7 +8,7 @@ import type { ActivityEvent } from "@wolfpack/protocol";
 import { parseWorkEvent } from "@wolfpack/kb/client";
 import { createMemoryBus, type ActivityBus } from "./bus.js";
 import { createActivityDeriver } from "./derive.js";
-import { createPresenceStore } from "./presence.js";
+import { createActorPresence } from "./actor-presence.js";
 import { createHubServer, type HubServer } from "../../server.js";
 import { OP, seedTokens, workerTokenFor } from "../../testing/tokens.js";
 import { packSeeder } from "../../testing/pack-seed.js";
@@ -54,7 +54,7 @@ describe("derive actor trust", () => {
     const bus = createMemoryBus();
     const seen: ActivityEvent[] = [];
     bus.subscribe("p", (e) => seen.push(e));
-    return { seen, d: createActivityDeriver({ bus, presence: createPresenceStore(), pack: "p" }) };
+    return { seen, d: createActivityDeriver({ bus, presence: createActorPresence(), pack: "p" }) };
   };
 
   it("a kb-write is attributed to the token's wolf, not to the X-Wolf header", async () => {
@@ -92,7 +92,7 @@ describe("derive fan-out queue", () => {
     const bus = createMemoryBus();
     const seen: ActivityEvent[] = [];
     bus.subscribe("p", (e) => seen.push(e));
-    return { seen, d: createActivityDeriver({ bus, presence: createPresenceStore(), pack: "p" }) };
+    return { seen, d: createActivityDeriver({ bus, presence: createActorPresence(), pack: "p" }) };
   };
   const drain = () => new Promise((r) => setTimeout(r, 30));
 
@@ -120,7 +120,7 @@ describe("derive fan-out queue", () => {
     const bus = createMemoryBus();
     const seen: ActivityEvent[] = [];
     bus.subscribe("p", (e) => seen.push(e));
-    const d = createActivityDeriver({ bus, presence: createPresenceStore(), pack: "p", now: () => t });
+    const d = createActivityDeriver({ bus, presence: createActorPresence(), pack: "p", now: () => t });
     d.onSweep({ type: "sweep_progress", from: "w", denTopicId: "tp1", startedAt: 4000 });
     d.onSweep({ type: "sweep_progress", from: "w", denTopicId: "tp1", startedAt: 4000 }); // route known: same item
     t = 6500;
@@ -136,7 +136,7 @@ describe("derive fan-out queue", () => {
     const bus = createMemoryBus();
     const seen: ActivityEvent[] = [];
     bus.subscribe("p", (e) => seen.push(e));
-    const d = createActivityDeriver({ bus, presence: createPresenceStore(), pack: "p" });
+    const d = createActivityDeriver({ bus, presence: createActorPresence(), pack: "p" });
     d.onGraduation({ workId: "work-wp-abc", domain: "wp", wolf: "w", denTopicIds: ["g1", "g2"] });
     await drain();
     expect(seen.map((e) => [e.verb, e.actor.kind, e.detail])).toEqual([
@@ -150,7 +150,7 @@ describe("derive fan-out queue", () => {
     const bus = createMemoryBus();
     const seen: ActivityEvent[] = [];
     bus.subscribe("p", (e) => seen.push(e));
-    const d = createActivityDeriver({ bus, presence: createPresenceStore(), pack: "p", now: () => t, queueMax: 10_000 });
+    const d = createActivityDeriver({ bus, presence: createActorPresence(), pack: "p", now: () => t, queueMax: 10_000 });
     for (let i = 0; i < 201; i++) d.onSweep({ type: "sweep_progress", from: "w", denTopicId: `t${i}`, startedAt: 1000 });
     t = 4000;
     d.onSweep({ type: "sweep_item", from: "w", denTopicId: "t0", outcome: "create" }); // evicted: no elapsed time
@@ -169,7 +169,7 @@ describe("derive fan-out queue", () => {
     let during = 0;
     const marks: number[] = [];
     bus.subscribe("p", () => { during++; });
-    const d2 = createActivityDeriver({ bus, presence: createPresenceStore(), pack: "p" });
+    const d2 = createActivityDeriver({ bus, presence: createActorPresence(), pack: "p" });
     for (let i = 0; i < 6; i++) d2.run({}, () => d2.onLedger({ actor: { id: "owner", kind: "operator" }, events: ledger(20) }));
     setImmediate(() => marks.push(during));
     await drain();

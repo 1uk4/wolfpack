@@ -5,7 +5,7 @@
  */
 import { ACTIVITY_VERSION, type ActivityEvent, type PresenceEntry, type PresenceSnapshot } from "@wolfpack/protocol";
 
-export const PRESENCE_MAX_ENTRIES = 5000;
+export const ACTOR_PRESENCE_MAX_ENTRIES = 5000;
 const SWEEP_MS = 5000;
 
 /** State-bearing verbs each own a slot per actor (a later verb of the same slot replaces it); transient verbs share one slot. */
@@ -25,9 +25,9 @@ const keyOf = (e: ActivityEvent): string => {
   return [e.pack, a.kind, a.wolf ?? "", a.threadId ?? "", a.subagent ?? "", SLOT[e.verb] ?? "transient"].join("\u0000");
 };
 
-export function createPresenceStore(opts: { now?: () => number; maxEntries?: number; sweepMs?: number } = {}) {
+export function createActorPresence(opts: { now?: () => number; maxEntries?: number; sweepMs?: number } = {}) {
   const now = opts.now ?? Date.now;
-  const max = opts.maxEntries ?? PRESENCE_MAX_ENTRIES;
+  const max = opts.maxEntries ?? ACTOR_PRESENCE_MAX_ENTRIES;
   const map = new Map<string, PresenceEntry>(); // insertion order = oldest first
   const sweep = () => {
     const t = now();
@@ -61,4 +61,4 @@ export function createPresenceStore(opts: { now?: () => number; maxEntries?: num
     },
   };
 }
-export type PresenceStore = ReturnType<typeof createPresenceStore>;
+export type ActorPresence = ReturnType<typeof createActorPresence>;

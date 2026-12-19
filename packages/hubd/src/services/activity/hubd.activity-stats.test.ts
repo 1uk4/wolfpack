@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createMemoryBus } from "./bus.js";
 import { createActivityDeriver } from "./derive.js";
-import { createPresenceStore } from "./presence.js";
+import { createActorPresence } from "./actor-presence.js";
 import { createActivityStats } from "./stats.js";
 import { createHubServer, type HubOptions, type HubServer } from "../../server.js";
 import { seedFixture } from "../../testing/fixture.js";
@@ -68,7 +68,7 @@ describe("activity stats", () => {
 
   it("derive counts published events and queue drops per actor, and caps its queue", async () => {
     const st = createActivityStats();
-    const d = createActivityDeriver({ bus: createMemoryBus(), presence: createPresenceStore(), pack: "p", stats: st, queueMax: 5 });
+    const d = createActivityDeriver({ bus: createMemoryBus(), presence: createActorPresence(), pack: "p", stats: st, queueMax: 5 });
     const events = Array.from({ length: 12 }, (_, i) => ({ type: "work.staged", id: `work-personal-Ab${i}aaaa`, to: "shipped" }));
     d.run({}, () => d.onLedger({ actor: { id: "owner", kind: "operator" }, events }));
     await new Promise((r) => setTimeout(r, 30));

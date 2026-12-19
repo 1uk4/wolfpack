@@ -37,7 +37,7 @@ import type { createActivityIngest } from "../services/activity/ingest.js";
 import type { createUsageStore } from "../services/usage/usage.js";
 import type { createActivityHistory } from "../services/activity/history.js";
 import type { createActivityStore } from "../services/activity/store.js";
-import type { createPresenceStore } from "../services/activity/presence.js";
+import type { createActorPresence } from "../services/activity/actor-presence.js";
 import type { createNeedsYou } from "../services/activity/needs-you.js";
 import type { createPrefsStore } from "../services/settings/prefs.js";
 import type { createStt } from "../adapters/stt.js";
@@ -125,7 +125,7 @@ export interface HubCtx {
   readonly usage: ReturnType<typeof createUsageStore>;
   readonly activityHistory: ReturnType<typeof createActivityHistory>;
   readonly activityStore: ReturnType<typeof createActivityStore>;
-  readonly presence: ReturnType<typeof createPresenceStore>;
+  readonly actorPresence: ReturnType<typeof createActorPresence>;
   readonly activityStats: ReturnType<typeof createActivityStats>;
   readonly host: string;
   readonly needsYou: ReturnType<typeof createNeedsYou>;

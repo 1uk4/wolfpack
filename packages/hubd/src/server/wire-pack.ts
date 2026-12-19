@@ -17,7 +17,7 @@ import type { Presence } from "../services/presence/presence.js";
 import type { Relay } from "../services/relay/index.js";
 import type { createEventBus } from "../services/events/events.js";
 import type { ActivityBus } from "../services/activity/bus.js";
-import type { createPresenceStore } from "../services/activity/presence.js";
+import type { createActorPresence } from "../services/activity/actor-presence.js";
 import type { createActivityStats } from "../services/activity/stats.js";
 import type { createActivityStore } from "../services/activity/store.js";
 import type { IncomingMessage } from "node:http";
@@ -33,7 +33,7 @@ export interface WirePackDeps {
   kbSettings: ReturnType<typeof createKbSettingsStore>;
   machineKeys: MachineKeys;
   presenceStore: Presence;
-  presence: ReturnType<typeof createPresenceStore>;
+  actorPresence: ReturnType<typeof createActorPresence>;
   activityStats: ReturnType<typeof createActivityStats>;
   activityStore: ReturnType<typeof createActivityStore>;
   activityBus: ActivityBus;
@@ -52,7 +52,7 @@ export interface WirePackDeps {
 }
 
 export async function wirePack(opts: HubOptions, d: WirePackDeps) {
-  const { packId, registry, tokens, authenticate, fireRevoked, kbSettings, machineKeys, presenceStore, presence, activityStats, activityStore, activityBus, bus, threadActivity, recorded, domainsOf, roleRefusal, inboxRoot, receiptsRoot } = d;
+  const { packId, registry, tokens, authenticate, fireRevoked, kbSettings, machineKeys, presenceStore, actorPresence, activityStats, activityStore, activityBus, bus, threadActivity, recorded, domainsOf, roleRefusal, inboxRoot, receiptsRoot } = d;
   const hostOf = (wolf: string): string | undefined => {
     try {
       const w = registry.get("wolves", wolf) as { host?: string; status?: string };
@@ -66,7 +66,7 @@ export async function wirePack(opts: HubOptions, d: WirePackDeps) {
     onEvent: (ev) => { threadActivity(ev); kbUsage.record(ev); },
     onKbSearch: (ev) => kbUsage.record(ev),
     bus: activityBus,
-    presence,
+    presence: actorPresence,
     stats: activityStats,
     store: activityStore,
     onRecorded: recorded,

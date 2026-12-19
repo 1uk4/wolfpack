@@ -70,12 +70,12 @@ export function createHubActivityRoutes(): Record<Name, Handler> {
           return send(res, 200, { ...activityStats.snapshot(packOf(identity!), (opts.now ?? Date.now)()), ledgerBytes: activityStore.sizeBytes() });
     },
     hubActivityPresence: async (ctx, { res, identity }) => {
-      const { opts, presence, packOf } = ctx;
+      const { opts, actorPresence, packOf } = ctx;
       const { deviceCaller } = ctx.gates;
           deviceCaller(identity); // device or owner tokens only (403 for a worker token)
           let snap;
           try {
-            snap = presence.snapshot(packOf(identity!));
+            snap = actorPresence.snapshot(packOf(identity!));
           } catch (e) {
             console.error("hubd: presence snapshot failed:", (e as Error).message);
             snap = { v: 1, pack: packOf(identity!), at: (opts.now ?? Date.now)(), wolves: [], threads: [], subagents: [], owner: [] };

@@ -4,7 +4,7 @@ import type { EventActor } from "@wolfpack/protocol";
 import { loadWorkState } from "@wolfpack/kb/client";
 import type { KbRoots } from "@wolfpack/kb/shared";
 import { createMemoryBus, guardBus } from "../services/activity/bus.js";
-import { createPresenceStore } from "../services/activity/presence.js";
+import { createActorPresence } from "../services/activity/actor-presence.js";
 import { createActivityStats } from "../services/activity/stats.js";
 import { createActivityStore } from "../services/activity/store.js";
 import { createActivityHistory } from "../services/activity/history.js";
@@ -28,7 +28,7 @@ export interface WireActivityDeps {
 export function wireActivity(opts: HubOptions, d: WireActivityDeps) {
   const { roots, packId, writer, domainCache, writerActor } = d;
   const activityBus = guardBus(opts.activityBus ?? createMemoryBus()); // every user of the bus (ingest, SSE attach) goes through the guard
-  const presence = createPresenceStore({ now: opts.now });
+  const actorPresence = createActorPresence({ now: opts.now });
   const activityStats = createActivityStats();
   const activityStore = createActivityStore({ dataDir: opts.dataDir, now: opts.now, recentMax: opts.activityRecentIds, tailRows: opts.activityTailRows });
   // A KB domain IS its workspace (pack.yaml `workspaces` keys are the declared domains, so domain id == workspace id): the workspace of a domain is itself when the pack still lists it.
@@ -64,7 +64,7 @@ export function wireActivity(opts: HubOptions, d: WireActivityDeps) {
     else return;
     bus.emitV1("thread.changed", { wolf, threadId: tid, kind: "status" }, { kind: "system", id: "hub" });
   };
-  const derive = createActivityDeriver({ bus: activityBus, presence, pack: packId, now: opts.now, domainOf: (id) => domainCache.get(id), stats: activityStats, store: activityStore, onRecorded: recorded });
+  const derive = createActivityDeriver({ bus: activityBus, presence: actorPresence, pack: packId, now: opts.now, domainOf: (id) => domainCache.get(id), stats: activityStats, store: activityStore, onRecorded: recorded });
   const bus = createEventBus({
     bufferSize: opts.eventBufferSize,
     graphCoalesceMs: opts.graphEventCoalesceMs,
@@ -120,5 +120,5 @@ export function wireActivity(opts: HubOptions, d: WireActivityDeps) {
   });
   writer.onAppended((b) => derive.onLedger(b)); // activity events: after the write landed, never throws
   writer.onAppendFailed(() => bus.broadcastResync());
-  return { activityBus, presence, activityStats, activityStore, activityHistory, derive, bus, workRev, recorded, threadActivity };
+  return { activityBus, actorPresence, activityStats, activityStore, activityHistory, derive, bus, workRev, recorded, threadActivity };
 }

@@ -19,11 +19,6 @@ import type { AddressInfo } from "node:net";
 import {
   ATTACHMENT_MAX_BYTES,
   ATTACHMENT_NAME_HEADER,
-  AnswerCardBodySchema,
-  SaveCardPageBodySchema,
-  SubmitCardBodySchema,
-  CardNoteBodySchema,
-  BindCardTextBodySchema,
   PutThreadFocusBodySchema,
   ThreadModelSchema,
   CreateThreadBodySchema,
@@ -59,6 +54,7 @@ import {
 import { matchWolfdRoute } from "./route-names.js";
 import { Router, checkProtocolVersion, readJson, sendJson } from "./router.js";
 import type { WolfdContext } from "./wolfd-context.js";
+import { cardsRoutes } from "./routes/cards.js";
 import { settingsRoutes } from "./routes/settings.js";
 import { wolvesRoutes } from "./routes/wolves.js";
 import {
@@ -472,9 +468,13 @@ export class WolfServer {
       settingsStore: () => (opts.configFile ? (this.settingsStore ??= new WolfSettingsStore(opts.configFile, opts.env, opts.wolfHome)) : undefined),
       subagentCaps: () => this.subagents?.caps(),
       wolfSummary: () => this.wolfSummary(),
+      pendingCards: () => [...this.threads.values()].flatMap((t) => t.cards.pendingAll()),
+      checkThread: (id) => this.checkThread(id),
+      assertOpen: (t) => this.assertOpen(t),
+      answerClassifierCard: (t, callId, answers, tool) => this.answerClassifierCard(t, callId, answers, tool),
     };
     const router = new Router({
-      defs: [...settingsRoutes(), ...wolvesRoutes()],
+      defs: [...settingsRoutes(), ...wolvesRoutes(), ...cardsRoutes()],
       svc: routerSvc,
       checkWolf: (name) => this.checkWolf(name),
       health: () => ({ ...baseHealth("wolfd", (this.lag ??= createLagMonitor()), WOLFD_VERSION), wolf: this.name, postStartRejections: postStartRejectionCount(), ...(this.activityTap ? { threads: this.presenceThreads(this.activityTap) } : {}) }),
@@ -1407,58 +1407,6 @@ export class WolfServer {
           const listed = all ? visible : visible.filter((s) => !settledChild(s));
           return this.json(res, 200, { items: await Promise.all(listed.map((s) => (settledChild(s) ? s : this.withWorkspace(s)))), next: null });
         }
-      case "listCards":
-        this.checkWolf(params.name);
-        return this.json(res, 200, { cards: [...this.threads.values()].flatMap((t) => t.cards.pendingAll()) });
-      case "answerCard": {
-        const t = this.checkThread(params.id);
-        await this.assertOpen(t);
-        const body = AnswerCardBodySchema.safeParse(await readJson(req));
-        if (!body.success) throw new HttpError("invalid_request", "body must be {answers: {<fieldId>: {value, other?}}, tool?}");
-        if (t.isClassifierCard(params.callId)) return this.json(res, 200, await this.answerClassifierCard(t, params.callId, body.data.answers, body.data.tool));
-        return this.json(res, 200, await t.answerCard(params.callId, body.data.answers, body.data.tool));
-      }
-      case "getCard": {
-        const card = this.checkThread(params.id).cards.get(params.callId);
-        if (!card) throw new HttpError("not_found", `no pending card ${params.callId.slice(0, 64)}`);
-        return this.json(res, 200, card);
-      }
-      case "saveCardPage": {
-        const t = this.checkThread(params.id);
-        await this.assertOpen(t);
-        const body = SaveCardPageBodySchema.safeParse(await readJson(req));
-        if (!body.success) throw new HttpError("invalid_request", "body must be {answers, goto?, stepsKey?}");
-        t.saveCardPage(params.callId, Number(params.page), body.data);
-        return this.json(res, 200, { accepted: true });
-      }
-      case "putCardNote": {
-        const t = this.checkThread(params.id);
-        await this.assertOpen(t);
-        const body = CardNoteBodySchema.safeParse(await readJson(req));
-        if (!body.success) throw new HttpError("invalid_request", "body must be {text?, attachments?: string[]}");
-        t.putCardNote(params.callId, body.data);
-        return this.json(res, 200, { accepted: true });
-      }
-      case "submitCard": {
-        const t = this.checkThread(params.id);
-        await this.assertOpen(t);
-        const body = SubmitCardBodySchema.safeParse(await readJson(req));
-        if (!body.success) throw new HttpError("invalid_request", "body must be {answers?, note?: {text?, attachments?}, stepsKey?, tool?}");
-        return this.json(res, 200, await t.submitCard(params.callId, body.data));
-      }
-      case "bindCardText": {
-        const t = this.checkThread(params.id);
-        await this.assertOpen(t);
-        const body = BindCardTextBodySchema.safeParse(await readJson(req));
-        if (!body.success) throw new HttpError("invalid_request", "body must be {text?, attachments?: string[]} with at least one non-blank");
-        t.bindCardText(params.callId, params.qid, body.data.text ?? "", body.data.attachments, body.data.others ? { picked: body.data.picked ?? [], others: body.data.others } : undefined, body.data.stepsKey);
-        return this.json(res, 200, { accepted: true });
-      }
-      case "skipCard": {
-        const t = this.checkThread(params.id);
-        if (t.isClassifierCard(params.callId)) return this.json(res, 200, await this.answerClassifierCard(t, params.callId, undefined));
-        return this.json(res, 200, await t.skipCard(params.callId));
-      }
       case "createThread": {
         // The v1 body names the wolf; the `wolf` query is the older form.
         const raw = await readJson(req);
@@ -2174,6 +2122,14 @@ export class WolfServer {
       case "putPrompt":
       case "resetPrompt":
       case "listWolves":
+      case "listCards":
+      case "answerCard":
+      case "getCard":
+      case "saveCardPage":
+      case "putCardNote":
+      case "submitCard":
+      case "bindCardText":
+      case "skipCard":
         throw new Error(`${m.name} is served by the router`); // migrated: a RouteDef answers it before this switch
       default: {
         const unserved: never = m.name; // every WOLFD_ROUTE_NAMES row has a case (typecheck), and every case a row

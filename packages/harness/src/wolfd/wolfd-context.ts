@@ -2,7 +2,7 @@
  * What route modules see of the daemon: the ports (taken from the accessors once, in the WolfdServer constructor) plus the wolf
  * state the migrated handlers need. It grows per migrated route family; handlers never import `server.ts`.
  */
-import type { ThreadTier, WolfSummary } from "@wolfpack/protocol";
+import type { CardAnswers, SubmitAck, ThreadTier, WolfSummary } from "@wolfpack/protocol";
 import type { HubPort } from "./ports/hub.js";
 import type { KbPort } from "./ports/kb.js";
 import type { MemoryPort } from "./ports/memory.js";
@@ -10,6 +10,7 @@ import type { UsagePort } from "./ports/usage.js";
 import type { WorkspacePort } from "./ports/workspace.js";
 import type { PromptBlock } from "./context.js";
 import type { ToolInfo } from "./prompt-catalog.js";
+import type { ThreadRuntime } from "./thread.js";
 import type { WolfSettingsStore } from "./wolf-settings.js";
 
 /** The slice of WolfServerOptions the migrated handlers read (WolfServerOptions satisfies it). */
@@ -40,4 +41,9 @@ export interface WolfdContext {
   settingsStore(): WolfSettingsStore | undefined;
   subagentCaps(): { perWolf: number; perHost: number } | undefined;
   wolfSummary(): WolfSummary;
+  /** Pending cards across every thread of this wolf. */
+  pendingCards(): unknown[];
+  checkThread(id: string): ThreadRuntime;
+  assertOpen(t: ThreadRuntime): Promise<void>;
+  answerClassifierCard(t: ThreadRuntime, callId: string, answers: CardAnswers | undefined, tool?: string): Promise<SubmitAck>;
 }

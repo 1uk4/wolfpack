@@ -13,14 +13,14 @@ const FRESH_MS = 2 * 60_000;
 /** An `updating` unit older than this belongs to a run that died (same bound as the console's update state). */
 const UPDATING_STALE_MS = 30 * 60_000;
 
-export type MacExec = (argv: string[]) => Promise<{ code: number; stdout: string }>;
-export type MacUpdateResult = { ok: true } | { ok: false; code: "update_failed" | "update_busy"; message: string };
+type MacExec = (argv: string[]) => Promise<{ code: number; stdout: string }>;
+type MacUpdateResult = { ok: true } | { ok: false; code: "update_failed" | "update_busy"; message: string };
 export interface MacUpdate {
   start(): Promise<MacUpdateResult>;
 }
 
 /** `launchctl` with this argv, no shell. A failure to run it at all is a non-zero code. */
-export const execLaunchctl: MacExec = (argv) =>
+const execLaunchctl: MacExec = (argv) =>
   new Promise((resolve) => {
     execFile("launchctl", argv, { timeout: 8_000, windowsHide: true }, (err, stdout) => resolve({ code: err ? (typeof (err as { code?: unknown }).code === "number" ? (err as { code: number }).code : 1) : 0, stdout: String(stdout ?? "") }));
   });

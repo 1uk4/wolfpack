@@ -4,7 +4,7 @@
  * Pure helpers here (unit-tested); git/affected access is injected via ReleaseDeps.
  */
 
-export interface ReleaseComponent {
+interface ReleaseComponent {
   name: string;
 }
 
@@ -18,7 +18,7 @@ export interface Semver {
   main?: number;
 }
 
-export type Channel = "stable" | "main";
+type Channel = "stable" | "main";
 
 const TAG_RE = /^([a-z0-9]+)\/v(\d+)\.(\d+)\.(\d+)(?:-main\.([1-9]\d*))?$/;
 
@@ -30,7 +30,7 @@ export function parseTag(tag: string): { component: string; version: Semver } | 
   return { component: m[1]!, version };
 }
 
-export function formatVersion(v: Semver): string {
+function formatVersion(v: Semver): string {
   return `${v.major}.${v.minor}.${v.patch}${v.main ? `-main.${v.main}` : ""}`;
 }
 
@@ -65,7 +65,7 @@ export function bumpVersion(v: Semver, bump: Bump): Semver {
   return { major: v.major, minor: v.minor, patch: v.patch + 1 };
 }
 
-export const FIRST_VERSION: Semver = { major: 0, minor: 1, patch: 0 };
+const FIRST_VERSION: Semver = { major: 0, minor: 1, patch: 0 };
 
 export interface ReleaseDeps {
   /** All tags in the repo. */
@@ -135,7 +135,7 @@ const REBUILDS_ALL = [/^scripts\/(release|build)-[^/]*$/, /^deploy\/release\//];
 const SHIPPED_ASSETS = /^(packages\/agents)\/(agents|standards|prompts)\/.*/;
 
 /** Files to feed computeAffected for a release; null (everything) when a build recipe changed. */
-export function releaseFiles(changed: string[] | null): string[] | null {
+function releaseFiles(changed: string[] | null): string[] | null {
   if (!changed || changed.some((f) => REBUILDS_ALL.some((r) => r.test(f)))) return null;
   return changed.filter((f) => !NOT_SHIPPED.some((r) => r.test(f))).map((f) => f.replace(SHIPPED_ASSETS, "$1/package.json"));
 }

@@ -14,7 +14,7 @@ import { kidOfPublicKey, parseEd25519PublicKey, type SigningKeyInfo } from "@wol
 import { workerdConfigDir } from "../adapters/hub-config.js";
 
 export type CachedSigningKey = SigningKeyInfo;
-export const signingKeyCacheFile = (dir = workerdConfigDir()): string => join(dir, "signing-key.json");
+const signingKeyCacheFile = (dir = workerdConfigDir()): string => join(dir, "signing-key.json");
 
 const FETCH_TIMEOUT_MS = 10_000;
 const MAX_PACK_BYTES = 8 * 1024 * 1024;
@@ -27,7 +27,7 @@ function validKey(k: Partial<CachedSigningKey> | undefined): CachedSigningKey | 
 }
 
 /** Read the public key and pack id out of a GET /v1/pack body (`{pack: PackFile}` or the file itself). Undefined when absent or not a valid key. */
-export function signingKeyFromPack(body: unknown): CachedSigningKey | undefined {
+function signingKeyFromPack(body: unknown): CachedSigningKey | undefined {
   const root = body as { pack?: unknown } | null | undefined;
   const p = (root && typeof root === "object" && root.pack && typeof root.pack === "object" && "signing" in (root.pack as object) ? root.pack : root) as
     | { pack?: { id?: string }; signing?: { alg?: string; publicKey?: string; kid?: string } }

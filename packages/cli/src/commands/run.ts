@@ -51,14 +51,14 @@ function parseCommands(text: string): Record<string, Entry> {
   return out;
 }
 
-export const COMMANDS_FILE = path.join(".wolfpack", "commands.yaml");
+const COMMANDS_FILE = path.join(".wolfpack", "commands.yaml");
 
 /**
  * The commands file for `cwd`: inside a git repo (the first `.git` walking up from cwd, wherever the repo lives), the first
  * `.wolfpack/commands.yaml` from cwd up to the repo root; with no repo, only cwd itself, so nothing above HOME is ever
  * used then. The file must be owned by `uid`.
  */
-export function findCommandsFile(cwd: string, home: string, uid: number | undefined = process.getuid?.()): string | undefined {
+function findCommandsFile(cwd: string, home: string, uid: number | undefined = process.getuid?.()): string | undefined {
   const start = path.resolve(cwd);
   void home; // kept for callers; with no repo only cwd counts, which cannot reach above HOME
   let root: string | undefined;

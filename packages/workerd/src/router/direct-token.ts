@@ -17,7 +17,7 @@ import { workerdConfigDir } from "../adapters/hub-config.js";
 
 /** The header the console sends the token in (never Authorization: that one is the hub's). */
 export const DIRECT_TOKEN_HEADER = "x-wolfpack-direct-token";
-export const directTokenFile = (dir = workerdConfigDir()): string => join(dir, "direct-token");
+const directTokenFile = (dir = workerdConfigDir()): string => join(dir, "direct-token");
 
 const VALID = /^[A-Za-z0-9_-]{32,128}$/;
 const cache = new Map<string, { ino: number; mtimeMs: number; size: number; token: string }>();

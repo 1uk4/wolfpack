@@ -17,10 +17,10 @@ import {
 import { type CliConfig, localWolfDir } from "./config.js";
 
 /** File name of the resolved table, next to wolf.yaml (local wolf dir and VPS bundle). */
-export const MODELS_FILE_NAME = "models.json";
+const MODELS_FILE_NAME = "models.json";
 
 /** Resolve a local wolf's table: pack `models:` < <wolfDir>/wolf.yaml. */
-export function resolveLocalWolfModels(config: CliConfig, name: string): ModelTable {
+function resolveLocalWolfModels(config: CliConfig, name: string): ModelTable {
   const wolfYaml = path.join(localWolfDir(config, name), "wolf.yaml");
   return resolveModelTable({ pack: config.models, wolf: readWolfModels(wolfYaml), location: "local" });
 }

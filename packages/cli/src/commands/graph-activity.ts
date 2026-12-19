@@ -49,7 +49,7 @@ export function parseTarget(value: string): { targetKind: string; targetId: stri
   throw new UsageError(`--target wants a graph id (ent:..., work:..., mach:...) or kind:id with kind one of ${ACTIVITY_TARGET_KINDS.join(", ")}`);
 }
 
-export function renderGraph(g: PackGraph): string {
+function renderGraph(g: PackGraph): string {
   const kinds = new Map<string, PackGraph["nodes"]>();
   for (const n of g.nodes) kinds.set(n.kind, [...(kinds.get(n.kind) ?? []), n]);
   const lines = [`${g.pack}: ${g.nodes.length} nodes, ${g.edges.length} edges`, [...kinds].map(([k, ns]) => `${k} ${ns.length}`).join(", ")];
@@ -80,7 +80,7 @@ export async function graphCmd(d: GraphActivityDeps, opts: { workspace?: string;
 }
 
 const who = (r: ActivityHistoryRowWire): string => (r.actor ? `${r.actor.kind}${r.actor.wolf ? `:${r.actor.wolf}` : r.actor.subagent ? `:${r.actor.subagent}` : ""}` : "-");
-export function renderRow(r: ActivityHistoryRowWire): string {
+function renderRow(r: ActivityHistoryRowWire): string {
   return [new Date(r.ts).toISOString(), who(r), r.verb, r.target ? `${r.target.kind}:${r.target.id}` : "-", r.workspace ?? r.domain ?? "-"].join("  ");
 }
 

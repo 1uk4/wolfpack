@@ -12,14 +12,14 @@ import type { InventoryEntry, LocalFile, PackFile } from "@wolfpack/protocol";
 type KeyPresence = NonNullable<InventoryEntry["keys"]>[number];
 const MAX_KEYS = 16;
 
-export interface KeyGap {
+interface KeyGap {
   /** Slots the pack expects on this machine that local.yaml does not name. */
   missing: string[];
   /** Slots local.yaml names that the pack does not list this machine for. */
   unlisted: string[];
 }
 
-export function keyGap(pack: PackFile | undefined, local: LocalFile | undefined): KeyGap {
+function keyGap(pack: PackFile | undefined, local: LocalFile | undefined): KeyGap {
   const refs = local?.keyRefs;
   if (!pack || !local || !refs) return { missing: [], unlisted: [] };
   const expected = Object.entries(pack.keys)

@@ -23,13 +23,13 @@ import { openCache, cacheKeyInfo } from "./test-cache.js";
 import { consoleTestFiles, openResolver, relatedTests, type Resolver } from "./test-closure.js";
 import { formatWait, openQueue, QueueCancelled, QUEUE_TIMEOUT_MS, type Ticket } from "./test-queue.js";
 
-export const EXIT_QUEUE_TIMEOUT = 75;
-export const EXIT_RUN_TIMEOUT = 124;
-export const RUN_TIMEOUT_MS = 20 * 60_000;
-export const KILL_GRACE_MS = 10_000;
+const EXIT_QUEUE_TIMEOUT = 75;
+const EXIT_RUN_TIMEOUT = 124;
+const RUN_TIMEOUT_MS = 20 * 60_000;
+const KILL_GRACE_MS = 10_000;
 /** The console's `tsx --test` limit per file (node applies --test-timeout to each file as well as each test). Keep equal to the default of CONSOLE_TEST_TIMEOUT_MS in apps/console/scripts/test.sh. */
-export const CONSOLE_FILE_TIMEOUT_MS = 120_000;
-export const EXIT_REFUSED = 2;
+const CONSOLE_FILE_TIMEOUT_MS = 120_000;
+const EXIT_REFUSED = 2;
 const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 const SIGNUM: Record<string, number> = { SIGHUP: 1, SIGINT: 2, SIGTERM: 15 };
 
@@ -41,8 +41,8 @@ export interface TestSettings {
   /** A console related run that selects more files than this prints the count (it still runs, in one queued run). */
   relatedWarnAt?: number;
 }
-export const DEFAULT_FAILURE_TTL_MS = 30 * 60_000;
-export const DEFAULT_RELATED_WARN_AT = 40;
+const DEFAULT_FAILURE_TTL_MS = 30 * 60_000;
+const DEFAULT_RELATED_WARN_AT = 40;
 
 function positiveInt(name: string, v: unknown): number {
   const n = typeof v === "string" ? (/^\d+$/.test(v.trim()) ? Number(v) : NaN) : v;
@@ -147,7 +147,7 @@ const TEST_FILE = /\.test\.[cm]?[jt]sx?$/;
 type Plan = { kind: "vitest" } | { kind: "mixed" } | { kind: "refused"; why: string } | { kind: "none" } | { kind: "console"; files: string[]; whole: boolean; namePattern?: string };
 
 /** The most console files one agent run may name (an unquoted shell glob that expands to the whole suite is refused). */
-export const MAX_AGENT_CONSOLE_FILES = 5;
+const MAX_AGENT_CONSOLE_FILES = 5;
 /** How long a finished test process's output pipe may keep draining before the group is killed and the pipe destroyed. */
 const DRAIN_MS = 500;
 

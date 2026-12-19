@@ -26,7 +26,7 @@ export async function prompt(question: string, defaultValue?: string): Promise<s
   });
 }
 
-export async function select<T>(
+async function select<T>(
   question: string,
   options: Array<{ label: string; value: T; hint?: string }>,
 ): Promise<T> {
@@ -114,7 +114,7 @@ export async function select<T>(
  * Falls back to a plain numeric toggle prompt when stdin is not a TTY.
  * Returns the selected values (preserving option order).
  */
-export async function multiSelect<T>(
+async function multiSelect<T>(
   question: string,
   options: Array<{ label: string; value: T; selected?: boolean; disabled?: boolean }>,
 ): Promise<T[]> {
@@ -219,7 +219,7 @@ export async function multiSelect<T>(
   });
 }
 
-export async function confirm(question: string, defaultYes = true): Promise<boolean> {
+async function confirm(question: string, defaultYes = true): Promise<boolean> {
   // Non-interactive: return the default rather than hang on a dead stdin.
   if (!process.stdin.isTTY) return defaultYes;
   const hint = defaultYes ? "[Y/n]" : "[y/N]";

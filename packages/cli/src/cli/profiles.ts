@@ -11,10 +11,10 @@ import { CliError } from "./errors.js";
 import { writeFileAtomic } from "./fs-safe.js";
 
 export const LOCAL_PROFILE = "local";
-export const LOCAL_HUB = "http://127.0.0.1:3142";
+const LOCAL_HUB = "http://127.0.0.1:3142";
 
 export interface Profile { hub: string; workspace?: string }
-export interface CliFile { default?: string; profiles: Record<string, Profile> }
+interface CliFile { default?: string; profiles: Record<string, Profile> }
 export interface ResolvedProfile {
   /** Undefined when `--hub` was given: the hub is then the token key. */
   name: string | undefined;
@@ -25,7 +25,7 @@ export interface ResolvedProfile {
 export const defaultHome = (): string => os.homedir();
 const fileOf = (home: string): string => path.join(home, ".wolfpack", "cli.yaml");
 
-export function loadProfiles(home: string): CliFile {
+function loadProfiles(home: string): CliFile {
   let raw: unknown;
   try {
     raw = yamlParse(fs.readFileSync(fileOf(home), "utf8"));

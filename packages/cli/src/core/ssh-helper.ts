@@ -23,7 +23,7 @@ export function sshKeyFlags(key: string): string {
   return sshKeyArgs(key).map((a) => (a === key ? JSON.stringify(key) : a)).join(" ");
 }
 
-export interface SshConfig {
+interface SshConfig {
   user: string;
   key: string;
   port: number;
@@ -32,7 +32,7 @@ export interface SshConfig {
 /**
  * Auto-detect SSH keys in common locations
  */
-export function detectSshKeys(): string[] {
+function detectSshKeys(): string[] {
   const homeDir = os.homedir();
   const candidates = [
     path.join(homeDir, ".ssh/wolfpack"),
@@ -53,7 +53,7 @@ export function detectSshKeys(): string[] {
 /**
  * Test SSH connectivity with given credentials
  */
-export async function testSshConnection(
+async function testSshConnection(
   host: string,
   config: SshConfig,
 ): Promise<{ success: boolean; error?: string }> {
@@ -103,7 +103,7 @@ export async function testSshConnection(
 /**
  * Execute a command over SSH and return output
  */
-export function execSsh(
+function execSsh(
   host: HostEntry,
   command: string,
 ): { stdout: string; stderr: string; code: number } {
@@ -128,7 +128,7 @@ export function execSsh(
 /**
  * Execute a command over SSH and stream output
  */
-export async function execSshStream(
+async function execSshStream(
   host: HostEntry,
   command: string,
   onData?: (data: string) => void,
@@ -167,7 +167,7 @@ export async function execSshStream(
 /**
  * Copy files to remote host
  */
-export function scpToHost(
+function scpToHost(
   host: HostEntry,
   localPath: string,
   remotePath: string,
@@ -188,7 +188,7 @@ export function scpToHost(
 /**
  * Copy files from remote host
  */
-export function scpFromHost(
+function scpFromHost(
   host: HostEntry,
   remotePath: string,
   localPath: string,

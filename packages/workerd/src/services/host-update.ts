@@ -9,7 +9,7 @@ import path from "node:path";
 import type { HostStatusFile } from "@wolfpack/client/runtime";
 import { mapHostStatus, worstHostUpdateState, type UpdateState } from "@wolfpack/client/runtime";
 
-export const DEFAULT_AUTO_UPDATE_STATUS = "/var/lib/wolfpack-auto-update/status.json";
+const DEFAULT_AUTO_UPDATE_STATUS = "/var/lib/wolfpack-auto-update/status.json";
 
 /** The status file path: WOLFPACK_AUTO_UPDATE_STATUS (the console reads the same variable), else the default path. */
 export const autoUpdateStatusFile = (env: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform): string =>

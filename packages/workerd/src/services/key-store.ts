@@ -14,7 +14,7 @@ import { PROVIDERS, maskKey, normalizeKey, providerForSlot, unseal, type CheckRe
 import type { KeyHandler, KeyResult } from "../ports/key-handler.js";
 
 /** Environment variable each key slot is stored under. */
-export const SLOT_ENV: Readonly<Record<string, string>> = { anthropic: "ANTHROPIC_API_KEY", deepgram: "DEEPGRAM_API_KEY" };
+const SLOT_ENV: Readonly<Record<string, string>> = { anthropic: "ANTHROPIC_API_KEY", deepgram: "DEEPGRAM_API_KEY" };
 
 /**
  * The env names declared (requiredEnv / optionalEnv) by the plug-in manifests installed under WOLFPACK_PLUGINS_DIR
@@ -38,7 +38,7 @@ function declaredPluginEnv(env: Record<string, string | undefined>): string[] {
   return [...names];
 }
 
-export const SEAL_MAX_AGE_MS = 5 * 60_000;
+const SEAL_MAX_AGE_MS = 5 * 60_000;
 const SEEN_MEMORY = 1000;
 const SEEN_PERSIST = 100;
 

@@ -24,7 +24,7 @@ const num = (v: unknown) => (typeof v === "number" ? v : undefined);
 const list = (v: unknown) => (Array.isArray(v) ? (v as string[]) : []);
 
 /** Data dir for local verbs: --data-dir, else $WOLFPACK_HUB_DATA_DIR, else <pack state dir>/hub. */
-export async function hubDataDir(flags: Flags): Promise<string> {
+async function hubDataDir(flags: Flags): Promise<string> {
   const { packStateDir } = await import("@wolfpack/client/node");
   return s(flags["data-dir"]) ?? (process.env.WOLFPACK_HUB_DATA_DIR?.trim() || path.join(packStateDir(), "hub"));
 }
@@ -77,7 +77,7 @@ export async function hubServe(ctx: Ctx, flags: Flags, write: Write = stdout): P
   });
 }
 
-export function realServiceBackend(): ServiceBackend {
+function realServiceBackend(): ServiceBackend {
   return hubServiceBackend({
     platform: process.platform, home: os.homedir(), uid: process.getuid?.() ?? 0,
     nodePath: process.execPath, binPath: fileURLToPath(new URL("../bin/wolfpack.js", import.meta.url)),

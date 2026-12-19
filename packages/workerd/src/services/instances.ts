@@ -66,7 +66,7 @@ function headShaFromFiles(root: string): { sha?: string; key: string } {
 const refCache = new Map<string, { key: string; ref: string | undefined }>();
 
 /** `<.wolfpack/workspace.yaml>@<HEAD sha>` when the root has a manifest; undefined when it has none or the sha cannot be found (never throws). Cached per root on the HEAD/ref mtimes; git is spawned only when the files cannot answer. */
-export async function manifestRefOf(root: string): Promise<string | undefined> {
+async function manifestRefOf(root: string): Promise<string | undefined> {
   if (!existsSync(join(root, MANIFEST))) return undefined;
   const { sha, key } = headShaFromFiles(root);
   const hit = refCache.get(root);

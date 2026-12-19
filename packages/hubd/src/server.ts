@@ -244,6 +244,8 @@ export interface HubOptions {
   refuseLegacyTokens?: boolean;
   /** Minimum `X-Wolfpack-Client` version (semver); an older client gets 426 version_mismatch. Default unset = no floor. cli: env HUBD_MIN_CLIENT_VERSION. */
   minClientVersion?: string;
+  /** @internal TEST-ONLY: called with the name of each close() step as it runs (pins the shutdown order). Never set it in production. */
+  __onCloseStep?: (name: string) => void;
 }
 
 /** Fired after a write appended to the work ledger (inside the write queue, in ledger order). The events ticket subscribes here. */
@@ -1088,20 +1090,22 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     close: () =>
       new Promise<void>((resolve) => {
         hubClosing = true;
+        const at = <T>(name: string, v: T): T => { opts.__onCloseStep?.(name); return v; };
         if (digestRefreshTimer) clearTimeout(digestRefreshTimer);
         clearInterval(presenceTimer);
-        health?.stop();
+        at("health", health?.stop());
         // 1. stop admitting writes (new ones get a retryable `busy`), queue the lock release behind the writes already queued;
-        revisions.stop(); // before the KB writer closes
+        at("revisions", revisions.stop()); // before the KB writer closes
         // The curator drains first (bounded): a tick in flight commits through the KB writer, which must still be open.
-        const drained = (curator?.close() ?? Promise.resolve()).then(() => Promise.all([writer.close(), kbWriter!.close(), pendingPromotes?.drain(), kbUsageRef?.close()])).then(() => undefined); // drain: announceGraduated fires a record nobody awaits
-        stopWatcher();
-        tokensFlush();
-        bus.closeAll();
-        linkContrib?.stop();
-        commandHub.close();
-        link.closeAll();
+        const drained = (at("curator", curator?.close() ?? Promise.resolve())).then(() => Promise.all([at("writer", writer.close()), at("kbWriter", kbWriter!.close()), at("pendingPromotes", pendingPromotes?.drain()), at("kbUsage", kbUsageRef?.close())])).then(() => undefined); // drain: announceGraduated fires a record nobody awaits
+        at("watcher", stopWatcher());
+        at("tokens", tokensFlush());
+        at("bus", bus.closeAll());
+        at("linkContrib", linkContrib?.stop());
+        at("commandHub", commandHub.close());
+        at("link", link.closeAll());
         // 2. stop listening and drop idle connections; in-flight requests finish and get their responses;
+        at("server", 0);
         server.close(() => {
           if (opts.socketPath !== undefined) removeSocket(opts.socketPath, socketId);
           void drained.then(() => resolve());

@@ -36,7 +36,7 @@ import { createUsagePoster, usagePosterConfig, type UsagePoster } from "@wolfpac
 import { createV1Client } from "@wolfpack/client";
 import { defaultLedgerDir } from "@wolfpack/usage";
 import { apiWolfNames, wolfTransport } from "../adapters/wolf-transport.js";
-import { createPackRuntime, type PackRuntime } from "../pack/runtime.js";
+import { createPackRuntime, type PackRuntime } from "../services/pack-runtime.js";
 import { instancesOf } from "../services/instances.js";
 
 export interface RunWorkerdOptions extends Omit<SupervisorOptions, "wolves"> {

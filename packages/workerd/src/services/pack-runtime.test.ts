@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PackFileSchema, type PackFile } from "@wolfpack/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createPackRuntime } from "./runtime.js";
+import { createPackRuntime } from "./pack-runtime.js";
 
 const cleanup: Array<() => void> = [];
 afterEach(() => {

@@ -6,7 +6,7 @@ import { isAbsolute, join, resolve } from "node:path";
 import { WolfFileSchema } from "@wolfpack/engine";
 import { readableWorkspaces, type LocalFile, type PackFile } from "@wolfpack/protocol";
 import { stringify } from "yaml";
-import type { WorktreeBlock } from "./local.js";
+import type { WorktreeBlock } from "./pack-local.js";
 
 /** `<stateDir>/local.yaml`: the machine's own file, next to the other per-machine state. */
 export function localFile(stateDir: string): string {

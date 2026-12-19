@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PackFileSchema } from "@wolfpack/protocol";
 import { afterEach, describe, expect, it } from "vitest";
-import { createPackSync } from "./sync.js";
+import { createPackSync } from "./pack-sync.js";
 
 const cleanup: Array<() => void> = [];
 afterEach(() => {

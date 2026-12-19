@@ -4,10 +4,10 @@
  */
 import { readFileSync } from "node:fs";
 import type { InventoryEntry, LocalFile, PackFile } from "@wolfpack/protocol";
-import { reconcileKeys } from "./keys.js";
-import { localFile } from "./generate.js";
-import { readLocal, type LocalState } from "./local.js";
-import { createPackSync, type PackSync } from "./sync.js";
+import { reconcileKeys } from "./pack-keys.js";
+import { localFile } from "./pack-generate.js";
+import { readLocal, type LocalState } from "./pack-local.js";
+import { createPackSync, type PackSync } from "./pack-sync.js";
 
 export interface PackRuntimeOptions {
   hubUrl: string;

@@ -1,7 +1,7 @@
 import { PackFileSchema } from "@wolfpack/protocol";
 import { describe, expect, it } from "vitest";
-import { reconcileKeys } from "./keys.js";
-import { parseLocal, worktreeOf } from "./local.js";
+import { reconcileKeys } from "./pack-keys.js";
+import { parseLocal, worktreeOf } from "./pack-local.js";
 
 const pack = PackFileSchema.parse({
   version: 1,

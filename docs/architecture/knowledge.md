@@ -70,7 +70,7 @@ One role rule, checked twice. A wolf may contribute to a workspace (KB domain) w
 
 ## Events and the commit list (F8-11)
 
-Schemas: `packages/protocol/src/v1/events.ts` (v1 data) and `schemas.ts` (the legacy `HubEvent` frames the hub emits today). Each emit site has a test that its payload parses (`hubd.kbevents.test.ts`); the v1 data schemas reject bad payloads (`v1/events.test.ts`).
+Schemas: `packages/protocol/src/v1/events.ts` (v1 data) and `schemas.ts` (the legacy `HubEvent` frames the hub emits today). Each emit site has a test that its payload parses (`hubd-kbevents.test.ts`); the v1 data schemas reject bad payloads (`v1/events.test.ts`).
 
 | Emit site | Frame on the bus | v1 type (data) |
 |---|---|---|

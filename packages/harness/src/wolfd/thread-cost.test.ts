@@ -1,7 +1,7 @@
 /**
  * GET /v1/threads/:id/cost (work-wolfpack-nN6Dwwj): per-thread token and cost totals from the usage ledger, on a real wolf.
  * Seam: wolfd's route through the client, with real ledger rows. Catches totals mixed across threads, a total that does not
- * move when the ledger grows, and a missing partial flag; misses the hub relay (hubd.threads-relay.test.ts).
+ * move when the ledger grows, and a missing partial flag; misses the hub relay (hubd-threads-relay.test.ts).
  */
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

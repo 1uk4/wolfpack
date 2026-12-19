@@ -15,7 +15,7 @@
  * SAFETY VALVE: `--apply` aborts unless `--force` when every item qualifies (orphans >= total), when the hub has 10 items or fewer and
  * more than 3 qualify, or (above 10 items) when more than max(3, 10%) qualify: a sign the scan is wrong, e.g. an unmounted work dir.
  * deleteWork appends `work.deleted` and unlinks the .md only; it does NOT clear other items' dependsOn/blocks references, so those
- * are reported as warnings (dangling links) for the operator. The full list is always printed first. Tests: hubd.readonly.test.ts "work-orphans ...".
+ * are reported as warnings (dangling links) for the operator. The full list is always printed first. Tests: hubd-readonly.test.ts "work-orphans ...".
  */
 import { join } from "node:path";
 import { acquireWorkWriterLock } from "@wolfpack/engine";

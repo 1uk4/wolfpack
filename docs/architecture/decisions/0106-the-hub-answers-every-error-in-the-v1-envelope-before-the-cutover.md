@@ -33,7 +33,7 @@ Two answers are not envelopes: a WebSocket upgrade refusal (a bare HTTP status, 
 
 ## NOT_YET_STRICT
 
-`hubd.contract.test.ts` runs strict conformance over every route except a list of 26, each with its reason (no-route, offline-host, loose-body, precondition-order, undeclared-code, no-fixture). The list is removed by work-wolfpack-SjKS2J2 (A2).
+`hubd-contract.test.ts` runs strict conformance over every route except a list of 26, each with its reason (no-route, offline-host, loose-body, precondition-order, undeclared-code, no-fixture). The list is removed by work-wolfpack-SjKS2J2 (A2).
 
 ## Consequences
 

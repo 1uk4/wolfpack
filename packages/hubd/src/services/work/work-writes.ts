@@ -508,7 +508,7 @@ export function graduateItem(roots: KbRoots, id: string) {
 /**
  * The whitelist of kb work-ops guard messages hubd maps to protocol codes. Every pattern is anchored. Anything unmatched is an
  * `engine_error` with a generic message (detail logged server-side). kb work-ops error types are deliberately NOT changed (my-hub
- * runs that code), so a reworded guard message fails the per-message tests in hubd.writes.test.ts instead of silently degrading.
+ * runs that code), so a reworded guard message fails the per-message tests in hubd-writes.test.ts instead of silently degrading.
  */
 export const GUARD_MESSAGES: readonly { name: string; re: RegExp; code: V1ErrorCode }[] = [
   { name: "not found", re: /^work item \S+ not found$/, code: "not_found" },
@@ -611,7 +611,7 @@ class ProbeError extends Error {
  * cannot be written would leave a ledger-only item. Before any op that appends and writes a .md, create and remove a temp file in
  * the target domains/<d>/work dir; if that fails nothing has been appended and the errno is mapped (above). The ledger is never
  * truncated or rewritten. A failure AFTER a passing probe (ENOSPC mid-op...) can still leave an orphan; `hubd work-orphans` covers it.
- * Tests: hubd.readonly.test.ts "probe: ...".
+ * Tests: hubd-readonly.test.ts "probe: ...".
  */
 export type WorkStoreProbe = (dir: string, stopAt: string) => void;
 /** A valid domain name is one path segment: no separators, dots-only or traversal can ever reach the join. */

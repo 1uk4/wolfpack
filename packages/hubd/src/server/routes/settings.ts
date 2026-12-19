@@ -13,9 +13,9 @@ type Name = (typeof SETTINGS_ROUTE_NAMES)[number];
 export function createHubSettingsRoutes(): Record<Name, Handler> {
   return {
     hubModels: async (ctx, { res, url, identity }) => {
-      const { host, presenceStore, health, registry } = ctx;
+      const { host, machinePresence, health, registry } = ctx;
           const q = parseBody(ModelCatalogQuerySchema, Object.fromEntries(url.searchParams));
-          const machines = presenceStore.snapshot(health!.self()).machines;
+          const machines = machinePresence.snapshot(health!.self()).machines;
           const sc = identity?.scope;
           if ((q.wolf || q.machine) && identity && (sc!.kind === "wolf" || sc!.kind === "machine")) {
             // Machine-scoped answers reveal key presence and transport: a wolf or machine may ask only about its own host. Owner and device tokens (the console's path) are owner-equivalent.

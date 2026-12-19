@@ -45,7 +45,7 @@ import { sweepProbeFiles, type WorkAppendedListener, setRecordLimitsProvider } f
 import { type AuthIdentity } from "./services/auth/auth.js";
 import { type ThreadRelaySettings } from "@wolfpack/protocol";
 import { type PendingPromotes } from "./services/curator/pending-promotes.js";
-import { createPresenceEvents } from "./services/presence/presence-events.js";
+import { createMachinePresenceEvents } from "./services/registry/machine-presence-events.js";
 import { createWorkspaceRoutes } from "./server/routes/workspace-routes.js";
 import { type ActivityBus } from "./services/activity/bus.js";
 import { type KbUsage } from "./services/kb/kb-usage.js";
@@ -68,11 +68,11 @@ import { createHubUpdatesRoutes } from "./server/routes/updates.js";
 import { createHubRelayRoutes, createRelayFallback } from "./server/routes/relay.js";
 import { createHubWorkObservationsRoutes } from "./server/routes/work-observations.js";
 import { createPackRoutes } from "./server/routes/pack-routes.js";
-import { createLiveState } from "./services/presence/live-state.js";
+import { createLiveState } from "./services/registry/live-state.js";
 import { type LinkContributions } from "./services/contributions/link-contributions.js";
 import { type Link, type LinkTimers } from "./services/registry/link.js";
 import { recordLimitsOf } from "./services/workspaces/workspace-shapes.js";
-import { createPresence, type Presence } from "./services/presence/presence.js";
+import { createMachinePresence, type MachinePresence } from "./services/registry/machine-presence.js";
 import { type CommandHub } from "./services/commands/commands.js";
 import { type SttOptions } from "./adapters/stt.js";
 import { createKbManage } from "./services/kb/kb-manage.js";
@@ -274,10 +274,10 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   let digestRefreshTimer: ReturnType<typeof setTimeout> | undefined;
   // The one presence store (F5-5): link reports, console PUTs and the machine/wolf liveness all read it. `bus` is created below; onChange only runs after startup.
   let onPresenceChange: () => void = () => {};
-  const presenceStore: Presence = createPresence(opts.now, () => onPresenceChange());
+  const machinePresence: MachinePresence = createMachinePresence(opts.now, () => onPresenceChange());
   /** Who caused the current request's pack write (set once the token is verified); no store = the hub itself (startup, timers). */
   const writerActor = new AsyncLocalStorage<{ actor?: EventActor }>(); // one holder per request (run), filled once the token is verified
-  const presenceTimer = setInterval(() => presenceStore.sweep(), opts.presenceSweepMs ?? 5000);
+  const presenceTimer = setInterval(() => machinePresence.sweep(), opts.presenceSweepMs ?? 5000);
   presenceTimer.unref();
   const { updateManifests, releaseNotes, machineKeys, stt, prefs, graphPositions, usage, kbSettings, requireKnowledge } = await wireStores(opts);
   let health: HubHealth | undefined; // started inside the start try below, stopped there if startup fails
@@ -303,8 +303,8 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     writerLock.release();
     throw e;
   }
-  onPresenceChange = createPresenceEvents(presenceStore, bus);
-  const liveState = createLiveState(presenceStore); // the only liveness the machine and wolf routes read
+  onPresenceChange = createMachinePresenceEvents(machinePresence, bus);
+  const liveState = createLiveState(machinePresence); // the only liveness the machine and wolf routes read
   const packRoutes = createPackRoutes(registry, opts.dataDir, liveState);
   const workspaceRoutes = createWorkspaceRoutes({ dataDir: opts.dataDir, registry, wolves: async () => (await registry.readPack())?.wolves ?? {}, onShapeChanged: (e) => bus.emitV1("workspace.shape-changed", e, writerActor.getStore()?.actor ?? { kind: "system", id: "hub" }, e.workspace) });
   await registry.idle(); // the one-shot seed into pack.yaml is done before serving
@@ -351,7 +351,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     tokensFlush = auth.tokensFlush;
     authenticateFn = authenticate;
     onRevokeFn = auth.onRevoke;
-    const wiredPack = await wirePack(opts, { packId, registry, tokens, authenticate, fireRevoked, kbSettings, machineKeys, presenceStore, actorPresence, activityStats, activityStore, activityBus, bus, threadActivity, recorded, domainsOf, roleRefusal, inboxRoot, receiptsRoot, relay: () => relay, onLink: (l) => { linkRef = l; }, onPackSummary: (p) => { packSummary = p; } });
+    const wiredPack = await wirePack(opts, { packId, registry, tokens, authenticate, fireRevoked, kbSettings, machineKeys, machinePresence, actorPresence, activityStats, activityStore, activityBus, bus, threadActivity, recorded, domainsOf, roleRefusal, inboxRoot, receiptsRoot, relay: () => relay, onLink: (l) => { linkRef = l; }, onPackSummary: (p) => { packSummary = p; } });
     const { hostOf } = wiredPack;
     kbUsageRef = wiredPack.kbUsage;
     activityIngestFn = wiredPack.activityIngest.ingest;
@@ -371,7 +371,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       dataDir: opts.dataDir, tokens, gates, authLimits, consoleUrl, readBody, now: () => (opts.now ?? Date.now)(),
       roots, keyedWrite, writeWork, filingFor, mismatchAnswer, knownWolfOrThrow, sweepOrphanRequests, itemDomain, approvals, workObservations, flushObservations, requireKbDomain, readableKbDomains, requireKnowledge, workRev,
       graduationJobs, announceGraduated, announceRequestDecided, decideRequestOnce,
-      packRoutes, workspaceRoutes, writerActor, fireRevoked, activityBus, packOf, streams, readableDomains, presenceStore, machineKeys, bus, bodyTimeoutMs: opts.bodyTimeoutMs,
+      packRoutes, workspaceRoutes, writerActor, fireRevoked, activityBus, packOf, streams, readableDomains, machinePresence, machineKeys, bus, bodyTimeoutMs: opts.bodyTimeoutMs,
       kbSettings, opts, inboxRoot, kbMatchCache, revisions, domainsOf, roleRefusal, graphPositions, usage, activityHistory, activityStore, actorPresence, activityStats, host, needsYou, prefs, stt, receiptsRoot, updateManifests, releaseNotes, liveState, hostOf,
       get health() { return health; },
       get registry() { return registry; },

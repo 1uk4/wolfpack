@@ -1,0 +1,182 @@
+/**
+ * The wolf's live threads: the registry map, thread creation, lookup and detaching, and where a thread works.
+ */
+import { type AnyThreadSummary, type ThreadWorkspace } from "@wolfpack/protocol";
+import { type EngineConversation } from "@wolfpack/engine/turn";
+import { FocusClassifier } from "./classifier.js";
+import { pendingNotices, workApiReader } from "./task-notice.js";
+import { HttpError } from "./http-error.js";
+import { ActivityTap } from "./activity-tap.js";
+import { workspace } from "./adapters/workspace.js";
+import type { GitInfo } from "./ports/workspace.js";
+import { activeThreadsByCwd, parallelFolderNotice } from "./parallel-folder.js";
+import { ThreadRuntime, type WolfEventDraft } from "./thread.js";
+import { SubagentManager } from "./subagents.js";
+import { markConversationThread } from "@wolfpack/engine/tools/fence.js";
+import { usage } from "./adapters/usage.js";
+import { loadThreadModel, loadThreads } from "./threads.js";
+import type { WolfServerOptions } from "./options.js";
+import type { WorkspaceWiring } from "./workspace-wiring.js";
+
+export interface ThreadRegistryDeps {
+  name: string;
+  opts: WolfServerOptions;
+  threads: Map<string, ThreadRuntime>;
+  homeId: string;
+  settleMs: number;
+  closing(): boolean;
+  emit(draft: WolfEventDraft): void;
+  tap: ActivityTap | undefined;
+  subagents(): SubagentManager | undefined;
+  classifier(): FocusClassifier | undefined;
+  classifyAfterTurn(t: ThreadRuntime): Promise<void>;
+  gitInfo: GitInfo;
+  ws: WorkspaceWiring;
+}
+
+/** Every thread this wolf serves, home first: creation, lookup, detaching, and where a thread works (cwd, git state). */
+export class ThreadRegistry {
+  private homeCreated = false;
+
+  constructor(private readonly d: ThreadRegistryDeps) {}
+
+  /** Marks the home thread created; true when this call created it (201). */
+  claimHomeCreated(): boolean {
+    const was = this.homeCreated;
+    this.homeCreated = true;
+    return !was;
+  }
+
+  /** A store with history already has its home thread: createThread then answers 200, not 201. */
+  setHomeCreated(v: boolean): void {
+    this.homeCreated = v;
+  }
+
+  /** Stop the thread's sub-agents and drop it from the live registry. */
+  detach(t: ThreadRuntime): void {
+    this.d.subagents()?.closeChildrenOf(t.summary.id);
+    t.supersedePending();
+    void this.d.classifier()?.drop(t.summary.id).catch(() => undefined);
+    this.d.threads.delete(t.summary.id);
+  }
+
+  get home(): ThreadRuntime {
+    return this.d.threads.get(this.d.homeId)!;
+  }
+
+  makeThread(summary: AnyThreadSummary, conv: EngineConversation): ThreadRuntime {
+    markConversationThread(conv.id, summary.id);
+    // The memory extension finds a thread's focus from its engine conversation through this map (ADR 0036, 0039).
+    if (this.d.opts.den && !summary.id.includes("/sub-")) {
+      try { usage().createConvThreadMap({ file: usage().convThreadsFile(this.d.opts.den) }).record(String(conv.id), summary.id); } catch (e) { this.d.opts.onError?.(e); }
+    }
+    const t = new ThreadRuntime(summary, conv, {
+      name: this.d.name,
+      den: this.d.opts.den,
+      settleMs: this.d.settleMs,
+      ...(this.d.opts.stallTimeoutMs !== undefined ? { stallTimeoutMs: this.d.opts.stallTimeoutMs } : {}),
+      closing: () => this.d.closing(),
+      emitWolf: (d) => this.d.emit(d),
+      ...(this.d.tap ? { toolStarted: (id: string, name: string, args: unknown) => this.d.tap?.onToolStart(id, name, args), toolEnded: (id: string, name: string, args: unknown, text: string, isError: boolean) => this.d.tap?.onToolEnd(id, name, args, text, isError) } : {}),
+      ancestorsOf: (id) => this.relatives(id, "up"),
+      descendantsOf: (id) => this.relatives(id, "down"),
+      onError: (e) => this.d.opts.onError?.(e),
+      ...(this.d.opts.beforeSubmit ? { beforeTurn: (id: string) => this.d.opts.beforeSubmit?.(id) } : {}),
+      applyTier: (c, tier) => (this.d.opts.conversations?.setTier ? this.d.opts.conversations.setTier(c, tier, this.d.opts.den && summary.kind !== "process" ? loadThreadModel(this.d.opts.den, summary.id, summary.kind === "home") : null) : Promise.resolve()),
+      ...(this.d.opts.den ? { taskNotice: (cid: string, deadlineMs?: number) => pendingNotices(this.d.opts.den as string, cid, this.d.opts.work?.endpoint ? workApiReader(this.d.opts.work) : undefined, deadlineMs) } : {}),
+    });
+    this.d.threads.set(summary.id, t);
+    if (this.d.opts.onTurnEnd) {
+      t.observe((ev) => {
+        if (ev.type === "turn-end") this.d.opts.onTurnEnd?.(String(conv.id));
+      });
+    }
+    if (this.d.classifier() && summary.kind !== "process" && !t.isChild) {
+      t.observe((ev) => {
+        if (ev.type === "turn-end") this.d.classifyAfterTurn(t).catch((e) => this.d.opts.onError?.(e));
+      });
+    }
+    this.d.subagents()?.watchShips(t);
+    return t;
+  }
+
+  /** Threads above (parent first) or below (children, then theirs) `id`, walked by `parentThreadId`; a cycle ends the walk. */
+  relatives(id: string, dir: "up" | "down"): ThreadRuntime[] {
+    const out: ThreadRuntime[] = [];
+    const seen = new Set<string>([id]);
+    if (dir === "up") {
+      for (let p = this.d.threads.get(id)?.summary.parentThreadId; p && !seen.has(p); p = this.d.threads.get(p)?.summary.parentThreadId) {
+        seen.add(p);
+        const t = this.d.threads.get(p);
+        if (t) out.push(t);
+      }
+      return out;
+    }
+    const queue = [id];
+    while (queue.length) {
+      const cur = queue.shift() as string;
+      for (const t of this.d.threads.values()) {
+        if (t.summary.parentThreadId !== cur || seen.has(t.summary.id)) continue;
+        seen.add(t.summary.id);
+        out.push(t);
+        queue.push(t.summary.id);
+      }
+    }
+    return out;
+  }
+
+  checkFeatureThread(id: string): ThreadRuntime {
+    const t = this.checkThread(id);
+    if (t.isChild || t.summary.kind !== "feature") throw new HttpError("invalid_request", `a ${t.summary.kind} thread cannot be closed or removed`);
+    return t;
+  }
+
+  checkThread(id: string): ThreadRuntime {
+    const t = this.d.threads.get(id);
+    if (!t) throw new HttpError("not_found", `thread ${id}`);
+    return t;
+  }
+
+  /** Where a thread works (its cwd) and the branch that cwd's branch was cut from. */
+  async locate(t: ThreadRuntime): Promise<{ dir: string; base?: string } | undefined> {
+    if (t.summary.kind === "subagent") {
+      const rec = this.d.subagents()?.recordOf(t.summary.id);
+      if (!rec) return undefined;
+      const parent = this.d.threads.get(rec.parentThreadId);
+      // A worktree child was cut from its parent's branch; a child sharing the cwd has no base of its own.
+      const base = rec.workspace && parent ? (await this.workspaceOf(parent))?.branch : undefined;
+      return { dir: rec.workspace?.path ?? rec.cwd, ...(base ? { base } : {}) };
+    }
+    if (t.summary.kind === "feature") {
+      const saved = this.d.opts.den ? loadThreads(this.d.opts.den).find((s) => s.id === t.summary.id) : undefined;
+      if (saved?.workspace) {
+        const base = saved.workspaceBase ?? (await this.d.gitInfo.mainBranch(saved.workspace.repo.mainDir));
+        return { dir: saved.workspace.path, ...(base ? { base } : {}) };
+      }
+    }
+    return this.d.opts.workspace ? { dir: this.d.opts.workspace } : undefined;
+  }
+
+  /** "Another thread (…) is working in this folder." when other threads are mid-turn in this thread's cwd, else "". */
+  async parallelFolderNotice(t: ThreadRuntime): Promise<string> {
+    const at = await Promise.all([...this.d.threads.values()].map(async (o) => ({ id: o.summary.id, cwd: (await this.locate(o))?.dir ?? "", busy: o.status() === "busy" })));
+    const me = (await this.locate(t))?.dir;
+    return me ? parallelFolderNotice(activeThreadsByCwd(at, t.summary.id, me)) : "";
+  }
+
+  async workspaceOf(t: ThreadRuntime): Promise<ThreadWorkspace | undefined> {
+    if (this.d.opts.capabilities?.status === false) return undefined;
+    const at = await this.locate(t);
+    return at ? this.d.gitInfo.workspaceOf(at.dir, at.base) : undefined;
+  }
+
+  async withWorkspace<S extends AnyThreadSummary>(summary: S): Promise<S> {
+    const t = this.d.threads.get(summary.id);
+    const workspace = t ? await this.workspaceOf(t).catch(() => undefined) : undefined;
+    const base = workspace ? ({ ...summary, workspace } as S) : summary;
+    const home = (summary as { kind?: string }).kind === "home";
+    const key = `${summary.id}|${workspace?.path ?? ""}`;
+    const workspaceName = this.d.ws.nameCache.resolve(key, this.d.ws.contexts(), { home, ...(workspace?.path ? { path: workspace.path } : {}), mainDir: () => (this.d.opts.den ? loadThreads(this.d.opts.den).find((x) => x.id === summary.id)?.workspace?.repo?.mainDir : undefined) }, this.d.ws.defaultContext()?.name);
+    return workspaceName ? ({ ...base, workspaceName } as S) : base;
+  }
+}

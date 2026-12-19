@@ -26,7 +26,7 @@ export interface Router<C = HubCtx> {
   /** The handler for every name nobody registered. */
   fallback(handler: Handler<C>): void;
   /** One Map lookup, then the fallback. */
-  handle(name: string, ctx: C, args: RouteArgs): Promise<void> | void;
+  handle(name: string, ctx: C, args: RouteArgs): Promise<void>;
 }
 
 export function createRouter<C = HubCtx>(): Router<C> {
@@ -42,10 +42,10 @@ export function createRouter<C = HubCtx>(): Router<C> {
     fallback(h) {
       fallback = h;
     },
-    handle(name, ctx, args) {
+    async handle(name, ctx, args) {
       const h = routes.get(name) ?? fallback;
       if (!h) throw new HubError("not_found", `no handler for ${name}`);
-      return h(ctx, args);
+      await h(ctx, args);
     },
   };
 }

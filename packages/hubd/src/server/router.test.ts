@@ -21,7 +21,7 @@ describe("router", () => {
     expect(seen).toEqual(["a:/d", "fallback"]);
   });
 
-  it("answers not_found when a name has no handler and no fallback is set", () => {
-    expect(() => createRouter().handle("x", ctx, args)).toThrow("no handler for x");
+  it("answers not_found when a name has no handler and no fallback is set", async () => {
+    await expect(createRouter().handle("x", ctx, args)).rejects.toMatchObject({ code: "not_found", message: "no handler for x" });
   });
 });

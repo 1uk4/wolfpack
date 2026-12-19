@@ -6,6 +6,8 @@
  * identity comes from the token; nothing else (no API key, no actor header) is accepted. A worker token acts as its host and may act
  * for any active wolf the registry places on that host (see wolfActorFor).
  */
+export { assertedActor, readActor, writeActor, SYSTEM_ACTOR } from "./server/actor.js";
+export { WORK_BODY_LIMIT } from "./server/http.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -48,7 +50,6 @@ import { HubError, requestForbidden, v1Error } from "./errors.js";
 import { createRouter, type RouteArgs } from "./server/router.js";
 import type { HubCtx } from "./server/context.js";
 import { LEGACY_REFUSED, SYSTEM_ACTOR, TOKEN_ACTOR, TOKEN_INFO, assertedActor, readActor, writeActor } from "./server/actor.js";
-export { assertedActor, readActor, writeActor, SYSTEM_ACTOR };
 import { USAGE_BODY_LIMIT, V1_BY_KEY, WORK_BODY_LIMIT, checkV1Body, parseBody, readJson, send, sendResult, sendWork, stamped } from "./server/http.js";
 import { createKbActivity, type KbActivity } from "./kb-activity.js";
 import { DEFAULT_SOCKET_MODE, listenOnSocket, removeSocket, type SocketIdentity } from "./socket.js";
@@ -334,7 +335,6 @@ function callerIsOwner(all: readonly { id: string; isOwner?: boolean }[], tokenI
 const PAIR_LIMITER_MAX_KEYS = 10_000;
 const LEGACY_TOKEN_MESSAGE = "this machine's token is host-scoped and no longer accepted: re-pair the machine (wolfpack pair) to get a scoped token";
 
-export { WORK_BODY_LIMIT };
 /** Strict request bodies of the paged-ask write routes (unknown fields are refused by the hub before it relays). */
 const ASK_WRITE_BODIES: Record<string, { safeParse(v: unknown): { success: true; data: unknown } | { success: false; error: { issues: { path: PropertyKey[]; message: string }[] } } }> = {
   // The v1 route table's own body schemas: strict at the top and, for submit, in its nested `note`.

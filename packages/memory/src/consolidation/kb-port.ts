@@ -3,7 +3,7 @@
  * searching the hub first (POST /v1/kb/search, from the wolf's hub env) and the mirror's lexical search when the hub is
  * unreachable or not configured.
  */
-import { createKbPort } from "@wolfpack/kb/client";
+import { createKbPort } from "@wolfpack/kb-read/client";
 import type { KbRoots } from "@wolfpack/kb-core";
 import { hubTargetFromEnv } from "../crawl/hub.js";
 import type { KbPort } from "../kb-port/kb-port.js";

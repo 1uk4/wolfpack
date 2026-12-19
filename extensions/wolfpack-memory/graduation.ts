@@ -8,8 +8,8 @@ import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Engine } from "@wolfpack/engine";
-import type { WorkItem } from "@wolfpack/kb/client";
-import type { KbRoots } from "@wolfpack/kb/shared";
+import type { WorkItem } from "@wolfpack/kb-core";
+import type { KbRoots } from "@wolfpack/kb-core";
 import { kbPortFor } from "@wolfpack/harness/memory";
 import { WorkQueuedError } from "./work-client.js";
 import {

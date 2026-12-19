@@ -2,13 +2,13 @@
  * Wolfpack Tasks Extension — Unified Implementation (Pi-Durable)
  * 
  * Work system tools for agent-managed task workflows.
- * Uses @wolfpack/kb/client for work operations.
+ * Uses @wolfpack/kb-core and kb-store/client for work operations.
  */
 import { defineTypedTool } from "./typed-tool.js";
 import { readFile, writeFile, mkdir, unlink } from "node:fs/promises";
 import { existsSync, readFileSync } from "node:fs";
 import { createEngine, engineSteps, loadModelTable, type Engine } from "@wolfpack/engine";
-import type { KbRoots } from "@wolfpack/kb/shared";
+import type { KbRoots } from "@wolfpack/kb-core";
 import { join, dirname } from "node:path";
 import {
   defineExtension,
@@ -27,15 +27,15 @@ import type { Card } from "@wolfpack/protocol";
 import { drainWorkObservations, memoryActionsFor, wolfWorkIdentity } from "@wolfpack/harness/memory";
 import {
   type WorkItem,
-  type CreateWorkInput,
   STAGE_ORDER,
   isComplete,
   roleOfWorkKind,
   doneStageName,
   isDoneStage,
   STAGE_PHASES,
-} from "@wolfpack/kb/client";
-import { listSubscribedDomains, formatDomainChoices } from "@wolfpack/kb";
+} from "@wolfpack/kb-core";
+import type { CreateWorkInput } from "@wolfpack/kb-store/client";
+import { listSubscribedDomains, formatDomainChoices } from "@wolfpack/kb-core";
 import {
   renderWorkingDocument,
   extractRecord,
@@ -81,7 +81,7 @@ import {
   resolveBindingRoot,
   writeFocusOfConversation,
 } from "./conversation-binding.js";
-import { WolfIdSchema } from "@wolfpack/kb/client";
+import { WolfId as WolfIdSchema } from "@wolfpack/kb-core";
 import { hubTargetFromEnv, redactUrl } from "@wolfpack/memory";
 import { V1ClientError } from "@wolfpack/client";
 import { routeField } from "./tool-schema.js";

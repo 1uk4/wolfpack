@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { parseContribution } from "@wolfpack/kb/librarian/intake";
+import { parseContribution } from "@wolfpack/kb-curate/librarian/intake";
 import { kbFor, memoryKb } from "../testing/kb.js";
 import { emitCrawl } from "./emit.js";
 import { hubTargetFromEnv, scrubSecrets } from "./hub.js";

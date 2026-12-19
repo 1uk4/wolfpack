@@ -8,7 +8,7 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { WorkItem } from "@wolfpack/kb/client";
+import type { WorkItem } from "@wolfpack/kb-core";
 
 /** Default age past which a copy is flagged stale (24 h). Override with WORKERD_WORK_COPY_STALE_MS. */
 export const DEFAULT_STALE_MS = 24 * 3_600_000;

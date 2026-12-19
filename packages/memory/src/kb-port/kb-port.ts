@@ -2,7 +2,7 @@
  * `KbPort`: the one door from `@wolfpack/memory` to the knowledge base (08-memory.md §2).
  *
  * Distill, graduation and the promote pass do not search, lint or write contributions themselves: the host (wolfd, hubd, the CLI)
- * builds a port over the KB package (`createKbPort` in `@wolfpack/kb/client`: hub search first, the mirror's lexical search
+ * builds a port over the KB package (`createKbPort` in `@wolfpack/kb-read/client`: hub search first, the mirror's lexical search
  * offline) and hands it in. Memory's own tests hand in an in-memory port. Decision 0080 records where these types live and which
  * KB helper imports are still left.
  *

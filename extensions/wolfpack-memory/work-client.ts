@@ -4,7 +4,8 @@
  * Reads WORK_ENDPOINT (the hub base URL) and WORK_TOKEN from env.
  */
 
-import { type WorkItem, type CreateWorkInput, type WorkQuery, doneStageName, kindOfRole, roleOfWorkKind } from "@wolfpack/kb/client";
+import { type WorkItem, doneStageName, kindOfRole, roleOfWorkKind } from "@wolfpack/kb-core";
+import type { CreateWorkInput, WorkQuery } from "@wolfpack/kb-store/client";
 import { WorkConflictError, turnActorHeaders, type RollupClient } from "@wolfpack/memory";
 import { createV1Client, V1ClientError } from "@wolfpack/client";
 import { randomUUID } from "node:crypto";

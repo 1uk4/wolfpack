@@ -17,7 +17,7 @@
  */
 import { createEngine, engineSteps, loadModelTable, type ModelTable } from "@wolfpack/engine";
 import type { KbRoots } from "@wolfpack/kb-core";
-import { createKbPort } from "@wolfpack/kb/client";
+import { createKbPort } from "@wolfpack/kb-read/client";
 import { hubTargetFromEnv } from "./crawl/hub.js";
 import { consolidateSession } from "./consolidation/consolidate.js";
 import { listSessionIds } from "./session/memory.js";

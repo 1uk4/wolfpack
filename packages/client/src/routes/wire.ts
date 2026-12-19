@@ -11,7 +11,6 @@ export type Focus = { workspace: string | null; itemId: string | null };
 export type Health = { ok: true; version?: string; service?: string; host?: string; machine?: string; uptimeS?: number; lag?: Record<string, unknown>; hosts?: Record<string, unknown>[] };
 export type MachineCreateBody = { name: string; roles?: string[]; channel?: "stable" | "main"; address?: string; notes?: string };
 export type MachineUpdateBody = { roles?: string[]; channel?: string; address?: string | null; notes?: string | null };
-export type PackList<K extends string> = PackRev & { [P in K]: Record<string, unknown>[] };
 export type PackEntry<K extends string> = PackRev & { [P in K]: Record<string, unknown> };
 /** One machine in `GET /v1/machines`: its pack entry plus the live link (hubd `machineView`). */
 export type MachineView = { name: string; roles: string[]; channel: "stable" | "main"; address?: string; notes?: string; link: string };
@@ -22,10 +21,9 @@ export type MachineCommandBody = { kind: CommandKind; args?: Record<string, unkn
 export type MachineKeys = { keys: { name: string; set: boolean }[]; machineKey?: { publicKey: string; fingerprint: string; changed: boolean } };
 /** `machine` is optional: a wolf with none is adopted by the first machine whose link says hello with it. `roles` (workspace -> role) are its subscriptions. */
 export type WolfCreateBody = { name: string; machine?: string; [field: string]: unknown };
-export type RecordLine = { kind: "decision" | "change" | "finding" | "problem"; text: string };
+type RecordLine = { kind: "decision" | "change" | "finding" | "problem"; text: string };
 export type AppendRecordBody = { lines: RecordLine[] };
 export type RejectRequestBody = { reason?: string };
-export type UploadBody = { name: string; mime: string; dataBase64: string };
 export type SetFocusBody = { workspace: string; itemId: string };
 export type PackDoc = { revision: number; etag: string; pack: Record<string, unknown> };
 export type PackPutBody = { pack: Record<string, unknown> };

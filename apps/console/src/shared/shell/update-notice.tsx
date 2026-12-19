@@ -7,7 +7,7 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import type { UpdateRow } from "../app/updates-model";
 import { hashRoute } from "../manifest";
-import { failedLine, stageLabel } from "@wolfpack/client/runtime";
+import { failedLine, stageLabel } from "@wolfpack/client/browser";
 import { useMachineCommand } from "../../systems/updates/hooks";
 import { useAppBridge } from "./app-bridge";
 import { useAppUpdateState } from "./app-update-state";

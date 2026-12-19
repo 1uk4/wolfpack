@@ -1,7 +1,7 @@
 "use client";
 // What's New on open: after an update the release notes of the running release show once. The first run only remembers the version; a
 // rollback, a dev build and the same version show nothing. The version is the hub's (the updates view), remembered per browser.
-import { compareVersions, isDevVersion } from "@wolfpack/client/runtime";
+import { compareVersions, isDevVersion } from "@wolfpack/client/browser";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { useFrameUpdates } from "./frame-data";

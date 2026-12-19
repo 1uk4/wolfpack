@@ -1,7 +1,7 @@
 "use client";
 import { Copy, KeyRound, Plus, RefreshCw } from "lucide-react";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
-import { seal, supportsX25519 } from "@wolfpack/client/runtime";
+import { seal, supportsX25519 } from "@wolfpack/client/browser";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { loadOf, useNoticed } from "../../../shared/query/hooks";
 import { QueryView } from "../../../shared/query/query-view";

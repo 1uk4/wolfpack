@@ -46,9 +46,10 @@ function countingStarter(): { start: StartWorkServer; started: number[] } {
 }
 
 describe("startSandbox with the hubd work-server child", () => {
-  it("starts the child, publishes the run file, and closing ends the child and releases the lock and run file", async () => {
+  it("starts the child, publishes the run file, and closing releases the lock and run file (and closing twice is safe)", async () => {
     const dev = snapshot();
     const a = await startSandbox(dev, { wolf: "howler-dev" });
+    closers.push(() => a.close());
     expect(existsSync(sandboxPaths(dev).workServerLock)).toBe(true);
     expect(JSON.parse(readFileSync(sandboxPaths(dev).workServerFile, "utf8")).url).toBe(a.resolved.workEndpoint);
     expect(a.env.WORK_TOKEN).toMatch(/^[A-Za-z0-9_-]{43}$/); // a hub device token (32 random bytes, base64url)

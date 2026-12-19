@@ -14,13 +14,15 @@ import { ThreadRuntime, type WolfEventDraft } from "./thread.js";
 import { effectiveThreadModel } from "./thread-model-resolve.js";
 import { saveHomeSettings, setThreadSettings } from "./threads.js";
 import type { WolfServerOptions } from "./options.js";
-const { readFocus, writeThreadAutoShip } = memory();
+import type { FocusStore } from "./ports/focus-store.js";
+const { writeThreadAutoShip } = memory();
 
 export interface FocusOpsDeps {
   name: string;
   opts: WolfServerOptions;
   threads: Map<string, ThreadRuntime>;
   emit(draft: WolfEventDraft): void;
+  focusStore: FocusStore;
 }
 
 /** A thread's focus, settings and model views: what the thread routes read and write about one thread. */
@@ -31,10 +33,11 @@ export class FocusOps {
   async moveFocus(t: ThreadRuntime, body: { workspace?: string; itemId?: string }): Promise<void> {
     const den = this.d.opts.den;
     if (!den) throw new HttpError("memory_unavailable", "this wolf has no den to keep a focus in");
-    const prevItem = readFocus(den, t.summary.id)?.itemId ?? null;
+    const prevItem = this.d.focusStore.get(t.summary.id)?.itemId ?? null;
     await memoryActionsFor(den)?.stampThread?.(t.summary.id).catch(() => undefined); // entries written so far keep the old focus
     await focusThread({
       den,
+      store: this.d.focusStore,
       work: this.d.opts.work ?? {},
       threadId: t.summary.id,
       ...(t.summary.kind === "feature" && t.summary.boundWorkItem ? { threadFeature: t.summary.boundWorkItem } : {}),
@@ -45,16 +48,25 @@ export class FocusOps {
     this.emitFocusChanged(t, prevItem);
   }
 
+  /** Clear a thread's focus (DELETE focus): announces `thread-updated` and `thread.focus-changed` only when there was a focus to clear. */
+  clearFocus(t: ThreadRuntime): void {
+    const prev = this.d.focusStore.get(t.summary.id);
+    if (!prev) return;
+    this.d.focusStore.set(t.summary.id, null);
+    this.d.emit({ type: "thread-updated", thread: t.threadSummary() });
+    this.emitFocusChanged(t, prev.itemId ?? null);
+  }
+
   /** Tell the wolf stream a thread's focus moved (`thread.focus-changed`): the new focus as the wire shows it, or null when cleared. */
   emitFocusChanged(t: ThreadRuntime, previousItemId: string | null): void {
-    const f = this.d.opts.den ? readFocus(this.d.opts.den, t.summary.id) : null;
+    const f = this.d.focusStore.get(t.summary.id);
     const focus = f ? { workspace: f.workspace, itemId: f.itemId ?? null, since: Date.parse(f.since) || Date.now() } : null;
     this.d.emit({ type: "thread.focus-changed", data: { threadId: t.summary.id, focus, previousItemId } });
   }
 
   /** The thread's focus as the wire shows it: both fields null when it focuses nothing. */
   focusView(t: ThreadRuntime): { workspace: string | null; itemId: string | null } {
-    const f = this.d.opts.den ? readFocus(this.d.opts.den, t.summary.id) : null;
+    const f = this.d.focusStore.get(t.summary.id);
     return { workspace: f?.workspace ?? null, itemId: f?.itemId ?? null };
   }
 
@@ -62,7 +74,7 @@ export class FocusOps {
   presenceThreads(tap: ActivityTap): PresenceThread[] {
     const den = this.d.opts.den;
     const focusOf = (id: string): PresenceFocus | undefined => {
-      const f = den ? readFocus(den, id) : null;
+      const f = this.d.focusStore.get(id);
       return f ? { workspace: f.workspace, itemId: f.itemId ?? null, since: Date.parse(f.since) || 0 } : undefined;
     };
     const rows: PresenceThread[] = tap.presenceThreads().map((r) => ({ ...r, ...(focusOf(r.id) ? { focus: focusOf(r.id)! } : {}) }));

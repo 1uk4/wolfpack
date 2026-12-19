@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { createFocusStore } from "./adapters/focus-store.js";
 import type { Card } from "@wolfpack/protocol";
 import { CARD_DETAILS_KEY } from "@wolfpack/engine/turn";
 import { EngineBusyError } from "@wolfpack/engine/turn";
@@ -25,7 +26,7 @@ function rig(opts: { kind?: string; notice?: () => Promise<{ text: string; commi
   };
   const commit = vi.fn();
   const taskNotice = vi.fn(opts.notice ?? (async () => ({ text: NOTICE, commit })));
-  const host = { name: "w", den: undefined, settleMs: 1, closing: () => false, emitWolf() {}, onError() {}, taskNotice, taskNoticeDeadlineMs: opts.deadline } as never;
+  const host = { name: "w", den: undefined, focus: createFocusStore(undefined), settleMs: 1, closing: () => false, emitWolf() {}, onError() {}, taskNotice, taskNoticeDeadlineMs: opts.deadline } as never;
   const rt = new ThreadRuntime({ id: "w/home", ...(opts.kind ? { kind: opts.kind } : {}) } as never, conv as never, host);
   return { rt, inputs, commit, taskNotice, conv };
 }
@@ -34,7 +35,7 @@ describe("ThreadRuntime wiring of the frozen prompt sections", () => {
   const ctx = { abortSignal: undefined } as never;
   const tagged = (t: string) => ({ kb_access: `<kb_access>\n${t}\n</kb_access>` });
   const thread = (id: string, kind?: string) => {
-    const host = { name: "w", den: "/den-wiring", settleMs: 1, closing: () => false, emitWolf() {}, onError() {} } as never;
+    const host = { name: "w", den: "/den-wiring", focus: createFocusStore("/den-wiring"), settleMs: 1, closing: () => false, emitWolf() {}, onError() {} } as never;
     return new ThreadRuntime({ id: `w/${id}`, ...(kind ? { kind } : {}) } as never, { id } as never, host);
   };
   const kb = (text: { v: string }) => {

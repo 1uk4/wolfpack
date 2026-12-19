@@ -1,11 +1,12 @@
 /** The host's toolEnded hook gets the result text and error flag of a finished tool, read from the engine's real tool_execution_end shape (entry.model[0]). */
+import { createFocusStore } from "./adapters/focus-store.js";
 import { describe, expect, it, vi } from "vitest";
 import { ScriptedEngine } from "./testing/scripted-engine.js";
 import { ThreadRuntime } from "./thread.js";
 
 type Ended = [string, string, unknown, string, boolean];
 const hostOf = (ended: Ended[]) =>
-  ({ name: "w", settleMs: 10, closing: () => false, emitWolf() {}, onError() {}, stallTimeoutMs: 0, den: undefined, toolStarted() {}, toolEnded: (...a: Ended) => void ended.push(a) }) as never;
+  ({ name: "w", focus: createFocusStore(undefined), settleMs: 10, closing: () => false, emitWolf() {}, onError() {}, stallTimeoutMs: 0, den: undefined, toolStarted() {}, toolEnded: (...a: Ended) => void ended.push(a) }) as never;
 
 describe("toolEnded", () => {
   it("receives the result text of a thread_open call and its args, from a scripted turn", async () => {

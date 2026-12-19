@@ -14,6 +14,7 @@ import type { KbPort } from "./ports/kb.js";
 import type { MemoryPlanInput } from "./memory-plan.js";
 import type { MemoryActions } from "../memory/actions.js";
 import type { MemoryEventBus } from "../memory/events.js";
+import type { FocusStore } from "./ports/focus-store.js";
 import type { MemoryPort } from "./ports/memory.js";
 import type { UsagePort } from "./ports/usage.js";
 import type { GitInfo, WorkspacePort } from "./ports/workspace.js";
@@ -81,7 +82,7 @@ export interface ThreadOps {
   assertPickableModel(m: { provider: string; id: string }): Promise<void>;
   focusView(t: ThreadRuntime): { workspace: string | null; itemId: string | null };
   moveFocus(t: ThreadRuntime, body: { workspace?: string; itemId?: string }): Promise<void>;
-  emitFocusChanged(t: ThreadRuntime, previousItemId: string | null): void;
+  clearFocus(t: ThreadRuntime): void;
 }
 
 /** The memory routes' view of wolfd state: the extension's actions, the read inputs, and the manual-consolidation flags (closures over WolfdServer fields). */
@@ -118,6 +119,7 @@ export interface WolfdContext {
   usage: UsagePort;
   kb: KbPort;
   memory: MemoryPort;
+  focusStore: FocusStore;
   /** Closures over private WolfdServer state (the settings store is shared with the color field and the memory settings routes). */
   settingsStore(): WolfSettingsStore | undefined;
   subagentCaps(): { perWolf: number; perHost: number } | undefined;

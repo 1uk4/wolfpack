@@ -36,7 +36,8 @@ import { FeatureHandoff } from "./feature-handoff.js";
 import { ClassifierOps } from "./classifier-ops.js";
 import { createSubagentManager } from "./subagent-host.js";
 import { buildContext } from "./context-wiring.js";
-const { InvalidCursorError, readFocus } = memory();
+import { createFocusStore } from "./adapters/focus-store.js";
+const { InvalidCursorError } = memory();
 const { baseHealth, stampedVersion } = hubPort();
 
 /** Release version: VERSION next to the bundle (the desktop app's <runtime>/wolfd/VERSION), else packages/harness/VERSION (`pnpm runtime:update` stamp), else the release tarball root VERSION (src/wolfd and dist/wolfd sit four levels below it), else <package.json>-dev. */
@@ -59,19 +60,20 @@ export class WolfServer {
     const homeId = `${name}/home`;
     const threads = new Map<string, ThreadRuntime>();
     const settleMs = opts.settleTimeoutMs ?? 5000;
-    const tap = opts.activity ? new ActivityTap(opts.activity, (id) => threads.get(id)?.threadSummary(), undefined, (id) => threads.get(id)?.waitingCount ?? 0, (id) => (opts.den ? readFocus(opts.den, id)?.workspace : undefined) || undefined) : undefined;
+    const focusStore = createFocusStore(opts.den);
+    const tap = opts.activity ? new ActivityTap(opts.activity, (id) => threads.get(id)?.threadSummary(), undefined, (id) => threads.get(id)?.waitingCount ?? 0, (id) => focusStore.get(id)?.workspace || undefined) : undefined;
     tap?.startWolfBeat(name);
     const events = new WolfEvents({ name, threads, tap });
     const emit = (d: WolfEventDraft) => events.emit(d);
     const mem = new MemoryHost({ name, opts });
     const ws = new WorkspaceWiring({ name, opts, threads, boot: events.boot, subagents: () => this.subagents, locate: (t) => registry.locate(t) });
     const gitInfo = new (workspace().GitInfo)(opts.gitCacheMs ?? 5000);
-    const registry: ThreadRegistry = new ThreadRegistry({ name, opts, threads, homeId, settleMs, closing: () => life.isClosing(), emit, tap, subagents: () => this.subagents, classifier: () => cls.classifier, classifyAfterTurn: (t) => cls.classifyAfterTurn(t), gitInfo, ws });
-    const focus = new FocusOps({ name, opts, threads, emit });
+    const registry: ThreadRegistry = new ThreadRegistry({ name, opts, threads, homeId, settleMs, closing: () => life.isClosing(), emit, tap, focusStore, subagents: () => this.subagents, classifier: () => cls.classifier, classifyAfterTurn: (t) => cls.classifyAfterTurn(t), gitInfo, ws });
+    const focus = new FocusOps({ name, opts, threads, emit, focusStore });
     const grad = new GraduationHost({ name, opts, threads, emit, subagents: () => this.subagents, classifier: () => cls.classifier, dropChangeSets: (ids) => ws.dropChangeSets(ids) });
-    const handoff = new FeatureHandoff({ name, opts, threads, homeId, emit, subagents: () => this.subagents, registry, grad, focus, ws });
-    const cls: ClassifierOps = new ClassifierOps({ opts, threads, focus, handoff });
-    this.subagents = createSubagentManager({ name, opts, settleMs, threads, emit, registry, classifier: () => cls.classifier, ws, handoff });
+    const handoff = new FeatureHandoff({ name, opts, threads, homeId, emit, focusStore, subagents: () => this.subagents, registry, grad, focus, ws });
+    const cls: ClassifierOps = new ClassifierOps({ opts, threads, focus, handoff, focusStore });
+    this.subagents = createSubagentManager({ name, opts, settleMs, focusStore, threads, emit, registry, classifier: () => cls.classifier, ws, handoff });
     handoff.installBridges();
     registry.makeThread({ id: homeId, wolf: name, kind: "home", title: "Home", ...(opts.den ? { settings: loadHomeSettings(opts.den) } : {}) }, opts.conversation);
     const checkWolf = (n: string): void => {
@@ -79,7 +81,7 @@ export class WolfServer {
     };
     const router = new Router({
       defs: allRouteDefs(),
-      svc: buildContext({ name, host: opts.host ?? "local", opts, threads, subagents: this.subagents, gitInfo, events, registry, focus, grad, handoff, cls, mem, ws, checkWolf }),
+      svc: buildContext({ focusStore, name, host: opts.host ?? "local", opts, threads, subagents: this.subagents, gitInfo, events, registry, focus, grad, handoff, cls, mem, ws, checkWolf }),
       checkWolf,
       health: () => ({ ...baseHealth("wolfd", life.lagMonitor(), WOLFD_VERSION), wolf: name, postStartRejections: postStartRejectionCount(), ...(tap ? { threads: focus.presenceThreads(tap) } : {}) }),
       mapError: (e) => (e instanceof InvalidCursorError ? new HttpError("invalid_request", e.message) : undefined),
@@ -89,7 +91,7 @@ export class WolfServer {
     http.headersTimeout = 30_000;
     http.requestTimeout = 120_000;
     // life is built after the router: health() and closing() read it lazily, at request time.
-    const life = new Lifecycle({ name, opts, threads, homeId, http, tap, registry, focus, grad, mem, ws, subagents: () => this.subagents });
+    const life = new Lifecycle({ focusStore, name, opts, threads, homeId, http, tap, registry, focus, grad, mem, ws, subagents: () => this.subagents });
     this.threads = threads;
     this.registry = registry;
     this.grad = grad;

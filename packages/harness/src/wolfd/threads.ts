@@ -8,7 +8,6 @@ import { DEFAULT_THREAD_SETTINGS, ThreadModelRefSchema, ThreadSettingsSchema, Th
 import type { Workspace } from "@wolfpack/workspaces";
 import { memory } from "./adapters/memory.js";
 import { HttpError } from "./http-error.js";
-const { writeFocus } = memory();
 
 export type ThreadModelRef = { provider: string; id: string };
 
@@ -216,11 +215,6 @@ export function removeThread(den: string, id: string, onError?: (e: unknown) => 
   writeThreads(den, loadThreads(den, onError).filter((t) => t.id !== id));
 }
 
-/** Focus a feature thread on its feature (workspace = the feature's domain, itemId = featureId). */
-export function focusFeature(den: string, threadId: string, b: { workId: string; domain: string }): void {
-  writeFocus(den, threadId, { workspace: b.domain, itemId: b.workId, featureId: b.workId, since: new Date().toISOString() });
-}
-
 /** Mark a saved thread archived (or not). False when the registry has no such thread. */
 export function setThreadArchived(den: string, id: string, archived: boolean, onError?: (e: unknown) => void): boolean {
   const threads = loadThreads(den, onError);
@@ -231,11 +225,6 @@ export function setThreadArchived(den: string, id: string, archived: boolean, on
     return archived ? { ...rest, archived: true } : rest;
   }));
   return true;
-}
-
-/** Clear a thread's focus (a rollback). */
-export function unfocusThread(den: string, threadId: string): void {
-  writeFocus(den, threadId, null);
 }
 
 /** The feature's title and domain: from the Work API when configured, else from the id (`work-<domain>-<hash>`). */

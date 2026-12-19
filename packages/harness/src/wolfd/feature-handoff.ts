@@ -13,7 +13,7 @@ import { endOfFeatureText } from "./end-of-feature.js";
 import { AUTOSHIP_KEY, BRANCH_BASE_KEY, readDirective } from "./body-directives.js";
 import { prUrlOf } from "./thread-review-tool.js";
 import { withThreadMessageMarker } from "./thread-message-marker.js";
-import { type SavedThread, focusFeature, claimEndOfFeature, releaseEndOfFeature, featureInfo, featureThreadId, loadThreads, removeThread, saveThread, unfocusThread } from "./threads.js";
+import { type SavedThread, claimEndOfFeature, releaseEndOfFeature, featureInfo, featureThreadId, loadThreads, removeThread, saveThread } from "./threads.js";
 import { type Workspace } from "@wolfpack/workspaces";
 import type { WolfServerOptions } from "./options.js";
 import type { ThreadRegistry } from "./thread-registry.js";
@@ -22,7 +22,10 @@ import type { FocusOps } from "./focus-ops.js";
 import type { WorkspaceWiring } from "./workspace-wiring.js";
 const { gitOk } = workspace();
 
+import type { FocusStore } from "./ports/focus-store.js";
+
 export interface FeatureHandoffDeps {
+  focusStore: FocusStore;
   name: string;
   opts: WolfServerOptions;
   threads: Map<string, ThreadRuntime>;
@@ -158,13 +161,13 @@ export class FeatureHandoff {
       saveThread(den, { id, conversationId: conv.id, kind: "feature", workItemId, title: info.title }, onError);
       let t: ThreadRuntime | undefined;
       try {
-        focusFeature(den, id, { workId: workItemId, domain: info.domain });
+        this.d.focusStore.bindFeature(id, { workId: workItemId, domain: info.domain });
         t = this.d.registry.makeThread(summary, conv);
         await t.attach();
       } catch (e) {
         this.d.threads.delete(id);
         await t?.close().catch(() => {});
-        try { unfocusThread(den, id); } catch { /* best effort */ }
+        try { this.d.focusStore.unbind(id); } catch { /* best effort */ }
         try { removeThread(den, id, onError); } catch { /* best effort */ }
         throw e;
       }
@@ -196,7 +199,7 @@ export class FeatureHandoff {
         await t.close().catch(() => {});
         const den = this.d.opts.den;
         if (den) {
-          try { unfocusThread(den, id); } catch { /* best effort */ }
+          try { this.d.focusStore.unbind(id); } catch { /* best effort */ }
           try { removeThread(den, id, (err) => this.d.opts.onError?.(err)); } catch { /* best effort */ }
         }
         this.d.grad.forgetCloseCheck(id);

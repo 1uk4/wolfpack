@@ -1,4 +1,5 @@
 /** The questionnaire's save / note / submit rules on a thread, against a fake conversation (no model): error codes and what is announced. */
+import { createFocusStore } from "./adapters/focus-store.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stepsKey, type Card, type PendingCard, type ThreadEvent } from "@wolfpack/protocol";
 import { CARD_DETAILS_KEY } from "@wolfpack/engine/turn";
@@ -54,7 +55,7 @@ const toolEntry = (callId: string, c: Card) =>
 async function rig(c: Card = card) {
   const eng = fakeEngine([toolEntry("k", c)]);
   const events: ThreadEvent[] = [];
-  const host = { name: "w", settleMs: 200, closing: () => false, emitWolf() {}, onError() {}, stallTimeoutMs: 0, den: undefined } as never;
+  const host = { name: "w", focus: createFocusStore(undefined), settleMs: 200, closing: () => false, emitWolf() {}, onError() {}, stallTimeoutMs: 0, den: undefined } as never;
   const rt = new ThreadRuntime({ id: "w/home" } as never, eng.conv as never, host);
   rt.observe((e) => events.push(e));
   await rt.attach();
@@ -192,7 +193,7 @@ async function family(opts: { parentCard?: boolean; grandchild?: boolean } = {})
     return [...kids, ...kids.flatMap((k) => rel(k.summary.id, false))];
   };
   const host = {
-    name: "w", settleMs: 200, closing: () => false, emitWolf: (e: never) => void wolfEvents.push(e), onError() {}, stallTimeoutMs: 0, den: undefined,
+    name: "w", focus: createFocusStore(undefined), settleMs: 200, closing: () => false, emitWolf: (e: never) => void wolfEvents.push(e), onError() {}, stallTimeoutMs: 0, den: undefined,
     ancestorsOf: (id: string) => rel(id, true),
     descendantsOf: (id: string) => rel(id, false),
   } as never;

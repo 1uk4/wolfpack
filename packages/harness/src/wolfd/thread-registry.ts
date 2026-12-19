@@ -16,6 +16,7 @@ import { markConversationThread } from "@wolfpack/engine/tools/fence.js";
 import { usage } from "./adapters/usage.js";
 import { loadThreadModel, loadThreads } from "./threads.js";
 import type { WolfServerOptions } from "./options.js";
+import type { FocusStore } from "./ports/focus-store.js";
 import type { WorkspaceWiring } from "./workspace-wiring.js";
 
 export interface ThreadRegistryDeps {
@@ -32,6 +33,7 @@ export interface ThreadRegistryDeps {
   classifyAfterTurn(t: ThreadRuntime): Promise<void>;
   gitInfo: GitInfo;
   ws: WorkspaceWiring;
+  focusStore: FocusStore;
 }
 
 /** Every thread this wolf serves, home first: creation, lookup, detaching, and where a thread works (cwd, git state). */
@@ -73,6 +75,7 @@ export class ThreadRegistry {
     const t = new ThreadRuntime(summary, conv, {
       name: this.d.name,
       den: this.d.opts.den,
+      focus: this.d.focusStore,
       settleMs: this.d.settleMs,
       ...(this.d.opts.stallTimeoutMs !== undefined ? { stallTimeoutMs: this.d.opts.stallTimeoutMs } : {}),
       closing: () => this.d.closing(),

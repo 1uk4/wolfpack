@@ -20,12 +20,12 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import type { FocusStore } from "./ports/focus-store.js";
 import type { Card, CardAnswers } from "@wolfpack/protocol";
 import { ClassifierSlots } from "./classifier-slots.js";
 import { writeHomeSettingsKeys } from "./threads.js";
 import { type Focus } from "@wolfpack/memory";
 import { memory } from "./adapters/memory.js";
-const { readFocus, unfocusCompleted } = memory();
 
 export const SWITCH_TOOL = "switch_focus";
 export const SWITCH_CONFIDENT_TURNS = 2;
@@ -80,6 +80,7 @@ export interface ClassifierModelRequest {
 
 export interface ClassifierDeps {
   den: string;
+  focus: FocusStore;
   /** One fast-model completion; returns the reply text. Unset on a wolf with no model: the classifier raises nothing. */
   model?(req: ClassifierModelRequest): Promise<string>;
   /** Yes on the switch card: focus the thread on the item (the server writes focus and emits `thread.focus-changed`). */
@@ -149,12 +150,12 @@ export class FocusClassifier {
    * answers undefined; when the Work API cannot say, answers "unavailable" (fail safe: raise nothing).
    */
   private async liveFocus(threadId: string): Promise<Focus | "unavailable" | undefined> {
-    const focus = readFocus(this.deps.den, threadId);
+    const focus = this.deps.focus.get(threadId);
     if (!focus?.itemId || !this.deps.itemState) return focus ?? undefined;
     const r = await this.deps.itemState(focus.itemId);
     if (r.state === "unknown") return "unavailable";
     if (r.state === "done") {
-      unfocusCompleted(this.deps.den, { workIds: [focus.itemId], title: r.title ?? focus.itemId, id: focus.itemId });
+      this.deps.focus.complete({ workIds: [focus.itemId], title: r.title ?? focus.itemId, id: focus.itemId });
       return undefined;
     }
     return focus;
@@ -251,7 +252,7 @@ export class FocusClassifier {
   }
 
   private focusItem(threadId: string): string | undefined {
-    const f = readFocus(this.deps.den, threadId);
+    const f = this.deps.focus.get(threadId);
     return f?.itemId ?? f?.featureId;
   }
 

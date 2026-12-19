@@ -13,7 +13,7 @@ import { ActivityTap } from "./activity-tap.js";
 import { workspace } from "./adapters/workspace.js";
 import { ThreadRuntime } from "./thread.js";
 import { SubagentManager } from "./subagents.js";
-import { focusFeature, loadThreads, settingsOfSaved } from "./threads.js";
+import { loadThreads, settingsOfSaved } from "./threads.js";
 import { type LagMonitor } from "@wolfpack/client/node";
 import type { WolfServerOptions } from "./options.js";
 import type { ThreadRegistry } from "./thread-registry.js";
@@ -21,10 +21,12 @@ import type { FocusOps } from "./focus-ops.js";
 import type { GraduationHost } from "./graduation-ops.js";
 import type { MemoryHost } from "./memory-ops.js";
 import type { WorkspaceWiring } from "./workspace-wiring.js";
-const { readFocus } = memory();
 const { createLagMonitor } = hubPort();
 
+import type { FocusStore } from "./ports/focus-store.js";
+
 export interface LifecycleDeps {
+  focusStore: FocusStore;
   name: string;
   opts: WolfServerOptions;
   threads: Map<string, ThreadRuntime>;
@@ -87,11 +89,11 @@ export class Lifecycle {
         this.d.focus.mirrorAutoShip(t);
         const reason = saved.closedReason ?? (await this.d.grad.closedReasonOf(saved.workItemId, saved.id));
         if (reason) this.d.grad.markClosed(t, reason, false);
-        else if (!readFocus(den, saved.id)) {
+        else if (!this.d.focusStore.get(saved.id)) {
           // Upgrade: a thread saved before focus files existed has no focus (the old binding file is no longer read). The feature's
           // domain is the middle part of `work-<domain>-<id>`, as the hub set it at create; no hub call at startup.
           const domain = /^work-([^-]+)-/.exec(saved.workItemId)?.[1];
-          if (domain) focusFeature(den, saved.id, { workId: saved.workItemId, domain });
+          if (domain) this.d.focusStore.bindFeature(saved.id, { workId: saved.workItemId, domain });
         }
         try {
           await t.attach();

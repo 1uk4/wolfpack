@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { CardSchema } from "@wolfpack/protocol";
+import { createFocusStore } from "./adapters/focus-store.js";
 import { writeFocus, readFocus } from "@wolfpack/memory";
 import { FocusClassifier, loadClassifierSettings, saveClassifierSettings, SWITCH_TOOL } from "./classifier.js";
 
@@ -30,6 +31,7 @@ function setup(verdicts: string[] = []) {
   const ctl = { failText: undefined as string | undefined };
   const c = new FocusClassifier({
     den,
+    focus: createFocusStore(den),
     model: async (req) => (asked.push(req), queue.shift() ?? '{"verdict":"stay"}'),
     holdStamps: async (_t, on) => void events.push(on ? "hold" : "release"),
     switchFocus: async (_t, item) => void (focused.push(item), events.push("switch")),

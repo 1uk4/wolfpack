@@ -9,6 +9,7 @@ import { dropHiddenAnswers, validateAnswers } from "./cards.js";
 import { HttpError } from "./http-error.js";
 import { ThreadRuntime } from "./thread.js";
 import type { WolfServerOptions } from "./options.js";
+import type { FocusStore } from "./ports/focus-store.js";
 import type { FocusOps } from "./focus-ops.js";
 import type { FeatureHandoff } from "./feature-handoff.js";
 
@@ -17,6 +18,7 @@ export interface ClassifierOpsDeps {
   threads: Map<string, ThreadRuntime>;
   focus: FocusOps;
   handoff: FeatureHandoff;
+  focusStore: FocusStore;
 }
 
 /** The focus classifier (needs a den) and the cards it raises after a turn. */
@@ -33,6 +35,7 @@ export class ClassifierOps {
   private build(den: string): FocusClassifier {
     return new FocusClassifier({
       den,
+      focus: this.d.focusStore,
       // A focus on a finished item is stale: the classifier clears it; an unreachable Work API raises nothing.
       itemState: async (id) => {
         const r = await memory().fetchWorkItem(id, this.d.opts.work ?? {});

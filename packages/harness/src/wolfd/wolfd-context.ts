@@ -14,6 +14,10 @@ import type { ThreadCostSource } from "./thread-cost.js";
 import type { PromptBlock } from "./context.js";
 import type { ToolInfo } from "./prompt-catalog.js";
 import type { ThreadRuntime, WolfEventDraft } from "./thread.js";
+import type { WorkspaceApiDeps } from "./workspace-api.js";
+import type { WsContext } from "./workspace-contexts.js";
+import type { WorkspaceEvents } from "./workspace-events.js";
+import type { WorkspaceOps } from "./workspace-ops.js";
 import type { WolfSettingsStore } from "./wolf-settings.js";
 
 /** The slice of WolfServerOptions the migrated handlers read (WolfServerOptions satisfies it). */
@@ -34,7 +38,9 @@ export interface WolfdRouteOptions {
   onError?: (error: unknown) => void;
   threadCosts?: ThreadCostSource;
   conversations?: { setTier?: unknown };
-  capabilities?: { isolate?: boolean };
+  capabilities?: { isolate?: boolean; status?: boolean };
+  workspaceId?: string;
+  domains?: string[];
 }
 
 /** The live thread registry and the thread operations the thread routes call (closures over private WolfdServer state). */
@@ -92,5 +98,14 @@ export interface WolfdContext {
   /** The wolf-level SSE streams; they write to `res` themselves. */
   streams: { activity(req: IncomingMessage, res: ServerResponse, url: URL): void; memory(req: IncomingMessage, res: ServerResponse): void };
   threads: ThreadOps;
+  /** The Workspace API deps, ops, events stream and context lookups (lazy closures over WolfdServer state). */
+  ws: {
+    api(): WorkspaceApiDeps;
+    ops(): WorkspaceOps;
+    events(): WorkspaceEvents;
+    contexts(): Map<string, WsContext>;
+    defaultContext(): WsContext | undefined;
+    viewRoot(root: string | null): void;
+  };
   answerClassifierCard(t: ThreadRuntime, callId: string, answers: CardAnswers | undefined, tool?: string): Promise<SubmitAck>;
 }

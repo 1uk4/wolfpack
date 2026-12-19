@@ -12,19 +12,16 @@
  * Limits: a queued follow-up cannot be dropped by abort (the engine owns the queue).
  */
 import { randomUUID } from "node:crypto";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import {
-  ATTACHMENT_MAX_BYTES,
-  ATTACHMENT_NAME_HEADER,
   GraduationConfirmBodySchema,
   ERROR_HTTP_STATUS,
   toV1ErrorBody,
   PROTOCOL_VERSION,
   PROTOCOL_VERSION_HEADER,
-  SubmitBodySchema,
   KeepLocalBodySchema,
   PromoteBodySchema,
   WolfFlushObservationsBodySchema,
@@ -50,6 +47,8 @@ import { matchWolfdRoute } from "./route-names.js";
 import { Router, checkProtocolVersion, readJson, sendJson } from "./router.js";
 import type { WolfdContext } from "./wolfd-context.js";
 import { cardsRoutes } from "./routes/cards.js";
+import { messagesRoutes } from "./routes/messages.js";
+import { streamsRoutes } from "./routes/streams.js";
 import { threadMetaRoutes } from "./routes/thread-meta.js";
 import { threadsRoutes } from "./routes/threads.js";
 import { settingsRoutes } from "./routes/settings.js";
@@ -72,8 +71,6 @@ import { focusThread } from "./focus.js";
 import { FocusClassifier, type ClassifierModelRequest } from "./classifier.js";
 import { prepareSocketPath } from "./socket.js";
 import type { AskBridge } from "../extensions/ask.js";
-import { diagramPath } from "../diagrams.js";
-import { AttachmentError, loadAttachment, storeAttachment } from "./attachments.js";
 import { pendingNotices, workApiReader } from "./task-notice.js";
 import { WolfSettingsStore, SettingsError } from "./wolf-settings.js";
 import { patchMemorySettings, readMemorySettingsView } from "./memory-settings.js";
@@ -119,7 +116,7 @@ import { type SavedThread, focusFeature, claimEndOfFeature, releaseEndOfFeature,
 import { type LagMonitor } from "@wolfpack/client/node";
 import { type Workspace } from "@wolfpack/workspaces";
 import { kb } from "./adapters/kb.js";
-const { getPoolStats, InvalidCursorError, readDenTopics, recordOwnerMessage, readPool, readFeatureClosed, readFocus, unfocusOnGraduation, writeFocus, writeThreadAutoShip } = memory();
+const { getPoolStats, InvalidCursorError, readDenTopics, readPool, readFeatureClosed, readFocus, unfocusOnGraduation, writeFocus, writeThreadAutoShip } = memory();
 const { UnknownDomainError, buildKbGraph, listDomainDirs, readKbEntry } = kb();
 const { baseHealth, createLagMonitor, stampedVersion } = hubPort();
 const { gitOk } = workspace();
@@ -469,6 +466,10 @@ export class WolfServer {
       assertOpen: (t) => this.assertOpen(t),
       answerClassifierCard: (t, callId, answers, tool) => this.answerClassifierCard(t, callId, answers, tool),
       checkWolf: (name) => this.checkWolf(name),
+      boot: this.boot,
+      parallelFolderNotice: (t) => this.parallelFolderNotice(t),
+      classifierOwnerMessage: (id, input) => this.classifier?.ownerMessage(id, input),
+      streams: { activity: (req, res, url) => this.activityStream(req, res, url), memory: (req, res) => this.memoryStream(req, res) },
       threads: {
         all: () => [...this.threads.values()],
         home: () => this.home,
@@ -506,7 +507,7 @@ export class WolfServer {
       },
     };
     const router = new Router({
-      defs: [...settingsRoutes(), ...wolvesRoutes(), ...cardsRoutes(), ...threadsRoutes(), ...threadMetaRoutes()],
+      defs: [...settingsRoutes(), ...wolvesRoutes(), ...cardsRoutes(), ...threadsRoutes(), ...threadMetaRoutes(), ...messagesRoutes(), ...streamsRoutes()],
       svc: routerSvc,
       checkWolf: (name) => this.checkWolf(name),
       health: () => ({ ...baseHealth("wolfd", (this.lag ??= createLagMonitor()), WOLFD_VERSION), wolf: this.name, postStartRejections: postStartRejectionCount(), ...(this.activityTap ? { threads: this.presenceThreads(this.activityTap) } : {}) }),
@@ -1469,106 +1470,6 @@ export class WolfServer {
         });
       }
       // ---- /header git tree ----
-      case "submit": {
-        const t = this.checkThread(params.id);
-        await this.assertOpen(t);
-        const body = SubmitBodySchema.safeParse(await readJson(req));
-        if (!body.success) throw new HttpError("invalid_request", "body must be {input, whenBusy: steer|followUp|reject}");
-        const refs = body.data.attachments ?? [];
-        if (body.data.input.trim() === "" && refs.length === 0) throw new HttpError("invalid_request", "input is required");
-        // The owner is active this hour: the clock the promote pass ages topics by. Never fails a submit.
-        if (this.opts.den) { try { recordOwnerMessage(this.opts.den); } catch { /* best effort */ } }
-        // A subagent's messages from the operator go through its manager: ledger, resume, state.
-        if (t.isChild && this.subagents) return this.json(res, 200, await this.subagents.submitFromOwner(t.summary.id, body.data.input, body.data.whenBusy, refs));
-        // Folder workspace: threads share one folder, parallel turns are allowed but each is told (ADR 0119 §5).
-        const parallel = this.opts.capabilities?.isolate === false && t.status() !== "busy" ? await this.parallelFolderNotice(t) : "";
-        const ack = await t.submit(parallel + body.data.input, body.data.whenBusy, refs, { fromOwner: true });
-        if (this.classifier && !t.isChild && t.summary.kind !== "process") this.classifier.ownerMessage(t.summary.id, body.data.input); // only a message that was accepted
-        return this.json(res, 200, ack);
-      }
-      case "uploadAttachment": {
-        try {
-          this.checkThread(params.id);
-          if (!this.opts.den) throw new HttpError("invalid_request", "this wolf has no den to store attachments in");
-        } catch (e) {
-          // The body is unread: let the client finish writing and read the error.
-          throw e instanceof HttpError ? new HttpError(e.code, e.message, 0) : e;
-        }
-        const declared = Number(req.headers["content-length"]);
-        if (Number.isFinite(declared) && declared > ATTACHMENT_MAX_BYTES) {
-          throw new HttpError("invalid_request", `attachment too large (limit ${ATTACHMENT_MAX_BYTES} bytes)`, 0);
-        }
-        const bytes = await readBytes(req, ATTACHMENT_MAX_BYTES);
-        const rawName = req.headers[ATTACHMENT_NAME_HEADER.toLowerCase()];
-        let name: string | undefined;
-        try {
-          name = typeof rawName === "string" ? decodeURIComponent(rawName) : undefined;
-        } catch {
-          name = undefined;
-        }
-        try {
-          return this.json(res, 201, storeAttachment(this.opts.den, params.id, bytes, req.headers["content-type"] ?? "", name));
-        } catch (e) {
-          if (e instanceof AttachmentError) throw new HttpError("invalid_request", e.message);
-          throw e;
-        }
-      }
-      case "getAttachment": {
-        this.checkThread(params.id);
-        if (!this.opts.den) throw new HttpError("not_found", `unknown attachment ${params.attachmentId}`);
-        let file;
-        try {
-          file = loadAttachment(this.opts.den, params.id, params.attachmentId);
-        } catch (e) {
-          // loadAttachment only accepts a UUID that names a file in this thread's directory: no traversal.
-          if (e instanceof AttachmentError) throw new HttpError("not_found", e.message);
-          throw e;
-        }
-        res.writeHead(200, {
-          "Content-Type": file.mimeType,
-          "Content-Length": file.bytes.length,
-          "X-Content-Type-Options": "nosniff",
-          "Cache-Control": "private, max-age=31536000, immutable",
-          "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
-        });
-        res.end(file.bytes);
-        return;
-      }
-      case "getDiagram": {
-        this.checkThread(params.id);
-        // By id only: diagramPath accepts exactly a published `viz-<slug>-<ms>.png` of this wolf's viz dir, never a path.
-        const file = this.opts.den ? diagramPath(this.opts.den, params.diagramId, this.opts.env) : undefined;
-        if (!file) throw new HttpError("not_found", `unknown diagram ${params.diagramId}`);
-        const bytes = readFileSync(file);
-        res.writeHead(200, {
-          "Content-Type": "image/png",
-          "Content-Length": bytes.length,
-          "X-Content-Type-Options": "nosniff",
-          "Cache-Control": "private, max-age=31536000, immutable",
-          "Content-Security-Policy": "default-src 'none'; sandbox",
-        });
-        res.end(bytes);
-        return;
-      }
-      case "withdrawSubmission": {
-        const t = this.checkThread(params.id);
-        if (!/^[1-9]\d*$/.test(params.messageId)) throw new HttpError("not_found", `submission ${params.messageId}`);
-        // A subagent's owner messages go through its manager (submitFromOwner), not this thread's engine queue: nothing here to take back.
-        if (t.isChild && this.subagents) throw new HttpError("conflict", "a subagent's queued messages cannot be withdrawn");
-        await t.withdraw(params.messageId);
-        return this.json(res, 200, { ok: true });
-      }
-      case "abort": {
-        const t = this.checkThread(params.id);
-        if (t.isChild && this.subagents) await this.subagents.abortFromOwner(t.summary.id);
-        else await t.abort();
-        return this.json(res, 200, { ok: true });
-      }
-      case "streamThread":
-        return this.checkThread(params.id).stream(req, res, url, this.boot);
-      case "streamWolfActivity":
-        this.checkWolf(params.name);
-        return this.activityStream(req, res, url);
       case "streamWorkspaceEvents":
         this.checkWolf(params.name);
         return this.workspaceEvents().subscribe(req, res);
@@ -1622,9 +1523,6 @@ export class WolfServer {
       case "getWorkspaceFile":
         this.checkWolf(params.name);
         return this.json(res, 200, await workspaceFile(this.workspaceApi(), url.searchParams.get("root"), url.searchParams.get("path"), url.searchParams.get("max")));
-      case "streamWolfEvents":
-        this.checkWolf(params.name);
-        return this.memoryStream(req, res);
       case "consolidateMemory": {
         this.checkWolf(params.name);
         const actions = this.memoryActions();
@@ -1929,6 +1827,15 @@ export class WolfServer {
         const body: PromoteResponse = { jobId: start.jobId, status: start.status };
         return this.json(res, 202, body);
       }
+      case "submit":
+      case "uploadAttachment":
+      case "getAttachment":
+      case "getDiagram":
+      case "withdrawSubmission":
+      case "abort":
+      case "streamThread":
+      case "streamWolfActivity":
+      case "streamWolfEvents":
       case "getWolfSettings":
       case "putWolfSettings":
       case "revealWolfSetting":
@@ -2162,32 +2069,4 @@ export class WolfServer {
 
 function firstLine(e: unknown): string {
   return (e instanceof Error ? e.message : String(e)).split("\n")[0].slice(0, 200);
-}
-
-/**
- * Read a raw body, failing once it exceeds `max` bytes. The request is not destroyed: the handler drains the rest
- * (see HttpError.drain) so the error response still reaches the client.
- */
-function readBytes(req: IncomingMessage, max: number): Promise<Buffer> {
-  return new Promise((resolve, reject) => {
-    const chunks: Buffer[] = [];
-    let n = 0;
-    const done = (fn: () => void) => {
-      req.off("data", onData);
-      req.off("end", onEnd);
-      req.off("error", onError);
-      fn();
-    };
-    const onData = (c: Buffer) => {
-      n += c.length;
-      if (n > max) {
-        done(() => reject(new HttpError("invalid_request", `attachment too large (limit ${max} bytes)`, n)));
-      } else chunks.push(c);
-    };
-    const onEnd = () => done(() => resolve(Buffer.concat(chunks)));
-    const onError = (e: Error) => done(() => reject(e));
-    req.on("data", onData);
-    req.on("end", onEnd);
-    req.on("error", onError);
-  });
 }

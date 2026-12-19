@@ -7,8 +7,8 @@
  * machine:<id>. A legacy host-scoped worker token reads as machine:<hostId> until F18 retires it.
  */
 import { type ParsedTokenScope } from "@wolfpack/protocol";
-import { HUB_ROUTE_NAMES, hubServes } from "./route-names.js";
-import { HubError } from "./errors.js";
+import { HUB_ROUTE_NAMES, hubServes } from "./server/route-names.js";
+import { HubError } from "./server/errors.js";
 
 export type ScopeKind = ParsedTokenScope["kind"];
 

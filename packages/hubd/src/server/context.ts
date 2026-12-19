@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Actor, EventActor } from "@wolfpack/protocol";
 import type { AsyncLocalStorage } from "node:async_hooks";
-import type { createWorkspaceRoutes } from "../workspace-routes.js";
+import type { createWorkspaceRoutes } from "./routes/workspace-routes.js";
 import type { ActivityBus } from "../activity/bus.js";
 import type { TokenStore } from "../auth.js";
 import type { AuthLimits } from "./auth-limits.js";
@@ -12,7 +12,7 @@ import type { HubHealth } from "../health.js";
 import type { Link } from "../link.js";
 import type { CommandHub } from "../commands.js";
 import type { MachineKeys } from "../machine-keys.js";
-import type { createPackRoutes } from "../pack-routes.js";
+import type { createPackRoutes } from "./routes/pack-routes.js";
 import type { Presence } from "../presence.js";
 import type { KbRoots } from "@wolfpack/kb/shared";
 import type { createWorkWriter } from "../work-writes.js";

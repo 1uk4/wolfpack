@@ -5,7 +5,7 @@
  * mint, and a minted token is reused for half its TTL.
  */
 import { readFile, stat } from "node:fs/promises";
-import { HubError } from "../errors.js";
+import { HubError } from "../server/errors.js";
 
 const KEY_NAME = "DEEPGRAM_API_KEY";
 const KEY_CACHE_MS = 5_000;

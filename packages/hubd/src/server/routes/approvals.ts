@@ -1,4 +1,4 @@
-import { HubError, requestForbidden } from "../../errors.js";
+import { HubError, requestForbidden } from "../errors.js";
 import { writeActor } from "../actor.js";
 import { parseBody, send, checkV1Body } from "../http.js";
 import { WORK_ID } from "@wolfpack/work";

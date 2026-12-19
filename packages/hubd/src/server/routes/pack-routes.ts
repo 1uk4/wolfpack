@@ -10,12 +10,12 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { formatEtag, ifMatchHolds, parseIfMatch, type PackFile } from "@wolfpack/protocol";
-import { HubError } from "./errors.js";
-import { modelCatalog } from "./adapters/model-catalog.js";
-import { packFile } from "./ports/layout.js";
-import { parsePack } from "./ports/pack-file.js";
-import type { LiveState } from "./live-state.js";
-import type { Registry } from "./registry.js";
+import { HubError } from "../errors.js";
+import { modelCatalog } from "../../adapters/model-catalog.js";
+import { packFile } from "../../ports/layout.js";
+import { parsePack } from "../../ports/pack-file.js";
+import type { LiveState } from "../../live-state.js";
+import type { Registry } from "../../registry.js";
 
 const epochs = new Map<string, string>();
 /** An import replaces the pack: drop the cached epoch and any file so the next read mints a fresh one (old ETags never match the imported pack). */

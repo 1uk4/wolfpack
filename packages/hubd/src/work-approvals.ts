@@ -19,7 +19,7 @@ import { loadWorkState, type WorkItem } from "@wolfpack/kb/client";
 import { contentHash, type KbRoots } from "@wolfpack/kb/shared";
 import { type V1ErrorCode, LOG_FULL, capSummary, migrateConflictPayload, type ConflictPayload, type ApprovalAuditLine, type ApprovalRequest, type CreateApprovalRequestBody, type DirectGraduateBody, type DirectGraduateResponse, type GraduationContribution } from "@wolfpack/protocol";
 import { ContributionError, storeContribution } from "./contributions.js";
-import { HubError } from "./errors.js";
+import { HubError } from "./server/errors.js";
 import { applyOps, applyPatchOps, graduateItem, mapWorkError, normalisePatch, probeWorkStore, replaceRecordIfUnchanged, WORK_STORE_PERMISSION_DENIED, WORK_STORE_READ_ONLY } from "./work-writes.js";
 import { type WorkIdempotency } from "./work-idempotency.js";
 import { workEtag } from "./work-reads.js";

@@ -2,7 +2,7 @@
 import { join } from "node:path";
 import type { KbRoots } from "@wolfpack/kb/shared";
 import { loadPlanFile } from "@wolfpack/kb/librarian";
-import { HubError } from "../errors.js";
+import { HubError } from "./errors.js";
 import { createKbActivity } from "../kb-activity.js";
 import { createRebuildService, type RebuildService } from "../kb-rebuild.js";
 import { createRebuildRequester, PreviewBusyError } from "../rebuild-requests.js";

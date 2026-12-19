@@ -17,7 +17,7 @@ import { anchorOf, listRetired, listVersions, liveText, planRetiredFiles, readLe
 import { contentHash, ev, type KbRoots } from "@wolfpack/kb/shared";
 import { declaredWorkspaces } from "./ports/pack-file.js";
 import type { Actor, KbChange, KbCommitRequest, KbCommitResponse, KbDeleteRequest, KbHistoryResponse, KbManageRefusal, KbManageResponse, KbMoveRequest, KbRestoreRequest, KbRetireRequest } from "@wolfpack/protocol";
-import { HubError } from "./errors.js";
+import { HubError } from "./server/errors.js";
 
 const ID = /^kb-(.+)-([0-9A-Za-z]{7})$/;
 type Action = KbManageResponse["action"];

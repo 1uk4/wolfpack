@@ -5,9 +5,9 @@ import { join } from "node:path";
 import { afterAll, beforeAll } from "vitest";
 import { V1_ROUTES } from "@wolfpack/protocol";
 import { runConformanceSuite, runContractSuite, runHubSuite } from "@wolfpack/protocol/testing";
-import { createHubServer, type HubServer } from "./server.js";
-import { standardCast } from "./testing/tokens.js";
-import { seedFixture, FIXTURE_DOMAIN, writeTestPack } from "./testing/fixture.js";
+import { createHubServer, type HubServer } from "../server.js";
+import { standardCast } from "../testing/tokens.js";
+import { seedFixture, FIXTURE_DOMAIN, writeTestPack } from "../testing/fixture.js";
 
 const dataDir = mkdtempSync(join(tmpdir(), "hubd-contract-"));
 let hub: HubServer;

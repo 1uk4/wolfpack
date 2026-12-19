@@ -7,12 +7,12 @@ import { cleanOrphans, overLimit } from "./work-orphans.js";
 import { formatWorkCompact, workCompact } from "./work-compact.js";
 import { formatKbRetireReport, kbRetire, KbRetirePartialError } from "./kb-retire.js";
 import { exportHub, importHub } from "./export.js";
-import { normalizeConsoleUrl } from "./pair-page.js";
+import { normalizeConsoleUrl } from "./server/pages/pair-page.js";
 import { hubdPort } from "@wolfpack/client/node";
 import { createHubServer } from "./server.js";
 import { parseRebuildArgs, runRebuildCli, type RebuildCliArgs } from "./rebuild-cli.js";
 import { DEFAULT_CURATOR_POLL_MS, type CuratorOptions } from "./curator.js";
-import { assertSocketPath, parseSocketMode } from "./socket.js";
+import { assertSocketPath, parseSocketMode } from "./server/socket.js";
 import { startSdNotify } from "./adapters/sd-notify.js";
 import { assertNotLiveMirror, assertSafeDevDataDir, defaultDevDataDir, snapshotState, takeSnapshot } from "./snapshot.js";
 

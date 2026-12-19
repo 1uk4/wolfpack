@@ -3,11 +3,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { seedFixture, FIXTURE_DOMAIN } from "./testing/fixture.js";
-import { main, parseArgs } from "./cli.js";
+import { seedFixture, FIXTURE_DOMAIN } from "../../testing/fixture.js";
+import { main, parseArgs } from "../../cli.js";
 import { normalizeConsoleUrl, pairPageHtml } from "./pair-page.js";
-import { createTokenStore } from "./auth.js";
-import { createHubServer, type HubServer } from "./server.js";
+import { createTokenStore } from "../../auth.js";
+import { createHubServer, type HubServer } from "../../server.js";
 
 let dir = "";
 let hub: HubServer;

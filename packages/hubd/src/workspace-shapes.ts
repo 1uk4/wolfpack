@@ -18,7 +18,7 @@ import {
   type RecordLimits,
   type WorkspaceShape,
 } from "@wolfpack/protocol";
-import { HubError } from "./errors.js";
+import { HubError } from "./server/errors.js";
 import { workspaceShapeFile, workspaceShapesDir } from "./ports/layout.js";
 
 const NAME_RE = /^[a-z0-9][a-z0-9-]*$/;

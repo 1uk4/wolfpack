@@ -17,7 +17,7 @@ import { acquireWorkWriterLock, atomicWrite } from "@wolfpack/engine";
 import { commitWorkItem, loadWorkState, resolveWorkItem } from "@wolfpack/kb/client";
 import { workLedgerFile } from "@wolfpack/kb/shared";
 import { hubRoots } from "./ports/layout.js";
-import { HubError } from "./errors.js";
+import { HubError } from "./server/errors.js";
 import type { RecordLimits } from "@wolfpack/protocol";
 import { appendRecordLines, type RecordLine } from "./work-writes.js";
 import { recordLimitsOf } from "./workspace-shapes.js";

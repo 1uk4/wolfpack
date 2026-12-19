@@ -4,7 +4,7 @@ import type { AsyncLocalStorage } from "node:async_hooks";
 import { type EventActor } from "@wolfpack/protocol";
 import type { KbRoots } from "@wolfpack/kb/shared";
 import { DEFAULT_MAIN_MANIFEST_URL, DEFAULT_MANIFEST_URL, createManifestFetcher } from "@wolfpack/client/runtime";
-import { HubError } from "../errors.js";
+import { HubError } from "./errors.js";
 import { OWNER } from "../auth.js";
 import { createReleaseNotes } from "../release-notes.js";
 import { createMachineKeys, type MachineKeys } from "../machine-keys.js";

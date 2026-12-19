@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { V1_ROUTES, type PackFile } from "@wolfpack/protocol";
 import { tokensFile } from "./ports/layout.js";
 import { writePack } from "./ports/pack-file.js";
-import { HUB_ROUTE_NAMES } from "./route-names.js";
+import { HUB_ROUTE_NAMES } from "./server/route-names.js";
 import { createHubServer, type HubServer } from "./server.js";
 import { AUTH_ROUTE_NAMES } from "./server/routes/auth.js";
 import { EVENTS_ROUTE_NAMES } from "./server/routes/events.js";

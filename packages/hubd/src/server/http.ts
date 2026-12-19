@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { GENERIC_CODE_BY_STATUS, V1_ROUTES } from "@wolfpack/protocol";
-import { HubError } from "../errors.js";
+import { HubError } from "./errors.js";
 
 /** Per-route request body cap; later routes (KB commits) pass their own. */
 export const WORK_BODY_LIMIT = 2 * 1024 * 1024;

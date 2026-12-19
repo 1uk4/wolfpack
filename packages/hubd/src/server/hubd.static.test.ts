@@ -4,8 +4,8 @@ import { get as httpGet } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { seedFixture } from "./testing/fixture.js";
-import { createHubServer, type HubServer } from "./server.js";
+import { seedFixture } from "../testing/fixture.js";
+import { createHubServer, type HubServer } from "../server.js";
 
 let dir = "";
 let site = "";

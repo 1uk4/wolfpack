@@ -10,7 +10,7 @@ import type { ServerResponse } from "node:http";
 import { EVENT_SCOPE_ALLOW, PACK_ACTIVITY_EVENT_TYPE, V1_EVENT_SCHEMAS, matchesEventFilter, type ActivityEvent, type EventActor, type EventScope, type EventsQuery, type HubEvent as WireHubEvent, type PackGraphNodeKind, type V1EventType } from "@wolfpack/protocol";
 import type { ActivityBus } from "./activity/bus.js";
 import { isDoneStage } from "@wolfpack/kb/client";
-import { HubError } from "./errors.js";
+import { HubError } from "./server/errors.js";
 import type { LedgerEvent } from "./work-writes.js";
 
 export const DEFAULT_EVENT_BUFFER = 1000;

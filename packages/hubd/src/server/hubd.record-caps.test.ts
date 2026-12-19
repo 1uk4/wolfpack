@@ -3,9 +3,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createHubServer, type HubServer } from "./server.js";
-import { OP, seedTokens } from "./testing/tokens.js";
-import { FIXTURE_DOMAIN, seedFixture } from "./testing/fixture.js";
+import { createHubServer, type HubServer } from "../server.js";
+import { OP, seedTokens } from "../testing/tokens.js";
+import { FIXTURE_DOMAIN, seedFixture } from "../testing/fixture.js";
 
 const tmp: string[] = [];
 const servers: HubServer[] = [];

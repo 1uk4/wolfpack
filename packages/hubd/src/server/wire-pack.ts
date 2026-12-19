@@ -1,7 +1,7 @@
 /** Pack wiring: host lookup, KB usage, activity ingest, the worker link with its contributions, pack summary, scope checks, command hub and pending promotes (moved verbatim out of createHubServer). */
 import { join } from "node:path";
 import { INVENTORY_MAX_ENTRIES, parseTokenScope, type ParsedTokenScope } from "@wolfpack/protocol";
-import { HubError } from "../errors.js";
+import { HubError } from "./errors.js";
 import { createKbUsage } from "../kb-usage.js";
 import { createActivityIngest } from "../activity/ingest.js";
 import { createLinkContributions } from "../link-contributions.js";

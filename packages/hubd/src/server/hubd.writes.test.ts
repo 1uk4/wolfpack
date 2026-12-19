@@ -4,12 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createWork, loadWorkState, moveWork, stageWork, graduateWork, deleteWork, setCriteria } from "@wolfpack/kb/client";
-import { createHubServer as createRawHubServer, type HubServer } from "./server.js";
-import { OP, seedTokens, workerHeaders } from "./testing/tokens.js";
-import { appendRecordLines, applyOps, assertSectionText, replaceSection } from "./work-writes.js";
-import { hubRoots } from "./ports/layout.js";
+import { createHubServer as createRawHubServer, type HubServer } from "../server.js";
+import { OP, seedTokens, workerHeaders } from "../testing/tokens.js";
+import { appendRecordLines, applyOps, assertSectionText, replaceSection } from "../work-writes.js";
+import { hubRoots } from "../ports/layout.js";
 import { acquireWorkWriterLock } from "@wolfpack/engine";
-import { FIXTURE_DOMAIN, seedFixture } from "./testing/fixture.js";
+import { FIXTURE_DOMAIN, seedFixture } from "../testing/fixture.js";
 
 /** createHubServer on a data dir that already holds the test operator token (OP) and a worker token for host h1 (workerHeaders). */
 const createHubServer = (o: Parameters<typeof createRawHubServer>[0]) => (seedTokens(o.dataDir, ["h1"]), createRawHubServer(o));

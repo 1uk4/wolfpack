@@ -1,4 +1,4 @@
-import { HubError, requestForbidden } from "../../errors.js";
+import { HubError, requestForbidden } from "../errors.js";
 import { writeActor } from "../actor.js";
 import { send, parseBody } from "../http.js";
 import { graduateItem } from "../../work-writes.js";

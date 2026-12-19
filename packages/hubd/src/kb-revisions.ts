@@ -26,7 +26,7 @@ import { join } from "node:path";
 import { contentHash, type KbRoots } from "@wolfpack/kb/shared";
 import { KB_COMMIT_BODY_LIMIT, KB_DEN_DOMAIN, KB_SYNC_PATH, type KbChangesResponse, type KbCommitResponse, type KbManifestDiffResponse, type KbManifestResponse, type KbSyncFile } from "@wolfpack/protocol";
 import { DEFAULT_RETENTION, KB_REV_DIR, type KbRetention } from "@wolfpack/kb-read";
-import { HubError } from "./errors.js";
+import { HubError } from "./server/errors.js";
 import { fsyncDir, writeDurable } from "./kb-commits.js";
 import { buildManifest, diffManifests, planPrune } from "./kb-revisions-pure.js";
 

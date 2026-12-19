@@ -6,7 +6,7 @@ import { declaredWorkspaces } from "../../ports/pack-file.js";
 import { storedAdapterKindSync } from "../../workspace-shapes.js";
 import type { AuthIdentity } from "../../auth.js";
 import type { HubCtx } from "../context.js";
-import { HubError } from "../../errors.js";
+import { HubError } from "../errors.js";
 import { UnknownDomainError, listDomainDirs } from "@wolfpack/kb/graph";
 import { parseBody, send } from "../http.js";
 import { GraphPositionsBodySchema } from "@wolfpack/protocol";

@@ -1,8 +1,8 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { HubError } from "../../errors.js";
+import { HubError } from "../errors.js";
 import { CommandRequestSchema, ConsolePresenceBodySchema, ConsolePresenceIdSchema, MachineKeyAckBodySchema, PackWolfSchema, PRESENCE_CONSOLE_BODY_MAX_BYTES } from "@wolfpack/protocol";
 import { gradePackHealth } from "../../pack-health.js";
-import { noLocal, type PackReply } from "../../pack-routes.js";
+import { noLocal, type PackReply } from "./pack-routes.js";
 import { ifMatchOf } from "../../work-reads.js";
 import { checkV1Body, parseBody, readJson, send, sendResult } from "../http.js";
 import type { Handler } from "../router.js";

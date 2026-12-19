@@ -4,8 +4,8 @@
  * domains (the pack's `workspaces`) stay in step (decision 0003). Shape writes emit `workspace.shape-changed`.
  */
 import { DEFAULT_WORKSPACE_SHAPE, WorkspaceShapePushSchema, workspaceRolesOf, type WolfRole, type PushedShape, type WorkspaceShape, type WorkspaceSummary, type WorkspaceView } from "@wolfpack/protocol";
-import { HubError } from "./errors.js";
-import type { createRegistry } from "./registry.js";
+import { HubError } from "../errors.js";
+import type { createRegistry } from "../../registry.js";
 import {
   createWorkspaceShape,
   deleteWorkspaceShape,
@@ -13,7 +13,7 @@ import {
   pushWorkspaceShape,
   readWorkspaceShape,
   updateHubOwnedShape,
-} from "./workspace-shapes.js";
+} from "../../workspace-shapes.js";
 
 type Registry = ReturnType<typeof createRegistry>;
 interface Domain { name: string; label?: string; description?: string; color?: string; created?: string }

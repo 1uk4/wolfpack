@@ -10,7 +10,7 @@
 import { mkdir, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { writeFileAtomic } from "@wolfpack/memory";
-import { HubError } from "./errors.js";
+import { HubError } from "./server/errors.js";
 
 export const MAX_PREF_BYTES = 32 * 1024;
 /** At most this many keys per person: a PUT that would create one more is 400. */

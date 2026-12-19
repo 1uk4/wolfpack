@@ -14,7 +14,7 @@ import { cachedWorkState } from "./work-state.js";
 import { workDir, workLedgerFile, type KbRoots } from "@wolfpack/kb/shared";
 import { shapeWorkList, shapeWorkRecord, toWorkChild } from "@wolfpack/memory";
 import { formatEtag, ifMatchHolds, parseIfMatch, type WorkListResponse, type WorkRecordResponse } from "@wolfpack/protocol";
-import { HubError } from "./errors.js";
+import { HubError } from "./server/errors.js";
 
 export { CHILDREN_CAP, LOG_TAIL } from "@wolfpack/memory";
 

@@ -6,7 +6,7 @@
 import { mkdir, readdir, readFile, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { writeFileAtomic } from "@wolfpack/memory";
-import { HubError } from "./errors.js";
+import { HubError } from "./server/errors.js";
 import { WORK_OBSERVATIONS_CAP_DEFAULT, type PostWorkObservationsResponse, type WorkObservation } from "@wolfpack/protocol";
 
 interface Stored {

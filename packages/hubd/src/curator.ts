@@ -20,7 +20,7 @@
  *   flag      off unless `enabled`. No decision logic lives here: sweep.ts decides, this file only writes and reports.
  */
 import { activity } from "./activity-tracker.js";
-import { HubError } from "./errors.js";
+import { HubError } from "./server/errors.js";
 import { existsSync, readFileSync } from "node:fs";
 import { join, basename, dirname } from "node:path";
 import { loadModelTable, warmClaudeAgentSdk, type Engine } from "@wolfpack/engine";

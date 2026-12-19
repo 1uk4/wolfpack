@@ -8,7 +8,7 @@
 import { readLedger } from "@wolfpack/kb/librarian";
 import type { KbRoots } from "@wolfpack/kb/shared";
 import type { KbCommitRefV1 } from "@wolfpack/protocol";
-import { HubError } from "./errors.js";
+import { HubError } from "./server/errors.js";
 import type { KbRevisions } from "./kb-revisions.js";
 
 type Managed = { domain: string; entryId: string; actor: string; reason: string; action: KbCommitRefV1["action"]; revision?: string };

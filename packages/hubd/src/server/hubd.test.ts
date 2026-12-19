@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { probeHealth } from "@wolfpack/client/runtime";
 import { healthShapeProblems } from "@wolfpack/protocol/testing";
-import { assertedActor, createHubServer, HubError, readActor, writeActor, type HubServer } from "./server.js";
-import { FIXTURE_DOMAIN, seedFixture } from "./testing/fixture.js";
-import { bearer, mintOperatorToken } from "./testing/tokens.js";
+import { assertedActor, createHubServer, HubError, readActor, writeActor, type HubServer } from "../server.js";
+import { FIXTURE_DOMAIN, seedFixture } from "../testing/fixture.js";
+import { bearer, mintOperatorToken } from "../testing/tokens.js";
 
 let auth: Record<string, string> = {};
 const dataDir = mkdtempSync(join(tmpdir(), "hubd-unit-"));
@@ -82,7 +82,7 @@ describe("hubd /healthz", () => {
   it("answers without a token with service, version, uptime and event-loop lag", async () => {
     const res = await fetch(hub.url + "/healthz");
     expect(res.status).toBe(200);
-    expect(healthShapeProblems(await res.json(), "hubd", `${(JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string }).version}-dev`)).toEqual([]); // unstamped checkout: <package.json>-dev
+    expect(healthShapeProblems(await res.json(), "hubd", `${(JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string }).version}-dev`)).toEqual([]); // unstamped checkout: <package.json>-dev
   });
 
   it("a frozen event loop shows as lag on every probe in the window, graded degraded", async () => {

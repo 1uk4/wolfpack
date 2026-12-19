@@ -1,4 +1,4 @@
-import { HubError } from "../../errors.js";
+import { HubError } from "../errors.js";
 import { writeActor } from "../actor.js";
 import { parseBody, send } from "../http.js";
 import { NOT_ASSIGNEE } from "../../work-writes.js";

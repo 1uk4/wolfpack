@@ -1,6 +1,6 @@
-import { HubError, v1Error } from "../../errors.js";
-import { INSTALL_SCRIPT } from "../../install-script.js";
-import { pairPageHtml } from "../../pair-page.js";
+import { HubError, v1Error } from "../errors.js";
+import { INSTALL_SCRIPT } from "../pages/install-script.js";
+import { pairPageHtml } from "../pages/pair-page.js";
 import { scopeOfRecord } from "../../auth.js";
 import { IssueTokenRequestSchema, MintPairingCodeRequestSchema, PairRequestSchema } from "@wolfpack/protocol";
 import { PAIR_FAILS_PER_MIN } from "../auth-limits.js";

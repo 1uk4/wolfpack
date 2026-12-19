@@ -1,4 +1,4 @@
-import { HubError } from "../../errors.js";
+import { HubError } from "../errors.js";
 import { send, checkV1Body, parseBody, sendWork } from "../http.js";
 import { DOMAIN_RE, queryWorkItems, WORK_LIST_MAX_IDS, readWorkRecordFor, workEtag, ifMatchOf } from "../../work-reads.js";
 import { WORK_ID } from "@wolfpack/work";

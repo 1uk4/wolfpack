@@ -3,7 +3,7 @@ import { OWNER_ASSIGNEE, roleCan, type FlushWarning, type FlushWorkObservationsR
 import { loadWorkState } from "@wolfpack/kb/client";
 import { listDomainDirs } from "@wolfpack/kb/graph";
 import type { KbRoots } from "@wolfpack/kb/shared";
-import { HubError } from "../errors.js";
+import { HubError } from "./errors.js";
 import type { AuthIdentity } from "../auth.js";
 import { createGraduationJobs, graduationEngine } from "../graduation-job.js";
 import { graduationHolders } from "../graduation-holders.js";

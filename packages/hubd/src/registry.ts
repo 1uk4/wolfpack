@@ -25,7 +25,7 @@ import {
 } from "@wolfpack/protocol";
 import { isCompleteStage, loadWorkState } from "@wolfpack/kb/client";
 import type { KbRoots } from "@wolfpack/kb/shared";
-import { HubError } from "./errors.js";
+import { HubError } from "./server/errors.js";
 import { applyPatchOps } from "./work-writes.js";
 import { hubRoots, packFile } from "./ports/layout.js";
 import { parsePack, readPack, writePack } from "./ports/pack-file.js";

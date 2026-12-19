@@ -20,7 +20,7 @@ import type { KbRoots } from "@wolfpack/kb/shared";
 import { loadModelTable, type Engine } from "@wolfpack/engine";
 import { assembleGraduationPreview, tidyRecord, distillTopic, existingFor, graduationDistillInput, graduationExistingQuery, readinessOf, writeFileAtomic } from "@wolfpack/memory";
 import { ErrorCodeSchema, GraduationPreviewSchema, type ErrorCode, type FlushWorkObservationsResponse, type GraduationObservations, type GraduationPreview, type GraduationResult, type GraduationStatus, type KbSettingsValues, type WorkObservation } from "@wolfpack/protocol";
-import { HubError } from "./errors.js";
+import { HubError } from "./server/errors.js";
 import { loadMergedWorkState, readWorkRecordFor } from "./work-reads.js";
 import { workRecordHash } from "./work-writes.js";
 import type { PendingTidy } from "./work-approvals.js";

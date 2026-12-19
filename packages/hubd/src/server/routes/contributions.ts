@@ -1,4 +1,4 @@
-import { HubError } from "../../errors.js";
+import { HubError } from "../errors.js";
 import { writeActor } from "../actor.js";
 import { V1_BY_KEY, WORK_BODY_LIMIT, parseBody, readJson, send } from "../http.js";
 import { ContributionError, readJsonObject, storeContribution } from "../../contributions.js";

@@ -16,7 +16,7 @@ import { verifySignedToken } from "@wolfpack/client/node";
 import { generateHubKeyPair, signToken } from "./signed-token.js";
 import { readSigningKey } from "./adapters/signing-key.js";
 import { V1_ROUTES } from "@wolfpack/protocol";
-import { HUB_ROUTE_NAMES } from "./route-names.js";
+import { HUB_ROUTE_NAMES } from "./server/route-names.js";
 import { HANDLER_CHECKED, ROUTE_SCOPES, WOLF_VERBS, requireRouteScope } from "./scope-policy.js";
 import { FIXTURE_DOMAIN, seedFixture } from "./testing/fixture.js";
 import { OP, seedTokens, workerHeaders } from "./testing/tokens.js";

@@ -3,7 +3,7 @@
  * Never throws for bad input (it counts a drop) and never lets a bus/presence failure escape.
  */
 import { isPersistedActivityVerb, parseActivityBatch, parseActivityEvent, type ActivityEvent, type ActivityIngestResponse, type ActivityRecord } from "@wolfpack/protocol";
-import { HubError } from "../errors.js";
+import { HubError } from "../server/errors.js";
 import type { ActivityBus } from "./bus.js";
 import type { PresenceStore } from "./presence.js";
 import type { ActivityStatsStore } from "./stats.js";

@@ -23,7 +23,7 @@ import {
 } from "@wolfpack/kb/librarian";
 import type { KbRoots } from "@wolfpack/kb/shared";
 import type { RebuildListResponse } from "@wolfpack/protocol";
-import { HubError } from "./errors.js";
+import { HubError } from "./server/errors.js";
 
 export interface RebuildDeps {
   roots: KbRoots;

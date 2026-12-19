@@ -6,7 +6,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { writeFileAtomic } from "@wolfpack/memory";
-import { HubError } from "./errors.js";
+import { HubError } from "./server/errors.js";
 
 export type GraphPositions = Record<string, { x: number; y: number }>;
 

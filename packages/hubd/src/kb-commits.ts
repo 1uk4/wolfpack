@@ -35,7 +35,7 @@ import { appendLedger, invalidateLedgerCache, pruneEmptySections, readSectionInd
 import { KbEventSchema, contentHash, ev, ledgerFile, type KbRoots } from "@wolfpack/kb/shared";
 import { declaredWorkspaces } from "./ports/pack-file.js";
 import { KB_COMMIT_PATH, KB_DEN_DOMAIN, KB_DEN_PATH, KB_HASH, KbCommitRequestSchema, type Actor, type KbChange, type KbCommitRequest, type KbCommitResponse, KbSectionRemoveRequestSchema, type KbSectionRemoveResponse } from "@wolfpack/protocol";
-import { HubError } from "./errors.js";
+import { HubError } from "./server/errors.js";
 import { WriteQueue } from "./work-writes.js";
 
 const DOMAIN = /^[a-z0-9][a-z0-9-]*$/;

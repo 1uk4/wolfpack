@@ -5,7 +5,7 @@
  * Callers run it inside the write queue AFTER the idempotency replay check, so a refusal is never stored under a key.
  */
 import { roleCan, type WolfRole, type WorkspacePermission } from "@wolfpack/protocol";
-import { HubError } from "./errors.js";
+import { HubError } from "./server/errors.js";
 import { RECORD_CLOSED, type WorkOp } from "./work-writes.js";
 
 export const NO_ASSIGNEE = "this item has no assignee; only the owner can change it";

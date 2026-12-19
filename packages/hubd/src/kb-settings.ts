@@ -22,7 +22,7 @@ import {
   type KbSettingsValues,
   type KbSettingsView,
 } from "@wolfpack/protocol";
-import { HubError } from "./errors.js";
+import { HubError } from "./server/errors.js";
 
 /** Today's tuning as settings. sizeLimit is the sweep's merge-target guard (2 x the body cap). */
 export function kbSettingsDefaults(): KbSettingsValues {

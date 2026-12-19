@@ -17,7 +17,7 @@ import {
   type UsageStats, type UsageStatsQuery, type UsageSummaryBody, type UsageSummaryRow,
 } from "@wolfpack/protocol";
 import { readLedger, summarizeEvents } from "@wolfpack/usage";
-import { HubError } from "./errors.js";
+import { HubError } from "./server/errors.js";
 
 type Measures = Pick<UsageSummaryRow, "calls" | "input" | "output" | "cacheRead" | "cacheWrite" | "apiUsd" | "notionalUsd" | "otherUsd" | "unpriced">;
 const zero = (): Measures => ({ calls: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, apiUsd: 0, notionalUsd: 0, otherUsd: 0, unpriced: 0 });

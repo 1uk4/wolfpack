@@ -1,6 +1,6 @@
 /**
  * GET /v1/threads/:id/git (work-wolfpack-nN6Dwwj): the lean git row of the new thread page, on a real wolf over a throwaway repo.
- * Seam: wolfd's route through the client. Catches wrong ahead/behind/dirty/head; misses the hub relay (hubd.threads-relay.test.ts).
+ * Seam: wolfd's route through the client. Catches wrong ahead/behind/dirty/head; misses the hub relay (hubd-threads-relay.test.ts).
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

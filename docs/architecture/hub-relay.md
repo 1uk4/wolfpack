@@ -62,7 +62,7 @@ The defaults are `THREAD_RELAY_DEFAULTS` in `packages/protocol/src/link.ts`. All
 
 ## Tests
 
-- `packages/hubd/src/hubd.threads-relay.test.ts`: routing and id resolution, ordered frames across split chunks, malformed frame, resume inside the ring, shared upstream, snapshot resync, ping, stalled client, link down, offline and timeout, scopes, cross-wolf list, uploads (limits, streaming, old machine, a stalled client gets 408, a long machine `pause` is not a 504, the `maxUploads` cap) and downloads; a malformed frame ends the stream with an error frame, an error body over 64 KiB is a 502, and a wolf-scoped token is refused on the list and per-wolf routes.
+- `packages/hubd/src/hubd-threads-relay.test.ts`: routing and id resolution, ordered frames across split chunks, malformed frame, resume inside the ring, shared upstream, snapshot resync, ping, stalled client, link down, offline and timeout, scopes, cross-wolf list, uploads (limits, streaming, old machine, a stalled client gets 408, a long machine `pause` is not a 504, the `maxUploads` cap) and downloads; a malformed frame ends the stream with an error frame, an error body over 64 KiB is a 502, and a wolf-scoped token is refused on the list and per-wolf routes.
 - `packages/hubd/src/thread-ring.test.ts`: the ring (replay, resync, eviction, boot change, a seq that does not advance, snapshot restart).
 - `packages/workerd/src/router/relay.test.ts`, `relay.body.test.ts`, `proxy.test.ts`: the machine side over a real link, flow control, the SDK watch surviving a dropped connection through the hub, and request-body frames out of order, past the declared length, after wolfd already answered, or for an unknown id.
 - `packages/client/src/http.test.ts`: cursor resume, pings, snapshot.

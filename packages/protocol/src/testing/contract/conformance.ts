@@ -20,7 +20,7 @@
  * `:param` routes: a 404 for the placeholder id cannot tell "route not served" from "item not found". Pass `fixtures`
  * (route key `METHOD /path` to a real id; it replaces every `:param`) so the route is probed with an id that exists.
  * Without a fixture such a 404 is `pending` in transition and `fail` in strict ("needs a fixture"). With a fixture, a
- * v1 `not_found` envelope fails (the fixture id does not exist). Switch the default in hubd.contract.test.ts at F18.
+ * v1 `not_found` envelope fails (the fixture id does not exist). Switch the default in hubd-contract.test.ts at F18.
  */
 import { describe, expect, it } from "vitest";
 import { V1ErrorEnvelopeSchema, V1_ERROR_STATUS, V1_ROUTES, type V1Route } from "../../v1/index.js";

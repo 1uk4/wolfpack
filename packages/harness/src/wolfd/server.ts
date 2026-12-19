@@ -71,7 +71,8 @@ import { UnknownDomainError, buildKbGraph, listDomainDirs, readKbEntry } from "@
 import { readDenTopics, recordOwnerMessage } from "@wolfpack/memory";
 import { startPendingRetry } from "./pending-retry.js";
 import { readPool } from "@wolfpack/memory/consolidation";
-import { workHub } from "./work-hub.js";
+import { hub as hubPort } from "./adapters/hub.js";
+import type { ApprovedRequest, HubTarget as HubEventsTarget } from "./ports/hub.js";
 import { pooledKeys, fetchWorkItem, fetchWorkSources, isTopicId, isWorkId, memoryState, readBound, readMemoryNode, readMemoryObservations, readMemoryStatus, readMemoryTree, readMemoryTopic, readSessionTopics, setTopicKeepLocal, readWorkList, readWorkRecord, type MemoryReadConfig } from "./memory-read.js";
 import { focusThread } from "./focus.js";
 import { FocusClassifier, type ClassifierModelRequest } from "./classifier.js";
@@ -96,7 +97,6 @@ import { MEMORY_PROMPT_CONTRACTS, readOnlyCatalog, type ToolInfo } from "./promp
 import { GraduationJobs } from "./graduation-jobs.js";
 import { ActivityTap } from "./activity-tap.js";
 import type { ActivityPublisher } from "./activity-publisher.js";
-import { watchApprovals, type ApprovedRequest, type HubEventsTarget } from "./hub-approvals.js";
 import { flushWorkObservations } from "./hub-observations.js";
 import { GitInfo } from "./workspace-info.js";
 import { activeThreadsByCwd, parallelFolderNotice } from "./parallel-folder.js";
@@ -796,7 +796,7 @@ export class WolfServer {
 
   /** A thread's model must be a coding chat model the hub lists and this wolf's machine can call. Asks the hub as the wolf; with no hub reachable the pick is refused (502), never stored unchecked. */
   private async assertPickableModel(m: { provider: string; id: string }): Promise<void> {
-    const hub = workHub(this.opts.work ?? {}, 5000, this.name);
+    const hub = hubPort().work(this.opts.work ?? {}, 5000, this.name);
     if (!hub) throw new HttpError("engine_error", "this wolf has no hub configured, so the model cannot be checked");
     let rows;
     try {
@@ -932,7 +932,7 @@ export class WolfServer {
   private startApprovalWatch(): void {
     const target = this.opts.hubEvents;
     if (!target || this.stopApprovalWatch) return;
-    this.stopApprovalWatch = watchApprovals(target, (r) => this.onApprovedRequest(r), (l) => this.opts.onError?.(new Error(l)), { ...(this.opts.onInstructionsChanged ? { onInstructionsChanged: this.opts.onInstructionsChanged } : {}) });
+    this.stopApprovalWatch = hubPort().watchApprovals(target, (r) => this.onApprovedRequest(r), (l) => this.opts.onError?.(new Error(l)), { ...(this.opts.onInstructionsChanged ? { onInstructionsChanged: this.opts.onInstructionsChanged } : {}) });
   }
 
   /**
@@ -1122,7 +1122,7 @@ export class WolfServer {
 
   /** Append a progress note to a work item through the Work API; false when it could not be written. */
   private async noteOnFeature(workId: string, note: string): Promise<boolean> {
-    const hub = workHub(this.opts.work ?? {}, 3000, this.name);
+    const hub = hubPort().work(this.opts.work ?? {}, 3000, this.name);
     if (!hub) return false;
     try {
       // A note is a Record line of kind change (02 section 3), appended under the wolf's Bearer token.

@@ -4,8 +4,8 @@
  * graduation itself on owner approval; wolfd only has to close the feature thread and unbind the other holders live.
  * Reconnects with backoff; an event missed while offline is caught by `closedReasonOf` (the item is graduated/archived).
  */
-import { createV1Client, isV1Error } from "@wolfpack/client";
-import { hubTargetFromEnv } from "@wolfpack/memory";
+import { createV1Client } from "../index.js";
+import { isV1Error } from "../index.js";
 
 export interface ApprovedRequest {
   /** Absent for a direct graduation (`work-graduated`): no request exists. */
@@ -24,10 +24,13 @@ export interface HubEventsTarget {
 
 /** The hub behind this wolf: WOLFPACK_HUB_URL/TOKEN, else the Work endpoint (the hub base URL) with the Work token. */
 export function hubEventsTargetFrom(env: NodeJS.ProcessEnv, work?: { endpoint?: string; token?: string }): HubEventsTarget | undefined {
-  // A hub URL without a token does not count (the event stream needs one): fall through to the Work endpoint.
-  const hubEnv = env.WOLFPACK_HUB_URL?.trim() && env.WOLFPACK_HUB_TOKEN?.trim() ? env : {};
-  const t = hubTargetFromEnv(hubEnv, work);
-  return t?.token ? { url: t.baseUrl, token: t.token } : undefined;
+  // Same rule as memory's hubTargetFromEnv, kept here so client does not import memory: WOLFPACK_HUB_URL counts only with a token
+  // (the event stream needs one), else the Work endpoint (the hub base URL) with the Work token.
+  const url = env.WOLFPACK_HUB_URL?.trim();
+  const token = env.WOLFPACK_HUB_TOKEN?.trim();
+  if (url && token) return { url, token };
+  const ep = (work?.endpoint ?? "").trim().replace(/\/+$/, "");
+  return ep && work?.token ? { url: ep, token: work.token } : undefined;
 }
 
 /** Starts following the hub; returns the stop function. */

@@ -11,8 +11,8 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ACTIVITY_BATCH_MAX, ACTIVITY_TTL_MAX_MS, sanitizeActivityTitle, type ActivityActor, type ActivityDetail, type ActivityEvent, type ActivityTarget, type ActivityVerb } from "@wolfpack/protocol";
-import { createV1Client, isV1Error } from "@wolfpack/client";
-import type { HubEventsTarget } from "./hub-approvals.js";
+import { hub as hubPort } from "./adapters/hub.js";
+import type { HubTarget as HubEventsTarget } from "./ports/hub.js";
 
 /** Default time-to-live per verb (ms). thread-active is refreshed by a heartbeat while the thread is busy. */
 export const ACTIVITY_DEFAULT_TTL_MS: Record<string, number> = {
@@ -155,17 +155,7 @@ export class ActivityPublisher {
       let ok = false;
       let status = 0;
       try {
-        const url = this.o.target.url.replace(/\/$/, "");
-        const hub = createV1Client({ baseUrl: url, ...(this.o.target.token ? { token: this.o.target.token } : {}), ...(this.o.fetchImpl ? { fetch: this.o.fetchImpl } : {}), requestTimeoutMs: timeoutMs });
-        try {
-          await hub.activity.publish({ body: { v: 1, events: batch } });
-          ok = true;
-        } catch (e) {
-          // 401/403/404 are answers the breaker below reads (an old hub, a refused token); a 2xx the SDK could not parse was still accepted.
-          if (isV1Error(e) && (e.status === 401 || e.status === 403 || e.status === 404)) status = e.status;
-          else if (isV1Error(e, "bad_response") && (e.status ?? 0) >= 200 && (e.status ?? 0) < 300) ok = true;
-          else throw e;
-        }
+        ({ ok, status } = await hubPort().publishActivity(this.o.target, batch, { timeoutMs, ...(this.o.fetchImpl ? { fetch: this.o.fetchImpl } : {}) }));
       } catch (e) {
         if (!this.loggedFail) { this.loggedFail = true; this.o.log?.(`activity publish: ${e instanceof Error ? e.message.slice(0, 120) : "failed"}`); }
       }

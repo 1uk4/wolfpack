@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { wolfToken } from "@wolfpack/client/node";
+import { wolfToken } from "../runtime/node.js";
 import { workHub } from "./work-hub.js";
 
 let dir: string | undefined;

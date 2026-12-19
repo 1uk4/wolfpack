@@ -16,7 +16,7 @@ import { dirname, join } from "node:path";
 import { readFocusOfConversation } from "@wolfpack/memory";
 import { pendingContextNotice } from "@wolfpack/engine/notices/context-notice.js";
 import { fetchWorkItem } from "./memory-read.js";
-import { workHub } from "./work-hub.js";
+import { hub as hubPort } from "./adapters/hub.js";
 
 export interface TaskSnapshot {
   workId: string;
@@ -52,7 +52,7 @@ export function workApiReader(work: { endpoint?: string; token?: string }): Task
       return { item: { id, stage: r.item.stage ?? "", kind: r.item.kind, domain: r.item.domain, partOf: r.item.partOf, container: r.item.container, ...(r.item.archived ? { archived: true } : {}) }, body: r.body };
     },
     async children(domain, featureId) {
-      const hub = workHub(work, 3000);
+      const hub = hubPort().work(work, 3000);
       if (!hub) return [];
       const data = (await hub.work.list({ query: { workspace: domain, partOf: featureId, fields: "summary", archived: "1" } })) as { items?: WorkItemLite[] };
       return (data.items ?? []).filter((i) => typeof i.id === "string" && i.partOf === featureId);

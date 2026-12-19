@@ -58,7 +58,7 @@ import { startLibrarianSweep, startSweepTimer } from "../sweep-host.js";
 import type { SweepManager, SweepWorkerConfig } from "@wolfpack/kb-curate/sweep-runner/sweep-worker";
 import type { KbRoots } from "@wolfpack/kb-store/shared";
 import { patchProcessEnv, startSandbox, type RunningSandbox, type StartWorkServer } from "./sandbox.js";
-import { hubEventsTargetFrom } from "./hub-approvals.js";
+import { hub } from "./adapters/hub.js";
 import { wolfToken } from "@wolfpack/client/node";
 import { ActivityPublisher } from "./activity-publisher.js";
 import { hubKbFromEnv, startHubKb, type RunningHubKb } from "./hub-kb.js";
@@ -273,7 +273,7 @@ async function startConfigured(
   const cwd = wsSettings.cwd && folderId ? ensureFolderWorkspace(dirname(config.file), folderId).path : config.capability.workspace;
   // `prompts?.` is defensive: a stale engine dist predates the field and would crash wolfd boot.
   // Hub-held workspace instructions and standards (ADR 0119): fetched at boot (short timeout), refreshed at each owner turn.
-  const hubTarget = hubEventsTargetFrom(env, { endpoint: env.WORK_ENDPOINT, token: wolfToken(env)?.token });
+  const hubTarget = hub().targetFrom(env, { endpoint: env.WORK_ENDPOINT, token: wolfToken(env)?.token });
   // The hub's workspace id: workspace.yaml `name` when present (it is what `workspace push` registers), else the folder id, else the directory name.
   const wsId = wsSettings.file?.name ?? folderId ?? basename(config.capability.workspace);
   log(`workspace id ${wsId} (${wsSettings.file?.name ? "workspace.yaml name" : folderId ? "folder id" : "directory name"})`);
@@ -592,7 +592,7 @@ export function readActivityPublish(file: string): boolean {
 
 /** The activity publisher (live pack map), when this wolf reaches a hub and publishing is not turned off. */
 function activityOpt(env: NodeJS.ProcessEnv, wolf: string, file: string, log: (l: string) => void): { activity: ActivityPublisher } | Record<string, never> {
-  const target = hubEventsTargetFrom(env, { endpoint: env.WORK_ENDPOINT, token: wolfToken(env)?.token });
+  const target = hub().targetFrom(env, { endpoint: env.WORK_ENDPOINT, token: wolfToken(env)?.token });
   // WOLFPACK_ACTIVITY_LANE (off unless set): durable events go to workerd's outbox through this directory; the direct post stays as the fallback.
   const lane = env.WOLFPACK_ACTIVITY_LANE?.trim() || undefined;
   if ((!target && !lane) || !readActivityPublish(file)) return {};
@@ -600,8 +600,8 @@ function activityOpt(env: NodeJS.ProcessEnv, wolf: string, file: string, log: (l
 }
 
 /** The hub event stream wolfd follows for approved graduations, when this wolf reaches a hub. */
-function hubEventsOpt(env: NodeJS.ProcessEnv): { hubEvents: NonNullable<ReturnType<typeof hubEventsTargetFrom>> } | Record<string, never> {
-  const target = hubEventsTargetFrom(env, { endpoint: env.WORK_ENDPOINT, token: wolfToken(env)?.token });
+function hubEventsOpt(env: NodeJS.ProcessEnv): { hubEvents: NonNullable<ReturnType<ReturnType<typeof hub>["targetFrom"]>> } | Record<string, never> {
+  const target = hub().targetFrom(env, { endpoint: env.WORK_ENDPOINT, token: wolfToken(env)?.token });
   return target ? { hubEvents: target } : {};
 }
 

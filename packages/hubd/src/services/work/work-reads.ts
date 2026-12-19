@@ -5,8 +5,8 @@
  * The shaping is the one in @wolfpack/memory (`work-shape.ts`), shared with the wolf-side reader in @wolfpack/harness.
  */
 import { randomBytes } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { readdir, stat } from "node:fs/promises";
+import { createSyncFilePort } from "../../ports/sync-files.js";
+import { createTextFilePort } from "../../ports/text-file.js";
 import { join } from "node:path";
 import { parseFrontmatter } from "@wolfpack/engine";
 import { foldWork, parseWorkEvent, type WorkEvent, type WorkItem, roleOfWorkKind } from "@wolfpack/kb-core";
@@ -30,6 +30,15 @@ const fileCache = new Map<string, { sig: string; item: Item | null; inbox?: stri
 const stateCache = new Map<string, { sig: string; state: Map<string, Item> }>();
 const warned = new Set<string>();
 
+const files = createSyncFilePort();
+const textFiles = createTextFilePort();
+/** The file as utf8; a missing file throws ENOENT as readFileSync did. */
+function mustRead(path: string): string {
+  const text = files.read(path);
+  if (text === undefined) throw new Error(`ENOENT: no such file or directory, open '${path}'`);
+  return text;
+}
+
 function warnOnce(key: string, msg: string): void {
   if (warned.has(key)) return;
   if (warned.size > 5000) warned.clear();
@@ -39,7 +48,7 @@ function warnOnce(key: string, msg: string): void {
 
 function sigOf(path: string): string | undefined {
   try {
-    const st = statSync(path);
+    const st = files.statStrict(path);
     return `${st.mtimeMs}:${st.size}`;
   } catch {
     return undefined;
@@ -60,7 +69,7 @@ function readFileEntry(roots: KbRoots, domain: string, f: string, path: string, 
     item = (resolveWorkItem(roots, domain, f.slice(0, -3))?.item as Item | undefined) ?? null;
     if (!item) {
       // An old Inbox container file is not an item any more (F7-4); remember its id so its children read as top level.
-      if (isLegacyInboxFile(readFileSync(path, "utf-8"))) inbox = f.slice(0, -3);
+      if (isLegacyInboxFile(mustRead(path))) inbox = f.slice(0, -3);
       else warnOnce(`${path}@${sig}`, `skipping ${f}: not a work item`);
     } else Object.freeze(item);
   } catch (e) {
@@ -77,7 +86,7 @@ function kbItems(roots: KbRoots, domain: string): { items: Item[]; sig: string; 
   const dir = workDir(roots, domain);
   let names: string[];
   try {
-    names = readdirSync(dir).filter((f) => f.endsWith(".md")).sort();
+    names = files.list(dir).filter((f) => f.endsWith(".md")).sort();
   } catch {
     return { items: [], sig: "", cacheable: false };
   }
@@ -201,12 +210,12 @@ async function warmThenLoad(roots: KbRoots, domain: string): Promise<Map<string,
   // Cold files are parsed a batch at a time with a yield between batches (stat is async), so one cold domain never holds the loop for all its files.
   const dir = workDir(roots, domain);
   let names: string[] = [];
-  try { names = (await readdir(dir)).filter((f) => f.endsWith(".md")).sort(); } catch { /* absent dir: the sync read answers */ }
+  names = (await textFiles.list(dir)).filter((f) => f.endsWith(".md")).sort(); // an absent dir lists empty: the sync read answers
   for (let i = 0; i < names.length; i += WARM_BATCH) {
     for (const f of names.slice(i, i + WARM_BATCH)) {
       const path = join(dir, f);
       let sig: string;
-      try { const st = await stat(path); sig = `${st.mtimeMs}:${st.size}`; } catch { continue; }
+      try { const st = await textFiles.stat(path); sig = `${st.mtimeMs}:${st.size}`; } catch { continue; }
       readFileEntry(roots, domain, f, path, sig);
     }
     await new Promise<void>((r) => setImmediate(r));
@@ -256,7 +265,7 @@ function ledgerRevision(roots: KbRoots, item: Item): number {
  */
 function readItemFile(roots: KbRoots, item: Item): { body: string; revision: number } {
   try {
-    const raw = readFileSync(join(workDir(roots, item.domain as string), `${item.id}.md`), "utf-8");
+    const raw = mustRead(join(workDir(roots, item.domain as string), `${item.id}.md`));
     return { body: parseFrontmatter(raw).body.trim(), revision: ledgerRevision(roots, item) };
   } catch {
     return { body: resolveWorkItem(roots, item.domain as string, item.id as string)?.body ?? "", revision: ledgerRevision(roots, item) };
@@ -275,12 +284,12 @@ export function workEpoch(roots: KbRoots): string {
   if (known) return known;
   let epoch: string;
   try {
-    epoch = readFileSync(file, "utf-8").trim();
+    epoch = (files.read(file) ?? "").trim();
     if (!/^[0-9a-f]{8}$/.test(epoch)) throw new Error("bad epoch");
   } catch {
     epoch = randomBytes(4).toString("hex");
-    mkdirSync(roots.denLocal, { recursive: true });
-    writeFileSync(file, epoch + "\n");
+    files.ensureDir(roots.denLocal);
+    files.writeText(file, epoch + "\n");
   }
   epochs.set(file, epoch);
   return epoch;

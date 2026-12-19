@@ -43,6 +43,8 @@ import type { createPrefsStore } from "../prefs.js";
 import type { createStt } from "../stt.js";
 import type { createManifestFetcher } from "@wolfpack/client/runtime";
 import type { createReleaseNotes } from "../release-notes.js";
+import type { createLiveState } from "../live-state.js";
+import type { Relay } from "../services/relay/index.js";
 
 /**
  * What a route handler can reach. It starts minimal and grows as handlers move out of `createHubServer`'s closure.
@@ -133,4 +135,7 @@ export interface HubCtx {
   readonly port: number;
   readonly updateManifests: Record<"stable" | "main", ReturnType<typeof createManifestFetcher>>;
   readonly releaseNotes: ReturnType<typeof createReleaseNotes>;
+  readonly liveState: ReturnType<typeof createLiveState>;
+  readonly relay: Relay;
+  readonly hostOf: (wolf: string) => string | undefined;
 }

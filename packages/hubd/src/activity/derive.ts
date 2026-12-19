@@ -32,7 +32,7 @@ export interface RequestActivityCtx {
   worker?: boolean;
 }
 
-interface LedgerLike {
+export interface LedgerLike {
   type?: unknown;
   id?: unknown;
   to?: unknown;

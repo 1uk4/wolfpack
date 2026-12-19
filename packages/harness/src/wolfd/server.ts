@@ -53,6 +53,8 @@ export class WolfServer {
   private readonly subagents: SubagentManager | undefined;
 
   constructor(opts: WolfServerOptions) {
+    // Order matters. registry, grad and handoff reach cls, life and this.subagents only through arrow thunks,
+    // which run after construction. Never call those thunks here, or a const is read before it is set.
     const { name } = opts;
     const homeId = `${name}/home`;
     const threads = new Map<string, ThreadRuntime>();
@@ -86,6 +88,7 @@ export class WolfServer {
     // Explicit, never 0 (disabled): a stalled upload must not hold a socket forever. SSE streams are unaffected (the request is complete).
     http.headersTimeout = 30_000;
     http.requestTimeout = 120_000;
+    // life is built after the router: health() and closing() read it lazily, at request time.
     const life = new Lifecycle({ name, opts, threads, homeId, http, tap, registry, focus, grad, mem, ws, subagents: () => this.subagents });
     this.threads = threads;
     this.registry = registry;

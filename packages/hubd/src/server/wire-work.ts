@@ -7,11 +7,11 @@ import { loadWorkState } from "@wolfpack/kb/client";
 import type { KbRoots } from "@wolfpack/kb/shared";
 import { HubError, v1Error } from "../errors.js";
 import { contributionsRoot } from "../layout.js";
+import { createWorkWriter } from "../work-writes.js";
 import { createApprovalStore } from "../work-approvals.js";
 import { createWorkObservationStore } from "../work-observations.js";
 import { IDEMPOTENCY_MISMATCH_MESSAGE, WorkIdempotency, idempotencyKeyOf, requestHash } from "../work-idempotency.js";
 import type { ConflictCtx } from "../work-conflict.js";
-import type { createWorkWriter } from "../work-writes.js";
 import type { createRegistry } from "../registry.js";
 import type { createActivityDeriver } from "../activity/derive.js";
 import type { createEventBus } from "../events.js";
@@ -21,7 +21,7 @@ import type { HubOptions } from "../server.js";
 
 export interface WireWorkDeps {
   roots: KbRoots;
-  writer: ReturnType<typeof createWorkWriter>;
+  writer: ReturnType<typeof createHubWriter>;
   domainCache: Map<string, string>;
   derive: ReturnType<typeof createActivityDeriver>;
   bus: ReturnType<typeof createEventBus>;
@@ -91,4 +91,19 @@ export function wireWork(opts: HubOptions, d: WireWorkDeps) {
     return r;
   };
   return { readBody, writeWork, workIdempotency, keyedWrite, workObservations, knownWolfOrThrow, approvals, sweepOrphanRequests, itemDomain, mismatchAnswer, filingFor, fileConflictCard };
+}
+
+/** The work-ledger writer: stamps each ledger event with the acting token (moved verbatim out of createHubServer). */
+export function createHubWriter(opts: HubOptions, d: { roots: KbRoots; writerLock: { release: () => void } }) {
+  return createWorkWriter({
+    roots: d.roots,
+    release: () => d.writerLock.release(),
+    gate: opts.writeGate,
+    // Attribution lives on the ledger events themselves (by / tokenId / hostId); the old auth/attribution.jsonl side log is retired.
+    stamp: (actor) => {
+      const info = TOKEN_INFO.get(actor);
+      // Truncated to the schema's limits so a long actor id can never make the ledger append fail validation.
+      return { by: actor.id.slice(0, 128), ...(info ? { tokenId: info.tokenId.slice(0, 128), ...(info.hostId ? { hostId: info.hostId.slice(0, 64) } : {}) } : {}) };
+    },
+  });
 }

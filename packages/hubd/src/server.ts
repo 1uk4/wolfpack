@@ -20,11 +20,11 @@ import { HubError } from "./errors.js";
 import { createRouter } from "./server/router.js";
 import type { HubCtx } from "./server/context.js";
 import { wireActivity } from "./server/wire-activity.js";
-import { wireWork } from "./server/wire-work.js";
+import { createHubWriter, wireWork } from "./server/wire-work.js";
 import { wireGraduation } from "./server/wire-graduation.js";
 import { wirePack } from "./server/wire-pack.js";
 import { wireStores, createHubRegistry } from "./server/wire-stores.js";
-import { createHubRebuildRequester, wireCurator } from "./server/wire-kb.js";
+import { createHubRebuildRequester, createHubRevisions, wireCurator } from "./server/wire-kb.js";
 import { wireAuth } from "./server/wire-auth.js";
 import { createHubHttp, listenHub } from "./server/wire-http.js";
 import { createAuthRoutes } from "./server/routes/auth.js";
@@ -32,35 +32,29 @@ import { createHubEventsRoutes } from "./server/routes/events.js";
 import { createHubWorkspacesRoutes } from "./server/routes/workspaces.js";
 import { createHubPackRoutes } from "./server/routes/pack.js";
 import { createGates } from "./server/gates.js";
-import { TOKEN_INFO } from "./server/actor.js";
-import { createKbActivity, type KbActivity } from "./kb-activity.js";
+import { type KbActivity } from "./kb-activity.js";
 import { removeSocket, type SocketIdentity } from "./socket.js";
 import { contributionsRoot, hubRoots } from "./layout.js";
-import { createRebuildService, type RebuildService } from "./kb-rebuild.js";
-import { createRebuildRequester, PreviewBusyError } from "./rebuild-requests.js";
-import { loadPlanFile } from "@wolfpack/kb/librarian";
+import { type RebuildService } from "./kb-rebuild.js";
 import { activity } from "./activity-tracker.js";
 import { createHubHealth, type HubHealth, type PackSummary } from "./health.js";
-import { createCurator, curatorEmbedderFactory, curatorEngineFactory, type Curator, type CuratorOptions, type CuratorRun } from "./curator.js";
+import { type Curator, type CuratorOptions, type CuratorRun } from "./curator.js";
 import { createEmbeddingCache, type OllamaConfig } from "./crawl-endpoints.js";
 import { contributeRefusal, type RegistryWolf } from "./contribute-role.js";
-import { createWorkWriter, sweepProbeFiles, type WorkAppendedListener, setRecordLimitsProvider } from "./work-writes.js";
-import { OWNER, type AuthIdentity } from "./auth.js";
-import { loadOrCreateSigningKey } from "./signing-key.js";
+import { sweepProbeFiles, type WorkAppendedListener, setRecordLimitsProvider } from "./work-writes.js";
+import { type AuthIdentity } from "./auth.js";
 import { type ThreadRelaySettings } from "@wolfpack/protocol";
 import { type PendingPromotes } from "./pending-promotes.js";
 import { createPresenceEvents } from "./presence-events.js";
 import { createWorkspaceRoutes } from "./workspace-routes.js";
-import { createUsageStore } from "./usage.js";
 import { type ActivityBus } from "./activity/bus.js";
 import { type KbUsage } from "./kb-usage.js";
 import { createActivityIngest } from "./activity/ingest.js";
 import { createKbWriter, type KbCommitFaults } from "./kb-commits.js";
 import { refreshStaleDigests } from "./kb-digest-refresh.js";
 import type { KbRetention } from "@wolfpack/kb-read";
-import { createKbRevisions } from "./kb-revisions.js";
 import { type GraphRouteSettings } from "./graph-snapshot.js";
-import { createRegistry, handOffWolfWork, type RegistrySeed } from "./registry.js";
+import { createRegistry, type RegistrySeed } from "./registry.js";
 import { createHubWorkRoutes } from "./server/routes/work.js";
 import { createHubApprovalsRoutes } from "./server/routes/approvals.js";
 import { createHubGraduationRoutes } from "./server/routes/graduation.js";
@@ -79,14 +73,8 @@ import { type LinkContributions } from "./link-contributions.js";
 import { type Link, type LinkTimers } from "./link.js";
 import { recordLimitsOf } from "./workspace-shapes.js";
 import { createPresence, type Presence } from "./presence.js";
-import { createReleaseNotes } from "./release-notes.js";
-import { DEFAULT_MAIN_MANIFEST_URL, DEFAULT_MANIFEST_URL, createManifestFetcher } from "@wolfpack/client/runtime";
 import { type CommandHub } from "./commands.js";
-import { createStt, type SttOptions } from "./stt.js";
-import { createMachineKeys, type MachineKeys } from "./machine-keys.js";
-import { createPrefsStore } from "./prefs.js";
-import { createGraphPositionsStore } from "./graph-positions.js";
-import { createKbSettingsStore } from "./kb-settings.js";
+import { type SttOptions } from "./stt.js";
 import { createKbManage } from "./kb-manage.js";
 import { createRelay, type Relay } from "./services/relay/index.js";
 import { createStaticHost, type StaticHost } from "./static-host.js";
@@ -279,16 +267,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   // The write probe never climbs above <kb>/domains, so a fresh hub needs it to exist. Best effort (a read-only store already has it).
   try { mkdirSync(`${roots.kbBase}/domains`, { recursive: true }); } catch { /* read-only: nothing to create */ }
   { const n = sweepProbeFiles(roots); if (n > 0) console.error(`hubd: removed ${n} stale .probe-* file(s) from the work dirs`); } // stale .probe-* files of a crashed write probe
-  const revisions = createKbRevisions({
-    dataDir: opts.dataDir,
-    roots,
-    now: opts.now,
-    retention: opts.kbRetention,
-    settleMs: opts.kbSettleMs,
-    pollMs: opts.kbPollMs,
-    exclusive: (fn) => kbWriter!.exclusive(fn),
-    onRevision: (d, rev, epoch) => linkRef?.pushKbChanged(d, rev, epoch),
-  });
+  const revisions = createHubRevisions(opts, { roots, kbWriter: () => kbWriter, link: () => linkRef });
   let linkRef: Link | undefined; // set once the link exists; revisions recorded before that have no one to notify
   let curator: Curator | undefined;
   const DIGEST_REFRESH_DELAY_MS = 5000;
@@ -309,17 +288,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   let kbActivity: KbActivity | undefined; // set with the curator below (its on/off state is part of the answer)
   let kbManage: ReturnType<typeof createKbManage> | undefined;
   let kbWriter: ReturnType<typeof createKbWriter> | undefined; // taken inside the start try below, so a failed start releases it
-  const writer = createWorkWriter({
-    roots,
-    release: () => writerLock.release(),
-    gate: opts.writeGate,
-    // Attribution lives on the ledger events themselves (by / tokenId / hostId); the old auth/attribution.jsonl side log is retired.
-    stamp: (actor) => {
-      const info = TOKEN_INFO.get(actor);
-      // Truncated to the schema's limits so a long actor id can never make the ledger append fail validation.
-      return { by: actor.id.slice(0, 128), ...(info ? { tokenId: info.tokenId.slice(0, 128), ...(info.hostId ? { hostId: info.hostId.slice(0, 64) } : {}) } : {}) };
-    },
-  });
+  const writer = createHubWriter(opts, { roots, writerLock });
   const domainCache = new Map<string, string>(); // work item id -> domain
   // Live pack map. One pack per hub today: `packOf` is the single place that maps a caller to its pack (multi-pack = change it here).
   const packId = opts.packId || "default"; // empty counts as unset: an empty `iss` fails the claims schema and would 500 every signed pairing
@@ -403,28 +372,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       roots, keyedWrite, writeWork, filingFor, mismatchAnswer, knownWolfOrThrow, sweepOrphanRequests, itemDomain, approvals, workObservations, flushObservations, requireKbDomain, readableKbDomains, requireKnowledge, workRev,
       graduationJobs, announceGraduated, announceRequestDecided, decideRequestOnce,
       packRoutes, workspaceRoutes, writerActor, fireRevoked, activityBus, packOf, streams, readableDomains, presenceStore, machineKeys, bus, bodyTimeoutMs: opts.bodyTimeoutMs,
-      kbSettings,
-      opts,
-      inboxRoot,
-      kbMatchCache,
-      revisions,
-      domainsOf,
-      roleRefusal,
-      graphPositions,
-      usage,
-      activityHistory,
-      activityStore,
-      presence,
-      activityStats,
-      host,
-      needsYou,
-      prefs,
-      stt,
-      receiptsRoot,
-      updateManifests,
-      releaseNotes,
-      liveState,
-      hostOf,
+      kbSettings, opts, inboxRoot, kbMatchCache, revisions, domainsOf, roleRefusal, graphPositions, usage, activityHistory, activityStore, presence, activityStats, host, needsYou, prefs, stt, receiptsRoot, updateManifests, releaseNotes, liveState, hostOf,
       get health() { return health; },
       get registry() { return registry; },
       get link() { return link; },

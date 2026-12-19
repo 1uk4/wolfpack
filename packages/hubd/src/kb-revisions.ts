@@ -33,7 +33,7 @@ import { buildManifest, diffManifests, planPrune } from "./kb-revisions-pure.js"
 const DOMAIN = /^[a-z0-9][a-z0-9-]*$/;
 const TMP_RE = /\.tmp-\d+-[0-9a-f]{8}$/;
 
-interface Row {
+export interface Row {
   rev: number;
   ts: number;
   path: string;

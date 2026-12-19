@@ -8,7 +8,8 @@ import { createRebuildService, type RebuildService } from "../kb-rebuild.js";
 import { createRebuildRequester, PreviewBusyError } from "../rebuild-requests.js";
 import { createCurator, curatorEmbedderFactory, curatorEngineFactory, type Curator } from "../curator.js";
 import type { createKbSettingsStore } from "../kb-settings.js";
-import type { createKbRevisions } from "../kb-revisions.js";
+import { createKbRevisions } from "../kb-revisions.js";
+import type { Link } from "../link.js";
 import type { createKbWriter } from "../kb-commits.js";
 import type { createEventBus } from "../events.js";
 import type { createActivityDeriver } from "../activity/derive.js";
@@ -52,7 +53,7 @@ export interface WireCuratorDeps {
   inboxRoot: string;
   receiptsRoot: string;
   kbSettings: ReturnType<typeof createKbSettingsStore>;
-  revisions: ReturnType<typeof createKbRevisions>;
+  revisions: ReturnType<typeof createHubRevisions>;
   bus: ReturnType<typeof createEventBus>;
   derive: ReturnType<typeof createActivityDeriver>;
   roleRefusal: (wolf: string, domain: string) => string | undefined;
@@ -76,4 +77,18 @@ export function wireCurator(opts: HubOptions, d: WireCuratorDeps) {
     createEngine: curatorEngineFactory(opts.curator ?? {}), getEmbedder: curatorEmbedderFactory(roots, opts.curator ?? {}), now: opts.now,
   });
   return { curator, kbActivity, rebuild };
+}
+
+/** The KB revision recorder: its write lane is the KB writer, and each revision is pushed to the link once it exists. */
+export function createHubRevisions(opts: HubOptions, d: { roots: KbRoots; kbWriter: () => ReturnType<typeof createKbWriter> | undefined; link: () => Link | undefined }) {
+  return createKbRevisions({
+    dataDir: opts.dataDir,
+    roots: d.roots,
+    now: opts.now,
+    retention: opts.kbRetention,
+    settleMs: opts.kbSettleMs,
+    pollMs: opts.kbPollMs,
+    exclusive: (fn) => d.kbWriter()!.exclusive(fn),
+    onRevision: (domain, rev, epoch) => d.link()?.pushKbChanged(domain, rev, epoch),
+  });
 }

@@ -317,6 +317,7 @@ Leanness comes from these rules (seams, one test per behaviour, no duplicates, r
   Neither is in the default suite, and `wolfpack run test` never collects them. Do not run
   them or add ad hoc skips: the release PR runs them (`pnpm test:live` on the owner's
   Mac, `pnpm test:eval` in CI).
+- Default-project tests may run read-only git (`execFileSync`/`spawnSync` of `git` with `ls-files`, `rev-parse`, `status`, `log`, `show` or `diff`); anything else that starts a process is an `*.integration.test.ts`.
 - A flaky test is a bug: fix it, or quarantine it with an owner and a date. Don't
   add retries to hide it.
 
@@ -527,6 +528,7 @@ Leanness comes from these rules (seams, one test per behaviour, no duplicates, r
   Neither is in the default suite, and `wolfpack run test` never collects them. Do not run
   them or add ad hoc skips: the release PR runs them (`pnpm test:live` on the owner's
   Mac, `pnpm test:eval` in CI).
+- Default-project tests may run read-only git (`execFileSync`/`spawnSync` of `git` with `ls-files`, `rev-parse`, `status`, `log`, `show` or `diff`); anything else that starts a process is an `*.integration.test.ts`.
 - A flaky test is a bug: fix it, or quarantine it with an owner and a date. Don't
   add retries to hide it.
 
@@ -1177,6 +1179,7 @@ Leanness comes from these rules (seams, one test per behaviour, no duplicates, r
   Neither is in the default suite, and `wolfpack run test` never collects them. Do not run
   them or add ad hoc skips: the release PR runs them (`pnpm test:live` on the owner's
   Mac, `pnpm test:eval` in CI).
+- Default-project tests may run read-only git (`execFileSync`/`spawnSync` of `git` with `ls-files`, `rev-parse`, `status`, `log`, `show` or `diff`); anything else that starts a process is an `*.integration.test.ts`.
 - A flaky test is a bug: fix it, or quarantine it with an owner and a date. Don't
   add retries to hide it.
 

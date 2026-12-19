@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { assertSandboxed, realPathLoose, requireSnapshotRoot, resolveSandbox, sandboxEnv, SandboxError } from "./resolve.js";
 import { DEN_BUNDLE_EXCLUDES, DEN_STATE_EXCLUDES, isRemoteSpec, RSYNC_RULES, rsyncArgv, sshCommand, takeSnapshot, type SnapshotSource } from "./snapshot.js";
-import { loadWolfConfig, normalizeSandbox } from "../wolfconfig/load.js";
+import { loadWolfConfig, normalizeSandbox } from "../config/wolfconfig/load.js";
 
 const tmps: string[] = [];
 const tmp = (p: string) => {

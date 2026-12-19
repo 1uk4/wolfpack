@@ -10,8 +10,8 @@ import { createRegistry, Harness } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 import { join } from "node:path";
-import { resolveModelTable, tierPiProvider } from "../models.js";
-import { resolveWolfModel } from "../wolfconfig/tiers.js";
+import { resolveModelTable, tierPiProvider } from "./tiers.js";
+import { resolveWolfModel } from "../config/wolfconfig/tiers.js";
 import { buildModelRegistry, buildWolfModels, providersInUse, storedProviderIds } from "./registry.js";
 
 const fakeProvider = () => {

@@ -1,4 +1,4 @@
-import { isTier, readModelTable, tierPiProvider, type ModelTable, type Tier, type ThinkingLevel, isThinkingLevel } from "../models.js";
+import { isTier, readModelTable, tierPiProvider, type ModelTable, type Tier, type ThinkingLevel, isThinkingLevel } from "../../models/tiers.js";
 import type { WolfConfig } from "./schema.js";
 
 export class TierResolutionError extends Error {

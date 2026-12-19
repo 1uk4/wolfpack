@@ -8,7 +8,7 @@ export const MEMORY_MAP: SystemMap = {
     "Each turn is observed into a pool; consolidation folds the pool into den topics; distill turns a topic into a KB contribution sent to the hub inbox, where the curator picks it up. By default it runs every 4 hours or after 20k tokens, whichever comes first; each wolf can change this in wolf.yaml.",
   triggers: [
     { id: "t-turn", kind: "event", label: "A turn ends", description: "any thread", codeRef: "packages/memory/src/observer/observe.ts:33", row: 0 },
-    { id: "t-consolidate", kind: "schedule", label: "Every 4h or 20k tokens", description: "Every 4 hours or 20k tokens, whichever comes first (you can change this per wolf)", codeRef: "packages/engine/src/wolfconfig/schema.ts:67", row: 1 },
+    { id: "t-consolidate", kind: "schedule", label: "Every 4h or 20k tokens", description: "Every 4 hours or 20k tokens, whichever comes first (you can change this per wolf)", codeRef: "packages/engine/src/config/wolfconfig/schema.ts:67", row: 1 },
     { id: "t-promote", kind: "event", label: "Topic ready to promote", description: "changed, not in the KB", codeRef: "packages/memory/src/consolidation/promote-run.ts:52", row: 2 },
     { id: "t-poll", kind: "schedule", label: "Every 60 s", description: "hub poll", codeRef: "packages/hubd/src/curator.ts:70", row: 3 },
   ],

@@ -4,7 +4,7 @@
  * Every adapter call returns a UsageRecord. The tracker collects them,
  * provides summaries, and can be serialized for persistence.
  */
-import type { UsageRecord } from "./adapter.js";
+import type { UsageRecord } from "../providers/adapters/adapter.js";
 
 export interface UsageSummary {
   totalInputTokens: number;

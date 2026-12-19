@@ -10,7 +10,7 @@
  * - Consistent tooling and bundling
  */
 import { Type } from "@earendil-works/pi-ai";
-import type { ModelTable } from "../models.js";
+import type { ModelTable } from "../models/tiers.js";
 import type { Card, CardAnswers } from "@wolfpack/protocol";
 
 // Re-export Type for extension authors

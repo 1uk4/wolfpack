@@ -29,7 +29,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { packStateDir } from "@wolfpack/client/node";
 import { parse as parseYaml } from "yaml";
-import { hasAdapter } from "./adapters/registry.js";
+import { hasAdapter } from "../providers/adapters/registry.js";
 
 export const TIERS = ["main", "smart", "fast"] as const;
 export type Tier = (typeof TIERS)[number];

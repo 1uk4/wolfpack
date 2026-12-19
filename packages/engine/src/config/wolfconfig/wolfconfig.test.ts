@@ -4,7 +4,7 @@ import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultSocketPath, defaultWolvesRoot, discoverWolves, loadWolfConfig, WolfConfigError } from "./load.js";
 import { applyWolfMemoryModel, applyWolfTierOverrides, resolveWolfModel, TierResolutionError } from "./tiers.js";
-import { STARTER_PACK_MODELS, detectWolfLocation, engineSteps, regenerateWolfModelsFile, resolveModelTable, type ModelTable } from "../models.js";
+import { STARTER_PACK_MODELS, detectWolfLocation, engineSteps, regenerateWolfModelsFile, resolveModelTable, type ModelTable } from "../../models/tiers.js";
 
 let tmp: string;
 beforeEach(() => {

@@ -4,7 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadWolfConfig } from "./load.js";
 
-const root = path.resolve(__dirname, "../../../..");
+const root = path.resolve(__dirname, "../../../../..");
 const load = (text: string) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wolfyaml-"));
   const file = path.join(dir, "wolf.yaml");
@@ -20,7 +20,7 @@ describe("generated wolf.yaml files use the v2 keys", () => {
 
   it("the dev-stack scaffold loads with no legacy warnings", async () => {
     // @ts-expect-error plain .mjs script
-    const dev = await import("../../../../scripts/dev-stack.mjs");
+    const dev = await import("../../../../../scripts/dev-stack.mjs");
     const r = load(dev.wolfYaml("alpha", "/tmp/alpha"));
     expect(r.warnings).toEqual([]);
     expect(r.config.capability.workspace).toBe("/tmp/alpha/workspace");

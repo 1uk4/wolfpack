@@ -8,7 +8,7 @@
  *
  * A failure means a prompt's text changed. If that was deliberate, review the diff and rewrite the fixtures:
  *
- *   UPDATE_PROMPT_GOLDEN=1 wolfpack run test -- run packages/engine/src/prompts-golden.test.ts
+ *   UPDATE_PROMPT_GOLDEN=1 wolfpack run test -- run packages/engine/src/prompts/prompts-golden.test.ts
  *
  * then commit the changed fixtures. A prompt deleted on purpose: delete its test line and its fixture file together.
  * The first test also fails when an exported *_SYSTEM constant has no snapshot here, so a new prompt cannot slip in unseen.
@@ -16,7 +16,7 @@
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { expectGolden } from "./golden.js";
-import * as engine from "./index.js";
+import * as engine from "../index.js";
 
 const dir = join(__dirname, "fixtures", "prompts");
 

@@ -1,5 +1,5 @@
-import type { KnowledgeAdapter } from "../adapter.js";
-import type { EngineConfig } from "../config.js";
+import type { KnowledgeAdapter } from "./adapter.js";
+import type { EngineConfig } from "../../config/engine-config.js";
 
 export type AdapterFactory = (config: EngineConfig) => KnowledgeAdapter;
 

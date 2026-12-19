@@ -17,13 +17,13 @@
  *   console.log(engine.usage.summarize());
  */
 import type { z } from "zod";
-import type { KnowledgeAdapter, UsageRecord } from "./adapter.js";
-import { createAdapter } from "./adapters/index.js";
+import type { KnowledgeAdapter, UsageRecord } from "../providers/adapters/adapter.js";
+import { createAdapter } from "../providers/adapters/index.js";
 import {
   type EngineConfig,
   type PipelineStep,
   resolveModel,
-} from "./config.js";
+} from "../config/engine-config.js";
 import { UsageTracker } from "./usage.js";
 import * as path from "node:path";
 import { appendUsageEvent, billingFor, machineId, type Step, type UsageEvent } from "@wolfpack/usage";

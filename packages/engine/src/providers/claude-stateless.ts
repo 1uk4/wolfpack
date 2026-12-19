@@ -20,7 +20,7 @@
  * (stubBridgeSdkPlugin), so a call would throw. If the bridge starts using it, drop the stub or bundle properly.
  * `forget(id)` deletes the session files of one conversation; `dispose()` kills in-flight queries.
  */
-import { loadQuery } from "../adapters/claude-agent-sdk.js";
+import { loadQuery } from "./adapters/claude-agent-sdk.js";
 // Load @wolfpack/protocol (zod 4) BEFORE the bridge. The bridge's MCP SDK builds zod 4 schemas at module top level; in the esbuild CJS
 // bundle zod's classes are lazily initialised and only the first static importer runs them, so with protocol loading later the bridge
 // crashed at load (`Class2 is not a constructor`). packages/cli/src/sdk-resolution.integration.test.ts ("harness bundle with the bridge", the CLI bundle of the engine) bundles and loads this module in CJS and catches a regression.

@@ -45,6 +45,8 @@ import {
 import { isSafeSegment, type KbRoots } from "@wolfpack/kb/shared";
 import { acquireWorkWriterLock, type WriterLock } from "@wolfpack/engine";
 import { HubError, requestForbidden, v1Error } from "./errors.js";
+import { LEGACY_REFUSED, SYSTEM_ACTOR, TOKEN_ACTOR, TOKEN_INFO, assertedActor, readActor, writeActor } from "./server/actor.js";
+export { assertedActor, readActor, writeActor, SYSTEM_ACTOR };
 import { USAGE_BODY_LIMIT, V1_BY_KEY, WORK_BODY_LIMIT, checkV1Body, parseBody, readJson, send, sendResult, sendWork, stamped } from "./server/http.js";
 import { createKbActivity, type KbActivity } from "./kb-activity.js";
 import { DEFAULT_SOCKET_MODE, listenOnSocket, removeSocket, type SocketIdentity } from "./socket.js";
@@ -328,41 +330,7 @@ function callerIsOwner(all: readonly { id: string; isOwner?: boolean }[], tokenI
   return all.some((t) => t.id === tokenId && !!t.isOwner);
 }
 const PAIR_LIMITER_MAX_KEYS = 10_000;
-/** Requests whose bearer was a legacy host-scoped worker token refused by `refuseLegacyTokens`. */
-const LEGACY_REFUSED = new WeakSet<IncomingMessage>();
 const LEGACY_TOKEN_MESSAGE = "this machine's token is host-scoped and no longer accepted: re-pair the machine (wolfpack pair) to get a scoped token";
-
-/** Requests authenticated with a bearer token -> the actor the token maps to. */
-const TOKEN_ACTOR = new WeakMap<object, Actor>();
-/** The token behind a token-derived actor object (same object reaches the work writer), for attribution. */
-const TOKEN_INFO = new WeakMap<Actor, { tokenId: string; hostId?: string; scope?: ParsedTokenScope }>();
-
-/**
- * The actor of a request: the one its bearer token maps to (see actorOf), or `undefined` when the request carries no verified token.
- * Nothing the client sends (headers, body) can name or change it.
- */
-export function assertedActor(req: Pick<IncomingMessage, "headers">): Actor | undefined {
-  return TOKEN_ACTOR.get(req);
-}
-
-/** The actor of a READ: the token's one, else the `system` default. */
-export function readActor(req: Pick<IncomingMessage, "headers">): Actor {
-  return assertedActor(req) ?? SYSTEM_ACTOR;
-}
-
-/**
- * The actor of a MUTATING route (work writes, claim, ...): an authenticated token is REQUIRED (400 `invalid_request` when missing; dispatch already answers 401 first).
- * `ownerOnly` (owner-only operations) additionally requires kind `operator` (403 `forbidden` otherwise).
- */
-export function writeActor(req: Pick<IncomingMessage, "headers">, opts: { ownerOnly?: boolean } = {}): Actor {
-  const actor = assertedActor(req);
-  if (!actor) throw new HubError("invalid_request", "an authenticated token is required on this route");
-  if (opts.ownerOnly && actor.kind !== "operator") throw new HubError("forbidden", "this operation is owner-only (actor kind operator)");
-  return actor;
-}
-
-/** hubd's own identity for its internal jobs and unattributed reads; never accepted from a client. */
-export const SYSTEM_ACTOR: Actor = { id: "system", kind: "system" };
 
 export { WORK_BODY_LIMIT };
 /** Strict request bodies of the paged-ask write routes (unknown fields are refused by the hub before it relays). */

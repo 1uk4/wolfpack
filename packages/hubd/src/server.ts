@@ -49,6 +49,8 @@ import { acquireWorkWriterLock, type WriterLock } from "@wolfpack/engine";
 import { HubError, requestForbidden, v1Error } from "./errors.js";
 import { createRouter, type RouteArgs } from "./server/router.js";
 import type { HubCtx } from "./server/context.js";
+import { createAuthLimits } from "./server/auth-limits.js";
+import { createAuthRoutes } from "./server/routes/auth.js";
 import { callerIsOwner, createGates } from "./server/gates.js";
 import { LEGACY_REFUSED, SYSTEM_ACTOR, TOKEN_ACTOR, TOKEN_INFO, assertedActor, readActor, writeActor } from "./server/actor.js";
 import { USAGE_BODY_LIMIT, V1_BY_KEY, WORK_BODY_LIMIT, checkV1Body, parseBody, readJson, send, sendResult, sendWork, stamped } from "./server/http.js";
@@ -327,9 +329,6 @@ export interface HubServer {
 export { HubError };
 
 
-const PAIR_FAILS_PER_MIN = 10;
-const DEVICE_MUTATIONS_PER_MIN = 10;
-const PAIR_LIMITER_MAX_KEYS = 10_000;
 const LEGACY_TOKEN_MESSAGE = "this machine's token is host-scoped and no longer accepted: re-pair the machine (wolfpack pair) to get a scoped token";
 
 /** Strict request bodies of the paged-ask write routes (unknown fields are refused by the hub before it relays). */
@@ -658,29 +657,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     kbManage = createKbManage({ dataDir: opts.dataDir, roots, commit: (a, r) => kbWriter!.commit(a, r) });
     // Startup scan after KB recovery, before listening: records edits made while the hub was down (and the first-ever baseline).
     await kbWriter.exclusive(() => revisions.init());
-    // Failed-redeem limiter, in memory, keyed by the socket peer address (behind a reverse proxy every client shares the proxy's
-    // address; X-Forwarded-For is NOT trusted because anyone could forge it). Only failures are stored; empty entries are deleted,
-    // a sweep runs every minute and the map is capped.
-    const pairFailures = new Map<string, number[]>();
-    const clock = () => (opts.now ?? Date.now)();
-    const pairFailureCount = (addr: string, t: number): number => {
-      const cur = (pairFailures.get(addr) ?? []).filter((x) => t - x < 60_000);
-      if (cur.length === 0) pairFailures.delete(addr);
-      else pairFailures.set(addr, cur);
-      return cur.length;
-    };
-    const recordPairFailure = (addr: string, t: number): void => {
-      // Read the CURRENT list now (not a snapshot from before the body was awaited): parallel requests must not lose counts.
-      const cur = pairFailures.get(addr) ?? [];
-      cur.push(t);
-      pairFailures.set(addr, cur);
-      if (pairFailures.size > PAIR_LIMITER_MAX_KEYS) pairFailures.delete(pairFailures.keys().next().value as string);
-    };
-    const sweeper = setInterval(() => {
-      const t = clock();
-      for (const addr of [...pairFailures.keys()]) pairFailureCount(addr, t);
-    }, 60_000);
-    sweeper.unref();
+    const authLimits = createAuthLimits(() => (opts.now ?? Date.now)());
     const tokens = createTokenStore(opts.dataDir, opts.now, { waitMs: opts.authLockWaitMs ?? 0, staleMs: opts.authLockStaleMs }, packId);
     /** Open SSE responses per token id, so a revoke can close them. */
     const streams = new Map<string, Set<ServerResponse>>();
@@ -721,7 +698,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     watcher.unref();
     stopWatcher = () => {
       clearInterval(watcher);
-      clearInterval(sweeper);
+      authLimits.stop();
       presence.stop();
     };
     tokensFlush = () => tokens.flush();
@@ -934,7 +911,8 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         }
       },
     });
-    const { requireRole, gateWorkerWrites, gateWorkerArchive, wolfActorFor, namedWolf, receiptWolf, deviceCaller, ownerCaller, packWriter } = createGates({ registry: () => registry, tokens, roots, dataDir: opts.dataDir, readBody });
+    const gates = createGates({ registry: () => registry, tokens, roots, dataDir: opts.dataDir, readBody });
+    const { requireRole, gateWorkerWrites, gateWorkerArchive, wolfActorFor, namedWolf, receiptWolf, deviceCaller, ownerCaller, packWriter } = gates;
     wolfActorLate = wolfActorFor;
 
     /** The KB domains `id` may read: undefined = all (console/operator/browser identities); a worker token: the domains its host's active wolves subscribe to. */
@@ -1081,23 +1059,9 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       }
       return send(res, r.status, r.body);
     }
-    /** A label for a log line: bounded, JSON-escaped (no control characters or line breaks reach the log). */
-    const auditLabel = (l: string) => JSON.stringify(l.slice(0, 40));
-    /** Mints and revokes: at most DEVICE_MUTATIONS_PER_MIN a minute per calling token (409 busy, retryable). */
-    const deviceMutations = new Map<string, number[]>();
-    function deviceMutationLimit(tokenId: string, t: number): void {
-      const cur = (deviceMutations.get(tokenId) ?? []).filter((x) => t - x < 60_000);
-      if (cur.length >= DEVICE_MUTATIONS_PER_MIN) {
-        deviceMutations.set(tokenId, cur);
-        throw new HubError("busy", "too many device changes; retry in a minute");
-      }
-      cur.push(t);
-      deviceMutations.set(tokenId, cur);
-      if (deviceMutations.size > 1000) deviceMutations.delete(deviceMutations.keys().next().value as string);
-    }
-
-    const ctx: HubCtx = { dataDir: opts.dataDir };
+    const ctx: HubCtx = { dataDir: opts.dataDir, tokens, gates, authLimits, consoleUrl, readBody, now: () => (opts.now ?? Date.now)() };
     const router = createRouter<HubCtx>();
+    router.register(createAuthRoutes(ctx));
     router.fallback(legacySwitch);
 
     async function dispatch(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -1150,106 +1114,6 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     async function legacySwitch(_ctx: HubCtx, { req, res, url, params, identity, tokenId, m }: RouteArgs): Promise<void> {
       const hdr = (n: string) => { const x = req.headers[n.toLowerCase()]; return typeof x === "string" ? x.trim() : undefined; };
       switch (m.name) {
-        case "hubPairPage": {
-          const html = pairPageHtml(consoleUrl);
-          res.writeHead(200, {
-            "Content-Type": "text/html; charset=utf-8",
-            "Content-Length": Buffer.byteLength(html),
-            "Cache-Control": "no-store",
-            "Referrer-Policy": "no-referrer",
-            "X-Content-Type-Options": "nosniff",
-            "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
-            "X-Frame-Options": "DENY",
-          });
-          return void res.end(html);
-        }
-        case "hubInstall": {
-          res.writeHead(200, { "Content-Type": "text/x-shellscript; charset=utf-8", "Content-Length": Buffer.byteLength(INSTALL_SCRIPT), "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
-          return void res.end(INSTALL_SCRIPT);
-        }
-        case "hubPair": {
-          const addr = req.socket.remoteAddress ?? "?"; // the socket peer; X-Forwarded-For is deliberately NOT trusted
-          const t = (opts.now ?? Date.now)();
-          // NOTE: the failure bucket is keyed on the socket peer. Behind a local reverse proxy (tailscale serve) every request is 127.0.0.1, so the bucket is GLOBAL (see RUNBOOK 5b).
-          if (pairFailureCount(addr, t) >= PAIR_FAILS_PER_MIN) {
-            console.log(`hubd: pairing redeem rate-limited remote=${addr}`);
-            res.setHeader("Retry-After", "60");
-            return send(res, 429, v1Error("rate_limited", "too many failed pairing attempts; retry in a minute").body);
-          }
-          const body = parseBody(PairRequestSchema, await readBody(req));
-          try {
-            const out = tokens.redeem(body.code, body.label, body.kind, body.hostId);
-            console.log(`hubd: paired token ${out.tokenId} kind=${out.kind} label=${JSON.stringify(out.label)}${out.hostId ? ` hostId=${out.hostId}` : ""}`);
-            return send(res, 200, { token: out.token, tokenId: out.tokenId, ...(out.hostId ? { hostId: out.hostId } : {}), ...(out.signedToken ? { signedToken: out.signedToken, publicKey: tokens.publicKey() } : {}) });
-          } catch (e) {
-            if (e instanceof HubError && e.code === "unauthenticated") recordPairFailure(addr, t);
-            if (e instanceof HubError) console.log(`hubd: pairing redeem refused reason=${e.message} kind=${body.kind ?? "console"} remote=${addr}`); // never the code
-            throw e;
-          }
-        }
-        case "hubListDevices": {
-          const caller = deviceCaller(identity);
-          const all = tokens.list();
-          const labelOf = new Map(all.map((t) => [t.id, t.label]));
-          const devices = all.filter((t) => t.kind !== "worker" || t.scope).map((t) => ({ id: t.id, label: t.label, kind: t.kind, scope: scopeOfRecord(t), createdAt: t.createdAt, lastUsedAt: t.lastUsedAt, self: t.id === caller.tokenId, addedBy: (t.mintedBy && labelOf.get(t.mintedBy)) || null, addedById: t.mintedBy ?? null, isOwner: !!t.isOwner }));
-          return send(res, 200, { items: devices, next: null });
-        }
-        case "hubRevokeDevice": {
-          const caller = deviceCaller(identity);
-          deviceMutationLimit(caller.tokenId, (opts.now ?? Date.now)());
-          const cascade = url.searchParams.get("cascade") === "1";
-          const all = tokens.list();
-          const target = all.find((t) => t.id === params.id && (t.kind !== "worker" || t.scope)); // a scoped wolf/machine token can be revoked here; a legacy host token cannot
-          if (!target) throw new HubError("not_found", "no such device");
-          if (!callerIsOwner(all, caller.tokenId)) {
-            // not an owner: only itself and the devices descended from it through mintedBy
-            const mine = new Set([caller.tokenId]);
-            for (let grew = true; grew; ) {
-              grew = false;
-              for (const t of all) if (t.mintedBy && mine.has(t.mintedBy) && !mine.has(t.id)) (mine.add(t.id), (grew = true));
-            }
-            if (!mine.has(target.id)) throw new HubError("forbidden", "you can revoke only this device and the devices it added; only an owner device can revoke it");
-            // what the revoke would remove (the target, plus its descendants on a cascade) must hold no owner
-            const doomed = new Set([target.id]);
-            if (cascade) for (let grew = true; grew; ) {
-              grew = false;
-              for (const t of all) if (t.mintedBy && doomed.has(t.mintedBy) && !doomed.has(t.id) && t.kind !== "worker") (doomed.add(t.id), (grew = true));
-            }
-            if (all.some((t) => doomed.has(t.id) && t.isOwner)) throw new HubError("forbidden", "only an owner device can revoke an owner device");
-          }
-          const gone = tokens.revokeDevice(target.id, cascade); // 409 conflict when it would remove the last console token
-          const ids = gone.map((t) => t.id);
-          console.log(`hubd: token ${caller.tokenId} revoked ${ids.length} device(s) ${ids.join(",")} label=${auditLabel(target.label)}${cascade ? " (cascade)" : ""}${ids.includes(caller.tokenId) ? " (incl. itself)" : ""}`);
-          return send(res, 200, { revoked: target.id, self: ids.includes(caller.tokenId), cascaded: ids.filter((i) => i !== target.id) });
-        }
-        case "hubMintPairingCode": {
-          // CSRF: a cross-site page cannot call this. It needs `Authorization: Bearer` (never a cookie, see authenticate) and the body must be JSON
-          // (readBody), so a plain cross-origin form/fetch cannot attach the credential; the console also requires its own bearer on /api/devices/pairing-code.
-          const device = deviceCaller(identity); // auth before the body is read or parsed
-          const body = parseBody(MintPairingCodeRequestSchema, await readBody(req));
-          // A machine code (scope machine:<id>) gives a machine its token: owner only. The store checks the machine is in the pack (400 otherwise).
-          const caller = body.scope ? ownerCaller(identity) : device;
-          deviceMutationLimit(caller.tokenId, (opts.now ?? Date.now)());
-          if (body.scope) {
-            const m = tokens.mintPairingCode({ scope: body.scope, mintedBy: caller.tokenId, ...(body.label ? { label: body.label } : {}) });
-            console.log(`hubd: token ${caller.tokenId} minted a machine pairing code scope=${body.scope} expires ${m.expiresAt}`);
-            return send(res, 200, m);
-          }
-          const out = tokens.mintPairingCode({ kind: "browser", mintedBy: caller.tokenId, ...(body.label ? { label: body.label } : {}) });
-          console.log(`hubd: token ${caller.tokenId} minted a browser pairing code label=${auditLabel(body.label ?? "")} expires ${out.expiresAt}`);
-          return send(res, 200, out);
-        }
-        case "hubIssueToken": {
-          const caller = ownerCaller(identity);
-          const body = parseBody(IssueTokenRequestSchema, await readBody(req));
-          const out = tokens.issue(body.scope, body.label ?? body.scope, caller.tokenId);
-          console.log(`hubd: token ${caller.tokenId} issued ${out.tokenId} scope=${out.scope} label=${auditLabel(body.label ?? body.scope)}`);
-          return send(res, 200, out);
-        }
-        case "hubGateToken": {
-          ownerCaller(identity);
-          return send(res, 200, tokens.issueGate(params.id!));
-        }
         case "hubGetPack": {
           return sendPack(req, res, await packRoutes.get());
         }

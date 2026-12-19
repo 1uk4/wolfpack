@@ -91,7 +91,7 @@ export function computeAffected(changed, workspaces, scriptsDist = []) {
   const dirs = (f) => packages.map((n) => byName.get(n)).filter(f).map((w) => w.dir);
   // console tests import @wolfpack/* deps from dist, so build them too (tsc --build follows their references)
   const consoleTests = hit.has("@wolfpack/console");
-  // ...plus packages imported from dist by relative path (e.g. packages/harness/dist/wolfd/scripted-model.js), derived by scanning console sources
+  // ...plus packages imported from dist by relative path (e.g. packages/harness/dist/wolfd/testing/scripted-model.js), derived by scanning console sources
   const con = byName.get("@wolfpack/console");
   const consoleDeps = !all && consoleTests ? [...(con?.deps ?? []).map((n) => byName.get(n)?.dir), ...(con?.distImports ?? [])].filter((d) => workspaces.some((w) => w.dir === d && w.inTsRoot)) : [];
   const scriptsTests = has(/^scripts\/[^/]*\.test\.ts$|^scripts\/(runtime-update|dev-stack-extensions)\./);

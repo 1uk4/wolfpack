@@ -18,7 +18,7 @@ it("stub: memory actions answer the exact memory_unavailable envelope", async ()
   for (const action of ["consolidate", "promote"]) {
     const res = await fetch(`${url}/v1/wolves/${wolf}/memory/${action}`, { method: "POST" });
     expect(res.status).toBe(409);
-    expect(await res.json()).toEqual({ code: "memory_unavailable", message: "memory is not loaded on this wolf", retryable: false });
+    expect(await res.json()).toEqual({ error: { code: "memory_unavailable", message: "memory is not loaded on this wolf", requestId: expect.any(String) } });
   }
 });
 

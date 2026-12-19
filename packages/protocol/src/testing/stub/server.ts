@@ -14,6 +14,7 @@ import { createV1RouteMatcher } from "../../v1/match.js";
 import { STUB_ROUTE_NAMES, type StubRouteName } from "./route-names.js";
 import { pageRange } from "../../schema/common/paging.js";
 import { ThreadModelSchema } from "../../schema/index.js";
+import { toV1ErrorBody } from "../../v1/errors.js";
 import {
   ATTACHMENT_IMAGE_TYPES,
   ATTACHMENT_MAX_BYTES,
@@ -472,8 +473,9 @@ export class StubServer {
   }
 
   private sendError(res: ServerResponse, e: HttpError): void {
-    res.writeHead(ERROR_HTTP_STATUS[e.code], { "Content-Type": "application/json", [PROTOCOL_VERSION_HEADER]: String(PROTOCOL_VERSION) });
-    res.end(JSON.stringify({ code: e.code, message: e.message, retryable: e.code === "busy" }));
+    const { status, body } = toV1ErrorBody(ERROR_HTTP_STATUS[e.code], { code: e.code, message: e.message }, `stub-${++this.counter}`);
+    res.writeHead(status, { "Content-Type": "application/json", [PROTOCOL_VERSION_HEADER]: String(PROTOCOL_VERSION) });
+    res.end(JSON.stringify(body));
   }
 
   // ----------------------------------------------------------- state

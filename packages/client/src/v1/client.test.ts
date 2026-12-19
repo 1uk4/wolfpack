@@ -1,4 +1,4 @@
-import { describe, expect, expectTypeOf, it } from "vitest";
+import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { ATTACHMENT_NAME_HEADER, NO_SDK_OP_ROUTE_KEYS, V1_ROUTES } from "@wolfpack/protocol";
 import { V1ClientError, createV1Client } from "../index.js";
 import { ops as V1_OPS } from "./ops.js";
@@ -56,6 +56,39 @@ describe("v1 request core", () => {
     expect(s.sent[0]!.headers.Authorization).toBe("Bearer tok");
     expect(s.sent[0]!.headers["X-Protocol-Version"]).toBeDefined();
     expect(s.sent[0]!.headers["X-Wolfpack-Client"]).toMatch(/^wolfpack-client\//);
+  });
+
+  // Ported from the retired headers.test.ts: the same three token modes and the client-id check, now on the v1 client.
+  const kinds = async (c: ReturnType<typeof createV1Client>): Promise<void> => {
+    const ignore = () => undefined;
+    await c.wolves.list().catch(ignore);
+    await c.threads.submit({ path: { id: "w/home" }, body: { input: "hi" } } as never).catch(ignore);
+    await c.attachments.uploadToThread({ path: { id: "w/home" } } as never, new Uint8Array([1]) as never, { mimeType: "image/png", name: "a.png" } as never).catch(ignore);
+    await c.attachments.bytes({ path: { id: "w/home", attachmentId: "a1" } } as never).catch(ignore);
+    await c.threads.stream({ path: { id: "w/home" } }).next().catch(ignore);
+  };
+  const seenHeaders = (): { fetch: typeof fetch; seen: Array<Record<string, string | null>> } => {
+    const seen: Array<Record<string, string | null>> = [];
+    const f = (async (_i: unknown, init?: RequestInit) => {
+      const h = new Headers(init?.headers);
+      seen.push({ authorization: h.get("authorization"), version: h.get("x-protocol-version"), client: h.get("x-wolfpack-client"), apiKey: h.get("x-api-key") });
+      return new Response("", { status: 500 });
+    }) as typeof fetch;
+    return { fetch: f, seen };
+  };
+
+  it("every request kind sends Bearer, X-Protocol-Version and X-Wolfpack-Client, and never X-API-Key", async () => {
+    const { fetch, seen } = seenHeaders();
+    await kinds(createV1Client({ baseUrl: "http://hub.test", token: "tok-h", client: "wolfpack-cli/1.2.3", fetch, streamRetryBaseMs: 1 }));
+    expect(seen.length).toBeGreaterThanOrEqual(5);
+    for (const s of seen) expect(s).toEqual({ authorization: "Bearer tok-h", version: "1", client: "wolfpack-cli/1.2.3", apiKey: null });
+  });
+
+  it("without a token no Authorization is sent, the default client id is wolfpack-client/<semver>, and a malformed one is refused at construction", async () => {
+    const { fetch, seen } = seenHeaders();
+    await kinds(createV1Client({ baseUrl: "http://hub.test", fetch, streamRetryBaseMs: 1 }));
+    expect(seen.every((s) => s.authorization === null && s.apiKey === null && /^wolfpack-client\/\d+\.\d+\.\d+/.test(s.client ?? ""))).toBe(true);
+    expect(() => createV1Client({ baseUrl: "http://hub.test", client: "not a client id" })).toThrow("name/semver");
   });
 
   it("rejects a body that does not match the route schema before sending", async () => {
@@ -631,5 +664,24 @@ describe("workspaces.branches", () => {
     const s = stub(200, { workspace: "acme", home: "wolf/alpha", branches: [] });
     expect(await make(s).workspaces.branches({ path: { id: "acme" } })).toEqual({ workspace: "acme", home: "wolf/alpha", branches: [] });
     expect(s.sent[0]).toMatchObject({ method: "GET", url: "http://hub/v1/workspaces/acme/branches" });
+  });
+});
+
+describe("machine command timeout (ported from machine-command.test.ts)", () => {
+  afterEach(() => vi.useRealTimers());
+  const hangs = (answerAfter?: number): typeof fetch => (_url, init) =>
+    new Promise<Response>((resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+      if (answerAfter !== undefined) setTimeout(() => resolve(new Response(JSON.stringify({ id: "c-9", ok: false, code: "timeout" }), { status: 504, headers: { "Content-Type": "application/json" } })), answerAfter);
+    });
+  it("waits 30 s for the hub, past the usual 20 s request timeout, so the hub's own 504 can arrive; a hub that never answers is a timeout error", async () => {
+    vi.useFakeTimers();
+    const body = { kind: "wolves.restart" as const };
+    const pending = createV1Client({ baseUrl: "http://hub.test", fetch: hangs(25_000) }).machines.command({ path: { id: "box" }, body });
+    await vi.advanceTimersByTimeAsync(25_000);
+    expect(await pending).toMatchObject({ ok: false, code: "timeout" });
+    const stuck = createV1Client({ baseUrl: "http://hub.test", fetch: hangs() }).machines.command({ path: { id: "box" }, body }).catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(await stuck).toMatchObject({ code: "timeout" });
   });
 });

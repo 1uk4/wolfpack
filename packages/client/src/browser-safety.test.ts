@@ -2,7 +2,8 @@ import { readFileSync, existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { HttpConsoleClient, MockConsoleClient } from "./index.js";
+import { createV1Client } from "./index.js";
+import { createMockV1Client } from "./v1/mock.js";
 
 // Browser safety (work-wolfpack-Rwl02Eb): the SDK must run where there is no Node.
 // Two proofs. (1) The calls run with Node's globals removed (not stubbed to undefined), so any use in a call path throws a
@@ -38,6 +39,7 @@ function reply(type: string, body: { json?: unknown; bytes?: Uint8Array; frames?
     headers: { get: (k: string) => headers.get(k.toLowerCase()) ?? null },
     json: async () => body.json,
     arrayBuffer: async () => body.bytes!.buffer.slice(0),
+    blob: async () => new Blob([body.bytes!], { type }),
     body: body.frames && new ReadableStream({ start(c) { for (const f of body.frames!) c.enqueue(new TextEncoder().encode(f)); c.close(); } }),
   } as unknown as Response;
 }
@@ -69,17 +71,18 @@ describe("browser safety", () => {
   it("runs JSON, stream and byte requests and the mock with Node's globals removed", async () => {
     const replies: Response[] = [
       reply("application/json", { json: { items: [{ id: "w", name: "w", host: "h", status: "online", state: "online" }], next: null, wolves: [{ id: "w", name: "w", host: "h", status: "online" }] } }),
-      reply("text/event-stream", { frames: ['data: {"type":"turn-end","id":1,"threadId":"w/home","at":"2026-01-01T00:00:00Z","actor":{"id":"w","kind":"wolf"},"turnId":"t","reason":"complete"}\n\n'] }),
+      reply("text/event-stream", { frames: ['data: {"type":"turn-end","id":1,"threadId":"w/home","at":"2026-01-01T00:00:00Z","actor":{"id":"w","kind":"wolf"},"turnId":"t","reason":"complete"}\n\n', "data: [DONE]\n\n"] }),
       reply("image/png", { bytes: new Uint8Array([1, 2, 3]) }),
     ];
     const result = await withoutNodeGlobals(async () => {
       const present = NODE_GLOBALS.filter((k) => k in globalThis);
-      const c = new HttpConsoleClient({ baseUrl: "http://wolf.test", fetch: async () => replies.shift()! });
-      const wolves = (await c.listWolves()).map((w) => w.name);
+      const c = createV1Client({ baseUrl: "http://wolf.test", fetch: async () => replies.shift()! });
+      const wolves = (await c.wolves.list()).items.map((w) => w.name);
       const seen: string[] = [];
-      for await (const ev of c.watch("w/home")) seen.push(ev.type);
-      const att = await c.getAttachment("w/home", "a1");
-      const mocked = (await new MockConsoleClient().listWolves()).length;
+      for await (const ev of c.threads.stream({ path: { id: "w/home" } })) seen.push(ev.type);
+      const blob = await c.attachments.bytes({ path: { id: "w/home", attachmentId: "a1" } } as never);
+      const att = { bytes: new Uint8Array(await blob.arrayBuffer()), mimeType: blob.type };
+      const mocked = (await createMockV1Client().wolves.list()).items.length;
       return { present, wolves, seen, att, mocked };
     });
     expect(result.present).toEqual([]);

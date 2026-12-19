@@ -136,7 +136,8 @@ export class V1Core {
     const onAbort = () => ctl.abort();
     if (args.signal?.aborted) ctl.abort();
     else args.signal?.addEventListener("abort", onAbort, { once: true });
-    const ms = this.opts.requestTimeoutMs ?? 20_000;
+    // A machine command waits 30 s: the hub's own 504 (past its 25 s wait for the machine) must be able to arrive before we give up.
+    const ms = this.opts.requestTimeoutMs ?? (call.path.endsWith("/commands") ? 30_000 : 20_000);
     let timedOut = false;
     const handle = stream ? undefined : setTimeout(() => { timedOut = true; ctl.abort(); }, ms);
     let res: Response;

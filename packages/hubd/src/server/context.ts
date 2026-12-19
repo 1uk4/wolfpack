@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { EventActor } from "@wolfpack/protocol";
+import type { Actor, EventActor } from "@wolfpack/protocol";
 import type { AsyncLocalStorage } from "node:async_hooks";
 import type { createWorkspaceRoutes } from "../workspace-routes.js";
 import type { ActivityBus } from "../activity/bus.js";
@@ -14,6 +14,12 @@ import type { CommandHub } from "../commands.js";
 import type { MachineKeys } from "../machine-keys.js";
 import type { createPackRoutes } from "../pack-routes.js";
 import type { Presence } from "../presence.js";
+import type { KbRoots } from "@wolfpack/kb/shared";
+import type { createWorkWriter } from "../work-writes.js";
+import type { ConflictCtx } from "../work-conflict.js";
+import type { createApprovalStore } from "../work-approvals.js";
+import type { createWorkObservationStore } from "../work-observations.js";
+import type { createGraduationJobs } from "../graduation-job.js";
 import type { createRegistry } from "../registry.js";
 
 /**
@@ -56,4 +62,25 @@ export interface HubCtx {
   readonly registry: ReturnType<typeof createRegistry>;
   readonly link: Link;
   readonly commandHub: CommandHub;
+  /** Work-write plumbing, all references to the single definitions in createHubServer. */
+  readonly roots: KbRoots;
+  readonly keyedWrite: (req: IncomingMessage, pathname: string, actor: Actor, status: number, raw: unknown, fn: (ctx: ConflictCtx) => unknown, gate?: () => Promise<void>) => Promise<{ status: number; body: unknown }>;
+  readonly writeWork: ReturnType<typeof createWorkWriter>["write"];
+  readonly filingFor: (req: IncomingMessage, actor: Actor, worker: boolean) => any;
+  readonly mismatchAnswer: { status: number; body: unknown };
+  readonly knownWolfOrThrow: (n: string) => void;
+  readonly sweepOrphanRequests: () => void;
+  readonly itemDomain: (id: string) => string | undefined;
+  readonly approvals: ReturnType<typeof createApprovalStore>;
+  readonly workObservations: ReturnType<typeof createWorkObservationStore>;
+  readonly flushObservations: (itemId: string) => Promise<any>;
+  readonly requireKbDomain: (id: AuthIdentity | undefined, domain: string) => void;
+  readonly readableKbDomains: (id: AuthIdentity | undefined) => string[];
+  readonly requireKnowledge: (what: string) => void;
+  /** The work revision (graph cache key part) as a box: `ctx.workRev.n++` on a landed write. One source of truth. */
+  readonly workRev: { n: number };
+  readonly graduationJobs: ReturnType<typeof createGraduationJobs>;
+  readonly announceGraduated: (itemId: string, contributionIds: string[], domain: string | undefined) => void;
+  readonly announceRequestDecided: (done: any) => Promise<void>;
+  readonly decideRequestOnce: (rid: string, action: "approve" | "reject", by: { actor: string; device: string }, reason?: string) => any;
 }

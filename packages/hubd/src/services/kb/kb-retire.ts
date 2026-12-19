@@ -20,12 +20,19 @@ import { entriesDir } from "@wolfpack/kb-store/shared";
 import { declaredWorkspaces } from "../../ports/pack-file.js";
 import { createTokenStore } from "../auth/auth.js";
 import { acquireKbWriterLock, recoverKbCommit } from "./kb-commits.js";
-import { createB5FilesPort, type B5FilesPort } from "../../ports/b5-files.js";
+import { createSyncFilePort, type SyncFilePort } from "../../ports/sync-files.js";
 import { hubRoots } from "../../ports/layout.js";
+
+/** The file as utf8; a missing file throws ENOENT, as readFileSync does (the sync port reads it as undefined). */
+const readRequired = (files: SyncFilePort, path: string): string => {
+  const text = files.read(path);
+  if (text === undefined) throw Object.assign(new Error(`ENOENT: no such file or directory, open '${path}'`), { code: "ENOENT" });
+  return text;
+};
 
 export interface KbRetireOptions {
   /** Disk port; the real one by default. */
-  files?: B5FilesPort;
+  files?: SyncFilePort;
   dataDir: string;
   ids: string[];
   dryRun?: boolean;
@@ -64,7 +71,7 @@ function sectionOfText(text: string): string {
 }
 
 function plan(opts: KbRetireOptions): KbRetireReport {
-  const files = opts.files ?? createB5FilesPort();
+  const files = opts.files ?? createSyncFilePort();
   const roots = hubRoots(opts.dataDir);
   const ids = [...new Set(opts.ids)];
   const bad = ids.filter((id) => !ENTRY_ID.test(id));
@@ -74,7 +81,7 @@ function plan(opts: KbRetireOptions): KbRetireReport {
   if (undeclared.length) throw new Error(`kb-retire: domain(s) not declared in pack.yaml workspaces: ${undeclared.join(", ")}; nothing written`);
   const missing = ids.filter((id) => !files.exists(join(entriesDir(roots, ENTRY_ID.exec(id)![1]!), `${id}.md`)));
   if (missing.length) throw new Error(`kb-retire: unknown entry id(s): ${missing.join(", ")}; nothing written`);
-  const texts = new Map(ids.map((id) => [id, files.readTextSync(join(entriesDir(roots, ENTRY_ID.exec(id)![1]!), `${id}.md`))]));
+  const texts = new Map(ids.map((id) => [id, readRequired(files, join(entriesDir(roots, ENTRY_ID.exec(id)![1]!), `${id}.md`))]));
   if (!opts.force) {
     const anchored = ids.flatMap((id) => {
       const key = anchorOf(texts.get(id)!);
@@ -145,7 +152,7 @@ export async function kbRetire(opts: KbRetireOptions): Promise<KbRetireReport> {
     const out: KbRetireReport = { ...rep, mode: "hub" };
     try {
       // readSections answers [] on a missing or unparsable file, which would read as every section removed: parse it here instead.
-      const left = new Set((JSON.parse((opts.files ?? createB5FilesPort()).readTextSync(sectionsFile(roots))) as Array<{ id: unknown }>).map((s) => String(s.id)));
+      const left = new Set((JSON.parse(readRequired(opts.files ?? createSyncFilePort(), sectionsFile(roots))) as Array<{ id: unknown }>).map((s) => String(s.id)));
       out.sectionsRemoved = rep.sectionsRemoved.filter((id) => !left.has(id));
       out.sectionsKept = rep.sectionsRemoved.filter((id) => left.has(id));
     } catch (e) {

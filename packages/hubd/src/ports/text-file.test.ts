@@ -44,6 +44,14 @@ describe("text file port", () => {
     expect(readdirSync(dir)).toEqual([]);
   });
 
+  it("removeTree removes a directory tree and ignores a missing one", async () => {
+    const p = createTextFilePort();
+    mkdirSync(join(dir, "x", "y"), { recursive: true });
+    await p.removeTree(join(dir, "x"));
+    await p.removeTree(join(dir, "x"));
+    expect(readdirSync(dir)).toEqual([]);
+  });
+
   it("listIfExists lists a directory, answers undefined for a missing one and rethrows other errors", async () => {
     const p = createTextFilePort();
     writeFileSync(join(dir, "f"), "x");

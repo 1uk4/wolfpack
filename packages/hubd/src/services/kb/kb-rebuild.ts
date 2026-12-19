@@ -13,7 +13,7 @@
  * The commit is synchronous file work: the event loop is busy for its duration (a few hundred ms for ~1000 entries).
  */
 import { join } from "node:path";
-import { createB5FilesPort, type B5FilesPort } from "../../ports/b5-files.js";
+import { createSyncFilePort, type SyncFilePort } from "../../ports/sync-files.js";
 import { randomBytes } from "node:crypto";
 import type { Engine } from "@wolfpack/engine";
 import {
@@ -25,9 +25,16 @@ import type { KbRoots } from "@wolfpack/kb-store/shared";
 import type { RebuildListResponse } from "@wolfpack/protocol";
 import { HubError } from "../../server/errors.js";
 
+/** The file as utf8; a missing file throws ENOENT, as readFileSync does (the sync port reads it as undefined). */
+const readRequired = (files: SyncFilePort, path: string): string => {
+  const text = files.read(path);
+  if (text === undefined) throw Object.assign(new Error(`ENOENT: no such file or directory, open '${path}'`), { code: "ENOENT" });
+  return text;
+};
+
 export interface RebuildDeps {
   /** Disk port; the real one by default. */
-  files?: B5FilesPort;
+  files?: SyncFilePort;
   roots: KbRoots;
   dataDir: string;
   curator: { pause(): Promise<() => void> };
@@ -47,7 +54,7 @@ const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function createRebuildService(d: RebuildDeps) {
-  const files = d.files ?? createB5FilesPort();
+  const files = d.files ?? createSyncFilePort();
   const plansDir = join(d.dataDir, "rebuild-plans");
   const backupsDir = join(d.dataDir, "rebuild-backups");
   const KEEP_BACKUPS = 5;
@@ -128,7 +135,7 @@ export function createRebuildService(d: RebuildDeps) {
           rerender(plan.domain);
           d.scan();
           try { // keep the extra copies bounded; restore never reads them
-            for (const old of files.listDirSync(backupsDir).sort().slice(0, -KEEP_BACKUPS)) files.removeTreeSync(join(backupsDir, old));
+            for (const old of files.list(backupsDir).sort().slice(0, -KEEP_BACKUPS)) files.removeTree(join(backupsDir, old));
           } catch (e) { console.warn(`[rebuild] backup prune failed: ${msg(e)}`); }
           return { planId, domain: plan.domain, stamp: r.stamp, entriesWritten: r.entriesWritten, sections: plan.tree.length, backupDir: r.backupDir, centroids: centroidsMissing ? ("missing" as const) : ("set" as const), centroidsMissing };
         });
@@ -146,7 +153,7 @@ export function createRebuildService(d: RebuildDeps) {
         if (!known.includes(stamp)) throw notFound();
         let was: string;
         try {
-          was = (JSON.parse(files.readTextSync(join(d.roots.denLocal, `.rebuild-old-sections-${stamp}.json`))) as { domain: string }).domain;
+          was = (JSON.parse(readRequired(files, join(d.roots.denLocal, `.rebuild-old-sections-${stamp}.json`))) as { domain: string }).domain;
         } catch { throw notFound(); } // missing or unreadable restore point
         if (was !== domain) throw new HubError("invalid_request", `restore point ${stamp} is for domain ${was}, not ${domain}`);
         const r = restoreAndRender(d.roots, stamp, { notify: (m) => console.log(`[rebuild] ${m}`) });
@@ -158,7 +165,7 @@ export function createRebuildService(d: RebuildDeps) {
     list(): RebuildListResponse {
       const plans: RebuildListResponse["plans"] = [];
       if (files.exists(plansDir)) {
-        for (const f of files.listDirSync(plansDir).filter((x) => x.endsWith(".json")).sort()) {
+        for (const f of files.list(plansDir).filter((x) => x.endsWith(".json")).sort()) {
           try {
             const p = loadPlanFile(join(plansDir, f));
             plans.push({ planId: f.slice(0, -5), domain: p.domain, createdAt: p.createdAt, sections: p.tree.length, entries: p.assignment.length, flags: p.flags });

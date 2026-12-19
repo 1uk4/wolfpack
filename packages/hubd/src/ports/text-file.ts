@@ -15,6 +15,8 @@ export interface TextFilePort {
   rename(from: string, to: string): Promise<void>;
   /** Remove a file; a missing file is fine. */
   remove(path: string): Promise<void>;
+  /** `rm -rf`: a directory tree or a file; a missing path is fine. */
+  removeTree(path: string): Promise<void>;
   /** File names in a directory, `undefined` when it does not exist (ENOENT). Every other error is rethrown. */
   listIfExists(dir: string): Promise<string[] | undefined>;
 }
@@ -36,6 +38,7 @@ export function createTextFilePort(): TextFilePort {
     list: (dir) => readdir(dir).catch(() => [] as string[]),
     rename,
     remove: (path) => rm(path, { force: true }),
+    removeTree: (path) => rm(path, { recursive: true, force: true }),
     async listIfExists(dir) {
       try {
         return await readdir(dir);

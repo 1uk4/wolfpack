@@ -8,7 +8,7 @@
  * Order is newest first by (ts desc, id desc). `cursor` is opaque (base64url of the last returned position); pass `nextCursor` back
  * to continue. Rows are content-free: ids, verbs, actors, targets.
  */
-import { createB6FilesPort, type B6FilesPort } from "../../ports/b6-files.js";
+import { createSyncFilePort, type SyncFilePort } from "../../ports/sync-files.js";
 import { readWorkLedger } from "@wolfpack/kb-store/client";
 import { readLedger } from "@wolfpack/kb-curate/librarian";
 import { ledgerFile, workLedgerFile, type KbRoots } from "@wolfpack/kb-store/shared";
@@ -83,8 +83,8 @@ const decode = (c: string): [number, string] | undefined => {
 /** Descending (ts, id) comparison. */
 const newer = (a: { ts: number; id: string }, b: { ts: number; id: string }): number => (a.ts !== b.ts ? b.ts - a.ts : a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
 
-export function createActivityHistory(o: ActivityHistoryOptions, deps: { files?: B6FilesPort } = {}): ActivityHistory {
-  const files = deps.files ?? createB6FilesPort();
+export function createActivityHistory(o: ActivityHistoryOptions, deps: { files?: SyncFilePort } = {}): ActivityHistory {
+  const files = deps.files ?? createSyncFilePort();
   const activityRows = (): ActivityHistoryRow[] =>
     o.store.readAll().map((r) => {
       const domain = r.domain ?? r.target?.domain ?? (r.target?.kind === "domain" ? r.target.id : undefined);

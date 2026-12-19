@@ -23,7 +23,7 @@
 import { dirname } from "node:path";
 import { createHash } from "node:crypto";
 import { GENERIC_CODE_BY_STATUS, LEGACY_TO_V1_CODE, V1_ERROR_STATUS } from "@wolfpack/protocol";
-import { createB6FilesPort, type B6FilesPort } from "../../ports/b6-files.js";
+import { createSyncFilePort, type SyncFilePort } from "../../ports/sync-files.js";
 import { HubError } from "../../server/errors.js";
 
 export interface StoredAnswer {
@@ -65,13 +65,13 @@ export class WorkIdempotency {
 
   private keepMs: number;
 
-  constructor(private file: string, opts: { now?: () => number; keepMs?: number } = {}, private files: B6FilesPort = createB6FilesPort()) {
+  constructor(private file: string, opts: { now?: () => number; keepMs?: number } = {}, private files: SyncFilePort = createSyncFilePort()) {
     this.now = opts.now ?? Date.now;
     this.keepMs = opts.keepMs ?? KEEP_MS;
-    files.ensureDirSync(dirname(file));
-    const text = files.readSync(file) ?? "";
+    files.ensureDir(dirname(file));
+    const text = files.read(file) ?? "";
     if (text.length) {
-      try { files.chmodSync(file, 0o600); } catch { /* best effort: an imported or older file may be wider */ }
+      try { files.chmod(file, 0o600); } catch { /* best effort: an imported or older file may be wider */ }
     }
     if (text.length && !text.endsWith("\n")) this.needNewline = true;
     // Load and compact run synchronously once, at hub start-up (the constructor), before any request is served.
@@ -122,7 +122,7 @@ export class WorkIdempotency {
   add(key: string, answer: StoredAnswer): void {
     if (this.m.has(key)) return;
     const t = this.now();
-    this.files.appendSync(this.file, (this.needNewline ? "\n" : "") + JSON.stringify({ k: key, s: answer.status, b: answer.body, t, bodyHash: answer.hash }) + "\n", 0o600);
+    this.files.appendFsync(this.file, (this.needNewline ? "\n" : "") + JSON.stringify({ k: key, s: answer.status, b: answer.body, t, bodyHash: answer.hash }) + "\n", 0o600);
     this.needNewline = false;
     this.m.set(key, { ...answer, t });
     this.lines++;
@@ -140,7 +140,7 @@ export class WorkIdempotency {
   }
 
   private compact(): void {
-    this.files.replaceSync(this.file, [...this.m].map(([k, e]) => JSON.stringify({ k, s: e.status, b: e.body, t: e.t, bodyHash: e.hash }) + "\n").join(""), 0o600);
+    this.files.replaceFsync(this.file, [...this.m].map(([k, e]) => JSON.stringify({ k, s: e.status, b: e.body, t: e.t, bodyHash: e.hash }) + "\n").join(""), 0o600);
     this.lines = this.m.size;
     this.needNewline = false;
   }

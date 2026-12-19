@@ -296,7 +296,8 @@ async function startConfigured(
     const hit = rootCache.get(at);
     if (hit !== undefined) return hit;
     let root = at;
-    try { root = workspace().gitSync(at, ["rev-parse", "--show-toplevel"]) || at; } catch { /* not a git dir: the path itself */ }
+    // Outside a git checkout no git runs: the path itself is the root.
+    if (workspace().insideGitCheckout(at)) try { root = workspace().gitSync(at, ["rev-parse", "--show-toplevel"]) || at; } catch { /* not a git dir: the path itself */ }
     rootCache.set(at, root);
     return root;
   };

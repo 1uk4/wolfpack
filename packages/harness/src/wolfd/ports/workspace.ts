@@ -8,6 +8,7 @@ export type GitInfo = InstanceType<typeof ws.GitInfo>;
 export interface WorkspacePort {
   gitRaw: typeof ws.gitRaw;
   gitSync: typeof ws.gitSync;
+  insideGitCheckout: typeof ws.insideGitCheckout;
   GitInfo: typeof ws.GitInfo;
   createBranchIndex: typeof ws.createBranchIndex;
   createChangeTracker: typeof ws.createChangeTracker;

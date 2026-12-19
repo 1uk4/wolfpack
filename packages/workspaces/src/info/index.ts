@@ -6,6 +6,7 @@
 import { realpathSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 import { gitRaw } from "../git.js";
+import { insideGitCheckout } from "../workspace-file.js";
 import type { ThreadGit, ThreadWorkspace, WorkspaceBranch, WorkspaceBranches, WorkspaceStatus } from "@wolfpack/protocol";
 
 const GIT_TIMEOUT_MS = 5000;
@@ -27,6 +28,8 @@ function worktreePaths(porcelain: string): Map<string, string> {
 }
 
 async function run(cwd: string, args: string[]): Promise<{ code: number; stdout: string }> {
+  // Outside a git checkout no git runs: the answer is the one git gives there (exit 128).
+  if (!insideGitCheckout(cwd)) return { code: 128, stdout: "" };
   const r = await gitRaw(cwd, args, { timeoutMs: GIT_TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024, noOptionalLocks: true });
   return { code: r.code, stdout: r.stdout.toString("utf8") };
 }

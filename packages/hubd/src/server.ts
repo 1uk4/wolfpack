@@ -12,73 +12,53 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { normalizeConsoleUrl } from "./pair-page.js";
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import type { AddressInfo } from "node:net";
-import { type KbCommitRequest, type KbCommitResponse, PROTOCOL_VERSION, PROTOCOL_VERSION_HEADER, type Actor, type EventActor } from "@wolfpack/protocol";
+import { type IncomingMessage, type Server } from "node:http";
+import { type KbCommitRequest, type KbCommitResponse, type Actor, type EventActor } from "@wolfpack/protocol";
 import { type KbRoots } from "@wolfpack/kb/shared";
 import { acquireWorkWriterLock, type WriterLock } from "@wolfpack/engine";
-import { HubError, v1Error } from "./errors.js";
+import { HubError } from "./errors.js";
 import { createRouter } from "./server/router.js";
 import type { HubCtx } from "./server/context.js";
 import { wireActivity } from "./server/wire-activity.js";
 import { wireWork } from "./server/wire-work.js";
 import { wireGraduation } from "./server/wire-graduation.js";
 import { wirePack } from "./server/wire-pack.js";
+import { wireStores, createHubRegistry } from "./server/wire-stores.js";
 import { wireAuth } from "./server/wire-auth.js";
-import { createHubHttp, listenHub, LEGACY_TOKEN_MESSAGE } from "./server/wire-http.js";
+import { createHubHttp, listenHub } from "./server/wire-http.js";
 import { createAuthRoutes } from "./server/routes/auth.js";
 import { createHubEventsRoutes } from "./server/routes/events.js";
 import { createHubWorkspacesRoutes } from "./server/routes/workspaces.js";
 import { createHubPackRoutes } from "./server/routes/pack.js";
 import { createGates } from "./server/gates.js";
-import { LEGACY_REFUSED, TOKEN_ACTOR, TOKEN_INFO, assertedActor, readActor, writeActor } from "./server/actor.js";
-import { WORK_BODY_LIMIT, readJson, send } from "./server/http.js";
+import { TOKEN_INFO } from "./server/actor.js";
 import { createKbActivity, type KbActivity } from "./kb-activity.js";
-import { DEFAULT_SOCKET_MODE, listenOnSocket, removeSocket, type SocketIdentity } from "./socket.js";
+import { removeSocket, type SocketIdentity } from "./socket.js";
 import { contributionsRoot, hubRoots } from "./layout.js";
 import { createRebuildService, type RebuildService } from "./kb-rebuild.js";
 import { createRebuildRequester, PreviewBusyError } from "./rebuild-requests.js";
 import { loadPlanFile } from "@wolfpack/kb/librarian";
 import { activity } from "./activity-tracker.js";
-import { createHubHealth, createPackSummary, type HubHealth, type PackSummary } from "./health.js";
+import { createHubHealth, type HubHealth, type PackSummary } from "./health.js";
 import { createCurator, curatorEmbedderFactory, curatorEngineFactory, type Curator, type CuratorOptions, type CuratorRun } from "./curator.js";
 import { createEmbeddingCache, type OllamaConfig } from "./crawl-endpoints.js";
 import { contributeRefusal, type RegistryWolf } from "./contribute-role.js";
-import {
-  createWorkWriter,
-  sweepProbeFiles,
-  type WorkAppendedListener,
-  setRecordLimitsProvider,
-} from "./work-writes.js";
-import { OWNER, actorOf, createTokenStore, parsedScopeOf, type AuthIdentity } from "./auth.js";
-import { requireRouteScope } from "./scope-policy.js";
+import { createWorkWriter, sweepProbeFiles, type WorkAppendedListener, setRecordLimitsProvider } from "./work-writes.js";
+import { OWNER, type AuthIdentity } from "./auth.js";
 import { loadOrCreateSigningKey } from "./signing-key.js";
-import { CLIENT_HEADER, checkVersionGate, REPLAY_HEADER, type ThreadRelaySettings, type ConflictPayload, type FlushWarning, type FlushWorkObservationsResponse } from "@wolfpack/protocol";
-import { createWorkObservationStore } from "./work-observations.js";
-import { createGraduationJobs, graduationEngine } from "./graduation-job.js";
-import { graduationHolders } from "./graduation-holders.js";
-import { createPendingPromotes, type PendingPromotes } from "./pending-promotes.js";
-import { fileStaleWrite, type ConflictCtx } from "./work-conflict.js";
-import { parseTokenScope, type ParsedTokenScope } from "@wolfpack/protocol";
-import { createEventBus } from "./events.js";
+import { type ThreadRelaySettings } from "@wolfpack/protocol";
+import { type PendingPromotes } from "./pending-promotes.js";
 import { createPresenceEvents } from "./presence-events.js";
 import { createWorkspaceRoutes } from "./workspace-routes.js";
 import { createUsageStore } from "./usage.js";
-import { createMemoryBus, guardBus, type ActivityBus } from "./activity/bus.js";
-import { createPresenceStore } from "./activity/presence.js";
-import { createActivityStats } from "./activity/stats.js";
-import { createKbUsage, type KbUsage } from "./kb-usage.js";
-import { createActivityStore } from "./activity/store.js";
-import { createActivityHistory } from "./activity/history.js";
-import { createActivityDeriver } from "./activity/derive.js";
+import { type ActivityBus } from "./activity/bus.js";
+import { type KbUsage } from "./kb-usage.js";
 import { createActivityIngest } from "./activity/ingest.js";
 import { createKbWriter, type KbCommitFaults } from "./kb-commits.js";
 import { refreshStaleDigests } from "./kb-digest-refresh.js";
 import type { KbRetention } from "@wolfpack/kb-read";
 import { createKbRevisions } from "./kb-revisions.js";
-import { loadWorkState } from "@wolfpack/kb/client";
 import { type GraphRouteSettings } from "./graph-snapshot.js";
-import { listDomainDirs } from "@wolfpack/kb/graph";
 import { createRegistry, handOffWolfWork, type RegistrySeed } from "./registry.js";
 import { createHubWorkRoutes } from "./server/routes/work.js";
 import { createHubApprovalsRoutes } from "./server/routes/approvals.js";
@@ -94,17 +74,13 @@ import { createHubRelayRoutes, createRelayFallback } from "./server/routes/relay
 import { createHubWorkObservationsRoutes } from "./server/routes/work-observations.js";
 import { createPackRoutes } from "./pack-routes.js";
 import { createLiveState } from "./live-state.js";
-import { createLinkContributions, type LinkContributions } from "./link-contributions.js";
-import { createLink, type Link, type LinkTimers } from "./link.js";
-import { createApprovalStore } from "./work-approvals.js";
-import { OWNER_ASSIGNEE, roleCan } from "@wolfpack/protocol";
+import { type LinkContributions } from "./link-contributions.js";
+import { type Link, type LinkTimers } from "./link.js";
 import { recordLimitsOf } from "./workspace-shapes.js";
-import { INVENTORY_MAX_ENTRIES, LINK_PATH } from "@wolfpack/protocol";
 import { createPresence, type Presence } from "./presence.js";
-import { createNeedsYou } from "./needs-you.js";
 import { createReleaseNotes } from "./release-notes.js";
 import { DEFAULT_MAIN_MANIFEST_URL, DEFAULT_MANIFEST_URL, createManifestFetcher } from "@wolfpack/client/runtime";
-import { createCommandHub, type CommandHub } from "./commands.js";
+import { type CommandHub } from "./commands.js";
 import { createStt, type SttOptions } from "./stt.js";
 import { createMachineKeys, type MachineKeys } from "./machine-keys.js";
 import { createPrefsStore } from "./prefs.js";
@@ -113,10 +89,6 @@ import { createKbSettingsStore } from "./kb-settings.js";
 import { createKbManage } from "./kb-manage.js";
 import { createRelay, type Relay } from "./services/relay/index.js";
 import { createStaticHost, type StaticHost } from "./static-host.js";
-import { isStaticPublicPath } from "./scope-policy.js";
-import { etagOfItem } from "./work-reads.js";
-import { matchV1Route } from "./route-names.js";
-import { IDEMPOTENCY_MISMATCH_MESSAGE, WorkIdempotency, idempotencyKeyOf, requestHash } from "./work-idempotency.js";
 
 
 export interface HubOptions {
@@ -325,25 +297,9 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   const presenceStore: Presence = createPresence(opts.now, () => onPresenceChange());
   /** Who caused the current request's pack write (set once the token is verified); no store = the hub itself (startup, timers). */
   const writerActor = new AsyncLocalStorage<{ actor?: EventActor }>(); // one holder per request (run), filled once the token is verified
-  const manifestUrl = process.env.WOLFPACK_UPDATE_MANIFEST_URL || DEFAULT_MANIFEST_URL;
-  const updateManifests = {
-    stable: createManifestFetcher({ url: manifestUrl, fetch: opts.updatesFetch }),
-    main: createManifestFetcher({ url: process.env.WOLFPACK_UPDATE_MAIN_MANIFEST_URL || DEFAULT_MAIN_MANIFEST_URL, fetch: opts.updatesFetch }),
-  };
-  const releaseNotes = createReleaseNotes({ fetch: opts.updatesFetch });
   const presenceTimer = setInterval(() => presenceStore.sweep(), opts.presenceSweepMs ?? 5000);
   presenceTimer.unref();
-  const machineKeys: MachineKeys = createMachineKeys(opts.dataDir);
-  const stt = createStt(opts.stt);
-  const prefs = createPrefsStore(opts.dataDir);
-  const graphPositions = createGraphPositionsStore(opts.dataDir);
-  const usage = createUsageStore({ usageDir: opts.usageDir ?? join(opts.dataDir, "usage"), localLedgerDir: opts.localLedgerDir, localMachine: opts.localMachine });
-  const kbSettings = createKbSettingsStore(opts.dataDir, { modelsFile: opts.curator?.modelsFile });
-  await kbSettings.load();
-  /** knowledge.enabled off: contributions and graduation are refused (design 09 §11). Reads keep working. */
-  const requireKnowledge = (what: string) => {
-    if (!kbSettings.effective().knowledge.enabled) throw new HubError("knowledge_disabled", `knowledge is off on this hub (knowledge.enabled): ${what} refused`);
-  };
+  const { updateManifests, releaseNotes, machineKeys, stt, prefs, graphPositions, usage, kbSettings, requireKnowledge } = await wireStores(opts);
   let health: HubHealth | undefined; // started inside the start try below, stopped there if startup fails
   let rebuild: RebuildService | undefined; // set with the curator below
   // Sweep autonomy: a from=current preview through the rebuild service (same path as the admin route), then a request for the owner. Never applies.
@@ -399,20 +355,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   let wolfActorLate: ((actor: Actor, named?: string) => Actor) | undefined; // set once the request handler (and its wolfActorFor) exists
   const { readBody, writeWork, workIdempotency, keyedWrite, workObservations, knownWolfOrThrow, approvals, sweepOrphanRequests, itemDomain, mismatchAnswer, filingFor, fileConflictCard } = wireWork(opts, { roots, writer, domainCache, derive, bus, registry: () => registry, wolfActor: () => wolfActorLate });
   try {
-    registry = createRegistry({
-      dataDir: opts.dataDir,
-      seed: opts.registrySeed,
-      pack: { id: packId, name: packId, owner: OWNER },
-      onWrite: (e) => {
-        bus.emitV1("pack.revision", e, writerActor.getStore()?.actor ?? { kind: "system", id: "hub" });
-        bus.graphChanged(["machine", "wolf", "workspace"]); // inventory changed: new or retired wolf or host, workspace shape
-      },
-      signing: () => {
-        const k = loadOrCreateSigningKey(opts.dataDir);
-        return { alg: "ed25519" as const, publicKey: k.publicKeyPem, kid: k.kid };
-      },
-      handOff: (wolf, to, by) => writeWork(by ? { id: by, kind: "operator" } : { id: "system", kind: "system" }, () => handOffWolfWork(roots, wolf, to, by)),
-    });
+    registry = createHubRegistry(opts, { packId, bus, writerActor, writeWork, roots });
   } catch (e) {
     writerLock.release();
     throw e;

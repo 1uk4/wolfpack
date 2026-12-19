@@ -17,10 +17,15 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { KbSync } from "@wolfpack/kb-store/sync";
-import { parseContribution } from "@wolfpack/kb-curate/librarian/intake";
+import { parseContribution } from "./librarian/intake.js";
 import { SECRET_REFUSAL_REASON } from "@wolfpack/protocol";
-import { redactUrl, scrubSecrets } from "@wolfpack/memory";
-import type { WolfConfig } from "@wolfpack/engine";
+import { redactUrl, scrubSecrets } from "@wolfpack/kb-core/redact";
+
+/** The slice of the wolf config the hub KB reads (a `WolfConfig` satisfies it). */
+export interface HubKbWolf {
+  file: string;
+  identity: { name: string; domains: string[] };
+}
 
 /**
  * This file is a delivery TRANSPORT for a wolf with no workerd (decision 0084): it is to a workerd-less wolf what the worker link is to a
@@ -98,7 +103,7 @@ export interface HubKbEnv {
 }
 
 /** The hub KB settings in `env`, or undefined when not enabled. */
-export function hubKbFromEnv(config: WolfConfig, env: NodeJS.ProcessEnv): HubKbEnv | undefined {
+export function hubKbFromEnv(config: HubKbWolf, env: NodeJS.ProcessEnv): HubKbEnv | undefined {
   if (!/^(1|true|yes|on)$/i.test((env.WOLFPACK_HUB_KB ?? "").trim())) return undefined;
   const hubUrl = env.WOLFPACK_HUB_URL?.trim();
   const token = env.WOLFPACK_HUB_TOKEN?.trim();
@@ -318,7 +323,7 @@ export interface RunningHubKb {
   stop(): void;
 }
 
-export function startHubKb(cfg: HubKbEnv, config: WolfConfig, env: NodeJS.ProcessEnv, log: (l: string) => void): RunningHubKb {
+export function startHubKb(cfg: HubKbEnv, config: HubKbWolf, env: NodeJS.ProcessEnv, log: (l: string) => void): RunningHubKb {
   mkdirSync(cfg.mirrorDir, { recursive: true });
   mkdirSync(join(cfg.kbOps, "inbox", config.identity.name), { recursive: true });
   const pollMs = Number(env.WOLFPACK_KB_POLL_MS) > 0 ? Number(env.WOLFPACK_KB_POLL_MS) : 60_000;

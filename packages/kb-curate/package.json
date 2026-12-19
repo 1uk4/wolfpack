@@ -15,6 +15,7 @@
     "./librarian": "./dist/librarian/index.js",
     "./librarian/intake": "./dist/librarian/intake.js",
     "./hub-client": "./dist/hub-client.js",
+    "./hub-kb": "./dist/hub-kb.js",
     "./sweep-runner/sweep-host": "./dist/sweep-runner/sweep-host.js",
     "./sweep-runner/sweep-worker": "./dist/sweep-runner/sweep-worker.js"
   },

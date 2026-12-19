@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { parseContribution } from "@wolfpack/kb-curate/librarian/intake";
 import { kbFor, memoryKb } from "../testing/kb.js";
 import { emitCrawl } from "./emit.js";
-import { hubTargetFromEnv, scrubSecrets } from "./hub.js";
+import { hubTargetFromEnv } from "./hub.js";
 import { planCrawl, readPlan } from "./plan.js";
 
 const dirs: string[] = [];
@@ -118,13 +118,5 @@ describe("emitCrawl through the port", () => {
     writeFileSync(join(byPath, "plan.yaml"), readFileSync(join(byPath, "plan.yaml"), "utf-8").replace(/source: .*/, `source: /tmp/${key}`));
     const b = emitCrawl(byPath, { kb: memoryKb(), wolf: "ranger", sinkBase: tmp("s"), quiet: true, roots: roots() });
     expect(b.rejected![0]!.message).toMatch(/possible secret in sourcePath \(/);
-  });
-});
-
-describe("scrubSecrets", () => {
-  it("removes userinfo, Bearer tokens, sk- keys, token query values and exact secrets", () => {
-    const t = scrubSecrets("GET https://u:p@h/x?token=abc&k=1 Bearer abc.def-1 sk-ant-abcdef12 and mytoken123", ["mytoken123"]);
-    expect(t).not.toMatch(/u:p|abc|sk-ant|mytoken123/);
-    expect(t).toContain("k=1");
   });
 });

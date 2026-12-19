@@ -84,6 +84,7 @@ export {
   type EmitCrawlResult,
   type EmitContribution,
 } from "./emit.js";
-export { hubTargetFromEnv, entryRef, redactUrl, scrubSecrets, listDomainsOnHub, type HubTarget } from "./hub.js";
+export { hubTargetFromEnv, entryRef, listDomainsOnHub, type HubTarget } from "./hub.js";
+export { redactUrl, scrubSecrets } from "@wolfpack/kb-core/redact";
 export * from "./runs.js";
 export * from "./service.js";

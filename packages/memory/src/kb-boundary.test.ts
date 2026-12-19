@@ -103,7 +103,7 @@ describe("no second direct caller of /v1/contributions", () => {
       // the shared hub contract suite looks the response schema up by route (it states the contract, it is not a delivery path)
       "packages/protocol/src/testing/contract/hub-suite.ts",
       // the two delivery transports (decision 0084): the machine outbox, and the feeder for a wolf with no workerd
-      "packages/harness/src/wolfd/hub-kb.ts",
+      "packages/kb-curate/src/hub-kb.ts",
       "packages/workerd/src/services/outbox.ts",
     ];
     const extra = named.filter((f) => !ALLOWED.includes(f) && !f.startsWith("packages/hubd/src/"));

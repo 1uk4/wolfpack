@@ -39,7 +39,7 @@ const TOPICS_CAP_BYTES = 180 * 1024;
 
 /** The Memory panel's Topics section: live session topics, the retired ones, and the byte budget. */
 /** Offset cursor of the optional paging on the topics and observations reads: digits only, anything else is a bad request. */
-function parseOffsetCursor(cursor: string | null | undefined): number {
+export function parseOffsetCursor(cursor: string | null | undefined): number {
   if (cursor === null || cursor === undefined) return 0;
   if (!/^\d{1,7}$/.test(cursor)) throw new InvalidCursorError("cursor is not one this route gave out");
   return Number(cursor);
@@ -162,6 +162,7 @@ async function workApiUnavailable(den: string, probeId: string, api: { endpoint?
 }
 
 /** Test hook: forget cached probes. */
+/** @internal Test-only: clears the read cache between tests. No production caller. */
 export const resetObservationProbeCache = (): void => probeCache.clear();
 
 /**

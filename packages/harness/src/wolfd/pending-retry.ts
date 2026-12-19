@@ -1,3 +1,5 @@
+import { memory } from "./adapters/memory.js";
+const { dueKeys, sweepPending } = memory();
 /**
  * Retries stuck work saves by time. A group that failed to save waits out a backoff (5 min, doubling to 6 h), but the
  * retry only ran inside a consolidation, which a small pool rarely triggers: entries sat "retry due" for days. This
@@ -5,7 +7,6 @@
  * retry is due, runs one consolidation. The failed attempt moves the key's backoff on, so an unreachable hub is asked
  * at the backoff rhythm, never every tick. Nothing here throws: the hub being down is a quiet retry.
  */
-import { dueKeys, sweepPending } from "@wolfpack/memory";
 
 export const PENDING_RETRY_TICK_MS = 60_000;
 

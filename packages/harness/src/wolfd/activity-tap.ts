@@ -12,10 +12,11 @@
  * Write, contribution and ship events are NOT emitted here: the hub derives them from its ledger.
  */
 import type { ActivityActor } from "@wolfpack/protocol";
-import { parseKbSearchHits } from "@wolfpack/kb-read";
 import { ActivityThrottle, kbTargetsOfTool } from "./activity-kb.js";
 import { workEventOfToolEnd, workTargetsOfTool } from "./activity-work.js";
 import { ACTIVITY_HEARTBEAT_MS, ACTIVITY_WOLF_BEAT_MS, type ActivityPublisher } from "./activity-publisher.js";
+import { kb } from "./adapters/kb.js";
+const { parseKbSearchHits } = kb();
 
 /** The slice of a thread summary the tap needs. */
 export interface TapThread {

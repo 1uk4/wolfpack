@@ -28,16 +28,12 @@
  * not those lingering processes (lowering idleTtlMs would be provider-wide, home included).
  *
  */
-import { isCompleteStage } from "@wolfpack/kb-core";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, parse, relative, resolve } from "node:path";
 import { discoverAgents, formatRosterLines, loadAgent, parseCommaList, type AgentDefinition, type AgentIsolation, type DiscoverOptions } from "@wolfpack/agents";
 import { TIERS, isTier } from "@wolfpack/engine";
-import { readFocus } from "@wolfpack/memory";
-import { WriterGuard, abandonChild, dependenciesLine, installDependencies, wantsInstall, gitOk, mergeChild, createChildWorkspace, createHomeChildWorkspace, defaultIsolation, ensureFeatureWorkspace, isWriter, repoOf, resolveWorkspacesRoot, workspaceConflict, featureBranch, type InstallResult, type RepoInfo, type Workspace } from "@wolfpack/workspaces";
 import type { Card, LedgerEntry, LedgerKind, LedgerParty, SubagentState, SubmitAck, ThreadEvent, AnyThreadSummary } from "@wolfpack/protocol";
-import { runDir } from "@wolfpack/client/node";
 import type { ConfigureOptions, EngineConversation, ThinkingLevel, WhenBusy } from "@wolfpack/engine/turn";
 import { fenceRoot, fenceViolation, markSubagentConversation, offLimitsRegex, unfenceRoot, unmarkSubagentConversation } from "@wolfpack/engine/tools/fence.js";
 import { HttpError } from "./http-error.js";
@@ -47,6 +43,15 @@ import { subAgentHead } from "@wolfpack/engine/notices/injected-text.js";
 import { appendLedger, loadChildren, readLedger, saveChildren, type ChildRecord, type Delivery } from "./subagent-store.js";
 import { STALL_ERROR_PREFIX, type ThreadRuntime, type WolfEventDraft } from "./thread.js";
 import { loadThreads, setThreadWorkspace, type SavedThread } from "./threads.js";
+import { type InstallResult, type RepoInfo, type Workspace } from "@wolfpack/workspaces";
+import { kb } from "./adapters/kb.js";
+import { memory } from "./adapters/memory.js";
+import { workspace } from "./adapters/workspace.js";
+import { hub as hubPort } from "./adapters/hub.js";
+const { isCompleteStage } = kb();
+const { readFocus } = memory();
+const { WriterGuard, abandonChild, dependenciesLine, installDependencies, wantsInstall, gitOk, mergeChild, createChildWorkspace, createHomeChildWorkspace, defaultIsolation, ensureFeatureWorkspace, isWriter, repoOf, resolveWorkspacesRoot, workspaceConflict, featureBranch } = workspace();
+const { runDir } = hubPort();
 
 /** The tools every spawn tool set shares; a child never gets them. */
 export const SPAWN_TOOLS = ["subagent", "subagent_message", "subagents_list", "subagent_stop", "subagent_merge", "thread_open", "threads_list", "thread_review", "thread_message", "report_home"] as const;

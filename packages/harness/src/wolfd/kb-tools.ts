@@ -2,7 +2,9 @@
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import { Type, defineExtension, defineTool, type Tool, type ToolResult } from "@wolfpack/engine/extension";
 import type { Extension } from "@earendil-works/pi-durable";
-import { KbMirror, formatKbSearchLines, normalizeKbId } from "@wolfpack/kb-read";
+import { kb } from "./adapters/kb.js";
+import type { KbMirror } from "@wolfpack/kb-read";
+const { KbMirror: KbMirrorImpl, formatKbSearchLines, normalizeKbId } = kb();
 
 const text = (t: string, isError = false): ToolResult => ({ content: [{ type: "text", text: t }], ...(isError ? { isError } : {}) });
 
@@ -37,5 +39,5 @@ export function createKbTools(mirror: KbMirror): Tool[] {
 }
 
 export function createKbToolsExtension(domainsRoot: string, config: { wolfDen: string; wolfName: string; domains: string[]; onCardTool?: (name: string) => void }): Extension {
-  return adaptToDurable(defineExtension({ name: "wolfd-kb", tools: createKbTools(new KbMirror(domainsRoot, config.domains)) }), config);
+  return adaptToDurable(defineExtension({ name: "wolfd-kb", tools: createKbTools(new KbMirrorImpl(domainsRoot, config.domains)) }), config);
 }

@@ -1,16 +1,16 @@
-/** The `@wolfpack/memory`-backed MemoryPort; `memory()` is a module-level seam like `hub()` (see adapters/hub.ts). */
+/** The `@wolfpack/memory`-backed MemoryPort; `memory()` returns it. */
 import {
   createPromotedLedger, fetchWorkItem, fetchWorkSources, isTopicId, isWorkId, memoryState, pooledKeys, readBound, readMemoryNode,
   readMemoryObservations, readMemoryStatus, readMemoryTopic, readMemoryTree, readSessionTopics, readWorkList, readWorkRecord, setTopicKeepLocal,
 } from "@wolfpack/memory";
+import * as mem from "@wolfpack/memory";
+import * as cons from "@wolfpack/memory/consolidation";
 import type { MemoryPort } from "../ports/memory.js";
 
 export const memoryAdapter: MemoryPort = {
+  ...mem, ...cons,
   isTopicId, isWorkId, memoryState, pooledKeys, readMemoryStatus, readMemoryObservations, readMemoryTopic, readSessionTopics, setTopicKeepLocal,
   readMemoryTree, readMemoryNode, fetchWorkItem, fetchWorkSources, readBound, readWorkList, readWorkRecord, createPromotedLedger,
 };
 
-let bound: MemoryPort | undefined;
-export function memory(): MemoryPort { return bound ?? memoryAdapter; }
-export function bindMemory(port: MemoryPort): void { bound = port; }
-export function resetMemory(): void { bound = undefined; }
+export function memory(): MemoryPort { return memoryAdapter; }

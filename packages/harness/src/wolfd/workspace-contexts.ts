@@ -1,7 +1,9 @@
 import { existsSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { join, sep } from "node:path";
-import { discoverWorkspaces, listRepos, workspaceOfPath, type DiscoveredWorkspace } from "@wolfpack/workspaces";
 import type { BranchNode } from "./ports/workspace.js";
+import { type DiscoveredWorkspace } from "@wolfpack/workspaces";
+import { workspace } from "./adapters/workspace.js";
+const { discoverWorkspaces, listRepos, workspaceOfPath } = workspace();
 
 /** One workspace this wolfd serves. The default context is the one `opts.workspace` names. */
 export type WsContext = Pick<DiscoveredWorkspace, "name" | "domain" | "dir" | "homeCheckout">;

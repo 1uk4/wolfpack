@@ -4,10 +4,10 @@
  * graduation job can read them there. The pool is left as it is: the wolf's own consolidation still decides what to do with each line, and the
  * hub skips an id it already holds, so a repeated flush is harmless.
  */
-import { observationIds } from "@wolfpack/memory";
-import { readPool } from "@wolfpack/memory/consolidation";
 import { hub as hubPort } from "./adapters/hub.js";
 import type { HubTarget as HubEventsTarget } from "./ports/hub.js";
+import { memory } from "./adapters/memory.js";
+const { observationIds, readPool } = memory();
 
 export async function flushWorkObservations(o: { den: string; workId: string; wolf: string; target: HubEventsTarget }): Promise<{ pushed: number; pending: number }> {
   const pool = await readPool(o.den);

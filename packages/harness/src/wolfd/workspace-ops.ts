@@ -2,11 +2,12 @@ import { appendFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
-import { defaultInstallLimiter, loadManifest, locatePnpm, manifestDigest, manifestRef, rebuildWorkspace, validateOrigin as defaultValidateOrigin, type InstallLimiter, type RebuildEvent, type RebuildResult } from "@wolfpack/workspaces";
 import type { WorkspaceEvent } from "@wolfpack/protocol";
 import { HttpError } from "./http-error.js";
 import { workspace } from "./adapters/workspace.js";
 import { registeredRoot, type WorkspaceApiDeps } from "./workspace-api.js";
+import { type InstallLimiter, type RebuildEvent, type RebuildResult } from "@wolfpack/workspaces";
+const { defaultInstallLimiter, loadManifest, locatePnpm, manifestDigest, manifestRef, rebuildWorkspace, validateOrigin: defaultValidateOrigin } = workspace();
 
 /** Cleanup plan tokens live this long (the core's default). */
 const CLEANUP_TTL_MS = 60_000;

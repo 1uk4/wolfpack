@@ -7,15 +7,15 @@
  * the wolf home (so edited templates count) and the last-run marker.
  */
 import { resolveMemorySettings, loadModelTable, engineSteps, type ModelTable } from "@wolfpack/engine";
-import { buildDomainContext, indexLine, readConsolidateState, readTopics, refuseTagged } from "@wolfpack/memory";
 import { PageQuerySchema, type MemoryPlan } from "@wolfpack/protocol";
 import { join } from "node:path";
 import { memoryActionsFor } from "../memory/actions.js";
-import { buildConsolidationPrompt, markerScope } from "@wolfpack/memory/consolidation";
-import { durableSessionTopics, overflowAbove, readPool, type PoolObservation } from "@wolfpack/memory/consolidation";
 import { costOf } from "../memory/plan-cost.js";
 import { usage } from "./adapters/usage.js";
 import { HttpError } from "./http-error.js";
+import { type PoolObservation } from "@wolfpack/memory/consolidation";
+import { memory } from "./adapters/memory.js";
+const { parseOffsetCursor, buildDomainContext, indexLine, readConsolidateState, readTopics, refuseTagged, buildConsolidationPrompt, markerScope, durableSessionTopics, overflowAbove, readPool } = memory();
 
 const tokensOf = (s: string): number => Math.ceil(s.length / 4);
 const obsTokens = (o: PoolObservation): number => tokensOf(o.content);
@@ -37,12 +37,6 @@ export interface MemoryPlanInput {
   now?: Date;
 }
 
-function parseCursor(cursor: string | undefined): number {
-  if (cursor === undefined) return 0;
-  if (!/^\d{1,7}$/.test(cursor)) throw new HttpError("invalid_request", "cursor is not one this route gave out");
-  return Number(cursor);
-}
-
 function consolidateModel(input: MemoryPlanInput): { model: string; provider: string } | null {
   try {
     const table = input.modelTable ?? loadModelTable({ env: input.env ?? process.env }).table;
@@ -55,7 +49,7 @@ function consolidateModel(input: MemoryPlanInput): { model: string; provider: st
 export async function buildMemoryPlan(input: MemoryPlanInput): Promise<MemoryPlan> {
   const q = PageQuerySchema.safeParse(input.query);
   if (!q.success) throw new HttpError("invalid_request", q.error.issues[0]?.message ?? "bad query");
-  const offset = parseCursor(q.data.cursor);
+  const offset = parseOffsetCursor(q.data.cursor);
 
   const s = resolveMemorySettings(input.doc);
   // The wolf's domains are its `workspaces:` list (the legacy `domains:` key is refused by the loader, never read here).

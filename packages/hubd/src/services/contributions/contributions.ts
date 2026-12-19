@@ -6,7 +6,6 @@
  * quarantined in the wolf's `_bad/` (bounded: truncated raw body, deduped by its hash, capped per lane) with a reason.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 import { ContributionBodySchema, SECRET_REFUSAL_REASON, describeContributionIssues, type Actor } from "@wolfpack/protocol";
@@ -14,6 +13,7 @@ import { ContributionSchema, contentHash, isSafeSegment, safeToKeep, secretFindi
 import { contributionFileName, renderContribution } from "@wolfpack/kb-store/client";
 import { parseContribution } from "@wolfpack/kb-curate/librarian";
 import { contributionsRoot } from "../../ports/layout.js";
+import { createSyncFilePort, type SyncFilePort } from "../../ports/sync-files.js";
 
 /** Largest accepted request body. */
 export const MAX_BODY_BYTES = 8 * 1024 * 1024;
@@ -69,21 +69,21 @@ export async function readJsonObject(req: IncomingMessage, res: ServerResponse):
 }
 
 /** Keep a bounded copy of a rejected submission: truncated raw body named by the sha256 of the FULL body (so a repeat is not stored twice). */
-function quarantine(laneRoot: string, wolf: string, text: string, reason: string): void {
+function quarantine(files: SyncFilePort, laneRoot: string, wolf: string, text: string, reason: string): void {
   try {
     const dir = join(laneRoot, wolf, "_bad");
-    mkdirSync(dir, { recursive: true });
+    files.ensureDir(dir);
     const sha = createHash("sha256").update(text, "utf-8").digest("hex");
     const file = join(dir, `${sha}.raw`);
-    if (existsSync(file)) return;
-    if (readdirSync(dir).filter((f) => f.endsWith(".raw")).length >= MAX_BAD_PER_LANE) {
+    if (files.exists(file)) return;
+    if (files.list(dir).filter((f) => f.endsWith(".raw")).length >= MAX_BAD_PER_LANE) {
       console.warn(`hubd: ${wolf}/_bad is full (${MAX_BAD_PER_LANE}); not storing a rejected contribution (${reason.slice(0, 120)})`);
       return;
     }
     const buf = Buffer.from(text, "utf-8");
     const kept = buf.length > MAX_QUARANTINE_BYTES ? `${buf.subarray(0, MAX_QUARANTINE_BYTES).toString("utf-8")}\n[truncated: ${buf.length} bytes in total]` : text;
-    writeFileSync(file, safeToKeep(kept)); // never keep a possible secret in _bad/ (the kept piece is <= 64 KiB, within the scan cap)
-    writeFileSync(`${file}.reason.txt`, `${reason}\nsha256: ${sha}\nbytes: ${buf.length}\n`);
+    files.writeText(file, safeToKeep(kept)); // never keep a possible secret in _bad/ (the kept piece is <= 64 KiB, within the scan cap)
+    files.writeText(`${file}.reason.txt`, `${reason}\nsha256: ${sha}\nbytes: ${buf.length}\n`);
   } catch (e) {
     console.warn(`hubd: could not quarantine a contribution (${reason.slice(0, 120)}): ${e instanceof Error ? e.message : e}`);
   }
@@ -107,14 +107,9 @@ function lineBreakIn(c: Contribution): string | undefined {
   return undefined;
 }
 
-function syncDir(dir: string): void {
+function syncDir(files: SyncFilePort, dir: string): void {
   try {
-    const fd = openSync(dir, "r");
-    try {
-      fsyncSync(fd);
-    } finally {
-      closeSync(fd);
-    }
+    files.syncDir(dir);
   } catch {
     /* some platforms cannot fsync a directory */
   }
@@ -123,7 +118,8 @@ function syncDir(dir: string): void {
 const shorten = (v: unknown) => JSON.stringify(String(v)).slice(0, 60);
 
 /** Validate + store one (`allowedDomains`: the sending wolf's subscriptions, if known; a domain_hint outside them is refused and quarantined) contribution submitted by `actor`. Throws ContributionError (invalid_request) when rejected. */
-export function storeContribution(dataDir: string, actor: Actor, submitted: SubmittedBody, inboxRoot?: string, allowedDomains?: readonly string[], roleRefusal?: (wolf: string, domainHint: string) => string | undefined): StoredContribution {
+export function storeContribution(dataDir: string, actor: Actor, submitted: SubmittedBody, inboxRoot?: string, allowedDomains?: readonly string[], roleRefusal?: (wolf: string, domainHint: string) => string | undefined, deps: { files?: SyncFilePort } = {}): StoredContribution {
+  const files = deps.files ?? createSyncFilePort();
   const laneRoot = inboxRoot ?? contributionsRoot(dataDir);
   const raw = submitted.json;
   if (actor.kind !== "wolf" && actor.kind !== "operator") throw new ContributionError("invalid_request", "contributions are submitted by a wolf or an operator");
@@ -137,7 +133,7 @@ export function storeContribution(dataDir: string, actor: Actor, submitted: Subm
     throw new ContributionError("invalid_request", `bad wolf name ${shorten(wolf)} (lowercase letters, digits, . _ -; must not start with _ or .)`);
   }
   const reject = (reason: string): never => {
-    quarantine(laneRoot, wolf, submitted.text, reason);
+    quarantine(files, laneRoot, wolf, submitted.text, reason);
     throw new ContributionError("invalid_request", `malformed contribution: ${reason}`);
   };
 
@@ -189,21 +185,15 @@ export function storeContribution(dataDir: string, actor: Actor, submitted: Subm
     return reject((e instanceof Error ? e.message : String(e)).slice(0, REASON_MAX));
   }
   const dir = join(laneRoot, wolf);
-  mkdirSync(dir, { recursive: true });
+  files.ensureDir(dir);
   // Idempotent on (topic, content hash): already pending, or already handled by the curator.
-  if (existsSync(join(dir, name)) || existsSync(join(dir, "_processed", name))) return { id: name, wolf, duplicate: true };
+  if (files.exists(join(dir, name)) || files.exists(join(dir, "_processed", name))) return { id: name, wolf, duplicate: true };
 
   const tmp = join(dir, `.${name}.${randomBytes(4).toString("hex")}.tmp`); // not *.md: the intake never lists it
   try {
-    const fd = openSync(tmp, "w", 0o644);
-    try {
-      // The submitter kind rides in the file (an operator is the owner and is not role-gated at intake; a file without the line is a wolf's).
-      const text = renderContribution(c);
-      writeSync(fd, actor.kind === "operator" ? text.replace(/^(---\nfrom: [^\n]*\n)/, "$1submitter: operator\n") : text);
-      fsyncSync(fd); // durable before it can become visible under its final name
-    } finally {
-      closeSync(fd);
-    }
+    // The submitter kind rides in the file (an operator is the owner and is not role-gated at intake; a file without the line is a wolf's).
+    const text = renderContribution(c);
+    files.createFsynced(tmp, actor.kind === "operator" ? text.replace(/^(---\nfrom: [^\n]*\n)/, "$1submitter: operator\n") : text, 0o644); // durable before it can become visible under its final name
     let back;
     try {
       back = parseContribution(tmp, wolf); // what the curator's intake will do
@@ -219,10 +209,10 @@ export function storeContribution(dataDir: string, actor: Actor, submitted: Subm
     for (const [k, v] of Object.entries(want)) {
       if ((back as unknown as Record<string, unknown>)[k] !== v) return reject(`${k} does not survive the contribution file format (read back ${shorten((back as unknown as Record<string, unknown>)[k])})`);
     }
-    renameSync(tmp, join(dir, name));
-    syncDir(dir);
+    files.rename(tmp, join(dir, name));
+    syncDir(files, dir);
   } finally {
-    rmSync(tmp, { force: true });
+    files.remove(tmp);
   }
   return { id: name, wolf, duplicate: false };
 }

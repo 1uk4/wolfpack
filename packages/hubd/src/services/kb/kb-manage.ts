@@ -11,11 +11,11 @@
  * The batch holds the versions/ snapshot of the prior text, the file moves, RETIRED.md, and `entry_managed` ledger lines with actor,
  * reason and the revision that restores the prior content. The section membership follows the commit's own post-step (same writer turn).
  */
-import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { anchorOf, listRetired, listVersions, liveText, planRetiredFiles, readLedger, readRetired, readSectionIndex, readSections, renderRetiredIndexText } from "@wolfpack/kb-curate/librarian";
 import { contentHash, ev, type KbRoots } from "@wolfpack/kb-store/shared";
 import { declaredWorkspaces } from "../../ports/pack-file.js";
+import { createSyncFilePort, type SyncFilePort } from "../../ports/sync-files.js";
 import type { Actor, KbChange, KbCommitRequest, KbCommitResponse, KbDeleteRequest, KbHistoryResponse, KbManageRefusal, KbManageResponse, KbMoveRequest, KbRestoreRequest, KbRetireRequest } from "@wolfpack/protocol";
 import { HubError } from "../../server/errors.js";
 
@@ -29,13 +29,14 @@ export interface KbManageOptions {
   roots: KbRoots;
   commit: (actor: Actor, req: KbCommitRequest) => Promise<KbCommitResponse>;
   now?: () => Date;
+  files?: SyncFilePort;
 }
 
 const refuse = (kind: KbManageRefusal, msg: string): never => {
   throw new HubError("conflict", msg, { kind });
 };
 
-const names = (d: string): string[] => (existsSync(d) ? readdirSync(d).filter((n) => n.endsWith(".md") && !n.startsWith(".")) : []);
+const names = (files: SyncFilePort, d: string): string[] => (files.exists(d) ? files.list(d).filter((n) => n.endsWith(".md") && !n.startsWith(".")) : []);
 
 /** Fold every append op into ONE ledger append (the batch's single audit write). */
 function mergeAppends(changes: KbChange[]): KbChange[] {
@@ -46,10 +47,11 @@ function mergeAppends(changes: KbChange[]): KbChange[] {
 
 export function createKbManage(o: KbManageOptions) {
   const { roots } = o;
+  const files = o.files ?? createSyncFilePort();
   const now = o.now ?? (() => new Date());
   const declared = () => declaredWorkspaces(o.dataDir);
   const abs = (domain: string, path: string) => join(roots.kbBase, "domains", domain, ...path.split("/"));
-  const read = (domain: string, path: string): string | null => (existsSync(abs(domain, path)) ? readFileSync(abs(domain, path), "utf-8") : null);
+  const read = (domain: string, path: string): string | null => (files.exists(abs(domain, path)) ? files.read(abs(domain, path)) ?? null : null);
 
   function domainOf(id: string): string {
     const m = ID.exec(id);
@@ -62,7 +64,7 @@ export function createKbManage(o: KbManageOptions) {
     let ms = now().getTime();
     for (;;) {
       const name = new Date(ms).toISOString().replace(/:/g, "-") + suffix;
-      if (!existsSync(abs(domain, `versions/${id}/${name}.md`))) return name;
+      if (!files.exists(abs(domain, `versions/${id}/${name}.md`))) return name;
       ms++;
     }
   }
@@ -73,7 +75,7 @@ export function createKbManage(o: KbManageOptions) {
   };
   const drop = (domain: string, path: string): KbChange => ({ op: "delete", domain, path, contentHash: null, prevHash: contentHash(read(domain, path) ?? "") });
   /** RETIRED.md of the domain: written with `text`, or removed when nothing is left (null). */
-  const retiredIndex = (domain: string, text: string | null): KbChange[] => (text === null ? (existsSync(abs(domain, "RETIRED.md")) ? [drop(domain, "RETIRED.md")] : []) : [upsert(domain, "RETIRED.md", text)]);
+  const retiredIndex = (domain: string, text: string | null): KbChange[] => (text === null ? (files.exists(abs(domain, "RETIRED.md")) ? [drop(domain, "RETIRED.md")] : []) : [upsert(domain, "RETIRED.md", text)]);
   const retiredIndexWithout = (domain: string, ids: Set<string>): KbChange[] => {
     const rows = listRetired(roots, domain).filter((r) => !ids.has(r.id));
     return retiredIndex(domain, rows.length ? renderRetiredIndexText(domain, rows) : null);
@@ -82,7 +84,7 @@ export function createKbManage(o: KbManageOptions) {
     (text && /^section:[ \t]*["']?([^"'\s]+)/m.exec(/^---\n([\s\S]*?)\n---/.exec(text)?.[1] ?? "")?.[1]) || readSectionIndex(roots).get(id) || "";
   /** The live entry (other than `except`) of the domain that holds this anchor. */
   function anchorHolder(domain: string, key: string, except: string): string | undefined {
-    for (const f of names(abs(domain, "entries")).sort()) {
+    for (const f of names(files, abs(domain, "entries")).sort()) {
       if (f === `${except}.md`) continue;
       const t = read(domain, `entries/${f}`);
       if (t !== null && anchorOf(t) === key) return f.slice(0, -3);
@@ -180,7 +182,7 @@ export function createKbManage(o: KbManageOptions) {
         changes.push(audit(actor, "move", b.id, from, b.reason, { revision: rev, to: newId }), audit(actor, "move", newId, toDomain, b.reason, { from: b.id }));
         broken = [];
         for (const d of Object.keys(declared())) {
-          for (const f of names(abs(d, "entries")).sort()) {
+          for (const f of names(files, abs(d, "entries")).sort()) {
             if (f === `${b.id}.md`) continue;
             if ((read(d, `entries/${f}`) ?? "").includes(`[[${b.id}`)) broken.push(f.slice(0, -3));
           }
@@ -237,7 +239,7 @@ export function createKbManage(o: KbManageOptions) {
       const holder = key ? anchorHolder(domain, key, b.id) : undefined;
       if (key && holder) refuse("anchor_clash", `anchor ${key} is held by ${holder}`);
       const changes: KbChange[] = [create(domain, `entries/${b.id}.md`, content)];
-      if (existsSync(abs(domain, `retired/${b.id}.md`))) changes.push(drop(domain, `retired/${b.id}.md`), ...retiredIndexWithout(domain, new Set([b.id])));
+      if (files.exists(abs(domain, `retired/${b.id}.md`))) changes.push(drop(domain, `retired/${b.id}.md`), ...retiredIndexWithout(domain, new Set([b.id])));
       changes.push(audit(actor, "restore", b.id, domain, b.reason, { revision: rev }));
       return finish(actor, "restore", b, changes, [{ id: b.id, domain, restoreFrom: rev, hash }], [sectionOf(b.id, content)]);
     },
@@ -245,7 +247,7 @@ export function createKbManage(o: KbManageOptions) {
     /** Versions of the id, and the ledger events of the id and of every id it had before or after a cross-workspace move. */
     history(id: string): KbHistoryResponse {
       const domain = domainOf(id);
-      const state = existsSync(abs(domain, `entries/${id}.md`)) ? "live" : existsSync(abs(domain, `retired/${id}.md`)) ? "retired" : "gone";
+      const state = files.exists(abs(domain, `entries/${id}.md`)) ? "live" : files.exists(abs(domain, `retired/${id}.md`)) ? "retired" : "gone";
       type Ev = { t: string; at: string; entryId?: string; actor?: string; reason?: string; action?: string; revision?: string; to?: string; from?: string };
       const all = readLedger(roots) as unknown as Ev[];
       const ids = new Set([id]);

@@ -134,4 +134,47 @@ describe("sync file port", () => {
     close();
     expect(hit()).toBe(true);
   });
+
+  it("reads bytes, classifies entries without following links (undefined only for a missing one) and resolves real paths", () => {
+    const f = createSyncFilePort();
+    writeFileSync(join(dir, "f"), Buffer.from([0, 255, 10]));
+    mkdirSync(join(dir, "d"));
+    symlinkSync(join(dir, "f"), join(dir, "l"));
+    expect([...f.readBytes(join(dir, "f"))]).toEqual([0, 255, 10]);
+    expect([f.kind(join(dir, "f")), f.kind(join(dir, "d")), f.kind(join(dir, "l")), f.kind(join(dir, "nope"))]).toEqual(["file", "dir", "symlink", undefined]);
+    expect(f.realpath(join(dir, "l"))).toBe(f.realpath(join(dir, "f")));
+    expect(() => f.realpath(join(dir, "nope"))).toThrow();
+  });
+
+  it("writeText, mkdir with mode, rename and link: exact bytes, requested dir mode, link never clobbers", () => {
+    const f = createSyncFilePort();
+    f.mkdir(join(dir, "a", "b"), { recursive: true, mode: 0o700 });
+    f.writeText(join(dir, "a", "x"), "hi\n");
+    f.rename(join(dir, "a", "x"), join(dir, "a", "y"));
+    expect(readFileSync(join(dir, "a", "y"), "utf8")).toBe("hi\n");
+    expect(existsSync(join(dir, "a", "x"))).toBe(false);
+    expect(statSync(join(dir, "a", "b")).mode & 0o777).toBe(0o700);
+    f.link(join(dir, "a", "y"), join(dir, "a", "z"));
+    expect(readFileSync(join(dir, "a", "z"), "utf8")).toBe("hi\n");
+    expect(() => f.link(join(dir, "a", "y"), join(dir, "a", "z"))).toThrow(/EEXIST/);
+  });
+
+  it("writeNew creates with the exact mode (despite umask) and refuses an existing file", () => {
+    const f = createSyncFilePort();
+    f.writeNew(join(dir, "n"), Buffer.from("abc"), 0o644);
+    expect(readFileSync(join(dir, "n"), "utf8")).toBe("abc");
+    expect(statSync(join(dir, "n")).mode & 0o777).toBe(0o644);
+    expect(() => f.writeNew(join(dir, "n"), "x", 0o644)).toThrow(/EEXIST/);
+    expect(readFileSync(join(dir, "n"), "utf8")).toBe("abc");
+  });
+
+  it("createFsynced writes the exact text with the mode on creation, and syncDir accepts a directory but throws on a missing one", () => {
+    const f = createSyncFilePort();
+    f.createFsynced(join(dir, "c"), "body\n", 0o600);
+    expect(readFileSync(join(dir, "c"), "utf8")).toBe("body\n");
+    expect(statSync(join(dir, "c")).mode & 0o777).toBe(0o600);
+    expect(readdirSync(dir)).toEqual(["c"]);
+    f.syncDir(dir);
+    expect(() => f.syncDir(join(dir, "nope"))).toThrow();
+  });
 });

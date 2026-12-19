@@ -5,7 +5,7 @@
  * Primitives only, no parsing and no error policy: each service adapts the result to its own old behaviour (work-wolfpack-Xh0dUUm).
  * The four writes stay distinct on purpose: they differ in tmp name, mode and sequence, and so in the bytes and files left on disk.
  */
-import { accessSync, appendFileSync, chmodSync, closeSync, constants, copyFileSync, fsyncSync, openSync, writeSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, watch as fsWatch, writeFileSync } from "node:fs";
+import { accessSync, appendFileSync, chmodSync, closeSync, constants, copyFileSync, fsyncSync, linkSync, openSync, realpathSync, writeSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, watch as fsWatch, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { atomicWrite } from "@wolfpack/engine";
 
@@ -50,6 +50,25 @@ export interface SyncFilePort {
   replaceFsync(path: string, text: string, mode: number): void;
   /** `mkdir -p` the directory, then append `text` to `file` (no atomic write, no fsync). */
   appendInDir(dir: string, file: string, text: string): void;
+  /** The file's bytes. Throws when it cannot be read. */
+  readBytes(path: string): Buffer;
+  /** Kind of the entry itself (links not followed); `undefined` only when it does not exist (ENOENT), every other error is rethrown. */
+  kind(path: string): "file" | "dir" | "symlink" | "other" | undefined;
+  /** realpath; throws when it cannot be resolved. */
+  realpath(path: string): string;
+  /** Plain `writeFileSync(path, text)`: default mode, no tmp, no fsync. */
+  writeText(path: string, text: string): void;
+  /** `mkdir`, optionally `-p` and with `mode`; no chmod afterwards. */
+  mkdir(dir: string, opts?: { recursive?: boolean; mode?: number }): void;
+  rename(from: string, to: string): void;
+  /** Hard link `from` to `to`; EEXIST propagates (no clobber). */
+  link(from: string, to: string): void;
+  /** Create a new file (flag `wx`, fails when present) with `mode`, then chmod it to `mode`. */
+  writeNew(path: string, data: Buffer | string, mode: number): void;
+  /** Open `path` for writing (`w`, `mode` on creation), write `text`, fsync, close. No tmp naming, no rename. */
+  createFsynced(path: string, text: string, mode: number): void;
+  /** fsync a directory. Throws when it cannot be opened or synced. */
+  syncDir(dir: string): void;
 }
 
 export function createSyncFilePort(): SyncFilePort {
@@ -134,6 +153,47 @@ export function createSyncFilePort(): SyncFilePort {
       renameSync(tmp, path);
     },
     replaceAtomic: (file, text) => atomicWrite(file, text),
+    readBytes: (path) => readFileSync(path),
+    kind(path) {
+      let st;
+      try {
+        st = lstatSync(path);
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+        throw e;
+      }
+      return st.isSymbolicLink() ? "symlink" : st.isDirectory() ? "dir" : st.isFile() ? "file" : "other";
+    },
+    realpath: (path) => realpathSync(path),
+    writeText(path, text) {
+      writeFileSync(path, text);
+    },
+    mkdir(dir, opts) {
+      mkdirSync(dir, opts);
+    },
+    rename: (from, to) => renameSync(from, to),
+    link: (from, to) => linkSync(from, to),
+    writeNew(path, data, mode) {
+      writeFileSync(path, data, { flag: "wx", mode });
+      chmodSync(path, mode);
+    },
+    createFsynced(path, text, mode) {
+      const fd = openSync(path, "w", mode);
+      try {
+        writeSync(fd, text);
+        fsyncSync(fd);
+      } finally {
+        closeSync(fd);
+      }
+    },
+    syncDir(dir) {
+      const fd = openSync(dir, "r");
+      try {
+        fsyncSync(fd);
+      } finally {
+        closeSync(fd);
+      }
+    },
     appendInDir(dir, file, text) {
       mkdirSync(dir, { recursive: true });
       appendFileSync(file, text);

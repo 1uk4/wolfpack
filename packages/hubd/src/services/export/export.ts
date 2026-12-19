@@ -35,7 +35,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { sha256 as sha } from "../../ports/archive.js";
-import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { createSyncFilePort, type SyncFilePort } from "../../ports/sync-files.js";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { acquireWorkWriterLock } from "@wolfpack/engine";
 import { parseWorkEvent } from "@wolfpack/kb-core";
@@ -92,31 +92,32 @@ export function countEvents(b: Buffer | undefined, kind: "work" | "kb"): number 
   return n;
 }
 
-function walk(root: string, rel: string, files: Map<string, Buffer>, dirs: Set<string>): void {
+function walk(fs: SyncFilePort, root: string, rel: string, files: Map<string, Buffer>, dirs: Set<string>): void {
   const abs = join(root, rel);
-  const st = lstatSync(abs, { throwIfNoEntry: false });
-  if (!st) return;
-  if (st.isSymbolicLink()) throw new ExportError(`refusing to export a symlink: ${rel}`);
-  if (st.isDirectory()) {
+  const kind = fs.kind(abs);
+  if (!kind) return;
+  if (kind === "symlink") throw new ExportError(`refusing to export a symlink: ${rel}`);
+  if (kind === "dir") {
     dirs.add(rel);
-    for (const n of readdirSync(abs).sort()) walk(root, `${rel}/${n}`, files, dirs);
-  } else if (st.isFile()) files.set(rel, readFileSync(abs));
+    for (const n of fs.list(abs).sort()) walk(fs, root, `${rel}/${n}`, files, dirs);
+  } else if (kind === "file") files.set(rel, fs.readBytes(abs));
   else throw new ExportError(`refusing to export a special file: ${rel}`);
 }
 
-export function exportHub(opts: { dataDir: string; out: string; now?: () => Date }): { manifest: ExportManifest; skipped: string[] } {
+export function exportHub(opts: { dataDir: string; out: string; now?: () => Date; files?: SyncFilePort }): { manifest: ExportManifest; skipped: string[] } {
+  const fs = opts.files ?? createSyncFilePort();
   const dataDir = resolve(opts.dataDir);
   const out = resolve(opts.out);
-  if (!existsSync(dataDir) || !lstatSync(dataDir).isDirectory()) throw new ExportError(`${dataDir} is not a directory`);
-  if (existsSync(out)) throw new ExportError(`${out} already exists; refusing to overwrite`);
+  if (!fs.exists(dataDir) || fs.kind(dataDir) !== "dir") throw new ExportError(`${dataDir} is not a directory`);
+  if (fs.exists(out)) throw new ExportError(`${out} already exists; refusing to overwrite`);
   // Compare real paths (the output's parent may be a symlink into the data dir); the output itself does not exist yet.
   let realOutParent: string;
   try {
-    realOutParent = realpathSync(dirname(out));
+    realOutParent = fs.realpath(dirname(out));
   } catch {
     realOutParent = dirname(out);
   }
-  const rel = relative(realpathSync(dataDir), join(realOutParent, basename(out)));
+  const rel = relative(fs.realpath(dataDir), join(realOutParent, basename(out)));
   if (rel === "" || (!rel.startsWith("..") && !isAbsolute(rel))) throw new ExportError("the output file must be outside the data directory");
   let workLock: { release(): void } | undefined;
   let kbLock: { release(): void } | undefined;
@@ -127,20 +128,19 @@ export function exportHub(opts: { dataDir: string; out: string; now?: () => Date
     } catch (e) {
       throw new ExportError(`cannot export: a hub (or another writer) holds ${dataDir}; stop it first (${e instanceof Error ? e.message : String(e)})`);
     }
-    if (existsSync(kbJournalFile(dataDir)))
+    if (fs.exists(kbJournalFile(dataDir)))
       throw new ExportError(`cannot export: ${kbJournalFile(dataDir)} exists (an unrecovered KB commit batch). Start the hub once on this data dir so recovery runs, stop it, then export`);
     const files = new Map<string, Buffer>();
     const dirs = new Set<string>();
     for (const f of [WORK_LEDGER, KB_LEDGER]) {
-      const st = lstatSync(join(dataDir, f), { throwIfNoEntry: false });
-      if (st?.isFile() && st.size > 0) {
-        const fd = readFileSync(join(dataDir, f));
-        if (fd[fd.length - 1] !== 0x0a)
+      if (fs.kind(join(dataDir, f)) === "file") {
+        const fd = fs.readBytes(join(dataDir, f));
+        if (fd.length > 0 && fd[fd.length - 1] !== 0x0a)
           throw new ExportError(`cannot export: ${f} ends in a partial line (no trailing newline), which the hub's reader ignores. Cut the partial last line by hand (the hub does not repair a ledger tail), then export`);
       }
     }
-    for (const f of INCLUDE_FILES) walk(dataDir, f, files, dirs);
-    for (const t of INCLUDE_TREES) walk(dataDir, t, files, dirs);
+    for (const f of INCLUDE_FILES) walk(fs, dataDir, f, files, dirs);
+    for (const t of INCLUDE_TREES) walk(fs, dataDir, t, files, dirs);
     const manifest: ExportManifest = {
       formatVersion: EXPORT_FORMAT_VERSION,
       createdAt: (opts.now?.() ?? new Date()).toISOString(),
@@ -153,27 +153,26 @@ export function exportHub(opts: { dataDir: string; out: string; now?: () => Date
     for (const d of manifest.dirs) entries.push({ path: d, type: "dir", data: Buffer.alloc(0) });
     for (const f of manifest.files) entries.push({ path: f.path, type: "file", data: files.get(f.path)! });
     const tar = writeTar(entries);
-    mkdirSync(dirname(out), { recursive: true });
+    fs.ensureDir(dirname(out));
     const tmp = `${out}.tmp-${randomBytes(4).toString("hex")}`;
     try {
-      writeFileSync(tmp, tar, { flag: "wx", mode: 0o600 });
-      chmodSync(tmp, 0o600);
+      fs.writeNew(tmp, tar, 0o600);
       try {
-        linkSync(tmp, out); // no-clobber: EEXIST if --out appeared since the check above
+        fs.link(tmp, out); // no-clobber: EEXIST if --out appeared since the check above
       } catch (e) {
         if ((e as NodeJS.ErrnoException).code === "EEXIST") throw new ExportError(`${out} already exists; refusing to overwrite`);
         throw e;
       }
     } finally {
-      rmSync(tmp, { force: true });
+      fs.remove(tmp);
     }
     const skipped: string[] = [];
     const known = (p: string) => INCLUDE_FILES.includes(p) || INCLUDE_TREES.some((t) => p === t || t.startsWith(p + "/") || p.startsWith(t + "/")) || ["kb", "kb/ops", "ledger", "registry", "pack", "link"].includes(p);
     const scan = (r: string) => {
-      for (const n of readdirSync(join(dataDir, r))) {
+      for (const n of fs.list(join(dataDir, r))) {
         const p = r ? `${r}/${n}` : n;
         if (known(p)) {
-          if (lstatSync(join(dataDir, p)).isDirectory() && !INCLUDE_TREES.some((t) => p === t || p.startsWith(t + "/"))) scan(p);
+          if (fs.kind(join(dataDir, p)) === "dir" && !INCLUDE_TREES.some((t) => p === t || p.startsWith(t + "/"))) scan(p);
         } else skipped.push(p);
       }
     };
@@ -210,18 +209,19 @@ function parseManifest(data: Buffer): ExportManifest {
   return m;
 }
 
-function targetState(target: string): void {
-  const st = lstatSync(target, { throwIfNoEntry: false });
-  if (!st) return;
-  if (!st.isDirectory()) throw new ExportError(`${target} exists and is not a directory`);
-  if (readdirSync(target).length > 0) throw new ExportError(`${target} is not empty; refusing to import over existing data`);
+function targetState(fs: SyncFilePort, target: string): void {
+  const kind = fs.kind(target);
+  if (!kind) return;
+  if (kind !== "dir") throw new ExportError(`${target} exists and is not a directory`);
+  if (fs.list(target).length > 0) throw new ExportError(`${target} is not empty; refusing to import over existing data`);
 }
 
 /** Verifies the whole archive first (manifest, paths, listing, sizes, hashes, ledger line counts), then extracts into a sibling temp dir and renames it into place. */
-export function importHub(opts: { dataDir: string; in: string }): ExportManifest {
+export function importHub(opts: { dataDir: string; in: string; files?: SyncFilePort }): ExportManifest {
+  const fs = opts.files ?? createSyncFilePort();
   const target = resolve(opts.dataDir);
-  targetState(target);
-  const entries = readTar(readFileSync(opts.in));
+  targetState(fs, target);
+  const entries = readTar(fs.readBytes(opts.in));
   const first = entries[0];
   if (!first || first.path !== MANIFEST_NAME || first.type !== "file") throw new ExportError("the first tar entry must be manifest.json");
   const manifest = parseManifest(first.data);
@@ -257,15 +257,15 @@ export function importHub(opts: { dataDir: string; in: string }): ExportManifest
   if (countEvents(data.get(WORK_LEDGER), "work") !== manifest.lastEventSequence) throw new ExportError("work ledger line count does not match the manifest lastEventSequence");
   if (countEvents(data.get(KB_LEDGER), "kb") !== manifest.kbLedgerLines) throw new ExportError("KB ledger line count does not match the manifest");
 
-  const existing = existsSync(target);
-  if (!existing) mkdirSync(dirname(target), { recursive: true });
+  const existing = fs.exists(target);
+  if (!existing) fs.ensureDir(dirname(target));
   // Existing empty target: scratch INSIDE it (same filesystem even for a mount point), then move entries up. Otherwise a sibling.
   const tmp = existing ? join(target, `.import-${randomBytes(4).toString("hex")}`) : `${target}.import-${randomBytes(4).toString("hex")}`;
   try {
-    mkdirSync(tmp, { mode: DIR_MODE });
+    fs.mkdir(tmp, { mode: DIR_MODE });
     for (const d of manifest.dirs) {
-      mkdirSync(join(tmp, d), { recursive: true, mode: DIR_MODE });
-      chmodSync(join(tmp, d), DIR_MODE);
+      fs.mkdir(join(tmp, d), { recursive: true, mode: DIR_MODE });
+      fs.chmod(join(tmp, d), DIR_MODE);
     }
     for (const [p, b0] of data) {
       if (IMPORT_ONLY_FILES.includes(p)) continue;
@@ -282,34 +282,33 @@ export function importHub(opts: { dataDir: string; in: string }): ExportManifest
       }
       const abs = join(tmp, p);
       if (!abs.startsWith(tmp + sep)) throw new ExportError(`unsafe path in archive: ${p}`);
-      mkdirSync(dirname(abs), { recursive: true, mode: DIR_MODE });
+      fs.mkdir(dirname(abs), { recursive: true, mode: DIR_MODE });
       const mode = p === IDEMPOTENCY ? 0o600 : FILE_MODE;
-      writeFileSync(abs, b, { flag: "wx", mode });
-      chmodSync(abs, mode);
+      fs.writeNew(abs, b, mode);
     }
-    chmodSync(tmp, DIR_MODE);
+    fs.chmod(tmp, DIR_MODE);
     // A new pack lineage: ETags from before the import must not match. Done BEFORE the tree is swapped in, so a failure here leaves the target untouched.
     forgetPackEpoch(opts.dataDir);
     if (existing) {
-      const now = readdirSync(target);
+      const now = fs.list(target);
       if (now.length !== 1 || now[0] !== basename(tmp)) throw new ExportError(`${target} changed during import; refusing`);
       const moved: string[] = [];
       try {
-        for (const n of readdirSync(tmp)) {
-          renameSync(join(tmp, n), join(target, n));
+        for (const n of fs.list(tmp)) {
+          fs.rename(join(tmp, n), join(target, n));
           moved.push(n);
         }
       } catch (e) {
-        for (const n of moved) rmSync(join(target, n), { recursive: true, force: true }); // leave the target empty again
+        for (const n of moved) fs.removeTree(join(target, n)); // leave the target empty again
         throw e;
       }
-      rmSync(tmp, { recursive: true, force: true });
+      fs.removeTree(tmp);
     } else {
-      targetState(target); // re-check: nothing may have appeared meanwhile
-      renameSync(tmp, target);
+      targetState(fs, target); // re-check: nothing may have appeared meanwhile
+      fs.rename(tmp, target);
     }
   } finally {
-    rmSync(tmp, { recursive: true, force: true });
+    fs.removeTree(tmp);
   }
   return manifest;
 }

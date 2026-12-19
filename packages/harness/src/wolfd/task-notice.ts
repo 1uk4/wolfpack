@@ -6,17 +6,18 @@
  * when nothing changed. The last-seen snapshot is kept per conversation on disk, so a restart does not repeat a notice.
  * Provider-agnostic: it is plain user text.
  */
-import { isCompleteStage, roleOfWorkKind } from "@wolfpack/kb-core";
 
 /** A deliverable-role kind (a feature in the default shape), by role, not by name. */
 const isDeliverable = (kind: string | undefined): boolean => roleOfWorkKind(kind ?? "") === "deliverable";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { readFocusOfConversation } from "@wolfpack/memory";
 import { pendingContextNotice } from "@wolfpack/engine/notices/context-notice.js";
 import { memory } from "./adapters/memory.js";
 import { hub as hubPort } from "./adapters/hub.js";
+import { kb } from "./adapters/kb.js";
+const { isCompleteStage, roleOfWorkKind } = kb();
+const { readFocusOfConversation } = memory();
 
 export interface TaskSnapshot {
   workId: string;

@@ -5,10 +5,11 @@
  * `conv-<id>` rows resolve to their thread at read time.
  */
 import { join } from "node:path";
-import { readFocusOfConversation } from "@wolfpack/memory";
 import { usage } from "./adapters/usage.js";
 import type { StampRegistry } from "./ports/usage.js";
 import { loadThreads } from "./threads.js";
+import { memory } from "./adapters/memory.js";
+const { readFocusOfConversation } = memory();
 
 export interface WolfStamper {
   registry: StampRegistry;

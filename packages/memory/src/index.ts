@@ -241,6 +241,6 @@ export { parseRecordLines, stripSources, lineRef, numberRecordLines, formatSourc
 export * from "./config/prompts/index.js";
 
 // Read-only den and work reads behind the wolfd memory routes
-export { InvalidCursorError, isTopicId, memoryState, pooledKeys, readMemoryObservations, readMemoryStatus, readMemoryTopic, readSessionTopics, resetObservationProbeCache, setTopicKeepLocal, type MemoryReadConfig, type MemoryStateInput } from "./read/memory-read.js";
+export { InvalidCursorError, isTopicId, parseOffsetCursor, memoryState, pooledKeys, readMemoryObservations, readMemoryStatus, readMemoryTopic, readSessionTopics, resetObservationProbeCache, setTopicKeepLocal, type MemoryReadConfig, type MemoryStateInput } from "./read/memory-read.js";
 export { fetchWorkItem, fetchWorkSources, isWorkId, readBound, readWorkList, readWorkRecord, type WorkListResult, type WorkRecordResult } from "./read/work-read.js";
 export { readMemoryNode, readMemoryTree, resetWorkLookupCache } from "./read/memory-tree.js";

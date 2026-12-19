@@ -35,6 +35,7 @@ const itemCache = new Map<string, { at: number; ttl: number; value: LookedUp | n
 /** One in-flight request per endpoint + id, shared by concurrent reads. */
 const itemInflight = new Map<string, Promise<void>>();
 /** Test hook: forget cached work lookups. */
+/** @internal Test-only: clears the read cache between tests. No production caller. */
 export const resetWorkLookupCache = (): void => { itemCache.clear(); itemInflight.clear(); };
 
 function boundItemCache(): void {

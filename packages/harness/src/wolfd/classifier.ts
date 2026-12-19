@@ -20,10 +20,12 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { readFocus, unfocusCompleted, type Focus } from "@wolfpack/memory";
 import type { Card, CardAnswers } from "@wolfpack/protocol";
 import { ClassifierSlots } from "./classifier-slots.js";
 import { writeHomeSettingsKeys } from "./threads.js";
+import { type Focus } from "@wolfpack/memory";
+import { memory } from "./adapters/memory.js";
+const { readFocus, unfocusCompleted } = memory();
 
 export const SWITCH_TOOL = "switch_focus";
 export const SWITCH_CONFIDENT_TURNS = 2;

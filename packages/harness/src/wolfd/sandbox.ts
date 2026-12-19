@@ -18,8 +18,9 @@ import {
   type LocalWorkServerHandle,
 } from "@wolfpack/engine";
 import { startHubdWorkServer } from "./work-server.js";
-import { kbLockFile } from "@wolfpack/kb-curate/librarian";
-import { ledgerFile, vectorsDir, workLedgerFile, type KbRoots } from "@wolfpack/kb-store/shared";
+import { type KbRoots } from "@wolfpack/kb-store/shared";
+import { kb } from "./adapters/kb.js";
+const { kbLockFile, ledgerFile, vectorsDir, workLedgerFile } = kb();
 
 export type { LocalWorkServerHandle } from "@wolfpack/engine";
 /** Starts the sandbox's work server on `ledgerDir`; the server (hubd's work-server child) takes the writer lock itself. */

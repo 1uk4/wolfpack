@@ -21,36 +21,17 @@ import {
   WORK_RECORD_SYSTEM,
   WORK_TIDY_SYSTEM,
 } from "@wolfpack/engine";
-import {
-  ACTIVE_WORK_CONTEXT_HEADER,
-  ConsolidationResultSchema,
-  CRAWL_CONSOLIDATION_USER_PROMPT,
-  CRAWL_JOURNEY_USER_PROMPT,
-  CRAWL_OBSERVER_USER_PROMPT,
-  CrawlTopicSchema,
-  GRADUATION_RULES,
-  denContextIntro,
-  DistillOutputSchema,
-  JourneyResultSchema,
-  LIVE_OBSERVER_USER_PROMPT,
-  ObserverResultSchema,
-  PACK_ALREADY_KNOWS_RUNNING_DIGEST_TEMPLATE,
-  STAGE_CONTEXT,
-  SUCCESS_CRITERIA_LINE,
-  TASK_SUMMARY_SYSTEM,
-  TaskSummaryResult,
-  WorkRecordSchema,
-} from "@wolfpack/memory";
 import { checkReadOnlyCommand, checkWorkerCommand } from "@wolfpack/engine";
 import { placeholdersIn as placeholdersOf } from "@wolfpack/agents";
 import type { AgentDefinition } from "@wolfpack/agents";
 import { CONTINUE_PROMPT, DROPPED_CALL_MESSAGE, EMPTY_ACK_MESSAGE, EMPTY_ACK_NUDGE } from "@wolfpack/engine/providers/dropped-call.js";
 import { ANSWER_ANSWERED, ANSWER_SKIPPED, ANSWER_SUBMITTED, REVISE_NOT_APPLIED, subAgentHead } from "@wolfpack/engine/notices/injected-text.js";
-import { memoryPromptDefs } from "@wolfpack/memory/consolidation";
 import type { PromptBlock } from "./context.js";
 import { childInstructions } from "./subagents.js";
 import { describeChange } from "./task-notice.js";
 import { contractText } from "./zod-contract.js";
+import { memory } from "./adapters/memory.js";
+const { ACTIVE_WORK_CONTEXT_HEADER, ConsolidationResultSchema, CRAWL_CONSOLIDATION_USER_PROMPT, CRAWL_JOURNEY_USER_PROMPT, CRAWL_OBSERVER_USER_PROMPT, CrawlTopicSchema, GRADUATION_RULES, denContextIntro, DistillOutputSchema, JourneyResultSchema, LIVE_OBSERVER_USER_PROMPT, ObserverResultSchema, PACK_ALREADY_KNOWS_RUNNING_DIGEST_TEMPLATE, STAGE_CONTEXT, SUCCESS_CRITERIA_LINE, TASK_SUMMARY_SYSTEM, TaskSummaryResult, WorkRecordSchema, memoryPromptDefs } = memory();
 
 export type CatalogKind = "system-block" | "tool" | "pipeline" | "compaction" | "request-section" | "delivery";
 

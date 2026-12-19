@@ -4,12 +4,12 @@
  * through the wolf settings store (the one wolf.yaml writer) and apply on restart.
  */
 import { resolveMemorySettings, type ResolvedSetting } from "@wolfpack/engine";
-import { readDenTopics } from "@wolfpack/memory";
 import { MemorySettingsPatchSchema, type MemorySettingsUpdate, type MemorySettingsView } from "@wolfpack/protocol";
-import { getPoolStats } from "@wolfpack/memory/consolidation";
 import { HttpError } from "./http-error.js";
 import { buildMemoryPlan, type MemoryPlanInput } from "./memory-plan.js";
 import { SettingsError, type WolfSettingsStore } from "./wolf-settings.js";
+import { memory } from "./adapters/memory.js";
+const { readDenTopics, getPoolStats } = memory();
 
 type Live = MemorySettingsView["observe"]["live"];
 const none: Live = { tokens: null, costUsd: null, costState: "ok" };

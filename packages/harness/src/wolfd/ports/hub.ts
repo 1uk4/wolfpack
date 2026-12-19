@@ -18,7 +18,7 @@ export interface ApprovedRequest {
 
 export interface WorkHubConfig { endpoint?: string; token?: string; perWolf?: boolean }
 
-export interface HubPort {
+export interface HubPort extends Pick<typeof import("@wolfpack/client/node"), "packStateDir" | "runDir" | "baseHealth" | "createLagMonitor" | "stampedVersion"> {
   /** The hub behind this wolf (WOLFPACK_HUB_URL/TOKEN, else the Work endpoint with the Work token). */
   targetFrom(env: NodeJS.ProcessEnv, work?: { endpoint?: string; token?: string }): HubTarget | undefined;
   /** The hub's work API for readers and notes; undefined when unconfigured. */

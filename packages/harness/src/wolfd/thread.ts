@@ -52,7 +52,8 @@ import { isImageOnly } from "./card-kinds/types.js";
 import { excludeFromFreeze, forgetContext } from "@wolfpack/engine/notices/context-notice.js";
 import { CardTracker, sourceOf, answerText, attachmentIds, questionNumbers, type ReadyAnswer, dropHiddenAnswers, supersededNotes, validateAnswers } from "./cards.js";
 import { HttpError } from "./http-error.js";
-import { readFocus, runInTurnContext } from "@wolfpack/memory";
+import { memory } from "./adapters/memory.js";
+const { readFocus, runInTurnContext } = memory();
 
 export type WolfEventDraft = WolfEvent extends infer E ? (E extends unknown ? Omit<E, "id" | "wolf" | "at"> : never) : never;
 

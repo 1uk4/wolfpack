@@ -14,7 +14,4 @@ export const usageAdapter: UsagePort = {
   defaultLedgerDir,
 };
 
-let bound: UsagePort | undefined;
-export function usage(): UsagePort { return bound ?? usageAdapter; }
-export function bindUsage(port: UsagePort): void { bound = port; }
-export function resetUsage(): void { bound = undefined; }
+export function usage(): UsagePort { return usageAdapter; }

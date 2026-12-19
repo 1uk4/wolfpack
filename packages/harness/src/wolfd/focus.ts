@@ -8,10 +8,12 @@
  * `PUT /v1/work/:id/hold`, taken when a thread starts a unit (`task_claim`), not here.
  * Pure of HTTP: it throws HttpError, the server maps it.
  */
-import { roleOfWorkKind } from "@wolfpack/kb-core";
-import { readFocus, writeFocus, type Focus } from "@wolfpack/memory";
 import { HttpError } from "./http-error.js";
 import { memory } from "./adapters/memory.js";
+import { type Focus } from "@wolfpack/memory";
+import { kb } from "./adapters/kb.js";
+const { roleOfWorkKind } = kb();
+const { readFocus, writeFocus } = memory();
 
 /** Items a thread can focus directly (a feature is a workspace: only a feature thread may focus its own). */
 const FOCUSABLE = ["task", "issue", "spike"];

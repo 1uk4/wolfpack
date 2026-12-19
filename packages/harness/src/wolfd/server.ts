@@ -12,7 +12,7 @@
  * Limits: a queued follow-up cannot be dropped by abort (the engine owns the queue).
  */
 import { randomUUID } from "node:crypto";
-import { existsSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -48,6 +48,7 @@ import { Router, checkProtocolVersion, readJson, sendJson } from "./router.js";
 import type { WolfdContext } from "./wolfd-context.js";
 import { cardsRoutes } from "./routes/cards.js";
 import { messagesRoutes } from "./routes/messages.js";
+import { workspaceRoutes } from "./routes/workspace.js";
 import { streamsRoutes } from "./routes/streams.js";
 import { threadMetaRoutes } from "./routes/thread-meta.js";
 import { threadsRoutes } from "./routes/threads.js";
@@ -76,7 +77,7 @@ import { WolfSettingsStore, SettingsError } from "./wolf-settings.js";
 import { patchMemorySettings, readMemorySettingsView } from "./memory-settings.js";
 import { buildMemoryPlan } from "./memory-plan.js";
 import { DEFAULT_CONSOLIDATION, type ModelTable } from "@wolfpack/engine";
-import { WorkspaceCleanupPlanBodySchema, WorkspaceCleanupApplyBodySchema, WorkspaceRebuildPlanBodySchema, WorkspaceRebuildBodySchema, PutWolfSettingsBodySchema, RevealBodySchema, PRESENCE_MAX_THREADS, type CardAnswers, type PresenceFocus, type PresenceThread, type SubmitAck } from "@wolfpack/protocol";
+import { PutWolfSettingsBodySchema, RevealBodySchema, PRESENCE_MAX_THREADS, type CardAnswers, type PresenceFocus, type PresenceThread, type SubmitAck } from "@wolfpack/protocol";
 import { dropHiddenAnswers, validateAnswers } from "./cards.js";
 import { postStartRejectionCount } from "../crash-guard.js";
 import { HttpError } from "./http-error.js";
@@ -97,9 +98,8 @@ import { ThreadRuntime, type WolfEventDraft } from "./thread.js";
 import type { ThreadHost } from "./thread-tools.js";
 import { createWorkspaceEvents, type WorkspaceEvents } from "./workspace-events.js";
 import { createWorkspaceOps, type WorkspaceOps } from "./workspace-ops.js";
-import { workspaceListing } from "./workspace-listing.js";
-import { HOME_THREAD_WORKSPACE, createContextCache, createWorkspaceNameCache, contextRoots, maxActiveRoots, watcherBudget, loadContexts, resolveContext, threadWorkspace, workspaceTreeOf, type WsContext } from "./workspace-contexts.js";
-import { createWorkspaceApiState, resolveRepoParam, viewValidated, workspaceBaseDiff, workspaceDiff, workspaceFile, workspaceTree, threadChangeList, threadChangeSet, type WorkspaceApiDeps } from "./workspace-api.js";
+import { HOME_THREAD_WORKSPACE, createContextCache, createWorkspaceNameCache, contextRoots, maxActiveRoots, watcherBudget, loadContexts, threadWorkspace, workspaceTreeOf, type WsContext } from "./workspace-contexts.js";
+import { createWorkspaceApiState, type WorkspaceApiDeps } from "./workspace-api.js";
 import type { BranchIndex, Owner, ChangeTracker } from "./ports/workspace.js";
 import { createViewedRoots } from "./viewed-roots.js";
 import { clearChangeHook, setChangeHook, type ChangeHook } from "@wolfpack/engine/tools/change-hook.js";
@@ -470,6 +470,14 @@ export class WolfServer {
       parallelFolderNotice: (t) => this.parallelFolderNotice(t),
       classifierOwnerMessage: (id, input) => this.classifier?.ownerMessage(id, input),
       streams: { activity: (req, res, url) => this.activityStream(req, res, url), memory: (req, res) => this.memoryStream(req, res) },
+      ws: {
+        api: () => this.workspaceApi(),
+        ops: () => this.workspaceOps(),
+        events: () => this.workspaceEvents(),
+        contexts: () => this.contexts(),
+        defaultContext: () => this.defaultContext(),
+        viewRoot: (r) => this.viewRoot(r),
+      },
       threads: {
         all: () => [...this.threads.values()],
         home: () => this.home,
@@ -507,7 +515,7 @@ export class WolfServer {
       },
     };
     const router = new Router({
-      defs: [...settingsRoutes(), ...wolvesRoutes(), ...cardsRoutes(), ...threadsRoutes(), ...threadMetaRoutes(), ...messagesRoutes(), ...streamsRoutes()],
+      defs: [...settingsRoutes(), ...wolvesRoutes(), ...cardsRoutes(), ...threadsRoutes(), ...threadMetaRoutes(), ...messagesRoutes(), ...streamsRoutes(), ...workspaceRoutes()],
       svc: routerSvc,
       checkWolf: (name) => this.checkWolf(name),
       health: () => ({ ...baseHealth("wolfd", (this.lag ??= createLagMonitor()), WOLFD_VERSION), wolf: this.name, postStartRejections: postStartRejectionCount(), ...(this.activityTap ? { threads: this.presenceThreads(this.activityTap) } : {}) }),
@@ -679,17 +687,6 @@ export class WolfServer {
     }));
   }
   /** Rebuild and cleanup ops (owner devices only; hubd scopes the routes). Keys come from the wolf's effective env, never process.env. */
-  private parseOpsBody<T>(schema: { safeParse(v: unknown): { success: true; data: T } | { success: false; error: { issues: { message?: string }[] } } }, raw: unknown): T {
-    const r = schema.safeParse(raw);
-    if (!r.success) throw new HttpError("invalid_request", `invalid body: ${r.error.issues[0]?.message ?? "see the route schema"}`);
-    return r.data;
-  }
-
-  /** Optional `repo=<rel path>` query: the op runs on that repo inside the body's workspace root. */
-  private async withRepo<T extends { root: string }>(body: T, url: URL): Promise<T> {
-    const repo = url.searchParams.get("repo");
-    return repo ? { ...body, root: (await resolveRepoParam(this.workspaceApi(), body.root, repo)) ?? body.root } : body;
-  }
   private workspaceOps(): WorkspaceOps {
     const o = this.opts.workspaceOps;
     return (this.wsOps ??= createWorkspaceOps({
@@ -1428,101 +1425,6 @@ export class WolfServer {
 
     const { params } = m;
     switch (m.name) {
-      // ---- header git tree ----
-      case "getWorkspaceStatus": {
-        const t = this.checkThread(params.id);
-        const ws = await this.workspaceOf(t);
-        if (!ws) throw new HttpError("not_found", `thread ${t.summary.id} has no git workspace`);
-        return this.json(res, 200, await this.gitInfo.status(ws, this.subagents?.liveWorktrees(t.summary.id) ?? []));
-      }
-      case "getWorkspaceBranches": {
-        const dir = this.opts.workspace;
-        if (this.opts.workspaceId && params.id !== this.opts.workspaceId) throw new HttpError("not_found", `workspace ${params.id} is not served by this wolf`);
-        if (!dir || this.opts.capabilities?.status === false) throw new HttpError("not_found", `workspace ${params.id} has no git status`);
-        // The wolf's own checked-out branch is home; the main checkout's when the wolf's directory is detached (a fully detached repo keeps "HEAD", as before).
-        const here = await this.gitInfo.branchOf(dir);
-        const home = here && here !== "HEAD" ? here : await this.gitInfo.mainBranch(dir);
-        if (!home) throw new HttpError("not_found", `workspace ${params.id} is not a git checkout`);
-        const tree = await this.gitInfo.branches(dir, home, params.id!);
-        // Live threads by branch (a parent thread wins over its subagent), work items by the `feat/<id>-` name.
-        const live = new Map<string, string>();
-        const baseOf = new Map<string, string>(); // branch -> the base its thread was cut from
-        for (const t of [...this.threads.values()]) {
-          if (t.threadSummary().archived) continue;
-          const ws = await this.workspaceOf(t).catch(() => undefined);
-          // Gone: archived above, or its checkout no longer exists on disk. The branch row stays; only the thread link goes.
-          if (ws && !existsSync(ws.path)) continue;
-          const b = ws?.branch;
-          if (b && (!live.has(b) || t.threadSummary().kind !== "subagent")) live.set(b, t.summary.id);
-          if (b && ws?.base) baseOf.set(b, ws.base.replace(/^origin\//, ""));
-        }
-        const known = new Set(tree.branches.map((b) => b.name));
-        const workDomain = this.opts.domains?.length === 1 ? this.opts.domains[0] : undefined;
-        return this.json(res, 200, {
-          ...tree,
-          branches: tree.branches.map((b) => {
-            const w = b.kind === "feature" ? /^feat\/([A-Za-z0-9]{7})-/.exec(b.name) : null;
-            const thread = live.get(b.name);
-            const base = baseOf.get(b.name);
-            const parent = b.kind === "feature" && base && base !== b.name && known.has(base) ? base : b.parent;
-            return { ...b, parent, ...(thread ? { thread } : {}), ...(w && workDomain ? { workId: `work-${workDomain}-${w[1]}` } : {}) };
-          }),
-        });
-      }
-      // ---- /header git tree ----
-      case "streamWorkspaceEvents":
-        this.checkWolf(params.name);
-        return this.workspaceEvents().subscribe(req, res);
-      case "workspaceCleanupPlan": {
-        this.checkWolf(params.name);
-        return this.json(res, 200, await this.workspaceOps().cleanupPlan(await this.withRepo(this.parseOpsBody(WorkspaceCleanupPlanBodySchema, await readJson(req)), url)));
-      }
-      case "workspaceCleanupApply": {
-        this.checkWolf(params.name);
-        return this.json(res, 200, await this.workspaceOps().cleanupApply(await this.withRepo(this.parseOpsBody(WorkspaceCleanupApplyBodySchema, await readJson(req)), url)));
-      }
-      case "workspaceRebuildPlan": {
-        this.checkWolf(params.name);
-        return this.json(res, 200, await this.workspaceOps().rebuildPlan(await this.withRepo(this.parseOpsBody(WorkspaceRebuildPlanBodySchema, await readJson(req)), url)));
-      }
-      case "workspaceRebuildStart": {
-        this.checkWolf(params.name);
-        return this.json(res, 202, await this.workspaceOps().rebuildStart(await this.withRepo(this.parseOpsBody(WorkspaceRebuildBodySchema, await readJson(req)), url)));
-      }
-      case "getWorkspaceRebuild":
-        this.checkWolf(params.name);
-        return this.json(res, 200, this.workspaceOps().rebuildJob(params.jobId));
-      case "abortWorkspaceRebuild":
-        this.checkWolf(params.name);
-        return this.json(res, 200, this.workspaceOps().rebuildAbort(params.jobId));
-      case "getWorkspaceTree":
-        this.checkWolf(params.name);
-      {
-        const api = this.workspaceApi();
-        const base = url.searchParams.get("root") ?? resolveContext(this.contexts(), url.searchParams.get("workspace"), this.defaultContext())?.dir ?? null;
-        const target = await resolveRepoParam(api, base, url.searchParams.get("repo"));
-        await viewValidated(api, target, (r) => this.viewRoot(r));
-        return this.json(res, 200, await workspaceTree(api, target, url.searchParams.get("fresh") === "1"));
-      }
-      case "getThreadChanges":
-        this.checkThread(params.id);
-        return this.json(res, 200, threadChangeList(this.workspaceApi(), params.id, this.contexts().get(url.searchParams.get("workspace") ?? "")?.dir));
-      case "getThreadChangeSet":
-        this.checkThread(params.id);
-        return this.json(res, 200, threadChangeSet(this.workspaceApi(), params.id, params.setId));
-      case "getWorkspaceDiff":
-        this.checkWolf(params.name);
-        return this.json(res, 200, await workspaceDiff(this.workspaceApi(), url.searchParams.get("set"), url.searchParams.get("path")));
-      case "getWorkspaceBaseDiff":
-        this.checkWolf(params.name);
-        return this.json(res, 200, await workspaceBaseDiff(this.workspaceApi(), url.searchParams.get("set")));
-      case "getWorkspaceListing":
-        this.checkWolf(params.name);
-        await viewValidated(this.workspaceApi(), url.searchParams.get("root"), (r) => this.viewRoot(r));
-        return this.json(res, 200, await workspaceListing(this.workspaceApi(), url.searchParams.get("root"), url.searchParams.get("dir")));
-      case "getWorkspaceFile":
-        this.checkWolf(params.name);
-        return this.json(res, 200, await workspaceFile(this.workspaceApi(), url.searchParams.get("root"), url.searchParams.get("path"), url.searchParams.get("max")));
       case "consolidateMemory": {
         this.checkWolf(params.name);
         const actions = this.memoryActions();
@@ -1862,6 +1764,22 @@ export class WolfServer {
       case "putThreadFocus":
       case "deleteThreadFocus":
       case "listChildren":
+      case "getWorkspaceStatus":
+      case "getWorkspaceBranches":
+      case "streamWorkspaceEvents":
+      case "workspaceCleanupPlan":
+      case "workspaceCleanupApply":
+      case "workspaceRebuildPlan":
+      case "workspaceRebuildStart":
+      case "getWorkspaceRebuild":
+      case "abortWorkspaceRebuild":
+      case "getWorkspaceTree":
+      case "getThreadChanges":
+      case "getThreadChangeSet":
+      case "getWorkspaceDiff":
+      case "getWorkspaceBaseDiff":
+      case "getWorkspaceListing":
+      case "getWorkspaceFile":
       case "getLedger":
       case "getThread":
       case "getThreadCost":

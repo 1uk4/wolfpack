@@ -1,7 +1,7 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { watchApprovals, type ApprovedRequest } from "./hub-events.js";
+import { hubEventsTargetFrom, watchApprovals, type ApprovedRequest } from "./hub-events.js";
 
 let server: Server | undefined;
 let stop: (() => void) | undefined;
@@ -96,5 +96,20 @@ describe("watchApprovals", () => {
     const seen: ApprovedRequest[] = [];
     stop = watchApprovals(target, (r) => void seen.push(r));
     await vi.waitFor(() => expect(seen.map((r) => r.itemId)).toEqual(["work-wp-ccc"]), { timeout: 3000 });
+  });
+});
+
+describe("hubEventsTargetFrom", () => {
+  const work = { endpoint: "http://work.test/", token: "wt" };
+  it("uses WOLFPACK_HUB_URL with its token", () => {
+    expect(hubEventsTargetFrom({ WOLFPACK_HUB_URL: " http://hub.test ", WOLFPACK_HUB_TOKEN: " ht " }, work)).toEqual({ url: "http://hub.test", token: "ht" });
+  });
+  it("ignores a hub URL without a token and falls back to the Work endpoint (trailing slash stripped) with the Work token", () => {
+    expect(hubEventsTargetFrom({ WOLFPACK_HUB_URL: "http://hub.test" }, work)).toEqual({ url: "http://work.test", token: "wt" });
+  });
+  it("is undefined without a hub token and without a complete Work endpoint", () => {
+    expect(hubEventsTargetFrom({ WOLFPACK_HUB_URL: "http://hub.test" })).toBeUndefined();
+    expect(hubEventsTargetFrom({}, { endpoint: "http://work.test" })).toBeUndefined();
+    expect(hubEventsTargetFrom({}, { token: "wt" })).toBeUndefined();
   });
 });

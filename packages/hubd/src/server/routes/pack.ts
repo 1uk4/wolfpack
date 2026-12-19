@@ -24,11 +24,11 @@ function sendPack(req: IncomingMessage, res: ServerResponse, r: PackReply): void
 export const PACK_ROUTE_NAMES = ["hubGetPack", "hubPutPack", "hubPatchPack", "hubListMachines", "hubGetMachine", "hubCreateMachine", "hubDeleteMachine", "hubPatchMachine", "hubGetWolf", "hubCreateWolf", "hubPatchWolf", "hubDeleteWolf", "hubRetireWolf", "hubPresence", "registryListInstances", "hubPackHealth", "hubMachineKeys", "hubMachineKeysOf", "hubMachineKeyAck", "hubMachineCommand", "hubPutConsolePresence"] as const;
 type Name = (typeof PACK_ROUTE_NAMES)[number];
 
-const h0: Handler = async (ctx, { req, res }) => {
+const getPack: Handler = async (ctx, { req, res }) => {
       return sendPack(req, res, await ctx.packRoutes.get());
 };
 
-const h1: Handler = async (ctx, { req, res, identity, m }) => {
+const putOrPatchPack: Handler = async (ctx, { req, res, identity, m }) => {
       ctx.gates.packWriter(req, identity);
       const body = (await ctx.readBody(req)) as Record<string, unknown> | null;
       const ifMatch = ifMatchOf(req.headers["if-match"]);
@@ -36,22 +36,22 @@ const h1: Handler = async (ctx, { req, res, identity, m }) => {
       return sendPack(req, res, await ctx.packRoutes.patch(body?.patch, ifMatch));
 };
 
-const h2: Handler = async (ctx, { req, res }) => {
+const listMachines: Handler = async (ctx, { req, res }) => {
       return sendPack(req, res, await ctx.packRoutes.listMachines());
 };
 
-const h3: Handler = async (ctx, { req, res, params }) => {
+const getMachine: Handler = async (ctx, { req, res, params }) => {
       return sendPack(req, res, await ctx.packRoutes.getMachine(params.id!));
 };
 
-const h4: Handler = async (ctx, { req, res, identity }) => {
+const createMachine: Handler = async (ctx, { req, res, identity }) => {
       ctx.gates.packWriter(req, identity);
       const machineBody = await ctx.readBody(req);
       checkV1Body("POST", "/v1/machines", machineBody);
       return sendPack(req, res, await ctx.packRoutes.createMachine(machineBody, ifMatchOf(req.headers["if-match"])));
 };
 
-const h5: Handler = async (ctx, { req, res, params, identity }) => {
+const deleteMachine: Handler = async (ctx, { req, res, params, identity }) => {
       ctx.gates.packWriter(req, identity);
       const deleted = await ctx.packRoutes.deleteMachine(params.id!, ifMatchOf(req.headers["if-match"]));
       // A deleted machine stays deleted: its legacy (scope-less) host tokens are not covered by the scope sweep in ctx.registry.onChange and
@@ -61,21 +61,21 @@ const h5: Handler = async (ctx, { req, res, params, identity }) => {
       return sendPack(req, res, deleted);
 };
 
-const h6: Handler = async (ctx, { req, res, params, identity }) => {
+const patchMachine: Handler = async (ctx, { req, res, params, identity }) => {
       ctx.gates.packWriter(req, identity);
       return sendPack(req, res, await ctx.packRoutes.patchMachine(params.id!, await ctx.readBody(req), ifMatchOf(req.headers["if-match"])));
 };
 
-const h7: Handler = async (ctx, { req, res, params }) => {
+const getWolf: Handler = async (ctx, { req, res, params }) => {
       return sendPack(req, res, await ctx.packRoutes.getWolf(params.name!));
 };
 
-const h8: Handler = async (ctx, { req, res, identity }) => {
+const createWolf: Handler = async (ctx, { req, res, identity }) => {
       ctx.gates.packWriter(req, identity);
       return sendPack(req, res, await ctx.packRoutes.createWolf(await ctx.readBody(req), ifMatchOf(req.headers["if-match"])));
 };
 
-const h9: Handler = async (ctx, { req, res, params, identity }) => {
+const patchWolf: Handler = async (ctx, { req, res, params, identity }) => {
       ctx.gates.packWriter(req, identity);
       const patch = await ctx.readBody(req);
       // The body is judged before the If-Match precondition (docs/architecture/contract.md). The v1 body is a merge patch (null removes a key), so only its keys are checked here: an unknown one is 400.
@@ -87,12 +87,12 @@ const h9: Handler = async (ctx, { req, res, params, identity }) => {
       return sendPack(req, res, await ctx.packRoutes.patchWolf(params.name!, patch, ifMatchOf(req.headers["if-match"])));
 };
 
-const h10: Handler = async (ctx, { req, res, params, identity }) => {
+const deleteWolf: Handler = async (ctx, { req, res, params, identity }) => {
       ctx.gates.packWriter(req, identity);
       return sendPack(req, res, await ctx.packRoutes.deleteWolf(params.name!, ifMatchOf(req.headers["if-match"])));
 };
 
-const h11: Handler = async (ctx, { req, res, params, identity }) => {
+const retireWolf: Handler = async (ctx, { req, res, params, identity }) => {
       const by = ctx.gates.packWriter(req, identity).id;
       // An empty body (no Content-Length, 0, or an empty chunked body) reads as {}: readBody does that for any empty text.
       const retireBody = await ctx.readBody(req);
@@ -100,7 +100,7 @@ const h11: Handler = async (ctx, { req, res, params, identity }) => {
       return sendPack(req, res, await ctx.packRoutes.retireWolf(params.name!, retireBody, ifMatchOf(req.headers["if-match"]), by));
 };
 
-const h12: Handler = async (ctx, { res, identity }) => {
+const presence: Handler = async (ctx, { res, identity }) => {
       // Scope is checked once in dispatch (scope-policy ROUTE_SCOPES): presence is pack-wide for every paired scope.
       const snap = ctx.presenceStore.snapshot(ctx.health!.self());
       // A worker token may not learn which work item a thread is bound to unless the item's workspace is one its host subscribes to (the id names its domain).
@@ -110,7 +110,7 @@ const h12: Handler = async (ctx, { res, identity }) => {
       return send(res, 200, { ...snap, wolves: snap.wolves.map((w) => ({ ...w, threads: w.threads.map(({ task, ...t }) => (task && visible(task) ? { ...t, task } : t)) })) });
 };
 
-const h13: Handler = async (ctx, { res, identity }) => {
+const listInstances: Handler = async (ctx, { res, identity }) => {
       // Rows carry absolute checkout paths. A non-public route always has an identity (no token is 401 before this point), so `identity`
       // is never undefined here; if that ever changed, the answer must be empty, never everything. Owner, device and console tokens see all;
       // a wolf or machine token only the rows whose KB `domain` it may read (the workspace name is chosen by the host, so it proves nothing).
@@ -127,17 +127,17 @@ const h13: Handler = async (ctx, { res, identity }) => {
       });
 };
 
-const h14: Handler = async (ctx, { res }) => {
+const packHealth: Handler = async (ctx, { res }) => {
       // Cheap and async-free: grades the in-memory presence snapshot; no probe, no disk (hubd runs on one CPU under a watchdog).
       return send(res, 200, gradePackHealth(ctx.presenceStore.snapshot(ctx.health!.self()), ctx.now()));
 };
 
-const h15: Handler = async (ctx, { res, identity }) => {
+const machineKeys: Handler = async (ctx, { res, identity }) => {
       ctx.gates.deviceCaller(identity);
       return send(res, 200, { keys: ctx.machineKeys.all() });
 };
 
-const h16: Handler = async (ctx, { res, params, identity }) => {
+const machineKeysOf: Handler = async (ctx, { res, params, identity }) => {
       ctx.gates.deviceCaller(identity);
       const k = ctx.machineKeys.get(params.id!);
       if (!k) throw new HubError("not_found", `no key for machine ${params.id!.slice(0, 64)}`);
@@ -145,7 +145,7 @@ const h16: Handler = async (ctx, { res, params, identity }) => {
       return send(res, 200, { keys: [{ name: "pubkey", set: true }], machineKey: { publicKey: k.pubkey, fingerprint: k.fingerprint, changed: k.changed } });
 };
 
-const h17: Handler = async (ctx, { req, res, params, identity }) => {
+const machineKeyAck: Handler = async (ctx, { req, res, params, identity }) => {
       const caller = ctx.gates.ownerCaller(identity);
       const body = parseBody(MachineKeyAckBodySchema, await readJson(req, { maxBytes: 1024, timeoutMs: ctx.bodyTimeoutMs ?? 10_000 }));
       const acked = ctx.machineKeys.ack(params.id!, body.fingerprint);
@@ -156,7 +156,7 @@ const h17: Handler = async (ctx, { req, res, params, identity }) => {
       return send(res, 200, { ok: true });
 };
 
-const h18: Handler = async (ctx, { req, res, params, identity }) => {
+const machineCommand: Handler = async (ctx, { req, res, params, identity }) => {
       // Console/browser tokens only; the token was verified against tokens.json on this request (a revoked device is 401 above). Body (sealed key bytes) is never logged or stored.
       ctx.gates.ownerCaller(identity); // sealed key.set and restarts: an owner device, like key ack
       const body = parseBody(CommandRequestSchema, await readJson(req, { maxBytes: 128 * 1024, timeoutMs: ctx.bodyTimeoutMs ?? 10_000 }));
@@ -166,7 +166,7 @@ const h18: Handler = async (ctx, { req, res, params, identity }) => {
       return sendResult(res, out.status, out.body);
 };
 
-const h19: Handler = async (ctx, { req, res, params, identity }) => {
+const putConsolePresence: Handler = async (ctx, { req, res, params, identity }) => {
       // A heartbeat, not a ledger event: no actor, no ledger. Console/browser tokens only; the row is bound to the token.
       const caller = ctx.gates.deviceCaller(identity);
       const consoleId = parseBody(ConsolePresenceIdSchema, params.id);
@@ -180,26 +180,26 @@ const h19: Handler = async (ctx, { req, res, params, identity }) => {
 
 export function createHubPackRoutes(): Record<Name, Handler> {
   return {
-    hubGetPack: h0,
-    hubPutPack: h1,
-    hubPatchPack: h1,
-    hubListMachines: h2,
-    hubGetMachine: h3,
-    hubCreateMachine: h4,
-    hubDeleteMachine: h5,
-    hubPatchMachine: h6,
-    hubGetWolf: h7,
-    hubCreateWolf: h8,
-    hubPatchWolf: h9,
-    hubDeleteWolf: h10,
-    hubRetireWolf: h11,
-    hubPresence: h12,
-    registryListInstances: h13,
-    hubPackHealth: h14,
-    hubMachineKeys: h15,
-    hubMachineKeysOf: h16,
-    hubMachineKeyAck: h17,
-    hubMachineCommand: h18,
-    hubPutConsolePresence: h19,
+    hubGetPack: getPack,
+    hubPutPack: putOrPatchPack,
+    hubPatchPack: putOrPatchPack,
+    hubListMachines: listMachines,
+    hubGetMachine: getMachine,
+    hubCreateMachine: createMachine,
+    hubDeleteMachine: deleteMachine,
+    hubPatchMachine: patchMachine,
+    hubGetWolf: getWolf,
+    hubCreateWolf: createWolf,
+    hubPatchWolf: patchWolf,
+    hubDeleteWolf: deleteWolf,
+    hubRetireWolf: retireWolf,
+    hubPresence: presence,
+    registryListInstances: listInstances,
+    hubPackHealth: packHealth,
+    hubMachineKeys: machineKeys,
+    hubMachineKeysOf: machineKeysOf,
+    hubMachineKeyAck: machineKeyAck,
+    hubMachineCommand: machineCommand,
+    hubPutConsolePresence: putConsolePresence,
   };
 }

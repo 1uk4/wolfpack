@@ -48,6 +48,15 @@ export class FocusOps {
     this.emitFocusChanged(t, prevItem);
   }
 
+  /** Clear a thread's focus (DELETE focus): announces `thread-updated` and `thread.focus-changed` only when there was a focus to clear. */
+  clearFocus(t: ThreadRuntime): void {
+    const prev = this.d.focusStore.get(t.summary.id);
+    if (!prev) return;
+    this.d.focusStore.set(t.summary.id, null);
+    this.d.emit({ type: "thread-updated", thread: t.threadSummary() });
+    this.emitFocusChanged(t, prev.itemId ?? null);
+  }
+
   /** Tell the wolf stream a thread's focus moved (`thread.focus-changed`): the new focus as the wire shows it, or null when cleared. */
   emitFocusChanged(t: ThreadRuntime, previousItemId: string | null): void {
     const f = this.d.focusStore.get(t.summary.id);

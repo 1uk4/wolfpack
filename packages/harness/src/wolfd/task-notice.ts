@@ -9,6 +9,7 @@
 
 /** A deliverable-role kind (a feature in the default shape), by role, not by name. */
 const isDeliverable = (kind: string | undefined): boolean => roleOfWorkKind(kind ?? "") === "deliverable";
+import { createFocusStore } from "./adapters/focus-store.js";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -17,7 +18,6 @@ import { memory } from "./adapters/memory.js";
 import { hub as hubPort } from "./adapters/hub.js";
 import { kb } from "./adapters/kb.js";
 const { isCompleteStage, roleOfWorkKind } = kb();
-const { readFocusOfConversation } = memory();
 
 export interface TaskSnapshot {
   workId: string;
@@ -63,7 +63,7 @@ export function workApiReader(work: { endpoint?: string; token?: string }): Task
 
 const hash = (s: string): string => createHash("sha1").update(s).digest("hex").slice(0, 16);
 
-const focusedItem = (den: string, conversationId: string): string | undefined => readFocusOfConversation(den, Number(conversationId))?.itemId;
+const focusedItem = (den: string, conversationId: string): string | undefined => createFocusStore(den).ofConversation(Number(conversationId))?.itemId;
 const statePath = (den: string, conversationId: string): string => join(den, "factory", "task-notice", `${conversationId.replace(/[^A-Za-z0-9._-]/g, "_")}.json`);
 
 function readJson<T>(path: string): T | undefined {

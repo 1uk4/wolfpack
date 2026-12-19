@@ -4,12 +4,11 @@
  * The conversation -> thread map (usage's thread-map.ts, ADR 0039) is kept in step with the saved threads, so old
  * `conv-<id>` rows resolve to their thread at read time.
  */
+import { createFocusStore } from "./adapters/focus-store.js";
 import { join } from "node:path";
 import { usage } from "./adapters/usage.js";
 import type { StampRegistry } from "./ports/usage.js";
 import { loadThreads } from "./threads.js";
-import { memory } from "./adapters/memory.js";
-const { readFocusOfConversation } = memory();
 
 export interface WolfStamper {
   registry: StampRegistry;
@@ -31,6 +30,7 @@ export function createWolfStamper(o: {
   file?: string;
 }): WolfStamper {
   const registry = usage().createStampRegistry({ file: o.file ?? join(o.den, "factory", "usage-stamps.json") });
+  const focus = createFocusStore(o.den);
   const map = usage().createConvThreadMap({ file: usage().convThreadsFile(o.den) });
   const homeId = o.home ? `${o.home.wolf}/home` : undefined;
   const machine = (): string => usage().machineId(o.env ?? process.env);
@@ -39,7 +39,7 @@ export function createWolfStamper(o: {
     registry,
     turnEnd(cid) {
       try {
-        const item = readFocusOfConversation(o.den, Number(cid))?.itemId;
+        const item = focus.ofConversation(Number(cid))?.itemId;
         const saved = loadThreads(o.den).find((t) => t.conversationId === cid);
         const workspace = saved?.workspace?.path ?? o.workspace;
         const thread = o.home && cid === o.home.cid ? homeId : saved?.id;

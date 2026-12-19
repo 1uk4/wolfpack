@@ -108,7 +108,7 @@ export function buildContext(m: ContextModules): WolfdContext {
       assertPickableModel: (pick) => focus.assertPickableModel(pick),
       focusView: (t) => focus.focusView(t),
       moveFocus: (t, b) => focus.moveFocus(t, b),
-      emitFocusChanged: (t, prev) => focus.emitFocusChanged(t, prev),
+      clearFocus: (t) => focus.clearFocus(t),
     },
   };
 }

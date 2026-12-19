@@ -82,7 +82,7 @@ export interface ThreadOps {
   assertPickableModel(m: { provider: string; id: string }): Promise<void>;
   focusView(t: ThreadRuntime): { workspace: string | null; itemId: string | null };
   moveFocus(t: ThreadRuntime, body: { workspace?: string; itemId?: string }): Promise<void>;
-  emitFocusChanged(t: ThreadRuntime, previousItemId: string | null): void;
+  clearFocus(t: ThreadRuntime): void;
 }
 
 /** The memory routes' view of wolfd state: the extension's actions, the read inputs, and the manual-consolidation flags (closures over WolfdServer fields). */

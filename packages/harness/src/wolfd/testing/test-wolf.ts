@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defineExtension, defineTask, GenerationTask, hook, type Extension } from "@earendil-works/pi-durable";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
-import { writeFocus } from "@wolfpack/memory";
+import { createFocusStore } from "../adapters/focus-store.js";
 import { type ThreadEvent } from "@wolfpack/client";
 import { createScriptedModel, type FauxResponseStep, type ScriptedModel } from "./scripted-model.js";
 import { startWolf, type ExtensionRuntime, type RunningWolf, type StartWolfOptions } from "../run.js";
@@ -117,7 +117,7 @@ export async function startTestWolf(opts: TestWolfOptions): Promise<TestWolf> {
   }
   const client = wolfApi(wolf.url);
   const home = `${name}/home`;
-  if (opts.homeFocus !== false) writeFocus(wolf.config.den, home, { workspace: "demo", since: new Date().toISOString() });
+  if (opts.homeFocus !== false) createFocusStore(wolf.config.den).set(home, { workspace: "demo", since: new Date().toISOString() });
   return {
     root,
     url: wolf.url,

@@ -76,13 +76,7 @@ export function threadMetaRoutes(): RouteDef[] {
       handler: (c) => {
         const { svc } = c;
         const t = svc.checkThread(c.params.id);
-        const { readFocus, writeFocus } = svc.memory;
-        if (svc.opts.den && readFocus(svc.opts.den, t.summary.id)) {
-          const prevItem = readFocus(svc.opts.den, t.summary.id)?.itemId ?? null;
-          writeFocus(svc.opts.den, t.summary.id, null);
-          svc.threads.emitWolf({ type: "thread-updated", thread: t.threadSummary() });
-          svc.threads.emitFocusChanged(t, prevItem);
-        }
+        svc.threads.clearFocus(t);
         return c.json(200, svc.threads.focusView(t));
       },
     },

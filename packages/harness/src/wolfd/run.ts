@@ -46,7 +46,7 @@ import { composeProjectContext } from "./context.js";
 import { WorkspaceInstructions } from "./workspace-instructions.js";
 import { createV1Client } from "@wolfpack/client";
 import { loadPlugins } from "../plugins.js";
-import { readFocusOfConversation } from "@wolfpack/memory";
+import { createFocusStore } from "./adapters/focus-store.js";
 import { buildWolfModels, storedProviderIds } from "@wolfpack/engine/models/registry.js";
 import { WolfServer } from "./server.js";
 import type { ThreadConversations } from "./options.js";
@@ -264,7 +264,7 @@ async function startConfigured(
   // only get them when wolf.yaml `tools:` names "readonly" (the terminal pi does not enable them by default either).
   // A tool another extension already defines keeps that definition.
   const readonlyOptIn = config.capability.tools.includes("readonly");
-  const others = [...toolExtensions.filter((e) => e !== ReadOnlyTools), createObjectsExtension(config.den, { wolf: config.identity.name, check: (p) => frameProblem(dirname(config.file), p), taskBound: (cid) => Boolean(readFocusOfConversation(config.den, cid)?.itemId) }), ask, cardGuard.extension, createKbToolsExtension(kbDomains ?? join(homedir(), ".wolfpack", "workerd", "kb-mirror", "domains"), { wolfDen: config.den, wolfName: config.identity.name, domains: config.identity.domains, onCardTool: cardGuard.register }), ...subagentExtensions, threadExtension, threadReviewExt, ...loaded, ...extra];
+  const others = [...toolExtensions.filter((e) => e !== ReadOnlyTools), createObjectsExtension(config.den, { wolf: config.identity.name, check: (p) => frameProblem(dirname(config.file), p), taskBound: (cid) => Boolean(createFocusStore(config.den).ofConversation(cid)?.itemId) }), ask, cardGuard.extension, createKbToolsExtension(kbDomains ?? join(homedir(), ".wolfpack", "workerd", "kb-mirror", "domains"), { wolfDen: config.den, wolfName: config.identity.name, domains: config.identity.domains, onCardTool: cardGuard.register }), ...subagentExtensions, threadExtension, threadReviewExt, ...loaded, ...extra];
   const taken = new Set(others.flatMap((e) => (e.tools ?? []).map((t) => t.name)));
   const readonlyExt = readOnlyToolsExcluding(taken, (m) => log(`warning: ${m}`));
   const ownReadonly = new Set((readonlyExt?.tools ?? []).map((t) => t.name));

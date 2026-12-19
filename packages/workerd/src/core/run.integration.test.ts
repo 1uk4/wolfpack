@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { acquireWorkWriterLock, sandboxPaths, takeSnapshot } from "@wolfpack/engine";
+import { sandboxPaths, takeSnapshot } from "@wolfpack/engine";
 import { runWorkerd, type RunningWorkerd } from "./run.js";
 import { FAKE_COMMAND } from "../testing/helpers.js";
 
@@ -32,26 +32,17 @@ function fixture() {
 describe("runWorkerd shared sandbox", () => {
   it("starts exactly one work server for two wolves on one root, publishes it, and a second workerd cannot start another", async () => {
     const f = fixture();
-    const started: string[] = [];
     const lines: string[] = [];
-    // Stands in for the hubd work-server child, which takes the writer lock itself and publishes the run file.
-    const startWorkServer = async () => {
-      const lock = acquireWorkWriterLock(f.sandbox);
-      started.push("x");
-      lock.publish({ url: "http://127.0.0.1:45001", token: "t" });
-      return { url: "http://127.0.0.1:45001", token: "t", close: async () => lock.release() };
-    };
-    const w: RunningWorkerd = await runWorkerd({ wolvesDir: f.wolves, port: 0, command: FAKE_COMMAND, hub: false, startWorkServer, log: (l) => lines.push(l) });
+    const w: RunningWorkerd = await runWorkerd({ wolvesDir: f.wolves, port: 0, command: FAKE_COMMAND, hub: false, log: (l) => lines.push(l) });
     cleanup.push(() => w.close());
-    expect(started).toHaveLength(1);
-    expect(JSON.parse(readFileSync(sandboxPaths(f.sandbox).workServerFile, "utf8")).url).toBe("http://127.0.0.1:45001");
+    const runFile = JSON.parse(readFileSync(sandboxPaths(f.sandbox).workServerFile, "utf8")) as { url: string };
+    expect((await fetch(`${runFile.url}/healthz`)).ok).toBe(true); // the real hubd work-server child, published on the snapshot root
     expect(lines.some((l) => l.includes("the only ledger writer"))).toBe(true);
 
     const lines2: string[] = [];
-    const w2 = await runWorkerd({ wolvesDir: f.wolves, port: 0, command: FAKE_COMMAND, hub: false, startWorkServer, only: ["a"], log: (l) => lines2.push(l) });
+    const w2 = await runWorkerd({ wolvesDir: f.wolves, port: 0, command: FAKE_COMMAND, hub: false, only: ["a"], log: (l) => lines2.push(l) });
     cleanup.push(() => w2.close());
-    expect(started).toHaveLength(1); // no second writer
-    expect(lines2.some((l) => /no shared work server: .*already has a writer/.test(l))).toBe(true);
+    expect(lines2.some((l) => /no shared work server: .*already has a running work server/.test(l))).toBe(true); // no second writer
 
     await w.close();
     expect(existsSync(sandboxPaths(f.sandbox).workServerLock)).toBe(false);

@@ -6,7 +6,7 @@
  * flags that mutate the source (`--delete*`, `--remove-source-files`, `--*-from`-style tricks). Writes made to the served hub
  * stay in the local copy and are never sent back. The transport (`PullRunner`) is injectable so tests never touch a network.
  */
-import { createHash } from "node:crypto";
+import { sha256 } from "./ports/archive.js";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -213,7 +213,7 @@ export async function takeSnapshot(opts: SnapshotOptions): Promise<SnapshotManif
     if (r.code !== 0) throw new Error(`rsync pull of ${src} from ${h.name} failed (exit ${r.code}): ${r.stderr.trim().split("\n").slice(-2).join(" | ")}`);
   }
   manifest.fileCount = 1 + countFiles(kbDest);
-  manifest.ledgerSha256 = createHash("sha256").update(readFileSync(ledgerDest)).digest("hex");
+  manifest.ledgerSha256 = sha256(readFileSync(ledgerDest));
   manifest.ledgerBytes = statSync(ledgerDest).size;
   manifest.complete = true;
   writeManifest();

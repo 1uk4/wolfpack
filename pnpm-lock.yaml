@@ -756,6 +756,9 @@ importers:
       '@types/node':
         specifier: ^22.0.0
         version: 22.20.5
+      '@wolfpack/kb-read':
+        specifier: '*'
+        version: link:../kb-read
       typescript:
         specifier: ^5.7.0
         version: 5.9.3

@@ -47,9 +47,10 @@ import { createRouter, type RouteArgs } from "./server/router.js";
 import type { HubCtx } from "./server/context.js";
 import { createAuthLimits } from "./server/auth-limits.js";
 import { createAuthRoutes } from "./server/routes/auth.js";
+import { createHubPackRoutes } from "./server/routes/pack.js";
 import { createGates } from "./server/gates.js";
 import { LEGACY_REFUSED, TOKEN_ACTOR, TOKEN_INFO, assertedActor, readActor, writeActor } from "./server/actor.js";
-import { USAGE_BODY_LIMIT, V1_BY_KEY, WORK_BODY_LIMIT, checkV1Body, parseBody, readJson, send, sendResult, sendWork } from "./server/http.js";
+import { USAGE_BODY_LIMIT, V1_BY_KEY, WORK_BODY_LIMIT, checkV1Body, parseBody, readJson, send, sendWork } from "./server/http.js";
 import { createKbActivity, type KbActivity } from "./kb-activity.js";
 import { DEFAULT_SOCKET_MODE, listenOnSocket, removeSocket, type SocketIdentity } from "./socket.js";
 import { contributionsRoot, hubRoots } from "./layout.js";
@@ -119,7 +120,7 @@ import { buildGraph } from "@wolfpack/protocol/graph";
 import { createGraphCache, graphKbEntries, loadGraphWorkItems, DEFAULT_GRAPH_MAX_ENTRIES, type GraphRouteSettings } from "./graph-snapshot.js";
 import { UnknownDomainError, buildKbGraph, type KbWorkSource, listDomainDirs, readKbEntry } from "@wolfpack/kb/graph";
 import { createRegistry, handOffWolfWork, type RegistrySeed } from "./registry.js";
-import { createPackRoutes, noLocal, type PackReply } from "./pack-routes.js";
+import { createPackRoutes } from "./pack-routes.js";
 import { createLiveState } from "./live-state.js";
 import { createLinkContributions, type LinkContributions } from "./link-contributions.js";
 import { createLink, type Link, type LinkTimers } from "./link.js";
@@ -127,9 +128,8 @@ import { createApprovalStore } from "./work-approvals.js";
 import { OWNER_ASSIGNEE, roleCan, DEFAULT_WORKSPACE_SHAPE, type ApprovalRequest } from "@wolfpack/protocol";
 import { readWorkspaceShape, recordLimitsOf, shapeOfSync, storedAdapterKindSync } from "./workspace-shapes.js";
 import { ActivityHistoryQuerySchema, CreateApprovalRequestBodySchema, DecideRequestsBodySchema, DirectGraduateBodySchema, EventsQuerySchema, UsageQuerySchema, UsageStatsQuerySchema, UsageSummaryBodySchema, type EventScope } from "@wolfpack/protocol";
-import { CommandRequestSchema, THREAD_COLOR_KEYS, ConsolePresenceBodySchema, ConsolePresenceIdSchema, INVENTORY_MAX_ENTRIES, LINK_PATH, PRESENCE_CONSOLE_BODY_MAX_BYTES, MachineKeyAckBodySchema, PackWolfSchema, wolfForRoute } from "@wolfpack/protocol";
+import { THREAD_COLOR_KEYS, INVENTORY_MAX_ENTRIES, LINK_PATH, wolfForRoute } from "@wolfpack/protocol";
 import { createPresence, type Presence } from "./presence.js";
-import { gradePackHealth } from "./pack-health.js";
 import { modelCatalog, modelQueryAllowed } from "./model-catalog.js";
 import { createNeedsYou } from "./needs-you.js";
 import { buildUpdatesView } from "./update-view.js";
@@ -335,9 +335,6 @@ const ASK_WRITE_BODIES: Record<string, { safeParse(v: unknown): { success: true;
   putCardNote: findV1Route("PUT", "/v1/threads/:id/cards/:callId/note")!.body!,
   bindCardText: findV1Route("POST", "/v1/threads/:id/cards/:callId/questions/:qid/text")!.body!,
 };
-
-/** An instance row of a host that is not online is `stale` once it was last reported this long ago. */
-const INSTANCE_STALE_MS = 10 * 60_000;
 
 export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   if (opts.socketPath !== undefined && (opts.port !== undefined || opts.host !== undefined)) throw new Error("socketPath cannot be combined with port/host");
@@ -1045,19 +1042,17 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       workRevision++; bus.graphChanged(["work-item"]); // a decision changes the graph: bust the cache, tell consoles
       if (done.kind === "graduate" && done.status === "approved") announceGraduated(done.workId, (done.preview?.contributions ?? []).map((c) => c.id), doneDomain);
     }
-    /** A pack reply: the body plus `ETag`; a GET with a matching `If-None-Match` is 304. */
-    function sendPack(req: IncomingMessage, res: ServerResponse, r: PackReply): void {
-      res.setHeader("ETag", `"${r.etag}"`);
-      const none = req.headers["if-none-match"];
-      if (req.method === "GET" && typeof none === "string" && none.split(",").some((t) => t.trim().replace(/^W\//, "").replace(/^"|"$/g, "") === r.etag)) {
-        res.writeHead(304);
-        return void res.end();
-      }
-      return send(res, r.status, r.body);
-    }
-    const ctx: HubCtx = { dataDir: opts.dataDir, tokens, gates, authLimits, consoleUrl, readBody, now: () => (opts.now ?? Date.now)() };
+    const ctx: HubCtx = {
+      dataDir: opts.dataDir, tokens, gates, authLimits, consoleUrl, readBody, now: () => (opts.now ?? Date.now)(),
+      packRoutes, fireRevoked, readableDomains, presenceStore, machineKeys, bus, bodyTimeoutMs: opts.bodyTimeoutMs,
+      get health() { return health; },
+      get registry() { return registry; },
+      get link() { return link; },
+      get commandHub() { return commandHub; },
+    };
     const router = createRouter<HubCtx>();
     router.register(createAuthRoutes());
+    router.register(createHubPackRoutes());
     router.fallback(legacySwitch);
 
     async function dispatch(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -1110,71 +1105,6 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     async function legacySwitch(_ctx: HubCtx, { req, res, url, params, identity, tokenId, m }: RouteArgs): Promise<void> {
       const hdr = (n: string) => { const x = req.headers[n.toLowerCase()]; return typeof x === "string" ? x.trim() : undefined; };
       switch (m.name) {
-        case "hubGetPack": {
-          return sendPack(req, res, await packRoutes.get());
-        }
-        case "hubPutPack":
-        case "hubPatchPack": {
-          packWriter(req, identity);
-          const body = (await readBody(req)) as Record<string, unknown> | null;
-          const ifMatch = ifMatchOf(req.headers["if-match"]);
-          if (m.name === "hubPutPack") return sendPack(req, res, await packRoutes.put(body?.pack, ifMatch));
-          return sendPack(req, res, await packRoutes.patch(body?.patch, ifMatch));
-        }
-        case "hubListMachines": {
-          return sendPack(req, res, await packRoutes.listMachines());
-        }
-        case "hubGetMachine": {
-          return sendPack(req, res, await packRoutes.getMachine(params.id!));
-        }
-        case "hubCreateMachine": {
-          packWriter(req, identity);
-          const machineBody = await readBody(req);
-          checkV1Body("POST", "/v1/machines", machineBody);
-          return sendPack(req, res, await packRoutes.createMachine(machineBody, ifMatchOf(req.headers["if-match"])));
-        }
-        case "hubDeleteMachine": {
-          packWriter(req, identity);
-          const deleted = await packRoutes.deleteMachine(params.id!, ifMatchOf(req.headers["if-match"]));
-          // A deleted machine stays deleted: its legacy (scope-less) host tokens are not covered by the scope sweep in registry.onChange and
-          // would otherwise hello it back into the pack. Scope-less tokens of a machine never created stay accepted; only a delete revokes them.
-          const gone = tokens.revokeWhere((t) => t.kind === "worker" && t.hostId === params.id);
-          for (const tid of gone) fireRevoked(tid);
-          return sendPack(req, res, deleted);
-        }
-        case "hubPatchMachine": {
-          packWriter(req, identity);
-          return sendPack(req, res, await packRoutes.patchMachine(params.id!, await readBody(req), ifMatchOf(req.headers["if-match"])));
-        }
-        case "hubGetWolf": {
-          return sendPack(req, res, await packRoutes.getWolf(params.name!));
-        }
-        case "hubCreateWolf": {
-          packWriter(req, identity);
-          return sendPack(req, res, await packRoutes.createWolf(await readBody(req), ifMatchOf(req.headers["if-match"])));
-        }
-        case "hubPatchWolf": {
-          packWriter(req, identity);
-          const patch = await readBody(req);
-          // The body is judged before the If-Match precondition (docs/architecture/contract.md). The v1 body is a merge patch (null removes a key), so only its keys are checked here: an unknown one is 400.
-          if (patch && typeof patch === "object" && !Array.isArray(patch)) {
-            noLocal(patch as Record<string, unknown>); // keeps the older, clearer refusal for a machine-local field
-            const unknown = Object.keys(patch).filter((k) => !Object.hasOwn(PackWolfSchema.shape, k) && k !== "name");
-            if (unknown.length) throw new HubError("invalid_request", `unknown wolf field: ${unknown.map((k) => JSON.stringify(k.slice(0, 40))).join(", ")}`);
-          }
-          return sendPack(req, res, await packRoutes.patchWolf(params.name!, patch, ifMatchOf(req.headers["if-match"])));
-        }
-        case "hubDeleteWolf": {
-          packWriter(req, identity);
-          return sendPack(req, res, await packRoutes.deleteWolf(params.name!, ifMatchOf(req.headers["if-match"])));
-        }
-        case "hubRetireWolf": {
-          const by = packWriter(req, identity).id;
-          // An empty body (no Content-Length, 0, or an empty chunked body) reads as {}: readBody does that for any empty text.
-          const retireBody = await readBody(req);
-          checkV1Body("POST", "/v1/wolves/:name/retire", retireBody);
-          return sendPack(req, res, await packRoutes.retireWolf(params.name!, retireBody, ifMatchOf(req.headers["if-match"]), by));
-        }
         case "listWolves": {
           // The pack's wolf list from the registry: online when the owning host's link is online (asleep/offline hosts show offline; the relay names the state).
           // A worker token sees only its own host's wolves (it must not enumerate other hosts).
@@ -1585,31 +1515,6 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           bus.emitV1("workspace.instructions-changed", { workspace: params.id!, name: doc.name, revision: doc.revision, deleted: doc.deleted }, writerActor.getStore()?.actor ?? { kind: "system", id: "hub" }, params.id!);
           return send(res, 200, { revision: doc.revision });
         }
-        case "hubPresence": {
-          // Scope is checked once in dispatch (scope-policy ROUTE_SCOPES): presence is pack-wide for every paired scope.
-          const snap = presenceStore.snapshot(health!.self());
-          // A worker token may not learn which work item a thread is bound to unless the item's workspace is one its host subscribes to (the id names its domain).
-          const readable = identity ? readableDomains(identity) : undefined;
-          if (!readable) return send(res, 200, snap);
-          const visible = (task: string): boolean => [...readable].some((d) => task.startsWith(`work-${d}-`));
-          return send(res, 200, { ...snap, wolves: snap.wolves.map((w) => ({ ...w, threads: w.threads.map(({ task, ...t }) => (task && visible(task) ? { ...t, task } : t)) })) });
-        }
-        case "registryListInstances": {
-          // Rows carry absolute checkout paths. A non-public route always has an identity (no token is 401 before this point), so `identity`
-          // is never undefined here; if that ever changed, the answer must be empty, never everything. Owner, device and console tokens see all;
-          // a wolf or machine token only the rows whose KB `domain` it may read (the workspace name is chosen by the host, so it proves nothing).
-          const readable = identity ? readableDomains(identity) : new Set<string>();
-          const now = Date.now();
-          return send(res, 200, {
-            instances: registry
-              .instances()
-              .filter((i) => !readable || (i.domain !== undefined && readable.has(i.domain)))
-              .map((i) => {
-                const presence = link.presence(i.host);
-                return { ...i, presence, ...(presence !== "online" && now - Date.parse(i.seenAt) > INSTANCE_STALE_MS ? { stale: true } : {}) };
-              }),
-          });
-        }
         case "hubModels": {
           const q = parseBody(ModelCatalogQuerySchema, Object.fromEntries(url.searchParams));
           const machines = presenceStore.snapshot(health!.self()).machines;
@@ -1629,10 +1534,6 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const readable = identity ? readableDomains(identity) : undefined;
           const caller = all ? { all: true } : { all: false, wolf: (n: string) => (identity!.scope.kind === "wolf" ? identity!.scope.wolf === n : (registry.list("wolves") as { name: string; host?: string }[]).some((w) => w.name === n && w.host === identity!.hostId)), domain: (d: string) => readable?.has(d) === true };
           return send(res, 200, await needsYou.read(caller, q));
-        }
-        case "hubPackHealth": {
-          // Cheap and async-free: grades the in-memory presence snapshot; no probe, no disk (hubd runs on one CPU under a watchdog).
-          return send(res, 200, gradePackHealth(presenceStore.snapshot(health!.self()), opts.now ? opts.now() : Date.now()));
         }
         case "hubUpdates": {
           // Async and cached: the manifest fetch has a timeout and a TTL, and the presence snapshot is in memory. A failed fetch only sets manifestError.
@@ -1682,17 +1583,6 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           deviceCaller(identity);
           return send(res, 200, await stt.mint());
         }
-        case "hubMachineKeys": {
-          deviceCaller(identity);
-          return send(res, 200, { keys: machineKeys.all() });
-        }
-        case "hubMachineKeysOf": {
-          deviceCaller(identity);
-          const k = machineKeys.get(params.id!);
-          if (!k) throw new HubError("not_found", `no key for machine ${params.id!.slice(0, 64)}`);
-          // The hub only knows the machine's hello public key, so the one named slot is the fixed "pubkey" (the key to seal to); real key slots (anthropic, deepgram, ...) are the machine's own and come through key.* commands.
-          return send(res, 200, { keys: [{ name: "pubkey", set: true }], machineKey: { publicKey: k.pubkey, fingerprint: k.fingerprint, changed: k.changed } });
-        }
         case "hubKbDomains": {
           deviceCaller(identity);
           const readable = readableDomains(identity!); // a worker sees only its host's domains; undefined = every domain
@@ -1711,36 +1601,6 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const readable = readableDomains(identity!);
           if ((readable && !readable.has(params.domain!)) || !listDomainDirs(roots.kbBase).includes(params.domain!)) throw new HubError("not_found", "no such domain");
           return send(res, 200, await kbUsageReport(roots, kbUsageRef, params.domain!));
-        }
-        case "hubMachineKeyAck": {
-          const caller = ownerCaller(identity);
-          const body = parseBody(MachineKeyAckBodySchema, await readJson(req, { maxBytes: 1024, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
-          const acked = machineKeys.ack(params.id!, body.fingerprint);
-          if (acked === "unknown") throw new HubError("not_found", "no key recorded for this machine");
-          if (acked === "mismatch") throw new HubError("conflict", "that is not this machine's current key fingerprint; reload and check it again");
-          // Audit trail: host, fingerprint and token id only, never key material.
-          console.error(`hubd: machine key accepted host=${params.id} fingerprint=${body.fingerprint} token=${caller.tokenId}`);
-          return send(res, 200, { ok: true });
-        }
-        case "hubMachineCommand": {
-          // Console/browser tokens only; the token was verified against tokens.json on this request (a revoked device is 401 above). Body (sealed key bytes) is never logged or stored.
-          ownerCaller(identity); // sealed key.set and restarts: an owner device, like key ack
-          const body = parseBody(CommandRequestSchema, await readJson(req, { maxBytes: 128 * 1024, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
-          const out = await commandHub.run(params.id!, body);
-          // The machine started an update: tell consoles to re-read (workerd has no event channel of its own; the hub knows when the answer comes back).
-          if (out.status === 200 && (out.body as { ok?: boolean }).ok === true && (body.kind === "update.run" || body.kind === "update.apply")) bus.emitV1("update.state-changed", { state: "started" }, { kind: "system", id: "hub" });
-          return sendResult(res, out.status, out.body);
-        }
-        case "hubPutConsolePresence": {
-          // A heartbeat, not a ledger event: no actor, no ledger. Console/browser tokens only; the row is bound to the token.
-          const caller = deviceCaller(identity);
-          const consoleId = parseBody(ConsolePresenceIdSchema, params.id);
-          const body = parseBody(ConsolePresenceBodySchema, await readJson(req, { maxBytes: PRESENCE_CONSOLE_BODY_MAX_BYTES, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
-          const r = presenceStore.setConsole(caller.tokenId, consoleId, body);
-          if (r === "invalid") throw new HubError("invalid_request", "machine is not a valid machine name");
-          if (r === "forbidden") throw new HubError("forbidden", "this console entry belongs to another token");
-          if (r === "full") throw new HubError("busy", "too many console entries");
-          return send(res, 200, { ok: true });
         }
         case "hubSettings": {
           deviceCaller(identity); // console / browser tokens only

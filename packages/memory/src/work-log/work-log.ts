@@ -43,7 +43,7 @@ export interface AppendWorkLogOptions {
 export { LOG_FULL };
 
 const RECENT = 8;
-const Schema = z.object({ lines: z.array(z.unknown()) }).passthrough();
+const Schema = z.object({ lines: z.array(z.unknown()) }).loose();
 
 const isInfra = (err: unknown) => err instanceof LlmInfraError || (err instanceof Error && err.cause instanceof LlmInfraError);
 

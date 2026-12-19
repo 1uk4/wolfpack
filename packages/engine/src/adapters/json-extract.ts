@@ -6,7 +6,7 @@
  * part: pulling a JSON value out of a (possibly fenced / chatty) response, and
  * describing a Zod schema so the model knows what shape to produce.
  */
-import type { z } from "zod";
+import { z } from "zod";
 
 /**
  * Extract JSON from LLM response text. Handles:
@@ -107,20 +107,13 @@ function scanBalancedJson(s: string): unknown | undefined {
  * This tells the model what shape of JSON to produce.
  */
 export function describeSchema(schema: z.ZodType<unknown>): string {
-  try {
-    // Use Zod's internal shape description if available
-    const desc = (schema as any)._def;
-    if (desc?.typeName === "ZodObject" && desc.shape) {
-      return JSON.stringify(describeShape(desc.shape()), null, 2);
-    }
-  } catch {
-    // Fallback
+  if (schema instanceof z.ZodObject) {
+    return JSON.stringify(describeShape(schema.def.shape as Record<string, z.ZodType>), null, 2);
   }
-
   return "(structured JSON object — see system prompt for field details)";
 }
 
-function describeShape(shape: Record<string, any>): Record<string, string> {
+function describeShape(shape: Record<string, z.ZodType>): Record<string, string> {
   const result: Record<string, string> = {};
   for (const [key, value] of Object.entries(shape)) {
     result[key] = describeZodType(value);
@@ -128,31 +121,32 @@ function describeShape(shape: Record<string, any>): Record<string, string> {
   return result;
 }
 
-function describeZodType(zodType: any): string {
-  const def = zodType?._def;
+function describeZodType(zodType: z.ZodType): string {
+  const def = (zodType as { def?: Record<string, any> } | undefined)?.def;
   if (!def) return "unknown";
+  const description = zodType.description;
 
-  switch (def.typeName) {
-    case "ZodString":
-      return def.description ?? "string";
-    case "ZodNumber":
-      return def.description ?? "number";
-    case "ZodBoolean":
-      return def.description ?? "boolean";
-    case "ZodEnum":
-      return `enum: ${JSON.stringify(def.values)}`;
-    case "ZodArray":
-      return `array of ${describeZodType(def.type)}`;
-    case "ZodOptional":
+  switch (def.type) {
+    case "string":
+      return description ?? "string";
+    case "number":
+      return description ?? "number";
+    case "boolean":
+      return description ?? "boolean";
+    case "enum":
+      return `enum: ${JSON.stringify(Object.values(def.entries))}`;
+    case "array":
+      return `array of ${describeZodType(def.element)}`;
+    case "optional":
       return `(optional) ${describeZodType(def.innerType)}`;
-    case "ZodNullable":
+    case "nullable":
       return `(nullable) ${describeZodType(def.innerType)}`;
-    case "ZodDefault":
-      return `${describeZodType(def.innerType)} (default: ${JSON.stringify(def.defaultValue())})`;
-    case "ZodObject":
-      return JSON.stringify(describeShape(def.shape()));
+    case "default":
+      return `${describeZodType(def.innerType)} (default: ${JSON.stringify(def.defaultValue)})`;
+    case "object":
+      return JSON.stringify(describeShape(def.shape));
     default:
-      return def.description ?? def.typeName ?? "unknown";
+      return description ?? def.type ?? "unknown";
   }
 }
 

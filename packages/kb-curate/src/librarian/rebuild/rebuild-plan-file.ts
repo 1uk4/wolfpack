@@ -108,7 +108,7 @@ const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const FlagsSchema = z.object({
   from: z.enum(["current", "scratch"]), applyCrossMoves: z.boolean(), approvedCrossMoves: z.array(z.string()), allowCollapse: z.boolean(), allowKmeansFallback: z.boolean(),
 });
-const MoveSchema = z.object({}).passthrough();
+const MoveSchema = z.object({}).loose();
 const PlanSchema = z.object({
   version: z.literal(PLAN_FILE_VERSION),
   domain: z.string().regex(ID),
@@ -116,7 +116,7 @@ const PlanSchema = z.object({
   promptVersion: z.string(),
   codeVersion: z.string(),
   flags: FlagsSchema,
-  tree: z.array(z.object({ id: z.string().min(1), parent: z.string().nullable().optional(), title: z.string() }).passthrough()).min(1),
+  tree: z.array(z.object({ id: z.string().min(1), parent: z.string().nullable().optional(), title: z.string() }).loose()).min(1),
   assignment: z.array(z.tuple([z.string(), z.string()])),
   grouped: z.array(z.tuple([z.string(), z.string()])),
   moves: z.array(MoveSchema),

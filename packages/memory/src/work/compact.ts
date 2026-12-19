@@ -171,7 +171,7 @@ async function compactOnce(opts: {
     const target = Math.floor(cap * 0.5);
     let next: Line[] | null = null;
     try {
-      const raw = await engine.call("workCompact", z.object({ lines: z.array(z.unknown()) }).passthrough(), {
+      const raw = await engine.call("workCompact", z.object({ lines: z.array(z.unknown()) }).loose(), {
         system: WORK_COMPACT_SYSTEM,
         prompt: buildWorkCompactPrompt({ lines: lines.map((l) => ({ kind: modelKind(l), text: l.text })), targetChars: target }),
       });

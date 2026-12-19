@@ -1,57 +1,57 @@
 /**
- * A readable JSON-Schema-like rendering of a zod 3 schema (the engine and memory packages use zod 3; zod-to-json-schema is not a
- * dependency of this package). Read-only display of the "locked output contract" of a pipeline prompt: not used to validate anything.
+ * A readable JSON-Schema-like rendering of a zod 4 schema (zod-to-json-schema is not a dependency of this package). Read-only
+ * display of the "locked output contract" of a pipeline prompt: not used to validate anything.
  */
-type Def = { typeName?: string; [k: string]: unknown };
-type ZodLike = { _def: Def; description?: string };
+type Def = { type?: string; [k: string]: any };
+type ZodLike = { def: Def; description?: string; minLength?: number | null; maxLength?: number | null; minValue?: number | null; maxValue?: number | null; isInt?: boolean };
+
+const SAFE = Number.MAX_SAFE_INTEGER;
+/** zod 4 gives `.int()` safe-integer bounds; they are not a limit the author wrote. */
+const bound = (n: number | null | undefined): number | undefined => (n === null || n === undefined || !Number.isFinite(n) || Math.abs(n) === SAFE ? undefined : n);
+const set = (o: Record<string, unknown>, k: string, v: unknown) => {
+  if (v !== undefined) o[k] = v;
+};
 
 export function zodContract(schema: unknown): unknown {
   const z = schema as ZodLike;
-  const d = z._def;
+  const d = z.def;
   const withDoc = (o: Record<string, unknown>) => (z.description ? { ...o, description: z.description } : o);
-  switch (d.typeName) {
-    case "ZodString": {
+  switch (d.type) {
+    case "string": {
       const out: Record<string, unknown> = { type: "string" };
-      for (const c of (d.checks as { kind: string; value?: number }[] | undefined) ?? []) {
-        if (c.kind === "min") out.minLength = c.value;
-        if (c.kind === "max") out.maxLength = c.value;
-      }
+      set(out, "minLength", z.minLength ?? undefined);
+      set(out, "maxLength", z.maxLength ?? undefined);
       return withDoc(out);
     }
-    case "ZodNumber": {
-      const out: Record<string, unknown> = { type: "number" };
-      for (const c of (d.checks as { kind: string; value?: number }[] | undefined) ?? []) {
-        if (c.kind === "int") out.type = "integer";
-        if (c.kind === "min") out.minimum = c.value;
-        if (c.kind === "max") out.maximum = c.value;
-      }
+    case "number": {
+      const out: Record<string, unknown> = { type: z.isInt ? "integer" : "number" };
+      set(out, "minimum", bound(z.minValue));
+      set(out, "maximum", bound(z.maxValue));
       return withDoc(out);
     }
-    case "ZodBoolean":
+    case "boolean":
       return withDoc({ type: "boolean" });
-    case "ZodLiteral":
-      return withDoc({ const: d.value });
-    case "ZodEnum":
-      return withDoc({ enum: d.values });
-    case "ZodNativeEnum":
-      return withDoc({ enum: Object.values(d.values as object) });
-    case "ZodArray":
-      return withDoc({ type: "array", items: zodContract(d.type) });
-    case "ZodRecord":
+    case "literal":
+      return withDoc({ const: (d.values as unknown[])[0] });
+    case "enum":
+      return withDoc({ enum: Object.values(d.entries as object) });
+    case "array":
+      return withDoc({ type: "array", items: zodContract(d.element) });
+    case "record":
       return withDoc({ type: "object", additionalProperties: zodContract(d.valueType) });
-    case "ZodOptional":
-    case "ZodDefault":
-    case "ZodCatch":
+    case "optional":
+    case "default":
+    case "prefault":
+    case "catch":
       return zodContract(d.innerType);
-    case "ZodNullable":
+    case "nullable":
       return { anyOf: [zodContract(d.innerType), { type: "null" }] };
-    case "ZodEffects":
-      return zodContract(d.schema);
-    case "ZodUnion":
-    case "ZodDiscriminatedUnion":
-      return { anyOf: (Array.isArray(d.options) ? d.options : [...(d.options as Map<unknown, unknown>).values()]).map(zodContract) };
-    case "ZodObject": {
-      const shape = (typeof d.shape === "function" ? (d.shape as () => Record<string, ZodLike>)() : d.shape) as Record<string, ZodLike>;
+    case "pipe":
+      return zodContract(pipeInner(d));
+    case "union":
+      return { anyOf: (d.options as unknown[]).map(zodContract) };
+    case "object": {
+      const shape = d.shape as Record<string, ZodLike>;
       const properties: Record<string, unknown> = {};
       const required: string[] = [];
       for (const [k, v] of Object.entries(shape)) {
@@ -65,10 +65,16 @@ export function zodContract(schema: unknown): unknown {
   }
 }
 
+/** A pipe is a transform or preprocess around a schema: the contract is the schema side. */
+function pipeInner(d: Def): ZodLike {
+  return (d.in as ZodLike).def.type === "transform" ? (d.out as ZodLike) : (d.in as ZodLike);
+}
+
 function isOptional(z: ZodLike): boolean {
-  const t = z._def.typeName;
-  if (t === "ZodOptional" || t === "ZodDefault") return true;
-  if (t === "ZodNullable" || t === "ZodEffects") return isOptional((z._def.innerType ?? z._def.schema) as ZodLike);
+  const t = z.def.type;
+  if (t === "optional" || t === "default" || t === "prefault") return true;
+  if (t === "nullable") return isOptional(z.def.innerType as ZodLike);
+  if (t === "pipe") return isOptional(pipeInner(z.def));
   return false;
 }
 

@@ -1,5 +1,5 @@
 /**
- * The librarian's sweep host: the runner lives in @wolfpack/kb-curate; this shim feeds it the wolf's
+ * The librarian's sweep host: the runner lives in @wolfpack/kb-curate; this adapter feeds it the wolf's
  * MemoryEvent bus (looked up on each emit, so a bus disposed and recreated is still reached).
  */
 import { startLibrarianSweep as startSweep, type LibrarianSweepOptions as CurateOptions } from "@wolfpack/kb-curate/sweep-runner/sweep-host";

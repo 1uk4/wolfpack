@@ -28,7 +28,7 @@
  * not those lingering processes (lowering idleTtlMs would be provider-wide, home included).
  *
  */
-import { isCompleteStage } from "@wolfpack/kb/client";
+import { isCompleteStage } from "@wolfpack/kb-core";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, parse, relative, resolve } from "node:path";

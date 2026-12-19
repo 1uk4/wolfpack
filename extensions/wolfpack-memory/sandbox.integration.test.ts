@@ -13,7 +13,7 @@ import { acquireWorkWriterLock, takeSnapshot } from "@wolfpack/engine";
 import { startSandboxHub } from "../../packages/harness/src/sandbox-hub.js";
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import { fauxAssistantMessage } from "../../packages/harness/src/wolfd/testing/scripted-model.js";
-import { getSweepManager } from "../../packages/harness/src/sweep-worker.js";
+import { getSweepManager } from "@wolfpack/kb-curate/sweep-runner/sweep-worker";
 import { startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/testing/test-wolf.js";
 import createMemoryExtension, { type MemoryConfig } from "./unified.js";
 import createTasksExtension from "./unified-tasks.js";

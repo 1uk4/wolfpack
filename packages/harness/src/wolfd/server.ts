@@ -66,8 +66,8 @@ import { createPromotedLedger, type PromotedLedger } from "./graduation-promoted
 import { disposeMemoryEvents, memoryEventsFor, type MemoryEventBus } from "../memory/events.js";
 import { memoryActivityListener, startMemoryObserveBeat } from "./activity-memory.js";
 import { getPoolStats } from "@wolfpack/memory/consolidation";
-import type { KbRoots } from "@wolfpack/kb/shared";
-import { UnknownDomainError, buildKbGraph, listDomainDirs, readKbEntry } from "@wolfpack/kb/graph";
+import type { KbRoots } from "@wolfpack/kb-store/shared";
+import { UnknownDomainError, buildKbGraph, listDomainDirs, readKbEntry } from "@wolfpack/kb-read/graph";
 import { readDenTopics, recordOwnerMessage } from "@wolfpack/memory";
 import { startPendingRetry } from "./pending-retry.js";
 import { readPool } from "@wolfpack/memory/consolidation";

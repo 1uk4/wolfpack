@@ -2,7 +2,7 @@
 
 Prepared, NOT yet run. Run only after owner confirmation. Never print `/etc/wolfpack/hubd.env` or tokens.
 
-The standalone `hubd.mjs` bundle on the host still takes `hubd serve|pair|tokens|export|import|kb-backfill|kb-retire|rebuild`, and the commands below use it. The `wolfpack` CLI equivalents are `wolfpack hub serve|export|import|kb-backfill|kb-retire|rebuild` and `wolfpack device pair|ls|revoke|owner` (docs/architecture/cli.md).
+The standalone `hubd.mjs` bundle on the host still takes `hubd serve|pair|tokens|export|import|kb-retire|rebuild`, and the commands below use it. The `wolfpack` CLI equivalents are `wolfpack hub serve|export|import|kb-retire|rebuild` and `wolfpack device pair|ls|revoke|owner` (docs/architecture/cli.md).
 
 ## Target state
 | | |
@@ -208,76 +208,6 @@ systemctl start hubd
 - **Work write idempotency is not exported.** `hubd export` skips `link/`, so `link/work-idempotency.jsonl` (the first answer per `Idempotency-Key`, kept 7 days, `work-idempotency.ts`) is lost on export/import or a move to a new data dir. A wolf whose outbox (`<den>/factory/work-outbox`) still holds a write that already landed before the move would then apply it a second time. Before exporting or migrating, check every wolf's outbox is empty (hub reachable, no `*.json` left in it). The tar backup above keeps `link/`, so a restore from it keeps the keys.
 - Setup sets no ACLs and touches no wolf dirs, so there is nothing outside `/var/lib/hubd`, `/opt/wolfpack-hubd` and `/etc/wolfpack` to undo.
 
-## 7. Merge the legacy work store into hubd (`hubd work-import`, ticket work-wolfpack-MMeb8jJ)
-Until the old wolves are repointed to the hub, work is written in two places: hubd's store (`/var/lib/hubd/ledger/work-events.jsonl` + the work dirs behind the `kb/base/domains` symlink) and the legacy store (`/var/lib/workerd-kb/domains/<d>/work/*.md` + `/var/wolfpack/kb/work/ledger/work-events.jsonl`, written by the legacy wolfpack-agent, retired 2026-11-06; the store is archived at `/root/archive-work-20261106`, so no new legacy writes). `work-import` merges legacy into hubd; the legacy paths are only read. What it does:
-- **Ledger:** legacy migration duplicates are collapsed first (exact copies; the same note text on the same item, first one kept; an event equal to the previous one of the item ignoring `at`; a `staged` to the stage the item already has; a stage change is never dropped; an item whose folded state would change is kept whole). The result is diffed against hubd's ledger (sha256 of the canonical event, as a multiset) and the missing events are merged in: each source keeps its own order, the heads are compared by `at`, hubd's 5+ events are never touched or reordered. Events with a non-date `at` are skipped and counted (they would make the fold throw).
-- **Files:** legacy-only `.md` are copied; for items in both, the file with the newer effective `updated` wins (tie: the one matching the merged ledger's stage, else hubd's is kept and listed as a conflict); hubd-only files are never deleted.
-- **Seed:** a file whose id the merged ledger never mentions gets synthetic events (`by: hubd-work-import-seed`) so hubd's ledger-only write path knows it. On the 2026-11-03 data this is 0 items (the legacy ledger already covers all 459 hubd-only files), the step is a safety net. A file whose id is in the ledger (even deleted) is never seeded.
-- It takes the work-writer lock (even for `--dry-run`), so it **refuses while hubd runs**. Run it as the `hubd` user so new files get the right owner. Unreadable files abort the run; malformed ones are skipped and counted. A dry run writes exactly one file, the list of dropped duplicates (`/var/lib/hubd/backups/work-import-dryrun-<stamp>-dropped.tsv`); a real run puts it in its backup dir (`dropped-duplicates.tsv`).
-All commands on my-hub as root:
-```
-N="runuser -u hubd -- /usr/bin/node /opt/wolfpack-hubd/current/hubd.mjs"
-LEG_L=/var/wolfpack/kb/work/ledger/work-events.jsonl; LEG_D=/var/lib/workerd-kb/domains
-ARGS="--from-domains $LEG_D --from-ledger $LEG_L --data-dir /var/lib/hubd --domains personal,wolfpack"
-
-# 0. read-access pre-checks AS hubd (a permission problem aborts the import anyway; find it first)
-runuser -u hubd -- test -r $LEG_L && echo ledger readable
-runuser -u hubd -- ls $LEG_D/wolfpack/work $LEG_D/personal/work >/dev/null && echo work dirs readable
-
-# 1. stop hubd
-systemctl stop hubd
-
-# 2. back up. The tar of /var/lib/hubd holds only the kb/base/domains SYMLINK, so also copy the real work dirs and the ledger
-B=/root/hubd-pre-work-import-$(date +%Y%m%d-%H%M%S); mkdir -p "$B"
-( umask 077; tar --one-file-system -C /var/lib -cpf "$B/hubd-state.tar" hubd )
-for d in personal wolfpack; do mkdir -p "$B/work/$d"; cp -a /var/lib/hubd/kb/base/domains/$d/work/. "$B/work/$d/"; done   # cp follows the symlink
-ls "$B/work/wolfpack" | wc -l                                                          # expect ~484 (before import)
-# (the import also makes its own copy under /var/lib/hubd/backups/work-import-<stamp>/ before writing)
-
-# 3. dry run: writes nothing but the dropped-duplicates list
-$N work-import $ARGS --dry-run
-# expected on the 2026-11-03 data:
-#   legacy events in scope: 3926; after collapsing migration duplicates: 3824 (dropped: exact 58, note 43, adjacent 0, noop-stage 1)
-#   dedupe check ...: 0 difference(s)
-#   events to append: 3824      0 events out of scope      files to add: 46      files to update: 22      conflicts ...: 1
-#   seed: 0 events for 0 file-only items      malformed ledger lines: 0      skipped files: 0      items bound ... : 0
-# (numbers move a little if the legacy wolves wrote since; skipped files must be 0, a non-zero value names the file)
-
-# 4. import. The consistency check compares the ledger-only fold (what hubd writes see) with every work file on stage, title, assignee, partOf, graduated and log length
-$N work-import $ARGS                       # expect: consistency check: ~530 files, 0 mismatch(es)
-
-# 4b. idempotence: a second run, hubd still stopped, must show events to append: 0 / files to add: 0 / files to update: 0
-$N work-import $ARGS --dry-run | grep -E "^(events|files)"
-
-# 5. start hubd
-systemctl start hubd
-
-# 6. checks
-systemctl is-active hubd; journalctl -u hubd -n 20 --no-pager
-wc -l /var/lib/hubd/ledger/work-events.jsonl      # 5 + 3824 = 3829 (+ seed events, if any)
-ls /var/lib/hubd/kb/base/domains/wolfpack/work/*.md | wc -l   # ~530 (484 + 46)
-# through the console/API: work-wolfpack-0HuY8Al is a shipped feature with its ~17 children; a PATCH (note/stage) to a formerly file-only item returns 200, not 404; the 38 items the legacy ledger deleted are not listed
-```
-
-**Rollback** (only valid BEFORE hubd takes new writes; after that, writes made since would be lost). With hubd stopped:
-```
-systemctl stop hubd
-ls /var/lib/hubd/backups                                   # the import's own backup: work-import-<stamp>/ (ledger/ + kb/base/domains/<d>/work/)
-S=/var/lib/hubd/backups/work-import-<stamp>                # fill in the stamp
-cp -p $S/ledger/work-events.jsonl /var/lib/hubd/ledger/work-events.jsonl                 # the pre-import ledger (5 events)
-for d in personal wolfpack; do
-  W=/var/lib/hubd/kb/base/domains/$d/work
-  cp -a "$B/work/$d/." "$W/"                                # restore replaced files (and anything else that was there)
-  for f in "$W"/*.md; do [ -e "$B/work/$d/$(basename "$f")" ] || rm -v -- "$f"; done   # remove files the import ADDED (not in the pre-import copy)
-done
-systemctl start hubd
-```
-(`cp -a` keeps owners and modes. The tar in `$B` is the full-state fallback.)
-
-**Catch-up re-run** (until the old wolves are repointed; the legacy writer stays live): repeat steps 0-5 with a fresh backup in step 2. Only events and files that are new or newer in legacy are applied; events already imported, and the duplicates the collapse dropped, are not re-added, and writes made through hubd are never lost (its ledger is only added to). A few `MISMATCH` lines right after an import while legacy is live just mean "re-run". On a catch-up run a `MISMATCH` can also be legitimate: an item hubd has advanced since (its ledger is ahead of its file, or a kept hubd file is ahead of the legacy ledger) differs from its file by design; check that the ledger side is the newer one.
-
-**Crash mid-run:** safe to re-run. Files are written first (each tmp + rename, tmp files are removed on error), the ledger last (tmp + rename), and every step is idempotent. A leftover `.<pid>.<ts>.import.tmp` in a work dir after a hard kill can be deleted.
-
 ## 8. Hub curator: KB curation inside hubd (ticket work-wolfpack-tPBXKuJ). default ON since F8
 hubd can run the KB sweep itself (`packages/hubd/src/curator.ts`): `runSweepTick` on the lane `<data-dir>/kb/ops/contributions`, entries / `_registry.md` / `_digest.json` / `INDEX.md` written through `commitKb` (actor `system`, under the KB writer lock; the lock is held only around each write, never during a model or embedding call), the other KB files (ledger events, `_sections.json`, entry versions, Delivered-list rewrites) inside the same writer queue, receipts into `<data-dir>/kb/ops/receipts/<wolf>/` (the link relays them back), handled files into `_processed/`. Events on `/v1/events`: `sweep_started`, `sweep_item`, `sweep_finished` (always paired, `error` on a failed tick), plus `kb.changed` per commit. A failed commit (conflict, engine error) leaves the item in the lane with no receipt; the sweep's normal attempt counting then parks it after 3 tries. No `git commit` is made (the hub KB is not a repo).
 
@@ -314,9 +244,9 @@ Env (`hubd.env.example`): `HUBD_CURATOR` (default on; 0 = off), `HUBD_CURATOR_PO
 - **Rollback caveat:** after the hub has stripped the `section:` lines, rolling hubd back to main.6 requires restoring the entry backup first (main.6 reads the line). A main.6 binary restoring a new-format restore point does not restore entry lines.
 - **Verify after deploy:** the entry count is unchanged; each stripped file differs from its backup only by the `section:` line; the digest is intact; a rerun is a no-op.
 
-### Cutover (owner steps on my-hub, in this order; first run for real 2026-11-05/06, ticket work-wolfpack-cd7SyRt)
+### History: the one-time cutover (my-hub, 2026-11-05/06, ticket work-wolfpack-cd7SyRt)
 
-The F18 cutover tooling (`hubd cutover`, `wolfpack cutover dens`): flags, step order and what each step writes are in `docs/architecture/cutover.md`, section Steps.
+The F18 cutover tooling (`hubd cutover`, `wolfpack cutover dens`) and the one-off import and backfill commands (`work-import`, `kb-backfill`, `work-migrate-archived`, `kb-migrate-retired`) were removed once every hub had run them; the steps below are the record.
 **Done on my-hub 2026-11-05/06; the librarian (user, home and wolf unit) was deleted 2026-11-06.** The steps below are the record of that cutover and mention the librarian's paths only as sources to copy from; they cannot be repeated now that his home is gone. Since then `setup.sh` / `install` no longer need or write any the librarian path, and a hubd release deploy replaces an old unit that still has `/home` binds and removes `curator-local.conf` / `work-writes.conf*` by itself (step 5 below is then automatic).
 `<librarian-wolf>` = the librarian's wolf user (its systemd unit is `<librarian-wolf-unit>`). Check each write before the next. Before anything: `cp -a /etc/wolfpack/hubd.env /etc/wolfpack/hubd.env.bak-<date>`, `cp -a /var/lib/hubd/ledger /var/lib/hubd/ledger.bak-<date>` (hubd stopped for the copy, or accept a tiny race), and note the current drop-ins in `/etc/systemd/system/hubd.service.d/`.
 
@@ -335,14 +265,8 @@ The F18 cutover tooling (`hubd cutover`, `wolfpack cutover dens`): flags, step o
    install -d -o hubd -g hubd /var/lib/hubd/sections
    install -o hubd -g hubd -m 640 /home/<librarian-wolf>/den/kb/sections/_sections.json /var/lib/hubd/sections/_sections.json
    ```
-   Recovery if missed: `hubd kb-rehome --data-dir /var/lib/hubd --move <entryId>=<sectionId> ... --remove-section <id> ... [--apply]` (dry run by default; hubd MUST be stopped: it needs the KB writer lock and the sweep lease). Do the alias backfill (step 4) before any rehome.
-4. **Copy the librarian's topic links (aliases) and retire records.** The earlier `hubd kb-backfill` writes only contribution / entry_written / decision events. Without the librarian's `aliased` and `entry_retired` events a re-promoted topic is routed by similarity and can duplicate, and `_registry.md` renders empty alias lists. With hubd stopped and `ledger/` backed up (above):
-   ```
-   cp /home/<librarian-wolf>/den/kb/ledger/events.jsonl /root/librarian-events.<date>.jsonl
-   hubd kb-backfill --aliases --librarian-ledger /root/librarian-events.<date>.jsonl --data-dir /var/lib/hubd --dry-run
-   hubd kb-backfill --aliases --librarian-ledger /root/librarian-events.<date>.jsonl --data-dir /var/lib/hubd
-   ```
-   It skips keys the hub curator already aliased and retires for entries the curator rewrote; idempotent. It must run BEFORE any kb-rehome (rehome's writes count as curator writes for the skip rule). The dry run will list alias targets with no file and no survivor (entries the owner retired): harmless. Other files in the librarian's `den/kb` (`sweep-attempts.json`, `split-cache.json`, `emitted*`, `work-links.jsonl`, vectors) need no copying.
+   Recovery if missed: see "Recovering a missing section tree" below.
+4. *(Done: the librarian's topic links (aliases) and retire records were copied into the hub ledger with `hubd kb-backfill --aliases`, a command that has since been removed.)*
 5. **Unit: remove ALL `/home` binds at once.** Removing only some of `BindReadOnlyPaths=` / `BindPaths=` / `ReadWritePaths=` into the librarian's home makes hubd fail with `226/NAMESPACE` ("Failed to set up mount namespacing: .../librarian/inbox: No such file or directory"). Use a drop-in (my-hub: `/etc/systemd/system/hubd.service.d/curator-local.conf`):
    ```
    [Service]
@@ -372,15 +296,15 @@ The F18 cutover tooling (`hubd cutover`, `wolfpack cutover dens`): flags, step o
 
 `setup.sh --dry-run setup --curator` prints the env and unit changes above as `DRY-RUN:` lines. Without `--dry-run` it refuses: the cutover is an owner step.
 
+## Recovering a missing section tree
+
+If the curator started without `<dataDir>/sections/_sections.json` it built an empty tree and invented junk top-level sections. `hubd kb-rehome --data-dir /var/lib/hubd --move <entryId>=<sectionId> ... --remove-section <id> ... [--apply]` (dry run by default; hubd MUST be stopped: it needs the KB writer lock and the sweep lease).
+
 ## Retire KB entries (hubd running or stopped)
 
 `hubd kb-retire --data-dir <dir> --id <entryId> [--id ...] [--dry-run] [--port 3142] [--host 127.0.0.1]`. Dry run lists the entries and the sections that would go and writes nothing. With hubd stopped it takes the KB writer lock and retires directly; with hubd running it calls the owner route `POST /v1/kb/entries/retire` with a temporary owner token: one atomic batch (versions snapshot, `retired/`, `RETIRED.md`, delete, sections, an `entry_managed` ledger line with actor and reason "kb-retire"), and the hub emits `kb.changed`. Sections still present afterwards are reported as kept. Anchored entries are refused unless `--force`. Unknown ids are an error and nothing is written.
 
-## Retired entries migration (F8-9, work-wolfpack-U94V704)
-
-Before the first deploy that carries `retired/`, entries retired earlier exist only in `versions/`. Run the migration by hand on the hub host (hub stopped, or under the KB writer lock): dry run first with `migrateRetiredFromVersions(roots, domain, { dryRun: true })` from `@wolfpack/kb/librarian`, check the list, then run it for real per domain and restart the hub. It is safe to repeat. Snapshots whose anchor a live entry holds are skipped and listed (`skipped`); decide those by hand. If a crash leaves `RETIRED.md` stale, re-run the same `kb-retire` (it rebuilds the index for the domain even when the ids are gone) or call `rebuildRetiredIndex(roots, domain)`; `retired/` is the truth. The operator command is `hubd kb-migrate-retired --data-dir <dir> [--dry-run]` (hub stopped; the dry run lists what would be indexed). Details: `docs/architecture/knowledge.md`, ADR 0010.
-
-## Cutover switches (tokens and client versions)
+## Hub switches: legacy tokens and client versions
 
 Both are hub environment settings and both default to off, so nothing changes until you set them.
 

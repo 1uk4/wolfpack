@@ -32,11 +32,6 @@ export function contributionsDir(dataDir: string, wolf: string): string {
   return join(contributionsRoot(dataDir), wolf);
 }
 
-/** The OLD hub registry file `<dataDir>/registry/registry.json`. Read only by the importer (pack-import.ts: `hubd cutover`, and the one-time startup import until 1.0.0, F18-12); export/import carry it for a late migration. */
-export function registryFile(dataDir: string): string {
-  return join(dataDir, "registry", "registry.json");
-}
-
 /** The pack file (shared config, no secrets): `<dataDir>/pack/pack.yaml`. Replaces registry.json; its `workspaces` are the KB's declared domains. */
 export function packFile(dataDir: string): string {
   return join(dataDir, "pack", "pack.yaml");

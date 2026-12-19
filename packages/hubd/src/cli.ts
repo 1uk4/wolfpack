@@ -4,18 +4,12 @@ import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createTokenStore, PAIRING_TTL_MS } from "./auth.js";
 import { cleanOrphans, overLimit } from "./work-orphans.js";
-import { formatReport, importWork } from "./work-import.js";
-import { formatBackfillReport, kbBackfill } from "./kb-backfill.js";
-import { formatAliasBackfillReport, kbBackfillAliases } from "./kb-backfill-aliases.js";
-import { formatWorkMigrateArchived, workMigrateArchived } from "./work-migrate-archived.js";
 import { formatWorkCompact, workCompact } from "./work-compact.js";
-import { formatKbMigrateRetired, kbMigrateRetired } from "./kb-migrate-retired.js";
 import { formatKbRetireReport, kbRetire, KbRetirePartialError } from "./kb-retire.js";
 import { exportHub, importHub } from "./export.js";
 import { normalizeConsoleUrl } from "./pair-page.js";
 import { hubdPort } from "@wolfpack/protocol/runtime-home";
 import { createHubServer } from "./server.js";
-import { cutoverMain } from "./cutover/cli.js";
 import { parseRebuildArgs, runRebuildCli, type RebuildCliArgs } from "./rebuild-cli.js";
 import { DEFAULT_CURATOR_POLL_MS, type CuratorOptions } from "./curator.js";
 import { assertSocketPath, parseSocketMode } from "./socket.js";
@@ -23,24 +17,14 @@ import { startSdNotify } from "./sd-notify.js";
 import { assertNotLiveMirror, assertSafeDevDataDir, defaultDevDataDir, snapshotState, takeSnapshot } from "./snapshot.js";
 
 export interface CliArgs {
-  command: "serve" | "dev" | "export" | "import" | "pair" | "tokens" | "work-orphans" | "work-import" | "kb-backfill" | "kb-retire" | "kb-migrate-retired" | "work-migrate-archived" | "work-compact" | "rebuild" | "cutover" | "work-server";
-  /** cutover: the verb and flags, parsed in cutover/cli.ts. */
-  cutover?: string[];
+  command: "serve" | "dev" | "export" | "import" | "pair" | "tokens" | "work-orphans" | "kb-retire" | "work-compact" | "rebuild" | "work-server";
+  /** work-server: its flags, parsed in work-server.ts. */
+  workServerArgv?: string[];
   /** rebuild: the parsed sub-command (see rebuild-cli.ts). */
   rebuild?: RebuildCliArgs;
-  fromDomains?: string;
-  fromLedger?: string;
-  /** kb-backfill */
-  receipts?: string;
-  inbox?: string;
-  librarianLedger?: string;
-  /** kb-backfill: copy only the librarian's aliased + entry_retired events (works on a ledger with curator events, no --force). */
-  aliases?: boolean;
   /** kb-retire: entry ids to retire. */
   retireIds?: string[];
-  tz?: string;
   dryRun?: boolean;
-  domainList?: string[];
   /** work-orphans: actually append the deletes (default is a dry run). */
   apply?: boolean;
   /** work-orphans: allow --apply over the safety limit. */
@@ -102,18 +86,9 @@ const USAGE = `usage:
                                                               browser: also prints a QR code for <url>/pair?code=<code> (<url>/#/pair?code=<code>, the console's own pair page, when HUBD_STATIC_DIR hosts the console) (--url, else env HUBD_PUBLIC_URL, e.g. https://my-hub.example.ts.net/hub; no QR when neither is set). --label names the device in "tokens list"
   hubd work-orphans --data-dir <dir> [--apply] [--force]      list (dry run, the default) or delete, via appended work.deleted events, work items that are in the ledger as a lone work.created but have no .md.
                                                               hubd must be STOPPED even for the dry run (it takes the work-writer lock). --apply aborts unless --force when all items qualify, when a hub of <=10 items has >3, or above 10 items when more than max(3, 10%) qualify. A single genuine orphan on a 1-item hub needs --force (orphans >= total).
-  hubd work-import --from-domains <dir> --from-ledger <file> --data-dir <dir> [--dry-run] [--domains personal,wolfpack]
-                                                              merge the legacy work store (its domains dir and ledger, read-only) into this hub: migration duplicates collapsed, missing ledger events added (each source keeps its order, merged by time), legacy-only .md copied, newer-wins for items in both, file-only items seeded into the ledger. Backs up under <dir>/backups first. hubd must be STOPPED (work-writer lock); safe to re-run.
-  hubd kb-backfill --aliases --librarian-ledger <file> --data-dir <dir> [--dry-run] [--tz <IANA>]
-                                                              copy the librarian's aliased + entry_retired events (bf- ids, idempotent) so the curator routes known den topics by alias. Skips keys the hub curator already aliased. hubd must be STOPPED (takes the KB writer lock). Safe on a ledger with curator events (no --force). Dry run lists skipped keys and unresolved targets.
-  hubd kb-backfill --receipts <dir> --inbox <dir> --librarian-ledger <file> --data-dir <dir> [--tz <IANA, default UTC>] [--dry-run] [--force]
-                                                              one-off, idempotent: append the librarian's past curation decisions (receipts + _processed, kb-repair via the librarian ledger's aliased events) to the hub KB ledger so /kb-activity shows history. Run as the hubd user (file ownership); stop hubd or rely on the KB writer lock. Events carry ids starting "bf-".
   hubd work-compact --data-dir <dir> [--dry-run]   (hub stopped: rewrite old work.noted lines as Record lines and drop the note, bound and unbound lines; idempotent, ledger backed up first)
-  hubd work-migrate-archived --data-dir <dir> [--dry-run]   (hub stopped: turn the legacy archived stage into the archived flag; idempotent, ledger backed up first)
-  hubd kb-migrate-retired --data-dir <dir> [--dry-run]   (hub stopped: index entries retired before retired/ existed)
   hubd kb-retire --data-dir <dir> --id <entryId> ... [--dry-run] [--force] [--port 3142] [--host 127.0.0.1]
                                                               retire KB entries and remove the sections that empties, with hubd running or stopped. Stopped: takes the KB writer lock and writes (entry_retired + section_removed). Running: goes through the hub's own operator routes (its lock and queue; kb.changed is emitted). --dry-run lists what would go and writes nothing. Anchored entries are refused unless --force. An unknown id is an error and nothing is written.
-  hubd cutover snapshot|plan|apply|verify --hub-data <dir> --backup-dir <dir>   migrate a legacy hub into the new layout; plan writes nothing, apply needs a verified backup and a stopped hub
   hubd rebuild preview|apply|restore|list ... --data-dir <dir> [--port 3142] [--host 127.0.0.1]
                                                               KB section rebuild through the RUNNING hub (no stop needed): preview writes a plan file, apply commits exactly that plan under the hub's KB lock, restore undoes an apply. See the RUNBOOK for the flags.
   hubd tokens list --data-dir <dir>                           list device tokens (never the secrets)
@@ -131,10 +106,9 @@ env: HUBD_IDEMPOTENCY_KEEP_DAYS (how long Idempotency-Keys are remembered; defau
 
 export function parseArgs(argv: string[]): CliArgs {
   const [command, ...rest0] = argv;
-  if (command === "work-server") return { command, port: 0, host: "127.0.0.1", allowNetwork: false, seedWolves: [], cutover: rest0 };
-  if (command === "cutover") return { command, port: hubdPort(process.env, 3142), host: "127.0.0.1", allowNetwork: false, seedWolves: [], cutover: rest0 };
+  if (command === "work-server") return { command, port: 0, host: "127.0.0.1", allowNetwork: false, seedWolves: [], workServerArgv: rest0 };
   if (command === "rebuild") return { command, port: hubdPort(process.env, 3142), host: "127.0.0.1", allowNetwork: false, seedWolves: [], rebuild: parseRebuildArgs(rest0) };
-  if (command !== "serve" && command !== "dev" && command !== "export" && command !== "import" && command !== "pair" && command !== "tokens" && command !== "work-orphans" && command !== "work-import" && command !== "kb-backfill" && command !== "kb-retire" && command !== "kb-migrate-retired" && command !== "work-migrate-archived" && command !== "work-compact") throw new Error(USAGE);
+  if (command !== "serve" && command !== "dev" && command !== "export" && command !== "import" && command !== "pair" && command !== "tokens" && command !== "work-orphans" && command !== "kb-retire" && command !== "work-compact") throw new Error(command ? `unknown command ${command}\n${USAGE}` : USAGE);
   let rest = rest0;
   let sub: CliArgs["sub"];
   let tokenId: string | undefined;
@@ -158,22 +132,7 @@ export function parseArgs(argv: string[]): CliArgs {
       if (v === undefined || v.startsWith("--")) throw new Error(`${flag} needs a value`);
       return v;
     };
-    if (command === "work-import") {
-      if (flag === "--dry-run") { out.dryRun = true; continue; }
-      if (flag === "--from-domains") { out.fromDomains = val0(); continue; }
-      if (flag === "--from-ledger") { out.fromLedger = val0(); continue; }
-      if (flag === "--domains") { out.domainList = val0().split(",").map((x) => x.trim()).filter(Boolean); continue; }
-    }
-    if (command === "kb-backfill") {
-      if (flag === "--dry-run") { out.dryRun = true; continue; }
-      if (flag === "--receipts") { out.receipts = val0(); continue; }
-      if (flag === "--inbox") { out.inbox = val0(); continue; }
-      if (flag === "--librarian-ledger") { out.librarianLedger = val0(); continue; }
-      if (flag === "--tz") { out.tz = val0(); continue; }
-      if (flag === "--force") { out.force = true; continue; }
-      if (flag === "--aliases") { out.aliases = true; continue; }
-    }
-    if ((command === "kb-migrate-retired" || command === "work-migrate-archived" || command === "work-compact") && flag === "--dry-run") { out.dryRun = true; continue; }
+    if (command === "work-compact" && flag === "--dry-run") { out.dryRun = true; continue; }
     if (command === "kb-retire") {
       if (flag === "--dry-run") { out.dryRun = true; continue; }
       if (flag === "--id") { (out.retireIds ??= []).push(val0()); continue; }
@@ -238,11 +197,8 @@ export function parseArgs(argv: string[]): CliArgs {
     if (out.kind !== "worker" && out.hostId) throw new Error("--host-id is only for --kind worker");
     if (out.kind === "worker" && out.owner) throw new Error("--owner is not for --kind worker");
   }
-  if ((command === "pair" || command === "tokens" || command === "work-orphans" || command === "work-import" || command === "kb-backfill" || command === "kb-retire" || command === "kb-migrate-retired" || command === "work-migrate-archived" || command === "work-compact") && !out.dataDir) throw new Error(`${command} requires --data-dir`);
-  if (command === "work-import" && (!out.fromDomains || !out.fromLedger)) throw new Error("work-import requires --from-domains and --from-ledger");
+  if ((command === "pair" || command === "tokens" || command === "work-orphans" || command === "kb-retire" || command === "work-compact") && !out.dataDir) throw new Error(`${command} requires --data-dir`);
   if (command === "kb-retire" && !out.retireIds?.length) throw new Error("kb-retire needs at least one --id");
-  if (command === "kb-backfill" && !out.aliases && (!out.receipts || !out.inbox)) throw new Error("kb-backfill requires --receipts and --inbox");
-  if (command === "kb-backfill" && out.aliases && !out.librarianLedger) throw new Error("kb-backfill --aliases requires --librarian-ledger");
   if (command === "tokens" && out.tokenFile && out.tokenId) throw new Error("tokens owner takes a token id or --token-file, not both");
   if (command === "serve" && !out.dataDir) throw new Error("serve requires --data-dir");
   if (out.socket !== undefined) {
@@ -257,8 +213,7 @@ export function parseArgs(argv: string[]): CliArgs {
 
 export async function main(argv: string[], env = process.env, log: (m: string) => void = console.log) {
   const args = parseArgs(argv);
-  if (args.command === "work-server") return (await import("./work-server.js")).workServerMain(args.cutover!);
-  if (args.command === "cutover") return cutoverMain(args.cutover!, log);
+  if (args.command === "work-server") return (await import("./work-server.js")).workServerMain(args.workServerArgv!);
   if (args.command === "rebuild") return runRebuildCli(args.rebuild!, log);
   if (args.command === "export") {
     const { manifest, skipped } = exportHub({ dataDir: args.dataDir!, out: args.out! });
@@ -287,14 +242,6 @@ export async function main(argv: string[], env = process.env, log: (m: string) =
     }
     return;
   }
-  if (args.command === "work-import") {
-    for (const l of formatReport(importWork({ fromDomains: args.fromDomains!, fromLedger: args.fromLedger!, dataDir: args.dataDir!, dryRun: !!args.dryRun, ...(args.domainList ? { domains: args.domainList } : {}) }))) log(l);
-    return;
-  }
-  if (args.command === "work-migrate-archived") {
-    for (const l of formatWorkMigrateArchived(workMigrateArchived({ dataDir: args.dataDir!, dryRun: !!args.dryRun }), !!args.dryRun)) log(l);
-    return;
-  }
   if (args.command === "work-compact") {
     const compacted = workCompact({ dataDir: args.dataDir!, dryRun: !!args.dryRun });
     for (const l of formatWorkCompact(compacted, !!args.dryRun)) log(l);
@@ -305,10 +252,6 @@ export async function main(argv: string[], env = process.env, log: (m: string) =
     }
     return;
   }
-  if (args.command === "kb-migrate-retired") {
-    for (const l of formatKbMigrateRetired(kbMigrateRetired({ dataDir: args.dataDir!, dryRun: !!args.dryRun }), !!args.dryRun)) log(l);
-    return;
-  }
   if (args.command === "kb-retire") {
     try {
       for (const l of formatKbRetireReport(await kbRetire({ dataDir: args.dataDir!, ids: args.retireIds!, dryRun: !!args.dryRun, force: !!args.force, port: args.port, host: args.host }))) log(l);
@@ -317,15 +260,6 @@ export async function main(argv: string[], env = process.env, log: (m: string) =
       if (e instanceof KbRetirePartialError) for (const l of formatKbRetireReport(e.report)) log(l);
       throw e;
     }
-    return;
-  }
-  if (args.command === "kb-backfill") {
-    if (args.aliases) {
-      for (const l of formatAliasBackfillReport(await kbBackfillAliases({ librarianLedger: args.librarianLedger!, dataDir: args.dataDir!, dryRun: !!args.dryRun, ...(args.tz ? { tz: args.tz } : {}) }))) log(l);
-      return;
-    }
-    const r = await kbBackfill({ receipts: args.receipts!, inbox: args.inbox!, dataDir: args.dataDir!, dryRun: !!args.dryRun, force: !!args.force, ...(args.librarianLedger ? { librarianLedger: args.librarianLedger } : {}), ...(args.tz ? { tz: args.tz } : {}) });
-    for (const l of formatBackfillReport(r)) log(l);
     return;
   }
   if (args.command === "work-orphans") {

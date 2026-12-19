@@ -31,7 +31,7 @@ export interface DeclaredWorkspace {
 /**
  * The KB's declared domains: `pack.yaml` `workspaces`, read from disk on every call (the registry writes it atomically, so a read never
  * sees a half-written pack). The one source for every hub-side "is this domain declared?" check: the KB commit and manage routes, the
- * curator's sweep gate, the KB graph and the offline `hubd kb-retire` / `kb-migrate-retired`. Only `workspaces` is read (the rest of the
+ * curator's sweep gate, the KB graph and the offline `hubd kb-retire`. Only `workspaces` is read (the rest of the
  * pack is the registry's business). Missing or unreadable file: no domains (fail closed: every KB write is refused); an invalid entry declares nothing.
  */
 export function declaredWorkspaces(dataDir: string): Record<string, DeclaredWorkspace> {

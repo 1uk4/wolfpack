@@ -10,7 +10,7 @@ import { createRegistry } from "./registry.js";
 import { createHubServer as createRawHubServer, type HubServer } from "./server.js";
 import { OP, seedTokens, workerHeaders } from "./testing/tokens.js";
 import { packSeeder, type WolfSeed } from "./testing/pack-seed.js";
-import { hubRoots, packFile, registryFile } from "./layout.js";
+import { hubRoots, packFile } from "./layout.js";
 import { declaredWorkspaces, readPack, writePack } from "./pack-file.js";
 import { FIXTURE_DOMAIN, seedFixture } from "./testing/fixture.js";
 
@@ -59,10 +59,8 @@ describe("registry instances", () => {
   const sidecar = (dir: string) => join(dirname(packFile(dir)), "registry-instances.json");
   const row = (_host: string, wolf: string, path: string) => ({ workspace: "wp", wolf, path });
 
-  it("keeps rows across a reload, loads an old registry.json without them, and writes nothing when a host reports the same rows again", async () => {
+  it("keeps rows across a reload, starts with none, and writes nothing when a host reports the same rows again", async () => {
     const dir = mkdir();
-    mkdirSync(dirname(registryFile(dir)), { recursive: true });
-    writeFileSync(registryFile(dir), JSON.stringify({ version: 1, hosts: [], wolves: [], domains: [], subscriptions: [] }));
     const r1 = createRegistry({ dataDir: dir });
     expect(r1.instances()).toEqual([]);
     await r1.setInstances("box", [row("box", "a", "/p1")]);
@@ -119,7 +117,6 @@ describe("hub registry", () => {
     expect(wolves[0]).toMatchObject({ domains: ["personal", "wolfpack"], status: "active", tiers: { fast: { model: "m1" } } }); // the cwd sidecar is covered in "registry over pack.yaml"
     expect(wolves[1]).toMatchObject({ domains: ["wolfpack"] });
     expect(await seed.list("machines")).toEqual([]);
-    expect(existsSync(registryFile(dir))).toBe(false); // the seed goes to the pack, not to registry.json
     expect(Object.keys((await readPack(dir))!.workspaces!)).toEqual(["personal", "wolfpack"]);
     await seed.must(seed.retire("beta"), "retire beta");
     await seed.must(seed.deleteWolf("beta"), "delete beta");
@@ -180,7 +177,6 @@ describe("hub registry", () => {
     expect(existsSync(packFile(dir))).toBe(false);
     expect((await call("POST", "/v1/workspaces", { name: "docs", label: "Docs", description: "Docs d" })).status).toBe(201);
     expect(existsSync(packFile(dir))).toBe(true);
-    expect(existsSync(registryFile(dir))).toBe(false);
   });
 
   it("every registry write keeps the declared KB domains (labels, descriptions, colours) in step", async () => {
@@ -361,55 +357,22 @@ describe("hub registry", () => {
 });
 
 describe("registry over pack.yaml", () => {
-  const OLD = {
-    version: 1,
-    hosts: [{ name: "h1" }],
-    wolves: [{ name: "alpha", host: "h1", domains: ["acme"], tools: [], status: "active" }],
-    domains: [{ name: "acme", label: "Acme", description: "Acme things", created: "2026-01-02" }],
-    subscriptions: [{ wolf: "alpha", domain: "acme" }],
-  };
-  const withOldRegistry = () => {
+  const withPack = () => {
     const dir = mkdir();
-    mkdirSync(join(dir, "registry"), { recursive: true });
-    writeFileSync(registryFile(dir), JSON.stringify(OLD, null, 2) + "\n");
+    mkdirSync(dirname(packFile(dir)), { recursive: true });
+    writeFileSync(packFile(dir), stringify({
+      version: 1,
+      revision: 1,
+      pack: { id: "demo", name: "Demo", owner: "owner" },
+      machines: { h1: { roles: ["worker"], channel: "stable" } },
+      wolves: { alpha: { machine: "h1", status: "active", roles: { acme: "contributor" } } },
+      workspaces: { acme: { label: "Acme", description: "Acme things", created: "2026-01-02" } },
+    }));
     return dir;
   };
 
-
-  it("an unmigrated registry.json (no pack.yaml) is imported once at start and served; then a domain add writes pack.yaml (revision bump, pack-only fields kept) and the generated domains.yaml, never registry.json", async () => {
-    const dir = withOldRegistry();
-    const before = readFileSync(registryFile(dir), "utf8");
-    const logs: string[] = [];
-    const reg = createRegistry({ dataDir: dir, handOff: async () => ({ reassigned: [], released: [] }), log: (m) => logs.push(m), pack: { id: "demo", name: "Demo", owner: "owner" } });
-    await reg.idle();
-    expect(logs.some((l) => /migrated registry\.json into pack\.yaml/.test(l))).toBe(true);
-    expect(reg.list("domains")).toEqual([{ name: "acme", label: "Acme", description: "Acme things", created: "2026-01-02" }]);
-    expect(reg.list("wolves").map((w) => w.name)).toEqual(["alpha"]);
-    expect(existsSync(join(hubRoots(dir).kbBase, "domains", "acme"))).toBe(true);
-    const imported = (await readPack(dir))!;
-    expect(imported.revision).toBe(1);
-    expect(imported.pack).toEqual({ id: "demo", name: "Demo", owner: "owner" });
-    expect(Object.keys(imported.workspaces!)).toEqual(["acme"]);
-    expect(declaredWorkspaces(dir).acme?.label).toBe("Acme");
-
-    // a rerun does not overwrite: a pack-only edit survives the next start
-    await writePack(dir, { ...imported, machines: { h1: { ...imported.machines.h1!, roles: ["worker", "gpu"] } } });
-    const again = createRegistry({ dataDir: dir, handOff: async () => ({ reassigned: [], released: [] }), log: () => {}, pack: { id: "other", name: "Other", owner: "x" } });
-    await again.idle();
-    expect((await readPack(dir))!.pack.id).toBe("demo");
-    expect((await readPack(dir))!.revision).toBe(2);
-
-    await again.create("domains", { name: "ranger", label: "Ranger" });
-    const after = (await readPack(dir))!;
-    expect(after.revision).toBe(3);
-    expect(Object.keys(after.workspaces!)).toEqual(["acme", "ranger"]);
-    expect(after.machines.h1!.roles).toEqual(["worker", "gpu"]);
-    expect(Object.keys(declaredWorkspaces(dir))).toEqual(["acme", "ranger"]);
-    expect(readFileSync(registryFile(dir), "utf8")).toBe(before);
-  });
-
   it("a pack write landing between registry writes loses nothing; a deleted pack is a conflict, never a reset to revision 1; an invalid pack at runtime is engine_error", async () => {
-    const dir = withOldRegistry();
+    const dir = withPack();
     const reg = createRegistry({ dataDir: dir, handOff: async () => ({ reassigned: [], released: [] }), log: () => {} });
     await reg.idle();
     await Promise.all([reg.create("domains", { name: "ranger" }), reg.create("domains", { name: "howler" })]);
@@ -429,7 +392,7 @@ describe("registry over pack.yaml", () => {
   });
 
   it("a role is the grant: a librarian role survives a registry write, a workspace with role holders cannot be deleted, and dropping the grant drops the role", async () => {
-    const dir = withOldRegistry();
+    const dir = withPack();
     const reg = createRegistry({ dataDir: dir, handOff: async () => ({ reassigned: [], released: [] }), log: () => {} });
     await reg.idle();
     await reg.create("domains", { name: "ranger" });
@@ -462,21 +425,8 @@ describe("registry over pack.yaml", () => {
     expect(JSON.stringify(await readPack(dir))).not.toContain("/work/alpha");
   });
 
-  it("a registry.json the startup import cannot read is logged as an ERROR; nothing is served, writes are refused, no pack.yaml is written", async () => {
-    const dir = mkdir();
-    mkdirSync(join(dir, "registry"), { recursive: true });
-    writeFileSync(registryFile(dir), "{not json");
-    const logs: string[] = [];
-    const reg = createRegistry({ dataDir: dir, handOff: async () => ({ reassigned: [], released: [] }), log: (m) => logs.push(m), pack: { id: "demo", name: "Demo", owner: "owner" } });
-    await reg.idle();
-    expect(logs.some((l) => /ERROR .*registry\.json is not valid JSON/.test(l))).toBe(true);
-    expect(reg.list("domains")).toEqual([]);
-    await expect(reg.create("domains", { name: "ranger" })).rejects.toThrow(/registry\.json/);
-    expect(existsSync(packFile(dir))).toBe(false);
-  });
-
-  it("an invalid pack.yaml at start does not crash: it is logged, nothing is served (registry.json is not a fallback), writes are refused", async () => {
-    const dir = withOldRegistry();
+  it("an invalid pack.yaml at start does not crash: it is logged, nothing is served, writes are refused", async () => {
+    const dir = withPack();
     mkdirSync(dirname(packFile(dir)), { recursive: true });
     writeFileSync(packFile(dir), "version: 1\nrevision: nope\n");
     const logs: string[] = [];

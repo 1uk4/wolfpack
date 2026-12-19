@@ -14,7 +14,7 @@ import { memoryActionsFor } from "../memory/actions.js";
 import { buildConsolidationPrompt, markerScope } from "@wolfpack/memory/consolidation";
 import { durableSessionTopics, overflowAbove, readPool, type PoolObservation } from "@wolfpack/memory/consolidation";
 import { costOf } from "../memory/plan-cost.js";
-import { priceOverrideFromEnv } from "./usage-ingest.js";
+import { usage } from "./adapters/usage.js";
 import { HttpError } from "./http-error.js";
 
 const tokensOf = (s: string): number => Math.ceil(s.length / 4);
@@ -105,7 +105,7 @@ export async function buildMemoryPlan(input: MemoryPlanInput): Promise<MemoryPla
   const total = built.tokens.total;
 
   const m = consolidateModel(input);
-  const cost = m ? costOf(m.model, total, m.provider, priceOverrideFromEnv(env, console.warn)) : { state: "pending" as const, usd: null, model: null };
+  const cost = m ? costOf(m.model, total, m.provider, usage().priceOverrideFromEnv(env, console.warn)) : { state: "pending" as const, usd: null, model: null };
 
   const actions = memoryActionsFor(input.den);
   const nextTimer = actions?.nextTimerAt?.() ?? null;

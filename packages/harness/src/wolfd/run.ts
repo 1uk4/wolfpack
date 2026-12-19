@@ -63,7 +63,8 @@ import { wolfToken } from "@wolfpack/client/node";
 import { ActivityPublisher } from "./activity-publisher.js";
 import { hubKbFromEnv, startHubKb, type RunningHubKb } from "./hub-kb.js";
 import { prepareSocketPath } from "./socket.js";
-import { createUsageIngester, mirroredHosts, type UsageIngestCall } from "./usage-ingest.js";
+import { usage } from "./adapters/usage.js";
+import type { PriceTable, UsageBackfillSource, UsageIngestCall } from "./ports/usage.js";
 import { createWolfStamper } from "./usage-stamp.js";
 import { ThreadCosts } from "./thread-cost.js";
 import { effectiveThreadModel } from "./thread-model-resolve.js";
@@ -104,11 +105,11 @@ export interface StartWolfOptions {
   /** @internal test seam: the ingest debounce (default 5000 ms). */
   usageIngestDebounceMs?: number;
   /** @internal test seam: where the backfill looks for this wolf's legacy sources (default: derived from the wolf's home). */
-  usageBackfill?: import("./usage-ingest.js").UsageBackfillSource | false;
+  usageBackfill?: UsageBackfillSource | false;
   /** The machine ledger dir. The wolfd bin passes defaultLedgerDir(); without it the ledger stays in <den>/usage-ledger, so nothing under $HOME is written. */
   usageLedgerDir?: string;
   /** The pack's price override (usage.prices); the wolfd bin reads it from WOLFPACK_USAGE_PRICES. */
-  usagePriceOverride?: import("@wolfpack/usage").PriceTable;
+  usagePriceOverride?: PriceTable;
   /** @internal test seam: runs before a handoff records the opener on a feature thread; a throw fails only that save. */
   beforeOpenerSave?: (threadId: string) => void | Promise<void>;
 }
@@ -373,7 +374,7 @@ async function startConfigured(
     const backfill = opts.usageBackfill === undefined ? backfillSourceFor(config.file) : opts.usageBackfill || undefined;
     const usageLedgerDir = opts.usageLedgerDir ?? join(config.den, "usage-ledger");
     const threadCosts = new ThreadCosts(usageLedgerDir);
-    const ingester = createUsageIngester({
+    const ingester = usage().createIngester({
       onIngested: () => threadCosts.refresh(),
       den: config.den,
       stamp: stamper.registry.apply,
@@ -665,10 +666,10 @@ export function readRebuildConfig(file: string): { pnpmPath?: string; storeDir?:
 }
 
 /** wolfd's wolf home is <wolvesRoot>/local/<wolf>; the mirrored hosts are the other directories of wolvesRoot. Undefined when the home is elsewhere. */
-function backfillSourceFor(wolfYaml: string): import("./usage-ingest.js").UsageBackfillSource | undefined {
+function backfillSourceFor(wolfYaml: string): UsageBackfillSource | undefined {
   const home = dirname(wolfYaml);
   const localRoot = dirname(home);
   if (basename(localRoot) !== "local") return undefined;
   const wolvesRoot = dirname(localRoot);
-  return { wolvesRoot, hosts: mirroredHosts(wolvesRoot) };
+  return { wolvesRoot, hosts: usage().mirroredHosts(wolvesRoot) };
 }

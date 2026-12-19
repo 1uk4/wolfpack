@@ -6,7 +6,8 @@
  */
 import { join } from "node:path";
 import { readFocusOfConversation } from "@wolfpack/memory";
-import { convThreadsFile, createConvThreadMap, createStampRegistry, machineId, type StampRegistry } from "@wolfpack/usage";
+import { usage } from "./adapters/usage.js";
+import type { StampRegistry } from "./ports/usage.js";
 import { loadThreads } from "./threads.js";
 
 export interface WolfStamper {
@@ -28,10 +29,10 @@ export function createWolfStamper(o: {
   now?: () => Date;
   file?: string;
 }): WolfStamper {
-  const registry = createStampRegistry({ file: o.file ?? join(o.den, "factory", "usage-stamps.json") });
-  const map = createConvThreadMap({ file: convThreadsFile(o.den) });
+  const registry = usage().createStampRegistry({ file: o.file ?? join(o.den, "factory", "usage-stamps.json") });
+  const map = usage().createConvThreadMap({ file: usage().convThreadsFile(o.den) });
   const homeId = o.home ? `${o.home.wolf}/home` : undefined;
-  const machine = (): string => machineId(o.env ?? process.env);
+  const machine = (): string => usage().machineId(o.env ?? process.env);
   const now = o.now ?? (() => new Date());
   return {
     registry,

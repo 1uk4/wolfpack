@@ -6,7 +6,10 @@
  */
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { appendIngestLog, defaultLedgerDir, ingestUsage, loadPriceOverride, type PriceTable, type UsageEvent } from "@wolfpack/usage";
+import { appendIngestLog, ingestUsage } from "./ingest.js";
+import { defaultLedgerDir } from "./ledger.js";
+import { loadPriceOverride, type PriceTable } from "./price-table.js";
+import type { UsageEvent } from "./usage-log.js";
 
 /**
  * The pack's `usage.prices`, which workerd (the only process with hub access) hands to each wolfd as JSON in WOLFPACK_USAGE_PRICES.
@@ -69,7 +72,7 @@ export interface UsageIngesterOptions {
   ledgerDir?: string;
   /** Where usage-ingest.log is appended (default ~/.wolfpack/logs). */
   logDir?: string;
-  /** Turn-boundary stamp applied to each new row (usage-stamp.ts). */
+  /** Turn-boundary stamp applied to each new row (stamp.ts). */
   stamp?: (e: UsageEvent) => UsageEvent;
   /** Default: the engine's ingestUsage scoped to this den. */
   ingest?: (call: UsageIngestCall) => Promise<unknown>;

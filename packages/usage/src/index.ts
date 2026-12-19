@@ -5,6 +5,7 @@ export * from "./context-read.js";
 export * from "./context.js";
 export * from "./estimate.js";
 export * from "./ingest.js";
+export * from "./ingester.js";
 export * from "./ledger.js";
 export * from "./message.js";
 export * from "./price-table.js";

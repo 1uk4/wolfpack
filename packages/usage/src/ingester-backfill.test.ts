@@ -3,8 +3,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { readLedger } from "@wolfpack/usage";
-import { createUsageIngester, mirroredHosts } from "./usage-ingest.js";
+import { readLedger } from "./ledger.js";
+import { createUsageIngester, mirroredHosts } from "./ingester.js";
 
 let tmp: string;
 afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));

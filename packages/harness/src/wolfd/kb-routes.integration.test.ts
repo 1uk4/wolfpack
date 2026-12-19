@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { writeDenTopic } from "@wolfpack/memory";
 import { V1ErrorEnvelopeSchema, KbEntryDetailSchema, KbGraphSchema, PROTOCOL_VERSION } from "@wolfpack/protocol";
-import { makeFixtureKb } from "../../../kb/src/graph/fixture.js";
+import { makeFixtureKb } from "@wolfpack/kb-read/graph/fixture";
 import { ScriptedEngine } from "./testing/scripted-engine.js";
 import { WolfServer } from "./server.js";
 

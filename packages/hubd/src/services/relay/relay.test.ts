@@ -3,8 +3,8 @@ import { createServer, request, type Server, type ServerResponse } from "node:ht
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import type { LinkFrame } from "@wolfpack/protocol";
-import type { Link } from "./link.js";
-import { createRelay } from "./relay.js";
+import type { Link } from "../../link.js";
+import { createRelay } from "./index.js";
 
 const closers: Array<() => void> = [];
 afterEach(() => closers.splice(0).forEach((c) => c()));

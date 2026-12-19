@@ -1,14 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   ATTACHMENT_NAME_HEADER,
-  ERROR_HTTP_STATUS,
-  ErrorEnvelopeSchema,
+  V1_ERROR_STATUS,
   V1ErrorEnvelopeSchema,
   PROTOCOL_VERSION,
   PROTOCOL_VERSION_HEADER,
   SSE_DONE,
   parseThreadEvent,
-  type ErrorCode,
+  type V1ErrorCode,
   type ThreadEvent,
 } from "../../index.js";
 import { v1Path, v1Schema } from "./v1-schema.js";
@@ -26,8 +25,6 @@ export interface ContractOptions {
    * memory, KB, ...) and keeps the transport-level checks (unknown routes, protocol version). Default true.
    */
   wolfRuntime?: boolean;
-  /** True for servers that answer the v1 envelope only (hubd, wolfd): a flat error body fails the suite. Default false: the stub still answers flat, so the envelope or the flat body is accepted. */
-  strictV1Errors?: boolean;
   /** Servers that can raise a pending card on a thread (a test seam): returns its call id. Enables the answer/skip success checks. */
   raiseCard?: (threadId: string) => Promise<string> | string;
   /** Extra headers sent on every request (e.g. an extra client header). */
@@ -70,16 +67,13 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
     return schema.parse(body);
   }
 
-  /** The code of an error answer: the v1 envelope (hub, wolfd; strict with strictV1Errors) or, otherwise, the flat body (the stub). */
+  /** The code of an error answer: always the v1 envelope. */
   async function errCode(p: Promise<unknown>): Promise<string> {
-    const raw = await p;
-    if (options.strictV1Errors) return V1ErrorEnvelopeSchema.parse(raw).error.code;
-    const v1 = V1ErrorEnvelopeSchema.safeParse(raw);
-    return v1.success ? v1.data.error.code : ErrorEnvelopeSchema.parse(raw).code;
+    return V1ErrorEnvelopeSchema.parse(await p).error.code;
   }
 
-  async function expectError(res: Response, code: ErrorCode): Promise<void> {
-    expect(res.status).toBe(ERROR_HTTP_STATUS[code]);
+  async function expectError(res: Response, code: V1ErrorCode): Promise<void> {
+    expect(res.status).toBe(V1_ERROR_STATUS[code]);
     expect(await errCode(res.json())).toBe(code);
   }
 

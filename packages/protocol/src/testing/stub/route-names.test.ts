@@ -35,6 +35,6 @@ describe("stub route-names", () => {
   it("answers 404 not_found for a V1 route it does not serve, instead of leaving the request open", async () => {
     const res = await fetch(`${url}/v1/wolves/howler/prompts`, { signal: AbortSignal.timeout(2000) });
     expect(res.status).toBe(404);
-    expect(((await res.json()) as { code: string }).code).toBe("not_found");
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("not_found");
   });
 });

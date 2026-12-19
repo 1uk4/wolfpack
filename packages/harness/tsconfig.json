@@ -39,6 +39,9 @@
       "path": "../kb"
     },
     {
+      "path": "../kb-curate"
+    },
+    {
       "path": "../kb-read"
     }
   ]

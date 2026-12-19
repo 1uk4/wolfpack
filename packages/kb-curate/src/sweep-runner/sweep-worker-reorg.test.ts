@@ -3,8 +3,8 @@ import type { ModelTable } from "@wolfpack/engine";
 
 // The tick is held mid-reorg so the manager's status can be inspected there.
 const gate = vi.hoisted(() => ({ release: () => {}, reached: () => {} }));
-vi.mock("@wolfpack/kb/librarian", async (orig) => {
-  const m = await orig<typeof import("@wolfpack/kb/librarian")>();
+vi.mock("../librarian/index.js", async (orig) => {
+  const m = await orig<typeof import("../librarian/index.js")>();
   return {
     ...m,
     runSweepTick: vi.fn(async (opts: { notify?: (msg: string) => void }) => {

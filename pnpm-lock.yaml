@@ -562,6 +562,9 @@ importers:
       '@wolfpack/kb-core':
         specifier: '*'
         version: link:../kb-core
+      '@wolfpack/kb-curate':
+        specifier: '*'
+        version: link:../kb-curate
       '@wolfpack/kb-read':
         specifier: '*'
         version: link:../kb-read

@@ -33,7 +33,7 @@ export interface LockEnv {
   /** Test hook: runs under the takeover guard, just before the stale file is renamed aside. */
   beforeTake?: (file: string) => void;
 }
-export interface LockBody {
+interface LockBody {
   pid: number;
   host: string;
   boot: string;

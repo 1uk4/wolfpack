@@ -19,8 +19,8 @@ export type PendingCause = "work-api-unavailable" | "consolidation-failed" | "fo
 export const BACKOFF_BASE_MS = 5 * 60_000;
 export const BACKOFF_CAP_MS = 6 * 3_600_000;
 /** An item must stay 404 this long, or across this many runs, before its observations are discarded. */
-export const MISSING_GRACE_MS = 10 * 60_000;
-export const MISSING_GRACE_RUNS = 2;
+const MISSING_GRACE_MS = 10 * 60_000;
+const MISSING_GRACE_RUNS = 2;
 
 export const poolDir = (root: string): string => join(root, ".memory", "pool");
 /** The old discard log (ticket 1): still read, no longer written; its entries are folded into the archive. */
@@ -60,11 +60,11 @@ export interface ArchiveItem {
 }
 
 /** The archive rotates to `archive-<n>.jsonl` when `archive.jsonl` reaches this size (WOLF_ARCHIVE_ROTATE_BYTES overrides). */
-export const ARCHIVE_ROTATE_BYTES = 20 * 1024 * 1024;
+const ARCHIVE_ROTATE_BYTES = 20 * 1024 * 1024;
 const rotateBytes = (): number => Number(process.env.WOLF_ARCHIVE_ROTATE_BYTES) || ARCHIVE_ROTATE_BYTES;
 
 /** Rotated files, oldest first, then the live one. */
-export function archiveFiles(root: string): string[] {
+function archiveFiles(root: string): string[] {
   let names: string[] = [];
   try { names = readdirSync(poolDir(root)); } catch { /* none yet */ }
   const rotated = names

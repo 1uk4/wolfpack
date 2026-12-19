@@ -66,7 +66,7 @@ export function splitCacheKey(domain: string, memberIds: string[]): string {
 }
 
 /** A well-formed proposal: categories is an array of {name: string, ids: string[]}, doesntFit an array of strings. Anything else (a hand-edited or old cache file) is a cache miss. */
-export function isValidProposal(p: unknown): p is SplitProposal {
+function isValidProposal(p: unknown): p is SplitProposal {
   if (!p || typeof p !== "object") return false;
   const { categories, doesntFit } = p as { categories?: unknown; doesntFit?: unknown };
   if (!Array.isArray(categories) || !Array.isArray(doesntFit)) return false;

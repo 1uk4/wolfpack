@@ -36,7 +36,7 @@ export function restoreAndRender(roots: KbRoots, stamp: string, hooks: Pick<Comm
 }
 
 /** Consecutive failed runs before the journal may be quarantined. */
-export const RECOVER_MAX_FAILURES = 3;
+const RECOVER_MAX_FAILURES = 3;
 /**
  * Quarantine rule (the simpler of the two options considered): a journal that fails recovery is only moved aside once it has
  * failed RECOVER_MAX_FAILURES runs AND is at least this old (file mtime), so three quick failures (full disk, a lock, a sync in
@@ -46,7 +46,7 @@ export const RECOVER_MAX_FAILURES = 3;
  */
 export const RECOVER_MIN_JOURNAL_AGE_MS = 10 * 60_000;
 /** A journal this old is reported as paused by status even with no failure record. */
-export const RECOVER_STALE_JOURNAL_MS = 15 * 60_000;
+const RECOVER_STALE_JOURNAL_MS = 15 * 60_000;
 const failuresFile = (r: KbRoots) => join(r.denLocal, ".rebuild-recover-failures");
 const failMarkerFile = (r: KbRoots) => join(r.denLocal, ".rebuild-recover-failed");
 const readFailures = (r: KbRoots): number => { try { return Number(readState(failuresFile(r))) || 0; } catch { return 0; } };

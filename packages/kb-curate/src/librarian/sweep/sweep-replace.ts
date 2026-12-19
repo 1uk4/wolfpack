@@ -18,7 +18,7 @@ export const MAX_REPLACEMENTS_PER_SWEEP = 10;
 /** At most this many candidates (worst fit first) are routed per sweep: bounds the work on a big domain. */
 export const MAX_CANDIDATES_EXAMINED = 50;
 /** A domain rebuilt less than this long ago is left alone (the rebuild just placed everything). */
-export const REPLACE_AFTER_REBUILD_MS = 24 * 60 * 60 * 1000;
+const REPLACE_AFTER_REBUILD_MS = 24 * 60 * 60 * 1000;
 
 /** One parent section over the split threshold (`threshold` is the domain-scaled value it was measured against, when known). */
 export interface OversizeSection { id: string; domain: string; count: number; threshold?: number }

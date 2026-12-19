@@ -26,7 +26,7 @@ import type { EntryVector } from "../state/embed.js";
 import { PROMPT_VERSION, type Partitioner, type SplitCache } from "../tree/llm-split.js";
 import { backupStamp } from "@wolfpack/kb-store/store";
 
-export const PLAN_FILE_VERSION = 1;
+const PLAN_FILE_VERSION = 1;
 
 /** The plan cannot be applied as it stands (the entries or the flags no longer match it); nothing was written. */
 export class PlanRefusedError extends Error {}
@@ -67,7 +67,7 @@ export interface PlanFile {
 }
 
 /** sha256 over the sorted `id:contentHash` of the domain's entry files (content, not section lines: a rebuild's own writes do not change it). */
-export function entrySetFingerprint(roots: KbRoots, domain: string): string {
+function entrySetFingerprint(roots: KbRoots, domain: string): string {
   const lines = listEntryIds(join(roots.kbBase, "domains"), domain).map((id) => `${id}:${entryHashOf(readEntryFile(roots, domain, id) ?? (() => { throw new Error(`ENOENT: entry ${domain}/${id} vanished while fingerprinting`); })())}`);
   return createHash("sha256").update(lines.sort().join("\n")).digest("hex");
 }
@@ -78,7 +78,7 @@ function baseSectionsHash(roots: KbRoots, domain: string): string {
   return createHash("sha256").update(JSON.stringify(mine)).digest("hex");
 }
 
-export function serializePlan(plan: RebuildPlan, meta: { partitionerUsed?: boolean; flags: PlanFlags; roots: KbRoots; codeVersion: string; createdAt?: string }): PlanFile {
+function serializePlan(plan: RebuildPlan, meta: { partitionerUsed?: boolean; flags: PlanFlags; roots: KbRoots; codeVersion: string; createdAt?: string }): PlanFile {
   return {
     version: PLAN_FILE_VERSION,
     domain: plan.domain,

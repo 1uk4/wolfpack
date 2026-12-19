@@ -107,7 +107,7 @@ const sameText = (a: { summary: string; main: string }, b: { summary: string; ma
  * Lint what the model wrote, ignoring lines the entry already carried (a merge
  * keeps old History lines verbatim, so their content is not the model's fault).
  */
-export function lintOpinion(o: LlmOpinion, previous: string | undefined, liveIds?: ReadonlySet<string>): LintFinding[] {
+function lintOpinion(o: LlmOpinion, previous: string | undefined, liveIds?: ReadonlySet<string>): LintFinding[] {
   const old = new Set((previous ?? "").split("\n").map((l) => l.trim()).filter(Boolean));
   // The History heading stays: it tells the lint where History lines begin.
   const body = o.detail.split("\n").filter((l) => !old.has(l.trim()) || /^## History[ \t]*$/.test(l)).join("\n");
@@ -118,7 +118,7 @@ export function lintOpinion(o: LlmOpinion, previous: string | undefined, liveIds
 }
 
 /** True when the entry markdown declares `kind: decision`. */
-export function isDecisionMarkdown(markdown: string): boolean {
+function isDecisionMarkdown(markdown: string): boolean {
   return parseFrontmatter(markdown).fields.kind === "decision";
 }
 

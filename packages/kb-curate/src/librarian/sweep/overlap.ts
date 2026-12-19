@@ -15,7 +15,7 @@ import { timeSlice, yieldToLoop } from "./yielder.js";
 /** The slice of Section this module reads (a full Section is assignable). */
 export type OverlapSection = Pick<Section, "id" | "domain" | "parent">;
 
-export const OVERLAP_THRESHOLDS = {
+const OVERLAP_THRESHOLDS = {
   /** Two same-domain sections whose centroids are this close overlap. */
   centroidCos: 0.85,
   /** ...or when this share of one section's entries (at least 2) sit closer to the other. */
@@ -25,7 +25,7 @@ export const OVERLAP_THRESHOLDS = {
   /** Sections (and stray targets) need at least this many eligible entries. */
   minMembers: 3,
 };
-export type OverlapThresholds = typeof OVERLAP_THRESHOLDS;
+type OverlapThresholds = typeof OVERLAP_THRESHOLDS;
 
 export interface Stray {
   /** stray|<entryId>; the target (`to`) is payload so a flipping target keeps one identity */
@@ -51,7 +51,7 @@ export interface OverlapPair {
   bToA: number;
 }
 
-export interface OverlapSkipped {
+interface OverlapSkipped {
   noVector: number;
   anchors: number;
   grouped: number;

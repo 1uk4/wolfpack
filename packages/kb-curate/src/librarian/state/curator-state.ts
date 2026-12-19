@@ -22,7 +22,7 @@ export function ensureDir(dir: string): void {
 }
 
 /** Create the parent directory of `file`. */
-export function ensureParent(file: string): void {
+function ensureParent(file: string): void {
   mkdirSync(dirname(file), { recursive: true });
 }
 

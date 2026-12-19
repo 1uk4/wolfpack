@@ -19,7 +19,7 @@ const ARCHIVE_TAIL_BYTES = 4 * 1024 * 1024;
 const LOOKUP_TTL_MS = 30_000;
 /** At most this many archive files are read (newest first), so the total read stays under ARCHIVE_FILES_MAX * ARCHIVE_TAIL_BYTES. */
 const ARCHIVE_FILES_MAX = 3;
-export const NODE_ARCHIVED_DEFAULT_LIMIT = 100;
+const NODE_ARCHIVED_DEFAULT_LIMIT = 100;
 
 interface LookedUp { title: string; stage?: string; archived?: boolean; partOf?: string }
 const FAILURE_TTL_MS = 15_000;

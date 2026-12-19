@@ -12,7 +12,7 @@ const callOnce = (engine: Engine, built: BuiltConsolidationPrompt) =>
 type ConsolidationResultOut = Awaited<ReturnType<typeof callOnce>>;
 
 /** The place for a topic the model cited [oN] sources for: derived from those observations, never chosen by the model. An unknown or missing citation files to the inbox. */
-export function placeForCited(sources: readonly string[] | null | undefined, observations: readonly PoolObservation[], existing?: Place): Place {
+function placeForCited(sources: readonly string[] | null | undefined, observations: readonly PoolObservation[], existing?: Place): Place {
   const cited = (sources ?? []).map((s) => Number(/\d+/.exec(s)?.[0])).map((n) => observations[n - 1]).filter((o): o is PoolObservation => !!o);
   return placeFor(cited, existing);
 }

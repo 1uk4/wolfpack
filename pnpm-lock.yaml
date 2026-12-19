@@ -787,12 +787,6 @@ importers:
       '@wolfpack/work':
         specifier: '*'
         version: link:../work
-      yaml:
-        specifier: ^2.6.0
-        version: 2.9.1
-      zod:
-        specifier: ^4.6.7
-        version: 4.6.7
     devDependencies:
       '@types/node':
         specifier: ^22.0.0
@@ -827,9 +821,6 @@ importers:
       '@wolfpack/kb-read':
         specifier: '*'
         version: link:../kb-read
-      '@wolfpack/kb-store':
-        specifier: '*'
-        version: link:../kb-store
       '@wolfpack/protocol':
         specifier: '*'
         version: link:../protocol

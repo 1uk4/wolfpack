@@ -14,14 +14,14 @@
 import type { Entry } from "@wolfpack/kb-core/knowledge";
 import type { Contribution } from "@wolfpack/kb-store/shared";
 
-export const SOURCE_FEATURE = "source-feature";
-export const SOURCE_TASKS = "source-tasks";
-export const SOURCE_LINES = "source-record-lines";
-export const SOURCE_SCOPE = "source-record-lines-scope";
-export const MAX_SOURCE_TASKS = 50;
-export const MAX_SOURCE_LINES = 64;
+const SOURCE_FEATURE = "source-feature";
+const SOURCE_TASKS = "source-tasks";
+const SOURCE_LINES = "source-record-lines";
+const SOURCE_SCOPE = "source-record-lines-scope";
+const MAX_SOURCE_TASKS = 50;
+const MAX_SOURCE_LINES = 64;
 
-export const isSourceKey = (k: string): boolean => /^source-/i.test(k);
+const isSourceKey = (k: string): boolean => /^source-/i.test(k);
 
 const parse = (v: string | undefined): string[] => (v ?? "").split(",").map((t) => t.trim()).filter(Boolean);
 const frontmatterRange = (md: string): { start: number; end: number } | null => {
@@ -30,7 +30,7 @@ const frontmatterRange = (md: string): { start: number; end: number } | null => 
 };
 
 /** The `source-*` properties of an entry's markdown (frontmatter `properties:` block). */
-export function sourcePropertiesOf(markdown: string | undefined): Record<string, string> {
+function sourcePropertiesOf(markdown: string | undefined): Record<string, string> {
   const r = markdown ? frontmatterRange(markdown) : null;
   const out: Record<string, string> = {};
   if (!markdown || !r) return out;

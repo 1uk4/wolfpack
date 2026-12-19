@@ -12,8 +12,8 @@ import type { KbRoots } from "@wolfpack/kb-store/shared";
 import { readState, writeStateAtomic } from "../state/curator-state.js";
 import type { OverlapPair, Stray } from "./overlap.js";
 
-export const PUBLISH_AFTER = 2;
-export const REMOVE_AFTER = 2;
+const PUBLISH_AFTER = 2;
+const REMOVE_AFTER = 2;
 
 export interface DomainOverlapReport {
   scannedAt: string;
@@ -33,7 +33,7 @@ export interface OverlapReport {
 
 export const overlapReportFile = (r: KbRoots) => join(r.denLocal, "sections", "_overlap-report.json");
 
-export function emptyDomainReport(): DomainOverlapReport {
+function emptyDomainReport(): DomainOverlapReport {
   return { scannedAt: "", signature: "", strays: [], overlaps: [], pending: {}, missing: {} };
 }
 

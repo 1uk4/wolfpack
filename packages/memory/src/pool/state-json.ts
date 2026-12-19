@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-export const memoryStateFile = (den: string, name: string): string => join(den, "memory", name);
+const memoryStateFile = (den: string, name: string): string => join(den, "memory", name);
 
 export function readJsonState<T>(den: string, name: string, fallback: T): T {
   try {

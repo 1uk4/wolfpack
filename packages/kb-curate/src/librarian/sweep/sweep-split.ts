@@ -32,9 +32,9 @@ import type { SweepWriter } from "./sweep-writer.js";
 import { DEFAULT_RULES, type TreeRules } from "../tree/tree-rules.js";
 
 /** A kept section is judged again after growing by this share of its judged size ... */
-export const KEPT_REJUDGE_GROWTH = 0.25;
+const KEPT_REJUDGE_GROWTH = 0.25;
 /** ... or by this many entries, whichever comes first. */
-export const KEPT_REJUDGE_ENTRIES = 3;
+const KEPT_REJUDGE_ENTRIES = 3;
 
 /** Is a section with `direct` direct entries due for a split judgement? */
 export function splitDue(sec: Pick<Section, "keptDirectCount" | "depth">, direct: number, rules: TreeRules = DEFAULT_RULES): boolean {

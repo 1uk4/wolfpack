@@ -562,7 +562,7 @@ export function joinLeftovers(
 // ── depth-weighted stability (ancestor repair, work-wolfpack-JuiR9G5) ────────
 
 /** 1 at a root, 0 at the deepest level that may still split (maxDepth - 1). */
-export function depthWeight(depth: number): number {
+function depthWeight(depth: number): number {
   const deepest = SECTION_TREE.maxDepth - 1;
   return Math.min(1, Math.max(0, 1 - depth / deepest));
 }

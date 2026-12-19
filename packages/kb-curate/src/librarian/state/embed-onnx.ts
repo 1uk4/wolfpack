@@ -16,7 +16,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { InfraError } from "./backoff.js";
 
-export const DEFAULT_ONNX_FILE = "model.onnx";
+const DEFAULT_ONNX_FILE = "model.onnx";
 
 export interface OnnxEmbedOptions {
   /** Directory with tokenizer.json, tokenizer_config.json and the .onnx file. */

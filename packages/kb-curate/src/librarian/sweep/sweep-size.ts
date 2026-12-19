@@ -34,7 +34,7 @@ export function exemptFromSizeGuard(c: Pick<ParsedContribution, "anchor" | "verb
  * an anchored entry, or an entry with nothing to cut at, yields none and is kept with the "kept oversize" note.
  * `keep` is the detail the entry should be trimmed to.
  */
-export function oversizeSplits(
+function oversizeSplits(
   c: ParsedContribution,
   entry: { detail: string },
 ): { parts: ParsedContribution[]; keep: string } {

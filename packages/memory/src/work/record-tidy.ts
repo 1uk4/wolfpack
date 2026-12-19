@@ -22,9 +22,9 @@ const GROUPS = ["Decisions", "Changes", "Findings", "Problems & fixes"];
 /** The label after `·` is always a protocol kind; the `###` heading keeps the group. */
 const GROUP_KIND: Record<string, string> = { Decisions: "decision", Changes: "change", Findings: "finding", "Problems & fixes": "problem" };
 
-export interface ParsedRecordLine { group: string; text: string; ids: string[] }
+interface ParsedRecordLine { group: string; text: string; ids: string[] }
 
-export function parseRecord(body: string): ParsedRecordLine[] {
+function parseRecord(body: string): ParsedRecordLine[] {
   const rec = (extractRecord(body) ?? "").slice(RECORD_HEADING.length);
   const out: ParsedRecordLine[] = [];
   let group = "Changes";

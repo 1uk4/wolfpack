@@ -23,7 +23,7 @@ export type ShipDistillResult =
   | { ok: true; status: "distilled" | "marker-only" | "already" | "skipped"; lines: number }
   | { ok: false; reason: string };
 
-export const distilledId = (taskId: string): string => `distilled:${taskId}`;
+const distilledId = (taskId: string): string => `distilled:${taskId}`;
 
 const MAX_TEXT = 240;
 

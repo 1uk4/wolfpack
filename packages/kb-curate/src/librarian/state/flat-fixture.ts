@@ -9,7 +9,7 @@ import { entriesDir, type KbRoots } from "@wolfpack/kb-store/shared";
 import { sectionsFile } from "@wolfpack/kb-store/store";
 
 export interface FlatEntry { id: string; title?: string; body?: string; summary?: string; extra?: string[] }
-export interface FlatSection { id: string; parent?: string | null; title?: string; entries: Array<string | FlatEntry>; summary?: string }
+interface FlatSection { id: string; parent?: string | null; title?: string; entries: Array<string | FlatEntry>; summary?: string }
 export interface FlatKbSpec {
   domain: string;
   sections: FlatSection[];

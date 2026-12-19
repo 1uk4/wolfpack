@@ -8,7 +8,7 @@ import type { foldRegistry } from "@wolfpack/kb-store/store";
 import type { RoutingRecord } from "./sweep-types.js";
 
 /** Lowercase, collapse whitespace. */
-export function normalizeClaim(body: string): string {
+function normalizeClaim(body: string): string {
   return body.toLowerCase().replace(/\s+/g, " ").trim();
 }
 

@@ -14,13 +14,13 @@ export interface WorkServerProcessOptions {
   env?: NodeJS.ProcessEnv;
 }
 
-/** explicit option, WORKERD_HUBD_ENTRY, hubd.mjs beside the bundle (desktop), /opt/wolfpack-hubd/current/hubd.mjs (server install), then the repo's packages/hubd/dist/cli.js. */
+/** explicit option, WORKERD_HUBD_ENTRY, hubd.mjs beside the bundle (desktop), /opt/wolfpack-hubd/current/hubd.mjs (server install), then the repo's packages/hubd/dist/cli/cli.js. */
 export function resolveHubdEntry(explicit?: string, deps: EntryResolveDeps = {}): string {
   const found = resolveEntry(
-    { explicit, envVar: "WORKERD_HUBD_ENTRY", beside: "hubd.mjs", installed: ["/opt/wolfpack-hubd/current/hubd.mjs"], repo: join("hubd", "dist", "cli.js") },
+    { explicit, envVar: "WORKERD_HUBD_ENTRY", beside: "hubd.mjs", installed: ["/opt/wolfpack-hubd/current/hubd.mjs"], repo: join("hubd", "dist", "cli", "cli.js") },
     deps,
   );
-  if (!found) throw new Error("the shared sandbox needs hubd installed to run its work server: set WORKERD_HUBD_ENTRY to hubd.mjs (or packages/hubd/dist/cli.js)");
+  if (!found) throw new Error("the shared sandbox needs hubd installed to run its work server: set WORKERD_HUBD_ENTRY to hubd.mjs (or packages/hubd/dist/cli/cli.js)");
   return found;
 }
 

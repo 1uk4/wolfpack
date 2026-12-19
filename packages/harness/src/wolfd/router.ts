@@ -1,7 +1,6 @@
 /**
  * The wolfd router: modules register RouteDefs keyed by a V1_ROUTES row; the router owns the framing every request gets
  * (protocol-version header, /healthz, 404, 405, the client's version check) and the HttpError to v1 envelope mapping.
- * Routes with no def yet go to `fallback` (the old switch) until every family has migrated.
  */
 import { randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -36,8 +35,6 @@ export interface RouterOptions {
   checkWolf(name: string): void;
   /** The /healthz body (no auth, in-memory only). */
   health(): unknown;
-  /** Called with the request when no def matches; it answers 404/405 itself. Absent: the router does. */
-  fallback?(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void>;
   /** Maps errors that are not HttpErrors (the memory package's cursor error) to an HttpError. */
   mapError?(e: unknown): HttpError | undefined;
 }
@@ -111,7 +108,6 @@ export class Router {
     if (url.pathname === "/healthz" && req.method === "GET") return sendJson(res, 200, this.o.health());
     const m = this.match(req.method ?? "GET", url.pathname);
     if (typeof m !== "object") {
-      if (this.o.fallback) return this.o.fallback(req, res, url);
       if (m === undefined) throw new HttpError("not_found", `no route ${url.pathname}`);
       throw new HttpError("invalid_request", `method ${req.method} not allowed`);
     }

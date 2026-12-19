@@ -1,8 +1,7 @@
 /** Work-write wiring: body reader, idempotent keyed writes, approvals, observations and the conflict card helpers (moved verbatim out of createHubServer). */
 import type { IncomingMessage } from "node:http";
 import { join } from "node:path";
-import type { AsyncLocalStorage } from "node:async_hooks";
-import { OWNER_ASSIGNEE, REPLAY_HEADER, type Actor, type ConflictPayload, type EventActor } from "@wolfpack/protocol";
+import { OWNER_ASSIGNEE, REPLAY_HEADER, type Actor, type ConflictPayload } from "@wolfpack/protocol";
 import { loadWorkState } from "@wolfpack/kb/client";
 import type { KbRoots } from "@wolfpack/kb/shared";
 import { HubError, v1Error } from "./errors.js";

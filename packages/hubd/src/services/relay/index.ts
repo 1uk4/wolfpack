@@ -13,7 +13,7 @@
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { envelope } from "./errors.js";
-import type { LinkFrame, ThreadRelaySettings } from "@wolfpack/protocol";
+import type { LinkFrame } from "@wolfpack/protocol";
 import { createCtx, type RelayOptions } from "./context.js";
 import { createCollect } from "./collect.js";
 import { createRequest, type RequestDeps } from "./request.js";

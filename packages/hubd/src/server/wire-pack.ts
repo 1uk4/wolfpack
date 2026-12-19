@@ -52,7 +52,7 @@ export interface WirePackDeps {
 }
 
 export async function wirePack(opts: HubOptions, d: WirePackDeps) {
-  const { packId, registry, tokens, authenticate, fireRevoked, kbSettings, machineKeys, machinePresence, actorPresence, activityStats, activityStore, activityBus, bus, threadActivity, recorded, domainsOf, roleRefusal, inboxRoot, receiptsRoot } = d;
+  const { packId, registry, tokens, authenticate, fireRevoked, kbSettings, machineKeys, machinePresence, actorPresence, activityStats, activityStore, activityBus, threadActivity, recorded, domainsOf, roleRefusal, inboxRoot, receiptsRoot } = d;
   const hostOf = (wolf: string): string | undefined => {
     try {
       const w = registry.get("wolves", wolf) as { host?: string; status?: string };

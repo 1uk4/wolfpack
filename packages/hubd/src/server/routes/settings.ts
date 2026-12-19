@@ -13,7 +13,7 @@ type Name = (typeof SETTINGS_ROUTE_NAMES)[number];
 export function createHubSettingsRoutes(): Record<Name, Handler> {
   return {
     hubModels: async (ctx, { res, url, identity }) => {
-      const { host, machinePresence, health, registry } = ctx;
+      const { machinePresence, health, registry } = ctx;
           const q = parseBody(ModelCatalogQuerySchema, Object.fromEntries(url.searchParams));
           const machines = machinePresence.snapshot(health!.self()).machines;
           const sc = identity?.scope;
@@ -25,7 +25,7 @@ export function createHubSettingsRoutes(): Record<Name, Handler> {
           return send(res, 200, modelCatalog(q, machines));
     },
     hubNeedsYou: async (ctx, { res, url, identity }) => {
-      const { host, needsYou, readableDomains, registry } = ctx;
+      const { needsYou, readableDomains, registry } = ctx;
           // The owner (an owner or device token) sees everything; a wolf or machine token only its own wolves' cards and the workspaces it can read.
           const q = parseBody(NeedsYouQuerySchema, Object.fromEntries(url.searchParams));
           const kind = identity?.scope.kind;
@@ -57,7 +57,7 @@ export function createHubSettingsRoutes(): Record<Name, Handler> {
           return send(res, 200, await stt.mint());
     },
     hubSettings: async (ctx, { res, identity }) => {
-      const { opts, curator, inboxRoot, receiptsRoot, host, port, dataDir, consoleUrl } = ctx;
+      const { opts, inboxRoot, receiptsRoot, host, port, consoleUrl } = ctx;
       const { deviceCaller } = ctx.gates;
           deviceCaller(identity); // console / browser tokens only
           return send(res, 200, buildHubSettings({

@@ -36,7 +36,6 @@ import { type KbActivity } from "./services/kb/kb-activity.js";
 import { removeSocket, type SocketIdentity } from "./server/socket.js";
 import { contributionsRoot, hubRoots } from "./ports/layout.js";
 import { type RebuildService } from "./services/kb/kb-rebuild.js";
-import { stallTracker } from "./services/activity/stall-tracker.js";
 import { createHubHealth, type HubHealth, type PackSummary } from "./services/health/health.js";
 import { type Curator, type CuratorOptions, type CuratorRun } from "./services/curator/curator.js";
 import { createEmbeddingCache, type OllamaConfig } from "@wolfpack/kb-read/kb-match";
@@ -296,7 +295,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   const { activityBus, actorPresence, activityStats, activityStore, activityHistory, derive, bus, workRev, recorded, threadActivity } = wireActivity(opts, { roots, packId, writer, domainCache, writerActor, registry: () => registry });
   let registry: ReturnType<typeof createRegistry>;
   let wolfActorLate: ((actor: Actor, named?: string) => Actor) | undefined; // set once the request handler (and its wolfActorFor) exists
-  const { readBody, writeWork, workIdempotency, keyedWrite, workObservations, knownWolfOrThrow, approvals, sweepOrphanRequests, itemDomain, mismatchAnswer, filingFor, fileConflictCard } = wireWork(opts, { roots, writer, domainCache, derive, bus, registry: () => registry, wolfActor: () => wolfActorLate });
+  const { readBody, writeWork, keyedWrite, workObservations, knownWolfOrThrow, approvals, sweepOrphanRequests, itemDomain, mismatchAnswer, filingFor } = wireWork(opts, { roots, writer, domainCache, derive, bus, registry: () => registry, wolfActor: () => wolfActorLate });
   try {
     registry = createHubRegistry(opts, { packId, bus, writerActor, writeWork, roots });
   } catch (e) {
@@ -363,7 +362,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     revokeListeners.add((id) => link.closeByToken(id));
     const { announceGraduated, needsYou, flushObservations, graduationJobs, readableDomains, requireKbDomain, readableKbDomains, decideRequestOnce, announceRequestDecided } = wireGraduation(opts, { roots, kbSettings, workObservations, approvals, bus, itemDomain, workRev, registry: () => registry, relay: () => relay, commandHub: () => commandHub, curator: () => curator, pendingPromotes: () => pendingPromotes });
     const gates = createGates({ registry: () => registry, tokens, roots, dataDir: opts.dataDir, readBody });
-    const { requireRole, gateWorkerWrites, gateWorkerArchive, wolfActorFor, namedWolf, receiptWolf, deviceCaller, ownerCaller, packWriter } = gates;
+    const { wolfActorFor } = gates;
     wolfActorLate = wolfActorFor;
 
     const kbMatchCache = createEmbeddingCache();

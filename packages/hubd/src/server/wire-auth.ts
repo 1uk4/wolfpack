@@ -1,6 +1,5 @@
 /** Token store, revoke fan-out, token-file watcher and the bearer check (wiring moved verbatim out of createHubServer). */
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { parseTokenScope } from "@wolfpack/protocol";
 import { createTokenStore, actorOf, parsedScopeOf, type AuthIdentity } from "../services/auth/auth.js";
 import { createAuthLimits } from "./auth-limits.js";
 import { LEGACY_REFUSED, TOKEN_ACTOR, TOKEN_INFO } from "./actor.js";

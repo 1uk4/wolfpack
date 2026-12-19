@@ -45,9 +45,7 @@ f=<the path from above>
 sudo -u <console user> node -e 'console.log(Object.keys(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))).join("\n"))' "$f"
 # (or, as that user or root: jq -r 'keys[]' "$f")
 ```
-For `ANTHROPIC_API_KEY` or `DEEPGRAM_API_KEY`, move the key before the new console starts, by either:
-- re-entering it in Pack → Keys once the page works (dictation on the phone is off until then), or
-- migrating it with workerd's one-time copy: add `WORKERD_MIGRATE_KEYS=1` and `WORKERD_MIGRATE_AUTH_JSON=<path>` as in step 4, restart `workerd-wolves`, then remove those lines. The file must be readable by `workerd-wolves`; if it is not, use the first way.
+For `ANTHROPIC_API_KEY` or `DEEPGRAM_API_KEY`, move the key before the new console starts: re-enter it in Pack → Keys once the page works (dictation on the phone is off until then).
 
 For any other name (OpenRouter, OpenAI and so on) the Pack cannot hold it. Set it in the console's service environment (`/etc/wolfpack/console.env`) before the new console starts: `keyValue` still falls back to the environment.
 
@@ -110,19 +108,7 @@ systemctl daemon-reload
 systemctl cat workerd-wolves.service hubd.service | grep -E 'WORKERD_KEY|WOLFPACK_KEY|keys.env|SupplementaryGroups|ReadWritePaths'
 ```
 
-## 4. One-time migration (optional; usually skip on sfo-01)
-Migration copies keys from files the workerd-wolves user can **read**. It cannot read `/home/wolf-*/.env` (mode 600, other user) or root-only files, so on sfo-01 there is normally nothing to copy; enter keys through the Pack grid instead. If you do have a readable source file:
-```
-systemctl edit workerd-wolves.service      # add temporarily:
-#   [Service]
-#   Environment=WORKERD_MIGRATE_KEYS=1
-#   Environment=WORKERD_MIGRATE_ENV_FILES=/path/readable/by/workerd-wolves.env
-systemctl restart workerd-wolves.service
-journalctl -u workerd-wolves -n 30 --no-pager | grep 'key migration'   # names slots only, never values
-```
-It runs once (marker `/var/lib/workerd-wolves/keys-migrated.json`), only fills slots the file lacks, never changes the sources. Then **remove the two migration lines** from the drop-in (`systemctl edit workerd-wolves.service`) and `daemon-reload`.
-
-## 5. Restart order
+## 4. Restart order
 ```
 systemctl restart workerd-wolves.service     # wolves keep running (KillMode=control-group, wolfd@ units are left alone; workerd re-adopts them)
 systemctl restart hubd.service
@@ -130,7 +116,7 @@ systemctl is-active workerd-wolves hubd 'wolfd@*'
 ```
 If the console is the one you are using, expect a short drop.
 
-## 6. Verify
+## 5. Verify
 ```
 stat -c '%U:%G %a %s bytes' /var/lib/wolfpack-keys/keys.env        # workerd-wolves:workerd-keys 640
 ls -ld /var/lib/wolfpack-keys                                       # drwxr-s--- workerd-wolves workerd-keys
@@ -147,7 +133,7 @@ journalctl -u workerd-wolves -u console -u hubd --since '30 min ago' --no-pager 
 ```
 (If the count is not 0, do not paste lines anywhere; tell the owner and rotate the key.)
 
-## 7. Rollback
+## 6. Rollback
 The old `.env` files were never touched, so:
 ```
 systemctl revert workerd-wolves.service hubd.service    # removes the drop-ins
@@ -162,7 +148,6 @@ The key file and group can stay (unused) or be removed later: `rm /var/lib/wolfp
 - Never delete or "clean up" the old `.env` files.
 - Never put the key file in `wolfd@`'s `EnvironmentFile=` while its `ExecStartPre` refuses `ANTHROPIC_API_KEY`.
 - Never edit files under `/etc/systemd/system/*.service` directly or the shipped units in the repo; use drop-ins.
-- Never run `--migrate-keys` / `WORKERD_MIGRATE_KEYS=1` permanently.
 
 ## Could not verify (check on the box)
 - Port 7143 for the healthz probe and that `curl` to it is allowed (from `infra/wolves/README.md`).

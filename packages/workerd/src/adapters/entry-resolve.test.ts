@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { defaultWolfdCommand } from "../services/supervisor.js";
 import { resolveHubdEntry } from "./work-server-process.js";
 
 const has = (...present: string[]) => (p: string) => present.includes(p);
@@ -16,5 +17,13 @@ describe("resolveHubdEntry", () => {
 
   it("throws naming WORKERD_HUBD_ENTRY when no hubd is installed", () => {
     expect(() => resolveHubdEntry(undefined, { ...base, exists: () => false })).toThrow(/needs hubd installed.*WORKERD_HUBD_ENTRY/);
+  });
+});
+
+describe("defaultWolfdCommand", () => {
+  it("uses WORKERD_WOLFD_ENTRY, then wolfd/wolfd.mjs beside the bundle, and throws only when none exists", () => {
+    expect(defaultWolfdCommand({ ...base, env: { WORKERD_WOLFD_ENTRY: "/e/wolfd.mjs" }, exists: () => false })[1]).toBe("/e/wolfd.mjs");
+    expect(defaultWolfdCommand({ ...base, exists: has("/opt/wolfpack-workerd/current/wolfd/wolfd.mjs") })[1]).toBe("/opt/wolfpack-workerd/current/wolfd/wolfd.mjs");
+    expect(() => defaultWolfdCommand({ ...base, exists: () => false })).toThrow(/WORKERD_WOLFD_ENTRY/);
   });
 });

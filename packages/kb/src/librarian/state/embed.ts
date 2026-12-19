@@ -26,11 +26,8 @@ import {
   now,
 } from "../../shared/index.js";
 
-export type Vector = number[];
-
-export interface Embedder {
-  embed(text: string, hash: string): Promise<Vector>;
-}
+import type { Vector, Embedder } from "@wolfpack/kb-core/embedder";
+export type { Vector, Embedder };
 
 export interface EmbedConfig {
   /** Ollama base URL — localhost on the VPS where the librarian + Ollama co-reside. */

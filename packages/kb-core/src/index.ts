@@ -20,6 +20,7 @@ export * from "./secret-scan.js";
 export * from "./topicQuality.js";
 export * from "./contracts.js";
 export * from "./title-limit.js";
+export * from "./embedder.js";
 export * from "./work.js";
 export * from "./knowledge.js";
 export type { Phase, WorkspaceShape } from "@wolfpack/work";

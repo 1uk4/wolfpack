@@ -11,9 +11,8 @@
  * graduation whose machine has not answered). A marker expires after 30 days, or at once when its wolf is no longer registered on that machine
  * (it is logged); a machine answering `offline` or `unsupported` is not asked again for `retryMs`, except when it has just come online. Nothing here runs on a request path except the in-memory update; file writes and commands are async.
  */
-import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { writeFileAtomic } from "@wolfpack/memory";
+import { createTextFilePort, type TextFilePort } from "../../ports/text-file.js";
 import type { CommandResponse } from "@wolfpack/protocol";
 
 export interface PendingPromote {
@@ -38,6 +37,8 @@ export interface PendingPromotes {
 }
 
 export interface PendingPromotesDeps {
+  /** Disk port; the real one by default. */
+  text?: TextFilePort;
   dataDir: string;
   now: () => Date;
   run: (host: string, req: { kind: "graduation.promote"; args: { workId: string; wolf: string } }) => Promise<{ status: number; body: CommandResponse }>;
@@ -54,6 +55,7 @@ const DRAIN_BOUND_MS = 5_000;
 
 export function createPendingPromotes(d: PendingPromotesDeps): PendingPromotes {
   const file = join(d.dataDir, "pending-promotes.json");
+  const text = d.text ?? createTextFilePort();
   const retryMs = d.retryMs ?? 15_000;
   const maxAgeMs = d.maxAgeMs ?? 30 * 86_400_000;
   const nowMs = (): number => d.now().getTime();
@@ -65,7 +67,7 @@ export function createPendingPromotes(d: PendingPromotesDeps): PendingPromotes {
   const lastFail = new Map<string, number>();
   const persist = (): Promise<void> => {
     const snapshot = JSON.stringify({ v: 1, items });
-    const run = chain.then(() => writeFileAtomic(file, snapshot));
+    const run = chain.then(() => text.writeAtomic(file, snapshot));
     chain = run.catch(() => undefined);
     return run;
   };
@@ -120,7 +122,7 @@ export function createPendingPromotes(d: PendingPromotesDeps): PendingPromotes {
   return {
     async load() {
       try {
-        const raw = JSON.parse(await readFile(file, "utf8")) as { items?: unknown };
+        const raw = JSON.parse((await text.read(file)) as string) as { items?: unknown };
         items = Array.isArray(raw.items) ? (raw.items as PendingPromote[]).filter((i) => i && typeof i.itemId === "string" && typeof i.host === "string" && typeof i.wolf === "string") : [];
       } catch {
         items = [];

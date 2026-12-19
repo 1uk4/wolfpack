@@ -27,7 +27,7 @@ Nothing here is built yet. Section 13 lists the tasks to create once this is app
 | Provider plug-ins | `packages/harness/src/plugins.ts` | Folder `<pluginsDir>/<id>/`. Manifest is the `wolfpack` field of `package.json`: `apiVersion`, `entry`, `requiredEnv`, `optionalEnv`, `providers`, `engineProviders`. Loads only if listed in wolf.yaml `plugins:`. `PLUGIN_API_VERSION = 1`. Any failure of an enabled plug-in throws. |
 | Plug-in dir | `pluginsDir()` | `$WOLFPACK_PLUGINS_DIR` or `<packStateDir>/plugins`. This is already per machine. |
 | Confinement | `loadOne` | The real folder and real entry must stay inside the plug-ins dir. Symlinks out are refused. |
-| Extension API | `packages/harness/src/extension-api.ts` | `defineExtension`, `defineTool`, `section`, `Hooks`, `Section`, `ExtensionContext`, `ExtensionLifecycle`. It also carries Telegram types (`TelegramSharedState`, `TelegramButton` and others), `SweepManager`, and `ModelTable` from `@wolfpack/engine`. |
+| Extension API | `packages/engine/src/extension/index.ts` (`@wolfpack/engine/extension`) | `defineExtension`, `defineTool`, `section`, `Hooks`, `Section`, `ExtensionContext`, `ExtensionLifecycle`. It also carries Telegram types (`TelegramSharedState`, `TelegramButton` and others), `SweepManager`, and `ModelTable` from `@wolfpack/engine`. |
 | Extension loader | `packages/harness/src/loader.ts` | Loads `<wolfDen>/extensions/<name>/index.js`, with aliases `memory` → `wolfpack-memory` and others. A load error goes to `failed[]`. `wolfd/run.ts:loadConfiguredExtensions` throws on a broken one and only warns on a missing one. |
 | Built-in wiring | `packages/harness/src/wolfd/run.ts` | Ask (`extensions/ask.ts`, `createAskExtension`) and subagents (`wolfd/subagent-tools.ts`, `createSubagentExtension`) are always installed, not config-gated. Memory comes through the extension loader (wolf.yaml `extensions: [memory]`). |
 | Enable lists | `packages/harness/src/config.ts` | `extensions?: string[]` and `plugins?: string[]`, validated as string lists. |
@@ -83,7 +83,7 @@ Rules:
 ## 4. SDK package (`@wolfpack/plugin-sdk`)
 
 - New package `packages/plugin-sdk`, MIT licence, with its own `LICENSE` file.
-- Curated from `packages/harness/src/extension-api.ts`: types and a few identity helpers (`definePlugin`, `defineTool`, `section`). No runtime logic. No imports from `@wolfpack/*` or `@earendil-works/*`.
+- Curated from `packages/engine/src/extension/index.ts` (`@wolfpack/engine/extension`): types and a few identity helpers (`definePlugin`, `defineTool`, `section`). No runtime logic. No imports from `@wolfpack/*` or `@earendil-works/*`.
 - The harness has an adapter layer, `packages/harness/src/plugin-host/`, that converts SDK types to the internal `Extension` and `PluginModule` shapes. The existing `adaptToDurable` (`adapters/durable.ts`) is reused after that step. The SDK never changes when internals do. The adapter does.
 
 ### 4.1 Entry point

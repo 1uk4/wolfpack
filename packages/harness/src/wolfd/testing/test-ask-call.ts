@@ -1,7 +1,7 @@
 import type { WolfApi } from "./v1-helpers.js";
 import type { Card, CardAnswers } from "@wolfpack/protocol";
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
-import { Type } from "../../extension-api.js";
+import { Type } from "@wolfpack/engine/extension";
 import type { ExtensionRuntime } from "../run.js";
 import { fauxToolCall } from "./scripted-model.js";
 

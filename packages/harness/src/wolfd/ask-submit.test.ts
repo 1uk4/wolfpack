@@ -1,7 +1,7 @@
 /** The questionnaire's save / note / submit rules on a thread, against a fake conversation (no model): error codes and what is announced. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stepsKey, type Card, type PendingCard, type ThreadEvent } from "@wolfpack/protocol";
-import { CARD_DETAILS_KEY } from "../engine/index.js";
+import { CARD_DETAILS_KEY } from "@wolfpack/engine/turn";
 import { askCard } from "../extensions/ask.js";
 import { ThreadRuntime } from "./thread.js";
 

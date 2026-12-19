@@ -20,7 +20,7 @@ import { ATTACHMENT_MAX_PER_SUBMIT, BIND_TEXT_MAX, pageCard, reviseCard, visible
 import { ANSWER_ANSWERED, ANSWER_SKIPPED, ANSWER_SUBMITTED, REVISE_NOT_APPLIED } from "@wolfpack/engine/notices/injected-text.js";
 import { fieldKind, type AnyAnswer } from "./card-kinds/index.js";
 import { attachmentIds } from "./card-kinds/types.js";
-import { CARD_ANSWER_KIND, USER_ENTRY_KIND, cardOfToolMessage, type CardAnswerData, type EngineEvent } from "../engine/index.js";
+import { CARD_ANSWER_KIND, USER_ENTRY_KIND, cardOfToolMessage, type CardAnswerData, type EngineEvent } from "@wolfpack/engine/turn";
 
 type Entry = Extract<EngineEvent, { type: "message_end" }>["entry"];
 

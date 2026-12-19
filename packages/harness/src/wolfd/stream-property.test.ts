@@ -5,8 +5,8 @@
  * text and thinking.
  */
 import { afterEach, describe, expect, it } from "vitest";
-import type { EngineEvent } from "../engine/index.js";
-import { createEventMapper } from "../engine/index.js";
+import type { EngineEvent } from "@wolfpack/engine/turn";
+import { createEventMapper } from "@wolfpack/engine/turn";
 import { ScriptedEngine } from "./testing/scripted-engine.js";
 import { WolfServer } from "./server.js";
 

@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFocus } from "@wolfpack/memory";
-import type { ToolContext } from "../extension-api.js";
+import type { ToolContext } from "@wolfpack/engine/extension";
 import { ScriptedEngine } from "./testing/scripted-engine.js";
 import { WolfServer } from "./server.js";
 import { ThreadRuntime } from "./thread.js";

@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Card } from "@wolfpack/protocol";
-import { CARD_DETAILS_KEY } from "../engine/index.js";
-import { EngineBusyError } from "../engine/index.js";
+import { CARD_DETAILS_KEY } from "@wolfpack/engine/turn";
+import { EngineBusyError } from "@wolfpack/engine/turn";
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import { pendingContextNotice } from "@wolfpack/engine/notices/context-notice.js";
-import { section } from "../extension-api.js";
+import { section } from "@wolfpack/engine/extension";
 import { stripSupersededNotes } from "@wolfpack/engine/notices/superseded-note.js";
 import { messagesFromEntries } from "./messages.js";
 import { ThreadRuntime } from "./thread.js";

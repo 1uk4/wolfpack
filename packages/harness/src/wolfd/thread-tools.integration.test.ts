@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ThreadSummary } from "@wolfpack/protocol";
 import { makeTempRepo, type TempRepo } from "@wolfpack/workspaces";
-import type { ToolContext } from "../extension-api.js";
+import type { ToolContext } from "@wolfpack/engine/extension";
 import { fauxAssistantMessage, fauxToolCall } from "./testing/scripted-model.js";
 import { startTestWolf, type TestWolf } from "./testing/test-wolf.js";
 import { ThreadBridge, createThreadTools, type ThreadHost } from "./thread-tools.js";

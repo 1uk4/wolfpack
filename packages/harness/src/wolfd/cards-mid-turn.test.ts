@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Card, ThreadEvent } from "@wolfpack/protocol";
-import { CARD_DETAILS_KEY } from "../engine/index.js";
+import { CARD_DETAILS_KEY } from "@wolfpack/engine/turn";
 import { ThreadRuntime } from "./thread.js";
 
 /** A fake engine whose queued steers are withdrawn on abort, like pi-durable's. */

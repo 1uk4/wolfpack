@@ -7,7 +7,7 @@ import { cardResult, confirmCard } from "@wolfpack/engine/turn/cards.js";
 import { askCall, answerPaged } from "./testing/test-ask-call.js";
 import { fauxAssistantMessage, fauxToolCall } from "./testing/scripted-model.js";
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
-import { Type } from "../extension-api.js";
+import { Type } from "@wolfpack/engine/extension";
 import type { ExtensionRuntime } from "./run.js";
 import { startTestWolf, type TestWolf } from "./testing/test-wolf.js";
 import { answerText, answerValue, validateAnswers } from "./cards.js";

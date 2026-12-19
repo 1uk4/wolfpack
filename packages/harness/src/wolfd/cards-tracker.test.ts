@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Card } from "@wolfpack/protocol";
-import { CARD_ANSWER_KIND, CARD_DETAILS_KEY } from "../engine/index.js";
+import { CARD_ANSWER_KIND, CARD_DETAILS_KEY } from "@wolfpack/engine/turn";
 import { CardTracker, answerText, validateAnswers } from "./cards.js";
 
 const card = (label: string): Card => ({ tool: "ask", fields: [{ id: "answer", kind: "free-text", label }] });

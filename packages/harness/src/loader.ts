@@ -7,8 +7,8 @@
 import { join } from "node:path";
 import { existsSync } from "node:fs";
 import type { Extension as PiDurableExtension } from "@earendil-works/pi-durable";
-import type { Extension, ExtensionLifecycle, Runtime, ExtensionContext, ExtensionFactory, HostCapabilities, TelegramSharedState, SweepManager } from "./extension-api.js";
-import { supportsRuntime } from "./extension-api.js";
+import type { Extension, ExtensionLifecycle, Runtime, ExtensionContext, ExtensionFactory, HostCapabilities, TelegramSharedState, SweepManager } from "@wolfpack/engine/extension";
+import { supportsRuntime } from "@wolfpack/engine/extension";
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 
 // Name aliases — wolf.yaml uses short names

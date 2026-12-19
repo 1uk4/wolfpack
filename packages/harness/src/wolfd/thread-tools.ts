@@ -6,7 +6,7 @@
 import type { ThreadSummary } from "@wolfpack/protocol";
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import { confirmCard, pagedCard } from "@wolfpack/engine/turn/cards.js";
-import { Type, defineExtension, defineTool, type Tool, type ToolContext, type ToolResult } from "../extension-api.js";
+import { Type, defineExtension, defineTool, type Tool, type ToolContext, type ToolResult } from "@wolfpack/engine/extension";
 import type { Extension } from "@earendil-works/pi-durable";
 
 /** What the server offers the tools; set late (the tools are installed before the server exists). */

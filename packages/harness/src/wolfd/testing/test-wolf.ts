@@ -2,7 +2,6 @@
  * Test helper: boot a real wolf (real sqlite + pi-durable, /v1 over HTTP) on a temp den with a scripted model
  * provider and optional extra generation hooks. Importable by any test; not part of the shipped surface.
  */
-import { startSandboxHub } from "../../sandbox-hub.js";
 import { wolfApi, type WolfApi } from "./v1-helpers.js";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -100,7 +99,6 @@ export async function startTestWolf(opts: TestWolfOptions): Promise<TestWolf> {
       env: { WOLFPACK_MODELS_FILE: join(root, "models.json"), ...(opts.env ?? {}) },
       home: root,
       models: scripted.models,
-      startWorkServer: startSandboxHub, // the sandbox hub is injected (wolfd does not start hubd itself); a test wolf with a sandbox block gets the in-process one
       ...(opts.modelRelease ? { modelRelease: opts.modelRelease } : {}),
       ...(opts.sweepTick ? { sweepTick: opts.sweepTick } : {}),
       ...(opts.usageIngest ? { usageIngest: opts.usageIngest } : {}),

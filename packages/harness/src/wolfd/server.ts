@@ -38,21 +38,9 @@ import {
   type ThreadColor,
   type WolfSummary,
 } from "@wolfpack/protocol";
-import { matchWolfdRoute } from "./route-names.js";
-import { Router, checkProtocolVersion, sendJson } from "./router.js";
+import { allRouteDefs } from "./routes/index.js";
+import { Router, sendJson } from "./router.js";
 import type { WolfdContext } from "./wolfd-context.js";
-import { cardsRoutes } from "./routes/cards.js";
-import { messagesRoutes } from "./routes/messages.js";
-import { workspaceRoutes } from "./routes/workspace.js";
-import { streamsRoutes } from "./routes/streams.js";
-import { threadMetaRoutes } from "./routes/thread-meta.js";
-import { threadsRoutes } from "./routes/threads.js";
-import { memoryRoutes } from "./routes/memory.js";
-import { workRoutes } from "./routes/work.js";
-import { graduationRoutes } from "./routes/graduation.js";
-import { kbRoutes } from "./routes/kb.js";
-import { settingsRoutes } from "./routes/settings.js";
-import { wolvesRoutes } from "./routes/wolves.js";
 import {
   type EngineConversation,
 } from "@wolfpack/engine/turn";
@@ -532,11 +520,10 @@ export class WolfServer {
       },
     };
     const router = new Router({
-      defs: [...settingsRoutes(), ...wolvesRoutes(), ...cardsRoutes(), ...threadsRoutes(), ...threadMetaRoutes(), ...messagesRoutes(), ...streamsRoutes(), ...workspaceRoutes(), ...memoryRoutes(), ...workRoutes(), ...graduationRoutes(), ...kbRoutes()],
+      defs: allRouteDefs(),
       svc: routerSvc,
       checkWolf: (name) => this.checkWolf(name),
       health: () => ({ ...baseHealth("wolfd", (this.lag ??= createLagMonitor()), WOLFD_VERSION), wolf: this.name, postStartRejections: postStartRejectionCount(), ...(this.activityTap ? { threads: this.presenceThreads(this.activityTap) } : {}) }),
-      fallback: (req, res, url) => this.handle(req, res, url),
       mapError: (e) => (e instanceof InvalidCursorError ? new HttpError("invalid_request", e.message) : undefined),
     });
     this.http = createServer((req, res) => router.serve(req, res));
@@ -1432,109 +1419,6 @@ export class WolfServer {
   // ------------------------------------------------------------- http
 
   private settingsStore?: WolfSettingsStore;
-
-  /** The routes no RouteDef serves yet: the old switch, behind the router's framing. */
-  private async handle(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
-    const m = matchWolfdRoute(req.method ?? "GET", url.pathname); // V1_ROUTES through wolfd's name table (route-names.ts)
-    if (m === undefined) throw new HttpError("not_found", `no route ${url.pathname}`);
-    if (m === "method") throw new HttpError("invalid_request", `method ${req.method} not allowed`);
-    checkProtocolVersion(req);
-
-    const { params } = m;
-    switch (m.name) {
-      case "submit":
-      case "uploadAttachment":
-      case "getAttachment":
-      case "getDiagram":
-      case "withdrawSubmission":
-      case "abort":
-      case "streamThread":
-      case "streamWolfActivity":
-      case "streamWolfEvents":
-      case "getWolfSettings":
-      case "putWolfSettings":
-      case "revealWolfSetting":
-      case "restartWolf":
-      case "listSystemMaps":
-      case "listPrompts":
-      case "getPrompt":
-      case "putPrompt":
-      case "resetPrompt":
-      case "listWolves":
-      case "listCards":
-      case "listThreads":
-      case "createThread":
-      case "getThreadSettings":
-      case "patchThread":
-      case "getThreadContext":
-      case "compactThread":
-      case "archiveThread":
-      case "getSessionSizes":
-      case "removeThread":
-      case "getThreadModel":
-      case "putThreadModel":
-      case "getThreadFocus":
-      case "putThreadFocus":
-      case "deleteThreadFocus":
-      case "listChildren":
-      case "getWorkspaceStatus":
-      case "getWorkspaceBranches":
-      case "streamWorkspaceEvents":
-      case "workspaceCleanupPlan":
-      case "workspaceCleanupApply":
-      case "workspaceRebuildPlan":
-      case "workspaceRebuildStart":
-      case "getWorkspaceRebuild":
-      case "abortWorkspaceRebuild":
-      case "getWorkspaceTree":
-      case "getThreadChanges":
-      case "getThreadChangeSet":
-      case "getWorkspaceDiff":
-      case "getWorkspaceBaseDiff":
-      case "getWorkspaceListing":
-      case "getWorkspaceFile":
-      case "getLedger":
-      case "getThread":
-      case "getThreadCost":
-      case "getThreadGit":
-      case "answerCard":
-      case "getCard":
-      case "saveCardPage":
-      case "putCardNote":
-      case "submitCard":
-      case "bindCardText":
-      case "skipCard":
-      case "consolidateMemory":
-      case "getMemorySettings":
-      case "patchMemorySettings":
-      case "getMemoryPlan":
-      case "getMemoryStatus":
-      case "getFrameFile":
-      case "getMemoryTopic":
-      case "getMemoryObservations":
-      case "getMemorySessionTopics":
-      case "putMemoryKeepLocal":
-      case "getMemoryTree":
-      case "getMemoryNodeObservations":
-      case "promoteMemory":
-      case "listWork":
-      case "getWorkRecord":
-      case "previewGraduation":
-      case "confirmGraduation":
-      case "graduationStatus":
-      case "graduationObservations":
-      case "getKbGraph":
-      case "getKbEntry":
-      case "flushWorkObservations":
-      case "graduationBusy":
-      case "graduationPromote":
-        throw new Error(`${m.name} is served by the router`); // migrated: a RouteDef answers it before this switch
-      default: {
-        const unserved: never = m.name; // every WOLFD_ROUTE_NAMES row has a case (typecheck), and every case a row
-        throw new HttpError("not_found", `no route ${url.pathname} (${String(unserved)})`);
-      }
-    }
-  }
 
   /**
    * The KB roots for a KB route. The graph and entry routes are read-only and served by any wolf with KB roots (a

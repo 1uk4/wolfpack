@@ -8,7 +8,7 @@
  */
 import { mkdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { writeFileAtomic } from "@wolfpack/memory";
+import { writeFileAtomic } from "../pool/atomic-write.js";
 
 const CAP = 2000;
 

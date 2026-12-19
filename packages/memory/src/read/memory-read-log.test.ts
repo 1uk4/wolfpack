@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { readWorkRecord } from "./memory-read.js";
+import { readWorkRecord } from "./work-read.js";
 
 afterEach(() => vi.unstubAllGlobals());
 

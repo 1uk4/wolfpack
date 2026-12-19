@@ -223,6 +223,7 @@ export {
   type ArchiveOutcome,
 } from "./work-log/work-pending.js";
 export { withPoolLock, type PoolLockOptions } from "./pool/pool-lock.js";
+export { createPromotedLedger, type PromotedLedger } from "./graduation/promoted.js";
 export { writeFileAtomic } from "./pool/atomic-write.js";
 export { placeFor } from "./den/filing.js";
 export { LAYOUT_FOCUS_V1, RESERVED_DIRS, denLayout, isValidWorkspaceName, layoutMarkerPath, listPlaces, parsePlace, placeDir, placeKey, writeLayoutMarker, type DenLayout, type Place } from "./den/layout.js";
@@ -238,3 +239,8 @@ export { parseRecordLines, stripSources, lineRef, numberRecordLines, formatSourc
 
 // Every memory prompt template and stage text (the Prompts page lists them read-only)
 export * from "./config/prompts/index.js";
+
+// Read-only den and work reads behind the wolfd memory routes
+export { InvalidCursorError, isTopicId, memoryState, pooledKeys, readMemoryObservations, readMemoryStatus, readMemoryTopic, readSessionTopics, resetObservationProbeCache, setTopicKeepLocal, type MemoryReadConfig, type MemoryStateInput } from "./read/memory-read.js";
+export { fetchWorkItem, fetchWorkSources, isWorkId, readBound, readWorkList, readWorkRecord, type WorkListResult, type WorkRecordResult } from "./read/work-read.js";
+export { readMemoryNode, readMemoryTree, resetWorkLookupCache } from "./read/memory-tree.js";

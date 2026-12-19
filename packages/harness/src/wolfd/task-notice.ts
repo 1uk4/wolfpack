@@ -15,7 +15,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { readFocusOfConversation } from "@wolfpack/memory";
 import { pendingContextNotice } from "@wolfpack/engine/notices/context-notice.js";
-import { fetchWorkItem } from "./memory-read.js";
+import { memory } from "./adapters/memory.js";
 import { hub as hubPort } from "./adapters/hub.js";
 
 export interface TaskSnapshot {
@@ -47,7 +47,7 @@ export interface TaskNoticeReader {
 export function workApiReader(work: { endpoint?: string; token?: string }): TaskNoticeReader {
   return {
     async get(id) {
-      const r = await fetchWorkItem(id, work);
+      const r = await memory().fetchWorkItem(id, work);
       if (r.kind !== "ok") return undefined;
       return { item: { id, stage: r.item.stage ?? "", kind: r.item.kind, domain: r.item.domain, partOf: r.item.partOf, container: r.item.container, ...(r.item.archived ? { archived: true } : {}) }, body: r.body };
     },

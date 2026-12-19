@@ -62,18 +62,19 @@ import {
 } from "@wolfpack/engine/turn";
 import { graduationActionsFor, memoryActionsFor, registerThreadRunningCheck, unregisterThreadRunningCheck, THREAD_RUNNING_MESSAGE, type MemoryActions, type ThreadRunningCheck } from "../memory/actions.js";
 import { runningReasonFor } from "./graduation-busy.js";
-import { createPromotedLedger, type PromotedLedger } from "./graduation-promoted.js";
+import type { PromotedLedger } from "./ports/memory.js";
+import { memory } from "./adapters/memory.js";
 import { disposeMemoryEvents, memoryEventsFor, type MemoryEventBus } from "../memory/events.js";
 import { memoryActivityListener, startMemoryObserveBeat } from "./activity-memory.js";
 import { getPoolStats } from "@wolfpack/memory/consolidation";
 import type { KbRoots } from "@wolfpack/kb-store/shared";
 import { UnknownDomainError, buildKbGraph, listDomainDirs, readKbEntry } from "@wolfpack/kb-read/graph";
-import { readDenTopics, recordOwnerMessage } from "@wolfpack/memory";
+import { InvalidCursorError, readDenTopics, recordOwnerMessage } from "@wolfpack/memory";
 import { startPendingRetry } from "./pending-retry.js";
 import { readPool } from "@wolfpack/memory/consolidation";
 import { hub as hubPort } from "./adapters/hub.js";
 import type { ApprovedRequest, HubTarget as HubEventsTarget } from "./ports/hub.js";
-import { pooledKeys, fetchWorkItem, fetchWorkSources, isTopicId, isWorkId, memoryState, readBound, readMemoryNode, readMemoryObservations, readMemoryStatus, readMemoryTree, readMemoryTopic, readSessionTopics, setTopicKeepLocal, readWorkList, readWorkRecord, type MemoryReadConfig } from "./memory-read.js";
+import type { MemoryReadConfig } from "./ports/memory.js";
 import { focusThread } from "./focus.js";
 import { FocusClassifier, type ClassifierModelRequest } from "./classifier.js";
 import { prepareSocketPath } from "./socket.js";
@@ -356,7 +357,7 @@ export class WolfServer {
         {
           ...sub,
           workStage: sub.workStage ?? (async (id) => {
-            const r = await fetchWorkItem(id, this.opts.work ?? {});
+            const r = await memory().fetchWorkItem(id, this.opts.work ?? {});
             return r.kind === "ok" ? r.item.stage : undefined;
           }),
         },
@@ -372,8 +373,8 @@ export class WolfServer {
           return t ? { id: t.summary.id, kind: t.summary.kind } : undefined;
         },
         item: async (id) => {
-          if (!isWorkId(id)) return { ok: false, message: "malformed work item id" };
-          const r = await fetchWorkItem(id, work());
+          if (!memory().isWorkId(id)) return { ok: false, message: "malformed work item id" };
+          const r = await memory().fetchWorkItem(id, work());
           if (r.kind === "ok") return { ok: true, title: r.item.title || id, ...(r.item.kind ? { kind: r.item.kind } : {}), domain: r.item.domain || domainOf(id) };
           if (r.kind === "not_found") return { ok: false, message: "no such work item" };
           if (r.kind === "error") return { ok: false, message: r.message };
@@ -459,7 +460,7 @@ export class WolfServer {
     this.http = createServer((req, res) => {
       this.handle(req, res).catch((e) => {
         if (!res.headersSent) {
-          this.sendError(res, e instanceof HttpError ? e : new HttpError("engine_error", e instanceof Error ? e.message : "unexpected error"), req);
+          this.sendError(res, e instanceof HttpError ? e : e instanceof InvalidCursorError ? new HttpError("invalid_request", e.message) : new HttpError("engine_error", e instanceof Error ? e.message : "unexpected error"), req);
         } else res.end();
       });
     });
@@ -868,7 +869,7 @@ export class WolfServer {
       const m = readFeatureClosed(den, threadId);
       if (m?.workId === workItemId) return GRADUATED_MESSAGE;
     }
-    const r = await fetchWorkItem(workItemId, this.opts.work ?? {});
+    const r = await memory().fetchWorkItem(workItemId, this.opts.work ?? {});
     if (r.kind === "ok" && (r.item.archived || r.item.graduated)) return GRADUATED_MESSAGE;
     return undefined;
   }
@@ -914,9 +915,9 @@ export class WolfServer {
     const work = this.opts.work ?? {};
     const t = startPendingRetry({
       den,
-      readLive: async () => pooledKeys(await readPool(den)),
+      readLive: async () => memory().pooledKeys(await readPool(den)),
       isArchived: async (key) => {
-        const r = await fetchWorkItem(key, work);
+        const r = await memory().fetchWorkItem(key, work);
         if (r.kind === "error" || r.kind === "unconfigured") throw new Error("work api unavailable");
         return r.kind === "ok" && r.item.archived === true;
       },
@@ -942,7 +943,7 @@ export class WolfServer {
   private async onApprovedRequest(r: ApprovedRequest): Promise<void> {
     if (r.kind !== "graduate" && r.kind !== "archive") return;
     const work = this.opts.work ?? {};
-    const rec = await fetchWorkItem(r.itemId, work);
+    const rec = await memory().fetchWorkItem(r.itemId, work);
     const domain = r.domain ?? (rec.kind === "ok" ? rec.item.domain : undefined);
     const archived = await this.archivedDescendants(r.itemId, domain);
     if (this.opts.den) {
@@ -973,7 +974,7 @@ export class WolfServer {
 
   /**
    * Tell memory a graduation was approved, once per item, however it learned of it: the live event above or the hub's deferred `graduation.promote` command
-   * (F9d, decision 0088). The claim is persisted (graduation-promoted.ts), so a replay, a redelivery or a restart never runs the promote pass twice.
+   * (F9d, decision 0088). The claim is persisted (memory/src/graduation/promoted.ts), so a replay, a redelivery or a restart never runs the promote pass twice.
    * A failure of the promote is logged, never thrown, and never touches the graduation.
    */
   private async promoteOnce(itemId: string, archivedIn?: string[]): Promise<"started" | "already"> {
@@ -982,7 +983,7 @@ export class WolfServer {
     // No den or no memory hook yet (a boot race): the promote has not run, so this is an error, not an answer. The hub keeps its marker and retries (decision 0088).
     if (!den || !hook) throw new HttpError("memory_unavailable", "this wolf's memory is not ready to promote yet");
     try {
-      this.promoted ??= createPromotedLedger(den);
+      this.promoted ??= memory().createPromotedLedger(den);
       if (!(await this.promoted.claim(itemId))) return "already";
     } catch (e) {
       // The claim could not be saved: nothing ran, so keep the hub's marker rather than lose the promote.
@@ -996,7 +997,7 @@ export class WolfServer {
     return "started";
   }
   private async domainOf(itemId: string): Promise<string | undefined> {
-    const rec = await fetchWorkItem(itemId, this.opts.work ?? {});
+    const rec = await memory().fetchWorkItem(itemId, this.opts.work ?? {});
     return rec.kind === "ok" ? rec.item.domain : undefined;
   }
   private promoted: PromotedLedger | undefined;
@@ -1007,7 +1008,7 @@ export class WolfServer {
   /** The wolf's graduation actions, after the checks every graduate route shares. */
   private graduationFor(params: Record<string, string>, validated?: () => void) {
     this.checkWolf(params.name);
-    if (!isWorkId(params.id)) throw new HttpError("invalid_request", "malformed work item id");
+    if (!memory().isWorkId(params.id)) throw new HttpError("invalid_request", "malformed work item id");
     validated?.();
     if (!this.opts.work?.endpoint) throw new HttpError("memory_unavailable", "no Work API configured on this wolf (WORK_ENDPOINT / WORK_TOKEN)");
     const actions = this.opts.den ? graduationActionsFor(this.opts.den) : undefined;
@@ -1052,7 +1053,7 @@ export class WolfServer {
       if (have) return { summary: await this.withWorkspace(have.threadSummary()), created: false };
       const host = this.opts.conversations;
       if (!host || !this.opts.den) throw new HttpError("invalid_request", "this wolf cannot host feature threads");
-      if (!isWorkId(workItemId)) throw new HttpError("invalid_request", "malformed work item id");
+      if (!memory().isWorkId(workItemId)) throw new HttpError("invalid_request", "malformed work item id");
       const info = await featureInfo(workItemId, this.opts.work ?? {});
       const den = this.opts.den;
       const onError = (e: unknown) => this.opts.onError?.(e);
@@ -1157,7 +1158,7 @@ export class WolfServer {
       den,
       // A focus on a finished item is stale: the classifier clears it; an unreachable Work API raises nothing.
       itemState: async (id) => {
-        const r = await fetchWorkItem(id, this.opts.work ?? {});
+        const r = await memory().fetchWorkItem(id, this.opts.work ?? {});
         if (r.kind === "not_found") return { state: "done" };
         if (r.kind !== "ok") return { state: "unknown" };
         const it = r.item as { archived?: boolean; graduated?: boolean; stage?: string; title?: string };
@@ -1218,7 +1219,7 @@ export class WolfServer {
     const den = this.opts.den;
     const onError = (e: unknown) => this.opts.onError?.(e);
     // Once per feature: a second ship, a retry or a restart finds the flag (or a PR url already in the notes) and stops.
-    const rec = await readWorkRecord(featureId, this.opts.work ?? {});
+    const rec = await memory().readWorkRecord(featureId, this.opts.work ?? {});
     if (rec.kind === "ok" && prUrlOf(rec.value.log)) return;
     if (den && !claimEndOfFeature(den, t.summary.id, onError)) return;
     const where = await this.locate(t);
@@ -1258,12 +1259,12 @@ export class WolfServer {
   private async directiveOf(workId: string | undefined, key: string): Promise<{ value?: string; problem?: string }> {
     if (!workId) return {};
     const work = this.opts.work ?? {};
-    const own = await fetchWorkItem(workId, work);
+    const own = await memory().fetchWorkItem(workId, work);
     if (own.kind === "error") return { problem: own.message };
     if (own.kind !== "ok") return {};
     const direct = readDirective(own.body, key);
     if (direct || !own.item.partOf) return direct ? { value: direct } : {};
-    const parent = await fetchWorkItem(own.item.partOf, work);
+    const parent = await memory().fetchWorkItem(own.item.partOf, work);
     if (parent.kind === "error") return { problem: parent.message };
     const v = parent.kind === "ok" ? readDirective(parent.body, key) : undefined;
     return v ? { value: v } : {};
@@ -2039,7 +2040,7 @@ export class WolfServer {
       }
       case "getMemoryPlan": {
         this.checkWolf(params.name);
-        const { state, reason } = memoryState(this.memoryReadInput());
+        const { state, reason } = memory().memoryState(this.memoryReadInput());
         if (state === "inert" || state === "off") throw new HttpError("memory_unavailable", reason);
         const doc = this.opts.configFile ? (this.settingsStore ??= new WolfSettingsStore(this.opts.configFile, this.opts.env, this.opts.wolfHome)).rawDoc().doc : {};
         return this.json(res, 200, await buildMemoryPlan({ ...this.planContext(), doc, den: this.opts.den!, query: Object.fromEntries(url.searchParams) }));
@@ -2049,8 +2050,8 @@ export class WolfServer {
         const thread = url.searchParams.get("thread");
         // The binding is per conversation: the asked thread's, else home's.
         const t = thread !== null ? this.checkThread(thread) : this.home;
-        const bound = this.opts.den ? await readBound(this.opts.den, t.conv.id, this.opts.work ?? {}) : null;
-        const status = await readMemoryStatus(this.memoryReadInput(), this.lastPromote(), bound, (this.opts.den ? memoryActionsFor(this.opts.den)?.promotingJob?.() : null) ?? null);
+        const bound = this.opts.den ? await memory().readBound(this.opts.den, t.conv.id, this.opts.work ?? {}) : null;
+        const status = await memory().readMemoryStatus(this.memoryReadInput(), this.lastPromote(), bound, (this.opts.den ? memoryActionsFor(this.opts.den)?.promotingJob?.() : null) ?? null);
         const consolidating = this.consolidating ?? (this.opts.den && memoryActionsFor(this.opts.den)?.isConsolidating?.() ? { jobId: "auto" } : null);
         return this.json(res, 200, { ...status, ...(consolidating ? { consolidating } : {}), lastConsolidate: this.lastConsolidate });
       }
@@ -2082,12 +2083,12 @@ export class WolfServer {
       }
       case "getMemoryTopic": {
         this.checkWolf(params.name);
-        if (!isTopicId(params.id)) throw new HttpError("invalid_request", "malformed topic id");
+        if (!memory().isTopicId(params.id)) throw new HttpError("invalid_request", "malformed topic id");
         const scope = url.searchParams.get("scope");
         if (scope !== null && scope !== "den" && scope !== "session") throw new HttpError("invalid_request", "scope must be den or session");
-        const { state, reason } = memoryState(this.memoryReadInput());
+        const { state, reason } = memory().memoryState(this.memoryReadInput());
         if (state === "inert" || state === "off") throw new HttpError("memory_unavailable", reason);
-        const topic = readMemoryTopic(this.opts.den!, params.id, scope ?? undefined);
+        const topic = memory().readMemoryTopic(this.opts.den!, params.id, scope ?? undefined);
         if (!topic) throw new HttpError("not_found", `topic ${params.id}`);
         return this.json(res, 200, topic);
       }
@@ -2095,42 +2096,42 @@ export class WolfServer {
         this.checkWolf(params.name);
         const rawLimit = url.searchParams.get("limit");
         if (rawLimit !== null && !/^[1-9]\d{0,6}$/.test(rawLimit)) throw new HttpError("invalid_request", "limit must be a positive integer");
-        const { state, reason } = memoryState(this.memoryReadInput());
+        const { state, reason } = memory().memoryState(this.memoryReadInput());
         if (state === "inert" || state === "off") throw new HttpError("memory_unavailable", reason);
-        return this.json(res, 200, await readMemoryObservations(this.opts.den!, rawLimit === null ? undefined : Number(rawLimit), this.opts.work ?? {}, Date.now(), url.searchParams.get("cursor")));
+        return this.json(res, 200, await memory().readMemoryObservations(this.opts.den!, rawLimit === null ? undefined : Number(rawLimit), this.opts.work ?? {}, Date.now(), url.searchParams.get("cursor")));
       }
       case "getMemorySessionTopics": {
         this.checkWolf(params.name);
-        const { state, reason } = memoryState(this.memoryReadInput());
+        const { state, reason } = memory().memoryState(this.memoryReadInput());
         if (state === "inert" || state === "off") throw new HttpError("memory_unavailable", reason);
         const rawTopicLimit = url.searchParams.get("limit");
         if (rawTopicLimit !== null && !/^[1-9]\d{0,6}$/.test(rawTopicLimit)) throw new HttpError("invalid_request", "limit must be a positive integer");
-        return this.json(res, 200, readSessionTopics(this.opts.den!, { ...(rawTopicLimit === null ? {} : { limit: Number(rawTopicLimit) }), cursor: url.searchParams.get("cursor") }));
+        return this.json(res, 200, memory().readSessionTopics(this.opts.den!, { ...(rawTopicLimit === null ? {} : { limit: Number(rawTopicLimit) }), cursor: url.searchParams.get("cursor") }));
       }
       case "putMemoryKeepLocal": {
         this.checkWolf(params.name);
-        if (!isTopicId(params.id)) throw new HttpError("invalid_request", "malformed topic id");
+        if (!memory().isTopicId(params.id)) throw new HttpError("invalid_request", "malformed topic id");
         const body = KeepLocalBodySchema.safeParse(await readJson(req));
         if (!body.success) throw new HttpError("invalid_request", "body must be {keepLocal: boolean}");
-        const { state, reason } = memoryState(this.memoryReadInput());
+        const { state, reason } = memory().memoryState(this.memoryReadInput());
         if (state === "inert" || state === "off") throw new HttpError("memory_unavailable", reason);
-        if (!setTopicKeepLocal(this.opts.den!, params.id, body.data.keepLocal)) throw new HttpError("not_found", `topic ${params.id}`);
+        if (!memory().setTopicKeepLocal(this.opts.den!, params.id, body.data.keepLocal)) throw new HttpError("not_found", `topic ${params.id}`);
         return this.json(res, 200, { id: params.id, keepLocal: body.data.keepLocal });
       }
       case "getMemoryTree": {
         this.checkWolf(params.name);
-        const { state, reason } = memoryState(this.memoryReadInput());
+        const { state, reason } = memory().memoryState(this.memoryReadInput());
         if (state === "inert" || state === "off") throw new HttpError("memory_unavailable", reason);
-        return this.json(res, 200, await readMemoryTree(this.opts.den!, this.opts.work ?? {}));
+        return this.json(res, 200, await memory().readMemoryTree(this.opts.den!, this.opts.work ?? {}));
       }
       case "getMemoryNodeObservations": {
         this.checkWolf(params.name);
-        if (params.workId !== "den" && !isWorkId(params.workId)) throw new HttpError("invalid_request", "malformed work id");
+        if (params.workId !== "den" && !memory().isWorkId(params.workId)) throw new HttpError("invalid_request", "malformed work id");
         const rawLimit = url.searchParams.get("limit");
         if (rawLimit !== null && !/^[1-9]\d{0,6}$/.test(rawLimit)) throw new HttpError("invalid_request", "limit must be a positive integer");
-        const { state, reason } = memoryState(this.memoryReadInput());
+        const { state, reason } = memory().memoryState(this.memoryReadInput());
         if (state === "inert" || state === "off") throw new HttpError("memory_unavailable", reason);
-        return this.json(res, 200, await readMemoryNode(this.opts.den!, params.workId, this.opts.work ?? {}, rawLimit === null ? undefined : Number(rawLimit)));
+        return this.json(res, 200, await memory().readMemoryNode(this.opts.den!, params.workId, this.opts.work ?? {}, rawLimit === null ? undefined : Number(rawLimit)));
       }
       case "listWork": {
         this.checkWolf(params.name);
@@ -2138,15 +2139,15 @@ export class WolfServer {
         if (!domain) throw new HttpError("invalid_request", "domain is required");
         const flag = url.searchParams.get("graduated");
         if (flag !== null && flag !== "true" && flag !== "false") throw new HttpError("invalid_request", "graduated must be true or false");
-        const r = await readWorkList(domain, flag === "true", this.opts.work ?? {});
+        const r = await memory().readWorkList(domain, flag === "true", this.opts.work ?? {});
         if (r.kind === "unconfigured") throw new HttpError("memory_unavailable", "no Work API configured on this wolf (WORK_ENDPOINT / WORK_TOKEN)");
         if (r.kind === "error") throw new HttpError("engine_error", `work API: ${r.message}`);
         return this.json(res, 200, { items: r.items });
       }
       case "getWorkRecord": {
         this.checkWolf(params.name);
-        if (!isWorkId(params.id)) throw new HttpError("invalid_request", "malformed work item id");
-        const r = await readWorkRecord(params.id, this.opts.work ?? {});
+        if (!memory().isWorkId(params.id)) throw new HttpError("invalid_request", "malformed work item id");
+        const r = await memory().readWorkRecord(params.id, this.opts.work ?? {});
         if (r.kind === "unconfigured") throw new HttpError("memory_unavailable", "no Work API configured on this wolf (WORK_ENDPOINT / WORK_TOKEN)");
         if (r.kind === "not_found") throw new HttpError("not_found", `work item ${params.id}`);
         if (r.kind === "error") throw new HttpError("engine_error", `work API: ${r.message}`);
@@ -2235,7 +2236,7 @@ export class WolfServer {
         const den = denTopics && this.opts.den ? { wolf: this.name, topics: readDenTopics(this.opts.den) } : undefined;
         // Work items come from the Work API; unreachable or unconfigured, the builder falls back to the KB work files.
         // Scoped to the requested domain, or one read per domain the graph covers (never the whole list).
-        const work = await fetchWorkSources(this.opts.work?.endpoint || process.env.WORK_ENDPOINT, this.opts.work?.token || process.env.WORK_TOKEN, domain ? [domain] : listDomainDirs(roots.kbBase));
+        const work = await memory().fetchWorkSources(this.opts.work?.endpoint || process.env.WORK_ENDPOINT, this.opts.work?.token || process.env.WORK_TOKEN, domain ? [domain] : listDomainDirs(roots.kbBase));
         try {
           return this.json(res, 200, buildKbGraph(roots, { domain, archivedWork: flag("archivedWork"), denTopics, den, work }));
         } catch (e) {

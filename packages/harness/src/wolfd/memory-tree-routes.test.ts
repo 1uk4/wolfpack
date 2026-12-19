@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { registerMemoryActions, unregisterMemoryActions, type MemoryActions } from "../memory/actions.js";
 import { ScriptedEngine } from "./testing/scripted-engine.js";
 import { WolfServer } from "./server.js";
-import { resetWorkLookupCache } from "./memory-read.js";
+import { resetWorkLookupCache } from "@wolfpack/memory";
 
 const servers: WolfServer[] = [];
 let den: string;

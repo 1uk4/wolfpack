@@ -2,7 +2,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readMemoryTree, readMemoryNode, resetWorkLookupCache } from "./memory-read.js";
+import { readMemoryTree, readMemoryNode, resetWorkLookupCache } from "./memory-tree.js";
 
 const NOW = Date.parse("2026-11-09T12:00:00Z");
 const work = { endpoint: "http://x", token: "t" };

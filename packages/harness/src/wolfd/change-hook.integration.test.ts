@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createChangeTracker } from "./index.js";
+import { createChangeTracker } from "@wolfpack/workspaces";
 import { clearChangeHook, setChangeHook, trackWriteTool, type ChangeHook } from "@wolfpack/engine/tools/change-hook.js";
 import { markConversationThread } from "@wolfpack/engine/tools/fence.js";
 

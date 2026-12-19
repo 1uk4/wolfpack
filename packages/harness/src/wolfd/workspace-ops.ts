@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { defaultInstallLimiter, loadManifest, locatePnpm, manifestDigest, manifestRef, rebuildWorkspace, validateOrigin as defaultValidateOrigin, type InstallLimiter, type RebuildEvent, type RebuildResult } from "@wolfpack/workspaces";
 import type { WorkspaceEvent } from "@wolfpack/protocol";
 import { HttpError } from "./http-error.js";
-import { applyCleanup, planCleanup } from "./cleanup/index.js";
+import { workspace } from "./adapters/workspace.js";
 import { registeredRoot, type WorkspaceApiDeps } from "./workspace-api.js";
 
 /** Cleanup plan tokens live this long (the core's default). */
@@ -62,7 +62,7 @@ export function createWorkspaceOps(deps: WorkspaceOpsDeps) {
       const api = deps.api();
       const real = await registeredRoot(api, body.root);
       if (!api.branches) throw new HttpError("not_found", "workspace API is not available on this wolf");
-      const plan = await planCleanup(api.branches, real, { ttlMs: CLEANUP_TTL_MS, ...(deps.now ? { now: deps.now } : {}) });
+      const plan = await workspace().planCleanup(api.branches, real, { ttlMs: CLEANUP_TTL_MS, ...(deps.now ? { now: deps.now } : {}) });
       const sel = body.paths ? new Set(body.paths) : undefined;
       return { token: plan.token, expiresAt: now() + CLEANUP_TTL_MS, items: sel ? plan.items.filter((i) => sel.has(i.path)) : plan.items };
     },
@@ -71,7 +71,7 @@ export function createWorkspaceOps(deps: WorkspaceOpsDeps) {
       const api = deps.api();
       const real = await registeredRoot(api, body.root);
       if (!api.branches) throw new HttpError("not_found", "workspace API is not available on this wolf");
-      const results = await applyCleanup(api.branches, real, body.token, body.paths, { ttlMs: CLEANUP_TTL_MS, ...(deps.now ? { now: deps.now } : {}), ...(deps.den ? { logFile: join(deps.den, "cleanup.log") } : {}) });
+      const results = await workspace().applyCleanup(api.branches, real, body.token, body.paths, { ttlMs: CLEANUP_TTL_MS, ...(deps.now ? { now: deps.now } : {}), ...(deps.den ? { logFile: join(deps.den, "cleanup.log") } : {}) });
       api.branches.invalidate();
       return { results };
     },

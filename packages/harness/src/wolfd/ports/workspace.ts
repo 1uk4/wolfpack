@@ -1,0 +1,21 @@
+/** What wolfd uses of the workspaces package. Types only; the adapter in ../adapters/workspace.ts is the one importer of @wolfpack/workspaces. */
+import type * as ws from "@wolfpack/workspaces";
+
+export type { BranchIndex, BranchNode, Owner, BaseDiff, ChangeSet, ChangeEvent, ChangeTracker, WatcherClock, GitRawResult, GitRunOptions, CleanupResult } from "@wolfpack/workspaces";
+
+export type GitInfo = InstanceType<typeof ws.GitInfo>;
+
+export interface WorkspacePort {
+  gitRaw: typeof ws.gitRaw;
+  gitSync: typeof ws.gitSync;
+  GitInfo: typeof ws.GitInfo;
+  createBranchIndex: typeof ws.createBranchIndex;
+  createChangeTracker: typeof ws.createChangeTracker;
+  createIgnore: typeof ws.createIgnore;
+  createWatcher: typeof ws.createWatcher;
+  sweepChangeSnapshots: typeof ws.sweepChangeSnapshots;
+  isBinaryBuffer: typeof ws.isBinaryBuffer;
+  gitBaseDiff: typeof ws.gitBaseDiff;
+  planCleanup: typeof ws.planCleanup;
+  applyCleanup: typeof ws.applyCleanup;
+}

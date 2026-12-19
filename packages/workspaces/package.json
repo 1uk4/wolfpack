@@ -12,6 +12,7 @@
     "test": "vitest run --project default --root ../.. --config vitest.config.ts packages/workspaces/src"
   },
   "dependencies": {
+    "@wolfpack/protocol": "*",
     "@wolfpack/work": "*",
     "yaml": "^2.6.0",
     "zod": "^4.6.7"

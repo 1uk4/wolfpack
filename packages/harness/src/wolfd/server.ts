@@ -98,7 +98,8 @@ import { GraduationJobs } from "./graduation-jobs.js";
 import { ActivityTap } from "./activity-tap.js";
 import type { ActivityPublisher } from "./activity-publisher.js";
 import { flushWorkObservations } from "./hub-observations.js";
-import { GitInfo } from "./workspace-info.js";
+import { workspace } from "./adapters/workspace.js";
+import type { GitInfo } from "./ports/workspace.js";
 import { activeThreadsByCwd, parallelFolderNotice } from "./parallel-folder.js";
 import type { ThreadCostSource } from "./thread-cost.js";
 import { readFrameFile, statFrame } from "./frames.js";
@@ -109,9 +110,7 @@ import { createWorkspaceOps, type WorkspaceOps } from "./workspace-ops.js";
 import { workspaceListing } from "./workspace-listing.js";
 import { HOME_THREAD_WORKSPACE, createContextCache, createWorkspaceNameCache, contextRoots, maxActiveRoots, watcherBudget, loadContexts, resolveContext, threadWorkspace, workspaceTreeOf, type WsContext } from "./workspace-contexts.js";
 import { createWorkspaceApiState, resolveRepoParam, viewValidated, workspaceBaseDiff, workspaceDiff, workspaceFile, workspaceTree, threadChangeList, threadChangeSet, type WorkspaceApiDeps } from "./workspace-api.js";
-import { createBranchIndex, type BranchIndex, type Owner } from "./branches/index.js";
-import { createChangeTracker, createIgnore, sweepChangeSnapshots, type ChangeTracker } from "./changes/index.js";
-import { createWatcher } from "./changes/watcher.js";
+import type { BranchIndex, Owner, ChangeTracker } from "./ports/workspace.js";
 import { createViewedRoots } from "./viewed-roots.js";
 import { clearChangeHook, setChangeHook, type ChangeHook } from "@wolfpack/engine/tools/change-hook.js";
 import { SubagentManager, cwdMoveNote, type SubagentOptions } from "./subagents.js";
@@ -307,9 +306,9 @@ export class WolfServer {
     this.homeId = `${this.name}/home`;
     if (opts.den) {
       const den = opts.den;
-      const tracker = createChangeTracker({ denDir: den, watchDelayMs: 5000, log: (m) => console.warn(`[wolfd] ${m}`) });
+      const tracker = workspace().createChangeTracker({ denDir: den, watchDelayMs: 5000, log: (m) => console.warn(`[wolfd] ${m}`) });
       this.changes = tracker;
-      this.branches = createBranchIndex({ tracker, owners: () => this.branchOwners() });
+      this.branches = workspace().createBranchIndex({ tracker, owners: () => this.branchOwners() });
       const hook: ChangeHook = {
         touch: async (threadId, abs, signal) => { const id = await this.changeSetOf(threadId); if (id && !signal?.aborted) await tracker.noteTouch(id, abs, signal); },
         bash: async (threadId, phase) => { const id = await this.changeSetOf(threadId); if (id && phase === "after") await tracker.noteBash(id); },
@@ -317,7 +316,7 @@ export class WolfServer {
       this.changeHook = hook;
       setChangeHook(hook);
     }
-    this.gitInfo = new GitInfo(opts.gitCacheMs ?? 5000);
+    this.gitInfo = new (workspace().GitInfo)(opts.gitCacheMs ?? 5000);
     if (opts.subagents && opts.den) {
       const { bridge, ...sub } = opts.subagents;
       this.subagents = new SubagentManager(
@@ -488,7 +487,7 @@ export class WolfServer {
     // One registry load, errors reported once: the sweep reuses it and never reads (or moves aside) the file itself.
     const rows = loadThreads(den, (e) => this.opts.onError?.(e));
     // Snapshots of threads that are no longer live are leftovers of a crash or an old run.
-    void sweepChangeSnapshots(den, [this.homeId, ...rows.map((t) => t.id)]).catch((e) => this.opts.onError?.(e));
+    void workspace().sweepChangeSnapshots(den, [this.homeId, ...rows.map((t) => t.id)]).catch((e) => this.opts.onError?.(e));
     if (!conversations) return;
     for (const saved of rows) {
       // One bad thread must not keep the wolf from starting: report it, leave it unregistered, carry on.
@@ -677,7 +676,7 @@ export class WolfServer {
       this.viewedRoots ??= createViewedRoots({
         clock: { now: Date.now, setTimeout: (f, ms) => { const h = setTimeout(f, ms); h.unref?.(); return h; }, clearTimeout: (h) => clearTimeout(h as NodeJS.Timeout) },
         max: maxActiveRoots(),
-        startWatch: (r, onChange) => createWatcher({ root: r, isIgnored: createIgnore({ root: r }), onFlush: () => onChange(), budget: watcherBudget(maxActiveRoots()), log: (m) => console.warn(`[wolfd] ${m}`) }),
+        startWatch: (r, onChange) => workspace().createWatcher({ root: r, isIgnored: workspace().createIgnore({ root: r }), onFlush: () => onChange(), budget: watcherBudget(maxActiveRoots()), log: (m) => console.warn(`[wolfd] ${m}`) }),
         onChange: (r) => { const pre = r.endsWith("/") ? r : r + "/"; for (const d of [r, ...this.ctxs().roots().filter((x) => x.startsWith(pre))]) this.branches?.invalidate(d); },
       });
       this.viewedRoots.touch(root);

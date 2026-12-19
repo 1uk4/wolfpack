@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createChangeTracker } from "./changes/index.js";
+import { createChangeTracker } from "@wolfpack/workspaces";
 import { HttpError } from "./http-error.js";
 import { createWorkspaceApiState, threadChangeList, threadChangeSet, workspaceBaseDiff, workspaceDiff, workspaceFile, workspaceTree, type WorkspaceApiDeps } from "./workspace-api.js";
 

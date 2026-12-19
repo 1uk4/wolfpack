@@ -951,6 +951,9 @@ importers:
 
   packages/workspaces:
     dependencies:
+      '@wolfpack/protocol':
+        specifier: '*'
+        version: link:../protocol
       '@wolfpack/work':
         specifier: '*'
         version: link:../work

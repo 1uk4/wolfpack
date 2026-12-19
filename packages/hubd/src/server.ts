@@ -6,8 +6,9 @@
  * identity comes from the token; nothing else (no API key, no actor header) is accepted. A worker token acts as its host and may act
  * for any active wolf the registry places on that host (see wolfActorFor).
  */
+export { assertedActor, readActor, writeActor, SYSTEM_ACTOR } from "./server/actor.js";
+export { WORK_BODY_LIMIT } from "./server/http.js";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { normalizeConsoleUrl, pairPageHtml } from "./pair-page.js";
@@ -37,7 +38,6 @@ import {
   KB_COMMIT_BODY_LIMIT,
   type KbCommitRequest,
   type KbCommitResponse,
-  GENERIC_CODE_BY_STATUS,
   PROTOCOL_VERSION,
   PROTOCOL_VERSION_HEADER,
   type Actor,
@@ -47,6 +47,10 @@ import {
 import { isSafeSegment, type KbRoots } from "@wolfpack/kb/shared";
 import { acquireWorkWriterLock, type WriterLock } from "@wolfpack/engine";
 import { HubError, requestForbidden, v1Error } from "./errors.js";
+import { createRouter, type RouteArgs } from "./server/router.js";
+import type { HubCtx } from "./server/context.js";
+import { LEGACY_REFUSED, SYSTEM_ACTOR, TOKEN_ACTOR, TOKEN_INFO, assertedActor, readActor, writeActor } from "./server/actor.js";
+import { USAGE_BODY_LIMIT, V1_BY_KEY, WORK_BODY_LIMIT, checkV1Body, parseBody, readJson, send, sendResult, sendWork, stamped } from "./server/http.js";
 import { createKbActivity, type KbActivity } from "./kb-activity.js";
 import { DEFAULT_SOCKET_MODE, listenOnSocket, removeSocket, type SocketIdentity } from "./socket.js";
 import { contributionsRoot, hubRoots } from "./layout.js";
@@ -124,7 +128,7 @@ import { createApprovalStore } from "./work-approvals.js";
 import { OWNER_ASSIGNEE, roleCan, DEFAULT_WORKSPACE_SHAPE, type ApprovalRequest, type WorkspacePermission } from "@wolfpack/protocol";
 import { readWorkspaceShape, recordLimitsOf, shapeOfSync, storedAdapterKindSync } from "./workspace-shapes.js";
 import { ActivityHistoryQuerySchema, CreateApprovalRequestBodySchema, DecideRequestsBodySchema, DirectGraduateBodySchema, EventsQuerySchema, UsageQuerySchema, UsageStatsQuerySchema, UsageSummaryBodySchema, type EventScope } from "@wolfpack/protocol";
-import { CommandRequestSchema, THREAD_COLOR_KEYS, ConsolePresenceBodySchema, ConsolePresenceIdSchema, INVENTORY_MAX_ENTRIES, LINK_PATH, PRESENCE_CONSOLE_BODY_MAX_BYTES, MachineKeyAckBodySchema, PackWolfSchema, V1_ROUTES, wolfForRoute } from "@wolfpack/protocol";
+import { CommandRequestSchema, THREAD_COLOR_KEYS, ConsolePresenceBodySchema, ConsolePresenceIdSchema, INVENTORY_MAX_ENTRIES, LINK_PATH, PRESENCE_CONSOLE_BODY_MAX_BYTES, MachineKeyAckBodySchema, PackWolfSchema, wolfForRoute } from "@wolfpack/protocol";
 import { createPresence, type Presence } from "./presence.js";
 import { gradePackHealth } from "./pack-health.js";
 import { modelCatalog, modelQueryAllowed } from "./model-catalog.js";
@@ -329,85 +333,8 @@ function callerIsOwner(all: readonly { id: string; isOwner?: boolean }[], tokenI
   return all.some((t) => t.id === tokenId && !!t.isOwner);
 }
 const PAIR_LIMITER_MAX_KEYS = 10_000;
-/** Requests whose bearer was a legacy host-scoped worker token refused by `refuseLegacyTokens`. */
-const LEGACY_REFUSED = new WeakSet<IncomingMessage>();
 const LEGACY_TOKEN_MESSAGE = "this machine's token is host-scoped and no longer accepted: re-pair the machine (wolfpack pair) to get a scoped token";
 
-/** Requests authenticated with a bearer token -> the actor the token maps to. */
-const TOKEN_ACTOR = new WeakMap<object, Actor>();
-/** The token behind a token-derived actor object (same object reaches the work writer), for attribution. */
-const TOKEN_INFO = new WeakMap<Actor, { tokenId: string; hostId?: string; scope?: ParsedTokenScope }>();
-
-/**
- * The actor of a request: the one its bearer token maps to (see actorOf), or `undefined` when the request carries no verified token.
- * Nothing the client sends (headers, body) can name or change it.
- */
-export function assertedActor(req: Pick<IncomingMessage, "headers">): Actor | undefined {
-  return TOKEN_ACTOR.get(req);
-}
-
-/** The actor of a READ: the token's one, else the `system` default. */
-export function readActor(req: Pick<IncomingMessage, "headers">): Actor {
-  return assertedActor(req) ?? SYSTEM_ACTOR;
-}
-
-/**
- * The actor of a MUTATING route (work writes, claim, ...): an authenticated token is REQUIRED (400 `invalid_request` when missing; dispatch already answers 401 first).
- * `ownerOnly` (owner-only operations) additionally requires kind `operator` (403 `forbidden` otherwise).
- */
-export function writeActor(req: Pick<IncomingMessage, "headers">, opts: { ownerOnly?: boolean } = {}): Actor {
-  const actor = assertedActor(req);
-  if (!actor) throw new HubError("invalid_request", "an authenticated token is required on this route");
-  if (opts.ownerOnly && actor.kind !== "operator") throw new HubError("forbidden", "this operation is owner-only (actor kind operator)");
-  return actor;
-}
-
-/** hubd's own identity for its internal jobs and unattributed reads; never accepted from a client. */
-export const SYSTEM_ACTOR: Actor = { id: "system", kind: "system" };
-
-/** Per-route request body cap; later routes (KB commits) pass their own. */
-export const WORK_BODY_LIMIT = 2 * 1024 * 1024;
-
-/**
- * Read a JSON body. Called only AFTER auth/route/actor checks (dispatch authenticates before any route case reads a body).
- * Rejects early on Content-Length, checks the running size before buffering each chunk, and gives up after `timeoutMs`.
- * An oversized or timed-out request is drained/dropped so the error response can be delivered.
- */
-function readJson(req: IncomingMessage, o: { maxBytes: number; timeoutMs: number }): Promise<unknown> {
-  return new Promise((resolve, reject) => {
-    const declared = Number(req.headers["content-length"]);
-    const fail = (e: HubError, drain: boolean) => {
-      clearTimeout(timer);
-      // Detach everything so nothing (e.g. `end`) parses the partial chunks afterwards.
-      req.removeAllListeners("data");
-      req.removeAllListeners("end");
-      req.removeAllListeners("error");
-      req.on("error", () => {}); // a late socket error must not become an unhandled 'error' event
-      if (drain) req.resume();
-      reject(e);
-    };
-    const timer = setTimeout(() => fail(new HubError("invalid_request", "timed out reading the request body"), false), o.timeoutMs);
-    if (Number.isFinite(declared) && declared > o.maxBytes) return fail(new HubError("invalid_request", `request body too large (limit ${o.maxBytes} bytes)`), true);
-    const chunks: Buffer[] = [];
-    let n = 0;
-    req.on("data", (c: Buffer) => {
-      if (n + c.length > o.maxBytes) return fail(new HubError("invalid_request", `request body too large (limit ${o.maxBytes} bytes)`), true);
-      n += c.length;
-      chunks.push(c);
-    });
-    req.once("error", () => fail(new HubError("invalid_request", "request aborted"), false));
-    req.once("end", () => {
-      clearTimeout(timer);
-      const text = Buffer.concat(chunks).toString("utf8");
-      if (!text.trim()) return resolve({});
-      try {
-        resolve(JSON.parse(text));
-      } catch {
-        reject(new HubError("invalid_request", "body is not valid JSON"));
-      }
-    });
-  });
-}
 /** Strict request bodies of the paged-ask write routes (unknown fields are refused by the hub before it relays). */
 const ASK_WRITE_BODIES: Record<string, { safeParse(v: unknown): { success: true; data: unknown } | { success: false; error: { issues: { path: PropertyKey[]; message: string }[] } } }> = {
   // The v1 route table's own body schemas: strict at the top and, for submit, in its nested `note`.
@@ -416,57 +343,6 @@ const ASK_WRITE_BODIES: Record<string, { safeParse(v: unknown): { success: true;
   putCardNote: findV1Route("PUT", "/v1/threads/:id/cards/:callId/note")!.body!,
   bindCardText: findV1Route("POST", "/v1/threads/:id/cards/:callId/questions/:qid/text")!.body!,
 };
-
-function parseBody<T>(schema: { safeParse(v: unknown): { success: true; data: T } | { success: false; error: { issues: { path: PropertyKey[]; message: string }[] } } }, raw: unknown): T {
-  const r = schema.safeParse(raw);
-  if (r.success) return r.data;
-  throw new HubError("invalid_request", r.error.issues.map((i) => `${i.path.map(String).join(".") || "body"}: ${i.message}`).join("; "));
-}
-
-/** The v1 route table by `METHOD /path`: its body schemas are what the hub checks before it relays or applies a write (decision 0106). */
-const V1_BY_KEY = new Map(V1_ROUTES.map((r) => [`${r.method} ${r.path}`, r]));
-/** Check a body against its route's v1 body schema; an unknown field is 400 `invalid_request`. The handlers still parse their own, looser, form. */
-function checkV1Body(method: string, path: string, raw: unknown): void {
-  const schema = V1_BY_KEY.get(`${method} ${path}`)?.body;
-  if (schema) parseBody(schema as never, raw);
-}
-
-/** A day summary: 5000 rows of about 250 bytes, with headroom. */
-const USAGE_BODY_LIMIT = 2 * 1024 * 1024;
-
-/** An error answer (status 400 and up) with its `requestId`; a success body is returned as it is. */
-function stamped(status: number, body: unknown): unknown {
-  if (status < 400) return body;
-  const inner = (body as { error?: unknown } | null)?.error;
-  // A body that is not an envelope is passed on as it is: stamping it would make `{error: {requestId}}`.
-  return inner && typeof inner === "object" ? { error: { ...inner, requestId: randomUUID() } } : body;
-}
-
-/** An answer of a keyed /v1/work write: an item-shaped body carries its `etag`, which is also the `ETag` header (quoted). */
-function sendWork(res: ServerResponse, status: number, body: unknown): void {
-  body = stamped(status, body);
-  const etag = (body as { etag?: unknown } | null)?.etag;
-  const text = JSON.stringify(body);
-  res.writeHead(status, { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(text), ...(typeof etag === "string" ? { ETag: `"${etag}"` } : {}) });
-  res.end(text);
-}
-
-/** A machine command's answer: 200 is the result itself; a 409 (not_sent_*) or 504 (timeout) is an envelope with the command result under `error.details` (decision 0106). */
-function sendResult(res: ServerResponse, status: number, body: unknown): void {
-  if (status >= 400) body = { error: { code: GENERIC_CODE_BY_STATUS[status] ?? (status >= 500 ? "engine_error" : "invalid_request"), message: typeof (body as { message?: unknown } | null)?.message === "string" ? (body as { message: string }).message : `HTTP ${status}`, details: body } };
-  body = stamped(status, body);
-  const text = JSON.stringify(body);
-  res.writeHead(status, { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(text) });
-  res.end(text);
-}
-
-/** Every answer of 400 and up is a v1 envelope `{error: {code, message, details?}}` built by the caller (see `v1Error`); this adds its `requestId`. */
-function send(res: ServerResponse, status: number, body: unknown): void {
-  body = stamped(status, body);
-  const text = JSON.stringify(body);
-  res.writeHead(status, { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(text) });
-  res.end(text);
-}
 
 /** An instance row of a host that is not online is `stale` once it was last reported this long ago. */
 const INSTANCE_STALE_MS = 10 * 60_000;
@@ -1325,6 +1201,10 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       if (deviceMutations.size > 1000) deviceMutations.delete(deviceMutations.keys().next().value as string);
     }
 
+    const ctx: HubCtx = { dataDir: opts.dataDir };
+    const router = createRouter<HubCtx>();
+    router.fallback(legacySwitch);
+
     async function dispatch(req: IncomingMessage, res: ServerResponse): Promise<void> {
       const url = new URL(req.url ?? "/", "http://hubd");
       res.setHeader(PROTOCOL_VERSION_HEADER, String(PROTOCOL_VERSION));
@@ -1366,8 +1246,14 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       const gate = checkVersionGate({ protocolVersion: hdr(PROTOCOL_VERSION_HEADER), ...(opts.minClientVersion ? { client: hdr(CLIENT_HEADER), minClientVersion: opts.minClientVersion } : {}) });
       if (!gate.ok) throw new HubError(gate.code, gate.message, gate.details);
       if (identity) requireRouteScope(identity, m.name); // the one scope check (default deny); handlers keep their own finer checks
-      readActor(req); // validated for every request; write routes call writeActor() and record the token identity on the ledger event
+      const actor = readActor(req); // validated for every request; write routes call writeActor() and record the token identity on the ledger event
       const { params } = m;
+      return router.handle(m.name, ctx, { req, res, url, params, identity, tokenId, m, actor });
+    }
+
+    /** The old `switch (m.name)`, every route still in it; routes move out to `router.register` one family at a time. */
+    async function legacySwitch(_ctx: HubCtx, { req, res, url, params, identity, tokenId, m }: RouteArgs): Promise<void> {
+      const hdr = (n: string) => { const x = req.headers[n.toLowerCase()]; return typeof x === "string" ? x.trim() : undefined; };
       switch (m.name) {
         case "hubPairPage": {
           const html = pairPageHtml(consoleUrl);

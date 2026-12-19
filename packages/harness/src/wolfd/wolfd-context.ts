@@ -4,6 +4,11 @@
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AnyThreadSummary, CardAnswers, SubmitAck, ThreadSettings, ThreadSettingsResponse, ThreadTier, ThreadWorkspace, WolfSummary } from "@wolfpack/protocol";
+import type { ErrorCode } from "@wolfpack/protocol";
+import type { KbRoots } from "@wolfpack/kb-store/shared";
+import type { graduationActionsFor } from "../memory/actions.js";
+import type { GraduationJobs } from "./graduation-jobs.js";
+import type { HubTarget as HubEventsTarget } from "./ports/hub.js";
 import type { HubPort } from "./ports/hub.js";
 import type { KbPort } from "./ports/kb.js";
 import type { MemoryPlanInput } from "./memory-plan.js";
@@ -45,6 +50,7 @@ export interface WolfdRouteOptions {
   capabilities?: { isolate?: boolean; status?: boolean };
   workspaceId?: string;
   domains?: string[];
+  hubEvents?: HubEventsTarget;
   work?: { endpoint?: string; token?: string; perWolf?: boolean };
 }
 
@@ -94,6 +100,16 @@ export interface MemoryOps {
   emit(ev: Parameters<MemoryEventBus["emit"]>[0]): void;
 }
 
+/** The graduation routes' view of wolfd state: the jobs, the extension's actions, and the thread-busy and promote closures. */
+export interface GraduationOps {
+  jobs: GraduationJobs;
+  /** The extension's graduation actions, or undefined when the tasks extension is not loaded. */
+  actions(): ReturnType<typeof graduationActionsFor> | undefined;
+  failure(e: unknown): { code: ErrorCode; message: string };
+  threadRunningReason(workItemId: string): string | undefined;
+  promoteOnce(itemId: string): Promise<"started" | "already">;
+}
+
 export interface WolfdContext {
   name: string;
   opts: WolfdRouteOptions;
@@ -120,6 +136,9 @@ export interface WolfdContext {
   streams: { activity(req: IncomingMessage, res: ServerResponse, url: URL): void; memory(req: IncomingMessage, res: ServerResponse): void };
   threads: ThreadOps;
   memoryOps: MemoryOps;
+  graduation: GraduationOps;
+  /** The KB roots; throws `kb_unavailable` when this wolf has none. */
+  kbRoots(): KbRoots;
   /** The Workspace API deps, ops, events stream and context lookups (lazy closures over WolfdServer state). */
   ws: {
     api(): WorkspaceApiDeps;

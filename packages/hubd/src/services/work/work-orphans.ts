@@ -17,12 +17,12 @@
  * deleteWork appends `work.deleted` and unlinks the .md only; it does NOT clear other items' dependsOn/blocks references, so those
  * are reported as warnings (dangling links) for the operator. The full list is always printed first. Tests: hubd.readonly.test.ts "work-orphans ...".
  */
-import { accessSync, constants, existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { acquireWorkWriterLock } from "@wolfpack/engine";
 import { deleteWork, loadWorkState, readWorkLedger } from "@wolfpack/kb-store/client";
 import { workDir } from "@wolfpack/kb-store/shared";
 import { hubRoots } from "../../ports/layout.js";
+import { createWorkDirProbePort, type WorkDirProbePort } from "../../ports/work-dir-probe.js";
 
 export interface OrphanReport {
   orphans: Array<{ id: string; domain: string; title: string }>;
@@ -50,7 +50,8 @@ export function overLimit(orphans: number, total: number): boolean {
   return orphans > Math.max(3, Math.ceil(total * 0.1));
 }
 
-export function cleanOrphans(dataDir: string, opts: { apply: boolean; force?: boolean }): OrphanReport {
+export function cleanOrphans(dataDir: string, opts: { apply: boolean; force?: boolean }, deps: { probe?: WorkDirProbePort } = {}): OrphanReport {
+  const probe = deps.probe ?? createWorkDirProbePort();
   const roots = hubRoots(dataDir);
   let lock: { release(): void };
   try {
@@ -62,23 +63,14 @@ export function cleanOrphans(dataDir: string, opts: { apply: boolean; force?: bo
     const items = loadWorkState(roots);
     const events = new Map<string, string[]>();
     for (const ev of readWorkLedger(roots)) events.set(ev.id as string, [...(events.get(ev.id as string) ?? []), ev.type as string]);
-    const dirReadable = (domain: string): boolean => {
-      const dir = workDir(roots, domain);
-      try {
-        if (!existsSync(dir) || !statSync(dir).isDirectory()) return false;
-        accessSync(dir, constants.R_OK | constants.X_OK);
-        return true;
-      } catch {
-        return false;
-      }
-    };
+    const dirReadable = (domain: string): boolean => probe.isReadableDir(workDir(roots, domain));
     const childrenOf = new Map<string, string[]>();
     for (const it of items.values()) if (it.partOf) childrenOf.set(it.partOf as string, [...(childrenOf.get(it.partOf as string) ?? []), it.id as string]);
     /** The item itself looks orphaned (not yet looking at descendants). */
     const selfOrphan = (id: string): boolean => {
       const it = items.get(id as never);
       if (!it || !dirReadable(it.domain as string)) return false;
-      if (existsSync(join(workDir(roots, it.domain as string), `${id}.md`))) return false;
+      if (probe.exists(join(workDir(roots, it.domain as string), `${id}.md`))) return false;
       const ev = events.get(id) ?? [];
       return ev.length === 1 && ev[0] === "work.created";
     };
@@ -94,7 +86,7 @@ export function cleanOrphans(dataDir: string, opts: { apply: boolean; force?: bo
     const report: OrphanReport = { orphans: [], skipped: [], deleted: [], total: items.size, limit: items.size <= 10 ? 3 : Math.max(3, Math.ceil(items.size * 0.1)), warnings: [] };
     for (const [id, it] of items) {
       const sid = id as string;
-      const noMd = !existsSync(join(workDir(roots, it.domain as string), `${sid}.md`));
+      const noMd = !probe.exists(join(workDir(roots, it.domain as string), `${sid}.md`));
       if (!noMd) continue;
       if (!dirReadable(it.domain as string)) {
         report.skipped.push({ id: sanitizeToken(sid), reason: `the ${sanitizeToken(it.domain)} work dir is missing or unreadable; cannot tell whether the .md exists` });

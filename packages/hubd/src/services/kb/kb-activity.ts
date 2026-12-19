@@ -13,13 +13,13 @@
  *    Titles are read per request, only for the (at most 10 per domain) change items returned, so a title edit shows immediately.
  * The lane is read fresh every time (bounded directory listings, see readIncoming). A missing ledger is the empty index.
  */
-import { statSync } from "node:fs";
 import { resolve } from "node:path";
 import { oneLine, buildActivityIndex, fsEntryResolver, listDomains, pageActivity, readIncoming, readSweepCurrent, readLedger, scanEntryDomains, UNPLACED, type ActivityIndex } from "@wolfpack/kb-curate/librarian";
 import { ledgerFile, type KbRoots } from "@wolfpack/kb-store/shared";
 import type { KbActivityResponse } from "@wolfpack/protocol";
 import type { Curator } from "../curator/curator.js";
 import { HubError } from "../../server/errors.js";
+import { createLedgerStatPort, type LedgerStatPort } from "../../ports/kb-ledger-stat.js";
 import { CONTRIBUTIONS_LANE } from "../../ports/layout.js";
 
 /** A curator error for display: first line, absolute paths reduced to their basename (or <path>), secrets redacted, capped. */
@@ -48,7 +48,8 @@ export interface KbActivity {
 const DAY = 86_400_000;
 const ISO_RE = /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:?\d{2})?)?$/;
 
-export function createKbActivity(d: { roots: KbRoots; inboxRoot: string; receiptsRoot: string; curator?: Curator; now?: () => number }): KbActivity {
+export function createKbActivity(d: { roots: KbRoots; inboxRoot: string; receiptsRoot: string; curator?: Curator; now?: () => number }, deps: { ledgerStat?: LedgerStatPort } = {}): KbActivity {
+  const ledgerStat = deps.ledgerStat ?? createLedgerStatPort();
   const now = d.now ?? Date.now;
   let cached: { sig: string; index: ActivityIndex } | undefined;
   let domains: { at: number; map: Map<string, string> } | undefined;
@@ -56,12 +57,8 @@ export function createKbActivity(d: { roots: KbRoots; inboxRoot: string; receipt
 
   const index = (): ActivityIndex => {
     let sig = "none";
-    try {
-      const s = statSync(ledgerFile(d.roots));
-      sig = `${s.mtimeMs}:${s.size}`;
-    } catch {
-      /* no ledger yet */
-    }
+    const s = ledgerStat.stat(ledgerFile(d.roots)); // no ledger yet: "none"
+    if (s) sig = `${s.mtimeMs}:${s.size}`;
     if (cached?.sig === sig) return cached.index;
     const built = buildActivityIndex(sig === "none" ? [] : readLedger(d.roots));
     cached = { sig, index: built };

@@ -11,12 +11,12 @@
  * such lines. A note the Record cannot take (the cap) stays in the ledger and is reported; the next run retries it.
  */
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { acquireWorkWriterLock, atomicWrite } from "@wolfpack/engine";
+import { acquireWorkWriterLock } from "@wolfpack/engine";
 import { commitWorkItem, loadWorkState, resolveWorkItem } from "@wolfpack/kb-store/client";
 import { workLedgerFile } from "@wolfpack/kb-store/shared";
 import { hubRoots } from "../../ports/layout.js";
+import { createWorkCompactFilesPort, type WorkCompactFilesPort } from "../../ports/work-compact-files.js";
 import { HubError } from "../../server/errors.js";
 import type { RecordLimits } from "@wolfpack/protocol";
 import { appendRecordLines, type RecordLine } from "./work-writes.js";
@@ -46,7 +46,8 @@ function recordLineOf(n: Note, lineMax: number): RecordLine {
   return { at, src: "hub", kind: "note", text: clipped, ids: [noteId(n)] };
 }
 
-export function workCompact(o: { dataDir: string; dryRun?: boolean; now?: () => Date }): WorkCompaction {
+export function workCompact(o: { dataDir: string; dryRun?: boolean; now?: () => Date }, deps: { files?: WorkCompactFilesPort } = {}): WorkCompaction {
+  const files = deps.files ?? createWorkCompactFilesPort();
   const roots = hubRoots(o.dataDir);
   let lock: { release(): void };
   try {
@@ -57,8 +58,8 @@ export function workCompact(o: { dataDir: string; dryRun?: boolean; now?: () => 
   try {
     const file = workLedgerFile(roots);
     const result: WorkCompaction = { notes: 0, appended: 0, dropped: 0, kept: [] };
-    if (!existsSync(file)) return result;
-    const raw = readFileSync(file, "utf-8").split("\n").filter((l) => l.trim());
+    if (!files.exists(file)) return result;
+    const raw = files.readText(file).split("\n").filter((l) => l.trim());
     const parsed = raw.map((line) => {
       try { return JSON.parse(line) as Record<string, unknown>; } catch { return undefined; }
     });
@@ -104,18 +105,18 @@ export function workCompact(o: { dataDir: string; dryRun?: boolean; now?: () => 
 
     const stamp = (o.now?.() ?? new Date()).toISOString().replace(/[:.]/g, "-");
     const backup = join(o.dataDir, "backups", `work-compact-${stamp}`);
-    mkdirSync(backup, { recursive: true });
-    copyFileSync(file, join(backup, "work-events.jsonl"));
+    files.ensureDir(backup);
+    files.copy(file, join(backup, "work-events.jsonl"));
     result.backup = backup;
     // The .md files this run rewrites are backed up too (the ledger copy alone cannot undo a Record rewrite).
     for (const { item } of bodies.values()) {
       const f = resolveWorkItem(roots, item.domain as string, String(item.id))?.filePath;
-      if (f && existsSync(f)) copyFileSync(f, join(backup, `${String(item.id)}.md`));
+      if (f && files.exists(f)) files.copy(f, join(backup, `${String(item.id)}.md`));
     }
     for (const { item, body } of bodies.values()) commitWorkItem(roots, item, body); // the .md first
-    atomicWrite(file, out.join("\n") + (out.length ? "\n" : "")); // the ledger last
+    files.replace(file, out.join("\n") + (out.length ? "\n" : "")); // the ledger last
     // Dropped lines lower item revisions (a revision counts ledger writes): a new epoch makes every older ETag stop matching (decision 0065).
-    rmSync(join(roots.denLocal, "work-epoch"), { force: true });
+    files.remove(join(roots.denLocal, "work-epoch"));
     return result;
   } finally {
     lock.release();

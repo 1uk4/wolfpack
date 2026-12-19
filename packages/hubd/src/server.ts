@@ -36,8 +36,8 @@ import { createRebuildRequester, PreviewBusyError } from "./rebuild-requests.js"
 import { loadPlanFile } from "@wolfpack/kb/librarian";
 import { activity } from "./activity-tracker.js";
 import { createHubHealth, createPackSummary, type HubHealth, type PackSummary } from "./health.js";
-import { createCurator, curatorEmbedderFactory, curatorEngineFactory, DEFAULT_CURATOR_POLL_MS, type Curator, type CuratorOptions, type CuratorRun } from "./curator.js";
-import { createEmbeddingCache, ollamaFromEnv, type OllamaConfig } from "./crawl-endpoints.js";
+import { createCurator, curatorEmbedderFactory, curatorEngineFactory, type Curator, type CuratorOptions, type CuratorRun } from "./curator.js";
+import { createEmbeddingCache, type OllamaConfig } from "./crawl-endpoints.js";
 import { contributeRefusal, type RegistryWolf } from "./contribute-role.js";
 import {
   createWorkWriter,
@@ -84,6 +84,8 @@ import { createHubContributionsRoutes } from "./server/routes/contributions.js";
 import { createHubKbGraphRoutes } from "./server/routes/kb-graph.js";
 import { createHubRebuildRoutes } from "./server/routes/rebuild.js";
 import { createHubActivityRoutes } from "./server/routes/activity.js";
+import { createHubSettingsRoutes } from "./server/routes/settings.js";
+import { createHubUpdatesRoutes } from "./server/routes/updates.js";
 import { createHubWorkObservationsRoutes } from "./server/routes/work-observations.js";
 import { createPackRoutes } from "./pack-routes.js";
 import { createLiveState } from "./live-state.js";
@@ -94,13 +96,10 @@ import { OWNER_ASSIGNEE, roleCan } from "@wolfpack/protocol";
 import { recordLimitsOf } from "./workspace-shapes.js";
 import { THREAD_COLOR_KEYS, INVENTORY_MAX_ENTRIES, LINK_PATH, wolfForRoute } from "@wolfpack/protocol";
 import { createPresence, type Presence } from "./presence.js";
-import { modelCatalog, modelQueryAllowed } from "./model-catalog.js";
 import { createNeedsYou } from "./needs-you.js";
-import { buildUpdatesView } from "./update-view.js";
 import { createReleaseNotes } from "./release-notes.js";
-import { ModelCatalogQuerySchema, NeedsYouQuerySchema, findV1Route } from "@wolfpack/protocol";
-import { UpdateNotesQuerySchema } from "@wolfpack/protocol";
-import { DEFAULT_MAIN_MANIFEST_URL, DEFAULT_MANIFEST_URL, RELEASE_REPO, createManifestFetcher } from "@wolfpack/client/runtime";
+import { findV1Route } from "@wolfpack/protocol";
+import { DEFAULT_MAIN_MANIFEST_URL, DEFAULT_MANIFEST_URL, createManifestFetcher } from "@wolfpack/client/runtime";
 import { createCommandHub, type CommandHub } from "./commands.js";
 import { createStt, type SttOptions } from "./stt.js";
 import { createMachineKeys, type MachineKeys } from "./machine-keys.js";
@@ -114,7 +113,6 @@ import { isStaticPublicPath } from "./scope-policy.js";
 import { etagOfItem } from "./work-reads.js";
 import { matchV1Route } from "./route-names.js";
 import { IDEMPOTENCY_MISMATCH_MESSAGE, WorkIdempotency, idempotencyKeyOf, requestHash } from "./work-idempotency.js";
-import { buildHubSettings } from "./settings.js";
 
 
 export interface HubOptions {
@@ -936,9 +934,17 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       activityStore,
       presence,
       activityStats,
+      host,
+      needsYou,
+      prefs,
+      stt,
+      receiptsRoot,
+      updateManifests,
+      releaseNotes,
       get health() { return health; },
       get registry() { return registry; },
       get link() { return link; },
+      get port() { return port; },
       get activityIngestFn() { return activityIngestFn; },
       get rebuild() { return rebuild; },
       get kbActivity() { return kbActivity; },
@@ -962,6 +968,8 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     router.register(createHubKbGraphRoutes());
     router.register(createHubRebuildRoutes());
     router.register(createHubActivityRoutes());
+    router.register(createHubSettingsRoutes());
+    router.register(createHubUpdatesRoutes());
     router.fallback(legacySwitch);
 
     async function dispatch(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -1030,75 +1038,6 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
             return { ...pw, ...w, ...(w.host ? { machine: w.host } : {}), state: w.status };
           });
           return send(res, 200, { items, next: null, wolves });
-        }
-        case "hubModels": {
-          const q = parseBody(ModelCatalogQuerySchema, Object.fromEntries(url.searchParams));
-          const machines = presenceStore.snapshot(health!.self()).machines;
-          const sc = identity?.scope;
-          if ((q.wolf || q.machine) && identity && (sc!.kind === "wolf" || sc!.kind === "machine")) {
-            // Machine-scoped answers reveal key presence and transport: a wolf or machine may ask only about its own host. Owner and device tokens (the console's path) are owner-equivalent.
-            const placed = (n: string) => (registry.list("wolves") as { name: string; host?: string }[]).some((w) => w.name === n && w.host === identity.hostId);
-            if (!modelQueryAllowed(q, machines, { hostId: identity.hostId, wolf: sc!.kind === "wolf" ? sc!.wolf : undefined, placed })) throw new HubError("forbidden", "machine-scoped model reachability is for the owner, or a wolf or machine asking about itself");
-          }
-          return send(res, 200, modelCatalog(q, machines));
-        }
-        case "hubNeedsYou": {
-          // The owner (an owner or device token) sees everything; a wolf or machine token only its own wolves' cards and the workspaces it can read.
-          const q = parseBody(NeedsYouQuerySchema, Object.fromEntries(url.searchParams));
-          const kind = identity?.scope.kind;
-          const all = !identity || kind === "owner" || kind === "device";
-          const readable = identity ? readableDomains(identity) : undefined;
-          const caller = all ? { all: true } : { all: false, wolf: (n: string) => (identity!.scope.kind === "wolf" ? identity!.scope.wolf === n : (registry.list("wolves") as { name: string; host?: string }[]).some((w) => w.name === n && w.host === identity!.hostId)), domain: (d: string) => readable?.has(d) === true };
-          return send(res, 200, await needsYou.read(caller, q));
-        }
-        case "hubUpdates": {
-          // Async and cached: the manifest fetch has a timeout and a TTL, and the presence snapshot is in memory. A failed fetch only sets manifestError.
-          const presence = presenceStore.snapshot(health!.self());
-          const channels = new Set<"stable" | "main">(["stable"]);
-          if (presence.hub.entry.channel === "main") channels.add("main");
-          for (const m of presence.machines) if (m.entries.some((e) => e.kind === "workerd" && e.channel === "main")) channels.add("main");
-          const manifests: Partial<Record<"stable" | "main", Awaited<ReturnType<typeof updateManifests.stable>>>> = {};
-          await Promise.all([...channels].map(async (c) => { manifests[c] = await updateManifests[c](); }));
-          return send(res, 200, buildUpdatesView({ presence, manifests, commands: (h) => link.commands(h) }));
-        }
-        case "hubUpdateNotes": {
-          const q = parseBody(UpdateNotesQuerySchema, Object.fromEntries(url.searchParams));
-          const tag = `${q.component}/v${q.version}`;
-          const plain = `https://github.com/${RELEASE_REPO}/releases/tag/${tag}`;
-          // Only versions the hub knows (running or newest in a manifest) reach GitHub; anything else is answered without a call.
-          const presence = presenceStore.snapshot(health!.self());
-          const known = new Set<string>();
-          if (q.component === "hubd" && presence.hub.entry.version) known.add(presence.hub.entry.version);
-          for (const m of presence.machines) if (q.component === "workerd") { const v = m.versions.workerd; if (v) known.add(v); }
-          for (const fetcher of Object.values(updateManifests)) { const e = (await fetcher()).manifest?.components[q.component]; if (e) known.add(e.version); }
-          const notes = known.has(q.version) ? await releaseNotes.get(tag) : null;
-          return send(res, 200, notes ? { component: q.component, version: q.version, status: "ok", body: notes.body, url: notes.url } : { component: q.component, version: q.version, status: "unavailable", url: plain });
-        }
-        case "hubGetPref": {
-          const who = deviceCaller(identity);
-          return send(res, 200, { value: await prefs.get(who.owner, params.key ?? "") });
-        }
-        case "hubPutPref": {
-          const who = deviceCaller(identity);
-          const body = await readBody(req);
-          if (body === null || typeof body !== "object" || !("value" in body)) throw new HubError("invalid_request", "body must be {value}");
-          const value = (body as { value: unknown }).value;
-          await prefs.put(who.owner, params.key ?? "", value);
-          return send(res, 200, { value });
-        }
-        case "hubSttToken": {
-          deviceCaller(identity);
-          return send(res, 200, await stt.mint());
-        }
-        case "hubSettings": {
-          deviceCaller(identity); // console / browser tokens only
-          return send(res, 200, buildHubSettings({
-            dataDir: opts.dataDir, host, port: opts.socketPath === undefined ? port : undefined, socketPath: opts.socketPath, socketMode: opts.socketMode,
-            consoleUrl, inboxRoot, receiptsRoot, kbPollMs: opts.kbPollMs, kbSettleMs: opts.kbSettleMs, receiptPollMs: opts.receiptPollMs,
-            eventBufferSize: opts.eventBufferSize, maxEventStreams: opts.maxEventStreams, linkContributionMaxBytes: opts.linkContributionMaxBytes,
-            curator: { enabled: true, pollMs: DEFAULT_CURATOR_POLL_MS, ...opts.curator },
-            ollama: opts.ollama ?? ollamaFromEnv(),
-          }));
         }
         default: {
           // Wolf-scoped routes (threads, memory, KB, graduation, ...) belong to the wolf hosts: tunnelled over the host's link (relay.ts).

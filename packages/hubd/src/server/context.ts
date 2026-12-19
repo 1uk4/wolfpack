@@ -38,6 +38,11 @@ import type { createUsageStore } from "../usage.js";
 import type { createActivityHistory } from "../activity/history.js";
 import type { createActivityStore } from "../activity/store.js";
 import type { createPresenceStore } from "../activity/presence.js";
+import type { createNeedsYou } from "../needs-you.js";
+import type { createPrefsStore } from "../prefs.js";
+import type { createStt } from "../stt.js";
+import type { createManifestFetcher } from "@wolfpack/client/runtime";
+import type { createReleaseNotes } from "../release-notes.js";
 
 /**
  * What a route handler can reach. It starts minimal and grows as handlers move out of `createHubServer`'s closure.
@@ -120,4 +125,12 @@ export interface HubCtx {
   readonly activityStore: ReturnType<typeof createActivityStore>;
   readonly presence: ReturnType<typeof createPresenceStore>;
   readonly activityStats: ReturnType<typeof createActivityStats>;
+  readonly host: string;
+  readonly needsYou: ReturnType<typeof createNeedsYou>;
+  readonly prefs: ReturnType<typeof createPrefsStore>;
+  readonly stt: ReturnType<typeof createStt>;
+  readonly receiptsRoot: string;
+  readonly port: number;
+  readonly updateManifests: Record<"stable" | "main", ReturnType<typeof createManifestFetcher>>;
+  readonly releaseNotes: ReturnType<typeof createReleaseNotes>;
 }

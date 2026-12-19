@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { ActivityEvent } from "@wolfpack/protocol";
 import { createMemoryBus, type ActivityBus } from "./bus.js";
 import { createActivityDeriver } from "./derive.js";
-import { createPresenceStore } from "./presence.js";
+import { createActorPresence } from "./actor-presence.js";
 import { createActivityStore } from "./store.js";
 import { createHubServer, type HubOptions, type HubServer } from "../../server.js";
 import { seedFixture } from "../../testing/fixture.js";
@@ -82,7 +82,7 @@ describe("hub-derived curator events", () => {
     const bus = createMemoryBus();
     bus.subscribe("p", (e) => published.push(e));
     const store = createActivityStore({ dataDir: dir });
-    const d = createActivityDeriver({ bus, presence: createPresenceStore(), pack: "p", store });
+    const d = createActivityDeriver({ bus, presence: createActorPresence(), pack: "p", store });
     d.onSweep({ type: "sweep_progress", from: "alpha", denTopicId: "t1" });
     d.onSweep({ type: "sweep_item", from: "alpha", denTopicId: "t1", outcome: "create" });
     expect(stored(dir).map((r) => r.verb)).toEqual(["curate-start", "curate-done"]);

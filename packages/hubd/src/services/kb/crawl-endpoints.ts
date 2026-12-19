@@ -8,11 +8,10 @@
  * Embeddings: Ollama (env HUBD_OLLAMA_URL, HUBD_OLLAMA_MODEL; unset URL = text matching only). If Ollama is unset, unreachable, slow
  * or answers badly, the whole response falls back to text matching and says so in `method`.
  */
-import { DUPLICATE_BODY_SIMILARITY, EMBEDDING_THRESHOLDS, TEXT_THRESHOLDS, bodySimilarity, jaccard, matchLabel, shingles, tokens, type MatchLabel, type Thresholds } from "@wolfpack/kb-read";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { contributionFileName } from "@wolfpack/kb/client";
-import { contentHash, isSafeSegment, readReceiptPage, receiptsDir, type KbRoots } from "@wolfpack/kb/shared";
+import { readReceiptPage, receiptsDir, type KbRoots } from "@wolfpack/kb/shared";
 import type { ContributionReceiptPage } from "@wolfpack/protocol";
 import { contributionsDir } from "../../ports/layout.js";
 

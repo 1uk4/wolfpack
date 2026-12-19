@@ -9,7 +9,6 @@ import {
   LINK_RELAY_PAUSE_HIGH,
 } from "@wolfpack/protocol";
 import { createThreadRing } from "./thread-ring.js";
-import { envelope } from "./errors.js";
 import type { Link } from "../registry/link.js";
 import type { Registry } from "../registry/registry.js";
 

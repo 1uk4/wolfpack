@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ActivityEvent } from "@wolfpack/protocol";
 import { createMemoryBus, type ActivityBus } from "./bus.js";
-import { createPresenceStore } from "./presence.js";
+import { createActorPresence } from "./actor-presence.js";
 import { createEventBus } from "../events/events.js";
 import { createHubServer, type HubOptions, type HubServer } from "../../server.js";
 import { FIXTURE_DOMAIN, seedFixture } from "../../testing/fixture.js";
@@ -152,7 +152,7 @@ describe("GET /v1/activity/presence", () => {
 
 describe("presence store", () => {
   it("a later transient event from the same actor does not evict its needs-you or bound state", () => {
-    const store = createPresenceStore();
+    const store = createActorPresence();
     const th = { kind: "thread", wolf: "w1", threadId: "t1" };
     store.set(ev({ pack: "p", verb: "needs-you" }, th) as ActivityEvent);
     store.set(ev({ pack: "p", verb: "bound" }, th) as ActivityEvent);
@@ -166,7 +166,7 @@ describe("presence store", () => {
 
 describe("memory pool presence", () => {
   it("keeps each wolf's last memory-observe in the snapshot, whatever transient events follow", () => {
-    const store = createPresenceStore();
+    const store = createActorPresence();
     const w = (verb: string, wolf: string, detail?: object) => ev({ pack: "p", verb, ...(detail ? { detail } : {}) }, { kind: "wolf", wolf }) as ActivityEvent;
     store.set(w("memory-observe", "alpha", { count: 100, capacity: 40000 }));
     store.set(w("memory-observe", "alpha", { count: 200, capacity: 40000 }));
@@ -181,7 +181,7 @@ describe("memory pool presence", () => {
 describe("wolf presence", () => {
   it("lists a wolf from its wolf-online heartbeat, expires it with the ttl, and drops it on wolf-offline", () => {
     let t = 1000;
-    const store = createPresenceStore({ now: () => t });
+    const store = createActorPresence({ now: () => t });
     const w = (verb: string, wolf: string) => ev({ pack: "p", verb, ttlMs: 180_000 }, { kind: "wolf", wolf }) as ActivityEvent;
     store.set(w("wolf-online", "alpha"));
     store.set(w("wolf-online", "ranger"));

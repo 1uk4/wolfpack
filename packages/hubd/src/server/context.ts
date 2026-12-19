@@ -13,7 +13,7 @@ import type { Link } from "../services/registry/link.js";
 import type { CommandHub } from "../services/commands/commands.js";
 import type { MachineKeys } from "../services/registry/machine-keys.js";
 import type { createPackRoutes } from "./routes/pack-routes.js";
-import type { Presence } from "../services/presence/presence.js";
+import type { MachinePresence } from "../services/registry/machine-presence.js";
 import type { KbRoots } from "@wolfpack/kb/shared";
 import type { createWorkWriter } from "../services/work/work-writes.js";
 import type { ConflictCtx } from "../services/work/work-conflict.js";
@@ -37,13 +37,13 @@ import type { createActivityIngest } from "../services/activity/ingest.js";
 import type { createUsageStore } from "../services/usage/usage.js";
 import type { createActivityHistory } from "../services/activity/history.js";
 import type { createActivityStore } from "../services/activity/store.js";
-import type { createPresenceStore } from "../services/activity/presence.js";
+import type { createActorPresence } from "../services/activity/actor-presence.js";
 import type { createNeedsYou } from "../services/activity/needs-you.js";
 import type { createPrefsStore } from "../services/settings/prefs.js";
 import type { createStt } from "../adapters/stt.js";
 import type { createManifestFetcher } from "@wolfpack/client/runtime";
 import type { createReleaseNotes } from "../services/updates/release-notes.js";
-import type { createLiveState } from "../services/presence/live-state.js";
+import type { createLiveState } from "../services/registry/live-state.js";
 import type { Relay } from "../services/relay/index.js";
 
 /**
@@ -67,7 +67,7 @@ export interface HubCtx {
   readonly fireRevoked: (id: string) => void;
   /** The KB domains an identity may read; undefined = all (a reference). */
   readonly readableDomains: (id: AuthIdentity) => Set<string> | undefined;
-  readonly presenceStore: Presence;
+  readonly machinePresence: MachinePresence;
   readonly machineKeys: MachineKeys;
   readonly bus: ReturnType<typeof createEventBus>;
   /** The guarded activity bus (a reference). */
@@ -125,7 +125,7 @@ export interface HubCtx {
   readonly usage: ReturnType<typeof createUsageStore>;
   readonly activityHistory: ReturnType<typeof createActivityHistory>;
   readonly activityStore: ReturnType<typeof createActivityStore>;
-  readonly presence: ReturnType<typeof createPresenceStore>;
+  readonly actorPresence: ReturnType<typeof createActorPresence>;
   readonly activityStats: ReturnType<typeof createActivityStats>;
   readonly host: string;
   readonly needsYou: ReturnType<typeof createNeedsYou>;

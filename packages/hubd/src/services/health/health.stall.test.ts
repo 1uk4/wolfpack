@@ -1,4 +1,4 @@
-import { createActivityTracker } from "../activity/activity-tracker.js";
+import { createStallTracker } from "../activity/stall-tracker.js";
 import { describe, expect, it } from "vitest";
 import { createStallWatch } from "./health.js";
 
@@ -22,7 +22,7 @@ describe("createStallWatch", () => {
 describe("stall line attribution", () => {
   it("appends the in-flight labels oldest first with age, and the last begun label", () => {
     let t = Date.parse("2026-11-10T15:33:00.000Z");
-    const tr = createActivityTracker(() => t);
+    const tr = createStallTracker(() => t);
     const lines: string[] = [];
     const w = createStallWatch({ now: () => t, warn: (l) => lines.push(l), describe: (lag) => tr.describe(lag) });
     const endA = tr.begin("curator:overlap(wolfpack)");
@@ -38,9 +38,9 @@ describe("stall line attribution", () => {
   });
 });
 
-describe("createActivityTracker", () => {
+describe("createStallTracker", () => {
   it("wrap ends the label when a sync fn throws or an async fn settles", async () => {
-    const tr = createActivityTracker(() => 0);
+    const tr = createStallTracker(() => 0);
     expect(() => tr.wrap("a", () => { throw new Error("x"); })).toThrow("x");
     expect(tr.describe()).toBe("in flight: none; last begun (hint): a");
     let release!: () => void;
@@ -55,7 +55,7 @@ describe("createActivityTracker", () => {
 describe("activity tracker limits", () => {
   it("omits a long-lived label older than the stall window and counts it as older", () => {
     let t = 0;
-    const tr = createActivityTracker(() => t);
+    const tr = createStallTracker(() => t);
     tr.begin("http:GET /v1/events (sse)");
     t += 600_000;
     tr.begin("curator:scan");
@@ -65,7 +65,7 @@ describe("activity tracker limits", () => {
 
   it("lists a curator step begun before the stall window but omits an old http stream", () => {
     let t = 0;
-    const tr = createActivityTracker(() => t);
+    const tr = createStallTracker(() => t);
     tr.begin("http:GET /v1/events");
     tr.begin("curator:compact");
     t += 10_000;
@@ -74,7 +74,7 @@ describe("activity tracker limits", () => {
 
   it("end() twice is harmless and the 64-label cap drops the oldest", () => {
     let t = 0;
-    const tr = createActivityTracker(() => t);
+    const tr = createStallTracker(() => t);
     const end = tr.begin("x");
     end();
     end();

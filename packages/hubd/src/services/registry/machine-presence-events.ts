@@ -6,7 +6,7 @@
  */
 import type { EventActor, InventoryEntry } from "@wolfpack/protocol";
 import type { EventBus } from "../events/events.js";
-import type { Presence } from "./presence.js";
+import type { MachinePresence } from "./machine-presence.js";
 
 const SYSTEM: EventActor = { kind: "system", id: "hub" };
 const SELF: InventoryEntry = { machine: "hub", kind: "hubd", id: "hub" };
@@ -16,7 +16,7 @@ interface Focus {
   itemId: string | null;
 }
 
-export function createPresenceEvents(presence: Presence, bus: Pick<EventBus, "emitV1">): () => void {
+export function createMachinePresenceEvents(presence: MachinePresence, bus: Pick<EventBus, "emitV1">): () => void {
   const machines = new Map<string, { online: boolean; at: number }>();
   const wolves = new Map<string, { machine: string; online: boolean }>();
   const published = new Map<string, string>(); // presence.changed subject key -> JSON of {online, focus}

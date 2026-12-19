@@ -3,7 +3,7 @@
  * it ends names the labels in flight (oldest first, with age) and the label begun most recently. Coarse boundaries only: no stack
  * capture, one small object per begin, the set is capped.
  */
-export interface ActivityTracker {
+export interface StallTracker {
   /** Mark `label` in flight; call the returned function once when it ends (extra calls are ignored). */
   begin(label: string): () => void;
   /** Run `fn` (sync or async) under `label`. */
@@ -18,7 +18,7 @@ export interface ActivityTracker {
 const MAX_IN_FLIGHT = 64;
 const MAX_SHOWN = 8;
 
-export function createActivityTracker(now: () => number = Date.now): ActivityTracker {
+export function createStallTracker(now: () => number = Date.now): StallTracker {
   const live = new Set<{ label: string; at: number }>();
   let last: string | undefined;
   const begin = (label: string): (() => void) => {
@@ -56,4 +56,4 @@ export function createActivityTracker(now: () => number = Date.now): ActivityTra
 }
 
 /** The hub's one tracker: health.ts reads it, the curator, HTTP dispatch and graph builds write it. */
-export const activity: ActivityTracker = createActivityTracker();
+export const stallTracker: StallTracker = createStallTracker();

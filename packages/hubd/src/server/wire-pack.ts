@@ -13,11 +13,11 @@ import type { createRegistry } from "../services/registry/registry.js";
 import type { createTokenStore, AuthIdentity } from "../services/auth/auth.js";
 import type { createKbSettingsStore } from "../services/kb/kb-settings.js";
 import type { MachineKeys } from "../services/registry/machine-keys.js";
-import type { Presence } from "../services/presence/presence.js";
+import type { MachinePresence } from "../services/registry/machine-presence.js";
 import type { Relay } from "../services/relay/index.js";
 import type { createEventBus } from "../services/events/events.js";
 import type { ActivityBus } from "../services/activity/bus.js";
-import type { createPresenceStore } from "../services/activity/presence.js";
+import type { createActorPresence } from "../services/activity/actor-presence.js";
 import type { createActivityStats } from "../services/activity/stats.js";
 import type { createActivityStore } from "../services/activity/store.js";
 import type { IncomingMessage } from "node:http";
@@ -32,8 +32,8 @@ export interface WirePackDeps {
   fireRevoked: (id: string) => void;
   kbSettings: ReturnType<typeof createKbSettingsStore>;
   machineKeys: MachineKeys;
-  presenceStore: Presence;
-  presence: ReturnType<typeof createPresenceStore>;
+  machinePresence: MachinePresence;
+  actorPresence: ReturnType<typeof createActorPresence>;
   activityStats: ReturnType<typeof createActivityStats>;
   activityStore: ReturnType<typeof createActivityStore>;
   activityBus: ActivityBus;
@@ -52,7 +52,7 @@ export interface WirePackDeps {
 }
 
 export async function wirePack(opts: HubOptions, d: WirePackDeps) {
-  const { packId, registry, tokens, authenticate, fireRevoked, kbSettings, machineKeys, presenceStore, presence, activityStats, activityStore, activityBus, bus, threadActivity, recorded, domainsOf, roleRefusal, inboxRoot, receiptsRoot } = d;
+  const { packId, registry, tokens, authenticate, fireRevoked, kbSettings, machineKeys, machinePresence, actorPresence, activityStats, activityStore, activityBus, threadActivity, recorded, domainsOf, roleRefusal, inboxRoot, receiptsRoot } = d;
   const hostOf = (wolf: string): string | undefined => {
     try {
       const w = registry.get("wolves", wolf) as { host?: string; status?: string };
@@ -66,7 +66,7 @@ export async function wirePack(opts: HubOptions, d: WirePackDeps) {
     onEvent: (ev) => { threadActivity(ev); kbUsage.record(ev); },
     onKbSearch: (ev) => kbUsage.record(ev),
     bus: activityBus,
-    presence,
+    presence: actorPresence,
     stats: activityStats,
     store: activityStore,
     onRecorded: recorded,
@@ -94,9 +94,9 @@ export async function wirePack(opts: HubOptions, d: WirePackDeps) {
   });
   // Late, as in the old server.ts: a link callback before it is set is a no-op. Link traffic starts only after listenHub, so listen must stay after wirePack.
   let pendingPromotes: PendingPromotes | undefined;
-  const link = createLink({ authenticate, machineInPack: (h) => (registry.list("hosts") as { name: string }[]).some((x) => x.name === h), refusalOf: (req) => (LEGACY_REFUSED.has(req) ? { message: LEGACY_TOKEN_MESSAGE, reason: "repair_required" } : undefined), registry, timers: opts.linkTimers, onHello: (h, hello) => { if (hello.pubkey) void machineKeys.observe(h, hello.pubkey).catch((e) => console.error(`hubd: recording machine key for ${h} failed: ${(e as Error).message}`)); }, onReport: (h, m, entries, wolves) => { presenceStore.report(h, m, entries.slice(0, INVENTORY_MAX_ENTRIES), wolves); void pendingPromotes?.deliver(h); }, onRelayFrame: (h, e, f) => d.relay().onFrame(h, e, f), onDown: (h, e, dead) => { d.relay().onDown(h, e, dead); commandHub.onDown(h, e); }, onCommandResult: (h, e, f) => commandHub.onResult(h, e, f), contributions: { onContribute: (h, f) => linkContrib.onContribute(h, f), onReceiptAck: (h, id) => linkContrib.onReceiptAck(h, id) } });
+  const link = createLink({ authenticate, machineInPack: (h) => (registry.list("hosts") as { name: string }[]).some((x) => x.name === h), refusalOf: (req) => (LEGACY_REFUSED.has(req) ? { message: LEGACY_TOKEN_MESSAGE, reason: "repair_required" } : undefined), registry, timers: opts.linkTimers, onHello: (h, hello) => { if (hello.pubkey) void machineKeys.observe(h, hello.pubkey).catch((e) => console.error(`hubd: recording machine key for ${h} failed: ${(e as Error).message}`)); }, onReport: (h, m, entries, wolves) => { machinePresence.report(h, m, entries.slice(0, INVENTORY_MAX_ENTRIES), wolves); void pendingPromotes?.deliver(h); }, onRelayFrame: (h, e, f) => d.relay().onFrame(h, e, f), onDown: (h, e, dead) => { d.relay().onDown(h, e, dead); commandHub.onDown(h, e); }, onCommandResult: (h, e, f) => commandHub.onResult(h, e, f), contributions: { onContribute: (h, f) => linkContrib.onContribute(h, f), onReceiptAck: (h, id) => linkContrib.onReceiptAck(h, id) } });
   d.onLink(link);
-  link.onPresence((h, p) => presenceStore.setLink(h, p === "online"));
+  link.onPresence((h, p) => machinePresence.setLink(h, p === "online"));
   link.onPresence((h, p) => p === "online" && linkContrib.onHostOnline(h));
   link.onPresence((h, p) => { if (p === "online") void pendingPromotes?.deliver(h, { force: true }); }); // F9d: a machine that comes back takes the promotes it missed
   const packSummary = createPackSummary({

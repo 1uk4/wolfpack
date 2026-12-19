@@ -102,7 +102,7 @@ const retireWolf: Handler = async (ctx, { req, res, params, identity }) => {
 
 const presence: Handler = async (ctx, { res, identity }) => {
       // Scope is checked once in dispatch (scope-policy ROUTE_SCOPES): presence is pack-wide for every paired scope.
-      const snap = ctx.presenceStore.snapshot(ctx.health!.self());
+      const snap = ctx.machinePresence.snapshot(ctx.health!.self());
       // A worker token may not learn which work item a thread is bound to unless the item's workspace is one its host subscribes to (the id names its domain).
       const readable = identity ? ctx.readableDomains(identity) : undefined;
       if (!readable) return send(res, 200, snap);
@@ -129,7 +129,7 @@ const listInstances: Handler = async (ctx, { res, identity }) => {
 
 const packHealth: Handler = async (ctx, { res }) => {
       // Cheap and async-free: grades the in-memory presence snapshot; no probe, no disk (hubd runs on one CPU under a watchdog).
-      return send(res, 200, gradePackHealth(ctx.presenceStore.snapshot(ctx.health!.self()), ctx.now()));
+      return send(res, 200, gradePackHealth(ctx.machinePresence.snapshot(ctx.health!.self()), ctx.now()));
 };
 
 const machineKeys: Handler = async (ctx, { res, identity }) => {
@@ -171,7 +171,7 @@ const putConsolePresence: Handler = async (ctx, { req, res, params, identity }) 
       const caller = ctx.gates.deviceCaller(identity);
       const consoleId = parseBody(ConsolePresenceIdSchema, params.id);
       const body = parseBody(ConsolePresenceBodySchema, await readJson(req, { maxBytes: PRESENCE_CONSOLE_BODY_MAX_BYTES, timeoutMs: ctx.bodyTimeoutMs ?? 10_000 }));
-      const r = ctx.presenceStore.setConsole(caller.tokenId, consoleId, body);
+      const r = ctx.machinePresence.setConsole(caller.tokenId, consoleId, body);
       if (r === "invalid") throw new HubError("invalid_request", "machine is not a valid machine name");
       if (r === "forbidden") throw new HubError("forbidden", "this console entry belongs to another token");
       if (r === "full") throw new HubError("busy", "too many console entries");

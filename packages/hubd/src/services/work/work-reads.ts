@@ -9,7 +9,7 @@ import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "n
 import { readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { parseFrontmatter } from "@wolfpack/engine";
-import { foldWork, isLegacyInboxFile, loadWorkState, readWorkLedger, resolveWorkItem, parseWorkEvent, readWorkRevisions, type WorkEvent, type WorkItem, roleOfWorkKind } from "@wolfpack/kb/client";
+import { foldWork, isLegacyInboxFile, readWorkLedger, resolveWorkItem, parseWorkEvent, readWorkRevisions, type WorkEvent, type WorkItem, roleOfWorkKind } from "@wolfpack/kb/client";
 import { cachedWorkState } from "./work-state.js";
 import { workDir, workLedgerFile, type KbRoots } from "@wolfpack/kb/shared";
 import { shapeWorkList, shapeWorkRecord, toWorkChild } from "@wolfpack/memory";

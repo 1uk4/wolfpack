@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { PROTOCOL_VERSION, PROTOCOL_VERSION_HEADER, CLIENT_HEADER, checkVersionGate, LINK_PATH, type Actor, type EventActor } from "@wolfpack/protocol";
 import type { AsyncLocalStorage } from "node:async_hooks";
 import { HubError, v1Error } from "./errors.js";
-import { activity } from "../services/activity/activity-tracker.js";
+import { stallTracker } from "../services/activity/stall-tracker.js";
 import { matchV1Route } from "./route-names.js";
 import { isStaticPublicPath, requireRouteScope } from "../services/auth/scope-policy.js";
 import type { AuthIdentity } from "../services/auth/auth.js";
@@ -41,7 +41,7 @@ export function createHubHttp(opts: HubOptions, d: WireHttpDeps): Server {
     if (url.pathname === "/healthz" && req.method === "GET") return send(res, 200, d.health()!.body()); // no auth, no KB/disk (health.ts)
     const m = matchV1Route(req.method ?? "GET", url.pathname);
     // Stall attribution: the route pattern only (never ids, query or auth), ended when the response closes.
-    const endActivity = activity.begin(`http:${req.method ?? "GET"} ${typeof m === "object" ? m.route.path : "(other)"}`);
+    const endActivity = stallTracker.begin(`http:${req.method ?? "GET"} ${typeof m === "object" ? m.route.path : "(other)"}`);
     res.once("close", endActivity);
     // Static console at `/`: only a GET/HEAD no protocol route owns, never under /v1 (scope-policy.ts isStaticPublicPath). No token.
     if (staticHost && m === undefined && isStaticPublicPath(req.method ?? "GET", url.pathname) && staticHost.handle(req, res, url.pathname)) return;

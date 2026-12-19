@@ -3,7 +3,7 @@
  * route in server.ts decides who may see what and passes only the visible workspaces in. No live fields: presence and running
  * state are layered by the client from /v1/events.
  */
-import { activity } from "../activity/activity-tracker.js";
+import { stallTracker } from "../activity/stall-tracker.js";
 import type { GraphInput } from "@wolfpack/protocol/graph";
 import { isCompleteStage } from "@wolfpack/kb/client";
 import type { WorkListItem } from "@wolfpack/protocol";
@@ -56,7 +56,7 @@ export function createGraphCache(settings: GraphRouteSettings, now: () => number
       const t = now();
       const hit = map.get(key);
       if (hit !== undefined && t - hit.at < ttl) return hit.body;
-      const body = activity.wrap("graph:build", build);
+      const body = stallTracker.wrap("graph:build", build);
       if (map.size >= cap) map.delete(map.keys().next().value as string);
       map.set(key, { at: t, body });
       return body;

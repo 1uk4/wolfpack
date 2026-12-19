@@ -3,7 +3,7 @@ import { baseHealth, createLagMonitor, machineName, normaliseMachine, readMachin
 import { type CommandKind, type LinkPresence } from "@wolfpack/protocol";
 import { HUB_HEALTH_MAX_HOSTS, HUB_HEALTH_MAX_WOLVES, type HealthBody, type HubHealthHost } from "@wolfpack/client/runtime";
 import { hubVersion } from "../settings/settings.js";
-import { activity } from "../activity/activity-tracker.js";
+import { stallTracker } from "../activity/stall-tracker.js";
 
 /**
  * GET /healthz for hubd. Unauthenticated on purpose: it leaks liveness numbers, the package version, and the pack summary
@@ -60,7 +60,7 @@ export function createStallWatch(opts: StallWatchOptions = {}): { tick(): void; 
   const threshold = opts.thresholdMs ?? DEFAULT_STALL_MS;
   const interval = opts.intervalMs ?? 1_000;
   const now = opts.now ?? Date.now;
-  const describe = opts.describe ?? ((lagMs: number) => activity.describe(lagMs));
+  const describe = opts.describe ?? ((lagMs: number) => stallTracker.describe(lagMs));
   const warn = opts.warn ?? ((l: string) => console.error(l));
   let last = now();
   const tick = () => {

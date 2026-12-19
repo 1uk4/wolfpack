@@ -26,7 +26,7 @@ import type { Liveness } from "./live-state.js";
  * `onChange(hostId)` always gets the pack machine key (the link host id), also for console rows (mapped through the hello machine name; the name itself only when no host reported it). It fires on link up/down, a wolf or focus diff, TTL expiry (the sweep) and console row changes; the server turns it into
  * a `presence.changed` event.
  */
-export interface Presence {
+export interface MachinePresence {
   /** The host's link came up (online) or went down / asleep. */
   setLink(hostId: string, up: boolean): void;
   /** Replace what `hostId` reported. `machine` is the hello machine (overrides each entry's own). Only workerd, wolfd and console (the machine's own) entries are kept. */
@@ -62,7 +62,7 @@ const versionsOf = (entries: InventoryEntry[]): Record<string, string> => {
   return out;
 };
 
-export function createPresence(now: () => number = Date.now, onChange: (machine: string) => void = () => {}): Presence {
+export function createMachinePresence(now: () => number = Date.now, onChange: (machine: string) => void = () => {}): MachinePresence {
   const hosts = new Map<string, HostRow>();
   const consoles = new Map<string, { at: number; tokenId: string; entry: InventoryEntry }>();
 

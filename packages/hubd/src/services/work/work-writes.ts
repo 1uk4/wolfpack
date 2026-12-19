@@ -39,7 +39,6 @@ import {
   type CreateWorkInput,
   WolfIdSchema,
   type WolfId,
-  type WorkEvent,
   type WorkId,
 } from "@wolfpack/kb/client";
 import {

@@ -9,10 +9,10 @@ import { createActivityStats } from "../services/activity/stats.js";
 import { createActivityStore } from "../services/activity/store.js";
 import { createActivityHistory } from "../services/activity/history.js";
 import { createActivityDeriver } from "../services/activity/derive.js";
-import { createEventBus } from "../events.js";
+import { createEventBus } from "../services/events/events.js";
 import { etagOfItem } from "../services/work/work-reads.js";
 import type { createWorkWriter } from "../services/work/work-writes.js";
-import type { createRegistry } from "../registry.js";
+import type { createRegistry } from "../services/registry/registry.js";
 import type { HubOptions } from "../server.js";
 
 export interface WireActivityDeps {

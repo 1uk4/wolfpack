@@ -9,9 +9,9 @@ import { createRebuildRequester, PreviewBusyError } from "../services/kb/rebuild
 import { createCurator, curatorEmbedderFactory, curatorEngineFactory, type Curator } from "../services/curator/curator.js";
 import type { createKbSettingsStore } from "../services/kb/kb-settings.js";
 import { createKbRevisions } from "../services/kb/kb-revisions.js";
-import type { Link } from "../link.js";
+import type { Link } from "../services/registry/link.js";
 import type { createKbWriter } from "../services/kb/kb-commits.js";
-import type { createEventBus } from "../events.js";
+import type { createEventBus } from "../services/events/events.js";
 import type { createActivityDeriver } from "../services/activity/derive.js";
 import { contributionsRoot } from "../ports/layout.js";
 import type { HubOptions } from "../server.js";

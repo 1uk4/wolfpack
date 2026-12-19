@@ -4,7 +4,7 @@ import { createGraphCache, graphKbEntries, loadGraphWorkItems, DEFAULT_GRAPH_MAX
 import { loadMergedWorkStateAsync, queryWorkItems } from "../../services/work/work-reads.js";
 import { declaredWorkspaces } from "../../ports/pack-file.js";
 import { storedAdapterKindSync } from "../../services/workspaces/workspace-shapes.js";
-import type { AuthIdentity } from "../../auth.js";
+import type { AuthIdentity } from "../../services/auth/auth.js";
 import type { HubCtx } from "../context.js";
 import { HubError } from "../errors.js";
 import { UnknownDomainError, listDomainDirs } from "@wolfpack/kb/graph";

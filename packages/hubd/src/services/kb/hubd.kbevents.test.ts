@@ -1,7 +1,7 @@
 /** The kb events hubd puts on the bus parse as typed events and map to v1 kb types (work-wolfpack-oaAwox1; docs/architecture/knowledge.md Events). */
 import { describe, expect, it } from "vitest";
 import { HubEventSchema, LinkKbChangedSchema, V1_EVENT_TYPES } from "@wolfpack/protocol";
-import { legacyEventView } from "../../events.js";
+import { legacyEventView } from "../events/events.js";
 
 // One literal per emit site: server.ts emitKbChanged (kb commits), curator.ts sweep_* (curator ticks), link.ts kb.changed (revision push to wolves).
 const at = { id: 1, at: "2026-12-01T10:00:00.000Z" };

@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { AuthIdentity } from "../auth.js";
+import type { AuthIdentity } from "../services/auth/auth.js";
 import type { HubRouteMatch } from "./route-names.js";
 import type { Actor } from "@wolfpack/protocol";
 import type { HubCtx } from "./context.js";

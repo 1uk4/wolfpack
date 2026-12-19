@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { monitorEventLoopDelay } from "node:perf_hooks";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LinkFrame } from "@wolfpack/protocol";
-import type { Link } from "../../link.js";
+import type { Link } from "../registry/link.js";
 import { createRelay } from "./index.js";
 
 const closers: Array<() => void> = [];

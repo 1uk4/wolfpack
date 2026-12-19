@@ -2,11 +2,11 @@
 /** hubd CLI: `hubd serve` and `hubd dev`. Clients authenticate with device tokens (`hubd pair`); the old HUBD_API_KEY is no longer supported (serve/dev refuse to start while it is set). */
 import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { createTokenStore, PAIRING_TTL_MS } from "./auth.js";
+import { createTokenStore, PAIRING_TTL_MS } from "./services/auth/auth.js";
 import { cleanOrphans, overLimit } from "./services/work/work-orphans.js";
 import { formatWorkCompact, workCompact } from "./services/work/work-compact.js";
 import { formatKbRetireReport, kbRetire, KbRetirePartialError } from "./services/kb/kb-retire.js";
-import { exportHub, importHub } from "./export.js";
+import { exportHub, importHub } from "./services/export/export.js";
 import { normalizeConsoleUrl } from "./server/pages/pair-page.js";
 import { hubdPort } from "@wolfpack/client/node";
 import { createHubServer } from "./server.js";

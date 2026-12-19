@@ -5,7 +5,7 @@
  * Consoles are `kind: device` subjects. All events are pack-wide (no workspace) and carry the `system` actor.
  */
 import type { EventActor, InventoryEntry } from "@wolfpack/protocol";
-import type { EventBus } from "../../events.js";
+import type { EventBus } from "../events/events.js";
 import type { Presence } from "./presence.js";
 
 const SYSTEM: EventActor = { kind: "system", id: "hub" };

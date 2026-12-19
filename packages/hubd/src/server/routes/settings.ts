@@ -4,7 +4,7 @@ import { modelCatalog, modelQueryAllowed } from "../../adapters/model-catalog.js
 import { ModelCatalogQuerySchema, NeedsYouQuerySchema } from "@wolfpack/protocol";
 import { DEFAULT_CURATOR_POLL_MS } from "../../services/curator/curator.js";
 import { ollamaFromEnv } from "@wolfpack/kb-read/kb-match";
-import { buildHubSettings } from "../../settings.js";
+import { buildHubSettings } from "../../services/settings/settings.js";
 import type { Handler } from "../router.js";
 
 export const SETTINGS_ROUTE_NAMES = ["hubModels", "hubNeedsYou", "hubGetPref", "hubPutPref", "hubSttToken", "hubSettings"] as const;

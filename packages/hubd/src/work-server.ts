@@ -7,7 +7,7 @@
 import { existsSync, lstatSync, mkdirSync, symlinkSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { acquireWorkWriterLock } from "@wolfpack/engine";
-import { createTokenStore } from "./auth.js";
+import { createTokenStore } from "./services/auth/auth.js";
 import { createHubServer } from "./server.js";
 
 /** Label of the sandbox's own hub token; each start revokes the previous one. */

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { LINK_PATH } from "@wolfpack/protocol";
-import { createTokenStore } from "../auth.js";
+import { createTokenStore } from "../services/auth/auth.js";
 import { main, parseArgs } from "../cli.js";
 import { createHubServer, type HubServer } from "../server.js";
 import { OP_TOKEN, seedTokens } from "../testing/tokens.js";

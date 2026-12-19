@@ -10,7 +10,7 @@ import { readLedger, readSections, writeSections } from "@wolfpack/kb/librarian"
 import { createHubServer as createRawHubServer, type HubServer } from "../../server.js";
 import { hubRoots } from "../../ports/layout.js";
 import { OP as OP_HEADERS, seedTokens, workerHeaders } from "../../testing/tokens.js";
-import { createTokenStore } from "../../auth.js";
+import { createTokenStore } from "../auth/auth.js";
 import { applyKbCommit, acquireKbWriterLock, kbJournalFile, recoverKbCommit } from "./kb-commits.js";
 import { writeTestPack } from "../../testing/fixture.js";
 

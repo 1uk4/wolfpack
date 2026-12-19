@@ -10,8 +10,8 @@ import {
 } from "@wolfpack/protocol";
 import { createThreadRing } from "./thread-ring.js";
 import { envelope } from "./errors.js";
-import type { Link } from "../../link.js";
-import type { Registry } from "../../registry.js";
+import type { Link } from "../registry/link.js";
+import type { Registry } from "../registry/registry.js";
 
 /**
  * Flow control: above PAUSE_HIGH queued on a client's response the hub sends `pause` (once per paused state); when the response drains

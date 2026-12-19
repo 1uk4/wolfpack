@@ -5,7 +5,7 @@
  */
 import { DEFAULT_WORKSPACE_SHAPE, WorkspaceShapePushSchema, workspaceRolesOf, type WolfRole, type PushedShape, type WorkspaceShape, type WorkspaceSummary, type WorkspaceView } from "@wolfpack/protocol";
 import { HubError } from "../errors.js";
-import type { createRegistry } from "../../registry.js";
+import type { createRegistry } from "../../services/registry/registry.js";
 import {
   createWorkspaceShape,
   deleteWorkspaceShape,

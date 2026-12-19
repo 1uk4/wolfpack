@@ -5,18 +5,18 @@ import { type EventActor } from "@wolfpack/protocol";
 import type { KbRoots } from "@wolfpack/kb/shared";
 import { DEFAULT_MAIN_MANIFEST_URL, DEFAULT_MANIFEST_URL, createManifestFetcher } from "@wolfpack/client/runtime";
 import { HubError } from "./errors.js";
-import { OWNER } from "../auth.js";
-import { createReleaseNotes } from "../release-notes.js";
-import { createMachineKeys, type MachineKeys } from "../machine-keys.js";
+import { OWNER } from "../services/auth/auth.js";
+import { createReleaseNotes } from "../services/updates/release-notes.js";
+import { createMachineKeys, type MachineKeys } from "../services/registry/machine-keys.js";
 import { createStt } from "../adapters/stt.js";
-import { createPrefsStore } from "../prefs.js";
+import { createPrefsStore } from "../services/settings/prefs.js";
 import { createGraphPositionsStore } from "../services/graph/graph-positions.js";
 import { createKbSettingsStore } from "../services/kb/kb-settings.js";
-import { createUsageStore } from "../usage.js";
-import { createRegistry, handOffWolfWork } from "../registry.js";
+import { createUsageStore } from "../services/usage/usage.js";
+import { createRegistry, handOffWolfWork } from "../services/registry/registry.js";
 import { loadOrCreateSigningKey } from "../adapters/signing-key.js";
 import type { createWorkWriter } from "../services/work/work-writes.js";
-import type { createEventBus } from "../events.js";
+import type { createEventBus } from "../services/events/events.js";
 import type { HubOptions } from "../server.js";
 
 export async function wireStores(opts: HubOptions) {

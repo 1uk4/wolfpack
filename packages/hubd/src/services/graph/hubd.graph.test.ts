@@ -7,7 +7,7 @@ import { contentHash } from "@wolfpack/kb/shared";
 import { appendWorkLedger, createWork, linkWork } from "@wolfpack/kb/client";
 import { hubRoots } from "../../ports/layout.js";
 import { createHubServer, type HubServer } from "../../server.js";
-import { createTokenStore } from "../../auth.js";
+import { createTokenStore } from "../auth/auth.js";
 import { OP as OP_HEADERS, seedTokens } from "../../testing/tokens.js";
 import { packSeeder } from "../../testing/pack-seed.js";
 

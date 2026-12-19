@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createTokenStore } from "../../auth.js";
+import { createTokenStore } from "../auth/auth.js";
 import { createHubServer, type HubServer } from "../../server.js";
 import { contributionsDir } from "../../ports/layout.js";
 import { contentHash } from "@wolfpack/kb/shared";

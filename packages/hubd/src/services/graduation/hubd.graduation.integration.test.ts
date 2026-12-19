@@ -17,7 +17,7 @@ import { createHubServer, type HubServer } from "../../server.js";
 import { contributionsDir, hubRoots } from "../../ports/layout.js";
 import { FIXTURE_DOMAIN } from "../../testing/fixture.js";
 import { bearer, wolfCast } from "../../testing/tokens.js";
-import { createTokenStore } from "../../auth.js";
+import { createTokenStore } from "../auth/auth.js";
 
 const tmp: string[] = [];
 const servers: HubServer[] = [];

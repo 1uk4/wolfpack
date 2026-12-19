@@ -53,7 +53,7 @@ import {
 } from "@wolfpack/kb/librarian";
 import { contentHash, entriesDir, type KbEvent, type KbRoots } from "@wolfpack/kb/shared";
 import type { Actor, KbChange, KbCommitRequest, KbCommitResponse } from "@wolfpack/protocol";
-import type { HubEventDraft } from "../../events.js";
+import type { HubEventDraft } from "../events/events.js";
 import type { KbSettingsValues } from "@wolfpack/protocol";
 
 /** The sweep's merge tuning from the KB settings. */

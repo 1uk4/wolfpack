@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createHubServer, type HubServer } from "../../server.js";
-import { createTokenStore } from "../../auth.js";
+import { createTokenStore } from "../auth/auth.js";
 import { OP as OP_HEADERS, seedTokens } from "../../testing/tokens.js";
 import { packSeeder } from "../../testing/pack-seed.js";
 

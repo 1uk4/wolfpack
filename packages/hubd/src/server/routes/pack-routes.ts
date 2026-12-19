@@ -15,7 +15,7 @@ import { modelCatalog } from "../../adapters/model-catalog.js";
 import { packFile } from "../../ports/layout.js";
 import { parsePack } from "../../ports/pack-file.js";
 import type { LiveState } from "../../services/presence/live-state.js";
-import type { Registry } from "../../registry.js";
+import type { Registry } from "../../services/registry/registry.js";
 
 const epochs = new Map<string, string>();
 /** An import replaces the pack: drop the cached epoch and any file so the next read mints a fresh one (old ETags never match the imported pack). */

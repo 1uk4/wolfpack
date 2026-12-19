@@ -12,7 +12,7 @@ import { appendWorkLedger, createWork, loadWorkState } from "@wolfpack/kb/client
 import { hubRoots, tokensFile } from "../../ports/layout.js";
 import { writePack } from "../../ports/pack-file.js";
 import { loadOrCreateSigningKey } from "../../adapters/signing-key.js";
-import { exportHub, importHub } from "../../export.js";
+import { exportHub, importHub } from "../../services/export/export.js";
 
 const tmp: string[] = [];
 const servers: HubServer[] = [];

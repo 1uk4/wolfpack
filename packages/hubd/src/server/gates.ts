@@ -2,12 +2,12 @@ import type { IncomingMessage } from "node:http";
 import { isSafeSegment, type KbRoots } from "@wolfpack/kb/shared";
 import { loadWorkState } from "@wolfpack/kb/client";
 import { DEFAULT_WORKSPACE_SHAPE, roleCan, type Actor, type WorkspacePermission } from "@wolfpack/protocol";
-import type { AuthIdentity, TokenStore } from "../auth.js";
+import type { AuthIdentity, TokenStore } from "../services/auth/auth.js";
 import { HubError, requestForbidden } from "./errors.js";
 import { gateAssignee, gateRole } from "../services/work/work-write-gate.js";
 import { readWorkspaceShape } from "../services/workspaces/workspace-shapes.js";
 import { TOKEN_INFO, writeActor } from "./actor.js";
-import type { createRegistry } from "../registry.js";
+import type { createRegistry } from "../services/registry/registry.js";
 
 /** True when the token `tokenId` in `all` carries the owner flag (shared by ownerCaller and hubRevokeDevice). */
 export function callerIsOwner(all: readonly { id: string; isOwner?: boolean }[], tokenId: string): boolean {

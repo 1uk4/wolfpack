@@ -16,7 +16,7 @@ import { memoryActionsFor } from "../../packages/harness/src/memory/actions.js";
 import { conversationReaderFor } from "@wolfpack/engine/turn/conversation-reader.js";
 import { fauxAssistantMessage } from "../../packages/harness/src/wolfd/testing/scripted-model.js";
 import { parkExtension, startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/testing/test-wolf.js";
-import { writeFocusOfConversation } from "./conversation-binding.js";
+import { createFocusStore } from "@wolfpack/memory";
 import createMemoryExtension from "./unified.js";
 
 let tw: TestWolf | undefined;
@@ -99,13 +99,13 @@ describe("focus consumers", { timeout: 20_000 }, () => {
     tw = await start(fakeObserver().engine, ["first reply", "second reply"]);
     const den = tw.wolf.config.den;
     const actions = memoryActionsFor(den)!;
-    writeFocusOfConversation(den, 1, A);
+    createFocusStore(den).setForConversation(1, A);
     await tw.submit("first message");
     await waitFor(async () => (await idsOf(den, "assistant")).length >= 1);
     const reply1 = (await idsOf(den, "assistant"))[0]; // committed after its own hook ran: unstamped so far
     // wolfd's moveFocus: stamp what exists, then write the new focus.
     await actions.stampThread!(threadOfConversation(den, 1));
-    writeFocusOfConversation(den, 1, B);
+    createFocusStore(den).setForConversation(1, B);
     await actions.stampThread!(threadOfConversation(den, 1)); // thread.focus-changed replayed
     expect(stampOf(den, reply1)).toEqual(STAMP_A);
     await tw.submit("second message");
@@ -121,14 +121,14 @@ describe("focus consumers", { timeout: 20_000 }, () => {
     const den = tw.wolf.config.den;
     const actions = memoryActionsFor(den)!;
     const thread = threadOfConversation(den, 1);
-    writeFocusOfConversation(den, 1, A);
+    createFocusStore(den).setForConversation(1, A);
     await tw.submit("first message");
     await actions.holdStamps!(thread, true); // the card is raised
     await tw.submit("held note one");
     await waitFor(async () => (await idsOf(den, "assistant")).length >= 2);
     const note1 = (await idsOf(den, "user"))[1];
     expect(stampOf(den, note1)).toBeUndefined(); // not stamped while the card is pending
-    writeFocusOfConversation(den, 1, B); // Yes: the switch lands, then the hold lifts
+    createFocusStore(den).setForConversation(1, B); // Yes: the switch lands, then the hold lifts
     await actions.holdStamps!(thread, false);
     await actions.stampThread!(thread);
     expect(stampOf(den, note1)).toEqual(STAMP_B);
@@ -139,7 +139,7 @@ describe("focus consumers", { timeout: 20_000 }, () => {
     const den = tw.wolf.config.den;
     const actions = memoryActionsFor(den)!;
     const thread = threadOfConversation(den, 1);
-    writeFocusOfConversation(den, 1, A);
+    createFocusStore(den).setForConversation(1, A);
     await tw.submit("first message");
     await actions.holdStamps!(thread, true);
     await tw.submit("held note");
@@ -160,14 +160,14 @@ describe("focus consumers", { timeout: 20_000 }, () => {
     const actions = memoryActionsFor(den)!;
     const thread = threadOfConversation(den, 1);
     const longText = (s: string) => `${s} ${"padding words to pass the observer minimum length ".repeat(3)}`;
-    writeFocusOfConversation(den, 1, A);
+    createFocusStore(den).setForConversation(1, A);
     await tw.submit(longText("first message"));
     await actions.holdStamps!(thread, true);
     await tw.submit(longText("HELDNOTE"));
     await waitFor(async () => (await idsOf(den, "assistant")).length >= 2);
     await new Promise((r) => setTimeout(r, 400)); // the held turn's observer run has had its chance
     expect(obs.prompts.some((p) => p.includes("HELDNOTE"))).toBe(false);
-    writeFocusOfConversation(den, 1, after);
+    createFocusStore(den).setForConversation(1, after);
     await actions.holdStamps!(thread, false);
     await actions.stampThread!(thread);
     await tw.submit(longText("third message"));
@@ -183,7 +183,7 @@ describe("focus consumers", { timeout: 20_000 }, () => {
     const den = tw.wolf.config.den;
     const actions = memoryActionsFor(den)!;
     const thread = threadOfConversation(den, 1);
-    writeFocusOfConversation(den, 1, A);
+    createFocusStore(den).setForConversation(1, A);
     await tw.submit("first message");
     await actions.holdStamps!(thread, true);
     await tw.submit("held note");
@@ -201,7 +201,7 @@ describe("focus consumers", { timeout: 20_000 }, () => {
     const obs = fakeObserver();
     tw = await start(obs.engine, [`reply ${"padding words to pass the observer minimum length ".repeat(3)}`], { lateCommit: true });
     const den = tw.wolf.config.den;
-    writeFocusOfConversation(den, 1, A);
+    createFocusStore(den).setForConversation(1, A);
     await tw.submit(`first message ${"padding words to pass the observer minimum length ".repeat(3)}`);
     await waitFor(async () => (await readFile(join(den, ".memory", "pool", "observations.jsonl"), "utf-8").catch(() => "")).includes("Observation 1"));
     await new Promise((r) => setTimeout(r, 500)); // any further chunk of the same run has been written
@@ -216,7 +216,7 @@ describe("focus consumers", { timeout: 20_000 }, () => {
     tw = await start(obs.engine, ["ok"]);
     const den = tw.wolf.config.den;
     const actions = memoryActionsFor(den)!;
-    writeFocusOfConversation(den, 1, A);
+    createFocusStore(den).setForConversation(1, A);
     await tw.submit("short note"); // too short for the hooks to observe
     await waitFor(async () => (await idsOf(den, "assistant")).length >= 1);
     expect(obs.prompts).toHaveLength(0);

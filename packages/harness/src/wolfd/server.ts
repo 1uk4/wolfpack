@@ -70,7 +70,7 @@ export class WolfServer {
     const gitInfo = new (workspace().GitInfo)(opts.gitCacheMs ?? 5000);
     const registry: ThreadRegistry = new ThreadRegistry({ name, opts, threads, homeId, settleMs, closing: () => life.isClosing(), emit, tap, focusStore, subagents: () => this.subagents, classifier: () => cls.classifier, classifyAfterTurn: (t) => cls.classifyAfterTurn(t), gitInfo, ws });
     const focus = new FocusOps({ name, opts, threads, emit, focusStore });
-    const grad = new GraduationHost({ name, opts, threads, emit, subagents: () => this.subagents, classifier: () => cls.classifier, dropChangeSets: (ids) => ws.dropChangeSets(ids) });
+    const grad = new GraduationHost({ name, opts, focusStore, threads, emit, subagents: () => this.subagents, classifier: () => cls.classifier, dropChangeSets: (ids) => ws.dropChangeSets(ids) });
     const handoff = new FeatureHandoff({ name, opts, threads, homeId, emit, focusStore, subagents: () => this.subagents, registry, grad, focus, ws });
     const cls: ClassifierOps = new ClassifierOps({ opts, threads, focus, handoff, focusStore });
     this.subagents = createSubagentManager({ name, opts, settleMs, focusStore, threads, emit, registry, classifier: () => cls.classifier, ws, handoff });

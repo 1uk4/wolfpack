@@ -115,9 +115,9 @@ describe("a graduated feature's thread is read-only history", () => {
     const den = tw.wolf.config.den;
     const feature = await tw.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-grad0001" });
     expect(feature.closed).toBeUndefined();
-    const { unfocusCompleted, readFocus } = await import("@wolfpack/memory");
+    const { createFocusStore, readFocus } = await import("@wolfpack/memory");
     expect(readFocus(den, feature.id)?.itemId).toBe("work-wolfpack-grad0001");
-    unfocusCompleted(den, { workIds: ["work-wolfpack-grad0001"], viaFeature: true, title: "Grad", id: "work-wolfpack-grad0001" });
+    createFocusStore(den).complete({ workIds: ["work-wolfpack-grad0001"], viaFeature: true, title: "Grad", id: "work-wolfpack-grad0001" });
     expect(readFocus(den, feature.id)).toBeNull();
 
     const err = await tw.client.submit(feature.id, "more", { whenBusy: "reject" }).catch((e) => e);

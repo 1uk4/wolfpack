@@ -9,6 +9,7 @@ import { memory } from "./adapters/memory.js";
 import { hub as hubPort } from "./adapters/hub.js";
 import type { ApprovedRequest } from "./ports/hub.js";
 import { FocusClassifier } from "./classifier.js";
+import type { FocusStore } from "./ports/focus-store.js";
 import { workApiReader } from "./task-notice.js";
 import { HttpError } from "./http-error.js";
 import { GraduationJobs } from "./graduation-jobs.js";
@@ -16,7 +17,7 @@ import { ThreadRuntime, type WolfEventDraft } from "./thread.js";
 import { SubagentManager } from "./subagents.js";
 import { loadThreads, saveThread } from "./threads.js";
 import type { WolfServerOptions } from "./options.js";
-const { readFeatureClosed, unfocusOnGraduation } = memory();
+const { readFeatureClosed } = memory();
 
 export const GRADUATED_MESSAGE = "This feature has graduated; its thread is read-only history. Start a new feature or use home.";
 const ARCHIVED_MESSAGE = "This feature was archived; its thread is read-only history. Start a new feature or use home.";
@@ -30,6 +31,7 @@ export interface GraduationHostDeps {
   emit(draft: WolfEventDraft): void;
   subagents(): SubagentManager | undefined;
   classifier(): FocusClassifier | undefined;
+  focusStore: FocusStore;
   dropChangeSets(threadIds: string[]): void;
 }
 
@@ -144,7 +146,7 @@ export class GraduationHost {
     const archived = await this.archivedDescendants(r.itemId, domain);
     if (this.d.opts.den) {
       const title = rec.kind === "ok" ? rec.item.title ?? r.itemId : r.itemId;
-      try { unfocusOnGraduation(this.d.opts.den, { id: r.itemId, title, archived: [r.itemId, ...archived] }); } catch (e) { this.d.opts.onError?.(e); }
+      try { this.d.focusStore.graduated({ id: r.itemId, title, archived: [r.itemId, ...archived] }); } catch (e) { this.d.opts.onError?.(e); }
     }
     // A direct archive (no request: the typed work.archived frame) says so; approved requests keep the graduation text.
     this.closeFeatureThreads([r.itemId, ...archived], r.kind === "archive" && !r.requestId ? ARCHIVED_MESSAGE : GRADUATED_MESSAGE);

@@ -13,7 +13,8 @@ import { parkExtension, startTestWolf, type TestWolf } from "../../packages/harn
 import createMemoryExtension from "./unified.js";
 import createTasksExtension from "./unified-tasks.js";
 import { graduationActionsFor, registerThreadRunningCheck, unregisterThreadRunningCheck } from "@wolfpack/harness/memory";
-import { readFocusOfConversation, writeFocusOfConversation } from "./conversation-binding.js";
+import { readFocusOfConversation } from "./conversation-binding.js";
+import { createFocusStore } from "@wolfpack/memory";
 
 const tmp = (p: string) => mkdtempSync(join(tmpdir(), `grad-${p}-`));
 let tw: TestWolf | undefined;
@@ -390,7 +391,7 @@ describe("graduate routes", { timeout: 20_000 }, () => {
     const thread = await tw.client.createThread!("testwolf", { kind: "feature", workItemId: feature });
     const cid = Number(JSON.parse(readFileSync(join(den, "wolfd", "threads.json"), "utf8")).threads.find((x: { id: string }) => x.id === thread.id).conversationId);
     // a second conversation bound to one of the tasks
-    writeFocusOfConversation(den, 77, { itemId: tasks[0]!, workspace: "wolfpack", since: "now", featureId: feature });
+    createFocusStore(den).setForConversation(77, { itemId: tasks[0]!, workspace: "wolfpack", since: "now", featureId: feature });
     expect(readFocusOfConversation(den, cid)).toMatchObject({ itemId: feature });
 
     const p = await preview(feature);

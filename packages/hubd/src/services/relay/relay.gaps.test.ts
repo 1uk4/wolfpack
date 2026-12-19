@@ -2,7 +2,7 @@
 import { createServer, request, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { monitorEventLoopDelay } from "node:perf_hooks";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LinkFrame } from "@wolfpack/protocol";
 import type { Link } from "../../link.js";
 import { createRelay } from "./index.js";
@@ -50,7 +50,7 @@ describe("relay gaps", () => {
   it("a large replay to many subscribers keeps the event loop responsive", async () => {
     const t = setup();
     await t.client("GET", "/v1/threads/t/stream", { read: false });
-    await sleep(30);
+    await vi.waitFor(() => expect(t.reqs().length).toBeGreaterThan(0), { timeout: 15_000, interval: 5 });
     const id = t.reqs()[0]!.id;
     t.relay.onFrame("h", 1, { t: "res", id, status: 200, headers: { "content-type": "text/event-stream" } });
     for (let n = 1; n <= 200; n++) feed(t.relay, id, `${frame(n, 16 * 1024)}\n\n`);

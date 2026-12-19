@@ -19,7 +19,7 @@
  *             NOT under the sweep lease and write the KB directly, bypassing commitKb: do not run them against a live hub KB.
  *   flag      off unless `enabled`. No decision logic lives here: sweep.ts decides, this file only writes and reports.
  */
-import { activity } from "../activity/activity-tracker.js";
+import { stallTracker } from "../activity/stall-tracker.js";
 import { HubError } from "../../server/errors.js";
 import { existsSync, readFileSync } from "node:fs";
 import { join, basename, dirname } from "node:path";
@@ -453,8 +453,8 @@ export function createCurator(deps: CuratorDeps): Curator {
     const base = createHubSweepWriter({ ...deps, closing: () => closing }, { afterEntryRead: o.afterEntryRead });
     const writer = o.wrapWriter ? o.wrapWriter(base) : base;
     try {
-      const tick = await activity.wrap("curator:tick", () => runSweepTick({
-        track: activity.begin,
+      const tick = await stallTracker.wrap("curator:tick", () => runSweepTick({
+        track: stallTracker.begin,
         roots: deps.roots,
         lane: CONTRIBUTIONS_LANE,
         writer,

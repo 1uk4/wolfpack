@@ -36,7 +36,7 @@ import { type KbActivity } from "./services/kb/kb-activity.js";
 import { removeSocket, type SocketIdentity } from "./server/socket.js";
 import { contributionsRoot, hubRoots } from "./ports/layout.js";
 import { type RebuildService } from "./services/kb/kb-rebuild.js";
-import { activity } from "./services/activity/activity-tracker.js";
+import { stallTracker } from "./services/activity/stall-tracker.js";
 import { createHubHealth, type HubHealth, type PackSummary } from "./services/health/health.js";
 import { type Curator, type CuratorOptions, type CuratorRun } from "./services/curator/curator.js";
 import { createEmbeddingCache, type OllamaConfig } from "@wolfpack/kb-read/kb-match";

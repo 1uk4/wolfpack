@@ -461,7 +461,6 @@ export const NO_SDK_OP_ROUTE_KEYS: ReadonlySet<string> = new Set([
   "POST /v1/wolves/:name/work/observations/flush",
   "POST /v1/wolves/:name/work/graduation/busy",
   "POST /v1/wolves/:name/work/graduation/promote",
-  "GET /v1/wolves/:name/memory",
   "GET /v1/wolves/:name/frame-file",
   "GET /v1/wolves/:name/memory/session-topics",
   "GET /v1/wolves/:name/work",

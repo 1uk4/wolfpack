@@ -305,8 +305,8 @@ describe("feature threads", () => {
     expect(homeObs).toHaveLength(1);
     expect(homeObs[0].work).toBeUndefined();
     expect(pool(den).some((o) => o.content.includes("MARK_HOME") && o.content.includes("MARK_FEAT"))).toBe(false);
-    expect((await tw.client.v1.memory.status({ path: { name: "testwolf" }, query: { thread: thread.id } })).bound).toMatchObject({ workId: featureId });
-    expect((await tw.client.v1.memory.status({ path: { name: "testwolf" }, query: { thread: tw.home } })).bound).toBeNull();
+    expect((await tw.client.v1.wolves.memoryStatus({ path: { name: "testwolf" }, query: { thread: thread.id } })).bound).toMatchObject({ workId: featureId });
+    expect((await tw.client.v1.wolves.memoryStatus({ path: { name: "testwolf" }, query: { thread: tw.home } })).bound).toBeNull();
   });
 
   it("tag their talk with the feature alone once no task is bound", async () => {

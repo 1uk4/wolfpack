@@ -94,6 +94,8 @@ export const ops = {
     /** The wolf's activity: thread status and card changes, resuming after a drop; a stale cursor is answered with `resync`. */
     activity: sse<{ path: { name: string } }, WolfEvent>("GET", "/v1/wolves/:name/activity"),
     /** The wolf's memory events (live only, no replay). */
+    /** The wolf's own memory status (wolfd; the hub serves it as `memory.status` and relays here). */
+    memoryStatus: op<{ path: { name: string }; query?: { thread?: string } }, I<typeof MemoryStatusSchema>>("GET", "/v1/wolves/:name/memory"),
     memoryEvents: sse<{ path: { name: string } }, MemoryEvent>("GET", "/v1/wolves/:name/events"),
     /** The wolf-host KB graph; `domain`, `archivedWork` and `denTopics` narrow it. */
     kbGraph: op<{ path: { name: string }; query?: { domain?: string; archivedWork?: "1"; denTopics?: "1" } }, KbGraph>("GET", "/v1/wolves/:name/kb/graph"),

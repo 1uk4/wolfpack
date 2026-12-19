@@ -187,7 +187,7 @@ describe("memory read routes", { timeout: 30_000 }, () => {
     const den = MemoryTopicSchema.parse(await (await get(t, "/v1/wolves/testwolf/memory/topics/caching?scope=den")).json());
     expect(den).toMatchObject({ scope: "den", id: "caching", promotable: true });
     // the typed client agrees with the raw routes
-    expect(await t.client.v1.memory.status({ path: { name: "testwolf" } })).toEqual(afterP);
+    expect(await t.client.v1.wolves.memoryStatus({ path: { name: "testwolf" } })).toEqual(afterP);
     expect(await t.client.v1.memory.getTopic({ path: { name: "testwolf", id: "caching" }, query: { scope: "session" } })).toMatchObject({ scope: "session" });
 
     expect(hashTree(live)).toEqual(liveBefore);
@@ -337,7 +337,7 @@ describe("memory read routes", { timeout: 30_000 }, () => {
     writeFocusOfConversation(t.wolf.config.den, Number(cid), { itemId: id, workspace: "wolfpack", since: "2026-10-26T00:00:00.000Z" });
     const want = { workId: id, title: "Cache sessions", kind: "task" };
     expect(MemoryStatusSchema.parse(await (await get(t, "/v1/wolves/testwolf/memory")).json()).bound).toEqual(want);
-    expect((await t.client.v1.memory.status({ path: { name: "testwolf" }, query: { thread: t.home } })).bound).toEqual(want);
+    expect((await t.client.v1.wolves.memoryStatus({ path: { name: "testwolf" }, query: { thread: t.home } })).bound).toEqual(want);
   });
 
   it("work record: a feature lists its children (with dependsOn); a task has none; a failing list leaves the record intact", async () => {

@@ -27,10 +27,10 @@ import { contentHash, type KbRoots } from "@wolfpack/kb/shared";
 import { KB_COMMIT_BODY_LIMIT, KB_DEN_DOMAIN, KB_SYNC_PATH, type KbChangesResponse, type KbCommitResponse, type KbManifestDiffResponse, type KbManifestResponse, type KbSyncFile } from "@wolfpack/protocol";
 import { HubError } from "./errors.js";
 import { fsyncDir, writeDurable } from "./kb-commits.js";
+import { buildManifest, diffManifests, planPrune } from "./kb-revisions-pure.js";
 
 const DOMAIN = /^[a-z0-9][a-z0-9-]*$/;
 const TMP_RE = /\.tmp-\d+-[0-9a-f]{8}$/;
-const DAY = 86_400_000;
 export const KB_REV_DIR = "kb-rev";
 
 export interface KbRetention {
@@ -443,13 +443,11 @@ export function createKbRevisions(opts: KbRevisionsOptions) {
 
   function prune(): void {
     lastPrune = now();
-    const cutoff = now() - retention.days * DAY;
     for (const [d, s] of doms) {
-      let drop = 0;
-      while (drop < s.rows.length && s.rows.length - drop > retention.maxChanges && s.rows[drop].ts < cutoff) drop++;
-      if (drop === 0) continue;
+      const { drop, floor } = planPrune(s.rows, retention, now());
+      if (floor === undefined) continue;
       try {
-        s.floor = Math.max(s.floor, s.rows[drop - 1].rev);
+        s.floor = Math.max(s.floor, floor);
         writeState(d, s); // floor first: a crash before the rewrite only makes the floor conservative
         rewriteRows(d, s.rows.slice(drop));
         s.rows = s.rows.slice(drop);
@@ -517,13 +515,12 @@ export function createKbRevisions(opts: KbRevisionsOptions) {
 
   function manifest(d: string): KbManifestResponse {
     const s = need(d);
-    return { domain: d, epoch: s.epoch, revision: s.rev, floor: s.floor, files: Object.fromEntries([...s.files].sort(([a], [b]) => (a < b ? -1 : 1))) };
+    return buildManifest(d, s.epoch, s.rev, s.floor, s.files);
   }
 
   function diff(d: string, theirs: Record<string, string>, maxBytes = KB_COMMIT_BODY_LIMIT): KbManifestDiffResponse {
     const s = need(d);
-    const want = [...s.files].filter(([p, h]) => theirs[p] !== h).map(([p]) => p).sort();
-    const deletes = Object.keys(theirs).filter((p) => KB_SYNC_PATH.test(p) && !s.files.has(p)).sort().map((path) => ({ path }));
+    const { want, deletes } = diffManifests(s.files, theirs);
     const files: KbSyncFile[] = [];
     const pending: string[] = [];
     let bytes = 0;

@@ -199,7 +199,7 @@ Query options: `tools: []`, `maxTurns: 1`, `persistSession: false`, `settingSour
 3. **Tool name mapping**: SDK-side names would be `mcp__<server>__<tool>`; map to/from pi tool names. Reject/ignore any CC built-in tool use (must be disabled; verify `tools: []` really blocks them with MCP present).
 4. **Streaming tool args**: confirm `input_json_delta` -> `toolcall_delta` and that `toolcall_end.toolCall.arguments` parses; SDK only validates against the MCP schema.
 5. **Replay safety/crash**: a SIGKILL mid-query leaves an orphan `claude` child; need process-group kill on durable resume, plus idempotency since the model call will be re-issued (and re-billed against quota).
-6. **Subscription limits**: rate-limit/usage-limit errors arrive as `result` text or assistant `error` (`rate_limit`, `authentication_failed`; see `isSdkInfraFailure` in `packages/engine/src/adapters/claude-agent-sdk.ts`); map to retryable pi-ai errors so durable's retry/backoff handles them.
+6. **Subscription limits**: rate-limit/usage-limit errors arrive as `result` text or assistant `error` (`rate_limit`, `authentication_failed`; see `isSdkInfraFailure` in `packages/engine/src/providers/adapters/claude-agent-sdk.ts`); map to retryable pi-ai errors so durable's retry/backoff handles them.
 7. **Concurrency**: one CLI process per active turn; check whether parallel conversations on one Max login hit throttling.
 8. **Thinking/effort and images**: not mapped here; `thinkingLevel` -> SDK `thinking`/effort options and image blocks need the structured-input path from (2).
 

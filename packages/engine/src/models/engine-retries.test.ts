@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { createEngine } from "./engine.js";
-import { ClaudeAgentSdkAdapter } from "./adapters/claude-agent-sdk.js";
-import { registerAdapter } from "./adapters/index.js";
+import { ClaudeAgentSdkAdapter } from "../providers/adapters/claude-agent-sdk.js";
+import { registerAdapter } from "../providers/adapters/index.js";
 
 const schema = z.object({ ok: z.boolean() });
 

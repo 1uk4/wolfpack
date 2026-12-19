@@ -116,7 +116,7 @@
  *   └──────────────────────────────────────────────────────────┘
  */
 
-import { ENTRY_KINDS } from "./config/vocab.js";
+import { ENTRY_KINDS } from "../config/vocab.js";
 import { KB_TITLE_MAX } from "@wolfpack/kb-core";
 export { KB_TITLE_MAX };
 export {
@@ -126,7 +126,7 @@ export {
   CRAWL_OBSERVER_SYSTEM,
   CRAWL_CONSOLIDATE_SYSTEM,
   CRAWL_JOURNEY_SYSTEM,
-} from "./config/prompts/memory.js";
+} from "./memory.js";
 
 
 // ═══════════════════════════════════════════════════════════════════════════

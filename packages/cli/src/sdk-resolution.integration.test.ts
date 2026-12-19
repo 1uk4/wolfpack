@@ -5,7 +5,7 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import * as esbuild from "esbuild";
-import { findSdkUrl, sdkAnchors } from "../../engine/src/adapters/claude-agent-sdk.js";
+import { findSdkUrl, sdkAnchors } from "../../engine/src/providers/adapters/claude-agent-sdk.js";
 
 /**
  * Deployed extension bundles (<den>/extensions/wolfpack-memory/index.js) have no
@@ -13,7 +13,7 @@ import { findSdkUrl, sdkAnchors } from "../../engine/src/adapters/claude-agent-s
  * must still resolve — from the harness' own tree — or consolidate 502s.
  */
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
-const engineAdapter = path.join(repoRoot, "packages/engine/src/adapters/claude-agent-sdk.ts");
+const engineAdapter = path.join(repoRoot, "packages/engine/src/providers/adapters/claude-agent-sdk.ts");
 
 describe("engine claude-agent-sdk resolution from a deployed bundle", () => {
   let tmp: string;

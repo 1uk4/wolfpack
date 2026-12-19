@@ -3,8 +3,8 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
-import { registerAdapter } from "./adapters/registry.js";
-import { resolveModel, type EngineConfig } from "./config.js";
+import { registerAdapter } from "../providers/adapters/registry.js";
+import { resolveModel, type EngineConfig } from "../config/engine-config.js";
 import {
   tierPiProvider,
   ENGINE_STEPS,
@@ -20,7 +20,7 @@ import {
   resolveModelTable,
   writeModelTable,
   type PackModels,
-} from "./models.js";
+} from "./tiers.js";
 
 const PACK: PackModels = {
   main: { model: "claude-opus-5-5" },
@@ -209,7 +209,7 @@ describe("tier coverage", () => {
   });
 
   it("every agent file in the repo names a tier and sets no thinking", () => {
-    const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+    const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
     const extDir = path.join(repo, "extensions");
     const files = [
       ...fs.readdirSync(extDir).map((ext) => path.join(extDir, ext, "agents")),
@@ -358,7 +358,7 @@ describe("per-tier providers and engine-step tiers", () => {
   });
   it("a models.json whose only legacy field is `provider: claude-bridge` is aliased and logs the sync/wolf.yaml notice", async () => {
     vi.resetModules();
-    const fresh = await import("./models.js");
+    const fresh = await import("./tiers.js");
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "legacy-models-"));
     try {

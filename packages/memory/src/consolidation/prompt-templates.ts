@@ -18,7 +18,7 @@ function def(id: string, label: string, file: string, defaultText: string): Prom
 /** The memory prompts as editable defs (the text of each default is the constant the code ships). */
 export function memoryPromptDefs(): Array<PromptDef & { defaultText: string }> {
   return [
-    def(MEMORY_PROMPT_IDS.system, "Consolidation system prompt", "packages/engine/src/config/prompts/memory.ts CONSOLIDATE_SYSTEM", CONSOLIDATE_SYSTEM),
+    def(MEMORY_PROMPT_IDS.system, "Consolidation system prompt", "packages/engine/src/prompts/memory.ts CONSOLIDATE_SYSTEM", CONSOLIDATE_SYSTEM),
     def(MEMORY_PROMPT_IDS.user, "Consolidation user prompt (session topics)", "packages/memory/src/config/prompts/consolidations.ts SESSION_CONSOLIDATION_USER_PROMPT", SESSION_CONSOLIDATION_USER_PROMPT),
   ];
 }

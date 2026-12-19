@@ -89,6 +89,10 @@
       "types": "./dist/models/*.d.ts",
       "default": "./dist/models/*.js"
     },
+    "./dist/golden.js": {
+      "types": "./dist/prompts/golden.d.ts",
+      "default": "./dist/prompts/golden.js"
+    },
     "./dist/*.js": {
       "types": "./dist/*.d.ts",
       "default": "./dist/*.js"

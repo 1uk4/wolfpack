@@ -13,7 +13,7 @@
  *     steps: engineSteps(table),              // each step on its tier's model
  *   };
  */
-import type { EngineStep, ThinkingLevel } from "./models.js";
+import type { EngineStep, ThinkingLevel } from "../models/tiers.js";
 
 export interface ModelConfig {
   /** Model identifier (e.g. "claude-sonnet-5-5") */

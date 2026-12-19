@@ -14,11 +14,11 @@ import type {
   KnowledgeAdapter,
   ExtractOptions,
   UsageRecord,
-} from "../adapter.js";
+} from "./adapter.js";
 import { buildSystemWithSchema, extractJSON } from "./json-extract.js";
-import { effortFor } from "../models.js";
+import { effortFor } from "../../models/tiers.js";
 import { OutputTruncatedError } from "./errors.js";
-import { DEFAULT_MAX_TOKENS } from "../config.js";
+import { DEFAULT_MAX_TOKENS } from "../../config/engine-config.js";
 
 export interface AnthropicAdapterOptions {
   /** Omit to fall back to the SDK's ANTHROPIC_API_KEY env lookup. */

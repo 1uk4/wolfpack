@@ -8,7 +8,7 @@
  * Usage tracking is built in — every call records tokens and cost.
  */
 import type { z } from "zod";
-import type { ThinkingLevel } from "./models.js";
+import type { ThinkingLevel } from "../../models/tiers.js";
 
 export interface ExtractOptions {
   /** System prompt for the LLM */

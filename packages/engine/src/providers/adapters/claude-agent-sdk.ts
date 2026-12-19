@@ -21,15 +21,15 @@ import type {
   KnowledgeAdapter,
   ExtractOptions,
   UsageRecord,
-} from "../adapter.js";
+} from "./adapter.js";
 import { buildSystemWithSchema, extractJSON } from "./json-extract.js";
 import { createRequire } from "node:module";
 import { realpathSync } from "node:fs";
 import * as path from "node:path";
 import { pathToFileURL } from "node:url";
-import { effortFor } from "../models.js";
+import { effortFor } from "../../models/tiers.js";
 import { LlmInfraError, OutputTruncatedError } from "./errors.js";
-import { DEFAULT_MAX_TOKENS } from "../config.js";
+import { DEFAULT_MAX_TOKENS } from "../../config/engine-config.js";
 
 export interface ClaudeAgentSdkAdapterOptions {
   /** Absolute path to the `claude` executable. Omit to let the SDK resolve it. */

@@ -3,7 +3,7 @@
  * Systems: B live memory (observer, consolidate), C work memory (record, task summary, stage context), D distill and graduation.
  * Static templates are compared as exported; the assembled prompts (system + user text) are captured at the engine.call
  * seam with a stub engine, from fixed inputs and a pinned clock. Fixtures live in fixtures/prompts/<system>/.
- * (The engine-owned system prompts and work-log builders are in packages/engine/src/prompts-golden.test.ts; F, the crawl, is out of scope.)
+ * (The engine-owned system prompts and work-log builders are in packages/engine/src/prompts/prompts-golden.test.ts; F, the crawl, is out of scope.)
  *
  * A failure means a prompt's text changed. If that was deliberate, review the diff and rewrite the fixtures:
  *

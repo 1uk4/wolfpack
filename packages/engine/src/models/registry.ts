@@ -5,7 +5,7 @@
  * metered key. Stored refs to other providers resolve through lookup-only stubs.
  */
 import { createModels, type Models } from "@earendil-works/pi-ai/models";
-import { tierPiProvider, TIERS, type ModelTable } from "../models.js";
+import { tierPiProvider, TIERS, type ModelTable } from "./tiers.js";
 import { existsSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { LOOKUP_MODELS, PROVIDER_FACTORIES, guardProviderStreams, lookupOnlyProvider, type ProviderContext, type ProviderFactory } from "../providers/index.js";

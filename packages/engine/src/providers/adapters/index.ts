@@ -6,9 +6,9 @@
  *   2. Add it to the registry below
  *   3. Done — users can now set provider: "your-provider" in their config
  */
-import type { KnowledgeAdapter } from "../adapter.js";
+import type { KnowledgeAdapter } from "./adapter.js";
 import type { AdapterFactory } from "./registry.js";
-import type { EngineConfig } from "../config.js";
+import type { EngineConfig } from "../../config/engine-config.js";
 import { AnthropicAdapter } from "./anthropic.js";
 import { ClaudeAgentSdkAdapter } from "./claude-agent-sdk.js";
 
@@ -54,7 +54,7 @@ export function createAdapter(config: EngineConfig): KnowledgeAdapter {
     const available = adapterIds().join(", ");
     throw new Error(
       `Unknown provider "${config.provider}". Available: ${available}. ` +
-        `To add a new provider, create an adapter in packages/engine/src/adapters/ ` +
+        `To add a new provider, create an adapter in packages/engine/src/providers/adapters/ ` +
         `and register it in the registry.`
     );
   }

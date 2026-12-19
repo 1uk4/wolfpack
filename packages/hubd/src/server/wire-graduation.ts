@@ -3,10 +3,10 @@ import { OWNER_ASSIGNEE, roleCan, type FlushWarning, type FlushWorkObservationsR
 import { loadWorkState } from "@wolfpack/kb-store/client";
 import { listDomainDirs } from "@wolfpack/kb-read/graph";
 import type { KbRoots } from "@wolfpack/kb-store/shared";
+import { graduationHolders } from "@wolfpack/work";
 import { HubError } from "./errors.js";
 import type { AuthIdentity } from "../services/auth/auth.js";
 import { createGraduationJobs, graduationEngine } from "../services/graduation/graduation-job.js";
-import { graduationHolders } from "../services/graduation/graduation-holders.js";
 import { createNeedsYou } from "../services/activity/needs-you.js";
 import type { createKbSettingsStore } from "../services/kb/kb-settings.js";
 import type { createWorkObservationStore } from "../services/work/work-observations.js";

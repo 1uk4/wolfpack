@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createWork, stageWork } from "@wolfpack/kb/client";
+import { createWork, stageWork } from "@wolfpack/kb-store/client";
 import type { PackFile } from "@wolfpack/protocol";
 import { createTokenStore } from "./auth.js";
 import { hubRoots, tokensFile } from "../../ports/layout.js";

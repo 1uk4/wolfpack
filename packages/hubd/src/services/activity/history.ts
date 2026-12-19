@@ -9,9 +9,9 @@
  * to continue. Rows are content-free: ids, verbs, actors, targets.
  */
 import { statSync } from "node:fs";
-import { readWorkLedger } from "@wolfpack/kb/client";
-import { readLedger } from "@wolfpack/kb/librarian";
-import { ledgerFile, workLedgerFile, type KbRoots } from "@wolfpack/kb/shared";
+import { readWorkLedger } from "@wolfpack/kb-store/client";
+import { readLedger } from "@wolfpack/kb-curate/librarian";
+import { ledgerFile, workLedgerFile, type KbRoots } from "@wolfpack/kb-store/shared";
 import { parseLedgerTime } from "@wolfpack/protocol/ledger-time";
 import type { ActivityActor, ActivityDetail, ActivityTarget } from "@wolfpack/protocol";
 import type { ActivityStore } from "./store.js";

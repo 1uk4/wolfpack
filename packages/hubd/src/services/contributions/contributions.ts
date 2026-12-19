@@ -10,9 +10,9 @@ import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, ren
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 import { ContributionBodySchema, SECRET_REFUSAL_REASON, describeContributionIssues, type Actor } from "@wolfpack/protocol";
-import { ContributionSchema, contentHash, isSafeSegment, safeToKeep, secretFindings, type Contribution } from "@wolfpack/kb/shared";
-import { contributionFileName, renderContribution } from "@wolfpack/kb/client";
-import { parseContribution } from "@wolfpack/kb/librarian";
+import { ContributionSchema, contentHash, isSafeSegment, safeToKeep, secretFindings, type Contribution } from "@wolfpack/kb-store/shared";
+import { contributionFileName, renderContribution } from "@wolfpack/kb-store/client";
+import { parseContribution } from "@wolfpack/kb-curate/librarian";
 import { contributionsRoot } from "../../ports/layout.js";
 
 /** Largest accepted request body. */

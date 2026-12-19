@@ -2,7 +2,7 @@
 import { join } from "node:path";
 import type { AsyncLocalStorage } from "node:async_hooks";
 import { type EventActor } from "@wolfpack/protocol";
-import type { KbRoots } from "@wolfpack/kb/shared";
+import type { KbRoots } from "@wolfpack/kb-store/shared";
 import { DEFAULT_MAIN_MANIFEST_URL, DEFAULT_MANIFEST_URL, createManifestFetcher } from "@wolfpack/client/runtime";
 import { HubError } from "./errors.js";
 import { OWNER } from "../services/auth/auth.js";

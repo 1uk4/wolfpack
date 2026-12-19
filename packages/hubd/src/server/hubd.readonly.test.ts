@@ -14,9 +14,9 @@ import { hubRoots } from "../ports/layout.js";
 import { cleanOrphans, overLimit } from "../services/work/work-orphans.js";
 import { main } from "../cli/cli.js";
 import { holdItem, deleteItem, mapWorkError, probeWorkStore, setWorkStoreProbe, sweepProbeFiles } from "../services/work/work-writes.js";
-import { appendWorkLedger, createWork } from "@wolfpack/kb/client";
-import { loadWorkState } from "@wolfpack/kb/client";
-import { workDir } from "@wolfpack/kb/shared";
+import { appendWorkLedger, createWork } from "@wolfpack/kb-store/client";
+import { loadWorkState } from "@wolfpack/kb-store/client";
+import { workDir } from "@wolfpack/kb-store/shared";
 
 const tmp: string[] = [];
 const servers: HubServer[] = [];

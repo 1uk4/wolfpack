@@ -2,7 +2,7 @@ import { HubError, requestForbidden } from "../errors.js";
 import { writeActor } from "../actor.js";
 import { parseBody, send, checkV1Body } from "../http.js";
 import { WORK_ID } from "@wolfpack/work";
-import { loadWorkState } from "@wolfpack/kb/client";
+import { loadWorkState } from "@wolfpack/kb-store/client";
 import { CreateApprovalRequestBodySchema, DecideRequestsBodySchema } from "@wolfpack/protocol";
 import type { Handler } from "../router.js";
 

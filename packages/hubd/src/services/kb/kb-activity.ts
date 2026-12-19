@@ -15,8 +15,8 @@
  */
 import { statSync } from "node:fs";
 import { resolve } from "node:path";
-import { oneLine, buildActivityIndex, fsEntryResolver, listDomains, pageActivity, readIncoming, readSweepCurrent, readLedger, scanEntryDomains, UNPLACED, type ActivityIndex } from "@wolfpack/kb/librarian";
-import { ledgerFile, type KbRoots } from "@wolfpack/kb/shared";
+import { oneLine, buildActivityIndex, fsEntryResolver, listDomains, pageActivity, readIncoming, readSweepCurrent, readLedger, scanEntryDomains, UNPLACED, type ActivityIndex } from "@wolfpack/kb-curate/librarian";
+import { ledgerFile, type KbRoots } from "@wolfpack/kb-store/shared";
 import type { KbActivityResponse } from "@wolfpack/protocol";
 import type { Curator } from "../curator/curator.js";
 import { HubError } from "../../server/errors.js";

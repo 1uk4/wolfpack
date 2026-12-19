@@ -4,7 +4,7 @@ import { send, parseBody } from "../http.js";
 import { graduateItem } from "../../services/work/work-writes.js";
 import { WORK_ID } from "@wolfpack/work";
 import { gateAssignee, gateRole } from "../../services/work/work-write-gate.js";
-import { loadWorkState } from "@wolfpack/kb/client";
+import { loadWorkState } from "@wolfpack/kb-store/client";
 import { DEFAULT_WORKSPACE_SHAPE, GraduationConfirmBodySchema, GraduationPreviewBodySchema, type GraduationResult, DirectGraduateBodySchema } from "@wolfpack/protocol";
 import { readWorkspaceShape } from "../../services/workspaces/workspace-shapes.js";
 import type { Handler } from "../router.js";

@@ -2,8 +2,8 @@
 import type { IncomingMessage } from "node:http";
 import { join } from "node:path";
 import { OWNER_ASSIGNEE, REPLAY_HEADER, type Actor, type ConflictPayload } from "@wolfpack/protocol";
-import { loadWorkState } from "@wolfpack/kb/client";
-import type { KbRoots } from "@wolfpack/kb/shared";
+import { loadWorkState } from "@wolfpack/kb-store/client";
+import type { KbRoots } from "@wolfpack/kb-store/shared";
 import { HubError, v1Error } from "./errors.js";
 import { contributionsRoot } from "../ports/layout.js";
 import { createWorkWriter } from "../services/work/work-writes.js";

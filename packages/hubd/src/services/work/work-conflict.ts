@@ -2,8 +2,8 @@
  * The hub's conflict card for a replayed stale write (F7-3, 13-console.md section 6). One builder for the legacy proxy and /v1/work, and for the hold
  * routes when F7-5 adds them: `fileStaleWrite` runs the If-Match check and, on a replay, files the card instead of failing.
  */
-import { loadWorkState, resolveWorkItem } from "@wolfpack/kb/client";
-import type { KbRoots } from "@wolfpack/kb/shared";
+import { loadWorkState, resolveWorkItem } from "@wolfpack/kb-store/client";
+import type { KbRoots } from "@wolfpack/kb-store/shared";
 import { parseEtag, type ConflictPayload } from "@wolfpack/protocol";
 import { HubError, v1Error } from "../../server/errors.js";
 import { assertIfMatch, etagOfItem } from "./work-reads.js";

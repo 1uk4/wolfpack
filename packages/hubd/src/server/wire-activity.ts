@@ -1,8 +1,8 @@
 /** Activity and event wiring: the activity bus/store/history/stats, the /v1/events bus, the deriver, and the work-ledger append hooks (moved verbatim out of createHubServer). */
 import type { AsyncLocalStorage } from "node:async_hooks";
 import type { EventActor } from "@wolfpack/protocol";
-import { loadWorkState } from "@wolfpack/kb/client";
-import type { KbRoots } from "@wolfpack/kb/shared";
+import { loadWorkState } from "@wolfpack/kb-store/client";
+import type { KbRoots } from "@wolfpack/kb-store/shared";
 import { createMemoryBus, guardBus } from "../services/activity/bus.js";
 import { createActorPresence } from "../services/activity/actor-presence.js";
 import { createActivityStats } from "../services/activity/stats.js";

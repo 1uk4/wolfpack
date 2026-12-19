@@ -1,8 +1,8 @@
 /** Graduation, needs-you and KB-domain read helpers (moved verbatim out of createHubServer). */
 import { OWNER_ASSIGNEE, roleCan, type FlushWarning, type FlushWorkObservationsResponse } from "@wolfpack/protocol";
-import { loadWorkState } from "@wolfpack/kb/client";
-import { listDomainDirs } from "@wolfpack/kb/graph";
-import type { KbRoots } from "@wolfpack/kb/shared";
+import { loadWorkState } from "@wolfpack/kb-store/client";
+import { listDomainDirs } from "@wolfpack/kb-read/graph";
+import type { KbRoots } from "@wolfpack/kb-store/shared";
 import { HubError } from "./errors.js";
 import type { AuthIdentity } from "../services/auth/auth.js";
 import { createGraduationJobs, graduationEngine } from "../services/graduation/graduation-job.js";

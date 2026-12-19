@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { contentHash } from "@wolfpack/kb/shared";
+import { contentHash } from "@wolfpack/kb-store/shared";
 import { ContributionError, storeContribution } from "./contributions.js";
 
 const root = mkdtempSync(join(tmpdir(), "hubd-domainhint-"));

@@ -1,7 +1,7 @@
 /** KB wiring: the sweep-autonomy rebuild requester and the curator with its activity and rebuild service (moved verbatim out of createHubServer). */
 import { join } from "node:path";
-import type { KbRoots } from "@wolfpack/kb/shared";
-import { loadPlanFile } from "@wolfpack/kb/librarian";
+import type { KbRoots } from "@wolfpack/kb-store/shared";
+import { loadPlanFile } from "@wolfpack/kb-curate/librarian";
 import { HubError } from "./errors.js";
 import { createKbActivity } from "../services/kb/kb-activity.js";
 import { createRebuildService, type RebuildService } from "../services/kb/kb-rebuild.js";

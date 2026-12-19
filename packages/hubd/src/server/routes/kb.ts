@@ -5,7 +5,7 @@ import { HubError, v1Error } from "../errors.js";
 import { matchKb, ollamaFromEnv } from "@wolfpack/kb-read/kb-match";
 import { searchKb } from "@wolfpack/kb-read/kb-search";
 import { listKbCommits } from "../../services/kb/kb-commit-list.js";
-import { listDomainDirs, readKbEntry } from "@wolfpack/kb/graph";
+import { listDomainDirs, readKbEntry } from "@wolfpack/kb-read/graph";
 import { kbUsageReport } from "../../services/kb/kb-usage-report.js";
 import type { Handler } from "../router.js";
 

@@ -15,8 +15,9 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { randomBytes } from "node:crypto";
-import { loadWorkState, type WorkItem } from "@wolfpack/kb/client";
-import { contentHash, type KbRoots } from "@wolfpack/kb/shared";
+import { loadWorkState } from "@wolfpack/kb-store/client";
+import { type WorkItem } from "@wolfpack/kb-core";
+import { contentHash, type KbRoots } from "@wolfpack/kb-store/shared";
 import { type V1ErrorCode, LOG_FULL, capSummary, migrateConflictPayload, type ConflictPayload, type ApprovalAuditLine, type ApprovalRequest, type CreateApprovalRequestBody, type DirectGraduateBody, type DirectGraduateResponse, type GraduationContribution } from "@wolfpack/protocol";
 import { ContributionError, storeContribution } from "../contributions/contributions.js";
 import { HubError } from "../../server/errors.js";

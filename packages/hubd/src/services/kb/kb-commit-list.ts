@@ -5,8 +5,8 @@
  * The per-domain batch counter `c` is the first revision of the batch (the commit id is `<domain>:<c>`).
  * Order: newest first by (time, domain, first revision). The cursor is the last item's position in that order.
  */
-import { readLedger } from "@wolfpack/kb/librarian";
-import type { KbRoots } from "@wolfpack/kb/shared";
+import { readLedger } from "@wolfpack/kb-curate/librarian";
+import type { KbRoots } from "@wolfpack/kb-store/shared";
 import type { KbCommitRefV1 } from "@wolfpack/protocol";
 import { HubError } from "../../server/errors.js";
 import type { KbRevisions } from "./kb-revisions.js";

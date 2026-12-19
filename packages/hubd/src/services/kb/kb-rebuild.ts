@@ -20,8 +20,8 @@ import {
   PlanRefusedError, applyPlanFile, buildEntryVectors, engineNamer, enginePartitioner, fileSplitCache, foldRegistry, listRebuildBackups,
   loadPlanFile, loadRebuildEntries, readSectionIndex, previewToFile, readLedger, restoreAndRender, renderDomainDigest, renderDomainIndex, renderRegistry,
   type CachedEmbedder, type PlanFile, type PlanFlags,
-} from "@wolfpack/kb/librarian";
-import type { KbRoots } from "@wolfpack/kb/shared";
+} from "@wolfpack/kb-curate/librarian";
+import type { KbRoots } from "@wolfpack/kb-store/shared";
 import type { RebuildListResponse } from "@wolfpack/protocol";
 import { HubError } from "../../server/errors.js";
 

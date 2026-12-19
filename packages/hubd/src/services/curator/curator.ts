@@ -50,8 +50,8 @@ import {
   type LeaseHandle,
   type SweepEvent,
   type SweepWriter,
-} from "@wolfpack/kb/librarian";
-import { contentHash, type KbEvent, type KbRoots } from "@wolfpack/kb/shared";
+} from "@wolfpack/kb-curate/librarian";
+import { contentHash, type KbEvent, type KbRoots } from "@wolfpack/kb-store/shared";
 import type { Actor, KbChange, KbCommitRequest, KbCommitResponse } from "@wolfpack/protocol";
 import type { HubEventDraft } from "../events/events.js";
 import type { KbSettingsValues } from "@wolfpack/protocol";

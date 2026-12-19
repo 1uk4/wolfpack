@@ -1,6 +1,6 @@
 import type { IncomingMessage } from "node:http";
-import { isSafeSegment, type KbRoots } from "@wolfpack/kb/shared";
-import { loadWorkState } from "@wolfpack/kb/client";
+import { isSafeSegment, type KbRoots } from "@wolfpack/kb-store/shared";
+import { loadWorkState } from "@wolfpack/kb-store/client";
 import { DEFAULT_WORKSPACE_SHAPE, roleCan, type Actor, type WorkspacePermission } from "@wolfpack/protocol";
 import type { AuthIdentity, TokenStore } from "../services/auth/auth.js";
 import { HubError, requestForbidden } from "./errors.js";

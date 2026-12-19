@@ -3,8 +3,8 @@ import { appendFileSync, mkdirSync, mkdtempSync, rmSync, unlinkSync, utimesSync,
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { workDir, workLedgerFile, type KbRoots } from "@wolfpack/kb/shared";
-import { createWork } from "@wolfpack/kb/client";
+import { workDir, workLedgerFile, type KbRoots } from "@wolfpack/kb-store/shared";
+import { createWork } from "@wolfpack/kb-store/client";
 import { createHubServer, type HubServer } from "../../server.js";
 import { hubRoots } from "../../ports/layout.js";
 import { listWorkItems, loadMergedWorkState, readWorkRecordFor } from "./work-reads.js";

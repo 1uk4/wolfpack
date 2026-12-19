@@ -632,15 +632,18 @@ importers:
       '@wolfpack/engine':
         specifier: '*'
         version: link:../engine
-      '@wolfpack/kb':
-        specifier: '*'
-        version: link:../kb
       '@wolfpack/kb-core':
         specifier: '*'
         version: link:../kb-core
+      '@wolfpack/kb-curate':
+        specifier: '*'
+        version: link:../kb-curate
       '@wolfpack/kb-read':
         specifier: '*'
         version: link:../kb-read
+      '@wolfpack/kb-store':
+        specifier: '*'
+        version: link:../kb-store
       '@wolfpack/memory':
         specifier: '*'
         version: link:../memory

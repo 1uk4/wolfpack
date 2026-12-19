@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, wri
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { writeSections } from "@wolfpack/kb/librarian";
+import { writeSections } from "@wolfpack/kb-curate/librarian";
 import { refreshStaleDigests } from "./kb-digest-refresh.js";
 import { hubRoots } from "../../ports/layout.js";
 import { writeTestPack } from "../../testing/fixture.js";

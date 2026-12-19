@@ -14,7 +14,7 @@ import type { CommandHub } from "../services/commands/commands.js";
 import type { MachineKeys } from "../services/registry/machine-keys.js";
 import type { createPackRoutes } from "./routes/pack-routes.js";
 import type { MachinePresence } from "../services/registry/machine-presence.js";
-import type { KbRoots } from "@wolfpack/kb/shared";
+import type { KbRoots } from "@wolfpack/kb-store/shared";
 import type { createWorkWriter } from "../services/work/work-writes.js";
 import type { ConflictCtx } from "../services/work/work-conflict.js";
 import type { createApprovalStore } from "../services/work/work-approvals.js";

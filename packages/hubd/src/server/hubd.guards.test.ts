@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ErrorEnvelopeSchema, V1ErrorEnvelopeSchema } from "@wolfpack/protocol";
-import { appendWorkLedger, createWork, linkWork, moveWork, setStanding, stageWork } from "@wolfpack/kb/client";
+import { appendWorkLedger, createWork, linkWork, moveWork, setStanding, stageWork } from "@wolfpack/kb-store/client";
 import { createHubServer as createRawHubServer, type HubServer } from "../server.js";
 import { hubRoots } from "../ports/layout.js";
 import { FIXTURE_DOMAIN, seedFixture } from "../testing/fixture.js";

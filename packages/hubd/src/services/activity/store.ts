@@ -1,6 +1,6 @@
 /**
  * The Activity store (F11, 12-activity.md §2-3, decisions 0050-0054): persisted activity records, append-only, in monthly files
- * `<dataDir>/ledger/activity-YYYY-MM.jsonl` (path helper `activityLedgerFile` in @wolfpack/kb/shared, beside the other ledger paths).
+ * `<dataDir>/ledger/activity-YYYY-MM.jsonl` (path helper `activityLedgerFile` in @wolfpack/kb-store/shared, beside the other ledger paths).
  * The month is the UTC month of the hub clock at append, not the record's `ts`: a record replayed from an outbox after an outage
  * still lands in a file the start-up tail scan covers. Files are never deleted or rewritten; archive is manual.
  *
@@ -11,7 +11,7 @@
  */
 import { appendFileSync, mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { activityLedgerDir, activityLedgerFile } from "@wolfpack/kb/shared";
+import { activityLedgerDir, activityLedgerFile } from "@wolfpack/kb-store/shared";
 import { ActivityRecordSchema, type ActivityEvent, type ActivityRecord } from "@wolfpack/protocol";
 import { hubRoots } from "../../ports/layout.js";
 

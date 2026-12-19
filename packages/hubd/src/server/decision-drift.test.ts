@@ -1,7 +1,7 @@
 /** The hub event's decision shape (protocol) and the KB ledger's (kb) must agree (work-wolfpack-55ZPU2a). */
 import { describe, expect, it } from "vitest";
 import { HubSweepDecisionSchema } from "@wolfpack/protocol";
-import { DecisionSummarySchema, type DecisionSummary } from "@wolfpack/kb/shared";
+import { DecisionSummarySchema, type DecisionSummary } from "@wolfpack/kb-store/shared";
 
 // Only the runtime key/enum checks and the round-trip below guard against drift (the two types are both zod-inferred).
 

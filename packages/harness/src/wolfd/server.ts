@@ -57,6 +57,10 @@ import {
   type WolfSummary,
 } from "@wolfpack/protocol";
 import { matchWolfdRoute } from "./route-names.js";
+import { Router, checkProtocolVersion, readJson, sendJson } from "./router.js";
+import type { WolfdContext } from "./wolfd-context.js";
+import { settingsRoutes } from "./routes/settings.js";
+import { wolvesRoutes } from "./routes/wolves.js";
 import {
   type EngineConversation,
 } from "@wolfpack/engine/turn";
@@ -457,13 +461,27 @@ export class WolfServer {
     }
     if (opts.den) this.classifier = this.buildClassifier(opts.den);
     this.makeThread({ id: this.homeId, wolf: this.name, kind: "home", title: "Home", ...(opts.den ? { settings: loadHomeSettings(opts.den) } : {}) }, opts.conversation);
-    this.http = createServer((req, res) => {
-      this.handle(req, res).catch((e) => {
-        if (!res.headersSent) {
-          this.sendError(res, e instanceof HttpError ? e : e instanceof InvalidCursorError ? new HttpError("invalid_request", e.message) : new HttpError("engine_error", e instanceof Error ? e.message : "unexpected error"), req);
-        } else res.end();
-      });
+    const routerSvc: WolfdContext = {
+      name: this.name,
+      opts,
+      hub: hubPort(),
+      workspace: workspace(),
+      usage: usage(),
+      kb: kb(),
+      memory: memory(),
+      settingsStore: () => (opts.configFile ? (this.settingsStore ??= new WolfSettingsStore(opts.configFile, opts.env, opts.wolfHome)) : undefined),
+      subagentCaps: () => this.subagents?.caps(),
+      wolfSummary: () => this.wolfSummary(),
+    };
+    const router = new Router({
+      defs: [...settingsRoutes(), ...wolvesRoutes()],
+      svc: routerSvc,
+      checkWolf: (name) => this.checkWolf(name),
+      health: () => ({ ...baseHealth("wolfd", (this.lag ??= createLagMonitor()), WOLFD_VERSION), wolf: this.name, postStartRejections: postStartRejectionCount(), ...(this.activityTap ? { threads: this.presenceThreads(this.activityTap) } : {}) }),
+      fallback: (req, res, url) => this.handle(req, res, url),
+      mapError: (e) => (e instanceof InvalidCursorError ? new HttpError("invalid_request", e.message) : undefined),
     });
+    this.http = createServer((req, res) => router.serve(req, res));
     // Explicit, never 0 (disabled): a stalled upload must not hold a socket forever. SSE streams are unaffected (the request is complete).
     this.http.headersTimeout = 30_000;
     this.http.requestTimeout = 120_000;
@@ -1366,164 +1384,17 @@ export class WolfServer {
 
   // ------------------------------------------------------------- http
 
-  /**
-   * The prompt routes (listPrompts, getPrompt, putPrompt, resetPrompt): this wolf's prompt registry. PUT/DELETE require `If-Match: <etag>`
-   * (missing: 400 `invalid_request`; a stale one is 409 `conflict`); only wolf-editable prompts are writable (403 `forbidden`); text over the cap is 413 `too_large`.
-   */
-  private async handlePrompt(req: IncomingMessage, res: ServerResponse, name: string, id: string | undefined): Promise<void> {
-    this.checkWolf(name);
-    const home = this.opts.wolfHome;
-    if (!home) throw new HttpError("not_found", "this wolf has no home dir for prompt overrides");
-    const view = (defId: string) => {
-      const def = promptDef(defId)!;
-      const ws = this.opts.workspace;
-      // A project file (`<workspace>/.pi/agents|standards/<name>.md`) outranks the wolf's edit: the page says so.
-      const projectOverride = def.store === "prompts" ? undefined : !!ws && existsSync(join(ws, ".pi", def.store, `${def.name}.md`));
-      // An inline wolf.yaml `identity:` outranks agent/AGENTS.md: the card says the edited file is not the one in use.
-      const inline = defId === "identity" && this.opts.identityFile && resolve(this.opts.identityFile) !== resolve(overridePath(home, "identity")) ? this.opts.identityFile : undefined;
-      return { ...def, ...resolvePrompt(defId, home), ...(def.store === "identity" ? {} : { defaultText: resolvePrompt(defId).text }), kind: "editable" as const, scope: "wolf" as const, ...(MEMORY_PROMPT_CONTRACTS[defId] ? { contract: MEMORY_PROMPT_CONTRACTS[defId] } : {}), ...(projectOverride === undefined ? {} : { projectOverride }), ...(inline ? { inlineIdentity: inline } : {}), ...(defId === "identity" ? { hasOriginal: hasOriginalIdentity(home) } : {}) };
-    };
-    const readOnly = readOnlyCatalog({ blocks: this.opts.promptBlocks ?? [], tools: this.opts.toolInfos ?? [] }).map((e) => ({
-      id: e.id,
-      group: e.group,
-      label: e.label,
-      editable: false as const,
-      text: e.text,
-      source: "default" as const,
-      etag: promptEtag(e.text),
-      kind: e.kind,
-      file: e.file,
-      user: e.user,
-      scope: e.scope,
-      ...(e.contract ? { contract: e.contract } : {}),
-      placeholders: e.placeholders,
-      ...(e.shape ? { shape: e.shape } : {}),
-      ...(e.partOf ? { partOf: e.partOf } : {}),
-      ...(e.position ? { position: e.position } : {}),
-      ...(e.sentWhen ? { sentWhen: e.sentWhen } : {}),
-      ...(e.parts ? { parts: e.parts } : {}),
-      ...(e.placeholderNotes ? { placeholderNotes: e.placeholderNotes } : {}),
-    }));
-    if (id === undefined) return this.json(res, 200, { prompts: [...PROMPTS.map((p) => view(p.id)), ...readOnly] });
-    const ro = readOnly.find((p) => p.id === id);
-    if (ro) {
-      if (req.method === "GET") return this.json(res, 200, ro);
-      throw new HttpError("forbidden", `prompt "${id}" is not editable per wolf`);
-    }
-    if (!promptDef(id)) throw new HttpError("not_found", `unknown prompt "${id}"`);
-    if (req.method === "GET") return this.json(res, 200, view(id));
-    const ifMatch = typeof req.headers["if-match"] === "string" ? req.headers["if-match"].replace(/^"|"$/g, "") : undefined;
-    if (ifMatch === undefined) throw new HttpError("invalid_request", "If-Match is required: send the etag of the prompt you loaded");
-    try {
-      if (req.method === "DELETE") resetPromptOverride(home, id, ifMatch);
-      else {
-        const chunks: Buffer[] = [];
-        let size = 0;
-        for await (const c of req) {
-          size += (c as Buffer).length;
-          // JSON escaping can inflate the text, so allow the cap times six plus slack; the exact cap is checked on the decoded text.
-          if (size > PROMPT_MAX_BYTES * 6 + 1024) throw new HttpError("too_large", `prompt text is over ${PROMPT_MAX_BYTES} bytes`, size);
-          chunks.push(c as Buffer);
-        }
-        let body: unknown;
-        try {
-          body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-        } catch {
-          body = undefined;
-        }
-        const text = (body as { text?: unknown } | undefined)?.text;
-        if (typeof text !== "string") throw new HttpError("invalid_request", "body must be {text: string}");
-        writePromptOverride(home, id, text, ifMatch);
-      }
-      return this.json(res, 200, view(id));
-    } catch (e) {
-      if (e instanceof PromptWriteError && e.code === "placeholder") throw new HttpError("invalid_request", e.message, undefined, { kind: "placeholder", missing: e.placeholders?.missing ?? [], unknown: e.placeholders?.unknown ?? [] });
-      if (e instanceof PromptWriteError) throw new HttpError({ unknown: "not_found", not_editable: "forbidden", too_large: "too_large", stale: "precondition_failed", invalid: "invalid_request", placeholder: "invalid_request" }[e.code] as ErrorCode, e.message);
-      throw e;
-    }
-  }
-
   private settingsStore?: WolfSettingsStore;
-  /** The settings routes (getWolfSettings, putWolfSettings, revealWolfSetting, restartWolf). Secrets only leave through reveal. */
-  private async handleSettings(req: IncomingMessage, res: ServerResponse, kind: "get" | "put" | "reveal" | "restart", name: string): Promise<void> {
-    this.checkWolf(name);
-    if (!this.opts.configFile) throw new HttpError("not_found", "this wolf has no wolf.yaml to configure");
-    const store = (this.settingsStore ??= new WolfSettingsStore(this.opts.configFile, this.opts.env, this.opts.wolfHome));
-    const wait = () => {
-      const min = this.opts.restartMinUptimeMs ?? 60_000;
-      const up = this.opts.uptimeMs ? this.opts.uptimeMs() : process.uptime() * 1000;
-      return Math.max(0, Math.ceil((min - up) / 1000));
-    };
-    const view = () => ({ ...store.view((this.opts.tierModels ?? {}) as Record<string, string>, !!this.opts.restart, wait(), this.name, this.opts.tierProviders as Record<string, string> | undefined), ...(this.subagents ? { subagentCaps: this.subagents.caps() } : {}) });
-    try {
-      if (kind === "get") return this.json(res, 200, view());
-      if (kind === "restart") {
-        if (!this.opts.restart) throw new HttpError("conflict", "nothing supervises this wolfd, so it would not come back; restart it from its supervisor");
-        const retry = wait();
-        if (retry > 0) throw new HttpError("rate_limited", `this wolfd started less than a minute ago; restart again in ${retry}s`, undefined, { retryAfterSeconds: retry });
-        const restart = this.opts.restart;
-        this.json(res, 200, { restarting: true });
-        res.once("finish", () => setTimeout(restart, 20));
-        return;
-      }
-      const raw = await readJson(req);
-      if (kind === "reveal") {
-        const body = RevealBodySchema.safeParse(raw);
-        if (!body.success) throw new HttpError("invalid_request", "body must be {source: env|config, name}");
-        return this.json(res, 200, { name: body.data.name, value: store.reveal(body.data.source, body.data.name) });
-      }
-      const body = PutWolfSettingsBodySchema.safeParse(raw);
-      if (!body.success) throw new HttpError("invalid_request", "body must be {set: {<dotted key>: value|null}}");
-      const ifMatch = typeof req.headers["if-match"] === "string" ? req.headers["if-match"].replace(/^"|"$/g, "") : undefined;
-      store.write(body.data.set, ifMatch);
-      return this.json(res, 200, view());
-    } catch (e) {
-      if (e instanceof SettingsError) throw new HttpError(e.code, e.message);
-      throw e;
-    }
-  }
 
-  private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const url = new URL(req.url ?? "/", "http://wolfd");
-    res.setHeader(PROTOCOL_VERSION_HEADER, String(PROTOCOL_VERSION));
-    if (url.pathname === "/healthz" && req.method === "GET") return this.json(res, 200, { ...baseHealth("wolfd", (this.lag ??= createLagMonitor()), WOLFD_VERSION), wolf: this.name, postStartRejections: postStartRejectionCount(), ...(this.activityTap ? { threads: this.presenceThreads(this.activityTap) } : {}) }); // no auth, in-memory only
+  /** The routes no RouteDef serves yet: the old switch, behind the router's framing. */
+  private async handle(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
     const m = matchWolfdRoute(req.method ?? "GET", url.pathname); // V1_ROUTES through wolfd's name table (route-names.ts)
     if (m === undefined) throw new HttpError("not_found", `no route ${url.pathname}`);
     if (m === "method") throw new HttpError("invalid_request", `method ${req.method} not allowed`);
-
-    const v = req.headers[PROTOCOL_VERSION_HEADER.toLowerCase()];
-    if (typeof v === "string") {
-      if (!/^\d+$/.test(v.trim())) throw new HttpError("invalid_request", `bad ${PROTOCOL_VERSION_HEADER}`);
-      if (Number(v) !== PROTOCOL_VERSION) {
-        throw new HttpError("version_mismatch", `server speaks protocol ${PROTOCOL_VERSION}, client sent ${v}`);
-      }
-    }
+    checkProtocolVersion(req);
 
     const { params } = m;
     switch (m.name) {
-      case "getWolfSettings":
-        return this.handleSettings(req, res, "get", params.name);
-      case "putWolfSettings":
-        return this.handleSettings(req, res, "put", params.name);
-      case "revealWolfSetting":
-        return this.handleSettings(req, res, "reveal", params.name);
-      case "restartWolf":
-        return this.handleSettings(req, res, "restart", params.name);
-      case "listSystemMaps":
-        this.checkWolf(params.name);
-        return this.json(res, 200, { maps: CORE_SYSTEM_MAPS });
-      case "listPrompts":
-        return this.handlePrompt(req, res, params.name, undefined);
-      case "getPrompt":
-      case "putPrompt":
-      case "resetPrompt":
-        return this.handlePrompt(req, res, params.name, params.id);
-      case "listWolves":
-        {
-          // The v1 page (rows carry `state`); `wolves` stays for the probes that read it (workerd proxy and supervisor, socket checks).
-          const s = this.wolfSummary();
-          return this.json(res, 200, { items: [{ ...s, state: s.status }], next: null, wolves: [s] });
-        }
       case "listThreads":
         this.checkWolf(url.searchParams.get("wolf") ?? this.name);
         {
@@ -2293,6 +2164,17 @@ export class WolfServer {
         const body: PromoteResponse = { jobId: start.jobId, status: start.status };
         return this.json(res, 202, body);
       }
+      case "getWolfSettings":
+      case "putWolfSettings":
+      case "revealWolfSetting":
+      case "restartWolf":
+      case "listSystemMaps":
+      case "listPrompts":
+      case "getPrompt":
+      case "putPrompt":
+      case "resetPrompt":
+      case "listWolves":
+        throw new Error(`${m.name} is served by the router`); // migrated: a RouteDef answers it before this switch
       default: {
         const unserved: never = m.name; // every WOLFD_ROUTE_NAMES row has a case (typecheck), and every case a row
         throw new HttpError("not_found", `no route ${url.pathname} (${String(unserved)})`);
@@ -2348,15 +2230,7 @@ export class WolfServer {
   }
 
   private json(res: ServerResponse, status: number, body: unknown): void {
-    res.writeHead(status, { "Content-Type": "application/json" });
-    res.end(JSON.stringify(body));
-  }
-
-  private sendError(res: ServerResponse, e: HttpError, req?: IncomingMessage): void {
-    if (e.drain !== undefined && req) drainBounded(req, e.drain);
-    const { status, body } = toV1ErrorBody(ERROR_HTTP_STATUS[e.code], { code: e.code, message: e.message, ...(e.details ? { details: e.details } : {}) }, randomUUID());
-    res.writeHead(status, { "Content-Type": "application/json", [PROTOCOL_VERSION_HEADER]: String(PROTOCOL_VERSION), ...(e.details?.retryAfterSeconds ? { "Retry-After": String(e.details.retryAfterSeconds) } : {}) });
-    res.end(JSON.stringify(body));
+    sendJson(res, status, body);
   }
 
   // ------------------------------------------------------------ state
@@ -2504,19 +2378,6 @@ function firstLine(e: unknown): string {
   return (e instanceof Error ? e.message : String(e)).split("\n")[0].slice(0, 200);
 }
 
-const DRAIN_MAX_BYTES = 4 * ATTACHMENT_MAX_BYTES;
-
-/** Discard what is left of a refused request body so the client finishes writing and reads our error; destroy past a bound. */
-function drainBounded(req: IncomingMessage, already = 0): void {
-  let n = already;
-  req.on("data", (c: Buffer) => {
-    n += c.length;
-    if (n > DRAIN_MAX_BYTES) req.destroy();
-  });
-  req.on("error", () => {});
-  req.resume();
-}
-
 /**
  * Read a raw body, failing once it exceeds `max` bytes. The request is not destroyed: the handler drains the rest
  * (see HttpError.drain) so the error response still reaches the client.
@@ -2543,14 +2404,4 @@ function readBytes(req: IncomingMessage, max: number): Promise<Buffer> {
     req.on("end", onEnd);
     req.on("error", onError);
   });
-}
-
-async function readJson(req: IncomingMessage): Promise<unknown> {
-  const chunks: Buffer[] = [];
-  for await (const c of req) chunks.push(c as Buffer);
-  try {
-    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
-  } catch {
-    return undefined;
-  }
 }

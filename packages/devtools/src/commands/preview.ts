@@ -9,7 +9,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 /** Marker the preview script looks for in a built cli: this version prefers the bin copy and understands the worktree-preview state. */
-export const PREVIEW_CLI = 1;
+const PREVIEW_CLI = 1;
 
 export async function previewCmd(argv: string[]): Promise<number> {
   // Run the higher PREVIEW_VERSION of the stable copy under ~/.wolfpack/preview/bin (the checked-out branch may predate this command) and this

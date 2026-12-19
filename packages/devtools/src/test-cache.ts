@@ -15,11 +15,11 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { type Closure, consoleTestFiles, hashFiles, listFiles, openResolver, relatedTests, type Resolver } from "./test-closure.js";
 
-export const DEFAULT_CACHE_DIR = join(homedir(), ".cache", "wolfpack", "test-results");
-export const MAX_AGE_MS = 14 * 86_400_000;
-export const MAX_ENTRIES = 200;
+const DEFAULT_CACHE_DIR = join(homedir(), ".cache", "wolfpack", "test-results");
+const MAX_AGE_MS = 14 * 86_400_000;
+const MAX_ENTRIES = 200;
 /** Only these environment variables are part of the key. */
-export const ENV_ALLOW_LIST = ["CI", "TZ", "LANG", "LC_ALL", "NODE_OPTIONS", "FORCE_COLOR"] as const;
+const ENV_ALLOW_LIST = ["CI", "TZ", "LANG", "LC_ALL", "NODE_OPTIONS", "FORCE_COLOR"] as const;
 
 /**
  * Tests whose outcome depends on the real home directory or its config.
@@ -28,7 +28,7 @@ export const ENV_ALLOW_LIST = ["CI", "TZ", "LANG", "LC_ALL", "NODE_OPTIONS", "FO
  * The others pass either way but read or write under the real home by absolute path (their expected values come from
  * the same homedir()), so they are kept out of the cache as a precaution; a wrongly uncached run only costs a rerun.
  */
-export const HOME_CONFIG_TESTS = [
+const HOME_CONFIG_TESTS = [
   // measured
   "extensions/wolfpack-memory/consolidation-trigger.integration.test.ts",
   "extensions/wolfpack-memory/session-topics.integration.test.ts",
@@ -130,7 +130,7 @@ function bridgeStamp(root: string): string {
  * Blind spot, on purpose: a test that reads any OTHER file under the home directory is not covered by this hash;
  * such tests are listed in HOME_CONFIG_TESTS, which are never cached.
  */
-export const HOME_CONFIG_FILES = ["config.yaml", "devices.yaml", ".env"] as const;
+const HOME_CONFIG_FILES = ["config.yaml", "devices.yaml", ".env"] as const;
 
 function configHash(configDir: string): string {
   const h = createHash("sha256");
@@ -174,7 +174,7 @@ export interface KeyInfo {
   uncacheable?: boolean;
 }
 
-export const NO_CACHE_MARKER = /^[ \t]*\/\/ wolfpack-test: no-cache[ \t]*$/m;
+const NO_CACHE_MARKER = /^[ \t]*\/\/ wolfpack-test: no-cache[ \t]*$/m;
 
 
 const TEST_FILE = /\.test\.[cm]?[jt]sx?$/;

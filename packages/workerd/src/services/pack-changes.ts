@@ -6,7 +6,7 @@
  */
 import type { PackFile, PackWolf } from "@wolfpack/protocol";
 
-export type ChangeEffect = "live" | "restart";
+type ChangeEffect = "live" | "restart";
 
 export interface ChangeRule {
   key: string;

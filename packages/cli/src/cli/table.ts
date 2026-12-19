@@ -5,8 +5,8 @@
  * Handlers are imported lazily so parsing and help never load the command modules.
  */
 
-export type FlagType = "boolean" | "string" | "number" | "list";
-export type FlagValue = boolean | string | number | string[];
+type FlagType = "boolean" | "string" | "number" | "list";
+type FlagValue = boolean | string | number | string[];
 export type Flags = Record<string, FlagValue>;
 
 export interface FlagSpec {
@@ -34,7 +34,7 @@ export interface Ctx {
   idempotencyKey?: string;
 }
 
-export interface RunContext {
+interface RunContext {
   /** Global flags, built once in dispatch. */
   ctx: Ctx;
   /** Positional arguments, in declaration order. */

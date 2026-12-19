@@ -15,7 +15,7 @@ export interface MachineKey {
   privateKeyPkcs8: Uint8Array;
 }
 
-export const machineKeyFile = (dir: string): string => join(dir, "machine-key.pem");
+const machineKeyFile = (dir: string): string => join(dir, "machine-key.pem");
 
 function parse(file: string): MachineKey {
   const priv = createPrivateKey(readFileSync(file, "utf8"));

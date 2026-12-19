@@ -1,1 +1,1 @@
-export { resolveEntry, type EntryResolveDeps, type EntrySpec } from "@wolfpack/engine";
+export { resolveEntry, type EntryResolveDeps } from "@wolfpack/engine";

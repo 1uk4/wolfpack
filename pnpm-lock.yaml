@@ -430,9 +430,6 @@ importers:
       '@wolfpack/hubd':
         specifier: '*'
         version: link:../hubd
-      '@wolfpack/memory':
-        specifier: '*'
-        version: link:../memory
       '@wolfpack/protocol':
         specifier: '*'
         version: link:../protocol

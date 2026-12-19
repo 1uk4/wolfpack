@@ -19,12 +19,12 @@ export interface ServiceDeps {
 }
 
 /** localLedgerDir / localMachine make the hub all-local: GET /v1/usage also reads this machine's own ledger (HUBD_LOCAL_LEDGER_DIR, HUBD_LOCAL_MACHINE). */
-export interface ServiceSpec { dataDir: string; port: number; localLedgerDir?: string; localMachine?: string }
+interface ServiceSpec { dataDir: string; port: number; localLedgerDir?: string; localMachine?: string }
 const localEnv = (spec: ServiceSpec): [string, string][] => [
   ...(spec.localLedgerDir ? [["HUBD_LOCAL_LEDGER_DIR", spec.localLedgerDir] as [string, string]] : []),
   ...(spec.localMachine ? [["HUBD_LOCAL_MACHINE", spec.localMachine] as [string, string]] : []),
 ];
-export type ServiceState = "running" | "stopped";
+type ServiceState = "running" | "stopped";
 
 export interface ServiceBackend {
   name: "launchd" | "systemd";
@@ -38,8 +38,8 @@ export interface ServiceBackend {
   uninstall(): void;
 }
 
-export const LAUNCHD_LABEL = "com.wolfpack.hub";
-export const SYSTEMD_UNIT = "wolfpack-hub.service";
+const LAUNCHD_LABEL = "com.wolfpack.hub";
+const SYSTEMD_UNIT = "wolfpack-hub.service";
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 /** One systemd ExecStart word: double-quoted, `\` and `"` escaped, and `%`/`$` doubled (specifier and variable expansion). */

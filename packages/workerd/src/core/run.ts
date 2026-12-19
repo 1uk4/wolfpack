@@ -23,7 +23,7 @@ import { readWorkspacesConfig } from "../adapters/workspaces-config.js";
 import { dirname, join, relative, resolve, isAbsolute, sep } from "node:path";
 import { startWakeMonitor, type WakeOptions } from "../services/wake.js";
 import { toLinkWolf } from "../adapters/link-wolf.js";
-import type { LinkWelcome, LinkWolf } from "@wolfpack/protocol";
+import type { LinkWolf } from "@wolfpack/protocol";
 import { WorkerRelay } from "../router/relay.js";
 import { KbSync, type KbSyncOptions } from "@wolfpack/kb-store/sync";
 import { startWorkCopySync, type WorkCopySyncLoop } from "@wolfpack/work/node";

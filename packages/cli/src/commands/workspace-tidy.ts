@@ -40,7 +40,7 @@ function listWorktrees(dir: string): TidyWorktree[] {
 }
 
 /** Every repo whose main worktree has a .git directory at depth 1 or 2 under root, with its worktrees. */
-export function discoverRepos(root: string): TidyRepo[] {
+function discoverRepos(root: string): TidyRepo[] {
   const repos: TidyRepo[] = [];
   for (const d1 of kids(root)) {
     for (const dir of isDir(path.join(d1, ".git")) ? [d1] : kids(d1).filter((k) => isDir(path.join(k, ".git")))) {
@@ -51,7 +51,7 @@ export function discoverRepos(root: string): TidyRepo[] {
   return repos;
 }
 
-export function renderPlan(rows: TidyRow[]): string {
+function renderPlan(rows: TidyRow[]): string {
   if (!rows.length) return "Nothing to tidy.";
   return rows.map((r) => `${r.action === "move" ? "move" : "skip"}\t${r.from}\t->\t${r.to}${r.reason ? `\t(${r.reason})` : ""}`).join("\n");
 }

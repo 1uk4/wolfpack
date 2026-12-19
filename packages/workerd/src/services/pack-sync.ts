@@ -7,8 +7,8 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { PackFileSchema, type PackFile } from "@wolfpack/protocol";
 
-export type PackSyncStatus = "changed" | "unchanged" | "offline";
-export interface PackSyncResult {
+type PackSyncStatus = "changed" | "unchanged" | "offline";
+interface PackSyncResult {
   status: PackSyncStatus;
   /** Undefined only when nothing was ever fetched and the hub is unreachable. */
   pack: PackFile | undefined;

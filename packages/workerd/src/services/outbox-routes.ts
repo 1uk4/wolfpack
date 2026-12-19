@@ -38,7 +38,7 @@ function recordLines(item: OutboxItem, workId: string): unknown {
  * the Record lines the contract body leaves out. F18 removes the legacy paths.
  * Not served yet (sent as stored, refused by the hub): PUT and DELETE /v1/work/:id/hold (F7-5).
  */
-export const OUTBOX_WIRE_ROUTES: readonly RouteRule[] = [
+const OUTBOX_WIRE_ROUTES: readonly RouteRule[] = [
   {
     type: "record",
     method: "POST",

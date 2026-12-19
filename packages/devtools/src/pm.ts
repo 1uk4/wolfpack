@@ -13,7 +13,7 @@ export interface Cmd {
   args: string[];
 }
 
-export const pnpmInstalled = (): boolean => {
+const pnpmInstalled = (): boolean => {
   const r = spawnSync("pnpm", ["--version"], { stdio: "ignore", shell: process.platform === "win32" });
   return !r.error && r.status === 0;
 };
@@ -29,7 +29,7 @@ export function toolCommand(pm: Pm, tool: string, args: string[]): Cmd {
 }
 
 /** The devtools own bin (dist/bin.js next to dist/pm.js). */
-export const OWN_BIN = join(dirname(fileURLToPath(import.meta.url)), "bin.js");
+const OWN_BIN = join(dirname(fileURLToPath(import.meta.url)), "bin.js");
 
 /**
  * The vitest suite goes through the host's test runner (`wolfpack test`: one run at a time per host, capped, cached), the

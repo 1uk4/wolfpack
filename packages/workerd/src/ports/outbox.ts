@@ -1,7 +1,7 @@
 import type { ContributionQueuedBody } from "@wolfpack/protocol";
 
 /** What the worker link reads of a queued item. The services outbox item satisfies it. */
-export interface OutboxLaneItem {
+interface OutboxLaneItem {
   id: string;
   type: string;
   wolf?: string;

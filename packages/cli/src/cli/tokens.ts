@@ -18,7 +18,7 @@ import { CliError } from "./errors.js";
 import { ensurePrivateDir, readOwnedPrivateFile, writeFileAtomic } from "./fs-safe.js";
 
 /** The systemd credential name: `LoadCredential=wolfpack-token:<file>` makes `$CREDENTIALS_DIRECTORY/wolfpack-token`. */
-export const CREDENTIAL_NAME = "wolfpack-token";
+const CREDENTIAL_NAME = "wolfpack-token";
 const SERVICE = "wolfpack";
 
 export type TokenSource = "flag" | "credential" | "token-file" | "env" | "keychain" | "file";

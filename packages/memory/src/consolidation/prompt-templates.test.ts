@@ -19,7 +19,6 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(home, { recursive: true, force: true }));
 
-const legacy = (wolfHome?: string) => buildConsolidationPrompt({ wolfDen: den, observations: obs, ...(wolfHome ? { wolfHome } : {}) });
 const session = (wolfHome?: string) => buildConsolidationPrompt({ wolfDen: den, sessionTopics: durableSessionTopics(den), observations: obs, ...(wolfHome ? { wolfHome } : {}) });
 const code = (fn: () => unknown): PromptWriteError | undefined => {
   try {
@@ -31,21 +30,7 @@ const code = (fn: () => unknown): PromptWriteError | undefined => {
 };
 
 describe("memory prompt templates", () => {
-  it("with no edit the legacy and session prompts are exactly what shipped before templates existed", () => {
-    // The pre-template inline literal, copied here as the independent expectation.
-    const expectedLegacy = `===== OBSERVATIONS TO CONSOLIDATE =====
-[o1] 2026-10-20T10:00:00Z [personal]  likes tea
-===== END OBSERVATIONS =====
-
-===== EXISTING TOPICS =====
-(empty — no topics yet)
-===== END TOPICS =====
-
-Fold the observations into topics. For each group of related observations, decide MERGE (into existing topic), CREATE (new topic), or SKIP (not worth persisting).
-
-Domain tags [domain] appear on observations. When creating or merging topics, set the domain field to the dominant domain of the observations in that group. NEVER merge observations from different domains into the same topic.`;
-    expect(legacy(home).prompt).toBe(expectedLegacy);
-    expect(legacy().prompt).toBe(expectedLegacy);
+  it("with no edit the session prompt uses the shipped defaults", () => {
     expect(session(home).prompt).toBe(session().prompt);
     expect(session(home).system).toBe(CONSOLIDATE_SYSTEM);
   });
@@ -62,13 +47,12 @@ Domain tags [domain] appear on observations. When creating or merging topics, se
 
   it("reset restores the shipped default byte for byte and never removes it", () => {
     const shipped = session(home).prompt;
-    writePromptOverride(home, MEMORY_PROMPT_IDS.legacyUser, "{{obsLines}} / {{existingSection}}");
-    expect(legacy(home).prompt).toBe("[o1] 2026-10-20T10:00:00Z [personal]  likes tea / (empty — no topics yet)");
-    const reset = resetPromptOverride(home, MEMORY_PROMPT_IDS.legacyUser);
+    writePromptOverride(home, MEMORY_PROMPT_IDS.user, "{{obsLines}} / {{existingSection}} {{journeyBlock}}");
+    const reset = resetPromptOverride(home, MEMORY_PROMPT_IDS.user);
     expect(reset.source).toBe("default");
-    expect(legacy(home).prompt).toBe(legacy().prompt);
+    expect(session(home).prompt).toBe(session().prompt);
     expect(session(home).prompt).toBe(shipped);
-    expect(existsSync(join(home, "agent", "prompts", `${MEMORY_PROMPT_IDS.legacyUser}.md`))).toBe(false);
+    expect(existsSync(join(home, "agent", "prompts", `${MEMORY_PROMPT_IDS.user}.md`))).toBe(false);
   });
 
   it("refuses an edit with a missing or an unknown placeholder, names them, and writes nothing", () => {
@@ -98,7 +82,6 @@ Domain tags [domain] appear on observations. When creating or merging topics, se
     try {
       expect(session(home).prompt).toBe(session().prompt);
       session(home); // a second and third call: the warning is once per process per prompt id
-      legacy(home);
       const msg = warn.mock.calls.map((c) => String(c[0])).join("\n");
       expect(msg).toContain("existingSection");
       expect(msg).toContain("surprise");

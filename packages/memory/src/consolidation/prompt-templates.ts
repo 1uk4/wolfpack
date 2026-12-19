@@ -2,30 +2,12 @@ import { CONSOLIDATE_SYSTEM } from "@wolfpack/engine";
 import { SESSION_CONSOLIDATION_USER_PROMPT } from "../index.js";
 import { placeholdersIn, registerPromptDef, resolvePrompt, type PromptDef } from "@wolfpack/agents";
 
-/**
- * The legacy (pool to den) consolidation user prompt, as it was written inline in consolidation.ts, with its two slots as
- * `{{obsLines}}` and `{{existingSection}}`. Not one character of the surrounding text changed.
- */
-export const LEGACY_CONSOLIDATION_USER_PROMPT = `===== OBSERVATIONS TO CONSOLIDATE =====
-{{obsLines}}
-===== END OBSERVATIONS =====
-
-===== EXISTING TOPICS =====
-{{existingSection}}
-===== END TOPICS =====
-
-Fold the observations into topics. For each group of related observations, decide MERGE (into existing topic), CREATE (new topic), or SKIP (not worth persisting).
-
-Domain tags [domain] appear on observations. When creating or merging topics, set the domain field to the dominant domain of the observations in that group. NEVER merge observations from different domains into the same topic.`;
-
 /** Ids of the editable memory prompts (store "prompts", per wolf). */
 export const MEMORY_PROMPT_IDS = {
   system: "memory.consolidate-system",
   user: "memory.consolidate-user",
-  legacyUser: "memory.consolidate-legacy-user",
 } as const;
 
-const FILE = "packages/harness/src/memory/prompt-templates.ts";
 const APPLIES = "on the wolf's next consolidation (the template is read from disk at every run)";
 const USER = "memory consolidation (per wolf)";
 
@@ -38,7 +20,6 @@ export function memoryPromptDefs(): Array<PromptDef & { defaultText: string }> {
   return [
     def(MEMORY_PROMPT_IDS.system, "Consolidation system prompt", "packages/engine/src/config/prompts/memory.ts CONSOLIDATE_SYSTEM", CONSOLIDATE_SYSTEM),
     def(MEMORY_PROMPT_IDS.user, "Consolidation user prompt (session topics)", "packages/memory/src/config/prompts/consolidations.ts SESSION_CONSOLIDATION_USER_PROMPT", SESSION_CONSOLIDATION_USER_PROMPT),
-    def(MEMORY_PROMPT_IDS.legacyUser, "Consolidation user prompt (legacy pool to den)", `${FILE} LEGACY_CONSOLIDATION_USER_PROMPT`, LEGACY_CONSOLIDATION_USER_PROMPT),
   ];
 }
 
@@ -51,7 +32,6 @@ registerMemoryPrompts();
 export interface MemoryTemplates {
   system: string;
   user: string;
-  legacyUser: string;
 }
 
 /** Prompt ids already warned about: the fallback is resolved on every call, the warning is once per process. */
@@ -77,5 +57,5 @@ export function resolveMemoryTemplates(wolfHome?: string): MemoryTemplates {
     }
     return base;
   };
-  return { system: pick(MEMORY_PROMPT_IDS.system), user: pick(MEMORY_PROMPT_IDS.user), legacyUser: pick(MEMORY_PROMPT_IDS.legacyUser) };
+  return { system: pick(MEMORY_PROMPT_IDS.system), user: pick(MEMORY_PROMPT_IDS.user) };
 }

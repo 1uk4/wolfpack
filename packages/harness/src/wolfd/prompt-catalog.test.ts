@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { memoryPromptDefs } from "../memory/prompt-templates.js";
+import { memoryPromptDefs } from "@wolfpack/memory/consolidation";
 import { readOnlyCatalog } from "./prompt-catalog.js";
 
 const blocks = [{ id: "header", label: "Header", source: "context.ts", text: "You are w." }];

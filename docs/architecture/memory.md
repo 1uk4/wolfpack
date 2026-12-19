@@ -44,7 +44,7 @@ The promote pass runs once per UTC day, only after an auto-consolidate (threshol
 
 ## Prompt templates
 
-[ADR 0023](decisions/0023-memory-prompt-templates.md). The consolidation prompts are editable per wolf as `memory.consolidate-system`, `memory.consolidate-user` and `memory.consolidate-legacy-user`. The shipped defaults stay in code; an override is a file under `<wolf-home>/agent/prompts/`; reset deletes the override after a backup. A write must keep exactly the default's `{{placeholders}}`; a missing or unknown one is refused as `invalid_request` with `details: {kind: "placeholder", missing, unknown}`. An edit applies at the next consolidation and shows in the plan's size. The read-only `pipeline.consolidate*` catalog twins are gone; the console shows the `memory.*` ids. `pipeline.pack-digest` stays read-only.
+[ADR 0023](decisions/0023-memory-prompt-templates.md). The consolidation prompts are editable per wolf as `memory.consolidate-system` and `memory.consolidate-user`. The shipped defaults stay in code; an override is a file under `<wolf-home>/agent/prompts/`; reset deletes the override after a backup. A write must keep exactly the default's `{{placeholders}}`; a missing or unknown one is refused as `invalid_request` with `details: {kind: "placeholder", missing, unknown}`. An edit applies at the next consolidation and shows in the plan's size. The read-only `pipeline.consolidate*` catalog twins are gone; the console shows the `memory.*` ids. `pipeline.pack-digest` stays read-only.
 
 ## SDK and callers
 

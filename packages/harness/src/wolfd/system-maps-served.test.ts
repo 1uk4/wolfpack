@@ -6,7 +6,7 @@ import { PROMPTS } from "@wolfpack/agents";
 import { ENGINE_STEPS, STEP_TIERS } from "@wolfpack/engine";
 import { CORE_SYSTEM_MAPS, HUB_PROMPT_IDS, parseSystemMap } from "@wolfpack/protocol";
 import { afterEach, describe, expect, it } from "vitest";
-import { memoryPromptDefs } from "../memory/prompt-templates.js";
+import { memoryPromptDefs } from "@wolfpack/memory/consolidation";
 import { readOnlyCatalog } from "./prompt-catalog.js";
 import { ScriptedEngine } from "./testing/scripted-engine.js";
 import { WolfServer } from "./server.js";

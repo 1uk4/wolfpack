@@ -5,8 +5,6 @@
  */
 import { createV1Client, type V1Api } from "@wolfpack/client";
 
-export { wolfToken, wolfWorkIdentity, type WolfTokenSource } from "@wolfpack/client/node";
-
 /** `perWolf`: the token is the wolf's own, so no X-Wolf is sent (decision 0043). */
 export interface WorkHubConfig { endpoint?: string; token?: string; perWolf?: boolean }
 

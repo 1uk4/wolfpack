@@ -1,5 +1,5 @@
 /** Pending promotes: drain() lets shutdown wait for a record that nobody awaited (the graduation announce fires it and moves on). */
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -139,5 +139,32 @@ describe("pending promotes", () => {
     runs = 0;
     await Promise.all([p.record({ itemId: "work-wolfpack-race0001", wolf: "alpha", host: "h1" }), p.deliver("h1", { force: true })]);
     expect(runs).toBe(1);
+  });
+});
+
+describe("pending promotes file", () => {
+  const mk = (dir: string) => createPendingPromotes({ dataDir: dir, now: () => new Date("2026-12-03T10:00:00Z"), run: async () => ({ status: 409, body: { id: "c", ok: false, code: "not_sent_offline" } }) });
+
+  it("writes compact JSON with no trailing newline", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hubd-pending-")); tmp.push(dir);
+    const p = mk(dir);
+    await p.record({ itemId: "work-x-1", wolf: "alpha", host: "acme" });
+    const raw = readFileSync(join(dir, "pending-promotes.json"), "utf8");
+    expect(raw.startsWith('{"v":1,"items":[{"itemId":"work-x-1"')).toBe(true);
+    expect(raw.endsWith("}]}")).toBe(true);
+    expect(readdirSync(dir)).toEqual(["pending-promotes.json"]);
+  });
+
+  it("loads a hand-written file, keeps only valid markers, and starts empty on a missing or corrupt file", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hubd-pending-")); tmp.push(dir);
+    const p = mk(dir);
+    await p.load();
+    expect(p.list()).toEqual([]);
+    writeFileSync(join(dir, "pending-promotes.json"), '{"v":1,"items":[{"itemId":"work-x-2","wolf":"a","host":"h"},{"itemId":5}]}');
+    await p.load();
+    expect(p.list().map((i) => i.itemId)).toEqual(["work-x-2"]);
+    writeFileSync(join(dir, "pending-promotes.json"), "garbage");
+    await p.load();
+    expect(p.list()).toEqual([]);
   });
 });

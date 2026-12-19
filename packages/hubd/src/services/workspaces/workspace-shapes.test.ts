@@ -1,10 +1,12 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DEFAULT_WORKSPACE_SHAPE } from "@wolfpack/protocol";
 import {
   createWorkspaceShape,
+  deleteWorkspaceShape,
+  shapeOfSync,
   listWorkspaceShapes,
   pushWorkspaceShape,
   readWorkspaceShape,
@@ -61,5 +63,36 @@ describe("workspace shape store", () => {
 
   it("refuses a name that could escape the store", async () => {
     await expect(readWorkspaceShape(dir, "../x")).rejects.toMatchObject({ code: "invalid_request" });
+  });
+});
+
+describe("workspace shape files on disk", () => {
+  it("writes 2-space JSON with one trailing newline, and no temp file is left", async () => {
+    await createWorkspaceShape(dir, "alpha");
+    const raw = await readFile(join(dir, "workspaces", "alpha", "shape.json"), "utf8");
+    expect(raw.startsWith('{\n  "')).toBe(true);
+    expect(raw.endsWith("}\n")).toBe(true);
+    expect(raw).toBe(`${JSON.stringify(JSON.parse(raw), null, 2)}\n`);
+    expect(await readdir(join(dir, "workspaces", "alpha"))).toEqual(["shape.json"]);
+  });
+
+  it("loads a hand-written shape file, and gives defaults / an error for a corrupt one", async () => {
+    const made = await createWorkspaceShape(dir, "alpha");
+    await mkdir(join(dir, "workspaces", "beta"), { recursive: true });
+    await writeFile(join(dir, "workspaces", "beta", "shape.json"), JSON.stringify(made));
+    expect((await readWorkspaceShape(dir, "beta"))?.revision).toBe(1);
+    await writeFile(join(dir, "workspaces", "beta", "shape.json"), "{not json");
+    await expect(readWorkspaceShape(dir, "beta")).rejects.toThrow();
+    expect(shapeOfSync(dir, "beta")).toEqual(DEFAULT_WORKSPACE_SHAPE);
+    expect(storedAdapterKindSync(dir, "beta")).toBeUndefined();
+    expect(await listWorkspaceShapes(dir)).toEqual(["alpha"]);
+  });
+
+  it("deletes a workspace folder and tolerates a missing store", async () => {
+    expect(await listWorkspaceShapes(dir)).toEqual([]);
+    await createWorkspaceShape(dir, "alpha");
+    await deleteWorkspaceShape(dir, "alpha");
+    await deleteWorkspaceShape(dir, "alpha");
+    expect(await readWorkspaceShape(dir, "alpha")).toBeUndefined();
   });
 });

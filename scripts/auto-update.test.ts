@@ -437,7 +437,7 @@ describe("readSubscription", () => {
 	});
 
 	it("reads what workerd's subscription.set wrote (work-wolfpack-j5cXJoQ)", async () => {
-		const { createCommandRunner } = await import(pathToFileURL(path.join(fileURLToPath(new URL("..", import.meta.url)), "packages/workerd/dist/commands.js")).href);
+		const { createCommandRunner } = await import(pathToFileURL(path.join(fileURLToPath(new URL("..", import.meta.url)), "packages/workerd/dist/router/commands.js")).href);
 		const f = path.join(dir, "subscription.json");
 		const r = await createCommandRunner({ subscription: { file: f } }).handle({ t: "cmd", id: "c-1", kind: "subscription.set", args: { channel: "main", mode: "auto" } });
 		expect(r).toMatchObject({ ok: true });

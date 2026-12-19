@@ -15,7 +15,7 @@ A stall is any stretch where the owner sees a thread "working" or waiting with n
 | sfo-01 `journalctl -u workerd-wolves` | 2026-11-02 → now | 8.6k lines |
 | sfo-01 `journalctl -u wolfd@hal` | 2026-11-06 → now | 4k lines |
 
-Log strings the counts match: the workerd wake and network lines are now `[workerd] wake: checking hub link` and `[workerd] network: checking hub link` (from `packages/workerd/src/run.ts`); the counted `wake: reconnecting` and `network: reconnecting` lines are the older wording, so grep for both.
+Log strings the counts match: the workerd wake and network lines are now `[workerd] wake: checking hub link` and `[workerd] network: checking hub link` (from `packages/workerd/src/core/run.ts`); the counted `wake: reconnecting` and `network: reconnecting` lines are the older wording, so grep for both.
 
 The sfo-01 boot changed on 2026-11-03 03:14 UTC (about 8 s gap). The journals contain no version lines, so causes are tied to releases from the deploy history, not from the logs.
 

@@ -1,6 +1,6 @@
 /**
  * The Mac app's key file (work-wolfpack-RUyVK7j): `keys.env` in the pack state dir, `NAME=value` lines, the same file
- * workerd (WORKERD_KEY_FILE) and the console (WOLFPACK_KEY_FILE) read. Follows the rules of packages/workerd/src/key-store.ts
+ * workerd (WORKERD_KEY_FILE) and the console (WOLFPACK_KEY_FILE) read. Follows the rules of packages/workerd/src/services/key-store.ts
  * (apps/desktop is CommonJS and cannot import the TS store): printable ASCII, none of  " ' \ $ #, mode 0600, atomic write,
  * lines that are not the one being set stay as they were. It differs in one way: a failed directory fsync (after the rename)
  * is swallowed, since the file is already in place.

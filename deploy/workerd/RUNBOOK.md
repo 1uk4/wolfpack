@@ -5,7 +5,7 @@ Prepared, NOT yet run. Run only after owner confirmation. Never print `/etc/wolf
 ## Target state
 | | |
 |---|---|
-| mode | `workerd --link-only` (`WORKERD_LINK_ONLY=1`): hub link + KB sync + announces wolf `<wolf>` (from `--announce`, or the existing env file). It supervises and spawns **no** wolfd (`packages/workerd/src/run.ts`, `linkOnly`). The wolf keeps running from `<wolf-unit>.service` |
+| mode | `workerd --link-only` (`WORKERD_LINK_ONLY=1`): hub link + KB sync + announces wolf `<wolf>` (from `--announce`, or the existing env file). It supervises and spawns **no** wolfd (`packages/workerd/src/core/run.ts`, `linkOnly`). The wolf keeps running from `<wolf-unit>.service` |
 | user | `workerd` (system, nologin); no access to `/home` (`ProtectHome=yes`) |
 | env | `/etc/wolfpack/workerd.env`, root:root 600 (link-only, announce `<wolf>`, `WORKERD_FEED=0`, `WORKERD_KB_LAYOUT=base`, `WORKERD_CONFIG_DIR=/var/lib/workerd`, `WORKERD_KB_MIRROR_DIR=/var/lib/workerd-kb`, `WORKERD_KB_MIRROR_GROUP_READ=1`) |
 | code | `/opt/wolfpack-workerd/{releases,current,previous}`, `/usr/bin/node` |

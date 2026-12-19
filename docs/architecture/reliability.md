@@ -83,7 +83,7 @@ Resolved by work-wolfpack-4RWnLKp: the ETag is `<epoch>.<revision>` in protocol 
 
 ## Outbox and replay
 
-`packages/workerd/src/outbox.ts`, `outbox-item.ts`, `outbox-flusher.ts`.
+`packages/workerd/src/services/outbox.ts`, `outbox-item.ts`, `outbox-flusher.ts`.
 
 - Layout: `<configDir>/outbox/<ms15>-<seq6>-<id>.json`, one file per item, written temp, fsync, rename, fsync dir (0700 dir). The file name carries the order and is strictly increasing across restarts and clock steps back. Held items live in `conflicts/`, terminal rejects in `rejected/`.
 - Id scheme: `id` is unique per machine and is the default `Idempotency-Key`; callers may pass a deterministic key. Ids use `[A-Za-z0-9._-]{1,128}`; reusing an id is `id_reused`.
@@ -93,7 +93,7 @@ Resolved by work-wolfpack-4RWnLKp: the ETag is `<epoch>.<revision>` in protocol 
 - Conflicts: 409/412 sets the item aside in `conflicts/`. When the answer is a pending card (`code: conflict`, `details.status: pending`) the item is held; otherwise it is parked (kept, never re-sent). Held items are re-sent with the same key, body and If-Match when their backoff is due and are not part of the ordered queue. Later queued writes to the same item path wait behind a held item; other items go on.
 - Flush loop: `createOutboxFlusher` runs in `run.ts` when the machine is paired. One pass at a time, the next scheduled after the previous ended (`outboxFlushMs`, default 5 s), stopped and awaited on shutdown. `blocked` and the held-card count are logged when they change (`[workerd] outbox: ...`); there is no UI.
 - Limits: 10 000 items; `maxItemBytes` defaults to the contribution limit for every type.
-- End to end test: `packages/workerd/src/outbox.e2e.test.ts` (hub down, order, lost ack, hub restart, stale If-Match approve and reject).
+- End to end test: `packages/workerd/src/services/outbox.e2e.test.ts` (hub down, order, lost ack, hub restart, stale If-Match approve and reject).
 
 ## Conflict cards
 
@@ -121,7 +121,7 @@ Resolved by work-wolfpack-4RWnLKp: the ETag is `<epoch>.<revision>` in protocol 
 
 ## Open
 
-- Still local placeholders: the workerd outbox item (`packages/workerd/src/outbox-item.ts`), the conflict payload (`ConflictPayloadSchema` in `packages/protocol/src/work-approvals.ts`) and the `REPLAY_HEADER` value (see Divergence).
+- Still local placeholders: the workerd outbox item (`packages/workerd/src/services/outbox-item.ts`), the conflict payload (`ConflictPayloadSchema` in `packages/protocol/src/work-approvals.ts`) and the `REPLAY_HEADER` value (see Divergence).
 - No standalone public-key route: the key is only delivered by `/v1/pair`; a machine that lost it re-pairs.
 - Token lifetime: the 24 h direct-path token versus the 72 h signed token (13-console.md ~190) is not reconciled.
 - `EVENT_SCOPE_ALLOW` wolf and machine rows await owner review.

@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Engine } from "@wolfpack/engine";
 import { acquireWorkWriterLock, takeSnapshot } from "@wolfpack/engine";
-import { startSandboxHub } from "../../packages/harness/src/wolfd/sandbox.js";
+import { startSandboxHub } from "../../packages/harness/src/sandbox-hub.js";
 import { adaptToDurable } from "../../packages/harness/src/adapters/durable.js";
 import { fauxAssistantMessage } from "../../packages/harness/src/wolfd/testing/scripted-model.js";
 import { getSweepManager } from "../../packages/harness/src/sweep-worker.js";

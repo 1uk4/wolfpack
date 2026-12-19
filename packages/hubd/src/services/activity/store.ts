@@ -9,10 +9,10 @@
  * `append` is synchronous: when it returns "stored" the row is on disk, so a caller that publishes after it can crash in between
  * without losing the row.
  */
-import { appendFileSync, mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { activityLedgerDir, activityLedgerFile } from "@wolfpack/kb-store/shared";
 import { ActivityRecordSchema, type ActivityEvent, type ActivityRecord } from "@wolfpack/protocol";
+import { createActivityMonthFilesPort, type ActivityMonthFilesPort } from "../../ports/activity-month-files.js";
 import { hubRoots } from "../../ports/layout.js";
 
 /** Settings (HubOptions `activityRecentIds`, `activityTailRows`): how many recent ids the dedupe set holds, and how many trailing rows of each of the two newest monthly files seed it on start. */
@@ -50,7 +50,8 @@ const prevMonth = (m: string): string => {
   return mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, "0")}`;
 };
 
-export function createActivityStore(o: ActivityStoreOptions): ActivityStore {
+export function createActivityStore(o: ActivityStoreOptions, deps: { files?: ActivityMonthFilesPort } = {}): ActivityStore {
+  const files = deps.files ?? createActivityMonthFilesPort();
   const roots = hubRoots(o.dataDir);
   const now = o.now ?? Date.now;
   const recentMax = o.recentMax ?? DEFAULT_ACTIVITY_RECENT_IDS;
@@ -62,12 +63,8 @@ export function createActivityStore(o: ActivityStoreOptions): ActivityStore {
     if (recent.size > recentMax) recent.delete(recent.values().next().value as string);
   };
   const parseLines = (file: string): ActivityRecord[] => {
-    let text: string;
-    try {
-      text = readFileSync(file, "utf8");
-    } catch {
-      return [];
-    }
+    const text = files.readText(file);
+    if (text === undefined) return [];
     const out: ActivityRecord[] = [];
     for (const line of text.split("\n")) {
       if (!line) continue;
@@ -89,15 +86,14 @@ export function createActivityStore(o: ActivityStoreOptions): ActivityStore {
       const parsed = ActivityRecordSchema.safeParse(record);
       if (!parsed.success) return "invalid";
       if (recent.has(parsed.data.id)) return "duplicate";
-      mkdirSync(activityLedgerDir(roots), { recursive: true });
-      appendFileSync(activityLedgerFile(roots, monthOf(now())), JSON.stringify(parsed.data) + "\n");
+      files.append(activityLedgerDir(roots), activityLedgerFile(roots, monthOf(now())), JSON.stringify(parsed.data) + "\n");
       remember(parsed.data.id);
       return "stored";
     },
     readAll() {
       let names: string[];
       try {
-        names = readdirSync(activityLedgerDir(roots)).filter((n) => FILE_RE.test(n)).sort();
+        names = files.listNames(activityLedgerDir(roots)).filter((n) => FILE_RE.test(n)).sort();
       } catch {
         return [];
       }
@@ -105,7 +101,7 @@ export function createActivityStore(o: ActivityStoreOptions): ActivityStore {
     },
     sizeBytes() {
       try {
-        return readdirSync(activityLedgerDir(roots)).filter((n) => FILE_RE.test(n)).reduce((s, n) => s + statSync(join(activityLedgerDir(roots), n)).size, 0);
+        return files.listNames(activityLedgerDir(roots)).filter((n) => FILE_RE.test(n)).reduce((s, n) => s + files.sizeOf(join(activityLedgerDir(roots), n)), 0);
       } catch {
         return 0;
       }

@@ -94,7 +94,7 @@ describe("thread focus", () => {
   it("refuses another feature's task, a workspace item, an unknown item and a malformed id", async () => {
     const { url } = await boot();
     const t = await feature(url, "work-wolfpack-feat0001");
-    expect((await (await bind(url, t.id, "work-wolfpack-stray001")).json()).message).toMatch(/not a task of this thread's feature/);
+    expect((await (await bind(url, t.id, "work-wolfpack-stray001")).json()).error.message).toMatch(/not a task of this thread's feature/);
     expect((await bind(url, "w/home", "work-wolfpack-feat0001")).status).toBe(400);
     expect((await bind(url, t.id, "work-wolfpack-nope0001")).status).toBe(404);
     expect((await bind(url, t.id, "../x")).status).toBe(400);
@@ -105,7 +105,7 @@ describe("thread focus", () => {
     const t = await feature(url, "work-wolfpack-feat0003");
     const r = await bind(url, t.id, "work-wolfpack-task0003");
     expect(r.status).toBe(409);
-    expect((await r.json()).code).toBe("thread_closed");
+    expect((await r.json()).error.code).toBe("thread_closed");
     expect(readFocus(den, t.id)?.itemId).not.toBe("work-wolfpack-task0003");
   });
 

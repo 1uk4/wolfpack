@@ -67,7 +67,7 @@ describe("close, reopen and remove a feature thread", () => {
     expect(await get(url, t.id).then((r) => r.json())).toMatchObject({ closed: true, closedReason: "Closed by you" });
     const refused = await send(url, t.id);
     expect(refused.status).toBe(409);
-    expect((await refused.json()).code).toBe("thread_closed");
+    expect((await refused.json()).error.code).toBe("thread_closed");
 
     const re = await act(url, t.id, "reopen");
     expect(re.status).toBe(200);
@@ -88,7 +88,7 @@ describe("close, reopen and remove a feature thread", () => {
     expect((await act(url, t.id, "close")).status).toBe(200);
     const r = await act(url, t.id, "reopen");
     expect(r.status).toBe(409);
-    expect((await r.json()).code).toBe("thread_graduated");
+    expect((await r.json()).error.code).toBe("thread_graduated");
     // graduated threads are removable too
     expect((await remove(url, t.id)).status).toBe(200);
   });
@@ -98,7 +98,7 @@ describe("close, reopen and remove a feature thread", () => {
     const t = await feature(url, "work-wolfpack-feat0001");
     const open = await remove(url, t.id);
     expect(open.status).toBe(409);
-    expect((await open.json()).code).toBe("thread_open");
+    expect((await open.json()).error.code).toBe("thread_open");
     expect((await get(url, t.id)).status).toBe(200);
 
     await act(url, t.id, "close");

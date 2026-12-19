@@ -321,8 +321,8 @@ describe("scripted model turns", () => {
     tw = await startTestWolf({ script: [] });
     const res = await fetch(`${tw.url}/v1/wolves/testwolf/memory/consolidate`, { method: "POST", headers: { "X-Protocol-Version": "1" } });
     expect(res.status).toBe(409);
-    const body = (await res.json()) as { code: string; message: string };
-    expect(body.code).toBe("memory_unavailable");
-    expect(body.message).toMatch(/memory is off: the memory extension is not loaded/);
+    const body = (await res.json()) as { error: { code: string; message: string } };
+    expect(body.error.code).toBe("memory_unavailable");
+    expect(body.error.message).toMatch(/memory is off: the memory extension is not loaded/);
   });
 });

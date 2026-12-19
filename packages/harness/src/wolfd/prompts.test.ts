@@ -33,7 +33,7 @@ describe("wolfd /prompts", () => {
     for (const [method, body] of [["PUT", { text: "mine" }], ["DELETE", undefined]] as const) {
       const res = await send(`${url}/orchestrator-rules`, method, body);
       expect(res.status, method).toBe(400);
-      expect((await res.json()).code).toBe("invalid_request");
+      expect((await res.json()).error.code).toBe("invalid_request");
     }
     expect(existsSync(join(wolfHome, "agent", "prompts"))).toBe(false);
   });
@@ -75,7 +75,7 @@ describe("wolfd /prompts", () => {
     expect(got).toMatchObject({ group: "memory", editable: true, source: "default" });
     const res = await send(`${url}/memory.consolidate-user`, "PUT", { text: "{{obsLines}} {{existingSection}} {{nope}}" }, { "If-Match": got.etag });
     expect(res.status).toBe(400);
-    expect(await res.json()).toMatchObject({ code: "invalid_request", details: { kind: "placeholder", missing: ["journeyBlock"], unknown: ["nope"] } });
+    expect(await res.json()).toMatchObject({ error: { code: "invalid_request", details: { kind: "placeholder", missing: ["journeyBlock"], unknown: ["nope"] } } });
     expect((await (await send(`${url}/memory.consolidate-user`, "GET")).json()).source).toBe("default");
   });
 
@@ -85,7 +85,7 @@ describe("wolfd /prompts", () => {
     await send(`${url}/orchestrator-rules`, "PUT", { text: "one" }, { "If-Match": first.etag });
     const stale = await send(`${url}/orchestrator-rules`, "PUT", { text: "two" }, { "If-Match": first.etag });
     expect(stale.status).toBe(412);
-    expect((await stale.json()).code).toBe("precondition_failed");
+    expect((await stale.json()).error.code).toBe("precondition_failed");
     expect((await (await send(`${url}/orchestrator-rules`, "GET")).json()).text).toBe("one");
   });
 
@@ -138,7 +138,7 @@ describe("wolfd /prompts", () => {
     expect((await send(`${url}/agent.worker`, "PUT", { text: good }, await etagOf(url, "agent.worker"))).status).toBe(200);
     const bad = await send(`${url}/agent.worker`, "PUT", { text: "---\nname: nope\n---\nx" }, await etagOf(url, "agent.worker"));
     expect(bad.status).toBe(400);
-    expect((await bad.json()).message).toContain('frontmatter name must be "worker"');
+    expect((await bad.json()).error.message).toContain('frontmatter name must be "worker"');
     expect(readFileSync(join(wolfHome, "agent", "agents", "worker.md"), "utf8")).toBe(good);
     expect((await send(`${url}/agent.worker`, "DELETE", undefined, await etagOf(url, "agent.worker"))).status).toBe(200);
     expect(existsSync(join(wolfHome, "agent", "agents", "worker.md"))).toBe(false);

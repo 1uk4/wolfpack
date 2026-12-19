@@ -26,6 +26,8 @@ export interface ContractOptions {
    * memory, KB, ...) and keeps the transport-level checks (unknown routes, protocol version). Default true.
    */
   wolfRuntime?: boolean;
+  /** True for servers that answer the v1 envelope only (hubd, wolfd): a flat error body fails the suite. Default false: the stub still answers flat, so the envelope or the flat body is accepted. */
+  strictV1Errors?: boolean;
   /** Servers that can raise a pending card on a thread (a test seam): returns its call id. Enables the answer/skip success checks. */
   raiseCard?: (threadId: string) => Promise<string> | string;
   /** Extra headers sent on every request (e.g. an extra client header). */
@@ -68,12 +70,17 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
     return schema.parse(body);
   }
 
+  /** The code of an error answer: the v1 envelope (hub, wolfd; strict with strictV1Errors) or, otherwise, the flat body (the stub). */
+  async function errCode(p: Promise<unknown>): Promise<string> {
+    const raw = await p;
+    if (options.strictV1Errors) return V1ErrorEnvelopeSchema.parse(raw).error.code;
+    const v1 = V1ErrorEnvelopeSchema.safeParse(raw);
+    return v1.success ? v1.data.error.code : ErrorEnvelopeSchema.parse(raw).code;
+  }
+
   async function expectError(res: Response, code: ErrorCode): Promise<void> {
     expect(res.status).toBe(ERROR_HTTP_STATUS[code]);
-    // The hub answers the v1 envelope (decision 0106); a wolf host (wolfd, the stub) still answers the flat one.
-    const raw = await res.json();
-    const v1 = V1ErrorEnvelopeSchema.safeParse(raw);
-    expect(v1.success ? v1.data.error.code : ErrorEnvelopeSchema.parse(raw).code).toBe(code);
+    expect(await errCode(res.json())).toBe(code);
   }
 
   async function readStream(path: string, headers: Record<string, string> = {}, stopAfter?: number): Promise<StreamResult> {
@@ -539,12 +546,12 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
       // A server may or may not run memory for this wolf: both outcomes are legal, nothing else is.
       const c = await post(v1Path("POST /v1/wolves/:name/memory/consolidate", { name: wolf }), {});
       if (c.status === 200 || c.status === 202) v1Schema("POST", "/v1/wolves/:name/memory/consolidate").parse(await c.json());
-      else expect(["memory_unavailable", "memory_busy"]).toContain(ErrorEnvelopeSchema.parse(await c.json()).code);
+      else expect(["memory_unavailable", "memory_busy", "busy"]).toContain(await errCode(c.json()));
       const p = await post(v1Path("POST /v1/wolves/:name/memory/promote", { name: wolf }), {});
       if (p.status === 202) expect(["started", "already_running"]).toContain(v1Schema("POST", "/v1/wolves/:name/memory/promote").parse(await p.json()).status);
       else {
         expect(p.status).toBe(409);
-        expect(["memory_unavailable", "promote_unavailable"]).toContain(ErrorEnvelopeSchema.parse(await p.json()).code);
+        expect(["memory_unavailable", "promote_unavailable"]).toContain(await errCode(p.json()));
       }
     });
 
@@ -557,24 +564,24 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
       v1Schema("GET", "/v1/wolves/:name/memory").parse(await s.json());
       const t = await call(v1Path("GET /v1/wolves/:name/memory/topics/:id", { name: wolf, id: "no-such-topic" }));
       expect(t.status).toBeGreaterThanOrEqual(400);
-      expect(["not_found", "memory_unavailable"]).toContain(ErrorEnvelopeSchema.parse(await t.json()).code);
+      expect(["not_found", "memory_unavailable"]).toContain(await errCode(t.json()));
       const o = await call(v1Path("GET /v1/wolves/:name/memory/observations", { name: wolf }));
       if (o.status === 200) {
         const pool = v1Schema("GET", "/v1/wolves/:name/memory/observations").parse(await o.json());
         expect(pool.total).toBeGreaterThanOrEqual(pool.observations.length);
       } else {
         expect(o.status).toBe(409);
-        expect(ErrorEnvelopeSchema.parse(await o.json()).code).toBe("memory_unavailable");
+        expect(await errCode(o.json())).toBe("memory_unavailable");
       }
       await expectError(await call(`${v1Path("GET /v1/wolves/:name/memory/observations", { name: wolf })}?limit=nope`), "invalid_request");
       await expectError(await call(v1Path("GET /v1/wolves/:name/work", { name: "no-such-wolf" })), "not_found");
       await expectError(await call(v1Path("GET /v1/wolves/:name/work", { name: wolf })), "invalid_request");
       const l = await call(`${v1Path("GET /v1/wolves/:name/work", { name: wolf })}?domain=wolfpack`);
       if (l.status === 200) v1Schema("GET", "/v1/wolves/:name/work").parse(await l.json());
-      else expect(ErrorEnvelopeSchema.parse(await l.json()).code).toBe("memory_unavailable");
+      else expect(await errCode(l.json())).toBe("memory_unavailable");
       const w = await call(v1Path("GET /v1/wolves/:name/work/:id/record", { name: wolf, id: "work-x-1234567" }));
       expect(w.status).toBeGreaterThanOrEqual(400);
-      expect(["not_found", "memory_unavailable"]).toContain(ErrorEnvelopeSchema.parse(await w.json()).code);
+      expect(["not_found", "memory_unavailable"]).toContain(await errCode(w.json()));
     });
 
     itW("graduation: unknown wolf is not_found, a bad id or confirm body is invalid_request, a start answers a job or a refusal, status and count answer their schemas", async () => {
@@ -599,7 +606,7 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
       ] as const;
       for (const [res, schema] of answers) {
         if (res.status === 200) schema.parse(await res.json());
-        else expect(["memory_unavailable", "not_found"]).toContain(ErrorEnvelopeSchema.parse(await res.json()).code);
+        else expect(["memory_unavailable", "not_found"]).toContain(await errCode(res.json()));
       }
     });
 
@@ -679,7 +686,7 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
         expect(v1Schema("PUT", "/v1/threads/:id/focus").parse(await ok.json()).itemId).toBe("work-contract-task1");
         const read = await expectJson(await call(v1Path("GET /v1/threads/:id/focus", { id: threadId })), v1Schema("GET", "/v1/threads/:id/focus"));
         expect(read.itemId).toBe("work-contract-task1");
-      } else expect(ErrorEnvelopeSchema.parse(await ok.json()).code).toMatch(/^(not_found|memory_unavailable|invalid_request)$/);
+      } else expect(await errCode(ok.json())).toMatch(/^(not_found|memory_unavailable|invalid_request)$/);
       const cleared = await expectJson(await call(v1Path("DELETE /v1/threads/:id/focus", { id: threadId }), { method: "DELETE" }), v1Schema("DELETE", "/v1/threads/:id/focus"));
       expect(cleared).toEqual({ workspace: null, itemId: null });
     });
@@ -702,11 +709,11 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
       if (g.status === 200) v1Schema("GET", "/v1/wolves/:name/kb/graph").parse(await g.json());
       else {
         expect(g.status).toBe(409);
-        expect(ErrorEnvelopeSchema.parse(await g.json()).code).toBe("kb_unavailable");
+        expect(await errCode(g.json())).toBe("kb_unavailable");
       }
       const e = await call(v1Path("GET /v1/wolves/:name/kb/entries/:id", { name: wolf, id: "no-such-entry" }));
       expect(e.status).toBeGreaterThanOrEqual(400);
-      expect(["not_found", "kb_unavailable"]).toContain(ErrorEnvelopeSchema.parse(await e.json()).code);
+      expect(["not_found", "kb_unavailable"]).toContain(await errCode(e.json()));
     });
 
     it("protocol version: matching or absent is accepted, mismatch is 426 version_mismatch", async () => {

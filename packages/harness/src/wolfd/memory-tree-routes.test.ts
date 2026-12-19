@@ -73,7 +73,7 @@ describe("memory tree routes", () => {
     for (const path of ["", "/den"]) {
       const res = await get(base, path);
       expect(res.status).toBe(409);
-      expect(((await res.json()) as { code: string }).code).toBe("memory_unavailable");
+      expect(((await res.json()) as { error: { code: string } }).error.code).toBe("memory_unavailable");
     }
   });
 

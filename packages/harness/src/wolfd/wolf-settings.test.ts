@@ -117,7 +117,7 @@ describe("wolfd /settings", () => {
     const v = await (await send(url, "GET")).json();
     const denied = await send(url, "PUT", { set: { "models.main.model": "claude-fable-5-1" } }, { "If-Match": v.etag });
     expect(denied.status).toBe(400);
-    expect((await denied.json()).message).toContain("claude-fable-5-1 is not allowed for this wolf (models.deny)");
+    expect((await denied.json()).error.message).toContain("claude-fable-5-1 is not allowed for this wolf (models.deny)");
     expect(readFileSync(configFile, "utf8")).toBe(original);
     const denied2 = await send(url, "PUT", { set: { "memory.model": "claude-fable-5" } }, { "If-Match": v.etag });
     expect(denied2.status).toBe(400);
@@ -162,7 +162,7 @@ describe("wolfd /settings", () => {
     const { url, configFile } = await boot();
     const res = await send(url, "PUT", { set: { "subagents.maxRunning": 4 } });
     expect(res.status).toBe(400);
-    expect((await res.json()).code).toBe("invalid_request");
+    expect((await res.json()).error.code).toBe("invalid_request");
     expect(readFileSync(configFile, "utf8")).toBe(YAML);
   });
 
@@ -207,7 +207,7 @@ describe("wolfd /settings", () => {
     const off = await boot();
     const refused = await send(`${off.url}/restart`, "POST");
     expect(refused.status).toBe(409);
-    expect((await refused.json()).code).toBe("conflict");
+    expect((await refused.json()).error.code).toBe("conflict");
     let called = 0;
     const on = await boot({ restart: () => void (called += 1), uptimeMs: () => 61_000 });
     expect(await (await send(`${on.url}/restart`, "POST")).json()).toEqual({ restarting: true });
@@ -221,7 +221,7 @@ describe("wolfd /settings", () => {
     const res = await send(`${url}/restart`, "POST");
     expect(res.status).toBe(429);
     expect(res.headers.get("retry-after")).toBe("50");
-    expect(await res.json()).toMatchObject({ code: "rate_limited", details: { retryAfterSeconds: 50 }, retryable: true });
+    expect(await res.json()).toMatchObject({ error: { code: "rate_limited", details: { retryAfterSeconds: 50 } } });
     expect((await (await send(url, "GET")).json()).restartAvailableInSeconds).toBe(50);
     await new Promise((r) => setTimeout(r, 50));
     expect(called).toBe(0);

@@ -75,10 +75,10 @@ describe("memory settings route", () => {
     expect(`"${loaded.etag}"`).toBe(etag);
     const missing = await patch(url, { observe: false }, null);
     expect(missing.status).toBe(400);
-    expect((await missing.json()).code).toBe("invalid_request");
+    expect((await missing.json()).error.code).toBe("invalid_request");
     const stale = await patch(url, { observe: false }, "\"0000000000000000\"");
     expect(stale.status).toBe(412);
-    expect((await stale.json()).code).toBe("precondition_failed");
+    expect((await stale.json()).error.code).toBe("precondition_failed");
     expect(readFileSync(configFile, "utf8")).toBe("name: w\n");
     const ok = await patch(url, { observe: false }, etag);
     expect(ok.status).toBe(200);
@@ -94,7 +94,7 @@ describe("memory settings route", () => {
     const etag = (await fetch(url)).headers.get("etag")!;
     const stale = await patch(url, {}, "\"0000000000000000\"");
     expect(stale.status).toBe(412);
-    expect((await stale.json()).code).toBe("precondition_failed");
+    expect((await stale.json()).error.code).toBe("precondition_failed");
     expect((await patch(url, {}, etag)).status).toBe(200);
     const weak = await patch(url, { observe: false }, `W/${etag}`);
     expect(weak.status).toBe(200);

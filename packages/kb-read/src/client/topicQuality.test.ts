@@ -3,8 +3,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { assessTopic, isTrivialChange, normalizeBody } from "./topicQuality.js";
-import { emitDelta, isTrivialRepromote } from "./emitDelta.js";
-import type { KbRoots } from "../shared/index.js";
+import { emitDelta, isTrivialRepromote } from "@wolfpack/kb-store/client";
+import type { KbRoots } from "@wolfpack/kb-store/shared";
 
 const workoutLog = {
   title: "Workout Log — Monday Upper Push (Oct 21, 2026)",

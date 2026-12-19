@@ -1,4 +1,2 @@
-/** @wolfpack/kb/graph — the KB graph builder and entry reader served by the librarian wolf. Read-only. */
-export * from "./types.js";
-export * from "./build.js";
-export * from "./entry.js";
+// Moved to @wolfpack/kb-read (work-wolfpack-NUfPSkG); compatibility re-export.
+export * from "@wolfpack/kb-read/graph";

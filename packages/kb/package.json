@@ -26,9 +26,10 @@
   },
   "dependencies": {
     "@wolfpack/client": "*",
-    "@wolfpack/kb-core": "*",
-    "@wolfpack/kb-store": "*",
     "@wolfpack/engine": "*",
+    "@wolfpack/kb-core": "*",
+    "@wolfpack/kb-read": "*",
+    "@wolfpack/kb-store": "*",
     "@wolfpack/protocol": "*",
     "@wolfpack/work": "*",
     "yaml": "^2.6.0",

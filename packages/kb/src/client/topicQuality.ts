@@ -1,2 +1,2 @@
-// Moved to @wolfpack/kb-core (decision 0080).
-export * from "@wolfpack/kb-core/topicQuality";
+// Moved to @wolfpack/kb-read (work-wolfpack-NUfPSkG); compatibility re-export.
+export * from "@wolfpack/kb-read/client/topicQuality";

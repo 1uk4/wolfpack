@@ -660,6 +660,9 @@ importers:
       '@wolfpack/kb-core':
         specifier: '*'
         version: link:../kb-core
+      '@wolfpack/kb-read':
+        specifier: '*'
+        version: link:../kb-read
       '@wolfpack/kb-store':
         specifier: '*'
         version: link:../kb-store
@@ -720,6 +723,15 @@ importers:
       '@wolfpack/kb-core':
         specifier: '*'
         version: link:../kb-core
+      '@wolfpack/kb-store':
+        specifier: '*'
+        version: link:../kb-store
+      '@wolfpack/protocol':
+        specifier: '*'
+        version: link:../protocol
+      yaml:
+        specifier: ^2.6.0
+        version: 2.9.1
     devDependencies:
       '@types/node':
         specifier: ^22.0.0

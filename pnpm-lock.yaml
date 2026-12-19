@@ -494,6 +494,9 @@ importers:
       '@earendil-works/pi-ai':
         specifier: ^1.1.0
         version: 1.4.0(@aws-sdk/credential-provider-node@3.972.87)(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@3.25.76))(@smithy/signature-v4@5.7.4)(supports-color@10.2.2)(undici@8.10.2)(ws@8.22.0)(zod@3.25.76)
+      '@wolfpack/client':
+        specifier: '*'
+        version: link:../client
       '@wolfpack/kb-core':
         specifier: '*'
         version: link:../kb-core
@@ -593,6 +596,9 @@ importers:
 
   packages/hubd:
     dependencies:
+      '@wolfpack/client':
+        specifier: '*'
+        version: link:../client
       '@wolfpack/engine':
         specifier: '*'
         version: link:../engine

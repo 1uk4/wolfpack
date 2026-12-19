@@ -25,7 +25,7 @@ const list = (v: unknown) => (Array.isArray(v) ? (v as string[]) : []);
 
 /** Data dir for local verbs: --data-dir, else $WOLFPACK_HUB_DATA_DIR, else <pack state dir>/hub. */
 export async function hubDataDir(flags: Flags): Promise<string> {
-  const { packStateDir } = await import("@wolfpack/protocol/runtime-home");
+  const { packStateDir } = await import("@wolfpack/client/node");
   return s(flags["data-dir"]) ?? (process.env.WOLFPACK_HUB_DATA_DIR?.trim() || path.join(packStateDir(), "hub"));
 }
 
@@ -92,7 +92,7 @@ export function realServiceBackend(): ServiceBackend {
 }
 
 export async function hubService(ctx: Ctx, action: string, flags: Flags, backend: ServiceBackend = realServiceBackend(), write: Write = stdout): Promise<number | void> {
-  const { DEFAULT_HUBD_PORT } = await import("@wolfpack/protocol/runtime-home");
+  const { DEFAULT_HUBD_PORT } = await import("@wolfpack/client/node");
   const done = (data: Record<string, unknown>, human: string) => emit(ctx, write, { data, human });
   switch (action) {
     case "install": {

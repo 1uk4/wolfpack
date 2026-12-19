@@ -1,9 +1,9 @@
 /**
  * Drift guard (work-wolfpack-FAfg6yM, decision 0034): hubd verifies with the shared verifier
- * (`@wolfpack/protocol/signed-token`) and must accept one literal vector, the same as machines. The same token and key are asserted in packages/protocol and workerd.
+ * (`@wolfpack/client/node`) and must accept one literal vector, the same as machines. The same token and key are asserted in packages/protocol and workerd.
  */
 import { describe, expect, it } from "vitest";
-import { verifySignedToken } from "@wolfpack/protocol/signed-token";
+import { verifySignedToken } from "@wolfpack/client/node";
 
 const verifyToken = (k: { kid: string; publicKeyPem: string; iss: string }, token: string, now: number) => verifySignedToken({ iss: k.iss, kid: k.kid, publicKey: k.publicKeyPem }, token, now);
 

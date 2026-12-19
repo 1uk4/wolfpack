@@ -21,6 +21,7 @@
     "@wolfpack/engine": "*",
     "@wolfpack/kb": "*",
     "@wolfpack/memory": "*",
+    "@wolfpack/client": "*",
     "@wolfpack/protocol": "*",
     "@wolfpack/usage": "*",
     "@wolfpack/work": "*",

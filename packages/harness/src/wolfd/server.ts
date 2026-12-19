@@ -86,7 +86,7 @@ import { DEFAULT_CONSOLIDATION, type ModelTable } from "@wolfpack/engine";
 import { WorkspaceCleanupPlanBodySchema, WorkspaceCleanupApplyBodySchema, WorkspaceRebuildPlanBodySchema, WorkspaceRebuildBodySchema, PutWolfSettingsBodySchema, RevealBodySchema, PRESENCE_MAX_THREADS, type CardAnswers, type PresenceFocus, type PresenceThread, type SubmitAck } from "@wolfpack/protocol";
 import { dropHiddenAnswers, validateAnswers } from "./cards.js";
 import { postStartRejectionCount } from "../crash-guard.js";
-import { baseHealth, createLagMonitor, stampedVersion, type LagMonitor } from "@wolfpack/protocol/health-lag";
+import { baseHealth, createLagMonitor, stampedVersion, type LagMonitor } from "@wolfpack/client/node";
 import { HttpError } from "./http-error.js";
 import { PROMPTS, PROMPT_MAX_BYTES, PromptWriteError, hasOriginalIdentity, overridePath, promptDef, promptEtag, resetPromptOverride, resolvePrompt, writePromptOverride } from "@wolfpack/agents";
 import type { PromptBlock } from "./context.js";

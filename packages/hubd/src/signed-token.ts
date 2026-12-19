@@ -2,7 +2,7 @@
  * Hub-signed device tokens (F4-7, work-wolfpack-ZDgJeBQ). Ed25519 via node:crypto, no dependencies.
  *
  * Format: `wpt1.<base64url(JSON claims)>.<base64url(signature)>`; the signature covers the ASCII string `wpt1.<payload>`.
- * Signing only: verification is the shared `verifySignedToken` (`@wolfpack/protocol/signed-token`, decision 0034), hub and machines alike.
+ * Signing only: verification is the shared `verifySignedToken` (`@wolfpack/client/node`, decision 0034), hub and machines alike.
  * A verifier needs only the hub's PUBLIC key (cached on the machine) and its pack id (`iss`, enforced), so it can check a token while the hub is down.
  * Revocation lags until `exp` offline (docs/design/restructure/13-console.md); the hub itself also checks a revocation list.
  * The `wpt1.` prefix tells a signed token from an opaque one: opaque tokens are 43 base64url chars with no dots, so they never collide.

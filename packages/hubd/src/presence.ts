@@ -8,7 +8,7 @@ import {
   type PresenceResponse,
   type PresenceWolfReport,
 } from "@wolfpack/protocol";
-import { normaliseMachine } from "@wolfpack/protocol/health-lag";
+import { normaliseMachine } from "@wolfpack/client/node";
 import type { Liveness } from "./live-state.js";
 
 /**

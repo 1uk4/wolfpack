@@ -2,8 +2,8 @@
 // The Pack Keys section (work-wolfpack-6HekjhV, PK-07): a grid of providers by machine, an add-a-provider picker and an editor that seals the pasted key in the
 // browser to each machine's public key. The console never sees a key; only `checkKeyShape` runs here, the provider check runs on the machine.
 import { useEffect, useState, type ReactNode } from "react";
-import { checkKeyShape } from "@wolfpack/protocol/providers";
-import { seal, supportsX25519 } from "@wolfpack/protocol/seal";
+import { checkKeyShape } from "@wolfpack/client/runtime";
+import { seal, supportsX25519 } from "@wolfpack/client/runtime";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { loadOf } from "../../../shared/query/hooks";
 import { QueryView } from "../../../shared/query/query-view";

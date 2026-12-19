@@ -9,7 +9,7 @@
 // Must stay the first import: copies the pre-rename localStorage keys before any read.
 import type { ConsolidateResponse, MemoryEventFrame, MemoryNodeObservations, MemoryPoolStatus, MemoryStatus, MemoryTree, WorkRecordResponse } from "./kb.ts";
 import { isDeliverableKind } from "../work/roles.ts";
-import { providersByCapability } from "@wolfpack/protocol/providers";
+import { providersByCapability } from "@wolfpack/client/runtime";
 import { cellOf, type KeyMachine } from "../pack/keys-model.ts";
 
 /** One task under a feature in the memory tree. */

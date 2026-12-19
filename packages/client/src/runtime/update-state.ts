@@ -4,12 +4,8 @@
  * Pure: no I/O, the clock comes in through `ctx.now`. User-facing labels for the states are not here.
  */
 
-export const UPDATE_TARGETS = ["app", "pack"] as const;
-export type UpdateTarget = (typeof UPDATE_TARGETS)[number];
-export const UPDATE_STAGES = ["idle", "checking", "available", "downloading", "ready", "installing", "updated", "failed", "manual", "paused", "stale"] as const;
-export type UpdateStage = (typeof UPDATE_STAGES)[number];
-export const UPDATE_CHANNELS = ["stable", "main"] as const;
-export const UPDATE_AUTO = ["on", "off", "stale"] as const;
+import { UPDATE_AUTO, UPDATE_CHANNELS, UPDATE_STAGES, type UpdateStage, type UpdateTarget } from "@wolfpack/protocol";
+export { UPDATE_TARGETS, UPDATE_STAGES, UPDATE_CHANNELS, UPDATE_AUTO, type UpdateStage, type UpdateTarget } from "@wolfpack/protocol";
 
 export interface UpdateError {
 	code: string;

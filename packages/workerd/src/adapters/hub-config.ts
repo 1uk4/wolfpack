@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "n
 import { hostname } from "node:os";
 import { dirname, join } from "node:path";
 import { PairResponseSchema } from "@wolfpack/protocol";
-import { workerdConfigDir as resolveWorkerdConfigDir } from "@wolfpack/protocol/runtime-home";
+import { workerdConfigDir as resolveWorkerdConfigDir } from "@wolfpack/client/node";
 
 export interface HubConfig {
   hubUrl: string;

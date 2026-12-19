@@ -10,7 +10,7 @@ import { sha256 } from "./ports/archive.js";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { packStateDir, wolvesRoot } from "@wolfpack/protocol/runtime-home";
+import { packStateDir, wolvesRoot } from "@wolfpack/client/node";
 import { dirname, join, resolve, sep } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { hubRoots } from "./layout.js";

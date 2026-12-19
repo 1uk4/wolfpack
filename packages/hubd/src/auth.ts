@@ -15,7 +15,7 @@ import { HubError } from "./errors.js";
 import { tokensFile } from "./layout.js";
 import { loadOrCreateSigningKey, publicHalf, readSigningKey } from "./signing-key.js";
 import { SIGNED_TOKEN_TTL_MS, looksSigned, scopeOfKind, signToken } from "./signed-token.js";
-import { verifySignedToken } from "@wolfpack/protocol/signed-token";
+import { verifySignedToken } from "@wolfpack/client/node";
 
 /** Who a request is (always a verified device token). */
 export interface AuthIdentity {

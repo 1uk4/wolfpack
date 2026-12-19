@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { UPDATE_STAGES } from "../../update-state.js";
+import { UPDATE_STAGES } from "../pack/update-enums.js";
 
 /**
  * What the hub says about updates (decision 0071). `GET /v1/updates`: one row for the hub and one per machine, each with what it runs, the newer

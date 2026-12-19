@@ -6,7 +6,7 @@
  */
 import { chmodSync, chownSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
 import { dirname } from "node:path";
-import { checkKeyShape, normalizeKey } from "@wolfpack/protocol";
+import { checkKeyShape, normalizeKey } from "@wolfpack/client/runtime";
 import { SLOT_ENV } from "./key-store.js";
 
 export interface MigrateOptions {

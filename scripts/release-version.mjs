@@ -15,7 +15,7 @@
  * That prompt is correct (the Mac really is behind stable); merging stable back and re-running runtime:update clears it.
  *
  * Build time only: bundle builds and `pnpm runtime:update` write the result to a VERSION file the service reads at startup
- * (@wolfpack/protocol/health-lag `stampedVersion`). Nothing here runs inside a service.
+ * (@wolfpack/client/node `stampedVersion`). Nothing here runs inside a service.
  *
  *   node scripts/release-version.mjs <component>                  print the version (exit 1 when never tagged)
  *   node scripts/release-version.mjs <component> --release X.Y.Z  the VERSION of a release build of X.Y.Z (see above)

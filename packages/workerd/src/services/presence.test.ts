@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { InventoryEntrySchema, LinkReportSchema, type InventoryEntry } from "@wolfpack/protocol";
-import type { UpdateState } from "@wolfpack/protocol/update-state";
+import type { UpdateState } from "@wolfpack/client/runtime";
 import { afterEach, describe, expect, it } from "vitest";
 import { createPresenceReporter } from "./presence.js";
 

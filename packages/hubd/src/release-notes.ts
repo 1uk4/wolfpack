@@ -1,7 +1,7 @@
 // Release notes for GET /v1/updates/notes. The hub asks GitHub for a release body, with a timeout and an in-memory cache, and never blocks:
 // the call is async, one request per tag at a time, and every failure is a plain `null` (the route then answers "unavailable", never an error).
 // Notes of a release do not change, so a hit lives a day; a miss is remembered for ten minutes; a rate-limit answer pauses all calls for fifteen.
-import { RELEASE_REPO } from "@wolfpack/protocol";
+import { RELEASE_REPO } from "@wolfpack/client/runtime";
 
 export interface ReleaseNotes { body: string; url: string }
 

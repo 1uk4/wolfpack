@@ -1,5 +1,5 @@
 // Types and pure state of the Memory system: what the pool bar and the Den row read from a wolf's status and tree.
-import { providersByCapability } from "@wolfpack/protocol/providers";
+import { providersByCapability } from "@wolfpack/client/runtime";
 import { poolSummary } from "../../../shared/memory-models";
 import type { MemoryPoolStatus, MemoryTree } from "../../../shared/memory-models";
 

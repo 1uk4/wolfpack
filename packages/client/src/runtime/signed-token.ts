@@ -1,11 +1,11 @@
 /**
  * Verifier for hub-signed tokens (`wpt1.<b64url claims>.<b64url Ed25519 signature over "wpt1.<payload>">`), shared by machines
- * (work-wolfpack-FAfg6yM). Subpath export `@wolfpack/protocol/signed-token` so node:crypto stays out of the main entry (browser bundles).
+ * (work-wolfpack-FAfg6yM). Subpath export `@wolfpack/client/node` so node:crypto stays out of the main entry (browser bundles).
  * Pure given the key: no hub, no network, no files. hubd keeps its own copy until F18 (decision 0034).
  * `exp` is strict here (now >= exp is expired); hubd allows 60 s of skew on `exp`. `iat` allows 60 s of skew.
  */
 import { createHash, createPublicKey, verify, type KeyObject } from "node:crypto";
-import { TokenClaimsSchema, type TokenClaims } from "./v1/token-claims.js";
+import { TokenClaimsSchema, type TokenClaims } from "@wolfpack/protocol";
 
 export interface SigningKeyInfo {
   /** The pack id: the `iss` every accepted token must carry. */

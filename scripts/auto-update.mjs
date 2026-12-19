@@ -55,7 +55,7 @@ export const MAIN_MANIFEST_URL = `https://github.com/${REPO}/releases/download/m
  * Status readers call the updater stale when `lastCheck` is older than this: two timer intervals. Both timers run every 30 min
  * (wolfpack-auto-update.timer OnUnitActiveSec=30min plus up to 5 min RandomizedDelaySec; the Mac plist StartInterval 1800), so
  * 2 x 35 min. A run that finds the lock held writes nothing, so a stuck `<lock>.takeover` shows up here.
- * @wolfpack/protocol keeps its own copy (packages/protocol/src/update-state.ts STALE_AFTER_MS): this file is copied to hosts on its own.
+ * @wolfpack/client keeps its own copy (packages/client/src/runtime/update-state.ts STALE_AFTER_MS): this file is copied to hosts on its own.
  */
 export const STALE_AFTER_MS = 2 * 35 * 60_000;
 

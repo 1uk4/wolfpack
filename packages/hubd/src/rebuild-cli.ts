@@ -1,7 +1,7 @@
 /** `hubd rebuild preview|apply|restore|list`: calls the running hub's operator-only rebuild routes on localhost. Mints a short-lived console token in the data dir (the way `hubd pair` does) and revokes it afterwards. */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { hubdPort } from "@wolfpack/protocol/runtime-home";
+import { hubdPort } from "@wolfpack/client/node";
 import { createTokenStore } from "./auth.js";
 
 export interface RebuildCliArgs {

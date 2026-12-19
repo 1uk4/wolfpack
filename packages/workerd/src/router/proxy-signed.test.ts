@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { verifySignedToken } from "@wolfpack/protocol/signed-token";
+import { verifySignedToken } from "@wolfpack/client/node";
 import { DIRECT_TOKEN_HEADER, ensureDirectToken } from "./direct-token.js";
 import { WorkerdServer } from "./proxy.js";
 import { staticRegistry } from "../adapters/registry.js";

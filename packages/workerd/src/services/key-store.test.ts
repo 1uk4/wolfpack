@@ -2,7 +2,7 @@ import { chmodSync, chownSync, existsSync, mkdirSync, mkdtempSync, readdirSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { seal, type CheckResult } from "@wolfpack/protocol";
+import { seal, type CheckResult } from "@wolfpack/client/runtime";
 import { createKeyStore, readKeyFileEnv, readKeyPresence } from "./key-store.js";
 import { loadOrCreateMachineKey, type MachineKey } from "../adapters/machine-key.js";
 

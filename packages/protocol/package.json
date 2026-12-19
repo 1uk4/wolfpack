@@ -9,16 +9,9 @@
     ".": "./dist/index.js",
     "./graph": "./dist/graph/index.js",
     "./attachments": "./dist/schema/thread/attachments.js",
-    "./signed-token": "./dist/signed-token.js",
     "./ledger-time": "./dist/schema/activity/ledger-time.js",
     "./objects": "./dist/schema/objects/object-views.js",
-    "./testing": "./dist/testing/index.js",
-    "./health-lag": "./dist/health-lag.js",
-    "./update-state": "./dist/update-state.js",
-    "./updates": "./dist/updates.js",
-    "./runtime-home": "./dist/runtime-home.js",
-    "./seal": "./dist/seal.js",
-    "./providers": "./dist/providers.js"
+    "./testing": "./dist/testing/index.js"
   },
   "scripts": {
     "build": "tsc --build",

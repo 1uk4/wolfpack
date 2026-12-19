@@ -19,7 +19,7 @@
  */
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { packStateDir } from "@wolfpack/protocol/runtime-home";
+import { packStateDir } from "@wolfpack/client/node";
 import { dirname, join, resolve } from "node:path";
 import { discoverAgents, formatRosterLines, orchestratorRules } from "@wolfpack/agents";
 import type { PromptSection } from "@wolfpack/engine";

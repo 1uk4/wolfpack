@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { seal, unseal } from "@wolfpack/protocol";
+import { seal, unseal } from "@wolfpack/client/runtime";
 import { loadOrCreateMachineKey } from "./machine-key.js";
 
 const dirs: string[] = [];

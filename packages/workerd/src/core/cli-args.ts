@@ -1,6 +1,6 @@
 /** Argument parsing and validation for the `workerd` serve command (pure: no process.exit, testable). */
 import { parseArgs } from "node:util";
-import { workerdPort } from "@wolfpack/protocol/runtime-home";
+import { workerdPort } from "@wolfpack/client/node";
 import { envLinkOnly, isLoopbackHost, type RunWorkerdOptions } from "./run.js";
 
 export type CliParse = { help: true } | { error: string } | { opts: RunWorkerdOptions };

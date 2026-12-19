@@ -9,7 +9,7 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { registerAdapter, type AdapterFactory } from "@wolfpack/engine";
-import { packStateDir } from "@wolfpack/protocol/runtime-home";
+import { packStateDir } from "@wolfpack/client/node";
 import { hasProviderFactory, LOOKUP_MODELS, registerProviderFactory } from "./providers/index.js";
 import type { ProviderContext, ProviderFactory } from "./providers/types.js";
 

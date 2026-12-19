@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createRequire } from "node:module";
-import { plainError } from "../../../packages/protocol/src/update-state.js";
+import { plainError } from "../../../packages/client/src/runtime/update-state.js";
 
 const require = createRequire(import.meta.url);
 const { updateCheckMessage } = require("./update-message.cjs") as { updateCheckMessage: (err: unknown, version: string) => string };

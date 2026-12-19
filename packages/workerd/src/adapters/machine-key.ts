@@ -7,7 +7,7 @@
 import { chmodSync, existsSync, linkSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createPrivateKey, createPublicKey } from "node:crypto";
 import { join } from "node:path";
-import { b64uEncode, generateMachineKeyPair } from "@wolfpack/protocol";
+import { b64uEncode, generateMachineKeyPair } from "@wolfpack/client/runtime";
 
 export interface MachineKey {
   /** Raw X25519 public key, base64url. */

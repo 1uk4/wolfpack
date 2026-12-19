@@ -6,8 +6,8 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
-import type { HostStatusFile } from "@wolfpack/protocol/update-state";
-import { mapHostStatus, worstHostUpdateState, type UpdateState } from "@wolfpack/protocol/update-state";
+import type { HostStatusFile } from "@wolfpack/client/runtime";
+import { mapHostStatus, worstHostUpdateState, type UpdateState } from "@wolfpack/client/runtime";
 
 export const DEFAULT_AUTO_UPDATE_STATUS = "/var/lib/wolfpack-auto-update/status.json";
 

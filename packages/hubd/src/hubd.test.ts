@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { probeHealth } from "@wolfpack/protocol";
+import { probeHealth } from "@wolfpack/client/runtime";
 import { healthShapeProblems } from "@wolfpack/protocol/testing";
 import { assertedActor, createHubServer, HubError, readActor, writeActor, type HubServer } from "./server.js";
 import { FIXTURE_DOMAIN, seedFixture } from "./testing/fixture.js";

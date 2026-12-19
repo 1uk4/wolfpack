@@ -47,7 +47,7 @@ import { join, resolve, dirname } from "node:path";
 import { rmSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { loadModelTable, type Engine } from "@wolfpack/engine";
 import { parseLedgerTime } from "@wolfpack/protocol/ledger-time";
-import { wolvesRoot } from "@wolfpack/protocol/runtime-home";
+import { wolvesRoot } from "@wolfpack/client/node";
 import type { KbRoots } from "./shared/index.js";
 import {
   vectorsDir,

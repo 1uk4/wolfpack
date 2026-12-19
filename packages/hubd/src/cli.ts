@@ -8,7 +8,7 @@ import { formatWorkCompact, workCompact } from "./work-compact.js";
 import { formatKbRetireReport, kbRetire, KbRetirePartialError } from "./kb-retire.js";
 import { exportHub, importHub } from "./export.js";
 import { normalizeConsoleUrl } from "./pair-page.js";
-import { hubdPort } from "@wolfpack/protocol/runtime-home";
+import { hubdPort } from "@wolfpack/client/node";
 import { createHubServer } from "./server.js";
 import { parseRebuildArgs, runRebuildCli, type RebuildCliArgs } from "./rebuild-cli.js";
 import { DEFAULT_CURATOR_POLL_MS, type CuratorOptions } from "./curator.js";

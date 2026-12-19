@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { sandboxPaths, takeSnapshot } from "@wolfpack/engine";
+import { acquireWorkWriterLock, sandboxPaths, takeSnapshot } from "@wolfpack/engine";
 import { runWorkerd, type RunningWorkerd } from "./run.js";
 import { FAKE_COMMAND } from "../testing/helpers.js";
 
@@ -34,9 +34,12 @@ describe("runWorkerd shared sandbox", () => {
     const f = fixture();
     const started: string[] = [];
     const lines: string[] = [];
+    // Stands in for the hubd work-server child, which takes the writer lock itself and publishes the run file.
     const startWorkServer = async () => {
+      const lock = acquireWorkWriterLock(f.sandbox);
       started.push("x");
-      return { url: "http://127.0.0.1:45001", token: "t", close: async () => {} };
+      lock.publish({ url: "http://127.0.0.1:45001", token: "t" });
+      return { url: "http://127.0.0.1:45001", token: "t", close: async () => lock.release() };
     };
     const w: RunningWorkerd = await runWorkerd({ wolvesDir: f.wolves, port: 0, command: FAKE_COMMAND, hub: false, startWorkServer, log: (l) => lines.push(l) });
     cleanup.push(() => w.close());

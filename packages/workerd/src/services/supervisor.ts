@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { appendFileSync, mkdirSync, existsSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -79,7 +80,13 @@ const ADOPT_POLL_MS = 1000;
 
 /** The wolfd entry point of the installed @wolfpack/harness, run with the current node (no PATH lookup). */
 export function defaultWolfdCommand(): string[] {
-  const pkg = createRequire(import.meta.url).resolve("@wolfpack/harness/package.json");
+  let pkg: string;
+  try {
+    pkg = createRequire(import.meta.url).resolve("@wolfpack/harness/package.json");
+  } catch {
+    // workerd no longer depends on harness: fall back to the sibling package in the repo.
+    pkg = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "harness", "package.json");
+  }
   return [process.execPath, join(dirname(pkg), "dist", "bin", "wolfd.js")];
 }
 

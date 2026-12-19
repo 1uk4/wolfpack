@@ -97,7 +97,7 @@ export interface StartWolfOptions {
    * read them at construction see the sandbox, not the live roots.
    */
   extraExtensions?: readonly Extension[] | ((rt: ExtensionRuntime) => readonly Extension[]);
-  /** @internal injected: how the sandbox's local Work server is started (required when wolf.yaml has a sandbox; entry points pass startSandboxHub from @wolfpack/harness/sandbox-hub). */
+  /** @internal injected: how the sandbox's local Work server is started (default: hubd work-server child). */
   startWorkServer?: StartWorkServer;
   /** @internal test seam: replaces the librarian sweep's tick (see SweepWorkerConfig.sweepTick). */
   sweepTick?: SweepWorkerConfig["sweepTick"];
@@ -155,8 +155,7 @@ export async function startWolf(opts: StartWolfOptions): Promise<RunningWolf> {
   let sandbox: RunningSandbox | undefined;
   let config = loaded.config;
   if (config.sandbox) {
-    if (!opts.startWorkServer) throw new Error("wolf.yaml has a sandbox but no startWorkServer was injected (wolfd does not start hubd itself)");
-    sandbox = await startSandbox(config.sandbox.root, { startWorkServer: opts.startWorkServer, librarian: config.memory.librarian, wolf: config.identity.name });
+    sandbox = await startSandbox(config.sandbox.root, { ...(opts.startWorkServer ? { startWorkServer: opts.startWorkServer } : {}), librarian: config.memory.librarian, wolf: config.identity.name });
     config = { ...config, den: sandbox.resolved.den };
     log(`sandbox: den=${config.den} KB_OPS=${sandbox.resolved.kbOps} WORK_ENDPOINT=${sandbox.resolved.workEndpoint}`);
   }

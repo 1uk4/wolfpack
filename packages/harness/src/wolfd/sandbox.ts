@@ -2,11 +2,10 @@
  * Sandbox start path: validate the dev root, resolve the redirected roots, get the snapshot ledger served by the ONE
  * local Work server (own it, or attach to the owner's), and prove (fail closed) that nothing outward still points at
  * a live location. A shared sandbox (several wolves, one root) has exactly one work-ledger writer, enforced on disk
- * by the writer lock (see engine/sandbox/work-writer.ts); workerd normally owns it so it outlives the wolves.
+ * by the writer lock the work-server child takes (see engine/sandbox/work-writer.ts); workerd normally owns it so it outlives the wolves.
  */
 import { join } from "node:path";
 import {
-  acquireWorkWriterLock,
   assertLibrarianSandboxed,
   assertSandboxed,
   assertSandboxedPaths,
@@ -16,19 +15,15 @@ import {
   resolveSandbox,
   sandboxEnv,
   type ResolvedSandbox,
-  type WriterLock,
+  type LocalWorkServerHandle,
 } from "@wolfpack/engine";
+import { startHubdWorkServer } from "./work-server.js";
 import { kbLockFile } from "@wolfpack/kb-curate/librarian";
 import { ledgerFile, vectorsDir, workLedgerFile, type KbRoots } from "@wolfpack/kb-store/shared";
 
-export interface LocalWorkServerHandle {
-  url: string;
-  /** The Bearer token the sandbox's wolves send (WORK_TOKEN). */
-  token: string;
-  close(): Promise<void>;
-}
-/** Starts the sandbox's work server on `ledgerDir` with the writer lock the sandbox already holds. */
-export type StartWorkServer = (opts: { ledgerDir: string; writerLock: WriterLock }) => Promise<LocalWorkServerHandle>;
+export type { LocalWorkServerHandle } from "@wolfpack/engine";
+/** Starts the sandbox's work server on `ledgerDir`; the server (hubd's work-server child) takes the writer lock itself. */
+export type StartWorkServer = (opts: { ledgerDir: string }) => Promise<LocalWorkServerHandle>;
 
 export interface RunningSandbox {
   resolved: ResolvedSandbox;
@@ -81,67 +76,23 @@ async function pingWorkServer(url: string): Promise<boolean> {
 }
 
 /**
- * The work server for `root`: attach to the live owner's (run file + /ping), else take the writer lock and start it.
- * A live writer that cannot be attached to fails loudly (the lock refuses a second one); it never starts a second.
+ * The work server for `root`: attach to the live owner's (run file + /healthz), else start one. A live writer that cannot be
+ * attached to fails loudly (the child's writer lock refuses a second one); it never starts a second.
  */
 async function acquireWorkServer(
   root: string,
   startWorkServer: StartWorkServer,
   ledgerDir: string,
-): Promise<{ url: string; token: string; owned: boolean; close(): Promise<void> }> {
+): Promise<{ url: string; token: string; close(): Promise<void> }> {
   const run = readWorkServerRunFile(root);
-  if (run && (await pingWorkServer(run.url))) return { url: run.url, token: run.token, owned: false, close: async () => {} };
-  const lock = acquireWorkWriterLock(root); // throws SandboxError if a live process still holds the ledger
-  let server: LocalWorkServerHandle | undefined;
-  try {
-    server = await startWorkServer({ ledgerDir, writerLock: lock });
-    lock.publish({ url: server.url, token: server.token });
-    const started = server;
-    return {
-      url: started.url,
-      token: started.token,
-      owned: true,
-      close: async () => {
-        try {
-          await started.close();
-        } finally {
-          lock.release();
-        }
-      },
-    };
-  } catch (e) {
-    // Never leave a listening server behind a released lock (a second writer could then start): close it FIRST.
-    try {
-      await server?.close();
-    } catch { /* closing best effort; the lock is released either way */ }
-    lock.release();
-    throw e;
-  }
-}
-
-export interface SharedWorkServer {
-  url: string;
-  close(): Promise<void>;
-}
-
-/**
- * Start (own) the single work server of a shared sandbox without any wolf: what workerd does once per dev root before it
- * spawns the wolves. Throws if the root is not a snapshot or a live writer already exists.
- */
-export async function startSharedWorkServer(root: string, opts: { startWorkServer?: StartWorkServer } = {}): Promise<SharedWorkServer> {
-  requireSnapshotRoot(root);
-  const pre = resolveSandbox(root);
-  assertSandboxedPaths(root, pre);
-  // Signature kept for workerd until lane 6 moves it off this function (then it goes); the hubd default is loaded lazily.
-  const start = opts.startWorkServer ?? (await import("../sandbox-hub.js")).startSandboxHub;
-  const s = await acquireWorkServer(root, start, pre.workLedgerDir);
-  if (!s.owned) throw new SandboxError(`the work ledger in ${root} already has a running work server (${s.url}); not starting a second`);
-  return { url: s.url, close: s.close };
+  if (run && (await pingWorkServer(run.url))) return { url: run.url, token: run.token, close: async () => {} };
+  const server = await startWorkServer({ ledgerDir });
+  return { url: server.url, token: server.token, close: () => server.close() };
 }
 
 export async function startSandbox(
   root: string,
-  opts: { startWorkServer: StartWorkServer; librarian?: boolean; wolf?: string },
+  opts: { startWorkServer?: StartWorkServer; librarian?: boolean; wolf?: string },
 ): Promise<RunningSandbox> {
   if (active) throw new SandboxError(`a sandbox (${active}) is already running in this process; one sandboxed wolf per process`);
   requireSnapshotRoot(root);
@@ -152,7 +103,7 @@ export async function startSandbox(
   active = root;
   let server: Awaited<ReturnType<typeof acquireWorkServer>>;
   try {
-    server = await acquireWorkServer(root, opts.startWorkServer, pre.workLedgerDir);
+    server = await acquireWorkServer(root, opts.startWorkServer ?? startHubdWorkServer, pre.workLedgerDir);
   } catch (e) {
     active = undefined;
     throw e;

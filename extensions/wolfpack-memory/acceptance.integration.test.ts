@@ -34,8 +34,8 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Engine } from "@wolfpack/engine";
-import { acquireWorkWriterLock, takeSnapshot } from "@wolfpack/engine";
-import { startSandboxHub } from "../../packages/harness/src/sandbox-hub.js";
+import { takeSnapshot } from "@wolfpack/engine";
+import { startHubdWorkServer } from "../../packages/harness/src/wolfd/work-server.js";
 import { ConsolidateResponseSchema, V1ErrorEnvelopeSchema, MemoryEventSchema, PROTOCOL_VERSION, type MemoryEvent } from "@wolfpack/protocol";
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import { ENGINE_CONTEXT as ctx } from "@wolfpack/engine/turn";
@@ -120,14 +120,12 @@ interface Live {
 async function buildLive(): Promise<Live> {
   const root = tmp("live");
   const work = join(root, "work");
-  const lock = acquireWorkWriterLock(work);
-  const srv = await startSandboxHub({ ledgerDir: work, writerLock: lock }); // a hub stands in for the live one
+  const srv = await startHubdWorkServer({ ledgerDir: work }); // the hubd work-server child stands in for the live one
   const http = async (body: unknown) =>
     (await (await fetch(`${srv.url}/v1/work`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${srv.token}` }, body: JSON.stringify(body) })).json()) as { id: string };
   const feature = await http({ kind: "feature", domain: "wolfpack", title: "acceptance feature", assignee: "owner" });
   const task = await http({ kind: "task", domain: "wolfpack", title: "acceptance task", assignee: "howler", successCriteria: "ok", partOf: feature.id });
   await srv.close();
-  lock.release();
   mkdirSync(join(root, "ops", "inbox", "howler"), { recursive: true });
   writeFileSync(join(root, "ops", "inbox", "howler", "old.md"), "an existing live contribution\n");
   mkdirSync(join(root, "den", "kb"), { recursive: true });

@@ -9,8 +9,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Engine } from "@wolfpack/engine";
-import { acquireWorkWriterLock, takeSnapshot } from "@wolfpack/engine";
-import { startSandboxHub } from "../../packages/harness/src/sandbox-hub.js";
+import { takeSnapshot } from "@wolfpack/engine";
+import { startHubdWorkServer } from "../../packages/harness/src/wolfd/work-server.js";
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import { fauxAssistantMessage } from "../../packages/harness/src/wolfd/testing/scripted-model.js";
 import { getSweepManager } from "@wolfpack/kb-curate/sweep-runner/sweep-worker";
@@ -50,8 +50,7 @@ function stubEngine(): { engine: Engine; calls: string[] } {
 async function liveFixture(): Promise<{ root: string; source: Parameters<typeof takeSnapshot>[0]["source"] }> {
   const root = tmp("live");
   const work = join(root, "work");
-  const lock = acquireWorkWriterLock(work);
-  const srv = await startSandboxHub({ ledgerDir: work, writerLock: lock }); // a hub stands in for the live one
+  const srv = await startHubdWorkServer({ ledgerDir: work }); // the hubd work-server child stands in for the live one
   const res = await fetch(`${srv.url}/v1/work`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${srv.token}` },
@@ -59,7 +58,6 @@ async function liveFixture(): Promise<{ root: string; source: Parameters<typeof 
   });
   expect(res.status).toBe(201);
   await srv.close();
-  lock.release();
   mkdirSync(join(root, "ops/inbox/testwolf"), { recursive: true });
   writeFileSync(join(root, "ops/inbox/testwolf/c1.md"), "contribution\n");
   mkdirSync(join(root, "ops/receipts/testwolf"), { recursive: true });

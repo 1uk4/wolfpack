@@ -21,6 +21,14 @@ import type { createApprovalStore } from "../work-approvals.js";
 import type { createWorkObservationStore } from "../work-observations.js";
 import type { createGraduationJobs } from "../graduation-job.js";
 import type { createRegistry } from "../registry.js";
+import type { createKbSettingsStore } from "../kb-settings.js";
+import type { HubOptions } from "../server.js";
+import type { createKbManage } from "../kb-manage.js";
+import type { Curator } from "../curator.js";
+import type { createEmbeddingCache } from "../crawl-endpoints.js";
+import type { createKbWriter } from "../kb-commits.js";
+import type { createKbRevisions } from "../kb-revisions.js";
+import type { KbUsage } from "../kb-usage.js";
 
 /**
  * What a route handler can reach. It starts minimal and grows as handlers move out of `createHubServer`'s closure.
@@ -83,4 +91,13 @@ export interface HubCtx {
   readonly announceGraduated: (itemId: string, contributionIds: string[], domain: string | undefined) => void;
   readonly announceRequestDecided: (done: any) => Promise<void>;
   readonly decideRequestOnce: (rid: string, action: "approve" | "reject", by: { actor: string; device: string }, reason?: string) => any;
+  readonly kbSettings: ReturnType<typeof createKbSettingsStore>;
+  readonly opts: HubOptions;
+  readonly kbManage: ReturnType<typeof createKbManage> | undefined;
+  readonly curator: Curator | undefined;
+  readonly inboxRoot: string;
+  readonly kbMatchCache: ReturnType<typeof createEmbeddingCache>;
+  readonly kbWriter: ReturnType<typeof createKbWriter> | undefined;
+  readonly revisions: ReturnType<typeof createKbRevisions>;
+  readonly kbUsageRef: KbUsage | undefined;
 }

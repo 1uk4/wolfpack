@@ -14,26 +14,7 @@ import { join } from "node:path";
 import { normalizeConsoleUrl } from "./pair-page.js";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import {
-  KbCommitRequestSchema,
-  KbCommitListQuerySchema,
-  KbSectionRemoveRequestSchema,
-  RebuildApplyRequestSchema,
-  RebuildPreviewRequestSchema,
-  RebuildRestoreRequestSchema,
-  KbManifestDiffRequestSchema,
-  ContributionCheckBodySchema,
-  ContributionReceiptsQuerySchema,
-  KbMatchBodySchema,
-  KbSearchBodySchema,
-  KB_COMMIT_BODY_LIMIT,
-  type KbCommitRequest,
-  type KbCommitResponse,
-  PROTOCOL_VERSION,
-  PROTOCOL_VERSION_HEADER,
-  type Actor,
-  type EventActor,
-} from "@wolfpack/protocol";
+import { RebuildApplyRequestSchema, RebuildPreviewRequestSchema, RebuildRestoreRequestSchema, ContributionCheckBodySchema, ContributionReceiptsQuerySchema, type KbCommitRequest, type KbCommitResponse, PROTOCOL_VERSION, PROTOCOL_VERSION_HEADER, type Actor, type EventActor } from "@wolfpack/protocol";
 import { type KbRoots } from "@wolfpack/kb/shared";
 import { acquireWorkWriterLock, type WriterLock } from "@wolfpack/engine";
 import { HubError, v1Error } from "./errors.js";
@@ -46,7 +27,7 @@ import { createHubWorkspacesRoutes } from "./server/routes/workspaces.js";
 import { createHubPackRoutes } from "./server/routes/pack.js";
 import { createGates } from "./server/gates.js";
 import { LEGACY_REFUSED, TOKEN_ACTOR, TOKEN_INFO, assertedActor, readActor, writeActor } from "./server/actor.js";
-import { USAGE_BODY_LIMIT, V1_BY_KEY, WORK_BODY_LIMIT, checkV1Body, parseBody, readJson, send } from "./server/http.js";
+import { USAGE_BODY_LIMIT, V1_BY_KEY, WORK_BODY_LIMIT, parseBody, readJson, send } from "./server/http.js";
 import { createKbActivity, type KbActivity } from "./kb-activity.js";
 import { DEFAULT_SOCKET_MODE, listenOnSocket, removeSocket, type SocketIdentity } from "./socket.js";
 import { contributionsRoot, hubRoots } from "./layout.js";
@@ -56,7 +37,7 @@ import { loadPlanFile } from "@wolfpack/kb/librarian";
 import { activity } from "./activity-tracker.js";
 import { createHubHealth, createPackSummary, type HubHealth, type PackSummary } from "./health.js";
 import { createCurator, curatorEmbedderFactory, curatorEngineFactory, DEFAULT_CURATOR_POLL_MS, type Curator, type CuratorOptions, type CuratorRun } from "./curator.js";
-import { createEmbeddingCache, curatedTopics, matchKb, ollamaFromEnv, receiptsPage, unchangedItems, type OllamaConfig } from "./crawl-endpoints.js";
+import { createEmbeddingCache, curatedTopics, ollamaFromEnv, receiptsPage, unchangedItems, type OllamaConfig } from "./crawl-endpoints.js";
 import { contributeRefusal, type RegistryWolf } from "./contribute-role.js";
 import { ContributionError, readJsonObject, storeContribution } from "./contributions.js";
 import {
@@ -84,25 +65,23 @@ import { createMemoryBus, guardBus, type ActivityBus } from "./activity/bus.js";
 import { createPresenceStore } from "./activity/presence.js";
 import { createActivityStats } from "./activity/stats.js";
 import { createKbUsage, type KbUsage } from "./kb-usage.js";
-import { kbUsageReport } from "./kb-usage-report.js";
 import { createActivityStore } from "./activity/store.js";
 import { createActivityHistory } from "./activity/history.js";
 import { createActivityDeriver } from "./activity/derive.js";
 import { ACTIVITY_BODY_LIMIT, createActivityIngest } from "./activity/ingest.js";
-import { listKbCommits } from "./kb-commit-list.js";
 import { createKbWriter, type KbCommitFaults } from "./kb-commits.js";
 import { refreshStaleDigests } from "./kb-digest-refresh.js";
-import { searchKb } from "./kb-search.js";
 import type { KbRetention } from "@wolfpack/kb-read";
 import { createKbRevisions } from "./kb-revisions.js";
 import { loadWorkState } from "@wolfpack/kb/client";
 import { buildGraph } from "@wolfpack/protocol/graph";
 import { createGraphCache, graphKbEntries, loadGraphWorkItems, DEFAULT_GRAPH_MAX_ENTRIES, type GraphRouteSettings } from "./graph-snapshot.js";
-import { UnknownDomainError, buildKbGraph, type KbWorkSource, listDomainDirs, readKbEntry } from "@wolfpack/kb/graph";
+import { UnknownDomainError, buildKbGraph, type KbWorkSource, listDomainDirs } from "@wolfpack/kb/graph";
 import { createRegistry, handOffWolfWork, type RegistrySeed } from "./registry.js";
 import { createHubWorkRoutes } from "./server/routes/work.js";
 import { createHubApprovalsRoutes } from "./server/routes/approvals.js";
 import { createHubGraduationRoutes } from "./server/routes/graduation.js";
+import { createHubKbRoutes } from "./server/routes/kb.js";
 import { createHubWorkObservationsRoutes } from "./server/routes/work-observations.js";
 import { createPackRoutes } from "./pack-routes.js";
 import { createLiveState } from "./live-state.js";
@@ -127,7 +106,7 @@ import { createMachineKeys, type MachineKeys } from "./machine-keys.js";
 import { createPrefsStore } from "./prefs.js";
 import { createGraphPositionsStore } from "./graph-positions.js";
 import { createKbSettingsStore } from "./kb-settings.js";
-import { MaintenanceKbRetireBodySchema, MaintenanceRebuildBodySchema, RebuildFlagsSchema, KbSettingsPatchSchema, KbRetireRequestSchema, KbMoveRequestSchema, KbDeleteRequestSchema, KbRestoreRequestSchema } from "@wolfpack/protocol";
+import { MaintenanceKbRetireBodySchema, MaintenanceRebuildBodySchema, RebuildFlagsSchema, KbRetireRequestSchema } from "@wolfpack/protocol";
 import { createKbManage } from "./kb-manage.js";
 import { declaredWorkspaces } from "./pack-file.js";
 import { createRelay, type Relay } from "./services/relay/index.js";
@@ -1030,9 +1009,18 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       roots, keyedWrite, writeWork, filingFor, mismatchAnswer, knownWolfOrThrow, sweepOrphanRequests, itemDomain, approvals, workObservations, flushObservations, requireKbDomain, readableKbDomains, requireKnowledge, workRev,
       graduationJobs, announceGraduated, announceRequestDecided, decideRequestOnce,
       packRoutes, workspaceRoutes, writerActor, fireRevoked, activityBus, packOf, streams, readableDomains, presenceStore, machineKeys, bus, bodyTimeoutMs: opts.bodyTimeoutMs,
+      kbSettings,
+      opts,
+      inboxRoot,
+      kbMatchCache,
+      revisions,
       get health() { return health; },
       get registry() { return registry; },
       get link() { return link; },
+      get kbUsageRef() { return kbUsageRef; },
+      get kbWriter() { return kbWriter; },
+      get curator() { return curator; },
+      get kbManage() { return kbManage; },
       get commandHub() { return commandHub; },
     };
     const router = createRouter<HubCtx>();
@@ -1044,6 +1032,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     router.register(createHubApprovalsRoutes());
     router.register(createHubGraduationRoutes());
     router.register(createHubWorkObservationsRoutes());
+    router.register(createHubKbRoutes());
     router.fallback(legacySwitch);
 
     async function dispatch(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -1113,36 +1102,6 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           });
           return send(res, 200, { items, next: null, wolves });
         }
-        case "hubKbSettings": {
-          deviceCaller(identity);
-          return send(res, 200, kbSettings.view());
-        }
-        case "hubKbSettingsPatch": {
-          ownerCaller(identity);
-          const body = parseBody(KbSettingsPatchSchema, await readBody(req));
-          return send(res, 200, await kbSettings.patch(body));
-        }
-        case "hubKbRetire":
-        case "hubKbMove":
-        case "hubKbDelete":
-        case "hubKbRestore": {
-          ownerCaller(identity); // owner devices only; checked before the body is read
-          const actor = writeActor(req);
-          const raw = await readJson(req, { maxBytes: 64 * 1024, timeoutMs: opts.bodyTimeoutMs ?? 10_000 });
-          const mg = kbManage!;
-          if (m.name === "hubKbRetire") return send(res, 200, await mg.retire(actor, parseBody(KbRetireRequestSchema, raw)));
-          if (m.name === "hubKbMove") return send(res, 200, await mg.move(actor, parseBody(KbMoveRequestSchema, raw)));
-          if (m.name === "hubKbDelete") return send(res, 200, await mg.delete(actor, parseBody(KbDeleteRequestSchema, raw)));
-          return send(res, 200, await mg.restore(actor, parseBody(KbRestoreRequestSchema, raw)));
-        }
-        case "hubKbHistory": {
-          if (identity?.kind !== "worker") ownerCaller(identity); // history: an owner device, or a wolf token (the dispatch scope check admits wolf only)
-          return send(res, 200, kbManage!.history(params.id));
-        }
-        case "hubKbCurationPlan": {
-          deviceCaller(identity);
-          return send(res, 200, await kbSettings.plan(inboxRoot, { curatorOn: curator?.status().enabled === true }));
-        }
         case "submitContribution": {
           const tokenActor = writeActor(req);
           requireKnowledge("contribution");
@@ -1190,56 +1149,6 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           const wolf = receiptWolf(req, url);
           const body = parseBody(ContributionCheckBodySchema, await readJson(req, { maxBytes: WORK_BODY_LIMIT, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
           return send(res, 200, { unchanged: unchangedItems(opts.dataDir, wolf, body.items, inboxRoot) });
-        }
-        case "hubKbMatch": {
-          const raw = await readJson(req, { maxBytes: KB_COMMIT_BODY_LIMIT, timeoutMs: opts.bodyTimeoutMs ?? 10_000 });
-          if (!identity) throw new HubError("unauthenticated", "missing or invalid bearer token"); // dispatch already guarantees this; never fall through to "every domain"
-          if (raw && typeof raw === "object" && "text" in raw) {
-            // The v1 body: one text, the best matches as {id, score}. The {candidates} batch below is the release review's older shape.
-            checkV1Body("POST", "/v1/kb/match", raw);
-            const v = raw as { text: string; domain?: string };
-            if (v.domain) requireKbDomain(identity, v.domain);
-            const out = await matchKb(roots, [{ title: v.text.slice(0, 80), body: v.text, ...(v.domain ? { domain: v.domain } : {}) }], opts.ollama ?? ollamaFromEnv(), readableDomains(identity), kbMatchCache);
-            return send(res, 200, { matches: (out.results[0]?.matches ?? []).map((m) => ({ id: m.id, score: m.score })) });
-          }
-          const body = parseBody(KbMatchBodySchema, raw);
-          for (const c of body.candidates) if (c.domain) requireKbDomain(identity, c.domain);
-          return send(res, 200, await matchKb(roots, body.candidates, opts.ollama ?? ollamaFromEnv(), readableDomains(identity), kbMatchCache));
-        }
-        case "hubKbSearch": {
-          const body = parseBody(KbSearchBodySchema, await readJson(req, { maxBytes: KB_COMMIT_BODY_LIMIT, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
-          if (!identity) throw new HubError("unauthenticated", "missing or invalid bearer token");
-          if (body.workspace) requireKbDomain(identity, body.workspace);
-          return send(res, 200, await searchKb(roots, body, opts.ollama ?? ollamaFromEnv(), readableDomains(identity), kbMatchCache));
-        }
-        case "hubKbCommit": {
-          const actor = writeActor(req); // `system` cannot be asserted, so over HTTP this is the operator; a wolf is 403 below
-          if (actor.kind !== "operator") throw new HubError("forbidden", "only the operator (or the in-process curator) may commit to the KB");
-          const body = parseBody(KbCommitRequestSchema, await readJson(req, { maxBytes: KB_COMMIT_BODY_LIMIT, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
-          if (body.changes.some((c) => c.op === "delete")) ownerCaller(identity); // deleting KB entries needs an owner-marked login (hubd tokens owner)
-          return send(res, 200, await kbWriter!.commit(actor, body));
-        }
-        case "hubKbRemoveSection": {
-          const actor = writeActor(req);
-          if (actor.kind !== "operator") throw new HubError("forbidden", "only the operator may remove a KB section");
-          const body = parseBody(KbSectionRemoveRequestSchema, await readJson(req, { maxBytes: 64 * 1024, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
-          ownerCaller(identity); // removing a section needs an owner-marked login
-          return send(res, 200, await kbWriter!.removeSection(actor, body));
-        }
-        case "hubKbCommitList": {
-          const q = parseBody(KbCommitListQuerySchema, Object.fromEntries(url.searchParams));
-          if (q.domain !== undefined) requireKbDomain(identity, q.domain); // first: a worker cannot probe which domains exist
-          return send(res, 200, listKbCommits(revisions, roots, q.domain !== undefined ? [q.domain] : readableKbDomains(identity), q, (() => { try { ownerCaller(identity); return true; } catch { return false; } })()));
-        }
-        case "hubKbChanges": {
-          requireKbDomain(identity, params.domain);
-          const q = url.searchParams;
-          const sinceRaw = q.get("since");
-          if (sinceRaw !== null && !/^\d{1,15}$/.test(sinceRaw)) throw new HubError("invalid_request", "since must be a non-negative integer");
-          if (sinceRaw !== null && Number(sinceRaw) > 0 && q.get("epoch") === null) throw new HubError("invalid_request", "epoch is required when since > 0");
-          const mb = q.get("maxBytes");
-          if (mb !== null && !/^[1-9]\d{0,12}$/.test(mb)) throw new HubError("invalid_request", "maxBytes must be a positive integer");
-          return send(res, 200, revisions.changesSince(params.domain, sinceRaw === null ? 0 : Number(sinceRaw), q.get("epoch") ?? undefined, mb === null ? undefined : Math.min(Number(mb), KB_COMMIT_BODY_LIMIT)));
         }
         case "hubModels": {
           const q = parseBody(ModelCatalogQuerySchema, Object.fromEntries(url.searchParams));
@@ -1308,25 +1217,6 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         case "hubSttToken": {
           deviceCaller(identity);
           return send(res, 200, await stt.mint());
-        }
-        case "hubKbDomains": {
-          deviceCaller(identity);
-          const readable = readableDomains(identity!); // a worker sees only its host's domains; undefined = every domain
-          return send(res, 200, { items: (registry.list("domains") as { name: string }[]).filter((d) => !readable || readable.has(d.name)).map((d) => ({ id: d.name, name: d.name })), next: null });
-        }
-        case "hubKbDomain": {
-          deviceCaller(identity);
-          const readable = readableDomains(identity!);
-          if (readable && !readable.has(params.domain!)) throw new HubError("not_found", "no such domain"); // same answer as an unknown one
-          const d = registry.get("domains", params.domain!) as { name: string };
-          return send(res, 200, { id: d.name, name: d.name });
-        }
-        case "hubKbUsage": {
-          deviceCaller(identity);
-          if (!kbUsageRef) return send(res, 409, v1Error("kb_unavailable", "kb usage counters are not running").body);
-          const readable = readableDomains(identity!);
-          if ((readable && !readable.has(params.domain!)) || !listDomainDirs(roots.kbBase).includes(params.domain!)) throw new HubError("not_found", "no such domain");
-          return send(res, 200, await kbUsageReport(roots, kbUsageRef, params.domain!));
         }
         case "hubSettings": {
           deviceCaller(identity); // console / browser tokens only
@@ -1420,22 +1310,6 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         case "hubKbRebuildList": {
           writeActor(req, { ownerOnly: true });
           return send(res, 200, rebuild!.list());
-        }
-        case "hubKbEntry": {
-          if (!/^[A-Za-z0-9][A-Za-z0-9._~-]{0,127}$/.test(params.id)) throw new HubError("invalid_request", "malformed entry id");
-          // Only the readable domains are even read, so a forbidden entry is indistinguishable from a missing one (and backlinks never cross the grant).
-          const entry = readKbEntry(roots, params.id, { onlyDomains: readableKbDomains(identity) });
-          if (!entry) throw new HubError("not_found", "no such entry");
-          return send(res, 200, entry);
-        }
-        case "hubKbManifest": {
-          requireKbDomain(identity, params.domain);
-          return send(res, 200, revisions.manifest(params.domain));
-        }
-        case "hubKbManifestDiff": {
-          requireKbDomain(identity, params.domain);
-          const body = parseBody(KbManifestDiffRequestSchema, await readJson(req, { maxBytes: KB_COMMIT_BODY_LIMIT, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
-          return send(res, 200, revisions.diff(params.domain, body.files, body.maxBytes === undefined ? undefined : Math.min(body.maxBytes, KB_COMMIT_BODY_LIMIT)));
         }
         case "hubActivityIngest": {
           const body = await readJson(req, { maxBytes: ACTIVITY_BODY_LIMIT, timeoutMs: opts.bodyTimeoutMs ?? 10_000 });

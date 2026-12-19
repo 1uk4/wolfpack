@@ -291,9 +291,9 @@ export function createTokenStore(dataDir: string, now: () => number = Date.now, 
 
   let key: ReturnType<typeof loadOrCreateSigningKey> | undefined;
   /** Creates the key: only redeem (signed code) and publicKey() call this. */
-  const hubKey = () => (key ??= loadOrCreateSigningKey(dataDir));
+  const hubKey = () => (key ??= loadOrCreateSigningKey(dataDir, fs));
   /** Never creates: the verify path. Undefined while no valid key file exists (not cached, so a later creation is seen). */
-  const peekKey = () => (key ??= readSigningKey(dataDir));
+  const peekKey = () => (key ??= readSigningKey(dataDir, fs));
   const verifyOpaque = (token: string): TokenRecord | undefined => {
     const h = sha256(token);
     let found: TokenRecord | undefined;

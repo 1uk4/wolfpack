@@ -16,7 +16,7 @@ import { fauxAssistantMessage } from "../../packages/harness/src/wolfd/testing/s
 import { parkExtension, startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/testing/test-wolf.js";
 import createMemoryExtension from "./unified.js";
 import createDurableMemory from "./durable.js";
-import { consolidatePool } from "@wolfpack/memory/consolidation";
+import { consolidatePool, durableSessionTopics, promoteSessionTopics } from "@wolfpack/memory/consolidation";
 import { writeFocusOfConversation } from "./conversation-binding.js";
 
 const dirs: string[] = [];
@@ -211,10 +211,9 @@ describe("per-observation domain classification (durable)", () => {
           ? schema.parse({ contributions: [{ slug: "main", title: "Topic", summary: "s", body: "## Details\nbody" }] })
           : schema.parse({ actions: [{ sessionTopicId: "t", action: "create", reasoning: "r", result: { id: "t", title: "T", summary: "s", body: "b", domain: "mystery" } }] }),
     } as unknown as Engine;
-    await consolidatePool({
-      wolfDen: den, wolfName: "testwolf", engine: consEngine, defaultDomain: "billing", domains: ["billing", "devtools"], minObservations: 1,
-      kbRoots: { kbBase: kbFixture(), opsRoot: ops, denLocal: join(den, "kb") },
-    });
+    const kbRoots = { kbBase: kbFixture(), opsRoot: ops, denLocal: join(den, "kb") };
+    await consolidatePool({ wolfDen: den, wolfName: "testwolf", engine: consEngine, domains: ["billing", "devtools"], minObservations: 1, sessionTopics: durableSessionTopics(den), kbRoots });
+    await promoteSessionTopics({ wolfDen: den, wolfName: "testwolf", engine: consEngine, defaultDomain: "billing", domains: ["billing", "devtools"], kbRoots });
     const inbox = join(ops, "inbox", "testwolf");
     const { readdirSync } = await import("node:fs");
     const hints = readdirSync(inbox).map((f) => /domain_hint: (\S+)/.exec(readFileSync(join(inbox, f), "utf8"))?.[1]);

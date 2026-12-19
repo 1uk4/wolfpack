@@ -130,7 +130,7 @@ async function boot(o: { root?: string; repo?: TempRepo; gate?: Promise<void> } 
 
 const say = async (w: TestWolf, text: string) => {
   await w.client.submit(w.home, text, { whenBusy: "reject" });
-  for await (const _ of w.client.watch(w.home));
+  for await (const _ of w.client.watchTurn(w.home));
 };
 const settled = (w: TestWolf, n: number) =>
   vi.waitFor(async () => {

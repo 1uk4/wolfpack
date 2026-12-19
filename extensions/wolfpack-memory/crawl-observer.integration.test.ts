@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Engine } from "@wolfpack/engine";
 import { takeSnapshot } from "@wolfpack/engine";
-import { HttpConsoleClient } from "@wolfpack/client";
+import { wolfApi, type WolfApi } from "../../packages/harness/src/wolfd/testing/v1-helpers.js";
 import { startWolf } from "../../packages/harness/src/wolfd/run.js";
 import { startSandboxHub } from "../../packages/harness/src/sandbox-hub.js";
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
@@ -256,10 +256,10 @@ describe("planning survives a restart", () => {
           adaptToDurable(createCrawlExtension({}, { wolfDen: den, wolfName: "testwolf", domains: ["wolfpack"], wolfConfig: {}, env, capabilities: { askCards: true } }), { wolfDen: den, wolfName: "testwolf" }),
         ],
       });
-      const client = new HttpConsoleClient({ baseUrl: wolf.url });
+      const client = wolfApi(wolf.url);
       const submit = async (text: string) => {
         await client.submit("testwolf/home", text, { whenBusy: "reject" });
-        for await (const _ of client.watch("testwolf/home")) void _;
+        for await (const _ of client.watchTurn("testwolf/home")) void _;
       };
       return { wolf, submit };
     }

@@ -71,8 +71,8 @@ export function normaliseError(status: number, data: unknown, requestId: string 
   }
   const flatCode = typeof o.code === "string" ? o.code : "";
   const renamed = V1_COMPAT.find((c) => c.old === flatCode)?.now;
-  const byStatus: Record<number, string> = { 400: "invalid_request", 401: "unauthenticated", 403: "forbidden", 404: "not_found", 409: "conflict", 412: "precondition_failed", 426: "version_mismatch", 429: "rate_limited", 503: "machine_offline", 504: "machine_timeout" };
-  const known = ["invalid_request", "forbidden", "gate_required", "not_found", "assignee_busy", "conflict", "busy", "thread_closed", "not_ready", "rate_limited", "machine_offline", "machine_timeout", "version_mismatch", "not_configured"];
+  const byStatus: Record<number, string> = { 400: "invalid_request", 401: "unauthenticated", 403: "forbidden", 404: "not_found", 409: "conflict", 412: "precondition_failed", 413: "too_large", 426: "version_mismatch", 429: "rate_limited", 503: "machine_offline", 504: "machine_timeout" };
+  const known = ["invalid_request", "forbidden", "gate_required", "not_found", "assignee_busy", "conflict", "busy", "too_large", "memory_unavailable", "promote_unavailable", "kb_unavailable", "thread_closed", "not_ready", "rate_limited", "machine_offline", "machine_timeout", "version_mismatch", "not_configured"];
   const code = renamed ?? (known.includes(flatCode) ? flatCode : byStatus[status] ?? "server_error");
   const message = typeof o.message === "string" ? o.message : `HTTP ${status}`;
   return { code, message, ...(o.details && typeof o.details === "object" ? { details: o.details as Record<string, unknown> } : {}), ...(requestId ? { requestId } : {}), ...(Object.keys(headers).length ? { headers } : {}) };

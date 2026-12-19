@@ -276,10 +276,10 @@ describe("stalled parent turn and a finished subagent", () => {
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "tester.md"), "---\nname: tester\ndescription: A scripted test agent\nmodel: fast\ntools: read, grep\n---\n\nYou are a test agent.\n");
     await tw.client.submit(tw.home, "spawn: x", { whenBusy: "reject" });
-    for await (const _ of tw.client.watch(tw.home));
+    for await (const _ of tw.client.watchTurn(tw.home));
     await tw.client.submit(tw.home, "hang: now", { whenBusy: "reject" });
     const types: string[] = [];
-    for await (const ev of tw.client.watch(tw.home)) types.push(ev.type === "error" ? `error:${ev.message}` : ev.type);
+    for await (const ev of tw.client.watchTurn(tw.home)) types.push(ev.type === "error" ? `error:${ev.message}` : ev.type);
     expect(types.some((t) => t.startsWith("error:Turn stalled"))).toBe(true);
     await vi.waitFor(async () => {
       const d = await tw!.client.getThread(tw!.home);

@@ -22,6 +22,7 @@ import type {
   ActivityBatch, ActivityHistoryPageSchema, ActivityHistoryQuery, ActivityIngestResponse, PresenceSnapshotSchema,
   CommandResponseSchema, AbortResponseSchema, ApprovalListResponseSchema, DecideRequestsBodySchema, DecideRequestsResponseSchema, CreateApprovalRequestBodySchema, ApprovalResponseSchema, AttachmentSchema, ThreadEventSchema, WorkWriteItemSchema,
 } from "@wolfpack/protocol";
+import type { ArchiveThreadResponse, GraduationJob, GraduationObservations, GraduationStatus, WorkRecordResponse, SubagentSummary, KbEntryDetail, KbGraph, MemoryEvent, PendingCard, SessionSizes, ThreadSettingsResponse, WolfEvent, WorkspaceStatus } from "@wolfpack/protocol";
 import type { AppendRecordBody, ConsolePresenceBody, ContributionBody, ContributionRef, EventsQueryIn, KbCommitRef, KbMatchBody, KbMatchResult, PackDoc, PackEntry, PackPatchBody, PackPutBody, PackRev, UsageFilterQuery, UsageRecordBody, UsageRow, UsageStats, Focus, Health, MachineCommandBody, MachineKeys, MachineCreateBody, MachineUpdateBody, NameRef, MachineView, WolfItem, RejectRequestBody, Rev, SetFocusBody, WolfCreateBody } from "./wire.js";
 
 /** `K` keeps the literal kind so the client type can tell a stream (AsyncGenerator) from a JSON call (Promise). */
@@ -86,6 +87,24 @@ export const ops = {
     /** The wolf route wants the prompt's current etag as If-Match (409 conflict when it moved): pass it as `ifMatch`. */
     putPrompts: op<{ path: { name: string; id: string }; body: I<typeof PutPromptBodySchema> }, I<typeof PromptViewSchema>>("PUT", "/v1/wolves/:name/prompts/:id"),
     /** Resets the prompt to its built-in text; the answer is the view. Pass the prompt's etag as `ifMatch`. */
+    /** Session store size per thread type (wolf host). */
+    sessionSizes: op<{ path: { name: string } }, SessionSizes>("GET", "/v1/wolves/:name/session-sizes"),
+    /** Every pending card of the wolf (wolf host). */
+    listCards: op<{ path: { name: string } }, { cards: PendingCard[] }>("GET", "/v1/wolves/:name/cards"),
+    /** The wolf's activity: thread status and card changes, resuming after a drop; a stale cursor is answered with `resync`. */
+    activity: sse<{ path: { name: string } }, WolfEvent>("GET", "/v1/wolves/:name/activity"),
+    /** The wolf's memory events (live only, no replay). */
+    memoryEvents: sse<{ path: { name: string } }, MemoryEvent>("GET", "/v1/wolves/:name/events"),
+    /** The wolf-host KB graph; `domain`, `archivedWork` and `denTopics` narrow it. */
+    kbGraph: op<{ path: { name: string }; query?: { domain?: string; archivedWork?: "1"; denTopics?: "1" } }, KbGraph>("GET", "/v1/wolves/:name/kb/graph"),
+    /** The wolf-host graduation job (the hub's `work.*Graduation` ops go to the hub's own route): start the preview, then poll `graduationStatus`. */
+    graduationPreview: op<{ path: { name: string; id: string } }, GraduationJob>("POST", "/v1/wolves/:name/work/:id/graduate/preview"),
+    graduationConfirm: op<{ path: { name: string; id: string }; body: I<typeof GraduationConfirmBodySchema> }, GraduationJob>("POST", "/v1/wolves/:name/work/:id/graduate/confirm"),
+    graduationStatus: op<{ path: { name: string; id: string } }, GraduationStatus>("GET", "/v1/wolves/:name/work/:id/graduate/status"),
+    graduationObservations: op<{ path: { name: string; id: string } }, GraduationObservations>("GET", "/v1/wolves/:name/work/:id/graduate/observations"),
+    /** A work item's Record as the wolf host holds it. */
+    workRecord: op<{ path: { name: string; id: string } }, WorkRecordResponse>("GET", "/v1/wolves/:name/work/:id/record"),
+    kbEntry: op<{ path: { name: string; id: string } }, KbEntryDetail>("GET", "/v1/wolves/:name/kb/entries/:id"),
     resetPrompt: op<{ path: { name: string; id: string } }, I<typeof PromptViewSchema>>("DELETE", "/v1/wolves/:name/prompts/:id"),
   },
   workspaces: {
@@ -157,7 +176,7 @@ export const ops = {
     rejectRequest: op<{ path: { rid: string }; body: RejectRequestBody }, I<typeof ApprovalResponseSchema>>("POST", "/v1/work/requests/:rid/reject"),
   },
   threads: {
-    list: op<{ query?: PQ & { wolf?: string } } | void, Page<I<typeof AnyThreadSummarySchema>>>("GET", "/v1/threads"),
+    list: op<{ query?: PQ & { wolf?: string; all?: "0" | "1"; archived?: "0" | "1" } } | void, Page<I<typeof AnyThreadSummarySchema>>>("GET", "/v1/threads"),
     create: op<{ body: I<typeof CreateThreadBodyVariantsSchema> & { wolf: string } }, I<typeof ThreadSummarySchema>>("POST", "/v1/threads"),
     get: op<{ path: Id; query?: { limit?: number; before?: string } }, I<typeof ThreadDetailSchema>>("GET", "/v1/threads/:id"),
     update: op<{ path: Id; body: I<typeof ThreadSettingsPatchSchema> & { closed?: boolean } }, I<typeof ThreadSummarySchema>>("PATCH", "/v1/threads/:id"),
@@ -185,7 +204,7 @@ export const ops = {
     /** Hold typed text or images as the free-text / Other answer of one question. */
     bindCardText: op<{ path: { id: string; callId: string; qid: string }; body: I<typeof BindCardTextBodySchema> }, Accepted>("POST", "/v1/threads/:id/cards/:callId/questions/:qid/text"),
     stream: sse<{ path: Id }, I<typeof ThreadEventSchema>>("GET", "/v1/threads/:id/stream"),
-    children: op<{ path: Id; query?: PQ }, Page<I<typeof ThreadSummarySchema>>>("GET", "/v1/threads/:id/children"),
+    children: op<{ path: Id; query?: PQ & { all?: "0" | "1" } }, Page<SubagentSummary>>("GET", "/v1/threads/:id/children"),
     /** A subagent thread's ledger: hand-offs between parent, child and operator, oldest first. 404 for a thread that is not a subagent. */
     ledger: op<{ path: Id }, I<typeof LedgerResponseSchema>>("GET", "/v1/threads/:id/ledger"),
     context: op<{ path: Id }, I<typeof ThreadContextSchema>>("GET", "/v1/threads/:id/context"),
@@ -193,6 +212,11 @@ export const ops = {
     /** The thread's token and cost totals from the usage ledger; `partial` when older ledger rows were left out. */
     cost: op<{ path: Id }, I<typeof ThreadCostSchema>>("GET", "/v1/threads/:id/cost"),
     git: op<{ path: Id }, I<typeof ThreadGitSchema>>("GET", "/v1/threads/:id/git"),
+    /** The thread's settings (tier, model, workspace) as wolfd answers them. */
+    settings: op<{ path: Id }, ThreadSettingsResponse>("GET", "/v1/threads/:id/settings"),
+    /** Hides the thread from the default list; the transcript stays readable. Idempotent. */
+    archive: op<{ path: Id; body?: Record<string, never> }, ArchiveThreadResponse>("POST", "/v1/threads/:id/archive"),
+    workspaceStatus: op<{ path: Id }, WorkspaceStatus>("GET", "/v1/threads/:id/workspace/status"),
   },
   pack: {
     get: op<void, PackDoc>("GET", "/v1/pack"),
@@ -248,7 +272,7 @@ export const ops = {
     list: op<{ query?: PQ & { workspace?: string } } | void, Page<ContributionRef>>("GET", "/v1/contributions"),
   },
   memory: {
-    status: op<{ path: { name: string } }, I<typeof MemoryStatusSchema>>("GET", "/v1/wolves/:name/memory/status"),
+    status: op<{ path: { name: string }; query?: { thread?: string } }, I<typeof MemoryStatusSchema>>("GET", "/v1/wolves/:name/memory/status"),
     topics: op<{ path: { name: string }; query?: PQ }, I<typeof MemoryTopicsSchema>>("GET", "/v1/wolves/:name/memory/topics"),
     observations: op<{ path: { name: string }; query?: PQ }, I<typeof MemoryObservationsSchema>>("GET", "/v1/wolves/:name/memory/observations"),
     settings: op<{ path: { name: string } }, I<typeof MemorySettingsViewSchema>>("GET", "/v1/wolves/:name/memory/settings"),

@@ -80,7 +80,7 @@ async function boot(a: { step: FauxResponseStep }, o: { yaml?: string; env?: Rec
 
 const say = async (w: TestWolf, text: string) => {
   await w.client.submit(w.home, text, { whenBusy: "reject" });
-  for await (const _ of w.client.watch(w.home));
+  for await (const _ of w.client.watchTurn(w.home));
 };
 const kids = (w: TestWolf) => w.client.listChildren!(w.home);
 const byName = async (w: TestWolf) => Object.fromEntries((await kids(w)).map((c) => [c.title, c])) as Record<string, AnyThreadSummary>;
@@ -93,7 +93,7 @@ const slotFiles = (dir: string) => (existsSync(dir) ? readdirSync(dir).filter((f
 describe("caps as settings", () => {
   it("the wolf settings read shows the per-wolf and per-host caps read-only (not an editable key)", async () => {
     const w = await boot(agents(), { yaml: "subagents:\n  maxRunning: 2\n", env: { WOLFPACK_SUBAGENT_HOST_MAX: "5" }, slots: tmp() });
-    const v = await w.client.getWolfSettings!(w.home.split("/")[0]);
+    const v = await w.client.v1.wolves.settingsView({ path: { name: w.home.split("/")[0] } });
     expect(v.subagentCaps).toEqual({ perWolf: 2, perHost: 5 });
     expect(v.editable).not.toContain("subagentCaps");
   });
@@ -107,7 +107,7 @@ describe("per-wolf cap", () => {
     const seen: WolfEvent[] = [];
     const stop = new AbortController();
     void (async () => {
-      for await (const ev of w.client.watchActivity!("testwolf", { signal: stop.signal })) seen.push(ev);
+      for await (const ev of w.client.v1.wolves.activity({ path: { name: "testwolf" } }, { signal: stop.signal })) seen.push(ev);
     })().catch(() => {});
 
     for (const n of ["a", "b", "c", "d"]) {

@@ -4,11 +4,12 @@
  * Gate: WOLFPACK_LIVE=1, set by `pnpm run test:live` (never collected by the default suite). With the gate set and no
  * login the test fails with a message saying so; it does not skip.
  */
+import { wolfApi, type WolfApi } from "./testing/v1-helpers.js";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { HttpConsoleClient, type ThreadEvent } from "@wolfpack/client";
+import { type ThreadEvent } from "@wolfpack/client";
 import { startWolf, type RunningWolf } from "./run.js";
 
 const live = process.env.WOLFPACK_LIVE === "1";
@@ -16,7 +17,7 @@ const live = process.env.WOLFPACK_LIVE === "1";
 describe.skipIf(!live)("wolfd subscription smoke (one real turn, no API key)", () => {
   let root: string;
   let wolf: RunningWolf;
-  let client: HttpConsoleClient;
+  let client: WolfApi;
   let savedKey: string | undefined;
   const HOME = "subwolf/home";
 
@@ -35,7 +36,7 @@ describe.skipIf(!live)("wolfd subscription smoke (one real turn, no API key)", (
     const { ANTHROPIC_API_KEY: _absent, ...env } = process.env;
     expect(env.ANTHROPIC_API_KEY).toBeUndefined();
     wolf = await startWolf({ configPath: join(root, "wolf.yaml"), env: { ...env, WOLFPACK_MODELS_FILE: join(root, "models.json") }, home: root });
-    client = new HttpConsoleClient({ baseUrl: wolf.url });
+    client = wolfApi(wolf.url);
   }, 30_000);
 
   afterAll(async () => {
@@ -53,7 +54,7 @@ describe.skipIf(!live)("wolfd subscription smoke (one real turn, no API key)", (
   it("one chat turn completes through the Claude Code login", async () => {
     const ack = await client.submit(HOME, "Reply with exactly one word: pong", { whenBusy: "reject" });
     expect(ack.disposition).toBe("started");
-    const events = await collect(client.watch(HOME));
+    const events = await collect(client.watchTurn(HOME));
     const end = events.at(-1);
     if (end?.type !== "turn-end" || end.reason !== "complete") {
       throw new Error(`the live turn did not complete (${JSON.stringify(end)}). This test needs a working Claude Code login on this machine: run \`claude\`, log in, and retry \`pnpm run test:live\`.`);

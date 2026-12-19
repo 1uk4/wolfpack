@@ -172,9 +172,9 @@ describe("thread settings on a real wolf", () => {
     const root = tw.root;
     const first = tw;
     const feat = await tw.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-feat0001" });
-    expect(await tw.client.patchThread!(feat.id, { tier: "smart", autoShip: true })).toMatchObject({ settings: { tier: "smart", autoShip: true } });
-    expect(await tw.client.getThreadSettings!(feat.id)).toMatchObject({ tier: "smart", autoShip: true, models: { main: expect.any(String), smart: "smart-model-x" } });
-    await tw.client.patchThread!(tw.home, { tier: "smart" });
+    expect(await tw.client.v1.threads.update({ path: { id: feat.id }, body: { tier: "smart", autoShip: true } })).toMatchObject({ settings: { tier: "smart", autoShip: true } });
+    expect(await tw.client.v1.threads.settings({ path: { id: feat.id } })).toMatchObject({ tier: "smart", autoShip: true, models: { main: expect.any(String), smart: "smart-model-x" } });
+    await tw.client.v1.threads.update({ path: { id: tw.home }, body: { tier: "smart" } });
     const agentModel = async (conv: { watch(): Promise<{ snapshot: { agent: { model?: { modelId?: string } } }; stop(): Promise<void> }> }) => {
       const w = await conv.watch();
       const id = w.snapshot.agent.model?.modelId;
@@ -189,7 +189,7 @@ describe("thread settings on a real wolf", () => {
     const again = await startTestWolf({ script: [], yaml, root });
     try {
       expect(await agentModel(again.wolf.conversation)).toBe("smart-model-x");
-      expect(await again.client.getThreadSettings!(feat.id)).toMatchObject({ tier: "smart", autoShip: true });
+      expect(await again.client.v1.threads.settings({ path: { id: feat.id } })).toMatchObject({ tier: "smart", autoShip: true });
       const saved = JSON.parse(readFileSync(join(root, "den", "wolfd", "threads.json"), "utf8")).threads[0] as { conversationId: string };
       const featConv = await again.wolf.engine.conversations.get(saved.conversationId);
       expect(await agentModel(featConv!)).toBe("smart-model-x");

@@ -227,7 +227,7 @@ describe("durable memory: sandbox acceptance", { timeout: 60_000 }, () => {
     const ctl = new AbortController();
     aborts.push(ctl);
     (async () => {
-      for await (const e of t.client.watchMemory!("howler", { signal: ctl.signal })) events.push(MemoryEventSchema.parse(e));
+      for await (const e of t.client.v1.wolves.memoryEvents({ path: { name: "howler" } }, { signal: ctl.signal })) events.push(MemoryEventSchema.parse(e));
     })().catch(() => {});
     await new Promise((r) => setTimeout(r, 100));
 
@@ -342,7 +342,7 @@ describe("durable memory: sandbox acceptance", { timeout: 60_000 }, () => {
     const ctl = new AbortController();
     aborts.push(ctl);
     (async () => {
-      for await (const e of tw!.client.watchMemory!("howler", { signal: ctl.signal })) events.push(e);
+      for await (const e of tw!.client.v1.wolves.memoryEvents({ path: { name: "howler" } }, { signal: ctl.signal })) events.push(e);
     })().catch(() => {});
     await new Promise((r) => setTimeout(r, 100));
     await tw.submit("hello");

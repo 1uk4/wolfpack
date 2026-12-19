@@ -30,7 +30,7 @@ describe("worker link (hubd + workerd + fake wolf)", () => {
     expect(await names(r)).toEqual([["alpha", "box"], ["beta", "box"]]);
     expect(r.workerd.link!.status().state).toBe("online");
     await r.workerd.supervisor.whenSettled();
-    expect((await r.client.listWolves()).map((w) => w.name).sort()).toEqual(["alpha", "beta"]);
+    expect((await r.client.wolves.list()).items.map((w) => w.name).sort()).toEqual(["alpha", "beta"]);
   });
 
   it("a wolf settings save that changes color re-announces the wolf: the hub's wolf list shows the new color, and clearing it removes it", async () => {

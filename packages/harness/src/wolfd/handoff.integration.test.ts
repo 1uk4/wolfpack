@@ -25,7 +25,7 @@ const FEATURE = "work-wolfpack-feat0001";
 const BRANCH = "feat/eat0001-work-wolfpack-feat0001";
 const toolUse = (...calls: ReturnType<typeof fauxToolCall>[]) => fauxAssistantMessage(calls, { stopReason: "toolUse" });
 const drain = async (w: TestWolf, id: string) => {
-  for await (const _ of w.client.watch(id));
+  for await (const _ of w.client.watchTurn(id));
 };
 const yamlFor = (r: TempRepo) => `worktree:\n  root: ${r.root}\n`;
 const boot = async (script: FauxResponseStep[], beforeOpenerSave?: () => void) => {
@@ -103,12 +103,12 @@ describe("handoff to a feature thread", () => {
       const w = (tw = await startTestWolf({ script: [fauxAssistantMessage("ON"), fauxAssistantMessage("ON2")], workspace: repo.dir, yaml: yamlFor(repo), env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t" } }));
       const t = await w.client.createThread!("testwolf", { kind: "feature", workItemId: FEATURE, firstPrompt: "go", openerThreadId: w.home });
       await drain(w, t.id);
-      expect((await w.client.getThreadSettings!(t.id)).autoShip).toBe(true);
+      expect((await w.client.v1.threads.settings({ path: { id: t.id } })).autoShip).toBe(true);
       body = "# Plan\nno directive here";
       const other = "work-wolfpack-feat0002";
       const u = await w.client.createThread!("testwolf", { kind: "feature", workItemId: other, firstPrompt: "go", openerThreadId: w.home });
       await drain(w, u.id);
-      expect((await w.client.getThreadSettings!(u.id)).autoShip).toBe(false);
+      expect((await w.client.v1.threads.settings({ path: { id: u.id } })).autoShip).toBe(false);
     } finally {
       await new Promise((r) => work.close(r));
     }
@@ -236,7 +236,7 @@ describe("handoff to a feature thread", () => {
     let threadId = "";
     const stub = defineExtension({
       name: "stub-task-done",
-      tools: [defineTool({ name: "task_done", description: "d", parameters: { type: "object" as const, properties: {}, required: [] }, async execute() { await tw!.client.patchThread!(threadId, { closed: true }); return { output: [{ type: "text" as const, text: `Shipped: work-wolfpack-t1\nFeature-complete: ${FEATURE}` }] }; } })],
+      tools: [defineTool({ name: "task_done", description: "d", parameters: { type: "object" as const, properties: {}, required: [] }, async execute() { await tw!.client.v1.threads.update({ path: { id: threadId }, body: { closed: true } }); return { output: [{ type: "text" as const, text: `Shipped: work-wolfpack-t1\nFeature-complete: ${FEATURE}` }] }; } })],
     });
     const w = (tw = await startTestWolf({
       script: [toolUse(fauxToolCall("task_done", {})), fauxAssistantMessage("SHIPPED"), fauxAssistantMessage("UNEXPECTED")],
@@ -339,7 +339,7 @@ describe("handoff to a feature thread", () => {
       const events: Array<{ type: string; thread?: { id: string; closed?: boolean } }> = [];
       const ctl = new AbortController();
       void (async () => {
-        for await (const e of w.client.watchActivity("testwolf", { signal: ctl.signal })) events.push(e as never);
+        for await (const e of w.client.v1.wolves.activity({ path: { name: "testwolf" } }, { signal: ctl.signal })) events.push(e as never);
       })().catch(() => {});
       await expect(w.client.createThread!("testwolf", { kind: "feature", workItemId: FEATURE, firstPrompt: "go", openerThreadId: w.home })).rejects.toThrow(/opener save failed/);
       const id = `testwolf/feature-${FEATURE}`;

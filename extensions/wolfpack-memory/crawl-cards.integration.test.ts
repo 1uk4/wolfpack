@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import esbuild from "esbuild";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { HttpConsoleClient } from "@wolfpack/client";
+import { wolfApi, type WolfApi } from "../../packages/harness/src/wolfd/testing/v1-helpers.js";
 import { readPlan } from "@wolfpack/memory";
 import { createScriptedModel, fauxAssistantMessage, fauxToolCall } from "../../packages/harness/src/wolfd/testing/scripted-model.js";
 import { startWolf, type RunningWolf } from "../../packages/harness/src/wolfd/run.js";
@@ -73,10 +73,10 @@ async function boot(script: Parameters<typeof createScriptedModel>[0]) {
     home: root,
     models: scripted.models,
   });
-  const client = new HttpConsoleClient({ baseUrl: wolf.url });
+  const client = wolfApi(wolf.url);
   const home = "crawler/home";
   const drain = async () => {
-    for await (const _ of client.watch(home)) void _;
+    for await (const _ of client.watchTurn(home)) void _;
   };
   return { root, client, home, scripted, drain };
 }

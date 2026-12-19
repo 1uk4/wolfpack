@@ -1,7 +1,6 @@
 /** Skip / supersede over /v1: real pi-durable turns, scripted model (no LLM). */
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { NotFoundError } from "@wolfpack/client";
 import { answerPaged, plainCall, plainCardExtension } from "./testing/test-ask-call.js";
 import { fauxAssistantMessage, fauxToolCall } from "./testing/scripted-model.js";
 import { startTestWolf, type TestWolf, type TestWolfOptions } from "./testing/test-wolf.js";
@@ -20,7 +19,7 @@ const lastUserText = (context: { messages: { role: string; content: unknown }[] 
 const wolf = (script: TestWolfOptions["script"]) => startTestWolf({ script, hooks: { extensions: (rt) => [plainCardExtension(rt)] } });
 const toolUse = (...calls: ReturnType<typeof fauxToolCall>[]) => fauxAssistantMessage(calls, { stopReason: "toolUse" });
 const drain = async (w: TestWolf) => {
-  for await (const _ of w.client.watch(w.home));
+  for await (const _ of w.client.watchTurn(w.home));
 };
 const callsOf = async (w: TestWolf) => (await w.client.getThread(w.home)).messages.flatMap((m) => m.tools ?? []);
 
@@ -36,7 +35,7 @@ describe("skip a card", () => {
     ]);
     await tw.submit("release it");
     const [p] = (await tw.client.getThread(tw.home)).pendingCards!;
-    const ack = await tw.client.skipCard!(tw.home, p.callId);
+    const ack = await tw.client.cards.skip(tw.home, p.callId);
     expect(ack.disposition).toBe("started");
     await drain(tw);
     expect(seen).toBe(`The user skipped your plain_card question (call ${p.callId}).\nReply to the owner or continue the work.`);
@@ -47,9 +46,9 @@ describe("skip a card", () => {
     expect(call).toMatchObject({ closed: "skipped", dismissed: true, result: "(skipped by the user)" });
     expect(call.answer).toBeUndefined();
     expect(d.messages.filter((m) => m.role === "user").map((m) => m.text)).toEqual(["release it"]);
-    await expect(tw.client.skipCard!(tw.home, p.callId)).rejects.toBeInstanceOf(NotFoundError);
-    await expect(answerPaged(tw.client, tw.home, p.callId, { answer: { value: "late" } })).rejects.toBeInstanceOf(NotFoundError);
-    await expect(tw.client.skipCard!(tw.home, "no-such-call")).rejects.toBeInstanceOf(NotFoundError);
+    await expect(tw.client.cards.skip(tw.home, p.callId)).rejects.toMatchObject({ code: "not_found" });
+    await expect(answerPaged(tw.client, tw.home, p.callId, { answer: { value: "late" } })).rejects.toMatchObject({ code: "not_found" });
+    await expect(tw.client.cards.skip(tw.home, "no-such-call")).rejects.toMatchObject({ code: "not_found" });
   });
 
   it("a skip announces card-settled dismissed with closed:skipped", async () => {
@@ -59,10 +58,10 @@ describe("skip a card", () => {
     const seen: unknown[] = [];
     const ac = new AbortController();
     void (async () => {
-      for await (const ev of tw!.client.watchActivity!("testwolf", { signal: ac.signal })) if (ev.type === "card-settled") seen.push(ev);
+      for await (const ev of tw!.client.v1.wolves.activity({ path: { name: "testwolf" } }, { signal: ac.signal })) if (ev.type === "card-settled") seen.push(ev);
     })();
     await new Promise((r) => setTimeout(r, 100));
-    await tw.client.skipCard!(tw.home, p.callId);
+    await tw.client.cards.skip(tw.home, p.callId);
     await drain(tw);
     await new Promise((r) => setTimeout(r, 100));
     ac.abort();
@@ -81,7 +80,7 @@ describe("skip a card", () => {
     await tw.submit("go");
     const cards = (await tw.client.getThread(tw.home)).pendingCards!;
     // Skip the FIRST one first: it is held, not submitted.
-    expect((await tw.client.skipCard!(tw.home, cards[0].callId)).disposition).toBe("queued");
+    expect((await tw.client.cards.skip(tw.home, cards[0].callId)).disposition).toBe("queued");
     expect(tw.scripted.faux.state.callCount).toBe(1);
     const mid = await tw.client.getThread(tw.home);
     expect(mid.status).toBe("needs-you");
@@ -105,10 +104,10 @@ describe("skip a card", () => {
     ]);
     await tw.submit("go");
     const cards = (await tw.client.getThread(tw.home)).pendingCards!;
-    await tw.client.skipCard!(tw.home, cards[0].callId);
+    await tw.client.cards.skip(tw.home, cards[0].callId);
     await answerPaged(tw.client, tw.home, cards[0].callId, { answer: { value: "changed my mind" } });
     expect((await tw.client.getThread(tw.home)).pendingCards![0]).toMatchObject({ heldAnswer: { answer: { value: "changed my mind" } } });
-    await tw.client.skipCard!(tw.home, cards[1].callId);
+    await tw.client.cards.skip(tw.home, cards[1].callId);
     await drain(tw);
     expect(seen).toContain("- Q1: changed my mind");
     expect(seen).toContain(`The user skipped your plain_card question (call ${cards[1].callId}).`);

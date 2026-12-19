@@ -70,7 +70,7 @@ afterEach(async () => {
 
 const toolUse = (...calls: ReturnType<typeof fauxToolCall>[]) => fauxAssistantMessage(calls, { stopReason: "toolUse" });
 const drain = async (w: TestWolf) => {
-  for await (const _ of w.client.watch(w.home));
+  for await (const _ of w.client.watchTurn(w.home));
 };
 const lastUserText = (context: { messages: { role: string; content: unknown }[] }): string => {
   const u = context.messages.filter((m) => m.role === "user").at(-1);
@@ -310,7 +310,7 @@ describe("durable task_done ship gate (confirm card)", () => {
     expect(items.get(a.id)!.stage).toBe("approved");
 
     // flipped on in the composer: the very next task_done in this thread ships both, no card
-    await tw.client.patchThread!(tw.home, { autoShip: true });
+    await tw.client.v1.threads.update({ path: { id: tw.home }, body: { autoShip: true } });
     await tw.submit("try again");
     expect(items.get(a.id)!.stage).toBe("shipped");
     expect(items.get(b.id)!.stage).toBe("shipped");
@@ -322,11 +322,11 @@ describe("durable task_done ship gate (confirm card)", () => {
   it("the toggle belongs to its thread: another thread still asks", async () => {
     const t = add({ kind: "task", title: "Other thread" });
     tw = await wolf([toolUse(fauxToolCall("task_done", { id: t.id })), fauxAssistantMessage("asked")]);
-    await tw.client.patchThread!(tw.home, { autoShip: true });
+    await tw.client.v1.threads.update({ path: { id: tw.home }, body: { autoShip: true } });
     const feature = await tw.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-feat0001" });
-    expect((await tw.client.getThreadSettings!(feature.id)).autoShip).toBe(false);
+    expect((await tw.client.v1.threads.settings({ path: { id: feature.id } })).autoShip).toBe(false);
     await tw.client.submit(feature.id, "finish", { whenBusy: "reject" });
-    for await (const _ of tw.client.watch(feature.id));
+    for await (const _ of tw.client.watchTurn(feature.id));
     expect((await tw.client.getThread(feature.id)).pendingCards).toHaveLength(1);
     expect(items.get(t.id)!.stage).toBe("approved");
   });
@@ -383,7 +383,7 @@ describe("structured yes detection", () => {
     ]);
     await tw.submit("finish");
     const [p] = (await tw.client.getThread(tw.home)).pendingCards!;
-    expect((await tw.client.skipCard!(tw.home, p.callId)).disposition).toBe("started");
+    expect((await tw.client.cards.skip(tw.home, p.callId)).disposition).toBe("started");
     await drain(tw);
     expect(seen).toBe(`The user skipped your task_done question (call ${p.callId}).\nReply to the owner or continue the work.`);
     expect(items.get(t.id)!.stage).toBe("approved");

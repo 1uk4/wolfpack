@@ -53,11 +53,11 @@ describe("graduation closes the feature's sub-agent threads", () => {
     const { w, open } = await boot();
     const feature = await w.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-grad0002" });
     await w.client.submit(feature.id, "spawn quick", { whenBusy: "reject" });
-    for await (const _ of w.client.watch(feature.id));
+    for await (const _ of w.client.watchTurn(feature.id));
     await w.client.submit(feature.id, "spawn nested", { whenBusy: "reject" });
-    for await (const _ of w.client.watch(feature.id));
+    for await (const _ of w.client.watchTurn(feature.id));
     await w.client.submit(feature.id, "spawn slow", { whenBusy: "reject" });
-    for await (const _ of w.client.watch(feature.id));
+    for await (const _ of w.client.watchTurn(feature.id));
     await vi.waitFor(async () => expect((await byTitle(w)).get("nested")?.state).toBe("done"), { timeout: 5000 });
     expect((await byTitle(w)).get("slow")?.state).toBe("running");
 
@@ -90,7 +90,7 @@ describe("graduation closes the feature's sub-agent threads", () => {
     const first = await boot(root);
     const feature = await first.w.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-grad0003" });
     await first.w.client.submit(feature.id, "spawn quick", { whenBusy: "reject" });
-    for await (const _ of first.w.client.watch(feature.id));
+    for await (const _ of first.w.client.watchTurn(feature.id));
     await vi.waitFor(async () => expect((await byTitle(first.w)).get("quick")?.state).toBe("done"), { timeout: 5000 });
     (first.w.wolf.server as unknown as { closeFeatureThreads(i: string[]): string[] }).closeFeatureThreads(["work-wolfpack-grad0003"]);
     await stops.pop()!(); // stop the first wolf (root is kept)
@@ -104,9 +104,9 @@ describe("graduation closes the feature's sub-agent threads", () => {
     const { w, open } = await boot();
     const feature = await w.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-grad0004" });
     await w.client.submit(feature.id, "spawn quick", { whenBusy: "reject" });
-    for await (const _ of w.client.watch(feature.id));
+    for await (const _ of w.client.watchTurn(feature.id));
     await w.client.submit(feature.id, "spawn slow", { whenBusy: "reject" });
-    for await (const _ of w.client.watch(feature.id));
+    for await (const _ of w.client.watchTurn(feature.id));
     await vi.waitFor(async () => expect((await byTitle(w)).get("quick")?.state).toBe("done"), { timeout: 5000 });
     const ids = await byTitle(w);
     const quickId = ids.get("quick")!.id;
@@ -183,7 +183,7 @@ describe("a closed thread is announced as thread-updated, once", () => {
     const threadEvents: Array<{ id: string; closed: boolean }> = []; // thread-updated, in order
     let failure: unknown;
     const done = (async () => {
-      for await (const e of w.client.watchActivity!("testwolf", { signal: ac.signal, ...(from !== undefined ? { from } : {}) })) {
+      for await (const e of w.client.v1.wolves.activity({ path: { name: "testwolf" } }, { signal: ac.signal, ...(from !== undefined ? { lastEventId: from } : {}) })) {
         updated.push(e.type);
         if (e.type === "thread-updated") threadEvents.push({ id: e.thread.id, closed: !!e.thread.closed });
         if (e.type === "thread-updated" && e.thread.closed) closed.push(e.thread.id);
@@ -213,9 +213,9 @@ describe("a closed thread is announced as thread-updated, once", () => {
     const { w, open } = await bootWork();
     const feature = await w.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-grad0005" });
     await w.client.submit(feature.id, "spawn quick", { whenBusy: "reject" });
-    for await (const _ of w.client.watch(feature.id));
+    for await (const _ of w.client.watchTurn(feature.id));
     await w.client.submit(feature.id, "spawn slow", { whenBusy: "reject" });
-    for await (const _ of w.client.watch(feature.id));
+    for await (const _ of w.client.watchTurn(feature.id));
     await vi.waitFor(async () => expect((await byTitle(w)).get("quick")?.state).toBe("done"), { timeout: 5000 });
     const ids = await byTitle(w);
     const quickId = ids.get("quick")!.id;

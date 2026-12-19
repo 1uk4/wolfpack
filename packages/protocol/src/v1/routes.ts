@@ -290,7 +290,7 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("POST", "/v1/work/requests/:rid/reject", { body: obj({ reason: z.string().optional() }), response: ApprovalResponseSchema, extra: ["conflict"], minimal: true }),
 
   // Threads (M: the hub resolves the machine)
-  r("GET", "/v1/threads", { query: PageQuerySchema.extend({ wolf: z.string().optional() }), response: Items(AnyThreadSummarySchema), extra: machineErrs }),
+  r("GET", "/v1/threads", { query: PageQuerySchema.extend({ wolf: z.string().optional(), all: z.enum(["0", "1"]).optional(), archived: z.enum(["0", "1"]).optional() }), response: Items(AnyThreadSummarySchema), extra: machineErrs }),
   r("POST", "/v1/threads", { body: CreateThreadBody, response: ThreadSummarySchema, extra: [...machineErrs, ...idem] }),
   r("GET", "/v1/threads/:id", { query: z.object({ limit: z.coerce.number().int().positive().optional(), before: z.string().min(1).optional() }), response: ThreadDetailSchema, extra: machineErrs, note: "The thread with its transcript; `limit` caps the messages the machine returns, `before` (a message cursor, needs `limit`) pages to earlier ones." }),
   r("PATCH", "/v1/threads/:id", { body: ThreadSettingsPatchSchema.extend({ closed: z.boolean().optional() }), response: ThreadSummarySchema, extra: [...machineErrs, "thread_closed"], note: "Settings, close (closed:true) and reopen (closed:false)." }),
@@ -313,7 +313,7 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("POST", "/v1/threads/:id/cards/:callId/submit", { body: SubmitCardBodySchema.extend({ note: CardNoteBodySchema.strict().optional() }), response: SubmitAckSchema, extra: [...machineErrs, "conflict"], note: "Submit every page's saved answers once. 400 names the required questions still missing; 409 for a submit already in flight or a `stepsKey` mismatch." }),
   r("POST", "/v1/threads/:id/cards/:callId/questions/:qid/text", { body: BindCardTextBodySchema, response: Accepted, extra: [...machineErrs, "conflict"], note: "Hold typed text (or images) as the free-text / Other answer of one question; not a chat message." }),
   r("GET", "/v1/threads/:id/stream", { response: null, stream: "sse", extra: machineErrs, note: "Resume is the machine's job; the hub passes Last-Event-ID through (06 §1)." }),
-  r("GET", "/v1/threads/:id/children", { query: ListQ, response: Items(SubagentSummarySchema), extra: machineErrs }),
+  r("GET", "/v1/threads/:id/children", { query: ListQ.extend({ all: z.enum(["0", "1"]).optional() }), response: Items(SubagentSummarySchema), extra: machineErrs }),
   r("GET", "/v1/threads/:id/ledger", { response: LedgerResponseSchema, extra: machineErrs, note: "A subagent thread's ledger: every message between its parent, the child and the operator, oldest first. 404 for a thread that is not a subagent." }),
   r("GET", "/v1/threads/:id/context", { response: ThreadContextSchema, extra: machineErrs, note: "Context size against the model window, compaction thresholds and history." }),
   r("GET", "/v1/threads/:id/cost", { response: ThreadCostSchema, extra: machineErrs, note: "The thread's token and cost totals from the usage ledger; `partial` is true when older ledger rows were left out. Refetch at turn end." }),
@@ -454,17 +454,10 @@ export const V1_ROUTES: readonly V1Route[] = [
  * F18 deletes or re-specs them; the SDK coverage test (client v1/client.test.ts) skips them.
  */
 export const NO_SDK_OP_ROUTE_KEYS: ReadonlySet<string> = new Set([
-  "GET /v1/threads/:id/workspace/status",
   "POST /v1/threads/:id/attachments",
   "GET /v1/threads/:id/attachments/:attachmentId",
   "GET /v1/threads/:id/diagrams/:diagramId",
   "GET /v1/wolves/:name/prompts/:id",
-  "GET /v1/threads/:id/settings",
-  "POST /v1/threads/:id/archive",
-  "GET /v1/wolves/:name/session-sizes",
-  "GET /v1/wolves/:name/cards",
-  "GET /v1/wolves/:name/events",
-  "GET /v1/wolves/:name/activity",
   "POST /v1/wolves/:name/work/observations/flush",
   "POST /v1/wolves/:name/work/graduation/busy",
   "POST /v1/wolves/:name/work/graduation/promote",
@@ -472,7 +465,6 @@ export const NO_SDK_OP_ROUTE_KEYS: ReadonlySet<string> = new Set([
   "GET /v1/wolves/:name/frame-file",
   "GET /v1/wolves/:name/memory/session-topics",
   "GET /v1/wolves/:name/work",
-  "GET /v1/wolves/:name/work/:id/record",
   "GET /v1/contributions/receipts",
   "POST /v1/contributions/check",
   "POST /v1/work/:id/graduate",
@@ -493,12 +485,6 @@ export const NO_SDK_OP_ROUTE_KEYS: ReadonlySet<string> = new Set([
   "GET /v1/install",
   "GET /pair",
   "GET /v1/activity/stats",
-  "POST /v1/wolves/:name/work/:id/graduate/preview",
-  "POST /v1/wolves/:name/work/:id/graduate/confirm",
-  "GET /v1/wolves/:name/work/:id/graduate/status",
-  "GET /v1/wolves/:name/work/:id/graduate/observations",
-  "GET /v1/wolves/:name/kb/graph",
-  "GET /v1/wolves/:name/kb/entries/:id",
 ]);
 
 export const V1_ROUTE_KEYS = V1_ROUTES.map((x) => `${x.method} ${x.path}`);

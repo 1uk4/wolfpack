@@ -1,4 +1,4 @@
-import type { ConsoleClient } from "@wolfpack/client";
+import type { WolfApi } from "./v1-helpers.js";
 import type { Card, CardAnswers } from "@wolfpack/protocol";
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import { Type } from "../../extension-api.js";
@@ -36,7 +36,7 @@ export function askCall(a: AskArgs) {
   });
 }
 
-type PagedClient = Pick<ConsoleClient, "getThread" | "saveCardPage" | "submitCard" | "answerCard">;
+type PagedClient = Pick<WolfApi, "getThread" | "v1">;
 
 /**
  * Answer a pending card: a paged one the way the console does: save every page but the last as a draft, then submit the last
@@ -45,11 +45,11 @@ type PagedClient = Pick<ConsoleClient, "getThread" | "saveCardPage" | "submitCar
 export async function answerPaged(client: PagedClient, threadId: string, callId: string, answers: CardAnswers) {
   const detail = await client.getThread(threadId);
   const card = detail.pendingCards?.find((p) => p.callId === callId)?.card;
-  if (!card?.paged) return client.answerCard!(threadId, callId, answers); // a plain (non-paged) card, or an unknown call
+  if (!card?.paged) return client.v1.threads.answerCard({ path: { id: threadId, callId }, body: { answers } }); // a plain (non-paged) card, or an unknown call
   const steps = card.steps ?? [{ fields: Object.keys(answers) }];
   const forStep = (fields: readonly string[]) => Object.fromEntries(Object.entries(answers).filter(([id]) => fields.includes(id)));
-  for (let i = 0; i < steps.length - 1; i++) await client.saveCardPage!(threadId, callId, i, forStep(steps[i].fields), { goto: i + 1 });
-  return client.submitCard!(threadId, callId, { answers: forStep(steps[steps.length - 1].fields) });
+  for (let i = 0; i < steps.length - 1; i++) await client.v1.threads.saveCardPage({ path: { id: threadId, callId, page: String(i) }, body: { answers: forStep(steps[i].fields), goto: i + 1 } });
+  return client.v1.threads.submitCard({ path: { id: threadId, callId }, body: { answers: forStep(steps[steps.length - 1].fields) } });
 }
 
 /**

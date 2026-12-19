@@ -7,7 +7,6 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { NotFoundError } from "@wolfpack/client";
 import { appendLedger, type UsageEvent } from "@wolfpack/usage";
 import { fauxAssistantMessage } from "./testing/scripted-model.js";
 import { startTestWolf, type TestWolf } from "./testing/test-wolf.js";
@@ -33,28 +32,28 @@ describe("thread cost", () => {
     tw = await startTestWolf({ script: [fauxAssistantMessage("ok")], usageLedgerDir: dir, usageIngest: async () => {}, usageIngestDebounceMs: 0 });
     const other = (await tw.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-feat0001" })).id;
     appendLedger(dir, [row("e1", "testwolf/home", 10, 0.5), row("e2", "testwolf/home", 5, 0.25), row("e3", other, 100, 9)]);
-    const first = await tw.client.getThreadCost!(tw.home);
+    const first = await tw.client.v1.threads.cost({ path: { id: tw.home } });
     expect(first).toEqual({ input: 15, output: 30, cacheRead: 45, cacheWrite: 60, calls: 2, usd: 0.75, apiUsd: 0.75, notionalUsd: 0, otherUsd: 0, partial: false, since: first.since });
     expect(typeof first.since).toBe("string");
-    expect((await tw.client.getThreadCost!(other)).input).toBe(100);
+    expect((await tw.client.v1.threads.cost({ path: { id: other } })).input).toBe(100);
     // A subscription row lands in notionalUsd, never in apiUsd.
     appendLedger(dir, [{ ...row("e5", other, 1, 2), provider: "claude-stateless", billing: "subscription" }]);
     await tw.client.submit(tw.home, "split", { whenBusy: "reject" });
-    for await (const _ of tw.client.watch(tw.home));
-    await expect.poll(async () => (await tw!.client.getThreadCost!(other)).notionalUsd).toBe(2);
-    expect((await tw.client.getThreadCost!(other)).apiUsd).toBe(9);
+    for await (const _ of tw.client.watchTurn(tw.home));
+    await expect.poll(async () => (await tw!.client.v1.threads.cost({ path: { id: other } })).notionalUsd).toBe(2);
+    expect((await tw.client.v1.threads.cost({ path: { id: other } })).apiUsd).toBe(9);
 
     appendLedger(dir, [row("e4", "testwolf/home", 1, 0.1)]);
     await tw.client.submit(tw.home, "go", { whenBusy: "reject" });
-    for await (const _ of tw.client.watch(tw.home));
-    await expect.poll(async () => (await tw!.client.getThreadCost!(tw!.home)).input).toBe(16);
+    for await (const _ of tw.client.watchTurn(tw.home));
+    await expect.poll(async () => (await tw!.client.v1.threads.cost({ path: { id: tw!.home } })).input).toBe(16);
   });
 
   it("a thread with no rows has zero totals and a null usd; an unknown thread is not_found", async () => {
     dir = mkdtempSync(join(tmpdir(), "wolf-cost-"));
     tw = await startTestWolf({ script: [], usageLedgerDir: dir, usageIngest: async () => {} });
-    expect(await tw.client.getThreadCost!(tw.home)).toEqual({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, calls: 0, usd: null, partial: false });
-    await expect(tw.client.getThreadCost!("nope/nope")).rejects.toBeInstanceOf(NotFoundError);
+    expect(await tw.client.v1.threads.cost({ path: { id: tw.home } })).toEqual({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, calls: 0, usd: null, partial: false });
+    await expect(tw.client.v1.threads.cost({ path: { id: "nope/nope" } })).rejects.toMatchObject({ code: "not_found" });
   });
 
   it("counts rows without a billing tag in the total only, and drops the split for that thread", async () => {
@@ -63,7 +62,7 @@ describe("thread cost", () => {
     const old = { ...row("o1", "testwolf/home", 1, 0.5) } as Partial<UsageEvent>;
     delete old.billing;
     appendLedger(dir, [old as UsageEvent, row("o2", "testwolf/home", 1, 0.25)]);
-    const c = await tw.client.getThreadCost!(tw.home);
+    const c = await tw.client.v1.threads.cost({ path: { id: tw.home } });
     expect(c.usd).toBe(0.75);
     expect(c.otherUsd).toBeUndefined();
     expect(c.apiUsd).toBeUndefined();

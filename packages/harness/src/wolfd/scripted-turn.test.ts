@@ -37,7 +37,7 @@ describe("scripted model turns", () => {
     tw = await startTestWolf({ script: [fauxAssistantMessage("pong")] });
     await tw.client.submit(tw.home, "ping", { whenBusy: "reject" });
     const events: { type: string }[] = [];
-    for await (const e of tw.client.watch(tw.home)) events.push(e);
+    for await (const e of tw.client.watchTurn(tw.home)) events.push(e);
     const msgs = events.filter((e) => e.type === "message");
     expect(msgs).toHaveLength(1);
     expect(msgs[0]).toMatchObject({ type: "message", message: { role: "user", text: "ping" } });

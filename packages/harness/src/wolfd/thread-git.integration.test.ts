@@ -5,7 +5,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { NotFoundError } from "@wolfpack/client";
 import { makeTempRepo, type TempRepo } from "@wolfpack/workspaces";
 import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "./testing/scripted-model.js";
 import { startTestWolf, type TestWolf } from "./testing/test-wolf.js";
@@ -48,30 +47,30 @@ async function boot(withRepo: boolean) {
 describe("thread git row", () => {
   it("a wolf outside a repo answers worktree:null; an unknown thread is not_found", async () => {
     const w = await boot(false);
-    expect(await w.client.getThreadGit!(w.home)).toEqual({ worktree: null });
-    await expect(w.client.getThreadGit!("nope/nope")).rejects.toBeInstanceOf(NotFoundError);
+    expect(await w.client.v1.threads.git({ path: { id: w.home } })).toEqual({ worktree: null });
+    await expect(w.client.v1.threads.git({ path: { id: "nope/nope" } })).rejects.toMatchObject({ code: "not_found" });
   });
 
   it("a clean checkout is not dirty and its head is the last commit", async () => {
     const w = await boot(true);
     const head = repo!.git(["rev-parse", "HEAD"]);
-    expect(await w.client.getThreadGit!(w.home)).toEqual({ branch: "main", ahead: 0, behind: 0, dirty: false, changed: 0, head: { sha: head, subject: "initial" } });
+    expect(await w.client.v1.threads.git({ path: { id: w.home } })).toEqual({ branch: "main", ahead: 0, behind: 0, dirty: false, changed: 0, head: { sha: head, subject: "initial" } });
   });
 
   it("a dirty checkout counts changed files, tracked and untracked", async () => {
     const w = await boot(true);
     writeFileSync(join(repo!.dir, "README.md"), "# changed\n");
     writeFileSync(join(repo!.dir, "new.txt"), "x\n");
-    expect(await w.client.getThreadGit!(w.home)).toMatchObject({ dirty: true, changed: 2 });
+    expect(await w.client.v1.threads.git({ path: { id: w.home } })).toMatchObject({ dirty: true, changed: 2 });
   });
 
   it("a feature worktree reports its base and the commits ahead of it", async () => {
     const w = await boot(true);
     const feature = (await w.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-feat0001" })).id;
     await w.client.submit(feature, "spawn writer: hi", { whenBusy: "reject" });
-    for await (const _ of w.client.watch(feature));
+    for await (const _ of w.client.watchTurn(feature));
     const ws = (await w.client.getThread(feature)).workspace!;
     const sha = repo!.commitFile("a.txt", "one\n", "add a", ws.path);
-    expect(await w.client.getThreadGit!(feature)).toEqual({ branch: ws.branch, base: "main", ahead: 1, behind: 0, dirty: false, changed: 0, head: { sha, subject: "add a" } });
+    expect(await w.client.v1.threads.git({ path: { id: feature } })).toEqual({ branch: ws.branch, base: "main", ahead: 1, behind: 0, dirty: false, changed: 0, head: { sha, subject: "add a" } });
   });
 });

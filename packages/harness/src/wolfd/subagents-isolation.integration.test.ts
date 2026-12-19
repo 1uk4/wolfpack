@@ -96,7 +96,7 @@ async function boot(opts: { gate?: Promise<void>; repo?: TempRepo | null; root?:
 
 const say = async (w: TestWolf, text: string, id = w.home) => {
   await w.client.submit(id, text, { whenBusy: "reject" });
-  for await (const _ of w.client.watch(id));
+  for await (const _ of w.client.watchTurn(id));
 };
 const kids = (w: TestWolf, parent = w.home) => w.client.listChildren!(parent);
 const settled = (w: TestWolf, n: number, parent = w.home) =>
@@ -317,7 +317,7 @@ describe("the writer guard", () => {
     await say(w, "spawn writer name=first iso=none: SLOW hold");
     await vi.waitFor(() => expect(regOf(w).children).toHaveLength(1));
     await w.client.submit(w.home, "stop", { whenBusy: "reject" });
-    for await (const _ of w.client.watch(w.home));
+    for await (const _ of w.client.watchTurn(w.home));
     await (w.wolf.server as unknown as { subagents: { stopByName(c: string, n: string): Promise<unknown> } }).subagents.stopByName(String(w.wolf.conversation.id), "first");
     await vi.waitFor(async () => expect((await kids(w))[0].state).toBe("stopped"));
     await say(w, "spawn writer name=second iso=none: SLOW takes it");

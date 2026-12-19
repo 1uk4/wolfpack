@@ -5,7 +5,6 @@
 import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { NotFoundError } from "@wolfpack/client";
 import { makeTempRepo, type TempRepo } from "@wolfpack/workspaces";
 import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "./testing/scripted-model.js";
 import { loadThreads, saveThread } from "./threads.js";
@@ -60,7 +59,7 @@ async function boot(withRepo: boolean, gate: Promise<void> = Promise.resolve(), 
 
 const say = async (w: TestWolf, text: string, id: string) => {
   await w.client.submit(id, text, { whenBusy: "reject" });
-  for await (const _ of w.client.watch(id));
+  for await (const _ of w.client.watchTurn(id));
 };
 
 describe("workspace on summaries", () => {
@@ -97,14 +96,14 @@ describe("workspace on summaries", () => {
     repo!.commitFile("a.txt", "one\n", "add a", fws.path);
     writeFileSync(join(fws.path, "README.md"), "# changed\n");
     writeFileSync(join(fws.path, "new.txt"), "x\n");
-    const st = await w.client.getWorkspaceStatus!(feature);
+    const st = await w.client.v1.threads.workspaceStatus({ path: { id: feature } });
     expect(st).toMatchObject({ branch, ahead: 1, behind: 0 });
     expect(st.dirty).toEqual(expect.arrayContaining([{ path: "README.md", status: " M" }, { path: "new.txt", status: "??" }]));
     expect(st.commits.map((c) => c.subject)).toEqual(["add a", "initial"]);
     expect(st.commits[0]!.sha).toMatch(/^[0-9a-f]{40}$/);
     expect(st.children).toEqual([{ threadId: kid.id, name: kid.title, branch: kid.workspace!.branch, path: kid.workspace!.path }]);
 
-    const kst = await w.client.getWorkspaceStatus!(kid.id);
+    const kst = await w.client.v1.threads.workspaceStatus({ path: { id: kid.id } });
     expect(kst).toMatchObject({ branch: kid.workspace!.branch, ahead: 0, behind: 1, dirty: [], children: [] });
     open();
   });
@@ -126,8 +125,8 @@ describe("branch tree", () => {
     repo!.commitFile("c.txt", "three\n", "home moves");
 
     const id = basename(repo!.dir); // the wolf's workspace id: the directory name when no workspace.yaml names it
-    await expect(w.client.getWorkspaceBranches!("someone-else")).rejects.toBeInstanceOf(NotFoundError);
-    const tree = await w.client.getWorkspaceBranches!(id);
+    await expect(w.client.v1.workspaces.branches({ path: { id: "someone-else" } })).rejects.toMatchObject({ code: "not_found" });
+    const tree = await w.client.v1.workspaces.branches({ path: { id: id } });
     expect(tree).toMatchObject({ workspace: id, home: "main" });
     const by = Object.fromEntries(tree.branches.map((b) => [b.name, b]));
     expect(by["main"]).toMatchObject({ kind: "home", parent: null, merged: false });
@@ -142,7 +141,7 @@ describe("branch tree", () => {
 });
 
 describe("branch tree: parent and stale threads", () => {
-  const branches = async (w: TestWolf) => Object.fromEntries((await w.client.getWorkspaceBranches!(basename(repo!.dir))).branches.map((b) => [b.name, b]));
+  const branches = async (w: TestWolf) => Object.fromEntries((await w.client.v1.workspaces.branches({ path: { id: basename(repo!.dir) } })).branches.map((b) => [b.name, b]));
   const rebase = (w: TestWolf, id: string, workspaceBase: string) => {
     const den = join(w.root, "den");
     saveThread(den, { ...loadThreads(den).find((s) => s.id === id)!, workspaceBase });
@@ -152,8 +151,8 @@ describe("branch tree: parent and stale threads", () => {
     const w = await boot(true);
     const a = (await w.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-feat0001", firstPrompt: "go", openerThreadId: w.home })).id;
     const b = (await w.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-feat0002", firstPrompt: "go", openerThreadId: w.home })).id;
-    for await (const _ of w.client.watch(a));
-    for await (const _ of w.client.watch(b));
+    for await (const _ of w.client.watchTurn(a));
+    for await (const _ of w.client.watchTurn(b));
     const abranch = (await w.client.getThread(a)).workspace!.branch;
     const bbranch = (await w.client.getThread(b)).workspace!.branch;
     rebase(w, b, abranch);
@@ -166,12 +165,12 @@ describe("branch tree: parent and stale threads", () => {
     const w = await boot(true);
     const a = (await w.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-feat0001", firstPrompt: "go", openerThreadId: w.home })).id;
     const b = (await w.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-feat0002", firstPrompt: "go", openerThreadId: w.home })).id;
-    for await (const _ of w.client.watch(a));
-    for await (const _ of w.client.watch(b));
+    for await (const _ of w.client.watchTurn(a));
+    for await (const _ of w.client.watchTurn(b));
     const wa = (await w.client.getThread(a)).workspace!;
     const wb = (await w.client.getThread(b)).workspace!;
     expect((await branches(w))[wa.branch]!.thread).toBe(a);
-    await w.client.archiveThread!(a);
+    await w.client.v1.threads.archive({ path: { id: a } });
     rmSync(wb.path, { recursive: true, force: true });
     expect(existsSync(wb.path)).toBe(false);
     const by = await branches(w);
@@ -191,7 +190,7 @@ describe("branch tree of a wolf on a feature-line checkout", () => {
       r.git(["checkout", "-q", "--detach"]); // the main checkout is detached: the old lookup answered "HEAD"
       return wt;
     });
-    const tree = await w.client.getWorkspaceBranches!(basename(wt));
+    const tree = await w.client.v1.workspaces.branches({ path: { id: basename(wt) } });
     expect(tree.home).toBe("home/line");
     const by = Object.fromEntries(tree.branches.map((b) => [b.name, b]));
     expect(by["home/line"]).toMatchObject({ kind: "home", parent: null, thread: w.home });
@@ -202,14 +201,14 @@ describe("no git", () => {
   it("a folder-adapter workspace.yaml hides the git state even inside a repo", async () => {
     const w = await boot(true, undefined, "version: 1\nname: alpha\nadapter: { kind: folder }\nkinds:\n  - { name: chore, role: unit }\nstages:\n  - { name: todo, phase: open }\n  - { name: finished, phase: done }\n  - { name: dropped, phase: closed }\n");
     expect((await w.client.getThread(w.home)).workspace).toBeUndefined();
-    await expect(w.client.getWorkspaceStatus!(w.home)).rejects.toBeInstanceOf(NotFoundError);
-    await expect(w.client.getWorkspaceBranches!("alpha")).rejects.toBeInstanceOf(NotFoundError);
+    await expect(w.client.v1.threads.workspaceStatus({ path: { id: w.home } })).rejects.toMatchObject({ code: "not_found" });
+    await expect(w.client.v1.workspaces.branches({ path: { id: "alpha" } })).rejects.toMatchObject({ code: "not_found" });
   });
   it("a wolf outside a repo reports no workspace and the status route is not_found", async () => {
     const w = await boot(false);
     expect((await w.client.getThread(w.home)).workspace).toBeUndefined();
     expect((await w.client.listThreads("testwolf")).every((t) => t.workspace === undefined)).toBe(true);
-    await expect(w.client.getWorkspaceStatus!(w.home)).rejects.toBeInstanceOf(NotFoundError);
-    await expect(w.client.getWorkspaceStatus!("nope/nope")).rejects.toBeInstanceOf(NotFoundError);
+    await expect(w.client.v1.threads.workspaceStatus({ path: { id: w.home } })).rejects.toMatchObject({ code: "not_found" });
+    await expect(w.client.v1.threads.workspaceStatus({ path: { id: "nope/nope" } })).rejects.toMatchObject({ code: "not_found" });
   });
 });

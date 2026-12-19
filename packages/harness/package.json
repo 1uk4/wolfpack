@@ -47,6 +47,7 @@
   },
   "dependencies": {
     "@wolfpack/kb-core": "*",
+    "@wolfpack/kb-curate": "*",
     "@wolfpack/kb-read": "*",
     "@earendil-works/chord": "^1.4.0",
     "@earendil-works/pi-ai": "^1.4.0",

@@ -33,8 +33,8 @@ if (process.platform !== "darwin" || process.arch !== "arm64") {
 	process.exit(1);
 }
 
-// Resolve packages from where @wolfpack/kb (the owner of the optional deps) sees them.
-const fromKb = createRequire(path.join(root, "packages/kb/package.json"));
+// Resolve packages from where @wolfpack/kb-curate (the owner of the optional deps) sees them.
+const fromKb = createRequire(path.join(root, "packages/kb-curate/package.json"));
 const pkgDir = (name, from = fromKb) => {
 	let dir = path.dirname(realpathSync(from.resolve(name)));
 	while (!existsSync(path.join(dir, "package.json")) || JSON_name(dir) !== name) {

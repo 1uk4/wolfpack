@@ -62,7 +62,7 @@ describe("hub settings", () => {
 
   it("the prompt list covers every system prompt the sweep source passes to engine.call", () => {
     // Fails when a new `system: X_SYSTEM` appears in the sweep path without being listed in the settings.
-    const kb = join(__dirname, "..", "..", "kb", "src", "librarian");
+    const kb = join(__dirname, "..", "..", "kb-curate", "src", "librarian");
     const found = new Set<string>();
     for (const f of ["produce/oracles.ts", "produce/produce.ts", "sweep/summarize.ts"]) {
       for (const m of readFileSync(join(kb, f), "utf8").matchAll(/system: ([A-Z_]+_SYSTEM)\b/g)) found.add(m[1]!);

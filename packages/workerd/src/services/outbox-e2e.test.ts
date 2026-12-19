@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createHubServer, createTokenStore, type HubServer } from "@wolfpack/hubd";
-import { contentHash } from "@wolfpack/kb/shared";
+import { contentHash } from "@wolfpack/kb-store/shared";
 import { Outbox, flushOutbox, httpOutboxSender, type OutboxItem } from "./outbox.js";
 import { packSeeder } from "../../../hubd/src/testing/pack-seed.js";
 

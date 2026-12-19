@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { KbSync, type KbSyncOptions } from "./kb-sync.js";
+import { KbSync, type KbSyncOptions } from "@wolfpack/kb-store/sync";
 import { startLinkRig, type LinkRig } from "../testing/link-rig.js";
 
 const cleanup: Array<() => Promise<void> | void> = [];

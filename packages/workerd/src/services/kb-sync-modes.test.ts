@@ -22,7 +22,7 @@ vi.mock("node:fs", async (orig) => {
   };
 });
 
-import { KbSync } from "./kb-sync.js";
+import { KbSync } from "@wolfpack/kb-store/sync";
 import { badGroupReadValue, envKbMirror, groupReadConflict } from "../core/run.js";
 
 const hashOf = (t: string) => "sha256:" + createHash("sha256").update(t, "utf-8").digest("hex");

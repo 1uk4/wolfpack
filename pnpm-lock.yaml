@@ -936,9 +936,15 @@ importers:
       '@wolfpack/engine':
         specifier: '*'
         version: link:../engine
-      '@wolfpack/kb':
+      '@wolfpack/kb-curate':
         specifier: '*'
-        version: link:../kb
+        version: link:../kb-curate
+      '@wolfpack/kb-read':
+        specifier: '*'
+        version: link:../kb-read
+      '@wolfpack/kb-store':
+        specifier: '*'
+        version: link:../kb-store
       '@wolfpack/protocol':
         specifier: '*'
         version: link:../protocol

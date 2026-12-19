@@ -6,7 +6,7 @@ import { WebSocket as WsClient } from "ws";
 import { HttpConsoleClient } from "@wolfpack/client";
 import { createHubServer, createTokenStore, type HubServer } from "@wolfpack/hubd";
 import { LINK_PROTOCOL_VERSION, type LinkFrame, type LinkPresence, parseLinkFrame } from "@wolfpack/protocol";
-import type { KbSyncOptions } from "../services/kb-sync.js";
+import type { KbSyncOptions } from "@wolfpack/kb-store/sync";
 import { runWorkerd, type RunningWorkerd } from "../core/run.js";
 import { packSeeder } from "../../../hubd/src/testing/pack-seed.js";
 import { FAKE_COMMAND, makeWolves, until } from "./helpers.js";

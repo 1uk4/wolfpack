@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { contentHash } from "@wolfpack/kb/shared";
+import { contentHash } from "@wolfpack/kb-store/shared";
 import { LINK_CONTRIBUTION_MAX_BYTES, LINK_RECEIPT_MAX_BYTES, type LinkFrame } from "@wolfpack/protocol";
 import { WebSocketServer } from "ws";
 import { HubLink } from "../adapters/link.js";

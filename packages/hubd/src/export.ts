@@ -33,7 +33,8 @@
  * are 0644 and directories 0755, which is what the hub itself creates (kb commits write 0644, ledgers and dirs use the default
  * umask); the tar file itself is 0600 because it holds the whole hub.
  */
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
+import { sha256 as sha } from "./ports/archive.js";
 import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { acquireWorkWriterLock } from "@wolfpack/engine";
@@ -72,7 +73,6 @@ export interface ExportManifest {
 
 export class ExportError extends Error {}
 
-const sha = (b: Buffer) => createHash("sha256").update(b).digest("hex");
 const FILE_MODE = 0o644;
 const DIR_MODE = 0o755;
 

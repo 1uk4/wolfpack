@@ -14,7 +14,6 @@ export * from "@wolfpack/kb-core/safe-path";
 export * from "@wolfpack/kb-core/domain-registry";
 export * from "./ev.js";
 export * from "@wolfpack/kb-core/knowledgeLint";
-export * from "@wolfpack/kb-core/workLinks";
 export * from "@wolfpack/kb-core/retired";
 export * from "./last-sweep.js";
 export * from "./mirror-guard.js";

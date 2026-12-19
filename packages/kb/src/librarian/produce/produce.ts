@@ -31,7 +31,7 @@ import {
 } from "@wolfpack/kb-core/knowledgeLint";
 import { anchorOf, groupDateOf, groupOf } from "../../store/index.js";
 import { entryHashText } from "../../store/index.js";
-import { deliveredBullets, mapDeliveredLinks, mergeDelivered } from "../../shared/index.js";
+import { deliveredBullets, mapDeliveredLinks, mergeDelivered } from "@wolfpack/work";
 import { addCitedHistory, dedupeDetail, existingRelations, foldIntro, historyLines, normalizeDetail, preserveHistory } from "../reorg/preserve.js";
 
 // ═══════════════════════════════════════════════════════════════════════════

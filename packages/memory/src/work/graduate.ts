@@ -32,11 +32,12 @@
 import { createHash } from "node:crypto";
 import type { Engine } from "@wolfpack/engine";
 import { isComplete, isReadyToGraduate, isGraduatable, roleOfWorkKind, type WorkItem, type WorkQuery } from "@wolfpack/kb-core";
-import { deliveredBullets, mergeDelivered, parseKbNotes, resolveRetiredIds, type DeliveredBullet, type KbRoots } from "@wolfpack/kb-core";
+import { resolveRetiredIds, type KbRoots } from "@wolfpack/kb-core";
+import { deliveredBullets, mergeDelivered, parseKbNotes, type DeliveredBullet } from "@wolfpack/work";
 import { distillTopic, existingFor, type DistilledContribution, type DistillInput, type DistillResult } from "../den/distill.js";
 import type { KbPort } from "../kb-port/kb-port.js";
 import { extractRecord, recordLines as recordLinesOf, withoutRecord } from "../work-log/work-record.js";
-import { numberRecordLines, stripSources } from "../den/record-sources.js";
+import { numberRecordLines, stripSources } from "@wolfpack/work/node";
 import { staleBuildWarning } from "./build-stamp.js";
 import { hasRollupZone, outcomesText, stripRollupMarkers, totalsText, totalsValues, withoutRollup } from "./rollup.js";
 import { scanSecrets } from "@wolfpack/kb-core";

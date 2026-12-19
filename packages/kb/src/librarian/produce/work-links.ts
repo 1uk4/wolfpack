@@ -23,8 +23,8 @@ import { createV1Client, isV1Error } from "@wolfpack/client";
 import { appendState, writeStateAtomic, readState } from "../state/curator-state.js";
 import type { KbRoots } from "../../shared/index.js";
 
-import { type WorkLink, linkNote } from "../../shared/index.js";
-export { workIdOfTopic, parseKbNotes, linkNote, type WorkLink } from "../../shared/index.js";
+import { type WorkLink, linkNote } from "@wolfpack/work";
+export { workIdOfTopic, parseKbNotes, linkNote, type WorkLink } from "@wolfpack/work";
 
 const queueFile = (roots: KbRoots) => join(roots.denLocal, "work-links.jsonl");
 

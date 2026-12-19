@@ -15,7 +15,7 @@
 import { z } from "zod";
 import { LOG_FULL } from "@wolfpack/protocol";
 import { LlmInfraError, WORK_LOG_SYSTEM, buildWorkLogPrompt, parseWorkLogOutput, type Engine } from "@wolfpack/engine";
-import { clip } from "../pool/clip.js";
+import { clip } from "@wolfpack/work";
 import type { PendingCause, WorkPendingState } from "./work-pending.js";
 import { appendCompacting } from "../work/compact.js";
 import { extractRecord, type RecordAppendLine, type WorkObservation, type WorkRecordItem, type WorkRecordOutcome, type WorkRecordStore } from "./work-record.js";

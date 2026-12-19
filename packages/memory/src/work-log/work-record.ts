@@ -35,7 +35,7 @@ import { z } from "zod";
 import type { RECORD_LINE_KINDS } from "@wolfpack/protocol";
 import { LlmInfraError, WORK_RECORD_SYSTEM, type Engine } from "@wolfpack/engine";
 import type { PendingCause, WorkPendingState } from "./work-pending.js";
-import { formatSources, lineRef, noComments, numberRecordLines, parseRecordLines, stripSources, SOURCE_CAP, type RecordLine, type SourceRef } from "../den/record-sources.js";
+import { formatSources, lineRef, noComments, numberRecordLines, parseRecordLines, stripSources, SOURCE_CAP, type RecordLine, type SourceRef } from "@wolfpack/work/node";
 
 // ── the Record section of a document ─────────────────────────────────────────
 

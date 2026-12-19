@@ -8,7 +8,7 @@ import { createOrchestrator as createOrchestratorDefault } from "./orchestrator.
 const createOrchestrator = (e: Parameters<typeof createOrchestratorDefault>[0], r: Parameters<typeof createOrchestratorDefault>[1], c: Parameters<typeof createOrchestratorDefault>[2] = {}) => createOrchestratorDefault(e, r, { workLog: "fold", ...c });
 import type { AgentRuntime, ConversationChunk, LedgerEntry } from "../pool/runtime.js";
 import { readTopics } from "../session/memory.js";
-import { stripSources } from "../den/record-sources.js";
+import { stripSources } from "@wolfpack/work/node";
 import { replaceRecordSection } from "../work-log/work-record.js";
 import { readArchive } from "../work-log/work-pending.js";
 

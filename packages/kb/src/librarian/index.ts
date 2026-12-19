@@ -15,7 +15,7 @@ export { writeSections, readSections, readSectionsShared, readSectionIndex, memb
 export { anchorOf } from "../store/index.js";
 export { entryDomain, resolveAliasedEntry } from "../store/index.js";
 export { acquireLease, freshLeaseIn, wolfLeaseDirs, leaseFile, type LeaseHandle } from "../store/index.js";
-export { workIdOfTopic, httpNotePoster } from "./produce/work-links.js";
+export { httpNotePoster } from "./produce/work-links.js";
 export { createLibrarianEngine } from "./state/engine.js";
 export { readLedger, readLedgerAsync, appendLedger, invalidateLedgerCache, foldRegistry } from "../store/index.js";
 export { drainInbox, countPending, parseContribution } from "./intake.js";

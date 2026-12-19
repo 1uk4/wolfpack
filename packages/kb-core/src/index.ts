@@ -13,7 +13,6 @@ export * from "./paths.js";
 export * from "./safe-path.js";
 export * from "./domain-registry.js";
 export * from "./knowledgeLint.js";
-export * from "./workLinks.js";
 export * from "./retired.js";
 export * from "./section-edit.js";
 export * from "./secrets.js";

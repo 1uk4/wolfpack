@@ -6,7 +6,8 @@
  * whichever of the two was written first.
  */
 import { parseFrontmatter } from "@wolfpack/engine";
-import { type KbRoots, deliveredBullets, setDelivered, type DeliveredBullet } from "../../shared/index.js";
+import { type KbRoots } from "../../shared/index.js";
+import { deliveredBullets, setDelivered, type DeliveredBullet } from "@wolfpack/work";
 import { anchorIndex, groupMembers } from "../../store/index.js";
 import { snapshotIfChanged } from "../../store/index.js";
 import { entryHashOf } from "../../store/index.js";

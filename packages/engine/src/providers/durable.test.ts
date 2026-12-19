@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { UNBOUND_CONTEXT } from "@wolfpack/memory";
-import { section } from "../extension-api.js";
-import { excludeFromFreeze, forgetContext, pendingContextNotice } from "../context-notice.js";
+import { section } from "../extension/index.js";
+import { excludeFromFreeze, forgetContext, pendingContextNotice , UNBOUND_CONTEXT } from "../notices/context-notice.js";
 import { adaptToDurable, toDurableResult } from "./durable.js";
 
 describe("toDurableResult", () => {

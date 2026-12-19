@@ -1,7 +1,7 @@
 export { loadWolfConfig, type WolfConfig } from "./config.js";
 export { loadPlugins, pluginsDir, type PluginModule, type PluginContext } from "./plugins.js";
-export { registerProviderFactory } from "./providers/index.js";
-export { makeStatelessFactory, claudeStatelessModels } from "./providers/claude-stateless.js";
+export { registerProviderFactory } from "@wolfpack/engine/providers/index.js";
+export { makeStatelessFactory, claudeStatelessModels } from "@wolfpack/engine/providers/claude-stateless.js";
 export * from "./engine/index.js";
 export { createWolfIdentityExtension } from "./extensions/wolf-identity.js";
 
@@ -29,5 +29,5 @@ export {
   type AssistantMessage,
 } from "./extension-api.js";
 export { readWorkspacesConfig } from "./wolfd/run.js";
-export { adaptToDurable } from "./adapters/durable.js";
+export { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 export { loadExtensions as loadUnifiedExtensions, type LoadResult } from "./loader.js";

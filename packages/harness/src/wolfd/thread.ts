@@ -49,7 +49,7 @@ import type { PendingNotice } from "./task-notice.js";
 import { withTaskNotice } from "./task-notice.js";
 import { ATTACHMENT_MAX_PER_SUBMIT, askSupersedeDetail, pageCard, stepsKey, visibleFields, type CardNoteBody, type SaveCardPageBody, type SubmitCardBody } from "@wolfpack/protocol";
 import { isImageOnly } from "./card-kinds/types.js";
-import { excludeFromFreeze, forgetContext } from "../context-notice.js";
+import { excludeFromFreeze, forgetContext } from "@wolfpack/engine/notices/context-notice.js";
 import { CardTracker, sourceOf, answerText, attachmentIds, questionNumbers, type ReadyAnswer, dropHiddenAnswers, supersededNotes, validateAnswers } from "./cards.js";
 import { HttpError } from "./http-error.js";
 import { readFocus, runInTurnContext } from "@wolfpack/memory";

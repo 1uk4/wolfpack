@@ -21,7 +21,7 @@ import { startSandboxHub } from "../../packages/harness/src/sandbox-hub.js";
 import { HttpConsoleClient } from "@wolfpack/client";
 import { ConsolidateResponseSchema, MemoryEventSchema, PROTOCOL_VERSION, type MemoryEvent } from "@wolfpack/protocol";
 import { defineExtension } from "@wolfpack/harness/extension";
-import { adaptToDurable } from "../../packages/harness/src/adapters/durable.js";
+import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import { memoryEventsFor } from "../../packages/harness/src/memory/events.js";
 import { createScriptedModel, fauxAssistantMessage } from "../../packages/harness/src/wolfd/testing/scripted-model.js";
 import { startWolf, type RunningWolf } from "../../packages/harness/src/wolfd/run.js";

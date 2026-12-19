@@ -103,7 +103,7 @@ describe("harness bundle with the bridge", () => {
     const { stubBridgeSdkPlugin } = await import("./bundle.js");
     const out = fs.mkdtempSync(path.join(os.tmpdir(), "bridge-bundle-"));
     try {
-      const entry = path.join(repoRoot, "packages/harness/src/providers/claude-stateless.ts");
+      const entry = path.join(repoRoot, "packages/engine/src/providers/claude-stateless.ts");
       const file = path.join(out, "b.cjs");
       await esbuild.build({
         entryPoints: [entry], outfile: file, bundle: true, platform: "node", format: "cjs", target: "node20",

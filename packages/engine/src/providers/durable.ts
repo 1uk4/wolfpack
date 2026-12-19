@@ -15,9 +15,9 @@ import {
   type ToolExecutionResult,
 } from "@earendil-works/pi-durable";
 import type { AssistantMessage as PiAssistantMessage } from "@earendil-works/pi-ai";
-import { freezeSection } from "../context-notice.js";
-import { cardResult } from "../engine/cards.js";
-import { conversationReaderFor, onEngineCloseFor, onEngineReadyFor } from "../engine/conversation-reader.js";
+import { freezeSection } from "../notices/context-notice.js";
+import { cardResult } from "../turn/cards.js";
+import { conversationReaderFor, onEngineCloseFor, onEngineReadyFor } from "../turn/conversation-reader.js";
 import type {
   Extension,
   Tool,
@@ -27,7 +27,7 @@ import type {
   SectionContext,
   HookContext,
   ConversationReads,
-} from "../extension-api.js";
+} from "../extension/index.js";
 
 /**
  * Unified tool result → pi-durable's result. pi-durable reads the model-facing

@@ -9,7 +9,7 @@ import { existsSync } from "node:fs";
 import type { Extension as PiDurableExtension } from "@earendil-works/pi-durable";
 import type { Extension, ExtensionLifecycle, Runtime, ExtensionContext, ExtensionFactory, HostCapabilities, TelegramSharedState, SweepManager } from "./extension-api.js";
 import { supportsRuntime } from "./extension-api.js";
-import { adaptToDurable } from "./adapters/durable.js";
+import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 
 // Name aliases — wolf.yaml uses short names
 const ALIASES: Record<string, string> = {

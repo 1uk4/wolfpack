@@ -7,7 +7,7 @@
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { CompactionEntry, type Conversation, type Harness } from "@earendil-works/pi-durable";
 import type { Card, CardAnswers } from "@wolfpack/protocol";
-import type { CardLookup, ConversationClass, ConversationMessage, EngineReadyInfo } from "../extension-api.js";
+import type { CardLookup, ConversationClass, ConversationMessage, EngineReadyInfo } from "../extension/index.js";
 import { CARD_ANSWER_KIND, USER_ENTRY_KIND, cardOfToolMessage, type CardAnswerData } from "./cards.js";
 
 const ctx = BACKGROUND_CONTEXT;

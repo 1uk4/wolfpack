@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeTempRepo, type TempRepo } from "@wolfpack/workspaces";
 import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "./testing/scripted-model.js";
-import { bashViolation, fenceRoot, fenceViolation, fenceWriteTool, isSubagentConversation, unfenceRoot } from "../engine/fence.js";
+import { bashViolation, fenceRoot, fenceViolation, fenceWriteTool, isSubagentConversation, unfenceRoot } from "@wolfpack/engine/tools/fence.js";
 import { frameWriteProblem } from "./frames.js";
 import { rewriteBrief } from "./subagents.js";
 import { startTestWolf, type TestWolf } from "./testing/test-wolf.js";

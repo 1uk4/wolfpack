@@ -19,7 +19,7 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { basename, dirname, join } from "node:path";
 import { homedir } from "node:os";
-import { fenceRoot, safeReadRoots } from "../engine/fence.js";
+import { fenceRoot, safeReadRoots } from "@wolfpack/engine/tools/fence.js";
 import { frameProblem, frameWriteProblem, framesRoot } from "./frames.js";
 import type { Models } from "@earendil-works/pi-ai/models";
 import type { Extension } from "@earendil-works/pi-durable";
@@ -40,7 +40,7 @@ import type { ThreadTier } from "@wolfpack/protocol";
 import { runDir } from "@wolfpack/client/node";
 import { ensureFolderWorkspace, loadWorkspaceSettings } from "@wolfpack/workspaces";
 import { parse as parseYaml } from "yaml";
-import { adaptToDurable } from "../adapters/durable.js";
+import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import { AskBridge, createAskExtension } from "../extensions/ask.js";
 import { diagramProblem } from "../diagrams.js";
 import { loadExtensions, reportLoad, withoutProvided } from "../loader.js";
@@ -48,7 +48,8 @@ import { composeProjectContext } from "./context.js";
 import { WorkspaceInstructions } from "./workspace-instructions.js";
 import { createV1Client } from "@wolfpack/client";
 import { loadPlugins } from "../plugins.js";
-import { buildWolfModels, storedProviderIds } from "./models.js";
+import { readFocusOfConversation } from "@wolfpack/memory";
+import { buildWolfModels, storedProviderIds } from "@wolfpack/engine/models/registry.js";
 import { WolfServer, type ThreadConversations } from "./server.js";
 import { buildClassifierModel } from "./classifier-model.js";
 import { ThreadBridge, createThreadToolsExtension } from "./thread-tools.js";
@@ -263,7 +264,7 @@ async function startConfigured(
   // only get them when wolf.yaml `tools:` names "readonly" (the terminal pi does not enable them by default either).
   // A tool another extension already defines keeps that definition.
   const readonlyOptIn = config.capability.tools.includes("readonly");
-  const others = [...toolExtensions.filter((e) => e !== ReadOnlyTools), createObjectsExtension(config.den, { wolf: config.identity.name, check: (p) => frameProblem(dirname(config.file), p) }), ask, cardGuard.extension, createKbToolsExtension(kbDomains ?? join(homedir(), ".wolfpack", "workerd", "kb-mirror", "domains"), { wolfDen: config.den, wolfName: config.identity.name, domains: config.identity.domains, onCardTool: cardGuard.register }), ...subagentExtensions, threadExtension, threadReviewExt, ...loaded, ...extra];
+  const others = [...toolExtensions.filter((e) => e !== ReadOnlyTools), createObjectsExtension(config.den, { wolf: config.identity.name, check: (p) => frameProblem(dirname(config.file), p), taskBound: (cid) => Boolean(readFocusOfConversation(config.den, cid)?.itemId) }), ask, cardGuard.extension, createKbToolsExtension(kbDomains ?? join(homedir(), ".wolfpack", "workerd", "kb-mirror", "domains"), { wolfDen: config.den, wolfName: config.identity.name, domains: config.identity.domains, onCardTool: cardGuard.register }), ...subagentExtensions, threadExtension, threadReviewExt, ...loaded, ...extra];
   const taken = new Set(others.flatMap((e) => (e.tools ?? []).map((t) => t.name)));
   const readonlyExt = readOnlyToolsExcluding(taken, (m) => log(`warning: ${m}`));
   const ownReadonly = new Set((readonlyExt?.tools ?? []).map((t) => t.name));

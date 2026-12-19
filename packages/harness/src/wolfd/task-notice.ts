@@ -14,7 +14,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { readFocusOfConversation } from "@wolfpack/memory";
-import { pendingContextNotice } from "../context-notice.js";
+import { pendingContextNotice } from "@wolfpack/engine/notices/context-notice.js";
 import { fetchWorkItem } from "./memory-read.js";
 import { workHub } from "./work-hub.js";
 
@@ -197,4 +197,4 @@ export async function pendingNotices(den: string, conversationId: string, reader
   };
 }
 
-export { withTaskNotice, stripTaskNotice } from "../superseded-note.js";
+export { withTaskNotice, stripTaskNotice } from "@wolfpack/engine/notices/superseded-note.js";

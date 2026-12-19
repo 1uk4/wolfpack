@@ -4,8 +4,8 @@
  * once the pointer message was taken; the feature thread's own work is not awaited. Feature threads and children get a refusal.
  */
 import type { ThreadSummary } from "@wolfpack/protocol";
-import { adaptToDurable } from "../adapters/durable.js";
-import { confirmCard, pagedCard } from "../engine/cards.js";
+import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
+import { confirmCard, pagedCard } from "@wolfpack/engine/turn/cards.js";
 import { Type, defineExtension, defineTool, type Tool, type ToolContext, type ToolResult } from "../extension-api.js";
 import type { Extension } from "@earendil-works/pi-durable";
 

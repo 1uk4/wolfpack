@@ -10,9 +10,7 @@
 import { roleOfWorkKind } from "@wolfpack/kb-core";
 import type { WorkItem } from "@wolfpack/kb-core";
 
-/** Added to the context when nothing is bound. */
-export const UNBOUND_CONTEXT =
-  "No work item bound: what you learn now goes to den topics, not to a work item. Bind the item you're working on (task_bind).";
+export { UNBOUND_CONTEXT } from "@wolfpack/engine/notices";
 
 /** The binding rules, for the orchestrator's rules text. */
 export const BINDING_RULES = [

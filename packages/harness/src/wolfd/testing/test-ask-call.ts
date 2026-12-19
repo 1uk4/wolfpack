@@ -1,6 +1,6 @@
 import type { ConsoleClient } from "@wolfpack/client";
 import type { Card, CardAnswers } from "@wolfpack/protocol";
-import { adaptToDurable } from "../../adapters/durable.js";
+import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import { Type } from "../../extension-api.js";
 import type { ExtensionRuntime } from "../run.js";
 import { fauxToolCall } from "./scripted-model.js";

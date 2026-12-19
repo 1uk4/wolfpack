@@ -2,10 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import type { Card } from "@wolfpack/protocol";
 import { CARD_DETAILS_KEY } from "../engine/index.js";
 import { EngineBusyError } from "../engine/index.js";
-import { adaptToDurable } from "../adapters/durable.js";
-import { pendingContextNotice } from "../context-notice.js";
+import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
+import { pendingContextNotice } from "@wolfpack/engine/notices/context-notice.js";
 import { section } from "../extension-api.js";
-import { stripSupersededNotes } from "../superseded-note.js";
+import { stripSupersededNotes } from "@wolfpack/engine/notices/superseded-note.js";
 import { messagesFromEntries } from "./messages.js";
 import { ThreadRuntime } from "./thread.js";
 

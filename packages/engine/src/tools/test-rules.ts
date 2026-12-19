@@ -1,5 +1,5 @@
 import { statSync } from "node:fs";
-import { checkTestRules, type TestRules } from "@wolfpack/engine";
+import { checkTestRules, type TestRules } from "../guards/command-guard.js";
 import { findWorkspaceFile, readWorkspaceFile } from "@wolfpack/workspaces";
 
 const cache = new Map<string, { mtimeMs: number; rules: TestRules | undefined }>();

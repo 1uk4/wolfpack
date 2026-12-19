@@ -1,7 +1,7 @@
 /** Context stats + manual compaction over /v1 on a real engine with a scripted model; wolf.yaml compaction policy pass-through. */
 import { afterEach, describe, expect, it } from "vitest";
-import { adaptToDurable } from "../adapters/durable.js";
-import { backgroundTokensFor, compactionSettings, contextTokens, thresholds } from "../engine/compaction.js";
+import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
+import { backgroundTokensFor, compactionSettings, contextTokens, thresholds } from "@wolfpack/engine/turn/compaction.js";
 import { createModels } from "@earendil-works/pi-ai/models";
 import { fauxAssistantMessage } from "./testing/scripted-model.js";
 import { startTestWolf, type TestWolf } from "./testing/test-wolf.js";

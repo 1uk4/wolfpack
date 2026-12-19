@@ -10,8 +10,9 @@ import { createRegistry, Harness } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 import { join } from "node:path";
-import { resolveModelTable, resolveWolfModel, tierPiProvider } from "@wolfpack/engine";
-import { buildModelRegistry, buildWolfModels, providersInUse, storedProviderIds } from "./models.js";
+import { resolveModelTable, tierPiProvider } from "../models.js";
+import { resolveWolfModel } from "../wolfconfig/tiers.js";
+import { buildModelRegistry, buildWolfModels, providersInUse, storedProviderIds } from "./registry.js";
 
 const fakeProvider = () => {
   const base = createProvider({ id: "claude-stateless", auth: { check: async () => "test" } as any, models: [], api: { stream: () => { throw new Error("unused"); }, streamSimple: () => { throw new Error("unused"); } } } as any);

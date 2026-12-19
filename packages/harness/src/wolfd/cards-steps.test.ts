@@ -3,7 +3,7 @@ import { answerPaged } from "./testing/test-ask-call.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { defineExtension, defineTool } from "@earendil-works/pi-durable";
 import type { Card, CardAnswers } from "@wolfpack/protocol";
-import { cardResult } from "../engine/cards.js";
+import { cardResult } from "@wolfpack/engine/turn/cards.js";
 import { fauxAssistantMessage, fauxToolCall } from "./testing/scripted-model.js";
 import { startTestWolf, type TestWolf } from "./testing/test-wolf.js";
 import { answerText, dropHiddenAnswers, validateAnswers } from "./cards.js";

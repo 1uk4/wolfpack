@@ -4,13 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readFocusOfConversation, writeFocusOfConversation } from "@wolfpack/memory";
 import { createObjectsExtension } from "./objects.js";
 import { openWolfEngine, type WolfEngine } from "./index.js";
 
+const bound = new Set<number>();
 let dir: string;
 let engine: WolfEngine;
 beforeEach(async () => {
+  bound.clear();
   dir = mkdtempSync(join(tmpdir(), "wolf-objects-"));
   engine = await openWolfEngine(join(dir, "session.sqlite"), { cwd: dir });
 });
@@ -32,11 +33,11 @@ type PinResult = { isError?: boolean; output: Array<{ text: string }> };
 
 /** Run the `pin` tool as the model would, from `conversationId`, for the call `callId`. The reader is registered under the store's directory. */
 async function runPin(conversationId: number, objectId: string, callId = "pin-call", den = dir, pinned = true): Promise<PinResult> {
-  const tool = createObjectsExtension(den).tools!.find((t) => t.name === "pin")!;
+  const tool = createObjectsExtension(den, { wolf: "w", check: () => undefined, taskBound: (id) => bound.has(id) }).tools!.find((t) => t.name === "pin")!;
   return (await tool.execute({ objectId, pinned } as never, { conversationId, callId } as never, {} as never)) as PinResult;
 }
 
-const bindTask = (conversationId: number) => writeFocusOfConversation(dir, conversationId, { itemId: "work-wolfpack-abc1234", workspace: "wolfpack", since: "2026-11-24T00:00:00Z" });
+const bindTask = (conversationId: number) => bound.add(conversationId);
 
 describe("pin tool: the reserved objectId \"task\" (the bound-task chip)", () => {
   it("accepts it while a task is bound, hide and show alike, without touching the binding", async () => {
@@ -46,7 +47,7 @@ describe("pin tool: the reserved objectId \"task\" (the bound-task chip)", () =>
     expect(hide.isError).toBeFalsy();
     expect(hide.output[0]!.text).toBe('Unpinned "task".');
     expect((await runPin(Number(root.id), "task", "c2")).output[0]!.text).toBe('Pinned "task".');
-    expect(readFocusOfConversation(dir, Number(root.id))?.itemId).toBe("work-wolfpack-abc1234");
+    expect(bound.has(Number(root.id))).toBe(true);
   });
 
   it("errors with a clear message when no task is bound", async () => {

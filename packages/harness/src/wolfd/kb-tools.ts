@@ -1,5 +1,5 @@
 /** kb_map, kb_read and kb_search: read-only tools over the local kb-mirror, for the wolf and (listed in a profile's `tools:`) its sub-agents. */
-import { adaptToDurable } from "../adapters/durable.js";
+import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import { Type, defineExtension, defineTool, type Tool, type ToolResult } from "../extension-api.js";
 import type { Extension } from "@earendil-works/pi-durable";
 import { KbMirror, formatKbSearchLines, normalizeKbId } from "../kb-mirror.js";

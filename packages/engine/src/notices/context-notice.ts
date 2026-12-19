@@ -19,7 +19,9 @@
  * drift with every sweep. Subagent children are never frozen (`excludeFromFreeze`).
  */
 import { createHash } from "node:crypto";
-import { UNBOUND_CONTEXT } from "@wolfpack/memory";
+/** Added to the context when nothing is bound. (@wolfpack/memory re-exports it.) */
+export const UNBOUND_CONTEXT =
+  "No work item bound: what you learn now goes to den topics, not to a work item. Bind the item you're working on (task_bind).";
 
 /** A section's digest: what is compared and described, instead of the whole text. */
 interface Digest {

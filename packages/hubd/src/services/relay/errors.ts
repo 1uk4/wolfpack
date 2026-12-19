@@ -4,7 +4,6 @@ import type { ServerResponse } from "node:http";
 import {
   V1_ERROR_STATUS,
   GENERIC_CODE_BY_STATUS,
-  LEGACY_TO_V1_CODE,
   type V1ErrorCode,
 } from "@wolfpack/protocol";
 import { ERR_BODY_MAX } from "./context.js";
@@ -53,31 +52,19 @@ export function sendV1Error(res: ServerResponse, code: V1ErrorCode, message: str
 }
 
 /**
- * A worker's held error answer as the hub's v1 envelope. Accepts the envelope `{error: {code, message, details?}}` and the flat body
- * `{code, message, retryable?, details?}` that wolfd and workerd still send: flat bodies stay accepted (cross-version) until wolfd/workerd send the envelope (follow-up lane 5).
- * A flat legacy code maps through LEGACY_TO_V1_CODE (unauthorized, request_forbidden, memory_busy, thread_running, request_pending keep their reason).
- * A body with no known code keeps its status with the generic code for it.
+ * A worker's held error answer as the hub's v1 envelope `{error: {code, message, details?}}`, which wolfd and workerd send.
+ * A body that is not an envelope (flat, unparseable, over-size) or carries an unknown code keeps its status with the generic code for it.
  */
 export function relayWorkerError(res: ServerResponse, status: number, parsed: unknown, headers: Record<string, string> = {}): void {
   const o = (parsed && typeof parsed === "object" ? parsed : {}) as Record<string, unknown>;
-  const src = (o.error && typeof o.error === "object" ? o.error : o) as { code?: unknown; message?: unknown; details?: unknown };
-  const raw = typeof src.code === "string" ? src.code : "";
-  let details = src.details && typeof src.details === "object" ? ({ ...(src.details as Record<string, unknown>) } as Record<string, unknown>) : undefined;
-  const mapped = Object.prototype.hasOwnProperty.call(LEGACY_TO_V1_CODE, raw) ? LEGACY_TO_V1_CODE[raw] : undefined;
-  let code: V1ErrorCode;
-  if (mapped) {
-    code = mapped.code;
-    if (mapped.reason) details = { ...details, reason: mapped.reason };
-  } else if (raw in V1_ERROR_STATUS) code = raw as V1ErrorCode;
-  else code = GENERIC_CODE_BY_STATUS[status] ?? (status >= 500 ? "engine_error" : "invalid_request");
-  const message = typeof src.message === "string" ? src.message : typeof o.error === "string" ? o.error : `HTTP ${status}`;
-  if (!mapped && !(raw in V1_ERROR_STATUS)) {
-    // An unknown code keeps the incoming status.
-    const body = JSON.stringify({ error: { code, message, ...(details ? { details } : {}), requestId: randomUUID() } });
-    res.writeHead(status, { ...headers, "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body) });
-    return void res.end(body);
-  }
-  sendV1Error(res, code, message, details, headers, status);
+  const src = (o.error && typeof o.error === "object" ? o.error : {}) as { code?: unknown; message?: unknown; details?: unknown };
+  const details = src.details && typeof src.details === "object" ? ({ ...(src.details as Record<string, unknown>) } as Record<string, unknown>) : undefined;
+  const message = typeof src.message === "string" ? src.message : `HTTP ${status}`;
+  if (typeof src.code === "string" && src.code in V1_ERROR_STATUS) return sendV1Error(res, src.code as V1ErrorCode, message, details, headers, status);
+  const code: V1ErrorCode = GENERIC_CODE_BY_STATUS[status] ?? (status >= 500 ? "engine_error" : "invalid_request");
+  const body = JSON.stringify({ error: { code, message, ...(details ? { details } : {}), requestId: randomUUID() } });
+  res.writeHead(status, { ...headers, "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body) });
+  res.end(body);
 }
 
 /** A held worker error answer, sent as the v1 envelope; an over-size or unreadable body keeps only its status. */

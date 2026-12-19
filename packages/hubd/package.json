@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "@wolfpack/kb-core": "*",
+    "@wolfpack/kb-read": "*",
     "@wolfpack/engine": "*",
     "@wolfpack/kb": "*",
     "@wolfpack/memory": "*",

@@ -194,6 +194,9 @@ importers:
       '@wolfpack/kb-core':
         specifier: '*'
         version: link:packages/kb-core
+      '@wolfpack/kb-read':
+        specifier: '*'
+        version: link:packages/kb-read
       '@wolfpack/memory':
         specifier: '*'
         version: link:packages/memory
@@ -608,6 +611,9 @@ importers:
       '@wolfpack/kb-core':
         specifier: '*'
         version: link:../kb-core
+      '@wolfpack/kb-read':
+        specifier: '*'
+        version: link:../kb-read
       '@wolfpack/memory':
         specifier: '*'
         version: link:../memory
@@ -692,6 +698,22 @@ importers:
       zod:
         specifier: ^3.24.0
         version: 3.25.76
+    devDependencies:
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.20.5
+      typescript:
+        specifier: ^5.7.0
+        version: 5.9.3
+      vitest:
+        specifier: ^3.0.0
+        version: 3.2.7(@types/debug@4.1.13)(@types/node@22.20.5)(jiti@2.7.0)(lightningcss@1.32.0)(supports-color@10.2.2)(tsx@4.23.15)(yaml@2.9.1)
+
+  packages/kb-read:
+    dependencies:
+      '@wolfpack/kb-core':
+        specifier: '*'
+        version: link:../kb-core
     devDependencies:
       '@types/node':
         specifier: ^22.0.0

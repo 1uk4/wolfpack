@@ -8,6 +8,8 @@
  * Embeddings: Ollama (env HUBD_OLLAMA_URL, HUBD_OLLAMA_MODEL; unset URL = text matching only). If Ollama is unset, unreachable, slow
  * or answers badly, the whole response falls back to text matching and says so in `method`.
  */
+import { DUPLICATE_BODY_SIMILARITY, EMBEDDING_THRESHOLDS, TEXT_THRESHOLDS, bodySimilarity, jaccard, matchLabel, shingles, tokens, type MatchLabel, type Thresholds } from "@wolfpack/kb-read";
+export { DUPLICATE_BODY_SIMILARITY, EMBEDDING_THRESHOLDS, TEXT_THRESHOLDS, bodySimilarity, shingles, type MatchLabel, type Thresholds } from "@wolfpack/kb-read";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { contributionFileName } from "@wolfpack/kb/client";
@@ -58,21 +60,6 @@ export function unchangedItems(dataDir: string, wolf: string, items: { denTopicI
 
 // ── kb match ────────────────────────────────────────────────────────────────
 
-/**
- * Label thresholds, PER METHOD. ALL UNCALIBRATED first guesses (no labelled corpus has been run through them yet). The two scales differ:
- * an embedding score is a cosine similarity (related prose is routinely 0.5+, so "update" starts higher), the text score is a token-overlap
- * measure that is near 0 for unrelated text. Calibrate each against real release reviews before trusting a label unreviewed.
- * duplicate = best score >= duplicateScore AND body similarity (shingle Jaccard) >= duplicateBody; update = best score >= update; else new.
- */
-export interface Thresholds {
-  duplicateScore: number;
-  duplicateBody: number;
-  update: number;
-}
-export const EMBEDDING_THRESHOLDS: Thresholds = { duplicateScore: 0.9, duplicateBody: 0.85, update: 0.6 }; // uncalibrated
-export const TEXT_THRESHOLDS: Thresholds = { duplicateScore: 0.9, duplicateBody: 0.85, update: 0.4 }; // uncalibrated
-/** Kept for callers/tests that name the duplicate body bar (same value for both methods today). */
-export const DUPLICATE_BODY_SIMILARITY = EMBEDDING_THRESHOLDS.duplicateBody;
 export const MAX_MATCHES = 5;
 export const OLLAMA_TIMEOUT_MS = 8000;
 /** Overall time budget for all embedding calls of one match request; past it the request falls back to text. */
@@ -80,27 +67,6 @@ export const OLLAMA_DEADLINE_MS = 20_000;
 /** Most KB docs embedded (cache misses) in one request; the rest wait for the next request (the cache fills up over calls). */
 export const MAX_DOCS_EMBEDDED_PER_CALL = 200;
 export const EMBED_BATCH = 32;
-
-const tokens = (s: string): string[] => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim().split(" ").filter(Boolean);
-
-/** 3-word shingles of the normalised (lowercased, punctuation-free) text; texts under 3 words use single words. */
-export function shingles(text: string): Set<string> {
-  const t = tokens(text);
-  const n = t.length >= 3 ? 3 : 1;
-  const s = new Set<string>();
-  for (let i = 0; i + n <= t.length; i++) s.add(t.slice(i, i + n).join(" "));
-  return s;
-}
-function jaccard<T>(A: Set<T>, B: Set<T>): number {
-  if (A.size === 0 && B.size === 0) return 1;
-  let inter = 0;
-  for (const x of A) if (B.has(x)) inter++;
-  return inter / (A.size + B.size - inter);
-}
-/** Jaccard overlap of the shingle sets. 1 = identical, 0 = disjoint. */
-export function bodySimilarity(a: string, b: string): number {
-  return jaccard(shingles(a), shingles(b));
-}
 
 export interface KbDoc {
   domain: string;
@@ -164,7 +130,6 @@ export interface KbMatch {
   /** Body similarity to the candidate (0-1). */
   bodySimilarity: number;
 }
-export type MatchLabel = "new" | "update" | "duplicate";
 export interface MatchResult {
   title: string;
   label: MatchLabel;
@@ -275,12 +240,6 @@ function textScore(titleSim: number, bodySim: number): number {
 
 const round = (n: number) => Math.round(n * 1000) / 1000;
 
-function label(best: KbMatch | undefined, t: Thresholds): MatchLabel {
-  if (!best) return "new";
-  if (best.score >= t.duplicateScore && best.bodySimilarity >= t.duplicateBody) return "duplicate";
-  return best.score >= t.update ? "update" : "new";
-}
-
 interface PreparedDoc extends KbDoc {
   key: string;
   sig: string;
@@ -361,7 +320,7 @@ export async function matchKb(roots: Pick<KbRoots, "kbBase">, candidates: MatchC
     });
     scored.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
     const matches = scored.filter((m) => m.score > 0).slice(0, maxMatches);
-    return { title: c.title, label: label(matches[0], thresholds), matches };
+    return { title: c.title, label: matchLabel(matches[0], thresholds), matches };
   });
   return vec ? { method: "embeddings", results } : { method: "text", fallback, results };
 }

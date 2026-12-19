@@ -9,6 +9,7 @@
  * Mostly undercount: wolfd's per-thread throttle drops repeats of one target within 30 s. Dedupe of an event id is best-effort (the last 2000
  * ids): a publisher retry arriving after that window can rarely overcount. Search hits per entry are not known to the event, so searches count per domain only.
  */
+import { DAY_MS, dayCutoff } from "@wolfpack/kb-read";
 import { readFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
@@ -31,9 +32,7 @@ const MAX_ENTRIES = 50_000;
 const MAX_WOLF_LEN = 64;
 const MAX_WOLVES_PER_ENTRY = 32;
 const SEEN_MAX = 2000;
-export const DAY_MS = 86_400_000;
-export const WINDOW_DAYS = 30;
-const dayCutoff = (now: number): number => Math.floor(now / DAY_MS) - (WINDOW_DAYS - 1);
+export { DAY_MS, WINDOW_DAYS } from "@wolfpack/kb-read";
 const pruneDays = (e: KbEntryUsage, now: number): void => {
   if (!e.days) return;
   const c = dayCutoff(now);

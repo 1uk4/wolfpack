@@ -14,30 +14,11 @@ import { join } from "node:path";
 import { normalizeConsoleUrl } from "./pair-page.js";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import {
-  KbCommitRequestSchema,
-  KbCommitListQuerySchema,
-  KbSectionRemoveRequestSchema,
-  RebuildApplyRequestSchema,
-  RebuildPreviewRequestSchema,
-  RebuildRestoreRequestSchema,
-  KbManifestDiffRequestSchema,
-  ContributionCheckBodySchema,
-  ContributionReceiptsQuerySchema,
-  KbMatchBodySchema,
-  KbSearchBodySchema,
-  KB_COMMIT_BODY_LIMIT,
-  type KbCommitRequest,
-  type KbCommitResponse,
-  PROTOCOL_VERSION,
-  PROTOCOL_VERSION_HEADER,
-  type Actor,
-  type EventActor,
-} from "@wolfpack/protocol";
+import { type KbCommitRequest, type KbCommitResponse, PROTOCOL_VERSION, PROTOCOL_VERSION_HEADER, type Actor, type EventActor } from "@wolfpack/protocol";
 import { type KbRoots } from "@wolfpack/kb/shared";
 import { acquireWorkWriterLock, type WriterLock } from "@wolfpack/engine";
 import { HubError, v1Error } from "./errors.js";
-import { createRouter, type RouteArgs } from "./server/router.js";
+import { createRouter } from "./server/router.js";
 import type { HubCtx } from "./server/context.js";
 import { createAuthLimits } from "./server/auth-limits.js";
 import { createAuthRoutes } from "./server/routes/auth.js";
@@ -46,7 +27,7 @@ import { createHubWorkspacesRoutes } from "./server/routes/workspaces.js";
 import { createHubPackRoutes } from "./server/routes/pack.js";
 import { createGates } from "./server/gates.js";
 import { LEGACY_REFUSED, TOKEN_ACTOR, TOKEN_INFO, assertedActor, readActor, writeActor } from "./server/actor.js";
-import { USAGE_BODY_LIMIT, V1_BY_KEY, WORK_BODY_LIMIT, checkV1Body, parseBody, readJson, send } from "./server/http.js";
+import { WORK_BODY_LIMIT, readJson, send } from "./server/http.js";
 import { createKbActivity, type KbActivity } from "./kb-activity.js";
 import { DEFAULT_SOCKET_MODE, listenOnSocket, removeSocket, type SocketIdentity } from "./socket.js";
 import { contributionsRoot, hubRoots } from "./layout.js";
@@ -55,10 +36,9 @@ import { createRebuildRequester, PreviewBusyError } from "./rebuild-requests.js"
 import { loadPlanFile } from "@wolfpack/kb/librarian";
 import { activity } from "./activity-tracker.js";
 import { createHubHealth, createPackSummary, type HubHealth, type PackSummary } from "./health.js";
-import { createCurator, curatorEmbedderFactory, curatorEngineFactory, DEFAULT_CURATOR_POLL_MS, type Curator, type CuratorOptions, type CuratorRun } from "./curator.js";
-import { createEmbeddingCache, curatedTopics, matchKb, ollamaFromEnv, receiptsPage, unchangedItems, type OllamaConfig } from "./crawl-endpoints.js";
+import { createCurator, curatorEmbedderFactory, curatorEngineFactory, type Curator, type CuratorOptions, type CuratorRun } from "./curator.js";
+import { createEmbeddingCache, type OllamaConfig } from "./crawl-endpoints.js";
 import { contributeRefusal, type RegistryWolf } from "./contribute-role.js";
-import { ContributionError, readJsonObject, storeContribution } from "./contributions.js";
 import {
   createWorkWriter,
   sweepProbeFiles,
@@ -68,14 +48,13 @@ import {
 import { OWNER, actorOf, createTokenStore, parsedScopeOf, type AuthIdentity } from "./auth.js";
 import { requireRouteScope } from "./scope-policy.js";
 import { loadOrCreateSigningKey } from "./signing-key.js";
-import { CLIENT_HEADER, checkVersionGate, LINK_RELAY_MAX_BODY, REPLAY_HEADER, type ThreadRelaySettings, type ConflictPayload, type FlushWarning, type FlushWorkObservationsResponse } from "@wolfpack/protocol";
+import { CLIENT_HEADER, checkVersionGate, REPLAY_HEADER, type ThreadRelaySettings, type ConflictPayload, type FlushWarning, type FlushWorkObservationsResponse } from "@wolfpack/protocol";
 import { createWorkObservationStore } from "./work-observations.js";
 import { createGraduationJobs, graduationEngine } from "./graduation-job.js";
 import { graduationHolders } from "./graduation-holders.js";
 import { createPendingPromotes, type PendingPromotes } from "./pending-promotes.js";
 import { fileStaleWrite, type ConflictCtx } from "./work-conflict.js";
 import { parseTokenScope, type ParsedTokenScope } from "@wolfpack/protocol";
-import { EventEmitter } from "node:events";
 import { createEventBus } from "./events.js";
 import { createPresenceEvents } from "./presence-events.js";
 import { createWorkspaceRoutes } from "./workspace-routes.js";
@@ -84,25 +63,29 @@ import { createMemoryBus, guardBus, type ActivityBus } from "./activity/bus.js";
 import { createPresenceStore } from "./activity/presence.js";
 import { createActivityStats } from "./activity/stats.js";
 import { createKbUsage, type KbUsage } from "./kb-usage.js";
-import { kbUsageReport } from "./kb-usage-report.js";
 import { createActivityStore } from "./activity/store.js";
 import { createActivityHistory } from "./activity/history.js";
 import { createActivityDeriver } from "./activity/derive.js";
-import { ACTIVITY_BODY_LIMIT, createActivityIngest } from "./activity/ingest.js";
-import { listKbCommits } from "./kb-commit-list.js";
+import { createActivityIngest } from "./activity/ingest.js";
 import { createKbWriter, type KbCommitFaults } from "./kb-commits.js";
 import { refreshStaleDigests } from "./kb-digest-refresh.js";
-import { searchKb } from "./kb-search.js";
 import type { KbRetention } from "@wolfpack/kb-read";
 import { createKbRevisions } from "./kb-revisions.js";
 import { loadWorkState } from "@wolfpack/kb/client";
-import { buildGraph } from "@wolfpack/protocol/graph";
-import { createGraphCache, graphKbEntries, loadGraphWorkItems, DEFAULT_GRAPH_MAX_ENTRIES, type GraphRouteSettings } from "./graph-snapshot.js";
-import { UnknownDomainError, buildKbGraph, type KbWorkSource, listDomainDirs, readKbEntry } from "@wolfpack/kb/graph";
+import { type GraphRouteSettings } from "./graph-snapshot.js";
+import { listDomainDirs } from "@wolfpack/kb/graph";
 import { createRegistry, handOffWolfWork, type RegistrySeed } from "./registry.js";
 import { createHubWorkRoutes } from "./server/routes/work.js";
 import { createHubApprovalsRoutes } from "./server/routes/approvals.js";
 import { createHubGraduationRoutes } from "./server/routes/graduation.js";
+import { createHubKbRoutes } from "./server/routes/kb.js";
+import { createHubContributionsRoutes } from "./server/routes/contributions.js";
+import { createHubKbGraphRoutes } from "./server/routes/kb-graph.js";
+import { createHubRebuildRoutes } from "./server/routes/rebuild.js";
+import { createHubActivityRoutes } from "./server/routes/activity.js";
+import { createHubSettingsRoutes } from "./server/routes/settings.js";
+import { createHubUpdatesRoutes } from "./server/routes/updates.js";
+import { createHubRelayRoutes, createRelayFallback } from "./server/routes/relay.js";
 import { createHubWorkObservationsRoutes } from "./server/routes/work-observations.js";
 import { createPackRoutes } from "./pack-routes.js";
 import { createLiveState } from "./live-state.js";
@@ -110,33 +93,25 @@ import { createLinkContributions, type LinkContributions } from "./link-contribu
 import { createLink, type Link, type LinkTimers } from "./link.js";
 import { createApprovalStore } from "./work-approvals.js";
 import { OWNER_ASSIGNEE, roleCan } from "@wolfpack/protocol";
-import { recordLimitsOf, storedAdapterKindSync } from "./workspace-shapes.js";
-import { ActivityHistoryQuerySchema, UsageQuerySchema, UsageStatsQuerySchema, UsageSummaryBodySchema } from "@wolfpack/protocol";
-import { THREAD_COLOR_KEYS, INVENTORY_MAX_ENTRIES, LINK_PATH, wolfForRoute } from "@wolfpack/protocol";
+import { recordLimitsOf } from "./workspace-shapes.js";
+import { INVENTORY_MAX_ENTRIES, LINK_PATH } from "@wolfpack/protocol";
 import { createPresence, type Presence } from "./presence.js";
-import { modelCatalog, modelQueryAllowed } from "./model-catalog.js";
 import { createNeedsYou } from "./needs-you.js";
-import { buildUpdatesView } from "./update-view.js";
 import { createReleaseNotes } from "./release-notes.js";
-import { ModelCatalogQuerySchema, GraphPositionsBodySchema, NeedsYouQuerySchema, findV1Route } from "@wolfpack/protocol";
-import { UpdateNotesQuerySchema } from "@wolfpack/protocol";
-import { DEFAULT_MAIN_MANIFEST_URL, DEFAULT_MANIFEST_URL, RELEASE_REPO, createManifestFetcher } from "@wolfpack/client/runtime";
+import { DEFAULT_MAIN_MANIFEST_URL, DEFAULT_MANIFEST_URL, createManifestFetcher } from "@wolfpack/client/runtime";
 import { createCommandHub, type CommandHub } from "./commands.js";
 import { createStt, type SttOptions } from "./stt.js";
 import { createMachineKeys, type MachineKeys } from "./machine-keys.js";
 import { createPrefsStore } from "./prefs.js";
 import { createGraphPositionsStore } from "./graph-positions.js";
 import { createKbSettingsStore } from "./kb-settings.js";
-import { MaintenanceKbRetireBodySchema, MaintenanceRebuildBodySchema, RebuildFlagsSchema, KbSettingsPatchSchema, KbRetireRequestSchema, KbMoveRequestSchema, KbDeleteRequestSchema, KbRestoreRequestSchema } from "@wolfpack/protocol";
 import { createKbManage } from "./kb-manage.js";
-import { declaredWorkspaces } from "./pack-file.js";
 import { createRelay, type Relay } from "./services/relay/index.js";
 import { createStaticHost, type StaticHost } from "./static-host.js";
 import { isStaticPublicPath } from "./scope-policy.js";
-import { etagOfItem, loadMergedWorkStateAsync, queryWorkItems } from "./work-reads.js";
+import { etagOfItem } from "./work-reads.js";
 import { matchV1Route } from "./route-names.js";
 import { IDEMPOTENCY_MISMATCH_MESSAGE, WorkIdempotency, idempotencyKeyOf, requestHash } from "./work-idempotency.js";
-import { buildHubSettings } from "./settings.js";
 
 
 export interface HubOptions {
@@ -310,15 +285,6 @@ export { HubError };
 
 
 const LEGACY_TOKEN_MESSAGE = "this machine's token is host-scoped and no longer accepted: re-pair the machine (wolfpack pair) to get a scoped token";
-
-/** Strict request bodies of the paged-ask write routes (unknown fields are refused by the hub before it relays). */
-const ASK_WRITE_BODIES: Record<string, { safeParse(v: unknown): { success: true; data: unknown } | { success: false; error: { issues: { path: PropertyKey[]; message: string }[] } } }> = {
-  // The v1 route table's own body schemas: strict at the top and, for submit, in its nested `note`.
-  saveCardPage: findV1Route("PUT", "/v1/threads/:id/cards/:callId/pages/:page/draft")!.body!,
-  submitCard: findV1Route("POST", "/v1/threads/:id/cards/:callId/submit")!.body!,
-  putCardNote: findV1Route("PUT", "/v1/threads/:id/cards/:callId/note")!.body!,
-  bindCardText: findV1Route("POST", "/v1/threads/:id/cards/:callId/questions/:qid/text")!.body!,
-};
 
 export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   if (opts.socketPath !== undefined && (opts.port !== undefined || opts.host !== undefined)) throw new Error("socketPath cannot be combined with port/host");
@@ -917,91 +883,6 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       if (!id || id.kind !== "worker") return all;
       return all.filter((d) => { try { requireKbDomain(id, d); return true; } catch { return false; } });
     }
-    const kbGraphCache = new Map<string, { at: number; body: string }>();
-    const KB_GRAPH_TTL_MS = 30_000; // safety net: a write path that skips the work revision still shows within this
-    /**
-     * The graph of the hub's read-only KB copy for `domains`, cached on the per-domain KB revisions AND the work revision
-     * (bumped on every work write; work files are not KB revisions, so without it a changed work item stayed stale), for at most 30 s.
-     */
-    let kbGraphFallbackLogged = false;
-    const kbGraphInflight = new Map<string, Promise<string>>();
-    function kbGraphBody(domains: string[], domain: string | undefined, archivedWork: boolean): Promise<string> {
-      const rev0 = domains.map((d) => { try { const h = revisions.head(d); return `${d}:${h.epoch}:${h.revision}`; } catch { return d; } }).join(",");
-      const k0 = JSON.stringify([domains, domain ?? null, archivedWork, rev0, workRev.n]);
-      let p = kbGraphInflight.get(k0); // concurrent misses for one key share one build
-      if (!p) { p = kbGraphBodyBuild(domains, domain, archivedWork).finally(() => kbGraphInflight.delete(k0)); kbGraphInflight.set(k0, p); }
-      return p;
-    }
-    async function kbGraphBodyBuild(domains: string[], domain: string | undefined, archivedWork: boolean): Promise<string> {
-      const rev = domains.map((d) => { try { const h = revisions.head(d); return `${d}:${h.epoch}:${h.revision}`; } catch { return d; } }).join(",");
-      const key = JSON.stringify([domains, domain ?? null, archivedWork, rev, workRev.n]);
-      const now = (opts.now ?? Date.now)();
-      const hit = kbGraphCache.get(key);
-      if (hit !== undefined && now - hit.at < KB_GRAPH_TTL_MS) return hit.body;
-      // The work comes from the hub's merged work state (KB files plus the ledger), not the KB copy's files: those are a stale export
-      // that never carries the archived or graduated flags. The reads are mtime-cached, and a failed read falls back to the files.
-      let work: KbWorkSource[] | undefined;
-      try {
-        work = [];
-        for (const d of domain ? [domain] : domains) {
-          for (const i of (await loadMergedWorkStateAsync(roots, d)).values()) work.push({
-            id: i.id as string, domain: d, title: i.title, kind: i.kind as string, stage: i.stage as string,
-            archived: i.archived === true, graduated: i.graduated ?? null,
-            partOf: (i.partOf as string | null) ?? null, dependsOn: (i.dependsOn ?? []) as string[], assignee: i.assignee as string, updated: i.updated as string,
-          });
-        }
-      } catch (e) {
-        work = undefined;
-        if (!kbGraphFallbackLogged) { kbGraphFallbackLogged = true; console.error(`hubd: kb graph: work state unreadable, falling back to the KB copy's work files: ${(e as Error).message}`); }
-      }
-      const body = JSON.stringify(buildKbGraph(roots, { declared: declaredWorkspaces(opts.dataDir), onlyDomains: domains, ...(domain ? { domain } : {}), archivedWork, ...(work ? { work } : {}) }));
-      if (kbGraphCache.size >= 16) kbGraphCache.delete(kbGraphCache.keys().next().value as string);
-      kbGraphCache.set(key, { at: now, body });
-      return body;
-    }
-
-    const graphCache = createGraphCache(opts.graph ?? {}, () => (opts.now ?? Date.now)());
-    /**
-     * The pack structure snapshot for GET /v1/graph. `workspace` narrows to one workspace; a worker token sees only the workspaces its host's
-     * wolves subscribe to, the wolves on its own host, and that host. A workspace the caller may not see answers exactly like one that does not exist.
-     */
-    /** counts.git / counts.folder only for an explicit adapter: a workspace with no stored shape says nothing. */
-    const adapterMarks = (kind: string | undefined): { git?: true; folder?: true } => (kind === "git" ? { git: true } : kind === "folder" ? { folder: true } : {});
-    async function graphBody(id: AuthIdentity | undefined, workspace: string | undefined): Promise<string> {
-      const pack = await registry.readPack();
-      const worker = id?.kind === "worker";
-      let visible = worker ? readableKbDomains(id) : [...new Set<string>([...listDomainDirs(roots.kbBase), ...Object.keys(pack?.workspaces ?? {})])].sort();
-      if (workspace !== undefined) {
-        if (!visible.includes(workspace)) throw new HubError("not_found", "workspace not found");
-        visible = [workspace];
-      }
-      const rev = visible.map((d) => { try { const h = revisions.head(d); return `${d}:${h.epoch}:${h.revision}`; } catch { return d; } }).join(",");
-      const key = JSON.stringify([worker ? ["worker", id?.hostId ?? null] : "all", visible, rev, workRev.n, pack?.revision ?? null]);
-      return graphCache.get(key, () => {
-        const shown = new Set(visible);
-        const wolves = (registry.list("wolves") as { name: string; host?: string; domains?: string[]; status?: string }[])
-          .filter((w) => w.status !== "retired" && w.host !== undefined && (!worker || w.host === id?.hostId) && (workspace === undefined || (w.domains ?? []).includes(workspace)));
-        const machineIds = new Set(wolves.map((w) => w.host as string));
-        if (!worker && workspace === undefined) {
-          for (const h of registry.list("hosts") as { name: string }[]) machineIds.add(h.name);
-          for (const m of Object.keys(pack?.machines ?? {})) machineIds.add(m);
-        }
-        if (worker && id?.hostId !== undefined) machineIds.add(id.hostId);
-        const kb = visible.length === 0 ? undefined : buildKbGraph(roots, { declared: declaredWorkspaces(opts.dataDir), onlyDomains: visible });
-        const entries = (kb?.nodes ?? []).filter((n) => n.kind === "entry" && n.domain !== undefined).map((n) => ({ id: n.id.slice(4), domain: n.domain as string, title: n.label, ...(n.updated ? { updated: n.updated } : {}) }));
-        return JSON.stringify(buildGraph({
-          pack: pack?.pack.id ?? "pack",
-          at: (opts.now ?? Date.now)(),
-          machines: [...machineIds].sort().map((m) => ({ id: m })),
-          workspaces: [...shown].sort().map((w) => ({ id: w, ...adapterMarks(storedAdapterKindSync(opts.dataDir, w)), ...(pack?.workspaces?.[w]?.label ? { label: pack.workspaces[w]!.label } : {}) })),
-          wolves: wolves.map((w) => ({ name: w.name, machine: w.host as string, workspaces: (w.domains ?? []).filter((d) => shown.has(d)) })),
-          threads: [], // the hub keeps no thread inventory; thread nodes arrive from the client's live layer
-          kbEntries: graphKbEntries(entries, opts.graph?.maxEntries ?? DEFAULT_GRAPH_MAX_ENTRIES),
-          workItems: loadGraphWorkItems(queryWorkItems(roots, visible, { includeArchived: false }).items, (opts.now ?? Date.now)(), opts.graph?.workTouchedDays),
-        }));
-      });
-    }
-
     /** Decide one request (shared by the single and batch routes). Runs inside writeWork; throws HubError. */
     function decideRequestOnce(rid: string, action: "approve" | "reject", by: { actor: string; device: string }, reason?: string) {
       if (action === "approve") {
@@ -1030,9 +911,40 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       roots, keyedWrite, writeWork, filingFor, mismatchAnswer, knownWolfOrThrow, sweepOrphanRequests, itemDomain, approvals, workObservations, flushObservations, requireKbDomain, readableKbDomains, requireKnowledge, workRev,
       graduationJobs, announceGraduated, announceRequestDecided, decideRequestOnce,
       packRoutes, workspaceRoutes, writerActor, fireRevoked, activityBus, packOf, streams, readableDomains, presenceStore, machineKeys, bus, bodyTimeoutMs: opts.bodyTimeoutMs,
+      kbSettings,
+      opts,
+      inboxRoot,
+      kbMatchCache,
+      revisions,
+      domainsOf,
+      roleRefusal,
+      graphPositions,
+      usage,
+      activityHistory,
+      activityStore,
+      presence,
+      activityStats,
+      host,
+      needsYou,
+      prefs,
+      stt,
+      receiptsRoot,
+      updateManifests,
+      releaseNotes,
+      liveState,
+      hostOf,
       get health() { return health; },
       get registry() { return registry; },
       get link() { return link; },
+      get relay() { return relay; },
+      get port() { return port; },
+      get activityIngestFn() { return activityIngestFn; },
+      get rebuild() { return rebuild; },
+      get kbActivity() { return kbActivity; },
+      get kbUsageRef() { return kbUsageRef; },
+      get kbWriter() { return kbWriter; },
+      get curator() { return curator; },
+      get kbManage() { return kbManage; },
       get commandHub() { return commandHub; },
     };
     const router = createRouter<HubCtx>();
@@ -1044,7 +956,15 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     router.register(createHubApprovalsRoutes());
     router.register(createHubGraduationRoutes());
     router.register(createHubWorkObservationsRoutes());
-    router.fallback(legacySwitch);
+    router.register(createHubKbRoutes());
+    router.register(createHubContributionsRoutes());
+    router.register(createHubKbGraphRoutes());
+    router.register(createHubRebuildRoutes());
+    router.register(createHubActivityRoutes());
+    router.register(createHubSettingsRoutes());
+    router.register(createHubUpdatesRoutes());
+    router.register(createHubRelayRoutes());
+    router.fallback(createRelayFallback());
 
     async function dispatch(req: IncomingMessage, res: ServerResponse): Promise<void> {
       const url = new URL(req.url ?? "/", "http://hubd");
@@ -1090,501 +1010,6 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       const actor = readActor(req); // validated for every request; write routes call writeActor() and record the token identity on the ledger event
       const { params } = m;
       return router.handle(m.name, ctx, { req, res, url, params, identity, tokenId, m, actor });
-    }
-
-    /** The old `switch (m.name)`, every route still in it; routes move out to `router.register` one family at a time. */
-    async function legacySwitch(_ctx: HubCtx, { req, res, url, params, identity, tokenId, m }: RouteArgs): Promise<void> {
-      const hdr = (n: string) => { const x = req.headers[n.toLowerCase()]; return typeof x === "string" ? x.trim() : undefined; };
-      switch (m.name) {
-        case "listWolves": {
-          // The pack's wolf list from the registry: online when the owning host's link is online (asleep/offline hosts show offline; the relay names the state).
-          // A worker token sees only its own host's wolves (it must not enumerate other hosts).
-          const wolves = (registry.wolvesView() as { name: string; host?: string; status?: string }[]).filter((w) => w.status !== "retired" && (!identity || identity.kind !== "worker" || w.host === identity.hostId)).map((w) => {
-            const online = liveState.wolfState(w.host, w.name) === "online";
-            const f: { librarian: boolean; kbReadable: boolean; color?: string } = online ? registry.kbFlags(w.name) : { librarian: false, kbReadable: false }; // flags only from a live link: an offline host claims nothing
-            return { id: w.name, name: w.name, host: w.host ?? "", status: online ? "online" : "offline", librarian: f.librarian, kbReadable: f.kbReadable, ...(f.color && (THREAD_COLOR_KEYS as readonly string[]).includes(f.color) ? { color: f.color } : {}) }; // an unknown key is dropped: the client schema is an enum and one bad value would fail the whole roster
-          });
-          // v1 `items`: the same wolves as pack-backed rows (pack fields + state) carrying the legacy fields. `wolves` stays for the console and harness until F17.
-          const pack = await registry.readPack();
-          const items = wolves.map((w) => {
-            const { status: _s, ...pw } = (pack?.wolves[w.name] ?? {}) as Record<string, unknown>;
-            // The registry host wins over the pack machine until F17, when `wolves`/`host` go.
-            return { ...pw, ...w, ...(w.host ? { machine: w.host } : {}), state: w.status };
-          });
-          return send(res, 200, { items, next: null, wolves });
-        }
-        case "hubKbSettings": {
-          deviceCaller(identity);
-          return send(res, 200, kbSettings.view());
-        }
-        case "hubKbSettingsPatch": {
-          ownerCaller(identity);
-          const body = parseBody(KbSettingsPatchSchema, await readBody(req));
-          return send(res, 200, await kbSettings.patch(body));
-        }
-        case "hubKbRetire":
-        case "hubKbMove":
-        case "hubKbDelete":
-        case "hubKbRestore": {
-          ownerCaller(identity); // owner devices only; checked before the body is read
-          const actor = writeActor(req);
-          const raw = await readJson(req, { maxBytes: 64 * 1024, timeoutMs: opts.bodyTimeoutMs ?? 10_000 });
-          const mg = kbManage!;
-          if (m.name === "hubKbRetire") return send(res, 200, await mg.retire(actor, parseBody(KbRetireRequestSchema, raw)));
-          if (m.name === "hubKbMove") return send(res, 200, await mg.move(actor, parseBody(KbMoveRequestSchema, raw)));
-          if (m.name === "hubKbDelete") return send(res, 200, await mg.delete(actor, parseBody(KbDeleteRequestSchema, raw)));
-          return send(res, 200, await mg.restore(actor, parseBody(KbRestoreRequestSchema, raw)));
-        }
-        case "hubKbHistory": {
-          if (identity?.kind !== "worker") ownerCaller(identity); // history: an owner device, or a wolf token (the dispatch scope check admits wolf only)
-          return send(res, 200, kbManage!.history(params.id));
-        }
-        case "hubKbCurationPlan": {
-          deviceCaller(identity);
-          return send(res, 200, await kbSettings.plan(inboxRoot, { curatorOn: curator?.status().enabled === true }));
-        }
-        case "submitContribution": {
-          const tokenActor = writeActor(req);
-          requireKnowledge("contribution");
-          try {
-            const submitted = await readJsonObject(req, res);
-            const named = typeof submitted.json.from === "string" ? submitted.json.from : undefined;
-            const stored = storeContribution(opts.dataDir, wolfActorFor(tokenActor, named), submitted, inboxRoot, (() => {
-              const a = wolfActorFor(tokenActor, named);
-              return a.kind === "wolf" ? domainsOf(a.id) : undefined; // an operator may submit for any lane
-            })(), roleRefusal);
-            return send(res, stored.duplicate ? 200 : 201, stored);
-          } catch (e) {
-            if (e instanceof ContributionError) throw new HubError(e.code, e.message, e.details);
-            throw e;
-          }
-        }
-        case "hubContributionReceipts": {
-          const wolf = receiptWolf(req, url);
-          const q = parseBody(ContributionReceiptsQuerySchema, Object.fromEntries(url.searchParams));
-          const page = await receiptsPage(roots, opts.dataDir, wolf, { ...(q.limit !== undefined ? { limit: q.limit } : {}), ...(q.cursor !== undefined ? { cursor: q.cursor } : {}) }, inboxRoot);
-          // `curated` (a synchronous scan of the whole handled directory) is for old readers and rides the first page only.
-          return send(res, 200, { ...(q.cursor === undefined ? { curated: curatedTopics(opts.dataDir, wolf, inboxRoot) } : {}), ...page });
-        }
-        case "hubContributions": {
-          const wolf = receiptWolf(req, url);
-          const q = parseBody(V1_BY_KEY.get("GET /v1/contributions")!.query as never, Object.fromEntries(url.searchParams)) as { limit: number; cursor?: string; workspace?: string };
-          // A `workspace` filter applies after paging, so a page can come back short. Scan at most limit*4 receipts per call (the scan is synchronous disk work): a short page with a `next` cursor means "ask again".
-          const items: { id: string; workspace?: string }[] = [];
-          let scanned = 0;
-          let cursor = q.cursor;
-          let next: string | null = null;
-          const budget = q.limit * 4;
-          while (items.length < q.limit && scanned < budget) {
-            const page = await receiptsPage(roots, opts.dataDir, wolf, { limit: Math.min(q.limit, budget - scanned), ...(cursor !== undefined ? { cursor } : {}) }, inboxRoot);
-            scanned += page.receipts.length;
-            for (const r of page.receipts) if (!q.workspace || r.workspace === q.workspace) items.push({ id: r.id, ...(r.workspace !== undefined ? { workspace: r.workspace } : {}) });
-            next = page.next ?? null;
-            if (next === null) break;
-            cursor = next;
-          }
-          if (items.length > q.limit) { items.length = q.limit; next = items[q.limit - 1]!.id; } // a receipt id is its own paging cursor
-          return send(res, 200, { items, next });
-        }
-        case "hubContributionCheck": {
-          const wolf = receiptWolf(req, url);
-          const body = parseBody(ContributionCheckBodySchema, await readJson(req, { maxBytes: WORK_BODY_LIMIT, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
-          return send(res, 200, { unchanged: unchangedItems(opts.dataDir, wolf, body.items, inboxRoot) });
-        }
-        case "hubKbMatch": {
-          const raw = await readJson(req, { maxBytes: KB_COMMIT_BODY_LIMIT, timeoutMs: opts.bodyTimeoutMs ?? 10_000 });
-          if (!identity) throw new HubError("unauthenticated", "missing or invalid bearer token"); // dispatch already guarantees this; never fall through to "every domain"
-          if (raw && typeof raw === "object" && "text" in raw) {
-            // The v1 body: one text, the best matches as {id, score}. The {candidates} batch below is the release review's older shape.
-            checkV1Body("POST", "/v1/kb/match", raw);
-            const v = raw as { text: string; domain?: string };
-            if (v.domain) requireKbDomain(identity, v.domain);
-            const out = await matchKb(roots, [{ title: v.text.slice(0, 80), body: v.text, ...(v.domain ? { domain: v.domain } : {}) }], opts.ollama ?? ollamaFromEnv(), readableDomains(identity), kbMatchCache);
-            return send(res, 200, { matches: (out.results[0]?.matches ?? []).map((m) => ({ id: m.id, score: m.score })) });
-          }
-          const body = parseBody(KbMatchBodySchema, raw);
-          for (const c of body.candidates) if (c.domain) requireKbDomain(identity, c.domain);
-          return send(res, 200, await matchKb(roots, body.candidates, opts.ollama ?? ollamaFromEnv(), readableDomains(identity), kbMatchCache));
-        }
-        case "hubKbSearch": {
-          const body = parseBody(KbSearchBodySchema, await readJson(req, { maxBytes: KB_COMMIT_BODY_LIMIT, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
-          if (!identity) throw new HubError("unauthenticated", "missing or invalid bearer token");
-          if (body.workspace) requireKbDomain(identity, body.workspace);
-          return send(res, 200, await searchKb(roots, body, opts.ollama ?? ollamaFromEnv(), readableDomains(identity), kbMatchCache));
-        }
-        case "hubKbCommit": {
-          const actor = writeActor(req); // `system` cannot be asserted, so over HTTP this is the operator; a wolf is 403 below
-          if (actor.kind !== "operator") throw new HubError("forbidden", "only the operator (or the in-process curator) may commit to the KB");
-          const body = parseBody(KbCommitRequestSchema, await readJson(req, { maxBytes: KB_COMMIT_BODY_LIMIT, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
-          if (body.changes.some((c) => c.op === "delete")) ownerCaller(identity); // deleting KB entries needs an owner-marked login (hubd tokens owner)
-          return send(res, 200, await kbWriter!.commit(actor, body));
-        }
-        case "hubKbRemoveSection": {
-          const actor = writeActor(req);
-          if (actor.kind !== "operator") throw new HubError("forbidden", "only the operator may remove a KB section");
-          const body = parseBody(KbSectionRemoveRequestSchema, await readJson(req, { maxBytes: 64 * 1024, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
-          ownerCaller(identity); // removing a section needs an owner-marked login
-          return send(res, 200, await kbWriter!.removeSection(actor, body));
-        }
-        case "hubKbCommitList": {
-          const q = parseBody(KbCommitListQuerySchema, Object.fromEntries(url.searchParams));
-          if (q.domain !== undefined) requireKbDomain(identity, q.domain); // first: a worker cannot probe which domains exist
-          return send(res, 200, listKbCommits(revisions, roots, q.domain !== undefined ? [q.domain] : readableKbDomains(identity), q, (() => { try { ownerCaller(identity); return true; } catch { return false; } })()));
-        }
-        case "hubKbChanges": {
-          requireKbDomain(identity, params.domain);
-          const q = url.searchParams;
-          const sinceRaw = q.get("since");
-          if (sinceRaw !== null && !/^\d{1,15}$/.test(sinceRaw)) throw new HubError("invalid_request", "since must be a non-negative integer");
-          if (sinceRaw !== null && Number(sinceRaw) > 0 && q.get("epoch") === null) throw new HubError("invalid_request", "epoch is required when since > 0");
-          const mb = q.get("maxBytes");
-          if (mb !== null && !/^[1-9]\d{0,12}$/.test(mb)) throw new HubError("invalid_request", "maxBytes must be a positive integer");
-          return send(res, 200, revisions.changesSince(params.domain, sinceRaw === null ? 0 : Number(sinceRaw), q.get("epoch") ?? undefined, mb === null ? undefined : Math.min(Number(mb), KB_COMMIT_BODY_LIMIT)));
-        }
-        case "hubModels": {
-          const q = parseBody(ModelCatalogQuerySchema, Object.fromEntries(url.searchParams));
-          const machines = presenceStore.snapshot(health!.self()).machines;
-          const sc = identity?.scope;
-          if ((q.wolf || q.machine) && identity && (sc!.kind === "wolf" || sc!.kind === "machine")) {
-            // Machine-scoped answers reveal key presence and transport: a wolf or machine may ask only about its own host. Owner and device tokens (the console's path) are owner-equivalent.
-            const placed = (n: string) => (registry.list("wolves") as { name: string; host?: string }[]).some((w) => w.name === n && w.host === identity.hostId);
-            if (!modelQueryAllowed(q, machines, { hostId: identity.hostId, wolf: sc!.kind === "wolf" ? sc!.wolf : undefined, placed })) throw new HubError("forbidden", "machine-scoped model reachability is for the owner, or a wolf or machine asking about itself");
-          }
-          return send(res, 200, modelCatalog(q, machines));
-        }
-        case "hubNeedsYou": {
-          // The owner (an owner or device token) sees everything; a wolf or machine token only its own wolves' cards and the workspaces it can read.
-          const q = parseBody(NeedsYouQuerySchema, Object.fromEntries(url.searchParams));
-          const kind = identity?.scope.kind;
-          const all = !identity || kind === "owner" || kind === "device";
-          const readable = identity ? readableDomains(identity) : undefined;
-          const caller = all ? { all: true } : { all: false, wolf: (n: string) => (identity!.scope.kind === "wolf" ? identity!.scope.wolf === n : (registry.list("wolves") as { name: string; host?: string }[]).some((w) => w.name === n && w.host === identity!.hostId)), domain: (d: string) => readable?.has(d) === true };
-          return send(res, 200, await needsYou.read(caller, q));
-        }
-        case "hubUpdates": {
-          // Async and cached: the manifest fetch has a timeout and a TTL, and the presence snapshot is in memory. A failed fetch only sets manifestError.
-          const presence = presenceStore.snapshot(health!.self());
-          const channels = new Set<"stable" | "main">(["stable"]);
-          if (presence.hub.entry.channel === "main") channels.add("main");
-          for (const m of presence.machines) if (m.entries.some((e) => e.kind === "workerd" && e.channel === "main")) channels.add("main");
-          const manifests: Partial<Record<"stable" | "main", Awaited<ReturnType<typeof updateManifests.stable>>>> = {};
-          await Promise.all([...channels].map(async (c) => { manifests[c] = await updateManifests[c](); }));
-          return send(res, 200, buildUpdatesView({ presence, manifests, commands: (h) => link.commands(h) }));
-        }
-        case "hubUpdateNotes": {
-          const q = parseBody(UpdateNotesQuerySchema, Object.fromEntries(url.searchParams));
-          const tag = `${q.component}/v${q.version}`;
-          const plain = `https://github.com/${RELEASE_REPO}/releases/tag/${tag}`;
-          // Only versions the hub knows (running or newest in a manifest) reach GitHub; anything else is answered without a call.
-          const presence = presenceStore.snapshot(health!.self());
-          const known = new Set<string>();
-          if (q.component === "hubd" && presence.hub.entry.version) known.add(presence.hub.entry.version);
-          for (const m of presence.machines) if (q.component === "workerd") { const v = m.versions.workerd; if (v) known.add(v); }
-          for (const fetcher of Object.values(updateManifests)) { const e = (await fetcher()).manifest?.components[q.component]; if (e) known.add(e.version); }
-          const notes = known.has(q.version) ? await releaseNotes.get(tag) : null;
-          return send(res, 200, notes ? { component: q.component, version: q.version, status: "ok", body: notes.body, url: notes.url } : { component: q.component, version: q.version, status: "unavailable", url: plain });
-        }
-        case "hubGetPref": {
-          const who = deviceCaller(identity);
-          return send(res, 200, { value: await prefs.get(who.owner, params.key ?? "") });
-        }
-        case "hubPutPref": {
-          const who = deviceCaller(identity);
-          const body = await readBody(req);
-          if (body === null || typeof body !== "object" || !("value" in body)) throw new HubError("invalid_request", "body must be {value}");
-          const value = (body as { value: unknown }).value;
-          await prefs.put(who.owner, params.key ?? "", value);
-          return send(res, 200, { value });
-        }
-        case "hubGetGraphPositions": {
-          deviceCaller(identity);
-          return send(res, 200, { positions: await graphPositions.get() });
-        }
-        case "hubPutGraphPositions": {
-          deviceCaller(identity);
-          const body = parseBody(GraphPositionsBodySchema, await readBody(req));
-          return send(res, 200, { stored: await graphPositions.merge(body.positions) });
-        }
-        case "hubSttToken": {
-          deviceCaller(identity);
-          return send(res, 200, await stt.mint());
-        }
-        case "hubKbDomains": {
-          deviceCaller(identity);
-          const readable = readableDomains(identity!); // a worker sees only its host's domains; undefined = every domain
-          return send(res, 200, { items: (registry.list("domains") as { name: string }[]).filter((d) => !readable || readable.has(d.name)).map((d) => ({ id: d.name, name: d.name })), next: null });
-        }
-        case "hubKbDomain": {
-          deviceCaller(identity);
-          const readable = readableDomains(identity!);
-          if (readable && !readable.has(params.domain!)) throw new HubError("not_found", "no such domain"); // same answer as an unknown one
-          const d = registry.get("domains", params.domain!) as { name: string };
-          return send(res, 200, { id: d.name, name: d.name });
-        }
-        case "hubKbUsage": {
-          deviceCaller(identity);
-          if (!kbUsageRef) return send(res, 409, v1Error("kb_unavailable", "kb usage counters are not running").body);
-          const readable = readableDomains(identity!);
-          if ((readable && !readable.has(params.domain!)) || !listDomainDirs(roots.kbBase).includes(params.domain!)) throw new HubError("not_found", "no such domain");
-          return send(res, 200, await kbUsageReport(roots, kbUsageRef, params.domain!));
-        }
-        case "hubSettings": {
-          deviceCaller(identity); // console / browser tokens only
-          return send(res, 200, buildHubSettings({
-            dataDir: opts.dataDir, host, port: opts.socketPath === undefined ? port : undefined, socketPath: opts.socketPath, socketMode: opts.socketMode,
-            consoleUrl, inboxRoot, receiptsRoot, kbPollMs: opts.kbPollMs, kbSettleMs: opts.kbSettleMs, receiptPollMs: opts.receiptPollMs,
-            eventBufferSize: opts.eventBufferSize, maxEventStreams: opts.maxEventStreams, linkContributionMaxBytes: opts.linkContributionMaxBytes,
-            curator: { enabled: true, pollMs: DEFAULT_CURATOR_POLL_MS, ...opts.curator },
-            ollama: opts.ollama ?? ollamaFromEnv(),
-          }));
-        }
-        case "hubGraph": {
-          const body = await graphBody(identity, url.searchParams.get("workspace") ?? undefined);
-          res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
-          return void res.end(body);
-        }
-        case "hubKbGraph": {
-          const q = url.searchParams;
-          const domain = q.get("domain") ?? undefined;
-          const aw = q.get("archivedWork");
-          if (aw !== null && aw !== "true" && aw !== "false" && aw !== "1" && aw !== "0") throw new HubError("invalid_request", "archivedWork must be true or false");
-          const readable = readableKbDomains(identity);
-          if (domain !== undefined) {
-            requireKbDomain(identity, domain); // first: a worker cannot probe which domains exist
-            if (!listDomainDirs(roots.kbBase).includes(domain)) throw new HubError("not_found", `domain ${domain.slice(0, 60)}`);
-          }
-          try {
-            const body = await kbGraphBody(readable, domain, aw === "true" || aw === "1");
-            res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
-            return void res.end(body);
-          } catch (e) {
-            if (e instanceof UnknownDomainError) throw new HubError("not_found", `domain ${e.domain.slice(0, 60)}`);
-            throw e;
-          }
-        }
-        case "hubKbActivity": {
-          // the dispatch scope check (ROUTE_SCOPES) admits owner, device and wolf tokens only
-          const q = url.searchParams;
-          // `cursor` is the v1 page query's name for the decisions cursor (`before`, kept for older callers).
-          return send(res, 200, kbActivity!.read({ since: q.get("since"), before: q.get("cursor") ?? q.get("before"), limit: q.get("limit"), domain: q.get("domain") }));
-        }
-        case "hubMaintenanceKbRetire": {
-          // The live-hub form of `wolfpack hub kb-retire` (decision 0003): the owner retire route's preview, then (unless dry-run) its confirm with the preview's hashes.
-          writeActor(req, { ownerOnly: true });
-          const body = parseBody(MaintenanceKbRetireBodySchema, await readJson(req, { maxBytes: 64 * 1024, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
-          if (!kbManage) throw new HubError("kb_unavailable", "kb retire needs the KB manager, which is not running");
-          const actor = writeActor(req);
-          const base = { ids: body.ids, reason: "kb-retire", ...(body.force ? { force: true } : {}) };
-          const pv = await kbManage!.retire(actor, parseBody(KbRetireRequestSchema, base));
-          if (body.dryRun) return send(res, 200, pv);
-          const expect = Object.fromEntries(pv.entries.map((e) => [e.id, e.hash as string]));
-          return send(res, 200, await kbManage!.retire(actor, parseBody(KbRetireRequestSchema, { ...base, confirm: true, expect })));
-        }
-        case "hubMaintenanceRebuild": {
-          // The live-hub form of `wolfpack hub rebuild <sub>` (decision 0003): wraps the /v1/admin/kb/rebuild/* service calls.
-          writeActor(req, { ownerOnly: true });
-          const body = parseBody(MaintenanceRebuildBodySchema, await readJson(req, { maxBytes: 64 * 1024, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
-          if (!rebuild) throw new HubError("kb_unavailable", "rebuild needs the hub curator, which is off");
-          if (body.sub === "ls") return send(res, 200, rebuild.list());
-          if (body.sub === "apply") return send(res, 200, await rebuild!.apply(body.plan!, undefined));
-          if (body.sub === "restore") return send(res, 200, await rebuild!.restore(body.domain!, body.stamp!));
-          const started = rebuild!.preview(body.domain!, body.flags ?? RebuildFlagsSchema.parse({}));
-          if (!body.wait) return send(res, 202, started);
-          const deadline = Date.now() + (opts.rebuildWaitMs ?? 600_000);
-          let gone = false;
-          res.once("close", () => (gone = true));
-          for (;;) {
-            const job = rebuild!.list().jobs.find((j) => j.jobId === started.jobId);
-            if (!job) throw new HubError("not_found", `rebuild job ${started.jobId} is gone; run rebuild ls`);
-            if (job.state !== "running") return send(res, 200, { jobId: job.jobId, state: job.state, ...(job.planId ? { planId: job.planId } : {}), ...(job.error ? { error: job.error } : {}) });
-            if (gone) return;
-            if (Date.now() >= deadline) return send(res, 202, { jobId: job.jobId, state: "running", status: "running" });
-            await new Promise((r) => setTimeout(r, 100));
-          }
-        }
-        case "hubKbRebuildPreview": {
-          writeActor(req, { ownerOnly: true });
-          const body = parseBody(RebuildPreviewRequestSchema, await readJson(req, { maxBytes: 64 * 1024, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
-          return send(res, 202, rebuild!.preview(body.domain, body.flags));
-        }
-        case "hubKbRebuildApply": {
-          writeActor(req, { ownerOnly: true });
-          const body = parseBody(RebuildApplyRequestSchema, await readJson(req, { maxBytes: 64 * 1024, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
-          return send(res, 200, await rebuild!.apply(body.planId, body.expectFlags));
-        }
-        case "hubKbRebuildRestore": {
-          writeActor(req, { ownerOnly: true });
-          const body = parseBody(RebuildRestoreRequestSchema, await readJson(req, { maxBytes: 64 * 1024, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
-          return send(res, 200, await rebuild!.restore(body.domain, body.stamp));
-        }
-        case "hubKbRebuildList": {
-          writeActor(req, { ownerOnly: true });
-          return send(res, 200, rebuild!.list());
-        }
-        case "hubKbEntry": {
-          if (!/^[A-Za-z0-9][A-Za-z0-9._~-]{0,127}$/.test(params.id)) throw new HubError("invalid_request", "malformed entry id");
-          // Only the readable domains are even read, so a forbidden entry is indistinguishable from a missing one (and backlinks never cross the grant).
-          const entry = readKbEntry(roots, params.id, { onlyDomains: readableKbDomains(identity) });
-          if (!entry) throw new HubError("not_found", "no such entry");
-          return send(res, 200, entry);
-        }
-        case "hubKbManifest": {
-          requireKbDomain(identity, params.domain);
-          return send(res, 200, revisions.manifest(params.domain));
-        }
-        case "hubKbManifestDiff": {
-          requireKbDomain(identity, params.domain);
-          const body = parseBody(KbManifestDiffRequestSchema, await readJson(req, { maxBytes: KB_COMMIT_BODY_LIMIT, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
-          return send(res, 200, revisions.diff(params.domain, body.files, body.maxBytes === undefined ? undefined : Math.min(body.maxBytes, KB_COMMIT_BODY_LIMIT)));
-        }
-        case "hubActivityIngest": {
-          const body = await readJson(req, { maxBytes: ACTIVITY_BODY_LIMIT, timeoutMs: opts.bodyTimeoutMs ?? 10_000 });
-          if (!identity?.tokenId) throw new Error("invariant: an authenticated identity always carries its token id"); // a logged 500, never a shared bucket
-          if (identity.scope.kind === "wolf") throw new HubError("forbidden", "a wolf token cannot report presence as its machine");
-          const who = { tokenId: identity.tokenId, hostId: identity.hostId, worker: identity.kind === "worker" };
-          return send(res, 202, activityIngestFn(who, body));
-        }
-        case "hubUsage": {
-          if (identity?.kind !== "worker") deviceCaller(identity); // owner, device and wolf tokens (the dispatch scope check refuses a machine token)
-          const q = parseBody(UsageQuerySchema, Object.fromEntries(url.searchParams));
-          const { limit, cursor, ...filters } = q;
-          return send(res, 200, await usage.list(filters, limit, cursor));
-        }
-        case "hubUsageStats": {
-          if (identity?.kind !== "worker") deviceCaller(identity);
-          return send(res, 200, await usage.stats(parseBody(UsageStatsQuerySchema, Object.fromEntries(url.searchParams))));
-        }
-        case "hubUsagePost": {
-          // Deny before the body is read: only device tokens, or a worker token that carries a machine id.
-          if (identity?.kind === "worker" ? !identity.hostId : identity?.kind !== "console" && identity?.kind !== "browser") throw new HubError("forbidden", "this token cannot post usage summaries");
-          const body = parseBody(UsageSummaryBodySchema, await readJson(req, { maxBytes: USAGE_BODY_LIMIT, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
-          // Owner and device tokens may post for any machine; a machine (worker) token only for its own host id.
-          if (identity?.kind === "worker") {
-            if (!identity.hostId || identity.hostId !== body.machine) throw new HubError("forbidden", "a machine token can post only its own machine summary");
-          } else deviceCaller(identity);
-          const ack = await usage.post(body);
-          bus.emit({ type: "usage.summary", day: body.day, machine: body.machine, rows: ack.rows });
-          return send(res, 200, ack);
-        }
-        case "hubActivityHistory": {
-          // Owner and device tokens see everything; a worker token only the workspaces (= KB domains) its host subscribes to. A workspace it cannot read answers like a missing one.
-          const q = parseBody(ActivityHistoryQuerySchema, Object.fromEntries(url.searchParams));
-          const readable = identity?.kind === "worker" ? new Set(readableKbDomains(identity)) : undefined;
-          const workspaces = q.workspace === undefined ? readable : new Set(!readable || readable.has(q.workspace) ? [q.workspace] : []);
-          const page = activityHistory.read({
-            ...(workspaces ? { workspaces } : {}),
-            ...(q.verb ? { verb: q.verb } : {}),
-            ...(q.actor ? { actor: q.actor } : {}),
-            ...(q.targetId ? { target: { id: q.targetId, ...(q.targetKind ? { kind: q.targetKind } : {}) } } : {}),
-            ...(q.since !== undefined ? { since: q.since } : {}),
-            ...(q.until !== undefined ? { until: q.until } : {}),
-            ...(q.limit !== undefined ? { limit: q.limit } : {}),
-            ...(q.cursor ? { cursor: q.cursor } : {}),
-          });
-          return send(res, 200, { items: page.rows, next: page.nextCursor ?? null }); // {items, next}: decision 0106
-        }
-        case "hubActivityStats": {
-          if (identity?.kind !== "worker") deviceCaller(identity); // owner, device and wolf tokens (the dispatch scope check refuses a machine token)
-          return send(res, 200, { ...activityStats.snapshot(packOf(identity!), (opts.now ?? Date.now)()), ledgerBytes: activityStore.sizeBytes() });
-        }
-        case "hubActivityPresence": {
-          deviceCaller(identity); // device or owner tokens only (403 for a worker token)
-          let snap;
-          try {
-            snap = presence.snapshot(packOf(identity!));
-          } catch (e) {
-            console.error("hubd: presence snapshot failed:", (e as Error).message);
-            snap = { v: 1, pack: packOf(identity!), at: (opts.now ?? Date.now)(), wolves: [], threads: [], subagents: [], owner: [] };
-          }
-          return send(res, 200, snap);
-        }
-        default: {
-          // Wolf-scoped routes (threads, memory, KB, graduation, ...) belong to the wolf hosts: tunnelled over the host's link (relay.ts).
-          // A worker token must not reach into any host's wolves; console/browser tokens may.
-          let wolf = wolfForRoute(params, url.searchParams);
-          let hostedWolfQuery: string | undefined;
-          let branchCandidates: string[] | undefined;
-          if (!wolf && m.name === "getWorkspaceBranches") {
-            // The branch tree is read on the wolf that hosts the workspace's checkout: the first subscribed wolf whose host is online.
-            const ws = params.id!;
-            const subscribed = (registry.list("wolves") as { name: string; domains?: string[] }[]).filter((w) => w.domains?.includes(ws) && !registry.isRetired(w.name));
-            if (!subscribed.length) throw new HubError("not_found", `no wolf hosts workspace ${JSON.stringify(ws).slice(0, 60)}`);
-            // Several wolves may subscribe to the workspace but only one has its checkout (the others answer 404 "not served"): try the online ones in order.
-            // None online: route to the first anyway, so the relay answers its usual 503 machine_offline.
-            const online = subscribed.filter((w) => { const h = hostOf(w.name); return h !== undefined && link.presence(h) === "online"; });
-            branchCandidates = (online.length ? online : [subscribed[0]!]).map((w) => w.name);
-            wolf = branchCandidates[0];
-            hostedWolfQuery = wolf;
-          }
-          const isThread = m.route.path.startsWith("/v1/threads");
-          const createsThread = m.name === "createThread";
-          if (!wolf && !createsThread && !(isThread && m.name === "listThreads")) throw new HubError("not_found", `no wolf in ${url.pathname}`);
-          if (identity && identity.kind === "worker") throw new HubError("forbidden", "a worker token cannot use the console relay");
-          let relayPath = url.pathname + url.search; // the routed URL, never raw req.url
-          // The branch tree path names no wolf; the machine's workerd routes by the `wolf` query, so name the hosting wolf there.
-          if (hostedWolfQuery) relayPath += `${url.search ? "&" : "?"}wolf=${encodeURIComponent(hostedWolfQuery)}`;
-          // The v1 memory reads are served at their v1 path; the wolf host still answers them at the older path.
-          if (m.name === "hubMemoryStatus" || m.name === "hubMemoryTopics") relayPath = `/v1/wolves/${encodeURIComponent(params.name!)}/memory${m.name === "hubMemoryTopics" ? "/session-topics" : ""}${url.search}`;
-          // A JSON write is checked against its v1 body schema BEFORE it is relayed, so a bad body is 400 whether or not the machine is up. The body is read here and handed to the relay.
-          let pre: Buffer | undefined;
-          const v1 = V1_BY_KEY.get(`${m.route.method} ${m.route.path}`);
-          if (v1?.body && m.route.method !== "GET") {
-            // Read with the relay's own cap (a submit with base64 images is far above the work-write cap's spirit but within the relay's), not a second limit.
-            const raw = await readJson(req, { maxBytes: LINK_RELAY_MAX_BODY, timeoutMs: opts.bodyTimeoutMs ?? 10_000 });
-            parseBody(v1.body as never, raw);
-            let forward = raw;
-            if (createsThread) {
-              // POST /v1/threads names its wolf in the body; the machine takes it as the `wolf` query.
-              const { wolf: named, ...rest } = raw as { wolf: string };
-              wolf = named;
-              forward = rest;
-              relayPath += `${url.search ? "&" : "?"}wolf=${encodeURIComponent(named)}`;
-            }
-            pre = Buffer.from(JSON.stringify(forward));
-          }
-          if (!wolf) return relay.listThreads(res, url.searchParams); // cross-wolf list: fans out to the wolves of online hosts
-          if (isThread) {
-            // The paged-ask writes are checked here, before the machine hears of them: an unknown field is 400, never forwarded.
-            const askSchema = ASK_WRITE_BODIES[m.name];
-            if (askSchema) {
-              const raw = (pre ? JSON.parse(pre.toString("utf8")) : await readJson(req, { maxBytes: WORK_BODY_LIMIT, timeoutMs: opts.bodyTimeoutMs ?? 10_000 })) ?? {};
-              parseBody(askSchema, raw);
-              return relay.handleThread(req, res, wolf, relayPath, { body: Buffer.from(JSON.stringify(raw)) });
-            }
-            return relay.handleThread(req, res, wolf, relayPath, { stream: m.name === "streamThread", ...(pre ? { body: pre } : {}) });
-          }
-          if (branchCandidates && branchCandidates.length > 1) {
-            // Buffer each answer (a branch tree is small); a 404 means "not this wolf's workspace", so move on, and replay the first other answer, or the last 404.
-            let last: BufferedRes | undefined;
-            for (const name of branchCandidates) {
-              const buf = new BufferedRes();
-              await relay.handle(req, buf as unknown as ServerResponse, name, relayPath.replace(/wolf=[^&]*$/, `wolf=${encodeURIComponent(name)}`), pre);
-              await buf.finished;
-              last = buf;
-              if (buf.status !== 404) break;
-            }
-            return last!.replay(res);
-          }
-          if (m.name === "getMemorySettings" || m.name === "patchMemorySettings") {
-            // wolfd has no pack.yaml: overlay the pack's budget for this wolf on its 200 view. Mode `none` (the default) reads as no budget.
-            const buf = new BufferedRes();
-            await relay.handle(req, buf as unknown as ServerResponse, wolf, relayPath, pre);
-            await buf.finished;
-            if (buf.status !== 200) return buf.replay(res);
-            let view: Record<string, unknown>;
-            try { view = JSON.parse(Buffer.concat(buf.chunks).toString("utf8")) as Record<string, unknown>; } catch { return buf.replay(res); }
-            let budget: unknown = null;
-            try {
-              const b = ((await packRoutes.getWolf(wolf)).body.wolf as { budget?: { mode?: string } } | undefined)?.budget;
-              if (b && b.mode !== "none") budget = b;
-            } catch { return buf.replay(res); } // a wolf not in the pack: the view as wolfd sent it
-            const etag = Object.entries(buf.headers).find(([k]) => k.toLowerCase() === "etag")?.[1];
-            if (typeof etag === "string") res.setHeader("ETag", etag); // the PATCH's If-Match comes from it
-            return send(res, 200, { ...view, budget: { value: budget, source: "pack" } });
-          }
-          return relay.handle(req, res, wolf, relayPath, pre); // the routed URL, never raw req.url
-        }
-      }
     }
 
     server = createServer((req, res) => {
@@ -1689,26 +1114,4 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         setTimeout(() => server.closeAllConnections?.(), 5_000).unref();
       }),
   };
-}
-
-/** A stand-in for ServerResponse that holds the relay's answer so it can be dropped (a 404 from a wolf without the checkout) or replayed. */
-class BufferedRes extends EventEmitter {
-  status = 0;
-  headers: Record<string, unknown> = {};
-  chunks: Buffer[] = [];
-  headersSent = false;
-  writableLength = 0;
-  writableFinished = false;
-  shouldKeepAlive = false;
-  socket = undefined;
-  finished: Promise<void>;
-  private done!: () => void;
-  constructor() { super(); this.finished = new Promise((r) => { this.done = r; }); }
-  writeHead(status: number, headers?: Record<string, unknown>) { this.status = status; this.headers = { ...headers }; this.headersSent = true; return this; }
-  flushHeaders() {}
-  setHeader(k: string, v: unknown) { this.headers[k] = v; }
-  write(c: string | Buffer) { this.chunks.push(Buffer.from(c)); return true; }
-  end(c?: string | Buffer) { if (c) this.chunks.push(Buffer.from(c)); this.writableFinished = true; this.emit("finish"); this.done(); return this; }
-  destroy() { this.emit("close"); this.done(); return this; }
-  replay(res: ServerResponse) { res.writeHead(this.status || 502, this.headers as never); res.end(Buffer.concat(this.chunks)); }
 }

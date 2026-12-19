@@ -22,6 +22,14 @@ import { APPROVALS_ROUTE_NAMES } from "./server/routes/approvals.js";
 import { GRADUATION_ROUTE_NAMES } from "./server/routes/graduation.js";
 import { WORK_OBSERVATIONS_ROUTE_NAMES } from "./server/routes/work-observations.js";
 import { PACK_ROUTE_NAMES } from "./server/routes/pack.js";
+import { RELAY_ROUTE_NAMES } from "./server/routes/relay.js";
+import { UPDATES_ROUTE_NAMES } from "./server/routes/updates.js";
+import { SETTINGS_ROUTE_NAMES } from "./server/routes/settings.js";
+import { ACTIVITY_ROUTE_NAMES } from "./server/routes/activity.js";
+import { REBUILD_ROUTE_NAMES } from "./server/routes/rebuild.js";
+import { KB_GRAPH_ROUTE_NAMES } from "./server/routes/kb-graph.js";
+import { CONTRIBUTIONS_ROUTE_NAMES } from "./server/routes/contributions.js";
+import { KB_ROUTE_NAMES } from "./server/routes/kb.js";
 import { seedFixture } from "./testing/fixture.js";
 import { OP, seedTokens, workerHeaders } from "./testing/tokens.js";
 
@@ -35,23 +43,23 @@ const entry = (r: { method: string; path: string }) => HUB_ROUTE_NAMES[key(r) as
 const MATCHED = V1_ROUTES.filter((r) => key(r) !== "GET /healthz");
 
 describe("route table (static)", () => {
-  it("names every V1_ROUTES entry once, hub and relay names partition it, and the server has a case for each hub name", () => {
+  it("names every V1_ROUTES entry once, hub and relay names partition it, and a route module registers each hub name once", () => {
     const missing = MATCHED.filter((r) => !entry(r)).map(key);
     expect(missing).toEqual([]);
     const hubNames = MATCHED.filter((r) => entry(r)?.hub).map((r) => entry(r)!.name);
     const relayNames = MATCHED.filter((r) => entry(r) && !entry(r)!.hub).map((r) => entry(r)!.name);
     expect(hubNames.length + relayNames.length).toBe(MATCHED.length);
     expect(hubNames.filter((n) => relayNames.includes(n))).toEqual([]);
-    // Handled = a `case` left in server.ts, or registered in the router (the route tables are read, not scanned).
-    const registered: string[] = [...AUTH_ROUTE_NAMES, ...PACK_ROUTE_NAMES, ...EVENTS_ROUTE_NAMES, ...WORKSPACES_ROUTE_NAMES, ...WORK_ROUTE_NAMES, ...APPROVALS_ROUTE_NAMES, ...GRADUATION_ROUTE_NAMES, ...WORK_OBSERVATIONS_ROUTE_NAMES];
-    const caseNames = new Set([...readFileSync(SERVER_SRC, "utf8").matchAll(/case "([A-Za-z0-9]+)":/g)].map((m) => m[1]!));
-    expect(registered.filter((n) => caseNames.has(n))).toEqual([]); // a name is in the router or in the switch, never both
-    const cases = new Set([...caseNames, ...registered]);
+    // Handled = registered in the router by one route module (the route tables are read, not scanned).
+    const registered: string[] = [...AUTH_ROUTE_NAMES, ...PACK_ROUTE_NAMES, ...EVENTS_ROUTE_NAMES, ...WORKSPACES_ROUTE_NAMES, ...WORK_ROUTE_NAMES, ...APPROVALS_ROUTE_NAMES, ...GRADUATION_ROUTE_NAMES, ...WORK_OBSERVATIONS_ROUTE_NAMES, ...KB_ROUTE_NAMES, ...CONTRIBUTIONS_ROUTE_NAMES, ...KB_GRAPH_ROUTE_NAMES, ...REBUILD_ROUTE_NAMES, ...ACTIVITY_ROUTE_NAMES, ...SETTINGS_ROUTE_NAMES, ...UPDATES_ROUTE_NAMES, ...RELAY_ROUTE_NAMES];
+    expect(registered.filter((n, i) => registered.indexOf(n) !== i)).toEqual([]); // no name in two modules (register() would throw at boot too)
+    expect(readFileSync(SERVER_SRC, "utf8")).not.toMatch(/legacySwitch|switch \(m\.name\)/); // no route switch left beside the router
+    const cases = new Set(registered);
     const hubSet = new Set(hubNames);
-    // hub: true names with no case: answered in the relay default branch (`m.name === ...`), pinned here so a change shows.
+    // hub: true names with no route: answered in the relay fallback (`m.name === ...`), pinned here so a change shows.
     expect(hubNames.filter((n) => !cases.has(n))).toEqual(["hubMemoryStatus", "hubMemoryTopics"]);
     const relaySet = new Set(relayNames);
-    // A hub: false name that still has a case: the hub answers it before relaying (merges its own data).
+    // A hub: false name with a route: the hub answers it before relaying (merges its own data).
     expect([...cases].filter((c) => relaySet.has(c))).toEqual(["listWolves"]);
     expect(hubSet.size).toBe(hubNames.length);
   });

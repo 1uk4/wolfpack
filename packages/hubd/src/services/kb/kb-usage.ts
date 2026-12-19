@@ -10,12 +10,11 @@
  * ids): a publisher retry arriving after that window can rarely overcount. Search hits per entry are not known to the event, so searches count per domain only.
  */
 import { DAY_MS, dayCutoff } from "@wolfpack/kb-read";
-import { readFileSync } from "node:fs";
-import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 import { isSafeKbId } from "@wolfpack/kb-core";
-import { writeFileAtomic } from "@wolfpack/memory";
 import type { ActivityEvent } from "@wolfpack/protocol";
+import { createB6FilesPort, type B6FilesPort } from "../../ports/b6-files.js";
+import { createTextFilePort, type TextFilePort } from "../../ports/text-file.js";
 
 export interface KbEntryUsage { domain?: string; reads: number; /** Times it was in a kb_search result. */ hits?: number; lastHit?: number; first: number; last: number; /** Reads per UTC day index (floor(ms/86400000)), last 30 days only; sparse. */ days?: Record<string, number>; wolves: Record<string, number>; kinds: Record<string, number> }
 export interface KbDomainUsage { map: number; search: number }
@@ -49,10 +48,10 @@ const counts = (v: unknown): Record<string, number> | undefined => {
   return o;
 };
 
-function load(file: string): KbUsageFile {
+function load(file: string, files: B6FilesPort): KbUsageFile {
   const out: KbUsageFile = { v: 1, entries: {}, domains: {} };
   try {
-    const j = JSON.parse(readFileSync(file, "utf8")) as Partial<KbUsageFile>;
+    const j = JSON.parse(files.readSync(file) as string) as Partial<KbUsageFile>;
     if (!j || j.v !== 1 || !j.entries || typeof j.entries !== "object" || !j.domains || typeof j.domains !== "object") return out;
     for (const [id, raw] of Object.entries(j.entries)) {
       const e = raw as Partial<KbEntryUsage> | null;
@@ -70,8 +69,9 @@ function load(file: string): KbUsageFile {
   return out;
 }
 
-export function createKbUsage(o: { file: string; flushMs?: number; /** The KB domains this hub knows; ids and domain counters outside them are ignored. */ domains?: () => string[] }): KbUsage {
-  const data = load(o.file);
+export function createKbUsage(o: { file: string; flushMs?: number; /** The KB domains this hub knows; ids and domain counters outside them are ignored. */ domains?: () => string[] }, deps: { files?: B6FilesPort; text?: TextFilePort } = {}): KbUsage {
+  const text = deps.text ?? createTextFilePort();
+  const data = load(o.file, deps.files ?? createB6FilesPort());
   let count = Object.keys(data.entries).length; // running entry count
   const seen = new Set<string>();
   let dirty = false;
@@ -92,7 +92,7 @@ export function createKbUsage(o: { file: string; flushMs?: number; /** The KB do
     for (const e of Object.values(data.entries)) pruneDays(e, now);
     const body = JSON.stringify(data);
     writing = writing.then(async () => {
-      try { await mkdir(dirname(o.file), { recursive: true }); await writeFileAtomic(o.file, body); }
+      try { await text.ensureDir(dirname(o.file)); await text.writeAtomic(o.file, body); }
       catch (e) { console.error("hubd: kb-usage write failed:", (e as Error)?.message); schedule(); } // retry in the next window
     });
     return writing;

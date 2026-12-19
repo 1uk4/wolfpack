@@ -9,15 +9,15 @@
  * replaces the local rows of that machine and day, so nothing counts twice. Events without a `machine` stamp count as
  * `localMachine`.
  */
-import { mkdir, readdir, readFile, rename } from "node:fs/promises";
 import { join } from "node:path";
-import { writeFileAtomic } from "@wolfpack/memory";
 import {
   UsageSummaryBodySchema, UsageSummaryRowSchema,
   type UsageStats, type UsageStatsQuery, type UsageSummaryBody, type UsageSummaryRow,
 } from "@wolfpack/protocol";
 import { readLedger, summarizeEvents } from "@wolfpack/usage";
 import { HubError } from "../../server/errors.js";
+import { createB6FilesPort, type B6FilesPort } from "../../ports/b6-files.js";
+import { createTextFilePort, type TextFilePort } from "../../ports/text-file.js";
 
 type Measures = Pick<UsageSummaryRow, "calls" | "input" | "output" | "cacheRead" | "cacheWrite" | "apiUsd" | "notionalUsd" | "otherUsd" | "unpriced">;
 const zero = (): Measures => ({ calls: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, apiUsd: 0, notionalUsd: 0, otherUsd: 0, unpriced: 0 });
@@ -46,7 +46,9 @@ export interface UsageStoreOptions {
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 const rowKey = (r: UsageSummaryRow): string => [r.day, r.machine, r.wolf, r.workspace ?? "", r.step, r.item ?? "", r.model ?? ""].join("\u0001");
 
-export function createUsageStore(opts: UsageStoreOptions) {
+export function createUsageStore(opts: UsageStoreOptions, deps: { files?: B6FilesPort; text?: TextFilePort } = {}) {
+  const files = deps.files ?? createB6FilesPort();
+  const text = deps.text ?? createTextFilePort();
   const localMachine = opts.localMachine ?? "local";
   let chain: Promise<unknown> = Promise.resolve();
   const serial = <T>(fn: () => Promise<T>): Promise<T> => {
@@ -59,14 +61,9 @@ export function createUsageStore(opts: UsageStoreOptions) {
   type DayMachines = Record<string, { postedAt: string; rows: UsageSummaryRow[] }>;
   /** Reads one day. Missing file = {}. An unreadable file throws (callers decide: reads skip it, a post refuses). */
   async function readDayStrict(day: string): Promise<DayMachines> {
-    let text: string;
-    try {
-      text = await readFile(fileOf(day), "utf8");
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code === "ENOENT") return {};
-      throw e;
-    }
-    const parsed = JSON.parse(text) as { machines?: DayMachines };
+    const raw = await text.read(fileOf(day));
+    if (raw === undefined) return {};
+    const parsed = JSON.parse(raw) as { machines?: DayMachines };
     if (!parsed || typeof parsed !== "object" || (parsed.machines !== undefined && (typeof parsed.machines !== "object" || parsed.machines === null))) throw new Error("malformed usage day file");
     return parsed.machines ?? {};
   }
@@ -81,12 +78,7 @@ export function createUsageStore(opts: UsageStoreOptions) {
   }
 
   async function days(f: UsageFilters): Promise<string[]> {
-    let names: string[] = [];
-    try {
-      names = await readdir(opts.usageDir);
-    } catch {
-      /* no summaries yet */
-    }
+    const names = await text.list(opts.usageDir); // no summaries yet = []
     return names.map((n) => DAY_FILE.exec(n)?.[1]).filter((d): d is string => !!d && (!f.since || d >= f.since) && (!f.until || d <= f.until)).sort();
   }
 
@@ -117,14 +109,14 @@ export function createUsageStore(opts: UsageStoreOptions) {
     post(body: UsageSummaryBody, now: Date = new Date()): Promise<{ rows: number; replaced: boolean }> {
       const parsed = UsageSummaryBodySchema.parse(body);
       return serial(async () => {
-        await mkdir(opts.usageDir, { recursive: true });
+        await text.ensureDir(opts.usageDir);
         let machines: DayMachines;
         try {
           machines = await readDayStrict(parsed.day);
         } catch (e) {
           // Never overwrite other machines' summaries with a fresh file: set the bad one aside and refuse this post.
           const aside = `${fileOf(parsed.day)}.corrupt-${now.getTime()}`;
-          await rename(fileOf(parsed.day), aside).catch(() => undefined);
+          await files.rename(fileOf(parsed.day), aside).catch(() => undefined);
           throw new HubError("conflict", `usage day ${parsed.day} was unreadable and has been set aside; post again (${(e as Error).message})`);
         }
         const replaced = parsed.machine in machines;
@@ -138,7 +130,7 @@ export function createUsageStore(opts: UsageStoreOptions) {
           else for (const m of Object.keys(zero()) as (keyof Measures)[]) have[m] += row[m];
         }
         machines[parsed.machine] = { postedAt: now.toISOString(), rows: [...merged.values()] };
-        await writeFileAtomic(fileOf(parsed.day), JSON.stringify({ v: 1, day: parsed.day, machines }));
+        await text.writeAtomic(fileOf(parsed.day), JSON.stringify({ v: 1, day: parsed.day, machines }));
         return { rows: merged.size, replaced };
       });
     },

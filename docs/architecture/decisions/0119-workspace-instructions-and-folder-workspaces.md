@@ -17,7 +17,7 @@ A workspace is a Wolfpack thing. It may or may not be a git repo, and nothing re
 ### 1. Storage: hub-held, revisioned documents
 
 - Each workspace has one **instructions** document and a set of **standards**, each a named markdown document (`testing`, `git`, `verify-ui`, `reading`, `routine-brief`, and any name matching `/^[A-Za-z0-9][A-Za-z0-9_-]*$/`, the rule `discover.ts` already uses).
-- The hub stores them beside the shape (`packages/hubd/src/workspace-shapes.ts` is the model): `{ name, text, revision, updatedAt, updatedBy }`. `name` is `instructions` or `standard/<name>`.
+- The hub stores them beside the shape (`packages/hubd/src/services/workspaces/workspace-shapes.ts` is the model): `{ name, text, revision, updatedAt, updatedBy }`. `name` is `instructions` or `standard/<name>`.
 - Each document has its own integer revision, bumped on every write. A write carries `basedOnRevision`; a stale base is 409 `conflict` with the current document, as for shapes (reliability.md). Last-writer-wins is never silent; the console shows a diff and lets the owner re-apply.
 - Deleting a standard writes a tombstone revision, so a stale client cannot resurrect it. A tombstone means the document is absent: a create with `basedOnRevision: 0` over one succeeds and writes the next revision.
 - The hub's per-document write lock is per process, so the revision check assumes a single hubd; a multi-process hub would need a file lock.

@@ -19,7 +19,7 @@ The v1 contract says every error is `{ error: { code, message, details?, request
 - **An unknown code keeps the incoming status** and takes the generic code for it (`GENERIC_CODE_BY_STATUS`; a 4xx not in the table is `invalid_request`, anything else `engine_error`). A v1 code the SDK's legacy table does not know keeps its v1 code on `ProtocolError`.
 - **A refused machine command** (409 `not_sent_*`, 504 `timeout`) is an envelope too: the status is kept (the code is the generic one for it, `conflict` or `machine_timeout`) and the command result is under `error.details`. `commandResultOf` unwraps it; a 200 result is the plain body.
 - **`GET /v1/threads` and `GET /v1/tokens` return `{ items, next }`.** The wolves a thread list could not ask are named in the `X-Wolfpack-Unavailable` response header: percent-encoded JSON, at most 50 entries, each message cut to 120 characters. The SDK decodes it into an `unavailable` field on the page result.
-- **The SDK parses the v1 envelope.** `packages/client/src/http.ts` keeps one fallback for the flat body, marked "delete at F18"; there is no other alias.
+- **The SDK parses the v1 envelope.** `packages/client/src/http.ts` (since removed; the parsing is in `packages/client/src/transport/request.ts`) kept one fallback for the flat body, marked "delete at F18"; there is no other alias.
 
 ## Exceptions
 

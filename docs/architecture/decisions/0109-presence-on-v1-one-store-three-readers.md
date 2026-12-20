@@ -8,7 +8,7 @@ The audit found presence served by `/v1/presence`, `/v1/activity/presence` and `
 
 ## Decision
 
-- **One store, `packages/hubd/src/presence.ts`.** Link state, each machine's last report and console heartbeats. Everything below reads it; nothing probes.
+- **One store, `packages/hubd/src/services/registry/live-state.ts`.** Link state, each machine's last report and console heartbeats. Everything below reads it; nothing probes.
 - **Online or offline only.** A machine is online while its link is up and its last report is younger than 90 s; a console while its heartbeat is younger than 45 s. A wolf is online only if its machine is online and the report said so. `unknown` is in the schema but a wolf is not reported `unknown`.
 - **What drives it:** workerd's presence frame over the link every 30 s, on welcome, on wolf add or remove and about a second after a wolfd changes state (0030); console heartbeats by `PUT /v1/presence/consoles/:id`. The `machine.online`, `machine.offline`, `wolf.state-changed` and `presence.changed` events are diffs of the store.
 - **Staleness:** an expired or dropped machine stays listed `offline` with `at` = last seen, and its last wolves and focus, for 7 days, then is forgotten. A workerd that sends no `wolves[]` counts its wolves online by link alone (0017, until F18).

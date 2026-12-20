@@ -184,7 +184,7 @@ A plugin failing at runtime (a tool throws) behaves like any tool error: it retu
 
 ## 6. CLI and where installs live
 
-New file `packages/cli/src/commands/plugin.ts`, registered beside the other commands in `packages/cli/src/commands/`:
+Planned new file `packages/cli/src/commands/plugin.ts` (not present now: the plugin command was never added or was removed), registered beside the other commands in `packages/cli/src/commands/`:
 
 | Command | Behaviour |
 |---|---|

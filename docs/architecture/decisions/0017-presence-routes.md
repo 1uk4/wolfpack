@@ -8,7 +8,7 @@ Hub liveness came from three places: the link table, the inventory (report frame
 
 ## Decision
 
-1. One store (`packages/hubd/src/presence.ts`) holds link state, each machine's last report and console heartbeats. `GET /v1/presence`, `GET /v1/machines`, `GET /v1/wolves` and the SSE `presence.changed` event read it; `live-state.ts` is a thin view over it.
+1. One store (`packages/hubd/src/services/registry/live-state.ts`) holds link state, each machine's last report and console heartbeats. `GET /v1/presence`, `GET /v1/machines`, `GET /v1/wolves` and the SSE `presence.changed` event read it; `live-state.ts` is a thin view over it.
 2. Liveness is computed, not stored: a machine is online while its link is up and its last report is younger than the TTL (90 s; consoles 45 s). A machine that expires or drops keeps its last report (wolves, focus) with state `offline` and `at` = last seen, for 7 days, then it is forgotten.
 3. A wolf is online only if its machine is online and the report said online. workerd probes each wolfd (`/healthz`, as proxy.ts does): an unanswering wolfd is reported offline with no threads. workerd reports every 30 s, on welcome, on wolf add/remove, and within about a second of a wolf changing state.
 4. Thread focus is carried in the report schema but workerd sends none until F13 supplies it.

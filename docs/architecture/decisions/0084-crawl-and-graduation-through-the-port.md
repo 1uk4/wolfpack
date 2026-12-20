@@ -9,10 +9,10 @@ F9b's criterion is "no second direct caller of `/v1/contributions`". Before F9b-
 ## Decision
 
 - **The crawl files through the port.** A release calls `KbPort.submit` for each entry; the contribution lands in the wolf's inbox lane and the machine outbox delivers it, in order, once. There is no direct POST. The crawl's own hub posting, its retry bookkeeping and the staged-dedup commit were removed.
-- **A refused entry stays visible.** The hub refuses a crawl contribution that may hold a secret. With delivery in the outbox that answer would come back after the release, so `emitCrawl` scans each entry before `submit` with the same function the hub runs (`secretFindings`, moved from hubd into `@wolfpack/kb/shared`; hub behaviour is unchanged). A refused entry is not submitted, is reported in `rejected` and shows as `NOT released` with its entry reference; the others are filed.
+- **A refused entry stays visible.** The hub refuses a crawl contribution that may hold a secret. With delivery in the outbox that answer would come back after the release, so `emitCrawl` scans each entry before `submit` with the same function the hub runs (`secretFindings`, moved from hubd into `@wolfpack/kb/shared` (now `@wolfpack/kb-core`); hub behaviour is unchanged). A refused entry is not submitted, is reported in `rejected` and shows as `NOT released` with its entry reference; the others are filed.
 - **`KbPort` gains `check`** (additive): `check({wolf, items})` asks which topics the hub already holds with the same hash, in pages of 2000. `unchanged` is undefined when it is unknown. The dry-run preview reads "unchanged" from it and "already curated" from `receipts` (every page, plus the old `curated` list that the first page still carries; `readReceipts` now returns it next to the typed receipts).
 - **`SubmitInput` moves onto the protocol `ContributionInput`**: the emit shape plus the typed contribution fields. The contract is one type from the caller to the hub.
-- **Memory exports no contribution poster.** `postContribution` and `HubHttpError` moved to `packages/harness/src/wolfd/hub-kb.ts`.
+- **Memory exports no contribution poster.** `postContribution` and `HubHttpError` moved to `packages/kb-curate/src/hub-kb.ts`.
 - **The SDK answers `contributions.*`.** `contributions.create` posts the typed body (the answer is the id); `contributions.list` reads the receipts as a page of `{id, workspace}` and filters by `workspace` itself. Neither answers `unavailable` any more.
 - **The outbox body is typed** (decision 0081).
 

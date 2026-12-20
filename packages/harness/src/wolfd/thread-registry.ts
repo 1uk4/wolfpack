@@ -16,6 +16,7 @@ import type { ChildStore } from "./child-store.js";
 import { ChildSet } from "./children/child-state.js";
 import type { SummaryEnv } from "./children/child-summary.js";
 import { summaryOf } from "./children/child-summary.js";
+import { closeChildrenOf } from "./children/child-views.js";
 import { ThreadChild } from "./thread-child.js";
 import { migrateSubagents } from "./subagent-migrate.js";
 import type { ChildRecord } from "./subagent-store.js";
@@ -97,9 +98,28 @@ export class ThreadRegistry {
     this.homeCreated = v;
   }
 
+  /** A parent was closed: announce its settled children as closed (nested ones after their parents); the ids now closed. */
+  closeChildrenOf(parentThreadId: string): string[] {
+    if (!this.childSet || !this.summaryEnv) return [];
+    return closeChildrenOf(
+      {
+        set: this.childSet,
+        env: this.summaryEnv,
+        thread: (id) => this.d.threads.get(id),
+        announce: (r) => {
+          const th = this.d.threads.get(r.id);
+          if (!th) return;
+          th.summary = summaryOf(this.summaryEnv!, r);
+          this.d.emit({ type: "thread-updated", thread: th.threadSummary() });
+        },
+      },
+      parentThreadId,
+    );
+  }
+
   /** Stop the thread's sub-agents and drop it from the live registry. */
   detach(t: ThreadRuntime): void {
-    this.d.subagents()?.closeChildrenOf(t.summary.id);
+    this.closeChildrenOf(t.summary.id);
     t.supersedePending();
     void this.d.classifier()?.drop(t.summary.id).catch(() => undefined);
     this.d.threads.delete(t.summary.id);

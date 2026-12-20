@@ -1,7 +1,10 @@
 /** Views: the children of a parent, the live worktrees, a child's ledger, and the close announcement. */
 import type { LedgerEntry, AnyThreadSummary } from "@wolfpack/protocol";
 import { type ChildCtx } from "./child-ctx.js";
-import { closedOf, summaryOf } from "./child-summary.js";
+import { closedOf, summaryOf, type SummaryEnv } from "./child-summary.js";
+import type { ChildSet } from "./child-state.js";
+import type { ChildRecord } from "../subagent-store.js";
+import type { ThreadRuntime } from "../thread.js";
 
 /** The parent's children, a child whose thread never attached included (its summary comes from the stored record). */
 export function children(ctx: ChildCtx, parentThreadId: string): AnyThreadSummary[] {
@@ -20,23 +23,31 @@ export function ledgerOf(ctx: ChildCtx, childThreadId: string): LedgerEntry[] | 
   return ctx.set.has(childThreadId) ? ctx.log.read(childThreadId) : undefined;
 }
 
+/** What closing a parent's children needs: the child set and summaries, the live threads, and the announcement. */
+export interface CloseEnv {
+  set: ChildSet;
+  env: SummaryEnv;
+  thread(id: string): ThreadRuntime | undefined;
+  announce(rec: ChildRecord): void;
+}
+
 /**
  * The parent thread was closed: announce its children (nested ones after their parents) whose summary now shows
  * closed; running ones are skipped and close when they settle. Returns the ids of the children now closed.
  * Idempotent: an already closed child is not re-announced. `seen` guards against a parent cycle.
  */
-export function closeChildrenOf(ctx: ChildCtx, parentThreadId: string, seen: Set<string> = new Set()): string[] {
+export function closeChildrenOf(c: CloseEnv, parentThreadId: string, seen: Set<string> = new Set()): string[] {
   if (seen.has(parentThreadId)) return [];
   seen.add(parentThreadId);
   const out: string[] = [];
-  for (const r of ctx.set.byParent(parentThreadId)) {
+  for (const r of c.set.byParent(parentThreadId)) {
     if (seen.has(r.id)) continue;
-    const thread = ctx.port.thread(r.id);
-    if (thread && !thread.summary.closed && closedOf(ctx.env, r).closed) {
-      ctx.announce(r);
+    const thread = c.thread(r.id);
+    if (thread && !thread.summary.closed && closedOf(c.env, r).closed) {
+      c.announce(r);
       thread.closeAsChild(); // Only close/discard supersedes a child's cards. A child that stops, fails or finishes keeps them: answering one starts a turn on it and resumes it.
     }
-    if (ctx.port.thread(r.id)?.summary.closed) out.push(r.id, ...closeChildrenOf(ctx, r.id, seen));
+    if (c.thread(r.id)?.summary.closed) out.push(r.id, ...closeChildrenOf(c, r.id, seen));
   }
   return out;
 }

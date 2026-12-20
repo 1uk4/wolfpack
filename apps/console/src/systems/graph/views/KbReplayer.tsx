@@ -4,7 +4,7 @@ import { ChevronDown, ChevronRight, Pause, Play } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { EmptyState, ErrorState, LoadingState } from "../../../shared/ui/states";
 import { useGraph, useKbChanges } from "../hooks";
-import { groupBatches, setOfBatch, setsAt, WINDOW_MS, type Batch } from "../model/kb-replay";
+import { enrichChanges, groupBatches, setOfBatch, setsAt, WINDOW_MS, type Batch } from "../model/kb-replay";
 import { openGraphItem } from "../model/open-graph-item";
 import { replayBus } from "../model/replay-bus";
 
@@ -28,7 +28,7 @@ export function KbReplayer(): ReactNode {
 		}, 60_000);
 		return () => clearInterval(id);
 	}, [refresh]);
-	const batches = useMemo(() => groupBatches(q.data ?? [], now), [q.data, now]);
+	const batches = useMemo(() => groupBatches(enrichChanges(q.data ?? [], graph.data?.kb.nodes ?? [], graph.data?.kb.edges ?? []), now), [q.data, graph.data?.kb, now]);
 	const [playhead, setPlayhead] = useState<number | null>(null); // null: now
 	const [playing, setPlaying] = useState(false);
 	const [hover, setHover] = useState<string | null>(null);

@@ -27,29 +27,87 @@ export function batchKind(changes: readonly Change[]): string {
 	if (f.includes("promote")) return "promote";
 	if (f.includes("split")) return "split";
 	if (f.includes("history")) return "history";
-	return changes.length === 1 && !first.runId ? first.action : "sweep";
+	if (!first.runId) return changes.length === 1 ? first.action : "batch";
+	return "sweep";
 }
 
-/** Groups changes within [now-24h, now] by runId (no runId: its own batch), newest batch first. Changes inside a batch are newest first. */
+/** Gap under which changes without a runId in one domain count as one batch. */
+export const SOLO_GAP_MS = 3 * 60_000;
+
+/** Domain of an entry id `kb-<domain>-<id>` (the first segment; a hyphenated domain needs the graph, see enrichChanges). */
+export function domainOfEntryId(entryId: string): string | undefined {
+	return /^kb-([^-]+)-/.exec(entryId)?.[1];
+}
+
+/** Groups changes within [now-24h, now]: by runId (always wins); the rest chain per domain while consecutive changes are under 3 minutes apart (else alone). Newest batch first, changes inside newest first. */
 export function groupBatches(changes: readonly Change[], now: number): Batch[] {
 	const map = new Map<string, Change[]>();
+	const loose: Change[] = [];
 	for (const c of changes) {
 		const t = Date.parse(c.at);
 		if (!Number.isFinite(t) || t > now || now - t > WINDOW_MS) continue;
-		const id = c.runId ?? `solo:${c.entryId}@${c.at}`;
-		let list = map.get(id);
-		if (!list) map.set(id, (list = []));
+		if (!c.runId) { loose.push(c); continue; }
+		let list = map.get(c.runId);
+		if (!list) map.set(c.runId, (list = []));
 		list.push(c);
+	}
+	const byDom = new Map<string, Change[]>();
+	for (const c of loose) {
+		const d = c.domain ?? domainOfEntryId(c.entryId) ?? "";
+		let l = byDom.get(d);
+		if (!l) byDom.set(d, (l = []));
+		l.push(c);
+	}
+	for (const [d, list] of byDom) {
+		list.sort((x, y) => Date.parse(x.at) - Date.parse(y.at));
+		let cur: Change[] = [];
+		const flush = (): void => { if (cur.length) map.set(`solo:${d}:${cur[0]!.entryId}@${cur[0]!.at}`, cur); cur = []; };
+		for (const c of list) {
+			if (cur.length && Date.parse(c.at) - Date.parse(cur[cur.length - 1]!.at) >= SOLO_GAP_MS) flush();
+			cur.push(c);
+		}
+		flush();
 	}
 	const out: Batch[] = [];
 	for (const [id, list] of map) {
 		list.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 		const counts: Record<string, number> = {};
 		for (const c of list) counts[c.action] = (counts[c.action] ?? 0) + 1;
-		const domains = [...new Set(list.flatMap((c) => (c.domain ? [c.domain] : [])))].sort();
+		const domains = [...new Set(list.flatMap((c) => { const d = c.domain ?? domainOfEntryId(c.entryId); return d ? [d] : []; }))].sort();
 		out.push({ id, at: Date.parse(list[0]!.at), kind: batchKind(list), counts, domains, changes: list });
 	}
 	return out.sort((a, b) => b.at - a.at);
+}
+
+interface MapNode { id: string; kind: string; label: string; depth: number; domain?: string }
+interface MapEdge { source: string; target: string; kind: string }
+
+/** Fills a missing `domain` (graph entry node, else the entry id) and a missing `path` (domain, then sections top-down) from the KB map; a change the map lacks keeps what it has. Pure. */
+export function enrichChanges<C extends Change>(changes: readonly C[], nodes: readonly MapNode[], edges: readonly MapEdge[]): C[] {
+	const byId = new Map(nodes.map((n) => [n.id, n]));
+	const parent = new Map<string, string>();
+	for (const e of edges) {
+		if (e.kind !== "hierarchy") continue;
+		const s = byId.get(e.source), t = byId.get(e.target);
+		if (!s || !t) continue;
+		const [p, c] = s.depth <= t.depth ? [s, t] : [t, s];
+		if (c.kind === "entry" || c.kind === "section") parent.set(c.id, p.id);
+	}
+	return changes.map((c) => {
+		const ent = byId.get(`ent:${c.entryId}`);
+		const domain = c.domain ?? ent?.domain ?? domainOfEntryId(c.entryId);
+		if (c.path && c.path.length > 0) return domain && !c.domain ? { ...c, domain } : c;
+		const chain: Array<{ id: string; title: string }> = [];
+		if (ent) {
+			for (let cur = parent.get(ent.id), n = 0; cur && n < 12; cur = parent.get(cur), n++) {
+				const node = byId.get(cur)!;
+				if (node.kind === "section") chain.unshift({ id: cur.slice(4), title: node.label });
+				else if (node.kind === "domain") { chain.unshift({ id: cur.slice(4), title: node.label }); break; }
+			}
+		}
+		if (chain.length === 0 || chain[0]!.id !== domain) { if (domain) chain.unshift({ id: domain, title: domain }); }
+		return { ...c, ...(domain ? { domain } : {}), ...(chain.length ? { path: chain } : {}) };
+	});
 }
 
 /** 1 at age 0, falling linearly to MIN_OPACITY at 24h, in steps of 0.05 (so the canvas only rebuilds geometry on a visible change). */

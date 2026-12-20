@@ -1,7 +1,7 @@
 /** Seam: graph/model/kb-replay: batching of KB changes, opacity by age, path to graph node ids. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { groupBatches, nodeIdsOf, opacityByAge, setsAt } from "../../../src/systems/graph/model/kb-replay.ts";
+import { domainOfEntryId, enrichChanges, groupBatches, type Change, nodeIdsOf, opacityByAge, setsAt } from "../../../src/systems/graph/model/kb-replay.ts";
 
 const NOW = Date.parse("2026-12-20T12:00:00Z");
 const ch = (at: string, entryId: string, extra: object = {}) => ({ at, entryId, action: "create" as const, ...extra });
@@ -31,5 +31,31 @@ describe("kb-replay", () => {
 		const s = setsAt(b, Date.parse("2026-12-20T10:30:00Z"));
 		assert.equal(s.length, 1);
 		assert.deepEqual([...s[0]!.ids], ["ent:a"]);
+	});
+	it("groups runId-less changes of one domain under 3 minutes apart as a batch; a runId wins; a gap splits", () => {
+		const b = groupBatches([
+			ch("2026-12-20T10:00:00Z", "kb-wolfpack-a"),
+			ch("2026-12-20T10:02:00Z", "kb-wolfpack-b"),
+			ch("2026-12-20T10:10:00Z", "kb-wolfpack-c"),
+			ch("2026-12-20T10:01:00Z", "kb-snapjack-d"),
+			ch("2026-12-20T10:01:30Z", "kb-wolfpack-e", { runId: "r9" }),
+		], NOW);
+		assert.deepEqual(b.map((x) => [x.kind, x.changes.map((c) => c.entryId).sort()]), [["create", ["kb-wolfpack-c"]], ["batch", ["kb-wolfpack-a", "kb-wolfpack-b"]], ["sweep", ["kb-wolfpack-e"]], ["create", ["kb-snapjack-d"]]]);
+		assert.deepEqual(b[1]!.domains, ["wolfpack"]);
+	});
+	it("takes the domain from the entry id and the path from the map's hierarchy edges", () => {
+		assert.equal(domainOfEntryId("kb-wolfpack-ab12"), "wolfpack");
+		const nodes = [
+			{ id: "dom:wolfpack", kind: "domain", label: "Wolfpack", depth: 0 },
+			{ id: "sec:s1", kind: "section", label: "Top", depth: 1 },
+			{ id: "sec:s2", kind: "section", label: "Sub", depth: 2 },
+			{ id: "ent:kb-wolfpack-a", kind: "entry", label: "A", depth: 2, domain: "wolfpack" },
+		];
+		const edges = [{ source: "dom:wolfpack", target: "sec:s1", kind: "hierarchy" }, { source: "sec:s1", target: "sec:s2", kind: "hierarchy" }, { source: "sec:s2", target: "ent:kb-wolfpack-a", kind: "hierarchy" }];
+		const [c, d] = enrichChanges<Change>([ch("2026-12-20T10:00:00Z", "kb-wolfpack-a"), ch("2026-12-20T10:00:00Z", "kb-wolfpack-z", { path: [{ id: "wolfpack", title: "w" }] })], nodes, edges);
+		assert.equal(c!.domain, "wolfpack");
+		assert.deepEqual(c!.path, [{ id: "wolfpack", title: "Wolfpack" }, { id: "s1", title: "Top" }, { id: "s2", title: "Sub" }]);
+		assert.deepEqual(nodeIdsOf(c!), ["dom:wolfpack", "sec:s1", "sec:s2", "ent:kb-wolfpack-a"]);
+		assert.deepEqual(d!.path, [{ id: "wolfpack", title: "w" }]);
 	});
 });

@@ -17,6 +17,7 @@ import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import createTasksExtension from "./unified-tasks.js";
 import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "../../packages/harness/src/wolfd/testing/scripted-model.js";
 import { startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/testing/test-wolf.js";
+import { readChildren } from "../../packages/harness/src/wolfd/testing/child-registry.js";
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -203,7 +204,7 @@ const say = async (w: TestWolf, text: string, id: string) => {
   await w.client.submit(id, text, { whenBusy: "reject" });
   for await (const _ of w.client.watchTurn(id));
 };
-const regOf = (w: TestWolf): { children: Array<Record<string, any>> } => JSON.parse(readFileSync(join(w.wolf.config.den, "wolfd", "subagents.json"), "utf8"));
+const regOf = (w: TestWolf): { children: Array<Record<string, any>> } => ({ children: readChildren(w.wolf.config.den) as never });
 const threadsOf = (w: TestWolf): Array<Record<string, any>> => JSON.parse(readFileSync(join(w.wolf.config.den, "wolfd", "threads.json"), "utf8")).threads;
 const doneKids = (w: TestWolf, parent: string, n: number) =>
   vi.waitFor(async () => {

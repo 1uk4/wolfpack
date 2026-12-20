@@ -12,11 +12,19 @@ export type KbChangeRow = KbActivityAnswer["changes"]["domains"][number]["items"
 
 export const kbDecisionsKey = (domain: string): QueryKey => ["activity", "kb-activity", domain];
 
-/** One domain's KB activity; no polling (60 s fresh), callers refetch on their own trigger. Never add `since`: the hub's indexed read stalls on it. */
-export const kbActivityQuery = (api: Api, domain: string): QueryDef<KbActivityAnswer> => ({
+/**
+ * One domain's KB activity. The hub's read is expensive (1 CPU), so this query is one request per open and never repeated by the client:
+ * - the abort signal is NOT passed to the fetch (a consumer unmounting, e.g. a dock tab switch or StrictMode, must not cancel it; the answer lands in the cache for the next consumer);
+ * - no retry (an aborted or failed read is not re-issued; the retry default re-sent each abort twice), no refetch on mount, long gcTime and staleTime;
+ * - never add `since`: the hub's indexed read stalls on it.
+ */
+export const kbActivityQuery = (api: Api, domain: string): QueryDef<KbActivityAnswer> & { retry: false; refetchOnMount: false; gcTime: number } => ({
 	queryKey: kbDecisionsKey(domain),
-	queryFn: ({ signal }) => api.kb.activity({ query: { domain, limit: 200 } }, { signal }),
+	queryFn: () => api.kb.activity({ query: { domain, limit: 200 } }),
 	staleTime: 60_000,
+	gcTime: 10 * 60_000,
+	retry: false,
+	refetchOnMount: false,
 });
 
 /** A decision answers a promote of topic `t` when it is for `t` or one of its split parts (`t~suffix`). */

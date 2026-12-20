@@ -93,11 +93,11 @@ export function usePendingReader(): () => Promise<KbPendingItem[]> {
 	return useCallback(() => readPending(api), [api]);
 }
 
-/** A stable function that reads the curator's decisions for a domain through the shared kbDecisions query (one cache with Activity); a read within 15 s of the last reuses it. */
+/** A stable function that reads the curator's decisions for a domain through the shared kbDecisions query (one cache with Activity); a read within 60 s of the last reuses it. */
 export function useDecisionsReader(): (domain: string) => Promise<readonly Decision[]> {
 	const api = useRuntime().client.api;
 	const qc = useQueryClient();
-	return useCallback((domain) => qc.fetchQuery({ ...kbActivityQuery(api, domain), staleTime: 15_000 }).then((a) => a.decisions.items), [api, qc]);
+	return useCallback((domain) => qc.fetchQuery(kbActivityQuery(api, domain)).then((a) => a.decisions.items), [api, qc]);
 }
 
 /** The last 24h of KB changes of the replay domains, read from the shared KB activity cache (same request as the graph's decisions read: no extra hub load, no polling). */

@@ -16,15 +16,15 @@ import { join } from "node:path";
 import esbuild from "esbuild";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { takeSnapshot } from "@wolfpack/engine";
-import type { StartWorkServer } from "../../packages/harness/src/wolfd/sandbox.js";
-import { startHubdWorkServer } from "../../packages/harness/src/wolfd/work-server.js";
-import { wolfApi, type WolfApi } from "../../packages/harness/src/wolfd/testing/v1-helpers.js";
+import type { StartWorkServer } from "../../packages/wolfd/src/wolfd/workspace/sandbox.js";
+import { startHubdWorkServer } from "../../packages/wolfd/src/wolfd/hub/work-server.js";
+import { wolfApi, type WolfApi } from "../../packages/wolfd/src/wolfd/testing/v1-helpers.js";
 import { ConsolidateResponseSchema, MemoryEventSchema, PROTOCOL_VERSION, type MemoryEvent } from "@wolfpack/protocol";
 import { defineExtension } from "@wolfpack/engine/extension";
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
-import { memoryEventsFor } from "../../packages/harness/src/memory/events.js";
-import { createScriptedModel, fauxAssistantMessage } from "../../packages/harness/src/wolfd/testing/scripted-model.js";
-import { startWolf, type RunningWolf } from "../../packages/harness/src/wolfd/run.js";
+import { memoryEventsFor } from "../../packages/wolfd/src/memory/events.js";
+import { createScriptedModel, fauxAssistantMessage } from "../../packages/wolfd/src/wolfd/testing/scripted-model.js";
+import { startWolf, type RunningWolf } from "../../packages/wolfd/src/wolfd/run.js";
 
 const dirs: string[] = [];
 const tmp = (p: string) => {

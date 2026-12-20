@@ -3,8 +3,8 @@
  * branch and cleans up; a conflict raises the card and each choice works; home children, dirty trees, explicit abandon;
  * main is never touched. Ship goes through the real task_done tool against a local Work server.
  */
-import { answerPaged } from "../../packages/harness/src/wolfd/testing/test-ask-call.js";
-import { stripSupersededNotes } from "@wolfpack/harness/memory";
+import { answerPaged } from "../../packages/wolfd/src/wolfd/testing/test-ask-call.js";
+import { stripSupersededNotes } from "@wolfpack/wolfd/memory";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -15,9 +15,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeTempRepo, type TempRepo } from "@wolfpack/workspaces";
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import createTasksExtension from "./unified-tasks.js";
-import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "../../packages/harness/src/wolfd/testing/scripted-model.js";
-import { startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/testing/test-wolf.js";
-import { readChildren } from "../../packages/harness/src/wolfd/testing/child-registry.js";
+import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "../../packages/wolfd/src/wolfd/testing/scripted-model.js";
+import { startTestWolf, type TestWolf } from "../../packages/wolfd/src/wolfd/testing/test-wolf.js";
+import { readChildren } from "../../packages/wolfd/src/wolfd/testing/child-registry.js";
 
 vi.setConfig({ testTimeout: 30_000 });
 

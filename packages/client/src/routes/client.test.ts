@@ -108,18 +108,13 @@ describe("v1 request core", () => {
     expect((await make(wolves).wolves.list()).items).toEqual([row]);
   });
 
-  it("a flat {code, message} error body becomes the typed v1 error; a v1 envelope keeps its requestId", async () => {
+  it("a v1 envelope keeps its requestId; a flat body is a generic server_error", async () => {
     const legacy = stub(401, { code: "unauthorized", message: "no token", retryable: false });
-    await expect(make(legacy).work.list({ query: { workspace: "d" } })).rejects.toMatchObject({ code: "unauthenticated", message: "no token", status: 401 });
+    await expect(make(legacy).work.list({ query: { workspace: "d" } })).rejects.toMatchObject({ code: "server_error", status: 401 });
     const v1 = stub(404, { error: { code: "not_found", message: "gone", requestId: "r-1" } });
     const err = await make(v1).work.list({ query: { workspace: "d" } }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(V1ClientError);
     expect(err).toMatchObject({ code: "not_found", requestId: "r-1" });
-  });
-
-  it("a flat 409 not_configured stays not_configured, not conflict", async () => {
-    const s = stub(409, { code: "not_configured", message: "no key", retryable: false });
-    await expect(make(s).stt.token()).rejects.toMatchObject({ code: "not_configured", status: 409 });
   });
 
   it("a v1 route is sent to its own path with its body and query", async () => {
@@ -153,7 +148,7 @@ describe("v1 request core", () => {
   });
 
   it("a Retry-After header reaches the typed error", async () => {
-    const s = stub(429, { code: "rate_limited", message: "slow" }, { "retry-after": "7" });
+    const s = stub(429, { error: { code: "rate_limited", message: "slow", requestId: "r" } }, { "retry-after": "7" });
     const err = await make(s).work.list({ query: { workspace: "d" } }).catch((e: unknown) => e);
     expect(err).toMatchObject({ code: "rate_limited", status: 429, headers: { "retry-after": "7" } });
   });
@@ -207,7 +202,7 @@ describe("route payloads (literal hub answers)", () => {
     const s = stub(200, view);
     expect(await make(s).wolves.resetPrompt({ path: { name: "ranger", id: "memory.consolidate-system" } }, { ifMatch: "h0" })).toMatchObject({ source: "default" });
     expect(s.sent[0]).toMatchObject({ method: "DELETE", url: "http://hub/v1/wolves/ranger/prompts/memory.consolidate-system", headers: { "If-Match": "h0" } });
-    const bad = stub(400, { code: "invalid_request", message: "placeholders", details: { kind: "placeholder", missing: ["a"], unknown: ["b"] } });
+    const bad = stub(400, { error: { code: "invalid_request", message: "placeholders", details: { kind: "placeholder", missing: ["a"], unknown: ["b"] }, requestId: "r" } });
     const err = await make(bad).wolves.putPrompts({ path: { name: "ranger", id: "memory.consolidate-system" }, body: { text: "x" } }, { ifMatch: "h0" }).catch((e: unknown) => e);
     expect(err).toMatchObject({ code: "invalid_request", details: { kind: "placeholder", missing: ["a"], unknown: ["b"] } });
   });
@@ -374,8 +369,8 @@ describe("route payloads: the remaining systems (literal hub answers)", () => {
       const reply = (status: number, body: unknown) => ({ ok: status < 300, status, headers: { get: () => null }, json: async () => body }) as unknown as Response;
       if (String(input).endsWith("/memory/settings") && method === "PATCH") {
         const m = headers["If-Match"];
-        if (m === undefined) return reply(400, { code: "invalid_request", message: "If-Match is required" });
-        if (m !== current) return reply(412, { code: "precondition_failed", message: "stale" });
+        if (m === undefined) return reply(400, { error: { code: "invalid_request", message: "If-Match is required", requestId: "r" } });
+        if (m !== current) return reply(412, { error: { code: "precondition_failed", message: "stale", requestId: "r" } });
         current = "def";
         return reply(200, { ...view(current), appliesOn: "restart" });
       }
@@ -419,14 +414,14 @@ describe("route payloads: the remaining systems (literal hub answers)", () => {
     const refused = (async () => { throw new TypeError("fetch failed"); }) as unknown as typeof fetch;
     const down = createV1Client({ baseUrl: "http://hub/", fetch: refused, mirror });
     expect(await down.kb.nearest(body)).toEqual({ hits: [mirrorHit], source: "mirror" });
-    const five = createV1Client({ baseUrl: "http://hub/", fetch: stub(503, { code: "engine_error", message: "x", retryable: true }).fetch, mirror });
+    const five = createV1Client({ baseUrl: "http://hub/", fetch: stub(503, { error: { code: "engine_error", message: "x", requestId: "r" } }).fetch, mirror });
     expect((await five.kb.nearest(body)).source).toBe("mirror");
     const slow = ((_u: unknown, init?: RequestInit) => new Promise((_r, rej) => init?.signal?.addEventListener("abort", () => rej(new Error("aborted"))))) as unknown as typeof fetch;
     const timeout = createV1Client({ baseUrl: "http://hub/", fetch: slow, mirror, requestTimeoutMs: 20 });
     expect((await timeout.kb.nearest(body)).source).toBe("mirror");
-    const forbidden = createV1Client({ baseUrl: "http://hub/", fetch: stub(403, { code: "forbidden", message: "no", retryable: false }).fetch, mirror });
+    const forbidden = createV1Client({ baseUrl: "http://hub/", fetch: stub(403, { error: { code: "forbidden", message: "no", requestId: "r" } }).fetch, mirror });
     await expect(forbidden.kb.nearest(body)).rejects.toMatchObject({ status: 403 });
-    const bad = createV1Client({ baseUrl: "http://hub/", fetch: stub(400, { code: "invalid_request", message: "no", retryable: false }).fetch, mirror });
+    const bad = createV1Client({ baseUrl: "http://hub/", fetch: stub(400, { error: { code: "invalid_request", message: "no", requestId: "r" } }).fetch, mirror });
     await expect(bad.kb.nearest(body)).rejects.toMatchObject({ status: 400 });
   });
 
@@ -500,7 +495,7 @@ function sseFetch(...conns: ({ chunks: string[]; drop?: boolean } | { status: nu
   const f = (async (input: unknown, init?: RequestInit) => {
     const c = conns[Math.min(sent.length, conns.length - 1)]!;
     sent.push({ url: String(input), method: init?.method ?? "GET", headers: init?.headers as Record<string, string> });
-    if ("status" in c) return { ok: false, status: c.status, headers: { get: () => null }, json: async () => ({}) } as unknown as Response;
+    if ("status" in c) return { ok: false, status: c.status, headers: { get: () => null }, json: async () => ({ error: { code: c.status === 401 ? "unauthenticated" : "engine_error", message: "no", requestId: "r" } }) } as unknown as Response;
     const queue = [...c.chunks];
     const body = {
       getReader: () => ({

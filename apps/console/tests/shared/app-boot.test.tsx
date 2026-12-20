@@ -51,7 +51,7 @@ describe("static shell boot", () => {
 		globalThis.fetch = (async () => res()) as typeof fetch;
 		try {
 			const rt = await createRuntime([], { desktopBundle: false });
-			res = () => new Response(JSON.stringify({ code: "engine_error", message: "wolf scout is offline: host box-1 is offline", retryable: true, details: { presence: "offline", host: "box-1" } }), { status: 503, headers: { "content-type": "application/json" } });
+			res = () => new Response(JSON.stringify({ error: { code: "machine_offline", message: "wolf scout is offline: host box-1 is offline", details: { presence: "offline", host: "box-1" }, requestId: "r-1" } }), { status: 503, headers: { "content-type": "application/json" } });
 			await rt.client.api.health.get().catch(() => undefined);
 			assert.equal(rt.connection.get().status, "connected");
 			res = () => new Response("Service Unavailable", { status: 503 });

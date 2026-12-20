@@ -71,7 +71,7 @@ describe("read-only prompt catalog", () => {
         return statSync(p).isDirectory() ? walk(p) : /\.ts$/.test(n) && !/\.test\.ts$/.test(n) ? [p] : [];
       });
     const found = new Set<string>();
-    for (const pkg of ["memory", "harness", "prompts"]) {
+    for (const pkg of ["memory", "wolfd", "prompts"]) {
       for (const f of walk(join(root, pkg, "src"))) {
         for (const m of readFileSync(f, "utf8").matchAll(/\b([A-Z][A-Z_]*_SYSTEM|DISTILL_GRADUATION(?:_STANDING)?)\b/g)) found.add(m[1]!);
       }

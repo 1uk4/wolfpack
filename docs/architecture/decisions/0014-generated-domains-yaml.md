@@ -16,7 +16,7 @@ Status: accepted (owner decision, work-wolfpack-t7rDE3p, feature F5). Amends [03
 4. `registry.json` is imported once into `pack.yaml` (`importRegistryToPack`) and never written again. It stays on disk until F18.
 5. A wolf's `workspace` path is machine-local and is not in the pack. Until `local.yaml` has readers (F5-4) hubd keeps it in `pack/wolf-cwd.json`.
 
-6. F3 (CLI core) removed the CLI writers that could reach `<kbBase>/domains.yaml` (the `domain` command and the remote-librarian scp in `librarian-registry.ts`). `assertNotGeneratedDomainsYaml` stays in `@wolfpack/kb` as a guard for any future writer and refuses a file that starts with `GENERATED_DOMAINS_HEADER` (`@wolfpack/protocol`, used by hubd's renderer too). The CLI's own `~/.wolfpack/domains.yaml` is now only read, through the fallback in point 2, until F12.
+6. F3 (CLI core) removed the CLI writers that could reach `<kbBase>/domains.yaml` (the `domain` command and the remote-librarian scp in `librarian-registry.ts`). `assertNotGeneratedDomainsYaml` stayed in `@wolfpack/kb` (since split into the kb-* packages; not found in the current source) as a guard for any future writer and refuses a file that starts with `GENERATED_DOMAINS_HEADER` (`@wolfpack/protocol`, used by hubd's renderer too). The CLI's own `~/.wolfpack/domains.yaml` is now only read, through the fallback in point 2, until F12.
 7. `PackWolfSchema.tiers` allows the same extra keys as the registry tier schema, so a live `registry.json` still imports; the secret-key check still applies to them.
 
 ## Consequences

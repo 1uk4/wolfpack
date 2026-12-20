@@ -23,7 +23,7 @@ export type ApiWorkItem = ShapeWorkItem;
 
 type WorkFetch = { kind: "ok"; item: ApiWorkItem; body: string } | { kind: "not_found" } | { kind: "unconfigured" } | { kind: "error"; message: string };
 
-export const WORK_TIMEOUT_MS = 3000;
+const WORK_TIMEOUT_MS = 3000;
 
 /** `work.get` on the hub (`GET /v1/work/:id`): the item and its plan body. */
 export async function fetchWorkItem(id: string, work: { endpoint?: string; token?: string }): Promise<WorkFetch> {

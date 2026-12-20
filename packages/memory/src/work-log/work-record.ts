@@ -359,7 +359,7 @@ export function recordLines(body: string): RecordLine[] {
   return rec ? parseRecordLines(rec) : [];
 }
 
-export { lineRef, stripSources, type RecordLine, type SourceRef };
+export {   type RecordLine, type SourceRef };
 
 /** Last resort over the cap: drop the last bullet of the fullest group until it fits. */
 function trimToCap(r: WorkRecord, cap: number): WorkRecord {

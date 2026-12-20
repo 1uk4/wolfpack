@@ -26,7 +26,7 @@ export const OFFLINE_WOLVES = new Set(["vega"]);
 
 export const DEMO_THREADS: Record<string, DemoThread[]> = {
 	ada: [
-		{ id: "t-kb", title: "kb loop", wolf: "ada", branch: "feat/g6G5KJb-kb-loop-measurement", live: "ada editing packages/harness/src/kb-mirror.ts" },
+		{ id: "t-kb", title: "kb loop", wolf: "ada", branch: "feat/g6G5KJb-kb-loop-measurement", live: "ada editing packages/wolfd/src/kb-mirror.ts" },
 		{ id: "t-sl", title: "slider fix", wolf: "ada", branch: "fix/slider-snap" },
 		{ id: "t-us", title: "usage report", wolf: "ada", branch: "feat/S9U5Eb3-usage-report" },
 		{ id: "t-us-a", title: "usage report · hub counters", wolf: "ada", branch: "feat/S9U5Eb3-usage-report", parentThreadId: "t-us" },
@@ -39,8 +39,8 @@ export const DEMO_THREADS: Record<string, DemoThread[]> = {
 
 const FILES: Record<string, FileChange[]> = {
 	"s-kb": [
-		f("A", "packages/harness/src/kb-mirror.ts", 184, 0), f("A", "packages/harness/src/kb-mirror.test.ts", 103, 0), f("A", "packages/harness/src/wolfd/kb-tools.ts", 41, 0),
-		f("M", "packages/harness/src/wolfd/activity-kb.ts", 20, 7), f("M", "packages/harness/src/wolfd/thread.ts", 3, 3), f("D", "packages/harness/src/wolfd/legacy-kb.ts", 0, 58),
+		f("A", "packages/wolfd/src/kb-mirror.ts", 184, 0), f("A", "packages/wolfd/src/kb-mirror.test.ts", 103, 0), f("A", "packages/wolfd/src/wolfd/hub/kb-tools.ts", 41, 0),
+		f("M", "packages/wolfd/src/wolfd/activity/activity-kb.ts", 20, 7), f("M", "packages/wolfd/src/wolfd/threads/thread.ts", 3, 3), f("D", "packages/wolfd/src/wolfd/legacy-kb.ts", 0, 58),
 		f("M", "apps/console/src/systems/knowledge/hooks.ts", 6, 1), f("A", "apps/console/src/systems/knowledge/views/usage.tsx", 116, 0), f("M", "docs/assets/kb-loop.png", 0, 0, true),
 		f("M", "packages/agents/agents/worker.md", 1, 0),
 	],
@@ -78,16 +78,16 @@ export function demoBump(): WorkspaceEvent {
 	const kb = FILES["s-kb"]!;
 	const hit = kb.find((x) => x.path.endsWith("kb-mirror.ts"))!;
 	hit.added += 3 + (ticks % 4);
-	if (ticks === 2) kb.push(f("A", "packages/harness/src/wolfd/kb-tools.test.ts", 22, 0));
+	if (ticks === 2) kb.push(f("A", "packages/wolfd/src/wolfd/hub/kb-tools.test.ts", 22, 0));
 	return { type: "workspace.change", setId: "s-kb", threadId: "t-kb", paths: [hit.path], truncated: false, version: versions["s-kb"]!, at: new Date(NOW + ticks * 5000).toISOString() };
 }
 export const demoHello = (): WorkspaceEvent => ({ type: "hello", boot: "demo-boot", sets: Object.keys(versions).map((setId) => ({ setId, version: versions[setId]! })) });
 
 const REAL: Record<string, string> = {
-	"packages/harness/src/wolfd/kb-tools.ts": `diff --git a/packages/harness/src/wolfd/kb-tools.ts b/packages/harness/src/wolfd/kb-tools.ts
+	"packages/wolfd/src/wolfd/hub/kb-tools.ts": `diff --git a/packages/wolfd/src/wolfd/hub/kb-tools.ts b/packages/wolfd/src/wolfd/hub/kb-tools.ts
 new file mode 100644
 --- /dev/null
-+++ b/packages/harness/src/wolfd/kb-tools.ts
++++ b/packages/wolfd/src/wolfd/hub/kb-tools.ts
 @@ -0,0 +1,12 @@
 +/** kb_map, kb_read and kb_search: read-only tools over the local kb-mirror, for the wolf and its sub-agents. */
 +import { adaptToDurable } from "../adapters/durable.js";
@@ -103,10 +103,10 @@ new file mode 100644
 +  ];
 +}
 `,
-	"packages/harness/src/wolfd/activity-kb.ts": `diff --git a/packages/harness/src/wolfd/activity-kb.ts b/packages/harness/src/wolfd/activity-kb.ts
+	"packages/wolfd/src/wolfd/activity/activity-kb.ts": `diff --git a/packages/wolfd/src/wolfd/activity/activity-kb.ts b/packages/wolfd/src/wolfd/activity/activity-kb.ts
 index 3a1f0c2..8b9d4e7 100644
---- a/packages/harness/src/wolfd/activity-kb.ts
-+++ b/packages/harness/src/wolfd/activity-kb.ts
+--- a/packages/wolfd/src/wolfd/activity/activity-kb.ts
++++ b/packages/wolfd/src/wolfd/activity/activity-kb.ts
 @@ -6,9 +6,11 @@
   *  - \`guarded_bash\` (sub-agents) is \`bash\`; \`grep\` / \`find\` / \`ls\` take their \`path\` arg.
 - *  - \`kb_*\` tools (none exist today; kept for when one does): args \`entryId\` / \`sectionId\` / \`domain\`.

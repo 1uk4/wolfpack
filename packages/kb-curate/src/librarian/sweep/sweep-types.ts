@@ -26,7 +26,7 @@ export function domainSectionsByFit(sections: Section[], domain: string, vec: nu
     .sort((a, b) => cosine(vec, b.centroid as number[]) - cosine(vec, a.centroid as number[]));
 }
 import { type KbRoots, type DecisionSummary, type DecisionRouting } from "@wolfpack/kb-store/shared";
-export { requeueOverflow };
+;
 
 /** Structured sweep progress for hosts that surface it (wolfd's event stream). Metadata only. */
 export type SweepEvent =
@@ -94,7 +94,7 @@ export interface SweepContext {
 }
 
 /** One contribution the sweep could not commit, with a human-readable reason. */
-export interface SweepFailure {
+interface SweepFailure {
   from: string;
   denTopicId: string;
   reason: string;

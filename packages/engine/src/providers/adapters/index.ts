@@ -31,10 +31,9 @@ const builtIns: Record<string, AdapterFactory> = {
 
   // Route through the local `claude` binary (Claude Agent SDK) — uses the
   // user's Claude subscription (MAX/Pro) instead of an API key. "claude-stateless"
-  // is the pi provider name; "claude-bridge" is the legacy (retired) alias.
+  // is the pi provider name.
   "claude-agent-sdk": claudeAgentSdkFactory,
   "claude-stateless": claudeAgentSdkFactory,
-  "claude-bridge": claudeAgentSdkFactory,
 
   // ── Add new providers here ──────────────────────────────────────────────
   // openai: (config) => new OpenAIAdapter({ apiKey: config.apiKey }),

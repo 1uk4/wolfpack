@@ -228,7 +228,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       log(`[workerd] sandbox ${sandboxRoot}: no shared work server: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
-  // Link-only never spawns; a placeholder command also keeps the Supervisor from resolving @wolfpack/harness (absent in the single-file bundle).
+  // Link-only never spawns; a placeholder command also keeps the Supervisor from resolving @wolfpack/wolfd (absent in the single-file bundle).
   const hubCfg = opts.hub === false ? undefined : (opts.hub ?? loadHubConfig(opts.configDir));
   // The pack's usage.prices reaches each wolfd through its env (wolfd has no hub access). Best effort: an unreachable hub means no override.
   let spawnEnv = withMachineId(opts.env ?? process.env, hubCfg);

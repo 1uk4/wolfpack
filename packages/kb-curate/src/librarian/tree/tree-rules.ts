@@ -150,7 +150,7 @@ function* kmeansSteps(X: Vec[], k: number, seed: number, nInit: number, due: () 
   return { labels: canonical(best!.labels), inertia: best!.inertia };
 }
 
-export function canonical(labels: number[]): number[] {
+function canonical(labels: number[]): number[] {
   const map = new Map<number, number>();
   return labels.map((l) => { if (!map.has(l)) map.set(l, map.size); return map.get(l)!; });
 }
@@ -158,7 +158,7 @@ export function canonical(labels: number[]): number[] {
 // ── quality measures ─────────────────────────────────────────────────────────
 
 /** Per-point cosine silhouette (on unit vectors; distance = 1 - cos). */
-export function silhouettes(X: Vec[], labels: number[]): number[] {
+function silhouettes(X: Vec[], labels: number[]): number[] {
   return runSync(silhouetteSteps(X, labels, () => false));
 }
 function* silhouetteSteps(X: Vec[], labels: number[], due: () => boolean): Steps<number[]> {
@@ -230,7 +230,7 @@ export interface SplitDecision {
 export interface SplitRejected { split: null; reason: string; detail?: Record<string, number> }
 
 /** Candidate ks: 2..kMax, widened with n so big sections can split finer. */
-export function maxKFor(n: number, rules: TreeRules): number {
+function maxKFor(n: number, rules: TreeRules): number {
   return Math.min(Math.max(rules.kMax, Math.ceil(n / rules.softMax)), Math.floor(n / rules.minGroup));
 }
 
@@ -587,7 +587,7 @@ export function coverageAtDepth(rules: TreeRules, depth: number): number {
  * True when the members clearly fall into separate groups: the best k-means silhouette over the centred vectors reaches
  * rules.incoherentSilhouette. Deterministic; skipped (false) above diagnosticsMaxMembers to keep the work short.
  */
-export function clearlyIncoherent(vectors: Vec[], memberIds: string[], rules: TreeRules = DEFAULT_RULES): boolean {
+function clearlyIncoherent(vectors: Vec[], memberIds: string[], rules: TreeRules = DEFAULT_RULES): boolean {
   return runSync(incoherentSteps(vectors, memberIds, rules, () => false));
 }
 export function clearlyIncoherentAsync(vectors: Vec[], memberIds: string[], rules: TreeRules = DEFAULT_RULES): Promise<boolean> {

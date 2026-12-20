@@ -8,13 +8,13 @@ Related as-built pages: [work.md](work.md) (items), [contract.md](contract.md) (
 
 ## Shape
 
-A workspace is a registry domain plus one stored, versioned shape (`packages/work/src/shape.ts`, stored by `packages/hubd/src/workspace-shapes.ts`). The shape holds:
+A workspace is a registry domain plus one stored, versioned shape (`packages/work/src/shape.ts`, stored by `packages/hubd/src/services/workspaces/workspace-shapes.ts`). The shape holds:
 
 - **kinds**: `name`, `role` (`container`, `deliverable`, `unit`, `note`), allowed `parents`, `needsCriteria`, and an optional per-kind `stages` subset (0025). The default shape: initiative (container), feature (deliverable), task, issue, spike (units), idea (note, stages `idea` open and `cancelled` closed).
 - **stages**: ordered, each in one of six phases (`open`, `ready`, `active`, `waiting`, `done`, `closed`).
 - **gates** (`graduate`, `archive`, `reassign`: `owner` or `none`) and **roles** (derived, read-only, see below).
 
-Code decides behaviour from the role or the phase, never from a kind or stage name. `DEFAULT_WORKSPACE_SHAPE` is the one place the default names live; `KB_WORKSPACE` in `@wolfpack/kb` is that shape. Helpers that need a concrete name (creating the Inbox, shipping) ask the shape: `kindOfRole`, `activeStageName`, `doneStageName`.
+Code decides behaviour from the role or the phase, never from a kind or stage name. `DEFAULT_WORKSPACE_SHAPE` is the one place the default names live; `KB_WORKSPACE` in `@wolfpack/kb-core` is that shape. Helpers that need a concrete name (creating the Inbox, shipping) ask the shape: `kindOfRole`, `activeStageName`, `doneStageName`.
 
 Every shape write bumps a revision. A push carries `basedOnRevision`; a stale base is a 409.
 

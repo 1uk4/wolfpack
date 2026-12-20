@@ -27,7 +27,7 @@ The wolf activity stream carries `thread.focus-changed {threadId, focus|null, pr
 
 ## Prompt rules
 
-At each turn wolfd refreshes the thread's workspace instructions and composes the context: the wolf identity file, then the hub instructions (replacing the workspace-root `AGENTS.md`; nested ones still load), labelled `Workspace instructions (<ws>, r<revision>)` (`packages/harness/src/wolfd/context.ts`). Thread cwd is the workspace folder for a folder workspace. See [instructions.md](instructions.md).
+At each turn wolfd refreshes the thread's workspace instructions and composes the context: the wolf identity file, then the hub instructions (replacing the workspace-root `AGENTS.md`; nested ones still load), labelled `Workspace instructions (<ws>, r<revision>)` (`packages/wolfd/src/wolfd/context/context.ts`). Thread cwd is the workspace folder for a folder workspace. See [instructions.md](instructions.md).
 
 ## Cursor
 

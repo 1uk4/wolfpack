@@ -11,7 +11,7 @@ function walk(dir: string): string[] {
   });
 }
 
-it("no non-test workerd source imports @wolfpack/harness or @wolfpack/hubd", () => {
+it("no non-test workerd source imports @wolfpack/wolfd or @wolfpack/hubd", () => {
   const src = dirname(fileURLToPath(import.meta.url));
   const bad = walk(src)
     .filter((f) => /\.(ts|mjs)$/.test(f) && !/\.test\.ts$/.test(f))

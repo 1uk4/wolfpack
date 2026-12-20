@@ -14,9 +14,9 @@ import { routeByTree, type EntryVector } from "../tree/route.js";
 import { placeEntryIds, sectionIndexOf } from "@wolfpack/kb-store/store";
 
 /** At most this many entries are re-homed per sweep. */
-export const MAX_REPLACEMENTS_PER_SWEEP = 10;
+const MAX_REPLACEMENTS_PER_SWEEP = 10;
 /** At most this many candidates (worst fit first) are routed per sweep: bounds the work on a big domain. */
-export const MAX_CANDIDATES_EXAMINED = 50;
+const MAX_CANDIDATES_EXAMINED = 50;
 /** A domain rebuilt less than this long ago is left alone (the rebuild just placed everything). */
 const REPLACE_AFTER_REBUILD_MS = 24 * 60 * 60 * 1000;
 

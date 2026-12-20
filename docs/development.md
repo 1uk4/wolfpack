@@ -29,16 +29,17 @@ Packages have no linter yet (`lint` is a no-op echo). The console lints with esl
 - **Strict layout.** pnpm only lets a package import what it declares (`hoist: false`), so a missing dependency fails at install/build instead of working by accident. `pnpm check:deps` lists undeclared imports. `extensions/*` are not workspaces: the root `devDependencies` declare what they import.
 - **Turbo cache is shared.** Root scripts run turbo through `scripts/turbo.mjs`, which points every checkout at `~/.cache/wolfpack/turbo` (override with `TURBO_CACHE_DIR`; CI sets none). Use `pnpm turbo ...` or `node scripts/turbo.mjs ...`; a bare `turbo` or `npx turbo` uses the checkout's own cache.
 - **pnpm-only dev scripts:** `pnpm dev`, `pnpm verify`, `pnpm stack`, `pnpm dev:stack`, `pnpm runtime:update`, `pnpm check:deps`.
+- **Blocking CI checks (checks job; `typecheck:extensions` runs in the typecheck job after `tsc --build`).** `pnpm check:sizes`, `pnpm check:imports`, `pnpm check:shims`, `pnpm check:knip` (config: `knip.jsonc`, every ignore has a reason) and `pnpm typecheck:extensions` all exit 1 on a violation and block the merge. Run any of them locally; none needs a build except `typecheck:extensions` (build the packages first).
 - **Stale `extensions/*/node_modules` trap.** An old npm-era checkout can keep `extensions/*/node_modules` that mask a dependency the root no longer declares (this hid `tldts` and `typebox` once). Check in a fresh clone (or delete those folders) before trusting a green run.
 
 ## Run against a real wolf
 
-The console defaults to the mock. Set `WOLFPACK_API_URL` to point its server-side client at a wolf's `/v1` (an `HttpConsoleClient`):
+The console defaults to the mock. Set `WOLFPACK_API_URL` to point its client at a wolf's `/v1` (a `@wolfpack/client` v1 client):
 
 ```sh
-# 1. a wolf (needs `pnpm --filter @wolfpack/harness build`, ANTHROPIC_API_KEY for an api table, and WOLFPACK_MODELS_FILE)
+# 1. a wolf (needs `pnpm --filter @wolfpack/wolfd build`, ANTHROPIC_API_KEY for an api table, and WOLFPACK_MODELS_FILE)
 set -a; . ~/.wolfpack/.env; set +a
-WOLFPACK_MODELS_FILE=/path/to/models.json node packages/harness/dist/bin/wolfd.js --config /path/to/wolf.yaml --port 3141
+WOLFPACK_MODELS_FILE=/path/to/models.json node packages/wolfd/dist/bin/wolfd.js --config /path/to/wolf.yaml --port 3141
 # 2. the console against it
 WOLFPACK_API_URL=http://127.0.0.1:3141 pnpm dev
 ```
@@ -50,7 +51,7 @@ Set `WOLFPACK_HUB_URL` (and `WOLFPACK_HUB_TOKEN`, a console token from `wolfpack
 **Subscription variant (no API key).** A models file with `"transport": "subscription"` (tiers `provider: "claude-agent-sdk"`, `piModel: "claude-stateless/<model>"`) makes wolfd build the claude-stateless provider (`pi-claude-bridge-stateless`, a git dep on the howler fork) and bill turns to your Claude subscription through your local Claude Code login. No `ANTHROPIC_API_KEY` is needed or used (the provider strips it from the `claude` child; there is no fallback onto the key). Skip the `.env` step:
 
 ```sh
-WOLFPACK_MODELS_FILE=/path/to/models.subscription.json node packages/harness/dist/bin/wolfd.js --config /path/to/wolf.yaml --port 3141
+WOLFPACK_MODELS_FILE=/path/to/models.subscription.json node packages/wolfd/dist/bin/wolfd.js --config /path/to/wolf.yaml --port 3141
 ```
 
 Live proof (this Mac only, never in CI): `pnpm run test:live` runs one chat turn against a real subscription wolf with the key removed from its env. To go back to the API key, point `WOLFPACK_MODELS_FILE` at an `api` table.

@@ -1,7 +1,7 @@
 # Crawl — reproducing the memory pipeline across time
 
 Status: spec (v2 — template-faithful)
-Package: `@wolfpack/memory` (new `crawl/` module) + small seams in `@wolfpack/kb`
+Package: `@wolfpack/memory` (new `crawl/` module) + small seams in the kb-* packages (was `@wolfpack/kb`)
 
 ## 1. Principle
 
@@ -119,11 +119,11 @@ packages/memory/src/observer/observe.ts   + mode: "conversation" | "document", s
 KB seams (small, additive):
 
 ```
-packages/kb/src/shared/schemas/contribution.ts   + temporal + currency fields
-packages/kb/src/client/emitDelta.ts              carry temporal fields through
-packages/kb/src/librarian/intake.ts              parse temporal fields back
-packages/kb/src/librarian/oracles.ts             contradict: use dates; history = append
-packages/kb/src/librarian/produce.ts             stamp entry as_of / historical
+packages/kb-core/src/schemas/contribution.ts       + temporal + currency fields
+packages/kb-store/src/client/emitDelta.ts           carry temporal fields through
+packages/kb-curate/src/librarian/intake.ts           parse temporal fields back
+packages/kb-curate/src/librarian/produce/oracles.ts           contradict: use dates; history = append
+packages/kb-curate/src/librarian/produce/produce.ts           stamp entry as_of / historical
 ```
 
 ## 6. Deterministic front-end

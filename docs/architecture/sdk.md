@@ -29,7 +29,7 @@ Package exports (`package.json`): `.` (`dist/index.js`), `./mock` (`dist/mock.js
 
 `src/routes/ops.ts` is the registry: one `op(method, path)` entry per route in `V1_ROUTES`. `client.ts` builds the client from it, and the `V1Api` type is derived from it. A coverage test walks the registry against `V1_ROUTES`, so a route without a method fails. An SSE route (`threads.stream`, `events.stream`) is an `AsyncGenerator`. Request and response types come from `@wolfpack/protocol` schemas; routes whose protocol schema is an unexported `shape: "minimal"` object use placeholder types in `src/v1/wire.ts`, and `contract.test.ts` checks a sample of each against the route schema.
 
-**Test rigs.** Rigs use `createV1Client`; the harness rig wraps it in `wolfApi` (`packages/harness/src/wolfd/testing/v1-helpers.ts`, test-only).
+**Test rigs.** Rigs use `createV1Client`; the harness rig wraps it in `wolfApi` (`packages/wolfd/src/wolfd/testing/v1-helpers.ts`, test-only).
 
 **Mock and conformance.** `createMockV1Client()` has the type `V1Api` and copies the real client's behaviour: local validation, `unavailable` (decided by the same transition table), typed errors from the same `errorFromBody`, Idempotency-Key replay on POST, If-Match checks, event resume. One suite, `src/v1/conformance.suite.ts`, runs against the real client over a fake hub (`conformance.hub.ts`) and against the mock (`conformance.test.ts`). Add a behaviour there, not to one side.
 
@@ -48,7 +48,7 @@ Package exports (`package.json`): `.` (`dist/index.js`), `./mock` (`dist/mock.js
 
 - `retryable` is true for `rate_limited`, `machine_offline`, `machine_timeout` and `timeout`. `retryAfterSeconds` is the numeric `Retry-After`, else undefined.
 - SDK-only codes, on top of the wire codes: `unavailable`, `bad_response`, `server_error` (a code the SDK does not know), `invalid_local`, `timeout`.
-- `errorFromBody` is the one place a failed response becomes a typed error. A legacy body `{code, message, details}` is first mapped by `normaliseError` (codes renamed through `V1_COMPAT`, others by status). A legacy 409 `conflict` with `details.etag` is a stale If-Match and becomes `precondition_failed`; a claim conflict stays `conflict`.
+- `errorFromBody` is the one place a failed response becomes a typed error. `normaliseError` reads only the v1 envelope; any other body is a generic `server_error` with the status. A stale If-Match is 412 `precondition_failed`; a claim conflict stays 409 `conflict`.
 
 **Idempotency-Key.** Every POST and the batch `PATCH /v1/work` gets a key per call (`crypto.randomUUID`, with a fallback). Until F18 the header goes only on the legacy calls that are themselves a POST or the batch PATCH: a v1 POST the shim maps to a legacy GET or PUT (`kb/match`, presence) sends none. A failed write carries the key it sent in `error.idempotencyKey`; pass it back as `{ idempotencyKey }` to retry the same logical call. The SDK never retries by itself. A v1 call that takes several legacy calls (`threads.update`) suffixes the key (`-1`, `-2`) on the later ones.
 
@@ -58,7 +58,7 @@ Package exports (`package.json`): `.` (`dist/index.js`), `./mock` (`dist/mock.js
 
 ## No transition shim (F18)
 
-The SDK sends every `V1_ROUTES` call direct: `src/v1/transition.ts` and its `LEGACY` table were deleted in F18 (work-wolfpack-dbGLqeS, ADR 0001 superseded). `normaliseError` lives in `src/transport/errors.ts` and still reads the flat `{code, message}` body the workerd proxy writes. A stale `If-Match` is a 412 `precondition_failed` on every route; a 409 `conflict` stays a conflict even with `details.etag`. `machines.command` takes the hub's 409 and 504 command results as answers, not errors. The routes in `NO_SDK_OP_ROUTE_KEYS` (protocol `v1/routes.ts`, the `loose` entries) have no SDK op.
+The SDK sends every `V1_ROUTES` call direct: `src/v1/transition.ts` and its `LEGACY` table were deleted in F18 (work-wolfpack-dbGLqeS, ADR 0001 superseded). `normaliseError` lives in `src/transport/errors.ts` and reads only the v1 envelope (the workerd proxy answers it too). A stale `If-Match` is a 412 `precondition_failed` on every route; a 409 `conflict` stays a conflict even with `details.etag`. `machines.command` takes the hub's 409 and 504 command results as answers, not errors. The routes in `NO_SDK_OP_ROUTE_KEYS` (protocol `v1/routes.ts`, the `loose` entries) have no SDK op.
 
 ## `status` and `logs` (`src/machine-ops.ts`)
 
@@ -72,7 +72,7 @@ Neither has a `/v1` route, so `createMachineOps({ hub?, agents?, client?, fetch?
 
 ## Thread methods added by F13
 
-On the v1 client (`threads`): `getFocus`, `setFocus` (body `{workspace?, itemId?}`) and `clearFocus` for `/v1/threads/:id/focus`, and `update` for `PATCH /v1/threads/:id`. On `ConsoleClient` and `HttpConsoleClient`: `patchThread(threadId, patch)` (`{tier, autoShip, color, closed}`), `archiveThread(threadId)`, `getSessionSizes(wolf)` (size per thread type), and `listChildren(threadId, {all?})`, which answers `SubagentSummary` (ADR 0038). `watch(threadId, opts)` keeps the opaque `<boot>:<seq>` id of the last frame and sends it on reconnect; a stale cursor yields a snapshot to `onSnapshot` (ADR 0037). The hub serves the focus routes and the cross-wolf list now ([hub-relay.md](hub-relay.md)). `watch` takes `cursor` (the `<boot>:<seq>` id); `from` (a bare seq) is deprecated.
+On the v1 client (`threads`): `getFocus`, `setFocus` (body `{workspace?, itemId?}`) and `clearFocus` for `/v1/threads/:id/focus`, and `update` for `PATCH /v1/threads/:id`. On the console client (`ConsoleClient`): `patchThread(threadId, patch)` (`{tier, autoShip, color, closed}`), `archiveThread(threadId)`, `getSessionSizes(wolf)` (size per thread type), and `listChildren(threadId, {all?})`, which answers `SubagentSummary` (ADR 0038). `watch(threadId, opts)` keeps the opaque `<boot>:<seq>` id of the last frame and sends it on reconnect; a stale cursor yields a snapshot to `onSnapshot` (ADR 0037). The hub serves the focus routes and the cross-wolf list now ([hub-relay.md](hub-relay.md)). `watch` takes `cursor` (the `<boot>:<seq>` id); `from` (a bare seq) is deprecated.
 
 ## Browser safety and what is not built
 
@@ -84,9 +84,9 @@ Not built: the `./browser` entry (F16), auto-paging, automatic retries, and the 
 
 On the SDK today:
 
-- `packages/harness/src/wolfd/hub-approvals.ts`: `createV1Client().events.stream`.
-- `packages/cli/src/backend/remote.ts`: remote wolf logs through `createMachineOps().logs` (agent transport).
-- The console (the static shell) calls the SDK from the browser: `apps/console/src/shared/sdk/` and each system's `service.ts`. The legacy `HttpConsoleClient` callers in the old Next server (`src/server/`) were deleted in F18.
+- `packages/client/src/glue/hub-events.ts`: `watchApprovals` over `createV1Client().events.stream`.
+- `packages/cli/src/commands/sdk-groups.ts`: remote wolf logs through `createMachineOps().logs` (agent transport).
+- The console (the static shell) calls the SDK from the browser: `apps/console/src/shared/sdk/` and each system's `service.ts`. The legacy server-side client callers in the old Next server (`src/server/`) were deleted in F18.
 
 Callers still on `/v1/workapi` or direct HTTP until F18, each with its reason and owner, are in the ADR's section "Callers left on /v1/workapi or direct HTTP until F18 (F2-9)".
 

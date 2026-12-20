@@ -56,7 +56,7 @@ packages/engine/src/
   config/vocab.ts             closed vocabularies (ENTRY_KINDS, WORK_KINDS, STAGES,
                               RELATION_KINDS, FACET_KEYS)
   config/tuning.ts            numeric knobs (EMBED, SWEEP, HIERARCHY, DIGEST)
-packages/kb/src/
+packages/kb-core, kb-store, kb-read, kb-curate (was packages/kb/src/)
   schema/knowledge.ts         Entry, Section, LlmOpinion ⊕ DerivedFacts ⊕ CuratorOverrides
                               → assembleEntry()
   schema/work.ts              WorkItem + work events (Factory)
@@ -67,7 +67,7 @@ packages/kb/src/
                               ledger, summarize, embed, intake, retire
   cli.ts                      wolfpack-kb: status | sweep | reindex | rebuild-vectors
                               | reorg | retire
-packages/kb/scripts/
+packages/kb-curate/scripts/
   kb-health.mjs               section-tree health (balance, cohesion, summaries)
 ```
 

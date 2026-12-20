@@ -19,7 +19,7 @@ import { createCrawlCore, crawlPlanTools, type DraftOptions } from "./crawl-core
 import { buildCrawlDirective, canInterview } from "./crawl-interview.js";
 import { crawlMode } from "./crawl-mode.js";
 import { createCrawlService, type CrawlRunner } from "@wolfpack/memory";
-import { kbPortFor } from "@wolfpack/harness/memory";
+import { kbPortFor } from "@wolfpack/wolfd/memory";
 import { createCrawlRunTools, createDefaultRunner } from "./unified-crawl-run.js";
 
 export interface CrawlConfig {

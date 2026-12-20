@@ -189,7 +189,7 @@ describe("feedInboxToHub", () => {
     const state = newFeedState();
     const logs: string[] = [];
     let calls = 0;
-    const f = (async () => (calls++, new Response("{}", { status: 404 }))) as unknown as typeof fetch;
+    const f = (async () => (calls++, new Response(JSON.stringify({ error: { code: "not_found", message: "no", requestId: "r1" } }), { status: 404 }))) as unknown as typeof fetch;
     const p = await feedInboxToHub(ops, "my-host-2", hubOf(f), (l) => logs.push(l), { state, now: () => 0 });
     expect(calls).toBe(2);
     expect(p).toEqual({ sent: 0, failed: 2, rejected: 0, deferred: 3 });

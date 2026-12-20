@@ -13,8 +13,8 @@ import { takeSnapshot } from "@wolfpack/engine";
 import { memoryActionsFor } from "./memory-actions.js";
 import { ConsolidateResponseSchema, V1ErrorEnvelopeSchema, PROTOCOL_VERSION, type MemoryEvent } from "@wolfpack/protocol";
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
-import { fauxAssistantMessage } from "../../packages/harness/src/wolfd/testing/scripted-model.js";
-import { startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/testing/test-wolf.js";
+import { fauxAssistantMessage } from "../../packages/wolfd/src/wolfd/testing/scripted-model.js";
+import { startTestWolf, type TestWolf } from "../../packages/wolfd/src/wolfd/testing/test-wolf.js";
 import createMemoryExtension from "./unified.js";
 
 const dirs: string[] = [];
@@ -210,8 +210,8 @@ describe("memory action routes", { timeout: 30_000 }, () => {
   });
 
   it("two copies of the actions module share one registry", async () => {
-    const copySpecifier: string = "../../packages/harness/src/memory/actions.ts?copy";
-    const copy = (await import(copySpecifier)) as typeof import("../../packages/harness/src/memory/actions.js");
+    const copySpecifier: string = "../../packages/wolfd/src/memory/actions.ts?copy";
+    const copy = (await import(copySpecifier)) as typeof import("../../packages/wolfd/src/memory/actions.js");
     expect(copy.memoryActionsFor).not.toBe(memoryActionsFor);
     const fake = { promoteEnabled: false, isBusy: () => false, consolidate: async () => ({}) as never, promote: () => ({ status: "already_running" as const, jobId: "x" }) };
     copy.registerMemoryActions("/den/x", fake);

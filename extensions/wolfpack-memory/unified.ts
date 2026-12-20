@@ -32,7 +32,7 @@ import {
   withPoolLock,
   type RawObservation,
 } from "@wolfpack/memory";
-import { consolidatePool, durableSessionTopics, promoteSessionTopics, stripSupersededNotes, type ConsolidationResult } from "@wolfpack/harness/memory";
+import { consolidatePool, durableSessionTopics, promoteSessionTopics, stripSupersededNotes, type ConsolidationResult } from "@wolfpack/wolfd/memory";
 import { registerMemoryActions, unregisterMemoryActions, type MemoryActions, type PromoteOutcome } from "./memory-actions.js";
 import { HttpWorkRecordStore } from "@wolfpack/memory";
 import { memoryEmitter } from "./memory-events.js";
@@ -46,7 +46,7 @@ import { WorkClient } from "./work-client.js";
 import { drainInbox, kbLockFile, listParked, readEntryMarkdown, readLedger, resolveAliasedEntry, type ParkedItem } from "@wolfpack/kb-curate/librarian";
 import type { ParsedContribution, KbRoots } from "@wolfpack/kb-core";
 import { dailyPassDue, markDailyPass, readFocus, readStamps, stampMessage, threadOfConversation, type PassTrigger, type StampedFocus } from "@wolfpack/memory";
-import { runSessionPromotePass, wolfWorkIdentity } from "@wolfpack/harness/memory";
+import { runSessionPromotePass, wolfWorkIdentity } from "@wolfpack/wolfd/memory";
 import { V1ClientError } from "@wolfpack/client";
 import { ledgerFile, vectorsDir, workLedgerFile } from "@wolfpack/kb-core";
 import { STAGE_PHASES, roleOfWorkKind } from "@wolfpack/kb-core";
@@ -96,7 +96,7 @@ export interface MemoryConfig {
 
 // ─── Gate ──────────────────────────────────────────────────────────────────
 
-export interface MemoryGate {
+interface MemoryGate {
   enabled: boolean;
   /** One line saying why memory is off (or in which mode it runs). */
   reason: string;
@@ -108,7 +108,7 @@ export interface MemoryGate {
  * proves the den and env (incl. a loopback WORK_ENDPOINT) really point into the dev root, and throws if not (a
  * misconfigured sandbox must not boot). `context.env` wins over process.env everywhere in this extension.
  */
-export function memoryGate(config: MemoryConfig, context: ExtensionContext): MemoryGate {
+function memoryGate(config: MemoryConfig, context: ExtensionContext): MemoryGate {
   const env = context.env ?? process.env;
   const sandbox = (context.wolfConfig as { sandbox?: unknown }).sandbox;
   if (sandbox) {
@@ -147,8 +147,8 @@ export function memoryGate(config: MemoryConfig, context: ExtensionContext): Mem
 const COMMIT_WAITS_MS = [10, 20, 40, 80, 160, 160, 160, 160, 160];
 
 /** Pi's defaults (the former pi memory extension). */
-export const DEFAULT_CONSOLIDATE_AT = DEFAULT_CONSOLIDATION.threshold;
-export const DEFAULT_POOL_TARGET = DEFAULT_CONSOLIDATION.poolTarget;
+const DEFAULT_CONSOLIDATE_AT = DEFAULT_CONSOLIDATION.threshold;
+const DEFAULT_POOL_TARGET = DEFAULT_CONSOLIDATION.poolTarget;
 
 // ─── Watermarks ────────────────────────────────────────────────────────────
 
@@ -169,7 +169,7 @@ export interface Watermark {
 const watermarkFile = (den: string, conversationId: number) => join(den, ".memory", "watermarks", `${conversationId}.json`);
 
 /** `undefined` when this conversation has never been observed (no file). */
-export async function readWatermark(den: string, conversationId: number): Promise<Watermark | undefined> {
+async function readWatermark(den: string, conversationId: number): Promise<Watermark | undefined> {
   try {
     const w = JSON.parse(await readFile(watermarkFile(den, conversationId), "utf-8")) as Watermark;
     if (typeof w.lastEntryId === "number") return w;
@@ -430,7 +430,7 @@ async function stampNewEntries(ctx: HookContext, opts: { ignoreHold?: boolean } 
 /** Threads whose stamping waits for a pending switch card (key `<den>\0<thread>`); set and cleared by wolfd through MemoryActions.holdStamps. */
 const heldStamps = new Map<string, number>();
 /** A switch card nobody answers must not stall observation for ever: after this long the hold releases itself and stamps use the current focus. */
-export const HOLD_MAX_AGE_MS = 30 * 60_000;
+const HOLD_MAX_AGE_MS = 30 * 60_000;
 function isHeld(key: string): boolean {
   const since = heldStamps.get(key);
   if (since === undefined) return false;

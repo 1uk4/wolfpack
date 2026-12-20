@@ -52,10 +52,7 @@ anthropic catalog (no dated ids, zero cost, 1M context only for ids measured to 
 
 Engine steps (memory, consolidation, KB sweep, librarian) reach it through the `claude-agent-sdk` adapter.
 
-**The retired `claude-bridge` provider (pi-claude-bridge durable-core) is gone.** Old `models.json` files that say
-`"piProvider": "claude-bridge"` / `"piModel": "claude-bridge/<model>"`, and `provider: claude-bridge` in config, are aliased to
-`claude-stateless` when the table is loaded (one log line; regenerate with `wolfpack pack apply` to drop it). Stored conversation
-refs `claude-bridge/<model>` still resolve (a lookup-only entry in `LOOKUP_MODELS`).
+**The retired `claude-bridge` provider (pi-claude-bridge durable-core) is gone.** It is not aliased: a config or models.json naming it is an unknown provider.
 
 ## Provider plug-ins
 
@@ -68,7 +65,7 @@ A provider (and its engine adapter) can plug in from outside the repo. A plug-in
 ```
 
 The entry's default export is `{ apiVersion: 1, createProvider?(ctx), createEngineAdapter?({ env, config }), models?(ctx) }`
-(types `PluginModule` / `PluginContext`, exported from `@wolfpack/harness`). `ctx.env` holds only the names in `requiredEnv` (each must be set, or startup stops) plus those in `optionalEnv` that are set (a missing one is never an error).
+(types `PluginModule` / `PluginContext`, exported from `@wolfpack/wolfd`). `ctx.env` holds only the names in `requiredEnv` (each must be set, or startup stops) plus those in `optionalEnv` that are set (a missing one is never an error).
 
 Enable it in wolf.yaml: `plugins: [my-provider]` (the folder name). A folder alone never runs code. `loadPlugins()` runs once at
 wolfd startup, before the model table is resolved, and registers through `registerProviderFactory` / `registerAdapter`, the

@@ -13,7 +13,7 @@ if [ -n "$REL" ]; then
   NAME="v$REL"
   VERSION="$(node scripts/release-version.mjs wolfd --release "$REL")"
 else
-  SHA=$(git rev-parse --short HEAD); PKG=$(node -p "require('./packages/harness/package.json').version")
+  SHA=$(git rev-parse --short HEAD); PKG=$(node -p "require('./packages/wolfd/package.json').version")
   NAME="$PKG-$SHA"
   VERSION="$(node scripts/release-version.mjs wolfd || echo "$PKG-dev+$SHA")"
 fi

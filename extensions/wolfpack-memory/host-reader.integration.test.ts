@@ -5,16 +5,16 @@
 import { mkdirSync, mkdtempSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createRegistry, Harness } from "../../packages/harness/node_modules/@earendil-works/pi-durable/dist/index.js";
-import { NodeExecutionEnv } from "../../packages/harness/node_modules/@earendil-works/pi-durable/dist/env/node.js";
-import { openNodeSqliteStorage } from "../../packages/harness/node_modules/@earendil-works/pi-durable/dist/storage/sqlite/node.js";
+import { createRegistry, Harness } from "../../packages/wolfd/node_modules/@earendil-works/pi-durable/dist/index.js";
+import { NodeExecutionEnv } from "../../packages/wolfd/node_modules/@earendil-works/pi-durable/dist/env/node.js";
+import { openNodeSqliteStorage } from "../../packages/wolfd/node_modules/@earendil-works/pi-durable/dist/storage/sqlite/node.js";
 import { afterEach, expect, it } from "vitest";
 import type { Engine } from "@wolfpack/engine";
 import createMemoryExtension from "./unified.js";
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import { attachConversationReader, conversationReaderFor } from "@wolfpack/engine/turn/conversation-reader.js";
 import { ENGINE_CONTEXT as ctx } from "@wolfpack/engine/turn";
-import { createScriptedModel, fauxAssistantMessage } from "../../packages/harness/src/wolfd/testing/scripted-model.js";
+import { createScriptedModel, fauxAssistantMessage } from "../../packages/wolfd/src/wolfd/testing/scripted-model.js";
 
 /**
  * The pool is written with appendFile (open+create, THEN write), so the file can exist while still empty:

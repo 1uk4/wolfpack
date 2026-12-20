@@ -261,4 +261,4 @@ async function secondPass(
   deps.notify?.(`second pass over ${left.length} leftovers added ${both.k - first.k} group(s)`);
   return { d: { ...both, categories: [...first.categories, ...both.categories.slice(first.k)] }, asked };
 }
-export type { PartitionDecision };
+;

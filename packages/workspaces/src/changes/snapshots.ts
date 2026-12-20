@@ -98,4 +98,3 @@ export function createSnapshots(denDir: string) {
     clearThread: (threadId: string) => rm(threadDir(threadId), { recursive: true, force: true }),
   };
 }
-export type Snapshots = ReturnType<typeof createSnapshots>;

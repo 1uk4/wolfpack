@@ -13,7 +13,7 @@ const ITEMS: Record<string, object> = {
 };
 /** The hub's list answer: the SDK parses a real Response whose items carry domain and dependsOn. */
 const reply = (items: object[]) => new Response(JSON.stringify({ items: items.map((i) => ({ domain: /^work-(.+)-[^-]+$/.exec((i as { id: string }).id)?.[1] ?? "d", dependsOn: [], ...i })) }), { status: 200 });
-const fail = (status: number) => new Response(JSON.stringify({ code: "server_error", message: "no" }), { status });
+const fail = (status: number) => new Response(JSON.stringify({ error: { code: "server_error", message: "no", requestId: "r1" } }), { status });
 let den: string;
 const jl = (xs: object[]) => xs.map((x) => JSON.stringify(x)).join("\n") + "\n";
 const obs = (content: string, tags: object = {}) => ({ timestamp: "t", recordedAt: "2026-11-09T10:00:00Z", content, ...tags });

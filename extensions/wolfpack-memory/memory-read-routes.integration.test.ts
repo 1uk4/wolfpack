@@ -14,8 +14,8 @@ import type { Engine } from "@wolfpack/engine";
 import { takeSnapshot } from "@wolfpack/engine";
 import { V1ErrorEnvelopeSchema, MemoryObservationsSchema, MemoryStatusSchema, MemoryTopicSchema, PROTOCOL_VERSION, WorkRecordResponseSchema, type MemoryEvent } from "@wolfpack/protocol";
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
-import { fauxAssistantMessage } from "../../packages/harness/src/wolfd/testing/scripted-model.js";
-import { startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/testing/test-wolf.js";
+import { fauxAssistantMessage } from "../../packages/wolfd/src/wolfd/testing/scripted-model.js";
+import { startTestWolf, type TestWolf } from "../../packages/wolfd/src/wolfd/testing/test-wolf.js";
 import { memoryState, readWorkRecord } from "@wolfpack/memory";
 import createMemoryExtension from "./unified.js";
 
@@ -393,7 +393,7 @@ describe("memory read routes", { timeout: 30_000 }, () => {
       res.setHeader("Content-Type", "application/json");
       if (req.url?.startsWith("/v1/work?")) {
         res.statusCode = 500;
-        res.end(JSON.stringify({ code: "internal", message: "boom" }));
+        res.end(JSON.stringify({ error: { code: "server_error", message: "boom", requestId: "r1" } }));
       } else res.end(JSON.stringify({ item: { id: "work-wolfpack-f", title: "F", kind: "feature", domain: "wolfpack", dependsOn: [], stage: "in_build" }, body: "## Plan\n\nx\n" }));
     });
     await new Promise<void>((r) => stub.listen(0, "127.0.0.1", r));

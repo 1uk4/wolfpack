@@ -81,7 +81,7 @@ describe("crawl directive", () => {
   });
 
   it("every field name the directive tells the model to use exists in the real ask schema", async () => {
-    const { createAskExtension } = await import("../../packages/harness/src/extensions/ask.js");
+    const { createAskExtension } = await import("../../packages/wolfd/src/extensions/ask.js");
     const params = createAskExtension().tools![0].parameters as unknown as { properties: { pages: { items: { properties: { questions: { items: { properties: Record<string, unknown> } } } } } } };
     const question = params.properties.pages.items.properties.questions.items.properties;
     const d = buildCrawlDirective({ ...base, src: "/src" });

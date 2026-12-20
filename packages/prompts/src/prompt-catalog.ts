@@ -219,7 +219,7 @@ function pipelineEntries(): CatalogEntry[] {
     pipeline("work-log", "Work memory", "Work log: lines a task adds from new observations", "Work log (memory extension)", ENGINE_PROMPTS, WORK_LOG_SYSTEM, { constants: ["WORK_LOG_SYSTEM"], contractNote: LINES_NOTE }),
     pipeline("work-compact", "Work memory", "Work compact: shrink a log that hit its size cap", "Work log compaction (memory extension)", ENGINE_PROMPTS, WORK_COMPACT_SYSTEM, { constants: ["WORK_COMPACT_SYSTEM"], contractNote: LINES_NOTE }),
     pipeline("work-distill", "Work memory", "Work distill: shipped task log into the feature Record", "Ship distill (memory extension)", ENGINE_PROMPTS, WORK_DISTILL_SYSTEM, { constants: ["WORK_DISTILL_SYSTEM"], contractNote: LINES_NOTE }),
-    pipeline("work-tidy", "Work memory", "Work tidy: one-time tidy of a finished feature's Record", "Final pass (memory extension)", "packages/engine/src/prompts/work-tidy.ts", WORK_TIDY_SYSTEM, { constants: ["WORK_TIDY_SYSTEM"], contractNote: LINES_NOTE }),
+    pipeline("work-tidy", "Work memory", "Work tidy: one-time tidy of a finished feature's Record", "Final pass (memory extension)", "packages/work/src/work-tidy.ts", WORK_TIDY_SYSTEM, { constants: ["WORK_TIDY_SYSTEM"], contractNote: LINES_NOTE }),
     pipeline("task-summary", "Work memory", "Task summary on completion", "Work memory (task done)", `${MEMORY_TEMPLATES}/tasks.ts`, TASK_SUMMARY_SYSTEM, { schema: TaskSummaryResult, constants: ["TASK_SUMMARY_SYSTEM"] }),
     pipeline("active-work-header", "Work context", "Active work context header", "main wolf and subagents bound to a work item (memory extension)", `${MEMORY_TEMPLATES}/tasks.ts`, ACTIVE_WORK_CONTEXT_HEADER, { constants: ["ACTIVE_WORK_CONTEXT_HEADER"] }),
     pipeline("success-criteria-line", "Work context", "Success criteria line", "main wolf and subagents bound to a work item (memory extension)", `${MEMORY_TEMPLATES}/tasks.ts`, SUCCESS_CRITERIA_LINE, { constants: ["SUCCESS_CRITERIA_LINE"] }),
@@ -294,15 +294,15 @@ function deliveryEntries(): CatalogEntry[] {
   const profile = { body: "<the profile's prompt (agent .md body)>" } as unknown as AgentDefinition;
   const worktree = { ws: { path: "<worktree path>", branch: "<branch>", repo: { mainDir: "<main checkout>", toplevel: "<main checkout>" } }, offLimits: ["<main checkout>", "<feature worktree>"] };
   const guard = (r: string | null): string => r ?? "(not blocked)";
-  const SUB = "packages/harness/src/wolfd/subagents.ts";
+  const SUB = "packages/wolfd/src/wolfd/subagents.ts";
   const DROP = "packages/engine/src/providers/dropped-call.ts";
   return [
-    del("task-notice", "Task update notice (one line before the next user message)", "main wolf; written by wolfd, no model call", "packages/harness/src/wolfd/task-notice.ts describeChange",
+    del("task-notice", "Task update notice (one line before the next user message)", "main wolf; written by wolfd, no model call", "packages/wolfd/src/wolfd/threads/task-notice.ts describeChange",
       describeChange({ stage: "in_build", record: "a" }, { stage: "shipped", record: "b" })),
-    del("ask-answer-submitted", "Ask answer: submitted", "main wolf; a card answer becomes this user-role message", "packages/harness/src/wolfd/cards.ts", `${ANSWER_SUBMITTED}<tool> questionnaire (call <call id>), <n> pages:\n<page title, each question and its answer>`),
-    del("ask-answer-answered", "Ask answer: single question answered", "main wolf", "packages/harness/src/wolfd/cards.ts", `${ANSWER_ANSWERED}<tool> question (call <call id>):\n<the answer>`),
-    del("ask-answer-skipped", "Ask answer: skipped", "main wolf", "packages/harness/src/wolfd/cards.ts", `${ANSWER_SKIPPED}<tool> question (call <call id>).`),
-    del("ask-revise-not-applied", "Ask revise: not applied note", "main wolf", "packages/harness/src/wolfd/cards.ts", `${REVISE_NOT_APPLIED}: <reason>`),
+    del("ask-answer-submitted", "Ask answer: submitted", "main wolf; a card answer becomes this user-role message", "packages/wolfd/src/wolfd/cards/cards.ts", `${ANSWER_SUBMITTED}<tool> questionnaire (call <call id>), <n> pages:\n<page title, each question and its answer>`),
+    del("ask-answer-answered", "Ask answer: single question answered", "main wolf", "packages/wolfd/src/wolfd/cards/cards.ts", `${ANSWER_ANSWERED}<tool> question (call <call id>):\n<the answer>`),
+    del("ask-answer-skipped", "Ask answer: skipped", "main wolf", "packages/wolfd/src/wolfd/cards/cards.ts", `${ANSWER_SKIPPED}<tool> question (call <call id>).`),
+    del("ask-revise-not-applied", "Ask revise: not applied note", "main wolf", "packages/wolfd/src/wolfd/cards/cards.ts", `${REVISE_NOT_APPLIED}: <reason>`),
     del("subagent-completed", "Sub-agent delivery: completed", "parent thread; steer message", SUB, `${subAgentHead("<name>", "completed")}<elapsed>).\n\n<the child's last message>\n\n[delivery <id>]`),
     del("subagent-failed", "Sub-agent delivery: failed", "parent thread; steer message", SUB, `${subAgentHead("<name>", "failed")}<elapsed>: <why>.\n\nYou can resume the session with subagent_message.\n\n[delivery <id>]`),
     del("subagent-asks", "Sub-agent delivery: asks the parent", "parent thread; steer message", SUB, `${subAgentHead("<name>", "asks")}<elapsed>):\n\n<question>\n\nReply with subagent_message({ name: "<name>", message: "…" }) — the same name works whether it is still running or has since exited. It stays open until you reply.\n\n[delivery <id>]`),

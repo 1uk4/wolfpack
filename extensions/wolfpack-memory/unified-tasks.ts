@@ -24,7 +24,7 @@ import { confirmCard, pagedCard } from "@wolfpack/engine/turn";
 import { scheduledForToAt } from "./schedule-at.js";
 import { SHIP_UI_CHECKLIST, touchesConsole } from "./ship-checklist.js";
 import type { Card } from "@wolfpack/protocol";
-import { drainWorkObservations, memoryActionsFor, wolfWorkIdentity } from "@wolfpack/harness/memory";
+import { drainWorkObservations, memoryActionsFor, wolfWorkIdentity } from "@wolfpack/wolfd/memory";
 import {
   type WorkItem,
   STAGE_ORDER,
@@ -283,7 +283,7 @@ function failed(err: unknown, prefix = "Failed"): ToolResult {
 }
 
 /** The hub (WOLFPACK_HUB_URL / WOLFPACK_HUB_TOKEN, as the console and crawl release read them), or null when none is configured. */
-export const NO_HUB = "No hub configured (set WOLFPACK_HUB_URL and WOLFPACK_HUB_TOKEN, or WORK_ENDPOINT (the hub base URL) with WORK_TOKEN): this needs a hub.";
+const NO_HUB = "No hub configured (set WOLFPACK_HUB_URL and WOLFPACK_HUB_TOKEN, or WORK_ENDPOINT (the hub base URL) with WORK_TOKEN): this needs a hub.";
 
 /** A hub claim/release failure as the wolf sees it: 409 names the holder, others pass the hub's message; credentials never shown. */
 export function hubErrorText(err: unknown, id: string, hubUrl: string, apiKey?: string): string {
@@ -382,7 +382,7 @@ export default function createTasksExtension(
   /** First line of a successful ship result; the spent-yes check reads it back. */
   const shippedLine = (id: string) => `Shipped: ${id}`;
   /**
-   * wolfd's end-of-feature flow (wolfd/end-of-feature.ts, parsed in subagent-merge.ts ShipEvents) keys on this exact line, directly
+   * wolfd's end-of-feature flow (wolfd/threads/end-of-feature.ts, parsed in subagent-merge.ts ShipEvents) keys on this exact line, directly
    * after `Shipped: <id>`: `Feature-complete: <featureId>`. It is written when every other child of the real feature is done
    * (shipped, live or archived; a feature with no other child counts). Keep the format in step with FEATURE_COMPLETE_LINE.
    */

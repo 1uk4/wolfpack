@@ -4,7 +4,7 @@ Status: accepted (F3-1, `work-wolfpack-3MbaO2l`). Note 2026-12: `hubd work-impor
 
 ## Context
 
-07 section 4 folds the `hubd` binary into `wolfpack`. Reading `packages/hubd/src/cli.ts` shows the verbs do not share one shape:
+07 section 4 folds the `hubd` binary into `wolfpack`. Reading `packages/hubd/src/cli/cli.ts` shows the verbs do not share one shape:
 
 - `work-orphans` takes the work or KB writer lock on the data dir and require **hubd stopped** (even the `work-orphans` dry run). It cannot be routes on a running hub.
 - `kb-retire` works stopped (writer lock) or running (the hub's operator routes). `rebuild` talks to the running hub (`/v1/admin/kb/rebuild/*`), minting a short-lived token.

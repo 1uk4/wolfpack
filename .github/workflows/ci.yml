@@ -1,7 +1,7 @@
 # CI PR GATE: VERIFY only, target under 3 minutes. No secrets, no artifacts published.
 # Runs on pull requests only: guards, lint, typecheck (own job), affected unit tests (`vitest --project default`: spawns no process) and console tests.
 # A PR into stable also calls after-merge.yml (full mode) as the `stable` job, so the required `ci` check enforces the slow stream too.
-# A PR into wolf/1uk4 calls it with scope=runtime as the `runtime` job: slow project and stub tracer, only when harness, hubd, workerd, kb*, memory, extensions or the private tracer are affected (the base branch breaks otherwise).
+# A PR into wolf/1uk4 calls it with scope=runtime as the `runtime` job: slow project and stub tracer, only when wolfd, hubd, workerd, kb*, memory, extensions or the private tracer are affected (the base branch breaks otherwise).
 # Everything slow (`--project slow`, tracer, console-smoke, release-smoke, eval) is after-merge.yml: after merge, nightly, and on PRs into stable.
 # No serial detect job: every job runs scripts/affected.mjs itself (.github/actions/affected, ~2 s) and gates its steps on the result.
 # Caches are only restored here; after-merge.yml saves them on push to wolf/1uk4. Live tests (real Claude) never run here.
@@ -32,18 +32,18 @@ jobs:
         id: deps
         continue-on-error: true
         run: pnpm check:deps
-      - name: import layers (packages import downward only; warn mode, not blocking yet)
+      - name: import layers (packages import downward only)
         if: env.ANY == 'true'
-        continue-on-error: true
         run: pnpm check:imports
-      - name: file and folder sizes (over 1000 lines, over 25 files per folder; warn mode, not blocking yet)
+      - name: file and folder sizes (over 1000 lines, over 25 files per folder)
         if: env.ANY == 'true'
-        continue-on-error: true
         run: pnpm check:sizes
-      - name: typecheck extensions (warn mode, not blocking yet)
+      - name: re-export shims (only folder index barrels and package entry files may be pure re-exports)
         if: env.ANY == 'true'
-        continue-on-error: true
-        run: pnpm typecheck:extensions
+        run: pnpm check:shims
+      - name: knip (unused files, exports and dependencies)
+        if: env.ANY == 'true'
+        run: pnpm check:knip
       - name: private terms (the public export names no private host, IP, path, wolf or product)
         # The denylist is private and not exported; where the file is absent the script prints a notice and passes.
         if: env.ANY == 'true'
@@ -88,6 +88,10 @@ jobs:
           mapfile -t P < <(node -p 'JSON.parse(process.env.A).tsProjects.join("\n")')
           # if/else, not `a && b || c`: with that form a failing tsc fell through to the echo and the step passed.
           if [ ${#P[@]} -gt 0 ]; then pnpm exec tsc --build "${P[@]}"; else echo "no TS projects affected"; fi
+      - name: typecheck extensions
+        # After tsc --build: the extensions import the packages' built declarations (wolfd, engine, memory), so they must be fresh.
+        if: (success() || failure()) && env.ANY == 'true'
+        run: pnpm typecheck:extensions
       - name: typecheck memory with its tests
         # packages/memory/tsconfig.json excludes tests and src/testing; tsconfig.test.json checks them, and only the typecheck script runs it.
         if: (success() || failure()) && env.ANY == 'true'

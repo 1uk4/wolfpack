@@ -15,7 +15,7 @@ Where the code deviates from those docs, the reason is recorded in `docs/archite
 
 | File | Holds |
 |---|---|
-| `errors.ts` | `V1_ERROR_STATUS`, `V1ErrorEnvelopeSchema`, `V1_COMPAT`, `CLI_EXIT`, `cliExitCode` |
+| `errors.ts` | `V1_ERROR_STATUS`, `V1ErrorEnvelopeSchema`, `v1ErrorEnvelope`, `v1ErrorEnvelopeOf`, `CLI_EXIT`, `cliExitCode` |
 | `headers.ts` | `checkVersionGate`, `parseClientHeader`, `parseBearer`, `isAuthExempt`, semver helpers |
 | `pagination.ts` | `PageQuerySchema`, `pageSchema`, `collectionEtag`, `ifNoneMatchHits` |
 | `batch.ts` | batch PATCH shapes and `checkBatchPreconditions` |
@@ -44,7 +44,7 @@ Body: `{ "error": { "code", "message", "details"?, "requestId" } }`, strict. 18 
 | 429 | `rate_limited` |
 | 503 / 504 | `machine_offline` / `machine_timeout` |
 
-Compat table `V1_COMPAT` (today's hub to v1; everything lands at the F18 cutover, no alias window):
+What the F18 cutover changed from the pre-v1 hub (no alias window; daemons send only v1 codes now):
 
 | Old | New | Note |
 |---|---|---|
@@ -103,8 +103,8 @@ No route accepts unknown fields. F3 maintenance routes go in at the marked exten
 `contract/conformance.ts`, exported from `@wolfpack/protocol/testing`:
 
 - `runConformance({ baseUrl, fetch?, headers?, mode?, routes?, probeMutating?, undeclaredProbes? })` returns one verdict per route (`ok`, `pending`, `skipped`, `fail`).
-- `runConformanceSuite(baseUrl, { headers, mode })` registers it as a vitest test. The hub runs it in `packages/hubd/src/hubd-contract.test.ts`:
-  `wolfpack run test -- run packages/hubd/src/hubd-contract.test.ts`.
+- `runConformanceSuite(baseUrl, { headers, mode })` registers it as a vitest test. The hub runs it in `packages/hubd/src/server/hubd-contract.test.ts`:
+  `wolfpack run test -- run packages/hubd/src/server/hubd-contract.test.ts`.
 - Unit tests against a fake fetch: `wolfpack run test -- run packages/protocol/src/testing/contract/conformance.test.ts`.
 
 It probes without changing data: GET routes with a placeholder id; write routes with a body get one unknown field (must be 400); write routes without a body are skipped unless `probeMutating`; SSE routes are skipped. Checks: served status, error envelope strict with a declared code and the code's status, 2xx body strict-parsed with the route's response schema, unknown request fields rejected. A hub cannot list its routes, so "no undeclared route" is a probe of `undeclaredProbes` (default `GET /v1/__conformance_undeclared`, must be 404).

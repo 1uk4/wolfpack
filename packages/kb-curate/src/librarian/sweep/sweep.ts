@@ -57,7 +57,7 @@ import type { Engine } from "@wolfpack/engine";
 import { performance } from "node:perf_hooks";
 
 import { domainSectionsByFit, SweepEvent, SweepTuning, SweepContext, SweepResult, cleanError, mkSectionId, contributionTitle, mergeBand, RoutingRecord, routingSummary, liveEntryIds, liveSurvivor, overflowContribution, clampFit, emptyResult } from "./sweep-types.js";
-export { SweepEvent, SweepTuning, SweepContext, SweepFailure, SweepResult, cleanError, contributionTitle, MergeBand, mergeBand, RoutingRecord, routingSummary, liveEntryIds, liveSurvivor, overflowContribution, emptyResult } from "./sweep-types.js";
+export { SweepEvent, SweepTuning, SweepContext,  SweepResult,  contributionTitle,  mergeBand,   liveEntryIds,  overflowContribution, emptyResult } from "./sweep-types.js";
 
 /**
  * The KB sweep: hierarchical section-tree placement.

@@ -47,7 +47,7 @@ Behaviour worth knowing:
 
 ## Tool schemas
 
-The route-carried arguments of the tools are derived from the protocol, not copied. `taskToolSources()` (`packages/protocol/src/task-tool-schema.ts`) turns the route schemas into JSON Schema property maps for five sources: create (`POST /v1/work`), one patch op (`PATCH /v1/work/:id`), the list query, the item id param and the focus `PUT` body. In `extensions/wolfpack-memory/tool-schema.ts`, the `ROUTE_FIELDS` table names, per tool and argument, which source field supplies the type, enum and format; `routeField` wraps it in `Type.Unsafe` and keeps the tool's own argument name and description. A test walks the table, so a protocol field that disappears fails it. `task_note`'s `text` comes from the record route's body (`POST /v1/work/:id/record`, `lines.[].text`; `[]` means an array's items), not from a patch op.
+The route-carried arguments of the tools are derived from the protocol, not copied. `taskToolSources()` (`packages/protocol/src/schema/work/task-tool-schema.ts`) turns the route schemas into JSON Schema property maps for five sources: create (`POST /v1/work`), one patch op (`PATCH /v1/work/:id`), the list query, the item id param and the focus `PUT` body. In `extensions/wolfpack-memory/tool-schema.ts`, the `ROUTE_FIELDS` table names, per tool and argument, which source field supplies the type, enum and format; `routeField` wraps it in `Type.Unsafe` and keeps the tool's own argument name and description. A test walks the table, so a protocol field that disappears fails it. `task_note`'s `text` comes from the record route's body (`POST /v1/work/:id/record`, `lines.[].text`; `[]` means an array's items), not from a patch op.
 
 Arguments with no matching route field stay local: `task_query` kind, domain, depth, current and open; `task_move` `to`; `task_schedule` `scheduledFor` and `durationMinutes`; `task_done` confirm, bindNext and ids; `task_create` bind and items; `task_link` links and remove; `task_graduate` ids, named and reconcile; and the "default to the bound item" flags. They describe the tool's own behaviour, not a route field.
 
@@ -67,7 +67,7 @@ Every bind and unbind (task_bind, creating with bind, move, ship, a graduation r
 
 ## The wolf token
 
-`wolfToken(env)` (`packages/client/src/wolf-identity.ts`) picks the Bearer token, never from `wolf.yaml` or argv. First hit wins:
+`wolfToken(env)` (`packages/client/src/runtime/wolf-identity.ts`) picks the Bearer token, never from `wolf.yaml` or argv. First hit wins:
 
 1. `WORK_ENDPOINT` and `WORK_TOKEN` both set: that explicit pair (a sandboxed wolf's local Work server must not receive the host's credential). `perWolf` is false.
 2. The per-wolf credential: `$CREDENTIALS_DIRECTORY/wolfpack-token`, then the file named by `WOLFPACK_TOKEN_FILE`. `perWolf` is true.
@@ -79,7 +79,7 @@ Where an explicit `WORK_ENDPOINT` and `WORK_TOKEN` pair exists, the per-wolf cre
 
 ## Scope
 
-`packages/hubd/src/scope-policy.ts` holds `WOLF_VERBS`: every non-public hub route has an entry, `allow` or `owner-only`.
+`packages/hubd/src/services/auth/scope-policy.ts` holds `WOLF_VERBS`: every non-public hub route has an entry, `allow` or `owner-only`.
 
 - **owner-only** (a wolf token gets 403 `forbidden`, message `a wolf-scoped token cannot do this: <route> is owner-only`): approval decisions and the approval list, token issue and gate actions, device pairing codes and revocation, pack, machine, wolf, host, domain and subscription edits, workspace writes, the observation flush, KB direct writes and management (commit, section removal, rebuilds, settings, curation plan, retire, move, delete, restore), the machine command channel and key routes, settings, preferences and console presence.
 - **allow**: work reads and writes (create, patch, batch, record, delete, hold, unhold, graduation requests), observations, filing approval requests, contributions, graduation status and preview, KB search, match, entries, graph and manifest reads, pack, machine, wolf and workspace reads, events, activity ingest and history, usage posts, and registry reads. `allow` only lets the token reach the handler: the handler still makes the wolf act as itself and keeps its own checks (assignee rules, domain checks).

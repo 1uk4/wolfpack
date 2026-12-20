@@ -3,16 +3,16 @@
  * bundle from `extensions: [memory]` (crawl tools + the askCards capability from run.ts), the scripted model follows the
  * crawl directive, raises batched / confirm cards, the answers arrive as the next submission and drive crawl_plan.
  */
-import { answerPaged } from "../../packages/harness/src/wolfd/testing/test-ask-call.js";
+import { answerPaged } from "../../packages/wolfd/src/wolfd/testing/test-ask-call.js";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import esbuild from "esbuild";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { wolfApi, type WolfApi } from "../../packages/harness/src/wolfd/testing/v1-helpers.js";
+import { wolfApi, type WolfApi } from "../../packages/wolfd/src/wolfd/testing/v1-helpers.js";
 import { readPlan } from "@wolfpack/memory";
-import { createScriptedModel, fauxAssistantMessage, fauxToolCall } from "../../packages/harness/src/wolfd/testing/scripted-model.js";
-import { startWolf, type RunningWolf } from "../../packages/harness/src/wolfd/run.js";
+import { createScriptedModel, fauxAssistantMessage, fauxToolCall } from "../../packages/wolfd/src/wolfd/testing/scripted-model.js";
+import { startWolf, type RunningWolf } from "../../packages/wolfd/src/wolfd/run.js";
 
 const dirs: string[] = [];
 const tmp = (p: string) => {

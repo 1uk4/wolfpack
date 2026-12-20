@@ -31,7 +31,7 @@ describe("check-imports", () => {
   });
   it("puts the daemons in one peer tier, so neither may import the other", () => {
     const peers = PACKAGE_LAYERS.find((g: string[]) => g.includes("hubd"));
-    expect(peers).toEqual(expect.arrayContaining(["hubd", "harness", "workerd"]));
+    expect(peers).toEqual(expect.arrayContaining(["hubd", "wolfd", "workerd"]));
   });
   it("ignores unlisted packages", () => {
     expect(run({ "packages/low/src/b.ts": `import "@wolfpack/other";\n` })).toEqual([]);

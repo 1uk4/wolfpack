@@ -12,13 +12,13 @@ COPY extensions ./extensions
 ENV ONNXRUNTIME_NODE_INSTALL=skip
 RUN corepack enable
 RUN pnpm install --frozen-lockfile && pnpm exec tsc --build
-# Production-only install of the wolfd closure (no devDependencies, no apps/*): same lockfile, filtered to the harness and its workspace deps,
+# Production-only install of the wolfd closure (no devDependencies, no apps/*): same lockfile, filtered to wolfd and its workspace deps,
 # hoisted layout so node_modules/<pkg> is flat like the launcher expects.
 RUN mkdir /stage && cp package.json pnpm-lock.yaml pnpm-workspace.yaml /stage/ \
  && for p in packages/*; do mkdir -p /stage/$p && cp $p/package.json /stage/$p/ && { [ ! -d $p/dist ] || cp -r $p/dist /stage/$p/; } \
  && node -e 'const fs=require("fs"),path=require("path");const [src,dst]=process.argv.slice(1);for(const f of require(path.resolve(src,"package.json")).files??[]){if(f==="dist"||f.includes("*"))continue;if(fs.existsSync(path.join(src,f)))fs.cpSync(path.join(src,f),path.join(dst,f),{recursive:true})}' $p /stage/$p; done  # runtime assets the code reads relative to dist (packages/agents/agents/*.md): everything a package lists in package.json "files"
 RUN for a in apps/*; do mkdir -p /stage/$a && cp $a/package.json /stage/$a/; done \
- && cd /stage && pnpm install --prod --frozen-lockfile --node-linker=hoisted --filter @wolfpack/harness... \
+ && cd /stage && pnpm install --prod --frozen-lockfile --node-linker=hoisted --filter @wolfpack/wolfd... \
  && rm -rf /stage/apps && rm -f /stage/pnpm-lock.yaml /stage/pnpm-workspace.yaml \
  && find /stage/packages -type f \( -name '*.test.js' -o -name '*.test.d.ts' -o -name '*.test.js.map' \) -delete  # compiled tests carry fake-token fixtures and are not runtime
 # npm workspaces linked every package at node_modules/@wolfpack/<name>; pnpm's hoisted layout links workspace deps per package and skips some (client),

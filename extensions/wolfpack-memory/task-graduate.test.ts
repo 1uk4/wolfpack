@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Engine } from "@wolfpack/engine";
 import createTasksExtension from "./unified-tasks.js";
-import { registerThreadRunningCheck, unregisterThreadRunningCheck } from "@wolfpack/harness/memory";
+import { registerThreadRunningCheck, unregisterThreadRunningCheck } from "@wolfpack/wolfd/memory";
 
 // task_graduate and task_stage(archived) never act: they file an owner-approval request on the hub.
 // Two in-memory servers behind fetch: the Work API (/work) and the hub's request route (/v1/work/:id/requests).

@@ -1,4 +1,4 @@
-import { resolveEntry, type EntryResolveDeps } from "../adapters/entry-resolve.js";
+import { resolveEntry, type EntryResolveDeps } from "@wolfpack/engine";
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { appendFileSync, mkdirSync, existsSync, rmSync } from "node:fs";
 import { hostname } from "node:os";
@@ -24,7 +24,7 @@ export interface BackoffOptions {
 export interface SupervisorOptions {
   wolves: WolfConfig[];
   /**
-   * Command (and leading args) that runs wolfd. Default: [node, <resolved @wolfpack/harness dist/bin/wolfd.js>],
+   * Command (and leading args) that runs wolfd. Default: [node, <resolved @wolfpack/wolfd dist/bin/wolfd.js>],
    * independent of PATH. `--config <file>` plus `--socket <serve.socket>` (or `--port 0`, see transport) is appended.
    */
   command?: string[];
@@ -79,15 +79,15 @@ const ADOPT_POLL_MS = 1000;
 
 /**
  * The wolfd command, run with the current node (no PATH lookup). Entry: WORKERD_WOLFD_ENTRY, then wolfd/wolfd.mjs beside the
- * running bundle, then the repo's packages/harness/dist/bin/wolfd.js (dev). wolfd is released per wolf under
- * ~/release/packages/harness/dist/bin/wolfd.js (deploy/release/launch.sh), so a host that runs workerd without a repo sets the env var.
+ * running bundle, then the repo's packages/wolfd/dist/bin/wolfd.js (dev). wolfd is released per wolf under
+ * ~/release/packages/wolfd/dist/bin/wolfd.js (deploy/release/launch.sh), so a host that runs workerd without a repo sets the env var.
  */
 export function defaultWolfdCommand(deps: EntryResolveDeps = {}): string[] {
   const entry = resolveEntry(
-    { envVar: "WORKERD_WOLFD_ENTRY", beside: join("wolfd", "wolfd.mjs"), installed: [], repo: join("harness", "dist", "bin", "wolfd.js") },
+    { envVar: "WORKERD_WOLFD_ENTRY", beside: join("wolfd", "wolfd.mjs"), installed: [], repo: join("wolfd", "dist", "bin", "wolfd.js") },
     deps,
   );
-  if (!entry) throw new Error("cannot find wolfd to supervise: set WORKERD_WOLFD_ENTRY to the wolfd entry (wolfd.mjs or packages/harness/dist/bin/wolfd.js)");
+  if (!entry) throw new Error("cannot find wolfd to supervise: set WORKERD_WOLFD_ENTRY to the wolfd entry (wolfd.mjs or packages/wolfd/dist/bin/wolfd.js)");
   return [process.execPath, entry];
 }
 

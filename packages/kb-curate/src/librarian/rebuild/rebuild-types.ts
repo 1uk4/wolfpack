@@ -30,10 +30,10 @@ export interface RebuildMove {
   crossApproved?: boolean;
 }
 /** A misplacement whose best target sits under a different top-level section: proposed, not applied (needs approval). */
-export type CrossMove = RebuildMove
+type CrossMove = RebuildMove
 export interface RejectedSplit { sectionId: string; n: number; reason: string; detail?: Record<string, unknown> }
 
-export interface NamerContext {
+interface NamerContext {
   members: SectionMember[];
   depth: number;
   maxDepth: number;

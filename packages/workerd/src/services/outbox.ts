@@ -22,10 +22,10 @@ export * from "./outbox-item.js";
 
 export type OutboxErrorCode = "bad_id" | "too_large" | "full" | "id_reused" | "refused";
 
-/** The hub answers the v1 envelope `{ error: { code, details } }` (decision 0106); the flat body is the legacy shape (delete at F18). */
+/** The hub answers the v1 envelope `{ error: { code, details } }` (decision 0106). */
 function errorOf(body: unknown): Record<string, unknown> {
   const b = (body ?? {}) as { error?: unknown };
-  return (typeof b.error === "object" && b.error !== null ? b.error : b) as Record<string, unknown>;
+  return (typeof b.error === "object" && b.error !== null ? b.error : {}) as Record<string, unknown>;
 }
 
 export class OutboxError extends Error {

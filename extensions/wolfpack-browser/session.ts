@@ -36,7 +36,7 @@ export interface BrowserConfig {
 export type PairRunner = (port: number) => Promise<{ ok: true; url: string } | { ok: false; error: string }>;
 
 /** Preview agent slots (`wolfpack run preview -- slot`): the consoles on these loopback ports keep a hub token per origin. */
-export const SLOT_PORTS: [number, number] = [3231, 3234];
+const SLOT_PORTS: [number, number] = [3231, 3234];
 const TOKEN_KEY = "wolfpack.hub.token";
 const MIN_SECRET = 16;
 
@@ -74,9 +74,9 @@ function bounded<T>(step: string, ms: number, p: Promise<T>): Promise<T> {
   return Promise.race([p, limit]).finally(() => clearTimeout(timer));
 }
 
-export const DEFAULTS = { timeoutMs: 30_000, maxOutputChars: 20_000, maxResponseBytes: 25 * 1024 * 1024, logCap: 500, maxTabs: 6, tabIdleMs: 15 * 60_000 };
+const DEFAULTS = { timeoutMs: 30_000, maxOutputChars: 20_000, maxResponseBytes: 25 * 1024 * 1024, logCap: 500, maxTabs: 6, tabIdleMs: 15 * 60_000 };
 
-export const INSTALL_HINT =
+const INSTALL_HINT =
   "No browser binary found. Install one without touching your own profile: `npx playwright-core install chromium` " +
   "(or `npx playwright install chromium`), install Google Chrome, or set `browser.executablePath` in wolf.yaml.";
 

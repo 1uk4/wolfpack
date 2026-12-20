@@ -12,10 +12,10 @@ export interface BoundWork {
 }
 
 /** pi-durable's reserved root conversation (ROOT_CONVERSATION_ID): the one wolfd serves as the home thread (engine.conversations.root). */
-export const HOME_CONVERSATION_ID = 1;
+const HOME_CONVERSATION_ID = 1;
 
 /** `<wolf>/home` for the conversation backing the home thread; every other conversation (second roots, forks) has no thread id. */
-export const threadIdFor = (wolfName: string, conversationId: number): string | undefined =>
+const threadIdFor = (wolfName: string, conversationId: number): string | undefined =>
   conversationId === HOME_CONVERSATION_ID ? `${wolfName}/home` : undefined;
 
 export function memoryEmitter(wolfDen: string, wolfName: string, defaultDomain: string) {

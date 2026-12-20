@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // File and folder size check (docs: packages/agents/standards/code-layout.md).
-//   node scripts/check-sizes.mjs [repo-path] [--strict]    warn mode exits 0; --strict exits 1 on errors or big folders
+//   node scripts/check-sizes.mjs [repo-path]    exits 1 on errors or big folders
 // Non-test source files: over 1000 lines is an error, over 500 a warning. A folder with more than 25 source files is listed.
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -29,12 +29,11 @@ export function checkSizes(root) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
-  const strict = args.includes("--strict");
   const root = args.find((a) => !a.startsWith("--")) ?? ".";
   const r = checkSizes(root);
   for (const e of r.errors) console.log(`error: ${e.file} has ${e.lines} lines (limit ${HARD})`);
   for (const w of r.warnings) console.log(`warning: ${w.file} has ${w.lines} lines (soft limit ${SOFT})`);
   for (const f of r.folders) console.log(`folder: ${f.dir} has ${f.files} source files (limit ${MAX_FOLDER})`);
-  console.log(`${r.errors.length} file(s) over ${HARD}, ${r.warnings.length} over ${SOFT}, ${r.folders.length} folder(s) over ${MAX_FOLDER}${strict ? "" : " (warn mode)"}`);
-  process.exit(strict && (r.errors.length || r.folders.length) ? 1 : 0);
+  console.log(`${r.errors.length} file(s) over ${HARD}, ${r.warnings.length} over ${SOFT}, ${r.folders.length} folder(s) over ${MAX_FOLDER}`);
+  process.exit((r.errors.length || r.folders.length) ? 1 : 0);
 }

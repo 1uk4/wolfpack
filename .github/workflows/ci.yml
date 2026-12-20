@@ -32,18 +32,18 @@ jobs:
         id: deps
         continue-on-error: true
         run: pnpm check:deps
-      - name: import layers (packages import downward only; warn mode, not blocking yet)
+      - name: import layers (packages import downward only)
         if: env.ANY == 'true'
-        continue-on-error: true
         run: pnpm check:imports
-      - name: file and folder sizes (over 1000 lines, over 25 files per folder; warn mode, not blocking yet)
+      - name: file and folder sizes (over 1000 lines, over 25 files per folder)
         if: env.ANY == 'true'
-        continue-on-error: true
         run: pnpm check:sizes
-      - name: typecheck extensions (warn mode, not blocking yet)
+      - name: re-export shims (only folder index barrels and package entry files may be pure re-exports)
         if: env.ANY == 'true'
-        continue-on-error: true
-        run: pnpm typecheck:extensions
+        run: pnpm check:shims
+      - name: knip (unused files, exports and dependencies)
+        if: env.ANY == 'true'
+        run: pnpm check:knip
       - name: private terms (the public export names no private host, IP, path, wolf or product)
         # The denylist is private and not exported; where the file is absent the script prints a notice and passes.
         if: env.ANY == 'true'
@@ -88,6 +88,10 @@ jobs:
           mapfile -t P < <(node -p 'JSON.parse(process.env.A).tsProjects.join("\n")')
           # if/else, not `a && b || c`: with that form a failing tsc fell through to the echo and the step passed.
           if [ ${#P[@]} -gt 0 ]; then pnpm exec tsc --build "${P[@]}"; else echo "no TS projects affected"; fi
+      - name: typecheck extensions
+        # After tsc --build: the extensions import the packages' built declarations (wolfd, engine, memory), so they must be fresh.
+        if: (success() || failure()) && env.ANY == 'true'
+        run: pnpm typecheck:extensions
       - name: typecheck memory with its tests
         # packages/memory/tsconfig.json excludes tests and src/testing; tsconfig.test.json checks them, and only the typecheck script runs it.
         if: (success() || failure()) && env.ANY == 'true'

@@ -16,8 +16,8 @@ import { clip } from "@wolfpack/work";
 export type PendingCause = "work-api-unavailable" | "consolidation-failed" | "forbidden";
 
 /** First retry delay for a pending group; doubles per failed attempt up to the cap. */
-export const BACKOFF_BASE_MS = 5 * 60_000;
-export const BACKOFF_CAP_MS = 6 * 3_600_000;
+const BACKOFF_BASE_MS = 5 * 60_000;
+const BACKOFF_CAP_MS = 6 * 3_600_000;
 /** An item must stay 404 this long, or across this many runs, before its observations are discarded. */
 const MISSING_GRACE_MS = 10 * 60_000;
 const MISSING_GRACE_RUNS = 2;
@@ -213,7 +213,7 @@ export function readArchive(root: string): ArchiveEntry[] {
 /** An archived observation by id (any outcome; the last entry wins). */
 export const findArchived = (root: string, id: string): ArchiveEntry | undefined => readArchive(root).filter((e) => e.id === id).pop();
 
-export { clip };
+;
 
 export interface PendingEntry {
   firstPendingAt: number;

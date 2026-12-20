@@ -27,14 +27,14 @@ import {
   type TreeRules } from "../tree/tree-rules.js";
 
 import { RebuildEntry, RebuildState, RebuildMove, Namer, RebuildPlan } from "./rebuild-types.js";
-export { commitRebuild, recoverRebuild, withSectionLine, rebuildJournalFile, rebuildOldValuesFile, sectionsBackupFile, listRebuildTemps, listRebuildBackups, restoreRebuild, collapseGuardFires, type CommitHooks } from "@wolfpack/kb-store/store";
-export { RebuildEntry, RebuildState, RebuildMove, CrossMove, RejectedSplit, NamerContext, Namer, RebuildFold, RebuildPlan, engineNamer } from "./rebuild-types.js";
+export { commitRebuild, recoverRebuild, withSectionLine, rebuildJournalFile,   listRebuildTemps, listRebuildBackups, restoreRebuild,  type CommitHooks } from "@wolfpack/kb-store/store";
+export { RebuildEntry, RebuildState, RebuildMove,    Namer, RebuildFold, RebuildPlan, engineNamer } from "./rebuild-types.js";
 import { Tree } from "./rebuild-tree.js";
 import { foldBack, labelTree, type LabelPlan } from "./rebuild-label.js";
-export { labelTree, rootTitleId, type LabelPlan } from "./rebuild-label.js";
+;
 
 export { renderProposal, loadRebuildEntries, loadGrouped, currentTreeStart, listEntryIds, fillMissingCentroids } from "./rebuild-io.js";
-export { repairPath, repairAncestors, RepairContext, labelNewSections, insertEntry } from "./rebuild-insert.js";
+export { repairPath, repairAncestors,  labelNewSections, insertEntry } from "./rebuild-insert.js";
 // ── the plan ─────────────────────────────────────────────────────────────────
 
 export interface PlanOptions {

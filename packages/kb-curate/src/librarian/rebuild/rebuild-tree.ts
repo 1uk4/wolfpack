@@ -6,7 +6,7 @@ import { RebuildState } from "./rebuild-types.js";
 
 // ── tree helpers (state only) ────────────────────────────────────────────────
 
-export const today = () => new Date().toISOString().split("T")[0];
+const today = () => new Date().toISOString().split("T")[0];
 
 export class Tree {
   byId = new Map<string, Section>();

@@ -19,7 +19,7 @@
 import { randomBytes } from "node:crypto";
 import { linkSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 
-export const UNREADABLE_GRACE_MS = 5000;
+const UNREADABLE_GRACE_MS = 5000;
 const TAKEOVER_MAX_AGE_MS = 10_000;
 
 export interface LockEnv {

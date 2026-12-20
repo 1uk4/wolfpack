@@ -29,6 +29,7 @@ Packages have no linter yet (`lint` is a no-op echo). The console lints with esl
 - **Strict layout.** pnpm only lets a package import what it declares (`hoist: false`), so a missing dependency fails at install/build instead of working by accident. `pnpm check:deps` lists undeclared imports. `extensions/*` are not workspaces: the root `devDependencies` declare what they import.
 - **Turbo cache is shared.** Root scripts run turbo through `scripts/turbo.mjs`, which points every checkout at `~/.cache/wolfpack/turbo` (override with `TURBO_CACHE_DIR`; CI sets none). Use `pnpm turbo ...` or `node scripts/turbo.mjs ...`; a bare `turbo` or `npx turbo` uses the checkout's own cache.
 - **pnpm-only dev scripts:** `pnpm dev`, `pnpm verify`, `pnpm stack`, `pnpm dev:stack`, `pnpm runtime:update`, `pnpm check:deps`.
+- **Blocking CI checks (checks job; `typecheck:extensions` runs in the typecheck job after `tsc --build`).** `pnpm check:sizes`, `pnpm check:imports`, `pnpm check:shims`, `pnpm check:knip` (config: `knip.jsonc`, every ignore has a reason) and `pnpm typecheck:extensions` all exit 1 on a violation and block the merge. Run any of them locally; none needs a build except `typecheck:extensions` (build the packages first).
 - **Stale `extensions/*/node_modules` trap.** An old npm-era checkout can keep `extensions/*/node_modules` that mask a dependency the root no longer declares (this hid `tldts` and `typebox` once). Check in a fresh clone (or delete those folders) before trusting a green run.
 
 ## Run against a real wolf

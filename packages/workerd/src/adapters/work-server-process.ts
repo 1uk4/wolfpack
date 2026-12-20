@@ -1,6 +1,6 @@
 import { spawnWorkServer } from "@wolfpack/engine";
 import { join } from "node:path";
-import { resolveEntry, type EntryResolveDeps } from "./entry-resolve.js";
+import { resolveEntry, type EntryResolveDeps } from "@wolfpack/engine";
 import type { LocalWorkServerHandle } from "../ports/work-server.js";
 
 export interface WorkServerProcessOptions {

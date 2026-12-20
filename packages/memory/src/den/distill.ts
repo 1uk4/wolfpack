@@ -334,7 +334,7 @@ const WORK_ID_ANY = /\bwork-[a-z0-9]+(?:-[a-z0-9]+)*-[0-9A-Za-z]{7}\b/g;
  * Totals values (`Key: value`) that do not appear unchanged in `text`: the
  * value's digits and unit, not part of a longer number.
  */
-export function missingTotals(totals: Array<{ key: string; value: string }>, text: string): string[] {
+function missingTotals(totals: Array<{ key: string; value: string }>, text: string): string[] {
   const esc = (v: string) => v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
   return totals
     .filter((t) => !new RegExp(`(?<![\\d.,:])${esc(t.value)}(?![\\d]|[.,]\\d|:\\d)`, "i").test(text))

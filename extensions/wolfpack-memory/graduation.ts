@@ -25,7 +25,7 @@ import {
 import { THREAD_RUNNING_MESSAGE, GRADUATION_PREVIEW_TTL_MS, GraduationError, type ThreadRunningCheck, readPool, type GraduationConfirmResult, type GraduationObservationCount, type GraduationPreviewResult } from "./memory-actions.js";
 
 /** A graduation preview waits this long for the owner's answer. */
-export const PREVIEW_TTL_MS = GRADUATION_PREVIEW_TTL_MS;
+const PREVIEW_TTL_MS = GRADUATION_PREVIEW_TTL_MS;
 
 export interface GraduationDeps {
   client: GraduationClient;

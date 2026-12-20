@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { ContributionReceiptSchema } from "@wolfpack/protocol";
 import { writeReceipt } from "../librarian/produce/commit.js";
-import type { ParsedContribution } from "./index.js";
+import type { ParsedContribution } from "@wolfpack/kb-core";
 import { readReceiptPage } from "@wolfpack/kb-store/shared";
 
 const tmp = mkdtempSync(join(tmpdir(), "kb-receipts-"));

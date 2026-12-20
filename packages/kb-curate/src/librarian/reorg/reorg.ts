@@ -31,7 +31,7 @@ import { recoverAndRender } from "../rebuild/rebuild-recover.js";
 import { enginePartitioner, fileSplitCache, freshOrCached, readOnlyOverlay, type SplitCache } from "../tree/llm-split.js";
 
 import { primeListed, resetRunState, secOf, mkSectionId, writeEntrySection, repinGroups, mkChildSection, rerenderRegistry, persistDomains } from "./reorg-disk.js";
-export { flushEntryMoves, writeEntrySection, repinGroups, readSectionCounts, persistDomains } from "./reorg-disk.js";
+export {  writeEntrySection, repinGroups, readSectionCounts, persistDomains } from "./reorg-disk.js";
 import { collapseSingleChildChains, llmLabelSection } from "./reorg-labels.js";
 
 import { mergeSimilarRoots, promoteDominantChildren } from "./reorg-roots.js";

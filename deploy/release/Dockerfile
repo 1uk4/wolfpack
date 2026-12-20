@@ -12,7 +12,7 @@ COPY extensions ./extensions
 ENV ONNXRUNTIME_NODE_INSTALL=skip
 RUN corepack enable
 RUN pnpm install --frozen-lockfile && pnpm exec tsc --build
-# Production-only install of the wolfd closure (no devDependencies, no apps/*): same lockfile, filtered to the harness and its workspace deps,
+# Production-only install of the wolfd closure (no devDependencies, no apps/*): same lockfile, filtered to wolfd and its workspace deps,
 # hoisted layout so node_modules/<pkg> is flat like the launcher expects.
 RUN mkdir /stage && cp package.json pnpm-lock.yaml pnpm-workspace.yaml /stage/ \
  && for p in packages/*; do mkdir -p /stage/$p && cp $p/package.json /stage/$p/ && { [ ! -d $p/dist ] || cp -r $p/dist /stage/$p/; } \

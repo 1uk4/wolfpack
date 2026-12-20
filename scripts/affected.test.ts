@@ -76,7 +76,7 @@ describe("affected", () => {
     expect(r.release).toBe(true);
     expect(r.packages).toEqual([]);
   });
-  it("a wolfd recipe or harness change triggers the release smoke", () => {
+  it("a wolfd recipe or wolfd source change triggers the release smoke", () => {
     expect(run(["deploy/release/Dockerfile"]).release).toBe(true);
     expect(run(["packages/wolfd/src/wolfd/server.ts"]).release).toBe(true);
   });

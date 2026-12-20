@@ -21,7 +21,7 @@ import type { ThreadRegistry } from "./thread-registry.js";
 import type { GraduationHost } from "./graduation/graduation-ops.js";
 import type { FocusOps } from "./focus-ops.js";
 import type { SettingsOps } from "./settings-ops.js";
-import type { WorkspaceWiring } from "./workspace-wiring.js";
+import type { WorkspaceWiring } from "./workspace/workspace-wiring.js";
 const { gitOk } = workspace();
 
 import type { FocusStore } from "./ports/focus-store.js";

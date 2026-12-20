@@ -3,8 +3,8 @@ import { lstat, open, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { isDeniedWorkspacePath } from "@wolfpack/protocol";
 import type { WorkspaceListingResponse } from "@wolfpack/protocol";
-import { workspace } from "./adapters/workspace.js";
-import { HttpError } from "./http-error.js";
+import { workspace } from "../adapters/workspace.js";
+import { HttpError } from "../http-error.js";
 import { registeredRoot, type WorkspaceApiDeps } from "./workspace-api.js";
 
 export const LISTING_TTL_MS = 30_000;

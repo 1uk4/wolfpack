@@ -33,7 +33,7 @@ SDK (`packages/client/src/v1/ops.ts`): `workspaces.instructionsList/instructions
 
 ## wolfd
 
-`WorkspaceInstructions` (`packages/harness/src/wolfd/workspace-instructions.ts`) fetches the manifest with text, keeps it in memory for the synchronous prompt code, and writes it to `<wolfHome>/den/cache/instructions/<workspace>.json`.
+`WorkspaceInstructions` (`packages/harness/src/wolfd/workspace/workspace-instructions.ts`) fetches the manifest with text, keeps it in memory for the synchronous prompt code, and writes it to `<wolfHome>/den/cache/instructions/<workspace>.json`.
 
 - **Refresh.** Before each turn, before each subagent spawn, and when the event marks the workspace dirty. A new revision applies on the next turn, not mid-turn.
 - **Hub down.** wolfd serves the cached copy and marks it stale. With no cache it falls back to the repo files for a git workspace and to nothing for a folder workspace, with one warning. A thread never fails to start because of instructions.

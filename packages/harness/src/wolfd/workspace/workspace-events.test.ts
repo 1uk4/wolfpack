@@ -3,7 +3,7 @@ import { createServer, get, type IncomingMessage, type Server } from "node:http"
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ChangeEvent } from "@wolfpack/workspaces";
-import { HttpError } from "./http-error.js";
+import { HttpError } from "../http-error.js";
 import { WS_EVENTS_BLOCKED_CLOSE_MS, WS_EVENTS_KEEPALIVE_MS, WS_EVENTS_GRACE_MS, createWorkspaceEvents, type WorkspaceEventsTimers } from "./workspace-events.js";
 
 /** A manual clock: timers fire only when the test advances time. */

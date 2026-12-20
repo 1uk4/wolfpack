@@ -16,8 +16,8 @@
     },
     "./package.json": "./package.json",
     "./sandbox": {
-      "types": "./dist/wolfd/sandbox.d.ts",
-      "default": "./dist/wolfd/sandbox.js"
+      "types": "./dist/wolfd/workspace/sandbox.d.ts",
+      "default": "./dist/wolfd/workspace/sandbox.js"
     },
     "./wolfd": {
       "types": "./dist/wolfd/index.d.ts",

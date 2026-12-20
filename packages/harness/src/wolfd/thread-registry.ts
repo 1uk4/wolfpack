@@ -9,7 +9,7 @@ import { HttpError } from "./http-error.js";
 import { ActivityTap } from "./activity/activity-tap.js";
 import { workspace } from "./adapters/workspace.js";
 import type { GitInfo } from "./ports/workspace.js";
-import { activeThreadsByCwd, parallelFolderNotice } from "./parallel-folder.js";
+import { activeThreadsByCwd, parallelFolderNotice } from "./workspace/parallel-folder.js";
 import { ThreadRuntime, type WolfEventDraft } from "./thread.js";
 import { ChildLedger } from "./children/store/child-ledger.js";
 import type { ChildStore } from "./children/store/child-store.js";
@@ -27,7 +27,7 @@ import { usage } from "./adapters/usage.js";
 import { loadThreadModel, loadThreads } from "./threads.js";
 import type { WolfServerOptions } from "./options.js";
 import type { FocusStore } from "./ports/focus-store.js";
-import type { WorkspaceWiring } from "./workspace-wiring.js";
+import type { WorkspaceWiring } from "./workspace/workspace-wiring.js";
 
 export interface ThreadRegistryDeps {
   name: string;

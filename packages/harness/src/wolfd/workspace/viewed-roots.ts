@@ -1,4 +1,4 @@
-import type { WatcherClock } from "./ports/workspace.js";
+import type { WatcherClock } from "../ports/workspace.js";
 
 export interface ViewedRootsOptions {
   clock: WatcherClock;

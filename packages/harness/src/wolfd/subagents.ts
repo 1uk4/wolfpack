@@ -28,21 +28,30 @@
  * not those lingering processes (lowering idleTtlMs would be provider-wide, home included).
  *
  */
-import type { FocusStore } from "./ports/focus-store.js";
-import { createHash, randomUUID } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { dirname, isAbsolute, join, parse, relative, resolve } from "node:path";
+import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
+import { isAbsolute, join, parse, relative, resolve } from "node:path";
 import { discoverAgents, formatRosterLines, loadAgent, parseCommaList, type AgentDefinition, type AgentIsolation, type DiscoverOptions } from "@wolfpack/agents";
 import { TIERS, isTier } from "@wolfpack/engine";
-import type { Card, LedgerEntry, LedgerKind, LedgerParty, SubagentState, SubmitAck, ThreadEvent, AnyThreadSummary } from "@wolfpack/protocol";
+import type { LedgerEntry, SubagentState, SubmitAck, ThreadEvent, AnyThreadSummary } from "@wolfpack/protocol";
 import type { ConfigureOptions, EngineConversation, ThinkingLevel, WhenBusy } from "@wolfpack/engine/turn";
-import { fenceRoot, fenceViolation, markSubagentConversation, offLimitsRegex, unfenceRoot, unmarkSubagentConversation } from "@wolfpack/engine/tools/fence.js";
+import { fenceRoot, fenceViolation, markSubagentConversation, unfenceRoot, unmarkSubagentConversation } from "@wolfpack/engine/tools/fence.js";
 import { HttpError } from "./http-error.js";
+import { ChildLedger } from "./subagent-ledger.js";
+import { Outbox, RetryTimers, dropStaleMergeNotices } from "./subagent-outbox.js";
+import { Installs } from "./subagent-installs.js";
+import { activeResolver, byName, holderName, isActive, positionOf, uniqueName } from "./subagent-records.js";
+import { dirtyCount, mainState, unmergedCount } from "./subagent-git.js";
+import { childTools, featureSlug } from "./subagent-plan.js";
+import { CAUSE_TEXT, IDLE_RESUME_TEXT, WORKTREE_HINT, WORK_ID, cardQuestionText, cwdMoveNote, CWD_MOVE_NOTE, formatElapsed, formatTokens, slugify, stepOf, type SilenceCause } from "./subagent-text.js";
+import { insideGit, realpathOr, siblingWorktrees } from "./subagent-paths.js";
+import { rewriteBrief } from "./subagent-brief.js";
+import type { SubagentOptions, SubagentPort, ToolOutcome, SpawnParams } from "./subagent-types.js";
 import { DEFAULT_HOST_MAX, SlotPool } from "./subagent-slots.js";
 import { conflictBrief, conflictText, dirtyText, homeText, manualText, mergedText, ShipEvents } from "./subagent-merge.js";
 import { subAgentHead } from "@wolfpack/engine/notices/injected-text.js";
-import { appendLedger, loadChildren, readLedger, saveChildren, type ChildRecord, type Delivery } from "./subagent-store.js";
-import { STALL_ERROR_PREFIX, type ThreadRuntime, type WolfEventDraft } from "./thread.js";
+import { loadChildren, saveChildren, type ChildRecord, type Delivery } from "./subagent-store.js";
+import { STALL_ERROR_PREFIX, type ThreadRuntime } from "./thread.js";
 import { childInstructions } from "@wolfpack/prompts";
 import { loadThreads, setThreadWorkspace, type SavedThread } from "./threads.js";
 import { type InstallResult, type RepoInfo, type Workspace } from "@wolfpack/workspaces";
@@ -51,90 +60,8 @@ import { memory } from "./adapters/memory.js";
 import { workspace } from "./adapters/workspace.js";
 import { hub as hubPort } from "./adapters/hub.js";
 const { isCompleteStage } = kb();
-const { WriterGuard, abandonChild, dependenciesLine, installDependencies, wantsInstall, gitOk, gitRaw, mergeChild, createChildWorkspace, createHomeChildWorkspace, defaultIsolation, ensureFeatureWorkspace, isWriter, repoOf, resolveWorkspacesRoot, workspaceConflict, featureBranch } = workspace();
+const { WriterGuard, abandonChild, dependenciesLine, wantsInstall, gitOk, mergeChild, createChildWorkspace, createHomeChildWorkspace, defaultIsolation, ensureFeatureWorkspace, isWriter, repoOf, resolveWorkspacesRoot, workspaceConflict, featureBranch } = workspace();
 const { runDir } = hubPort();
-
-/** The tools every spawn tool set shares; a child never gets them. */
-export const SPAWN_TOOLS = ["subagent", "subagent_message", "subagents_list", "subagent_stop", "subagent_merge", "thread_open", "threads_list", "thread_review", "thread_message", "report_home"] as const;
-/** What a child always gets: the way to ask its parent a question. */
-const CHILD_ALWAYS_TOOLS = ["ask"];
-/** A profile without `tools:` gets the coding tools. */
-const DEFAULT_PROFILE_TOOLS = ["read", "write", "edit", "bash"];
-
-export interface SubagentOptions {
-  /** The wolf's directory (where wolf.yaml lives): `<wolfHome>/agent/agents` is the wolf's roster layer. */
-  wolfHome: string;
-  /** The home thread's cwd: the default cwd of a spawn, and where `<cwd>/.pi/agents` is looked up. */
-  workspace: string;
-  /** The home system prompt for a cwd (its "Your workspace is …" line): a feature thread that moves gets it from the next turn. */
-  instructionsFor?(cwd: string): string;
-  /** The workspace's hub standards (lower-case name to text), read at each child start. */
-  hubStandards?(): Readonly<Record<string, string>>;
-  /** Refreshes the hub standards before a spawn (bounded by the caller), so a child gets the current snapshot. Never fails a spawn. */
-  beforeSpawn?(): Promise<void>;
-  /** Where worktrees go (wolf.yaml `workspaces.root`). Default `<wolfHome>/workspaces`. */
-  workspacesRoot?: string;
-  /** wolf.yaml `workspaces.autosquash`: fold a task branch's fixup! commits at merge. Default false. */
-  autosquash?: boolean;
-  /** workspace.yaml adapter.config.merge: how a task branch lands on its feature branch. Default rebase-ff. */
-  mergeStyle?: "rebase-ff" | "merge-commit";
-  /** Adapter capabilities of the wolf's workspace (workspace.yaml). `isolate: false` (folder adapter): no worktrees, children run in place. Unset: git. */
-  capabilities?: { isolate?: boolean; status?: boolean; history?: boolean; review?: boolean };
-  /** workspace.yaml `standards.needs`: capabilities a standard requires. */
-  standardNeeds?: Record<string, readonly string[]>;
-  /** An existing conversation as it is stored (no reconciling with the home configuration: a child keeps its own). */
-  getConversation(id: string): Promise<EngineConversation | undefined>;
-  /** Terminate a child's owner task (the parked task its conversation hangs under). */
-  releaseOwner(taskId: string): Promise<void>;
-  /** Free what the model provider holds for a settled child's conversation (the subscription transport's parked claude process). A resume starts cold. */
-  releaseModel?(conversationId: string): Promise<void>;
-  /** A child conversation was created for `item` (the parent's work item at spawn): usage stamping pins its rows to it. Must not throw. */
-  onChildStarted?(conversationId: string, item: string | undefined, cwd: string): void;
-  /** A conversation owned by a parked task of `ownerId`. */
-  createOwned(ownerId: string, init: ConfigureOptions): Promise<{ conversation: EngineConversation; taskId: string }>;
-  /** A tier resolved through the wolf's model table. Throws for a tier it cannot resolve. */
-  resolveTier(tier: string): { provider: string; modelId: string; thinking?: string };
-  /** Names of every tool the engine can offer a conversation. */
-  registeredTools(): string[];
-  /** Per-wolf cap on running children (wolf.yaml `subagents.maxRunning`). Default 3. */
-  maxRunning?: number;
-  /** Per-host cap across every wolfd on the host. Default 6. */
-  hostMax?: number;
-  /** The host-wide slot directory. Default `~/.wolfpack/run/subagent-slots`. */
-  slotDir?: string;
-  /** How often (ms) a queued child retries a host slot another wolfd may have freed. Default 2000. */
-  slotPollMs?: number;
-  /** A work item's stage from the Work API (undefined when unknown): lets a merge catch up with a ship it missed. */
-  workStage?(workId: string): Promise<string | undefined>;
-  /** First delay (ms) before a failed delivery to a parent is tried again; doubles up to 30s. Default 500. */
-  retryBaseMs?: number;
-}
-
-/** What the manager needs from the server around it. */
-export interface SubagentPort {
-  readonly name: string;
-  readonly den: string;
-  readonly focus: FocusStore;
-  thread(id: string): ThreadRuntime | undefined;
-  /** Is this a thread wolfd knows (attached, or registered on disk)? */
-  knownThread(id: string): boolean;
-  threadOfConversation(conversationId: string): ThreadRuntime | undefined;
-  /** Register a thread for an existing or new child conversation and attach it. */
-  attachChild(summary: AnyThreadSummary, conv: EngineConversation): Promise<ThreadRuntime>;
-  /** Unregister (and close) a child's thread. */
-  detachChild(id: string): Promise<void>;
-  emitWolf(draft: WolfEventDraft): void;
-  onError(error: unknown): void;
-  /** task_done in `thread` shipped the last open task of `featureId` (end-of-feature flow; the port decides whether this thread owns it). */
-  featureComplete?(thread: ThreadRuntime, featureId: string): Promise<void> | void;
-  settleMs: number;
-}
-
-/** What a tool call answers the model. */
-export interface ToolOutcome {
-  text: string;
-  isError?: boolean;
-}
 
 /** The outcome of admit(): run now, or queue at `seq`. */
 interface Admission {
@@ -142,120 +69,7 @@ interface Admission {
   seq?: number;
 }
 
-export interface SpawnParams {
-  agent: string;
-  task: string;
-  name?: string;
-  model?: string;
-  cwd?: string;
-  isolation?: string;
-}
-
 const fail = (text: string): ToolOutcome => ({ text, isError: true });
-
-export function formatElapsed(seconds: number): string {
-  if (seconds < 60) return `${seconds}s`;
-  return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
-}
-
-/** Compact token count: 850, 3.2k, 45k. */
-function formatTokens(n: number): string {
-  return n < 1000 ? String(n) : n < 10000 ? `${(n / 1000).toFixed(1)}k` : `${Math.round(n / 1000)}k`;
-}
-
-/** Is `dir` inside a git checkout? Looks for a `.git` entry upward, so a non-git cwd never runs git. */
-function insideGit(dir: string): boolean {
-  for (let d = resolve(dir); ; d = dirname(d)) {
-    if (existsSync(join(d, ".git"))) return true;
-    if (dirname(d) === d) return false;
-  }
-}
-
-/** A branch-safe slug: lowercase letters, digits, "." "_" "-"; never empty. */
-function slugify(text: string, max = 40): string {
-  const s = text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, max).replace(/-+$/g, "");
-  return s || "x";
-}
-
-/** Pinned by the mid-turn cwd test: tools called later in the same turn already run in the new cwd; the prompt names it from the next turn. */
-const CWD_MOVE_NOTE = "Tools you call later in this turn already run there; your system prompt names it from your next turn.";
-
-/** The line put before a brief when an existing thread moved into its new feature worktree. */
-export const cwdMoveNote = (ws: Workspace): string => `This thread now works in ${ws.path} on ${ws.branch}; use paths there. ${CWD_MOVE_NOTE}\n\n`;
-
-/** How long the main checkout may take to answer git before the check is skipped. */
-const MAIN_STATE_MS = 5000;
-
-interface MainState {
-  path: string;
-  head: string;
-  count: number;
-  hash: string;
-}
-
-const WORKTREE_HINT = 'Use isolation: "worktree" for a writer that should not share the checkout.';
-
-function realpathOr(p: string): string {
-  try {
-    return realpathSync.native(p);
-  } catch {
-    return resolve(p);
-  }
-}
-
-const WORK_ID = /\bwork-[a-z0-9]+-[A-Za-z0-9]+\b/;
-
-/** One line of "what it is doing": the tool and the first thing it was given. */
-function stepOf(name: string, args: unknown): string {
-  const a = args && typeof args === "object" ? (args as Record<string, unknown>) : {};
-  const hint = [a.path, a.file_path, a.command, a.pattern, a.query].find((v) => typeof v === "string") as string | undefined;
-  const text = hint ? `${name} ${hint.replace(/\s+/g, " ").trim()}` : name;
-  return text.length > 80 ? `${text.slice(0, 79)}…` : text;
-}
-
-/** A pending card as readable text for the parent: page titles, then each question with its context, choices and trade-offs. */
-function cardQuestionText(card: Card): string {
-  const pages = card.steps ?? [{ title: card.title, fields: card.fields.map((f) => f.id) }];
-  const out: string[] = [];
-  for (const [i, page] of pages.entries()) {
-    if (page.title) out.push(pages.length > 1 ? `Page ${i + 1} of ${pages.length}: ${page.title}` : page.title);
-    for (const id of page.fields) {
-      const f = card.fields.find((x) => x.id === id);
-      if (!f) continue;
-      out.push(`- ${f.label} (${f.kind}, ${f.optional ? "optional" : "required"})`);
-      if (f.description) out.push(`  Context: ${f.description}`);
-      const options = (f as { options?: { label: string; tradeoff?: string }[] }).options ?? [];
-      for (const o of options) out.push(`  * ${o.label}${o.tradeoff ? ` — ${o.tradeoff}` : ""}`);
-    }
-  }
-  return out.join("\n");
-}
-
-type SilenceCause = "idle" | "stall";
-const CAUSE_TEXT: Record<SilenceCause, string> = { idle: "the 90 s idle timeout", stall: "the stall watchdog" };
-
-/** Sent to a child whose turn was cut off after a silent stretch (bridge idle kill or stall watchdog). The killed turn may have done part of its work, so it must look first. */
-const IDLE_RESUME_TEXT = "Your previous turn was cut off after a silent stretch (no output). Check the current state (git status, git log, the files) before repeating any step, and do not repeat a commit, push or merge that already happened. Then continue where you left off.";
-
-/** Other git worktrees of the same repo in the worktree's parent folder (a `cd` there would escape the fence). */
-function siblingWorktrees(own: string, mainDir: string): string[] {
-  const parent = dirname(own);
-  try {
-    return readdirSync(parent)
-      .map((n) => join(parent, n))
-      .filter((p) => {
-        if (p === own) return false;
-        try {
-          const g = join(p, ".git");
-          return statSync(g).isFile() && readFileSync(g, "utf8").includes(join(mainDir, ".git", "worktrees"));
-        } catch {
-          return false;
-        }
-      });
-  } catch {
-    return [];
-  }
-}
 
 export class SubagentManager {
   private records: ChildRecord[];
@@ -269,14 +83,13 @@ export class SubagentManager {
   /** Children whose current turn was already resumed once after a bridge idle-timeout kill. */
   /** Children resumed once after a silent-turn abort, with the cause of that first abort. */
   private readonly idleRetried = new Map<string, SilenceCause>();
-  private readonly ledgerSeq = new Map<string, number>();
   private readonly turnChain = new Map<string, Promise<void>>();
-  private deliverySeq = 0;
   private closed = false;
   /** Owner releases in flight, per child: a resume waits for its child's. */
   private readonly releasing = new Map<string, Promise<void>>();
-  private readonly retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
-  private readonly retryDelay = new Map<string, number>();
+  private readonly retries = new RetryTimers();
+  private readonly outbox: Outbox;
+  private readonly log: ChildLedger;
   /** The running writers, by git working dir (children; the threads themselves are checked live). */
   private readonly guard = new WriterGuard();
   private readonly featureLocks = new Map<string, Promise<unknown>>();
@@ -298,7 +111,7 @@ export class SubagentManager {
   private readonly reserved = new Map<string, number>();
   private lastSlotError = "";
   /** Dependency installs in flight for children that have not been given their brief yet, by child id. */
-  private readonly installs = new Map<string, { ctl: AbortController; path: string; p: Promise<InstallResult> }>();
+  private readonly installs = new Installs();
   /**
    * Children being given their brief: from spawn or start() through the install to the moment the brief submit has
    * landed (or failed). A message in that span waits in `rec.pending` (it is neither a resume nor a steer). The value
@@ -311,7 +124,8 @@ export class SubagentManager {
     private readonly opts: SubagentOptions,
   ) {
     this.records = loadChildren(port.den, (e) => port.onError(e));
-    for (const r of this.records) for (const d of r.outbox) this.deliverySeq = Math.max(this.deliverySeq, d.n);
+    this.outbox = new Outbox(this.records);
+    this.log = new ChildLedger(port.den, (e) => port.onError(e));
     for (const r of this.records) this.queueSeq = Math.max(this.queueSeq, r.queuedSeq ?? 0);
     this.maxRunning = Math.max(1, Math.floor(opts.maxRunning ?? 3));
     this.pool = new SlotPool(opts.slotDir ?? join(runDir(), "subagent-slots"), Math.max(1, Math.floor(opts.hostMax ?? DEFAULT_HOST_MAX)), port.name, (e) => this.slotError(e));
@@ -319,7 +133,7 @@ export class SubagentManager {
 
   close(): void {
     this.closed = true;
-    for (const id of [...this.installs.keys()]) this.abortInstall(id);
+    this.installs.abortAll();
     if (this.pollTimer) clearInterval(this.pollTimer);
     this.pollTimer = undefined;
     // A clean shutdown gives its slots back; recover() takes them again for the children that go on.
@@ -330,8 +144,7 @@ export class SubagentManager {
     for (const off of this.parentWatch.values()) off();
     for (const off of this.shipWatch.values()) off();
     this.shipWatch.clear();
-    for (const t of this.retryTimers.values()) clearTimeout(t);
-    this.retryTimers.clear();
+    this.retries.clear();
     this.unobserve.clear();
     this.parentWatch.clear();
   }
@@ -357,7 +170,7 @@ export class SubagentManager {
   // ---- /header git tree ----
 
   ledgerOf(childThreadId: string): LedgerEntry[] | undefined {
-    return this.records.some((r) => r.id === childThreadId) ? readLedger(this.port.den, childThreadId, (e) => this.port.onError(e)) : undefined;
+    return this.records.some((r) => r.id === childThreadId) ? this.log.read(childThreadId) : undefined;
   }
 
   isChild(threadId: string): boolean {
@@ -379,7 +192,7 @@ export class SubagentManager {
       ...(r.step ? { step: r.step } : {}),
       tokens: r.tokens,
       ...(r.taskId ? { taskId: r.taskId } : {}),
-      ...(r.state === "queued" ? { queuePosition: this.positionOf(r) } : {}),
+      ...(r.state === "queued" ? { queuePosition: positionOf(this.records, r) } : {}),
       ...this.closedOf(r),
     };
   }
@@ -414,11 +227,6 @@ export class SubagentManager {
       if (this.port.thread(r.id)?.summary.closed) out.push(r.id, ...this.closeChildrenOf(r.id, seen));
     }
     return out;
-  }
-
-  /** 1-based place in the queue. */
-  private positionOf(r: ChildRecord): number {
-    return 1 + this.records.filter((o) => o.state === "queued" && (o.queuedSeq ?? 0) < (r.queuedSeq ?? 0)).length;
   }
 
   private roster(): DiscoverOptions {
@@ -485,8 +293,8 @@ export class SubagentManager {
       if (params.isolation !== undefined && params.isolation !== (def.isolation ?? "none")) return fail(`The "${def.name}" agent is pinned to its own working directory and runs with isolation "${def.isolation ?? "none"}"; remove the isolation parameter.`);
     }
 
-    const { tools, missing } = this.childTools(def);
-    const name = this.uniqueName(parent.summary.id, params.name?.trim() || def.name);
+    const { tools, missing } = childTools(def, this.opts.registeredTools());
+    const name = uniqueName(this.records, parent.summary.id, params.name?.trim() || def.name);
     const id = `${this.port.name}/sub-${randomUUID().slice(0, 8)}`;
     const plan = await this.planIsolation({ parent, def, requested: params.isolation as AgentIsolation | undefined, cwd: this.resolveCwd(params.cwd, def, parent), name, id });
     if (!plan.ok) return fail(plan.error);
@@ -497,7 +305,7 @@ export class SubagentManager {
     const brief = plan.workspace ? rewriteBrief(params.task, plan.offLimits ?? [], plan.workspace.path) : params.task;
 
     // The main checkout is read in the background from here: a worktree child is blamed only for what changes after.
-    const baselineP = plan.workspace ? this.mainState(plan.workspace.repo.mainDir) : Promise.resolve(undefined);
+    const baselineP = plan.workspace ? mainState(plan.workspace.repo.mainDir) : Promise.resolve(undefined);
     const init: ConfigureOptions = {
       model: { provider: model.provider, modelId: model.modelId },
       ...(model.thinking ? { thinkingLevel: model.thinking as ThinkingLevel } : {}),
@@ -584,14 +392,14 @@ export class SubagentManager {
       }
       this.endStarting(id, token);
     }
-    this.ledger(rec, "parent", "child", "brief", brief);
+    this.log.append(rec.id, "parent", "child", "brief", brief);
     this.announce(rec);
     if (landed) {
       const thread = this.port.thread(id);
       if (thread) await this.flushPending(rec, thread); // (messages that came in while the brief was being submitted)
     }
     if (!run) {
-      this.shownPosition.set(id, this.positionOf(rec)); // (announced just above)
+      this.shownPosition.set(id, positionOf(this.records, rec)); // (announced just above)
       void this.pump(); // (a slot may have freed while this spawn was being set up; also starts the poll)
     }
 
@@ -604,7 +412,7 @@ export class SubagentManager {
         (notes.length ? `${notes.join(" ")} ` : "") +
         (run
           ? `Sub-agent "${name}" launched and is now running. `
-          : `Sub-agent "${name}" is queued (position ${this.positionOf(rec)}): ${this.maxRunning} sub-agents per wolf and ${this.pool.hostMax} per host run at once. It starts by itself when a slot frees. `) +
+          : `Sub-agent "${name}" is queued (position ${positionOf(this.records, rec)}): ${this.maxRunning} sub-agents per wolf and ${this.pool.hostMax} per host run at once. It starts by itself when a slot frees. `) +
         `Do NOT generate or assume any results — you have no idea what the sub-agent will do or produce. ` +
         `The results will be delivered to you automatically as a steer message when the sub-agent finishes. ` +
         `Until then, move on to other work or tell the user you're waiting.` +
@@ -618,7 +426,7 @@ export class SubagentManager {
     const parent = this.port.threadOfConversation(callerConversationId);
     if (!name?.trim()) return fail("Provide the subagent's `name` to steer (if running) or resume (if finished).");
     if (!message?.trim()) return fail("`message` is required.");
-    const rec = parent ? this.byName(parent.summary.id, name.trim()) : undefined;
+    const rec = parent ? byName(this.records, parent.summary.id, name.trim()) : undefined;
     if (!rec) {
       const known = parent ? this.records.filter((r) => r.parentThreadId === parent.summary.id).map((r) => r.name) : [];
       return fail(`No subagent named "${name}" in this thread. ` + (known.length ? `Known subagents: ${known.join(", ")}.` : "No subagents have been spawned in this thread yet."));
@@ -640,7 +448,7 @@ export class SubagentManager {
   /** `subagent_stop`: cancel a child's turn; with `abandon`, also discard its worktree and branch (the tool gates unmerged work on the owner's yes). */
   async stopByName(callerConversationId: string, name: string, abandon = false, confirmed = false): Promise<ToolOutcome> {
     const parent = this.port.threadOfConversation(callerConversationId);
-    const rec = parent && name?.trim() ? this.byName(parent.summary.id, name.trim()) : undefined;
+    const rec = parent && name?.trim() ? byName(this.records, parent.summary.id, name.trim()) : undefined;
     if (!rec) return fail(`No subagent named "${name}" in this thread.`);
     if (abandon) {
       const refusal = await this.abandonRefusal(rec, confirmed);
@@ -688,7 +496,7 @@ export class SubagentManager {
       // waits in `pending` and goes in with the brief, or right after it if the input was already built.
       (rec.pending ??= []).push(text);
       this.persist();
-      this.ledger(rec, from, "child", "steer", text);
+      this.log.append(rec.id, from, "child", "steer", text);
       return { messageId: randomUUID(), disposition: "queued" };
     }
     if (live && whenBusy === "reject") throw new HttpError("busy", `thread ${rec.id} is busy`);
@@ -697,7 +505,7 @@ export class SubagentManager {
     if (!live && rec.guardDir) {
       // A resumed writer is a running writer again: it needs its working dir free.
       const held = this.guard.acquire(rec.guardDir, rec.id);
-      if (!held.ok) throw new HttpError("invalid_request", `cannot resume "${rec.name}": ${this.holderName(held.owner)} is working in ${rec.guardDir}. ${WORKTREE_HINT}`);
+      if (!held.ok) throw new HttpError("invalid_request", `cannot resume "${rec.name}": ${holderName(this.records, held.owner)} is working in ${rec.guardDir}. ${WORKTREE_HINT}`);
     }
     if (!live && !this.held.has(rec.id)) {
       // A finished child needs a slot to run again; with none free the resume queues.
@@ -707,7 +515,7 @@ export class SubagentManager {
         rec.pending = [text];
         this.reserved.delete(rec.id);
         this.setState(rec, "queued");
-        this.ledger(rec, from, "child", "resume", text);
+        this.log.append(rec.id, from, "child", "resume", text);
         return { messageId: randomUUID(), disposition: "queued" };
       }
     }
@@ -722,7 +530,7 @@ export class SubagentManager {
       this.persist();
       this.announce(rec);
       this.ensureInstall(rec);
-      this.ledger(rec, from, "child", "resume", text);
+      this.log.append(rec.id, from, "child", "resume", text);
       void this.submitWhenInstalled(rec, token);
       return { messageId: randomUUID(), disposition: "queued" };
     }
@@ -744,7 +552,7 @@ export class SubagentManager {
         this.persist();
         this.announce(rec);
       }
-      this.ledger(rec, from, "child", live ? "steer" : "resume", text);
+      this.log.append(rec.id, from, "child", live ? "steer" : "resume", text);
       return ack;
     } catch (e) {
       if (!live) {
@@ -762,7 +570,7 @@ export class SubagentManager {
     const thread = this.port.thread(id);
     if (!rec || !thread) return fail(`No subagent ${id}.`);
     if (rec.state === "done" || rec.state === "failed" || rec.state === "stopped") return { text: `Sub-agent "${rec.name}" is not running (${rec.state}).` };
-    this.abortInstall(id);
+    this.installs.abort(id);
     this.starting.delete(id);
     if (thread.isRunning) {
       rec.stopping = by;
@@ -965,7 +773,7 @@ export class SubagentManager {
     if (reason === "aborted" && this.resultDelivered.has(rec.id)) {
       // A continuation after a delivered result (no new input from the parent or owner): the work is done, keep it so.
       const message = "an unrequested abort hit a run that continued after the result was delivered";
-      this.ledger(rec, "system", "parent", "error", message);
+      this.log.append(rec.id, "system", "parent", "error", message);
       this.port.onError(new Error(`subagent ${rec.id}: ${message}`));
       this.settle(rec, "done");
       return;
@@ -984,12 +792,12 @@ export class SubagentManager {
       if (first === undefined) {
         this.idleRetried.set(rec.id, cause);
         const message = `the turn was killed by ${CAUSE_TEXT[cause]} (no output from the model); resuming it once`;
-        this.ledger(rec, "system", "parent", "error", message);
+        this.log.append(rec.id, "system", "parent", "error", message);
         console.error(`subagent ${rec.id} (${name}): ${message}`);
         void this.send(rec, IDLE_RESUME_TEXT, "parent", "steer").catch((e) => {
           this.port.onError(e);
           const why = e instanceof Error ? e.message : String(e);
-          this.ledger(rec, "system", "parent", "error", `the resume failed: ${why} (after ${CAUSE_TEXT[cause]})`);
+          this.log.append(rec.id, "system", "parent", "error", `the resume failed: ${why} (after ${CAUSE_TEXT[cause]})`);
           this.settle(rec, "failed", `${subAgentHead(name, "failed")}${elapsed}: its turn was killed by ${CAUSE_TEXT[cause]} and resuming it failed (${why}).\n\nYou can resume the session with subagent_message.${followUp}`);
         });
         return;
@@ -997,7 +805,7 @@ export class SubagentManager {
       this.idleRetried.delete(rec.id);
       const both = first === cause ? `by ${CAUSE_TEXT[cause]} twice` : `twice: first by ${CAUSE_TEXT[first]}, then by ${CAUSE_TEXT[cause]}`;
       const message = `the turn was killed ${both}`;
-      this.ledger(rec, "system", "parent", "error", message);
+      this.log.append(rec.id, "system", "parent", "error", message);
       this.port.onError(new Error(`subagent ${rec.id}: ${message}`));
       this.settle(rec, "failed", `${subAgentHead(name, "failed")}${elapsed}: its turn was killed ${both} (no output from the model).\n\nYou can resume the session with subagent_message.${followUp}`);
       return;
@@ -1005,7 +813,7 @@ export class SubagentManager {
     if (reason === "aborted") {
       // Nobody asked for this stop (Stop button, subagent_stop, parent release): it is a fault, not an operator decision.
       const message = "the turn was aborted without a stop request";
-      this.ledger(rec, "system", "parent", "error", message);
+      this.log.append(rec.id, "system", "parent", "error", message);
       this.port.onError(new Error(`subagent ${rec.id}: ${message}`));
       this.settle(rec, "failed", `${subAgentHead(name, "failed")}${elapsed}: its turn was aborted although nobody stopped it.\n\nYou can resume the session with subagent_message.${followUp}`);
       return;
@@ -1013,7 +821,7 @@ export class SubagentManager {
     if (reason === "error") {
       const message = this.lastError.get(rec.id) ?? "the turn failed";
       this.lastError.delete(rec.id);
-      this.ledger(rec, "child", "parent", "error", message);
+      this.log.append(rec.id, "child", "parent", "error", message);
       this.settle(
         rec,
         "failed",
@@ -1025,7 +833,7 @@ export class SubagentManager {
     const pending = thread.cards.pending();
     if (pending.length > 0) {
       const question = pending.map((p) => cardQuestionText(p.card)).filter(Boolean).join("\n\n");
-      this.ledger(rec, "child", "parent", "question", question);
+      this.log.append(rec.id, "child", "parent", "question", question);
       this.settle(
         rec,
         "waiting",
@@ -1034,7 +842,7 @@ export class SubagentManager {
       return;
     }
     const summary = thread.lastAssistantText() || "(no output)";
-    this.ledger(rec, "child", "parent", "result", summary);
+    this.log.append(rec.id, "child", "parent", "result", summary);
     this.resultDelivered.add(rec.id);
     this.settle(rec, "done", `${subAgentHead(name, "completed")}${elapsed}).\n\n${summary}${followUp}`);
     const resolved = rec.resolves ? this.records.find((r) => r.id === rec.resolves) : undefined;
@@ -1044,7 +852,7 @@ export class SubagentManager {
 
   private finishStopped(rec: ChildRecord, by: "parent" | "owner"): void {
     delete rec.stopping;
-    this.ledger(rec, by, "child", "stop", by === "owner" ? "stopped by the operator" : "stopped by the parent");
+    this.log.append(rec.id, by, "child", "stop", by === "owner" ? "stopped by the operator" : "stopped by the parent");
     // The parent that stopped it knows; one stopped from the console has to be told.
     this.settle(rec, "stopped", by === "owner" ? `${subAgentHead(rec.name, "stopped")}.\n\nFollow up with subagent_message({ name: "${rec.name}", message: "…" }) to resume it.` : undefined);
   }
@@ -1068,9 +876,7 @@ ${text}`;
       delete rec.mainWarning;
     }
     if (text !== undefined) {
-      const n = ++this.deliverySeq;
-      // The id must be unique across restarts (the counter restarts from the outbox): the parent-side check is by id.
-      rec.outbox.push({ n, id: `${rec.id.split("/").pop()}.${randomUUID().slice(0, 8)}`, text });
+      this.outbox.add(rec, text);
     }
     this.setState(rec, state);
     if (state === "done" || state === "failed" || state === "stopped") {
@@ -1085,24 +891,6 @@ ${text}`;
     } else if (text !== undefined) this.flush(rec.parentThreadId);
   }
 
-  /** The main checkout's HEAD, and how many uncommitted files it has with a hash of them (undefined when git cannot say in time). */
-  private async mainState(dir: string): Promise<MainState | undefined> {
-    const read = async (): Promise<MainState | undefined> => {
-      try {
-        const head = await gitOk(dir, ["rev-parse", "HEAD"]);
-        // A watcher must not write into the main checkout's .git: no optional index lock (status would refresh and rewrite the
-        // index, racing whoever removes or edits that repo), and a read the race below gave up on is killed, not left running.
-        const r = await gitRaw(dir, ["status", "--porcelain", "--untracked-files=all"], { noOptionalLocks: true, timeoutMs: MAIN_STATE_MS });
-        if (r.code !== 0) throw new Error(`git status failed in ${dir}`);
-        const lines = r.stdout.toString("utf8").split("\n").map((l) => l.trim()).filter(Boolean).sort();
-        return { path: dir, head, count: lines.length, hash: createHash("sha1").update(lines.join("\n")).digest("hex") };
-      } catch {
-        return undefined;
-      }
-    };
-    return Promise.race([read(), new Promise<undefined>((r) => setTimeout(() => r(undefined), MAIN_STATE_MS).unref())]);
-  }
-
   /**
    * A worktree child's turn is over: did the main checkout change since the last look? If so the warning is kept on the
    * record for settle() to put in front of the result (it is not lost to a restart), with a ledger entry and onError.
@@ -1111,13 +899,13 @@ ${text}`;
   private async checkMain(rec: ChildRecord): Promise<void> {
     const before = rec.mainWatch;
     if (!before) return;
-    const now = await this.mainState(before.path);
+    const now = await mainState(before.path);
     if (!now) return;
     const added = Math.max(0, now.count - before.count);
     if (now.head !== before.head || added > 0 || (now.count === before.count && now.hash !== before.hash)) {
       const warning = `WARNING: the main checkout ${before.path} changed while this child ran (HEAD ${before.head.slice(0, 9)} -> ${now.head.slice(0, 9)}; ${added} new uncommitted files). Its work may not be in its worktree.`;
       rec.mainWarning = rec.mainWarning ? `${rec.mainWarning}\n${warning}` : warning;
-      this.ledger(rec, "system", "parent", "error", warning);
+      this.log.append(rec.id, "system", "parent", "error", warning);
       this.port.onError(new Error(`subagent ${rec.id}: ${warning}`));
     }
     rec.mainWatch = now;
@@ -1208,7 +996,7 @@ ${text}`;
 
   /** A finished child whose task shipped before it finished (or while wolfd was down): merge it, once. */
   private async mergeIfShipped(rec: ChildRecord, attempt = 0): Promise<void> {
-    if (this.closed || !rec.workspace || !rec.taskId || rec.mergeTried || !this.opts.workStage || this.isActive(rec)) return;
+    if (this.closed || !rec.workspace || !rec.taskId || rec.mergeTried || !this.opts.workStage || isActive(rec)) return;
     const stage = await this.opts.workStage(rec.taskId);
     if (stage && isCompleteStage(stage)) return void (await this.mergeRec(rec));
     // No answer (the hub was slow or down, e.g. at boot): ask again later while running, so a ship is not missed until the next restart.
@@ -1217,30 +1005,16 @@ ${text}`;
 
   private retryStageLater(rec: ChildRecord, attempt: number): void {
     const key = `stage:${rec.id}`;
-    if (this.closed || this.retryTimers.has(key)) return;
-    const t = setTimeout(() => {
-      this.retryTimers.delete(key);
-      void this.mergeIfShipped(rec, attempt).catch((e) => this.port.onError(e));
-    }, Math.min(30_000, (this.opts.retryBaseMs ?? 500) * 2 ** (attempt - 1)));
-    t.unref();
-    this.retryTimers.set(key, t);
-  }
-
-  private isActive(rec: ChildRecord): boolean {
-    return rec.state === "running" || rec.state === "queued" || rec.state === "waiting";
-  }
-
-  /** The conflict worker for `rec`'s branch that is still active (queued, running or waiting), if any. */
-  private activeResolver(rec: ChildRecord): ChildRecord | undefined {
-    return this.records.find((r) => r.resolves === rec.id && this.isActive(r));
+    if (this.closed || this.retries.has(key)) return;
+    this.retries.after(key, Math.min(30_000, (this.opts.retryBaseMs ?? 500) * 2 ** (attempt - 1)), () => void this.mergeIfShipped(rec, attempt).catch((e) => this.port.onError(e)));
   }
 
   /** Why `rec`'s worktree cannot be changed right now (a conflict worker holds it), or undefined. */
   private heldBy(rec: ChildRecord): string | undefined {
-    const worker = this.activeResolver(rec);
+    const worker = activeResolver(this.records, rec);
     const holder = rec.workspace ? this.guard.holder(rec.workspace.path) : undefined;
     if (worker) return `the conflict worker "${worker.name}" is working in ${rec.workspace?.path}`;
-    if (holder !== undefined && holder !== rec.id) return `${this.holderName(holder)} is working in ${rec.workspace?.path}`;
+    if (holder !== undefined && holder !== rec.id) return `${holderName(this.records, holder)} is working in ${rec.workspace?.path}`;
     return undefined;
   }
 
@@ -1252,7 +1026,7 @@ ${text}`;
 
   /** Tell the parent something about a child (exactly once, in order, like a result). */
   private tell(rec: ChildRecord, text: string): void {
-    rec.outbox.push({ n: ++this.deliverySeq, id: `${rec.id.split("/").pop()}.${randomUUID().slice(0, 8)}`, text });
+    this.outbox.add(rec, text);
     this.persist();
     this.flush(rec.parentThreadId);
   }
@@ -1287,7 +1061,7 @@ ${text}`;
         tried();
         return say(homeText(rec, ws));
       }
-      if (this.isActive(rec)) return say(`Not merged yet: sub-agent "${rec.name}" is still ${rec.state}. Its branch is merged when it finishes (the task has shipped); or stop it and call subagent_merge({ name: "${rec.name}", action: "retry" }).`);
+      if (isActive(rec)) return say(`Not merged yet: sub-agent "${rec.name}" is still ${rec.state}. Its branch is merged when it finishes (the task has shipped); or stop it and call subagent_merge({ name: "${rec.name}", action: "retry" }).`);
       const held = this.heldBy(rec);
       if (held) return say(`Not merged: ${held}. When it finishes the branch is merged again.`);
       let n = 0;
@@ -1296,14 +1070,14 @@ ${text}`;
         n = Number(await gitOk(feature.path, ["rev-list", "--count", `${feature.branch}..${ws.branch}`]));
         const res = await mergeChild(ws, feature, {}, { autosquash: this.opts.autosquash === true, ...(this.opts.mergeStyle ? { merge: this.opts.mergeStyle } : {}) });
         if (!res.ok) {
-          this.ledger(rec, "system", "parent", "error", `merge conflict: ${res.files.join(", ")}`);
+          this.log.append(rec.id, "system", "parent", "error", `merge conflict: ${res.files.join(", ")}`);
           tried();
           return say(conflictText(rec, ws, feature, res.files, res.notes));
         }
         notes = res.notes;
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
-        this.ledger(rec, "system", "parent", "error", `merge refused: ${msg}`);
+        this.log.append(rec.id, "system", "parent", "error", `merge refused: ${msg}`);
         tried();
         return say(dirtyText(rec, ws, msg));
       }
@@ -1311,7 +1085,7 @@ ${text}`;
       delete rec.workspace;
       this.guard.releaseAll(rec.id);
       this.persist();
-      this.ledger(rec, "system", "parent", "result", `merged ${ws.branch} into ${feature.branch}`);
+      this.log.append(rec.id, "system", "parent", "result", `merged ${ws.branch} into ${feature.branch}`);
       const text = say(mergedText(ws, feature, n, notes));
       this.childResolved(rec, true);
       return text;
@@ -1320,37 +1094,13 @@ ${text}`;
     }
   }
 
-  /** Commits on the child's branch that are in no other branch yet: against the feature branch, or for a home child the commit it was cut from. undefined when it cannot be counted. */
-  private async unmergedCount(rec: ChildRecord): Promise<number | undefined> {
-    const ws = rec.workspace;
-    if (!ws) return undefined;
-    const base = this.featureWsOf(rec)?.branch ?? rec.base;
-    if (!base) return undefined;
-    try {
-      const n = Number(await gitOk(ws.repo.mainDir, ["rev-list", "--count", `${base}..${ws.branch}`]));
-      return Number.isFinite(n) ? n : undefined;
-    } catch {
-      return undefined;
-    }
-  }
-
-  /** Files with uncommitted changes in the child's worktree (staged, unstaged and untracked); undefined when it cannot be read. */
-  private async dirtyCount(rec: ChildRecord): Promise<number | undefined> {
-    if (!rec.workspace) return undefined;
-    try {
-      return (await gitOk(rec.workspace.path, ["status", "--porcelain", "--untracked-files=all"])).split("\n").filter(Boolean).length;
-    } catch {
-      return undefined;
-    }
-  }
-
   /** What the tool's gate needs to know before an abandon: the branch and its unmerged commits (undefined count: could not be counted, so ask). Undefined when there is nothing to abandon. */
   async abandonInfo(callerConversationId: string, name: string): Promise<{ branch: string; unmerged: number | undefined; dirty: number | undefined; refusal?: string } | undefined> {
     const parent = this.port.threadOfConversation(callerConversationId);
-    const rec = parent && name?.trim() ? this.byName(parent.summary.id, name.trim()) : undefined;
+    const rec = parent && name?.trim() ? byName(this.records, parent.summary.id, name.trim()) : undefined;
     if (!rec?.workspace) return undefined;
     const held = this.heldBy(rec);
-    return { branch: rec.workspace.branch, unmerged: await this.unmergedCount(rec), dirty: await this.dirtyCount(rec), ...(held ? { refusal: `Not abandoned: ${held}. Stop it first, or wait for it to finish.` } : {}) };
+    return { branch: rec.workspace.branch, unmerged: await unmergedCount(rec, this.featureWsOf(rec)?.branch), dirty: await dirtyCount(rec), ...(held ? { refusal: `Not abandoned: ${held}. Stop it first, or wait for it to finish.` } : {}) };
   }
 
   /** Why an abandon must not go ahead (unconfirmed unmerged work, a conflict worker in the worktree), or undefined. */
@@ -1358,13 +1108,13 @@ ${text}`;
     if (!rec.workspace) return undefined;
     const held = this.heldBy(rec);
     if (held) return `Not abandoned: ${held}. Stop it first, or wait for it to finish.`;
-    if (!confirmed && ((await this.unmergedCount(rec)) !== 0 || (await this.dirtyCount(rec)) !== 0)) return `Not abandoned: ${rec.workspace.branch} has unmerged commits or uncommitted files and the owner has not confirmed.`;
+    if (!confirmed && ((await unmergedCount(rec, this.featureWsOf(rec)?.branch)) !== 0 || (await dirtyCount(rec)) !== 0)) return `Not abandoned: ${rec.workspace.branch} has unmerged commits or uncommitted files and the owner has not confirmed.`;
     return undefined;
   }
 
   /** Discard a child's worktree and branch (the child must not be active). Unmerged commits need `confirmed` (the tool's gate). */
   private async abandon(rec: ChildRecord, confirmed: boolean, extra = ""): Promise<ToolOutcome> {
-    if (this.isActive(rec)) return fail(`"${rec.name}" is still ${rec.state}: stop it first.`);
+    if (isActive(rec)) return fail(`"${rec.name}" is still ${rec.state}: stop it first.`);
     const ws = rec.workspace;
     if (!ws) return fail(`"${rec.name}" has no worktree to abandon.`);
     const refusal = await this.abandonRefusal(rec, confirmed);
@@ -1378,7 +1128,7 @@ ${text}`;
     delete rec.workspace;
     this.guard.releaseAll(rec.id);
     this.persist();
-    this.ledger(rec, "parent", "child", "stop", `abandoned ${ws.branch}`);
+    this.log.append(rec.id, "parent", "child", "stop", `abandoned ${ws.branch}`);
     this.childResolved(rec, false);
     // (line one is what the gate's spent-yes check reads back)
     return { text: `Abandoned ${ws.branch}: its worktree and branch are removed.${extra ? `\n${extra}` : ""}` };
@@ -1387,7 +1137,7 @@ ${text}`;
   /** `subagent_merge`: act on a child's branch: retry the merge, hand a conflict to a worker, give the owner the manual steps, or abandon it (`confirmed`: the tool's gate passed). */
   async mergeByName(callerConversationId: string, name: string, action: string, confirmed = false): Promise<ToolOutcome> {
     const parent = this.port.threadOfConversation(callerConversationId);
-    const rec = parent && name?.trim() ? this.byName(parent.summary.id, name.trim()) : undefined;
+    const rec = parent && name?.trim() ? byName(this.records, parent.summary.id, name.trim()) : undefined;
     if (!parent || !rec) return fail(`No subagent named "${name}" in this thread.`);
     if (!rec.workspace) return fail(`"${rec.name}" has no worktree: it was merged or abandoned, or it ran in a shared checkout.`);
     const feature = this.featureWsOf(rec);
@@ -1403,7 +1153,7 @@ ${text}`;
         return feature ? { text: manualText(rec.workspace, feature) } : fail(`"${rec.name}" is a home child; ${homeText(rec, rec.workspace)}`);
       case "resolve": {
         if (!feature) return fail(`"${rec.name}" is a home child with no feature branch to rebase onto.`);
-        const active = this.activeResolver(rec);
+        const active = activeResolver(this.records, rec);
         if (active) return fail(`A conflict worker ("${active.name}", ${active.state}) is already resolving ${rec.workspace.branch}. Wait for it, or stop it first.`);
         const taken = this.records.filter((r) => r.parentThreadId === parent.summary.id).some((r) => r.name === `${rec.name}-resolve`);
         const out = await this.spawn(callerConversationId, { agent: "worker", task: conflictBrief(rec.workspace, feature), name: taken ? `${rec.name}-resolve-${randomUUID().slice(0, 4)}` : `${rec.name}-resolve`, cwd: rec.workspace.path, isolation: "none" }, { resolves: rec.id });
@@ -1425,27 +1175,10 @@ ${text}`;
     );
   }
 
-  /**
-   * A "Not merged" / conflict notice describes a branch that is waiting for the owner. Once the child's worktree is gone
-   * (abandoned, removed by hand, merged since) it is stale and must not be replayed to the parent (work-wolfpack-UB6wVIT).
-   * The "Merged ..." notice is not stale: it is about a worktree that is gone by design.
-   */
-  private dropStaleMergeNotices(parentId: string): void {
-    let changed = false;
-    for (const rec of this.records) {
-      if (rec.parentThreadId !== parentId) continue;
-      const head = subAgentHead(rec.name, "merge");
-      const gone = !rec.workspace || !existsSync(rec.workspace.path);
-      const keep = rec.outbox.filter((d) => !(gone && d.text.startsWith(head) && /^(Not merged|Merge conflict)/.test(d.text.slice(head.length))));
-      if (keep.length !== rec.outbox.length) { rec.outbox = keep; changed = true; }
-    }
-    if (changed) this.persist();
-  }
-
   private async drain(parentId: string): Promise<void> {
     for (;;) {
       if (this.closed) return;
-      this.dropStaleMergeNotices(parentId);
+      if (dropStaleMergeNotices(this.records, parentId)) this.persist();
       let next: { rec: ChildRecord; d: Delivery } | undefined;
       for (const rec of this.records) {
         if (rec.parentThreadId !== parentId) continue;
@@ -1460,7 +1193,7 @@ ${text}`;
         for (const rec of this.records) {
           if (rec.parentThreadId !== parentId) continue;
           for (const d of rec.outbox) {
-            this.ledger(rec, "system", "parent", "error", `undeliverable: parent thread ${parentId} is gone`);
+            this.log.append(rec.id, "system", "parent", "error", `undeliverable: parent thread ${parentId} is gone`);
             this.port.onError(new Error(`subagent ${rec.id}: delivery ${d.id} dropped, parent ${parentId} is gone`));
           }
           rec.outbox = [];
@@ -1485,7 +1218,7 @@ ${text}`;
           return;
         }
       }
-      this.retryDelay.delete(parentId);
+      this.retries.resetBackoff(parentId);
       rec.outbox = rec.outbox.filter((x) => x.n !== d.n);
       this.persist();
     }
@@ -1493,21 +1226,13 @@ ${text}`;
 
   /** A delivery failed: try this parent again after a growing delay (kept in the outbox meanwhile). */
   private retryLater(parentId: string): void {
-    if (this.closed || this.retryTimers.has(parentId)) return;
-    const base = this.opts.retryBaseMs ?? 500;
-    const delay = Math.min(30_000, (this.retryDelay.get(parentId) ?? base / 2) * 2);
-    this.retryDelay.set(parentId, delay);
-    const t = setTimeout(() => {
-      this.retryTimers.delete(parentId);
-      this.flush(parentId);
-    }, delay);
-    t.unref();
-    this.retryTimers.set(parentId, t);
+    if (this.closed || this.retries.has(parentId)) return;
+    this.retries.after(parentId, this.retries.backoff(parentId, this.opts.retryBaseMs ?? 500), () => this.flush(parentId));
   }
 
   /** Remove a child worktree and branch that never ran (errors are reported, not thrown). */
   private async dropWorkspace(ws: Workspace): Promise<void> {
-    for (const [id, e] of [...this.installs]) if (e.path === ws.path) this.abortInstall(id);
+    this.installs.abortAt(ws.path);
     unfenceRoot(ws.path);
     await abandonChild(ws).catch((e) => this.port.onError(e));
   }
@@ -1626,7 +1351,7 @@ ${text}`;
     const queued = this.records.filter((r) => r.state === "queued");
     for (const id of [...this.shownPosition.keys()]) if (!queued.some((r) => r.id === id)) this.shownPosition.delete(id);
     for (const r of queued) {
-      const pos = this.positionOf(r);
+      const pos = positionOf(this.records, r);
       if (this.shownPosition.get(r.id) !== pos) {
         this.shownPosition.set(r.id, pos);
         this.announce(r);
@@ -1644,14 +1369,11 @@ ${text}`;
 
   /** Start the child's dependency install (never throws); a failure is also reported to the parent through onError. */
   private startInstall(rec: ChildRecord, path: string): void {
-    const ctl = new AbortController();
-    const p = installDependencies(path, { signal: ctl.signal }).then((r) => {
+    this.installs.start(rec.id, path, (r) => {
       if (r.status === "failed" && r.cause !== "aborted") {
         this.port.onError(new Error(`subagent ${rec.id}: ${r.reason} (dependencies in ${path}${r.logPath ? `, log: ${r.logPath}` : ""})`));
       }
-      return r;
     });
-    this.installs.set(rec.id, { ctl, path, p });
   }
 
   /**
@@ -1664,14 +1386,6 @@ ${text}`;
     if (!path || !rec.guardDir || this.installs.has(rec.id)) return;
     if (!wantsInstall(path) || existsSync(join(path, "node_modules"))) return;
     this.startInstall(rec, path);
-  }
-
-  /** Cancel a child's install (kills pnpm) and forget it, so nothing is submitted for it afterwards. */
-  private abortInstall(id: string): void {
-    const e = this.installs.get(id);
-    if (!e) return;
-    this.installs.delete(id);
-    e.ctl.abort();
   }
 
   /**
@@ -1689,7 +1403,7 @@ ${text}`;
       if (this.closed || rec.state !== "running" || this.starting.get(rec.id) !== token) return;
       thread = this.port.thread(rec.id);
       if (!thread) {
-        this.ledger(rec, "system", "parent", "error", "could not start: the child's thread is not attached");
+        this.log.append(rec.id, "system", "parent", "error", "could not start: the child's thread is not attached");
         this.settle(rec, "failed", `${subAgentHead(rec.name, "couldNotStart")}its thread is not attached.`);
         return;
       }
@@ -1697,7 +1411,7 @@ ${text}`;
     } catch (e) {
       if ((rec.state as string) === "stopped") return; // (stopped while submitting)
       const message = e instanceof Error ? e.message : String(e);
-      this.ledger(rec, "child", "parent", "error", message);
+      this.log.append(rec.id, "child", "parent", "error", message);
       this.settle(rec, "failed", `${subAgentHead(rec.name, "couldNotStart")}${message}`);
       return;
     } finally {
@@ -1731,7 +1445,7 @@ ${text}`;
       await thread.submit(text, "followUp");
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
-      this.ledger(rec, "child", "parent", "error", `message not delivered: ${message}`);
+      this.log.append(rec.id, "child", "parent", "error", `message not delivered: ${message}`);
       this.port.onError(new Error(`subagent ${rec.id}: message not delivered: ${message}`));
     }
   }
@@ -1751,7 +1465,7 @@ ${text}`;
     this.resultDelivered.delete(rec.id);
     const thread = this.port.thread(rec.id);
     if (!thread) {
-      this.ledger(rec, "system", "parent", "error", "could not start: the child's thread is not attached");
+      this.log.append(rec.id, "system", "parent", "error", "could not start: the child's thread is not attached");
       this.settle(rec, "failed", `${subAgentHead(rec.name, "couldNotStart")}its thread is not attached.`);
       return;
     }
@@ -1791,7 +1505,7 @@ ${text}`;
       delete rec.resuming;
       if (rec.state === "stopped") return; // stopped meanwhile: stays stopped
       const message = e instanceof Error ? e.message : String(e);
-      this.ledger(rec, "child", "parent", "error", message);
+      this.log.append(rec.id, "child", "parent", "error", message);
       this.settle(rec, "failed", `${subAgentHead(rec.name, "couldNotStart")}${message}`);
     }
   }
@@ -1836,7 +1550,7 @@ ${text}`;
       if (!writer) return inPlace();
       const others = await this.otherWriters(a.parent.summary.id);
       const holder = this.guard.holder(repo.toplevel);
-      const busy = holder !== undefined ? this.holderName(holder) : others.find((o) => o.toplevel === repo.toplevel)?.who;
+      const busy = holder !== undefined ? holderName(this.records, holder) : others.find((o) => o.toplevel === repo.toplevel)?.who;
       if (busy !== undefined) {
         return { ok: false, error: `Refused: ${busy} is already writing in ${repo.toplevel}, and two writers in one checkout overwrite each other. Spawn this sub-agent with isolation: "worktree" (its own branch and worktree), or wait for the other to finish.` };
       }
@@ -1889,7 +1603,7 @@ ${text}`;
       const saved = this.savedThread(parent);
       if (saved?.workspace) return { ws: saved.workspace, created: false };
       const root = this.workspacesRoot();
-      const slug = this.featureSlug(parent, saved);
+      const slug = featureSlug(parent, saved);
       const taken = await workspaceConflict({ root, repo, branch: featureBranch(slug) });
       if (taken) throw new Error(`the feature workspace for this thread would be ${featureBranch(slug)}, but ${taken} and it is not recorded as this thread's workspace. Move or delete it, then spawn again; nothing was changed.`);
       const ws = await ensureFeatureWorkspace({ root, repo, featureSlug: slug, baseDir, ...(baseRef ? { baseRef } : {}) });
@@ -1935,14 +1649,6 @@ ${text}`;
     if (t && home) await t.conv.configure({ cwd: home, ...(this.opts.instructionsFor ? { instructions: this.opts.instructionsFor(home) } : {}) }).catch((e) => this.port.onError(e));
   }
 
-  /** `<last 7 of the work id>-<title, 30 chars>`: stable, readable, and never a bare title that could adopt someone's own branch. */
-  private featureSlug(parent: ThreadRuntime, saved: SavedThread | undefined): string {
-    const id = (saved?.workItemId ?? parent.summary.boundWorkItem ?? parent.summary.id).split("-").pop() ?? "";
-    const tail = id.replace(/[^A-Za-z0-9]/g, "").slice(-7);
-    const title = slugify(parent.summary.title ?? "", 30);
-    return title && title !== "x" ? `${tail}-${title}` : tail;
-  }
-
   private savedThread(parent: ThreadRuntime): SavedThread | undefined {
     return parent.summary.kind === "feature" ? loadThreads(this.port.den, (e) => this.port.onError(e)).find((t) => t.id === parent.summary.id) : undefined;
   }
@@ -1970,30 +1676,10 @@ ${text}`;
     return out;
   }
 
-  private holderName(id: string): string {
-    const rec = this.records.find((r) => r.id === id);
-    return rec ? `sub-agent "${rec.name}"` : `sub-agent ${id}`;
-  }
-
   private resolveCwd(requested: string | undefined, def: AgentDefinition, parent: ThreadRuntime): string {
     if (requested) return isAbsolute(requested) ? requested : resolve(this.parentCwd(parent), requested);
     if (def.cwd) return isAbsolute(def.cwd) ? def.cwd : resolve(this.opts.wolfHome, "agent", def.cwd);
     return this.parentCwd(parent);
-  }
-
-  /** The profile's tools that this runtime has, plus ask; never the spawn tools. */
-  private childTools(def: AgentDefinition): { tools: string[]; missing: string[] } {
-    const registered = new Set(this.opts.registeredTools());
-    const wanted = parseCommaList(def.tools) ?? DEFAULT_PROFILE_TOOLS;
-    const spawn = new Set<string>(SPAWN_TOOLS);
-    const tools: string[] = [];
-    const missing: string[] = [];
-    for (const t of [...wanted, ...CHILD_ALWAYS_TOOLS]) {
-      if (spawn.has(t) || tools.includes(t)) continue;
-      if (registered.has(t)) tools.push(t);
-      else if (!CHILD_ALWAYS_TOOLS.includes(t)) missing.push(t);
-    }
-    return { tools: tools.sort(), missing };
   }
 
   private boundTask(parent: ThreadRuntime): string | undefined {
@@ -2002,16 +1688,6 @@ ${text}`;
     } catch {
       return undefined;
     }
-  }
-
-  private byName(parentId: string, name: string): ChildRecord | undefined {
-    return this.records.find((r) => r.parentThreadId === parentId && r.name === name);
-  }
-
-  private uniqueName(parentId: string, base: string): string {
-    const taken = new Set(this.records.filter((r) => r.parentThreadId === parentId).map((r) => r.name));
-    if (!taken.has(base)) return base;
-    for (let i = 2; ; i++) if (!taken.has(`${base}-${i}`)) return `${base}-${i}`;
   }
 
   private setState(rec: ChildRecord, state: SubagentState): void {
@@ -2043,16 +1719,6 @@ ${text}`;
     this.port.emitWolf({ type: "thread-updated", thread: thread.threadSummary() });
   }
 
-  private ledger(rec: ChildRecord, from: LedgerParty, to: LedgerParty, kind: LedgerKind, text: string): void {
-    const id = (this.ledgerSeq.get(rec.id) ?? readLedger(this.port.den, rec.id, (e) => this.port.onError(e)).length) + 1;
-    this.ledgerSeq.set(rec.id, id);
-    try {
-      appendLedger(this.port.den, rec.id, { id, at: new Date().toISOString(), from, to, kind, text });
-    } catch (e) {
-      this.port.onError(e);
-    }
-  }
-
   private persist(): void {
     try {
       saveChildren(this.port.den, this.records);
@@ -2062,15 +1728,7 @@ ${text}`;
   }
 }
 
-/** The brief with the off-limits paths (realpath, `~`, `$HOME` forms too) rewritten to the child's worktree, plus a note saying so. Unchanged when none occur. */
-export function rewriteBrief(brief: string, offLimits: string[], to: string): string {
-  const re = offLimitsRegex(offLimits, [to]);
-  if (!re) return brief;
-  const used = new Set<string>();
-  const out = brief.replace(re, (m, pre: string, hit: string) => {
-    used.add(hit);
-    return `${pre}${to}${m.endsWith("/") ? "/" : ""}`;
-  });
-  if (used.size === 0) return brief;
-  return `Note: Your working copy is ${to}. Paths in this brief already point there.\n\n${out}`;
-}
+
+export { SPAWN_TOOLS } from "./subagent-plan.js";
+export { rewriteBrief, cwdMoveNote, formatElapsed };
+export type { SubagentOptions, SubagentPort, ToolOutcome, SpawnParams };

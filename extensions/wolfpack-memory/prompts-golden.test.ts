@@ -1,7 +1,7 @@
 /**
  * Golden snapshot of the memory and task tools as the model sees them (name, description, every parameter's description),
  * work-wolfpack-rruLly7. Fixture: fixtures/prompts/A-main-wolf/memory-task-tools.txt. The rest of the wolfd tool set is in
- * packages/harness/src/wolfd/tool-descriptions-golden.test.ts (descriptions only: the catalog carries no parameters).
+ * packages/wolfd/src/wolfd/tool-descriptions-golden.test.ts (descriptions only: the catalog carries no parameters).
  *
  * A failure means a tool description changed. If deliberate, rewrite the fixture and commit it:
  *

@@ -7,7 +7,7 @@ const base = { env: {}, here: "/rt/wolfd", argv1: "/rt/wolfd/wolfd.mjs" };
 describe("wolfd resolveHubdEntry", () => {
   it("prefers WOLFD_HUBD_ENTRY, then beside the bundle, then one level up, then /opt, then the hubd package", () => {
     const all = has("/rt/wolfd/hubd.mjs", "/rt/hubd.mjs", "/opt/wolfpack-hubd/current/hubd.mjs", "/repo/packages/hubd/dist/cli/cli.js");
-    const repoHere = "/repo/packages/harness/dist/wolfd";
+    const repoHere = "/repo/packages/wolfd/dist/wolfd";
     expect(resolveHubdEntry({ ...base, env: { WOLFD_HUBD_ENTRY: "/e/h.mjs" }, exists: all })).toBe("/e/h.mjs");
     expect(resolveHubdEntry({ ...base, exists: all })).toBe("/rt/wolfd/hubd.mjs");
     expect(resolveHubdEntry({ ...base, exists: has("/rt/hubd.mjs", "/opt/wolfpack-hubd/current/hubd.mjs") })).toBe("/rt/hubd.mjs");

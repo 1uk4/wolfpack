@@ -4,7 +4,7 @@
  *   HEAD at the tag    -> "X.Y.Z"
  *   HEAD past the tag  -> "X.Y.Z+<short sha>"   (a dev or ahead build; the +build part is ignored when versions are compared)
  *   never tagged       -> null
- * Components: console, hubd, wolfd (code in packages/harness), workerd.
+ * Components: console, hubd, wolfd (code in packages/wolfd), workerd.
  *
  * Release builds (scripts/release-build.sh, build-wolfd-release.sh --version X.Y.Z) pass `{ release: "X.Y.Z" }`: "X.Y.Z" when HEAD is at
  * `<component>/vX.Y.Z` (the normal case: release.yml checks out the tag), else "X.Y.Z+<short sha>" (a by-hand build off the tag).
@@ -30,7 +30,7 @@ import { fileURLToPath } from "node:url";
 const RUNTIME_STAMPS = {
 	console: "apps/console/VERSION",
 	hubd: "packages/hubd/VERSION",
-	wolfd: "packages/harness/VERSION",
+	wolfd: "packages/wolfd/VERSION",
 	workerd: "packages/workerd/VERSION",
 };
 

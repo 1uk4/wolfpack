@@ -9,10 +9,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Engine } from "@wolfpack/engine";
 import { takeSnapshot } from "@wolfpack/engine";
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
-import { parkExtension, startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/testing/test-wolf.js";
+import { parkExtension, startTestWolf, type TestWolf } from "../../packages/wolfd/src/wolfd/testing/test-wolf.js";
 import createMemoryExtension from "./unified.js";
 import createTasksExtension from "./unified-tasks.js";
-import { graduationActionsFor, registerThreadRunningCheck, unregisterThreadRunningCheck } from "@wolfpack/harness/memory";
+import { graduationActionsFor, registerThreadRunningCheck, unregisterThreadRunningCheck } from "@wolfpack/wolfd/memory";
 import { readFocusOfConversation } from "./conversation-binding.js";
 import { createFocusStore } from "@wolfpack/memory";
 

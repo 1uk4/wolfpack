@@ -3,15 +3,15 @@
  * scripted model, wolfd validating the answers (a hidden field is not required). The run engine is the real one, so a run
  * that gets past the card fails fast at engine creation (the scripted provider is not an engine provider): no LLM, no live KB.
  */
-import { answerPaged } from "../../packages/harness/src/wolfd/testing/test-ask-call.js";
+import { answerPaged } from "../../packages/wolfd/src/wolfd/testing/test-ask-call.js";
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import esbuild from "esbuild";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { wolfApi, type WolfApi } from "../../packages/harness/src/wolfd/testing/v1-helpers.js";
-import { createScriptedModel, fauxAssistantMessage, fauxToolCall } from "../../packages/harness/src/wolfd/testing/scripted-model.js";
-import { startWolf, type RunningWolf } from "../../packages/harness/src/wolfd/run.js";
+import { wolfApi, type WolfApi } from "../../packages/wolfd/src/wolfd/testing/v1-helpers.js";
+import { createScriptedModel, fauxAssistantMessage, fauxToolCall } from "../../packages/wolfd/src/wolfd/testing/scripted-model.js";
+import { startWolf, type RunningWolf } from "../../packages/wolfd/src/wolfd/run.js";
 
 const dirs: string[] = [];
 const tmp = (p: string) => {

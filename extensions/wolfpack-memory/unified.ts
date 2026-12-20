@@ -32,7 +32,7 @@ import {
   withPoolLock,
   type RawObservation,
 } from "@wolfpack/memory";
-import { consolidatePool, durableSessionTopics, promoteSessionTopics, stripSupersededNotes, type ConsolidationResult } from "@wolfpack/harness/memory";
+import { consolidatePool, durableSessionTopics, promoteSessionTopics, stripSupersededNotes, type ConsolidationResult } from "@wolfpack/wolfd/memory";
 import { registerMemoryActions, unregisterMemoryActions, type MemoryActions, type PromoteOutcome } from "./memory-actions.js";
 import { HttpWorkRecordStore } from "@wolfpack/memory";
 import { memoryEmitter } from "./memory-events.js";
@@ -46,7 +46,7 @@ import { WorkClient } from "./work-client.js";
 import { drainInbox, kbLockFile, listParked, readEntryMarkdown, readLedger, resolveAliasedEntry, type ParkedItem } from "@wolfpack/kb-curate/librarian";
 import type { ParsedContribution, KbRoots } from "@wolfpack/kb-core";
 import { dailyPassDue, markDailyPass, readFocus, readStamps, stampMessage, threadOfConversation, type PassTrigger, type StampedFocus } from "@wolfpack/memory";
-import { runSessionPromotePass, wolfWorkIdentity } from "@wolfpack/harness/memory";
+import { runSessionPromotePass, wolfWorkIdentity } from "@wolfpack/wolfd/memory";
 import { V1ClientError } from "@wolfpack/client";
 import { ledgerFile, vectorsDir, workLedgerFile } from "@wolfpack/kb-core";
 import { STAGE_PHASES, roleOfWorkKind } from "@wolfpack/kb-core";

@@ -13,7 +13,7 @@
 	},
 	"homepage": "https://github.com/1uk4/wolfpack",
 	"ci": {
-		"affectedBy": ["@wolfpack/hubd", "@wolfpack/workerd", "@wolfpack/harness"]
+		"affectedBy": ["@wolfpack/hubd", "@wolfpack/workerd", "@wolfpack/wolfd"]
 	},
 	"scripts": {
 		"dev": "pnpm run build:console && electron .",

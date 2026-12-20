@@ -16,7 +16,7 @@ const put = (path: string, body: string, mode = 0o644) => { mkdirSync(dirname(pa
 function release(root: string, name: string, memory: string, stamp: string | null) {
   const rel = join(root, name);
   put(join(rel, "launch.sh"), readFileSync(join(repo, "deploy/release/launch.sh"), "utf8"), 0o755);
-  put(join(rel, "packages/harness/dist/bin/wolfd.js"), "// stub wolfd\n");
+  put(join(rel, "packages/wolfd/dist/bin/wolfd.js"), "// stub wolfd\n");
   if (stamp !== null) {
     put(join(rel, "extensions/wolfpack-memory/index.js"), memory);
     put(join(rel, "extensions/wolfpack-telegram/index.js"), `telegram ${memory}`);

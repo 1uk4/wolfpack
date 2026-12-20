@@ -25,7 +25,7 @@ describe("affected", () => {
   });
   it("shared package change marks dependents transitively and their components", () => {
     const r = run(["packages/protocol/src/x.ts"]);
-    for (const p of ["@wolfpack/protocol", "@wolfpack/client", "@wolfpack/harness", "@wolfpack/hubd", "@wolfpack/workerd", "@wolfpack/console"]) expect(r.packages).toContain(p);
+    for (const p of ["@wolfpack/protocol", "@wolfpack/client", "@wolfpack/wolfd", "@wolfpack/hubd", "@wolfpack/workerd", "@wolfpack/console"]) expect(r.packages).toContain(p);
     // @wolfpack/kb depends on protocol and cli depends on kb, so cli is a transitive dependent
     expect(r.packages).toContain("@wolfpack/cli");
     expect(r.components.sort()).toEqual(["console", "hubd", "wolfd", "workerd"]);
@@ -68,7 +68,7 @@ describe("affected", () => {
   it("markdown under packages/agents is prompt input, not docs: it marks the agents package and its dependents", () => {
     const r = run(["packages/agents/standards/git.md"]);
     expect(r.packages).toContain("@wolfpack/agents");
-    expect(r.packages).toContain("@wolfpack/harness");
+    expect(r.packages).toContain("@wolfpack/wolfd");
     expect(run(["packages/agents/README.md"]).packages).toEqual([]);
   });
   it("release scripts trigger the release job only", () => {
@@ -78,7 +78,7 @@ describe("affected", () => {
   });
   it("a wolfd recipe or harness change triggers the release smoke", () => {
     expect(run(["deploy/release/Dockerfile"]).release).toBe(true);
-    expect(run(["packages/harness/src/wolfd/server.ts"]).release).toBe(true);
+    expect(run(["packages/wolfd/src/wolfd/server.ts"]).release).toBe(true);
   });
   it("a console-only change builds every package console declares or imports from dist (client, protocol, work)", () => {
     const r = run(["apps/console/src/shared/shell/shell.tsx"]);

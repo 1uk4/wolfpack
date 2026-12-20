@@ -88,4 +88,4 @@ refresh_extensions() {
 refresh_extensions || echo "launch.sh: extensions NOT refreshed (could not install this release's bundles into $WOLF_HOME/den/extensions; starting wolfd on the existing ones)" >&2
 
 export PATH="$REL/tools/node_modules/.bin:$REL/tools/bin:$PATH"
-exec node "$REL/packages/harness/dist/bin/wolfd.js" --config "$CONFIG" "$@"
+exec node "$REL/packages/wolfd/dist/bin/wolfd.js" --config "$CONFIG" "$@"

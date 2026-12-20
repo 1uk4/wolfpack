@@ -2,7 +2,7 @@
  * Work reads for the hub: the state is every work file in the hub's KB copy (`work/*.md` frontmatter) with the hub's own work ledger
  * applied on top, shaped as the protocol's WorkListResponse / WorkRecordResponse. The KB files are seeded as synthetic events in front
  * of the ledger and folded by the one kb fold (`foldWork`), so ledger precedence (stage, unlink, unschedule, delete ...) is the fold's.
- * The shaping is the one in @wolfpack/memory (`work-shape.ts`), shared with the wolf-side reader in @wolfpack/harness.
+ * The shaping is the one in @wolfpack/memory (`work-shape.ts`), shared with the wolf-side reader in @wolfpack/wolfd.
  */
 import { randomBytes } from "node:crypto";
 import { createSyncFilePort } from "../../ports/sync-files.js";

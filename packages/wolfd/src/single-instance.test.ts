@@ -11,11 +11,11 @@ const from = (pkg: string, dep: string) =>
 describe("engine and harness share one instance of the pi packages", () => {
   for (const dep of ["@earendil-works/pi-durable", "@earendil-works/pi-ai"]) {
     it(`${dep} links the same install from both`, () => {
-      expect(from("engine", dep)).toBe(from("harness", dep));
+      expect(from("engine", dep)).toBe(from("wolfd", dep));
     });
   }
 
   it("zod links the same install from both", () => {
-    expect(from("engine", "zod")).toBe(from("harness", "zod"));
+    expect(from("engine", "zod")).toBe(from("wolfd", "zod"));
   });
 });

@@ -219,7 +219,7 @@ describe("Supervisor (socket transport, fake wolf)", { timeout: 20_000 }, () => 
 });
 
 describe("Supervisor (real wolfd bin)", () => {
-  const bin = new URL("../../../harness/dist/bin/wolfd.js", import.meta.url).pathname;
+  const bin = new URL("../../../wolfd/dist/bin/wolfd.js", import.meta.url).pathname;
   it.skipIf(!existsSync(bin))("default command resolves the harness bin without PATH", () => {
     const [node, entry] = defaultWolfdCommand();
     expect(node).toBe(process.execPath);

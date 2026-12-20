@@ -1,4 +1,4 @@
-===== BLOCK header (Header (name, domains, workspace); source: packages/harness/src/wolfd/context/context.ts) =====
+===== BLOCK header (Header (name, domains, workspace); source: packages/wolfd/src/wolfd/context/context.ts) =====
 You are fixture-wolf, a wolf in the wolfpack. Domains: alpha, beta. Your workspace is <TMP>/ws.
 
 ===== BLOCK identity (Identity; source: <TMP>/wolf/agent/AGENTS.md) =====
@@ -53,7 +53,7 @@ Read a skill's SKILL.md with the read tool when its description matches the task
 
 - demo: A demo skill (<TMP>/den/skills/demo/SKILL.md)
 
-===== BLOCK structured-output (Structured output guidance; source: wolf.yaml prompts.structuredOutput (default: DEFAULT_STRUCTURED_OUTPUT_GUIDANCE in packages/harness/src/wolfd/context/context.ts)) =====
+===== BLOCK structured-output (Structured output guidance; source: wolf.yaml prompts.structuredOutput (default: DEFAULT_STRUCTURED_OUTPUT_GUIDANCE in packages/wolfd/src/wolfd/context/context.ts)) =====
 # Structured output
 
 Besides prose you can show the user live structured objects; prose stays the primary channel.
@@ -68,7 +68,7 @@ Besides prose you can show the user live structured objects; prose stays the pri
 - An explicit pin (the pin tool, or pinned: true on a show tool) brings back something the owner dismissed, so use it sparingly.
 - No objects for trivial answers or one-step tasks.
 
-===== BLOCK ending-turn (Ending a turn; source: packages/harness/src/wolfd/context/context.ts ENDING_TURN_GUIDANCE) =====
+===== BLOCK ending-turn (Ending a turn; source: packages/wolfd/src/wolfd/context/context.ts ENDING_TURN_GUIDANCE) =====
 # Ending a turn
 
 When the owner has to make a decision, supply an answer or confirm something, do two things in order.

@@ -19,7 +19,7 @@ export const PACKAGE_LAYERS = [
   ["memory"],
   ["prompts"],
   // The daemons are peers: none may import another.
-  ["hubd", "harness", "workerd"],
+  ["hubd", "wolfd", "workerd"],
   ["cli"],
   ["devtools"],
 ];

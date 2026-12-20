@@ -87,6 +87,8 @@ export interface ThreadHost {
   ancestorsOf?(id: string): ThreadRuntime[];
   /** Every thread below this one (children, then theirs). Unset: none. */
   descendantsOf?(id: string): ThreadRuntime[];
+  /** A subagent's summary (state, step, tokens, queue position, closed), read through from the manager's record. Unset or undefined: the thread's own summary stands. */
+  childSummary?(id: string): AnyThreadSummary | undefined;
 }
 
 /**
@@ -727,7 +729,8 @@ export class ThreadRuntime {
   }
 
   threadSummary(): AnyThreadSummary {
-    return { ...this.summary, status: this.status(), ...this.turnStartedField(), ...this.boundItemField(), ...(this.isChild ? {} : { settings: this.settings }) };
+    const base = this.isChild ? (this.host.childSummary?.(this.summary.id) ?? this.summary) : this.summary;
+    return { ...base, status: this.status(), ...this.turnStartedField(), ...this.boundItemField(), ...(this.isChild ? {} : { settings: this.settings }) };
   }
 
   // --- feature progress: bound item ---

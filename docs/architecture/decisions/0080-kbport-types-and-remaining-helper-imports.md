@@ -1,5 +1,7 @@
 # 0080: `KbPort` lives in memory; its KB-backed build lives in kb; the pure helpers live in the leaf package `@wolfpack/kb-core`
 
+
+Now: `@wolfpack/kb` was split into `kb-core` (pure helpers, schemas), `kb-store`, `kb-read` (`createKbPort` is in `packages/kb-read/src/client/port.ts`) and `kb-curate`. Read `@wolfpack/kb`, `packages/kb/src/...` below as the matching kb-* package.
 Status: accepted; the helper-import deviation is closed (work-wolfpack-cSPdXPX F9b-2; closed in work-wolfpack-5m3Iw1E F9b-6)
 
 ## Context
@@ -8,11 +10,11 @@ Status: accepted; the helper-import deviation is closed (work-wolfpack-cSPdXPX F
 
 ## Decision
 
-- **Port types** live in memory: `packages/memory/src/kb-port.ts` (`KbPort`, `NearestQuery`, `NearestHit`, `LintInput`, `SubmitInput`, `SubmitReceipt`, `nearestHits`), exported from `@wolfpack/memory`. The port started with three methods (`nearest`, `lint`, `submit`); `receipts` (F9b-4, decision 0082) and `check` (F9b-5, decision 0084) were added. No helper goes through it.
+- **Port types** live in memory: `packages/memory/src/kb-port/kb-port.ts` (`KbPort`, `NearestQuery`, `NearestHit`, `LintInput`, `SubmitInput`, `SubmitReceipt`, `nearestHits`), exported from `@wolfpack/memory`. The port started with three methods (`nearest`, `lint`, `submit`); `receipts` (F9b-4, decision 0082) and `check` (F9b-5, decision 0084) were added. No helper goes through it.
   - `nearest(q): Promise<NearestHit[]>`: a hint. `nearestHits` turns a throw into an empty list, so a failing or empty `nearest` never blocks a submit.
   - `lint(input): LintFinding[]`: the KB's contribution lint.
   - `submit(input, onSkip): SubmitReceipt | null`: wraps today's emit path (an inbox file the hub feeder delivers). `SubmitInput` is still the KB emit shape; F9b-3 types the body and F9b-5 moves the crawl client onto `submit`.
-- **The KB-backed build** is `createKbPort({ roots, hub })` in `@wolfpack/kb/client` (`packages/kb/src/client/port.ts`). It returns an object of the port's shape without importing memory, so kb stays below memory. `nearest` is hub search first (`POST /v1/kb/search`), the mirror's lexical search when the hub is unreachable or unset.
+- **The KB-backed build** is `createKbPort({ roots, hub })` in `@wolfpack/kb-read/client` (now `packages/kb-read/src/client/port.ts`). It returns an object of the port's shape without importing memory, so kb stays below memory. `nearest` is hub search first (`POST /v1/kb/search`), the mirror's lexical search when the hub is unreachable or unset.
 - **The wolf runtime supplies it**: `kbPortFor(roots, env)` in `packages/harness/src/memory/kb-port.ts` (hub target from the wolf's env). wolfd's consolidation, the memory extension's graduation tools and hubd's graduation job pass it in. The memory CLI is a composition root and builds its own.
 - **Required where it is used.** `PromoteOptions.kb`, `previewGraduation` / `prepareGraduation` / `confirmGraduation` `kb`, and `distillTopic(engine, input, kb)` take the port. `consolidateSession` takes `kb` and throws when it would promote without one. `existingFor(kb, domain, input)` replaces the roots-and-hub form.
 - **Memory's own tests** run with `memoryKb()` (no KB on disk) or `kbFor(roots)` (a real port over temp roots) from `src/testing/kb.ts`.

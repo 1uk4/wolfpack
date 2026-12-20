@@ -43,7 +43,7 @@ Resolved by work-wolfpack-4RWnLKp: the ETag is `<epoch>.<revision>` in protocol 
 
 ## Idempotency store
 
-`packages/hubd/src/work-idempotency.ts`. Every work write (create, single PATCH, batch PATCH, request create) that carries `Idempotency-Key` goes through the same `once()`, so a resend gets the first answer instead of applying twice.
+`packages/hubd/src/services/work/work-idempotency.ts`. Every work write (create, single PATCH, batch PATCH, request create) that carries `Idempotency-Key` goes through the same `once()`, so a resend gets the first answer instead of applying twice.
 
 - Scope is `JSON.stringify([actor kind, actor id, key])` (wolf name or owner), so two actors may reuse a key and keys survive an export. Records written before the kind was added keep the old two-part scope `[id, key]`. A miss under the new scope falls back to the legacy scope of the same actor id and counts as a replay (same hash rules: another hash is 422, a record with no hash replays), and a pending conflict card filed under the old scope is found the same way. Legacy records are honoured until they age out.
 - Request hash: sha-256 hex over `METHOD \n route pathname \n canonical JSON of the parsed body` (keys sorted at every depth, no body = `null`). The query string and `If-Match` are not part of it. The same key with another hash is 422 `idempotency_mismatch` and applies nothing.
@@ -109,7 +109,7 @@ Resolved by work-wolfpack-4RWnLKp: the ETag is `<epoch>.<revision>` in protocol 
 
 ## Signed device tokens
 
-`packages/hubd/src/signed-token.ts`, `signing-key.ts`.
+`packages/hubd/src/services/auth/signed-token.ts`, `signing-key.ts`.
 
 - Format `wpt1.<base64url claims JSON>.<base64url Ed25519 signature>`, the signature over the ASCII string `wpt1.<payload>`. Opaque tokens have no dots, so the two never collide.
 - Claims (F1c `TokenClaims`): `iss` (the pack id; `default` when none is set), `sub` (the paired opaque token id), `scope` (`device`, or `machine:<hostId>` for a worker token), `kid`, `iat`, `exp` (seconds), `jti`. `exp - iat` is at most 72 h exactly; the 60 s skew applies only to the `exp` and `iat` checks. A verifier rejects a token whose `iss` is not its own pack id, like a bad signature.
@@ -121,14 +121,14 @@ Resolved by work-wolfpack-4RWnLKp: the ETag is `<epoch>.<revision>` in protocol 
 
 ## Open
 
-- Still local placeholders: the workerd outbox item (`packages/workerd/src/services/outbox-item.ts`), the conflict payload (`ConflictPayloadSchema` in `packages/protocol/src/work-approvals.ts`) and the `REPLAY_HEADER` value (see Divergence).
+- Still local placeholders: the workerd outbox item (`packages/workerd/src/services/outbox-item.ts`), the conflict payload (`ConflictPayloadSchema` in `packages/protocol/src/schema/work/work-approvals.ts`) and the `REPLAY_HEADER` value (see Divergence).
 - No standalone public-key route: the key is only delivered by `/v1/pair`; a machine that lost it re-pairs.
 - Token lifetime: the 24 h direct-path token versus the 72 h signed token (13-console.md ~190) is not reconciled.
 - `EVENT_SCOPE_ALLOW` wolf and machine rows await owner review.
 - `packages/client` `parseFrame` ignores id-only keepalive frames, so a client does not advance its cursor on them (F2).
 - The console renders conflict cards generically; `apps/console/components/work/approval-request.tsx` needs a conflict branch showing both versions.
 - 412 `precondition_failed` and the removal of the body-hash If-Match fallback land at F18.
-- wolfd has no disk outbox for work writes: the wolf side (`packages/memory/src/work-record.ts`, `appendRecord` with a keyed PATCH, and `work-pending.ts`) keeps observations pending and retries, separate from the workerd outbox. Note for F12/F15.
+- wolfd has no disk outbox for work writes: the wolf side (`packages/memory/src/work-log/work-record.ts`, `appendRecord` with a keyed PATCH, and `work-pending.ts`) keeps observations pending and retries, separate from the workerd outbox. Note for F12/F15.
 - `maxItemBytes` uses the contribution limit for all item types.
 - Until the outbox item and conflict card swap: an import turns every held or queued write into a new card (drain machine outboxes first), a decided conflict answer expires with the 7 day idempotency retention, and the legacy body-hash If-Match (removed at F18) misses stage and field-only changes. `V1_ERROR_STATUS` (`errors.ts`) supplies the 412 and 422 statuses.
 - The hold routes (`PUT`/`DELETE /v1/work/:id/hold`) require `ifMatch` in the F1c outbox shape; the hub's handling is unconfirmed.

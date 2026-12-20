@@ -1,5 +1,7 @@
 # 0059: den migration is a memory-package function and a CLI command
 
+
+Now: the command is deleted (the den layout is migrated everywhere); `planMigration` and `migrate.ts` no longer exist.
 Status: accepted (work-wolfpack-4Yi8V9O, F9c)
 
 ## Context

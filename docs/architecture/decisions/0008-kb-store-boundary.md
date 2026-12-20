@@ -1,5 +1,7 @@
 # 0008. `@wolfpack/kb` store boundary
 
+
+Now: `@wolfpack/kb` was split into `@wolfpack/kb-core`, `kb-store` (the store; `packages/kb-store/src/store`), `kb-read` and `kb-curate` (the librarian; `packages/kb-curate/src/librarian`). The shims and the `@wolfpack/kb/*` barrels named here are gone.
 Status: accepted (task `work-wolfpack-SwN5EGJ`, feature F8). F8 uses decision numbers 0007-0013.
 
 ## Context
@@ -11,7 +13,7 @@ curate (`src/librarian`) wrote entry files, sections, versions and the ledger fr
 
 1. **Storage rule.** Everything under `<kbBase>/domains/<d>/**` (entries, `_registry.md`, `_digest.json`, `INDEX.md`), the
    den-local `sections/_sections.json`, the ledger, `versions/`, the rebuild journal, the writer lock, the curator lease and the
-   git commit of `kbBase` is storage. It lives in `packages/kb/src/store`. `store/index.ts` is the only surface curate and read
+   git commit of `kbBase` is storage. It lives in `packages/kb-store/src/store`. `store/index.ts` is the only surface curate and read
    import (`store/entries.ts` holds `readEntryFile`, `writeEntryFile`, `listEntryIds`, `listEntries`, `listDomainDirs`).
 2. **Ops-state is not storage.** Progress, drain, backoff, observability dumps, last-sweep, park attempts, the embed vector cache,
    the llm-split cache, ancestor judged/created files, the work-links queue and rebuild plan files are curator state: nobody but

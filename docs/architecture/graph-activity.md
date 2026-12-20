@@ -37,7 +37,7 @@ Built (`work-wolfpack-NmjCr51`) as `packages/graph`; moved into protocol as `pac
 
 ## As built: `GET /v1/graph` (task 5)
 
-Built (`work-wolfpack-jpbE1NJ`; `packages/hubd/src/graph-snapshot.ts`, `server.ts` `graphBody`; SDK `getGraph`).
+Built (`work-wolfpack-jpbE1NJ`; `packages/hubd/src/services/graph/graph-snapshot.ts`, `server.ts` `graphBody`; SDK `getGraph`).
 
 - **Route.** `GET /v1/graph[?workspace=<id>]`, response `PackGraph`. Structure only, no live fields. Owner and device tokens see every workspace and machine; a worker token sees only the workspaces its host's wolves subscribe to, the wolves on its own host and that host. A workspace the caller cannot see is a 404, identical to one that does not exist.
 - **Inputs.** Machines from the hub registry (hosts and `pack.yaml` machines; the worker's own host), wolves from the registry (not retired), workspaces from the KB domain directories and `pack.yaml`, KB entries from `buildKbGraph` on the hub's read-only KB copy.
@@ -59,9 +59,9 @@ Built (`work-wolfpack-co8Tvn9`; then `apps/console/src/core/graph/live/` and `sr
 
 ## As built: activity store and merged reader (task 7)
 
-Built (`work-wolfpack-vZRXUDF`; `packages/hubd/src/activity/store.ts`, `history.ts`).
+Built (`work-wolfpack-vZRXUDF`; `packages/hubd/src/services/activity/store.ts`, `history.ts`).
 
-- **Files.** `<dataDir>/ledger/activity-YYYY-MM.jsonl` (`activityLedgerFile` in `@wolfpack/kb/shared`, beside the work and KB ledger paths). One `ActivityRecord` per line, append only, never deleted. The month is the UTC month of the hub clock at append, not the record's `ts`, so a record replayed after an outage still lands in a file the start-up scan covers.
+- **Files.** `<dataDir>/ledger/activity-YYYY-MM.jsonl` (`activityLedgerFile` in `@wolfpack/kb-core` (`paths.ts`), beside the work and KB ledger paths). One `ActivityRecord` per line, append only, never deleted. The month is the UTC month of the hub clock at append, not the record's `ts`, so a record replayed after an outage still lands in a file the start-up scan covers.
 - **Store.** `createActivityStore({dataDir, now?, recentMax?, tailRows?})`: `append(record)` returns `stored`, `duplicate` (same `id`) or `invalid` (not a persisted verb or not an `ActivityRecord`); the write is synchronous. `readAll()`, `sizeBytes()` (total bytes; `GET /v1/activity/stats` returns it as `ledgerBytes`, see gaps).
 - **Reader.** `createActivityHistory({roots, store, workspaceOf, workDomainOf?, entryDomainOf?, workRows?}).read(query)` merges activity, work-ledger and KB-ledger rows, newest first by (ts, id). Query: `workspaces` (set; an empty set matches nothing), `verb`, `actor` (wolf name, else actor kind), `target` ({kind?, id}), `since`/`until` (epoch ms, inclusive), `limit` (default 50, max 200), `cursor` (opaque). Result `{rows, nextCursor?}`. The work and KB ledgers carry no workspace stamp: `workspace` and `domain` are resolved at read time through the resolvers. An unreadable ledger contributes nothing. KB rows are `kb.entry_written`, `kb.entry_retired`, `kb.entry_managed`; work rows use the work event type as verb and the event's `by` as actor.
 
@@ -112,7 +112,7 @@ Built (`work-wolfpack-d5FCc48`; `packages/cli/src/commands/graph-activity.ts`, `
 
 The seams, one behaviour each (`work-wolfpack-ezgDD3m`):
 
-- **Contract** (`packages/protocol/src/f11-contract.test.ts`, `v1/events.test.ts`): schema literals, the id mapping, tolerant batch parsing, the event parser. `activity.test.ts` stays the seam for the older `ActivityEvent` batch; the record batch is a different parser.
+- **Contract** (`packages/protocol/src/graph/f11-contract.test.ts`, `v1/events.test.ts`): schema literals, the id mapping, tolerant batch parsing, the event parser. `activity.test.ts` stays the seam for the older `ActivityEvent` batch; the record batch is a different parser.
 - **`@wolfpack/protocol/graph`** (`build.test.ts`, `delta.test.ts`): fixtures to literal nodes and edges, refetch-only deltas.
 - **Hub** (`hubd.graph`, `hubd.activity-persist`, `hubd.activity-history`, `hubd.activity-stats`, `hubd.f11-events`, `activity/history.test.ts`): scoping and cache of the snapshot, append before publish and dedupe, visibility and filters of history, event emission and coalescing, the scope split.
 - **wolfd and workerd** (`activity-tap`, `healthz`, `presence`, `activity-feed` with the real-hub dedupe test): counts and step without content, thread rows through the report.

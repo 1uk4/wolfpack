@@ -25,7 +25,7 @@ The hub keeps, per workspace, one **instructions** document and any number of **
 
 Reads are open to paired scopes and to wolves of that workspace. Writes are owner only. A stale `basedOnRevision` on PUT or DELETE is 409 `conflict`, carrying the current document. Over 64 KB is 400. The routes are in `V1_ROUTES` (`packages/protocol/src/v1/routes.ts`).
 
-SDK (`packages/client/src/v1/ops.ts`): `workspaces.instructionsList/instructionsGet/instructionsPut/instructionsDelete/instructionsRevisions`. (The ADR sketched `workspaces.instructions.list`; the built names are flat.)
+SDK (`packages/client/src/routes/ops.ts`): `workspaces.instructionsList/instructionsGet/instructionsPut/instructionsDelete/instructionsRevisions`. (The ADR sketched `workspaces.instructions.list`; the built names are flat.)
 
 ## Event
 

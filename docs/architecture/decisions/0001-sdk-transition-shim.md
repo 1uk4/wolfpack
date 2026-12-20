@@ -28,7 +28,7 @@ contract, and still work against today's servers.
 
 - Delete `v1/transition.ts` at F18, when hub and wolfd serve `V1_ROUTES`: `resolve` becomes the identity, `fixList` and
   `normaliseError` go away, and every `unavailable` method starts working with no SDK change.
-- The legacy `HttpConsoleClient` stays until F2-8 repoints its callers.
+- The legacy `HttpConsoleClient` stays until F2-8 repoints its callers. Now: gone; the client is `@wolfpack/client` (`createV1Client`).
 - Minimal-shape routes have no exported protocol types, so their method types are local placeholders (marked `F1c placeholder`
   in `ops.ts`); runtime validation still uses the route's schema.
 

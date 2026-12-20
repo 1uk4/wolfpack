@@ -65,7 +65,7 @@ Switch: pack.yaml `machines.<id>.usage.hubSummaries` (boolean, default on; absen
 
 ## Routes
 
-Defined in `packages/protocol/src/v1/usage.ts` and `routes.ts`, served by `packages/hubd/src/usage.ts`, called through `usage.list`, `usage.stats` and `usage.record` in `packages/client`.
+Defined in `packages/protocol/src/v1/usage.ts` and `routes.ts`, served by `packages/hubd/src/services/usage/usage.ts`, called through `usage.list`, `usage.stats` and `usage.record` in `packages/client`.
 
 - `GET /v1/usage`: paged rows; filters `since`, `until` (UTC days, inclusive), `wolf`, `machine`, `workspace`, `item`, `step`.
 - `GET /v1/usage/stats?by=`: `by` is `wolf`, `machine`, `workspace`, `step`, `item`, `model` or `day`; returns groups plus a total. Missing workspace, item or model group as `(none)`.

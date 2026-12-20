@@ -10,7 +10,7 @@ what had changed since the last run.
 
 Two code paths build that section. The live one is the daemon's `consolidatePool` (`packages/harness/src/memory/consolidation.ts`): session
 mode (`consolidateToSessionTopics`, what `extensions/wolfpack-memory/unified.ts` runs) and the legacy pool-to-den mode (the fallback in
-`packages/harness/src/index.ts`). The third copy, `createOrchestrator` in `packages/memory/src/orchestrator.ts`, has no caller outside
+`packages/harness/src/index.ts`). The third copy, `createOrchestrator` in `packages/memory/src/consolidation/orchestrator.ts`, has no caller outside
 tests (pi parity); it now uses the shared renderer with every topic in full.
 
 ## Decision

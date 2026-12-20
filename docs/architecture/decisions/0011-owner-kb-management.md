@@ -29,7 +29,7 @@ restorable revision. Until now retire was a two-step (copy to `versions/`, then 
    id (`id_clash`) and no entry with the same anchor (`anchor_clash`). `entry_managed` is written on BOTH ids (old: `to=<newId>`; new: `from=<oldId>`)
    and `history(id)` follows that mapping both ways. Links are not rewritten: the preview lists the entries whose `[[old id]]` links will break (`brokenLinks`).
 6. **CLI.** `hubd kb-retire` against a running hub now calls the retire route (one batch, reason "kb-retire" unless given). The
-   `wolfpack-kb` `retire` verb, which refused on a hub-owned store, now goes through the hub (preview, then confirm with the hashes) with `packages/kb/src/hub-client.ts`.
+   `wolfpack-kb` `retire` verb, which refused on a hub-owned store, now goes through the hub (preview, then confirm with the hashes) with `packages/kb-curate/src/hub-client.ts`.
    Credentials: `KB_HUB_URL` plus `KB_OWNER_TOKEN`; or, with neither set, the `hubUrl` and `token` of workerd's `hub.json`. The hub.json token is only
    used with the hub.json URL: with `KB_HUB_URL` set, `KB_OWNER_TOKEN` is required. A paired worker token is not an owner: the hub answers 403.
    Calls time out after 30 s. `reindex` stays refused on a hub-owned store (the hub re-renders the projections itself).

@@ -33,7 +33,7 @@ Packages have no linter yet (`lint` is a no-op echo). The console lints with esl
 
 ## Run against a real wolf
 
-The console defaults to the mock. Set `WOLFPACK_API_URL` to point its server-side client at a wolf's `/v1` (an `HttpConsoleClient`):
+The console defaults to the mock. Set `WOLFPACK_API_URL` to point its client at a wolf's `/v1` (a `@wolfpack/client` v1 client):
 
 ```sh
 # 1. a wolf (needs `pnpm --filter @wolfpack/harness build`, ANTHROPIC_API_KEY for an api table, and WOLFPACK_MODELS_FILE)

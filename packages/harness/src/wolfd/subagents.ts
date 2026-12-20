@@ -177,6 +177,12 @@ export class SubagentManager {
     return this.records.some((r) => r.id === threadId);
   }
 
+  /** The child's summary built from its record, or undefined for a thread that is not a subagent. */
+  summaryById(threadId: string): AnyThreadSummary | undefined {
+    const r = this.recordOf(threadId);
+    return r ? this.summaryOf(r) : undefined;
+  }
+
   summaryOf(r: ChildRecord): AnyThreadSummary {
     return {
       id: r.id,

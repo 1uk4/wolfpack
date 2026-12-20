@@ -15,12 +15,12 @@
  */
 import { readFile, readdir, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { oneLine, buildActivityIndex, entryTitleFromMarkdown, fsEntryResolver, listDomains, pageActivity, readIncoming, readSweepCurrent, readLedger, readLedgerAsync, scanEntryDomains, UNPLACED, type ActivityIndex, type EntryResolver } from "@wolfpack/kb-curate/librarian";
+import { oneLine, buildActivityIndex, buildActivityIndexAsync, type ActivityPage, type ActivityQuery, type Incoming, entryTitleFromMarkdown, fsEntryResolver, listDomains, pageActivity, readIncoming, readSweepCurrent, readLedger, readLedgerAsync, scanEntryDomains, UNPLACED, type ActivityIndex, type EntryResolver } from "@wolfpack/kb-curate/librarian";
 import { ledgerFile, type KbRoots } from "@wolfpack/kb-store/shared";
 import { readSections, readSectionIndex } from "@wolfpack/kb-store/store";
 import type { KbActivityResponse } from "@wolfpack/protocol";
 import type { Curator } from "../curator/curator.js";
-import { resolveEntrySection } from "@wolfpack/kb-read/entry-section";
+import { resolveEntrySection, resolveEntrySectionAsync, loadSectionTree } from "@wolfpack/kb-read/entry-section";
 import { HubError } from "../../server/errors.js";
 import { createSyncFilePort, type SyncFilePort } from "../../ports/sync-files.js";
 import { CONTRIBUTIONS_LANE } from "../../ports/layout.js";
@@ -57,6 +57,9 @@ const withSections = (r: EntryResolver, roots: KbRoots): EntryResolver => {
 };
 
 const ENTRY_SCAN_TTL_MS = 5_000;
+const TITLE_CACHE_MAX = 5_000;
+/** The incoming lane is re-read at most this often (one shared in-flight read); its ages are therefore up to this stale. */
+const INCOMING_TTL_MS = 3_000;
 
 interface KbActivityQuery {
   since?: string | null;
@@ -66,6 +69,7 @@ interface KbActivityQuery {
 }
 
 export interface KbActivity {
+  /** TEST-ONLY: synchronous (blocks the event loop on a large ledger). Production routes use readAsync. */
   read(query: KbActivityQuery): KbActivityResponse;
   /** Same answer without blocking the event loop: async ledger (incremental) / listing / title reads, one shared in-flight build per ledger signature. */
   readAsync(query: KbActivityQuery): Promise<KbActivityResponse>;
@@ -107,8 +111,7 @@ export function createKbActivity(d: { roots: KbRoots; inboxRoot: string; receipt
     if (indexInflight?.sig === sig) return indexInflight.p; // duplicate or re-issued request: share the build
     const p = (async () => {
       const events = sig === "none" ? [] : await readLedgerAsync(d.roots); // appends only parse the new bytes
-      await new Promise<void>((r) => setImmediate(r)); // yield before the (synchronous, linear) fold
-      const built = buildActivityIndex(events);
+      const built = await buildActivityIndexAsync(events); // chunked fold, yields every FOLD_CHUNK events
       cached = { sig, index: built };
       return built;
     })();
@@ -140,8 +143,11 @@ export function createKbActivity(d: { roots: KbRoots; inboxRoot: string; receipt
       const file = join(d.roots.kbBase, "domains", dom, "entries", `${id}.md`);
       try {
         const m = (await stat(file)).mtimeMs;
-        if (titleCache.get(file)?.mtimeMs === m) return;
+        const hit = titleCache.get(file);
+        if (hit?.mtimeMs === m) { titleCache.delete(file); titleCache.set(file, hit); return; }
+        titleCache.delete(file); // re-insert last: Map order is the LRU order
         titleCache.set(file, { mtimeMs: m, title: entryTitleFromMarkdown(await readFile(file, "utf8")) });
+        while (titleCache.size > TITLE_CACHE_MAX) titleCache.delete(titleCache.keys().next().value!);
       } catch {
         titleCache.delete(file);
       }
@@ -152,7 +158,7 @@ export function createKbActivity(d: { roots: KbRoots; inboxRoot: string; receipt
     return dom ? titleCache.get(join(d.roots.kbBase, "domains", dom, "entries", `${id}.md`))?.title : undefined;
   };
 
-  const compose = (q: KbActivityQuery, t: number, idx: ActivityIndex, emap: Map<string, string>, resolver: EntryResolver): KbActivityResponse => {
+  const parse = (q: KbActivityQuery, t: number): ActivityQuery => {
     {
       let sinceMs: number | undefined;
       const since = q.since ?? "30d";
@@ -172,10 +178,15 @@ export function createKbActivity(d: { roots: KbRoots; inboxRoot: string; receipt
       const domain = q.domain ? q.domain : undefined;
       if (domain !== undefined && domain !== UNPLACED && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(domain)) throw new HubError("invalid_request", "malformed domain");
 
-      const page = pageActivity(idx, { sinceMs, ...(q.before != null ? { before: q.before } : {}), limit, ...(domain ? { domain } : {}) }, withSections(resolver, d.roots));
+      return { sinceMs, ...(q.before != null ? { before: q.before } : {}), limit, ...(domain ? { domain } : {}) };
+    }
+  };
+
+  const compose = (t: number, emap: Map<string, string>, page: ActivityPage, incomingOf: (known: ReadonlySet<string>) => Incoming): KbActivityResponse => {
+    {
       const dirDomains = listDomains(d.roots.kbBase); // once per request
       const knownDomains = new Set([...dirDomains, ...emap.values()]);
-      const { waitingByDomain, bad, ...lane_ } = readIncoming(d.inboxRoot, t, knownDomains);
+      const { waitingByDomain, bad, ...lane_ } = incomingOf(knownDomains);
       const incoming = { ...lane_, bad: bad.map((b) => ({ ...b, reason: safeError(b.reason) })) };
       const entryCount = new Map<string, number>();
       for (const dom of emap.values()) entryCount.set(dom, (entryCount.get(dom) ?? 0) + 1);
@@ -208,21 +219,45 @@ export function createKbActivity(d: { roots: KbRoots; inboxRoot: string; receipt
     }
   };
 
+  let incCache: { at: number; value: Incoming } | undefined;
+  let incInflight: Promise<Incoming> | undefined;
+  /** The lane listing is sync (bounded stats, head reads cached by mtime): cache it INCOMING_TTL_MS and share one read, run after a yield. */
+  const incomingAsync = async (t: number, known: ReadonlySet<string>): Promise<Incoming> => {
+    if (incCache && t - incCache.at < INCOMING_TTL_MS && t >= incCache.at) return incCache.value;
+    incInflight ??= (async () => {
+      await new Promise<void>((r) => setImmediate(r));
+      const value = readIncoming(d.inboxRoot, t, known);
+      incCache = { at: t, value };
+      return value;
+    })().finally(() => { incInflight = undefined; });
+    return incInflight;
+  };
+
   return {
     read(q) {
       const t = now();
       const emap = entryDomains(t);
-      return compose(q, t, index(), emap, fsEntryResolver(d.roots.kbBase, emap));
+      const page = pageActivity(index(), parse(q, t), withSections(fsEntryResolver(d.roots.kbBase, emap), d.roots));
+      return compose(t, emap, page, (known) => readIncoming(d.inboxRoot, t, known));
     },
     async readAsync(q) {
       const t = now();
+      const pq = parse(q, t); // validates once
       const [idx, emap] = await Promise.all([indexAsync(), entryDomainsAsync(t)]);
-      const asked = new Set<string>();
       const known = new Set([...listDomains(d.roots.kbBase), ...emap.values()]);
-      const resolver = (): EntryResolver => ({ domain: (id) => emap.get(id), title: (id) => { asked.add(id); return cachedTitle(id, emap); }, known: () => known });
-      compose(q, t, idx, emap, resolver()); // pass 1: validates the query and collects the ids whose titles are shown
+      const asked = new Set<string>();
+      // Pass 1 (pure, in memory, bounded by the page limit): which ids does this page show? Everything else below runs once per request.
+      pageActivity(idx, pq, { domain: (id) => emap.get(id), title: (id) => { asked.add(id); return cachedTitle(id, emap); }, known: () => known });
       await loadTitles(asked, emap);
-      return compose(q, t, idx, emap, resolver());
+      const tree = loadSectionTree(d.roots); // snapshot read once per request (mtime-cached)
+      const chains = new Map<string, Array<{ id: string; title: string }> | undefined>();
+      await Promise.all([...asked].map(async (id) => {
+        const dom = emap.get(id);
+        if (dom) chains.set(id, (await resolveEntrySectionAsync(d.roots, id, dom, tree))?.chain);
+      }));
+      const page = pageActivity(idx, pq, { domain: (id) => emap.get(id), title: (id) => cachedTitle(id, emap), known: () => known, sections: (id) => chains.get(id) });
+      const incoming = await incomingAsync(t, new Set([...listDomains(d.roots.kbBase), ...emap.values()]));
+      return compose(t, emap, page, () => incoming);
     },
   };
 }

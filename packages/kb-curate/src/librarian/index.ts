@@ -34,7 +34,7 @@ export { readRetired, listRetired, planRetiredFiles, migrateRetiredFromVersions,
 export { withKbLock, kbLockFile } from "@wolfpack/kb-store/store";
 export { SPLIT_FAT } from "./tree/split-fat.js";
 
-export { buildActivityIndex, pageActivity, readIncoming, readSweepCurrent, type SweepCurrent, scanEntryDomains, entryTitleFromMarkdown, fsEntryResolver, listDomains, UNPLACED, type ActivityIndex, type EntryResolver } from "./state/activity.js";
+export { buildActivityIndex, buildActivityIndexAsync, pageActivity, readIncoming, readSweepCurrent, type SweepCurrent, scanEntryDomains, entryTitleFromMarkdown, fsEntryResolver, listDomains, UNPLACED, type ActivityIndex, type EntryResolver, type ActivityPage, type ActivityQuery, type Incoming } from "./state/activity.js";
 export { oneLine } from "./produce/redact.js";
 export { previewToFile, applyPlanFile, loadPlanFile, PlanRefusedError, type PlanFile, type PlanFlags } from "./rebuild/rebuild-plan-file.js";
 export { loadRebuildEntries, listRebuildBackups, engineNamer } from "./rebuild/rebuild.js";

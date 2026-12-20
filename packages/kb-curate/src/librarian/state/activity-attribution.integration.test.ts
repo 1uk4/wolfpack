@@ -59,7 +59,7 @@ export function variedLedger(size: number): KbEvent[] {
   const rnd = (n: number) => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff), seed % n);
   const outcomes: Outcome[] = ["create", "merge", "unchanged", "reject", "parked", "unclassified"];
   const evs: KbEvent[] = [];
-  const t = (i: number) => new Date(Date.UTC(2026, 10, 1) + i * 1000).toISOString();
+  const t = (i: number) => new Date(Date.UTC(2026, 10, 1) + (i >> 1) * 1000).toISOString(); // pairs of events share a timestamp
   const entries = Math.max(5, Math.floor(size / 8));
   for (let i = 0; i < size; i++) {
     const id = `e${String(i).padStart(7, "0")}`;
@@ -87,7 +87,32 @@ export function variedLedger(size: number): KbEvent[] {
   return evs;
 }
 
+/** Hand-built: a write with no later decision, a superseded write, a retire, then an entry written again. */
+const edge = (): KbEvent[] => {
+  const at = "2026-11-01T00:00:00.000Z"; // every event shares one timestamp
+  const e = (x: Record<string, unknown>, i: number) => ({ id: `x${i}`, at, ...x }) as KbEvent;
+  return [
+    e({ t: "contribution", from: "wA", denTopicId: "d1", hash: "h1", prevHash: null }, 0),
+    e({ t: "entry_written", entryId: "kb-a", canonicalId: "kb-a", action: "create" }, 1), // decision follows
+    e({ t: "decision", from: "wA", denTopicId: "d1", hash: "h1", outcome: "create", entryId: "kb-a" }, 2),
+    e({ t: "entry_written", entryId: "kb-b", canonicalId: "kb-b", action: "create" }, 3), // no decision ever
+    e({ t: "contribution", from: "wB", denTopicId: "d2", hash: "h2", prevHash: null }, 4),
+    e({ t: "entry_written", entryId: "kb-a", canonicalId: "kb-a", action: "supersede" }, 5), // supersedes kb-a's first write
+    e({ t: "decision", from: "wB", denTopicId: "d2", hash: "h2", outcome: "merge", entryId: "kb-a" }, 6),
+    e({ t: "entry_retired", entryId: "kb-a" }, 7),
+    e({ t: "entry_written", entryId: "kb-a", canonicalId: "kb-a", action: "create" }, 8), // written again after retire
+  ];
+};
+
 describe("buildActivityIndex attribution", () => {
+  it("matches the original on a hand-built ledger (equal timestamps, superseded, retired, undecided writes)", () => {
+    const evs = edge();
+    const want = oracle(evs);
+    const got = new Map(buildActivityIndex(evs).changes.filter((c) => want.has(c.id)).map((c) => [c.id, c.from ? `${c.from}|${c.denTopicId}` : undefined]));
+    expect(Object.fromEntries(got)).toEqual(Object.fromEntries(want));
+    expect(want.get("x3")).toBeUndefined();
+  });
+
   it("credits every change to the same wolf and topic as the quadratic original", () => {
     for (const size of [40, 400, 3000]) {
       const evs = variedLedger(size);

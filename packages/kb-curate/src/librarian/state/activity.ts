@@ -207,6 +207,24 @@ const ACCEPTS: Record<"create" | "merge" | "supersede", ActivityOutcome[]> = { c
  * `pageActivity` resolves domains and titles per request.
  */
 export function buildActivityIndex(events: KbEvent[]): ActivityIndex {
+  const g = buildSteps(events);
+  for (;;) { const r = g.next(); if (r.done) return r.value; }
+}
+
+/** Events folded between event-loop yields in `buildActivityIndexAsync` (the 50k fold is ~25ms, so a yield every 10k keeps each stretch to a few ms). */
+export const FOLD_CHUNK = 10_000;
+
+/** Same index, folding in chunks of FOLD_CHUNK events with a setImmediate yield between them (the hub path). */
+export async function buildActivityIndexAsync(events: KbEvent[]): Promise<ActivityIndex> {
+  const g = buildSteps(events);
+  for (;;) {
+    const r = g.next();
+    if (r.done) return r.value;
+    await new Promise<void>((res) => setImmediate(res));
+  }
+}
+
+function* buildSteps(events: KbEvent[]): Generator<void, ActivityIndex> {
   const latest = new Map<string, { e: Decision; n: number }>();
   const decsOfEntry = new Map<string, Array<{ idx: number; e: Decision }>>();
   const marks = new Map<string, number[]>(); // entry_written / entry_retired positions per entry
@@ -220,7 +238,9 @@ export function buildActivityIndex(events: KbEvent[]): ActivityIndex {
   const dropped = new Set<number>();
   let boundaries = 0; // contribution / decision events seen: a batch edge
   const lastWrite = new Map<string, { idx: number; action: string; boundaries: number }>();
-  events.forEach((e, idx) => {
+  for (let idx = 0; idx < events.length; idx++) {
+    if (idx > 0 && idx % FOLD_CHUNK === 0) yield;
+    const e = events[idx];
     switch (e.t) {
       case "contribution":
         boundaries++;
@@ -263,7 +283,7 @@ export function buildActivityIndex(events: KbEvent[]): ActivityIndex {
         break;
       default:
     }
-  });
+  }
 
   const decisions = [...latest.values()].map(({ e, n }) => {
     const routing = cleanRouting(e.routing);
@@ -338,12 +358,14 @@ export function buildActivityIndex(events: KbEvent[]): ActivityIndex {
     return latestOfSender;
   };
   const changes: Array<ActivityChange & { id: string }> = [];
-  events.forEach((e, idx) => {
-    if (e.t !== "entry_written" && e.t !== "entry_retired") return;
-    if (dropped.has(idx)) return;
+  for (let idx = 0; idx < events.length; idx++) {
+    if (idx > 0 && idx % FOLD_CHUNK === 0) yield;
+    const e = events[idx];
+    if (e.t !== "entry_written" && e.t !== "entry_retired") continue;
+    if (dropped.has(idx)) continue;
     const dec = e.t === "entry_written" ? attribute(e.entryId, idx, e.action) : undefined;
     changes.push({ id: e.id, at: e.at, entryId: e.entryId, action: e.t === "entry_retired" ? "retire" : e.action, ...(dec ? { from: dec.from, denTopicId: dec.denTopicId } : {}), ...(e.runId ? { runId: e.runId } : {}) });
-  });
+  }
   changes.sort(newer);
   return { hasDecisions, decisions, changes, sectionDomain, placedSection, hints };
 }

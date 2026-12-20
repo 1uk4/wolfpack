@@ -5,6 +5,7 @@ import { memory } from "./adapters/memory.js";
 import { FocusClassifier } from "./classifier.js";
 import { workspace } from "./adapters/workspace.js";
 import { ThreadRuntime, type WolfEventDraft } from "./thread.js";
+import { fileChildStore } from "./child-store-file.js";
 import { SubagentManager } from "./subagents.js";
 import { loadThreads } from "./threads.js";
 import type { WolfServerOptions } from "./options.js";
@@ -35,6 +36,7 @@ export function createSubagentManager(deps: SubagentHostDeps): SubagentManager |
       {
         name: deps.name,
         den: opts.den,
+        children: fileChildStore(opts.den),
         ledger: deps.registry.ledger!,
         focus: deps.focusStore,
         settleMs: deps.settleMs,

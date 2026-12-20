@@ -50,7 +50,7 @@ import type { SubagentOptions, SubagentPort, ToolOutcome, SpawnParams } from "./
 import { DEFAULT_HOST_MAX, SlotPool } from "./subagent-slots.js";
 import { conflictBrief, conflictText, dirtyText, homeText, manualText, mergedText, ShipEvents } from "./subagent-merge.js";
 import { subAgentHead } from "@wolfpack/engine/notices/injected-text.js";
-import { loadChildren, saveChildren, type ChildRecord, type Delivery } from "./subagent-store.js";
+import type { ChildRecord, Delivery } from "./subagent-store.js";
 import { STALL_ERROR_PREFIX, type ThreadRuntime } from "./thread.js";
 import { childInstructions } from "@wolfpack/prompts";
 import { loadThreads, setThreadWorkspace, type SavedThread } from "./threads.js";
@@ -125,7 +125,7 @@ export class SubagentManager {
     private readonly port: SubagentPort,
     private readonly opts: SubagentOptions,
   ) {
-    this.records = loadChildren(port.den, (e) => port.onError(e));
+    this.records = port.children.load((e) => port.onError(e));
     this.outbox = new Outbox(this.records);
     for (const r of this.records) this.queueSeq = Math.max(this.queueSeq, r.queuedSeq ?? 0);
     this.maxRunning = Math.max(1, Math.floor(opts.maxRunning ?? 3));
@@ -1745,7 +1745,7 @@ ${text}`;
 
   private persist(): void {
     try {
-      saveChildren(this.port.den, this.records);
+      this.port.children.save(this.records);
     } catch (e) {
       this.port.onError(e);
     }

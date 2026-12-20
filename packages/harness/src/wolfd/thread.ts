@@ -10,7 +10,6 @@ import type { FocusStore } from "./ports/focus-store.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import {
   pageRange,
-  SSE_DONE,
   type Actor,
   type AttachmentRef,
   type Card,
@@ -52,6 +51,7 @@ import { ATTACHMENT_MAX_PER_SUBMIT, askSupersedeDetail, pageCard, stepsKey, visi
 import { isImageOnly } from "./card-kinds/types.js";
 import { excludeFromFreeze, forgetContext } from "@wolfpack/engine/notices/context-notice.js";
 import { CardTracker, sourceOf, answerText, attachmentIds, questionNumbers, type ReadyAnswer, dropHiddenAnswers, supersededNotes, validateAnswers } from "./cards.js";
+import { ThreadReplay } from "./thread-replay.js";
 import { HttpError } from "./http-error.js";
 import { memory } from "./adapters/memory.js";
 const { runInTurnContext } = memory();
@@ -103,8 +103,6 @@ export const STALL_ERROR_PREFIX = "Turn stalled";
 const OPERATOR: Actor = { id: "operator", kind: "operator" };
 const SYSTEM: Actor = { id: "wolfd", kind: "system" };
 
-type Sub = (ev: ThreadEvent) => void;
-
 /** An owner submission the engine accepted as queued: a chat message (text, refs) or a card answer (cardAnswers). */
 interface QueuedOwner {
   text: string;
@@ -118,16 +116,12 @@ const cardAnswersOf = (ready: readonly ReadyAnswer[]) => ({
   cards: ready.map(({ callId: id, answers: a, skipped, note }) => ({ callId: id, answers: a, ...(skipped ? { skipped } : {}), ...(note && (note.text || note.attachments?.length) ? { note } : {}) })),
 });
 
-/** Idle keepalive on the thread stream: a comment frame so proxies and idle guards keep the connection open. */
-export const THREAD_STREAM_KEEPALIVE_MS = 15_000;
-
 /** Tools whose args are kept from start to end for the host's toolEnded hook (the graph hand-off and review events, and kb_search hits). */
 const TOOL_END_TOOLS = new Set(["thread_open", "thread_review", "kb_search"]);
 
 export class ThreadRuntime {
   readonly cards: CardTracker;
-  private seq = 0;
-  private buffer: ThreadEvent[] = [];
+  private readonly replay: ThreadReplay;
   private running: { turnId: string; startedAt: string } | null = null;
   private turnStarts = 0;
   private messages: ThreadMessage[] = [];
@@ -153,7 +147,6 @@ export class ThreadRuntime {
   private toolArgs = new Map<string, unknown>();
   private stallTimer?: ReturnType<typeof setTimeout>;
   private seenEntries = new Set<EngineSnapshot["entries"][number]["id"]>();
-  private readonly subs = new Set<Sub>();
   private readonly waiters = new Set<() => void>();
   /** Answers being submitted: the thread reads busy from the claim until the next turn starts (never idle in between). */
   private answering = 0;
@@ -184,6 +177,7 @@ export class ThreadRuntime {
     readonly conv: EngineConversation,
     private readonly host: ThreadHost,
   ) {
+    this.replay = new ThreadReplay({ threadId: summary.id, running: () => this.running, detail: () => this.detail() });
     this.cards = new CardTracker(summary.id, (card) => sourceOf(card, this.summary));
     this.settings = summary.settings ?? { ...DEFAULT_THREAD_SETTINGS };
     // A subagent child is short-lived: its prompt sections are not frozen and it gets no context notices.
@@ -703,48 +697,17 @@ export class ThreadRuntime {
     for (const ev of events) {
       if (ev.type === "resync") {
         if (ev.snapshot) this.rebase(ev.snapshot, false);
-        if (ev.correction) this.correctBuffer(ev.correction);
-        const snap = this.snapshotEvent();
-        for (const s of [...this.subs]) s(snap);
+        if (ev.correction) this.replay.correct(ev.correction, (d) => this.emit(d));
+        this.replay.broadcast(this.replay.snapshot());
         this.notify();
       } else this.emit(ev);
     }
   }
 
-  /**
-   * A diverged retry: the buffered deltas of the current message are stale. Rewrite them in place (ids stay, so
-   * replay keeps working): the earliest stale delta carries the authoritative text, the rest are blanked.
-   */
-  private correctBuffer(c: NonNullable<ResyncDraft["correction"]>): void {
-    const fix = (type: "text-delta" | "thinking-delta", stale: string, final: string) => {
-      if (final === stale) return;
-      const hit: ThreadEvent[] = [];
-      let n = 0;
-      for (let i = this.buffer.length - 1; i >= 0 && n < stale.length; i--) {
-        const e = this.buffer[i];
-        if (e.type === type && e.turnId === c.turnId) {
-          hit.push(e);
-          n += e.text.length;
-        }
-      }
-      // Earliest stale delta carries the authoritative text (empty when the side shrank to nothing), the rest are blanked.
-      hit.forEach((e, i) => {
-        (e as { text: string }).text = i === hit.length - 1 ? final : "";
-      });
-      // Nothing stale was buffered for this side: the authoritative text has to be emitted as a new delta.
-      if (hit.length === 0 && final !== "") this.emit({ type, turnId: c.turnId, text: final });
-    };
-    fix("text-delta", c.staleText, c.text);
-    fix("thinking-delta", c.staleThinking, c.thinking);
-  }
-
-  /** Id of the last turn-end event: messages after it belong to the next turn. */
-  private lastTurnEndId = 0;
-
   private emit(draft: ThreadEventDraft): void {
     if (draft.type === "turn-start") {
       // Messages stored since the last turn ended (the owner's text that starts this turn) stay replayable.
-      this.buffer = this.buffer.filter((e) => e.type === "message" && e.id > this.lastTurnEndId);
+      this.replay.beginTurn();
       // A card-answer turn counts from the answer (the thread was busy from then). Otherwise now. The event carries it so
       // live and replayed streams (the buffer) give the console the server's clock.
       const startedAt = this.answerStartedAt ?? new Date().toISOString();
@@ -757,17 +720,16 @@ export class ThreadRuntime {
       this.armWatchdog();
     }
     const actor: Actor = draft.type === "turn-start" ? OPERATOR : draft.type === "error" ? SYSTEM : { id: this.host.name, kind: "wolf" };
-    const full = stampEvent(draft, { threadId: this.summary.id, id: ++this.seq, actor });
-    this.buffer.push(full);
+    const full = stampEvent(draft, { threadId: this.summary.id, id: this.replay.nextId(), actor });
+    this.replay.push(full);
     if (draft.type === "turn-end") {
-      this.lastTurnEndId = full.id;
       this.running = null;
       this.disarmWatchdog();
       this.toolsInFlight.clear();
       this.toolArgs.clear();
       this.flushPendingTier();
     }
-    for (const s of [...this.subs]) s(full);
+    this.replay.broadcast(full);
     for (const o of [...this.observers]) {
       try {
         o(full);
@@ -858,7 +820,7 @@ export class ThreadRuntime {
       ...attachmentsOf(m),
     }));
     const paged = opts.limit !== undefined ? { hasMore: page.hasMore, ...(page.cursor ? { cursor: page.cursor } : {}) } : {};
-    return { ...this.threadSummary(), messages, busy: this.running !== null, lastEventId: this.seq, ...(pendingCards.length ? { pendingCards } : {}), ...paged };
+    return { ...this.threadSummary(), messages, busy: this.running !== null, lastEventId: this.replay.lastId, ...(pendingCards.length ? { pendingCards } : {}), ...paged };
   }
 
   /**
@@ -1280,108 +1242,15 @@ export class ThreadRuntime {
 
   // ----------------------------------------------------------- stream
 
+  /** The partial reply of the running turn (kept as a thin accessor: stream-property.test reads it). */
   private inFlight(): InFlightPartial | undefined {
-    if (!this.running) return undefined;
-    let text = "";
-    let thinking = "";
-    for (const e of this.buffer) {
-      if (e.type === "text-delta") text += e.text;
-      else if (e.type === "thinking-delta") thinking += e.text;
-    }
-    return { turnId: this.running.turnId, text, ...(thinking ? { thinking } : {}) };
+    return this.replay.inFlight();
   }
 
-  private snapshotEvent(): ThreadEvent {
-    const inFlight = this.inFlight();
-    return {
-      type: "snapshot",
-      id: Math.max(this.seq, 1),
-      threadId: this.summary.id,
-      at: new Date().toISOString(),
-      actor: SYSTEM,
-      upToId: this.seq,
-      thread: this.detail(),
-      ...(inFlight ? { inFlight } : {}),
-    };
-  }
-
-  /**
-   * SSE ids are `<boot>:<seq>` (boot = the wolfd process epoch, as on the wolf activity stream). A cursor from another boot, or a
-   * malformed one, is stale: the stream opens with a snapshot (the thread stream's resync) instead of replaying across a restart.
-   * A bare number (the `lastEventId` of a transcript read) is taken as this boot's seq.
-   */
+  /** Serve the SSE thread stream (replay buffer, cursor resume, keepalive): see ThreadReplay. */
   stream(req: IncomingMessage, res: ServerResponse, url: URL, boot: string): void {
-    const from = resumeCursor(req, url, boot);
-
-    res.writeHead(200, {
-      "Content-Type": "text/event-stream; charset=utf-8",
-      "Cache-Control": "no-cache, no-transform",
-      Connection: "keep-alive",
-    });
-    const frame = (ev: ThreadEvent) => res.write(`id: ${boot}:${ev.type === "snapshot" ? ev.upToId : ev.id}\ndata: ${JSON.stringify(ev)}\n\n`);
-    let ka: ReturnType<typeof setInterval> | undefined;
-    const stopKa = () => {
-      if (ka) clearInterval(ka);
-      ka = undefined;
-    };
-    const done = () => {
-      stopKa();
-      res.write(`data: ${SSE_DONE}\n\n`);
-      res.end();
-    };
-
-    let replay: ThreadEvent[];
-    let snapshot: ThreadEvent | undefined;
-    const firstId = this.buffer[0]?.id;
-    if (from === undefined) {
-      replay = [...this.buffer];
-      // An idle thread has nothing buffered: send the snapshot so the client goes live instead of seeing a bare [DONE].
-      if (replay.length === 0) snapshot = this.snapshotEvent();
-    } else {
-      // The buffer covers ids [firstId, seq]. Resuming at firstId-1 or later is gap-free.
-      const stale = from === "stale" || from > this.seq || (firstId === undefined ? from < this.seq : from < firstId - 1);
-      if (stale) {
-        replay = [];
-        snapshot = this.snapshotEvent();
-      } else {
-        replay = this.buffer.filter((e) => e.id > from);
-      }
-    }
-
-    if (snapshot) frame(snapshot);
-    for (const ev of replay) {
-      frame(ev);
-      if (ev.type === "turn-end") return done();
-    }
-    if (!this.running) return done();
-
-    const sub: Sub = (ev) => {
-      frame(ev);
-      if (ev.type === "turn-end") {
-        this.subs.delete(sub);
-        done();
-      }
-    };
-    this.subs.add(sub);
-    ka = setInterval(() => {
-      if (res.destroyed || res.writableEnded) stopKa();
-      else res.write(": ka\n\n");
-    }, THREAD_STREAM_KEEPALIVE_MS);
-    res.on("close", () => {
-      stopKa();
-      this.subs.delete(sub);
-    });
+    this.replay.serve(req, res, url, boot);
   }
-}
-
-/** `Last-Event-ID` header, else `?from=`: `<boot>:<seq>` or a bare seq. No cursor: undefined; another boot or malformed: "stale". */
-function resumeCursor(req: IncomingMessage, url: URL, boot: string): number | "stale" | undefined {
-  const raw = req.headers["last-event-id"] ?? url.searchParams.get("from");
-  const rawStr = (Array.isArray(raw) ? raw[0] : raw)?.trim();
-  if (!rawStr) return undefined;
-  const m = /^(?:([0-9a-f]+):)?(\d+)$/.exec(rawStr);
-  if (!m || (m[1] !== undefined && m[1] !== boot)) return "stale";
-  return Number(m[2]);
 }
 
 function textOf(message: unknown): string {

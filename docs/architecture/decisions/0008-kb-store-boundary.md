@@ -21,8 +21,8 @@ curate (`src/librarian`) wrote entry files, sections, versions and the ledger fr
    them. Intake `_bad`/`_processed`/receipts and park moves are lane state under the ops root and stay in curate
    (`intake.ts`, `park.ts`, `commit.ts`), each marked `// boundary-allow: paths: <what it may touch>`.
 3. **Physical move with shims.** Moved modules leave one-line `export *` shims at their old `librarian/` paths so
-   `@wolfpack/kb/librarian` importers (hubd, workerd, harness, memory) keep working. Inside curate and read nothing imports a
-   shim: every internal import goes to `../store/index.js`. External importers use the `@wolfpack/kb/librarian` barrel, which re-exports from `../store/index.js`. Shims with no importer are deleted; three remain (`lock`, `rebuild-commit`, `versions`) because `cli.ts` still imports them, and they go when it is retargeted. `./store` is a new
+   `@wolfpack/kb/librarian` (now `@wolfpack/kb-curate/librarian`) importers (hubd, workerd, harness, memory) keep working. Inside curate and read nothing imports a
+   shim: every internal import goes to `../store/index.js`. External importers use the `@wolfpack/kb/librarian` (now `@wolfpack/kb-curate/librarian`) barrel, which re-exports from `../store/index.js`. Shims with no importer are deleted; three remain (`lock`, `rebuild-commit`, `versions`) because `cli.ts` still imports them, and they go when it is retargeted. `./store` is a new
    package export.
 4. **`librarian/domains.ts` stays put** because F5 is editing it with `shared/domain-registry.ts`. It is not re-exported from
    store (store imports nothing from curate); curate imports it directly. Its INDEX/digest writes are the one debt entry.

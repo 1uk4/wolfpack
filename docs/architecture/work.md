@@ -40,7 +40,7 @@ Two helpers, both taking the workspace's stage-to-phase map:
 - **is done**: the stage is in the done phase.
 - **is complete**: done or closed phase (by default `cancelled`). This gates ship roll-up, graduation and "a container cannot complete".
 
-Signatures in `packages/work/src/phase.ts`: `isDone(stage, phaseOf = DEFAULT_STAGE_PHASES): boolean` and `isComplete(stage, phaseOf = DEFAULT_STAGE_PHASES): boolean`. An unknown stage is false. kb wraps them for stored data as `isDoneStage(stage)` and `isCompleteStage(stage)` (`@wolfpack/kb/client`, backed by `STAGE_PHASES`, an alias of `LEGACY_STAGE_PHASES`). The console calls the work helpers directly with `LEGACY_STAGE_PHASES`. Behaviour changes: the task-notice roll-up now counts live as shipped; cancelled counts as complete (it is not stored yet).
+Signatures in `packages/work/src/phase.ts`: `isDone(stage, phaseOf = DEFAULT_STAGE_PHASES): boolean` and `isComplete(stage, phaseOf = DEFAULT_STAGE_PHASES): boolean`. An unknown stage is false. kb wraps them for stored data as `isDoneStage(stage)` and `isCompleteStage(stage)` (since removed; call the `packages/work` helpers with `LEGACY_STAGE_PHASES`). The console calls the work helpers directly with `LEGACY_STAGE_PHASES`. Behaviour changes: the task-notice roll-up now counts live as shipped; cancelled counts as complete (it is not stored yet).
 
 ## Consumers
 

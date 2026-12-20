@@ -54,7 +54,7 @@ contract, and still work against today's servers.
   (`work.changed`, `kb.changed`, `resync`, ...), not the v1 envelope: legacy `domain` stands in for `workspace`, and a type group such as
   `work.*` matches `work.changed`. `resync` is always yielded. Streams reconnect with `Last-Event-ID` (also `threads.stream`).
 - Error responses carry `retry-after` in `V1ClientError.headers` (F2-6).
-- `wolfpack logs -f` on remote hosts (packages/cli/src/backend/remote.ts) now polls once a second over a 200-line window instead of
+- `wolfpack logs -f` on remote hosts (`packages/cli/src/commands/sdk-groups.ts`; the old `backend/remote.ts` is since removed) now polls once a second over a 200-line window instead of
   streaming SSE: up to 1 s latency, and lines are dropped when more than the window arrive between two polls. Until F12 (logs on the channel).
 - A fan-out (one v1 call made of several legacy calls, e.g. `threads.update`) sends `If-Match` on its first write only, never on its
   read-back GET; `Idempotency-Key` goes on the legacy POSTs actually sent.
@@ -75,7 +75,7 @@ contract, and still work against today's servers.
 
 ## Callers left on /v1/workapi or direct HTTP until F18 (F2-9)
 
-Moved onto the SDK: `packages/harness/src/wolfd/hub-approvals.ts` (`events.stream`) and the CLI's remote wolf logs (`cli/src/backend/remote.ts` -> `createMachineOps().logs`, agent transport).
+Moved onto the SDK: the wolfd approvals stream (`events.stream`; the old `hub-approvals.ts` is since removed, now `packages/client/src/glue/hub-events.ts`) and the CLI's remote wolf logs (`cli/src/commands/sdk-groups.ts` -> `createMachineOps().logs`, agent transport).
 
 Left, with the reason. "workapi" callers send the wolf token as `X-API-Key` to `<hub>/v1/workapi/work...`. The v1 route is either unavailable today or loses what the caller needs (`fields=summary`, `ids`, `archived`, `partOf` without a workspace, one-page lists, actor headers).
 

@@ -62,7 +62,7 @@ Resolved by work-wolfpack-4RWnLKp: the ETag is `<epoch>.<revision>` in protocol 
 
 ## Event stream filters
 
-`GET /v1/events`, `packages/hubd/src/events.ts` and `packages/protocol/src/v1/events.ts`.
+`GET /v1/events`, `packages/hubd/src/services/events/events.ts` and `packages/protocol/src/v1/events.ts`.
 
 - `types` (comma list) and `workspace` filters narrow a stream. The token's own scope applies on top.
 - Scope table (`EVENT_SCOPE_ALLOW`; a group is the text before the first dot of the v1 type):
@@ -93,11 +93,11 @@ Resolved by work-wolfpack-4RWnLKp: the ETag is `<epoch>.<revision>` in protocol 
 - Conflicts: 409/412 sets the item aside in `conflicts/`. When the answer is a pending card (`code: conflict`, `details.status: pending`) the item is held; otherwise it is parked (kept, never re-sent). Held items are re-sent with the same key, body and If-Match when their backoff is due and are not part of the ordered queue. Later queued writes to the same item path wait behind a held item; other items go on.
 - Flush loop: `createOutboxFlusher` runs in `run.ts` when the machine is paired. One pass at a time, the next scheduled after the previous ended (`outboxFlushMs`, default 5 s), stopped and awaited on shutdown. `blocked` and the held-card count are logged when they change (`[workerd] outbox: ...`); there is no UI.
 - Limits: 10 000 items; `maxItemBytes` defaults to the contribution limit for every type.
-- End to end test: `packages/workerd/src/services/outbox.e2e.test.ts` (hub down, order, lost ack, hub restart, stale If-Match approve and reject).
+- End to end test: `packages/workerd/src/services/outbox-e2e.test.ts` (hub down, order, lost ack, hub restart, stale If-Match approve and reject).
 
 ## Conflict cards
 
-`packages/hubd/src/work-proxy.ts`, `work-approvals.ts`.
+`packages/hubd/src/services/work/work-approvals.ts` (the old `work-proxy.ts` is removed).
 
 - Trigger: a write from a worker token with `Wolfpack-Replay: 1` (`REPLAY_HEADER`), an `Idempotency-Key` and an If-Match that no longer matches. The header is honoured for worker tokens only. Without it a stale If-Match stays a bare 409.
 - The hub applies nothing, files one request of kind `conflict` and answers 409 `conflict` with `details: {etag, requestId, status: "pending"}`. A repeat with the same scope finds the pending card, so there is one card per queued write.

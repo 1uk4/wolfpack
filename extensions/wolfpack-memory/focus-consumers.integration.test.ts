@@ -12,10 +12,10 @@ import type { Engine } from "@wolfpack/engine";
 import { takeSnapshot } from "@wolfpack/engine";
 import { readStamps, threadOfConversation } from "@wolfpack/memory";
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
-import { memoryActionsFor } from "../../packages/harness/src/memory/actions.js";
+import { memoryActionsFor } from "../../packages/wolfd/src/memory/actions.js";
 import { conversationReaderFor } from "@wolfpack/engine/turn/conversation-reader.js";
-import { fauxAssistantMessage } from "../../packages/harness/src/wolfd/testing/scripted-model.js";
-import { parkExtension, startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/testing/test-wolf.js";
+import { fauxAssistantMessage } from "../../packages/wolfd/src/wolfd/testing/scripted-model.js";
+import { parkExtension, startTestWolf, type TestWolf } from "../../packages/wolfd/src/wolfd/testing/test-wolf.js";
 import { createFocusStore } from "@wolfpack/memory";
 import createMemoryExtension from "./unified.js";
 

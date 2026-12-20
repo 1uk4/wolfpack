@@ -51,7 +51,7 @@ describe("stampedVersion", () => {
 
   it("a runtime-release.json whose sha matches the checkout's HEAD gives the component's release version; a different sha keeps -dev", () => {
     dir = mkdtempSync(join(tmpdir(), "stamp-"));
-    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "@wolfpack/harness", version: "0.1.0" }));
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "@wolfpack/wolfd", version: "0.1.0" }));
     const file = join(dir, "runtime-release.json");
     writeFileSync(file, JSON.stringify({ sha: "a".repeat(40), channel: "main", versions: { console: "0.2.0", wolfd: "0.1.15" } }));
     expect(stampedVersion([at("VERSION")], at("package.json"), { component: "wolfd", releaseFile: file, head: "a".repeat(40) })).toBe("0.1.15");

@@ -11,10 +11,10 @@ import type { Engine } from "@wolfpack/engine";
 import { takeSnapshot } from "@wolfpack/engine";
 import { MemoryEventSchema, type MemoryEvent } from "@wolfpack/protocol";
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
-import { fauxAssistantMessage } from "../../packages/harness/src/wolfd/testing/scripted-model.js";
-import { startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/testing/test-wolf.js";
+import { fauxAssistantMessage } from "../../packages/wolfd/src/wolfd/testing/scripted-model.js";
+import { startTestWolf, type TestWolf } from "../../packages/wolfd/src/wolfd/testing/test-wolf.js";
 import { createFocusStore } from "@wolfpack/memory";
-import { memoryEventsFor } from "@wolfpack/harness/memory";
+import { memoryEventsFor } from "@wolfpack/wolfd/memory";
 import { memoryActionsFor } from "./memory-actions.js";
 import createMemoryExtension from "./unified.js";
 

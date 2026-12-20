@@ -2,7 +2,7 @@
  * task_done's ship gate over /v1: a real wolfd turn (pi-durable, scripted model) with the durable task tools against a
  * sandboxed in-memory Work server (a local http server: nothing touches the live ledger).
  */
-import { answerPaged } from "../../packages/harness/src/wolfd/testing/test-ask-call.js";
+import { answerPaged } from "../../packages/wolfd/src/wolfd/testing/test-ask-call.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createServer, type Server } from "node:http";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -11,8 +11,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CardAnswers } from "@wolfpack/protocol";
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
-import { fauxAssistantMessage, fauxToolCall } from "../../packages/harness/src/wolfd/testing/scripted-model.js";
-import { startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/testing/test-wolf.js";
+import { fauxAssistantMessage, fauxToolCall } from "../../packages/wolfd/src/wolfd/testing/scripted-model.js";
+import { startTestWolf, type TestWolf } from "../../packages/wolfd/src/wolfd/testing/test-wolf.js";
 import createTasksExtension, { type TasksConfig } from "./unified-tasks.js";
 import { createFocusStore } from "@wolfpack/memory";
 

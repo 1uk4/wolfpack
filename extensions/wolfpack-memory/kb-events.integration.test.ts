@@ -12,8 +12,8 @@ import type { Engine } from "@wolfpack/engine";
 import { takeSnapshot } from "@wolfpack/engine";
 import { runSweepTick, type CachedEmbedder } from "@wolfpack/kb-curate/librarian";
 import { MemoryEventSchema, type MemoryEvent } from "@wolfpack/protocol";
-import { fauxAssistantMessage } from "../../packages/harness/src/wolfd/testing/scripted-model.js";
-import { startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/testing/test-wolf.js";
+import { fauxAssistantMessage } from "../../packages/wolfd/src/wolfd/testing/scripted-model.js";
+import { startTestWolf, type TestWolf } from "../../packages/wolfd/src/wolfd/testing/test-wolf.js";
 import { getSweepManager } from "@wolfpack/kb-curate/sweep-runner/sweep-worker";
 
 const dirs: string[] = [];

@@ -37,7 +37,7 @@
     "@types/node": "^22.0.0",
     "@wolfpack/client": "*",
     "@wolfpack/engine": "*",
-    "@wolfpack/harness": "*",
+    "@wolfpack/wolfd": "*",
     "@wolfpack/kb-core": "*",
     "@wolfpack/kb-curate": "*",
     "@wolfpack/kb-read": "*",

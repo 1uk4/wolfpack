@@ -24,7 +24,7 @@ import { confirmCard, pagedCard } from "@wolfpack/engine/turn";
 import { scheduledForToAt } from "./schedule-at.js";
 import { SHIP_UI_CHECKLIST, touchesConsole } from "./ship-checklist.js";
 import type { Card } from "@wolfpack/protocol";
-import { drainWorkObservations, memoryActionsFor, wolfWorkIdentity } from "@wolfpack/harness/memory";
+import { drainWorkObservations, memoryActionsFor, wolfWorkIdentity } from "@wolfpack/wolfd/memory";
 import {
   type WorkItem,
   STAGE_ORDER,

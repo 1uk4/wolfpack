@@ -155,7 +155,7 @@ export function attachmentsInText(den: string, threadId: string, text: string): 
 
 /**
  * THE CLEANUP SEAM. Thread deletion does not exist in wolfd yet; when it lands it must call this (exported from
- * `@wolfpack/harness/wolfd`) so the thread's uploads go with it. Removes `<den>/attachments/<threadId>/` recursively;
+ * `@wolfpack/wolfd/wolfd`) so the thread's uploads go with it. Removes `<den>/attachments/<threadId>/` recursively;
  * a no-op when the thread never had attachments. Nothing calls it today.
  */
 export function removeThreadAttachments(den: string, threadId: string): void {

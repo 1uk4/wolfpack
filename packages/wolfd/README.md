@@ -1,4 +1,4 @@
-# @wolfpack/harness
+# @wolfpack/wolfd
 
 ## wolfd turn safety nets
 

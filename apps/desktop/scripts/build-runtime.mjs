@@ -28,7 +28,7 @@ const stubBridge = {
 const entries = {
 	hubd: "packages/hubd/src/cli/cli.ts",
 	workerd: "packages/workerd/src/bin/workerd.ts",
-	wolfd: "packages/harness/src/bin/wolfd.ts",
+	wolfd: "packages/wolfd/src/bin/wolfd.ts",
 };
 // wolfd sits in its own folder: it reads prompts/ and standards/ from beside the bundle and agents/ (helper profiles) from one level up.
 const bundleFile = (name) => (name === "wolfd" ? "wolfd/wolfd.mjs" : `${name}.mjs`);

@@ -44,7 +44,7 @@ registered in hubd's registry by name `hal2` on host `docker-01`; the worker tok
 (copied to a 0600 temp file, removed on exit). The file is bind-mounted **read-only** at `/run/secrets/claude-oauth-token`: never in the image, never in
 `docker run` args or env. The entrypoint writes it to `/home/wolf-hal2/.env` (mode 600, `CLAUDE_CODE_OAUTH_TOKEN='…'`), the wolf-home `.env` the VPS keeps.
 `wolfd-max.sh` is the wolf launcher: it loads that `.env` into its own process (what systemd `EnvironmentFile=` does on a VPS; **H4 should use EnvironmentFile
-on the same path**), so only wolfd and its claude child get the token (workerd never sees it, it is not in any argv), then `exec`s `packages/harness/dist/bin/wolfd.js`.
+on the same path**), so only wolfd and its claude child get the token (workerd never sees it, it is not in any argv), then `exec`s `packages/wolfd/dist/bin/wolfd.js`.
 Models: `models.json` beside `wolf.yaml`, transport `subscription`, all tiers `claude-stateless/claude-haiku-5-5`.
 
 **No wolfd/workerd TypeScript changed.** wolfd and workerd load no `.env` themselves (they use `process.env`; the env file is the service manager's job), and

@@ -10,7 +10,7 @@ import { join } from "node:path";
 import type { Engine } from "@wolfpack/engine";
 import type { WorkItem } from "@wolfpack/kb-core";
 import type { KbRoots } from "@wolfpack/kb-core";
-import { kbPortFor } from "@wolfpack/harness/memory";
+import { kbPortFor } from "@wolfpack/wolfd/memory";
 import { WorkQueuedError } from "./work-client.js";
 import {
   prepareGraduation,

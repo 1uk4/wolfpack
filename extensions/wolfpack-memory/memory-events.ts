@@ -1,9 +1,9 @@
 /**
  * MemoryEvent emission for the memory extension: builds the metadata-only events (ids, counts, a one-line summary)
- * and puts them on the den's bus (packages/harness/src/memory/events.ts). unified.ts only calls these at the points
+ * and puts them on the den's bus (packages/wolfd/src/memory/events.ts). unified.ts only calls these at the points
  * where the work already happens.
  */
-import { disposeMemoryEvents, memoryEventsFor, oneLine, type ConsolidatedTopic, type PromoteOutcome } from "@wolfpack/harness/memory";
+import { disposeMemoryEvents, memoryEventsFor, oneLine, type ConsolidatedTopic, type PromoteOutcome } from "@wolfpack/wolfd/memory";
 import type { MemoryTarget } from "@wolfpack/protocol";
 
 export interface BoundWork {

@@ -41,7 +41,7 @@ import { createFocusStore } from "./adapters/focus-store.js";
 const { InvalidCursorError } = memory();
 const { baseHealth, stampedVersion } = hubPort();
 
-/** Release version: VERSION next to the bundle (the desktop app's <runtime>/wolfd/VERSION), else packages/harness/VERSION (`pnpm runtime:update` stamp), else the release tarball root VERSION (src/wolfd and dist/wolfd sit four levels below it), else <package.json>-dev. */
+/** Release version: VERSION next to the bundle (the desktop app's <runtime>/wolfd/VERSION), else packages/wolfd/VERSION (`pnpm runtime:update` stamp), else the release tarball root VERSION (src/wolfd and dist/wolfd sit four levels below it), else <package.json>-dev. */
 export const WOLFD_VERSION_STAMPS = [new URL("./VERSION", import.meta.url), new URL("../../VERSION", import.meta.url), new URL("../../../../VERSION", import.meta.url)];
 const WOLFD_VERSION = stampedVersion(WOLFD_VERSION_STAMPS, new URL("../../package.json", import.meta.url), { component: "wolfd" });
 

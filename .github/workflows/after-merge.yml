@@ -94,7 +94,7 @@ jobs:
         uses: ./.github/actions/setup
       - name: tsc --build (the packages the console imports from dist)
         if: env.CONSOLE == 'true'
-        run: pnpm exec tsc --build packages/client packages/protocol packages/harness
+        run: pnpm exec tsc --build packages/client packages/protocol packages/wolfd
       - name: install chromium (browser + system libs)
         if: env.CONSOLE == 'true'
         run: pnpm exec playwright-core install --with-deps chromium

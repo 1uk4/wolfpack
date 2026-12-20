@@ -253,6 +253,6 @@ describe("system prompt blocks", () => {
     expect(src.skills).toBe(join(home, "den/skills"));
     expect(src.structuredOutput ?? src["structured-output"]).toContain("wolf.yaml prompts.structuredOutput");
     expect(src.orchestrator).toContain("packages/agents/prompts/orchestrator-rules.md");
-    expect(src.header).toBe("packages/harness/src/wolfd/context/context.ts");
+    expect(src.header).toBe("packages/wolfd/src/wolfd/context/context.ts");
   });
 });

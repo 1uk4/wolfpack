@@ -188,6 +188,27 @@ describe("per-wolf cap", () => {
   });
 });
 
+describe("the owner's own message to a child, over the wire", () => {
+  it("a message to a queued child is submitted with its brief when its slot comes", async () => {
+    const g = { a: gate(), b: gate() };
+    const ag = agents({ a: g.a.p, b: g.b.p });
+    const w = await boot(ag, { yaml: "subagents:\n  maxRunning: 1\n", slots: tmp() });
+    for (const n of ["a", "b"]) {
+      await say(w, `spawn[${n}]: SLOW-${n}`);
+      await parentIdle(w);
+    }
+    await settled(w, ["a:running", "b:queued#1"]);
+    const b = (await byName(w)).b!;
+    expect((await w.client.submit(b.id, "from the owner", { whenBusy: "followUp" })).disposition).toBe("queued");
+    await settled(w, ["a:running", "b:queued#1"]);
+    g.a.open();
+    await settled(w, ["a:done", "b:running"]);
+    g.b.open();
+    await settled(w, ["a:done", "b:done"]);
+    expect(ag.started).toEqual(["SLOW-a", "SLOW-b"]); // the owner's text went in behind the brief, not as its own run
+  });
+});
+
 describe("per-host cap", () => {
   it("two wolves share the host cap through the slot dir; a slot freed in one starts the other's queued child", async () => {
     const slots = tmp();

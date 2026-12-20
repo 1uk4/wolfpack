@@ -53,7 +53,7 @@ export function createSubagentManager(deps: SubagentHostDeps): SubagentManager |
         },
         detachChild: async (id) => {
           const t = deps.threads.get(id);
-          t?.supersedePending(); // Only discard/close supersedes a child's cards (a stopped or failed child keeps them; answering resumes it).
+          t?.closeAsChild(); // Only discard/close supersedes a child's cards (a stopped or failed child keeps them; answering resumes it).
           void deps.classifier()?.drop(id).catch(() => undefined);
           deps.threads.delete(id);
           // A resumed child opens a fresh set; one it shared with its parent (same root) is the parent's to close.

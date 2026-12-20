@@ -43,7 +43,7 @@ import { Installs } from "./subagent-installs.js";
 import { activeResolver, byName, holderName, isActive, positionOf, uniqueName } from "./subagent-records.js";
 import { dirtyCount, mainState, unmergedCount } from "./subagent-git.js";
 import { childTools, featureSlug } from "./subagent-plan.js";
-import { CAUSE_TEXT, IDLE_RESUME_TEXT, WORKTREE_HINT, WORK_ID, cardQuestionText, cwdMoveNote, CWD_MOVE_NOTE, formatElapsed, formatTokens, slugify, stepOf, type SilenceCause } from "./subagent-text.js";
+import { CAUSE_TEXT, IDLE_RESUME_TEXT, WORKTREE_HINT, WORK_ID, cwdMoveNote, CWD_MOVE_NOTE, formatElapsed, formatTokens, slugify, stepOf, type SilenceCause } from "./subagent-text.js";
 import { insideGit, realpathOr, siblingWorktrees } from "./subagent-paths.js";
 import { rewriteBrief } from "./subagent-brief.js";
 import type { SubagentOptions, SubagentPort, ToolOutcome, SpawnParams } from "./subagent-types.js";
@@ -199,7 +199,7 @@ export class SubagentManager {
       tokens: r.tokens,
       ...(r.taskId ? { taskId: r.taskId } : {}),
       ...(r.state === "queued" ? { queuePosition: positionOf(this.records, r) } : {}),
-      ...this.closedOf(r),
+      ...this.closedOf(r), // Also stored on the thread's summary: closedOf reads the parent's stored flag.
     };
   }
 
@@ -208,6 +208,12 @@ export class SubagentManager {
    * a running child is left alone and closes when it settles; a restart or a graduation from before this rule closes
    * the children of an already closed parent with no migration. Nothing is deleted.
    */
+  closedById(id: string): { closed: true; closedReason: string } | undefined {
+    const r = this.records.find((o) => o.id === id);
+    const c = r ? this.closedOf(r) : undefined;
+    return c && "closed" in c ? (c as { closed: true; closedReason: string }) : undefined;
+  }
+
   private closedOf(r: ChildRecord): { closed: true; closedReason: string } | Record<string, never> {
     if (r.state !== "done" && r.state !== "failed" && r.state !== "stopped") return {};
     const parent = this.port.thread(r.parentThreadId)?.summary;
@@ -228,7 +234,7 @@ export class SubagentManager {
       const thread = this.port.thread(r.id);
       if (thread && !thread.summary.closed && this.closedOf(r).closed) {
         this.announce(r);
-        thread.supersedePending(); // Only close/discard supersedes a child's cards. A child that stops, fails or finishes keeps them: answering one starts a turn on it and resumes it.
+        thread.closeAsChild(); // Only close/discard supersedes a child's cards. A child that stops, fails or finishes keeps them: answering one starts a turn on it and resumes it.
       }
       if (this.port.thread(r.id)?.summary.closed) out.push(r.id, ...this.closeChildrenOf(r.id, seen));
     }
@@ -836,9 +842,8 @@ export class SubagentManager {
       );
       return;
     }
-    const pending = thread.cards.pending();
-    if (pending.length > 0) {
-      const question = pending.map((p) => cardQuestionText(p.card)).filter(Boolean).join("\n\n");
+    const question = thread.askedQuestion();
+    if (question !== undefined) {
       this.log.append(rec.id, "child", "parent", "question", question);
       this.settle(
         rec,

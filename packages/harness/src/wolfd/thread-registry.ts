@@ -84,6 +84,7 @@ export class ThreadRegistry {
       ancestorsOf: (id) => this.relatives(id, "up"),
       descendantsOf: (id) => this.relatives(id, "down"),
       childSummary: (id) => this.d.subagents()?.summaryById(id),
+      childClosed: (id) => this.d.subagents()?.closedById(id),
       childOwner: {
         submit: (id, text, whenBusy, refs) => this.d.subagents()!.submitFromOwner(id, text, whenBusy, refs),
         abort: (id) => this.d.subagents()!.abortFromOwner(id),

@@ -2,7 +2,7 @@
  * Subagent records and each child's ledger (the registry file is child-store-file.ts) (`<den>/wolfd/ledgers/<child>.jsonl`, one
  * entry per line, appended).
  */
-import { appendFileSync, mkdirSync, readFileSync, renameSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, renameSync, closeSync, fstatSync, ftruncateSync, openSync, readSync } from "node:fs";
 import { join } from "node:path";
 import { LedgerEntrySchema, type LedgerEntry, type SubagentState } from "@wolfpack/protocol";
 import type { Workspace } from "@wolfpack/workspaces";
@@ -109,7 +109,37 @@ export function readLedger(den: string, id: string, onError?: (e: unknown) => vo
   return out;
 }
 
+/** A crash can leave a torn last line with no newline: cut the file back to the last newline (reads only the tail, in chunks). */
+function dropTornTail(file: string): void {
+  let fd: number;
+  try {
+    fd = openSync(file, "r+");
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return;
+    throw e;
+  }
+  try {
+    const size = fstatSync(fd).size;
+    if (size === 0) return;
+    const buf = Buffer.alloc(4096);
+    readSync(fd, buf, 0, 1, size - 1);
+    if (buf[0] === 0x0a) return;
+    let end = size;
+    while (end > 0) {
+      const start = Math.max(0, end - buf.length);
+      readSync(fd, buf, 0, end - start, start);
+      const at = buf.subarray(0, end - start).lastIndexOf(0x0a);
+      if (at >= 0) return ftruncateSync(fd, start + at + 1);
+      end = start;
+    }
+    ftruncateSync(fd, 0);
+  } finally {
+    closeSync(fd);
+  }
+}
+
 export function appendLedger(den: string, id: string, entry: LedgerEntry): void {
   mkdirSync(ledgerDir(den), { recursive: true });
+  dropTornTail(ledgerFile(den, id));
   appendFileSync(ledgerFile(den, id), `${JSON.stringify(entry)}\n`);
 }

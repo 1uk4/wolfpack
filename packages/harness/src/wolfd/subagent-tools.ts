@@ -14,6 +14,8 @@ import { SPAWN_TOOLS } from "./subagents.js";
 /** Late-bound handle to the manager: the tools are installed in the engine before the server (and its manager) exists. */
 export class SubagentBridge {
   manager?: SubagentManager;
+  /** A finished model response of a conversation: its thread records the token use (set with the manager). */
+  recordUsage?: (conversationId: string, tokens: number) => void;
   require(): SubagentManager {
     if (!this.manager) throw new Error("subagents are not available on this wolf");
     return this.manager;
@@ -189,7 +191,7 @@ export function createSubagentExtension(bridge: SubagentBridge, config: { wolfDe
         afterResponse: (message, api) => {
           const u = (message as { usage?: { input?: number; output?: number } }).usage;
           const tokens = (u?.input ?? 0) + (u?.output ?? 0);
-          if (tokens > 0) bridge.manager?.usage(String(api.conversationId), tokens);
+          if (tokens > 0) bridge.recordUsage?.(String(api.conversationId), tokens);
         },
       }),
     ],

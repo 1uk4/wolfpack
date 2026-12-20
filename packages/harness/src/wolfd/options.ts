@@ -32,7 +32,7 @@ export interface WolfServerOptions {
   /** Creates and reopens the conversations behind feature threads. Unset: this wolf refuses to host feature threads. */
   conversations?: ThreadConversations;
   /** Subagents: where their roster lives and how their conversations are created. Unset: this wolf has no spawn tools' manager. */
-  subagents?: SubagentOptions & { bridge?: { manager?: SubagentManager } };
+  subagents?: SubagentOptions & { bridge?: { manager?: SubagentManager; recordUsage?: (conversationId: string, tokens: number) => void } };
   /** The home thread's handoff tools (thread_open, threads_list): the server fills in their host. Unset: the tools refuse. */
   threadBridge?: { host?: ThreadHost };
   /** The ask tools' view of thread state (ask_revise validation, hold-your-turn). Unset: the ask tools find none. */

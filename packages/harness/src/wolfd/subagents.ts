@@ -30,7 +30,7 @@
  * The class is a thin facade: the work lives in children/ (child-slots, -delivery, -isolation, -spawn, -start, -turns,
  * -merge, -recover, -views), all around one shared ChildCtx (children/child-ctx.ts).
  */
-import type { LedgerEntry, SubmitAck, AnyThreadSummary } from "@wolfpack/protocol";
+import type { SubmitAck, AnyThreadSummary } from "@wolfpack/protocol";
 import type { WhenBusy } from "@wolfpack/engine/turn";
 import { cwdMoveNote, formatElapsed } from "./subagent-text.js";
 import { rewriteBrief } from "./subagent-brief.js";
@@ -40,12 +40,12 @@ import type { ThreadRuntime } from "./thread.js";
 import type { Workspace } from "@wolfpack/workspaces";
 import type { ChildCtx } from "./children/child-ctx.js";
 import { createCtx, persist } from "./children/child-make.js";
-import { children, closeChildrenOf, ledgerOf, liveWorktrees } from "./children/child-views.js";
+import { children, closeChildrenOf, liveWorktrees } from "./children/child-views.js";
 import { abandonInfo, mergeByName, watchShips } from "./children/child-merge.js";
 import { ensureFeatureThreadWorkspace, undoFeatureThreadWorkspace } from "./children/child-isolation.js";
 import { discard, list, message, spawn, stopByName } from "./children/child-spawn.js";
 import { abortFromOwner, cancelIfStopped, send, start, submitFromOwner } from "./children/child-start.js";
-import { addTokens, finishStopped, releaseParent, usage } from "./children/child-turns.js";
+import { finishStopped, releaseParent } from "./children/child-turns.js";
 import { recover } from "./children/child-recover.js";
 
 export class SubagentManager {
@@ -119,10 +119,6 @@ export class SubagentManager {
     return liveWorktrees(this.ctx, parentThreadId);
   }
 
-  ledgerOf(childThreadId: string): LedgerEntry[] | undefined {
-    return ledgerOf(this.ctx, childThreadId);
-  }
-
   closeChildrenOf(parentThreadId: string, seen: Set<string> = new Set()): string[] {
     return closeChildrenOf({ set: this.ctx.set, env: this.ctx.env, thread: (id) => this.ctx.port.thread(id), announce: (r) => this.ctx.announce(r) }, parentThreadId, seen);
   }
@@ -145,14 +141,6 @@ export class SubagentManager {
 
   stopByName(callerConversationId: string, name: string, abandon = false, confirmed = false): Promise<ToolOutcome> {
     return stopByName(this.ctx, callerConversationId, name, abandon, confirmed);
-  }
-
-  usage(conversationId: string, tokens: number): void {
-    usage(this.ctx, conversationId, tokens);
-  }
-
-  addTokens(childId: string, tokens: number): void {
-    addTokens(this.ctx, childId, tokens);
   }
 
   submitFromOwner(threadId: string, text: string, whenBusy: WhenBusy, refs: Parameters<ThreadRuntime["submit"]>[2]): Promise<SubmitAck> {

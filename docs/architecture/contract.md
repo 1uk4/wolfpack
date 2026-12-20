@@ -15,7 +15,7 @@ Where the code deviates from those docs, the reason is recorded in `docs/archite
 
 | File | Holds |
 |---|---|
-| `errors.ts` | `V1_ERROR_STATUS`, `V1ErrorEnvelopeSchema`, `V1_COMPAT`, `CLI_EXIT`, `cliExitCode` |
+| `errors.ts` | `V1_ERROR_STATUS`, `V1ErrorEnvelopeSchema`, `V1_COMPAT`, `v1ErrorEnvelope`, `v1ErrorEnvelopeOf`, `CLI_EXIT`, `cliExitCode` |
 | `headers.ts` | `checkVersionGate`, `parseClientHeader`, `parseBearer`, `isAuthExempt`, semver helpers |
 | `pagination.ts` | `PageQuerySchema`, `pageSchema`, `collectionEtag`, `ifNoneMatchHits` |
 | `batch.ts` | batch PATCH shapes and `checkBatchPreconditions` |

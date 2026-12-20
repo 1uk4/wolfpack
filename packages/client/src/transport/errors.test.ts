@@ -27,10 +27,9 @@ describe("typed errors", () => {
     }
   });
 
-  it("a legacy body maps through the compat table; requestId comes from X-Request-Id or is undefined", async () => {
-    expect(await getWolf([401, { code: "unauthorized", message: "no" }])).toMatchObject({ code: "unauthenticated", requestId: undefined });
-    expect(await getWolf([409, { code: "not_ready", message: "n" }, { "x-request-id": "hdr-1" }])).toMatchObject({ code: "not_ready", requestId: "hdr-1" });
-    expect(await getWolf([409, { code: "conflict", message: "claimed" }])).toMatchObject({ code: "conflict" });
+  it("a body that is not the v1 envelope is a generic server_error with the status; requestId comes from X-Request-Id or is undefined", async () => {
+    expect(await getWolf([401, { code: "unauthorized", message: "no" }])).toMatchObject({ code: "server_error", message: "HTTP 401", status: 401, requestId: undefined });
+    expect(await getWolf([409, { code: "not_ready", message: "n" }, { "x-request-id": "hdr-1" }])).toMatchObject({ code: "server_error", requestId: "hdr-1" });
   });
 
   it("a 409 conflict carrying details.etag (a queued write the owner must settle) stays a conflict, not a stale If-Match", async () => {

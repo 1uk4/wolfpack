@@ -113,18 +113,6 @@ export function cliExitCode(code: V1ErrorCode): number {
   return EXIT_BY_CODE[code] ?? CLI_EXIT.other;
 }
 
-/**
- * Decision 0106: today's legacy code to its v1 code. Where a v1 code means the same, the legacy name is kept in `details.reason`.
- * Codes absent from this table are the same name in v1. THE one mapping table; the hub, the relay and the clients import it.
- */
-export const LEGACY_TO_V1_CODE: Readonly<Record<string, { code: V1ErrorCode; reason?: string }>> = {
-  unauthorized: { code: "unauthenticated" },
-  request_forbidden: { code: "forbidden", reason: "request_forbidden" },
-  memory_busy: { code: "busy", reason: "memory_busy" },
-  thread_running: { code: "busy", reason: "thread_running" },
-  request_pending: { code: "conflict", reason: "request_pending" },
-};
-
 /** Codes a client may retry (the legacy envelope carried this as `retryable`). Apply it to the RESTORED legacy code (details.reason), so memory_busy and thread_running stay not retryable. */
 export const V1_RETRYABLE: ReadonlySet<string> = new Set(["busy", "engine_error", "machine_offline", "machine_timeout", "request_timeout", "rate_limited"]);
 
@@ -134,31 +122,26 @@ export const GENERIC_CODE_BY_STATUS: Readonly<Record<number, V1ErrorCode>> = {
   413: "too_large", 422: "invalid_request", 428: "precondition_required", 429: "rate_limited", 500: "engine_error", 502: "engine_error", 503: "machine_offline", 504: "machine_timeout",
 };
 
-/**
- * Any error body the hub or a worker may still produce (flat legacy `{code, message, retryable?, details?}`, `{error: string, code?, details?}`,
- * a v1 envelope) as a v1 envelope plus its status. An unknown code or a body with no code keeps the incoming status and takes the generic code for it.
- */
-export function toV1ErrorBody(status: number, body: unknown, requestId: string): { status: number; body: V1ErrorEnvelope } {
-  const o = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
-  const inner = o.error && typeof o.error === "object" ? (o.error as Record<string, unknown>) : undefined;
-  const src = inner ?? o;
-  const rawCode = typeof src.code === "string" ? src.code : "";
-  const message = typeof src.message === "string" ? src.message : typeof o.error === "string" ? o.error : `HTTP ${status}`;
-  let details = src.details && typeof src.details === "object" ? ({ ...(src.details as Record<string, unknown>) } as Record<string, unknown>) : undefined;
-  const mapped = LEGACY_TO_V1_CODE[rawCode];
-  let code: V1ErrorCode;
-  if (mapped) {
-    code = mapped.code;
-    if (mapped.reason) details = { ...details, reason: mapped.reason };
-  } else if (rawCode in V1_ERROR_STATUS) code = rawCode as V1ErrorCode;
-  else {
-    // An unknown code keeps the incoming status; the generic code for that status is picked from a fixed table (never by object order).
-    code = GENERIC_CODE_BY_STATUS[status] ?? (status >= 500 ? "engine_error" : "invalid_request");
-    return { status, body: { error: { code, message, ...(details ? { details } : {}), requestId } } };
-  }
-  // A relayed engine_error 503 was a machine that is not reachable.
-  if (code === "engine_error" && status === 503) code = "machine_offline";
+/** A v1 error envelope and the status its code carries. `requestId` is fresh per answer. */
+export function v1ErrorEnvelope(code: V1ErrorCode, message: string, requestId: string, details?: Record<string, unknown>): { status: number; body: V1ErrorEnvelope } {
   return { status: V1_ERROR_STATUS[code], body: { error: { code, message, ...(details ? { details } : {}), requestId } } };
+}
+
+/** The v1 code (and the legacy name kept in `details.reason`) for a code the daemons' `HttpError` still carries. Same name when v1 has it. */
+export function v1CodeOfErrorCode(code: string): { code: V1ErrorCode; reason?: string } {
+  switch (code) {
+    case "unauthorized": return { code: "unauthenticated" };
+    case "request_forbidden": return { code: "forbidden", reason: code };
+    case "memory_busy": case "thread_running": return { code: "busy", reason: code };
+    case "request_pending": return { code: "conflict", reason: code };
+    default: return { code: code as V1ErrorCode };
+  }
+}
+
+/** The v1 envelope for a daemon `HttpError` code: maps the code, keeps the legacy name in `details.reason`. */
+export function v1ErrorEnvelopeOf(code: string, message: string, requestId: string, details?: Record<string, unknown>): { status: number; body: V1ErrorEnvelope } {
+  const m = v1CodeOfErrorCode(code);
+  return v1ErrorEnvelope(m.code, message, requestId, m.reason ? { ...details, reason: m.reason } : details);
 }
 
 /** A refused machine command (409 not_sent_*, 504 timeout) is an envelope whose `error.details` is the command result; a plain 200 result is returned as it is. */

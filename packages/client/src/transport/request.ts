@@ -166,9 +166,9 @@ export class V1Core {
     const close = () => { args.signal?.removeEventListener("abort", onAbort); ctl.abort(); };
     if (hook) hook.close = close;
     if (!res.ok && !call.accept?.includes(res.status)) {
-      if (stream) close();
       let data: unknown;
       try { data = await res.json(); } catch { data = undefined; }
+      if (stream) close();
       const retryAfter = res.headers.get("retry-after");
       throw this.keyed(errorFromBody(res.status, normaliseError(res.status, data, res.headers.get("x-request-id"), retryAfter ? { "retry-after": retryAfter } : {})), key);
     }

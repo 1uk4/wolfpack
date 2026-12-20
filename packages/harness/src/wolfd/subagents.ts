@@ -40,7 +40,7 @@ import type { ThreadRuntime } from "./thread.js";
 import type { Workspace } from "@wolfpack/workspaces";
 import type { ChildCtx } from "./children/child-ctx.js";
 import { createCtx, persist } from "./children/child-make.js";
-import { children, closeChildrenOf, closedById, isChild, ledgerOf, liveWorktrees, recordOf, summaryById, summaryOf } from "./children/child-views.js";
+import { children, closeChildrenOf, ledgerOf, liveWorktrees } from "./children/child-views.js";
 import { abandonInfo, mergeByName, watchShips } from "./children/child-merge.js";
 import { ensureFeatureThreadWorkspace, undoFeatureThreadWorkspace } from "./children/child-isolation.js";
 import { discard, list, message, spawn, stopByName } from "./children/child-spawn.js";
@@ -56,9 +56,6 @@ export class SubagentManager {
   }
 
   // The state and entry points the integration tests reach through the manager (they cast to read them).
-  get records(): ChildRecord[] {
-    return this.ctx.records;
-  }
   get port(): SubagentPort {
     return this.ctx.port;
   }
@@ -117,11 +114,6 @@ export class SubagentManager {
     return children(this.ctx, parentThreadId);
   }
 
-  /** The child's record (its worktree, cwd and parent), or undefined for a thread that is not a subagent. */
-  recordOf(threadId: string): ChildRecord | undefined {
-    return recordOf(this.ctx, threadId);
-  }
-
   /** The children of a thread that are still live (queued, running or waiting), with the worktree each works in. */
   liveWorktrees(parentThreadId: string): { threadId: string; name: string; branch: string; path: string }[] {
     return liveWorktrees(this.ctx, parentThreadId);
@@ -129,23 +121,6 @@ export class SubagentManager {
 
   ledgerOf(childThreadId: string): LedgerEntry[] | undefined {
     return ledgerOf(this.ctx, childThreadId);
-  }
-
-  isChild(threadId: string): boolean {
-    return isChild(this.ctx, threadId);
-  }
-
-  /** The child's summary built from its record, or undefined for a thread that is not a subagent. */
-  summaryById(threadId: string): AnyThreadSummary | undefined {
-    return summaryById(this.ctx, threadId);
-  }
-
-  summaryOf(r: ChildRecord): AnyThreadSummary {
-    return summaryOf(this.ctx, r);
-  }
-
-  closedById(id: string): { closed: true; closedReason: string } | undefined {
-    return closedById(this.ctx, id);
   }
 
   closeChildrenOf(parentThreadId: string, seen: Set<string> = new Set()): string[] {

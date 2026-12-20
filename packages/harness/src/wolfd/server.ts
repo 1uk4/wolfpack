@@ -67,7 +67,7 @@ export class WolfServer {
     const events = new WolfEvents({ name, threads, tap });
     const emit = (d: WolfEventDraft) => events.emit(d);
     const mem = new MemoryHost({ name, opts });
-    const ws = new WorkspaceWiring({ name, opts, threads, boot: events.boot, subagents: () => this.subagents, locate: (t) => registry.locate(t) });
+    const ws = new WorkspaceWiring({ name, opts, threads, boot: events.boot, subagents: () => this.subagents, recordOf: (id) => registry.recordOf(id), locate: (t) => registry.locate(t) });
     const gitInfo = new (workspace().GitInfo)(opts.gitCacheMs ?? 5000);
     const registry: ThreadRegistry = new ThreadRegistry({ name, opts, threads, homeId, settleMs, closing: () => life.isClosing(), emit, tap, focusStore, subagents: () => this.subagents, classifier: () => cls.classifier, classifyAfterTurn: (t) => cls.classifyAfterTurn(t), gitInfo, ws });
     const focus = new FocusOps({ name, opts, threads, emit, focusStore });

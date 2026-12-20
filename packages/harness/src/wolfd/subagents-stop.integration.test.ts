@@ -59,7 +59,7 @@ describe("steer to a running child, then it finishes", () => {
     expect(ledger.some((e) => e.kind === "stop")).toBe(false);
     // the steer ran as its own turn, and the owner task was released once nothing was left to run
     expect(ledger.map((e) => `${e.from}:${e.kind}`)).toEqual(["parent:brief", "parent:steer", "child:result", "child:result"]);
-    const rec = () => (tw!.wolf.server as unknown as { subagents: { records: Array<{ ownerTaskId?: string }> } }).subagents.records[0];
+    const rec = () => (tw!.wolf.server as unknown as { registry: { childSet: { records: Array<{ ownerTaskId?: string }> } } }).registry.childSet.records[0];
     await vi.waitFor(() => expect(rec().ownerTaskId).toBeFalsy());
   });
 });

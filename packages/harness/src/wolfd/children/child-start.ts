@@ -16,7 +16,7 @@ import { type ThreadRuntime } from "../thread.js";
 import { type InstallResult } from "@wolfpack/workspaces";
 import { workspace } from "../adapters/workspace.js";
 import { type ChildCtx, fail } from "./child-ctx.js";
-import { summaryOf } from "./child-views.js";
+import { summaryOf } from "./child-summary.js";
 import { message } from "./child-spawn.js";
 import { watchParent } from "./child-delivery.js";
 import { finishStopped, onChildEvent, setState, settle } from "./child-turns.js";
@@ -147,7 +147,7 @@ export function offLimitsOf(ctx: ChildCtx, rec: ChildRecord): string[] {
 export async function attach(ctx: ChildCtx, rec: ChildRecord, conv: EngineConversation): Promise<ThreadRuntime> {
   markSubagentConversation(conv.id); // (its bash is held to the git/GitHub lockdown, also after a restart)
   if (rec.workspace) fenceRoot(rec.workspace.path, offLimitsOf(ctx, rec)); // (write and edit stay inside it, bash is checked; also after a restart)
-  const thread = await ctx.port.attachChild(summaryOf(ctx, rec), conv);
+  const thread = await ctx.port.attachChild(summaryOf(ctx.env, rec), conv);
   ctx.unobserve.set(rec.id, thread.observe((ev) => onChildEvent(ctx, rec, thread, ev)));
   watchParent(ctx, rec.parentThreadId);
   return thread;

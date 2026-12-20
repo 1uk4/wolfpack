@@ -44,8 +44,8 @@ async function boot(root?: string, env?: Record<string, string>) {
   writeFileSync(join(w.root, "agent", "agents", "tester.md"), PROFILE);
   return { w, open };
 }
-type Mgr = { records: Array<{ id: string; parentThreadId: string }> };
-const mgr = (w: TestWolf) => (w.wolf.server as unknown as { subagents: Mgr }).subagents;
+type Mgr = { registry: { childSet: { records: Array<{ id: string; parentThreadId: string }> } } };
+const mgr = (w: TestWolf) => (w.wolf.server as unknown as Mgr).registry.childSet;
 const byTitle = async (w: TestWolf) => new Map((await w.client.listThreads("testwolf", { all: true })).map((t) => [t.title ?? t.id, t]));
 
 describe("graduation closes the feature's sub-agent threads", () => {

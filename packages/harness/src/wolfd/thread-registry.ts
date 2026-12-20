@@ -13,6 +13,12 @@ import { activeThreadsByCwd, parallelFolderNotice } from "./parallel-folder.js";
 import { ThreadRuntime, type WolfEventDraft } from "./thread.js";
 import { ChildLedger } from "./subagent-ledger.js";
 import type { ChildStore } from "./child-store.js";
+import { ChildSet } from "./children/child-state.js";
+import type { SummaryEnv } from "./children/child-summary.js";
+import { summaryOf } from "./children/child-summary.js";
+import { ThreadChild } from "./thread-child.js";
+import { migrateSubagents } from "./subagent-migrate.js";
+import type { ChildRecord } from "./subagent-store.js";
 import { childThreadStore } from "./child-threads-store.js";
 import { SubagentManager } from "./subagents.js";
 import { markConversationThread } from "@wolfpack/engine/tools/fence.js";
@@ -47,10 +53,36 @@ export class ThreadRegistry {
   readonly ledger: ChildLedger | undefined;
   /** The sub-agent records, kept as thread rows beside threads.json (child-threads.json). Undefined without a den. */
   readonly childStore: ChildStore | undefined;
+  /** The one set of child records (loaded after the old subagents.json is migrated), shared by the manager and the child threads. */
+  readonly childSet: ChildSet | undefined;
+  readonly summaryEnv: SummaryEnv | undefined;
 
   constructor(private readonly d: ThreadRegistryDeps) {
-    this.ledger = d.opts.den ? new ChildLedger(d.opts.den, (e) => d.opts.onError?.(e)) : undefined;
+    const onError = (e: unknown) => d.opts.onError?.(e);
+    this.ledger = d.opts.den ? new ChildLedger(d.opts.den, onError) : undefined;
+    if (d.opts.den) migrateSubagents(d.opts.den, onError);
     this.childStore = d.opts.den ? childThreadStore(d.opts.den) : undefined;
+    this.childSet = this.childStore ? new ChildSet(this.childStore, onError) : undefined;
+    this.summaryEnv = this.childSet ? { wolf: d.name, set: this.childSet, parentClosed: (id) => this.parentClosed(id) } : undefined;
+  }
+
+  /** The child's record (its worktree, cwd and parent), or undefined for a thread that is not a subagent. */
+  recordOf(threadId: string): ChildRecord | undefined {
+    return this.childSet?.get(threadId);
+  }
+  isChild(threadId: string): boolean {
+    return this.childSet?.has(threadId) ?? false;
+  }
+  /** The child's summary built from its record. */
+  summaryById(threadId: string): AnyThreadSummary | undefined {
+    const r = this.recordOf(threadId);
+    return r && this.summaryEnv ? summaryOf(this.summaryEnv, r) : undefined;
+  }
+  /** The reason a parent thread is closed: its live summary when attached, else the one stored in threads.json; undefined when open. */
+  parentClosed(id: string): string | undefined {
+    const live = this.d.threads.get(id)?.summary;
+    if (live) return live.closed ? (live.closedReason ?? "Its feature has graduated.") : undefined;
+    return this.d.opts.den ? loadThreads(this.d.opts.den).find((t) => t.id === id)?.closedReason : undefined;
   }
 
   /** Marks the home thread created; true when this call created it (201). */
@@ -94,10 +126,7 @@ export class ThreadRegistry {
       ...(this.d.tap ? { toolStarted: (id: string, name: string, args: unknown) => this.d.tap?.onToolStart(id, name, args), toolEnded: (id: string, name: string, args: unknown, text: string, isError: boolean) => this.d.tap?.onToolEnd(id, name, args, text, isError) } : {}),
       ancestorsOf: (id) => this.relatives(id, "up"),
       descendantsOf: (id) => this.relatives(id, "down"),
-      childSummary: (id) => this.d.subagents()?.summaryById(id),
-      childClosed: (id) => this.d.subagents()?.closedById(id),
-      ...(this.ledger ? { childLedger: this.ledger } : {}),
-      childUsage: (id, n) => this.d.subagents()?.addTokens(id, n),
+      ...(summary.kind === "subagent" && this.summaryEnv ? { child: new ThreadChild(summary.id, this.summaryEnv, this.ledger, (id, n) => this.d.subagents()?.addTokens(id, n)) } : {}),
       childOwner: {
         submit: (id, text, whenBusy, refs) => this.d.subagents()!.submitFromOwner(id, text, whenBusy, refs),
         abort: (id) => this.d.subagents()!.abortFromOwner(id),
@@ -162,7 +191,7 @@ export class ThreadRegistry {
   /** Where a thread works (its cwd) and the branch that cwd's branch was cut from. */
   async locate(t: ThreadRuntime): Promise<{ dir: string; base?: string } | undefined> {
     if (t.summary.kind === "subagent") {
-      const rec = this.d.subagents()?.recordOf(t.summary.id);
+      const rec = this.recordOf(t.summary.id);
       if (!rec) return undefined;
       const parent = this.d.threads.get(rec.parentThreadId);
       // A worktree child was cut from its parent's branch; a child sharing the cwd has no base of its own.

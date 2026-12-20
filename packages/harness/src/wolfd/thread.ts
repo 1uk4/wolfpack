@@ -54,6 +54,7 @@ import { ThreadReplay } from "./thread-replay.js";
 import { HttpError } from "./http-error.js";
 import { memory } from "./adapters/memory.js";
 import { cardQuestionText } from "./subagent-text.js";
+import type { ThreadChild } from "./thread-child.js";
 const { runInTurnContext } = memory();
 
 export type WolfEventDraft = WolfEvent extends infer E ? (E extends unknown ? Omit<E, "id" | "wolf" | "at"> : never) : never;
@@ -88,14 +89,8 @@ export interface ThreadHost {
   ancestorsOf?(id: string): ThreadRuntime[];
   /** Every thread below this one (children, then theirs). Unset: none. */
   descendantsOf?(id: string): ThreadRuntime[];
-  /** A subagent's summary (state, step, tokens, queue position, closed), read through from the manager's record. Unset or undefined: the thread's own summary stands. */
-  childSummary?(id: string): AnyThreadSummary | undefined;
-  /** Whether a subagent is closed (its parent thread is closed and it has settled), derived by the manager. Unset or undefined: open. */
-  childClosed?(id: string): { closed: true; closedReason: string } | undefined;
-  /** The shared per-child ledger store (append, read). Unset: a child has no ledger access here. */
-  childLedger?: { append(id: string, from: LedgerParty, to: LedgerParty, kind: LedgerKind, text: string): void; read(id: string): LedgerEntry[] };
-  /** Token use of one model response of a child, added to the manager's record. Unset: not tracked. */
-  childUsage?(id: string, tokens: number): void;
+  /** A subagent's view of its own stored state, summary, ledger and token use. Unset: the thread's own summary stands. */
+  child?: ThreadChild;
   /** A subagent's owner-origin submit and abort, run by the manager (ledger, queue, resume, hold). Unset: the thread runs them itself. */
   childOwner?: {
     submit(id: string, text: string, whenBusy: "steer" | "followUp" | "reject", refs: readonly AttachmentRef[]): Promise<SubmitAck>;
@@ -647,17 +642,17 @@ export class ThreadRuntime {
 
   /** Append an entry to this child's ledger (a child only). */
   appendLedger(from: LedgerParty, to: LedgerParty, kind: LedgerKind, text: string): void {
-    if (this.isChild) this.host.childLedger?.append(this.summary.id, from, to, kind, text);
+    if (this.isChild) this.host.child?.appendLedger(from, to, kind, text);
   }
 
   /** This child's ledger entries; undefined for a thread that is not a child. */
   ledger(): LedgerEntry[] | undefined {
-    return this.isChild ? this.host.childLedger?.read(this.summary.id) : undefined;
+    return this.isChild ? this.host.child?.readLedger() : undefined;
   }
 
   /** Report the token use of one model response (a child only; ignores n <= 0). */
   recordUsage(tokens: number): void {
-    if (this.isChild && tokens > 0) this.host.childUsage?.(this.summary.id, tokens);
+    if (this.isChild) this.host.child?.recordUsage(tokens);
   }
 
   /** Thread status is derived; announce it whenever the derivation changes. */
@@ -757,8 +752,8 @@ export class ThreadRuntime {
   }
 
   threadSummary(): AnyThreadSummary {
-    const base = this.isChild ? (this.host.childSummary?.(this.summary.id) ?? this.summary) : this.summary;
-    const closed = this.isChild ? this.host.childClosed?.(this.summary.id) : undefined;
+    const base = this.isChild ? (this.host.child?.summary() ?? this.summary) : this.summary;
+    const closed = this.isChild ? this.host.child?.closed() : undefined;
     return { ...base, ...closed, status: this.status(), ...this.turnStartedField(), ...this.boundItemField(), ...(this.isChild ? {} : { settings: this.settings }) };
   }
 

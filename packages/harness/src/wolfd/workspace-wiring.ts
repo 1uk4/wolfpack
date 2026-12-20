@@ -14,6 +14,7 @@ import { createViewedRoots } from "./viewed-roots.js";
 import { clearChangeHook, setChangeHook, type ChangeHook } from "@wolfpack/engine/tools/change-hook.js";
 import { SubagentManager } from "./subagents.js";
 import { loadThreads } from "./threads.js";
+import type { ChildRecord } from "./subagent-store.js";
 import type { WolfServerOptions } from "./options.js";
 
 export interface WorkspaceWiringDeps {
@@ -22,6 +23,7 @@ export interface WorkspaceWiringDeps {
   threads: Map<string, ThreadRuntime>;
   boot: string;
   subagents(): SubagentManager | undefined;
+  recordOf(threadId: string): ChildRecord | undefined;
   locate(t: ThreadRuntime): Promise<{ dir: string; base?: string } | undefined>;
 }
 
@@ -70,7 +72,7 @@ export class WorkspaceWiring {
       try {
         const where = await this.d.locate(t);
         if (!where) return undefined;
-        const rec = t.summary.kind === "subagent" ? this.d.subagents()?.recordOf(threadId) : undefined;
+        const rec = t.summary.kind === "subagent" ? this.d.recordOf(threadId) : undefined;
         const parentSetId = rec ? await this.changeSetOf(rec.parentThreadId) : undefined;
         // Same-root child (a sub-agent without its own worktree) shares the parent's cwd, so writes cannot be told apart:
         // it has no set of its own and its changes are part of the parent's set.
@@ -169,7 +171,7 @@ export class WorkspaceWiring {
     }
     for (const t of this.d.threads.values()) {
       if (t.summary.kind !== "subagent") continue;
-      const rec = this.d.subagents()?.recordOf(t.summary.id);
+      const rec = this.d.recordOf(t.summary.id);
       if (rec?.workspace?.path) out.push({ path: rec.workspace.path, threadId: t.summary.id, kind: "subagent", subagentId: rec.name, live: !t.summary.closed });
     }
     return out;

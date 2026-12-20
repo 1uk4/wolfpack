@@ -1,6 +1,8 @@
 /** What the sub-agent manager is configured with, and what it needs from the server around it. */
-import type { ChildStore } from "./child-store.js";
+
 import type { ChildLedger } from "./subagent-ledger.js";
+import type { ChildSet } from "./children/child-state.js";
+import type { SummaryEnv } from "./children/child-summary.js";
 import type { FocusStore } from "./ports/focus-store.js";
 import type { AnyThreadSummary } from "@wolfpack/protocol";
 import type { ConfigureOptions, EngineConversation } from "@wolfpack/engine/turn";
@@ -60,7 +62,9 @@ export interface SubagentPort {
   readonly name: string;
   readonly den: string;
   /** Where the child records are kept. */
-  readonly children: ChildStore;
+  readonly childSet: ChildSet;
+  /** What a child's summary reads: the wolf name, the set and the parent's closed flag. */
+  readonly summaryEnv: SummaryEnv;
   readonly focus: FocusStore;
   /** The one shared per-child ledger store (owned by the thread registry). */
   readonly ledger: ChildLedger;

@@ -414,8 +414,9 @@ describe("questions", () => {
     return child;
   }
   const answer = { answers: { answer: { value: "main" } } };
-  type Mgr = { records: Array<{ id: string }>; discard(rec: unknown): Promise<void>; closeChildrenOf(id: string): string[] };
+  type Mgr = { discard(rec: unknown): Promise<void>; closeChildrenOf(id: string): string[] };
   const mgr = (w: TestWolf) => (w.wolf.server as unknown as { subagents: Mgr }).subagents;
+  const records = (w: TestWolf) => (w.wolf.server as unknown as { registry: { childSet: { records: Array<{ id: string }> } } }).registry.childSet.records;
 
   it("answering the child's card in the parent's sheet clears `waiting` and the parent's needs-you", async () => {
     const child = await bootWaiting();
@@ -442,7 +443,7 @@ describe("questions", () => {
     const parent = (tw!.wolf.server as unknown as { threads: Map<string, { observe(f: (e: { type: string; closed?: string }) => void): () => void }> }).threads.get(tw!.home)!;
     const seen: Array<{ type: string; closed?: string }> = [];
     parent.observe((e) => seen.push(e)); // the parent's open sheet is told the card is gone, not left stale
-    await mgr(tw!).discard(mgr(tw!).records.find((r) => r.id === child.id));
+    await mgr(tw!).discard(records(tw!).find((r) => r.id === child.id));
     const home = await tw!.client.getThread(tw!.home);
     expect(home.pendingCards).toBeUndefined();
     expect(home.status).not.toBe("needs-you");

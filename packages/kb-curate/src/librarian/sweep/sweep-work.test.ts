@@ -512,7 +512,7 @@ describe("work links", () => {
     const fetchImpl = (async (url: string, init: { method?: string; headers: Record<string, string>; body?: string }) => {
       sent.push({ url, ...init });
       return url.endsWith("work-wp-GONE001")
-        ? new Response(JSON.stringify({ code: "not_found", message: "no" }), { status: 404 })
+        ? new Response(JSON.stringify({ error: { code: "not_found", message: "no", requestId: "r1" } }), { status: 404 })
         : new Response(JSON.stringify({ item: { id: "work-wp-AAAAAAA", title: "T", kind: "task", stage: "plan", domain: "wp" } }), { status: 200 });
     }) as unknown as typeof fetch;
     const post = httpNotePoster("http://hub.test/", "tok", fetchImpl, "ranger")!;

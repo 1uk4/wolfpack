@@ -28,7 +28,7 @@ async function fetchImpl(url: string | URL, init: RequestInit = {}) {
   const m = new URL(String(url)).pathname.replace(/^\/v1\/work\/?/, "");
   if (init.method === "GET" && m === "") return json({ items: [...local.values()] });
   const it = local.get(m);
-  if (!it) return json({ error: "not found" }, 404);
+  if (!it) return json({ error: { code: "not_found", message: "not found", requestId: "r1" } }, 404);
   if (init.method === "GET") return json({ item: it, body: it.body });
   if (init.method === "PATCH") return json({ item: it });
   return json({ error: "unsupported" }, 400);

@@ -2,8 +2,8 @@
 import type { KbActivityChange } from "@wolfpack/protocol";
 
 export const WINDOW_MS = 24 * 3_600_000;
-/** Opacity of a batch exactly 24h old. */
-export const MIN_OPACITY = 0.15;
+/** Opacity of a batch exactly 24h old: above the canvas SEARCH_DIM (0.2) by a visible margin, so a lit batch never draws dimmer than unlit nodes. */
+export const MIN_OPACITY = 0.35;
 
 export type Change = Pick<KbActivityChange, "at" | "entryId" | "action" | "title" | "domain" | "path" | "runId" | "from" | "denTopicId">;
 
@@ -52,10 +52,10 @@ export function groupBatches(changes: readonly Change[], now: number): Batch[] {
 	return out.sort((a, b) => b.at - a.at);
 }
 
-/** 1 at age 0, falling linearly to MIN_OPACITY at 24h. */
+/** 1 at age 0, falling linearly to MIN_OPACITY at 24h, in steps of 0.05 (so the canvas only rebuilds geometry on a visible change). */
 export function opacityByAge(ageMs: number): number {
 	const a = Math.min(Math.max(ageMs, 0), WINDOW_MS) / WINDOW_MS;
-	return 1 - a * (1 - MIN_OPACITY);
+	return Math.max(MIN_OPACITY, Math.round((1 - a * (1 - MIN_OPACITY)) * 20) / 20);
 }
 
 /** Graph node ids a change lights: its domain, each section on its path and the entry. Path ids: first is the domain, the rest section ids. */

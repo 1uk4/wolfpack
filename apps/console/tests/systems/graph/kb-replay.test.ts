@@ -18,10 +18,10 @@ describe("kb-replay", () => {
 		assert.deepEqual(b[1]!.counts, { merge: 1, create: 1 });
 		assert.deepEqual(b[1]!.domains, ["snapjack", "wolfpack"]);
 	});
-	it("fades linearly from 1 to 0.15 over 24h", () => {
+	it("fades from 1 to 0.35 (above the canvas dim 0.2) over 24h in 0.05 steps", () => {
 		assert.equal(opacityByAge(0), 1);
-		assert.ok(Math.abs(opacityByAge(12 * 3_600_000) - 0.575) < 1e-9);
-		assert.ok(Math.abs(opacityByAge(24 * 3_600_000) - 0.15) < 1e-9);
+		assert.ok(Math.abs(opacityByAge(6 * 3_600_000) - 0.85) < 1e-9);
+		assert.ok(Math.abs(opacityByAge(24 * 3_600_000) - 0.35) < 1e-9);
 	});
 	it("maps a path to dom:, sec: and ent: node ids", () => {
 		assert.deepEqual(nodeIdsOf({ entryId: "e1", domain: "wolfpack", path: [{ id: "wolfpack", title: "wolfpack" }, { id: "s1", title: "A" }, { id: "s2", title: "B" }] }), ["dom:wolfpack", "sec:s1", "sec:s2", "ent:e1"]);

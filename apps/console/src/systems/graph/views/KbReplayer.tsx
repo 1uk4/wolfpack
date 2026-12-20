@@ -18,6 +18,16 @@ export function KbReplayer(): ReactNode {
 	const q = useKbChanges(domains);
 	const [now, setNow] = useState(() => Date.now());
 	useEffect(() => { if (q.data) setNow(Date.now()); }, [q.data]);
+	// While this tab is mounted and the page visible: tick `now` and re-read once a minute (the only refresh; graph.changed does not touch it).
+	const refresh = q.refresh;
+	useEffect(() => {
+		const id = setInterval(() => {
+			if (document.hidden) return;
+			setNow(Date.now());
+			void refresh();
+		}, 60_000);
+		return () => clearInterval(id);
+	}, [refresh]);
 	const batches = useMemo(() => groupBatches(q.data ?? [], now), [q.data, now]);
 	const [playhead, setPlayhead] = useState<number | null>(null); // null: now
 	const [playing, setPlaying] = useState(false);
@@ -38,15 +48,22 @@ export function KbReplayer(): ReactNode {
 		};
 		raf = requestAnimationFrame(step);
 		return () => cancelAnimationFrame(raf);
+		// Deliberately not depending on T: the loop owns the playhead, and re-running on each frame would restart it from T.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [playing, now]);
 
 	const focus = hover ?? selected;
+	const lastSig = useRef<string | null>(null);
 	useEffect(() => {
 		const b = focus ? batches.find((x) => x.id === focus) : undefined;
-		replayBus.set(b ? setOfBatch(b) : setsAt(batches, T));
+		const sets = b ? setOfBatch(b) : setsAt(batches, T);
+		// Per-frame playback changes nothing most frames: publish only when the lit batches or their (0.05-stepped) opacity change.
+		const sig = sets.map((s) => `${[...s.ids].join(",")}@${s.opacity}`).join("|");
+		if (sig === lastSig.current) return;
+		lastSig.current = sig;
+		replayBus.set(sets);
 	}, [batches, T, focus]);
-	useEffect(() => () => replayBus.set(null), []);
+	useEffect(() => () => { lastSig.current = null; replayBus.set(null); }, []);
 
 	if (graph.data && domains.length === 0) return <EmptyState title="No knowledge yet" hint="No domains to replay." />;
 	if (q.error) return <ErrorState message="Couldn't load the KB changes" onRetry={() => { void q.refresh(); }} />;
@@ -66,7 +83,9 @@ export function KbReplayer(): ReactNode {
 				<div className="relative h-11 min-w-0 flex-1">
 					{batches.map((b) => (
 						<button key={b.id} type="button" aria-label={`${b.kind} at ${hhmm(b.at)}, ${b.changes.length} changes`} onClick={() => { setPlaying(false); setPlayhead(b.at); }}
-							className="absolute bottom-3 w-1.5 -translate-x-1/2 rounded-sm bg-primary/70 hover:bg-primary" style={{ left: `${pos(b.at)}%`, height: `${20 + (b.changes.length / maxSize) * 60}%` }} />
+							className="group absolute bottom-3 top-0 flex w-11 -translate-x-1/2 items-end justify-center" style={{ left: `${pos(b.at)}%` }}>
+							<span aria-hidden className="block w-1.5 rounded-sm bg-primary/70 group-hover:bg-primary" style={{ height: `${20 + (b.changes.length / maxSize) * 80}%` }} />
+						</button>
 					))}
 					<input type="range" aria-label="Playhead" min={now - WINDOW_MS} max={now} step={1000} value={T} onChange={(e) => { setPlaying(false); const v = Number(e.target.value); setPlayhead(v >= now ? null : v); }} className="absolute inset-x-0 bottom-0 h-6 w-full cursor-pointer" />
 				</div>

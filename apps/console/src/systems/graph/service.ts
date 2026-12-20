@@ -47,15 +47,20 @@ export const mutations = {
 export type BranchTrees = Record<string, WorkspaceBranch[] | null>;
 const MAX_TREES = 12;
 
-/** The last 24h of KB changes: GET /v1/kb/activity has no time filter and lists 10 changes per domain unless one domain is asked, so each domain is read with limit 200 (newest first) and the console keeps the 24h. */
+/** The last 24h of KB changes: one domain per request (the hub lists 10 changes per domain unless one is asked), `since` = 24h ago, limit 200 (the route's cap). Domains are read one after another so the 1-CPU hub never serves them in parallel. */
 export type KbChangeRow = Answer<Api["kb"]["activity"]>["changes"]["domains"][number]["items"][number];
 async function readKbChanges(api: Api, domains: readonly string[], signal?: AbortSignal): Promise<KbChangeRow[]> {
-	const pages = await Promise.all(domains.map((domain) => api.kb.activity({ query: { domain, limit: 200 } }, { signal })));
-	return pages.flatMap((a) => a.changes.domains.flatMap((d) => d.items));
+	const since = new Date(Date.now() - 24 * 3_600_000).toISOString();
+	const rows: KbChangeRow[] = [];
+	for (const domain of domains) {
+		const a = await api.kb.activity({ query: { domain, since, limit: 200 } }, { signal });
+		for (const d of a.changes.domains) rows.push(...d.items);
+	}
+	return rows;
 }
 
 export const queries = {
-	changes: (api: Api, domains: readonly string[]): QueryDef<KbChangeRow[]> => ({ queryKey: ["graph", "kb-changes", ...domains], queryFn: ({ signal }) => readKbChanges(api, domains, signal), staleTime: 30_000 }),
+	changes: (api: Api, domains: readonly string[]): QueryDef<KbChangeRow[]> => ({ queryKey: ["graph", "kb-changes", ...domains], queryFn: ({ signal }) => readKbChanges(api, domains, signal), staleTime: 60_000 }),
 	/** The branch tree of each git workspace on the map (one read each; a 404 is null, any other failure is a query error the map ignores). */
 	branches: (api: Api, wsIds: readonly string[]): QueryDef<BranchTrees> => {
 		const ids = wsIds.slice(0, MAX_TREES);
@@ -99,7 +104,7 @@ export async function readPending(api: Api): Promise<KbPendingItem[]> {
 }
 
 export const events: ServiceEvents = {
-	topics: { "graph.changed": { keys: () => [keys.map(), ["graph", "kb-changes"]] } },
+	topics: { "graph.changed": { keys: () => [keys.map()] } },
 };
 export const graphEvents = events;
 

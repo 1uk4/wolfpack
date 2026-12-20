@@ -28,4 +28,4 @@ TODO (owner): create `packages/plugin-sdk` with its own MIT licence file, and co
 
 ## Third-party code
 
-Some files come from other projects (learnharness, shadcn/ui, Vercel AI Elements, pi-telegram). They keep their own licences. See [NOTICE](../NOTICE), [licenses/](../licenses) and [provenance/learnharness.md](provenance/learnharness.md). Do not copy code into the repo unless its licence allows it, and add it to `NOTICE`.
+Some files come from other projects (shadcn/ui, Vercel AI Elements, pi-telegram). They keep their own licences. See [NOTICE](../NOTICE) and [licenses/](../licenses). Do not copy code into the repo unless its licence allows it, and add it to `NOTICE`.

@@ -4,7 +4,7 @@ Status: accepted (work-wolfpack-UHOB5mx, F17a; owner ruling on provenance 2026-1
 
 ## Context
 
-The static console (F16, F17) replaces the old Next server console. Two questions need one answer: which old files go and when, and which old code may the new console carry, given that some of it descends from learnharness (the upstream project this repo was first copied from, commit 060c20cf).
+The static console (F16, F17) replaces the old Next server console. Two questions need one answer: which old files go and when, and which old code may the new console carry, given that some of it descends from an earlier prototype the repo was first copied from.
 
 ## Decision
 
@@ -16,12 +16,12 @@ The static console (F16, F17) replaces the old Next server console. Two question
 
 ### (b) Provenance rule
 
-The new console carries zero learnharness-derived code. The owner's own later work on the old console is kept.
+The new console carries zero code derived from the earlier prototype. The owner's own later work on the old console is kept.
 
 Method, per old file:
 
-1. Look up the file's class in `docs/provenance/learnharness.md`, "Files per class". Class (c) or unlisted: port the file with only its imports changed.
-2. Class (a) or (b): run `git blame -w -M -C -C` on `origin/restructure`. Lines attributed to copy commit 060c20cf are upstream. Then, per block:
+1. Files that are the owner's own work: port the file with only its imports changed.
+2. Files from the earlier prototype: run `git blame -w -M -C -C` on `origin/restructure`. Lines attributed to copy commit 060c20cf are upstream. Then, per block:
    - at least 70% wolfpack lines: port the block and rewrite the upstream lines;
    - at least 70% upstream lines: write it fresh from a behaviour spec, by a writer who never opens the upstream file;
    - mixed: keep the wolfpack lines and rewrite the rest.

@@ -1,0 +1,82 @@
+/** Builds the ChildCtx (the old constructor body) and holds the two ctx functions, persist and announce. */
+import { join } from "node:path";
+import { Outbox, RetryTimers } from "../subagent-outbox.js";
+import { Installs } from "../subagent-installs.js";
+import { DEFAULT_HOST_MAX, SlotPool } from "../subagent-slots.js";
+import type { ChildRecord } from "../subagent-store.js";
+import type { SubagentOptions, SubagentPort } from "../subagent-types.js";
+import { workspace } from "../adapters/workspace.js";
+import { hub as hubPort } from "../adapters/hub.js";
+import type { ChildCtx } from "./child-ctx.js";
+import { summaryOf } from "./child-views.js";
+import { slotError } from "./child-slots.js";
+const { WriterGuard } = workspace();
+const { runDir } = hubPort();
+
+/** The manager's own persist, send and discard, which the ctx calls through (see ChildCtx). */
+export interface Through {
+  persist: ChildCtx["persist"];
+  send: ChildCtx["send"];
+  discard: ChildCtx["discard"];
+}
+
+export function createCtx(port: SubagentPort, opts: SubagentOptions, through: Through): ChildCtx {
+  const records = port.children.load((e) => port.onError(e));
+  let queueSeq = 0;
+  for (const r of records) queueSeq = Math.max(queueSeq, r.queuedSeq ?? 0);
+  const ctx: ChildCtx = {
+    records,
+    port,
+    opts,
+    log: port.ledger,
+    closed: false,
+    persist: () => through.persist(),
+    send: (...a) => through.send(...a),
+    discard: (rec) => through.discard(rec),
+    announce: (rec) => announce(ctx, rec),
+    pool: new SlotPool(opts.slotDir ?? join(runDir(), "subagent-slots"), Math.max(1, Math.floor(opts.hostMax ?? DEFAULT_HOST_MAX)), port.name, (e) => slotError(ctx, e)),
+    maxRunning: Math.max(1, Math.floor(opts.maxRunning ?? 3)),
+    held: new Set(),
+    queueSeq,
+    gate: Promise.resolve(),
+    pollTimer: undefined,
+    shownPosition: new Map(),
+    reserved: new Map(),
+    lastSlotError: "",
+    outbox: new Outbox(records),
+    retries: new RetryTimers(),
+    parentWatch: new Map(),
+    chains: new Map(),
+    guard: new WriterGuard(),
+    featureLocks: new Map(),
+    unobserve: new Map(),
+    installs: new Installs(),
+    starting: new Map(),
+    lastError: new Map(),
+    idleRetried: new Map(),
+    turnChain: new Map(),
+    releasing: new Map(),
+    resultDelivered: new Set(),
+    releaseWaiting: new Set(),
+    shipWatch: new Map(),
+    featureWait: new Map(),
+    merging: new Set(),
+  };
+  return ctx;
+}
+
+/** The thread's summary changed: update it and tell the clients. */
+function announce(ctx: ChildCtx, rec: ChildRecord): void {
+  const thread = ctx.port.thread(rec.id);
+  if (!thread) return;
+  thread.summary = summaryOf(ctx, rec);
+  ctx.port.emitWolf({ type: "thread-updated", thread: thread.threadSummary() });
+}
+
+export function persist(ctx: ChildCtx): void {
+  try {
+    ctx.port.children.save(ctx.records);
+  } catch (e) {
+    ctx.port.onError(e);
+  }
+}

@@ -84,7 +84,7 @@ Rules:
 
 - New package `packages/plugin-sdk`, MIT licence, with its own `LICENSE` file.
 - Curated from `packages/engine/src/extension/index.ts` (`@wolfpack/engine/extension`): types and a few identity helpers (`definePlugin`, `defineTool`, `section`). No runtime logic. No imports from `@wolfpack/*` or `@earendil-works/*`.
-- The harness has an adapter layer, `packages/wolfd/src/plugin-host/`, that converts SDK types to the internal `Extension` and `PluginModule` shapes. The existing `adaptToDurable` (`adapters/durable.ts`) is reused after that step. The SDK never changes when internals do. The adapter does.
+- The harness has an adapter layer, `packages/wolfd/src/plugins.ts` (the former `plugin-host/` directory is since removed), that converts SDK types to the internal `Extension` and `PluginModule` shapes. The existing `adaptToDurable` (`adapters/durable.ts`) is reused after that step. The SDK never changes when internals do. The adapter does.
 
 ### 4.1 Entry point
 
@@ -164,7 +164,7 @@ See section 8.3.
 
 ### 5.1 One loader
 
-A new `packages/wolfd/src/plugin-host/load.ts` replaces `loadPlugins`, which today is called only at `wolfd/run.ts` (startConfigured); the standalone `createWolfHarness` entry point was deleted in #180. That call site uses the new loader. Order:
+A new loader (planned as `plugin-host/load.ts`; it lives in `packages/wolfd/src/plugins.ts`) replaces `loadPlugins`, which today is called only at `wolfd/run.ts` (startConfigured); the standalone `createWolfHarness` entry point was deleted in #180. That call site uses the new loader. Order:
 
 1. **Resolve.** Read the enabled list from wolf.yaml (section 7). Bundled first-party plugins resolve from the install itself, not the plugins dir. Everything else resolves from `pluginsDir()/<id>/`.
 2. **Validate.** Parse the manifest. Check `id`, the SDK range, `provides`, and the env variables the manifest says are required. Failure reports the plugin id and the fix.
@@ -271,7 +271,7 @@ Transport: a new wolfd route (beside the existing routes in `wolfd/server.ts`) r
 ### 9.1 Semver range instead of `apiVersion`
 
 - The integer `PLUGIN_API_VERSION` and the manifest and module `apiVersion` fields are replaced by the plugin's `peerDependencies["@wolfpack/plugin-sdk"]` range, checked at load against the SDK version the host ships (`semver.satisfies`). A mismatch is a load error naming both versions.
-- Existing provider plugins (`apiVersion: 1`, `createProvider`, `createEngineAdapter`, `models` at the top of the module) are accepted unchanged through the deprecation window, via a small shim in `plugin-host/legacy.ts` that wraps them as a `PluginDefinition`. The loader logs one deprecation warning per load. Migration for authors: add the peer dependency, wrap the default export with `definePlugin({ providers: { <name>: { create, models } } })`, and move `requiredEnv` and `optionalEnv` into `permissions.env`. The shim is removed after the window (9.3). `packages/wolfd/src/providers/README.md` is rewritten for the new shape.
+- Existing provider plugins (`apiVersion: 1`, `createProvider`, `createEngineAdapter`, `models` at the top of the module) are accepted unchanged through the deprecation window, via a small shim (planned as `plugin-host/legacy.ts`; not in the tree) that wraps them as a `PluginDefinition`. The loader logs one deprecation warning per load. Migration for authors: add the peer dependency, wrap the default export with `definePlugin({ providers: { <name>: { create, models } } })`, and move `requiredEnv` and `optionalEnv` into `permissions.env`. The shim is removed after the window (9.3). `packages/engine/src/providers/README.md` is rewritten for the new shape.
 
 ### 9.2 Policy
 

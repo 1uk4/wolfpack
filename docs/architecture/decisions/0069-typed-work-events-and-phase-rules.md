@@ -20,7 +20,7 @@ The hub bus emitted legacy frames (`work.changed`, `work-request-changed`, `work
   - `work.graduated` `{itemId, date, contributionIds}`: `date` is the UTC day, `contributionIds` the den topic ids sent. Emitted for an approved graduate request and for a direct graduate.
   - `request.created` `{requestId, itemId, kind}` and `request.decided` `{requestId, itemId, kind, decision}` gained `itemId` and `kind` so a consumer routes without a refetch.
 - Workspace = the item's domain. Scope rows are unchanged (`wolf`: work and request groups; `machine`: neither).
-- **wolfd's graduation hook** (`harness/src/wolfd/hub-approvals.ts`) now reads typed `work.graduated` (both graduation paths) and approved `request.decided` for archive and reassign; it still accepts the legacy frames and drops the duplicate of one change by key. F7-11 removes the legacy branch.
+- **wolfd's graduation hook** (`harness/src/wolfd/hub-approvals.ts`. Now: `watchApprovals` in `packages/client/src/glue/hub-events.ts`) now reads typed `work.graduated` (both graduation paths) and approved `request.decided` for archive and reassign; it still accepts the legacy frames and drops the duplicate of one change by key. F7-11 removes the legacy branch.
 - The hub contract suite skips typed envelopes: it checks the legacy frames.
 
 ## F7-10: roll-up, cancelled and Inbox

@@ -41,3 +41,8 @@ test("key events normalise to binding strings", () => {
 	assert.equal(eventBinding(ev("Tab", { shift: true })), "shift+tab");
 	assert.equal(eventBinding(ev("b", { meta: true })), "mod+b");
 });
+
+test("a keydown without a key (browser autofill) maps to no action", () => {
+	const bare = { metaKey: false, ctrlKey: false, altKey: false, shiftKey: false } as unknown as KeyboardEvent;
+	assert.equal(actionForBinding(eventBinding(bare)), undefined);
+});

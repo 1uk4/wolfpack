@@ -89,6 +89,8 @@ export function actionForBinding(bound: string): KeyAction | undefined {
 
 /** Normalise a key event: `mod` (meta or ctrl), `alt`, `shift`, then the lowercased key. A bare printable key carries shift in its character. */
 export function eventBinding(e: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">): string {
+	// Browser autofill fires keydown as a plain Event with no key: bind it to nothing.
+	if (typeof e.key !== "string" || e.key === "") return "";
 	const key = e.key.toLowerCase();
 	const mod = Boolean(e.metaKey || e.ctrlKey);
 	if (e.key.length === 1 && !mod && !e.altKey) return key;

@@ -1,0 +1,31 @@
+{
+  "name": "@wolfpack/prompts",
+  "license": "AGPL-3.0-only",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "The read-only prompt catalog the wolf shows (every prompt a wolf cannot override, with its source and output contract) and the zod-contract renderer behind it. Imports engine, agents and memory; never a daemon.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": "./dist/index.js",
+    "./*": "./dist/*.js"
+  },
+  "scripts": {
+    "build": "tsc --build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --project default --root ../.. --config vitest.config.ts packages/prompts/src",
+    "lint": "echo \"no lint configured for @wolfpack/prompts\""
+  },
+  "dependencies": {
+    "@earendil-works/pi-durable": "^1.4.0",
+    "@wolfpack/agents": "*",
+    "@wolfpack/engine": "*",
+    "@wolfpack/memory": "*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
+  }
+}

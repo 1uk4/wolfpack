@@ -17,6 +17,7 @@ export const PACKAGE_LAYERS = [
   ["kb-read"],
   ["kb-curate"],
   ["memory"],
+  ["prompts"],
   // The daemons are peers: none may import another.
   ["hubd", "harness", "workerd"],
   ["cli"],

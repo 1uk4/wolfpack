@@ -46,6 +46,7 @@
     "@wolfpack/engine": "*",
     "@wolfpack/usage": "*",
     "@wolfpack/memory": "*",
+    "@wolfpack/prompts": "*",
     "@wolfpack/protocol": "*",
     "@wolfpack/work": "*",
     "@wolfpack/workspaces": "*",

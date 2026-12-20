@@ -27,6 +27,9 @@
       "path": "../memory"
     },
     {
+      "path": "../prompts"
+    },
+    {
       "path": "../client"
     },
     {

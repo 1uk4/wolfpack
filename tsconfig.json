@@ -20,6 +20,7 @@
     { "path": "packages/usage" },
     { "path": "packages/agents" },
     { "path": "packages/memory" },
+    { "path": "packages/prompts" },
     { "path": "packages/kb-core" },
     { "path": "packages/kb-curate" },
     { "path": "packages/kb-read" },

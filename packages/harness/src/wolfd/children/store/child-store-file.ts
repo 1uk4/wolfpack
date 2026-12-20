@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { SubagentStateSchema } from "@wolfpack/protocol";
 import type { ChildStore } from "./child-store.js";
 import type { ChildRecord, Delivery } from "./subagent-store.js";
-import { quarantine } from "../../threads.js";
+import { quarantine } from "../../threads/threads.js";
 
 const registryFile = (den: string) => join(den, "wolfd", "subagents.json");
 const str = (v: unknown): v is string => typeof v === "string" && v.length > 0;

@@ -6,7 +6,7 @@
  * and `busy` is per thread. Wolf-wide concerns (the activity stream, memory routes, listeners) stay in the server and
  * reach it through `ThreadHost`.
  */
-import type { FocusStore } from "./ports/focus-store.js";
+import type { FocusStore } from "../ports/focus-store.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import {
   pageRange,
@@ -47,13 +47,13 @@ import type { PendingNotice } from "./task-notice.js";
 import { withTaskNotice } from "./task-notice.js";
 import { ATTACHMENT_MAX_PER_SUBMIT, type LedgerEntry, type LedgerKind, type LedgerParty, type CardNoteBody, type SaveCardPageBody, type SubmitCardBody } from "@wolfpack/protocol";
 import { excludeFromFreeze, forgetContext } from "@wolfpack/engine/notices/context-notice.js";
-import { CardTracker, sourceOf, type ReadyAnswer, supersededNotes } from "./cards/cards.js";
-import { cardAnswersOf, ThreadCardOps, type AnswerState } from "./cards/thread-cards.js";
+import { CardTracker, sourceOf, type ReadyAnswer, supersededNotes } from "../cards/cards.js";
+import { cardAnswersOf, ThreadCardOps, type AnswerState } from "../cards/thread-cards.js";
 import { ThreadCompaction } from "./thread-compaction.js";
 import { ThreadReplay } from "./thread-replay.js";
-import { HttpError } from "./http-error.js";
-import { memory } from "./adapters/memory.js";
-import { cardQuestionText } from "./children/child-text.js";
+import { HttpError } from "../http-error.js";
+import { memory } from "../adapters/memory.js";
+import { cardQuestionText } from "../children/child-text.js";
 import type { ThreadChild } from "./thread-child.js";
 const { runInTurnContext } = memory();
 

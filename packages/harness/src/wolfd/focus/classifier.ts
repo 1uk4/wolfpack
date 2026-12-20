@@ -23,7 +23,7 @@ import { join } from "node:path";
 import type { FocusStore } from "../ports/focus-store.js";
 import type { Card, CardAnswers } from "@wolfpack/protocol";
 import { ClassifierSlots } from "./classifier-slots.js";
-import { writeHomeSettingsKeys } from "../threads.js";
+import { writeHomeSettingsKeys } from "../threads/threads.js";
 import { type Focus } from "@wolfpack/memory";
 import { memory } from "../adapters/memory.js";
 

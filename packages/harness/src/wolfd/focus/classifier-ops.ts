@@ -7,11 +7,11 @@ import { FocusClassifier } from "./classifier.js";
 import { type CardAnswers, type SubmitAck } from "@wolfpack/protocol";
 import { dropHiddenAnswers, validateAnswers } from "../cards/cards.js";
 import { HttpError } from "../http-error.js";
-import { ThreadRuntime } from "../thread.js";
+import { ThreadRuntime } from "../threads/thread.js";
 import type { WolfServerOptions } from "../lifecycle/options.js";
 import type { FocusStore } from "../ports/focus-store.js";
 import type { FocusOps } from "./focus-ops.js";
-import type { FeatureHandoff } from "../feature-handoff.js";
+import type { FeatureHandoff } from "../threads/feature-handoff.js";
 
 export interface ClassifierOpsDeps {
   opts: WolfServerOptions;

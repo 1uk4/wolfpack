@@ -4,14 +4,14 @@
 import { memory } from "../adapters/memory.js";
 import { FocusClassifier } from "../focus/classifier.js";
 import { workspace } from "../adapters/workspace.js";
-import { ThreadRuntime, type WolfEventDraft } from "../thread.js";
+import { ThreadRuntime, type WolfEventDraft } from "../threads/thread.js";
 import { createChildren, type Children } from "./children.js";
-import { loadThreads } from "../threads.js";
+import { loadThreads } from "../threads/threads.js";
 import type { WolfServerOptions } from "../lifecycle/options.js";
-import type { ThreadRegistry } from "../thread-registry.js";
+import type { ThreadRegistry } from "../threads/thread-registry.js";
 import type { WorkspaceWiring } from "../workspace/workspace-wiring.js";
 import type { FocusStore } from "../ports/focus-store.js";
-import type { FeatureHandoff } from "../feature-handoff.js";
+import type { FeatureHandoff } from "../threads/feature-handoff.js";
 
 export interface SubagentHostDeps {
   name: string;

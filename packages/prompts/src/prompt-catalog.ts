@@ -297,7 +297,7 @@ function deliveryEntries(): CatalogEntry[] {
   const SUB = "packages/harness/src/wolfd/subagents.ts";
   const DROP = "packages/engine/src/providers/dropped-call.ts";
   return [
-    del("task-notice", "Task update notice (one line before the next user message)", "main wolf; written by wolfd, no model call", "packages/harness/src/wolfd/task-notice.ts describeChange",
+    del("task-notice", "Task update notice (one line before the next user message)", "main wolf; written by wolfd, no model call", "packages/harness/src/wolfd/threads/task-notice.ts describeChange",
       describeChange({ stage: "in_build", record: "a" }, { stage: "shipped", record: "b" })),
     del("ask-answer-submitted", "Ask answer: submitted", "main wolf; a card answer becomes this user-role message", "packages/harness/src/wolfd/cards/cards.ts", `${ANSWER_SUBMITTED}<tool> questionnaire (call <call id>), <n> pages:\n<page title, each question and its answer>`),
     del("ask-answer-answered", "Ask answer: single question answered", "main wolf", "packages/harness/src/wolfd/cards/cards.ts", `${ANSWER_ANSWERED}<tool> question (call <call id>):\n<the answer>`),

@@ -3,11 +3,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fauxAssistantMessage, type FauxResponseStep } from "./testing/scripted-model.js";
-import { ScriptedEngine } from "./testing/scripted-engine.js";
-import { WolfServer } from "./server.js";
-import { startTestWolf, type TestWolf } from "./testing/test-wolf.js";
-import { answerPaged } from "./testing/test-ask-call.js";
+import { fauxAssistantMessage, type FauxResponseStep } from "../testing/scripted-model.js";
+import { ScriptedEngine } from "../testing/scripted-engine.js";
+import { WolfServer } from "../server.js";
+import { startTestWolf, type TestWolf } from "../testing/test-wolf.js";
+import { answerPaged } from "../testing/test-ask-call.js";
 import { readFocus } from "@wolfpack/memory";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 
@@ -91,8 +91,8 @@ describe("feature threads on a real wolf", () => {
   });
 
   it("a feature thread's cards are listed with their own thread id; answering one leaves home alone", async () => {
-    const { fauxToolCall } = await import("./testing/scripted-model.js");
-    const { askCall } = await import("./testing/test-ask-call.js");
+    const { fauxToolCall } = await import("../testing/scripted-model.js");
+    const { askCall } = await import("../testing/test-ask-call.js");
     tw = await startTestWolf({ script: [fauxAssistantMessage([askCall({ question: "Which branch?" })], { stopReason: "toolUse" }), fauxAssistantMessage("done")] });
     const feature = await tw.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-feat0001" });
     await tw.client.submit(feature.id, "go", { whenBusy: "reject" });
@@ -133,7 +133,7 @@ describe("a graduated feature's thread is read-only history", () => {
 describe("listThreads and settled subagents", () => {
   /** The home thread spawns one child that finishes at once; the child's own turns answer plainly. */
   async function wolfWithDoneChild(): Promise<TestWolf> {
-    const { fauxToolCall } = await import("./testing/scripted-model.js");
+    const { fauxToolCall } = await import("../testing/scripted-model.js");
     const step: FauxResponseStep = async (ctx) => {
       const system = JSON.stringify(ctx.messages.filter((m) => m.role === "system"));
       const last = ctx.messages[ctx.messages.length - 1];

@@ -50,7 +50,7 @@ Direct importers of `@wolfpack/work`:
 - `packages/kb/src/schema/work.ts`: `WORK_KINDS`, `LEGACY_STAGE_PHASES`, `isDone`, `isComplete`.
 - The console: `apps/console/src/systems/graph/model/stage-phase.ts`, `graduate.ts` and `roles.ts`, `apps/console/src/systems/work/model/`, `apps/console/src/systems/thread/model/feature-progress.ts` and `apps/console/src/shared/work/roles.ts` (`DEFAULT_STAGE_PHASES`, `DEFAULT_WORKSPACE_SHAPE`, `isComplete`, `isDone`, `phaseOfStage`, `roleOfKind`).
 
-Everyone else reaches the helpers through kb (`isDoneStage`, `isCompleteStage`, `STAGE_PHASES`): memory (`work-record.ts`, `work/ship-distill.ts`), hubd (`work-writes.ts`, `activity/derive.ts`), cli (`work-doctor`, `work-backfill`), harness (`wolfd/subagents.ts`, `wolfd/task-notice.ts`) and the console work and graph code.
+Everyone else reaches the helpers through kb (`isDoneStage`, `isCompleteStage`, `STAGE_PHASES`): memory (`work-record.ts`, `work/ship-distill.ts`), hubd (`work-writes.ts`, `activity/derive.ts`), cli (`work-doctor`, `work-backfill`), harness (`wolfd/subagents.ts`, `wolfd/threads/task-notice.ts`) and the console work and graph code.
 
 The engine no longer defines or exports kinds or stages. kb lists the stages it accepts today in one place, `KB_STAGES` in `packages/kb/src/schema/work.ts` (the legacy map minus `blocked` and `cancelled`, which F6 opens).
 

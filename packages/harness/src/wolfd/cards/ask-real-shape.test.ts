@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CardSchema, ThreadMessageSchema } from "@wolfpack/protocol";
 import { CARD_DETAILS_KEY, cardAnswerEntry, cardResult, cardOfToolMessage } from "@wolfpack/engine/turn";
 import { askResult } from "../../extensions/ask.js";
-import { messagesFromEntries } from "../messages.js";
+import { messagesFromEntries } from "../threads/messages.js";
 
 describe("real ask → card → answer → thread record", () => {
 	it("keeps the card, answer, note and closed state on the call", () => {

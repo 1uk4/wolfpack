@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stepsKey, type Card, type PendingCard, type ThreadEvent } from "@wolfpack/protocol";
 import { CARD_DETAILS_KEY } from "@wolfpack/engine/turn";
 import { askCard } from "../../extensions/ask.js";
-import { ThreadRuntime } from "../thread.js";
+import { ThreadRuntime } from "../threads/thread.js";
 
 /** A running turn that accepts steers; `gate` holds a submit in flight. */
 function fakeEngine(entries: unknown[], idle = false) {

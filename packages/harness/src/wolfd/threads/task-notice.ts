@@ -10,14 +10,14 @@
 /** A deliverable-role kind (a feature in the default shape), by role, not by name. */
 const isDeliverable = (kind: string | undefined): boolean => roleOfWorkKind(kind ?? "") === "deliverable";
 import { describeChange } from "@wolfpack/prompts";
-import { createFocusStore } from "./adapters/focus-store.js";
+import { createFocusStore } from "../adapters/focus-store.js";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pendingContextNotice } from "@wolfpack/engine/notices/context-notice.js";
-import { memory } from "./adapters/memory.js";
-import { hub as hubPort } from "./adapters/hub.js";
-import { kb } from "./adapters/kb.js";
+import { memory } from "../adapters/memory.js";
+import { hub as hubPort } from "../adapters/hub.js";
+import { kb } from "../adapters/kb.js";
 const { isCompleteStage, roleOfWorkKind } = kb();
 
 export interface TaskSnapshot {

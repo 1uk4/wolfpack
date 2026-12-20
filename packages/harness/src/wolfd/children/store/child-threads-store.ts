@@ -8,7 +8,7 @@ import { join } from "node:path";
 import type { ChildStore } from "./child-store.js";
 import { checkRecord } from "./child-store-file.js";
 import type { ChildRecord } from "./subagent-store.js";
-import { quarantine } from "../../threads.js";
+import { quarantine } from "../../threads/threads.js";
 
 export const childThreadsFile = (den: string) => join(den, "wolfd", "child-threads.json");
 

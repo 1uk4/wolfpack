@@ -6,7 +6,7 @@ import { focusThread } from "./focus.js";
 import { PRESENCE_MAX_THREADS, type PresenceFocus, type PresenceThread } from "@wolfpack/protocol";
 import { HttpError } from "../http-error.js";
 import { ActivityTap } from "../activity/activity-tap.js";
-import { ThreadRuntime, type WolfEventDraft } from "../thread.js";
+import { ThreadRuntime, type WolfEventDraft } from "../threads/thread.js";
 import type { WolfServerOptions } from "../lifecycle/options.js";
 import type { FocusStore } from "../ports/focus-store.js";
 

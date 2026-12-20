@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createFocusStore } from "./adapters/focus-store.js";
+import { createFocusStore } from "../adapters/focus-store.js";
 import { ThreadRuntime } from "./thread.js";
 
 /** A fake engine: input 1 is running; later submits queue and can be withdrawn like pi-durable's Submission.abort. */

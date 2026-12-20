@@ -12,11 +12,11 @@ import { type ModelTable } from "@wolfpack/engine";
 import type { PromptBlock, ToolInfo } from "@wolfpack/prompts";
 import type { ActivityPublisher } from "../activity/activity-publisher.js";
 import { workspace } from "../adapters/workspace.js";
-import type { ThreadCostSource } from "../thread-cost.js";
-import type { ThreadHost } from "../thread-tools.js";
+import type { ThreadCostSource } from "../threads/thread-cost.js";
+import type { ThreadHost } from "../threads/thread-tools.js";
 import type { Children } from "../children/children.js";
 import type { SubagentOptions } from "../children/child-types.js";
-import type { ThreadReviewBridge } from "../thread-review-tool.js";
+import type { ThreadReviewBridge } from "../threads/thread-review-tool.js";
 
 export interface WolfServerOptions {
   /** Wolf name: used as the protocol wolf id/name and in the thread id `<name>/home`. */

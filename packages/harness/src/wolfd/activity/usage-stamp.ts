@@ -8,7 +8,7 @@ import { createFocusStore } from "../adapters/focus-store.js";
 import { join } from "node:path";
 import { usage } from "../adapters/usage.js";
 import type { StampRegistry } from "../ports/usage.js";
-import { loadThreads } from "../threads.js";
+import { loadThreads } from "../threads/threads.js";
 
 export interface WolfStamper {
   registry: StampRegistry;

@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ThreadEvent } from "@wolfpack/protocol";
-import { ThreadRuntime } from "./thread.js";
-import { storeAttachment } from "./attachments.js";
+import { ThreadRuntime } from "./threads/thread.js";
+import { storeAttachment } from "./threads/attachments.js";
 import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "./testing/scripted-model.js";
 import { startTestWolf, type TestWolf } from "./testing/test-wolf.js";
 

@@ -10,12 +10,12 @@ import { hub as hubPort } from "../adapters/hub.js";
 import type { ApprovedRequest } from "../ports/hub.js";
 import { FocusClassifier } from "../focus/classifier.js";
 import type { FocusStore } from "../ports/focus-store.js";
-import { workApiReader } from "../task-notice.js";
+import { workApiReader } from "../threads/task-notice.js";
 import { HttpError } from "../http-error.js";
 import { GraduationJobs } from "./graduation-jobs.js";
-import { ThreadRuntime, type WolfEventDraft } from "../thread.js";
+import { ThreadRuntime, type WolfEventDraft } from "../threads/thread.js";
 import type { Children } from "../children/children.js";
-import { loadThreads, saveThread } from "../threads.js";
+import { loadThreads, saveThread } from "../threads/threads.js";
 import type { WolfServerOptions } from "../lifecycle/options.js";
 const { readFeatureClosed } = memory();
 

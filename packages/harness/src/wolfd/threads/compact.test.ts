@@ -3,8 +3,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import { backgroundTokensFor, compactionSettings, contextTokens, thresholds } from "@wolfpack/engine/turn/compaction.js";
 import { createModels } from "@earendil-works/pi-ai/models";
-import { fauxAssistantMessage } from "./testing/scripted-model.js";
-import { startTestWolf, type TestWolf } from "./testing/test-wolf.js";
+import { fauxAssistantMessage } from "../testing/scripted-model.js";
+import { startTestWolf, type TestWolf } from "../testing/test-wolf.js";
 
 let tw: TestWolf | undefined;
 afterEach(async () => {
@@ -31,7 +31,7 @@ describe("compaction policy", () => {
   });
 
   it("enabled:false omits startAt overrides and thresholds", async () => {
-    const { models } = (await import("./testing/scripted-model.js")).createScriptedModel([]);
+    const { models } = (await import("../testing/scripted-model.js")).createScriptedModel([]);
     expect(compactionSettings(models, { startAt: 1000, enabled: false })).toEqual({ enabled: false });
     expect(thresholds(1_000_000, { startAt: 1000, enabled: false })).toEqual({});
   });
@@ -162,8 +162,8 @@ describe("context/compact routes on a scripted engine", () => {
     const { mkdtempSync, rmSync } = await import("node:fs");
     const { tmpdir } = await import("node:os");
     const { join } = await import("node:path");
-    const { ScriptedEngine } = await import("./testing/scripted-engine.js");
-    const { WolfServer } = await import("./server.js");
+    const { ScriptedEngine } = await import("../testing/scripted-engine.js");
+    const { WolfServer } = await import("../server.js");
     const den = mkdtempSync(join(tmpdir(), "wolfd-compact-"));
     const home = new ScriptedEngine({ delayMs: 20, id: "900" });
     const feat = new ScriptedEngine({ delayMs: 1, id: "901" });

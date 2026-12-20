@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { readFocus } from "@wolfpack/memory";
 import { ScriptedEngine } from "../testing/scripted-engine.js";
 import { WolfServer } from "../server.js";
-import { saveThread } from "../threads.js";
+import { saveThread } from "../threads/threads.js";
 
 let den: string | undefined;
 let server: WolfServer | undefined;

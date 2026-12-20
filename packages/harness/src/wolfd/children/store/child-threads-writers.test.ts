@@ -7,7 +7,7 @@ import { childThreadStore, childThreadsFile } from "./child-threads-store.js";
 import {
   claimEndOfFeature, releaseEndOfFeature, removeThread, saveHomeSettings, saveThread, saveThreadModel, setThreadArchived, setThreadSettings, setThreadWorkspace,
   writeHomeSettingsKeys,
-} from "../../threads.js";
+} from "../../threads/threads.js";
 
 let den = "";
 afterEach(() => rmSync(den, { recursive: true, force: true }));

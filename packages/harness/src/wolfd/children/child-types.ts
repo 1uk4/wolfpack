@@ -6,7 +6,7 @@ import type { SummaryEnv } from "./child-summary.js";
 import type { FocusStore } from "../ports/focus-store.js";
 import type { AnyThreadSummary } from "@wolfpack/protocol";
 import type { ConfigureOptions, EngineConversation } from "@wolfpack/engine/turn";
-import type { ThreadRuntime, WolfEventDraft } from "../thread.js";
+import type { ThreadRuntime, WolfEventDraft } from "../threads/thread.js";
 
 export interface SubagentOptions {
   /** The wolf's directory (where wolf.yaml lives): `<wolfHome>/agent/agents` is the wolf's roster layer. */

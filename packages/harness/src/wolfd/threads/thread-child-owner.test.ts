@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ScriptedEngine } from "./testing/scripted-engine.js";
-import { createFocusStore } from "./adapters/focus-store.js";
+import { ScriptedEngine } from "../testing/scripted-engine.js";
+import { createFocusStore } from "../adapters/focus-store.js";
 import { ThreadRuntime } from "./thread.js";
 
 describe("a child thread's owner messages", () => {

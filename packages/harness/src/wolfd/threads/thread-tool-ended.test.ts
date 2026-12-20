@@ -1,7 +1,7 @@
 /** The host's toolEnded hook gets the result text and error flag of a finished tool, read from the engine's real tool_execution_end shape (entry.model[0]). */
-import { createFocusStore } from "./adapters/focus-store.js";
+import { createFocusStore } from "../adapters/focus-store.js";
 import { describe, expect, it, vi } from "vitest";
-import { ScriptedEngine } from "./testing/scripted-engine.js";
+import { ScriptedEngine } from "../testing/scripted-engine.js";
 import { ThreadRuntime } from "./thread.js";
 
 type Ended = [string, string, unknown, string, boolean];

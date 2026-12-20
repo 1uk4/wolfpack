@@ -11,7 +11,7 @@ import type { SubmitAck, AnyThreadSummary } from "@wolfpack/protocol";
 import type { WhenBusy } from "@wolfpack/engine/turn";
 import type { Workspace } from "@wolfpack/workspaces";
 import type { SubagentOptions, SubagentPort, ToolOutcome, SpawnParams } from "./child-types.js";
-import type { ThreadRuntime } from "../thread.js";
+import type { ThreadRuntime } from "../threads/thread.js";
 import type { ChildCtx } from "./child-ctx.js";
 import { createCtx, persist } from "./child-make.js";
 import { children, closeChildrenOf, liveWorktrees } from "./child-views.js";

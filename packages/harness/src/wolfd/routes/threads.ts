@@ -1,8 +1,8 @@
 import { CreateThreadBodySchema, ThreadPatchSchema, type AnyThreadSummary, type ThreadSettings } from "@wolfpack/protocol";
 import { HttpError } from "../http-error.js";
 import type { RouteDef } from "./router.js";
-import { sessionSizesByType } from "../session-sizes.js";
-import { loadThreads, removeThread, saveThread, setThreadArchived } from "../threads.js";
+import { sessionSizesByType } from "../threads/session-sizes.js";
+import { loadThreads, removeThread, saveThread, setThreadArchived } from "../threads/threads.js";
 
 /** The wolf a create names: the body's `wolf` (v1), else the `wolf` query. */
 function wolfOfCreate(raw: unknown, url: URL): string | null {

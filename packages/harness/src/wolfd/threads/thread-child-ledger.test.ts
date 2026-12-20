@@ -1,9 +1,9 @@
 /** A child thread reaches its ledger and reports token use through the host, which holds the one shared store. */
-import { createFocusStore } from "./adapters/focus-store.js";
+import { createFocusStore } from "../adapters/focus-store.js";
 import { describe, expect, it } from "vitest";
-import { ScriptedEngine } from "./testing/scripted-engine.js";
+import { ScriptedEngine } from "../testing/scripted-engine.js";
 import { ThreadRuntime } from "./thread.js";
-import { ChildLedger } from "./children/store/child-ledger.js";
+import { ChildLedger } from "../children/store/child-ledger.js";
 import { ThreadChild } from "./thread-child.js";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";

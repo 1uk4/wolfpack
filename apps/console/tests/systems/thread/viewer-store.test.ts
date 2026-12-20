@@ -36,4 +36,24 @@ describe("viewer store", () => {
 		vs.closeViewer("w", "w/t");
 		assert.equal(vs.getLatestShownView(), null);
 	});
+
+	it("keeps up to three panes, drops the oldest, and back/close act on the active pane", () => {
+		const ids = (w = "p", t = "g") => (vs.getViewerState(w, t).panes ?? [vs.getViewerState(w, t).stack]).map((st: readonly { id: string }[]) => st.map((d) => d.id));
+		vs.openView("p", "g", { kind: "kb", id: "a" });
+		vs.openView("p", "g", { kind: "kb", id: "b" });
+		assert.deepEqual(ids(), [["a", "b"]]);
+		vs.openViewInNewPane("p", "g", { kind: "work", id: "c" });
+		assert.deepEqual(ids(), [["a", "b"], ["c"]]);
+		vs.openView("p", "g", { kind: "work", id: "d" });
+		assert.deepEqual(ids(), [["a", "b"], ["c", "d"]]);
+		vs.openViewInNewPane("p", "g", { kind: "kb", id: "e" });
+		vs.openViewInNewPane("p", "g", { kind: "kb", id: "f" });
+		assert.deepEqual(ids(), [["c", "d"], ["e"], ["f"]]);
+		assert.equal(vs.getViewerState("p", "g").active, 2);
+		vs.closePane("p", "g", 2);
+		assert.deepEqual(ids(), [["c", "d"], ["e"]]);
+		assert.equal(vs.getViewerState("p", "g").stack[0]!.id, "e");
+		vs.backView("p", "g", 0);
+		assert.deepEqual(ids(), [["c"], ["e"]]);
+	});
 });

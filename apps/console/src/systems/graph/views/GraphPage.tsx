@@ -26,6 +26,8 @@ import { usePanelViews } from "../../../shared/panels";
 import { KnowledgeDock } from "./KnowledgeDock";
 import { bindKbHover } from "./kb-hover-bind";
 import { panelSelection, selectionHref, threadAddress } from "../model/panel-selection";
+import { graphItemOf, openGraphItem } from "../model/open-graph-item";
+import { GraphViewerPanes } from "./GraphViewerPanes";
 import { branchNodeTarget, workSuffix } from "../model/branch-canvas";
 
 const FOCUS_RING_MS = 4000;
@@ -245,9 +247,18 @@ export function GraphPage() {
 		setUserOpen(true);
 	}, [focus]);
 	// A node picked on the graph opens its entry in the Knowledge tab (switching to it); the selection lives here, so a tab switch keeps it.
+	// The canvas reports no modifiers: the last pointer-down's Cmd/Ctrl decides between reusing the pane and adding one.
+	const modifier = useRef(false);
+	useEffect(() => {
+		const on = (e: PointerEvent) => { modifier.current = e.metaKey || e.ctrlKey; };
+		window.addEventListener("pointerdown", on, true);
+		return () => window.removeEventListener("pointerdown", on, true);
+	}, []);
 	const pick = useCallback((id: string | null) => {
 		setSelected(id);
 		if (!id) return;
+		const item = graphItemOf(id);
+		if (item) { openGraphItem(item, { newPane: modifier.current }); return; }
 		const hit = branchNodeTarget(id, branchesRef.current ?? {});
 		if (id.startsWith("br:") || id.startsWith("facs:")) {
 			// A branch node, or the Workspace node standing for the home branch: its live thread, else its work item's entry; the branch itself has no card.
@@ -287,6 +298,7 @@ export function GraphPage() {
 				</div>
 			) : null}
 			</div>
+			<GraphViewerPanes />
 			<KnowledgeDock views={panelViews} open={panelOpen} onClose={() => setUserOpen(false)} focusNode={selected} onFocusNode={focusFromPanel} threads={data?.threads ?? []} />
 			</div>
 		</GraphFrame>

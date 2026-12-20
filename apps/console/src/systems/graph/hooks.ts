@@ -1,8 +1,9 @@
 "use client";
 // Graph's hooks: the only thing the graph page calls for the hub's data.
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useQueries, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueries, useQueryClient } from "@tanstack/react-query";
 import { kbActivityKey, kbActivityQuery, type Decision, type KbChangeRow } from "../../shared/query/kb-decisions";
+import { REPLAY_DOMAINS, replayDomains } from "./model/kb-replay";
 import type { KbPendingItem } from "./model/live/kb-life";
 import { createGraphPrefs } from "./api";
 import { EMPTY_GROUPS, type GraphGroups } from "./model/groups";
@@ -101,11 +102,17 @@ export function useDecisionsReader(): (domain: string) => Promise<readonly Decis
 }
 
 /** The last 24h of KB changes of the replay domains, read from the shared KB activity cache (same request as the graph's decisions read: no extra hub load, no polling). */
-export function useKbChanges(domains: readonly string[]): { data: KbChangeRow[] | undefined; error: Error | null; refresh: () => Promise<void> } {
+export function useKbChanges(): { data: KbChangeRow[] | undefined; error: Error | null; refresh: () => Promise<void>; allDomains: boolean } {
 	const api = useRuntime().client.api;
 	const qc = useQueryClient();
-	const rs = useQueries({ queries: domains.map((d) => kbActivityQuery(api, d)) });
+	const first = useQuery(kbActivityQuery(api, REPLAY_DOMAINS[0]!));
+	const domains = replayDomains(first.data?.changes ? { source: first.data.source, domains: first.data.domains } : undefined);
+	// Sequential: a domain's read starts only after the previous one settled (the hub is one CPU).
+	const results: Array<{ status: string }> = [first];
+	const rs = useQueries({ queries: domains.map((d, i) => ({ ...kbActivityQuery(api, d), enabled: i === 0 || results[i - 1]?.status !== "pending" })) });
+	results.splice(0, results.length, ...rs);
 	const loaded = rs.length > 0 && rs.every((r) => r.data);
+	const allDomains = domains.length > REPLAY_DOMAINS.length;
 	const minute = Math.floor(Date.now() / 60_000);
 	const data = useMemo(() => {
 		if (!loaded) return undefined;
@@ -116,5 +123,5 @@ export function useKbChanges(domains: readonly string[]): { data: KbChangeRow[] 
 	const error = (rs.find((r) => r.error)?.error as Error | null | undefined) ?? null;
 	const key = domains.join(",");
 	const refetchAll = useCallback(async () => { await Promise.all(key.split(",").filter(Boolean).map((d) => qc.refetchQueries({ queryKey: kbActivityKey(d), exact: true }))); }, [qc, key]);
-	return { data, error, refresh: refetchAll };
+	return { data, error, refresh: refetchAll, allDomains };
 }

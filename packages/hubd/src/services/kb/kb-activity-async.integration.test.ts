@@ -60,7 +60,8 @@ describe("kb activity readAsync", () => {
     expect(b).toEqual(a);
     const { generatedAt: _g, ...sync } = act.read({ since: "all", limit: "200" });
     const { generatedAt: _h, ...async_ } = a;
-    expect(async_).toEqual(sync);
+    expect(async_.source.activityAsync).toBe(true); // capability flag: only the async read sets it
+    expect(async_).toEqual({ ...sync, source: { ...sync.source, activityAsync: true } });
     expect(a.changes.domains[0].items.length).toBeGreaterThan(0);
   });
 

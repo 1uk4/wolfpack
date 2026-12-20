@@ -4,7 +4,7 @@ import { ChevronDown, ChevronRight, Pause, Play } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { EmptyState, ErrorState, LoadingState } from "../../../shared/ui/states";
 import { useGraph, useKbChanges } from "../hooks";
-import { enrichChanges, groupBatches, REPLAY_DOMAINS, setOfBatch, setsAt, WINDOW_MS, type Batch } from "../model/kb-replay";
+import { enrichChanges, groupBatches, setOfBatch, setsAt, WINDOW_MS, type Batch } from "../model/kb-replay";
 import { openGraphItem } from "../model/open-graph-item";
 import { replayBus } from "../model/replay-bus";
 
@@ -14,7 +14,7 @@ const countText = (c: Record<string, number>): string => Object.entries(c).map((
 
 export function KbReplayer(): ReactNode {
 	const graph = useGraph();
-	const q = useKbChanges(REPLAY_DOMAINS);
+	const q = useKbChanges();
 	const [now, setNow] = useState(() => Date.now());
 	useEffect(() => { if (q.data) setNow(Date.now()); }, [q.data]);
 	// While this tab is mounted and the page visible: tick `now` once a minute. No timed re-read: the data is the shared KB activity cache, refetched once per open when older than 60s (and by Retry).
@@ -68,7 +68,7 @@ export function KbReplayer(): ReactNode {
 	const pos = (t: number): number => ((t - (now - WINDOW_MS)) / WINDOW_MS) * 100;
 	return (
 		<div className="flex min-w-0 flex-col gap-3">
-			<p className="text-xs text-muted-foreground">Last 24h · wolfpack only for now · {batches.length} {batches.length === 1 ? "batch" : "batches"} · {total} {total === 1 ? "change" : "changes"}</p>
+			<p className="text-xs text-muted-foreground">Last 24h ·{q.allDomains ? "" : " wolfpack only for now ·"} {batches.length} {batches.length === 1 ? "batch" : "batches"} · {total} {total === 1 ? "change" : "changes"}</p>
 			<div className="flex items-center gap-2">
 				<button type="button" aria-label={playing ? "Pause" : "Play"} onClick={() => setPlaying((p) => !p)} className="inline-flex size-11 shrink-0 items-center justify-center rounded-md border border-border hover:bg-foreground/10">
 					{playing ? <Pause className="size-4" aria-hidden /> : <Play className="size-4" aria-hidden />}

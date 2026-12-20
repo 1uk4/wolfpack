@@ -1,8 +1,15 @@
 // KB replayer (pure): the last 24h of KB changes grouped into batches, opacity by age, and a batch's paths as graph node ids.
 import type { KbActivityChange } from "@wolfpack/protocol";
 
-/** The domains the KB replayer reads. Only wolfpack for now: a wider read (per-domain, with `since`) stalls the 1-CPU hub until work-wolfpack-DjK7GMv fixes its activity index; widen this list then. */
+/** The domain read first: its answer says whether the hub is non-blocking (`source.activityAsync`) and lists every domain. */
 export const REPLAY_DOMAINS: readonly string[] = ["wolfpack"];
+
+/** The domains the replayer reads: every domain on the map when the hub's first answer has `source.activityAsync === true`, otherwise wolfpack only (an older hub stalls on a wider read). */
+export function replayDomains(first: { source: { activityAsync?: boolean }; domains?: ReadonlyArray<{ domain: string }> } | undefined): string[] {
+	const base = [...REPLAY_DOMAINS];
+	if (first?.source.activityAsync !== true) return base;
+	return [...new Set([...base, ...(first.domains ?? []).map((d) => d.domain)])];
+}
 
 export const WINDOW_MS = 24 * 3_600_000;
 /** Opacity of a batch exactly 24h old: above the canvas SEARCH_DIM (0.2) by a visible margin, so a lit batch never draws dimmer than unlit nodes. */

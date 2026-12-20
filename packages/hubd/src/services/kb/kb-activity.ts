@@ -257,7 +257,8 @@ export function createKbActivity(d: { roots: KbRoots; inboxRoot: string; receipt
       }));
       const page = pageActivity(idx, pq, { domain: (id) => emap.get(id), title: (id) => cachedTitle(id, emap), known: () => known, sections: (id) => chains.get(id) });
       const incoming = await incomingAsync(t, new Set([...listDomains(d.roots.kbBase), ...emap.values()]));
-      return compose(t, emap, page, () => incoming);
+      const out = compose(t, emap, page, () => incoming);
+      return { ...out, source: { ...out.source, activityAsync: true } };
     },
   };
 }

@@ -1,12 +1,18 @@
 /** Seam: graph/model/kb-replay: batching of KB changes, opacity by age, path to graph node ids. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { domainOfEntryId, enrichChanges, groupBatches, type Change, nodeIdsOf, opacityByAge, setsAt } from "../../../src/systems/graph/model/kb-replay.ts";
+import { replayDomains, domainOfEntryId, enrichChanges, groupBatches, type Change, nodeIdsOf, opacityByAge, setsAt } from "../../../src/systems/graph/model/kb-replay.ts";
 
 const NOW = Date.parse("2026-12-20T12:00:00Z");
 const ch = (at: string, entryId: string, extra: object = {}) => ({ at, entryId, action: "create" as const, ...extra });
 
 describe("kb-replay", () => {
+	it("reads every map domain only when the hub reports activityAsync, else wolfpack only", () => {
+		const doms = [{ domain: "wolfpack" }, { domain: "alpha" }, { domain: "beta" }];
+		assert.deepEqual(replayDomains({ source: { activityAsync: true }, domains: doms }), ["wolfpack", "alpha", "beta"]);
+		assert.deepEqual(replayDomains({ source: {}, domains: doms }), ["wolfpack"]);
+		assert.deepEqual(replayDomains(undefined), ["wolfpack"]);
+	});
 	it("groups by runId, gives a change without runId its own batch, drops changes older than 24h, newest first", () => {
 		const b = groupBatches([
 			ch("2026-12-20T10:00:00Z", "a", { runId: "r1", domain: "wolfpack" }),

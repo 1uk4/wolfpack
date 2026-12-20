@@ -66,7 +66,7 @@ export function KbReplayer(): ReactNode {
 	useEffect(() => () => { lastSig.current = null; replayBus.set(null); }, []);
 
 	if (graph.data && domains.length === 0) return <EmptyState title="No knowledge yet" hint="No domains to replay." />;
-	if (q.error) return <ErrorState message="Couldn't load the KB changes" onRetry={() => { void q.refresh(); }} />;
+	if (q.error) return <ErrorState message="Couldn't load the KB changes" detail={q.error.message} onRetry={() => { void q.refresh(); }} />;
 	if (!q.data) return <LoadingState label="Loading KB changes…" />;
 	if (batches.length === 0) return <EmptyState title="No changes in the last 24 hours" hint="Filings show here as the wolves write." />;
 

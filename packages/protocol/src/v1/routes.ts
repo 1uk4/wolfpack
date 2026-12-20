@@ -347,7 +347,7 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("GET", "/v1/kb/settings", { response: KbSettingsViewSchema }),
   r("PATCH", "/v1/kb/settings", { body: KbSettingsPatchSchema, response: KbSettingsViewSchema, note: "Owner only (403 for any other token). 400 when the merged values break an invariant (low < nearMiss < high)." }),
   r("GET", "/v1/kb/curation/plan", { response: KbCurationPlanSchema, note: "Read-only; no model call is made to compute it." }),
-  r("GET", "/v1/kb/activity", { query: PageQuerySchema.extend({ domain: z.string().optional() }), response: KbActivityResponseSchema }),
+  r("GET", "/v1/kb/activity", { query: PageQuerySchema.extend({ domain: z.string().optional(), since: z.string().optional() }), response: KbActivityResponseSchema }),
   r("GET", "/v1/kb/domains", { query: ListQ, response: Items(NameRef), minimal: true }),
 
   // Memory

@@ -29,6 +29,7 @@ let repo: TempRepo | undefined;
 let toolResults: string[] = [];
 /** Open gates hold a child (WAIT) or the conflict worker until the test releases them. */
 let failGets = false;
+const logLines: string[] = [];
 let childGate: Promise<void> | undefined;
 let resolverGate: Promise<void> | undefined;
 let lastName = "";
@@ -167,6 +168,7 @@ async function start() {
     root: wolfRoot,
     env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t" },
     workspace: repo!.dir,
+    log: (l) => logLines.push(l),
     yaml: `worktree:\n  root: ${repo!.root}\n`,
     hooks: {
       extensions: (rt) => [
@@ -408,6 +410,19 @@ describe("merge on ship", () => {
     expect(repo!.git(["show", `${featureWs.branch}:a.txt`])).toBe("one");
     expect(existsSync(rec.workspace.path)).toBe(false);
     expect(regOf(tw!).children[0].workspace).toBeUndefined();
+  });
+
+  it("recover reports why it did not merge a child whose worktree is dirty", async () => {
+    const { w, feature, rec } = await withChild("EDIT a.txt one");
+    await w.stop();
+    writeFileSync(join(rec.workspace.path, "stray.txt"), "dirty");
+    logLines.length = 0;
+    items.get(TASK)!.stage = "shipped";
+    await start();
+    await parentSaid(tw!, feature, "Not merged");
+    expect(existsSync(rec.workspace.path)).toBe(true);
+    expect(regOf(tw!).children[0].mergeTried).toBe(true);
+    await vi.waitFor(() => expect(logLines.join("\n")).toContain("merge refused"), { timeout: 3000 });
   });
 
   it("a child that finishes after its task shipped is merged when it finishes", async () => {

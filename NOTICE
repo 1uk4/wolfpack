@@ -8,8 +8,9 @@ Third-party material
 --------------------
 
 Parts of apps/console/src/shared/ui (button, button-group, collapsible,
-dropdown-menu, popover, separator, tooltip, cn.ts) are shadcn/ui components (https://ui.shadcn.com), Copyright (c) 2023 shadcn, licensed under
-the MIT License, with small Wolfpack edits (tooltip tuning). The licence text
+dropdown-menu, popover, separator, tooltip, cn.ts) are shadcn/ui components
+(https://ui.shadcn.com), Copyright (c) 2023 shadcn, licensed under the MIT
+License, with small Wolfpack edits (tooltip tuning). The licence text
 is in licenses/shadcn-ui.MIT.txt.
 
 The files conversation.tsx, message.tsx, reasoning.tsx and shimmer.tsx in

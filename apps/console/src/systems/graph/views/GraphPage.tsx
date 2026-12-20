@@ -28,8 +28,14 @@ import { bindKbHover } from "./kb-hover-bind";
 import { panelSelection, selectionHref, threadAddress } from "../model/panel-selection";
 import { graphItemOf, openGraphItem } from "../model/open-graph-item";
 import { GraphViewerPanes } from "./GraphViewerPanes";
+import { replayBus } from "../model/replay-bus";
+import { useIsWide } from "../../../shared/ui/use-media";
+import { hostStoreArgs } from "../../thread/model/viewer-host";
+import { useViewer } from "../../thread/model/viewer-store";
+import { graphViewerHost } from "../model/open-graph-item";
 import { branchNodeTarget, workSuffix } from "../model/branch-canvas";
 
+const VIEWER_ARGS = hostStoreArgs(graphViewerHost);
 const FOCUS_RING_MS = 4000;
 const MISSING_NOTICE_MS = 4000;
 /** Window focus and a resync read the map again after this quiet gap. */
@@ -234,6 +240,17 @@ export function GraphPage() {
 	const [userOpen, setUserOpen] = useState<boolean | null>(null);
 	const panelOpen = userOpen ?? false;
 	const [selected, setSelected] = useState<string | null>(null);
+	// The replayer's lit batches ride the canvas's multi-set highlight; leaving the tab clears it (the search highlight returns).
+	useEffect(() => {
+		if (!renderer) return;
+		renderer.setHighlightSets(replayBus.get());
+		const off = replayBus.subscribe((s) => renderer.setHighlightSets(s));
+		return () => { off(); renderer.setHighlightSets(null); };
+	}, [renderer]);
+	// On a phone a viewer pane is a full sheet: opening one lowers the dock so it does not cover the pane.
+	const wide = useIsWide();
+	const viewerOpen = useViewer(...VIEWER_ARGS).open;
+	useEffect(() => { if (!wide && viewerOpen) setUserOpen(false); }, [wide, viewerOpen]);
 	const hashQuery = useHashQuery();
 	const queryRef = useRef(hashQuery);
 	queryRef.current = hashQuery;
@@ -280,7 +297,7 @@ export function GraphPage() {
 	return (
 		<GraphFrame>
 			<div className="flex min-h-0 flex-1">
-			<div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+			<div className="relative flex min-h-0 min-w-0 flex-1 flex-col md:min-w-[max(20rem,30%)]">
 			{data ? (
 				<div className="relative min-h-0 flex-1">
 				<LiveCard shown={card && liveOn ? card : null} onClose={() => { attachment.current?.closeCard(); setCard(null); }} onAction={(c) => { attachment.current?.runAction(c); attachment.current?.closeCard(); setCard(null); }} />

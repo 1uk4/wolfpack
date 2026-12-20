@@ -25,7 +25,7 @@ export function GraphViewerPanes(): ReactNode {
 	const count = v.panes?.length ?? (v.stack.length > 0 ? 1 : 0);
 	if (!v.open || count === 0) return null;
 	return (
-		<div data-testid="graph-viewer" className="flex min-h-0 w-[min(60%,60rem)] shrink-0 max-md:contents">
+		<div data-testid="graph-viewer" className="flex min-h-0 w-[min(60%,60rem)] min-w-0 shrink overflow-x-auto max-md:contents">
 			{/* Below md every pane is a full-screen sheet, so only the active one is drawn; the others stay in the store for desktop. */}
 			{Array.from({ length: count }, (_, i) => i).filter((i) => wide || i === (v.active ?? 0)).map((i) => <ViewerPanel key={i} wolf={WOLF} threadId={ID} readers={readers} pane={i} />)}
 		</div>

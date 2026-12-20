@@ -13,8 +13,9 @@
  *    Titles are read per request, only for the (at most 10 per domain) change items returned, so a title edit shows immediately.
  * The lane is read fresh every time (bounded directory listings, see readIncoming). A missing ledger is the empty index.
  */
-import { resolve } from "node:path";
-import { oneLine, buildActivityIndex, fsEntryResolver, listDomains, pageActivity, readIncoming, readSweepCurrent, readLedger, scanEntryDomains, UNPLACED, type ActivityIndex, type EntryResolver } from "@wolfpack/kb-curate/librarian";
+import { readFile, readdir, stat } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { oneLine, buildActivityIndex, entryTitleFromMarkdown, fsEntryResolver, listDomains, pageActivity, readIncoming, readSweepCurrent, readLedger, readLedgerAsync, scanEntryDomains, UNPLACED, type ActivityIndex, type EntryResolver } from "@wolfpack/kb-curate/librarian";
 import { ledgerFile, type KbRoots } from "@wolfpack/kb-store/shared";
 import { readSections, readSectionIndex } from "@wolfpack/kb-store/store";
 import type { KbActivityResponse } from "@wolfpack/protocol";
@@ -66,6 +67,8 @@ interface KbActivityQuery {
 
 export interface KbActivity {
   read(query: KbActivityQuery): KbActivityResponse;
+  /** Same answer without blocking the event loop: async ledger (incremental) / listing / title reads, one shared in-flight build per ledger signature. */
+  readAsync(query: KbActivityQuery): Promise<KbActivityResponse>;
 }
 
 const DAY = 86_400_000;
@@ -93,9 +96,64 @@ export function createKbActivity(d: { roots: KbRoots; inboxRoot: string; receipt
     return domains.map;
   };
 
-  return {
-    read(q) {
-      const t = now();
+  const titleCache = new Map<string, { mtimeMs: number; title: string | undefined }>();
+  let indexInflight: { sig: string; p: Promise<ActivityIndex> } | undefined;
+  let domainsInflight: Promise<Map<string, string>> | undefined;
+
+  const indexAsync = async (): Promise<ActivityIndex> => {
+    const st = await stat(ledgerFile(d.roots)).catch(() => undefined);
+    const sig = st ? `${st.mtimeMs}:${st.size}` : "none";
+    if (cached?.sig === sig) return cached.index;
+    if (indexInflight?.sig === sig) return indexInflight.p; // duplicate or re-issued request: share the build
+    const p = (async () => {
+      const events = sig === "none" ? [] : await readLedgerAsync(d.roots); // appends only parse the new bytes
+      await new Promise<void>((r) => setImmediate(r)); // yield before the (synchronous, linear) fold
+      const built = buildActivityIndex(events);
+      cached = { sig, index: built };
+      return built;
+    })();
+    indexInflight = { sig, p };
+    void p.then(() => { if (indexInflight?.p === p) indexInflight = undefined; }, () => { if (indexInflight?.p === p) indexInflight = undefined; });
+    return p;
+  };
+
+  const entryDomainsAsync = async (t: number): Promise<Map<string, string>> => {
+    if (domains && t - domains.at < ENTRY_SCAN_TTL_MS && t >= domains.at) return domains.map;
+    domainsInflight ??= (async () => {
+      const map = new Map<string, string>();
+      for (const dom of listDomains(d.roots.kbBase)) {
+        const names = await readdir(join(d.roots.kbBase, "domains", dom, "entries")).catch(() => [] as string[]);
+        for (const f of names) if (f.endsWith(".md")) map.set(f.slice(0, -3), dom);
+        await new Promise<void>((r) => setImmediate(r));
+      }
+      domains = { at: t, map };
+      return map;
+    })().finally(() => { domainsInflight = undefined; });
+    return domainsInflight;
+  };
+
+  /** Titles cached per entry file + mtime; one async stat per asked id, a read only when the file changed. */
+  const loadTitles = async (ids: Iterable<string>, emap: Map<string, string>): Promise<void> => {
+    await Promise.all([...ids].map(async (id) => {
+      const dom = emap.get(id);
+      if (!dom) return;
+      const file = join(d.roots.kbBase, "domains", dom, "entries", `${id}.md`);
+      try {
+        const m = (await stat(file)).mtimeMs;
+        if (titleCache.get(file)?.mtimeMs === m) return;
+        titleCache.set(file, { mtimeMs: m, title: entryTitleFromMarkdown(await readFile(file, "utf8")) });
+      } catch {
+        titleCache.delete(file);
+      }
+    }));
+  };
+  const cachedTitle = (id: string, emap: Map<string, string>): string | undefined => {
+    const dom = emap.get(id);
+    return dom ? titleCache.get(join(d.roots.kbBase, "domains", dom, "entries", `${id}.md`))?.title : undefined;
+  };
+
+  const compose = (q: KbActivityQuery, t: number, idx: ActivityIndex, emap: Map<string, string>, resolver: EntryResolver): KbActivityResponse => {
+    {
       let sinceMs: number | undefined;
       const since = q.since ?? "30d";
       if (since === "all") sinceMs = undefined;
@@ -114,16 +172,15 @@ export function createKbActivity(d: { roots: KbRoots; inboxRoot: string; receipt
       const domain = q.domain ? q.domain : undefined;
       if (domain !== undefined && domain !== UNPLACED && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(domain)) throw new HubError("invalid_request", "malformed domain");
 
-      const idx = index();
-      const page = pageActivity(idx, { sinceMs, ...(q.before != null ? { before: q.before } : {}), limit, ...(domain ? { domain } : {}) }, withSections(fsEntryResolver(d.roots.kbBase, entryDomains(t)), d.roots));
-      const emap = entryDomains(t);
-      const knownDomains = new Set([...listDomains(d.roots.kbBase), ...emap.values()]);
+      const page = pageActivity(idx, { sinceMs, ...(q.before != null ? { before: q.before } : {}), limit, ...(domain ? { domain } : {}) }, withSections(resolver, d.roots));
+      const dirDomains = listDomains(d.roots.kbBase); // once per request
+      const knownDomains = new Set([...dirDomains, ...emap.values()]);
       const { waitingByDomain, bad, ...lane_ } = readIncoming(d.inboxRoot, t, knownDomains);
       const incoming = { ...lane_, bad: bad.map((b) => ({ ...b, reason: safeError(b.reason) })) };
       const entryCount = new Map<string, number>();
       for (const dom of emap.values()) entryCount.set(dom, (entryCount.get(dom) ?? 0) + 1);
       const act = new Map(page.domains.map((x) => [x.domain, x]));
-      const names = new Set([...listDomains(d.roots.kbBase), ...entryCount.keys()]);
+      const names = new Set([...dirDomains, ...entryCount.keys()]);
       const domainSummaries = [...names].sort().map((name) => {
         const a = act.get(name);
         return { domain: name, entries: entryCount.get(name) ?? 0, waiting: waitingByDomain.get(name) ?? 0, ...(a?.lastChangeAt ? { lastChangeAt: a.lastChangeAt } : {}), contributors: a?.contributors ?? [], decided: a?.decided ?? 0, recent: a?.recent ?? [] };
@@ -148,6 +205,24 @@ export function createKbActivity(d: { roots: KbRoots; inboxRoot: string; receipt
         changes: page.changes,
         ...(on && st ? { sweep: { running: st.running, ...(st.stuckSince ? { stuckSince: st.stuckSince } : {}), ...(st.running && current ? { current } : {}), ...(st.last ? { last: { ...st.last, ...(st.last.error ? { error: safeError(st.last.error) } : {}) } } : {}) } } : {}),
       } as KbActivityResponse;
+    }
+  };
+
+  return {
+    read(q) {
+      const t = now();
+      const emap = entryDomains(t);
+      return compose(q, t, index(), emap, fsEntryResolver(d.roots.kbBase, emap));
+    },
+    async readAsync(q) {
+      const t = now();
+      const [idx, emap] = await Promise.all([indexAsync(), entryDomainsAsync(t)]);
+      const asked = new Set<string>();
+      const known = new Set([...listDomains(d.roots.kbBase), ...emap.values()]);
+      const resolver = (): EntryResolver => ({ domain: (id) => emap.get(id), title: (id) => { asked.add(id); return cachedTitle(id, emap); }, known: () => known });
+      compose(q, t, idx, emap, resolver()); // pass 1: validates the query and collects the ids whose titles are shown
+      await loadTitles(asked, emap);
+      return compose(q, t, idx, emap, resolver());
     },
   };
 }

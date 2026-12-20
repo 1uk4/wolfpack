@@ -1,4 +1,7 @@
-/** mulberry32 seeded by a string: deterministic, so a layout is the same on every load. Copied from src/core/thread/question-core.ts. */
+/**
+ * Deterministic random numbers from a string, so a layout is the same on every load.
+ * The seed is hashed with 32-bit FNV-1a; the generator is the public-domain mulberry32 reference.
+ */
 export function seededRandom(seed: string): () => number {
 	let h = 2166136261;
 	for (let i = 0; i < seed.length; i++) {

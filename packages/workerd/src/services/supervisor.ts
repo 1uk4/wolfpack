@@ -1,4 +1,4 @@
-import { resolveEntry, type EntryResolveDeps } from "../adapters/entry-resolve.js";
+import { resolveEntry, type EntryResolveDeps } from "@wolfpack/engine";
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { appendFileSync, mkdirSync, existsSync, rmSync } from "node:fs";
 import { hostname } from "node:os";

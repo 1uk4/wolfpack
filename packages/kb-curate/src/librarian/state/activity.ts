@@ -22,7 +22,7 @@ export const ACTIVITY_OUTCOMES: ActivityOutcome[] = ["create", "merge", "unchang
 export const UNPLACED = "(unplaced)";
 const CHANGES_PER_DOMAIN = 10;
 const INCOMING_ITEMS_PER_WOLF = 20;
-export const REASON_MAX = 240;
+const REASON_MAX = 240;
 
 type Decision = Extract<KbEvent, { t: "decision" }>;
 
@@ -433,7 +433,7 @@ export const BAD_MAX = 50;
 const BAD_REASON_MAX = 300;
 const HEAD_BYTES = 4096;
 /** The hub's domain-name shape: a hint or directory that fails it is never a domain. */
-export const DOMAIN_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+const DOMAIN_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
 /** The item the sweep is working on right now (`<denLocal>/sweep-current.json`), read as a regular non-symlink file; absent on any problem. */
 export interface SweepCurrent { from: string; denTopicId: string; startedAt: number; route?: string }

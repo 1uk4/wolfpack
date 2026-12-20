@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { WorkClient } from "./work-client.js";
 
 /** Agents whose sessions observe. `scout` observes its final message only (see {@link FINAL_ONLY_AGENTS}). */
-export const OBSERVING_AGENTS = new Set(["worker", "planner", "investigator", "reviewer", "scout"]);
+const OBSERVING_AGENTS = new Set(["worker", "planner", "investigator", "reviewer", "scout"]);
 export const FINAL_ONLY_AGENTS = new Set(["scout"]);
 
 /** Observe about every this many responses, or once this many new tokens (~4 chars each) have built up. */
@@ -20,7 +20,7 @@ export interface SubagentTag {
 }
 
 /** Whether `agent` runs the observer for `taskId` (an eligible agent type and a task). */
-export function subagentEligible(agent: string | undefined, taskId: string | undefined): boolean {
+function subagentEligible(agent: string | undefined, taskId: string | undefined): boolean {
   return !!agent && !!taskId && OBSERVING_AGENTS.has(agent);
 }
 
@@ -28,7 +28,7 @@ export function subagentEligible(agent: string | undefined, taskId: string | und
  * The tag getter for subagent observations: the task this pi subagent works on (PI_SUBAGENT_TASK), or null when the agent
  * type does not observe or has no task. Not the binding: getBoundWork stays null for a subagent.
  */
-export function subagentTask(env: NodeJS.ProcessEnv = process.env): string | null {
+function subagentTask(env: NodeJS.ProcessEnv = process.env): string | null {
   return subagentEligible(env.PI_SUBAGENT_AGENT, env.PI_SUBAGENT_TASK) ? env.PI_SUBAGENT_TASK! : null;
 }
 

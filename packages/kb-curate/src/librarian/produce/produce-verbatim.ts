@@ -16,7 +16,7 @@ import type { ProduceEntryInput, ProduceEntryResult } from "./produce-types.js";
 
 
 /** The entry's text split the way produce hashes it: title, summary, detail. */
-export function verbatimParts(c: Pick<ParsedContribution, "body" | "summary" | "denTopicId">): { title: string; summary: string; detail: string } {
+function verbatimParts(c: Pick<ParsedContribution, "body" | "summary" | "denTopicId">): { title: string; summary: string; detail: string } {
   const body = (c.body ?? "").trim();
   const h1 = /^#[ \t]+(.+?)[ \t]*(?:\n+|$)/.exec(body);
   const title = (h1?.[1] ?? c.denTopicId.replace(/[-_]+/g, " ")).trim().slice(0, 140).padEnd(3, " ");

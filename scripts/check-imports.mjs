@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Down-only import check: a package may import only packages in a lower layer (docs: packages/agents/standards/code-layout.md).
-//   node scripts/check-imports.mjs [repo-path] [--strict]    warn mode exits 0; --strict exits 1 on any violation
+//   node scripts/check-imports.mjs [repo-path]    exits 1 on any upward import
 // Package level only; folder layers are added here when a package gets the layered folders.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -73,12 +73,11 @@ const files = (n) => `${n} file${n === 1 ? "" : "s"}`;
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
-  const strict = args.includes("--strict");
   const root = args.find((a) => !a.startsWith("--")) ?? ".";
   const { violations: v, testOnly } = scanImports(root);
   const pairs = byPair(v);
   for (const [k, n] of pairs) console.log(`upward import ${k} (${files(n)})`);
   for (const [k, n] of byPair(testOnly)) console.log(`test-only ${k} (${files(n)}, devDependency; allowed)`);
-  console.log(`${v.length} upward import(s) in ${pairs.size} package pair(s)${strict ? "" : " (warn mode)"}`);
-  process.exit(strict && v.length ? 1 : 0);
+  console.log(`${v.length} upward import(s) in ${pairs.size} package pair(s)`);
+  process.exit(v.length ? 1 : 0);
 }

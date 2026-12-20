@@ -4,13 +4,10 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Pi extension for wolfpack memory system \u2014 observer, consolidator, den management",
+  "description": "Pi extension for wolfpack memory system — observer, consolidator, den management",
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.39.0",
-    "zod": "^4.6.7",
     "@wolfpack/client": "*",
     "@wolfpack/engine": "*",
-    "@wolfpack/agents": "*",
     "@wolfpack/memory": "*",
     "@wolfpack/kb-core": "*",
     "@wolfpack/kb-curate": "*",
@@ -18,7 +15,9 @@
     "@wolfpack/kb-store": "*"
   },
   "wolfpack": {
-    "assets": ["../../packages/agents/prompts"]
+    "assets": [
+      "../../packages/agents/prompts"
+    ]
   },
   "pi-durable": {
     "extensions": [

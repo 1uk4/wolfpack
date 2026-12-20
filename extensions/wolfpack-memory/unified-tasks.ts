@@ -283,7 +283,7 @@ function failed(err: unknown, prefix = "Failed"): ToolResult {
 }
 
 /** The hub (WOLFPACK_HUB_URL / WOLFPACK_HUB_TOKEN, as the console and crawl release read them), or null when none is configured. */
-export const NO_HUB = "No hub configured (set WOLFPACK_HUB_URL and WOLFPACK_HUB_TOKEN, or WORK_ENDPOINT (the hub base URL) with WORK_TOKEN): this needs a hub.";
+const NO_HUB = "No hub configured (set WOLFPACK_HUB_URL and WOLFPACK_HUB_TOKEN, or WORK_ENDPOINT (the hub base URL) with WORK_TOKEN): this needs a hub.";
 
 /** A hub claim/release failure as the wolf sees it: 409 names the holder, others pass the hub's message; credentials never shown. */
 export function hubErrorText(err: unknown, id: string, hubUrl: string, apiKey?: string): string {

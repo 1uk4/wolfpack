@@ -24,7 +24,7 @@ import { appendState, writeStateAtomic, readState } from "../state/curator-state
 import type { KbRoots } from "@wolfpack/kb-store/shared";
 
 import { type WorkLink, linkNote } from "@wolfpack/work";
-export { workIdOfTopic, parseKbNotes, linkNote, type WorkLink } from "@wolfpack/work";
+export { workIdOfTopic, parseKbNotes,  type WorkLink } from "@wolfpack/work";
 
 const queueFile = (roots: KbRoots) => join(roots.denLocal, "work-links.jsonl");
 

@@ -33,7 +33,7 @@ export * from "./sandbox/index.js";
 
 // Prompts — central registry of all system prompts
 export * from "./prompts/prompts.js";
-export * from "./prompts/work-log.js";
+export * from "@wolfpack/work/dist/work-log.js";
 
 // Config — the editable control surface (vocabularies + numeric knobs)
 export * from "./config/index.js";
@@ -52,7 +52,7 @@ export { UsageTracker, type UsageSummary } from "./models/usage.js";
 
 // Pipeline — parse, search, commit, index
 export * from "./models/pipeline/index.js";
-export * from "./prompts/work-tidy.js";
+export * from "@wolfpack/work/dist/work-tidy.js";
 export * from "./models/focus-verdict.js";
 
 // Command guards (read-only, worker git lockdown, test rules)

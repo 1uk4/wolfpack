@@ -331,7 +331,7 @@ export interface PreviewContribution {
  * lines (the lines carry the observation ids; the observation archive holds the observations). Every entry of a
  * graduation gets the whole Record's lines: the model does not say which line fed which entry. Initiatives have no Record.
  */
-export function sourceOf(item: WorkItem, all: WorkItem[], rawBody: string, picked?: string[]): PreviewContribution["source"] {
+function sourceOf(item: WorkItem, all: WorkItem[], rawBody: string, picked?: string[]): PreviewContribution["source"] {
   if (isContainerRole(item)) return undefined;
   const tasks = all.filter((t) => t.partOf === item.id && !isDeliverable(t)).map((t) => t.id as string);
   const lines = recordLinesOf(rawBody);

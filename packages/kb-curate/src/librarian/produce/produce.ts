@@ -4,7 +4,7 @@
  * call stays bounded and cheap (don't re-generate unchanged prose).
  */
 import type { ProduceEntryInput, ProduceEntryResult, ProduceOverflow } from "./produce-types.js";
-export type { ProduceEntryInput, ProduceEntryResult, ProduceOverflow } from "./produce-types.js";
+export type { ProduceEntryInput, ProduceEntryResult,  } from "./produce-types.js";
 import { dropSourceProps, hideSourceProperties } from "./source-props.js";
 import type { Engine } from "@wolfpack/engine";
 import { KB_NO_NOISE, parseFrontmatter, PRODUCE_SYSTEM } from "@wolfpack/engine";
@@ -74,7 +74,7 @@ export function deriveOriginDate(
  * When the entry's facts were last known true: its `factsAsOf:` field; for entries without it, the newest date in its
  * History lines, else `updated:`. (`updated:` alone is "last touched": History-only merges advance it.)
  */
-export function factsAsOfOf(markdown: string): string | undefined {
+function factsAsOfOf(markdown: string): string | undefined {
   const f = parseFrontmatter(markdown).fields;
   const own = ISO.exec(String(f.factsAsOf ?? ""))?.[0];
   if (own) return own;
@@ -375,4 +375,4 @@ export async function produceEntry(
 
 
 // verbatim produce (no LLM) lives in produce-verbatim.ts
-export { produceVerbatim, verbatimParts } from "./produce-verbatim.js";
+export { produceVerbatim,  } from "./produce-verbatim.js";

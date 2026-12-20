@@ -4,7 +4,7 @@
  * observations. No den write and no claims: promoteSessionTopics later moves session topics to the den and emits distilled
  * contributions to the KB inbox.
  */
-export { readPool, getPoolStats, overflowAbove, type PoolObservation } from "./pool.js";
+export { readPool, getPoolStats,  type PoolObservation } from "./pool.js";
 export { drainWorkObservations, type DrainWorkConfig } from "./work-step.js";
 export { durableSessionTopics, DURABLE_SESSION_ID, type SessionTopicsLocation } from "./session-fold.js";
 import { join } from "node:path";

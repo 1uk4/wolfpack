@@ -1,0 +1,56 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  // Blocking in CI (pnpm check:knip). Every ignore names its reason.
+  "ignoreIssues": {
+    // built d.ts of hubd (present after a build) mentions zod through a re-exported schema type
+    "packages/hubd/dist/**": ["unlisted"],
+    // console: ~580 exports used only inside their own file; unexporting is a separate sweep
+    "apps/console/**": ["exports", "types", "duplicates", "files", "dependencies", "devDependencies", "unlisted"],
+    // desktop .cjs module.exports lists; knip --fix mangles them
+    "apps/desktop/**": ["exports"],
+    // deliberate duplicate-export aliases
+
+    "packages/kb-core/src/knowledgeLint.ts": ["duplicates"],
+    "packages/kb-core/src/work.ts": ["duplicates"],
+    "packages/memory/src/den/den.ts": ["duplicates"],
+    "packages/kb-store/src/store/retired-entries.ts": ["duplicates"]
+  },
+  // kb-ext-entry.ts is bundled from the repo root by the tracer Dockerfile, so its relative imports only resolve there
+  "ignoreUnresolved": ["\\./extensions/wolfpack-memory/.*"],
+  "workspaces": {
+    ".": {
+      "entry": ["scripts/*.mjs", "scripts/*.test.ts", "infra/**/*.{mjs,ts}", "deploy/**/*.mjs"],
+      // devDeps used by root tooling/scripts knip cannot see
+      "ignoreDependencies": ["@resvg/resvg-js", "@wolfpack/kb-read", "@wolfpack/kb-core", "@wolfpack/kb-curate", "@wolfpack/kb-store", "@wolfpack/memory", "tldts", "turbo", "typebox"],
+      "ignoreBinaries": ["iconutil"]
+    },
+    "apps/console": {
+      "entry": ["scripts/*.{mjs,ts}", "static-shell/*.mjs", "tests/**/*.{ts,tsx}"]
+    },
+    "apps/desktop": {
+      "ignoreDependencies": ["electron-builder", "concurrently", "app-builder-lib"],
+      "entry": ["electron/setup/setup.js", "scripts/*.mjs"]
+    },
+    "extensions/wolfpack-telegram": {
+      "entry": ["index.ts", "unified.ts"]
+    },
+    "extensions/*": {
+      "entry": ["**/*.integration.test.ts"],
+      "ignoreDependencies": ["@earendil-works/pi-durable"]
+    },
+    // tsconfig project reference; entry resolved by path at runtime
+    "packages/wolfd": { "ignoreDependencies": ["@wolfpack/hubd"] },
+    // resolved at runtime through createRequire
+    "packages/prompts": { "ignoreDependencies": ["@earendil-works/pi-durable"] },
+    // system binary
+    "packages/hubd": { "ignoreBinaries": ["systemd-notify"] },
+    // entries spawned by path in tests; journalctl is a system binary
+    "packages/workerd": {
+      "entry": ["src/adapters/fake-work-server-entry.mjs", "src/testing/fake-wolf.mjs"],
+      "ignoreBinaries": ["journalctl"]
+    },
+    // vite-node: run by scripts/CLI, not imported
+    "packages/kb-store": { "ignoreDependencies": ["vite-node"] },
+    "packages/kb-curate": { "entry": ["scripts/kb-health.mjs"], "ignoreDependencies": ["vite-node"] }
+  }
+}

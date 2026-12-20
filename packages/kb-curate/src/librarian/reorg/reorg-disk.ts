@@ -20,7 +20,7 @@ export function primeListed(roots: KbRoots): void { listedFallback = new Map(rea
 export function resetRunState(): void { listedFallback = new Map(); movedNow = new Map(); }
 export const secOf = (id: string, fields: Record<string, unknown>): string => movedNow.get(id) || listedFallback.get(id) || String(fields.section ?? "");
 /** Write this run's moves to _sections.json (for callers outside a persistDomains run) and forget them. */
-export function flushEntryMoves(roots: KbRoots): void {
+function flushEntryMoves(roots: KbRoots): void {
   recordEntryMoves(roots, [...movedNow].map(([id, to]) => ({ id, to })));
   movedNow = new Map();
 }

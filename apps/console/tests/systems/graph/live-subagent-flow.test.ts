@@ -7,7 +7,7 @@ const FEATURE = "alpha/feature-work-wolfpack-8LYFQ2L";
 const nodes: Record<string, { x: number; y: number }> = { "work:AAAAAAA": { x: 800, y: 0 }, "work:BBBBBBB": { x: 0, y: 800 }, "work:8LYFQ2L": { x: 800, y: 0 }, "ent:kb-wolfpack-sWy65Sg": { x: -800, y: 0 } };
 const host: OverlayHost = { nodePos: (id) => nodes[id] ?? null, hasNode: (id) => id in nodes, nodeColor: () => undefined, center: () => ({ x: 0, y: 0 }), colors: { node: "#888", edge: "#444", label: "#fff", hoverText: "#fff" }, fontFamily: "sans-serif" } as OverlayHost;
 
-/** As wolfd's activity tap emits them (packages/harness activity-tap.ts), through the console's own parser. */
+/** As wolfd's activity tap emits them (packages/wolfd activity-tap.ts), through the console's own parser. */
 const wire = (verb: string, over: Record<string, unknown>) => {
 	const r = parseActivityEvent({ v: 1, id: `e-${verb}-${Math.random()}`, pack: "p", ts: Date.now(), ttlMs: 60_000, verb, ...over });
 	assert.equal(r.ok, true, `${verb} parses`);

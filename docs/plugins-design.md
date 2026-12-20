@@ -24,13 +24,13 @@ Nothing here is built yet. Section 13 lists the tasks to create once this is app
 
 | Piece | Where | Behaviour |
 |---|---|---|
-| Provider plug-ins | `packages/harness/src/plugins.ts` | Folder `<pluginsDir>/<id>/`. Manifest is the `wolfpack` field of `package.json`: `apiVersion`, `entry`, `requiredEnv`, `optionalEnv`, `providers`, `engineProviders`. Loads only if listed in wolf.yaml `plugins:`. `PLUGIN_API_VERSION = 1`. Any failure of an enabled plug-in throws. |
+| Provider plug-ins | `packages/wolfd/src/plugins.ts` | Folder `<pluginsDir>/<id>/`. Manifest is the `wolfpack` field of `package.json`: `apiVersion`, `entry`, `requiredEnv`, `optionalEnv`, `providers`, `engineProviders`. Loads only if listed in wolf.yaml `plugins:`. `PLUGIN_API_VERSION = 1`. Any failure of an enabled plug-in throws. |
 | Plug-in dir | `pluginsDir()` | `$WOLFPACK_PLUGINS_DIR` or `<packStateDir>/plugins`. This is already per machine. |
 | Confinement | `loadOne` | The real folder and real entry must stay inside the plug-ins dir. Symlinks out are refused. |
 | Extension API | `packages/engine/src/extension/index.ts` (`@wolfpack/engine/extension`) | `defineExtension`, `defineTool`, `section`, `Hooks`, `Section`, `ExtensionContext`, `ExtensionLifecycle`. It also carries Telegram types (`TelegramSharedState`, `TelegramButton` and others), `SweepManager`, and `ModelTable` from `@wolfpack/engine`. |
-| Extension loader | `packages/harness/src/loader.ts` | Loads `<wolfDen>/extensions/<name>/index.js`, with aliases `memory` → `wolfpack-memory` and others. A load error goes to `failed[]`. `wolfd/run.ts:loadConfiguredExtensions` throws on a broken one and only warns on a missing one. |
-| Built-in wiring | `packages/harness/src/wolfd/run.ts` | Ask (`extensions/ask.ts`, `createAskExtension`) and subagents (`wolfd/subagent-tools.ts`, `createSubagentExtension`) are always installed, not config-gated. Memory comes through the extension loader (wolf.yaml `extensions: [memory]`). |
-| Enable lists | `packages/harness/src/config.ts` | `extensions?: string[]` and `plugins?: string[]`, validated as string lists. |
+| Extension loader | `packages/wolfd/src/loader.ts` | Loads `<wolfDen>/extensions/<name>/index.js`, with aliases `memory` → `wolfpack-memory` and others. A load error goes to `failed[]`. `wolfd/run.ts:loadConfiguredExtensions` throws on a broken one and only warns on a missing one. |
+| Built-in wiring | `packages/wolfd/src/wolfd/run.ts` | Ask (`extensions/ask.ts`, `createAskExtension`) and subagents (`wolfd/subagent-tools.ts`, `createSubagentExtension`) are always installed, not config-gated. Memory comes through the extension loader (wolf.yaml `extensions: [memory]`). |
+| Enable lists | `packages/wolfd/src/config.ts` | `extensions?: string[]` and `plugins?: string[]`, validated as string lists. |
 | Console | `apps/console/components/pack/*` (Pack panel) and `components/viewer/registry.tsx` | The Pack panel hosts settings sections. The viewer has a kind-to-renderer registry used by `show_view`. |
 
 Two loaders and two enable lists exist today (`extensions:` and `plugins:`). This design merges them behind one manifest and one enable list (sections 5 and 7).
@@ -84,7 +84,7 @@ Rules:
 
 - New package `packages/plugin-sdk`, MIT licence, with its own `LICENSE` file.
 - Curated from `packages/engine/src/extension/index.ts` (`@wolfpack/engine/extension`): types and a few identity helpers (`definePlugin`, `defineTool`, `section`). No runtime logic. No imports from `@wolfpack/*` or `@earendil-works/*`.
-- The harness has an adapter layer, `packages/harness/src/plugin-host/`, that converts SDK types to the internal `Extension` and `PluginModule` shapes. The existing `adaptToDurable` (`adapters/durable.ts`) is reused after that step. The SDK never changes when internals do. The adapter does.
+- The harness has an adapter layer, `packages/wolfd/src/plugin-host/`, that converts SDK types to the internal `Extension` and `PluginModule` shapes. The existing `adaptToDurable` (`adapters/durable.ts`) is reused after that step. The SDK never changes when internals do. The adapter does.
 
 ### 4.1 Entry point
 
@@ -164,7 +164,7 @@ See section 8.3.
 
 ### 5.1 One loader
 
-A new `packages/harness/src/plugin-host/load.ts` replaces `loadPlugins`, which today is called only at `wolfd/run.ts` (startConfigured); the standalone `createWolfHarness` entry point was deleted in #180. That call site uses the new loader. Order:
+A new `packages/wolfd/src/plugin-host/load.ts` replaces `loadPlugins`, which today is called only at `wolfd/run.ts` (startConfigured); the standalone `createWolfHarness` entry point was deleted in #180. That call site uses the new loader. Order:
 
 1. **Resolve.** Read the enabled list from wolf.yaml (section 7). Bundled first-party plugins resolve from the install itself, not the plugins dir. Everything else resolves from `pluginsDir()/<id>/`.
 2. **Validate.** Parse the manifest. Check `id`, the SDK range, `provides`, and the env variables the manifest says are required. Failure reports the plugin id and the fix.
@@ -271,7 +271,7 @@ Transport: a new wolfd route (beside the existing routes in `wolfd/server.ts`) r
 ### 9.1 Semver range instead of `apiVersion`
 
 - The integer `PLUGIN_API_VERSION` and the manifest and module `apiVersion` fields are replaced by the plugin's `peerDependencies["@wolfpack/plugin-sdk"]` range, checked at load against the SDK version the host ships (`semver.satisfies`). A mismatch is a load error naming both versions.
-- Existing provider plugins (`apiVersion: 1`, `createProvider`, `createEngineAdapter`, `models` at the top of the module) are accepted unchanged through the deprecation window, via a small shim in `plugin-host/legacy.ts` that wraps them as a `PluginDefinition`. The loader logs one deprecation warning per load. Migration for authors: add the peer dependency, wrap the default export with `definePlugin({ providers: { <name>: { create, models } } })`, and move `requiredEnv` and `optionalEnv` into `permissions.env`. The shim is removed after the window (9.3). `packages/harness/src/providers/README.md` is rewritten for the new shape.
+- Existing provider plugins (`apiVersion: 1`, `createProvider`, `createEngineAdapter`, `models` at the top of the module) are accepted unchanged through the deprecation window, via a small shim in `plugin-host/legacy.ts` that wraps them as a `PluginDefinition`. The loader logs one deprecation warning per load. Migration for authors: add the peer dependency, wrap the default export with `definePlugin({ providers: { <name>: { create, models } } })`, and move `requiredEnv` and `optionalEnv` into `permissions.env`. The shim is removed after the window (9.3). `packages/wolfd/src/providers/README.md` is rewritten for the new shape.
 
 ### 9.2 Policy
 
@@ -330,7 +330,7 @@ Decided by the owner (2026-11-28): (2) JSON Schema for tool parameters; (3) priv
 1. **No enforcement.** Declared permissions can be false. The consent screen says so. A malicious plugin owns the wolf's machine. Mitigation in v1 is social: install from known sources, a clear warning, no auto-update of third-party plugins.
 2. **`Tool.parameters` is a TypeBox type** (`@earendil-works/pi-ai`) in `extension-api.ts`. The SDK cannot import it. Options: the SDK declares a minimal JSON-Schema type and the adapter converts, or the SDK takes `@earendil-works/pi-ai` as a peer. Needs the owner's call before step 0. Recommendation: JSON Schema, with a `Type` helper only as a convenience re-export later.
 3. **Memory needs host internals** (`SweepManager`, `ModelTable`, KB roots, engine-ready hooks). Either the SDK grows a narrow `host` service block, or first-party plugins are allowed a non-public `@wolfpack/plugin-sdk/internal` entry that third parties cannot rely on. Contract tests then cannot cover memory fully. Recommendation: decide at step 4, keep memory last.
-4. **"Task tools must still work with memory off."** Not verified. The task tools live outside `packages/harness/src/extensions/`, and it is not confirmed that they have no dependency on the memory extension (the `bind.ts` and `task-notice.ts` modules in `wolfd/` suggest some coupling to conversation state). Check in step 4.
+4. **"Task tools must still work with memory off."** Not verified. The task tools live outside `packages/wolfd/src/extensions/`, and it is not confirmed that they have no dependency on the memory extension (the `bind.ts` and `task-notice.ts` modules in `wolfd/` suggest some coupling to conversation state). Check in step 4.
 5. **Local dev link.** Copy-only install conflicts with the author workflow. A `plugin add --link` mode needs a documented relaxation of the confinement check.
 6. **Plugin-defined panel actions** run plugin code on a console click. They are authorised through the wolf's existing auth. Decide whether actions need confirmation for destructive operations.
 7. **Failure policy.** Keeping "throw on failure" for first-party plugins means one bad bundled plugin blocks boot. The recovery is `plugin disable`. Confirm that is acceptable for the phone-only user.

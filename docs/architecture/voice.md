@@ -1,6 +1,6 @@
 # Voice transcription
 
-The harness Telegram bridge (`packages/harness/src/telegram`) turns voice notes, audio files and video notes into text messages. Transcription runs in-process on the wolf's own machine (`packages/harness/src/transcribe`); there is no hub route and no separate server.
+The harness Telegram bridge (`packages/wolfd/src/telegram`) turns voice notes, audio files and video notes into text messages. Transcription runs in-process on the wolf's own machine (`packages/wolfd/src/transcribe`); there is no hub route and no separate server.
 
 ## How the transcriber is chosen
 

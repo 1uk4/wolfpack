@@ -29,7 +29,7 @@ Package exports (`package.json`): `.` (`dist/index.js`), `./mock` (`dist/mock.js
 
 `src/routes/ops.ts` is the registry: one `op(method, path)` entry per route in `V1_ROUTES`. `client.ts` builds the client from it, and the `V1Api` type is derived from it. A coverage test walks the registry against `V1_ROUTES`, so a route without a method fails. An SSE route (`threads.stream`, `events.stream`) is an `AsyncGenerator`. Request and response types come from `@wolfpack/protocol` schemas; routes whose protocol schema is an unexported `shape: "minimal"` object use placeholder types in `src/v1/wire.ts`, and `contract.test.ts` checks a sample of each against the route schema.
 
-**Test rigs.** Rigs use `createV1Client`; the harness rig wraps it in `wolfApi` (`packages/harness/src/wolfd/testing/v1-helpers.ts`, test-only).
+**Test rigs.** Rigs use `createV1Client`; the harness rig wraps it in `wolfApi` (`packages/wolfd/src/wolfd/testing/v1-helpers.ts`, test-only).
 
 **Mock and conformance.** `createMockV1Client()` has the type `V1Api` and copies the real client's behaviour: local validation, `unavailable` (decided by the same transition table), typed errors from the same `errorFromBody`, Idempotency-Key replay on POST, If-Match checks, event resume. One suite, `src/v1/conformance.suite.ts`, runs against the real client over a fake hub (`conformance.hub.ts`) and against the mock (`conformance.test.ts`). Add a behaviour there, not to one side.
 

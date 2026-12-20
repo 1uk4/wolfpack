@@ -36,9 +36,9 @@ Packages have no linter yet (`lint` is a no-op echo). The console lints with esl
 The console defaults to the mock. Set `WOLFPACK_API_URL` to point its client at a wolf's `/v1` (a `@wolfpack/client` v1 client):
 
 ```sh
-# 1. a wolf (needs `pnpm --filter @wolfpack/harness build`, ANTHROPIC_API_KEY for an api table, and WOLFPACK_MODELS_FILE)
+# 1. a wolf (needs `pnpm --filter @wolfpack/wolfd build`, ANTHROPIC_API_KEY for an api table, and WOLFPACK_MODELS_FILE)
 set -a; . ~/.wolfpack/.env; set +a
-WOLFPACK_MODELS_FILE=/path/to/models.json node packages/harness/dist/bin/wolfd.js --config /path/to/wolf.yaml --port 3141
+WOLFPACK_MODELS_FILE=/path/to/models.json node packages/wolfd/dist/bin/wolfd.js --config /path/to/wolf.yaml --port 3141
 # 2. the console against it
 WOLFPACK_API_URL=http://127.0.0.1:3141 pnpm dev
 ```
@@ -50,7 +50,7 @@ Set `WOLFPACK_HUB_URL` (and `WOLFPACK_HUB_TOKEN`, a console token from `wolfpack
 **Subscription variant (no API key).** A models file with `"transport": "subscription"` (tiers `provider: "claude-agent-sdk"`, `piModel: "claude-stateless/<model>"`) makes wolfd build the claude-stateless provider (`pi-claude-bridge-stateless`, a git dep on the howler fork) and bill turns to your Claude subscription through your local Claude Code login. No `ANTHROPIC_API_KEY` is needed or used (the provider strips it from the `claude` child; there is no fallback onto the key). Skip the `.env` step:
 
 ```sh
-WOLFPACK_MODELS_FILE=/path/to/models.subscription.json node packages/harness/dist/bin/wolfd.js --config /path/to/wolf.yaml --port 3141
+WOLFPACK_MODELS_FILE=/path/to/models.subscription.json node packages/wolfd/dist/bin/wolfd.js --config /path/to/wolf.yaml --port 3141
 ```
 
 Live proof (this Mac only, never in CI): `pnpm run test:live` runs one chat turn against a real subscription wolf with the key removed from its env. To go back to the API key, point `WOLFPACK_MODELS_FILE` at an `api` table.

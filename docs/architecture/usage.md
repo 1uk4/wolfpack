@@ -26,7 +26,7 @@ Engine step rows get their `step` from `ENGINE_STEP_TO_STEP` in `packages/engine
 
 ## Stamping
 
-Chat rows are read from session stores after the turn, so they cannot be stamped when written. The harness records a snapshot `{session, machine, workspace, item, at}` at each turn end (`packages/harness/src/wolfd/activity/usage-stamp.ts`, registry in `packages/usage/src/stamp.ts`). The registry file is `<den>/factory/usage-stamps.json`, so a wolfd restart before the ingest loses none. It keeps the last 20 snapshots per session across at most 500 sessions (the session whose newest snapshot is oldest goes first); subagent pins are capped too, and a re-pin moves to the end.
+Chat rows are read from session stores after the turn, so they cannot be stamped when written. The harness records a snapshot `{session, machine, workspace, item, at}` at each turn end (`packages/wolfd/src/wolfd/activity/usage-stamp.ts`, registry in `packages/usage/src/stamp.ts`). The registry file is `<den>/factory/usage-stamps.json`, so a wolfd restart before the ingest loses none. It keeps the last 20 snapshots per session across at most 500 sessions (the session whose newest snapshot is oldest goes first); subagent pins are capped too, and a re-pin moves to the end.
 
 The ingest applies a snapshot to each new row: the first snapshot of that session at or after the row's `ts`, else the latest one if the row is at most 60 s after it; a later row stays unstamped. A rebind between the boundary and the ingest cannot change a row. Fields a row already has are kept. Rows already in the ledger are never rewritten. A session with no snapshot passes through unstamped.
 
@@ -48,7 +48,7 @@ Finding (verify 10, section 11): the console's price table has 1599 entries that
 
 The ledger is append-only month files, `<dir>/<YYYY-MM>.jsonl`. `defaultLedgerDir()` is `WOLFPACK_USAGE_DIR`, else `~/.wolfpack/usage`; wolfd, workerd and the CLI share it. `ingestUsage` appends only ids the ledger lacks, under a lock.
 
-wolfd (`packages/harness/src/wolfd/ports/usage.ts` (the ingester port)) is the only process that ingests:
+wolfd (`packages/wolfd/src/wolfd/ports/usage.ts` (the ingester port)) is the only process that ingests:
 
 - Per finished turn, debounced (5 s default), it ingests its own den only, applying the stamp.
 - At start and then at most hourly, on a turn, it also runs the legacy readers (pi sessions, mirrored stores), filtered to its own wolf. This is the backfill. A mirrored host is a directory under the wolves root holding `<wolf>/den`; `local`, dot, `_`-prefixed and `*.archived*` directories are skipped.

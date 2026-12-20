@@ -22,7 +22,7 @@ Built in `packages/protocol/src/` (decisions 0050 to 0054). Schemas only; nothin
 
 ## As built: messages-waiting emitter (task 3)
 
-Built (`work-wolfpack-HAOxSq6`; `packages/harness/src/wolfd/{thread,activity-tap,server}.ts`, `packages/workerd/src/services/presence.ts`; decision 0051).
+Built (`work-wolfpack-HAOxSq6`; `packages/wolfd/src/wolfd/{thread,activity-tap,server}.ts`, `packages/workerd/src/services/presence.ts`; decision 0051).
 
 - **Source.** Each wolfd thread exposes `waitingCount`, the messages accepted at the submit entry that no turn has taken yet. The activity tap keeps a short fixed step label per busy thread (`running`, `tool`; never conversation text) and `presenceThreads()` returns `{id, waiting, step, task?}` for each busy thread (`task` is the bound work item's full id). Waiting is capped at 9999.
 - **Path.** wolfd serves those rows in the `/healthz` body when the activity lane is on (`WOLFPACK_ACTIVITY_LANE`). workerd probes `/healthz`, parses each thread row on its own with `PresenceThreadSchema` (unknown keys stripped, invalid rows dropped) and sends them in the presence report. Offline wolves carry no threads. The fields never enter the inventory entry.

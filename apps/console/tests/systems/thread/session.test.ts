@@ -643,7 +643,7 @@ describe("ThreadSession settled asks", () => {
 	});
 
 	it("settles an ask exactly as wolfd's record holds it (real ask tool card, card-answer folded on the call)", () => {
-		// Captured from the harness: askResult → cardResult → messagesFromEntries with a cardAnswerEntry (packages/harness ask-real-shape.test.ts).
+		// Captured from the harness: askResult → cardResult → messagesFromEntries with a cardAnswerEntry (packages/wolfd ask-real-shape.test.ts).
 		const call = {"callId":"c1","name":"ask","args":{"pages":[]},"textOffset":0,"result":"In the transcript (transcript)","isError":false,"card":{"tool":"ask","fields":[{"id":"where","label":"Where do answers show?","description":"Pick **one**.\n\nSee the thread.","optional":true,"kind":"single","options":[{"label":"In the transcript","value":"transcript","tradeoff":"Where it was raised"},{"label":"Side panel","value":"panel","tradeoff":"Out of flow"},{"label":"Both","value":"both","tradeoff":"Duplicate"}],"allowOther":true}],"steps":[{"title":"Answers in the thread","fields":["where"]}],"paged":true},"answer":{"where":{"value":"transcript"}},"note":{"text":"ok"},"closed":"answered"};
 		const s = session(fake());
 		s.applyDetail(detail([{ id: "m2", role: "assistant", text: "", at, tools: [call] } as never]));

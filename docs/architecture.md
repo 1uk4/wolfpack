@@ -52,7 +52,7 @@ Note: threads use the wolf thread transport (`/api/threads/<URL-encoded thread i
 
 - `apps/*` depend on `packages/client`; `packages/*` never import from `apps/*`.
 - Within `apps/console` (enforced by eslint): the browser shell imports only the core barrel `@/src/core`; `app/` imports only the barrels `@/src/core` and `@/src/server`; core never imports IO layers (agent/server/store); the agent layer never imports server or store adapters. The composition root is `src/server/settings/stores.ts`.
-- Only `packages/harness` will import pi-durable (**planned**; nothing imports it yet). The console and `packages/client` must never depend on it.
+- Only `packages/wolfd` will import pi-durable (**planned**; nothing imports it yet). The console and `packages/client` must never depend on it.
 
 ### Legacy (on `main`, to be retired at cutover)
 
@@ -63,7 +63,7 @@ pi TUI, Telegram bridge (`extensions/wolfpack-telegram`), the vis-network dashbo
 Nothing in this section exists yet. Feature numbers refer to the initiative `work-wolfpack-Lu9c0ij`; see [vision.md](vision.md) for the order.
 
 - **Protocol and SDK** (feature 2, `packages/protocol`): versioned zod schemas, grown per feature; `packages/client` becomes the real typed SDK without moving the `ConsoleClient` interface.
-- **workerd** (feature 3): runs wolves, one process each, behind a `ProcessRunner`; pi-durable behind an engine interface in `packages/harness`. Holds dens, workspaces and the KB copy. Wolves talk only to their own worker over a local socket and hold no hub credentials.
+- **workerd** (feature 3): runs wolves, one process each, behind a `ProcessRunner`; pi-durable behind an engine interface in `packages/wolfd`. Holds dens, workspaces and the KB copy. Wolves talk only to their own worker over a local socket and hold no hub credentials.
 - **hubd** (feature 4): pack registry, Work API and ledger, KB authority (the librarian + sweep), contributions inbox, relay, and the claim operation (moving an item to in_build assigns the wolf and binds the feature thread atomically). A role, not a fixed machine: starts on the Mac, final home a VPS.
 - **Worker link** (feature 5): workers dial out to the hub and keep the connection open (registration, presence, relay). The console talks to the hub, with an optional direct path to a local worker.
 - **Security** (feature 5): tokens always required (per device and per worker); Tailscale for the personal pack, TLS for others, unix socket / 127.0.0.1 for Mac-only. Never publicly exposed by design.

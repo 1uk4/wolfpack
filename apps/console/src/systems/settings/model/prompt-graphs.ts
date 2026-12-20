@@ -13,7 +13,7 @@ export interface FlowRow {
 	file?: string;
 }
 
-/** The order composeProjectContext (packages/harness/src/wolfd/context/context.ts) adds the system-prompt blocks. A block it did not add for this wolf is simply absent. */
+/** The order composeProjectContext (packages/wolfd/src/wolfd/context/context.ts) adds the system-prompt blocks. A block it did not add for this wolf is simply absent. */
 const SYSTEM_ORDER = ["system.header", "system.identity", "system.orchestrator", "system.agents-md", "system.claude-md", "system.skills", "system.structured-output", "system.ending-turn"] as const;
 
 /** The editable entry behind a composed block. (system.structured-output is edited on its own settings-backed card, which is the block's own card.) */

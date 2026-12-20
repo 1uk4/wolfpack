@@ -18,7 +18,7 @@ describe("default test selection", () => {
     const all = list("--project", "default");
     expect(all.length).toBeGreaterThan(50);
     expect(all.filter(slow)).toEqual([]);
-    expect(list("--project", "default", "tree-rules.eval", "wolfd.subscription.live")).toEqual([]);
+    expect(list("--project", "default", "tree-rules.eval", "wolfd-subscription.live")).toEqual([]);
   });
 
   it("the slow project collects only .integration. files", () => {

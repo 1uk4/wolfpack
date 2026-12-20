@@ -27,7 +27,7 @@ beforeEach(async () => {
     if (req.url?.startsWith(`/v1/work/${FEATURE}`)) res.end(JSON.stringify({ item: { id: FEATURE, title: "Home opens feature threads", kind: "feature", stage: "doing", domain: "wolfpack" }, body }));
     else if (req.url?.startsWith("/v1/work?")) {
       res.end(JSON.stringify({ items: [{ id: "work-wolfpack-UFxyjXL", title: "Home tools", kind: "task", stage: "review", domain: "wolfpack", dependsOn: [] }, { id: "work-wolfpack-llye73t", title: "thread_review", kind: "task", stage: "doing", domain: "wolfpack", dependsOn: [] }] }));
-    } else { res.statusCode = 404; res.end("{}"); }
+    } else { res.statusCode = 404; res.end(JSON.stringify({ error: { code: "not_found", message: "no", requestId: "r1" } })); }
   });
   await new Promise<void>((r) => api.listen(0, "127.0.0.1", r));
   work = { endpoint: `http://127.0.0.1:${(api.address() as AddressInfo).port}`, token: "t" };

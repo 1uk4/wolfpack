@@ -32,7 +32,7 @@ afterEach(async () => {
 async function boot(): Promise<{ url: string; den: string }> {
   workApi = createServer((req, res) => {
     const item = ITEMS[decodeURIComponent((req.url ?? "").replace(/^\/v1\/work\//, ""))];
-    if (!item) return void res.writeHead(404).end();
+    if (!item) return void res.writeHead(404, { "content-type": "application/json" }).end(JSON.stringify({ error: { code: "not_found", message: "no", requestId: "r1" } }));
     res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ item, body: "" }));
   });
   await new Promise<void>((r) => workApi!.listen(0, "127.0.0.1", r));

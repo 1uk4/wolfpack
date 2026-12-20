@@ -23,8 +23,6 @@ function legacy(name: keyof typeof FAKE_ROUTES, status: number, body: unknown): 
 }
 /** Thread replies are sent unchecked (the suite asserts on them through the client, which validates them). */
 const shimShape = (status: number, body: unknown): Response => reply(status, body);
-/** Codes sent as a flat `{code, message}` body (the workerd proxy's own refusals), not the v1 envelope. */
-const LEGACY_BODY: V1ErrorCode[] = ["machine_offline", "not_found"];
 
 export function createFakeHubHarness(): Harness & { sent: { method: string; path: string; headers: Record<string, string> }[]; openStreams(): number } {
   const sent: { method: string; path: string; headers: Record<string, string> }[] = [];
@@ -48,7 +46,7 @@ export function createFakeHubHarness(): Harness & { sent: { method: string; path
     const path = url.pathname;
     sent.push({ method, path, headers });
     const fail = failures.shift();
-    if (fail) return reply(V1_ERROR_STATUS[fail.code], LEGACY_BODY.includes(fail.code) ? { code: fail.code, message: `scripted ${fail.code}` } : { error: { code: fail.code, message: `scripted ${fail.code}` } }, fail.retryAfter !== undefined ? { "retry-after": String(fail.retryAfter) } : {});
+    if (fail) return reply(V1_ERROR_STATUS[fail.code], { error: { code: fail.code, message: `scripted ${fail.code}` } }, fail.retryAfter !== undefined ? { "retry-after": String(fail.retryAfter) } : {});
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
 
     if (method === "GET" && path === "/v1/wolves") { const rows = [{ id: "ranger", name: "ranger", host: "m1", state: "online", status: "online" }, { id: "lu", name: "lu", host: "m1", state: "online", status: "online" }]; return legacy("listWolves", 200, { items: rows, next: null, wolves: rows }); }

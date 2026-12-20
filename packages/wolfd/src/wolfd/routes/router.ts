@@ -4,7 +4,7 @@
  */
 import { randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { ATTACHMENT_MAX_BYTES, ERROR_HTTP_STATUS, PROTOCOL_VERSION, PROTOCOL_VERSION_HEADER, createV1RouteMatcher, toV1ErrorBody, type V1HttpMethod } from "@wolfpack/protocol";
+import { ATTACHMENT_MAX_BYTES, PROTOCOL_VERSION, PROTOCOL_VERSION_HEADER, createV1RouteMatcher, v1ErrorEnvelopeOf, type V1HttpMethod } from "@wolfpack/protocol";
 import { HttpError } from "../http-error.js";
 import type { WolfdContext } from "../wolfd-context.js";
 
@@ -77,7 +77,7 @@ function drainBounded(req: IncomingMessage, already = 0): void {
 
 function sendError(res: ServerResponse, e: HttpError, req?: IncomingMessage): void {
   if (e.drain !== undefined && req) drainBounded(req, e.drain);
-  const { status, body } = toV1ErrorBody(ERROR_HTTP_STATUS[e.code], { code: e.code, message: e.message, ...(e.details ? { details: e.details } : {}) }, randomUUID());
+  const { status, body } = v1ErrorEnvelopeOf(e.code, e.message, randomUUID(), e.details);
   res.writeHead(status, { "Content-Type": "application/json", [PROTOCOL_VERSION_HEADER]: String(PROTOCOL_VERSION), ...(e.details?.retryAfterSeconds ? { "Retry-After": String(e.details.retryAfterSeconds) } : {}) });
   res.end(JSON.stringify(body));
 }

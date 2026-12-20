@@ -277,7 +277,7 @@ describe("a refused write is its own cause", () => {
   const http = (patchStatus: number) =>
     new HttpWorkRecordStore("http://w", "t", (async (_u: unknown, init?: RequestInit) =>
       init?.method === "PATCH"
-        ? new Response(JSON.stringify({ code: patchStatus === 403 ? "forbidden" : "server_error", message: `HTTP ${patchStatus}` }), { status: patchStatus })
+        ? new Response(JSON.stringify({ error: { code: patchStatus === 403 ? "forbidden" : "server_error", message: `HTTP ${patchStatus}`, requestId: "r1" } }), { status: patchStatus })
         : new Response(JSON.stringify({ item: { id: "a", title: "T", kind: "feature", stage: "in_build", domain: "wolfpack", assignee: "alpha" }, body: "" }), { status: 200 })) as typeof fetch);
 
   it("a 403 on the Record write is cause forbidden, with the assignee; the backoff state records it", async () => {
@@ -409,7 +409,7 @@ describe("the Record follows the item", () => {
   });
 
   it("the HTTP store carries the hub error code of a refusal", async () => {
-    const fetchImpl = (async () => new Response(JSON.stringify({ code: "conflict", message: "item is archived; its Record is closed", details: { code: "record_closed" } }), { status: 409 })) as unknown as typeof fetch;
+    const fetchImpl = (async () => new Response(JSON.stringify({ error: { code: "conflict", message: "item is archived; its Record is closed", details: { code: "record_closed" }, requestId: "r1" } }), { status: 409 })) as unknown as typeof fetch;
     const store = new HttpWorkRecordStore("http://h", "tok", fetchImpl, "wa");
     await expect(store.setRecord("t", "### Findings\n\n- x")).rejects.toMatchObject({ status: 409, code: "record_closed" });
   });
@@ -491,7 +491,7 @@ describe("the Record follows the item", () => {
   });
 
   it("the HTTP store reports a refused write as a WorkApiError with the status and the hub's message", async () => {
-    const fetchImpl = (async () => new Response(JSON.stringify({ code: "forbidden", message: "assigned to alpha; only alpha or the owner can change it" }), { status: 403 })) as unknown as typeof fetch;
+    const fetchImpl = (async () => new Response(JSON.stringify({ error: { code: "forbidden", message: "assigned to alpha; only alpha or the owner can change it", requestId: "r1" } }), { status: 403 })) as unknown as typeof fetch;
     const store = new HttpWorkRecordStore("http://h", "tok", fetchImpl, "wa");
     await expect(store.setRecord("t", "## Record\n\n### Findings\n\n- x")).rejects.toMatchObject({ status: 403, message: "assigned to alpha; only alpha or the owner can change it" });
   });
@@ -729,11 +729,11 @@ describe("appendRecord", () => {
   });
 
   it("maps 409 log_full, an archived item, a refusal and an outage to results without throwing", async () => {
-    expect(await capture(409, { code: "conflict", message: "full", details: { code: "log_full" } }).store.appendRecord("t", [line("o1")])).toEqual({ ok: false, code: "log_full" });
-    expect(await capture(409, { code: "conflict", message: "closed", details: { code: "record_closed" } }).store.appendRecord("t", [line("o1")])).toEqual({ ok: false, code: "archived", message: "closed" });
-    expect(await capture(403, { code: "forbidden", message: "no" }).store.appendRecord("t", [line("o1")])).toEqual({ ok: false, code: "forbidden", message: "no" });
-    expect(await capture(502, { code: "server_error", message: "bad gateway" }).store.appendRecord("t", [line("o1")])).toMatchObject({ ok: false, code: "error" });
-    expect(await capture(500, { code: "server_error", message: "boom" }).store.appendRecord("t", [line("o1")])).toEqual({ ok: false, code: "error", message: "boom" });
+    expect(await capture(409, { error: { code: "conflict", message: "full", details: { code: "log_full" }, requestId: "r1" } }).store.appendRecord("t", [line("o1")])).toEqual({ ok: false, code: "log_full" });
+    expect(await capture(409, { error: { code: "conflict", message: "closed", details: { code: "record_closed" }, requestId: "r1" } }).store.appendRecord("t", [line("o1")])).toEqual({ ok: false, code: "archived", message: "closed" });
+    expect(await capture(403, { error: { code: "forbidden", message: "no", requestId: "r1" } }).store.appendRecord("t", [line("o1")])).toEqual({ ok: false, code: "forbidden", message: "no" });
+    expect(await capture(502, { error: { code: "server_error", message: "bad gateway", requestId: "r1" } }).store.appendRecord("t", [line("o1")])).toMatchObject({ ok: false, code: "error" });
+    expect(await capture(500, { error: { code: "server_error", message: "boom", requestId: "r1" } }).store.appendRecord("t", [line("o1")])).toEqual({ ok: false, code: "error", message: "boom" });
     const down = new HttpWorkRecordStore("http://h", "tok", (async () => { throw new Error("ECONNREFUSED"); }) as unknown as typeof fetch, "wa");
     expect(await down.appendRecord("t", [line("o1")])).toEqual({ ok: false, code: "error", message: "ECONNREFUSED" });
   });

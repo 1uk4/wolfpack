@@ -22,7 +22,16 @@
  */
 import { dirname } from "node:path";
 import { createHash } from "node:crypto";
-import { GENERIC_CODE_BY_STATUS, LEGACY_TO_V1_CODE, V1_ERROR_STATUS } from "@wolfpack/protocol";
+import { GENERIC_CODE_BY_STATUS, V1_ERROR_STATUS, type V1ErrorCode } from "@wolfpack/protocol";
+
+/** Rewrites on-disk idempotency records written before v1 (flat `{error, code}` bodies): legacy code to v1 code, the legacy name kept in `details.reason`. */
+const PRE_V1_CODE: Readonly<Record<string, { code: V1ErrorCode; reason?: string }>> = {
+  unauthorized: { code: "unauthenticated" },
+  request_forbidden: { code: "forbidden", reason: "request_forbidden" },
+  memory_busy: { code: "busy", reason: "memory_busy" },
+  thread_running: { code: "busy", reason: "thread_running" },
+  request_pending: { code: "conflict", reason: "request_pending" },
+};
 import { createSyncFilePort, type SyncFilePort } from "../../ports/sync-files.js";
 import { HubError } from "../../server/errors.js";
 
@@ -93,7 +102,7 @@ export class WorkIdempotency {
           let body = o.b;
           const flat = body as { error?: unknown; code?: unknown; details?: unknown } | null;
           if (o.s >= 400 && flat && typeof flat.error === "string") {
-            const mapped = typeof flat.code === "string" && Object.prototype.hasOwnProperty.call(LEGACY_TO_V1_CODE, flat.code) ? LEGACY_TO_V1_CODE[flat.code] : undefined;
+            const mapped = typeof flat.code === "string" && Object.prototype.hasOwnProperty.call(PRE_V1_CODE, flat.code) ? PRE_V1_CODE[flat.code] : undefined;
             const code = mapped ? mapped.code : typeof flat.code === "string" && flat.code in V1_ERROR_STATUS ? flat.code : (GENERIC_CODE_BY_STATUS[o.s] ?? "invalid_request");
             const reason = mapped?.reason;
             const details = reason || flat.details ? { ...(flat.details && typeof flat.details === "object" ? flat.details : {}), ...(reason ? { reason } : {}) } : undefined;

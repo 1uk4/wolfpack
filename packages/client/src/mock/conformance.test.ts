@@ -21,7 +21,7 @@ conformance("mock client", (): Harness => {
 describe("real client over the fake hub: what only the wire shows", () => {
   const WORK = { kind: "task", domain: "d", title: "t", assignee: "ranger" } as const;
 
-  it("a retry after a failed write carries the same Idempotency-Key on the wire, and a legacy {code,message} error is typed", async () => {
+  it("a retry after a failed write carries the same Idempotency-Key on the wire", async () => {
     const hub = createFakeHubHarness();
     hub.failNext({ code: "machine_offline" });
     const err = (await hub.client.work.create({ body: WORK }).catch((e: unknown) => e)) as { idempotencyKey?: string; code: string };

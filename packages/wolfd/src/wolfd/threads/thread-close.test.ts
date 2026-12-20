@@ -29,7 +29,7 @@ async function boot(): Promise<string> {
   workApi = createServer((req, res) => {
     if (req.method !== "GET") workHits += 1000; // any write to the Work API would show here
     const item = ITEMS[decodeURIComponent((req.url ?? "").replace(/^\/v1\/work\//, ""))];
-    if (!item) return void res.writeHead(404).end();
+    if (!item) return void res.writeHead(404, { "content-type": "application/json" }).end(JSON.stringify({ error: { code: "not_found", message: "no", requestId: "r1" } }));
     res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ item, body: "" }));
   });
   await new Promise<void>((r) => workApi!.listen(0, "127.0.0.1", r));

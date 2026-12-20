@@ -48,8 +48,8 @@ describe("logs over the machine channel (work-wolfpack-hsWKiSN)", () => {
     expect(Date.now() - started).toBeLessThan(500);
   });
 
-  it("a 401 is `unauthenticated`, and a legacy `unauthorized` body is renamed like everywhere else in the SDK", async () => {
-    const s = routes({ "http://hub.test/v1/machines/far/commands": [401, { code: "unauthorized", message: "no" }] });
+  it("a 401 is `unauthenticated`, and the v1 envelope is read", async () => {
+    const s = routes({ "http://hub.test/v1/machines/far/commands": [401, { error: { code: "unauthenticated", message: "no", requestId: "r" } }] });
     const e = await collect(make(s.fetch).logs({ machine: "far", service: "x" })).catch((err: unknown) => err);
     expect(e).toMatchObject({ code: "unauthenticated" });
   });

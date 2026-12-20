@@ -48,7 +48,7 @@ Package exports (`package.json`): `.` (`dist/index.js`), `./mock` (`dist/mock.js
 
 - `retryable` is true for `rate_limited`, `machine_offline`, `machine_timeout` and `timeout`. `retryAfterSeconds` is the numeric `Retry-After`, else undefined.
 - SDK-only codes, on top of the wire codes: `unavailable`, `bad_response`, `server_error` (a code the SDK does not know), `invalid_local`, `timeout`.
-- `errorFromBody` is the one place a failed response becomes a typed error. A legacy body `{code, message, details}` is first mapped by `normaliseError` (codes renamed through `V1_COMPAT`, others by status). A legacy 409 `conflict` with `details.etag` is a stale If-Match and becomes `precondition_failed`; a claim conflict stays `conflict`.
+- `errorFromBody` is the one place a failed response becomes a typed error. `normaliseError` reads only the v1 envelope; any other body is a generic `server_error` with the status. A stale If-Match is 412 `precondition_failed`; a claim conflict stays 409 `conflict`.
 
 **Idempotency-Key.** Every POST and the batch `PATCH /v1/work` gets a key per call (`crypto.randomUUID`, with a fallback). Until F18 the header goes only on the legacy calls that are themselves a POST or the batch PATCH: a v1 POST the shim maps to a legacy GET or PUT (`kb/match`, presence) sends none. A failed write carries the key it sent in `error.idempotencyKey`; pass it back as `{ idempotencyKey }` to retry the same logical call. The SDK never retries by itself. A v1 call that takes several legacy calls (`threads.update`) suffixes the key (`-1`, `-2`) on the later ones.
 
@@ -58,7 +58,7 @@ Package exports (`package.json`): `.` (`dist/index.js`), `./mock` (`dist/mock.js
 
 ## No transition shim (F18)
 
-The SDK sends every `V1_ROUTES` call direct: `src/v1/transition.ts` and its `LEGACY` table were deleted in F18 (work-wolfpack-dbGLqeS, ADR 0001 superseded). `normaliseError` lives in `src/transport/errors.ts` and still reads the flat `{code, message}` body the workerd proxy writes. A stale `If-Match` is a 412 `precondition_failed` on every route; a 409 `conflict` stays a conflict even with `details.etag`. `machines.command` takes the hub's 409 and 504 command results as answers, not errors. The routes in `NO_SDK_OP_ROUTE_KEYS` (protocol `v1/routes.ts`, the `loose` entries) have no SDK op.
+The SDK sends every `V1_ROUTES` call direct: `src/v1/transition.ts` and its `LEGACY` table were deleted in F18 (work-wolfpack-dbGLqeS, ADR 0001 superseded). `normaliseError` lives in `src/transport/errors.ts` and reads only the v1 envelope (the workerd proxy answers it too). A stale `If-Match` is a 412 `precondition_failed` on every route; a 409 `conflict` stays a conflict even with `details.etag`. `machines.command` takes the hub's 409 and 504 command results as answers, not errors. The routes in `NO_SDK_OP_ROUTE_KEYS` (protocol `v1/routes.ts`, the `loose` entries) have no SDK op.
 
 ## `status` and `logs` (`src/machine-ops.ts`)
 

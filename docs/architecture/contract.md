@@ -15,7 +15,7 @@ Where the code deviates from those docs, the reason is recorded in `docs/archite
 
 | File | Holds |
 |---|---|
-| `errors.ts` | `V1_ERROR_STATUS`, `V1ErrorEnvelopeSchema`, `V1_COMPAT`, `CLI_EXIT`, `cliExitCode` |
+| `errors.ts` | `V1_ERROR_STATUS`, `V1ErrorEnvelopeSchema`, `v1ErrorEnvelope`, `v1ErrorEnvelopeOf`, `CLI_EXIT`, `cliExitCode` |
 | `headers.ts` | `checkVersionGate`, `parseClientHeader`, `parseBearer`, `isAuthExempt`, semver helpers |
 | `pagination.ts` | `PageQuerySchema`, `pageSchema`, `collectionEtag`, `ifNoneMatchHits` |
 | `batch.ts` | batch PATCH shapes and `checkBatchPreconditions` |
@@ -44,7 +44,7 @@ Body: `{ "error": { "code", "message", "details"?, "requestId" } }`, strict. 18 
 | 429 | `rate_limited` |
 | 503 / 504 | `machine_offline` / `machine_timeout` |
 
-Compat table `V1_COMPAT` (today's hub to v1; everything lands at the F18 cutover, no alias window):
+What the F18 cutover changed from the pre-v1 hub (no alias window; daemons send only v1 codes now):
 
 | Old | New | Note |
 |---|---|---|

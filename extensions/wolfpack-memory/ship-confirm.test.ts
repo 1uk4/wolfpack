@@ -48,7 +48,7 @@ beforeEach(async () => {
         return send({ items: [...items.values()].filter((i) => !partOf || i.partOf === partOf) });
       }
       const it = items.get(id);
-      if (!it) return send({ error: "not found" }, 404);
+      if (!it) return send({ error: { code: "not_found", message: "not found", requestId: "r1" } }, 404);
       if (req.method === "GET") return send({ item: it, body: it.body });
       if (req.method === "PATCH") {
         if (body.stage) it.stage = body.stage;

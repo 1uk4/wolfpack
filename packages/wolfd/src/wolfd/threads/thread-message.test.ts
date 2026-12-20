@@ -53,7 +53,7 @@ async function boot() {
     }
     const id = decodeURIComponent((req.url ?? "").replace(/^\/v1\/work\//, ""));
     const item = ITEMS[id];
-    if (!item) return void res.writeHead(404).end();
+    if (!item) return void res.writeHead(404, { "content-type": "application/json" }).end(JSON.stringify({ error: { code: "not_found", message: "no", requestId: "r1" } }));
     res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ item, body: "" }));
   });
   await new Promise<void>((r) => workApi!.listen(0, "127.0.0.1", r));

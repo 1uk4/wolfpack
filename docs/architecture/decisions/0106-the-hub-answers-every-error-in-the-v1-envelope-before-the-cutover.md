@@ -40,3 +40,5 @@ Two answers are not envelopes: a WebSocket upgrade refusal (a bare HTTP status, 
 - Strict conformance no longer fails on the envelope or on the placeholder ids. What is left is listed in the task report: unserved routes (lane A2) and probe-order or undeclared-code mismatches on routes whose host is offline in the test hub.
 - Anything that read `body.code` off a hub answer reads `body.error.code`.
 - The hub test runs strict on all but the routes in NOT_YET_STRICT.
+
+**Now:** `toV1ErrorBody` and `LEGACY_TO_V1_CODE` are gone from `@wolfpack/protocol`. Daemons build the envelope with `v1ErrorEnvelope(code, message, requestId, details?)` (v1 codes only) or `v1ErrorEnvelopeOf` (a daemon `HttpError` code mapped to its v1 code). hubd keeps a private table in `work-idempotency.ts` to rewrite on-disk records written before v1. The client reads only the v1 envelope: any other body is a generic `server_error` with the status.

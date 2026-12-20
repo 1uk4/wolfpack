@@ -265,7 +265,7 @@ describe("machine outbox", () => {
 });
 
 describe("held conflict items (work-wolfpack-QH2OaKS)", () => {
-  const pending = { status: 412, body: { code: "precondition_failed", details: { requestId: "req-1", status: "pending" } } };
+  const pending = { status: 412, body: { error: { code: "precondition_failed", message: "stale", details: { requestId: "req-1", status: "pending" }, requestId: "r" } } };
   /** A write the hub answered with a pending card: set aside under conflicts/ at clock `t`. */
   const held = async (ob: Outbox, t: number) => {
     put(ob, "work", "w1", { ifMatch: "abcd1234.1" });
@@ -306,7 +306,7 @@ describe("held conflict items (work-wolfpack-QH2OaKS)", () => {
     const ob = new Outbox(tmp());
     let t = 1_700_000_000_000;
     put(ob, "work", "w1");
-    await flushOutbox(ob, async () => ({ status: 409, body: { code: "conflict", details: { etag: "abcd1234.2" } } }), { now: () => t });
+    await flushOutbox(ob, async () => ({ status: 409, body: { error: { code: "conflict", message: "conflict", details: { etag: "abcd1234.2" }, requestId: "r" } } }), { now: () => t });
     expect(readdirSync(join(ob.dir, "conflicts"))).toHaveLength(1);
     const sent: string[] = [];
     t += 600_000;

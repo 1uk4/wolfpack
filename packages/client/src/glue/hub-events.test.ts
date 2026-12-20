@@ -26,7 +26,7 @@ async function hubScripted(...conns: ({ status: number } | { frame: unknown })[]
   server = createServer((_req, res) => {
     const c = conns[Math.min(times.length, conns.length - 1)]!;
     times.push(Date.now());
-    if ("status" in c) { res.writeHead(c.status, { "Content-Type": "application/json" }); res.end(JSON.stringify({ code: "x", message: "no" })); return; }
+    if ("status" in c) { res.writeHead(c.status, { "Content-Type": "application/json" }); res.end(JSON.stringify({ error: { code: c.status === 401 ? "unauthenticated" : "invalid_request", message: "no", requestId: "r" } })); return; }
     res.writeHead(200, { "Content-Type": "text/event-stream" });
     res.end(`data: ${JSON.stringify(c.frame)}\n\n`);
   });

@@ -393,7 +393,7 @@ describe("memory read routes", { timeout: 30_000 }, () => {
       res.setHeader("Content-Type", "application/json");
       if (req.url?.startsWith("/v1/work?")) {
         res.statusCode = 500;
-        res.end(JSON.stringify({ code: "internal", message: "boom" }));
+        res.end(JSON.stringify({ error: { code: "server_error", message: "boom", requestId: "r1" } }));
       } else res.end(JSON.stringify({ item: { id: "work-wolfpack-f", title: "F", kind: "feature", domain: "wolfpack", dependsOn: [], stage: "in_build" }, body: "## Plan\n\nx\n" }));
     });
     await new Promise<void>((r) => stub.listen(0, "127.0.0.1", r));

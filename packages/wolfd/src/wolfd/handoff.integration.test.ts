@@ -126,7 +126,7 @@ describe("handoff to a feature thread", () => {
         const id = decodeURIComponent((req.url ?? "").replace(/^\/v1\/work\//, ""));
         if (failing) return void res.writeHead(500).end("boom");
         const found = bodies[id];
-        if (!found) return void res.writeHead(404).end();
+        if (!found) return void res.writeHead(404, { "content-type": "application/json" }).end(JSON.stringify({ error: { code: "not_found", message: "no", requestId: "r1" } }));
         res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(found));
       });
       await new Promise<void>((r) => work.listen(0, "127.0.0.1", r));

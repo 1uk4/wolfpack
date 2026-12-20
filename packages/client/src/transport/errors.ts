@@ -1,4 +1,4 @@
-import { V1_COMPAT, V1ErrorEnvelopeSchema, type V1ErrorCode } from "@wolfpack/protocol";
+import { V1ErrorEnvelopeSchema, type V1ErrorCode } from "@wolfpack/protocol";
 
 /** Codes the SDK itself raises on top of the wire codes. */
 export type V1ClientErrorCode = V1ErrorCode | "unavailable" | "bad_response" | "server_error" | "invalid_local" | "timeout";
@@ -59,27 +59,19 @@ export function isV1Error(e: unknown, code?: V1ClientErrorCode): e is V1ClientEr
 
 export interface ErrorBody { code: string; message: string; details?: Record<string, unknown>; requestId?: string; headers?: Record<string, string> }
 
-/**
- * Turn whatever the server sent into a v1 error body. A v1 envelope passes; a flat `{code, message, details}` body (the workerd proxy's own
- * refusals, a machine's command answer) is mapped through the rename table, or by status when the code is unknown.
- */
+/** Turn what the server sent into a v1 error body. Only the v1 envelope is read; any other shape is a generic `server_error` with the status. */
 export function normaliseError(status: number, data: unknown, requestId: string | null, headers: Record<string, string> = {}): ErrorBody {
   const o = (data && typeof data === "object" ? (data as Record<string, unknown>) : {}) as Record<string, unknown>;
   const env = (o.error && typeof o.error === "object" ? o.error : null) as Record<string, unknown> | null;
+  const h = Object.keys(headers).length ? { headers } : {};
   if (env && typeof env.code === "string") {
-    return { code: env.code, message: String(env.message ?? ""), ...(env.details ? { details: env.details as Record<string, unknown> } : {}), requestId: String(env.requestId ?? requestId ?? ""), ...(Object.keys(headers).length ? { headers } : {}) };
+    return { code: env.code, message: String(env.message ?? ""), ...(env.details ? { details: env.details as Record<string, unknown> } : {}), requestId: String(env.requestId ?? requestId ?? ""), ...h };
   }
-  const flatCode = typeof o.code === "string" ? o.code : "";
-  const renamed = V1_COMPAT.find((c) => c.old === flatCode)?.now;
-  const byStatus: Record<number, string> = { 400: "invalid_request", 401: "unauthenticated", 403: "forbidden", 404: "not_found", 409: "conflict", 412: "precondition_failed", 413: "too_large", 426: "version_mismatch", 429: "rate_limited", 503: "machine_offline", 504: "machine_timeout" };
-  const known = ["invalid_request", "forbidden", "gate_required", "not_found", "assignee_busy", "conflict", "busy", "too_large", "memory_unavailable", "promote_unavailable", "kb_unavailable", "thread_closed", "not_ready", "rate_limited", "machine_offline", "machine_timeout", "version_mismatch", "not_configured"];
-  const code = renamed ?? (known.includes(flatCode) ? flatCode : byStatus[status] ?? "server_error");
-  const message = typeof o.message === "string" ? o.message : `HTTP ${status}`;
-  return { code, message, ...(o.details && typeof o.details === "object" ? { details: o.details as Record<string, unknown> } : {}), ...(requestId ? { requestId } : {}), ...(Object.keys(headers).length ? { headers } : {}) };
+  return { code: "server_error", message: `HTTP ${status}`, ...(requestId ? { requestId } : {}), ...h };
 }
 
 /**
- * THE one place a failed response becomes a typed error. `body` is the v1 envelope's `error` object (`normaliseError` maps a flat body).
+ * THE one place a failed response becomes a typed error. `body` is the v1 envelope's `error` object.
  * A stale If-Match is 412 `precondition_failed`; a 409 `conflict` stays a conflict even when it carries `details.etag` (a queued write).
  */
 export function errorFromBody(status: number, body: ErrorBody): V1ClientError {

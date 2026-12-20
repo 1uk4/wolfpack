@@ -27,7 +27,7 @@ export function eventId(): string {
   return `ev-${shortId(10)}`;
 }
 
-/** A batch id: <prefix>-<12 hex>. Built on randomBytes so tests that stub it get literals. */
+/** A batch id: <prefix>-<12 hex>. */
 export function runId(prefix: string): string {
   return `${prefix}-${randomBytes(6).toString("hex")}`;
 }

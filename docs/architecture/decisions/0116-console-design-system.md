@@ -8,7 +8,7 @@ Agents kept repeating the same UX mistakes: stretched or cramped widths, tiny ta
 
 ## Decision
 
-- **Port, don't redesign.** Copy the old console's values and parts where provenance allows (class (c), unlisted, and shadcn MIT sources); rewrite class (a) and (b) learnharness-derived files fresh.
+- **Port, don't redesign.** Copy the old console's values; write the parts fresh.
 - **Written rules** live in `packages/agents/standards/design.md`, linked from `AGENTS.md` and `verify-ui.md`. Every new owner UI correction is added there.
 - **Tokens** in `src/shared/theme/tokens.css`: spacing, type scale, row and control sizes, the 44px hit target, z layers mirroring `z-layers.ts`, motion durations and easings. Colours are unchanged.
 - **Page loader:** draw-on (the logo traces itself, then fills).
@@ -25,4 +25,4 @@ Agents kept repeating the same UX mistakes: stretched or cramped widths, tiny ta
 - New screens are built from `shared/ui` parts and tokens; hard-coded colours, sizes and z-index become lint warnings, not errors.
 - Tailwind's default type scale is replaced by the old console's, so text sizes follow the old look.
 - Motion code must read the Motion setting, not just the OS flag.
-- The port map in the guide's appendix is the checklist for the remaining parts; the copy/rewrite split depends on `docs/provenance/learnharness.md`.
+- The port map in the guide's appendix is the checklist for the remaining parts.

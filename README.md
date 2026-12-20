@@ -33,7 +33,7 @@ Wolfpack is early. The Mac app is the first thing meant for other people; it is 
 
 Releases go out on two channels. **stable** is what the Mac app installs from. **main** is the pack's own daily build. Each app release publishes a signed `.dmg` under [releases](https://github.com/1uk4/wolfpack/releases).
 
-Licensed under the [GNU AGPL v3](LICENSE). The console and the Mac app shell are derived from the AGPL-licensed [learnharness](https://github.com/amosblomqvist/learnharness); see [docs/provenance](docs/provenance/learnharness.md) and `NOTICE`.
+Licensed under the [GNU AGPL v3](LICENSE). See `NOTICE` for third-party material.
 
 ## Working on Wolfpack
 

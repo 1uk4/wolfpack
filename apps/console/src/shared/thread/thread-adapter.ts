@@ -23,7 +23,6 @@
 
 import type { AssistantMessage, ToolResultMessage, UserMessage } from "@earendil-works/pi-ai";
 import type { SnapshotEvent, ThreadEvent, ThreadMessage, ThreadObject, ThreadToolCall } from "@wolfpack/client";
-import type { ChatListItem } from "../contracts/chat.ts";
 import type { LhMessage } from "./native-messages.ts";
 import type { ChildThread } from "./subagents.ts";
 
@@ -365,6 +364,18 @@ export function handoffStatusWord(row: { busy: boolean; needsYou?: boolean; arch
 	if (row.busy || row.compacting) return "working";
 	if (row.needsYou || row.pendingQuestion) return "needs you";
 	return "idle";
+}
+
+/** The base fields every sidebar row carries. */
+export interface ChatListItem {
+	id: string;
+	title: string;
+	createdAt: string;
+	updatedAt: string;
+	messageCount: number;
+	pendingQuestion: boolean;
+	busy: boolean;
+	compacting: boolean;
 }
 
 export type ThreadWire = { id: string; title: string; status?: "idle" | "busy" | "needs-you"; closed?: boolean; closedReason?: string; kind?: string; openerThreadId?: string; workspace?: { branch?: string }; settings?: { color?: string } } & Omit<ChildThread, "id" | "title">;

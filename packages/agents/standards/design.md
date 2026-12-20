@@ -18,7 +18,7 @@ Values live in `apps/console/src/shared/theme/tokens.css`; parts live in `apps/c
 9. **An icon inside a container is centred at about 60%** of its diameter. Wolf marks use the wolf's colour.
 10. **Progress on a thread** is a ring like the graph's `drawProgressRing`.
 11. **Dark only, tokens only, lucide only.** No hard-coded colours (`text-neutral-500`, `text-red-600`), sizes, z-index or durations: use the tokens.
-12. **Port from the old console as is**, as far as provenance allows (see the appendix). Never copy class (a) or (b) files.
+12. **Write new console UI fresh.** Reuse the old console's values (see the appendix), not its files.
 13. **Settings follow the owner's mental model.** Group by what the owner wants to do; hide debug knobs.
 14. **Motion respects the Motion setting** (Settings > General, default on, overrides the OS reduced-motion flag). Use `--motion-*` tokens and check the setting before animating in JS.
 15. **Panels and sheets attach to the edge they open from and never float.** A desktop side panel is docked: full height, flush to the right edge, the page's surface, one left border, and a header row as tall as the page header (`--header-h`) so the divider line is continuous. A phone sheet is anchored to the bottom edge: full width, rounded top corners only, a grabber, a backdrop, and it slides up on the motion tokens. No gaps, no floating boxes, no shadow cards. When a panel is a set of views (Knowledge, Memory, Activity), the segmented tab row is its header: it replaces the title text, sits in the header row on desktop and in a fixed row under the sheet title on a phone (the body alone scrolls, 44px targets). A phone sheet with tabs is 70dvh, so the page stays visible behind it.
@@ -43,7 +43,7 @@ Spacing `--space-1..8` (4px steps); type `--text-xs..3xl` with line heights; `--
 
 ## Appendix: port map
 
-Old console = `wolf/1uk4:apps/console/components/`. Class from `docs/provenance/learnharness.md`: (a) copied unchanged, (b) copied modified, (c) ours, MIT = shadcn registry source. **Copy** = class (c), unlisted or MIT. **Rewrite** = class (a)/(b), never copy.
+New console UI is written fresh; do not copy files from the old console.
 
 | Old path | Class | Do | Target `shared/ui` | Replaces in new console |
 |---|---|---|---|---|
@@ -58,7 +58,7 @@ Old console = `wolf/1uk4:apps/console/components/`. Class from `docs/provenance/
 | shell/braille-spinner.tsx | b | rewrite | page-loader (draw-on) | braille-spinner.tsx |
 | shell/wolfpack-mark.tsx | c | copy | wolfpack-mark (exists) | none |
 | thread/thread-skeleton.tsx | c | copy | skeleton | loading text |
-| shell/panel-host.tsx | c (the provenance file lists it as (c); the brief said rewrite, so confirm with the owner) | copy | panel | panels built per page |
+| shell/panel-host.tsx | c (the brief said rewrite, so confirm with the owner) | copy | panel | panels built per page |
 | shell/overlay-shell.tsx | c | copy | overlay | ad hoc overlays |
 | shell/menu-shell.tsx, top-bar.tsx | a | rewrite | menu, top-bar | ad hoc menus |
 | settings/controls.tsx (rows, switch, slider, select) | a | rewrite | setting-row, switch, slider, select | one row style per control |

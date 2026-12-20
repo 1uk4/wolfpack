@@ -4,22 +4,17 @@ Copyright (c) 2026 Luka Flores
 Wolfpack is licensed under the GNU Affero General Public License v3.0 only
 (AGPL-3.0-only). See the LICENSE file.
 
-Portions of apps/console and apps/desktop are derived from learnharness,
-Copyright (c) Amos Blomqvist, licensed under AGPL-3.0-only,
-https://github.com/amosblomqvist/learnharness, based on commit
-6cba9c8c5afe8a63f47ea4ebae6e91d8a205cebb; modified by Wolfpack contributors.
-See docs/provenance/learnharness.md.
-
 Third-party material
 --------------------
 
-apps/console/components/ui and apps/console/lib/utils.ts are shadcn/ui
-components (https://ui.shadcn.com), Copyright (c) 2023 shadcn, licensed under
-the MIT License, with small Wolfpack edits (tooltip tuning). The licence text
+Parts of apps/console/src/shared/ui (button, button-group, collapsible,
+dropdown-menu, popover, separator, tooltip, cn.ts) are shadcn/ui components
+(https://ui.shadcn.com), Copyright (c) 2023 shadcn, licensed under the MIT
+License, with small Wolfpack edits (tooltip tuning). The licence text
 is in licenses/shadcn-ui.MIT.txt.
 
-The files in apps/console/components/ai-elements (conversation.tsx,
-message.tsx, reasoning.tsx, shimmer.tsx) are adapted from Vercel AI Elements
+The files conversation.tsx, message.tsx, reasoning.tsx and shimmer.tsx in
+apps/console/src/shared/ui are adapted from Vercel AI Elements
 (https://github.com/vercel/ai-elements), Apache-2.0, Copyright 2023 Vercel,
 Inc., with modifications. Message, Reasoning and ReasoningTrigger still follow
 upstream's structure. The licence text is in

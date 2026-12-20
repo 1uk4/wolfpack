@@ -108,12 +108,7 @@ function packageName(spec, aliases) {
  * Imports that are deliberately not declared: package dir -> { name: reason }.
  * An entry the package no longer imports is reported as stale, so this list cannot rot.
  */
-export const ALLOW = {
-  "apps/console": {
-    "electron-builder": "resolved from apps/desktop via createRequire in the mac-signing and desktop-platform tests; apps/desktop declares it",
-    "app-builder-lib": "resolved from apps/desktop via createRequire in the mac-signing and desktop-platform tests; apps/desktop declares it",
-  },
-};
+export const ALLOW = {};
 
 /** Returns [{pkg, name, files:[repo-relative]}] for every undeclared import, plus {stale:true, reason} for unused allow-list entries. */
 export function checkDeps(root, allow = ALLOW) {

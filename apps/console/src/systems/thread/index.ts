@@ -4,6 +4,7 @@ import { WIDE } from "../../shared/panes/width";
 import { ThreadsPage } from "./views";
 import { SubagentHost } from "./views/SubagentHost";
 import { AskBarSlot } from "./views/ask/AskMounts";
+import { ViewerPaneSlot } from "./views/ViewerPaneSlot";
 
 export default defineSystem({
 	id: "thread",
@@ -20,6 +21,6 @@ export default defineSystem({
 	],
 	topics: ["thread.events"],
 	consumes: [],
-	slots: { "chatbar.ask": AskBarSlot },
+	slots: { "chatbar.ask": AskBarSlot, "viewer.pane": ViewerPaneSlot },
 	host: SubagentHost,
 });

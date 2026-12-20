@@ -4,8 +4,7 @@ import { ChevronDown, ChevronRight, Pause, Play } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { EmptyState, ErrorState, LoadingState } from "../../../shared/ui/states";
 import { useGraph, useKbChanges } from "../hooks";
-import { REPLAY_DOMAINS } from "../service";
-import { enrichChanges, groupBatches, setOfBatch, setsAt, WINDOW_MS, type Batch } from "../model/kb-replay";
+import { enrichChanges, groupBatches, REPLAY_DOMAINS, setOfBatch, setsAt, WINDOW_MS, type Batch } from "../model/kb-replay";
 import { openGraphItem } from "../model/open-graph-item";
 import { replayBus } from "../model/replay-bus";
 

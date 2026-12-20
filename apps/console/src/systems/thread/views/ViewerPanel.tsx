@@ -8,8 +8,8 @@ import { FrameReader } from "./FrameReader";
 import { objectCards } from "./cards/ObjectRegistry";
 import type { ObjectBlock } from "../model/pins";
 import { pinView, unpinView, useThreadPins } from "../model/pin-store";
-import { viewKey } from "../model/view-descriptor";
-import { useViewer } from "../model/viewer-store";
+import { viewKey } from "../../../shared/viewer/view-descriptor";
+import { useViewer } from "../../../shared/viewer/viewer-store";
 import { clampViewerWidth, DEFAULT_VIEWER_WIDTH, readViewerWidth, writeViewerWidth } from "../model/viewer-width";
 
 export interface ReaderProps { kind: string; id: string; onTitle(title: string): void; onOpen(d: { kind: string; id: string }): void }
@@ -44,7 +44,7 @@ export function ViewerPanel({ wolf, threadId, readers, fill, headerExtra, panelR
 	const stack = pane === undefined ? v.stack : (v.panes ?? [v.stack])[pane] ?? [];
 	const top = stack[stack.length - 1];
 	const shown = v.open && !!top;
-	const closeViewer = useCallback(() => (pane === undefined ? v.closeViewer() : v.closePane(pane)), [pane, v.closeViewer, v.closePane]);
+	const closeViewer = useCallback(() => (pane === undefined ? v.closeViewer() : v.closePane(pane)), [pane, v]);
 	useEffect(() => {
 		if (!shown || (pane !== undefined && pane !== (v.active ?? 0))) return; // only the active pane handles Escape
 		const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !typing(e.target)) closeViewer(); };

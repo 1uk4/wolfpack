@@ -5,7 +5,7 @@ import { beforeEach, describe, it } from "node:test";
 const store = new Map<string, string>();
 const localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
 Object.assign(globalThis, { window: { addEventListener() {}, removeEventListener() {}, localStorage }, localStorage });
-const vs = await import("../../../src/systems/thread/model/viewer-store.ts");
+const vs = await import("../../../src/shared/viewer/viewer-store.ts");
 
 describe("viewer store", () => {
 	beforeEach(() => { vs.flushViewer(); vs.resetViewerCache(); store.clear(); });

@@ -30,8 +30,8 @@ import { graphItemOf, graphViewerHost, openGraphItem } from "../model/open-graph
 import { GraphViewerPanes } from "./GraphViewerPanes";
 import { replayBus } from "../model/replay-bus";
 import { useIsWide } from "../../../shared/ui/use-media";
-import { hostStoreArgs } from "../../thread/model/viewer-host";
-import { useViewer } from "../../thread/model/viewer-store";
+import { hostStoreArgs } from "../../../shared/viewer/viewer-host";
+import { useViewer } from "../../../shared/viewer/viewer-store";
 import { branchNodeTarget, workSuffix } from "../model/branch-canvas";
 
 const VIEWER_ARGS = hostStoreArgs(graphViewerHost);

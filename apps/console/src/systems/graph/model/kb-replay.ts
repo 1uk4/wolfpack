@@ -1,6 +1,9 @@
 // KB replayer (pure): the last 24h of KB changes grouped into batches, opacity by age, and a batch's paths as graph node ids.
 import type { KbActivityChange } from "@wolfpack/protocol";
 
+/** The domains the KB replayer reads. Only wolfpack for now: a wider read (per-domain, with `since`) stalls the 1-CPU hub until work-wolfpack-DjK7GMv fixes its activity index; widen this list then. */
+export const REPLAY_DOMAINS: readonly string[] = ["wolfpack"];
+
 export const WINDOW_MS = 24 * 3_600_000;
 /** Opacity of a batch exactly 24h old: above the canvas SEARCH_DIM (0.2) by a visible margin, so a lit batch never draws dimmer than unlit nodes. */
 export const MIN_OPACITY = 0.35;

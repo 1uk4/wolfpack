@@ -10,13 +10,13 @@ describe("kb-replay", () => {
 	it("groups by runId, gives a change without runId its own batch, drops changes older than 24h, newest first", () => {
 		const b = groupBatches([
 			ch("2026-12-20T10:00:00Z", "a", { runId: "r1", domain: "wolfpack" }),
-			ch("2026-12-20T10:05:00Z", "b", { runId: "r1", action: "merge", domain: "snapjack" }),
+			ch("2026-12-20T10:05:00Z", "b", { runId: "r1", action: "merge", domain: "alpha" }),
 			ch("2026-12-20T11:00:00Z", "c"),
 			ch("2026-12-19T11:00:00Z", "old", { runId: "r0" }),
 		], NOW);
 		assert.deepEqual(b.map((x) => x.changes.map((c) => c.entryId)), [["c"], ["b", "a"]]);
 		assert.deepEqual(b[1]!.counts, { merge: 1, create: 1 });
-		assert.deepEqual(b[1]!.domains, ["snapjack", "wolfpack"]);
+		assert.deepEqual(b[1]!.domains, ["alpha", "wolfpack"]);
 	});
 	it("fades from 1 to 0.35 (above the canvas dim 0.2) over 24h in 0.05 steps", () => {
 		assert.equal(opacityByAge(0), 1);
@@ -37,10 +37,10 @@ describe("kb-replay", () => {
 			ch("2026-12-20T10:00:00Z", "kb-wolfpack-a"),
 			ch("2026-12-20T10:02:00Z", "kb-wolfpack-b"),
 			ch("2026-12-20T10:10:00Z", "kb-wolfpack-c"),
-			ch("2026-12-20T10:01:00Z", "kb-snapjack-d"),
+			ch("2026-12-20T10:01:00Z", "kb-alpha-d"),
 			ch("2026-12-20T10:01:30Z", "kb-wolfpack-e", { runId: "r9" }),
 		], NOW);
-		assert.deepEqual(b.map((x) => [x.kind, x.changes.map((c) => c.entryId).sort()]), [["create", ["kb-wolfpack-c"]], ["batch", ["kb-wolfpack-a", "kb-wolfpack-b"]], ["sweep", ["kb-wolfpack-e"]], ["create", ["kb-snapjack-d"]]]);
+		assert.deepEqual(b.map((x) => [x.kind, x.changes.map((c) => c.entryId).sort()]), [["create", ["kb-wolfpack-c"]], ["batch", ["kb-wolfpack-a", "kb-wolfpack-b"]], ["sweep", ["kb-wolfpack-e"]], ["create", ["kb-alpha-d"]]]);
 		assert.deepEqual(b[1]!.domains, ["wolfpack"]);
 	});
 	it("takes the domain from the entry id and the path from the map's hierarchy edges", () => {

@@ -1,8 +1,8 @@
 /** Pure viewer model: frame descriptor validation (TH-20.29/30), width clamp (TH-22.1), viz key (TH-22.7), host kinds (TH-22.4). */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { parseFrameDescriptor, parseViewKey } from "../../../src/systems/thread/model/view-descriptor.ts";
-import { hostAllows, pageHost, threadHost } from "../../../src/systems/thread/model/viewer-host.ts";
+import { parseFrameDescriptor, parseViewKey } from "../../../src/shared/viewer/view-descriptor.ts";
+import { hostAllows, pageHost, threadHost } from "../../../src/shared/viewer/viewer-host.ts";
 import { clearVizChoice } from "../../../src/systems/thread/model/viz-flow.ts";
 import { clampViewerWidth } from "../../../src/systems/thread/model/viewer-width.ts";
 import { vizKey } from "../../../src/shared/chat-bar/viz-mode.ts";

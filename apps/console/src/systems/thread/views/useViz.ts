@@ -4,7 +4,7 @@
 import { useEffect, useRef } from "react";
 import { setVizActive, useVizMode } from "../../../shared/chat-bar/viz-mode";
 import { clearVizChoice } from "../model/viz-flow";
-import { useViewer } from "../model/viewer-store";
+import { useViewer } from "../../../shared/viewer/viewer-store";
 
 export function useViz(wolf: string, threadId: string, publish: boolean): { viz: boolean; choice: boolean; setChoice: (on: boolean) => void } {
 	const [choice, setChoice] = useVizMode(wolf, threadId);

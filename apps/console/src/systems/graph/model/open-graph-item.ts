@@ -1,5 +1,5 @@
-import { hostStoreArgs, pageHost } from "../../thread/model/viewer-host";
-import { openView, openViewInNewPane } from "../../thread/model/viewer-store";
+import { hostStoreArgs, pageHost } from "../../../shared/viewer/viewer-host";
+import { openView, openViewInNewPane } from "../../../shared/viewer/viewer-store";
 
 /** The graph page's viewer host: work items and KB entries only; the address is left alone (the graph owns its own `?focus=`). */
 export const graphViewerHost = pageHost("graph", ["work", "kb"], false);

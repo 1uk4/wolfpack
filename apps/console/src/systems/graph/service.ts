@@ -47,9 +47,6 @@ export const mutations = {
 export type BranchTrees = Record<string, WorkspaceBranch[] | null>;
 const MAX_TREES = 12;
 
-/** The domains the KB replayer reads. Only wolfpack for now: a wider read (per-domain, with `since`) stalls the 1-CPU hub until work-wolfpack-DjK7GMv fixes its activity index; widen this list then. */
-export const REPLAY_DOMAINS: readonly string[] = ["wolfpack"];
-
 export const queries = {
 	/** The branch tree of each git workspace on the map (one read each; a 404 is null, any other failure is a query error the map ignores). */
 	branches: (api: Api, wsIds: readonly string[]): QueryDef<BranchTrees> => {

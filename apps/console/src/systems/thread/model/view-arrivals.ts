@@ -1,5 +1,5 @@
-import { hostAllows, type ViewerHost } from "./viewer-host";
-import { parseFrameDescriptor, type ViewDescriptor } from "./view-descriptor";
+import { hostAllows, type ViewerHost } from "../../../shared/viewer/viewer-host";
+import { parseFrameDescriptor, type ViewDescriptor } from "../../../shared/viewer/view-descriptor";
 
 export interface ViewBlock { type: string; objectId: string; rev: number; data?: unknown }
 

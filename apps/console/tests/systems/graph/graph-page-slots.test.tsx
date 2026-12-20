@@ -224,7 +224,7 @@ describe("graph page slots", () => {
 describe("graph page focus link and the panel", () => {
 	it("the docked panel starts closed until the owner opens it", async () => {
 		const seen = { view: () => <p data-testid="panel-seen">open</p> };
-		const knowledge = { id: "knowledge", required: true, routes: [], links: {}, nav: [{ route: "x", label: "Knowledge", group: "knowledge" }], panel: { id: "kb", label: "Knowledge", order: -1, ...seen } };
+		const knowledge = { id: "knowledge", required: true, slots: {}, routes: [], links: {}, nav: [{ route: "x", label: "Knowledge", group: "knowledge" }], panel: { id: "kb", label: "Knowledge", order: -1, ...seen } };
 		const { hub } = await mountGraph([], async () => kb as never, [knowledge]);
 		await act(async () => { await new Promise((r) => setTimeout(r, 200)); });
 		assert.equal(document.body.querySelector("[data-testid=panel-seen]"), null);
@@ -233,7 +233,7 @@ describe("graph page focus link and the panel", () => {
 	it("#/kb?focus=ent:x also selects the entry: the Knowledge tab receives it as its node", async () => {
 		const loc = window as unknown as { location: { hash: string } };
 		const seen = { view: (p: { focusNode?: string }) => <p data-testid="panel-seen">{p.focusNode ?? "none"}</p> };
-		const knowledge = { id: "knowledge", required: true, routes: [], links: {}, nav: [{ route: "x", label: "Knowledge", group: "knowledge" }], panel: { id: "kb", label: "Knowledge", order: -1, ...seen } };
+		const knowledge = { id: "knowledge", required: true, slots: {}, routes: [], links: {}, nav: [{ route: "x", label: "Knowledge", group: "knowledge" }], panel: { id: "kb", label: "Knowledge", order: -1, ...seen } };
 		const withEntry = { ...kb, nodes: [...kb.nodes, { id: "ent:x", kind: "entry", label: "x", depth: 1 }] };
 		loc.location.hash = "#/kb?focus=ent:x";
 		try {

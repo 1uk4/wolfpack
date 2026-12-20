@@ -8,7 +8,7 @@ import type { SubagentOptions, SubagentPort } from "../subagent-types.js";
 import { workspace } from "../adapters/workspace.js";
 import { hub as hubPort } from "../adapters/hub.js";
 import type { ChildCtx } from "./child-ctx.js";
-import { summaryOf } from "./child-views.js";
+import { summaryOf } from "./child-summary.js";
 import { slotError } from "./child-slots.js";
 const { WriterGuard } = workspace();
 const { runDir } = hubPort();
@@ -21,11 +21,18 @@ export interface Through {
 }
 
 export function createCtx(port: SubagentPort, opts: SubagentOptions, through: Through): ChildCtx {
-  const records = port.children.load((e) => port.onError(e));
+  const { childSet: set, summaryEnv: env } = port;
   let queueSeq = 0;
-  for (const r of records) queueSeq = Math.max(queueSeq, r.queuedSeq ?? 0);
+  for (const r of set.records) queueSeq = Math.max(queueSeq, r.queuedSeq ?? 0);
   const ctx: ChildCtx = {
-    records,
+    set,
+    env,
+    get records() {
+      return set.records;
+    },
+    set records(v) {
+      set.records = v;
+    },
     port,
     opts,
     log: port.ledger,
@@ -43,7 +50,7 @@ export function createCtx(port: SubagentPort, opts: SubagentOptions, through: Th
     shownPosition: new Map(),
     reserved: new Map(),
     lastSlotError: "",
-    outbox: new Outbox(records),
+    outbox: new Outbox(set.records),
     retries: new RetryTimers(),
     parentWatch: new Map(),
     chains: new Map(),
@@ -69,14 +76,10 @@ export function createCtx(port: SubagentPort, opts: SubagentOptions, through: Th
 function announce(ctx: ChildCtx, rec: ChildRecord): void {
   const thread = ctx.port.thread(rec.id);
   if (!thread) return;
-  thread.summary = summaryOf(ctx, rec);
+  thread.summary = summaryOf(ctx.env, rec);
   ctx.port.emitWolf({ type: "thread-updated", thread: thread.threadSummary() });
 }
 
 export function persist(ctx: ChildCtx): void {
-  try {
-    ctx.port.children.save(ctx.records);
-  } catch (e) {
-    ctx.port.onError(e);
-  }
+  ctx.set.persist();
 }

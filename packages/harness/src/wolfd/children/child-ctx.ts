@@ -9,6 +9,8 @@ import type { Installs } from "../subagent-installs.js";
 import type { SlotPool } from "../subagent-slots.js";
 import type { SilenceCause } from "../subagent-text.js";
 import type { ChildRecord } from "../subagent-store.js";
+import type { ChildSet } from "./child-state.js";
+import type { SummaryEnv } from "./child-summary.js";
 import type { SubagentOptions, SubagentPort, ToolOutcome } from "../subagent-types.js";
 import type { ThreadRuntime } from "../thread.js";
 import type { send } from "./child-start.js";
@@ -18,7 +20,10 @@ import type { workspace } from "../adapters/workspace.js";
 export const fail = (text: string): ToolOutcome => ({ text, isError: true });
 
 export interface ChildCtx {
-  /** The registry rows (shared base: created in child-make, persisted through `persist`). */
+  /** The registry-owned child set (the one instance) and what its summaries read. */
+  readonly set: ChildSet;
+  readonly env: SummaryEnv;
+  /** The set's records (a view of `set.records`). */
   records: ChildRecord[];
   readonly port: SubagentPort;
   readonly opts: SubagentOptions;

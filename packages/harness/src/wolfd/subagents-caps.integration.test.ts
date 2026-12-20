@@ -507,15 +507,15 @@ describe("stop during start", () => {
     await parentIdle(w);
     await settled(w, ["a:running", "b:queued#1"]);
     const b = (await byName(w)).b;
-    const mgr = (w.wolf.server as unknown as { subagents: { records: Array<{ id: string; state: string; stopping?: string }>; start(r: unknown): Promise<void>; finishStopped(r: unknown, by: string): void; cancelIfStopped(r: unknown, t: unknown): Promise<void>; port: { thread(id: string): unknown } } }).subagents;
-    const rec = mgr.records.find((r) => r.id === b.id)!;
+    const mgr = (w.wolf.server as unknown as { registry: { childSet: { records: Array<{ id: string; state: string; stopping?: string }> } }; subagents: { start(r: unknown): Promise<void>; finishStopped(r: unknown, by: string): void; cancelIfStopped(r: unknown, t: unknown): Promise<void>; port: { thread(id: string): unknown } } });
+    const rec = mgr.registry.childSet.records.find((r) => r.id === b.id)!;
     // stopped in the window right after the submit, while the turn is running
-    const thread = mgr.port.thread(b.id) as { isRunning: boolean };
+    const thread = mgr.subagents.port.thread(b.id) as { isRunning: boolean };
     g.a.open();
     await vi.waitFor(() => expect(thread.isRunning).toBe(true), { timeout: 8000 });
     rec.state = "stopped";
-    mgr.finishStopped(rec, "parent");
-    await mgr.cancelIfStopped(rec, thread);
+    mgr.subagents.finishStopped(rec, "parent");
+    await mgr.subagents.cancelIfStopped(rec, thread);
     await new Promise((r) => setTimeout(r, 300));
     expect(await view(w)).toEqual(["a:done", "b:stopped"]);
     const ledger = await w.client.getLedger!(b.id);

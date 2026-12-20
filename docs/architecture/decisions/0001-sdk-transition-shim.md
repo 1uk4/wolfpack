@@ -84,7 +84,7 @@ Left, with the reason. "workapi" callers send the wolf token as `X-API-Key` to `
 | harness/wolfd/memory-read.ts:233 | GET /work/:id | `work.get` | unavailable, F7 |
 | harness/wolfd/memory-read.ts:254, 312, 390 | GET /work?domain&fields=summary[&archived=0][&ids=] | `work.list` | the SDK drops `fields`, `archived`, `ids` and paging. F7 |
 | harness/wolfd/memory-read.ts:288 | GET /work?partOf= | `work.list` | needs `workspace`. F7 |
-| harness/wolfd/task-notice.ts:50 | GET /work?domain&partOf&fields=summary | `work.list` | `fields=summary` dropped (heavy log/criteria payload); a wolf token on /v1/work is unverified. F7 |
+| harness/wolfd/threads/task-notice.ts:50 | GET /work?domain&partOf&fields=summary | `work.list` | `fields=summary` dropped (heavy log/criteria payload); a wolf token on /v1/work is unverified. F7 |
 | harness/wolfd/server.ts:805 (noteOnFeature) | PATCH /work/:id {note} | `work.update` | F14 (per-wolf token; F5-6 issues it): the SDK sends Bearer to the hub origin and has no X-Wolf, so it moves with the wolf tools under the wolf's own token |
 | memory/src/work-record.ts:455, 463 | WorkClient (all task_* tools) | `work.*`, `work.appendRecord` | actor headers: F14 (per-wolf token; F5-6 issues it), the task_* tools become SDK wrappers. appendRecord is unavailable: F7 |
 | harness/telegram/index.ts:636 | POST <endpoint>/transcribe | none | no v1 route for transcription; needs an owner (F15 attachments is the closest) |

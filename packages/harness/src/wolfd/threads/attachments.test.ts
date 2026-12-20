@@ -3,9 +3,9 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ATTACHMENT_MAX_BYTES } from "@wolfpack/protocol";
-import { fauxAssistantMessage } from "./testing/scripted-model.js";
+import { fauxAssistantMessage } from "../testing/scripted-model.js";
 import { removeThreadAttachments } from "./attachments.js";
-import { startTestWolf, type TestWolf } from "./testing/test-wolf.js";
+import { startTestWolf, type TestWolf } from "../testing/test-wolf.js";
 
 let tw: TestWolf | undefined;
 afterEach(async () => {

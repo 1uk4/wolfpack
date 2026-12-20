@@ -1,7 +1,7 @@
 /** A child thread's summary comes from its stored record through its ThreadChild, so a direct read never lags the record, and a parent's closed reason closes a settled child. */
-import { createFocusStore } from "./adapters/focus-store.js";
+import { createFocusStore } from "../adapters/focus-store.js";
 import { describe, expect, it } from "vitest";
-import { ScriptedEngine } from "./testing/scripted-engine.js";
+import { ScriptedEngine } from "../testing/scripted-engine.js";
 import { ThreadRuntime } from "./thread.js";
 import { ThreadChild } from "./thread-child.js";
 

@@ -382,7 +382,7 @@ export default function createTasksExtension(
   /** First line of a successful ship result; the spent-yes check reads it back. */
   const shippedLine = (id: string) => `Shipped: ${id}`;
   /**
-   * wolfd's end-of-feature flow (wolfd/end-of-feature.ts, parsed in subagent-merge.ts ShipEvents) keys on this exact line, directly
+   * wolfd's end-of-feature flow (wolfd/threads/end-of-feature.ts, parsed in subagent-merge.ts ShipEvents) keys on this exact line, directly
    * after `Shipped: <id>`: `Feature-complete: <featureId>`. It is written when every other child of the real feature is done
    * (shipped, live or archived; a feature with no other child counts). Keep the format in step with FEATURE_COMPLETE_LINE.
    */

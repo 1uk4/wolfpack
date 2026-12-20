@@ -1,7 +1,7 @@
 /** Serving behaviours beyond the contract: snapshots on engine resync, mid-run attach, message reconstruction. */
 import { afterEach, describe, expect, it } from "vitest";
 import { parseThreadEvent, type ThreadEvent } from "@wolfpack/protocol";
-import { applyEntry, messagesFromEntries } from "./messages.js";
+import { applyEntry, messagesFromEntries } from "./threads/messages.js";
 import { ScriptedEngine } from "./testing/scripted-engine.js";
 import { WolfServer } from "./server.js";
 

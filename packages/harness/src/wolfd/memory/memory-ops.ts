@@ -8,7 +8,7 @@ import { memory } from "../adapters/memory.js";
 import { disposeMemoryEvents, memoryEventsFor, type MemoryEventBus } from "../../memory/events.js";
 import { memoryActivityListener, startMemoryObserveBeat } from "../activity/activity-memory.js";
 import type { KbRoots } from "@wolfpack/kb-store/shared";
-import { startPendingRetry } from "../pending-retry.js";
+import { startPendingRetry } from "../threads/pending-retry.js";
 import { DEFAULT_CONSOLIDATION } from "@wolfpack/engine";
 import { HttpError } from "../http-error.js";
 import type { WolfServerOptions } from "../lifecycle/options.js";

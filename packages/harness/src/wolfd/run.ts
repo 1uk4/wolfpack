@@ -51,10 +51,10 @@ import { buildWolfModels, storedProviderIds } from "@wolfpack/engine/models/regi
 import { WolfServer } from "./server.js";
 import type { ThreadConversations } from "./lifecycle/options.js";
 import { buildClassifierModel } from "./focus/classifier-model.js";
-import { ThreadBridge, createThreadToolsExtension } from "./thread-tools.js";
+import { ThreadBridge, createThreadToolsExtension } from "./threads/thread-tools.js";
 import { createKbToolsExtension } from "./hub/kb-tools.js";
 import { SubagentBridge, createSubagentExtension } from "./children/child-tools.js";
-import { ThreadReviewBridge, createThreadReviewExtension } from "./thread-review-tool.js";
+import { ThreadReviewBridge, createThreadReviewExtension } from "./threads/thread-review-tool.js";
 import { startLibrarianSweep, startSweepTimer } from "../sweep-host.js";
 import type { SweepManager, SweepWorkerConfig } from "@wolfpack/kb-curate/sweep-runner/sweep-worker";
 import type { KbRoots } from "@wolfpack/kb-store/shared";
@@ -68,9 +68,9 @@ import { prepareSocketPath } from "./socket.js";
 import { usage } from "./adapters/usage.js";
 import type { PriceTable, UsageBackfillSource, UsageIngestCall } from "./ports/usage.js";
 import { createWolfStamper } from "./activity/usage-stamp.js";
-import { ThreadCosts } from "./thread-cost.js";
-import { effectiveThreadModel } from "./thread-model-resolve.js";
-import { loadHomeSettings, loadThreadModel, loadThreads, setThreadWorkspace, settingsOfSaved } from "./threads.js";
+import { ThreadCosts } from "./threads/thread-cost.js";
+import { effectiveThreadModel } from "./threads/thread-model-resolve.js";
+import { loadHomeSettings, loadThreadModel, loadThreads, setThreadWorkspace, settingsOfSaved } from "./threads/threads.js";
 
 export interface StartWolfOptions {
   /** Path to wolf.yaml. */

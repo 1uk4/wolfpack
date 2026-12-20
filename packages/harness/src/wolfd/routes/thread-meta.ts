@@ -1,7 +1,7 @@
 import { CompactBodySchema, PutThreadFocusBodySchema, ThreadModelSchema } from "@wolfpack/protocol";
 import { HttpError } from "../http-error.js";
 import type { RouteDef } from "./router.js";
-import { loadThreadModel, saveThreadModel } from "../threads.js";
+import { loadThreadModel, saveThreadModel } from "../threads/threads.js";
 
 /** Per-thread model, focus, context, compaction, cost and git row. */
 export function threadMetaRoutes(): RouteDef[] {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createFocusStore } from "./adapters/focus-store.js";
+import { createFocusStore } from "../adapters/focus-store.js";
 import type { Card } from "@wolfpack/protocol";
 import { CARD_DETAILS_KEY } from "@wolfpack/engine/turn";
 import { EngineBusyError } from "@wolfpack/engine/turn";

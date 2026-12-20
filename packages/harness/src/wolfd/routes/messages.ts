@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import type { IncomingMessage } from "node:http";
 import { ATTACHMENT_MAX_BYTES, ATTACHMENT_NAME_HEADER, SubmitBodySchema } from "@wolfpack/protocol";
 import { diagramPath } from "../../diagrams.js";
-import { AttachmentError, loadAttachment, storeAttachment } from "../attachments.js";
+import { AttachmentError, loadAttachment, storeAttachment } from "../threads/attachments.js";
 import { HttpError } from "../http-error.js";
 import type { RouteDef } from "./router.js";
 

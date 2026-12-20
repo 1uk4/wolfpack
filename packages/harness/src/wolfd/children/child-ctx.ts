@@ -12,7 +12,7 @@ import type { ChildRecord } from "./store/subagent-store.js";
 import type { ChildSet } from "./child-state.js";
 import type { SummaryEnv } from "./child-summary.js";
 import type { SubagentOptions, SubagentPort, ToolOutcome } from "./child-types.js";
-import type { ThreadRuntime } from "../thread.js";
+import type { ThreadRuntime } from "../threads/thread.js";
 import type { send } from "./child-start.js";
 import type { discard } from "./child-spawn.js";
 import type { workspace } from "../adapters/workspace.js";

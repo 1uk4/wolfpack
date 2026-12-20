@@ -14,8 +14,8 @@ import { readFocus } from "@wolfpack/memory";
 import type { ToolContext } from "@wolfpack/engine/extension";
 import { ScriptedEngine } from "../testing/scripted-engine.js";
 import { WolfServer } from "../server.js";
-import { ThreadRuntime } from "../thread.js";
-import { ThreadBridge, createThreadTools } from "../thread-tools.js";
+import { ThreadRuntime } from "../threads/thread.js";
+import { ThreadBridge, createThreadTools } from "../threads/thread-tools.js";
 
 const ITEMS: Record<string, Record<string, unknown>> = {
   "work-wolfpack-feat0001": { id: "work-wolfpack-feat0001", kind: "feature", title: "Feat", stage: "in_build", domain: "wolfpack", dependsOn: [] },

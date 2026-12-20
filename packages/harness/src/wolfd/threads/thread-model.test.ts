@@ -5,8 +5,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ScriptedEngine } from "./testing/scripted-engine.js";
-import { WolfServer } from "./server.js";
+import { ScriptedEngine } from "../testing/scripted-engine.js";
+import { WolfServer } from "../server.js";
 
 const CATALOG = { source: "builtin", models: [
   { provider: "anthropic", id: "good", label: "Good", kind: "chat", codingChat: true, reachable: true },

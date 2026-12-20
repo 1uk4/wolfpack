@@ -20,7 +20,7 @@
  */
 import { visibleFields, type ThreadMessage, type ThreadObject } from "@wolfpack/protocol";
 import { CARD_ANSWER_KIND, USER_ENTRY_KIND, cardOfToolMessage, objectFromCall, pinFromCall, type CardAnswerData, type EngineEvent } from "@wolfpack/engine/turn";
-import { answerValue } from "./cards/cards.js";
+import { answerValue } from "../cards/cards.js";
 import { stripSupersededNotes, stripTaskNotice, type SupersededCard } from "@wolfpack/engine/notices/superseded-note.js";
 
 type Entry = Extract<EngineEvent, { type: "message_end" }>["entry"];

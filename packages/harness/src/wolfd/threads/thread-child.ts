@@ -1,8 +1,8 @@
 /** What a child thread reads of itself: its stored state and summary, its ledger and its token use. Held as ThreadRuntime.child. */
 import type { AnyThreadSummary, LedgerEntry, LedgerKind, LedgerParty } from "@wolfpack/protocol";
-import { closedOf, summaryOf, type SummaryEnv } from "./children/child-summary.js";
-import type { ChildLedger } from "./children/store/child-ledger.js";
-import type { ChildRecord } from "./children/store/subagent-store.js";
+import { closedOf, summaryOf, type SummaryEnv } from "../children/child-summary.js";
+import type { ChildLedger } from "../children/store/child-ledger.js";
+import type { ChildRecord } from "../children/store/subagent-store.js";
 
 export class ThreadChild {
   constructor(

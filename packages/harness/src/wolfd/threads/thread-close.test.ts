@@ -5,8 +5,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { ScriptedEngine } from "./testing/scripted-engine.js";
-import { WolfServer } from "./server.js";
+import { ScriptedEngine } from "../testing/scripted-engine.js";
+import { WolfServer } from "../server.js";
 
 const ITEMS: Record<string, Record<string, unknown>> = {
   "work-wolfpack-feat0001": { id: "work-wolfpack-feat0001", kind: "feature", title: "Feat", stage: "in_build", domain: "wolfpack", dependsOn: [] },

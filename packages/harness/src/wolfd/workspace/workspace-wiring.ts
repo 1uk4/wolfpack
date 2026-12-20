@@ -4,7 +4,7 @@
  */
 import { dirname, join } from "node:path";
 import { workspace } from "../adapters/workspace.js";
-import { ThreadRuntime } from "../thread.js";
+import { ThreadRuntime } from "../threads/thread.js";
 import { createWorkspaceEvents, type WorkspaceEvents } from "./workspace-events.js";
 import { createWorkspaceOps, type WorkspaceOps } from "./workspace-ops.js";
 import { createContextCache, createWorkspaceNameCache, contextRoots, maxActiveRoots, watcherBudget, loadContexts, type WsContext } from "./workspace-contexts.js";
@@ -13,7 +13,7 @@ import type { BranchIndex, Owner, ChangeTracker } from "../ports/workspace.js";
 import { createViewedRoots } from "./viewed-roots.js";
 import { clearChangeHook, setChangeHook, type ChangeHook } from "@wolfpack/engine/tools/change-hook.js";
 import type { Children } from "../children/children.js";
-import { loadThreads } from "../threads.js";
+import { loadThreads } from "../threads/threads.js";
 import type { ChildRecord } from "../children/store/subagent-store.js";
 import type { WolfServerOptions } from "../lifecycle/options.js";
 

@@ -6,8 +6,8 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DEFAULT_THREAD_SETTINGS, ThreadModelRefSchema, ThreadSettingsSchema, ThreadColorSchema, type ThreadSettings } from "@wolfpack/protocol";
 import type { Workspace } from "@wolfpack/workspaces";
-import { memory } from "./adapters/memory.js";
-import { HttpError } from "./http-error.js";
+import { memory } from "../adapters/memory.js";
+import { HttpError } from "../http-error.js";
 
 export type ThreadModelRef = { provider: string; id: string };
 

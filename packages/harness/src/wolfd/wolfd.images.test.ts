@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createStatelessStreams } from "pi-claude-bridge-stateless/stateless";
-import { inlineAttachments, storeAttachment } from "./attachments.js";
+import { inlineAttachments, storeAttachment } from "./threads/attachments.js";
 
 const crc = (b: Buffer) => {
   let c = ~0;

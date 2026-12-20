@@ -8,8 +8,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { appendLedger, type UsageEvent } from "@wolfpack/usage";
-import { fauxAssistantMessage } from "./testing/scripted-model.js";
-import { startTestWolf, type TestWolf } from "./testing/test-wolf.js";
+import { fauxAssistantMessage } from "../testing/scripted-model.js";
+import { startTestWolf, type TestWolf } from "../testing/test-wolf.js";
 
 let tw: TestWolf | undefined;
 let dir: string | undefined;

@@ -3,28 +3,28 @@
  */
 import { randomUUID } from "node:crypto";
 import { type ThreadSettings, type AnyThreadSummary } from "@wolfpack/protocol";
-import { memory } from "./adapters/memory.js";
-import { hub as hubPort } from "./adapters/hub.js";
-import { HttpError } from "./http-error.js";
-import { workspace } from "./adapters/workspace.js";
+import { memory } from "../adapters/memory.js";
+import { hub as hubPort } from "../adapters/hub.js";
+import { HttpError } from "../http-error.js";
+import { workspace } from "../adapters/workspace.js";
 import { ThreadRuntime, type WolfEventDraft } from "./thread.js";
-import type { Children } from "./children/children.js";
-import { cwdMoveNote } from "./children/child-text.js";
+import type { Children } from "../children/children.js";
+import { cwdMoveNote } from "../children/child-text.js";
 import { endOfFeatureText } from "./end-of-feature.js";
 import { AUTOSHIP_KEY, BRANCH_BASE_KEY, readDirective } from "./body-directives.js";
 import { prUrlOf } from "./thread-review-tool.js";
 import { withThreadMessageMarker } from "./thread-message-marker.js";
 import { type SavedThread, claimEndOfFeature, releaseEndOfFeature, featureInfo, featureThreadId, loadThreads, removeThread, saveThread } from "./threads.js";
 import { type Workspace } from "@wolfpack/workspaces";
-import type { WolfServerOptions } from "./lifecycle/options.js";
+import type { WolfServerOptions } from "../lifecycle/options.js";
 import type { ThreadRegistry } from "./thread-registry.js";
-import type { GraduationHost } from "./graduation/graduation-ops.js";
-import type { FocusOps } from "./focus/focus-ops.js";
-import type { SettingsOps } from "./lifecycle/settings-ops.js";
-import type { WorkspaceWiring } from "./workspace/workspace-wiring.js";
+import type { GraduationHost } from "../graduation/graduation-ops.js";
+import type { FocusOps } from "../focus/focus-ops.js";
+import type { SettingsOps } from "../lifecycle/settings-ops.js";
+import type { WorkspaceWiring } from "../workspace/workspace-wiring.js";
 const { gitOk } = workspace();
 
-import type { FocusStore } from "./ports/focus-store.js";
+import type { FocusStore } from "../ports/focus-store.js";
 
 export interface FeatureHandoffDeps {
   focusStore: FocusStore;

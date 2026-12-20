@@ -5,9 +5,9 @@ import { type ThreadSettings, type ThreadSettingsResponse } from "@wolfpack/prot
 import { memory } from "../adapters/memory.js";
 import { hub as hubPort } from "../adapters/hub.js";
 import { HttpError } from "../http-error.js";
-import { ThreadRuntime } from "../thread.js";
-import { effectiveThreadModel } from "../thread-model-resolve.js";
-import { saveHomeSettings, setThreadSettings } from "../threads.js";
+import { ThreadRuntime } from "../threads/thread.js";
+import { effectiveThreadModel } from "../threads/thread-model-resolve.js";
+import { saveHomeSettings, setThreadSettings } from "../threads/threads.js";
 import type { WolfServerOptions } from "./options.js";
 const { writeThreadAutoShip } = memory();
 

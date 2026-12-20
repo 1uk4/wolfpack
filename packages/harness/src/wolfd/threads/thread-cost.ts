@@ -10,8 +10,8 @@
  */
 import { open, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { usage } from "./adapters/usage.js";
-import type { UsageEvent } from "./ports/usage.js";
+import { usage } from "../adapters/usage.js";
+import type { UsageEvent } from "../ports/usage.js";
 import type { ThreadCost } from "@wolfpack/protocol";
 
 const DEFAULT_MAX_BYTES = 64 * 1024 * 1024;

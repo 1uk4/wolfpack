@@ -7,7 +7,7 @@ import { makeTempRepo, type TempRepo } from "@wolfpack/workspaces";
 import { defineExtension, defineTool } from "@earendil-works/pi-durable";
 import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "./testing/scripted-model.js";
 import { join } from "node:path";
-import { loadThreads } from "./threads.js";
+import { loadThreads } from "./threads/threads.js";
 import { startTestWolf, type TestWolf } from "./testing/test-wolf.js";
 
 let tw: TestWolf | undefined;

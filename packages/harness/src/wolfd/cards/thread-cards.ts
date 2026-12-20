@@ -20,11 +20,11 @@ import {
   type SubmitCardBody,
 } from "@wolfpack/protocol";
 import { EngineBusyError, type EngineConversation, type SubmitOptions, type ThreadEventDraft } from "@wolfpack/engine/turn";
-import { attachmentExists, imageParts } from "../attachments.js";
+import { attachmentExists, imageParts } from "../threads/attachments.js";
 import { isImageOnly } from "./kinds/types.js";
 import { answerText, attachmentIds, dropHiddenAnswers, questionNumbers, validateAnswers, type CardTracker, type ReadyAnswer } from "./cards.js";
 import { HttpError } from "../http-error.js";
-import type { ThreadHost } from "../thread.js";
+import type { ThreadHost } from "../threads/thread.js";
 
 /** Answers being submitted: the thread reads busy from the claim until the next turn starts (never idle in between). */
 export interface AnswerState {

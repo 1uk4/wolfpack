@@ -5,7 +5,7 @@ import { mainState } from "./isolation/child-git.js";
 import { CAUSE_TEXT, IDLE_RESUME_TEXT, formatElapsed, stepOf, type SilenceCause } from "./child-text.js";
 import { subAgentHead } from "@wolfpack/engine/notices/injected-text.js";
 import type { ChildRecord } from "./store/subagent-store.js";
-import { STALL_ERROR_PREFIX, type ThreadRuntime } from "../thread.js";
+import { STALL_ERROR_PREFIX, type ThreadRuntime } from "../threads/thread.js";
 import { type ChildCtx } from "./child-ctx.js";
 import { message } from "./child-spawn.js";
 import { start, stop } from "./child-start.js";

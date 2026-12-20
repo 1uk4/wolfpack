@@ -12,7 +12,7 @@ import { siblingWorktrees } from "./isolation/child-paths.js";
 import type { ToolOutcome } from "./child-types.js";
 import { subAgentHead } from "@wolfpack/engine/notices/injected-text.js";
 import type { ChildRecord } from "./store/subagent-store.js";
-import { type ThreadRuntime } from "../thread.js";
+import { type ThreadRuntime } from "../threads/thread.js";
 import { type InstallResult } from "@wolfpack/workspaces";
 import { workspace } from "../adapters/workspace.js";
 import { type ChildCtx, fail } from "./child-ctx.js";

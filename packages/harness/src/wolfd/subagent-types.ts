@@ -1,4 +1,5 @@
 /** What the sub-agent manager is configured with, and what it needs from the server around it. */
+import type { ChildStore } from "./child-store.js";
 import type { ChildLedger } from "./subagent-ledger.js";
 import type { FocusStore } from "./ports/focus-store.js";
 import type { AnyThreadSummary } from "@wolfpack/protocol";
@@ -58,6 +59,8 @@ export interface SubagentOptions {
 export interface SubagentPort {
   readonly name: string;
   readonly den: string;
+  /** Where the child records are kept. */
+  readonly children: ChildStore;
   readonly focus: FocusStore;
   /** The one shared per-child ledger store (owned by the thread registry). */
   readonly ledger: ChildLedger;

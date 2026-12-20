@@ -1071,6 +1071,7 @@ ${text}`;
         const res = await mergeChild(ws, feature, {}, { autosquash: this.opts.autosquash === true, ...(this.opts.mergeStyle ? { merge: this.opts.mergeStyle } : {}) });
         if (!res.ok) {
           this.log.append(rec.id, "system", "parent", "error", `merge conflict: ${res.files.join(", ")}`);
+          this.port.onError(new Error(`subagent ${rec.id} not merged: merge conflict: ${res.files.join(", ")}`));
           tried();
           return say(conflictText(rec, ws, feature, res.files, res.notes));
         }
@@ -1078,6 +1079,7 @@ ${text}`;
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
         this.log.append(rec.id, "system", "parent", "error", `merge refused: ${msg}`);
+        this.port.onError(new Error(`subagent ${rec.id} not merged: merge refused: ${msg}`));
         tried();
         return say(dirtyText(rec, ws, msg));
       }

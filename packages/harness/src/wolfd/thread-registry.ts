@@ -84,6 +84,10 @@ export class ThreadRegistry {
       ancestorsOf: (id) => this.relatives(id, "up"),
       descendantsOf: (id) => this.relatives(id, "down"),
       childSummary: (id) => this.d.subagents()?.summaryById(id),
+      childOwner: {
+        submit: (id, text, whenBusy, refs) => this.d.subagents()!.submitFromOwner(id, text, whenBusy, refs),
+        abort: (id) => this.d.subagents()!.abortFromOwner(id),
+      },
       onError: (e) => this.d.opts.onError?.(e),
       ...(this.d.opts.beforeSubmit ? { beforeTurn: (id: string) => this.d.opts.beforeSubmit?.(id) } : {}),
       applyTier: (c, tier) => (this.d.opts.conversations?.setTier ? this.d.opts.conversations.setTier(c, tier, this.d.opts.den && summary.kind !== "process" ? loadThreadModel(this.d.opts.den, summary.id, summary.kind === "home") : null) : Promise.resolve()),

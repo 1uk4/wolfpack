@@ -5,6 +5,7 @@
  */
 import { answerPaged } from "../../packages/harness/src/wolfd/testing/test-ask-call.js";
 import { stripSupersededNotes } from "@wolfpack/harness/memory";
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createServer, type Server } from "node:http";
@@ -211,7 +212,14 @@ const parentSaid = async (w: TestWolf, parent: string, needle: string) => {
     await vi.waitFor(async () => expect((await w.client.getThread(parent)).messages.map((m) => m.text).join("\n")).toContain(needle), { timeout: 8000 });
   } catch (e) {
     const kids = regOf(w).children.map((c) => `${c.id} state=${c.state} mergeTried=${c.mergeTried} workspace=${c.workspace ? "yes" : "no"}`);
-    throw new Error(`${e instanceof Error ? e.message : e}\n--- children\n${kids.join("\n")}\n--- work API requests (${new Date().toISOString()} now)\n${requestLog.join("\n")}`);
+    const sh = (cwd: string, args: string[]) => { try { return execFileSync("git", args, { cwd, encoding: "utf8" }).trim() || "(clean)"; } catch (err) { return `git failed: ${err instanceof Error ? err.message : err}`; } };
+    const detail = regOf(w).children.map((c) => {
+      const ledger = join(w.wolf.config.den, "wolfd", "ledgers", `${c.id}.jsonl`);
+      const lines = existsSync(ledger) ? readFileSync(ledger, "utf8").split("\n").filter((l) => /merge|error/i.test(l)) : [];
+      const feat = threadsOf(w).find((t) => t.id === parent)?.workspace as { path: string } | undefined;
+      return `${c.id} outbox=${JSON.stringify(c.outbox ?? c.deliveries ?? null)}\n ledger: ${lines.join("\n ") || "(none)"}\n child status: ${c.workspace ? sh(c.workspace.path, ["status", "--porcelain"]) : "(no workspace)"}\n feature status: ${feat ? sh(feat.path, ["status", "--porcelain"]) : "(none)"}`;
+    });
+    throw new Error(`${e instanceof Error ? e.message : e}\n--- children\n${kids.join("\n")}\n--- merge detail\n${detail.join("\n")}\n--- wolfd log\n${logLines.slice(-20).join("\n")}\n--- work API requests (${new Date().toISOString()} now)\n${requestLog.join("\n")}`);
   }
 };
 const branches = (r: TempRepo) => r.git(["branch", "--format=%(refname:short)"]).split("\n").sort();

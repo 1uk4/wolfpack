@@ -425,7 +425,7 @@ describe("feature workspace safety", () => {
 describe("rollback and edge repos", () => {
   it("a spawn whose conversation cannot be created leaves no worktree, branch or guard", async () => {
     const { w } = await boot();
-    const m = (w.wolf.server as unknown as { subagents: { opts: { createOwned: () => Promise<never> } } }).subagents;
+    const m = (w.wolf.server as unknown as { subagents: { ctx: { opts: { createOwned: () => Promise<never> } } } }).subagents.ctx;
     m.opts.createOwned = async () => {
       throw new Error("boom");
     };

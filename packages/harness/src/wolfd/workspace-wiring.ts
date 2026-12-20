@@ -12,7 +12,7 @@ import { createWorkspaceApiState, type WorkspaceApiDeps } from "./workspace-api.
 import type { BranchIndex, Owner, ChangeTracker } from "./ports/workspace.js";
 import { createViewedRoots } from "./viewed-roots.js";
 import { clearChangeHook, setChangeHook, type ChangeHook } from "@wolfpack/engine/tools/change-hook.js";
-import { SubagentManager } from "./subagents.js";
+import type { Children } from "./children/children.js";
 import { loadThreads } from "./threads.js";
 import type { ChildRecord } from "./subagent-store.js";
 import type { WolfServerOptions } from "./options.js";
@@ -22,7 +22,7 @@ export interface WorkspaceWiringDeps {
   opts: WolfServerOptions;
   threads: Map<string, ThreadRuntime>;
   boot: string;
-  subagents(): SubagentManager | undefined;
+  subagents(): Children | undefined;
   recordOf(threadId: string): ChildRecord | undefined;
   locate(t: ThreadRuntime): Promise<{ dir: string; base?: string } | undefined>;
 }

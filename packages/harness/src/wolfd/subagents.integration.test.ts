@@ -414,7 +414,7 @@ describe("questions", () => {
     return child;
   }
   const answer = { answers: { answer: { value: "main" } } };
-  type Mgr = { discard(rec: unknown): Promise<void>; closeChildrenOf(id: string): string[] };
+  type Mgr = { ctx: { discard(rec: unknown): Promise<void> }; closeChildrenOf(id: string): string[] };
   const mgr = (w: TestWolf) => (w.wolf.server as unknown as { subagents: Mgr }).subagents;
   const records = (w: TestWolf) => (w.wolf.server as unknown as { registry: { childSet: { records: Array<{ id: string }> } } }).registry.childSet.records;
 
@@ -443,7 +443,7 @@ describe("questions", () => {
     const parent = (tw!.wolf.server as unknown as { threads: Map<string, { observe(f: (e: { type: string; closed?: string }) => void): () => void }> }).threads.get(tw!.home)!;
     const seen: Array<{ type: string; closed?: string }> = [];
     parent.observe((e) => seen.push(e)); // the parent's open sheet is told the card is gone, not left stale
-    await mgr(tw!).discard(records(tw!).find((r) => r.id === child.id));
+    await mgr(tw!).ctx.discard(records(tw!).find((r) => r.id === child.id));
     const home = await tw!.client.getThread(tw!.home);
     expect(home.pendingCards).toBeUndefined();
     expect(home.status).not.toBe("needs-you");
@@ -704,9 +704,7 @@ describe("a steer-triggered turn is as visible as a submitted one", () => {
 
 type Mgr = {
   spawn(c: string, p: unknown): Promise<{ text: string; isError?: boolean }>;
-  persist(): void;
-  opts: { retryBaseMs?: number; createOwned: (...a: never[]) => Promise<never>; releaseOwner: (id: string) => Promise<void> };
-  port: { thread(id: string): { submit: (...a: never[]) => Promise<unknown> } | undefined };
+  ctx: { persist(): void; opts: { retryBaseMs?: number; createOwned: (...a: never[]) => Promise<never>; releaseOwner: (id: string) => Promise<void> }; port: { thread(id: string): { submit: (...a: never[]) => Promise<unknown> } | undefined } };
   releaseParent(id: string): Promise<void>;
 };
 const mgr = (w: TestWolf) => (w.wolf.server as unknown as { subagents: Mgr }).subagents;
@@ -810,8 +808,8 @@ describe("delivery", () => {
     tw = await boot(scriptedAgents({ gate }));
     const snaps: Array<{ state: string; outbox: number }> = [];
     const m = mgr(tw);
-    const persist = m.persist.bind(m);
-    m.persist = () => {
+    const persist = m.ctx.persist.bind(m.ctx);
+    m.ctx.persist = () => {
       persist();
       for (const c of readReg(tw!).children) snaps.push({ state: String(c.state), outbox: c.outbox.length });
     };
@@ -892,9 +890,9 @@ describe("delivery", () => {
     let open!: () => void;
     const gate = new Promise<void>((r) => (open = r));
     tw = await boot(scriptedAgents({ gate }));
-    mgr(tw).opts.retryBaseMs = 20;
+    mgr(tw).ctx.opts.retryBaseMs = 20;
     await say(tw, "spawn: SLOW work");
-    const parent = mgr(tw).port.thread(tw.home)!;
+    const parent = mgr(tw).ctx.port.thread(tw.home)!;
     const real = parent.submit.bind(parent);
     let failures = 0;
     parent.submit = async (...a: never[]) => {
@@ -984,7 +982,7 @@ describe("races", () => {
     await say(tw, "spawn: first");
     await parentSaw(tw, 'Sub-agent "tester" completed');
     const [c] = await kids(tw);
-    const child = mgr(tw).port.thread(c.id)!;
+    const child = mgr(tw).ctx.port.thread(c.id)!;
     const real = child.submit.bind(child);
     child.submit = async (...a: never[]) => {
       const ack = await real(...a);
@@ -1072,13 +1070,13 @@ describe("owner task lifecycle", () => {
     tw = await boot(scriptedAgents());
     const m = mgr(tw);
     const released: string[] = [];
-    const realCreate = m.opts.createOwned;
-    const realRelease = m.opts.releaseOwner;
-    m.opts.releaseOwner = async (id) => {
+    const realCreate = m.ctx.opts.createOwned;
+    const realRelease = m.ctx.opts.releaseOwner;
+    m.ctx.opts.releaseOwner = async (id) => {
       released.push(id);
       return realRelease(id);
     };
-    m.opts.createOwned = (async (...a: never[]) => {
+    m.ctx.opts.createOwned = (async (...a: never[]) => {
       const o = (await realCreate(...a)) as unknown as { conversation: { submit: unknown } };
       o.conversation.submit = async () => {
         throw new Error("no capacity");

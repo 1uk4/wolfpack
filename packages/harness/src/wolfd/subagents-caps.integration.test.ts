@@ -11,6 +11,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AnyThreadSummary, WolfEvent } from "@wolfpack/protocol";
 import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "./testing/scripted-model.js";
 import { SlotPool } from "./subagent-slots.js";
+import type { ChildCtx } from "./children/child-ctx.js";
+import { cancelIfStopped } from "./children/child-start.js";
+import { finishStopped } from "./children/child-turns.js";
 import { startTestWolf, type TestWolf } from "./testing/test-wolf.js";
 
 const wolves: TestWolf[] = [];
@@ -336,7 +339,7 @@ describe("stale slots", () => {
   });
 });
 
-const poolOf = (w: TestWolf) => (w.wolf.server as unknown as { subagents: { pool: SlotPool } }).subagents.pool;
+const poolOf = (w: TestWolf) => (w.wolf.server as unknown as { subagents: { ctx: { pool: SlotPool } } }).subagents.ctx.pool;
 
 describe("slot directory failures", () => {
   it("an unwritable slot dir does not crash wolfd: the child queues, then starts once the dir works", async () => {
@@ -507,15 +510,16 @@ describe("stop during start", () => {
     await parentIdle(w);
     await settled(w, ["a:running", "b:queued#1"]);
     const b = (await byName(w)).b;
-    const mgr = (w.wolf.server as unknown as { registry: { childSet: { records: Array<{ id: string; state: string; stopping?: string }> } }; subagents: { start(r: unknown): Promise<void>; finishStopped(r: unknown, by: string): void; cancelIfStopped(r: unknown, t: unknown): Promise<void>; port: { thread(id: string): unknown } } });
+    const mgr = (w.wolf.server as unknown as { registry: { childSet: { records: Array<{ id: string; state: string; stopping?: string }> } }; subagents: { ctx: ChildCtx } });
+    const ctx = mgr.subagents.ctx;
     const rec = mgr.registry.childSet.records.find((r) => r.id === b.id)!;
     // stopped in the window right after the submit, while the turn is running
-    const thread = mgr.subagents.port.thread(b.id) as { isRunning: boolean };
+    const thread = mgr.subagents.ctx.port.thread(b.id) as { isRunning: boolean };
     g.a.open();
     await vi.waitFor(() => expect(thread.isRunning).toBe(true), { timeout: 8000 });
     rec.state = "stopped";
-    mgr.subagents.finishStopped(rec, "parent");
-    await mgr.subagents.cancelIfStopped(rec, thread);
+    finishStopped(ctx, rec as never, "parent");
+    await cancelIfStopped(ctx, rec as never, thread as never);
     await new Promise((r) => setTimeout(r, 300));
     expect(await view(w)).toEqual(["a:done", "b:stopped"]);
     const ledger = await w.client.getLedger!(b.id);

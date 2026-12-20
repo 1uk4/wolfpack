@@ -21,7 +21,7 @@ import { ThreadChild } from "./thread-child.js";
 import { migrateSubagents } from "./subagent-migrate.js";
 import type { ChildRecord } from "./subagent-store.js";
 import { childThreadStore } from "./child-threads-store.js";
-import { SubagentManager } from "./subagents.js";
+import type { Children } from "./children/children.js";
 import { markConversationThread } from "@wolfpack/engine/tools/fence.js";
 import { usage } from "./adapters/usage.js";
 import { loadThreadModel, loadThreads } from "./threads.js";
@@ -38,7 +38,7 @@ export interface ThreadRegistryDeps {
   closing(): boolean;
   emit(draft: WolfEventDraft): void;
   tap: ActivityTap | undefined;
-  subagents(): SubagentManager | undefined;
+  subagents(): Children | undefined;
   classifier(): FocusClassifier | undefined;
   classifyAfterTurn(t: ThreadRuntime): Promise<void>;
   gitInfo: GitInfo;

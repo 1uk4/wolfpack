@@ -115,7 +115,7 @@ describe("graduation closes the feature's sub-agent threads", () => {
 
     const sm = (w.wolf.server as unknown as { subagents: { closeChildrenOf(id: string): string[] } }).subagents;
     const events: string[] = [];
-    const port = (sm as unknown as { port: { emitWolf(e: { type: string; thread?: { id: string } }): void } }).port;
+    const port = (sm as unknown as { ctx: { port: { emitWolf(e: { type: string; thread?: { id: string } }): void } } }).ctx.port;
     const orig = port.emitWolf.bind(port);
     port.emitWolf = (e) => {
       if (e.type === "thread-updated" && e.thread) events.push(e.thread.id);

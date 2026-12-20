@@ -64,8 +64,9 @@ describe("steer to a running child, then it finishes", () => {
   });
 });
 
-type Mgr = { port: { thread(id: string): { abort(): Promise<void> } | undefined }; abortFromOwner(id: string): Promise<void> };
-const mgr = (w: TestWolf) => (w.wolf.server as unknown as { subagents: Mgr }).subagents;
+type Mgr = { port: { thread(id: string): { abort(): Promise<void> } | undefined } };
+const sup = (w: TestWolf) => (w.wolf.server as unknown as { subagents: { ctx: Mgr; abortFromOwner(id: string): Promise<void> } }).subagents;
+const mgr = (w: TestWolf) => sup(w).ctx;
 
 /** A wolf whose child calls a tool, then holds its next model call until the gate opens (so a steer lands mid-run). */
 async function bootToolChild(env?: Record<string, string>): Promise<{ w: TestWolf; open: () => void; childId: string }> {
@@ -229,7 +230,7 @@ describe("what counts as a stop", () => {
   it("an explicit operator stop still stops the child", async () => {
     const { w, childId } = await bootToolChild();
     await new Promise((r) => setTimeout(r, 150));
-    await mgr(w).abortFromOwner(childId);
+    await sup(w).abortFromOwner(childId);
     await vi.waitFor(async () => expect((await w.client.listChildren!(w.home))[0]!.state).toBe("stopped"), { timeout: 5000 });
     expect(await entries(w, childId)).toContain("owner:stop");
   });

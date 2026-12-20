@@ -16,7 +16,7 @@ import { usage } from "./adapters/usage.js";
 import { kb } from "./adapters/kb.js";
 import type { FocusStore } from "./ports/focus-store.js";
 import type { WolfServerOptions } from "./options.js";
-import type { WolfEvents } from "./wolf-events.js";
+import type { WolfEvents } from "./activity/wolf-events.js";
 import type { ThreadRegistry } from "./thread-registry.js";
 import type { FocusOps } from "./focus-ops.js";
 import type { SettingsOps } from "./settings-ops.js";

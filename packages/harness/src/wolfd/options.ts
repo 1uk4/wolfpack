@@ -10,7 +10,7 @@ import { type ClassifierModelRequest } from "./classifier.js";
 import type { AskBridge } from "../extensions/ask.js";
 import { type ModelTable } from "@wolfpack/engine";
 import type { PromptBlock, ToolInfo } from "@wolfpack/prompts";
-import type { ActivityPublisher } from "./activity-publisher.js";
+import type { ActivityPublisher } from "./activity/activity-publisher.js";
 import { workspace } from "./adapters/workspace.js";
 import type { ThreadCostSource } from "./thread-cost.js";
 import type { ThreadHost } from "./thread-tools.js";

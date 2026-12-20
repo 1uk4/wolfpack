@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ActivityPublisher } from "./activity-publisher.js";
+import type { ActivityPublisher } from "./activity/activity-publisher.js";
 import { afterEach, expect, it } from "vitest";
 import { healthShapeProblems } from "@wolfpack/protocol/testing";
 import { ScriptedEngine } from "./testing/scripted-engine.js";

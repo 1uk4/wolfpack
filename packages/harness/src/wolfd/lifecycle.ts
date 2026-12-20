@@ -9,7 +9,7 @@ import { type AnyThreadSummary } from "@wolfpack/protocol";
 import { memory } from "./adapters/memory.js";
 import { hub as hubPort } from "./adapters/hub.js";
 import { prepareSocketPath } from "./socket.js";
-import { ActivityTap } from "./activity-tap.js";
+import { ActivityTap } from "./activity/activity-tap.js";
 import { workspace } from "./adapters/workspace.js";
 import { ThreadRuntime } from "./thread.js";
 import type { Children } from "./children/children.js";

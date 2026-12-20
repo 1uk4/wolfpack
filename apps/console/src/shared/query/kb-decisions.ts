@@ -6,12 +6,16 @@ import type { Answer, Api } from "../sdk";
 
 export type Decision = Answer<Api["kb"]["activity"]>["decisions"]["items"][number];
 
-export const kbDecisionsKey = (domain: string): QueryKey => ["activity", "kb-decisions", domain];
+/** The whole answer of GET /v1/kb/activity?domain=<d>&limit=200: decisions (Activity, graph flights) and changes (the replayer) read one cached request. */
+export type KbActivityAnswer = Answer<Api["kb"]["activity"]>;
+export type KbChangeRow = KbActivityAnswer["changes"]["domains"][number]["items"][number];
 
-/** The curator's recent decisions for one domain; no polling (60 s fresh), callers refetch on their own trigger. */
-export const kbDecisionsQuery = (api: Api, domain: string): QueryDef<Decision[]> => ({
+export const kbDecisionsKey = (domain: string): QueryKey => ["activity", "kb-activity", domain];
+
+/** One domain's KB activity; no polling (60 s fresh), callers refetch on their own trigger. Never add `since`: the hub's indexed read stalls on it. */
+export const kbActivityQuery = (api: Api, domain: string): QueryDef<KbActivityAnswer> => ({
 	queryKey: kbDecisionsKey(domain),
-	queryFn: async ({ signal }) => (await api.kb.activity({ query: { domain, limit: 200 } }, { signal })).decisions.items,
+	queryFn: ({ signal }) => api.kb.activity({ query: { domain, limit: 200 } }, { signal }),
 	staleTime: 60_000,
 });
 

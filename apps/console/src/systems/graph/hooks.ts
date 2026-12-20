@@ -1,15 +1,15 @@
 "use client";
 // Graph's hooks: the only thing the graph page calls for the hub's data.
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
-import { kbDecisionsQuery, type Decision } from "../../shared/query/kb-decisions";
+import { useQueries, useQueryClient } from "@tanstack/react-query";
+import { kbActivityQuery, type Decision, type KbChangeRow } from "../../shared/query/kb-decisions";
 import type { KbPendingItem } from "./model/live/kb-life";
 import { createGraphPrefs } from "./api";
 import { EMPTY_GROUPS, type GraphGroups } from "./model/groups";
 import type { ThreadFact } from "./model/graduate";
 import { useRuntime } from "../../shared/app/app";
 import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
-import { graphPrefsFor, mutations, queries, readPending, readPresence, type BranchTrees, type GraduationView, type GraphData, type KbChangeRow, type KbEntryView, type PresenceSnapshot, type WorkRecordView } from "./service";
+import { graphPrefsFor, mutations, queries, readPending, readPresence, type BranchTrees, type GraduationView, type GraphData, type KbEntryView, type PresenceSnapshot, type WorkRecordView } from "./service";
 
 export { graphPrefsFor };
 export type { BranchTrees, GraduationView, GraphData, KbEntryView, PresenceSnapshot, WorkRecordView };
@@ -97,11 +97,21 @@ export function usePendingReader(): () => Promise<KbPendingItem[]> {
 export function useDecisionsReader(): (domain: string) => Promise<readonly Decision[]> {
 	const api = useRuntime().client.api;
 	const qc = useQueryClient();
-	return useCallback((domain) => qc.fetchQuery({ ...kbDecisionsQuery(api, domain), staleTime: 15_000 }), [api, qc]);
+	return useCallback((domain) => qc.fetchQuery({ ...kbActivityQuery(api, domain), staleTime: 15_000 }).then((a) => a.decisions.items), [api, qc]);
 }
 
-/** The last 24h of KB changes of these domains (nothing is read for none). */
-export function useKbChanges(domains: readonly string[]): QueryShape<KbChangeRow[]> {
+/** The last 24h of KB changes of the replay domains, read from the shared KB activity cache (same request as the graph's decisions read: no extra hub load, no polling). */
+export function useKbChanges(domains: readonly string[]): { data: KbChangeRow[] | undefined; error: Error | null } {
 	const api = useRuntime().client.api;
-	return useServiceQuery(domains.length === 0 ? null : queries.changes(api, domains));
+	const rs = useQueries({ queries: domains.map((d) => kbActivityQuery(api, d)) });
+	const loaded = rs.length > 0 && rs.every((r) => r.data);
+	const minute = Math.floor(Date.now() / 60_000);
+	const data = useMemo(() => {
+		if (!loaded) return undefined;
+		const from = minute * 60_000 - 24 * 3_600_000;
+		return rs.flatMap((r) => r.data!.changes.domains.flatMap((d) => d.items)).filter((c) => Date.parse(c.at) >= from);
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [loaded, minute, ...rs.map((r) => r.data)]);
+	const error = (rs.find((r) => r.error)?.error as Error | null | undefined) ?? null;
+	return { data, error };
 }

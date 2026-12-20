@@ -47,20 +47,10 @@ export const mutations = {
 export type BranchTrees = Record<string, WorkspaceBranch[] | null>;
 const MAX_TREES = 12;
 
-/** The last 24h of KB changes: one domain per request (the hub lists 10 changes per domain unless one is asked), `since` = 24h ago, limit 200 (the route's cap). Domains are read one after another so the 1-CPU hub never serves them in parallel. */
-export type KbChangeRow = Answer<Api["kb"]["activity"]>["changes"]["domains"][number]["items"][number];
-async function readKbChanges(api: Api, domains: readonly string[], signal?: AbortSignal): Promise<KbChangeRow[]> {
-	const since = new Date(Date.now() - 24 * 3_600_000).toISOString();
-	const rows: KbChangeRow[] = [];
-	for (const domain of domains) {
-		const a = await api.kb.activity({ query: { domain, since, limit: 200 } }, { signal });
-		for (const d of a.changes.domains) rows.push(...d.items);
-	}
-	return rows;
-}
+/** The domains the KB replayer reads. Only wolfpack for now: a wider read (per-domain, with `since`) stalls the 1-CPU hub until work-wolfpack-DjK7GMv fixes its activity index; widen this list then. */
+export const REPLAY_DOMAINS: readonly string[] = ["wolfpack"];
 
 export const queries = {
-	changes: (api: Api, domains: readonly string[]): QueryDef<KbChangeRow[]> => ({ queryKey: ["graph", "kb-changes", ...domains], queryFn: ({ signal }) => readKbChanges(api, domains, signal), staleTime: 60_000 }),
 	/** The branch tree of each git workspace on the map (one read each; a 404 is null, any other failure is a query error the map ignores). */
 	branches: (api: Api, wsIds: readonly string[]): QueryDef<BranchTrees> => {
 		const ids = wsIds.slice(0, MAX_TREES);

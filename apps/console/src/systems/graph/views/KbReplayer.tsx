@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight, Pause, Play } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { EmptyState, ErrorState, LoadingState } from "../../../shared/ui/states";
 import { useGraph, useKbChanges } from "../hooks";
+import { REPLAY_DOMAINS } from "../service";
 import { enrichChanges, groupBatches, setOfBatch, setsAt, WINDOW_MS, type Batch } from "../model/kb-replay";
 import { openGraphItem } from "../model/open-graph-item";
 import { replayBus } from "../model/replay-bus";
@@ -14,20 +15,14 @@ const countText = (c: Record<string, number>): string => Object.entries(c).map((
 
 export function KbReplayer(): ReactNode {
 	const graph = useGraph();
-	const domains = useMemo(() => (graph.data?.kb.nodes ?? []).filter((n) => n.kind === "domain").map((n) => n.domain ?? n.id.slice(4)).sort(), [graph.data?.kb.nodes]);
-	const q = useKbChanges(domains);
+	const q = useKbChanges(REPLAY_DOMAINS);
 	const [now, setNow] = useState(() => Date.now());
 	useEffect(() => { if (q.data) setNow(Date.now()); }, [q.data]);
-	// While this tab is mounted and the page visible: tick `now` and re-read once a minute (the only refresh; graph.changed does not touch it).
-	const refresh = q.refresh;
+	// While this tab is mounted and the page visible: tick `now` once a minute. No re-read: the data is the graph's shared KB activity cache, refreshed by its own reads.
 	useEffect(() => {
-		const id = setInterval(() => {
-			if (document.hidden) return;
-			setNow(Date.now());
-			void refresh();
-		}, 60_000);
+		const id = setInterval(() => { if (!document.hidden) setNow(Date.now()); }, 60_000);
 		return () => clearInterval(id);
-	}, [refresh]);
+	}, []);
 	const batches = useMemo(() => groupBatches(enrichChanges(q.data ?? [], graph.data?.kb.nodes ?? [], graph.data?.kb.edges ?? []), now), [q.data, graph.data?.kb, now]);
 	const [playhead, setPlayhead] = useState<number | null>(null); // null: now
 	const [playing, setPlaying] = useState(false);
@@ -65,8 +60,7 @@ export function KbReplayer(): ReactNode {
 	}, [batches, T, focus]);
 	useEffect(() => () => { lastSig.current = null; replayBus.set(null); }, []);
 
-	if (graph.data && domains.length === 0) return <EmptyState title="No knowledge yet" hint="No domains to replay." />;
-	if (q.error) return <ErrorState message="Couldn't load the KB changes" detail={q.error.message} onRetry={() => { void q.refresh(); }} />;
+	if (q.error) return <ErrorState message="Couldn't load the KB changes" detail={q.error.message} />;
 	if (!q.data) return <LoadingState label="Loading KB changes…" />;
 	if (batches.length === 0) return <EmptyState title="No changes in the last 24 hours" hint="Filings show here as the wolves write." />;
 
@@ -75,7 +69,7 @@ export function KbReplayer(): ReactNode {
 	const pos = (t: number): number => ((t - (now - WINDOW_MS)) / WINDOW_MS) * 100;
 	return (
 		<div className="flex min-w-0 flex-col gap-3">
-			<p className="text-xs text-muted-foreground">Last 24h · {batches.length} {batches.length === 1 ? "batch" : "batches"} · {total} {total === 1 ? "change" : "changes"}</p>
+			<p className="text-xs text-muted-foreground">Last 24h · wolfpack only for now · {batches.length} {batches.length === 1 ? "batch" : "batches"} · {total} {total === 1 ? "change" : "changes"}</p>
 			<div className="flex items-center gap-2">
 				<button type="button" aria-label={playing ? "Pause" : "Play"} onClick={() => setPlaying((p) => !p)} className="inline-flex size-11 shrink-0 items-center justify-center rounded-md border border-border hover:bg-foreground/10">
 					{playing ? <Pause className="size-4" aria-hidden /> : <Play className="size-4" aria-hidden />}

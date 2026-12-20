@@ -53,6 +53,7 @@ import { ThreadCompaction } from "./thread-compaction.js";
 import { ThreadReplay } from "./thread-replay.js";
 import { HttpError } from "./http-error.js";
 import { memory } from "./adapters/memory.js";
+import { cardQuestionText } from "./subagent-text.js";
 const { runInTurnContext } = memory();
 
 export type WolfEventDraft = WolfEvent extends infer E ? (E extends unknown ? Omit<E, "id" | "wolf" | "at"> : never) : never;
@@ -89,6 +90,8 @@ export interface ThreadHost {
   descendantsOf?(id: string): ThreadRuntime[];
   /** A subagent's summary (state, step, tokens, queue position, closed), read through from the manager's record. Unset or undefined: the thread's own summary stands. */
   childSummary?(id: string): AnyThreadSummary | undefined;
+  /** Whether a subagent is closed (its parent thread is closed and it has settled), derived by the manager. Unset or undefined: open. */
+  childClosed?(id: string): { closed: true; closedReason: string } | undefined;
   /** A subagent's owner-origin submit and abort, run by the manager (ledger, queue, resume, hold). Unset: the thread runs them itself. */
   childOwner?: {
     submit(id: string, text: string, whenBusy: "steer" | "followUp" | "reject", refs: readonly AttachmentRef[]): Promise<SubmitAck>;
@@ -736,7 +739,8 @@ export class ThreadRuntime {
 
   threadSummary(): AnyThreadSummary {
     const base = this.isChild ? (this.host.childSummary?.(this.summary.id) ?? this.summary) : this.summary;
-    return { ...base, status: this.status(), ...this.turnStartedField(), ...this.boundItemField(), ...(this.isChild ? {} : { settings: this.settings }) };
+    const closed = this.isChild ? this.host.childClosed?.(this.summary.id) : undefined;
+    return { ...base, ...closed, status: this.status(), ...this.turnStartedField(), ...this.boundItemField(), ...(this.isChild ? {} : { settings: this.settings }) };
   }
 
   // --- feature progress: bound item ---
@@ -892,6 +896,17 @@ export class ThreadRuntime {
 
   supersedePending(): void {
     this.cardOps.supersedePending();
+  }
+
+  /** The child is closed: its pending cards are superseded. Only close/discard does this; a child that stops, fails or finishes keeps them (answering one resumes it). */
+  closeAsChild(): void {
+    this.cardOps.supersedePending();
+  }
+
+  /** The question text of this thread's pending cards (oldest first, joined), or undefined when none is open. A synchronous read of the card tracker. */
+  askedQuestion(): string | undefined {
+    const pending = this.cards.pending();
+    return pending.length > 0 ? pending.map((p) => cardQuestionText(p.card)).filter(Boolean).join("\n\n") : undefined;
   }
 
   answerCard(callId: string, rawAnswers: CardAnswers, tool?: string): Promise<SubmitAck> {

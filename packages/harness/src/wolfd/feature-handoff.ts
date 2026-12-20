@@ -19,6 +19,7 @@ import type { WolfServerOptions } from "./options.js";
 import type { ThreadRegistry } from "./thread-registry.js";
 import type { GraduationHost } from "./graduation-ops.js";
 import type { FocusOps } from "./focus-ops.js";
+import type { SettingsOps } from "./settings-ops.js";
 import type { WorkspaceWiring } from "./workspace-wiring.js";
 const { gitOk } = workspace();
 
@@ -35,6 +36,7 @@ export interface FeatureHandoffDeps {
   registry: ThreadRegistry;
   grad: GraduationHost;
   focus: FocusOps;
+  settings: SettingsOps;
   ws: WorkspaceWiring;
 }
 
@@ -268,9 +270,9 @@ export class FeatureHandoff {
   async applyAutoshipDirective(t: ThreadRuntime, workId: string | undefined): Promise<void> {
     if (t.settings.autoShip || !(await this.autoshipOf(workId)).on) return;
     const next: ThreadSettings = { ...t.settings, autoShip: true };
-    this.d.focus.persistSettings(t, next);
+    this.d.settings.persistSettings(t, next);
     await t.applySettings(next);
-    this.d.focus.mirrorAutoShip(t);
+    this.d.settings.mirrorAutoShip(t);
     this.d.emit({ type: "thread-updated", thread: t.threadSummary() });
   }
 

@@ -17,7 +17,7 @@ import { parkExtension, startTestWolf, type TestWolf } from "../../packages/harn
 import createMemoryExtension from "./unified.js";
 import createDurableMemory from "./durable.js";
 import { consolidatePool, durableSessionTopics, promoteSessionTopics } from "@wolfpack/memory/consolidation";
-import { writeFocusOfConversation } from "./conversation-binding.js";
+import { createFocusStore } from "@wolfpack/memory";
 
 const dirs: string[] = [];
 const tmp = (p: string) => {
@@ -169,7 +169,7 @@ describe("per-observation domain classification (durable)", { timeout: 20_000 },
       engine: stub.engine,
       kb: kbFixture(),
       replies: [say("plain reply")],
-      beforeTurn: (den) => writeFocusOfConversation(den, 1, { itemId: "work-x-1", workspace: "devtools", since: "2026-10-25T00:00:00Z" }),
+      beforeTurn: (den) => createFocusStore(den).setForConversation(1, { itemId: "work-x-1", workspace: "devtools", since: "2026-10-25T00:00:00Z" }),
     });
     await t.submit(say("DOM_billing user"));
     await observedAll(t);

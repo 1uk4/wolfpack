@@ -16,7 +16,7 @@ import { parkExtension, startTestWolf, type TestWolf } from "../../packages/harn
 import createMemoryExtension from "./unified.js";
 import createTasksExtension from "./unified-tasks.js";
 import { readFocusOfConversation } from "./conversation-binding.js";
-import { writeFocus } from "@wolfpack/memory";
+import { createFocusStore } from "@wolfpack/memory";
 
 const tmp = (p: string) => mkdtempSync(join(tmpdir(), `feat-${p}-`));
 let tw: TestWolf | undefined;
@@ -204,7 +204,7 @@ function spawnScript(agent: string, reply: string): FauxResponseStep {
 async function runChild(agent: string, reply: string, opts: { memory: string; task: boolean }): Promise<{ den: string; featureId: string }> {
   const dev = await devRoot();
   tw = await boot(dev, Array.from({ length: 30 }, () => spawnScript(agent, reply)), opts.memory);
-  if (!opts.task) writeFocus(tw.wolf.config.den, tw.home, { workspace: "demo", since: new Date().toISOString() }); // a spawn from home needs a workspace; no item = no task
+  if (!opts.task) createFocusStore(tw.wolf.config.den).set(tw.home, { workspace: "demo", since: new Date().toISOString() }); // a spawn from home needs a workspace; no item = no task
   const featureId = await newFeature(tw);
   const thread = opts.task ? (await tw.client.createThread!("testwolf", { kind: "feature", workItemId: featureId })).id : tw.home;
   await tw.client.submit(thread, say("MARK_PARENT spawn it"), { whenBusy: "reject" });

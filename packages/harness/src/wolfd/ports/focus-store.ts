@@ -20,4 +20,6 @@ export interface FocusStore {
   unbind(threadId: string): void;
   /** Clear the focus of every thread on a finished item and leave each an ended notice; returns the threads cleared. */
   complete(done: { workIds: Iterable<string>; viaFeature?: boolean; title: string; id: string; exceptThread?: string }): string[];
+  /** A feature graduated: clear every thread focusing it or one of its archived tasks. */
+  graduated(g: { id: string; title: string; archived: string[]; exceptThread?: string }): string[];
 }

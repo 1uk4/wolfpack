@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { CardSchema } from "@wolfpack/protocol";
 import { createFocusStore } from "./adapters/focus-store.js";
-import { writeFocus, readFocus } from "@wolfpack/memory";
+import { readFocus } from "@wolfpack/memory";
 import { FocusClassifier, loadClassifierSettings, saveClassifierSettings, SWITCH_TOOL } from "./classifier.js";
 
 const dirs: string[] = [];
@@ -22,7 +22,7 @@ const NEW = "work-acme-t2";
 function setup(verdicts: string[] = []) {
   const den = mkdtempSync(join(tmpdir(), "classifier-"));
   dirs.push(den);
-  writeFocus(den, THREAD, { workspace: "acme", itemId: OLD, featureId: "work-acme-f1", since: "2026-12-01T00:00:00.000Z" });
+  createFocusStore(den).set(THREAD, { workspace: "acme", itemId: OLD, featureId: "work-acme-f1", since: "2026-12-01T00:00:00.000Z" });
   const queue = [...verdicts];
   const asked: Array<{ system: string; message: string }> = [];
   const filed: Array<{ item: string; text: string }> = [];
@@ -153,10 +153,10 @@ describe("the focus classifier", () => {
     await turn(s, "t2");
     await turn(s, "t2");
     s.c.ownerMessage(THREAD, "keep me");
-    writeFocus(s.den, THREAD, { workspace: "acme", since: "2026-12-01T00:00:00.000Z" });
+    createFocusStore(s.den).set(THREAD, { workspace: "acme", since: "2026-12-01T00:00:00.000Z" });
     await s.c.skip(THREAD);
     expect(s.filed).toEqual([]);
-    writeFocus(s.den, THREAD, { workspace: "acme", itemId: OLD, since: "2026-12-01T00:00:00.000Z" });
+    createFocusStore(s.den).set(THREAD, { workspace: "acme", itemId: OLD, since: "2026-12-01T00:00:00.000Z" });
     await turn(s, "t2");
     await turn(s, "t2");
     await s.c.skip(THREAD);

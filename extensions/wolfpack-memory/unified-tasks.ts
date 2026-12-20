@@ -62,7 +62,6 @@ import {
   GRADUATION_RULES,
   completeLine,
   unboundCompleteNotice,
-  unfocusCompleted,
   peekEndedNotice,
   clearEndedNotice,
   writeEndedNotice,
@@ -73,13 +72,13 @@ import {
   runFinalPass,
   type WorkRecordStore,
   readThreadAutoShip,
+  createFocusStore,
 } from "@wolfpack/memory";
 import {
   type BindingScope,
   readFocusOfConversation,
   readConversationBinding,
   resolveBindingRoot,
-  writeFocusOfConversation,
 } from "./conversation-binding.js";
 import { WolfId as WolfIdSchema } from "@wolfpack/kb-core";
 import { redactUrl } from "@wolfpack/kb-core/redact";
@@ -177,7 +176,7 @@ async function readStoredFull(scope: BindingScope): Promise<{ binding: ActiveBin
   if (title !== null && title !== undefined) {
     // A task conversation only sees its owner's binding: it can't clear it, but it must not act on a completed item.
     if (!readOnly && readFocusOfConversation(scope.wolfDen, root)?.itemId === binding.itemId) {
-      writeFocusOfConversation(scope.wolfDen, root, null);
+      createFocusStore(scope.wolfDen).setForConversation(root, null);
       writeEndedNotice(scope.wolfDen, threadOfConversation(scope.wolfDen, root), { workId: binding.itemId, title, at: new Date().toISOString() });
     }
     return { binding: null, root, readOnly };
@@ -207,7 +206,7 @@ async function writeBinding(scope: BindingScope, taskId: string, domain: string,
   if (isSubagent()) return SUBAGENT_NO_BIND;
   const { root, readOnly } = await resolveBindingRoot(scope);
   if (readOnly) return TASK_CONV_NO_BIND;
-  writeFocusOfConversation(scope.wolfDen, root, {
+  createFocusStore(scope.wolfDen).setForConversation(root, {
     itemId: taskId,
     workspace: domain,
     since: new Date().toISOString(),
@@ -221,7 +220,7 @@ async function clearBinding(scope: BindingScope): Promise<boolean> {
   if (isSubagent()) return false;
   const { root, readOnly } = await resolveBindingRoot(scope);
   if (readOnly) return false;
-  writeFocusOfConversation(scope.wolfDen, root, null);
+  createFocusStore(scope.wolfDen).setForConversation(root, null);
   clearEndedNotice(scope.wolfDen, threadOfConversation(scope.wolfDen, root)); // a deliberate unbind supersedes a pending "your item is complete"
   return true;
 }
@@ -969,7 +968,7 @@ export default function createTasksExtension(
     forgetCompletion(id);
     try {
       const { root } = await resolveBindingRoot(ctx);
-      unfocusCompleted(wolfDen, { workIds: [id], title, id, exceptThread: threadOfConversation(wolfDen, root) });
+      createFocusStore(wolfDen).complete({ workIds: [id], title, id, exceptThread: threadOfConversation(wolfDen, root) });
       return "";
     } catch (err) {
       return `\nShipped, but unbinding the other conversations bound to it failed: ${err instanceof Error ? err.message : err}`;

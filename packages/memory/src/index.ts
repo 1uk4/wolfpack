@@ -202,7 +202,8 @@ export { readResendSet, resendDenTopics, type ResendSet } from "./den/resend.js"
 
 // Thread focus (replaces the per-conversation binding files) and the per-conversation auto-ship setting
 export { stampMessage, readStamps, type StampedFocus } from "./den/focus-stamps.js";
-export { readFocus, writeFocus, listFocused, threadOfConversation, readFocusOfConversation, writeFocusOfConversation, writeEndedNotice, peekEndedNotice, clearEndedNotice, takeEndedNotice, readFeatureClosed, unfocusCompleted, unfocusOnGraduation, type Focus, type EndedNotice, type ClosedMarker } from "./den/focus-file.js";
+export { createFocusStore, type FocusStore } from "./den/focus-store.js";
+export { readFocus, listFocused, threadOfConversation, readFocusOfConversation, writeEndedNotice, peekEndedNotice, clearEndedNotice, takeEndedNotice, readFeatureClosed, type Focus, type EndedNotice, type ClosedMarker } from "./den/focus-file.js";
 export { readThreadAutoShip, writeThreadAutoShip } from "./den/thread-settings-file.js";
 
 export {

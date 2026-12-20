@@ -4,7 +4,7 @@
  * conversations are created through the opened Harness (engine.harness), because /v1 only drives the home thread.
  */
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { writeFocusOfConversation } from "./conversation-binding.js";
+import { createFocusStore } from "@wolfpack/memory";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -199,13 +199,13 @@ describe("full-transcript observer", { timeout: 20_000 }, () => {
     let den = "";
     // The user switches focus to B while the observer is classifying (after the messages were stamped under A).
     const engine = { ...stub.engine, call: async (step: string, schema: never, args: never) => {
-      if (step === "classify") writeFocusOfConversation(den, 1, { itemId: "work-w-BBBBBBB", workspace: "wolfpack", since: "now" });
+      if (step === "classify") createFocusStore(den).setForConversation(1, { itemId: "work-w-BBBBBBB", workspace: "wolfpack", since: "now" });
       return (inner as Function)(step, schema, args);
     } } as unknown as Engine;
     tw = await startObserverWolf({ dev, engine, script: [reply("A_ONE"), reply("A_TWO")] });
     den = tw.wolf.config.den;
     const poolFile = join(dev, "den/.memory/pool/observations.jsonl");
-    writeFocusOfConversation(den, 1, { itemId: "work-w-AAAAAAA", workspace: "wolfpack", since: "now", featureId: "work-w-FFFFFFF" });
+    createFocusStore(den).setForConversation(1, { itemId: "work-w-AAAAAAA", workspace: "wolfpack", since: "now", featureId: "work-w-FFFFFFF" });
     await tw.submit(say("USER_ONE"));
     await observed(tw);
     const first = readFileSync(poolFile, "utf8").trim().split("\n").map((l) => JSON.parse(l));
@@ -220,7 +220,7 @@ describe("full-transcript observer", { timeout: 20_000 }, () => {
   it("unfocused talk records no focus on its observation", async () => {
     const dev = await devRoot();
     tw = await startObserverWolf({ dev, engine: stubEngine().engine, script: [reply("A_ONE")] });
-    writeFocusOfConversation(tw.wolf.config.den, 1, null); // the test wolf's home starts focused on a workspace
+    createFocusStore(tw.wolf.config.den).setForConversation(1, null); // the test wolf's home starts focused on a workspace
     await tw.submit(say("USER_ONE"));
     await observed(tw);
     const line = JSON.parse(readFileSync(join(dev, "den/.memory/pool/observations.jsonl"), "utf8").trim().split("\n")[0]);
@@ -231,7 +231,7 @@ describe("full-transcript observer", { timeout: 20_000 }, () => {
     const run = async (memoryYaml: string) => {
       const dev = await devRoot();
       tw = await startObserverWolf({ dev, engine: stubEngine({ general: true }).engine, script: [reply("A_ONE")], memoryYaml });
-      writeFocusOfConversation(tw.wolf.config.den, 1, { itemId: "work-w-T", workspace: "wolfpack", since: "now", featureId: "work-w-F" });
+      createFocusStore(tw.wolf.config.den).setForConversation(1, { itemId: "work-w-T", workspace: "wolfpack", since: "now", featureId: "work-w-F" });
       await tw.submit(say("USER_ONE"));
       await observed(tw);
       const lines = readFileSync(join(dev, "den/.memory/pool/observations.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));

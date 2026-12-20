@@ -18,6 +18,7 @@ import { type LagMonitor } from "@wolfpack/client/node";
 import type { WolfServerOptions } from "./options.js";
 import type { ThreadRegistry } from "./thread-registry.js";
 import type { FocusOps } from "./focus-ops.js";
+import type { SettingsOps } from "./settings-ops.js";
 import type { GraduationHost } from "./graduation-ops.js";
 import type { MemoryHost } from "./memory-ops.js";
 import type { WorkspaceWiring } from "./workspace-wiring.js";
@@ -34,6 +35,7 @@ export interface LifecycleDeps {
   tap: ActivityTap | undefined;
   registry: ThreadRegistry;
   focus: FocusOps;
+  settings: SettingsOps;
   grad: GraduationHost;
   mem: MemoryHost;
   ws: WorkspaceWiring;
@@ -66,7 +68,7 @@ export class Lifecycle {
   /** Attach every thread's watcher (home, then the persisted feature threads) and start pumping. Call before listen(). */
   async attach(): Promise<void> {
     await this.d.registry.home.attach();
-    this.d.focus.mirrorAutoShip(this.d.registry.home);
+    this.d.settings.mirrorAutoShip(this.d.registry.home);
     // A store with history already has its home thread: createThread then answers 200, not 201.
     this.d.registry.setHomeCreated(this.d.registry.home.hadHistory);
     const { den, conversations } = this.d.opts;
@@ -86,7 +88,7 @@ export class Lifecycle {
         }
         const summary: AnyThreadSummary = { id: saved.id, wolf: this.d.name, kind: "feature", title: saved.title, boundWorkItem: saved.workItemId, ...(saved.openerThreadId ? { openerThreadId: saved.openerThreadId } : {}), settings: settingsOfSaved(saved), ...(saved.archived ? { archived: true } : {}) };
         const t = this.d.registry.makeThread(summary, conv);
-        this.d.focus.mirrorAutoShip(t);
+        this.d.settings.mirrorAutoShip(t);
         const reason = saved.closedReason ?? (await this.d.grad.closedReasonOf(saved.workItemId, saved.id));
         if (reason) this.d.grad.markClosed(t, reason, false);
         else if (!this.d.focusStore.get(saved.id)) {

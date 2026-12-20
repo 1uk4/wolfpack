@@ -1,21 +1,14 @@
 /**
- * Thread focus, settings and model views: moving a focus, the presence rows, model picks, persisted settings.
+ * Thread focus views: moving a focus and the presence rows. Settings and model views are in settings-ops.ts.
  */
-import { type ThreadSettings, type ThreadSettingsResponse } from "@wolfpack/protocol";
 import { memoryActionsFor } from "../memory/actions.js";
-import { memory } from "./adapters/memory.js";
-import { hub as hubPort } from "./adapters/hub.js";
 import { focusThread } from "./focus.js";
 import { PRESENCE_MAX_THREADS, type PresenceFocus, type PresenceThread } from "@wolfpack/protocol";
 import { HttpError } from "./http-error.js";
 import { ActivityTap } from "./activity-tap.js";
-import { workspace } from "./adapters/workspace.js";
 import { ThreadRuntime, type WolfEventDraft } from "./thread.js";
-import { effectiveThreadModel } from "./thread-model-resolve.js";
-import { saveHomeSettings, setThreadSettings } from "./threads.js";
 import type { WolfServerOptions } from "./options.js";
 import type { FocusStore } from "./ports/focus-store.js";
-const { writeThreadAutoShip } = memory();
 
 export interface FocusOpsDeps {
   name: string;
@@ -25,7 +18,7 @@ export interface FocusOpsDeps {
   focusStore: FocusStore;
 }
 
-/** A thread's focus, settings and model views: what the thread routes read and write about one thread. */
+/** A thread's focus views: what the thread routes read and write about one thread's focus. */
 export class FocusOps {
   constructor(private readonly d: FocusOpsDeps) {}
 
@@ -85,59 +78,5 @@ export class FocusOps {
       if (focus) rows.push({ id, focus });
     }
     return rows;
-  }
-
-  /** A thread's model must be a coding chat model the hub lists and this wolf's machine can call. Asks the hub as the wolf; with no hub reachable the pick is refused (502), never stored unchecked. */
-  async assertPickableModel(m: { provider: string; id: string }): Promise<void> {
-    const hub = hubPort().work(this.d.opts.work ?? {}, 5000, this.d.name);
-    if (!hub) throw new HttpError("engine_error", "this wolf has no hub configured, so the model cannot be checked");
-    let rows;
-    try {
-      rows = (await hub.models.list({ query: { wolf: this.d.name } })).models;
-    } catch (e) {
-      throw new HttpError("engine_error", `could not check the model with the hub: ${e instanceof Error ? e.message : String(e)}`);
-    }
-    const row = rows.find((r) => r.provider === m.provider && r.id === m.id);
-    if (!row) throw new HttpError("invalid_request", `${m.provider}/${m.id} is not in the model catalog`);
-    if (row.kind !== "chat" || !row.codingChat) throw new HttpError("invalid_request", `${m.provider}/${m.id} cannot drive a coding thread`);
-    if (row.reachable === undefined) throw new HttpError("invalid_request", `the hub did not say whether ${m.provider}/${m.id} is reachable from this wolf's machine (hub too old to check reachability)`);
-    if (row.reachable !== true) throw new HttpError("invalid_request", `${m.provider}/${m.id} is not reachable from this wolf's machine${row.reason ? ` (${row.reason})` : ""}`);
-  }
-
-  /** The model the thread's turns run on and whether the stored pick was passed over (extra fields beside `model`). */
-  effectiveModelView(t: ThreadRuntime, stored: { provider: string; id: string } | null): { effective?: { provider: string; id: string }; fallback?: boolean } {
-    const tier = t.settings.tier;
-    const modelId = this.d.opts.tierModels?.[tier];
-    const provider = this.d.opts.tierProviders?.[tier];
-    if (!modelId || !provider) return {};
-    const r = effectiveThreadModel({ stored, tier: { provider, modelId } });
-    return { effective: { provider: r.model.provider, id: r.model.modelId }, fallback: r.fallback };
-  }
-
-  settingsResponse(t: ThreadRuntime): ThreadSettingsResponse {
-    const models = this.d.opts.tierModels;
-    return { ...t.settings, ...(models ? { models } : {}) };
-  }
-
-  /** Persist a thread's settings: on its registry entry (feature), else in the home settings file. */
-  persistSettings(t: ThreadRuntime, s: ThreadSettings): void {
-    const den = this.d.opts.den;
-    if (!den) return;
-    if (t.summary.kind === "home") saveHomeSettings(den, s);
-    else if (!setThreadSettings(den, t.summary.id, s, (e) => this.d.opts.onError?.(e))) throw new HttpError("invalid_request", `thread ${t.summary.id} keeps no settings`);
-  }
-
-  /**
-   * The extension reads a conversation's auto-ship flag from a file next to its binding (the registry here is wolfd's own
-   * copy); written at boot and on every change, so task_done decides per thread, per call.
-   */
-  mirrorAutoShip(t: ThreadRuntime): void {
-    const den = this.d.opts.den;
-    if (!den || t.isChild || !/^\d+$/.test(t.conv.id)) return;
-    try {
-      writeThreadAutoShip(den, Number(t.conv.id), t.settings.autoShip);
-    } catch (e) {
-      this.d.opts.onError?.(e);
-    }
   }
 }

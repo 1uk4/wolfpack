@@ -14,7 +14,7 @@ import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import { fauxAssistantMessage, fauxToolCall } from "../../packages/harness/src/wolfd/testing/scripted-model.js";
 import { startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/testing/test-wolf.js";
 import createTasksExtension, { type TasksConfig } from "./unified-tasks.js";
-import { writeFocusOfConversation } from "./conversation-binding.js";
+import { createFocusStore } from "@wolfpack/memory";
 
 type Item = Record<string, any>;
 let items: Map<string, Item>;
@@ -501,7 +501,7 @@ describe("end-of-feature marker on task_done", () => {
   const shipBound = async (taskId: string, featureId: string) => {
     const den = mkdtempSync(join(tmpdir(), "eof-"));
     try {
-      writeFocusOfConversation(den, 1, { itemId: taskId, workspace: "wolfpack", since: "2026-10-27T00:00:00Z", featureId });
+      createFocusStore(den).setForConversation(1, { itemId: taskId, workspace: "wolfpack", since: "2026-10-27T00:00:00Z", featureId });
       const ext = createTasksExtension({}, { wolfDen: den, wolfName: "howler", domains: ["wolfpack"], wolfConfig: {}, env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t" } } as never);
       const done = ext.tools!.find((x) => x.name === "task_done")!;
       return (await done.execute({ bindNext: false }, { cwd: den, wolfDen: den, wolfName: "howler", conversationId: 1 })).content[0].text as string;

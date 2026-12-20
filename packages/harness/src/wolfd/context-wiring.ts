@@ -19,6 +19,7 @@ import type { WolfServerOptions } from "./options.js";
 import type { WolfEvents } from "./wolf-events.js";
 import type { ThreadRegistry } from "./thread-registry.js";
 import type { FocusOps } from "./focus-ops.js";
+import type { SettingsOps } from "./settings-ops.js";
 import { CLOSED_BY_OWNER, type GraduationHost } from "./graduation-ops.js";
 import type { FeatureHandoff } from "./feature-handoff.js";
 import type { ClassifierOps } from "./classifier-ops.js";
@@ -36,6 +37,7 @@ export interface ContextModules {
   events: WolfEvents;
   registry: ThreadRegistry;
   focus: FocusOps;
+  settings: SettingsOps;
   grad: GraduationHost;
   handoff: FeatureHandoff;
   cls: ClassifierOps;
@@ -46,7 +48,7 @@ export interface ContextModules {
 
 /** What the route modules see of this wolfd: the ports plus the module objects, as the WolfdContext the router passes to every handler. */
 export function buildContext(m: ContextModules): WolfdContext {
-  const { name, opts, threads, registry, focus, grad, handoff, cls, mem, events } = m;
+  const { name, opts, threads, registry, focus, settings, grad, handoff, cls, mem, events } = m;
   let store: WolfSettingsStore | undefined;
   const settingsStore = () => (opts.configFile ? (store ??= new WolfSettingsStore(opts.configFile, opts.env, opts.wolfHome)) : undefined);
   return {
@@ -94,18 +96,18 @@ export function buildContext(m: ContextModules): WolfdContext {
       openFeature: (id) => handoff.openFeatureThread(id),
       handoff: (open, h) => handoff.handoff(open, h),
       claimHomeCreated: () => registry.claimHomeCreated(),
-      settingsResponse: (t) => focus.settingsResponse(t),
+      settingsResponse: (t) => settings.settingsResponse(t),
       checkFeature: (id) => registry.checkFeatureThread(id),
       closedReasonOf: (w, id) => grad.closedReasonOf(w, id),
       markClosed: (t, reason) => grad.markClosed(t, reason),
       closeByOwner: (t) => void grad.markClosed(t, CLOSED_BY_OWNER),
-      persistSettings: (t, st) => focus.persistSettings(t, st),
-      mirrorAutoShip: (t) => focus.mirrorAutoShip(t),
+      persistSettings: (t, st) => settings.persistSettings(t, st),
+      mirrorAutoShip: (t) => settings.mirrorAutoShip(t),
       forgetCloseCheck: (id) => grad.forgetCloseCheck(id),
       emitWolf: (draft) => events.emit(draft),
       detach: (t) => registry.detach(t),
-      effectiveModelView: (t, stored) => focus.effectiveModelView(t, stored),
-      assertPickableModel: (pick) => focus.assertPickableModel(pick),
+      effectiveModelView: (t, stored) => settings.effectiveModelView(t, stored),
+      assertPickableModel: (pick) => settings.assertPickableModel(pick),
       focusView: (t) => focus.focusView(t),
       moveFocus: (t, b) => focus.moveFocus(t, b),
       clearFocus: (t) => focus.clearFocus(t),

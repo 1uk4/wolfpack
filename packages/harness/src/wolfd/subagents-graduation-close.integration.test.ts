@@ -2,7 +2,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { readFocusOfConversation, writeFocusOfConversation } from "@wolfpack/memory";
+import { createFocusStore, readFocusOfConversation } from "@wolfpack/memory";
 import type { ServerResponse } from "node:http";
 import { registerGraduationActions, registerMemoryActions, unregisterMemoryActions, type MemoryActions } from "../memory/actions.js";
 import { tmpdir } from "node:os";
@@ -318,7 +318,7 @@ describe("an approved hub request closes the feature thread live", () => {
     const a = await w.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-appr0001" });
     const b = await w.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-appr0002" });
     const den = w.wolf.config.den;
-    writeFocusOfConversation(den, 4242, { itemId: "work-wolfpack-appr0001", workspace: "wolfpack", since: new Date().toISOString() });
+    createFocusStore(den).setForConversation(4242, { itemId: "work-wolfpack-appr0001", workspace: "wolfpack", since: new Date().toISOString() });
     await vi.waitFor(() => expect(streams.size).toBe(1), { timeout: 5000 });
 
     // reassign approved for A: nothing closes. Then graduate approved for B: once B is closed, A's earlier event has been handled too.

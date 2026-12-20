@@ -639,6 +639,22 @@ describe("dependencies in a new worktree", () => {
     expect(regOf(w).children[0].state).toBe("done");
   });
 
+  it("an owner's message to the child during the install waits with the brief: ONE submit of line + brief + message", async () => {
+    const pnpm = fakePnpm({ gated: true });
+    const { w } = await boot({ repo: lockedRepo() });
+    await say(w, "spawn writer name=w1: PWD please");
+    await vi.waitFor(() => expect(pnpm.started()).toBe(true));
+    const id = (await kids(w))[0].id;
+    await w.client.submit(id, "from the owner", { whenBusy: "followUp" });
+    expect((await w.client.getThread(id)).messages).toHaveLength(0);
+    pnpm.open();
+    await settled(w, 1);
+    const msgs = (await w.client.getThread(id)).messages.filter((m) => m.role === "user");
+    expect(msgs).toHaveLength(1);
+    expect(msgs[0].text).toMatch(/^Dependencies: installed with pnpm in [0-9.]+ s\n\nPWD please\n\nfrom the owner$/);
+    expect(regOf(w).children[0].state).toBe("done");
+  });
+
   it("recover re-runs the install a restart cut off: the child gets line + brief", async () => {
     const pnpm = fakePnpm({ gated: true });
     const root = mkdtempSync(join(tmpdir(), "iso-deps-restart-"));

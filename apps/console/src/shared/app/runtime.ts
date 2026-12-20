@@ -28,12 +28,12 @@ export interface Runtime {
 
 const hubDown = (status: number) => status === 502 || status === 503 || status === 504;
 
-/** The hub itself answered a relayed request: it says a machine is offline or slow (503/504 with `details.presence` or a machine_* code). The hub is up. */
+/** The hub itself answered a relayed request: it says a machine is offline or slow (503/504 whose v1 envelope has `error.details.presence` or a machine_* code). The hub is up. */
 async function hubRelayedMachineError(res: Response): Promise<boolean> {
 	if (res.status !== 503 && res.status !== 504) return false;
 	try {
-		const b = (await res.clone().json()) as { code?: unknown; details?: { presence?: unknown } } | null;
-		return typeof b?.details?.presence === "string" || b?.code === "machine_offline" || b?.code === "machine_timeout";
+		const e = ((await res.clone().json()) as { error?: { code?: unknown; details?: { presence?: unknown } } } | null)?.error;
+		return typeof e?.details?.presence === "string" || e?.code === "machine_offline" || e?.code === "machine_timeout";
 	} catch { return false; }
 }
 

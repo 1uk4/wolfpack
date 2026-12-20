@@ -29,7 +29,8 @@
     },
     "apps/desktop": {
       "ignoreDependencies": ["electron-builder", "concurrently", "app-builder-lib"],
-      "entry": ["electron/setup/setup.js", "scripts/*.mjs"]
+      // preload.cjs has no importer: Electron loads it by path (path.join(__dirname, "preload.cjs") in main.cjs)
+      "entry": ["electron/setup/setup.js", "electron/preload.cjs", "scripts/*.mjs"]
     },
     "extensions/wolfpack-telegram": {
       "entry": ["index.ts", "unified.ts"]

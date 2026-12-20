@@ -89,7 +89,9 @@ export class SubagentManager {
   private readonly releasing = new Map<string, Promise<void>>();
   private readonly retries = new RetryTimers();
   private readonly outbox: Outbox;
-  private readonly log: ChildLedger;
+  private get log(): ChildLedger {
+    return this.port.ledger;
+  }
   /** The running writers, by git working dir (children; the threads themselves are checked live). */
   private readonly guard = new WriterGuard();
   private readonly featureLocks = new Map<string, Promise<unknown>>();
@@ -125,7 +127,6 @@ export class SubagentManager {
   ) {
     this.records = loadChildren(port.den, (e) => port.onError(e));
     this.outbox = new Outbox(this.records);
-    this.log = new ChildLedger(port.den, (e) => port.onError(e));
     for (const r of this.records) this.queueSeq = Math.max(this.queueSeq, r.queuedSeq ?? 0);
     this.maxRunning = Math.max(1, Math.floor(opts.maxRunning ?? 3));
     this.pool = new SlotPool(opts.slotDir ?? join(runDir(), "subagent-slots"), Math.max(1, Math.floor(opts.hostMax ?? DEFAULT_HOST_MAX)), port.name, (e) => this.slotError(e));
@@ -472,8 +473,13 @@ export class SubagentManager {
 
   /** Token use of one model response of a conversation (every child's afterResponse reports here). */
   usage(conversationId: string, tokens: number): void {
-    const rec = this.records.find((r) => r.conversationId === conversationId);
-    if (!rec || !(tokens > 0)) return;
+    this.port.threadOfConversation(conversationId)?.recordUsage(tokens);
+  }
+
+  /** Add a child's token use to its record (the thread reports it through the host's childUsage). */
+  addTokens(childId: string, tokens: number): void {
+    const rec = this.records.find((r) => r.id === childId);
+    if (!rec) return;
     rec.tokens += tokens;
     this.persist();
     this.announce(rec);

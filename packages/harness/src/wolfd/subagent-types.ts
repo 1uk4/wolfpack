@@ -1,4 +1,5 @@
 /** What the sub-agent manager is configured with, and what it needs from the server around it. */
+import type { ChildLedger } from "./subagent-ledger.js";
 import type { FocusStore } from "./ports/focus-store.js";
 import type { AnyThreadSummary } from "@wolfpack/protocol";
 import type { ConfigureOptions, EngineConversation } from "@wolfpack/engine/turn";
@@ -58,6 +59,8 @@ export interface SubagentPort {
   readonly name: string;
   readonly den: string;
   readonly focus: FocusStore;
+  /** The one shared per-child ledger store (owned by the thread registry). */
+  readonly ledger: ChildLedger;
   thread(id: string): ThreadRuntime | undefined;
   /** Is this a thread wolfd knows (attached, or registered on disk)? */
   knownThread(id: string): boolean;

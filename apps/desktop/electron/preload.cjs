@@ -1,65 +1,46 @@
-/*
- * Preload (2026-09-17, narrow-window wave): the ONLY bridge between the
- * sandboxed renderer and the main process. contextIsolation + sandbox are
- * on (electron/main.cjs), so this file is the renderer's entire access to
- * Electron — keep it a minimal, explicit API surface.
+"use strict";
+
+/**
+ * Preload: the only bridge between the sandboxed renderer and the main process.
+ * It exposes `window.wolfpack`; the console reads it in shared/shell/app-bridge.ts.
  *
- *   window.wolfpack.platform — read-only OS identity for native window-control
- *   gutters (darwin: left traffic lights; win32/linux: right overlay).
+ *   platform                         process.platform
+ *   singleMac                        the app runs its own runtime on this Mac
+ *   expandWindow()                   ask main to widen a narrow window
+ *   onZoom(cb) / getZoom()           the zoom factor, pushed and on demand
+ *   onUpdateStatus(cb)               updater steps; installUpdate(), getUpdateState(), checkForUpdates()
+ *   notify(n) / onNavigate(cb)       needs-you notifications and their click-through
+ *   app                              local or remote settings calls (see below)
+ *   setup                            the first-run wizard window only
  *
- *   window.wolfpack.expandWindow() — widen the window to the sidebar auto-close
- *   threshold (928px) when the sidebar is opened below it. The main
- *   process clamps: no-op if the window is already wide enough.
- *
- *   window.wolfpack.onZoom(cb) / window.wolfpack.getZoom() — the zoom truth (owner
- *   round 7, 2026-10-05): every ⌘±/⌘0 change arrives as "wolfpack:zoom" with
- *   the new factor; getZoom covers the first-paint race. The renderer
- *   publishes it as --wp-zoom so physical-constant lengths (the traffic-
- *   light gutter) can divide by it.
- *
- *   window.wolfpack.onUpdateStatus(cb) / window.wolfpack.installUpdate() — the
- *   auto-update channel (Wave C, 2026-10-10): "wolfpack:update-status" pushes
- *   {status:"downloaded", version} once an update is staged; installUpdate
- *   asks main to kill the server and quit-and-install. Browser builds:
- *   both absent, the banner never renders.
- *
- *   window.wolfpack.notify({key,title,body,href}) / window.wolfpack.onNavigate(cb) —
- *   needs-you notifications (ticket 4): the renderer decides WHEN (a new
- *   pending card), main shows the OS notification only while the window is
- *   unfocused (once per key) and, on click, focuses the window and sends
- *   "wolfpack:navigate" with the thread's href back.
- *
- * Channel names are mirrored in electron/main.cjs — keep them in sync.
+ * Every on* subscriber returns a function that removes exactly the listener it added.
+ * ipcRenderer and the raw event never reach the page.
  */
+
 const { contextBridge, ipcRenderer } = require("electron");
+
+/** Subscribe to a main-to-renderer channel; the callback gets the payload only. */
+const subscribe = (channel) => (cb) => {
+	const listener = (_event, payload) => cb(payload);
+	ipcRenderer.on(channel, listener);
+	return () => ipcRenderer.removeListener(channel, listener);
+};
 
 // main.cjs passes --wolfpack-single-mac when the app runs its own runtime (work-wolfpack-TdmbaV4): the console hides multi-machine UI.
 const api = {
 	platform: process.platform,
 	singleMac: process.argv.includes("--wolfpack-single-mac"),
 	expandWindow: () => ipcRenderer.send("wolfpack:expand-window"),
-	onZoom: (cb) => {
-		const listener = (_event, factor) => cb(factor);
-		ipcRenderer.on("wolfpack:zoom", listener);
-		return () => ipcRenderer.removeListener("wolfpack:zoom", listener);
-	},
+	onZoom: subscribe("wolfpack:zoom"),
 	getZoom: () => ipcRenderer.invoke("wolfpack:zoom:get"),
-	onUpdateStatus: (cb) => {
-		const listener = (_event, status) => cb(status);
-		ipcRenderer.on("wolfpack:update-status", listener);
-		return () => ipcRenderer.removeListener("wolfpack:update-status", listener);
-	},
+	onUpdateStatus: subscribe("wolfpack:update-status"),
 	installUpdate: () => ipcRenderer.send("wolfpack:update-install"),
 	// The last updater step (or null), so a window opened mid-download is not blank.
 	getUpdateState: () => ipcRenderer.invoke("wolfpack:update-state"),
 	// Check now (Pack > Machines, single-Mac): main shows its own "up to date" / "couldn't check" dialog and answers { ok }.
 	checkForUpdates: () => ipcRenderer.invoke("wolfpack:update-check"),
 	notify: (n) => ipcRenderer.send("wolfpack:notify", n),
-	onNavigate: (cb) => {
-		const listener = (_event, href) => cb(href);
-		ipcRenderer.on("wolfpack:navigate", listener);
-		return () => ipcRenderer.removeListener("wolfpack:navigate", listener);
-	},
+	onNavigate: subscribe("wolfpack:navigate"),
 };
 
 // Settings > Data and support (work-wolfpack-B97I0Gv): only when the app runs its own runtime. The key goes in, never comes back: the page learns { ok } or an error.

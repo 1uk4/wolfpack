@@ -1,30 +1,20 @@
+"use strict";
+
 /**
- * Wolfpack Console — the Electron shell (wrapper milestone, 2026-09-17).
+ * Wolfpack Console: the Electron shell.
  *
- * What this process is and is not:
- *   IS:  a thin launcher + security guard. It starts the app's own hubd + workerd
+ *   IS:  a thin launcher and security guard. It starts the app's own hubd + workerd
  *        + wolfd (supervisor.cjs); hubd serves the static console export
  *        (resources/console, HUBD_STATIC_DIR) and the window loads it and pairs.
  *   NOT: a host for any app logic, and no Next server runs here any more.
  *
- * Pattern (fact-checked 2026-09-17 against current Electron 44 / Next 16
- * docs — see .memory release-strategy + electron-wrapper notes):
- *   - spawn via process.execPath + ELECTRON_RUN_AS_NODE=1 (Electron's
- *     bundled Node 24; the runAsNode fuse must stay enabled);
- *   - the server dir ships UNPACKED via extraResources (asar archives are
- *     read-only and native .node/dylib can't dlopen from one);
- *   - all mutable state under userData (never inside the .app bundle —
- *     translocated apps are read-only);
- *   - keys ride the child's ENV, never argv; auth.json (BYOK) is a flat
- *     {VAR: value} JSON map, plaintext, mode 0600 — server-managed since
- *     the auth-keys wave (2026-09-19): the child reads/writes it DIRECTLY
- *     (WOLFPACK_AUTH_FILE below) and reflects values into its own env. The old
- *     spawn-time env injection retired with that wave — a copy made here
- *     would shadow every settings-page key change until restart.
+ * Modes: local (default, own runtime, menu-bar app), remote (WOLFPACK_CONSOLE_URL or
+ * console.json: show another machine's console), dev (WOLFPACK_DEV_URL: load that URL,
+ * start nothing). State lives under userData or WOLFPACK_APP_HOME, never in the bundle.
+ * Provider keys live in keys.env (key-file.cjs), which the console and workerd share.
  */
 
-const { app, BrowserWindow, Menu, Notification, Tray, nativeImage, ipcMain, session, shell, dialog, clipboard } = require("electron");
-const { spawn } = require("node:child_process");
+const { app, BrowserWindow, Menu, Notification, Tray, nativeImage, ipcMain, shell, dialog, clipboard } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
 const { createNeedsYouNotifier } = require("./notify.cjs");
@@ -39,19 +29,14 @@ const { windowAllClosedAction, focusFirstWindow, createTray } = require("./tray.
 const { createAppSettings } = require("./app-settings.cjs");
 const { createUpdateChannel } = require("./update-channel.cjs");
 const { wireUpdater, shouldCheckOnFocus, guardedCheck, fromAppOrigin, canInstall } = require("./update-events.cjs");
+const { consoleWindowOptions, wizardWindowOptions, externalUrlAllowed, permissionAllowed, zoomStep, clampZoom } = require("./window-options.cjs");
 
-// Mirrors SIDEBAR_AUTOCLOSE in components/shell/sidebar.tsx — keep in sync (the
-// renderer owns the number; this is the IPC widen target).
+// Same number as SIDEBAR_AUTOCLOSE in the console's sidebar.tsx: below this width the sidebar collapses.
 const SIDEBAR_AUTOCLOSE = 928;
-
 const PRODUCT_NAME = "Wolfpack Console";
 
-// APP NAME → userData (owner, 2026-10-10): the Application Support dir is
-// exactly "Wolfpack Console" in dev AND packaged. Packaged Electron would
-// otherwise derive it from package.json "name", and productName metadata
-// alone doesn't reach app.name.
-// Must run before the WOLFPACK_DEV_URL suffix below — dev becomes
-// "Wolfpack Console-dev".
+// The name must be set before anything reads a path: Application Support/<name> is then exactly the product name,
+// in dev and packaged alike (a packaged app would otherwise derive it from package.json).
 app.setName(PRODUCT_NAME);
 
 /** The static console export hubd serves (extraResources → Resources/console; in a dev checkout the build:static output). */
@@ -59,14 +44,43 @@ function consoleStaticDir() {
 	return app.isPackaged ? path.join(process.resourcesPath, "console") : path.join(__dirname, "..", "..", "console", "static-shell", "out");
 }
 
-// ─── Single instance: two instances would fight over the data dir ─────────
-// Dev shell (WOLFPACK_DEV_URL) runs BESIDE the packaged app, not instead of it:
-// its own userData so (a) the single-instance lock — checked below — doesn't
-// silently kill it, and (b) it never reads/writes the real app's
-// localStorage, auth.json, or logs. Must run before the lock check.
-if (process.env.WOLFPACK_DEV_URL || undefined) {
+// Dev shell (WOLFPACK_DEV_URL) runs BESIDE the packaged app, not instead of it: it gets its own userData,
+// and the path is changed before the single-instance lock (which is keyed on it).
+if (process.env.WOLFPACK_DEV_URL) {
 	app.setPath("userData", `${app.getPath("userData")}-dev`);
 }
+
+/** Append to <userData>/logs/main.log and stdout. A failing write (disk, broken pipe) is never allowed to throw. */
+function log(line) {
+	const stamp = new Date().toISOString();
+	try {
+		const dir = path.join(app.getPath("userData"), "logs");
+		fs.mkdirSync(dir, { recursive: true });
+		fs.appendFileSync(path.join(dir, "main.log"), `[${stamp}] ${line}\n`);
+	} catch {
+		/* logging must not break the app */
+	}
+	try {
+		console.log(`[wolfpack ${stamp}] ${line}`);
+	} catch {
+		/* stdout may be a closed pipe */
+	}
+}
+
+// The GUI never dies to a stray exception or a broken stdout.
+process.on("uncaughtException", (err) => {
+	try {
+		log(`uncaughtException: ${err?.stack ?? err}`);
+	} catch {
+		/* nothing left to do */
+	}
+});
+try {
+	process.stdout?.on?.("error", () => {});
+} catch {
+	/* no stdout */
+}
+
 // Logged before the lock so a boot that never reaches `ready` leaves a trace (startup-guard.cjs); a lost lock exits
 // outright instead of a quit that may idle before `ready`.
 log(`startup: ${PRODUCT_NAME} ${app.getVersion()} pid ${process.pid}`);
@@ -76,7 +90,7 @@ if (!app.requestSingleInstanceLock()) {
 } else {
 	require("./startup-guard.cjs").readyWatchdog({ whenReady: app.whenReady(), ms: 20000, log, exit: (c) => app.exit(c) });
 	app.on("second-instance", () => focusFirstWindow(BrowserWindow.getAllWindows()[0]));
-	main();
+	void app.whenReady().then(main);
 }
 
 let supervisor = null; // hubd + workerd + wolfd, this Mac only (supervisor.cjs)
@@ -97,14 +111,7 @@ let wizardFinishing = false; // finish has started: closing the wizard window mu
 function runWizard(opts) {
 	return new Promise((resolve, reject) => {
 		const envKey = process.env.WOLFPACK_APP_API_KEY || ""; // dev/test override: skips the sign-in step
-		const win = new BrowserWindow({
-			width: 560,
-			height: 680,
-			title: PRODUCT_NAME,
-			backgroundColor: "#0f141a",
-			...(process.platform === "darwin" ? { titleBarStyle: "hiddenInset" } : {}),
-			webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: path.join(__dirname, "preload.cjs"), additionalArguments: ["--wolfpack-setup"] },
-		});
+		const win = new BrowserWindow(wizardWindowOptions({ platform: process.platform, title: PRODUCT_NAME, preload: path.join(__dirname, "preload.cjs") }));
 		wizardWindow = win;
 		const wc = win.webContents;
 		wc.on("will-navigate", (e) => e.preventDefault()); // the wizard page never goes anywhere else
@@ -302,129 +309,67 @@ function startCurationGate(sup) {
 	timer.unref();
 }
 
-// A GUI shell must never die to a stray exception (EPIPE dialogs, a race
-// in an event handler): the window + child server are the product, and
-// anything main-side is recoverable by logging it. Log-and-continue.
-process.on("uncaughtException", (err) => {
-	try {
-		log(`uncaught: ${err?.stack ?? err}`);
-	} catch {
-		/* nothing left to write to */
-	}
-});
-
-function log(line) {
-	const stamp = new Date().toISOString();
-	// The stdout write is guarded (EPIPE hardening, 2026-10-10): a packaged
-	// app launched with a consumer-owned pipe (a launcher that exits, a
-	// piped run) must not die on its next log line when the pipe breaks.
-	// The file below stays the durable channel.
-	try {
-		console.log(`[wolfpack ${stamp}] ${line}`);
-	} catch {
-		/* stdout gone — userData/logs/main.log still carries it */
-	}
-	// Belt and braces: also append to userData/logs so a misbehaving child
-	// can be diagnosed after the window is gone. Best effort only.
-	try {
-		const dir = path.join(app.getPath("userData"), "logs");
-		fs.mkdirSync(dir, { recursive: true });
-		fs.appendFileSync(path.join(dir, "main.log"), `[${stamp}] ${line}\n`);
-	} catch {
-		/* best effort */
-	}
-}
-
-/** Security posture (all defaults asserted explicitly; the guards are the
- *  checklist's own recommendations for localhost-app shells):
- *  - deny-by-default permission handler allowing only our loopback origin
- *    (groundwork for the mic/STT milestone — Electron auto-approves by
- *    default, we do not);
- *  - will-navigate pinned to the app origin; window.open always denied —
- *    external links go to the real browser via shell.openExternal. */
+let appUrl = ""; // the console address once main() has decided it
+let landing = ""; // where a new window opens
 let remoteUrl = ""; // remote console URL (remote mode)
 let remoteTarget = false; // set in main(); remote mode adds the unreachable page
+
+/** Apply a zoom factor (clamped to the ladder range) and tell the renderer, which publishes it as --wp-zoom. */
+function applyZoom(win, factor) {
+	if (!win || win.isDestroyed?.()) return;
+	const f = clampZoom(factor);
+	win.webContents.setZoomFactor(f);
+	win.webContents.send("wolfpack:zoom", f);
+}
+const zoomBy = (win, dir) => win && applyZoom(win, zoomStep(win.webContents.getZoomFactor(), dir));
+
+/** Hand a link to the system only when its scheme is web or mail; anything else is logged (scheme only) and dropped. */
+function openExternalChecked(target) {
+	if (externalUrlAllowed(target)) return void shell.openExternal(target);
+	let scheme = "unparseable";
+	try {
+		scheme = new URL(target).protocol;
+	} catch {
+		/* keep the label */
+	}
+	log(`blocked external link (${scheme})`);
+}
+
+/** Open a console window on `landing`; `url` is the app address that pins navigation and permissions. */
 function createWindow(url, landing = url) {
-	const win = new BrowserWindow({
-		width: 1440,
-		height: 900,
-		title: PRODUCT_NAME,
-		// Merged chrome (owner, 2026-09-17): the system title bar is gone;
-		// the app's own 60px header bands ARE the title bar. The traffic
-		// lights float over the sidebar's wordmark band, vertically
-		// Aligned to the PHASE PILL's drawn box, not the band's geometric
-		// center (owner ask, 2026-09-17): macOS centers each 12px circle at
-		// y+6.75, and the pill box center measures 29.25 in the running app
-		// (band 0–59.5, pill box 19–39.5) — y 22.5 lands the circles at
-		// 29.25, exactly on the pill. Wordmark gutter: components/shell/sidebar.tsx.
-		// Dragging comes from the renderer's .wp-drag bands (app/globals.css).
-		...(process.platform === "darwin"
-			? { titleBarStyle: "hiddenInset", trafficLightPosition: { x: 16, y: 22.5 } }
-			: {
-				titleBarStyle: "hidden",
-				// Native min/max/close on the right, at the OS's compact default
-				// height. Do not force the zoom-invariant native overlay to match
-				// the renderer's 60 CSS px bar: zooming out would cover its border.
-				// The renderer reserves the actual width via env(titlebar-area-*).
-				titleBarOverlay: { color: "#141414", symbolColor: "#e5e5e5" },
-				// Keep the custom bar alone; Alt reveals the native menu.
-				autoHideMenuBar: true,
-			}),
-		webPreferences: {
-			contextIsolation: true,
-			sandbox: true,
-			nodeIntegration: false,
+	const win = new BrowserWindow(
+		consoleWindowOptions({
+			platform: process.platform,
+			title: PRODUCT_NAME,
 			preload: path.join(__dirname, "preload.cjs"),
-			additionalArguments: supervisor ? ["--wolfpack-single-mac"] : remoteTarget ? ["--wolfpack-remote"] : [], // app runtime: preload exposes singleMac (work-wolfpack-TdmbaV4); remote: the app's own update calls only (work-wolfpack-byIU7oz)
-		},
-		// Live-resize + first-paint flash (owner, 2026-09-17): during a resize
-		// the native window surface changes size before Chromium's compositor
-		// has a frame at the new size, and the gap shows the window's NATIVE
-		// background — Electron's default is white, glaring on a dark app.
-		// The app background (#141414) fills the lag instead. `show: false` +
-		// ready-to-show is the same treatment for first paint: the window
-		// appears only once the page has actually rendered.
-		backgroundColor: "#141414",
-		show: false,
-		// Narrow-window behavior (owner, 2026-09-17): 640px is the floor —
-		// below it even a wrapped chrome row gets cramped and the chat header
-		// (lights gutter 92 + toggle + title) runs out of room. The sidebar
-		// auto-closes below 928 = 640 + 288 (sidebar) in the renderer
-		// (components/shell/sidebar.tsx, SIDEBAR_AUTOCLOSE); its "wolfpack:expand-window"
-		// IPC widens the window back to that threshold.
-		minWidth: 640,
-		minHeight: 600,
-	});
+			hasSupervisor: !!supervisor,
+			remote: remoteTarget,
+		}),
+	);
+	win.once("ready-to-show", () => win.show());
+	const wc = win.webContents;
+	const appOrigin = new URL(url).origin;
 
-	const allowedOrigin = () => new URL(url).origin;
-	// Deny-by-default; the ONLY grants are media (mic/STT groundwork) and
-	// clipboard-sanitized-write — the copy affordances in the transcript
-	// (md-blocks copy corners) call navigator.clipboard.writeText(), which
-	// Chromium only honors with that permission (chrome-melt tweaks wave,
-	// 2026-09-19; before this grant every copy silently rejected). Still
-	// loopback-origin only — Electron's default is auto-approve-everything,
-	// and we do not ship that.
-	// "local-fonts": the appearance section's reading-font picker (2026-09-26).
-	const allowedPermissions = new Set(["media", "clipboard-sanitized-write", "local-fonts"]);
-	const fromOwnOrigin = (origin, permission) =>
-		origin === allowedOrigin() && allowedPermissions.has(permission);
-	session.defaultSession.setPermissionRequestHandler((_wc, permission, callback, details) => {
-		const requestOrigin = details.requestingUrl ? new URL(details.requestingUrl).origin : null;
-		callback(fromOwnOrigin(requestOrigin, permission));
-	});
-	session.defaultSession.setPermissionCheckHandler((_wc, permission, origin) => {
-		return fromOwnOrigin(origin, permission);
-	});
+	// Deny by default; only the app's own origin gets the few permissions the console uses.
+	wc.session.setPermissionRequestHandler((_wc, permission, callback, details) => callback(permissionAllowed(permission, details?.requestingUrl, url)));
+	wc.session.setPermissionCheckHandler((_wc, permission, requestingOrigin, details) => permissionAllowed(permission, details?.requestingUrl ?? requestingOrigin, url));
 
-	win.webContents.on("will-navigate", (event, target) => {
+	// Navigation stays on the app origin; anything else opens in the system browser.
+	wc.on("will-navigate", (event, target) => {
 		if (remoteTarget && target.startsWith("wolfpack-retry:")) return;
-		if (new URL(target).origin !== allowedOrigin()) {
+		let same = false;
+		try {
+			same = new URL(target).origin === appOrigin;
+		} catch {
+			/* unparseable: treat as foreign */
+		}
+		if (!same) {
 			event.preventDefault();
-			void shell.openExternal(target);
+			openExternalChecked(target);
 		}
 	});
-	win.webContents.setWindowOpenHandler(({ url: target }) => {
-		void shell.openExternal(target);
+	wc.setWindowOpenHandler(({ url: target }) => {
+		openExternalChecked(target);
 		return { action: "deny" };
 	});
 
@@ -435,97 +380,48 @@ function createWindow(url, landing = url) {
 		// Remote unreachable (Tailscale off…): swap the blank window for a local
 		// static page. did-fail-load fires for the main frame only when errorCode
 		// != -3 (aborted); sub-frame failures are ignored.
-		win.webContents.on("did-fail-load", (_e, code, _desc, failedUrl, isMainFrame) => {
+		wc.on("did-fail-load", (_e, code, _desc, failedUrl, isMainFrame) => {
 			if (!isMainFrame || code === -3 || failedUrl.startsWith("data:")) return;
 			log(`remote unreachable (${code}): ${failedUrl}`);
 			void win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(errorPageHtml(url))}`);
 		});
 		// The error page's Retry link (wolfpack-retry://) is intercepted: reload the remote.
-		win.webContents.on("will-navigate", (event, target) => {
+		wc.on("will-navigate", (event, target) => {
 			if (target.startsWith("wolfpack-retry:")) {
 				event.preventDefault();
 				void win.loadURL(url);
 			}
 		});
 	}
-	// Zoom truth reaches the renderer for EVERY load (reload, nav): the
-	// renderer's --wp-zoom must never go stale. The fallback catcher below
-	// covers ⌘= / layout variants the menu's ⌘Plus may not claim — menu-
-	// claimed keys never reach before-input-event, so exactly one of the
-	// two applies any given zoom keypress.
-	win.webContents.on("did-finish-load", () => {
-		win.webContents.send("wolfpack:zoom", win.webContents.getZoomFactor());
-	});
-	win.webContents.on("before-input-event", (event, input) => {
+
+	// The renderer's --wp-zoom must never go stale: push the factor after every load.
+	wc.on("did-finish-load", () => wc.send("wolfpack:zoom", wc.getZoomFactor()));
+	// Zoom keys, handled here so they work whatever the menu does.
+	wc.on("before-input-event", (event, input) => {
 		if (input.type !== "keyDown" || !(input.meta || input.control)) return;
-		if (input.key === "=" || input.key === "+") zoomStep(win, +1);
-		else if (input.key === "-") zoomStep(win, -1);
+		if (input.key === "=" || input.key === "+") zoomBy(win, 1);
+		else if (input.key === "-") zoomBy(win, -1);
 		else if (input.key === "0") applyZoom(win, 1);
 		else return;
 		event.preventDefault();
 	});
-
-	win.once("ready-to-show", () => win.show());
 	return win;
 }
 
-/* ── Zoom (owner round 7, 2026-10-05): ⌘±/⌘0 as an OWNED ladder ──────────
- * The stock zoomIn/zoomOut roles change zoomLevel silently — the renderer
- * never learns the factor, and the native traffic lights (physical-fixed,
- * hiddenInset) drift out of relation to the scaled chrome: the graph
- * button rides away from them zoomed in, content slides under them
- * zoomed out. Here zoom is explicit: a factor ladder, applied through
- * setZoomFactor, and broadcast to the renderer ("wolfpack:zoom" — it publishes
- * --wp-zoom so gutter lengths can divide by it and stay PHYSICAL-
- * constant). The traffic lights themselves stay at their construction
- * position ({x:16, y:22.5} — Electron 44 has NO runtime setter, only
- * the BrowserWindow option), which is HIG-correct anyway: native lights
- * hug the window corner while the web chrome compensates around them.
- * Vertical note: at large factors the taller bands' content centers
- * drift below the fixed lights — accepted (the alternative, moving the
- * lights, is impossible without rebuilding the window). */
-const ZOOM_LADDER = [0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
-
-/* ── Auto-update (Wave C, owner 2026-10-10: silent download + restart ─────
- * banner; checks at startup + every 24h) ─────────────────────────────────
- *
- * Feed: GitHub Releases (electron-builder.yml publish → app-update.yml,
- * baked + signed into the bundle). macOS needs the app signed (it is —
- * Developer ID) and updates ride the zip target (Squirrel.Mac); blockmaps
- * give differential downloads for free. Windows uses NSIS; Linux uses
- * AppImage or DebUpdater (6.8.9 supports deb; installation can request
- * administrator permission via the package manager — owner 2026-10-11).
- *
- * Hard rules:
- *  - DEV NEVER UPDATES: !app.isPackaged skips the updater entirely — the
- *    dev world runs `next dev` and has no signed bundle.
- *  - THE UPDATER CAN NEVER TAKE THE APP DOWN: every event and check is
- *    caught and logged (feed down, disk full, bad signature — all just
- *    log lines; the app keeps working, update or no update).
- *  - WOLFPACK_UPDATE_FEED (env): overrides the baked GitHub feed with a generic
- *    local server — the pre-release verification drill (serve
- *    latest-mac.yml + zip + blockmap from any localhost HTTP dir and
- *    watch a real installed copy find/download/restart). Test-only seam.
- *
- * Install path: the downloaded update applies on quit (autoInstallOnAppQuit
- * — Squirrel.Mac stages natively and swaps on relaunch). The renderer
- * banner asks for an immediate restart via "wolfpack:update-install"; we kill
- * the child server FIRST — deterministic ordering: the server lives
- * inside the .app bundle Squirrel is about to replace (extraResources),
- * and before-quit alone would race the swap. */
-const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000; // plus a check on window focus when the last one is over 1h old
+// Updates: a check 6 h apart, plus one on window focus when the last check is over an hour old.
+const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 let updateEvents = null; // wireUpdater handle: the last step, for windows opened mid-download
 let lastUpdateCheckAt = null;
 const updateCheckGuard = { busy: false };
-let autoUpdater = null; // electron-updater's, packaged builds only
+let autoUpdater = null; // electron-updater, only in a packaged build
 let updateChannel = null; // stable/main switch for the app's own updater (update-channel.cjs); local mode only
 
 function broadcastUpdateStatus(status) {
-	for (const win of BrowserWindow.getAllWindows()) {
+	for (const w of BrowserWindow.getAllWindows()) {
 		try {
-			win.webContents.send("wolfpack:update-status", status);
+			w.webContents.send("wolfpack:update-status", status);
 		} catch {
-			/* window mid-teardown — the next push retries */
+			/* a window that is going away */
 		}
 	}
 }
@@ -544,9 +440,7 @@ function checkForUpdates({ manual = false, inline = false } = {}) {
 	updateEvents?.setSource(manual ? "user" : "background");
 	return guardedCheck(updateCheckGuard, () => autoUpdater.checkForUpdates())
 		.then((result) => {
-			// The download itself is silent (autoDownload); the banner fires on
-			// update-downloaded. Manual checks additionally answer directly.
-			if (!manual) return;
+			if (!manual) return undefined;
 			const version = result?.updateInfo?.version;
 			const newer = version && version !== app.getVersion() ? version : null;
 			if (!inline && !newer) dialog.showMessageBox({ type: "info", message: "You're up to date.", detail: `${PRODUCT_NAME} ${app.getVersion()} is the latest version.` });
@@ -561,130 +455,86 @@ function checkForUpdates({ manual = false, inline = false } = {}) {
 		});
 }
 
+/** Restart into the downloaded update. The runtime lives inside the bundle about to be replaced, so kill it synchronously first. */
 function installUpdateNow() {
 	updateEvents?.record({ type: "installing", at: Date.now() });
-	// Kill the server BEFORE the quit-and-install (see block comment).
 	try {
-			} catch {
-		/* already dead */
+		supervisor?.killAllSync();
+	} catch {
+		/* best effort: the bundles' parent-pid watcher is the backstop */
 	}
 	try {
-		autoUpdater?.quitAndInstall();
+		autoUpdater.quitAndInstall();
 	} catch (err) {
 		log(`quitAndInstall failed: ${err?.message ?? err}`);
 		updateEvents?.record({ type: "error", message: "Could not restart to install the update. Try again." });
 	}
 }
 
+/** Load electron-updater (packaged builds only), pick the feed and start relaying its steps. */
 function setupAutoUpdater() {
 	if (!app.isPackaged) {
-		log("auto-update: dev build — updater disabled");
+		log("auto-update: off (dev build)");
 		return;
 	}
 	try {
-		autoUpdater = require("electron-updater").autoUpdater;
+		({ autoUpdater } = require("electron-updater"));
 	} catch (err) {
-		log(`auto-update: electron-updater unavailable (${err?.message ?? err}) — updates disabled`);
+		log(`auto-update: electron-updater did not load: ${err?.message ?? err}`);
+		autoUpdater = null;
 		return;
-	}
-	const feed = process.env.WOLFPACK_UPDATE_FEED || undefined;
-	if (feed) {
-		autoUpdater.setFeedURL({ provider: "generic", url: feed });
-		log(`auto-update: WOLFPACK_UPDATE_FEED override → ${feed}`);
 	}
 	autoUpdater.autoDownload = true;
 	autoUpdater.autoInstallOnAppQuit = true;
+	const feed = process.env.WOLFPACK_UPDATE_FEED || undefined;
+	if (feed) {
+		log(`auto-update: WOLFPACK_UPDATE_FEED override → ${feed}`);
+		autoUpdater.setFeedURL({ provider: "generic", url: feed });
+	}
 	// The owner's stable/main choice (work-wolfpack-JIIInfm); WOLFPACK_UPDATE_FEED stays a full override of the feed.
 	updateChannel = createUpdateChannel({ stateDir: appStateDir(), updater: autoUpdater, version: app.getVersion(), remote: remoteTarget, log });
 	if (!feed) updateChannel.init();
-	// Route every updater log line through the shell's own log (userData/
-	// logs/main.log) — feed failures must be diagnosable after the fact.
-	autoUpdater.logger = {
-		info: (m) => log(`updater: ${m}`),
-		warn: (m) => log(`updater warn: ${m}`),
-		debug: (m) => {}, // too chatty for the persistent log
-		error: (m) => log(`updater error: ${m}`),
-	};
+	const say = (m) => log(`updater: ${m}`);
+	autoUpdater.logger = { info: say, warn: say, error: say, debug: () => {} };
 	updateEvents = wireUpdater(autoUpdater, broadcastUpdateStatus, log);
 }
 
-function zoomStep(win, dir) {
-	const current = win.webContents.getZoomFactor();
-	const next =
-		dir > 0
-			? ZOOM_LADDER.find((f) => f > current + 0.001) ?? ZOOM_LADDER[ZOOM_LADDER.length - 1]
-			: [...ZOOM_LADDER].reverse().find((f) => f < current - 0.001) ?? ZOOM_LADDER[0];
-	applyZoom(win, next);
-}
-
-function applyZoom(win, factor) {
-	factor = Math.min(2, Math.max(0.75, factor)); // ladder clamps; ⌘0 = 1
-	win.webContents.setZoomFactor(factor);
-	win.webContents.send("wolfpack:zoom", factor);
-}
-
-/** macOS needs an application menu with the Edit roles — without one,
- *  Cmd+C/V/A do nothing in the renderer. Everything else stays minimal. */
+/** Application menu. The Edit roles are mandatory: without them Cmd+C/V/A do nothing in a window. */
 function installMenu() {
-	const template = [
-		{
-			label: app.name,
-			submenu: [
-				{ role: "about" },
-				// Manual check (Wave C): answers via native dialog — no renderer
-				// round-trip. The 24h automatic checks stay silent.
-				{ label: "Check for Updates…", click: () => checkForUpdates({ manual: true }) },
-				// Remote mode only: open hubd's pairing page (code input) on the
-				// console origin; it redirects to /pair#token=… (same origin).
-				...(remoteTarget
-					? [{
-						label: "Pair this app…",
-						click: () => {
-							const w = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
-							if (w) void w.loadURL(pairUrl(new URL(remoteUrl).origin));
-						},
-					}]
-					: []),
-				{ type: "separator" },
-				{ role: "hide" },
-				{ role: "hideOthers" },
-				{ type: "separator" },
-				{ role: "quit" },
-			],
-		},
-		{ label: "Edit", submenu: [{ role: "undo" }, { role: "redo" }, { type: "separator" }, { role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }] },
-		{
-			label: "View",
-			submenu: [
-				{ role: "reload" },
-				{ role: "toggleDevTools" },
-				{ type: "separator" },
-				// OWNED zoom (see applyZoom): the roles change zoomLevel
-				// silently; these broadcast the factor and re-seat the
-				// traffic lights. The renderer's --wp-zoom depends on
-				// hearing every change.
-				{
-					label: "Actual Size",
-					accelerator: "CommandOrControl+0",
-					click: () => applyZoom(BrowserWindow.getAllWindows()[0], 1),
-				},
-				{
-					label: "Zoom In",
-					accelerator: "CommandOrControl+Plus",
-					click: () => zoomStep(BrowserWindow.getAllWindows()[0], +1),
-				},
-				{
-					label: "Zoom Out",
-					accelerator: "CommandOrControl+-",
-					click: () => zoomStep(BrowserWindow.getAllWindows()[0], -1),
-				},
-				{ type: "separator" },
-				{ role: "togglefullscreen" },
-			],
-		},
-		{ role: "windowMenu" },
-	];
-	Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+	const focused = () => BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+	Menu.setApplicationMenu(
+		Menu.buildFromTemplate([
+			{
+				label: PRODUCT_NAME,
+				submenu: [
+					{ role: "about" },
+					{ label: "Check for Updates…", click: () => void checkForUpdates({ manual: true }) },
+					// Remote mode only: open hubd's pairing page (code input) on the console origin; it redirects to /pair#token=… (same origin).
+					...(remoteTarget ? [{ label: "Pair this app…", click: () => { const w = focused(); if (w) void w.loadURL(pairUrl(new URL(remoteUrl).origin)); } }] : []),
+					{ type: "separator" },
+					{ role: "hide" },
+					{ role: "hideOthers" },
+					{ type: "separator" },
+					{ role: "quit" },
+				],
+			},
+			{ label: "Edit", submenu: [{ role: "undo" }, { role: "redo" }, { type: "separator" }, { role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }] },
+			{
+				label: "View",
+				submenu: [
+					{ role: "reload" },
+					{ role: "toggleDevTools" },
+					{ type: "separator" },
+					{ label: "Actual Size", accelerator: "CmdOrCtrl+0", click: () => applyZoom(focused(), 1) },
+					{ label: "Zoom In", accelerator: "CmdOrCtrl+Plus", click: () => zoomBy(focused(), 1) },
+					{ label: "Zoom Out", accelerator: "CmdOrCtrl+-", click: () => zoomBy(focused(), -1) },
+					{ type: "separator" },
+					{ role: "togglefullscreen" },
+				],
+			},
+			{ role: "windowMenu" },
+		]),
+	);
 }
 
 async function main() {
@@ -697,11 +547,12 @@ async function main() {
 		} else if (action === "quit") app.quit();
 		// "stay": macOS convention outside app runtime, reactivated from the Dock.
 	});
-
-	// The child must not outlive us — cover every quit path.
+	app.on("activate", () => {
+		if (BrowserWindow.getAllWindows().length === 0 && landing) createWindow(appUrl, landing);
+	});
 	app.on("before-quit", (e) => {
 		if (updateDialogOpen) return app.exit(0); // quit while the dialog is open: nothing was started, nothing to stop
-				try { tray?.destroy(); } catch { /* already gone */ }
+		try { tray?.destroy(); } catch { /* already gone */ }
 		tray = null;
 		if (!supervisor) return;
 		if (systemShutdown) return; // logout/shutdown: never hold it; the children were already sent SIGTERM and exit with the parent
@@ -712,22 +563,17 @@ async function main() {
 		supervisor = null;
 		s.stop().finally(() => app.quit());
 	});
-			process.on("SIGTERM", () => (updateDialogOpen ? app.exit(0) : app.quit())); // quit cleanly: before-quit stops the children
-
-	await app.whenReady();
-
+	process.on("SIGTERM", () => (updateDialogOpen ? app.exit(0) : app.quit())); // quit cleanly: before-quit stops the children
 	// Logout/restart/shutdown must never wait on us: SIGTERM the children synchronously and do not preventDefault (Electron: only needed to delay the shutdown). The bundles' parent-pid watcher is the backstop. powerMonitor is unusable before ready, so it is read here.
 	require("electron").powerMonitor.on("shutdown", () => {
 		systemShutdown = true;
 		try { supervisor?.killAllSync(); } catch { /* best effort */ }
 	});
 
-	// Dev mode: point at a running `next dev` server (WOLFPACK_DEV_URL) — no
-	// spawn, no packaging, full HMR. The rest of this shell still applies
-	// (guards, menu, single instance).
+	// Dev mode: point at a running `next dev` server (WOLFPACK_DEV_URL), no runtime.
 	// Remote mode (WOLFPACK_CONSOLE_URL / console.json consoleUrl, see remote.cjs):
 	// no server spawn, no DATA_DIR/auth.json. WOLFPACK_DEV_URL takes precedence.
-	const devUrl = process.env.WOLFPACK_DEV_URL || undefined;
+	const devUrl = process.env.WOLFPACK_DEV_URL;
 	const target = devUrl ? { mode: "local" } : resolveConsoleTarget({ env: process.env, userDataDir: app.getPath("userData"), log });
 	remoteTarget = target.mode === "remote";
 	let landingUrl;
@@ -759,18 +605,16 @@ async function main() {
 		log(`console up: ${url}`);
 		appRuntime = true;
 	} else {
-		log(`dev mode: ${devUrl}`);
+		log(`dev mode: ${url}`);
 	}
-
+	// Menu and updater come up before the window so the status channel is live from first paint.
+	installMenu();
+	setupAutoUpdater();
 	// App runtime: open on the chosen wolf's chat; every other mode opens the root exactly as before.
 	landingUrl = landingUrl ?? url;
-	installMenu();
+	landing = landingUrl;
+	appUrl = url;
 
-	// Auto-update (Wave C): wire the updater before the window so the
-	// banner channel is live from first paint; the first check and the 24h
-	// interval fire after it below. setupAutoUpdater's contract: failures
-	// are log lines — this can never block boot.
-	setupAutoUpdater();
 	// Every update IPC is for the console page itself (same origin the window loaded), never a foreign frame; install waits for a finished download.
 	const fromApp = (e) => fromAppOrigin(e, url);
 	ipcMain.on("wolfpack:update-install", (e) => {
@@ -788,25 +632,16 @@ async function main() {
 	// Needs-you notifications: validation + delivery live in notify.cjs (tested without Electron).
 	const notifyNeedsYou = createNeedsYouNotifier({ Notification, appOrigin: new URL(url).origin, log });
 	ipcMain.on("wolfpack:notify", (event, n) => notifyNeedsYou(event, BrowserWindow.fromWebContents(event.sender), n));
-
-	// Sidebar-at-narrow-window (owner, 2026-09-17): the renderer auto-closes
-	// the sidebar below SIDEBAR_AUTOCLOSE (928px); opening it again at that
-	// width asks the window to widen instead — the layout never has to
-	// accommodate a narrow window + open sidebar. Top-left stays fixed, the
-	// window grows right. No-op when already wide.
-	// The renderer's first paint can race did-finish-load — it asks for
-	// the current factor itself (mirrors "wolfpack:zoom" pushes).
+	// The renderer can also ask for the current factor itself (mirrors "wolfpack:zoom" pushes).
 	ipcMain.handle("wolfpack:zoom:get", (event) => BrowserWindow.fromWebContents(event.sender)?.webContents.getZoomFactor() ?? 1);
+	// A narrow window grows to the sidebar's auto-close width, keeping its position and height.
 	ipcMain.on("wolfpack:expand-window", (event) => {
-		const win = BrowserWindow.fromWebContents(event.sender);
-		if (!win) return;
-		const { x, y, width, height } = win.getBounds();
-		const target = SIDEBAR_AUTOCLOSE;
-		if (width < target) win.setBounds({ x, y, width: target, height });
+		const w = BrowserWindow.fromWebContents(event.sender);
+		if (!w) return;
+		const b = w.getBounds();
+		if (b.width < SIDEBAR_AUTOCLOSE) w.setBounds({ x: b.x, y: b.y, width: SIDEBAR_AUTOCLOSE, height: b.height });
 	});
-	app.on("activate", () => {
-		if (BrowserWindow.getAllWindows().length === 0) createWindow(url, landingUrl);
-	});
+
 	// Console Settings > Data and support (work-wolfpack-B97I0Gv): logic in app-settings.cjs; only the console window's own top frame on the app's own console origin may call.
 	if (appRuntime && supervisor) {
 		const stateDir = appStateDir();
@@ -870,13 +705,12 @@ async function main() {
 		wizardWindow = null;
 		w.close();
 	}
-	// First update check AFTER the window exists (the downloaded-banner
-	// push needs a listener); dev builds no-op (no autoUpdater).
+	// Check once the window exists, then on a timer and when a window regains focus.
 	if (autoUpdater) {
-		checkForUpdates();
-		setInterval(() => checkForUpdates(), UPDATE_CHECK_INTERVAL_MS);
+		void checkForUpdates();
+		setInterval(() => void checkForUpdates(), UPDATE_CHECK_INTERVAL_MS).unref();
 		app.on("browser-window-focus", () => {
-			if (shouldCheckOnFocus(lastUpdateCheckAt, Date.now())) checkForUpdates();
+			if (shouldCheckOnFocus(lastUpdateCheckAt, Date.now())) void checkForUpdates();
 		});
 	}
 }

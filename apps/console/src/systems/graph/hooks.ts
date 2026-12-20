@@ -101,7 +101,7 @@ export function useDecisionsReader(): (domain: string) => Promise<readonly Decis
 }
 
 /** The last 24h of KB changes of the replay domains, read from the shared KB activity cache (same request as the graph's decisions read: no extra hub load, no polling). */
-export function useKbChanges(domains: readonly string[]): { data: KbChangeRow[] | undefined; error: Error | null } {
+export function useKbChanges(domains: readonly string[]): { data: KbChangeRow[] | undefined; error: Error | null; refresh: () => Promise<void> } {
 	const api = useRuntime().client.api;
 	const rs = useQueries({ queries: domains.map((d) => kbActivityQuery(api, d)) });
 	const loaded = rs.length > 0 && rs.every((r) => r.data);
@@ -113,5 +113,6 @@ export function useKbChanges(domains: readonly string[]): { data: KbChangeRow[] 
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [loaded, minute, ...rs.map((r) => r.data)]);
 	const error = (rs.find((r) => r.error)?.error as Error | null | undefined) ?? null;
-	return { data, error };
+	const refetchAll = useCallback(async () => { await Promise.all(rs.map((r) => r.refetch())); }, [rs]);
+	return { data, error, refresh: refetchAll };
 }

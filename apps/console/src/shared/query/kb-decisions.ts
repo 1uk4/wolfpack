@@ -15,16 +15,17 @@ export const kbDecisionsKey = (domain: string): QueryKey => ["activity", "kb-act
 /**
  * One domain's KB activity. The hub's read is expensive (1 CPU), so this query is one request per open and never repeated by the client:
  * - the abort signal is NOT passed to the fetch (a consumer unmounting, e.g. a dock tab switch or StrictMode, must not cancel it; the answer lands in the cache for the next consumer);
- * - no retry (an aborted or failed read is not re-issued; the retry default re-sent each abort twice), no refetch on mount, long gcTime and staleTime;
+ * - no retry (an aborted or failed read is not re-issued; the retry default re-sent each abort twice), no refetch or retry of an errored query on mount, long gcTime and staleTime;
  * - never add `since`: the hub's indexed read stalls on it.
  */
-export const kbActivityQuery = (api: Api, domain: string): QueryDef<KbActivityAnswer> & { retry: false; refetchOnMount: false; gcTime: number } => ({
+export const kbActivityQuery = (api: Api, domain: string): QueryDef<KbActivityAnswer> & { retry: false; refetchOnMount: false; retryOnMount: false; gcTime: number } => ({
 	queryKey: kbDecisionsKey(domain),
 	queryFn: () => api.kb.activity({ query: { domain, limit: 200 } }),
 	staleTime: 60_000,
 	gcTime: 10 * 60_000,
 	retry: false,
 	refetchOnMount: false,
+	retryOnMount: false,
 });
 
 /** A decision answers a promote of topic `t` when it is for `t` or one of its split parts (`t~suffix`). */

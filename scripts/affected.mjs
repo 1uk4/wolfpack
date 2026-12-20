@@ -19,7 +19,7 @@ export const COMPONENTS = {
 };
 export const ROOT_CONFIG = [/^pnpm-lock\.yaml$/, /^pnpm-workspace\.yaml$/, /^package\.json$/, /^tsconfig[^/]*\.json$/, /^vitest\.(config|setup)\.[cm]?[jt]s$/, /^turbo\.json$/, /^\.github\/workflows\//, /^scripts\/affected\./];
 // Markdown in packages/agents/{agents,standards,prompts} is agent profiles, standards and prompts: prompt input
-// (golden-tested in harness), not docs. Same dirs as SHIPPED_ASSETS in packages/devtools/src/release.ts.
+// (golden-tested in wolfd), not docs. Same dirs as SHIPPED_ASSETS in packages/devtools/src/release.ts.
 const DOC = [/^(?!packages\/agents\/(agents|standards|prompts)\/).*\.md$/i, /^docs\//, /^LICENSE/, /^ATTRIBUTION/];
 const ZERO = /^0+$/;
 /** Above this many changed files the diff is a bulk/merge push: treat it as "everything" rather than carry the list. */

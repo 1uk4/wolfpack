@@ -26,12 +26,19 @@ import { placeholdersIn as placeholdersOf } from "@wolfpack/agents";
 import type { AgentDefinition } from "@wolfpack/agents";
 import { CONTINUE_PROMPT, DROPPED_CALL_MESSAGE, EMPTY_ACK_MESSAGE, EMPTY_ACK_NUDGE } from "@wolfpack/engine/providers/dropped-call.js";
 import { ANSWER_ANSWERED, ANSWER_SKIPPED, ANSWER_SUBMITTED, REVISE_NOT_APPLIED, subAgentHead } from "@wolfpack/engine/notices/injected-text.js";
-import type { PromptBlock } from "./context.js";
-import { childInstructions } from "./subagents.js";
-import { describeChange } from "./task-notice.js";
+import { childInstructions, describeChange } from "./delivery-text.js";
 import { contractText } from "./zod-contract.js";
-import { memory } from "./adapters/memory.js";
-const { ACTIVE_WORK_CONTEXT_HEADER, ConsolidationResultSchema, CRAWL_CONSOLIDATION_USER_PROMPT, CRAWL_JOURNEY_USER_PROMPT, CRAWL_OBSERVER_USER_PROMPT, CrawlTopicSchema, GRADUATION_RULES, denContextIntro, DistillOutputSchema, JourneyResultSchema, LIVE_OBSERVER_USER_PROMPT, ObserverResultSchema, PACK_ALREADY_KNOWS_RUNNING_DIGEST_TEMPLATE, STAGE_CONTEXT, SUCCESS_CRITERIA_LINE, TASK_SUMMARY_SYSTEM, TaskSummaryResult, WorkRecordSchema, memoryPromptDefs } = memory();
+import * as mem from "@wolfpack/memory";
+import * as cons from "@wolfpack/memory/consolidation";
+const { ACTIVE_WORK_CONTEXT_HEADER, ConsolidationResultSchema, CRAWL_CONSOLIDATION_USER_PROMPT, CRAWL_JOURNEY_USER_PROMPT, CRAWL_OBSERVER_USER_PROMPT, CrawlTopicSchema, GRADUATION_RULES, denContextIntro, DistillOutputSchema, JourneyResultSchema, LIVE_OBSERVER_USER_PROMPT, ObserverResultSchema, PACK_ALREADY_KNOWS_RUNNING_DIGEST_TEMPLATE, STAGE_CONTEXT, SUCCESS_CRITERIA_LINE, TASK_SUMMARY_SYSTEM, TaskSummaryResult, WorkRecordSchema, memoryPromptDefs } = { ...mem, ...cons };
+
+/** One piece of the composed system prompt: `text` is exactly what is joined (with a blank line between blocks), `source` says where it came from. */
+export interface PromptBlock {
+  id: string;
+  label: string;
+  source: string;
+  text: string;
+}
 
 export type CatalogKind = "system-block" | "tool" | "pipeline" | "compaction" | "request-section" | "delivery";
 
@@ -291,7 +298,7 @@ function deliveryEntries(): CatalogEntry[] {
   const DROP = "packages/engine/src/providers/dropped-call.ts";
   return [
     del("task-notice", "Task update notice (one line before the next user message)", "main wolf; written by wolfd, no model call", "packages/harness/src/wolfd/task-notice.ts describeChange",
-      describeChange({ workId: "<id>", stage: "in_build", record: "a" }, { workId: "<id>", stage: "shipped", record: "b" })),
+      describeChange({ stage: "in_build", record: "a" }, { stage: "shipped", record: "b" })),
     del("ask-answer-submitted", "Ask answer: submitted", "main wolf; a card answer becomes this user-role message", "packages/harness/src/wolfd/cards.ts", `${ANSWER_SUBMITTED}<tool> questionnaire (call <call id>), <n> pages:\n<page title, each question and its answer>`),
     del("ask-answer-answered", "Ask answer: single question answered", "main wolf", "packages/harness/src/wolfd/cards.ts", `${ANSWER_ANSWERED}<tool> question (call <call id>):\n<the answer>`),
     del("ask-answer-skipped", "Ask answer: skipped", "main wolf", "packages/harness/src/wolfd/cards.ts", `${ANSWER_SKIPPED}<tool> question (call <call id>).`),

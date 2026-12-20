@@ -63,7 +63,7 @@ describe("read-only prompt catalog", () => {
   });
 
   it("source scan: every *_SYSTEM constant the memory and harness sources use is registered here or is a hub sweep prompt", () => {
-    const root = join(__dirname, "..", "..", "..");
+    const root = join(__dirname, "..", "..");
     const walk = (d: string): string[] =>
       readdirSync(d).flatMap((n) => {
         const p = join(d, n);
@@ -71,7 +71,7 @@ describe("read-only prompt catalog", () => {
         return statSync(p).isDirectory() ? walk(p) : /\.ts$/.test(n) && !/\.test\.ts$/.test(n) ? [p] : [];
       });
     const found = new Set<string>();
-    for (const pkg of ["memory", "harness"]) {
+    for (const pkg of ["memory", "harness", "prompts"]) {
       for (const f of walk(join(root, pkg, "src"))) {
         for (const m of readFileSync(f, "utf8").matchAll(/\b([A-Z][A-Z_]*_SYSTEM|DISTILL_GRADUATION(?:_STANDING)?)\b/g)) found.add(m[1]!);
       }

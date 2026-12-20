@@ -9,6 +9,7 @@
 
 /** A deliverable-role kind (a feature in the default shape), by role, not by name. */
 const isDeliverable = (kind: string | undefined): boolean => roleOfWorkKind(kind ?? "") === "deliverable";
+import { describeChange } from "@wolfpack/prompts";
 import { createFocusStore } from "./adapters/focus-store.js";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -106,20 +107,6 @@ export async function takeSnapshot(den: string, conversationId: string, reader: 
     else if (prev?.workId === workId && prev.children) snap.children = prev.children;
   }
   return snap;
-}
-
-/** The one-line notice for the change from `prev` to `next` ("" when nothing changed). */
-export function describeChange(prev: TaskSnapshot, next: TaskSnapshot): string {
-  const parts: string[] = [];
-  if (prev.stage !== next.stage) parts.push(`stage ${prev.stage} → ${next.stage}`);
-  if (next.children && prev.children && prev.children.stages !== next.children.stages) {
-    const countsMoved = prev.children.shipped !== next.children.shipped || prev.children.total !== next.children.total;
-    // Counts when they moved; otherwise a stage move of the bound item itself is already said above.
-    if (countsMoved) parts.push(`${next.children.shipped}/${next.children.total} tasks shipped`);
-    else if (prev.stage === next.stage) parts.push("feature tasks changed");
-  }
-  if (prev.record !== next.record) parts.push("Record updated");
-  return parts.length ? `Task update: ${parts.join("; ")}` : "";
 }
 
 export interface PendingNotice {

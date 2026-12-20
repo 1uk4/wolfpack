@@ -3,7 +3,7 @@ import { withDroppedCallNet } from "@wolfpack/engine/providers/dropped-call.js";
 import { subAgentHead } from "@wolfpack/engine/notices/injected-text.js";
 import { supersededNotes } from "@wolfpack/engine/notices/superseded-note.js";
 import { answerText } from "./cards.js";
-import { describeChange } from "./task-notice.js";
+import { describeChange } from "@wolfpack/prompts";
 
 // Split from the engine's dropped-call.test.ts: it needs the wolfd card and task-notice producers (clean-up lane 5).
 const usage = (n: number) => ({ input: n, output: n, cacheRead: n, cacheWrite: n, totalTokens: 4 * n, cost: { input: n, output: n, cacheRead: n, cacheWrite: n, total: 4 * n } });

@@ -4,19 +4,19 @@
 import { type ThreadTier } from "@wolfpack/protocol";
 import { type EngineConversation } from "@wolfpack/engine/turn";
 import type { KbRoots } from "@wolfpack/kb-store/shared";
-import type { HubTarget as HubEventsTarget } from "./ports/hub.js";
-import type { MemoryReadConfig } from "./ports/memory.js";
-import { type ClassifierModelRequest } from "./classifier.js";
-import type { AskBridge } from "../extensions/ask.js";
+import type { HubTarget as HubEventsTarget } from "../ports/hub.js";
+import type { MemoryReadConfig } from "../ports/memory.js";
+import { type ClassifierModelRequest } from "../focus/classifier.js";
+import type { AskBridge } from "../../extensions/ask.js";
 import { type ModelTable } from "@wolfpack/engine";
 import type { PromptBlock, ToolInfo } from "@wolfpack/prompts";
-import type { ActivityPublisher } from "./activity/activity-publisher.js";
-import { workspace } from "./adapters/workspace.js";
-import type { ThreadCostSource } from "./thread-cost.js";
-import type { ThreadHost } from "./thread-tools.js";
-import type { Children } from "./children/children.js";
-import type { SubagentOptions } from "./children/child-types.js";
-import type { ThreadReviewBridge } from "./thread-review-tool.js";
+import type { ActivityPublisher } from "../activity/activity-publisher.js";
+import { workspace } from "../adapters/workspace.js";
+import type { ThreadCostSource } from "../thread-cost.js";
+import type { ThreadHost } from "../thread-tools.js";
+import type { Children } from "../children/children.js";
+import type { SubagentOptions } from "../children/child-types.js";
+import type { ThreadReviewBridge } from "../thread-review-tool.js";
 
 export interface WolfServerOptions {
   /** Wolf name: used as the protocol wolf id/name and in the thread id `<name>/home`. */

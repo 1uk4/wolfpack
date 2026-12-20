@@ -1,5 +1,5 @@
 import { HttpError } from "../http-error.js";
-import type { RouteDef } from "../router.js";
+import type { RouteDef } from "./router.js";
 
 /** The KB routes: the graph and one entry. Read-only; a wolf without KB roots answers kb_unavailable. */
 export function kbRoutes(): RouteDef[] {

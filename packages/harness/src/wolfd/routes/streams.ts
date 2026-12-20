@@ -1,4 +1,4 @@
-import type { RouteDef } from "../router.js";
+import type { RouteDef } from "./router.js";
 
 /** The SSE routes: each handler writes to `c.res` itself (headers, flushing and close cleanup live with the stream). */
 export function streamsRoutes(): RouteDef[] {

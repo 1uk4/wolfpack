@@ -1,17 +1,17 @@
 /**
  * The focus classifier with wolfd's seams (fast model, focus writes, notes) and its cards.
  */
-import { memoryActionsFor } from "../memory/actions.js";
-import { memory } from "./adapters/memory.js";
+import { memoryActionsFor } from "../../memory/actions.js";
+import { memory } from "../adapters/memory.js";
 import { FocusClassifier } from "./classifier.js";
 import { type CardAnswers, type SubmitAck } from "@wolfpack/protocol";
-import { dropHiddenAnswers, validateAnswers } from "./cards/cards.js";
-import { HttpError } from "./http-error.js";
-import { ThreadRuntime } from "./thread.js";
-import type { WolfServerOptions } from "./options.js";
-import type { FocusStore } from "./ports/focus-store.js";
+import { dropHiddenAnswers, validateAnswers } from "../cards/cards.js";
+import { HttpError } from "../http-error.js";
+import { ThreadRuntime } from "../thread.js";
+import type { WolfServerOptions } from "../lifecycle/options.js";
+import type { FocusStore } from "../ports/focus-store.js";
 import type { FocusOps } from "./focus-ops.js";
-import type { FeatureHandoff } from "./feature-handoff.js";
+import type { FeatureHandoff } from "../feature-handoff.js";
 
 export interface ClassifierOpsDeps {
   opts: WolfServerOptions;

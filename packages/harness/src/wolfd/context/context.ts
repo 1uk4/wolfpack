@@ -23,7 +23,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { discoverAgents, formatRosterLines, orchestratorRules } from "@wolfpack/agents";
 import type { PromptSection } from "@wolfpack/engine";
-import { hub as hubPort } from "./adapters/hub.js";
+import { hub as hubPort } from "../adapters/hub.js";
 const { packStateDir } = hubPort();
 
 export interface ProjectContextInput {
@@ -218,7 +218,7 @@ export function composeProjectContext(input: ProjectContextInput): ProjectContex
   const blocks: PromptBlock[] = [];
   const add = (id: string, label: string, source: string, text: string) => blocks.push({ id, label, source, text });
   const domains = input.domains?.length ? ` Domains: ${input.domains.join(", ")}.` : "";
-  add("header", "Header (name, domains, workspace)", "packages/harness/src/wolfd/context.ts", `You are ${input.name}, a wolf in the wolfpack.${domains} Your workspace is ${input.cwd}.`);
+  add("header", "Header (name, domains, workspace)", "packages/harness/src/wolfd/context/context.ts", `You are ${input.name}, a wolf in the wolfpack.${domains} Your workspace is ${input.cwd}.`);
   if (identity) add("identity", "Identity", identity.path, `# Identity (${identity.path})\n\n${identity.text.trim()}`);
   if (input.wolfHome) {
     const roster = formatRosterLines(discoverAgents({ cwd: input.cwd, agentDir: join(input.wolfHome, "agent") }));
@@ -233,7 +233,7 @@ export function composeProjectContext(input: ProjectContextInput): ProjectContex
     add("skills", "Skills index", join(input.den, "skills"), `# Skills\n\nRead a skill's SKILL.md with the read tool when its description matches the task.\n\n${list}`);
   }
   const so = input.structuredOutput === undefined ? DEFAULT_STRUCTURED_OUTPUT_GUIDANCE : input.structuredOutput;
-  if (so !== false && so.trim()) add("structured-output", "Structured output guidance", "wolf.yaml prompts.structuredOutput (default: DEFAULT_STRUCTURED_OUTPUT_GUIDANCE in packages/harness/src/wolfd/context.ts)", `# Structured output\n\n${so.trim()}`);
-  add("ending-turn", "Ending a turn", "packages/harness/src/wolfd/context.ts ENDING_TURN_GUIDANCE", `# Ending a turn\n\n${ENDING_TURN_GUIDANCE}`);
+  if (so !== false && so.trim()) add("structured-output", "Structured output guidance", "wolf.yaml prompts.structuredOutput (default: DEFAULT_STRUCTURED_OUTPUT_GUIDANCE in packages/harness/src/wolfd/context/context.ts)", `# Structured output\n\n${so.trim()}`);
+  add("ending-turn", "Ending a turn", "packages/harness/src/wolfd/context/context.ts ENDING_TURN_GUIDANCE", `# Ending a turn\n\n${ENDING_TURN_GUIDANCE}`);
   return { identity, agents, claude, skills, instructions: blocks.map((b) => b.text).join("\n\n"), blocks };
 }

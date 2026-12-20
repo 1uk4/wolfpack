@@ -5,8 +5,8 @@
 import { randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { ATTACHMENT_MAX_BYTES, ERROR_HTTP_STATUS, PROTOCOL_VERSION, PROTOCOL_VERSION_HEADER, createV1RouteMatcher, toV1ErrorBody, type V1HttpMethod } from "@wolfpack/protocol";
-import { HttpError } from "./http-error.js";
-import type { WolfdContext } from "./wolfd-context.js";
+import { HttpError } from "../http-error.js";
+import type { WolfdContext } from "../wolfd-context.js";
 
 /** `METHOD /path`, a row of V1_ROUTES. */
 export type V1RouteKey = `${V1HttpMethod} ${string}`;

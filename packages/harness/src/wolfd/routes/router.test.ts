@@ -1,9 +1,9 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
-import { HttpError } from "./http-error.js";
+import { HttpError } from "../http-error.js";
 import { Router, type RouteDef } from "./router.js";
-import type { WolfdContext } from "./wolfd-context.js";
+import type { WolfdContext } from "../wolfd-context.js";
 
 const svc = {} as WolfdContext;
 let server: Server | undefined;

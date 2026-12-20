@@ -2,12 +2,12 @@
  * Thread settings and model views: model picks, persisted settings and the auto-ship mirror. Split from focus-ops.ts.
  */
 import { type ThreadSettings, type ThreadSettingsResponse } from "@wolfpack/protocol";
-import { memory } from "./adapters/memory.js";
-import { hub as hubPort } from "./adapters/hub.js";
-import { HttpError } from "./http-error.js";
-import { ThreadRuntime } from "./thread.js";
-import { effectiveThreadModel } from "./thread-model-resolve.js";
-import { saveHomeSettings, setThreadSettings } from "./threads.js";
+import { memory } from "../adapters/memory.js";
+import { hub as hubPort } from "../adapters/hub.js";
+import { HttpError } from "../http-error.js";
+import { ThreadRuntime } from "../thread.js";
+import { effectiveThreadModel } from "../thread-model-resolve.js";
+import { saveHomeSettings, setThreadSettings } from "../threads.js";
 import type { WolfServerOptions } from "./options.js";
 const { writeThreadAutoShip } = memory();
 

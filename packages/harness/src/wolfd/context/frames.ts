@@ -12,7 +12,7 @@ import { constants } from "node:fs";
 import { lstat, mkdir, open, realpath, stat } from "node:fs/promises";
 import { join, sep } from "node:path";
 import { framePathProblem } from "@wolfpack/protocol";
-import { HttpError } from "./http-error.js";
+import { HttpError } from "../http-error.js";
 
 export const FRAME_MAX_BYTES = 2 * 1024 * 1024;
 

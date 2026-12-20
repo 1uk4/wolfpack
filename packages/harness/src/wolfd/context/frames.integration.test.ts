@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { HttpError } from "./http-error.js";
+import { HttpError } from "../http-error.js";
 import { framesRoot, readFrameFile } from "./frames.js";
 
 let home: string;

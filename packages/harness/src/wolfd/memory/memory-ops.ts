@@ -11,7 +11,7 @@ import type { KbRoots } from "@wolfpack/kb-store/shared";
 import { startPendingRetry } from "../pending-retry.js";
 import { DEFAULT_CONSOLIDATION } from "@wolfpack/engine";
 import { HttpError } from "../http-error.js";
-import type { WolfServerOptions } from "../options.js";
+import type { WolfServerOptions } from "../lifecycle/options.js";
 import { STREAM_KEEPALIVE_MS, STREAM_MAX_BUFFER } from "../activity/wolf-events.js";
 const { getPoolStats, readPool } = memory();
 

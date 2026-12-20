@@ -1,7 +1,7 @@
 import { GraduationConfirmBodySchema, type GraduationResult } from "@wolfpack/protocol";
 import { HttpError } from "../http-error.js";
 import { THREAD_RUNNING_MESSAGE } from "../../memory/actions.js";
-import type { RouteCtx, RouteDef } from "../router.js";
+import type { RouteCtx, RouteDef } from "./router.js";
 
 /** The wolf's graduation actions, after the checks every graduate route shares (the wolf check ran in the router). */
 function graduationFor(c: RouteCtx, validated?: () => void) {

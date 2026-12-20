@@ -207,7 +207,7 @@ describe("composeProjectContext", () => {
 });
 
 describe("orchestrator rules in the system prompt", () => {
-  const golden = readFileSync(join(__dirname, "testing", "fixtures", "orchestrator-rules-wolfd.golden.txt"), "utf8");
+  const golden = readFileSync(join(__dirname, "..", "testing", "fixtures", "orchestrator-rules-wolfd.golden.txt"), "utf8");
   const compose = () => {
     mkdirSync(join(home, "wolf", "agent"), { recursive: true });
     const ops = join(home, "ops.md");
@@ -253,6 +253,6 @@ describe("system prompt blocks", () => {
     expect(src.skills).toBe(join(home, "den/skills"));
     expect(src.structuredOutput ?? src["structured-output"]).toContain("wolf.yaml prompts.structuredOutput");
     expect(src.orchestrator).toContain("packages/agents/prompts/orchestrator-rules.md");
-    expect(src.header).toBe("packages/harness/src/wolfd/context.ts");
+    expect(src.header).toBe("packages/harness/src/wolfd/context/context.ts");
   });
 });

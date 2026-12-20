@@ -15,7 +15,7 @@ import { clearChangeHook, setChangeHook, type ChangeHook } from "@wolfpack/engin
 import type { Children } from "../children/children.js";
 import { loadThreads } from "../threads.js";
 import type { ChildRecord } from "../children/store/subagent-store.js";
-import type { WolfServerOptions } from "../options.js";
+import type { WolfServerOptions } from "../lifecycle/options.js";
 
 export interface WorkspaceWiringDeps {
   name: string;

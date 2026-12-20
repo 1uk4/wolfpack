@@ -27,7 +27,7 @@ import type { WsContext } from "./workspace/workspace-contexts.js";
 import type { WorkspaceEvents } from "./workspace/workspace-events.js";
 import type { WorkspaceOps } from "./workspace/workspace-ops.js";
 import type { LastConsolidate, LastPromote } from "@wolfpack/protocol";
-import type { WolfSettingsStore } from "./wolf-settings.js";
+import type { WolfSettingsStore } from "./lifecycle/wolf-settings.js";
 
 /** The slice of WolfServerOptions the migrated handlers read (WolfServerOptions satisfies it). */
 export interface WolfdRouteOptions {

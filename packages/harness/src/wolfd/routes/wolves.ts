@@ -1,4 +1,4 @@
-import type { RouteDef } from "../router.js";
+import type { RouteDef } from "./router.js";
 
 export function wolvesRoutes(): RouteDef[] {
   return [

@@ -227,7 +227,7 @@ A new section in the Pack panel (`apps/console/components/pack/`, registered in 
 - state: enabled / disabled / failed (with the error), per wolf;
 - provided extension points.
 
-Enable and disable go through the existing wolf-settings route (`wolfd/wolf-settings.ts`), which already edits wolf.yaml. Install and remove stay CLI-only in v1 (installing arbitrary code from a web button is the wrong default).
+Enable and disable go through the existing wolf-settings route (`wolfd/lifecycle/wolf-settings.ts`), which already edits wolf.yaml. Install and remove stay CLI-only in v1 (installing arbitrary code from a web button is the wrong default).
 
 ### 8.2 Consent screen
 

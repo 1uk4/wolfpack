@@ -15,11 +15,11 @@
     "packages/memory/src/den/den.ts": ["duplicates"],
     "packages/kb-store/src/store/retired-entries.ts": ["duplicates"]
   },
-  // kb-ext-entry.ts is bundled from the repo root by the tracer Dockerfile, so its relative imports only resolve there
-  "ignoreUnresolved": ["\\./extensions/wolfpack-memory/.*"],
   "workspaces": {
     ".": {
-      "entry": ["scripts/*.mjs", "scripts/*.test.ts", "infra/**/*.{mjs,ts}", "deploy/**/*.mjs"],
+      "entry": ["scripts/*.mjs", "scripts/*.test.ts", "deploy/**/*.mjs"],
+      // root project: scripts and deploy only (other top-level folders are not part of the published tree)
+      "project": ["scripts/**/*.{mjs,ts}", "deploy/**/*.mjs", "*.{ts,mjs}"],
       // devDeps used by root tooling/scripts knip cannot see
       "ignoreDependencies": ["@resvg/resvg-js", "@wolfpack/kb-read", "@wolfpack/kb-core", "@wolfpack/kb-curate", "@wolfpack/kb-store", "@wolfpack/memory", "tldts", "turbo", "typebox"],
       "ignoreBinaries": ["iconutil"]

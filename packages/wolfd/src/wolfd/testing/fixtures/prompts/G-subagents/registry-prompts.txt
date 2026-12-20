@@ -720,7 +720,7 @@ Take the "before" shots before the worker's commit lands, or from a slot that do
 ===== standard.code-layout =====
 # Code layout standard
 
-Applies to every package under `packages/`, whoever edits it. CI checks it (`pnpm check:sizes`, `pnpm check:imports`, knip).
+Applies to every package under `packages/`, whoever edits it. CI checks it, and each check blocks the merge: `pnpm check:sizes`, `pnpm check:imports`, `pnpm check:shims` (re-export shims), `pnpm check:knip` (unused files, exports, dependencies; config in `knip.jsonc`) and `pnpm typecheck:extensions`. Run them locally with those commands; each exits 1 on a violation.
 Goal: a reader finds code by topic, no file is a god file, and nothing is exported or kept without a user.
 
 ## Tests
@@ -752,7 +752,7 @@ Goal: a reader finds code by topic, no file is a god file, and nothing is export
 ## Moves and renames
 - Use `git mv` so history follows the file.
 - A move or rename commit changes no behaviour: imports and paths only.
-- A re-export shim is allowed only while another lane still migrates its importers; remove it before the work ends.
+- A re-export shim is allowed only while another lane still migrates its importers; remove it before the work ends. `pnpm check:shims` fails on any non-test file under `packages/*/src` that only re-exports, except folder `index.ts` barrels and package entry files named in `package.json` "exports".
 
 
 ===== standard.routine-brief =====

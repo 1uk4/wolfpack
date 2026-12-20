@@ -11,6 +11,7 @@ import { workspace } from "./adapters/workspace.js";
 import type { GitInfo } from "./ports/workspace.js";
 import { activeThreadsByCwd, parallelFolderNotice } from "./parallel-folder.js";
 import { ThreadRuntime, type WolfEventDraft } from "./thread.js";
+import { ChildLedger } from "./subagent-ledger.js";
 import { SubagentManager } from "./subagents.js";
 import { markConversationThread } from "@wolfpack/engine/tools/fence.js";
 import { usage } from "./adapters/usage.js";
@@ -40,7 +41,12 @@ export interface ThreadRegistryDeps {
 export class ThreadRegistry {
   private homeCreated = false;
 
-  constructor(private readonly d: ThreadRegistryDeps) {}
+  /** The one per-child ledger store (seq per child), shared by the sub-agent manager and the child threads. Undefined without a den. */
+  readonly ledger: ChildLedger | undefined;
+
+  constructor(private readonly d: ThreadRegistryDeps) {
+    this.ledger = d.opts.den ? new ChildLedger(d.opts.den, (e) => d.opts.onError?.(e)) : undefined;
+  }
 
   /** Marks the home thread created; true when this call created it (201). */
   claimHomeCreated(): boolean {
@@ -85,6 +91,8 @@ export class ThreadRegistry {
       descendantsOf: (id) => this.relatives(id, "down"),
       childSummary: (id) => this.d.subagents()?.summaryById(id),
       childClosed: (id) => this.d.subagents()?.closedById(id),
+      ...(this.ledger ? { childLedger: this.ledger } : {}),
+      childUsage: (id, n) => this.d.subagents()?.addTokens(id, n),
       childOwner: {
         submit: (id, text, whenBusy, refs) => this.d.subagents()!.submitFromOwner(id, text, whenBusy, refs),
         abort: (id) => this.d.subagents()!.abortFromOwner(id),

@@ -35,6 +35,7 @@ export function createSubagentManager(deps: SubagentHostDeps): SubagentManager |
       {
         name: deps.name,
         den: opts.den,
+        ledger: deps.registry.ledger!,
         focus: deps.focusStore,
         settleMs: deps.settleMs,
         thread: (id) => deps.threads.get(id),

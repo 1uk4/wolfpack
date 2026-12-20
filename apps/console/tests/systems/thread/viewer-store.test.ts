@@ -56,4 +56,19 @@ describe("viewer store", () => {
 		vs.backView("p", "g", 0);
 		assert.deepEqual(ids(), [["c"], ["e"]]);
 	});
+
+	it("closePane shifts the active index and old saved state without panes still parses", () => {
+		const ids = () => (vs.getViewerState("q", "g").panes ?? [vs.getViewerState("q", "g").stack]).map((st: readonly { id: string }[]) => st.map((d) => d.id));
+		vs.openView("q", "g", { kind: "kb", id: "a" });
+		vs.openViewInNewPane("q", "g", { kind: "kb", id: "b" });
+		vs.openViewInNewPane("q", "g", { kind: "kb", id: "c" });
+		vs.closePane("q", "g", 0);
+		assert.deepEqual(ids(), [["b"], ["c"]]);
+		assert.equal(vs.getViewerState("q", "g").active, 1);
+		vs.closePane("q", "g", 1);
+		assert.deepEqual(vs.getViewerState("q", "g").stack.map((d) => d.id), ["b"]);
+		assert.equal(vs.getViewerState("q", "g").panes, undefined);
+		store.set("wolfpack:viewer:q:old", JSON.stringify({ stack: [{ kind: "kb", id: "z" }], open: true }));
+		assert.deepEqual(vs.getViewerState("q", "old"), { stack: [{ kind: "kb", id: "z" }], open: true });
+	});
 });

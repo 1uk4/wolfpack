@@ -1,5 +1,6 @@
 "use client";
 // The graph page's viewer: every open pane side by side on the right, each with its own back stack (shared with the thread page's ViewerPanel).
+import { viewKey } from "../../thread/model/view-descriptor";
 import { useContext, useMemo, type ComponentType, type ReactNode } from "react";
 import { useIsWide } from "../../../shared/ui/use-media";
 import { RuntimeContext } from "../../../shared/app/app";
@@ -27,7 +28,7 @@ export function GraphViewerPanes(): ReactNode {
 	return (
 		<div data-testid="graph-viewer" className="flex min-h-0 w-[min(60%,60rem)] min-w-0 shrink overflow-x-auto max-md:contents">
 			{/* Below md every pane is a full-screen sheet, so only the active one is drawn; the others stay in the store for desktop. */}
-			{Array.from({ length: count }, (_, i) => i).filter((i) => wide || i === (v.active ?? 0)).map((i) => <ViewerPanel key={i} wolf={WOLF} threadId={ID} readers={readers} pane={i} />)}
+			{Array.from({ length: count }, (_, i) => i).filter((i) => wide || i === (v.active ?? 0)).map((i) => <ViewerPanel key={(v.panes ?? [v.stack])[i]?.[0] ? viewKey((v.panes ?? [v.stack])[i]![0]!) : `pane-${i}`} wolf={WOLF} threadId={ID} readers={readers} pane={i} />)}
 		</div>
 	);
 }

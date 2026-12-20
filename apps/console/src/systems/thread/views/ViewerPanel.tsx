@@ -46,11 +46,11 @@ export function ViewerPanel({ wolf, threadId, readers, fill, headerExtra, panelR
 	const shown = v.open && !!top;
 	const closeViewer = useCallback(() => (pane === undefined ? v.closeViewer() : v.closePane(pane)), [pane, v.closeViewer, v.closePane]);
 	useEffect(() => {
-		if (!shown) return;
+		if (!shown || (pane !== undefined && pane !== (v.active ?? 0))) return; // only the active pane handles Escape
 		const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !typing(e.target)) closeViewer(); };
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
-	}, [shown, closeViewer]);
+	}, [shown, closeViewer, pane, v.active]);
 
 	const [desktop, setDesktop] = useState(false);
 	const [width, setWidth] = useState(DEFAULT_VIEWER_WIDTH);

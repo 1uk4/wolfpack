@@ -43,6 +43,7 @@ import { conflictBrief, conflictText, dirtyText, homeText, manualText, mergedTex
 import { subAgentHead } from "@wolfpack/engine/notices/injected-text.js";
 import { appendLedger, loadChildren, readLedger, saveChildren, type ChildRecord, type Delivery } from "./subagent-store.js";
 import { STALL_ERROR_PREFIX, type ThreadRuntime, type WolfEventDraft } from "./thread.js";
+import { childInstructions } from "@wolfpack/prompts";
 import { loadThreads, setThreadWorkspace, type SavedThread } from "./threads.js";
 import { type InstallResult, type RepoInfo, type Workspace } from "@wolfpack/workspaces";
 import { kb } from "./adapters/kb.js";
@@ -2068,19 +2069,4 @@ export function rewriteBrief(brief: string, offLimits: string[], to: string): st
   });
   if (used.size === 0) return brief;
   return `Note: Your working copy is ${to}. Paths in this brief already point there.\n\n${out}`;
-}
-
-/** The child's instructions: its profile's prompt, then what it needs to know about running under a parent. */
-export function childInstructions(def: AgentDefinition, name: string, worktree?: { ws: Workspace; offLimits: string[] }): string {
-  const off = worktree?.offLimits ?? [];
-  const featurePath = off.find((p) => p !== worktree?.ws.repo.mainDir && p !== worktree?.ws.repo.toplevel);
-  return [
-    def.body ?? "",
-    worktree
-      ? `Your working copy is ${worktree.ws.path} on branch ${worktree.ws.branch}. Do all reads, edits, tests and commits there. The repository's main checkout at ${worktree.ws.repo.mainDir}${featurePath ? ` and the feature worktree at ${featurePath}` : ""} are off-limits; never edit or commit there. If your brief names a path in them, use the same path under ${worktree.ws.path} instead.`
-      : "",
-    `You are the sub-agent "${name}", spawned by another agent (your parent), not by the user. Your final message is delivered to your parent as your result, so make it complete and self-contained. If you are blocked and need a decision only your parent can give, call ask: your parent receives the question and replies, and you continue.`,
-  ]
-    .filter(Boolean)
-    .join("\n\n");
 }

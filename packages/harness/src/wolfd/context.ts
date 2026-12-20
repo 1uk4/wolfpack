@@ -17,6 +17,7 @@
  *   reconfigures for the next turn); file edits still take effect on the next wolfd start.
  * - No .pi/ project config, NOTES.md, or telegram rules: those stay with the legacy harness.
  */
+import type { PromptBlock } from "@wolfpack/prompts";
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -89,14 +90,6 @@ export interface SkillSummary {
   name: string;
   description: string;
   path: string;
-}
-
-/** One piece of the composed system prompt: `text` is exactly what is joined (with a blank line between blocks), `source` says where it came from. */
-export interface PromptBlock {
-  id: string;
-  label: string;
-  source: string;
-  text: string;
 }
 
 export interface ProjectContext {

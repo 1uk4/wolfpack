@@ -3,7 +3,7 @@ import { join, resolve } from "node:path";
 import { CORE_SYSTEM_MAPS, PutWolfSettingsBodySchema, RevealBodySchema, type ErrorCode } from "@wolfpack/protocol";
 import { PROMPTS, PROMPT_MAX_BYTES, PromptWriteError, hasOriginalIdentity, overridePath, promptDef, promptEtag, resetPromptOverride, resolvePrompt, writePromptOverride } from "@wolfpack/agents";
 import { HttpError } from "../http-error.js";
-import { MEMORY_PROMPT_CONTRACTS, readOnlyCatalog } from "../prompt-catalog.js";
+import { MEMORY_PROMPT_CONTRACTS, readOnlyCatalog } from "@wolfpack/prompts";
 import { SettingsError } from "../wolf-settings.js";
 import type { RouteCtx, RouteDef } from "../router.js";
 

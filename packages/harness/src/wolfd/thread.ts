@@ -89,6 +89,11 @@ export interface ThreadHost {
   descendantsOf?(id: string): ThreadRuntime[];
   /** A subagent's summary (state, step, tokens, queue position, closed), read through from the manager's record. Unset or undefined: the thread's own summary stands. */
   childSummary?(id: string): AnyThreadSummary | undefined;
+  /** A subagent's owner-origin submit and abort, run by the manager (ledger, queue, resume, hold). Unset: the thread runs them itself. */
+  childOwner?: {
+    submit(id: string, text: string, whenBusy: "steer" | "followUp" | "reject", refs: readonly AttachmentRef[]): Promise<SubmitAck>;
+    abort(id: string): Promise<void>;
+  };
 }
 
 /**
@@ -263,7 +268,8 @@ export class ThreadRuntime {
   }
 
   /** Abort the running turn and wait until the pump has seen it end. */
-  async abort(): Promise<void> {
+  async abort(opts: { fromOwner?: boolean } = {}): Promise<void> {
+    if (opts.fromOwner && this.isChild && this.host.childOwner) return this.host.childOwner.abort(this.summary.id);
     const was = this.running !== null;
     await this.conv.abort();
     if (was) await this.waitFor(() => this.running === null);
@@ -783,6 +789,7 @@ export class ThreadRuntime {
   }
 
   async submit(text: string, whenBusy: "steer" | "followUp" | "reject", refs: readonly AttachmentRef[] = [], opts: { internal?: boolean; resubmit?: boolean; fromOwner?: boolean } = {}): Promise<SubmitAck> {
+    if (opts.fromOwner && this.isChild && this.host.childOwner) return this.host.childOwner.submit(this.summary.id, text, whenBusy, refs);
     await this.configuring;
     const before = this.turnStarts;
     if (!this.isChild && this.host.beforeTurn) { try { await this.host.beforeTurn(this.summary.id); } catch (e) { this.host.onError(e); } }

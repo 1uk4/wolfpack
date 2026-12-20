@@ -6,7 +6,6 @@ import createTasksExtension, { readBoundTask as readBound } from "./unified-task
 import createMemoryExtension from "./unified.js";
 import { memoryActionsFor, unregisterMemoryActions } from "./memory-actions.js";
 import { readFocusOfConversation } from "./conversation-binding.js";
-import { createFocusStore } from "@wolfpack/memory";
 import { createFocusStore, writeEndedNotice, threadOfConversation } from "@wolfpack/memory";
 
 // The same task tools on the durable stack: an in-memory Work API behind fetch.

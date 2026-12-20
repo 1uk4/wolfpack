@@ -31,7 +31,7 @@ import { randomBytes } from "node:crypto";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { parseFrontmatter } from "@wolfpack/engine";
 import { appendLedger, invalidateLedgerCache, pruneEmptySections, readSectionIndex, recordEntryMoves, removeEmptySection } from "@wolfpack/kb-curate/librarian";
-import { KbEventSchema, contentHash, ev, ledgerFile, type KbRoots } from "@wolfpack/kb-store/shared";
+import { KbEventSchema, contentHash, ev, ledgerFile, runId as newRunId, type KbRoots } from "@wolfpack/kb-store/shared";
 import { createDurableFilesPort, type DurableFilesPort } from "../../ports/durable-files.js";
 import { declaredWorkspaces } from "../../ports/pack-file.js";
 import { KB_COMMIT_PATH, KB_DEN_DOMAIN, KB_DEN_PATH, KbCommitRequestSchema, type Actor, type KbChange, type KbCommitRequest, type KbCommitResponse, KbSectionRemoveRequestSchema, type KbSectionRemoveResponse } from "@wolfpack/protocol";
@@ -482,6 +482,7 @@ export function applyKbCommit(roots: KbRoots, dataDir: string, req: KbCommitRequ
   assertKbLayout(roots, dataDir);
   if (files.exists(kbJournalFile(dataDir))) throw new HubError("engine_error", "an interrupted KB commit is awaiting recovery; restart the hub");
   const stage = (s: string) => faults.at?.(s);
+  const runId = req.runId ?? newRunId("run");
   let planned: Planned[];
   let journal: Journal;
   let events: ReturnType<typeof ev.entryWritten>[];
@@ -491,8 +492,8 @@ export function applyKbCommit(roots: KbRoots, dataDir: string, req: KbCommitRequ
     planned = plan(roots, dataDir, req, files);
     events = planned.flatMap((p) => {
       if (!p.entryId) return [];
-      if (p.change.op === "delete") return [ev.entryRetired(p.entryId, "kb commit")];
-      return [ev.entryWritten(p.entryId, p.entryId, p.change.op === "create" ? "create" : "merge")];
+      if (p.change.op === "delete") return [ev.entryRetired(p.entryId, "kb commit", undefined, runId)];
+      return [ev.entryWritten(p.entryId, p.entryId, p.change.op === "create" ? "create" : "merge", runId)];
     });
     // Ledger order inside a batch: the events derived from the batch's own entry changes first (change order), then the lines of
     // its append ops (change order), all in one contiguous run that the journal's offset/bytes cover.

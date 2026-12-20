@@ -14,10 +14,12 @@
  * The lane is read fresh every time (bounded directory listings, see readIncoming). A missing ledger is the empty index.
  */
 import { resolve } from "node:path";
-import { oneLine, buildActivityIndex, fsEntryResolver, listDomains, pageActivity, readIncoming, readSweepCurrent, readLedger, scanEntryDomains, UNPLACED, type ActivityIndex } from "@wolfpack/kb-curate/librarian";
+import { oneLine, buildActivityIndex, fsEntryResolver, listDomains, pageActivity, readIncoming, readSweepCurrent, readLedger, scanEntryDomains, UNPLACED, type ActivityIndex, type EntryResolver } from "@wolfpack/kb-curate/librarian";
 import { ledgerFile, type KbRoots } from "@wolfpack/kb-store/shared";
+import { readSections, readSectionIndex } from "@wolfpack/kb-store/store";
 import type { KbActivityResponse } from "@wolfpack/protocol";
 import type { Curator } from "../curator/curator.js";
+import { resolveEntrySection } from "@wolfpack/kb-read/entry-section";
 import { HubError } from "../../server/errors.js";
 import { createSyncFilePort, type SyncFilePort } from "../../ports/sync-files.js";
 import { CONTRIBUTIONS_LANE } from "../../ports/layout.js";
@@ -31,6 +33,27 @@ export function safeError(e: string): string {
   });
   return oneLine(paths, 240);
 }
+
+/** Section chains for one request: the section tree and entry index are read once, on the first lookup; only an entry no tree lists falls back to the per-entry file lookup. */
+const withSections = (r: EntryResolver, roots: KbRoots): EntryResolver => {
+  let tree: { byId: Map<string, { id: unknown; title?: unknown; parent?: unknown }>; index: Map<string, string> } | undefined;
+  const load = () => {
+    if (tree) return tree;
+    try { tree = { byId: new Map(readSections(roots).map((x) => [String(x.id), x])), index: readSectionIndex(roots) }; } catch { tree = { byId: new Map(), index: new Map() }; }
+    return tree;
+  };
+  return {
+    ...r,
+    sections: (id) => {
+      const { byId, index } = load();
+      const sec = index.get(id);
+      if (!sec) return resolveEntrySection(roots, id)?.chain;
+      const chain: Array<{ id: string; title: string }> = [];
+      for (let cur = byId.get(sec); cur && chain.length < 12 && !chain.some((c) => c.id === String(cur!.id)); cur = cur.parent ? byId.get(String(cur.parent)) : undefined) chain.unshift({ id: String(cur.id), title: typeof cur.title === "string" && cur.title ? cur.title : String(cur.id) });
+      return chain.length ? chain : undefined;
+    },
+  };
+};
 
 const ENTRY_SCAN_TTL_MS = 5_000;
 
@@ -92,7 +115,7 @@ export function createKbActivity(d: { roots: KbRoots; inboxRoot: string; receipt
       if (domain !== undefined && domain !== UNPLACED && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(domain)) throw new HubError("invalid_request", "malformed domain");
 
       const idx = index();
-      const page = pageActivity(idx, { sinceMs, ...(q.before != null ? { before: q.before } : {}), limit, ...(domain ? { domain } : {}) }, fsEntryResolver(d.roots.kbBase, entryDomains(t)));
+      const page = pageActivity(idx, { sinceMs, ...(q.before != null ? { before: q.before } : {}), limit, ...(domain ? { domain } : {}) }, withSections(fsEntryResolver(d.roots.kbBase, entryDomains(t)), d.roots));
       const emap = entryDomains(t);
       const knownDomains = new Set([...listDomains(d.roots.kbBase), ...emap.values()]);
       const { waitingByDomain, bad, ...lane_ } = readIncoming(d.inboxRoot, t, knownDomains);

@@ -3,8 +3,8 @@
 // afterwards each stack/open change is written back with history.replaceState, never a push, so Back leaves the thread.
 import { useEffect, useRef } from "react";
 import { setVizMode } from "../../../shared/chat-bar/viz-mode";
-import { parseViewKey, viewKey } from "../model/view-descriptor";
-import { getViewerState, setViewerState, useViewer } from "../model/viewer-store";
+import { parseViewKey, viewKey } from "../../../shared/viewer/view-descriptor";
+import { getViewerState, setViewerState, useViewer } from "../../../shared/viewer/viewer-store";
 import { mergeOnLoad, nextHash, VIEW_PARAM } from "../model/viewer-url";
 
 const readParam = (): string | null => new URLSearchParams(window.location.hash.split("?")[1] ?? "").get(VIEW_PARAM);

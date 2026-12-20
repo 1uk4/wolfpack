@@ -23,7 +23,7 @@ export const HubWorkRequestChangedEventSchema = hubBase.extend({ type: z.literal
 export const HubWorkGraduatedEventSchema = hubBase.extend({ type: z.literal("work-graduated"), itemId: z.string(), domain: z.string(), via: z.enum(["card", "work", "graph"]) });
 export const HubKbChangedEventSchema = hubBase.extend({ type: z.literal("kb.changed"), entryIds: z.array(z.string()), domain: z.string().optional() });
 /** The hub curator's sweep (KB curation in hubd): started once real work begins, one item per contribution, finished always follows a started (also on a throw: `error`). */
-export const HubSweepStartedEventSchema = hubBase.extend({ type: z.literal("sweep_started"), pending: z.number().int().nonnegative() });
+export const HubSweepStartedEventSchema = hubBase.extend({ type: z.literal("sweep_started"), pending: z.number().int().nonnegative(), runId: z.string().optional() });
 /**
  * The curator's decision for one contribution (the same summary the KB ledger `decision` event carries; optional: older hubs omit it).
  * Must stay in step with DecisionSummarySchema in packages/kb-core/src/schemas/events.ts (hubd's decision-drift test checks it).
@@ -51,6 +51,8 @@ export const HubSweepDecisionSchema = z.object({
 export type HubSweepDecision = z.infer<typeof HubSweepDecisionSchema>;
 export const HubSweepItemEventSchema = hubBase.extend({
   type: z.literal("sweep_item"),
+  /** Shared by sweep_started, its sweep_items and sweep_finished. Older hubs omit it. */
+  runId: z.string().optional(),
   from: z.string(),
   denTopicId: z.string(),
   outcome: z.enum(["create", "merge", "reject", "parked"]),
@@ -75,6 +77,7 @@ export const HubSweepProgressEventSchema = hubBase.extend({
 });
 export const HubSweepFinishedEventSchema = hubBase.extend({
   type: z.literal("sweep_finished"),
+  runId: z.string().optional(),
   processed: z.number().int().nonnegative(),
   created: z.number().int().nonnegative(),
   merged: z.number().int().nonnegative(),
@@ -117,6 +120,12 @@ export const KbActivityChangeSchema = z.object({
   action: z.enum(["create", "merge", "supersede", "retire"]),
   from: z.string().optional(),
   denTopicId: z.string().optional(),
+  /** The entry's domain (the group it is listed under). Absent when unplaced or on an older hub. */
+  domain: z.string().optional(),
+  /** Where it was filed: domain, then each section down to the one holding the entry. Absent when unresolvable or on an older hub. */
+  path: z.array(z.object({ id: z.string(), title: z.string() })).optional(),
+  /** The filing batch: a sweep run (same id as its sweep events), or one graduation / promote call. */
+  runId: z.string().optional(),
 });
 export type KbActivityChange = z.infer<typeof KbActivityChangeSchema>;
 export const KbActivityResponseSchema = z.object({

@@ -7,6 +7,7 @@
  * so it doesn't block Telegram responses (which are I/O-bound).
  * Status can be queried at any time while sweep is running.
  */
+import { runId as newRunId } from "@wolfpack/kb-store/shared";
 import type { ModelTable } from "@wolfpack/engine";
 import type { runSweepTick, SweepEvent } from "../librarian/index.js";
 import { readLastSweep, writeLastSweep } from "@wolfpack/kb-store/shared";
@@ -134,6 +135,7 @@ export class SweepManager {
     };
     // sweep_started goes out lazily, when the sweep reports real work (the one-minute timer would flood the stream
     // otherwise); once out, a sweep_finished always follows, also when the run throws.
+    const runId = newRunId("sweep");
     let started: { at: string; ms: number } | undefined;
     let finished = false;
     const finish = (r: { processed: number; created: number; merged: number; rejected: number; parked: number; remaining: number }, error?: string) => {
@@ -146,7 +148,7 @@ export class SweepManager {
       } catch (err) {
         console.error("[librarian] could not persist the last sweep:", err instanceof Error ? err.message : err);
       }
-      emit({ type: "sweep_finished", domain: KB_DOMAIN, target: { kind: "den" }, ...r, durationMs, ...(msg ? { error: msg } : {}) });
+      emit({ type: "sweep_finished", domain: KB_DOMAIN, target: { kind: "den" }, runId, ...r, durationMs, ...(msg ? { error: msg } : {}) });
     };
     // Counts from item events, so a tick that throws or times out still reports what it got done.
     const tally = { processed: 0, created: 0, merged: 0, rejected: 0, parked: 0, remaining: 0 };
@@ -158,7 +160,7 @@ export class SweepManager {
         if (started) return;
         pendingAtStart = e.pending;
         started = { at: new Date().toISOString(), ms: Date.now() };
-        emit({ type: "sweep_started", domain: KB_DOMAIN, target: { kind: "den" }, pending: e.pending });
+        emit({ type: "sweep_started", domain: KB_DOMAIN, target: { kind: "den" }, runId, pending: e.pending });
       } else {
         if (!started) return;
         tally.processed++;
@@ -166,7 +168,7 @@ export class SweepManager {
         else if (e.outcome === "merge") tally.merged++;
         else if (e.outcome === "reject") tally.rejected++;
         else tally.parked++;
-        emit({ type: "sweep_item", domain: KB_DOMAIN, target: { kind: "den" }, from: e.from, denTopicId: e.denTopicId, outcome: e.outcome, ...(e.entryId ? { entryId: e.entryId } : {}) });
+        emit({ type: "sweep_item", domain: KB_DOMAIN, target: { kind: "den" }, runId, from: e.from, denTopicId: e.denTopicId, outcome: e.outcome, ...(e.entryId ? { entryId: e.entryId } : {}) });
       }
     };
 

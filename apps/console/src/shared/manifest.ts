@@ -125,6 +125,8 @@ export interface SlotProps {
 	 * `readerKind` ("work" or "kb"). It shows the item without page chrome, reports its title through `onTitle` and pushes a linked item with `onOpen`.
 	 */
 	"viewer.reader": { kind: string; id: string; onTitle(title: string): void; onOpen(d: { kind: string; id: string }): void };
+	/** One pane of a viewer host (Thread contributes it): the pane's back stack, header and reader body, for a host that is not the thread page (the graph page). `readers` maps a view kind to its `viewer.reader` view. */
+	"viewer.pane": { wolf: string; threadId: string; pane: number; readers: Readonly<Record<string, ComponentType<SlotProps["viewer.reader"] & { kind: string }>>> };
 	/** The floating bar's paged ask sheet (Thread contributes it). The bar renders `useSlotViews(prefs, "chatbar.ask")` above its composer and never imports the contributor. */
 	"chatbar.ask": { wolf: string; threadId: string };
 	/** The Workspace panel beside a thread (Workspaces contributes it): that thread's change sets, live. `onClose` closes the column (or leaves the phone route). */

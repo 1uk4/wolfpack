@@ -90,7 +90,7 @@ export const TopicArchivedEventSchema = memoryBase.extend({
   absorbedInto: z.string().optional(),
 });
 /** Librarian: a sweep began real work (never emitted for an idle tick). `domain` is "kb", `target` {kind:"den"}. */
-export const SweepStartedEventSchema = memoryBase.extend({ type: z.literal("sweep_started"), pending: z.number().int().nonnegative() });
+export const SweepStartedEventSchema = memoryBase.extend({ type: z.literal("sweep_started"), pending: z.number().int().nonnegative(), runId: z.string().optional() });
 export const SweepOutcomeSchema = z.enum(["create", "merge", "reject", "parked"]);
 export type SweepOutcome = z.infer<typeof SweepOutcomeSchema>;
 /** Librarian: one contribution ended. `unclassified` receipts get no sweep_item (pipeline receipts only). */
@@ -100,12 +100,14 @@ export const SweepItemEventSchema = memoryBase.extend({
   from: z.string(),
   denTopicId: z.string(),
   outcome: SweepOutcomeSchema,
+  runId: z.string().optional(),
   /** The resulting entry (create / merge). */
   entryId: z.string().optional(),
 });
 /** Librarian: a sweep that emitted sweep_started ended (always paired, also on failure). */
 export const SweepFinishedEventSchema = memoryBase.extend({
   type: z.literal("sweep_finished"),
+  runId: z.string().optional(),
   processed: z.number().int().nonnegative(),
   created: z.number().int().nonnegative(),
   merged: z.number().int().nonnegative(),

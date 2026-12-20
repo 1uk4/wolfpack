@@ -25,15 +25,17 @@ export const ev = {
   entryWritten: (
     entryId: string,
     canonicalId: string,
-    action: EntryAction
-  ): KbEvent => ({ t: "entry_written", ...stamp(), entryId, canonicalId, action }),
+    action: EntryAction,
+    runId?: string
+  ): KbEvent => ({ t: "entry_written", ...stamp(), entryId, canonicalId, action, ...(runId ? { runId } : {}) }),
 
-  entryRetired: (entryId: string, reason?: string, survivors?: string[]): KbEvent => ({
+  entryRetired: (entryId: string, reason?: string, survivors?: string[], runId?: string): KbEvent => ({
     t: "entry_retired",
     ...stamp(),
     entryId,
     ...(reason ? { reason } : {}),
     ...(survivors ? { survivors } : {}),
+    ...(runId ? { runId } : {}),
   }),
 
   /** The audit line of an owner management action (retire, move, delete, restore). */

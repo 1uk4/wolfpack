@@ -1,5 +1,5 @@
-import { parseViewKey, viewKey } from "./view-descriptor";
-import type { ViewerState } from "./viewer-store";
+import { parseViewKey, viewKey } from "../../../shared/viewer/view-descriptor";
+import type { ViewerState } from "../../../shared/viewer/viewer-store";
 
 /** The thread address's `view` param (TH-20.12): the viewKey of the top descriptor while the viewer is open. */
 export const VIEW_PARAM = "view";

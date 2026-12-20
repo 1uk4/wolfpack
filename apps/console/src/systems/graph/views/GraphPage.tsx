@@ -26,8 +26,15 @@ import { usePanelViews } from "../../../shared/panels";
 import { KnowledgeDock } from "./KnowledgeDock";
 import { bindKbHover } from "./kb-hover-bind";
 import { panelSelection, selectionHref, threadAddress } from "../model/panel-selection";
+import { graphItemOf, graphViewerHost, openGraphItem } from "../model/open-graph-item";
+import { GraphViewerPanes } from "./GraphViewerPanes";
+import { replayBus } from "../model/replay-bus";
+import { useIsWide } from "../../../shared/ui/use-media";
+import { hostStoreArgs } from "../../../shared/viewer/viewer-host";
+import { useViewer } from "../../../shared/viewer/viewer-store";
 import { branchNodeTarget, workSuffix } from "../model/branch-canvas";
 
+const VIEWER_ARGS = hostStoreArgs(graphViewerHost);
 const FOCUS_RING_MS = 4000;
 const MISSING_NOTICE_MS = 4000;
 /** Window focus and a resync read the map again after this quiet gap. */
@@ -232,6 +239,17 @@ export function GraphPage() {
 	const [userOpen, setUserOpen] = useState<boolean | null>(null);
 	const panelOpen = userOpen ?? false;
 	const [selected, setSelected] = useState<string | null>(null);
+	// The replayer's lit batches ride the canvas's multi-set highlight; leaving the tab clears it (the search highlight returns).
+	useEffect(() => {
+		if (!renderer) return;
+		renderer.setHighlightSets(replayBus.get());
+		const off = replayBus.subscribe((s) => renderer.setHighlightSets(s));
+		return () => { off(); renderer.setHighlightSets(null); };
+	}, [renderer]);
+	// On a phone a viewer pane is a full sheet: opening one lowers the dock so it does not cover the pane.
+	const wide = useIsWide();
+	const viewerOpen = useViewer(...VIEWER_ARGS).open;
+	useEffect(() => { if (!wide && viewerOpen) setUserOpen(false); }, [wide, viewerOpen]);
 	const hashQuery = useHashQuery();
 	const queryRef = useRef(hashQuery);
 	queryRef.current = hashQuery;
@@ -245,9 +263,18 @@ export function GraphPage() {
 		setUserOpen(true);
 	}, [focus]);
 	// A node picked on the graph opens its entry in the Knowledge tab (switching to it); the selection lives here, so a tab switch keeps it.
+	// The canvas reports no modifiers: the last pointer-down's Cmd/Ctrl decides between reusing the pane and adding one.
+	const modifier = useRef(false);
+	useEffect(() => {
+		const on = (e: PointerEvent) => { modifier.current = e.metaKey || e.ctrlKey; };
+		window.addEventListener("pointerdown", on, true);
+		return () => window.removeEventListener("pointerdown", on, true);
+	}, []);
 	const pick = useCallback((id: string | null) => {
 		setSelected(id);
 		if (!id) return;
+		const item = graphItemOf(id);
+		if (item) { openGraphItem(item, { newPane: modifier.current }); return; }
 		const hit = branchNodeTarget(id, branchesRef.current ?? {});
 		if (id.startsWith("br:") || id.startsWith("facs:")) {
 			// A branch node, or the Workspace node standing for the home branch: its live thread, else its work item's entry; the branch itself has no card.
@@ -269,7 +296,7 @@ export function GraphPage() {
 	return (
 		<GraphFrame>
 			<div className="flex min-h-0 flex-1">
-			<div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+			<div className="relative flex min-h-0 min-w-0 flex-1 flex-col md:min-w-[max(20rem,30%)]">
 			{data ? (
 				<div className="relative min-h-0 flex-1">
 				<LiveCard shown={card && liveOn ? card : null} onClose={() => { attachment.current?.closeCard(); setCard(null); }} onAction={(c) => { attachment.current?.runAction(c); attachment.current?.closeCard(); setCard(null); }} />
@@ -287,6 +314,7 @@ export function GraphPage() {
 				</div>
 			) : null}
 			</div>
+			<GraphViewerPanes />
 			<KnowledgeDock views={panelViews} open={panelOpen} onClose={() => setUserOpen(false)} focusNode={selected} onFocusNode={focusFromPanel} threads={data?.threads ?? []} />
 			</div>
 		</GraphFrame>

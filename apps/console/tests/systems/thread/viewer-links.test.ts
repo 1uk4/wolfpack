@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 const { viewerLinkTarget } = await import("../../../src/systems/thread/model/viewer-links.ts");
-const { threadHost, pageHost } = await import("../../../src/systems/thread/model/viewer-host.ts");
+const { threadHost, pageHost } = await import("../../../src/shared/viewer/viewer-host.ts");
 
 const click = (o: Partial<{ button: number; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean; defaultPrevented: boolean }> = {}) => ({ button: 0, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, defaultPrevented: false, ...o });
 const host = threadHost("howler", "f1");

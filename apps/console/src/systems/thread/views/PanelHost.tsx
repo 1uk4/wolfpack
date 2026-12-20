@@ -7,13 +7,13 @@ import { setWorkspacePanel, subscribeWorkspacePanel, workspacePanelOpenFor } fro
 import { PanelHost as SharedPanelHost, useLocalPanelState } from "../../../shared/panel-host";
 import { usePanelViews } from "../../../shared/panels";
 import { useIsWide } from "../../../shared/ui/use-media";
-import { readerKindsOf } from "../model/viewer-readers";
+import { readerKindsOf } from "../../../shared/viewer/viewer-readers";
 import { registerCover } from "../../../shared/chat-bar/pane-area";
 import { RuntimeContext } from "../../../shared/app/app";
 import { useSlotViews } from "../../../shared/slots";
 import { isPanelOpen, isPhonePanelOpen, setPanelOpen, setPhonePanelOpen, subscribePanelOpen, subscribePhonePanelOpen } from "../model/panel-host";
 import { registerPanelProvider } from "../model/panel-host";
-import { openView, useViewer } from "../model/viewer-store";
+import { openView, useViewer } from "../../../shared/viewer/viewer-store";
 import type { ThreadMount, ThreadPageCtx } from "./extension-points";
 import { useViz } from "./useViz";
 import { useViewerUrl } from "./useViewerUrl";

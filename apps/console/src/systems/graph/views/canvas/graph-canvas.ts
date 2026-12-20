@@ -50,6 +50,7 @@ import { glyphNodeIds, glyphPlacement } from "./workspace-glyph.ts";
 import { createPointerInput, type PinNode } from "./pointer-input.ts";
 import { blitRegions, buildRegionBitmap, regionAnchors, regionRebuildDue, type RegionAnchor, type RegionCanvas, type WorldRect } from "./region-bitmap.ts";
 import { getFactoryTuning, getFactoryTuningFocus, setFactoryReadoutSource, subscribeFactoryTuning, subscribeFactoryTuningFocus } from "../../model/factory-tuning.ts";
+import { edgeOpacity, nodeOpacities, type HighlightSet } from "./highlight-sets.ts";
 import { factoryDistances } from "../../model/factory-readout.ts";
 import { advanceSim, applyFactoryTuningLive, applyPhysicsTuning, buildSim, commitNow, createSimState, destroySim, moveHome, reheat, type SimState } from "./sim-driver.ts";
 
@@ -133,6 +134,9 @@ class GraphCanvasRenderer {
 	/** Search matches stay bright, everything else draws at SEARCH_DIM; null = no search. */
 	private highlight: ReadonlySet<string> | null = null;
 	private searchHighlight: ReadonlySet<string> | null = null;
+	/** Multi-set highlight (setHighlightSets); while set it overrides the single highlight, which returns when it is cleared. */
+	private highlightSets: ReadonlyArray<HighlightSet> | null = null;
+	private setNodeOpacity: Map<string, number> | null = null;
 	private route: DepRouteSelection | null = null;
 	/** Route selection: while set, the rest of the map is dimmed and the SAME sim runs on a different link set (`simEdges`: route
 	 *  members' hierarchy links dropped, route edges added) plus the weak route line force. `edges` are the hierarchy edges drawn. */
@@ -152,6 +156,8 @@ class GraphCanvasRenderer {
 	private faintShaftsPath: Path2D = new Path2D();
 	/** Edges with an end outside the search matches (empty without a search). */
 	private searchDimShaftsPath: Path2D = new Path2D();
+	/** Edges lit by setHighlightSets, one path per opacity (rebuilt with the geometry; empty without sets). */
+	private setShaftPaths = new Map<number, Path2D>();
 	private geometryReady = false;
 	private geometryVersion = -1;
 
@@ -495,15 +501,30 @@ class GraphCanvasRenderer {
 	/** Search: matches keep full brightness, every other node, edge and label draws at SEARCH_DIM (nothing is hidden). Null clears it. */
 	setHighlight(highlight: ReadonlySet<string> | null): void {
 		this.searchHighlight = highlight;
+		this.applyHighlight();
+	}
+
+	/** Several highlighted groups at once, each at its own opacity (max where they overlap); edges with both ends in one set light
+	 *  too, everything else dims to SEARCH_DIM. Precedence: while sets are given they override setHighlight (search); null restores it. */
+	setHighlightSets(sets: ReadonlyArray<HighlightSet> | null): void {
+		this.highlightSets = sets && sets.length > 0 ? sets : null;
+		this.setNodeOpacity = this.highlightSets ? nodeOpacities(this.highlightSets) : null;
+		this.applyHighlight();
+	}
+
+	private applyHighlight(): void {
+		const search = this.searchHighlight;
 		// TEMP factory tuning: while a tuning slider is hovered or dragged, the Factory, its children and its domain stay lit.
-		this.highlight = getFactoryTuningFocus() && this.data ? new Set(this.data.nodes.filter((n) => /^(fac|facw|facs|dom):/.test(n.id)).map((n) => n.id)) : highlight;
+		if (getFactoryTuningFocus() && this.data) this.highlight = new Set(this.data.nodes.filter((n) => /^(fac|facw|facs|dom):/.test(n.id)).map((n) => n.id));
+		else this.highlight = this.setNodeOpacity ? new Set(this.setNodeOpacity.keys()) : search;
 		this.bumpGeometry(); // node and edge alphas are baked into the cached geometry
 		this.markDirty();
 	}
 
 	/** Opacity factor of a node outside the search matches. */
 	private searchDim(id: string): number {
-		return this.highlight && !this.highlight.has(id) ? SEARCH_DIM : 1;
+		if (!this.highlight) return 1;
+		return this.setNodeOpacity?.get(id) ?? (this.highlight.has(id) ? 1 : SEARCH_DIM);
 	}
 
 	/** The first data of a renderer: a layout sitting off the origin is translated to it (recentre.ts), the camera shifted by the same
@@ -986,6 +1007,8 @@ class GraphCanvasRenderer {
 		const faintShafts = new Path2D();
 		const searchDimShafts = new Path2D();
 		const hl = this.highlight;
+		const sets = this.highlightSets;
+		const setPaths = new Map<number, Path2D>();
 		for (const e of this.straighten?.edges ?? data.edges) {
 			if (!(isVisible(e.from) && isVisible(e.to))) continue;
 			const a = this.nodeOf(e.from);
@@ -994,6 +1017,14 @@ class GraphCanvasRenderer {
 			const g = edgeGeometry(a, b, this.radiusOf(a), this.radiusOf(b));
 			if (!g) continue;
 			// An edge is bright only when both its ends match; the rest share one dimmed path.
+			if (sets) {
+				const op = edgeOpacity(sets, e.from, e.to, SEARCH_DIM);
+				let sp = op > SEARCH_DIM ? setPaths.get(op) : searchDimShafts;
+				if (!sp) setPaths.set(op, (sp = new Path2D()));
+				sp.moveTo(g.from.x, g.from.y);
+				sp.lineTo(g.to.x, g.to.y);
+				continue;
+			}
 			const path = hl && !(hl.has(e.from) && hl.has(e.to)) ? searchDimShafts : "faint" in e && e.faint ? faintShafts : shafts;
 			path.moveTo(g.from.x, g.from.y);
 			path.lineTo(g.to.x, g.to.y);
@@ -1001,6 +1032,7 @@ class GraphCanvasRenderer {
 		this.shaftsPath = shafts as Path2D;
 		this.faintShaftsPath = faintShafts;
 		this.searchDimShaftsPath = searchDimShafts;
+		this.setShaftPaths = setPaths;
 		this.geometryReady = true;
 		this.geometryVersion = this.geoVersion;
 		// Node labels are the label pass's (label-pass.ts), measured lazily there.
@@ -1126,6 +1158,10 @@ class GraphCanvasRenderer {
 		if (this.highlight) {
 			ctx.globalAlpha = SEARCH_DIM * edgeDim;
 			ctx.stroke(this.searchDimShaftsPath);
+			for (const [op, path] of this.setShaftPaths) {
+				ctx.globalAlpha = op * edgeDim;
+				ctx.stroke(path);
+			}
 		}
 		ctx.restore();
 

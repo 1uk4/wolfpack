@@ -44,7 +44,7 @@ export const KbChangeSchema = z.discriminatedUnion("op", [
 });
 export type KbChange = z.infer<typeof KbChangeSchema>;
 
-export const KbCommitRequestSchema = z.object({ changes: z.array(KbChangeSchema).min(1).max(500) }).strict();
+export const KbCommitRequestSchema = z.object({ changes: z.array(KbChangeSchema).min(1).max(500), /** Batch id stamped on the entry_written / entry_retired events; the hub makes one per call when absent. */ runId: z.string().min(1).max(64).optional() }).strict();
 export type KbCommitRequest = z.infer<typeof KbCommitRequestSchema>;
 
 export const KbCommitResponseSchema = z.object({

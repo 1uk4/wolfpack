@@ -30,7 +30,7 @@ export interface LiveAttachInput {
 	presence?: () => Promise<PresenceSnapshot>;
 	/** The curator's pending queue (GET /v1/kb/activity, incoming): read on attach and every 20 s, so entries already waiting orbit Home. A failed read changes nothing. */
 	pending?: () => Promise<readonly KbPendingItem[]>;
-	/** The curator's decisions for a domain (the shared kbDecisions query): read for the domains of waiting flights on each memory-promote and on the pending poll, so a decision flies its flight on. A failed read changes nothing. */
+	/** The curator's decisions for a domain (the shared kbActivity query): read for the domains of waiting flights on each memory-promote and on the pending poll, so a decision flies its flight on. A failed read changes nothing. */
 	decisions?: (domain: string) => Promise<readonly Decision[]>;
 	/** The console's thread rows as of attaching: a re-attach starts with them instead of waiting for the roster to change. */
 	rosterThreads?: readonly RosterThread[];

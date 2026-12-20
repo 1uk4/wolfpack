@@ -15,7 +15,7 @@ Object.assign(globalThis, { window: dom.window, document: dom.document, IS_REACT
 (dom.window as unknown as Record<string, unknown>).matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });
 
 const { ViewerPanel } = await import("../../../src/systems/thread/views/ViewerPanel.tsx");
-const vs = await import("../../../src/systems/thread/model/viewer-store.ts");
+const vs = await import("../../../src/shared/viewer/viewer-store.ts");
 const pins = await import("../../../src/systems/thread/model/pin-store.ts");
 
 const Work = ({ id, onTitle, onOpen }: { id: string; onTitle(t: string): void; onOpen(d: { kind: string; id: string }): void }) => {

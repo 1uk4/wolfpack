@@ -1,4 +1,4 @@
-import { hostAllows, type ViewerHost } from "./viewer-host";
+import { hostAllows, type ViewerHost } from "../../../shared/viewer/viewer-host";
 
 export interface ClickLike { button: number; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean; defaultPrevented: boolean }
 

@@ -293,6 +293,12 @@ describe("route payloads: the remaining systems (literal hub answers)", () => {
     expect(Object.fromEntries(url.searchParams)).toEqual({ verb: "shipped", workspace: "wolfpack", since: "5", cursor: "c1", limit: "20" });
   });
 
+  it("kb.activity forwards domain, since and limit (the route's query schema accepts since)", async () => {
+    const s = stub(200, { changes: { domains: [] } });
+    await make(s).kb.activity({ query: { domain: "wolfpack", since: "2026-12-19T10:00:00.000Z", limit: 200 } }).catch((e) => { if (!String(e).includes("response")) throw e; });
+    expect(Object.fromEntries(new URL(s.sent[0]!.url).searchParams)).toEqual({ domain: "wolfpack", since: "2026-12-19T10:00:00.000Z", limit: "200" });
+  });
+
   it("memory reads are sent unchanged to the v1 wolf path; topics and observations forward limit and cursor in the query", async () => {
     const sentTo = (s: { sent: Sent[] }) => { const u = new URL(s.sent[0]!.url); return { path: u.pathname, query: Object.fromEntries(u.searchParams) }; };
     const s = stub(200, { state: "off", reason: "x", pool: null, sessionTopics: [], denTopics: [], lastPromote: null });

@@ -6,13 +6,28 @@ import type { Answer, Api } from "../sdk";
 
 export type Decision = Answer<Api["kb"]["activity"]>["decisions"]["items"][number];
 
-export const kbDecisionsKey = (domain: string): QueryKey => ["activity", "kb-decisions", domain];
+/** The whole answer of GET /v1/kb/activity?domain=<d>&limit=200: decisions (Activity, graph flights) and changes (the replayer) read one cached request. */
+export type KbActivityAnswer = Answer<Api["kb"]["activity"]>;
+export type KbChangeRow = KbActivityAnswer["changes"]["domains"][number]["items"][number];
 
-/** The curator's recent decisions for one domain; no polling (60 s fresh), callers refetch on their own trigger. */
-export const kbDecisionsQuery = (api: Api, domain: string): QueryDef<Decision[]> => ({
-	queryKey: kbDecisionsKey(domain),
-	queryFn: async ({ signal }) => (await api.kb.activity({ query: { domain, limit: 200 } }, { signal })).decisions.items,
+export const kbActivityKey = (domain: string): QueryKey => ["activity", "kb-activity", domain];
+
+/**
+ * One domain's KB activity. The hub's read is expensive (1 CPU), so the client reads it sparingly:
+ * - staleTime 60s: opening a consumer (Activity, the graph, the replayer) refetches once when the cache is older, and reuses it otherwise;
+ * - no refetch on window focus, no retry (a failed or aborted read is not re-issued) and no retry of an errored query on mount;
+ * - the abort signal is NOT passed to the fetch (a consumer unmounting must not cancel it; the answer lands in the cache for the next consumer);
+ * - never add `since`: the hub's indexed read stalls on it, and never invalidate this key on graph.changed (that overloaded the hub).
+ */
+export const kbActivityQuery = (api: Api, domain: string): QueryDef<KbActivityAnswer> & { retry: false; refetchOnMount: true; refetchOnWindowFocus: false; retryOnMount: false; gcTime: number } => ({
+	queryKey: kbActivityKey(domain),
+	queryFn: () => api.kb.activity({ query: { domain, limit: 200 } }),
 	staleTime: 60_000,
+	gcTime: 10 * 60_000,
+	retry: false,
+	refetchOnMount: true,
+	refetchOnWindowFocus: false,
+	retryOnMount: false,
 });
 
 /** A decision answers a promote of topic `t` when it is for `t` or one of its split parts (`t~suffix`). */

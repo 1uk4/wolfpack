@@ -40,5 +40,5 @@ it("gives the section chain from the top of the tree down to the entry's section
   const sec = (id: string, parent: string | null, title: string) => ({ id, parent, title });
   writeFileSync(join(dir, "den", "sections", "_sections.json"), JSON.stringify([sec("sec-a", null, "Top"), sec("sec-b", "sec-a", "Middle"), sec("sec-c", "sec-b", "Leaf")]));
   const roots = { kbBase: join(dir, "base"), denLocal: join(dir, "den") } as unknown as KbRoots;
-  expect(resolveEntrySection(roots, "kb-wp-aaaaaaa")).toEqual({ domain: "wp", section: "sec-c", sectionPath: ["sec-a", "sec-b", "sec-c"], sectionTitle: "Leaf" });
+  expect(resolveEntrySection(roots, "kb-wp-aaaaaaa")).toEqual({ domain: "wp", section: "sec-c", sectionPath: ["sec-a", "sec-b", "sec-c"], sectionTitle: "Leaf", chain: [{ id: "sec-a", title: "Top" }, { id: "sec-b", title: "Middle" }, { id: "sec-c", title: "Leaf" }] });
 });

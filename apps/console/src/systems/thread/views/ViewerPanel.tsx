@@ -8,8 +8,8 @@ import { FrameReader } from "./FrameReader";
 import { objectCards } from "./cards/ObjectRegistry";
 import type { ObjectBlock } from "../model/pins";
 import { pinView, unpinView, useThreadPins } from "../model/pin-store";
-import { viewKey } from "../model/view-descriptor";
-import { useViewer } from "../model/viewer-store";
+import { viewKey } from "../../../shared/viewer/view-descriptor";
+import { useViewer } from "../../../shared/viewer/viewer-store";
 import { clampViewerWidth, DEFAULT_VIEWER_WIDTH, readViewerWidth, writeViewerWidth } from "../model/viewer-width";
 
 export interface ReaderProps { kind: string; id: string; onTitle(title: string): void; onOpen(d: { kind: string; id: string }): void }
@@ -27,6 +27,8 @@ export interface ViewerPanelProps {
 	readFrame?: (path: string) => Promise<Blob>;
 	/** This thread's objects (latest revisions): checklist, decision and graph pins are drawn from them with the transcript cards. */
 	objects?: readonly ObjectBlock[];
+	/** Draw one pane of a multi-pane host (its own stack, back and close) as a flex column instead of the thread's single panel. */
+	pane?: number;
 }
 
 const typing = (t: EventTarget | null) => {
@@ -35,19 +37,20 @@ const typing = (t: EventTarget | null) => {
 };
 const btn = "inline-flex min-h-11 min-w-11 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring";
 
-export function ViewerPanel({ wolf, threadId, readers, fill, headerExtra, panelRef, readFrame, objects }: ViewerPanelProps): ReactNode {
+export function ViewerPanel({ wolf, threadId, readers, fill, headerExtra, panelRef, readFrame, objects, pane }: ViewerPanelProps): ReactNode {
 	const v = useViewer(wolf, threadId);
 	const pinned = useThreadPins(threadId);
 	const [titles, setTitles] = useState<Record<string, string>>({});
-	const top = v.stack[v.stack.length - 1];
+	const stack = pane === undefined ? v.stack : (v.panes ?? [v.stack])[pane] ?? [];
+	const top = stack[stack.length - 1];
 	const shown = v.open && !!top;
-	const { closeViewer } = v;
+	const closeViewer = useCallback(() => (pane === undefined ? v.closeViewer() : v.closePane(pane)), [pane, v]);
 	useEffect(() => {
-		if (!shown) return;
+		if (!shown || (pane !== undefined && pane !== (v.active ?? 0))) return; // only the active pane handles Escape
 		const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !typing(e.target)) closeViewer(); };
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
-	}, [shown, closeViewer]);
+	}, [shown, closeViewer, pane, v.active]);
 
 	const [desktop, setDesktop] = useState(false);
 	const [width, setWidth] = useState(DEFAULT_VIEWER_WIDTH);
@@ -84,16 +87,17 @@ export function ViewerPanel({ wolf, threadId, readers, fill, headerExtra, panelR
 		const Card = objectCards[top.kind]!;
 		body = o ? <div className="p-3"><Card objectId={o.objectId} rev={o.rev} data={o.data} /></div> : <p data-testid="viewer-object-missing" className="p-4 text-muted-foreground">This {top.kind} isn't in this thread any more.</p>;
 	} else if (!Reader) body = <p className="p-4 text-muted-foreground">No viewer for kind {top.kind}</p>;
-	else body = <Reader key={key} kind={top.kind} id={top.id} onTitle={onTitle} onOpen={(d) => v.pushView(d)} />;
+	else body = <Reader key={key} kind={top.kind} id={top.id} onTitle={onTitle} onOpen={(d) => v.pushView(d, pane)} />;
 	return (
 		<aside
 			ref={panelRef}
 			data-testid="viewer-panel"
 			data-kind={top.kind}
-			className={`relative flex ${fill ? "min-w-0 flex-1" : "shrink-0"} flex-col border-l border-border bg-background text-sm text-foreground max-md:fixed max-md:inset-0 max-md:z-40 max-md:pb-safe max-md:w-full max-md:border-l-0`}
-			style={desktop && !fill ? { width } : undefined}
+			onPointerDownCapture={pane === undefined ? undefined : () => v.setActivePane(pane)}
+			className={`relative flex ${fill || pane !== undefined ? "min-w-0 flex-1" : "shrink-0"} flex-col border-l border-border bg-background text-sm text-foreground max-md:fixed max-md:inset-0 max-md:z-40 max-md:pb-safe max-md:w-full max-md:border-l-0`}
+			style={desktop && !fill && pane === undefined ? { width } : undefined}
 		>
-			{desktop && !fill && (
+			{desktop && !fill && pane === undefined && (
 				<div
 					role="separator"
 					aria-orientation="vertical"
@@ -108,7 +112,7 @@ export function ViewerPanel({ wolf, threadId, readers, fill, headerExtra, panelR
 				/>
 			)}
 			<div className="flex min-h-11 shrink-0 items-center gap-1 border-b border-border pt-safe pl-[max(0.25rem,var(--safe-left))] pr-[max(0.25rem,var(--safe-right))]" data-testid="viewer-header">
-				{v.stack.length > 1 && <button type="button" aria-label="Back" data-testid="viewer-back" onClick={v.backView} className={btn}><ArrowLeft className="size-4" aria-hidden /></button>}
+				{stack.length > 1 && <button type="button" aria-label="Back" data-testid="viewer-back" onClick={() => v.backView(pane)} className={btn}><ArrowLeft className="size-4" aria-hidden /></button>}
 				<span className="min-w-0 flex-1 truncate px-1 font-medium" data-testid="viewer-title">{title}</span>
 				{headerExtra}
 				<button

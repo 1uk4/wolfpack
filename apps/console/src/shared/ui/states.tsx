@@ -19,10 +19,11 @@ export function EmptyState({ title, hint, className }: { title: string; hint?: s
 	);
 }
 
-export function ErrorState({ message, onRetry, className }: { message: string; onRetry?: () => void; className?: string }): ReactNode {
+export function ErrorState({ message, detail, onRetry, className }: { message: string; detail?: string; onRetry?: () => void; className?: string }): ReactNode {
 	return (
 		<div role="alert" className={cn(BOX, className)}>
 			<p className="text-destructive">{message}</p>
+			{detail ? <p className="break-words text-xs text-muted-foreground">{detail}</p> : null}
 			{onRetry ? (
 				<button type="button" onClick={onRetry} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-border px-3 hover:bg-accent">
 					Retry

@@ -258,7 +258,7 @@ export const ops = {
     listCommits: op<{ query?: PQ & { domain?: string } } | void, Page<KbCommitRef>>("GET", "/v1/kb/commits"),
     match: op<{ body: KbMatchBody }, KbMatchResult>("POST", "/v1/kb/match"),
     search: op<{ body: KbSearchBody }, KbSearchResponse>("POST", "/v1/kb/search"),
-    activity: op<{ query?: PQ & { domain?: string } } | void, I<typeof KbActivityResponseSchema>>("GET", "/v1/kb/activity"),
+    activity: op<{ query?: PQ & { domain?: string; since?: string } } | void, I<typeof KbActivityResponseSchema>>("GET", "/v1/kb/activity"),
     retire: op<{ body: I<typeof KbRetireRequestSchema> }, I<typeof KbManageResponseSchema>>("POST", "/v1/kb/entries/retire"),
     move: op<{ body: I<typeof KbMoveRequestSchema> }, I<typeof KbManageResponseSchema>>("POST", "/v1/kb/entries/move"),
     delete: op<{ body: I<typeof KbDeleteRequestSchema> }, I<typeof KbManageResponseSchema>>("POST", "/v1/kb/entries/delete"),

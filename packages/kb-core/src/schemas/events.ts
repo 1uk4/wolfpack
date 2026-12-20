@@ -99,6 +99,7 @@ export const KbEventSchema = z.discriminatedUnion("t", [
     entryId: z.string(),
     canonicalId: z.string(),
     action: EntryActionSchema,
+    runId: z.string().optional(),
   }),
   /** An entry was removed from the KB on purpose. Drops it from its registry
    *  topic; a topic left with no entries is dropped with its aliases. */
@@ -110,6 +111,7 @@ export const KbEventSchema = z.discriminatedUnion("t", [
     /** Entries that replaced this one, first = primary. Absent on old events
      *  (fall back to the reason wording); `[]` = retired with no replacement. */
     survivors: z.array(z.string()).optional(),
+    runId: z.string().optional(),
     /** Who did it, for an owner management action (work-wolfpack-O8OuSQ8). Absent on curator events. */
     actor: z.string().optional(),
   }),

@@ -6,9 +6,9 @@ import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node
 import { basename, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeTempRepo, type TempRepo } from "@wolfpack/workspaces";
-import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "./testing/scripted-model.js";
-import { loadThreads, saveThread } from "./threads.js";
-import { startTestWolf, type TestWolf } from "./testing/test-wolf.js";
+import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "../testing/scripted-model.js";
+import { loadThreads, saveThread } from "../threads.js";
+import { startTestWolf, type TestWolf } from "../testing/test-wolf.js";
 
 let tw: TestWolf | undefined;
 let repo: TempRepo | undefined;

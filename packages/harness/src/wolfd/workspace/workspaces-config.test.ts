@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadWorkspaceSettings, resolveAutosquash } from "@wolfpack/workspaces";
 import { afterEach, describe, expect, it } from "vitest";
-import { readWorkspacesConfig } from "./run.js";
+import { readWorkspacesConfig } from "../run.js";
 
 const dirs: string[] = [];
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });

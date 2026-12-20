@@ -16,7 +16,7 @@ import { join } from "node:path";
 import esbuild from "esbuild";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { takeSnapshot } from "@wolfpack/engine";
-import type { StartWorkServer } from "../../packages/harness/src/wolfd/sandbox.js";
+import type { StartWorkServer } from "../../packages/harness/src/wolfd/workspace/sandbox.js";
 import { startHubdWorkServer } from "../../packages/harness/src/wolfd/hub/work-server.js";
 import { wolfApi, type WolfApi } from "../../packages/harness/src/wolfd/testing/v1-helpers.js";
 import { ConsolidateResponseSchema, MemoryEventSchema, PROTOCOL_VERSION, type MemoryEvent } from "@wolfpack/protocol";

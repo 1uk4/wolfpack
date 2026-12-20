@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EventEmitter } from "node:events";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { HttpError } from "./http-error.js";
+import { HttpError } from "../http-error.js";
 import { createWorkspaceApiState, type WorkspaceApiDeps } from "./workspace-api.js";
 import { workspaceListing } from "./workspace-listing.js";
 
@@ -107,7 +107,7 @@ describe("workspace listing", () => {
   });
 
   it("refuses a dir that escapes the root or an unregistered root", async () => {
-    expect(await code(workspaceListing(deps, root, "../"))).toBe("invalid_request");
+    expect(await code(workspaceListing(deps, root, "../.."))).toBe("invalid_request");
     expect(await code(workspaceListing(deps, root, "src/../../x"))).toBe("invalid_request");
     expect(await code(workspaceListing(deps, base, ""))).toBe("forbidden");
   });

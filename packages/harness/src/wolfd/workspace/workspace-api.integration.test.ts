@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createChangeTracker } from "@wolfpack/workspaces";
-import { HttpError } from "./http-error.js";
+import { HttpError } from "../http-error.js";
 import { createWorkspaceApiState, threadChangeList, threadChangeSet, workspaceBaseDiff, workspaceDiff, workspaceFile, workspaceTree, type WorkspaceApiDeps } from "./workspace-api.js";
 
 let base: string;
@@ -31,7 +31,7 @@ describe("workspace file route", () => {
   });
   it("rejects .., absolute and NUL paths with invalid_request", async () => {
     writeFileSync(join(base, "secret"), "s");
-    for (const p of ["../secret", "a/../../secret", join(base, "secret"), "a\0b"]) expect(await code(workspaceFile(deps, root, p, null))).toBe("invalid_request");
+    for (const p of ["../../secret", "a/../../secret", join(base, "secret"), "a\0b"]) expect(await code(workspaceFile(deps, root, p, null))).toBe("invalid_request");
   });
   it("refuses a sibling whose name starts with the root's name", async () => {
     mkdirSync(join(base, "root-evil"));

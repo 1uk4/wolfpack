@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { WORKSPACE_EVENT_PATHS_MAX, type WorkspaceEvent } from "@wolfpack/protocol";
-import { HttpError } from "./http-error.js";
-import type { ChangeEvent } from "./ports/workspace.js";
+import { HttpError } from "../http-error.js";
+import type { ChangeEvent } from "../ports/workspace.js";
 
 export const WS_EVENTS_MAX_SUBSCRIBERS = 8;
 export const WS_EVENTS_WINDOW_MS = 500;

@@ -28,7 +28,7 @@ import type { WolfServerOptions } from "./options.js";
 import { ThreadRegistry } from "./thread-registry.js";
 import { GraduationHost } from "./graduation/graduation-ops.js";
 import { Lifecycle } from "./lifecycle.js";
-import { WorkspaceWiring } from "./workspace-wiring.js";
+import { WorkspaceWiring } from "./workspace/workspace-wiring.js";
 import { WolfEvents } from "./activity/wolf-events.js";
 import { MemoryHost } from "./memory/memory-ops.js";
 import { FocusOps } from "./focus-ops.js";

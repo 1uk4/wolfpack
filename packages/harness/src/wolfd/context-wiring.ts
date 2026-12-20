@@ -9,7 +9,7 @@ import { hub as hubPort } from "./adapters/hub.js";
 import { WolfSettingsStore } from "./wolf-settings.js";
 import { workspace } from "./adapters/workspace.js";
 import type { GitInfo } from "./ports/workspace.js";
-import { parallelFolderNotice } from "./parallel-folder.js";
+import { parallelFolderNotice } from "./workspace/parallel-folder.js";
 import { ThreadRuntime } from "./thread.js";
 import type { Children } from "./children/children.js";
 import { usage } from "./adapters/usage.js";
@@ -24,7 +24,7 @@ import { CLOSED_BY_OWNER, type GraduationHost } from "./graduation/graduation-op
 import type { FeatureHandoff } from "./feature-handoff.js";
 import type { ClassifierOps } from "./classifier-ops.js";
 import type { MemoryHost } from "./memory/memory-ops.js";
-import type { WorkspaceWiring } from "./workspace-wiring.js";
+import type { WorkspaceWiring } from "./workspace/workspace-wiring.js";
 
 export interface ContextModules {
   focusStore: FocusStore;

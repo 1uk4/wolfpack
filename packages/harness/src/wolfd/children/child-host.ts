@@ -9,7 +9,7 @@ import { createChildren, type Children } from "./children.js";
 import { loadThreads } from "../threads.js";
 import type { WolfServerOptions } from "../options.js";
 import type { ThreadRegistry } from "../thread-registry.js";
-import type { WorkspaceWiring } from "../workspace-wiring.js";
+import type { WorkspaceWiring } from "../workspace/workspace-wiring.js";
 import type { FocusStore } from "../ports/focus-store.js";
 import type { FeatureHandoff } from "../feature-handoff.js";
 

@@ -21,7 +21,7 @@ import type { FocusOps } from "./focus-ops.js";
 import type { SettingsOps } from "./settings-ops.js";
 import type { GraduationHost } from "./graduation/graduation-ops.js";
 import type { MemoryHost } from "./memory/memory-ops.js";
-import type { WorkspaceWiring } from "./workspace-wiring.js";
+import type { WorkspaceWiring } from "./workspace/workspace-wiring.js";
 const { createLagMonitor } = hubPort();
 
 import type { FocusStore } from "./ports/focus-store.js";

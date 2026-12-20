@@ -43,7 +43,7 @@ import { AskBridge, createAskExtension } from "../extensions/ask.js";
 import { diagramProblem } from "../diagrams.js";
 import { loadExtensions, reportLoad, withoutProvided } from "../loader.js";
 import { composeProjectContext } from "./context.js";
-import { WorkspaceInstructions } from "./workspace-instructions.js";
+import { WorkspaceInstructions } from "./workspace/workspace-instructions.js";
 import { createV1Client } from "@wolfpack/client";
 import { loadPlugins } from "../plugins.js";
 import { createFocusStore } from "./adapters/focus-store.js";
@@ -58,7 +58,7 @@ import { ThreadReviewBridge, createThreadReviewExtension } from "./thread-review
 import { startLibrarianSweep, startSweepTimer } from "../sweep-host.js";
 import type { SweepManager, SweepWorkerConfig } from "@wolfpack/kb-curate/sweep-runner/sweep-worker";
 import type { KbRoots } from "@wolfpack/kb-store/shared";
-import { patchProcessEnv, startSandbox, type RunningSandbox, type StartWorkServer } from "./sandbox.js";
+import { patchProcessEnv, startSandbox, type RunningSandbox, type StartWorkServer } from "./workspace/sandbox.js";
 import { hub } from "./adapters/hub.js";
 import { wolfToken } from "@wolfpack/client/node";
 import { ActivityPublisher } from "./activity/activity-publisher.js";

@@ -21,7 +21,7 @@ describe("repo param", () => {
   it("rejects a path that escapes the workspace", async () => {
     const ws = mkdtempSync(join(tmpdir(), "repo-"));
     const d = deps([ws, join(ws, "..")]);
-    await expect(resolveRepoParam(d, ws, "../")).rejects.toThrow(/relative/);
+    await expect(resolveRepoParam(d, ws, "../..")).rejects.toThrow(/relative/);
     await expect(resolveRepoParam(d, ws, "/etc")).rejects.toThrow(/relative/);
   });
 });

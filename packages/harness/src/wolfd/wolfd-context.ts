@@ -22,10 +22,10 @@ import type { Children } from "./children/children.js";
 import type { ThreadCostSource } from "./thread-cost.js";
 import type { PromptBlock, ToolInfo } from "@wolfpack/prompts";
 import type { ThreadRuntime, WolfEventDraft } from "./thread.js";
-import type { WorkspaceApiDeps } from "./workspace-api.js";
-import type { WsContext } from "./workspace-contexts.js";
-import type { WorkspaceEvents } from "./workspace-events.js";
-import type { WorkspaceOps } from "./workspace-ops.js";
+import type { WorkspaceApiDeps } from "./workspace/workspace-api.js";
+import type { WsContext } from "./workspace/workspace-contexts.js";
+import type { WorkspaceEvents } from "./workspace/workspace-events.js";
+import type { WorkspaceOps } from "./workspace/workspace-ops.js";
 import type { LastConsolidate, LastPromote } from "@wolfpack/protocol";
 import type { WolfSettingsStore } from "./wolf-settings.js";
 

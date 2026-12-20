@@ -2,9 +2,9 @@ import { constants, realpathSync } from "node:fs";
 import { open, realpath } from "node:fs/promises";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { isDeniedWorkspacePath } from "@wolfpack/protocol";
-import { HttpError } from "./http-error.js";
-import { workspace } from "./adapters/workspace.js";
-import type { BaseDiff, ChangeSet, ChangeTracker, BranchIndex, BranchNode } from "./ports/workspace.js";
+import { HttpError } from "../http-error.js";
+import { workspace } from "../adapters/workspace.js";
+import type { BaseDiff, ChangeSet, ChangeTracker, BranchIndex, BranchNode } from "../ports/workspace.js";
 import { createWorkspaceListingState, type WorkspaceListingState } from "./workspace-listing.js";
 import { workspaceTreeOf, type WsContext } from "./workspace-contexts.js";
 

@@ -2,9 +2,9 @@ import { existsSync } from "node:fs";
 import { WorkspaceCleanupApplyBodySchema, WorkspaceCleanupPlanBodySchema, WorkspaceRebuildBodySchema, WorkspaceRebuildPlanBodySchema } from "@wolfpack/protocol";
 import { HttpError } from "../http-error.js";
 import type { RouteCtx, RouteDef } from "../router.js";
-import { resolveRepoParam, threadChangeList, threadChangeSet, viewValidated, workspaceBaseDiff, workspaceDiff, workspaceFile, workspaceTree } from "../workspace-api.js";
-import { resolveContext } from "../workspace-contexts.js";
-import { workspaceListing } from "../workspace-listing.js";
+import { resolveRepoParam, threadChangeList, threadChangeSet, viewValidated, workspaceBaseDiff, workspaceDiff, workspaceFile, workspaceTree } from "../workspace/workspace-api.js";
+import { resolveContext } from "../workspace/workspace-contexts.js";
+import { workspaceListing } from "../workspace/workspace-listing.js";
 
 function parseOpsBody<T>(schema: { safeParse(v: unknown): { success: true; data: T } | { success: false; error: { issues: { message?: string }[] } } }, raw: unknown): T {
   const r = schema.safeParse(raw);

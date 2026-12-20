@@ -1,36 +1,33 @@
-// electron-builder afterPack hook — mac only.
-//
-// WHY (owner ruling 2026-10-13): mac.icon is the Icon Composer document
-// (build/icon.icon); actool compiles it into Assets.car (the macOS 26
-// Liquid Glass render) PLUS a backwards-compat icns — but actool's
-// fallback icns caps at 256px (known actool behavior), which looks soft
-// at Finder/Launchpad sizes on pre-Tahoe macOS. This hook swaps in the
-// hand-packed full-res build/icon.icns (all 10 entries, 16→1024, packed
-// via iconutil from the design's PNG exports) AFTER packaging and BEFORE
-// signing, so:
-//
-//   macOS 26+  → Assets.car (CFBundleIconName) — true layered glass icon;
-//   older mac  → icon.icns (CFBundleIconFile) — today's full-res flatten.
-//
-// Windows/Linux builds return immediately (their icons are static files:
-// build/icon.ico / build/icon.png).
+// electron-builder afterPack hook (macOS only): runs after packaging, before signing.
 const fs = require("node:fs");
 const path = require("node:path");
 
+// Recursive copy that follows symlinks (fs.cpSync's dereference leaves file links in place on some Node versions).
+function copyDereferenced(src, dest) {
+	if (fs.statSync(src).isDirectory()) {
+		fs.mkdirSync(dest, { recursive: true });
+		for (const name of fs.readdirSync(src)) copyDereferenced(path.join(src, name), path.join(dest, name));
+	} else {
+		fs.copyFileSync(src, dest);
+	}
+}
+
 module.exports = async function afterPack(context) {
 	if (context.electronPlatformName !== "darwin") return;
-	const appBundle = path.join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`);
-	const target = path.join(appBundle, "Contents", "Resources", "icon.icns");
-	const source = path.join(context.packager.info.projectDir, "build", "icon.icns");
-	fs.copyFileSync(source, target);
-	console.log(`[after-pack] pre-Tahoe fallback icns (full-res) → ${target}`);
+	const projectDir = context.packager.info.projectDir;
+	const bundle = path.join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`);
+	const resources = path.join(bundle, "Contents", "Resources");
 
-	// electron-builder never copies a folder named node_modules out of extraResources, so the runtime's node_modules
-	// (onnxruntime-node darwin-arm64 natives, tokenizers; see scripts/stage-runtime-assets.mjs) is added here, before signing.
-	const mods = path.join(context.packager.info.projectDir, "runtime", "node_modules");
+	// The generated icns tops out at 256 px; use the full-resolution one for older macOS.
+	const icns = path.join(resources, "icon.icns");
+	fs.copyFileSync(path.join(projectDir, "build", "icon.icns"), icns);
+	console.log(`[after-pack] icon.icns -> ${icns}`);
+
+	// electron-builder never copies a node_modules folder out of extraResources.
+	const mods = path.join(projectDir, "runtime", "node_modules");
 	if (fs.existsSync(mods)) {
-		const dest = path.join(appBundle, "Contents", "Resources", "runtime", "node_modules");
-		fs.cpSync(mods, dest, { recursive: true, dereference: true });
-		console.log(`[after-pack] runtime node_modules → ${dest}`);
+		const dest = path.join(resources, "runtime", "node_modules");
+		copyDereferenced(mods, dest);
+		console.log(`[after-pack] runtime node_modules -> ${dest}`);
 	}
 };

@@ -1,73 +1,18 @@
-# electron-builder config — Wolfpack Console desktop (macOS arm64; Windows/Linux x64).
-#
-# Shape (fact-checked 2026-09-17):
-#   - the static console export (apps/console/static-shell/out) ships via
-#     extraResources as Resources/console; the app's hubd serves it (no Next
-#     server in the app);
-#   - the asar holds only the shell (electron/main.cjs + package.json);
-#   - three local mac builds (scripts/dist.mjs): `pnpm dist` is unsigned and
-#     skips notarization; `pnpm dist:sign-only` signs with the Developer ID
-#     Application cert (hardened runtime, entitlements) but never notarizes;
-#     `pnpm dist:signed` signs and notarizes through the
-#     WOLFPACK_NOTARY keychain profile (APPLE_KEYCHAIN_PROFILE).
+# Wolfpack Console desktop packaging: macOS arm64, Windows x64, Linux x64.
 appId: com.wolfpack.Console
 productName: Wolfpack Console
 directories:
   output: dist
-# Icons (owner ruling, 2026-10-13) — per-platform sources in build/:
-#   mac   build/icon.icon  — the Icon Composer document (layered Liquid
-#         Glass); actool (Xcode 26+, macOS 26+ host) compiles Assets.car (CFBundleIconName,
-#         macOS 26+ renders the true layered icon) + an actool fallback icns
-#         capped at 256px, which scripts/after-pack.cjs swaps for the
-#         hand-packed full-res build/icon.icns (pre-Tahoe keeps 16→1024).
-#         Requires actool ≥ 26: scripts/dist.mjs sets DEVELOPER_DIR to an Xcode 26+ locally;
-#         the release workflow's mac job runs setup-xcode.
-#   win   build/icon.ico  — generated (16→256) from the flat design by
-#         scripts/make-icons.mjs.
-#   linux build/icon.png  — 512×512, same script. Rounded squircle with
-#         baked transparency on both (owner ruling) — Windows/Linux don't
-#         mask, the shape ships in the artwork.
+afterPack: scripts/after-pack.cjs
+
+# Asar contents: the shell and electron-updater's runtime tree only.
+# Order matters, the last matching pattern wins.
 files:
-  # Only the shell goes into the asar. ORDER IS LOAD-BEARING (payload
-  # wave, 2026-09-24): electron-builder's dependency collector packs the
-  # whole production dep tree into node_modules/ REGARDLESS of this
-  # allow-list — normalizeFiles turns this array into one {filter: [...]}
-  # fileSet, getNodeModuleFileMatcher feeds EVERY filter entry (positives
-  # included) to the per-dep copier, and without a negation its implicit
-  # '**/*' passes everything (the measured result: a 502MB asar holding
-  # next/@ai-sdk/pdfjs/mermaid/puppeteer… while the launcher requires
-  # nothing but electron + node builtins — the server ships via
-  # extraResources).
-  #
-  # The fix is gitignore-style ordering (verified against the installed
-  # app-builder-lib 26.15.3 + a DEBUG-mode rebuild): '!**/*' first excludes
-  # EVERYTHING, the two positives after it re-include only the shell.
-  # The per-dep collector then contributes ZERO files — app-builder-lib's
-  # filter evaluates each dep file's DESTINATION path (the
-  # stat.moduleFullFilePath quirk in util/filter.js getRelativePath), so
-  # '!**/*' matches every 'node_modules/<dep>/...' path and the bare
-  # positives can never re-include one (DEBUG logs confirm filesCount=0
-  # for all 566 modules). If a future electron-builder fixes that quirk,
-  # ~1MB of package.json stubs would start landing — harmless. The
-  # two-package.json layout avoids the collector entirely but
-  # restructures the repo. app.asar.unpacked dies with it: the natives
-  # were only unpacked because their packages were packed.
   - "!**/*"
   - electron/**/*
-  # Tests stay out of the asar. Must come right after the positive above: the last matching pattern wins.
-  - "!electron/**/*.test.*"
   - package.json
-  # Auto-update (Wave C, 2026-10-10): electron-updater + its runtime tree
-  # re-included explicitly. The negation above excludes node_modules, and
-  # the shell's bare positives can't re-include them — these explicit
-  # node_modules positives do (gitignore order: the LAST matching pattern
-  # wins; verified post-build by listing the asar — see apps/desktop/README.md).
-  # Tree fact-checked via each package's declared dependencies:
-  # electron-updater → fs-extra, js-yaml, lazy-val, lodash.escaperegexp,
-  # lodash.isequal, semver, tiny-typed-emitter, builder-util-runtime;
-  # builder-util-runtime → debug, sax; fs-extra → graceful-fs, jsonfile,
-  # universalify; debug → ms; jsonfile → universalify (again); js-yaml →
-  # argparse. Keep in sync when electron-updater bumps (npm ls --all).
+  - "!electron/**/*.test.*"
+  # Explicit list so the collector does not pull the whole production tree. Re-derive on updater bumps.
   - node_modules/electron-updater/**/*
   - node_modules/fs-extra/**/*
   - node_modules/js-yaml/**/*
@@ -84,64 +29,43 @@ files:
   - node_modules/universalify/**/*
   - node_modules/ms/**/*
   - node_modules/argparse/**/*
+
 extraResources:
-  # The static console export (pnpm --filter @wolfpack/console build:static), served by the app's own hubd (HUBD_STATIC_DIR).
+  # Static console export, served by the app's own hubd.
   - from: ../console/static-shell/out
     to: console
-  # The app's own runtime: hubd, workerd, wolfd and the memory extension (node apps/desktop/scripts/build-runtime.mjs),
-  # started by electron/supervisor.cjs under Electron's own Node.
-  # electron-builder never copies a folder named node_modules out of extraResources, so runtime/node_modules (onnx natives,
-  # tokenizers, Agent SDK JS) is dropped here and re-added by scripts/after-pack.cjs before signing.
+  # Bundled runtime. Its node_modules is added by after-pack (electron-builder skips that folder name).
   - from: runtime
     to: runtime
-  # Licence files travel with the app (AGPL LICENSE, NOTICE, third-party texts).
   - from: ../../LICENSE
     to: LICENSE
   - from: ../../NOTICE
     to: NOTICE
   - from: ../../licenses
     to: licenses
+
 mac:
   icon: build/icon.icon
-  # zip rides next to dmg (flipped 2026-10-08): Squirrel.Mac — Electron's
-  # macOS auto-updater — installs from ZIP and cannot read DMGs. DMG is
-  # for humans; ZIP + blockmap are the updater's payload.
+  # The zip is what Squirrel.Mac installs from; the dmg is for first install.
   target:
     - target: dmg
-      arch:
-        - arm64
+      arch: arm64
     - target: zip
-      arch:
-        - arm64
-  # No spaces in the file names (first release follow-up): dmg and zip share one pattern, and latest-mac.yml
-  # records the zip name, so the updater downloads exactly what is published.
+      arch: arm64
+  # No spaces; latest-mac.yml records the zip name.
   artifactName: "Wolfpack-${version}-${arch}.${ext}"
-  # Locale trim (payload wave, 2026-09-24): English-only app — cuts
-  # every non-en .lproj from the frameworks (the STT/mic entitlements
-  # don't depend on locales). Revisit only if localization ever lands.
   electronLanguages:
     - en
   category: public.app-category.education
-  # Laid for the STT milestone (researcher-verified): the TCC mic prompt
-  # reads this string; macOS asks regardless of Electron's own handlers.
   extendInfo:
-    NSMicrophoneUsageDescription: "Wolfpack Console uses the microphone only for speech-to-text input into your sessions."
+    NSMicrophoneUsageDescription: "Wolfpack Console listens through the microphone only to turn your speech into text in your sessions."
   hardenedRuntime: true
   entitlements: build/entitlements.mac.plist
-  # Signing + notarization (flipped 2026-10-08): identity auto-detects the
-  # Developer ID Application certificate from the login keychain;
-  # notarize: true makes electron-builder sign → submit to Apple's notary
-  # service → staple the ticket, all inside this one build (credentials
-  # via the WOLFPACK_NOTARY keychain profile, env baked into desktop:dist).
-  # Adds minutes per build (Apple's scan queue). Verification battery:
-  # codesign --verify --deep / spctl --assess / stapler validate.
   notarize: true
-  # The 547 MB embed-model/model.onnx is data, not code: skip a per-file codesign --force on it (the bundle
-  # signature seals it anyway). Paired with the @electron/osx-sign>isbinaryfile 5.0.7 override in
-  # pnpm-workspace.yaml / package.json: osx-sign 1.3.3 pins isbinaryfile 4.0.10, which throws RangeError on
-  # this file, and signIgnore only applies after that walk.
+  # Skip per-file signing of the large model data; the bundle signature still seals it.
   signIgnore:
     - "embed-model/.*\\.onnx$"
+
 dmg:
   title: "${productName} ${version}"
   iconSize: 80
@@ -153,46 +77,31 @@ dmg:
       y: 190
       type: link
       path: /Applications
-afterPack: scripts/after-pack.cjs
+
 win:
   icon: build/icon.ico
   target:
     - target: nsis
-      arch:
-        - x64
+      arch: x64
   artifactName: "${productName}-${version}-${arch}-setup.${ext}"
-  # Unsigned Windows release (owner ruling): preserve icon/version metadata,
-  # skip signing, and do not require a publisher signature for updates.
   signExecutable: false
   verifyUpdateCodeSignature: false
 nsis:
   oneClick: true
   perMachine: false
+
 linux:
   icon: build/icon.png
   target:
     - target: AppImage
-      arch:
-        - x64
+      arch: x64
     - target: deb
-      arch:
-        - x64
+      arch: x64
   artifactName: "${productName}-${version}-${arch}.${ext}"
   category: Education
-  # Match Electron's app_id/WM_CLASS to the installed desktop launcher.
   syncDesktopName: true
-  # Both targets update via electron-updater 6.8.9. AppImage replaces its
-  # own file; deb uses dpkg/apt and may request administrator permission.
+
+# Rolling pre-release uploaded by .github/workflows/desktop.yml. Builds run with --publish never.
 publish:
-  # Update feed = one rolling GitHub release tagged `desktop-latest`. Every
-  # desktop release replaces its assets (latest-mac.yml, zip, blockmap), see the
-  # release job in .github/workflows/desktop.yml. The `github` provider cannot
-  # be used: it resolves releases/latest, which in this repo is the newest
-  # non-pre-release of ANY component (e.g. wolfd/v0.1.18), so the app looked
-  # for latest-mac.yml in the wrong release. The rolling release is a
-  # pre-release so it never becomes releases/latest, and the runtime stable
-  # manifest only matches component tag patterns. Files named in
-  # latest-mac.yml resolve relative to this URL. The repo must be public:
-  # anonymous downloads only. Builds pass --publish never; the workflow uploads.
   - provider: generic
     url: https://github.com/1uk4/wolfpack/releases/download/desktop-latest

@@ -7,7 +7,7 @@ export const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 /** Path data of brand/wolf-head.svg (viewBox 0 0 64 64, evenodd): the single source of every generated icon. */
 const WOLF_PATH = /<path d="([^"]+)"/.exec(readFileSync(join(ROOT, "brand", "wolf-head.svg"), "utf8"))[1];
 
-const BG = "#0f141a"; // dark PWA background / theme colour
+export const BG = "#0f141a"; // dark PWA background / theme colour
 const FG = "#e6edf3"; // mark colour
 
 /** scale = the mark's width as a fraction of the canvas. radius = corner radius as a fraction of the canvas (0 = full-bleed square).

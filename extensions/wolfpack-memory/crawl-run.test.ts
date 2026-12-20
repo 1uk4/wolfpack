@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Card, CardAnswers } from "@wolfpack/protocol";
 import { CardSchema } from "@wolfpack/protocol";
-import { validateAnswers } from "../../packages/harness/src/wolfd/cards.js";
+import { validateAnswers } from "../../packages/harness/src/wolfd/cards/cards.js";
 import type { CrawlRunner } from "./unified-crawl-run.js";
 import { crawlMode } from "./crawl-mode.js";
 import createCrawlExtension from "./unified-crawl.js";

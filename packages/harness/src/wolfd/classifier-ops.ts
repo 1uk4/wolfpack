@@ -5,7 +5,7 @@ import { memoryActionsFor } from "../memory/actions.js";
 import { memory } from "./adapters/memory.js";
 import { FocusClassifier } from "./classifier.js";
 import { type CardAnswers, type SubmitAck } from "@wolfpack/protocol";
-import { dropHiddenAnswers, validateAnswers } from "./cards.js";
+import { dropHiddenAnswers, validateAnswers } from "./cards/cards.js";
 import { HttpError } from "./http-error.js";
 import { ThreadRuntime } from "./thread.js";
 import type { WolfServerOptions } from "./options.js";

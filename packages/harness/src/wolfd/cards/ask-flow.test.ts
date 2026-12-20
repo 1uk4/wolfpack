@@ -3,8 +3,8 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { fauxAssistantMessage, fauxToolCall } from "./testing/scripted-model.js";
-import { startTestWolf, type TestWolf, type TestWolfOptions } from "./testing/test-wolf.js";
+import { fauxAssistantMessage, fauxToolCall } from "../testing/scripted-model.js";
+import { startTestWolf, type TestWolf, type TestWolfOptions } from "../testing/test-wolf.js";
 
 let tw: TestWolf | undefined;
 afterEach(async () => {

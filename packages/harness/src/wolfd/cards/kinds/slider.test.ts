@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { validateAnswers } from "../cards.js";
-import { askCard } from "../../extensions/ask.js";
+import { askCard } from "../../../extensions/ask.js";
 
 const check = (min: number, max: number, step: number, value: unknown) => {
   const card = askCard({ pages: [{ title: "P", questions: [{ id: "s", ask: "S", kind: "slider", min, max, step }] }] });

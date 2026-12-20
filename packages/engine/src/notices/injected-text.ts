@@ -1,7 +1,7 @@
 /**
  * User-role messages that wolfd writes itself (ask answers, the superseded note, the task notice, sub-agent deliveries).
  * The model must answer these, so a bare "No response requested." to one is a failure (the empty-ack net in
- * providers/dropped-call.ts retries it). The producers (wolfd/cards.ts, wolfd/subagents.ts, superseded-note.ts) and the
+ * providers/dropped-call.ts retries it). The producers (wolfd/cards/cards.ts, wolfd/subagents.ts, superseded-note.ts) and the
  * check below use the same constants, so a changed wording cannot silently leave the net behind. A genuine owner message
  * is none of these: the prefixes are the exact wolfd forms, not loose words like "merge:".
  */

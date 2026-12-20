@@ -1,11 +1,11 @@
 /** Stepped / dependent cards (card.steps + field.showIf) over /v1: a hidden field is not required, and not accepted. */
-import { answerPaged } from "./testing/test-ask-call.js";
+import { answerPaged } from "../testing/test-ask-call.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { defineExtension, defineTool } from "@earendil-works/pi-durable";
 import type { Card, CardAnswers } from "@wolfpack/protocol";
 import { cardResult } from "@wolfpack/engine/turn/cards.js";
-import { fauxAssistantMessage, fauxToolCall } from "./testing/scripted-model.js";
-import { startTestWolf, type TestWolf } from "./testing/test-wolf.js";
+import { fauxAssistantMessage, fauxToolCall } from "../testing/scripted-model.js";
+import { startTestWolf, type TestWolf } from "../testing/test-wolf.js";
 import { answerText, dropHiddenAnswers, validateAnswers } from "./cards.js";
 
 let tw: TestWolf | undefined;

@@ -33,6 +33,8 @@ let failGets = false;
 const logLines: string[] = [];
 let childGate: Promise<void> | undefined;
 let resolverGate: Promise<void> | undefined;
+/** While set, the stub answers GET of TASK only after it opens (a stage lookup held in flight). */
+let stageGate: Promise<void> | undefined;
 let lastName = "";
 const cleanups: Array<() => void> = [];
 const gates: Array<() => void> = [];
@@ -55,7 +57,7 @@ beforeEach(async () => {
   server = createServer((req, res) => {
     let raw = "";
     req.on("data", (c) => (raw += c));
-    req.on("end", () => {
+    req.on("end", async () => {
       const u = new URL(req.url ?? "/", "http://x");
       const id = u.pathname.replace(/^\/v1\/work\/?/, "");
       const body = raw ? JSON.parse(raw) : {};
@@ -66,6 +68,7 @@ beforeEach(async () => {
       };
       if (req.method === "GET" && id !== "" && failGets) return send({ error: { code: "internal", message: "down" } }, 500);
       if (req.method === "GET" && id === "") return send({ items: [...items.values()] });
+      if (req.method === "GET" && id === TASK && stageGate) await stageGate;
       const it = items.get(id);
       if (!it) return send({ error: { code: "not_found", message: "not found" } }, 404);
       if (req.method === "GET") return send({ item: it, body: null });
@@ -80,6 +83,7 @@ beforeEach(async () => {
   endpoint = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   childGate = undefined;
   resolverGate = undefined;
+  stageGate = undefined;
   failGets = false;
 });
 afterEach(async () => {
@@ -416,6 +420,27 @@ describe("merge on ship", () => {
     await start();
     await parentSaid(tw!, feature, `Merged ${rec.workspace.branch} into ${featureWs.branch} (1 commit)`);
     expect(repo!.git(["show", `${featureWs.branch}:a.txt`])).toBe("one");
+    expect(existsSync(rec.workspace.path)).toBe(false);
+    expect(regOf(tw!).children[0].workspace).toBeUndefined();
+  });
+
+  it("a stage lookup in flight when wolfd stops cannot merge from the closed instance: the new one merges once", async () => {
+    const g = gate();
+    stageGate = g.promise;
+    const { w, feature } = await boot();
+    await say(w, `spawn writer name=kid: EDIT a.txt one for ${TASK}`, feature);
+    await doneKids(w, feature, 1); // the finish-time stage lookup is now held at the hub
+    const rec = regOf(w).children[0];
+    const featureWs = threadsOf(w).find((t) => t.id === feature)!.workspace as { branch: string; path: string };
+    await w.stop();
+    items.get(TASK)!.stage = "shipped";
+    logLines.length = 0;
+    stageGate = undefined;
+    await start();
+    g.open(); // the closed instance's lookup answers "shipped" now
+    await parentSaid(tw!, feature, `Merged ${rec.workspace.branch} into ${featureWs.branch} (1 commit)`);
+    await new Promise((r) => setTimeout(r, 500));
+    expect(logLines.join("\n")).not.toContain("merge refused");
     expect(existsSync(rec.workspace.path)).toBe(false);
     expect(regOf(tw!).children[0].workspace).toBeUndefined();
   });

@@ -997,13 +997,17 @@ ${text}`;
    * worktree child serving that task is merged, and its own parent is told.
    */
   private async mergeShipped(taskId: string): Promise<void> {
-    for (const rec of this.records.filter((r) => r.taskId === taskId && r.workspace)) await this.mergeRec(rec);
+    for (const rec of this.records.filter((r) => r.taskId === taskId && r.workspace)) {
+      if (this.closed) return;
+      await this.mergeRec(rec);
+    }
   }
 
   /** A finished child whose task shipped before it finished (or while wolfd was down): merge it, once. */
   private async mergeIfShipped(rec: ChildRecord, attempt = 0): Promise<void> {
     if (this.closed || !rec.workspace || !rec.taskId || rec.mergeTried || !this.opts.workStage || isActive(rec)) return;
     const stage = await this.opts.workStage(rec.taskId);
+    if (this.closed) return; // wolfd stopped while the lookup was in flight: the next instance's recover merges
     if (stage && isCompleteStage(stage)) return void (await this.mergeRec(rec));
     // No answer (the hub was slow or down, e.g. at boot): ask again later while running, so a ship is not missed until the next restart.
     if (!stage && attempt < 8) this.retryStageLater(rec, attempt + 1);
@@ -1053,6 +1057,7 @@ ${text}`;
   private async mergeRec(rec: ChildRecord, notify = true): Promise<string> {
     const ws = rec.workspace;
     if (!ws) return `"${rec.name}" has no worktree to merge.`;
+    if (this.closed) return `wolfd is stopping: "${rec.name}" is not merged now.`;
     if (this.merging.has(rec.id)) return `A merge of "${rec.name}" is already running.`;
     this.merging.add(rec.id);
     try {

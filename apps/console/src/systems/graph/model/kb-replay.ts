@@ -36,13 +36,15 @@ export function batchKind(changes: readonly Change[]): string {
 
 /** Gap under which changes without a runId in one domain count as one batch. */
 export const SOLO_GAP_MS = 3 * 60_000;
+/** Longest span of a runId-less batch (first to last change): a steady stream does not merge into one batch. */
+export const SOLO_SPAN_MS = 15 * 60_000;
 
 /** Domain of an entry id `kb-<domain>-<id>` (the first segment; a hyphenated domain needs the graph, see enrichChanges). */
 export function domainOfEntryId(entryId: string): string | undefined {
 	return /^kb-([^-]+)-/.exec(entryId)?.[1];
 }
 
-/** Groups changes within [now-24h, now]: by runId (always wins); the rest chain per domain while consecutive changes are under 3 minutes apart (else alone). Newest batch first, changes inside newest first. */
+/** Groups changes within [now-24h, now]: by runId (always wins); the rest chain per domain while consecutive changes are under 3 minutes apart and the batch spans under 15 minutes (else a new batch starts). Newest batch first, changes inside newest first. */
 export function groupBatches(changes: readonly Change[], now: number): Batch[] {
 	const map = new Map<string, Change[]>();
 	const loose: Change[] = [];
@@ -66,7 +68,7 @@ export function groupBatches(changes: readonly Change[], now: number): Batch[] {
 		let cur: Change[] = [];
 		const flush = (): void => { if (cur.length) map.set(`solo:${d}:${cur[0]!.entryId}@${cur[0]!.at}`, cur); cur = []; };
 		for (const c of list) {
-			if (cur.length && Date.parse(c.at) - Date.parse(cur[cur.length - 1]!.at) >= SOLO_GAP_MS) flush();
+			if (cur.length && (Date.parse(c.at) - Date.parse(cur[cur.length - 1]!.at) >= SOLO_GAP_MS || Date.parse(c.at) - Date.parse(cur[0]!.at) >= SOLO_SPAN_MS)) flush();
 			cur.push(c);
 		}
 		flush();

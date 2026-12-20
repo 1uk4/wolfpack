@@ -2,7 +2,7 @@
 // Graph's hooks: the only thing the graph page calls for the hub's data.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
-import { kbActivityQuery, type Decision, type KbChangeRow } from "../../shared/query/kb-decisions";
+import { kbActivityKey, kbActivityQuery, type Decision, type KbChangeRow } from "../../shared/query/kb-decisions";
 import type { KbPendingItem } from "./model/live/kb-life";
 import { createGraphPrefs } from "./api";
 import { EMPTY_GROUPS, type GraphGroups } from "./model/groups";
@@ -93,16 +93,17 @@ export function usePendingReader(): () => Promise<KbPendingItem[]> {
 	return useCallback(() => readPending(api), [api]);
 }
 
-/** A stable function that reads the curator's decisions for a domain through the shared kbDecisions query (one cache with Activity); a read within 60 s of the last reuses it. */
+/** A stable function that reads the curator's decisions for a domain through the shared KB activity query (one cache with Activity); a read within 15 s of the last reuses it, so a waiting promote flight sees its decision soon. */
 export function useDecisionsReader(): (domain: string) => Promise<readonly Decision[]> {
 	const api = useRuntime().client.api;
 	const qc = useQueryClient();
-	return useCallback((domain) => qc.fetchQuery(kbActivityQuery(api, domain)).then((a) => a.decisions.items), [api, qc]);
+	return useCallback((domain) => qc.fetchQuery({ ...kbActivityQuery(api, domain), staleTime: 15_000 }).then((a) => a.decisions.items), [api, qc]);
 }
 
 /** The last 24h of KB changes of the replay domains, read from the shared KB activity cache (same request as the graph's decisions read: no extra hub load, no polling). */
 export function useKbChanges(domains: readonly string[]): { data: KbChangeRow[] | undefined; error: Error | null; refresh: () => Promise<void> } {
 	const api = useRuntime().client.api;
+	const qc = useQueryClient();
 	const rs = useQueries({ queries: domains.map((d) => kbActivityQuery(api, d)) });
 	const loaded = rs.length > 0 && rs.every((r) => r.data);
 	const minute = Math.floor(Date.now() / 60_000);
@@ -113,6 +114,7 @@ export function useKbChanges(domains: readonly string[]): { data: KbChangeRow[] 
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [loaded, minute, ...rs.map((r) => r.data)]);
 	const error = (rs.find((r) => r.error)?.error as Error | null | undefined) ?? null;
-	const refetchAll = useCallback(async () => { await Promise.all(rs.map((r) => r.refetch())); }, [rs]);
+	const key = domains.join(",");
+	const refetchAll = useCallback(async () => { await Promise.all(key.split(",").filter(Boolean).map((d) => qc.refetchQueries({ queryKey: kbActivityKey(d), exact: true }))); }, [qc, key]);
 	return { data, error, refresh: refetchAll };
 }

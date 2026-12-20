@@ -10,21 +10,23 @@ export type Decision = Answer<Api["kb"]["activity"]>["decisions"]["items"][numbe
 export type KbActivityAnswer = Answer<Api["kb"]["activity"]>;
 export type KbChangeRow = KbActivityAnswer["changes"]["domains"][number]["items"][number];
 
-export const kbDecisionsKey = (domain: string): QueryKey => ["activity", "kb-activity", domain];
+export const kbActivityKey = (domain: string): QueryKey => ["activity", "kb-activity", domain];
 
 /**
- * One domain's KB activity. The hub's read is expensive (1 CPU), so this query is one request per open and never repeated by the client:
- * - the abort signal is NOT passed to the fetch (a consumer unmounting, e.g. a dock tab switch or StrictMode, must not cancel it; the answer lands in the cache for the next consumer);
- * - no retry (an aborted or failed read is not re-issued; the retry default re-sent each abort twice), no refetch or retry of an errored query on mount, long gcTime and staleTime;
- * - never add `since`: the hub's indexed read stalls on it.
+ * One domain's KB activity. The hub's read is expensive (1 CPU), so the client reads it sparingly:
+ * - staleTime 60s: opening a consumer (Activity, the graph, the replayer) refetches once when the cache is older, and reuses it otherwise;
+ * - no refetch on window focus, no retry (a failed or aborted read is not re-issued) and no retry of an errored query on mount;
+ * - the abort signal is NOT passed to the fetch (a consumer unmounting must not cancel it; the answer lands in the cache for the next consumer);
+ * - never add `since`: the hub's indexed read stalls on it, and never invalidate this key on graph.changed (that overloaded the hub).
  */
-export const kbActivityQuery = (api: Api, domain: string): QueryDef<KbActivityAnswer> & { retry: false; refetchOnMount: false; retryOnMount: false; gcTime: number } => ({
-	queryKey: kbDecisionsKey(domain),
+export const kbActivityQuery = (api: Api, domain: string): QueryDef<KbActivityAnswer> & { retry: false; refetchOnMount: true; refetchOnWindowFocus: false; retryOnMount: false; gcTime: number } => ({
+	queryKey: kbActivityKey(domain),
 	queryFn: () => api.kb.activity({ query: { domain, limit: 200 } }),
 	staleTime: 60_000,
 	gcTime: 10 * 60_000,
 	retry: false,
-	refetchOnMount: false,
+	refetchOnMount: true,
+	refetchOnWindowFocus: false,
 	retryOnMount: false,
 });
 

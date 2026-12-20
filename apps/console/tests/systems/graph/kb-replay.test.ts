@@ -43,6 +43,11 @@ describe("kb-replay", () => {
 		assert.deepEqual(b.map((x) => [x.kind, x.changes.map((c) => c.entryId).sort()]), [["create", ["kb-wolfpack-c"]], ["batch", ["kb-wolfpack-a", "kb-wolfpack-b"]], ["sweep", ["kb-wolfpack-e"]], ["create", ["kb-alpha-d"]]]);
 		assert.deepEqual(b[1]!.domains, ["wolfpack"]);
 	});
+	it("caps a runId-less chain at 15 minutes from its first change, so a steady stream does not become one batch", () => {
+		const stream = Array.from({ length: 12 }, (_, i) => ch(new Date(Date.parse("2026-12-20T10:00:00Z") + i * 2 * 60_000).toISOString(), `kb-wolfpack-${i}`));
+		const b = groupBatches(stream, NOW);
+		assert.deepEqual(b.map((x) => x.changes.length), [4, 8]);
+	});
 	it("takes the domain from the entry id and the path from the map's hierarchy edges", () => {
 		assert.equal(domainOfEntryId("kb-wolfpack-ab12"), "wolfpack");
 		const nodes = [

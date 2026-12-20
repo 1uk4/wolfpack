@@ -41,7 +41,7 @@ export function useMemoryLoaders(): MemoryLoaders {
 /** The curator's decisions for the given domains, one cached read per domain (shared with the graph). */
 export function useKbDecisions(domains: readonly string[]): Decision[] {
 	const api = useRuntime().client.api;
-	return useQueries({ queries: domains.map((d) => queries.kbDecisions(api, d)) }).flatMap((q) => q.data?.decisions.items ?? []);
+	return useQueries({ queries: domains.map((d) => queries.kbActivity(api, d)) }).flatMap((q) => q.data?.decisions.items ?? []);
 }
 
 /** Looks up an entry's title by id (a function, so a row asks only when it renders). */

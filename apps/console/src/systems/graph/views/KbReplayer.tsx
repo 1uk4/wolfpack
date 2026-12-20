@@ -17,7 +17,7 @@ export function KbReplayer(): ReactNode {
 	const q = useKbChanges(REPLAY_DOMAINS);
 	const [now, setNow] = useState(() => Date.now());
 	useEffect(() => { if (q.data) setNow(Date.now()); }, [q.data]);
-	// While this tab is mounted and the page visible: tick `now` once a minute. No re-read: the data is the graph's shared KB activity cache, refreshed by its own reads.
+	// While this tab is mounted and the page visible: tick `now` once a minute. No timed re-read: the data is the shared KB activity cache, refetched once per open when older than 60s (and by Retry).
 	useEffect(() => {
 		const id = setInterval(() => { if (!document.hidden) setNow(Date.now()); }, 60_000);
 		return () => clearInterval(id);

@@ -128,4 +128,21 @@ describe("a child's summary on the wire", () => {
     g.b.open();
     await settled(w, ["a:done", "b:done"]);
   });
+
+  it("a direct thread read agrees with the list when a queued child moves up", async () => {
+    const g = { a: gate(), b: gate(), c: gate() };
+    const w = await boot(agents({ a: g.a.p, b: g.b.p, c: g.c.p }), { yaml: "subagents:\n  maxRunning: 1\n", slots: tmp() });
+    for (const n of ["a", "b", "c"]) {
+      await say(w, `spawn[${n}]: SLOW-${n}`);
+      await parentIdle(w);
+    }
+    await settled(w, ["a:running", "b:queued#1", "c:queued#2"]);
+    const c = (await byName(w)).c;
+    g.a.open();
+    await settled(w, ["a:done", "b:running", "c:queued#1"]);
+    expect((await w.client.getThread(c.id)).queuePosition).toBe(1);
+    g.b.open();
+    g.c.open();
+    await settled(w, ["a:done", "b:done", "c:done"]);
+  });
 });

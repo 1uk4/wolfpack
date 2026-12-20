@@ -6,7 +6,10 @@ import { workspace } from "../adapters/workspace.js";
 const { discoverWorkspaces, listRepos, workspaceOfPath } = workspace();
 
 /** One workspace this wolfd serves. The default context is the one `opts.workspace` names. */
-export type WsContext = Pick<DiscoveredWorkspace, "name" | "domain" | "dir" | "homeCheckout">;
+export type WsContext = Pick<DiscoveredWorkspace, "name" | "domain" | "dir" | "homeCheckout"> & {
+  /** The wolf this wolfd serves: `listRepos` picks the wolf-named worktree first. */
+  wolf?: string;
+};
 
 /** Thread `workspace` value of the home thread: it belongs to every workspace. */
 export const HOME_THREAD_WORKSPACE = "*";
@@ -14,7 +17,7 @@ export const HOME_THREAD_WORKSPACE = "*";
 export function loadContexts(root: string | undefined, wolfName?: string): Map<string, WsContext> {
   const m = new Map<string, WsContext>();
   if (!root) return m;
-  for (const w of discoverWorkspaces(root, wolfName)) m.set(w.name, { name: w.name, domain: w.domain, dir: w.dir, ...(w.homeCheckout ? { homeCheckout: w.homeCheckout } : {}) });
+  for (const w of discoverWorkspaces(root, wolfName)) m.set(w.name, { name: w.name, domain: w.domain, dir: w.dir, ...(wolfName ? { wolf: wolfName } : {}), ...(w.homeCheckout ? { homeCheckout: w.homeCheckout } : {}) });
   return m;
 }
 
@@ -33,9 +36,9 @@ export function contextRoots(ctxs: Map<string, WsContext>, workspacesRoot?: stri
   if (workspacesRoot && !base) return [];
   const ok = (p: string) => { if (!base) return true; const r = realOr(p); return !!r && within(r, base); };
   for (const c of ctxs.values()) {
-    if (!ok(c.dir)) continue;
+    if (!existsSync(c.dir) || !ok(c.dir)) continue; // a removed folder is no root
     out.add(c.dir);
-    for (const r of listRepos(c.dir)) if (r.kind === "git" && ok(join(c.dir, r.rel))) out.add(join(c.dir, r.rel));
+    for (const r of listRepos(c.dir, c.wolf)) if (r.kind === "git" && existsSync(join(c.dir, r.rel)) && ok(join(c.dir, r.rel))) out.add(join(c.dir, r.rel));
   }
   return [...out];
 }
@@ -131,7 +134,7 @@ const noHealth = () => ({ stale: false, unmerged: false, dirty: false, orphan: f
  * A multi-repo workspace is a root named after it with one child per repo; plain folders are `kind: "folder"` nodes. Never throws on a non-git dir.
  */
 export async function workspaceTreeOf(ctx: WsContext, repoTree: (dir: string) => Promise<BranchNode>): Promise<BranchNode> {
-  const repos = listRepos(ctx.dir);
+  const repos = listRepos(ctx.dir, ctx.wolf);
   const git = repos.filter((r) => r.kind === "git");
   if (existsSync(join(ctx.dir, ".git"))) return repoTree(ctx.dir);
   const only = git.length === 1 && repos.every((r) => r.kind === "git" || r.rel.startsWith(git[0]!.rel + "/")) ? git[0] : undefined;

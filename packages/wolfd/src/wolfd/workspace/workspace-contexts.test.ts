@@ -45,6 +45,30 @@ describe("workspace contexts", () => {
     expect(b.kind).toBe("workspace");
     expect(fileTree(join(ctxs.get("alpha")!.dir, "notes")).stats.files).toBe(1);
   });
+  it("labels a stray non-git folder by its own name and omits one that was removed", async () => {
+    const root = fixture();
+    const stray = join(root, "alpha", "feat-x--tool-row-abc123");
+    mkdirSync(join(stray, "apps", "web"), { recursive: true });
+    writeFileSync(join(stray, "apps", "web", "a.ts"), "x");
+    writeFileSync(join(stray, "note.md"), "x");
+    const ctxs = loadContexts(root);
+    const t = await workspaceTreeOf(ctxs.get("alpha")!, leaf);
+    const row = t.children.find((c) => c.path === stray)!;
+    expect([row.kind, row.branch]).toEqual(["folder", "feat-x--tool-row-abc123"]);
+    expect(t.children.some((c) => c.branch === "apps")).toBe(false);
+    rmSync(stray, { recursive: true });
+    expect(contextRoots(ctxs)).not.toContain(stray);
+    expect((await workspaceTreeOf(ctxs.get("alpha")!, leaf)).children.some((c) => c.path === stray)).toBe(false);
+  });
+  it("skips registered roots whose folder is gone from disk", () => {
+    const root = fixture();
+    const ctxs = loadContexts(root);
+    rmSync(join(root, "beta"), { recursive: true });
+    expect(contextRoots(ctxs)).not.toContain(join(root, "beta"));
+  });
+  it("carries the wolf name into the context so the wolf's own worktree is picked", () => {
+    expect(loadContexts(fixture(), "wren").get("alpha")?.wolf).toBe("wren");
+  });
   it("a workspace with one repo keeps that repo's tree, not a per-repo wrapper", async () => {
     const root = fixture();
     rmSync(join(root, "alpha", "two"), { recursive: true });

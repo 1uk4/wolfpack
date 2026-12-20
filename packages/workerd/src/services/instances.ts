@@ -97,14 +97,14 @@ const refMemo = new Map<string, { at: number; ref: string | undefined }>();
 /** Discovery, repo listing and manifest refs are re-read at most every 30 s per wolf/dir: the report runs often. */
 async function discovered(root: string, wolf: string) {
   const k = `${root}\0${wolf}`, hit = discCache.get(k);
-  if (hit && Date.now() - hit.at < FRESH_MS) return hit;
+  if (hit && Date.now() - hit.at < FRESH_MS && hit.found.every((d) => existsSync(d.dir))) return hit; // a removed folder drops on the next report
   const e = { at: Date.now(), found: discoverWorkspaces(root, wolf) };
   discCache.set(k, e);
   return e;
 }
 async function reposOf(dir: string, wolf?: string) {
   const hit = repoCache.get(dir);
-  if (hit && Date.now() - hit.at < FRESH_MS) return hit.repos;
+  if (hit && Date.now() - hit.at < FRESH_MS && hit.repos.every((r) => existsSync(join(dir, r.rel)))) return hit.repos;
   const repos = listRepos(dir, wolf);
   repoCache.set(dir, { at: Date.now(), repos });
   return repos;

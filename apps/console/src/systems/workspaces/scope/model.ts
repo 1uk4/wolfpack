@@ -119,7 +119,9 @@ function fromDirs(dirs: DirStat[]): ScopeNode[] {
 /** Worktree BranchNode -> ScopeNode. Directory children come from `dirs` when the API serves it; otherwise child worktrees are shown. */
 export function buildScope(node: BranchNode): ScopeNode {
 	const s = node.stats ?? { files: 0, lines: 0, testLines: 0 };
-	const name = node.branch ?? node.path.split("/").filter(Boolean).pop() ?? node.path;
+	const own = node.path.split("/").filter(Boolean).pop() ?? node.path;
+	// A plain folder is named by its own folder; a checkout by its branch (the path stays on `path`, shown on hover).
+	const name = node.kind === "folder" ? own : node.branch ?? own;
 	const children = node.dirs ? fromDirs(node.dirs) : sortNodes((node.children ?? []).map(buildScope));
 	return { name, path: node.path, files: s.files, lines: s.lines, testLines: s.testLines, lastChange: s.lastChange, flags: FLAGS.filter((f) => node.health?.[f]), children };
 }

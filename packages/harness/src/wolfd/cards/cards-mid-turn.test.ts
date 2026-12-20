@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createFocusStore } from "./adapters/focus-store.js";
+import { createFocusStore } from "../adapters/focus-store.js";
 import type { Card, ThreadEvent } from "@wolfpack/protocol";
 import { CARD_DETAILS_KEY } from "@wolfpack/engine/turn";
-import { ThreadRuntime } from "./thread.js";
+import { ThreadRuntime } from "../thread.js";
 
 /** A fake engine whose queued steers are withdrawn on abort, like pi-durable's. */
 function fakeEngine(snapshotExtra: Record<string, unknown> = {}) {

@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { askRecord, askSupersedeDetail } from "@wolfpack/protocol";
 import { CARD_ANSWER_KIND, CARD_DETAILS_KEY } from "@wolfpack/engine/turn";
-import { askCard, type AskQuestion } from "../extensions/ask.js";
+import { askCard, type AskQuestion } from "../../extensions/ask.js";
 import { supersededNotes } from "@wolfpack/engine/notices/superseded-note.js";
 import { CardTracker, answerText } from "./cards.js";
-import { messagesFromEntries } from "./messages.js";
+import { messagesFromEntries } from "../messages.js";
 
 const free = (id: string, ask = id): AskQuestion => ({ id, ask, kind: "free", context: `ctx ${id}` });
 const choice: AskQuestion = { id: "pick", ask: "Pick", kind: "single", choices: [{ label: "A", value: "a", tradeoff: "t" }] };

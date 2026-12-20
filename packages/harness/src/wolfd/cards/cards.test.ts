@@ -1,5 +1,5 @@
 /** Ask card end to end over /v1: real pi-durable turns, scripted model (no LLM). */
-import { wolfApi, type WolfApi } from "./testing/v1-helpers.js";
+import { wolfApi, type WolfApi } from "../testing/v1-helpers.js";
 import { tmpdir } from "node:os";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineExtension, defineTool, type Extension } from "@earendil-works/pi-durable";
@@ -7,11 +7,11 @@ import type { Card } from "@wolfpack/protocol";
 import { Type } from "@wolfpack/engine/extension";
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import { cardResult, createCardGuardExtension } from "@wolfpack/engine/turn/cards.js";
-import { askCall, answerPaged, plainCall, plainCardExtension } from "./testing/test-ask-call.js";
-import { fauxAssistantMessage, fauxToolCall } from "./testing/scripted-model.js";
-import type { ExtensionRuntime } from "./run.js";
-import { WolfServer } from "./server.js";
-import { startTestWolf, type TestWolf, type TestWolfOptions } from "./testing/test-wolf.js";
+import { askCall, answerPaged, plainCall, plainCardExtension } from "../testing/test-ask-call.js";
+import { fauxAssistantMessage, fauxToolCall } from "../testing/scripted-model.js";
+import type { ExtensionRuntime } from "../run.js";
+import { WolfServer } from "../server.js";
+import { startTestWolf, type TestWolf, type TestWolfOptions } from "../testing/test-wolf.js";
 
 let tw: TestWolf | undefined;
 afterEach(async () => {

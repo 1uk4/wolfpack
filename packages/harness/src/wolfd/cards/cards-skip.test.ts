@@ -1,9 +1,9 @@
 /** Skip / supersede over /v1: real pi-durable turns, scripted model (no LLM). */
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { answerPaged, plainCall, plainCardExtension } from "./testing/test-ask-call.js";
-import { fauxAssistantMessage, fauxToolCall } from "./testing/scripted-model.js";
-import { startTestWolf, type TestWolf, type TestWolfOptions } from "./testing/test-wolf.js";
+import { answerPaged, plainCall, plainCardExtension } from "../testing/test-ask-call.js";
+import { fauxAssistantMessage, fauxToolCall } from "../testing/scripted-model.js";
+import { startTestWolf, type TestWolf, type TestWolfOptions } from "../testing/test-wolf.js";
 import { V1ClientError } from "@wolfpack/client";
 import { answerText, stripSupersededNotes, supersededNotes } from "./cards.js";
 

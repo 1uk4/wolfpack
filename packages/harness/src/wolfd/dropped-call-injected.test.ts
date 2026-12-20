@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { withDroppedCallNet } from "@wolfpack/engine/providers/dropped-call.js";
 import { subAgentHead } from "@wolfpack/engine/notices/injected-text.js";
 import { supersededNotes } from "@wolfpack/engine/notices/superseded-note.js";
-import { answerText } from "./cards.js";
+import { answerText } from "./cards/cards.js";
 import { describeChange } from "@wolfpack/prompts";
 
 // Split from the engine's dropped-call.test.ts: it needs the wolfd card and task-notice producers (clean-up lane 5).

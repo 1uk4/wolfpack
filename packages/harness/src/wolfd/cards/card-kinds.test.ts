@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { CardAnswersSchema, CardSchema, registerCardKind, unregisterCardKind, type Card } from "@wolfpack/protocol";
 import { z } from "zod";
-import { fieldKind, registerFieldKind, unregisterFieldKind } from "./card-kinds/index.js";
+import { fieldKind, registerFieldKind, unregisterFieldKind } from "./kinds/index.js";
 import { answerText, validateAnswers } from "./cards.js";
 
 afterEach(() => {

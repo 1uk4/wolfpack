@@ -18,7 +18,7 @@ export interface FieldKind {
 }
 
 /** Quote an entry when it would blur the comma-separated list. */
-export const listSafe = (text: string): string => (/[,"]/.test(text) ? JSON.stringify(text) : text);
+const listSafe = (text: string): string => (/[,"]/.test(text) ? JSON.stringify(text) : text);
 
 /** One picked entry of a multi or single answer: `Label (value)` (just `Label` when equal), or `other: "text"` for a custom one. */
 export function optionEntry(options: readonly { label: string; value: string }[], value: string, custom: boolean): string {

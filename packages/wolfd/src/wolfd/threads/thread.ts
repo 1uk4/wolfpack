@@ -104,7 +104,7 @@ export interface ThreadHost {
  * watchdog only needs to fire when the bridge itself is wedged. The retry's events (model-error record, new
  * generation / run start) are engine events and count as activity, so an error + retry at ~90 s does not trip it.
  */
-export const DEFAULT_STALL_TIMEOUT_MS = 120_000;
+const DEFAULT_STALL_TIMEOUT_MS = 120_000;
 /** Start of the error message the stall watchdog emits before it aborts a turn; the subagent manager matches on it. */
 export const STALL_ERROR_PREFIX = "Turn stalled";
 

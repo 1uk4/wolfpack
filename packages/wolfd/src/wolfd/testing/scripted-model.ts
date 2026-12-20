@@ -10,8 +10,8 @@ import { fauxProvider, type FauxProviderHandle, type FauxResponseStep } from "@e
 
 export { fauxAssistantMessage, fauxText, fauxToolCall, type FauxResponseStep } from "@earendil-works/pi-ai";
 
-export const SCRIPTED_PROVIDER = "scripted";
-export const SCRIPTED_MODEL = "scripted-1";
+const SCRIPTED_PROVIDER = "scripted";
+const SCRIPTED_MODEL = "scripted-1";
 
 export interface ScriptedModel {
   models: Models;

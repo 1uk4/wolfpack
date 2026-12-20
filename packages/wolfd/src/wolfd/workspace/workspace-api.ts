@@ -26,12 +26,12 @@ export interface WorkspaceApiDeps {
 export interface WorkspaceApiState { freshAt: Map<string, number>; baseDiffs: Map<string, { at: number; value: Promise<BaseDiff> }>; listing: WorkspaceListingState }
 export const createWorkspaceApiState = (): WorkspaceApiState => ({ freshAt: new Map(), baseDiffs: new Map(), listing: createWorkspaceListingState() });
 
-export const FRESH_MIN_INTERVAL_MS = 2000;
-export const BASE_DIFF_TTL_MS = 2000;
+const FRESH_MIN_INTERVAL_MS = 2000;
+const BASE_DIFF_TTL_MS = 2000;
 const denied = (): never => { throw new HttpError("forbidden", "path is not readable through the workspace API", undefined, { reason: "denied" }); };
 
-export const FILE_DEFAULT_CAP = 1024 * 1024;
-export const FILE_MAX_CAP = 2 * 1024 * 1024;
+const FILE_DEFAULT_CAP = 1024 * 1024;
+const FILE_MAX_CAP = 2 * 1024 * 1024;
 
 const unavailable = (): never => { throw new HttpError("not_found", "workspace API is not available on this wolf"); };
 

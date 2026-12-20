@@ -30,7 +30,7 @@ import type { LastConsolidate, LastPromote } from "@wolfpack/protocol";
 import type { WolfSettingsStore } from "./lifecycle/wolf-settings.js";
 
 /** The slice of WolfServerOptions the migrated handlers read (WolfServerOptions satisfies it). */
-export interface WolfdRouteOptions {
+interface WolfdRouteOptions {
   configFile?: string;
   env?: NodeJS.ProcessEnv;
   wolfHome?: string;
@@ -55,7 +55,7 @@ export interface WolfdRouteOptions {
 }
 
 /** The live thread registry and the thread operations the thread routes call (closures over private WolfdServer state). */
-export interface ThreadOps {
+interface ThreadOps {
   all(): ThreadRuntime[];
   home(): ThreadRuntime;
   subagents(): Children | undefined;
@@ -85,7 +85,7 @@ export interface ThreadOps {
 }
 
 /** The memory routes' view of wolfd state: the extension's actions, the read inputs, and the manual-consolidation flags (closures over WolfdServer fields). */
-export interface MemoryOps {
+interface MemoryOps {
   /** The extension's actions; throws `memory_unavailable` when memory is inert or not loaded. */
   actions(): MemoryActions;
   /** The actions, or undefined when there is none. */
@@ -101,7 +101,7 @@ export interface MemoryOps {
 }
 
 /** The graduation routes' view of wolfd state: the jobs, the extension's actions, and the thread-busy and promote closures. */
-export interface GraduationOps {
+interface GraduationOps {
   jobs: GraduationJobs;
   /** The extension's graduation actions, or undefined when the tasks extension is not loaded. */
   actions(): ReturnType<typeof graduationActionsFor> | undefined;

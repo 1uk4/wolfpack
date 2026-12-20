@@ -8,7 +8,7 @@ const { KbMirror: KbMirrorImpl, formatKbSearchLines, normalizeKbId } = kb();
 
 const text = (t: string, isError = false): ToolResult => ({ content: [{ type: "text", text: t }], ...(isError ? { isError } : {}) });
 
-export function createKbTools(mirror: KbMirror): Tool[] {
+function createKbTools(mirror: KbMirror): Tool[] {
   return [
     defineTool({
       name: "kb_map",

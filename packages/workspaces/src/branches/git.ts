@@ -5,7 +5,7 @@ export interface Run { code: number; stdout: Buffer; stderr: string }
 /** Runs git with argv in cwd; `input` goes to stdin. Inject a counting wrapper in tests. */
 export type Exec = (cwd: string, args: string[], input?: string) => Promise<Run>;
 
-export const GIT_TIMEOUT_MS = 15_000;
+const GIT_TIMEOUT_MS = 15_000;
 
 /** A git runner that kills a command after `timeoutMs` (code 124) and can kill whatever is still running (`kill`). */
 export function createExec(timeoutMs = GIT_TIMEOUT_MS): { exec: Exec; kill: () => void } {

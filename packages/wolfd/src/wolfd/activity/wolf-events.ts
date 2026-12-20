@@ -7,7 +7,7 @@ import { type WolfEvent } from "@wolfpack/protocol";
 import { ActivityTap } from "./activity-tap.js";
 import { ThreadRuntime, type WolfEventDraft } from "../threads/thread.js";
 
-export const WOLF_EVENT_BUFFER = 256;
+const WOLF_EVENT_BUFFER = 256;
 export const STREAM_KEEPALIVE_MS = 20_000;
 export const STREAM_MAX_BUFFER = 1_000_000;
 

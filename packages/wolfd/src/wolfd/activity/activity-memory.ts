@@ -8,8 +8,8 @@
 import type { MemoryEvent } from "@wolfpack/protocol";
 import type { ActivityPublisher } from "./activity-publisher.js";
 
-export const MEMORY_OBSERVE_MIN_GAP_MS = 3000;
-export const MEMORY_CONSOLIDATE_DEBOUNCE_MS = 1500;
+const MEMORY_OBSERVE_MIN_GAP_MS = 3000;
+const MEMORY_CONSOLIDATE_DEBOUNCE_MS = 1500;
 
 export interface MemoryActivityOptions {
   wolf: string;
@@ -21,7 +21,7 @@ export interface MemoryActivityOptions {
 }
 
 /** How often a wolf restates its pool size when nothing is being observed (the hub keeps the last one for the console's bars). */
-export const MEMORY_OBSERVE_BEAT_MS = 5 * 60_000;
+const MEMORY_OBSERVE_BEAT_MS = 5 * 60_000;
 
 /** Report the pool size now and every `periodMs` (unref'd; best effort, never throws). Returns stop. */
 export function startMemoryObserveBeat(pub: Pick<ActivityPublisher, "emit">, o: Pick<MemoryActivityOptions, "wolf" | "poolTokens" | "capacity">, periodMs = MEMORY_OBSERVE_BEAT_MS): () => void {

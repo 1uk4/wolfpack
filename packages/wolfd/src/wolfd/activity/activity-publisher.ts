@@ -15,7 +15,7 @@ import { hub as hubPort } from "../adapters/hub.js";
 import type { HubTarget as HubEventsTarget } from "../ports/hub.js";
 
 /** Default time-to-live per verb (ms). thread-active is refreshed by a heartbeat while the thread is busy. */
-export const ACTIVITY_DEFAULT_TTL_MS: Record<string, number> = {
+const ACTIVITY_DEFAULT_TTL_MS: Record<string, number> = {
   "thread-active": 90_000,
   "thread-idle": 60_000,
   bound: 60 * 60_000,
@@ -31,7 +31,7 @@ export const ACTIVITY_DEFAULT_TTL_MS: Record<string, number> = {
 };
 const FALLBACK_TTL_MS = 60_000;
 /** Live-only verbs: stale after an outage, so they never go through the outbox lane. Everything else is durable. */
-export const ACTIVITY_EPHEMERAL_VERBS: ReadonlySet<string> = new Set(["thread-active", "thread-idle", "kb-read", "wolf-online", "wolf-offline", "owner-viewing"]);
+const ACTIVITY_EPHEMERAL_VERBS: ReadonlySet<string> = new Set(["thread-active", "thread-idle", "kb-read", "wolf-online", "wolf-offline", "owner-viewing"]);
 /** thread-active heartbeat period while a thread is busy. */
 export const ACTIVITY_HEARTBEAT_MS = 30_000;
 /** wolf-online heartbeat period (idle or busy). */

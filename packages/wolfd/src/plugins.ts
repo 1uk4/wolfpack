@@ -13,7 +13,7 @@ import { packStateDir } from "@wolfpack/client/node";
 import { hasProviderFactory, LOOKUP_MODELS, registerProviderFactory } from "@wolfpack/engine/providers/index.js";
 import type { ProviderContext, ProviderFactory } from "@wolfpack/engine/providers/types.js";
 
-export const PLUGIN_API_VERSION = 1;
+const PLUGIN_API_VERSION = 1;
 
 /** What a plug-in's factories are handed: the environment narrowed to the manifest's `requiredEnv`, plus the usual context. */
 export type PluginContext = Omit<ProviderContext, "env"> & { env: Record<string, string> };

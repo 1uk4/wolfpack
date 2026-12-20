@@ -24,7 +24,7 @@ export type PlanContext = Pick<MemoryPlanInput, "wolf" | "wolfHome" | "env" | "m
  * The consolidate setting's live size: the next run's input tokens and cost, from the plan (ADR 0022). The cost is
  * input-only (the reply's size is unknown); `pending` when the model is unpriced or there is no den.
  */
-export async function liveConsolidate(den: string | undefined, doc: Record<string, unknown>, ctx: PlanContext): Promise<Live> {
+async function liveConsolidate(den: string | undefined, doc: Record<string, unknown>, ctx: PlanContext): Promise<Live> {
   if (!den) return pending;
   const plan = await buildMemoryPlan({ ...ctx, den, doc, query: {} });
   const { input, cost } = plan.consolidate;
@@ -32,7 +32,7 @@ export async function liveConsolidate(den: string | undefined, doc: Record<strin
 }
 
 /** wolfd has no pack.yaml: `null` here; the SDK shim overlays the pack's `wolves.<name>.budget` (F5) on the view (ADR 0020). */
-export function readPackBudget(): Record<string, unknown> | null {
+function readPackBudget(): Record<string, unknown> | null {
   return null;
 }
 
@@ -65,7 +65,7 @@ export async function readMemorySettingsView(store: WolfSettingsStore, den: stri
 }
 
 /** Patch body -> wolf.yaml dotted keys. Strict: an unknown field (`send`, `dailyPass`, `budget`, ...) is refused by name. */
-export function memoryPatchToSet(raw: unknown): Record<string, unknown> {
+function memoryPatchToSet(raw: unknown): Record<string, unknown> {
   const parsed = MemorySettingsPatchSchema.safeParse(raw);
   if (!parsed.success) {
     const i = parsed.error.issues[0]!;

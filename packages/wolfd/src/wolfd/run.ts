@@ -585,7 +585,7 @@ function librarianSweepFor(config: WolfConfig, env: NodeJS.ProcessEnv, table: Mo
 
 /** Is the memory extension among what was installed (configured, or injected by a test)? */
 /** wolf.yaml `activity: { publish: false }` turns activity publishing off (default on). */
-export function readActivityPublish(file: string): boolean {
+function readActivityPublish(file: string): boolean {
   try {
     const doc = parseYaml(readFileSync(file, "utf8")) as { activity?: { publish?: unknown } } | null;
     return doc?.activity?.publish !== false;
@@ -618,7 +618,7 @@ function memoryExtensionInstalled(installed: readonly Extension[]): boolean {
  * (task_bind, memory tools, ...). a host that passes no selection leaves pi-durable offers it the whole registry;
  * wolfd selects by name, so it must name the extension tools too or the model is never offered them.
  */
-export function withExtensionTools(configured: readonly string[], registered: readonly string[]): string[] {
+function withExtensionTools(configured: readonly string[], registered: readonly string[]): string[] {
   return [...new Set([...configured, ...registered])].sort();
 }
 
@@ -659,7 +659,7 @@ export function readWorkspacesConfig(file: string): { workspaces?: { root?: stri
 }
 
 /** `pnpmPath` and `storeDir` of the worktree block of wolf.yaml (rebuild settings); absent keys fall back to defaults. */
-export function readRebuildConfig(file: string): { pnpmPath?: string; storeDir?: string } {
+function readRebuildConfig(file: string): { pnpmPath?: string; storeDir?: string } {
   try {
     const doc = parseYaml(readFileSync(file, "utf8")) as { worktree?: Record<string, unknown>; workspaces?: unknown } | null;
     const w = doc?.worktree && typeof doc.worktree === "object" ? doc.worktree : undefined;

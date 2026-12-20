@@ -40,7 +40,7 @@ const realWatchDir = (dir: string, cb: (name: string) => void, onError: (e: unkn
 };
 
 /** Directory watches held by all watchers in this process. */
-export const watchBudget = { limit: 6000, used: 0 };
+const watchBudget = { limit: 6000, used: 0 };
 
 export type WatchMode = "native" | "dirs" | "poll";
 

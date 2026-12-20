@@ -25,7 +25,7 @@ export type JobEntry =
 type Stored = { entry: JobEntry; at: number };
 
 /** How long a finished graduated / error entry is kept. */
-export const FINISHED_TTL_MS = 60 * 60 * 1000;
+const FINISHED_TTL_MS = 60 * 60 * 1000;
 
 export interface GraduationJobsOptions {
   now?: () => number;

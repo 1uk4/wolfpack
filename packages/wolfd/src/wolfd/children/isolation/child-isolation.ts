@@ -79,7 +79,7 @@ export async function planIsolation(ctx: ChildCtx, a: { parent: ThreadRuntime; d
 }
 
 /** The child's worktree: off the feature branch for a feature thread in this repo, else off the cwd's HEAD. `moved` is set when this spawn created the feature workspace and moved the thread. */
-export async function childWorkspace(ctx: ChildCtx, parent: ThreadRuntime, repo: RepoInfo, cwd: string, name: string, id: string): Promise<{ ws: Workspace; moved?: Workspace }> {
+async function childWorkspace(ctx: ChildCtx, parent: ThreadRuntime, repo: RepoInfo, cwd: string, name: string, id: string): Promise<{ ws: Workspace; moved?: Workspace }> {
   const root = workspacesRoot(ctx);
   const parentCwd = parentCwdOf(ctx, parent);
   // The id suffix makes every child branch fresh: a retry never reuses what a failed spawn left.
@@ -100,7 +100,7 @@ export async function childWorkspace(ctx: ChildCtx, parent: ThreadRuntime, repo:
  * current HEAD, the thread's cwd (and prompt) moved into it, then saved on the thread. Serialised per repo, so two
  * threads never race for a branch. Refuses a branch or path that already exists and is not this thread's.
  */
-export function featureWorkspace(ctx: ChildCtx, parent: ThreadRuntime, repo: RepoInfo, baseDir: string, baseRef?: string): Promise<{ ws: Workspace; created: boolean }> {
+function featureWorkspace(ctx: ChildCtx, parent: ThreadRuntime, repo: RepoInfo, baseDir: string, baseRef?: string): Promise<{ ws: Workspace; created: boolean }> {
   const key = repo.mainDir;
   const run = async (): Promise<{ ws: Workspace; created: boolean }> => {
     const saved = savedThread(ctx, parent);
@@ -152,21 +152,21 @@ export async function undoFeatureThreadWorkspace(ctx: ChildCtx, threadId: string
   if (t && home) await t.conv.configure({ cwd: home, ...(ctx.opts.instructionsFor ? { instructions: ctx.opts.instructionsFor(home) } : {}) }).catch((e) => ctx.port.onError(e));
 }
 
-export function savedThread(ctx: ChildCtx, parent: ThreadRuntime): SavedThread | undefined {
+function savedThread(ctx: ChildCtx, parent: ThreadRuntime): SavedThread | undefined {
   return parent.summary.kind === "feature" ? loadThreads(ctx.port.den, (e) => ctx.port.onError(e)).find((t) => t.id === parent.summary.id) : undefined;
 }
 
-export function workspacesRoot(ctx: ChildCtx): string {
+function workspacesRoot(ctx: ChildCtx): string {
   return ctx.opts.workspacesRoot ?? resolveWorkspacesRoot(ctx.opts.wolfHome);
 }
 
 /** A home or feature thread's cwd: a feature thread lives in its workspace once it has one. */
-export function parentCwdOf(ctx: ChildCtx, parent: ThreadRuntime): string {
+function parentCwdOf(ctx: ChildCtx, parent: ThreadRuntime): string {
   return savedThread(ctx, parent)?.workspace?.path ?? ctx.opts.workspace;
 }
 
 /** Home and feature threads other than the caller that are mid-turn, with the git toplevel they work in. */
-export async function otherWriters(ctx: ChildCtx, callerId: string): Promise<{ who: string; toplevel: string }[]> {
+async function otherWriters(ctx: ChildCtx, callerId: string): Promise<{ who: string; toplevel: string }[]> {
   const saved = loadThreads(ctx.port.den, (e) => ctx.port.onError(e));
   const out: { who: string; toplevel: string }[] = [];
   for (const id of [`${ctx.port.name}/home`, ...saved.map((t) => t.id)]) {

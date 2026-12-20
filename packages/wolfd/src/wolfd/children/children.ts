@@ -46,7 +46,7 @@ export interface Children {
   undoFeatureThreadWorkspace(threadId: string, ws: Workspace): Promise<void>;
 }
 
-export type { SubagentOptions, SubagentPort, ToolOutcome, SpawnParams };
+export type { SubagentOptions, SubagentPort };
 
 export function createChildren(port: SubagentPort, opts: SubagentOptions): Children {
   // The ctx calls persist, send and discard through itself, so what replaces them on the ctx (the tests do) sees every call.

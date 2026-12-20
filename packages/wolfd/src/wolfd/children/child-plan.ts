@@ -5,7 +5,7 @@ import type { SavedThread } from "../threads/threads.js";
 import { slugify } from "./child-text.js";
 
 /** The tools every spawn tool set shares; a child never gets them. */
-export const SPAWN_TOOLS = ["subagent", "subagent_message", "subagents_list", "subagent_stop", "subagent_merge", "thread_open", "threads_list", "thread_review", "thread_message", "report_home"] as const;
+const SPAWN_TOOLS = ["subagent", "subagent_message", "subagents_list", "subagent_stop", "subagent_merge", "thread_open", "threads_list", "thread_review", "thread_message", "report_home"] as const;
 /** What a child always gets: the way to ask its parent a question. */
 const CHILD_ALWAYS_TOOLS = ["ask"];
 /** A profile without `tools:` gets the coding tools. */

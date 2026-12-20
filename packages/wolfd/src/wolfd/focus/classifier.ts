@@ -28,11 +28,11 @@ import { type Focus } from "@wolfpack/memory";
 import { memory } from "../adapters/memory.js";
 
 export const SWITCH_TOOL = "switch_focus";
-export const SWITCH_CONFIDENT_TURNS = 2;
-export const SWITCH_COOLDOWN_TURNS = 5;
-export const CLASSIFIER_PROMPT_FILE = join("wolfd", "focus-classifier-prompt.md");
+const SWITCH_CONFIDENT_TURNS = 2;
+const SWITCH_COOLDOWN_TURNS = 5;
+const CLASSIFIER_PROMPT_FILE = join("wolfd", "focus-classifier-prompt.md");
 
-export const DEFAULT_CLASSIFIER_PROMPT = [
+const DEFAULT_CLASSIFIER_PROMPT = [
   "You watch a conversation between an owner and a coding wolf that is focused on one work item.",
   "Read the owner's last message and the current focus, and answer with ONE json object, nothing else:",
   '  {"verdict":"stay"}                                       the message is about the focus, or is small talk',
@@ -62,7 +62,7 @@ export function saveClassifierSettings(den: string, s: Partial<ClassifierSetting
   });
 }
 
-export function loadClassifierPrompt(den: string): string {
+function loadClassifierPrompt(den: string): string {
   try {
     const text = readFileSync(join(den, CLASSIFIER_PROMPT_FILE), "utf8").trim();
     return text || DEFAULT_CLASSIFIER_PROMPT;
@@ -113,7 +113,7 @@ export function parseVerdict(reply: string): Verdict {
   return { kind: "stay" };
 }
 
-export function switchCard(target: string, title?: string): Card {
+function switchCard(target: string, title?: string): Card {
   return {
     tool: SWITCH_TOOL,
     title: `Switch focus to ${title ?? target}?`,

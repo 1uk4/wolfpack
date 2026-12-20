@@ -5,7 +5,7 @@ import { hubEventsTargetFrom, postWorkObservations, publishActivity, watchApprov
 import * as node from "@wolfpack/client/node";
 import type { HubPort } from "../ports/hub.js";
 
-export const hubAdapter: HubPort = {
+const hubAdapter: HubPort = {
   ...node,
   targetFrom: hubEventsTargetFrom,
   work: workHub,

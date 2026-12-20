@@ -22,7 +22,7 @@ import { boundTask, dropWorkspace, planIsolation, resolveCwd } from "./isolation
 import { admit, pump, releaseSlot, type Admission } from "./child-slots.js";
 const { wantsInstall, gitOk } = workspace();
 
-export function rosterOf(ctx: ChildCtx): DiscoverOptions {
+function rosterOf(ctx: ChildCtx): DiscoverOptions {
   return { cwd: ctx.opts.workspace, agentDir: join(ctx.opts.wolfHome, "agent"), ...(ctx.opts.capabilities ? { capabilities: ctx.opts.capabilities as Record<string, boolean> } : {}), ...(ctx.opts.standardNeeds ? { standardNeeds: ctx.opts.standardNeeds } : {}), ...(ctx.opts.hubStandards ? { hubStandards: ctx.opts.hubStandards() } : {}) };
 }
 

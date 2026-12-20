@@ -11,9 +11,9 @@ import { existsSync, realpathSync, statSync } from "node:fs";
 import { join, sep } from "node:path";
 
 /** `viz-<slug>-<ms>.png` exactly as `publish()` names it (slug is lowercase a-z0-9 and dashes). */
-export const DIAGRAM_ID = /^viz-[a-z0-9]+(?:-[a-z0-9]+)*-\d+\.png$/;
+const DIAGRAM_ID = /^viz-[a-z0-9]+(?:-[a-z0-9]+)*-\d+\.png$/;
 
-export function vizDir(den: string, env: NodeJS.ProcessEnv = process.env): string {
+function vizDir(den: string, env: NodeJS.ProcessEnv = process.env): string {
   const override = env.WOLFPACK_VIZ_DIR?.trim();
   return override || join(den, "viz");
 }

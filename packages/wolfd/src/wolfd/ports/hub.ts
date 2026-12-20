@@ -16,7 +16,7 @@ export interface ApprovedRequest {
   domain?: string;
 }
 
-export interface WorkHubConfig { endpoint?: string; token?: string; perWolf?: boolean }
+interface WorkHubConfig { endpoint?: string; token?: string; perWolf?: boolean }
 
 export interface HubPort extends Pick<typeof import("@wolfpack/client/node"), "packStateDir" | "runDir" | "baseHealth" | "createLagMonitor" | "stampedVersion"> {
   /** The hub behind this wolf (WOLFPACK_HUB_URL/TOKEN, else the Work endpoint with the Work token). */

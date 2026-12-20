@@ -36,10 +36,10 @@ export class ThreadReviewBridge {
   host?: { facts(callerConversationId: string, workId: string): Promise<ThreadReviewAnswer> };
 }
 
-export const REPLY_MAX = 1200;
-export const LINE_MAX = 160;
+const REPLY_MAX = 1200;
+const LINE_MAX = 160;
 const RECENT = 5;
-export const DIGEST_MAX = 3900;
+const DIGEST_MAX = 3900;
 const ASKS_MAX = 3;
 
 const chars = (s: string): string[] => Array.from(s); // code points: never cut a surrogate pair

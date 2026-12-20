@@ -100,8 +100,8 @@ export function threadWorkspace(ctxs: Map<string, WsContext>, t: { home?: boolea
   return fallback;
 }
 
-export const WATCH_PER_ROOT = 4000;
-export const WATCH_PER_PROCESS = 6000;
+const WATCH_PER_ROOT = 4000;
+const WATCH_PER_PROCESS = 6000;
 /** Watchers each active root may use; Linux serves at most two roots at once. */
 export const watcherBudget = (activeRoots: number): number =>
   Math.min(WATCH_PER_ROOT, Math.floor(WATCH_PER_PROCESS / Math.max(1, activeRoots)));
@@ -124,7 +124,7 @@ export function fileTree(dir: string, depth = 3): BranchNode {
   return node;
 }
 
-export const noHealth = () => ({ stale: false, unmerged: false, dirty: false, orphan: false, unknown: false, live: false, safeToDelete: false, reasons: [] as string[] });
+const noHealth = () => ({ stale: false, unmerged: false, dirty: false, orphan: false, unknown: false, live: false, safeToDelete: false, reasons: [] as string[] });
 
 /**
  * Tree of a workspace. A repo, or a workspace whose only repo is its home checkout, keeps the repo tree.

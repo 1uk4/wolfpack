@@ -10,8 +10,8 @@
 import { createEngine, engineSteps, FocusVerdictReply, type Engine, type ModelTable } from "@wolfpack/engine";
 import type { ClassifierModelRequest } from "./classifier.js";
 
-export const CLASSIFIER_TIMEOUT_MS = 20_000;
-export const CLASSIFIER_MAX_TOKENS = 300;
+const CLASSIFIER_TIMEOUT_MS = 20_000;
+const CLASSIFIER_MAX_TOKENS = 300;
 
 export type ClassifierCall = (o: { system: string; prompt: string; signal: AbortSignal }) => Promise<unknown>;
 

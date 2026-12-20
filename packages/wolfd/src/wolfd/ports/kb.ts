@@ -2,8 +2,8 @@
  * The hub-backed KB as wolfd services see it. Services import this interface only; `adapters/kb.ts` builds it on `@wolfpack/kb-curate/hub-kb`.
  * Only the methods wolfd uses. Types only.
  */
-export interface HubKbSettings { hubUrl: string; token: string; mirrorDir: string; kbOps: string }
-export interface WolfIdentity { file: string; identity: { name: string; domains: string[] } }
+interface HubKbSettings { hubUrl: string; token: string; mirrorDir: string; kbOps: string }
+interface WolfIdentity { file: string; identity: { name: string; domains: string[] } }
 export interface RunningHubKb { feedNow(): Promise<{ sent: number; failed: number; rejected: number; deferred: number }>; stop(): void }
 
 export interface KbPort extends Pick<typeof import("@wolfpack/kb-core"), "roleOfWorkKind" | "isCompleteStage">,

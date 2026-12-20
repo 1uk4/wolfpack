@@ -10,7 +10,7 @@ export interface HeldNote {
   text: string;
 }
 
-export const HELD_NOTES_MAX = 20;
+const HELD_NOTES_MAX = 20;
 
 export class ClassifierSlots {
   private readonly slots = new Map<string, ClassifierSlot>();

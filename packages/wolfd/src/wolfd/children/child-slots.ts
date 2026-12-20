@@ -10,7 +10,7 @@ export interface Admission {
   seq?: number;
 }
 
-export function serialize<T>(ctx: ChildCtx, fn: () => Promise<T>): Promise<T> {
+function serialize<T>(ctx: ChildCtx, fn: () => Promise<T>): Promise<T> {
   const run = ctx.gate.then(fn, fn);
   ctx.gate = run.catch(() => {});
   return run;
@@ -42,7 +42,7 @@ export function admit(ctx: ChildCtx, id: string): Promise<Admission> {
 }
 
 /** Take a wolf slot and a host slot, or neither. Never throws. */
-export async function take(ctx: ChildCtx, id: string): Promise<boolean> {
+async function take(ctx: ChildCtx, id: string): Promise<boolean> {
   if (ctx.closed || ctx.held.size >= ctx.maxRunning) return false;
   if (!(await ctx.pool.tryAcquire(id))) return false;
   if (ctx.closed) {
@@ -70,7 +70,7 @@ export function releaseSlot(ctx: ChildCtx, rec: ChildRecord): void {
   releaseSlotOf(ctx, rec.id);
 }
 
-export function releaseSlotOf(ctx: ChildCtx, id: string): void {
+function releaseSlotOf(ctx: ChildCtx, id: string): void {
   if (ctx.held.delete(id)) ctx.pool.release(id);
 }
 
@@ -90,7 +90,7 @@ export function pump(ctx: ChildCtx): Promise<void> {
   });
 }
 
-export async function pumpOnce(ctx: ChildCtx): Promise<void> {
+async function pumpOnce(ctx: ChildCtx): Promise<void> {
   while (!ctx.closed) {
     const next = ctx.records.filter((r) => r.state === "queued").sort((a, b) => (a.queuedSeq ?? 0) - (b.queuedSeq ?? 0))[0];
     if (!next) break;

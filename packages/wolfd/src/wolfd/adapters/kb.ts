@@ -7,6 +7,6 @@ import * as read from "@wolfpack/kb-read";
 import * as graph from "@wolfpack/kb-read/graph";
 import type { KbPort } from "../ports/kb.js";
 
-export const kbAdapter: KbPort = { ...core, ...store, ...librarian, ...read, ...graph, hubKbFromEnv, startHubKb };
+const kbAdapter: KbPort = { ...core, ...store, ...librarian, ...read, ...graph, hubKbFromEnv, startHubKb };
 
 export function kb(): KbPort { return kbAdapter; }

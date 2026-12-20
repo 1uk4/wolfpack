@@ -53,7 +53,7 @@ export function watchShips(ctx: ChildCtx, thread: ThreadRuntime): void {
  * `Shipped: <id>`, so the memory extension needs no change. The ship may come from any thread of this wolf; every
  * worktree child serving that task is merged, and its own parent is told.
  */
-export async function mergeShipped(ctx: ChildCtx, taskId: string): Promise<void> {
+async function mergeShipped(ctx: ChildCtx, taskId: string): Promise<void> {
   for (const rec of ctx.records.filter((r) => r.taskId === taskId && r.workspace)) {
     if (ctx.closed) return;
     await mergeRec(ctx, rec);
@@ -70,14 +70,14 @@ export async function mergeIfShipped(ctx: ChildCtx, rec: ChildRecord, attempt = 
   if (!stage && attempt < 8) retryStageLater(ctx, rec, attempt + 1);
 }
 
-export function retryStageLater(ctx: ChildCtx, rec: ChildRecord, attempt: number): void {
+function retryStageLater(ctx: ChildCtx, rec: ChildRecord, attempt: number): void {
   const key = `stage:${rec.id}`;
   if (ctx.closed || ctx.retries.has(key)) return;
   ctx.retries.after(key, Math.min(30_000, (ctx.opts.retryBaseMs ?? 500) * 2 ** (attempt - 1)), () => void mergeIfShipped(ctx, rec, attempt).catch((e) => ctx.port.onError(e)));
 }
 
 /** Why `rec`'s worktree cannot be changed right now (a conflict worker holds it), or undefined. */
-export function heldBy(ctx: ChildCtx, rec: ChildRecord): string | undefined {
+function heldBy(ctx: ChildCtx, rec: ChildRecord): string | undefined {
   const worker = activeResolver(ctx.records, rec);
   const holder = rec.workspace ? ctx.guard.holder(rec.workspace.path) : undefined;
   if (worker) return `the conflict worker "${worker.name}" is working in ${rec.workspace?.path}`;
@@ -92,7 +92,7 @@ export function featureWsOf(ctx: ChildCtx, rec: ChildRecord): Workspace | undefi
 }
 
 /** A child's branch is merged (or abandoned): when it was the last one holding back an end-of-feature turn, run it (merged) or drop it with a visible line (abandoned). */
-export function childResolved(ctx: ChildCtx, rec: ChildRecord, merged: boolean): void {
+function childResolved(ctx: ChildCtx, rec: ChildRecord, merged: boolean): void {
   for (const [featureId, w] of [...ctx.featureWait]) {
     if (!w.recs.delete(rec.id) || w.recs.size > 0) continue;
     ctx.featureWait.delete(featureId);

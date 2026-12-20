@@ -19,7 +19,7 @@ const ALIASES: Record<string, string> = {
   browser: "wolfpack-browser",
 };
 
-export function resolveName(name: string): string {
+function resolveName(name: string): string {
   return ALIASES[name] ?? name;
 }
 
@@ -79,7 +79,7 @@ export interface LoadResult {
   lifecycles: LoadedLifecycle[];
 }
 
-export interface LoadedLifecycle {
+interface LoadedLifecycle {
   name: string;
   /** The extension's own wolf.yaml block */
   config: Record<string, unknown>;

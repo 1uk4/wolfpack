@@ -7,11 +7,11 @@ import { workspace } from "../adapters/workspace.js";
 import { HttpError } from "../http-error.js";
 import { registeredRoot, type WorkspaceApiDeps } from "./workspace-api.js";
 
-export const LISTING_TTL_MS = 30_000;
-export const LISTING_IDLE_EVICT_MS = 10 * 60_000;
-export const LISTING_MAX_FILES = 50_000;
-export const LISTING_BUILD_TIMEOUT_MS = 10_000;
-export const LISTING_MAX_BYTES = 2 * 1024 * 1024;
+const LISTING_TTL_MS = 30_000;
+const LISTING_IDLE_EVICT_MS = 10 * 60_000;
+const LISTING_MAX_FILES = 50_000;
+const LISTING_BUILD_TIMEOUT_MS = 10_000;
+const LISTING_MAX_BYTES = 2 * 1024 * 1024;
 const LOG_COMMITS = 2000;
 const LOG_MAX_BUFFER = 32 * 1024 * 1024;
 const STATUS_STAT_CAP = 500;

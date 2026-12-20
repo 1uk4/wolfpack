@@ -36,7 +36,7 @@ export class ShipEvents {
 }
 
 /** Fold failures and size prompts from mergeChild, as a trailing paragraph for the parent. */
-export const notesText = (notes?: string[]): string => (notes?.length ? `\n\n${notes.join("\n")}` : "");
+const notesText = (notes?: string[]): string => (notes?.length ? `\n\n${notes.join("\n")}` : "");
 
 export const mergedText = (ws: Workspace, feature: Workspace, commits: number, notes?: string[]): string =>
   `Merged ${ws.branch} into ${feature.branch} (${commits} commit${commits === 1 ? "" : "s"}); its worktree and branch are removed.${notesText(notes)}`;

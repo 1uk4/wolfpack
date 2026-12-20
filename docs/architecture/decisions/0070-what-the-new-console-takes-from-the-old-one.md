@@ -29,7 +29,7 @@ Method, per old file:
 
 Before merge, the overlap scan must flag nothing: no file in `src/systems`, `src/shared`, the static shell or their tests shares 8 or more significant lines with an (a)/(b) file at base cac546a8. The PR lists the ported, rewritten and mixed files.
 
-The standard is `packages/agents/standards/provenance.md` and the scan is `scripts/provenance-check.mjs`; both arrive through a separate PR. F17b records the same rule in 0090 and 0093.
+The standard and its scan have since been retired; the rule above stands. F17b records the same rule in 0090 and 0093.
 
 ## Consequences
 

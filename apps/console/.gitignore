@@ -8,8 +8,9 @@ next-env.d.ts
 # local data and secrets
 data/
 .memory/
-.env.local
 .env*.local
+# provider credentials written by a local sign-in
+auth.json
 
 # scratch material that never ships
 real-data-extraction/

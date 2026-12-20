@@ -1,12 +1,12 @@
 /** What the sub-agent manager is configured with, and what it needs from the server around it. */
 
-import type { ChildLedger } from "./subagent-ledger.js";
-import type { ChildSet } from "./children/child-state.js";
-import type { SummaryEnv } from "./children/child-summary.js";
-import type { FocusStore } from "./ports/focus-store.js";
+import type { ChildLedger } from "./store/child-ledger.js";
+import type { ChildSet } from "./child-state.js";
+import type { SummaryEnv } from "./child-summary.js";
+import type { FocusStore } from "../ports/focus-store.js";
 import type { AnyThreadSummary } from "@wolfpack/protocol";
 import type { ConfigureOptions, EngineConversation } from "@wolfpack/engine/turn";
-import type { ThreadRuntime, WolfEventDraft } from "./thread.js";
+import type { ThreadRuntime, WolfEventDraft } from "../thread.js";
 
 export interface SubagentOptions {
   /** The wolf's directory (where wolf.yaml lives): `<wolfHome>/agent/agents` is the wolf's roster layer. */

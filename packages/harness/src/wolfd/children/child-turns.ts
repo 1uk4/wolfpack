@@ -1,15 +1,15 @@
 /** Turns: a child's events and turn endings, settling, silent-turn retries and releases, usage. */
 import { resolve } from "node:path";
 import type { SubagentState, ThreadEvent } from "@wolfpack/protocol";
-import { mainState } from "../subagent-git.js";
-import { CAUSE_TEXT, IDLE_RESUME_TEXT, formatElapsed, stepOf, type SilenceCause } from "../subagent-text.js";
+import { mainState } from "./isolation/child-git.js";
+import { CAUSE_TEXT, IDLE_RESUME_TEXT, formatElapsed, stepOf, type SilenceCause } from "./child-text.js";
 import { subAgentHead } from "@wolfpack/engine/notices/injected-text.js";
-import type { ChildRecord } from "../subagent-store.js";
+import type { ChildRecord } from "./store/subagent-store.js";
 import { STALL_ERROR_PREFIX, type ThreadRuntime } from "../thread.js";
 import { type ChildCtx } from "./child-ctx.js";
 import { message } from "./child-spawn.js";
 import { start, stop } from "./child-start.js";
-import { mergeIfShipped, mergeRec } from "./child-merge.js";
+import { mergeIfShipped, mergeRec } from "./isolation/child-merge.js";
 import { flush, tell } from "./child-delivery.js";
 import { pump, releaseSlot } from "./child-slots.js";
 

@@ -2,7 +2,7 @@
 import { type ChildCtx } from "./child-ctx.js";
 import { attach, beginStarting, deliverBrief, endStarting, ensureInstall, submitWhenInstalled } from "./child-start.js";
 import { endTurn, releaseOwnerOf } from "./child-turns.js";
-import { mergeIfShipped } from "./child-merge.js";
+import { mergeIfShipped } from "./isolation/child-merge.js";
 import { flush } from "./child-delivery.js";
 import { hold, pump } from "./child-slots.js";
 

@@ -9,9 +9,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AnyThreadSummary, WolfEvent } from "@wolfpack/protocol";
-import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "./testing/scripted-model.js";
-import { SlotPool } from "./subagent-slots.js";
-import { startTestWolf, type TestWolf } from "./testing/test-wolf.js";
+import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "../../testing/scripted-model.js";
+import { SlotPool } from "../subagent-slots.js";
+import { startTestWolf, type TestWolf } from "../../testing/test-wolf.js";
 
 const wolves: TestWolf[] = [];
 const dirs: string[] = [];

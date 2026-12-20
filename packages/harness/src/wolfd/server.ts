@@ -35,7 +35,7 @@ import { FocusOps } from "./focus-ops.js";
 import { SettingsOps } from "./settings-ops.js";
 import { FeatureHandoff } from "./feature-handoff.js";
 import { ClassifierOps } from "./classifier-ops.js";
-import { wireChildren } from "./subagent-host.js";
+import { wireChildren } from "./children/child-host.js";
 import { buildContext } from "./context-wiring.js";
 import { createFocusStore } from "./adapters/focus-store.js";
 const { InvalidCursorError } = memory();

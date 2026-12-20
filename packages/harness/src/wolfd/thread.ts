@@ -53,7 +53,7 @@ import { ThreadCompaction } from "./thread-compaction.js";
 import { ThreadReplay } from "./thread-replay.js";
 import { HttpError } from "./http-error.js";
 import { memory } from "./adapters/memory.js";
-import { cardQuestionText } from "./subagent-text.js";
+import { cardQuestionText } from "./children/child-text.js";
 import type { ThreadChild } from "./thread-child.js";
 const { runInTurnContext } = memory();
 

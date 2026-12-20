@@ -9,7 +9,7 @@ import { HttpError } from "./http-error.js";
 import { workspace } from "./adapters/workspace.js";
 import { ThreadRuntime, type WolfEventDraft } from "./thread.js";
 import type { Children } from "./children/children.js";
-import { cwdMoveNote } from "./subagent-text.js";
+import { cwdMoveNote } from "./children/child-text.js";
 import { endOfFeatureText } from "./end-of-feature.js";
 import { AUTOSHIP_KEY, BRANCH_BASE_KEY, readDirective } from "./body-directives.js";
 import { prUrlOf } from "./thread-review-tool.js";

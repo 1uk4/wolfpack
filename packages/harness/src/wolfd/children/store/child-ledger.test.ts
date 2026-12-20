@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ChildLedger } from "./subagent-ledger.js";
+import { ChildLedger } from "./child-ledger.js";
 
 const entry = (id: number, text: string) => JSON.stringify({ id, at: "2026-01-01T00:00:00.000Z", from: "parent", to: "child", kind: "steer", text });
 const tornDen = () => {

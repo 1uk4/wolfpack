@@ -8,9 +8,9 @@ import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import type { Card } from "@wolfpack/protocol";
 import { confirmCard, pagedCard } from "@wolfpack/engine/turn/cards.js";
 import { Type, defineExtension, defineTool, type Tool, type ToolContext, type ToolResult } from "@wolfpack/engine/extension";
-import type { Children } from "./children/children.js";
-import type { ToolOutcome } from "./subagent-types.js";
-import { SPAWN_TOOLS } from "./subagent-plan.js";
+import type { Children } from "./children.js";
+import type { ToolOutcome } from "./child-types.js";
+import { SPAWN_TOOLS } from "./child-plan.js";
 
 /** Late-bound handle to the manager: the tools are installed in the engine before the server (and its manager) exists. */
 export class SubagentBridge {

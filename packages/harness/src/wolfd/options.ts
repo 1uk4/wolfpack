@@ -15,7 +15,7 @@ import { workspace } from "./adapters/workspace.js";
 import type { ThreadCostSource } from "./thread-cost.js";
 import type { ThreadHost } from "./thread-tools.js";
 import type { Children } from "./children/children.js";
-import type { SubagentOptions } from "./subagent-types.js";
+import type { SubagentOptions } from "./children/child-types.js";
 import type { ThreadReviewBridge } from "./thread-review-tool.js";
 
 export interface WolfServerOptions {

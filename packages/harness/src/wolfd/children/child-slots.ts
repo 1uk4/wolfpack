@@ -1,6 +1,6 @@
 /** Slots: the per-wolf and per-host caps, the FIFO queue of children waiting for one, and the pump that starts them. */
-import { positionOf } from "../subagent-records.js";
-import type { ChildRecord } from "../subagent-store.js";
+import { positionOf } from "./store/child-records.js";
+import type { ChildRecord } from "./store/subagent-store.js";
 import { type ChildCtx } from "./child-ctx.js";
 import { start } from "./child-start.js";
 

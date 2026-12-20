@@ -10,13 +10,13 @@
 import type { SubmitAck, AnyThreadSummary } from "@wolfpack/protocol";
 import type { WhenBusy } from "@wolfpack/engine/turn";
 import type { Workspace } from "@wolfpack/workspaces";
-import type { SubagentOptions, SubagentPort, ToolOutcome, SpawnParams } from "../subagent-types.js";
+import type { SubagentOptions, SubagentPort, ToolOutcome, SpawnParams } from "./child-types.js";
 import type { ThreadRuntime } from "../thread.js";
 import type { ChildCtx } from "./child-ctx.js";
 import { createCtx, persist } from "./child-make.js";
 import { children, closeChildrenOf, liveWorktrees } from "./child-views.js";
-import { abandonInfo, mergeByName, watchShips } from "./child-merge.js";
-import { ensureFeatureThreadWorkspace, undoFeatureThreadWorkspace } from "./child-isolation.js";
+import { abandonInfo, mergeByName, watchShips } from "./isolation/child-merge.js";
+import { ensureFeatureThreadWorkspace, undoFeatureThreadWorkspace } from "./isolation/child-isolation.js";
 import { discard, list, message, spawn, stopByName } from "./child-spawn.js";
 import { abortFromOwner, send, submitFromOwner } from "./child-start.js";
 import { releaseParent } from "./child-turns.js";

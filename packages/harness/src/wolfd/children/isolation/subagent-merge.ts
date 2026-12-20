@@ -1,11 +1,11 @@
 /**
  * Merge on ship (ticket 8): detecting the ship, and the words the parent is told. The git work is the workspaces
- * package's (mergeChild, abandonChild); the orchestration is SubagentManager's.
+ * package's (mergeChild, abandonChild); the orchestration is the children supervisor's (children/children.ts).
  */
 import type { ThreadEvent } from "@wolfpack/protocol";
 import type { Workspace } from "@wolfpack/workspaces";
-import type { ChildRecord } from "./subagent-store.js";
-import { FEATURE_COMPLETE_AFTER_SHIPPED } from "./end-of-feature.js";
+import type { ChildRecord } from "../store/subagent-store.js";
+import { FEATURE_COMPLETE_AFTER_SHIPPED } from "../../end-of-feature.js";
 
 /**
  * Watches one thread's events for a successful task_done and returns the shipped work id. The memory extension's

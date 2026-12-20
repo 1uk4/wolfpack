@@ -1,7 +1,7 @@
 /** ChildSet: the child records of one wolf, owned by the thread registry, persisted through the child store (one write for state and outbox). */
-import type { ChildStore } from "../child-store.js";
-import { byName, positionOf } from "../subagent-records.js";
-import type { ChildRecord } from "../subagent-store.js";
+import type { ChildStore } from "./store/child-store.js";
+import { byName, positionOf } from "./store/child-records.js";
+import type { ChildRecord } from "./store/subagent-store.js";
 
 export class ChildSet {
   /** The records (the manager reassigns it when it removes one). */

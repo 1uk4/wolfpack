@@ -1,8 +1,8 @@
 /** What a spawn decides before it runs: the tool set a child gets and the name of a feature workspace. */
 import { parseCommaList, type AgentDefinition } from "@wolfpack/agents";
-import type { ThreadRuntime } from "./thread.js";
-import type { SavedThread } from "./threads.js";
-import { slugify } from "./subagent-text.js";
+import type { ThreadRuntime } from "../thread.js";
+import type { SavedThread } from "../threads.js";
+import { slugify } from "./child-text.js";
 
 /** The tools every spawn tool set shares; a child never gets them. */
 export const SPAWN_TOOLS = ["subagent", "subagent_message", "subagents_list", "subagent_stop", "subagent_merge", "thread_open", "threads_list", "thread_review", "thread_message", "report_home"] as const;

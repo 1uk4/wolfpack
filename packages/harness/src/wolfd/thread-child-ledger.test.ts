@@ -3,7 +3,7 @@ import { createFocusStore } from "./adapters/focus-store.js";
 import { describe, expect, it } from "vitest";
 import { ScriptedEngine } from "./testing/scripted-engine.js";
 import { ThreadRuntime } from "./thread.js";
-import { ChildLedger } from "./subagent-ledger.js";
+import { ChildLedger } from "./children/store/child-ledger.js";
 import { ThreadChild } from "./thread-child.js";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";

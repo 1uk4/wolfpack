@@ -9,12 +9,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AnyThreadSummary, WolfEvent } from "@wolfpack/protocol";
-import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "./testing/scripted-model.js";
-import { SlotPool } from "./subagent-slots.js";
-import type { ChildCtx } from "./children/child-ctx.js";
-import { cancelIfStopped } from "./children/child-start.js";
-import { finishStopped } from "./children/child-turns.js";
-import { startTestWolf, type TestWolf } from "./testing/test-wolf.js";
+import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "../../testing/scripted-model.js";
+import { SlotPool } from "../subagent-slots.js";
+import type { ChildCtx } from "../child-ctx.js";
+import { cancelIfStopped } from "../child-start.js";
+import { finishStopped } from "../child-turns.js";
+import { startTestWolf, type TestWolf } from "../../testing/test-wolf.js";
 
 const wolves: TestWolf[] = [];
 const dirs: string[] = [];

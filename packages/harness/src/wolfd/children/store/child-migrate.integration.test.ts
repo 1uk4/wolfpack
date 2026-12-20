@@ -8,10 +8,10 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fileChildStore } from "./child-store-file.js";
 import { childThreadStore, childThreadsFile } from "./child-threads-store.js";
-import { migrateSubagents } from "./subagent-migrate.js";
+import { migrateSubagents } from "./child-migrate.js";
 import type { ChildRecord } from "./subagent-store.js";
-import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "./testing/scripted-model.js";
-import { startTestWolf, type TestWolf } from "./testing/test-wolf.js";
+import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "../../testing/scripted-model.js";
+import { startTestWolf, type TestWolf } from "../../testing/test-wolf.js";
 
 let tw: TestWolf | undefined;
 const dirs: string[] = [];

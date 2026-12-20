@@ -1,17 +1,17 @@
 /**
  * Wires the Children supervisor into the thread registry: attaching and detaching child threads, change sets and wolf events.
  */
-import { memory } from "./adapters/memory.js";
-import { FocusClassifier } from "./classifier.js";
-import { workspace } from "./adapters/workspace.js";
-import { ThreadRuntime, type WolfEventDraft } from "./thread.js";
-import { createChildren, type Children } from "./children/children.js";
-import { loadThreads } from "./threads.js";
-import type { WolfServerOptions } from "./options.js";
-import type { ThreadRegistry } from "./thread-registry.js";
-import type { WorkspaceWiring } from "./workspace-wiring.js";
-import type { FocusStore } from "./ports/focus-store.js";
-import type { FeatureHandoff } from "./feature-handoff.js";
+import { memory } from "../adapters/memory.js";
+import { FocusClassifier } from "../classifier.js";
+import { workspace } from "../adapters/workspace.js";
+import { ThreadRuntime, type WolfEventDraft } from "../thread.js";
+import { createChildren, type Children } from "./children.js";
+import { loadThreads } from "../threads.js";
+import type { WolfServerOptions } from "../options.js";
+import type { ThreadRegistry } from "../thread-registry.js";
+import type { WorkspaceWiring } from "../workspace-wiring.js";
+import type { FocusStore } from "../ports/focus-store.js";
+import type { FeatureHandoff } from "../feature-handoff.js";
 
 export interface SubagentHostDeps {
   name: string;

@@ -14,7 +14,7 @@ import { createViewedRoots } from "./viewed-roots.js";
 import { clearChangeHook, setChangeHook, type ChangeHook } from "@wolfpack/engine/tools/change-hook.js";
 import type { Children } from "./children/children.js";
 import { loadThreads } from "./threads.js";
-import type { ChildRecord } from "./subagent-store.js";
+import type { ChildRecord } from "./children/store/subagent-store.js";
 import type { WolfServerOptions } from "./options.js";
 
 export interface WorkspaceWiringDeps {

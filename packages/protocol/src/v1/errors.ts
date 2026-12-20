@@ -67,20 +67,6 @@ export function v1ErrorStatus(code: V1ErrorCode): number {
   return V1_ERROR_STATUS[code];
 }
 
-/**
- * Compat table, old (today's hub) to new. All changes land at the F18 cutover, with no alias window.
- * `kind: "renamed"` = same condition, new code; `"restatused"` = same code, new status; `"recoded"` = code and status change;
- * `"dropped"` = the old code goes away; `"removed"` = a wire feature goes away.
- */
-export const V1_COMPAT = [
-  { old: "unauthorized", oldStatus: 401, kind: "renamed", now: "unauthenticated", note: "Renamed at cutover." },
-  { old: "not_ready", oldStatus: 409, kind: "restatused", now: "not_ready", note: "Status 409 becomes 422 at cutover." },
-  { old: "conflict (If-Match mismatch, details.etag)", oldStatus: 409, kind: "recoded", now: "precondition_failed", note: "A stale If-Match is 412 at cutover. No alias window (owner decision). A claim conflict stays 409 conflict." },
-  { old: "stale_revision", oldStatus: null, kind: "dropped", now: null, note: "Dropped: a stale If-Match is 412. Revisit only if outbox replay (13) shows it needs its own code." },
-  { old: "X-API-Key header", oldStatus: null, kind: "removed", now: null, note: "Only Authorization: Bearer; /v1/workapi is gone (F7-11)." },
-  { old: "holder_busy", oldStatus: null, kind: "dropped", now: "assignee_busy", note: "Never existed in code; assignee_busy is new." },
-] as const;
-
 /** CLI exit codes (07 §2). */
 export const CLI_EXIT = {
   ok: 0,

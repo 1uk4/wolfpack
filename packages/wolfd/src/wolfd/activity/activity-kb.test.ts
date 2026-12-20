@@ -9,3 +9,12 @@ describe("kbTargetsOfTool for the kb tools", () => {
     expect(kbTargetsOfTool("kb_search", { query: "deploy" })).toEqual([]);
   });
 });
+
+describe("kbTargetsOfTool kb_*", () => {
+  it("trims the id like the tool and drops over-long or unsafe ids", () => {
+    expect(kbTargetsOfTool("kb_read", { id: " kb-alpha-a1 " })).toEqual([{ kind: "kb-entry", id: "kb-alpha-a1", domain: "alpha" }]);
+    expect(kbTargetsOfTool("kb_read", { id: "kb-alpha-" + "x".repeat(100) })).toEqual([]);
+    expect(kbTargetsOfTool("kb_read", { id: "kb-alpha-../x" })).toEqual([]);
+    expect(kbTargetsOfTool("kb_search", { query: "q" })).toEqual([]);
+  });
+});

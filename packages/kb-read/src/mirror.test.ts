@@ -2,8 +2,7 @@ import { mkdtempSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { KbMirror, formatKbSearchLines, parseKbSearchHits } from "@wolfpack/kb-read";
-import { kbTargetsOfTool } from "./wolfd/activity/activity-kb.js";
+import { KbMirror, formatKbSearchLines, parseKbSearchHits } from "./mirror.js";
 
 function fixture(): string {
   const root = mkdtempSync(join(tmpdir(), "kbm-"));
@@ -82,15 +81,6 @@ describe("KbMirror", () => {
     const future = new Date(Date.now() + 10_000);
     utimesSync(f, future, future);
     expect((await c.map("alpha")).split("\n")[0]).toBe("sec-alpha-new | New | s | 0 entries");
-  });
-});
-
-describe("kbTargetsOfTool kb_*", () => {
-  it("trims the id like the tool and drops over-long or unsafe ids", () => {
-    expect(kbTargetsOfTool("kb_read", { id: " kb-alpha-a1 " })).toEqual([{ kind: "kb-entry", id: "kb-alpha-a1", domain: "alpha" }]);
-    expect(kbTargetsOfTool("kb_read", { id: "kb-alpha-" + "x".repeat(100) })).toEqual([]);
-    expect(kbTargetsOfTool("kb_read", { id: "kb-alpha-../x" })).toEqual([]);
-    expect(kbTargetsOfTool("kb_search", { query: "q" })).toEqual([]);
   });
 });
 

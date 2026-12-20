@@ -13,8 +13,7 @@ const fakeStateless = () => {
   const provider = createProvider({ id: "claude-stateless", auth: { check: async () => "t" } as any, models: [], api: { stream: () => { throw new Error("unused"); }, streamSimple: () => { throw new Error("unused"); } } } as any);
   return { provider, forget: vi.fn(async () => {}), dispose: vi.fn() };
 };
-const tier = (p: string) => ({ model: "claude-sonnet-5-5", provider: p === "claude-bridge" ? "claude-agent-sdk" : p, piModel: `${p}/claude-sonnet-5-5`, piProvider: p });
-const mixed = { transport: "subscription", tiers: { main: tier("claude-bridge"), smart: tier("claude-stateless"), fast: tier("claude-stateless") } } as never;
+const tier = (p: string) => ({ model: "claude-sonnet-5-5", provider: p, piModel: `${p}/claude-sonnet-5-5`, piProvider: p });
 
 describe("claude-stateless factory", () => {
   it("builds the provider with state-dir paths (not in the den), debug on; NO_TOOL_SEARCH wins over ctx.env", () => {
@@ -85,16 +84,6 @@ describe("claude-stateless factory", () => {
     expect(win).toEqual({ "claude-opus-5-5": 1_000_000, "claude-sonnet-5-5": 1_000_000, "claude-haiku-5-5": 1_000_000, "claude-opus-4-6": 200_000, "claude-sonnet-4-6": 200_000, "claude-haiku-4-5": 200_000 });
     expect(built.find((m) => m.id === "claude-haiku-5-5")!.name).toBe("n 1M");
     expect(built.map((m) => m.id).slice(0, 2)).toEqual(["claude-opus-5-5", "claude-opus-4-6"]); // opus first, newest first
-  });
-
-  it("a legacy claude-bridge table is served by claude-stateless only", () => {
-    expect(providersInUse(mixed)).toEqual(["claude-stateless"]);
-    const home = mkdtempSync(join(tmpdir(), "stateless-home-"));
-    const fake = fakeStateless();
-    const m = buildWolfModels(mixed, { cwd: "/w", env: { WOLF_DEN: join(home, "den") }, seams: { "claude-stateless": { createProvider: () => fake, models: [] } } });
-    expect(m.models!.getProvider("claude-bridge")).toBeUndefined();
-    expect(m.models!.getProvider("claude-stateless")).toBe(fake.provider);
-    rmSync(home, { recursive: true, force: true });
   });
 });
 

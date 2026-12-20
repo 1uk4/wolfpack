@@ -94,11 +94,7 @@ export async function abandonGate(bridge: SubagentBridge, tool: string, ctx: Too
     const f = c.fields[0];
     return c.fields.length === 1 && f.kind === "single" && f.label.startsWith(`Merge conflict merging ${info.branch} into `) && f.options.some((o) => o.value === "abandon" && o.label === "Abandon branch");
   };
-  // Raised with `ask` now; older transcripts hold it under the retired `brief` or `ask_user_question` (legacy names).
-  const conflict =
-    (await ctx.conversation.latestCard("ask", isConflictCard)) ??
-    (await ctx.conversation.latestCard("brief", isConflictCard)) ??
-    (await ctx.conversation.latestCard("ask_user_question", isConflictCard));
+  const conflict = await ctx.conversation.latestCard("ask", isConflictCard);
   if (conflict?.status === "answered") {
     const f = conflict.card.fields[0];
     if ((conflict.answers?.[f.id] as { value?: unknown } | undefined)?.value === "abandon") return undefined;

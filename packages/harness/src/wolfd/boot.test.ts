@@ -201,20 +201,6 @@ describe("startWolf", () => {
     await watch.stop();
   });
 
-  it("boots a subscription-transport table (legacy claude-bridge piModel) onto claude-stateless (no model call)", async () => {
-    const tier = { model: "claude-haiku-5-5", modelSource: "default", provider: "claude-agent-sdk", piModel: "claude-bridge/claude-haiku-5-5" };
-    writeFileSync(
-      join(root, "models.json"),
-      JSON.stringify({ location: "local", transport: "subscription", transportSource: "default", tiers: { main: tier, smart: tier, fast: tier }, steps: {}, warnings: [] }),
-    );
-    const w = await start();
-    const detail: any = await (await fetch(`${w.url}/v1/threads/${encodeURIComponent("bootwolf/home")}`)).json();
-    expect(detail.id).toBe("bootwolf/home");
-    const watch = await w.conversation.watch();
-    expect(watch.snapshot.agent.model).toMatchObject({ provider: "claude-stateless", modelId: "claude-haiku-5-5" });
-    await watch.stop();
-  });
-
   it("a stored claude-bridge root is reconciled to claude-stateless at boot and takes its turn there", async () => {
     const tier = { model: "claude-haiku-5-5", modelSource: "default", provider: "claude-agent-sdk", piModel: "claude-stateless/claude-haiku-5-5" };
     writeFileSync(

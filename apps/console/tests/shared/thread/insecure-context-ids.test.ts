@@ -15,6 +15,8 @@ test("message ids do not need crypto.randomUUID (insecure http context)", () => 
 		const m = newUserMessage("ping");
 		assert.equal(typeof m.id, "string");
 		assert.notEqual(newMessageId(), newMessageId());
+		assert.equal("attachments" in newUserMessage("x", []), false);
+		assert.equal(newUserMessage("x", [{ id: "a1" }]).attachments?.length, 1);
 	} finally {
 		Object.defineProperty(c, "randomUUID", { value: saved, configurable: true, writable: true });
 	}

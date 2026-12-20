@@ -5,12 +5,6 @@
 	"src/core/graph/live/feed.ts": {
 		"raw-colour": 2
 	},
-	"src/shared/settings/settings.ts": {
-		"raw-colour": 3
-	},
-	"src/shared/thread/question-core.ts": {
-		"raw-colour": 1
-	},
 	"src/shared/thread/thread-color.ts": {
 		"raw-colour": 1
 	},

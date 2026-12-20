@@ -36,7 +36,7 @@ describe("den extensions", () => {
     const factory = mod.default ?? mod;
     expect(factory().name).toBe("p");
     expect(typeof factory().lifecycle.start).toBe("function");
-  });
+  }, 60_000); // esbuild bundles @wolfpack/engine: seconds on a loaded machine, so the 5 s default flakes
 
   it("ships a prebuilt index.js unchanged", async () => {
     put("j", "index.js", "module.exports = { marker: 1 };");

@@ -93,7 +93,9 @@ export class WolfServer {
     http.headersTimeout = 30_000;
     http.requestTimeout = 120_000;
     // life is built after the router: health() and closing() read it lazily, at request time.
-    const life = new Lifecycle({ focusStore, settings, name, opts, threads, homeId, http, tap, registry, focus, grad, mem, ws, subagents: () => this.subagents });
+    const life = new Lifecycle({ focusStore, settings, name, opts, threads, homeId, http, tap, registry, focus, grad, mem, ws, subagents: () => this.subagents, recoverChildren: async () => void (await this.subagents?.recover()) });
+    // Construction order: registry (owns ChildSet, ChildLedger) -> manager (createSubagentManager, so makeThread's watchShips thunk sees it) ->
+    // home thread -> life. Boot then attaches the parents, and only then calls recoverChildren.
     this.threads = threads;
     this.registry = registry;
     this.grad = grad;

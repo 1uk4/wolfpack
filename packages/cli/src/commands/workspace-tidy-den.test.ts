@@ -22,6 +22,15 @@ describe("readRunning", () => {
     fs.writeFileSync(path.join(den, "wolfd", "child-threads.json"), JSON.stringify({ threads: [{ id: "c", child: { workspace: { path: "/x/sub" } } }, { id: "d", child: {} }] }));
     expect(readRunning(den)).toEqual(["/x/sub"]);
   });
+  it("also protects sub-agent worktrees listed only in an old-shape subagents.json, and unions both files", () => {
+    mk([]);
+    fs.writeFileSync(path.join(den, "wolfd", "subagents.json"), JSON.stringify({ children: [{ id: "c", workspace: { path: "/x/old" } }] }));
+    expect(readRunning(den)).toEqual(["/x/old"]);
+    fs.writeFileSync(path.join(den, "wolfd", "child-threads.json"), JSON.stringify({ threads: [{ id: "d", child: { workspace: { path: "/x/new" } } }] }));
+    expect(readRunning(den)?.sort()).toEqual(["/x/new", "/x/old"]);
+    fs.writeFileSync(path.join(den, "wolfd", "subagents.json"), "{not json");
+    expect(readRunning(den)).toBeNull();
+  });
   it("is empty when the den has no thread file and null when the den is missing or unreadable", () => {
     expect(readRunning(mk())).toEqual([]);
     expect(readRunning(path.join(den, "nope"))).toBeNull();

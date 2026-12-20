@@ -192,6 +192,15 @@ describe("ingestUsage reads the wolf's own session.sqlite", () => {
     expect(readLedger(ledgerDir).map((r) => r.use).sort()).toEqual(["main", "subagent:unknown"]);
   });
 
+  it("attributes a child named only in an old-shape subagents.json (a den not yet migrated, or an older wolfd after a rollback)", async () => {
+    const den = makeDen(tmp, false);
+    fs.mkdirSync(path.join(den, "wolfd"));
+    fs.writeFileSync(path.join(den, "wolfd", "subagents.json"), JSON.stringify({ children: [{ id: "howler/sub-x", conversationId: "5", agent: "scout" }] }));
+    const ledgerDir = path.join(tmp, "ledger");
+    await ingestUsage(optsFor(den, ledgerDir));
+    expect(readLedger(ledgerDir).map((r) => r.use).sort()).toEqual(["main", "subagent:scout"]);
+  });
+
   it("skips a corrupt record and still ingests the entries around it", async () => {
     const den = makeDen(tmp);
     addEntry(den, 12, '{"usage": not json');

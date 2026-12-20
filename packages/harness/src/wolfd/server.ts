@@ -22,7 +22,7 @@ import { ActivityTap } from "./activity-tap.js";
 import { workspace } from "./adapters/workspace.js";
 import { ThreadRuntime, type WolfEventDraft } from "./thread.js";
 import type { BranchIndex, ChangeTracker } from "./ports/workspace.js";
-import { SubagentManager } from "./subagents.js";
+import type { Children } from "./children/children.js";
 import { loadHomeSettings } from "./threads.js";
 import type { WolfServerOptions } from "./options.js";
 import { ThreadRegistry } from "./thread-registry.js";
@@ -35,7 +35,7 @@ import { FocusOps } from "./focus-ops.js";
 import { SettingsOps } from "./settings-ops.js";
 import { FeatureHandoff } from "./feature-handoff.js";
 import { ClassifierOps } from "./classifier-ops.js";
-import { createSubagentManager } from "./subagent-host.js";
+import { wireChildren } from "./subagent-host.js";
 import { buildContext } from "./context-wiring.js";
 import { createFocusStore } from "./adapters/focus-store.js";
 const { InvalidCursorError } = memory();
@@ -52,7 +52,7 @@ export class WolfServer {
   private readonly grad: GraduationHost;
   private readonly life: Lifecycle;
   private readonly ws: WorkspaceWiring;
-  private readonly subagents: SubagentManager | undefined;
+  private readonly subagents: Children | undefined;
 
   constructor(opts: WolfServerOptions) {
     // Order matters. registry, grad and handoff reach cls, life and this.subagents only through arrow thunks,
@@ -75,7 +75,7 @@ export class WolfServer {
     const grad = new GraduationHost({ name, opts, focusStore, threads, emit, subagents: () => this.subagents, closeChildrenOf: (id) => registry.closeChildrenOf(id), classifier: () => cls.classifier, dropChangeSets: (ids) => ws.dropChangeSets(ids) });
     const handoff = new FeatureHandoff({ name, opts, threads, homeId, emit, focusStore, subagents: () => this.subagents, registry, grad, focus, settings, ws });
     const cls: ClassifierOps = new ClassifierOps({ opts, threads, focus, handoff, focusStore });
-    this.subagents = createSubagentManager({ name, opts, settleMs, focusStore, threads, emit, registry, classifier: () => cls.classifier, ws, handoff });
+    this.subagents = wireChildren({ name, opts, settleMs, focusStore, threads, emit, registry, classifier: () => cls.classifier, ws, handoff });
     handoff.installBridges();
     registry.makeThread({ id: homeId, wolf: name, kind: "home", title: "Home", ...(opts.den ? { settings: loadHomeSettings(opts.den) } : {}) }, opts.conversation);
     const checkWolf = (n: string): void => {
@@ -94,7 +94,7 @@ export class WolfServer {
     http.requestTimeout = 120_000;
     // life is built after the router: health() and closing() read it lazily, at request time.
     const life = new Lifecycle({ focusStore, settings, name, opts, threads, homeId, http, tap, registry, focus, grad, mem, ws, subagents: () => this.subagents, recoverChildren: async () => void (await this.subagents?.recover()) });
-    // Construction order: registry (owns ChildSet, ChildLedger) -> manager (createSubagentManager, so makeThread's watchShips thunk sees it) ->
+    // Construction order: registry (owns ChildSet, ChildLedger) -> manager (createChildren, so makeThread's watchShips thunk sees it) ->
     // home thread -> life. Boot then attaches the parents, and only then calls recoverChildren.
     this.threads = threads;
     this.registry = registry;

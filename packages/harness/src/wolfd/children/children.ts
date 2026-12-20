@@ -1,0 +1,96 @@
+/**
+ * Children: the thin supervisor over one ChildCtx. A sub-agent is a task-owned pi-durable conversation owned by the thread
+ * that spawned it, served as a thread of kind `subagent` (see the modules around this one: child-slots, -delivery,
+ * -isolation, -spawn, -start, -turns, -merge, -recover, -views). The supervisor holds no state of its own: everything is
+ * on `ctx`, which is also the one seam the integration tests use to reach the port, options, slot pool and entry points.
+ *
+ * Construction order matters (see server.ts and lifecycle.ts): the registry owns the ChildSet and the one ChildLedger
+ * and is built first; createChildren then reads them from the port; makeThread's watchShips thunk sees the result.
+ */
+import type { SubmitAck, AnyThreadSummary } from "@wolfpack/protocol";
+import type { WhenBusy } from "@wolfpack/engine/turn";
+import type { Workspace } from "@wolfpack/workspaces";
+import type { SubagentOptions, SubagentPort, ToolOutcome, SpawnParams } from "../subagent-types.js";
+import type { ThreadRuntime } from "../thread.js";
+import type { ChildCtx } from "./child-ctx.js";
+import { createCtx, persist } from "./child-make.js";
+import { children, closeChildrenOf, liveWorktrees } from "./child-views.js";
+import { abandonInfo, mergeByName, watchShips } from "./child-merge.js";
+import { ensureFeatureThreadWorkspace, undoFeatureThreadWorkspace } from "./child-isolation.js";
+import { discard, list, message, spawn, stopByName } from "./child-spawn.js";
+import { abortFromOwner, send, submitFromOwner } from "./child-start.js";
+import { releaseParent } from "./child-turns.js";
+import { recover } from "./child-recover.js";
+
+export interface Children {
+  /** The shared context: the test seam (port, opts, pool, persist, send, discard, ...). */
+  readonly ctx: ChildCtx;
+  caps(): { perWolf: number; perHost: number };
+  close(): void;
+  children(parentThreadId: string): AnyThreadSummary[];
+  liveWorktrees(parentThreadId: string): { threadId: string; name: string; branch: string; path: string }[];
+  closeChildrenOf(parentThreadId: string, seen?: Set<string>): string[];
+  list(callerConversationId: string): ToolOutcome;
+  spawn(callerConversationId: string, params: SpawnParams, extra?: { resolves?: string }): Promise<ToolOutcome>;
+  message(callerConversationId: string, name: string, message_: string): Promise<ToolOutcome>;
+  stopByName(callerConversationId: string, name: string, abandon?: boolean, confirmed?: boolean): Promise<ToolOutcome>;
+  submitFromOwner(threadId: string, text: string, whenBusy: WhenBusy, refs: Parameters<ThreadRuntime["submit"]>[2]): Promise<SubmitAck>;
+  abortFromOwner(threadId: string): Promise<void>;
+  /** Re-attach every persisted child (call after the feature threads, before the engine resumes). */
+  recover(): Promise<void>;
+  watchShips(thread: ThreadRuntime): void;
+  releaseParent(parentThreadId: string): Promise<void>;
+  abandonInfo(callerConversationId: string, name: string): Promise<{ branch: string; unmerged: number | undefined; dirty: number | undefined; refusal?: string } | undefined>;
+  mergeByName(callerConversationId: string, name: string, action: string, confirmed?: boolean): Promise<ToolOutcome>;
+  ensureFeatureThreadWorkspace(threadId: string, baseRef?: string): Promise<{ ws: Workspace; created: boolean } | undefined>;
+  undoFeatureThreadWorkspace(threadId: string, ws: Workspace): Promise<void>;
+}
+
+export type { SubagentOptions, SubagentPort, ToolOutcome, SpawnParams };
+
+export function createChildren(port: SubagentPort, opts: SubagentOptions): Children {
+  // The ctx calls persist, send and discard through itself, so what replaces them on the ctx (the tests do) sees every call.
+  const ctx: ChildCtx = createCtx(port, opts, {
+    persist: () => persist(ctx),
+    send: (...a) => send(ctx, ...a),
+    discard: (rec) => discard(ctx, rec),
+  });
+  return {
+    ctx,
+    caps: () => ({ perWolf: ctx.maxRunning, perHost: ctx.pool.hostMax }),
+    close() {
+      ctx.closed = true;
+      ctx.installs.abortAll();
+      if (ctx.pollTimer) clearInterval(ctx.pollTimer);
+      ctx.pollTimer = undefined;
+      // A clean shutdown gives its slots back; recover() takes them again for the children that go on.
+      for (const id of ctx.held) ctx.pool.release(id);
+      ctx.held.clear();
+      ctx.pool.close();
+      for (const off of ctx.unobserve.values()) off();
+      for (const off of ctx.parentWatch.values()) off();
+      for (const off of ctx.shipWatch.values()) off();
+      ctx.shipWatch.clear();
+      ctx.retries.clear();
+      ctx.unobserve.clear();
+      ctx.parentWatch.clear();
+    },
+    children: (parent) => children(ctx, parent),
+    liveWorktrees: (parent) => liveWorktrees(ctx, parent),
+    closeChildrenOf: (parent, seen = new Set()) =>
+      closeChildrenOf({ set: ctx.set, env: ctx.env, thread: (id) => ctx.port.thread(id), announce: (r) => ctx.announce(r) }, parent, seen),
+    list: (caller) => list(ctx, caller),
+    spawn: (caller, params, extra = {}) => spawn(ctx, caller, params, extra),
+    message: (caller, name, text) => message(ctx, caller, name, text),
+    stopByName: (caller, name, abandon = false, confirmed = false) => stopByName(ctx, caller, name, abandon, confirmed),
+    submitFromOwner: (id, text, whenBusy, refs) => submitFromOwner(ctx, id, text, whenBusy, refs),
+    abortFromOwner: (id) => abortFromOwner(ctx, id),
+    recover: () => recover(ctx),
+    watchShips: (thread) => watchShips(ctx, thread),
+    releaseParent: (id) => releaseParent(ctx, id),
+    abandonInfo: (caller, name) => abandonInfo(ctx, caller, name),
+    mergeByName: (caller, name, action, confirmed = false) => mergeByName(ctx, caller, name, action, confirmed),
+    ensureFeatureThreadWorkspace: (id, baseRef) => ensureFeatureThreadWorkspace(ctx, id, baseRef),
+    undoFeatureThreadWorkspace: (id, ws) => undoFeatureThreadWorkspace(ctx, id, ws),
+  };
+}

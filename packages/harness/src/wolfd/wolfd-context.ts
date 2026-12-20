@@ -18,7 +18,7 @@ import type { FocusStore } from "./ports/focus-store.js";
 import type { MemoryPort } from "./ports/memory.js";
 import type { UsagePort } from "./ports/usage.js";
 import type { GitInfo, WorkspacePort } from "./ports/workspace.js";
-import type { SubagentManager } from "./subagents.js";
+import type { Children } from "./children/children.js";
 import type { ThreadCostSource } from "./thread-cost.js";
 import type { PromptBlock, ToolInfo } from "@wolfpack/prompts";
 import type { ThreadRuntime, WolfEventDraft } from "./thread.js";
@@ -58,7 +58,7 @@ export interface WolfdRouteOptions {
 export interface ThreadOps {
   all(): ThreadRuntime[];
   home(): ThreadRuntime;
-  subagents(): SubagentManager | undefined;
+  subagents(): Children | undefined;
   gitInfo(): GitInfo;
   withWorkspace<S extends AnyThreadSummary>(summary: S): Promise<S>;
   workspaceOf(t: ThreadRuntime): Promise<ThreadWorkspace | undefined>;

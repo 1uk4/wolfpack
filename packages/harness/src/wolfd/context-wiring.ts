@@ -11,7 +11,7 @@ import { workspace } from "./adapters/workspace.js";
 import type { GitInfo } from "./ports/workspace.js";
 import { parallelFolderNotice } from "./parallel-folder.js";
 import { ThreadRuntime } from "./thread.js";
-import { SubagentManager } from "./subagents.js";
+import type { Children } from "./children/children.js";
 import { usage } from "./adapters/usage.js";
 import { kb } from "./adapters/kb.js";
 import type { FocusStore } from "./ports/focus-store.js";
@@ -32,7 +32,7 @@ export interface ContextModules {
   host: string;
   opts: WolfServerOptions;
   threads: Map<string, ThreadRuntime>;
-  subagents: SubagentManager | undefined;
+  subagents: Children | undefined;
   gitInfo: GitInfo;
   events: WolfEvents;
   registry: ThreadRegistry;

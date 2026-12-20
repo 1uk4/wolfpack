@@ -1,11 +1,11 @@
 /**
- * Wires the SubagentManager into the thread registry: attaching and detaching child threads, change sets and wolf events.
+ * Wires the Children supervisor into the thread registry: attaching and detaching child threads, change sets and wolf events.
  */
 import { memory } from "./adapters/memory.js";
 import { FocusClassifier } from "./classifier.js";
 import { workspace } from "./adapters/workspace.js";
 import { ThreadRuntime, type WolfEventDraft } from "./thread.js";
-import { SubagentManager } from "./subagents.js";
+import { createChildren, type Children } from "./children/children.js";
 import { loadThreads } from "./threads.js";
 import type { WolfServerOptions } from "./options.js";
 import type { ThreadRegistry } from "./thread-registry.js";
@@ -27,11 +27,11 @@ export interface SubagentHostDeps {
 }
 
 /** The sub-agent manager with wolfd's seams: sub-agents are threads in the registry, with their own change sets. Undefined without subagents options and a den. */
-export function createSubagentManager(deps: SubagentHostDeps): SubagentManager | undefined {
+export function wireChildren(deps: SubagentHostDeps): Children | undefined {
   const opts = deps.opts;
   if (opts.subagents && opts.den) {
     const { bridge, ...sub } = opts.subagents;
-    const manager = new SubagentManager(
+    const manager = createChildren(
       {
         name: deps.name,
         den: opts.den,

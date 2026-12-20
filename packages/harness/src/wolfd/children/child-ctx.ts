@@ -1,5 +1,5 @@
 /**
- * ChildCtx: the one context object the child modules share (the state SubagentManager used to hold as private fields).
+ * ChildCtx: the one context object the child modules share (the state the old SubagentManager held as private fields).
  * Each map, set and counter has exactly one owner module: the owner creates, sets and clears its entries; other modules
  * only read it, or call the owner's functions. `records`, `port`, `opts`, `log` and `closed` are the shared base.
  */

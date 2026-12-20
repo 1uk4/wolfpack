@@ -8,7 +8,8 @@ import { hub as hubPort } from "./adapters/hub.js";
 import { HttpError } from "./http-error.js";
 import { workspace } from "./adapters/workspace.js";
 import { ThreadRuntime, type WolfEventDraft } from "./thread.js";
-import { SubagentManager, cwdMoveNote } from "./subagents.js";
+import type { Children } from "./children/children.js";
+import { cwdMoveNote } from "./subagent-text.js";
 import { endOfFeatureText } from "./end-of-feature.js";
 import { AUTOSHIP_KEY, BRANCH_BASE_KEY, readDirective } from "./body-directives.js";
 import { prUrlOf } from "./thread-review-tool.js";
@@ -32,7 +33,7 @@ export interface FeatureHandoffDeps {
   threads: Map<string, ThreadRuntime>;
   homeId: string;
   emit(draft: WolfEventDraft): void;
-  subagents(): SubagentManager | undefined;
+  subagents(): Children | undefined;
   registry: ThreadRegistry;
   grad: GraduationHost;
   focus: FocusOps;

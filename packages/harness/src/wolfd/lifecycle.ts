@@ -12,7 +12,7 @@ import { prepareSocketPath } from "./socket.js";
 import { ActivityTap } from "./activity-tap.js";
 import { workspace } from "./adapters/workspace.js";
 import { ThreadRuntime } from "./thread.js";
-import { SubagentManager } from "./subagents.js";
+import type { Children } from "./children/children.js";
 import { loadThreads, settingsOfSaved } from "./threads.js";
 import { type LagMonitor } from "@wolfpack/client/node";
 import type { WolfServerOptions } from "./options.js";
@@ -40,7 +40,7 @@ export interface LifecycleDeps {
   mem: MemoryHost;
   ws: WorkspaceWiring;
   homeId: string;
-  subagents(): SubagentManager | undefined;
+  subagents(): Children | undefined;
   /** Re-attach the persisted children. Called once, after every parent thread attached (see start()). */
   recoverChildren(): Promise<void>;
 }

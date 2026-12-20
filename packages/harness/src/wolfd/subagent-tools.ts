@@ -8,15 +8,16 @@ import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import type { Card } from "@wolfpack/protocol";
 import { confirmCard, pagedCard } from "@wolfpack/engine/turn/cards.js";
 import { Type, defineExtension, defineTool, type Tool, type ToolContext, type ToolResult } from "@wolfpack/engine/extension";
-import type { SubagentManager, ToolOutcome } from "./subagents.js";
-import { SPAWN_TOOLS } from "./subagents.js";
+import type { Children } from "./children/children.js";
+import type { ToolOutcome } from "./subagent-types.js";
+import { SPAWN_TOOLS } from "./subagent-plan.js";
 
 /** Late-bound handle to the manager: the tools are installed in the engine before the server (and its manager) exists. */
 export class SubagentBridge {
-  manager?: SubagentManager;
+  manager?: Children;
   /** A finished model response of a conversation: its thread records the token use (set with the manager). */
   recordUsage?: (conversationId: string, tokens: number) => void;
-  require(): SubagentManager {
+  require(): Children {
     if (!this.manager) throw new Error("subagents are not available on this wolf");
     return this.manager;
   }

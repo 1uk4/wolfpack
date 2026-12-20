@@ -14,7 +14,7 @@ import { workApiReader } from "./task-notice.js";
 import { HttpError } from "./http-error.js";
 import { GraduationJobs } from "./graduation-jobs.js";
 import { ThreadRuntime, type WolfEventDraft } from "./thread.js";
-import { SubagentManager } from "./subagents.js";
+import type { Children } from "./children/children.js";
 import { loadThreads, saveThread } from "./threads.js";
 import type { WolfServerOptions } from "./options.js";
 const { readFeatureClosed } = memory();
@@ -29,7 +29,7 @@ export interface GraduationHostDeps {
   opts: WolfServerOptions;
   threads: Map<string, ThreadRuntime>;
   emit(draft: WolfEventDraft): void;
-  subagents(): SubagentManager | undefined;
+  subagents(): Children | undefined;
   /** The registry's close of a parent's children (their ids now closed). */
   closeChildrenOf(parentThreadId: string): string[];
   classifier(): FocusClassifier | undefined;

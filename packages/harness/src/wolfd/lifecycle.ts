@@ -41,6 +41,8 @@ export interface LifecycleDeps {
   ws: WorkspaceWiring;
   homeId: string;
   subagents(): SubagentManager | undefined;
+  /** Re-attach the persisted children. Called once, after every parent thread attached (see start()). */
+  recoverChildren(): Promise<void>;
 }
 
 /** Boot and shutdown: attaching the threads, listening on a port or a unix socket, and closing everything in order. */
@@ -108,8 +110,9 @@ export class Lifecycle {
         this.d.opts.onError?.(new Error(`thread ${saved.id} not attached: ${e instanceof Error ? e.message : String(e)}`));
       }
     }
-    // Children last: their parents are attached now, so a result nobody took yet can be delivered.
-    await this.d.subagents()?.recover();
+    // Children last, after every parent attached: before that a parent is unattached (its outbox must be kept, resuming.at is unreadable).
+    // makeThread's watchShips already saw the manager: server.ts builds the manager before any thread is made.
+    await this.d.recoverChildren();
   }
 
   async listen(port = 0): Promise<string> {

@@ -30,6 +30,8 @@ export interface GraduationHostDeps {
   threads: Map<string, ThreadRuntime>;
   emit(draft: WolfEventDraft): void;
   subagents(): SubagentManager | undefined;
+  /** The registry's close of a parent's children (their ids now closed). */
+  closeChildrenOf(parentThreadId: string): string[];
   classifier(): FocusClassifier | undefined;
   focusStore: FocusStore;
   dropChangeSets(threadIds: string[]): void;
@@ -78,7 +80,7 @@ export class GraduationHost {
     if (wasOpen) void this.d.classifier()?.drop(t.summary.id).catch(() => undefined); // a card pending on a closed thread can no longer be answered: release its stamp hold
     if (wasOpen && den) void memoryActionsFor(den)?.flushThread?.(t.summary.id).catch(() => undefined); // observe what is left
     if (wasOpen) this.d.emit({ type: "thread.closed", data: { threadId: t.summary.id, reason, ...(t.summary.boundWorkItem ? { itemId: t.summary.boundWorkItem } : {}) } });
-    const children = this.d.subagents()?.closeChildrenOf(t.summary.id) ?? [];
+    const children = this.d.closeChildrenOf(t.summary.id);
     if (wasOpen) this.d.dropChangeSets([t.summary.id, ...children]);
     return children;
   }

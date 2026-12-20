@@ -72,7 +72,7 @@ export class WolfServer {
     const registry: ThreadRegistry = new ThreadRegistry({ name, opts, threads, homeId, settleMs, closing: () => life.isClosing(), emit, tap, focusStore, subagents: () => this.subagents, classifier: () => cls.classifier, classifyAfterTurn: (t) => cls.classifyAfterTurn(t), gitInfo, ws });
     const focus = new FocusOps({ name, opts, threads, emit, focusStore });
     const settings = new SettingsOps({ name, opts });
-    const grad = new GraduationHost({ name, opts, focusStore, threads, emit, subagents: () => this.subagents, classifier: () => cls.classifier, dropChangeSets: (ids) => ws.dropChangeSets(ids) });
+    const grad = new GraduationHost({ name, opts, focusStore, threads, emit, subagents: () => this.subagents, closeChildrenOf: (id) => registry.closeChildrenOf(id), classifier: () => cls.classifier, dropChangeSets: (ids) => ws.dropChangeSets(ids) });
     const handoff = new FeatureHandoff({ name, opts, threads, homeId, emit, focusStore, subagents: () => this.subagents, registry, grad, focus, settings, ws });
     const cls: ClassifierOps = new ClassifierOps({ opts, threads, focus, handoff, focusStore });
     this.subagents = createSubagentManager({ name, opts, settleMs, focusStore, threads, emit, registry, classifier: () => cls.classifier, ws, handoff });
@@ -93,7 +93,9 @@ export class WolfServer {
     http.headersTimeout = 30_000;
     http.requestTimeout = 120_000;
     // life is built after the router: health() and closing() read it lazily, at request time.
-    const life = new Lifecycle({ focusStore, settings, name, opts, threads, homeId, http, tap, registry, focus, grad, mem, ws, subagents: () => this.subagents });
+    const life = new Lifecycle({ focusStore, settings, name, opts, threads, homeId, http, tap, registry, focus, grad, mem, ws, subagents: () => this.subagents, recoverChildren: async () => void (await this.subagents?.recover()) });
+    // Construction order: registry (owns ChildSet, ChildLedger) -> manager (createSubagentManager, so makeThread's watchShips thunk sees it) ->
+    // home thread -> life. Boot then attaches the parents, and only then calls recoverChildren.
     this.threads = threads;
     this.registry = registry;
     this.grad = grad;

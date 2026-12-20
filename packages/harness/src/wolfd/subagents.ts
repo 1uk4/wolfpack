@@ -124,7 +124,7 @@ export class SubagentManager {
   }
 
   closeChildrenOf(parentThreadId: string, seen: Set<string> = new Set()): string[] {
-    return closeChildrenOf(this.ctx, parentThreadId, seen);
+    return closeChildrenOf({ set: this.ctx.set, env: this.ctx.env, thread: (id) => this.ctx.port.thread(id), announce: (r) => this.ctx.announce(r) }, parentThreadId, seen);
   }
 
   // ------------------------------------------------------------ tools

@@ -1,6 +1,6 @@
 /** Delivery: results and questions go to the parent as steer messages; the outbox is flushed, drained and retried here. */
-import { dropStaleMergeNotices } from "../subagent-outbox.js";
-import type { ChildRecord, Delivery } from "../subagent-store.js";
+import { dropStaleMergeNotices } from "./store/child-outbox.js";
+import type { ChildRecord, Delivery } from "./store/subagent-store.js";
 import { type ChildCtx } from "./child-ctx.js";
 
 /** Deliveries held back for a busy parent (or one with an unanswered card) go out when its turn ends. */

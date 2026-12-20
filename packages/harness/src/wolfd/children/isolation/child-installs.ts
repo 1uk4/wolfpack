@@ -1,6 +1,6 @@
 /** Dependency installs in flight for children that have not been given their brief yet, by child id. */
 import type { InstallResult } from "@wolfpack/workspaces";
-import { workspace } from "./adapters/workspace.js";
+import { workspace } from "../../adapters/workspace.js";
 const { installDependencies } = workspace();
 
 export interface Install {

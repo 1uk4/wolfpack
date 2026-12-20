@@ -8,12 +8,12 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeTempRepo, type TempRepo } from "@wolfpack/workspaces";
-import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "./testing/scripted-model.js";
+import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "../../testing/scripted-model.js";
 import { bashViolation, fenceRoot, fenceViolation, fenceWriteTool, isSubagentConversation, unfenceRoot } from "@wolfpack/engine/tools/fence.js";
-import { frameWriteProblem } from "./frames.js";
-import { rewriteBrief } from "./subagent-brief.js";
-import { startTestWolf, type TestWolf } from "./testing/test-wolf.js";
-import { readChildren } from "./testing/child-registry.js";
+import { frameWriteProblem } from "../../frames.js";
+import { rewriteBrief } from "../child-brief.js";
+import { startTestWolf, type TestWolf } from "../../testing/test-wolf.js";
+import { readChildren } from "../../testing/child-registry.js";
 
 let tw: TestWolf | undefined;
 let repo: TempRepo | undefined;
@@ -255,8 +255,8 @@ describe("worktree child containment", () => {
 
 describe("build order", () => {
   it("harness declares @wolfpack/memory (package dependency and tsconfig reference), as it imports it", () => {
-    const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
-    const ts = JSON.parse(readFileSync(new URL("../../tsconfig.json", import.meta.url), "utf8"));
+    const pkg = JSON.parse(readFileSync(new URL("../../../../package.json", import.meta.url), "utf8"));
+    const ts = JSON.parse(readFileSync(new URL("../../../../tsconfig.json", import.meta.url), "utf8"));
     expect(pkg.dependencies["@wolfpack/memory"]).toBeDefined();
     expect(ts.references.map((r: { path: string }) => r.path)).toContain("../memory");
   });

@@ -34,7 +34,7 @@ const HOME_CONFIG_TESTS = [
   "extensions/wolfpack-memory/session-topics.integration.test.ts",
   "extensions/wolfpack-memory/unbind-on-complete.test.ts",
   // read by hand: real homedir() / HOME
-  "packages/harness/src/wolfd/subagents-containment.integration.test.ts",
+  "packages/harness/src/wolfd/children/integration/children-containment.integration.test.ts",
   "packages/devtools/src/sandbox-cmd.integration.test.ts",
   "packages/hubd/src/cli/devmode.test.ts",
   "packages/kb-store/src/shared/mirror-guard.test.ts",

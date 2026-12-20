@@ -3,7 +3,7 @@ import type { AnyThreadSummary } from "@wolfpack/protocol";
 import { type ChildCtx } from "./child-ctx.js";
 import { closedOf, summaryOf, type SummaryEnv } from "./child-summary.js";
 import type { ChildSet } from "./child-state.js";
-import type { ChildRecord } from "../subagent-store.js";
+import type { ChildRecord } from "./store/subagent-store.js";
 import type { ThreadRuntime } from "../thread.js";
 
 /** The parent's children, a child whose thread never attached included (its summary comes from the stored record). */

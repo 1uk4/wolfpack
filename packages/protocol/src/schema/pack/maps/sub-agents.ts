@@ -27,7 +27,7 @@ export const SUB_AGENTS_MAP: SystemMap = {
   ],
   modelCalls: [],
   codeSteps: [{ id: "delivery.subagent-completed", label: "Delivery: Sub-agent completed", codeRef: SUB }, { id: "spawn", label: "Spawn (checks depth, caps, queue)", codeRef: `${SUB}:446` }],
-  stores: [{ id: "thread", kind: "thread", label: "Child thread", codeRef: "packages/harness/src/wolfd/subagent-store.ts" }],
+  stores: [{ id: "thread", kind: "thread", label: "Child thread", codeRef: "packages/harness/src/wolfd/children/store/subagent-store.ts" }],
   edges: [
     { from: "t-spawn", to: "parent", label: "triggers", crosses: "the subagent tool call" },
     { from: "parent", to: "spawn", label: "sends", crosses: "agent name and brief" },

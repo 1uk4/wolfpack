@@ -3,15 +3,15 @@
  * Each map, set and counter has exactly one owner module: the owner creates, sets and clears its entries; other modules
  * only read it, or call the owner's functions. `records`, `port`, `opts`, `log` and `closed` are the shared base.
  */
-import type { ChildLedger } from "../subagent-ledger.js";
-import type { Outbox, RetryTimers } from "../subagent-outbox.js";
-import type { Installs } from "../subagent-installs.js";
-import type { SlotPool } from "../subagent-slots.js";
-import type { SilenceCause } from "../subagent-text.js";
-import type { ChildRecord } from "../subagent-store.js";
+import type { ChildLedger } from "./store/child-ledger.js";
+import type { Outbox, RetryTimers } from "./store/child-outbox.js";
+import type { Installs } from "./isolation/child-installs.js";
+import type { SlotPool } from "./subagent-slots.js";
+import type { SilenceCause } from "./child-text.js";
+import type { ChildRecord } from "./store/subagent-store.js";
 import type { ChildSet } from "./child-state.js";
 import type { SummaryEnv } from "./child-summary.js";
-import type { SubagentOptions, SubagentPort, ToolOutcome } from "../subagent-types.js";
+import type { SubagentOptions, SubagentPort, ToolOutcome } from "./child-types.js";
 import type { ThreadRuntime } from "../thread.js";
 import type { send } from "./child-start.js";
 import type { discard } from "./child-spawn.js";

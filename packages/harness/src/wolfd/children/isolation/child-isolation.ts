@@ -2,16 +2,16 @@
 import { isAbsolute, join, parse, relative, resolve } from "node:path";
 import { parseCommaList, type AgentDefinition, type AgentIsolation } from "@wolfpack/agents";
 import { fenceViolation, unfenceRoot } from "@wolfpack/engine/tools/fence.js";
-import { holderName } from "../subagent-records.js";
-import { featureSlug } from "../subagent-plan.js";
-import { CWD_MOVE_NOTE, slugify } from "../subagent-text.js";
-import { insideGit, realpathOr } from "../subagent-paths.js";
-import { type ThreadRuntime } from "../thread.js";
-import { loadThreads, setThreadWorkspace, type SavedThread } from "../threads.js";
+import { holderName } from "../store/child-records.js";
+import { featureSlug } from "../child-plan.js";
+import { CWD_MOVE_NOTE, slugify } from "../child-text.js";
+import { insideGit, realpathOr } from "./child-paths.js";
+import { type ThreadRuntime } from "../../thread.js";
+import { loadThreads, setThreadWorkspace, type SavedThread } from "../../threads.js";
 import { type RepoInfo, type Workspace } from "@wolfpack/workspaces";
-import { workspace } from "../adapters/workspace.js";
-import { type ChildCtx } from "./child-ctx.js";
-import { spawn } from "./child-spawn.js";
+import { workspace } from "../../adapters/workspace.js";
+import { type ChildCtx } from "../child-ctx.js";
+import { spawn } from "../child-spawn.js";
 const { abandonChild, gitOk, createChildWorkspace, createHomeChildWorkspace, defaultIsolation, ensureFeatureWorkspace, isWriter, repoOf, resolveWorkspacesRoot, workspaceConflict, featureBranch } = workspace();
 
 /** Remove a child worktree and branch that never ran (errors are reported, not thrown). */

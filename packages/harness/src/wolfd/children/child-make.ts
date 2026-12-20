@@ -1,10 +1,10 @@
 /** Builds the ChildCtx (the old constructor body) and holds the two ctx functions, persist and announce. */
 import { join } from "node:path";
-import { Outbox, RetryTimers } from "../subagent-outbox.js";
-import { Installs } from "../subagent-installs.js";
-import { DEFAULT_HOST_MAX, SlotPool } from "../subagent-slots.js";
-import type { ChildRecord } from "../subagent-store.js";
-import type { SubagentOptions, SubagentPort } from "../subagent-types.js";
+import { Outbox, RetryTimers } from "./store/child-outbox.js";
+import { Installs } from "./isolation/child-installs.js";
+import { DEFAULT_HOST_MAX, SlotPool } from "./subagent-slots.js";
+import type { ChildRecord } from "./store/subagent-store.js";
+import type { SubagentOptions, SubagentPort } from "./child-types.js";
 import { workspace } from "../adapters/workspace.js";
 import { hub as hubPort } from "../adapters/hub.js";
 import type { ChildCtx } from "./child-ctx.js";

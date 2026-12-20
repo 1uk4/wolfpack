@@ -1,6 +1,6 @@
 /** A child's summary and closed flag, built from its stored record alone (no thread needed). */
 import type { AnyThreadSummary } from "@wolfpack/protocol";
-import type { ChildRecord } from "../subagent-store.js";
+import type { ChildRecord } from "./store/subagent-store.js";
 import type { ChildSet } from "./child-state.js";
 
 export interface SummaryEnv {

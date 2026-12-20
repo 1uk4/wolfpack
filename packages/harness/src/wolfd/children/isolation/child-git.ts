@@ -1,7 +1,7 @@
 /** Git reads of the sub-agent manager: the main checkout's state, and what a child's branch still holds. */
 import { createHash } from "node:crypto";
-import type { ChildRecord } from "./subagent-store.js";
-import { workspace } from "./adapters/workspace.js";
+import type { ChildRecord } from "../store/subagent-store.js";
+import { workspace } from "../../adapters/workspace.js";
 const { gitOk, gitRaw } = workspace();
 
 /** How long the main checkout may take to answer git before the check is skipped. */

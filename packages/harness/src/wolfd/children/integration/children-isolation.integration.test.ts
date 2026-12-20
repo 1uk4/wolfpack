@@ -9,9 +9,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { makeTempRepo, setGitCommand, type TempRepo } from "@wolfpack/workspaces";
-import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "./testing/scripted-model.js";
-import { startTestWolf, type TestWolf } from "./testing/test-wolf.js";
-import { readChildren } from "./testing/child-registry.js";
+import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "../../testing/scripted-model.js";
+import { startTestWolf, type TestWolf } from "../../testing/test-wolf.js";
+import { readChildren } from "../../testing/child-registry.js";
 
 let tw: TestWolf | undefined;
 let repo: TempRepo | undefined;

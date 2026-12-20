@@ -4,12 +4,12 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { createFocusStore, readFocusOfConversation } from "@wolfpack/memory";
 import type { ServerResponse } from "node:http";
-import { registerGraduationActions, registerMemoryActions, unregisterMemoryActions, type MemoryActions } from "../memory/actions.js";
+import { registerGraduationActions, registerMemoryActions, unregisterMemoryActions, type MemoryActions } from "../../../memory/actions.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "./testing/scripted-model.js";
-import { startTestWolf, type TestWolf } from "./testing/test-wolf.js";
+import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "../../testing/scripted-model.js";
+import { startTestWolf, type TestWolf } from "../../testing/test-wolf.js";
 
 const stops: Array<() => Promise<void>> = [];
 afterEach(async () => {

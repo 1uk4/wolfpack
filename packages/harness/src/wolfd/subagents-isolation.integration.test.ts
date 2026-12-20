@@ -152,6 +152,24 @@ describe("defaults and overrides", () => {
     expect(by.d1).toMatchObject({ isolation: "none", cwd: repo!.dir });
   });
 
+  it("watching the main checkout never takes git's optional index lock, so it cannot write into the repo's .git while a test or owner removes or edits it (work-wolfpack-TPxnvKK)", async () => {
+    const bin = mkdtempSync(join(tmpdir(), "git-shim-"));
+    const log = join(bin, "calls.log");
+    writeFileSync(join(bin, "git"), `#!/bin/sh\necho "$1 [$GIT_OPTIONAL_LOCKS] $PWD" >> ${log}\nexec ${execFileSync("which", ["git"], { encoding: "utf8" }).trim()} "$@"\n`);
+    chmodSync(join(bin, "git"), 0o755);
+    const prev = setGitCommand(join(bin, "git"));
+    cleanups.push(() => {
+      setGitCommand(prev);
+      rmSync(bin, { recursive: true, force: true });
+    });
+    const { w } = await boot();
+    await say(w, "spawn writer name=a: PWD please");
+    await settled(w, 1);
+    const mainStatus = readFileSync(log, "utf8").split("\n").filter((l) => l.startsWith("status ") && l.endsWith(` ${real(repo!.dir)}`));
+    expect(mainStatus.length).toBeGreaterThan(0);
+    expect(mainStatus.every((l) => l.startsWith("status [0] "))).toBe(true);
+  });
+
   it("outside git no git runs at all, whatever the profile or request says", async () => {
     const bin = mkdtempSync(join(tmpdir(), "git-shim-"));
     const log = join(bin, "calls.log");

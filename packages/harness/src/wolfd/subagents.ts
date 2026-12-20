@@ -50,7 +50,7 @@ import { memory } from "./adapters/memory.js";
 import { workspace } from "./adapters/workspace.js";
 import { hub as hubPort } from "./adapters/hub.js";
 const { isCompleteStage } = kb();
-const { WriterGuard, abandonChild, dependenciesLine, installDependencies, wantsInstall, gitOk, mergeChild, createChildWorkspace, createHomeChildWorkspace, defaultIsolation, ensureFeatureWorkspace, isWriter, repoOf, resolveWorkspacesRoot, workspaceConflict, featureBranch } = workspace();
+const { WriterGuard, abandonChild, dependenciesLine, installDependencies, wantsInstall, gitOk, gitRaw, mergeChild, createChildWorkspace, createHomeChildWorkspace, defaultIsolation, ensureFeatureWorkspace, isWriter, repoOf, resolveWorkspacesRoot, workspaceConflict, featureBranch } = workspace();
 const { runDir } = hubPort();
 
 /** The tools every spawn tool set shares; a child never gets them. */
@@ -1089,7 +1089,11 @@ ${text}`;
     const read = async (): Promise<MainState | undefined> => {
       try {
         const head = await gitOk(dir, ["rev-parse", "HEAD"]);
-        const lines = (await gitOk(dir, ["status", "--porcelain", "--untracked-files=all"])).split("\n").map((l) => l.trim()).filter(Boolean).sort();
+        // A watcher must not write into the main checkout's .git: no optional index lock (status would refresh and rewrite the
+        // index, racing whoever removes or edits that repo), and a read the race below gave up on is killed, not left running.
+        const r = await gitRaw(dir, ["status", "--porcelain", "--untracked-files=all"], { noOptionalLocks: true, timeoutMs: MAIN_STATE_MS });
+        if (r.code !== 0) throw new Error(`git status failed in ${dir}`);
+        const lines = r.stdout.toString("utf8").split("\n").map((l) => l.trim()).filter(Boolean).sort();
         return { path: dir, head, count: lines.length, hash: createHash("sha1").update(lines.join("\n")).digest("hex") };
       } catch {
         return undefined;

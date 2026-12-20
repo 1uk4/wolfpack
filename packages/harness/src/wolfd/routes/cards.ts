@@ -1,6 +1,6 @@
 import { AnswerCardBodySchema, BindCardTextBodySchema, CardNoteBodySchema, SaveCardPageBodySchema, SubmitCardBodySchema } from "@wolfpack/protocol";
 import { HttpError } from "../http-error.js";
-import type { RouteDef } from "../router.js";
+import type { RouteDef } from "./router.js";
 
 export function cardsRoutes(): RouteDef[] {
   return [

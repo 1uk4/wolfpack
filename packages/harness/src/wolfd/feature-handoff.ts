@@ -16,11 +16,11 @@ import { prUrlOf } from "./thread-review-tool.js";
 import { withThreadMessageMarker } from "./thread-message-marker.js";
 import { type SavedThread, claimEndOfFeature, releaseEndOfFeature, featureInfo, featureThreadId, loadThreads, removeThread, saveThread } from "./threads.js";
 import { type Workspace } from "@wolfpack/workspaces";
-import type { WolfServerOptions } from "./options.js";
+import type { WolfServerOptions } from "./lifecycle/options.js";
 import type { ThreadRegistry } from "./thread-registry.js";
 import type { GraduationHost } from "./graduation/graduation-ops.js";
-import type { FocusOps } from "./focus-ops.js";
-import type { SettingsOps } from "./settings-ops.js";
+import type { FocusOps } from "./focus/focus-ops.js";
+import type { SettingsOps } from "./lifecycle/settings-ops.js";
 import type { WorkspaceWiring } from "./workspace/workspace-wiring.js";
 const { gitOk } = workspace();
 

@@ -26,7 +26,7 @@ import { discoverAgents, PROMPTS, resolvePrompt } from "@wolfpack/agents";
 import { expectGolden } from "@wolfpack/engine/dist/golden.js";
 import { CONTINUE_PROMPT, DROPPED_CALL_MESSAGE, EMPTY_ACK_MESSAGE, EMPTY_ACK_NUDGE, NO_TERMINAL_MESSAGE } from "@wolfpack/engine/providers/dropped-call.js";
 import { answerText, supersededNotes } from "./cards/cards.js";
-import { composeProjectContext } from "./context.js";
+import { composeProjectContext } from "./context/context.js";
 import { childInstructions, describeChange, piDurableCompactionPrompts } from "@wolfpack/prompts";
 
 const dir = join(__dirname, "testing", "fixtures", "prompts");

@@ -3,7 +3,7 @@
  */
 import { type AnyThreadSummary, type ThreadWorkspace } from "@wolfpack/protocol";
 import { type EngineConversation } from "@wolfpack/engine/turn";
-import { FocusClassifier } from "./classifier.js";
+import { FocusClassifier } from "./focus/classifier.js";
 import { pendingNotices, workApiReader } from "./task-notice.js";
 import { HttpError } from "./http-error.js";
 import { ActivityTap } from "./activity/activity-tap.js";
@@ -25,7 +25,7 @@ import type { Children } from "./children/children.js";
 import { markConversationThread } from "@wolfpack/engine/tools/fence.js";
 import { usage } from "./adapters/usage.js";
 import { loadThreadModel, loadThreads } from "./threads.js";
-import type { WolfServerOptions } from "./options.js";
+import type { WolfServerOptions } from "./lifecycle/options.js";
 import type { FocusStore } from "./ports/focus-store.js";
 import type { WorkspaceWiring } from "./workspace/workspace-wiring.js";
 

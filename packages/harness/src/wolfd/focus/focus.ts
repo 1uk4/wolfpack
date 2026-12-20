@@ -8,10 +8,10 @@
  * `PUT /v1/work/:id/hold`, taken when a thread starts a unit (`task_claim`), not here.
  * Pure of HTTP: it throws HttpError, the server maps it.
  */
-import { HttpError } from "./http-error.js";
-import { memory } from "./adapters/memory.js";
-import type { Focus, FocusStore } from "./ports/focus-store.js";
-import { kb } from "./adapters/kb.js";
+import { HttpError } from "../http-error.js";
+import { memory } from "../adapters/memory.js";
+import type { Focus, FocusStore } from "../ports/focus-store.js";
+import { kb } from "../adapters/kb.js";
 const { roleOfWorkKind } = kb();
 
 /** Items a thread can focus directly (a feature is a workspace: only a feature thread may focus its own). */

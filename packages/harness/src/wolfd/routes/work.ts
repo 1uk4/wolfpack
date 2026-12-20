@@ -1,7 +1,7 @@
 import { WolfFlushObservationsBodySchema, WolfGraduationBusyBodySchema, WolfGraduationPromoteBodySchema } from "@wolfpack/protocol";
 import { HttpError } from "../http-error.js";
 import { flushWorkObservations } from "../hub/hub-observations.js";
-import type { RouteDef } from "../router.js";
+import type { RouteDef } from "./router.js";
 
 function firstLine(e: unknown): string {
   return (e instanceof Error ? e.message : String(e)).split("\n")[0].slice(0, 200);

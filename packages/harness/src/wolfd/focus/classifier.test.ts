@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { CardSchema } from "@wolfpack/protocol";
-import { createFocusStore } from "./adapters/focus-store.js";
+import { createFocusStore } from "../adapters/focus-store.js";
 import { readFocus } from "@wolfpack/memory";
 import { FocusClassifier, loadClassifierSettings, saveClassifierSettings, SWITCH_TOOL } from "./classifier.js";
 

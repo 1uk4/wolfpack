@@ -4,8 +4,8 @@ import { CORE_SYSTEM_MAPS, PutWolfSettingsBodySchema, RevealBodySchema, type Err
 import { PROMPTS, PROMPT_MAX_BYTES, PromptWriteError, hasOriginalIdentity, overridePath, promptDef, promptEtag, resetPromptOverride, resolvePrompt, writePromptOverride } from "@wolfpack/agents";
 import { HttpError } from "../http-error.js";
 import { MEMORY_PROMPT_CONTRACTS, readOnlyCatalog } from "@wolfpack/prompts";
-import { SettingsError } from "../wolf-settings.js";
-import type { RouteCtx, RouteDef } from "../router.js";
+import { SettingsError } from "../lifecycle/wolf-settings.js";
+import type { RouteCtx, RouteDef } from "./router.js";
 
 /** The prompt routes: this wolf's prompt registry. PUT/DELETE require `If-Match: <etag>` (missing: 400; stale: 409); only wolf-editable prompts are writable (403); text over the cap is 413. */
 async function prompt(c: RouteCtx, id: string | undefined): Promise<void> {

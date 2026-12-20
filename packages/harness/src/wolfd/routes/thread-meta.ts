@@ -1,6 +1,6 @@
 import { CompactBodySchema, PutThreadFocusBodySchema, ThreadModelSchema } from "@wolfpack/protocol";
 import { HttpError } from "../http-error.js";
-import type { RouteDef } from "../router.js";
+import type { RouteDef } from "./router.js";
 import { loadThreadModel, saveThreadModel } from "../threads.js";
 
 /** Per-thread model, focus, context, compaction, cost and git row. */

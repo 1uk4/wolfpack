@@ -9,7 +9,7 @@ import { mkdtempSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { V1ClientError } from "@wolfpack/client";
 import { fenceRoot, readViolation, unfenceRoot } from "@wolfpack/engine/tools/fence.js";
-import { startTestWolf, type TestWolf } from "./testing/test-wolf.js";
+import { startTestWolf, type TestWolf } from "../testing/test-wolf.js";
 
 let tw: TestWolf | undefined;
 afterEach(async () => {

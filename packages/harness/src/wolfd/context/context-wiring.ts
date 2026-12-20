@@ -2,29 +2,29 @@
  * Builds the WolfdContext the route modules read from the wolfd module objects.
  */
 import { type ThreadColor, type WolfSummary } from "@wolfpack/protocol";
-import type { WolfdContext } from "./wolfd-context.js";
-import { graduationActionsFor } from "../memory/actions.js";
-import { memory } from "./adapters/memory.js";
-import { hub as hubPort } from "./adapters/hub.js";
-import { WolfSettingsStore } from "./wolf-settings.js";
-import { workspace } from "./adapters/workspace.js";
-import type { GitInfo } from "./ports/workspace.js";
-import { parallelFolderNotice } from "./workspace/parallel-folder.js";
-import { ThreadRuntime } from "./thread.js";
-import type { Children } from "./children/children.js";
-import { usage } from "./adapters/usage.js";
-import { kb } from "./adapters/kb.js";
-import type { FocusStore } from "./ports/focus-store.js";
-import type { WolfServerOptions } from "./options.js";
-import type { WolfEvents } from "./activity/wolf-events.js";
-import type { ThreadRegistry } from "./thread-registry.js";
-import type { FocusOps } from "./focus-ops.js";
-import type { SettingsOps } from "./settings-ops.js";
-import { CLOSED_BY_OWNER, type GraduationHost } from "./graduation/graduation-ops.js";
-import type { FeatureHandoff } from "./feature-handoff.js";
-import type { ClassifierOps } from "./classifier-ops.js";
-import type { MemoryHost } from "./memory/memory-ops.js";
-import type { WorkspaceWiring } from "./workspace/workspace-wiring.js";
+import type { WolfdContext } from "../wolfd-context.js";
+import { graduationActionsFor } from "../../memory/actions.js";
+import { memory } from "../adapters/memory.js";
+import { hub as hubPort } from "../adapters/hub.js";
+import { WolfSettingsStore } from "../lifecycle/wolf-settings.js";
+import { workspace } from "../adapters/workspace.js";
+import type { GitInfo } from "../ports/workspace.js";
+import { parallelFolderNotice } from "../workspace/parallel-folder.js";
+import { ThreadRuntime } from "../thread.js";
+import type { Children } from "../children/children.js";
+import { usage } from "../adapters/usage.js";
+import { kb } from "../adapters/kb.js";
+import type { FocusStore } from "../ports/focus-store.js";
+import type { WolfServerOptions } from "../lifecycle/options.js";
+import type { WolfEvents } from "../activity/wolf-events.js";
+import type { ThreadRegistry } from "../thread-registry.js";
+import type { FocusOps } from "../focus/focus-ops.js";
+import type { SettingsOps } from "../lifecycle/settings-ops.js";
+import { CLOSED_BY_OWNER, type GraduationHost } from "../graduation/graduation-ops.js";
+import type { FeatureHandoff } from "../feature-handoff.js";
+import type { ClassifierOps } from "../focus/classifier-ops.js";
+import type { MemoryHost } from "../memory/memory-ops.js";
+import type { WorkspaceWiring } from "../workspace/workspace-wiring.js";
 
 export interface ContextModules {
   focusStore: FocusStore;

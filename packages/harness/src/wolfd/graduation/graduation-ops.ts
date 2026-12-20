@@ -8,7 +8,7 @@ import type { PromotedLedger } from "../ports/memory.js";
 import { memory } from "../adapters/memory.js";
 import { hub as hubPort } from "../adapters/hub.js";
 import type { ApprovedRequest } from "../ports/hub.js";
-import { FocusClassifier } from "../classifier.js";
+import { FocusClassifier } from "../focus/classifier.js";
 import type { FocusStore } from "../ports/focus-store.js";
 import { workApiReader } from "../task-notice.js";
 import { HttpError } from "../http-error.js";
@@ -16,7 +16,7 @@ import { GraduationJobs } from "./graduation-jobs.js";
 import { ThreadRuntime, type WolfEventDraft } from "../thread.js";
 import type { Children } from "../children/children.js";
 import { loadThreads, saveThread } from "../threads.js";
-import type { WolfServerOptions } from "../options.js";
+import type { WolfServerOptions } from "../lifecycle/options.js";
 const { readFeatureClosed } = memory();
 
 export const GRADUATED_MESSAGE = "This feature has graduated; its thread is read-only history. Start a new feature or use home.";

@@ -4,7 +4,7 @@ import { ATTACHMENT_MAX_BYTES, ATTACHMENT_NAME_HEADER, SubmitBodySchema } from "
 import { diagramPath } from "../../diagrams.js";
 import { AttachmentError, loadAttachment, storeAttachment } from "../attachments.js";
 import { HttpError } from "../http-error.js";
-import type { RouteDef } from "../router.js";
+import type { RouteDef } from "./router.js";
 
 /**
  * Read a raw body, failing once it exceeds `max` bytes. The request is not destroyed: the handler drains the rest

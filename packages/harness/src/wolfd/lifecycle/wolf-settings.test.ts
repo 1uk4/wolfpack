@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { loadWolfConfig } from "@wolfpack/engine";
-import { composeProjectContext } from "./context.js";
-import { ScriptedEngine } from "./testing/scripted-engine.js";
-import { WolfServer } from "./server.js";
+import { composeProjectContext } from "../context/context.js";
+import { ScriptedEngine } from "../testing/scripted-engine.js";
+import { WolfServer } from "../server.js";
 
 const dirs: string[] = [];
 const servers: WolfServer[] = [];

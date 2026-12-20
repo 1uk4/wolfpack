@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { WorkspaceCleanupApplyBodySchema, WorkspaceCleanupPlanBodySchema, WorkspaceRebuildBodySchema, WorkspaceRebuildPlanBodySchema } from "@wolfpack/protocol";
 import { HttpError } from "../http-error.js";
-import type { RouteCtx, RouteDef } from "../router.js";
+import type { RouteCtx, RouteDef } from "./router.js";
 import { resolveRepoParam, threadChangeList, threadChangeSet, viewValidated, workspaceBaseDiff, workspaceDiff, workspaceFile, workspaceTree } from "../workspace/workspace-api.js";
 import { resolveContext } from "../workspace/workspace-contexts.js";
 import { workspaceListing } from "../workspace/workspace-listing.js";

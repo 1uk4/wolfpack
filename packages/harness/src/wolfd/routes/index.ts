@@ -1,4 +1,4 @@
-import type { RouteDef } from "../router.js";
+import type { RouteDef } from "./router.js";
 import { cardsRoutes } from "./cards.js";
 import { graduationRoutes } from "./graduation.js";
 import { kbRoutes } from "./kb.js";

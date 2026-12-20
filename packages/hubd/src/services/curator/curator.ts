@@ -19,7 +19,7 @@
  *             NOT under the sweep lease and write the KB directly, bypassing commitKb: do not run them against a live hub KB.
  *   flag      off unless `enabled`. No decision logic lives here: sweep.ts decides, this file only writes and reports.
  */
-import { randomUUID } from "node:crypto";
+import { runId as newRunId } from "@wolfpack/kb-store/shared";
 import { stallTracker } from "../activity/stall-tracker.js";
 import { HubError } from "../../server/errors.js";
 import { createSyncFilePort, type SyncFilePort } from "../../ports/sync-files.js";
@@ -396,7 +396,7 @@ export function createCurator(deps: CuratorDeps): Curator {
 
   const runTick = async (settings: KbSettingsValues | undefined): Promise<CuratorRun> => {
     const t0 = Date.now();
-    const runId = `sweep-${randomUUID().slice(0, 12)}`;
+    const runId = newRunId("sweep");
     tickRunId = runId;
     const tally = { processed: 0, created: 0, merged: 0, rejected: 0, parked: 0, remaining: 0 };
     let started = false;

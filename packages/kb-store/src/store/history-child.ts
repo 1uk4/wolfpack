@@ -9,7 +9,7 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { atomicWrite, parseFrontmatter } from "@wolfpack/engine";
-import { type KbRoots, entriesDir, ev, type KbEvent } from "../shared/index.js";
+import { type KbRoots, entriesDir, ev, runId, type KbEvent } from "../shared/index.js";
 import { contentHash } from "@wolfpack/kb-core/hash";
 import { splitHistory } from "@wolfpack/kb-core/knowledgeLint";
 import { entryHashText } from "./entry-hash.js";
@@ -123,7 +123,7 @@ export function writeHistoryChild(roots: KbRoots, a: HistoryChildArgs): KbEvent[
   atomicWrite(file, renderHistoryChild({ ...a, created }));
   if (!exists) recordEntryMoves(roots, [{ id: a.id, to: a.section }]); // the child is listed beside its parent, no section: line
   return [
-    ev.entryWritten(a.id, a.id, exists ? "merge" : "create"),
+    ev.entryWritten(a.id, a.id, exists ? "merge" : "create", runId("history")),
     ...(exists ? [] : [ev.entryPlaced({ entryId: a.id, sectionId: a.section, basis: a.placement.basis as "routed", fit: a.placement.fit })]),
   ];
 }

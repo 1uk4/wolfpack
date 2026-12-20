@@ -27,12 +27,11 @@
  * INVARIANT: every writer of the hub's KB ledger MUST hold `run/kb-writer.lock`. Rollback truncates the ledger only when it still
  * ends with exactly the bytes this batch appended at the recorded offset; a later append is left alone (warning logged).
  */
-import { randomUUID } from "node:crypto";
 import { randomBytes } from "node:crypto";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { parseFrontmatter } from "@wolfpack/engine";
 import { appendLedger, invalidateLedgerCache, pruneEmptySections, readSectionIndex, recordEntryMoves, removeEmptySection } from "@wolfpack/kb-curate/librarian";
-import { KbEventSchema, contentHash, ev, ledgerFile, type KbRoots } from "@wolfpack/kb-store/shared";
+import { KbEventSchema, contentHash, ev, ledgerFile, runId as newRunId, type KbRoots } from "@wolfpack/kb-store/shared";
 import { createDurableFilesPort, type DurableFilesPort } from "../../ports/durable-files.js";
 import { declaredWorkspaces } from "../../ports/pack-file.js";
 import { KB_COMMIT_PATH, KB_DEN_DOMAIN, KB_DEN_PATH, KbCommitRequestSchema, type Actor, type KbChange, type KbCommitRequest, type KbCommitResponse, KbSectionRemoveRequestSchema, type KbSectionRemoveResponse } from "@wolfpack/protocol";
@@ -483,7 +482,7 @@ export function applyKbCommit(roots: KbRoots, dataDir: string, req: KbCommitRequ
   assertKbLayout(roots, dataDir);
   if (files.exists(kbJournalFile(dataDir))) throw new HubError("engine_error", "an interrupted KB commit is awaiting recovery; restart the hub");
   const stage = (s: string) => faults.at?.(s);
-  const runId = req.runId ?? `run-${randomUUID().slice(0, 12)}`;
+  const runId = req.runId ?? newRunId("run");
   let planned: Planned[];
   let journal: Journal;
   let events: ReturnType<typeof ev.entryWritten>[];

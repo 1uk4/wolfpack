@@ -198,7 +198,7 @@ describe("applyKbCommit golden bytes", () => {
       },
     });
     expect(out.committed).toBe(2);
-    const EVENT = '{"id":"ev-1111111111","at":"2026-10-02T03:04:05.678Z","t":"entry_written","entryId":"kb-alpha-aaaaaaa","canonicalId":"kb-alpha-aaaaaaa","action":"create"}';
+    const EVENT = '{"id":"ev-2222222222","at":"2026-10-02T03:04:05.678Z","t":"entry_written","entryId":"kb-alpha-aaaaaaa","canonicalId":"kb-alpha-aaaaaaa","action":"create","runId":"run-010101010101"}';
     expect(ledgerMid).toBe("");
     expect(t.ledger()).toBe(EVENT + "\n" + AUDIT + "\n");
     expect(readFileSync(t.file(`entries/${A}.md`), "utf8")).toBe(ENTRY_A);
@@ -213,18 +213,18 @@ describe("applyKbCommit golden bytes", () => {
       "mkdir /run",
       "open / r",
       "fsync /",
-      "open /run/kb-commit.journal.json.tmp-<pid>-02020202 w 644",
-      "fsync /run/kb-commit.journal.json.tmp-<pid>-02020202",
-      "rename /run/kb-commit.journal.json.tmp-<pid>-02020202 -> /run/kb-commit.journal.json",
+      "open /run/kb-commit.journal.json.tmp-<pid>-03030303 w 644",
+      "fsync /run/kb-commit.journal.json.tmp-<pid>-03030303",
+      "rename /run/kb-commit.journal.json.tmp-<pid>-03030303 -> /run/kb-commit.journal.json",
       "open /run r",
       "fsync /run",
-      "open /kb/base/domains/alpha/entries/kb-alpha-aaaaaaa.md.tmp-<pid>-03030303 w 644",
-      "fsync /kb/base/domains/alpha/entries/kb-alpha-aaaaaaa.md.tmp-<pid>-03030303",
-      "rename /kb/base/domains/alpha/entries/kb-alpha-aaaaaaa.md.tmp-<pid>-03030303 -> /kb/base/domains/alpha/entries/kb-alpha-aaaaaaa.md",
+      "open /kb/base/domains/alpha/entries/kb-alpha-aaaaaaa.md.tmp-<pid>-04040404 w 644",
+      "fsync /kb/base/domains/alpha/entries/kb-alpha-aaaaaaa.md.tmp-<pid>-04040404",
+      "rename /kb/base/domains/alpha/entries/kb-alpha-aaaaaaa.md.tmp-<pid>-04040404 -> /kb/base/domains/alpha/entries/kb-alpha-aaaaaaa.md",
       "open /kb/base/domains/alpha/entries r",
       "fsync /kb/base/domains/alpha/entries",
       "mkdir /ledger", // appendLedger (events), then the append op's lines: two appends, one fsync
-      "append /ledger/events.jsonl 182b",
+      "append /ledger/events.jsonl 213b",
       "mkdir /ledger",
       "append /ledger/events.jsonl 203b",
       "open /ledger/events.jsonl r",
@@ -242,8 +242,8 @@ describe("applyKbCommit golden bytes", () => {
     expect(readFileSync(t.file(`entries/${B}.md`), "utf8")).toBe(NEWB);
     expect(existsSync(t.file(`entries/${A}.md`))).toBe(false);
     expect(t.ledger()).toBe(
-      '{"id":"ev-1111111111","at":"2026-10-02T03:04:05.678Z","t":"entry_written","entryId":"kb-alpha-bbbbbbb","canonicalId":"kb-alpha-bbbbbbb","action":"merge"}\n' +
-        '{"id":"ev-2222222222","at":"2026-10-02T03:04:05.678Z","t":"entry_retired","entryId":"kb-alpha-aaaaaaa","reason":"kb commit"}\n',
+      '{"id":"ev-2222222222","at":"2026-10-02T03:04:05.678Z","t":"entry_written","entryId":"kb-alpha-bbbbbbb","canonicalId":"kb-alpha-bbbbbbb","action":"merge","runId":"run-010101010101"}\n' +
+        '{"id":"ev-3333333333","at":"2026-10-02T03:04:05.678Z","t":"entry_retired","entryId":"kb-alpha-aaaaaaa","reason":"kb commit","runId":"run-010101010101"}\n',
     );
     expect(t.mode(t.file(`entries/${B}.md`))).toBe("644");
     expect(t.tmps()).toEqual([]);

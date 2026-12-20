@@ -17,7 +17,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import type { Engine } from "@wolfpack/engine";
 import { parseFrontmatter } from "@wolfpack/engine";
-import { ev, type KbRoots } from "@wolfpack/kb-store/shared";
+import { ev, runId, type KbRoots } from "@wolfpack/kb-store/shared";
 import { SectionId } from "@wolfpack/kb-core/knowledge";
 import { retireEntries } from "../reorg/retire.js";
 import { anchorOf } from "@wolfpack/kb-store/store";
@@ -322,7 +322,7 @@ async function foldAnchorHistory(opts: SplitFatOptions, raw: string, yaml: strin
     let parentYaml = yaml.replace(/^updated:.*$/m, `updated: ${todayISO()}`).replace(/^contentHash:.*$/m, `contentHash: sha256:${hash}`);
     if (!existingId) parentYaml = parentYaml.replace(/^(id:.*)$/m, `$1\nhistoryChild: ${childId}`);
     writeEntryFile(roots, domain, entryId, `---\n${parentYaml}\n---\n\n${folded.detail.replace(/\s+$/, "")}\n`);
-    appendLedger(roots, [...events, ev.entryWritten(entryId, entryId, "merge")]);
+    appendLedger(roots, [...events, ev.entryWritten(entryId, entryId, "merge", runId("split"))]);
     recordEntryMoves(roots, [{ id: childId, to: parentSection }]); // the child sits in the parent's section
   }, { waitMs: 15 * 60_000 });
   notify?.(`[split-fat] ${entryId}: History folded into ${childId}`);
@@ -387,7 +387,7 @@ export async function splitFatEntry(opts: SplitFatOptions): Promise<SplitFatResu
       const content = `---\n${newYaml}\n---\n\n${shard.body.replace(/\s+$/, "")}\n`;
       writeEntryFile(roots, domain, shardId, content);
       appendLedger(roots, [
-        ev.entryWritten(shardId, shardId, "create"),
+        ev.entryWritten(shardId, shardId, "create", runId("split")),
         ...(SectionId.safeParse(parentSection).success
           ? [ev.entryPlaced({ entryId: shardId, sectionId: parentSection, basis: "routed", fit: 1 })]
           : []),

@@ -7,7 +7,7 @@
  * so it doesn't block Telegram responses (which are I/O-bound).
  * Status can be queried at any time while sweep is running.
  */
-import { randomUUID } from "node:crypto";
+import { runId as newRunId } from "@wolfpack/kb-store/shared";
 import type { ModelTable } from "@wolfpack/engine";
 import type { runSweepTick, SweepEvent } from "../librarian/index.js";
 import { readLastSweep, writeLastSweep } from "@wolfpack/kb-store/shared";
@@ -135,7 +135,7 @@ export class SweepManager {
     };
     // sweep_started goes out lazily, when the sweep reports real work (the one-minute timer would flood the stream
     // otherwise); once out, a sweep_finished always follows, also when the run throws.
-    const runId = `sweep-${randomUUID().slice(0, 12)}`;
+    const runId = newRunId("sweep");
     let started: { at: string; ms: number } | undefined;
     let finished = false;
     const finish = (r: { processed: number; created: number; merged: number; rejected: number; parked: number; remaining: number }, error?: string) => {

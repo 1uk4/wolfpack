@@ -9,7 +9,7 @@
  * registry, INDEX, and digest. Section member counts are left for `reorg`.
  */
 import { join, basename } from "node:path";
-import { type KbRoots, entriesDir, ev } from "@wolfpack/kb-store/shared";
+import { type KbRoots, entriesDir, ev, runId } from "@wolfpack/kb-store/shared";
 import { EntryId } from "@wolfpack/kb-core/knowledge";
 import { readLedger, appendLedger, foldRegistry } from "@wolfpack/kb-store/store";
 import { anchorOf, hasEntriesDir, hasEntryFile, readEntryFile } from "@wolfpack/kb-store/store";
@@ -137,7 +137,8 @@ export function retireEntries(
   // Always recorded: [] says "retired with no replacement", not "unknown".
   const named = /\b(?:merged into|moved to)\s+(kb-[A-Za-z0-9-]+)/i.exec(opts.reason ?? "")?.[1];
   const survivors = opts.survivors ?? (named ? [named] : []);
-  appendLedger(roots, result.retired.map((r) => ev.entryRetired(r.entryId, opts.reason, survivors)));
+  const rid = runId("retire");
+  appendLedger(roots, result.retired.map((r) => ev.entryRetired(r.entryId, opts.reason, survivors, rid)));
   const emptied = new Map<string, Set<string>>();
   const listed = readSectionIndex(roots);
   for (const r of result.retired) {

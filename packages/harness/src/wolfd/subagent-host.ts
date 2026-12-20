@@ -75,7 +75,10 @@ export function createSubagentManager(deps: SubagentHostDeps): SubagentManager |
         }),
       },
     );
-    if (bridge) bridge.manager = manager;
+    if (bridge) {
+      bridge.manager = manager;
+      bridge.recordUsage = (cid, n) => deps.registry.recordUsage(cid, n);
+    }
     return manager;
   }
   return undefined;

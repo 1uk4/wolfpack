@@ -15,20 +15,6 @@ import { pump, releaseSlot } from "./child-slots.js";
 
 const IDLE_GRACE_MS = 200;
 
-/** Token use of one model response of a conversation (every child's afterResponse reports here). */
-export function usage(ctx: ChildCtx, conversationId: string, tokens: number): void {
-  ctx.port.threadOfConversation(conversationId)?.recordUsage(tokens);
-}
-
-/** Add a child's token use to its record (the thread reports it through the host's childUsage). */
-export function addTokens(ctx: ChildCtx, childId: string, tokens: number): void {
-  const rec = ctx.records.find((r) => r.id === childId);
-  if (!rec) return;
-  rec.tokens += tokens;
-  ctx.persist();
-  ctx.announce(rec);
-}
-
 export function onChildEvent(ctx: ChildCtx, rec: ChildRecord, thread: ThreadRuntime, ev: ThreadEvent): void {
   if (ctx.closed) return;
   switch (ev.type) {

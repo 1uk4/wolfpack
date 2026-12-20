@@ -168,7 +168,7 @@ export function threadsRoutes(): RouteDef[] {
       key: "GET /v1/threads/:id/ledger",
       handler: (c) => {
         const t = c.svc.checkThread(c.params.id);
-        const entries = c.svc.threads.subagents()?.ledgerOf(t.summary.id);
+        const entries = t.ledger();
         if (!entries) throw new HttpError("not_found", `thread ${t.summary.id} has no ledger`);
         return c.json(200, { entries });
       },

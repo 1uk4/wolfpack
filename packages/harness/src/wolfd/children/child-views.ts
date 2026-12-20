@@ -1,5 +1,5 @@
 /** Views: the children of a parent, the live worktrees, a child's ledger, and the close announcement. */
-import type { LedgerEntry, AnyThreadSummary } from "@wolfpack/protocol";
+import type { AnyThreadSummary } from "@wolfpack/protocol";
 import { type ChildCtx } from "./child-ctx.js";
 import { closedOf, summaryOf, type SummaryEnv } from "./child-summary.js";
 import type { ChildSet } from "./child-state.js";
@@ -17,10 +17,6 @@ export function liveWorktrees(ctx: ChildCtx, parentThreadId: string): { threadId
     .byParent(parentThreadId)
     .filter((r) => r.workspace && (r.state === "queued" || r.state === "running" || r.state === "waiting"))
     .map((r) => ({ threadId: r.id, name: r.name, branch: r.workspace!.branch, path: r.workspace!.path }));
-}
-
-export function ledgerOf(ctx: ChildCtx, childThreadId: string): LedgerEntry[] | undefined {
-  return ctx.set.has(childThreadId) ? ctx.log.read(childThreadId) : undefined;
 }
 
 /** What closing a parent's children needs: the child set and summaries, the live threads, and the announcement. */

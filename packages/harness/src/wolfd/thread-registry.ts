@@ -98,6 +98,27 @@ export class ThreadRegistry {
     this.homeCreated = v;
   }
 
+  /** A finished model response of a conversation: the thread that owns it records the token use. */
+  recordUsage(conversationId: string, tokens: number): void {
+    [...this.d.threads.values()].find((t) => t.conv.id === conversationId)?.recordUsage(tokens);
+  }
+
+  /** Add a child's token use to its record (rec.tokens is the persisted truth), then tell the clients. */
+  private addTokens(childId: string, tokens: number): void {
+    const rec = this.childSet?.get(childId);
+    if (!rec || !this.summaryEnv) return;
+    rec.tokens += tokens;
+    this.childSet!.persist();
+    this.announceChild(rec);
+  }
+
+  private announceChild(r: ChildRecord): void {
+    const th = this.d.threads.get(r.id);
+    if (!th) return;
+    th.summary = summaryOf(this.summaryEnv!, r);
+    this.d.emit({ type: "thread-updated", thread: th.threadSummary() });
+  }
+
   /** A parent was closed: announce its settled children as closed (nested ones after their parents); the ids now closed. */
   closeChildrenOf(parentThreadId: string): string[] {
     if (!this.childSet || !this.summaryEnv) return [];
@@ -106,12 +127,7 @@ export class ThreadRegistry {
         set: this.childSet,
         env: this.summaryEnv,
         thread: (id) => this.d.threads.get(id),
-        announce: (r) => {
-          const th = this.d.threads.get(r.id);
-          if (!th) return;
-          th.summary = summaryOf(this.summaryEnv!, r);
-          this.d.emit({ type: "thread-updated", thread: th.threadSummary() });
-        },
+        announce: (r) => this.announceChild(r),
       },
       parentThreadId,
     );
@@ -146,7 +162,7 @@ export class ThreadRegistry {
       ...(this.d.tap ? { toolStarted: (id: string, name: string, args: unknown) => this.d.tap?.onToolStart(id, name, args), toolEnded: (id: string, name: string, args: unknown, text: string, isError: boolean) => this.d.tap?.onToolEnd(id, name, args, text, isError) } : {}),
       ancestorsOf: (id) => this.relatives(id, "up"),
       descendantsOf: (id) => this.relatives(id, "down"),
-      ...(summary.kind === "subagent" && this.summaryEnv ? { child: new ThreadChild(summary.id, this.summaryEnv, this.ledger, (id, n) => this.d.subagents()?.addTokens(id, n)) } : {}),
+      ...(summary.kind === "subagent" && this.summaryEnv ? { child: new ThreadChild(summary.id, this.summaryEnv, this.ledger, (id, n) => this.addTokens(id, n)) } : {}),
       childOwner: {
         submit: (id, text, whenBusy, refs) => this.d.subagents()!.submitFromOwner(id, text, whenBusy, refs),
         abort: (id) => this.d.subagents()!.abortFromOwner(id),

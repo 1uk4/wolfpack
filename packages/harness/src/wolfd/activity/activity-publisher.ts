@@ -11,8 +11,8 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ACTIVITY_BATCH_MAX, ACTIVITY_TTL_MAX_MS, sanitizeActivityTitle, type ActivityActor, type ActivityDetail, type ActivityEvent, type ActivityTarget, type ActivityVerb } from "@wolfpack/protocol";
-import { hub as hubPort } from "./adapters/hub.js";
-import type { HubTarget as HubEventsTarget } from "./ports/hub.js";
+import { hub as hubPort } from "../adapters/hub.js";
+import type { HubTarget as HubEventsTarget } from "../ports/hub.js";
 
 /** Default time-to-live per verb (ms). thread-active is refreshed by a heartbeat while the thread is busy. */
 export const ACTIVITY_DEFAULT_TTL_MS: Record<string, number> = {

@@ -4,11 +4,11 @@
  * The conversation -> thread map (usage's thread-map.ts, ADR 0039) is kept in step with the saved threads, so old
  * `conv-<id>` rows resolve to their thread at read time.
  */
-import { createFocusStore } from "./adapters/focus-store.js";
+import { createFocusStore } from "../adapters/focus-store.js";
 import { join } from "node:path";
-import { usage } from "./adapters/usage.js";
-import type { StampRegistry } from "./ports/usage.js";
-import { loadThreads } from "./threads.js";
+import { usage } from "../adapters/usage.js";
+import type { StampRegistry } from "../ports/usage.js";
+import { loadThreads } from "../threads.js";
 
 export interface WolfStamper {
   registry: StampRegistry;

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { KbMirror, formatKbSearchLines, parseKbSearchHits } from "@wolfpack/kb-read";
-import { kbTargetsOfTool } from "./wolfd/activity-kb.js";
+import { kbTargetsOfTool } from "./wolfd/activity/activity-kb.js";
 
 function fixture(): string {
   const root = mkdtempSync(join(tmpdir(), "kbm-"));

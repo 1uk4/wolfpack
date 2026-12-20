@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { type IncomingMessage, type ServerResponse } from "node:http";
 import { type WolfEvent } from "@wolfpack/protocol";
 import { ActivityTap } from "./activity-tap.js";
-import { ThreadRuntime, type WolfEventDraft } from "./thread.js";
+import { ThreadRuntime, type WolfEventDraft } from "../thread.js";
 
 export const WOLF_EVENT_BUFFER = 256;
 export const STREAM_KEEPALIVE_MS = 20_000;

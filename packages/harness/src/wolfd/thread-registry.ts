@@ -6,7 +6,7 @@ import { type EngineConversation } from "@wolfpack/engine/turn";
 import { FocusClassifier } from "./classifier.js";
 import { pendingNotices, workApiReader } from "./task-notice.js";
 import { HttpError } from "./http-error.js";
-import { ActivityTap } from "./activity-tap.js";
+import { ActivityTap } from "./activity/activity-tap.js";
 import { workspace } from "./adapters/workspace.js";
 import type { GitInfo } from "./ports/workspace.js";
 import { activeThreadsByCwd, parallelFolderNotice } from "./parallel-folder.js";

@@ -26,7 +26,7 @@ Engine step rows get their `step` from `ENGINE_STEP_TO_STEP` in `packages/engine
 
 ## Stamping
 
-Chat rows are read from session stores after the turn, so they cannot be stamped when written. The harness records a snapshot `{session, machine, workspace, item, at}` at each turn end (`packages/harness/src/wolfd/usage-stamp.ts`, registry in `packages/usage/src/stamp.ts`). The registry file is `<den>/factory/usage-stamps.json`, so a wolfd restart before the ingest loses none. It keeps the last 20 snapshots per session across at most 500 sessions (the session whose newest snapshot is oldest goes first); subagent pins are capped too, and a re-pin moves to the end.
+Chat rows are read from session stores after the turn, so they cannot be stamped when written. The harness records a snapshot `{session, machine, workspace, item, at}` at each turn end (`packages/harness/src/wolfd/activity/usage-stamp.ts`, registry in `packages/usage/src/stamp.ts`). The registry file is `<den>/factory/usage-stamps.json`, so a wolfd restart before the ingest loses none. It keeps the last 20 snapshots per session across at most 500 sessions (the session whose newest snapshot is oldest goes first); subagent pins are capped too, and a re-pin moves to the end.
 
 The ingest applies a snapshot to each new row: the first snapshot of that session at or after the row's `ts`, else the latest one if the row is at most 60 s after it; a later row stays unstamped. A rebind between the boundary and the ingest cannot change a row. Fields a row already has are kept. Rows already in the ledger are never rewritten. A session with no snapshot passes through unstamped.
 

@@ -70,11 +70,11 @@ describe("loadPlugins", () => {
     expect(b.seen.config.apiKey).toBe("sk-secret");
   });
 
-  it("rejects an engine adapter id that clashes with a built-in, and a provider id that is lookup-only", async () => {
+  it("rejects an engine adapter id that clashes with a built-in, and a provider id that is already registered", async () => {
     plugin("fixture-eclash", { apiVersion: 1, engineProviders: ["anthropic"] }, echo());
     await expect(loadPlugins({ enabled: ["fixture-eclash"], dir, env: {} })).rejects.toThrow('Plug-in fixture-eclash: engine adapter "anthropic" is already registered; rename the engine provider.');
-    plugin("fixture-lclash", { apiVersion: 1, providers: ["claude-bridge"] }, echo());
-    await expect(loadPlugins({ enabled: ["fixture-lclash"], dir, env: {} })).rejects.toThrow(/claude-bridge.*already registered/);
+    plugin("fixture-lclash", { apiVersion: 1, providers: ["claude-stateless"] }, echo());
+    await expect(loadPlugins({ enabled: ["fixture-lclash"], dir, env: {} })).rejects.toThrow(/claude-stateless.*already registered/);
   });
 
   it("rejects a manifest whose lists are not arrays of strings", async () => {

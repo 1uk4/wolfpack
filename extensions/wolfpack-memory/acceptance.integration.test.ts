@@ -35,7 +35,7 @@ import { join, relative } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Engine } from "@wolfpack/engine";
 import { takeSnapshot } from "@wolfpack/engine";
-import { startHubdWorkServer } from "../../packages/harness/src/wolfd/work-server.js";
+import { startHubdWorkServer } from "../../packages/harness/src/wolfd/hub/work-server.js";
 import { ConsolidateResponseSchema, V1ErrorEnvelopeSchema, MemoryEventSchema, PROTOCOL_VERSION, type MemoryEvent } from "@wolfpack/protocol";
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import { ENGINE_CONTEXT as ctx } from "@wolfpack/engine/turn";

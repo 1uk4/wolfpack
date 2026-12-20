@@ -19,8 +19,8 @@ import type { WolfServerOptions } from "./options.js";
 import type { ThreadRegistry } from "./thread-registry.js";
 import type { FocusOps } from "./focus-ops.js";
 import type { SettingsOps } from "./settings-ops.js";
-import type { GraduationHost } from "./graduation-ops.js";
-import type { MemoryHost } from "./memory-ops.js";
+import type { GraduationHost } from "./graduation/graduation-ops.js";
+import type { MemoryHost } from "./memory/memory-ops.js";
 import type { WorkspaceWiring } from "./workspace-wiring.js";
 const { createLagMonitor } = hubPort();
 

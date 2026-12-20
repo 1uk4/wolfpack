@@ -9,12 +9,12 @@
 import { resolveMemorySettings, loadModelTable, engineSteps, type ModelTable } from "@wolfpack/engine";
 import { PageQuerySchema, type MemoryPlan } from "@wolfpack/protocol";
 import { join } from "node:path";
-import { memoryActionsFor } from "../memory/actions.js";
-import { costOf } from "../memory/plan-cost.js";
-import { usage } from "./adapters/usage.js";
-import { HttpError } from "./http-error.js";
+import { memoryActionsFor } from "../../memory/actions.js";
+import { costOf } from "../../memory/plan-cost.js";
+import { usage } from "../adapters/usage.js";
+import { HttpError } from "../http-error.js";
 import { type PoolObservation } from "@wolfpack/memory/consolidation";
-import { memory } from "./adapters/memory.js";
+import { memory } from "../adapters/memory.js";
 const { parseOffsetCursor, buildDomainContext, indexLine, readConsolidateState, readTopics, refuseTagged, buildConsolidationPrompt, markerScope, durableSessionTopics, overflowAbove, readPool } = memory();
 
 const tokensOf = (s: string): number => Math.ceil(s.length / 4);

@@ -2,9 +2,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { registerMemoryActions, unregisterMemoryActions, type MemoryActions } from "../memory/actions.js";
-import { ScriptedEngine } from "./testing/scripted-engine.js";
-import { WolfServer } from "./server.js";
+import { registerMemoryActions, unregisterMemoryActions, type MemoryActions } from "../../memory/actions.js";
+import { ScriptedEngine } from "../testing/scripted-engine.js";
+import { WolfServer } from "../server.js";
 import { resetWorkLookupCache } from "@wolfpack/memory";
 
 const servers: WolfServer[] = [];

@@ -5,7 +5,7 @@
  */
 import { resolveEntry, spawnWorkServer, type EntryResolveDeps } from "@wolfpack/engine";
 import { join } from "node:path";
-import type { StartWorkServer } from "./sandbox.js";
+import type { StartWorkServer } from "../sandbox.js";
 
 const NEEDS_HUBD = "the sandbox needs hubd to run its work server: set WOLFD_HUBD_ENTRY to hubd.mjs (or packages/hubd/dist/cli/cli.js)";
 

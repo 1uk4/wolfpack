@@ -11,8 +11,8 @@
  */
 import { randomUUID } from "node:crypto";
 import type { ErrorCode, GraduationJob, GraduationJobKind, GraduationPreview, GraduationResult } from "@wolfpack/protocol";
-import { GRADUATION_PREVIEW_TTL_MS } from "../memory/actions.js";
-import { HttpError } from "./http-error.js";
+import { GRADUATION_PREVIEW_TTL_MS } from "../../memory/actions.js";
+import { HttpError } from "../http-error.js";
 
 export type JobOutcome = { kind: "preview"; preview: GraduationPreview } | { kind: "confirm"; result: GraduationResult };
 

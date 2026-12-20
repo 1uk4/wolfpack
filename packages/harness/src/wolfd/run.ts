@@ -52,7 +52,7 @@ import { WolfServer } from "./server.js";
 import type { ThreadConversations } from "./options.js";
 import { buildClassifierModel } from "./classifier-model.js";
 import { ThreadBridge, createThreadToolsExtension } from "./thread-tools.js";
-import { createKbToolsExtension } from "./kb-tools.js";
+import { createKbToolsExtension } from "./hub/kb-tools.js";
 import { SubagentBridge, createSubagentExtension } from "./children/child-tools.js";
 import { ThreadReviewBridge, createThreadReviewExtension } from "./thread-review-tool.js";
 import { startLibrarianSweep, startSweepTimer } from "../sweep-host.js";

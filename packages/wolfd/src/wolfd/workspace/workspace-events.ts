@@ -3,9 +3,9 @@ import { WORKSPACE_EVENT_PATHS_MAX, type WorkspaceEvent } from "@wolfpack/protoc
 import { HttpError } from "../http-error.js";
 import type { ChangeEvent } from "../ports/workspace.js";
 
-export const WS_EVENTS_MAX_SUBSCRIBERS = 8;
-export const WS_EVENTS_WINDOW_MS = 500;
-export const WS_EVENTS_RING = 256;
+const WS_EVENTS_MAX_SUBSCRIBERS = 8;
+const WS_EVENTS_WINDOW_MS = 500;
+const WS_EVENTS_RING = 256;
 export const WS_EVENTS_KEEPALIVE_MS = 25_000;
 /** A subscriber that stays backed up this long is closed. */
 export const WS_EVENTS_BLOCKED_CLOSE_MS = 30_000;

@@ -13,7 +13,7 @@ import { type ThreadEvent } from "@wolfpack/client";
 import { createScriptedModel, type FauxResponseStep, type ScriptedModel } from "./scripted-model.js";
 import { startWolf, type ExtensionRuntime, type RunningWolf, type StartWolfOptions } from "../run.js";
 
-export interface AfterResponseCall {
+interface AfterResponseCall {
   message: AssistantMessage;
   /** pi-durable conversation id as the hook sees it (api.conversationId). */
   conversationId: string;

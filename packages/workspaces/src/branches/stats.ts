@@ -4,11 +4,11 @@ import { join } from "node:path";
 import { blobLines, countText, lsFilesWithShas, status, type Exec } from "./git.js";
 import type { Stats } from "./types.js";
 
-export const MAX_READ = 1024 * 1024;
+const MAX_READ = 1024 * 1024;
 const TEST_RE = /(\.(test|spec)\.[cm]?[jt]sx?$)|(^|\/)(__tests__|tests?)\/|_test\.[^/]+$/;
-export const isTestPath = (p: string): boolean => TEST_RE.test(p);
+const isTestPath = (p: string): boolean => TEST_RE.test(p);
 
-export const MAX_BLOBS = 200_000;
+const MAX_BLOBS = 200_000;
 export interface StatsCache {
   /** LRU by insertion order: a read re-inserts, the oldest entries go past MAX_BLOBS. */
   blobs: Map<string, { lines: number; binary: boolean }>;

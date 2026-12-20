@@ -9,7 +9,7 @@ import { HttpError } from "../http-error.js";
 import type { WolfdContext } from "../wolfd-context.js";
 
 /** `METHOD /path`, a row of V1_ROUTES. */
-export type V1RouteKey = `${V1HttpMethod} ${string}`;
+type V1RouteKey = `${V1HttpMethod} ${string}`;
 
 export interface RouteCtx {
   req: IncomingMessage;
@@ -39,12 +39,12 @@ export interface RouterOptions {
   mapError?(e: unknown): HttpError | undefined;
 }
 
-export function sendJson(res: ServerResponse, status: number, body: unknown): void {
+function sendJson(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { "Content-Type": "application/json" });
   res.end(JSON.stringify(body));
 }
 
-export async function readJson(req: IncomingMessage): Promise<unknown> {
+async function readJson(req: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = [];
   for await (const c of req) chunks.push(c as Buffer);
   try {
@@ -55,7 +55,7 @@ export async function readJson(req: IncomingMessage): Promise<unknown> {
 }
 
 /** The client's `x-wolfpack-protocol-version`: absent is fine; garbage is invalid_request; another version is version_mismatch. */
-export function checkProtocolVersion(req: IncomingMessage): void {
+function checkProtocolVersion(req: IncomingMessage): void {
   const v = req.headers[PROTOCOL_VERSION_HEADER.toLowerCase()];
   if (typeof v !== "string") return;
   if (!/^\d+$/.test(v.trim())) throw new HttpError("invalid_request", `bad ${PROTOCOL_VERSION_HEADER}`);
@@ -75,7 +75,7 @@ function drainBounded(req: IncomingMessage, already = 0): void {
   req.resume();
 }
 
-export function sendError(res: ServerResponse, e: HttpError, req?: IncomingMessage): void {
+function sendError(res: ServerResponse, e: HttpError, req?: IncomingMessage): void {
   if (e.drain !== undefined && req) drainBounded(req, e.drain);
   const { status, body } = toV1ErrorBody(ERROR_HTTP_STATUS[e.code], { code: e.code, message: e.message, ...(e.details ? { details: e.details } : {}) }, randomUUID());
   res.writeHead(status, { "Content-Type": "application/json", [PROTOCOL_VERSION_HEADER]: String(PROTOCOL_VERSION), ...(e.details?.retryAfterSeconds ? { "Retry-After": String(e.details.retryAfterSeconds) } : {}) });

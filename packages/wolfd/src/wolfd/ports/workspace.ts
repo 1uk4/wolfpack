@@ -1,7 +1,7 @@
 /** What wolfd uses of the workspaces package. Types only; the adapter in ../adapters/workspace.ts is the one importer of @wolfpack/workspaces. */
 import type * as ws from "@wolfpack/workspaces";
 
-export type { BranchIndex, BranchNode, Owner, BaseDiff, ChangeSet, ChangeEvent, ChangeTracker, WatcherClock, GitRawResult, GitRunOptions, CleanupResult } from "@wolfpack/workspaces";
+export type { BranchIndex, BranchNode, Owner, BaseDiff, ChangeSet, ChangeEvent, ChangeTracker, WatcherClock } from "@wolfpack/workspaces";
 
 export type GitInfo = InstanceType<typeof ws.GitInfo>;
 

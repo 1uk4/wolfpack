@@ -137,7 +137,7 @@ export async function stop(ctx: ChildCtx, id: string, by: "parent" | "owner"): P
 }
 
 /** The paths a worktree child may not touch: its repo's main checkout and the feature worktree it was cut from. */
-export function offLimitsOf(ctx: ChildCtx, rec: ChildRecord): string[] {
+function offLimitsOf(ctx: ChildCtx, rec: ChildRecord): string[] {
   const ws = rec.workspace;
   if (!ws) return [];
   const feature = featureWsOf(ctx, rec)?.path;

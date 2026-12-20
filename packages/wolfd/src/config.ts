@@ -1,8 +1,7 @@
-import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
-import { loadWolfConfig as loadEngineWolfConfig, loadModelTable, MODELS_FILE_ENV, normalizeSandbox, type ModelTable } from "@wolfpack/engine";
+import { loadWolfConfig as loadEngineWolfConfig, normalizeSandbox } from "@wolfpack/engine";
 
 export interface WolfConfig {
   id?: string;
@@ -85,25 +84,6 @@ export async function loadWolfConfig(): Promise<WolfConfig> {
   else delete config.sandbox;
 
   return config;
-}
-
-/**
- * Load the wolf's resolved model table: `models.json` next to wolf.yaml,
- * resolved on the user's machine and shipped by `wolfpack pack apply`. The VPS
- * never resolves models itself. Points WOLFPACK_MODELS_FILE at the file so
- * extensions loaded afterwards (memory) read the same table.
- */
-export function loadWolfModels(config: WolfConfig): ModelTable {
-  const wolfDen = process.env.WOLF_DEN;
-  if (!wolfDen) {
-    throw new Error("WOLF_DEN environment variable is required");
-  }
-  const file = join(wolfDen, "..", "models.json");
-  if (!existsSync(file)) {
-    throw new Error(`no models.json at ${file} — run \`wolfpack pack apply\``);
-  }
-  process.env[MODELS_FILE_ENV] = file;
-  return loadModelTable({ file }).table;
 }
 
 // Extension loading moved to extensions.ts

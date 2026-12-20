@@ -10,7 +10,7 @@ import { Type, defineExtension, defineTool, type Tool, type ToolContext, type To
 import type { Extension } from "@earendil-works/pi-durable";
 
 /** What the server offers the tools; set late (the tools are installed before the server exists). */
-export interface HandoffPreview {
+interface HandoffPreview {
   /** `branch-base:` ref; absent: the thread is cut from the home branch. */
   baseRef?: string;
   /** `autoship: tasks` is set: task_done ships without the owner card. */
@@ -20,7 +20,7 @@ export interface HandoffPreview {
 }
 
 /** The two facts the owner confirms: where the branch is cut from and whether tasks ship on their own. */
-export const handoffFacts = (p: HandoffPreview): string[] => [
+const handoffFacts = (p: HandoffPreview): string[] => [
   p.baseRef ? `Branch from origin/${p.baseRef}` : "Branch from the home branch",
   p.autoship ? "Auto-ship tasks: ON (from the feature body)" : "Auto-ship tasks: off (card per task)",
 ];
@@ -59,12 +59,12 @@ const firstLine = (m: { message: { content?: unknown } }): string => {
 };
 
 /** The first message of a handed-off thread: a pointer, the brief is the plan on the work item. */
-export const handoffPointer = (workId: string, preview?: HandoffPreview): string =>
+const handoffPointer = (workId: string, preview?: HandoffPreview): string =>
   `You've been handed off ${workId} from home. Read the plan with task_query {id: "${workId}"} and start working; keep the tasks, notes, stages and the Record current.` +
   (preview ? ` ${handoffFacts(preview).join(". ")}.` : "");
 
 /** working | waiting on you | idle | done, from the thread's closed flag and status. */
-export function threadState(s: Pick<ThreadSummary, "closed" | "status">): "working" | "waiting on you" | "idle" | "done" {
+function threadState(s: Pick<ThreadSummary, "closed" | "status">): "working" | "waiting on you" | "idle" | "done" {
   if (s.closed) return "done";
   if (s.status === "needs-you") return "waiting on you";
   if (s.status === "busy") return "working";

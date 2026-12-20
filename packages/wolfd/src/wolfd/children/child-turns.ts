@@ -64,7 +64,7 @@ export function endTurn(ctx: ChildCtx, rec: ChildRecord, thread: ThreadRuntime, 
 }
 
 /** A child's turn ended: record how, and tell the parent. */
-export function finishTurn(ctx: ChildCtx, rec: ChildRecord, thread: ThreadRuntime, reason: "complete" | "aborted" | "error"): void {
+function finishTurn(ctx: ChildCtx, rec: ChildRecord, thread: ThreadRuntime, reason: "complete" | "aborted" | "error"): void {
   // Already stopped (start() cancelled a turn it had just begun): the stop was recorded, nothing more to do.
   if (rec.state === "stopped" && rec.stopping) {
     delete rec.stopping;
@@ -200,7 +200,7 @@ ${text}`;
  * record for settle() to put in front of the result (it is not lost to a restart), with a ledger entry and onError.
  * Never reverts anything. The baseline moves on, so a resumed child is only blamed for what happens after.
  */
-export async function checkMain(ctx: ChildCtx, rec: ChildRecord): Promise<void> {
+async function checkMain(ctx: ChildCtx, rec: ChildRecord): Promise<void> {
   const before = rec.mainWatch;
   if (!before) return;
   const now = await mainState(before.path);
@@ -243,7 +243,7 @@ export function releaseOwnerOf(ctx: ChildCtx, rec: ChildRecord): Promise<void> {
 }
 
 /** The child's conversation is at rest for good (until a resume): let the model provider drop its warm state. Never throws. */
-export async function releaseModelOf(ctx: ChildCtx, rec: ChildRecord): Promise<void> {
+async function releaseModelOf(ctx: ChildCtx, rec: ChildRecord): Promise<void> {
   try {
     await ctx.opts.releaseModel?.(rec.conversationId);
   } catch (e) {
@@ -251,12 +251,12 @@ export async function releaseModelOf(ctx: ChildCtx, rec: ChildRecord): Promise<v
   }
 }
 
-export function retryRelease(ctx: ChildCtx, rec: ChildRecord): void {
+function retryRelease(ctx: ChildCtx, rec: ChildRecord): void {
   if (ctx.releaseWaiting.has(rec.id) && (rec.state === "done" || rec.state === "failed" || rec.state === "stopped")) releaseWhenIdle(ctx, rec);
 }
 
 /** Release the owner task once the conversation has no active or pending run; otherwise the next turn end tries again. */
-export function releaseWhenIdle(ctx: ChildCtx, rec: ChildRecord): void {
+function releaseWhenIdle(ctx: ChildCtx, rec: ChildRecord): void {
   ctx.releaseWaiting.add(rec.id);
   const thread = ctx.port.thread(rec.id);
   const busy = () => !!thread && (thread.isRunning || thread.hasQueuedInput);

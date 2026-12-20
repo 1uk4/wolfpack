@@ -7,9 +7,9 @@ import { createV1Client, type V1Api, type V1ClientOptions } from "@wolfpack/clie
 import type { CardAnswers, ThreadEvent as ProtocolThreadEvent } from "@wolfpack/protocol";
 
 type Threads = V1Api["threads"];
-export type TurnEvent = Exclude<ProtocolThreadEvent, { type: "snapshot" }>;
+type TurnEvent = Exclude<ProtocolThreadEvent, { type: "snapshot" }>;
 
-export interface WatchTurnOptions {
+interface WatchTurnOptions {
   /** Resume point (`Last-Event-ID`), the cursor of the last frame seen. */
   cursor?: string;
   /** Ms to wait for the turn to end before failing. Default 60000. */

@@ -76,8 +76,3 @@ export async function gitMergeBase(root: string, baseRef: string, resolved?: str
   const ref = resolved ?? await resolveBaseRef(root, baseRef);
   return (await run(root, ["merge-base", "HEAD", ref])).stdout.toString("utf8").trim();
 }
-
-/** True when root is inside a git work tree with at least one commit. */
-export async function gitHasHead(root: string): Promise<boolean> {
-  return (await run(root, ["rev-parse", "--verify", "-q", "HEAD"])).code === 0;
-}

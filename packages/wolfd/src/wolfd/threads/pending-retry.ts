@@ -8,7 +8,7 @@ const { dueKeys, sweepPending } = memory();
  * at the backoff rhythm, never every tick. Nothing here throws: the hub being down is a quiet retry.
  */
 
-export const PENDING_RETRY_TICK_MS = 60_000;
+const PENDING_RETRY_TICK_MS = 60_000;
 
 export interface PendingRetryDeps {
   den: string;

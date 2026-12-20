@@ -19,7 +19,7 @@ import { loadThreads, saveThread } from "../threads/threads.js";
 import type { WolfServerOptions } from "../lifecycle/options.js";
 const { readFeatureClosed } = memory();
 
-export const GRADUATED_MESSAGE = "This feature has graduated; its thread is read-only history. Start a new feature or use home.";
+const GRADUATED_MESSAGE = "This feature has graduated; its thread is read-only history. Start a new feature or use home.";
 const ARCHIVED_MESSAGE = "This feature was archived; its thread is read-only history. Start a new feature or use home.";
 /** The reason a thread the owner closed by hand carries (the console tells it from GRADUATED_MESSAGE by this text). */
 export const CLOSED_BY_OWNER = "Closed by you";

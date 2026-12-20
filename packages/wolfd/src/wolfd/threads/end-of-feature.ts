@@ -8,7 +8,6 @@
  * every other child of the shipped task's feature is done: `Feature-complete: <featureId>`. Only that position counts, so a
  * title or note that contains similar words never triggers it. ShipEvents (subagent-merge.ts) parses it.
  */
-export const FEATURE_COMPLETE_LINE = (featureId: string): string => `Feature-complete: ${featureId}`;
 export const FEATURE_COMPLETE_AFTER_SHIPPED = /^Shipped: \S+\nFeature-complete: (\S+)$/m;
 
 /** The turn text. `base` is the PR base (the thread's `branch-base` ref, else the home branch); `branch` its own branch. */

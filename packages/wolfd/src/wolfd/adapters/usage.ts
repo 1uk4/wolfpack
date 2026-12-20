@@ -2,7 +2,7 @@
 import { convThreadsFile, createConvThreadMap, createStampRegistry, createUsageIngester, defaultLedgerDir, machineId, mirroredHosts, parseUsageEvent, priceOverrideFromEnv } from "@wolfpack/usage";
 import type { UsagePort } from "../ports/usage.js";
 
-export const usageAdapter: UsagePort = {
+const usageAdapter: UsagePort = {
   createIngester: createUsageIngester,
   priceOverrideFromEnv,
   mirroredHosts,

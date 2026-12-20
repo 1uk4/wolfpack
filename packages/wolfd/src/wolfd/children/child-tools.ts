@@ -10,7 +10,6 @@ import { confirmCard, pagedCard } from "@wolfpack/engine/turn/cards.js";
 import { Type, defineExtension, defineTool, type Tool, type ToolContext, type ToolResult } from "@wolfpack/engine/extension";
 import type { Children } from "./children.js";
 import type { ToolOutcome } from "./child-types.js";
-import { SPAWN_TOOLS } from "./child-plan.js";
 
 /** Late-bound handle to the manager: the tools are installed in the engine before the server (and its manager) exists. */
 export class SubagentBridge {
@@ -200,4 +199,3 @@ export function createSubagentExtension(bridge: SubagentBridge, config: { wolfDe
   return [toolsExt, usage as Extension];
 }
 
-export { SPAWN_TOOLS };

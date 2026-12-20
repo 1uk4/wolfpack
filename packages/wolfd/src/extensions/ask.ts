@@ -47,7 +47,6 @@ const ReviseParams = Type.Object({
 export type AskArgs = Static<typeof AskParams>;
 export type AskPage = AskArgs["pages"][number];
 export type AskQuestion = AskPage["questions"][number];
-export type AskChoice = NonNullable<AskQuestion["choices"]>[number];
 
 /** Why a call cannot become a card (model-facing, says how to fix it), or undefined. `usedIds` are ids a revise may not reuse. */
 export function askProblem(args: AskArgs, usedIds: readonly string[] = [], diagramCheck?: (id: string) => string | undefined): string | undefined {
@@ -119,9 +118,9 @@ export function askCard(args: AskArgs, revises?: string): Card {
 }
 
 /** One question per page: a page holding several questions becomes one page per question, each keeping the page title. */
-export const splitPages = (pages: AskPage[]): AskPage[] => pages.flatMap((p) => p.questions.map((q) => ({ ...p, questions: [q] })));
+const splitPages = (pages: AskPage[]): AskPage[] => pages.flatMap((p) => p.questions.map((q) => ({ ...p, questions: [q] })));
 
-export const ASK_TURN_RULE =
+const ASK_TURN_RULE =
   "The owner fills in the pages at their own pace, going back and forth, and submits ONCE: you then get one message with every page's answers and an optional note from the owner. Nothing arrives before that. `ask_revise` can still replace the pages the owner has not moved past yet. A plain chat message from the owner replaces the whole set and arrives with whatever was already answered.";
 
 const fail = (text: string) => ({ content: [{ type: "text" as const, text }], isError: true as const });

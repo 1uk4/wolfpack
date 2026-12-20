@@ -13,7 +13,7 @@ import type {
   UsageIngesterOptions,
 } from "@wolfpack/usage";
 
-export type { PriceTable, StampRegistry, UsageBackfillSource, UsageEvent, UsageIngestCall, UsageIngester, UsageIngesterOptions };
+export type { PriceTable, StampRegistry, UsageBackfillSource, UsageEvent, UsageIngestCall };
 
 export interface UsagePort {
   /** A debounced, fire-and-forget ingester of this wolf's den into the ledger. */

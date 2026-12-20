@@ -10,7 +10,7 @@ import { existsSync } from "node:fs";
 import { defineExtension, section } from "@earendil-works/pi-durable";
 import type { WolfConfig } from "../config.js";
 
-export interface WolfIdentityOptions {
+interface WolfIdentityOptions {
   config: WolfConfig;
   wolfDen: string;
   /** Main model ID (the resolved table's main tier). */

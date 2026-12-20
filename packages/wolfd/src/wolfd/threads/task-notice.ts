@@ -20,7 +20,7 @@ import { hub as hubPort } from "../adapters/hub.js";
 import { kb } from "../adapters/kb.js";
 const { isCompleteStage, roleOfWorkKind } = kb();
 
-export interface TaskSnapshot {
+interface TaskSnapshot {
   workId: string;
   stage: string;
   /** The feature's children: how many, how many shipped, and a fingerprint of every child's stage. */
@@ -79,7 +79,7 @@ function readJson<T>(path: string): T | undefined {
  * The bound item's current snapshot; undefined when unbound or a read the snapshot depends on failed (the baseline is kept,
  * nothing is said). A failed children read keeps the previous counts.
  */
-export async function takeSnapshot(den: string, conversationId: string, reader: TaskNoticeReader, prev?: TaskSnapshot): Promise<TaskSnapshot | undefined> {
+async function takeSnapshot(den: string, conversationId: string, reader: TaskNoticeReader, prev?: TaskSnapshot): Promise<TaskSnapshot | undefined> {
   const workId = focusedItem(den, conversationId);
   if (!workId) return undefined;
   const got = await reader.get(workId);

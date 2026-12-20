@@ -33,7 +33,7 @@ export function flush(ctx: ChildCtx, parentId: string): void {
   );
 }
 
-export async function drain(ctx: ChildCtx, parentId: string): Promise<void> {
+async function drain(ctx: ChildCtx, parentId: string): Promise<void> {
   for (;;) {
     if (ctx.closed) return;
     if (dropStaleMergeNotices(ctx.records, parentId)) ctx.persist();
@@ -83,7 +83,7 @@ export async function drain(ctx: ChildCtx, parentId: string): Promise<void> {
 }
 
 /** A delivery failed: try this parent again after a growing delay (kept in the outbox meanwhile). */
-export function retryLater(ctx: ChildCtx, parentId: string): void {
+function retryLater(ctx: ChildCtx, parentId: string): void {
   if (ctx.closed || ctx.retries.has(parentId)) return;
   ctx.retries.after(parentId, ctx.retries.backoff(parentId, ctx.opts.retryBaseMs ?? 500), () => flush(ctx, parentId));
 }

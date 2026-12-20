@@ -1,7 +1,7 @@
 "use client";
 // The desktop app's own update state. Null outside the desktop app or before any step. Subscribes to the pushed steps first, then seeds
 // from the shell's last step (a push that landed during the seed wins), reducing each step through the shared `mapAppEvent`.
-import { mapAppEvent, type AppUpdaterEvent, type UpdateState } from "@wolfpack/protocol/update-state";
+import { mapAppEvent, type AppUpdaterEvent, type UpdateState } from "@wolfpack/client/browser";
 import { useEffect, useState } from "react";
 import { useAppBridge } from "./app-bridge";
 

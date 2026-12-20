@@ -4,7 +4,7 @@ Status: accepted (work-wolfpack-gt3lPLi, F9c; owner signed 3 Dec 2026)
 
 ## Context
 
-`packages/memory/src/work-log.ts` appends to a work record through the hub's `recordAppend`, and `packages/memory/src/work-memory.ts` keeps the work-scoped memory. Both learn which work item a thread is on from the binding, which today reaches them through `getBoundWork` in `packages/memory/src/orchestrator.ts`. F9c moves filing onto the thread focus (`packages/memory/src/focus-file.ts`).
+`packages/memory/src/work-log/work-log.ts` appends to a work record through the hub's `recordAppend`, and `packages/memory/src/work-log/work-memory.ts` keeps the work-scoped memory. Both learn which work item a thread is on from the binding, which today reaches them through `getBoundWork` in `packages/memory/src/consolidation/orchestrator.ts`. F9c moves filing onto the thread focus (`packages/memory/src/den/focus-file.ts`).
 
 ## Decision
 

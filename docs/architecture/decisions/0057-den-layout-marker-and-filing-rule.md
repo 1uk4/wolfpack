@@ -8,9 +8,9 @@ Doc 08 §3 files den topics by the focus of the thread that produced them. Exist
 
 ## Decision
 
-- A den is in the focus layout only when `<den>/memory/layout.json` says `focus-v1` (`packages/memory/src/layout.ts`). A missing or unreadable file, or any other value, reads as legacy.
+- A den is in the focus layout only when `<den>/memory/layout.json` says `focus-v1` (`packages/memory/src/den/layout.ts`). A missing or unreadable file, or any other value, reads as legacy.
 - Places are `<den>/<workspace>/topics`, `<den>/pack/topics` and `<den>/inbox`. `pack` is the reserved domain name for pack-wide topics; nothing writes it by default. Workspace names may not take a directory name code already keeps at a den root.
-- The place is derived in code from the sources the model cites (`packages/memory/src/filing.ts`, `placeFor`), never chosen by the model. All-pack sources go to pack; any source without a focus, or a mixed or invalid set, goes to the existing place or the inbox; one valid workspace goes there.
+- The place is derived in code from the sources the model cites (`packages/memory/src/den/filing.ts`, `placeFor`), never chosen by the model. All-pack sources go to pack; any source without a focus, or a mixed or invalid set, goes to the existing place or the inbox; one valid workspace goes there.
 - A topic in a workspace is never moved automatically. Only inbox to workspace is automatic.
 
 ## Alternatives rejected

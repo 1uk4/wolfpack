@@ -29,7 +29,7 @@ describe("ci.yml is the fast PR gate", () => {
 	});
 
 	it("has none of the slow jobs and never runs the slow project, live tests or secrets", () => {
-		expect(Object.keys(ci.jobs).sort()).toEqual(["checks", "ci", "console-tests", "stable", "typecheck", "vitest"]);
+		expect(Object.keys(ci.jobs).sort()).toEqual(["checks", "ci", "console-tests", "runtime", "stable", "typecheck", "vitest"]);
 		expect(code(raw)).not.toMatch(/--project slow|build-runtime|secrets\.|test:live|pull_request_target/);
 	});
 
@@ -50,6 +50,16 @@ describe("ci.yml is the fast PR gate", () => {
 		expect(am.on).not.toHaveProperty("pull_request");
 	});
 
+	it("a PR into wolf/1uk4 calls after-merge.yml with scope=runtime; the ci aggregate needs it and the called jobs skip themselves", () => {
+		const j = ci.jobs.runtime as Job & { uses?: string; with?: { scope?: string } };
+		expect(j.uses).toBe("./.github/workflows/after-merge.yml");
+		expect(j.if).toBe("github.base_ref == 'wolf/1uk4'");
+		expect(j.with?.scope).toBe("runtime");
+		expect([ci.jobs.ci.needs].flat()).toContain("runtime");
+		for (const n of ["console-smoke", "release-smoke", "eval"]) expect(am.jobs[n].if, n).toMatch(/inputs\.scope != 'runtime'/);
+		for (const n of ["slow", "tracer"]) expect(JSON.stringify(am.jobs[n].steps?.find((s) => s.uses === "./.github/actions/affected")), n).toContain("inputs.scope");
+	});
+
 	it("the ci aggregate always runs, needs every other job and fails on any result other than success or skipped", () => {
 		expect(ci.jobs.ci.if).toBe("always()");
 		expect([ci.jobs.ci.needs].flat().sort()).toEqual(Object.keys(ci.jobs).filter((n) => n !== "ci").sort());
@@ -64,8 +74,6 @@ describe("ci.yml is the fast PR gate", () => {
 		const fail = steps.find((s) => s.name === "fail if any check failed")!;
 		expect(fail.env?.LINT).toBe(`\${{ steps.${lint.id}.outcome }}`);
 		expect(fail.run).toMatch(/\$LINT" != success/);
-		expect(steps.some((s) => s.run && /pnpm check:lockfiles/.test(s.run))).toBe(true);
-		expect(JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).scripts["check:lockfiles"]).toBe("node scripts/check-lockfiles.mjs .");
 	});
 
 	it("console tests are split over 5 shards", () => {

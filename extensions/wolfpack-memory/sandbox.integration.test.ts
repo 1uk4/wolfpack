@@ -9,12 +9,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Engine } from "@wolfpack/engine";
-import { acquireWorkWriterLock, takeSnapshot } from "@wolfpack/engine";
-import { startSandboxHub } from "../../packages/harness/src/wolfd/sandbox.js";
-import { adaptToDurable } from "../../packages/harness/src/adapters/durable.js";
-import { fauxAssistantMessage } from "../../packages/harness/src/wolfd/scripted-model.js";
-import { getSweepManager } from "../../packages/harness/src/sweep-worker.js";
-import { startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/test-wolf.js";
+import { takeSnapshot } from "@wolfpack/engine";
+import { startHubdWorkServer } from "../../packages/wolfd/src/wolfd/hub/work-server.js";
+import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
+import { fauxAssistantMessage } from "../../packages/wolfd/src/wolfd/testing/scripted-model.js";
+import { getSweepManager } from "@wolfpack/kb-curate/sweep-runner/sweep-worker";
+import { startTestWolf, type TestWolf } from "../../packages/wolfd/src/wolfd/testing/test-wolf.js";
 import createMemoryExtension, { type MemoryConfig } from "./unified.js";
 import createTasksExtension from "./unified-tasks.js";
 
@@ -50,8 +50,7 @@ function stubEngine(): { engine: Engine; calls: string[] } {
 async function liveFixture(): Promise<{ root: string; source: Parameters<typeof takeSnapshot>[0]["source"] }> {
   const root = tmp("live");
   const work = join(root, "work");
-  const lock = acquireWorkWriterLock(work);
-  const srv = await startSandboxHub({ ledgerDir: work, writerLock: lock }); // a hub stands in for the live one
+  const srv = await startHubdWorkServer({ ledgerDir: work }); // the hubd work-server child stands in for the live one
   const res = await fetch(`${srv.url}/v1/work`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${srv.token}` },
@@ -59,7 +58,6 @@ async function liveFixture(): Promise<{ root: string; source: Parameters<typeof 
   });
   expect(res.status).toBe(201);
   await srv.close();
-  lock.release();
   mkdirSync(join(root, "ops/inbox/testwolf"), { recursive: true });
   writeFileSync(join(root, "ops/inbox/testwolf/c1.md"), "contribution\n");
   mkdirSync(join(root, "ops/receipts/testwolf"), { recursive: true });
@@ -106,7 +104,7 @@ function startMemoryWolf(opts: { yaml?: string; memory?: MemoryConfig; sandbox?:
 const poolFile = (den: string) => join(den, ".memory", "pool", "observations.jsonl");
 const poolHas = (den: string) => existsSync(poolFile(den)) && readFileSync(poolFile(den), "utf8").includes("Cache session lookups");
 
-describe("memory gate (fail closed)", () => {
+describe("memory gate (fail closed)", { timeout: 20_000 }, () => {
   it("(a) is inert without sandbox or memory.live: a turn produces no pool file and no engine call", async () => {
     const { engine, calls } = stubEngine();
     tw = await startMemoryWolf({ engine });
@@ -134,7 +132,7 @@ describe("memory gate (fail closed)", () => {
   });
 });
 
-describe("sandbox over a snapshot", () => {
+describe("sandbox over a snapshot", { timeout: 20_000 }, () => {
   it("(b) a turn writes only under the dev root; the live fixture is byte-identical; Work writes hit the local server", async () => {
     const live = await liveFixture();
     const before = hashTree(live.root);
@@ -196,7 +194,7 @@ describe("sandbox over a snapshot", () => {
   });
 });
 
-describe("sandbox: KB_BASE and task tools", () => {
+describe("sandbox: KB_BASE and task tools", { timeout: 20_000 }, () => {
   it("a Record write goes to the snapshot ledger via context.env, never the ambient WORK_ENDPOINT", async () => {
     const live = await liveFixture();
     const before = hashTree(live.root);

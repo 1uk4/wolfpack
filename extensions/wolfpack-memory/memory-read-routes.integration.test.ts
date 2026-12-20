@@ -4,7 +4,7 @@
  * seam; the sandbox root is a temp snapshot with its own local Work server, and a "live" tree is hashed before/after.
  */
 import { createHash } from "node:crypto";
-import { writeFocusOfConversation } from "./conversation-binding.js";
+import { createFocusStore } from "@wolfpack/memory";
 import { createServer } from "node:http";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,11 +12,11 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Engine } from "@wolfpack/engine";
 import { takeSnapshot } from "@wolfpack/engine";
-import { ErrorEnvelopeSchema, MemoryObservationsSchema, MemoryStatusSchema, MemoryTopicSchema, PROTOCOL_VERSION, WorkRecordResponseSchema, type MemoryEvent } from "@wolfpack/protocol";
-import { adaptToDurable } from "../../packages/harness/src/adapters/durable.js";
-import { fauxAssistantMessage } from "../../packages/harness/src/wolfd/scripted-model.js";
-import { startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/test-wolf.js";
-import { memoryState, readWorkRecord } from "../../packages/harness/src/wolfd/memory-read.js";
+import { V1ErrorEnvelopeSchema, MemoryObservationsSchema, MemoryStatusSchema, MemoryTopicSchema, PROTOCOL_VERSION, WorkRecordResponseSchema, type MemoryEvent } from "@wolfpack/protocol";
+import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
+import { fauxAssistantMessage } from "../../packages/wolfd/src/wolfd/testing/scripted-model.js";
+import { startTestWolf, type TestWolf } from "../../packages/wolfd/src/wolfd/testing/test-wolf.js";
+import { memoryState, readWorkRecord } from "@wolfpack/memory";
 import createMemoryExtension from "./unified.js";
 
 const dirs: string[] = [];
@@ -118,7 +118,7 @@ function collect(t: TestWolf): MemoryEvent[] {
   const ctl = new AbortController();
   aborts.push(ctl);
   (async () => {
-    for await (const e of t.client.watchMemory!("testwolf", { signal: ctl.signal })) events.push(e);
+    for await (const e of t.client.v1.wolves.memoryEvents({ path: { name: "testwolf" } }, { signal: ctl.signal })) events.push(e);
   })().catch(() => {});
   return events;
 }
@@ -130,7 +130,7 @@ async function waitFor(cond: () => boolean, ms = 6000): Promise<void> {
   }
 }
 const types = (evs: MemoryEvent[]) => evs.map((e) => e.type);
-const errorOf = async (res: Response) => ErrorEnvelopeSchema.parse(await res.json());
+const errorOf = async (res: Response) => V1ErrorEnvelopeSchema.parse(await res.json()).error;
 
 /** A work item in the sandbox's local Work server, with a document body. */
 async function createWorkItem(t: TestWolf, body: string): Promise<string> {
@@ -187,8 +187,8 @@ describe("memory read routes", { timeout: 30_000 }, () => {
     const den = MemoryTopicSchema.parse(await (await get(t, "/v1/wolves/testwolf/memory/topics/caching?scope=den")).json());
     expect(den).toMatchObject({ scope: "den", id: "caching", promotable: true });
     // the typed client agrees with the raw routes
-    expect(await t.client.getMemoryStatus!("testwolf")).toEqual(afterP);
-    expect(await t.client.getMemoryTopic!("testwolf", "caching", { scope: "session" })).toMatchObject({ scope: "session" });
+    expect(await t.client.v1.wolves.memoryStatus({ path: { name: "testwolf" } })).toEqual(afterP);
+    expect(await t.client.v1.memory.getTopic({ path: { name: "testwolf", id: "caching" }, query: { scope: "session" } })).toMatchObject({ scope: "session" });
 
     expect(hashTree(live)).toEqual(liveBefore);
   });
@@ -322,7 +322,7 @@ describe("memory read routes", { timeout: 30_000 }, () => {
     expect(rec.plan).not.toContain("generated");
     expect(rec.record).toBe("### Decisions\n\n- Cache five minutes");
     expect(rec.updated).toMatch(/^\d{4}-\d{2}-\d{2}/);
-    expect(await t.client.getWorkRecord!("testwolf", id)).toEqual(rec);
+    expect(await t.client.v1.wolves.workRecord({ path: { name: "testwolf", id: id } })).toEqual(rec);
 
     const none = await createWorkItem(t, "## Plan\n\nonly a plan\n");
     expect(WorkRecordResponseSchema.parse(await (await get(t, `/v1/wolves/testwolf/work/${none}/record`)).json()).record).toBe("");
@@ -334,10 +334,10 @@ describe("memory read routes", { timeout: 30_000 }, () => {
 
     // bound: the lineage root's binding file, with title/kind from the Work API; per-thread and default agree
     const cid = t.wolf.conversation.id;
-    writeFocusOfConversation(t.wolf.config.den, Number(cid), { itemId: id, workspace: "wolfpack", since: "2026-10-26T00:00:00.000Z" });
+    createFocusStore(t.wolf.config.den).setForConversation(Number(cid), { itemId: id, workspace: "wolfpack", since: "2026-10-26T00:00:00.000Z" });
     const want = { workId: id, title: "Cache sessions", kind: "task" };
     expect(MemoryStatusSchema.parse(await (await get(t, "/v1/wolves/testwolf/memory")).json()).bound).toEqual(want);
-    expect((await t.client.getMemoryStatus!("testwolf", { thread: t.home })).bound).toEqual(want);
+    expect((await t.client.v1.wolves.memoryStatus({ path: { name: "testwolf" }, query: { thread: t.home } })).bound).toEqual(want);
   });
 
   it("work record: a feature lists its children (with dependsOn); a task has none; a failing list leaves the record intact", async () => {
@@ -362,7 +362,7 @@ describe("memory read routes", { timeout: 30_000 }, () => {
     expect(byId.get(a)).toEqual({ id: a, title: "A", kind: "task", stage: expect.any(String), dependsOn: [] });
     expect(byId.get(b)!.dependsOn).toEqual([a]);
     expect(byId.get(c)!.dependsOn).toEqual([b]);
-    expect(await t.client.getWorkRecord!("testwolf", feature)).toEqual(rec);
+    expect(await t.client.v1.wolves.workRecord({ path: { name: "testwolf", id: feature } })).toEqual(rec);
 
     const task = WorkRecordResponseSchema.parse(await (await get(t, `/v1/wolves/testwolf/work/${c}/record`)).json());
     expect(task.children).toBeUndefined();
@@ -393,7 +393,7 @@ describe("memory read routes", { timeout: 30_000 }, () => {
       res.setHeader("Content-Type", "application/json");
       if (req.url?.startsWith("/v1/work?")) {
         res.statusCode = 500;
-        res.end(JSON.stringify({ code: "internal", message: "boom" }));
+        res.end(JSON.stringify({ error: { code: "server_error", message: "boom", requestId: "r1" } }));
       } else res.end(JSON.stringify({ item: { id: "work-wolfpack-f", title: "F", kind: "feature", domain: "wolfpack", dependsOn: [], stage: "in_build" }, body: "## Plan\n\nx\n" }));
     });
     await new Promise<void>((r) => stub.listen(0, "127.0.0.1", r));
@@ -419,14 +419,14 @@ describe("memory read routes", { timeout: 30_000 }, () => {
 
   it("wolf summaries carry the librarian flag, and KB roots reach the server only with a KB copy", async () => {
     const plain = await startMemoryWolf();
-    expect((await plain.client.listWolves())[0]).toMatchObject({ name: "testwolf", librarian: false });
+    expect((await plain.client.v1.wolves.list().then((r) => r.items))[0]).toMatchObject({ name: "testwolf", librarian: false });
     expect(plain.wolf.kbRoots).toBeUndefined();
     await plain.stop();
     tw = undefined;
 
     const { dev } = await liveAndDev(true);
     const lib = await startMemoryWolf({ dev, yaml: "memory:\n  librarian: true\n" });
-    expect((await lib.client.listWolves())[0]).toMatchObject({ name: "testwolf", librarian: true });
+    expect((await lib.client.v1.wolves.list().then((r) => r.items))[0]).toMatchObject({ name: "testwolf", librarian: true });
     expect(lib.wolf.kbRoots).toMatchObject({ kbBase: join(dev, "kb-base"), opsRoot: join(dev, "ops") });
   });
 });

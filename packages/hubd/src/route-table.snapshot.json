@@ -1,0 +1,1444 @@
+{
+  "DELETE /v1/machines/:id": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "DELETE /v1/threads/:id": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "DELETE /v1/threads/:id/focus": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "DELETE /v1/threads/:id/submissions/:messageId": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "DELETE /v1/tokens/:id": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "DELETE /v1/wolves/:name": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "DELETE /v1/wolves/:name/prompts/:id": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "DELETE /v1/wolves/:name/workspace/rebuild/:jobId": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "DELETE /v1/work/:id": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "DELETE /v1/work/:id/hold": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "DELETE /v1/workspaces/:id": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "DELETE /v1/workspaces/:id/instructions/:name": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "GET /healthz": {
+    "none": "handler",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "GET /pair": {
+    "none": "handler",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "GET /v1/activity/history": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "GET /v1/activity/presence": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "GET /v1/activity/stats": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "GET /v1/admin/kb/rebuild/plans": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "GET /v1/contributions": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "GET /v1/contributions/receipts": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "GET /v1/events": {
+    "none": "401 unauthenticated",
+    "browser": "200 stream",
+    "worker": "200 stream",
+    "wolfScoped": "200 stream",
+    "owner": "200 stream"
+  },
+  "GET /v1/graph": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "GET /v1/graph/positions": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "GET /v1/install": {
+    "none": "handler",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "GET /v1/kb/activity": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "GET /v1/kb/commits": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "GET /v1/kb/curation/plan": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "GET /v1/kb/domains": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "GET /v1/kb/domains/:domain": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "GET /v1/kb/domains/:domain/changes": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "GET /v1/kb/domains/:domain/manifest": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "GET /v1/kb/entries/:id": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "404 not_found",
+    "wolfScoped": "404 not_found",
+    "owner": "404 not_found"
+  },
+  "GET /v1/kb/entries/:id/history": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "GET /v1/kb/graph": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "GET /v1/kb/settings": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "GET /v1/kb/usage/:domain": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "GET /v1/machines": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "GET /v1/machines/:id": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "404 not_found",
+    "wolfScoped": "404 not_found",
+    "owner": "404 not_found"
+  },
+  "GET /v1/machines/:id/keys": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "GET /v1/machines/keys": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "GET /v1/models": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "GET /v1/needs-you": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "GET /v1/pack": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "GET /v1/pack/health": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "GET /v1/prefs/:key": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "GET /v1/presence": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "GET /v1/registry/instances": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "GET /v1/settings": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "GET /v1/threads": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "GET /v1/threads/:id": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "404 not_found",
+    "owner": "404 not_found"
+  },
+  "GET /v1/threads/:id/attachments/:attachmentId": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "404 not_found",
+    "owner": "404 not_found"
+  },
+  "GET /v1/threads/:id/cards/:callId": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "404 not_found",
+    "owner": "404 not_found"
+  },
+  "GET /v1/threads/:id/changes": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "404 not_found",
+    "owner": "404 not_found"
+  },
+  "GET /v1/threads/:id/changes/:setId": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "404 not_found",
+    "owner": "404 not_found"
+  },
+  "GET /v1/threads/:id/children": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "404 not_found",
+    "owner": "404 not_found"
+  },
+  "GET /v1/threads/:id/context": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "404 not_found",
+    "owner": "404 not_found"
+  },
+  "GET /v1/threads/:id/cost": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "404 not_found",
+    "owner": "404 not_found"
+  },
+  "GET /v1/threads/:id/diagrams/:diagramId": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "404 not_found",
+    "owner": "404 not_found"
+  },
+  "GET /v1/threads/:id/focus": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "404 not_found",
+    "owner": "404 not_found"
+  },
+  "GET /v1/threads/:id/git": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "404 not_found",
+    "owner": "404 not_found"
+  },
+  "GET /v1/threads/:id/ledger": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "404 not_found",
+    "owner": "404 not_found"
+  },
+  "GET /v1/threads/:id/model": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "404 not_found",
+    "owner": "404 not_found"
+  },
+  "GET /v1/threads/:id/settings": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "404 not_found",
+    "owner": "404 not_found"
+  },
+  "GET /v1/threads/:id/stream": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "404 not_found",
+    "owner": "404 not_found"
+  },
+  "GET /v1/threads/:id/workspace/status": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "404 not_found",
+    "owner": "404 not_found"
+  },
+  "GET /v1/tokens": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "GET /v1/updates": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "GET /v1/updates/notes": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "GET /v1/usage": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "GET /v1/usage/stats": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "GET /v1/wolves": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "GET /v1/wolves/:name": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "404 not_found",
+    "wolfScoped": "404 not_found",
+    "owner": "404 not_found"
+  },
+  "GET /v1/wolves/:name/activity": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "GET /v1/wolves/:name/cards": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "GET /v1/wolves/:name/events": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "GET /v1/wolves/:name/frame-file": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "GET /v1/wolves/:name/kb/entries/:id": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "GET /v1/wolves/:name/kb/graph": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "GET /v1/wolves/:name/memory": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "GET /v1/wolves/:name/memory/observations": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "GET /v1/wolves/:name/memory/plan": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "GET /v1/wolves/:name/memory/session-topics": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "GET /v1/wolves/:name/memory/settings": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "GET /v1/wolves/:name/memory/status": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "GET /v1/wolves/:name/memory/topics": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "GET /v1/wolves/:name/memory/topics/:id": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "GET /v1/wolves/:name/memory/tree": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "GET /v1/wolves/:name/memory/tree/:workId": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "GET /v1/wolves/:name/prompts": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "GET /v1/wolves/:name/prompts/:id": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "GET /v1/wolves/:name/session-sizes": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "GET /v1/wolves/:name/settings": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "GET /v1/wolves/:name/system-maps": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "GET /v1/wolves/:name/work": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "GET /v1/wolves/:name/work/:id/graduate/observations": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "GET /v1/wolves/:name/work/:id/graduate/status": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "GET /v1/wolves/:name/work/:id/record": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "GET /v1/wolves/:name/workspace/base-diff": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "GET /v1/wolves/:name/workspace/diff": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "GET /v1/wolves/:name/workspace/events": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "GET /v1/wolves/:name/workspace/file": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "GET /v1/wolves/:name/workspace/listing": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "GET /v1/wolves/:name/workspace/rebuild/:jobId": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "GET /v1/wolves/:name/workspace/tree": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "GET /v1/work": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "GET /v1/work/:id": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "GET /v1/work/:id/graduation": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "GET /v1/work/:id/graduation/observations": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "GET /v1/work/:id/observations": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "GET /v1/work/:id/record": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "GET /v1/work/requests": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "GET /v1/work/requests/:rid": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "404 not_found",
+    "wolfScoped": "404 not_found",
+    "owner": "404 not_found"
+  },
+  "GET /v1/workspaces": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "GET /v1/workspaces/:id": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "404 not_found",
+    "wolfScoped": "404 not_found",
+    "owner": "404 not_found"
+  },
+  "GET /v1/workspaces/:id/branches": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "404 not_found",
+    "owner": "404 not_found"
+  },
+  "GET /v1/workspaces/:id/instructions": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "404 not_found",
+    "wolfScoped": "404 not_found",
+    "owner": "404 not_found"
+  },
+  "GET /v1/workspaces/:id/instructions/:name": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "404 not_found",
+    "wolfScoped": "404 not_found",
+    "owner": "404 not_found"
+  },
+  "GET /v1/workspaces/:id/instructions/:name/revisions": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "404 not_found",
+    "wolfScoped": "404 not_found",
+    "owner": "404 not_found"
+  },
+  "PATCH /v1/kb/settings": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "PATCH /v1/machines/:id": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "PATCH /v1/pack": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "PATCH /v1/threads/:id": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "PATCH /v1/wolves/:name": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "PATCH /v1/wolves/:name/memory/settings": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "PATCH /v1/work": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "PATCH /v1/work/:id": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "PATCH /v1/workspaces/:id": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "POST /v1/activity": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "POST /v1/admin/kb/rebuild/apply": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "POST /v1/admin/kb/rebuild/preview": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "POST /v1/admin/kb/rebuild/restore": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "POST /v1/contributions": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "POST /v1/contributions/check": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "POST /v1/hub/maintenance/kb-retire": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "POST /v1/hub/maintenance/rebuild": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "POST /v1/kb/commits": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "POST /v1/kb/domains/:domain/manifest-diff": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "POST /v1/kb/entries/delete": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "POST /v1/kb/entries/move": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "POST /v1/kb/entries/restore": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "POST /v1/kb/entries/retire": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "POST /v1/kb/match": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "POST /v1/kb/search": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "POST /v1/kb/sections/remove": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "POST /v1/machines": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "POST /v1/machines/:id/commands": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "POST /v1/machines/:id/key/ack": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "POST /v1/pair": {
+    "none": "handler",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "POST /v1/stt/token": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "POST /v1/threads": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "POST /v1/threads/:id/abort": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "POST /v1/threads/:id/archive": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "POST /v1/threads/:id/attachments": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "POST /v1/threads/:id/cards/:callId/answer": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "POST /v1/threads/:id/cards/:callId/questions/:qid/text": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "POST /v1/threads/:id/cards/:callId/skip": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "POST /v1/threads/:id/cards/:callId/submit": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "POST /v1/threads/:id/compact": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "POST /v1/threads/:id/submit": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "POST /v1/tokens": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "POST /v1/tokens/:id/gate": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "POST /v1/tokens/pairing-codes": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "POST /v1/usage": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "POST /v1/wolves": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "POST /v1/wolves/:name/memory/consolidate": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "POST /v1/wolves/:name/memory/promote": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "POST /v1/wolves/:name/retire": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "POST /v1/wolves/:name/settings/restart": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "POST /v1/wolves/:name/settings/reveal": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "POST /v1/wolves/:name/work/:id/graduate/confirm": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "POST /v1/wolves/:name/work/:id/graduate/preview": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "POST /v1/wolves/:name/work/graduation/busy": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "POST /v1/wolves/:name/work/graduation/promote": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "POST /v1/wolves/:name/work/observations/flush": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "POST /v1/wolves/:name/workspace/cleanup/apply": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "POST /v1/wolves/:name/workspace/cleanup/plan": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "POST /v1/wolves/:name/workspace/rebuild": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "POST /v1/wolves/:name/workspace/rebuild/plan": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "POST /v1/work": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "POST /v1/work/:id/graduate": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "POST /v1/work/:id/graduate-direct": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "POST /v1/work/:id/graduation": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "POST /v1/work/:id/graduation/confirm": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "POST /v1/work/:id/graduation/preview": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "POST /v1/work/:id/observations": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "POST /v1/work/:id/observations/flush": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "POST /v1/work/:id/record": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "POST /v1/work/:id/requests": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "POST /v1/work/requests/:rid/approve": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "POST /v1/work/requests/:rid/reject": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "POST /v1/work/requests/decide": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "POST /v1/workspaces": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "PUT /v1/graph/positions": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "PUT /v1/pack": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "PUT /v1/prefs/:key": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "PUT /v1/presence/consoles/:id": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "PUT /v1/threads/:id/cards/:callId/note": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "PUT /v1/threads/:id/cards/:callId/pages/:page/draft": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "PUT /v1/threads/:id/focus": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "PUT /v1/threads/:id/model": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "PUT /v1/wolves/:name/memory/topics/:id/keep-local": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "PUT /v1/wolves/:name/prompts/:id": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "PUT /v1/wolves/:name/settings": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "PUT /v1/work/:id/hold": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "PUT /v1/workspaces/:id/instructions/:name": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "PUT /v1/workspaces/:id/shape": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  }
+}

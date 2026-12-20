@@ -20,10 +20,12 @@
   "dependencies": {
     "@wolfpack/client": "*",
     "@wolfpack/engine": "*",
-    "@wolfpack/harness": "*",
-    "@wolfpack/kb": "*",
+    "@wolfpack/kb-curate": "*",
+    "@wolfpack/kb-read": "*",
+    "@wolfpack/kb-store": "*",
     "@wolfpack/protocol": "*",
     "@wolfpack/usage": "*",
+    "@wolfpack/work": "*",
     "@wolfpack/workspaces": "*",
     "ws": "~8.22.0",
     "yaml": "^2.6.0"

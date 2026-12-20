@@ -306,28 +306,6 @@ Local, hub stopped: list (default) or delete (--apply --yes) lone work.created i
 - `--apply`
 - `--force`
 
-### `hub work-import`
-
-Local, hub stopped: merge a legacy work store into this hub (needs --yes unless --dry-run)
-
-- `--data-dir <value>`
-- `--from-domains <value>`
-- `--from-ledger <value>`
-- `--domains <value>`: Comma separated
-- `--dry-run`
-
-### `hub kb-backfill`
-
-Local, hub stopped: append past curation decisions to the KB ledger (needs --yes unless --dry-run)
-
-- `--data-dir <value>`
-- `--aliases`
-- `--receipts <value>`
-- `--inbox <value>`
-- `--librarian-ledger <value>`
-- `--tz <value>`
-- `--dry-run`
-- `--force`
 
 ### `hub kb-retire`
 
@@ -348,62 +326,6 @@ KB section rebuild through the running hub: preview <domain> | apply <planId> | 
 - `--apply-cross-moves`
 - `--approve-move <k=v>...`
 
-## cutover
-
-### `cutover snapshot`
-
-Tar the hub data dir into --backup-dir with a sha256 manifest
-
-- `--hub-data <value>`
-- `--backup-dir <value>`
-- `--hub-host <value>`
-- `--hub-port <value>`
-- `--no-port-check`
-- `--ledger-fresh-seconds <value>`
-
-### `cutover plan`
-
-Show what apply would do (writes nothing)
-
-- `--hub-data <value>`
-- `--backup-dir <value>`
-- `--hub-host <value>`
-- `--hub-port <value>`
-- `--no-port-check`
-- `--ledger-fresh-seconds <value>`
-
-### `cutover apply`
-
-Run the cutover steps (needs a verified backup and a stopped source hub; a second run is a no-op)
-
-- `--hub-data <value>`
-- `--backup-dir <value>`
-- `--hub-host <value>`
-- `--hub-port <value>`
-- `--no-port-check`
-- `--ledger-fresh-seconds <value>`
-
-### `cutover verify`
-
-Re-hash the cutover backup
-
-- `--hub-data <value>`
-- `--backup-dir <value>`
-- `--hub-host <value>`
-- `--hub-port <value>`
-- `--no-port-check`
-- `--ledger-fresh-seconds <value>`
-
-### `cutover dens <action>`
-
-Dens cutover: snapshot|plan|apply|verify; per-wolf backup, focus-layout migration, models: block and KB roots (the wolf must be stopped)
-
-- `--den <k=v>...`
-- `--wolves-root <value>`
-- `--backup-dir <value>`
-- `--models-from <value>`
-- `--kb-base <value>`
-- `--kb-ops <value>`
 
 ## device
 
@@ -492,12 +414,6 @@ Promote topics to the KB
 ### `memory contribute <text>`
 
 Contribute a note to memory
-
-### `memory migrate`
-
-Local: move a wolf's den to the focus layout; topics with a work item file under that item's workspace (the wolf must be stopped: it counts as running only when its wolfd socket answers; --dry-run prints the plan)
-
-- `--dry-run`
 
 ## test
 

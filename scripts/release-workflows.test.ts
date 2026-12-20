@@ -46,14 +46,13 @@ describe("release.yml", () => {
 		expect(pnpm).toBeLessThan(build);
 	});
 
-	it("installs the console with pnpm (not npm ci) before release-build.sh", () => {
+	it("installs with pnpm (no npm ci) before release-build.sh, for everything but the Docker-built wolfd", () => {
 		type S = Step & { if?: string };
 		const all = steps as S[];
-		const pnpmInstall = all.findIndex((s) => s.run?.includes("pnpm install --frozen-lockfile") && s.if?.includes("== 'console'"));
-		const npmCi = all.find((s) => s.run?.includes("npm ci"));
+		const pnpmInstall = all.findIndex((s) => s.run?.includes("pnpm install --frozen-lockfile") && s.if?.includes("!= 'wolfd'"));
 		const build = all.findIndex((s) => s.run?.includes("release-build.sh"));
 		expect(pnpmInstall).toBeGreaterThanOrEqual(0);
 		expect(pnpmInstall).toBeLessThan(build);
-		expect(npmCi?.if).toContain("!= 'console'");
+		expect(all.some((s) => s.run?.includes("npm ci"))).toBe(false);
 	});
 });

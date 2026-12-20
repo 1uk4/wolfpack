@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { finalFeaturePass } from "./final-pass.js";
-import { InMemoryWorkRecordStore } from "../work-record.js";
+import { InMemoryWorkRecordStore } from "../work-log/work-record.js";
 
 const REC = [
   "## Record",

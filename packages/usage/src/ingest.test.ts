@@ -110,7 +110,7 @@ const SCHEMA = `
 
 /**
  * A den with a pi-durable session.sqlite: conversation 1 is the wolf, 5 a subagent child. With `registry`,
- * the child is also named in wolfd/subagents.json.
+ * the child is also named in wolfd/child-threads.json.
  */
 function makeDen(root: string, registry = true): string {
   const den = path.join(root, "den");
@@ -124,8 +124,8 @@ function makeDen(root: string, registry = true): string {
   if (registry) {
     fs.mkdirSync(path.join(den, "wolfd"));
     fs.writeFileSync(
-      path.join(den, "wolfd", "subagents.json"),
-      JSON.stringify({ children: [{ id: "howler/sub-x", conversationId: "5", agent: "scout" }] }),
+      path.join(den, "wolfd", "child-threads.json"),
+      JSON.stringify({ threads: [{ id: "howler/sub-x", conversationId: "5", summary: { agent: "scout" }, child: {} }] }),
     );
   }
   return den;
@@ -190,6 +190,15 @@ describe("ingestUsage reads the wolf's own session.sqlite", () => {
     const ledgerDir = path.join(tmp, "ledger");
     await ingestUsage(optsFor(den, ledgerDir));
     expect(readLedger(ledgerDir).map((r) => r.use).sort()).toEqual(["main", "subagent:unknown"]);
+  });
+
+  it("attributes a child named only in an old-shape subagents.json (a den not yet migrated, or an older wolfd after a rollback)", async () => {
+    const den = makeDen(tmp, false);
+    fs.mkdirSync(path.join(den, "wolfd"));
+    fs.writeFileSync(path.join(den, "wolfd", "subagents.json"), JSON.stringify({ children: [{ id: "howler/sub-x", conversationId: "5", agent: "scout" }] }));
+    const ledgerDir = path.join(tmp, "ledger");
+    await ingestUsage(optsFor(den, ledgerDir));
+    expect(readLedger(ledgerDir).map((r) => r.use).sort()).toEqual(["main", "subagent:scout"]);
   });
 
   it("skips a corrupt record and still ingests the entries around it", async () => {

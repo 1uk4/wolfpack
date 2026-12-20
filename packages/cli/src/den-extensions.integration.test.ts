@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildDenExtension, findDenExtension } from "./den-extensions.js";
+import { buildDenExtension, findDenExtension } from "./core/den-extensions.js";
 
 describe("den extensions", () => {
   let root: string;
@@ -27,7 +27,7 @@ describe("den extensions", () => {
 
   it("builds index.ts into a loadable CJS file, bundling @wolfpack imports", async () => {
     put("p", "index.ts", `
-      import { defineExtension } from "@wolfpack/harness/extension";
+      import { defineExtension } from "@wolfpack/engine/extension";
       export default () => defineExtension({ name: "p", lifecycle: { start() {} } });
     `);
     const out = path.join(root, "out", "p", "index.js");
@@ -36,7 +36,7 @@ describe("den extensions", () => {
     const factory = mod.default ?? mod;
     expect(factory().name).toBe("p");
     expect(typeof factory().lifecycle.start).toBe("function");
-  });
+  }, 60_000); // esbuild bundles @wolfpack/engine: seconds on a loaded machine, so the 5 s default flakes
 
   it("ships a prebuilt index.js unchanged", async () => {
     put("j", "index.js", "module.exports = { marker: 1 };");

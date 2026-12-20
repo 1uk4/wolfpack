@@ -25,7 +25,7 @@ The hub keeps, per workspace, one **instructions** document and any number of **
 
 Reads are open to paired scopes and to wolves of that workspace. Writes are owner only. A stale `basedOnRevision` on PUT or DELETE is 409 `conflict`, carrying the current document. Over 64 KB is 400. The routes are in `V1_ROUTES` (`packages/protocol/src/v1/routes.ts`).
 
-SDK (`packages/client/src/v1/ops.ts`): `workspaces.instructionsList/instructionsGet/instructionsPut/instructionsDelete/instructionsRevisions`. (The ADR sketched `workspaces.instructions.list`; the built names are flat.)
+SDK (`packages/client/src/routes/ops.ts`): `workspaces.instructionsList/instructionsGet/instructionsPut/instructionsDelete/instructionsRevisions`. (The ADR sketched `workspaces.instructions.list`; the built names are flat.)
 
 ## Event
 
@@ -33,7 +33,7 @@ SDK (`packages/client/src/v1/ops.ts`): `workspaces.instructionsList/instructions
 
 ## wolfd
 
-`WorkspaceInstructions` (`packages/harness/src/wolfd/workspace-instructions.ts`) fetches the manifest with text, keeps it in memory for the synchronous prompt code, and writes it to `<wolfHome>/den/cache/instructions/<workspace>.json`.
+`WorkspaceInstructions` (`packages/wolfd/src/wolfd/workspace/workspace-instructions.ts`) fetches the manifest with text, keeps it in memory for the synchronous prompt code, and writes it to `<wolfHome>/den/cache/instructions/<workspace>.json`.
 
 - **Refresh.** Before each turn, before each subagent spawn, and when the event marks the workspace dirty. A new revision applies on the next turn, not mid-turn.
 - **Hub down.** wolfd serves the cached copy and marks it stale. With no cache it falls back to the repo files for a git workspace and to nothing for a folder workspace, with one warning. A thread never fails to start because of instructions.

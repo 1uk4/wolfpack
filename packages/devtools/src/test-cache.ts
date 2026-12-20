@@ -15,11 +15,11 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { type Closure, consoleTestFiles, hashFiles, listFiles, openResolver, relatedTests, type Resolver } from "./test-closure.js";
 
-export const DEFAULT_CACHE_DIR = join(homedir(), ".cache", "wolfpack", "test-results");
-export const MAX_AGE_MS = 14 * 86_400_000;
-export const MAX_ENTRIES = 200;
+const DEFAULT_CACHE_DIR = join(homedir(), ".cache", "wolfpack", "test-results");
+const MAX_AGE_MS = 14 * 86_400_000;
+const MAX_ENTRIES = 200;
 /** Only these environment variables are part of the key. */
-export const ENV_ALLOW_LIST = ["CI", "TZ", "LANG", "LC_ALL", "NODE_OPTIONS", "FORCE_COLOR"] as const;
+const ENV_ALLOW_LIST = ["CI", "TZ", "LANG", "LC_ALL", "NODE_OPTIONS", "FORCE_COLOR"] as const;
 
 /**
  * Tests whose outcome depends on the real home directory or its config.
@@ -28,16 +28,16 @@ export const ENV_ALLOW_LIST = ["CI", "TZ", "LANG", "LC_ALL", "NODE_OPTIONS", "FO
  * The others pass either way but read or write under the real home by absolute path (their expected values come from
  * the same homedir()), so they are kept out of the cache as a precaution; a wrongly uncached run only costs a rerun.
  */
-export const HOME_CONFIG_TESTS = [
+const HOME_CONFIG_TESTS = [
   // measured
   "extensions/wolfpack-memory/consolidation-trigger.integration.test.ts",
   "extensions/wolfpack-memory/session-topics.integration.test.ts",
   "extensions/wolfpack-memory/unbind-on-complete.test.ts",
   // read by hand: real homedir() / HOME
-  "packages/harness/src/wolfd/subagents-containment.integration.test.ts",
+  "packages/wolfd/src/wolfd/children/integration/children-containment.integration.test.ts",
   "packages/devtools/src/sandbox-cmd.integration.test.ts",
-  "packages/hubd/src/devmode.test.ts",
-  "packages/kb/src/shared/mirror-guard.test.ts",
+  "packages/hubd/src/cli/devmode.test.ts",
+  "packages/kb-store/src/shared/mirror-guard.test.ts",
 ];
 
 const sha = (...parts: string[]) => {
@@ -130,7 +130,7 @@ function bridgeStamp(root: string): string {
  * Blind spot, on purpose: a test that reads any OTHER file under the home directory is not covered by this hash;
  * such tests are listed in HOME_CONFIG_TESTS, which are never cached.
  */
-export const HOME_CONFIG_FILES = ["config.yaml", "devices.yaml", ".env"] as const;
+const HOME_CONFIG_FILES = ["config.yaml", "devices.yaml", ".env"] as const;
 
 function configHash(configDir: string): string {
   const h = createHash("sha256");
@@ -170,11 +170,16 @@ export interface KeyInfo {
   conservative?: string;
   /** The test files the scanner selected (content keys only): a `related` run executes exactly these. */
   tests?: string[];
+  /** A selected test carries `// wolfpack-test: no-cache` (it reads repo files via fs): the run is never read from or written to the cache. */
+  uncacheable?: boolean;
 }
+
+const NO_CACHE_MARKER = /^[ \t]*\/\/ wolfpack-test: no-cache[ \t]*$/m;
+
 
 const TEST_FILE = /\.test\.[cm]?[jt]sx?$/;
 const CODE_FILE = /\.[cm]?[jt]sx?$/;
-const CONFIG_FILES = ["vitest.config.ts", "vitest.setup.ts", "vitest.config.mts", "vitest.workspace.ts", "tsconfig.json", "tsconfig.base.json", "tsconfig.extensions.json", "package.json", "pnpm-lock.yaml", "package-lock.json", "pnpm-workspace.yaml"];
+const CONFIG_FILES = ["vitest.config.ts", "vitest.setup.ts", "vitest.config.mts", "vitest.workspace.ts", "tsconfig.json", "tsconfig.base.json", "tsconfig.extensions.json", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"];
 
 /**
  * The test files a run selects and the files they depend on, or the reason that cannot be known.
@@ -252,7 +257,14 @@ export function cacheKeyInfo(i: KeyInput): KeyInfo {
       built.update(`${d}:gone`);
     }
   }
-  return { tests: sel.tests, key: sha("content", sel.tests.join("\n"), hashFiles(root, all), built.digest("hex"), ...common) };
+  const uncacheable = sel.tests.some((t) => {
+    try {
+      return NO_CACHE_MARKER.test(readFileSync(join(root, t), "utf8"));
+    } catch {
+      return false;
+    }
+  });
+  return { tests: sel.tests, ...(uncacheable ? { uncacheable } : {}), key: sha("content", sel.tests.join("\n"), hashFiles(root, all), built.digest("hex"), ...common) };
 }
 
 export function cacheKey(i: KeyInput): string {

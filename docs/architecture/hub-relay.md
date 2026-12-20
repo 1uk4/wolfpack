@@ -4,7 +4,7 @@ Status: **built** (F15, `work-wolfpack-RXFEwGT`). This page describes what the h
 
 The hub reaches a machine's thread routes over the `/v1/link` WebSocket. For threads the relay is frame-aware: it resolves a thread id to its machine, keeps a ring of recent frames per live thread keyed by the `<boot>:<seq>` cursor, pings idle client streams, answers a cursor that fell outside the ring with the machine's snapshot, and streams attachment uploads through with a size limit.
 
-Code: `packages/hubd/src/relay.ts` (requests, routing, uploads), `packages/hubd/src/thread-ring.ts` (the pure ring: no I/O, no timers; the shared upstream, fan-out, pings and stall handling live in `relay.ts`), `packages/hubd/src/link.ts`, `packages/hubd/src/scope-policy.ts`; `packages/workerd/src/relay.ts` (the machine side); `packages/protocol/src/link.ts` (frames and defaults).
+Code: `packages/hubd/src/server/routes/relay.ts` (requests, routing, uploads), `packages/hubd/src/services/relay/thread-ring.ts` (the pure ring: no I/O, no timers; the shared upstream, fan-out, pings and stall handling live in `relay.ts`), `packages/hubd/src/services/registry/link.ts`, `packages/hubd/src/services/auth/scope-policy.ts`; `packages/workerd/src/router/relay.ts` (the machine side); `packages/protocol/src/link.ts` (frames and defaults).
 
 ## Routing and ids
 
@@ -58,14 +58,14 @@ The defaults are `THREAD_RELAY_DEFAULTS` in `packages/protocol/src/link.ts`. All
 
 ## SDK watch
 
-`HttpConsoleClient.watch(threadId, opts)` works against a machine or the hub (same route, `hub.relay`). The hub's closing `error` frame (a link drop after the head) counts as a lost connection: the client reconnects from its cursor. The `<boot>:<seq>` id of the last frame is its only resume state: it is sent as `Last-Event-ID` on every reconnect, id-only pings advance it, a snapshot goes to `onSnapshot` and is otherwise just a frame, and the client keeps no numeric id and drops nothing. `opts.cursor` seeds the first request; `opts.from` (a bare seq) is deprecated and only seeds the first `Last-Event-ID`.
+The v1 client watch (`threadId`, `opts`) works against a machine or the hub (same route, `hub.relay`). The hub's closing `error` frame (a link drop after the head) counts as a lost connection: the client reconnects from its cursor. The `<boot>:<seq>` id of the last frame is its only resume state: it is sent as `Last-Event-ID` on every reconnect, id-only pings advance it, a snapshot goes to `onSnapshot` and is otherwise just a frame, and the client keeps no numeric id and drops nothing. `opts.cursor` seeds the first request; `opts.from` (a bare seq) is deprecated and only seeds the first `Last-Event-ID`.
 
 ## Tests
 
-- `packages/hubd/src/hubd.threads-relay.test.ts`: routing and id resolution, ordered frames across split chunks, malformed frame, resume inside the ring, shared upstream, snapshot resync, ping, stalled client, link down, offline and timeout, scopes, cross-wolf list, uploads (limits, streaming, old machine, a stalled client gets 408, a long machine `pause` is not a 504, the `maxUploads` cap) and downloads; a malformed frame ends the stream with an error frame, an error body over 64 KiB is a 502, and a wolf-scoped token is refused on the list and per-wolf routes.
-- `packages/hubd/src/thread-ring.test.ts`: the ring (replay, resync, eviction, boot change, a seq that does not advance, snapshot restart).
-- `packages/workerd/src/relay.test.ts`, `relay.body.test.ts`, `proxy.test.ts`: the machine side over a real link, flow control, the SDK watch surviving a dropped connection through the hub, and request-body frames out of order, past the declared length, after wolfd already answered, or for an unknown id.
-- `packages/client/src/http.test.ts`: cursor resume, pings, snapshot.
+- `packages/hubd/src/services/relay/hubd-threads-relay.test.ts`: routing and id resolution, ordered frames across split chunks, malformed frame, resume inside the ring, shared upstream, snapshot resync, ping, stalled client, link down, offline and timeout, scopes, cross-wolf list, uploads (limits, streaming, old machine, a stalled client gets 408, a long machine `pause` is not a 504, the `maxUploads` cap) and downloads; a malformed frame ends the stream with an error frame, an error body over 64 KiB is a 502, and a wolf-scoped token is refused on the list and per-wolf routes.
+- `packages/hubd/src/services/relay/thread-ring.test.ts`: the ring (replay, resync, eviction, boot change, a seq that does not advance, snapshot restart).
+- `packages/hubd/src/services/relay/relay.test.ts`, `relay.body.test.ts`, `proxy.test.ts`: the machine side over a real link, flow control, the SDK watch surviving a dropped connection through the hub, and request-body frames out of order, past the declared length, after wolfd already answered, or for an unknown id.
+- `packages/client/src/glue/hub-events.ts` and the `packages/client/src/mock/conformance.*` suites cover the client side (cursor resume, pings, snapshot).
 - `packages/protocol`: frame parsing and the `machine_timeout` 504 / `request_timeout` 408 wire mapping.
 
 ## Where this departs from the design docs

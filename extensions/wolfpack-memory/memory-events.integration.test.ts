@@ -10,11 +10,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { Engine } from "@wolfpack/engine";
 import { takeSnapshot } from "@wolfpack/engine";
 import { MemoryEventSchema, type MemoryEvent } from "@wolfpack/protocol";
-import { adaptToDurable } from "../../packages/harness/src/adapters/durable.js";
-import { fauxAssistantMessage } from "../../packages/harness/src/wolfd/scripted-model.js";
-import { startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/test-wolf.js";
-import { writeFocusOfConversation } from "./conversation-binding.js";
-import { memoryEventsFor } from "@wolfpack/harness/memory";
+import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
+import { fauxAssistantMessage } from "../../packages/wolfd/src/wolfd/testing/scripted-model.js";
+import { startTestWolf, type TestWolf } from "../../packages/wolfd/src/wolfd/testing/test-wolf.js";
+import { createFocusStore } from "@wolfpack/memory";
+import { memoryEventsFor } from "@wolfpack/wolfd/memory";
 import { memoryActionsFor } from "./memory-actions.js";
 import createMemoryExtension from "./unified.js";
 
@@ -90,7 +90,7 @@ function collect(t: TestWolf) {
   const ctl = new AbortController();
   aborts.push(ctl);
   const done = (async () => {
-    for await (const e of t.client.watchMemory!("testwolf", { signal: ctl.signal })) events.push(e);
+    for await (const e of t.client.v1.wolves.memoryEvents({ path: { name: "testwolf" } }, { signal: ctl.signal })) events.push(e);
   })();
   done.catch(() => {});
   return { events, ctl };
@@ -145,7 +145,7 @@ describe("MemoryEvents on the wolf stream", { timeout: 30_000 }, () => {
 
   it("a bound conversation's observation_captured targets the work item (+ feature)", async () => {
     const t = await startWolf("");
-    writeFocusOfConversation(t.wolf.config.den, 1, { itemId: "work-wolfpack-AAAAAAA", workspace: "wolfpack", since: new Date().toISOString(), featureId: "work-wolfpack-FFFFFFF" });
+    createFocusStore(t.wolf.config.den).setForConversation(1, { itemId: "work-wolfpack-AAAAAAA", workspace: "wolfpack", since: new Date().toISOString(), featureId: "work-wolfpack-FFFFFFF" });
     const { events } = collect(t);
     await new Promise((r) => setTimeout(r, 100));
     await t.submit("hello");
@@ -186,7 +186,7 @@ describe("MemoryEvents on the wolf stream", { timeout: 30_000 }, () => {
       (await (await fetch(`${sb.resolved.workEndpoint}/v1/work`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${sb.env.WORK_TOKEN}` }, body: JSON.stringify(body) })).json()) as { id: string };
     const feature = await http({ kind: "feature", domain: "wolfpack", title: "rec feature", assignee: "owner" });
     const task = await http({ kind: "task", domain: "wolfpack", title: "rec task", assignee: "testwolf", successCriteria: "ok", partOf: feature.id });
-    writeFocusOfConversation(t.wolf.config.den, 1, { itemId: task.id, workspace: "wolfpack", since: new Date().toISOString(), featureId: feature.id });
+    createFocusStore(t.wolf.config.den).setForConversation(1, { itemId: task.id, workspace: "wolfpack", since: new Date().toISOString(), featureId: feature.id });
     const { events } = collect(t);
     await new Promise((r) => setTimeout(r, 100));
 

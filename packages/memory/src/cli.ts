@@ -17,12 +17,12 @@
  */
 import { createEngine, engineSteps, loadModelTable, type ModelTable } from "@wolfpack/engine";
 import type { KbRoots } from "@wolfpack/kb-core";
-import { createKbPort } from "@wolfpack/kb/client";
-import { hubTargetFromEnv } from "./crawl/hub.js";
-import { consolidateSession } from "./consolidate.js";
+import { createKbPort } from "@wolfpack/kb-read/client";
+import { hubTargetFromEnv } from "@wolfpack/client/glue";
+import { consolidateSession } from "./consolidation/consolidate.js";
 import { listSessionIds } from "./session/memory.js";
-import { getConsolidatedSessions } from "./den.js";
-import { readResendSet, resendDenTopics } from "./resend.js";
+import { getConsolidatedSessions } from "./den/den.js";
+import { readResendSet, resendDenTopics } from "./den/resend.js";
 import { resolve } from "node:path";
 
 async function main(): Promise<void> {

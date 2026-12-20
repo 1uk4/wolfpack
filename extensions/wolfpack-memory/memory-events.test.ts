@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MemoryEventSchema, type MemoryEvent } from "@wolfpack/protocol";
-import { disposeMemoryEvents, memoryEventsFor, oneLine } from "@wolfpack/harness/memory";
+import { disposeMemoryEvents, memoryEventsFor, oneLine } from "@wolfpack/wolfd/memory";
 import { memoryEmitter } from "./memory-events.js";
 
 describe("memoryEmitter", () => {

@@ -22,12 +22,12 @@ import { roleOfWorkKind } from "@wolfpack/kb-core";
 import { recordOverCap, recordVisibleLength } from "@wolfpack/protocol";
 import { z } from "zod";
 import { WORK_COMPACT_SYSTEM, buildWorkCompactPrompt, parseWorkCompactOutput, type Engine } from "@wolfpack/engine";
-import { APPEND_CAP_FEATURE, APPEND_CAP_TASK, RECORD_HEADING, WorkApiError, extractRecord, type AppendRecordResult, type RecordAppendLine, type WorkRecordStore } from "../work-record.js";
-import { noComments } from "../record-sources.js";
+import { APPEND_CAP_FEATURE, APPEND_CAP_TASK, RECORD_HEADING, WorkApiError, extractRecord, type AppendRecordResult, type RecordAppendLine, type WorkRecordStore } from "../work-log/work-record.js";
+import { noComments } from "@wolfpack/work/node";
 
 export type CompactResult = { ok: true; before: number; after: number; mode: "model" | "trim" } | { ok: false; reason: string };
 
-export const recordCap = (kind: string): number => (roleOfWorkKind(kind) === "deliverable" ? APPEND_CAP_FEATURE : APPEND_CAP_TASK);
+const recordCap = (kind: string): number => (roleOfWorkKind(kind) === "deliverable" ? APPEND_CAP_FEATURE : APPEND_CAP_TASK);
 
 /** The `log_full` reason text says which limit tripped; see `recordFullMessage` (protocol). */
 const COMPACTED = "earlier lines compacted";
@@ -171,7 +171,7 @@ async function compactOnce(opts: {
     const target = Math.floor(cap * 0.5);
     let next: Line[] | null = null;
     try {
-      const raw = await engine.call("workCompact", z.object({ lines: z.array(z.unknown()) }).passthrough(), {
+      const raw = await engine.call("workCompact", z.object({ lines: z.array(z.unknown()) }).loose(), {
         system: WORK_COMPACT_SYSTEM,
         prompt: buildWorkCompactPrompt({ lines: lines.map((l) => ({ kind: modelKind(l), text: l.text })), targetChars: target }),
       });

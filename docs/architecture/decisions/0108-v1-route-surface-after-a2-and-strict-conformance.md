@@ -25,17 +25,17 @@ The SDK transition no longer maps machine keys, kb domains, contributions, memor
 
 ## Strict conformance
 
-`NOT_YET_STRICT` is deleted. `packages/hubd/src/hubd.contract.test.ts` runs the contract suite strict over every `V1_ROUTES` entry. It passes `wolfRuntime: false`, so some groups are skipped, each for a reason:
+`NOT_YET_STRICT` is deleted. `packages/hubd/src/server/hubd-contract.test.ts` runs the contract suite strict over every `V1_ROUTES` entry. It passes `wolfRuntime: false`, so some groups are skipped, each for a reason:
 
 - **Streams:** an SSE or upgrade answer has no JSON body to check.
 - **Bodyless writes:** a write with no body has no request shape to probe.
 - **Wolf-runtime groups:** hubd is not a wolf host; the routes a wolf serves are checked where a wolf runs. The transport checks (unknown routes, protocol version) still run.
 
-Known gap: paged-ask 200 answers are covered only by the fake-machine relay test (`packages/hubd/src/hubd.threads-relay.test.ts`), not by the strict suite. Nothing else checks their shape against the contract.
+Known gap: paged-ask 200 answers are covered only by the fake-machine relay test (`packages/hubd/src/services/relay/hubd-threads-relay.test.ts`), not by the strict suite. Nothing else checks their shape against the contract.
 
 ## F12-9: machines added and removed through PATCH /v1/pack
 
-F12 task 9 asks that `machine add` and `wolf add` be a pack write plus a machine command (open question 4, default a). Design 06 section 3 lists `/v1/machines[/:id]`; 03-pack.md section 4 names only `GET /v1/machines` and `PATCH /v1/machines/:id`. As built, a machine is created or removed by `PATCH /v1/pack` (`{ patch }` with `If-Match`); `PATCH /v1/machines/:id` edits an existing machine and answers 404 for an unknown one (`packages/hubd/src/pack-routes.ts`, `patchEntry`). There is no `POST` or `DELETE` on `/v1/machines`. The SDK has no create or delete machine op. This deviates from the frozen docs and is kept: one writer keeps one revision and one ETag for the pack (decision 0015).
+F12 task 9 asks that `machine add` and `wolf add` be a pack write plus a machine command (open question 4, default a). Design 06 section 3 lists `/v1/machines[/:id]`; 03-pack.md section 4 names only `GET /v1/machines` and `PATCH /v1/machines/:id`. As built, a machine is created or removed by `PATCH /v1/pack` (`{ patch }` with `If-Match`); `PATCH /v1/machines/:id` edits an existing machine and answers 404 for an unknown one (`packages/hubd/src/server/routes/pack-routes.ts`, `patchEntry`). There is no `POST` or `DELETE` on `/v1/machines`. The SDK has no create or delete machine op. This deviates from the frozen docs and is kept: one writer keeps one revision and one ETag for the pack (decision 0015).
 
 ## F7 numbering
 

@@ -34,14 +34,14 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Engine } from "@wolfpack/engine";
-import { acquireWorkWriterLock, takeSnapshot } from "@wolfpack/engine";
-import { startSandboxHub } from "../../packages/harness/src/wolfd/sandbox.js";
-import { ConsolidateResponseSchema, ErrorEnvelopeSchema, MemoryEventSchema, PROTOCOL_VERSION, type MemoryEvent } from "@wolfpack/protocol";
-import { adaptToDurable } from "../../packages/harness/src/adapters/durable.js";
-import { ENGINE_CONTEXT as ctx } from "../../packages/harness/src/engine/index.js";
-import { conversationReaderFor } from "../../packages/harness/src/engine/conversation-reader.js";
-import { fauxAssistantMessage, fauxText, fauxToolCall } from "../../packages/harness/src/wolfd/scripted-model.js";
-import { Park, parkExtension, startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/test-wolf.js";
+import { takeSnapshot } from "@wolfpack/engine";
+import { startHubdWorkServer } from "../../packages/wolfd/src/wolfd/hub/work-server.js";
+import { ConsolidateResponseSchema, V1ErrorEnvelopeSchema, MemoryEventSchema, PROTOCOL_VERSION, type MemoryEvent } from "@wolfpack/protocol";
+import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
+import { ENGINE_CONTEXT as ctx } from "@wolfpack/engine/turn";
+import { conversationReaderFor } from "@wolfpack/engine/turn/conversation-reader.js";
+import { fauxAssistantMessage, fauxText, fauxToolCall } from "../../packages/wolfd/src/wolfd/testing/scripted-model.js";
+import { Park, parkExtension, startTestWolf, type TestWolf } from "../../packages/wolfd/src/wolfd/testing/test-wolf.js";
 import createMemoryExtension from "./unified.js";
 import createTasksExtension from "./unified-tasks.js";
 import { readFocusOfConversation } from "./conversation-binding.js";
@@ -120,14 +120,12 @@ interface Live {
 async function buildLive(): Promise<Live> {
   const root = tmp("live");
   const work = join(root, "work");
-  const lock = acquireWorkWriterLock(work);
-  const srv = await startSandboxHub({ ledgerDir: work, writerLock: lock }); // a hub stands in for the live one
+  const srv = await startHubdWorkServer({ ledgerDir: work }); // the hubd work-server child stands in for the live one
   const http = async (body: unknown) =>
     (await (await fetch(`${srv.url}/v1/work`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${srv.token}` }, body: JSON.stringify(body) })).json()) as { id: string };
   const feature = await http({ kind: "feature", domain: "wolfpack", title: "acceptance feature", assignee: "owner" });
   const task = await http({ kind: "task", domain: "wolfpack", title: "acceptance task", assignee: "howler", successCriteria: "ok", partOf: feature.id });
   await srv.close();
-  lock.release();
   mkdirSync(join(root, "ops", "inbox", "howler"), { recursive: true });
   writeFileSync(join(root, "ops", "inbox", "howler", "old.md"), "an existing live contribution\n");
   mkdirSync(join(root, "den", "kb"), { recursive: true });
@@ -179,7 +177,7 @@ async function consolidate(t: TestWolf, events: MemoryEvent[]) {
       return ConsolidateResponseSchema.parse(fin && "result" in fin ? fin.result : undefined);
     }
     expect(res.status).toBe(409);
-    expect(ErrorEnvelopeSchema.parse(await res.json()).code).toBe("memory_busy");
+    expect(V1ErrorEnvelopeSchema.parse(await res.json()).error).toMatchObject({ code: "busy", details: { reason: "memory_busy" } });
     await new Promise((r) => setTimeout(r, 50));
   }
   throw new Error("consolidate stayed busy");
@@ -227,7 +225,7 @@ describe("durable memory: sandbox acceptance", { timeout: 60_000 }, () => {
     const ctl = new AbortController();
     aborts.push(ctl);
     (async () => {
-      for await (const e of t.client.watchMemory!("howler", { signal: ctl.signal })) events.push(MemoryEventSchema.parse(e));
+      for await (const e of t.client.v1.wolves.memoryEvents({ path: { name: "howler" } }, { signal: ctl.signal })) events.push(MemoryEventSchema.parse(e));
     })().catch(() => {});
     await new Promise((r) => setTimeout(r, 100));
 
@@ -342,7 +340,7 @@ describe("durable memory: sandbox acceptance", { timeout: 60_000 }, () => {
     const ctl = new AbortController();
     aborts.push(ctl);
     (async () => {
-      for await (const e of tw!.client.watchMemory!("howler", { signal: ctl.signal })) events.push(e);
+      for await (const e of tw!.client.v1.wolves.memoryEvents({ path: { name: "howler" } }, { signal: ctl.signal })) events.push(e);
     })().catch(() => {});
     await new Promise((r) => setTimeout(r, 100));
     await tw.submit("hello");

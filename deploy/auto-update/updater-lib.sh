@@ -1,7 +1,7 @@
 # Shared by setup.sh (first install, from a repo copy) and install-updater.sh (every hubd/workerd deploy, from the release bundle).
 # Source it; it defines functions only.
 
-# The units workerd starts for the console's Update now / Retry (packages/workerd/src/commands.ts runUpdate; polkit: 50-workerd-wolves.rules).
+# The units workerd starts for the console's Update now / Retry (packages/workerd/src/router/commands.ts runUpdate; polkit: 50-workerd-wolves.rules).
 UPDATE_UNITS=(wolfpack-auto-update-now.service wolfpack-auto-update-now@.service wolfpack-auto-update-retry.service wolfpack-auto-update-retry@.service)
 
 # install_update_units <src-dir> <unit-dir> <node>: writes each unit with @NODE@ replaced, only when its content differs (atomic rename).

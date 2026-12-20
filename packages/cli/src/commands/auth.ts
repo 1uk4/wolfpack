@@ -18,7 +18,7 @@ export interface AuthDeps extends ResolveDeps {
 }
 
 export const realAuthDeps = async (): Promise<AuthDeps> => {
-  const { prompt } = await import("../prompts.js");
+  const { prompt } = await import("../core/prompts.js");
   return { ...realDeps(), out: (s) => void process.stdout.write(s), promptCode: () => prompt("Pairing code") };
 };
 

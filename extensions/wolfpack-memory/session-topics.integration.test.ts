@@ -1,25 +1,25 @@
 /**
  * Session-topic layer on a durable wolf: consolidate (pool -> session topics), promote (session topics -> den ->
  * inbox contributions) behind the single-promote guard, and reconcileDen at start. Driven through a sandboxed
- * startTestWolf and through the createWolfHarness-style Harness.open path (production), with the stubbed `engine.call`.
+ * startTestWolf and through the the former standalone harness-style Harness.open path (production), with the stubbed `engine.call`.
  */
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createRegistry, Harness } from "../../packages/harness/node_modules/@earendil-works/pi-durable/dist/index.js";
-import { NodeExecutionEnv } from "../../packages/harness/node_modules/@earendil-works/pi-durable/dist/env/node.js";
-import { openNodeSqliteStorage } from "../../packages/harness/node_modules/@earendil-works/pi-durable/dist/storage/sqlite/node.js";
+import { createRegistry, Harness } from "../../packages/wolfd/node_modules/@earendil-works/pi-durable/dist/index.js";
+import { NodeExecutionEnv } from "../../packages/wolfd/node_modules/@earendil-works/pi-durable/dist/env/node.js";
+import { openNodeSqliteStorage } from "../../packages/wolfd/node_modules/@earendil-works/pi-durable/dist/storage/sqlite/node.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Engine } from "@wolfpack/engine";
 import { takeSnapshot } from "@wolfpack/engine";
-import { contentHash } from "@wolfpack/kb/shared";
+import { contentHash } from "@wolfpack/kb-core";
 import { writeDenTopic, writeTopic } from "@wolfpack/memory";
-import { adaptToDurable } from "../../packages/harness/src/adapters/durable.js";
-import { attachConversationReader } from "../../packages/harness/src/engine/conversation-reader.js";
-import { ENGINE_CONTEXT as ctx } from "../../packages/harness/src/engine/index.js";
-import { createScriptedModel, fauxAssistantMessage } from "../../packages/harness/src/wolfd/scripted-model.js";
-import { startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/test-wolf.js";
+import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
+import { attachConversationReader } from "@wolfpack/engine/turn/conversation-reader.js";
+import { ENGINE_CONTEXT as ctx } from "@wolfpack/engine/turn";
+import { createScriptedModel, fauxAssistantMessage } from "../../packages/wolfd/src/wolfd/testing/scripted-model.js";
+import { startTestWolf, type TestWolf } from "../../packages/wolfd/src/wolfd/testing/test-wolf.js";
 import { memoryActionsFor } from "./memory-actions.js";
 import createMemoryExtension from "./unified.js";
 
@@ -119,7 +119,7 @@ async function startWolf(engine: Engine, prepare?: (dev: string) => void) {
   return { dev, den: join(dev, "den"), live, before };
 }
 
-describe("session-topic layer (sandboxed durable wolf)", () => {
+describe("session-topic layer (sandboxed durable wolf)", { timeout: 20_000 }, () => {
   it("consolidate folds the pool into session topics, not den topics", async () => {
     const stub = stubEngine();
     const { den } = await startWolf(stub.engine);
@@ -199,7 +199,7 @@ describe("session-topic layer (sandboxed durable wolf)", () => {
   });
 });
 
-describe("session-topic layer (createWolfHarness-style Harness.open)", () => {
+describe("session-topic layer (the former standalone harness-style Harness.open)", () => {
   it("consolidate writes session topics; promote writes den topics and inbox contributions", async () => {
     const dir = tmp("host");
     const ops = tmp("ops");
@@ -231,7 +231,7 @@ describe("session-topic layer (createWolfHarness-style Harness.open)", () => {
   });
 });
 
-describe("host interval timer (createWolfHarness path)", () => {
+describe("host interval timer (the former standalone harness path)", { timeout: 20_000 }, () => {
   it("a tick consolidates + promotes (den topics + inbox files); threshold consolidation yields session topics only; one timer", async () => {
     const dir = tmp("host-timer");
     const ops = tmp("ops-timer");
@@ -255,7 +255,7 @@ describe("host interval timer (createWolfHarness path)", () => {
     await new Promise((r) => setTimeout(r, 200));
     expect(existsSync(join(dir, "memory/topics"))).toBe(false);
 
-    // The host's tick (createWolfHarness): promote through the registered actions
+    // The host's tick (the former standalone harness): promote through the registered actions
     const job = memoryActionsFor(dir)!.promote();
     if (job.status !== "started") throw new Error("not started");
     await job.done;

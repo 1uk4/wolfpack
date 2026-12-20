@@ -1,5 +1,5 @@
 /**
- * Seam: key-file.cjs (readKey / writeKey / keyProblem) on real temp files. It mirrors packages/workerd/src/key-store.ts's file rules.
+ * Seam: key-file.cjs (readKey / writeKey / keyProblem) on real temp files. It mirrors packages/workerd/src/services/key-store.ts's file rules.
  * Catches: wrong format, loose mode, unsafe characters reaching the file, other lines lost on write.
  * Misses: workerd actually reading the file (covered by supervisor.integration.test.ts).
  */

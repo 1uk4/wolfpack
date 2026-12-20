@@ -10,11 +10,11 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Engine } from "@wolfpack/engine";
 import { takeSnapshot } from "@wolfpack/engine";
-import { runSweepTick, type CachedEmbedder } from "@wolfpack/kb/librarian";
+import { runSweepTick, type CachedEmbedder } from "@wolfpack/kb-curate/librarian";
 import { MemoryEventSchema, type MemoryEvent } from "@wolfpack/protocol";
-import { fauxAssistantMessage } from "../../packages/harness/src/wolfd/scripted-model.js";
-import { startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/test-wolf.js";
-import { getSweepManager } from "../../packages/harness/src/sweep-worker.js";
+import { fauxAssistantMessage } from "../../packages/wolfd/src/wolfd/testing/scripted-model.js";
+import { startTestWolf, type TestWolf } from "../../packages/wolfd/src/wolfd/testing/test-wolf.js";
+import { getSweepManager } from "@wolfpack/kb-curate/sweep-runner/sweep-worker";
 
 const dirs: string[] = [];
 const tmp = (p: string) => {
@@ -82,7 +82,7 @@ function collect(t: TestWolf): MemoryEvent[] {
   const ctl = new AbortController();
   aborts.push(ctl);
   (async () => {
-    for await (const e of t.client.watchMemory!("testwolf", { signal: ctl.signal })) events.push(e);
+    for await (const e of t.client.v1.wolves.memoryEvents({ path: { name: "testwolf" } }, { signal: ctl.signal })) events.push(e);
   })().catch(() => {});
   return events;
 }

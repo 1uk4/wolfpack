@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Card, CardAnswers } from "@wolfpack/protocol";
 import { CardSchema } from "@wolfpack/protocol";
-import { validateAnswers } from "../../packages/harness/src/wolfd/cards.js";
+import { validateAnswers } from "../../packages/wolfd/src/wolfd/cards/cards.js";
 import type { CrawlRunner } from "./unified-crawl-run.js";
 import { crawlMode } from "./crawl-mode.js";
 import createCrawlExtension from "./unified-crawl.js";
@@ -72,6 +72,7 @@ function setup(opts: { cards?: boolean; opsRoot?: string | null; env?: Record<st
         skipped: 0,
         dest: join(ops ?? "", "inbox", "w"),
         dir: runDir,
+        delta: [],
         contributions: [
           { kind: "topic", topic: "docs", denTopicId: "crawl-wolfpack-docs", title: "Docs", summary: "s", bodyChars: 100, currency: "current", status: "emit" },
           { kind: "history", topic: "history", denTopicId: "crawl-wolfpack-history", title: "History", summary: "s", bodyChars: 50, currency: "archived", status: "emit" },

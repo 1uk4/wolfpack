@@ -3,7 +3,7 @@
 //   node scripts/affected.mjs <base> <head> [--github-output]    prints JSON on stdout
 // Rules:
 //  - changed files come from `git diff --name-only <base> <head>`; a missing/zero/unknown base marks EVERYTHING.
-//  - root config (package-lock.json, pnpm-lock.yaml, pnpm-workspace.yaml, root package.json, root tsconfig*.json, vitest/turbo config, .github/workflows/**) marks everything.
+//  - root config (pnpm-lock.yaml, pnpm-workspace.yaml, root package.json, root tsconfig*.json, vitest/turbo config, .github/workflows/**) marks everything.
 //  - a file under a workspace dir marks that workspace; docs (*.md, docs/**, LICENSE) mark nothing.
 //  - affected packages = changed + everything that depends on them (dependencies/devDependencies/peer/optional, or the package.json `ci.affectedBy` list), transitively.
 import { execFileSync } from "node:child_process";
@@ -12,14 +12,14 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const COMPONENTS = {
-  wolfd: "@wolfpack/harness",
+  wolfd: "@wolfpack/wolfd",
   workerd: "@wolfpack/workerd",
   hubd: "@wolfpack/hubd",
   console: "@wolfpack/console",
 };
-export const ROOT_CONFIG = [/^package-lock\.json$/, /^pnpm-lock\.yaml$/, /^pnpm-workspace\.yaml$/, /^package\.json$/, /^tsconfig[^/]*\.json$/, /^vitest\.(config|setup)\.[cm]?[jt]s$/, /^turbo\.json$/, /^\.github\/workflows\//, /^scripts\/affected\./];
+export const ROOT_CONFIG = [/^pnpm-lock\.yaml$/, /^pnpm-workspace\.yaml$/, /^package\.json$/, /^tsconfig[^/]*\.json$/, /^vitest\.(config|setup)\.[cm]?[jt]s$/, /^turbo\.json$/, /^\.github\/workflows\//, /^scripts\/affected\./];
 // Markdown in packages/agents/{agents,standards,prompts} is agent profiles, standards and prompts: prompt input
-// (golden-tested in harness), not docs. Same dirs as SHIPPED_ASSETS in packages/devtools/src/release.ts.
+// (golden-tested in wolfd), not docs. Same dirs as SHIPPED_ASSETS in packages/devtools/src/release.ts.
 const DOC = [/^(?!packages\/agents\/(agents|standards|prompts)\/).*\.md$/i, /^docs\//, /^LICENSE/, /^ATTRIBUTION/];
 const ZERO = /^0+$/;
 /** Above this many changed files the diff is a bulk/merge push: treat it as "everything" rather than carry the list. */
@@ -91,14 +91,14 @@ export function computeAffected(changed, workspaces, scriptsDist = []) {
   const dirs = (f) => packages.map((n) => byName.get(n)).filter(f).map((w) => w.dir);
   // console tests import @wolfpack/* deps from dist, so build them too (tsc --build follows their references)
   const consoleTests = hit.has("@wolfpack/console");
-  // ...plus packages imported from dist by relative path (e.g. packages/harness/dist/wolfd/scripted-model.js), derived by scanning console sources
+  // ...plus packages imported from dist by relative path (e.g. packages/wolfd/dist/wolfd/testing/scripted-model.js), derived by scanning console sources
   const con = byName.get("@wolfpack/console");
   const consoleDeps = !all && consoleTests ? [...(con?.deps ?? []).map((n) => byName.get(n)?.dir), ...(con?.distImports ?? [])].filter((d) => workspaces.some((w) => w.dir === d && w.inTsRoot)) : [];
   const scriptsTests = has(/^scripts\/[^/]*\.test\.ts$|^scripts\/(runtime-update|dev-stack-extensions)\./);
   // the scripts suite loads these packages from dist, so build them too when it runs
   const scriptsDeps = !all && scriptsTests ? scriptsDist.filter((d) => workspaces.some((w) => w.dir === d && w.inTsRoot)) : [];
   const tsProjects = all ? ["."] : [...new Set([...dirs((w) => w.inTsRoot), ...consoleDeps, ...scriptsDeps])];
-  const tracerPk = ["@wolfpack/hubd", "@wolfpack/workerd", "@wolfpack/harness"];
+  const tracerPk = ["@wolfpack/hubd", "@wolfpack/workerd", "@wolfpack/wolfd"];
   return {
     all,
     changedFiles: changed ?? null,
@@ -109,13 +109,15 @@ export function computeAffected(changed, workspaces, scriptsDist = []) {
     /** vitest path filters for affected packages (all => whole suite). */
     vitestPaths: all ? [] : dirs((w) => w.inTsRoot).map((d) => `${d}/src`),
     /** root-level vitest suites outside packages/ */
-    extensionsTests: has(/^extensions\//) || packages.includes("@wolfpack/harness") || packages.includes("@wolfpack/memory"),
+    extensionsTests: has(/^extensions\//) || packages.includes("@wolfpack/wolfd") || packages.includes("@wolfpack/memory"),
     scriptsTests,
     consoleTests,
+    /** PR-into-home-branch gate: the runtime packages, extensions and the tracer, whose breakage only the slow project or the stub tracer catches */
+    runtime: ["@wolfpack/wolfd", "@wolfpack/hubd", "@wolfpack/workerd", "@wolfpack/kb-store", "@wolfpack/kb-curate", "@wolfpack/kb-core", "@wolfpack/kb-read", "@wolfpack/memory"].some((p) => hit.has(p)) || has(/^extensions\//) || has(/^infra\/tracer\//),
     tracer: tracerPk.some((p) => hit.has(p)) || has(/^infra\/tracer\//),
     /** the app supervisor test runs real hubd/workerd/wolfd bundles (apps/desktop/electron); it needs the runtime build step */
     desktopTests: has(/^apps\/desktop\//) || tracerPk.some((p) => hit.has(p)) || hit.has("@wolfpack/memory") || hit.has("@wolfpack/protocol"),
-    release: has(/^infra\/release\//) || has(/^deploy\/release\//) || packages.includes("@wolfpack/harness") || has(/^scripts\/[^/]*release[^/]*$/) || has(/^package-lock\.json$/),
+    release: has(/^infra\/release\//) || has(/^deploy\/release\//) || packages.includes("@wolfpack/wolfd") || has(/^scripts\/[^/]*release[^/]*$/) || has(/^pnpm-lock\.yaml$/),
   };
 }
 

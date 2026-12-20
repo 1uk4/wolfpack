@@ -9,12 +9,12 @@
  * Request ids are prefixed by the side that opened them: `h-` (hub) or `w-` (worker; reserved, not used yet).
  */
 import { z } from "zod";
-import { CommandKindSchema, LinkCmdResultSchema, LinkCmdSchema } from "./command.js";
-import { INVENTORY_MAX_ENTRIES, InventoryEntrySchema } from "./inventory.js";
-import { PRESENCE_MAX_WOLVES } from "./presence-limits.js";
-import { PresenceWolfReportSchema } from "./presence.js";
+import { CommandKindSchema, LinkCmdResultSchema, LinkCmdSchema } from "./schema/cards/command.js";
+import { INVENTORY_MAX_ENTRIES, InventoryEntrySchema } from "./schema/pack/inventory.js";
+import { PRESENCE_MAX_WOLVES } from "./schema/activity/presence-limits.js";
+import { PresenceWolfReportSchema } from "./schema/activity/presence.js";
 import { ReportedInstanceSchema } from "./registry.js";
-import { ATTACHMENT_MAX_BYTES } from "./attachments.js";
+import { ATTACHMENT_MAX_BYTES } from "./schema/thread/attachments.js";
 
 /**
  * THE link protocol version, defined only here (hub and workerd import it; never restate the number).

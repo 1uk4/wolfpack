@@ -7,9 +7,9 @@
   "types": "dist/index.d.ts",
   "exports": {
     ".": "./dist/index.js",
-    "./config": "./dist/config.js",
-    "./paths": "./dist/paths.js",
-    "./extensions": "./dist/extensions.js",
+    "./config": "./dist/core/config.js",
+    "./paths": "./dist/core/paths.js",
+    "./extensions": "./dist/core/extensions.js",
     "./bundle": "./dist/bundle.js"
   },
   "bin": {
@@ -29,24 +29,18 @@
     "test": "vitest run --project default --root ../.. --config vitest.config.ts packages/cli/src"
   },
   "dependencies": {
-    "@earendil-works/pi-ai": "^1.1.0",
-    "@wolfpack/agents": "*",
     "@wolfpack/client": "*",
     "@wolfpack/engine": "*",
     "@wolfpack/usage": "*",
     "@wolfpack/hubd": "*",
-    "@wolfpack/kb": "*",
-    "@wolfpack/memory": "*",
     "@wolfpack/protocol": "*",
     "esbuild": "^0.28.0",
-    "nanoid": "^5.1.0",
     "yaml": "^2.6.0",
     "@wolfpack/workspaces": "*"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
-    "typescript": "^5.7.0",
-    "@wolfpack/harness": "*"
+    "typescript": "^5.7.0"
   },
   "optionalDependencies": {
     "playwright-core": "1.63.0"

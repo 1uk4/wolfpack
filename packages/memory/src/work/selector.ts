@@ -66,7 +66,7 @@ const isCompleteIn = (shape: WorkspaceShape, i: Pick<WorkItem, "stage">): boolea
 };
 
 /** Id prefix of the synthetic per-domain Ideas folder (UI-only, never in the ledger). */
-export const IDEAS_FOLDER_PREFIX = "ideas:";
+const IDEAS_FOLDER_PREFIX = "ideas:";
 
 export const isIdeasFolder = (i: WorkItem | undefined): boolean => !!i && String(i.id).startsWith(IDEAS_FOLDER_PREFIX);
 

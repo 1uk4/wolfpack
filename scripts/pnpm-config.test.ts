@@ -1,23 +1,18 @@
+// wolfpack-test: no-cache
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
-// The repo keeps npm's and pnpm's settings side by side (npm still builds the release, pnpm is for dev and CI).
-// They must agree, or a dependency version differs between the two installs.
+// pnpm is the only package manager; its settings live in pnpm-workspace.yaml.
 const root = new URL("..", import.meta.url);
 const pkg = JSON.parse(readFileSync(new URL("package.json", root), "utf8"));
 const workspace = parse(readFileSync(new URL("pnpm-workspace.yaml", root), "utf8"));
 
-describe("npm and pnpm config agree", () => {
-  it("pnpm-workspace.yaml overrides equal package.json overrides", () => {
-    // npm scopes an override by nesting ("a": { "b": v }); pnpm writes the same thing as "a>b": v.
-    const flat = (o: Record<string, unknown>, prefix = ""): Record<string, unknown> =>
-      Object.fromEntries(
-        Object.entries(o).flatMap(([k, v]) =>
-          v && typeof v === "object" ? Object.entries(flat(v as Record<string, unknown>, `${prefix}${k}>`)) : [[`${prefix}${k}`, v]],
-        ),
-      );
-    expect(workspace.overrides).toEqual(flat(pkg.overrides));
+describe("pnpm config", () => {
+  it("pnpm-workspace.yaml pins katex and osx-sign's isbinaryfile (package.json has no overrides field)", () => {
+    expect(pkg.overrides).toBeUndefined();
+    expect(workspace.overrides.katex).toBe("0.18.2");
+    expect(workspace.overrides["@electron/osx-sign>isbinaryfile"]).toBe("5.0.7");
   });
 
   it("pnpm-workspace.yaml lists the same workspace globs as package.json", () => {

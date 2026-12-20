@@ -6,7 +6,7 @@
  * task_link links/remove, task_graduate ids/named/reconcile, and every tool-only default-to-the-bound-item flag).
  * pi takes `parameters` as plain JSON Schema (typebox is JSON Schema), so a derived field is wrapped in `Type.Unsafe`.
  */
-import { Type } from "@wolfpack/harness/extension";
+import { Type } from "@wolfpack/engine/extension";
 import { taskToolSources, type JsonSchemaProps } from "@wolfpack/protocol";
 
 type SourceName = keyof ReturnType<typeof taskToolSources>;
@@ -34,7 +34,7 @@ export const ROUTE_FIELDS: Record<string, Record<string, [SourceName, string]>> 
 let sources: ReturnType<typeof taskToolSources> | undefined;
 
 /** The protocol's JSON Schema for one route field (`a.b` reaches a nested object's property, `a.[].b` an array item's). */
-export function routeFieldSchema(source: SourceName, path: string): Record<string, unknown> {
+function routeFieldSchema(source: SourceName, path: string): Record<string, unknown> {
   sources ??= taskToolSources();
   const [head, ...rest] = path.split(".");
   let node: Record<string, unknown> | undefined = (sources[source] as JsonSchemaProps)[head!];

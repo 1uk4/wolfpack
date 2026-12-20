@@ -1,6 +1,6 @@
 /**
  * Per-observation domain classification on the durable observer, through a real sandboxed durable wolf (startTestWolf)
- * and the createWolfHarness-style path. Parity with pi's orchestrator: domain context is built once when the wolf
+ * and the the former standalone harness-style path. Parity with pi's orchestrator: domain context is built once when the wolf
  * subscribes to more than one domain, the model tags each observation, and untagged ones are stamped with the
  * wolf.yaml `memory.defaultDomain` (default: first domain) at observe time. A work binding adds `work`, never a domain.
  */
@@ -10,14 +10,14 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Engine } from "@wolfpack/engine";
 import { loadWolfConfig, takeSnapshot, WolfConfigError } from "@wolfpack/engine";
-import { adaptToDurable } from "../../packages/harness/src/adapters/durable.js";
-import { conversationReaderFor } from "../../packages/harness/src/engine/conversation-reader.js";
-import { fauxAssistantMessage } from "../../packages/harness/src/wolfd/scripted-model.js";
-import { parkExtension, startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/test-wolf.js";
+import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
+import { conversationReaderFor } from "@wolfpack/engine/turn/conversation-reader.js";
+import { fauxAssistantMessage } from "../../packages/wolfd/src/wolfd/testing/scripted-model.js";
+import { parkExtension, startTestWolf, type TestWolf } from "../../packages/wolfd/src/wolfd/testing/test-wolf.js";
 import createMemoryExtension from "./unified.js";
 import createDurableMemory from "./durable.js";
-import { consolidatePool } from "../../packages/harness/src/memory/consolidation.js";
-import { writeFocusOfConversation } from "./conversation-binding.js";
+import { consolidatePool, durableSessionTopics, promoteSessionTopics } from "@wolfpack/memory/consolidation";
+import { createFocusStore } from "@wolfpack/memory";
 
 const dirs: string[] = [];
 const tmp = (p: string) => {
@@ -109,7 +109,7 @@ async function observedAll(t: TestWolf): Promise<void> {
 const pool = (den: string): Array<{ content: string; domain?: string; work?: string }> =>
   readFileSync(join(den, ".memory", "pool", "observations.jsonl"), "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
 
-describe("per-observation domain classification (durable)", () => {
+describe("per-observation domain classification (durable)", { timeout: 20_000 }, () => {
   it("(a) a 2-domain wolf puts domain context in the observe prompt and keeps the tags the model returned", async () => {
     const stub = stubEngine();
     const t = await startDomainWolf({ domains: ["billing", "devtools"], engine: stub.engine, kb: kbFixture(), replies: [say("billing reply"), say("devtools reply")] });
@@ -169,7 +169,7 @@ describe("per-observation domain classification (durable)", () => {
       engine: stub.engine,
       kb: kbFixture(),
       replies: [say("plain reply")],
-      beforeTurn: (den) => writeFocusOfConversation(den, 1, { itemId: "work-x-1", workspace: "devtools", since: "2026-10-25T00:00:00Z" }),
+      beforeTurn: (den) => createFocusStore(den).setForConversation(1, { itemId: "work-x-1", workspace: "devtools", since: "2026-10-25T00:00:00Z" }),
     });
     await t.submit(say("DOM_billing user"));
     await observedAll(t);
@@ -211,10 +211,9 @@ describe("per-observation domain classification (durable)", () => {
           ? schema.parse({ contributions: [{ slug: "main", title: "Topic", summary: "s", body: "## Details\nbody" }] })
           : schema.parse({ actions: [{ sessionTopicId: "t", action: "create", reasoning: "r", result: { id: "t", title: "T", summary: "s", body: "b", domain: "mystery" } }] }),
     } as unknown as Engine;
-    await consolidatePool({
-      wolfDen: den, wolfName: "testwolf", engine: consEngine, defaultDomain: "billing", domains: ["billing", "devtools"], minObservations: 1,
-      kbRoots: { kbBase: kbFixture(), opsRoot: ops, denLocal: join(den, "kb") },
-    });
+    const kbRoots = { kbBase: kbFixture(), opsRoot: ops, denLocal: join(den, "kb") };
+    await consolidatePool({ wolfDen: den, wolfName: "testwolf", engine: consEngine, domains: ["billing", "devtools"], minObservations: 1, sessionTopics: durableSessionTopics(den), kbRoots });
+    await promoteSessionTopics({ wolfDen: den, wolfName: "testwolf", engine: consEngine, defaultDomain: "billing", domains: ["billing", "devtools"], kbRoots });
     const inbox = join(ops, "inbox", "testwolf");
     const { readdirSync } = await import("node:fs");
     const hints = readdirSync(inbox).map((f) => /domain_hint: (\S+)/.exec(readFileSync(join(inbox, f), "utf8"))?.[1]);

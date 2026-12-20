@@ -10,7 +10,7 @@ import { findWorkspaceFile, readWorkspaceFile } from "@wolfpack/workspaces";
 import { CliError } from "../cli/errors.js";
 import { emit } from "../cli/output.js";
 import { UsageError } from "../cli/parse.js";
-import { c } from "../render.js";
+import { c } from "../core/render.js";
 import type { Io, SdkDeps } from "./sdk-groups.js";
 
 const STATE = ".state.json";

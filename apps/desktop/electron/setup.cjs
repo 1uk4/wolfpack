@@ -105,8 +105,8 @@ function domainNameProblem(name) {
 }
 
 /**
- * The same rule as anthropicBaseUrlOverride in packages/harness/src/providers/anthropic.ts: https anywhere, or http on loopback only,
- * so the key can never go out in clear text. Copied (5 lines) because that module is TypeScript inside the harness. Anything else -> "".
+ * The same rule as anthropicBaseUrlOverride in packages/engine/src/providers/anthropic.ts: https anywhere, or http on loopback only,
+ * so the key can never go out in clear text. Copied (5 lines) because that module is TypeScript inside the engine. Anything else -> "".
  */
 function vetBaseUrl(raw) {
 	let u;
@@ -189,7 +189,7 @@ function normalizeAnswers(a) {
 	return { apiKey, wolfId, wolfName, domains };
 }
 
-/** Mirrors hubd's assertValidDomainName (packages/hubd/src/registry.ts): the names hubd's seed accepts. */
+/** Mirrors hubd's assertValidDomainName (packages/hubd/src/services/registry/registry.ts): the names hubd's seed accepts. */
 const HUBD_DOMAIN_NAME = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
 const HUBD_RESERVED = new Set(["_unclassified", "entries", "registry", "domains"]);
 

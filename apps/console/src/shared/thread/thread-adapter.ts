@@ -1,5 +1,5 @@
 /**
- * THE THREAD ADAPTER: the seam between the ConsoleClient vocabulary
+ * THE THREAD ADAPTER: the seam between the v1 SDK vocabulary
  * (@wolfpack/client — ThreadMessage / ThreadEvent) and the session model's
  * view protocol (pi's native messages + AgentEvent-shaped wire events that
  * SessionModel.applyWireEvent folds). PURE — no React, no IO.

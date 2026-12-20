@@ -215,7 +215,7 @@ describe("runtime-update", () => {
 	});
 
 	it("dry-run does not fetch, changes no refs and runs no steps", async () => {
-		ownerMerges("packages/harness/src/a.ts");
+		ownerMerges("packages/wolfd/src/a.ts");
 		g(main, "fetch", "-q", "origin", "+refs/heads/stable:refs/remotes/origin/stable");
 		ownerMerges("later.txt");
 		const refs = () => g(main, "for-each-ref", "--format=%(refname) %(objectname)");
@@ -274,8 +274,8 @@ describe("runtime-update: pnpm checkouts and npm checkouts", () => {
 	});
 
 	it("tells the pnpm checkout to restart with pnpm", () => {
-		expect(classify(["packages/harness/src/a.ts"], [], "pnpm").lines[0]).toBe("restart the stack: pnpm stack restart");
-		expect(classify(["packages/harness/src/a.ts"]).lines[0]).toBe("restart the stack: npm run stack -- restart");
+		expect(classify(["packages/wolfd/src/a.ts"], [], "pnpm").lines[0]).toBe("restart the stack: pnpm stack restart");
+		expect(classify(["packages/wolfd/src/a.ts"]).lines[0]).toBe("restart the stack: npm run stack -- restart");
 	});
 });
 
@@ -314,7 +314,7 @@ describe("classify", () => {
 		expect(classify(["docs/x.md"]).action).toBe("none");
 	});
 	it("restart for runtime packages, extensions, refreshed bundles", () => {
-		for (const f of ["packages/harness/src/a.ts", "packages/workerd/src/a.ts", "packages/protocol/src/a.ts", "packages/client/src/a.ts", "packages/engine/src/a.ts", "packages/memory/src/a.ts", "packages/kb/src/a.ts", "extensions/wolfpack-memory/index.ts"])
+		for (const f of ["packages/wolfd/src/a.ts", "packages/workerd/src/a.ts", "packages/protocol/src/a.ts", "packages/client/src/a.ts", "packages/engine/src/a.ts", "packages/memory/src/a.ts", "packages/kb/src/a.ts", "extensions/wolfpack-memory/index.ts"])
 			expect(classify(["apps/console/a.tsx", f]).lines[0]).toContain("restart the stack");
 		expect(classify([], ["howler"]).action).toBe("restart");
 	});

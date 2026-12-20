@@ -4,6 +4,9 @@ Applies to every test in this repo, and above all to tests written by agents.
 Goal: few tests, each of which fails when behaviour breaks and stays green when it doesn't.
 Leanness comes from these rules (seams, one test per behaviour, no duplicates, replace don't layer), not from a numeric budget.
 
+Agents always run tests through `wolfpack run test`; direct vitest or `pnpm test` is refused for agent shells.
+A test that reads repo files via fs (guard and hygiene scans) carries a line `// wolfpack-test: no-cache`, so a cached pass is never reused for it.
+
 ## 1. Decide whether to test at all
 - Test a change only when there is an independent source of truth to check it
   against: a spec, a worked example, a known-good literal, a contract another
@@ -78,6 +81,7 @@ Leanness comes from these rules (seams, one test per behaviour, no duplicates, r
   Neither is in the default suite, and `wolfpack run test` never collects them. Do not run
   them or add ad hoc skips: the release PR runs them (`pnpm test:live` on the owner's
   Mac, `pnpm test:eval` in CI).
+- Default-project tests may run read-only git (`execFileSync`/`spawnSync` of `git` with `ls-files`, `rev-parse`, `status`, `log`, `show` or `diff`); anything else that starts a process is an `*.integration.test.ts`.
 - A flaky test is a bug: fix it, or quarantine it with an owner and a date. Don't
   add retries to hide it.
 

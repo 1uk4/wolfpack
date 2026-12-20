@@ -9,14 +9,14 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Engine } from "@wolfpack/engine";
 import { takeSnapshot } from "@wolfpack/engine";
-import { adaptToDurable } from "../../packages/harness/src/adapters/durable.js";
-import { conversationReaderFor } from "../../packages/harness/src/engine/conversation-reader.js";
-import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "../../packages/harness/src/wolfd/scripted-model.js";
-import { parkExtension, startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/test-wolf.js";
+import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
+import { conversationReaderFor } from "@wolfpack/engine/turn/conversation-reader.js";
+import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "../../packages/wolfd/src/wolfd/testing/scripted-model.js";
+import { parkExtension, startTestWolf, type TestWolf } from "../../packages/wolfd/src/wolfd/testing/test-wolf.js";
 import createMemoryExtension from "./unified.js";
 import createTasksExtension from "./unified-tasks.js";
 import { readFocusOfConversation } from "./conversation-binding.js";
-import { writeFocus } from "@wolfpack/memory";
+import { createFocusStore } from "@wolfpack/memory";
 
 const tmp = (p: string) => mkdtempSync(join(tmpdir(), `feat-${p}-`));
 let tw: TestWolf | undefined;
@@ -67,7 +67,7 @@ const pool = (den: string): Array<{ content: string; work?: string; feature?: st
   return existsSync(f) ? readFileSync(f, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
 };
 const drain = async (id: string) => {
-  for await (const _ of tw!.client.watch(id));
+  for await (const _ of tw!.client.watchTurn(id));
 };
 
 async function devRoot(): Promise<string> {
@@ -155,7 +155,7 @@ describe("subagents", () => {
     // the child tried to bind and was refused; it holds no binding, the feature thread keeps its own
     const calls = (await tw.client.getThread(child.id)).messages.flatMap((m) => m.tools ?? []);
     expect(calls.find((t) => t.name === "task_bind")?.result).toContain("don't bind");
-    const childCid = Number(JSON.parse(readFileSync(join(den, "wolfd", "subagents.json"), "utf8")).children[0].conversationId);
+    const childCid = Number(JSON.parse(readFileSync(join(den, "wolfd", "child-threads.json"), "utf8")).threads[0].conversationId);
     expect(readFocusOfConversation(den, childCid)).toBeNull();
     expect(readFocusOfConversation(den, cid)).toMatchObject({ itemId: featureId });
     expect(readFocusOfConversation(den, 1)).toBeNull();
@@ -204,7 +204,7 @@ function spawnScript(agent: string, reply: string): FauxResponseStep {
 async function runChild(agent: string, reply: string, opts: { memory: string; task: boolean }): Promise<{ den: string; featureId: string }> {
   const dev = await devRoot();
   tw = await boot(dev, Array.from({ length: 30 }, () => spawnScript(agent, reply)), opts.memory);
-  if (!opts.task) writeFocus(tw.wolf.config.den, tw.home, { workspace: "demo", since: new Date().toISOString() }); // a spawn from home needs a workspace; no item = no task
+  if (!opts.task) createFocusStore(tw.wolf.config.den).set(tw.home, { workspace: "demo", since: new Date().toISOString() }); // a spawn from home needs a workspace; no item = no task
   const featureId = await newFeature(tw);
   const thread = opts.task ? (await tw.client.createThread!("testwolf", { kind: "feature", workItemId: featureId })).id : tw.home;
   await tw.client.submit(thread, say("MARK_PARENT spawn it"), { whenBusy: "reject" });
@@ -222,7 +222,7 @@ describe("subagent memory (memory.subagentMemory on)", () => {
     expect(obs.length).toBeGreaterThan(0);
     for (const o of obs) expect(o).toMatchObject({ work: featureId });
     for (const o of obs) expect(o.focus).toBeUndefined(); // a subagent's observations are never filed by focus
-    const childCid = Number(JSON.parse(readFileSync(join(den, "wolfd", "subagents.json"), "utf8")).children[0].conversationId);
+    const childCid = Number(JSON.parse(readFileSync(join(den, "wolfd", "child-threads.json"), "utf8")).threads[0].conversationId);
     expect(readFocusOfConversation(den, childCid)).toBeNull();
   }, 30_000);
 

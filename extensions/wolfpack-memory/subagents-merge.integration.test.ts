@@ -3,8 +3,9 @@
  * branch and cleans up; a conflict raises the card and each choice works; home children, dirty trees, explicit abandon;
  * main is never touched. Ship goes through the real task_done tool against a local Work server.
  */
-import { answerPaged } from "../../packages/harness/src/wolfd/test-ask-call.js";
-import { stripSupersededNotes } from "@wolfpack/harness/memory";
+import { answerPaged } from "../../packages/wolfd/src/wolfd/testing/test-ask-call.js";
+import { stripSupersededNotes } from "@wolfpack/wolfd/memory";
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createServer, type Server } from "node:http";
@@ -12,10 +13,11 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeTempRepo, type TempRepo } from "@wolfpack/workspaces";
-import { adaptToDurable } from "../../packages/harness/src/adapters/durable.js";
+import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import createTasksExtension from "./unified-tasks.js";
-import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "../../packages/harness/src/wolfd/scripted-model.js";
-import { startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/test-wolf.js";
+import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "../../packages/wolfd/src/wolfd/testing/scripted-model.js";
+import { startTestWolf, type TestWolf } from "../../packages/wolfd/src/wolfd/testing/test-wolf.js";
+import { readChildren } from "../../packages/wolfd/src/wolfd/testing/child-registry.js";
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -29,8 +31,11 @@ let repo: TempRepo | undefined;
 let toolResults: string[] = [];
 /** Open gates hold a child (WAIT) or the conflict worker until the test releases them. */
 let failGets = false;
+const logLines: string[] = [];
 let childGate: Promise<void> | undefined;
 let resolverGate: Promise<void> | undefined;
+/** While set, the stub answers GET of TASK only after it opens (a stage lookup held in flight). */
+let stageGate: Promise<void> | undefined;
 let lastName = "";
 const cleanups: Array<() => void> = [];
 const gates: Array<() => void> = [];
@@ -42,7 +47,10 @@ function gate(): { promise: Promise<void>; open: () => void } {
   return { promise, open };
 }
 
+/** Every request the stub Work API answered, with its time: printed when a wait times out, so a CI failure carries the evidence. */
+const requestLog: string[] = [];
 beforeEach(async () => {
+  requestLog.length = 0;
   items.clear();
   items.set(FEATURE, { id: FEATURE, kind: "feature", title: "Feat", stage: "in_build", log: [], container: false, dependsOn: [], domain: "wolfpack", partOf: null });
   items.set(TASK, { id: TASK, kind: "task", title: "Task", stage: "approved", log: [], container: false, dependsOn: [], domain: "wolfpack", partOf: FEATURE });
@@ -50,16 +58,18 @@ beforeEach(async () => {
   server = createServer((req, res) => {
     let raw = "";
     req.on("data", (c) => (raw += c));
-    req.on("end", () => {
+    req.on("end", async () => {
       const u = new URL(req.url ?? "/", "http://x");
       const id = u.pathname.replace(/^\/v1\/work\/?/, "");
       const body = raw ? JSON.parse(raw) : {};
+      requestLog.push(`${new Date().toISOString()} ${req.method} ${u.pathname}${failGets ? " (failing)" : ""}`);
       const send = (data: unknown, status = 200) => {
         res.writeHead(status, { "content-type": "application/json" });
         res.end(JSON.stringify(data));
       };
       if (req.method === "GET" && id !== "" && failGets) return send({ error: { code: "internal", message: "down" } }, 500);
       if (req.method === "GET" && id === "") return send({ items: [...items.values()] });
+      if (req.method === "GET" && id === TASK && stageGate) await stageGate;
       const it = items.get(id);
       if (!it) return send({ error: { code: "not_found", message: "not found" } }, 404);
       if (req.method === "GET") return send({ item: it, body: null });
@@ -74,6 +84,7 @@ beforeEach(async () => {
   endpoint = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   childGate = undefined;
   resolverGate = undefined;
+  stageGate = undefined;
   failGets = false;
 });
 afterEach(async () => {
@@ -103,7 +114,7 @@ function scripted(): FauxResponseStep {
     const users = ctx.messages.filter((m) => m.role === "user");
     const last = [...ctx.messages].reverse().find((m) => m.role !== "system")!;
     const lastText = stripSupersededNotes(textOf(last.content)); // a bound-item change puts a "Task update:" line before an operator message
-    const tool = (name: string, args: Record<string, unknown>) => fauxAssistantMessage(fauxToolCall(name, args), { stopReason: "toolUse" });
+    const tool = (name: string, args: Record<string, unknown>) => fauxAssistantMessage(fauxToolCall(name, args as never), { stopReason: "toolUse" });
     if (last.role === "toolResult") {
       toolResults.push(lastText);
       return fauxAssistantMessage(child ? "CHILD_DONE" : `ok:${last.toolName}`);
@@ -163,7 +174,8 @@ async function start() {
     root: wolfRoot,
     env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t" },
     workspace: repo!.dir,
-    yaml: `worktree:\n  root: ${repo.root}\n`,
+    log: (l) => logLines.push(l),
+    yaml: `worktree:\n  root: ${repo!.root}\n`,
     hooks: {
       extensions: (rt) => [
         adaptToDurable(
@@ -190,9 +202,9 @@ async function boot() {
 
 const say = async (w: TestWolf, text: string, id: string) => {
   await w.client.submit(id, text, { whenBusy: "reject" });
-  for await (const _ of w.client.watch(id));
+  for await (const _ of w.client.watchTurn(id));
 };
-const regOf = (w: TestWolf): { children: Array<Record<string, any>> } => JSON.parse(readFileSync(join(w.wolf.config.den, "wolfd", "subagents.json"), "utf8"));
+const regOf = (w: TestWolf): { children: Array<Record<string, any>> } => ({ children: readChildren(w.wolf.config.den) as never });
 const threadsOf = (w: TestWolf): Array<Record<string, any>> => JSON.parse(readFileSync(join(w.wolf.config.den, "wolfd", "threads.json"), "utf8")).threads;
 const doneKids = (w: TestWolf, parent: string, n: number) =>
   vi.waitFor(async () => {
@@ -200,8 +212,21 @@ const doneKids = (w: TestWolf, parent: string, n: number) =>
     expect(k).toHaveLength(n);
     expect(k.every((c) => c.state === "done")).toBe(true);
   }, { timeout: 8000 });
-const parentSaid = (w: TestWolf, parent: string, needle: string) =>
-  vi.waitFor(async () => expect((await w.client.getThread(parent)).messages.map((m) => m.text).join("\n")).toContain(needle), { timeout: 8000 });
+const parentSaid = async (w: TestWolf, parent: string, needle: string) => {
+  try {
+    await vi.waitFor(async () => expect((await w.client.getThread(parent)).messages.map((m) => m.text).join("\n")).toContain(needle), { timeout: 8000 });
+  } catch (e) {
+    const kids = regOf(w).children.map((c) => `${c.id} state=${c.state} mergeTried=${c.mergeTried} workspace=${c.workspace ? "yes" : "no"}`);
+    const sh = (cwd: string, args: string[]) => { try { return execFileSync("git", args, { cwd, encoding: "utf8" }).trim() || "(clean)"; } catch (err) { return `git failed: ${err instanceof Error ? err.message : err}`; } };
+    const detail = regOf(w).children.map((c) => {
+      const ledger = join(w.wolf.config.den, "wolfd", "ledgers", `${c.id}.jsonl`);
+      const lines = existsSync(ledger) ? readFileSync(ledger, "utf8").split("\n").filter((l) => /merge|error/i.test(l)) : [];
+      const feat = threadsOf(w).find((t) => t.id === parent)?.workspace as { path: string } | undefined;
+      return `${c.id} outbox=${JSON.stringify(c.outbox ?? c.deliveries ?? null)}\n ledger: ${lines.join("\n ") || "(none)"}\n child status: ${c.workspace ? sh(c.workspace.path, ["status", "--porcelain"]) : "(no workspace)"}\n feature status: ${feat ? sh(feat.path, ["status", "--porcelain"]) : "(none)"}`;
+    });
+    throw new Error(`${e instanceof Error ? e.message : e}\n--- children\n${kids.join("\n")}\n--- merge detail\n${detail.join("\n")}\n--- wolfd log\n${logLines.slice(-20).join("\n")}\n--- work API requests (${new Date().toISOString()} now)\n${requestLog.join("\n")}`);
+  }
+};
 const branches = (r: TempRepo) => r.git(["branch", "--format=%(refname:short)"]).split("\n").sort();
 
 /** A feature thread with one finished child (named `kid`) that served TASK. */
@@ -275,7 +300,7 @@ describe("merge on ship", () => {
       expect(pending).toHaveLength(1);
     }, { timeout: 8000 });
     const p = pending![0];
-    return { p, answer: async (yes: boolean) => { await answerPaged(w.client, feature, p.callId, { confirm: { value: yes } }); for await (const _ of w.client.watch(feature)); } };
+    return { p, answer: async (yes: boolean) => { await answerPaged(w.client, feature, p.callId, { confirm: { value: yes } }); for await (const _ of w.client.watchTurn(feature)); } };
   };
 
   it("abandon with unmerged commits raises a card and does nothing without a yes; no keeps the branch", async () => {
@@ -376,6 +401,19 @@ describe("merge on ship", () => {
     expect(existsSync(rec.workspace.path)).toBe(false);
   });
 
+  it("a Work lookup that fails at boot is retried while wolfd runs, with no restart", async () => {
+    const { w, feature, rec, featureWs } = await withChild("EDIT a.txt one");
+    await w.stop();
+    items.get(TASK)!.stage = "shipped";
+    failGets = true;
+    await start();
+    await new Promise((r) => setTimeout(r, 300));
+    expect(existsSync(rec.workspace.path)).toBe(true);
+    failGets = false; // the hub answers again
+    await parentSaid(tw!, feature, `Merged ${rec.workspace.branch} into ${featureWs.branch} (1 commit)`);
+    expect(existsSync(rec.workspace.path)).toBe(false);
+  });
+
   it("recover merges a child whose task shipped while wolfd was down, once", async () => {
     const { w, feature, rec, featureWs } = await withChild("EDIT a.txt one");
     await w.stop();
@@ -385,6 +423,40 @@ describe("merge on ship", () => {
     expect(repo!.git(["show", `${featureWs.branch}:a.txt`])).toBe("one");
     expect(existsSync(rec.workspace.path)).toBe(false);
     expect(regOf(tw!).children[0].workspace).toBeUndefined();
+  });
+
+  it("a stage lookup in flight when wolfd stops cannot merge from the closed instance: the new one merges once", async () => {
+    const g = gate();
+    stageGate = g.promise;
+    const { w, feature } = await boot();
+    await say(w, `spawn writer name=kid: EDIT a.txt one for ${TASK}`, feature);
+    await doneKids(w, feature, 1); // the finish-time stage lookup is now held at the hub
+    const rec = regOf(w).children[0];
+    const featureWs = threadsOf(w).find((t) => t.id === feature)!.workspace as { branch: string; path: string };
+    await w.stop();
+    items.get(TASK)!.stage = "shipped";
+    logLines.length = 0;
+    stageGate = undefined;
+    await start();
+    g.open(); // the closed instance's lookup answers "shipped" now
+    await parentSaid(tw!, feature, `Merged ${rec.workspace.branch} into ${featureWs.branch} (1 commit)`);
+    await new Promise((r) => setTimeout(r, 500));
+    expect(logLines.join("\n")).not.toContain("merge refused");
+    expect(existsSync(rec.workspace.path)).toBe(false);
+    expect(regOf(tw!).children[0].workspace).toBeUndefined();
+  });
+
+  it("recover reports why it did not merge a child whose worktree is dirty", async () => {
+    const { w, feature, rec } = await withChild("EDIT a.txt one");
+    await w.stop();
+    writeFileSync(join(rec.workspace.path, "stray.txt"), "dirty");
+    logLines.length = 0;
+    items.get(TASK)!.stage = "shipped";
+    await start();
+    await parentSaid(tw!, feature, "Not merged");
+    expect(existsSync(rec.workspace.path)).toBe(true);
+    expect(regOf(tw!).children[0].mergeTried).toBe(true);
+    await vi.waitFor(() => expect(logLines.join("\n")).toContain("merge refused"), { timeout: 3000 });
   });
 
   it("a child that finishes after its task shipped is merged when it finishes", async () => {
@@ -433,7 +505,7 @@ describe("conflict card", () => {
     expect(repo!.git(["status", "--porcelain"], t.featureWs.path)).toBe("");
     const answer = async (value: string) => {
       await answerPaged(t.w.client, t.feature, p.callId, { [p.card.fields[0].id]: { value } });
-      for await (const _ of t.w.client.watch(t.feature));
+      for await (const _ of t.w.client.watchTurn(t.feature));
     };
     return { ...t, answer };
   }

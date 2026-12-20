@@ -151,11 +151,11 @@ describe("release filter: only files a component ships make a tag", () => {
   const workspaces = [
     ws("@wolfpack/protocol", "packages/protocol"),
     ws("@wolfpack/agents", "packages/agents"),
-    ws("@wolfpack/harness", "packages/harness", ["@wolfpack/protocol", "@wolfpack/agents"]),
+    ws("@wolfpack/wolfd", "packages/wolfd", ["@wolfpack/protocol", "@wolfpack/agents"]),
     ws("@wolfpack/hubd", "packages/hubd"),
     ws("@wolfpack/workerd", "packages/workerd"),
     ws("@wolfpack/console", "packages/console"),
-    ws("@wolfpack/cli", "packages/cli", ["@wolfpack/harness"]),
+    ws("@wolfpack/cli", "packages/cli", ["@wolfpack/wolfd"]),
   ];
   const all = ["wolfd", "workerd", "hubd", "console"];
   const tagsFor = (changed: string[]) =>
@@ -193,7 +193,7 @@ describe("release filter: only files a component ships make a tag", () => {
     expect(tagsFor(["deploy/unknown/x"])).toEqual([]);
   });
   it("lockfile, root package.json or release-build.sh tag everything", () => {
-    for (const f of ["package-lock.json", "pnpm-lock.yaml", "package.json", "scripts/release-build.sh", "scripts/release-components.json", "deploy/release/Dockerfile"]) expect(tagsFor([f]).sort()).toEqual([...all].sort());
+    for (const f of ["pnpm-lock.yaml", "package.json", "scripts/release-build.sh", "scripts/release-components.json", "deploy/release/Dockerfile"]) expect(tagsFor([f]).sort()).toEqual([...all].sort());
   });
 });
 

@@ -1,10 +1,10 @@
 /** Wire headers, SSE constants and request/response bodies shared by the servers and clients. The route table is V1_ROUTES (v1/routes.ts). */
 import { z } from "zod";
-import { ContributionBodySchema } from "./contribution.js";
-import { ContributionCheckBodySchema, ContributionCheckResponseSchema, ContributionReceiptsResponseSchema } from "./contribution-receipt.js";
-import { PutThreadFocusBodySchema, ThreadPatchSchema, AnswerCardRequestSchema, SaveCardPageBodySchema, SubmitCardBodySchema, CardNoteBodySchema, BindCardTextBodySchema, CreateThreadBodyVariantsSchema, PendingCardSchema, SubmitRequestSchema, SubagentSummarySchema, AnyThreadSummarySchema, WolfSummarySchema } from "./schemas.js";
+import { ContributionBodySchema } from "./schema/graduation/contribution.js";
+import { ContributionCheckBodySchema, ContributionCheckResponseSchema, ContributionReceiptsResponseSchema } from "./schema/graduation/contribution-receipt.js";
+import { PutThreadFocusBodySchema, ThreadPatchSchema, AnswerCardRequestSchema, SaveCardPageBodySchema, SubmitCardBodySchema, CardNoteBodySchema, BindCardTextBodySchema, CreateThreadBodyVariantsSchema, PendingCardSchema, SubmitRequestSchema, SubagentSummarySchema, AnyThreadSummarySchema, WolfSummarySchema } from "./schema/index.js";
 
-export { ATTACHMENT_NAME_HEADER } from "./attachments.js";
+export { ATTACHMENT_NAME_HEADER } from "./schema/thread/attachments.js";
 /** Request header carrying the client's protocol version (single integer). */
 export const PROTOCOL_VERSION_HEADER = "X-Protocol-Version";
 /** SSE resume: standard header, or the `?from=` query fallback. */
@@ -22,8 +22,8 @@ export type CreateThreadBody = z.infer<typeof CreateThreadBodySchema>;
 
 export const AnswerCardBodySchema = AnswerCardRequestSchema.omit({ threadId: true, callId: true });
 export type AnswerCardBody = z.infer<typeof AnswerCardBodySchema>;
-export { SaveCardPageBodySchema, SubmitCardBodySchema, CardNoteBodySchema, BindCardTextBodySchema } from "./schemas.js";
-export { PutThreadFocusBodySchema, ThreadPatchSchema } from "./schemas.js";
+export { SaveCardPageBodySchema, SubmitCardBodySchema, CardNoteBodySchema, BindCardTextBodySchema } from "./schema/index.js";
+export { PutThreadFocusBodySchema, ThreadPatchSchema } from "./schema/index.js";
 export const ListCardsResponseSchema = z.object({ cards: z.array(PendingCardSchema) });
 
 /**

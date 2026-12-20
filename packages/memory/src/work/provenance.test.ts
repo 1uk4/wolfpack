@@ -9,9 +9,9 @@ import type { Engine } from "@wolfpack/engine";
 import type { WorkItem } from "@wolfpack/kb-core";
 import type { KbRoots } from "@wolfpack/kb-core";
 import { confirmGraduation, previewGraduation, type DirectGraduationClient } from "./graduate.js";
-import { consolidateWorkRecords, findRecordLine, replaceRecordSection, type WorkRecordStore } from "../work-record.js";
-import { appendArchive, findArchived } from "../work-pending.js";
-import { observationIds } from "../observation-id.js";
+import { consolidateWorkRecords, findRecordLine, replaceRecordSection, type WorkRecordStore } from "../work-log/work-record.js";
+import { appendArchive, findArchived } from "../work-log/work-pending.js";
+import { observationIds } from "../pool/observation-id.js";
 import { kbFor } from "../testing/kb.js";
 
 const w = (id: string, kind: string, partOf: string | null, extra: Record<string, unknown> = {}) =>

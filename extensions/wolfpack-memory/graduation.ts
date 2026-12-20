@@ -8,9 +8,9 @@ import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Engine } from "@wolfpack/engine";
-import type { WorkItem } from "@wolfpack/kb/client";
-import type { KbRoots } from "@wolfpack/kb/shared";
-import { kbPortFor } from "@wolfpack/harness/memory";
+import type { WorkItem } from "@wolfpack/kb-core";
+import type { KbRoots } from "@wolfpack/kb-core";
+import { kbPortFor } from "@wolfpack/wolfd/memory";
 import { WorkQueuedError } from "./work-client.js";
 import {
   prepareGraduation,
@@ -25,7 +25,7 @@ import {
 import { THREAD_RUNNING_MESSAGE, GRADUATION_PREVIEW_TTL_MS, GraduationError, type ThreadRunningCheck, readPool, type GraduationConfirmResult, type GraduationObservationCount, type GraduationPreviewResult } from "./memory-actions.js";
 
 /** A graduation preview waits this long for the owner's answer. */
-export const PREVIEW_TTL_MS = GRADUATION_PREVIEW_TTL_MS;
+const PREVIEW_TTL_MS = GRADUATION_PREVIEW_TTL_MS;
 
 export interface GraduationDeps {
   client: GraduationClient;

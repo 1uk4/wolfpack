@@ -4,7 +4,27 @@ Versioned zod wire schemas for everything that crosses HTTP/SSE between wolfpack
 consumers (console, CLI) and servers (workerd, hubd, the console proxy): actor,
 error envelope, resources, the `ThreadEvent` vocabulary, and chat commands. It
 is engine-agnostic: the harness maps engine events into this vocabulary and
-nothing engine-shaped leaks here. **Zero wolfpack dependencies** (zod only).
+nothing engine-shaped leaks here. It depends on zod and `@wolfpack/work` only.
+
+## Place in the layers
+
+Layer 2 of `PACKAGE_LAYERS` (`scripts/check-imports.mjs`): it may import only `work`, `usage` and `agents`. Everything that speaks `/v1` imports it: `client`, `kb-*`, `memory`, `workerd`, `hubd`, `harness`, `cli` and the console. The rules are in `packages/agents/standards/code-layout.md`.
+
+## Entry points
+
+`.` (schemas, route table, link frames), `./graph` (graph schema, build, delta), `./attachments`, `./ledger-time`, `./objects` (dependency-free subpaths safe for browser code) and `./testing` (stub server and contract suite).
+
+## Topic folders
+
+- `src/schema/`: zod schemas by topic (`activity`, `actor`, `cards`, `commands`, `errors`, `events`, `graduation`, `hub`, `kb`, `ledger`, `memory`, `thread`, `objects`...).
+- `src/v1/`: the `/v1` surface: route table, headers, errors, pagination, idempotency, batch, outbox, permissions, token claims, memory and usage shapes.
+- `src/graph/`: the knowledge-graph schema, builder, delta and positions.
+- `src/testing/`: `StubServer` and the contract suite (`stub/`, `contract/`).
+- `src/link.ts`, `src/routes.ts`, `src/registry.ts`: link frames, wire headers and SSE constants, schema registry.
+
+## Tests
+
+`wolfpack run test -- run packages/protocol/src/<file>.test.ts`. Servers run the contract suite from their own tests; see the Testing entrypoints section below. Design: [docs/architecture/contract.md](../../docs/architecture/contract.md), [docs/architecture/sdk.md](../../docs/architecture/sdk.md), [docs/architecture/hub-relay.md](../../docs/architecture/hub-relay.md).
 
 ## Version and growth rules
 
@@ -34,7 +54,7 @@ Event `id`s are per-thread monotonic positive integers minted by the *serving pr
 
 ## Memory events (wolf stream)
 
-`MemoryEvent` is a wolf-scoped union, separate from `ThreadEvent` (added without a version bump: new type, new route). Delivered on `GET /v1/wolves/:name/events` (SSE, `data: <MemoryEvent json>`; live only, no ids/replay; stays open until the client disconnects). Every event carries `wolf`, optional `threadId` (only the conversation backing the home thread, `<wolf>/home`), optional integer `conversationId` (the durable conversation an observation came from; absent on pool-level events), `timestamp`, `domain` and `target` (`den` / `session` topic id, or a `work` item id + feature). Payloads are metadata plus a redacted one-line summary; never full observation text. Variants: `observation_captured`, `topic_consolidated`, `contribution_emitted`, `promote_started|finished|failed`, `record_written` (target = the work item holding the Record; `observationCount`, `chars?`), `topic_archived` (`topicId`, `absorbedInto?`: absent for a reject), and from the librarian `sweep_started` (`pending`), `sweep_item` (`from`, `denTopicId`, `outcome` create\|merge\|reject\|parked, `entryId?`; unclassified items get none) and `sweep_finished` (`processed`, `created`, `merged`, `rejected`, `parked`, `remaining`, `durationMs`, `error?`; always follows a `sweep_started`; sweep events carry `domain: "kb"`). Use `parseMemoryEvent(raw)`; consumers MUST ignore unknown types (`{kind:"unknown"}`). The client SDK exposes `HttpConsoleClient.watchMemory(wolf)`.
+`MemoryEvent` is a wolf-scoped union, separate from `ThreadEvent` (added without a version bump: new type, new route). Delivered on `GET /v1/wolves/:name/events` (SSE, `data: <MemoryEvent json>`; live only, no ids/replay; stays open until the client disconnects). Every event carries `wolf`, optional `threadId` (only the conversation backing the home thread, `<wolf>/home`), optional integer `conversationId` (the durable conversation an observation came from; absent on pool-level events), `timestamp`, `domain` and `target` (`den` / `session` topic id, or a `work` item id + feature). Payloads are metadata plus a redacted one-line summary; never full observation text. Variants: `observation_captured`, `topic_consolidated`, `contribution_emitted`, `promote_started|finished|failed`, `record_written` (target = the work item holding the Record; `observationCount`, `chars?`), `topic_archived` (`topicId`, `absorbedInto?`: absent for a reject), and from the librarian `sweep_started` (`pending`), `sweep_item` (`from`, `denTopicId`, `outcome` create\|merge\|reject\|parked, `entryId?`; unclassified items get none) and `sweep_finished` (`processed`, `created`, `merged`, `rejected`, `parked`, `remaining`, `durationMs`, `error?`; always follows a `sweep_started`; sweep events carry `domain: "kb"`). Use `parseMemoryEvent(raw)`; consumers MUST ignore unknown types (`{kind:"unknown"}`).
 
 ## Memory actions
 
@@ -51,7 +71,7 @@ Event `id`s are per-thread monotonic positive integers minted by the *serving pr
 | unknown wolf | 404 | envelope `not_found` |
 | KB route on a wolf that is not the librarian / has no KB roots | 409 | envelope `kb_unavailable` (non-retryable) |
 
-The new codes (`memory_unavailable`, `promote_unavailable`, `memory_busy`, `kb_unavailable`) are in `ERROR_HTTP_STATUS` (409). Client: `consolidateMemory(wolf)` / `promoteMemory(wolf)` (optional on `ConsoleClient`; `promoteMemory` resolves `already_running` (a 202), rejects with `ProtocolError` for the envelopes). No job-status route: events are the source of truth.
+The new codes (`memory_unavailable`, `promote_unavailable`, `memory_busy`, `kb_unavailable`) are in `ERROR_HTTP_STATUS` (409). No job-status route: events are the source of truth.
 
 ## Memory read resources
 
@@ -64,7 +84,7 @@ Additive and read-only, served by any wolf for its own den (a wolf never serves 
 | `GET /v1/wolves/:name/work?domain=<d>[&graduated=true]` | `WorkListResponse` | `{items}`: id, title, kind, stage, domain, partOf, dependsOn, assignee, created, standing, container, graduated; graduated and archived items only with `graduated=true`. 400 missing domain/bad flag, 404 unknown wolf, 409 `memory_unavailable` (no Work API), 502 `engine_error` |
 | `GET /v1/wolves/:name/work/:id/record` | `WorkRecordResponse` | title, kind, stage, domain, partOf, dependsOn, `plan`, `record`, `updated`, via the wolf's Work API client. 404 unknown, 409 `memory_unavailable` (no Work API), 502 `engine_error` |
 
-`WolfSummary.librarian?: boolean` marks the wolf that serves the KB (`memory.librarian` in wolf.yaml); absent when unknown (offline wolf, older server). Client: `getMemoryStatus(wolf, {thread?})`, `getMemoryTopic(wolf, id, {scope?})`, `getWorkRecord(wolf, id)` (optional on `ConsoleClient`).
+`WolfSummary.librarian?: boolean` marks the wolf that serves the KB (`memory.librarian` in wolf.yaml); absent when unknown (offline wolf, older server). 
 
 ## KB resources
 
@@ -75,7 +95,6 @@ Additive and read-only, served by the librarian wolf only (`WolfSummary.libraria
 | `GET /v1/wolves/:name/kb/graph[?domain=&archivedWork=&wikilinks=&denTopics=]` | `KbGraph` | `nodes` (domain/section/entry/work/den-topic; ids `dom:`/`sec:`/`ent:`/`work:`/`den:<wolf>:<topic>`, `depth` 0-4), `edges` (`hierarchy` parent→child, `partOf` child→parent, `dependsOn`, `related` with `relation`, `wikilink`), the applied `layers` and `domain`, all `domains` (`name`, `label`, optional `color`), `generated`. No positions. Flags are `true`\|`false` (default false; else 400); unknown `domain` is 404. `denTopics` adds the serving wolf's own den topics only |
 | `GET /v1/wolves/:name/kb/entries/:id` | `KbEntryDetail` | `frontmatter`, `body`, `wikilinks` (`target`, `exists`), `backlinks` (`id`, `title`, `via` wikilink\|related, `relation`). 400 malformed id, 404 unknown |
 
-Client: `getKbGraph(wolf, {domain?, archivedWork?, wikilinks?, denTopics?})`, `getKbEntry(wolf, id)`.
 
 ## Tool calls in history
 
@@ -83,15 +102,13 @@ Client: `getKbGraph(wolf, {domain?, archivedWork?, wikilinks?, denTopics?})`, `g
 
 Attachments in history and bytes. `ThreadMessage.attachments?: Attachment[]` (additive, user messages only) lists the attachments a message was sent with; `text` is unchanged and still ends with the `[Attached image: <path>]` lines (model-facing), which a UI may strip from what it displays. `GET /v1/threads/:id/attachments/:attachmentId` (`getAttachment`, response kind `bytes`) serves the stored bytes with the stored mime as `Content-Type` and `X-Content-Type-Options: nosniff`; an id that is malformed, unknown or another thread's is 404 `not_found`. SDK: `getAttachment(threadId, attachmentId) -> {bytes, mimeType}`. A steer may carry attachments too (`whenBusy:"steer"` with `attachments`). History entries are derived from the engine entries (the `[Attached image: <path>]` lines); the original file name is not kept, so a reloaded attachment's `name` is its stored file name.
 
-Cleanup seam. When a wolf deletes a thread, it must call `removeThreadAttachments(den, threadId)` (exported from `@wolfpack/harness/wolfd`, defined in `wolfd/attachments.ts`), which removes `<den>/attachments/<threadId>/` recursively and is a no-op when none exists. Thread deletion does not exist yet; nothing calls the hook today.
-
 `ThreadMessage.tools?` (additive, optional, no version bump; old servers omit it, clients must tolerate absence) lists an assistant message's tool calls in call order: `{callId, name, args, result?, isError?, resultTruncated?, textOffset?}`. `text` is unchanged (text blocks only); `textOffset` is the length of `text` when the call happened, so a consumer can interleave tool rows with the merged rounds' text. `args` stays an OBJECT: each string value (nested included) is cut to 1 KB, then the largest strings are shortened until the JSON fits ~4 KB, and any cut sets `_truncated: true` at the top level of `args` (consumers must not assume truncated args are complete). `result` is capped at ~4 KB (`resultTruncated: true` when cut). A pure tool round yields an assistant message with `text: ""`. Thinking is never in history. Id note: because a tool-only round now yields a message, a turn that starts with a tool-only round gets that entry's id (`entry-<id>`) instead of the id of its first text round; consumers must reseed from `getThread` rather than cache ids across the upgrade.
 
 **Structured objects** (additive, no version bump). A wolf shows a typed object (`decision` now; checklist and graph later) through a dedicated tool (`show_decision`) whose parameter schema is the protocol schema plus a wolf-chosen `objectId`; calling it again with the same `objectId` revises the object. The thread event is `object-upsert {turnId, objectId, objectType, rev, data, textOffset?}`: the field is `objectType` because `type` is the event discriminator. `rev` is the number of successful completed calls with that `objectId` so far (1 for the first; failed, aborted or invalid calls count for nothing), `textOffset` the length of the turn's merged assistant text when it appeared (absent for a mid-turn joiner). The event is emitted just before the call's `tool-end`. History carries the same: `ThreadMessage.objects?: {objectId, type, rev, data, textOffset?}[]` on the assistant message of an object's first call, ONE entry per `objectId` holding the latest rev's full `data` (not capped, unlike `tools[].args`), so `getThread` and snapshots return the latest revision at its first position. A consumer folds by `objectId`, highest `rev` wins, shown at the first position, and validates `data` per type with `parseObjectData` (dependency-free subpath `@wolfpack/protocol/objects`, which also checks `chosen` names an option); an unknown `type` is skipped.
 
 ## Layout
 
-`src/schemas.ts` holds all schemas and inferred types; `src/index.ts` re-exports them.
+See Topic folders above. `src/index.ts` re-exports the schemas.
 
 ## Routes, stub server, contract suite
 
@@ -118,7 +135,7 @@ Hub routes (no wolf in the path) are served by hubd, the pack authority, not by 
 
 The acting identity is the bearer token's: an operator/console token acts as the operator, a worker token acts as its host and may act for any active wolf the registry places on that host. A client cannot assert an actor (the former `X-Wolfpack-Actor` header is removed and ignored). Owner-only operations require an operator token (403 `forbidden` otherwise). `system` is reserved for the hub's own internal jobs.
 
-Testing entrypoints (subpath exports): `@wolfpack/protocol/stub` exports `StubServer` (`new StubServer({fixture?, delayMs?, port?})`, `await listen()` -> base URL on 127.0.0.1, `close()`), `DEFAULT_FIXTURE`; `@wolfpack/protocol/contract` exports `runContractSuite(() => baseUrl, {wolf?, turnTimeoutMs?, wolfRuntime?, headers?})` (`wolfRuntime: false` skips the wolf-runtime groups, for hubd) and `runHubSuite`, a set of vitest `describe`/`it` blocks to run against any `/v1` server (call it from a test file; start the server in `beforeAll`). The target needs a wolf, and its scripted turns must take long enough (~50ms+) for the busy-window tests to land mid-turn. Zero runtime deps beyond zod; the contract imports `vitest` (a dev dependency of the consumer).
+Testing entrypoints (subpath exports): `@wolfpack/protocol/testing` exports `StubServer` (`new StubServer({fixture?, delayMs?, port?})`, `await listen()` -> base URL on 127.0.0.1, `close()`), `DEFAULT_FIXTURE`; and also exports `runContractSuite(() => baseUrl, {wolf?, turnTimeoutMs?, wolfRuntime?, headers?})` (`wolfRuntime: false` skips the wolf-runtime groups, for hubd) and `runHubSuite`, a set of vitest `describe`/`it` blocks to run against any `/v1` server (call it from a test file; start the server in `beforeAll`). The target needs a wolf, and its scripted turns must take long enough (~50ms+) for the busy-window tests to land mid-turn. Zero runtime deps beyond zod; the contract imports `vitest` (a dev dependency of the consumer).
 
 ## Stepped and conditional cards
 
@@ -182,5 +199,4 @@ The hub tunnels any wolf-scoped `/v1` request (`/v1/wolves/:name/*`, `/v1/thread
 - Safety: only origin-form paths cross the link (the hub forwards `pathname+search` of the routed URL, never the raw request target; the worker rejects `//host`, absolute URLs and anything leaving its own origin with `rerr`, and takes host/port only from its own base URL). Response `set-cookie` and `access-control-*` and hop-by-hop headers are dropped on both sides. Chunks are ≤ `LINK_RELAY_CHUNK_BYTES` decoded; a client that makes no progress for 30 s is cut off (see Flow control for the caps).
 - **Flow control:** `pause {id}` / `resume {id}` (hub → worker, additive). The hub sends `pause` once when a client's response has more than `LINK_RELAY_PAUSE_HIGH` (256 KB) queued and `resume` when it has drained (the response's `drain`), one resume per paused state. A worker pauses/resumes reading the local response, so no chunks flow while the client is slow. A worker that ignores them (older worker) is safe: unknown frames are dropped, and the hub still cuts the request off at the hard cap (`PAUSE_HIGH + LINK_RELAY_HARD_SLACK` = 16.25 MB queued per request, `LINK_RELAY_HOST_BUFFERED` = 32 MB per host; the slack covers data already in flight when `pause` is sent, which is several MB on a fast link). The 30 s no-drain timer measures socket progress, so a paused, slowly draining client is never cut; it fires only when no bytes move for 30 s.
 - **Known limit:** request bodies are capped at 2 MB (`LINK_RELAY_MAX_BODY`, 400 `invalid_request` above it); uploads are not chunked on the link, so attachment uploads through the relay are limited to 2 MB.
-- Client: `HttpConsoleClient` option `hub: {…, relay: true}` sends every route to the hub. Console: relay is the DEFAULT when a hub URL and a token are configured and there is no `WOLFPACK_API_URL`; `WOLFPACK_HUB_RELAY=0` turns it off, `=1` forces it.
 - `GET /v1/wolves` on the hub lists the registry's non-retired wolves (`online` when the host's link is online, else `offline`); a worker token sees only its own host's wolves.

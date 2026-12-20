@@ -1,7 +1,7 @@
 // The Pack Keys grid model (work-wolfpack-6HekjhV, PK-07). Pure, browser-safe: no network, no key values.
 // One row per provider, one column per machine, grouped under Chat, Dictation and Memory. Only providers in use are shown; the rest are offered by "+ Add a provider key".
 import { transportsOf, type PresenceLike } from "../../../shared/pack/wolf-transports";
-import { CAPABILITIES, providersByCapability, type Capability } from "@wolfpack/protocol/providers";
+import { CAPABILITIES, providersByCapability, type Capability } from "@wolfpack/client/browser";
 
 export interface SlotPresence { slot: string; present: boolean; masked?: string; source?: "pack" | "env"; shadowsEnv?: boolean }
 export interface KeyMachine {

@@ -5,8 +5,8 @@ import { join } from "node:path";
 import createTasksExtension, { readBoundTask as readBound } from "./unified-tasks.js";
 import createMemoryExtension from "./unified.js";
 import { memoryActionsFor, unregisterMemoryActions } from "./memory-actions.js";
-import { readFocusOfConversation, writeFocusOfConversation } from "./conversation-binding.js";
-import { unfocusCompleted, unfocusOnGraduation, writeEndedNotice, threadOfConversation } from "@wolfpack/memory";
+import { readFocusOfConversation } from "./conversation-binding.js";
+import { createFocusStore, writeEndedNotice, threadOfConversation } from "@wolfpack/memory";
 
 // The same task tools on the durable stack: an in-memory Work API behind fetch.
 type Item = Record<string, any>;
@@ -70,7 +70,7 @@ afterEach(() => {
 
 
 const bind = (cid: number, itemId: string, featureId?: string) =>
-  writeFocusOfConversation(den, cid, { itemId, workspace: "wolfpack", since: "2026-10-27T00:00:00Z", ...(featureId ? { featureId } : {}) });
+  createFocusStore(den).setForConversation(cid, { itemId, workspace: "wolfpack", since: "2026-10-27T00:00:00Z", ...(featureId ? { featureId } : {}) });
 const NOTICE = (t: string) => `Your previous work item ${t} is complete and you are unbound. Don't add work to it; new work needs a new or different item (task_create or task_bind).`;
 
 describe("completing a work item unbinds its conversations", () => {
@@ -201,7 +201,7 @@ describe("completing a work item unbinds its conversations", () => {
   it("/task g (the graduation hook) unbinds the invoking conversation too and tells it", async () => {
     bind(1, "work-t", "work-f");
     bind(2, "work-f", "work-f");
-    unfocusOnGraduation(den, { id: "work-f", title: "Feat", archived: ["work-f", "work-t"] });
+    createFocusStore(den).graduated({ id: "work-f", title: "Feat", archived: ["work-f", "work-t"] });
     expect(readFocusOfConversation(den, 1)).toBeNull();
     expect(readFocusOfConversation(den, 2)).toBeNull();
     expect(await sectionText("active_task", 1)).toContain(NOTICE("Feat"));
@@ -212,7 +212,7 @@ describe("completing a work item unbinds its conversations", () => {
     bind(4, "work-t1", "work-f"); // bound to a task of the feature
     bind(5, "work-other", "work-f2");
     bind(6, "work-t2", "work-f"); // the caller
-    const gone = unfocusCompleted(den, { workIds: ["work-f", "work-t1", "work-t2"], viaFeature: true, title: "Feat", id: "work-f", exceptThread: threadOfConversation(den, 6) });
+    const gone = createFocusStore(den).complete({ workIds: ["work-f", "work-t1", "work-t2"], viaFeature: true, title: "Feat", id: "work-f", exceptThread: threadOfConversation(den, 6) });
     expect(gone.sort()).toEqual([threadOfConversation(den, 3), threadOfConversation(den, 4)].sort());
     expect(readFocusOfConversation(den, 6)?.itemId).toBe("work-t2");
     expect(readFocusOfConversation(den, 5)?.itemId).toBe("work-other");

@@ -3,10 +3,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { parseContribution } from "@wolfpack/kb/librarian/intake";
+import { parseContribution } from "@wolfpack/kb-curate/librarian/intake";
 import { kbFor, memoryKb } from "../testing/kb.js";
 import { emitCrawl } from "./emit.js";
-import { hubTargetFromEnv, scrubSecrets } from "./hub.js";
 import { planCrawl, readPlan } from "./plan.js";
 
 const dirs: string[] = [];
@@ -32,26 +31,6 @@ function runDirFixture(folders = 1, bodies: string[] = []): string {
   writeFileSync(join(runDir, "topics.json"), JSON.stringify(plan.batches.map((b, i) => [b.topic, { title: `T${i}`, summary: "s", body: bodies[i] ?? `body text ${i}`, events: [] }])));
   return runDir;
 }
-
-describe("hubTargetFromEnv", () => {
-  it("reads WOLFPACK_HUB_URL / WOLFPACK_HUB_KEY; no URL = no hub", () => {
-    expect(hubTargetFromEnv({})).toBeUndefined();
-    expect(hubTargetFromEnv({ WOLFPACK_HUB_URL: " " })).toBeUndefined();
-    expect(hubTargetFromEnv({ WOLFPACK_HUB_URL: "http://h:1", WOLFPACK_HUB_TOKEN: "k" })).toEqual({ baseUrl: "http://h:1", token: "k" });
-    // the removed shared key is not read
-    expect(hubTargetFromEnv({ WOLFPACK_HUB_URL: "http://h:1", WOLFPACK_HUB_KEY: "k" })).toEqual({ baseUrl: "http://h:1", token: undefined });
-  });
-});
-
-describe("hubTargetFromEnv with the Work endpoint fallback", () => {
-  it("falls back to WORK_ENDPOINT (the hub's base URL) with the Work token; the hub env wins; no token gives no hub", () => {
-    const work = { endpoint: "http://100.1.2.3:3150", token: "wk" };
-    expect(hubTargetFromEnv({}, work)).toEqual({ baseUrl: "http://100.1.2.3:3150", token: "wk" });
-    expect(hubTargetFromEnv({}, { ...work, endpoint: `${work.endpoint}/` })).toEqual({ baseUrl: "http://100.1.2.3:3150", token: "wk" });
-    expect(hubTargetFromEnv({ WOLFPACK_HUB_URL: "http://h:1", WOLFPACK_HUB_TOKEN: "k" }, work)).toEqual({ baseUrl: "http://h:1", token: "k" });
-    expect(hubTargetFromEnv({}, { endpoint: work.endpoint })).toBeUndefined();
-  });
-});
 
 describe("emitCrawl through the port", () => {
   const roots = () => ({ opsRoot: tmp("ops"), kbBase: "", denLocal: join(tmp("den"), "kb") });
@@ -118,13 +97,5 @@ describe("emitCrawl through the port", () => {
     writeFileSync(join(byPath, "plan.yaml"), readFileSync(join(byPath, "plan.yaml"), "utf-8").replace(/source: .*/, `source: /tmp/${key}`));
     const b = emitCrawl(byPath, { kb: memoryKb(), wolf: "ranger", sinkBase: tmp("s"), quiet: true, roots: roots() });
     expect(b.rejected![0]!.message).toMatch(/possible secret in sourcePath \(/);
-  });
-});
-
-describe("scrubSecrets", () => {
-  it("removes userinfo, Bearer tokens, sk- keys, token query values and exact secrets", () => {
-    const t = scrubSecrets("GET https://u:p@h/x?token=abc&k=1 Bearer abc.def-1 sk-ant-abcdef12 and mytoken123", ["mytoken123"]);
-    expect(t).not.toMatch(/u:p|abc|sk-ant|mytoken123/);
-    expect(t).toContain("k=1");
   });
 });

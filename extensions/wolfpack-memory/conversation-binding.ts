@@ -7,9 +7,9 @@
  * focus. A task-owned conversation (subagent) resolves through its owner's lineage and is read-only: it sees the
  * focus but never writes it. Always read from disk, never cached.
  */
-import { readFocusOfConversation, writeFocusOfConversation, type Focus } from "@wolfpack/memory";
-export { readFocusOfConversation, writeFocusOfConversation, type Focus };
-import type { ConversationClass, ConversationReads } from "@wolfpack/harness/extension";
+import { readFocusOfConversation, type Focus } from "@wolfpack/memory";
+export { readFocusOfConversation, type Focus };
+import type { ConversationClass, ConversationReads } from "@wolfpack/engine/extension";
 
 /** What focus code needs from a tool / hook / section context. */
 export interface BindingScope {

@@ -6,8 +6,8 @@ import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 const root = process.env.WOLFPACK_ROOT ?? "/opt/wolfpack";
-const { startWolf } = await import(`${root}/packages/harness/dist/wolfd/index.js`);
-const { createScriptedModel, fauxAssistantMessage, fauxText, fauxToolCall } = await import(`${root}/packages/harness/dist/wolfd/scripted-model.js`);
+const { startWolf } = await import(`${root}/packages/wolfd/dist/wolfd/index.js`);
+const { createScriptedModel, fauxAssistantMessage, fauxText, fauxToolCall } = await import(`${root}/packages/wolfd/dist/wolfd/testing/scripted-model.js`);
 
 const { values } = parseArgs({ options: { config: { type: "string" }, socket: { type: "string" }, port: { type: "string" } } });
 if (!values.config) { console.error("usage: stub-wolfd.mjs --config wolf.yaml [--socket p | --port N]"); process.exit(2); }

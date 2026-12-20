@@ -4,7 +4,8 @@
  * Reads WORK_ENDPOINT (the hub base URL) and WORK_TOKEN from env.
  */
 
-import { type WorkItem, type CreateWorkInput, type WorkQuery, doneStageName, kindOfRole, roleOfWorkKind } from "@wolfpack/kb/client";
+import { type WorkItem, doneStageName, kindOfRole, roleOfWorkKind } from "@wolfpack/kb-core";
+import type { CreateWorkInput, WorkQuery } from "@wolfpack/kb-store/client";
 import { WorkConflictError, turnActorHeaders, type RollupClient } from "@wolfpack/memory";
 import { createV1Client, V1ClientError } from "@wolfpack/client";
 import { randomUUID } from "node:crypto";
@@ -81,7 +82,7 @@ class NoSdkOpError extends Error {}
 class LocalSdkError extends Error {}
 
 /** What the model sees for a write that was saved for later instead of reaching the hub. */
-export const QUEUED_TEXT = "Queued, hub unreachable: the change is saved on this host and will be sent, in order, once the hub is back. Do not retry it.";
+const QUEUED_TEXT = "Queued, hub unreachable: the change is saved on this host and will be sent, in order, once the hub is back. Do not retry it.";
 
 /** Thrown by a write that was saved in the outbox instead of reaching the hub. Nothing is lost; the caller reports QUEUED_TEXT, not a failure. */
 export class WorkQueuedError extends Error {
@@ -106,13 +107,13 @@ const flushingDirs = new Set<string>();
 let seq = 0;
 
 /** A lock older than this is a holder that hung or crashed with its pid reused: taken over. */
-export const OUTBOX_LOCK_STALE_MS = 2 * 60_000;
+const OUTBOX_LOCK_STALE_MS = 2 * 60_000;
 /** A temp file older than this is a write that crashed before its rename: removed (its write was never queued). */
-export const OUTBOX_TMP_STALE_MS = 60_000;
+const OUTBOX_TMP_STALE_MS = 60_000;
 /** A write the hub answered with a 5xx this many times on replay is taken for one that can never succeed: moved to rejected/. */
-export const OUTBOX_MAX_ATTEMPTS = 20;
+const OUTBOX_MAX_ATTEMPTS = 20;
 /** Two 5xx answers closer together than this count as one try toward OUTBOX_MAX_ATTEMPTS. */
-export const OUTBOX_ATTEMPT_SPACING_MS = 30_000;
+const OUTBOX_ATTEMPT_SPACING_MS = 30_000;
 /** How long a new write waits for the lock (another process sending one write) before it is saved without it. */
 const LOCK_WAIT_MS = 10_000;
 
@@ -713,7 +714,7 @@ export class WorkClient {
 }
 
 /** The Work API as the Outcomes rollup needs it (both runtimes ship tasks through this). */
-export function rollupClientFor(client: WorkClient): RollupClient {
+function rollupClientFor(client: WorkClient): RollupClient {
   return {
     async query({ ids }) {
       const out = [];

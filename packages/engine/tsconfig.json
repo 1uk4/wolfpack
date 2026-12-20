@@ -5,5 +5,5 @@
     "outDir": "dist"
   },
   "include": ["src"],
-  "references": [{ "path": "../kb-core" }, { "path": "../protocol" }, { "path": "../usage" }]
+  "references": [{ "path": "../kb-core" }, { "path": "../client" }, { "path": "../protocol" }, { "path": "../usage" }, { "path": "../work" }, { "path": "../workspaces" }]
 }

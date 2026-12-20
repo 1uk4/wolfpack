@@ -7,10 +7,13 @@
   "include": ["src"],
   "exclude": ["**/*.test.ts", "src/testing/**"],
   "references": [
+    { "path": "../agents" },
     { "path": "../client" },
     { "path": "../engine" },
     { "path": "../kb-core" },
-    { "path": "../kb" },
-    { "path": "../protocol" }
+    { "path": "../kb-curate" },
+    { "path": "../kb-read" },
+    { "path": "../protocol" },
+    { "path": "../work" }
   ]
 }

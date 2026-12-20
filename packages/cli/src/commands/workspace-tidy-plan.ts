@@ -35,7 +35,7 @@ export interface TidyInput {
 }
 
 /** The folder worktrees of this repo belong in, or null when the main worktree is outside root. */
-export function targetDir(root: string, wolf: string, mainPath: string): string | null {
+function targetDir(root: string, wolf: string, mainPath: string): string | null {
   const rel = path.relative(root, mainPath);
   if (!rel || rel === ".." || rel.startsWith(".." + path.sep) || path.isAbsolute(rel)) return null;
   const parts = rel.split(path.sep);

@@ -17,7 +17,7 @@ import {
   type TelegramButton,
   type ReplyKeyboard,
   type TelegramAttachment,
-} from "@wolfpack/harness/extension";
+} from "@wolfpack/engine/extension";
 
 const MAX_ATTACHMENTS_PER_TURN = 10;
 

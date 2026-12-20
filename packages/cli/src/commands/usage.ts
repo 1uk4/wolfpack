@@ -14,8 +14,8 @@
  */
 import { costCells } from "./cost-cells.js";
 import path from "node:path";
-import { loadConfig, localWolfDir, LOCAL_HOST } from "../config.js";
-import { c } from "../render.js";
+import { loadConfig, localWolfDir, LOCAL_HOST } from "../core/config.js";
+import { c } from "../core/render.js";
 import {
   aggregate,
   collectContext,
@@ -70,7 +70,7 @@ function cells(r: UsageRow): string[] {
 }
 
 /** The report as a table: key column left-aligned, numbers right-aligned. */
-export function formatReport(report: UsageReport): string {
+function formatReport(report: UsageReport): string {
   const headers = [report.by.toUpperCase(), ...HEADERS.slice(1)];
   const body = report.rows.map(cells);
   const total = cells(report.total);
@@ -80,7 +80,7 @@ export function formatReport(report: UsageReport): string {
   return [c.bold(line(headers)), ...body.map(line), rule, c.bold(line(total))].join("\n");
 }
 
-export function formatContextGroup(title: string, g: ContextGroup, top = 15): string {
+function formatContextGroup(title: string, g: ContextGroup, top = 15): string {
   const head = `${title}: ${g.sessions} session file(s), ${g.toolCalls} tool calls (${g.spawns} subagent spawns), ${shortNumber(g.resultChars)} chars of tool output`;
   if (g.tools.length === 0) return c.bold(head);
   const rows = g.tools.slice(0, top).map((t) => [t.tool, String(t.calls), `${t.callShare.toFixed(1)}%`, shortNumber(t.chars), `${t.charShare.toFixed(1)}%`]);

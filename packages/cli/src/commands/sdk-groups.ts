@@ -15,7 +15,7 @@ import { emit, type Rendered } from "../cli/output.js";
 import { UsageError } from "../cli/parse.js";
 import { resolveClient } from "../cli/resolve.js";
 import type { Ctx } from "../cli/table.js";
-import { c, table } from "../render.js";
+import { c, table } from "../core/render.js";
 
 export interface SdkDeps {
   client: V1Api;

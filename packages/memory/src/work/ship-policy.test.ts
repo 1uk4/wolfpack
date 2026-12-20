@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { resolveShipPolicy, shouldConfirmShip } from "./ship-policy.js";
+import { resolveShipPolicy, shouldConfirmShip } from "@wolfpack/work/node";
 import { detectTransition } from "./stage-detection.js";
 import { readyToGraduate } from "./graduate.js";
 import type { WorkItem } from "@wolfpack/kb-core";

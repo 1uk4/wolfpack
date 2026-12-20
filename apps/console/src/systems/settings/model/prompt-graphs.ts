@@ -13,7 +13,7 @@ export interface FlowRow {
 	file?: string;
 }
 
-/** The order composeProjectContext (packages/harness/src/wolfd/context.ts) adds the system-prompt blocks. A block it did not add for this wolf is simply absent. */
+/** The order composeProjectContext (packages/wolfd/src/wolfd/context/context.ts) adds the system-prompt blocks. A block it did not add for this wolf is simply absent. */
 const SYSTEM_ORDER = ["system.header", "system.identity", "system.orchestrator", "system.agents-md", "system.claude-md", "system.skills", "system.structured-output", "system.ending-turn"] as const;
 
 /** The editable entry behind a composed block. (system.structured-output is edited on its own settings-backed card, which is the block's own card.) */
@@ -329,7 +329,7 @@ export function buildGraphs(allRows: FlowRow[], hubRows: FlowRow[] | null): Prom
 		edges: [...(compPrompts[0] ? [{ from: "step:compaction:auto", to: compPrompts[0] }, { from: "step:compaction:manual", to: compPrompts[0] }] : []), ...chain(compPrompts)],
 	};
 
-	// KB sweep (hub): the order kb/src/librarian/sweep.ts runs the oracles (subject match, near-miss confirm, section pick when the
+	// KB sweep (hub): the order kb/src/librarian/sweep/sweep.ts runs the oracles (subject match, near-miss confirm, section pick when the
 	// entry is placed, produce), then the reorg maintenance (reorg.ts: split an oversized section, then summarise and label it).
 	const SWEEP: Array<{ id: string; label: string; note?: string }> = [
 		{ id: "sweep.match-subject", label: "Match the subject" },

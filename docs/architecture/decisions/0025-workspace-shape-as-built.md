@@ -4,7 +4,7 @@ Status: accepted (work-wolfpack-5VtaFVx, feature F6, batch A). Frozen docs: 01-w
 
 ## Context
 
-F6-3 put one versioned, validated shape per workspace on the hub (`packages/work/src/shape.ts`, `packages/hubd/src/workspace-shapes.ts`). Three points differ from the frozen docs or are not yet settled.
+F6-3 put one versioned, validated shape per workspace on the hub (`packages/work/src/shape.ts`, `packages/hubd/src/services/workspaces/workspace-shapes.ts`). Three points differ from the frozen docs or are not yet settled.
 
 ## Decision
 

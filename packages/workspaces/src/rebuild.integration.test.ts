@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createInstallLimiter, makeTempRepo, parseManifest, rebuildWorkspace, validateOrigin, type RebuildOptions, type TempRepo, type WorkspaceManifest } from "./index.js";
 
 let t: TempRepo;
@@ -65,7 +65,9 @@ describe("rebuildWorkspace", () => {
     expect(r.steps[0]!.timedOut).toBe(true);
     expect(r.timeToUsableMs).toBeUndefined();
     const pid = Number(readFileSync(join(target, "pid"), "utf8"));
-    expect(alive(pid)).toBe(false);
+    // The group got SIGKILL before rebuild returned, but the orphaned grandchild is reaped by init a moment later, and
+    // kill(pid, 0) still succeeds until then. Wait for it to be gone; a grandchild outside the killed group (sleep 60) fails here.
+    await vi.waitFor(() => expect(alive(pid)).toBe(false), { timeout: 5000, interval: 25 });
   });
 
   it("abort stops a running step with error aborted", async () => {

@@ -11,7 +11,6 @@ import { join } from "node:path";
 import { resolveWolfHome } from "./wolf-home.js";
 import {
   defineExtension,
-  defineTool,
   section,
   Type,
   type ExtensionContext,
@@ -20,7 +19,7 @@ import {
   type HookContext,
   type AssistantMessage,
   type ConversationMessage,
-} from "@wolfpack/harness/extension";
+} from "@wolfpack/engine/extension";
 import {
   observe,
   renderDenContext,
@@ -33,7 +32,7 @@ import {
   withPoolLock,
   type RawObservation,
 } from "@wolfpack/memory";
-import { consolidatePool, durableSessionTopics, promoteSessionTopics, stripSupersededNotes, type ConsolidationResult } from "@wolfpack/harness/memory";
+import { consolidatePool, durableSessionTopics, promoteSessionTopics, stripSupersededNotes, type ConsolidationResult } from "@wolfpack/wolfd/memory";
 import { registerMemoryActions, unregisterMemoryActions, type MemoryActions, type PromoteOutcome } from "./memory-actions.js";
 import { HttpWorkRecordStore } from "@wolfpack/memory";
 import { memoryEmitter } from "./memory-events.js";
@@ -42,13 +41,15 @@ import { forgetCompletions, readBoundTask } from "./unified-tasks.js";
 import { resolveBindingRoot } from "./conversation-binding.js";
 import { sharedFeature, subagentReportTag } from "./observation-tag.js";
 import { durableSubagent, knownChildren, featureResolver, FINAL_ONLY_AGENTS, SUBAGENT_OBSERVE_EVERY_TURNS, SUBAGENT_OBSERVE_TOKENS, type SubagentTag } from "./subagent-tag.js";
+import { defineTypedTool } from "./typed-tool.js";
 import { WorkClient } from "./work-client.js";
-import { drainInbox, kbLockFile, listParked, readEntryMarkdown, readLedger, resolveAliasedEntry, type ParsedContribution, type KbRoots, type ParkedItem } from "@wolfpack/kb/librarian";
+import { drainInbox, kbLockFile, listParked, readEntryMarkdown, readLedger, resolveAliasedEntry, type ParkedItem } from "@wolfpack/kb-curate/librarian";
+import type { ParsedContribution, KbRoots } from "@wolfpack/kb-core";
 import { dailyPassDue, markDailyPass, readFocus, readStamps, stampMessage, threadOfConversation, type PassTrigger, type StampedFocus } from "@wolfpack/memory";
-import { runSessionPromotePass, wolfWorkIdentity } from "@wolfpack/harness/memory";
+import { runSessionPromotePass, wolfWorkIdentity } from "@wolfpack/wolfd/memory";
 import { V1ClientError } from "@wolfpack/client";
-import { ledgerFile, vectorsDir, workLedgerFile } from "@wolfpack/kb/shared";
-import { STAGE_PHASES, roleOfWorkKind } from "@wolfpack/kb/client";
+import { ledgerFile, vectorsDir, workLedgerFile } from "@wolfpack/kb-core";
+import { STAGE_PHASES, roleOfWorkKind } from "@wolfpack/kb-core";
 import { DEFAULT_CONSOLIDATION, resolveMemorySettings, DEFAULT_CONSOLIDATION_INTERVAL_MS, parseConsolidationInterval, effectiveConsolidationInterval, assertLibrarianSandboxed, assertSandboxed, resolveDefaultDomain, createEngine, engineSteps, loadModelTable, type Engine, type EngineConfig, type ModelTable } from "@wolfpack/engine";
 
 // ─── Config ────────────────────────────────────────────────────────────────
@@ -95,7 +96,7 @@ export interface MemoryConfig {
 
 // ─── Gate ──────────────────────────────────────────────────────────────────
 
-export interface MemoryGate {
+interface MemoryGate {
   enabled: boolean;
   /** One line saying why memory is off (or in which mode it runs). */
   reason: string;
@@ -107,7 +108,7 @@ export interface MemoryGate {
  * proves the den and env (incl. a loopback WORK_ENDPOINT) really point into the dev root, and throws if not (a
  * misconfigured sandbox must not boot). `context.env` wins over process.env everywhere in this extension.
  */
-export function memoryGate(config: MemoryConfig, context: ExtensionContext): MemoryGate {
+function memoryGate(config: MemoryConfig, context: ExtensionContext): MemoryGate {
   const env = context.env ?? process.env;
   const sandbox = (context.wolfConfig as { sandbox?: unknown }).sandbox;
   if (sandbox) {
@@ -146,8 +147,8 @@ export function memoryGate(config: MemoryConfig, context: ExtensionContext): Mem
 const COMMIT_WAITS_MS = [10, 20, 40, 80, 160, 160, 160, 160, 160];
 
 /** Pi's defaults (the former pi memory extension). */
-export const DEFAULT_CONSOLIDATE_AT = DEFAULT_CONSOLIDATION.threshold;
-export const DEFAULT_POOL_TARGET = DEFAULT_CONSOLIDATION.poolTarget;
+const DEFAULT_CONSOLIDATE_AT = DEFAULT_CONSOLIDATION.threshold;
+const DEFAULT_POOL_TARGET = DEFAULT_CONSOLIDATION.poolTarget;
 
 // ─── Watermarks ────────────────────────────────────────────────────────────
 
@@ -168,7 +169,7 @@ export interface Watermark {
 const watermarkFile = (den: string, conversationId: number) => join(den, ".memory", "watermarks", `${conversationId}.json`);
 
 /** `undefined` when this conversation has never been observed (no file). */
-export async function readWatermark(den: string, conversationId: number): Promise<Watermark | undefined> {
+async function readWatermark(den: string, conversationId: number): Promise<Watermark | undefined> {
   try {
     const w = JSON.parse(await readFile(watermarkFile(den, conversationId), "utf-8")) as Watermark;
     if (typeof w.lastEntryId === "number") return w;
@@ -429,7 +430,7 @@ async function stampNewEntries(ctx: HookContext, opts: { ignoreHold?: boolean } 
 /** Threads whose stamping waits for a pending switch card (key `<den>\0<thread>`); set and cleared by wolfd through MemoryActions.holdStamps. */
 const heldStamps = new Map<string, number>();
 /** A switch card nobody answers must not stall observation for ever: after this long the hold releases itself and stamps use the current focus. */
-export const HOLD_MAX_AGE_MS = 30 * 60_000;
+const HOLD_MAX_AGE_MS = 30 * 60_000;
 function isHeld(key: string): boolean {
   const since = heldStamps.get(key);
   if (since === undefined) return false;
@@ -1082,7 +1083,7 @@ export default function createMemoryExtension(
     lifecycle: { stop: () => { stopped = true; stopTimer(); for (const wake of [...retrySleeps]) wake(); unregisterMemoryActions(wolfDen, actions); mem.dispose(); } },
 
     tools: [
-      defineTool({
+      defineTypedTool({
         name: "memory_consolidate",
         description: "Consolidate the observation pool into session topics (promote publishes them to the den and KB). Use when you have important context to preserve, or when the pool is getting large.",
         parameters: Type.Object({
@@ -1123,7 +1124,7 @@ export default function createMemoryExtension(
       
       // Librarian tools (read-only for now)
       ...(isLibrarian && kbRoots ? [
-        defineTool({
+        defineTypedTool({
           name: "kb_inbox",
           description: "List pending contributions in the KB inbox. Shows what wolves have submitted for integration.",
           parameters: Type.Object({
@@ -1154,8 +1155,7 @@ export default function createMemoryExtension(
               lines.push(`### ${wolf} (${items.length})`);
               for (const c of items.slice(0, limit - shown)) {
                 const domain = c.domainHint || "?";
-                const grad = c.graduation ? ` [${c.graduation}]` : "";
-                lines.push(`- ${c.denTopicId} → ${domain}${grad}`);
+                lines.push(`- ${c.denTopicId} → ${domain}`);
                 shown++;
                 if (shown >= limit) break;
               }
@@ -1170,7 +1170,7 @@ export default function createMemoryExtension(
           },
         }),
         
-        defineTool({
+        defineTypedTool({
           name: "kb_contribution",
           description: "View a specific contribution's details by topic ID.",
           parameters: Type.Object({
@@ -1195,15 +1195,14 @@ export default function createMemoryExtension(
               `Hash: ${match.contentHash.slice(0, 12)}`,
             ];
             
-            if (match.graduation) lines.push(`Graduation: ${match.graduation}`);
-            if (match.entryId) lines.push(`Entry: ${match.entryId}`);
-            if (match.partOf) lines.push(`Part of: ${match.partOf}`);
+            if (match.target) lines.push(`Entry: ${match.target}`);
+            if (match.group) lines.push(`Part of: ${match.group}`);
             
             return { content: [{ type: "text", text: lines.join("\n") }] };
           },
         }),
         
-        defineTool({
+        defineTypedTool({
           name: "kb_parked",
           description: "List parked (stuck) contributions that failed processing. These need manual intervention.",
           parameters: Type.Object({}),
@@ -1218,11 +1217,7 @@ export default function createMemoryExtension(
             
             const lines: string[] = [`## Parked Items (${parked.length})`, ""];
             for (const p of parked) {
-              lines.push(`### ${p.contribution.denTopicId}`);
-              lines.push(`  From: ${p.contribution.from}`);
-              lines.push(`  Domain: ${p.contribution.domainHint || "(none)"}`);
-              lines.push(`  Reason: ${p.reason}`);
-              lines.push(`  Parked: ${p.parkedAt}`);
+              lines.push(`### ${p.wolf}/${p.file}`);
               lines.push("");
             }
             
@@ -1230,7 +1225,7 @@ export default function createMemoryExtension(
           },
         }),
         
-        defineTool({
+        defineTypedTool({
           name: "kb_status",
           description: "Get KB status overview: inbox count, parked count, and domain health.",
           parameters: Type.Object({}),
@@ -1264,7 +1259,7 @@ export default function createMemoryExtension(
           },
         }),
         
-        defineTool({
+        defineTypedTool({
           name: "kb_sweep_status",
           description: "Check the status of the KB sweep. Shows progress if running, or last result if completed.",
           parameters: Type.Object({}),

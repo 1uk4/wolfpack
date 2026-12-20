@@ -2,7 +2,7 @@
 
 Status: stub, opened by F8 (`work-wolfpack-5GG324z`). F8 fills this page in as it builds; later features (F9a to F9d, F10) update it.
 
-This page will describe the knowledge system as built: the `@wolfpack/kb` store, curate and read parts, the writer queue, the entry schema, the hub KB routes (search, settings, curation plan, owner management) and the audit. It is the as-built view. The design lives in the restructure docs, which are frozen:
+This page will describe the knowledge system as built: the `@wolfpack/kb-store`, `kb-curate` and `kb-read` packages (over `kb-core`), the writer queue, the entry schema, the hub KB routes (search, settings, curation plan, owner management) and the audit. It is the as-built view. The design lives in the restructure docs, which are frozen:
 
 - [09. Knowledge](../design/restructure/09-knowledge.md): the design for storage, the write path, settings, search, the mirror and owner management.
 - [Verify 09](../design/restructure/verify/09.md): the check of doc 09 against the code before the build.
@@ -28,7 +28,7 @@ Task `work-wolfpack-s6JUi4E`. The hub keeps the KB settings in `<dataDir>/kb-set
 
 Read-only beside them (`rules` in the view): the split rules (oversized 6000 characters, shard divisor 7500, at most 8 shards, plus the section rules) and the curator's model per tier from the model table. There is no `merge.withinBatch`: the sweep takes one contribution per tick.
 
-Routes (`packages/protocol/src/kb-settings.ts`):
+Routes (`packages/protocol/src/schema/kb/kb-settings.ts`):
 
 - `GET /v1/kb/settings`: `{settings, defaults, rules}`. Console and browser tokens.
 - `PATCH /v1/kb/settings`: a partial of the groups. Owner device only (403 `forbidden` otherwise). 400 `invalid_request` when the merged values break `low < nearMiss < high` or `margin < high`, or a number is out of range.
@@ -44,7 +44,7 @@ The curator reads the effective values at the start of every tick (`SweepTuning`
 
 ## Library split
 
-Task `work-wolfpack-SwN5EGJ`. `packages/kb/src` has three parts: **store** (`src/store`, surface `@wolfpack/kb/store`) owns the on-disk KB: entries, sections, ledger, versions, locks, lease and the git commit. **Curate** (`src/librarian`) is the sweep pipeline; it reaches storage only through `store/index.ts` and keeps its own ops-state in `librarian/curator-state.ts`. **Read** (`src/graph`, `src/sync`, `librarian/activity.ts`) never writes storage. Old `librarian/` paths for moved modules are re-export shims. `src/store/boundary.test.ts` enforces it, with a shrinking debt list (only `librarian/domains.ts` remains) and a pinned allow list of ops-state and lane files; curate and read read entries, the domain list and the rebuild journal through store, and nothing inside imports an old-path shim. See [0008](decisions/0008-kb-store-boundary.md).
+Task `work-wolfpack-SwN5EGJ`. The KB code (once `packages/kb/src`, now split) has three parts: **store** (`packages/kb-store/src/store`, surface `@wolfpack/kb-store/store`) owns the on-disk KB: entries, sections, ledger, versions, locks, lease and the git commit. **Curate** (`packages/kb-curate/src/librarian`) is the sweep pipeline; it reaches storage only through `store/index.ts` and keeps its own ops-state in `librarian/curator-state.ts`. **Read** (`packages/kb-read/src/graph`, `packages/kb-store/src/sync`) never writes storage. Old `librarian/` paths for moved modules are re-export shims. `packages/kb-curate/src/librarian/boundary.test.ts` enforces it, with a shrinking debt list (only `librarian/domains.ts` remains) and a pinned allow list of ops-state and lane files; curate and read read entries, the domain list and the rebuild journal through store, and nothing inside imports an old-path shim. See [0008](decisions/0008-kb-store-boundary.md).
 
 ## Entry schema (F8-5)
 
@@ -62,15 +62,15 @@ Owner-only routes `POST /v1/kb/entries/{retire,move,delete,restore}` and `GET /v
 
 ## Contributions (F8-10)
 
-One role rule, checked twice. A wolf may contribute to a workspace (KB domain) when the registry lists it, it is not retired and it is granted that domain (`packages/hubd/src/contribute-role.ts`; F6 replaces the grant with the role table, the call sites stay). A wolf with no domains granted has no access (an empty list is never "all", as for reads). An operator is never refused.
+One role rule, checked twice. A wolf may contribute to a workspace (KB domain) when the registry lists it, it is not retired and it is granted that domain (`packages/hubd/src/services/contributions/contribute-role.ts`; F6 replaces the grant with the role table, the call sites stay). A wolf with no domains granted has no access (an empty list is never "all", as for reads). An operator is never refused.
 
 - **Submit.** `POST /v1/contributions` and the link `contribute` frame both call it. The route answers a typed `403 forbidden` (`details.reason: no_contribute_role`); the link acks `rejected` with code `no_role`. The worker holds the item in its outbox (not dead-lettered, no try counted), retries every `noRoleRetryMs` (default 10 min) and logs once per outage, like `knowledge_off`: the owner may grant the role later, so the refusal is not terminal. Nothing is stored and nothing is quarantined. A crawl release is filed through `KbPort.submit` into the wolf's inbox lane and delivered by the same outbox, so it is refused the same way when it arrives; before that the crawl scans each entry for secrets with the hub's own function, so a refused entry is reported and not submitted (decision 0084). There is no side door into the inbox.
 - **Intake.** When the curator takes the item it asks again (`contributeGate` in the sweep). The hub records who submitted the item (`submitter: operator` in the stored file; no line means a wolf), and only wolf-submitted items are gated: an operator is the owner. A wolf that lost the role since submit has its item **parked**: kept under `parked/<wolf>/`, not applied, not dropped, with the reason in the receipt. Parked items show in the KB activity page (parked count and decision feed) Parked items are never retried by themselves: after the role is granted, run `wolfpack-kb unpark <wolf>[/<file>]`. Unpark puts the item back in the inbox, and the gate runs again at the next intake (so an item whose role is still missing parks again).
-- **Receipts.** Each receipt carries `decision: create|merge|reject|parked`, `workspace` (F9b-4), `target_id` (create and merge: the entry; reject: the routing target when known) and `reason` (reject and parked). The fields are optional: receipts written before F8-10 have no decision and before F9b-4 no workspace, and still read. Crawl items yield the same receipts as any other contribution. `GET /v1/contributions/receipts` answers `{curated, receipts, next?}`: `curated` is the old list, `receipts` one typed page per contribution (query `limit`, `cursor`; schemas in `packages/protocol/src/contribution-receipt.ts`), and `KbPort.receipts` reads it (decision 0082). A reject or parked receipt never retires a topic in memory (decision 0083).
+- **Receipts.** Each receipt carries `decision: create|merge|reject|parked`, `workspace` (F9b-4), `target_id` (create and merge: the entry; reject: the routing target when known) and `reason` (reject and parked). The fields are optional: receipts written before F8-10 have no decision and before F9b-4 no workspace, and still read. Crawl items yield the same receipts as any other contribution. `GET /v1/contributions/receipts` answers `{curated, receipts, next?}`: `curated` is the old list, `receipts` one typed page per contribution (query `limit`, `cursor`; schemas in `packages/protocol/src/schema/graduation/contribution-receipt.ts`), and `KbPort.receipts` reads it (decision 0082). A reject or parked receipt never retires a topic in memory (decision 0083).
 
 ## Events and the commit list (F8-11)
 
-Schemas: `packages/protocol/src/v1/events.ts` (v1 data) and `schemas.ts` (the legacy `HubEvent` frames the hub emits today). Each emit site has a test that its payload parses (`hubd.kbevents.test.ts`); the v1 data schemas reject bad payloads (`v1/events.test.ts`).
+Schemas: `packages/protocol/src/v1/events.ts` (v1 data) and `schemas.ts` (the legacy `HubEvent` frames the hub emits today). Each emit site has a test that its payload parses (`hubd-kbevents.test.ts`); the v1 data schemas reject bad payloads (`v1/events.test.ts`).
 
 | Emit site | Frame on the bus | v1 type (data) |
 |---|---|---|

@@ -3,7 +3,7 @@
  * One row per provider, one column per machine, grouped under Chat, Dictation and Memory. A provider that does two things
  * appears in both groups. Only providers in use or holding a key are shown; the rest are offered by "+ Add a provider key".
  */
-import { CAPABILITIES, providersByCapability, type Capability } from "@wolfpack/protocol/providers";
+import { CAPABILITIES, providersByCapability, type Capability } from "@wolfpack/client/browser";
 
 interface SlotPresence {
 	slot: string;

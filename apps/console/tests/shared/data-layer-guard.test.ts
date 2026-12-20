@@ -1,3 +1,4 @@
+// wolfpack-test: no-cache
 // Guards of the data layer (decision 0105): React Query lives only in the service layer, views reach the hub only through a system's hooks, and the
 // service layer holds no per-view state (the two-pane rule). NOT_YET_MIGRATED is the escape hatch for a system that cannot move yet; a name whose
 // system already passes fails the test.

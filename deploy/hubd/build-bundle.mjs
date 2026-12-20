@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Build a single-file hubd bundle for my-hub (no node_modules or npm on the VPS, same idea as the harness bundle).
+ * Build a single-file hubd bundle for my-hub (no node_modules or npm on the VPS, same idea as the wolfd release bundle).
  *   node deploy/hubd/build-bundle.mjs [out-dir]     (run after `npx tsc --build`; default out-dir: deploy/hubd/out)
  * Writes <out>/hubd.mjs, <out>/RUNBOOK.md, <out>/VERSION (the release version from the hubd/vX.Y.Z tag, scripts/release-version.mjs; <package version>-dev+<sha> when untagged) and prints the sha256 of hubd.mjs.
  */
@@ -17,7 +17,7 @@ const root = path.resolve(here, "../..");
 const out = path.resolve(process.argv[2] ?? path.join(here, "out"));
 mkdirSync(out, { recursive: true });
 await esbuild.build({
-	entryPoints: [path.join(root, "packages/hubd/src/cli.ts")],
+	entryPoints: [path.join(root, "packages/hubd/src/cli/cli.ts")],
 	outfile: path.join(out, "hubd.mjs"),
 	bundle: true,
 	platform: "node",

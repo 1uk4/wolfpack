@@ -7,9 +7,10 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { WorkItem, KbRoots } from "@wolfpack/kb/client";
-import { commitWorkItem } from "@wolfpack/kb/client";
-import { wolfWorkIdentity } from "@wolfpack/harness/memory";
+import type { WorkItem } from "@wolfpack/kb-core";
+import type { KbRoots } from "@wolfpack/kb-core";
+import { commitWorkItem } from "@wolfpack/kb-store/client";
+import { wolfWorkIdentity } from "@wolfpack/wolfd/memory";
 import { WorkClient } from "./work-client.js";
 
 export type ParentBodyResult = { status: "remote" | "local" } | { status: "failed"; spillPath?: string; error: string };

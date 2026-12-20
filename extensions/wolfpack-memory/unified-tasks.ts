@@ -2,16 +2,16 @@
  * Wolfpack Tasks Extension — Unified Implementation (Pi-Durable)
  * 
  * Work system tools for agent-managed task workflows.
- * Uses @wolfpack/kb/client for work operations.
+ * Uses @wolfpack/kb-core and kb-store/client for work operations.
  */
+import { defineTypedTool } from "./typed-tool.js";
 import { readFile, writeFile, mkdir, unlink } from "node:fs/promises";
 import { existsSync, readFileSync } from "node:fs";
 import { createEngine, engineSteps, loadModelTable, type Engine } from "@wolfpack/engine";
-import type { KbRoots } from "@wolfpack/kb/shared";
+import type { KbRoots } from "@wolfpack/kb-core";
 import { join, dirname } from "node:path";
 import {
   defineExtension,
-  defineTool,
   section,
   Type,
   type ExtensionContext,
@@ -19,23 +19,23 @@ import {
   type SectionContext,
   type ToolContext,
   type ToolResult,
-} from "@wolfpack/harness/extension";
-import { confirmCard, pagedCard } from "@wolfpack/harness/engine";
+} from "@wolfpack/engine/extension";
+import { confirmCard, pagedCard } from "@wolfpack/engine/turn";
 import { scheduledForToAt } from "./schedule-at.js";
 import { SHIP_UI_CHECKLIST, touchesConsole } from "./ship-checklist.js";
 import type { Card } from "@wolfpack/protocol";
-import { drainWorkObservations, memoryActionsFor, wolfWorkIdentity } from "@wolfpack/harness/memory";
+import { drainWorkObservations, memoryActionsFor, wolfWorkIdentity } from "@wolfpack/wolfd/memory";
 import {
   type WorkItem,
-  type CreateWorkInput,
   STAGE_ORDER,
   isComplete,
   roleOfWorkKind,
   doneStageName,
   isDoneStage,
   STAGE_PHASES,
-} from "@wolfpack/kb/client";
-import { listSubscribedDomains, formatDomainChoices } from "@wolfpack/kb";
+} from "@wolfpack/kb-core";
+import type { CreateWorkInput } from "@wolfpack/kb-store/client";
+import { listSubscribedDomains, formatDomainChoices } from "@wolfpack/kb-core";
 import {
   renderWorkingDocument,
   extractRecord,
@@ -62,7 +62,6 @@ import {
   GRADUATION_RULES,
   completeLine,
   unboundCompleteNotice,
-  unfocusCompleted,
   peekEndedNotice,
   clearEndedNotice,
   writeEndedNotice,
@@ -73,16 +72,17 @@ import {
   runFinalPass,
   type WorkRecordStore,
   readThreadAutoShip,
+  createFocusStore,
 } from "@wolfpack/memory";
 import {
   type BindingScope,
   readFocusOfConversation,
   readConversationBinding,
   resolveBindingRoot,
-  writeFocusOfConversation,
 } from "./conversation-binding.js";
-import { WolfIdSchema } from "@wolfpack/kb/client";
-import { hubTargetFromEnv, redactUrl } from "@wolfpack/memory";
+import { WolfId as WolfIdSchema } from "@wolfpack/kb-core";
+import { redactUrl } from "@wolfpack/kb-core/redact";
+import { hubTargetFromEnv } from "@wolfpack/memory";
 import { V1ClientError } from "@wolfpack/client";
 import { routeField } from "./tool-schema.js";
 import { WorkClient, WorkQueuedError, WorkRefusedError, handoffText, overrideNote, GRADUATION_TIMEOUT_MS, WORK_TIMEOUT_MS, shipAndRollup } from "./work-client.js";
@@ -176,7 +176,7 @@ async function readStoredFull(scope: BindingScope): Promise<{ binding: ActiveBin
   if (title !== null && title !== undefined) {
     // A task conversation only sees its owner's binding: it can't clear it, but it must not act on a completed item.
     if (!readOnly && readFocusOfConversation(scope.wolfDen, root)?.itemId === binding.itemId) {
-      writeFocusOfConversation(scope.wolfDen, root, null);
+      createFocusStore(scope.wolfDen).setForConversation(root, null);
       writeEndedNotice(scope.wolfDen, threadOfConversation(scope.wolfDen, root), { workId: binding.itemId, title, at: new Date().toISOString() });
     }
     return { binding: null, root, readOnly };
@@ -206,7 +206,7 @@ async function writeBinding(scope: BindingScope, taskId: string, domain: string,
   if (isSubagent()) return SUBAGENT_NO_BIND;
   const { root, readOnly } = await resolveBindingRoot(scope);
   if (readOnly) return TASK_CONV_NO_BIND;
-  writeFocusOfConversation(scope.wolfDen, root, {
+  createFocusStore(scope.wolfDen).setForConversation(root, {
     itemId: taskId,
     workspace: domain,
     since: new Date().toISOString(),
@@ -220,7 +220,7 @@ async function clearBinding(scope: BindingScope): Promise<boolean> {
   if (isSubagent()) return false;
   const { root, readOnly } = await resolveBindingRoot(scope);
   if (readOnly) return false;
-  writeFocusOfConversation(scope.wolfDen, root, null);
+  createFocusStore(scope.wolfDen).setForConversation(root, null);
   clearEndedNotice(scope.wolfDen, threadOfConversation(scope.wolfDen, root)); // a deliberate unbind supersedes a pending "your item is complete"
   return true;
 }
@@ -283,7 +283,7 @@ function failed(err: unknown, prefix = "Failed"): ToolResult {
 }
 
 /** The hub (WOLFPACK_HUB_URL / WOLFPACK_HUB_TOKEN, as the console and crawl release read them), or null when none is configured. */
-export const NO_HUB = "No hub configured (set WOLFPACK_HUB_URL and WOLFPACK_HUB_TOKEN, or WORK_ENDPOINT (the hub base URL) with WORK_TOKEN): this needs a hub.";
+const NO_HUB = "No hub configured (set WOLFPACK_HUB_URL and WOLFPACK_HUB_TOKEN, or WORK_ENDPOINT (the hub base URL) with WORK_TOKEN): this needs a hub.";
 
 /** A hub claim/release failure as the wolf sees it: 409 names the holder, others pass the hub's message; credentials never shown. */
 export function hubErrorText(err: unknown, id: string, hubUrl: string, apiKey?: string): string {
@@ -382,7 +382,7 @@ export default function createTasksExtension(
   /** First line of a successful ship result; the spent-yes check reads it back. */
   const shippedLine = (id: string) => `Shipped: ${id}`;
   /**
-   * wolfd's end-of-feature flow (wolfd/end-of-feature.ts, parsed in subagent-merge.ts ShipEvents) keys on this exact line, directly
+   * wolfd's end-of-feature flow (wolfd/threads/end-of-feature.ts, parsed in subagent-merge.ts ShipEvents) keys on this exact line, directly
    * after `Shipped: <id>`: `Feature-complete: <featureId>`. It is written when every other child of the real feature is done
    * (shipped, live or archived; a feature with no other child counts). Keep the format in step with FEATURE_COMPLETE_LINE.
    */
@@ -968,7 +968,7 @@ export default function createTasksExtension(
     forgetCompletion(id);
     try {
       const { root } = await resolveBindingRoot(ctx);
-      unfocusCompleted(wolfDen, { workIds: [id], title, id, exceptThread: threadOfConversation(wolfDen, root) });
+      createFocusStore(wolfDen).complete({ workIds: [id], title, id, exceptThread: threadOfConversation(wolfDen, root) });
       return "";
     } catch (err) {
       return `\nShipped, but unbinding the other conversations bound to it failed: ${err instanceof Error ? err.message : err}`;
@@ -1174,7 +1174,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
 
     tools: [
       // ─── task_bind ───────────────────────────────────────────────────────
-      defineTool({
+      defineTypedTool({
         name: "task_bind",
         description:
           "Bind to the task/issue/spike you are working on. Do it BEFORE you start: the bound item decides where what you learn is kept (its feature's Record, not den topics). " +
@@ -1221,7 +1221,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
       }),
 
       // ─── task_claim / task_release (hub) ─────────────────────────────────
-      defineTool({
+      defineTypedTool({
         name: "task_claim",
         description: "Start a unit (task, issue, spike) assigned to you on the hub: an item in the ready phase moves to in_build. Another wolf's item is refused by the reassign gate; features and containers cannot be started. Needs a configured hub. Does not bind; use task_bind for that.",
         parameters: Type.Object({ id: routeField("task_claim", "id", "Work item ID to claim") }),
@@ -1241,7 +1241,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
         },
       }),
 
-      defineTool({
+      defineTypedTool({
         name: "task_release",
         description: "Release a work item you claimed on the hub, so another wolf can take it. Needs a configured hub. Does not unbind; use task_unbind for that.",
         parameters: Type.Object({ id: routeField("task_release", "id", "Work item ID to release") }),
@@ -1259,7 +1259,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
       }),
 
       // ─── task_unbind ─────────────────────────────────────────────────────
-      defineTool({
+      defineTypedTool({
         name: "task_unbind",
         description: "Unbind from the current task without shipping it.",
         parameters: Type.Object({}),
@@ -1283,7 +1283,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
       }),
 
       // ─── task_query ──────────────────────────────────────────────────────
-      defineTool({
+      defineTypedTool({
         name: "task_query",
         description: "Query work items across subscribed domains (parents and children). current: true returns the bound task in full (stage, hierarchy, criteria, plan, Record). kind: \"feature\" with open: true lists the open features to pick a partOf parent.",
         parameters: Type.Object({
@@ -1426,7 +1426,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
       }),
 
       // ─── task_create ─────────────────────────────────────────────────────
-      defineTool({
+      defineTypedTool({
         name: "task_create",
         description:
           "Create a work item, or several with items (created in order, nothing bound, one reply line each; partOf \"$0\" names an earlier item). Tasks/issues/spikes default to the bound task's feature if partOf is not specified. " +
@@ -1566,7 +1566,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
       }),
 
       // ─── task_note ───────────────────────────────────────────────────────
-      defineTool({
+      defineTypedTool({
         name: "task_note",
         description: "Add a progress note to the active task." + ID_NOTE,
         parameters: Type.Object({
@@ -1596,7 +1596,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
       }),
 
       // ─── task_update ─────────────────────────────────────────────────────
-      defineTool({
+      defineTypedTool({
         name: "task_update",
         description: "Update the active work item's working document (plan, notes, findings). Replaces the body of the .md file." + ID_NOTE,
         parameters: Type.Object({
@@ -1638,7 +1638,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
       }),
 
       // ─── task_stage ──────────────────────────────────────────────────────
-      defineTool({
+      defineTypedTool({
         name: "task_stage",
         description:
           "Advance the active task to a new stage. Moving an item to in_build binds it when nothing is bound. Moving to archived does not archive: it files an owner-approval request, approved from the thread card, the Work page or Needs-you." + ID_NOTE,
@@ -1685,7 +1685,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
       }),
 
       // ─── task_done ───────────────────────────────────────────────────────
-      defineTool({
+      defineTypedTool({
         name: "task_done",
         raisesCard: true,
         description:
@@ -1703,7 +1703,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
       }),
 
       // ─── task_schedule ───────────────────────────────────────────────────
-      defineTool({
+      defineTypedTool({
         name: "task_schedule",
         description:
           "Pin a task to a calendar slot. scheduledFor is 'YYYY-MM-DD HH:MM' " +
@@ -1775,7 +1775,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
       }),
 
       // ─── task_link ───────────────────────────────────────────────────────
-      defineTool({
+      defineTypedTool({
         name: "task_link",
         description: "Add dependency links between work items, or remove them with remove:true. Pass rel + target, or several in links. A link's source is its own id, else id, else the active task.",
         parameters: Type.Object({
@@ -1816,7 +1816,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
       }),
 
       // ─── task_move ───────────────────────────────────────────────────────
-      defineTool({
+      defineTypedTool({
         name: "task_move",
         description: "Move a task under a different parent (default: the bound task). Pass id to move another item: that never binds it or changes your binding, so never bind an item just to move it. Moving the bound task itself does not refresh its cached feature (the memory fold resolves the feature at fold time anyway).",
         parameters: Type.Object({
@@ -1847,7 +1847,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
       }),
 
       // ─── task_graduate ───────────────────────────────────────────────────
-      defineTool({
+      defineTypedTool({
         name: "task_graduate",
         raisesCard: true,
         description:

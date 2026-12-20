@@ -6,6 +6,11 @@
   "description": "The neutral work vocabulary: stages, kinds, roles, phases, WorkItem and WorkEvent types, isDone and isComplete.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "exports": {
+    ".": "./dist/index.js",
+    "./node": "./dist/node.js",
+    "./dist/*": "./dist/*"
+  },
   "scripts": {
     "build": "tsc --build",
     "typecheck": "tsc --noEmit",

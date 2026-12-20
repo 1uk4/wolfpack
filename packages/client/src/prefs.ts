@@ -1,10 +1,10 @@
 // Prefs helpers for the browser entry (F16-3): typed read/write over GET/PUT /v1/prefs/:key with a device cache.
 // Read: hub first, refreshes the cache; when the hub is unreachable (no answer, timeout, 502/503/504) the cached copy comes back marked `cached`.
 // Write: refused offline (PrefsOfflineError), never queued. A value over the hub's per-key cap is refused before sending (PrefTooLargeError).
-import { V1ClientError } from "./v1/errors.js";
-import type { V1Api } from "./v1/client.js";
+import { V1ClientError } from "./transport/errors.js";
+import type { V1Api } from "./routes/client.js";
 
-/** The hub's per-key cap (packages/hubd/src/prefs.ts MAX_PREF_BYTES), in serialized UTF-8 bytes. */
+/** The hub's per-key cap (packages/hubd/src/services/settings/prefs.ts MAX_PREF_BYTES), in serialized UTF-8 bytes. */
 export const MAX_PREF_BYTES = 32 * 1024;
 
 export interface CachedPref { value: unknown; /** ISO time the hub last confirmed this value. */ asOf: string }

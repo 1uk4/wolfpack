@@ -3,7 +3,7 @@ import { createConnectionStore, mountView, text, tick, unmountView } from "../he
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { act } from "react";
-import { generateMachineKeyPair, keyFingerprint, unseal } from "@wolfpack/protocol";
+import { generateMachineKeyPair, keyFingerprint, unseal } from "@wolfpack/client/browser";
 
 const { PackPage } = await import("../../src/systems/pack/views/index.tsx");
 

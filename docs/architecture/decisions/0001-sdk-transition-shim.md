@@ -11,7 +11,7 @@ contract, and still work against today's servers.
 
 ## Decision
 
-1. SDK methods (`createV1Client`, `packages/client/src/v1/`) are typed from `V1_ROUTES`. One route, one method, registered in
+1. SDK methods (`createV1Client`, `packages/client/src/routes/`) are typed from `V1_ROUTES`. One route, one method, registered in
    `ops.ts`; request and response are validated with the route's schemas.
 2. One module, `v1/transition.ts`, is the only place that knows about the legacy servers. It does four things:
    - (a) a legacy list answer (bare array, `{items}` without `next`, or a named list such as `{wolves}`) becomes `{items, next: null}`;
@@ -28,7 +28,7 @@ contract, and still work against today's servers.
 
 - Delete `v1/transition.ts` at F18, when hub and wolfd serve `V1_ROUTES`: `resolve` becomes the identity, `fixList` and
   `normaliseError` go away, and every `unavailable` method starts working with no SDK change.
-- The legacy `HttpConsoleClient` stays until F2-8 repoints its callers.
+- The legacy `HttpConsoleClient` stays until F2-8 repoints its callers. Now: gone; the client is `@wolfpack/client` (`createV1Client`).
 - Minimal-shape routes have no exported protocol types, so their method types are local placeholders (marked `F1c placeholder`
   in `ops.ts`); runtime validation still uses the route's schema.
 
@@ -54,7 +54,7 @@ contract, and still work against today's servers.
   (`work.changed`, `kb.changed`, `resync`, ...), not the v1 envelope: legacy `domain` stands in for `workspace`, and a type group such as
   `work.*` matches `work.changed`. `resync` is always yielded. Streams reconnect with `Last-Event-ID` (also `threads.stream`).
 - Error responses carry `retry-after` in `V1ClientError.headers` (F2-6).
-- `wolfpack logs -f` on remote hosts (packages/cli/src/backend/remote.ts) now polls once a second over a 200-line window instead of
+- `wolfpack logs -f` on remote hosts (`packages/cli/src/commands/sdk-groups.ts`; the old `backend/remote.ts` is since removed) now polls once a second over a 200-line window instead of
   streaming SSE: up to 1 s latency, and lines are dropped when more than the window arrive between two polls. Until F12 (logs on the channel).
 - A fan-out (one v1 call made of several legacy calls, e.g. `threads.update`) sends `If-Match` on its first write only, never on its
   read-back GET; `Idempotency-Key` goes on the legacy POSTs actually sent.
@@ -75,7 +75,7 @@ contract, and still work against today's servers.
 
 ## Callers left on /v1/workapi or direct HTTP until F18 (F2-9)
 
-Moved onto the SDK: `packages/harness/src/wolfd/hub-approvals.ts` (`events.stream`) and the CLI's remote wolf logs (`cli/src/backend/remote.ts` -> `createMachineOps().logs`, agent transport).
+Moved onto the SDK: the wolfd approvals stream (`events.stream`; the old `hub-approvals.ts` is since removed, now `packages/client/src/glue/hub-events.ts`) and the CLI's remote wolf logs (`cli/src/commands/sdk-groups.ts` -> `createMachineOps().logs`, agent transport).
 
 Left, with the reason. "workapi" callers send the wolf token as `X-API-Key` to `<hub>/v1/workapi/work...`. The v1 route is either unavailable today or loses what the caller needs (`fields=summary`, `ids`, `archived`, `partOf` without a workspace, one-page lists, actor headers).
 
@@ -84,7 +84,7 @@ Left, with the reason. "workapi" callers send the wolf token as `X-API-Key` to `
 | harness/wolfd/memory-read.ts:233 | GET /work/:id | `work.get` | unavailable, F7 |
 | harness/wolfd/memory-read.ts:254, 312, 390 | GET /work?domain&fields=summary[&archived=0][&ids=] | `work.list` | the SDK drops `fields`, `archived`, `ids` and paging. F7 |
 | harness/wolfd/memory-read.ts:288 | GET /work?partOf= | `work.list` | needs `workspace`. F7 |
-| harness/wolfd/task-notice.ts:50 | GET /work?domain&partOf&fields=summary | `work.list` | `fields=summary` dropped (heavy log/criteria payload); a wolf token on /v1/work is unverified. F7 |
+| harness/wolfd/threads/task-notice.ts:50 | GET /work?domain&partOf&fields=summary | `work.list` | `fields=summary` dropped (heavy log/criteria payload); a wolf token on /v1/work is unverified. F7 |
 | harness/wolfd/server.ts:805 (noteOnFeature) | PATCH /work/:id {note} | `work.update` | F14 (per-wolf token; F5-6 issues it): the SDK sends Bearer to the hub origin and has no X-Wolf, so it moves with the wolf tools under the wolf's own token |
 | memory/src/work-record.ts:455, 463 | WorkClient (all task_* tools) | `work.*`, `work.appendRecord` | actor headers: F14 (per-wolf token; F5-6 issues it), the task_* tools become SDK wrappers. appendRecord is unavailable: F7 |
 | harness/telegram/index.ts:636 | POST <endpoint>/transcribe | none | no v1 route for transcription; needs an owner (F15 attachments is the closest) |
@@ -95,4 +95,4 @@ Done by F3 (rows removed, files deleted or moved): `cli/src/commands/pr.ts` (mov
 F6-4 and F6-13 (work-wolfpack-pO2VBXV) done: the workspace routes are served and direct (decision 0026), `workspaces.create` and `delete` replace the CLI's registry-domain calls, and no workspace caller bypasses the SDK; the only `/v1/registry/domains` caller left is `memory/src/crawl/hub.ts` (F9).
 
 F5-10 (work-wolfpack-2cTqz0P) done: pack get/put/patch and `GET /v1/wolves` are direct (hubd answers v1 `items` as pack-backed rows with the legacy roster fields, plus the legacy `wolves` array until F17); machines create/delete/commands and settings.update (in 06-contract, no F5 route) go to F12; the three callers above are re-owned to F14 and F11 with the reasons in the table.
-Retired by F11 (`work-wolfpack-qzIQfSc`): `harness/wolfd/activity-publisher.ts` no longer calls `POST /v1/activity` with a raw fetch; it uses the SDK `postActivity` (`packages/client`), which answers `{status, ok}` for 2xx, 401, 403 and 404 so the publisher keeps its back-off rules.
+Retired by F11 (`work-wolfpack-qzIQfSc`): `harness/wolfd/activity/activity-publisher.ts` no longer calls `POST /v1/activity` with a raw fetch; it uses the SDK `postActivity` (`packages/client`), which answers `{status, ok}` for 2xx, 401, 403 and 404 so the publisher keeps its back-off rules.

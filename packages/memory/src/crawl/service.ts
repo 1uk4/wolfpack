@@ -26,8 +26,10 @@ import { hostname } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { acquireLock, bootsDiffer, lockHeld, refreshLock, releaseLock, type HeldLock, type LockEnv } from "./lock.js";
 import { emitCrawl, type EmitCrawlOptions, type EmitCrawlResult } from "./emit.js";
-import { entryRef, hubTargetFromEnv, listDomainsOnHub, redactUrl, scrubSecrets, type HubTarget } from "./hub.js";
-import type { KbPort } from "../kb-port.js";
+import { entryRef, listDomainsOnHub } from "./hub.js";
+import { hubTargetFromEnv, type HubTarget } from "@wolfpack/client/glue";
+import { redactUrl, scrubSecrets } from "@wolfpack/kb-core/redact";
+import type { KbPort } from "../kb-port/kb-port.js";
 import { readPlan } from "./plan.js";
 import { DEFAULT_CRAWL_CONCURRENCY, runCrawl, type RunCrawlOptions, type RunCrawlResult } from "./run.js";
 import {

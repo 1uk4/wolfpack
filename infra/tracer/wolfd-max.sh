@@ -11,4 +11,4 @@ if [ -n "${ANTHROPIC_API_KEY:-}" ] && [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; the
 fi
 [ -n "${ANTHROPIC_API_KEY:-}" ] && { echo "wolfd-max: FATAL ANTHROPIC_API_KEY is set in a Max wolf's env" >&2; exit 78; }
 [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ] || { echo "wolfd-max: FATAL CLAUDE_CODE_OAUTH_TOKEN missing from $ENV_FILE" >&2; exit 78; }
-exec node /opt/wolfpack/packages/harness/dist/bin/wolfd.js "$@"
+exec node /opt/wolfpack/packages/wolfd/dist/bin/wolfd.js "$@"

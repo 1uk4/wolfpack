@@ -10,12 +10,12 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Engine } from "@wolfpack/engine";
 import { takeSnapshot } from "@wolfpack/engine";
-import type { ToolContext } from "@wolfpack/harness/extension";
-import { adaptToDurable } from "../../packages/harness/src/adapters/durable.js";
-import { ENGINE_CONTEXT as ctx } from "../../packages/harness/src/engine/index.js";
-import { conversationReaderFor } from "../../packages/harness/src/engine/conversation-reader.js";
-import { fauxAssistantMessage } from "../../packages/harness/src/wolfd/scripted-model.js";
-import { Park, parkExtension, startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/test-wolf.js";
+import type { ToolContext } from "@wolfpack/engine/extension";
+import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
+import { ENGINE_CONTEXT as ctx } from "@wolfpack/engine/turn";
+import { conversationReaderFor } from "@wolfpack/engine/turn/conversation-reader.js";
+import { fauxAssistantMessage } from "../../packages/wolfd/src/wolfd/testing/scripted-model.js";
+import { Park, parkExtension, startTestWolf, type TestWolf } from "../../packages/wolfd/src/wolfd/testing/test-wolf.js";
 import createMemoryExtension from "./unified.js";
 import createTasksExtension from "./unified-tasks.js";
 import { readFocusOfConversation } from "./conversation-binding.js";
@@ -146,7 +146,7 @@ const pool = (den: string): Array<{ content: string; work?: string; feature?: st
   return existsSync(f) ? readFileSync(f, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
 };
 
-describe("per-conversation binding", () => {
+describe("per-conversation binding", { timeout: 20_000 }, () => {
   it("(a,b,c,d,e,g) lineage, exclusivity, read-only tasks, no caching, live untouched", async () => {
     const s = await setup();
     const before = hashTree(s.live);

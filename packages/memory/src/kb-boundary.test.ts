@@ -1,3 +1,4 @@
+// wolfpack-test: no-cache
 /**
  * The KB boundary of memory (decisions 0080 and 0084): memory files contributions through `KbPort` and never reaches KB delivery code itself,
  * and no code other than the delivery transports sends to `/v1/contributions`.
@@ -35,7 +36,7 @@ function sources(dir: string): string[] {
 }
 const code = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 
-/** The names a file imports from `@wolfpack/kb/*` (static or dynamic destructured). */
+/** The names a file imports from `@wolfpack/kb-*` (static or dynamic destructured). */
 function kbImports(text: string): string[] {
   const out: string[] = [];
   for (const m of code(text).matchAll(/import\s+(?:type\s+)?\{([^}]*)\}\s+from\s+["']@wolfpack\/kb[^"']*["']/g)) out.push(...m[1]!.split(",").map((s) => s.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0]!).filter(Boolean));
@@ -62,14 +63,14 @@ describe("memory and the KB (the port boundary)", () => {
     expect(bad).toEqual([]);
   });
 
-  it("memory source names @wolfpack/kb only in the two standalone CLI entry files (everything else comes from @wolfpack/kb-core)", () => {
-    const named = files.filter((f) => /@wolfpack\/kb(?![-\w])/.test(code(readFileSync(f, "utf-8")))).map(rel).sort();
-    expect(named).toEqual(["cli.ts", "crawl/cli.ts"]);
+  it("memory source names @wolfpack/kb-read (the port builder) only in the two standalone CLI entry files and the wolf runtime port (consolidation/kb-port.ts) (everything else comes from @wolfpack/kb-core)", () => {
+    const named = files.filter((f) => /@wolfpack\/kb-read/.test(code(readFileSync(f, "utf-8")))).map(rel).sort();
+    expect(named).toEqual(["cli.ts", "consolidation/kb-port.ts"]);
   });
 
   it("a KbPort is built only by the standalone CLI entry files; library code takes the port it is given", () => {
     const builders = files.filter((f) => /\bcreateKbPort\s*\(/.test(code(readFileSync(f, "utf-8")))).map(rel).sort();
-    expect(builders).toEqual(["cli.ts", "crawl/cli.ts"]);
+    expect(builders).toEqual(["cli.ts", "consolidation/kb-port.ts"]);
   });
 });
 
@@ -85,22 +86,25 @@ describe("no second direct caller of /v1/contributions", () => {
     }
     const named = roots
       .flatMap((r) => { try { return sources(r); } catch { return []; } })
-      .filter((f) => tracked === null || tracked.has(relative(REPO, f).split("\\").join("/")))
+      .filter((f) => {
+        const r = relative(REPO, f).split("\\").join("/");
+        return tracked === null ? !r.startsWith("apps/desktop/runtime/") : tracked.has(r); // no git: skip the desktop runtime bundle
+      })
       .filter((f) => /\/v1\/contributions(?![/\w-])/.test(code(readFileSync(f, "utf-8"))))
       .map((f) => relative(REPO, f))
       .sort();
     const ALLOWED = [
       // route table, SDK, the hub's own handler (definitions, not callers)
-      "packages/client/src/v1/ops.ts",
+      "packages/client/src/routes/ops.ts",
       "packages/client/src/v1/transition.ts",
       "packages/protocol/src/routes.ts",
       "packages/protocol/src/v1/outbox.ts",
       "packages/protocol/src/v1/routes.ts",
       // the shared hub contract suite looks the response schema up by route (it states the contract, it is not a delivery path)
-      "packages/protocol/src/contract/hub-suite.ts",
+      "packages/protocol/src/testing/contract/hub-suite.ts",
       // the two delivery transports (decision 0084): the machine outbox, and the feeder for a wolf with no workerd
-      "packages/harness/src/wolfd/hub-kb.ts",
-      "packages/workerd/src/outbox.ts",
+      "packages/kb-curate/src/hub-kb.ts",
+      "packages/workerd/src/services/outbox.ts",
     ];
     const extra = named.filter((f) => !ALLOWED.includes(f) && !f.startsWith("packages/hubd/src/"));
     expect(extra).toEqual([]);

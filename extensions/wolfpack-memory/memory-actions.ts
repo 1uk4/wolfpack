@@ -1,1 +1,1 @@
-export * from "@wolfpack/harness/memory";
+export * from "@wolfpack/wolfd/memory";

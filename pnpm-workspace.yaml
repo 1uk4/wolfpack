@@ -8,8 +8,6 @@ hoist: false
 publicHoistPattern:
   - '@types/react'
   - '@types/react-dom'
-# Mirror of "overrides" in package.json (npm reads that one, pnpm 12 ignores package.json's "pnpm" field).
-# scripts/pnpm-config.test.ts keeps the two in step.
 overrides:
   katex: 0.18.2
   # osx-sign pins isbinaryfile ^4.0.8 (4.0.10 throws RangeError on the 547 MB embed-model/model.onnx); 5.0.7 guards it.
@@ -19,7 +17,7 @@ overrides:
 #   checks (and may swap in) its native binary, as under npm.
 # false: nothing needs these (binaries ship as optional dependencies; electron-winstaller only matters for Windows packaging).
 allowBuilds:
-  pi-claude-bridge@https://codeload.github.com/1uk4/pi-claude-bridge/tar.gz/91f9437eeb3175d27ec01ec4aa3b63cff54e6bdd: true
+  pi-claude-bridge@https://codeload.github.com/1uk4/pi-claude-bridge/tar.gz/8a380c3987da10792b821a600086b4a85e69f08b: true
   esbuild: true
   "@google/genai": false
   electron-winstaller: false

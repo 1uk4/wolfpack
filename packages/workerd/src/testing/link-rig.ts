@@ -1,20 +1,20 @@
-/** In-process link harness: a real hubd (port 0, small timers), a real workerd with the fake wolf, and an HttpConsoleClient. */
+/** In-process link harness: a real hubd (port 0, small timers), a real workerd with the fake wolf, and a v1 client on the hub. */
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { WebSocket as WsClient } from "ws";
-import { HttpConsoleClient } from "@wolfpack/client";
+import { createV1Client, type V1Api } from "@wolfpack/client";
 import { createHubServer, createTokenStore, type HubServer } from "@wolfpack/hubd";
 import { LINK_PROTOCOL_VERSION, type LinkFrame, type LinkPresence, parseLinkFrame } from "@wolfpack/protocol";
-import type { KbSyncOptions } from "../kb-sync.js";
-import { runWorkerd, type RunningWorkerd } from "../run.js";
+import type { KbSyncOptions } from "@wolfpack/kb-store/sync";
+import { runWorkerd, type RunningWorkerd } from "../core/run.js";
 import { packSeeder } from "../../../hubd/src/testing/pack-seed.js";
 import { FAKE_COMMAND, makeWolves, until } from "./helpers.js";
 
 export interface LinkRig {
   hub: HubServer;
   workerd: RunningWorkerd;
-  client: HttpConsoleClient;
+  client: V1Api;
   hostId: string;
   token: string;
   tokenId: string;
@@ -164,7 +164,7 @@ export async function startLinkRig(o: LinkRigOptions = {}): Promise<LinkRig> {
       log: (m) => void logs.push(m),
     });
   const workerd = await startWorkerd(hub.url);
-  const client = new HttpConsoleClient({ baseUrl: workerd.url, hub: { baseUrl: hub.url, token } });
+  const client = createV1Client({ baseUrl: hub.url, token });
   const raws: WsClient[] = [];
   const rig: LinkRig = {
     hub,

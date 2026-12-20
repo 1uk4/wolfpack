@@ -17,7 +17,7 @@ Agents run tests with `wolfpack run test -- [run|related] [paths…] [-t <name>]
 One mechanism: vitest projects in the root `vitest.config.ts`.
 - `default` collects everything except `*.integration.test.*`, `*.live.test.*` and `*.eval.test.*`. It is the PR gate and must start no process: `vitest.setup.default.ts` makes `node:child_process` (spawn, exec, execFile, fork and the sync forms) and `worker_threads.Worker` throw `default-project tests may not start processes; rename this file to *.integration.test.ts`. `pnpm test` selects it; `wolfpack run test` selects it too, plus `slow` for `related` and when an `*.integration.*` file is named.
 - `slow` collects only `*.integration.test.*`: tests that spawn processes (servers, git, CLIs, daemons) or take over ~15 s. `pnpm test:slow` runs it; CI runs it after merge, nightly and on release PRs. Rename rule: a test that hits the guard, or is very slow, is renamed with `git mv x.test.ts x.integration.test.ts`; fix references to the old name.
-- `pnpm test:live` runs only `*.live.test.*` with `WOLFPACK_LIVE=1`: real Claude through the Claude Code login, so only on the owner's Mac. Today that is the one-turn subscription smoke test (`wolfd.subscription.live.test.ts`); without a login it fails with a message that says so.
+- `pnpm test:live` runs only `*.live.test.*` with `WOLFPACK_LIVE=1`: real Claude through the Claude Code login, so only on the owner's Mac. Today that is the one-turn subscription smoke test (`wolfd-subscription.live.test.ts`); without a login it fails with a message that says so.
 - `pnpm test:eval` runs only `*.eval.test.*` (the KB tree-rules and llm-split evals, about a minute).
 - Both run on the release PR only, never per task or per merge: `wolfpack run pr -- prepare` runs `test:live` before opening the PR (`--skip-live` omits it and the PR body says so), and CI runs `test:eval` as its own `eval` job. Live tests never run in GitHub CI (no secrets there).
 - A test that costs money or needs a login is never gated by a `skipIf` of its own: name it `.live.` or `.eval.`. `scripts/vitest-projects.test.ts` fails if the default selection ever collects one.
@@ -42,7 +42,7 @@ The git commit standard lives in [`packages/agents/standards/git.md`](../package
 Two workflows. `ci.yml` is the PR gate (target under 3 minutes); `after-merge.yml` is the slow stream. There is no serial `detect` job: every job runs `scripts/affected.mjs` itself (`.github/actions/affected`).
 | Event | What runs |
 |---|---|
-| PR into `wolf/1uk4` or any non-`stable` branch (`ci.yml`) | `checks` (lockfile, deps, privacy, console eslint, UI guard), `typecheck` (own job), `vitest --project default` on affected paths (3 shards), console tests if affected. No tracer, console-smoke, release-smoke, desktop runtime bundles or slow tests |
+| PR into `wolf/1uk4` or any non-`stable` branch (`ci.yml`) | `checks` (deps, privacy, console eslint, UI guard), `typecheck` (own job), `vitest --project default` on affected paths (3 shards), console tests if affected. No tracer, console-smoke, release-smoke, desktop runtime bundles or slow tests |
 | Push to `wolf/1uk4` (`after-merge.yml`) | `vitest --project slow` on affected paths, tracer, console-smoke and release-smoke when affected; saves the setup caches |
 | PR into `stable` | the `ci.yml` gate, plus `ci.yml` calls `after-merge.yml` as the `stable` job in full mode (everything, plus `eval`), so the required check `ci` enforces both |
 | Push to `stable`, nightly (03:00 UTC), manual (`after-merge.yml`) | full mode: everything affected, tracer, release-smoke, console-smoke, `eval` |
@@ -71,7 +71,7 @@ The new gate numbers are estimates until real runs exist; rerun `node scripts/ci
 
 ## What makes CI rerun everything
 Affected-only selection (`scripts/affected.mjs`) marks every workspace when a change touches one of these inputs (`ROOT_CONFIG`, checked by `scripts/affected.test.ts`):
-- `package-lock.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`
+- `pnpm-lock.yaml`, `pnpm-workspace.yaml`
 - root `package.json` and `tsconfig*.json`
 - `vitest.config` / `vitest.setup` files, `turbo.json`
 - `.github/workflows/**`

@@ -5,8 +5,8 @@
  * Handlers are imported lazily so parsing and help never load the command modules.
  */
 
-export type FlagType = "boolean" | "string" | "number" | "list";
-export type FlagValue = boolean | string | number | string[];
+type FlagType = "boolean" | "string" | "number" | "list";
+type FlagValue = boolean | string | number | string[];
 export type Flags = Record<string, FlagValue>;
 
 export interface FlagSpec {
@@ -34,7 +34,7 @@ export interface Ctx {
   idempotencyKey?: string;
 }
 
-export interface RunContext {
+interface RunContext {
   /** Global flags, built once in dispatch. */
   ctx: Ctx;
   /** Positional arguments, in declaration order. */
@@ -219,7 +219,7 @@ export const COMMANDS: Command[] = [
   },
   { group: "workspace", verb: "push", summary: "Push workspace.yaml to the hub; a stale base is refused (workspaces.putShape)", args: [{ name: "name", required: false }], flags: [{ name: "file", type: "string", summary: "path to workspace.yaml (default: the one at or above the current directory)" }], run: async ({ ctx, flags, args }) => { const g = await sdk(); await g.workspacePush(g.deps(ctx), io(ctx, flags), args[0], flags.file as string | undefined); } },
   { group: "workspace", verb: "instructions", summary: "Sync hub instructions and standards: pull|push|seed <name> (workspaces.instructions*)", args: [{ name: "action", required: true }, { name: "name", required: true }], flags: [{ name: "dir", type: "string", summary: "local directory (default .wolfpack/instructions/<name>)" }, { name: "from", type: "string", summary: "seed: repo root holding AGENTS.md and packages/agents/standards" }, { name: "delete", type: "string", summary: "push: delete this doc (uses the recorded revision)" }, { name: "force", type: "boolean", summary: "pull: overwrite local edits" }], run: async ({ ctx, flags, args }) => { const g = await sdk(); const d = g.deps(ctx); const i = io(ctx, flags); const { instructionsPull, instructionsPush, instructionsSeed } = await import("../commands/workspace-instructions.js"); const a = args[0], n = args[1]!; if (a === "pull") await instructionsPull(d, i, n, flags.dir as string | undefined, flags.force === true); else if (a === "push") await instructionsPush(d, i, n, flags.dir as string | undefined, flags.delete as string | undefined); else if (a === "seed") await instructionsSeed(d, i, n, flags.from as string | undefined); else throw new (await import("./parse.js")).UsageError("workspace instructions needs pull, push or seed"); } },
-  { group: "workspace", verb: "tidy", summary: "Move worktrees next to the workspace folder of their repo; dry run unless --apply", args: [], flags: [{ name: "apply", type: "boolean", summary: "Do the moves (asks first)" }, { name: "root", type: "string", summary: "workspaces root (default <wolf home>/workspaces)" }, { name: "assume-idle", type: "boolean", summary: "Treat no thread as running (wolfd state is not read)" }], run: async ({ ctx, flags }) => { const { tidyCmd, readRunning } = await import("../commands/workspace-tidy.js"); const { loadConfig, localWolfDir } = await import("../config.js"); const { prompt } = await import("../prompts.js"); const wolf = ctx.wolf ?? process.env.WOLFPACK_WOLF; if (!wolf) throw new (await import("./parse.js")).UsageError("workspace tidy needs --wolf <name> (or WOLFPACK_WOLF)"); const path = await import("node:path"); const wolfHome = localWolfDir(loadConfig(), wolf); await tidyCmd({ root: (flags.root as string | undefined) ?? path.join(wolfHome, "workspaces"), wolf, apply: flags.apply === true, running: flags["assume-idle"] === true ? [] : readRunning(path.join(wolfHome, "den")), confirm: async (q) => /^y(es)?$/i.test(await prompt(`${q}(y/N)`)), out: (s) => console.log(s) }); } },
+  { group: "workspace", verb: "tidy", summary: "Move worktrees next to the workspace folder of their repo; dry run unless --apply", args: [], flags: [{ name: "apply", type: "boolean", summary: "Do the moves (asks first)" }, { name: "root", type: "string", summary: "workspaces root (default <wolf home>/workspaces)" }, { name: "assume-idle", type: "boolean", summary: "Treat no thread as running (wolfd state is not read)" }], run: async ({ ctx, flags }) => { const { tidyCmd, readRunning } = await import("../commands/workspace-tidy.js"); const { loadConfig, localWolfDir } = await import("../core/config.js"); const { prompt } = await import("../core/prompts.js"); const wolf = ctx.wolf ?? process.env.WOLFPACK_WOLF; if (!wolf) throw new (await import("./parse.js")).UsageError("workspace tidy needs --wolf <name> (or WOLFPACK_WOLF)"); const path = await import("node:path"); const wolfHome = localWolfDir(loadConfig(), wolf); await tidyCmd({ root: (flags.root as string | undefined) ?? path.join(wolfHome, "workspaces"), wolf, apply: flags.apply === true, running: flags["assume-idle"] === true ? [] : readRunning(path.join(wolfHome, "den")), confirm: async (q) => /^y(es)?$/i.test(await prompt(`${q}(y/N)`)), out: (s) => console.log(s) }); } },
   { group: "workspace", verb: "doctor", summary: "Check workspace.yaml against the hub: invalid, stale or differing (workspaces.get)", args: [{ name: "name", required: true }], flags: [{ name: "file", type: "string", summary: "path to workspace.yaml (default: the one at or above the current directory)" }], run: async ({ ctx, flags, args }) => { const g = await sdk(); await g.workspaceDoctor(g.deps(ctx), io(ctx, flags), args[0]!, flags.file as string | undefined); } },
   // hub + device (F3-10, decision 0003): `hub` folds in the old hubd binary.
   {
@@ -237,24 +237,9 @@ export const COMMANDS: Command[] = [
     flags: [{ name: "data-dir", type: "string" }, { name: "port", type: "number" }, { name: "follow", type: "boolean", short: "f" }, { name: "lines", type: "number", short: "n" }],
     run: async ({ ctx, args, flags }) => code((await (await import("../commands/hub.js")).hubService(ctx, args[0]!, flags)) ?? 0),
   },
-  { group: "cutover", verb: "snapshot", summary: "Tar the hub data dir into --backup-dir with a sha256 manifest", args: [], flags: [{ name: "hub-data", type: "string" }, { name: "backup-dir", type: "string" }, { name: "hub-host", type: "string" }, { name: "hub-port", type: "string" }, { name: "no-port-check", type: "boolean" }, { name: "ledger-fresh-seconds", type: "string" }], run: async ({ flags }) => { await (await import("../commands/cutover.js")).cutoverVerb("snapshot", flags); } },
-  { group: "cutover", verb: "plan", summary: "Show what apply would do (writes nothing)", args: [], flags: [{ name: "hub-data", type: "string" }, { name: "backup-dir", type: "string" }, { name: "hub-host", type: "string" }, { name: "hub-port", type: "string" }, { name: "no-port-check", type: "boolean" }, { name: "ledger-fresh-seconds", type: "string" }], run: async ({ flags }) => { await (await import("../commands/cutover.js")).cutoverVerb("plan", flags); } },
-  { group: "cutover", verb: "apply", summary: "Run the cutover steps (needs a verified backup and a stopped source hub; a second run is a no-op)", args: [], flags: [{ name: "hub-data", type: "string" }, { name: "backup-dir", type: "string" }, { name: "hub-host", type: "string" }, { name: "hub-port", type: "string" }, { name: "no-port-check", type: "boolean" }, { name: "ledger-fresh-seconds", type: "string" }], run: async ({ flags }) => { await (await import("../commands/cutover.js")).cutoverVerb("apply", flags); } },
-  { group: "cutover", verb: "verify", summary: "Re-hash the cutover backup", args: [], flags: [{ name: "hub-data", type: "string" }, { name: "backup-dir", type: "string" }, { name: "hub-host", type: "string" }, { name: "hub-port", type: "string" }, { name: "no-port-check", type: "boolean" }, { name: "ledger-fresh-seconds", type: "string" }], run: async ({ flags }) => { await (await import("../commands/cutover.js")).cutoverVerb("verify", flags); } },
-  { group: "cutover", verb: "dens", summary: "Dens cutover: snapshot|plan|apply|verify; per-wolf backup, focus-layout migration, models: block and KB roots (the wolf must be stopped)", args: [{ name: "action", required: true }], flags: [{ name: "den", type: "list" }, { name: "wolves-root", type: "string" }, { name: "backup-dir", type: "string" }, { name: "models-from", type: "string" }, { name: "kb-base", type: "string" }, { name: "kb-ops", type: "string" }], run: async ({ flags, args }) => { const a = args[0]!; if (a !== "snapshot" && a !== "plan" && a !== "apply" && a !== "verify") throw new Error("cutover dens: snapshot, plan, apply or verify"); await (await import("../commands/cutover-dens.js")).densVerb(a, flags); } },
   { group: "hub", verb: "export", summary: "Local, hub stopped: write the hub state to a tar", args: [], flags: [{ name: "data-dir", type: "string" }, { name: "out", type: "string" }], run: async ({ ctx, flags }) => { await (await import("../commands/hub.js")).hubExport(ctx, flags); } },
   { group: "hub", verb: "import", summary: "Local: restore a tar into a missing or empty data dir (needs --yes)", args: [], flags: [{ name: "data-dir", type: "string" }, { name: "in", type: "string" }], run: async ({ ctx, flags }) => { await (await import("../commands/hub.js")).hubImport(ctx, flags); } },
   { group: "hub", verb: "work-orphans", summary: "Local, hub stopped: list (default) or delete (--apply --yes) lone work.created items with no file", args: [], flags: [{ name: "data-dir", type: "string" }, { name: "apply", type: "boolean" }, { name: "force", type: "boolean" }], run: async ({ ctx, flags }) => { await (await import("../commands/hub.js")).hubWorkOrphans(ctx, flags); } },
-  {
-    group: "hub", verb: "work-import", summary: "Local, hub stopped: merge a legacy work store into this hub (needs --yes unless --dry-run)", args: [],
-    flags: [{ name: "data-dir", type: "string" }, { name: "from-domains", type: "string" }, { name: "from-ledger", type: "string" }, { name: "domains", type: "string", summary: "Comma separated" }, { name: "dry-run", type: "boolean" }],
-    run: async ({ ctx, flags }) => { await (await import("../commands/hub.js")).hubWorkImport(ctx, flags); },
-  },
-  {
-    group: "hub", verb: "kb-backfill", summary: "Local, hub stopped: append past curation decisions to the KB ledger (needs --yes unless --dry-run)", args: [],
-    flags: [{ name: "data-dir", type: "string" }, { name: "aliases", type: "boolean" }, { name: "receipts", type: "string" }, { name: "inbox", type: "string" }, { name: "librarian-ledger", type: "string" }, { name: "tz", type: "string" }, { name: "dry-run", type: "boolean" }, { name: "force", type: "boolean" }],
-    run: async ({ ctx, flags }) => { await (await import("../commands/hub.js")).hubKbBackfill(ctx, flags); },
-  },
   {
     group: "hub", verb: "kb-retire", summary: "Retire KB entries through the running hub (owner only)", args: [],
     flags: [{ name: "id", type: "list", summary: "Entry id, repeatable" }, { name: "dry-run", type: "boolean" }, { name: "force", type: "boolean" }],
@@ -298,7 +283,6 @@ export const COMMANDS: Command[] = [
     },
   })),
 
-  { group: "memory", verb: "migrate", summary: "Local: move a wolf's den to the focus layout; topics with a work item file under that item's workspace (the wolf must be stopped: it counts as running only when its wolfd socket answers; --dry-run prints the plan)", args: [], flags: [{ name: "dry-run", type: "boolean" }], run: async ({ ctx, flags }) => { await (await import("../commands/memory-migrate.js")).memoryMigrate(ctx, flags); } },
 
   // Build tooling left the product binary (07 §5): the old names only print a hint, then exit 2.
   ...["test", "pr", "release", "preview", "stack", "sandbox"].map((group): Command => ({

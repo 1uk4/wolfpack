@@ -11,10 +11,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { Engine } from "@wolfpack/engine";
 import { takeSnapshot } from "@wolfpack/engine";
 import { memoryActionsFor } from "./memory-actions.js";
-import { ConsolidateResponseSchema, ErrorEnvelopeSchema, PROTOCOL_VERSION, type MemoryEvent } from "@wolfpack/protocol";
-import { adaptToDurable } from "../../packages/harness/src/adapters/durable.js";
-import { fauxAssistantMessage } from "../../packages/harness/src/wolfd/scripted-model.js";
-import { startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/test-wolf.js";
+import { ConsolidateResponseSchema, V1ErrorEnvelopeSchema, PROTOCOL_VERSION, type MemoryEvent } from "@wolfpack/protocol";
+import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
+import { fauxAssistantMessage } from "../../packages/wolfd/src/wolfd/testing/scripted-model.js";
+import { startTestWolf, type TestWolf } from "../../packages/wolfd/src/wolfd/testing/test-wolf.js";
 import createMemoryExtension from "./unified.js";
 
 const dirs: string[] = [];
@@ -113,7 +113,7 @@ function collect(t: TestWolf): MemoryEvent[] {
   const ctl = new AbortController();
   aborts.push(ctl);
   (async () => {
-    for await (const e of t.client.watchMemory!("testwolf", { signal: ctl.signal })) events.push(e);
+    for await (const e of t.client.v1.wolves.memoryEvents({ path: { name: "testwolf" } }, { signal: ctl.signal })) events.push(e);
   })().catch(() => {});
   return events;
 }
@@ -165,9 +165,9 @@ describe("memory action routes", { timeout: 30_000 }, () => {
     // consolidate during a running promote: refused at once (not queued behind the gated job), retryable
     const busy = await post(t, "consolidate");
     expect(busy.status).toBe(409);
-    expect(ErrorEnvelopeSchema.parse(await busy.json())).toMatchObject({ code: "memory_busy", retryable: true });
+    expect(V1ErrorEnvelopeSchema.parse(await busy.json()).error).toMatchObject({ code: "busy", details: { reason: "memory_busy" } });
     // via the SDK too: already_running resolves, it does not throw
-    expect(await t.client.promoteMemory!("testwolf")).toEqual({ jobId: job.jobId, status: "already_running" });
+    expect(await t.client.v1.memory.promote({ path: { name: "testwolf" }, body: {} })).toEqual({ jobId: job.jobId, status: "already_running" });
 
     release();
     await waitFor(() => types(events).includes("promote_finished"));
@@ -177,7 +177,7 @@ describe("memory action routes", { timeout: 30_000 }, () => {
     expect(events[6]).toMatchObject({ type: "promote_finished", jobId: job.jobId, contributions: 1 });
 
     // the lock is released: a later promote starts a fresh job
-    const next = await t.client.promoteMemory!("testwolf");
+    const next = await t.client.v1.memory.promote({ path: { name: "testwolf" }, body: {} });
     expect(next.status).toBe("started");
     expect(next.jobId).not.toBe(job.jobId);
 
@@ -210,7 +210,8 @@ describe("memory action routes", { timeout: 30_000 }, () => {
   });
 
   it("two copies of the actions module share one registry", async () => {
-    const copy = (await import("../../packages/harness/src/memory/actions.ts?copy")) as typeof import("../../packages/harness/src/memory/actions.js");
+    const copySpecifier: string = "../../packages/wolfd/src/memory/actions.ts?copy";
+    const copy = (await import(copySpecifier)) as typeof import("../../packages/wolfd/src/memory/actions.js");
     expect(copy.memoryActionsFor).not.toBe(memoryActionsFor);
     const fake = { promoteEnabled: false, isBusy: () => false, consolidate: async () => ({}) as never, promote: () => ({ status: "already_running" as const, jobId: "x" }) };
     copy.registerMemoryActions("/den/x", fake);
@@ -223,12 +224,12 @@ describe("memory action routes", { timeout: 30_000 }, () => {
     const t = await startWolf();
     const res = await fetch(`${t.url}/v1/wolves/nope/memory/promote`, { method: "POST" });
     expect(res.status).toBe(404);
-    expect(ErrorEnvelopeSchema.parse(await res.json()).code).toBe("not_found");
+    expect(V1ErrorEnvelopeSchema.parse(await res.json()).error.code).toBe("not_found");
     const events = collect(t);
     await new Promise((r) => setTimeout(r, 100));
     await t.submit("hello");
     await waitFor(() => types(events).includes("observation_captured"));
-    expect(await t.client.consolidateMemory!("testwolf")).toMatchObject({ jobId: expect.stringMatching(/^consolidate-/) });
+    expect(await t.client.v1.memory.consolidate({ path: { name: "testwolf" } })).toMatchObject({ jobId: expect.stringMatching(/^consolidate-/) });
     await waitFor(() => events.some((e) => e.type === "consolidate_finished" && e.result?.topicIds?.[0] === "caching"));
   });
 
@@ -237,11 +238,11 @@ describe("memory action routes", { timeout: 30_000 }, () => {
     for (const action of ["consolidate", "promote"] as const) {
       const res = await post(t, action);
       expect(res.status).toBe(409);
-      const env = ErrorEnvelopeSchema.parse(await res.json());
+      const env = V1ErrorEnvelopeSchema.parse(await res.json()).error;
       expect(env.code).toBe("memory_unavailable");
       expect(env.message).toMatch(/inert/);
     }
-    await expect(t.client.promoteMemory!("testwolf")).rejects.toMatchObject({ code: "memory_unavailable" });
+    await expect(t.client.v1.memory.promote({ path: { name: "testwolf" }, body: {} })).rejects.toMatchObject({ code: "memory_unavailable" });
   });
 
   it("a wolf with no KB roots: consolidate works, promote is 409 promote_unavailable", async () => {
@@ -253,7 +254,7 @@ describe("memory action routes", { timeout: 30_000 }, () => {
     expect((await post(t, "consolidate")).status).toBe(202);
     const res = await post(t, "promote");
     expect(res.status).toBe(409);
-    expect(ErrorEnvelopeSchema.parse(await res.json())).toMatchObject({ code: "promote_unavailable" });
-    await expect(t.client.promoteMemory!("testwolf")).rejects.toMatchObject({ code: "promote_unavailable" });
+    expect(V1ErrorEnvelopeSchema.parse(await res.json()).error).toMatchObject({ code: "promote_unavailable" });
+    await expect(t.client.v1.memory.promote({ path: { name: "testwolf" }, body: {} })).rejects.toMatchObject({ code: "promote_unavailable" });
   });
 });

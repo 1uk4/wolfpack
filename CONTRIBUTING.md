@@ -31,7 +31,7 @@ Other commands you will use (all from the repo root):
 | `pnpm build` | Build with `tsc --build`. |
 | `pnpm exec vitest run` | Run the package tests directly. |
 
-[docs/development.md](docs/development.md) has the full list, including how to run the console against a real wolf, and notes on the two lockfiles (`pnpm-lock.yaml` and `package-lock.json`). If you change any `package.json`, update both and run `pnpm check:lockfiles`.
+[docs/development.md](docs/development.md) has the full list, including how to run the console against a real wolf, and the lockfile rule: `pnpm-lock.yaml` is the only lockfile. If you change any `package.json`, run `pnpm install --lockfile-only`.
 
 ## Where things are
 

@@ -95,7 +95,7 @@ function privateV6(h: string): string | undefined {
 }
 
 /** Why a bare host (name or IP literal) is internal, or undefined when it looks public. */
-export function privateHostReason(rawHost: string): string | undefined {
+function privateHostReason(rawHost: string): string | undefined {
   const host = normalizeHost(rawHost);
   if (!host) return "empty host";
   if (host === "localhost" || host.endsWith(".localhost")) return "localhost";

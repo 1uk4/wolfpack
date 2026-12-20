@@ -15,15 +15,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import esbuild from "esbuild";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { acquireWorkWriterLock, takeSnapshot } from "@wolfpack/engine";
-import { startSandboxHub, type StartWorkServer } from "../../packages/harness/src/wolfd/sandbox.js";
-import { HttpConsoleClient } from "@wolfpack/client";
+import { takeSnapshot } from "@wolfpack/engine";
+import type { StartWorkServer } from "../../packages/wolfd/src/wolfd/workspace/sandbox.js";
+import { startHubdWorkServer } from "../../packages/wolfd/src/wolfd/hub/work-server.js";
+import { wolfApi, type WolfApi } from "../../packages/wolfd/src/wolfd/testing/v1-helpers.js";
 import { ConsolidateResponseSchema, MemoryEventSchema, PROTOCOL_VERSION, type MemoryEvent } from "@wolfpack/protocol";
-import { defineExtension } from "@wolfpack/harness/extension";
-import { adaptToDurable } from "../../packages/harness/src/adapters/durable.js";
-import { memoryEventsFor } from "../../packages/harness/src/memory/events.js";
-import { createScriptedModel, fauxAssistantMessage } from "../../packages/harness/src/wolfd/scripted-model.js";
-import { startWolf, type RunningWolf } from "../../packages/harness/src/wolfd/run.js";
+import { defineExtension } from "@wolfpack/engine/extension";
+import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
+import { memoryEventsFor } from "../../packages/wolfd/src/memory/events.js";
+import { createScriptedModel, fauxAssistantMessage } from "../../packages/wolfd/src/wolfd/testing/scripted-model.js";
+import { startWolf, type RunningWolf } from "../../packages/wolfd/src/wolfd/run.js";
 
 const dirs: string[] = [];
 const tmp = (p: string) => {
@@ -100,11 +101,9 @@ async function bundleMemoryInto(den: string): Promise<void> {
 async function sandboxRoot(): Promise<{ dev: string; kb: string }> {
   const root = tmp("live");
   const work = join(root, "work");
-  const lock = acquireWorkWriterLock(work);
-  const srv = await startSandboxHub({ ledgerDir: work, writerLock: lock }); // a hub stands in for the live one
+  const srv = await startHubdWorkServer({ ledgerDir: work }); // the hubd work-server child stands in for the live one
   await (await fetch(`${srv.url}/v1/work`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${srv.token}` }, body: JSON.stringify({ kind: "feature", domain: "wolfpack", title: "f", assignee: "owner" }) })).json();
   await srv.close();
-  lock.release();
   mkdirSync(join(root, "ops", "inbox", "boot"), { recursive: true });
   mkdirSync(join(root, "den"), { recursive: true });
   const kb = join(root, "kb");
@@ -163,16 +162,16 @@ describe("wolfd loads configured extensions", { timeout: 60_000 }, () => {
     const den = wolf.config.den;
     expect(den.startsWith(dev)).toBe(true);
 
-    const client = new HttpConsoleClient({ baseUrl: wolf.url });
+    const client = wolfApi(wolf.url);
     const events: MemoryEvent[] = [];
     const ctl = new AbortController();
     (async () => {
-      for await (const e of client.watchMemory!("boot", { signal: ctl.signal })) events.push(MemoryEventSchema.parse(e));
+      for await (const e of client.v1.wolves.memoryEvents({ path: { name: "boot" } }, { signal: ctl.signal })) events.push(MemoryEventSchema.parse(e));
     })().catch(() => {});
     await waitFor(() => memoryEventsFor(den, "boot").listenerCount() > 0); // subscribed: the server registered our listener
 
     await client.submit("boot/home", say("MARK_WOLFD user words"), { whenBusy: "reject" });
-    for await (const _ of client.watch("boot/home")) void _;
+    for await (const _ of client.watchTurn("boot/home")) void _;
     await waitFor(() => events.some((e) => e.type === "observation_captured"));
     expect(events[0]).toMatchObject({ type: "observation_captured", wolf: "boot", threadId: "boot/home", target: { kind: "den" } });
     // the real engine asked the (fake) endpoint, on the models.json tier model
@@ -236,9 +235,9 @@ describe("wolfd loads configured extensions", { timeout: 60_000 }, () => {
     const models = writeModels(root, { model: scripted.modelId, provider: scripted.provider }); // file: haiku on smart and fast
     writeFileSync(join(root, "wolf.yaml"), wolfYaml(root, `tiers:\n  fast: { model: claude-fast-override }\n  smart: { model: claude-smart-override }\nsandbox:\n  root: ${dev}\nmemory:\n  consolidation:\n    trigger: manual\n    threshold: 20\n    poolTarget: 1\n`));
     wolf = await startWolf({ configPath: join(root, "wolf.yaml"), env: { WOLFPACK_MODELS_FILE: models, ANTHROPIC_API_KEY: "test-key", KB_BASE: kb }, home: root, models: scripted.models });
-    const client = new HttpConsoleClient({ baseUrl: wolf.url });
+    const client = wolfApi(wolf.url);
     await client.submit("boot/home", say("MARK_WOLFD user words"), { whenBusy: "reject" });
-    for await (const _ of client.watch("boot/home")) void _;
+    for await (const _ of client.watchTurn("boot/home")) void _;
     await waitFor(() => existsSync(join(wolf!.config.den, ".memory", "pool", "observations.jsonl")));
     expect(requests.find((r) => r.system.includes('"observations"'))!.model).toBe("claude-fast-override"); // classify -> fast
     expect((await post(wolf.url, "consolidate")).status).toBe(202);
@@ -259,7 +258,7 @@ describe("wolfd loads configured extensions", { timeout: 60_000 }, () => {
     const workBefore = process.env.WORK_ENDPOINT;
     let closed = 0;
     const startWorkServer: StartWorkServer = async (o) => {
-      const real = await startSandboxHub(o);
+      const real = await startHubdWorkServer(o);
       return { ...real, close: async () => { closed++; await real.close(); } };
     };
     await expect(startWolf({ configPath: join(root, "wolf.yaml"), home: root, models: scripted.models, startWorkServer })).rejects.toThrow(/wolfpack-memory: gate refused: boom/);

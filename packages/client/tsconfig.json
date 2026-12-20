@@ -6,5 +6,5 @@
   },
   "references": [{ "path": "../protocol" }],
   "include": ["src"],
-  "exclude": ["**/*.test.ts", "src/v1/conformance.suite.ts", "src/v1/conformance.hub.ts"]
+  "exclude": ["**/*.test.ts", "src/mock/conformance.suite.ts", "src/mock/conformance.hub.ts"]
 }

@@ -1,20 +1,20 @@
 /**
- * createWolfHarness opens pi-durable's Harness directly (not via openWolfEngine). This boots the same way (Harness.open +
+ * the former standalone harness opens pi-durable's Harness directly (not via openWolfEngine). This boots the same way (Harness.open +
  * attachConversationReader + adapted memory extension) and proves a turn is observed, and that close detaches.
  */
 import { mkdirSync, mkdtempSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createRegistry, Harness } from "../../packages/harness/node_modules/@earendil-works/pi-durable/dist/index.js";
-import { NodeExecutionEnv } from "../../packages/harness/node_modules/@earendil-works/pi-durable/dist/env/node.js";
-import { openNodeSqliteStorage } from "../../packages/harness/node_modules/@earendil-works/pi-durable/dist/storage/sqlite/node.js";
+import { createRegistry, Harness } from "../../packages/wolfd/node_modules/@earendil-works/pi-durable/dist/index.js";
+import { NodeExecutionEnv } from "../../packages/wolfd/node_modules/@earendil-works/pi-durable/dist/env/node.js";
+import { openNodeSqliteStorage } from "../../packages/wolfd/node_modules/@earendil-works/pi-durable/dist/storage/sqlite/node.js";
 import { afterEach, expect, it } from "vitest";
 import type { Engine } from "@wolfpack/engine";
 import createMemoryExtension from "./unified.js";
-import { adaptToDurable } from "../../packages/harness/src/adapters/durable.js";
-import { attachConversationReader, conversationReaderFor } from "../../packages/harness/src/engine/conversation-reader.js";
-import { ENGINE_CONTEXT as ctx } from "../../packages/harness/src/engine/index.js";
-import { createScriptedModel, fauxAssistantMessage } from "../../packages/harness/src/wolfd/scripted-model.js";
+import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
+import { attachConversationReader, conversationReaderFor } from "@wolfpack/engine/turn/conversation-reader.js";
+import { ENGINE_CONTEXT as ctx } from "@wolfpack/engine/turn";
+import { createScriptedModel, fauxAssistantMessage } from "../../packages/wolfd/src/wolfd/testing/scripted-model.js";
 
 /**
  * The pool is written with appendFile (open+create, THEN write), so the file can exist while still empty:
@@ -34,7 +34,7 @@ async function waitForPoolLines(pool: string, lines: number): Promise<string> {
 let dir: string;
 afterEach(() => dir && rmSync(dir, { recursive: true, force: true }));
 
-it("a Harness opened the createWolfHarness way (reader attached) observes a turn; close detaches", async () => {
+it("a Harness opened the the former standalone harness way (reader attached) observes a turn; close detaches", async () => {
   dir = mkdtempSync(join(tmpdir(), "host-reader-"));
   const prompts: string[] = [];
   const engine = {
@@ -62,7 +62,7 @@ it("a Harness opened the createWolfHarness way (reader attached) observes a turn
   await harness.close(ctx);
 }, 20_000);
 
-it("(f) the createWolfHarness path tags per observation with domain context, and stamps untagged ones with defaultDomain", async () => {
+it("(f) the the former standalone harness path tags per observation with domain context, and stamps untagged ones with defaultDomain", async () => {
   dir = mkdtempSync(join(tmpdir(), "host-domain-"));
   const kb = join(dir, "kb");
   mkdirSync(kb);

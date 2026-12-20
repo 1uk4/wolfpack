@@ -3,10 +3,10 @@
 // `token` is stored in a TokenStore. Every request then carries it. A 401 from the hub (including the reconnect of an event stream the hub
 // closed because the token was revoked: the hub destroys the stream, it sends no frame) drops the token and fires the re-pair listeners.
 import { PairResponseSchema } from "@wolfpack/protocol";
-import { createV1Client, type V1Api } from "./v1/client.js";
-import { V1ClientError } from "./v1/errors.js";
+import { createV1Client, type V1Api } from "./routes/client.js";
+import { V1ClientError } from "./transport/errors.js";
 import { createPrefs, type Prefs, type PrefsCache } from "./prefs.js";
-import { buildHeaders, resolveClientId } from "./headers.js";
+import { buildHeaders, resolveClientId } from "./transport/headers.js";
 
 /** Where the device token lives. Synchronous so a request can read it at send time. */
 export interface TokenStore {
@@ -153,6 +153,9 @@ export function createBrowserClient(opts: BrowserClientOptions = {}): BrowserCli
   };
 }
 
-export { V1ClientError } from "./v1/errors.js";
+export { V1ClientError } from "./transport/errors.js";
 export { isHubUnreachable, MAX_PREF_BYTES, PrefTooLargeError, PrefsOfflineError, memoryPrefsCache, storagePrefsCache, defaultPrefsCache } from "./prefs.js";
 export type { Prefs, PrefsCache, PrefRead, CachedPref } from "./prefs.js";
+
+// Browser-safe runtime helpers (health, updates, providers, seal): the console reaches them only through this entry.
+export * from "./runtime/index.js";

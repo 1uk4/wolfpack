@@ -2,7 +2,7 @@
  * task_done's ship gate over /v1: a real wolfd turn (pi-durable, scripted model) with the durable task tools against a
  * sandboxed in-memory Work server (a local http server: nothing touches the live ledger).
  */
-import { answerPaged } from "../../packages/harness/src/wolfd/test-ask-call.js";
+import { answerPaged } from "../../packages/wolfd/src/wolfd/testing/test-ask-call.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createServer, type Server } from "node:http";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -10,11 +10,11 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CardAnswers } from "@wolfpack/protocol";
-import { adaptToDurable } from "../../packages/harness/src/adapters/durable.js";
-import { fauxAssistantMessage, fauxToolCall } from "../../packages/harness/src/wolfd/scripted-model.js";
-import { startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/test-wolf.js";
+import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
+import { fauxAssistantMessage, fauxToolCall } from "../../packages/wolfd/src/wolfd/testing/scripted-model.js";
+import { startTestWolf, type TestWolf } from "../../packages/wolfd/src/wolfd/testing/test-wolf.js";
 import createTasksExtension, { type TasksConfig } from "./unified-tasks.js";
-import { writeFocusOfConversation } from "./conversation-binding.js";
+import { createFocusStore } from "@wolfpack/memory";
 
 type Item = Record<string, any>;
 let items: Map<string, Item>;
@@ -48,7 +48,7 @@ beforeEach(async () => {
         return send({ items: [...items.values()].filter((i) => !partOf || i.partOf === partOf) });
       }
       const it = items.get(id);
-      if (!it) return send({ error: "not found" }, 404);
+      if (!it) return send({ error: { code: "not_found", message: "not found", requestId: "r1" } }, 404);
       if (req.method === "GET") return send({ item: it, body: it.body });
       if (req.method === "PATCH") {
         if (body.stage) it.stage = body.stage;
@@ -70,7 +70,7 @@ afterEach(async () => {
 
 const toolUse = (...calls: ReturnType<typeof fauxToolCall>[]) => fauxAssistantMessage(calls, { stopReason: "toolUse" });
 const drain = async (w: TestWolf) => {
-  for await (const _ of w.client.watch(w.home));
+  for await (const _ of w.client.watchTurn(w.home));
 };
 const lastUserText = (context: { messages: { role: string; content: unknown }[] }): string => {
   const u = context.messages.filter((m) => m.role === "user").at(-1);
@@ -310,7 +310,7 @@ describe("durable task_done ship gate (confirm card)", () => {
     expect(items.get(a.id)!.stage).toBe("approved");
 
     // flipped on in the composer: the very next task_done in this thread ships both, no card
-    await tw.client.patchThread!(tw.home, { autoShip: true });
+    await tw.client.v1.threads.update({ path: { id: tw.home }, body: { autoShip: true } });
     await tw.submit("try again");
     expect(items.get(a.id)!.stage).toBe("shipped");
     expect(items.get(b.id)!.stage).toBe("shipped");
@@ -322,11 +322,11 @@ describe("durable task_done ship gate (confirm card)", () => {
   it("the toggle belongs to its thread: another thread still asks", async () => {
     const t = add({ kind: "task", title: "Other thread" });
     tw = await wolf([toolUse(fauxToolCall("task_done", { id: t.id })), fauxAssistantMessage("asked")]);
-    await tw.client.patchThread!(tw.home, { autoShip: true });
+    await tw.client.v1.threads.update({ path: { id: tw.home }, body: { autoShip: true } });
     const feature = await tw.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-feat0001" });
-    expect((await tw.client.getThreadSettings!(feature.id)).autoShip).toBe(false);
+    expect((await tw.client.v1.threads.settings({ path: { id: feature.id } })).autoShip).toBe(false);
     await tw.client.submit(feature.id, "finish", { whenBusy: "reject" });
-    for await (const _ of tw.client.watch(feature.id));
+    for await (const _ of tw.client.watchTurn(feature.id));
     expect((await tw.client.getThread(feature.id)).pendingCards).toHaveLength(1);
     expect(items.get(t.id)!.stage).toBe("approved");
   });
@@ -383,7 +383,7 @@ describe("structured yes detection", () => {
     ]);
     await tw.submit("finish");
     const [p] = (await tw.client.getThread(tw.home)).pendingCards!;
-    expect((await tw.client.skipCard!(tw.home, p.callId)).disposition).toBe("started");
+    expect((await tw.client.cards.skip(tw.home, p.callId)).disposition).toBe("started");
     await drain(tw);
     expect(seen).toBe(`The user skipped your task_done question (call ${p.callId}).\nReply to the owner or continue the work.`);
     expect(items.get(t.id)!.stage).toBe("approved");
@@ -501,7 +501,7 @@ describe("end-of-feature marker on task_done", () => {
   const shipBound = async (taskId: string, featureId: string) => {
     const den = mkdtempSync(join(tmpdir(), "eof-"));
     try {
-      writeFocusOfConversation(den, 1, { itemId: taskId, workspace: "wolfpack", since: "2026-10-27T00:00:00Z", featureId });
+      createFocusStore(den).setForConversation(1, { itemId: taskId, workspace: "wolfpack", since: "2026-10-27T00:00:00Z", featureId });
       const ext = createTasksExtension({}, { wolfDen: den, wolfName: "howler", domains: ["wolfpack"], wolfConfig: {}, env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t" } } as never);
       const done = ext.tools!.find((x) => x.name === "task_done")!;
       return (await done.execute({ bindNext: false }, { cwd: den, wolfDen: den, wolfName: "howler", conversationId: 1 })).content[0].text as string;

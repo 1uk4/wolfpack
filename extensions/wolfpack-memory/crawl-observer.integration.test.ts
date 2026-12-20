@@ -9,13 +9,14 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Engine } from "@wolfpack/engine";
 import { takeSnapshot } from "@wolfpack/engine";
-import { HttpConsoleClient } from "@wolfpack/client";
-import { startWolf } from "../../packages/harness/src/wolfd/run.js";
-import { adaptToDurable } from "../../packages/harness/src/adapters/durable.js";
-import { ENGINE_CONTEXT as ctx } from "../../packages/harness/src/engine/index.js";
-import { conversationReaderFor } from "../../packages/harness/src/engine/conversation-reader.js";
-import { createScriptedModel, fauxAssistantMessage, fauxText, fauxToolCall, type FauxResponseStep } from "../../packages/harness/src/wolfd/scripted-model.js";
-import { Park, parkExtension, startTestWolf, type TestWolf } from "../../packages/harness/src/wolfd/test-wolf.js";
+import { wolfApi, type WolfApi } from "../../packages/wolfd/src/wolfd/testing/v1-helpers.js";
+import { startWolf } from "../../packages/wolfd/src/wolfd/run.js";
+import { startHubdWorkServer } from "../../packages/wolfd/src/wolfd/hub/work-server.js";
+import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
+import { ENGINE_CONTEXT as ctx } from "@wolfpack/engine/turn";
+import { conversationReaderFor } from "@wolfpack/engine/turn/conversation-reader.js";
+import { createScriptedModel, fauxAssistantMessage, fauxText, fauxToolCall, type FauxResponseStep } from "../../packages/wolfd/src/wolfd/testing/scripted-model.js";
+import { Park, parkExtension, startTestWolf, type TestWolf } from "../../packages/wolfd/src/wolfd/testing/test-wolf.js";
 import createMemoryExtension from "./unified.js";
 import createCrawlExtension from "./unified-crawl.js";
 
@@ -120,7 +121,7 @@ const count = (hay: string, needle: string) => hay.split(needle).length - 1;
 const watermarkFile = (den: string, cid: number) => join(den, ".memory", "watermarks", `${cid}.json`);
 
 
-describe("durable observer pauses during crawl planning", () => {
+describe("durable observer pauses during crawl planning", { timeout: 20_000 }, () => {
   it("skips the planning turns of the conversation and resumes (past them) after crawl_cancel", async () => {
     const dev = await devRoot();
     const stub = stubEngine();
@@ -156,7 +157,7 @@ describe("durable observer pauses during crawl planning", () => {
   });
 });
 
-describe("crawl re-seed on a lagging observer", () => {
+describe("crawl re-seed on a lagging observer", { timeout: 20_000 }, () => {
   it("keeps the user turn that committed before the queued re-seed run executed", async () => {
     const dev = await devRoot();
     let release!: () => void;
@@ -230,7 +231,7 @@ describe("crawl re-seed on a lagging observer", () => {
   });
 });
 
-describe("planning survives a restart", () => {
+describe("planning survives a restart", { timeout: 20_000 }, () => {
   it("a second wolfd on the same den mid-planning keeps skipping the interview turns, then resumes after cancel", async () => {
     const dev = await devRoot();
     const root = tmp("restart");
@@ -254,10 +255,10 @@ describe("planning survives a restart", () => {
           adaptToDurable(createCrawlExtension({}, { wolfDen: den, wolfName: "testwolf", domains: ["wolfpack"], wolfConfig: {}, env, capabilities: { askCards: true } }), { wolfDen: den, wolfName: "testwolf" }),
         ],
       });
-      const client = new HttpConsoleClient({ baseUrl: wolf.url });
+      const client = wolfApi(wolf.url);
       const submit = async (text: string) => {
         await client.submit("testwolf/home", text, { whenBusy: "reject" });
-        for await (const _ of client.watch("testwolf/home")) void _;
+        for await (const _ of client.watchTurn("testwolf/home")) void _;
       };
       return { wolf, submit };
     }

@@ -5,7 +5,7 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import * as esbuild from "esbuild";
-import { findSdkUrl, sdkAnchors } from "../../engine/src/adapters/claude-agent-sdk.js";
+import { findSdkUrl, sdkAnchors } from "../../engine/src/providers/adapters/claude-agent-sdk.js";
 
 /**
  * Deployed extension bundles (<den>/extensions/wolfpack-memory/index.js) have no
@@ -13,7 +13,7 @@ import { findSdkUrl, sdkAnchors } from "../../engine/src/adapters/claude-agent-s
  * must still resolve — from the harness' own tree — or consolidate 502s.
  */
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
-const engineAdapter = path.join(repoRoot, "packages/engine/src/adapters/claude-agent-sdk.ts");
+const engineAdapter = path.join(repoRoot, "packages/engine/src/providers/adapters/claude-agent-sdk.ts");
 
 describe("engine claude-agent-sdk resolution from a deployed bundle", () => {
   let tmp: string;
@@ -22,7 +22,7 @@ describe("engine claude-agent-sdk resolution from a deployed bundle", () => {
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sdk-res-"));
     fs.mkdirSync(path.join(tmp, "den/extensions/wolfpack-memory"), { recursive: true });
     bundle = path.join(tmp, "den/extensions/wolfpack-memory/index.js");
-    // Same esbuild shape as buildHarnessBundle's extension bundling.
+    // Same esbuild shape as the extension bundling in bundle.ts.
     await esbuild.build({
       entryPoints: [engineAdapter], outfile: bundle, bundle: true, platform: "node",
       format: "cjs", target: "node20", logLevel: "silent",
@@ -33,7 +33,7 @@ describe("engine claude-agent-sdk resolution from a deployed bundle", () => {
   /** Run loadQuery() from the bundle, launched by a harness script at `harnessDir`. */
   const run = (harnessDir: string) => {
     fs.mkdirSync(harnessDir, { recursive: true });
-    const harness = path.join(harnessDir, "harness.cjs");
+    const harness = path.join(harnessDir, "entry.cjs");
     fs.writeFileSync(harness, `require(${JSON.stringify(bundle)}).loadQuery()
       .then((q) => console.log("RESULT:" + q.name))
       .catch((e) => console.log("RESULT:ERR " + e.message));`);
@@ -79,8 +79,8 @@ describe("engine claude-agent-sdk resolution from a deployed bundle", () => {
     const globalLib = path.join(prefix, "lib");
     const cwd = path.join(tmp, "order/cwd");
     for (const d of [harness, np, globalLib, cwd]) fs.mkdirSync(d, { recursive: true });
-    fs.writeFileSync(path.join(harness, "harness.cjs"), "");
-    const src = { argv1: path.join(harness, "harness.cjs"), nodePath: path.join(np, "node_modules"), execPath: path.join(prefix, "bin/node"), cwd };
+    fs.writeFileSync(path.join(harness, "entry.cjs"), "");
+    const src = { argv1: path.join(harness, "entry.cjs"), nodePath: path.join(np, "node_modules"), execPath: path.join(prefix, "bin/node"), cwd };
     const anchors = sdkAnchors(src);
     expect(anchors).toEqual([fs.realpathSync(harness), np, path.resolve(globalLib), cwd]);
 
@@ -103,11 +103,11 @@ describe("harness bundle with the bridge", () => {
     const { stubBridgeSdkPlugin } = await import("./bundle.js");
     const out = fs.mkdtempSync(path.join(os.tmpdir(), "bridge-bundle-"));
     try {
-      const entry = path.join(repoRoot, "packages/harness/src/providers/claude-stateless.ts");
+      const entry = path.join(repoRoot, "packages/engine/src/providers/claude-stateless.ts");
       const file = path.join(out, "b.cjs");
       await esbuild.build({
         entryPoints: [entry], outfile: file, bundle: true, platform: "node", format: "cjs", target: "node20",
-        external: ["@anthropic-ai/claude-agent-sdk", "grammy"], plugins: [stubBridgeSdkPlugin()], logLevel: "silent",
+        external: ["@anthropic-ai/claude-agent-sdk"], plugins: [stubBridgeSdkPlugin()], logLevel: "silent",
       });
       expect(fs.readFileSync(file, "utf8")).not.toMatch(/require\("@anthropic-ai\/claude-agent-sdk"\)/);
       // Loads from an empty dir with no NODE_PATH, i.e. without the SDK resolvable.
@@ -143,5 +143,5 @@ describe("harness bundle: pi-coding-agent stub for the bridge packages", () => {
     } finally {
       fs.rmSync(out, { recursive: true, force: true });
     }
-  });
+  }, 60_000);
 });

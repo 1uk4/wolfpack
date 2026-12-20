@@ -1,9 +1,9 @@
 /** A small fixture ledger for tests: one feature with two tasks, a graduated task, written through kb work-ops. */
-import { appendWorkLedger, createWork, commitWorkItem, loadWorkState } from "@wolfpack/kb/client";
+import { appendWorkLedger, createWork, commitWorkItem, loadWorkState } from "@wolfpack/kb-store/client";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { parse, stringify } from "yaml";
-import { hubRoots, packFile } from "../layout.js";
+import { hubRoots, packFile } from "../ports/layout.js";
 
 export const FIXTURE_DOMAIN = "wolfpack";
 

@@ -32,11 +32,12 @@
 import { createHash } from "node:crypto";
 import type { Engine } from "@wolfpack/engine";
 import { isComplete, isReadyToGraduate, isGraduatable, roleOfWorkKind, type WorkItem, type WorkQuery } from "@wolfpack/kb-core";
-import { deliveredBullets, mergeDelivered, parseKbNotes, resolveRetiredIds, type DeliveredBullet, type KbRoots } from "@wolfpack/kb-core";
-import { distillTopic, existingFor, type DistilledContribution, type DistillInput, type DistillResult } from "../distill.js";
-import type { KbPort } from "../kb-port.js";
-import { extractRecord, recordLines as recordLinesOf, withoutRecord } from "../work-record.js";
-import { numberRecordLines, stripSources } from "../record-sources.js";
+import { resolveRetiredIds, type KbRoots } from "@wolfpack/kb-core";
+import { deliveredBullets, mergeDelivered, parseKbNotes, type DeliveredBullet } from "@wolfpack/work";
+import { distillTopic, existingFor, type DistilledContribution, type DistillInput, type DistillResult } from "../den/distill.js";
+import type { KbPort } from "../kb-port/kb-port.js";
+import { extractRecord, recordLines as recordLinesOf, withoutRecord } from "../work-log/work-record.js";
+import { numberRecordLines, stripSources } from "@wolfpack/work/node";
 import { staleBuildWarning } from "./build-stamp.js";
 import { hasRollupZone, outcomesText, stripRollupMarkers, totalsText, totalsValues, withoutRollup } from "./rollup.js";
 import { scanSecrets } from "@wolfpack/kb-core";
@@ -330,7 +331,7 @@ export interface PreviewContribution {
  * lines (the lines carry the observation ids; the observation archive holds the observations). Every entry of a
  * graduation gets the whole Record's lines: the model does not say which line fed which entry. Initiatives have no Record.
  */
-export function sourceOf(item: WorkItem, all: WorkItem[], rawBody: string, picked?: string[]): PreviewContribution["source"] {
+function sourceOf(item: WorkItem, all: WorkItem[], rawBody: string, picked?: string[]): PreviewContribution["source"] {
   if (isContainerRole(item)) return undefined;
   const tasks = all.filter((t) => t.partOf === item.id && !isDeliverable(t)).map((t) => t.id as string);
   const lines = recordLinesOf(rawBody);
@@ -356,7 +357,7 @@ export function sourceOf(item: WorkItem, all: WorkItem[], rawBody: string, picke
 export type DrainWork = (workIds: string[]) => Promise<{ folded: number; /** Observations of an archived/deleted item, logged and dropped (not counted in folded). */ discarded?: number }>;
 
 /** The longest a graduation waits for the drain (the model and the Work API are involved). */
-export const DRAIN_TIMEOUT_MS = 3 * 60 * 1000;
+const DRAIN_TIMEOUT_MS = 3 * 60 * 1000;
 
 /** The ids a graduation drains: the item and everything under it (its tasks; an initiative's features and their tasks). */
 export function drainScope(item: WorkItem, all: WorkItem[]): string[] {

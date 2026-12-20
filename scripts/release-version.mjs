@@ -4,7 +4,7 @@
  *   HEAD at the tag    -> "X.Y.Z"
  *   HEAD past the tag  -> "X.Y.Z+<short sha>"   (a dev or ahead build; the +build part is ignored when versions are compared)
  *   never tagged       -> null
- * Components: console, hubd, wolfd (code in packages/harness), workerd.
+ * Components: console, hubd, wolfd (code in packages/wolfd), workerd.
  *
  * Release builds (scripts/release-build.sh, build-wolfd-release.sh --version X.Y.Z) pass `{ release: "X.Y.Z" }`: "X.Y.Z" when HEAD is at
  * `<component>/vX.Y.Z` (the normal case: release.yml checks out the tag), else "X.Y.Z+<short sha>" (a by-hand build off the tag).
@@ -15,7 +15,7 @@
  * That prompt is correct (the Mac really is behind stable); merging stable back and re-running runtime:update clears it.
  *
  * Build time only: bundle builds and `pnpm runtime:update` write the result to a VERSION file the service reads at startup
- * (@wolfpack/protocol/health-lag `stampedVersion`). Nothing here runs inside a service.
+ * (@wolfpack/client/node `stampedVersion`). Nothing here runs inside a service.
  *
  *   node scripts/release-version.mjs <component>                  print the version (exit 1 when never tagged)
  *   node scripts/release-version.mjs <component> --release X.Y.Z  the VERSION of a release build of X.Y.Z (see above)
@@ -30,7 +30,7 @@ import { fileURLToPath } from "node:url";
 const RUNTIME_STAMPS = {
 	console: "apps/console/VERSION",
 	hubd: "packages/hubd/VERSION",
-	wolfd: "packages/harness/VERSION",
+	wolfd: "packages/wolfd/VERSION",
 	workerd: "packages/workerd/VERSION",
 };
 

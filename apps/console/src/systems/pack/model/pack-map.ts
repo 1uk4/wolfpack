@@ -2,8 +2,8 @@
  * Where the pack runs (work-wolfpack-6imFEq7): a static map for the health modal. Data only; every line comes from the repo:
  *   my-hub: deploy/hubd/RUNBOOK.md (Target state, backup section), deploy/console/RUNBOOK.md (env table),
  *           deploy/workerd/workerd.env.example.
- *   Mac:    scripts/stack.mjs (com.wolfpack.stack launchd agent, STACK_PORT default 7141), packages/workerd/src/proxy.ts
- *           (listens on 127.0.0.1 by default), packages/workerd/src/hub-config.ts + run.ts (~/.wolfpack/workerd: hub.json,
+ *   Mac:    scripts/stack.mjs (com.wolfpack.stack launchd agent, STACK_PORT default 7141), packages/workerd/src/router/proxy.ts
+ *           (listens on 127.0.0.1 by default), packages/workerd/src/adapters/hub-config.ts + run.ts (~/.wolfpack/workerd: hub.json,
  *           kb-mirror/), README.md (log ~/wolves/local/logs/stack.log), scripts/dev-stack.mjs (dev:stack workerd 7151,
  *           console 3220, sandbox ~/wolves/dev-sandbox), docs/dev-sandbox.md (`wolfpack run preview` console 3230, slots 3231-3234),
  *           docs/architecture.md (Syncthing carries den backups only).

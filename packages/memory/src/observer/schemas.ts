@@ -18,7 +18,7 @@ export const RawObservationSchema = z.object({
 });
 
 /** Schema sent to the model when `memory.generalToDen` is on: adds the `general` flag. */
-export const RawObservationWithGeneralSchema = RawObservationSchema.extend({
+const RawObservationWithGeneralSchema = RawObservationSchema.extend({
   general: z
     .boolean()
     .optional()

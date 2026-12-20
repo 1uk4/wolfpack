@@ -12,9 +12,9 @@ import { emit } from "../cli/output.js";
 import { UsageError } from "../cli/parse.js";
 import { realDeps, resolveClient, type ResolveDeps } from "../cli/resolve.js";
 import type { Ctx, Flags } from "../cli/table.js";
-import { callMaintenance } from "../hub-maintenance.js";
+import { callMaintenance } from "../core/hub-maintenance.js";
 import { defaultLedgerDir, machineId } from "@wolfpack/usage";
-import { hubServiceBackend, type ServiceBackend } from "../hub-service.js";
+import { hubServiceBackend, type ServiceBackend } from "../core/hub-service.js";
 
 type Write = (chunk: string) => void;
 const stdout: Write = (chunk) => void process.stdout.write(chunk);
@@ -24,8 +24,8 @@ const num = (v: unknown) => (typeof v === "number" ? v : undefined);
 const list = (v: unknown) => (Array.isArray(v) ? (v as string[]) : []);
 
 /** Data dir for local verbs: --data-dir, else $WOLFPACK_HUB_DATA_DIR, else <pack state dir>/hub. */
-export async function hubDataDir(flags: Flags): Promise<string> {
-  const { packStateDir } = await import("@wolfpack/protocol/runtime-home");
+async function hubDataDir(flags: Flags): Promise<string> {
+  const { packStateDir } = await import("@wolfpack/client/node");
   return s(flags["data-dir"]) ?? (process.env.WOLFPACK_HUB_DATA_DIR?.trim() || path.join(packStateDir(), "hub"));
 }
 
@@ -77,7 +77,7 @@ export async function hubServe(ctx: Ctx, flags: Flags, write: Write = stdout): P
   });
 }
 
-export function realServiceBackend(): ServiceBackend {
+function realServiceBackend(): ServiceBackend {
   return hubServiceBackend({
     platform: process.platform, home: os.homedir(), uid: process.getuid?.() ?? 0,
     nodePath: process.execPath, binPath: fileURLToPath(new URL("../bin/wolfpack.js", import.meta.url)),
@@ -92,7 +92,7 @@ export function realServiceBackend(): ServiceBackend {
 }
 
 export async function hubService(ctx: Ctx, action: string, flags: Flags, backend: ServiceBackend = realServiceBackend(), write: Write = stdout): Promise<number | void> {
-  const { DEFAULT_HUBD_PORT } = await import("@wolfpack/protocol/runtime-home");
+  const { DEFAULT_HUBD_PORT } = await import("@wolfpack/client/node");
   const done = (data: Record<string, unknown>, human: string) => emit(ctx, write, { data, human });
   switch (action) {
     case "install": {
@@ -133,18 +133,6 @@ export async function hubImport(ctx: Ctx, flags: Flags, write: Write = stdout): 
 export async function hubWorkOrphans(ctx: Ctx, flags: Flags, write: Write = stdout): Promise<void> {
   if (flags.apply === true) needYes(ctx, "hub work-orphans --apply");
   await hubdVerb(ctx, ["work-orphans", "--data-dir", await hubDataDir(flags), ...opt("apply", flags.apply), ...opt("force", flags.force)], write);
-}
-
-export async function hubWorkImport(ctx: Ctx, flags: Flags, write: Write = stdout): Promise<void> {
-  if (flags["dry-run"] !== true) needYes(ctx, "hub work-import");
-  const domains = s(flags.domains);
-  await hubdVerb(ctx, ["work-import", "--data-dir", await hubDataDir(flags), ...opt("from-domains", s(flags["from-domains"])), ...opt("from-ledger", s(flags["from-ledger"])), ...opt("domains", domains), ...opt("dry-run", flags["dry-run"])], write);
-}
-
-export async function hubKbBackfill(ctx: Ctx, flags: Flags, write: Write = stdout): Promise<void> {
-  if (flags["dry-run"] !== true) needYes(ctx, "hub kb-backfill");
-  await hubdVerb(ctx, ["kb-backfill", "--data-dir", await hubDataDir(flags), ...opt("aliases", flags.aliases), ...opt("receipts", s(flags.receipts)), ...opt("inbox", s(flags.inbox)),
-    ...opt("librarian-ledger", s(flags["librarian-ledger"])), ...opt("tz", s(flags.tz)), ...opt("dry-run", flags["dry-run"]), ...opt("force", flags.force)], write);
 }
 
 /** The maintenance routes return JSON already: it is the data, and the human form is the same document indented. */

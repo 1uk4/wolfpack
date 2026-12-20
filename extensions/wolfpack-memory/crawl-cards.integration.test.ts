@@ -3,16 +3,16 @@
  * bundle from `extensions: [memory]` (crawl tools + the askCards capability from run.ts), the scripted model follows the
  * crawl directive, raises batched / confirm cards, the answers arrive as the next submission and drive crawl_plan.
  */
-import { answerPaged } from "../../packages/harness/src/wolfd/test-ask-call.js";
+import { answerPaged } from "../../packages/wolfd/src/wolfd/testing/test-ask-call.js";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import esbuild from "esbuild";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { HttpConsoleClient } from "@wolfpack/client";
+import { wolfApi, type WolfApi } from "../../packages/wolfd/src/wolfd/testing/v1-helpers.js";
 import { readPlan } from "@wolfpack/memory";
-import { createScriptedModel, fauxAssistantMessage, fauxToolCall } from "../../packages/harness/src/wolfd/scripted-model.js";
-import { startWolf, type RunningWolf } from "../../packages/harness/src/wolfd/run.js";
+import { createScriptedModel, fauxAssistantMessage, fauxToolCall } from "../../packages/wolfd/src/wolfd/testing/scripted-model.js";
+import { startWolf, type RunningWolf } from "../../packages/wolfd/src/wolfd/run.js";
 
 const dirs: string[] = [];
 const tmp = (p: string) => {
@@ -73,10 +73,10 @@ async function boot(script: Parameters<typeof createScriptedModel>[0]) {
     home: root,
     models: scripted.models,
   });
-  const client = new HttpConsoleClient({ baseUrl: wolf.url });
+  const client = wolfApi(wolf.url);
   const home = "crawler/home";
   const drain = async () => {
-    for await (const _ of client.watch(home)) void _;
+    for await (const _ of client.watchTurn(home)) void _;
   };
   return { root, client, home, scripted, drain };
 }
@@ -110,8 +110,8 @@ function planCallFrom(submission: string, path: string) {
   return toolUse(
     fauxToolCall("crawl_plan", {
       path,
-      domain: answerTo(submission, "Target KB domain"),
-      strategy: answerTo(submission, "Grouping strategy"),
+      domain: answerTo(submission, "Target KB domain")!,
+      strategy: answerTo(submission, "Grouping strategy")!,
       ...(answerTo(submission, "Folder depth") ? { depth: Number(answerTo(submission, "Folder depth")) } : {}),
       ...(include ? { include } : {}),
       ...(exclude ? { exclude } : {}),
@@ -217,12 +217,12 @@ describe("crawl questionnaire via ask cards (/v1, scripted model)", { timeout: 6
     const { client, home, drain } = await boot([
       toolUse(fauxToolCall("crawl_start", {})),
       toolUse(fauxToolCall("ask", { pages: [{ title: "Crawl source", questions: [q("source", "Which directory should I crawl?", "free")] }] })),
-      (c) => toolUse(fauxToolCall("crawl_plan", { path: answerTo(lastUser(c as never), "Which directory should I crawl?") })),
+      (c) => toolUse(fauxToolCall("crawl_plan", { path: answerTo(lastUser(c as never), "Which directory should I crawl?")! })),
       (c) => {
         badResult = lastToolResult(c as never);
         return toolUse(fauxToolCall("ask", { pages: [{ title: "Crawl source", questions: [q("source", "That path does not exist. Which directory should I crawl?", "free")] }] }));
       },
-      (c) => toolUse(fauxToolCall("crawl_plan", { path: answerTo(lastUser(c as never), "That path does not exist. Which directory should I crawl?") })),
+      (c) => toolUse(fauxToolCall("crawl_plan", { path: answerTo(lastUser(c as never), "That path does not exist. Which directory should I crawl?")! })),
       toolUse(fauxToolCall("crawl_finalize", {})),
       (c) => {
         finalized = lastToolResult(c as never);
@@ -259,7 +259,7 @@ describe("crawl questionnaire via ask cards (/v1, scripted model)", { timeout: 6
         expect(lastUser(c as never)).toContain("- Q1 Does this plan look good?: no");
         return toolUse(fauxToolCall("ask", { pages: [{ title: "Crawl plan", questions: [q("answer", "What should change?", "free")] }] }));
       },
-      (c) => toolUse(fauxToolCall("crawl_plan", { path: src, domain: "wolfpack", strategy: "by-folder", depth: 2, exclude: [answerTo(lastUser(c as never), "What should change?")] })),
+      (c) => toolUse(fauxToolCall("crawl_plan", { path: src, domain: "wolfpack", strategy: "by-folder", depth: 2, exclude: [answerTo(lastUser(c as never), "What should change?")!] })),
       (c) => {
         plans.push(lastToolResult(c as never));
         return confirm();

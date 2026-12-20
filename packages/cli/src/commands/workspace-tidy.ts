@@ -40,7 +40,7 @@ function listWorktrees(dir: string): TidyWorktree[] {
 }
 
 /** Every repo whose main worktree has a .git directory at depth 1 or 2 under root, with its worktrees. */
-export function discoverRepos(root: string): TidyRepo[] {
+function discoverRepos(root: string): TidyRepo[] {
   const repos: TidyRepo[] = [];
   for (const d1 of kids(root)) {
     for (const dir of isDir(path.join(d1, ".git")) ? [d1] : kids(d1).filter((k) => isDir(path.join(k, ".git")))) {
@@ -51,7 +51,7 @@ export function discoverRepos(root: string): TidyRepo[] {
   return repos;
 }
 
-export function renderPlan(rows: TidyRow[]): string {
+function renderPlan(rows: TidyRow[]): string {
   if (!rows.length) return "Nothing to tidy.";
   return rows.map((r) => `${r.action === "move" ? "move" : "skip"}\t${r.from}\t->\t${r.to}${r.reason ? `\t(${r.reason})` : ""}`).join("\n");
 }
@@ -65,13 +65,18 @@ export function readRunning(den: string): string[] | null {
     const threads = (JSON.parse(raw) as { threads?: Array<{ closedReason?: string; archived?: boolean; workspace?: { path?: string } }> }).threads;
     if (!Array.isArray(threads)) return null;
     const paths = threads.filter((t) => t && !t.closedReason && !t.archived && typeof t.workspace?.path === "string").map((t) => t.workspace!.path!);
-    // Sub-agent worktrees: <den>/wolfd/subagents.json, children[].workspace.path. Every recorded child counts (a finished one's folder is gone or merged).
-    let subRaw: string | undefined;
-    try { subRaw = fs.readFileSync(path.join(den, "wolfd", "subagents.json"), "utf8"); } catch (e) { if ((e as NodeJS.ErrnoException).code !== "ENOENT") return null; }
-    if (subRaw !== undefined) {
-      const children = (JSON.parse(subRaw) as { children?: Array<{ workspace?: { path?: string } }> }).children;
-      if (!Array.isArray(children)) return null;
-      for (const c of children) if (typeof c?.workspace?.path === "string") paths.push(c.workspace.path);
+    // Sub-agent worktrees: <den>/wolfd/child-threads.json (threads[].child.workspace.path) and, until the migration has run or after a
+    // rollback to an older wolfd, the old <den>/wolfd/subagents.json (children[].workspace.path). Every recorded child counts (a finished one's folder is gone or merged).
+    for (const [file, key, pick] of [
+      ["child-threads.json", "threads", (c: { child?: { workspace?: { path?: string } } }) => c?.child?.workspace?.path],
+      ["subagents.json", "children", (c: { workspace?: { path?: string } }) => c?.workspace?.path],
+    ] as const) {
+      let subRaw: string | undefined;
+      try { subRaw = fs.readFileSync(path.join(den, "wolfd", file), "utf8"); } catch (e) { if ((e as NodeJS.ErrnoException).code !== "ENOENT") return null; }
+      if (subRaw === undefined) continue;
+      const rows = (JSON.parse(subRaw) as Record<string, unknown>)[key];
+      if (!Array.isArray(rows)) return null;
+      for (const c of rows) { const p = (pick as (c: unknown) => string | undefined)(c); if (typeof p === "string") paths.push(p); }
     }
     return paths;
   } catch { return null; }

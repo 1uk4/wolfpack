@@ -1,3 +1,4 @@
+// wolfpack-test: no-cache
 // The default test selection must never collect a slow (.integration. / .live. / .eval.) file. A leak is silent: the paid or slow test
 // just runs in every default run. Uses `vitest list`, so nothing is executed.
 import { execFileSync } from "node:child_process";
@@ -17,7 +18,7 @@ describe("default test selection", () => {
     const all = list("--project", "default");
     expect(all.length).toBeGreaterThan(50);
     expect(all.filter(slow)).toEqual([]);
-    expect(list("--project", "default", "tree-rules.eval", "wolfd.subscription.live")).toEqual([]);
+    expect(list("--project", "default", "tree-rules.eval", "wolfd-subscription.live")).toEqual([]);
   });
 
   it("the slow project collects only .integration. files", () => {

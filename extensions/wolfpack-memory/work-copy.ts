@@ -1,5 +1,5 @@
 /**
- * Reader for the local work copy workerd writes (packages/workerd/src/work-copy.ts: same layout, keep the two in step):
+ * Reader for the local work copy workerd writes (packages/work/src/copy/work-copy.ts: same layout, keep the two in step):
  *   <dir>/index.json {version: 1, syncedAt: ms, items: {id: etag}}   <dir>/items/<id>.json {id, etag, item, body}
  * Used only when the hub does not answer a read: WorkClient serves `task_query` from it and says how old it is, and a write queued
  * meanwhile records the copy's etag as If-Match so a stale replay hits the hub's conflict card instead of overwriting.
@@ -8,10 +8,10 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { WorkItem } from "@wolfpack/kb/client";
+import type { WorkItem } from "@wolfpack/kb-core";
 
 /** Default age past which a copy is flagged stale (24 h). Override with WORKERD_WORK_COPY_STALE_MS. */
-export const DEFAULT_STALE_MS = 24 * 3_600_000;
+const DEFAULT_STALE_MS = 24 * 3_600_000;
 
 export interface CopyView {
   syncedAt: number;
@@ -23,7 +23,7 @@ export interface CopyView {
 type Env = Record<string, string | undefined>;
 
 /** WORKERD_WORK_COPY_DIR, else <WORKERD_CONFIG_DIR or ~/.wolfpack/workerd>/work-copy (where workerd writes it). */
-export function workCopyDir(env: Env = process.env): string {
+function workCopyDir(env: Env = process.env): string {
   return env.WORKERD_WORK_COPY_DIR?.trim() || join(env.WORKERD_CONFIG_DIR?.trim() || join(homedir(), ".wolfpack", "workerd"), "work-copy");
 }
 

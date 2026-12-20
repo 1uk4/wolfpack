@@ -4,10 +4,10 @@
  *  kbFor      the real KB-backed port over temp-dir roots (what the wolf runtime supplies), for tests that read the inbox back.
  *  memoryKb   an in-memory port: no KB on disk. `nearest` answers canned hits, `submit` records what was sent.
  */
-import { createKbPort } from "@wolfpack/kb/client";
-import type { KbHubTarget } from "@wolfpack/kb/client";
+import { createKbPort } from "@wolfpack/kb-read/client";
+import type { KbHubTarget } from "@wolfpack/kb-read/client";
 import { lintKnowledge, type KbRoots } from "@wolfpack/kb-core";
-import type { KbPort, NearestHit, SubmitInput } from "../kb-port.js";
+import type { KbPort, NearestHit, SubmitInput } from "../kb-port/kb-port.js";
 
 const NO_ROOTS: KbRoots = { kbBase: "", opsRoot: "", denLocal: "" };
 

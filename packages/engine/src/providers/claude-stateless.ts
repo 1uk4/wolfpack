@@ -42,9 +42,6 @@ export const CLAUDE_STATELESS_ID = "claude-stateless";
  */
 export const NO_TOOL_SEARCH = { ENABLE_TOOL_SEARCH: "false" } as const;
 
-/** Legacy provider id of the retired durable-core bridge: stored conversation refs and old models.json files still say it. */
-export const LEGACY_CLAUDE_BRIDGE_ID = "claude-bridge";
-
 // Model table policy (ONE_M = the bridge's MEASURED_ONE_M, FAMILY_ORDER, rank): a COPY of pi-claude-bridge-stateless's models.ts
 // (the package exports only ./stateless, so it cannot be imported). KEEP IN SYNC with it when the bridge is bumped.
 // Dropped on purpose: the bridge's PLAN_GATED_ONE_M (claude-opus-4-6, claude-sonnet-4-6): they are 200K here, not 1M.
@@ -128,9 +125,6 @@ export const claudeStatelessSdkSeams = (queryFn: unknown): ClaudeStatelessSeams 
 /** The subscription model table tagged for a provider id (no network, no process). */
 export const claudeStatelessModels = (_ctx?: { cwd: string; env: NodeJS.ProcessEnv }, id: string = CLAUDE_STATELESS_ID) =>
   buildSubscriptionModels(getModels("anthropic") as any[]).map((m) => ({ ...m, api: id, provider: id, baseUrl: id }));
-
-/** Lookup list for stored `claude-bridge/<model>` refs (conversations written before the bridge was retired). */
-export const legacyBridgeLookupModels = (ctx?: { cwd: string; env: NodeJS.ProcessEnv }) => claudeStatelessModels(ctx, LEGACY_CLAUDE_BRIDGE_ID);
 
 export const claudeStatelessPaths = (ctx: { cwd: string; env: NodeJS.ProcessEnv }, id: string = CLAUDE_STATELESS_ID) => {
   const den = ctx.env.WOLF_DEN;

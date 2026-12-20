@@ -3,7 +3,7 @@
  * in a tier's `provider` in models.json / config.yaml; see README.md in this directory.
  */
 import { anthropicFactory, anthropicLookupModels } from "./anthropic.js";
-import { CLAUDE_STATELESS_ID, LEGACY_CLAUDE_BRIDGE_ID, claudeStatelessFactory, claudeStatelessModels, claudeStatelessSdkSeams, legacyBridgeLookupModels } from "./claude-stateless.js";
+import { CLAUDE_STATELESS_ID, claudeStatelessFactory, claudeStatelessModels, claudeStatelessSdkSeams } from "./claude-stateless.js";
 import type { ProviderFactory } from "./types.js";
 
 export type { ProviderContext, ProviderFactory, ProviderHandle } from "./types.js";
@@ -36,7 +36,6 @@ export const NEEDS_SUBSCRIPTION_TOKEN: ReadonlySet<string> = new Set([CLAUDE_STA
  */
 export const LOOKUP_MODELS: Record<string, (ctx: { cwd: string; env: NodeJS.ProcessEnv }) => readonly any[]> = {
   anthropic: anthropicLookupModels,
-  [LEGACY_CLAUDE_BRIDGE_ID]: legacyBridgeLookupModels,
   [CLAUDE_STATELESS_ID]: claudeStatelessModels,
 };
 

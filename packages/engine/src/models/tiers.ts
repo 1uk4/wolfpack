@@ -134,28 +134,6 @@ const TRANSPORT_PROVIDERS: Record<Transport, { engine: string; pi: string }> = {
 /** Engine provider for a pi provider id; ids not listed here are used as-is. */
 const ENGINE_PROVIDER_FOR_PI: Record<string, string> = { "claude-stateless": "claude-agent-sdk" };
 
-/** The retired durable-core bridge. Old models.json files and wolf.yaml `provider:` values still say it. */
-const LEGACY_BRIDGE = "claude-bridge";
-const STATELESS = "claude-stateless";
-let legacyAliasLogged = false;
-function logLegacyAlias(): void {
-  if (legacyAliasLogged) return;
-  legacyAliasLogged = true;
-  console.warn(`[models] provider "${LEGACY_BRIDGE}" is retired; using "${STATELESS}" (run \`wolfpack pack apply\` or edit wolf.yaml (provider: ${STATELESS}) to drop this notice)`);
-}
-/** Is this provider id (or the provider part of a `<provider>/<model>` ref) the retired bridge? Logs the notice once when it is. */
-const isLegacyBridge = (idOrRef: unknown): boolean => {
-  if (typeof idOrRef !== "string") return false;
-  const hit = idOrRef === LEGACY_BRIDGE || idOrRef.startsWith(`${LEGACY_BRIDGE}/`);
-  if (hit) logLegacyAlias();
-  return hit;
-};
-/** A pi provider id with the retired `claude-bridge` mapped to `claude-stateless`. */
-export function canonicalPiProvider(id: string): string {
-  if (id !== LEGACY_BRIDGE) return id;
-  logLegacyAlias();
-  return STATELESS;
-}
 
 /**
  * Engine providers that have an adapter (adapters/index.ts). Engine steps (memory, consolidation, KB sweep,
@@ -210,9 +188,9 @@ export interface ResolvedTier {
  */
 export function tierPiProvider(table: Pick<ModelTable, "transport">, tier: Pick<ResolvedTier, "piModel" | "piProvider">): string {
   // The piModel prefix / piProvider wins over `transport`: a per-tier provider may differ from the transport default.
-  if (tier.piProvider) return canonicalPiProvider(tier.piProvider);
+  if (tier.piProvider) return tier.piProvider;
   const slash = tier.piModel?.indexOf("/") ?? -1;
-  if (slash > 0) return canonicalPiProvider(tier.piModel.slice(0, slash));
+  if (slash > 0) return tier.piModel.slice(0, slash);
   return TRANSPORT_PROVIDERS[table.transport]?.pi ?? "anthropic";
 }
 
@@ -295,7 +273,7 @@ export function resolveModelTable(input: ResolveInput): ModelTable {
 
     // Provider: wolf tier > pack tier > the transport's default (legacy configs).
     const configured = nonEmpty(wolfTier?.provider) ?? nonEmpty(packTier?.provider);
-    const piProvider = configured ? canonicalPiProvider(configured) : providers.pi;
+    const piProvider = configured ? configured : providers.pi;
     const engineProvider = ENGINE_PROVIDER_FOR_PI[piProvider] ?? piProvider;
     if (ENGINE_STEP_TIERS.includes(tier) && !ENGINE_ADAPTER_PROVIDERS.includes(engineProvider) && !hasAdapter(engineProvider)) {
       throw new ModelConfigError(
@@ -494,13 +472,6 @@ export function readModelTable(file: string): ModelTable {
   // a fixed use → tier map, so fill the gap rather than fail until the next sync.
   for (const step of ENGINE_STEPS) {
     if (!table.steps[step]) table.steps[step] = { tier: STEP_TIERS[step] };
-  }
-  // A table written while `claude-bridge` existed: alias it to claude-stateless (same model ids).
-  for (const t of Object.values(table.tiers)) {
-    if (!t) continue;
-    if (isLegacyBridge(t.piProvider)) t.piProvider = STATELESS;
-    if (isLegacyBridge(t.piModel)) t.piModel = `${STATELESS}/${t.piModel.slice(LEGACY_BRIDGE.length + 1)}`;
-    if (isLegacyBridge(t.provider)) t.provider = ENGINE_PROVIDER_FOR_PI[STATELESS]!;
   }
   return table;
 }

@@ -36,14 +36,18 @@ async function gate(tool: string, value: string) {
 }
 
 describe("abandon gate and the conflict card", () => {
-  it.each(["ask", "brief", "ask_user_question"])("a conflict card raised by %s with the owner's abandon lets the abandon through", async (tool) => {
-    const { result, asked } = await gate(tool, "abandon");
+  it("a conflict card raised by ask with the owner's abandon lets the abandon through", async () => {
+    const { result, asked } = await gate("ask", "abandon");
     expect(result).toBeUndefined();
-    expect(asked).toContain(tool);
+    expect(asked).toContain("ask");
   });
 
-  it.each(["ask", "brief", "ask_user_question"])("a conflict card raised by %s answered with another choice does not", async (tool) => {
-    const { result } = await gate(tool, "manual");
+  it("a conflict card raised by ask answered with another choice does not", async () => {
+    const { result } = await gate("ask", "manual");
     expect(result).toBeDefined();
+  });
+
+  it("a conflict card under a retired tool name (brief, ask_user_question) no longer lets the abandon through", async () => {
+    for (const tool of ["brief", "ask_user_question"]) expect((await gate(tool, "abandon")).result).toBeDefined();
   });
 });

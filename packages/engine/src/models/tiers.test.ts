@@ -332,44 +332,20 @@ describe("per-tier providers and engine-step tiers", () => {
     expect(tierPiProvider({ transport: "subscription" }, { piModel: "anthropic/m" })).toBe("anthropic");
     expect(tierPiProvider({ transport: "api" }, { piModel: "claude-stateless/m" })).toBe("claude-stateless");
   });
-  it("legacy claude-bridge is aliased to claude-stateless (tier lookup, config provider, models.json on load)", () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    try {
-      expect(tierPiProvider({ transport: "api" }, { piModel: "claude-bridge/m" })).toBe("claude-stateless");
-      expect(tierPiProvider({ transport: "api" }, { piModel: "x/m", piProvider: "claude-bridge" })).toBe("claude-stateless");
-      const t = resolveModelTable({ pack: pack({ main: { model: "claude-opus-5-5", provider: "claude-bridge" } }), location: "local" });
-      expect(t.tiers.main).toMatchObject({ provider: "claude-agent-sdk", piProvider: "claude-stateless", piModel: "claude-stateless/claude-opus-5-5" });
-
-      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "legacy-models-"));
-      try {
-        const file = path.join(dir, "models.json");
-        const old = resolveModelTable({ pack: pack({}), location: "local" });
-        for (const tier of Object.values(old.tiers)) Object.assign(tier, { piProvider: "claude-bridge", piModel: `claude-bridge/${tier.model}` });
-        fs.writeFileSync(file, JSON.stringify(old));
-        const loaded = readModelTable(file);
-        for (const tier of Object.values(loaded.tiers)) {
-          expect(tier.piProvider).toBe("claude-stateless");
-          expect(tier.piModel).toBe(`claude-stateless/${tier.model}`);
-          expect(tier.provider).toBe("claude-agent-sdk");
-        }
-        expect(warn.mock.calls.filter((c) => String(c[0]).includes("claude-bridge")).length).toBeLessThanOrEqual(1); // one-time notice per process
-      } finally { fs.rmSync(dir, { recursive: true, force: true }); }
-    } finally { warn.mockRestore(); }
-  });
-  it("a models.json whose only legacy field is `provider: claude-bridge` is aliased and logs the sync/wolf.yaml notice", async () => {
-    vi.resetModules();
-    const fresh = await import("./tiers.js");
+  it("claude-bridge is an ordinary unknown provider: no alias, no notice (tier lookup, config provider, models.json on load)", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "legacy-models-"));
     try {
+      expect(tierPiProvider({ transport: "api" }, { piModel: "claude-bridge/m" })).toBe("claude-bridge");
+      expect(tierPiProvider({ transport: "api" }, { piModel: "x/m", piProvider: "claude-bridge" })).toBe("claude-bridge");
+      const t = resolveModelTable({ pack: pack({ main: { model: "claude-opus-5-5", provider: "claude-bridge" } }), location: "local" });
+      expect(t.tiers.main).toMatchObject({ piProvider: "claude-bridge", piModel: "claude-bridge/claude-opus-5-5" });
       const file = path.join(dir, "models.json");
-      const t = resolveModelTable({ pack: pack({}), location: "local" });
-      for (const tier of Object.values(t.tiers)) Object.assign(tier, { provider: "claude-bridge" });
-      fs.writeFileSync(file, JSON.stringify(t));
-      const loaded = fresh.readModelTable(file);
-      for (const tier of Object.values(loaded.tiers)) expect(tier.provider).toBe("claude-agent-sdk");
-      expect(warn).toHaveBeenCalledTimes(1);
-      expect(String(warn.mock.calls[0]![0])).toContain("run `wolfpack pack apply` or edit wolf.yaml (provider: claude-stateless)");
+      const old = resolveModelTable({ pack: pack({}), location: "local" });
+      for (const tier of Object.values(old.tiers)) Object.assign(tier, { provider: "claude-bridge", piProvider: "claude-bridge", piModel: `claude-bridge/${tier.model}` });
+      fs.writeFileSync(file, JSON.stringify(old));
+      for (const tier of Object.values(readModelTable(file).tiers)) expect(tier).toMatchObject({ provider: "claude-bridge", piProvider: "claude-bridge", piModel: `claude-bridge/${tier.model}` });
+      expect(warn).not.toHaveBeenCalled();
     } finally { warn.mockRestore(); fs.rmSync(dir, { recursive: true, force: true }); }
   });
 });

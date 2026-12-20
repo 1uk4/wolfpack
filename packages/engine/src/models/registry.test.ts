@@ -133,21 +133,13 @@ describe("registry lifecycle", () => {
 
 describe("stored provider ids resolve lookup-only", () => {
   const entry = (id: string) => (model: string) => ({ id: model, name: model, api: id, provider: id, baseUrl: id, reasoning: false, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 1, maxTokens: 1 });
-  const lookups = { anthropic: () => [entry("anthropic")("m")], "claude-stateless": () => [entry("claude-stateless")("m")], "claude-bridge": () => [entry("claude-bridge")("m")] } as never;
+  const lookups = { anthropic: () => [entry("anthropic")("m")], "claude-stateless": () => [entry("claude-stateless")("m")] } as never;
 
   it("a stored anthropic ref on a bridge-only tier resolves, and the stub refuses to serve", async () => {
     const m = buildWolfModels(table("claude-stateless"), { cwd: "/w", seams: bridgeSeam(() => fakeProvider()), storedProviders: ["anthropic"], lookups });
     const events: any[] = [];
     for await (const e of (m.models as any).streamSimple(m.models!.getModel("anthropic", "m"), { messages: [] })) events.push(e);
     expect(events[0].error.errorMessage).toMatch(/provider anthropic is not configured for this wolf/);
-  });
-
-  it("a stored claude-bridge ref (legacy) on an api-only tier resolves WITHOUT starting the provider", () => {
-    const create = vi.fn();
-    const m = buildWolfModels(table("anthropic"), { cwd: "/w", seams: bridgeSeam(create), storedProviders: ["claude-bridge"], lookups });
-    expect(m.models!.getModel("claude-bridge", "m")).toBeDefined();
-    expect(m.models!.getProvider("anthropic")?.id).toBe("anthropic");
-    expect(create).not.toHaveBeenCalled();
   });
 
   it("an in-use provider is never replaced by a stub; unknown stored ids are ignored; no stored extras keeps the default", () => {
@@ -173,8 +165,7 @@ describe("stored provider ids resolve lookup-only", () => {
   });
 
   it("the real model lookups list models without a query, auth probe or process", async () => {
-    const { claudeStatelessModels, legacyBridgeLookupModels } = await import("../providers/claude-stateless.js");
+    const { claudeStatelessModels } = await import("../providers/claude-stateless.js");
     expect(claudeStatelessModels({ cwd: "/w", env: {} }).length).toBeGreaterThan(0);
-    expect(legacyBridgeLookupModels({ cwd: "/w", env: {} })[0]).toMatchObject({ provider: "claude-bridge", api: "claude-bridge" });
   });
 });

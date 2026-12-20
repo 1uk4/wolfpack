@@ -52,10 +52,7 @@ anthropic catalog (no dated ids, zero cost, 1M context only for ids measured to 
 
 Engine steps (memory, consolidation, KB sweep, librarian) reach it through the `claude-agent-sdk` adapter.
 
-**The retired `claude-bridge` provider (pi-claude-bridge durable-core) is gone.** Old `models.json` files that say
-`"piProvider": "claude-bridge"` / `"piModel": "claude-bridge/<model>"`, and `provider: claude-bridge` in config, are aliased to
-`claude-stateless` when the table is loaded (one log line; regenerate with `wolfpack pack apply` to drop it). Stored conversation
-refs `claude-bridge/<model>` still resolve (a lookup-only entry in `LOOKUP_MODELS`).
+**The retired `claude-bridge` provider (pi-claude-bridge durable-core) is gone.** It is not aliased: a config or models.json naming it is an unknown provider.
 
 ## Provider plug-ins
 

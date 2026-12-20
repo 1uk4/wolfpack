@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import { KeepLocalBodySchema, PromoteBodySchema, type ConsolidateResponse, type ConsolidateStartedResponse, type PromoteResponse } from "@wolfpack/protocol";
 import { HttpError } from "../http-error.js";
 import { readFrameFile, statFrame } from "../frames.js";
-import { buildMemoryPlan } from "../memory-plan.js";
-import { patchMemorySettings, readMemorySettingsView } from "../memory-settings.js";
+import { buildMemoryPlan } from "../memory/memory-plan.js";
+import { patchMemorySettings, readMemorySettingsView } from "../memory/memory-settings.js";
 import type { RouteDef } from "../router.js";
 
 function firstLine(e: unknown): string {

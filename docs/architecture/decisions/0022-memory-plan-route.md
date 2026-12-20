@@ -11,7 +11,7 @@ lines and the trigger state, before anything runs. It must call no model, change
 ## Decision
 
 - **Route.** `GET /v1/wolves/:name/memory/plan` (v1 and the wolfd legacy table `getMemoryPlan`, same path), SDK `memory.plan`. Served by
-  `packages/harness/src/wolfd/memory-plan.ts`. A pure read: no model call, no write, no event.
+  `packages/harness/src/wolfd/memory/memory-plan.ts`. A pure read: no model call, no write, no event.
 - **Same inputs as the live call.** It renders the prompt with `buildConsolidationPrompt`, the builder `consolidateToSessionTopics` uses:
   the durable session-topics location, the den-bound (untagged) observations of the batch the next run takes, the domain context from
   wolf.yaml `domains`, the wolf home (so an edited template counts) and the last-run marker. The batch follows the live triggers: at or over

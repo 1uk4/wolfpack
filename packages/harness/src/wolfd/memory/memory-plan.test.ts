@@ -7,10 +7,10 @@ import { resolveModelTable, type Engine } from "@wolfpack/engine";
 import { writePromptOverride } from "@wolfpack/agents";
 import { writeConsolidateState, writeTopic } from "@wolfpack/memory";
 import { MemoryPlanSchema, MemorySettingsViewSchema, PROTOCOL_VERSION } from "@wolfpack/protocol";
-import { registerMemoryActions, unregisterMemoryActions, type MemoryActions } from "../memory/actions.js";
+import { registerMemoryActions, unregisterMemoryActions, type MemoryActions } from "../../memory/actions.js";
 import { consolidatePool, durableSessionTopics, MEMORY_PROMPT_IDS } from "@wolfpack/memory/consolidation";
-import { ScriptedEngine } from "./testing/scripted-engine.js";
-import { WolfServer } from "./server.js";
+import { ScriptedEngine } from "../testing/scripted-engine.js";
+import { WolfServer } from "../server.js";
 import { buildMemoryPlan } from "./memory-plan.js";
 
 const homes: string[] = [];

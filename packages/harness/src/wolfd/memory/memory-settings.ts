@@ -5,10 +5,10 @@
  */
 import { resolveMemorySettings, type ResolvedSetting } from "@wolfpack/engine";
 import { MemorySettingsPatchSchema, type MemorySettingsUpdate, type MemorySettingsView } from "@wolfpack/protocol";
-import { HttpError } from "./http-error.js";
+import { HttpError } from "../http-error.js";
 import { buildMemoryPlan, type MemoryPlanInput } from "./memory-plan.js";
-import { SettingsError, type WolfSettingsStore } from "./wolf-settings.js";
-import { memory } from "./adapters/memory.js";
+import { SettingsError, type WolfSettingsStore } from "../wolf-settings.js";
+import { memory } from "../adapters/memory.js";
 const { readDenTopics, getPoolStats } = memory();
 
 type Live = MemorySettingsView["observe"]["live"];

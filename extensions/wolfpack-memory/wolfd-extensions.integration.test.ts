@@ -17,7 +17,7 @@ import esbuild from "esbuild";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { takeSnapshot } from "@wolfpack/engine";
 import type { StartWorkServer } from "../../packages/harness/src/wolfd/sandbox.js";
-import { startHubdWorkServer } from "../../packages/harness/src/wolfd/work-server.js";
+import { startHubdWorkServer } from "../../packages/harness/src/wolfd/hub/work-server.js";
 import { wolfApi, type WolfApi } from "../../packages/harness/src/wolfd/testing/v1-helpers.js";
 import { ConsolidateResponseSchema, MemoryEventSchema, PROTOCOL_VERSION, type MemoryEvent } from "@wolfpack/protocol";
 import { defineExtension } from "@wolfpack/engine/extension";

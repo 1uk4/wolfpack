@@ -11,7 +11,7 @@ import type { Engine } from "@wolfpack/engine";
 import { takeSnapshot } from "@wolfpack/engine";
 import { wolfApi, type WolfApi } from "../../packages/harness/src/wolfd/testing/v1-helpers.js";
 import { startWolf } from "../../packages/harness/src/wolfd/run.js";
-import { startHubdWorkServer } from "../../packages/harness/src/wolfd/work-server.js";
+import { startHubdWorkServer } from "../../packages/harness/src/wolfd/hub/work-server.js";
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import { ENGINE_CONTEXT as ctx } from "@wolfpack/engine/turn";
 import { conversationReaderFor } from "@wolfpack/engine/turn/conversation-reader.js";

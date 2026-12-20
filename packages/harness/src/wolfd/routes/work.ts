@@ -1,6 +1,6 @@
 import { WolfFlushObservationsBodySchema, WolfGraduationBusyBodySchema, WolfGraduationPromoteBodySchema } from "@wolfpack/protocol";
 import { HttpError } from "../http-error.js";
-import { flushWorkObservations } from "../hub-observations.js";
+import { flushWorkObservations } from "../hub/hub-observations.js";
 import type { RouteDef } from "../router.js";
 
 function firstLine(e: unknown): string {

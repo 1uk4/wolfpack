@@ -7,11 +7,11 @@ import type { AnyThreadSummary, CardAnswers, SubmitAck, ThreadSettings, ThreadSe
 import type { ErrorCode } from "@wolfpack/protocol";
 import type { KbRoots } from "@wolfpack/kb-store/shared";
 import type { graduationActionsFor } from "../memory/actions.js";
-import type { GraduationJobs } from "./graduation-jobs.js";
+import type { GraduationJobs } from "./graduation/graduation-jobs.js";
 import type { HubTarget as HubEventsTarget } from "./ports/hub.js";
 import type { HubPort } from "./ports/hub.js";
 import type { KbPort } from "./ports/kb.js";
-import type { MemoryPlanInput } from "./memory-plan.js";
+import type { MemoryPlanInput } from "./memory/memory-plan.js";
 import type { MemoryActions } from "../memory/actions.js";
 import type { MemoryEventBus } from "../memory/events.js";
 import type { FocusStore } from "./ports/focus-store.js";

@@ -20,10 +20,10 @@ import type { WolfEvents } from "./activity/wolf-events.js";
 import type { ThreadRegistry } from "./thread-registry.js";
 import type { FocusOps } from "./focus-ops.js";
 import type { SettingsOps } from "./settings-ops.js";
-import { CLOSED_BY_OWNER, type GraduationHost } from "./graduation-ops.js";
+import { CLOSED_BY_OWNER, type GraduationHost } from "./graduation/graduation-ops.js";
 import type { FeatureHandoff } from "./feature-handoff.js";
 import type { ClassifierOps } from "./classifier-ops.js";
-import type { MemoryHost } from "./memory-ops.js";
+import type { MemoryHost } from "./memory/memory-ops.js";
 import type { WorkspaceWiring } from "./workspace-wiring.js";
 
 export interface ContextModules {

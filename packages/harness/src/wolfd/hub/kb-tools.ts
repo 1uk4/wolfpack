@@ -2,7 +2,7 @@
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import { Type, defineExtension, defineTool, type Tool, type ToolResult } from "@wolfpack/engine/extension";
 import type { Extension } from "@earendil-works/pi-durable";
-import { kb } from "./adapters/kb.js";
+import { kb } from "../adapters/kb.js";
 import type { KbMirror } from "@wolfpack/kb-read";
 const { KbMirror: KbMirrorImpl, formatKbSearchLines, normalizeKbId } = kb();
 

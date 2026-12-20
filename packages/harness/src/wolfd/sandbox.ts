@@ -17,7 +17,7 @@ import {
   type ResolvedSandbox,
   type LocalWorkServerHandle,
 } from "@wolfpack/engine";
-import { startHubdWorkServer } from "./work-server.js";
+import { startHubdWorkServer } from "./hub/work-server.js";
 import { type KbRoots } from "@wolfpack/kb-store/shared";
 import { kb } from "./adapters/kb.js";
 const { kbLockFile, ledgerFile, vectorsDir, workLedgerFile } = kb();

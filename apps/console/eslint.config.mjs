@@ -1,14 +1,18 @@
 import { defineConfig, globalIgnores } from "eslint/config";
-import nextPlugin from "@next/eslint-plugin-next";
 import tsParser from "@typescript-eslint/parser";
+import nextPlugin from "@next/eslint-plugin-next";
 import reactHooks from "eslint-plugin-react-hooks";
 import jsxA11y from "eslint-plugin-jsx-a11y";
 import consoleA11y from "./eslint-rules/index.mjs";
 
 // Layering and accessibility rules only (see docs/architecture/console.md); this is not a style linter.
-
 export default defineConfig([
 	globalIgnores([".next/**", "node_modules/**", "data/**", "next-env.d.ts", "scripts/**", "electron/**", "dist/**", "static-shell/out/**", "static-shell/.next/**", "static-shell/next-env.d.ts"]),
+	{
+		// The TypeScript parser is needed so the rules below can read .ts and .tsx files.
+		files: ["**/*.{ts,tsx,mjs}"],
+		languageOptions: { parser: tsParser, parserOptions: { ecmaFeatures: { jsx: true } } },
+	},
 	{
 		// Systems import only their own folder and src/shared (13-console.md section 2).
 		files: ["src/systems/**/*.{ts,tsx}"],
@@ -28,11 +32,8 @@ export default defineConfig([
 		},
 	},
 	{
-		files: ["**/*.{js,mjs,ts,tsx}"],
-		languageOptions: {
-			parser: tsParser,
-			parserOptions: { ecmaVersion: "latest", sourceType: "module" },
-		},
+		// Effect dependency checks for React code, plus the Next rules for the static shell.
+		files: ["**/*.{ts,tsx}"],
 		plugins: { "@next/next": nextPlugin, "react-hooks": reactHooks },
 		// The only Next app is the static shell.
 		settings: { next: { rootDir: "static-shell/" } },

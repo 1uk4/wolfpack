@@ -1,15 +1,15 @@
 {
 	"name": "@wolfpack/console",
-	"version": "0.3.4",
+	"version": "0.9.0",
 	"license": "AGPL-3.0-only",
+	"private": true,
+	"type": "module",
 	"author": {
 		"name": "Luka Flores",
 		"email": "85141937+1uk4@users.noreply.github.com"
 	},
 	"homepage": "https://github.com/1uk4/wolfpack",
 	"description": "Wolfpack Console: the control plane for wolfpack agents.",
-	"type": "module",
-	"private": true,
 	"scripts": {
 		"dev": "next dev static-shell",
 		"build": "next build static-shell",
@@ -39,8 +39,8 @@
 		"d3-force": "^3.0.0",
 		"d3-zoom": "^3.0.0",
 		"dagre-d3-es": "7.0.14",
-		"highlight.js": "11.11.1",
 		"elkjs": "^0.12.2",
+		"highlight.js": "11.11.1",
 		"katex": "0.18.2",
 		"linkedom": "^0.18.13",
 		"lucide-react": "^1.33.0",

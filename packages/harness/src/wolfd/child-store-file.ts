@@ -1,6 +1,7 @@
 /**
- * The child registry on disk (`<den>/wolfd/subagents.json`, so wolfd re-attaches running children after a restart and
- * they still report to their parent): the whole `{children}` file, written atomically (tmp + rename).
+ * The legacy child registry (`<den>/wolfd/subagents.json`, the whole `{children}` file): no longer live state. Only
+ * migrateSubagents reads it, once, to move its records into child-threads.json (child-threads-store.ts); checkRecord is
+ * shared with that store.
  */
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

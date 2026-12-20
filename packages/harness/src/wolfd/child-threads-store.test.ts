@@ -89,7 +89,9 @@ describe("childThreadStore", () => {
     expect(store.load((e) => errors.push(e))).toEqual([minimal]);
     expect(errors).toHaveLength(3);
     writeFileSync(childThreadsFile(den), "{ not json");
-    expect(store.load()).toEqual([]);
+    const quarantined: unknown[] = [];
+    expect(store.load((e) => quarantined.push(e))).toEqual([]);
+    expect(String((quarantined[0] as Error).message)).toContain("child-threads.json.corrupt-");
     expect(existsSync(childThreadsFile(den))).toBe(false);
     expect(readdirSync(join(den, "wolfd")).filter((f) => f.includes("child-threads.json.corrupt"))).toHaveLength(1);
   });

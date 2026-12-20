@@ -6,7 +6,7 @@
  * but never the spawn tools (depth 1), and returns its final answer to the parent as a steer message. Its questions
  * (ask questionnaires) go to the parent the same way; it then waits until the parent (or the operator) replies.
  *
- * State lives in `<den>/wolfd/subagents.json` and the child ledgers (subagent-store.ts); the conversation and its
+ * State lives in `<den>/wolfd/child-threads.json` (the thread registry's child rows) and the child ledgers (subagent-store.ts); the conversation and its
  * history are the store's. After a restart `recover()` re-attaches every child, so a turn that was running goes on and
  * its result still reaches the parent; results not yet taken by a parent are redelivered.
  *

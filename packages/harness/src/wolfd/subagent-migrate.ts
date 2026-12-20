@@ -5,6 +5,10 @@ import { fileChildStore } from "./child-store-file.js";
 import { childThreadStore } from "./child-threads-store.js";
 
 /**
+ * Why "stored rows win" is safe: child ids are random (`<wolf>/sub-<uuid8>`), and the old file is renamed away after a
+ * migration. So an older wolfd run after a rollback starts from an empty subagents.json and only ever adds new ids. The
+ * only id that can exist in both files is the crash window (written, not yet renamed), where the stored row is the newer one.
+ *
  * Merge by child id (rows already stored win), write once atomically, then rename subagents.json to `.migrated`
  * (`.migrated-<ts>` when that exists; never overwritten). A crash between the write and the rename is repaired by a rerun.
  */

@@ -65,13 +65,13 @@ export function readRunning(den: string): string[] | null {
     const threads = (JSON.parse(raw) as { threads?: Array<{ closedReason?: string; archived?: boolean; workspace?: { path?: string } }> }).threads;
     if (!Array.isArray(threads)) return null;
     const paths = threads.filter((t) => t && !t.closedReason && !t.archived && typeof t.workspace?.path === "string").map((t) => t.workspace!.path!);
-    // Sub-agent worktrees: <den>/wolfd/subagents.json, children[].workspace.path. Every recorded child counts (a finished one's folder is gone or merged).
+    // Sub-agent worktrees: <den>/wolfd/child-threads.json, threads[].child.workspace.path. Every recorded child counts (a finished one's folder is gone or merged).
     let subRaw: string | undefined;
-    try { subRaw = fs.readFileSync(path.join(den, "wolfd", "subagents.json"), "utf8"); } catch (e) { if ((e as NodeJS.ErrnoException).code !== "ENOENT") return null; }
+    try { subRaw = fs.readFileSync(path.join(den, "wolfd", "child-threads.json"), "utf8"); } catch (e) { if ((e as NodeJS.ErrnoException).code !== "ENOENT") return null; }
     if (subRaw !== undefined) {
-      const children = (JSON.parse(subRaw) as { children?: Array<{ workspace?: { path?: string } }> }).children;
+      const children = (JSON.parse(subRaw) as { threads?: Array<{ child?: { workspace?: { path?: string } } }> }).threads;
       if (!Array.isArray(children)) return null;
-      for (const c of children) if (typeof c?.workspace?.path === "string") paths.push(c.workspace.path);
+      for (const c of children) if (typeof c?.child?.workspace?.path === "string") paths.push(c.child.workspace.path);
     }
     return paths;
   } catch { return null; }

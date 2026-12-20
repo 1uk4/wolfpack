@@ -13,7 +13,7 @@ const registryFile = (den: string) => join(den, "wolfd", "subagents.json");
 const str = (v: unknown): v is string => typeof v === "string" && v.length > 0;
 
 /** A record from disk made safe to use, or the reason it is not. */
-function checkRecord(raw: unknown): ChildRecord | string {
+export function checkRecord(raw: unknown): ChildRecord | string {
   if (!raw || typeof raw !== "object") return "not an object";
   const r = raw as Record<string, unknown>;
   for (const k of ["id", "conversationId", "parentThreadId", "agent", "name", "startedAt"]) if (!str(r[k])) return `missing ${k}`;

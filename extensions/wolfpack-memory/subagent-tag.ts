@@ -35,8 +35,8 @@ export function subagentTask(env: NodeJS.ProcessEnv = process.env): string | nul
 /** The durable subagent behind a (task-owned) conversation, from wolfd's registry. Null: not a known child or not eligible. */
 export function durableSubagent(wolfDen: string, conversationId: number): SubagentTag | null {
   try {
-    const reg = JSON.parse(readFileSync(join(wolfDen, "wolfd", "subagents.json"), "utf8")) as { children?: Array<Record<string, unknown>> };
-    const rec = reg.children?.find((c) => String(c.conversationId) === String(conversationId));
+    const reg = JSON.parse(readFileSync(join(wolfDen, "wolfd", "child-threads.json"), "utf8")) as { threads?: Array<{ conversationId?: unknown; summary?: Record<string, unknown> }> };
+    const rec = reg.threads?.find((c) => String(c.conversationId) === String(conversationId))?.summary;
     const agent = typeof rec?.agent === "string" ? rec.agent : undefined;
     const taskId = typeof rec?.taskId === "string" ? rec.taskId : undefined;
     return subagentEligible(agent, taskId) ? { agent: agent!, taskId: taskId! } : null;
@@ -48,8 +48,8 @@ export function durableSubagent(wolfDen: string, conversationId: number): Subage
 /** Every child in wolfd's registry that serves a task: its thread name and task id (empty when unreadable). */
 export function knownChildren(wolfDen: string): Array<{ name: string; taskId?: string }> {
   try {
-    const reg = JSON.parse(readFileSync(join(wolfDen, "wolfd", "subagents.json"), "utf8")) as { children?: Array<Record<string, unknown>> };
-    return (reg.children ?? []).flatMap((c) => (typeof c.name === "string" ? [{ name: c.name, ...(typeof c.taskId === "string" ? { taskId: c.taskId } : {}) }] : []));
+    const reg = JSON.parse(readFileSync(join(wolfDen, "wolfd", "child-threads.json"), "utf8")) as { threads?: Array<{ summary?: Record<string, unknown> }> };
+    return (reg.threads ?? []).flatMap((t) => { const c = t.summary ?? {}; return typeof c.name === "string" ? [{ name: c.name, ...(typeof c.taskId === "string" ? { taskId: c.taskId } : {}) }] : []; });
   } catch {
     return [];
   }

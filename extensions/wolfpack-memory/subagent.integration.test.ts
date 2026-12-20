@@ -155,7 +155,7 @@ describe("subagents", () => {
     // the child tried to bind and was refused; it holds no binding, the feature thread keeps its own
     const calls = (await tw.client.getThread(child.id)).messages.flatMap((m) => m.tools ?? []);
     expect(calls.find((t) => t.name === "task_bind")?.result).toContain("don't bind");
-    const childCid = Number(JSON.parse(readFileSync(join(den, "wolfd", "subagents.json"), "utf8")).children[0].conversationId);
+    const childCid = Number(JSON.parse(readFileSync(join(den, "wolfd", "child-threads.json"), "utf8")).threads[0].conversationId);
     expect(readFocusOfConversation(den, childCid)).toBeNull();
     expect(readFocusOfConversation(den, cid)).toMatchObject({ itemId: featureId });
     expect(readFocusOfConversation(den, 1)).toBeNull();
@@ -222,7 +222,7 @@ describe("subagent memory (memory.subagentMemory on)", () => {
     expect(obs.length).toBeGreaterThan(0);
     for (const o of obs) expect(o).toMatchObject({ work: featureId });
     for (const o of obs) expect(o.focus).toBeUndefined(); // a subagent's observations are never filed by focus
-    const childCid = Number(JSON.parse(readFileSync(join(den, "wolfd", "subagents.json"), "utf8")).children[0].conversationId);
+    const childCid = Number(JSON.parse(readFileSync(join(den, "wolfd", "child-threads.json"), "utf8")).threads[0].conversationId);
     expect(readFocusOfConversation(den, childCid)).toBeNull();
   }, 30_000);
 

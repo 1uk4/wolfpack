@@ -110,7 +110,7 @@ const SCHEMA = `
 
 /**
  * A den with a pi-durable session.sqlite: conversation 1 is the wolf, 5 a subagent child. With `registry`,
- * the child is also named in wolfd/subagents.json.
+ * the child is also named in wolfd/child-threads.json.
  */
 function makeDen(root: string, registry = true): string {
   const den = path.join(root, "den");
@@ -124,8 +124,8 @@ function makeDen(root: string, registry = true): string {
   if (registry) {
     fs.mkdirSync(path.join(den, "wolfd"));
     fs.writeFileSync(
-      path.join(den, "wolfd", "subagents.json"),
-      JSON.stringify({ children: [{ id: "howler/sub-x", conversationId: "5", agent: "scout" }] }),
+      path.join(den, "wolfd", "child-threads.json"),
+      JSON.stringify({ threads: [{ id: "howler/sub-x", conversationId: "5", summary: { agent: "scout" }, child: {} }] }),
     );
   }
   return den;

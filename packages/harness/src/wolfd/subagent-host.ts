@@ -5,7 +5,7 @@ import { memory } from "./adapters/memory.js";
 import { FocusClassifier } from "./classifier.js";
 import { workspace } from "./adapters/workspace.js";
 import { ThreadRuntime, type WolfEventDraft } from "./thread.js";
-import { fileChildStore } from "./child-store-file.js";
+import { migrateSubagents } from "./subagent-migrate.js";
 import { SubagentManager } from "./subagents.js";
 import { loadThreads } from "./threads.js";
 import type { WolfServerOptions } from "./options.js";
@@ -32,11 +32,13 @@ export function createSubagentManager(deps: SubagentHostDeps): SubagentManager |
   const opts = deps.opts;
   if (opts.subagents && opts.den) {
     const { bridge, ...sub } = opts.subagents;
+    migrateSubagents(opts.den, (e) => deps.opts.onError?.(e)); // before the manager loads its records
+    const children = deps.registry.childStore!;
     const manager = new SubagentManager(
       {
         name: deps.name,
         den: opts.den,
-        children: fileChildStore(opts.den),
+        children,
         ledger: deps.registry.ledger!,
         focus: deps.focusStore,
         settleMs: deps.settleMs,

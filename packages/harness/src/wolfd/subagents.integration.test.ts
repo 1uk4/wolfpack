@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AnyThreadSummary, WolfEvent } from "@wolfpack/protocol";
 import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "./testing/scripted-model.js";
 import { startTestWolf, type TestWolf } from "./testing/test-wolf.js";
+import { readChildren, writeChildren } from "./testing/child-registry.js";
 
 let tw: TestWolf | undefined;
 const roots: string[] = [];
@@ -593,8 +594,7 @@ describe("spawning from home", () => {
 
 /** The conversation id behind a subagent thread (from the registry file). */
 async function conversationOf(w: TestWolf, child: AnyThreadSummary): Promise<string> {
-  const { readFileSync } = await import("node:fs");
-  const reg = JSON.parse(readFileSync(join(w.wolf.config.den, "wolfd", "subagents.json"), "utf8")) as { children: Array<{ id: string; conversationId: string }> };
+  const reg = { children: readChildren(w.wolf.config.den) };
   return reg.children.find((c) => c.id === child.id)!.conversationId;
 }
 
@@ -711,7 +711,8 @@ type Mgr = {
 const mgr = (w: TestWolf) => (w.wolf.server as unknown as { subagents: Mgr }).subagents;
 const wolfdFile = (w: TestWolf, f: string) => join(w.wolf.config.den, "wolfd", f);
 type Reg = { children: Array<Record<string, unknown> & { id: string; outbox: Array<{ n: number; id: string; text: string }> }> };
-const readReg = (w: TestWolf): Reg => JSON.parse(readFileSync(wolfdFile(w, "subagents.json"), "utf8"));
+const readReg = (w: TestWolf): Reg => ({ children: readChildren(w.wolf.config.den) as never });
+const writeReg = (w: TestWolf, reg: Reg): void => writeChildren(w.wolf.config.den, reg.children as never);
 const newRoot = () => {
   const root = mkdtempSync(join(tmpdir(), "subagents-robust-"));
   roots.push(root);
@@ -732,7 +733,7 @@ async function finishedChild(root: string, text = "spawn: first"): Promise<{ chi
 }
 
 describe("persistence robustness", () => {
-  it("a corrupt subagents.json is moved aside and the wolf boots without children", async () => {
+  it("a corrupt child-threads.json is moved aside and the wolf boots without children", async () => {
     const root = newRoot();
     await finishedChild(root);
     const den = join(root, "den");
@@ -742,22 +743,22 @@ describe("persistence robustness", () => {
     tw = undefined;
     // corrupt it (the first boot above re-saved nothing, so write over the real file)
     const probe = await boot(scriptedAgents(), root);
-    writeFileSync(wolfdFile(probe, "subagents.json"), "{ not json");
+    writeFileSync(wolfdFile(probe, "child-threads.json"), "{ not json");
     await probe.stop();
     tw = await boot(scriptedAgents(), root);
     expect(await kids(tw)).toEqual([]);
-    expect(aside(tw, ".", "subagents.json.corrupt")).toHaveLength(1);
+    expect(aside(tw, ".", "child-threads.json.corrupt")).toHaveLength(1);
   });
 
   it("bad child records are skipped, good ones survive, missing fields default", async () => {
     const root = newRoot();
     const { child } = await finishedChild(root);
     const probe = await boot(scriptedAgents(), root);
-    const reg = readReg(probe);
-    const good = { ...reg.children[0] } as Record<string, unknown>;
-    delete good.outbox;
-    delete good.tokens;
-    writeFileSync(wolfdFile(probe, "subagents.json"), JSON.stringify({ children: [good, { id: "x" }, null, { ...good, id: "y/1", state: "levitating" }] }));
+    const file = wolfdFile(probe, "child-threads.json");
+    const row = JSON.parse(readFileSync(file, "utf8")).threads[0];
+    delete row.child.outbox;
+    delete row.summary.tokens;
+    writeFileSync(file, JSON.stringify({ threads: [row, { id: "x" }, null, { ...row, id: "y/1", summary: { ...row.summary, state: "levitating" } }] }));
     await probe.stop();
     tw = await boot(scriptedAgents(), root);
     const list = await kids(tw);
@@ -791,7 +792,7 @@ describe("delivery", () => {
       { n: 50, id: marker, text: "duplicate of the delivered result" } as never,
       { n: 51, id: "fresh.51", text: 'Sub-agent "tester" completed (0s).\n\nsecond result' },
     ];
-    writeFileSync(wolfdFile(probe, "subagents.json"), JSON.stringify(reg));
+    writeReg(probe, reg);
     await probe.stop();
     tw = await boot(scriptedAgents(), root);
     await parentSaw(tw, "Sub-agent", 2);
@@ -915,7 +916,7 @@ describe("delivery", () => {
     const reg = readReg(probe);
     delete reg.children[0].workspace; // abandoned: worktree and branch removed
     reg.children[0].outbox = [{ n: 9, id: "stale.9", text: 'Sub-agent "tester" merge: Not merged: x. Nothing was changed.' }];
-    writeFileSync(wolfdFile(probe, "subagents.json"), JSON.stringify(reg));
+    writeReg(probe, reg);
     await probe.stop();
     tw = await boot(scriptedAgents(), root);
     await vi.waitFor(() => expect(readReg(tw!).children.find((c) => c.id === child)!.outbox).toEqual([]));
@@ -929,7 +930,7 @@ describe("delivery", () => {
     const reg = readReg(probe);
     reg.children[0].parentThreadId = "testwolf/ghost";
     reg.children[0].outbox = [{ n: 9, id: "x.9", text: "lost" }];
-    writeFileSync(wolfdFile(probe, "subagents.json"), JSON.stringify(reg));
+    writeReg(probe, reg);
     await probe.stop();
     tw = await boot(scriptedAgents(), root);
     await vi.waitFor(() => expect(readReg(tw!).children[0].outbox).toEqual([]));
@@ -945,7 +946,7 @@ describe("resume crash window", () => {
     const reg = readReg(probe);
     const count = (await probe.client.getThread(child)).messages.length;
     reg.children[0].resuming = { at: count }; // persisted, then the process died before the submit
-    writeFileSync(wolfdFile(probe, "subagents.json"), JSON.stringify(reg));
+    writeReg(probe, reg);
     await probe.stop();
     tw = await boot(scriptedAgents(), root);
     await new Promise((r) => setTimeout(r, 300));
@@ -969,7 +970,7 @@ describe("resume crash window", () => {
     const reg = readReg(probe);
     reg.children[0].resuming = { at: messages - 2 };
     reg.children[0].state = "running";
-    writeFileSync(wolfdFile(probe, "subagents.json"), JSON.stringify(reg));
+    writeReg(probe, reg);
     await probe.stop();
     tw = await boot(scriptedAgents(), root);
     await parentSaw(tw, 'Sub-agent "tester" completed', 3);
@@ -1011,10 +1012,10 @@ describe("races", () => {
     const probe = await boot(scriptedAgents(), root);
     const reg = readReg(probe);
     reg.children[0].outbox = [{ n: 9, id: "k.9", text: "keep me" }];
-    writeFileSync(wolfdFile(probe, "subagents.json"), JSON.stringify(reg));
+    writeReg(probe, reg);
     writeFileSync(wolfdFile(probe, "threads.json"), JSON.stringify({ threads: [{ id: "testwolf/feature-work-x-1", conversationId: "999", kind: "feature", workItemId: "work-x-1", title: "f" }] }));
     reg.children[0].parentThreadId = "testwolf/feature-work-x-1";
-    writeFileSync(wolfdFile(probe, "subagents.json"), JSON.stringify(reg));
+    writeReg(probe, reg);
     await probe.stop();
     tw = await boot(scriptedAgents(), root);
     await new Promise((r) => setTimeout(r, 300));
@@ -1089,7 +1090,7 @@ describe("owner task lifecycle", () => {
     expect(await kids(tw)).toEqual([]);
     expect((await tw.client.listThreads("testwolf")).map((t) => t.kind)).toEqual(["home"]);
     expect(released).toHaveLength(1);
-    expect(existsSync(wolfdFile(tw, "subagents.json")) ? readReg(tw).children : []).toEqual([]);
+    expect(readReg(tw).children).toEqual([]);
   });
 });
 

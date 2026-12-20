@@ -13,6 +13,7 @@ import { bashViolation, fenceRoot, fenceViolation, fenceWriteTool, isSubagentCon
 import { frameWriteProblem } from "./frames.js";
 import { rewriteBrief } from "./subagents.js";
 import { startTestWolf, type TestWolf } from "./testing/test-wolf.js";
+import { readChildren } from "./testing/child-registry.js";
 
 let tw: TestWolf | undefined;
 let repo: TempRepo | undefined;
@@ -138,7 +139,7 @@ const settled = (w: TestWolf, n: number) =>
     expect(k).toHaveLength(n);
     expect(k.every((c) => c.state === "done")).toBe(true);
   }, { timeout: 8000 });
-const regOf = (w: TestWolf): { children: Array<Record<string, any>> } => JSON.parse(readFileSync(join(w.wolf.config.den, "wolfd", "subagents.json"), "utf8"));
+const regOf = (w: TestWolf): { children: Array<Record<string, any>> } => ({ children: readChildren(w.wolf.config.den) as never });
 const parentText = async (w: TestWolf) => (await w.client.getThread(w.home)).messages.map((m) => m.text).join("\n");
 const real = (p: string) => realpathSync.native(p);
 

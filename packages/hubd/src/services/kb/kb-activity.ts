@@ -81,7 +81,7 @@ const ISO_RE = /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:?\d{2})?)?$/;
 export function createKbActivity(d: { roots: KbRoots; inboxRoot: string; receiptsRoot: string; curator?: Curator; now?: () => number }, deps: { ledgerStat?: SyncFilePort } = {}): KbActivity {
   const ledgerStat = deps.ledgerStat ?? createSyncFilePort();
   const now = d.now ?? Date.now;
-  let cached: { sig: string; index: ActivityIndex } | undefined;
+  let cached: { sig: string; index: ActivityIndex; m: number } | undefined;
   let domains: { at: number; map: Map<string, string> } | undefined;
   const lane: "hub" | "custom" = resolve(d.inboxRoot) === resolve(d.roots.opsRoot, CONTRIBUTIONS_LANE) ? "hub" : "custom";
 
@@ -91,7 +91,7 @@ export function createKbActivity(d: { roots: KbRoots; inboxRoot: string; receipt
     if (s) sig = `${s.mtimeMs}:${s.size}`;
     if (cached?.sig === sig) return cached.index;
     const built = buildActivityIndex(sig === "none" ? [] : readLedger(d.roots));
-    cached = { sig, index: built };
+    cached = { sig, index: built, m: s?.mtimeMs ?? 0 };
     return built;
   };
 
@@ -112,7 +112,7 @@ export function createKbActivity(d: { roots: KbRoots; inboxRoot: string; receipt
     const p = (async () => {
       const events = sig === "none" ? [] : await readLedgerAsync(d.roots); // appends only parse the new bytes
       const built = await buildActivityIndexAsync(events); // chunked fold, yields every FOLD_CHUNK events
-      cached = { sig, index: built };
+      if (!cached || (st?.mtimeMs ?? 0) >= cached.m) cached = { sig, index: built, m: st?.mtimeMs ?? 0 }; // an older build never replaces a newer cached sig
       return built;
     })();
     indexInflight = { sig, p };
@@ -159,32 +159,28 @@ export function createKbActivity(d: { roots: KbRoots; inboxRoot: string; receipt
   };
 
   const parse = (q: KbActivityQuery, t: number): ActivityQuery => {
-    {
-      let sinceMs: number | undefined;
-      const since = q.since ?? "30d";
-      if (since === "all") sinceMs = undefined;
-      else if (since === "7d" || since === "30d") sinceMs = t - (since === "7d" ? 7 : 30) * DAY;
-      else {
-        const p = ISO_RE.test(since) ? Date.parse(since) : NaN;
-        if (!Number.isFinite(p)) throw new HubError("invalid_request", "since must be 7d, 30d, all or an ISO timestamp");
-        sinceMs = p;
-      }
-      let limit = 50;
-      if (q.limit != null) {
-        if (!/^\d{1,6}$/.test(q.limit) || Number(q.limit) < 1) throw new HubError("invalid_request", "limit must be an integer >= 1 (values above 200 are clamped to 200)");
-        limit = Math.min(200, Number(q.limit));
-      }
-      if (q.before != null && !/^[^|]{1,64}\|[^|]{1,128}$/.test(q.before)) throw new HubError("invalid_request", "before is not a cursor from nextCursor");
-      const domain = q.domain ? q.domain : undefined;
-      if (domain !== undefined && domain !== UNPLACED && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(domain)) throw new HubError("invalid_request", "malformed domain");
-
-      return { sinceMs, ...(q.before != null ? { before: q.before } : {}), limit, ...(domain ? { domain } : {}) };
+    let sinceMs: number | undefined;
+    const since = q.since ?? "30d";
+    if (since === "all") sinceMs = undefined;
+    else if (since === "7d" || since === "30d") sinceMs = t - (since === "7d" ? 7 : 30) * DAY;
+    else {
+      const p = ISO_RE.test(since) ? Date.parse(since) : NaN;
+      if (!Number.isFinite(p)) throw new HubError("invalid_request", "since must be 7d, 30d, all or an ISO timestamp");
+      sinceMs = p;
     }
+    let limit = 50;
+    if (q.limit != null) {
+      if (!/^\d{1,6}$/.test(q.limit) || Number(q.limit) < 1) throw new HubError("invalid_request", "limit must be an integer >= 1 (values above 200 are clamped to 200)");
+      limit = Math.min(200, Number(q.limit));
+    }
+    if (q.before != null && !/^[^|]{1,64}\|[^|]{1,128}$/.test(q.before)) throw new HubError("invalid_request", "before is not a cursor from nextCursor");
+    const domain = q.domain ? q.domain : undefined;
+    if (domain !== undefined && domain !== UNPLACED && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(domain)) throw new HubError("invalid_request", "malformed domain");
+
+    return { sinceMs, ...(q.before != null ? { before: q.before } : {}), limit, ...(domain ? { domain } : {}) };
   };
 
-  const compose = (t: number, emap: Map<string, string>, page: ActivityPage, incomingOf: (known: ReadonlySet<string>) => Incoming): KbActivityResponse => {
-    {
-      const dirDomains = listDomains(d.roots.kbBase); // once per request
+  const compose = (t: number, emap: Map<string, string>, page: ActivityPage, incomingOf: (known: ReadonlySet<string>) => Incoming, dirDomains: readonly string[]): KbActivityResponse => {
       const knownDomains = new Set([...dirDomains, ...emap.values()]);
       const { waitingByDomain, bad, ...lane_ } = incomingOf(knownDomains);
       const incoming = { ...lane_, bad: bad.map((b) => ({ ...b, reason: safeError(b.reason) })) };
@@ -216,7 +212,6 @@ export function createKbActivity(d: { roots: KbRoots; inboxRoot: string; receipt
         changes: page.changes,
         ...(on && st ? { sweep: { running: st.running, ...(st.stuckSince ? { stuckSince: st.stuckSince } : {}), ...(st.running && current ? { current } : {}), ...(st.last ? { last: { ...st.last, ...(st.last.error ? { error: safeError(st.last.error) } : {}) } } : {}) } } : {}),
       } as KbActivityResponse;
-    }
   };
 
   let incCache: { at: number; value: Incoming } | undefined;
@@ -238,13 +233,14 @@ export function createKbActivity(d: { roots: KbRoots; inboxRoot: string; receipt
       const t = now();
       const emap = entryDomains(t);
       const page = pageActivity(index(), parse(q, t), withSections(fsEntryResolver(d.roots.kbBase, emap), d.roots));
-      return compose(t, emap, page, (known) => readIncoming(d.inboxRoot, t, known));
+      return compose(t, emap, page, (known) => readIncoming(d.inboxRoot, t, known), listDomains(d.roots.kbBase));
     },
     async readAsync(q) {
       const t = now();
       const pq = parse(q, t); // validates once
       const [idx, emap] = await Promise.all([indexAsync(), entryDomainsAsync(t)]);
-      const known = new Set([...listDomains(d.roots.kbBase), ...emap.values()]);
+      const dirDomains = listDomains(d.roots.kbBase); // once per request
+      const known = new Set([...dirDomains, ...emap.values()]);
       const asked = new Set<string>();
       // Pass 1 (pure, in memory, bounded by the page limit): which ids does this page show? Everything else below runs once per request.
       pageActivity(idx, pq, { domain: (id) => emap.get(id), title: (id) => { asked.add(id); return cachedTitle(id, emap); }, known: () => known });
@@ -256,8 +252,8 @@ export function createKbActivity(d: { roots: KbRoots; inboxRoot: string; receipt
         if (dom) chains.set(id, (await resolveEntrySectionAsync(d.roots, id, dom, tree))?.chain);
       }));
       const page = pageActivity(idx, pq, { domain: (id) => emap.get(id), title: (id) => cachedTitle(id, emap), known: () => known, sections: (id) => chains.get(id) });
-      const incoming = await incomingAsync(t, new Set([...listDomains(d.roots.kbBase), ...emap.values()]));
-      const out = compose(t, emap, page, () => incoming);
+      const incoming = await incomingAsync(t, known);
+      const out = compose(t, emap, page, () => incoming, dirDomains);
       return { ...out, source: { ...out.source, activityAsync: true } };
     },
   };

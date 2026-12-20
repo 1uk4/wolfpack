@@ -11,6 +11,18 @@ export function replayDomains(first: { source: { activityAsync?: boolean }; doma
 	return [...new Set([...base, ...(first.domains ?? []).map((d) => d.domain)])];
 }
 
+/** A domain read as the query cache reports it (undefined: never started). */
+export interface ReadState { status: string; fetchStatus: string }
+
+/** Sequential gating: read i may run only when read i-1 has settled (has an answer or an error, and nothing in flight). Read 0 always may. */
+export function sequentialEnabled(states: ReadonlyArray<ReadState | undefined>): boolean[] {
+	return states.map((_, i) => {
+		if (i === 0) return true;
+		const prev = states[i - 1];
+		return prev !== undefined && prev.status !== "pending" && prev.fetchStatus === "idle";
+	});
+}
+
 export const WINDOW_MS = 24 * 3_600_000;
 /** Opacity of a batch exactly 24h old: above the canvas SEARCH_DIM (0.2) by a visible margin, so a lit batch never draws dimmer than unlit nodes. */
 export const MIN_OPACITY = 0.35;

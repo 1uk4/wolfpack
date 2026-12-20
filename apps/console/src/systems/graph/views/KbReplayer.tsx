@@ -59,7 +59,7 @@ export function KbReplayer(): ReactNode {
 	}, [batches, T, focus]);
 	useEffect(() => () => { lastSig.current = null; replayBus.set(null); }, []);
 
-	if (q.error) return <ErrorState message="Couldn't load the KB changes" detail={q.error.message} onRetry={() => { void q.refresh(); }} />;
+	if (q.error && !q.data) return <ErrorState message="Couldn't load the KB changes" detail={q.error.message} onRetry={() => { void q.refresh(); }} />;
 	if (!q.data) return <LoadingState label="Loading KB changes…" />;
 	if (batches.length === 0) return <EmptyState title="No changes in the last 24 hours" hint="Filings show here as the wolves write." />;
 
@@ -68,6 +68,11 @@ export function KbReplayer(): ReactNode {
 	const pos = (t: number): number => ((t - (now - WINDOW_MS)) / WINDOW_MS) * 100;
 	return (
 		<div className="flex min-w-0 flex-col gap-3">
+			{q.failed.length > 0 && (
+				<p className="flex items-center gap-2 text-xs text-destructive">Couldn't load {q.failed.join(", ")}.
+					<button type="button" onClick={() => { void q.refresh(); }} className="inline-flex min-h-11 items-center underline">Retry</button>
+				</p>
+			)}
 			<p className="text-xs text-muted-foreground">Last 24h ·{q.allDomains ? "" : " wolfpack only for now ·"} {batches.length} {batches.length === 1 ? "batch" : "batches"} · {total} {total === 1 ? "change" : "changes"}</p>
 			<div className="flex items-center gap-2">
 				<button type="button" aria-label={playing ? "Pause" : "Play"} onClick={() => setPlaying((p) => !p)} className="inline-flex size-11 shrink-0 items-center justify-center rounded-md border border-border hover:bg-foreground/10">

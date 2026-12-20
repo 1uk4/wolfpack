@@ -78,6 +78,8 @@ export interface HistoryChildArgs {
   summary: string;
   body: string;
   date: string;
+  /** The batch id of the caller's operation; a fresh one when absent. */
+  runId?: string;
 }
 
 /** The child's markdown: no anchor, group or source-* properties; `historyOf` links to the parent. */
@@ -123,7 +125,7 @@ export function writeHistoryChild(roots: KbRoots, a: HistoryChildArgs): KbEvent[
   atomicWrite(file, renderHistoryChild({ ...a, created }));
   if (!exists) recordEntryMoves(roots, [{ id: a.id, to: a.section }]); // the child is listed beside its parent, no section: line
   return [
-    ev.entryWritten(a.id, a.id, exists ? "merge" : "create", runId("history")),
+    ev.entryWritten(a.id, a.id, exists ? "merge" : "create", a.runId ?? runId("history")),
     ...(exists ? [] : [ev.entryPlaced({ entryId: a.id, sectionId: a.section, basis: a.placement.basis as "routed", fit: a.placement.fit })]),
   ];
 }

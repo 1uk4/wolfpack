@@ -300,6 +300,7 @@ async function foldAnchorHistory(opts: SplitFatOptions, raw: string, yaml: strin
   const domain = entryId.split("-")[1];
   const title = extractTitle(raw) ?? entryId;
   const existingId = historyChildIdOf(raw);
+  const opRunId = runId("split"); // one History fold = one batch
   const childId = existingId ?? makeEntryId(domain);
   const prevChild = existingId ? readEntryFile(roots, domain, childId) : null;
   const folded = foldHistory(mergeHistoryFrom(prevChild, body), { parentTitle: title, childId, date: todayISO(), force: !!existingId });
@@ -315,14 +316,14 @@ async function foldAnchorHistory(opts: SplitFatOptions, raw: string, yaml: strin
   const placement = { basis: String(fm.placement && typeof fm.placement === "object" ? (fm.placement as Record<string, unknown>).basis ?? "routed" : "routed"), fit: 1 };
   await withKbLock(roots, async () => {
     const events = SectionId.safeParse(parentSection).success
-      ? writeHistoryChild(roots, { id: childId, parentId: entryId, domain, section: parentSection, placement, date: todayISO(), ...child })
+      ? writeHistoryChild(roots, { id: childId, parentId: entryId, domain, section: parentSection, placement, date: todayISO(), runId: opRunId, ...child })
       : [];
     if (events.length === 0) throw new Error(`${entryId} has no usable section: History not folded`);
     const hash = createHash("sha256").update(folded.detail).digest("hex");
     let parentYaml = yaml.replace(/^updated:.*$/m, `updated: ${todayISO()}`).replace(/^contentHash:.*$/m, `contentHash: sha256:${hash}`);
     if (!existingId) parentYaml = parentYaml.replace(/^(id:.*)$/m, `$1\nhistoryChild: ${childId}`);
     writeEntryFile(roots, domain, entryId, `---\n${parentYaml}\n---\n\n${folded.detail.replace(/\s+$/, "")}\n`);
-    appendLedger(roots, [...events, ev.entryWritten(entryId, entryId, "merge", runId("split"))]);
+    appendLedger(roots, [...events, ev.entryWritten(entryId, entryId, "merge", opRunId)]);
     recordEntryMoves(roots, [{ id: childId, to: parentSection }]); // the child sits in the parent's section
   }, { waitMs: 15 * 60_000 });
   notify?.(`[split-fat] ${entryId}: History folded into ${childId}`);
@@ -342,6 +343,7 @@ export async function splitFatEntry(opts: SplitFatOptions): Promise<SplitFatResu
   if (raw.length < (anchored ? Math.max(threshold, ANCHOR_BODY_CAP) : threshold)) {
     return { entryId, parentSize: raw.length, shards: [], retired: false };
   }
+  const opRunId = runId("split"); // one split = one batch
   if (anchored) return foldAnchorHistory(opts, raw, yaml, body);
 
   const title = extractTitle(raw) ?? entryId;
@@ -387,7 +389,7 @@ export async function splitFatEntry(opts: SplitFatOptions): Promise<SplitFatResu
       const content = `---\n${newYaml}\n---\n\n${shard.body.replace(/\s+$/, "")}\n`;
       writeEntryFile(roots, domain, shardId, content);
       appendLedger(roots, [
-        ev.entryWritten(shardId, shardId, "create", runId("split")),
+        ev.entryWritten(shardId, shardId, "create", opRunId),
         ...(SectionId.safeParse(parentSection).success
           ? [ev.entryPlaced({ entryId: shardId, sectionId: parentSection, basis: "routed", fit: 1 })]
           : []),

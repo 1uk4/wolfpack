@@ -9,7 +9,7 @@ import { EMPTY_GROUPS, type GraphGroups } from "./model/groups";
 import type { ThreadFact } from "./model/graduate";
 import { useRuntime } from "../../shared/app/app";
 import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
-import { graphPrefsFor, mutations, queries, readPending, readPresence, type BranchTrees, type GraduationView, type GraphData, type KbEntryView, type PresenceSnapshot, type WorkRecordView } from "./service";
+import { graphPrefsFor, mutations, queries, readPending, readPresence, type BranchTrees, type GraduationView, type GraphData, type KbChangeRow, type KbEntryView, type PresenceSnapshot, type WorkRecordView } from "./service";
 
 export { graphPrefsFor };
 export type { BranchTrees, GraduationView, GraphData, KbEntryView, PresenceSnapshot, WorkRecordView };
@@ -98,4 +98,10 @@ export function useDecisionsReader(): (domain: string) => Promise<readonly Decis
 	const api = useRuntime().client.api;
 	const qc = useQueryClient();
 	return useCallback((domain) => qc.fetchQuery({ ...kbDecisionsQuery(api, domain), staleTime: 15_000 }), [api, qc]);
+}
+
+/** The last 24h of KB changes of these domains (nothing is read for none). */
+export function useKbChanges(domains: readonly string[]): QueryShape<KbChangeRow[]> {
+	const api = useRuntime().client.api;
+	return useServiceQuery(domains.length === 0 ? null : queries.changes(api, domains));
 }

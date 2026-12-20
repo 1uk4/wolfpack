@@ -1,11 +1,11 @@
 "use client";
-import { ArrowLeft, Combine, FilePlus2, FileX, Search } from "lucide-react";
+import { Combine, FilePlus2, FileX, Search } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { loadOf } from "../../../shared/query/hooks";
 import { QueryView } from "../../../shared/query/query-view";
-import { hashRoute, type PanelViewProps } from "../../../shared/manifest";
+import { hashRoute } from "../../../shared/manifest";
 import { useHasPaneHeader, usePaneHeader } from "../../../shared/panes/pane-header";
-import { goTo, openPane, useHashQuery } from "../../../shared/shell/route-seam";
+import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
 import { Button, Chip, Filters, List, PageHeader, Row, StateBlock } from "../../../shared/ui/page";
 import { useKbCommits, useKbDomains, useKbSearch, useReadingLocalCopy } from "../hooks";
 import { changeKind, entryHref, kbRelativeTime, type ChangeKind } from "../model";
@@ -88,39 +88,6 @@ function Commits({ domain }: { domain: string | null }): ReactNode {
 				)}
 			</QueryView>
 		</>
-	);
-}
-
-/** The Knowledge tab of the docked panel: search and recent changes, or the selected entry (`focusNode` is `ent:<id>`) with a back button. No page header. */
-export function KnowledgePanel({ focusNode, onFocusNode }: PanelViewProps): ReactNode {
-	const domain = useHashQuery().get("domain");
-	const field = useRef<HTMLInputElement>(null);
-	const [submitted, setSubmitted] = useState("");
-	const entry = focusNode?.startsWith("ent:") ? decodeURIComponent(focusNode.slice(4)) : null;
-	// An entry link inside the list opens in a pane beside the page; the drawer stays.
-	const open = (e: React.MouseEvent): void => {
-		const a = (e.target as Element).closest?.("a");
-		const m = /^#\/kb\/entry\?id=([^&]+)/.exec(a?.getAttribute("href") ?? "");
-		if (!m || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
-		e.preventDefault();
-		openPane(`/kb/entry?id=${m[1]}`);
-	};
-	if (entry) {
-		return (
-			<div className="flex flex-col gap-2">
-				<Button type="button" onClick={() => onFocusNode?.("")}><ArrowLeft aria-hidden="true" className="size-4" />Back to the list</Button>
-				<EntryView id={entry} embedded onOpen={(d) => onFocusNode?.(`ent:${d.id}`)} />
-			</div>
-		);
-	}
-	return (
-		<div className="-mx-4 flex flex-col pb-6" onClick={open} role="presentation">
-			<form className="flex items-center gap-2 px-4 pt-3" role="search" onSubmit={(e) => { e.preventDefault(); setSubmitted(field.current?.value.trim() ?? ""); }}>
-				<input ref={field} aria-label="Search the knowledge base" placeholder="Search" className={`${FIELD} flex-1`} />
-				<Button type="submit"><Search aria-hidden="true" className="size-4" />Search</Button>
-			</form>
-			{submitted ? <Hits query={submitted} domain={domain} /> : <Commits domain={domain} />}
-		</div>
 	);
 }
 

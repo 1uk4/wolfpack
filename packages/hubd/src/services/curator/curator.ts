@@ -19,6 +19,7 @@
  *             NOT under the sweep lease and write the KB directly, bypassing commitKb: do not run them against a live hub KB.
  *   flag      off unless `enabled`. No decision logic lives here: sweep.ts decides, this file only writes and reports.
  */
+import { randomUUID } from "node:crypto";
 import { stallTracker } from "../activity/stall-tracker.js";
 import { HubError } from "../../server/errors.js";
 import { createSyncFilePort, type SyncFilePort } from "../../ports/sync-files.js";
@@ -208,7 +209,7 @@ const err1 = (e: unknown) => (e instanceof Error ? e.message : String(e)).split(
  * an intent replayed at the next tick's start (kb/librarian/intent.ts) cannot rely on it; the intent compares the ledger's entry_written
  * count with the count it recorded (`written`) to tell whether commitKb already logged one for its commit.
  */
-export function createHubSweepWriter(d: Pick<CuratorDeps, "commit" | "exclusive"> & { closing?: () => boolean }, hooks: { afterEntryRead?: (id: string) => void } = {}, files: SyncFilePort = createSyncFilePort()): SweepWriter & { pending: Map<string, number> } {
+export function createHubSweepWriter(d: Pick<CuratorDeps, "commit" | "exclusive"> & { closing?: () => boolean; runId?: () => string | undefined }, hooks: { afterEntryRead?: (id: string) => void } = {}, files: SyncFilePort = createSyncFilePort()): SweepWriter & { pending: Map<string, number> } {
   const pending = new Map<string, number>();
   /** Run `fn` in the writer queue; the hub answers undefined only when it is shutting down (then the item fails and stays queued). */
   const excl = async <T>(fn: () => T): Promise<T> => {
@@ -230,7 +231,7 @@ export function createHubSweepWriter(d: Pick<CuratorDeps, "commit" | "exclusive"
     const changes = files.map((f) => change(roots, f.domain, f.path, f.content)).filter((c): c is KbChange => c !== null);
     afterRead?.();
     if (changes.length === 0) return false;
-    await d.commit(SYSTEM_ACTOR, { changes });
+    await d.commit(SYSTEM_ACTOR, { changes, ...(d.runId?.() ? { runId: d.runId() } : {}) });
     return true;
   };
   /** Render with a sink, then commit what was rendered. */
@@ -338,6 +339,7 @@ export function createHubSweepWriter(d: Pick<CuratorDeps, "commit" | "exclusive"
 }
 
 export function createCurator(deps: CuratorDeps): Curator {
+  let tickRunId: string | undefined; // the running sweep's id: stamped on its commits and its sweep events
   const o = deps.options ?? {};
   const enabled = o.enabled !== false;
   const pollMs = o.pollMs ?? DEFAULT_CURATOR_POLL_MS;
@@ -394,6 +396,8 @@ export function createCurator(deps: CuratorDeps): Curator {
 
   const runTick = async (settings: KbSettingsValues | undefined): Promise<CuratorRun> => {
     const t0 = Date.now();
+    const runId = `sweep-${randomUUID().slice(0, 12)}`;
+    tickRunId = runId;
     const tally = { processed: 0, created: 0, merged: 0, rejected: 0, parked: 0, remaining: 0 };
     let started = false;
     let finished = false;
@@ -416,7 +420,7 @@ export function createCurator(deps: CuratorDeps): Curator {
       finished = true;
       stopProgress?.();
       stopProgress = undefined;
-      emit({ type: "sweep_finished", ...tally, durationMs: Date.now() - t0, ...(error ? { error } : {}) });
+      emit({ type: "sweep_finished", runId, ...tally, durationMs: Date.now() - t0, ...(error ? { error } : {}) });
     };
     const onEvent = (e: SweepEvent) => {
       if (finished) return;
@@ -424,7 +428,7 @@ export function createCurator(deps: CuratorDeps): Curator {
         if (started) return;
         started = true;
         pending = e.pending;
-        emit({ type: "sweep_started", pending: e.pending });
+        emit({ type: "sweep_started", runId, pending: e.pending });
         // sweep_progress: the sweep rewrites sweep-current.json when an item starts and when its route is known; observe it from here.
         stopProgress = watchSweepProgress(deps.roots.denLocal, (c) => {
           if (!finished && !closing) emit({ type: "sweep_progress", from: c.from, denTopicId: c.denTopicId, startedAt: c.startedAt, ...(c.route ? { route: c.route } : {}) });
@@ -438,7 +442,7 @@ export function createCurator(deps: CuratorDeps): Curator {
         else tally.parked++;
         const where = e.entryId && (e.outcome === "create" || e.outcome === "merge") ? resolveEntrySection(deps.roots, e.entryId) : undefined;
         emit({
-          type: "sweep_item", from: e.from, denTopicId: e.denTopicId, outcome: e.outcome,
+          type: "sweep_item", runId, from: e.from, denTopicId: e.denTopicId, outcome: e.outcome,
           ...(e.entryId ? { entryId: e.entryId } : {}), ...(e.decision ? { decision: e.decision } : {}),
           ...(where ? { domain: where.domain, ...(where.section ? { section: where.section } : {}), ...(where.sectionPath?.length ? { sectionPath: where.sectionPath } : {}), ...(where.sectionTitle ? { sectionTitle: where.sectionTitle } : {}) } : {}),
         });
@@ -453,7 +457,7 @@ export function createCurator(deps: CuratorDeps): Curator {
         void Promise.resolve().then(() => o.onSplitDue?.(domain, list)).catch((e) => console.warn(`[curator] onSplitDue ${domain} failed: ${err1(e)}`));
       }
     };
-    const base = createHubSweepWriter({ ...deps, closing: () => closing }, { afterEntryRead: o.afterEntryRead }, deps.files);
+    const base = createHubSweepWriter({ ...deps, closing: () => closing, runId: () => tickRunId }, { afterEntryRead: o.afterEntryRead }, deps.files);
     const writer = o.wrapWriter ? o.wrapWriter(base) : base;
     try {
       const tick = await stallTracker.wrap("curator:tick", () => runSweepTick({

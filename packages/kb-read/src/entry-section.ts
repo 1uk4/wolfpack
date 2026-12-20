@@ -13,6 +13,8 @@ export interface EntrySection {
   /** Section ids from the top of the tree down to `section`. */
   sectionPath?: string[];
   sectionTitle?: string;
+  /** The same chain with titles (top first). */
+  chain?: Array<{ id: string; title: string }>;
 }
 
 const SAFE_ID = /^[A-Za-z0-9_.-]{1,128}$/;
@@ -31,16 +33,18 @@ export function resolveEntrySection(roots: KbRoots, entryId: string): EntrySecti
       if (!section) return { domain };
       let sectionTitle: string | undefined;
       let sectionPath: string[] | undefined;
+      let titled: Array<{ id: string; title: string }> | undefined;
       try {
         const all = readSections(roots);
         const byId = new Map(all.map((s) => [String(s.id), s]));
         const t = byId.get(section)?.title;
         if (typeof t === "string" && t) sectionTitle = t;
         const chain: string[] = [];
-        for (let cur = byId.get(section); cur && chain.length < 12 && !chain.includes(String(cur.id)); cur = cur.parent ? byId.get(String(cur.parent)) : undefined) chain.unshift(String(cur.id));
-        if (chain.length) sectionPath = chain;
+        const tchain: Array<{ id: string; title: string }> = [];
+        for (let cur = byId.get(section); cur && chain.length < 12 && !chain.includes(String(cur.id)); cur = cur.parent ? byId.get(String(cur.parent)) : undefined) { chain.unshift(String(cur.id)); tchain.unshift({ id: String(cur.id), title: typeof cur.title === "string" && cur.title ? cur.title : String(cur.id) }); }
+        if (chain.length) { sectionPath = chain; titled = tchain; }
       } catch { /* the name and chain are optional */ }
-      return { domain, section, ...(sectionPath ? { sectionPath } : {}), ...(sectionTitle ? { sectionTitle } : {}) };
+      return { domain, section, ...(sectionPath ? { sectionPath } : {}), ...(sectionTitle ? { sectionTitle } : {}), ...(titled ? { chain: titled } : {}) };
     }
   } catch { /* best effort */ }
   return undefined;

@@ -49,6 +49,9 @@ interface ActivityChange {
   action: "create" | "merge" | "supersede" | "retire";
   from?: string;
   denTopicId?: string;
+  domain?: string;
+  path?: Array<{ id: string; title: string }>;
+  runId?: string;
 }
 export interface EntryInfo {
   domain?: string;
@@ -122,6 +125,8 @@ const newer = (a: { at: string; id?: string }, b: { at: string; id?: string }): 
 export interface EntryResolver {
   domain(id: string): string | undefined;
   title(id: string): string | undefined;
+  /** Sections the entry was filed under, top first (titles included); the domain is prepended by the page. */
+  sections?(id: string): Array<{ id: string; title: string }> | undefined;
   /** Real domains (a contribution's hint only counts when it is one of these). */
   known?(): ReadonlySet<string>;
 }
@@ -300,7 +305,7 @@ export function buildActivityIndex(events: KbEvent[]): ActivityIndex {
     if (e.t !== "entry_written" && e.t !== "entry_retired") return;
     if (dropped.has(idx)) return;
     const dec = e.t === "entry_written" ? attribute(e.entryId, idx, e.action) : undefined;
-    changes.push({ id: e.id, at: e.at, entryId: e.entryId, action: e.t === "entry_retired" ? "retire" : e.action, ...(dec ? { from: dec.from, denTopicId: dec.denTopicId } : {}) });
+    changes.push({ id: e.id, at: e.at, entryId: e.entryId, action: e.t === "entry_retired" ? "retire" : e.action, ...(dec ? { from: dec.from, denTopicId: dec.denTopicId } : {}), ...(e.runId ? { runId: e.runId } : {}) });
   });
   changes.sort(newer);
   return { hasDecisions, decisions, changes, sectionDomain, placedSection, hints };
@@ -381,7 +386,8 @@ export function pageActivity(index: ActivityIndex, q: ActivityQuery = {}, entrie
     const list = byDomain.get(dom) ?? [];
     if (list.length >= perDomain) continue;
     const title = entries.title(c.entryId);
-    list.push({ ...c, ...(title ? { title } : {}) });
+    const secs = entries.sections?.(c.entryId);
+    list.push({ ...c, ...(title ? { title } : {}), ...(dom !== UNPLACED ? { domain: dom, path: [{ id: dom, title: dom }, ...(secs ?? [])] } : {}) });
     byDomain.set(dom, list);
   }
   const domains = [...byDomain.keys()]

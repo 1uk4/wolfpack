@@ -75,6 +75,13 @@ describe("foldKbActivity decisions", () => {
 });
 
 describe("foldKbActivity changes", () => {
+  it("a change carries its runId, domain and the filing path (domain, then sections)", () => {
+    const evs = [{ ...written(1, "kb-1"), runId: "sweep-abc" } as KbEvent];
+    const sections = (eid: string) => (eid === "kb-1" ? [{ id: "s1", title: "Sec" }, { id: "s2", title: "Sub" }] : undefined);
+    const item = foldKbActivity(evs, { entryInfo: { domain: () => "alpha", title: () => undefined, sections } }).changes.domains[0].items[0];
+    expect(item).toMatchObject({ runId: "sweep-abc", domain: "alpha", path: [{ id: "alpha", title: "alpha" }, { id: "s1", title: "Sec" }, { id: "s2", title: "Sub" }] });
+  });
+
   let base: string;
   beforeEach(() => {
     base = mkdtempSync(join(tmpdir(), "kb-activity-"));

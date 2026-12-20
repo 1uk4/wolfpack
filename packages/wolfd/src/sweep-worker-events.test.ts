@@ -60,6 +60,18 @@ describe("SweepManager events", () => {
     expect(saved.error).toBeUndefined();
   });
 
+  it("gives sweep_started, sweep_item and sweep_finished one shared runId", async () => {
+    next = async (o) => {
+      o.onEvent?.({ type: "started", pending: 1 });
+      o.onEvent?.({ type: "item", from: "w1", denTopicId: "alpha", outcome: "create", entryId: "kb-wp-AAAAAAA" });
+      return { outcome: "ran", sweep: { ...emptyResult(), processed: 1, created: 1 } };
+    };
+    await tick();
+    const ids = events.map((e) => (e as { runId?: string }).runId);
+    expect(ids[0]).toMatch(/^sweep-/);
+    expect(ids).toEqual([ids[0], ids[0], ids[0]]);
+  });
+
   it("an idle tick emits nothing, writes nothing, and keeps the last run in the status", async () => {
     next = async (o) => {
       o.onEvent?.({ type: "started", pending: 1 });

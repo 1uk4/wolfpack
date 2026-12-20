@@ -27,6 +27,7 @@
  * INVARIANT: every writer of the hub's KB ledger MUST hold `run/kb-writer.lock`. Rollback truncates the ledger only when it still
  * ends with exactly the bytes this batch appended at the recorded offset; a later append is left alone (warning logged).
  */
+import { randomUUID } from "node:crypto";
 import { randomBytes } from "node:crypto";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { parseFrontmatter } from "@wolfpack/engine";
@@ -482,6 +483,7 @@ export function applyKbCommit(roots: KbRoots, dataDir: string, req: KbCommitRequ
   assertKbLayout(roots, dataDir);
   if (files.exists(kbJournalFile(dataDir))) throw new HubError("engine_error", "an interrupted KB commit is awaiting recovery; restart the hub");
   const stage = (s: string) => faults.at?.(s);
+  const runId = req.runId ?? `run-${randomUUID().slice(0, 12)}`;
   let planned: Planned[];
   let journal: Journal;
   let events: ReturnType<typeof ev.entryWritten>[];
@@ -491,8 +493,8 @@ export function applyKbCommit(roots: KbRoots, dataDir: string, req: KbCommitRequ
     planned = plan(roots, dataDir, req, files);
     events = planned.flatMap((p) => {
       if (!p.entryId) return [];
-      if (p.change.op === "delete") return [ev.entryRetired(p.entryId, "kb commit")];
-      return [ev.entryWritten(p.entryId, p.entryId, p.change.op === "create" ? "create" : "merge")];
+      if (p.change.op === "delete") return [ev.entryRetired(p.entryId, "kb commit", undefined, runId)];
+      return [ev.entryWritten(p.entryId, p.entryId, p.change.op === "create" ? "create" : "merge", runId)];
     });
     // Ledger order inside a batch: the events derived from the batch's own entry changes first (change order), then the lines of
     // its append ops (change order), all in one contiguous run that the journal's offset/bytes cover.

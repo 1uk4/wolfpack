@@ -14,10 +14,11 @@
  * The lane is read fresh every time (bounded directory listings, see readIncoming). A missing ledger is the empty index.
  */
 import { resolve } from "node:path";
-import { oneLine, buildActivityIndex, fsEntryResolver, listDomains, pageActivity, readIncoming, readSweepCurrent, readLedger, scanEntryDomains, UNPLACED, type ActivityIndex } from "@wolfpack/kb-curate/librarian";
+import { oneLine, buildActivityIndex, fsEntryResolver, listDomains, pageActivity, readIncoming, readSweepCurrent, readLedger, scanEntryDomains, UNPLACED, type ActivityIndex, type EntryResolver } from "@wolfpack/kb-curate/librarian";
 import { ledgerFile, type KbRoots } from "@wolfpack/kb-store/shared";
 import type { KbActivityResponse } from "@wolfpack/protocol";
 import type { Curator } from "../curator/curator.js";
+import { resolveEntrySection } from "@wolfpack/kb-read/entry-section";
 import { HubError } from "../../server/errors.js";
 import { createSyncFilePort, type SyncFilePort } from "../../ports/sync-files.js";
 import { CONTRIBUTIONS_LANE } from "../../ports/layout.js";
@@ -31,6 +32,8 @@ export function safeError(e: string): string {
   });
   return oneLine(paths, 240);
 }
+
+const withSections = (r: EntryResolver, roots: KbRoots): EntryResolver => ({ ...r, sections: (id) => resolveEntrySection(roots, id)?.chain });
 
 const ENTRY_SCAN_TTL_MS = 5_000;
 
@@ -92,7 +95,7 @@ export function createKbActivity(d: { roots: KbRoots; inboxRoot: string; receipt
       if (domain !== undefined && domain !== UNPLACED && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(domain)) throw new HubError("invalid_request", "malformed domain");
 
       const idx = index();
-      const page = pageActivity(idx, { sinceMs, ...(q.before != null ? { before: q.before } : {}), limit, ...(domain ? { domain } : {}) }, fsEntryResolver(d.roots.kbBase, entryDomains(t)));
+      const page = pageActivity(idx, { sinceMs, ...(q.before != null ? { before: q.before } : {}), limit, ...(domain ? { domain } : {}) }, withSections(fsEntryResolver(d.roots.kbBase, entryDomains(t)), d.roots));
       const emap = entryDomains(t);
       const knownDomains = new Set([...listDomains(d.roots.kbBase), ...emap.values()]);
       const { waitingByDomain, bad, ...lane_ } = readIncoming(d.inboxRoot, t, knownDomains);

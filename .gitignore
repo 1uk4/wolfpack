@@ -64,3 +64,4 @@ dist-release/
 /apps/console/static-shell/out/
 /apps/console/static-shell/.next/
 /apps/console/static-shell/next-env.d.ts
+packages/cli/.rebuild.lock

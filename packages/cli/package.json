@@ -22,7 +22,7 @@
     ]
   },
   "scripts": {
-    "build": "tsc --build && node -e \"import('node:fs').then(f=>{f.chmodSync('dist/bin/wolfpack.js',0o755);})\" && node dist/core/write-build-stamp.js",
+    "build": "tsc --build && node -e \"import('node:fs').then(f=>{f.chmodSync('dist/bin/wolfpack.js',0o755);})\" && node scripts/write-build-stamp.mjs",
     "cli:docs": "tsc --build && node dist/cli/docs.js",
     "typecheck": "tsc --noEmit",
     "lint": "echo \"no lint configured for @wolfpack/cli\"",

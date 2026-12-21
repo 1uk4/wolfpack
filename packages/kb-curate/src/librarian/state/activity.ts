@@ -212,7 +212,7 @@ export function buildActivityIndex(events: KbEvent[]): ActivityIndex {
 }
 
 /** Events folded between event-loop yields in `buildActivityIndexAsync` (the 50k fold is ~25ms, so a yield every 10k keeps each stretch to a few ms). */
-export const FOLD_CHUNK = 10_000;
+const FOLD_CHUNK = 10_000;
 
 /** Same index, folding in chunks of FOLD_CHUNK events with a setImmediate yield between them (the hub path). */
 export async function buildActivityIndexAsync(events: KbEvent[]): Promise<ActivityIndex> {

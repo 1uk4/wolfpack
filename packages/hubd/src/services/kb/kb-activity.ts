@@ -13,7 +13,7 @@
  *    Titles are read per request, only for the (at most 10 per domain) change items returned, so a title edit shows immediately.
  * The lane is read fresh every time (bounded directory listings, see readIncoming). A missing ledger is the empty index.
  */
-import { readFile, readdir, stat } from "node:fs/promises";
+import { createTextFilePort, type TextFilePort } from "../../ports/text-file.js";
 import { join, resolve } from "node:path";
 import { oneLine, buildActivityIndex, buildActivityIndexAsync, type ActivityPage, type ActivityQuery, type Incoming, entryTitleFromMarkdown, fsEntryResolver, listDomains, pageActivity, readIncoming, readSweepCurrent, readLedger, readLedgerAsync, scanEntryDomains, UNPLACED, type ActivityIndex, type EntryResolver } from "@wolfpack/kb-curate/librarian";
 import { ledgerFile, type KbRoots } from "@wolfpack/kb-store/shared";
@@ -78,8 +78,9 @@ export interface KbActivity {
 const DAY = 86_400_000;
 const ISO_RE = /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:?\d{2})?)?$/;
 
-export function createKbActivity(d: { roots: KbRoots; inboxRoot: string; receiptsRoot: string; curator?: Curator; now?: () => number }, deps: { ledgerStat?: SyncFilePort } = {}): KbActivity {
+export function createKbActivity(d: { roots: KbRoots; inboxRoot: string; receiptsRoot: string; curator?: Curator; now?: () => number }, deps: { ledgerStat?: SyncFilePort; files?: TextFilePort } = {}): KbActivity {
   const ledgerStat = deps.ledgerStat ?? createSyncFilePort();
+  const files = deps.files ?? createTextFilePort();
   const now = d.now ?? Date.now;
   let cached: { sig: string; index: ActivityIndex; m: number } | undefined;
   let domains: { at: number; map: Map<string, string> } | undefined;
@@ -105,7 +106,7 @@ export function createKbActivity(d: { roots: KbRoots; inboxRoot: string; receipt
   let domainsInflight: Promise<Map<string, string>> | undefined;
 
   const indexAsync = async (): Promise<ActivityIndex> => {
-    const st = await stat(ledgerFile(d.roots)).catch(() => undefined);
+    const st = await files.stat(ledgerFile(d.roots)).catch(() => undefined);
     const sig = st ? `${st.mtimeMs}:${st.size}` : "none";
     if (cached?.sig === sig) return cached.index;
     if (indexInflight?.sig === sig) return indexInflight.p; // duplicate or re-issued request: share the build
@@ -125,7 +126,7 @@ export function createKbActivity(d: { roots: KbRoots; inboxRoot: string; receipt
     domainsInflight ??= (async () => {
       const map = new Map<string, string>();
       for (const dom of listDomains(d.roots.kbBase)) {
-        const names = await readdir(join(d.roots.kbBase, "domains", dom, "entries")).catch(() => [] as string[]);
+        const names = await files.list(join(d.roots.kbBase, "domains", dom, "entries"));
         for (const f of names) if (f.endsWith(".md")) map.set(f.slice(0, -3), dom);
         await new Promise<void>((r) => setImmediate(r));
       }
@@ -142,11 +143,11 @@ export function createKbActivity(d: { roots: KbRoots; inboxRoot: string; receipt
       if (!dom) return;
       const file = join(d.roots.kbBase, "domains", dom, "entries", `${id}.md`);
       try {
-        const m = (await stat(file)).mtimeMs;
+        const m = (await files.stat(file)).mtimeMs;
         const hit = titleCache.get(file);
         if (hit?.mtimeMs === m) { titleCache.delete(file); titleCache.set(file, hit); return; }
         titleCache.delete(file); // re-insert last: Map order is the LRU order
-        titleCache.set(file, { mtimeMs: m, title: entryTitleFromMarkdown(await readFile(file, "utf8")) });
+        titleCache.set(file, { mtimeMs: m, title: entryTitleFromMarkdown((await files.read(file)) ?? (() => { throw new Error("gone"); })()) });
         while (titleCache.size > TITLE_CACHE_MAX) titleCache.delete(titleCache.keys().next().value!);
       } catch {
         titleCache.delete(file);

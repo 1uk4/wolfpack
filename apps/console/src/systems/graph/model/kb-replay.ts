@@ -1,4 +1,4 @@
-// KB replayer (pure): the last 24h of KB changes grouped into batches, opacity by age, and a batch's paths as graph node ids.
+// KB replayer (pure): the last 24h of KB changes grouped into batches, and a batch's paths as graph node ids (for the hover / select highlight).
 import type { KbActivityChange } from "@wolfpack/protocol";
 
 /** The domain read first: its answer says whether the hub is non-blocking (`source.activityAsync`) and lists every domain. */
@@ -24,9 +24,6 @@ export function sequentialEnabled(states: ReadonlyArray<ReadState | undefined>):
 }
 
 export const WINDOW_MS = 24 * 3_600_000;
-/** Opacity of a batch exactly 24h old: above the canvas SEARCH_DIM (0.2) by a visible margin, so a lit batch never draws dimmer than unlit nodes. */
-export const MIN_OPACITY = 0.35;
-
 export type Change = Pick<KbActivityChange, "at" | "entryId" | "action" | "title" | "domain" | "path" | "runId" | "from" | "denTopicId">;
 
 export interface Batch {
@@ -134,12 +131,6 @@ export function enrichChanges<C extends Change>(changes: readonly C[], nodes: re
 	});
 }
 
-/** 1 at age 0, falling linearly to MIN_OPACITY at 24h, in steps of 0.05 (so the canvas only rebuilds geometry on a visible change). */
-export function opacityByAge(ageMs: number): number {
-	const a = Math.min(Math.max(ageMs, 0), WINDOW_MS) / WINDOW_MS;
-	return Math.max(MIN_OPACITY, Math.round((1 - a * (1 - MIN_OPACITY)) * 20) / 20);
-}
-
 /** Graph node ids a change lights: its domain, each section on its path and the entry. Path ids: first is the domain, the rest section ids. */
 export function nodeIdsOf(c: Pick<Change, "entryId" | "domain" | "path">): string[] {
 	const ids: string[] = [];
@@ -152,17 +143,6 @@ export function nodeIdsOf(c: Pick<Change, "entryId" | "domain" | "path">): strin
 }
 
 export interface HighlightSetOut { ids: Set<string>; opacity: number }
-
-/** One set per batch at or before `playhead` (ms): opacity by the batch's age at the playhead; batches older than 24h before it are dropped. */
-export function setsAt(batches: readonly Batch[], playhead: number): HighlightSetOut[] {
-	const out: HighlightSetOut[] = [];
-	for (const b of batches) {
-		const age = playhead - b.at;
-		if (age < 0 || age > WINDOW_MS) continue;
-		out.push({ ids: new Set(b.changes.flatMap(nodeIdsOf)), opacity: opacityByAge(age) });
-	}
-	return out;
-}
 
 /** A single batch at full opacity (hover / selection). */
 export function setOfBatch(b: Batch): HighlightSetOut[] {

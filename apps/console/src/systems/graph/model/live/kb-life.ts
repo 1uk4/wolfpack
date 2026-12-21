@@ -217,7 +217,7 @@ export function stepKbLife(s: KbLife, now: number): KbLife {
 			else if (!n.pending && now - n.at > KB_WAIT_MAX_MS) n = { ...n, stage: "fade", at: now, endAt: now + dur(s, KB_FADE_MS) };
 		}
 		if ((n.stage === "place" || n.stage === "fade") && now >= n.endAt) {
-			if (n.stage === "place" && n.result) pulses.push({ id: n.id, kind: kbVisualOf(n.result.outcome) === "ghost" ? "retire" : n.result.outcome === "create" ? "create" : "merge", outcome: n.result.outcome, ...(n.result.title ? { title: n.result.title } : {}), ...(n.result.sectionTitle ? { sectionTitle: n.result.sectionTitle } : {}), ...(n.result.entryId ? { entryId: n.result.entryId } : {}), ...(n.result.domain ?? n.domain ? { domain: (n.result.domain ?? n.domain)! } : {}), ...(n.result.section ? { section: n.result.section } : {}), ...(n.result.sectionPath?.length ? { sectionPath: n.result.sectionPath } : {}), at: n.endAt });
+			if (n.stage === "place" && n.result) pulses.push({ id: n.id, kind: kbPulseKind(n.result.outcome), outcome: n.result.outcome, ...(n.result.title ? { title: n.result.title } : {}), ...(n.result.sectionTitle ? { sectionTitle: n.result.sectionTitle } : {}), ...(n.result.entryId ? { entryId: n.result.entryId } : {}), ...(n.result.domain ?? n.domain ? { domain: (n.result.domain ?? n.domain)! } : {}), ...(n.result.section ? { section: n.result.section } : {}), ...(n.result.sectionPath?.length ? { sectionPath: n.result.sectionPath } : {}), at: n.endAt });
 			changed = true;
 			continue; // flight over
 		}
@@ -278,6 +278,11 @@ export function kbVisualOf(outcome: string): KbVisual {
 	if (outcome === "merge" || outcome === "update" || outcome === "supersede") return "ring";
 	if (outcome === "retire" || outcome === "retired") return "ghost";
 	return "none";
+}
+
+/** The nerve kind of a filed outcome (live flights and the replayer share it): a retire is a ghost, a create grows, everything else rings. */
+export function kbPulseKind(outcome: string): KbPulse["kind"] {
+	return kbVisualOf(outcome) === "ghost" ? "retire" : outcome === "create" ? "create" : "merge";
 }
 
 const OUTCOME_WORD: Record<string, string> = { create: "created", merge: "merged", update: "updated", supersede: "superseded", retire: "retired", retired: "retired", reject: "rejected", parked: "parked" };

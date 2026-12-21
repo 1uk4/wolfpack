@@ -66,9 +66,16 @@ export function KbReplayer(): ReactNode {
 function BatchRow({ b, expanded, play, onToggle, onPlay }: { b: Batch; expanded: boolean; play: { n: number; running: boolean } | null; onToggle: () => void; onPlay: () => void }): ReactNode {
 	const Chev = expanded ? ChevronDown : ChevronRight;
 	const total = b.changes.length;
+	// b.changes is newest first. Playing: only fired entries, newest first (the latest on top). Idle: all, oldest first.
+	const playing = play !== null;
+	const all = b.changes.map((c, i) => ({ c, ord: total - 1 - i }));
+	const rows = playing ? all.filter((r) => r.ord < play.n) : all.slice().reverse();
 	return (
 		<li className="rounded-md border border-border">
 			<div className="flex items-stretch">
+				<button type="button" aria-label={play?.running ? "Pause" : `Play batch at ${hhmm(b.at)}`} onClick={onPlay} className="inline-flex size-11 shrink-0 items-center justify-center hover:bg-foreground/10">
+					{play?.running ? <Pause className="size-4" aria-hidden /> : <Play className="size-4" aria-hidden />}
+				</button>
 				<button type="button" onClick={onToggle} aria-expanded={expanded} className="min-h-11 min-w-0 flex-1 px-2 py-1 text-left text-sm outline-none focus-visible:border-ring">
 					<span className="font-medium">{hhmm(b.at)}</span> <span className="text-muted-foreground">{b.kind}</span>
 					<span className="block truncate text-xs text-muted-foreground">{countText(b.counts)}{b.domains.length ? ` · ${b.domains.join(", ")}` : ""}</span>
@@ -79,21 +86,16 @@ function BatchRow({ b, expanded, play, onToggle, onPlay }: { b: Batch; expanded:
 						<span className="relative">{play.n} / {total}</span>
 					</span>
 				) : null}
-				<button type="button" aria-label={play?.running ? "Pause" : `Play batch at ${hhmm(b.at)}`} onClick={onPlay} className="inline-flex size-11 shrink-0 items-center justify-center hover:bg-foreground/10">
-					{play?.running ? <Pause className="size-4" aria-hidden /> : <Play className="size-4" aria-hidden />}
-				</button>
 				<button type="button" aria-label={expanded ? "Hide entries" : "Show entries"} aria-expanded={expanded} onClick={onToggle} className="inline-flex size-11 shrink-0 items-center justify-center hover:bg-foreground/10"><Chev className="size-4" aria-hidden /></button>
 			</div>
 			{expanded ? (
 				<ul className="border-t border-border">
-					{b.changes.map((c, i) => {
-						const ord = total - 1 - i; // oldest first
-						const pending = play !== null && ord >= play.n;
+					{rows.map(({ c, ord }) => {
 						const current = play !== null && ord === play.n - 1;
 						return (
-							<li key={`${c.entryId}@${c.at}`} className={`${pending ? "opacity-50" : ""} ${current ? "border-l-2 border-primary bg-primary/10" : "border-l-2 border-transparent"}`}>
+							<li key={`${c.entryId}@${c.at}`} className={`${playing ? "motion-safe:animate-[kbfire_180ms_ease-out]" : ""} ${current ? "border-l-2 border-primary bg-primary/10" : "border-l-2 border-transparent"}`}>
 								<button type="button" onClick={(e) => openGraphItem({ kind: "kb", id: c.entryId, ...(c.title ? { title: c.title } : {}) }, { newPane: e.metaKey || e.ctrlKey })} className="min-h-11 w-full px-2 py-1 text-left text-sm hover:bg-foreground/10">
-									<span className={`block truncate ${pending ? "text-muted-foreground" : ""}`}>{c.title ?? c.entryId}</span>
+									<span className="block truncate">{c.title ?? c.entryId}</span>
 									<span className="block truncate text-xs text-muted-foreground">{c.action}{c.path ? ` · ${c.path.map((p) => p.title).join(" › ")}` : ""}</span>
 								</button>
 							</li>

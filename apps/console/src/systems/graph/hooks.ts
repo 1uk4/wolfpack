@@ -114,12 +114,14 @@ export function useKbChanges(): { data: KbChangeRow[] | undefined; error: Error 
 	const allDomains = domains.length > REPLAY_DOMAINS.length;
 	const minute = Math.floor(Date.now() / 60_000);
 	const anyData = rs.some((r) => r.data);
+	// One string, so the dep list keeps its size while the number of queries grows (a spread changed it between renders).
+	const stamp = rs.map((r) => r.dataUpdatedAt).join(",");
 	const data = useMemo(() => {
 		if (!settled || !anyData) return undefined;
 		const from = minute * 60_000 - 24 * 3_600_000;
 		return rs.flatMap((r) => (r.data ? r.data.changes.domains.flatMap((d) => d.items) : [])).filter((c) => Date.parse(c.at) >= from);
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [settled, anyData, minute, ...rs.map((r) => r.data)]);
+	}, [settled, anyData, minute, stamp]);
 	const failed = domains.filter((_, i) => rs[i]?.error && !rs[i]?.data);
 	const error = data ? null : ((rs.find((r) => r.error)?.error as Error | null | undefined) ?? null);
 	const key = failed.join(",");

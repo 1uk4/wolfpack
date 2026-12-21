@@ -1,7 +1,7 @@
 "use client";
 // The Knowledge tab of the graph page's dock: a newest-first batch list, each row with its own Play. What is lit on the canvas goes through the replay bus.
 import { ChevronDown, ChevronRight, Pause, Play } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { EmptyState, ErrorState, LoadingState } from "../../../shared/ui/states";
 import { useGraph, useKbChanges } from "../hooks";
 import { enrichChanges, fireOrder, FIRE_GAP_MS, groupBatches, nodeIdsOf, type Batch } from "../model/kb-replay";
@@ -25,18 +25,22 @@ export function KbReplayer(): ReactNode {
 	const [open, setOpen] = useState<string | null>(null);
 	// One batch plays at a time: `n` entries have fired; `running` false is paused. Finishing resets to idle.
 	const [play, setPlay] = useState<{ id: string; n: number; running: boolean } | null>(null);
-	const playing = play ? batches.find((b) => b.id === play.id) : undefined;
+	// The timer reads the batch through a ref, so a data refresh or the minute tick (new `batches`) never restarts it: the effect re-runs only when the position or run state changes.
+	const batchesRef = useRef(batches);
+	batchesRef.current = batches;
+	const pid = play?.id, pn = play?.n, prun = play?.running;
 	useEffect(() => {
-		if (!play?.running) return;
-		if (!playing) { setPlay(null); return; }
-		const order = fireOrder(playing);
+		if (pid === undefined || pn === undefined || !prun) return;
 		const t = setTimeout(() => {
-			if (play.n >= order.length) { setPlay(null); return; }
-			replayBus.fire(nodeIdsOf(order[play.n]!));
-			setPlay({ id: play.id, n: play.n + 1, running: true });
-		}, play.n === 0 ? 0 : FIRE_GAP_MS);
+			const b = batchesRef.current.find((x) => x.id === pid);
+			if (!b) { setPlay(null); return; }
+			const order = fireOrder(b);
+			if (pn >= order.length) { setPlay(null); return; }
+			replayBus.fire(nodeIdsOf(order[pn]!));
+			setPlay({ id: pid, n: pn + 1, running: true });
+		}, pn === 0 ? 0 : FIRE_GAP_MS);
 		return () => clearTimeout(t);
-	}, [play, playing]);
+	}, [pid, pn, prun]);
 	const toggle = (b: Batch): void => setPlay((p) => (p?.id === b.id ? { ...p, running: !p.running } : { id: b.id, n: 0, running: true }));
 
 	if (q.error && !q.data) return <ErrorState message="Couldn't load the KB changes" detail={q.error.message} onRetry={() => { void q.refresh(); }} />;

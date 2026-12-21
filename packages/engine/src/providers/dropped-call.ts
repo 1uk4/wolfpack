@@ -72,6 +72,11 @@ const isDropped = (slot: RoundSlot, msg: any) =>
   slot.rewrite !== undefined && msg?.stopReason === "stop"
   && !(msg.content ?? []).some((b: any) => b?.type === "toolCall" || (b?.type === "text" && String(b.text ?? "").trim() !== ""));
 
+/** A rewritten round whose SDK message announced a tool call (tools=[name#id...]) but whose pi message has none: the call was lost. */
+const droppedAfterText = (slot: RoundSlot, msg: any) =>
+  slot.rewrite !== undefined && /tools=\[[^\]]+\]/.test(slot.rewrite) && msg?.stopReason === "stop"
+  && !(msg.content ?? []).some((b: any) => b?.type === "toolCall");
+
 const NUM = ["input", "output", "cacheRead", "cacheWrite", "totalTokens"] as const;
 const COST = ["input", "output", "cacheRead", "cacheWrite", "total"] as const;
 const addUsage = (msg: any, extra: any) => {
@@ -121,6 +126,15 @@ export const withDroppedCallNet = (stream: (...a: any[]) => any, log: (line: str
           if (e.type === "done") {
             const isAck = isEmptyAck(e.message);
             const ack = ackCtx && !committed && isAck;
+            if (committed && droppedAfterText(slot, e.message)) {
+              // Text was already shown, so no retry; ending as a plain done left the thread idle with a lost tool call and any steer
+              // queued behind it unanswered (work-wolfpack-A0ogpRg). End with the visible error so the owner (and wolfd) see the turn failed.
+              log(`claude-stateless: DROPPED TOOL CALL after visible text: ${slot.rewrite}`);
+              release();
+              out.push({ type: "error", reason: "error", error: { ...addUsage(e.message, carried), stopReason: "error", errorMessage: DROPPED_CALL_MESSAGE } });
+              out.end();
+              return;
+            }
             if (!committed && (ack || isDropped(slot, e.message))) {
               log(ack ? `claude-stateless: EMPTY ACK (attempt ${attempt})` : `claude-stateless: DROPPED TOOL CALL (attempt ${attempt}): ${slot.rewrite}`);
               lastMsg = e.message;

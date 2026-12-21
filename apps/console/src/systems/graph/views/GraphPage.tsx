@@ -110,10 +110,10 @@ export function GraphPage() {
 	const sent = useRef({ connected, wolfColors, rosterRows });
 	sent.current = { connected, wolfColors, rosterRows };
 	useEffect(() => {
-		if (!renderer || !liveOn) return;
+		if (!renderer) return;
 		const cur = latest.current;
 		const a = attachLiveOverlay({
-			renderer, hub: rt.hub, settings: cur.settings, privateView: cur.settings.privateView,
+			renderer, hub: rt.hub, replayOnly: !liveOn, settings: cur.settings, privateView: cur.settings.privateView,
 			rosterThreads: sent.current.rosterRows,
 			connected: sent.current.connected, wolfColors: sent.current.wolfColors,
 			wolves: cur.data?.wolves ?? [], threads: cur.data?.threads ?? [], stored: cur.stored?.positions ?? {},
@@ -130,7 +130,10 @@ export function GraphPage() {
 			},
 		});
 		attachment.current = a;
-		return () => { attachment.current = null; a.stop(); setCard(null); };
+		// The replayer's nerves: this attachment gets the current frame and every later one, and is the one cleared on cleanup.
+		a.setReplay(nerveBus.get());
+		const offReplay = nerveBus.subscribe((f) => a.setReplay(f));
+		return () => { offReplay(); a.setReplay(null); if (attachment.current === a) attachment.current = null; a.stop(); setCard(null); };
 	}, [renderer, liveOn, rt.hub, readPresence, readPending, readDecisions, prefs]);
 	useEffect(() => { attachment.current?.setConnected(connected); }, [connected, renderer, liveOn]);
 	useEffect(() => { attachment.current?.setWolfColors(wolfColors); }, [wolfColors, renderer, liveOn]);
@@ -246,16 +249,17 @@ export function GraphPage() {
 		const off = replayBus.subscribe((s) => renderer.setHighlightSets(s));
 		return () => { off(); renderer.setHighlightSets(null); };
 	}, [renderer]);
-	// The replayer's batches play through the live overlay's KB nerve draw on the replay clock.
-	useEffect(() => {
-		attachment.current?.setReplay(nerveBus.get());
-		const off = nerveBus.subscribe((f) => attachment.current?.setReplay(f));
-		return () => { off(); attachment.current?.setReplay(null); };
-	}, [renderer, liveOn]);
 	// On a phone a viewer pane is a full sheet: opening one lowers the dock so it does not cover the pane.
 	const wide = useIsWide();
 	const viewerOpen = useViewer(...VIEWER_ARGS).open;
 	useEffect(() => { if (!wide && viewerOpen) setUserOpen(false); }, [wide, viewerOpen]);
+	// On a phone the dock sheet covers the map: when a replay starts firing it drops to its short peek, so the nerves show above it (the grabber raises it again).
+	const [peek, setPeek] = useState(false);
+	useEffect(() => {
+		let on = nerveBus.get() !== null;
+		return nerveBus.subscribe((f) => { if (f && !on && !wide) setPeek(true); on = f !== null; });
+	}, [wide]);
+	useEffect(() => { if (!panelOpen) setPeek(false); }, [panelOpen]);
 	const hashQuery = useHashQuery();
 	const queryRef = useRef(hashQuery);
 	queryRef.current = hashQuery;
@@ -321,7 +325,7 @@ export function GraphPage() {
 			) : null}
 			</div>
 			<GraphViewerPanes />
-			<KnowledgeDock views={panelViews} open={panelOpen} onClose={() => setUserOpen(false)} focusNode={selected} onFocusNode={focusFromPanel} threads={data?.threads ?? []} />
+			<KnowledgeDock peek={peek && !wide} onPeekToggle={() => setPeek((p) => !p)} views={panelViews} open={panelOpen} onClose={() => setUserOpen(false)} focusNode={selected} onFocusNode={focusFromPanel} threads={data?.threads ?? []} />
 			</div>
 		</GraphFrame>
 	);

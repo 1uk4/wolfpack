@@ -1300,10 +1300,13 @@ export class LiveOverlay {
 	 */
 	draw(ctx: CanvasRenderingContext2D, host: OverlayHost, kIn: number, now: number): void {
 		const k = safeZoom(kIn);
-		if (!this.settings.enabled || Object.keys(this.state.wolves).length === 0) return;
+		// The replayer's nerves are the owner's own action: they draw with the live overlay off and with no wolf online.
+		const live = this.settings.enabled && Object.keys(this.state.wolves).length > 0;
+		if (!live && !this.replay) return;
 		ctx.save();
 		try {
-			this.drawBody(ctx, host, k, now, Date.now());
+			if (live) this.drawBody(ctx, host, k, now, Date.now());
+			if (this.replay) drawKbNerves(ctx, this.replay.pulses, host, k, this.replay.now, this.reduced);
 		} finally {
 			ctx.restore(); // a throw mid-draw must not leave the canvas context unbalanced
 		}
@@ -1466,7 +1469,6 @@ export class LiveOverlay {
 			this.kbTargets = [];
 			drawKbLife(ctx, this.kb, host, (n) => this.wolfItems.get(n), k, wall, reduced, this.kbFocus, m, this.kbTargets, this.centreOf(host));
 		}
-		if (this.settings.enabled && this.replay) drawKbNerves(ctx, this.replay.pulses, host, k, this.replay.now, reduced);
 		this.drawPills(ctx, host, items, k);
 		const hl = this.highlight;
 		if (hl) {

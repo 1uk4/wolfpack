@@ -21,9 +21,13 @@ export interface SheetProps {
 	layout?: "side" | "bottom";
 	/** Render in place, filling the nearest positioned ancestor, instead of a portal over the viewport (the catalogue's mock page). */
 	contained?: boolean;
+	/** Phone bottom sheet only: a short sheet that leaves the page visible and usable above it (no scrim). */
+	peek?: boolean;
+	/** With `peek`: the grabber becomes a button that raises or lowers the sheet. */
+	onPeekToggle?: () => void;
 }
 
-export function Sheet({ open, onClose, title, children, footer, header, layout: forced, contained = false }: SheetProps): ReactNode {
+export function Sheet({ open, onClose, title, children, footer, header, layout: forced, contained = false, peek: peekIn = false, onPeekToggle }: SheetProps): ReactNode {
 	const wide = useIsWide();
 	const titleId = useId();
 	const panel = useRef<HTMLDivElement | null>(null);
@@ -46,18 +50,19 @@ export function Sheet({ open, onClose, title, children, footer, header, layout: 
 	if (!open || typeof document === "undefined") return null;
 	const layout = forced ?? (wide ? "side" : "bottom");
 	const side = layout === "side";
+	const peek = peekIn && !side;
 	const node = (
 		<div
 			data-sheet-scrim=""
 			aria-hidden={undefined}
-			{...scrim.current}
+			{...(peek ? {} : scrim.current)}
 			style={{ animation: "wp-sheet-fade var(--motion-base) linear" }}
-			className={cn("bg-black/40", contained ? "absolute inset-0 z-10" : cn("fixed inset-0", zClass.sheet), side ? "flex justify-end" : "flex items-end")}
+			className={cn(peek ? "pointer-events-none" : "bg-black/40", contained ? "absolute inset-0 z-10" : cn("fixed inset-0", zClass.sheet), side ? "flex justify-end" : "flex items-end")}
 		>
 			<div
 				ref={panel}
 				role="dialog"
-				aria-modal="true"
+				aria-modal={peek ? undefined : "true"}
 				aria-label={header ? title : undefined}
 				aria-labelledby={header ? undefined : titleId}
 				tabIndex={-1}
@@ -65,10 +70,15 @@ export function Sheet({ open, onClose, title, children, footer, header, layout: 
 				style={side ? undefined : { paddingBottom: "max(1rem, var(--safe-bottom))", animation: "wp-sheet-up var(--motion-slow) var(--ease-settle)" }}
 				className={cn(
 					"flex flex-col overflow-hidden border-border bg-popover text-foreground outline-none",
-					side ? "h-full w-96 max-w-full border-l pt-safe pb-safe" : header ? "h-[calc(var(--dvh)*0.7)] w-full rounded-t-2xl border-t" : "max-h-[calc(var(--dvh)*0.85)] w-full rounded-t-2xl border-t",
+					peek && "pointer-events-auto",
+					side ? "h-full w-96 max-w-full border-l pt-safe pb-safe" : peek ? "h-[calc(var(--dvh)*0.3)] w-full rounded-t-2xl border-t" : header ? "h-[calc(var(--dvh)*0.7)] w-full rounded-t-2xl border-t" : "max-h-[calc(var(--dvh)*0.85)] w-full rounded-t-2xl border-t",
 				)}
 			>
-				{side ? null : <div data-grabber="" aria-hidden="true" className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-muted-foreground/40" />}
+				{side ? null : onPeekToggle ? (
+					<button type="button" data-grabber="" aria-label={peek ? "Raise the sheet" : "Lower the sheet"} onClick={onPeekToggle} className="flex min-h-6 w-full shrink-0 items-center justify-center outline-none focus-visible:bg-accent">
+						<span aria-hidden="true" className="block h-1 w-9 rounded-full bg-muted-foreground/40" />
+					</button>
+				) : <div data-grabber="" aria-hidden="true" className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-muted-foreground/40" />}
 				<div className={cn("flex shrink-0 items-center justify-between gap-2", side ? "h-(--header-h) border-b border-border px-4" : "p-4 pb-3")}>
 					{header ? <div className="min-w-0 flex-1">{header}</div> : <h2 id={titleId} className="text-base font-medium">{title}</h2>}
 					<button type="button" aria-label="Close" onClick={onClose} className={cn("inline-flex min-h-11 min-w-11 items-center justify-center rounded-md hover:bg-accent", hitArea)}>

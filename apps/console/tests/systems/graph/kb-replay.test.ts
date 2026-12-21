@@ -1,4 +1,4 @@
-/** Seam: graph/model/kb-replay: batching of KB changes, opacity by age, path to graph node ids. */
+/** Seam: graph/model/kb-replay: batching of KB changes, path to graph node ids. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { sequentialEnabled, replayDomains, domainOfEntryId, enrichChanges, groupBatches, type Change, nodeIdsOf } from "../../../src/systems/graph/model/kb-replay.ts";

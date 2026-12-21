@@ -36,8 +36,9 @@ export function Sheet({ open, onClose, title, children, footer, header, layout: 
 	const scrim = useRef<ReturnType<typeof backdropDismiss> | null>(null);
 	scrim.current ??= backdropDismiss(() => latest.current());
 
+	const peekNow = peekIn && (forced ?? (wide ? "side" : "bottom")) !== "side";
 	useEffect(() => {
-		if (!open) return;
+		if (!open || peekNow) return;
 		const opener = document.activeElement as HTMLElement | null;
 		panel.current?.focus({ preventScroll: true });
 		const pop = pushEscLayer(() => latest.current());
@@ -45,7 +46,7 @@ export function Sheet({ open, onClose, title, children, footer, header, layout: 
 			pop();
 			opener?.focus?.();
 		};
-	}, [open]);
+	}, [open, peekNow]);
 
 	if (!open || typeof document === "undefined") return null;
 	const layout = forced ?? (wide ? "side" : "bottom");

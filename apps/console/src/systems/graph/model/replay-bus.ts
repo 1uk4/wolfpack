@@ -3,7 +3,7 @@
 import type { HighlightSetOut } from "./kb-replay";
 import type { KbPulse } from "./live/kb-life";
 
-export interface NerveFrame { pulses: readonly KbPulse[]; now: number }
+export interface NerveFrame { pulses: readonly KbPulse[]; now: number; playing?: boolean }
 
 function channel<T>() {
 	let current: T | null = null;

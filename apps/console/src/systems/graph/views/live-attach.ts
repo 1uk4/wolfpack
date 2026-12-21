@@ -77,7 +77,7 @@ export interface LiveAttachment {
 	/** The KB log's hover: ring the flying topic / curator it names (null clears). */
 	setKbFocus(f: KbFocusInput | null): void;
 	/** The replayer's pulses and replay clock, drawn by the live nerve draw (null stops it). */
-	setReplay(f: { pulses: readonly KbPulse[]; now: number } | null): void;
+	setReplay(f: { pulses: readonly KbPulse[]; now: number; playing?: boolean } | null): void;
 	/** Detach, stop its clock and drop the pack.activity subscription, so the hub stops asking for activity frames. */
 	stop(): void;
 }

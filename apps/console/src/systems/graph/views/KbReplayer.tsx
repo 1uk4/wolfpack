@@ -35,7 +35,8 @@ export function KbReplayer(): ReactNode {
 	const [open, setOpen] = useState<string | null>(null);
 	const C = clock ?? end;
 	const seekTo = useCallback((c: number | null, play: boolean): void => { clockRef.current = c; setClock(c); setPlaying(play); setSeek((n) => n + 1); }, []);
-	const fire = (id: string): void => { const f = timeline.list.find((b) => b.id === id)?.fire; if (f !== undefined) seekTo(f, true); };
+	const byId = useMemo(() => new Map(timeline.list.map((b) => [b.id, b])), [timeline]);
+	const fire = (id: string): void => { const f = byId.get(id)?.fire; if (f !== undefined) seekTo(f, true); };
 
 	// The loop owns the clock between seeks; a seek or a change of `end` restarts it from where the clock stands (no jump).
 	useEffect(() => {
@@ -53,7 +54,7 @@ export function KbReplayer(): ReactNode {
 	}, [playing, seek, end]);
 
 	// The nerves are a pure function of (fire times, replay clock): pause and seek need no other state.
-	useEffect(() => { nerveBus.set(clock === null ? null : { pulses: activePulses(timeline.pulses, clock), now: clock }); }, [clock, timeline]);
+	useEffect(() => { nerveBus.set(clock === null ? null : { pulses: activePulses(timeline.pulses, clock), now: clock, playing }); }, [clock, timeline, playing]);
 	const focus = hover ?? selected;
 	useEffect(() => {
 		const b = focus ? batches.find((x) => x.id === focus) : undefined;
@@ -68,7 +69,7 @@ export function KbReplayer(): ReactNode {
 
 	const total = batches.reduce((n, b) => n + b.changes.length, 0);
 	const maxSize = Math.max(...batches.map((b) => b.changes.length));
-	const pos = (id: string): number => ((timeline.list.find((x) => x.id === id)?.fire ?? 0) / end) * 100;
+	const pos = (id: string): number => ((byId.get(id)?.fire ?? 0) / end) * 100;
 	const clockLabel = hhmm(realTimeAt(timeline, C, now));
 	return (
 		<div className="flex min-w-0 flex-col gap-3">
@@ -94,7 +95,7 @@ export function KbReplayer(): ReactNode {
 			</div>
 			<div className="flex justify-between text-[11px] text-muted-foreground"><span>-24h</span><span>{clock === null ? "now" : clockLabel}</span></div>
 			<ul className="flex flex-col gap-1.5" aria-label="Batches">
-				{batches.map((b) => <BatchRow key={b.id} b={b} more={timeline.list.find((x) => x.id === b.id)?.more ?? 0} firing={firing === b.id} selected={selected === b.id} expanded={open === b.id} onHover={(on) => setHover(on ? b.id : null)} onSelect={() => { setSelected((s) => (s === b.id ? null : b.id)); fire(b.id); }} onExpand={() => setOpen((o) => (o === b.id ? null : b.id))} />)}
+				{batches.map((b) => <BatchRow key={b.id} b={b} more={byId.get(b.id)?.more ?? 0} firing={firing === b.id} selected={selected === b.id} expanded={open === b.id} onHover={(on) => setHover(on ? b.id : null)} onSelect={() => { setSelected((s) => (s === b.id ? null : b.id)); fire(b.id); }} onExpand={() => setOpen((o) => (o === b.id ? null : b.id))} />)}
 			</ul>
 		</div>
 	);

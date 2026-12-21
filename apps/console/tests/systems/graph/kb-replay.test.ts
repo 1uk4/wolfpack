@@ -70,7 +70,7 @@ describe("sequentialEnabled", () => {
 
 describe("replayWolfNames", () => {
 	it("lists each known wolf named in a batch once, in order, and drops sources that are not wolves", () => {
-		const cs = [{ from: "hal" }, { from: "promote" }, { from: "1uk4" }, { from: "hal" }, {}];
-		assert.deepEqual(replayWolfNames(cs, new Set(["hal", "1uk4"])), ["hal", "1uk4"]);
+		const cs = [{ from: "alpha" }, { from: "promote" }, { from: "beta" }, { from: "alpha" }, {}];
+		assert.deepEqual(replayWolfNames(cs, new Set(["alpha", "beta"])), ["alpha", "beta"]);
 	});
 });

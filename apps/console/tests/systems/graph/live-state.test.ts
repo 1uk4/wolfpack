@@ -276,15 +276,15 @@ describe("live overlay reducer", () => {
 describe("onlyWolves (the Wolves checklist)", () => {
 	const st = {
 		...emptyLiveState(5),
-		wolves: { hal: { name: "hal" }, jack: { name: "jack" } },
-		threads: { a: { id: "a", wolf: "hal" }, b: { id: "b", wolf: "jack" } },
-		subagents: { s1: { key: "s1", wolf: "jack" } },
-		trails: [{ id: "t1", wolf: "hal" }, { id: "t2", wolf: "jack" }],
-		pulses: [{ id: "p1", wolf: "jack" }],
+		wolves: { alpha: { name: "alpha" }, beta: { name: "beta" } },
+		threads: { a: { id: "a", wolf: "alpha" }, b: { id: "b", wolf: "beta" } },
+		subagents: { s1: { key: "s1", wolf: "beta" } },
+		trails: [{ id: "t1", wolf: "alpha" }, { id: "t2", wolf: "beta" }],
+		pulses: [{ id: "p1", wolf: "beta" }],
 	} as unknown as LiveState;
 	it("keeps only the ticked wolves' bodies, threads, subagents, trails and pulses", () => {
-		const out = onlyWolves(st, new Set(["hal"]));
-		assert.deepEqual([Object.keys(out.wolves), Object.keys(out.threads), Object.keys(out.subagents), out.trails.map((t) => t.id), out.pulses.length], [["hal"], ["a"], [], ["t1"], 0]);
+		const out = onlyWolves(st, new Set(["alpha"]));
+		assert.deepEqual([Object.keys(out.wolves), Object.keys(out.threads), Object.keys(out.subagents), out.trails.map((t) => t.id), out.pulses.length], [["alpha"], ["a"], [], ["t1"], 0]);
 	});
 	it("returns the same state for null (all wolves)", () => assert.equal(onlyWolves(st, null), st));
 });

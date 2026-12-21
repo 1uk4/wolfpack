@@ -243,7 +243,7 @@ describe("KB-graph view settings", () => {
 		assert.deepEqual([domainsOf({ domains: [] }), domainsOf({ domains: "acme" }), domainsOf({ domains: ["y".repeat(300)] })], [null, null, null]);
 		assert.deepEqual([domainsOf({ domain: "  acme  " }), domainsOf({ domain: "" }), domainsOf({ domain: 7 })], [["acme"], null, null]);
 		assert.deepEqual(domainsOf({ domain: "old", domains: ["new"] }), ["new"]);
-		assert.deepEqual(sanitizeRenderSettings({ wolves: ["hal", "hal", "jack"] }).wolves, ["hal", "jack"]);
+		assert.deepEqual(sanitizeRenderSettings({ wolves: ["alpha", "alpha", "beta"] }).wolves, ["alpha", "beta"]);
 	});
 
 	test("the live and private view fields survive a round trip", () => {
@@ -251,7 +251,7 @@ describe("KB-graph view settings", () => {
 			groupBy: "section",
 			layers: { work: false, workspaces: false },
 			domains: ["wolfpack"],
-			wolves: ["hal"],
+			wolves: ["alpha"],
 			live: { enabled: false, subagentFadeSec: 30, trailSec: 20, intensity: 3, motion: "off", memory: false, homeSpring: 2, subPull: 0.5 },
 			privateView: true,
 			depArrows: true,

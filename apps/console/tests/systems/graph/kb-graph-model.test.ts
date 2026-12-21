@@ -19,6 +19,7 @@ import {
 	kbShade,
 	hexToHsl,
 	filterDomain,
+	filterEmptyFactory,
 	filterWorkLayer,
 	filterWorkspaces,
 	focusRemedy,
@@ -518,4 +519,21 @@ describe("filterWorkspaces (the Workspaces switch)", () => {
 		assert.equal(out.edges.length, 1);
 	});
 	it("on returns the graph untouched", () => assert.equal(filterWorkspaces(g, { workspaces: true }), g));
+});
+
+describe("Work items and Workspaces both off (the empty Factory)", () => {
+	const g = { nodes: [{ id: "fac:acme", kind: "factory" }, { id: "work:w1", kind: "work" }, { id: "ent:a", kind: "entry" }], edges: [{ source: "fac:acme", target: "work:w1" }, { source: "ent:a", target: "ent:a" }] } as unknown as Parameters<typeof filterEmptyFactory>[0];
+	it("drops fac: and its edges only when both are off", () => {
+		const out = filterEmptyFactory(g, { work: false, workspaces: false });
+		assert.deepEqual(out.nodes.map((n) => n.id), ["work:w1", "ent:a"]);
+		assert.equal(out.edges.length, 1);
+		assert.equal(filterEmptyFactory(g, { work: true, workspaces: false }), g);
+		assert.equal(filterEmptyFactory(g, { work: false, workspaces: true }), g);
+		assert.equal(filterEmptyFactory(g, { work: true, workspaces: true }), g);
+	});
+	it("work off leaves no facw: Work Items node on the canvas, work on keeps it", () => {
+		const fg = fixture();
+		assert.equal(toCanvasData(fg, { groupBy: "domain", work: false }).nodes.some((n) => n.id === "facw:wolfpack"), false);
+		assert.equal(toCanvasData(fg, { groupBy: "domain" }).nodes.some((n) => n.id === "facw:wolfpack"), true);
+	});
 });

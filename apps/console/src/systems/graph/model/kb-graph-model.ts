@@ -467,7 +467,7 @@ function workLinkLengths(
  *  topics): `partOf` mirrors it and `dependsOn` is a cross-link, shown on the
  *  detail card instead. Edges to missing endpoints and duplicates are
  *  dropped; edge direction is irrelevant on the canvas (no arrowheads). */
-export function toCanvasData(graph: KbGraph, opts: { groupBy: GroupBy; groups?: GraphGroups }): KbCanvasData {
+export function toCanvasData(graph: KbGraph, opts: { groupBy: GroupBy; groups?: GraphGroups; work?: boolean }): KbCanvasData {
 	const colors = domainColors(graph);
 	const blocked = blockedWorkIds(graph);
 	const ids = new Set<string>();
@@ -484,7 +484,7 @@ export function toCanvasData(graph: KbGraph, opts: { groupBy: GroupBy; groups?: 
 	// Split each Factory: a Work Items node takes over the Factory's work children.
 	const factories = nodes.filter((n) => n.id.startsWith("fac:") && graph.nodes.find((g) => g.id === n.id)?.kind === "factory");
 	const workItems = new Map<string, string>();
-	for (const f of factories) {
+	for (const f of opts.work === false ? [] : factories) {
 		const d = f.id.slice(4);
 		const id = `${WORK_ITEMS_PREFIX}${d}`;
 		if (ids.has(id)) continue;
@@ -766,6 +766,14 @@ export function filterWorkspaces<G extends Pick<KbGraph, "nodes" | "edges">>(gra
 	if (layers.workspaces) return graph;
 	const isWs = (n: { id: string; kind: string }) => n.kind === "workspace" || /^(facs|br|ws):/.test(n.id);
 	const gone = new Set(graph.nodes.filter(isWs).map((n) => n.id));
+	if (gone.size === 0) return graph;
+	return { ...graph, nodes: graph.nodes.filter((n) => !gone.has(n.id)), edges: graph.edges.filter((e) => !gone.has(e.source) && !gone.has(e.target)) };
+}
+
+/** Both Work items and Workspaces off: the Factory node itself (`kind === "factory"`, `fac:<domain>`) has nothing left to hold, so drop it and its edges. Pure; same graph otherwise. (The `facw:` Work Items node is not in the graph: toCanvasData skips it with `work: false`.) */
+export function filterEmptyFactory<G extends Pick<KbGraph, "nodes" | "edges">>(graph: G, layers: { work: boolean; workspaces: boolean }): G {
+	if (layers.work || layers.workspaces) return graph;
+	const gone = new Set(graph.nodes.filter((n) => n.kind === "factory" && n.id.startsWith("fac:")).map((n) => n.id));
 	if (gone.size === 0) return graph;
 	return { ...graph, nodes: graph.nodes.filter((n) => !gone.has(n.id)), edges: graph.edges.filter((e) => !gone.has(e.source) && !gone.has(e.target)) };
 }

@@ -43,7 +43,7 @@ import {
 	worldToScreen,
 	type CameraState,
 } from "./camera-engine.ts";
-import { FIRE_MS } from "../../model/kb-replay.ts";
+import { FIRE_MS, FIRE_RISE_MS } from "../../model/kb-replay.ts";
 import { advanceHover, baseCacheKey, canReuseBase, createFrameLoop, createHover, setHover, type FrameLoop, type HoverState } from "./frame-loop.ts";
 import type { LiveOverlay, OverlayHighlight, OverlayHit, OverlayHost } from "./live-overlay.ts";
 import type { CanvasColors, CanvasData, CanvasGroup, RendererCallbacks } from "./map-types.ts";
@@ -74,7 +74,6 @@ const DEFAULT_COLORS: CanvasColors = { node: "#888888", edge: "#888888", label: 
 const GLOW_SCALE = 2.4; // hover and pulse halo: outer radius as a multiple of the disc radius
 const GLOW_ALPHA = 0.35; // halo opacity at the disc edge
 const PULSE_MS = 2000; // default activity-pulse length
-const FIRE_COLOR = "#ffc933"; // KB replay fire colour (warm gold, readable on light and dark)
 const PULSE_REDUCED_MS = 800; // static-halo length under reduced motion
 const ROUTE_REHEAT_ALPHA = 0.3; // gentle reheat on route select/deselect (a drag's own level)
 /** Nodes, edges and labels that do not match the search draw at this opacity. */
@@ -416,7 +415,7 @@ class GraphCanvasRenderer {
 		return n;
 	}
 
-	/** KB replay: light one change's path (dom → sections → entry: its nodes and the edges between them) as a gold glow that rises and fades over FIRE_MS. Drawn on top; no dim, no geometry rebuild. Ids not in the graph are skipped. Reduced motion: a static glow for PULSE_REDUCED_MS. */
+	/** KB replay: light one change's path (dom → sections → entry: its nodes and the edges between them) in the domain node colour (like live mode's nerve) that rises over FIRE_RISE_MS then fades linearly to 0 by FIRE_MS (3 entries later). Drawn on top; no dim, no geometry rebuild. Ids not in the graph are skipped. Reduced motion: a static glow for PULSE_REDUCED_MS. */
 	fire(ids: readonly string[]): void {
 		const live = ids.filter((id) => this.nodeById.has(id));
 		if (live.length === 0) return;
@@ -434,12 +433,15 @@ class GraphCanvasRenderer {
 		this.fires = this.fires.filter((f) => now - f.start < (f.reduce ? PULSE_REDUCED_MS : FIRE_MS));
 		for (const f of this.fires) {
 			const age = (now - f.start) / (f.reduce ? PULSE_REDUCED_MS : FIRE_MS);
-			const a = f.reduce ? 1 : Math.sin(Math.min(1, age / 0.25) * Math.PI / 2) * (1 - age);
+			const a = f.reduce ? 1 : Math.min(1, (now - f.start) / FIRE_RISE_MS) * (1 - age);
+			const domId = f.ids.find((id) => id.startsWith("dom:"));
+			const color = (domId ? this.nodeById.get(domId)?.color : undefined) ?? (this.data?.colors ?? DEFAULT_COLORS).node;
 			const pts = f.ids.flatMap((id) => { const n = this.nodeOf(id); return n && (!this.visible || this.visible.has(id)) ? [n] : []; });
 			ctx.save();
 			ctx.globalAlpha = Math.max(0, a);
-			ctx.strokeStyle = FIRE_COLOR;
-			ctx.lineWidth = 3 / k;
+			ctx.lineJoin = "round";
+			ctx.strokeStyle = rgbaFromHex(color, 0.75);
+			ctx.lineWidth = 2.6 / k;
 			ctx.beginPath();
 			pts.forEach((n, i) => { if (i === 0) ctx.moveTo(n.x, n.y); else ctx.lineTo(n.x, n.y); });
 			ctx.stroke();
@@ -447,8 +449,8 @@ class GraphCanvasRenderer {
 				const nodeR = this.radiusOf(n);
 				const outer = nodeR * (GLOW_SCALE + 1);
 				const glow = ctx.createRadialGradient(n.x, n.y, nodeR, n.x, n.y, outer);
-				glow.addColorStop(0, rgbaFromHex(FIRE_COLOR, 0.9));
-				glow.addColorStop(1, rgbaFromHex(FIRE_COLOR, 0));
+				glow.addColorStop(0, rgbaFromHex(color, 0.9));
+				glow.addColorStop(1, rgbaFromHex(color, 0));
 				ctx.fillStyle = glow;
 				ctx.beginPath();
 				ctx.arc(n.x, n.y, outer, 0, Math.PI * 2);

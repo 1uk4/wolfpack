@@ -53,12 +53,14 @@ export function batchKind(changes: readonly Change[]): string {
 
 /** Entries less than this apart (any domain) chain into one batch. */
 export const BATCH_GAP_MS = 10 * 60_000;
-/** A fire rises and fades over this long (canvas) and the last fire of a play is awaited this long. */
-export const FIRE_MS = 1300;
 /** Hover/select fires at most this many entries (oldest first) so a huge batch queues few timers. */
 export const MAX_HOVER_FIRES = 20;
 /** Play: one entry fires this long after the previous one in a batch. */
 export const FIRE_GAP_MS = 1000;
+/** A fire's short rise to full brightness. */
+export const FIRE_RISE_MS = 250;
+/** A fire fades out linearly over the next 3 entries (3 gaps after its rise); the last fire of a play is awaited this long. */
+export const FIRE_MS = 3 * FIRE_GAP_MS + FIRE_RISE_MS;
 /** Play: pause after a batch's last fire before the next batch starts (dead time is skipped). */
 export const BATCH_PAUSE_MS = 2000;
 

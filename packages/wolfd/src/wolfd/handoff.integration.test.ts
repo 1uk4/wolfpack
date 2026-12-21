@@ -103,12 +103,12 @@ describe("handoff to a feature thread", () => {
       const w = (tw = await startTestWolf({ script: [fauxAssistantMessage("ON"), fauxAssistantMessage("ON2")], workspace: repo.dir, yaml: yamlFor(repo), env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t" } }));
       const t = await w.client.createThread!("testwolf", { kind: "feature", workItemId: FEATURE, firstPrompt: "go", openerThreadId: w.home });
       await drain(w, t.id);
-      expect((await w.client.v1.threads.settings({ path: { id: t.id } })).autoShip).toBe(true);
+      expect((await w.client.v1.threads.settings({ path: { id: t.id } })).autonomy).toBe("hands-off"); // new feature threads default to hands-off; the directive never lowers it
       body = "# Plan\nno directive here";
       const other = "work-wolfpack-feat0002";
       const u = await w.client.createThread!("testwolf", { kind: "feature", workItemId: other, firstPrompt: "go", openerThreadId: w.home });
       await drain(w, u.id);
-      expect((await w.client.v1.threads.settings({ path: { id: u.id } })).autoShip).toBe(false);
+      expect((await w.client.v1.threads.settings({ path: { id: u.id } })).autonomy).toBe("hands-off");
     } finally {
       await new Promise((r) => work.close(r));
     }

@@ -9,7 +9,7 @@ import { ThreadRuntime } from "../threads/thread.js";
 import { effectiveThreadModel } from "../threads/thread-model-resolve.js";
 import { saveHomeSettings, setThreadSettings } from "../threads/threads.js";
 import type { WolfServerOptions } from "./options.js";
-const { writeThreadAutoShip } = memory();
+const { writeThreadAutonomy } = memory();
 
 export interface SettingsOpsDeps {
   name: string;
@@ -68,7 +68,7 @@ export class SettingsOps {
     const den = this.d.opts.den;
     if (!den || t.isChild || !/^\d+$/.test(t.conv.id)) return;
     try {
-      writeThreadAutoShip(den, Number(t.conv.id), t.settings.autoShip);
+      writeThreadAutonomy(den, Number(t.conv.id), t.settings.autonomy);
     } catch (e) {
       this.d.opts.onError?.(e);
     }

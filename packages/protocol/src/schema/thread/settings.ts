@@ -37,18 +37,25 @@ export const ThreadColorSchema = z.enum(THREAD_COLOR_KEYS);
 export type ThreadColor = z.infer<typeof ThreadColorSchema>;
 /** READ paths: a key this reader does not know (a newer palette) degrades to undefined (automatic) instead of failing the whole parse. Writes use the strict ThreadColorSchema. */
 export const ThreadColorReadSchema = ThreadColorSchema.optional().catch(undefined);
+export const THREAD_AUTONOMY_LEVELS = ["ask", "auto-ship", "hands-off"] as const;
+export const ThreadAutonomySchema = z.enum(THREAD_AUTONOMY_LEVELS);
+export type ThreadAutonomy = z.infer<typeof ThreadAutonomySchema>;
+/** The old per-thread boolean read as a level: false = ask, true = auto-ship (never hands-off). */
+export const autonomyOfLegacyAutoShip = (autoShip: unknown): ThreadAutonomy => (autoShip === true ? "auto-ship" : "ask");
+/** Does task_done ship in a thread of this level without the owner card? */
+export const shipsWithoutCard = (a: ThreadAutonomy): boolean => a !== "ask";
 /** Per-thread composer settings. Persisted by the wolf; the defaults are `main` and auto-ship off. */
 export const ThreadSettingsSchema = z.object({
   /** Owner's colour override (a palette key). Absent = automatic (derived from the thread id). */
   color: ThreadColorReadSchema,
   tier: ThreadTierSchema,
-  /** true: task_done ships in this thread without raising a ship card. false: it asks (one multi-select card). */
-  autoShip: z.boolean(),
+  /** Thread autonomy: "ask" raises a card per task ship; "auto-ship" ships tasks without a card and leaves PRs to the owner; "hands-off" also merges the thread's own PRs into its merge target on green CI. */
+  autonomy: ThreadAutonomySchema,
   /** true (also when absent): a console message sent while the wolf works steers the current turn. false: it queues (followUp) and runs after the turn. */
   steer: z.boolean().optional(),
 });
 export type ThreadSettings = z.infer<typeof ThreadSettingsSchema>;
-export const DEFAULT_THREAD_SETTINGS: ThreadSettings = { tier: "main", autoShip: false, steer: true };
+export const DEFAULT_THREAD_SETTINGS: ThreadSettings = { tier: "main", autonomy: "ask", steer: true };
 /** What GET/PUT settings answer: the settings plus the model each tier resolves to (a hint for the picker). */
 export const ThreadSettingsResponseSchema = ThreadSettingsSchema.extend({
   models: z.object({ main: z.string().optional(), smart: z.string().optional(), fast: z.string().optional() }).optional(),
@@ -96,13 +103,13 @@ export type SessionSizes = z.infer<typeof SessionSizesSchema>;
 export const ThreadSettingsPatchSchema = ThreadSettingsSchema.omit({ color: true })
   .partial()
   .extend({ color: ThreadColorSchema.nullable().optional() })
-  .refine((p) => p.tier !== undefined || p.autoShip !== undefined || p.steer !== undefined || p.color !== undefined, { message: "tier, autoShip or color is required" });
+  .refine((p) => p.tier !== undefined || p.autonomy !== undefined || p.steer !== undefined || p.color !== undefined, { message: "tier, autonomy or color is required" });
 export type ThreadSettingsPatch = z.infer<typeof ThreadSettingsPatchSchema>;
 
 /** `PATCH /v1/threads/:id`: settings plus close (`closed: true`) or reopen (`closed: false`); the rest is kept. */
 export const ThreadPatchSchema = ThreadSettingsSchema.omit({ color: true })
   .partial()
   .extend({ color: ThreadColorSchema.nullable().optional(), closed: z.boolean().optional() })
-  .refine((p) => p.tier !== undefined || p.autoShip !== undefined || p.steer !== undefined || p.color !== undefined || p.closed !== undefined, { message: "tier, autoShip, color or closed is required" });
+  .refine((p) => p.tier !== undefined || p.autonomy !== undefined || p.steer !== undefined || p.color !== undefined || p.closed !== undefined, { message: "tier, autonomy, color or closed is required" });
 export type ThreadPatch = z.infer<typeof ThreadPatchSchema>;
 // ---- /composer controls ---------------------------------------------------------------------------------------------

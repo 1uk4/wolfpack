@@ -1,7 +1,7 @@
 /**
  * Per-conversation composer settings the extension reads on every call (wolfd writes them when the operator flips the
- * thread's auto-ship toggle, and again at boot from its own registry):
- *   <den>/factory/conversations/<cid>/thread-settings.json  {autoShip}
+ * thread's autonomy setting, and again at boot from its own registry):
+ *   <den>/factory/conversations/<cid>/thread-settings.json  {autonomy, autoShip}
  * A missing or unreadable file means the defaults (auto-ship off). Not a binding: what a thread works on is its focus.
  */
 import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
@@ -9,20 +9,30 @@ import { join } from "node:path";
 
 const threadSettingsFile = (den: string, cid: number) => join(den, "factory", "conversations", String(cid), "thread-settings.json");
 
-export function readThreadAutoShip(den: string, cid: number): boolean {
+type Autonomy = "ask" | "auto-ship" | "hands-off";
+
+/** The thread's autonomy level. Reads `autonomy`, else the old `autoShip` boolean (true = auto-ship); missing or unreadable = ask. */
+export function readThreadAutonomy(den: string, cid: number): Autonomy {
   try {
-    return (JSON.parse(readFileSync(threadSettingsFile(den, cid), "utf-8")) as { autoShip?: unknown } | null)?.autoShip === true;
+    const raw = JSON.parse(readFileSync(threadSettingsFile(den, cid), "utf-8")) as { autonomy?: unknown; autoShip?: unknown } | null;
+    if (raw?.autonomy === "ask" || raw?.autonomy === "auto-ship" || raw?.autonomy === "hands-off") return raw.autonomy;
+    return raw?.autoShip === true ? "auto-ship" : "ask";
   } catch {
-    return false;
+    return "ask";
   }
 }
 
-export function writeThreadAutoShip(den: string, cid: number, autoShip: boolean): void {
+/** task_done ships without the owner card at every level except ask. */
+export function readThreadAutoShip(den: string, cid: number): boolean {
+  return readThreadAutonomy(den, cid) !== "ask";
+}
+
+export function writeThreadAutonomy(den: string, cid: number, autonomy: Autonomy): void {
   const file = threadSettingsFile(den, cid);
   mkdirSync(join(den, "factory", "conversations", String(cid)), { recursive: true });
   const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
   try {
-    writeFileSync(tmp, JSON.stringify({ autoShip }));
+    writeFileSync(tmp, JSON.stringify({ autonomy, autoShip: autonomy !== "ask" }));
     renameSync(tmp, file);
   } catch (err) {
     try { unlinkSync(tmp); } catch { /* already gone */ }

@@ -257,6 +257,15 @@ describe("runAutoUpdate", () => {
 		expect(h.status()?.units.hubd).toMatchObject({ state: "failed", code: "interrupted", failedTarget: "0.1.14" });
 	});
 
+	it("a run killed by its own restart after the new version came up is recorded as updated, not failed", async () => {
+		const h = host({ running: { hubd: "0.1.14" }, versions: { hubd: "0.1.14" } });
+		const died = JSON.stringify({ schema: 1, host: "my-hub", enabled: true, result: "ok", units: { hubd: { component: "hubd", current: "0.1.13", target: "0.1.14", state: "updating", startedAt: "2026-11-09T03:59:00Z" } } });
+		fs.writeFileSync(path.join(dir, "status.json"), died);
+		expect((await h.run()).result).not.toBe("failed");
+		expect(h.status()?.units.hubd).toMatchObject({ state: "updated", current: "0.1.14" });
+		expect(h.status()?.units.hubd.failedTarget).toBeUndefined();
+	});
+
 	it("does nothing while another live run holds the lock", async () => {
 		const h = host({ running: { hubd: "0.1.13" }, versions: { hubd: "0.1.14" } });
 		fs.writeFileSync(path.join(dir, "run.lock"), `${process.pid}\n`);

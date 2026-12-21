@@ -269,15 +269,35 @@ export async function runAutoUpdate(o) {
 	}
 }
 
+const channel0 = (o) => o.channel ?? "stable";
+
 async function locked(o, now, log, base) {
 	const prev = readStatus(o.statusFile);
 	// We hold the lock, so a unit still `updating` belongs to a run that died mid-install: count it as a failure of that target.
 	// Done before the pause check, so a paused run keeps the failure and a resume never reinstalls the interrupted version.
+	// A restart inside the install can kill the run (started from the stack it restarts) after the new version is already up:
+	// then the target is running, so the run finished the job; record that, not a failure that would block a retry.
+	const landed = new Set();
+	for (const u of o.units) {
+		const p = prev?.units?.[u.id];
+		if (p?.state !== "updating" || !p.target) continue;
+		try {
+			const running = await o.deps.currentVersion(u);
+			const r = releaseCore(running, channel0(o)), t = releaseCore(p.target, channel0(o));
+			if (r && t && cmp(r, t) >= 0) landed.add(u.id);
+		} catch {}
+	}
 	const prevUnit = (u) => {
 		const p = prev?.units?.[u.id];
 		if (!p) return null;
 		const s = { ...p };
-		if (s.state === "updating" && !o.clearFailed && s.target) {
+		if (s.state === "updating" && landed.has(u.id)) {
+			s.state = "updated";
+			s.current = p.target;
+			s.finishedAt ??= now();
+			delete s.code;
+			s.message = "the run was stopped by its own restart; the new version is running";
+		} else if (s.state === "updating" && !o.clearFailed && s.target) {
 			s.failedTarget = s.target;
 			s.code = "interrupted";
 			s.message = "a previous run stopped mid-update; left as it is";

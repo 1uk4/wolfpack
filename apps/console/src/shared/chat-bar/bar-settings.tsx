@@ -7,7 +7,7 @@
 import { BAR_ICON } from "./bar-icon-button";
 import { SettingsIcon } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { AUTONOMY_LEVELS, autonomyNote, createThreadSettings, type SettingsValues } from "../../systems/thread/model/thread-settings";
+import { autonomyLevelsFor, autonomyNote, createThreadSettings, settingsValuesOf } from "../../systems/thread/model/thread-settings";
 import { cn } from "../ui/cn";
 import { Select, Switch } from "../ui/form";
 import { Hint } from "../ui/hint";
@@ -62,8 +62,10 @@ const FOCUSABLE = "button:not(:disabled), [href], input:not(:disabled), [tabinde
 function useBarThreadSettings(threadId: string) {
 	const { load } = useFrameThreads();
 	const deps = useFrameComposerDeps();
-	const server = load.status === "ready" ? (load.data.find((t) => t.id === threadId)?.settings as SettingsValues | undefined) : undefined;
-	const mergeTarget = load.status === "ready" ? load.data.find((t) => t.id === threadId)?.mergeTarget : undefined;
+	const row = load.status === "ready" ? load.data.find((t) => t.id === threadId) : undefined;
+	const server = row?.settings ? settingsValuesOf(row.settings) : undefined;
+	const mergeTarget = row?.mergeTarget;
+	const kind = row?.kind;
 	const loaded = load.status === "ready";
 	const loadFailed = load.status === "error";
 	const settings = useMemo(() => createThreadSettings(server ?? { tier: "main", autonomy: "ask", steer: true }, (patch) => deps.updateSettings(threadId, patch)), [threadId, deps]); // eslint-disable-line react-hooks/exhaustive-deps -- `server` only seeds; adopt() below follows it
@@ -75,14 +77,27 @@ function useBarThreadSettings(threadId: string) {
 		setState(settings.get());
 		return settings.subscribe(() => setState(settings.get()));
 	}, [settings]);
-	return { state, loaded, loadFailed, mergeTarget, change: settings.change };
+	return { state, loaded, loadFailed, mergeTarget, kind, change: settings.change };
 }
 
 /** Mounted only while open, so the thread's settings are read when the owner looks, not for every bar. */
 function SettingsMenu({ threadId, phone, onClose, extra }: { threadId: string; phone: boolean; onClose: () => void; extra?: (close: () => void) => ReactNode }) {
-	const { state, loaded, loadFailed, mergeTarget, change } = useBarThreadSettings(threadId);
+	const { state, loaded, loadFailed, mergeTarget, kind, change } = useBarThreadSettings(threadId);
 	const dialog = useRef<HTMLDivElement | null>(null);
 	const autonomyId = useId();
+	const noteId = useId();
+	const levels = autonomyLevelsFor(kind);
+	// A home thread never shows Hands-off; a stored hands-off still reads as Auto-ship there (the nearest shown level).
+	const current = levels.some((l) => l.id === state.autonomy) ? state.autonomy : "auto-ship";
+	// Roving tabindex: one tab stop; arrows, Home and End move the selection.
+	const onRadioKey = (e: React.KeyboardEvent) => {
+		const i = levels.findIndex((l) => l.id === current);
+		const to = e.key === "ArrowRight" || e.key === "ArrowDown" ? (i + 1) % levels.length : e.key === "ArrowLeft" || e.key === "ArrowUp" ? (i - 1 + levels.length) % levels.length : e.key === "Home" ? 0 : e.key === "End" ? levels.length - 1 : -1;
+		if (to < 0) return;
+		e.preventDefault();
+		void change({ autonomy: levels[to]!.id });
+		(e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')[to])?.focus();
+	};
 	const steerId = useId();
 	const mainHint = useModelCatalog().data?.find((m) => m.default)?.label;
 	const row = cn("flex w-full items-center gap-2 rounded-md px-2 py-1 text-sm", phone && "min-h-11");
@@ -141,22 +156,23 @@ function SettingsMenu({ threadId, phone, onClose, extra }: { threadId: string; p
 				) : (
 					<div className="px-2 py-1">
 						<span id={autonomyId} className="text-sm">Autonomy</span>
-						<div role="radiogroup" aria-labelledby={autonomyId} data-testid="bar-autonomy" className="mt-1 grid grid-cols-3 rounded-lg bg-muted/70 p-0.5 ring-1 ring-border/60">
-							{AUTONOMY_LEVELS.map((l) => (
+						<div role="radiogroup" aria-labelledby={autonomyId} aria-describedby={noteId} data-testid="bar-autonomy" onKeyDown={onRadioKey} className={cn("mt-1 grid rounded-lg bg-muted/70 p-0.5 ring-1 ring-border/60", levels.length === 2 ? "grid-cols-2" : "grid-cols-3")}>
+							{levels.map((l) => (
 								<button
 									key={l.id}
 									type="button"
 									role="radio"
-									aria-checked={state.autonomy === l.id}
+									aria-checked={current === l.id}
+									tabIndex={l.id === current ? 0 : -1}
 									disabled={!loaded}
 									onClick={() => void change({ autonomy: l.id })}
-									className={cn("flex items-center justify-center rounded-md px-1 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50", phone ? "min-h-11" : "min-h-7", state.autonomy === l.id ? "bg-background text-foreground shadow-sm ring-1 ring-border/60" : "text-muted-foreground hover:text-foreground")}
+									className={cn("flex items-center justify-center rounded-md px-1 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50", phone ? "min-h-11" : "min-h-7", current === l.id ? "bg-background text-foreground shadow-sm ring-1 ring-border/60" : "text-muted-foreground hover:text-foreground")}
 								>
 									{l.label}
 								</button>
 							))}
 						</div>
-						<p data-testid="bar-autonomy-note" className="mt-1 text-xs text-muted-foreground">{autonomyNote(state.autonomy, mergeTarget)}</p>
+						<p id={noteId} data-testid="bar-autonomy-note" className="mt-1 text-xs text-muted-foreground">{autonomyNote(state.autonomy, mergeTarget)}</p>
 					</div>
 				)}
 				{loaded && (

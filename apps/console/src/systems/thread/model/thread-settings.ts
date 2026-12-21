@@ -1,6 +1,14 @@
 // The composer's per-thread controls: model tier and autonomy level. A change shows at once and is written through `update`;
 // if the wolf refuses, only the field that change touched goes back, and only if nothing newer has set it since.
-import type { ThreadAutonomy, ThreadSettingsPatch } from "@wolfpack/protocol";
+import { autonomyOf, type ThreadAutonomy, type ThreadSettingsPatch, type ThreadSettingsWire } from "@wolfpack/protocol";
+
+/** The settings a thread row carries (an older wolfd sends `autoShip` only), as values with the level resolved. */
+export function settingsValuesOf(wire: ThreadSettingsWire): SettingsValues {
+	return { tier: wire.tier, autonomy: autonomyOf(wire), ...(wire.steer !== undefined ? { steer: wire.steer } : {}) };
+}
+
+/** A write that an older wolfd also understands: the level plus the legacy boolean (it ignores `autonomy` and reads `autoShip`). */
+const withLegacyAutoShip = (patch: ThreadSettingsPatch): ThreadSettingsPatch => (patch.autonomy ? { ...patch, autoShip: patch.autonomy !== "ask" } : patch);
 
 /** The three Thread Autonomy levels, in the order the segmented control shows them. */
 export const AUTONOMY_LEVELS: { id: ThreadAutonomy; label: string }[] = [
@@ -10,6 +18,9 @@ export const AUTONOMY_LEVELS: { id: ThreadAutonomy; label: string }[] = [
 ];
 
 /** The one-line explanation under the control. Hands-off names the branch its PRs merge into (never stable). */
+/** Levels offered for a thread: the home thread has no feature close-out, so no Hands-off. */
+export const autonomyLevelsFor = (kind: string | undefined) => (kind === "home" ? AUTONOMY_LEVELS.filter((l) => l.id !== "hands-off") : AUTONOMY_LEVELS);
+
 export function autonomyNote(level: ThreadAutonomy, mergeTarget?: string): string {
 	if (level === "ask") return "Every task ship is confirmed on a card.";
 	if (level === "auto-ship") return "Tasks ship without a card; PRs wait for you.";
@@ -64,7 +75,7 @@ export function createThreadSettings(initial: SettingsValues, update: (patch: Th
 			}
 			set({ ...state, ...patch, error: null });
 			try {
-				await update(patch);
+				await update(withLegacyAutoShip(patch));
 			} catch (e) {
 				const back: Partial<SettingsValues> = {};
 				for (const f of fields) if (lastWrite[f] === id) (back as Record<Field, unknown>)[f] = before[f];

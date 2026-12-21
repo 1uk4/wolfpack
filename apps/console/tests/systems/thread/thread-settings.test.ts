@@ -68,3 +68,17 @@ describe("autonomyNote", () => {
 		assert.equal(autonomyNote("hands-off", "wolf/1uk4"), "Tasks ship automatically, and the thread merges its own PRs into wolf/1uk4 on green CI. Never into stable.");
 	});
 });
+
+describe("writing the level to an older wolfd", () => {
+	it("sends autoShip beside autonomy (true for auto-ship and hands-off, false for ask), and reads an old payload as ask or auto-ship", async () => {
+		const sent: Record<string, unknown>[] = [];
+		const c = createThreadSettings({ tier: "main", autonomy: "ask" }, async (p) => { sent.push(p as Record<string, unknown>); });
+		await c.change({ autonomy: "hands-off" });
+		await c.change({ autonomy: "ask" });
+		await c.change({ tier: "fast" });
+		assert.deepEqual(sent, [{ autonomy: "hands-off", autoShip: true }, { autonomy: "ask", autoShip: false }, { tier: "fast" }]);
+		const { settingsValuesOf } = await import("../../../src/systems/thread/model/thread-settings.ts");
+		assert.equal(settingsValuesOf({ tier: "main", autoShip: true }).autonomy, "auto-ship");
+		assert.equal(settingsValuesOf({ tier: "main" }).autonomy, "ask");
+	});
+});

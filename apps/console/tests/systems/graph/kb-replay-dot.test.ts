@@ -5,15 +5,15 @@ import { replayFireAt, travelPos } from "../../../src/systems/graph/views/canvas
 import { FIRE_MS, REPLAY_TIMING as T } from "../../../src/systems/graph/model/kb-replay.ts";
 
 describe("replayFireAt", () => {
-	it("flies the dot for 1000ms, then runs the nerve 800ms, stays lit 2200ms, rings 600ms", () => {
+	it("flies the dot for 1000ms, then runs the nerve 800ms, stays lit 2200ms, then is done (no ring after the path)", () => {
 		assert.deepEqual(replayFireAt(0, false, true, T), { travel: 0, st: { phase: "run", t: 0 } });
 		assert.equal(replayFireAt(500, false, true, T).travel, 0.5);
 		assert.equal(replayFireAt(1000, false, true, T).travel, null);
 		assert.deepEqual(replayFireAt(1400, false, true, T).st, { phase: "run", t: 0.5 });
 		assert.equal(replayFireAt(1800 + 1, false, true, T).st.phase, "lit");
-		assert.equal(replayFireAt(4000 + 1, false, true, T).st.phase, "ring");
-		assert.equal(replayFireAt(4600, false, true, T).st.phase, "done");
-		assert.equal(FIRE_MS, 4600);
+		assert.equal(replayFireAt(4000 - 1, false, true, T).st.phase, "lit");
+		assert.equal(replayFireAt(4000, false, true, T).st.phase, "done", "no ring phase after the path: replay's ring plays inside the lit phase");
+		assert.equal(FIRE_MS, 4000);
 	});
 	it("starts at the nerve with no wolf, and skips run and travel under reduced motion", () => {
 		assert.deepEqual(replayFireAt(400, false, false, T), { travel: null, st: { phase: "run", t: 0.5 } });

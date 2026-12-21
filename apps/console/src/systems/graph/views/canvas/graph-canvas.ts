@@ -435,7 +435,7 @@ class GraphCanvasRenderer {
 		this.requestRedraw();
 	}
 
-	/** KB replay: the same animation as live mode's KB write (the shared kb-life-draw helpers): a wolf-coloured dot flies to the domain node (none with live mode off), then the nerve runs from the domain out to the entry, stays lit, and ends in a ring (FIRE_MS in all). Drawn on top; no dim, no geometry rebuild. Ids not in the graph are skipped. Reduced motion: as live (the lit path, no travel). */
+	/** KB replay: the same animation as live mode's KB write (the shared kb-life-draw helpers): a wolf-coloured dot flies to the domain node (none with live mode off), then the nerve runs from the domain out to the entry, stays lit, with a ring at the entry as the head arrives (FIRE_MS in all). Drawn on top; no dim, no geometry rebuild. Ids not in the graph are skipped. Reduced motion: as live (the lit path, no travel). */
 	fire(ids: readonly string[], wolf?: string): void {
 		const live = ids.filter((id) => this.nodeById.has(id));
 		if (live.length === 0) return;
@@ -464,7 +464,7 @@ class GraphCanvasRenderer {
 			const color = (domId ? this.nodeById.get(domId)?.color : undefined) ?? (this.data?.colors ?? DEFAULT_COLORS).node;
 			ctx.save();
 			ctx.lineCap = "round";
-			drawPulseFx(ctx, { kind: "merge", outcome: "create" }, pts, pts[pts.length - 1]!, color, st, k, f.reduce, false, REPLAY_TIMING.fade, REPLAY_TIMING.glow);
+			drawPulseFx(ctx, { kind: "merge", outcome: "create" }, pts, pts[pts.length - 1]!, color, st, k, f.reduce, false, REPLAY_TIMING.fade, REPLAY_TIMING.glow, REPLAY_TIMING.pulse);
 			ctx.restore();
 		}
 	}

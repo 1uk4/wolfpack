@@ -55,12 +55,12 @@ export function batchKind(changes: readonly Change[]): string {
 export const BATCH_GAP_MS = 10 * 60_000;
 /** Play: one entry fires this long after the previous one in a batch. */
 export const FIRE_GAP_MS = 1000;
-/** Replay's own (shorter) timings for live's KB write animation, in ms: dot trip, nerve run, lit path (it lasts about 3 entries at FIRE_GAP_MS: nerve + glow = 3000), closing ring; the lit path eases out over `fade`. */
+/** Replay's own (shorter) timings for live's KB write animation, in ms: dot trip, nerve run, lit path (it lasts about 3 entries at FIRE_GAP_MS: nerve + glow = 3000); the lit path eases out over `fade`. `pulse` is the ring at the entry: it plays when the nerve head arrives (start of the lit path) and ends before the path fades, so it adds nothing to a fire's length. */
 export const REPLAY_TIMING = { travel: 1000, nerve: 800, glow: 2200, pulse: 600, fade: 600 } as const;
 /** How faint the wolves are drawn during a replay with Live off. */
 export const REPLAY_WOLF_ALPHA = 0.4;
-/** A replay fire is live's KB write animation: the dot's trip to the domain node, the nerve run, the lit path, the closing ring. Its length is the sum, and the last fire of a play is awaited this long. */
-export const FIRE_MS = REPLAY_TIMING.travel + REPLAY_TIMING.nerve + REPLAY_TIMING.glow + REPLAY_TIMING.pulse;
+/** A replay fire is live's KB write animation: the dot's trip to the domain node, the nerve run, the lit path (the arrival ring plays inside it). Its length is the sum, and the last fire of a play is awaited this long. */
+export const FIRE_MS = REPLAY_TIMING.travel + REPLAY_TIMING.nerve + REPLAY_TIMING.glow;
 
 /** Domain of an entry id `kb-<domain>-<id>` (the first segment; a hyphenated domain needs the graph, see enrichChanges). */
 export function domainOfEntryId(entryId: string): string | undefined {

@@ -216,14 +216,14 @@ export function drawFlightDot(ctx: CanvasRenderingContext2D, p: Pt, r: number, c
 /** Phase lengths (ms) of a replay fire; live's own are the KB_* constants. */
 export interface ReplayTiming { travel: number; nerve: number; glow: number; pulse: number; /** the lit path eases out over this last part of `glow` (live: 1000) */ fade: number }
 
-/** Where a replay fire is `elapsed` ms in: the dot's eased progress to the domain node (null with no dot, once it arrived, or under reduced motion) and the nerve state live uses (run, lit, ring, done). */
+/** Where a replay fire is `elapsed` ms in: the dot's eased progress to the domain node (null with no dot, once it arrived, or under reduced motion) and the nerve state live uses (run, lit, done: replay has no closing ring phase, its ring is drawn inside the lit phase, see drawPulseFx `arrivalRingMs`). */
 export function replayFireAt(elapsed: number, reduced: boolean, hasDot: boolean, tm: ReplayTiming): { travel: number | null; st: { phase: "run" | "lit" | "ring" | "done"; t: number } } {
 	const lead = hasDot && !reduced ? tm.travel : 0;
-	return { travel: lead > 0 && elapsed < lead ? smooth(Math.max(0, elapsed) / lead) : null, st: kbNerveState({ at: lead }, elapsed, reduced, tm) };
+	return { travel: lead > 0 && elapsed < lead ? smooth(Math.max(0, elapsed) / lead) : null, st: kbNerveState({ at: lead }, elapsed, reduced, { ...tm, pulse: 0 }) };
 }
 
 /** A filed entry's nerve (path run, lit path, temp dot, rings, retire ghost) at nerve state `st`. Shared by live pulses and replay fires; `end` is the entry's place. */
-export function drawPulseFx(ctx: CanvasRenderingContext2D, pl: Pick<KbPulse, "kind" | "outcome">, pts: readonly Pt[], end: Pt, color: string, st: { phase: "run" | "lit" | "ring" | "done"; t: number }, k: number, reduced: boolean, entryMissing: boolean, fadeMs = 1000, glowMs = KB_NERVE_GLOW_MS): void {
+export function drawPulseFx(ctx: CanvasRenderingContext2D, pl: Pick<KbPulse, "kind" | "outcome">, pts: readonly Pt[], end: Pt, color: string, st: { phase: "run" | "lit" | "ring" | "done"; t: number }, k: number, reduced: boolean, entryMissing: boolean, fadeMs = 1000, glowMs = KB_NERVE_GLOW_MS, arrivalRingMs = 0): void {
 	if (pts.length > 1 && st.phase !== "ring") {
 			// reduced motion: the whole path fades in and out; otherwise the head runs, then the path stays lit (easing out over the last second)
 			const glow = reduced ? Math.sin(Math.PI * st.t) : st.phase === "run" ? 1 : Math.min(1, ((1 - st.t) * glowMs) / fadeMs);
@@ -271,6 +271,15 @@ export function drawPulseFx(ctx: CanvasRenderingContext2D, pl: Pick<KbPulse, "ki
 			ctx.fill();
 			ctx.stroke();
 			ctx.restore();
+		}
+		if (arrivalRingMs > 0 && st.phase === "lit" && pl.kind !== "retire" && st.t * glowMs < arrivalRingMs) {
+			// replay: the ring at the entry plays as the nerve head arrives, over the lit path, and is gone before the path fades
+			const u = reduced ? 0.4 : (st.t * glowMs) / arrivalRingMs;
+			ctx.lineWidth = 1.6 / k;
+			ctx.strokeStyle = rgba(color, 0.8 * (1 - u));
+			ctx.beginPath();
+			ctx.arc(end.x, end.y, (6 + u * 18) / k, 0, Math.PI * 2);
+			ctx.stroke();
 		}
 		if (st.phase === "ring" && pl.kind !== "retire") {
 			const u = reduced ? 0.4 : st.t;

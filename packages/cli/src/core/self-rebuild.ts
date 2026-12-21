@@ -8,7 +8,8 @@
  * half-written file. The lock only serialises rebuilds. A temp outDir swap is not trivial with turbo's cached outputs.
  *
  * Fast path: the stamp stores a cheap key (HEAD, the branch ref and the index mtime). When it is unchanged and the stamp
- * was clean, no git process runs. It catches branch moves, commits and staging, not unstaged edits on a clean build.
+ * was clean, no git process runs. It catches branch moves, commits and staging, not unstaged edits on a clean build
+ * (escape hatch: `git add -N <file>` or `git add` the edit; it changes the index).
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -78,7 +79,7 @@ function readCurrent(pkgDir: string): { root: string; stamp: BuildStamp } | unde
     if (path.relative(root, pkgDir).split(path.sep).join("/") !== "packages/cli") return undefined;
     const tree = git(root, ["rev-parse", `HEAD:${TREE_PATH}`]).trim();
     const ignoreLock = `:(exclude)${TREE_PATH}/cli/${LOCK_FILE}`;
-    const diff = git(root, ["diff", "HEAD", "--", TREE_PATH, ignoreLock]);
+    const diff = git(root, ["diff", "--no-ext-diff", "HEAD", "--", TREE_PATH, ignoreLock]);
     const untracked = git(root, ["ls-files", "-o", "--exclude-standard", "-z", "--", TREE_PATH, ignoreLock]).split("\0").filter(Boolean)
       .map((f) => `${f}@${statSync(path.join(root, f)).mtimeMs}`);
     const dirty = diff !== "" || untracked.length > 0;
@@ -88,10 +89,16 @@ function readCurrent(pkgDir: string): { root: string; stamp: BuildStamp } | unde
   }
 }
 
+function writeJsonAtomic(file: string, value: unknown): void {
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, JSON.stringify(value) + "\n");
+  renameSync(tmp, file);
+}
+
 /** Called by the build: records what the fresh dist was built from. */
 export function writeStamp(pkgDir: string): void {
   const cur = readCurrent(pkgDir);
-  if (cur) writeFileSync(path.join(pkgDir, "dist", STAMP_FILE), JSON.stringify(cur.stamp) + "\n");
+  if (cur) writeJsonAtomic(path.join(pkgDir, "dist", STAMP_FILE), cur.stamp);
 }
 
 function readJson<T>(file: string): T | undefined {
@@ -149,11 +156,16 @@ export function ensureFresh(o: SelfRebuildOptions): { exit: number } | undefined
   const cur = readCurrent(pkgDir);
   if (!cur) return undefined;
   if (stamp?.content === cur.stamp.content) {
-    if (stamp.key !== cur.stamp.key) writeFileSync(path.join(dist, STAMP_FILE), JSON.stringify(cur.stamp) + "\n"); // refresh the fast-path key
+    if (stamp.key !== cur.stamp.key) writeJsonAtomic(path.join(dist, STAMP_FILE), cur.stamp); // refresh the fast-path key
     return undefined;
   }
-  if (readJson<{ content: string }>(path.join(dist, FAILED_FILE))?.content === cur.stamp.content) {
-    warn("CLI rebuild failed earlier for this checkout state; using the old build (edit the tree to retry)");
+  const failedFile = path.join(dist, FAILED_FILE);
+  const failed = readJson<{ content: string; warned?: boolean }>(failedFile);
+  if (failed?.content === cur.stamp.content) {
+    if (!failed.warned) {
+      warn("CLI rebuild failed earlier for this checkout state; using the old build (edit the tree to retry)");
+      try { writeJsonAtomic(failedFile, { ...failed, warned: true }); } catch { /* dist missing */ }
+    }
     return undefined;
   }
 
@@ -168,21 +180,25 @@ export function ensureFresh(o: SelfRebuildOptions): { exit: number } | undefined
     warn("another CLI rebuild is still running; using the old build");
     return undefined;
   }
+  let built = false;
   try {
     // Another invocation may have rebuilt while we waited.
-    if (readJson<BuildStamp>(path.join(dist, STAMP_FILE))?.content === cur.stamp.content) return rerun();
-    warn("CLI build is stale for this checkout; rebuilding (set WOLFPACK_NO_SELF_REBUILD=1 to skip)");
-    let status = 1;
-    try { status = (o.build ?? turboBuild)(cur.root); } catch { /* counts as failed */ }
-    if (status !== 0) {
-      try { writeFileSync(path.join(dist, FAILED_FILE), JSON.stringify({ content: cur.stamp.content }) + "\n"); } catch { /* dist missing */ }
-      warn("rebuild failed; continuing with the old build");
-      return undefined;
+    if (readJson<BuildStamp>(path.join(dist, STAMP_FILE))?.content === cur.stamp.content) built = true;
+    else {
+      warn("CLI build is stale for this checkout; rebuilding (set WOLFPACK_NO_SELF_REBUILD=1 to skip)");
+      let status = 1;
+      try { status = (o.build ?? turboBuild)(cur.root); } catch { /* counts as failed */ }
+      if (status !== 0) {
+        try { writeJsonAtomic(failedFile, { content: cur.stamp.content }); } catch { /* dist missing */ }
+        warn("rebuild failed; continuing with the old build");
+        return undefined;
     }
-    rmSync(path.join(dist, FAILED_FILE), { force: true });
+    rmSync(failedFile, { force: true });
     writeStamp(pkgDir); // a turbo cache hit restores an older stamp, so record the state here too
-    return rerun();
+    built = true;
+    }
   } finally {
-    rmSync(lock, { force: true });
+    rmSync(lock, { force: true }); // released before the re-run: a long command must not stall waiters
   }
+  return built ? rerun() : undefined;
 }

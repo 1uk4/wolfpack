@@ -10,6 +10,7 @@ let pkgDir: string;
 let builds: number;
 let runs: { argv: string[]; env: NodeJS.ProcessEnv }[];
 let warnings: string[];
+let lockHeldDuringRun: boolean[];
 
 const git = (...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: root, stdio: "ignore" });
 const edit = (text: string) => writeFileSync(join(root, "packages", "lib", "a.ts"), text);
@@ -18,7 +19,7 @@ const call = (o: { build?: number; lockWaitMs?: number; env?: NodeJS.ProcessEnv 
   ensureFresh({
     argv: ["status"], pkgDir, env: o.env ?? {}, lockWaitMs: o.lockWaitMs ?? 0, warn: (l) => warnings.push(l),
     build: () => { builds++; return o.build ?? 0; },
-    run: (_bin, argv, env) => { runs.push({ argv, env }); return { status: 3, signal: null }; },
+    run: (_bin, argv, env) => { runs.push({ argv, env }); lockHeldDuringRun.push(existsSync(join(pkgDir, ".rebuild.lock"))); return { status: 3, signal: null }; },
   });
 
 beforeEach(() => {
@@ -30,7 +31,7 @@ beforeEach(() => {
   writeFileSync(join(pkgDir, "package.json"), "{}\n");
   git("init", "-q"); edit("v1"); git("add", "."); git("commit", "-q", "-m", "v1");
   writeStamp(pkgDir);
-  builds = 0; runs = []; warnings = [];
+  builds = 0; runs = []; warnings = []; lockHeldDuringRun = [];
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
@@ -44,6 +45,7 @@ describe("ensureFresh", () => {
     expect(runs[0]!.env.WOLFPACK_NO_SELF_REBUILD).toBe("1");
     expect(call()).toBeUndefined();
     expect(builds).toBe(1);
+    expect(lockHeldDuringRun).toEqual([false]); // the lock is released before the CLI re-runs
   });
 
   it("does nothing with WOLFPACK_NO_SELF_REBUILD=1", () => {
@@ -82,7 +84,7 @@ describe("ensureFresh", () => {
     expect(call({ build: 1 })).toBeUndefined();
     expect(call({ build: 1 })).toBeUndefined();
     expect(builds).toBe(1);
-    expect(warnings.some((w) => w.includes("failed earlier"))).toBe(true);
+    expect(warnings.filter((w) => w.includes("failed earlier"))).toHaveLength(1); // once per failure hash
     commit("v3");
     expect(call()).toEqual({ exit: 3 });
     expect(builds).toBe(2);

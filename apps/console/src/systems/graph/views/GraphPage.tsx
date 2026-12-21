@@ -255,6 +255,15 @@ export function GraphPage() {
 	const wide = useIsWide();
 	const viewerOpen = useViewer(...VIEWER_ARGS).open;
 	useEffect(() => { if (!wide && viewerOpen) setUserOpen(false); }, [wide, viewerOpen]);
+	// On a phone the dock sheet covers the map: when a replay starts firing it drops to its short peek, so the nerves show above it (the grabber raises it again).
+	const [peek, setPeek] = useState(false);
+	useEffect(() => {
+		let on = false;
+		const offFire = replayBus.subscribe(() => { if (!on && !wide) setPeek(true); on = true; });
+		const offStop = replayBus.subscribeWolves((names) => { if (names === null) on = false; });
+		return () => { offFire(); offStop(); };
+	}, [wide]);
+	useEffect(() => { if (!panelOpen) setPeek(false); }, [panelOpen]);
 	const hashQuery = useHashQuery();
 	const queryRef = useRef(hashQuery);
 	queryRef.current = hashQuery;
@@ -320,7 +329,7 @@ export function GraphPage() {
 			) : null}
 			</div>
 			<GraphViewerPanes />
-			<KnowledgeDock views={panelViews} open={panelOpen} onClose={() => setUserOpen(false)} focusNode={selected} onFocusNode={focusFromPanel} threads={data?.threads ?? []} />
+			<KnowledgeDock peek={peek && !wide} onPeekToggle={() => setPeek((p) => !p)} views={panelViews} open={panelOpen} onClose={() => setUserOpen(false)} focusNode={selected} onFocusNode={focusFromPanel} threads={data?.threads ?? []} />
 			</div>
 		</GraphFrame>
 	);

@@ -302,7 +302,7 @@ export class FeatureHandoff {
       return;
     }
     try {
-      await t.submit(endOfFeatureText(featureId, base, branch), "steer", []);
+      await t.submit(endOfFeatureText(featureId, base, branch, t.settings.autonomy), "steer", []);
     } catch (e) {
       if (den) releaseEndOfFeature(den, t.summary.id, onError);
       throw e;

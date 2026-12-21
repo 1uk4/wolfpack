@@ -158,6 +158,7 @@ describe("handoff to a feature thread", () => {
         expect(repo!.git(["rev-parse", "HEAD"], t.workspace?.path)).toBe(ahead);
         expect(t.handoff?.notice).toBeUndefined();
         expect(loadThreads(join(w.root, "den")).find((s) => s.id === t.id)?.baseRef).toBe("rel");
+        expect((await w.client.getThread(t.id)).mergeTarget).toBe("rel"); // the summary the console reads
       } finally {
         await new Promise((r) => work.close(r));
       }

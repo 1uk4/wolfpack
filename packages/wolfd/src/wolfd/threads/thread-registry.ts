@@ -25,6 +25,7 @@ import type { Children } from "../children/children.js";
 import { markConversationThread } from "@wolfpack/engine/tools/fence.js";
 import { usage } from "../adapters/usage.js";
 import { loadThreadModel, loadThreads } from "./threads.js";
+import { mergeTarget } from "./end-of-feature.js";
 import type { WolfServerOptions } from "../lifecycle/options.js";
 import type { FocusStore } from "../ports/focus-store.js";
 import type { WorkspaceWiring } from "../workspace/workspace-wiring.js";
@@ -264,6 +265,10 @@ export class ThreadRegistry {
     const home = (summary as { kind?: string }).kind === "home";
     const key = `${summary.id}|${workspace?.path ?? ""}`;
     const workspaceName = this.d.ws.nameCache.resolve(key, this.d.ws.contexts(), { home, ...(workspace?.path ? { path: workspace.path } : {}), mainDir: () => (this.d.opts.den ? loadThreads(this.d.opts.den).find((x) => x.id === summary.id)?.workspace?.repo?.mainDir : undefined) }, this.d.ws.defaultContext()?.name);
-    return workspaceName ? ({ ...base, workspaceName } as S) : base;
+    const named = workspaceName ? ({ ...base, workspaceName } as S) : base;
+    if ((summary as { kind?: string }).kind !== "feature") return named;
+    const saved = this.d.opts.den ? loadThreads(this.d.opts.den).find((x) => x.id === summary.id) : undefined;
+    const target = mergeTarget({ baseRef: saved?.baseRef, workspaceBase: saved?.workspaceBase });
+    return target ? ({ ...named, mergeTarget: target } as S) : named;
   }
 }

@@ -122,7 +122,10 @@ export function macDeps(p, env = process.env, channel = "stable") {
 			if (!atLeast(stamped, entry.version)) return { ok: false, code: "behind-stable", message: `Mac behind stable: merge stable back (checkout stamps ${stamped ?? "no version"}, stable is ${entry.version})` };
 			fs.mkdirSync(path.dirname(p.restartFile), { recursive: true });
 			fs.writeFileSync(p.restartFile, `${entry.version}\n`);
-			if (node("stack.mjs", ["restart"]) !== 0) return { ok: false, code: "restart-failed", message: "pnpm stack restart failed" };
+			if (node("stack.mjs", ["restart"]) !== 0) {
+				fs.rmSync(p.restartFile, { force: true }); // the restart did not happen: no marker may claim it did
+				return { ok: false, code: "restart-failed", message: "pnpm stack restart failed" };
+			}
 			return { ok: true };
 		},
 		probe: async (_u, entry) => {
@@ -130,7 +133,10 @@ export function macDeps(p, env = process.env, channel = "stable") {
 			for (let i = 0; i < 40; i++) {
 				await sleep(3_000); // restart is fire-and-forget: the helper waits 2s, then SIGTERMs (up to 40s)
 				v = await healthVersion(p.port);
-				if (atLeast(v, entry.version)) return { healthy: true };
+				if (atLeast(v, entry.version)) {
+					fs.rmSync(p.restartFile, { force: true }); // the run lived to see the new version up: the marker has done its job
+					return { healthy: true };
+				}
 			}
 			return { healthy: false, message: `/healthz on :${p.port} reports ${v ?? "no answer"} after the restart, want ${entry.version}` };
 		},

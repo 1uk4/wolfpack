@@ -32,11 +32,11 @@ const NO_DOMAIN = /could not find domain|domain does not support|no such process
 const NO_SERVICE = /could not find service/i;
 
 /** A real `node`: WOLFPACK_NODE, this process when it is one (a packaged workerd's execPath is not), else the usual install dirs and PATH. */
-function resolveNode(env: NodeJS.ProcessEnv): string | undefined {
+export function resolveNode(env: NodeJS.ProcessEnv, execPath = process.execPath, fixedDirs = ["/opt/homebrew/bin", "/usr/local/bin"]): string | undefined {
   const pinned = env.WOLFPACK_NODE?.trim();
   if (pinned && existsSync(pinned)) return pinned;
-  if (/^node(\.exe)?$/i.test(path.basename(process.execPath))) return process.execPath;
-  const dirs = [...(env.PATH ?? "").split(path.delimiter), "/opt/homebrew/bin", "/usr/local/bin"].filter(Boolean);
+  if (/^node(\.exe)?$/i.test(path.basename(execPath))) return execPath;
+  const dirs = [...(env.PATH ?? "").split(path.delimiter), ...fixedDirs].filter(Boolean);
   return dirs.map((d) => path.join(d, "node")).find((f) => existsSync(f));
 }
 
@@ -45,15 +45,20 @@ function resolveNode(env: NodeJS.ProcessEnv): string | undefined {
  * stack it restarts. It consumes the run-now request like a kicked agent, so the lock and run-now stay the one entry. Output goes to a log
  * next to the status file. Undefined when no runtime or no node is known.
  */
-export function detachedStarter(env: NodeJS.ProcessEnv, logDir: string): (() => boolean) | undefined {
+const CHILD_ENV = /^(PATH|HOME|USER|LANG|TMPDIR|STACK_.*|WOLFPACK_.*)$/;
+/** Only what the updater needs: no API keys or tokens from the workerd environment reach the detached child. */
+const childEnv = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => Object.fromEntries(Object.entries(env).filter(([k]) => CHILD_ENV.test(k)));
+
+export function detachedStarter(env: NodeJS.ProcessEnv, logDir: string, deps: { spawnFn?: typeof spawn; execPath?: string; fixedDirs?: string[] } = {}): (() => boolean) | undefined {
   const runtime = env.STACK_RUNTIME?.trim();
-  const node = runtime ? resolveNode(env) : undefined;
+  const node = runtime ? resolveNode(env, deps.execPath, deps.fixedDirs) : undefined;
   if (!runtime || !node) return undefined;
   return () => {
     let fd: number | undefined;
     try {
       fd = openSync(path.join(logDir, "auto-update-detached.log"), "a", 0o600);
-      const c = spawn(node, [path.join(runtime, "scripts", "auto-update-mac.mjs"), "run"], { detached: true, stdio: ["ignore", fd, fd], cwd: runtime, env });
+      const c = (deps.spawnFn ?? spawn)(node, [path.join(runtime, "scripts", "auto-update-mac.mjs"), "run"], { detached: true, stdio: ["ignore", fd, fd], cwd: runtime, env: childEnv(env) });
+      // Async spawn failures (ENOENT, EACCES) arrive as an event after we have answered ok; there is nobody to tell, and an unhandled one would crash workerd. The updater status and the log show a run that never started.
       c.on("error", () => {});
       c.unref();
       return true;

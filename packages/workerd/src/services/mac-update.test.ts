@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { LinkCmd } from "@wolfpack/protocol";
 import { createCommandRunner } from "../router/commands.js";
-import { createMacUpdate } from "./mac-update.js";
+import { createMacUpdate, detachedStarter, resolveNode } from "./mac-update.js";
 
 let dir = "";
 let calls: string[][] = [];
@@ -102,5 +102,29 @@ describe("Mac update.run", () => {
     expect(await runner.handle({ ...cmd, id: "c-2" } as LinkCmd)).toMatchObject({ ok: false, code: "update_busy" });
     release();
     expect(await first).toMatchObject({ ok: true });
+  });
+});
+
+describe("detachedStarter", () => {
+  const fakeNode = () => {
+    const f = join(dir, "mynode");
+    writeFileSync(f, "");
+    return f;
+  };
+  it("pins WOLFPACK_NODE, and returns undefined with no node or no runtime", () => {
+    expect(resolveNode({ WOLFPACK_NODE: fakeNode() }, "/Applications/Wolf.app/workerd")).toBe(join(dir, "mynode"));
+    expect(resolveNode({ PATH: join(dir, "empty") }, "/Applications/Wolf.app/workerd", [])).toBeUndefined();
+    expect(detachedStarter({ WOLFPACK_NODE: fakeNode() }, dir)).toBeUndefined(); // no STACK_RUNTIME
+    expect(detachedStarter({ STACK_RUNTIME: dir, PATH: join(dir, "empty") }, dir, { execPath: "/x/workerd", fixedDirs: [] })).toBeUndefined(); // no node anywhere
+  });
+  it("starts the updater detached with only allowlisted env, logging to the log dir", () => {
+    const seen: { cmd: string; args: string[]; opts: { detached?: boolean; env?: Record<string, string> } }[] = [];
+    const spawnFn = ((cmd: string, args: string[], opts: never) => (seen.push({ cmd, args, opts }), { on() {}, unref() {} })) as never;
+    const env = { WOLFPACK_NODE: fakeNode(), STACK_RUNTIME: dir, PATH: "/bin", HOME: "/h", ANTHROPIC_API_KEY: "sk-x", GITHUB_TOKEN: "t", WOLFPACK_HOME: "/w" };
+    expect(detachedStarter(env, dir, { spawnFn })!()).toBe(true);
+    expect(seen[0].cmd).toBe(join(dir, "mynode"));
+    expect(seen[0].opts.detached).toBe(true);
+    expect(Object.keys(seen[0].opts.env!).sort()).toEqual(["HOME", "PATH", "STACK_RUNTIME", "WOLFPACK_HOME", "WOLFPACK_NODE"]);
+    expect(existsSync(join(dir, "auto-update-detached.log"))).toBe(true);
   });
 });

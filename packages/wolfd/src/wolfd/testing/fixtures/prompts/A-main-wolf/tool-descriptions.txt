@@ -5,7 +5,7 @@ Ask the owner structured questions after you have given the big picture in your 
 Replace the pages of an open `ask` questionnaire that the owner has not moved past yet (use the call id from the ask result). Keeps the pages they moved past. Errors if the call id is not an open questionnaire or a question id repeats an answered one.
 
 ===== tool.bash (extension coding-tools) =====
-Execute a bash command in the current working directory. Returns combined stdout and stderr. Output is truncated to last 2000 lines or 50KB (whichever is hit first). If truncated, full output is saved to a temp file. Optionally provide a timeout in seconds.
+Execute a bash command in the current working directory. Returns combined stdout and stderr. Output is truncated to last 2000 lines or 50KB (whichever is hit first). If truncated, full output is saved to a temp file. Optionally provide a timeout in seconds. Default timeout 600 s; pass `timeout` (seconds) for longer commands such as builds, installs, deploys or full test runs.
 
 ===== tool.edit (extension coding-tools) =====
 Edit a single file using exact text replacement. Every edits[].oldText must match a unique, non-overlapping region of the original file. If two changes affect the same block or nearby lines, merge them into one edit instead of emitting overlapping edits. Do not include large unchanged regions just to connect distant changes.

@@ -140,8 +140,10 @@ function IntensityControl({ value, onChange }: { value: number; onChange: (n: nu
 }
 
 /** A dropdown checklist: `selected` null = all. Ticking every option or none reads as all (null); the trigger names the choice. */
-function ChecklistMenu({ label, allLabel, countNoun, options, selected, onChange }: {
+function ChecklistMenu({ label, hideLabel, allLabel, countNoun, options, selected, onChange }: {
 	label: string;
+	/** No heading text above the menu (the row above already says it); the trigger keeps `label` as its aria-label. */
+	hideLabel?: boolean;
 	allLabel: string;
 	countNoun: string;
 	options: readonly { value: string; label: string }[];
@@ -158,7 +160,7 @@ function ChecklistMenu({ label, allLabel, countNoun, options, selected, onChange
 	const text = chosen.length === 0 ? allLabel : chosen.length === 1 ? chosen[0]!.label : `${chosen.length} ${countNoun}`;
 	return (
 		<div className="flex min-w-0 flex-1 flex-col gap-0.5 text-[10px] text-muted-foreground">
-			{label}
+			{hideLabel ? null : label}
 			<DropdownMenu>
 				<DropdownMenuTrigger aria-label={label} className={`${SELECT} flex items-center justify-between gap-1 text-left`}>
 					<span className="truncate">{text}</span>
@@ -221,20 +223,23 @@ export function SimpleControls({
 						onChange={(next) => changeSettings((cur) => ({ ...cur, domains: next }))}
 					/>
 				</div>
-				<div className="mt-1 flex">
-					<ChecklistMenu
-						label="Wolves"
-						allLabel="All wolves"
-						countNoun="wolves"
-						options={[...(wolfNames ?? []), ...(settings.wolves ?? []).filter((n) => !(wolfNames ?? []).includes(n))].map((n) => ({ value: n, label: n }))}
-						selected={settings.wolves}
-						onChange={(next) => changeSettings((cur) => ({ ...cur, wolves: next }))}
-					/>
-				</div>
 				<div className="mt-1 flex flex-col">
 				<Switch row label="Work items" checked={settings.layers.work} onChange={(on) => changeSettings((cur) => ({ ...cur, layers: { ...cur.layers, work: on } }))} />
 				<Switch row label="Workspaces" checked={settings.layers.workspaces} onChange={(on) => changeSettings((cur) => ({ ...cur, layers: { ...cur.layers, workspaces: on } }))} />
-				<Switch row label="Live" checked={settings.live.enabled} onChange={(on) => changeSettings((cur) => ({ ...cur, live: { ...cur.live, enabled: on } }))} />
+				<Switch row label="Wolves" checked={settings.live.enabled} onChange={(on) => changeSettings((cur) => ({ ...cur, live: { ...cur.live, enabled: on } }))} />
+				{settings.live.enabled && (
+					<div className="mt-1 flex">
+						<ChecklistMenu
+							label="Wolves"
+							hideLabel
+							allLabel="All wolves"
+							countNoun="wolves"
+							options={[...(wolfNames ?? []), ...(settings.wolves ?? []).filter((n) => !(wolfNames ?? []).includes(n))].map((n) => ({ value: n, label: n }))}
+							selected={settings.wolves}
+							onChange={(next) => changeSettings((cur) => ({ ...cur, wolves: next }))}
+						/>
+					</div>
+				)}
 				</div>
 			</Section>
 			<Section title="Labels">

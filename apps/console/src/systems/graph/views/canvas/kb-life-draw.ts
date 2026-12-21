@@ -194,12 +194,23 @@ export function drawKbLife(ctx: CanvasRenderingContext2D, kb: KbLife, host: KbDr
 	}
 	drawOrbitOverflow(ctx, cur, orbitOverflow(kb.flights.filter((f) => f.kind !== "work" && !f.result).length, LIVE_TUNING.kbMaxItems), k, hr, host.colors.label, host.fontFamily);
 
-	// Results: the filed entry's nerve. A pulse runs down the tree edges (domain, section(s), entry), the path stays lit, then a ring at the entry.
-	for (const pl of kb.pulses) {
+	// Results: the filed entry's nerve (the same draw the replayer feeds).
+	drawKbNerves(ctx, kb.pulses, host, k, wall, reduced, targets);
+	ctx.restore();
+}
+
+/**
+ * Draws each pulse's nerve at `now`: the run down the tree, the lit path, the ring. `now` is whatever clock the caller keeps (the wall clock live,
+ * the replay clock in the replayer), so live and replay share this one path. A pulse not yet fired (`at` after `now`) draws nothing.
+ */
+export function drawKbNerves(ctx: CanvasRenderingContext2D, pulses: readonly KbPulse[], host: KbDrawHost, k: number, now: number, reduced: boolean, targets?: KbHoverTarget[]): void {
+	const wall = now;
+	for (const pl of pulses) {
 		const color = host.nodeColor(`dom:${pl.domain ?? ""}`) ?? host.colors.node;
 		const pts = nerveIds(host, pl).map((id) => host.nodePos(id)).filter((q): q is Pt => !!q);
 		const end = pts[pts.length - 1] ?? resultPos(host, { outcome: pl.kind, ...(pl.section ? { section: pl.section } : {}), ...(pl.domain ? { domain: pl.domain } : {}) }, pl.domain);
 		if (!end) continue;
+		if (pl.at > now) continue;
 		const st = kbNerveState(pl, wall, reduced);
 		if (st.phase === "done") continue;
 		if (pts.length > 1 && st.phase !== "ring") {
@@ -260,7 +271,6 @@ export function drawKbLife(ctx: CanvasRenderingContext2D, kb: KbLife, host: KbDr
 			ctx.stroke();
 		}
 	}
-	ctx.restore();
 }
 
 function beside(b: KbWolfBody, i: number, k: number): Pt {

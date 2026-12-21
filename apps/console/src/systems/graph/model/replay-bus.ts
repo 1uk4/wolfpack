@@ -1,12 +1,19 @@
-// The replayer panel's highlight, handed to the graph page's canvas (the panel is hosted away from the renderer). Null restores the search highlight.
+// The replayer panel's output, handed to the graph page (the panel is hosted away from the renderer): the static highlight of a hovered or selected batch
+// (null restores the search highlight), and the nerve frame (pulses fired so far and the replay clock) that the live KB nerve draw plays.
 import type { HighlightSetOut } from "./kb-replay";
+import type { KbPulse } from "./live/kb-life";
 
-type Sets = HighlightSetOut[] | null;
-let current: Sets = null;
-const listeners = new Set<(s: Sets) => void>();
+export interface NerveFrame { pulses: readonly KbPulse[]; now: number }
 
-export const replayBus = {
-	set(s: Sets): void { current = s; for (const l of [...listeners]) l(s); },
-	get: (): Sets => current,
-	subscribe(l: (s: Sets) => void): () => void { listeners.add(l); return () => { listeners.delete(l); }; },
-};
+function channel<T>() {
+	let current: T | null = null;
+	const listeners = new Set<(v: T | null) => void>();
+	return {
+		set(v: T | null): void { current = v; for (const l of [...listeners]) l(v); },
+		get: (): T | null => current,
+		subscribe(l: (v: T | null) => void): () => void { listeners.add(l); return () => { listeners.delete(l); }; },
+	};
+}
+
+export const replayBus = channel<HighlightSetOut[]>();
+export const nerveBus = channel<NerveFrame>();

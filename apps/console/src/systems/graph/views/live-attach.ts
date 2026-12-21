@@ -7,7 +7,7 @@ import type { PositionMap } from "../model/graph-persistence";
 import { LiveOverlay, liveSettingsOf, type OverlayCard, type OverlayHit, type Pt } from "./canvas/live-overlay";
 import type { RosterThread } from "../model/live/live-state";
 import type { Decision } from "../../../shared/query/kb-decisions";
-import type { KbPendingItem } from "../model/live/kb-life";
+import type { KbPendingItem, KbPulse } from "../model/live/kb-life";
 import type { RendererCallbacks } from "./canvas/map-types";
 
 /** What the overlay needs of the renderer (the real GraphCanvasRenderer fits). */
@@ -74,6 +74,8 @@ export interface LiveAttachment {
 	runAction(card: OverlayCard): void;
 	/** The KB log's hover: ring the flying topic / curator it names (null clears). */
 	setKbFocus(f: KbFocusInput | null): void;
+	/** The replayer's pulses and replay clock, drawn by the live nerve draw (null stops it). */
+	setReplay(f: { pulses: readonly KbPulse[]; now: number } | null): void;
 	/** Detach, stop its clock and drop the pack.activity subscription, so the hub stops asking for activity frames. */
 	stop(): void;
 }
@@ -187,6 +189,7 @@ export function attachLiveOverlay(input: LiveAttachInput): LiveAttachment {
 			if (a.kind === "answer") input.onAnswer?.(a.wolf, a.threadId);
 			else input.onOpenThread?.(a.wolf, a.threadId);
 		},
+		setReplay: (f) => overlay.setReplay(f),
 		setKbFocus: (f) => overlay.setKbFocus(f && (f.topicId || f.curator) ? { topicId: f.topicId, curator: f.curator } : null),
 		threadNode: (ref, has) => overlay.threadFocusId(ref, has),
 		stop() {

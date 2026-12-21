@@ -28,7 +28,7 @@ import { bindKbHover } from "./kb-hover-bind";
 import { panelSelection, selectionHref, threadAddress } from "../model/panel-selection";
 import { graphItemOf, graphViewerHost, openGraphItem } from "../model/open-graph-item";
 import { GraphViewerPanes } from "./GraphViewerPanes";
-import { replayBus } from "../model/replay-bus";
+import { nerveBus, replayBus } from "../model/replay-bus";
 import { useIsWide } from "../../../shared/ui/use-media";
 import { hostStoreArgs } from "../../../shared/viewer/viewer-host";
 import { useViewer } from "../../../shared/viewer/viewer-store";
@@ -246,6 +246,12 @@ export function GraphPage() {
 		const off = replayBus.subscribe((s) => renderer.setHighlightSets(s));
 		return () => { off(); renderer.setHighlightSets(null); };
 	}, [renderer]);
+	// The replayer's batches play through the live overlay's KB nerve draw on the replay clock.
+	useEffect(() => {
+		attachment.current?.setReplay(nerveBus.get());
+		const off = nerveBus.subscribe((f) => attachment.current?.setReplay(f));
+		return () => { off(); attachment.current?.setReplay(null); };
+	}, [renderer, liveOn]);
 	// On a phone a viewer pane is a full sheet: opening one lowers the dock so it does not cover the pane.
 	const wide = useIsWide();
 	const viewerOpen = useViewer(...VIEWER_ARGS).open;

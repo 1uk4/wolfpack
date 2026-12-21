@@ -15,7 +15,7 @@ import { LABEL_LEVELS, type LabelObstacle } from "../../model/label-lod";
 import { progressShare } from "../../model/feature-progress";
 import { redact } from "../../model/privacy";
 import type { Decision } from "../../../../shared/query/kb-decisions";
-import { applyKbDecisions, kbWaitingDomains, emptyKbLife, isKbVerb, kbLifeRate, reduceKbLife, stepKbLife, syncPendingKb, type KbPendingItem } from "../../model/live/kb-life";
+import { applyKbDecisions, kbWaitingDomains, emptyKbLife, isKbVerb, kbLifeRate, reduceKbLife, stepKbLife, syncPendingKb, type KbPendingItem, type KbPulse } from "../../model/live/kb-life";
 import { isMotionReduced, type MotionMode } from "../../model/live/motion-mode";
 import { WOLF_HEAD_BOX, WOLF_HEAD_PATH } from "./wolf-head-path";
 import { AMBER, EFFECTS, rgba, safeArc, safeZoom } from "../../model/live/live-effects";
@@ -28,7 +28,7 @@ import type { WorkingThread } from "../../model/live/workspace-pull";
 import { subagentDotColor } from "../../model/live/subagent-color";
 import { elasticStep, orbitPhase, pullFor, ringSlots, trailOrigin, type Elastic } from "../../model/live/live-rings";
 import { newRepeller, repelStep, setRep, type Repeller } from "../../model/live/live-repel";
-import { drawKbLife, type KbFocus, type KbHoverTarget } from "./kb-life-draw";
+import { drawKbLife, drawKbNerves, type KbFocus, type KbHoverTarget } from "./kb-life-draw";
 
 export interface Pt { x: number; y: number }
 export interface OverlayHost {
@@ -304,6 +304,8 @@ export class LiveOverlay {
 	/** The wall clock of the current frame (set in step, read by classifyNeed in the same frame). */
 	private wall = Date.now();
 	private kbFocus: KbFocus | null = null;
+	/** The replayer's nerves: pulses and the replay clock they are drawn at (null: no replay). */
+	private replay: { pulses: readonly KbPulse[]; now: number } | null = null;
 	/** What the last frame's KB life drew that the pointer can hover (world coordinates). */
 	private kbTargets: KbHoverTarget[] = [];
 	private settings: OverlaySettings = LIVE_DEFAULTS;
@@ -490,6 +492,12 @@ export class LiveOverlay {
 		this.requestFrame();
 	}
 
+	/** The replayer's frame: its pulses drawn by the live nerve draw at the replay clock `now` (null stops it). */
+	setReplay(f: { pulses: readonly KbPulse[]; now: number } | null): void {
+		this.replay = f && f.pulses.length > 0 ? f : null;
+		this.requestFrame();
+	}
+
 	/** The log's hover / selection: a flying topic and / or the curator mark get a ring. */
 	setKbFocus(f: KbFocus | null): void {
 		this.kbFocus = f;
@@ -563,7 +571,7 @@ export class LiveOverlay {
 	private classifyNeed(now: number): FrameNeed {
 		const s = this.state;
 		const kbRate = this.settings.memory ? kbLifeRate(this.kb, this.wall) : "none";
-		if (this.highlight || s.pulses.length > 0 || kbRate === "fast") return "fast";
+		if (this.highlight || this.replay || s.pulses.length > 0 || kbRate === "fast") return "fast";
 		const wall = this.wall;
 		// Subagents darting to a target, launching from a hub or reeling back are fast motion; the wolves' slow roam is not.
 		for (const b of this.subList) if (Math.abs(b.off.vx) + Math.abs(b.off.vy) > 0.4 || Math.abs(b.off.x) + Math.abs(b.off.y) > 1 || wall - b.born < LAUNCH_MS) return "fast";
@@ -1458,6 +1466,7 @@ export class LiveOverlay {
 			this.kbTargets = [];
 			drawKbLife(ctx, this.kb, host, (n) => this.wolfItems.get(n), k, wall, reduced, this.kbFocus, m, this.kbTargets, this.centreOf(host));
 		}
+		if (this.settings.enabled && this.replay) drawKbNerves(ctx, this.replay.pulses, host, k, this.replay.now, reduced);
 		this.drawPills(ctx, host, items, k);
 		const hl = this.highlight;
 		if (hl) {

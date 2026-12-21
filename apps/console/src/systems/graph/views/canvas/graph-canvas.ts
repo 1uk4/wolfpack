@@ -468,9 +468,14 @@ class GraphCanvasRenderer {
 
 	/** KB replay fires, drawn on top of the cached base (camera transform already set): hierarchy edges between consecutive path nodes, then node glows. Expired fires drop. */
 	private drawFires(ctx: CanvasRenderingContext2D, k: number, now: number): void {
-		this.fires = this.fires.filter((f) => replayFireAt(now - f.start, f.reduce, !!f.dot, REPLAY_TIMING).st.phase !== "done");
+		const at = new Map<(typeof this.fires)[number], ReturnType<typeof replayFireAt>>();
+		this.fires = this.fires.filter((f) => {
+			const r = replayFireAt(now - f.start, f.reduce, !!f.dot, REPLAY_TIMING);
+			at.set(f, r);
+			return r.st.phase !== "done";
+		});
 		for (const f of this.fires) {
-			const { travel, st } = replayFireAt(now - f.start, f.reduce, !!f.dot, REPLAY_TIMING);
+			const { travel, st } = at.get(f)!;
 			const pts = f.ids.flatMap((id) => { const n = this.nodeOf(id); return n && (!this.visible || this.visible.has(id)) ? [n] : []; });
 			if (pts.length === 0) continue;
 			if (f.dot && travel !== null) drawFlightDot(ctx, travelPos(f.dot.from, pts[0]!, travel, k, false), memoryDotRadius(f.dot.r, k), f.dot.color, 1, false);
@@ -742,6 +747,7 @@ class GraphCanvasRenderer {
 		if (o) this.replayOverlay = null; // Live draws the wolves itself
 		this.overlayBroken = false;
 		if (o) o.onDenMove = () => this.syncHome();
+		if (o && this.wolfFilter) o.setWolfFilter([...this.wolfFilter]); // a fresh overlay starts unfiltered
 		this.callbacks = { ...this.callbacks, onOverlayHover: cbs?.onOverlayHover, onOverlaySelect: cbs?.onOverlaySelect };
 		if (o && this.savedWolves) this.guardOverlay((ov) => ov.setSavedPositions(this.savedWolves!), undefined);
 		if (!o) {

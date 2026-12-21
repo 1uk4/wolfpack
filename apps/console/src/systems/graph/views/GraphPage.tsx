@@ -107,6 +107,7 @@ export function GraphPage() {
 	const rosterAll = rosterThreadsOf(frameRoster);
 	const rosterKey = rosterAll.map((t) => `${t.wolf}\u0001${t.id}\u0001${t.closed ? 1 : 0}\u0001${t.title}\u0001${t.openerThreadId ?? ""}`).join("\u0000");
 	const rosterRows = useMemo(() => rosterAll, [rosterKey]); // eslint-disable-line react-hooks/exhaustive-deps
+	const replayNames = useRef<readonly string[] | null>(null);
 	const sent = useRef({ connected, wolfColors, rosterRows });
 	sent.current = { connected, wolfColors, rosterRows };
 	useEffect(() => {
@@ -248,9 +249,14 @@ export function GraphPage() {
 	// While a batch plays with Live off the wolves it names show dimly, so a dot has a start point.
 	useEffect(() => {
 		if (!renderer) return;
-		const off = replayBus.subscribeWolves((names) => renderer.setReplayWolves(names, new Map(Object.entries(sent.current.wolfColors).flatMap(([n, c]) => (c ? [[n, c] as const] : [])))));
-		return () => { off(); renderer.setReplayWolves(null); };
+		const colorMap = () => new Map(Object.entries(sent.current.wolfColors).flatMap(([n, c]) => (c ? [[n, c] as const] : [])));
+		const off = replayBus.subscribeWolves((names) => { replayNames.current = names; renderer.setReplayWolves(names, colorMap()); });
+		return () => { off(); replayNames.current = null; renderer.setReplayWolves(null); };
 	}, [renderer]);
+	// Colours that change while replay wolves show are sent again.
+	useEffect(() => {
+		if (renderer && replayNames.current) renderer.setReplayWolves(replayNames.current, new Map(Object.entries(wolfColors).flatMap(([n, c]) => (c ? [[n, c] as const] : []))));
+	}, [renderer, wolfColors]);
 	// On a phone a viewer pane is a full sheet: opening one lowers the dock so it does not cover the pane.
 	const wide = useIsWide();
 	const viewerOpen = useViewer(...VIEWER_ARGS).open;

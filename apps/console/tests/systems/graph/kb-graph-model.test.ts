@@ -18,6 +18,7 @@ import {
 	factoryShade,
 	kbShade,
 	hexToHsl,
+	filterDomain,
 	filterWorkLayer,
 	focusRemedy,
 	focusStep,
@@ -497,5 +498,20 @@ describe("filterWorkLayer (the Board switch)", () => {
 	it("with work on returns the graph untouched", () => {
 		const g = fixture();
 		assert.equal(filterWorkLayer(g, { work: true }), g);
+	});
+});
+
+describe("filterDomain (the Domain select)", () => {
+	it("keeps everything for null", () => {
+		const g = fixture();
+		assert.equal(filterDomain(g, null), g);
+	});
+	it("keeps one domain's nodes and domainless den topics, and drops edges to dropped nodes", () => {
+		const out = filterDomain(fixture(), "acme");
+		assert.deepEqual(out.nodes.map((n) => n.id).sort(), ["dom:acme", "den:alpha:t1", "den:alpha:t2", "ent:s1"].sort());
+		assert.deepEqual(out.edges, []);
+		const wp = filterDomain(fixture(), "wolfpack");
+		assert.ok(wp.nodes.some((n) => n.id === "fac:wolfpack") && !wp.nodes.some((n) => n.id === "ent:s1"));
+		assert.ok(wp.edges.every((e) => e.source !== "dom:acme" && e.target !== "ent:s1"));
 	});
 });

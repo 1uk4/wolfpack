@@ -11,7 +11,7 @@ import { GRAPH_COLOR_TOKENS } from "../model/graph-style";
 import { firstTokenHex, tokenHex, watchTheme } from "./token-hex";
 import { withBranchTrees } from "../model/branch-canvas";
 import type { BranchTrees } from "../hooks";
-import { describeNode, filterWorkLayer, rendererFeed, toCanvasData, visibleNodeIds } from "../model/kb-graph-model";
+import { describeNode, filterDomain, filterWorkLayer, rendererFeed, toCanvasData, visibleNodeIds } from "../model/kb-graph-model";
 import { resolvePositions, type Camera, type PositionMap } from "../model/graph-persistence";
 import type { GraphRenderSettings } from "../model/render-settings";
 import type { GraphGroups } from "../model/groups";
@@ -75,7 +75,7 @@ export function GraphView(props: GraphViewProps) {
 	const selected = props.selectedId !== undefined ? props.selectedId : ownSelected;
 	const setSelected = (id: string | null): void => { setOwnSelected(id); live.current.onSelect?.(id); };
 
-	const graph = useMemo(() => filterWorkLayer(rawGraph, settings.layers), [rawGraph, settings.layers]);
+	const graph = useMemo(() => filterDomain(filterWorkLayer(rawGraph, settings.layers), settings.domain), [rawGraph, settings.layers, settings.domain]);
 	// Deferred inputs: React renders the adapt (toCanvasData) at low priority, so a large payload yields to input.
 	const adaptInput = useMemo(() => ({ graph, groupBy: settings.groupBy, groups, workspaces, branches }), [graph, settings.groupBy, groups, workspaces, branches]);
 	const deferred = useDeferredValue(adaptInput);
@@ -197,7 +197,7 @@ export function GraphView(props: GraphViewProps) {
 			{isEmpty ? (
 				<div className="absolute inset-0 flex flex-col items-center justify-center gap-1 p-6 text-center">
 					<p className="text-lg font-medium text-foreground">Nothing to show</p>
-					<p className="text-sm text-muted-foreground">{graph.domain ? `The ${graph.domain} domain has no nodes in this view.` : "The knowledge base has no nodes yet."}</p>
+					<p className="text-sm text-muted-foreground">{settings.domain ? `The ${settings.domain} domain has no nodes in this view.` : "The knowledge base has no nodes yet."}</p>
 				</div>
 			) : (
 				<canvas ref={canvasRef} className="absolute inset-0 size-full touch-none" style={{ background: theme?.background }} />

@@ -761,6 +761,14 @@ export function filterWorkLayer<G extends Pick<KbGraph, "nodes" | "edges">>(grap
 	return { ...graph, nodes: graph.nodes.filter((n) => !gone.has(n.id)), edges: graph.edges.filter((e) => !gone.has(e.source) && !gone.has(e.target)) };
 }
 
+/** The Domain select: keep only nodes of `domain`, plus nodes that carry no domain (den topics, which wolves own across domains). Edges whose end was dropped go too. Pure; same graph for null. */
+export function filterDomain<G extends Pick<KbGraph, "nodes" | "edges">>(graph: G, domain: string | null): G {
+	if (domain === null) return graph;
+	const nodes = graph.nodes.filter((n) => !n.domain || n.domain === domain);
+	const kept = new Set(nodes.map((n) => n.id));
+	return { ...graph, nodes, edges: graph.edges.filter((e) => kept.has(e.source) && kept.has(e.target)) };
+}
+
 /** What a `/?focus=` target needs that the current view lacks. */
 export interface FocusRemedy {
 	archivedWork?: true;

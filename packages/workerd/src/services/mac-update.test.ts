@@ -56,8 +56,14 @@ describe("Mac update.run", () => {
     expect(calls).toEqual([["print", "gui/501/com.wolfpack.auto-update"], ["kickstart", "gui/501/com.wolfpack.auto-update"]]);
   });
 
-  it("answers update_failed with a hint when the agent is not installed, and writes nothing", async () => {
-    const r = await mk(exec(false)).start();
+  it("reads the domain error from stderr too: no desktop session, even with a fallback available", async () => {
+    const noGui = async (argv: string[]) => ({ code: argv[0] === "print" ? 113 : 0, stdout: "", stderr: "Could not find domain for gui/501" });
+    const r = await createMacUpdate({ platform: "darwin", uid: 501, exec: noGui, runNowFile: file(), statusFile: statusFile(), spawnDetached: () => true })!.start();
+    expect((r as { message: string }).message).toMatch(/signed in|desktop session/);
+  });
+
+  it("answers update_failed with a hint when the agent is not installed and STACK_RUNTIME is unset, and writes nothing", async () => {
+    const r = await createMacUpdate({ platform: "darwin", uid: 501, exec: exec(false), runNowFile: file(), statusFile: statusFile(), env: {} })!.start();
     expect(r).toMatchObject({ ok: false, code: "update_failed" });
     expect(existsSync(file())).toBe(false);
   });
@@ -71,6 +77,7 @@ describe("Mac update.run", () => {
     calls = [];
     expect(await mkd(exec(false)).start()).toEqual({ ok: true });
     expect(spawned).toBe(1);
+    expect(readFileSync(file(), "utf8").trim()).toBe("1000000"); // run-now stays the single entry for the detached run too
     expect(calls.some((c) => c[0] === "kickstart")).toBe(false);
   });
 

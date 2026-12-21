@@ -315,3 +315,24 @@ describe("thread stream keepalive", () => {
     expect(writes).toEqual([]);
   });
 });
+
+describe("long tool visibility (work-wolfpack-mtoN31X)", () => {
+  it("emits thread.tool-running with the tool name and seconds once a tool has run over 5 min, and does not abort it", async () => {
+    const wolfEvents: Array<{ type: string; data?: { threadId: string; toolName: string; seconds: number } }> = [];
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { eng, rt, events } = await rig(120_000);
+    (rt as unknown as { host: { emitWolf: (e: never) => void } }).host.emitWolf = (e) => wolfEvents.push(e);
+    await rt.submit("go", "steer");
+    eng.push([toolStart("t1")]);
+    await tick(4 * 60_000);
+    expect(wolfEvents.filter((e) => e.type === "thread.tool-running")).toEqual([]);
+    await tick(3 * 60_000);
+    const running = wolfEvents.filter((e) => e.type === "thread.tool-running");
+    expect(running.length).toBeGreaterThan(0);
+    expect(running[0].data).toMatchObject({ threadId: "w/home", toolName: "bash" });
+    expect(running[0].data!.seconds).toBeGreaterThanOrEqual(300);
+    expect(warn.mock.calls.filter((c) => String(c[0]).includes("w/home") && String(c[0]).includes("bash"))).toHaveLength(1);
+    expect(stalled(events)).toEqual([]);
+    warn.mockRestore();
+  });
+});

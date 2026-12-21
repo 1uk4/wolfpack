@@ -5,7 +5,7 @@ import { defineExtension, type Extension } from "@earendil-works/pi-durable";
 import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { checkWorkerCommand } from "../guards/command-guard.js";
+import { checkBroadSearch, checkWorkerCommand } from "../guards/command-guard.js";
 import { trackBashTool, trackWriteTool } from "./change-hook.js";
 import { checkWorkspaceTests } from "./test-rules.js";
 import { bashViolation, fenceReadTool, fenceWriteTool, isSubagentConversation, threadIdOfConversation } from "./fence.js";
@@ -134,6 +134,8 @@ export function prepareCodingBash(execution: BashExecution, api?: { conversation
     if (blocked) throw new Error(blocked);
     withoutGitHubCredentials(execution);
   }
+  const broad = checkBroadSearch(execution.command);
+  if (broad) throw new Error(broad);
   // the workspace's own tests rule (workspace.yaml `tests:`): every agent shell, subagent or not, runs tests the way the workspace says
   const testRefused = checkWorkspaceTests(execution.command, execution.cwd);
   if (testRefused) throw new Error(testRefused);
@@ -158,6 +160,24 @@ export function withoutGitHubCredentials(execution: BashExecution, base: NodeJS.
   execution.inheritEnv = false;
 }
 
+/** Seconds a bash call may run when the caller passes no timeout (work-wolfpack-mtoN31X: one home-wide find ran 52 minutes). */
+export const DEFAULT_BASH_TIMEOUT_S = 600;
+/** Applies DEFAULT_BASH_TIMEOUT_S to a call without a timeout and words a timeout so the model scopes the next attempt. An explicit timeout wins. */
+export function withDefaultBashTimeout<T extends { execute: (...a: any[]) => any }>(tool: T, defaultSeconds = DEFAULT_BASH_TIMEOUT_S): T {
+  const inner = tool.execute;
+  return {
+    ...tool,
+    execute: async (args: { timeout?: number }, ...rest: unknown[]) => {
+      const seconds = args?.timeout ?? defaultSeconds;
+      try { return await inner({ ...args, timeout: seconds }, ...rest); }
+      catch (e) {
+        if (e instanceof Error && /timed out after/i.test(e.message)) throw new Error(`timed out after ${seconds}s; scope the search (no find / or home-wide grep), or pass timeout`);
+        throw e;
+      }
+    },
+  } as T;
+}
+
 // (the same four tools as createCodingTools, with write and edit held to a worktree child's root: see fence.ts)
 const CodingTools = defineExtension({
   name: "coding-tools",
@@ -165,7 +185,7 @@ const CodingTools = defineExtension({
     fenceReadTool(createReadTool({ images: lazyImageProcessor() })),
     trackWriteTool(fenceWriteTool(createWriteTool())),
     trackWriteTool(fenceWriteTool(createEditTool())),
-    trackBashTool(createBashTool({ prepare: (execution, api) => prepareCodingBash(execution, api) })),
+    trackBashTool(withDefaultBashTimeout(createBashTool({ prepare: (execution, api) => prepareCodingBash(execution, api) }))),
   ],
 });
 

@@ -835,3 +835,17 @@ export function checkTestRules(command: string, rules: TestRules | null | undefi
 	}
 	return null;
 }
+
+/**
+ * A `find` or recursive `grep`/`rg` rooted at / or the home directory scans the whole disk and can run for an hour
+ * (work-wolfpack-mtoN31X). Refuses it with a pointer to the reading standard. Not a barrier: a shell variable or a
+ * script can still do it; the default bash timeout is the backstop.
+ */
+export function checkBroadSearch(command: string): string | null {
+	const root = String.raw`(?:/|~/?|\$HOME/?|\$\{HOME\}/?|/Users/[^/\s]+/?|/home/[^/\s]+/?)`;
+	const quoted = String.raw`["']?${root}["']?(?=\s|$|[;&|)])`;
+	const find = new RegExp(String.raw`(?:^|[;&|(\n]\s*)(?:sudo\s+)?find\s+(?:-[HLP]\s+)*${quoted}`);
+	const grep = new RegExp(String.raw`(?:^|[;&|(\n]\s*)(?:grep|egrep|fgrep|rg)\s+[^;&|\n]*?(?:-[a-zA-Z]*[rR][a-zA-Z]*\b|--recursive|--include)[^;&|\n]*?\s${quoted}`);
+	if (!find.test(command) && !grep.test(command)) return null;
+	return "Refused: a find or recursive grep rooted at / or the home directory scans the whole disk and can hang for an hour. Scope it to your worktree or the one folder you need (see reading.md: read narrowly, search inside the project), or pass a short timeout.";
+}

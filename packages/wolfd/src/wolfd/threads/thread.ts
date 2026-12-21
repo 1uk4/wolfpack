@@ -106,6 +106,8 @@ export interface ThreadHost {
  */
 const DEFAULT_STALL_TIMEOUT_MS = 120_000;
 /** Start of the error message the stall watchdog emits before it aborts a turn; the subagent manager matches on it. */
+/** A tool call in flight this long (ms) is reported to the console and the log. */
+const LONG_TOOL_MS = 5 * 60_000;
 export const STALL_ERROR_PREFIX = "Turn stalled";
 
 const OPERATOR: Actor = { id: "operator", kind: "operator" };
@@ -148,6 +150,9 @@ export class ThreadRuntime {
   private resubmitting = false;
   private lastActivity = Date.now();
   private toolsInFlight = new Set<string>();
+  /** Start time and name of each tool call in flight, for the long-tool report (work-wolfpack-mtoN31X). */
+  private toolStarts = new Map<string, { name: string; at: number }>();
+  private longToolLogged = new Set<string>();
   /** Args of top-level tools in flight, by call id, for the end observer. */
   private toolArgs = new Map<string, unknown>();
   private stallTimer?: ReturnType<typeof setTimeout>;
@@ -343,11 +348,14 @@ export class ThreadRuntime {
     for (const ev of batch) {
       if (ev.type === "tool_execution_start") {
         this.toolsInFlight.add(String((ev as { toolCallId?: unknown }).toolCallId));
+        this.toolStarts.set(String((ev as { toolCallId?: unknown }).toolCallId), { name: String((ev as { toolName?: unknown }).toolName), at: Date.now() });
         try { const s = ev as { toolName?: string; args?: unknown; parentToolCallId?: string }; if (!s.parentToolCallId) { this.host.toolStarted?.(this.summary.id, String(s.toolName), s.args); if (this.host.toolEnded && TOOL_END_TOOLS.has(String(s.toolName))) this.toolArgs.set(String((ev as { toolCallId?: unknown }).toolCallId), s.args); } } catch { /* observer only */ }
       }
       else if (ev.type === "tool_execution_end") {
         const callId = String((ev as { toolCallId?: unknown }).toolCallId);
         this.toolsInFlight.delete(callId);
+        this.toolStarts.delete(callId);
+        this.longToolLogged.delete(callId);
         if (this.toolArgs.has(callId)) {
           const args = this.toolArgs.get(callId);
           this.toolArgs.delete(callId);
@@ -575,12 +583,23 @@ export class ThreadRuntime {
     this.stallTimer = undefined;
   }
 
+  /** A tool call in flight past LONG_TOOL_MS: tell the console (wolf event `thread.tool-running`) and log once per call with the thread id. */
+  private reportLongTools(): void {
+    const now = Date.now();
+    for (const [callId, t] of this.toolStarts) {
+      if (!this.toolsInFlight.has(callId) || now - t.at < LONG_TOOL_MS) continue;
+      const seconds = Math.round((now - t.at) / 1000);
+      if (!this.longToolLogged.has(callId)) { this.longToolLogged.add(callId); console.warn(`[thread ${this.summary.id}] tool ${t.name} (${callId}) running for ${seconds}s`); }
+      try { this.host.emitWolf({ type: "thread.tool-running", data: { threadId: this.summary.id, toolName: t.name, callId, seconds } }); } catch { /* observer only */ }
+    }
+  }
+
   private checkStall(): void {
     const turn = this.running;
     if (!turn || this.host.closing()) return;
     const limit = this.stallMs();
     // A tool task running (a long bash command) is not silence from the model: check again later.
-    if (this.toolsInFlight.size > 0) return this.armWatchdog(limit);
+    if (this.toolsInFlight.size > 0) { this.reportLongTools(); return this.armWatchdog(limit); }
     const idle = Date.now() - this.lastActivity;
     if (idle < limit) return this.armWatchdog(limit - idle);
     const follow = this.ownerQueued.size > 0 || this.withdrawn.length > 0;

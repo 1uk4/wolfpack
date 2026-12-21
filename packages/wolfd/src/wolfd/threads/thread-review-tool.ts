@@ -15,6 +15,8 @@ export interface ThreadReviewFacts {
   branch?: string;
   /** The `branch-base:` ref the branch was cut from (origin/<ref>); absent when cut from the home branch. */
   baseRef?: string;
+  /** Where this thread merges its own PRs: baseRef, else the branch it was cut from (see mergeTarget). */
+  mergeTarget?: string;
   /** True when task_done in this thread ships without the owner card (`autoship: tasks` in the feature's document). */
   autoship?: boolean;
   /** `git log -1 --format=%h %s` in the thread's worktree. */
@@ -116,7 +118,7 @@ export async function reviewDigest(
   else {
     const who = facts.openedByCaller ? "opened by this home" : facts.openerThreadId ? `opened by ${facts.openerThreadId}` : "no opener recorded";
     const prUrl = prUrlOf(rec.kind === "ok" ? rec.value.log : undefined);
-    head.push("", `Thread: ${facts.closed ? "closed (graduated)" : STATE[facts.status]}, branch ${facts.branch ?? "none yet"}${facts.baseRef ? `, base ${facts.baseRef}` : ""}${facts.autoship ? ", autoship tasks" : ""}, ${who}.`);
+    head.push("", `Thread: ${facts.closed ? "closed (graduated)" : STATE[facts.status]}, branch ${facts.branch ?? "none yet"}${facts.baseRef ? `, base ${facts.baseRef}` : ""}${facts.mergeTarget ? `, merges into ${facts.mergeTarget}` : ""}${facts.autoship ? ", autoship tasks" : ""}, ${who}.`);
     if (facts.lastCommit) head.push(`Last commit: ${clip(facts.lastCommit, LINE_MAX)}`);
     if (prUrl) head.push(`PR: ${prUrl}`);
   }

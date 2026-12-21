@@ -41,6 +41,7 @@ export function macPaths(env = process.env, home = os.homedir()) {
 		statusFile: path.join(pack, "auto-update/status.json"),
 		lockFile: path.join(pack, "auto-update/run.lock"),
 		runNowFile: path.join(pack, "auto-update/run-now"),
+		restartFile: path.join(pack, "auto-update/restarting"),
 		disabledFile: path.join(pack, "auto-update.disabled"),
 		log: path.join(wolves, "logs/auto-update.log"),
 		plist: path.join(env.STACK_PLIST_DIR || path.join(home, "Library/LaunchAgents"), `${LABEL}.plist`),
@@ -109,6 +110,9 @@ export function macDeps(p, env = process.env, channel = "stable") {
 			return m;
 		},
 		currentVersion: () => healthVersion(p.port),
+		// The "restarting" marker: the target, written just before `stack restart`; the next run trusts a landed update only with it.
+		restartingFor: () => firstLine(p.restartFile),
+		clearRestarting: () => fs.rmSync(p.restartFile, { force: true }),
 		install: (_u, entry) => {
 			// runtime:update quietly falls back to npm without pnpm; under launchd that means a wrong install, so stop here instead.
 			const pnpm = spawnSync("pnpm", ["--version"], { env, stdio: "ignore" });
@@ -116,6 +120,8 @@ export function macDeps(p, env = process.env, channel = "stable") {
 			if (node("runtime-update.mjs", channel === "main" && sha ? ["--sha", sha, ...(versions ? ["--versions", versions] : [])] : []) !== 0) return { ok: false, code: "refresh-failed", message: "pnpm runtime:update failed (dirty or diverged runtime, fetch or build error); see the log" };
 			const stamped = firstLine(path.join(p.runtime, "packages/workerd/VERSION"));
 			if (!atLeast(stamped, entry.version)) return { ok: false, code: "behind-stable", message: `Mac behind stable: merge stable back (checkout stamps ${stamped ?? "no version"}, stable is ${entry.version})` };
+			fs.mkdirSync(path.dirname(p.restartFile), { recursive: true });
+			fs.writeFileSync(p.restartFile, `${entry.version}\n`);
 			if (node("stack.mjs", ["restart"]) !== 0) return { ok: false, code: "restart-failed", message: "pnpm stack restart failed" };
 			return { ok: true };
 		},

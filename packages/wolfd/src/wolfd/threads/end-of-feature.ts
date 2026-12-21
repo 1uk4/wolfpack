@@ -1,6 +1,6 @@
 /**
  * End of feature: when task_done ships the last open child task of a feature thread's bound feature, wolfd submits this
- * visible turn so the thread closes the feature out without the owner asking. The thread never merges; the owner does.
+ * visible turn so the thread closes the feature out without the owner asking. The thread merges its own PR into the working branch with scripts/merge-green.mjs, never into stable; the owner merges releases.
  */
 
 /**
@@ -15,8 +15,8 @@ export const endOfFeatureText = (featureId: string, base: string, branch: string
   `Every task of ${featureId} has shipped. Close the feature out now:\n` +
   `1. Push this branch: git push -u origin ${branch}.\n` +
   `2. Open a pull request: gh pr create --base ${base} --head ${branch} (title and body from the feature's Record). If a PR is already open for ${branch}, reuse it (gh pr view ${branch}) instead of opening another.\n` +
-  `3. Spawn ONE reviewer subagent on the PR diff and act on what it finds.\n` +
+  `3. Spawn ONE reviewer subagent on the PR diff and act on what it finds. Then merge the PR: node scripts/merge-green.mjs <PR number> (it waits for CI and refuses on a red CI, a private term or a stable base).\n` +
   `4. task_note on ${featureId} the PR URL and the branch ${branch}.\n` +
   `5. Call report_home with the PR URL and a one-line summary.\n` +
   `6. Then call task_graduate(${featureId}) once; its card asks the owner to graduate when the PR is merged. Do not call it again unless asked. If the owner cancels or says no, the feature stays open and you keep working here.\n` +
-  `If any step fails (gh missing, not signed in, push rejected, PR already exists in a way you cannot reuse), call report_home with the error and stop. Never merge the PR and never force-push.`;
+  `If any step fails (gh missing, not signed in, push rejected, PR already exists in a way you cannot reuse), call report_home with the error and stop. Never merge into stable (the owner does) and never force-push.`;

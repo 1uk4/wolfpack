@@ -1,7 +1,7 @@
 /** Seam: graph/model/kb-replay: batching of KB changes, opacity by age, path to graph node ids. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { sequentialEnabled, replayDomains, domainOfEntryId, enrichChanges, groupBatches, type Change, nodeIdsOf, replaySchedule, batchOffset } from "../../../src/systems/graph/model/kb-replay.ts";
+import { sequentialEnabled, replayDomains, domainOfEntryId, enrichChanges, groupBatches, type Change, nodeIdsOf, fireOrder } from "../../../src/systems/graph/model/kb-replay.ts";
 
 const NOW = Date.parse("2026-12-20T12:00:00Z");
 const ch = (at: string, entryId: string, extra: object = {}) => ({ at, entryId, action: "create" as const, ...extra });
@@ -31,15 +31,11 @@ describe("kb-replay", () => {
 	it("maps a path to dom:, sec: and ent: node ids", () => {
 		assert.deepEqual(nodeIdsOf({ entryId: "e1", domain: "wolfpack", path: [{ id: "wolfpack", title: "wolfpack" }, { id: "s1", title: "A" }, { id: "s2", title: "B" }] }), ["dom:wolfpack", "sec:s1", "sec:s2", "ent:e1"]);
 	});
-	it("schedules batches oldest first, entries 1 s apart oldest first, 2 s after a batch's last fire before the next, dead time skipped", () => {
-		const b = groupBatches([
-			ch("2026-12-20T06:00:00Z", "a"), ch("2026-12-20T06:01:00Z", "b"), ch("2026-12-20T06:02:00Z", "c"),
-			ch("2026-12-20T09:00:00Z", "d"), ch("2026-12-20T11:00:00Z", "e"),
-		], NOW);
-		assert.deepEqual(replaySchedule(b).map((f) => [f.atMs, f.change.entryId]), [[0, "a"], [1000, "b"], [2000, "c"], [4000, "d"], [6000, "e"]]);
-		const sch = replaySchedule(b);
-		assert.equal(batchOffset(sch, b.find((x) => x.changes.some((c) => c.entryId === "d"))!.id), 4000);
-		assert.equal(batchOffset(sch, "missing"), 0);
+	it("plays a batch's entries oldest first, all of them", () => {
+		const b = groupBatches(Array.from({ length: 25 }, (_, i) => ch(new Date(Date.parse("2026-12-20T06:00:00Z") + i * 1000).toISOString(), `e${i}`)), NOW);
+		const order = fireOrder(b[0]!).map((c) => c.entryId);
+		assert.equal(order.length, 25);
+		assert.deepEqual([order[0], order[24]], ["e0", "e24"]);
 	});
 	it("takes the domain from the entry id and the path from the map's hierarchy edges", () => {
 		assert.equal(domainOfEntryId("kb-wolfpack-ab12"), "wolfpack");

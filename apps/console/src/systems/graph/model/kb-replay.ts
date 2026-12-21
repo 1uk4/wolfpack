@@ -53,16 +53,12 @@ export function batchKind(changes: readonly Change[]): string {
 
 /** Entries less than this apart (any domain) chain into one batch. */
 export const BATCH_GAP_MS = 10 * 60_000;
-/** Hover/select fires at most this many entries (oldest first) so a huge batch queues few timers. */
-export const MAX_HOVER_FIRES = 20;
 /** Play: one entry fires this long after the previous one in a batch. */
 export const FIRE_GAP_MS = 1000;
 /** A fire's short rise to full brightness. */
 export const FIRE_RISE_MS = 250;
 /** A fire fades out linearly over the next 3 entries (3 gaps after its rise); the last fire of a play is awaited this long. */
 export const FIRE_MS = 3 * FIRE_GAP_MS + FIRE_RISE_MS;
-/** Play: pause after a batch's last fire before the next batch starts (dead time is skipped). */
-export const BATCH_PAUSE_MS = 2000;
 
 /** Domain of an entry id `kb-<domain>-<id>` (the first segment; a hyphenated domain needs the graph, see enrichChanges). */
 export function domainOfEntryId(entryId: string): string | undefined {
@@ -141,21 +137,7 @@ export function nodeIdsOf(c: Pick<Change, "entryId" | "domain" | "path">): strin
 	return ids;
 }
 
-export interface Fire { /** Offset from the start of the play (ms). */ atMs: number; batchId: string; change: Change }
-
-/** The play script: batches oldest to newest, entries oldest first, one every FIRE_GAP_MS; the next batch starts BATCH_PAUSE_MS after the last fire of the one before (dead time skipped). */
-export function replaySchedule(batches: readonly Batch[]): Fire[] {
-	const out: Fire[] = [];
-	let t = 0;
-	for (const b of [...batches].sort((x, y) => x.at - y.at)) {
-		const asc = [...b.changes].reverse();
-		asc.forEach((change, i) => out.push({ atMs: t + i * FIRE_GAP_MS, batchId: b.id, change }));
-		t += (asc.length - 1) * FIRE_GAP_MS + BATCH_PAUSE_MS;
-	}
-	return out;
-}
-
-/** Play position (ms into the schedule) of a batch's first fire; 0 when the batch is not in the schedule. */
-export function batchOffset(schedule: readonly Fire[], batchId: string): number {
-	return schedule.find((f) => f.batchId === batchId)?.atMs ?? 0;
+/** A batch's play order: every entry, oldest first (a batch's changes are stored newest first). */
+export function fireOrder(b: Pick<Batch, "changes">): Change[] {
+	return [...b.changes].reverse();
 }

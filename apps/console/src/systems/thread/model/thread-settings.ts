@@ -1,10 +1,24 @@
-// The composer's per-thread controls: model tier and Auto-ship. A change shows at once and is written through `update`;
+// The composer's per-thread controls: model tier and autonomy level. A change shows at once and is written through `update`;
 // if the wolf refuses, only the field that change touched goes back, and only if nothing newer has set it since.
-import type { ThreadSettingsPatch } from "@wolfpack/protocol";
+import type { ThreadAutonomy, ThreadSettingsPatch } from "@wolfpack/protocol";
+
+/** The three Thread Autonomy levels, in the order the segmented control shows them. */
+export const AUTONOMY_LEVELS: { id: ThreadAutonomy; label: string }[] = [
+	{ id: "ask", label: "Ask me" },
+	{ id: "auto-ship", label: "Auto-ship" },
+	{ id: "hands-off", label: "Hands-off" },
+];
+
+/** The one-line explanation under the control. Hands-off names the branch its PRs merge into (never stable). */
+export function autonomyNote(level: ThreadAutonomy, mergeTarget?: string): string {
+	if (level === "ask") return "Every task ship is confirmed on a card.";
+	if (level === "auto-ship") return "Tasks ship without a card; PRs wait for you.";
+	return `Tasks ship automatically, and the thread merges its own PRs into ${mergeTarget ?? "its merge target"} on green CI. Never into stable.`;
+}
 
 export interface SettingsValues {
 	tier: "main" | "smart" | "fast";
-	autoShip: boolean;
+	autonomy: ThreadAutonomy;
 	/** false: a message sent while the wolf works queues instead of steering. Absent = on. */
 	steer?: boolean;
 }
@@ -26,8 +40,8 @@ export function createThreadSettings(initial: SettingsValues, update: (patch: Th
 	let state: SettingsState = { ...initial, error: null };
 	const listeners = new Set<() => void>();
 	/** How many writes are in flight per field, and which write set it last. */
-	const inflight: Record<Field, number> = { tier: 0, autoShip: 0, steer: 0 };
-	const lastWrite: Record<Field, number> = { tier: 0, autoShip: 0, steer: 0 };
+	const inflight: Record<Field, number> = { tier: 0, autonomy: 0, steer: 0 };
+	const lastWrite: Record<Field, number> = { tier: 0, autonomy: 0, steer: 0 };
 	let seq = 0;
 	const set = (next: SettingsState) => {
 		state = next;
@@ -61,7 +75,7 @@ export function createThreadSettings(initial: SettingsValues, update: (patch: Th
 		},
 		adopt(server) {
 			const next = { ...state };
-			for (const f of ["tier", "autoShip", "steer"] as Field[]) if (inflight[f] === 0 && (f !== "steer" || server.steer !== undefined)) (next as Record<Field, unknown>)[f] = server[f];
+			for (const f of ["tier", "autonomy", "steer"] as Field[]) if (inflight[f] === 0 && (f !== "steer" || server.steer !== undefined)) (next as Record<Field, unknown>)[f] = server[f];
 			set(next);
 		},
 	};

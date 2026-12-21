@@ -663,7 +663,7 @@ describe("the floating chat bar in the shell", () => {
 		assert.deepEqual(opts, ["main · Opus 9", "smart", "fast"]);
 	});
 
-	it("moves Auto-ship and the model tier from the bar into the cog popover", async () => {
+	it("moves the Autonomy control and the model tier from the bar into the cog popover", async () => {
 		await mount(THREAD_HASH);
 		const bar = q("chat-bar")!;
 		assert.equal(bar.querySelector('[aria-label="Model tier"]'), null);
@@ -671,7 +671,7 @@ describe("the floating chat bar in the shell", () => {
 		await act(async () => (q("chat-bar-settings") as HTMLElement).click());
 		const menu = q("chat-bar-settings-menu")!;
 		assert.ok(menu.querySelector('[aria-label="Model tier"]'));
-		assert.ok(menu.querySelector('[aria-label="Auto-ship tasks"]'));
+		assert.deepEqual(Array.from(menu.querySelectorAll('[data-testid="bar-autonomy"] [role="radio"]')).map((b) => b.textContent), ["Ask me", "Auto-ship", "Hands-off"]);
 	});
 
 	it("a file drag over the bar shows the drop overlay; leave and drop clear it; drop attaches; a non-file drag shows nothing", async () => {

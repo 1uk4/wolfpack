@@ -30,7 +30,7 @@ const base = { id: "howler/f1", wolf: "howler", kind: "feature", title: "Fix the
 const never = async function* (_id: string, o?: { onState?: (s: "live") => void }) { o?.onState?.("live"); await new Promise(() => {}); };
 
 function fake(color?: string, failUpdate?: string) {
-	let state: Record<string, unknown> = { ...base, settings: { tier: "main", autoShip: false, ...(color ? { color } : {}) } };
+	let state: Record<string, unknown> = { ...base, settings: { tier: "main", autonomy: "ask", ...(color ? { color } : {}) } };
 	const writes: unknown[] = [];
 	const api: Api = {
 		snapshotFirst: false,

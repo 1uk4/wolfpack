@@ -15,7 +15,7 @@ import { LABEL_LEVELS, type LabelObstacle } from "../../model/label-lod";
 import { progressShare } from "../../model/feature-progress";
 import { redact } from "../../model/privacy";
 import type { Decision } from "../../../../shared/query/kb-decisions";
-import { applyKbDecisions, KB_NERVE_MS, kbWaitingDomains, emptyKbLife, isKbVerb, kbLifeRate, reduceKbLife, stepKbLife, syncPendingKb, type KbPendingItem, type KbPulse } from "../../model/live/kb-life";
+import { applyKbDecisions, kbWaitingDomains, emptyKbLife, isKbVerb, kbLifeRate, reduceKbLife, stepKbLife, syncPendingKb, type KbPendingItem, type KbPulse } from "../../model/live/kb-life";
 import { isMotionReduced, type MotionMode } from "../../model/live/motion-mode";
 import { WOLF_HEAD_BOX, WOLF_HEAD_PATH } from "./wolf-head-path";
 import { AMBER, EFFECTS, rgba, safeArc, safeZoom } from "../../model/live/live-effects";
@@ -568,13 +568,11 @@ export class LiveOverlay {
 		return "none";
 	}
 
-	/** The replay moves while its clock advances or a pulse is mid-animation relative to that clock; a paused, settled replay holds still. */
+	/** The replay moves only while its clock advances; a paused replay (mid-nerve or not) is a static frame. */
 	private replayMoving(): boolean {
 		const r = this.replay;
 		if (!r) return false;
-		if (r.playing) return true;
-		for (const p of r.pulses) if (r.now - p.at < KB_NERVE_MS) return true;
-		return false;
+		return r.playing === true;
 	}
 
 	/** fast > float > slow. No spreads or Object.values here: this runs on every rAF. The idle float holds the loop (at its own, lower, rate) while any wolf is shown; it also carries the needs-you ring's breathing. */
@@ -1316,7 +1314,10 @@ export class LiveOverlay {
 		ctx.save();
 		try {
 			if (live) this.drawBody(ctx, host, k, now, Date.now());
-			if (this.replay) drawKbNerves(ctx, this.replay.pulses, host, k, this.replay.now, this.reduced);
+			if (this.replay) {
+				ctx.lineCap = "round"; // the same stroke state drawKbLife sets up
+				drawKbNerves(ctx, this.replay.pulses, host, k, this.replay.now, this.reduced);
+			}
 		} finally {
 			ctx.restore(); // a throw mid-draw must not leave the canvas context unbalanced
 		}

@@ -2,7 +2,7 @@
 // The Knowledge tab of the graph page's dock: a 24h timeline scrubber (A) over a newest-first batch list (B). Playing fires each batch's paths through the live KB nerve draw
 // on a replay clock (replay bus); only a hovered or selected batch is highlighted statically.
 import { ChevronDown, ChevronRight, Pause, Play } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { EmptyState, ErrorState, LoadingState } from "../../../shared/ui/states";
 import { useGraph, useKbChanges } from "../hooks";
 import { enrichChanges, groupBatches, setOfBatch, type Batch } from "../model/kb-replay";
@@ -20,6 +20,13 @@ export function KbReplayer(): ReactNode {
 	const [now, setNow] = useState(() => Date.now());
 	const playingRef = useRef(false);
 	useEffect(() => { if (q.data && !playingRef.current) setNow(Date.now()); }, [q.data]);
+	// A panel left open and paused would show a stale window: refresh `now` every minute, only while not playing.
+	const [playingTick, setPlayingTick] = useState(false);
+	useEffect(() => {
+		if (playingTick) return;
+		const id = setInterval(() => setNow(Date.now()), 60_000);
+		return () => clearInterval(id);
+	}, [playingTick]);
 	const batches = useMemo(() => groupBatches(enrichChanges(q.data ?? [], graph.data?.kb.nodes ?? [], graph.data?.kb.edges ?? []), now), [q.data, graph.data?.kb, now]);
 	// Replay clock (ms, 0..end): the 24h window compressed, batches in time order, each fired no earlier than the previous one's nerve is over. null: idle, nothing fires.
 	const timeline = useMemo(() => timelineOf(batches, now), [batches, now]);
@@ -28,6 +35,7 @@ export function KbReplayer(): ReactNode {
 	const clockRef = useRef<number | null>(null);
 	const [playing, setPlaying] = useState(false);
 	playingRef.current = playing;
+	if (playingTick !== playing) setPlayingTick(playing);
 	// Bumped on every seek, so the play loop restarts from the new clock.
 	const [seek, setSeek] = useState(0);
 	const [hover, setHover] = useState<string | null>(null);
@@ -37,6 +45,11 @@ export function KbReplayer(): ReactNode {
 	const seekTo = useCallback((c: number | null, play: boolean): void => { clockRef.current = c; setClock(c); setPlaying(play); setSeek((n) => n + 1); }, []);
 	const byId = useMemo(() => new Map(timeline.list.map((b) => [b.id, b])), [timeline]);
 	const fire = (id: string): void => { const f = byId.get(id)?.fire; if (f !== undefined) seekTo(f, true); };
+	const fireRef = useRef(fire);
+	fireRef.current = fire;
+	const onHover = useCallback((id: string, on: boolean) => setHover(on ? id : null), []);
+	const onSelect = useCallback((id: string) => { setSelected((s) => (s === id ? null : id)); fireRef.current(id); }, []);
+	const onExpand = useCallback((id: string) => setOpen((o) => (o === id ? null : id)), []);
 
 	// The loop owns the clock between seeks; a seek or a change of `end` restarts it from where the clock stands (no jump).
 	useEffect(() => {
@@ -95,22 +108,22 @@ export function KbReplayer(): ReactNode {
 			</div>
 			<div className="flex justify-between text-[11px] text-muted-foreground"><span>-24h</span><span>{clock === null ? "now" : clockLabel}</span></div>
 			<ul className="flex flex-col gap-1.5" aria-label="Batches">
-				{batches.map((b) => <BatchRow key={b.id} b={b} more={byId.get(b.id)?.more ?? 0} firing={firing === b.id} selected={selected === b.id} expanded={open === b.id} onHover={(on) => setHover(on ? b.id : null)} onSelect={() => { setSelected((s) => (s === b.id ? null : b.id)); fire(b.id); }} onExpand={() => setOpen((o) => (o === b.id ? null : b.id))} />)}
+				{batches.map((b) => <BatchRow key={b.id} b={b} more={byId.get(b.id)?.more ?? 0} firing={firing === b.id} selected={selected === b.id} expanded={open === b.id} onHover={onHover} onSelect={onSelect} onExpand={onExpand} />)}
 			</ul>
 		</div>
 	);
 }
 
-function BatchRow({ b, more, firing, selected, expanded, onHover, onSelect, onExpand }: { b: Batch; more: number; firing: boolean; selected: boolean; expanded: boolean; onHover: (on: boolean) => void; onSelect: () => void; onExpand: () => void }): ReactNode {
+const BatchRow = memo(function BatchRow({ b, more, firing, selected, expanded, onHover, onSelect, onExpand }: { b: Batch; more: number; firing: boolean; selected: boolean; expanded: boolean; onHover: (id: string, on: boolean) => void; onSelect: (id: string) => void; onExpand: (id: string) => void }): ReactNode {
 	const Chev = expanded ? ChevronDown : ChevronRight;
 	return (
-		<li className={`rounded-md border ${selected || firing ? "border-primary bg-primary/10" : "border-border"}`} onMouseEnter={() => onHover(true)} onMouseLeave={() => onHover(false)}>
+		<li className={`rounded-md border ${selected || firing ? "border-primary bg-primary/10" : "border-border"}`} onMouseEnter={() => onHover(b.id, true)} onMouseLeave={() => onHover(b.id, false)}>
 			<div className="flex items-stretch">
-				<button type="button" onClick={onSelect} aria-pressed={selected} className="min-h-11 min-w-0 flex-1 px-2 py-1 text-left text-sm outline-none focus-visible:border-ring">
+				<button type="button" onClick={() => onSelect(b.id)} aria-pressed={selected} className="min-h-11 min-w-0 flex-1 px-2 py-1 text-left text-sm outline-none focus-visible:border-ring">
 					<span className="font-medium">{hhmm(b.at)}</span> <span className="text-muted-foreground">{b.kind}</span>
 					<span className="block truncate text-xs text-muted-foreground">{countText(b.counts)}{more > 0 ? ` · +${more} more` : ""}{b.domains.length ? ` · ${b.domains.join(", ")}` : ""}</span>
 				</button>
-				<button type="button" aria-label={expanded ? "Hide entries" : "Show entries"} aria-expanded={expanded} onClick={onExpand} className="inline-flex size-11 shrink-0 items-center justify-center hover:bg-foreground/10"><Chev className="size-4" aria-hidden /></button>
+				<button type="button" aria-label={expanded ? "Hide entries" : "Show entries"} aria-expanded={expanded} onClick={() => onExpand(b.id)} className="inline-flex size-11 shrink-0 items-center justify-center hover:bg-foreground/10"><Chev className="size-4" aria-hidden /></button>
 			</div>
 			{expanded ? (
 				<ul className="border-t border-border">
@@ -126,4 +139,4 @@ function BatchRow({ b, more, firing, selected, expanded, onHover, onSelect, onEx
 			) : null}
 		</li>
 	);
-}
+});

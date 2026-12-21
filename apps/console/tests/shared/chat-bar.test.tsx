@@ -675,7 +675,7 @@ describe("the floating chat bar in the shell", () => {
 	});
 
 	it("the autonomy radiogroup has one tab stop, arrows/Home/End move the selection, and the note is its description", async () => {
-		rowA = { settings: { tier: "main", autoShip: true }, mergeTarget: "wolf/1uk4" }; // an older wolfd: boolean only
+		rowA = { settings: { tier: "main", autoShip: true }, mergeTarget: "wolf/w1" }; // an older wolfd: boolean only
 		await mount(THREAD_HASH);
 		await act(async () => (q("chat-bar-settings") as HTMLElement).click());
 		await settle();
@@ -688,7 +688,7 @@ describe("the floating chat bar in the shell", () => {
 		const key = (k: string) => act(async () => { group.dispatchEvent(Object.assign(new (window as unknown as { Event: typeof Event }).Event("keydown", { bubbles: true, cancelable: true }), { key: k })); await tick(10); });
 		await key("ArrowRight");
 		assert.equal(checked(), "Hands-off");
-		assert.match(q("bar-autonomy-note")!.textContent ?? "", /into wolf\/1uk4 on green CI/);
+		assert.match(q("bar-autonomy-note")!.textContent ?? "", /into wolf\/w1 on green CI/);
 		await key("ArrowRight"); // wraps
 		assert.equal(checked(), "Ask me");
 		await key("End");

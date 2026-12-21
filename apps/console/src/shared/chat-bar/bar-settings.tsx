@@ -156,7 +156,7 @@ function SettingsMenu({ threadId, phone, onClose, extra }: { threadId: string; p
 				) : (
 					<div className="px-2 py-1">
 						<span id={autonomyId} className="text-sm">Autonomy</span>
-						<div role="radiogroup" aria-labelledby={autonomyId} aria-describedby={noteId} data-testid="bar-autonomy" onKeyDown={onRadioKey} className={cn("mt-1 grid rounded-lg bg-muted/70 p-0.5 ring-1 ring-border/60", levels.length === 2 ? "grid-cols-2" : "grid-cols-3")}>
+						<div role="radiogroup" tabIndex={-1} aria-labelledby={autonomyId} aria-describedby={noteId} data-testid="bar-autonomy" onKeyDown={onRadioKey} className={cn("mt-1 grid rounded-lg bg-muted/70 p-0.5 ring-1 ring-border/60", levels.length === 2 ? "grid-cols-2" : "grid-cols-3")}>
 							{levels.map((l) => (
 								<button
 									key={l.id}

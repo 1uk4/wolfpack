@@ -34,6 +34,7 @@ import {
   type WolfSummary,
   GraduationConfirmBodySchema,
   DEFAULT_THREAD_SETTINGS,
+  resolveThreadSettings,
   ThreadPatchSchema,
   CompactBodySchema,
 } from "../../schema/index.js";
@@ -314,13 +315,13 @@ export class StubServer {
         const body = ThreadPatchSchema.safeParse(await readJson(req));
         if (!body.success) throw new HttpError("invalid_request", "body must be {tier?: main|smart|fast, autonomy?: ask|auto-ship|hands-off, steer?: boolean, color?: <palette key>|null, closed?: boolean} with at least one");
         if (t.summary.kind === "subagent") throw new HttpError("invalid_request", "a subagent thread's model comes from its profile");
-        const { color, closed, ...rest } = body.data;
+        const { color, closed, autoShip: _legacy, ...rest } = body.data;
         if (closed === true) t.summary = { ...t.summary, closed: true, closedReason: "Closed by you" };
         else if (closed === false) { const { closed: _c, closedReason: _r, ...open } = t.summary; t.summary = open; }
         const merged = { ...DEFAULT_THREAD_SETTINGS, ...t.summary.settings, ...rest };
         if (color === null) delete merged.color;
         else if (color !== undefined) merged.color = color;
-        t.summary.settings = merged;
+        t.summary.settings = resolveThreadSettings(merged);
         return this.json(res, 200, t.summary);
       }
       case "getThreadContext": {

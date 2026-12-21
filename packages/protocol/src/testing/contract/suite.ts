@@ -650,7 +650,7 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
       const read = await expectJson(await call(v1Path("GET /v1/threads/:id/settings", { id: threadId })), v1Schema("GET", "/v1/threads/:id/settings"));
       expect(read).toMatchObject({ tier: "fast", autonomy: "auto-ship" });
       const detail = await expectJson(await call(v1Path("GET /v1/threads/:id", { id: threadId })), v1Schema("GET", "/v1/threads/:id"));
-      expect(detail.settings).toEqual({ tier: "fast", autonomy: "auto-ship", steer: true });
+      expect(detail.settings).toEqual({ tier: "fast", autonomy: "auto-ship", autoShip: true, steer: true });
       const off = await expectJson(await put(threadId, { steer: false }), v1Schema("PATCH", "/v1/threads/:id"));
       expect(off.settings).toMatchObject({ steer: false });
       expect(await expectJson(await call(v1Path("GET /v1/threads/:id/settings", { id: threadId })), v1Schema("GET", "/v1/threads/:id/settings"))).toMatchObject({ tier: "fast", steer: false });

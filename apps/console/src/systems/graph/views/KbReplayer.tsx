@@ -36,7 +36,7 @@ export function KbReplayer(): ReactNode {
 			if (!b) { setPlay(null); return; }
 			const order = fireOrder(b);
 			if (pn >= order.length) { setPlay(null); return; }
-			replayBus.fire(nodeIdsOf(order[pn]!));
+			replayBus.fire(nodeIdsOf(order[pn]!), order[pn]!.from);
 			setPlay({ id: pid, n: pn + 1, running: true });
 		}, pn === 0 ? 0 : FIRE_GAP_MS);
 		return () => clearTimeout(t);

@@ -346,6 +346,11 @@ export class LiveOverlay {
 				return 0;
 		}
 	}
+	/** A wolf's drawn position and colour this frame; null when live mode is off or the wolf is not on the overlay. */
+	wolfPos(name: string): { x: number; y: number; color: string } | null {
+		const it = this.settings.enabled ? this.wolfItems.get(name) : undefined;
+		return it ? { x: it.x, y: it.y, color: it.color } : null;
+	}
 	get enabled(): boolean {
 		return this.settings.enabled;
 	}

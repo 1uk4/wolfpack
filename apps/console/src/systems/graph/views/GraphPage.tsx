@@ -242,7 +242,7 @@ export function GraphPage() {
 	// The replayer's fires are an overlay on the canvas: nothing underneath dims or changes.
 	useEffect(() => {
 		if (!renderer) return;
-		return replayBus.subscribe((ids) => renderer.fire(ids));
+		return replayBus.subscribe((ids, wolf) => renderer.fire(ids, wolf));
 	}, [renderer]);
 	// On a phone a viewer pane is a full sheet: opening one lowers the dock so it does not cover the pane.
 	const wide = useIsWide();

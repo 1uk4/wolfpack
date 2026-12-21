@@ -81,6 +81,13 @@ function slotPos(cur: Pt, slot: number, wall: number, reduced: boolean, m: numbe
 /** How long a new memory item takes to travel from its wolf to the ring round Home (ms). */
 export const ITEM_TRAVEL_MS = 900;
 
+/** Where a replay dot is `elapsed` ms into its eased trip from `from` to `to`; null once it has arrived or when motion is reduced. */
+export function replayDotPos(from: Pt, to: Pt, elapsed: number, reduced: boolean): Pt | null {
+	if (reduced || elapsed >= ITEM_TRAVEL_MS) return null;
+	const t = smooth(elapsed / ITEM_TRAVEL_MS);
+	return { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t };
+}
+
 /** A memory item's place: born at its wolf (`start`), eased to its slot on the inner ring round Home over ITEM_TRAVEL_MS, then orbiting there. Reduced motion: on the ring at once. */
 export function itemPos(start: Pt, cur: Pt, slot: number, born: number, wall: number, m: number, reduced: boolean): Pt {
 	const ring = slotPos(cur, slot, wall, reduced, m);

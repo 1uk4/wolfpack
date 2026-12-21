@@ -45,9 +45,9 @@ import {
 	worldToScreen,
 	type CameraState,
 } from "./camera-engine.ts";
-import { FIRE_MS, REPLAY_TIMING } from "../../model/kb-replay.ts";
+import { FIRE_MS, REPLAY_TIMING, REPLAY_WOLF_ALPHA } from "../../model/kb-replay.ts";
 import { advanceHover, baseCacheKey, canReuseBase, createFrameLoop, createHover, setHover, type FrameLoop, type HoverState } from "./frame-loop.ts";
-import type { LiveOverlay, OverlayHighlight, OverlayHit, OverlayHost } from "./live-overlay.ts";
+import { LiveOverlay, LIVE_DEFAULTS, type OverlayHighlight, type OverlayHit, type OverlayHost } from "./live-overlay.ts";
 import type { CanvasColors, CanvasData, CanvasGroup, RendererCallbacks } from "./map-types.ts";
 import { glyphNodeIds, glyphPlacement } from "./workspace-glyph.ts";
 import { createPointerInput, type PinNode } from "./pointer-input.ts";
@@ -174,6 +174,8 @@ class GraphCanvasRenderer {
 
 	/** The live overlay (wolves, satellites, pulses): drawn above the nodes inside THIS loop; null = nothing changes. */
 	private overlay: LiveOverlay | null = null;
+	/** Replay with Live off: a LiveOverlay that holds just the wolves a playing batch names (drawn dim); null when Live is on or no replay plays. */
+	private replayOverlay: LiveOverlay | null = null;
 	private overlayBroken = false;
 	private overlayHoverKey: string | null = null;
 	private overlayHostCache: OverlayHost | null = null;
@@ -229,14 +231,15 @@ class GraphCanvasRenderer {
 			advanceSim: () => advanceSim(this.simState),
 			overlayStep: (now, dtSec) => {
 				if (this.geometryReady) this.guardOverlay((o) => o.step(now, dtSec, this.overlayHost(), this.camera.transform.k), undefined);
+				if (this.geometryReady && !this.overlay) this.replayOverlay?.step(now, dtSec, this.overlayHost(), this.camera.transform.k);
 			},
-			overlayNeedsFrames: (now) => this.firesAnimate() || this.guardOverlay((o) => o.needsFrames(now), false),
+			overlayNeedsFrames: (now) => this.firesAnimate() || this.guardOverlay((o) => o.needsFrames(now), false) || (!this.overlay && !!this.replayOverlay?.needsFrames(now)),
 			pulsesAnimate: () => {
 				for (const p of this.pulses.values()) if (!p.reduce) return true;
 				return false;
 			},
 			labelsNeedFrames: () => this.labels.needsFrames(),
-			overlayMinFrameMs: () => this.guardOverlay((o) => o.minFrameMs, 0),
+			overlayMinFrameMs: () => this.guardOverlay((o) => o.minFrameMs, this.overlay ? 0 : (this.replayOverlay?.minFrameMs ?? 0)),
 			draw: (forceBase) => this.draw(forceBase),
 		});
 		const self = this;
@@ -417,6 +420,21 @@ class GraphCanvasRenderer {
 		return n;
 	}
 
+	/** KB replay with Live off: draw these wolves dimly (live's own wolf bodies and positions, alpha 0.4) so a dot has a start point; null hides them. Live on: nothing to do, the wolves are already drawn. `colors` is the roster's wolf colours. */
+	setReplayWolves(names: readonly string[] | null, colors?: ReadonlyMap<string, string>): void {
+		if (!names || names.length === 0 || this.overlay) {
+			if (this.replayOverlay) { this.replayOverlay = null; this.requestRedraw(); }
+			return;
+		}
+		const o = this.replayOverlay ?? (this.replayOverlay = new LiveOverlay(() => this.requestRedraw()));
+		o.configure({ ...LIVE_DEFAULTS, memory: false, motion: motionOff(this.settings.live?.motion) ? "off" : "on" });
+		if (colors) o.setWolfColors(colors);
+		if (this.savedWolves) o.setSavedPositions(this.savedWolves);
+		o.dispatch({ type: "roster", wolves: names, now: Date.now() });
+		if (this.geometryReady) { o.step(globalThis.performance.now(), 0.016, this.overlayHost(), this.camera.transform.k); o.items(this.overlayHost(), this.camera.transform.k, Date.now()); }
+		this.requestRedraw();
+	}
+
 	/** KB replay: the same animation as live mode's KB write (the shared kb-life-draw helpers): a wolf-coloured dot flies to the domain node (none with live mode off), then the nerve runs from the domain out to the entry, stays lit, and ends in a ring (FIRE_MS in all). Drawn on top; no dim, no geometry rebuild. Ids not in the graph are skipped. Reduced motion: as live (the lit path, no travel). */
 	fire(ids: readonly string[], wolf?: string): void {
 		const live = ids.filter((id) => this.nodeById.has(id));
@@ -424,7 +442,7 @@ class GraphCanvasRenderer {
 		const reduce = motionOff(this.settings.live?.motion);
 		const now = globalThis.performance.now();
 		// A known wolf (its drawn position from the live overlay; none with live mode off) sends a dot to the entry first; the path lights on arrival.
-		const wp = wolf && !reduce ? this.overlay?.wolfPos(wolf) : null;
+		const wp = wolf && !reduce ? (this.overlay ?? this.replayOverlay)?.wolfPos(wolf) : null;
 		this.fires.push(wp ? { ids: live, start: now, reduce, dot: { from: { x: wp.x, y: wp.y }, color: wp.color, r: wp.r } } : { ids: live, start: now, reduce });
 		this.requestRedraw();
 		if (reduce) {
@@ -706,6 +724,7 @@ class GraphCanvasRenderer {
 	/** Attach (or detach with null) the live overlay. The caller owns its lifetime; the renderer only draws and hit-tests it. */
 	setOverlay(o: LiveOverlay | null, cbs?: Pick<RendererCallbacks, "onOverlayHover" | "onOverlaySelect">): void {
 		this.overlay = o;
+		if (o) this.replayOverlay = null; // Live draws the wolves itself
 		this.overlayBroken = false;
 		if (o) o.onDenMove = () => this.syncHome();
 		this.callbacks = { ...this.callbacks, onOverlayHover: cbs?.onOverlayHover, onOverlaySelect: cbs?.onOverlaySelect };
@@ -1365,6 +1384,7 @@ class GraphCanvasRenderer {
 		ctx.setTransform(k * dpr, 0, 0, k * dpr, tx * dpr, ty * dpr);
 		this.drawFires(ctx, k, now);
 		this.guardOverlay((o) => o.draw(ctx, this.overlayHost(), k, performance.now()), undefined);
+		if (!this.overlay) this.replayOverlay?.drawWolvesOnly(ctx, this.overlayHost(), k, performance.now(), REPLAY_WOLF_ALPHA);
 		// 7d. Back to CSS-pixel scale (no camera) for the passes below.
 		{ const unit = dpr; ctx.setTransform(unit, 0, 0, unit, 0, 0); }
 

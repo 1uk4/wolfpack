@@ -244,6 +244,12 @@ export function GraphPage() {
 		if (!renderer) return;
 		return replayBus.subscribe((ids, wolf) => renderer.fire(ids, wolf));
 	}, [renderer]);
+	// While a batch plays with Live off the wolves it names show dimly, so a dot has a start point.
+	useEffect(() => {
+		if (!renderer) return;
+		const off = replayBus.subscribeWolves((names) => renderer.setReplayWolves(names, new Map(Object.entries(sent.current.wolfColors).flatMap(([n, c]) => (c ? [[n, c] as const] : [])))));
+		return () => { off(); renderer.setReplayWolves(null); };
+	}, [renderer]);
 	// On a phone a viewer pane is a full sheet: opening one lowers the dock so it does not cover the pane.
 	const wide = useIsWide();
 	const viewerOpen = useViewer(...VIEWER_ARGS).open;

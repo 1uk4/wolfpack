@@ -4,7 +4,7 @@ import { ChevronDown, ChevronRight, Pause, Play } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { EmptyState, ErrorState, LoadingState } from "../../../shared/ui/states";
 import { useGraph, useKbChanges } from "../hooks";
-import { enrichChanges, fireOrder, FIRE_GAP_MS, groupBatches, nodeIdsOf, type Batch } from "../model/kb-replay";
+import { enrichChanges, fireOrder, FIRE_GAP_MS, groupBatches, nodeIdsOf, replayWolfNames, type Batch } from "../model/kb-replay";
 import { openGraphItem } from "../model/open-graph-item";
 import { replayBus } from "../model/replay-bus";
 
@@ -28,6 +28,8 @@ export function KbReplayer(): ReactNode {
 	// The timer reads the batch through a ref, so a data refresh or the minute tick (new `batches`) never restarts it: the effect re-runs only when the position or run state changes.
 	const batchesRef = useRef(batches);
 	batchesRef.current = batches;
+	const knownWolves = useRef<ReadonlySet<string>>(new Set());
+	knownWolves.current = new Set((graph.data?.wolves ?? []).map((w) => w.name));
 	const pid = play?.id, pn = play?.n, prun = play?.running;
 	useEffect(() => {
 		if (pid === undefined || pn === undefined || !prun) return;
@@ -41,6 +43,13 @@ export function KbReplayer(): ReactNode {
 		}, pn === 0 ? 0 : FIRE_GAP_MS);
 		return () => clearTimeout(t);
 	}, [pid, pn, prun]);
+	// The wolves of the playing (or paused) batch show dimly on the canvas; none once it stops.
+	useEffect(() => {
+		if (pid === undefined) { replayBus.wolves(null); return; }
+		const b = batchesRef.current.find((x) => x.id === pid);
+		replayBus.wolves(b ? replayWolfNames(b.changes, knownWolves.current) : null);
+	}, [pid]);
+	useEffect(() => () => replayBus.wolves(null), []);
 	const toggle = (b: Batch): void => setPlay((p) => (p?.id === b.id ? { ...p, running: !p.running } : { id: b.id, n: 0, running: true }));
 
 	if (q.error && !q.data) return <ErrorState message="Couldn't load the KB changes" detail={q.error.message} onRetry={() => { void q.refresh(); }} />;

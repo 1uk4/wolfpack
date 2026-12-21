@@ -57,6 +57,8 @@ export const BATCH_GAP_MS = 10 * 60_000;
 export const FIRE_GAP_MS = 1000;
 /** Replay's own (shorter) timings for live's KB write animation, in ms: dot trip, nerve run, lit path (it lasts about 3 entries at FIRE_GAP_MS: nerve + glow = 3000), closing ring; the lit path eases out over `fade`. */
 export const REPLAY_TIMING = { travel: 1000, nerve: 800, glow: 2200, pulse: 600, fade: 600 } as const;
+/** How faint the wolves are drawn during a replay with Live off. */
+export const REPLAY_WOLF_ALPHA = 0.4;
 /** A replay fire is live's KB write animation: the dot's trip to the domain node, the nerve run, the lit path, the closing ring. Its length is the sum, and the last fire of a play is awaited this long. */
 export const FIRE_MS = REPLAY_TIMING.travel + REPLAY_TIMING.nerve + REPLAY_TIMING.glow + REPLAY_TIMING.pulse;
 
@@ -140,4 +142,11 @@ export function nodeIdsOf(c: Pick<Change, "entryId" | "domain" | "path">): strin
 /** A batch's play order: every entry, oldest first (a batch's changes are stored newest first). */
 export function fireOrder(b: Pick<Batch, "changes">): Change[] {
 	return [...b.changes].reverse();
+}
+
+/** The wolves a batch's changes name (`from`), in first-seen order, kept to the pack's known wolves: the ones replay draws dimly when Live is off. */
+export function replayWolfNames(changes: ReadonlyArray<Pick<Change, "from">>, known: ReadonlySet<string>): string[] {
+	const out: string[] = [];
+	for (const c of changes) if (c.from && known.has(c.from) && !out.includes(c.from)) out.push(c.from);
+	return out;
 }

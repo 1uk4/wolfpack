@@ -1306,6 +1306,22 @@ export class LiveOverlay {
 		}
 	}
 
+	/** Replay with Live off: only the wolf badges, dimmed to `alpha` (no den, trails, threads, KB life or live effects). */
+	drawWolvesOnly(ctx: CanvasRenderingContext2D, host: OverlayHost, kIn: number, now: number, alpha: number): void {
+		if (!this.settings.enabled || Object.keys(this.state.wolves).length === 0) return;
+		const k = safeZoom(kIn);
+		ctx.save();
+		try {
+			for (const it of this.items(host, k, Date.now())) {
+				if (it.kind !== "wolf") continue;
+				ctx.globalAlpha = it.alpha * alpha;
+				this.drawBadge(ctx, it, k, now, this.reduced);
+			}
+		} finally {
+			ctx.restore();
+		}
+	}
+
 	private drawBody(ctx: CanvasRenderingContext2D, host: OverlayHost, k: number, now: number, wall: number): void {
 		const s = this.state;
 		const I = this.settings.intensity;

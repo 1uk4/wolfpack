@@ -1,7 +1,7 @@
 /** Seam: graph/model/kb-replay: batching of KB changes, opacity by age, path to graph node ids. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { sequentialEnabled, replayDomains, domainOfEntryId, enrichChanges, groupBatches, type Change, nodeIdsOf, fireOrder } from "../../../src/systems/graph/model/kb-replay.ts";
+import { sequentialEnabled, replayDomains, domainOfEntryId, enrichChanges, groupBatches, type Change, nodeIdsOf, fireOrder, replayWolfNames } from "../../../src/systems/graph/model/kb-replay.ts";
 
 const NOW = Date.parse("2026-12-20T12:00:00Z");
 const ch = (at: string, entryId: string, extra: object = {}) => ({ at, entryId, action: "create" as const, ...extra });
@@ -65,5 +65,12 @@ describe("sequentialEnabled", () => {
 		assert.deepEqual(sequentialEnabled([ok, pending, undefined, undefined]), [true, true, false, false]);
 		assert.deepEqual(sequentialEnabled([ok, err, idle, undefined]), [true, true, true, false]);
 		assert.deepEqual(sequentialEnabled([ok, busy, undefined]), [true, true, false]);
+	});
+});
+
+describe("replayWolfNames", () => {
+	it("lists each known wolf named in a batch once, in order, and drops sources that are not wolves", () => {
+		const cs = [{ from: "hal" }, { from: "promote" }, { from: "1uk4" }, { from: "hal" }, {}];
+		assert.deepEqual(replayWolfNames(cs, new Set(["hal", "1uk4"])), ["hal", "1uk4"]);
 	});
 });

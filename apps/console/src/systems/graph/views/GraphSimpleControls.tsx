@@ -2,7 +2,7 @@
 
 /**
  * The up-front part of the graph settings panel (work-wolfpack-p3u1m0T), in this order:
- *   Show          Group by + Domain on one row, then the Board / Labels / Live switches.
+ *   Show          Group by + Domains on one row, then the Board / Labels / Live switches.
  *   Layout        Spread and Soft regions (value on the right).
  *   Live activity Fade-out, Trails, Intensity, Memory; rendered only while Live is on.
  * The Groups editor and the Advanced section follow as `children`. All state lives in the same GraphRenderSettings the Advanced
@@ -12,13 +12,14 @@
  * off under prefers-reduced-motion), lucide icons, theme variables only. No tooltips in the panel: they covered the labels, so
  * every control carries its name as a visible label and an aria-label. Phone (below md): rows are at least 44 px high.
  *
- * "Board" is the work layer the graph can toggle: `layers.archivedWork` is Advanced; open work is `layers.work`.
+ * Archived work and den topics are always hidden (no switch). Open work is `layers.work`; `layers.workspaces` hides Workspace nodes and branch trees.
  */
 
 import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import type { MotionMode } from "../model/live/motion-mode";
 import { labelsOn, setLabels, softRegionsFromTuning, softRegionsToTuning, spreadFromPhysics, spreadToPhysics } from "../model/simple-settings";
-import { Brain, Gauge, Radio } from "lucide-react";
+import { Brain, ChevronDown, Gauge, Radio } from "lucide-react";
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger } from "../../../shared/ui/dropdown-menu";
 import { Slider, Switch as UiSwitch } from "../../../shared/ui/controls";
 import { Section as UiSection } from "../../../shared/ui/layout";
 import {
@@ -138,6 +139,44 @@ function IntensityControl({ value, onChange }: { value: number; onChange: (n: nu
 	);
 }
 
+/** A dropdown checklist: `selected` null = all. Ticking every option or none reads as all (null); the trigger names the choice. */
+function ChecklistMenu({ label, allLabel, countNoun, options, selected, onChange }: {
+	label: string;
+	allLabel: string;
+	countNoun: string;
+	options: readonly { value: string; label: string }[];
+	selected: readonly string[] | null;
+	onChange: (next: string[] | null) => void;
+}) {
+	const on = (v: string) => selected === null || selected.includes(v);
+	const toggle = (v: string, checked: boolean) => {
+		const base = selected ?? options.map((o) => o.value);
+		const next = checked ? [...new Set([...base, v])] : base.filter((x) => x !== v);
+		onChange(next.length === 0 || options.every((o) => next.includes(o.value)) ? null : next);
+	};
+	const chosen = selected === null ? [] : options.filter((o) => selected.includes(o.value));
+	const text = chosen.length === 0 ? allLabel : chosen.length === 1 ? chosen[0]!.label : `${chosen.length} ${countNoun}`;
+	return (
+		<div className="flex min-w-0 flex-1 flex-col gap-0.5 text-[10px] text-muted-foreground">
+			{label}
+			<DropdownMenu>
+				<DropdownMenuTrigger aria-label={label} className={`${SELECT} flex items-center justify-between gap-1 text-left`}>
+					<span className="truncate">{text}</span>
+					<ChevronDown aria-hidden="true" className="size-3.5 shrink-0" />
+				</DropdownMenuTrigger>
+				<DropdownMenuContent align="start" className="max-h-72">
+					{options.length === 0 && <div className="px-3 py-2 text-xs text-muted-foreground">None yet</div>}
+					{options.map((o) => (
+						<DropdownMenuCheckboxItem key={o.value} checked={on(o.value)} onCheckedChange={(c) => toggle(o.value, c === true)} onSelect={(e) => e.preventDefault()}>
+							{o.label}
+						</DropdownMenuCheckboxItem>
+					))}
+				</DropdownMenuContent>
+			</DropdownMenu>
+		</div>
+	);
+}
+
 const SELECT =
 	"min-h-11 w-full min-w-0 rounded-[8px] border border-border/60 bg-background/70 px-2 text-xs text-foreground md:min-h-0 md:px-1.5 md:py-0.5";
 
@@ -169,30 +208,18 @@ export function SimpleControls({
 							<option value="section">Section</option>
 						</select>
 					</label>
-					<label className="flex min-w-0 flex-1 flex-col gap-0.5 text-[10px] text-muted-foreground">
-						Domain
-						<select
-							aria-label="Domain"
-							className={SELECT}
-							value={settings.domain ?? ""}
-							onChange={(e) => changeSettings((cur) => ({ ...cur, domain: e.target.value || null }))}
-						>
-							<option value="">All domains</option>
-							{settings.domain && !domains.some((d) => d.name === settings.domain) && (
-								<option value={settings.domain}>{settings.domain}</option>
-							)}
-							{domains.map((d) => (
-								<option key={d.name} value={d.name}>
-									{d.label}
-								</option>
-							))}
-						</select>
-					</label>
+					<ChecklistMenu
+						label="Domains"
+						allLabel="All domains"
+						countNoun="domains"
+						options={[...domains.map((d) => ({ value: d.name, label: d.label })), ...(settings.domains ?? []).filter((n) => !domains.some((d) => d.name === n)).map((n) => ({ value: n, label: n }))]}
+						selected={settings.domains}
+						onChange={(next) => changeSettings((cur) => ({ ...cur, domains: next }))}
+					/>
 				</div>
 				<div className="mt-1 flex flex-col">
 				<Switch row label="Work items" checked={settings.layers.work} onChange={(on) => changeSettings((cur) => ({ ...cur, layers: { ...cur.layers, work: on } }))} />
-				<Switch row label="Archived work" checked={settings.layers.archivedWork} onChange={(on) => changeSettings((cur) => ({ ...cur, layers: { ...cur.layers, archivedWork: on } }))} />
-				<Switch row label="Den topics" checked={settings.layers.denTopics} onChange={(on) => changeSettings((cur) => ({ ...cur, layers: { ...cur.layers, denTopics: on } }))} />
+				<Switch row label="Workspaces" checked={settings.layers.workspaces} onChange={(on) => changeSettings((cur) => ({ ...cur, layers: { ...cur.layers, workspaces: on } }))} />
 				<Switch row label="Live" checked={settings.live.enabled} onChange={(on) => changeSettings((cur) => ({ ...cur, live: { ...cur.live, enabled: on } }))} />
 				</div>
 			</Section>

@@ -9,10 +9,10 @@ export type GroupBy = "domain" | "section";
 export interface GraphLayerToggles {
 	/** The Board switch: show the work-item nodes (features, tasks...) and their edges. Applied client-side (filterWorkLayer). Default on. */
 	work: boolean;
-	archivedWork: boolean;
-	denTopics: boolean;
+	/** The Workspaces switch: show Workspace nodes (`facs:`), branch trees (`br:`) and the workspace glow groups. Applied client-side (filterWorkspaces). Default on. */
+	workspaces: boolean;
 }
-const DEFAULT_GRAPH_LAYERS: GraphLayerToggles = { work: true, archivedWork: false, denTopics: false };
+const DEFAULT_GRAPH_LAYERS: GraphLayerToggles = { work: true, workspaces: true };
 
 export interface GraphRenderSettings {
 	/** Always "world": nodeSize, labelSize and regions.dilation are world units. A stored file in any other unit has those fields reset. */
@@ -31,8 +31,10 @@ export interface GraphRenderSettings {
 	groupBy: GroupBy;
 	/** Optional layers; default KB + open work only. */
 	layers: GraphLayerToggles;
-	/** Domain filter (a domain name), null = all domains. */
-	domain: string | null;
+	/** Domain filter (domain names ticked in the Show block), null = all domains. A saved single `domain` migrates to `[domain]`. */
+	domains: string[] | null;
+	/** Wolves shown on the map (names ticked), null = all. Unticked wolves are hidden in the live overlay and the replay. */
+	wolves: string[] | null;
 	/** Dependency arrows on the map when zoomed into a Factory. */
 	depArrows: boolean;
 	/** The live pack overlay (wolves, threads, pulses). */
@@ -54,11 +56,19 @@ export const DEFAULT_RENDER_SETTINGS: GraphRenderSettings = {
 	physics: DEFAULT_PHYSICS_TUNING,
 	groupBy: "domain",
 	layers: DEFAULT_GRAPH_LAYERS,
-	domain: null,
+	domains: null,
+	wolves: null,
 	depArrows: false,
 	live: DEFAULT_LIVE_SETTINGS,
 	privateView: false,
 };
+
+/** A list of names: trimmed, deduplicated, blanks and over-long entries dropped; null when not an array or nothing is left (null = all). */
+function nameList(v: unknown): string[] | null {
+	if (!Array.isArray(v)) return null;
+	const out = [...new Set(v.filter((x): x is string => typeof x === "string").map((x) => x.trim()).filter((x) => x !== "" && x.length <= 128))];
+	return out.length > 0 ? out : null;
+}
 
 function onLadder(value: unknown, fallback: number, ladder: readonly number[]): number {
 	return typeof value === "number" && Number.isFinite(value) ? snapToLadder(value, ladder) : fallback;
@@ -91,10 +101,10 @@ export function sanitizeRenderSettings(input: unknown): GraphRenderSettings {
 		groupBy: r.groupBy === "section" ? "section" : "domain",
 		layers: {
 			work: flag(layers.work, DEFAULT_GRAPH_LAYERS.work),
-			archivedWork: flag(layers.archivedWork, DEFAULT_GRAPH_LAYERS.archivedWork),
-			denTopics: flag(layers.denTopics, DEFAULT_GRAPH_LAYERS.denTopics),
+			workspaces: flag(layers.workspaces, DEFAULT_GRAPH_LAYERS.workspaces),
 		},
-		domain: typeof r.domain === "string" && r.domain.trim() !== "" && r.domain.length <= 128 ? r.domain.trim() : null,
+		domains: nameList(r.domains) ?? nameList(typeof r.domain === "string" ? [r.domain] : null),
+		wolves: nameList(r.wolves),
 		depArrows: r.depArrows === true,
 		live: sanitizeLiveSettings(r.live as Partial<LiveSettings> | null | undefined),
 		privateView: r.privateView === true,

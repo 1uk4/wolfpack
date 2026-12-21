@@ -23,7 +23,7 @@ import { subtreeLinkLength } from "./layout.ts";
 import { isCompleteStage, isDoneStage } from "./stage-phase.ts";
 import { NODE_ID_PATTERN } from "./graph-persistence.ts";
 import { featureProgress, type FeatureProgress } from "./feature-progress.ts";
-import type { GraphLayerToggles, GroupBy } from "./render-settings.ts";
+import type { GroupBy } from "./render-settings.ts";
 import type { GraphGroups } from "./groups.ts";
 
 /** One entry of the payload's `domains` list. */
@@ -761,32 +761,37 @@ export function filterWorkLayer<G extends Pick<KbGraph, "nodes" | "edges">>(grap
 	return { ...graph, nodes: graph.nodes.filter((n) => !gone.has(n.id)), edges: graph.edges.filter((e) => !gone.has(e.source) && !gone.has(e.target)) };
 }
 
-/** The Domain select: keep only nodes of `domain`, plus nodes that carry no domain (den topics, which wolves own across domains). Edges whose end was dropped go too. Pure; same graph for null. */
-export function filterDomain<G extends Pick<KbGraph, "nodes" | "edges">>(graph: G, domain: string | null): G {
-	if (domain === null) return graph;
-	const nodes = graph.nodes.filter((n) => !n.domain || n.domain === domain);
+/** The Workspaces switch: with `workspaces` off, drop Workspace nodes (`kind === "workspace"`, `facs:`, `br:`, `ws:`) and their edges. Pure; same graph when on. */
+export function filterWorkspaces<G extends Pick<KbGraph, "nodes" | "edges">>(graph: G, layers: { workspaces: boolean }): G {
+	if (layers.workspaces) return graph;
+	const isWs = (n: { id: string; kind: string }) => n.kind === "workspace" || /^(facs|br|ws):/.test(n.id);
+	const gone = new Set(graph.nodes.filter(isWs).map((n) => n.id));
+	if (gone.size === 0) return graph;
+	return { ...graph, nodes: graph.nodes.filter((n) => !gone.has(n.id)), edges: graph.edges.filter((e) => !gone.has(e.source) && !gone.has(e.target)) };
+}
+
+/** The Domains checklist: keep only nodes of the ticked `domains`, plus nodes that carry no domain (den topics, which wolves own across domains). Edges whose end was dropped go too. Pure; same graph for null. */
+export function filterDomain<G extends Pick<KbGraph, "nodes" | "edges">>(graph: G, domains: readonly string[] | null): G {
+	if (domains === null) return graph;
+	const nodes = graph.nodes.filter((n) => !n.domain || domains.includes(n.domain));
 	const kept = new Set(nodes.map((n) => n.id));
 	return { ...graph, nodes, edges: graph.edges.filter((e) => kept.has(e.source) && kept.has(e.target)) };
 }
 
 /** What a `/?focus=` target needs that the current view lacks. */
 export interface FocusRemedy {
-	archivedWork?: true;
-	denTopics?: true;
-	/** Ignore the domain filter. */
+	/** Show every domain (the target's domain is unticked). */
 	allDomains?: true;
 }
 
-/** When a focus target is not in the loaded graph: the (transient) view
- *  changes that could bring it in — archived work for `work:` ids, den
- *  topics for `den:` ids, no domain filter — or null when nothing would
- *  help. */
-export function focusRemedy(nodeId: string, view: { layers: GraphLayerToggles; domain: string | null }): FocusRemedy | null {
-	const r: FocusRemedy = {};
-	if (nodeId.startsWith("work:") && !view.layers.archivedWork) r.archivedWork = true;
-	if (nodeId.startsWith("den:") && !view.layers.denTopics) r.denTopics = true;
-	if (view.domain !== null) r.allDomains = true;
-	return Object.keys(r).length > 0 ? r : null;
+/** When a focus target is not in the loaded graph: the view change that could bring it in (show all domains when
+ *  the target's domain is unticked, or when its domain is unknown and a filter is on), or null when nothing would help.
+ *  Archived work (`work:`) and den topics (`den:`) are always hidden: no remedy. */
+export function focusRemedy(nodeId: string, view: { domains: readonly string[] | null }, targetDomain?: string | null): FocusRemedy | null {
+	if (nodeId.startsWith("work:") || nodeId.startsWith("den:")) return view.domains !== null && targetDomain && !view.domains.includes(targetDomain) ? { allDomains: true } : null;
+	if (view.domains === null) return null;
+	if (targetDomain && view.domains.includes(targetDomain)) return null;
+	return { allDomains: true };
 }
 
 /** One step of the `/?focus=` flow. `settled` = the graph in hand was
@@ -802,11 +807,13 @@ export function focusStep(input: {
 	focusId: string | null;
 	graph: Pick<KbGraph, "nodes"> | null;
 	settled: boolean;
-	view: { layers: GraphLayerToggles; domain: string | null };
+	view: { domains: readonly string[] | null };
+	/** The target's domain when known (the focus link carries it), for the unticked-domain remedy. */
+	targetDomain?: string | null;
 }): FocusStep {
 	if (!input.focusId) return { kind: "idle" };
 	if (!input.graph || !input.settled) return { kind: "wait" };
 	if (input.graph.nodes.some((n) => n.id === input.focusId)) return { kind: "focus" };
-	const remedy = focusRemedy(input.focusId, input.view);
+	const remedy = focusRemedy(input.focusId, input.view, input.targetDomain);
 	return remedy ? { kind: "widen", remedy } : { kind: "missing" };
 }

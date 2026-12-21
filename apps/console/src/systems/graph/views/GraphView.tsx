@@ -11,7 +11,7 @@ import { GRAPH_COLOR_TOKENS } from "../model/graph-style";
 import { firstTokenHex, tokenHex, watchTheme } from "./token-hex";
 import { withBranchTrees } from "../model/branch-canvas";
 import type { BranchTrees } from "../hooks";
-import { describeNode, filterDomain, filterWorkLayer, rendererFeed, toCanvasData, visibleNodeIds } from "../model/kb-graph-model";
+import { describeNode, filterDomain, filterWorkLayer, filterWorkspaces, rendererFeed, toCanvasData, visibleNodeIds } from "../model/kb-graph-model";
 import { resolvePositions, type Camera, type PositionMap } from "../model/graph-persistence";
 import type { GraphRenderSettings } from "../model/render-settings";
 import type { GraphGroups } from "../model/groups";
@@ -75,9 +75,11 @@ export function GraphView(props: GraphViewProps) {
 	const selected = props.selectedId !== undefined ? props.selectedId : ownSelected;
 	const setSelected = (id: string | null): void => { setOwnSelected(id); live.current.onSelect?.(id); };
 
-	const graph = useMemo(() => filterDomain(filterWorkLayer(rawGraph, settings.layers), settings.domain), [rawGraph, settings.layers, settings.domain]);
+	const graph = useMemo(() => filterDomain(filterWorkspaces(filterWorkLayer(rawGraph, settings.layers), settings.layers), settings.domains), [rawGraph, settings.layers, settings.domains]);
 	// Deferred inputs: React renders the adapt (toCanvasData) at low priority, so a large payload yields to input.
-	const adaptInput = useMemo(() => ({ graph, groupBy: settings.groupBy, groups, workspaces, branches }), [graph, settings.groupBy, groups, workspaces, branches]);
+	// The Workspaces switch off: no workspace groups and no branch trees reach the canvas (the Workspace nodes, trees and glow groups are built from these).
+	const wsOn = settings.layers.workspaces;
+	const adaptInput = useMemo(() => ({ graph, groupBy: settings.groupBy, groups, workspaces: wsOn ? workspaces : undefined, branches: wsOn ? branches : undefined }), [graph, settings.groupBy, groups, workspaces, branches, wsOn]);
 	const deferred = useDeferredValue(adaptInput);
 	const canvas = useMemo(() => withBranchTrees(toCanvasData(deferred.graph, { groupBy: deferred.groupBy, groups: deferred.groups }), deferred.branches ?? {}, deferred.workspaces ?? []), [deferred]);
 	const matches = useMemo(() => visibleNodeIds(graph.nodes, query), [graph, query]);
@@ -197,7 +199,7 @@ export function GraphView(props: GraphViewProps) {
 			{isEmpty ? (
 				<div className="absolute inset-0 flex flex-col items-center justify-center gap-1 p-6 text-center">
 					<p className="text-lg font-medium text-foreground">Nothing to show</p>
-					<p className="text-sm text-muted-foreground">{settings.domain ? `The ${settings.domain} domain has no nodes in this view.` : "The knowledge base has no nodes yet."}</p>
+					<p className="text-sm text-muted-foreground">{settings.domains ? `The ${settings.domains.length === 1 ? `${settings.domains[0]} domain has` : "selected domains have"} no nodes in this view.` : "The knowledge base has no nodes yet."}</p>
 				</div>
 			) : (
 				<canvas ref={canvasRef} className="absolute inset-0 size-full touch-none" style={{ background: theme?.background }} />

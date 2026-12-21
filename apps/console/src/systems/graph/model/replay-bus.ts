@@ -1,12 +1,8 @@
-// The replayer panel's highlight, handed to the graph page's canvas (the panel is hosted away from the renderer). Null restores the search highlight.
-import type { HighlightSetOut } from "./kb-replay";
-
-type Sets = HighlightSetOut[] | null;
-let current: Sets = null;
-const listeners = new Set<(s: Sets) => void>();
+// The replayer panel's fires, handed to the graph page's canvas (the panel is hosted away from the renderer). A fire is the node ids of one change's path; nothing else on the canvas changes.
+type Listener = (ids: string[]) => void;
+const listeners = new Set<Listener>();
 
 export const replayBus = {
-	set(s: Sets): void { current = s; for (const l of [...listeners]) l(s); },
-	get: (): Sets => current,
-	subscribe(l: (s: Sets) => void): () => void { listeners.add(l); return () => { listeners.delete(l); }; },
+	fire(ids: string[]): void { for (const l of [...listeners]) l(ids); },
+	subscribe(l: Listener): () => void { listeners.add(l); return () => { listeners.delete(l); }; },
 };

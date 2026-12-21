@@ -74,6 +74,8 @@ const DEFAULT_COLORS: CanvasColors = { node: "#888888", edge: "#888888", label: 
 const GLOW_SCALE = 2.4; // hover and pulse halo: outer radius as a multiple of the disc radius
 const GLOW_ALPHA = 0.35; // halo opacity at the disc edge
 const PULSE_MS = 2000; // default activity-pulse length
+const FIRE_MS = 1300; // KB replay fire: rises and fades over this long
+const FIRE_COLOR = "#ffc933"; // KB replay fire colour (warm gold, readable on light and dark)
 const PULSE_REDUCED_MS = 800; // static-halo length under reduced motion
 const ROUTE_REHEAT_ALPHA = 0.3; // gentle reheat on route select/deselect (a drag's own level)
 /** Nodes, edges and labels that do not match the search draw at this opacity. */
@@ -172,6 +174,8 @@ class GraphCanvasRenderer {
 	 *  time, no rAF loop). Animated ones keep the loop running until they expire. */
 	private pulses = new Map<string, { start: number; ms: number; reduce: boolean }>();
 	private pulseTimers = new Set<ReturnType<typeof setTimeout>>();
+	/** KB replay fires: a path of node ids lit as an overlay on top of the base (nothing underneath changes). */
+	private fires: Array<{ ids: string[]; start: number; reduce: boolean }> = [];
 
 	/** The live overlay (wolves, satellites, pulses): drawn above the nodes inside THIS loop; null = nothing changes. */
 	private overlay: LiveOverlay | null = null;
@@ -234,6 +238,7 @@ class GraphCanvasRenderer {
 			overlayNeedsFrames: (now) => this.guardOverlay((o) => o.needsFrames(now), false),
 			pulsesAnimate: () => {
 				for (const p of this.pulses.values()) if (!p.reduce) return true;
+				for (const f of this.fires) if (!f.reduce) return true;
 				return false;
 			},
 			labelsNeedFrames: () => this.labels.needsFrames(),
@@ -416,6 +421,19 @@ class GraphCanvasRenderer {
 			}
 		}
 		return n;
+	}
+
+	/** KB replay: light one change's path (dom → sections → entry: its nodes and the edges between them) as a gold glow that rises and fades over FIRE_MS. Drawn on top; no dim, no geometry rebuild. Ids not in the graph are skipped. Reduced motion: a static glow for PULSE_REDUCED_MS. */
+	fire(ids: readonly string[]): void {
+		const live = ids.filter((id) => this.nodeById.has(id));
+		if (live.length === 0) return;
+		const reduce = motionOff(this.settings.live?.motion);
+		this.fires.push({ ids: live, start: globalThis.performance.now(), reduce });
+		this.markDirty();
+		if (reduce) {
+			const t = setTimeout(() => { this.pulseTimers.delete(t); this.markDirty(); }, PULSE_REDUCED_MS + 16);
+			this.pulseTimers.add(t);
+		}
 	}
 
 	setSettings(settings: GraphRenderSettings) {
@@ -1201,6 +1219,33 @@ class GraphCanvasRenderer {
 			ctx.fill();
 		}
 
+		// 7c. KB replay fires (below the pulses code only by order): hierarchy edges between consecutive path nodes, then node glows.
+		this.fires = this.fires.filter((f) => now - f.start < (f.reduce ? PULSE_REDUCED_MS : FIRE_MS));
+		for (const f of this.fires) {
+			const age = (now - f.start) / (f.reduce ? PULSE_REDUCED_MS : FIRE_MS);
+			const a = f.reduce ? 1 : Math.sin(Math.min(1, age / 0.25) * Math.PI / 2) * (1 - age);
+			const pts = f.ids.flatMap((id) => { const n = this.nodeOf(id); return n && (!this.visible || this.visible.has(id)) ? [n] : []; });
+			ctx.save();
+			ctx.globalAlpha = Math.max(0, a);
+			ctx.strokeStyle = FIRE_COLOR;
+			ctx.lineWidth = 3 / k;
+			ctx.beginPath();
+			pts.forEach((n, i) => { if (i === 0) ctx.moveTo(n.x, n.y); else ctx.lineTo(n.x, n.y); });
+			ctx.stroke();
+			for (const n of pts) {
+				const nodeR = this.radiusOf(n);
+				const outer = nodeR * (GLOW_SCALE + 1);
+				const glow = ctx.createRadialGradient(n.x, n.y, nodeR, n.x, n.y, outer);
+				glow.addColorStop(0, rgbaFromHex(FIRE_COLOR, 0.9));
+				glow.addColorStop(1, rgbaFromHex(FIRE_COLOR, 0));
+				ctx.fillStyle = glow;
+				ctx.beginPath();
+				ctx.arc(n.x, n.y, outer, 0, Math.PI * 2);
+				ctx.fill();
+			}
+			ctx.restore();
+		}
+
 		// 7b. Activity pulses: the same halo, in the node's colour, fading with age (static while reduced motion is on). Expired ones drop.
 		for (const [id, p] of this.pulses) {
 			const age = (now - p.start) / p.ms;
@@ -1324,7 +1369,7 @@ class GraphCanvasRenderer {
 			regionVersion: this.regionBuiltVersion,
 			hoverId: this.hover.node?.id ?? "",
 			hoverFade: this.hover.fade,
-			pulseCount: this.pulses.size,
+			pulseCount: this.pulses.size + this.fires.length,
 		});
 		const layer = this.ensureBaseLayer(pxW, pxH);
 		const reuse = canReuseBase({ hasLayer: !!layer, stale: baseStale, simActive: this.simState.active, key, lastKey: this.baseKey });

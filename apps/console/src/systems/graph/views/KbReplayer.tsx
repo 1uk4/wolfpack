@@ -4,11 +4,11 @@ import { ChevronDown, ChevronRight, Pause, Play } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { EmptyState, ErrorState, LoadingState } from "../../../shared/ui/states";
 import { useGraph, useKbChanges } from "../hooks";
-import { enrichChanges, groupBatches, setOfBatch, setsAt, WINDOW_MS, type Batch } from "../model/kb-replay";
+import { enrichChanges, FIRE_GAP_MS, groupBatches, nodeIdsOf, replaySchedule, WINDOW_MS, type Batch } from "../model/kb-replay";
 import { openGraphItem } from "../model/open-graph-item";
 import { replayBus } from "../model/replay-bus";
 
-const PLAY_MS = 10_000;
+const FIRE_TAIL_MS = 1300; // the last fire still fades this long before the play ends
 const hhmm = (t: number): string => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 const countText = (c: Record<string, number>): string => Object.entries(c).map(([k, n]) => `${n} ${k}`).join(" · ");
 
@@ -25,39 +25,56 @@ export function KbReplayer(): ReactNode {
 	const batches = useMemo(() => groupBatches(enrichChanges(q.data ?? [], graph.data?.kb.nodes ?? [], graph.data?.kb.edges ?? []), now), [q.data, graph.data?.kb, now]);
 	const [playhead, setPlayhead] = useState<number | null>(null); // null: now
 	const [playing, setPlaying] = useState(false);
-	const [hover, setHover] = useState<string | null>(null);
 	const [selected, setSelected] = useState<string | null>(null);
 	const [open, setOpen] = useState<string | null>(null);
 	const T = playhead ?? now;
+	const schedule = useMemo(() => replaySchedule(batches), [batches]);
 
+	// One-shot fires of a batch (hover, select, timeline click): its entries in turn, FIRE_GAP_MS apart; a new one replaces the one in progress.
+	const timers = useRef<Array<ReturnType<typeof setTimeout>>>([]);
+	const stopFires = (): void => { for (const t of timers.current) clearTimeout(t); timers.current = []; };
+	const fireBatch = (b: Batch): void => {
+		stopFires();
+		[...b.changes].reverse().forEach((c, i) => { timers.current.push(setTimeout(() => replayBus.fire(nodeIdsOf(c)), i * FIRE_GAP_MS)); });
+	};
+	useEffect(() => stopFires, []);
+
+	// Play: the schedule runs on a clock that skips dead time; the playhead follows the batch being fired and the play ends back at "now".
+	const elapsed = useRef(0);
 	useEffect(() => {
 		if (!playing) return;
-		const start = T >= now ? now - WINDOW_MS : T;
+		if (schedule.length === 0) { setPlaying(false); return; }
+		stopFires();
+		const end = schedule[schedule.length - 1]!.atMs + FIRE_TAIL_MS;
+		if (elapsed.current >= end) elapsed.current = 0;
+		const base = elapsed.current;
 		const t0 = performance.now();
+		let next = schedule.findIndex((f) => f.atMs >= base);
+		if (next < 0) next = schedule.length;
 		let raf = 0;
 		const step = (): void => {
-			const f = Math.min(1, (performance.now() - t0) / (PLAY_MS * ((now - start) / WINDOW_MS)));
-			setPlayhead(start + f * (now - start));
-			if (f >= 1) { setPlaying(false); setPlayhead(null); } else raf = requestAnimationFrame(step);
+			const el = base + performance.now() - t0;
+			elapsed.current = el;
+			while (next < schedule.length && schedule[next]!.atMs <= el) {
+				const f = schedule[next++]!;
+				replayBus.fire(nodeIdsOf(f.change));
+				setPlayhead(Date.parse(f.change.at));
+			}
+			if (el >= end) { elapsed.current = 0; setPlaying(false); setPlayhead(null); } else raf = requestAnimationFrame(step);
 		};
 		raf = requestAnimationFrame(step);
 		return () => cancelAnimationFrame(raf);
-		// Deliberately not depending on T: the loop owns the playhead, and re-running on each frame would restart it from T.
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [playing, now]);
+	}, [playing, schedule]);
 
-	const focus = hover ?? selected;
-	const lastSig = useRef<string | null>(null);
-	useEffect(() => {
-		const b = focus ? batches.find((x) => x.id === focus) : undefined;
-		const sets = b ? setOfBatch(b) : setsAt(batches, T);
-		// Per-frame playback changes nothing most frames: publish only when the lit batches or their (0.05-stepped) opacity change.
-		const sig = sets.map((s) => `${[...s.ids].join(",")}@${s.opacity}`).join("|");
-		if (sig === lastSig.current) return;
-		lastSig.current = sig;
-		replayBus.set(sets);
-	}, [batches, T, focus]);
-	useEffect(() => () => { lastSig.current = null; replayBus.set(null); }, []);
+	// Scrubbing or clicking the timeline: fire the batch at or just before the playhead (once per batch).
+	const lastScrub = useRef<string | null>(null);
+	const scrubTo = (v: number): void => {
+		setPlaying(false);
+		setPlayhead(v >= now ? null : v);
+		const b = batches.find((x) => x.at <= v);
+		if (b && b.id !== lastScrub.current) fireBatch(b);
+		lastScrub.current = b?.id ?? null;
+	};
 
 	if (q.error && !q.data) return <ErrorState message="Couldn't load the KB changes" detail={q.error.message} onRetry={() => { void q.refresh(); }} />;
 	if (!q.data) return <LoadingState label="Loading KB changes…" />;
@@ -80,17 +97,17 @@ export function KbReplayer(): ReactNode {
 				</button>
 				<div className="relative h-11 min-w-0 flex-1">
 					{batches.map((b) => (
-						<button key={b.id} type="button" aria-label={`${b.kind} at ${hhmm(b.at)}, ${b.changes.length} changes`} onClick={() => { setPlaying(false); setPlayhead(b.at); }}
+						<button key={b.id} type="button" aria-label={`${b.kind} at ${hhmm(b.at)}, ${b.changes.length} changes`} onClick={() => { lastScrub.current = null; scrubTo(b.at); }}
 							className="group absolute bottom-3 top-0 flex w-11 -translate-x-1/2 items-end justify-center" style={{ left: `${pos(b.at)}%` }}>
 							<span aria-hidden className="block w-1.5 rounded-sm bg-primary/70 group-hover:bg-primary" style={{ height: `${20 + (b.changes.length / maxSize) * 80}%` }} />
 						</button>
 					))}
-					<input type="range" aria-label="Playhead" min={now - WINDOW_MS} max={now} step={1000} value={T} onChange={(e) => { setPlaying(false); const v = Number(e.target.value); setPlayhead(v >= now ? null : v); }} className="absolute inset-x-0 bottom-0 h-6 w-full cursor-pointer" />
+					<input type="range" aria-label="Playhead" min={now - WINDOW_MS} max={now} step={1000} value={T} onChange={(e) => scrubTo(Number(e.target.value))} className="absolute inset-x-0 bottom-0 h-6 w-full cursor-pointer" />
 				</div>
 			</div>
 			<div className="flex justify-between text-[11px] text-muted-foreground"><span>-24h</span><span>{playhead === null ? "now" : hhmm(T)}</span></div>
 			<ul className="flex flex-col gap-1.5" aria-label="Batches">
-				{batches.map((b) => <BatchRow key={b.id} b={b} selected={selected === b.id} expanded={open === b.id} onHover={(on) => setHover(on ? b.id : null)} onSelect={() => setSelected((s) => (s === b.id ? null : b.id))} onExpand={() => setOpen((o) => (o === b.id ? null : b.id))} />)}
+				{batches.map((b) => <BatchRow key={b.id} b={b} selected={selected === b.id} expanded={open === b.id} onHover={(on) => { if (on && !playing) fireBatch(b); }} onSelect={() => { setSelected((s) => (s === b.id ? null : b.id)); if (!playing) fireBatch(b); }} onExpand={() => setOpen((o) => (o === b.id ? null : b.id))} />)}
 			</ul>
 		</div>
 	);

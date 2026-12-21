@@ -239,12 +239,10 @@ export function GraphPage() {
 	const [userOpen, setUserOpen] = useState<boolean | null>(null);
 	const panelOpen = userOpen ?? false;
 	const [selected, setSelected] = useState<string | null>(null);
-	// The replayer's lit batches ride the canvas's multi-set highlight; leaving the tab clears it (the search highlight returns).
+	// The replayer's fires are an overlay on the canvas: nothing underneath dims or changes.
 	useEffect(() => {
 		if (!renderer) return;
-		renderer.setHighlightSets(replayBus.get());
-		const off = replayBus.subscribe((s) => renderer.setHighlightSets(s));
-		return () => { off(); renderer.setHighlightSets(null); };
+		return replayBus.subscribe((ids) => renderer.fire(ids));
 	}, [renderer]);
 	// On a phone a viewer pane is a full sheet: opening one lowers the dock so it does not cover the pane.
 	const wide = useIsWide();

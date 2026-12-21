@@ -24,13 +24,11 @@ export function sequentialEnabled(states: ReadonlyArray<ReadState | undefined>):
 }
 
 export const WINDOW_MS = 24 * 3_600_000;
-/** Opacity of a batch exactly 24h old: above the canvas SEARCH_DIM (0.2) by a visible margin, so a lit batch never draws dimmer than unlit nodes. */
-export const MIN_OPACITY = 0.35;
 
 export type Change = Pick<KbActivityChange, "at" | "entryId" | "action" | "title" | "domain" | "path" | "runId" | "from" | "denTopicId">;
 
 export interface Batch {
-	/** runId, or `solo:<entryId>@<at>` for a change with no runId. */
+	/** runId, or `solo:<domain>:<entryId>@<at>` of the oldest change. */
 	id: string;
 	/** Newest change time (ms). */
 	at: number;
@@ -53,54 +51,46 @@ export function batchKind(changes: readonly Change[]): string {
 	return "sweep";
 }
 
-/** Gap under which changes without a runId in one domain count as one batch. */
-export const SOLO_GAP_MS = 3 * 60_000;
-/** Longest span of a runId-less batch (first to last change): a steady stream does not merge into one batch. */
-export const SOLO_SPAN_MS = 15 * 60_000;
+/** Entries less than this apart (any domain) chain into one batch. */
+export const BATCH_GAP_MS = 10 * 60_000;
+/** Play: one entry fires this long after the previous one in a batch. */
+export const FIRE_GAP_MS = 1000;
+/** Play: pause after a batch's last fire before the next batch starts (dead time is skipped). */
+export const BATCH_PAUSE_MS = 2000;
 
 /** Domain of an entry id `kb-<domain>-<id>` (the first segment; a hyphenated domain needs the graph, see enrichChanges). */
 export function domainOfEntryId(entryId: string): string | undefined {
 	return /^kb-([^-]+)-/.exec(entryId)?.[1];
 }
 
-/** Groups changes within [now-24h, now]: by runId (always wins); the rest chain per domain while consecutive changes are under 3 minutes apart and the batch spans under 15 minutes (else a new batch starts). Newest batch first, changes inside newest first. */
+/** Groups changes within [now-24h, now]: sorted by time, consecutive changes under 10 minutes apart (any domain) chain into one batch, no span cap; a runId's changes never split (batches sharing a runId merge). Batch id: the runId when exactly one, else derived from the oldest change. Newest batch first, changes inside newest first. */
 export function groupBatches(changes: readonly Change[], now: number): Batch[] {
-	const map = new Map<string, Change[]>();
-	const loose: Change[] = [];
-	for (const c of changes) {
-		const t = Date.parse(c.at);
-		if (!Number.isFinite(t) || t > now || now - t > WINDOW_MS) continue;
-		if (!c.runId) { loose.push(c); continue; }
-		let list = map.get(c.runId);
-		if (!list) map.set(c.runId, (list = []));
-		list.push(c);
-	}
-	const byDom = new Map<string, Change[]>();
-	for (const c of loose) {
-		const d = c.domain ?? domainOfEntryId(c.entryId) ?? "";
-		let l = byDom.get(d);
-		if (!l) byDom.set(d, (l = []));
-		l.push(c);
-	}
-	for (const [d, list] of byDom) {
-		list.sort((x, y) => Date.parse(x.at) - Date.parse(y.at));
-		let cur: Change[] = [];
-		const flush = (): void => { if (cur.length) map.set(`solo:${d}:${cur[0]!.entryId}@${cur[0]!.at}`, cur); cur = []; };
-		for (const c of list) {
-			if (cur.length && (Date.parse(c.at) - Date.parse(cur[cur.length - 1]!.at) >= SOLO_GAP_MS || Date.parse(c.at) - Date.parse(cur[0]!.at) >= SOLO_SPAN_MS)) flush();
-			cur.push(c);
-		}
-		flush();
-	}
+	const items = changes
+		.map((c) => ({ c, t: Date.parse(c.at) }))
+		.filter((x) => Number.isFinite(x.t) && x.t <= now && now - x.t <= WINDOW_MS)
+		.sort((x, y) => x.t - y.t);
+	const parent = items.map((_, i) => i);
+	const find = (i: number): number => { while (parent[i] !== i) { parent[i] = parent[parent[i]!]!; i = parent[i]!; } return i; };
+	const union = (x: number, y: number): void => { parent[find(x)] = find(y); };
+	const byRun = new Map<string, number>();
+	items.forEach((x, i) => {
+		if (i > 0 && x.t - items[i - 1]!.t < BATCH_GAP_MS) union(i - 1, i);
+		if (x.c.runId) { const j = byRun.get(x.c.runId); if (j === undefined) byRun.set(x.c.runId, i); else union(j, i); }
+	});
+	const groups = new Map<number, Change[]>();
+	items.forEach((x, i) => { const r = find(i); let l = groups.get(r); if (!l) groups.set(r, (l = [])); l.push(x.c); });
 	const out: Batch[] = [];
-	for (const [id, list] of map) {
-		list.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+	for (const asc of groups.values()) {
+		const list = [...asc].reverse();
 		const counts: Record<string, number> = {};
 		for (const c of list) counts[c.action] = (counts[c.action] ?? 0) + 1;
 		const domains = [...new Set(list.flatMap((c) => { const d = c.domain ?? domainOfEntryId(c.entryId); return d ? [d] : []; }))].sort();
+		const runs = new Set(list.flatMap((c) => (c.runId ? [c.runId] : [])));
+		const first = asc[0]!;
+		const id = runs.size === 1 ? [...runs][0]! : `solo:${first.domain ?? domainOfEntryId(first.entryId) ?? ""}:${first.entryId}@${first.at}`;
 		out.push({ id, at: Date.parse(list[0]!.at), kind: batchKind(list), counts, domains, changes: list });
 	}
-	return out.sort((a, b) => b.at - a.at);
+	return out.sort((x, y) => y.at - x.at);
 }
 
 interface MapNode { id: string; kind: string; label: string; depth: number; domain?: string }
@@ -134,12 +124,6 @@ export function enrichChanges<C extends Change>(changes: readonly C[], nodes: re
 	});
 }
 
-/** 1 at age 0, falling linearly to MIN_OPACITY at 24h, in steps of 0.05 (so the canvas only rebuilds geometry on a visible change). */
-export function opacityByAge(ageMs: number): number {
-	const a = Math.min(Math.max(ageMs, 0), WINDOW_MS) / WINDOW_MS;
-	return Math.max(MIN_OPACITY, Math.round((1 - a * (1 - MIN_OPACITY)) * 20) / 20);
-}
-
 /** Graph node ids a change lights: its domain, each section on its path and the entry. Path ids: first is the domain, the rest section ids. */
 export function nodeIdsOf(c: Pick<Change, "entryId" | "domain" | "path">): string[] {
 	const ids: string[] = [];
@@ -151,20 +135,16 @@ export function nodeIdsOf(c: Pick<Change, "entryId" | "domain" | "path">): strin
 	return ids;
 }
 
-export interface HighlightSetOut { ids: Set<string>; opacity: number }
+export interface Fire { /** Offset from the start of the play (ms). */ atMs: number; batchId: string; change: Change }
 
-/** One set per batch at or before `playhead` (ms): opacity by the batch's age at the playhead; batches older than 24h before it are dropped. */
-export function setsAt(batches: readonly Batch[], playhead: number): HighlightSetOut[] {
-	const out: HighlightSetOut[] = [];
-	for (const b of batches) {
-		const age = playhead - b.at;
-		if (age < 0 || age > WINDOW_MS) continue;
-		out.push({ ids: new Set(b.changes.flatMap(nodeIdsOf)), opacity: opacityByAge(age) });
+/** The play script: batches oldest to newest, entries oldest first, one every FIRE_GAP_MS; the next batch starts BATCH_PAUSE_MS after the last fire of the one before (dead time skipped). */
+export function replaySchedule(batches: readonly Batch[]): Fire[] {
+	const out: Fire[] = [];
+	let t = 0;
+	for (const b of [...batches].sort((x, y) => x.at - y.at)) {
+		const asc = [...b.changes].reverse();
+		asc.forEach((change, i) => out.push({ atMs: t + i * FIRE_GAP_MS, batchId: b.id, change }));
+		t += (asc.length - 1) * FIRE_GAP_MS + BATCH_PAUSE_MS;
 	}
 	return out;
-}
-
-/** A single batch at full opacity (hover / selection). */
-export function setOfBatch(b: Batch): HighlightSetOut[] {
-	return [{ ids: new Set(b.changes.flatMap(nodeIdsOf)), opacity: 1 }];
 }

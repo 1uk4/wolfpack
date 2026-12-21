@@ -15,7 +15,7 @@ const KB_VERBS: ReadonlySet<string> = new Set(["memory-observe", "memory-consoli
 export const isKbVerb = (verb: string): boolean => KB_VERBS.has(verb);
 
 /** A topic takes this long to travel to the curator, and its result to float to its section (slow on purpose). */
-const KB_TRAVEL_MS = 5000;
+export const KB_TRAVEL_MS = 5000;
 const KB_PLACE_MS = 3000;
 const KB_FADE_MS = 1600;
 /** Flights start at least this far apart, and at most this many are in the air / at the curator at once; the rest queue. */

@@ -18,7 +18,8 @@ import { WorkspaceLayer } from "../../model/live/workspace-layer.ts";
 import { matchWorking } from "../../model/live/workspace-pull.ts";
 import type { CanvasNode } from "./map-types.ts";
 import { boundsOf, edgeGeometry, fitTransform, rgbaFromHex, type Bounds, type Point, type Position, type Pt } from "../../model/geometry.ts";
-import { ITEM_TRAVEL_MS, replayDotPos } from "./kb-life-draw.ts";
+import { drawFlightDot, drawPulseFx, replayFireAt, travelPos } from "./kb-life-draw.ts";
+import { memoryDotRadius } from "../../model/live/kb-dot-size.ts";
 import { computeGroupShapes, drawGroupShapes, groupAt, type GroupShape } from "../../model/group-regions.ts";
 import { homeClearRadius, settleAroundHome } from "../../model/home-repel.ts";
 import { effectiveZoom, type LabelObstacle } from "../../model/label-lod.ts";
@@ -44,7 +45,7 @@ import {
 	worldToScreen,
 	type CameraState,
 } from "./camera-engine.ts";
-import { FIRE_MS, FIRE_RISE_MS } from "../../model/kb-replay.ts";
+import { FIRE_MS } from "../../model/kb-replay.ts";
 import { advanceHover, baseCacheKey, canReuseBase, createFrameLoop, createHover, setHover, type FrameLoop, type HoverState } from "./frame-loop.ts";
 import type { LiveOverlay, OverlayHighlight, OverlayHit, OverlayHost } from "./live-overlay.ts";
 import type { CanvasColors, CanvasData, CanvasGroup, RendererCallbacks } from "./map-types.ts";
@@ -169,7 +170,7 @@ class GraphCanvasRenderer {
 	private pulses = new Map<string, { start: number; ms: number; reduce: boolean }>();
 	private pulseTimers = new Set<ReturnType<typeof setTimeout>>();
 	/** KB replay fires: a path of node ids lit as an overlay on top of the base (nothing underneath changes). */
-	private fires: Array<{ ids: string[]; start: number; reduce: boolean; dot?: { from: Pt; color: string } }> = [];
+	private fires: Array<{ ids: string[]; start: number; reduce: boolean; dot?: { from: Pt; color: string; r: number } }> = [];
 
 	/** The live overlay (wolves, satellites, pulses): drawn above the nodes inside THIS loop; null = nothing changes. */
 	private overlay: LiveOverlay | null = null;
@@ -416,7 +417,7 @@ class GraphCanvasRenderer {
 		return n;
 	}
 
-	/** KB replay: light one change's path (dom → sections → entry: its nodes and the edges between them) in the domain node colour (like live mode's nerve) that rises over FIRE_RISE_MS then fades linearly to 0 by FIRE_MS (3 entries later). Drawn on top; no dim, no geometry rebuild. Ids not in the graph are skipped. Reduced motion: a static glow for PULSE_REDUCED_MS. */
+	/** KB replay: the same animation as live mode's KB write (the shared kb-life-draw helpers): a wolf-coloured dot flies to the domain node (none with live mode off), then the nerve runs from the domain out to the entry, stays lit, and ends in a ring (FIRE_MS in all). Drawn on top; no dim, no geometry rebuild. Ids not in the graph are skipped. Reduced motion: as live (the lit path, no travel). */
 	fire(ids: readonly string[], wolf?: string): void {
 		const live = ids.filter((id) => this.nodeById.has(id));
 		if (live.length === 0) return;
@@ -424,57 +425,28 @@ class GraphCanvasRenderer {
 		const now = globalThis.performance.now();
 		// A known wolf (its drawn position from the live overlay; none with live mode off) sends a dot to the entry first; the path lights on arrival.
 		const wp = wolf && !reduce ? this.overlay?.wolfPos(wolf) : null;
-		this.fires.push(wp ? { ids: live, start: now + ITEM_TRAVEL_MS, reduce, dot: { from: { x: wp.x, y: wp.y }, color: wp.color } } : { ids: live, start: now, reduce });
+		this.fires.push(wp ? { ids: live, start: now, reduce, dot: { from: { x: wp.x, y: wp.y }, color: wp.color, r: wp.r } } : { ids: live, start: now, reduce });
 		this.requestRedraw();
 		if (reduce) {
-			const t = setTimeout(() => { this.pulseTimers.delete(t); this.requestRedraw(); }, PULSE_REDUCED_MS + 16);
+			const t = setTimeout(() => { this.pulseTimers.delete(t); this.requestRedraw(); }, FIRE_MS + 16);
 			this.pulseTimers.add(t);
 		}
 	}
 
 	/** KB replay fires, drawn on top of the cached base (camera transform already set): hierarchy edges between consecutive path nodes, then node glows. Expired fires drop. */
 	private drawFires(ctx: CanvasRenderingContext2D, k: number, now: number): void {
-		this.fires = this.fires.filter((f) => now - f.start < (f.reduce ? PULSE_REDUCED_MS : FIRE_MS));
+		this.fires = this.fires.filter((f) => replayFireAt(now - f.start, f.reduce, !!f.dot).st.phase !== "done");
 		for (const f of this.fires) {
-			if (f.dot) {
-				const target = this.nodeOf(f.ids[f.ids.length - 1]!);
-				const p = target ? replayDotPos(f.dot.from, target, now - (f.start - ITEM_TRAVEL_MS), false) : null;
-				if (p) {
-					const r = 5 / k;
-					const gl = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r * 3);
-					gl.addColorStop(0, rgbaFromHex(f.dot.color, 0.5));
-					gl.addColorStop(1, rgbaFromHex(f.dot.color, 0));
-					ctx.fillStyle = gl;
-					ctx.beginPath(); ctx.arc(p.x, p.y, r * 3, 0, Math.PI * 2); ctx.fill();
-					ctx.fillStyle = rgbaFromHex(f.dot.color, 1);
-					ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fill();
-				}
-				if (now < f.start) continue;
-			}
-			const age = (now - f.start) / (f.reduce ? PULSE_REDUCED_MS : FIRE_MS);
-			const a = f.reduce ? 1 : Math.min(1, (now - f.start) / FIRE_RISE_MS) * (1 - age);
+			const { travel, st } = replayFireAt(now - f.start, f.reduce, !!f.dot);
+			const pts = f.ids.flatMap((id) => { const n = this.nodeOf(id); return n && (!this.visible || this.visible.has(id)) ? [n] : []; });
+			if (pts.length === 0) continue;
+			if (f.dot && travel !== null) drawFlightDot(ctx, travelPos(f.dot.from, pts[0]!, travel, k, false), memoryDotRadius(f.dot.r, k), f.dot.color, 1, false);
+			if (travel !== null) continue;
 			const domId = f.ids.find((id) => id.startsWith("dom:"));
 			const color = (domId ? this.nodeById.get(domId)?.color : undefined) ?? (this.data?.colors ?? DEFAULT_COLORS).node;
-			const pts = f.ids.flatMap((id) => { const n = this.nodeOf(id); return n && (!this.visible || this.visible.has(id)) ? [n] : []; });
 			ctx.save();
-			ctx.globalAlpha = Math.max(0, a);
-			ctx.lineJoin = "round";
-			ctx.strokeStyle = rgbaFromHex(color, 0.75);
-			ctx.lineWidth = 2.6 / k;
-			ctx.beginPath();
-			pts.forEach((n, i) => { if (i === 0) ctx.moveTo(n.x, n.y); else ctx.lineTo(n.x, n.y); });
-			ctx.stroke();
-			for (const n of pts) {
-				const nodeR = this.radiusOf(n);
-				const outer = nodeR * (GLOW_SCALE + 1);
-				const glow = ctx.createRadialGradient(n.x, n.y, nodeR, n.x, n.y, outer);
-				glow.addColorStop(0, rgbaFromHex(color, 0.9));
-				glow.addColorStop(1, rgbaFromHex(color, 0));
-				ctx.fillStyle = glow;
-				ctx.beginPath();
-				ctx.arc(n.x, n.y, outer, 0, Math.PI * 2);
-				ctx.fill();
-			}
+			ctx.lineCap = "round";
+			drawPulseFx(ctx, { kind: "merge", outcome: "create" }, pts, pts[pts.length - 1]!, color, st, k, f.reduce, false);
 			ctx.restore();
 		}
 	}

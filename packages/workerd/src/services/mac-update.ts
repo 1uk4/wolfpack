@@ -2,7 +2,7 @@
 // Starting it is `launchctl kickstart gui/<uid>/com.wolfpack.auto-update` (no -k: a run already going is left alone). A kickstart cannot pass
 // `--now`, so the request is first written to the updater's `run-now` file (the updater consumes it and runs as a manual update). Progress and
 // the result come from the updater's status file, which workerd already reports. Argv only, never a shell; nothing from a request reaches it.
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -25,7 +25,26 @@ const execLaunchctl: MacExec = (argv) =>
     execFile("launchctl", argv, { timeout: 8_000, windowsHide: true }, (err, stdout) => resolve({ code: err ? (typeof (err as { code?: unknown }).code === "number" ? (err as { code: number }).code : 1) : 0, stdout: String(stdout ?? "") }));
   });
 
+/** Fully detached `node auto-update-mac.mjs run --now`: own process group, no stdio, unref'd, so it outlives the stack it restarts. */
+type DetachedStart = () => boolean;
+const defaultDetached = (): DetachedStart | undefined => {
+  const runtime = process.env.STACK_RUNTIME?.trim();
+  if (!runtime) return undefined;
+  return () => {
+    try {
+      const c = spawn(process.execPath, [path.join(runtime, "scripts", "auto-update-mac.mjs"), "run", "--now"], { detached: true, stdio: "ignore", cwd: runtime });
+      c.on("error", () => {});
+      c.unref();
+      return true;
+    } catch {
+      return false;
+    }
+  };
+};
+
 export interface MacUpdateOptions {
+  /** Fallback when the launchd agent is not installed (default: spawn from $STACK_RUNTIME when set). */
+  spawnDetached?: DetachedStart;
   platform?: NodeJS.Platform;
   uid?: number;
   exec?: MacExec;
@@ -55,6 +74,7 @@ export function createMacUpdate(o: MacUpdateOptions = {}): MacUpdate | undefined
   if (uid === undefined) return undefined;
   const exec = o.exec ?? execLaunchctl;
   const now = o.now ?? Date.now;
+  const detached = o.spawnDetached ?? defaultDetached();
   const target = `gui/${uid}/${LABEL}`;
   const file = o.runNowFile ?? path.join(stateDir(), "run-now");
   const status = o.statusFile ?? path.join(path.dirname(file), "status.json");
@@ -63,6 +83,9 @@ export function createMacUpdate(o: MacUpdateOptions = {}): MacUpdate | undefined
       if (await updaterRunning(status, now())) return { ok: false, code: "update_busy", message: "An update is already running." };
       const printed = await exec(["print", target]);
       if (printed.code !== 0) {
+        const noAgent = !/could not find domain|no such process|domain does not support/i.test(printed.stdout);
+        // Agent not installed: still never run as a child of this process (the update restarts it); hand it to a detached one.
+        if (noAgent && detached?.()) return { ok: true };
         // No desktop session (nobody signed in, or workerd runs outside the user's login): launchd has no gui/<uid> domain to look in.
         const noSession = /could not find domain|no such process|domain does not support/i.test(printed.stdout);
         return { ok: false, code: "update_failed", message: noSession ? "The Mac updater cannot be reached: no one is signed in to a desktop session on this machine." : "The Mac updater is not turned on on this machine." };

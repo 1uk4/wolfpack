@@ -62,6 +62,18 @@ describe("Mac update.run", () => {
     expect(existsSync(file())).toBe(false);
   });
 
+  it("kicks the launchd agent when installed, and otherwise starts a detached run; never both", async () => {
+    let spawned = 0;
+    const spawnDetached = () => (spawned++, true);
+    const mkd = (e: ReturnType<typeof exec>) => createMacUpdate({ platform: "darwin", uid: 501, exec: e, runNowFile: file(), statusFile: statusFile(), now: () => 1_000_000, spawnDetached });
+    expect(await mkd(exec(true)).start()).toEqual({ ok: true });
+    expect(spawned).toBe(0);
+    calls = [];
+    expect(await mkd(exec(false)).start()).toEqual({ ok: true });
+    expect(spawned).toBe(1);
+    expect(calls.some((c) => c[0] === "kickstart")).toBe(false);
+  });
+
   it("removes the request when the kick fails, and keeps a fresh request instead of rewriting it", async () => {
     expect(await mk(exec(true, 1)).start()).toMatchObject({ ok: false, code: "update_failed" });
     expect(existsSync(file())).toBe(false);

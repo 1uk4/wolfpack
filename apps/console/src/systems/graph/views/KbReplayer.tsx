@@ -29,6 +29,7 @@ export function KbReplayer(): ReactNode {
 	const batchesRef = useRef(batches);
 	batchesRef.current = batches;
 	const knownWolves = useRef<ReadonlySet<string>>(new Set());
+	const wolfKey = (graph.data?.wolves ?? []).map((w) => w.name).sort().join("\n");
 	knownWolves.current = new Set((graph.data?.wolves ?? []).map((w) => w.name));
 	const pid = play?.id, pn = play?.n, prun = play?.running;
 	useEffect(() => {
@@ -48,7 +49,7 @@ export function KbReplayer(): ReactNode {
 		if (pid === undefined) { replayBus.wolves(null); return; }
 		const b = batchesRef.current.find((x) => x.id === pid);
 		replayBus.wolves(b ? replayWolfNames(b.changes, knownWolves.current) : null);
-	}, [pid]);
+	}, [pid, wolfKey]);
 	useEffect(() => () => replayBus.wolves(null), []);
 	const toggle = (b: Batch): void => setPlay((p) => (p?.id === b.id ? { ...p, running: !p.running } : { id: b.id, n: 0, running: true }));
 

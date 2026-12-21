@@ -11,3 +11,13 @@ describe("sectionDepthStep setting", () => {
 		assert.equal(sanitizeRenderSettings({ sectionDepthStep: "x" }).sectionDepthStep, 1.6);
 	});
 });
+
+describe("name lists", () => {
+	it("drops names over 128 chars, falls back from empty domains to the legacy domain, and gives null when nothing is left", () => {
+		const long = "x".repeat(129);
+		assert.equal(sanitizeRenderSettings({ wolves: [long] }).wolves, null);
+		assert.deepEqual(sanitizeRenderSettings({ wolves: [long, "alpha"] }).wolves, ["alpha"]);
+		assert.deepEqual(sanitizeRenderSettings({ domains: [], domain: "alpha" }).domains, ["alpha"]);
+		assert.equal(sanitizeRenderSettings({ domains: [], domain: null }).domains, null);
+	});
+});

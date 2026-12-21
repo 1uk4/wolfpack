@@ -63,4 +63,13 @@ describe("graph renderer with a failing live overlay", () => {
 		assert.equal(logged, 1);
 		r.destroy();
 	});
+
+	it("a wolf filter set before the overlay attaches applies to the new overlay", () => {
+		const r = new GraphCanvasRenderer(fakeCanvas(), { onCameraMove() {} } as never);
+		const got: unknown[] = [];
+		r.setWolfFilter(["alpha"]);
+		r.setOverlay({ setWolfFilter: (n: unknown) => void got.push(n) } as never);
+		assert.deepEqual(got, [["alpha"]]);
+		r.destroy();
+	});
 });

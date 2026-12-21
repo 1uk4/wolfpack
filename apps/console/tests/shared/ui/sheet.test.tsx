@@ -104,4 +104,17 @@ describe("Sheet", () => {
 		assert.equal(frame.querySelector('[role="dialog"]')?.getAttribute("data-layout"), "side");
 		assert.equal(frame.querySelector("[data-grabber]"), null);
 	});
+	it("a peeking bottom sheet is not modal and its scrim does not dismiss; the grabber toggles it (work-wolfpack-4Q6H3UB)", () => {
+		let closed = 0;
+		let toggled = 0;
+		mount(<Sheet open peek layout="bottom" onClose={() => closed++} onPeekToggle={() => toggled++} title="T">x</Sheet>);
+		const dlg = document.querySelector('[role="dialog"]')!;
+		assert.equal(dlg.getAttribute("aria-modal"), null);
+		const scrim = document.querySelector("[data-sheet-scrim]")!;
+		fire(scrim, "pointerdown");
+		fire(scrim, "click");
+		assert.equal(closed, 0);
+		act(() => (dlg.querySelector("[data-grabber]") as HTMLElement).click());
+		assert.equal(toggled, 1);
+	});
 });

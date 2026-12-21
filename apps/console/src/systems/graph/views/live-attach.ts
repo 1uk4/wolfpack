@@ -141,7 +141,7 @@ export function attachLiveOverlay(input: LiveAttachInput): LiveAttachment {
 			show(hit, true);
 		},
 	});
-	renderer.setSavedWolves(homeAndFeature(input.stored));
+	if (!quiet) renderer.setSavedWolves(homeAndFeature(input.stored));
 	overlay.start();
 	if (!quiet) roster(input.wolves, input.threads);
 	source?.start();
@@ -181,11 +181,11 @@ export function attachLiveOverlay(input: LiveAttachInput): LiveAttachment {
 			overlay.configure(liveSettingsOf(settings));
 			overlay.setPrivate(privateView);
 		},
-		roster,
-		setConnected(c) { if (c === connected) return; connected = c; roster(last.wolves, last.threads); },
-		setWolfColors(c) { colors = c; roster(last.wolves, last.threads); },
-		rosterThreads: (rows) => { rosterRows = rows; sendThreads(); },
-		threadCheckouts: (map) => overlay.setThreadCheckouts(map),
+		roster: (w, t) => { if (!quiet) roster(w, t); },
+		setConnected(c) { if (quiet || c === connected) return; connected = c; roster(last.wolves, last.threads); },
+		setWolfColors(c) { if (quiet) return; colors = c; roster(last.wolves, last.threads); },
+		rosterThreads: (rows) => { if (quiet) return; rosterRows = rows; sendThreads(); },
+		threadCheckouts: (map) => { if (!quiet) overlay.setThreadCheckouts(map); },
 		closeCard: () => { pinned = false; },
 		runAction(card) {
 			const a = card.action;
@@ -195,7 +195,7 @@ export function attachLiveOverlay(input: LiveAttachInput): LiveAttachment {
 		},
 		setReplay: (f) => overlay.setReplay(f),
 		setKbFocus: (f) => overlay.setKbFocus(f && (f.topicId || f.curator) ? { topicId: f.topicId, curator: f.curator } : null),
-		threadNode: (ref, has) => overlay.threadFocusId(ref, has),
+		threadNode: (ref, has) => (quiet ? null : overlay.threadFocusId(ref, has)),
 		stop() {
 			stopped = true;
 			clearInterval(pendingTimer);

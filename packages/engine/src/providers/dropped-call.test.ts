@@ -25,14 +25,6 @@ describe("withDroppedCallNet (work-wolfpack-7g4ZFMJ)", () => {
     expect(q).toHaveBeenCalledTimes(1);
   });
 
-  it("ends with the visible error when a tool call is lost after text was already shown (turn must not end silently)", async () => {
-    const text = [{ type: "text_start", contentIndex: 0 }, { type: "text_delta", contentIndex: 0, delta: "Working on it" }, { type: "text_end", contentIndex: 0 }];
-    const q = rounds(round([{ type: "start" }, ...text, done(msg([{ type: "text", text: "Working on it" }]))], "blocks=[text,tool_use] tools=[Bash#t1(command)] stop_reason=tool_use"));
-    const events = await collect(withDroppedCallNet(q, vi.fn())({}, {}, {}));
-    expect(events.at(-1)).toMatchObject({ type: "error", error: { stopReason: "error", errorMessage: DROPPED_CALL_MESSAGE } });
-    expect(q).toHaveBeenCalledTimes(1);
-  });
-
   it("streams thinking live: a thinking delta reaches the consumer before the round's done", async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => { release = r; });

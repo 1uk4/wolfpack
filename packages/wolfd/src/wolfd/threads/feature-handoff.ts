@@ -10,7 +10,7 @@ import { workspace } from "../adapters/workspace.js";
 import { ThreadRuntime, type WolfEventDraft } from "./thread.js";
 import type { Children } from "../children/children.js";
 import { cwdMoveNote } from "../children/child-text.js";
-import { endOfFeatureText } from "./end-of-feature.js";
+import { endOfFeatureText, mergeTarget } from "./end-of-feature.js";
 import { AUTOSHIP_KEY, BRANCH_BASE_KEY, readDirective } from "./body-directives.js";
 import { prUrlOf } from "./thread-review-tool.js";
 import { withThreadMessageMarker } from "./thread-message-marker.js";
@@ -126,7 +126,9 @@ export class FeatureHandoff {
           const { lastReply, openAsks } = t.reviewView();
           const summary = await this.d.registry.withWorkspace(t.threadSummary());
           const lastCommit = summary.workspace?.isWorktree ? (await gitOk(summary.workspace.path, ["log", "-1", "--format=%h %s"]).catch((e) => { this.d.opts.onError?.(e); return ""; })).trim() : "";
+          const target = mergeTarget({ baseRef: this.baseRefOf(t.summary.id).baseRef, workspaceBase: (await this.d.registry.locate(t))?.base });
           return {
+            ...(target ? { mergeTarget: target } : {}),
             status: summary.status ?? "idle",
             ...(lastCommit ? { lastCommit } : {}),
             ...this.baseRefOf(t.summary.id),
@@ -290,7 +292,7 @@ export class FeatureHandoff {
     if (rec.kind === "ok" && prUrlOf(rec.value.log)) return;
     if (den && !claimEndOfFeature(den, t.summary.id, onError)) return;
     const where = await this.d.registry.locate(t);
-    const base = this.baseRefOf(t.summary.id).baseRef ?? where?.base;
+    const base = mergeTarget({ baseRef: this.baseRefOf(t.summary.id).baseRef, workspaceBase: where?.base });
     const branch = (await this.d.registry.workspaceOf(t))?.branch;
     if (!base || !branch) {
       const what = !branch ? "its own branch" : "the base branch";

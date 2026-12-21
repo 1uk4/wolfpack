@@ -34,3 +34,12 @@ describe("merge subjects and flake list", () => {
 	});
 	it("parses names and skips comments", () => expect(parseFlakes("# c\na\n\n b \n")).toEqual(["a", "b"]));
 });
+
+describe("merge-green expect-base", () => {
+	it("refuses a PR whose base differs from the expected target", () => {
+		const d = decide({ ...base, base: "work/y", expectBase: "work/x" });
+		expect(d.action).toBe("refuse");
+		expect(d.reason).toContain("expected work/x");
+		expect(decide({ ...base, expectBase: "work/x" }).action).toBe("merge");
+	});
+});

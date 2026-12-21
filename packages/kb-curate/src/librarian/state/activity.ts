@@ -146,13 +146,16 @@ export function scanEntryDomains(kbBase: string): Map<string, string> {
 }
 
 /** The frontmatter title of one entry file (redacted, one line), or undefined. */
-function readEntryTitle(kbBase: string, domain: string, id: string): string | undefined {
+export function entryTitleFromMarkdown(markdown: string): string | undefined {
   try {
-    const t = parseFrontmatter(readEntryFileAt(join(kbBase, "domains"), domain, id) ?? "").fields.title;
+    const t = parseFrontmatter(markdown).fields.title;
     return typeof t === "string" && t.trim() ? oneLine(t, 200) : undefined;
   } catch {
     return undefined;
   }
+}
+function readEntryTitle(kbBase: string, domain: string, id: string): string | undefined {
+  return entryTitleFromMarkdown(readEntryFileAt(join(kbBase, "domains"), domain, id) ?? "");
 }
 
 /** A resolver over the entry files, using a domain map the caller scanned (and may cache). Titles are read fresh. */
@@ -204,6 +207,24 @@ const ACCEPTS: Record<"create" | "merge" | "supersede", ActivityOutcome[]> = { c
  * `pageActivity` resolves domains and titles per request.
  */
 export function buildActivityIndex(events: KbEvent[]): ActivityIndex {
+  const g = buildSteps(events);
+  for (;;) { const r = g.next(); if (r.done) return r.value; }
+}
+
+/** Events folded between event-loop yields in `buildActivityIndexAsync` (the 50k fold is ~25ms, so a yield every 10k keeps each stretch to a few ms). */
+const FOLD_CHUNK = 10_000;
+
+/** Same index, folding in chunks of FOLD_CHUNK events with a setImmediate yield between them (the hub path). */
+export async function buildActivityIndexAsync(events: KbEvent[]): Promise<ActivityIndex> {
+  const g = buildSteps(events);
+  for (;;) {
+    const r = g.next();
+    if (r.done) return r.value;
+    await new Promise<void>((res) => setImmediate(res));
+  }
+}
+
+function* buildSteps(events: KbEvent[]): Generator<void, ActivityIndex> {
   const latest = new Map<string, { e: Decision; n: number }>();
   const decsOfEntry = new Map<string, Array<{ idx: number; e: Decision }>>();
   const marks = new Map<string, number[]>(); // entry_written / entry_retired positions per entry
@@ -217,7 +238,9 @@ export function buildActivityIndex(events: KbEvent[]): ActivityIndex {
   const dropped = new Set<number>();
   let boundaries = 0; // contribution / decision events seen: a batch edge
   const lastWrite = new Map<string, { idx: number; action: string; boundaries: number }>();
-  events.forEach((e, idx) => {
+  for (let idx = 0; idx < events.length; idx++) {
+    if (idx > 0 && idx % FOLD_CHUNK === 0) yield;
+    const e = events[idx];
     switch (e.t) {
       case "contribution":
         boundaries++;
@@ -260,7 +283,7 @@ export function buildActivityIndex(events: KbEvent[]): ActivityIndex {
         break;
       default:
     }
-  });
+  }
 
   const decisions = [...latest.values()].map(({ e, n }) => {
     const routing = cleanRouting(e.routing);
@@ -285,28 +308,64 @@ export function buildActivityIndex(events: KbEvent[]): ActivityIndex {
    * to the entry's next write/retire; else the latest matching one before it; else the latest earlier decision of any outcome.
    * An entry_retired is not a contribution and carries no attribution.
    */
+  // Linear form of the attribution: positions precomputed once, lookups by binary search (all index arrays are ascending).
+  const live = writeIdx.filter((m) => !dropped.has(m));
+  const livePos = new Map<number, number>();
+  live.forEach((m, i) => livePos.set(m, i));
+  /** Next live write/retire of the same entry after each live write. */
+  const nextOfEntry = new Map<number, number>();
+  for (const list of marks.values()) {
+    let nx = Infinity;
+    for (let i = list.length - 1; i >= 0; i--) {
+      if (dropped.has(list[i])) continue;
+      nextOfEntry.set(list[i], nx);
+      nx = list[i];
+    }
+  }
+  /** First position in `a` whose `key` is >= v. */
+  const lowerBound = <T>(a: T[], v: number, key: (x: T) => number): number => {
+    let lo = 0;
+    let hi = a.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (key(a[mid]) < v) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  };
   const attribute = (entryId: string, idx: number, action: "create" | "merge" | "supersede"): Decision | undefined => {
     const decs = decsOfEntry.get(entryId) ?? [];
-    const next = (marks.get(entryId) ?? []).find((m) => m > idx && !dropped.has(m)) ?? Infinity;
-    const ok = (o: ActivityOutcome) => ACCEPTS[action].includes(o);
-    const after = decs.find((x) => x.idx >= idx && x.idx < next && ok(x.e.outcome));
-    if (after) return after.e;
+    const next = nextOfEntry.get(idx) ?? Infinity;
+    const accepts = ACCEPTS[action];
+    const ok = (o: ActivityOutcome) => accepts.includes(o);
+    const start = lowerBound(decs, idx, (x) => x.idx); // first decision at or after the write
+    for (let i = start; i < decs.length && decs[i].idx < next; i++) if (ok(decs[i].e.outcome)) return decs[i].e;
     // Fallbacks (an earlier decision) may credit another wolf: only use one whose sender is the batch's own contribution event.
-    const live = writeIdx.filter((m) => !dropped.has(m));
-    const nextAny = live.find((m) => m > idx) ?? Infinity;
-    const prevAny = [...live].reverse().find((m) => m < idx) ?? -1;
-    const adj = contributions.find((c) => c.idx > idx && c.idx < nextAny) ?? [...contributions].reverse().find((c) => c.idx < idx && c.idx > prevAny);
+    const p = livePos.get(idx) ?? -1;
+    const nextAny = live[p + 1] ?? Infinity;
+    const prevAny = p > 0 ? live[p - 1] : -1;
+    let adj: { idx: number; from: string } | undefined;
+    const ci = lowerBound(contributions, idx + 1, (c) => c.idx); // first contribution after the write
+    if (ci < contributions.length && contributions[ci].idx < nextAny) adj = contributions[ci];
+    else if (ci > 0 && contributions[ci - 1].idx > prevAny) adj = contributions[ci - 1]; // last one before it (events differ in idx, so ci-1 < idx)
     if (!adj) return undefined;
-    const before = decs.filter((x) => x.idx < idx && x.e.from === adj.from);
-    return [...before].reverse().find((x) => ok(x.e.outcome))?.e ?? before[before.length - 1]?.e;
+    let latestOfSender: Decision | undefined;
+    for (let i = start - 1; i >= 0; i--) {
+      if (decs[i].e.from !== adj.from) continue;
+      if (ok(decs[i].e.outcome)) return decs[i].e;
+      latestOfSender ??= decs[i].e;
+    }
+    return latestOfSender;
   };
   const changes: Array<ActivityChange & { id: string }> = [];
-  events.forEach((e, idx) => {
-    if (e.t !== "entry_written" && e.t !== "entry_retired") return;
-    if (dropped.has(idx)) return;
+  for (let idx = 0; idx < events.length; idx++) {
+    if (idx > 0 && idx % FOLD_CHUNK === 0) yield;
+    const e = events[idx];
+    if (e.t !== "entry_written" && e.t !== "entry_retired") continue;
+    if (dropped.has(idx)) continue;
     const dec = e.t === "entry_written" ? attribute(e.entryId, idx, e.action) : undefined;
     changes.push({ id: e.id, at: e.at, entryId: e.entryId, action: e.t === "entry_retired" ? "retire" : e.action, ...(dec ? { from: dec.from, denTopicId: dec.denTopicId } : {}), ...(e.runId ? { runId: e.runId } : {}) });
-  });
+  }
   changes.sort(newer);
   return { hasDecisions, decisions, changes, sectionDomain, placedSection, hints };
 }

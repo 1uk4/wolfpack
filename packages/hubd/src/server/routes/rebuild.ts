@@ -14,7 +14,7 @@ export function createHubRebuildRoutes(): Record<Name, Handler> {
           // the dispatch scope check (ROUTE_SCOPES) admits owner, device and wolf tokens only
           const q = url.searchParams;
           // `cursor` is the v1 page query's name for the decisions cursor (`before`, kept for older callers).
-          return send(res, 200, kbActivity!.read({ since: q.get("since"), before: q.get("cursor") ?? q.get("before"), limit: q.get("limit"), domain: q.get("domain") }));
+          return send(res, 200, await kbActivity!.readAsync({ since: q.get("since"), before: q.get("cursor") ?? q.get("before"), limit: q.get("limit"), domain: q.get("domain") }));
     },
     hubMaintenanceKbRetire: async (ctx, { req, res }) => {
       const { opts, kbManage } = ctx;

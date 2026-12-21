@@ -131,7 +131,7 @@ export type KbActivityChange = z.infer<typeof KbActivityChangeSchema>;
 export const KbActivityResponseSchema = z.object({
   generatedAt: z.string(),
   /** No absolute host paths. `hasDecisions`: the ledger holds any `decision` event (older ledgers have none). */
-  source: z.object({ lane: z.enum(["hub", "custom"]), hasDecisions: z.boolean(), curator: z.enum(["on", "off", "unknown"]) }),
+  source: z.object({ lane: z.enum(["hub", "custom"]), hasDecisions: z.boolean(), curator: z.enum(["on", "off", "unknown"]), /** Capability: the hub answers non-blocking (readAsync), so a client may read every domain. Absent on an older hub. */ activityAsync: z.boolean().optional() }),
   incoming: z.object({
     total: z.number().int().nonnegative(),
     wolves: z.array(

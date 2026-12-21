@@ -1,12 +1,18 @@
 /** Seam: graph/model/kb-replay: batching of KB changes, opacity by age, path to graph node ids. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { domainOfEntryId, enrichChanges, groupBatches, type Change, nodeIdsOf, opacityByAge, setsAt } from "../../../src/systems/graph/model/kb-replay.ts";
+import { sequentialEnabled, replayDomains, domainOfEntryId, enrichChanges, groupBatches, type Change, nodeIdsOf, opacityByAge, setsAt } from "../../../src/systems/graph/model/kb-replay.ts";
 
 const NOW = Date.parse("2026-12-20T12:00:00Z");
 const ch = (at: string, entryId: string, extra: object = {}) => ({ at, entryId, action: "create" as const, ...extra });
 
 describe("kb-replay", () => {
+	it("reads every map domain only when the hub reports activityAsync, else wolfpack only", () => {
+		const doms = [{ domain: "wolfpack" }, { domain: "alpha" }, { domain: "beta" }];
+		assert.deepEqual(replayDomains({ source: { activityAsync: true }, domains: doms }), ["wolfpack", "alpha", "beta"]);
+		assert.deepEqual(replayDomains({ source: {}, domains: doms }), ["wolfpack"]);
+		assert.deepEqual(replayDomains(undefined), ["wolfpack"]);
+	});
 	it("groups by runId, gives a change without runId its own batch, drops changes older than 24h, newest first", () => {
 		const b = groupBatches([
 			ch("2026-12-20T10:00:00Z", "a", { runId: "r1", domain: "wolfpack" }),
@@ -62,5 +68,19 @@ describe("kb-replay", () => {
 		assert.deepEqual(c!.path, [{ id: "wolfpack", title: "Wolfpack" }, { id: "s1", title: "Top" }, { id: "s2", title: "Sub" }]);
 		assert.deepEqual(nodeIdsOf(c!), ["dom:wolfpack", "sec:s1", "sec:s2", "ent:kb-wolfpack-a"]);
 		assert.deepEqual(d!.path, [{ id: "wolfpack", title: "w" }]);
+	});
+});
+
+describe("sequentialEnabled", () => {
+	const pending = { status: "pending", fetchStatus: "fetching" };
+	const idle = { status: "pending", fetchStatus: "idle" };
+	const ok = { status: "success", fetchStatus: "idle" };
+	const err = { status: "error", fetchStatus: "idle" };
+	const busy = { status: "success", fetchStatus: "fetching" };
+	it("enables only the next read once the previous settled, so one read is in flight", () => {
+		assert.deepEqual(sequentialEnabled([pending, undefined, undefined, undefined]), [true, false, false, false]);
+		assert.deepEqual(sequentialEnabled([ok, pending, undefined, undefined]), [true, true, false, false]);
+		assert.deepEqual(sequentialEnabled([ok, err, idle, undefined]), [true, true, true, false]);
+		assert.deepEqual(sequentialEnabled([ok, busy, undefined]), [true, true, false]);
 	});
 });

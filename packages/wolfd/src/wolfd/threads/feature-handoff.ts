@@ -280,7 +280,7 @@ export class FeatureHandoff {
   }
 
   /**
-   * The last task of a feature shipped from its own thread: a visible turn tells the thread to push, open the PR (never merge),
+   * The last task of a feature shipped from its own thread: a visible turn tells the thread to push, open the PR, merge it into the merge target with scripts/merge-green.mjs (never stable),
    * get one review, note the PR and report home. Any other thread (home, another feature) is left alone.
    */
   async endOfFeature(t: ThreadRuntime, featureId: string): Promise<void> {

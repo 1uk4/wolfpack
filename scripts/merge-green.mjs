@@ -1,9 +1,10 @@
 // Merge a PR into its working branch once CI is green and its text is privacy-clean (work-wolfpack-T6eMev5).
-//   node scripts/merge-green.mjs <pr> [--repo owner/name] [--expect-base <branch>] [--release-branch stable] [--no-wait]
-// Waits for CI, reruns a failed check once when it is listed in infra/known-flakes.txt, refuses on a red CI, on a term
-// from infra/privacy-denylist.txt (plus the file named by WOLFPACK_PRIVACY_DENYLIST, kept outside git) in a commit
-// message, the PR title or body, and on a PR whose base is the release branch. Merges with a merge commit.
-import { execFileSync } from "node:child_process";
+//   node scripts/merge-green.mjs <pr> [--repo owner/name] [--expect-base <branch>] [--no-wait]
+// Waits for CI, reruns a failed check once when it is listed in infra/known-flakes.txt (then waits for the rerun), refuses
+// on a red CI, on a term from infra/privacy-denylist.txt (plus the file named by WOLFPACK_PRIVACY_DENYLIST, kept outside
+// git) in a commit message, the PR title or body, on a base other than --expect-base, and always on a base of `stable`.
+// Merges with a merge commit, pinned to the head commit it judged.
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,13 +12,14 @@ import { parseDenylist } from "./check-private-terms.mjs";
 
 const PENDING = new Set(["IN_PROGRESS", "QUEUED", "PENDING", "WAITING"]);
 const OK = new Set(["SUCCESS", "SKIPPED", "NEUTRAL"]);
+const RELEASE_BRANCH = "stable";
+const POLL_MS = 30_000;
+const MAX_POLLS = 80;
+const WAITING_LINE_EVERY = 10; // polls: about 5 minutes
+const RERUN_GRACE_POLLS = 3;
 
 /** One name per line, `#` comments. */
 export const parseFlakes = (text) => text.split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#"));
-
-/** "Merge branch 'x' into y", "Merge remote-tracking branch 'origin/x'", "Merge pull request #n from o/x": any branch name. */
-export const isMergeSubject = (s) =>
-	/^Merge (remote-tracking )?branch '[^']+'( of \S+)?( into \S+)?$/.test(s) || /^Merge pull request #\d+ from \S+/.test(s);
 
 /** Labels of the rules that match any of the texts (never the pattern). */
 export function privateHits(texts, rules) {
@@ -27,8 +29,8 @@ export function privateHits(texts, rules) {
 }
 
 /** checks: [{name, state}]; rerun: names already rerun. Returns {action: "wait"|"rerun"|"merge"|"refuse", reason?, names?}. */
-export function decide({ checks, base, expectBase, releaseBranch = "stable", texts, rules, flakes, rerun = [] }) {
-	if (base === releaseBranch) return { action: "refuse", reason: `base is the release branch ${releaseBranch}; the owner merges releases` };
+export function decide({ checks, base, expectBase, texts, rules, flakes, rerun = [] }) {
+	if (base === RELEASE_BRANCH || expectBase === RELEASE_BRANCH) return { action: "refuse", reason: `${RELEASE_BRANCH} is never a merge target; the owner merges releases` };
 	if (expectBase && base !== expectBase) return { action: "refuse", reason: `PR base is ${base}, expected ${expectBase}` };
 	const hits = privateHits(texts, rules);
 	if (hits.length) return { action: "refuse", reason: `private term in commit message, title or body (${hits.join(", ")})` };
@@ -40,53 +42,109 @@ export function decide({ checks, base, expectBase, releaseBranch = "stable", tex
 	return { action: "refuse", reason: `CI not green: ${bad.map((c) => `${c.name}:${c.state}`).join(", ")}` };
 }
 
-const gh = (args) => execFileSync("gh", args, { encoding: "utf8" });
+/** The real runner: never throws; `pr checks` exits 1 (failing, none) or 8 (pending) with valid output. */
+const realGh = (args) => {
+	const r = spawnSync("gh", args, { encoding: "utf8" });
+	return { status: r.status ?? 1, stdout: r.stdout ?? "", stderr: r.stderr ?? "" };
+};
 
-function main(argv) {
-	let pr, repo, expectBase, releaseBranch = "stable", wait = true;
+const parseJson = (text, fallback) => {
+	try {
+		return JSON.parse(text);
+	} catch {
+		return fallback;
+	}
+};
+
+const here = dirname(fileURLToPath(import.meta.url));
+const realDeps = () => ({
+	gh: realGh,
+	sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+	log: (s) => console.log(s),
+	err: (s) => console.error(s),
+	env: process.env,
+	read: (p) => (p && existsSync(p) ? readFileSync(p, "utf8") : ""),
+	root: resolve(here, ".."),
+});
+
+/** Returns the exit code. Everything outside (the CLI runner, clock, files, output) comes in through deps. */
+export async function main(argv, deps = realDeps()) {
+	const { gh, sleep, log, err, env, read, root } = deps;
+	let pr, repo, expectBase, wait = true;
 	for (let i = 0; i < argv.length; i++) {
 		if (argv[i] === "--repo") repo = argv[++i];
 		else if (argv[i] === "--expect-base") expectBase = argv[++i];
-		else if (argv[i] === "--release-branch") releaseBranch = argv[++i];
 		else if (argv[i] === "--no-wait") wait = false;
 		else if (!pr && /^\d+$/.test(argv[i])) pr = argv[i];
-		else throw new Error(`unknown argument: ${argv[i]}`);
+		else {
+			err(`unknown argument: ${argv[i]}`);
+			return 2;
+		}
 	}
-	if (!pr) throw new Error("usage: merge-green.mjs <pr> [--repo owner/name]");
+	if (!pr) {
+		err("usage: merge-green.mjs <pr> [--repo owner/name] [--expect-base <branch>] [--no-wait]");
+		return 2;
+	}
 	const r = repo ? ["--repo", repo] : [];
-	const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-	const read = (p) => (p && existsSync(p) ? readFileSync(p, "utf8") : "");
-	const rules = parseDenylist(`${read(resolve(root, "infra/privacy-denylist.txt"))}\n${read(process.env.WOLFPACK_PRIVACY_DENYLIST)}`);
+	const rules = parseDenylist(`${read(resolve(root, "infra/privacy-denylist.txt"))}\n${read(env.WOLFPACK_PRIVACY_DENYLIST)}`);
 	const flakes = parseFlakes(read(resolve(root, "infra/known-flakes.txt")));
 	const rerun = [];
-	for (let n = 0; n < 80; n++) {
-		const view = JSON.parse(gh(["pr", "view", pr, ...r, "--json", "state,baseRefName,headRefName,title,body,commits,statusCheckRollup"]));
-		if (view.state === "MERGED") return console.log(`#${pr} already merged`);
-		const checks = JSON.parse(gh(["pr", "checks", pr, ...r, "--json", "name,state"]) || "[]");
-		const texts = [view.title, view.body, ...view.commits.map((c) => `${c.messageHeadline}\n${c.messageBody}`)];
-		const d = decide({ checks, base: view.baseRefName, expectBase, releaseBranch, texts, rules, flakes, rerun });
-		if (d.action === "refuse") {
-			console.error(`#${pr} NOT merged: ${d.reason}`);
-			process.exit(1);
+	const awaiting = new Map(); // check name -> polls left before the old result is judged anyway
+	const refuse = (why) => {
+		err(`#${pr} NOT merged: ${why}`);
+		return 1;
+	};
+	for (let n = 0; n < MAX_POLLS; n++) {
+		const v = gh(["pr", "view", pr, ...r, "--json", "state,baseRefName,headRefName,headRefOid,title,body,commits"]);
+		const view = v.status === 0 ? parseJson(v.stdout, undefined) : undefined;
+		if (!view) return refuse(`could not read the PR (${v.stderr.trim() || "command failed"})`);
+		if (view.state === "MERGED") {
+			log(`#${pr} already merged`);
+			return 0;
 		}
+		const checks = parseJson(gh(["pr", "checks", pr, ...r, "--json", "name,state,link"]).stdout, []);
+		if (awaiting.size) {
+			for (const [name, left] of awaiting) {
+				const c = checks.find((x) => x.name === name);
+				if (!c || PENDING.has(c.state) || left <= 0) awaiting.delete(name);
+				else awaiting.set(name, left - 1);
+			}
+			if (awaiting.size) {
+				await sleep(POLL_MS);
+				continue;
+			}
+		}
+		const texts = [view.title, view.body, ...view.commits.map((c) => `${c.messageHeadline}\n${c.messageBody}`)];
+		const d = decide({ checks, base: view.baseRefName, expectBase, texts, rules, flakes, rerun });
+		if (d.action === "refuse") return refuse(d.reason);
 		if (d.action === "merge") {
-			console.log(`Merging #${pr} (${view.headRefName} → ${view.baseRefName})`);
-			gh(["pr", "merge", pr, ...r, "--merge"]);
-			return console.log(`#${pr} merged`);
+			log(`Merging #${pr} (${view.headRefName} → ${view.baseRefName})`);
+			const m = gh(["pr", "merge", pr, ...r, "--merge", "--match-head-commit", view.headRefOid]);
+			if (m.status !== 0) return refuse(`merge failed (${m.stderr.trim()})`);
+			log(`#${pr} merged`);
+			return 0;
 		}
 		if (d.action === "rerun") {
-			rerun.push(...d.names);
-			const run = (view.statusCheckRollup ?? []).find((c) => d.names.includes(c.name))?.detailsUrl?.match(/runs\/(\d+)/)?.[1];
-			if (run) gh(["run", "rerun", run, "--failed", ...r]);
+			const runs = new Set();
+			for (const name of d.names) {
+				const id = checks.find((c) => c.name === name)?.link?.match(/\/runs\/(\d+)/)?.[1];
+				if (!id) return refuse(`could not rerun ${name}: no run id`);
+				runs.add(id);
+			}
+			for (const id of runs) if (gh(["run", "rerun", id, "--failed", ...r]).status !== 0) return refuse(`could not rerun run ${id}`);
+			for (const name of d.names) {
+				rerun.push(name);
+				awaiting.set(name, RERUN_GRACE_POLLS);
+			}
+			log(`#${pr} rerunning ${d.names.join(", ")} once`);
 		}
-		if (!wait) {
-			console.error(`#${pr} NOT merged: CI not finished`);
-			process.exit(1);
-		}
-		execFileSync("sleep", ["30"]);
+		if (!wait) return refuse("CI not finished");
+		if (n > 0 && n % WAITING_LINE_EVERY === 0) log(`#${pr} still waiting for CI (${(n * POLL_MS) / 60_000} min)`);
+		await sleep(POLL_MS);
 	}
-	console.error(`#${pr} NOT merged: CI did not finish in time`);
-	process.exit(1);
+	return refuse("CI did not finish in time");
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2));
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+	main(process.argv.slice(2)).then((code) => process.exit(code));
+}

@@ -11,7 +11,9 @@
 export const FEATURE_COMPLETE_AFTER_SHIPPED = /^Shipped: \S+\nFeature-complete: (\S+)$/m;
 
 /** The one place a thread's merge target is decided: the `branch-base:` ref it was cut from, else the branch it was cut from (the home/working branch). */
-export const mergeTarget = (t: { baseRef?: string | undefined; workspaceBase?: string | undefined }): string | undefined => t.baseRef ?? t.workspaceBase;
+export const mergeTarget = (t: { baseRef?: string | undefined; workspaceBase?: string | undefined }): string | undefined =>
+  // workspaceBase is `origin/<ref>` when branch-base was used, else the local branch name.
+  (t.baseRef ?? t.workspaceBase)?.replace(/^origin\//, "");
 
 /** The turn text. `base` is the PR base (the thread's `branch-base` ref, else the home branch); `branch` its own branch. */
 export const endOfFeatureText = (featureId: string, base: string, branch: string): string =>

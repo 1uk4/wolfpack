@@ -132,6 +132,7 @@ export function GraphPage() {
 		attachment.current = a;
 		return () => { attachment.current = null; a.stop(); setCard(null); };
 	}, [renderer, liveOn, rt.hub, readPresence, readPending, readDecisions, prefs]);
+	useEffect(() => { attachment.current?.setWolfFilter(settings.wolves); renderer?.setWolfFilter(settings.wolves); }, [settings.wolves, renderer, liveOn]);
 	useEffect(() => { attachment.current?.setConnected(connected); }, [connected, renderer, liveOn]);
 	useEffect(() => { attachment.current?.setWolfColors(wolfColors); }, [wolfColors, renderer, liveOn]);
 	useEffect(() => { attachment.current?.configure(settings, settings.privateView); }, [settings]);
@@ -304,7 +305,7 @@ export function GraphPage() {
 			{data ? (
 				<div className="relative min-h-0 flex-1">
 				<LiveCard shown={card && liveOn ? card : null} onClose={() => { attachment.current?.closeCard(); setCard(null); }} onAction={(c) => { attachment.current?.runAction(c); attachment.current?.closeCard(); setCard(null); }} />
-					<GraphView graph={data.kb} settings={settings} changeSettings={changeSettings} groups={groups} workspaces={data.workspaces} branches={branches} changeGroups={changeGroups} stored={stored} commitPositions={commitPositions} commitCamera={commitCamera} onRenderer={setRenderer} onOpen={open} docked onOpenPanel={!panelOpen && panelViews.length > 0 ? () => setUserOpen(true) : undefined} selectedId={selected} onSelect={pick} />
+					<GraphView wolves={data.wolves.map((w) => w.name)} graph={data.kb} settings={settings} changeSettings={changeSettings} groups={groups} workspaces={data.workspaces} branches={branches} changeGroups={changeGroups} stored={stored} commitPositions={commitPositions} commitCamera={commitCamera} onRenderer={setRenderer} onOpen={open} docked onOpenPanel={!panelOpen && panelViews.length > 0 ? () => setUserOpen(true) : undefined} selectedId={selected} onSelect={pick} />
 				</div>
 			) : null}
 			{!data && !err ? <LoadingState label="Loading the knowledge graph…" /> : null}

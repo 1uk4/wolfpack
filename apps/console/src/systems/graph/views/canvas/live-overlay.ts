@@ -3,7 +3,7 @@
  * node positions, so KB nodes never move because of wolves), the satellite layout, drawing through the effect registry, and hit-testing.
  * The renderer (graph-canvas.ts) calls `step` and `draw` from its own rAF tick and asks `needsFrames()` whether to keep the loop alive.
  */
-import { DEFAULT_LIVE_OPTIONS, emptyLiveState, workShortId, homeDomainOf, liveActive, liveSignature, handoffEdges, reduceLive, subagentAlpha, threadAlpha, trailAlpha, type LiveAction, type LiveSubagent, type LiveThread, type LiveTrail, type LiveWolf, type LiveOptions, type LiveState, type LiveTarget, featureTethers } from "../../model/live/live-state";
+import { DEFAULT_LIVE_OPTIONS, emptyLiveState, workShortId, homeDomainOf, liveActive, liveSignature, handoffEdges, reduceLive, onlyWolves, subagentAlpha, threadAlpha, trailAlpha, type LiveAction, type LiveSubagent, type LiveThread, type LiveTrail, type LiveWolf, type LiveOptions, type LiveState, type LiveTarget, featureTethers } from "../../model/live/live-state";
 import { activeFocus, isFocusNode, touchFocus, type FocusTouch } from "../../model/live/focus";
 import { hubWorkNodeId, ownerThreadKey, subagentTaskNodeId, targetNodeId, threadSlugOf } from "../../model/live/live-targets";
 import { effectiveWolfColor, wolfColorTokens } from "../../model/wolf-color";
@@ -232,7 +232,10 @@ export type FrameNeed = "none" | "slow" | "float" | "fast";
 interface WolfMeta { w: LiveWolf; dom: string | undefined; ang: number }
 
 export class LiveOverlay {
+	/** What the overlay draws: `raw` narrowed to the ticked wolves (`allowed`; null = all). The reducer works on `raw`, so ticking a wolf back shows its full state. */
 	private state: LiveState = emptyLiveState(Date.now());
+	private raw: LiveState = this.state;
+	private allowed: ReadonlySet<string> | null = null;
 	private bodies = new Map<string, Body>();
 	private wolfWorkspaces = new Map<string, readonly string[]>();
 	private threadWs = new Map<string, string>();
@@ -447,7 +450,8 @@ export class LiveOverlay {
 		this.settings = s;
 		if (wasMemory && !s.memory) this.kb = emptyKbLife(Date.now(), this.reduced);
 		if (!s.enabled && was) {
-			this.state = emptyLiveState(Date.now());
+			this.raw = emptyLiveState(Date.now());
+			this.state = onlyWolves(this.raw, this.allowed);
 			this.bodies.clear();
 			this.bodyList.length = 0;
 			this.need = "none";
@@ -461,9 +465,17 @@ export class LiveOverlay {
 		this.requestFrame();
 	}
 
+	/** The Wolves checklist: draw only these wolves (bodies, threads, subagents, trails, pulses); null = all. */
+	setWolfFilter(names: readonly string[] | null): void {
+		this.allowed = names === null ? null : new Set(names);
+		this.state = onlyWolves(this.raw, this.allowed);
+		this.arm();
+		this.requestFrame();
+	}
+
 	/** Start from an already-reduced state (the shared feed was running before this graph mounted). */
 	loadState(s: LiveState): void {
-		if (this.settings.enabled && Object.keys(s.wolves).length > 0) this.state = s;
+		if (this.settings.enabled && Object.keys(s.wolves).length > 0) { this.raw = s; this.state = onlyWolves(s, this.allowed); }
 		this.arm();
 		this.requestFrame();
 	}
@@ -508,9 +520,10 @@ export class LiveOverlay {
 			this.requestFrame();
 		} else if (a.type === "tick" && this.settings.memory) this.kb = stepKbLife(this.kb, a.now);
 		const sigBefore = liveSignature(this.state);
-		const next = reduceLive(this.state, a, this.liveOpts());
-		if (next === this.state) return; // nothing changed: no frame
-		this.state = next;
+		const next = reduceLive(this.raw, a, this.liveOpts());
+		if (next === this.raw) return; // nothing changed: no frame
+		this.raw = next;
+		this.state = onlyWolves(next, this.allowed);
 		this.arm();
 		if (a.type !== "tick" || liveSignature(next) !== sigBefore) this.requestFrame();
 	}

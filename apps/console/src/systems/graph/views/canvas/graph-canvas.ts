@@ -176,6 +176,9 @@ class GraphCanvasRenderer {
 	private overlay: LiveOverlay | null = null;
 	/** Replay with Live off: a LiveOverlay that holds just the wolves a playing batch names (drawn dim); null when Live is on or no replay plays. */
 	private replayOverlay: LiveOverlay | null = null;
+	/** The ticked wolves (Wolves checklist); null = all. Unticked wolves draw no replay body and send no replay dot (the path still lights). */
+	private wolfFilter: ReadonlySet<string> | null = null;
+	private replayNames: readonly string[] | null = null;
 	private overlayBroken = false;
 	private overlayHoverKey: string | null = null;
 	private overlayHostCache: OverlayHost | null = null;
@@ -421,7 +424,19 @@ class GraphCanvasRenderer {
 	}
 
 	/** KB replay with Live off: draw these wolves dimly (live's own wolf bodies and positions, alpha 0.4) so a dot has a start point; null hides them. Live on: nothing to do, the wolves are already drawn. `colors` is the roster's wolf colours. */
-	setReplayWolves(names: readonly string[] | null, colors?: ReadonlyMap<string, string>): void {
+	setWolfFilter(names: readonly string[] | null): void {
+		this.wolfFilter = names === null ? null : new Set(names);
+		this.overlay?.setWolfFilter(names);
+		if (this.replayNames) this.setReplayWolves(this.replayNames, this.replayColors);
+	}
+
+	private replayColors: ReadonlyMap<string, string> | undefined;
+
+	setReplayWolves(allNames: readonly string[] | null, colors?: ReadonlyMap<string, string>): void {
+		this.replayNames = allNames;
+		this.replayColors = colors ?? this.replayColors;
+		colors = this.replayColors;
+		const names = allNames && this.wolfFilter ? allNames.filter((n) => this.wolfFilter!.has(n)) : allNames;
 		if (!names || names.length === 0 || this.overlay) {
 			if (this.replayOverlay) { this.replayOverlay = null; this.requestRedraw(); }
 			return;
@@ -442,7 +457,7 @@ class GraphCanvasRenderer {
 		const reduce = motionOff(this.settings.live?.motion);
 		const now = globalThis.performance.now();
 		// A known wolf (its drawn position from the live overlay; none with live mode off) sends a dot to the entry first; the path lights on arrival.
-		const wp = wolf && !reduce ? (this.overlay ?? this.replayOverlay)?.wolfPos(wolf) : null;
+		const wp = wolf && !reduce && (!this.wolfFilter || this.wolfFilter.has(wolf)) ? (this.overlay ?? this.replayOverlay)?.wolfPos(wolf) : null;
 		this.fires.push(wp ? { ids: live, start: now, reduce, dot: { from: { x: wp.x, y: wp.y }, color: wp.color, r: wp.r } } : { ids: live, start: now, reduce });
 		this.requestRedraw();
 		if (reduce) {

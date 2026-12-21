@@ -29,6 +29,8 @@ export interface GraphViewProps {
 	workspaces?: WorkspaceGroup[];
 	/** Branch rows by workspace node id: drawn as trees inside the workspace bubbles. */
 	branches?: BranchTrees;
+	/** The pack's wolf names, for the Wolves checklist. */
+	wolves?: readonly string[];
 	changeGroups?: (update: (cur: GraphGroups) => GraphGroups) => void;
 	/** Saved positions and camera. The renderer waits for them (null = still loading); unreadable prefs arrive as an empty value. */
 	stored: PositionsPref | null;
@@ -208,6 +210,7 @@ export function GraphView(props: GraphViewProps) {
 				settings={settings}
 				changeSettings={changeSettings}
 				domains={graph.domains}
+				wolves={props.wolves}
 				groups={groups}
 				changeGroups={props.changeGroups}
 				isEmpty={isEmpty}

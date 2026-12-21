@@ -58,6 +58,8 @@ export interface LiveAttachment {
 	configure(settings: unknown, privateView: boolean): void;
 	/** The hub answered (true) or is gone (false): wolves are sent only while connected. */
 	setConnected(connected: boolean): void;
+	/** The Wolves checklist: only these wolves show on the map; null = all. */
+	setWolfFilter(names: readonly string[] | null): void;
 	/** The wolves' own colour keys changed. */
 	setWolfColors(colors: Readonly<Record<string, string | undefined>>): void;
 	/** A fresh roster after the graph is refetched. */
@@ -176,6 +178,7 @@ export function attachLiveOverlay(input: LiveAttachInput): LiveAttachment {
 			overlay.setPrivate(privateView);
 		},
 		roster,
+		setWolfFilter(names) { overlay.setWolfFilter(names); },
 		setConnected(c) { if (c === connected) return; connected = c; roster(last.wolves, last.threads); },
 		setWolfColors(c) { colors = c; roster(last.wolves, last.threads); },
 		rosterThreads: (rows) => { rosterRows = rows; sendThreads(); },

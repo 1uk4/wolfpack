@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import type { ActivityEvent, PresenceSnapshot } from "@wolfpack/protocol";
 import { threadKey } from "../../../src/shared/activity-feed/thread-key.ts";
 import { hubWorkNodeId } from "../../../src/systems/graph/model/live/live-targets.ts";
-import { emptyLiveState, featureTethers, handoffEdges, homeDomainOf, reduceLive, subagentAlpha, threadAlpha, visibleThreads, type LiveState } from "../../../src/systems/graph/model/live/live-state.ts";
+import { emptyLiveState, featureTethers, handoffEdges, homeDomainOf, onlyWolves, reduceLive, subagentAlpha, threadAlpha, visibleThreads, type LiveState } from "../../../src/systems/graph/model/live/live-state.ts";
 
 let n = 0;
 const ev = (verb: string, o: Record<string, unknown> = {}): ActivityEvent =>
@@ -271,4 +271,20 @@ describe("live overlay reducer", () => {
 		assert.deepEqual(s.pulses.map((p) => [p.verb, p.target.id]), [["work-handoff", "work-wolfpack-AAA"], ["work-reviewed", "work-wolfpack-AAA"]]);
 		assert.equal(s.trails.length, 2);
 	});
+});
+
+describe("onlyWolves (the Wolves checklist)", () => {
+	const st = {
+		...emptyLiveState(5),
+		wolves: { hal: { name: "hal" }, jack: { name: "jack" } },
+		threads: { a: { id: "a", wolf: "hal" }, b: { id: "b", wolf: "jack" } },
+		subagents: { s1: { key: "s1", wolf: "jack" } },
+		trails: [{ id: "t1", wolf: "hal" }, { id: "t2", wolf: "jack" }],
+		pulses: [{ id: "p1", wolf: "jack" }],
+	} as unknown as LiveState;
+	it("keeps only the ticked wolves' bodies, threads, subagents, trails and pulses", () => {
+		const out = onlyWolves(st, new Set(["hal"]));
+		assert.deepEqual([Object.keys(out.wolves), Object.keys(out.threads), Object.keys(out.subagents), out.trails.map((t) => t.id), out.pulses.length], [["hal"], ["a"], [], ["t1"], 0]);
+	});
+	it("returns the same state for null (all wolves)", () => assert.equal(onlyWolves(st, null), st));
 });

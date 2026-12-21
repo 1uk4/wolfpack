@@ -184,14 +184,18 @@ export function SimpleControls({
 	settings,
 	changeSettings,
 	domains,
+	wolves,
 	children,
 }: {
 	settings: GraphRenderSettings;
 	changeSettings: Change;
 	domains: readonly { name: string; label: string }[];
+	/** The pack's wolf names (the Wolves checklist's options). */
+	wolves?: readonly string[];
 	/** The Groups editor and the Advanced section, rendered under the simple controls. */
 	children?: ReactNode;
 }) {
+	const wolfNames = wolves;
 	return (
 		<div className="flex flex-col gap-2">
 			<Section title="Show">
@@ -215,6 +219,16 @@ export function SimpleControls({
 						options={[...domains.map((d) => ({ value: d.name, label: d.label })), ...(settings.domains ?? []).filter((n) => !domains.some((d) => d.name === n)).map((n) => ({ value: n, label: n }))]}
 						selected={settings.domains}
 						onChange={(next) => changeSettings((cur) => ({ ...cur, domains: next }))}
+					/>
+				</div>
+				<div className="mt-1 flex">
+					<ChecklistMenu
+						label="Wolves"
+						allLabel="All wolves"
+						countNoun="wolves"
+						options={[...(wolfNames ?? []), ...(settings.wolves ?? []).filter((n) => !(wolfNames ?? []).includes(n))].map((n) => ({ value: n, label: n }))}
+						selected={settings.wolves}
+						onChange={(next) => changeSettings((cur) => ({ ...cur, wolves: next }))}
 					/>
 				</div>
 				<div className="mt-1 flex flex-col">

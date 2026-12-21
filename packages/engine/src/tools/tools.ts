@@ -167,11 +167,12 @@ export function withDefaultBashTimeout<T extends { execute: (...a: any[]) => any
   const inner = tool.execute;
   return {
     ...tool,
+    description: `${(tool as { description?: string }).description ?? ""} Default timeout ${defaultSeconds} s; pass \`timeout\` (seconds) for longer commands such as builds, installs, deploys or full test runs.`,
     execute: async (args: { timeout?: number }, ...rest: unknown[]) => {
       const seconds = args?.timeout ?? defaultSeconds;
       try { return await inner({ ...args, timeout: seconds }, ...rest); }
       catch (e) {
-        if (e instanceof Error && /timed out after/i.test(e.message)) throw new Error(`timed out after ${seconds}s; scope the search (no find / or home-wide grep), or pass timeout`);
+        if (e instanceof Error && /timed out after/i.test(e.message)) throw new Error(`Command timed out after ${seconds}s; scope the search (no find / or home-wide grep), or pass timeout`);
         throw e;
       }
     },

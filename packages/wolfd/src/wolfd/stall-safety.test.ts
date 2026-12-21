@@ -65,11 +65,12 @@ async function rig(stallTimeoutMs?: number, snapshotExtra: Record<string, unknow
   const eng = fakeEngine(snapshotExtra);
   const events: ThreadEvent[] = [];
   const errors: unknown[] = [];
-  const host = { name: "w", den, focus: createFocusStore(den), settleMs: 200, closing: () => false, emitWolf() {}, onError: (e: unknown) => errors.push(e), ...(stallTimeoutMs !== undefined ? { stallTimeoutMs } : {}) } as never;
+  const wolfEvents: Array<{ type: string; data?: { threadId: string; toolName: string; callId: string; seconds: number } }> = [];
+  const host = { name: "w", den, focus: createFocusStore(den), settleMs: 200, closing: () => false, emitWolf: (e: { type: string }) => { wolfEvents.push(e as never); }, onError: (e: unknown) => errors.push(e), ...(stallTimeoutMs !== undefined ? { stallTimeoutMs } : {}) } as never;
   const rt = new ThreadRuntime({ id: "w/home" } as never, eng.conv as never, host);
   rt.observe((e) => events.push(e));
   await rt.attach();
-  return { eng, rt, events, errors };
+  return { eng, rt, events, errors, wolfEvents };
 }
 const stalled = (events: ThreadEvent[]) => events.filter((e) => e.type === "error" && /stalled/.test(e.message));
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
@@ -317,22 +318,37 @@ describe("thread stream keepalive", () => {
 });
 
 describe("long tool visibility (work-wolfpack-mtoN31X)", () => {
-  it("emits thread.tool-running with the tool name and seconds once a tool has run over 5 min, and does not abort it", async () => {
-    const wolfEvents: Array<{ type: string; data?: { threadId: string; toolName: string; seconds: number } }> = [];
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const { eng, rt, events } = await rig(120_000);
-    (rt as unknown as { host: { emitWolf: (e: never) => void } }).host.emitWolf = (e) => wolfEvents.push(e);
+  const running = (w: Array<{ type: string }>) => w.filter((e) => e.type === "thread.tool-running") as unknown as Array<{ data: { threadId: string; toolName: string; callId: string; seconds: number } }>;
+  const MIN = 60_000;
+
+  it("emits thread.tool-running once a tool has run 5 min, repeats at most every 5 min whatever stallMs is, and never aborts the tool", async () => {
+    const { eng, rt, events, wolfEvents } = await rig(30_000);
     await rt.submit("go", "steer");
     eng.push([toolStart("t1")]);
-    await tick(4 * 60_000);
-    expect(wolfEvents.filter((e) => e.type === "thread.tool-running")).toEqual([]);
-    await tick(3 * 60_000);
-    const running = wolfEvents.filter((e) => e.type === "thread.tool-running");
-    expect(running.length).toBeGreaterThan(0);
-    expect(running[0].data).toMatchObject({ threadId: "w/home", toolName: "bash" });
-    expect(running[0].data!.seconds).toBeGreaterThanOrEqual(300);
-    expect(warn.mock.calls.filter((c) => String(c[0]).includes("w/home") && String(c[0]).includes("bash"))).toHaveLength(1);
+    await tick(4 * MIN);
+    expect(running(wolfEvents)).toEqual([]);
+    await tick(2 * MIN);
+    expect(running(wolfEvents)).toHaveLength(1);
+    expect(running(wolfEvents)[0].data).toMatchObject({ threadId: "w/home", toolName: "bash", callId: "t1" });
+    expect(running(wolfEvents)[0].data.seconds).toBeGreaterThanOrEqual(300);
+    await tick(3 * MIN); // 9 min: still inside the 5 min repeat window
+    expect(running(wolfEvents)).toHaveLength(1);
+    await tick(2 * MIN); // 11 min: second report
+    expect(running(wolfEvents)).toHaveLength(2);
     expect(stalled(events)).toEqual([]);
-    warn.mockRestore();
+  });
+
+  it("stops reporting once the tool ends, and after an abort forgets it (no report for a tool that is gone)", async () => {
+    const { eng, rt, wolfEvents } = await rig(30_000);
+    await rt.submit("go", "steer");
+    eng.push([toolStart("t1")]);
+    await tick(6 * MIN);
+    expect(running(wolfEvents)).toHaveLength(1);
+    await rt.abort();
+    await tick(20 * MIN);
+    expect(running(wolfEvents)).toHaveLength(1);
+    await rt.submit("again", "steer");
+    await tick(20 * MIN);
+    expect(running(wolfEvents)).toHaveLength(1);
   });
 });

@@ -10,8 +10,13 @@ describe("withDefaultBashTimeout (work-wolfpack-mtoN31X)", () => {
     expect(execute.mock.calls.map((c) => c[0].timeout)).toEqual([600, 30]);
   });
 
+  it("tells the model the default in the tool description", () => {
+    const tool = withDefaultBashTimeout({ description: "Run bash.", execute: async () => "" });
+    expect(tool.description).toContain("Default timeout 600 s; pass `timeout` (seconds) for longer commands such as builds, installs, deploys or full test runs");
+  });
+
   it("words a timeout so the model scopes the next search", async () => {
     const tool = withDefaultBashTimeout({ execute: async (_a: { command: string }): Promise<string> => { throw new Error("Command timed out after 600 seconds"); } });
-    await expect(tool.execute({ command: "find / -name x" })).rejects.toThrow("timed out after 600s; scope the search (no find / or home-wide grep), or pass timeout");
+    await expect(tool.execute({ command: "find / -name x" })).rejects.toThrow("Command timed out after 600s; scope the search (no find / or home-wide grep), or pass timeout");
   });
 });

@@ -35,7 +35,7 @@ export const WolfThreadClosedEventSchema = wolfBase.extend({ type: z.literal("th
 
 export const ToolRunningDataSchema = z.object({ threadId: z.string().min(1), toolName: z.string(), callId: z.string(), seconds: z.number().int().nonnegative() });
 export type ToolRunningData = z.infer<typeof ToolRunningDataSchema>;
-/** One tool call has been in flight for a long time (wolfd sends it at every watchdog check past 5 min). The console can show "running bash for 7 min". Additive. */
+/** One tool call has been in flight for 5 min or more; repeated at most every 5 min per call. The console can show "running bash for 7 min". Additive: clients that don't know it ignore it (parseWolfEvent returns `unknown`). */
 export const WolfThreadToolRunningEventSchema = wolfBase.extend({ type: z.literal("thread.tool-running"), data: ToolRunningDataSchema });
 
 export const WolfEventSchema = z.discriminatedUnion("type", [

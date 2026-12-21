@@ -105,9 +105,9 @@ export interface ThreadHost {
  * generation / run start) are engine events and count as activity, so an error + retry at ~90 s does not trip it.
  */
 const DEFAULT_STALL_TIMEOUT_MS = 120_000;
-/** Start of the error message the stall watchdog emits before it aborts a turn; the subagent manager matches on it. */
-/** A tool call in flight this long (ms) is reported to the console and the log. */
+/** A tool call in flight this long (ms) is reported to the console and the log; then again at most this often per call. */
 const LONG_TOOL_MS = 5 * 60_000;
+/** Start of the error message the stall watchdog emits before it aborts a turn; the subagent manager matches on it. */
 export const STALL_ERROR_PREFIX = "Turn stalled";
 
 const OPERATOR: Actor = { id: "operator", kind: "operator" };
@@ -152,7 +152,7 @@ export class ThreadRuntime {
   private toolsInFlight = new Set<string>();
   /** Start time and name of each tool call in flight, for the long-tool report (work-wolfpack-mtoN31X). */
   private toolStarts = new Map<string, { name: string; at: number }>();
-  private longToolLogged = new Set<string>();
+  private longToolReported = new Map<string, number>();
   /** Args of top-level tools in flight, by call id, for the end observer. */
   private toolArgs = new Map<string, unknown>();
   private stallTimer?: ReturnType<typeof setTimeout>;
@@ -355,7 +355,7 @@ export class ThreadRuntime {
         const callId = String((ev as { toolCallId?: unknown }).toolCallId);
         this.toolsInFlight.delete(callId);
         this.toolStarts.delete(callId);
-        this.longToolLogged.delete(callId);
+        this.longToolReported.delete(callId);
         if (this.toolArgs.has(callId)) {
           const args = this.toolArgs.get(callId);
           this.toolArgs.delete(callId);
@@ -583,13 +583,16 @@ export class ThreadRuntime {
     this.stallTimer = undefined;
   }
 
-  /** A tool call in flight past LONG_TOOL_MS: tell the console (wolf event `thread.tool-running`) and log once per call with the thread id. */
+  /** A tool call in flight past LONG_TOOL_MS: tell the console (wolf event `thread.tool-running`) and log once per call with the thread id. Re-sent at most every LONG_TOOL_MS per call, whatever stallMs is. */
   private reportLongTools(): void {
     const now = Date.now();
     for (const [callId, t] of this.toolStarts) {
       if (!this.toolsInFlight.has(callId) || now - t.at < LONG_TOOL_MS) continue;
+      const last = this.longToolReported.get(callId);
+      if (last !== undefined && now - last < LONG_TOOL_MS) continue;
+      this.longToolReported.set(callId, now);
       const seconds = Math.round((now - t.at) / 1000);
-      if (!this.longToolLogged.has(callId)) { this.longToolLogged.add(callId); console.warn(`[thread ${this.summary.id}] tool ${t.name} (${callId}) running for ${seconds}s`); }
+      if (last === undefined) { console.warn(`[thread ${this.summary.id}] tool ${t.name} (${callId}) running for ${seconds}s`); }
       try { this.host.emitWolf({ type: "thread.tool-running", data: { threadId: this.summary.id, toolName: t.name, callId, seconds } }); } catch { /* observer only */ }
     }
   }
@@ -631,7 +634,12 @@ export class ThreadRuntime {
     }
     // A tool still executing in the snapshot (reattach / resync) must not look like model silence.
     this.toolArgs.clear();
-    this.toolsInFlight = new Set(((snap as unknown as { tools?: Array<{ callId: string; status?: string }> }).tools ?? []).filter((t) => t.status !== "done").map((t) => t.callId));
+    const live = ((snap as unknown as { tools?: Array<{ callId: string; name?: string; toolName?: string; status?: string }> }).tools ?? []).filter((t) => t.status !== "done");
+    this.toolsInFlight = new Set(live.map((t) => t.callId));
+    // The start time is unknown after a resync: count from now, keeping what we already knew.
+    const known = this.toolStarts;
+    this.toolStarts = new Map(live.map((t) => [t.callId, known.get(t.callId) ?? { name: String(t.name ?? t.toolName ?? "tool"), at: Date.now() }]));
+    this.longToolReported = new Map([...this.longToolReported].filter(([id]) => this.toolStarts.has(id)));
     this.lastActivity = Date.now();
   }
 
@@ -706,6 +714,8 @@ export class ThreadRuntime {
       this.turnStarts++;
       this.lastActivity = Date.now();
       this.toolsInFlight.clear();
+      this.toolStarts.clear();
+      this.longToolReported.clear();
       this.toolArgs.clear();
       this.armWatchdog();
     }
@@ -716,6 +726,8 @@ export class ThreadRuntime {
       this.running = null;
       this.disarmWatchdog();
       this.toolsInFlight.clear();
+      this.toolStarts.clear();
+      this.longToolReported.clear();
       this.toolArgs.clear();
       this.flushPendingTier();
     }

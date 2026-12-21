@@ -17,9 +17,15 @@ export function parseDenylist(text) {
 		const [label, pattern, allow = ""] = raw.split("\t");
 		if (!label || !pattern) throw new Error(`denylist line ${i + 1}: expected "label<TAB>regex[<TAB>allow-globs]"`);
 		const ci = pattern.startsWith("(?i)");
+		let re;
+		try {
+			re = new RegExp(ci ? pattern.slice(4) : pattern, ci ? "i" : "");
+		} catch {
+			throw new Error(`denylist line ${i + 1}: invalid pattern`); // never the pattern itself
+		}
 		rules.push({
 			label: label.trim(),
-			re: new RegExp(ci ? pattern.slice(4) : pattern, ci ? "i" : ""),
+			re,
 			allow: allow.split(",").map((s) => s.trim()).filter(Boolean),
 		});
 	}

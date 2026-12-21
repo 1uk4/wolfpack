@@ -41,7 +41,7 @@ type Check = { name: string; state: string; link?: string };
 const ok: Check[] = [{ name: "ci", state: "SUCCESS" }];
 
 /** A scripted runner: `checks` is consumed one entry per checks call (the last repeats); exit codes mimic the real CLI (1 failing/none, 8 pending). */
-function harness(checks: (Check[] | "none")[], over: { body?: string; files?: Record<string, string>; env?: Record<string, string> } = {}) {
+function harness(checks: (Check[] | "none" | "auth")[], over: { body?: string; files?: Record<string, string>; env?: Record<string, string> } = {}) {
 	const calls: string[][] = [];
 	const out: string[] = [];
 	let sleeps = 0;
@@ -54,6 +54,7 @@ function harness(checks: (Check[] | "none")[], over: { body?: string; files?: Re
 		}
 		if (args[1] === "checks") {
 			const c = checks[Math.min(i++, checks.length - 1)]!;
+			if (c === "auth") return { status: 4, stdout: "", stderr: "authentication required" };
 			if (c === "none") return { status: 1, stdout: "", stderr: "no checks reported" };
 			const pending = c.some((x) => x.state === "IN_PROGRESS");
 			const status = pending ? 8 : c.some((x) => x.state !== "SUCCESS") ? 1 : 0;
@@ -96,6 +97,19 @@ describe("merge-green main", () => {
 		const h = harness([[{ name: "flaky", state: "FAILURE" }]]);
 		expect(await main(["5"], h.deps)).toBe(1);
 		expect(h.calls.some((c) => c[1] === "rerun")).toBe(false);
+	});
+	it("refuses at once when the checks call exits unexpectedly (auth or network)", async () => {
+		const h = harness(["auth"]);
+		expect(await main(["5"], h.deps)).toBe(1);
+		expect(h.sleeps()).toBe(0);
+		expect(h.out.join("\n")).toContain("exit 4");
+	});
+	it("reports an invalid denylist pattern by line only, reading WOLFPACK_PRIVATE_TERMS", async () => {
+		const h = harness([ok], { files: { "ext.txt": "ok\tfine\nbad\tsecret-(" }, env: { WOLFPACK_PRIVATE_TERMS: "/priv/ext.txt" } });
+		expect(await main(["5"], h.deps)).toBe(1);
+		const text = h.out.join("\n");
+		expect(text).toContain("invalid pattern");
+		expect(text).not.toContain("secret-");
 	});
 	it("refuses a red CI that is not a known flake", async () => {
 		const h = harness([[{ name: "ci", state: "FAILURE" }]]);

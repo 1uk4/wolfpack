@@ -1,7 +1,7 @@
 // Merge a PR into its working branch once CI is green and its text is privacy-clean (work-wolfpack-T6eMev5).
 //   node scripts/merge-green.mjs <pr> [--repo owner/name] [--expect-base <branch>] [--no-wait]
 // Waits for CI, reruns a failed check once when it is listed in infra/known-flakes.txt (then waits for the rerun), refuses
-// on a red CI, on a term from infra/privacy-denylist.txt (plus the file named by WOLFPACK_PRIVACY_DENYLIST, kept outside
+// on a red CI, on a term from infra/privacy-denylist.txt (plus the file named by WOLFPACK_PRIVATE_TERMS or its alias WOLFPACK_PRIVACY_DENYLIST, kept outside
 // git) in a commit message, the PR title or body, on a base other than --expect-base, and always on a base of `stable`.
 // Merges with a merge commit, pinned to the head commit it judged.
 import { spawnSync } from "node:child_process";
@@ -86,7 +86,14 @@ export async function main(argv, deps = realDeps()) {
 		return 2;
 	}
 	const r = repo ? ["--repo", repo] : [];
-	const rules = parseDenylist(`${read(resolve(root, "infra/privacy-denylist.txt"))}\n${read(env.WOLFPACK_PRIVACY_DENYLIST)}`);
+	let rules;
+	try {
+		// Same variable as check-private-terms; WOLFPACK_PRIVACY_DENYLIST is an alias.
+		rules = parseDenylist(`${read(resolve(root, "infra/privacy-denylist.txt"))}\n${read(env.WOLFPACK_PRIVATE_TERMS || env.WOLFPACK_PRIVACY_DENYLIST)}`);
+	} catch (e) {
+		err(`#${pr} NOT merged: ${e instanceof Error ? e.message : "denylist unreadable"}`);
+		return 1;
+	}
 	const flakes = parseFlakes(read(resolve(root, "infra/known-flakes.txt")));
 	const rerun = [];
 	const awaiting = new Map(); // check name -> polls left before the old result is judged anyway
@@ -102,7 +109,10 @@ export async function main(argv, deps = realDeps()) {
 			log(`#${pr} already merged`);
 			return 0;
 		}
-		const checks = parseJson(gh(["pr", "checks", pr, ...r, "--json", "name,state,link"]).stdout, []);
+		const c = gh(["pr", "checks", pr, ...r, "--json", "name,state,link"]);
+		// Exit 0 (all green), 1 (failing or none) and 8 (pending) come with usable output; anything else is an auth or network error.
+		if (![0, 1, 8].includes(c.status)) return refuse(`could not read the checks (exit ${c.status}: ${c.stderr.trim() || "command failed"})`);
+		const checks = parseJson(c.stdout, []);
 		if (awaiting.size) {
 			for (const [name, left] of awaiting) {
 				const c = checks.find((x) => x.name === name);
@@ -146,5 +156,11 @@ export async function main(argv, deps = realDeps()) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-	main(process.argv.slice(2)).then((code) => process.exit(code));
+	main(process.argv.slice(2)).then(
+		(code) => process.exit(code),
+		(e) => {
+			console.error(`merge-green failed: ${e instanceof Error ? e.message : "unknown error"}`); // no stack: it could carry a term
+			process.exit(1);
+		},
+	);
 }

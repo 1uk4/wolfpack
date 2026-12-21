@@ -4,11 +4,10 @@ import { ChevronDown, ChevronRight, Pause, Play } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { EmptyState, ErrorState, LoadingState } from "../../../shared/ui/states";
 import { useGraph, useKbChanges } from "../hooks";
-import { enrichChanges, FIRE_GAP_MS, groupBatches, nodeIdsOf, replaySchedule, WINDOW_MS, type Batch } from "../model/kb-replay";
+import { enrichChanges, batchOffset, FIRE_GAP_MS, FIRE_MS, groupBatches, MAX_HOVER_FIRES, nodeIdsOf, replaySchedule, WINDOW_MS, type Batch } from "../model/kb-replay";
 import { openGraphItem } from "../model/open-graph-item";
 import { replayBus } from "../model/replay-bus";
 
-const FIRE_TAIL_MS = 1300; // the last fire still fades this long before the play ends
 const hhmm = (t: number): string => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 const countText = (c: Record<string, number>): string => Object.entries(c).map(([k, n]) => `${n} ${k}`).join(" · ");
 
@@ -28,14 +27,18 @@ export function KbReplayer(): ReactNode {
 	const [selected, setSelected] = useState<string | null>(null);
 	const [open, setOpen] = useState<string | null>(null);
 	const T = playhead ?? now;
-	const schedule = useMemo(() => replaySchedule(batches), [batches]);
+	const liveSchedule = useMemo(() => replaySchedule(batches), [batches]);
+	// Frozen at Play start: a data refresh or minute tick must not restart or re-index a play in progress.
+	const frozen = useRef(liveSchedule);
+	if (!playing) frozen.current = liveSchedule;
+	const schedule = frozen.current;
 
 	// One-shot fires of a batch (hover, select, timeline click): its entries in turn, FIRE_GAP_MS apart; a new one replaces the one in progress.
 	const timers = useRef<Array<ReturnType<typeof setTimeout>>>([]);
 	const stopFires = (): void => { for (const t of timers.current) clearTimeout(t); timers.current = []; };
 	const fireBatch = (b: Batch): void => {
 		stopFires();
-		[...b.changes].reverse().forEach((c, i) => { timers.current.push(setTimeout(() => replayBus.fire(nodeIdsOf(c)), i * FIRE_GAP_MS)); });
+		[...b.changes].reverse().slice(0, MAX_HOVER_FIRES).forEach((c, i) => { timers.current.push(setTimeout(() => replayBus.fire(nodeIdsOf(c)), i * FIRE_GAP_MS)); });
 	};
 	useEffect(() => stopFires, []);
 
@@ -45,7 +48,7 @@ export function KbReplayer(): ReactNode {
 		if (!playing) return;
 		if (schedule.length === 0) { setPlaying(false); return; }
 		stopFires();
-		const end = schedule[schedule.length - 1]!.atMs + FIRE_TAIL_MS;
+		const end = schedule[schedule.length - 1]!.atMs + FIRE_MS;
 		if (elapsed.current >= end) elapsed.current = 0;
 		const base = elapsed.current;
 		const t0 = performance.now();
@@ -64,7 +67,7 @@ export function KbReplayer(): ReactNode {
 		};
 		raf = requestAnimationFrame(step);
 		return () => cancelAnimationFrame(raf);
-	}, [playing, schedule]);
+	}, [playing, schedule]); // schedule is frozen while playing, so it never re-runs mid-play
 
 	// Scrubbing or clicking the timeline: fire the batch at or just before the playhead (once per batch).
 	const lastScrub = useRef<string | null>(null);
@@ -74,6 +77,7 @@ export function KbReplayer(): ReactNode {
 		const b = batches.find((x) => x.at <= v);
 		if (b && b.id !== lastScrub.current) fireBatch(b);
 		lastScrub.current = b?.id ?? null;
+		elapsed.current = b ? batchOffset(liveSchedule, b.id) : 0;
 	};
 
 	if (q.error && !q.data) return <ErrorState message="Couldn't load the KB changes" detail={q.error.message} onRetry={() => { void q.refresh(); }} />;

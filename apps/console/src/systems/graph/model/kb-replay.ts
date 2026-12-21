@@ -53,6 +53,10 @@ export function batchKind(changes: readonly Change[]): string {
 
 /** Entries less than this apart (any domain) chain into one batch. */
 export const BATCH_GAP_MS = 10 * 60_000;
+/** A fire rises and fades over this long (canvas) and the last fire of a play is awaited this long. */
+export const FIRE_MS = 1300;
+/** Hover/select fires at most this many entries (oldest first) so a huge batch queues few timers. */
+export const MAX_HOVER_FIRES = 20;
 /** Play: one entry fires this long after the previous one in a batch. */
 export const FIRE_GAP_MS = 1000;
 /** Play: pause after a batch's last fire before the next batch starts (dead time is skipped). */
@@ -147,4 +151,9 @@ export function replaySchedule(batches: readonly Batch[]): Fire[] {
 		t += (asc.length - 1) * FIRE_GAP_MS + BATCH_PAUSE_MS;
 	}
 	return out;
+}
+
+/** Play position (ms into the schedule) of a batch's first fire; 0 when the batch is not in the schedule. */
+export function batchOffset(schedule: readonly Fire[], batchId: string): number {
+	return schedule.find((f) => f.batchId === batchId)?.atMs ?? 0;
 }

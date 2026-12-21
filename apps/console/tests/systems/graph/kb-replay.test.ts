@@ -1,7 +1,7 @@
 /** Seam: graph/model/kb-replay: batching of KB changes, opacity by age, path to graph node ids. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { sequentialEnabled, replayDomains, domainOfEntryId, enrichChanges, groupBatches, type Change, nodeIdsOf, replaySchedule } from "../../../src/systems/graph/model/kb-replay.ts";
+import { sequentialEnabled, replayDomains, domainOfEntryId, enrichChanges, groupBatches, type Change, nodeIdsOf, replaySchedule, batchOffset } from "../../../src/systems/graph/model/kb-replay.ts";
 
 const NOW = Date.parse("2026-12-20T12:00:00Z");
 const ch = (at: string, entryId: string, extra: object = {}) => ({ at, entryId, action: "create" as const, ...extra });
@@ -37,6 +37,9 @@ describe("kb-replay", () => {
 			ch("2026-12-20T09:00:00Z", "d"), ch("2026-12-20T11:00:00Z", "e"),
 		], NOW);
 		assert.deepEqual(replaySchedule(b).map((f) => [f.atMs, f.change.entryId]), [[0, "a"], [1000, "b"], [2000, "c"], [4000, "d"], [6000, "e"]]);
+		const sch = replaySchedule(b);
+		assert.equal(batchOffset(sch, b.find((x) => x.changes.some((c) => c.entryId === "d"))!.id), 4000);
+		assert.equal(batchOffset(sch, "missing"), 0);
 	});
 	it("takes the domain from the entry id and the path from the map's hierarchy edges", () => {
 		assert.equal(domainOfEntryId("kb-wolfpack-ab12"), "wolfpack");

@@ -1,7 +1,7 @@
 // Merge a PR into its working branch once CI is green and its text is privacy-clean (work-wolfpack-T6eMev5).
 //   node scripts/merge-green.mjs <pr> [--repo owner/name] [--expect-base <branch>] [--no-wait]
-// Waits for CI, reruns a failed check once when it is listed in infra/known-flakes.txt (then waits for the rerun), refuses
-// on a red CI, on a term from infra/privacy-denylist.txt (plus the file named by WOLFPACK_PRIVATE_TERMS or its alias WOLFPACK_PRIVACY_DENYLIST, kept outside
+// Waits for CI, reruns a failed check once when it is listed in the known-flakes list (then waits for the rerun), refuses
+// on a red CI, on a term from the repo privacy denylist (plus the file named by WOLFPACK_PRIVATE_TERMS or its alias WOLFPACK_PRIVACY_DENYLIST, kept outside
 // git) in a commit message, the PR title or body, on a base other than --expect-base, and always on a base of `stable`.
 // Merges with a merge commit, pinned to the head commit it judged.
 import { spawnSync } from "node:child_process";
@@ -89,12 +89,12 @@ export async function main(argv, deps = realDeps()) {
 	let rules;
 	try {
 		// Same variable as check-private-terms; WOLFPACK_PRIVACY_DENYLIST is an alias.
-		rules = parseDenylist(`${read(resolve(root, "infra/privacy-denylist.txt"))}\n${read(env.WOLFPACK_PRIVATE_TERMS || env.WOLFPACK_PRIVACY_DENYLIST)}`);
+		rules = parseDenylist(`${read(resolve(root, "infra", "privacy-denylist.txt"))}\n${read(env.WOLFPACK_PRIVATE_TERMS || env.WOLFPACK_PRIVACY_DENYLIST)}`);
 	} catch (e) {
 		err(`#${pr} NOT merged: ${e instanceof Error ? e.message : "denylist unreadable"}`);
 		return 1;
 	}
-	const flakes = parseFlakes(read(resolve(root, "infra/known-flakes.txt")));
+	const flakes = parseFlakes(read(resolve(root, "infra", "known-flakes.txt")));
 	const rerun = [];
 	const awaiting = new Map(); // check name -> polls left before the old result is judged anyway
 	const refuse = (why) => {

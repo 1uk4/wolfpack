@@ -273,11 +273,33 @@ async function locked(o, now, log, base) {
 	const prev = readStatus(o.statusFile);
 	// We hold the lock, so a unit still `updating` belongs to a run that died mid-install: count it as a failure of that target.
 	// Done before the pause check, so a paused run keeps the failure and a resume never reinstalls the interrupted version.
+	// A restart inside the install can kill the run (started from the stack it restarts). That counts as landed only with two signals:
+	// the run wrote its "restarting" marker for this very target (deps.restartingFor, written just before the restart; the version
+	// file alone is written at the swap, earlier), AND the running version, asked with a timeout, is at or above the target.
+	// Anything else stays interrupted/failed.
+	const landed = new Set();
+	const withTimeout = (pr) => Promise.race([pr, new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), o.staleCheckTimeoutMs ?? 10_000).unref?.())]);
+	for (const u of o.units) {
+		const p = prev?.units?.[u.id];
+		if (p?.state !== "updating" || !p.target) continue;
+		try {
+			if (o.deps.restartingFor && (await o.deps.restartingFor(u)) === p.target && versionAtLeast(await withTimeout(Promise.resolve(o.deps.currentVersion(u))), p.target)) landed.add(u.id);
+		} catch {}
+		try {
+			await o.deps.clearRestarting?.(u);
+		} catch {}
+	}
 	const prevUnit = (u) => {
 		const p = prev?.units?.[u.id];
 		if (!p) return null;
 		const s = { ...p };
-		if (s.state === "updating" && !o.clearFailed && s.target) {
+		if (s.state === "updating" && landed.has(u.id)) {
+			s.state = "updated";
+			s.current = p.target;
+			s.finishedAt ??= now();
+			delete s.code;
+			s.message = "the run was stopped by its own restart; the new version is running";
+		} else if (s.state === "updating" && !o.clearFailed && s.target) {
 			s.failedTarget = s.target;
 			s.code = "interrupted";
 			s.message = "a previous run stopped mid-update; left as it is";

@@ -835,3 +835,27 @@ export function checkTestRules(command: string, rules: TestRules | null | undefi
 	}
 	return null;
 }
+
+/**
+ * A `find` or recursive `grep`/`rg` rooted at / or the home directory scans the whole disk and can run for an hour
+ * (work-wolfpack-mtoN31X). Refuses it with a pointer to the reading standard.
+ *
+ * Intentionally coarse: it looks at one command word per segment after heredoc bodies and quoted strings are blanked, and
+ * accepts false negatives (`rg` without -r, `git grep`, a root held in a variable, a script, `find` with -maxdepth <= 3).
+ * It is a nudge, not a barrier; the default bash timeout is the backstop.
+ */
+export function checkBroadSearch(command: string): string | null {
+	const root = String.raw`(?:/|~/?|\$HOME/?|\$\{HOME\}/?|/Users/[^/\s]+/?|/home/[^/\s]+/?)`;
+	// A quoted root ("$HOME", '/') is still a root; every other quoted string and heredoc body is blanked.
+	const text = splitHeredocs(command).stripped
+		.replace(new RegExp(String.raw`(["'])(${root})\1(?=\s|$)`, "g"), "$2")
+		.replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, "Q");
+	const at = String.raw`(?:^|[;&|(\n]\s*)`;
+	const rooted = String.raw`${root}(?=\s|$|[;&|)])`;
+	const find = new RegExp(String.raw`${at}(?:sudo\s+)?find\s+(?:-[HLP]\s+)*${rooted}[^;&|\n]*`);
+	const grep = new RegExp(String.raw`${at}(?:grep|egrep|fgrep|rg)\s+[^;&|\n]*?(?:-[a-zA-Z]*[rR][a-zA-Z]*\b|--recursive|--include)[^;&|\n]*?\s${rooted}`);
+	const f = find.exec(text);
+	const shallow = f && /-maxdepth\s+[0-3]\b/.test(f[0]);
+	if ((!f || shallow) && !grep.test(text)) return null;
+	return "Refused: a find or recursive grep rooted at / or the home directory scans the whole disk and can hang for an hour. Scope it to your worktree or the one folder you need (see reading.md: read narrowly, search inside the project), or pass a short timeout.";
+}

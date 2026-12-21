@@ -41,6 +41,7 @@ export function macPaths(env = process.env, home = os.homedir()) {
 		statusFile: path.join(pack, "auto-update/status.json"),
 		lockFile: path.join(pack, "auto-update/run.lock"),
 		runNowFile: path.join(pack, "auto-update/run-now"),
+		restartFile: path.join(pack, "auto-update/restarting"),
 		disabledFile: path.join(pack, "auto-update.disabled"),
 		log: path.join(wolves, "logs/auto-update.log"),
 		plist: path.join(env.STACK_PLIST_DIR || path.join(home, "Library/LaunchAgents"), `${LABEL}.plist`),
@@ -109,6 +110,9 @@ export function macDeps(p, env = process.env, channel = "stable") {
 			return m;
 		},
 		currentVersion: () => healthVersion(p.port),
+		// The "restarting" marker: the target, written just before `stack restart`; the next run trusts a landed update only with it.
+		restartingFor: () => firstLine(p.restartFile),
+		clearRestarting: () => fs.rmSync(p.restartFile, { force: true }),
 		install: (_u, entry) => {
 			// runtime:update quietly falls back to npm without pnpm; under launchd that means a wrong install, so stop here instead.
 			const pnpm = spawnSync("pnpm", ["--version"], { env, stdio: "ignore" });
@@ -116,7 +120,12 @@ export function macDeps(p, env = process.env, channel = "stable") {
 			if (node("runtime-update.mjs", channel === "main" && sha ? ["--sha", sha, ...(versions ? ["--versions", versions] : [])] : []) !== 0) return { ok: false, code: "refresh-failed", message: "pnpm runtime:update failed (dirty or diverged runtime, fetch or build error); see the log" };
 			const stamped = firstLine(path.join(p.runtime, "packages/workerd/VERSION"));
 			if (!atLeast(stamped, entry.version)) return { ok: false, code: "behind-stable", message: `Mac behind stable: merge stable back (checkout stamps ${stamped ?? "no version"}, stable is ${entry.version})` };
-			if (node("stack.mjs", ["restart"]) !== 0) return { ok: false, code: "restart-failed", message: "pnpm stack restart failed" };
+			fs.mkdirSync(path.dirname(p.restartFile), { recursive: true });
+			fs.writeFileSync(p.restartFile, `${entry.version}\n`);
+			if (node("stack.mjs", ["restart"]) !== 0) {
+				fs.rmSync(p.restartFile, { force: true }); // the restart did not happen: no marker may claim it did
+				return { ok: false, code: "restart-failed", message: "pnpm stack restart failed" };
+			}
 			return { ok: true };
 		},
 		probe: async (_u, entry) => {
@@ -124,7 +133,10 @@ export function macDeps(p, env = process.env, channel = "stable") {
 			for (let i = 0; i < 40; i++) {
 				await sleep(3_000); // restart is fire-and-forget: the helper waits 2s, then SIGTERMs (up to 40s)
 				v = await healthVersion(p.port);
-				if (atLeast(v, entry.version)) return { healthy: true };
+				if (atLeast(v, entry.version)) {
+					fs.rmSync(p.restartFile, { force: true }); // the run lived to see the new version up: the marker has done its job
+					return { healthy: true };
+				}
 			}
 			return { healthy: false, message: `/healthz on :${p.port} reports ${v ?? "no answer"} after the restart, want ${entry.version}` };
 		},

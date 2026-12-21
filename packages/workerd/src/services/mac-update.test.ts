@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { LinkCmd } from "@wolfpack/protocol";
 import { createCommandRunner } from "../router/commands.js";
-import { createMacUpdate } from "./mac-update.js";
+import { createMacUpdate, detachedStarter, resolveNode } from "./mac-update.js";
 
 let dir = "";
 let calls: string[][] = [];
@@ -56,10 +56,29 @@ describe("Mac update.run", () => {
     expect(calls).toEqual([["print", "gui/501/com.wolfpack.auto-update"], ["kickstart", "gui/501/com.wolfpack.auto-update"]]);
   });
 
-  it("answers update_failed with a hint when the agent is not installed, and writes nothing", async () => {
-    const r = await mk(exec(false)).start();
+  it("reads the domain error from stderr too: no desktop session, even with a fallback available", async () => {
+    const noGui = async (argv: string[]) => ({ code: argv[0] === "print" ? 113 : 0, stdout: "", stderr: "Could not find domain for gui/501" });
+    const r = await createMacUpdate({ platform: "darwin", uid: 501, exec: noGui, runNowFile: file(), statusFile: statusFile(), spawnDetached: () => true })!.start();
+    expect((r as { message: string }).message).toMatch(/signed in|desktop session/);
+  });
+
+  it("answers update_failed with a hint when the agent is not installed and STACK_RUNTIME is unset, and writes nothing", async () => {
+    const r = await createMacUpdate({ platform: "darwin", uid: 501, exec: exec(false), runNowFile: file(), statusFile: statusFile(), env: {} })!.start();
     expect(r).toMatchObject({ ok: false, code: "update_failed" });
     expect(existsSync(file())).toBe(false);
+  });
+
+  it("kicks the launchd agent when installed, and otherwise starts a detached run; never both", async () => {
+    let spawned = 0;
+    const spawnDetached = () => (spawned++, true);
+    const mkd = (e: ReturnType<typeof exec>) => createMacUpdate({ platform: "darwin", uid: 501, exec: e, runNowFile: file(), statusFile: statusFile(), now: () => 1_000_000, spawnDetached });
+    expect(await mkd(exec(true)).start()).toEqual({ ok: true });
+    expect(spawned).toBe(0);
+    calls = [];
+    expect(await mkd(exec(false)).start()).toEqual({ ok: true });
+    expect(spawned).toBe(1);
+    expect(readFileSync(file(), "utf8").trim()).toBe("1000000"); // run-now stays the single entry for the detached run too
+    expect(calls.some((c) => c[0] === "kickstart")).toBe(false);
   });
 
   it("removes the request when the kick fails, and keeps a fresh request instead of rewriting it", async () => {
@@ -83,5 +102,29 @@ describe("Mac update.run", () => {
     expect(await runner.handle({ ...cmd, id: "c-2" } as LinkCmd)).toMatchObject({ ok: false, code: "update_busy" });
     release();
     expect(await first).toMatchObject({ ok: true });
+  });
+});
+
+describe("detachedStarter", () => {
+  const fakeNode = () => {
+    const f = join(dir, "mynode");
+    writeFileSync(f, "");
+    return f;
+  };
+  it("pins WOLFPACK_NODE, and returns undefined with no node or no runtime", () => {
+    expect(resolveNode({ WOLFPACK_NODE: fakeNode() }, "/Applications/Wolf.app/workerd")).toBe(join(dir, "mynode"));
+    expect(resolveNode({ PATH: join(dir, "empty") }, "/Applications/Wolf.app/workerd", [])).toBeUndefined();
+    expect(detachedStarter({ WOLFPACK_NODE: fakeNode() }, dir)).toBeUndefined(); // no STACK_RUNTIME
+    expect(detachedStarter({ STACK_RUNTIME: dir, PATH: join(dir, "empty") }, dir, { execPath: "/x/workerd", fixedDirs: [] })).toBeUndefined(); // no node anywhere
+  });
+  it("starts the updater detached with only allowlisted env, logging to the log dir", () => {
+    const seen: { cmd: string; args: string[]; opts: { detached?: boolean; env?: Record<string, string> } }[] = [];
+    const spawnFn = ((cmd: string, args: string[], opts: never) => (seen.push({ cmd, args, opts }), { on() {}, unref() {} })) as never;
+    const env = { WOLFPACK_NODE: fakeNode(), STACK_RUNTIME: dir, PATH: "/bin", HOME: "/h", ANTHROPIC_API_KEY: "sk-x", GITHUB_TOKEN: "t", WOLFPACK_HOME: "/w" };
+    expect(detachedStarter(env, dir, { spawnFn })!()).toBe(true);
+    expect(seen[0].cmd).toBe(join(dir, "mynode"));
+    expect(seen[0].opts.detached).toBe(true);
+    expect(Object.keys(seen[0].opts.env!).sort()).toEqual(["HOME", "PATH", "STACK_RUNTIME", "WOLFPACK_HOME", "WOLFPACK_NODE"]);
+    expect(existsSync(join(dir, "auto-update-detached.log"))).toBe(true);
   });
 });

@@ -257,6 +257,59 @@ describe("runAutoUpdate", () => {
 		expect(h.status()?.units.hubd).toMatchObject({ state: "failed", code: "interrupted", failedTarget: "0.1.14" });
 	});
 
+	describe("a run killed by its own restart", () => {
+		const died = (target: string) => JSON.stringify({ schema: 1, host: "my-hub", enabled: true, result: "ok", units: { hubd: { component: "hubd", current: "0.1.13", target, state: "updating", startedAt: "2026-11-09T03:59:00Z" } } });
+		const unit = async (o: { running: string | (() => string); target?: string; marker?: string | null; versions?: string; extra?: Record<string, unknown> }) => {
+			const target = o.target ?? "0.1.14";
+			const h = host({ running: { hubd: "0.1.13" }, versions: { hubd: o.versions ?? "0.1.13" } });
+			fs.writeFileSync(path.join(dir, "status.json"), died(target));
+			const cur = o.running;
+			const res = await h.run({
+				channel: "main",
+				deps: {
+					fetchManifest: async () => manifest({ hubd: o.versions ?? "0.1.13" }),
+					currentVersion: () => (typeof cur === "function" ? cur() : cur),
+					restartingFor: () => (o.marker === undefined ? target : o.marker),
+					install: () => ({ ok: true }),
+					probe: () => ({ healthy: true }),
+				},
+				...o.extra,
+			});
+			return { res, s: h.status()?.units.hubd };
+		};
+
+		it("is updated when the restarting marker names the target and the running version is up", async () => {
+			const { res, s } = await unit({ running: "0.1.14" });
+			expect(res.result).not.toBe("failed");
+			expect(s).toMatchObject({ state: "updated", current: "0.1.14" });
+			expect(s?.failedTarget).toBeUndefined();
+		});
+		it("stays interrupted without the marker (died after the swap, before the restart) even if the version file reads the target", async () => {
+			const { s } = await unit({ running: "0.1.14", marker: null });
+			expect(s).toMatchObject({ state: "failed", code: "interrupted", failedTarget: "0.1.14" });
+		});
+		it("stays interrupted when the marker names another target", async () => {
+			const { s } = await unit({ running: "0.1.14", marker: "0.1.12" });
+			expect(s).toMatchObject({ state: "failed", failedTarget: "0.1.14" });
+		});
+		it("stays failed when the running version is below the target", async () => {
+			const { s } = await unit({ running: "0.1.13" });
+			expect(s).toMatchObject({ state: "failed", code: "interrupted" });
+		});
+		it("compares main builds numerically: main.10 is above main.9, and +build counts", async () => {
+			expect((await unit({ running: "0.1.14-main.10", target: "0.1.14-main.9" })).s).toMatchObject({ state: "updated" });
+			expect((await unit({ running: "0.1.14-main.9", target: "0.1.14-main.10" })).s).toMatchObject({ state: "failed" });
+			expect((await unit({ running: "0.1.14-main.9+abc123", target: "0.1.14-main.9" })).s).toMatchObject({ state: "updated" });
+		});
+		it("stays failed when the version check throws or hangs, without blocking the run", async () => {
+			let calls = 0; // only the stale check throws; the run's own version read afterwards answers
+			expect((await unit({ running: () => { if (calls++ === 0) throw new Error("boom"); return "0.1.13"; } })).s).toMatchObject({ state: "failed", code: "interrupted" });
+			let hung = 0;
+			const hang = (() => (hung++ === 0 ? new Promise<string>(() => {}) : "0.1.13")) as unknown as () => string;
+			expect((await unit({ running: hang, extra: { staleCheckTimeoutMs: 20 } })).s).toMatchObject({ state: "failed", code: "interrupted" });
+		});
+	});
+
 	it("does nothing while another live run holds the lock", async () => {
 		const h = host({ running: { hubd: "0.1.13" }, versions: { hubd: "0.1.14" } });
 		fs.writeFileSync(path.join(dir, "run.lock"), `${process.pid}\n`);

@@ -345,6 +345,26 @@ describe("autonomy level persistence", () => {
     }
   });
 
+  it("home file and registry keep the derived autoShip boolean beside the level, and old files without a level read as ask or auto-ship", async () => {
+    const { saveThread, setThreadSettings, loadThreads, saveHomeSettings, loadHomeSettings } = await import("./threads.js");
+    const den = mkdtempSync(join(tmpdir(), "autonomy-compat-"));
+    try {
+      saveThread(den, { id: "w/feature-x", conversationId: "7", kind: "feature", workItemId: "work-wolfpack-x", title: "t" });
+      setThreadSettings(den, "w/feature-x", { tier: "main", autonomy: "hands-off" });
+      expect(JSON.parse(readFileSync(join(den, "wolfd", "threads.json"), "utf8")).threads[0]).toMatchObject({ autonomy: "hands-off", autoShip: true });
+      saveHomeSettings(den, { tier: "main", autonomy: "ask" });
+      expect(JSON.parse(readFileSync(join(den, "wolfd", "home-settings.json"), "utf8"))).toMatchObject({ autonomy: "ask", autoShip: false });
+      // an old file: boolean only
+      writeFileSync(join(den, "wolfd", "home-settings.json"), JSON.stringify({ tier: "main", autoShip: true }));
+      expect(loadHomeSettings(den).autonomy).toBe("auto-ship");
+      writeFileSync(join(den, "wolfd", "home-settings.json"), JSON.stringify({ tier: "main", autoShip: false }));
+      expect(loadHomeSettings(den).autonomy).toBe("ask");
+      expect(loadThreads(den)).toHaveLength(1);
+    } finally {
+      rmSync(den, { recursive: true, force: true });
+    }
+  });
+
   it("the extension's per-thread file maps level to the task_done ship decision and still reads the old boolean file", async () => {
     const { readThreadAutonomy, readThreadAutoShip, writeThreadAutonomy } = await import("@wolfpack/memory");
     const den = mkdtempSync(join(tmpdir(), "autonomy-file-"));

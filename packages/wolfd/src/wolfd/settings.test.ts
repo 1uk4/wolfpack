@@ -69,6 +69,9 @@ describe("thread color", () => {
 
     // other fields keep the color; null resets to automatic (absent), also on disk
     expect((await (await put(again.url, feat.id, { autonomy: "auto-ship" })).json()).settings).toMatchObject({ color: "purple", autonomy: "auto-ship" });
+    // an older console sends only the boolean: it maps to ask / auto-ship and the answer carries both fields
+    expect((await (await put(again.url, feat.id, { autoShip: false })).json()).settings).toMatchObject({ autonomy: "ask", autoShip: false });
+    expect((await (await put(again.url, feat.id, { autoShip: true })).json()).settings).toMatchObject({ autonomy: "auto-ship", autoShip: true });
     const reset = (await (await put(again.url, feat.id, { color: null })).json()).settings;
     expect(reset.color).toBeUndefined();
     expect(reset.autonomy).toBe("auto-ship");
@@ -83,8 +86,8 @@ describe("thread settings", () => {
   it("defaults to main / auto-ship off, with the model each tier resolves to", async () => {
     const h = harness(newDen());
     const { url } = await h.boot();
-    expect(await (await get(url, "w/home")).json()).toEqual({ tier: "main", autonomy: "ask", steer: true, models: { main: "m-main", smart: "m-smart", fast: "m-fast" } });
-    expect((await (await fetch(`${url}/v1/threads/w%2Fhome`)).json()).settings).toEqual({ tier: "main", autonomy: "ask", steer: true });
+    expect(await (await get(url, "w/home")).json()).toEqual({ tier: "main", autonomy: "ask", autoShip: false, steer: true, models: { main: "m-main", smart: "m-smart", fast: "m-fast" } });
+    expect((await (await fetch(`${url}/v1/threads/w%2Fhome`)).json()).settings).toEqual({ tier: "main", autonomy: "ask", autoShip: false, steer: true });
   });
 
   it("a tier change configures the conversation with that tier's model (home and feature), autoShip alone does not", async () => {
@@ -99,7 +102,7 @@ describe("thread settings", () => {
     expect(h.engines.get("101")!.configured).toHaveLength(1);
     // the list and the detail carry the settings
     const list = await (await fetch(`${url}/v1/threads?wolf=w`)).json();
-    expect(list.items.map((t: { settings: unknown }) => t.settings)).toEqual([{ tier: "smart", autonomy: "ask", steer: true }, { tier: "fast", autonomy: "ask", steer: true }]);
+    expect(list.items.map((t: { settings: unknown }) => t.settings)).toEqual([{ tier: "smart", autonomy: "ask", autoShip: false, steer: true }, { tier: "fast", autonomy: "ask", autoShip: false, steer: true }]);
   });
 
   it("rejects bad bodies and unknown threads", async () => {

@@ -20,7 +20,7 @@ export const mergeTarget = (t: { baseRef?: string | undefined; workspaceBase?: s
 export const selfMerges = (autonomy: ThreadAutonomy): boolean => autonomy === "hands-off";
 
 /** The turn text. `base` is the PR base (the thread's `branch-base` ref, else the home branch); `branch` its own branch. */
-export const endOfFeatureText = (featureId: string, base: string, branch: string, autonomy: ThreadAutonomy = "hands-off"): string =>
+export const endOfFeatureText = (featureId: string, base: string, branch: string, autonomy: ThreadAutonomy): string =>
   selfMerges(autonomy) ? selfMergeText(featureId, base, branch) : ownerMergeText(featureId, base, branch);
 
 const ownerMergeText = (featureId: string, base: string, branch: string): string =>

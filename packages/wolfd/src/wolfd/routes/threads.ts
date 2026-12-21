@@ -1,4 +1,4 @@
-import { CreateThreadBodySchema, ThreadPatchSchema, type AnyThreadSummary, type ThreadSettings } from "@wolfpack/protocol";
+import { autonomyOf, CreateThreadBodySchema, ThreadPatchSchema, type AnyThreadSummary, type ThreadSettings } from "@wolfpack/protocol";
 import { HttpError } from "../http-error.js";
 import type { RouteDef } from "./router.js";
 import { sessionSizesByType } from "../threads/session-sizes.js";
@@ -60,7 +60,9 @@ export function threadsRoutes(): RouteDef[] {
         const t = svc.checkThread(params.id);
         const body = ThreadPatchSchema.safeParse(await c.body());
         if (!body.success) throw new HttpError("invalid_request", "body must be {tier?: main|smart|fast, autonomy?: ask|auto-ship|hands-off, steer?: boolean, color?: <palette key>|null, closed?: boolean} with at least one");
-        const { closed, color, ...rest } = body.data;
+        const { closed, color, autoShip, ...restWire } = body.data;
+        // An older console sends only the boolean: it maps to ask or auto-ship (it never sets hands-off).
+        const rest = autoShip !== undefined && restWire.autonomy === undefined ? { ...restWire, autonomy: autonomyOf({ autoShip }) } : restWire;
         const hasSettings = color !== undefined || Object.keys(rest).length > 0;
         if (hasSettings && (t.isChild || t.summary.kind === "process")) throw new HttpError("invalid_request", `a ${t.summary.kind} thread has no composer settings`);
         if (closed !== undefined) th.checkFeature(params.id);

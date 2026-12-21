@@ -50,12 +50,24 @@ export const ThreadSettingsSchema = z.object({
   color: ThreadColorReadSchema,
   tier: ThreadTierSchema,
   /** Thread autonomy: "ask" raises a card per task ship; "auto-ship" ships tasks without a card and leaves PRs to the owner; "hands-off" also merges the thread's own PRs into its merge target on green CI. */
-  autonomy: ThreadAutonomySchema,
+  autonomy: ThreadAutonomySchema.optional(),
+  /** Legacy boolean, still sent beside `autonomy` (true for auto-ship and hands-off) so an older console keeps working. A payload with only this field reads through `autonomyOf`. */
+  autoShip: z.boolean().optional(),
   /** true (also when absent): a console message sent while the wolf works steers the current turn. false: it queues (followUp) and runs after the turn. */
   steer: z.boolean().optional(),
 });
-export type ThreadSettings = z.infer<typeof ThreadSettingsSchema>;
-export const DEFAULT_THREAD_SETTINGS: ThreadSettings = { tier: "main", autonomy: "ask", steer: true };
+/** The settings as they arrive on the wire: a payload from an older wolfd has `autoShip` only. */
+export type ThreadSettingsWire = z.infer<typeof ThreadSettingsSchema>;
+/** Settings with the level resolved. Use `resolveThreadSettings` to get one from a wire payload. */
+export type ThreadSettings = Omit<ThreadSettingsWire, "autonomy"> & { autonomy: ThreadAutonomy };
+/** The one place a level is read from a payload: `autonomy` when present, else the old boolean (true = auto-ship, otherwise ask). */
+export const autonomyOf = (s: { autonomy?: ThreadAutonomy | undefined; autoShip?: boolean | undefined } | undefined): ThreadAutonomy => s?.autonomy ?? autonomyOfLegacyAutoShip(s?.autoShip);
+/** A wire payload with the level resolved and `autoShip` set to match (so what wolfd sends works for an older console too). */
+export const resolveThreadSettings = (s: ThreadSettingsWire): ThreadSettings => {
+  const autonomy = autonomyOf(s);
+  return { ...s, autonomy, autoShip: shipsWithoutCard(autonomy) };
+};
+export const DEFAULT_THREAD_SETTINGS: ThreadSettings = { tier: "main", autonomy: "ask", autoShip: false, steer: true };
 /** What GET/PUT settings answer: the settings plus the model each tier resolves to (a hint for the picker). */
 export const ThreadSettingsResponseSchema = ThreadSettingsSchema.extend({
   models: z.object({ main: z.string().optional(), smart: z.string().optional(), fast: z.string().optional() }).optional(),
@@ -103,13 +115,13 @@ export type SessionSizes = z.infer<typeof SessionSizesSchema>;
 export const ThreadSettingsPatchSchema = ThreadSettingsSchema.omit({ color: true })
   .partial()
   .extend({ color: ThreadColorSchema.nullable().optional() })
-  .refine((p) => p.tier !== undefined || p.autonomy !== undefined || p.steer !== undefined || p.color !== undefined, { message: "tier, autonomy or color is required" });
+  .refine((p) => p.tier !== undefined || p.autonomy !== undefined || p.autoShip !== undefined || p.steer !== undefined || p.color !== undefined, { message: "tier, autonomy, autoShip or color is required" });
 export type ThreadSettingsPatch = z.infer<typeof ThreadSettingsPatchSchema>;
 
 /** `PATCH /v1/threads/:id`: settings plus close (`closed: true`) or reopen (`closed: false`); the rest is kept. */
 export const ThreadPatchSchema = ThreadSettingsSchema.omit({ color: true })
   .partial()
   .extend({ color: ThreadColorSchema.nullable().optional(), closed: z.boolean().optional() })
-  .refine((p) => p.tier !== undefined || p.autonomy !== undefined || p.steer !== undefined || p.color !== undefined || p.closed !== undefined, { message: "tier, autonomy, color or closed is required" });
+  .refine((p) => p.tier !== undefined || p.autonomy !== undefined || p.autoShip !== undefined || p.steer !== undefined || p.color !== undefined || p.closed !== undefined, { message: "tier, autonomy, autoShip, color or closed is required" });
 export type ThreadPatch = z.infer<typeof ThreadPatchSchema>;
 // ---- /composer controls ---------------------------------------------------------------------------------------------

@@ -6,6 +6,7 @@
  */
 import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { autonomyOfLegacyAutoShip } from "@wolfpack/protocol";
 
 const threadSettingsFile = (den: string, cid: number) => join(den, "factory", "conversations", String(cid), "thread-settings.json");
 
@@ -16,7 +17,7 @@ export function readThreadAutonomy(den: string, cid: number): Autonomy {
   try {
     const raw = JSON.parse(readFileSync(threadSettingsFile(den, cid), "utf-8")) as { autonomy?: unknown; autoShip?: unknown } | null;
     if (raw?.autonomy === "ask" || raw?.autonomy === "auto-ship" || raw?.autonomy === "hands-off") return raw.autonomy;
-    return raw?.autoShip === true ? "auto-ship" : "ask";
+    return autonomyOfLegacyAutoShip(raw?.autoShip);
   } catch {
     return "ask";
   }

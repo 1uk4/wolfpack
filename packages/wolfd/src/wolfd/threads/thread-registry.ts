@@ -267,8 +267,8 @@ export class ThreadRegistry {
     const workspaceName = this.d.ws.nameCache.resolve(key, this.d.ws.contexts(), { home, ...(workspace?.path ? { path: workspace.path } : {}), mainDir: () => (this.d.opts.den ? loadThreads(this.d.opts.den).find((x) => x.id === summary.id)?.workspace?.repo?.mainDir : undefined) }, this.d.ws.defaultContext()?.name);
     const named = workspaceName ? ({ ...base, workspaceName } as S) : base;
     if ((summary as { kind?: string }).kind !== "feature") return named;
-    const saved = this.d.opts.den ? loadThreads(this.d.opts.den).find((x) => x.id === summary.id) : undefined;
-    const target = mergeTarget({ baseRef: saved?.baseRef, workspaceBase: saved?.workspaceBase });
+    // The workspace already carries the branch the thread was cut from (origin/<ref> for a branch-base thread): no second read of the registry file.
+    const target = mergeTarget({ workspaceBase: workspace?.base });
     return target ? ({ ...named, mergeTarget: target } as S) : named;
   }
 }

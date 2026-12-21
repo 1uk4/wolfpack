@@ -5,7 +5,7 @@
  * The curator is a small mark near the KB domains (the hub has no node on the map): the middle of the domain nodes seen, eased toward
  * the graph centre, so it never sits on a domain.
  */
-import { curatorBusy, displayFill, KB_FILL_EASE_MS, KB_NERVE_GLOW_MS, KB_NERVE_MS, KB_TRAVEL_MS, kbHoverText, kbNerveState, kbVisualOf, topicsOf, type KbPulse, type KbFlight, type KbLife, type KbResult } from "../../model/live/kb-life";
+import { curatorBusy, displayFill, KB_FILL_EASE_MS, KB_NERVE_GLOW_MS, KB_NERVE_MS, kbHoverText, kbNerveState, kbVisualOf, topicsOf, type KbPulse, type KbFlight, type KbLife, type KbResult } from "../../model/live/kb-life";
 import { memoryDotRadius } from "../../model/live/kb-dot-size";
 import { nerveHead, nervePath, nerveTrail } from "../../model/live/kb-nerve";
 import { rgba } from "../../model/live/live-effects";
@@ -213,17 +213,20 @@ export function drawFlightDot(ctx: CanvasRenderingContext2D, p: Pt, r: number, c
 	ctx.fill();
 }
 
+/** Phase lengths (ms) of a replay fire; live's own are the KB_* constants. */
+export interface ReplayTiming { travel: number; nerve: number; glow: number; pulse: number; /** the lit path eases out over this last part of `glow` (live: 1000) */ fade: number }
+
 /** Where a replay fire is `elapsed` ms in: the dot's eased progress to the domain node (null with no dot, once it arrived, or under reduced motion) and the nerve state live uses (run, lit, ring, done). */
-export function replayFireAt(elapsed: number, reduced: boolean, hasDot: boolean): { travel: number | null; st: { phase: "run" | "lit" | "ring" | "done"; t: number } } {
-	const lead = hasDot && !reduced ? KB_TRAVEL_MS : 0;
-	return { travel: lead > 0 && elapsed < lead ? smooth(Math.max(0, elapsed) / lead) : null, st: kbNerveState({ at: lead }, elapsed, reduced) };
+export function replayFireAt(elapsed: number, reduced: boolean, hasDot: boolean, tm: ReplayTiming): { travel: number | null; st: { phase: "run" | "lit" | "ring" | "done"; t: number } } {
+	const lead = hasDot && !reduced ? tm.travel : 0;
+	return { travel: lead > 0 && elapsed < lead ? smooth(Math.max(0, elapsed) / lead) : null, st: kbNerveState({ at: lead }, elapsed, reduced, tm) };
 }
 
 /** A filed entry's nerve (path run, lit path, temp dot, rings, retire ghost) at nerve state `st`. Shared by live pulses and replay fires; `end` is the entry's place. */
-export function drawPulseFx(ctx: CanvasRenderingContext2D, pl: Pick<KbPulse, "kind" | "outcome">, pts: readonly Pt[], end: Pt, color: string, st: { phase: "run" | "lit" | "ring" | "done"; t: number }, k: number, reduced: boolean, entryMissing: boolean): void {
+export function drawPulseFx(ctx: CanvasRenderingContext2D, pl: Pick<KbPulse, "kind" | "outcome">, pts: readonly Pt[], end: Pt, color: string, st: { phase: "run" | "lit" | "ring" | "done"; t: number }, k: number, reduced: boolean, entryMissing: boolean, fadeMs = 1000, glowMs = KB_NERVE_GLOW_MS): void {
 	if (pts.length > 1 && st.phase !== "ring") {
 			// reduced motion: the whole path fades in and out; otherwise the head runs, then the path stays lit (easing out over the last second)
-			const glow = reduced ? Math.sin(Math.PI * st.t) : st.phase === "run" ? 1 : Math.min(1, (1 - st.t) * 10);
+			const glow = reduced ? Math.sin(Math.PI * st.t) : st.phase === "run" ? 1 : Math.min(1, ((1 - st.t) * glowMs) / fadeMs);
 			const lit = st.phase === "run" ? nerveTrail(pts, st.t, 1) : pts;
 			ctx.lineJoin = "round";
 			ctx.lineWidth = 2.6 / k;
@@ -248,7 +251,7 @@ export function drawPulseFx(ctx: CanvasRenderingContext2D, pl: Pick<KbPulse, "ki
 		}
 		if (st.phase === "lit" && kbVisualOf(pl.outcome ?? pl.kind) === "ring") {
 			// an updated / merged entry: a ring pulses out from it again and again while its path is lit (reduced motion: one static ring)
-			const u = reduced ? 0.3 : (st.t * KB_LIT_S / 1.6) % 1;
+			const u = reduced ? 0.3 : (st.t * glowMs / 1000 / 1.6) % 1;
 			ctx.lineWidth = 1.6 / k;
 			ctx.strokeStyle = rgba(color, 0.85 * (1 - u));
 			ctx.beginPath();

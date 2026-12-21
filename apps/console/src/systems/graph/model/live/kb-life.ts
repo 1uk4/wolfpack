@@ -183,15 +183,15 @@ export type KbNervePhase = "run" | "lit" | "ring" | "done";
  * Where a landed pulse is in its life at `now`: run (t = 0..1 along the path), lit (t = elapsed share of the glow), ring (t = 0..1), done.
  * Reduced motion has no run: the lit path (faded in and out by the drawing) starts at landing.
  */
-export function kbNerveState(p: Pick<KbPulse, "at">, now: number, reduced: boolean): { phase: KbNervePhase; t: number } {
+export function kbNerveState(p: Pick<KbPulse, "at">, now: number, reduced: boolean, tm: { nerve: number; glow: number; pulse: number } = { nerve: KB_NERVE_MS, glow: KB_NERVE_GLOW_MS, pulse: KB_PULSE_MS }): { phase: KbNervePhase; t: number } {
 	let e = now - p.at;
 	if (!reduced) {
-		if (e < KB_NERVE_MS) return { phase: "run", t: Math.max(0, e) / KB_NERVE_MS };
-		e -= KB_NERVE_MS;
+		if (e < tm.nerve) return { phase: "run", t: Math.max(0, e) / tm.nerve };
+		e -= tm.nerve;
 	}
-	if (e < KB_NERVE_GLOW_MS) return { phase: "lit", t: Math.max(0, e) / KB_NERVE_GLOW_MS };
-	e -= KB_NERVE_GLOW_MS;
-	return e < KB_PULSE_MS ? { phase: "ring", t: e / KB_PULSE_MS } : { phase: "done", t: 1 };
+	if (e < tm.glow) return { phase: "lit", t: Math.max(0, e) / tm.glow };
+	e -= tm.glow;
+	return e < tm.pulse ? { phase: "ring", t: e / tm.pulse } : { phase: "done", t: 1 };
 }
 
 const dur = (s: KbLife, ms: number) => (s.reduced ? 0 : ms);

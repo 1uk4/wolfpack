@@ -45,7 +45,7 @@ import {
 	worldToScreen,
 	type CameraState,
 } from "./camera-engine.ts";
-import { FIRE_MS } from "../../model/kb-replay.ts";
+import { FIRE_MS, REPLAY_TIMING } from "../../model/kb-replay.ts";
 import { advanceHover, baseCacheKey, canReuseBase, createFrameLoop, createHover, setHover, type FrameLoop, type HoverState } from "./frame-loop.ts";
 import type { LiveOverlay, OverlayHighlight, OverlayHit, OverlayHost } from "./live-overlay.ts";
 import type { CanvasColors, CanvasData, CanvasGroup, RendererCallbacks } from "./map-types.ts";
@@ -435,9 +435,9 @@ class GraphCanvasRenderer {
 
 	/** KB replay fires, drawn on top of the cached base (camera transform already set): hierarchy edges between consecutive path nodes, then node glows. Expired fires drop. */
 	private drawFires(ctx: CanvasRenderingContext2D, k: number, now: number): void {
-		this.fires = this.fires.filter((f) => replayFireAt(now - f.start, f.reduce, !!f.dot).st.phase !== "done");
+		this.fires = this.fires.filter((f) => replayFireAt(now - f.start, f.reduce, !!f.dot, REPLAY_TIMING).st.phase !== "done");
 		for (const f of this.fires) {
-			const { travel, st } = replayFireAt(now - f.start, f.reduce, !!f.dot);
+			const { travel, st } = replayFireAt(now - f.start, f.reduce, !!f.dot, REPLAY_TIMING);
 			const pts = f.ids.flatMap((id) => { const n = this.nodeOf(id); return n && (!this.visible || this.visible.has(id)) ? [n] : []; });
 			if (pts.length === 0) continue;
 			if (f.dot && travel !== null) drawFlightDot(ctx, travelPos(f.dot.from, pts[0]!, travel, k, false), memoryDotRadius(f.dot.r, k), f.dot.color, 1, false);
@@ -446,7 +446,7 @@ class GraphCanvasRenderer {
 			const color = (domId ? this.nodeById.get(domId)?.color : undefined) ?? (this.data?.colors ?? DEFAULT_COLORS).node;
 			ctx.save();
 			ctx.lineCap = "round";
-			drawPulseFx(ctx, { kind: "merge", outcome: "create" }, pts, pts[pts.length - 1]!, color, st, k, f.reduce, false);
+			drawPulseFx(ctx, { kind: "merge", outcome: "create" }, pts, pts[pts.length - 1]!, color, st, k, f.reduce, false, REPLAY_TIMING.fade, REPLAY_TIMING.glow);
 			ctx.restore();
 		}
 	}

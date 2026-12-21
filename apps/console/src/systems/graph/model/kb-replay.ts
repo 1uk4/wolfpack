@@ -1,6 +1,5 @@
 // KB replayer (pure): the last 24h of KB changes grouped into batches, opacity by age, and a batch's paths as graph node ids.
 import type { KbActivityChange } from "@wolfpack/protocol";
-import { KB_NERVE_GLOW_MS, KB_NERVE_MS, KB_PULSE_MS, KB_TRAVEL_MS } from "./live/kb-life";
 
 /** The domain read first: its answer says whether the hub is non-blocking (`source.activityAsync`) and lists every domain. */
 export const REPLAY_DOMAINS: readonly string[] = ["wolfpack"];
@@ -56,8 +55,10 @@ export function batchKind(changes: readonly Change[]): string {
 export const BATCH_GAP_MS = 10 * 60_000;
 /** Play: one entry fires this long after the previous one in a batch. */
 export const FIRE_GAP_MS = 1000;
+/** Replay's own (shorter) timings for live's KB write animation, in ms: dot trip, nerve run, lit path (it lasts about 3 entries at FIRE_GAP_MS: nerve + glow = 3000), closing ring; the lit path eases out over `fade`. */
+export const REPLAY_TIMING = { travel: 1000, nerve: 800, glow: 2200, pulse: 600, fade: 600 } as const;
 /** A replay fire is live's KB write animation: the dot's trip to the domain node, the nerve run, the lit path, the closing ring. Its length is the sum, and the last fire of a play is awaited this long. */
-export const FIRE_MS = KB_TRAVEL_MS + KB_NERVE_MS + KB_NERVE_GLOW_MS + KB_PULSE_MS;
+export const FIRE_MS = REPLAY_TIMING.travel + REPLAY_TIMING.nerve + REPLAY_TIMING.glow + REPLAY_TIMING.pulse;
 
 /** Domain of an entry id `kb-<domain>-<id>` (the first segment; a hyphenated domain needs the graph, see enrichChanges). */
 export function domainOfEntryId(entryId: string): string | undefined {

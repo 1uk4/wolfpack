@@ -158,6 +158,20 @@ export function featureTethers(threads: Record<string, LiveThread>, hoveredWolf:
 /** The short work id the graph keys its `work:` nodes by. */
 export const workShortId = (id: string): string => /^work-[a-z0-9]+-(.+)$/i.exec(id)?.[1] ?? id;
 
+/** The Wolves checklist: keep only the ticked wolves' bodies, threads, subagents, trails and pulses. Pure; the same state for null (all). The owner and time stay. */
+export function onlyWolves(s: LiveState, allowed: ReadonlySet<string> | null): LiveState {
+	if (allowed === null) return s;
+	const keep = <T extends { wolf: string }>(r: Record<string, T>): Record<string, T> => Object.fromEntries(Object.entries(r).filter(([, v]) => allowed.has(v.wolf)));
+	return {
+		...s,
+		wolves: Object.fromEntries(Object.entries(s.wolves).filter(([k]) => allowed.has(k))),
+		threads: keep(s.threads),
+		subagents: keep(s.subagents),
+		trails: s.trails.filter((t) => allowed.has(t.wolf)),
+		pulses: s.pulses.filter((p) => allowed.has(p.wolf)),
+	};
+}
+
 export const emptyLiveState = (now = 0): LiveState => ({ wolves: {}, threads: {}, subagents: {}, trails: [], pulses: [], owner: null, now });
 
 /** Verbs that land on a work item only (never fall back to its domain node). */

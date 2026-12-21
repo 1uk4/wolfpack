@@ -33,7 +33,7 @@ export function DropdownMenuItem({ className, ...props }: ComponentProps<typeof 
 export function DropdownMenuCheckboxItem({ className, children, ...props }: ComponentProps<typeof MenuPrimitive.CheckboxItem>): ReactNode {
 	return (
 		<MenuPrimitive.CheckboxItem data-slot="dropdown-menu-checkbox-item" className={cn(ITEM, className)} {...props}>
-			<MenuPrimitive.ItemIndicator asChild><Check aria-hidden="true" className="size-4" /></MenuPrimitive.ItemIndicator>{children}
+			<span className="flex size-4 shrink-0 items-center justify-center"><MenuPrimitive.ItemIndicator><Check aria-hidden="true" className="size-4" /></MenuPrimitive.ItemIndicator></span>{children}
 		</MenuPrimitive.CheckboxItem>
 	);
 }

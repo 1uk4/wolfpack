@@ -21,6 +21,7 @@ export function GraphSettingsPanel({
 	settings,
 	changeSettings,
 	domains = [],
+	wolves,
 	groups,
 	changeGroups,
 }: {
@@ -28,6 +29,8 @@ export function GraphSettingsPanel({
 	changeSettings: (update: (cur: RenderSettings) => RenderSettings) => void;
 	/** The domains the librarian reports (the filter's options). */
 	domains?: readonly SettingsDomain[];
+	/** The pack's wolf names (the Wolves checklist). */
+	wolves?: readonly string[];
 	/** Visual domain groups and how to change them; absent = no Groups section. */
 	groups?: GraphGroups;
 	changeGroups?: (update: (cur: GraphGroups) => GraphGroups) => void;
@@ -36,7 +39,7 @@ export function GraphSettingsPanel({
 	const p = settings.physics;
 	return (
 		<div className="flex min-h-0 flex-col gap-2 overflow-y-auto overscroll-contain pr-1">
-			<SimpleControls settings={settings} changeSettings={changeSettings} domains={domains}>
+			<SimpleControls settings={settings} changeSettings={changeSettings} domains={domains} wolves={wolves}>
 				<FactoryTuningControls />
 				{groups && changeGroups && (
 					<div data-section="Groups">

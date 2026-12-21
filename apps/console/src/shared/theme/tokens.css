@@ -179,6 +179,10 @@ html body {
 	from { transform: translateY(100%); }
 	to { transform: translateY(0); }
 }
+@keyframes kbfire {
+	from { opacity: 0; transform: translateY(-6px); }
+	to { opacity: 1; transform: none; }
+}
 @keyframes wp-sheet-fade {
 	from { opacity: 0; }
 	to { opacity: 1; }

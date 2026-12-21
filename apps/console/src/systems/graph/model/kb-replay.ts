@@ -1,4 +1,4 @@
-// KB replayer (pure): the last 24h of KB changes grouped into batches, and a batch's paths as graph node ids (for the hover / select highlight).
+// KB replayer (pure): the last 24h of KB changes grouped into batches, opacity by age, and a batch's paths as graph node ids.
 import type { KbActivityChange } from "@wolfpack/protocol";
 
 /** The domain read first: its answer says whether the hub is non-blocking (`source.activityAsync`) and lists every domain. */
@@ -24,10 +24,11 @@ export function sequentialEnabled(states: ReadonlyArray<ReadState | undefined>):
 }
 
 export const WINDOW_MS = 24 * 3_600_000;
+
 export type Change = Pick<KbActivityChange, "at" | "entryId" | "action" | "title" | "domain" | "path" | "runId" | "from" | "denTopicId">;
 
 export interface Batch {
-	/** runId, or `solo:<entryId>@<at>` for a change with no runId. */
+	/** runId, or `solo:<domain>:<entryId>@<at>` of the oldest change. */
 	id: string;
 	/** Newest change time (ms). */
 	at: number;
@@ -50,54 +51,50 @@ export function batchKind(changes: readonly Change[]): string {
 	return "sweep";
 }
 
-/** Gap under which changes without a runId in one domain count as one batch. */
-export const SOLO_GAP_MS = 3 * 60_000;
-/** Longest span of a runId-less batch (first to last change): a steady stream does not merge into one batch. */
-export const SOLO_SPAN_MS = 15 * 60_000;
+/** Entries less than this apart (any domain) chain into one batch. */
+export const BATCH_GAP_MS = 10 * 60_000;
+/** Play: one entry fires this long after the previous one in a batch. */
+export const FIRE_GAP_MS = 1000;
+/** Replay's own (shorter) timings for live's KB write animation, in ms: dot trip, nerve run, lit path (it lasts about 3 entries at FIRE_GAP_MS: nerve + glow = 3000); the lit path eases out over `fade`. `pulse` is the ring at the entry: it plays when the nerve head arrives (start of the lit path) and ends before the path fades, so it adds nothing to a fire's length. */
+export const REPLAY_TIMING = { travel: 1000, nerve: 800, glow: 2200, pulse: 600, fade: 600 } as const;
+/** How faint the wolves are drawn during a replay with Live off. */
+export const REPLAY_WOLF_ALPHA = 0.4;
+/** A replay fire is live's KB write animation: the dot's trip to the domain node, the nerve run, the lit path (the arrival ring plays inside it). Its length is the sum, and the last fire of a play is awaited this long. */
+export const FIRE_MS = REPLAY_TIMING.travel + REPLAY_TIMING.nerve + REPLAY_TIMING.glow;
 
 /** Domain of an entry id `kb-<domain>-<id>` (the first segment; a hyphenated domain needs the graph, see enrichChanges). */
 export function domainOfEntryId(entryId: string): string | undefined {
 	return /^kb-([^-]+)-/.exec(entryId)?.[1];
 }
 
-/** Groups changes within [now-24h, now]: by runId (always wins); the rest chain per domain while consecutive changes are under 3 minutes apart and the batch spans under 15 minutes (else a new batch starts). Newest batch first, changes inside newest first. */
+/** Groups changes within [now-24h, now]: sorted by time, consecutive changes under 10 minutes apart (any domain) chain into one batch, no span cap; a runId's changes never split (batches sharing a runId merge). Batch id: the runId when exactly one, else derived from the oldest change. Newest batch first, changes inside newest first. */
 export function groupBatches(changes: readonly Change[], now: number): Batch[] {
-	const map = new Map<string, Change[]>();
-	const loose: Change[] = [];
-	for (const c of changes) {
-		const t = Date.parse(c.at);
-		if (!Number.isFinite(t) || t > now || now - t > WINDOW_MS) continue;
-		if (!c.runId) { loose.push(c); continue; }
-		let list = map.get(c.runId);
-		if (!list) map.set(c.runId, (list = []));
-		list.push(c);
-	}
-	const byDom = new Map<string, Change[]>();
-	for (const c of loose) {
-		const d = c.domain ?? domainOfEntryId(c.entryId) ?? "";
-		let l = byDom.get(d);
-		if (!l) byDom.set(d, (l = []));
-		l.push(c);
-	}
-	for (const [d, list] of byDom) {
-		list.sort((x, y) => Date.parse(x.at) - Date.parse(y.at));
-		let cur: Change[] = [];
-		const flush = (): void => { if (cur.length) map.set(`solo:${d}:${cur[0]!.entryId}@${cur[0]!.at}`, cur); cur = []; };
-		for (const c of list) {
-			if (cur.length && (Date.parse(c.at) - Date.parse(cur[cur.length - 1]!.at) >= SOLO_GAP_MS || Date.parse(c.at) - Date.parse(cur[0]!.at) >= SOLO_SPAN_MS)) flush();
-			cur.push(c);
-		}
-		flush();
-	}
+	const items = changes
+		.map((c) => ({ c, t: Date.parse(c.at) }))
+		.filter((x) => Number.isFinite(x.t) && x.t <= now && now - x.t <= WINDOW_MS)
+		.sort((x, y) => x.t - y.t);
+	const parent = items.map((_, i) => i);
+	const find = (i: number): number => { while (parent[i] !== i) { parent[i] = parent[parent[i]!]!; i = parent[i]!; } return i; };
+	const union = (x: number, y: number): void => { parent[find(x)] = find(y); };
+	const byRun = new Map<string, number>();
+	items.forEach((x, i) => {
+		if (i > 0 && x.t - items[i - 1]!.t < BATCH_GAP_MS) union(i - 1, i);
+		if (x.c.runId) { const j = byRun.get(x.c.runId); if (j === undefined) byRun.set(x.c.runId, i); else union(j, i); }
+	});
+	const groups = new Map<number, Change[]>();
+	items.forEach((x, i) => { const r = find(i); let l = groups.get(r); if (!l) groups.set(r, (l = [])); l.push(x.c); });
 	const out: Batch[] = [];
-	for (const [id, list] of map) {
-		list.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+	for (const asc of groups.values()) {
+		const list = [...asc].reverse();
 		const counts: Record<string, number> = {};
 		for (const c of list) counts[c.action] = (counts[c.action] ?? 0) + 1;
 		const domains = [...new Set(list.flatMap((c) => { const d = c.domain ?? domainOfEntryId(c.entryId); return d ? [d] : []; }))].sort();
+		const runs = new Set(list.flatMap((c) => (c.runId ? [c.runId] : [])));
+		const first = asc[0]!;
+		const id = runs.size === 1 ? [...runs][0]! : `solo:${first.domain ?? domainOfEntryId(first.entryId) ?? ""}:${first.entryId}@${first.at}`;
 		out.push({ id, at: Date.parse(list[0]!.at), kind: batchKind(list), counts, domains, changes: list });
 	}
-	return out.sort((a, b) => b.at - a.at);
+	return out.sort((x, y) => y.at - x.at);
 }
 
 interface MapNode { id: string; kind: string; label: string; depth: number; domain?: string }
@@ -142,9 +139,14 @@ export function nodeIdsOf(c: Pick<Change, "entryId" | "domain" | "path">): strin
 	return ids;
 }
 
-export interface HighlightSetOut { ids: Set<string>; opacity: number }
+/** A batch's play order: every entry, oldest first (a batch's changes are stored newest first). */
+export function fireOrder(b: Pick<Batch, "changes">): Change[] {
+	return [...b.changes].reverse();
+}
 
-/** A single batch at full opacity (hover / selection). */
-export function setOfBatch(b: Batch): HighlightSetOut[] {
-	return [{ ids: new Set(b.changes.flatMap(nodeIdsOf)), opacity: 1 }];
+/** The wolves a batch's changes name (`from`), in first-seen order, kept to the pack's known wolves: the ones replay draws dimly when Live is off. */
+export function replayWolfNames(changes: ReadonlyArray<Pick<Change, "from">>, known: ReadonlySet<string>): string[] {
+	const out: string[] = [];
+	for (const c of changes) if (c.from && known.has(c.from) && !out.includes(c.from)) out.push(c.from);
+	return out;
 }

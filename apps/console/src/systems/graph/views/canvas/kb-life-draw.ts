@@ -5,7 +5,7 @@
  * The curator is a small mark near the KB domains (the hub has no node on the map): the middle of the domain nodes seen, eased toward
  * the graph centre, so it never sits on a domain.
  */
-import { curatorBusy, displayFill, KB_FILL_EASE_MS, KB_NERVE_GLOW_MS, kbHoverText, kbNerveState, kbVisualOf, topicsOf, type KbPulse, type KbFlight, type KbLife, type KbResult } from "../../model/live/kb-life";
+import { curatorBusy, displayFill, KB_FILL_EASE_MS, KB_NERVE_GLOW_MS, KB_NERVE_MS, kbHoverText, kbNerveState, kbVisualOf, topicsOf, type KbPulse, type KbFlight, type KbLife, type KbResult } from "../../model/live/kb-life";
 import { memoryDotRadius } from "../../model/live/kb-dot-size";
 import { nerveHead, nervePath, nerveTrail } from "../../model/live/kb-nerve";
 import { rgba } from "../../model/live/live-effects";
@@ -175,47 +175,58 @@ export function drawKbLife(ctx: CanvasRenderingContext2D, kb: KbLife, host: KbDr
 		if ((f.stage !== "queued" || f.born !== undefined) && f.stage !== "fade" && shown++ >= LIVE_TUNING.kbMaxItems) continue;
 		const alpha = f.stage === "fade" ? 1 - smooth((wall - f.at) / Math.max(1, f.endAt - f.at)) : 1;
 		const r = memoryDotRadius(body?.r ?? (LIVE_TUNING.homePx / 2) * m, k); // a share of the wolf icon's size, like the topic dots
-		if (!reduced) {
-			const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r * 3);
-			g.addColorStop(0, rgba(color, 0.5 * alpha));
-			g.addColorStop(1, rgba(color, 0));
-			ctx.fillStyle = g;
-			ctx.beginPath();
-			ctx.arc(p.x, p.y, r * 3, 0, Math.PI * 2);
-			ctx.fill();
-		}
-		ctx.fillStyle = rgba(color, alpha);
-		ctx.beginPath();
-		ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-		ctx.fill();
+		drawFlightDot(ctx, p, r, color, alpha, reduced);
 		if (f.graduated) drawGraduatedMark(ctx, p, k, color);
 		if (focus?.topicId === f.id) ring(ctx, p, 9 / k, host.colors.hoverText, k);
 		if (targets && f.stage !== "queued") targets.push({ key: "kbf:" + f.id, x: p.x, y: p.y, r: 8 / k, text: kbHoverText({ title: f.result?.title ?? "Memory item", outcome: f.result?.outcome ?? "in flight", ...(f.result?.domain ?? f.domain ? { domain: (f.result?.domain ?? f.domain)! } : {}), ...(f.result?.sectionTitle ? { sectionTitle: f.result.sectionTitle } : {}) }) });
 	}
 	drawOrbitOverflow(ctx, cur, orbitOverflow(kb.flights.filter((f) => f.kind !== "work" && !f.result).length, LIVE_TUNING.kbMaxItems), k, hr, host.colors.label, host.fontFamily);
 
-	// Results: the filed entry's nerve (the same draw the replayer feeds).
-	drawKbNerves(ctx, kb.pulses, host, k, wall, reduced, targets);
-	ctx.restore();
-}
-
-/**
- * Draws each pulse's nerve at `now`: the run down the tree, the lit path, the ring. `now` is whatever clock the caller keeps (the wall clock live,
- * the replay clock in the replayer), so live and replay share this one path. A pulse not yet fired (`at` after `now`) draws nothing.
- * `targets` collects what the pointer can hover (live only); the replayer passes none.
- */
-export function drawKbNerves(ctx: CanvasRenderingContext2D, pulses: readonly KbPulse[], host: KbDrawHost, k: number, now: number, reduced: boolean, targets?: KbHoverTarget[]): void {
-	for (const pl of pulses) {
-		if (pl.at > now) continue;
+	// Results: the filed entry's nerve. A pulse runs down the tree edges (domain, section(s), entry), the path stays lit, then a ring at the entry.
+	for (const pl of kb.pulses) {
 		const color = host.nodeColor(`dom:${pl.domain ?? ""}`) ?? host.colors.node;
 		const pts = nerveIds(host, pl).map((id) => host.nodePos(id)).filter((q): q is Pt => !!q);
 		const end = pts[pts.length - 1] ?? resultPos(host, { outcome: pl.kind, ...(pl.section ? { section: pl.section } : {}), ...(pl.domain ? { domain: pl.domain } : {}) }, pl.domain);
 		if (!end) continue;
-		const st = kbNerveState(pl, now, reduced);
+		const st = kbNerveState(pl, wall, reduced);
 		if (st.phase === "done") continue;
-		if (pts.length > 1 && st.phase !== "ring") {
+		drawPulseFx(ctx, pl, pts, end, color, st, k, reduced, !pl.entryId || !host.hasNode(`ent:${pl.entryId}`));
+		if (targets && st.phase !== "run") targets.push({ key: "kbp:" + pl.id, x: end.x, y: end.y, r: 11 / k, text: kbHoverText({ ...(pl.title ? { title: pl.title } : {}), outcome: pl.outcome ?? pl.kind, ...(pl.domain ? { domain: pl.domain } : {}), ...(pl.sectionTitle ? { sectionTitle: pl.sectionTitle } : {}) }) });
+	}
+	ctx.restore();
+}
+
+/** A flight dot: soft glow (not under reduced motion) and the filled dot, in `color` at `alpha`. Shared by live flights and replay dots. */
+export function drawFlightDot(ctx: CanvasRenderingContext2D, p: Pt, r: number, color: string, alpha: number, reduced: boolean): void {
+	if (!reduced) {
+		const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r * 3);
+		g.addColorStop(0, rgba(color, 0.5 * alpha));
+		g.addColorStop(1, rgba(color, 0));
+		ctx.fillStyle = g;
+		ctx.beginPath();
+		ctx.arc(p.x, p.y, r * 3, 0, Math.PI * 2);
+		ctx.fill();
+	}
+	ctx.fillStyle = rgba(color, alpha);
+	ctx.beginPath();
+	ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+	ctx.fill();
+}
+
+/** Phase lengths (ms) of a replay fire; live's own are the KB_* constants. */
+export interface ReplayTiming { travel: number; nerve: number; glow: number; pulse: number; /** the lit path eases out over this last part of `glow` (live: 1000) */ fade: number }
+
+/** Where a replay fire is `elapsed` ms in: the dot's eased progress to the domain node (null with no dot, once it arrived, or under reduced motion) and the nerve state live uses (run, lit, done: replay has no closing ring phase, its ring is drawn inside the lit phase, see drawPulseFx `arrivalRingMs`). */
+export function replayFireAt(elapsed: number, reduced: boolean, hasDot: boolean, tm: ReplayTiming): { travel: number | null; st: { phase: "run" | "lit" | "ring" | "done"; t: number } } {
+	const lead = hasDot && !reduced ? tm.travel : 0;
+	return { travel: lead > 0 && elapsed < lead ? smooth(Math.max(0, elapsed) / lead) : null, st: kbNerveState({ at: lead }, elapsed, reduced, { ...tm, pulse: 0 }) };
+}
+
+/** A filed entry's nerve (path run, lit path, temp dot, rings, retire ghost) at nerve state `st`. Shared by live pulses and replay fires; `end` is the entry's place. */
+export function drawPulseFx(ctx: CanvasRenderingContext2D, pl: Pick<KbPulse, "kind" | "outcome">, pts: readonly Pt[], end: Pt, color: string, st: { phase: "run" | "lit" | "ring" | "done"; t: number }, k: number, reduced: boolean, entryMissing: boolean, fadeMs = 1000, glowMs = KB_NERVE_GLOW_MS, arrivalRingMs = 0): void {
+	if (pts.length > 1 && st.phase !== "ring") {
 			// reduced motion: the whole path fades in and out; otherwise the head runs, then the path stays lit (easing out over the last second)
-			const glow = reduced ? Math.sin(Math.PI * st.t) : st.phase === "run" ? 1 : Math.min(1, (1 - st.t) * 10);
+			const glow = reduced ? Math.sin(Math.PI * st.t) : st.phase === "run" ? 1 : Math.min(1, ((1 - st.t) * glowMs) / fadeMs);
 			const lit = st.phase === "run" ? nerveTrail(pts, st.t, 1) : pts;
 			ctx.lineJoin = "round";
 			ctx.lineWidth = 2.6 / k;
@@ -231,17 +242,16 @@ export function drawKbNerves(ctx: CanvasRenderingContext2D, pulses: readonly KbP
 				ctx.fill();
 			}
 		}
-		if ((!pl.entryId || !host.hasNode(`ent:${pl.entryId}`)) && pl.kind === "create" && st.phase !== "run") {
+		if (entryMissing && pl.kind === "create" && st.phase !== "run") {
 			// the map has no node for it yet (the graph refreshes later): a temporary dot stands for it at the end of the path
 			ctx.fillStyle = rgba(color, 0.9);
 			ctx.beginPath();
 			ctx.arc(end.x + 10 / k, end.y - 8 / k, 3.6 / k, 0, Math.PI * 2);
 			ctx.fill();
 		}
-		if (targets && st.phase !== "run") targets.push({ key: "kbp:" + pl.id, x: end.x, y: end.y, r: 11 / k, text: kbHoverText({ ...(pl.title ? { title: pl.title } : {}), outcome: pl.outcome ?? pl.kind, ...(pl.domain ? { domain: pl.domain } : {}), ...(pl.sectionTitle ? { sectionTitle: pl.sectionTitle } : {}) }) });
 		if (st.phase === "lit" && kbVisualOf(pl.outcome ?? pl.kind) === "ring") {
 			// an updated / merged entry: a ring pulses out from it again and again while its path is lit (reduced motion: one static ring)
-			const u = reduced ? 0.3 : (st.t * KB_LIT_S / 1.6) % 1;
+			const u = reduced ? 0.3 : (st.t * glowMs / 1000 / 1.6) % 1;
 			ctx.lineWidth = 1.6 / k;
 			ctx.strokeStyle = rgba(color, 0.85 * (1 - u));
 			ctx.beginPath();
@@ -262,6 +272,15 @@ export function drawKbNerves(ctx: CanvasRenderingContext2D, pulses: readonly KbP
 			ctx.stroke();
 			ctx.restore();
 		}
+		if (arrivalRingMs > 0 && st.phase === "lit" && pl.kind !== "retire" && st.t * glowMs < arrivalRingMs) {
+			// replay: the ring at the entry plays as the nerve head arrives, over the lit path, and is gone before the path fades
+			const u = reduced ? 0.4 : (st.t * glowMs) / arrivalRingMs;
+			ctx.lineWidth = 1.6 / k;
+			ctx.strokeStyle = rgba(color, 0.8 * (1 - u));
+			ctx.beginPath();
+			ctx.arc(end.x, end.y, (6 + u * 18) / k, 0, Math.PI * 2);
+			ctx.stroke();
+		}
 		if (st.phase === "ring" && pl.kind !== "retire") {
 			const u = reduced ? 0.4 : st.t;
 			ctx.lineWidth = 1.6 / k;
@@ -270,7 +289,6 @@ export function drawKbNerves(ctx: CanvasRenderingContext2D, pulses: readonly KbP
 			ctx.arc(end.x, end.y, (6 + u * 18) / k, 0, Math.PI * 2);
 			ctx.stroke();
 		}
-	}
 }
 
 function beside(b: KbWolfBody, i: number, k: number): Pt {
@@ -302,6 +320,15 @@ function viewOf(ctx: CanvasRenderingContext2D): WorldRect | null {
 	}
 }
 
+/** A travelling dot's place at eased progress `t` (0..1) from `start` to `to`: a straight lerp bowed sideways (no bow under reduced motion). Live's flights and replay's dots both use it. */
+export function travelPos(start: Pt, to: Pt, t: number, k: number, reduced: boolean): Pt {
+	const dx = to.x - start.x;
+	const dy = to.y - start.y;
+	const len = Math.hypot(dx, dy) || 1;
+	const bow = reduced ? 0 : Math.sin(Math.PI * t) * 28 / k;
+	return { x: lerp(start.x, to.x, t) - (dy / len) * bow, y: lerp(start.y, to.y, t) + (dx / len) * bow };
+}
+
 /** Where a flight is at `wall` (exported for the draw tests). */
 export function flightPos(f: KbFlight, start: Pt, cur: Pt, target: Pt | null, wall: number, k: number, reduced: boolean, m = KB_UNIT, view?: WorldRect): Pt {
 	const slot = slotPos(cur, f.slot, wall, reduced, m);
@@ -311,12 +338,7 @@ export function flightPos(f: KbFlight, start: Pt, cur: Pt, target: Pt | null, wa
 		case "queued":
 			return start;
 		case "travel": {
-			const t = smooth((wall - f.at) / Math.max(1, f.endAt - f.at));
-			const dx = slot.x - start.x;
-			const dy = slot.y - start.y;
-			const len = Math.hypot(dx, dy) || 1;
-			const bow = reduced ? 0 : Math.sin(Math.PI * t) * 28 / k;
-			return { x: lerp(start.x, slot.x, t) - (dy / len) * bow, y: lerp(start.y, slot.y, t) + (dx / len) * bow };
+			return travelPos(start, slot, smooth((wall - f.at) / Math.max(1, f.endAt - f.at)), k, reduced);
 		}
 		case "place": {
 			const to = target ?? { x: cur.x + 40 / k, y: cur.y - 30 / k };

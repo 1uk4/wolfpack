@@ -18,7 +18,10 @@ import {
 	factoryShade,
 	kbShade,
 	hexToHsl,
+	filterDomain,
+	filterEmptyFactory,
 	filterWorkLayer,
+	filterWorkspaces,
 	focusRemedy,
 	focusStep,
 	groupClusters,
@@ -401,52 +404,41 @@ describe("parseFocusParam", () => {
 });
 
 describe("focusRemedy", () => {
-	const view = (o: Partial<{ archivedWork: boolean; denTopics: boolean; domain: string | null }> = {}) => ({
-		layers: { work: true, archivedWork: o.archivedWork ?? false, denTopics: o.denTopics ?? false },
-		domain: o.domain ?? null,
+	it("a target outside the ticked domains asks to show all domains", () => {
+		assert.deepEqual(focusRemedy("ent:x", { domains: ["wolfpack"] }, "acme"), { allDomains: true });
+		assert.deepEqual(focusRemedy("ent:x", { domains: ["wolfpack"] }), { allDomains: true });
 	});
-	it("work ids ask for archived work, den ids for den topics, a filter for all domains", () => {
-		assert.deepEqual(focusRemedy("work:x", view()), { archivedWork: true });
-		assert.deepEqual(focusRemedy("den:alpha:t", view()), { denTopics: true });
-		assert.deepEqual(focusRemedy("ent:x", view({ domain: "wolfpack" })), { allDomains: true });
-		assert.deepEqual(focusRemedy("work:x", view({ domain: "wolfpack" })), { archivedWork: true, allDomains: true });
-	});
-	it("nothing left to widen → null", () => {
-		assert.equal(focusRemedy("ent:x", view()), null);
-		assert.equal(focusRemedy("work:x", view({ archivedWork: true })), null);
-		assert.equal(focusRemedy("den:alpha:t", view({ denTopics: true })), null);
+	it("nothing to widen → null; archived work and den topics have no remedy (always hidden)", () => {
+		assert.equal(focusRemedy("ent:x", { domains: null }), null);
+		assert.equal(focusRemedy("ent:x", { domains: ["wolfpack"] }, "wolfpack"), null);
+		assert.equal(focusRemedy("work:x", { domains: null }), null);
+		assert.equal(focusRemedy("den:alpha:t", { domains: null }), null);
 	});
 });
 
 describe("focusStep (the /?focus= flow)", () => {
 	const g = fixture();
-	const view = { layers: { work: true, archivedWork: false, denTopics: false }, domain: null as string | null };
-	const base = { focusId: "work:w9", graph: g, settled: true, view };
+	const view = { domains: ["acme"] as string[] | null };
+	const base = { focusId: "ent:zz", graph: g, settled: true, view, targetDomain: "wolfpack" };
 
 	it("no param → idle", () => assert.deepEqual(focusStep({ ...base, focusId: null }), { kind: "idle" }));
 
-	it("waits while the graph on screen belongs to an older query (the widened one is in flight)", () => {
+	it("waits while the graph on screen belongs to an older query", () => {
 		assert.deepEqual(focusStep({ ...base, settled: false }), { kind: "wait" });
 		assert.deepEqual(focusStep({ ...base, graph: null }), { kind: "wait" });
 	});
 
-	it("present → focus, even from a stale graph's replacement", () => {
+	it("present → focus", () => {
 		assert.deepEqual(focusStep({ ...base, focusId: "ent:e1" }), { kind: "focus" });
 	});
 
-	it("absent from a settled graph → widen once, then (widened and settled) → missing", () => {
-		assert.deepEqual(focusStep(base), { kind: "widen", remedy: { archivedWork: true } });
-		const widened = { ...view, layers: { ...view.layers, archivedWork: true } };
-		assert.deepEqual(focusStep({ ...base, view: widened }), { kind: "missing" });
+	it("absent with its domain unticked → widen once, then (all domains) → missing", () => {
+		assert.deepEqual(focusStep(base), { kind: "widen", remedy: { allDomains: true } });
+		assert.deepEqual(focusStep({ ...base, view: { domains: null } }), { kind: "missing" });
 	});
 
-	it("full flow: widen → wait (refetching) → focus when the widened graph lands", () => {
-		const s1 = focusStep(base);
-		assert.equal(s1.kind, "widen");
-		const widened = { ...view, layers: { ...view.layers, archivedWork: true } };
-		assert.equal(focusStep({ ...base, view: widened, settled: false }).kind, "wait");
-		const landed = { ...g, nodes: [...g.nodes, node({ id: "work:w9", kind: "work", domain: "wolfpack" })] };
-		assert.equal(focusStep({ ...base, graph: landed, view: widened }).kind, "focus");
+	it("an archived work item is missing, not widened", () => {
+		assert.deepEqual(focusStep({ ...base, focusId: "work:w9", view: { domains: null } }), { kind: "missing" });
 	});
 });
 
@@ -497,5 +489,51 @@ describe("filterWorkLayer (the Board switch)", () => {
 	it("with work on returns the graph untouched", () => {
 		const g = fixture();
 		assert.equal(filterWorkLayer(g, { work: true }), g);
+	});
+});
+
+describe("filterDomain (the Domains checklist)", () => {
+	it("keeps everything for null", () => {
+		const g = fixture();
+		assert.equal(filterDomain(g, null), g);
+	});
+	it("keeps one domain's nodes and domainless den topics, and drops edges to dropped nodes", () => {
+		const out = filterDomain(fixture(), ["acme"]);
+		assert.deepEqual(out.nodes.map((n) => n.id).sort(), ["dom:acme", "den:alpha:t1", "den:alpha:t2", "ent:s1"].sort());
+		assert.deepEqual(out.edges, []);
+		const wp = filterDomain(fixture(), ["wolfpack"]);
+		assert.ok(wp.nodes.some((n) => n.id === "fac:wolfpack") && !wp.nodes.some((n) => n.id === "ent:s1"));
+		assert.ok(wp.edges.every((e) => e.source !== "dom:acme" && e.target !== "ent:s1"));
+	});
+	it("keeps several ticked domains together", () => {
+		const out = filterDomain(fixture(), ["acme", "wolfpack"]);
+		assert.ok(out.nodes.some((n) => n.id === "ent:s1") && out.nodes.some((n) => n.id === "fac:wolfpack"));
+	});
+});
+
+describe("filterWorkspaces (the Workspaces switch)", () => {
+	const g = { nodes: [{ id: "ent:a", kind: "entry" }, { id: "ws:acme", kind: "workspace" }, { id: "facs:acme", kind: "factory" }, { id: "br:acme:x", kind: "work" }], edges: [{ source: "ent:a", target: "facs:acme" }, { source: "ent:a", target: "ent:a" }] } as unknown as Parameters<typeof filterWorkspaces>[0];
+	it("off drops workspace, facs:, br: nodes and their edges", () => {
+		const out = filterWorkspaces(g, { workspaces: false });
+		assert.deepEqual(out.nodes.map((n) => n.id), ["ent:a"]);
+		assert.equal(out.edges.length, 1);
+	});
+	it("on returns the graph untouched", () => assert.equal(filterWorkspaces(g, { workspaces: true }), g));
+});
+
+describe("Work items and Workspaces both off (the empty Factory)", () => {
+	const g = { nodes: [{ id: "fac:acme", kind: "factory" }, { id: "work:w1", kind: "work" }, { id: "ent:a", kind: "entry" }], edges: [{ source: "fac:acme", target: "work:w1" }, { source: "ent:a", target: "ent:a" }] } as unknown as Parameters<typeof filterEmptyFactory>[0];
+	it("drops fac: and its edges only when both are off", () => {
+		const out = filterEmptyFactory(g, { work: false, workspaces: false });
+		assert.deepEqual(out.nodes.map((n) => n.id), ["work:w1", "ent:a"]);
+		assert.equal(out.edges.length, 1);
+		assert.equal(filterEmptyFactory(g, { work: true, workspaces: false }), g);
+		assert.equal(filterEmptyFactory(g, { work: false, workspaces: true }), g);
+		assert.equal(filterEmptyFactory(g, { work: true, workspaces: true }), g);
+	});
+	it("work off leaves no facw: Work Items node on the canvas, work on keeps it", () => {
+		const fg = fixture();
+		assert.equal(toCanvasData(fg, { groupBy: "domain", work: false }).nodes.some((n) => n.id === "facw:wolfpack"), false);
+		assert.equal(toCanvasData(fg, { groupBy: "domain" }).nodes.some((n) => n.id === "facw:wolfpack"), true);
 	});
 });

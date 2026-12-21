@@ -220,8 +220,8 @@ describe("sanitizeRenderSettings", () => {
 describe("KB-graph view settings", () => {
 	test("defaults: group by domain, KB plus open work only, no domain filter, depth anchor off", () => {
 		assert.equal(DEFAULT_RENDER_SETTINGS.groupBy, "domain");
-		assert.deepEqual(DEFAULT_RENDER_SETTINGS.layers, { work: true, archivedWork: false, denTopics: false });
-		assert.equal(DEFAULT_RENDER_SETTINGS.domain, null);
+		assert.deepEqual(DEFAULT_RENDER_SETTINGS.layers, { work: true, workspaces: true });
+		assert.deepEqual([DEFAULT_RENDER_SETTINGS.domains, DEFAULT_RENDER_SETTINGS.wolves], [null, null]);
 		assert.equal(DEFAULT_RENDER_SETTINGS.physics.depthMode, "off");
 	});
 
@@ -231,22 +231,27 @@ describe("KB-graph view settings", () => {
 	});
 
 	test("layers take booleans only and a missing key keeps its default", () => {
-		const mixed = sanitizeRenderSettings({ layers: { archivedWork: true, wikilinks: "yes", extra: true } });
-		assert.deepEqual(mixed.layers, { work: true, archivedWork: true, denTopics: false });
+		const mixed = sanitizeRenderSettings({ layers: { archivedWork: true, denTopics: true, workspaces: "yes", extra: true } });
+		assert.deepEqual(mixed.layers, { work: true, workspaces: true });
 		assert.equal(sanitizeRenderSettings({ layers: { work: false } }).layers.work, false);
 		assert.deepEqual(sanitizeRenderSettings({ layers: "all" }).layers, DEFAULT_RENDER_SETTINGS.layers);
 	});
 
-	test("the domain filter is a trimmed, non-empty, bounded string, otherwise null", () => {
-		const domainOf = (v: unknown) => sanitizeRenderSettings({ domain: v }).domain;
-		assert.deepEqual([domainOf("  acme  "), domainOf(""), domainOf(7), domainOf("y".repeat(300))], ["acme", null, null, null]);
+	test("domains and wolves are trimmed, deduplicated name lists, otherwise null; a saved single domain migrates to [domain]", () => {
+		const domainsOf = (v: unknown) => sanitizeRenderSettings(v).domains;
+		assert.deepEqual(domainsOf({ domains: [" acme ", "acme", "", 7, "wp"] }), ["acme", "wp"]);
+		assert.deepEqual([domainsOf({ domains: [] }), domainsOf({ domains: "acme" }), domainsOf({ domains: ["y".repeat(300)] })], [null, null, null]);
+		assert.deepEqual([domainsOf({ domain: "  acme  " }), domainsOf({ domain: "" }), domainsOf({ domain: 7 })], [["acme"], null, null]);
+		assert.deepEqual(domainsOf({ domain: "old", domains: ["new"] }), ["new"]);
+		assert.deepEqual(sanitizeRenderSettings({ wolves: ["alpha", "alpha", "beta"] }).wolves, ["alpha", "beta"]);
 	});
 
 	test("the live and private view fields survive a round trip", () => {
 		const saved = sanitizeRenderSettings({
 			groupBy: "section",
-			layers: { work: false, archivedWork: true, denTopics: true },
-			domain: "wolfpack",
+			layers: { work: false, workspaces: false },
+			domains: ["wolfpack"],
+			wolves: ["alpha"],
 			live: { enabled: false, subagentFadeSec: 30, trailSec: 20, intensity: 3, motion: "off", memory: false, homeSpring: 2, subPull: 0.5 },
 			privateView: true,
 			depArrows: true,

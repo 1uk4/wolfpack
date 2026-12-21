@@ -18,6 +18,8 @@ import { WorkspaceLayer } from "../../model/live/workspace-layer.ts";
 import { matchWorking } from "../../model/live/workspace-pull.ts";
 import type { CanvasNode } from "./map-types.ts";
 import { boundsOf, edgeGeometry, fitTransform, rgbaFromHex, type Bounds, type Point, type Position, type Pt } from "../../model/geometry.ts";
+import { drawFlightDot, drawPulseFx, replayFireAt, travelPos } from "./kb-life-draw.ts";
+import { memoryDotRadius } from "../../model/live/kb-dot-size.ts";
 import { computeGroupShapes, drawGroupShapes, groupAt, type GroupShape } from "../../model/group-regions.ts";
 import { homeClearRadius, settleAroundHome } from "../../model/home-repel.ts";
 import { effectiveZoom, type LabelObstacle } from "../../model/label-lod.ts";
@@ -43,14 +45,14 @@ import {
 	worldToScreen,
 	type CameraState,
 } from "./camera-engine.ts";
+import { FIRE_MS, REPLAY_TIMING, REPLAY_WOLF_ALPHA } from "../../model/kb-replay.ts";
 import { advanceHover, baseCacheKey, canReuseBase, createFrameLoop, createHover, setHover, type FrameLoop, type HoverState } from "./frame-loop.ts";
-import type { LiveOverlay, OverlayHighlight, OverlayHit, OverlayHost } from "./live-overlay.ts";
+import { LiveOverlay, LIVE_DEFAULTS, type OverlayHighlight, type OverlayHit, type OverlayHost } from "./live-overlay.ts";
 import type { CanvasColors, CanvasData, CanvasGroup, RendererCallbacks } from "./map-types.ts";
 import { glyphNodeIds, glyphPlacement } from "./workspace-glyph.ts";
 import { createPointerInput, type PinNode } from "./pointer-input.ts";
 import { blitRegions, buildRegionBitmap, regionAnchors, regionRebuildDue, type RegionAnchor, type RegionCanvas, type WorldRect } from "./region-bitmap.ts";
 import { getFactoryTuning, getFactoryTuningFocus, setFactoryReadoutSource, subscribeFactoryTuning, subscribeFactoryTuningFocus } from "../../model/factory-tuning.ts";
-import { edgeOpacity, nodeOpacities, type HighlightSet } from "./highlight-sets.ts";
 import { factoryDistances } from "../../model/factory-readout.ts";
 import { advanceSim, applyFactoryTuningLive, applyPhysicsTuning, buildSim, commitNow, createSimState, destroySim, moveHome, reheat, type SimState } from "./sim-driver.ts";
 
@@ -134,9 +136,6 @@ class GraphCanvasRenderer {
 	/** Search matches stay bright, everything else draws at SEARCH_DIM; null = no search. */
 	private highlight: ReadonlySet<string> | null = null;
 	private searchHighlight: ReadonlySet<string> | null = null;
-	/** Multi-set highlight (setHighlightSets); while set it overrides the single highlight, which returns when it is cleared. */
-	private highlightSets: ReadonlyArray<HighlightSet> | null = null;
-	private setNodeOpacity: Map<string, number> | null = null;
 	private route: DepRouteSelection | null = null;
 	/** Route selection: while set, the rest of the map is dimmed and the SAME sim runs on a different link set (`simEdges`: route
 	 *  members' hierarchy links dropped, route edges added) plus the weak route line force. `edges` are the hierarchy edges drawn. */
@@ -156,8 +155,6 @@ class GraphCanvasRenderer {
 	private faintShaftsPath: Path2D = new Path2D();
 	/** Edges with an end outside the search matches (empty without a search). */
 	private searchDimShaftsPath: Path2D = new Path2D();
-	/** Edges lit by setHighlightSets, one path per opacity (rebuilt with the geometry; empty without sets). */
-	private setShaftPaths = new Map<number, Path2D>();
 	private geometryReady = false;
 	private geometryVersion = -1;
 
@@ -172,9 +169,16 @@ class GraphCanvasRenderer {
 	 *  time, no rAF loop). Animated ones keep the loop running until they expire. */
 	private pulses = new Map<string, { start: number; ms: number; reduce: boolean }>();
 	private pulseTimers = new Set<ReturnType<typeof setTimeout>>();
+	/** KB replay fires: a path of node ids lit as an overlay on top of the base (nothing underneath changes). */
+	private fires: Array<{ ids: string[]; start: number; reduce: boolean; dot?: { from: Pt; color: string; r: number } }> = [];
 
 	/** The live overlay (wolves, satellites, pulses): drawn above the nodes inside THIS loop; null = nothing changes. */
 	private overlay: LiveOverlay | null = null;
+	/** Replay with Live off: a LiveOverlay that holds just the wolves a playing batch names (drawn dim); null when Live is on or no replay plays. */
+	private replayOverlay: LiveOverlay | null = null;
+	/** The ticked wolves (Wolves checklist); null = all. Unticked wolves draw no replay body and send no replay dot (the path still lights). */
+	private wolfFilter: ReadonlySet<string> | null = null;
+	private replayNames: readonly string[] | null = null;
 	private overlayBroken = false;
 	private overlayHoverKey: string | null = null;
 	private overlayHostCache: OverlayHost | null = null;
@@ -230,14 +234,15 @@ class GraphCanvasRenderer {
 			advanceSim: () => advanceSim(this.simState),
 			overlayStep: (now, dtSec) => {
 				if (this.geometryReady) this.guardOverlay((o) => o.step(now, dtSec, this.overlayHost(), this.camera.transform.k), undefined);
+				if (this.geometryReady && !this.overlay) this.replayOverlay?.step(now, dtSec, this.overlayHost(), this.camera.transform.k);
 			},
-			overlayNeedsFrames: (now) => this.guardOverlay((o) => o.needsFrames(now), false),
+			overlayNeedsFrames: (now) => this.firesAnimate() || this.guardOverlay((o) => o.needsFrames(now), false) || (!this.overlay && !!this.replayOverlay?.needsFrames(now)),
 			pulsesAnimate: () => {
 				for (const p of this.pulses.values()) if (!p.reduce) return true;
 				return false;
 			},
 			labelsNeedFrames: () => this.labels.needsFrames(),
-			overlayMinFrameMs: () => this.guardOverlay((o) => o.minFrameMs, 0),
+			overlayMinFrameMs: () => this.guardOverlay((o) => o.minFrameMs, this.overlay ? 0 : (this.replayOverlay?.minFrameMs ?? 0)),
 			draw: (forceBase) => this.draw(forceBase),
 		});
 		const self = this;
@@ -418,6 +423,73 @@ class GraphCanvasRenderer {
 		return n;
 	}
 
+	/** KB replay with Live off: draw these wolves dimly (live's own wolf bodies and positions, alpha 0.4) so a dot has a start point; null hides them. Live on: nothing to do, the wolves are already drawn. `colors` is the roster's wolf colours. */
+	setWolfFilter(names: readonly string[] | null): void {
+		this.wolfFilter = names === null ? null : new Set(names);
+		this.overlay?.setWolfFilter(names);
+		if (this.replayNames) this.setReplayWolves(this.replayNames, this.replayColors);
+	}
+
+	private replayColors: ReadonlyMap<string, string> | undefined;
+
+	setReplayWolves(allNames: readonly string[] | null, colors?: ReadonlyMap<string, string>): void {
+		this.replayNames = allNames;
+		this.replayColors = colors ?? this.replayColors;
+		colors = this.replayColors;
+		const names = allNames && this.wolfFilter ? allNames.filter((n) => this.wolfFilter!.has(n)) : allNames;
+		if (!names || names.length === 0 || this.overlay) {
+			if (this.replayOverlay) { this.replayOverlay = null; this.requestRedraw(); }
+			return;
+		}
+		const o = this.replayOverlay ?? (this.replayOverlay = new LiveOverlay(() => this.requestRedraw()));
+		o.configure({ ...LIVE_DEFAULTS, memory: false, motion: motionOff(this.settings.live?.motion) ? "off" : "on" });
+		if (colors) o.setWolfColors(colors);
+		if (this.savedWolves) o.setSavedPositions(this.savedWolves);
+		o.dispatch({ type: "roster", wolves: names, now: Date.now() });
+		if (this.geometryReady) { o.step(globalThis.performance.now(), 0.016, this.overlayHost(), this.camera.transform.k); o.items(this.overlayHost(), this.camera.transform.k, Date.now()); }
+		this.requestRedraw();
+	}
+
+	/** KB replay: the same animation as live mode's KB write (the shared kb-life-draw helpers): a wolf-coloured dot flies to the domain node (none with live mode off), then the nerve runs from the domain out to the entry, stays lit, with a ring at the entry as the head arrives (FIRE_MS in all). Drawn on top; no dim, no geometry rebuild. Ids not in the graph are skipped. Reduced motion: as live (the lit path, no travel). */
+	fire(ids: readonly string[], wolf?: string): void {
+		const live = ids.filter((id) => this.nodeById.has(id));
+		if (live.length === 0) return;
+		const reduce = motionOff(this.settings.live?.motion);
+		const now = globalThis.performance.now();
+		// A known wolf (its drawn position from the live overlay; none with live mode off) sends a dot to the entry first; the path lights on arrival.
+		const wp = wolf && !reduce && (!this.wolfFilter || this.wolfFilter.has(wolf)) ? (this.overlay ?? this.replayOverlay)?.wolfPos(wolf) : null;
+		this.fires.push(wp ? { ids: live, start: now, reduce, dot: { from: { x: wp.x, y: wp.y }, color: wp.color, r: wp.r } } : { ids: live, start: now, reduce });
+		this.requestRedraw();
+		if (reduce) {
+			const t = setTimeout(() => { this.pulseTimers.delete(t); this.requestRedraw(); }, FIRE_MS + 16);
+			this.pulseTimers.add(t);
+		}
+	}
+
+	/** KB replay fires, drawn on top of the cached base (camera transform already set): hierarchy edges between consecutive path nodes, then node glows. Expired fires drop. */
+	private drawFires(ctx: CanvasRenderingContext2D, k: number, now: number): void {
+		this.fires = this.fires.filter((f) => replayFireAt(now - f.start, f.reduce, !!f.dot, REPLAY_TIMING).st.phase !== "done");
+		for (const f of this.fires) {
+			const { travel, st } = replayFireAt(now - f.start, f.reduce, !!f.dot, REPLAY_TIMING);
+			const pts = f.ids.flatMap((id) => { const n = this.nodeOf(id); return n && (!this.visible || this.visible.has(id)) ? [n] : []; });
+			if (pts.length === 0) continue;
+			if (f.dot && travel !== null) drawFlightDot(ctx, travelPos(f.dot.from, pts[0]!, travel, k, false), memoryDotRadius(f.dot.r, k), f.dot.color, 1, false);
+			if (travel !== null) continue;
+			const domId = f.ids.find((id) => id.startsWith("dom:"));
+			const color = (domId ? this.nodeById.get(domId)?.color : undefined) ?? (this.data?.colors ?? DEFAULT_COLORS).node;
+			ctx.save();
+			ctx.lineCap = "round";
+			drawPulseFx(ctx, { kind: "merge", outcome: "create" }, pts, pts[pts.length - 1]!, color, st, k, f.reduce, false, REPLAY_TIMING.fade, REPLAY_TIMING.glow, REPLAY_TIMING.pulse);
+			ctx.restore();
+		}
+	}
+
+	/** True while a non-reduced fire is alive: keeps the frame loop running without repainting the base. */
+	private firesAnimate(): boolean {
+		for (const f of this.fires) if (!f.reduce) return true;
+		return false;
+	}
+
 	setSettings(settings: GraphRenderSettings) {
 		const next = settings;
 		this.settings = next;
@@ -504,19 +576,11 @@ class GraphCanvasRenderer {
 		this.applyHighlight();
 	}
 
-	/** Several highlighted groups at once, each at its own opacity (max where they overlap); edges with both ends in one set light
-	 *  too, everything else dims to SEARCH_DIM. Precedence: while sets are given they override setHighlight (search); null restores it. */
-	setHighlightSets(sets: ReadonlyArray<HighlightSet> | null): void {
-		this.highlightSets = sets && sets.length > 0 ? sets : null;
-		this.setNodeOpacity = this.highlightSets ? nodeOpacities(this.highlightSets) : null;
-		this.applyHighlight();
-	}
-
 	private applyHighlight(): void {
 		const search = this.searchHighlight;
 		// TEMP factory tuning: while a tuning slider is hovered or dragged, the Factory, its children and its domain stay lit.
 		if (getFactoryTuningFocus() && this.data) this.highlight = new Set(this.data.nodes.filter((n) => /^(fac|facw|facs|dom):/.test(n.id)).map((n) => n.id));
-		else this.highlight = this.setNodeOpacity ? new Set(this.setNodeOpacity.keys()) : search;
+		else this.highlight = search;
 		this.bumpGeometry(); // node and edge alphas are baked into the cached geometry
 		this.markDirty();
 	}
@@ -524,7 +588,7 @@ class GraphCanvasRenderer {
 	/** Opacity factor of a node outside the search matches. */
 	private searchDim(id: string): number {
 		if (!this.highlight) return 1;
-		return this.setNodeOpacity?.get(id) ?? (this.highlight.has(id) ? 1 : SEARCH_DIM);
+		return this.highlight.has(id) ? 1 : SEARCH_DIM;
 	}
 
 	/** The first data of a renderer: a layout sitting off the origin is translated to it (recentre.ts), the camera shifted by the same
@@ -675,6 +739,7 @@ class GraphCanvasRenderer {
 	/** Attach (or detach with null) the live overlay. The caller owns its lifetime; the renderer only draws and hit-tests it. */
 	setOverlay(o: LiveOverlay | null, cbs?: Pick<RendererCallbacks, "onOverlayHover" | "onOverlaySelect">): void {
 		this.overlay = o;
+		if (o) this.replayOverlay = null; // Live draws the wolves itself
 		this.overlayBroken = false;
 		if (o) o.onDenMove = () => this.syncHome();
 		this.callbacks = { ...this.callbacks, onOverlayHover: cbs?.onOverlayHover, onOverlaySelect: cbs?.onOverlaySelect };
@@ -1007,8 +1072,6 @@ class GraphCanvasRenderer {
 		const faintShafts = new Path2D();
 		const searchDimShafts = new Path2D();
 		const hl = this.highlight;
-		const sets = this.highlightSets;
-		const setPaths = new Map<number, Path2D>();
 		for (const e of this.straighten?.edges ?? data.edges) {
 			if (!(isVisible(e.from) && isVisible(e.to))) continue;
 			const a = this.nodeOf(e.from);
@@ -1017,14 +1080,6 @@ class GraphCanvasRenderer {
 			const g = edgeGeometry(a, b, this.radiusOf(a), this.radiusOf(b));
 			if (!g) continue;
 			// An edge is bright only when both its ends match; the rest share one dimmed path.
-			if (sets) {
-				const op = edgeOpacity(sets, e.from, e.to, SEARCH_DIM);
-				let sp = op > SEARCH_DIM ? setPaths.get(op) : searchDimShafts;
-				if (!sp) setPaths.set(op, (sp = new Path2D()));
-				sp.moveTo(g.from.x, g.from.y);
-				sp.lineTo(g.to.x, g.to.y);
-				continue;
-			}
 			const path = hl && !(hl.has(e.from) && hl.has(e.to)) ? searchDimShafts : "faint" in e && e.faint ? faintShafts : shafts;
 			path.moveTo(g.from.x, g.from.y);
 			path.lineTo(g.to.x, g.to.y);
@@ -1032,7 +1087,6 @@ class GraphCanvasRenderer {
 		this.shaftsPath = shafts as Path2D;
 		this.faintShaftsPath = faintShafts;
 		this.searchDimShaftsPath = searchDimShafts;
-		this.setShaftPaths = setPaths;
 		this.geometryReady = true;
 		this.geometryVersion = this.geoVersion;
 		// Node labels are the label pass's (label-pass.ts), measured lazily there.
@@ -1158,10 +1212,6 @@ class GraphCanvasRenderer {
 		if (this.highlight) {
 			ctx.globalAlpha = SEARCH_DIM * edgeDim;
 			ctx.stroke(this.searchDimShaftsPath);
-			for (const [op, path] of this.setShaftPaths) {
-				ctx.globalAlpha = op * edgeDim;
-				ctx.stroke(path);
-			}
 		}
 		ctx.restore();
 
@@ -1345,9 +1395,11 @@ class GraphCanvasRenderer {
 			ctx.drawImage(layer.canvas, 0, 0);
 		}
 
-		// 7c. Live overlay: wolves, satellites, trails, pulses, rings (same camera; nothing when it has no data).
+		// 7c. KB replay fires, over the cached base (the base is not repainted while only fires animate), then the live overlay: wolves, satellites, trails, pulses, rings (same camera; nothing when it has no data).
 		ctx.setTransform(k * dpr, 0, 0, k * dpr, tx * dpr, ty * dpr);
+		this.drawFires(ctx, k, now);
 		this.guardOverlay((o) => o.draw(ctx, this.overlayHost(), k, performance.now()), undefined);
+		if (!this.overlay) this.replayOverlay?.drawWolvesOnly(ctx, this.overlayHost(), k, performance.now(), REPLAY_WOLF_ALPHA);
 		// 7d. Back to CSS-pixel scale (no camera) for the passes below.
 		{ const unit = dpr; ctx.setTransform(unit, 0, 0, unit, 0, 0); }
 

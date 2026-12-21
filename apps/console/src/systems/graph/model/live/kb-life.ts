@@ -15,7 +15,7 @@ const KB_VERBS: ReadonlySet<string> = new Set(["memory-observe", "memory-consoli
 export const isKbVerb = (verb: string): boolean => KB_VERBS.has(verb);
 
 /** A topic takes this long to travel to the curator, and its result to float to its section (slow on purpose). */
-const KB_TRAVEL_MS = 5000;
+export const KB_TRAVEL_MS = 5000;
 const KB_PLACE_MS = 3000;
 const KB_FADE_MS = 1600;
 /** Flights start at least this far apart, and at most this many are in the air / at the curator at once; the rest queue. */
@@ -183,15 +183,15 @@ export type KbNervePhase = "run" | "lit" | "ring" | "done";
  * Where a landed pulse is in its life at `now`: run (t = 0..1 along the path), lit (t = elapsed share of the glow), ring (t = 0..1), done.
  * Reduced motion has no run: the lit path (faded in and out by the drawing) starts at landing.
  */
-export function kbNerveState(p: Pick<KbPulse, "at">, now: number, reduced: boolean): { phase: KbNervePhase; t: number } {
+export function kbNerveState(p: Pick<KbPulse, "at">, now: number, reduced: boolean, tm: { nerve: number; glow: number; pulse: number } = { nerve: KB_NERVE_MS, glow: KB_NERVE_GLOW_MS, pulse: KB_PULSE_MS }): { phase: KbNervePhase; t: number } {
 	let e = now - p.at;
 	if (!reduced) {
-		if (e < KB_NERVE_MS) return { phase: "run", t: Math.max(0, e) / KB_NERVE_MS };
-		e -= KB_NERVE_MS;
+		if (e < tm.nerve) return { phase: "run", t: Math.max(0, e) / tm.nerve };
+		e -= tm.nerve;
 	}
-	if (e < KB_NERVE_GLOW_MS) return { phase: "lit", t: Math.max(0, e) / KB_NERVE_GLOW_MS };
-	e -= KB_NERVE_GLOW_MS;
-	return e < KB_PULSE_MS ? { phase: "ring", t: e / KB_PULSE_MS } : { phase: "done", t: 1 };
+	if (e < tm.glow) return { phase: "lit", t: Math.max(0, e) / tm.glow };
+	e -= tm.glow;
+	return e < tm.pulse ? { phase: "ring", t: e / tm.pulse } : { phase: "done", t: 1 };
 }
 
 const dur = (s: KbLife, ms: number) => (s.reduced ? 0 : ms);
@@ -217,7 +217,7 @@ export function stepKbLife(s: KbLife, now: number): KbLife {
 			else if (!n.pending && now - n.at > KB_WAIT_MAX_MS) n = { ...n, stage: "fade", at: now, endAt: now + dur(s, KB_FADE_MS) };
 		}
 		if ((n.stage === "place" || n.stage === "fade") && now >= n.endAt) {
-			if (n.stage === "place" && n.result) pulses.push({ id: n.id, kind: kbPulseKind(n.result.outcome), outcome: n.result.outcome, ...(n.result.title ? { title: n.result.title } : {}), ...(n.result.sectionTitle ? { sectionTitle: n.result.sectionTitle } : {}), ...(n.result.entryId ? { entryId: n.result.entryId } : {}), ...(n.result.domain ?? n.domain ? { domain: (n.result.domain ?? n.domain)! } : {}), ...(n.result.section ? { section: n.result.section } : {}), ...(n.result.sectionPath?.length ? { sectionPath: n.result.sectionPath } : {}), at: n.endAt });
+			if (n.stage === "place" && n.result) pulses.push({ id: n.id, kind: kbVisualOf(n.result.outcome) === "ghost" ? "retire" : n.result.outcome === "create" ? "create" : "merge", outcome: n.result.outcome, ...(n.result.title ? { title: n.result.title } : {}), ...(n.result.sectionTitle ? { sectionTitle: n.result.sectionTitle } : {}), ...(n.result.entryId ? { entryId: n.result.entryId } : {}), ...(n.result.domain ?? n.domain ? { domain: (n.result.domain ?? n.domain)! } : {}), ...(n.result.section ? { section: n.result.section } : {}), ...(n.result.sectionPath?.length ? { sectionPath: n.result.sectionPath } : {}), at: n.endAt });
 			changed = true;
 			continue; // flight over
 		}
@@ -278,11 +278,6 @@ export function kbVisualOf(outcome: string): KbVisual {
 	if (outcome === "merge" || outcome === "update" || outcome === "supersede") return "ring";
 	if (outcome === "retire" || outcome === "retired") return "ghost";
 	return "none";
-}
-
-/** The nerve kind of a filed outcome (live flights and the replayer share it): a retire is a ghost, a create grows, everything else rings. */
-export function kbPulseKind(outcome: string): KbPulse["kind"] {
-	return kbVisualOf(outcome) === "ghost" ? "retire" : outcome === "create" ? "create" : "merge";
 }
 
 const OUTCOME_WORD: Record<string, string> = { create: "created", merge: "merged", update: "updated", supersede: "superseded", retire: "retired", retired: "retired", reject: "rejected", parked: "parked" };

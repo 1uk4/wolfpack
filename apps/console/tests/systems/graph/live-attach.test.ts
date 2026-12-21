@@ -326,39 +326,4 @@ describe("live overlay attachment", () => {
 			hub.close();
 		}
 	});
-
-	describe("replay only (live off, work-wolfpack-4Q6H3UB)", () => {
-		const pulse = { id: "p1", kind: "create" as const, domain: "d", at: 0 };
-		it("opens no subscriptions and feeds no wolves, however the page's effects push the roster", async () => {
-			const stream = fakeStream();
-			const hub = createEventHub({ open: stream.open });
-			const r = stubRenderer();
-			const att = attachLiveOverlay(input(r.host, hub, { replayOnly: true }));
-			att.roster([{ name: "alpha", machine: null, workspaces: [] }], []);
-			att.setConnected(false);
-			att.setConnected(true);
-			att.setWolfColors({ alpha: "red" });
-			att.rosterThreads([{ wolf: "alpha", id: "t1", title: "t" }]);
-			await wait();
-			assert.equal(stream.opens.length, 0);
-			assert.equal(r.calls.saved, undefined);
-			assert.equal(att.threadNode({ wolf: "alpha", threadId: "t1" }, () => true), null);
-			assert.equal(r.calls.overlay!.hasAnything, false);
-			att.stop();
-			hub.close();
-		});
-		it("a playing replay keeps frames coming with live off, and a paused one idles", () => {
-			const hub = createEventHub({ open: fakeStream().open });
-			const r = stubRenderer();
-			const att = attachLiveOverlay(input(r.host, hub, { replayOnly: true }));
-			const o = r.calls.overlay!;
-			att.setReplay({ pulses: [pulse], now: 100, playing: true });
-			assert.equal(o.hasAnything, true);
-			assert.equal(o.needsFrames(1000), true);
-			att.setReplay({ pulses: [pulse], now: 100, playing: false });
-			assert.equal(o.needsFrames(1000), false);
-			att.stop();
-			hub.close();
-		});
-	});
 });

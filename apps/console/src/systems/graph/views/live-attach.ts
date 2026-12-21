@@ -7,7 +7,7 @@ import type { PositionMap } from "../model/graph-persistence";
 import { LiveOverlay, liveSettingsOf, type OverlayCard, type OverlayHit, type Pt } from "./canvas/live-overlay";
 import type { RosterThread } from "../model/live/live-state";
 import type { Decision } from "../../../shared/query/kb-decisions";
-import type { KbPendingItem, KbPulse } from "../model/live/kb-life";
+import type { KbPendingItem } from "../model/live/kb-life";
 import type { RendererCallbacks } from "./canvas/map-types";
 
 /** What the overlay needs of the renderer (the real GraphCanvasRenderer fits). */
@@ -36,8 +36,6 @@ export interface LiveAttachInput {
 	rosterThreads?: readonly RosterThread[];
 	/** Whether the hub has answered; the roster is sent only then (default true), so with no hub no wolf appears. */
 	connected?: boolean;
-	/** Only the replayer's nerves draw: no presence, pending poll or hub subscriptions (the live overlay is off, replay is the owner's own action). */
-	replayOnly?: boolean;
 	/** Each wolf's own colour key (wolf.yaml `color`, as the sidebar shows it); a wolf without one gets its stable palette colour. */
 	wolfColors?: Readonly<Record<string, string | undefined>>;
 	/** The overlay saves a dropped wolf's place through this. */
@@ -60,6 +58,8 @@ export interface LiveAttachment {
 	configure(settings: unknown, privateView: boolean): void;
 	/** The hub answered (true) or is gone (false): wolves are sent only while connected. */
 	setConnected(connected: boolean): void;
+	/** The Wolves checklist: only these wolves show on the map; null = all. */
+	setWolfFilter(names: readonly string[] | null): void;
 	/** The wolves' own colour keys changed. */
 	setWolfColors(colors: Readonly<Record<string, string | undefined>>): void;
 	/** A fresh roster after the graph is refetched. */
@@ -76,8 +76,6 @@ export interface LiveAttachment {
 	runAction(card: OverlayCard): void;
 	/** The KB log's hover: ring the flying topic / curator it names (null clears). */
 	setKbFocus(f: KbFocusInput | null): void;
-	/** The replayer's pulses and replay clock, drawn by the live nerve draw (null stops it). */
-	setReplay(f: { pulses: readonly KbPulse[]; now: number; playing?: boolean } | null): void;
 	/** Detach, stop its clock and drop the pack.activity subscription, so the hub stops asking for activity frames. */
 	stop(): void;
 }
@@ -96,8 +94,7 @@ export function attachLiveOverlay(input: LiveAttachInput): LiveAttachment {
 	overlay.setPrivate(input.privateView);
 	overlay.onPersist = (p) => input.persist(p);
 	// The shared presence source: a failed read retries with a capped delay and on online/focus (the live frames still arrive meanwhile); a resync reads again.
-	const quiet = input.replayOnly === true;
-	const source = input.presence && !quiet
+	const source = input.presence
 		? createPresenceSource({ load: input.presence, onSnapshot: (snapshot) => overlay.dispatch({ type: "snapshot", snapshot, now: Date.now() }) })
 		: null;
 	let connected = input.connected ?? true;
@@ -141,9 +138,9 @@ export function attachLiveOverlay(input: LiveAttachInput): LiveAttachment {
 			show(hit, true);
 		},
 	});
-	if (!quiet) renderer.setSavedWolves(homeAndFeature(input.stored));
+	renderer.setSavedWolves(homeAndFeature(input.stored));
 	overlay.start();
-	if (!quiet) roster(input.wolves, input.threads);
+	roster(input.wolves, input.threads);
 	source?.start();
 	// The pending queue, as the old graph read it: now, then every 20 s (not while the tab is hidden).
 	let pendingTimer: ReturnType<typeof setInterval> | undefined;
@@ -152,7 +149,7 @@ export function attachLiveOverlay(input: LiveAttachInput): LiveAttachment {
 		if (!input.decisions) return;
 		for (const d of overlay.waitingDomains()) input.decisions(d).then((items) => { if (!stopped) overlay.applyDecisions(items); }, () => {});
 	};
-	if (input.pending && !quiet) {
+	if (input.pending) {
 		const read = () => {
 			if (typeof document !== "undefined" && document.hidden) return;
 			input.pending!().then((items) => { if (!stopped) overlay.syncPending(items); }, () => {}).then(readDecisions);
@@ -160,8 +157,7 @@ export function attachLiveOverlay(input: LiveAttachInput): LiveAttachment {
 		read();
 		pendingTimer = setInterval(read, PENDING_POLL_MS);
 	}
-	const noop = (): void => {};
-	const unsubscribe = quiet ? noop : hub.subscribe(
+	const unsubscribe = hub.subscribe(
 		"pack.activity",
 		(e) => {
 			const r = parseActivityEvent((e as { event?: unknown }).event);
@@ -172,7 +168,7 @@ export function attachLiveOverlay(input: LiveAttachInput): LiveAttachment {
 		{ onResync: () => { overlay.dispatch({ type: "resync", now: Date.now() }); source?.refresh(); } },
 	);
 	// thread.focus-changed overrides every other source of a thread's workspace. Payload read defensively (flat or under `event`/`data`).
-	const unfocus = quiet ? noop : hub.subscribe("thread.focus-changed", (e) => {
+	const unfocus = hub.subscribe("thread.focus-changed", (e) => {
 		const o = ((e as { event?: unknown; data?: unknown }).event ?? (e as { data?: unknown }).data ?? e) as { threadId?: unknown; workspace?: unknown };
 		if (typeof o.threadId === "string" && typeof o.workspace === "string") overlay.setFocusWorkspace(o.threadId, o.workspace);
 	});
@@ -181,11 +177,12 @@ export function attachLiveOverlay(input: LiveAttachInput): LiveAttachment {
 			overlay.configure(liveSettingsOf(settings));
 			overlay.setPrivate(privateView);
 		},
-		roster: (w, t) => { if (!quiet) roster(w, t); },
-		setConnected(c) { if (quiet || c === connected) return; connected = c; roster(last.wolves, last.threads); },
-		setWolfColors(c) { if (quiet) return; colors = c; roster(last.wolves, last.threads); },
-		rosterThreads: (rows) => { if (quiet) return; rosterRows = rows; sendThreads(); },
-		threadCheckouts: (map) => { if (!quiet) overlay.setThreadCheckouts(map); },
+		roster,
+		setWolfFilter(names) { overlay.setWolfFilter(names); },
+		setConnected(c) { if (c === connected) return; connected = c; roster(last.wolves, last.threads); },
+		setWolfColors(c) { colors = c; roster(last.wolves, last.threads); },
+		rosterThreads: (rows) => { rosterRows = rows; sendThreads(); },
+		threadCheckouts: (map) => overlay.setThreadCheckouts(map),
 		closeCard: () => { pinned = false; },
 		runAction(card) {
 			const a = card.action;
@@ -193,9 +190,8 @@ export function attachLiveOverlay(input: LiveAttachInput): LiveAttachment {
 			if (a.kind === "answer") input.onAnswer?.(a.wolf, a.threadId);
 			else input.onOpenThread?.(a.wolf, a.threadId);
 		},
-		setReplay: (f) => overlay.setReplay(f),
 		setKbFocus: (f) => overlay.setKbFocus(f && (f.topicId || f.curator) ? { topicId: f.topicId, curator: f.curator } : null),
-		threadNode: (ref, has) => (quiet ? null : overlay.threadFocusId(ref, has)),
+		threadNode: (ref, has) => overlay.threadFocusId(ref, has),
 		stop() {
 			stopped = true;
 			clearInterval(pendingTimer);

@@ -3,7 +3,7 @@
  * node positions, so KB nodes never move because of wolves), the satellite layout, drawing through the effect registry, and hit-testing.
  * The renderer (graph-canvas.ts) calls `step` and `draw` from its own rAF tick and asks `needsFrames()` whether to keep the loop alive.
  */
-import { DEFAULT_LIVE_OPTIONS, emptyLiveState, workShortId, homeDomainOf, liveActive, liveSignature, handoffEdges, reduceLive, subagentAlpha, threadAlpha, trailAlpha, type LiveAction, type LiveSubagent, type LiveThread, type LiveTrail, type LiveWolf, type LiveOptions, type LiveState, type LiveTarget, featureTethers } from "../../model/live/live-state";
+import { DEFAULT_LIVE_OPTIONS, emptyLiveState, workShortId, homeDomainOf, liveActive, liveSignature, handoffEdges, reduceLive, onlyWolves, subagentAlpha, threadAlpha, trailAlpha, type LiveAction, type LiveSubagent, type LiveThread, type LiveTrail, type LiveWolf, type LiveOptions, type LiveState, type LiveTarget, featureTethers } from "../../model/live/live-state";
 import { activeFocus, isFocusNode, touchFocus, type FocusTouch } from "../../model/live/focus";
 import { hubWorkNodeId, ownerThreadKey, subagentTaskNodeId, targetNodeId, threadSlugOf } from "../../model/live/live-targets";
 import { effectiveWolfColor, wolfColorTokens } from "../../model/wolf-color";
@@ -15,7 +15,7 @@ import { LABEL_LEVELS, type LabelObstacle } from "../../model/label-lod";
 import { progressShare } from "../../model/feature-progress";
 import { redact } from "../../model/privacy";
 import type { Decision } from "../../../../shared/query/kb-decisions";
-import { applyKbDecisions, kbWaitingDomains, emptyKbLife, isKbVerb, kbLifeRate, reduceKbLife, stepKbLife, syncPendingKb, type KbPendingItem, type KbPulse } from "../../model/live/kb-life";
+import { applyKbDecisions, kbWaitingDomains, emptyKbLife, isKbVerb, kbLifeRate, reduceKbLife, stepKbLife, syncPendingKb, type KbPendingItem } from "../../model/live/kb-life";
 import { isMotionReduced, type MotionMode } from "../../model/live/motion-mode";
 import { WOLF_HEAD_BOX, WOLF_HEAD_PATH } from "./wolf-head-path";
 import { AMBER, EFFECTS, rgba, safeArc, safeZoom } from "../../model/live/live-effects";
@@ -28,7 +28,7 @@ import type { WorkingThread } from "../../model/live/workspace-pull";
 import { subagentDotColor } from "../../model/live/subagent-color";
 import { elasticStep, orbitPhase, pullFor, ringSlots, trailOrigin, type Elastic } from "../../model/live/live-rings";
 import { newRepeller, repelStep, setRep, type Repeller } from "../../model/live/live-repel";
-import { drawKbLife, drawKbNerves, type KbFocus, type KbHoverTarget } from "./kb-life-draw";
+import { drawKbLife, type KbFocus, type KbHoverTarget } from "./kb-life-draw";
 
 export interface Pt { x: number; y: number }
 export interface OverlayHost {
@@ -232,7 +232,10 @@ export type FrameNeed = "none" | "slow" | "float" | "fast";
 interface WolfMeta { w: LiveWolf; dom: string | undefined; ang: number }
 
 export class LiveOverlay {
+	/** What the overlay draws: `raw` narrowed to the ticked wolves (`allowed`; null = all). The reducer works on `raw`, so ticking a wolf back shows its full state. */
 	private state: LiveState = emptyLiveState(Date.now());
+	private raw: LiveState = this.state;
+	private allowed: ReadonlySet<string> | null = null;
 	private bodies = new Map<string, Body>();
 	private wolfWorkspaces = new Map<string, readonly string[]>();
 	private threadWs = new Map<string, string>();
@@ -304,8 +307,6 @@ export class LiveOverlay {
 	/** The wall clock of the current frame (set in step, read by classifyNeed in the same frame). */
 	private wall = Date.now();
 	private kbFocus: KbFocus | null = null;
-	/** The replayer's nerves: pulses and the replay clock they are drawn at (null: no replay). */
-	private replay: { pulses: readonly KbPulse[]; now: number; playing?: boolean } | null = null;
 	/** What the last frame's KB life drew that the pointer can hover (world coordinates). */
 	private kbTargets: KbHoverTarget[] = [];
 	private settings: OverlaySettings = LIVE_DEFAULTS;
@@ -347,6 +348,11 @@ export class LiveOverlay {
 			default:
 				return 0;
 		}
+	}
+	/** A wolf's drawn position and colour this frame; null when live mode is off or the wolf is not on the overlay. */
+	wolfPos(name: string): { x: number; y: number; r: number; color: string } | null {
+		const it = this.settings.enabled ? this.wolfItems.get(name) : undefined;
+		return it ? { x: it.x, y: it.y, r: it.r, color: it.color } : null;
 	}
 	get enabled(): boolean {
 		return this.settings.enabled;
@@ -444,7 +450,8 @@ export class LiveOverlay {
 		this.settings = s;
 		if (wasMemory && !s.memory) this.kb = emptyKbLife(Date.now(), this.reduced);
 		if (!s.enabled && was) {
-			this.state = emptyLiveState(Date.now());
+			this.raw = emptyLiveState(Date.now());
+			this.state = onlyWolves(this.raw, this.allowed);
 			this.bodies.clear();
 			this.bodyList.length = 0;
 			this.need = "none";
@@ -458,9 +465,17 @@ export class LiveOverlay {
 		this.requestFrame();
 	}
 
+	/** The Wolves checklist: draw only these wolves (bodies, threads, subagents, trails, pulses); null = all. */
+	setWolfFilter(names: readonly string[] | null): void {
+		this.allowed = names === null ? null : new Set(names);
+		this.state = onlyWolves(this.raw, this.allowed);
+		this.arm();
+		this.requestFrame();
+	}
+
 	/** Start from an already-reduced state (the shared feed was running before this graph mounted). */
 	loadState(s: LiveState): void {
-		if (this.settings.enabled && Object.keys(s.wolves).length > 0) this.state = s;
+		if (this.settings.enabled && Object.keys(s.wolves).length > 0) { this.raw = s; this.state = onlyWolves(s, this.allowed); }
 		this.arm();
 		this.requestFrame();
 	}
@@ -492,12 +507,6 @@ export class LiveOverlay {
 		this.requestFrame();
 	}
 
-	/** The replayer's frame: its pulses drawn by the live nerve draw at the replay clock `now` (null stops it). */
-	setReplay(f: { pulses: readonly KbPulse[]; now: number; playing?: boolean } | null): void {
-		this.replay = f && f.pulses.length > 0 ? f : null;
-		this.requestFrame();
-	}
-
 	/** The log's hover / selection: a flying topic and / or the curator mark get a ring. */
 	setKbFocus(f: KbFocus | null): void {
 		this.kbFocus = f;
@@ -511,9 +520,10 @@ export class LiveOverlay {
 			this.requestFrame();
 		} else if (a.type === "tick" && this.settings.memory) this.kb = stepKbLife(this.kb, a.now);
 		const sigBefore = liveSignature(this.state);
-		const next = reduceLive(this.state, a, this.liveOpts());
-		if (next === this.state) return; // nothing changed: no frame
-		this.state = next;
+		const next = reduceLive(this.raw, a, this.liveOpts());
+		if (next === this.raw) return; // nothing changed: no frame
+		this.raw = next;
+		this.state = onlyWolves(next, this.allowed);
 		this.arm();
 		if (a.type !== "tick" || liveSignature(next) !== sigBefore) this.requestFrame();
 	}
@@ -552,8 +562,7 @@ export class LiveOverlay {
 	/** Anything left to animate (the renderer keeps its rAF loop alive only while this is true). */
 	needsFrames(now: number): boolean {
 		this.need = "none";
-		// The replay is the owner's own action: it keeps frames with the live overlay off (and wakes a hidden tab through visibilitychange like any other).
-		if (!this.replay && !this.settings.enabled) return false;
+		if (!this.settings.enabled) return false;
 		if (typeof document !== "undefined" && document.hidden) return false; // a hidden tab animates nothing; visibilitychange wakes the loop
 		this.wall = Date.now();
 		this.need = this.reduced ? this.classifyReducedNeed() : this.classifyNeed(now);
@@ -568,18 +577,11 @@ export class LiveOverlay {
 		return "none";
 	}
 
-	/** The replay moves only while its clock advances; a paused replay (mid-nerve or not) is a static frame. */
-	private replayMoving(): boolean {
-		const r = this.replay;
-		if (!r) return false;
-		return r.playing === true;
-	}
-
 	/** fast > float > slow. No spreads or Object.values here: this runs on every rAF. The idle float holds the loop (at its own, lower, rate) while any wolf is shown; it also carries the needs-you ring's breathing. */
 	private classifyNeed(now: number): FrameNeed {
 		const s = this.state;
 		const kbRate = this.settings.memory ? kbLifeRate(this.kb, this.wall) : "none";
-		if (this.highlight || s.pulses.length > 0 || kbRate === "fast" || this.replayMoving()) return "fast";
+		if (this.highlight || s.pulses.length > 0 || kbRate === "fast") return "fast";
 		const wall = this.wall;
 		// Subagents darting to a target, launching from a hub or reeling back are fast motion; the wolves' slow roam is not.
 		for (const b of this.subList) if (Math.abs(b.off.vx) + Math.abs(b.off.vy) > 0.4 || Math.abs(b.off.x) + Math.abs(b.off.y) > 1 || wall - b.born < LAUNCH_MS) return "fast";
@@ -626,7 +628,7 @@ export class LiveOverlay {
 	}
 
 	get hasAnything(): boolean {
-		return this.replay !== null || (this.settings.enabled && Object.keys(this.state.wolves).length > 0);
+		return this.settings.enabled && Object.keys(this.state.wolves).length > 0;
 	}
 
 	// ── physics + layout ──
@@ -1308,18 +1310,28 @@ export class LiveOverlay {
 	 */
 	draw(ctx: CanvasRenderingContext2D, host: OverlayHost, kIn: number, now: number): void {
 		const k = safeZoom(kIn);
-		// The replayer's nerves are the owner's own action: they draw with the live overlay off and with no wolf online.
-		const live = this.settings.enabled && Object.keys(this.state.wolves).length > 0;
-		if (!live && !this.replay) return;
+		if (!this.settings.enabled || Object.keys(this.state.wolves).length === 0) return;
 		ctx.save();
 		try {
-			if (live) this.drawBody(ctx, host, k, now, Date.now());
-			if (this.replay) {
-				ctx.lineCap = "round"; // the same stroke state drawKbLife sets up
-				drawKbNerves(ctx, this.replay.pulses, host, k, this.replay.now, this.reduced);
-			}
+			this.drawBody(ctx, host, k, now, Date.now());
 		} finally {
 			ctx.restore(); // a throw mid-draw must not leave the canvas context unbalanced
+		}
+	}
+
+	/** Replay with Live off: only the wolf badges, dimmed to `alpha` (no den, trails, threads, KB life or live effects). */
+	drawWolvesOnly(ctx: CanvasRenderingContext2D, host: OverlayHost, kIn: number, now: number, alpha: number): void {
+		if (!this.settings.enabled || Object.keys(this.state.wolves).length === 0) return;
+		const k = safeZoom(kIn);
+		ctx.save();
+		try {
+			for (const it of this.items(host, k, Date.now())) {
+				if (it.kind !== "wolf") continue;
+				ctx.globalAlpha = it.alpha * alpha;
+				this.drawBadge(ctx, it, k, now, this.reduced);
+			}
+		} finally {
+			ctx.restore();
 		}
 	}
 

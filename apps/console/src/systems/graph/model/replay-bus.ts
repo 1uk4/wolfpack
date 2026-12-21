@@ -1,19 +1,14 @@
-// The replayer panel's output, handed to the graph page (the panel is hosted away from the renderer): the static highlight of a hovered or selected batch
-// (null restores the search highlight), and the nerve frame (pulses fired so far and the replay clock) that the live KB nerve draw plays.
-import type { HighlightSetOut } from "./kb-replay";
-import type { KbPulse } from "./live/kb-life";
+// The replayer panel's fires, handed to the graph page's canvas (the panel is hosted away from the renderer). A fire is the node ids of one change's path; nothing else on the canvas changes.
+type Listener = (ids: string[], wolf?: string) => void;
+const listeners = new Set<Listener>();
 
-export interface NerveFrame { pulses: readonly KbPulse[]; now: number; playing?: boolean }
+type WolvesListener = (names: string[] | null) => void;
+const wolfListeners = new Set<WolvesListener>();
 
-function channel<T>() {
-	let current: T | null = null;
-	const listeners = new Set<(v: T | null) => void>();
-	return {
-		set(v: T | null): void { current = v; for (const l of [...listeners]) l(v); },
-		get: (): T | null => current,
-		subscribe(l: (v: T | null) => void): () => void { listeners.add(l); return () => { listeners.delete(l); }; },
-	};
-}
-
-export const replayBus = channel<HighlightSetOut[]>();
-export const nerveBus = channel<NerveFrame>();
+export const replayBus = {
+	/** The wolves a playing batch names (null: replay stopped). */
+	wolves(names: string[] | null): void { for (const l of [...wolfListeners]) l(names); },
+	subscribeWolves(l: WolvesListener): () => void { wolfListeners.add(l); return () => { wolfListeners.delete(l); }; },
+	fire(ids: string[], wolf?: string): void { for (const l of [...listeners]) l(ids, wolf); },
+	subscribe(l: Listener): () => void { listeners.add(l); return () => { listeners.delete(l); }; },
+};

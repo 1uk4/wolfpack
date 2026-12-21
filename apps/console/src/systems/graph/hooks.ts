@@ -114,7 +114,7 @@ export function useKbChanges(): { data: KbChangeRow[] | undefined; error: Error 
 	const allDomains = domains.length > REPLAY_DOMAINS.length;
 	const minute = Math.floor(Date.now() / 60_000);
 	const anyData = rs.some((r) => r.data);
-	// One string for the answers (a spread of the data would change the deps array's size with the domain count).
+	// One string, so the dep list keeps its size while the number of queries grows (a spread changed it between renders).
 	const stamp = rs.map((r) => r.dataUpdatedAt).join(",");
 	const data = useMemo(() => {
 		if (!settled || !anyData) return undefined;

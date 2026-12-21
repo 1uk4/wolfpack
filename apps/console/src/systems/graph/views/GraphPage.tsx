@@ -28,7 +28,7 @@ import { bindKbHover } from "./kb-hover-bind";
 import { panelSelection, selectionHref, threadAddress } from "../model/panel-selection";
 import { graphItemOf, graphViewerHost, openGraphItem } from "../model/open-graph-item";
 import { GraphViewerPanes } from "./GraphViewerPanes";
-import { nerveBus, replayBus } from "../model/replay-bus";
+import { replayBus } from "../model/replay-bus";
 import { useIsWide } from "../../../shared/ui/use-media";
 import { hostStoreArgs } from "../../../shared/viewer/viewer-host";
 import { useViewer } from "../../../shared/viewer/viewer-store";
@@ -110,10 +110,10 @@ export function GraphPage() {
 	const sent = useRef({ connected, wolfColors, rosterRows });
 	sent.current = { connected, wolfColors, rosterRows };
 	useEffect(() => {
-		if (!renderer) return;
+		if (!renderer || !liveOn) return;
 		const cur = latest.current;
 		const a = attachLiveOverlay({
-			renderer, hub: rt.hub, replayOnly: !liveOn, settings: cur.settings, privateView: cur.settings.privateView,
+			renderer, hub: rt.hub, settings: cur.settings, privateView: cur.settings.privateView,
 			rosterThreads: sent.current.rosterRows,
 			connected: sent.current.connected, wolfColors: sent.current.wolfColors,
 			wolves: cur.data?.wolves ?? [], threads: cur.data?.threads ?? [], stored: cur.stored?.positions ?? {},
@@ -130,11 +130,9 @@ export function GraphPage() {
 			},
 		});
 		attachment.current = a;
-		// The replayer's nerves: this attachment gets the current frame and every later one, and is the one cleared on cleanup.
-		a.setReplay(nerveBus.get());
-		const offReplay = nerveBus.subscribe((f) => a.setReplay(f));
-		return () => { offReplay(); a.setReplay(null); if (attachment.current === a) attachment.current = null; a.stop(); setCard(null); };
+		return () => { attachment.current = null; a.stop(); setCard(null); };
 	}, [renderer, liveOn, rt.hub, readPresence, readPending, readDecisions, prefs]);
+	useEffect(() => { attachment.current?.setWolfFilter(settings.wolves); renderer?.setWolfFilter(settings.wolves); }, [settings.wolves, renderer, liveOn]);
 	useEffect(() => { attachment.current?.setConnected(connected); }, [connected, renderer, liveOn]);
 	useEffect(() => { attachment.current?.setWolfColors(wolfColors); }, [wolfColors, renderer, liveOn]);
 	useEffect(() => { attachment.current?.configure(settings, settings.privateView); }, [settings]);
@@ -242,12 +240,16 @@ export function GraphPage() {
 	const [userOpen, setUserOpen] = useState<boolean | null>(null);
 	const panelOpen = userOpen ?? false;
 	const [selected, setSelected] = useState<string | null>(null);
-	// The replayer's lit batches ride the canvas's multi-set highlight; leaving the tab clears it (the search highlight returns).
+	// The replayer's fires are an overlay on the canvas: nothing underneath dims or changes.
 	useEffect(() => {
 		if (!renderer) return;
-		renderer.setHighlightSets(replayBus.get());
-		const off = replayBus.subscribe((s) => renderer.setHighlightSets(s));
-		return () => { off(); renderer.setHighlightSets(null); };
+		return replayBus.subscribe((ids, wolf) => renderer.fire(ids, wolf));
+	}, [renderer]);
+	// While a batch plays with Live off the wolves it names show dimly, so a dot has a start point.
+	useEffect(() => {
+		if (!renderer) return;
+		const off = replayBus.subscribeWolves((names) => renderer.setReplayWolves(names, new Map(Object.entries(sent.current.wolfColors).flatMap(([n, c]) => (c ? [[n, c] as const] : [])))));
+		return () => { off(); renderer.setReplayWolves(null); };
 	}, [renderer]);
 	// On a phone a viewer pane is a full sheet: opening one lowers the dock so it does not cover the pane.
 	const wide = useIsWide();
@@ -256,8 +258,10 @@ export function GraphPage() {
 	// On a phone the dock sheet covers the map: when a replay starts firing it drops to its short peek, so the nerves show above it (the grabber raises it again).
 	const [peek, setPeek] = useState(false);
 	useEffect(() => {
-		let on = nerveBus.get() !== null;
-		return nerveBus.subscribe((f) => { if (f && !on && !wide) setPeek(true); on = f !== null; });
+		let on = false;
+		const offFire = replayBus.subscribe(() => { if (!on && !wide) setPeek(true); on = true; });
+		const offStop = replayBus.subscribeWolves((names) => { if (names === null) on = false; });
+		return () => { offFire(); offStop(); };
 	}, [wide]);
 	useEffect(() => { if (!panelOpen) setPeek(false); }, [panelOpen]);
 	const hashQuery = useHashQuery();
@@ -310,7 +314,7 @@ export function GraphPage() {
 			{data ? (
 				<div className="relative min-h-0 flex-1">
 				<LiveCard shown={card && liveOn ? card : null} onClose={() => { attachment.current?.closeCard(); setCard(null); }} onAction={(c) => { attachment.current?.runAction(c); attachment.current?.closeCard(); setCard(null); }} />
-					<GraphView graph={data.kb} settings={settings} changeSettings={changeSettings} groups={groups} workspaces={data.workspaces} branches={branches} changeGroups={changeGroups} stored={stored} commitPositions={commitPositions} commitCamera={commitCamera} onRenderer={setRenderer} onOpen={open} docked onOpenPanel={!panelOpen && panelViews.length > 0 ? () => setUserOpen(true) : undefined} selectedId={selected} onSelect={pick} />
+					<GraphView wolves={data.wolves.map((w) => w.name)} graph={data.kb} settings={settings} changeSettings={changeSettings} groups={groups} workspaces={data.workspaces} branches={branches} changeGroups={changeGroups} stored={stored} commitPositions={commitPositions} commitCamera={commitCamera} onRenderer={setRenderer} onOpen={open} docked onOpenPanel={!panelOpen && panelViews.length > 0 ? () => setUserOpen(true) : undefined} selectedId={selected} onSelect={pick} />
 				</div>
 			) : null}
 			{!data && !err ? <LoadingState label="Loading the knowledge graph…" /> : null}

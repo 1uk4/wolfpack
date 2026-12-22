@@ -5,7 +5,7 @@
 import { answerPaged } from "../../packages/wolfd/src/wolfd/testing/test-ask-call.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createServer, type Server } from "node:http";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -471,6 +471,38 @@ describe("who can be asked (stubbed conversation)", () => {
       vi.useRealTimers();
     }
   });
+  it("WOLFPACK_TASK_SHIP=auto with no stored thread setting ships (the env fallback)", async () => {
+    const t = add({ kind: "task", title: "Env fallback" });
+    const ext = createTasksExtension({}, { wolfDen: "/tmp/none", wolfName: "howler", domains: ["wolfpack"], wolfConfig: {}, capabilities: { askCards: true }, env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t", WOLFPACK_TASK_SHIP: "auto" } } as never);
+    const r = await tool(ext).execute({ id: t.id }, ctxOf("root") as never);
+    expect(r.card).toBeUndefined();
+    expect(items.get(t.id)!.stage).toBe("shipped");
+  });
+  it("a thread settings file that exists but cannot be parsed asks, even under WOLFPACK_TASK_SHIP=auto", async () => {
+    const t = add({ kind: "task", title: "Broken settings" });
+    const den = mkdtempSync(join(tmpdir(), "ts-"));
+    try {
+      mkdirSync(join(den, "factory", "conversations", "1"), { recursive: true });
+      writeFileSync(join(den, "factory", "conversations", "1", "thread-settings.json"), "{ not json");
+      const ext = createTasksExtension({}, { wolfDen: den, wolfName: "howler", domains: ["wolfpack"], wolfConfig: {}, capabilities: { askCards: true }, env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t", WOLFPACK_TASK_SHIP: "auto" } } as never);
+      const r = await tool(ext).execute({ id: t.id }, ctxOf("root") as never);
+      expect(r.card).toBeDefined();
+      expect(items.get(t.id)!.stage).toBe("approved");
+    } finally {
+      rmSync(den, { recursive: true, force: true });
+    }
+  });
+  it("a card lookup that throws fails the call: nothing ships, no card, and a retry is not stalled", async () => {
+    const t = add({ kind: "task", title: "Lookup down" });
+    const ext = mk({ askCards: true });
+    const base = ctxOf("root");
+    const bad = { ...base, conversation: { ...base.conversation, latestCard: async () => { throw new Error("transcript unreadable"); } } } as never;
+    const r = await tool(ext).execute({ id: t.id }, bad);
+    expect(r.isError).toBe(true);
+    expect(r.card).toBeUndefined();
+    expect(items.get(t.id)!.stage).toBe("approved");
+    expect((await tool(ext).execute({ id: t.id }, base as never)).card).toBeDefined();
+  });
   it("card-capable root conversation, confirm policy: asks", async () => {
     const t = add({ kind: "task", title: "Q" });
     const r = await tool(mk({ askCards: true })).execute({ id: t.id }, ctxOf("root") as never);
@@ -495,6 +527,15 @@ describe("who can be asked (stubbed conversation)", () => {
     const r = await tool(mk({ askCards: true })).execute({ id: t.id }, ctxOf("root") as never);
     expect(r.card).toBeDefined();
     expect(items.get(t.id)!.stage).toBe("approved");
+  });
+  it("a classify() that throws or finds nothing asks instead of shipping", async () => {
+    const t = add({ kind: "task", title: "Unknown class" });
+    for (const classify of [async () => { throw new Error("store down"); }, async () => undefined]) {
+      const ctx = { ...(ctxOf("root") as object), conversation: { ...(ctxOf("root").conversation), classify } } as never;
+      const r = await tool(mk({ askCards: true })).execute({ id: t.id, confirm: false }, ctx);
+      expect(r.card).toBeDefined();
+      expect(items.get(t.id)!.stage).toBe("approved");
+    }
   });
   it("auto policy: ships at once even when card-capable", async () => {
     const t = add({ kind: "task", title: "Auto" });

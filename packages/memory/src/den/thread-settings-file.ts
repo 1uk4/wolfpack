@@ -2,20 +2,29 @@
  * Per-conversation composer settings the extension reads on every call (wolfd writes them when the operator flips the
  * thread's auto-ship toggle, and again at boot from its own registry):
  *   <den>/factory/conversations/<cid>/thread-settings.json  {autoShip}
- * A missing or unreadable file means the defaults (auto-ship off). Not a binding: what a thread works on is its focus.
+ * A missing file means the defaults (auto-ship off, or the env policy); an unreadable one means off. Not a binding: what a thread works on is its focus.
  */
 import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const threadSettingsFile = (den: string, cid: number) => join(den, "factory", "conversations", String(cid), "thread-settings.json");
 
-/** The thread's stored auto-ship choice; undefined when wolfd never wrote one (missing or unreadable file). */
+/**
+ * The thread's stored auto-ship choice; undefined only when wolfd never wrote one (no file). A file that exists but cannot be read,
+ * parsed or has no boolean counts as OFF: the caller asks rather than falling back to an env default.
+ */
 export function readThreadAutoShipSetting(den: string, cid: number): boolean | undefined {
+  let raw: string;
   try {
-    const v = (JSON.parse(readFileSync(threadSettingsFile(den, cid), "utf-8")) as { autoShip?: unknown } | null)?.autoShip;
-    return typeof v === "boolean" ? v : undefined;
+    raw = readFileSync(threadSettingsFile(den, cid), "utf-8");
+  } catch (err) {
+    return (err as NodeJS.ErrnoException)?.code === "ENOENT" ? undefined : false;
+  }
+  try {
+    const v = (JSON.parse(raw) as { autoShip?: unknown } | null)?.autoShip;
+    return typeof v === "boolean" ? v : false;
   } catch {
-    return undefined;
+    return false;
   }
 }
 

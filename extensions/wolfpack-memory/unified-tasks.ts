@@ -376,7 +376,12 @@ export default function createTasksExtension(
   const cardCapable = context.capabilities?.askCards === true;
   async function canAsk(ctx: ToolContext): Promise<boolean> {
     if (!cardCapable || !ctx.conversation?.latestCard) return false;
-    return (await ctx.conversation.classify())?.kind !== "task";
+    // Only a conversation positively known to be task-owned ships unasked; a failed or empty lookup asks (fail closed).
+    try {
+      return (await ctx.conversation.classify())?.kind !== "task";
+    } catch {
+      return true;
+    }
   }
 
   /** First line of a successful ship result; the spent-yes check reads it back. */
@@ -510,11 +515,12 @@ export default function createTasksExtension(
     await new Promise((r) => setTimeout(r, FOLD_MS));
     folding.delete(conv);
     const entries = [...batch].map(([id, title]) => ({ id, title }));
-    const now = Date.now();
-    for (const e of entries) raisedThisRound.set(`${ctx.conversationId}:${e.id}`, { title: e.title, at: now });
     const many = entries.length > 1;
     const idList = entries.map((e) => e.id).join(", ");
     const checklist = (await touchesConsole(ctx.cwd, ctx.wolfName, entries.map((e) => e.title))) ? `\n${SHIP_UI_CHECKLIST}` : "";
+    // Marked only now: a throw above must not leave a "pending, don't ask" window with no card behind it.
+    const now = Date.now();
+    for (const e of entries) raisedThisRound.set(`${ctx.conversationId}:${e.id}`, { title: e.title, at: now });
     return {
       hold: {
         content: [{
@@ -704,7 +710,13 @@ export default function createTasksExtension(
       if (!titleCache.has(id)) titleCache.set(id, (await findItem(id).catch(() => null))?.item.title ?? id);
       return titleCache.get(id)!;
     };
-    const verdict = await shipGate(ctx, args, wanted, titleOf);
+    let verdict: GateVerdict;
+    try {
+      verdict = await shipGate(ctx, args, wanted, titleOf);
+    } catch (err) {
+      // Nothing ships when the gate itself failed: the model is told, and a retry runs the gate again.
+      return { content: [{ type: "text", text: `Not shipped: could not check whether to ask the owner (${err instanceof Error ? err.message : String(err)}). Nothing was shipped; call task_done again.` }], isError: true };
+    }
     if (verdict.hold) return verdict.hold;
     for (const id of verdict.ship) await titleOf(id);
     const blocks: string[] = [];

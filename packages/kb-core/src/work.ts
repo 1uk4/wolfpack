@@ -235,8 +235,9 @@ const pushUnique = <T>(arr: readonly T[], v: T): T[] => [...new Set([...arr, v])
  * describes. Pure: same events → same map. Events for an unknown id (no prior
  * work.created) are skipped, so a truncated/foreign log never throws.
  */
-export function foldWork(events: WorkEvent[]): Map<WorkId, WorkItem> {
-  const items = new Map<WorkId, WorkItem>();
+export function foldWork(events: WorkEvent[], seed?: ReadonlyMap<WorkId, WorkItem>): Map<WorkId, WorkItem> {
+  // `seed` is the fold of the events before `events` (an incremental fold): items are replaced, never mutated, so it is shared, not copied deeply.
+  const items = new Map<WorkId, WorkItem>(seed);
   const legacyInboxes = new Set<WorkId>();
 
   for (const e of events) {

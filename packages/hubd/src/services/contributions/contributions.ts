@@ -115,10 +115,15 @@ function syncDir(files: SyncFilePort, dir: string): void {
   }
 }
 
+/** The one directory fsync of a batch of `storeContribution` calls made with `pendingDirSync`. */
+export function syncContributionDirs(dirs: Iterable<string>, files: SyncFilePort = createSyncFilePort()): void {
+  for (const dir of dirs) syncDir(files, dir);
+}
+
 const shorten = (v: unknown) => JSON.stringify(String(v)).slice(0, 60);
 
 /** Validate + store one (`allowedDomains`: the sending wolf's subscriptions, if known; a domain_hint outside them is refused and quarantined) contribution submitted by `actor`. Throws ContributionError (invalid_request) when rejected. */
-export function storeContribution(dataDir: string, actor: Actor, submitted: SubmittedBody, inboxRoot?: string, allowedDomains?: readonly string[], roleRefusal?: (wolf: string, domainHint: string) => string | undefined, deps: { files?: SyncFilePort } = {}): StoredContribution {
+export function storeContribution(dataDir: string, actor: Actor, submitted: SubmittedBody, inboxRoot?: string, allowedDomains?: readonly string[], roleRefusal?: (wolf: string, domainHint: string) => string | undefined, deps: { files?: SyncFilePort; /** A batch caller: the lane dir is added here instead of fsynced per file; it calls `syncContributionDirs` once after the batch. */ pendingDirSync?: Set<string> } = {}): StoredContribution {
   const files = deps.files ?? createSyncFilePort();
   const laneRoot = inboxRoot ?? contributionsRoot(dataDir);
   const raw = submitted.json;
@@ -210,7 +215,8 @@ export function storeContribution(dataDir: string, actor: Actor, submitted: Subm
       if ((back as unknown as Record<string, unknown>)[k] !== v) return reject(`${k} does not survive the contribution file format (read back ${shorten((back as unknown as Record<string, unknown>)[k])})`);
     }
     files.rename(tmp, join(dir, name));
-    syncDir(files, dir);
+    if (deps.pendingDirSync) deps.pendingDirSync.add(dir);
+    else syncDir(files, dir);
   } finally {
     files.remove(tmp);
   }

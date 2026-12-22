@@ -35,6 +35,7 @@ import {
   commitWorkItem,
   deleteWorkItemFile,
   loadWorkState,
+  peekWorkState,
   readWorkLedger,
   resolveWorkItem,
 } from "./work-store.js";
@@ -50,7 +51,7 @@ import {
  */
 export function syncFeatureStage(roots: KbRoots, featureId: string | null | undefined, shape: WorkspaceShape = KB_WORKSPACE): WorkEvent[] {
   if (!featureId) return [];
-  const items = loadWorkState(roots);
+  const items = peekWorkState(roots);
   const feature = items.get(featureId as WorkId);
   if (!feature) return [];
   const kids = Array.from(items.values()).filter((i) => i.partOf === feature.id);
@@ -234,12 +235,12 @@ export function graduateWork(roots: KbRoots, id: string): { event: WorkEvent | n
 
 /** Archive an item: hide it and close its Record. A flag; the stage stays where it was. No-op if already archived. */
 export function archiveWork(roots: KbRoots, id: string): { event: WorkEvent | null; item: WorkItem } {
-  const item = loadWorkState(roots).get(id as WorkId);
+  const item = peekWorkState(roots).get(id as WorkId);
   if (!item) throw new Error(`work item ${id} not found`);
   if (item.archived) return { event: null, item };
   const event: WorkEvent = { type: "work.archived", id: item.id, at: now() };
   appendWorkLedger(roots, [event]);
-  const updated = loadWorkState(roots).get(item.id)!;
+  const updated = peekWorkState(roots).get(item.id)!;
   commitWorkItem(roots, updated, resolveWorkItem(roots, item.domain as string, id)?.body);
   syncFeatureStage(roots, item.partOf);
   return { event, item: updated };

@@ -2,7 +2,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, s
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createWork } from "@wolfpack/kb-store/client";
+import { createWork, loadWorkState, readWorkLedger } from "@wolfpack/kb-store/client";
 import { hubRoots } from "../../ports/layout.js";
 import { approvalsFile, createApprovalStore } from "./work-approvals.js";
 
@@ -46,5 +46,21 @@ describe("approvals store on disk", () => {
     expect(() => store.list()).toThrow(SyntaxError);
     expect(readFileSync(file, "utf8")).toBe('{"requests": [');
     chmodSync(file, 0o600);
+  });
+
+  it("approving a graduation archives the children first and the feature last, one work.archived each, in one ledger write", () => {
+    const { roots, store } = rig();
+    const f = createWork(roots, { kind: "feature", domain: "acme", title: "F", assignee: "ranger" }).id;
+    const kids = [1, 2, 3].map((n) => createWork(roots, { kind: "task", domain: "acme", title: `c${n}`, assignee: "ranger", partOf: f }).id);
+    const preview = { contributions: [{ id: "t1", title: "T", summary: "s", body: "Body one", initiative: false, history: [] }] };
+    const req = store.create(f, { kind: "graduate", preview } as never, { wolf: "ranger" });
+    store.approve(req.id, { actor: "owner", device: "dev", via: "console" } as never);
+    const events = readWorkLedger(roots);
+    const archived = events.filter((e) => e.type === "work.archived");
+    expect(archived.map((e) => e.id)).toEqual([...kids, f]);
+    expect(new Set(archived.map((e) => e.w)).size).toBe(1); // one write: all archives share one write id
+    expect(events.filter((e) => e.type === "work.graduated").map((e) => e.id)).toEqual([f]);
+    const state = loadWorkState(roots);
+    for (const id of [f, ...kids]) expect(state.get(id as never)?.archived).toBe(true);
   });
 });

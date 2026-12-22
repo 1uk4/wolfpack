@@ -19,9 +19,9 @@ import { loadWorkState } from "@wolfpack/kb-store/client";
 import { type WorkItem } from "@wolfpack/kb-core";
 import { contentHash, type KbRoots } from "@wolfpack/kb-store/shared";
 import { type V1ErrorCode, LOG_FULL, capSummary, migrateConflictPayload, type ConflictPayload, type ApprovalAuditLine, type ApprovalRequest, type CreateApprovalRequestBody, type DirectGraduateBody, type DirectGraduateResponse, type GraduationContribution } from "@wolfpack/protocol";
-import { ContributionError, storeContribution } from "../contributions/contributions.js";
+import { ContributionError, storeContribution, syncContributionDirs } from "../contributions/contributions.js";
 import { HubError } from "../../server/errors.js";
-import { applyOps, applyPatchOps, graduateItem, mapWorkError, normalisePatch, probeWorkStore, replaceRecordIfUnchanged, WORK_STORE_PERMISSION_DENIED, WORK_STORE_READ_ONLY } from "./work-writes.js";
+import { applyBatch, applyOps, applyPatchOps, graduateItem, mapWorkError, normalisePatch, probeWorkStore, replaceRecordIfUnchanged, WORK_STORE_PERMISSION_DENIED, WORK_STORE_READ_ONLY } from "./work-writes.js";
 import { type WorkIdempotency } from "./work-idempotency.js";
 import { workEtag } from "./work-reads.js";
 
@@ -91,6 +91,11 @@ export function createApprovalStore(d: ApprovalDeps) {
       graduateItem(d.roots, workId);
     }
     afterSend?.();
+    // One batch = one ledger append and one fsync for the whole subtree. All or nothing: if any item refuses, nothing was written and the
+    // per-item loop below runs, so a refusing descendant is still skipped while the rest archive.
+    if (!d.archive && toArchive.length > 1) {
+      try { applyBatch(d.roots, toArchive.map((id) => ({ id, ops: [{ op: "archive" as const }] }))); return; } catch { /* fall back to one write per item */ }
+    }
     for (const id of toArchive) {
       try {
         const arch = () => (d.archive ? d.archive(d.roots, id) : void applyOps(d.roots, id, [{ op: "archive" }]));
@@ -366,6 +371,8 @@ function archiveOrder(roots: KbRoots, rootId: string): string[] {
 /** The stored preview set goes to the hub's contribution lane under the requesting wolf (the lane its own confirm would have used). */
 function deliverContributions(d: ApprovalDeps, wolf: string, item: { domain: unknown }, contributions: GraduationContribution[], at: string): void {
   const submitted = at.slice(0, 16).replace("T", " ");
+  const pendingDirSync = new Set<string>(); // one lane-dir fsync for the whole set, not one per file
+  try {
   for (const c of contributions) {
     const json = {
       from: wolf,
@@ -379,10 +386,13 @@ function deliverContributions(d: ApprovalDeps, wolf: string, item: { domain: unk
       body: c.body,
     };
     try {
-      storeContribution(d.dataDir, { id: "owner", kind: "operator" }, { json, text: JSON.stringify(json) } as never, d.inboxRoot);
+      storeContribution(d.dataDir, { id: "owner", kind: "operator" }, { json, text: JSON.stringify(json) } as never, d.inboxRoot, undefined, undefined, { pendingDirSync });
     } catch (e) {
       if (e instanceof ContributionError) throw new HubError(e.code, e.message, e.details);
       throw e;
     }
+  }
+  } finally {
+    syncContributionDirs(pendingDirSync);
   }
 }

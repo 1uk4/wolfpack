@@ -1,10 +1,10 @@
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createWork, loadWorkState, readWorkLedger } from "@wolfpack/kb-store/client";
 import { hubRoots } from "../../ports/layout.js";
-import { approvalsFile, createApprovalStore } from "./work-approvals.js";
+import { approvalsFile, createApprovalStore, stageGraduationDelivery } from "./work-approvals.js";
 
 const tmp: string[] = [];
 afterEach(() => { while (tmp.length) rmSync(tmp.pop()!, { recursive: true, force: true }); });
@@ -62,5 +62,26 @@ describe("approvals store on disk", () => {
     expect(events.filter((e) => e.type === "work.graduated").map((e) => e.id)).toEqual([f]);
     const state = loadWorkState(roots);
     for (const id of [f, ...kids]) expect(state.get(id as never)?.archived).toBe(true);
+  });
+
+  it("a staged delivery is used even when the write happens in a later minute than the staging", async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "hubd-apprdisk-"));
+    tmp.push(dataDir);
+    const roots = hubRoots(dataDir);
+    let clock = new Date("2026-12-01T10:00:59.000Z");
+    const store = createApprovalStore({ roots, dataDir, now: () => clock, knownWolf: () => true });
+    const f = createWork(roots, { kind: "feature", domain: "acme", title: "F", assignee: "ranger" }).id;
+    const contributions = [{ id: "t1", title: "T", summary: "s", body: "Body one", initiative: false, history: [] }];
+    const req = store.create(f, { kind: "graduate", preview: { contributions } } as never, { wolf: "ranger" });
+    const staged = await stageGraduationDelivery({ dataDir, inboxRoot: undefined }, "ranger", { domain: "acme" }, contributions, clock.toISOString());
+    clock = new Date("2026-12-01T10:01:01.000Z"); // the next minute: the file text carries the minute
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      store.approve(req.id, { actor: "owner", device: "dev", via: "console" } as never, staged);
+      expect(warn).not.toHaveBeenCalled(); // no "staged file not used"
+    } finally { warn.mockRestore(); staged.discard(); }
+    const lane = join(dataDir, "kb", "ops", "contributions", "ranger");
+    expect(readdirSync(lane).filter((n) => n.endsWith(".md")).length).toBe(1);
+    expect(readdirSync(lane).filter((n) => n.endsWith(".tmp"))).toEqual([]);
   });
 });

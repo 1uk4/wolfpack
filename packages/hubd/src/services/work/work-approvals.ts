@@ -84,7 +84,7 @@ export function createApprovalStore(d: ApprovalDeps) {
    * first. `resume` is a retry of a half-finished graduation (marked graduated, never archived): the set was already delivered, so
    * only the archive runs.
    */
-  const sendAndArchive = (workId: string, wolf: string, item: { domain: unknown }, contributions: GraduationContribution[], at: string, toArchive: string[], tag: string, resume = false, afterSend?: () => void, staged?: StagedContributions): void => {
+  const sendAndArchive = (workId: string, wolf: string, item: { domain: unknown }, contributions: GraduationContribution[], at: string, toArchive: string[], tag: string, resume = false, afterSend?: () => void, staged?: StagedContributions & { at?: string }): void => {
     if (!resume) {
       deliverContributions(d, wolf, item, contributions, at, staged);
       try { d.onGraduated?.({ workId, domain: String(item.domain), wolf, denTopicIds: contributions.map((c) => c.id) }); } catch { /* the map event never blocks a graduation */ }
@@ -94,7 +94,13 @@ export function createApprovalStore(d: ApprovalDeps) {
     // One batch = one ledger append and one fsync for the whole subtree. All or nothing: if any item refuses, nothing was written and the
     // per-item loop below runs, so a refusing descendant is still skipped while the rest archive.
     if (!d.archive && toArchive.length > 1) {
-      try { applyBatch(d.roots, toArchive.map((id) => ({ id, ops: [{ op: "archive" as const }] }))); return; } catch { /* fall back to one write per item */ }
+      // A throw BEFORE the ledger append (a descendant's guard refused while the batch was staged in memory; afterStaged not reached) wrote nothing: fall back.
+      // A throw after staging (the append or what follows it) may have written: never fall back, it would archive twice or hide a real store failure.
+      let staged = false;
+      try { applyBatch(d.roots, toArchive.map((id) => ({ id, ops: [{ op: "archive" as const }] })), { afterStaged: () => { staged = true; } }); return; } catch (e) {
+        if (staged) throw e;
+        console.warn(`[work-approvals] ${tag}: batch archive refused, archiving one by one: ${e instanceof Error ? e.message : String(e)}`);
+      }
     }
     for (const id of toArchive) {
       try {
@@ -265,7 +271,7 @@ export function createApprovalStore(d: ApprovalDeps) {
     },
     /** Inside the write queue. The owner already approved (card pick, Graduate button): the approval is recorded inline, no request exists. */
     /** Before the write queue: stage the contribution files of a direct graduation (see `stageGraduationDelivery`). Never throws; undefined when there is nothing to stage. */
-    async stageDirect(workId: string, body: DirectGraduateBody, fallbackWolf: string): Promise<StagedContributions | undefined> {
+    async stageDirect(workId: string, body: DirectGraduateBody, fallbackWolf: string): Promise<(StagedContributions & { at: string }) | undefined> {
       try {
         const item = loadWorkState(d.roots).get(workId as WorkItem["id"]);
         if (!item || !body.contributions.length || (item.graduated && !item.archived)) return undefined;
@@ -273,7 +279,7 @@ export function createApprovalStore(d: ApprovalDeps) {
       } catch { return undefined; }
     },
     /** Before the write queue: stage the contribution files of a pending graduate request. */
-    async stageRequest(rid: string): Promise<StagedContributions | undefined> {
+    async stageRequest(rid: string): Promise<(StagedContributions & { at: string }) | undefined> {
       try {
         const req = load().find((r) => r.id === rid);
         const contributions = req?.kind === "graduate" && req.status === "pending" ? (req.preview?.contributions ?? []) : [];
@@ -282,7 +288,7 @@ export function createApprovalStore(d: ApprovalDeps) {
         return await stageGraduationDelivery(d, req.requestedBy.wolf, item, contributions, now().toISOString());
       } catch { return undefined; }
     },
-    graduateDirect(workId: string, body: DirectGraduateBody, by: Decider, fallbackWolf: string, tidy?: PendingTidy, staged?: StagedContributions): { done: DirectGraduateResponse; closed: ApprovalRequest[] } {
+    graduateDirect(workId: string, body: DirectGraduateBody, by: Decider, fallbackWolf: string, tidy?: PendingTidy, staged?: StagedContributions & { at?: string }): { done: DirectGraduateResponse; closed: ApprovalRequest[] } {
       const item = itemOf(workId);
       // Graduated AND archived is done. Graduated but not archived is a half-finished earlier try (the archive failed): resume it.
       const resume = !!item.graduated && !item.archived;
@@ -310,7 +316,7 @@ export function createApprovalStore(d: ApprovalDeps) {
       return { done: { itemId: workId, domain: String(item.domain), sent, archived: toArchive.length, via: body.via, approvedBy: { actor: by.actor, device: by.device, at } }, closed };
     },
     /** Inside the write queue. Returns the approved request. */
-    approve(rid: string, by: Decider, staged?: StagedContributions): ApprovalRequest {
+    approve(rid: string, by: Decider, staged?: StagedContributions & { at?: string }): ApprovalRequest {
       const all = load();
       const req = all.find((r) => r.id === rid);
       if (!req) throw new HubError("not_found", `approval request not found: ${rid}`);
@@ -405,15 +411,16 @@ function contributionJsons(wolf: string, item: { domain: unknown }, contribution
  * Before the write queue: write and fsync the set's contribution files off the event loop, so the synchronous write only renames them.
  * Pass the result to `graduateDirect` / `approve` and call `discard()` when the write is over (it removes whatever was not consumed).
  */
-export function stageGraduationDelivery(d: Pick<ApprovalDeps, "dataDir" | "inboxRoot">, wolf: string, item: { domain: unknown }, contributions: GraduationContribution[], at: string): Promise<StagedContributions> {
-  return stageContributions(d.dataDir, { id: "owner", kind: "operator" }, contributionJsons(wolf, item, contributions, at).map((json) => ({ json, text: JSON.stringify(json) }) as never), d.inboxRoot);
+export async function stageGraduationDelivery(d: Pick<ApprovalDeps, "dataDir" | "inboxRoot">, wolf: string, item: { domain: unknown }, contributions: GraduationContribution[], at: string): Promise<StagedContributions & { at: string }> {
+  // `at` is stamped into the file text: the write must use THIS `at` (see deliverContributions), or the texts differ at a minute boundary and the fast path silently misses.
+  return { at, ...(await stageContributions(d.dataDir, { id: "owner", kind: "operator" }, contributionJsons(wolf, item, contributions, at).map((json) => ({ json, text: JSON.stringify(json) }) as never), d.inboxRoot)) };
 }
 
 /** The stored preview set goes to the hub's contribution lane under the requesting wolf (the lane its own confirm would have used). */
-function deliverContributions(d: ApprovalDeps, wolf: string, item: { domain: unknown }, contributions: GraduationContribution[], at: string, staged?: StagedContributions): void {
+function deliverContributions(d: ApprovalDeps, wolf: string, item: { domain: unknown }, contributions: GraduationContribution[], at: string, staged?: StagedContributions & { at?: string }): void {
   const pendingDirSync = new Set<string>(); // one lane-dir fsync for the whole set, not one per file
   try {
-  for (const json of contributionJsons(wolf, item, contributions, at)) {
+  for (const json of contributionJsons(wolf, item, contributions, staged?.at ?? at)) {
     try {
       storeContribution(d.dataDir, { id: "owner", kind: "operator" }, { json, text: JSON.stringify(json) } as never, d.inboxRoot, undefined, undefined, { pendingDirSync, ...(staged ? { files: staged.files } : {}) });
     } catch (e) {

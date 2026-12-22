@@ -26,7 +26,8 @@ const decideOne: Handler = async (ctx, { req, res, params, identity, m }) => {
       const by = { actor: actor.id, device: identity?.tokenId ?? "unknown" };
       const approve = m.name === "hubApproveApproval";
       const staged = approve ? await ctx.approvals.stageRequest(params.rid) : undefined;
-      const done = await writeWork(actor, () => decideRequestOnce(params.rid, approve ? "approve" : "reject", by, reason, staged)).finally(() => staged?.discard());
+      let done: Awaited<ReturnType<typeof decideRequestOnce>>;
+      try { done = await writeWork(actor, () => decideRequestOnce(params.rid, approve ? "approve" : "reject", by, reason, staged)); } finally { staged?.discard(); }
       await announceRequestDecided(done);
       return send(res, 200, { request: done });
 };

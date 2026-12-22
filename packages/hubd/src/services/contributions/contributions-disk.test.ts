@@ -1,11 +1,11 @@
 /** storeContribution: the exact bytes it writes (stored file, operator marker, _bad/ raw copy + reason), leftovers, and legacy lane contents. */
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { contentHash } from "@wolfpack/kb-store/shared";
-import { stageContributions, storeContribution } from "./contributions.js";
+import { stageContributions, storeContribution, sweepStagedContributions } from "./contributions.js";
 
 const dirs: string[] = [];
 const mk = () => {
@@ -94,3 +94,20 @@ describe("stageContributions", () => {
     expect(readdirSync(join(root, "loki")).filter((f) => f.endsWith(".tmp"))).toEqual([]);
   });
 });
+
+describe("sweepStagedContributions", () => {
+  it("removes hidden staged tmp files older than the age limit and nothing else", async () => {
+    const root = mk();
+    const lane = join(root, "loki");
+    mkdirSync(lane, { recursive: true });
+    const old = join(lane, ".topic-a-0123456789.md.deadbeef.tmp");
+    const fresh = join(lane, ".topic-b-0123456789.md.cafef00d.tmp");
+    const real = join(lane, "topic-c-0123456789.md");
+    for (const f of [old, fresh, real]) writeFileSync(f, "x");
+    const t = Date.now();
+    utimesSync(old, (t - 20 * 60_000) / 1000, (t - 20 * 60_000) / 1000);
+    expect(await sweepStagedContributions(root, t, 10 * 60_000)).toBe(1);
+    expect(readdirSync(lane).sort()).toEqual([".topic-b-0123456789.md.cafef00d.tmp", "topic-c-0123456789.md"]);
+  });
+});
+

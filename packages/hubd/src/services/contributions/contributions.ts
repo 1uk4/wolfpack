@@ -7,14 +7,13 @@
  */
 import { createHash, randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { open, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { ContributionBodySchema, SECRET_REFUSAL_REASON, describeContributionIssues, type Actor } from "@wolfpack/protocol";
 import { ContributionSchema, contentHash, isSafeSegment, safeToKeep, secretFindings, type Contribution } from "@wolfpack/kb-store/shared";
 import { contributionFileName, renderContribution } from "@wolfpack/kb-store/client";
 import { parseContribution } from "@wolfpack/kb-curate/librarian";
 import { contributionsRoot } from "../../ports/layout.js";
-import { createSyncFilePort, type SyncFilePort } from "../../ports/sync-files.js";
+import { createSyncFilePort, fsyncFileAsync, removeFileAsync, removeStaleInSubdirs, type SyncFilePort } from "../../ports/sync-files.js";
 
 /** Largest accepted request body. */
 export const MAX_BODY_BYTES = 8 * 1024 * 1024;
@@ -233,6 +232,18 @@ export interface StagedContributions {
   discard(): void;
 }
 
+/** Staged files older than this belong to a crashed or abandoned write: the sweep removes them. */
+export const STALE_STAGED_MS = 10 * 60_000;
+const STAGED_TMP = /^\..+\.[0-9a-f]+\.tmp$/;
+
+/**
+ * Remove stale `.<name>.<rand>.tmp` files in the lanes of `laneRoot` (a staged write whose process died before `discard`). Best effort, never throws,
+ * off the event loop. Runs at hubd startup and at each staging, so a crash leaves files for at most one interval plus the next intake.
+ */
+export function sweepStagedContributions(laneRoot: string, nowMs: number = Date.now(), maxAgeMs: number = STALE_STAGED_MS): Promise<number> {
+  return removeStaleInSubdirs(laneRoot, STAGED_TMP, nowMs, maxAgeMs);
+}
+
 /**
  * Stage a set of contributions before the synchronous work write: validate and write each one to a hidden `.<name>.<rand>.tmp` file in
  * its lane (never `*.md`, so the curator's intake does not list it), then fsync them with fs.promises, off the loop. The write then
@@ -241,32 +252,38 @@ export interface StagedContributions {
  * and reports the real error.
  */
 export async function stageContributions(dataDir: string, actor: Actor, set: SubmittedBody[], inboxRoot?: string): Promise<StagedContributions> {
+  await sweepStagedContributions(inboxRoot ?? contributionsRoot(dataDir));
   const real = createSyncFilePort();
-  const byText = new Map<string, string>();
+  const byText = new Map<string, string[]>(); // text -> staged files (two contributions can have the same text)
   const written: string[] = [];
-  const discard = (): void => { for (const f of written.splice(0)) real.remove(f); byText.clear(); };
+  const discard = (): void => {
+    // A staged file still here was never consumed by the write (its text differed, e.g. a changed timestamp): the fast path missed, the write did the work itself.
+    if (written.length > 0) console.warn(`[contributions] ${written.length} staged contribution file(s) were not used by the write (fast path missed)`);
+    for (const f of written.splice(0)) real.remove(f);
+    byText.clear();
+  };
   try {
     const capture: SyncFilePort = {
       ...real,
-      createFsynced(path, text, mode) { real.writeText(path, text); real.chmod(path, mode); written.push(path); byText.set(text, path); },
+      createFsynced(path, text, mode) { real.writeText(path, text); real.chmod(path, mode); written.push(path); byText.set(text, [...(byText.get(text) ?? []), path]); },
       rename() { /* staged, not delivered */ },
       remove() { /* the staged file is the point */ },
     };
     const pendingDirSync = new Set<string>();
     for (const submitted of set) storeContribution(dataDir, actor, submitted, inboxRoot, undefined, undefined, { files: capture, pendingDirSync });
     for (const f of written) {
-      const fh = await open(f, "r+");
-      try { await fh.sync(); } finally { await fh.close(); }
+      await fsyncFileAsync(f);
     }
   } catch {
-    for (const f of written.splice(0)) await unlink(f).catch(() => undefined);
+    for (const f of written.splice(0)) await removeFileAsync(f);
     byText.clear();
   }
   const files: SyncFilePort = {
     ...real,
     createFsynced(path, text, mode) {
-      const staged = byText.get(text);
-      if (staged && real.exists(staged)) { byText.delete(text); real.rename(staged, path); const i = written.indexOf(staged); if (i >= 0) written.splice(i, 1); return; }
+      const list = byText.get(text);
+      const staged = list?.find((f) => real.exists(f));
+      if (list && staged) { list.splice(list.indexOf(staged), 1); real.rename(staged, path); const i = written.indexOf(staged); if (i >= 0) written.splice(i, 1); return; }
       real.createFsynced(path, text, mode);
     },
   };

@@ -12,6 +12,7 @@ import { ACTIVITY_VERSION, ACTIVITY_BATCH_MAX, ActivityActorSchema, ActivityDeta
 export const ACTIVITY_PERSISTED_VERBS = [
   "bound", "unbound", "subagent-spawned", "subagent-finished", "subagent-resumed", "contribution", "shipped", "needs-you", "answered",
   "work-handoff", "work-reviewed", "memory-observe", "memory-consolidate", "memory-promote", "curate-start", "curate-done",
+  "runaway-killed",
 ] as const satisfies readonly ActivityVerb[];
 export type ActivityPersistedVerb = (typeof ACTIVITY_PERSISTED_VERBS)[number];
 export function isPersistedActivityVerb(verb: string): verb is ActivityPersistedVerb {

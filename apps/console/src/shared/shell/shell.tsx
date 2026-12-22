@@ -8,6 +8,7 @@ import { PaneProvider } from "../panes/pane-context";
 import { ChatBarHost } from "../chat-bar/chat-bar";
 import { ReplyNotifier } from "./reply-notifier";
 import { NeedsYouNotify } from "./needs-you-notify";
+import { RunawayNotifier } from "./runaway-notifier";
 import { Sidebar, groupOfPath, isActive, sidebarNav } from "./sidebar";
 import { WhatsNew } from "./whats-new";
 import { applyOldLocation, useRoute } from "./route-seam";
@@ -64,6 +65,7 @@ function ShellFrame({ systems, banner, pair, notify }: { systems: readonly Syste
 			{resolved.kind !== "pair" ? (
 				<>
 					<ReplyNotifier />
+					<RunawayNotifier />
 					<WhatsNew />
 				</>
 			) : null}

@@ -69,6 +69,7 @@ import { usage } from "./adapters/usage.js";
 import type { PriceTable, UsageBackfillSource, UsageIngestCall } from "./ports/usage.js";
 import { createWolfStamper } from "./activity/usage-stamp.js";
 import { startWatchdog, type WatchdogHandle } from "./watchdog/index.js";
+import { makeKillNotifier } from "./watchdog/kill-notice.js";
 import { threadIdOfConversation } from "@wolfpack/engine/tools/fence.js";
 import { ThreadCosts } from "./threads/thread-cost.js";
 import { effectiveThreadModel } from "./threads/thread-model-resolve.js";
@@ -417,6 +418,8 @@ async function startConfigured(
       setTier: (conv, tier, stored) => conv.configure(modelForThread(tier, stored)),
     };
     let watchdog: WatchdogHandle | undefined; // started once `server` exists
+    const activityBag = activityOpt(env, config.identity.name, config.file, log);
+    const activityPub = "activity" in activityBag ? activityBag.activity : undefined;
     const server = new WolfServer({
       threadCosts,
       ...(classifierModel ? { classifierModel } : {}),
@@ -506,11 +509,12 @@ async function startConfigured(
             },
           }
         : {}),
-      ...activityOpt(env, config.identity.name, config.file, log),
+      ...activityBag,
       onError: (e) => log(`server error: ${String(e)}`),
     });
     watchdog = startWatchdog({
       ...config.watchdog,
+      ...(activityPub ? { onKills: makeKillNotifier({ emit: (d) => activityPub.emit(d) }) } : {}),
       // an owner's thread part is the thread id; a subagent's is its own id (`<parent>/sub-x`), which the registry serves too
       threadAlive: (id) => {
         const t = server.threads.get(id);

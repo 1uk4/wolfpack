@@ -313,7 +313,11 @@ export class WorkClient {
     }
     const p = { path: { id } };
     if (tail === "record") return out(api.work.appendRecord({ ...p, body: b }));
-    if (tail === "hold") return out(method === "PUT" ? api.work.hold(p) : api.work.unhold(p));
+    if (tail === "hold") {
+      // The hold routes read the wolf from the BODY ({wolf}), not X-Wolf: with several active wolves on this host an unnamed claim is refused.
+      const named = { ...p, ...(this.wolf ? { body: { wolf: this.wolf } } : {}) } as never;
+      return out(method === "PUT" ? api.work.hold(named) : api.work.unhold(named));
+    }
     if (tail === "requests") return out(api.work.fileRequest({ ...p, body: b }));
     if (tail !== undefined) throw new NoSdkOpError(`no SDK op for ${method} /${id}/${tail}`);
     if (method === "GET") return out(api.work.get(p));

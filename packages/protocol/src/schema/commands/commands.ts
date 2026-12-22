@@ -25,9 +25,9 @@ export const SubmitRequestSchema = z.object({
 export type SubmitRequest = z.infer<typeof SubmitRequestSchema>;
 
 export const SubmitAckSchema = z.object({
-  /** Id of the user message created by this submit. */
+  /** Id of the user message created by this submit. `held`: an agent or system message waiting behind an open question; it is delivered, in order, once the question settles. */
   messageId: z.string(),
-  disposition: z.enum(["started", "steered", "queued"]),
+  disposition: z.enum(["started", "steered", "queued", "held"]),
 });
 export type SubmitAck = z.infer<typeof SubmitAckSchema>;
 

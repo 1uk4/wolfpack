@@ -289,7 +289,7 @@ export function foldPendingOther(card: Card, draft: CardDraft, typed: Record<str
  */
 export function foldCardEvent(
 	cards: ThreadCards,
-	ev: { type: "card-pending"; card: PendingCard } | { type: "card-settled"; callId: string; outcome: "answered" | "dismissed"; closed?: CardClosed },
+	ev: { type: "card-pending"; card: PendingCard } | { type: "card-settled"; callId: string; outcome: "answered" | "dismissed"; closed?: CardClosed; pageAnswers?: CardAnswers; pagesDone?: number; draft?: CardAnswers },
 ): ThreadCards {
 	if (ev.type === "card-pending") {
 		const p = ev.card;
@@ -300,6 +300,6 @@ export function foldCardEvent(
 	const call = cards.calls[ev.callId];
 	return {
 		pending: cards.pending.filter((p) => p.callId !== ev.callId),
-		calls: call && ev.outcome === "dismissed" ? { ...cards.calls, [ev.callId]: { ...call, dismissed: true, closed: ev.closed === "skipped" ? "skipped" : "superseded" } } : cards.calls,
+		calls: call && ev.outcome === "dismissed" ? { ...cards.calls, [ev.callId]: { ...call, dismissed: true, closed: ev.closed === "skipped" ? "skipped" : "superseded", ...(ev.pageAnswers ? { pageAnswers: ev.pageAnswers } : {}), ...(ev.pagesDone !== undefined ? { pagesDone: ev.pagesDone } : {}), ...(ev.draft ? { draft: ev.draft } : {}) } } : cards.calls,
 	};
 }

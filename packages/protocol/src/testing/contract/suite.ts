@@ -639,22 +639,22 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
       await expectError(await call(v1Path("GET /v1/threads/:id/settings", { id: "nope/nope" })), "not_found");
       await expectError(await put("nope/nope", { tier: "fast" }), "not_found");
       const before = await expectJson(await call(v1Path("GET /v1/threads/:id/settings", { id: threadId })), v1Schema("GET", "/v1/threads/:id/settings"));
-      expect(before).toMatchObject({ tier: "main", autoShip: false, steer: true });
+      expect(before).toMatchObject({ tier: "main", autonomy: "ask", steer: true });
       await expectError(await put(threadId, {}), "invalid_request");
       await expectError(await put(threadId, { tier: "huge" }), "invalid_request");
-      await expectError(await put(threadId, { autoShip: "yes" }), "invalid_request");
-      const one = await expectJson(await put(threadId, { autoShip: true }), v1Schema("PATCH", "/v1/threads/:id"));
-      expect(one.settings).toMatchObject({ tier: "main", autoShip: true });
+      await expectError(await put(threadId, { autonomy: "yes" }), "invalid_request");
+      const one = await expectJson(await put(threadId, { autonomy: "auto-ship" }), v1Schema("PATCH", "/v1/threads/:id"));
+      expect(one.settings).toMatchObject({ tier: "main", autonomy: "auto-ship" });
       const two = await expectJson(await put(threadId, { tier: "fast" }), v1Schema("PATCH", "/v1/threads/:id"));
-      expect(two.settings).toMatchObject({ tier: "fast", autoShip: true });
+      expect(two.settings).toMatchObject({ tier: "fast", autonomy: "auto-ship" });
       const read = await expectJson(await call(v1Path("GET /v1/threads/:id/settings", { id: threadId })), v1Schema("GET", "/v1/threads/:id/settings"));
-      expect(read).toMatchObject({ tier: "fast", autoShip: true });
+      expect(read).toMatchObject({ tier: "fast", autonomy: "auto-ship" });
       const detail = await expectJson(await call(v1Path("GET /v1/threads/:id", { id: threadId })), v1Schema("GET", "/v1/threads/:id"));
-      expect(detail.settings).toEqual({ tier: "fast", autoShip: true, steer: true });
+      expect(detail.settings).toEqual({ tier: "fast", autonomy: "auto-ship", autoShip: true, steer: true });
       const off = await expectJson(await put(threadId, { steer: false }), v1Schema("PATCH", "/v1/threads/:id"));
       expect(off.settings).toMatchObject({ steer: false });
       expect(await expectJson(await call(v1Path("GET /v1/threads/:id/settings", { id: threadId })), v1Schema("GET", "/v1/threads/:id/settings"))).toMatchObject({ tier: "fast", steer: false });
-      await expectJson(await put(threadId, { tier: "main", autoShip: false, steer: true }), v1Schema("PATCH", "/v1/threads/:id"));
+      await expectJson(await put(threadId, { tier: "main", autonomy: "ask", steer: true }), v1Schema("PATCH", "/v1/threads/:id"));
     });
 
     itW("context + compact: stats answer the schema, compact is accepted (also with instructions), bad bodies are invalid_request, unknown thread is not_found", async () => {

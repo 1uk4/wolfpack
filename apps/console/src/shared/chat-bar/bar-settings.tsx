@@ -2,18 +2,16 @@
 
 /**
  * The floating chat's settings gear (top-right icon group): a small toggle list for the attached thread. A compact popover above the bar
- * on desktop, a bottom sheet (rows of at least 44px) on the phone. Today it holds Auto-ship tasks, bound to the thread's own setting
- * on the wolf, so the switch here and the one beside the thread page's send button are the same value (both write through the composer deps).
+ * on desktop, a bottom sheet (rows of at least 44px) on the phone. Holds the thread's Autonomy level (Ask me / Auto-ship / Hands-off), bound to its own setting on the wolf and written through the composer deps.
  */
 import { BAR_ICON } from "./bar-icon-button";
 import { SettingsIcon } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { createThreadSettings, type SettingsValues } from "../../systems/thread/model/thread-settings";
+import { autonomyLevelsFor, autonomyNote, createThreadSettings, settingsValuesOf } from "../../systems/thread/model/thread-settings";
 import { cn } from "../ui/cn";
-import { Select, Switch } from "../ui/form";
+import { Switch } from "../ui/form";
 import { Hint } from "../ui/hint";
 import { useFrameComposerDeps, useFrameThreads } from "../shell/frame-data";
-import { useModelCatalog } from "../query/frame-hooks";
 import { BAR_Z } from "./bar-z";
 
 export function BarSettings({ threadId, phone, buttonClass, extra }: { threadId: string; phone: boolean; buttonClass: string; /** Extra rows above the toggles (the phone's Full screen); gets the menu's close. */ extra?: (close: () => void) => ReactNode }) {
@@ -63,37 +61,52 @@ const FOCUSABLE = "button:not(:disabled), [href], input:not(:disabled), [tabinde
 function useBarThreadSettings(threadId: string) {
 	const { load } = useFrameThreads();
 	const deps = useFrameComposerDeps();
-	const server = load.status === "ready" ? (load.data.find((t) => t.id === threadId)?.settings as SettingsValues | undefined) : undefined;
+	const row = load.status === "ready" ? load.data.find((t) => t.id === threadId) : undefined;
+	const server = row?.settings ? settingsValuesOf(row.settings) : undefined;
+	const mergeTarget = row?.mergeTarget;
+	const kind = row?.kind;
 	const loaded = load.status === "ready";
 	const loadFailed = load.status === "error";
-	const settings = useMemo(() => createThreadSettings(server ?? { tier: "main", autoShip: false, steer: true }, (patch) => deps.updateSettings(threadId, patch)), [threadId, deps]); // eslint-disable-line react-hooks/exhaustive-deps -- `server` only seeds; adopt() below follows it
+	const settings = useMemo(() => createThreadSettings(server ?? { tier: "main", autonomy: "ask", steer: true }, (patch) => deps.updateSettings(threadId, patch)), [threadId, deps]); // eslint-disable-line react-hooks/exhaustive-deps -- `server` only seeds; adopt() below follows it
 	useEffect(() => {
 		if (server) settings.adopt(server);
-	}, [settings, server?.tier, server?.autoShip, server?.steer]); // eslint-disable-line react-hooks/exhaustive-deps
+	}, [settings, server?.tier, server?.autonomy, server?.steer]); // eslint-disable-line react-hooks/exhaustive-deps
 	const [state, setState] = useState(settings.get());
 	useEffect(() => {
 		setState(settings.get());
 		return settings.subscribe(() => setState(settings.get()));
 	}, [settings]);
-	return { state, loaded, loadFailed, change: settings.change };
+	return { state, loaded, loadFailed, mergeTarget, kind, change: settings.change };
 }
 
 /** Mounted only while open, so the thread's settings are read when the owner looks, not for every bar. */
 function SettingsMenu({ threadId, phone, onClose, extra }: { threadId: string; phone: boolean; onClose: () => void; extra?: (close: () => void) => ReactNode }) {
-	const { state, loaded, loadFailed, change } = useBarThreadSettings(threadId);
+	const { state, loaded, loadFailed, mergeTarget, kind, change } = useBarThreadSettings(threadId);
 	const dialog = useRef<HTMLDivElement | null>(null);
-	const autoShipId = useId();
+	const autonomyId = useId();
+	const noteId = useId();
+	const levels = autonomyLevelsFor(kind);
+	// A home thread never shows Hands-off; a stored hands-off still reads as Auto-ship there (the nearest shown level).
+	const current = levels.some((l) => l.id === state.autonomy) ? state.autonomy : "auto-ship";
+	// Roving tabindex: one tab stop; arrows, Home and End move the selection.
+	const onRadioKey = (e: React.KeyboardEvent) => {
+		const i = levels.findIndex((l) => l.id === current);
+		const to = e.key === "ArrowRight" || e.key === "ArrowDown" ? (i + 1) % levels.length : e.key === "ArrowLeft" || e.key === "ArrowUp" ? (i - 1 + levels.length) % levels.length : e.key === "Home" ? 0 : e.key === "End" ? levels.length - 1 : -1;
+		if (to < 0) return;
+		e.preventDefault();
+		void change({ autonomy: levels[to]!.id });
+		(e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')[to])?.focus();
+	};
 	const steerId = useId();
-	const mainHint = useModelCatalog().data?.find((m) => m.default)?.label;
 	const row = cn("flex w-full items-center gap-2 rounded-md px-2 py-1 text-sm", phone && "min-h-11");
 
-	// Focus moves in on open (the dialog itself until the switch is enabled, then the first control).
+	// Focus moves in on open (the dialog itself until the switch is enabled, then the checked autonomy radio, else the first control).
 	useEffect(() => {
 		const d = dialog.current;
 		if (!d) return;
 		const inside = document.activeElement && d.contains(document.activeElement) && document.activeElement !== d;
 		if (inside) return;
-		(d.querySelector(FOCUSABLE) as HTMLElement | null ?? d).focus();
+		(d.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]:not(:disabled)') ?? d.querySelector<HTMLElement>(FOCUSABLE) ?? d).focus();
 	}, [loaded, loadFailed]);
 
 	// On the phone sheet, Tab stays inside it.
@@ -139,25 +152,32 @@ function SettingsMenu({ threadId, phone, onClose, extra }: { threadId: string; p
 						Couldn't load settings
 					</p>
 				) : (
-					// The whole row is the hit target: a click on the words flips the switch.
-					<label htmlFor={autoShipId} className={cn(row, "cursor-pointer hover:bg-muted/60")}>
-						<span className="min-w-0 flex-1 truncate">Auto-ship tasks</span>
-						<Switch id={autoShipId} checked={state.autoShip} disabled={!loaded} onCheckedChange={(next) => void change({ autoShip: next })} aria-label="Auto-ship tasks" />
-					</label>
+					<div className="px-2 py-1">
+						<span id={autonomyId} className="text-sm">Autonomy</span>
+						<div role="radiogroup" tabIndex={-1} aria-labelledby={autonomyId} aria-describedby={noteId} data-testid="bar-autonomy" onKeyDown={onRadioKey} className={cn("mt-1 grid rounded-lg bg-muted/70 p-0.5 ring-1 ring-border/60", levels.length === 2 ? "grid-cols-2" : "grid-cols-3")}>
+							{levels.map((l) => (
+								<button
+									key={l.id}
+									type="button"
+									role="radio"
+									aria-checked={current === l.id}
+									tabIndex={l.id === current ? 0 : -1}
+									disabled={!loaded}
+									onClick={() => void change({ autonomy: l.id })}
+									className={cn("flex items-center justify-center rounded-md px-1 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50", phone ? "min-h-11" : "min-h-7", current === l.id ? "bg-background text-foreground shadow-sm ring-1 ring-border/60" : "text-muted-foreground hover:text-foreground")}
+								>
+									{l.label}
+								</button>
+							))}
+						</div>
+						<p id={noteId} data-testid="bar-autonomy-note" className="mt-1 text-xs text-muted-foreground">{autonomyNote(state.autonomy, mergeTarget)}</p>
+					</div>
 				)}
 				{loaded && (
 					<label htmlFor={steerId} className={cn(row, "cursor-pointer flex-wrap hover:bg-muted/60")}>
 						<span className="min-w-0 flex-1">Steer</span>
 						<Switch id={steerId} checked={state.steer !== false} onCheckedChange={(next) => void change({ steer: next })} aria-label="Steer" />
 						<span data-testid="bar-steer-hint" className="basis-full text-xs text-muted-foreground">{state.steer !== false ? "Messages sent while the wolf works go into the current turn" : "Messages wait and run after the current turn"}</span>
-					</label>
-				)}
-				{loaded && (
-					<label className={cn(row, "justify-between")}>
-						<span>Model tier</span>
-						<Select aria-label="Model tier" value={state.tier} onChange={(e) => void change({ tier: e.target.value as "main" | "smart" | "fast" })} className={cn("w-auto", phone && "min-h-11")}>
-							{["main", "smart", "fast"].map((t) => <option key={t} value={t}>{t === "main" && mainHint ? `main · ${mainHint}` : t}</option>)}
-						</Select>
 					</label>
 				)}
 				{state.error && (

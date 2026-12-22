@@ -21,14 +21,14 @@ it("every feature-thread writer leaves child-threads.json byte-identical", () =>
   expect(before).toContain("w/sub-1"); // (the file really holds the row)
   const id = "w/feature-work-x-1";
   saveThread(den, { id, conversationId: "9", kind: "feature", workItemId: "work-x-1", title: "f" });
-  setThreadSettings(den, id, { tier: "smart", autoShip: true, steer: false } as never);
+  setThreadSettings(den, id, { tier: "smart", autonomy: "auto-ship", steer: false } as never);
   saveThreadModel(den, id, false, { provider: "p", id: "m" });
   setThreadWorkspace(den, id, undefined, undefined, "main");
   claimEndOfFeature(den, id);
   releaseEndOfFeature(den, id);
   setThreadArchived(den, id, true);
   removeThread(den, id);
-  saveHomeSettings(den, { tier: "smart", autoShip: false, steer: true } as never);
+  saveHomeSettings(den, { tier: "smart", autonomy: "ask", steer: true } as never);
   writeHomeSettingsKeys(den, { model: null });
   expect(readFileSync(childThreadsFile(den), "utf8")).toBe(before);
 });

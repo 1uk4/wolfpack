@@ -12,6 +12,7 @@ import { RunawayNotifier } from "./runaway-notifier";
 import { Sidebar, groupOfPath, isActive, sidebarNav } from "./sidebar";
 import { WhatsNew } from "./whats-new";
 import { applyOldLocation, useRoute } from "./route-seam";
+import { useViewportVars } from "./use-viewport-vars";
 
 const link =
 	"flex min-h-11 min-w-11 items-center gap-2 rounded-md px-3 text-sm hover:bg-neutral-500/10 aria-[current=page]:bg-neutral-500/15 aria-[current=page]:font-medium";
@@ -38,6 +39,7 @@ function useDesktop(): boolean {
 function ShellFrame({ systems, banner, pair, notify }: { systems: readonly SystemManifest[]; /** The connection banner: pinned at the top of the content area. */ banner?: ReactNode; /** The pair page body. */ pair?: ReactNode; /** Raise the needs-you notifications (paired only). Not on the pair page. */ notify?: boolean }): ReactNode {
 	const resolved = useRoute(systems);
 	const desktop = useDesktop();
+	useViewportVars();
 	const path = resolved.kind === "route" ? resolved.route.path : "";
 	useEffect(() => {
 		applyOldLocation();
@@ -46,7 +48,7 @@ function ShellFrame({ systems, banner, pair, notify }: { systems: readonly Syste
 	const bar = sidebarNav(systems).map((i) => ({ ...i, href: `#${i.path}` }));
 	const group = groupOfPath(systems, path);
 	return (
-		<div className="flex h-app flex-col overflow-clip md:flex-row">
+		<div data-wp-shell className="flex h-app flex-col overflow-clip md:flex-row">
 			{desktop && resolved.kind !== "pair" ? <Sidebar systems={systems} /> : null}
 			<main className="relative flex min-h-0 min-w-0 flex-1 flex-col md:pb-0!" style={{ paddingBottom: "calc(4rem + var(--safe-bottom))" }}>
 				{banner}

@@ -51,6 +51,9 @@ export const inboxDir = (r: KbRoots, wolf: string) =>
   join(r.opsRoot, "inbox", safeSegment(wolf, "wolf name"));
 export const receiptsDir = (r: KbRoots, wolf: string) =>
   join(r.opsRoot, "receipts", safeSegment(wolf, "wolf name"));
+/** Record lines the hub's auto-fold dropped from a work item's Record (work-wolfpack-9UtZoUZ). Under opsRoot: not synced, mirrored or exported. */
+export const recordArchiveFile = (r: KbRoots, workId: string) =>
+  join(r.opsRoot, "record-archive", `${safeSegment(workId, "work id")}.md`);
 /** Contributions the sweep gave up on (over budget / repeated failures). Not synced. */
 export const parkedDir = (r: KbRoots, wolf: string) =>
   join(r.opsRoot, "parked", safeSegment(wolf, "wolf name"));

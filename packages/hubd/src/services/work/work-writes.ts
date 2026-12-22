@@ -12,7 +12,7 @@
 import { isCompleteStage, roleOfWorkKind } from "@wolfpack/kb-core";
 import { createHash, randomBytes } from "node:crypto";
 import { dirname, join, relative, isAbsolute } from "node:path";
-import { appendWorkLedger, runWorkTransaction, flushWorkTransaction, withLedgerAttribution, type LedgerAttribution, assignWork, commitWorkItem, createWork, deleteWork, graduateWork, linkWork, loadWorkState, moveWork, resolveWorkItem, retitleWork, scheduleWork, setCriteria, setStanding, stageWork, archiveWork, recordWorkContent, unlinkWork, type CreateWorkInput } from "@wolfpack/kb-store/client";
+import { peekWorkState, appendWorkLedger, runWorkTransaction, flushWorkTransaction, withLedgerAttribution, type LedgerAttribution, assignWork, commitWorkItem, createWork, deleteWork, graduateWork, linkWork, loadWorkState, moveWork, resolveWorkItem, retitleWork, scheduleWork, setCriteria, setStanding, stageWork, archiveWork, recordWorkContent, unlinkWork, type CreateWorkInput } from "@wolfpack/kb-store/client";
 import type { WorkId } from "@wolfpack/kb-core";
 import {
   now,
@@ -25,8 +25,9 @@ import {
   type SectionName,
 } from "@wolfpack/kb-store/shared";
 import { HubError } from "../../server/errors.js";
+import { archiveFolded, dropRecordArchive } from "./record-archive.js";
 import { createSyncFilePort } from "../../ports/sync-files.js";
-import { DEFAULT_WORKSPACE_SHAPE, LOG_FULL, recordFullLimitMessage, recordLimits, recordOverLimit, startPlan, type WorkspaceShape, type Actor, type CreateWorkRequest, type V1ErrorCode, type PatchWorkOp, type PatchWorkRequest, type RecordLimits } from "@wolfpack/protocol";
+import { DEFAULT_WORKSPACE_SHAPE, LOG_FULL, foldRecord, recordFullLimitMessage, recordLimits, recordOverLimit, startPlan, type WorkspaceShape, type Actor, type CreateWorkRequest, type V1ErrorCode, type PatchWorkOp, type PatchWorkRequest, type RecordLimits } from "@wolfpack/protocol";
 
 /** One ledger line appended by a write, as parsed JSON (the WorkEvent shape; opaque here). */
 export type LedgerEvent = Record<string, unknown> & { type: string; id: string };
@@ -92,7 +93,7 @@ function recordSectionText(body: string): string {
  * Append lines to the Record of `body` (pure). Skips a line whose ids are all already in the Record. Returns the new body and how many lines
  * were added; throws `log_full` (409) when the Record would pass the cap, `invalid_request` for bad lines or an unknown group.
  */
-export function appendRecordLines(body: string, kind: string, lines: RecordLine[], group?: string, limits: RecordLimits = recordLimits(DEFAULT_WORKSPACE_SHAPE, kind)): { body: string; added: number } {
+export function appendRecordLines(body: string, kind: string, lines: RecordLine[], group?: string, limits: RecordLimits = recordLimits(DEFAULT_WORKSPACE_SHAPE, kind)): { body: string; added: number; dropped?: string[] } {
   if (lines.length > limits.linesPerCall) throw new HubError("invalid_request", `recordAppend takes at most ${limits.linesPerCall} lines per call`);
   if (group !== undefined && !(RECORD_GROUPS as readonly string[]).includes(group)) throw new HubError("invalid_request", `group must be one of ${RECORD_GROUPS.join(", ")}`);
   const stored = lines.map((l) => ({ l, text: recordLineText(l, limits) }));
@@ -106,6 +107,9 @@ export function appendRecordLines(body: string, kind: string, lines: RecordLine[
     fresh.push(text);
   }
   if (fresh.length === 0) return { body, added: 0 };
+  // Auto-fold (work-wolfpack-9UtZoUZ): make room by folding the oldest bullets; an append that cannot fit even so falls to log_full below.
+  const folded = foldRecord(rec, fresh.join("\n"), limits.totalMax);
+  rec = folded.record;
   if (group && roleOfWorkKind(kind) === "deliverable") {
     const rl = rec ? rec.split("\n") : [];
     const h = rl.findIndex((x) => x.trim() === `### ${group}`);
@@ -120,7 +124,7 @@ export function appendRecordLines(body: string, kind: string, lines: RecordLine[
     rec = rl.join("\n");
   } else rec = rec ? `${rec}\n${fresh.join("\n")}` : fresh.join("\n");
   if (recordOverLimit(rec, limits.totalMax)) throw new HubError("conflict", recordFullLimitMessage(rec, limits.totalMax), { code: LOG_FULL });
-  return { body: replaceSection(body, "record", rec), added: fresh.length };
+  return { body: replaceSection(body, "record", rec), added: fresh.length, ...(folded.dropped.length ? { dropped: folded.dropped } : {}) };
 }
 
 /** The only section name the Record writer sends, matched exactly (case and spacing): the heading `## Record`. */
@@ -268,7 +272,7 @@ export function applyBatch(roots: KbRoots, entries: BatchEntry[], hooks: ApplyHo
   probeItemDomains(roots, entries.map((e) => e.id));
   const { value: staged, tx } = runWorkTransaction(roots, () =>
     entries.map((e) => {
-      if (!loadWorkState(roots).get(e.id as never)) throw new HubError("not_found", `work item ${e.id} not found`);
+      if (!peekWorkState(roots).get(e.id as never)) throw new HubError("not_found", `work item ${e.id} not found`);
       return applyOpsUnchecked(roots, e.id, e.ops, opts);
     }),
   );
@@ -299,6 +303,8 @@ export interface ApplyOptions {
   holder?: string;
   /** Out: `count` is raised by the number of Record lines a recordAppend actually added (0 for a replay). */
   recordAdded?: { count: number };
+  /** The clock for the archive's fold stamp (tests). */
+  now?: () => Date;
 }
 
 /** The one Record write path (recordAppend and note): closed once archived, limits from the workspace, a line skipped only when all its ids are present, a revision bump when anything was added. */
@@ -308,6 +314,7 @@ function appendToRecord(roots: KbRoots, cur: Item, lines: RecordLine[], group: s
   const r = appendRecordLines(resolveWorkItem(roots, cur.domain as string, cur.id as string)?.body ?? "", kind, lines, group, recordLimitsFor(roots, String(cur.domain), kind));
   if (opts.recordAdded) opts.recordAdded.count += r.added;
   if (r.added > 0) {
+    if (r.dropped) archiveFolded(roots, String(cur.id), r.dropped, (opts.now ?? (() => new Date()))()); // before the commit: a failed archive write aborts the write
     commitWorkItem(roots, cur, r.body);
     recordWorkContent(roots, cur.id as WorkId, "record"); // the ledger trace that counts the write in the revision
   }
@@ -486,7 +493,9 @@ export function createItem(roots: KbRoots, req: CreateWorkRequest) {
  */
 export function deleteItem(roots: KbRoots, id: string): string[] {
   probeItemDomains(roots, [id], true);
-  return deleteWork(roots, id).items.map((i) => i.id as string);
+  const ids = deleteWork(roots, id).items.map((i) => i.id as string);
+  for (const i of ids) dropRecordArchive(roots, i);
+  return ids;
 }
 /**
  * Graduation = the agent route's behaviour: mark the item graduated on the ledger. There is no LLM/distill step in that route.
@@ -494,7 +503,7 @@ export function deleteItem(roots: KbRoots, id: string): string[] {
  */
 export function graduateItem(roots: KbRoots, id: string) {
   probeItemDomains(roots, [id]);
-  return graduateWork(roots, id).item;
+  return graduateWork(roots, id).item; // the Record archive is dropped only by the preview-based confirm route, which consumed it
 }
 
 /**
@@ -742,7 +751,7 @@ export function readLedgerSince(roots: KbRoots, offset: number): { events: Ledge
     if (!line.trim()) continue;
     try {
       const o = JSON.parse(line);
-      if (o && typeof o === "object") events.push(o as LedgerEvent);
+      if (o && typeof o === "object" && !Array.isArray(o)) events.push(o as LedgerEvent);
     } catch {
       /* ignore */
     }

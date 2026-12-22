@@ -1,4 +1,4 @@
-// The composer's settings write over the SDK: PATCH /v1/threads/:id with tier and/or autoShip.
+// The composer's settings write over the SDK: PATCH /v1/threads/:id with tier and/or autonomy.
 // The picker offers the three tiers and reads the current values from the thread's own `settings`; the model hint comes from
 // the catalog (`models.list()`, see service.ts `queries.models`).
 import type { V1Api } from "@wolfpack/client";

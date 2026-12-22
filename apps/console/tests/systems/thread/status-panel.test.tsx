@@ -132,3 +132,21 @@ describe("StatusPanel compact", () => {
 		assert.equal(calls, 1);
 	});
 });
+
+describe("StatusPanel strip", () => {
+	it("shows the task chip and every pin together without opening the panel, each with a close that hides or unpins", async () => {
+		store.pin("t", { kind: "checklist", id: "c1", title: "Ship list", pinnedBy: "agent" });
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		root = createRoot(host);
+		let hidden = 0;
+		await act(async () => { root!.render(<StatusPanel threadId="t" context={null} feature={null} objects={[]} boundTask="work-x-T1" boundTitle="Fix the lamp" onHideTask={() => void hidden++} />); });
+		assert.equal(host.querySelector('[data-testid="status-panel-body"]'), null);
+		assert.match(host.querySelector('[data-testid="status-task"]')!.textContent!, /Fix the lamp/);
+		assert.match(host.querySelector('[data-testid="status-pin"]')!.textContent!, /Ship list/);
+		await act(async () => { (host.querySelector('[aria-label="Hide task Fix the lamp"]') as HTMLElement).click(); });
+		assert.equal(hidden, 1);
+		await act(async () => { (host.querySelector('[aria-label="Unpin Ship list"]') as HTMLElement).click(); });
+		assert.equal(host.querySelectorAll('[data-testid="status-pin"]').length, 0);
+	});
+});

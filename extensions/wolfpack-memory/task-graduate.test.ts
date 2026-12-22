@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtempSync, rmSync, readdirSync, existsSync } from "node:fs";
+import { mkdtempSync, rmSync, readdirSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Engine } from "@wolfpack/engine";
@@ -311,6 +311,38 @@ describe("task_graduate ids: one multi-select card for several finished items", 
     const t = r.content[0].text;
     expect(t).toMatch(new RegExp(`${a.id}: picked, approval request \\S+ filed`));
     expect(t).toMatch(new RegExp(`${b.id}: picked, approval request \\S+ filed`));
+  });
+
+  it("reconcile after the request was filed says the approval is pending, not that the preview expired; an archived item says archived", async () => {
+    withCards();
+    const a = shippedFeature("A", "2026-11-01");
+    const b = shippedFeature("B", "2026-11-02");
+    items.get(b.id)!.archived = true;
+    await runCard({ ids: [a.id] });
+    const answered = { status: "answered", card: { fields: [{ id: "picked", kind: "multi", options: [a.id, b.id].map((value) => ({ value })) }] }, answers: { picked: { value: [a.id, b.id] } }, laterResults: [] };
+    const conv = { latestCard: async () => answered, classify: async () => ({ kind: "main" }) };
+    expect((await runCard({ ids: [a.id], reconcile: true }, conv)).content[0].text).toMatch(new RegExp(`${a.id}: picked, approval request req-new filed`));
+    const again = (await runCard({ ids: [a.id, b.id], reconcile: true }, conv)).content[0].text;
+    expect(again).toContain(`${a.id}: picked; an approval request (req-new) was filed and may still be pending on the hub`);
+    expect(again).not.toContain("preview expired");
+    expect(again).toContain(`${b.id}: archived, not graduated`);
+  });
+
+  it("a filed-request reminder older than 7 days is ignored, and a new preview clears it", async () => {
+    withCards();
+    const a = shippedFeature("A", "2026-11-01");
+    const marker = join(den, "tasks", "graduation", `filed-${a.id}.json`);
+    const answered = { status: "answered", card: { fields: [{ id: "picked", kind: "multi", options: [{ value: a.id }] }] }, answers: { picked: { value: [a.id] } }, laterResults: [] };
+    const conv = { latestCard: async () => answered, classify: async () => ({ kind: "main" }) };
+    mkdirSync(join(den, "tasks", "graduation"), { recursive: true });
+    writeFileSync(marker, JSON.stringify({ requestId: "req-old", at: new Date(Date.now() - 8 * 24 * 3_600_000).toISOString() }));
+    const stale = (await runCard({ ids: [a.id], reconcile: true }, conv)).content[0].text;
+    expect(stale).toContain("preview expired");
+    expect(stale).not.toContain("req-old");
+    writeFileSync(marker, JSON.stringify({ requestId: "req-fresh", at: new Date().toISOString() }));
+    expect((await runCard({ ids: [a.id], reconcile: true }, conv)).content[0].text).toContain("req-fresh");
+    await runCard({ ids: [a.id] }); // offers a new preview
+    expect(existsSync(marker)).toBe(false);
   });
 
   it("with no card surface files one approval request per eligible id", async () => {

@@ -427,13 +427,29 @@ describe("subscription.get / subscription.set (work-wolfpack-j5cXJoQ)", () => {
     const file = join(d, "subscription.json");
     const r = createCommandRunner({ subscription: { file } });
     expect(r.supported()).toEqual(expect.arrayContaining(["subscription.get", "subscription.set"]));
-    expect(await r.handle(get)).toEqual({ t: "cmd.result", id: "c-41", ok: true, data: { exists: false, channel: "stable", mode: "button" } });
+    expect(await r.handle(get)).toEqual({ t: "cmd.result", id: "c-41", ok: true, data: { exists: false, channel: "stable", mode: "button", components: {} } });
     writeFileSync(file, `${JSON.stringify({ schema: 1, channel: "stable", mode: "off" })}\n`);
-    expect(await r.handle(set({ channel: "main", mode: "auto" }))).toEqual({ t: "cmd.result", id: "c-40", ok: true, data: { channel: "main", mode: "auto" } });
-    expect(readFileSync(file, "utf8")).toBe('{"schema":1,"channel":"main","mode":"auto"}\n');
+    expect(await r.handle(set({ channel: "main", mode: "auto" }))).toEqual({ t: "cmd.result", id: "c-40", ok: true, data: { channel: "main", mode: "auto", components: {} } });
+    expect(await r.handle(get)).toMatchObject({ ok: true, data: { channel: "main", mode: "auto", components: {} } });
     expect(statSync(file).mode & 0o777).toBe(0o664);
     expect(readdirSync(d)).toEqual(["subscription.json"]); // no temp file left behind
     expect(await r.handle(get)).toMatchObject({ ok: true, data: { exists: true, channel: "main", mode: "auto" } });
+  });
+
+  it("keeps saved per-component modes when a save omits them, clears them with {}, and rejects an unknown component (read back through get)", async () => {
+    const d = tmp();
+    const file = join(d, "subscription.json");
+    const r = createCommandRunner({ subscription: { file } });
+    const components = { console: "auto", hubd: "off" };
+    expect(await r.handle(get)).toMatchObject({ ok: true, data: { components: {} } });
+    expect(await r.handle(set({ channel: "stable", mode: "button", components }))).toMatchObject({ ok: true, data: { channel: "stable", mode: "button", components } });
+    expect(await r.handle(get)).toMatchObject({ ok: true, data: { components } });
+    // A channel-only save (older console, or the channel select) must not wipe the overrides.
+    expect(await r.handle(set({ channel: "main", mode: "button" }))).toMatchObject({ ok: true, data: { channel: "main", components } });
+    expect(await r.handle(get)).toMatchObject({ ok: true, data: { channel: "main", components } });
+    expect(await r.handle(set({ channel: "main", mode: "button", components: { nginx: "auto" } }))).toMatchObject({ ok: false, code: "invalid_args" });
+    expect(await r.handle(set({ channel: "main", mode: "button", components: {} }))).toMatchObject({ ok: true, data: { components: {} } });
+    expect(await r.handle(get)).toMatchObject({ ok: true, data: { components: {} } });
   });
 
   it("rejects a bad channel or mode without touching the file", async () => {

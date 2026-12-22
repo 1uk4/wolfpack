@@ -436,6 +436,17 @@ export function currentEntryHashes(roots: KbRoots, model: string = resolveEmbedC
   return new Set([...scanEntries(roots, model)].map((e) => e.hash));
 }
 
+/** currentEntryHashes that yields to the event loop every YIELD_EVERY entries (the tick calls this one). */
+export async function currentEntryHashesAsync(roots: KbRoots, model: string = resolveEmbedConfig().model): Promise<Set<string>> {
+  const out = new Set<string>();
+  let n = 0;
+  for (const e of scanEntries(roots, model)) {
+    out.add(e.hash);
+    if (++n % YIELD_EVERY === 0) await yieldToLoop();
+  }
+  return out;
+}
+
 /**
  * Build the entry-vector index the librarian routes against. Scans every curated entry
  * in kb-base, embeds a consistent text shape (cached by hash), and tags each

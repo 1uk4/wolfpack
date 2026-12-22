@@ -31,6 +31,12 @@ describe("observation archive", () => {
     expect(findArchived(root, observationHash(obs))).toMatchObject({ outcome: "discarded", target: "archived" });
   });
 
+  it("skips array, scalar and null lines like malformed ones (work-wolfpack-kIhupy4)", () => {
+    appendArchive(root, [{ obs, outcome: "written", target: "work-f1" }]);
+    appendFileSync(archivePath(root), "[1]\n7\n\"s\"\nnull\n");
+    expect(readArchive(root).map((e) => e.content)).toEqual(["chose X"]);
+  });
+
   it("still reads the old discarded.jsonl, folded into the archive", () => {
     mkdirSync(join(root, ".memory", "pool"), { recursive: true });
     writeFileSync(discardLogPath(root), JSON.stringify({ ...obs, discardedAt: "2026-10-20T00:00:00Z", reason: "deleted" }) + "\nnot json\n");

@@ -177,7 +177,10 @@ export function appendDiscarded(root: string, items: Array<{ obs: ArchiveItem["o
 function readJsonl(file: string): Array<Record<string, unknown>> {
   try {
     return readFileSync(file, "utf-8").split("\n").filter((l) => l.trim()).flatMap((l) => {
-      try { return [JSON.parse(l) as Record<string, unknown>]; } catch { return []; }
+      try {
+        const v: unknown = JSON.parse(l);
+        return v && typeof v === "object" && !Array.isArray(v) ? [v as Record<string, unknown>] : [];
+      } catch { return []; }
     });
   } catch {
     return [];

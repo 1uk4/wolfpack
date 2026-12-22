@@ -739,11 +739,12 @@ describe("dependencies in a new worktree", () => {
     const { w } = await boot({ repo: lockedRepo() });
     await say(w, "spawn writer: PWD please");
     await settled(w, 1);
-    const [rec] = regOf(w).children;
+    const [rec] = regOf(w).children; // (read before the settle cleanup clears rec.workspace; only the id is used)
     const text = await firstText(w);
     expect(text).toMatch(/^Dependencies: install failed \(exit 1, log: .*pnpm-install\.log\); run `pnpm install` yourself\nLast log lines:\nboom\n\nPWD please$/);
     await vi.waitFor(() => expect(ledgerOf(w, rec.id)).toContain("removed the finished worktree")); // (a clean, merged worktree loses nothing; a resume recreates it)
-    expect(existsSync(rec.workspace.path)).toBe(false);
+    const path = /removed the finished worktree (\S+)/.exec(ledgerOf(w, rec.id))![1];
+    expect(existsSync(path)).toBe(false);
   });
 
   it("without a pnpm-lock.yaml nothing is installed and the brief is unchanged", async () => {

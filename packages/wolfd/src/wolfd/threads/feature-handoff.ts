@@ -169,6 +169,7 @@ export class FeatureHandoff {
         this.d.focusStore.bindFeature(id, { workId: workItemId, domain: info.domain });
         t = this.d.registry.makeThread(summary, conv);
         await t.attach();
+        this.d.settings.mirrorAutoShip(t); // the extension reads the per-conversation file, not the registry: write it now, not at the next boot
       } catch (e) {
         this.d.threads.delete(id);
         await t?.close().catch(() => {});

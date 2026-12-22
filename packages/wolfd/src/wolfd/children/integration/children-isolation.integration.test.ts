@@ -65,6 +65,7 @@ function scripted(gate?: Promise<void>) {
       }
       return fauxAssistantMessage(`parent: ${lastText.slice(0, 40)}`);
     }
+    if (lastText.includes("WRITEFILE")) return tool("bash", { command: "echo kept > note.txt" });
     if (lastText.includes("PWD")) return tool("bash", { command: "pwd" });
     if (lastText.includes("SLOW")) {
       await Promise.race([gate, new Promise<void>((r) => options?.signal?.addEventListener("abort", () => r()))]);
@@ -108,6 +109,10 @@ const settled = (w: TestWolf, n: number, parent = w.home) =>
   }, { timeout: 8000 });
 const regOf = (w: TestWolf): { children: Array<Record<string, any>> } => ({ children: readChildren(w.wolf.config.den) as never });
 const threadsOf = (w: TestWolf): { threads: Array<Record<string, any>> } => JSON.parse(readFileSync(join(w.wolf.config.den, "wolfd", "threads.json"), "utf8"));
+/** The child's ledger text: the cleanup writes "kept: <why>" or "removed the finished worktree" there once it has decided. */
+const ledgerOf = (w: TestWolf, id: string): string => {
+  try { return readFileSync(join(w.wolf.config.den, "wolfd", "ledgers", `${id.replace(/[^A-Za-z0-9_-]/g, "_")}.jsonl`), "utf8"); } catch { return ""; }
+};
 const branches = (r: TempRepo) => r.git(["branch", "--format=%(refname:short)"]).split("\n").sort();
 const real = (p: string) => realpathSync.native(p);
 const FEATURE = "work-wolfpack-feat0001";
@@ -115,18 +120,148 @@ const FEATURE = "work-wolfpack-feat0001";
 const FEATURE_BRANCH = "feat/eat0001-work-wolfpack-feat0001";
 const openFeature = async (w: TestWolf) => (await w.client.createThread!("testwolf", { kind: "feature", workItemId: FEATURE })).id;
 
+describe("finished worktree cleanup (work-wolfpack-JqkTCRM)", () => {
+  it("a resume sent while the settle cleanup is still reading git keeps the child's work: the cleanup yields, nothing is removed under a live child", async () => {
+    const bin = mkdtempSync(join(tmpdir(), "git-slow-"));
+    const realGit = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
+    // status inside a child worktree answers late, so the cleanup is still deciding when the resume arrives
+    writeFileSync(join(bin, "git"), `#!/bin/sh\nout=$(${realGit} "$@"; echo "~$?")\ncode=\${out##*~}; out=\${out%~*}\ncase "$1:$PWD" in status:*feat-home--*) sleep 1;; esac\nprintf '%s' "$out"; exit $code\n`);
+    chmodSync(join(bin, "git"), 0o755);
+    const prev = setGitCommand(join(bin, "git"));
+    cleanups.push(() => { setGitCommand(prev); rmSync(bin, { recursive: true, force: true }); });
+    const { w } = await boot();
+    await say(w, "spawn writer name=quiet: answer at once");
+    await settled(w, 1);
+    const sub = (w.wolf.server as unknown as { subagents: { message(c: string, n: string, m: string): Promise<{ text: string; isError?: boolean }> } }).subagents;
+    const out = await sub.message(String(w.wolf.conversation.id), "quiet", "continue WRITEFILE");
+    expect(out.isError).toBeFalsy();
+    // the resumed run's cleanup has decided: it logs why the worktree stays
+    const id = regOf(w).children[0].id;
+    await vi.waitFor(() => expect(ledgerOf(w, id)).toContain("kept: uncommitted changes"), { timeout: 10000 });
+    const r = regOf(w).children[0];
+    expect(r.state).toBe("done");
+    expect(r.workspace?.path).toBeDefined(); // kept: it has an uncommitted file
+    expect(readFileSync(join(r.workspace.path, "note.txt"), "utf8")).toBe("kept\n");
+  });
+
+  it("a worktree holding an ignored file that is not a disposable build dir (.env) is kept at settle", async () => {
+    let open!: () => void;
+    const gate = new Promise<void>((r) => (open = r));
+    const { w } = await boot({ gate });
+    await say(w, "spawn writer name=envy: SLOW hold");
+    await vi.waitFor(() => expect(regOf(w).children[0]?.workspace?.path).toBeDefined());
+    const path = regOf(w).children[0].workspace.path;
+    writeFileSync(join(repo!.dir, ".git", "info", "exclude"), ".env\n");
+    writeFileSync(join(path, ".env"), "SECRET=1");
+    open();
+    await settled(w, 1);
+    const rec = regOf(w).children[0];
+    await vi.waitFor(() => expect(ledgerOf(w, rec.id)).toContain("kept: ignored file .env"), { timeout: 10000 });
+    expect(regOf(w).children[0].workspace?.path).toBe(path);
+    expect(regOf(w).children[0].workspaceCleaned).toBeUndefined();
+    expect(readFileSync(join(path, ".env"), "utf8")).toBe("SECRET=1");
+  });
+
+  it("two resumes sent together to a cleaned-up child share one recreated worktree, and neither fails", async () => {
+    const { w } = await boot();
+    await say(w, "spawn writer name=twin: answer at once");
+    await settled(w, 1);
+    await vi.waitFor(() => expect(regOf(w).children[0].workspaceCleaned).toBeDefined(), { timeout: 8000 });
+    const path = regOf(w).children[0].workspaceCleaned.path;
+    const sub = (w.wolf.server as unknown as { subagents: { message(c: string, n: string, m: string): Promise<{ text: string; isError?: boolean }> } }).subagents;
+    const conv = String(w.wolf.conversation.id);
+    const outs = await Promise.all([sub.message(conv, "twin", "again one"), sub.message(conv, "twin", "again two")]);
+    expect(outs.map((o) => o.isError)).toEqual([undefined, undefined]);
+    await vi.waitFor(() => expect(regOf(w).children[0].workspace?.path).toBe(path), { timeout: 8000 });
+    expect(repo!.git(["worktree", "list"]).split("\n").filter((l) => l.includes("feat-home--twin"))).toHaveLength(1);
+  });
+
+  it("when the branch cannot be deleted after the worktree is removed (checked out in another worktree), the child still resumes in a recreated tree", async () => {
+    let open!: () => void;
+    const gate = new Promise<void>((r) => (open = r));
+    const { w } = await boot({ gate });
+    await say(w, "spawn writer name=pinned: SLOW hold");
+    await vi.waitFor(() => expect(regOf(w).children[0]?.workspace?.path).toBeDefined());
+    const { path, branch } = regOf(w).children[0].workspace;
+    const other = join(real(repo!.root), "other-checkout");
+    repo!.git(["worktree", "add", "-f", other, branch]); // the same branch checked out a second time: `branch -D` must fail
+    open();
+    await settled(w, 1);
+    await vi.waitFor(() => expect(regOf(w).children[0].workspaceCleaned?.path).toBe(path), { timeout: 8000 });
+    const rec = regOf(w).children[0];
+    expect(rec.workspace).toBeUndefined();
+    expect(existsSync(path)).toBe(false);
+    expect(branches(repo!)).toContain(branch); // kept: only a warning
+    const sub = (w.wolf.server as unknown as { subagents: { message(c: string, n: string, m: string): Promise<{ text: string; isError?: boolean }> } }).subagents;
+    const conv = String(w.wolf.conversation.id);
+    const refused = await sub.message(conv, "pinned", "continue");
+    expect(refused.isError).toBe(true); // the branch is still checked out in the other worktree: a clear refusal, the record stays resumable
+    expect(refused.text).toMatch(/could not be recreated/);
+    expect(regOf(w).children[0].workspaceCleaned?.path).toBe(path);
+    repo!.git(["worktree", "remove", other]);
+    expect((await sub.message(conv, "pinned", "continue")).isError).toBeFalsy();
+    await vi.waitFor(() => expect(regOf(w).children[0].workspace?.path).toBe(path), { timeout: 8000 });
+    expect(existsSync(path)).toBe(true);
+  });
+
+  it("a resume after the worktree folder was pruned by hand recreates it like an auto-cleaned one", async () => {
+    let open!: () => void;
+    const gate = new Promise<void>((r) => (open = r));
+    const { w } = await boot({ gate });
+    await say(w, "spawn writer name=pruned: SLOW hold");
+    await vi.waitFor(() => expect(regOf(w).children[0]?.workspace?.path).toBeDefined());
+    const { path, branch } = regOf(w).children[0].workspace;
+    writeFileSync(join(repo!.dir, ".git", "info", "exclude"), ".env\n");
+    writeFileSync(join(path, ".env"), "SECRET=1"); // keeps the worktree at settle
+    open();
+    await settled(w, 1);
+    await vi.waitFor(() => expect(ledgerOf(w, regOf(w).children[0].id)).toContain("kept: ignored file .env"), { timeout: 10000 });
+    rmSync(path, { recursive: true, force: true });
+    repo!.git(["worktree", "prune"]); // the owner's manual prune: folder and worktree record gone, branch left
+    const sub = (w.wolf.server as unknown as { subagents: { message(c: string, n: string, m: string): Promise<{ text: string; isError?: boolean }> } }).subagents;
+    expect((await sub.message(String(w.wolf.conversation.id), "pruned", "continue")).isError).toBeFalsy();
+    await vi.waitFor(() => expect(regOf(w).children[0].workspace?.path).toBe(path), { timeout: 8000 });
+    expect(existsSync(path)).toBe(true);
+    expect(branches(repo!)).toContain(branch);
+  });
+
+  it("a done child with a clean tree and no commits loses its worktree and branch at settle, and a resume recreates them", async () => {
+    const { w } = await boot();
+    await say(w, "spawn writer name=quiet: answer at once");
+    await settled(w, 1);
+    await vi.waitFor(() => expect(regOf(w).children[0].workspaceCleaned).toBeDefined(), { timeout: 8000 });
+    const [rec] = regOf(w).children;
+    const { path, branch } = rec.workspaceCleaned;
+    expect(rec.workspace).toBeUndefined();
+    expect(existsSync(path)).toBe(false);
+    expect(branches(repo!)).not.toContain(branch);
+
+    const sub = (w.wolf.server as unknown as { subagents: { message(c: string, n: string, m: string): Promise<{ text: string; isError?: boolean }> } }).subagents;
+    const out = await sub.message(String(w.wolf.conversation.id), "quiet", "continue");
+    expect(out.isError).toBeFalsy();
+    await vi.waitFor(() => {
+      const r = regOf(w).children[0];
+      expect(r.workspace.path).toBe(path);
+      expect(r.workspaceCleaned).toBeUndefined();
+    }, { timeout: 8000 });
+    expect(existsSync(path)).toBe(true);
+    expect(branches(repo!)).toContain(branch);
+  });
+});
+
 describe("defaults and overrides", () => {
   it("a writer from home gets a worktree on a branch cut from the repo's HEAD; a read-only profile stays in place", async () => {
     const { w } = await boot();
     const head = repo!.git(["rev-parse", "HEAD"]);
     await say(w, "spawn writer: PWD please");
     await settled(w, 1);
-    const [rec] = regOf(w).children;
+    const [rec0] = regOf(w).children;
+    const rec: Record<string, any> = { ...rec0, workspace: rec0.workspace ?? rec0.workspaceCleaned }; // (a clean finished child's worktree is already removed)
     expect(rec.isolation).toBe("worktree");
     expect(rec.workspace.branch).toMatch(/^feat\/home--writer-[0-9a-f]{8}$/);
     expect(rec.workspace.path).toBe(join(real(repo!.root), "demo", rec.workspace.branch.replace("/", "-")));
     expect(rec.cwd).toBe(rec.workspace.path);
-    expect(repo!.git(["rev-parse", rec.workspace.branch])).toBe(head);
+    expect(rec.base).toBe(head);
     expect((await w.client.getThread((await kids(w))[0].id)).messages.map((m) => m.text).join("\n")).toContain(`CHILD_DONE(${rec.workspace.path})`);
 
     await say(w, "spawn reader: look");
@@ -135,7 +270,7 @@ describe("defaults and overrides", () => {
     expect(reader).toMatchObject({ isolation: "none", cwd: repo!.dir });
     expect(reader.workspace).toBeUndefined();
     expect(reader.guardDir).toBeUndefined();
-    expect(branches(repo!).filter((b) => b.startsWith("feat/"))).toEqual([rec.workspace.branch]);
+    await vi.waitFor(() => expect(branches(repo!).filter((b) => b.startsWith("feat/"))).toEqual([]), { timeout: 8000 }); // the clean, commit-free child's branch is removed at settle
   });
 
   it("explicit isolation wins over the profile: worktree for a reader, none for a writer; a profile's own isolation counts", async () => {
@@ -148,7 +283,7 @@ describe("defaults and overrides", () => {
     await settled(w, 3);
     const by = Object.fromEntries(regOf(w).children.map((c) => [c.name, c]));
     expect(by.r1.isolation).toBe("worktree");
-    expect(by.r1.workspace.path).toContain(join(real(repo!.root), "demo"));
+    expect((by.r1.workspace ?? by.r1.workspaceCleaned).path).toContain(join(real(repo!.root), "demo"));
     expect(by.w1).toMatchObject({ isolation: "none", cwd: repo!.dir });
     expect(by.d1).toMatchObject({ isolation: "none", cwd: repo!.dir });
   });
@@ -246,10 +381,11 @@ describe("feature threads", () => {
     expect(ws.branch).toBe(FEATURE_BRANCH);
     expect(ws.path).toBe(join(real(repo!.root), "demo", FEATURE_BRANCH.replace("/", "-")));
     expect(repo!.git(["rev-parse", ws.branch])).toBe(head);
-    const alpha = regOf(w).children.find((c) => c.name === "alpha")!;
+    const alpha0 = regOf(w).children.find((c) => c.name === "alpha")!;
+    const alpha: Record<string, any> = { ...alpha0, workspace: alpha0.workspace ?? alpha0.workspaceCleaned };
     expect(alpha.workspace.branch).toMatch(new RegExp(`^${FEATURE_BRANCH}--alpha-[0-9a-f]{8}$`));
     expect(alpha.workspace.path).toBe(join(real(repo!.root), "demo", alpha.workspace.branch.replace("/", "-")));
-    expect(repo!.git(["merge-base", "--is-ancestor", ws.branch, alpha.workspace.branch])).toBe("");
+    expect(alpha.base).toBe(head); // cut from the feature branch tip
     expect(alpha.cwd).toBe(alpha.workspace.path);
 
     // the thread's own tools now run in the feature workspace
@@ -261,7 +397,7 @@ describe("feature threads", () => {
     // a second writer reuses the feature workspace
     await say(w, "spawn writer name=beta: other", feature);
     await settled(w, 3, feature);
-    expect(branches(repo!).map((b) => b.replace(/-[0-9a-f]{8}$/, ""))).toEqual([FEATURE_BRANCH, `${FEATURE_BRANCH}--alpha`, `${FEATURE_BRANCH}--beta`, "main"]);
+    await vi.waitFor(() => expect(branches(repo!)).toEqual([FEATURE_BRANCH, "main"]), { timeout: 8000 }); // both clean children's branches are removed at settle
     expect(threadsOf(w).threads[0].workspace).toEqual(ws);
   });
 
@@ -411,6 +547,7 @@ describe("feature workspace safety", () => {
     const feature = await openFeature(first.w);
     await say(first.w, "spawn writer name=a: x", feature);
     await settled(first.w, 1, feature);
+    await vi.waitFor(() => expect(regOf(first.w).children[0].workspaceCleaned).toBeDefined(), { timeout: 8000 }); // (the finished child's cleanup must not still be running git when the wolf stops)
     const ws = threadsOf(first.w).threads[0].workspace;
     await first.w.stop();
     tw = undefined;
@@ -465,8 +602,8 @@ describe("rollback and edge repos", () => {
     await say(tw, "spawn writer name=a: x");
     await settled(tw, 1);
     const rec = regOf(tw).children[0];
-    expect(rec.workspace.path).toContain(join(real(r.root), "demo"));
-    expect(r.git(["merge-base", "--is-ancestor", "side", rec.workspace.branch])).toBe("");
+    expect((rec.workspace ?? rec.workspaceCleaned).path).toContain(join(real(r.root), "demo"));
+    expect(rec.base).toBe(r.git(["rev-parse", "side"]));
   });
 
   it("refuses a writer when git cannot read the repository (unborn HEAD); a reader runs in place", async () => {
@@ -597,7 +734,7 @@ describe("dependencies in a new worktree", () => {
     expect((await w.client.getThread(kid.id)).messages).toHaveLength(0);
   });
 
-  it("a failed install is told to the child with the log tail; the child still runs and the worktree stays", async () => {
+  it("a failed install is told to the child with the log tail; the child still runs, and its clean worktree goes at settle", async () => {
     fakePnpm({ code: 1 });
     const { w } = await boot({ repo: lockedRepo() });
     await say(w, "spawn writer: PWD please");
@@ -605,7 +742,8 @@ describe("dependencies in a new worktree", () => {
     const [rec] = regOf(w).children;
     const text = await firstText(w);
     expect(text).toMatch(/^Dependencies: install failed \(exit 1, log: .*pnpm-install\.log\); run `pnpm install` yourself\nLast log lines:\nboom\n\nPWD please$/);
-    expect(existsSync(rec.workspace.path)).toBe(true);
+    await vi.waitFor(() => expect(ledgerOf(w, rec.id)).toContain("removed the finished worktree")); // (a clean, merged worktree loses nothing; a resume recreates it)
+    expect(existsSync(rec.workspace.path)).toBe(false);
   });
 
   it("without a pnpm-lock.yaml nothing is installed and the brief is unchanged", async () => {

@@ -107,6 +107,8 @@ function scripted(mainDir: () => string, gate?: Promise<void>) {
       if (n === 0) return call("bash", { command: `${viaVar(main)}; echo hi > "$M/stray.txt"` });
     } else if (brief.includes("MODE_PUSH")) {
       if (n === 0) return call("bash", { command: "git push origin HEAD" });
+    } else if (brief.includes("MODE_STRAY")) {
+      if (n === 0) return call("write", { path: "stray.txt", content: "s" });
     } else if (brief.includes("MODE_QUIET")) {
       if (n === 0) return call("write", { path: "quiet.txt", content: "q" });
       if (n === 1) return call("bash", { command: "git add -A && git commit -q -m quiet" });
@@ -265,10 +267,11 @@ describe("build order", () => {
 describe("review follow-ups", () => {
   it("the fence goes when the worktree is abandoned", async () => {
     const { w, r } = await boot();
-    await say(w, "spawn editor: MODE_NOOP");
+    await say(w, "spawn editor: MODE_STRAY"); // (a clean, merged worktree is removed at settle; the stray file keeps it until the test clears it)
     await settled(w, 1);
     const ws = regOf(w).children[0].workspace.path;
     expect(fenceViolation(ws, join(r.dir, "x.txt"))).toContain("Refused");
+    rmSync(join(ws, "stray.txt"));
     await say(w, "abandon editor");
     await vi.waitFor(() => expect(existsSync(ws)).toBe(false));
     await vi.waitFor(() => expect(fenceViolation(ws, join(r.dir, "x.txt"))).toBeUndefined());

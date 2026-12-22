@@ -76,6 +76,16 @@ export function featureBranch(featureSlug: string): string {
   return `feat/${featureSlug}`;
 }
 
+/** A sub-agent child branch as wolfd names it: `feat/<feature>--<name>-<8 hex>` (a feature thread's own branch never ends so). */
+export function isChildBranch(branch: string): boolean {
+  return /--[a-z0-9][a-z0-9-]*-[0-9a-f]{8}$/.test(branch);
+}
+
+/** A home child's branch (cut from the wolf's checkout, with no feature branch to merge into): `feat/home--<name>-<8 hex>`. */
+export function isHomeChildBranch(branch: string): boolean {
+  return branch.startsWith("feat/home--") && isChildBranch(branch);
+}
+
 export function childBranch(featureSlug: string, childSlug: string): string {
   assertSlug(featureSlug, "feature slug");
   assertSlug(childSlug, "child slug");

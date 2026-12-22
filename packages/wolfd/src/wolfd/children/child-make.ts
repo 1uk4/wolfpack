@@ -68,6 +68,8 @@ export function createCtx(port: SubagentPort, opts: SubagentOptions, through: Th
     shipWatch: new Map(),
     featureWait: new Map(),
     merging: new Set(),
+    worktreeOps: new Map(),
+    resumeIntent: new Map(),
   };
   return ctx;
 }

@@ -26,6 +26,7 @@ import { CompactionDivider } from "./CompactionDivider";
 import { useEarlierScroll } from "./EarlierScroll";
 import { cn } from "../../../shared/ui/cn";
 import { MESSAGE_BLOCK } from "./message-block";
+import { restoreTop, takeNote, type ScrollNote } from "./scroll-note";
 
 /** A tool row or a group of them: the page draws these (it owns their expand state). */
 export type ToolRenderItem = Extract<RenderItem, { kind: "tool" | "group" }>;
@@ -77,15 +78,15 @@ function EarlierTop({ hasMore, loadingEarlier, earlierCount, loadEarlier }: Pick
  */
 function ScrollKeeper({ active }: { active: boolean }): null {
 	const { scrollRef, scrollToBottom, stopScroll } = useStickToBottomContext();
-	const saved = useRef<{ top: number; bottom: boolean } | null>(null);
+	const saved = useRef<ScrollNote | null>(null);
 	// Held in refs so a re-render (new callback identities) never re-runs the restore over a reader's scroll.
 	const toBottom = useRef(scrollToBottom);
 	const stop = useRef(stopScroll);
 	toBottom.current = scrollToBottom;
 	stop.current = stopScroll;
-	const measure = (el: HTMLElement) => {
-		if (el.clientHeight > 0) saved.current = { top: el.scrollTop, bottom: el.scrollHeight - el.scrollTop - el.clientHeight < 8 };
-	};
+	// Frozen from the moment of hide until the restore has run: scroll events from the box dropping or regrowing never reach the note.
+	const frozen = useRef(false);
+	const measure = (el: HTMLElement) => { saved.current = takeNote(saved.current, el, frozen.current); };
 	useEffect(() => {
 		const el = scrollRef.current;
 		if (!el) return;
@@ -97,10 +98,14 @@ function ScrollKeeper({ active }: { active: boolean }): null {
 		const el = scrollRef.current;
 		if (!active || !el) return;
 		const s = saved.current;
-		if (s?.bottom) void toBottom.current({ animation: "instant", ignoreEscapes: true });
-		else if (s) { stop.current(); el.scrollTop = s.top; }
-		if (!saved.current) measure(el); // seeds the note even if no scroll event ever fires
-		return () => measure(el); // hide: a zero-height box leaves the earlier note alone
+		if (s) {
+			// Set directly and now: the library scrolls in an animation frame, after the first paint (it showed the top first).
+			el.scrollTop = restoreTop(s, el);
+			if (s.bottom) void toBottom.current({ animation: "instant" }); // re-syncs its stuck state and follows later growth
+			else stop.current(); // its resize observer would otherwise pull a scrolled-up view to the bottom
+		} else measure(el); // seeds the note even if no scroll event ever fires
+		frozen.current = false;
+		return () => { measure(el); frozen.current = true; }; // hide: note once more, then freeze
 	}, [active, scrollRef]);
 	return null;
 }

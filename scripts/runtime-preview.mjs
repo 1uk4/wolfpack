@@ -231,7 +231,7 @@ const defaultSteps = {
 		copyScripts(path.join(dir, "bin"));
 		const copy = path.join(dir, "bin", "runtime-preview-switch.mjs");
 		const fd = fs.openSync(logFile, "a");
-		spawn(process.execPath, [copy, ...args], { detached: true, stdio: ["ignore", fd, fd] }).unref();
+		spawn(process.execPath, [copy, ...args], { detached: true, stdio: ["ignore", fd, fd], env: { ...process.env, WOLFPACK_KEEP: "1" } }).unref();
 	},
 };
 

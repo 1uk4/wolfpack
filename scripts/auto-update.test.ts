@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { effectiveUpdateMode } from "../packages/protocol/src/schema/cards/command";
 import { effectiveMode, acquireLock, createReleaseVerifier, exitCodeFor, holdUnits, readStatus, readSubscription, resolveUpdateRepo, runAutoUpdate, sfoDeps, sfoUnits, systemdTimerEnabled, updateHost, versionAtLeast } from "./auto-update.mjs";
 
 type Entry = { version: string; tag: string };
@@ -140,8 +141,11 @@ describe("runAutoUpdate", () => {
 		expect(h.calls.filter((c) => c.startsWith("install"))).toEqual(["install console 0.1.2"]);
 		expect((await h.run({ mode: "button", components: comps, manual: true })).result).toBe("updated");
 		expect(h.calls.filter((c) => c.startsWith("install"))).toEqual(["install console 0.1.2", "install hubd 0.1.2", "install wolfd 0.1.2"]);
-		expect((await h.run({ mode: "button", components: comps, manual: true, only: ["workerd"] })).result).toBe("updated");
-		expect(running.workerd).toBe("0.1.2");
+		expect((await h.run({ mode: "button", components: comps, manual: true, only: ["workerd"] })).result).toBe("ok");
+		expect(running.workerd).toBe("0.1.1"); // --only never overrides Off
+		const allOff = host({ running: { hubd: "0.1.1" }, versions: { hubd: "0.1.2" } });
+		expect((await allOff.run({ mode: "off", manual: true, only: ["hubd"] })).result).toBe("disabled");
+		expect(allOff.calls).toEqual([]);
 	});
 
 	it("takes -main.N targets only off the stable channel, and orders them below their release", async () => {
@@ -583,6 +587,25 @@ describe("effectiveMode and old subscription files", () => {
 		expect(effectiveMode({ mode: "auto" }, "wolfd")).toBe("button");
 		expect(effectiveMode({ components: { hubd: "bogus" } }, "hubd")).toBe("button");
 		expect(effectiveMode(null, "hubd")).toBe("button");
+	});
+	it("the updater's resolver and the protocol's (used by the console) agree on one table", () => {
+		const poisoned = JSON.parse('{"__proto__":"auto","hubd":"bogus"}');
+		const table: [{ mode?: unknown; components?: unknown } | null, string][] = [
+			[{ mode: "auto" }, "hubd"],
+			[{ mode: "auto" }, "wolfd"],
+			[{ mode: "sometimes" }, "hubd"],
+			[{}, "hubd"],
+			[null, "console"],
+			[{ mode: "auto", components: { console: "off", wolfd: "auto" } }, "console"],
+			[{ mode: "off", components: { wolfd: "auto" } }, "wolfd"],
+			[{ mode: "auto", components: poisoned }, "hubd"],
+			[{ mode: "off", components: poisoned }, "__proto__"],
+			[{ mode: "auto", components: {} }, "toString"],
+			[{ mode: "auto", components: "auto" }, "console"],
+		];
+		const got = table.map(([sub, c]) => [effectiveMode(sub, c), effectiveUpdateMode(sub, c)]);
+		expect(got.map(([a]) => a)).toEqual(["auto", "button", "button", "button", "button", "off", "button", "auto", "auto", "auto", "auto"]);
+		expect(got.map(([, b]) => b)).toEqual(got.map(([a]) => a));
 	});
 	it("a schema 1 file without components behaves as before, and readSubscription keeps only valid overrides", () => {
 		const f = path.join(dir, "sub.json");

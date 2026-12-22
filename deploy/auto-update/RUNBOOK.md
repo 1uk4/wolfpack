@@ -93,7 +93,7 @@ To turn it on:
 
 The subscription file takes an optional `components: {console|hubd|wolfd|workerd: off|button|auto}`. A component's mode is its override, else the machine `mode`, else button. A timer run (`WOLFPACK_AUTO_UPDATE=1`) updates only the auto components; button components wait for "Update now"; off components are skipped even by "Update all" unless named. wolfd is never auto. Older updaters ignore the field. Set it from Pack > Machines (Off / Ask / Auto per row, "Set all").
 
-Hub host: it runs a temporary console-only update timer set up by hand. Once this ships, set `components: {console: auto}` in the hub's subscription (Pack > Machines), then stop and remove the temporary timer unit (`systemctl disable --now <unit>.timer`, delete the unit files, `systemctl daemon-reload`).
+Hub host: it runs a temporary console-only update timer set up by hand. Once this ships: first deploy the new workerd and the new updater to the hub (an old updater ignores `components`, so it would not honour Off), and only then set `components: {console: auto}` in the hub's subscription (Pack > Machines); then stop and remove the temporary timer unit (`systemctl disable --now <unit>.timer`, delete the unit files, `systemctl daemon-reload`).
 
 ## Troubleshooting
 - **Stale `lastCheck`.** Readers mark the updater stale when `lastCheck` is older than two timer intervals (70 min: 30 min plus up to 5 min randomised delay, twice). The inventory marks it stale, the sidebar shows "Auto-update hasn't run since <age>", and `pnpm stack status` shows `updates: stale (last check <age>)`. With no status file at all, auto-update was never set up; that is not stale. Steps:

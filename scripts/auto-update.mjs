@@ -122,6 +122,11 @@ export function effectiveMode(sub, component) {
 	const m = MODES.includes(own) ? own : MODES.includes(sub?.mode) ? sub.mode : "button";
 	return component === "wolfd" && m === "auto" ? "button" : m;
 }
+/** Does a timer run have anything to install? With no unit list the machine mode alone decides (as before per-component modes). */
+function anyAuto(o) {
+	const units = o.units ?? [];
+	return units.length ? units.some((u) => effectiveMode({ mode: o.mode, components: o.components }, u.component) === "auto") : o.mode === "auto";
+}
 const isDev = (v) => /-dev(?:[.+]|$)/.test(v);
 
 // ---- files: status, lock, kill switch ----
@@ -232,7 +237,7 @@ export function acquireLock(file, hooks = {}, log = console.error) {
  *                the timer. Without it `enabled` (WOLFPACK_AUTO_UPDATE=1) decides, as before.
  *   channel      stable (default) | main: main also takes X.Y.Z-main.N targets
  *   components   {component: off|button|auto} per-component overrides of `mode`. A timer run updates only the components that are auto; a
- *                button component waits for a manual run; an off component is skipped even by a manual run unless `only` names it.
+ *                button component waits for a manual run; an off component is skipped by every run, `only` included.
  *   only         [component] limit the run to these components
  *   enabled      the host opted in (timer runs); manual  a `--now` run; clearFailed  forget recorded failures first
  *   wolfd is never updated by a timer run (button only): an unattended run skips it, a manual run does not.
@@ -257,7 +262,7 @@ export async function runAutoUpdate(o) {
 	const base = (extra) => ({
 		schema: 1,
 		host: o.host,
-		enabled: o.mode ? (o.units ?? []).some((u) => effectiveMode({ mode: o.mode, components: o.components }, u.component) === "auto") : !!o.enabled,
+		enabled: o.mode ? anyAuto(o) : !!o.enabled,
 		lastCheck: now(),
 		// The real timer state beats the configured mode, so a manual run never claims regular checks that will not happen.
 		...(timerOff ? { enabled: false, disabledReason: "timer off" } : {}),
@@ -319,8 +324,8 @@ async function locked(o, now, log, base) {
 	};
 	const channel = o.channel ?? "stable";
 	const sub = o.mode ? { mode: o.mode, components: o.components } : null;
-	const modes = sub ? o.units.map((u) => effectiveMode(sub, u.component)) : [];
-	const enabled = sub ? modes.includes("auto") : !!o.enabled;
+	const modes = sub ? (o.units ?? []).map((u) => effectiveMode(sub, u.component)) : [];
+	const enabled = sub ? anyAuto(o) : !!o.enabled;
 	const allOff = !!sub && modes.length > 0 && modes.every((m) => m === "off");
 	const disabledReason = fs.existsSync(o.disabledFile)
 		? `kill switch: ${o.disabledFile} exists`
@@ -398,7 +403,7 @@ async function locked(o, now, log, base) {
 			s.state = s.failedTarget ? "failed" : "idle";
 			if (!o.manual && u.component === "wolfd") continue; // wolfd updates by button only: every timer run skips it
 			const um = sub ? effectiveMode(sub, u.component) : null;
-			if (um === "off" && !o.only?.includes(u.component)) continue; // off: skipped, even by a manual run, unless named
+			if (um === "off") continue; // off means off: skipped by every run, even a manual one that names it (the owner changes it in the UI)
 			if (um && um !== "auto" && !o.manual) continue; // button: waits for "Update now"
 			const cur = runningCore(s.current);
 			const tgt = releaseCore(s.target, channel);

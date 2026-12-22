@@ -16,10 +16,10 @@ function fakeApi(opts: { busy?: boolean; commands?: string[]; state?: string | n
 		machines: {
 			list: async () => ({ revision: 1, etag: "e", machines: [{ name: "acme", link: "online", channel: "stable", roles: ["worker", "hub"] }] }),
 			update: async (a: unknown) => { calls.machineUpdate.push(a); return {}; },
-			command: async (a: { body: { kind: string; args?: { channel?: string; mode?: string } } }) => {
+			command: async (a: { body: { kind: string; args?: { channel?: string; mode?: string; components?: unknown } } }) => {
 				calls.commands.push(a);
-				if (a.body.kind === "subscription.get") return { id: "c", ok: true, data: { exists: true, channel: "stable", mode: "button" }, ...opts.subscription };
-				if (a.body.kind === "subscription.set") return { id: "c", ok: true, data: { channel: a.body.args!.channel, mode: a.body.args!.mode } };
+				if (a.body.kind === "subscription.get") return { id: "c", ok: true, data: { exists: true, channel: "stable", mode: "button", components: {} }, ...opts.subscription };
+				if (a.body.kind === "subscription.set") return { id: "c", ok: true, data: { channel: a.body.args!.channel, mode: a.body.args!.mode, components: (a.body.args as { components?: unknown }).components } };
 				if (opts.busy && a.body.kind === "update.run") return { id: "c", ok: false, code: "update_busy", message: "an update is already running" };
 				return { id: "c", ok: true };
 			},
@@ -59,44 +59,71 @@ describe("Pack machine cards", () => {
 		assert.match(text(m.host), /can't restart it from here/);
 	});
 
-	it("shows the machine's saved channel and auto switch, and saves both to the machine's subscription (work-wolfpack-j5cXJoQ)", async () => {
+	it("shows the machine's saved channel and saves a channel change to the machine's subscription (work-wolfpack-j5cXJoQ)", async () => {
 		const f = fakeApi({ commands: ["update.run", "subscription.get", "subscription.set"] });
 		const m = await mountView(<PackPage />, { hash: "#/pack", api: f.api });
 		await openAcme(m.host);
 		await act(async () => { await tick(); });
 		const select = m.host.querySelector("select[aria-label='Update channel for acme']") as HTMLSelectElement;
-		const auto = m.host.querySelector("input[aria-label='Update acme automatically']") as HTMLInputElement;
 		assert.equal(select.value, "stable");
-		assert.equal(auto.checked, false);
 		await act(async () => { Object.defineProperty(select, "value", { value: "main", configurable: true }); select.dispatchEvent(new window.Event("change", { bubbles: true })); await tick(); });
-		// linkedom does not toggle a checkbox on click: set it, then send the click React listens to.
-		await act(async () => { Object.defineProperty(auto, "checked", { value: true, configurable: true }); auto.dispatchEvent(new window.Event("click", { bubbles: true })); await tick(); });
 		const sets = f.calls.commands.filter((c) => (c as { body: { kind: string } }).body.kind === "subscription.set");
-		assert.deepEqual(sets, [
-			{ path: { id: "acme" }, body: { kind: "subscription.set", args: { channel: "main", mode: "button" } } },
-			{ path: { id: "acme" }, body: { kind: "subscription.set", args: { channel: "main", mode: "auto" } } },
-		]);
+		assert.deepEqual(sets, [{ path: { id: "acme" }, body: { kind: "subscription.set", args: { channel: "main", mode: "button" } } }]);
 		assert.deepEqual(f.calls.machineUpdate, []);
-		assert.match(text(m.host), /Saved: main, update automatically/);
+		assert.match(text(m.host), /Saved: main/);
 	});
 
-	it("sets a component's update mode with Off / Ask / Auto, Set all skips wolfd's Auto, and arrow keys move within a group (work-wolfpack-hJbIHlX)", async () => {
+	it("sets a component's update mode with Off / Ask / Auto, Set all skips wolfd's Auto, and arrow keys only move focus (work-wolfpack-hJbIHlX)", async () => {
 		const f = fakeApi({ commands: ["update.run", "subscription.get", "subscription.set"] });
 		const m = await mountView(<PackPage />, { hash: "#/pack", api: f.api });
 		await openAcme(m.host);
 		await act(async () => { await tick(); });
-		const radio = (group: string, mode: string) => m.host.querySelector<HTMLElement>(`[role=radiogroup][aria-label='Update mode for ${group}'] [data-mode=${mode}]`);
+		const radio = (group: string, mode: string) => m.host.querySelector<HTMLElement>(`[role=radiogroup][aria-label^='Update mode for ${group}'] [data-mode=${mode}]`);
 		assert.equal(radio("wolfd", "auto"), null); // wolfd is never auto
 		assert.match(text(m.host), /Never auto-updated: restarts running wolves/);
 		await act(async () => { radio("workerd", "auto")!.click(); await tick(); });
 		await act(async () => { radio("Set all", "auto")!.click(); await tick(); });
-		await act(async () => { const ev = new window.Event("keydown", { bubbles: true, cancelable: true }); Object.defineProperty(ev, "key", { value: "ArrowLeft" }); radio("workerd", "auto")!.dispatchEvent(ev); await tick(); });
+		await act(async () => { const ev = new window.Event("keydown", { bubbles: true, cancelable: true }); Object.defineProperty(ev, "key", { value: "ArrowRight" }); radio("workerd", "auto")!.dispatchEvent(ev); await tick(); }); // moves focus only: no save
 		const args = f.calls.commands.filter((c) => (c as { body: { kind: string } }).body.kind === "subscription.set").map((c) => (c as { body: { args: unknown } }).body.args);
 		assert.deepEqual(args, [
 			{ channel: "stable", mode: "button", components: { workerd: "auto" } },
-			{ channel: "stable", mode: "button", components: { workerd: "auto", wolfd: "button" } },
-			{ channel: "stable", mode: "button", components: { workerd: "button", wolfd: "button" } },
+			{ channel: "stable", mode: "button", components: { console: "auto", hubd: "auto", workerd: "auto", wolfd: "button" } },
 		]);
+	});
+
+	it("a machine running wolfd gets a wolfd row without Auto, and the hub host also gets console and hubd rows, with Set all marked mixed when rows differ", async () => {
+		const f = fakeApi({ commands: ["update.run", "subscription.get", "subscription.set"], subscription: { data: { exists: true, channel: "stable", mode: "button", components: { workerd: "off" } } } });
+		const m = await mountView(<PackPage />, { hash: "#/pack", api: f.api });
+		await openAcme(m.host);
+		await act(async () => { await tick(); });
+		const groups = [...m.host.querySelectorAll("[role=radiogroup]")].map((g) => g.getAttribute("aria-label"));
+		assert.deepEqual(groups, ["Update mode for Set all (mixed)", "Update mode for console", "Update mode for hubd", "Update mode for wolfd", "Update mode for workerd"]);
+		const wolfd = m.host.querySelector("[role=radiogroup][aria-label='Update mode for wolfd']")!;
+		assert.deepEqual([...wolfd.querySelectorAll("[role=radio]")].map((b) => b.getAttribute("data-mode")), ["off", "button"]);
+	});
+
+	it("the subscription demo flag is read in dev and ignored in production builds", async () => {
+		const { subscriptionDemoOn } = await import("../../src/shared/app/subscription-demo.ts");
+		const g = globalThis as { localStorage?: unknown };
+		const prevStore = g.localStorage;
+		g.localStorage = { getItem: (k: string) => (k === "wolfpack.dev.subscriptionDemo" ? "1" : null) };
+		const env = process.env as Record<string, string | undefined>;
+		const prev = env.NODE_ENV;
+		try {
+			env.NODE_ENV = "development";
+			assert.equal(subscriptionDemoOn(), true);
+			env.NODE_ENV = "production";
+			assert.equal(subscriptionDemoOn(), false);
+		} finally { env.NODE_ENV = prev; g.localStorage = prevStore; }
+	});
+
+	it("an older worker (no components in subscription.get) gets a read-only line instead of the per-part control", async () => {
+		const f = fakeApi({ commands: ["update.run", "subscription.get", "subscription.set"], subscription: { data: { exists: true, channel: "stable", mode: "button" } } });
+		const m = await mountView(<PackPage />, { hash: "#/pack", api: f.api });
+		await openAcme(m.host);
+		await act(async () => { await tick(); });
+		assert.equal(m.host.querySelector("[role=radiogroup]"), null);
+		assert.match(text(m.host), /Per-part modes need a newer worker on this machine/);
 	});
 
 	it("says updates are not managed, with no channel control, on a machine without an updater", async () => {

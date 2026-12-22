@@ -31,14 +31,22 @@ function cleanComponents(v: unknown): SubscriptionComponents | undefined {
   return Object.keys(out).length ? out : undefined;
 }
 
+function currentComponents(file: string): SubscriptionComponents | undefined {
+  try {
+    return cleanComponents((JSON.parse(readFileSync(file, "utf8")) as { components?: unknown } | null)?.components);
+  } catch {
+    return undefined;
+  }
+}
+
 /** The saved subscription; invalid parts fall back to stable + button, like the updater. A missing or corrupt file: `exists: false` with the defaults. */
 export function readSubscriptionFile(file: string): SubscriptionResult {
   if (!managed(file)) return NOT_MANAGED;
   try {
     const s = JSON.parse(readFileSync(file, "utf8")) as Partial<SubscriptionData> | null;
-    return { ok: true, data: { exists: true, channel: SUBSCRIPTION_CHANNELS.find((c) => c === s?.channel) ?? "stable", mode: SUBSCRIPTION_MODES.find((m) => m === s?.mode) ?? "button", ...(cleanComponents(s?.components) ? { components: cleanComponents(s?.components) } : {}) } };
+    return { ok: true, data: { exists: true, channel: SUBSCRIPTION_CHANNELS.find((c) => c === s?.channel) ?? "stable", mode: SUBSCRIPTION_MODES.find((m) => m === s?.mode) ?? "button", components: cleanComponents(s?.components) ?? {} } };
   } catch {
-    return { ok: true, data: { exists: false, channel: "stable", mode: "button" } };
+    return { ok: true, data: { exists: false, channel: "stable", mode: "button", components: {} } };
   }
 }
 
@@ -48,7 +56,9 @@ export function writeSubscriptionFile(file: string, body: unknown): Subscription
   const channel = SUBSCRIPTION_CHANNELS.find((c) => c === b?.channel);
   const mode = SUBSCRIPTION_MODES.find((m) => m === b?.mode);
   if (b?.components !== undefined && (typeof b.components !== "object" || b.components === null || Object.entries(b.components).some(([k, v]) => !UPDATE_COMPONENTS.some((c) => c === k) || !SUBSCRIPTION_MODES.some((m) => m === v)))) return { ok: false, code: "invalid_args", message: "components must map console|hubd|wolfd|workerd to off|button|auto" };
-  const components = cleanComponents(b?.components);
+  // Omitted `components` keeps what is saved (a channel-only save must not wipe the overrides); `{}` clears them.
+  const saved = b?.components === undefined && managed(file) ? currentComponents(file) : undefined;
+  const components = b?.components === undefined ? saved : cleanComponents(b.components);
   if (!channel || !mode) return { ok: false, code: "invalid_args", message: "args must be {channel: stable|main, mode: off|button|auto}" };
   if (!managed(file)) return NOT_MANAGED;
   const tmp = `${file}.${process.pid}.tmp`;
@@ -60,5 +70,5 @@ export function writeSubscriptionFile(file: string, body: unknown): Subscription
     rmSync(tmp, { force: true });
     return { ok: false, code: "internal", message: `could not save the subscription (${(e as NodeJS.ErrnoException).code ?? "error"})` };
   }
-  return { ok: true, data: { channel, mode, ...(components ? { components } : {}) } };
+  return { ok: true, data: { channel, mode, components: components ?? {} } };
 }

@@ -2,6 +2,7 @@
 // the Pack page. Nothing here reads the route or the runtime. The machines, wolves and health lists are kept on the device for offline reading; the
 // devices list and the key names never are (tokens and secrets are not worth keeping). A key's value is never held here: the view seals it and the
 // service only sends what the view hands over.
+import { demoSubscription, saveDemoSubscription, subscriptionDemoOn } from "../../shared/app/subscription-demo";
 import { markPendingUpdate } from "./pending-update";
 import type { QueryKey } from "@tanstack/react-query";
 import type { ServiceEvents } from "../../shared/query/event-bridge";
@@ -213,7 +214,7 @@ export const keyMutations = {
 // --- Machine cards
 
 /** A machine's update subscription (work-wolfpack-j5cXJoQ): the channel and mode its updater reads. `managed: false`: the machine has no updater. */
-export type SubscriptionView = { managed: false } | { managed: true; channel: "stable" | "main"; mode: "off" | "button" | "auto"; components: Record<string, "off" | "button" | "auto">; exists: boolean };
+export type SubscriptionView = { managed: false } | { managed: true; channel: "stable" | "main"; mode: "off" | "button" | "auto"; /** Absent: an older worker on that machine that does not know per-component modes. */ components?: Record<string, "off" | "button" | "auto">; exists: boolean };
 type SubscriptionData = { channel: "stable" | "main"; mode: "off" | "button" | "auto"; components?: Record<string, "off" | "button" | "auto">; exists?: boolean };
 
 export const machineQueries = {
@@ -221,10 +222,11 @@ export const machineQueries = {
 	subscription: (api: Api, machine: string): QueryDef<SubscriptionView> => ({
 		queryKey: keys.subscription(machine),
 		queryFn: async () => {
+			if (subscriptionDemoOn()) return { managed: true, exists: true, ...demoSubscription(machine) };
 			const r = (await api.machines.command({ path: { id: machine }, body: { kind: "subscription.get", args: {} } as Command })) as CommandResult & { data?: SubscriptionData };
 			if (!r.ok && r.code === "not_managed") return { managed: false };
 			const d = (await ranCommand(Promise.resolve(r))) as CommandResult & { data?: SubscriptionData };
-			return { managed: true, channel: d.data?.channel === "main" ? "main" : "stable", mode: d.data?.mode ?? "button", components: d.data?.components ?? {}, exists: d.data?.exists !== false };
+			return { managed: true, channel: d.data?.channel === "main" ? "main" : "stable", mode: d.data?.mode ?? "button", components: d.data?.components, exists: d.data?.exists !== false };
 		},
 	}),
 };
@@ -233,6 +235,7 @@ export const machineMutations = {
 	/** Saves channel and mode together (subscription.set): the machine writes the file its updater reads. Answers what was saved. */
 	setSubscription: (api: Api): MutationDef<{ machine: string; channel: "stable" | "main"; mode: "off" | "button" | "auto"; components?: Record<string, "off" | "button" | "auto"> }, SubscriptionData> => ({
 		mutationFn: async (v) => {
+			if (subscriptionDemoOn()) return saveDemoSubscription(v.machine, v);
 			const r = (await ranCommand(api.machines.command({ path: { id: v.machine }, body: { kind: "subscription.set", args: { channel: v.channel, mode: v.mode, ...(v.components && Object.keys(v.components).length ? { components: v.components } : {}) } } as Command }))) as CommandResult & { data?: SubscriptionData };
 			return { channel: r.data?.channel ?? v.channel, mode: r.data?.mode ?? v.mode, components: r.data?.components ?? v.components };
 		},

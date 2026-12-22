@@ -317,8 +317,6 @@ export class ThreadRuntime {
   private heldChain: Promise<void> = Promise.resolve();
   private closedHeld = false;
 
-  /** Entries being delivered right now (still in `held`/on disk until the engine accepts them), by text. */
-  private heldInflight = new Set<string>();
   private heldRetry: ReturnType<typeof setTimeout> | undefined;
 
   /** Write the queue; throws when the disk write fails (a caller must not claim a message is held-safe then). */
@@ -786,14 +784,13 @@ export class ThreadRuntime {
     this.heldChain = this.heldChain.then(async () => {
       while (this.held.length > 0 && !this.closedHeld && this.cards.pending().length === 0) {
         const h = this.held[0]!;
-        this.heldInflight.add(h.text);
         try {
           await this.deliver(h.text, h.whenBusy, h.refs, { origin: h.origin, ...(h.internal ? { internal: true } : {}), ...(h.viaManager ? { viaManager: true } : {}) });
         } catch (e) {
           this.host.onError(e);
           if (!this.closedHeld && !this.heldRetry) { this.heldRetry = setTimeout(() => { this.heldRetry = undefined; this.drainHeld(); }, 2000); this.heldRetry.unref?.(); }
           return;
-        } finally { this.heldInflight.delete(h.text); }
+        }
         this.held.shift();
         try { this.saveHeld(); } catch (e) { this.host.onError(e); }
       }
@@ -918,7 +915,6 @@ export class ThreadRuntime {
       const id = `held-${++this.heldSeq}`;
       this.held.push({ id, text, whenBusy, refs, origin: opts.origin as HeldOrigin, ...(opts.internal ? { internal: true } : {}), ...(opts.viaManager ? { viaManager: true } : {}) });
       try { this.saveHeld(); } catch (e) { this.held.pop(); throw e; } // not held-safe: the caller sees the failure and retries
-      this.emit({ type: "error", message: `A ${opts.origin} message is waiting behind your open question; it is delivered once you answer or skip it.` } as never);
       return { messageId: id, disposition: "held" };
     }
     return this.deliver(text, whenBusy, refs, opts);

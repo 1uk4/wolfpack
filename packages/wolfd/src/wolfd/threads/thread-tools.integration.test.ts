@@ -160,7 +160,7 @@ describe("threads_list", () => {
     const mk = (n: string, extra: Partial<ThreadSummary> & { baseRef?: string }) => ({ id: `w/${n}`, wolf: "w", kind: "feature", title: `T-${n}`, boundWorkItem: `work-wolfpack-${n}`, workspace: { branch: `feat/${n}` }, ...extra }) as ThreadSummary;
     s.threads.push(
       mk("a", { status: "busy", openerThreadId: "w/home" }),
-      mk("b", { status: "needs-you", baseRef: "origin/rel", settings: { tier: "main", autoShip: true } }),
+      mk("b", { status: "needs-you", baseRef: "origin/rel", settings: { tier: "main", autonomy: "auto-ship" } }),
       mk("c", { status: "idle", openerThreadId: "w/other" }),
       mk("d", { status: "idle", closed: true }),
     );

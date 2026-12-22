@@ -23,7 +23,7 @@ type Api = Parameters<typeof ThreadPage>[0]["api"];
 type Systems = Parameters<typeof PaneHost>[0]["systems"];
 
 const tick = () => new Promise((r) => setTimeout(r, 20));
-const thread = { id: "howler/f1", wolf: "howler", kind: "feature", title: "Fix the lamp", busy: false, lastEventId: 3, boundItem: "work-wolfpack-AbC1234", settings: { tier: "main", autoShip: false }, messages: [], pendingCards: [] };
+const thread = { id: "howler/f1", wolf: "howler", kind: "feature", title: "Fix the lamp", busy: false, lastEventId: 3, boundItem: "work-wolfpack-AbC1234", settings: { tier: "main", autonomy: "ask" }, messages: [], pendingCards: [] };
 const api: Api = {
 	snapshotFirst: false,
 	listThreads: async () => [],

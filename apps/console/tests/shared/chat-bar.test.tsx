@@ -655,23 +655,66 @@ describe("the floating chat bar in the shell", () => {
 		assert.equal(working.querySelector("svg") === null, true, "no icon next to working…");
 	});
 
-	it("the tier select names the default model on main", async () => {
-		await mount(THREAD_HASH);
-		await act(async () => (q("chat-bar-settings") as HTMLElement).click());
-		await settle();
-		const opts = Array.from(q("chat-bar-settings-menu")!.querySelectorAll('[aria-label="Model tier"] option')).map((o) => o.textContent);
-		assert.deepEqual(opts, ["main · Opus 9", "smart", "fast"]);
-	});
-
-	it("moves Auto-ship and the model tier from the bar into the cog popover", async () => {
+	it("moves the Autonomy control from the bar into the cog popover, with no model tier row (the chip owns it)", async () => {
 		await mount(THREAD_HASH);
 		const bar = q("chat-bar")!;
 		assert.equal(bar.querySelector('[aria-label="Model tier"]'), null);
 		assert.equal(bar.querySelector('[aria-label="Auto-ship"]'), null);
 		await act(async () => (q("chat-bar-settings") as HTMLElement).click());
 		const menu = q("chat-bar-settings-menu")!;
-		assert.ok(menu.querySelector('[aria-label="Model tier"]'));
-		assert.ok(menu.querySelector('[aria-label="Auto-ship tasks"]'));
+		assert.equal(menu.querySelector('[aria-label="Model tier"]'), null);
+		assert.deepEqual(Array.from(menu.querySelectorAll('[data-testid="bar-autonomy"] [role="radio"]')).map((b) => b.textContent), ["Ask me", "Auto-ship", "Hands-off"]);
+	});
+
+	it("opening the settings popover focuses the checked autonomy radio, not the first button", async () => {
+		rowA = { settings: { tier: "main", autonomy: "hands-off" } };
+		await mount(THREAD_HASH);
+		// linkedom does not track focus: record what focus() is called on, the last call wins.
+		let proto = Object.getPrototypeOf(document.body) as { focus: () => void };
+		while (!Object.hasOwn(proto, "focus")) proto = Object.getPrototypeOf(proto) as { focus: () => void };
+		const real = proto.focus;
+		let last: HTMLElement | null = null;
+		proto.focus = function (this: HTMLElement) { last = this; };
+		try {
+			await act(async () => (q("chat-bar-settings") as HTMLElement).click());
+			await settle();
+		} finally {
+			proto.focus = real;
+		}
+		const focused = last as HTMLElement | null;
+		assert.equal(focused?.getAttribute("role"), "radio");
+		assert.equal(focused?.textContent, "Hands-off");
+	});
+
+	it("the autonomy radiogroup has one tab stop, arrows/Home/End move the selection, and the note is its description", async () => {
+		rowA = { settings: { tier: "main", autoShip: true }, mergeTarget: "wolf/w1" }; // an older wolfd: boolean only
+		await mount(THREAD_HASH);
+		await act(async () => (q("chat-bar-settings") as HTMLElement).click());
+		await settle();
+		const group = q("bar-autonomy")!;
+		const radios = () => Array.from(group.querySelectorAll<HTMLElement>('[role="radio"]'));
+		const checked = () => radios().find((r) => r.getAttribute("aria-checked") === "true")?.textContent;
+		assert.equal(checked(), "Auto-ship"); // autoShip:true reads as auto-ship, not hands-off
+		assert.deepEqual(radios().map((r) => r.getAttribute("tabindex")), ["-1", "0", "-1"]);
+		assert.equal(group.getAttribute("aria-describedby"), q("bar-autonomy-note")!.id);
+		const key = (k: string) => act(async () => { group.dispatchEvent(Object.assign(new (window as unknown as { Event: typeof Event }).Event("keydown", { bubbles: true, cancelable: true }), { key: k })); await tick(10); });
+		await key("ArrowRight");
+		assert.equal(checked(), "Hands-off");
+		assert.match(q("bar-autonomy-note")!.textContent ?? "", /into wolf\/w1 on green CI/);
+		await key("ArrowRight"); // wraps
+		assert.equal(checked(), "Ask me");
+		await key("End");
+		assert.equal(checked(), "Hands-off");
+		await key("Home");
+		assert.equal(checked(), "Ask me");
+	});
+
+	it("the home thread offers only Ask me and Auto-ship", async () => {
+		rowA = { kind: "home", settings: { tier: "main", autonomy: "ask" } };
+		await mount(THREAD_HASH);
+		await act(async () => (q("chat-bar-settings") as HTMLElement).click());
+		await settle();
+		assert.deepEqual(Array.from(q("bar-autonomy")!.querySelectorAll('[role="radio"]')).map((b) => b.textContent), ["Ask me", "Auto-ship"]);
 	});
 
 	it("a file drag over the bar shows the drop overlay; leave and drop clear it; drop attaches; a non-file drag shows nothing", async () => {

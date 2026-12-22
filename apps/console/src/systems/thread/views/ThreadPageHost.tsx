@@ -24,7 +24,7 @@ export function ThreadPageHost({ api, id, hash }: { api: ThreadApi; id: string |
 		if (id && gone.has(id)) setGone((g) => new Set([...g].filter((x) => x !== id)));
 	}
 	const kept = [...gone].reduce((r, g) => (g === id ? r : dropRecent(r, g)), recent);
-	const next = id ? touchRecent(kept, id, cap) : kept;
+	const next = id ? touchRecent(kept, id, cap) : kept.length <= (cap <= 1 ? 0 : cap) ? kept : kept.slice(0, cap <= 1 ? 0 : cap);
 	if (next !== recent) setRecent(next);
 	const setMissing = (rid: string, missing: boolean) => setGone((g) => (g.has(rid) === missing ? g : missing ? new Set(g).add(rid) : new Set([...g].filter((x) => x !== rid))));
 	return (

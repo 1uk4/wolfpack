@@ -78,6 +78,11 @@ function EarlierTop({ hasMore, loadingEarlier, earlierCount, loadEarlier }: Pick
 function ScrollKeeper({ active }: { active: boolean }): null {
 	const { scrollRef, scrollToBottom, stopScroll } = useStickToBottomContext();
 	const saved = useRef<{ top: number; bottom: boolean } | null>(null);
+	// Held in refs so a re-render (new callback identities) never re-runs the restore over a reader's scroll.
+	const toBottom = useRef(scrollToBottom);
+	const stop = useRef(stopScroll);
+	toBottom.current = scrollToBottom;
+	stop.current = stopScroll;
 	const measure = (el: HTMLElement) => {
 		if (el.clientHeight > 0) saved.current = { top: el.scrollTop, bottom: el.scrollHeight - el.scrollTop - el.clientHeight < 8 };
 	};
@@ -92,11 +97,11 @@ function ScrollKeeper({ active }: { active: boolean }): null {
 		const el = scrollRef.current;
 		if (!active || !el) return;
 		const s = saved.current;
-		if (s?.bottom) void scrollToBottom({ animation: "instant", ignoreEscapes: true });
-		else if (s) { stopScroll(); el.scrollTop = s.top; }
+		if (s?.bottom) void toBottom.current({ animation: "instant", ignoreEscapes: true });
+		else if (s) { stop.current(); el.scrollTop = s.top; }
 		if (!saved.current) measure(el); // seeds the note even if no scroll event ever fires
 		return () => measure(el); // hide: a zero-height box leaves the earlier note alone
-	}, [active, scrollRef, scrollToBottom, stopScroll]);
+	}, [active, scrollRef]);
 	return null;
 }
 

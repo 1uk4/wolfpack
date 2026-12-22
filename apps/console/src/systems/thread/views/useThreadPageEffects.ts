@@ -77,6 +77,9 @@ export interface PageEffectsInput {
 }
 
 /** The page's effects on the rest of the console (document, pin store, viewer, bar badge), all gated on `active`. */
+/** How long after a reveal arrivals count as catch-up. */
+const CATCH_UP_MS = 3000;
+
 export function useThreadPageEffects({ id, active, canvasBg, blocks, messages, status, connection = "live", wolf, boundTask, taskHidden, pagedPending, onTaskPinApplied }: PageEffectsInput): void {
 	// The canvas tint must reach the document (it paints behind the page), so it goes on <html> and is removed when the page goes or hides.
 	useLayoutEffect(() => {
@@ -129,22 +132,23 @@ export function useThreadPageEffects({ id, active, canvasBg, blocks, messages, s
 	}, [active, id, blocks, wolf]);
 
 	// show_view arrivals (TH-20.8): a view that streams in while this thread is on screen opens the viewer on a wide window; history replay never does.
-	// A hidden page has no effects and no session lease (Activity), so what the thread did meanwhile reaches it as catch-up right after the reveal:
-	// until the connection is live again, arrivals are marked seen without opening. Only arrivals streamed after that open.
+	// A hidden page has no effects and no session lease (Activity), so what the thread did meanwhile reaches it as catch-up right after the reveal.
+	// Blocks carry no timestamp, so the catch-up is a bounded window after a reveal (not after the first visit): arrivals in it are marked seen
+	// without opening. It ends after CATCH_UP_MS; it never depends on the connection flapping. Trade-off: a view the wolf shows within CATCH_UP_MS of the reveal (during reveal -> reconnect) counts as
+	// catch-up and does not open. The kept views live only under #/threads (Work/KB and back drops them; intended for now).
 	const arrivalsSeen = useRef(new Set<string>());
 	const arrivalsPrimed = useRef(false);
 	const catchingUp = useRef(false);
-	const sawOffline = useRef(false);
+	const wasHidden = useRef(false);
 	useEffect(() => {
 		if (!active) return;
-		catchingUp.current = true;
-		sawOffline.current = false;
+		// Activity destroys a hidden page's effects, so "was hidden" is noted by the cleanup, not by an inactive run.
+		catchingUp.current = wasHidden.current;
+		const t = wasHidden.current ? setTimeout(() => { catchingUp.current = false; }, CATCH_UP_MS) : undefined;
+		return () => { wasHidden.current = true; clearTimeout(t); };
 	}, [active]);
 	useEffect(() => {
 		const silent = catchingUp.current;
-		// A reveal re-takes the lease, so the connection drops and comes back: the catch-up ends at that second "live" (the first one is the stale state from before the hide).
-		if (connection !== "live") sawOffline.current = true;
-		else if (sawOffline.current) catchingUp.current = false;
 		if (!wolf) return;
 		const live = active && !silent && arrivalsPrimed.current && (status === "streaming" || status === "submitted");
 		arrivalsPrimed.current = true;

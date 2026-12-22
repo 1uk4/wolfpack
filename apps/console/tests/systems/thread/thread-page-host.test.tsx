@@ -133,18 +133,64 @@ describe("ThreadPageHost keeping", () => {
 		assert.equal(pages(h), 3, "the recreated id is kept like any other");
 	});
 
-	it("shows a show_view that streamed in while the view was hidden without opening the viewer on reveal", async () => {
-		let calls = 0;
-		const viewObj = { objectId: "o1", type: "view", rev: 1, data: { kind: "work", id: "w1" } };
-		const live: Api = { ...api, getThread: async (id: string) => {
-			calls++;
-			const d = detailOf(id) as { messages: unknown[]; busy: boolean };
-			return (id === "howler/a" && calls > 2 ? { ...d, busy: true, messages: [...d.messages, { id: "mv", role: "assistant", text: "look", objects: [viewObj], at: "2026-12-03T09:01:00.000Z" }] } : d) as never;
-		} };
-		const { show } = await mountHost((id) => <ThreadPageHost api={live} id={id} hash="" />);
+	// A thread whose stream the test drives: `arrive` adds a view message to the thread and sends the object-upsert event down the open stream.
+	const streamed = () => {
+		const views: unknown[] = [];
+		let push: ((e: unknown) => void) | null = null;
+		const a: Api = { ...api,
+			getThread: async (id: string) => {
+				const d = detailOf(id) as { messages: unknown[] };
+				return (id === "howler/a" ? { ...d, busy: views.length > 0, messages: [...d.messages, ...views.map((v, i) => ({ id: `mv${i}`, role: "assistant", text: `look ${i}`, objects: [v], at: "2026-12-03T09:01:00.000Z" }))] } : d) as never;
+			},
+			watchThread: (async function* (id: string, o?: { signal?: AbortSignal; onState?: (s: "live") => void }) {
+				o?.onState?.("live");
+				const q: unknown[] = [];
+				let wake: (() => void) | null = null;
+				push = (e) => { q.push(e); wake?.(); };
+				o?.signal?.addEventListener("abort", () => wake?.());
+				while (!o?.signal?.aborted) {
+					if (q.length) yield q.shift() as never;
+					else await new Promise<void>((r) => { wake = r; });
+				}
+			}) as Api["watchThread"],
+		};
+		const arrive = async (n: number) => {
+			views.push({ objectId: `o${n}`, type: "view", rev: 1, data: { kind: "work", id: `w${n}` } });
+			await act(async () => { push?.({ id: 10 + n, threadId: "howler/a", at: "2026-12-03T09:01:00.000Z", actor: "wolf", type: "object-upsert" }); await new Promise((r) => setTimeout(r, 400)); });
+		};
+		return { a, arrive };
+	};
+
+	it("shows a show_view that streamed in while the view was hidden, without opening the viewer on reveal", async () => {
+		const { a, arrive } = streamed();
+		const { h, show } = await mountHost((id) => <ThreadPageHost api={a} id={id} hash="" />);
+		await show("howler/a");
+		await show("howler/b");
+		await arrive(1); // the open stream of a is released while hidden: this only changes what a refetch returns
+		await show("howler/a");
+		await act(async () => { await tick(); });
+		assert.match(h.textContent ?? "", /look 0/, "the arrival is in the transcript");
+		assert.equal(getViewerState("howler", "howler/a").stack.length, 0);
+	});
+
+	it("opens a show_view streamed after the reveal once the catch-up window has passed, though the connection never went offline", async () => {
+		const { a, arrive } = streamed();
+		const { show } = await mountHost((id) => <ThreadPageHost api={a} id={id} hash="" />);
 		await show("howler/a");
 		await show("howler/b");
 		await show("howler/a");
-		assert.equal(getViewerState("howler", "howler/a").stack.length, 0);
+		await act(async () => { await new Promise((r) => setTimeout(r, 3100)); });
+		await arrive(2);
+		assert.equal(getViewerState("howler", "howler/a").stack.length, 1);
+	});
+
+	it("keeps nothing mounted on the list when the cap is 1", async () => {
+		(globalThis as Record<string, unknown>).localStorage = { getItem: () => "1" };
+		try {
+			const { h, show } = await mountHost((id) => <ThreadPageHost api={api} id={id} hash="" />);
+			await show("howler/a");
+			await show(null);
+			assert.equal(pages(h), 0);
+		} finally { delete (globalThis as Record<string, unknown>).localStorage; }
 	});
 });

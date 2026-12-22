@@ -655,22 +655,14 @@ describe("the floating chat bar in the shell", () => {
 		assert.equal(working.querySelector("svg") === null, true, "no icon next to working…");
 	});
 
-	it("the tier select names the default model on main", async () => {
-		await mount(THREAD_HASH);
-		await act(async () => (q("chat-bar-settings") as HTMLElement).click());
-		await settle();
-		const opts = Array.from(q("chat-bar-settings-menu")!.querySelectorAll('[aria-label="Model tier"] option')).map((o) => o.textContent);
-		assert.deepEqual(opts, ["main · Opus 9", "smart", "fast"]);
-	});
-
-	it("moves the Autonomy control and the model tier from the bar into the cog popover", async () => {
+	it("moves the Autonomy control from the bar into the cog popover, with no model tier row (the chip owns it)", async () => {
 		await mount(THREAD_HASH);
 		const bar = q("chat-bar")!;
 		assert.equal(bar.querySelector('[aria-label="Model tier"]'), null);
 		assert.equal(bar.querySelector('[aria-label="Auto-ship"]'), null);
 		await act(async () => (q("chat-bar-settings") as HTMLElement).click());
 		const menu = q("chat-bar-settings-menu")!;
-		assert.ok(menu.querySelector('[aria-label="Model tier"]'));
+		assert.equal(menu.querySelector('[aria-label="Model tier"]'), null);
 		assert.deepEqual(Array.from(menu.querySelectorAll('[data-testid="bar-autonomy"] [role="radio"]')).map((b) => b.textContent), ["Ask me", "Auto-ship", "Hands-off"]);
 	});
 

@@ -88,6 +88,8 @@ describe("WorkerRelay streamed request body", () => {
       await sleep(10);
     }
     expect(sent.filter((f) => f.t === "pause")).toHaveLength(1);
+    // the pause can fire before the local server has even seen the request
+    await until(() => release, "local server received the request");
     release!();
     await until(() => sent.some((f) => f.t === "resume"), "resume");
     relay.body({ t: "end", id: "u3" });

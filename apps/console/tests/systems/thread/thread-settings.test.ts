@@ -81,4 +81,19 @@ describe("writing the level to an older wolfd", () => {
 		assert.equal(settingsValuesOf({ tier: "main", autoShip: true }).autonomy, "auto-ship");
 		assert.equal(settingsValuesOf({ tier: "main" }).autonomy, "ask");
 	});
+
+	it("retries once with autoShip only when an older peer rejects the autonomy key, and says Hands-off needs an update", async () => {
+		const sent: Record<string, unknown>[] = [];
+		const c = createThreadSettings({ tier: "main", autonomy: "ask" }, async (p) => {
+			sent.push(p as Record<string, unknown>);
+			if ("autonomy" in p) throw new Error("body: Unrecognized key: \"autonomy\"");
+		});
+		await c.change({ autonomy: "auto-ship" });
+		assert.deepEqual(sent, [{ autonomy: "auto-ship", autoShip: true }, { autoShip: true }]);
+		assert.deepEqual(c.get(), { tier: "main", autonomy: "auto-ship", error: null });
+		await c.change({ autonomy: "hands-off" });
+		assert.deepEqual(sent.slice(2), [{ autonomy: "hands-off", autoShip: true }, { autoShip: true }]);
+		assert.equal(c.get().autonomy, "auto-ship");
+		assert.match(c.get().error ?? "", /too old for Hands-off/);
+	});
 });

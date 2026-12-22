@@ -7,7 +7,11 @@ export function settingsValuesOf(wire: ThreadSettingsWire): SettingsValues {
 	return { tier: wire.tier, autonomy: autonomyOf(wire), ...(wire.steer !== undefined ? { steer: wire.steer } : {}) };
 }
 
-/** A write that an older wolfd also understands: the level plus the legacy boolean (it ignores `autonomy` and reads `autoShip`). */
+/** The write: the level plus the legacy boolean. A strict older peer rejects the unknown `autonomy` key (400 "Unrecognized key"); `change` then retries with the boolean only. */
+const isUnknownKey = (e: unknown) => e instanceof Error && /unrecognized key/i.test(e.message);
+/** What an older peer can store: the boolean only, so hands-off falls back to auto-ship. */
+const legacyOnly = ({ autonomy, ...rest }: ThreadSettingsPatch): ThreadSettingsPatch => ({ ...rest, ...(autonomy ? { autoShip: autonomy !== "ask" } : {}) });
+const NEEDS_UPDATE = "The hub or wolf is too old for Hands-off, so this thread is on Auto-ship. Update it to use Hands-off.";
 const withLegacyAutoShip = (patch: ThreadSettingsPatch): ThreadSettingsPatch => (patch.autonomy ? { ...patch, autoShip: patch.autonomy !== "ask" } : patch);
 
 /** The three Thread Autonomy levels, in the order the segmented control shows them. */
@@ -75,7 +79,13 @@ export function createThreadSettings(initial: SettingsValues, update: (patch: Th
 			}
 			set({ ...state, ...patch, error: null });
 			try {
-				await update(withLegacyAutoShip(patch));
+				try {
+					await update(withLegacyAutoShip(patch));
+				} catch (e) {
+					if (!patch.autonomy || !isUnknownKey(e)) throw e;
+					await update(legacyOnly(patch));
+					if (patch.autonomy === "hands-off" && lastWrite.autonomy === id) set({ ...state, autonomy: "auto-ship", error: NEEDS_UPDATE });
+				}
 			} catch (e) {
 				const back: Partial<SettingsValues> = {};
 				for (const f of fields) if (lastWrite[f] === id) (back as Record<Field, unknown>)[f] = before[f];

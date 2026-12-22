@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { buildKbGraph, UnknownDomainError } from "./build.js";
+import { buildKbGraph, warmKbGraph, UnknownDomainError } from "./build.js";
 import { readKbEntry } from "./entry.js";
 import { makeFixtureKb } from "./fixture.js";
 
@@ -275,5 +275,22 @@ describe("id consistency and edge cases", () => {
     const got = Object.fromEntries(buildKbGraph({ kbBase: kb }).domains.filter((d) => d.name.startsWith("d")).map((d) => [d.name, d.color]));
     expect(Object.values(got).slice(0, 6)).toEqual(colors.slice(0, 6));
     expect([got.d6, got.d7, got.d8]).toEqual([undefined, undefined, undefined]);
+  });
+});
+
+describe("warmKbGraph", () => {
+  it("a warmed build still sees an edited, a removed and a new entry (the parse cache is validated per file)", async () => {
+    const kb = makeFixtureKb();
+    const dir = join(kb, "domains/beta/entries");
+    const titles = () => buildKbGraph({ kbBase: kb }).nodes.filter((n) => n.kind === "entry" && n.domain === "beta").map((n) => `${n.id}=${n.label}`);
+    await warmKbGraph({ kbBase: kb });
+    expect(titles()).toEqual(["ent:kb-beta-DDD4444=Beta one"]);
+    const fm = (id: string, title: string) => `---\nid: ${id}\ntitle: "${title}"\n---\n\nbody ${title}\n`;
+    writeFileSync(join(dir, "kb-beta-DDD4444.md"), fm("kb-beta-DDD4444", "Beta renamed longer"));
+    writeFileSync(join(dir, "kb-beta-NEW5555.md"), fm("kb-beta-NEW5555", "Fresh"));
+    await warmKbGraph({ kbBase: kb });
+    expect(titles()).toEqual(["ent:kb-beta-DDD4444=Beta renamed longer", "ent:kb-beta-NEW5555=Fresh"]);
+    rmSync(join(dir, "kb-beta-DDD4444.md"));
+    expect(titles()).toEqual(["ent:kb-beta-NEW5555=Fresh"]);
   });
 });

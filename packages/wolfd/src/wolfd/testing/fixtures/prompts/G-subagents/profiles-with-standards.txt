@@ -323,6 +323,10 @@ A test that reads repo files via fs (guard and hygiene scans) carries a line `//
 - Default-project tests may run read-only git (`execFileSync`/`spawnSync` of `git` with `ls-files`, `rev-parse`, `status`, `log`, `show` or `diff`); anything else that starts a process is an `*.integration.test.ts`.
 - A flaky test is a bug: fix it, or quarantine it with an owner and a date. Don't
   add retries to hide it.
+- Reproducing a flake under load: never leave a detached load generator (`node -e 'for(;;){}' &`, `yes > /dev/null &`).
+  Start it as a child of the run it loads, with a hard timeout (e.g. `timeout 300 node -e …`), and kill it in
+  `finally`/`afterAll` or a shell `trap … EXIT`. Before reporting, check that none are left (`pgrep -fl 'for(;;)'`).
+  Prefer injecting a delay at the suspected race over machine-wide load.
 
 ## 8. Suite stages
 | Stage | What runs | Who runs it |
@@ -537,6 +541,10 @@ A test that reads repo files via fs (guard and hygiene scans) carries a line `//
 - Default-project tests may run read-only git (`execFileSync`/`spawnSync` of `git` with `ls-files`, `rev-parse`, `status`, `log`, `show` or `diff`); anything else that starts a process is an `*.integration.test.ts`.
 - A flaky test is a bug: fix it, or quarantine it with an owner and a date. Don't
   add retries to hide it.
+- Reproducing a flake under load: never leave a detached load generator (`node -e 'for(;;){}' &`, `yes > /dev/null &`).
+  Start it as a child of the run it loads, with a hard timeout (e.g. `timeout 300 node -e …`), and kill it in
+  `finally`/`afterAll` or a shell `trap … EXIT`. Before reporting, check that none are left (`pgrep -fl 'for(;;)'`).
+  Prefer injecting a delay at the suspected race over machine-wide load.
 
 ## 8. Suite stages
 | Stage | What runs | Who runs it |
@@ -606,7 +614,7 @@ Reviewers only check against this standard; they never commit, fix up or rebase.
 - Task branches merge into their feature branch automatically on task_done: wolfd rebases them and fast-forwards.
 - A feature branch lands on the home branch (`wolf/<wolf>`) through a PR, as a **merge commit**. No squash merge, no rebase merge: per-task commits and hashes are kept, and the feature can be reverted with `git revert -m 1`.
 - `stable` changes only through a PR from the home branch. GitHub rejects direct pushes to `stable` (ruleset).
-- The owner merges every PR. Agents open PRs, watch CI and report; they never run `gh pr merge` and never merge into `stable` or the home branch themselves.
+- The owner merges every release PR into `stable` and every PR that is not a feature thread's own. Agents open PRs, watch CI and report; they never run `gh pr merge` by hand and never merge into `stable`. The one exception: a feature thread merges its own PR into its working branch through `scripts/merge-green.mjs`.
 - The release PR from the home branch into `stable` is also merged with a merge commit, never squashed. Flow: `docs/releases.md`.
 - Release flow, release notes and the `fixes` branch: `docs/releases.md`.
 
@@ -1191,6 +1199,10 @@ A test that reads repo files via fs (guard and hygiene scans) carries a line `//
 - Default-project tests may run read-only git (`execFileSync`/`spawnSync` of `git` with `ls-files`, `rev-parse`, `status`, `log`, `show` or `diff`); anything else that starts a process is an `*.integration.test.ts`.
 - A flaky test is a bug: fix it, or quarantine it with an owner and a date. Don't
   add retries to hide it.
+- Reproducing a flake under load: never leave a detached load generator (`node -e 'for(;;){}' &`, `yes > /dev/null &`).
+  Start it as a child of the run it loads, with a hard timeout (e.g. `timeout 300 node -e …`), and kill it in
+  `finally`/`afterAll` or a shell `trap … EXIT`. Before reporting, check that none are left (`pgrep -fl 'for(;;)'`).
+  Prefer injecting a delay at the suspected race over machine-wide load.
 
 ## 8. Suite stages
 | Stage | What runs | Who runs it |
@@ -1260,7 +1272,7 @@ Reviewers only check against this standard; they never commit, fix up or rebase.
 - Task branches merge into their feature branch automatically on task_done: wolfd rebases them and fast-forwards.
 - A feature branch lands on the home branch (`wolf/<wolf>`) through a PR, as a **merge commit**. No squash merge, no rebase merge: per-task commits and hashes are kept, and the feature can be reverted with `git revert -m 1`.
 - `stable` changes only through a PR from the home branch. GitHub rejects direct pushes to `stable` (ruleset).
-- The owner merges every PR. Agents open PRs, watch CI and report; they never run `gh pr merge` and never merge into `stable` or the home branch themselves.
+- The owner merges every release PR into `stable` and every PR that is not a feature thread's own. Agents open PRs, watch CI and report; they never run `gh pr merge` by hand and never merge into `stable`. The one exception: a feature thread merges its own PR into its working branch through `scripts/merge-green.mjs`.
 - The release PR from the home branch into `stable` is also merged with a merge commit, never squashed. Flow: `docs/releases.md`.
 - Release flow, release notes and the `fixes` branch: `docs/releases.md`.
 

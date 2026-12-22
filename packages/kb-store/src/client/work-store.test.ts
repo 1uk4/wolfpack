@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { mkdtempSync, readFileSync, existsSync, writeFileSync, appendFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, existsSync, writeFileSync, appendFileSync, mkdirSync, chmodSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { KbRoots } from "../shared/index.js";
@@ -14,10 +14,11 @@ import {
   readWorkRevisions,
   runWorkTransaction,
   flushWorkTransaction,
+  parseWorkRevision,
 } from "./work-store.js";
 import { WorkId, WolfId, type WorkItem, type WorkEvent } from "@wolfpack/kb-core/work";
 import { DomainId, Slug, IsoDate } from "@wolfpack/kb-core/knowledge";
-import { setWorkLedgerCache } from "./work-store.js";
+import { setWorkLedgerCache, RENDERED_KEYS, renderWorkItem } from "./work-store.js";
 import { workLedgerFile } from "../shared/index.js";
 
 // Lets a test play another process: runs just before our own append hits the file.
@@ -312,5 +313,81 @@ describe("ledger attribution at append time", () => {
 describe("withLedgerAttribution is sync-only", () => {
   it("throws when fn returns a thenable", () => {
     expect(() => withLedgerAttribution({ by: "x" }, (() => Promise.resolve(1)) as () => unknown)).toThrow(/synchronous/);
+  });
+});
+
+describe("flushWorkTransaction rendered revision", () => {
+  const mk = (id: string): WorkEvent => ({ type: "work.created", id: WorkId.parse(id), at: "2026-10-09 10:00", kind: "task", domain: DomainId.parse("acme"), title: id, assignee: WolfId.parse("owner"), area: null, partOf: null, successCriteria: null, stage: "plan", container: false }) as WorkEvent;
+  const staged = (id: string, to: string, w?: string): WorkEvent => ({ type: "work.staged", id: WorkId.parse(id), at: "2026-10-09 10:01", to, ...(w ? { w } : {}) }) as WorkEvent;
+  const rendered = (roots: KbRoots, id: string): number => parseWorkRevision(readFileSync(resolveWorkItem(roots, "acme", id)!.filePath, "utf8"));
+
+  it("equals the full ledger count: several events of one id, a new item, an item with caller-set write ids", () => {
+    const roots = makeRoots();
+    const a = "work-acme-Ft00001", b = "work-acme-Ft00002";
+    appendWorkLedger(roots, [mk(a)]);
+    const flush = (fn: () => void): void => void flushWorkTransaction(runWorkTransaction(roots, fn).tx);
+    flush(() => appendWorkLedger(roots, [staged(a, "approved"), staged(a, "in_build"), staged(a, "blocked")])); // one write, three events
+    flush(() => appendWorkLedger(roots, [mk(b), staged(b, "approved")])); // new item
+    flush(() => appendWorkLedger(roots, [staged(a, "live", "w-one"), staged(a, "shipped", "w-two")])); // two caller-set writes
+    for (const id of [a, b]) expect(rendered(roots, id)).toBe(readWorkRevisions(roots).get(id));
+    expect([readWorkRevisions(roots).get(a), readWorkRevisions(roots).get(b)]).toEqual([4, 1]);
+  });
+});
+
+describe("frontmatter carried through a rewrite (work-wolfpack-J9FbhqR)", () => {
+  const roots = () => makeRoots();
+  const fileOf = (r: KbRoots) => join(r.kbBase, "..", "x");
+  void fileOf;
+  const rewrite = (raw: string, item: WorkItem = testItem) => {
+    const r = roots();
+    commitWorkItem(r, item);
+    const path = resolveWorkItem(r, "acme", item.id as string)!.filePath;
+    writeFileSync(path, raw);
+    commitWorkItem(r, item);
+    return { r, path, out: readFileSync(path, "utf-8") };
+  };
+  const head = "---\nid: work-acme-Ft00001\nnodeType: work\nkind: feature\ndomain: acme\ntitle: \"referral program\"\nstage: plan\nassignee: owner\n";
+
+  it("keeps scheduledFor and durationMinutes across a rewrite", () => {
+    const item = { ...testItem, scheduledFor: "2026-11-01T09:00", durationMinutes: 30 } as WorkItem;
+    const r = roots();
+    commitWorkItem(r, item);
+    commitWorkItem(r, item);
+    const back = resolveWorkItem(r, "acme", "work-acme-Ft00001")!.item;
+    expect(back.scheduledFor).toBe("2026-11-01T09:00");
+    expect(back.durationMinutes).toBe(30);
+  });
+
+  it("emits exactly the keys RENDERED_KEYS lists for a fully populated item", () => {
+    const full = { ...testItem, summary: "s", dependsOn: ["work-acme-Ft00002"], blocks: ["work-acme-Ft00003"], partOf: "work-acme-Ft00004", graduated: "2026-10-10", standing: true, archived: true, scheduledFor: "2026-11-01T09:00", durationMinutes: 30 } as unknown as WorkItem;
+    const fm = /^---\n([\s\S]*?)\n---/.exec(renderWorkItem(full, "b", 3))![1]!;
+    const keys = fm.split("\n").map((l) => /^([A-Za-z_][\w-]*):/.exec(l)?.[1]).filter((k): k is string => !!k);
+    expect(new Set(keys)).toEqual(RENDERED_KEYS);
+  });
+
+  it("fails closed when the existing file cannot be read", () => {
+    const r = roots();
+    commitWorkItem(r, testItem);
+    const path = resolveWorkItem(r, "acme", "work-acme-Ft00001")!.filePath;
+    chmodSync(path, 0o000);
+    try {
+      expect(() => commitWorkItem(r, testItem)).toThrow(/EACCES/);
+    } finally { chmodSync(path, 0o644); }
+  });
+
+  it("carries blank lines inside a kept block and quoted key names", () => {
+    const { out } = rewrite(head + 'note: |\n  a\n\n  b\n"a b": x\ncreated: 2025-12-01\n---\n\n# t\n');
+    expect(out).toContain('note: |\n  a\n\n  b\n"a b": x\ncreated: 2025-12-01\n');
+  });
+
+  it("closes the frontmatter only on a line that is exactly ---", () => {
+    const { out } = rewrite(head + "note: a\n----\nother: b\ncreated: 2025-12-01\n---\n\n# t\n");
+    expect(out).toContain("other: b\n");
+  });
+
+  it("never prints undefined for created or updated", () => {
+    const item = { ...testItem, created: undefined, updated: undefined } as unknown as WorkItem;
+    const { out } = rewrite(head + "created:\n---\n\n# t\n", item);
+    expect(out).not.toContain("undefined");
   });
 });

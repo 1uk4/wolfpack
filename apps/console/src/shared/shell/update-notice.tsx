@@ -5,54 +5,25 @@
 import { ArrowUpCircle, X } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
-import type { UpdateRow } from "../app/updates-model";
-import { hashRoute } from "../manifest";
+import { planUpdateAll, releaseKey, releaseVersion, type UpdateRow } from "../app/updates-model";
 import { failedLine, stageLabel } from "@wolfpack/client/browser";
 import { useMachineCommand } from "../../systems/updates/hooks";
 import { useAppBridge } from "./app-bridge";
 import { useAppUpdateState } from "./app-update-state";
 import { useFrameUpdates } from "./frame-data";
-import { goTo } from "./route-seam";
 import { ReleaseNotesDialog } from "./release-notes-dialog";
+import { ReloadPrompt } from "./reload-prompt";
 
 export const NOTICE_DISMISS_KEY = "wolfpack.update-notice.dismissed";
 
-interface Card {
-	machine: string | null;
-	label: string;
-	rows: UpdateRow[];
-	failed: boolean;
-	installing: boolean;
+/** The rows the one card lists: everything behind, failed or installing, unless this release was dismissed (a failure always shows). */
+export function noticeRows(rows: readonly UpdateRow[], dismissed: ReadonlySet<string>): UpdateRow[] {
+	const shown = rows.filter((r) => r.available !== null || r.state === "failed" || r.state === "installing");
+	const failed = shown.some((r) => r.state === "failed");
+	return !failed && dismissed.has(releaseKey(shown)) ? [] : shown;
 }
 
-const keyOf = (r: UpdateRow) => `${r.name}@${r.available ?? "?"}`;
-
-/** The cards to show: machines with a row that is behind (and not dismissed) or failed, in the hub's order. */
-export function noticeCards(rows: readonly UpdateRow[], dismissed: ReadonlySet<string>): Card[] {
-	const by = new Map<string, Card>();
-	for (const r of rows) {
-		const failed = r.state === "failed";
-		const installing = r.state === "installing";
-		if (r.available === null && !failed && !installing) continue;
-		if (r.available !== null && dismissed.has(keyOf(r)) && !failed) continue;
-		const id = r.machine ?? "\u0000hub";
-		const card = by.get(id) ?? { machine: r.machine, label: r.machine ?? "Hub", rows: [], failed: false, installing: false };
-		card.rows.push(r);
-		card.failed ||= failed;
-		card.installing ||= installing;
-		by.set(id, card);
-	}
-	return [...by.values()];
-}
-
-const line = (c: Card): string => {
-	if (c.failed) return `${c.label}: ${failedLine({})}`;
-	if (c.installing) return `${c.label}: ${stageLabel({ state: "installing", progress: null })}`;
-	const behind = c.rows.filter((r) => r.available !== null);
-	if (behind.length > 1) return `${c.label}: ${behind.length} updates available`;
-	const r = behind[0]!;
-	return `${c.label}: ${r.name} ${r.available} is available`;
-};
+const rowLabel = (r: UpdateRow): string => `${r.name} \u00b7 ${r.machine ?? "hub"} ${r.current} \u2192 ${r.available ?? "?"}`;
 
 function readDismissed(): Set<string> {
 	try {
@@ -89,6 +60,7 @@ function AppRow(): ReactNode {
 export function UpdateNotice(): ReactNode {
 	return (
 		<>
+			<ReloadPrompt />
 			<HubCards />
 			<AppRow />
 		</>
@@ -98,14 +70,19 @@ export function UpdateNotice(): ReactNode {
 function HubCards(): ReactNode {
 	const { load } = useFrameUpdates();
 	const command = useMachineCommand();
-	const [retryError, setRetryError] = useState<string | null>(null);
+	const [errors, setErrors] = useState<Record<string, string>>({});
 	const [dismissed, setDismissed] = useState<ReadonlySet<string>>(readDismissed);
 	const [notes, setNotes] = useState<{ component: string; version: string; title: string } | null>(null);
 	if (load.status !== "ready") return null;
-	const cards = noticeCards(load.data.components, dismissed);
-	if (cards.length === 0) return null;
-	const dismiss = (c: Card) => {
-		const next = new Set([...dismissed, ...c.rows.map(keyOf)]);
+	const rows = noticeRows(load.data.components, dismissed);
+	if (rows.length === 0) return null;
+	const version = releaseVersion(rows);
+	const title = version ? `Wolfpack ${version} is ready` : "Updates ready";
+	const plan = planUpdateAll(rows);
+	const why = new Map(plan.skipped.map((x) => [x.row, x.why]));
+	const key = (r: UpdateRow) => `${r.machine ?? "hub"}:${r.name}`;
+	const dismiss = () => {
+		const next = new Set([...dismissed, releaseKey(rows)]);
 		setDismissed(next);
 		try {
 			window.localStorage.setItem(NOTICE_DISMISS_KEY, JSON.stringify([...next]));
@@ -113,41 +90,43 @@ function HubCards(): ReactNode {
 			/* private mode: hidden for this page only */
 		}
 	};
-	// As the old notice did: open Pack > Machines with ?update=<machine>:<components> (the machine card reads it on arrival).
-	const retry = (c: Card) => {
-		setRetryError(null);
-		for (const r of c.rows.filter((x) => x.state === "failed")) {
-			void command.run({ machine: c.machine!, body: { kind: "update.run", args: { component: r.name, clearFailed: true } } }).then((o) => { if (!o.ok) setRetryError(`Update failed: ${o.error.message}`); });
-		}
+	const run = (r: UpdateRow, clearFailed: boolean) => {
+		if (r.machine === null) return;
+		setErrors((e) => ({ ...e, [key(r)]: "" }));
+		void command.run({ machine: r.machine, body: { kind: "update.run", args: clearFailed ? { component: r.name, clearFailed: true } : { component: r.name } } }).then((o) => {
+			if (!o.ok) setErrors((e) => ({ ...e, [key(r)]: `Update failed: ${o.error.message}` }));
+		});
 	};
-	const update = (c: Card) => {
-		if (c.machine === null) return;
-		goTo(hashRoute("/pack", { section: "machines", update: `${c.machine}:${c.rows.filter((x) => x.available !== null || x.state === "failed").map((x) => x.name).join(",")}` }));
-	};
+	const first = rows.find((r) => r.available !== null);
 	return (
 		<div data-testid="update-notice" className="mb-1 flex flex-col gap-1.5">
-			{cards.map((c) => {
-				const first = c.rows.find((r) => r.available !== null);
-				const can = c.machine !== null;
-				return (
-					<div key={c.label} data-testid="update-card" className="relative rounded-md border border-teal-500/30 bg-teal-500/5 px-2.5 py-2 text-xs">
-						<button type="button" aria-label="Dismiss" onClick={() => dismiss(c)} className="absolute right-0 top-0 flex min-h-11 min-w-11 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground">
-							<X className="size-3" aria-hidden="true" />
-						</button>
-						<div className="flex items-start gap-1.5 pr-9 text-foreground">
-							<ArrowUpCircle aria-hidden="true" className={`mt-0.5 size-3 shrink-0 ${c.failed ? "text-red-400" : "text-teal-400"}`} />
-							<span>{line(c)}</span>
-						</div>
-						{c.rows.filter((r) => r.available !== null).length > 1 && !c.failed ? <div className="mt-0.5 pl-[18px] text-muted-foreground">{c.rows.filter((r) => r.available !== null).map((r) => `${r.name} ${r.available}`).join(", ")}</div> : null}
-						<div className="mt-1.5 flex flex-wrap items-center gap-3 pl-[18px]">
-							{can && c.failed ? <button type="button" data-testid="update-retry" disabled={command.busy} onClick={() => retry(c)} className={pill}>Retry</button> : null}
-							{can && !c.failed ? <button type="button" data-testid="update-now" onClick={() => update(c)} className={pill}>Update now</button> : null}
-							{first ? <button type="button" onClick={() => setNotes({ component: first.name, version: first.available!, title: `What's new: ${line(c)}` })} className="min-h-11 text-muted-foreground underline hover:text-foreground">What's new</button> : null}
-						</div>
-						{c.failed && retryError ? <p role="alert" className="mt-1 pl-[18px] text-red-400">{retryError}</p> : null}
-					</div>
-				);
-			})}
+			<div data-testid="update-card" className="relative rounded-md border border-teal-500/30 bg-teal-500/5 px-2.5 py-2 text-xs">
+				<button type="button" aria-label="Dismiss" onClick={dismiss} className="absolute right-0 top-0 flex min-h-11 min-w-11 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground">
+					<X className="size-3" aria-hidden="true" />
+				</button>
+				<div className="flex items-start gap-1.5 pr-9 text-foreground">
+					<ArrowUpCircle aria-hidden="true" className="mt-0.5 size-3 shrink-0 text-teal-400" />
+					<span className="font-medium">{title}</span>
+				</div>
+				<ul className="mt-1 pl-[18px]">
+					{rows.map((r) => (
+						<li key={key(r)} data-testid="update-row" className="border-t border-white/5 py-1">
+							<div className="flex items-center justify-between gap-2">
+								<span className={r.state === "failed" ? "text-red-400" : "text-foreground"}>{rowLabel(r)}</span>
+								{r.state === "failed" && r.machine !== null ? <button type="button" data-testid="update-retry" disabled={command.busy} onClick={() => run(r, true)} className={pill}>Retry</button> : null}
+							</div>
+							{r.state === "failed" ? <div className="text-red-400">{failedLine({})}</div> : null}
+							{r.state === "installing" ? <div className="text-muted-foreground">{stageLabel({ state: "installing", progress: null })}</div> : null}
+							{why.has(r) ? <div data-testid="update-skip" className="text-muted-foreground">{why.get(r)}</div> : null}
+							{errors[key(r)] ? <p role="alert" className="text-red-400">{errors[key(r)]}</p> : null}
+						</li>
+					))}
+				</ul>
+				<div className="mt-1.5 flex flex-wrap items-center gap-3 pl-[18px]">
+					{plan.run.length > 0 ? <button type="button" data-testid="update-all" disabled={command.busy} onClick={() => plan.run.forEach((r) => run(r, false))} className={pill}>Update all</button> : null}
+					{first ? <button type="button" onClick={() => setNotes({ component: first.name, version: first.available!, title: `What's new: ${title}` })} className="min-h-11 text-muted-foreground underline hover:text-foreground">What's new</button> : null}
+				</div>
+			</div>
 			{notes ? <ReleaseNotesDialog component={notes.component} version={notes.version} title={notes.title} onClose={() => setNotes(null)} /> : null}
 		</div>
 	);

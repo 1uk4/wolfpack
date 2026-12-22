@@ -38,6 +38,7 @@ import { distillTopic, existingFor, type DistilledContribution, type DistillInpu
 import type { KbPort } from "../kb-port/kb-port.js";
 import { extractRecord, recordLines as recordLinesOf, withoutRecord } from "../work-log/work-record.js";
 import { numberRecordLines, stripSources } from "@wolfpack/work/node";
+import { readRecordArchive, withArchivedRecord } from "./graduate-archive.js";
 import { staleBuildWarning } from "./build-stamp.js";
 import { hasRollupZone, outcomesText, stripRollupMarkers, totalsText, totalsValues, withoutRollup } from "./rollup.js";
 import { scanSecrets } from "@wolfpack/kb-core";
@@ -77,7 +78,8 @@ export function readinessOf(item: WorkItem | undefined, all: WorkItem[]): { read
 }
 
 function whyNot(item: WorkItem, all: WorkItem[]): { ready: false; reason: string } {
-  if (item.graduated || item.archived) return { ready: false, reason: "already graduated" };
+  if (item.graduated) return { ready: false, reason: "already graduated" };
+  if (item.archived) return { ready: false, reason: "archived" };
   const kids = all.filter((i) => i.partOf === item.id);
   const role = roleOfWorkKind(item.kind);
   if (role === "deliverable") {
@@ -503,7 +505,7 @@ export interface GraduationDistillRequest {
 export function graduationDistillInput(o: { item: WorkItem; all: WorkItem[]; rawBody: string | null; roots?: KbRoots; today?: string }): GraduationDistillRequest {
   const { item, all } = o;
   // The sources in the Record's comments are for audit: the model and the entries never see them.
-  const body = o.rawBody === null ? null : stripSources(o.rawBody);
+  const body = o.rawBody === null ? null : stripSources(withArchivedRecord(o.rawBody, readRecordArchive(o.roots, item.id as string)));
   const input = buildGraduationInput({ item, all, body: body ?? "", roots: o.roots });
   const isInitiative = isContainerRole(item);
   const standing = isStanding(item, all);

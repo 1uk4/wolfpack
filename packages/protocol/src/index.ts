@@ -3,6 +3,7 @@ export * from "./schema/cards/ask.js";
 export * from "./routes.js";
 export * from "./schema/common/paging.js";
 export * from "./schema/work/work-writes.js";
+export * from "./schema/work/record-fold.js";
 export * from "./schema/work/work-approvals.js";
 export * from "./schema/work/work-observations.js";
 export * from "./registry.js";

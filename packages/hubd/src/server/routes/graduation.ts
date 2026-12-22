@@ -7,6 +7,7 @@ import { gateAssignee, gateRole } from "../../services/work/work-write-gate.js";
 import { loadWorkState } from "@wolfpack/kb-store/client";
 import { DEFAULT_WORKSPACE_SHAPE, GraduationConfirmBodySchema, GraduationPreviewBodySchema, type GraduationResult, DirectGraduateBodySchema } from "@wolfpack/protocol";
 import { readWorkspaceShape } from "../../services/workspaces/workspace-shapes.js";
+import { dropRecordArchive } from "../../services/work/record-archive.js";
 import type { Handler } from "../router.js";
 
 export const GRADUATION_ROUTE_NAMES = ["hubGraduateWork", "hubPreviewGraduation", "hubGraduationStatus", "hubGraduationObservations", "hubConfirmGraduation", "hubGraduateWorkNow", "hubGraduateDirect"] as const;
@@ -49,7 +50,10 @@ const graduationJob: Handler = async (ctx, { req, res, url, params, identity, m 
       if (direct || resume) {
         const by = { actor: actor.id, device: identity?.tokenId ?? "unknown" };
         const body = { contributions: preview.contributions, ...(preview.summary ? { summary: preview.summary } : {}), via: "work" as const, wolf: String(item.assignee ?? "") || actor.id };
-        const { done, closed } = await writeWork(actor, () => approvals.graduateDirect(params.id, body, by, actor.id, tidy));
+        const staged = await approvals.stageDirect(params.id, body, actor.id);
+        let written: Awaited<ReturnType<typeof writeWork<ReturnType<typeof approvals.graduateDirect>>>>;
+        try { written = await writeWork(actor, () => approvals.graduateDirect(params.id, body, by, actor.id, tidy, staged)); } finally { staged?.discard(); }
+        const { done, closed } = written;
         for (const c of closed) { bus.emit({ type: "work-request-changed", requestId: c.id, itemId: c.workId, kind: c.kind, status: c.status }); bus.requestDecided(c, done.domain); }
         bus.emit({ type: "work-graduated", itemId: params.id, domain: done.domain, via: done.via });
         announceGraduated(params.id, preview.contributions.map((c) => c.id), done.domain);
@@ -92,7 +96,8 @@ export function createHubGraduationRoutes(): Record<Name, Handler> {
               if (gates.graduate !== "none") throw requestForbidden("this workspace needs the owner to approve this; file an approval request (POST /v1/work/:id/requests) instead");
             }
           } else ownerCaller(identity);
-          const item = await writeWork(actor, () => graduateItem(roots, params.id));
+          // The confirm graduates from the hub-side preview, which read the Record archive (graduationDistillInput runs in hubd), so it is consumed now.
+          const item = await writeWork(actor, () => { const it = graduateItem(roots, params.id); dropRecordArchive(roots, params.id); return it; });
           return send(res, 200, { item });
     },
     hubPreviewGraduation: graduationJob,
@@ -112,7 +117,10 @@ export function createHubGraduationRoutes(): Record<Name, Handler> {
           if (!WORK_ID.test(params.id)) throw new HubError("invalid_request", "malformed work item id");
           const body = parseBody(DirectGraduateBodySchema, await readBody(req));
           const by = { actor: actor.id, device: identity?.tokenId ?? "unknown" };
-          const { done, closed } = await writeWork(actor, () => approvals.graduateDirect(params.id, body, by, actor.id));
+          const staged = await approvals.stageDirect(params.id, body, actor.id);
+          let written: Awaited<ReturnType<typeof writeWork<ReturnType<typeof approvals.graduateDirect>>>>;
+          try { written = await writeWork(actor, () => approvals.graduateDirect(params.id, body, by, actor.id, undefined, staged)); } finally { staged?.discard(); }
+          const { done, closed } = written;
           await graduationJobs.clear(params.id).catch(() => undefined);
           for (const c of closed) { bus.emit({ type: "work-request-changed", requestId: c.id, itemId: c.workId, kind: c.kind, status: c.status }); bus.requestDecided(c, done.domain); }
           bus.emit({ type: "work-graduated", itemId: params.id, domain: done.domain, via: done.via });

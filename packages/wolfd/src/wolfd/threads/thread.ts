@@ -18,6 +18,7 @@ import {
   type PendingCard,
   type SubmitAck,
   DEFAULT_THREAD_SETTINGS,
+  resolveThreadSettings,
   type ThreadSettings,
   type ThreadTier,
   type ThreadContext,
@@ -196,14 +197,14 @@ export class ThreadRuntime {
       turnStarts: () => this.turnStarts,
       submitTurn: (req) => this.submitTurn(req),
       trackQueued: (r, item) => this.trackQueued(r, item),
-      waitFor: (pred) => this.waitFor(pred),
+      waitFor: (pred, label) => this.waitFor(pred, label),
       emit: (d) => this.emit(d),
       notify: () => this.notify(),
       syncStatus: () => this.syncStatus(),
       relayToAncestors: (d) => this.relayToAncestors(d),
       refreshAncestorStatus: () => this.refreshAncestorStatus(),
     });
-    this.settings = summary.settings ?? { ...DEFAULT_THREAD_SETTINGS };
+    this.settings = summary.settings ? resolveThreadSettings(summary.settings) : { ...DEFAULT_THREAD_SETTINGS };
     // A subagent child is short-lived: its prompt sections are not frozen and it gets no context notices.
     if (summary.kind === "subagent" && host.den) excludeFromFreeze(host.den, conv.id);
   }
@@ -279,7 +280,7 @@ export class ThreadRuntime {
     if (opts.fromOwner && this.isChild && this.host.childOwner) return this.host.childOwner.abort(this.summary.id);
     const was = this.running !== null;
     await this.conv.abort();
-    if (was) await this.waitFor(() => this.running === null);
+    if (was) await this.waitFor(() => this.running === null, "the running turn to end");
   }
 
   /** A steer or follow-up the engine accepted but has not started yet: another run follows the one that is ending. */
@@ -747,9 +748,10 @@ export class ThreadRuntime {
     for (const w of [...this.waiters]) w();
   }
 
-  /** Resolves when `pred` holds (checked after every pump event) or after the settle timeout. */
-  private waitFor(pred: () => boolean): Promise<void> {
+  /** Resolves when `pred` holds (checked after every pump event) or after the settle timeout (which warns, naming `label`). */
+  private waitFor(pred: () => boolean, label = "condition"): Promise<void> {
     if (pred()) return Promise.resolve();
+    const t0 = Date.now();
     return new Promise((resolve) => {
       const done = () => {
         if (!pred()) return;
@@ -758,6 +760,7 @@ export class ThreadRuntime {
         resolve();
       };
       const timer = setTimeout(() => {
+        console.warn(`waitFor settle timeout: thread ${this.summary.id} gave up waiting for ${label} after ${Date.now() - t0}ms`);
         this.waiters.delete(done);
         resolve();
       }, this.host.settleMs);
@@ -785,7 +788,7 @@ export class ThreadRuntime {
   threadSummary(): AnyThreadSummary {
     const base = this.isChild ? (this.host.child?.summary() ?? this.summary) : this.summary;
     const closed = this.isChild ? this.host.child?.closed() : undefined;
-    return { ...base, ...closed, status: this.status(), ...this.turnStartedField(), ...this.boundItemField(), ...(this.isChild ? {} : { settings: this.settings }) };
+    return { ...base, ...closed, status: this.status(), ...this.turnStartedField(), ...this.boundItemField(), ...(this.isChild ? {} : { settings: resolveThreadSettings(this.settings) }) };
   }
 
   // --- feature progress: bound item ---
@@ -900,13 +903,9 @@ export class ThreadRuntime {
     // Only once the engine accepted it: a rejected submit must leave the cards answerable.
     if (!opts.internal && !opts.resubmit && (r.disposition === "steered" || r.disposition === "queued")) this.cardOps.supersedePending();
     if (refs.length > 0 && this.host.den) {
-      try {
-        recordSubmission(this.host.den, this.summary.id, r.messageId, refs);
-      } catch {
-        /* the sidecar is best-effort: history falls back to the text lines */
-      }
+      try { recordSubmission(this.host.den, this.summary.id, r.messageId, refs); } catch { /* the sidecar is best-effort: history falls back to the text lines */ }
     }
-    if (r.disposition === "started") await this.waitFor(() => this.turnStarts > before);
+    if (r.disposition === "started") await this.waitFor(() => this.turnStarts > before, "the submitted turn to start");
     return { messageId: r.messageId, disposition: r.disposition };
   }
 

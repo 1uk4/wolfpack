@@ -6,7 +6,8 @@
  * The four writes stay distinct on purpose: they differ in tmp name, mode and sequence, and so in the bytes and files left on disk.
  */
 import { accessSync, readSync, unlinkSync, appendFileSync, chmodSync, closeSync, constants, copyFileSync, fsyncSync, linkSync, openSync, realpathSync, writeSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, watch as fsWatch, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { open as openAsync, readdir as readdirAsync, stat as statAsync, unlink as unlinkAsync } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { atomicWrite } from "@wolfpack/engine";
 
 interface FileStat {
@@ -260,4 +261,34 @@ export function createSyncFilePort(): SyncFilePort {
       }
     },
   };
+}
+
+
+/** fsync an existing file with fs.promises (off the event loop). */
+export async function fsyncFileAsync(path: string): Promise<void> {
+  const fh = await openAsync(path, "r+");
+  try { await fh.sync(); } finally { await fh.close(); }
+}
+
+/** Remove a file with fs.promises; a missing file is fine. */
+export async function removeFileAsync(path: string): Promise<void> {
+  await unlinkAsync(path).catch(() => undefined);
+}
+
+/** In each sub-directory of `root`, remove the files whose name matches `pattern` and whose mtime is older than `maxAgeMs` before `nowMs`. Best effort, never throws; returns how many were removed. */
+export async function removeStaleInSubdirs(root: string, pattern: RegExp, nowMs: number, maxAgeMs: number): Promise<number> {
+  let removed = 0;
+  try {
+    for (const sub of await readdirAsync(root, { withFileTypes: true })) {
+      if (!sub.isDirectory()) continue;
+      for (const name of await readdirAsync(join(root, sub.name)).catch(() => [] as string[])) {
+        if (!pattern.test(name)) continue;
+        const f = join(root, sub.name, name);
+        try {
+          if (nowMs - (await statAsync(f)).mtimeMs > maxAgeMs) { await unlinkAsync(f); removed++; }
+        } catch { /* raced with its owner: fine */ }
+      }
+    }
+  } catch { /* no lanes yet */ }
+  return removed;
 }

@@ -84,6 +84,10 @@ A test that reads repo files via fs (guard and hygiene scans) carries a line `//
 - Default-project tests may run read-only git (`execFileSync`/`spawnSync` of `git` with `ls-files`, `rev-parse`, `status`, `log`, `show` or `diff`); anything else that starts a process is an `*.integration.test.ts`.
 - A flaky test is a bug: fix it, or quarantine it with an owner and a date. Don't
   add retries to hide it.
+- Reproducing a flake under load: never leave a detached load generator (`node -e 'for(;;){}' &`, `yes > /dev/null &`).
+  Start it as a child of the run it loads, with a hard timeout (e.g. `timeout 300 node -e …`), and kill it in
+  `finally`/`afterAll` or a shell `trap … EXIT`. Before reporting, check that none are left (`pgrep -fl 'for(;;)'`).
+  Prefer injecting a delay at the suspected race over machine-wide load.
 
 ## 8. Suite stages
 | Stage | What runs | Who runs it |

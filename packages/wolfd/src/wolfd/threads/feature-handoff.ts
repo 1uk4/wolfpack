@@ -2,7 +2,7 @@
  * Feature threads: open one for a work item, hand work off to it (worktree, opener, brief), end-of-feature, and the thread bridges.
  */
 import { randomUUID } from "node:crypto";
-import { type ThreadSettings, type AnyThreadSummary } from "@wolfpack/protocol";
+import { DEFAULT_THREAD_SETTINGS, shipsWithoutCard, type ThreadSettings, type AnyThreadSummary } from "@wolfpack/protocol";
 import { memory } from "../adapters/memory.js";
 import { hub as hubPort } from "../adapters/hub.js";
 import { HttpError } from "../http-error.js";
@@ -10,7 +10,7 @@ import { workspace } from "../adapters/workspace.js";
 import { ThreadRuntime, type WolfEventDraft } from "./thread.js";
 import type { Children } from "../children/children.js";
 import { cwdMoveNote } from "../children/child-text.js";
-import { endOfFeatureText } from "./end-of-feature.js";
+import { endOfFeatureText, mergeTarget } from "./end-of-feature.js";
 import { AUTOSHIP_KEY, BRANCH_BASE_KEY, readDirective } from "./body-directives.js";
 import { prUrlOf } from "./thread-review-tool.js";
 import { withThreadMessageMarker } from "./thread-message-marker.js";
@@ -126,11 +126,13 @@ export class FeatureHandoff {
           const { lastReply, openAsks } = t.reviewView();
           const summary = await this.d.registry.withWorkspace(t.threadSummary());
           const lastCommit = summary.workspace?.isWorktree ? (await gitOk(summary.workspace.path, ["log", "-1", "--format=%h %s"]).catch((e) => { this.d.opts.onError?.(e); return ""; })).trim() : "";
+          const target = mergeTarget({ baseRef: this.baseRefOf(t.summary.id).baseRef, workspaceBase: (await this.d.registry.locate(t))?.base });
           return {
+            ...(target ? { mergeTarget: target } : {}),
             status: summary.status ?? "idle",
             ...(lastCommit ? { lastCommit } : {}),
             ...this.baseRefOf(t.summary.id),
-            ...(t.settings.autoShip ? { autoship: true } : {}),
+            ...(shipsWithoutCard(t.settings.autonomy) ? { autoship: true } : {}),
             ...(summary.workspace?.branch ? { branch: summary.workspace.branch } : {}),
             ...(summary.openerThreadId ? { openerThreadId: summary.openerThreadId } : {}),
             openedByCaller: summary.openerThreadId === caller.summary.id,
@@ -159,14 +161,15 @@ export class FeatureHandoff {
       const den = this.d.opts.den;
       const onError = (e: unknown) => this.d.opts.onError?.(e);
       const conv = await host.create();
-      const summary: AnyThreadSummary = { id, wolf: this.d.name, kind: "feature", title: info.title, boundWorkItem: workItemId };
+      const summary: AnyThreadSummary = { id, wolf: this.d.name, kind: "feature", title: info.title, boundWorkItem: workItemId, settings: { ...DEFAULT_THREAD_SETTINGS, autonomy: "hands-off" } };
       // Registry first: a crash after this leaves a thread wolfd re-attaches, never a focus nobody owns.
-      saveThread(den, { id, conversationId: conv.id, kind: "feature", workItemId, title: info.title }, onError);
+      saveThread(den, { id, conversationId: conv.id, kind: "feature", workItemId, title: info.title, autonomy: "hands-off" }, onError);
       let t: ThreadRuntime | undefined;
       try {
         this.d.focusStore.bindFeature(id, { workId: workItemId, domain: info.domain });
         t = this.d.registry.makeThread(summary, conv);
         await t.attach();
+        this.d.settings.mirrorAutoShip(t); // the extension reads the per-conversation file, not the registry: write it now, not at the next boot
       } catch (e) {
         this.d.threads.delete(id);
         await t?.close().catch(() => {});
@@ -269,8 +272,8 @@ export class FeatureHandoff {
   }
 
   async applyAutoshipDirective(t: ThreadRuntime, workId: string | undefined): Promise<void> {
-    if (t.settings.autoShip || !(await this.autoshipOf(workId)).on) return;
-    const next: ThreadSettings = { ...t.settings, autoShip: true };
+    if (shipsWithoutCard(t.settings.autonomy) || !(await this.autoshipOf(workId)).on) return;
+    const next: ThreadSettings = { ...t.settings, autonomy: "auto-ship" };
     this.d.settings.persistSettings(t, next);
     await t.applySettings(next);
     this.d.settings.mirrorAutoShip(t);
@@ -278,7 +281,7 @@ export class FeatureHandoff {
   }
 
   /**
-   * The last task of a feature shipped from its own thread: a visible turn tells the thread to push, open the PR (never merge),
+   * The last task of a feature shipped from its own thread: a visible turn tells the thread to push, open the PR, merge it into the merge target with scripts/merge-green.mjs (never stable),
    * get one review, note the PR and report home. Any other thread (home, another feature) is left alone.
    */
   async endOfFeature(t: ThreadRuntime, featureId: string): Promise<void> {
@@ -290,7 +293,7 @@ export class FeatureHandoff {
     if (rec.kind === "ok" && prUrlOf(rec.value.log)) return;
     if (den && !claimEndOfFeature(den, t.summary.id, onError)) return;
     const where = await this.d.registry.locate(t);
-    const base = this.baseRefOf(t.summary.id).baseRef ?? where?.base;
+    const base = mergeTarget({ baseRef: this.baseRefOf(t.summary.id).baseRef, workspaceBase: where?.base });
     const branch = (await this.d.registry.workspaceOf(t))?.branch;
     if (!base || !branch) {
       const what = !branch ? "its own branch" : "the base branch";
@@ -300,7 +303,7 @@ export class FeatureHandoff {
       return;
     }
     try {
-      await t.submit(endOfFeatureText(featureId, base, branch), "steer", []);
+      await t.submit(endOfFeatureText(featureId, base, branch, t.settings.autonomy), "steer", []);
     } catch (e) {
       if (den) releaseEndOfFeature(den, t.summary.id, onError);
       throw e;

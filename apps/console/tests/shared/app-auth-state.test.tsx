@@ -68,17 +68,24 @@ describe("an outage with no event subscribers", () => {
 			return json(200, { value: null });
 		}) as typeof fetch;
 		const rt = await createRuntime([], { desktopBundle: false, probeIntervalMs: 15, retryProbeMs: 15, unreachableAfterMs: 40 });
-		await wait(40);
-		assert.equal(rt.connection.get().status, "connected");
-		up = false;
-		await wait(30);
-		assert.equal(rt.connection.get().status, "reconnecting");
-		await wait(80);
-		assert.equal(rt.connection.get().status, "unreachable");
-		up = true;
-		await wait(40);
-		assert.equal(rt.connection.get().status, "connected");
-		rt.dispose();
+		// Record every transition through the store's own subscription, so a slow timer cannot hide a state; no wall-clock sleeps.
+		const seen: string[] = [];
+		const waiters: Array<() => void> = [];
+		rt.connection.subscribe(() => { const st = rt.connection.get().status; if (seen[seen.length - 1] !== st) seen.push(st); for (const w of waiters.splice(0)) w(); });
+		const until = (status: string) => new Promise<void>((resolve) => {
+			const check = () => { if (rt.connection.get().status === status) resolve(); else waiters.push(check); };
+			check();
+		});
+		try {
+			await until("connected");
+			up = false;
+			await until("unreachable");
+			up = true;
+			await until("connected");
+			assert.deepEqual(seen.slice(-3), ["reconnecting", "unreachable", "connected"]);
+		} finally {
+			rt.dispose();
+		}
 	});
 });
 

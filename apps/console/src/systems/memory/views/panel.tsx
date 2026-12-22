@@ -253,7 +253,7 @@ function TopicsSection({ wolf }: { wolf: string }): ReactNode {
 					<p className="px-4 pb-1 text-xs text-muted-foreground">{topicsHeader(m)}</p>
 					{m.topics.length === 0 ? <StateBlock kind="empty" text="No session topics." /> : (
 						<List label="Session topics">
-							{sortedTopics([...m.topics, ...m.retired]).map((t) => {
+							{sortedTopics(m.topics).map((t) => {
 								const chip = topicChip(t);
 								const src = sourceLabels(t.sources);
 								return (

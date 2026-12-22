@@ -18,6 +18,7 @@ import {
   previewGraduation,
   prepareGraduation,
   readyToGraduate,
+  readinessOf,
   renderGraduationPreview,
   type DirectGraduationClient,
 } from "./graduate.js";
@@ -391,6 +392,14 @@ describe("graduation: preview then confirm", () => {
     const open = { ...t, stage: "in_build" } as WorkItem;
     expect(readyToGraduate(legacy, [legacy, open])).toBe(false);
     expect(readyToGraduate({ ...shipped, graduated: "2026-10-01" } as WorkItem, [shipped, t])).toBe(false);
+  });
+
+  it("says archived, not already graduated, for an item that is only archived (work-wolfpack-b1Kl5il)", () => {
+    const t = w("task", "T", "work-wp-f", { successCriteria: "x" });
+    const f = w("feature", "S", null, { stage: "shipped", id: "work-wp-f" });
+    expect(readinessOf({ ...f, archived: true } as WorkItem, [f, t])).toEqual({ ready: false, reason: "archived" });
+    expect(readinessOf({ ...f, graduated: "2026-10-01" } as WorkItem, [f, t])).toEqual({ ready: false, reason: "already graduated" });
+    expect(readinessOf({ ...f, graduated: "2026-10-01", archived: true } as WorkItem, [f, t])).toEqual({ ready: false, reason: "already graduated" });
   });
 
   it("an initiative graduates with only its own contribution, under its own topic", async () => {

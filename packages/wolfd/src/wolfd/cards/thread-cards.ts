@@ -43,7 +43,7 @@ export interface CardsPort {
   turnStarts(): number;
   submitTurn(req: Parameters<EngineConversation["submit"]>[0]): ReturnType<EngineConversation["submit"]>;
   trackQueued(r: { messageId: string; disposition: string }, item: { text: string; refs: readonly []; cardAnswers?: ReadyAnswer[] }): void;
-  waitFor(pred: () => boolean): Promise<void>;
+  waitFor(pred: () => boolean, label?: string): Promise<void>;
   emit(draft: ThreadEventDraft): void;
   notify(): void;
   syncStatus(): void;
@@ -244,7 +244,7 @@ export class ThreadCardOps {
       this.cards.settle([callId]);
       this.port.trackQueued(r, { text: "", refs: [], cardAnswers: [ready] });
       this.syncCards(new Map([[callId, "answered" as CardClosed]]));
-      if (r.disposition === "started") await this.port.waitFor(() => this.port.turnStarts() > before);
+      if (r.disposition === "started") await this.port.waitFor(() => this.port.turnStarts() > before, "the card-answer turn to start");
       return { messageId: r.messageId, disposition: r.disposition };
     } finally {
       if (--this.answer.count === 0) this.answer.startedAt = null;
@@ -441,7 +441,7 @@ export class ThreadCardOps {
     this.cards.settle(ids);
     this.port.trackQueued(r, { text: "", refs: [], cardAnswers: ready });
     this.syncCards(new Map(ready.map((c): [string, CardClosed] => [c.callId, c.skipped ? "skipped" : "answered"])));
-    if (r.disposition === "started") await this.port.waitFor(() => this.port.turnStarts() > before);
+    if (r.disposition === "started") await this.port.waitFor(() => this.port.turnStarts() > before, "the card-answer turn to start");
     return { messageId: r.messageId, disposition: r.disposition };
   }
 }

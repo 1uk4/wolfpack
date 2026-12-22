@@ -13,7 +13,7 @@ import { ContributionSchema, contentHash, isSafeSegment, safeToKeep, secretFindi
 import { contributionFileName, renderContribution } from "@wolfpack/kb-store/client";
 import { parseContribution } from "@wolfpack/kb-curate/librarian";
 import { contributionsRoot } from "../../ports/layout.js";
-import { createSyncFilePort, type SyncFilePort } from "../../ports/sync-files.js";
+import { createSyncFilePort, fsyncFileAsync, removeFileAsync, removeStaleInSubdirs, type SyncFilePort } from "../../ports/sync-files.js";
 
 /** Largest accepted request body. */
 export const MAX_BODY_BYTES = 8 * 1024 * 1024;
@@ -115,10 +115,15 @@ function syncDir(files: SyncFilePort, dir: string): void {
   }
 }
 
+/** The one directory fsync of a batch of `storeContribution` calls made with `pendingDirSync`. */
+export function syncContributionDirs(dirs: Iterable<string>, files: SyncFilePort = createSyncFilePort()): void {
+  for (const dir of dirs) syncDir(files, dir);
+}
+
 const shorten = (v: unknown) => JSON.stringify(String(v)).slice(0, 60);
 
 /** Validate + store one (`allowedDomains`: the sending wolf's subscriptions, if known; a domain_hint outside them is refused and quarantined) contribution submitted by `actor`. Throws ContributionError (invalid_request) when rejected. */
-export function storeContribution(dataDir: string, actor: Actor, submitted: SubmittedBody, inboxRoot?: string, allowedDomains?: readonly string[], roleRefusal?: (wolf: string, domainHint: string) => string | undefined, deps: { files?: SyncFilePort } = {}): StoredContribution {
+export function storeContribution(dataDir: string, actor: Actor, submitted: SubmittedBody, inboxRoot?: string, allowedDomains?: readonly string[], roleRefusal?: (wolf: string, domainHint: string) => string | undefined, deps: { files?: SyncFilePort; /** A batch caller: the lane dir is added here instead of fsynced per file; it calls `syncContributionDirs` once after the batch. */ pendingDirSync?: Set<string> } = {}): StoredContribution {
   const files = deps.files ?? createSyncFilePort();
   const laneRoot = inboxRoot ?? contributionsRoot(dataDir);
   const raw = submitted.json;
@@ -210,9 +215,77 @@ export function storeContribution(dataDir: string, actor: Actor, submitted: Subm
       if ((back as unknown as Record<string, unknown>)[k] !== v) return reject(`${k} does not survive the contribution file format (read back ${shorten((back as unknown as Record<string, unknown>)[k])})`);
     }
     files.rename(tmp, join(dir, name));
-    syncDir(files, dir);
+    if (deps.pendingDirSync) deps.pendingDirSync.add(dir);
+    else syncDir(files, dir);
   } finally {
     files.remove(tmp);
   }
   return { id: name, wolf, duplicate: false };
+}
+
+
+/** Contribution files already written and fsynced off the event loop (`stageContributions`), waiting for the synchronous write to rename them into place. */
+export interface StagedContributions {
+  /** A file port for `storeContribution`: a durable write of text that was staged becomes a rename of the staged file; anything else is written as before. */
+  readonly files: SyncFilePort;
+  /** Remove every staged file that was not consumed. Always call it when the write is over, whatever its outcome. */
+  discard(): void;
+}
+
+/** Staged files older than this belong to a crashed or abandoned write: the sweep removes them. */
+const STALE_STAGED_MS = 10 * 60_000;
+const STAGED_TMP = /^\..+\.[0-9a-f]+\.tmp$/;
+
+/**
+ * Remove stale `.<name>.<rand>.tmp` files in the lanes of `laneRoot` (a staged write whose process died before `discard`). Best effort, never throws,
+ * off the event loop. Runs at hubd startup and at each staging, so a crash leaves files for at most one interval plus the next intake.
+ */
+export function sweepStagedContributions(laneRoot: string, nowMs: number = Date.now(), maxAgeMs: number = STALE_STAGED_MS): Promise<number> {
+  return removeStaleInSubdirs(laneRoot, STAGED_TMP, nowMs, maxAgeMs);
+}
+
+/**
+ * Stage a set of contributions before the synchronous work write: validate and write each one to a hidden `.<name>.<rand>.tmp` file in
+ * its lane (never `*.md`, so the curator's intake does not list it), then fsync them with fs.promises, off the loop. The write then
+ * runs the same `storeContribution` calls with `.files`, whose fsynced create renames the staged file instead of writing and syncing.
+ * Staging never throws: on any failure the staged files are removed and the set is returned empty, so the write does everything itself
+ * and reports the real error.
+ */
+export async function stageContributions(dataDir: string, actor: Actor, set: SubmittedBody[], inboxRoot?: string): Promise<StagedContributions> {
+  await sweepStagedContributions(inboxRoot ?? contributionsRoot(dataDir));
+  const real = createSyncFilePort();
+  const byText = new Map<string, string[]>(); // text -> staged files (two contributions can have the same text)
+  const written: string[] = [];
+  const discard = (): void => {
+    // A staged file still here was never consumed by the write (its text differed, e.g. a changed timestamp): the fast path missed, the write did the work itself.
+    if (written.length > 0) console.warn(`[contributions] ${written.length} staged contribution file(s) were not used by the write (fast path missed)`);
+    for (const f of written.splice(0)) real.remove(f);
+    byText.clear();
+  };
+  try {
+    const capture: SyncFilePort = {
+      ...real,
+      createFsynced(path, text, mode) { real.writeText(path, text); real.chmod(path, mode); written.push(path); byText.set(text, [...(byText.get(text) ?? []), path]); },
+      rename() { /* staged, not delivered */ },
+      remove() { /* the staged file is the point */ },
+    };
+    const pendingDirSync = new Set<string>();
+    for (const submitted of set) storeContribution(dataDir, actor, submitted, inboxRoot, undefined, undefined, { files: capture, pendingDirSync });
+    for (const f of written) {
+      await fsyncFileAsync(f);
+    }
+  } catch {
+    for (const f of written.splice(0)) await removeFileAsync(f);
+    byText.clear();
+  }
+  const files: SyncFilePort = {
+    ...real,
+    createFsynced(path, text, mode) {
+      const list = byText.get(text);
+      const staged = list?.find((f) => real.exists(f));
+      if (list && staged) { list.splice(list.indexOf(staged), 1); real.rename(staged, path); const i = written.indexOf(staged); if (i >= 0) written.splice(i, 1); return; }
+      real.createFsynced(path, text, mode);
+    },
+  };
+  return { files, discard };
 }

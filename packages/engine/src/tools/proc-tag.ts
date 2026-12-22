@@ -45,13 +45,17 @@ const TAG_KEEP = "WOLFPACK_KEEP";
 const TAG_TREE = "WOLFPACK_KEEP_TREE";
 
 const cmdScope = new AsyncLocalStorage<string[]>();
+/** Command ids whose bash call has not settled yet: their processes are legitimately running. */
+const live = new Set<string>();
+export function liveCmdIds(): ReadonlySet<string> { return live; }
 
 /** Tags a bash execution's env with its owner and a fresh command id; the id is recorded for the enclosing `reapAfterBash`. */
 export function tagEnv(env: Record<string, string | undefined>, thread: string | undefined, agent: string): string {
   const id = randomBytes(6).toString("hex");
   env[TAG_OWNER] = `${thread ?? "?"}/${agent}`.replace(/\s+/g, "_");
   env[TAG_CMD] = id;
-  cmdScope.getStore()?.push(id);
+  const scope = cmdScope.getStore();
+  if (scope) { scope.push(id); live.add(id); }
   return id;
 }
 
@@ -211,7 +215,7 @@ export function reapAfterBash<T extends { execute: (...a: any[]) => any }>(tool:
     execute: async (...a: unknown[]) => {
       const ids: string[] = [];
       try { return await cmdScope.run(ids, () => inner(...a)); }
-      finally { if (ids.length) try { reapCommands(ids, deps); } catch { /* the sweep retries */ } }
+      finally { for (const i of ids) live.delete(i); if (ids.length) try { reapCommands(ids, deps); } catch { /* the sweep retries */ } }
     },
   } as T;
 }

@@ -92,3 +92,8 @@ jobs:
           gh release view main-manifest >/dev/null 2>&1 || gh release create main-manifest --target "$GITHUB_SHA" --latest=false --prerelease \
             --title "main manifest" --notes "Machine-readable latest main-channel version per component (main.json). Rewritten by release-main.yml."
           gh release upload main-manifest "$RUNNER_TEMP/main.json" --clobber
+      - name: prune old main pre-releases (keep the last 3 per component)
+        # A failed prune is a warning, never a failed release.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/prune-main-releases.mjs --apply --repo "$GITHUB_REPOSITORY" || echo "::warning::prune of old main pre-releases failed"

@@ -494,12 +494,14 @@ export class WorkClient {
 
   /** Set when a read the hub did not answer was served from the local work copy; task_query appends it so the wolf knows the age. */
   copyNote: string | undefined;
+  /** Counts every read answered from the local copy, never reset: callers compare it before and after to know a read was served from the copy. */
+  copyServes = 0;
 
   private fromCopy(path: string): unknown | undefined {
     const view = loadCopy();
     if (!view) return undefined;
     const answer = answerFromCopy(view, path);
-    if (answer !== undefined) this.copyNote = copyLine(view);
+    if (answer !== undefined) { this.copyNote = copyLine(view); this.copyServes++; }
     return answer;
   }
 

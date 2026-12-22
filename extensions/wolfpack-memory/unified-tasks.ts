@@ -847,6 +847,23 @@ export default function createTasksExtension(
     return client.query({ domain, partOf: parentId });
   }
 
+  /**
+   * A feature and every child it has, or undefined when the hub did not answer for either (error, timeout, or an answer served from the
+   * local work copy). A partial list must never reach othersDone or the next-sibling pick: callers say "couldn't check siblings".
+   */
+  async function featureWithChildren(domain: string, parentId: string): Promise<{ parent: WorkItem; children: WorkItem[] } | undefined> {
+    const before = client.copyServes;
+    try {
+      const parent = await client.get(parentId);
+      const children = await getChildren(domain, parentId);
+      if (client.copyServes !== before) return undefined;
+      return { parent, children };
+    } catch {
+      return undefined;
+    }
+  }
+  const SIBLINGS_UNKNOWN = "Couldn't check the siblings (the hub did not answer), so no next task was bound and the feature is not declared complete. Run task_query to see what is left.";
+
   async function getParent(domain: string, item: WorkItem): Promise<WorkItem | null> {
     if (!item.partOf) return null;
     try {
@@ -998,9 +1015,9 @@ export default function createTasksExtension(
               const parentId = shippedOther.partOf as string | undefined;
               let marker = "";
               if (parentId) {
-                const parent = await client.get(parentId).catch(() => undefined);
-                const all = parent ? [parent, ...(await getChildren(shippedOther.domain as string, parentId))] : [];
-                if (parent && isDeliverable(parent.kind) && othersDone(all, parentId, id)) marker = `\n${featureCompleteLine(parentId)}`;
+                const fam = await featureWithChildren(shippedOther.domain as string, parentId);
+                if (!fam) marker = `\n${SIBLINGS_UNKNOWN}`;
+                else if (isDeliverable(fam.parent.kind) && othersDone([fam.parent, ...fam.children], parentId, id)) marker = `\n${featureCompleteLine(parentId)}`;
               }
               return {
                 content: [{ type: "text", text: heads(shippedLine(id) + marker, { id: id, title: shippedOther.title }, boundRef(binding)) + unbindNote }],
@@ -1021,13 +1038,17 @@ export default function createTasksExtension(
             // Find next sibling if requested; with none left, stay on the finished
             // feature (or on the finished loose task) until it is graduated.
             
-            const parentItem = found?.item.partOf ? await client.get(found.item.partOf as string).catch(() => undefined) : undefined;
-            const all = parentItem ? [parentItem, ...(await getChildren(binding.domain, parentItem.id as string))] : [];
+            const fam = found?.item.partOf ? await featureWithChildren(binding.domain, found.item.partOf as string) : undefined;
+            const siblingsUnknown = !!found?.item.partOf && !fam;
+            const parentItem = fam?.parent;
+            const all = fam ? [fam.parent, ...fam.children] : [];
             const realFeature = parentItem && isDeliverable(parentItem.kind) ? parentItem : undefined;
             const shippedItem = await client.get(binding.taskId);
             const unbindNote = await unbindOthersOf(ctx, binding.taskId, shippedItem.title);
             if (unbindNote) result.push(unbindNote.trim());
-            if (!realFeature) {
+            if (siblingsUnknown) {
+              result.push(SIBLINGS_UNKNOWN);
+            } else if (!realFeature) {
               // A shipped loose task is complete: nobody stays bound to it. Graduating it is still the owner's call.
               if (readyToGraduate(shippedItem, all)) {
                 result.push(`🎓 "${shippedItem.title}" is done and ready to graduate on its own (task_graduate files an approval request; the owner decides). Make ONE light offer to graduate it, expecting "no" (there is often more to do in the feature). Never graduate on your own.`);
@@ -1036,8 +1057,8 @@ export default function createTasksExtension(
               else result.push(STAYS_BOUND);
             } else {
               if (othersDone(all, realFeature.id as string, binding.taskId)) lastOfFeature = realFeature.id as string;
-              const siblings = args.bindNext !== false ? await getChildren(binding.domain, realFeature.id as string) : [];
-              const next = siblings.find(s => s.id !== binding.taskId && !isComplete(s));
+              const openLeft = all.find((s) => s.partOf === realFeature.id && s.id !== binding.taskId && s.archived !== true && !isComplete(s));
+              const next = args.bindNext !== false ? openLeft : undefined;
               if (next) {
                 const refused = await writeBinding(ctx, next.id, binding.domain, await recordFeatureId(client, next));
                 if (refused) {
@@ -1051,6 +1072,8 @@ export default function createTasksExtension(
                   await syncFeatureStage(client, next).catch(() => {});
                   result.push(`Bound to next: [${next.id}] ${next.title}`);
                 }
+              } else if (openLeft) {
+                result.push(`Not bound to another task (bindNext is off): the feature still has open tasks, e.g. [${openLeft.id}] ${openLeft.title}.`);
               } else if (readyToGraduate(realFeature, all)) {
                 const refused = await writeBinding(ctx, realFeature.id as string, binding.domain, realFeature.id as string);
                 if (refused) {

@@ -481,7 +481,9 @@ export function createOrchestrator(
     const batchDomains = new Set(promote.map((o) => o.domain).filter(Boolean));
     const soleDomain = batchDomains.size === 1 ? [...batchDomains][0] : undefined;
 
-    // Where this run's notes came from; stamped so a live topic is never read as a missing-sources (legacy) one.
+    // Where this run's notes came from; stamped so a live topic is never read as a missing-sources one.
+    // A "legacy" stamp is kept on live updates on purpose: the topic stays migration-eligible until it is promoted.
+    // A run with no ids writes no sources, which is fine because a missing field is no longer read as legacy.
     const runSources = [...new Set(promote.flatMap((o) => [o.work ?? "", o.feature ?? "", o.origin?.work ?? "", o.origin?.feature ?? ""]).filter(Boolean))];
 
     // Write results

@@ -16,6 +16,7 @@ type Item = Record<string, any>;
 const dirs: string[] = [];
 let hub: HubServer;
 let featureId: string;
+let hubRoots_: ReturnType<typeof hubRoots>;
 let taskId: string;
 let local: Map<string, Item>;
 const realFetch = globalThis.fetch;
@@ -52,6 +53,7 @@ beforeEach(async () => {
   dirs.push(dir);
   seedFixture(dir);
   const roots = hubRoots(dir);
+  hubRoots_ = roots;
   const mk = (kind: string, extra: Record<string, unknown> = {}) =>
     createWork(roots, { kind, domain: FIXTURE_DOMAIN, title: `${kind} x`, assignee: "howler", successCriteria: "ok", ...extra } as never).id as string;
   featureId = mk("feature", { stage: "approved" });
@@ -94,6 +96,18 @@ describe("hub claim tools", () => {
     expect(c.text).toBe(`Claimed ${taskId} (stage: in_build).`);
     const started = (await (await realFetch(`${hub.url}/v1/work/${taskId}`, { headers: OP })).json()) as { item: { assignee: string; stage: string } };
     expect(started.item).toMatchObject({ assignee: "wolf-a", stage: "in_build" }); // the assignee started its own unit: stage moved, assignee unchanged
+  });
+
+  it("task_claim and task_release name the wolf, so a host with two active wolves accepts them", async () => {
+    const seed = packSeeder(hub.url, OP);
+    expect((await seed.wolf("wolf-c", { host: "h-wolf-a", domains: [FIXTURE_DOMAIN] })).status).toBe(201); // second active wolf on wolf-a's host
+    const mine = createWork(hubRoots_, { kind: "task", domain: FIXTURE_DOMAIN, title: "c task", assignee: "wolf-c", successCriteria: "ok", partOf: featureId, stage: "approved" } as never).id as string;
+    local.set(mine, { id: mine, kind: "task", title: "c task", stage: "approved", domain: FIXTURE_DOMAIN, log: [], container: false, partOf: featureId, body: null });
+    const c = wolf("wolf-c", cfg("wolf-a"));
+    const claimed = await c.run("task_claim", { id: mine });
+    expect(claimed.text).toBe(`Claimed ${mine} (stage: in_build).`);
+    const released = await c.run("task_release", { id: mine });
+    expect(released.isError).toBe(false);
   });
 
   it("task_bind on a feature binds locally and never calls the hub claim; a unit binds the same way", async () => {

@@ -5,7 +5,7 @@
 import { answerPaged } from "../../packages/wolfd/src/wolfd/testing/test-ask-call.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createServer, type Server } from "node:http";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -21,6 +21,8 @@ let items: Map<string, Item>;
 let server: Server;
 let endpoint: string;
 let n: number;
+let dropNextGets = 0;
+let failSiblingList = false;
 let tw: TestWolf | undefined;
 
 const add = (o: Item) => {
@@ -32,10 +34,13 @@ const add = (o: Item) => {
 beforeEach(async () => {
   items = new Map();
   n = 0;
+  dropNextGets = 0;
+  failSiblingList = false;
   server = createServer((req, res) => {
     let raw = "";
     req.on("data", (c) => (raw += c));
     req.on("end", () => {
+      if (req.method === "GET" && dropNextGets > 0) { dropNextGets--; req.socket.destroy(); return; }
       const u = new URL(req.url ?? "/", "http://x");
       const id = u.pathname.replace(/^\/v1\/work\/?/, "");
       const body = raw ? JSON.parse(raw) : {};
@@ -45,6 +50,7 @@ beforeEach(async () => {
       };
       if (req.method === "GET" && id === "") {
         const partOf = u.searchParams.get("partOf");
+        if (partOf && failSiblingList) return send({ error: "hub down" }, 500);
         return send({ items: [...items.values()].filter((i) => !partOf || i.partOf === partOf) });
       }
       const it = items.get(id);
@@ -278,16 +284,6 @@ describe("durable task_done ship gate (confirm card)", () => {
     expect(tw.scripted.faux.state.callCount).toBe(1);
   });
 
-  it("auto policy (WOLFPACK_TASK_SHIP=auto) ships at once, no card", async () => {
-    const t = add({ kind: "task", title: "Auto env" });
-    tw = await wolf([toolUse(fauxToolCall("task_done", { id: t.id })), fauxAssistantMessage("done")], {}, { WOLFPACK_TASK_SHIP: "auto" });
-    await tw.submit("go");
-    expect(items.get(t.id)!.stage).toBe("shipped");
-    const d = await tw.client.getThread(tw.home);
-    expect(d.pendingCards ?? []).toHaveLength(0);
-    expect(d.status).toBe("idle");
-  });
-
   it("auto policy via tasks.autoShip config ships at once", async () => {
     const t = add({ kind: "task", title: "Auto cfg" });
     tw = await wolf([toolUse(fauxToolCall("task_done", { id: t.id })), fauxAssistantMessage("done")], { autoShip: true });
@@ -317,6 +313,14 @@ describe("durable task_done ship gate (confirm card)", () => {
     const d1 = await tw.client.getThread(tw.home);
     expect(d1.pendingCards ?? []).toHaveLength(0);
     expect(d1.settings).toEqual({ tier: "main", autonomy: "hands-off", autoShip: true, steer: true });
+  });
+
+  it("auto-ship off on the thread asks even when the wolf env says WOLFPACK_TASK_SHIP=auto", async () => {
+    const t = add({ kind: "task", title: "Env auto" });
+    tw = await wolf([toolUse(fauxToolCall("task_done", { id: t.id })), fauxAssistantMessage("asked")], {}, { WOLFPACK_TASK_SHIP: "auto" });
+    await tw.submit("finish");
+    expect((await tw.client.getThread(tw.home)).pendingCards).toHaveLength(1);
+    expect(items.get(t.id)!.stage).toBe("approved");
   });
 
   it("the toggle belongs to its thread: another thread still asks", async () => {
@@ -471,6 +475,38 @@ describe("who can be asked (stubbed conversation)", () => {
       vi.useRealTimers();
     }
   });
+  it("WOLFPACK_TASK_SHIP=auto with no stored thread setting ships (the env fallback)", async () => {
+    const t = add({ kind: "task", title: "Env fallback" });
+    const ext = createTasksExtension({}, { wolfDen: "/tmp/none", wolfName: "howler", domains: ["wolfpack"], wolfConfig: {}, capabilities: { askCards: true }, env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t", WOLFPACK_TASK_SHIP: "auto" } } as never);
+    const r = await tool(ext).execute({ id: t.id }, ctxOf("root") as never);
+    expect(r.card).toBeUndefined();
+    expect(items.get(t.id)!.stage).toBe("shipped");
+  });
+  it("a thread settings file that exists but cannot be parsed asks, even under WOLFPACK_TASK_SHIP=auto", async () => {
+    const t = add({ kind: "task", title: "Broken settings" });
+    const den = mkdtempSync(join(tmpdir(), "ts-"));
+    try {
+      mkdirSync(join(den, "factory", "conversations", "1"), { recursive: true });
+      writeFileSync(join(den, "factory", "conversations", "1", "thread-settings.json"), "{ not json");
+      const ext = createTasksExtension({}, { wolfDen: den, wolfName: "howler", domains: ["wolfpack"], wolfConfig: {}, capabilities: { askCards: true }, env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t", WOLFPACK_TASK_SHIP: "auto" } } as never);
+      const r = await tool(ext).execute({ id: t.id }, ctxOf("root") as never);
+      expect(r.card).toBeDefined();
+      expect(items.get(t.id)!.stage).toBe("approved");
+    } finally {
+      rmSync(den, { recursive: true, force: true });
+    }
+  });
+  it("a card lookup that throws fails the call: nothing ships, no card, and a retry is not stalled", async () => {
+    const t = add({ kind: "task", title: "Lookup down" });
+    const ext = mk({ askCards: true });
+    const base = ctxOf("root");
+    const bad = { ...base, conversation: { ...base.conversation, latestCard: async () => { throw new Error("transcript unreadable"); } } } as never;
+    const r = await tool(ext).execute({ id: t.id }, bad);
+    expect(r.isError).toBe(true);
+    expect(r.card).toBeUndefined();
+    expect(items.get(t.id)!.stage).toBe("approved");
+    expect((await tool(ext).execute({ id: t.id }, base as never)).card).toBeDefined();
+  });
   it("card-capable root conversation, confirm policy: asks", async () => {
     const t = add({ kind: "task", title: "Q" });
     const r = await tool(mk({ askCards: true })).execute({ id: t.id }, ctxOf("root") as never);
@@ -489,6 +525,22 @@ describe("who can be asked (stubbed conversation)", () => {
     expect(r.card).toBeUndefined();
     expect(items.get(t.id)!.stage).toBe("shipped");
   });
+  it("a failed hub lookup before the gate still raises the card, never ships", async () => {
+    const t = add({ kind: "task", title: "Flaky hub" });
+    dropNextGets = 100;
+    const r = await tool(mk({ askCards: true })).execute({ id: t.id }, ctxOf("root") as never);
+    expect(r.card).toBeDefined();
+    expect(items.get(t.id)!.stage).toBe("approved");
+  });
+  it("a classify() that throws or finds nothing asks instead of shipping", async () => {
+    const t = add({ kind: "task", title: "Unknown class" });
+    for (const classify of [async () => { throw new Error("store down"); }, async () => undefined]) {
+      const ctx = { ...(ctxOf("root") as object), conversation: { ...(ctxOf("root").conversation), classify } } as never;
+      const r = await tool(mk({ askCards: true })).execute({ id: t.id, confirm: false }, ctx);
+      expect(r.card).toBeDefined();
+      expect(items.get(t.id)!.stage).toBe("approved");
+    }
+  });
   it("auto policy: ships at once even when card-capable", async () => {
     const t = add({ kind: "task", title: "Auto" });
     const r = await tool(mk({ askCards: true }, { autoShip: true })).execute({ id: t.id }, ctxOf("root") as never);
@@ -499,13 +551,13 @@ describe("who can be asked (stubbed conversation)", () => {
 
 describe("end-of-feature marker on task_done", () => {
   const DONE = (f: string) => `Feature-complete: ${f}`;
-  const shipBound = async (taskId: string, featureId: string) => {
+  const shipBound = async (taskId: string, featureId: string, bindNext = false) => {
     const den = mkdtempSync(join(tmpdir(), "eof-"));
     try {
       createFocusStore(den).setForConversation(1, { itemId: taskId, workspace: "wolfpack", since: "2026-10-27T00:00:00Z", featureId });
       const ext = createTasksExtension({}, { wolfDen: den, wolfName: "howler", domains: ["wolfpack"], wolfConfig: {}, env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t" } } as never);
       const done = ext.tools!.find((x) => x.name === "task_done")!;
-      return (await done.execute({ bindNext: false }, { cwd: den, wolfDen: den, wolfName: "howler", conversationId: 1 })).content[0].text as string;
+      return (await done.execute({ bindNext }, { cwd: den, wolfDen: den, wolfName: "howler", conversationId: 1 })).content[0].text as string;
     } finally {
       rmSync(den, { recursive: true, force: true });
     }
@@ -527,6 +579,63 @@ describe("end-of-feature marker on task_done", () => {
     add({ kind: "task", title: "Dropped", partOf: f.id, stage: "shipped", archived: true });
     const t = add({ kind: "task", title: "T", partOf: f.id });
     expect(await shipBound(t.id, f.id)).toContain(`Shipped: ${t.id}\n${DONE(f.id)}`);
+  });
+
+  it("open siblings in plan and in_build keep the feature open: no marker, the next sibling is bound", async () => {
+    const f = add({ kind: "feature", title: "F5" });
+    const a = add({ kind: "task", title: "A", partOf: f.id });
+    const b = add({ kind: "task", title: "B", partOf: f.id, stage: "in_build" });
+    add({ kind: "task", title: "C", partOf: f.id, stage: "plan" });
+    const text = await shipBound(a.id, f.id, true);
+    expect(text).not.toContain("Feature-complete:");
+    expect(text).not.toContain("No more tasks");
+    expect(text).toContain(`Bound to next: [${b.id}]`);
+  });
+
+  it("with bindNext off and open siblings it names one instead of saying there are no more tasks", async () => {
+    const f = add({ kind: "feature", title: "F5b" });
+    const a = add({ kind: "task", title: "A", partOf: f.id });
+    const c = add({ kind: "task", title: "C", partOf: f.id, stage: "plan" });
+    const text = await shipBound(a.id, f.id);
+    expect(text).toContain(`Not bound to another task (bindNext is off): the feature still has open tasks, e.g. [${c.id}]`);
+    expect(text).not.toContain("Feature-complete:");
+    expect(text).not.toContain("No more tasks");
+  });
+
+  it("a sibling list served from the local copy is not trusted, even when an earlier read already set the copy note", async () => {
+    const f = add({ kind: "feature", title: "F7" });
+    const a = add({ kind: "task", title: "A", partOf: f.id });
+    const b = add({ kind: "task", title: "B", partOf: f.id });
+    const copy = mkdtempSync(join(tmpdir(), "wcopy-"));
+    const prev = process.env.WORKERD_WORK_COPY_DIR;
+    try {
+      mkdirSync(join(copy, "items"), { recursive: true });
+      writeFileSync(join(copy, "index.json"), JSON.stringify({ version: 1, syncedAt: Date.now(), items: { [a.id]: "1" } }));
+      writeFileSync(join(copy, "items", `${encodeURIComponent(a.id)}.json`), JSON.stringify({ id: a.id, etag: "1", item: { ...a, stage: "shipped" }, body: null }));
+      process.env.WORKERD_WORK_COPY_DIR = copy;
+      failSiblingList = true;
+      const ext = createTasksExtension({}, { wolfDen: "/tmp/none", wolfName: "howler", domains: ["wolfpack"], wolfConfig: {}, env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t" } } as never);
+      const done = ext.tools!.find((x) => x.name === "task_done")!;
+      const ctx = { cwd: "/tmp", wolfDen: "/tmp/none", wolfName: "howler", conversationId: 1 };
+      for (const id of [a.id, b.id]) {
+        const text = (await done.execute({ ids: [id] }, ctx)).content[0].text as string;
+        expect(text).toContain("Couldn't check the siblings");
+        expect(text).not.toContain("Feature-complete:");
+      }
+    } finally {
+      if (prev === undefined) delete process.env.WORKERD_WORK_COPY_DIR; else process.env.WORKERD_WORK_COPY_DIR = prev;
+      rmSync(copy, { recursive: true, force: true });
+    }
+  });
+
+  it("when the hub cannot list the siblings it says so and never writes the marker or 'no more tasks'", async () => {
+    const f = add({ kind: "feature", title: "F6" });
+    const a = add({ kind: "task", title: "A", partOf: f.id });
+    failSiblingList = true;
+    const text = await shipBound(a.id, f.id);
+    expect(text).toContain("Couldn't check the siblings");
+    expect(text).not.toContain("Feature-complete:");
+    expect(text).not.toContain("No more tasks");
   });
 
   it("a task whose title says Feature-complete does not add the line", async () => {
@@ -669,7 +778,7 @@ describe("task_done with several ids (one multi-select card)", () => {
 
   it("auto policy ships all ids at once, no card", async () => {
     const ts = three();
-    tw = await wolf([toolUse(fauxToolCall("task_done", { ids: ts.map((x) => x.id) })), fauxAssistantMessage("done")], {}, { WOLFPACK_TASK_SHIP: "auto" });
+    tw = await wolf([toolUse(fauxToolCall("task_done", { ids: ts.map((x) => x.id) })), fauxAssistantMessage("done")], { autoShip: true });
     await tw.submit("go");
     expect(ts.every((x) => items.get(x.id)!.stage === "shipped")).toBe(true);
     expect((await tw.client.getThread(tw.home)).pendingCards ?? []).toHaveLength(0);

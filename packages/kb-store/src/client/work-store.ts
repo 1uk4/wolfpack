@@ -134,7 +134,30 @@ function yamlStr(s: string): string {
   return `"${String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 }
 
-function renderWorkItem(item: WorkItem, body: string, revision: number): string {
+/** @internal Top-level keys renderWorkItem owns; a guard test keeps it in sync with the render. */
+export const RENDERED_KEYS = new Set(["id", "nodeType", "kind", "domain", "area", "title", "summary", "stage", "assignee", "successCriteria", "partOf", "standing", "archived", "dependsOn", "blocks", "graduated", "created", "updated", "revision", "scheduledFor", "durationMinutes"]);
+
+/** What a hand-written file holds that the render would lose: its `created` as written, and every top-level key the render does not own (with its continuation lines), in file order. */
+function carriedFrontmatter(raw: string): { created?: string; extra: string[] } {
+  const fm = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(raw)?.[1];
+  if (fm === undefined) return { extra: [] };
+  const extra: string[] = [];
+  let created: string | undefined;
+  let keep = false;
+  for (const line of fm.split(/\r?\n/)) {
+    const m = /^("[^"]*"|'[^']*'|[A-Za-z_][\w-]*):(.*)$/.exec(line);
+    if (m) {
+      keep = !RENDERED_KEYS.has(m[1]!);
+      if (m[1] === "created" && m[2]!.trim()) created = m[2]!.trim();
+      if (keep) extra.push(line);
+    } else if (keep && (line.trim() === "" || /^\s/.test(line) || line.startsWith("- "))) extra.push(line);
+    else keep = false;
+  }
+  return { ...(created ? { created } : {}), extra };
+}
+
+/** @internal exported for the RENDERED_KEYS guard test. */
+export function renderWorkItem(item: WorkItem, body: string, revision: number, carried: { created?: string; extra: string[] } = { extra: [] }): string {
   const lines: string[] = ["---"];
 
   lines.push(`id: ${item.id}`);
@@ -163,9 +186,13 @@ function renderWorkItem(item: WorkItem, body: string, revision: number): string 
     for (const b of blks) lines.push(`  - ${b}`);
   }
   if (item.graduated) lines.push(`graduated: ${item.graduated}`);
+  if (item.scheduledFor) lines.push(`scheduledFor: ${yamlStr(item.scheduledFor)}`);
+  if (item.durationMinutes != null) lines.push(`durationMinutes: ${item.durationMinutes}`);
 
-  lines.push(`created: ${item.created}`);
-  lines.push(`updated: ${item.updated}`);
+  lines.push(...carried.extra);
+  const stamp = new Date().toISOString().slice(0, 10);
+  lines.push(`created: ${carried.created ?? item.created ?? item.updated ?? stamp}`);
+  lines.push(`updated: ${item.updated ?? item.created ?? stamp}`);
   lines.push(`revision: ${revision}`);
 
   lines.push("---");
@@ -255,7 +282,9 @@ export function commitWorkItem(
   assertNotHubMirror(dir);
   mkdirSync(dir, { recursive: true });
   const path = join(dir, `${item.id}.md`);
-  atomicWrite(path, renderWorkItem(item, body, revision ?? readWorkRevisions(roots).get(item.id as string) ?? 1));
+  let carried: { created?: string; extra: string[] } = { extra: [] };
+  try { carried = carriedFrontmatter(readFileSync(path, "utf-8")); } catch (e) { if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e; /* no file yet: nothing to carry */ }
+  atomicWrite(path, renderWorkItem(item, body, revision ?? readWorkRevisions(roots).get(item.id as string) ?? 1, carried));
 }
 
 export function deleteWorkItemFile(roots: KbRoots, item: WorkItem): void {

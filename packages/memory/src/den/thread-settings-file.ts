@@ -2,7 +2,7 @@
  * Per-conversation composer settings the extension reads on every call (wolfd writes them when the operator flips the
  * thread's autonomy setting, and again at boot from its own registry):
  *   <den>/factory/conversations/<cid>/thread-settings.json  {autonomy, autoShip}
- * A missing or unreadable file means the defaults (auto-ship off). Not a binding: what a thread works on is its focus.
+ * A missing file means the defaults (env policy, else ask); an unreadable or corrupt one means ask. Not a binding: what a thread works on is its focus.
  */
 import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -21,6 +21,19 @@ export function readThreadAutonomy(den: string, cid: number): Autonomy {
   } catch {
     return "ask";
   }
+}
+
+/**
+ * The thread's stored auto-ship choice, derived from its autonomy; undefined only when wolfd never wrote one (no file).
+ * A file that exists but cannot be read or parsed counts as ask (false): the caller asks rather than using an env default.
+ */
+export function readThreadAutoShipSetting(den: string, cid: number): boolean | undefined {
+  try {
+    readFileSync(threadSettingsFile(den, cid), "utf-8");
+  } catch (err) {
+    return (err as NodeJS.ErrnoException)?.code === "ENOENT" ? undefined : false;
+  }
+  return readThreadAutoShip(den, cid);
 }
 
 /** task_done ships without the owner card at every level except ask. */

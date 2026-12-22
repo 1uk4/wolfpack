@@ -67,6 +67,8 @@ export interface PageEffectsInput {
 	blocks: ReturnType<typeof objectBlocks>;
 	messages: readonly unknown[];
 	status: string;
+	/** The session's connection state; absent counts as live. */
+	connection?: string | undefined;
 	wolf: string;
 	boundTask: string | undefined;
 	taskHidden: boolean;
@@ -75,7 +77,7 @@ export interface PageEffectsInput {
 }
 
 /** The page's effects on the rest of the console (document, pin store, viewer, bar badge), all gated on `active`. */
-export function useThreadPageEffects({ id, active, canvasBg, blocks, messages, status, wolf, boundTask, taskHidden, pagedPending, onTaskPinApplied }: PageEffectsInput): void {
+export function useThreadPageEffects({ id, active, canvasBg, blocks, messages, status, connection = "live", wolf, boundTask, taskHidden, pagedPending, onTaskPinApplied }: PageEffectsInput): void {
 	// The canvas tint must reach the document (it paints behind the page), so it goes on <html> and is removed when the page goes or hides.
 	useLayoutEffect(() => {
 		if (!active) return;
@@ -126,22 +128,33 @@ export function useThreadPageEffects({ id, active, canvasBg, blocks, messages, s
 		syncFramePins(id, pins); // the pin store decides: pins once, an owner's unpin holds until a newer rev
 	}, [active, id, blocks, wolf]);
 
-	// show_view arrivals (TH-20.8): a view that streams in while this thread is on screen opens the viewer on a wide window; history replay never does, and a hidden page never does.
-	// A hidden page marks what arrived meanwhile as seen without opening it, so revealing it does not replay them.
+	// show_view arrivals (TH-20.8): a view that streams in while this thread is on screen opens the viewer on a wide window; history replay never does.
+	// A hidden page has no effects and no session lease (Activity), so what the thread did meanwhile reaches it as catch-up right after the reveal:
+	// until the connection is live again, arrivals are marked seen without opening. Only arrivals streamed after that open.
 	const arrivalsSeen = useRef(new Set<string>());
 	const arrivalsPrimed = useRef(false);
+	const catchingUp = useRef(false);
+	const sawOffline = useRef(false);
 	useEffect(() => {
+		if (!active) return;
+		catchingUp.current = true;
+		sawOffline.current = false;
+	}, [active]);
+	useEffect(() => {
+		const silent = catchingUp.current;
+		// A reveal re-takes the lease, so the connection drops and comes back: the catch-up ends at that second "live" (the first one is the stale state from before the hide).
+		if (connection !== "live") sawOffline.current = true;
+		else if (sawOffline.current) catchingUp.current = false;
 		if (!wolf) return;
-		const live = active && arrivalsPrimed.current && (status === "streaming" || status === "submitted");
+		const live = active && !silent && arrivalsPrimed.current && (status === "streaming" || status === "submitted");
 		arrivalsPrimed.current = true;
 		for (const d of viewArrivals(blocks, arrivalsSeen.current, live, wolf, threadHost(wolf, id))) {
-			if (!active) continue;
 			if (d.kind === "frame") refreshView(wolf, id, d);
 			const onScreen = typeof document === "undefined" || document.visibilityState !== "hidden";
 			const viewportWide = typeof window !== "undefined" && window.innerWidth >= 768;
 			if (shouldOpenOnArrival({ isNew: true, onScreen, viewportWide })) openView(wolf, id, d);
 		}
-	}, [active, id, blocks, status, wolf]);
+	}, [active, id, blocks, status, wolf, connection]);
 
 	// The bound item pins the task chip; the owner's x hides it for that item without unbinding.
 	useEffect(() => {

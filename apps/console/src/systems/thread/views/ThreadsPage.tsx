@@ -12,8 +12,13 @@ import { ThreadPageHost } from "./ThreadPageHost";
 export function ThreadsRoute({ api, hash }: { api: ThreadApi; hash: string }): ReactNode {
 	const { query } = parseHash(hash);
 	const id = query.get("id");
-	if (id) return <ThreadPageHost api={api} id={id} hash={hash} />;
-	return <Sidebar systems={[]} variant="page" onlyWolf={query.get("wolf") ?? undefined} />;
+	// The host stays mounted on the list too (every kept view hidden), so thread -> list -> thread keeps the cache.
+	return (
+		<>
+			<ThreadPageHost api={api} id={id} hash={hash} />
+			{!id && <Sidebar systems={[]} variant="page" onlyWolf={query.get("wolf") ?? undefined} />}
+		</>
+	);
 }
 
 /** The /threads page: the adapter for the hub's thread source, from the thread hooks. */

@@ -70,26 +70,33 @@ function EarlierTop({ hasMore, loadingEarlier, earlierCount, loadEarlier }: Pick
 }
 
 /**
- * A hidden (kept) view loses its scroll position when the browser drops its box. The position is noted as the reader scrolls;
- * when the view shows again it goes back to it (or straight to the bottom if the reader was there), before the first paint.
+ * A hidden (kept) view loses its scroll position when the browser drops its box. The position is noted from the last measurement
+ * taken while the box had a height (scroll events, the moment it hides), never from a zero-height one. When the view shows again it
+ * goes back through the library: scrollToBottom (escapes ignored, so the box growing from 0 cannot un-stick it) if the reader was
+ * at the bottom, else stopScroll (the library's escaped state) and the saved offset. All before the first paint.
  */
 function ScrollKeeper({ active }: { active: boolean }): null {
-	const { scrollRef, scrollToBottom } = useStickToBottomContext();
+	const { scrollRef, scrollToBottom, stopScroll } = useStickToBottomContext();
 	const saved = useRef<{ top: number; bottom: boolean } | null>(null);
+	const measure = (el: HTMLElement) => {
+		if (el.clientHeight > 0) saved.current = { top: el.scrollTop, bottom: el.scrollHeight - el.scrollTop - el.clientHeight < 8 };
+	};
 	useEffect(() => {
 		const el = scrollRef.current;
 		if (!el) return;
-		const note = () => { if (el.clientHeight > 0) saved.current = { top: el.scrollTop, bottom: el.scrollHeight - el.scrollTop - el.clientHeight < 8 }; };
+		const note = () => measure(el);
 		el.addEventListener("scroll", note, { passive: true });
 		return () => el.removeEventListener("scroll", note);
 	}, [scrollRef]);
 	useLayoutEffect(() => {
-		const s = saved.current;
 		const el = scrollRef.current;
-		if (!active || !s || !el) return;
-		if (s.bottom) void scrollToBottom("instant");
-		else el.scrollTop = s.top;
-	}, [active, scrollRef, scrollToBottom]);
+		if (!active || !el) return;
+		const s = saved.current;
+		if (s?.bottom) void scrollToBottom({ animation: "instant", ignoreEscapes: true });
+		else if (s) { stopScroll(); el.scrollTop = s.top; }
+		if (!saved.current) measure(el); // seeds the note even if no scroll event ever fires
+		return () => measure(el); // hide: a zero-height box leaves the earlier note alone
+	}, [active, scrollRef, scrollToBottom, stopScroll]);
 	return null;
 }
 

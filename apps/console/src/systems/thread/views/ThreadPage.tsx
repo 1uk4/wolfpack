@@ -119,7 +119,7 @@ export function ThreadPage(props: ThreadPageProps): ReactNode {
 	return hosted ? <ThreadPageBody {...props} /> : <SubagentModalProvider api={props.api}><ThreadPageBody {...props} /></SubagentModalProvider>;
 }
 
-interface ThreadPageProps { api: ThreadApi; id: string; wolfColor?: string; hash?: string; /** False while a host keeps this page mounted but hidden: it touches nothing outside itself. Default true. */ active?: boolean; /** The thread is gone (404): the host stops keeping it. */ onMissing?: () => void; /** Called once the thread is removed; the default goes back to the thread list. */ onRemoved?: () => void }
+interface ThreadPageProps { api: ThreadApi; id: string; wolfColor?: string; hash?: string; /** False while a host keeps this page mounted but hidden: it touches nothing outside itself. Default true. */ active?: boolean; /** Whether the thread is gone (404), reported on each change: the host stops keeping it while true. */ onMissing?: (missing: boolean) => void; /** Called once the thread is removed; the default goes back to the thread list. */ onRemoved?: () => void }
 
 function ThreadPageBody({ api, id, wolfColor, hash = "", active = true, onMissing, onRemoved = leaveToList }: ThreadPageProps): ReactNode {
 	const { session, snapshot, retry } = useSharedThreadSession(api, id);
@@ -158,7 +158,7 @@ function ThreadPageBody({ api, id, wolfColor, hash = "", active = true, onMissin
 	const taskHidden = useMemo(() => isTaskHidden(id, boundTask), [id, boundTask, hiddenTick]); // eslint-disable-line react-hooks/exhaustive-deps
 	const pagedPending = snapshot.cards.some((c) => (c.card as { paged?: boolean }).paged === true);
 	const turnState = snapshot.status;
-	useThreadPageEffects({ id, active, canvasBg: vars["--wp-canvas-bg"], blocks, messages: snapshot.messages, status: turnState, wolf: snapshot.thread?.wolf ?? "", boundTask, taskHidden, pagedPending, onTaskPinApplied: () => setHiddenTick((n) => n + 1) });
+	useThreadPageEffects({ id, active, canvasBg: vars["--wp-canvas-bg"], blocks, messages: snapshot.messages, status: turnState, connection: snapshot.connection, wolf: snapshot.thread?.wolf ?? "", boundTask, taskHidden, pagedPending, onTaskPinApplied: () => setHiddenTick((n) => n + 1) });
 	const taskRecords = useFeatureRecords(boundTask, snapshot.status);
 	const taskModel = taskRecords.bound ? featureGraphOf(taskRecords.bound, taskRecords.feature ?? null) : null;
 	const openTask = (taskId: string) => {
@@ -193,7 +193,7 @@ function ThreadPageBody({ api, id, wolfColor, hash = "", active = true, onMissin
 	const loaded = snapshot.thread !== null;
 	const { loadError } = snapshot;
 	const missing = !loaded && isNotFound(loadError);
-	useEffect(() => { if (missing) onMissing?.(); }, [missing]); // eslint-disable-line react-hooks/exhaustive-deps
+	useEffect(() => { onMissing?.(missing); }, [missing]); // eslint-disable-line react-hooks/exhaustive-deps
 
 	// In a pane the standard header carries the thread: status (wolf, model, working/idle, git), actions (find, menu) and the status panel (in the page body).
 	// A phone header hides the second row, so there the panel stays in the page body, above the transcript, where the old phone layout had it.

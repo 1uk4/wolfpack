@@ -5,7 +5,7 @@ import { dropRecent, keepCap, touchRecent } from "../../../src/systems/thread/mo
 
 describe("kept threads", () => {
 	it("puts the current thread first and keeps at most 3, dropping the oldest", () => {
-		let r: string[] = [];
+		let r: readonly string[] = [];
 		for (const id of ["a", "b", "c"]) r = touchRecent(r, id, 3);
 		assert.deepEqual(r, ["c", "b", "a"]);
 		assert.deepEqual(touchRecent(r, "d", 3), ["d", "c", "b"]);

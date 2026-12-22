@@ -76,23 +76,75 @@ describe("useThreadPageEffects while hidden", () => {
 		await act(async () => root!.render(<Probe {...props} />));
 	};
 
-	it("sets no tint, badge or key handler, and a show_view arriving meanwhile does not open the viewer, even on reveal", async () => {
-		const keys: string[] = [];
-		const add = document.addEventListener.bind(document);
-		document.addEventListener = ((t: string, ...r: unknown[]) => { keys.push(t); return (add as (...a: unknown[]) => void)(t, ...r); }) as never;
-		try {
-			await mount({ active: false, blocks: [], status: "streaming" });
-			await mount({ active: false, blocks: [view], status: "streaming" });
-			assert.equal(document.documentElement.style.getPropertyValue("--wp-canvas-bg"), "");
-			assert.equal(hasPagePendingAsk("howler", "howler/t"), false);
-			assert.equal(keys.includes("keydown"), false);
-			await mount({ active: true, blocks: [view], status: "streaming" });
-			assert.equal(getViewerState("howler", "howler/t").stack.length, 0, "the arrival was seen while hidden: revealing does not replay it");
-			assert.equal(document.documentElement.style.getPropertyValue("--wp-canvas-bg"), "red");
-			assert.equal(hasPagePendingAsk("howler", "howler/t"), true);
-			assert.equal(keys.includes("keydown"), true);
-		} finally {
-			document.addEventListener = add;
-		}
+	const cmdT = () => {
+		const e = Object.assign(new dom.window.Event("keydown", { cancelable: true }), { key: "t", metaKey: true });
+		document.dispatchEvent(e);
+		return e.defaultPrevented;
+	};
+
+	it("sets no tint, badge or key handler while hidden, and a show_view in the page does not open the viewer on reveal", async () => {
+		await mount({ active: false, blocks: [], status: "streaming" });
+		await mount({ active: false, blocks: [view], status: "streaming" });
+		assert.equal(document.documentElement.style.getPropertyValue("--wp-canvas-bg"), "");
+		assert.equal(hasPagePendingAsk("howler", "howler/t"), false);
+		assert.equal(cmdT(), false, "⌘T does nothing on a hidden page");
+		await mount({ active: true, blocks: [view], status: "streaming" });
+		assert.equal(getViewerState("howler", "howler/t").stack.length, 0, "the arrival was seen while hidden: revealing does not replay it");
+		assert.equal(document.documentElement.style.getPropertyValue("--wp-canvas-bg"), "red");
+		assert.equal(hasPagePendingAsk("howler", "howler/t"), true);
+		assert.equal(cmdT(), true, "⌘T works once shown");
+	});
+});
+
+describe("ThreadPageHost keeping", () => {
+	const mountHost = async (render: (id: string | null) => React.ReactNode) => {
+		const h = document.createElement("div");
+		document.body.appendChild(h);
+		root = createRoot(h);
+		const show = async (id: string | null) => { await act(async () => { root!.render(<ThreadProviders>{render(id)}</ThreadProviders>); await tick(); }); };
+		return { h, show };
+	};
+	const pages = (h: HTMLElement) => h.querySelectorAll("[data-testid='thread-page']").length;
+
+	it("keeps the views through the thread list (no id), and brings one back at once", async () => {
+		const { h, show } = await mountHost((id) => <ThreadPageHost api={api} id={id} hash="" />);
+		await show("howler/a");
+		await show(null);
+		assert.equal(pages(h), 1, "the view stays mounted while the list shows");
+		await act(async () => { root!.render(<ThreadProviders><ThreadPageHost api={api} id="howler/a" hash="" /></ThreadProviders>); });
+		assert.equal(h.querySelector("[data-testid='thread-skeleton']"), null);
+		assert.match(h.textContent ?? "", /hello howler\/a/);
+	});
+
+	it("stops keeping a missing thread, and keeps it again once that id is opened after it exists", async () => {
+		let exists = false;
+		const flaky: Api = { ...api, getThread: async (id: string) => {
+			if (id === "howler/m" && !exists) throw Object.assign(new Error("gone"), { status: 404 });
+			return detailOf(id) as never;
+		} };
+		const { h, show } = await mountHost((id) => <ThreadPageHost api={flaky} id={id} hash="" />);
+		await show("howler/a");
+		await show("howler/m");
+		await show("howler/b");
+		assert.equal(pages(h), 2, "the missing thread is not kept");
+		exists = true;
+		await show("howler/m");
+		await show("howler/a");
+		assert.equal(pages(h), 3, "the recreated id is kept like any other");
+	});
+
+	it("shows a show_view that streamed in while the view was hidden without opening the viewer on reveal", async () => {
+		let calls = 0;
+		const viewObj = { objectId: "o1", type: "view", rev: 1, data: { kind: "work", id: "w1" } };
+		const live: Api = { ...api, getThread: async (id: string) => {
+			calls++;
+			const d = detailOf(id) as { messages: unknown[]; busy: boolean };
+			return (id === "howler/a" && calls > 2 ? { ...d, busy: true, messages: [...d.messages, { id: "mv", role: "assistant", text: "look", objects: [viewObj], at: "2026-12-03T09:01:00.000Z" }] } : d) as never;
+		} };
+		const { show } = await mountHost((id) => <ThreadPageHost api={live} id={id} hash="" />);
+		await show("howler/a");
+		await show("howler/b");
+		await show("howler/a");
+		assert.equal(getViewerState("howler", "howler/a").stack.length, 0);
 	});
 });

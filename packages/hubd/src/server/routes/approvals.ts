@@ -77,14 +77,23 @@ export function createHubApprovalsRoutes(): Record<Name, Handler> {
           const { decisions } = parseBody(DecideRequestsBodySchema, await readBody(req));
           const actor = writeActor(req);
           const by = { actor: actor.id, device: identity?.tokenId ?? "unknown" };
-          // One writeWork for the batch; each id has its own try/catch so one failure never aborts the rest.
-          const seen = new Set<string>(); // the first occurrence of an id wins
-          const outcomes = await writeWork(actor, () => decisions.map((d) => {
-            if (seen.has(d.id)) return { id: d.id, ok: false as const, error: { code: "invalid_request", message: "duplicate in batch" } };
+          // One writeWork per decision, in input order: an approve stages its contribution off the loop first (as decideOne does),
+          // so the synchronous part of each write stays short and several graduations never run as one blocking batch.
+          // Each id has its own try/catch so one failure never aborts the rest; the first occurrence of an id wins.
+          const seen = new Set<string>();
+          const outcomes: Array<{ id: string; ok: true; request: Awaited<ReturnType<typeof decideRequestOnce>> } | { id: string; ok: false; error: { code: string; message: string } }> = [];
+          for (const d of decisions) {
+            if (seen.has(d.id)) { outcomes.push({ id: d.id, ok: false, error: { code: "invalid_request", message: "duplicate in batch" } }); continue; }
             seen.add(d.id);
-            try { return { id: d.id, ok: true as const, request: decideRequestOnce(d.id, d.action, by, d.reason) }; }
-            catch (e) { return { id: d.id, ok: false as const, error: { code: e instanceof HubError ? e.code : "internal", message: e instanceof Error ? e.message : String(e) } }; }
-          }));
+            let staged: Awaited<ReturnType<typeof ctx.approvals.stageRequest>> | undefined;
+            try {
+              staged = d.action === "approve" ? await ctx.approvals.stageRequest(d.id) : undefined;
+              const request = await writeWork(actor, () => decideRequestOnce(d.id, d.action, by, d.reason, staged));
+              outcomes.push({ id: d.id, ok: true, request });
+            } catch (e) {
+              outcomes.push({ id: d.id, ok: false, error: { code: e instanceof HubError ? e.code : "internal", message: e instanceof Error ? e.message : String(e) } });
+            } finally { staged?.discard(); }
+          }
           for (const o of outcomes) {
             if (!o.ok) continue;
             try { await announceRequestDecided(o.request); }

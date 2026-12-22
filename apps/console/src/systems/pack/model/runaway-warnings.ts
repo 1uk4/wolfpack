@@ -49,3 +49,11 @@ export function readDismissed(store: Pick<Storage, "getItem"> | null): Set<strin
 		return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 	} catch { return new Set(); }
 }
+
+export const KILL_DISMISS_MAX = 100;
+
+/** The ids to store after a dismiss: only ids still in the current records (older ones expired), at most 100, the newest dismissals kept. */
+export function pruneDismissed(dismissed: ReadonlySet<string>, records: readonly { id: string }[]): string[] {
+	const live = new Set(records.map((r) => r.id));
+	return [...dismissed].filter((id) => live.has(id)).slice(-KILL_DISMISS_MAX);
+}

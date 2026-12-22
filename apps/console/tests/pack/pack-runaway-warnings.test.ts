@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { ActivityHistoryRowWire } from "@wolfpack/protocol";
 import { healthTone } from "../../src/systems/pack/model/index.ts";
-import { killAgo, killReasonText, killTitle, killWarnings } from "../../src/systems/pack/model/runaway-warnings.ts";
+import { killAgo, killReasonText, killTitle, killWarnings, pruneDismissed, readDismissed } from "../../src/systems/pack/model/runaway-warnings.ts";
 
 const NOW = 100 * 3600_000;
 const rec = (id: string, ageH: number, data: Record<string, unknown> = {}): ActivityHistoryRowWire => ({ source: "activity", id, ts: NOW - ageH * 3600_000, verb: "runaway-killed", actor: { kind: "thread", wolf: "howler", threadId: "t1", title: "Fix build" }, data: { command: "sleep 900", runtimeS: 900, killReason: "orphan", count: 1, ...data } } as ActivityHistoryRowWire);
@@ -25,5 +25,20 @@ describe("watchdog kill warnings", () => {
 		assert.equal(healthTone("ok", 1), "warn");
 		assert.equal(healthTone("ok", 0), "ok");
 		assert.equal(healthTone("down", 1), "bad");
+	});
+	it("reads dismissed ids only from a valid string array", () => {
+		const read = (v: string | null) => [...readDismissed({ getItem: () => v })];
+		assert.deepEqual(read('["a","b"]'), ["a", "b"]);
+		assert.deepEqual(read("{not json"), []);
+		assert.deepEqual(read('{"a":1}'), []);
+		assert.deepEqual(read('["a",3,null]'), ["a"]);
+		assert.deepEqual(read(null), []);
+	});
+	it("prunes dismissed ids to those still in the records, newest 100", () => {
+		assert.deepEqual(pruneDismissed(new Set(["gone", "a"]), [{ id: "a" }, { id: "b" }]), ["a"]);
+		const ids = Array.from({ length: 120 }, (_, i) => `k${i}`);
+		const kept = pruneDismissed(new Set(ids), ids.map((id) => ({ id })));
+		assert.equal(kept.length, 100);
+		assert.equal(kept[99], "k119");
 	});
 });

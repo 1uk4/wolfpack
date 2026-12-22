@@ -80,7 +80,14 @@ export const queries = {
 		meta: { persist: true },
 	}),
 	/** The watchdog's recent kill records (the activity history, verb runaway-killed, last 24 h). */
-	kills: (api: Api): QueryDef<ActivityHistoryRowWire[]> => ({ queryKey: keys.kills(), queryFn: async ({ signal }) => ((await api.activity.history({ query: { verb: "runaway-killed", since: String(Date.now() - 24 * 3600_000), limit: "20" } as unknown as ActivityHistoryQuery }, { signal })) as unknown as { items: ActivityHistoryRowWire[] }).items }),
+	kills: (api: Api): QueryDef<ActivityHistoryRowWire[]> => ({
+		queryKey: keys.kills(),
+		queryFn: async ({ signal }) => {
+			const query: ActivityHistoryQuery = { verb: "runaway-killed", since: Date.now() - 24 * 3600_000, limit: 50 };
+			// The SDK types the history answer loosely; the wire shape is `{ items, next }` (see activity/service.ts).
+			return ((await api.activity.history({ query }, { signal })) as unknown as { items: ActivityHistoryRowWire[] }).items;
+		},
+	}),
 	health: (api: Api): QueryDef<HealthView> => ({ queryKey: keys.health(), queryFn: ({ signal }) => api.pack.health(undefined, { signal }), meta: { persist: true } }),
 	/** Paired devices (the hub decides what a caller sees). Never kept on the device. */
 	devices: (api: Api): QueryDef<DeviceRow[]> => ({

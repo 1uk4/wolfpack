@@ -9,11 +9,10 @@ import { useNoticed as useNoticedHook } from "../../../shared/query/hooks";
 import { QueryView } from "../../../shared/query/query-view";
 import type { UpdatesView } from "../../../shared/sdk";
 import { Button, Chip, ConfirmButton, List, Row } from "../../../shared/ui/page";
-import { useHealth, useRestartMachine, useRestartWolf } from "../hooks";
+import { useHealth, useKillRecords, useRestartMachine, useRestartWolf } from "../hooks";
 import { UPDATE_POLL_MS, UPDATE_POLL_RUNNING_MS, useHealthRefresh, useRetryUpdate, useUpdatesView } from "../hooks";
 import { hashRoute } from "../../../shared/manifest";
-import { KILL_DISMISS_KEY, killAgo, killReasonText, killTitle, killWarnings, readDismissed } from "../model/runaway-warnings";
-import { useKillRecords } from "../hooks";
+import { KILL_DISMISS_KEY, killAgo, killReasonText, killTitle, killWarnings, pruneDismissed, readDismissed } from "../model/runaway-warnings";
 import { healthTone, linkTone, type HealthView, type MachineRow, type WolfRowView } from "../model";
 import { AppUpdateBlock } from "./machine-app";
 import { Notice } from "./notice";
@@ -34,28 +33,36 @@ type UpdateRunner = ReturnType<typeof useNoticed<{ machine: string; component?: 
 export function HealthSection({ pollMs }: { pollMs?: number } = {}): ReactNode {
 	const q = useHealth();
 	useHealthRefresh(q, pollMs);
-	const records = useKillRecords();
-	const [dismissed, setDismissed] = useState(() => readDismissed(typeof window === "undefined" ? null : window.localStorage));
-	const warnings = killWarnings(records, Date.now(), dismissed);
+	const records = useKillRecords(pollMs);
+	const store = typeof window === "undefined" ? null : window.localStorage;
+	const [dismissed, setDismissed] = useState(() => readDismissed(store));
+	// Another tab's dismiss reaches this one through the storage event.
+	useEffect(() => {
+		const onStorage = (e: StorageEvent) => { if (e.key === KILL_DISMISS_KEY) setDismissed(readDismissed(store)); };
+		window.addEventListener("storage", onStorage);
+		return () => window.removeEventListener("storage", onStorage);
+	}, [store]);
+	const now = Date.now();
+	const warnings = killWarnings(records, now, dismissed);
 	const dismiss = (id: string) => {
 		const next = new Set(dismissed).add(id);
 		setDismissed(next);
-		try { window.localStorage.setItem(KILL_DISMISS_KEY, JSON.stringify([...next])); } catch { /* private mode: dismissed until reload */ }
+		try { store?.setItem(KILL_DISMISS_KEY, JSON.stringify(pruneDismissed(next, records))); } catch { /* private mode: dismissed until reload */ }
 	};
 	return (
 		<QueryView load={loadOf(q)} loadingText="Loading health…" onRetry={q.refresh}>
 			{(health) => (
 				<List label="Health">
 					{warnings.map((w) => (
-						<li key={w.id} className="flex items-start gap-3 border-l-2 border-amber-500 bg-amber-500/10 px-4 py-3">
-							<TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-400" />
-							<div className="min-w-0 flex-1">
-								<div className="flex flex-wrap items-baseline gap-x-2 text-sm font-medium">{killTitle(w)}<span className="text-xs font-normal text-muted-foreground">{killAgo(Date.now(), w.ts)}</span></div>
+						<li key={w.id} className="flex items-start gap-3 border-l-2 border-amber-500 bg-amber-500/10 py-1 pl-4 pr-1">
+							<TriangleAlert aria-hidden="true" className="mt-3 size-4 shrink-0 text-amber-700 dark:text-amber-400" />
+							<div className="min-w-0 flex-1 py-2">
+								<div className="flex flex-wrap items-baseline gap-x-2 text-sm font-medium">{killTitle(w)}<span className="text-xs font-normal text-muted-foreground">{killAgo(now, w.ts)}</span></div>
 								<div className="break-words text-xs text-muted-foreground">
 									{w.wolf} · {w.threadId ? <a href={hashRoute("/threads", { id: w.threadId })} className="text-foreground underline">{w.thread}</a> : w.thread} · <span className="font-mono">{w.command}</span> · ran {w.ranMin} min · {killReasonText(w.reason)}
 								</div>
 							</div>
-							<button type="button" aria-label="Dismiss" title="Dismiss" onClick={() => dismiss(w.id)} className="-my-2 -mr-3 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"><X aria-hidden="true" className="size-4" /></button>
+							<button type="button" aria-label={`Dismiss watchdog warning for ${w.thread}`} title="Dismiss" onClick={() => dismiss(w.id)} className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"><X aria-hidden="true" className="size-4" /></button>
 						</li>
 					))}
 					<Row title="Pack" status={<Chip tone={healthTone(health.status, warnings.length)}>{health.status}</Chip>} />

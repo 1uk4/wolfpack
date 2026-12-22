@@ -24,9 +24,11 @@ export function useWolves(): QueryShape<WolvesData> {
 export function useHealth(): QueryShape<HealthView> {
 	return useServiceQuery(queries.health(useApi()));
 }
-/** The watchdog's recent kill records; an unreadable history shows none. */
-export function useKillRecords(): ActivityHistoryRowWire[] {
-	return useServiceQuery(queries.kills(useApi())).data ?? [];
+/** The watchdog's recent kill records, refetched on the health cadence. Fetch errors are deliberately silent: no records show, and the Health section is unaffected. */
+export function useKillRecords(pollMs?: number): ActivityHistoryRowWire[] {
+	const q = useServiceQuery(queries.kills(useApi()));
+	useHealthRefresh(q, pollMs);
+	return q.data ?? [];
 }
 export function useDevices(): QueryShape<DeviceRow[]> {
 	return useServiceQuery(queries.devices(useApi()));

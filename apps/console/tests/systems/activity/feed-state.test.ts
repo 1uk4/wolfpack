@@ -51,4 +51,10 @@ describe("feed state", () => {
 		s = reduceFeed(s, { type: "seed", snapshot: snap, now: 100_000 });
 		assert.deepEqual(formatFeed(s.events, {}).map((l) => [l.text, l.time]), [["howler · started working Fix it", 70_000], ["ranger · read Crawl", 99_000]]);
 	});
+
+	it("a runaway-killed event carries its detail summary into the feed line", () => {
+		const e = ev("k1", "howler", "runaway-killed", 1000, { detail: { summary: "Killed 2 processes (sleep 900)" } });
+		const s = reduceFeed(initialFeed, { type: "event", event: e, now: 1000 });
+		assert.deepEqual(formatFeed(s.events, {}).map((l) => l.text), ["howler · Killed 2 processes (sleep 900)"]);
+	});
 });

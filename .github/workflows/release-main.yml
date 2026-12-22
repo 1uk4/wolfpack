@@ -66,7 +66,7 @@ jobs:
     needs: [tag, build]
     if: ${{ always() && needs.tag.result == 'success' && needs.build.result != 'failure' && needs.build.result != 'cancelled' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
         with:
@@ -93,8 +93,11 @@ jobs:
             --title "main manifest" --notes "Machine-readable latest main-channel version per component (main.json). Rewritten by release-main.yml."
           gh release upload main-manifest "$RUNNER_TEMP/main.json" --clobber
       - name: prune old main pre-releases (keep the last 3 per component)
-        # A failed prune is a warning, never a failed release.
+        # A failed or slow prune is a warning, never a failed or cancelled release: it has its own 3-minute cap and
+        # deletes at most 60 tags per run; the rest go on the next run.
+        timeout-minutes: 3
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
           EXPECTED_SHA: ${{ needs.tag.outputs.sha }}
-        run: node scripts/prune-main-releases.mjs --apply --repo "$GITHUB_REPOSITORY" || echo "::warning::prune of old main pre-releases failed"
+        run: node scripts/prune-main-releases.mjs --apply --max-deletes 60 --repo "$GITHUB_REPOSITORY" || echo "::warning::prune of old main pre-releases failed"

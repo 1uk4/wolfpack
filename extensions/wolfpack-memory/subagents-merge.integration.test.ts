@@ -205,6 +205,9 @@ const say = async (w: TestWolf, text: string, id: string) => {
   for await (const _ of w.client.watchTurn(id));
 };
 const regOf = (w: TestWolf): { children: Array<Record<string, any>> } => ({ children: readChildren(w.wolf.config.den) as never });
+
+// A clean, merged child's worktree is removed at settle: rec.workspace moves to rec.workspaceCleaned in one step, so read either.
+const wsOf = (rec: Record<string, any>): { path: string; branch: string } => rec.workspace ?? rec.workspaceCleaned;
 const threadsOf = (w: TestWolf): Array<Record<string, any>> => JSON.parse(readFileSync(join(w.wolf.config.den, "wolfd", "threads.json"), "utf8")).threads;
 const doneKids = (w: TestWolf, parent: string, n: number) =>
   vi.waitFor(async () => {
@@ -243,13 +246,13 @@ describe("merge on ship", () => {
   it("ships a task served by a worktree child: rebase, fast-forward, worktree and branch removed, parent told, main untouched", async () => {
     const { w, feature, rec, featureWs } = await withChild("EDIT a.txt one");
     const main = repo!.git(["rev-parse", "main"]);
-    expect(existsSync(rec.workspace.path)).toBe(true);
+    expect(existsSync(wsOf(rec).path)).toBe(true);
     await say(w, `ship ${TASK}`, feature);
-    await parentSaid(w, feature, `Sub-agent "${rec.name}" merge: Merged ${rec.workspace.branch} into ${featureWs.branch} (1 commit)`);
+    await parentSaid(w, feature, `Sub-agent "${rec.name}" merge: Merged ${wsOf(rec).branch} into ${featureWs.branch} (1 commit)`);
     expect(items.get(TASK)!.stage).toBe("shipped");
     expect(repo!.git(["show", `${featureWs.branch}:a.txt`])).toBe("one");
-    expect(existsSync(rec.workspace.path)).toBe(false);
-    expect(branches(repo!)).not.toContain(rec.workspace.branch);
+    expect(existsSync(wsOf(rec).path)).toBe(false);
+    expect(branches(repo!)).not.toContain(wsOf(rec).branch);
     expect(repo!.git(["rev-parse", "main"])).toBe(main);
     expect(repo!.git(["ls-tree", "--name-only", "main"])).not.toContain("a.txt");
     expect(regOf(w).children[0].workspace).toBeUndefined();
@@ -260,8 +263,8 @@ describe("merge on ship", () => {
     items.set("work-wolfpack-other001", { id: "work-wolfpack-other001", kind: "task", title: "O", stage: "approved", log: [], container: false, dependsOn: [], domain: "wolfpack", partOf: FEATURE });
     await say(w, "ship work-wolfpack-other001", feature);
     await new Promise((r) => setTimeout(r, 300));
-    expect(existsSync(rec.workspace.path)).toBe(true);
-    expect(branches(repo!)).toContain(rec.workspace.branch);
+    expect(existsSync(wsOf(rec).path)).toBe(true);
+    expect(branches(repo!)).toContain(wsOf(rec).branch);
   });
 
   it("a home-spawned child is not merged: the parent is told the branch and path", async () => {
@@ -269,12 +272,12 @@ describe("merge on ship", () => {
     await say(w, `spawn writer name=kid: EDIT a.txt one for ${TASK}`, w.home);
     await doneKids(w, w.home, 1);
     const rec = regOf(w).children[0];
-    expect(rec.workspace.branch).toMatch(/^feat\/home--/);
+    expect(wsOf(rec).branch).toMatch(/^feat\/home--/);
     await say(w, `ship ${TASK}`, w.home);
     await parentSaid(w, w.home, "there is no feature branch to merge it into");
-    await parentSaid(w, w.home, rec.workspace.path);
-    expect(existsSync(rec.workspace.path)).toBe(true);
-    expect(branches(repo!)).toContain(rec.workspace.branch);
+    await parentSaid(w, w.home, wsOf(rec).path);
+    expect(existsSync(wsOf(rec).path)).toBe(true);
+    expect(branches(repo!)).toContain(wsOf(rec).branch);
     expect(repo!.git(["ls-tree", "--name-only", "main"])).not.toContain("a.txt");
   });
 
@@ -283,13 +286,13 @@ describe("merge on ship", () => {
     await say(w, `ship ${TASK}`, feature);
     await parentSaid(w, feature, "uncommitted changes");
     await parentSaid(w, feature, "Commit or stash");
-    expect(existsSync(rec.workspace.path)).toBe(true);
-    expect(branches(repo!)).toContain(rec.workspace.branch);
-    repo!.git(["stash", "-u", "-q"], rec.workspace.path);
+    expect(existsSync(wsOf(rec).path)).toBe(true);
+    expect(branches(repo!)).toContain(wsOf(rec).branch);
+    repo!.git(["stash", "-u", "-q"], wsOf(rec).path);
     await say(w, "merge kid retry", feature);
-    expect(toolResults.at(-1)).toContain(`Merged ${rec.workspace.branch} into ${featureWs.branch}`);
+    expect(toolResults.at(-1)).toContain(`Merged ${wsOf(rec).branch} into ${featureWs.branch}`);
     expect(repo!.git(["show", `${featureWs.branch}:a.txt`])).toBe("one");
-    expect(existsSync(rec.workspace.path)).toBe(false);
+    expect(existsSync(wsOf(rec).path)).toBe(false);
   });
 
   /** The one pending card of a thread, answered with the confirm field. */
@@ -309,16 +312,16 @@ describe("merge on ship", () => {
     await say(w, "stop kid abandon", feature);
     const { p, answer } = await pendingConfirm(w, feature);
     expect(p.card.tool).toBe("subagent_stop");
-    expect(p.card.fields[0]).toMatchObject({ kind: "confirm", label: `Abandon ${rec.workspace.branch} (1 unmerged commit)?` });
+    expect(p.card.fields[0]).toMatchObject({ kind: "confirm", label: `Abandon ${wsOf(rec).branch} (1 unmerged commit)?` });
     expect(p.card).toMatchObject({ paged: true, steps: [{ fields: ["confirm"] }] });
     expect(p.card.brief).toBeUndefined();
     expect(p.card.fields[0].description).toContain("1 unmerged commit");
     expect(p.card.fields).toHaveLength(1);
-    expect(existsSync(rec.workspace.path)).toBe(true);
+    expect(existsSync(wsOf(rec).path)).toBe(true);
     expect(regOf(w).children[0].state).toBe("done");
     await answer(false);
-    expect(existsSync(rec.workspace.path)).toBe(true);
-    expect(branches(repo!)).toContain(rec.workspace.branch);
+    expect(existsSync(wsOf(rec).path)).toBe(true);
+    expect(branches(repo!)).toContain(wsOf(rec).branch);
     // asking again after a no does not raise another card
     await say(w, "stop kid abandon", feature);
     expect((await w.client.getThread(feature)).pendingCards ?? []).toHaveLength(0);
@@ -334,9 +337,9 @@ describe("merge on ship", () => {
     await say(w, "stop kid abandon", feature);
     const { answer } = await pendingConfirm(w, feature);
     await answer(true);
-    await vi.waitFor(() => expect(toolResults.at(-1)).toContain(`Abandoned ${rec.workspace.branch}`), { timeout: 8000 });
-    expect(existsSync(rec.workspace.path)).toBe(false);
-    expect(branches(repo!)).not.toContain(rec.workspace.branch);
+    await vi.waitFor(() => expect(toolResults.at(-1)).toContain(`Abandoned ${wsOf(rec).branch}`), { timeout: 8000 });
+    expect(existsSync(wsOf(rec).path)).toBe(false);
+    expect(branches(repo!)).not.toContain(wsOf(rec).branch);
     expect(repo!.git(["rev-parse", "main"])).toBe(main);
     expect(repo!.git(["rev-parse", featureWs.branch])).toBe(featureHead);
     await expect(w.client.submit((await w.client.listChildren!(feature))[0].id, "hello", { whenBusy: "reject" })).rejects.toMatchObject({ code: "invalid_request" });
@@ -351,39 +354,39 @@ describe("merge on ship", () => {
     await say(w, "merge kid abandon", feature);
     const { p, answer } = await pendingConfirm(w, feature);
     expect(p.card.tool).toBe("subagent_merge");
-    expect(existsSync(rec.workspace.path)).toBe(true);
+    expect(existsSync(wsOf(rec).path)).toBe(true);
     await answer(true);
-    await vi.waitFor(() => expect(existsSync(rec.workspace.path)).toBe(false), { timeout: 8000 });
-    expect(branches(repo!)).not.toContain(rec.workspace.branch);
+    await vi.waitFor(() => expect(existsSync(wsOf(rec).path)).toBe(false), { timeout: 8000 });
+    expect(branches(repo!)).not.toContain(wsOf(rec).branch);
   });
 
   it("a branch with no unmerged commits is abandoned freely", async () => {
     const { w, feature, rec } = await withChild("TOUCH scratch.txt"); // (a clean, merged worktree is removed at settle; the stray file keeps it until cleared below)
-    rmSync(join(rec.workspace.path, "scratch.txt"));
+    rmSync(join(wsOf(rec).path, "scratch.txt"));
     await say(w, "merge kid abandon", feature);
     expect((await w.client.getThread(feature)).pendingCards ?? []).toHaveLength(0);
-    expect(toolResults.at(-1)).toContain(`Abandoned ${rec.workspace.branch}`);
-    expect(existsSync(rec.workspace.path)).toBe(false);
-    expect(branches(repo!)).not.toContain(rec.workspace.branch);
+    expect(toolResults.at(-1)).toContain(`Abandoned ${wsOf(rec).branch}`);
+    expect(existsSync(wsOf(rec).path)).toBe(false);
+    expect(branches(repo!)).not.toContain(wsOf(rec).branch);
   });
 
   it("a 0-commit child with uncommitted changes asks first, then abandons on a yes", async () => {
     const { w, feature, rec } = await withChild("TOUCH README.md");
     await say(w, "merge kid abandon", feature);
     const { p, answer } = await pendingConfirm(w, feature);
-    expect(p.card.fields[0]).toMatchObject({ label: `Abandon ${rec.workspace.branch} (1 uncommitted file)?` });
-    expect(existsSync(rec.workspace.path)).toBe(true);
+    expect(p.card.fields[0]).toMatchObject({ label: `Abandon ${wsOf(rec).branch} (1 uncommitted file)?` });
+    expect(existsSync(wsOf(rec).path)).toBe(true);
     await answer(true);
-    await vi.waitFor(() => expect(existsSync(rec.workspace.path)).toBe(false), { timeout: 8000 });
-    expect(branches(repo!)).not.toContain(rec.workspace.branch);
+    await vi.waitFor(() => expect(existsSync(wsOf(rec).path)).toBe(false), { timeout: 8000 });
+    expect(branches(repo!)).not.toContain(wsOf(rec).branch);
   }, 30_000);
 
   it("an untracked-only file also asks", async () => {
     const { w, feature, rec } = await withChild("TOUCH scratch.txt");
     await say(w, "stop kid abandon", feature);
     const { p } = await pendingConfirm(w, feature);
-    expect(p.card.fields[0]).toMatchObject({ label: `Abandon ${rec.workspace.branch} (1 uncommitted file)?` });
-    expect(existsSync(rec.workspace.path)).toBe(true);
+    expect(p.card.fields[0]).toMatchObject({ label: `Abandon ${wsOf(rec).branch} (1 uncommitted file)?` });
+    expect(existsSync(wsOf(rec).path)).toBe(true);
   });
 
   it("a failed Work lookup at boot is retried by the next recover", async () => {
@@ -393,13 +396,13 @@ describe("merge on ship", () => {
     failGets = true;
     await start();
     await new Promise((r) => setTimeout(r, 500));
-    expect(existsSync(rec.workspace.path)).toBe(true);
+    expect(existsSync(wsOf(rec).path)).toBe(true);
     expect(regOf(tw!).children[0].mergeTried).toBeUndefined();
     await tw!.stop();
     failGets = false;
     await start();
-    await parentSaid(tw!, feature, `Merged ${rec.workspace.branch} into ${featureWs.branch}`);
-    expect(existsSync(rec.workspace.path)).toBe(false);
+    await parentSaid(tw!, feature, `Merged ${wsOf(rec).branch} into ${featureWs.branch}`);
+    expect(existsSync(wsOf(rec).path)).toBe(false);
   });
 
   it("a Work lookup that fails at boot is retried while wolfd runs, with no restart", async () => {
@@ -409,10 +412,10 @@ describe("merge on ship", () => {
     failGets = true;
     await start();
     await new Promise((r) => setTimeout(r, 300));
-    expect(existsSync(rec.workspace.path)).toBe(true);
+    expect(existsSync(wsOf(rec).path)).toBe(true);
     failGets = false; // the hub answers again
-    await parentSaid(tw!, feature, `Merged ${rec.workspace.branch} into ${featureWs.branch} (1 commit)`);
-    expect(existsSync(rec.workspace.path)).toBe(false);
+    await parentSaid(tw!, feature, `Merged ${wsOf(rec).branch} into ${featureWs.branch} (1 commit)`);
+    expect(existsSync(wsOf(rec).path)).toBe(false);
   });
 
   it("recover merges a child whose task shipped while wolfd was down, once", async () => {
@@ -420,9 +423,9 @@ describe("merge on ship", () => {
     await w.stop();
     items.get(TASK)!.stage = "shipped";
     await start();
-    await parentSaid(tw!, feature, `Merged ${rec.workspace.branch} into ${featureWs.branch} (1 commit)`);
+    await parentSaid(tw!, feature, `Merged ${wsOf(rec).branch} into ${featureWs.branch} (1 commit)`);
     expect(repo!.git(["show", `${featureWs.branch}:a.txt`])).toBe("one");
-    expect(existsSync(rec.workspace.path)).toBe(false);
+    expect(existsSync(wsOf(rec).path)).toBe(false);
     expect(regOf(tw!).children[0].workspace).toBeUndefined();
   });
 
@@ -440,22 +443,22 @@ describe("merge on ship", () => {
     stageGate = undefined;
     await start();
     g.open(); // the closed instance's lookup answers "shipped" now
-    await parentSaid(tw!, feature, `Merged ${rec.workspace.branch} into ${featureWs.branch} (1 commit)`);
+    await parentSaid(tw!, feature, `Merged ${wsOf(rec).branch} into ${featureWs.branch} (1 commit)`);
     await new Promise((r) => setTimeout(r, 500));
     expect(logLines.join("\n")).not.toContain("merge refused");
-    expect(existsSync(rec.workspace.path)).toBe(false);
+    expect(existsSync(wsOf(rec).path)).toBe(false);
     expect(regOf(tw!).children[0].workspace).toBeUndefined();
   });
 
   it("recover reports why it did not merge a child whose worktree is dirty", async () => {
     const { w, feature, rec } = await withChild("EDIT a.txt one");
     await w.stop();
-    writeFileSync(join(rec.workspace.path, "stray.txt"), "dirty");
+    writeFileSync(join(wsOf(rec).path, "stray.txt"), "dirty");
     logLines.length = 0;
     items.get(TASK)!.stage = "shipped";
     await start();
     await parentSaid(tw!, feature, "Not merged");
-    expect(existsSync(rec.workspace.path)).toBe(true);
+    expect(existsSync(wsOf(rec).path)).toBe(true);
     expect(regOf(tw!).children[0].mergeTried).toBe(true);
     await vi.waitFor(() => expect(logLines.join("\n")).toContain("merge refused"), { timeout: 3000 });
   });
@@ -469,18 +472,18 @@ describe("merge on ship", () => {
     const rec = regOf(w).children[0];
     await say(w, `ship ${TASK}`, feature);
     await parentSaid(w, feature, "is still running");
-    expect(existsSync(rec.workspace.path)).toBe(true);
+    expect(existsSync(wsOf(rec).path)).toBe(true);
     release();
-    await parentSaid(w, feature, `Merged ${rec.workspace.branch} into`);
-    expect(existsSync(rec.workspace.path)).toBe(false);
+    await parentSaid(w, feature, `Merged ${wsOf(rec).branch} into`);
+    expect(existsSync(wsOf(rec).path)).toBe(false);
   });
 
   it("a ship in another thread of the wolf merges the child; the child's parent is told", async () => {
     const { w, feature, rec, featureWs } = await withChild("EDIT a.txt one");
     await say(w, `ship ${TASK}`, w.home);
-    await parentSaid(w, feature, `Merged ${rec.workspace.branch} into ${featureWs.branch} (1 commit)`);
+    await parentSaid(w, feature, `Merged ${wsOf(rec).branch} into ${featureWs.branch} (1 commit)`);
     expect(repo!.git(["show", `${featureWs.branch}:a.txt`])).toBe("one");
-    expect(existsSync(rec.workspace.path)).toBe(false);
+    expect(existsSync(wsOf(rec).path)).toBe(false);
   });
 });
 
@@ -489,7 +492,7 @@ describe("conflict card", () => {
   async function conflicted() {
     const t = await withChild("EDIT README.md child");
     repo!.commitFile("README.md", "feature\n", "feature edit", t.featureWs.path);
-    const title = `Merge conflict merging ${t.rec.workspace.branch} into ${t.featureWs.branch}: README.md`;
+    const title = `Merge conflict merging ${wsOf(t.rec).branch} into ${t.featureWs.branch}: README.md`;
     await say(t.w, `ship ${TASK}`, t.feature);
     await parentSaid(t.w, t.feature, title);
     let pending: Awaited<ReturnType<TestWolf["client"]["getThread"]>>["pendingCards"];
@@ -502,7 +505,7 @@ describe("conflict card", () => {
     expect(p.card.fields[0]).toMatchObject({ kind: "single", label: title });
     expect((p.card.fields[0] as { options: Array<{ label: string }> }).options.map((o) => o.label)).toEqual(["Resolve with a worker", "I'll do it", "Abandon branch"]);
     // the merge stopped with both trees clean
-    expect(repo!.git(["status", "--porcelain"], t.rec.workspace.path)).toBe("");
+    expect(repo!.git(["status", "--porcelain"], wsOf(t.rec).path)).toBe("");
     expect(repo!.git(["status", "--porcelain"], t.featureWs.path)).toBe("");
     const answer = async (value: string) => {
       await answerPaged(t.w.client, t.feature, p.callId, { [p.card.fields[0].id]: { value } });
@@ -515,10 +518,10 @@ describe("conflict card", () => {
     const t = await conflicted();
     const main = repo!.git(["rev-parse", "main"]);
     await t.answer("resolve");
-    await parentSaid(t.w, t.feature, `Merged ${t.rec.workspace.branch} into ${t.featureWs.branch}`);
+    await parentSaid(t.w, t.feature, `Merged ${wsOf(t.rec).branch} into ${t.featureWs.branch}`);
     expect(repo!.git(["show", `${t.featureWs.branch}:README.md`])).toBe("resolved");
-    expect(existsSync(t.rec.workspace.path)).toBe(false);
-    expect(branches(repo!)).not.toContain(t.rec.workspace.branch);
+    expect(existsSync(wsOf(t.rec).path)).toBe(false);
+    expect(branches(repo!)).not.toContain(wsOf(t.rec).branch);
     expect(regOf(t.w).children.some((c) => c.agent === "worker" && c.resolves === t.rec.id)).toBe(true);
     expect(repo!.git(["rev-parse", "main"])).toBe(main);
   });
@@ -534,22 +537,22 @@ describe("conflict card", () => {
   it("I'll do it: worktree and branch stay, the owner gets the path and commands", async () => {
     const t = await conflicted();
     await t.answer("manual");
-    expect(existsSync(t.rec.workspace.path)).toBe(true);
-    expect(branches(repo!)).toContain(t.rec.workspace.branch);
+    expect(existsSync(wsOf(t.rec).path)).toBe(true);
+    expect(branches(repo!)).toContain(wsOf(t.rec).branch);
     await vi.waitFor(() => expect(toolResults.at(-1)).toContain("Left as is"), { timeout: 8000 });
     const steps = toolResults.at(-1)!;
-    expect(steps).toContain(`cd ${t.rec.workspace.path}`);
+    expect(steps).toContain(`cd ${wsOf(t.rec).path}`);
     expect(steps).toContain(`git rebase ${t.featureWs.branch}`);
-    expect(steps).toContain(`git -C ${t.featureWs.path} merge --ff-only ${t.rec.workspace.branch}`);
+    expect(steps).toContain(`git -C ${t.featureWs.path} merge --ff-only ${wsOf(t.rec).branch}`);
   });
 
   it("Abandon branch: worktree and branch removed, the feature branch untouched", async () => {
     const t = await conflicted();
     const featureHead = repo!.git(["rev-parse", t.featureWs.branch]);
     await t.answer("abandon");
-    await vi.waitFor(() => expect(toolResults.at(-1)).toContain(`Abandoned ${t.rec.workspace.branch}`), { timeout: 8000 });
-    expect(existsSync(t.rec.workspace.path)).toBe(false);
-    expect(branches(repo!)).not.toContain(t.rec.workspace.branch);
+    await vi.waitFor(() => expect(toolResults.at(-1)).toContain(`Abandoned ${wsOf(t.rec).branch}`), { timeout: 8000 });
+    expect(existsSync(wsOf(t.rec).path)).toBe(false);
+    expect(branches(repo!)).not.toContain(wsOf(t.rec).branch);
     expect(repo!.git(["rev-parse", t.featureWs.branch])).toBe(featureHead);
   });
 
@@ -568,17 +571,17 @@ describe("conflict card", () => {
     await say(t.w, "merge kid resolve", t.feature);
     expect(toolResults.at(-1)).toContain("already resolving");
     expect(regOf(t.w).children.filter((c) => c.resolves === t.rec.id)).toHaveLength(1);
-    expect(existsSync(t.rec.workspace.path)).toBe(true);
+    expect(existsSync(wsOf(t.rec).path)).toBe(true);
     await say(t.w, "stop kid-resolve", t.feature);
     await parentSaid(t.w, t.feature, 'Conflict worker "kid-resolve" was stopped before');
-    expect(existsSync(t.rec.workspace.path)).toBe(true);
+    expect(existsSync(wsOf(t.rec).path)).toBe(true);
     release();
   });
 
   it("the resolve worker is tied to its child by spawn, and cannot be resumed once the branch is merged", async () => {
     const t = await conflicted();
     await t.answer("resolve");
-    await parentSaid(t.w, t.feature, `Merged ${t.rec.workspace.branch} into ${t.featureWs.branch}`);
+    await parentSaid(t.w, t.feature, `Merged ${wsOf(t.rec).branch} into ${t.featureWs.branch}`);
     const worker = regOf(t.w).children.find((c) => c.agent === "worker")!;
     expect(worker.resolves).toBe(t.rec.id);
     await expect(t.w.client.submit(worker.id, "more", { whenBusy: "reject" })).rejects.toMatchObject({ code: "invalid_request" });

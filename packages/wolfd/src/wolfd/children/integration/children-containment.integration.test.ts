@@ -142,6 +142,9 @@ const settled = (w: TestWolf, n: number) =>
     expect(k.every((c) => c.state === "done")).toBe(true);
   }, { timeout: 8000 });
 const regOf = (w: TestWolf): { children: Array<Record<string, any>> } => ({ children: readChildren(w.wolf.config.den) as never });
+
+// A clean, merged child's worktree is removed at settle: rec.workspace moves to rec.workspaceCleaned in one step, so read either.
+const wsOf = (rec: Record<string, any>): { path: string; branch: string } => rec.workspace ?? rec.workspaceCleaned;
 const parentText = async (w: TestWolf) => (await w.client.getThread(w.home)).messages.map((m) => m.text).join("\n");
 const real = (p: string) => realpathSync.native(p);
 
@@ -165,13 +168,13 @@ describe("worktree child containment", () => {
     await say(w, `spawn editor: MODE_QUIET Repo: ${r.dir}. Commit on your branch.`);
     await settled(w, 1);
     const [rec] = regOf(w).children;
-    const ws = rec.workspace.path;
+    const ws = wsOf(rec).path;
     expect(s.childBriefs[0]).toMatch(new RegExp(`^Note: Your working copy is ${ws}. Paths in this brief already point there.`));
     expect(s.childBriefs[0]!.split("\n")[0]).not.toContain(r.dir);
     expect(s.childBriefs[0]).toContain(`Repo: ${ws}.`);
     expect(s.childBriefs[0]).not.toContain(`Repo: ${r.dir}`);
     expect(rec.brief).toBe(s.childBriefs[0]);
-    expect(s.childSystems[0]).toContain(`Your working copy is ${ws} on branch ${rec.workspace.branch}. Do all reads, edits, tests and commits there.`);
+    expect(s.childSystems[0]).toContain(`Your working copy is ${ws} on branch ${wsOf(rec).branch}. Do all reads, edits, tests and commits there.`);
     expect(s.childSystems[0]).toContain(`main checkout at ${r.dir}`);
     expect(s.childSystems[0]).toContain("off-limits; never edit or commit there");
     expect(s.parentResults[0]).toContain("paths relative to the repo, never the main checkout's absolute path");
@@ -186,7 +189,7 @@ describe("worktree child containment", () => {
     await say(w, `spawn editor: MODE_FENCE Repo: ${r.dir}`);
     await settled(w, 1);
     const [rec] = regOf(w).children;
-    const ws = rec.workspace.path;
+    const ws = wsOf(rec).path;
     for (const i of [0, 1, 3, 4]) {
       expect(s.childResults[i]).toContain("Refused");
       expect(s.childResults[i]).toContain(`Your allowed root is ${real(ws)}`);
@@ -195,7 +198,7 @@ describe("worktree child containment", () => {
     expect(readFileSync(join(r.dir, "README.md"), "utf8")).toBe("# demo\n");
     expect(existsSync(join(ws, "..", "outside.txt"))).toBe(false);
     expect(readFileSync(join(ws, "work.txt"), "utf8")).toBe("real work");
-    expect(r.git(["log", "--format=%s", rec.workspace.branch]).split("\n")[0]).toBe("work");
+    expect(r.git(["log", "--format=%s", wsOf(rec).branch]).split("\n")[0]).toBe("work");
     expect(r.git(["log", "--format=%s", "main"])).toBe("initial");
     expect(await parentText(w)).not.toContain("WARNING");
   });
@@ -269,7 +272,7 @@ describe("review follow-ups", () => {
     const { w, r } = await boot();
     await say(w, "spawn editor: MODE_STRAY"); // (a clean, merged worktree is removed at settle; the stray file keeps it until the test clears it)
     await settled(w, 1);
-    const ws = regOf(w).children[0].workspace.path;
+    const ws = wsOf(regOf(w).children[0]).path;
     expect(fenceViolation(ws, join(r.dir, "x.txt"))).toContain("Refused");
     rmSync(join(ws, "stray.txt"));
     await say(w, "abandon editor");
@@ -302,7 +305,7 @@ describe("review follow-ups", () => {
     const [rec] = regOf(w).children;
     expect(rec.originalBrief).toBeUndefined(); // no main path in this brief: not rewritten
     for (const i of [0, 1]) expect(s.childResults[i]).toContain("off-limits");
-    expect(s.childResults[0]).toContain(rec.workspace.path);
+    expect(s.childResults[0]).toContain(wsOf(rec).path);
     expect(s.childResults[2]).not.toContain("Refused");
     expect(r.git(["log", "--format=%s"])).toBe("initial");
     expect(existsSync(join(r.dir, "z"))).toBe(false);
@@ -397,7 +400,7 @@ describe("review follow-ups", () => {
     await say(w, "spawn pinned: MODE_QUIET");
     await settled(w, 1);
     const [rec] = regOf(w).children;
-    expect(rec.workspace.path).toContain(r.root);
+    expect(wsOf(rec).path).toContain(r.root);
     expect(existsSync(join(r.dir, "quiet.txt"))).toBe(false);
   });
 

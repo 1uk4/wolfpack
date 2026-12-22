@@ -108,6 +108,9 @@ const settled = (w: TestWolf, n: number, parent = w.home) =>
     expect(k.every((c) => c.state === "done")).toBe(true);
   }, { timeout: 8000 });
 const regOf = (w: TestWolf): { children: Array<Record<string, any>> } => ({ children: readChildren(w.wolf.config.den) as never });
+
+// A clean, merged child's worktree is removed at settle: rec.workspace moves to rec.workspaceCleaned in one step, so read either.
+const wsOf = (rec: Record<string, any>): { path: string; branch: string } => rec.workspace ?? rec.workspaceCleaned;
 const threadsOf = (w: TestWolf): { threads: Array<Record<string, any>> } => JSON.parse(readFileSync(join(w.wolf.config.den, "wolfd", "threads.json"), "utf8"));
 /** The child's ledger text: the cleanup writes "kept: <why>" or "removed the finished worktree" there once it has decided. */
 const ledgerOf = (w: TestWolf, id: string): string => {
@@ -124,8 +127,9 @@ describe("finished worktree cleanup (work-wolfpack-JqkTCRM)", () => {
   it("a resume sent while the settle cleanup is still reading git keeps the child's work: the cleanup yields, nothing is removed under a live child", async () => {
     const bin = mkdtempSync(join(tmpdir(), "git-slow-"));
     const realGit = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
-    // status inside a child worktree answers late, so the cleanup is still deciding when the resume arrives
-    writeFileSync(join(bin, "git"), `#!/bin/sh\nout=$(${realGit} "$@"; echo "~$?")\ncode=\${out##*~}; out=\${out%~*}\ncase "$1:$PWD" in status:*feat-home--*) sleep 1;; esac\nprintf '%s' "$out"; exit $code\n`);
+    // status inside a child worktree answers only once the test has sent the resume (a marker file, with a 30 s cap), so the cleanup is still deciding when it arrives, however slow the host is
+    const marker = join(bin, "resumed");
+    writeFileSync(join(bin, "git"), `#!/bin/sh\nout=$(${realGit} "$@"; echo "~$?")\ncode=\${out##*~}; out=\${out%~*}\ncase "$1:$PWD" in status:*feat-home--*) i=0; while [ ! -e ${marker} ] && [ $i -lt 300 ]; do sleep 0.1; i=$((i+1)); done;; esac\nprintf '%s' "$out"; exit $code\n`);
     chmodSync(join(bin, "git"), 0o755);
     const prev = setGitCommand(join(bin, "git"));
     cleanups.push(() => { setGitCommand(prev); rmSync(bin, { recursive: true, force: true }); });
@@ -133,7 +137,9 @@ describe("finished worktree cleanup (work-wolfpack-JqkTCRM)", () => {
     await say(w, "spawn writer name=quiet: answer at once");
     await settled(w, 1);
     const sub = (w.wolf.server as unknown as { subagents: { message(c: string, n: string, m: string): Promise<{ text: string; isError?: boolean }> } }).subagents;
-    const out = await sub.message(String(w.wolf.conversation.id), "quiet", "continue WRITEFILE");
+    const sent = sub.message(String(w.wolf.conversation.id), "quiet", "continue WRITEFILE");
+    writeFileSync(marker, "");
+    const out = await sent;
     expect(out.isError).toBeFalsy();
     // the resumed run's cleanup has decided: it logs why the worktree stays
     const id = regOf(w).children[0].id;
@@ -258,8 +264,8 @@ describe("defaults and overrides", () => {
     const [rec0] = regOf(w).children;
     const rec: Record<string, any> = { ...rec0, workspace: rec0.workspace ?? rec0.workspaceCleaned }; // (a clean finished child's worktree is already removed)
     expect(rec.isolation).toBe("worktree");
-    expect(rec.workspace.branch).toMatch(/^feat\/home--writer-[0-9a-f]{8}$/);
-    expect(rec.workspace.path).toBe(join(real(repo!.root), "demo", rec.workspace.branch.replace("/", "-")));
+    expect(wsOf(rec).branch).toMatch(/^feat\/home--writer-[0-9a-f]{8}$/);
+    expect(wsOf(rec).path).toBe(join(real(repo!.root), "demo", wsOf(rec).branch.replace("/", "-")));
     expect(rec.cwd).toBe(rec.workspace.path);
     expect(rec.base).toBe(head);
     expect((await w.client.getThread((await kids(w))[0].id)).messages.map((m) => m.text).join("\n")).toContain(`CHILD_DONE(${rec.workspace.path})`);
@@ -342,7 +348,7 @@ describe("workspace.yaml", () => {
     await settled(w, 1);
     const [rec] = regOf(w).children;
     expect(rec.isolation).toBe("worktree");
-    expect(rec.workspace.path).toBe(join(real(repo!.root), "demo", rec.workspace.branch.replace("/", "-")));
+    expect(wsOf(rec).path).toBe(join(real(repo!.root), "demo", wsOf(rec).branch.replace("/", "-")));
   });
   it("a folder adapter has no isolate capability: a writer asked for a worktree runs in place with no branch or guard", async () => {
     const { w } = await boot({ yaml: "", workspaceFile: () => `version: 1\nname: alpha\nadapter: { kind: folder }\n${SHAPE}` });
@@ -690,7 +696,7 @@ describe("dependencies in a new worktree", () => {
     const [rec] = regOf(w).children;
     expect(rec.brief).toBe("PWD please");
     expect(await firstText(w)).toMatch(/^Dependencies: installed with pnpm in [0-9.]+ s\n\nPWD please$/);
-    expect(readFileSync(pnpm.log, "utf8").trim()).toContain(`${rec.workspace.path} :: install --frozen-lockfile --prefer-offline`);
+    expect(readFileSync(pnpm.log, "utf8").trim()).toContain(`${wsOf(rec).path} :: install --frozen-lockfile --prefer-offline`);
   });
 
   it("gives pnpm no WOLFPACK_* variables and CI=true", async () => {

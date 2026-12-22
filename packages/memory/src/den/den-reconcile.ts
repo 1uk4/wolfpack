@@ -6,7 +6,7 @@
  * keyed by the hash of the exact body emitted. When a receipt for a topic's
  * CURRENT body says create / merge, the KB has that content (or newer
  * truth), so the topic moves to den/memory/archive/ and is no longer injected. A reject
- * receipt does not archive it: the topic stays (decision 0083), marked rejected, and is not sent again unless edited.
+ * receipt does not archive it: the topic stays (decision 0083), marked rejected. A topic is re-sent when its den body has no receipt. Direct edits to den files are unsupported: consolidate overwrites them from the session body.
  *
  * Deterministic: no LLM, no network. Idempotent: a second run is a no-op.
  * A returning subject simply starts a fresh den topic under the same id; the
@@ -17,7 +17,7 @@ import { join } from "node:path";
 import { atomicWrite } from "@wolfpack/engine";
 import type { TopicOutcome } from "./topic-outcome.js";
 import { contentHash, inboxDir, receiptsDir, type KbRoots } from "@wolfpack/kb-core";
-import { bodyHash, readDenTopicStates, readDenTopics, type DenTopic } from "./den.js";
+import { readDenTopics, type DenTopic } from "./den.js";
 import { readDistillRecord } from "./distill.js";
 
 /** Receipt outcomes meaning the KB has dealt with this exact body (so it is not sent or rewritten again). Only create and merge archive a topic. */
@@ -28,7 +28,7 @@ export type DenTopicStatus =
   | { kind: "absorbed"; entryId: string | null; entryIds: string[]; absorbedAt: string }
   | { kind: "awaiting-domain"; domain: string }
   | { kind: "parked" }
-  /** The KB rejected this exact body. The topic stays in the den (a reject never archives it); it is not sent again unless edited. */
+  /** The KB rejected this exact body. The topic stays in the den (a reject never archives it); it is re-sent only once its den body has no receipt. */
   | { kind: "rejected"; reason: string }
   | { kind: "held"; reason: string }
   | { kind: "awaiting-sweep" }
@@ -210,11 +210,7 @@ export function kbOutcome(denRoot: string, roots: KbRoots, wolf: string, topic: 
     case "awaiting-domain": return { kind: "parked" };
     case "held": return { kind: "held", reason: s.reason };
     default: {
-      // bodies[0] is the den body. A session body counts only while the den file is still what consolidate wrote from it:
-      // a den body edited since (its session_hash no longer matches) is new content the KB has not seen.
-      const den = readDenTopicStates(denRoot).get(topic.id);
-      const edited = !!den?.sessionHash && den.sessionHash !== bodyHash(den.body);
-      for (const b of edited ? bodies.slice(0, 1) : bodies) {
+      for (const b of bodies) {
         const ids = absorbedEntryIds(roots, wolf, topic.id, b);
         if (!ids) continue;
         // A reject receipt names no entry: it is a reject, as in the absorbed case above.

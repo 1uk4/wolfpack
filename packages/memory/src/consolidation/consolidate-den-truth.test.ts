@@ -52,27 +52,38 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-describe("consolidate treats an existing den topic file as the source of truth", () => {
-  it("keeps a hand-edited den topic when the session store re-emits the topic", async () => {
+describe("consolidate writes the session store into the den topic file", () => {
+  it("overwrites a differing den body with the session body: the session store is the truth", async () => {
     sessionTopic("t1", "session v1");
     await consolidate();
-    expect(denBody("t1")).toBe("session v1");
-
     const file = join(den, "memory", "topics", "t1.md");
-    writeFileSync(file, readFileSync(file, "utf-8").replace("session v1", "owner edit"));
-    sessionTopic("t1", "session v2");
-    const logs: string[] = [];
-    await consolidate(logs);
-
-    expect(denBody("t1")).toBe("owner edit");
-  });
-
-  it("lands a new session body on an untouched den topic", async () => {
-    sessionTopic("t1", "session v1");
-    await consolidate();
+    writeFileSync(file, readFileSync(file, "utf-8").replace("session v1", "stray den edit"));
     sessionTopic("t1", "session v2");
     await consolidate();
     expect(denBody("t1")).toBe("session v2");
+    expect(readFileSync(file, "utf-8")).not.toContain("session_hash");
+  });
+
+  it("logs one line when a differing den body is overwritten", async () => {
+    sessionTopic("t1", "session v1");
+    await consolidate();
+    const file = join(den, "memory", "topics", "t1.md");
+    writeFileSync(file, readFileSync(file, "utf-8").replace("session v1", "stray den edit"));
+    sessionTopic("t1", "session v2");
+    const logs: string[] = [];
+    await consolidate(logs);
+    expect(logs.filter((l) => l.includes("differed from the session copy"))).toEqual(["den topic t1 differed from the session copy; overwritten"]);
+  });
+
+  it("drops a legacy session_hash line from an existing den file on rewrite", async () => {
+    sessionTopic("t1", "session v1");
+    await consolidate();
+    const file = join(den, "memory", "topics", "t1.md");
+    writeFileSync(file, readFileSync(file, "utf-8").replace("id: t1\n", "id: t1\nsession_hash: deadbeef\n"));
+    sessionTopic("t1", "session v2");
+    await consolidate();
+    expect(denBody("t1")).toBe("session v2");
+    expect(readFileSync(file, "utf-8")).not.toContain("session_hash");
   });
 
   it("keeps hand-set frontmatter (promotable with no reason, work) when a new session body lands", async () => {
@@ -105,7 +116,7 @@ describe("consolidate treats an existing den topic file as the source of truth",
     expect(readDenTopics(den).find((x) => x.id === "hand")?.promotable).toBe(false);
   });
 
-  it("refreshes title and summary on an untouched den topic", async () => {
+  it("refreshes title and summary when a new session body lands", async () => {
     sessionTopic("t1", "session v1", "Old title", "old summary");
     await consolidate();
     sessionTopic("t1", "session v2", "New title", "new summary");
@@ -114,7 +125,7 @@ describe("consolidate treats an existing den topic file as the source of truth",
     expect([t?.title, t?.summary]).toEqual(["New title", "new summary"]);
   });
 
-  it("guards and updates a den file whose name differs from its id, in place", async () => {
+  it("updates a den file whose name differs from its id, in place", async () => {
     sessionTopic("t1", "session v1");
     await consolidate();
     const dir = join(den, "memory", "topics");
@@ -124,10 +135,10 @@ describe("consolidate treats an existing den topic file as the source of truth",
     expect(readDenTopics(den).filter((x) => x.id === "t1").map((x) => x.body)).toEqual(["session v2"]);
     expect(existsSync(join(dir, "t1.md"))).toBe(false);
 
-    writeFileSync(join(dir, "other.md"), readFileSync(join(dir, "other.md"), "utf-8").replace("session v2", "owner edit"));
+    writeFileSync(join(dir, "other.md"), readFileSync(join(dir, "other.md"), "utf-8").replace("session v2", "stray edit"));
     sessionTopic("t1", "session v3");
     await consolidate();
-    expect(readDenTopics(den).filter((x) => x.id === "t1").map((x) => x.body)).toEqual(["owner edit"]);
+    expect(readDenTopics(den).filter((x) => x.id === "t1").map((x) => x.body)).toEqual(["session v3"]);
     expect(existsSync(join(dir, "t1.md"))).toBe(false);
   });
 
@@ -147,30 +158,5 @@ describe("consolidate treats an existing den topic file as the source of truth",
     const all = readDenTopics(den).filter((x) => x.id === "t1");
     expect(all.map((x) => [x.promotable, x.work])).toEqual([[false, "work-wolfpack-X1"]]);
     expect(existsSync(join(dir, "t1.md"))).toBe(false);
-  });
-
-  const legacyDenFile = (id: string, body: string, updated: string) => {
-    const dir = join(den, "memory", "topics");
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, `${id}.md`), `---\nid: ${id}\ntitle: ${id}\nsummary: s\nupdated: ${updated}\nrelated: []\n---\n\n${body}\n`);
-  };
-  const nowStamp = () => new Date().toISOString().replace("T", " ").slice(0, 16);
-
-  it("updates a legacy den topic (no session_hash) that consolidate wrote and nobody edited, and stamps it", async () => {
-    legacyDenFile("t1", "session v1", nowStamp()); // written by an older consolidate: mtime == updated
-    sessionTopic("t1", "session v2");
-    await consolidate();
-    expect(denBody("t1")).toBe("session v2");
-    expect(readFileSync(join(den, "memory", "topics", "t1.md"), "utf-8")).toContain("session_hash:");
-    sessionTopic("t1", "session v3");
-    await consolidate();
-    expect(denBody("t1")).toBe("session v3");
-  });
-
-  it("keeps a legacy den topic (no session_hash) edited long after consolidate wrote it", async () => {
-    legacyDenFile("t1", "owner edit", "2026-10-20 10:00"); // mtime is now, far from updated
-    sessionTopic("t1", "session v2");
-    await consolidate();
-    expect(denBody("t1")).toBe("owner edit");
   });
 });

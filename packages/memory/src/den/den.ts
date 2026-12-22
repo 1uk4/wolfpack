@@ -213,14 +213,10 @@ export function writeDenTopic(
     /** Set false (with a reason) to keep the topic in the den but out of the KB. */
     promotable?: boolean;
     promotableReason?: string;
-    /** Hash of the session body consolidate wrote; a later mismatch means the file was edited by hand. */
-    sessionHash?: string;
   },
   /** The existing file to overwrite when its name differs from `<id>.md`. */
   existing?: {
     filePath: string;
-    /** The file is untouched by hand (its body hash matched): title and summary follow the new body too. */
-    refreshMeta?: boolean;
   },
   /** Focus layout: the place to file the topic in (folder and `place:` frontmatter). A copy of the id in another place is removed after the write. */
   place?: Place,
@@ -237,7 +233,7 @@ export function writeDenTopic(
   const filePath = targetDir
     ? existingPath && dirname(existingPath) === targetDir ? existingPath : join(targetDir, `${topic.id}.md`)
     : existingPath ?? join(denTopicsDir(denRoot), `${topic.id}.md`);
-  writeTopicFile(topic, existingPath, existing?.refreshMeta, filePath, placed);
+  writeTopicFile(topic, existingPath, filePath, placed);
   if (!placed) return;
   // Never filed twice: only now that the new copy is written, drop the old one(s).
   const stale = new Set<string>(existingPath ? [existingPath] : []);
@@ -248,29 +244,22 @@ export function writeDenTopic(
 function writeTopicFile(
   topic: Parameters<typeof writeDenTopic>[1],
   existingPath: string | undefined,
-  refreshMeta: boolean | undefined,
   filePath: string,
   placed: Place | undefined,
 ): void {
-  const existing = { refreshMeta };
-
   // Updating an existing file: keep its frontmatter (hand-set title, summary, promotable, related, work, feature, ...)
-  // and refresh only what the new body drives: updated, session_hash, and promotable when the gate holds the topic.
+  // and refresh only what the new body drives: updated, and promotable when the gate holds the topic.
   if (existingPath && existsSync(existingPath)) {
     const m = /^---\n([\s\S]*?)\n---\n?/.exec(readFileSync(existingPath, "utf-8"));
     if (m) {
-      const set: Record<string, string> = { updated: topic.updated };
-      if (existing?.refreshMeta) {
-        set.title = topic.title;
-        set.summary = topic.summary;
-      }
-      if (topic.sessionHash) set.session_hash = topic.sessionHash;
+      const set: Record<string, string> = { updated: topic.updated, title: topic.title, summary: topic.summary };
       if (topic.domain) set.domain = topic.domain;
       if (placed) set.place = placeKey(placed);
       const kept = m[1].split("\n");
       // A hold the gate set carries a promotable_reason; a hand-set flag has none. Once the gate passes, drop only the former.
       const gateHeld = kept.some((l) => /^promotable_reason:/.test(l));
-      const drop = new Set<string>(topic.promotable !== false && gateHeld ? ["promotable", "promotable_reason"] : []);
+      // session_hash is a retired stamp from old files: drop it on every rewrite.
+      const drop = new Set<string>(["session_hash", ...(topic.promotable !== false && gateHeld ? ["promotable", "promotable_reason"] : [])]);
       if (topic.promotable === false) {
         set.promotable = "false";
         set.promotable_reason = (topic.promotableReason ?? "").replace(/\s+/g, " ").trim();
@@ -301,7 +290,6 @@ function writeTopicFile(
     `updated: ${topic.updated}`,
     ...(topic.domain ? [`domain: ${topic.domain}`] : []),
     ...(placed ? [`place: ${placeKey(placed)}`] : []),
-    ...(topic.sessionHash ? [`session_hash: ${topic.sessionHash}`] : []),
     ...(topic.promotable === false
       ? ["promotable: false", `promotable_reason: ${(topic.promotableReason ?? "").replace(/\s+/g, " ").trim()}`]
       : []),
@@ -326,14 +314,12 @@ export function bodyHash(body: string): string {
   return createHash("sha256").update(body.trim()).digest("hex").slice(0, 16);
 }
 
-/** What consolidate needs to know about an existing den topic file to decide whether a hand edit is in it. */
+/** What consolidate needs to know about an existing den topic file: where it is and its body. */
 export interface DenTopicState {
-  sessionHash: string | null;
   body: string;
   filePath: string;
   /** The `updated` frontmatter stamp (UTC, "YYYY-MM-DD HH:MM"). */
   updated: string;
-  mtimeMs: number;
   /** Focus layout only: the place the file lives in. */
   place?: Place;
 }
@@ -344,15 +330,13 @@ export function readDenTopicStates(denRoot: string): Map<string, DenTopicState> 
   const dirs: Array<{ dir: string; place?: Place }> = denLayout(denRoot) === "focus"
     ? listPlaces(denRoot).map((place) => ({ dir: placeDir(denRoot, place), place }))
     : [{ dir: denTopicsDir(denRoot) }];
-  for (const { topic, fields, mtimeMs, place } of dirs.flatMap((d) => readTopicFiles(d.dir).map((f) => ({ ...f, place: d.place })))) {
+  for (const { topic, place } of dirs.flatMap((d) => readTopicFiles(d.dir).map((f) => ({ ...f, place: d.place })))) {
     if (!preferCopy({ updated: topic.updated, place }, out.get(topic.id))) continue;
     out.set(topic.id, {
       ...(place ? { place } : {}),
-      sessionHash: fields.session_hash ? String(fields.session_hash) : null,
       body: topic.body,
       filePath: topic.filePath,
       updated: topic.updated,
-      mtimeMs,
     });
   }
   return out;

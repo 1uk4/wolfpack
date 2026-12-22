@@ -6,13 +6,13 @@ import { useHashPath, useHashQuery } from "../../../shared/shell/route-seam";
 import type { ThreadApi } from "../api";
 import { useThreadApi } from "../hooks";
 import { Sidebar } from "../../../shared/shell/sidebar";
-import { ThreadPage } from "./ThreadPage";
+import { ThreadPageHost } from "./ThreadPageHost";
 
 /** `#/threads` is the list; `#/threads?id=<thread>` is one thread (the list is the sidebar's, grouped by wolf). Pure given the api. */
 export function ThreadsRoute({ api, hash }: { api: ThreadApi; hash: string }): ReactNode {
 	const { query } = parseHash(hash);
 	const id = query.get("id");
-	if (id) return <ThreadPage api={api} id={id} hash={hash} />;
+	if (id) return <ThreadPageHost api={api} id={id} hash={hash} />;
 	return <Sidebar systems={[]} variant="page" onlyWolf={query.get("wolf") ?? undefined} />;
 }
 

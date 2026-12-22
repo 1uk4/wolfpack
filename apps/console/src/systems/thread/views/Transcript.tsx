@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { useStickToBottomContext } from "use-stick-to-bottom";
@@ -54,6 +54,8 @@ export interface TranscriptProps {
 	userBlock?: ((m: ViewMessage) => { label: string; className?: string } | undefined) | undefined;
 	/** Call ids drawn as their own transcript item (a settled ask's record), never folded into a tool group. */
 	standalone?: ReadonlySet<string> | undefined;
+	/** False while the page is kept hidden; the scroll position is restored when it turns true again. Default true. */
+	active?: boolean | undefined;
 	/** Below the messages: notes, errors, cards. */
 	children?: ReactNode;
 }
@@ -64,6 +66,30 @@ function EarlierTop({ hasMore, loadingEarlier, earlierCount, loadEarlier }: Pick
 	const [el, setEl] = useState<HTMLElement | null>(null);
 	useEffect(() => setEl(scrollRef.current), [scrollRef]);
 	useEarlierScroll(el, { hasMore, loading: loadingEarlier, earlierCount, load: loadEarlier });
+	return null;
+}
+
+/**
+ * A hidden (kept) view loses its scroll position when the browser drops its box. The position is noted as the reader scrolls;
+ * when the view shows again it goes back to it (or straight to the bottom if the reader was there), before the first paint.
+ */
+function ScrollKeeper({ active }: { active: boolean }): null {
+	const { scrollRef, scrollToBottom } = useStickToBottomContext();
+	const saved = useRef<{ top: number; bottom: boolean } | null>(null);
+	useEffect(() => {
+		const el = scrollRef.current;
+		if (!el) return;
+		const note = () => { if (el.clientHeight > 0) saved.current = { top: el.scrollTop, bottom: el.scrollHeight - el.scrollTop - el.clientHeight < 8 }; };
+		el.addEventListener("scroll", note, { passive: true });
+		return () => el.removeEventListener("scroll", note);
+	}, [scrollRef]);
+	useLayoutEffect(() => {
+		const s = saved.current;
+		const el = scrollRef.current;
+		if (!active || !s || !el) return;
+		if (s.bottom) void scrollToBottom("instant");
+		else el.scrollTop = s.top;
+	}, [active, scrollRef, scrollToBottom]);
 	return null;
 }
 
@@ -113,9 +139,10 @@ function MessageBody({ message, renderTool, revealed, subagents, onOpenChild, st
 }
 
 /** The messages of a thread with their paging: a "Show earlier" control at the top, a divider where history was summarised. */
-export function Transcript({ messages, hasMore, loadingEarlier, earlierCount, loadEarlier, renderTool, readAttachment, revealed, flashId, subagents, onOpenChild, messageClass, userBlock, standalone, threadId, children }: TranscriptProps): ReactNode {
+export function Transcript({ messages, hasMore, loadingEarlier, earlierCount, loadEarlier, renderTool, readAttachment, revealed, flashId, subagents, onOpenChild, messageClass, userBlock, standalone, threadId, active = true, children }: TranscriptProps): ReactNode {
 	return (
 		<Conversation className="min-h-0 flex-1">
+			<ScrollKeeper active={active} />
 			<EarlierTop hasMore={hasMore} loadingEarlier={loadingEarlier} earlierCount={earlierCount} loadEarlier={loadEarlier} />
 			<ConversationContent data-testid="transcript-column" className="w-full px-4 pb-10 pt-[calc(1rem+var(--status-offset,0px))] md:px-6">
 				{(hasMore || loadingEarlier) && (

@@ -11,6 +11,9 @@ import type { UpdatesView } from "../../../shared/sdk";
 import { Button, Chip, ConfirmButton, List, Row } from "../../../shared/ui/page";
 import { useHealth, useRestartMachine, useRestartWolf } from "../hooks";
 import { UPDATE_POLL_MS, UPDATE_POLL_RUNNING_MS, useHealthRefresh, useRetryUpdate, useUpdatesView } from "../hooks";
+import { hashRoute } from "../../../shared/manifest";
+import { KILL_DISMISS_KEY, killText, killWarnings, readDismissed } from "../model/runaway-warnings";
+import { useKillRecords } from "../hooks";
 import { healthTone, linkTone, type HealthView, type MachineRow, type WolfRowView } from "../model";
 import { AppUpdateBlock } from "./machine-app";
 import { Notice } from "./notice";
@@ -31,11 +34,24 @@ type UpdateRunner = ReturnType<typeof useNoticed<{ machine: string; component?: 
 export function HealthSection({ pollMs }: { pollMs?: number } = {}): ReactNode {
 	const q = useHealth();
 	useHealthRefresh(q, pollMs);
+	const records = useKillRecords();
+	const [dismissed, setDismissed] = useState(() => readDismissed(typeof window === "undefined" ? null : window.localStorage));
+	const warnings = killWarnings(records, Date.now(), dismissed);
+	const dismiss = (id: string) => {
+		const next = new Set(dismissed).add(id);
+		setDismissed(next);
+		try { window.localStorage.setItem(KILL_DISMISS_KEY, JSON.stringify([...next])); } catch { /* private mode: dismissed until reload */ }
+	};
 	return (
 		<QueryView load={loadOf(q)} loadingText="Loading health…" onRetry={q.refresh}>
 			{(health) => (
 				<List label="Health">
-					<Row title="Pack" status={<Chip tone={healthTone(health.status)}>{health.status}</Chip>} />
+					{warnings.map((w) => (
+						<Row key={w.id} title={w.threadId ? <a href={hashRoute("/threads", { id: w.threadId })} className="underline">{killText(w)}</a> : killText(w)} status={<Chip tone="warn">watchdog</Chip>}>
+							<Button onClick={() => dismiss(w.id)}>Dismiss</Button>
+						</Row>
+					))}
+					<Row title="Pack" status={<Chip tone={healthTone(health.status, warnings.length)}>{health.status}</Chip>} />
 					<Row title="Hub" detail={health.hub.version ? `v${health.hub.version}` : undefined} status={<Chip tone={healthTone(health.hub.status)}>{health.hub.status}</Chip>} />
 					{health.machines.map((m) => (
 						<Row key={`m-${m.id}`} title={m.id} detail={m.reason ? `machine · ${m.reason}` : "machine"} status={<Chip tone={healthTone(m.status)}>{m.status}</Chip>} />

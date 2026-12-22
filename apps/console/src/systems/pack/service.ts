@@ -4,6 +4,7 @@
 // service only sends what the view hands over.
 import { demoSubscription, saveDemoSubscription, subscriptionDemoOn } from "../../shared/app/subscription-demo";
 import { markPendingUpdate } from "./pending-update";
+import type { ActivityHistoryQuery, ActivityHistoryRowWire } from "@wolfpack/protocol";
 import type { QueryKey } from "@tanstack/react-query";
 import type { ServiceEvents } from "../../shared/query/event-bridge";
 import type { MutationDef, QueryDef } from "../../shared/query/hooks";
@@ -21,6 +22,7 @@ export const keys = {
 	machines: (): QueryKey => ["pack", "machines"],
 	wolves: (): QueryKey => ["pack", "wolves"],
 	health: (): QueryKey => ["pack", "health"],
+	kills: (): QueryKey => ["pack", "kills"],
 	devices: (): QueryKey => ["pack", "devices"],
 	workspaces: (): QueryKey => ["pack", "workspaces"],
 	updates: (): QueryKey => ["pack", "updates"],
@@ -77,6 +79,8 @@ export const queries = {
 		},
 		meta: { persist: true },
 	}),
+	/** The watchdog's recent kill records (the activity history, verb runaway-killed, last 24 h). */
+	kills: (api: Api): QueryDef<ActivityHistoryRowWire[]> => ({ queryKey: keys.kills(), queryFn: async ({ signal }) => ((await api.activity.history({ query: { verb: "runaway-killed", since: String(Date.now() - 24 * 3600_000), limit: "20" } as unknown as ActivityHistoryQuery }, { signal })) as unknown as { items: ActivityHistoryRowWire[] }).items }),
 	health: (api: Api): QueryDef<HealthView> => ({ queryKey: keys.health(), queryFn: ({ signal }) => api.pack.health(undefined, { signal }), meta: { persist: true } }),
 	/** Paired devices (the hub decides what a caller sees). Never kept on the device. */
 	devices: (api: Api): QueryDef<DeviceRow[]> => ({

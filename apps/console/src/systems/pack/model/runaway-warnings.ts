@@ -5,7 +5,7 @@ export const KILL_WINDOW_MS = 24 * 3600_000;
 export const KILL_WARNING_MAX = 5;
 export const KILL_DISMISS_KEY = "wolfpack.pack.dismissedKills";
 
-export interface KillWarning { id: string; wolf: string; thread: string; threadId: string | null; command: string; ranMin: number; reason: string; count: number }
+export interface KillWarning { id: string; wolf: string; thread: string; threadId: string | null; ts: number; command: string; ranMin: number; reason: string; count: number }
 
 /** The warnings: runaway-killed records of the last 24 h, minus dismissed ones, newest first, at most 5. */
 export function killWarnings(records: readonly ActivityHistoryRowWire[], now: number, dismissed: ReadonlySet<string>): KillWarning[] {
@@ -18,6 +18,7 @@ export function killWarnings(records: readonly ActivityHistoryRowWire[], now: nu
 			wolf: r.actor?.wolf ?? "wolf",
 			thread: r.actor?.title ?? r.actor?.threadId ?? "unknown thread",
 			threadId: r.actor?.threadId ?? null,
+			ts: r.ts,
 			command: r.data?.command ?? "unknown command",
 			ranMin: Math.max(1, Math.round((r.data?.runtimeS ?? 0) / 60)),
 			reason: r.data?.killReason ?? "orphan",
@@ -25,9 +26,21 @@ export function killWarnings(records: readonly ActivityHistoryRowWire[], now: nu
 		}));
 }
 
-/** The banner line: "howler · Fix build · `sleep 900` · ran 15 min · killed (orphan)", plus " · 3 processes" when a batch had several. */
-export function killText(w: KillWarning): string {
-	return `${w.wolf} · ${w.thread} · \`${w.command}\` · ran ${w.ranMin} min · killed (${w.reason})${w.count > 1 ? ` · ${w.count} processes` : ""}`;
+const REASONS: Record<string, string> = { orphan: "owner gone", cpu: "CPU runaway", "turn-end": "turn end" };
+/** The reason in words for the owner. */
+export function killReasonText(reason: string): string {
+	return REASONS[reason] ?? reason;
+}
+
+/** Line 1 of a banner: "Watchdog killed 30 processes" or "1 process". */
+export function killTitle(w: KillWarning): string {
+	return `Watchdog killed ${w.count} ${w.count === 1 ? "process" : "processes"}`;
+}
+
+/** "just now", "4 min ago", "3 h ago". */
+export function killAgo(now: number, ts: number): string {
+	const m = Math.floor(Math.max(0, now - ts) / 60_000);
+	return m < 1 ? "just now" : m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ago`;
 }
 
 export function readDismissed(store: Pick<Storage, "getItem"> | null): Set<string> {

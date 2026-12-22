@@ -12,7 +12,7 @@ import { Button, Chip, ConfirmButton, List, Row } from "../../../shared/ui/page"
 import { useHealth, useRestartMachine, useRestartWolf } from "../hooks";
 import { UPDATE_POLL_MS, UPDATE_POLL_RUNNING_MS, useHealthRefresh, useRetryUpdate, useUpdatesView } from "../hooks";
 import { hashRoute } from "../../../shared/manifest";
-import { KILL_DISMISS_KEY, killText, killWarnings, readDismissed } from "../model/runaway-warnings";
+import { KILL_DISMISS_KEY, killAgo, killReasonText, killTitle, killWarnings, readDismissed } from "../model/runaway-warnings";
 import { useKillRecords } from "../hooks";
 import { healthTone, linkTone, type HealthView, type MachineRow, type WolfRowView } from "../model";
 import { AppUpdateBlock } from "./machine-app";
@@ -20,7 +20,7 @@ import { Notice } from "./notice";
 import { SubscriptionControl } from "./machine-subscription";
 import { RUN_LABEL, useSentState } from "./update-all";
 import { runState } from "../model/update-all";
-import { ChevronRight, Loader2 } from "lucide-react";
+import { ChevronRight, Loader2, TriangleAlert, X } from "lucide-react";
 import { useFramePresence, useFrameThreads } from "../../../shared/shell/frame-data";
 import { WolfpackMark } from "../../../shared/ui/wolfpack-mark";
 import { wolfColorOf, wolfColorStyle } from "../../../shared/wolf-color";
@@ -47,9 +47,16 @@ export function HealthSection({ pollMs }: { pollMs?: number } = {}): ReactNode {
 			{(health) => (
 				<List label="Health">
 					{warnings.map((w) => (
-						<Row key={w.id} title={w.threadId ? <a href={hashRoute("/threads", { id: w.threadId })} className="underline">{killText(w)}</a> : killText(w)} status={<Chip tone="warn">watchdog</Chip>}>
-							<Button onClick={() => dismiss(w.id)}>Dismiss</Button>
-						</Row>
+						<li key={w.id} className="flex items-start gap-3 border-l-2 border-amber-500 bg-amber-500/10 px-4 py-3">
+							<TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-400" />
+							<div className="min-w-0 flex-1">
+								<div className="flex flex-wrap items-baseline gap-x-2 text-sm font-medium">{killTitle(w)}<span className="text-xs font-normal text-muted-foreground">{killAgo(Date.now(), w.ts)}</span></div>
+								<div className="break-words text-xs text-muted-foreground">
+									{w.wolf} · {w.threadId ? <a href={hashRoute("/threads", { id: w.threadId })} className="text-foreground underline">{w.thread}</a> : w.thread} · <span className="font-mono">{w.command}</span> · ran {w.ranMin} min · {killReasonText(w.reason)}
+								</div>
+							</div>
+							<button type="button" aria-label="Dismiss" title="Dismiss" onClick={() => dismiss(w.id)} className="-my-2 -mr-3 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"><X aria-hidden="true" className="size-4" /></button>
+						</li>
 					))}
 					<Row title="Pack" status={<Chip tone={healthTone(health.status, warnings.length)}>{health.status}</Chip>} />
 					<Row title="Hub" detail={health.hub.version ? `v${health.hub.version}` : undefined} status={<Chip tone={healthTone(health.hub.status)}>{health.hub.status}</Chip>} />

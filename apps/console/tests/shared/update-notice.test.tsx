@@ -26,6 +26,21 @@ const by = (host: Element, re: RegExp) => [...host.querySelectorAll("button")].f
 const bridge = (seed: unknown, extra: object = {}) => ({ onUpdateStatus: () => () => undefined, getUpdateState: async () => seed, installUpdate: () => undefined, ...extra });
 const withBridge = (b: unknown) => <AppBridgeContext.Provider value={b as never}><UpdateNotice /></AppBridgeContext.Provider>;
 
+describe("updates demo flag", () => {
+	it("is read in dev and ignored in production builds", async () => {
+		const { updatesDemoOn } = await import("../../src/shared/app/updates-demo.ts");
+		mem.set("wolfpack.dev.updatesDemo", "1");
+		const env = process.env as Record<string, string | undefined>;
+		const prev = env.NODE_ENV;
+		try {
+			env.NODE_ENV = "development";
+			assert.equal(updatesDemoOn(), true);
+			env.NODE_ENV = "production";
+			assert.equal(updatesDemoOn(), false);
+		} finally { env.NODE_ENV = prev; }
+	});
+});
+
 describe("build id", () => {
 	it("flags a deployed build that differs from the loaded one, never on a failed fetch", async () => {
 		const { buildChanged } = await import("../../src/shared/app/updates-model.ts");

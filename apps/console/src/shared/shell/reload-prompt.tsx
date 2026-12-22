@@ -3,12 +3,14 @@
 // and every 5 minutes. Never reloads by itself; the owner taps Reload.
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
+import { updatesDemoOn } from "../app/updates-demo";
 import { buildChanged } from "../app/updates-model";
 
-const LOADED = process.env.NEXT_PUBLIC_BUILD_ID ?? null;
+const LOADED = process.env.NEXT_PUBLIC_BUILD_ID ?? "dev";
 const EVERY_MS = 5 * 60_000;
 
 async function fetchBuildId(): Promise<string | null> {
+	if (updatesDemoOn()) return "demo-new-build";
 	try {
 		const res = await fetch(`/build.json?t=${Date.now()}`, { cache: "no-store" });
 		if (!res.ok) return null;

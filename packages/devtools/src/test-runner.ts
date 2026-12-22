@@ -382,8 +382,8 @@ export async function runTests(o: RunOptions): Promise<number> {
         : [resolved.bin, ...(selected && o.args[0] === "related" ? vitestRunArgs(o.args, selected) : o.args), ...(configDefinesProjects(o.root) ? (o.args[0] === "related" || o.args.some((a) => /\.integration\.test\./.test(a)) ? ["--project", "default", "--project", "slow"] : ["--project", "default"]) : []), `--maxWorkers=${o.settings.workersPerRun}`, ...(cache ? ["--reporter=default", "--reporter=json", `--outputFile.json=${reportFile}`] : [])];
     const child =
       plan.kind === "console"
-        ? spawn(process.execPath, args, { cwd: join(o.root, CONSOLE), env: { ...env, NODE_ENV: "test", WOLFPACK_KEEP: "1" }, stdio: ["ignore", "pipe", o.stdio === "ignore" ? "ignore" : "inherit"], detached: true })
-        : spawn(process.execPath, args, { cwd: o.root, env: { ...env, WOLFPACK_TEST_QUEUED: "1", WOLFPACK_KEEP: "1" }, stdio: o.stdio ?? "inherit", detached: true });
+        ? spawn(process.execPath, args, { cwd: join(o.root, CONSOLE), env: { ...env, NODE_ENV: "test", WOLFPACK_KEEP: "self" }, stdio: ["ignore", "pipe", o.stdio === "ignore" ? "ignore" : "inherit"], detached: true })
+        : spawn(process.execPath, args, { cwd: o.root, env: { ...env, WOLFPACK_TEST_QUEUED: "1", WOLFPACK_KEEP: "self" }, stdio: o.stdio ?? "inherit", detached: true });
     if (ticket && child.pid) await queue?.setChild(ticket, { pgid: child.pid });
     const killGroup = (sig: NodeJS.Signals) => {
       try {

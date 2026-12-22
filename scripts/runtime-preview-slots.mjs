@@ -398,7 +398,7 @@ export function createSlots({
 						...access,
 						...(tok.token ? { WOLFPACK_HUB_TOKEN: tok.token } : {}),
 						...(env.PREVIEW_SLOT_TICK_MS ? { PREVIEW_SLOT_TICK_MS: env.PREVIEW_SLOT_TICK_MS } : {}),
-						WOLFPACK_KEEP: "1", // a server an agent started on purpose: the bash reaper leaves it
+						WOLFPACK_KEEP_TREE: "self", // a server an agent started on purpose: the bash reaper leaves it and its workers
 						PREVIEW_SLOT_STATIC: "1", // the UI is always the static shell (no Next server console any more)
 						PORT: String(port),
 						HOSTNAME: "127.0.0.1",

@@ -3,15 +3,34 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 
+/**
+ * Process tags for the runaway watchdog. Every agent bash command gets WOLFPACK_OWNER (`<thread>/<agent>`) and a fresh
+ * WOLFPACK_CMD in its env; when the command ends, whatever still carries that id is SIGTERMed (SIGKILL after a grace, in the background).
+ *
+ * Exemptions (long-lived servers on purpose). The marker is never inherited blindly:
+ *  - WOLFPACK_KEEP=self: only the root of the marked chain is kept (a process whose parent does NOT carry KEEP=self). The test runner
+ *    sets it on the vitest root, so workers and anything a test leaks stay reapable. WOLFPACK_KEEP=<pid>: only that pid is kept.
+ *  - WOLFPACK_KEEP_TREE=self: the root and every descendant is kept (preview slot servers: next/vite workers survive).
+ *    WOLFPACK_KEEP_TREE=<pid>: that pid and its descendants (ppid chain) are kept.
+ * `wolfpack run test &` is NOT exempt: it is reaped when the command ends. An agent that needs a long-lived server starts it as
+ *   sh -c 'WOLFPACK_KEEP_TREE=$$ exec my-server' &
+ * ($$ is the sh pid, which exec keeps as the server's pid; never use the bash tool's own $$, that would keep everything under it).
+ * `keep` does not exempt from the CPU-runaway rule; it is only exposed on TaggedProc.
+ */
+
 /** A process that carries WOLFPACK_* tags in its environment (set on every agent bash command). */
 export interface TaggedProc {
   pid: number;
+  ppid: number;
   pgid: number;
   /** `<thread>/<agent>` */
   owner: string;
   cmdId: string;
-  /** WOLFPACK_KEEP=1: a long-lived server an agent started on purpose */
+  /** exempt from command-end reaping by WOLFPACK_KEEP / WOLFPACK_KEEP_TREE (see the header) */
   keep: boolean;
+  /** raw WOLFPACK_KEEP / WOLFPACK_KEEP_TREE values ("" when unset) */
+  keepMark: string;
+  treeMark: string;
   /** average CPU percent over the process lifetime */
   cpu: number;
   elapsedS: number;
@@ -20,7 +39,8 @@ export interface TaggedProc {
 
 export const TAG_OWNER = "WOLFPACK_OWNER";
 export const TAG_CMD = "WOLFPACK_CMD";
-export const TAG_KEEP = "WOLFPACK_KEEP";
+const TAG_KEEP = "WOLFPACK_KEEP";
+const TAG_TREE = "WOLFPACK_KEEP_TREE";
 
 const cmdScope = new AsyncLocalStorage<string[]>();
 
@@ -33,23 +53,50 @@ export function tagEnv(env: Record<string, string | undefined>, thread: string |
   return id;
 }
 
-/** Parses the output of `ps -axww -E -o pid=,pgid=,etime=,pcpu=,command=` (environment appended after the command). */
-export function parsePs(out: string): TaggedProc[] {
-  const procs: TaggedProc[] = [];
-  for (const line of out.split("\n")) {
-    const m = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+([\d.]+)\s+(.*)$/.exec(line);
-    if (!m) continue;
-    const rest = m[5]!;
-    const tags: Record<string, string> = {};
-    let first = -1;
-    for (const t of rest.matchAll(/(?:^|\s)(WOLFPACK_(?:OWNER|CMD|KEEP))=(\S*)/g)) {
-      tags[t[1]!] = t[2]!; // the environment comes last, so the last occurrence wins
-      if (first < 0) first = t.index!;
-    }
-    if (!tags[TAG_CMD]) continue;
-    procs.push({ pid: +m[1]!, pgid: +m[2]!, owner: tags[TAG_OWNER] ?? "", cmdId: tags[TAG_CMD], keep: tags[TAG_KEEP] === "1", cpu: +m[4]!, elapsedS: parseEtime(m[3]!), command: (first > 0 ? rest.slice(0, first) : rest).trim().slice(0, 300) });
+/** Resolves `keep` from the marks: needs the whole tagged list for the parent and ancestor lookups. */
+function withKeep(procs: TaggedProc[]): TaggedProc[] {
+  const byPid = new Map(procs.map((p) => [p.pid, p]));
+  /** p or an ancestor is the root named by a numeric mark (its own, or the one the ancestor carries: env may be scrubbed on the way down) */
+  const underTree = (p: TaggedProc): boolean => {
+    const own = /^\d+$/.test(p.treeMark) ? +p.treeMark : -1;
+    for (let q: TaggedProc | undefined = p, n = 0; q && n < 64; q = byPid.get(q.ppid), n++) if (q.pid === own || (q.treeMark !== "" && q.treeMark === String(q.pid))) return true;
+    return false;
+  };
+  for (const p of procs) {
+    const parent = byPid.get(p.ppid);
+    const keepSelf = p.keepMark === "self" ? parent?.keepMark !== "self" : p.keepMark !== "" && +p.keepMark === p.pid;
+    const tree = p.treeMark === "self" ? true : underTree(p);
+    p.keep = keepSelf || tree;
   }
   return procs;
+}
+
+const LINE = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+([\d.]+)\s+(.*)$/;
+
+/**
+ * Parses `ps -axww -o pid=,ppid=,pgid=,etime=,pcpu=,command=` (plain) and the same with `-E` (env appended to the command).
+ * Tags are read only from the env suffix (the E line minus the plain command), so an argv that merely contains WOLFPACK_CMD=... is not tagged.
+ */
+export function parsePs(plain: string, withEnv: string): TaggedProc[] {
+  const cmds = new Map<number, { m: RegExpExecArray; command: string }>();
+  for (const line of plain.split("\n")) {
+    const m = LINE.exec(line);
+    if (m) cmds.set(+m[1]!, { m, command: m[6]!.trimEnd() });
+  }
+  const procs: TaggedProc[] = [];
+  for (const line of withEnv.split("\n")) {
+    const e = LINE.exec(line);
+    const base = e && cmds.get(+e[1]!);
+    if (!e || !base) continue;
+    const rest = e[6]!;
+    if (!rest.startsWith(base.command) || (rest.length > base.command.length && !/\s/.test(rest[base.command.length]!))) continue;
+    const tags: Record<string, string> = {};
+    for (const t of rest.slice(base.command.length).matchAll(/(?:^|\s)(WOLFPACK_(?:OWNER|CMD|KEEP_TREE|KEEP))=(\S*)/g)) tags[t[1]!] = t[2]!;
+    if (!tags[TAG_CMD]) continue;
+    const m = base.m;
+    procs.push({ pid: +m[1]!, ppid: +m[2]!, pgid: +m[3]!, owner: tags[TAG_OWNER] ?? "", cmdId: tags[TAG_CMD], keep: false, keepMark: tags[TAG_KEEP] ?? "", treeMark: tags[TAG_TREE] ?? "", cpu: +m[5]!, elapsedS: parseEtime(m[4]!), command: base.command.slice(0, 300) });
+  }
+  return withKeep(procs);
 }
 
 function parseEtime(s: string): number {
@@ -68,14 +115,18 @@ export function parseProc(pid: number, environ: string, stat: string, cmdline: s
   }
   if (!tags[TAG_CMD]) return undefined;
   const f = stat.slice(stat.lastIndexOf(")") + 2).split(" "); // fields from 3 (state) on
+  const ppid = +f[1]!; // field 4
   const pgid = +f[2]!; // field 5
   const cpuTicks = +f[11]! + +f[12]!; // utime + stime: fields 14, 15
   const elapsedS = Math.max(0, uptimeS - +f[19]! / ticks); // starttime: field 22
-  return { pid, pgid, owner: tags[TAG_OWNER] ?? "", cmdId: tags[TAG_CMD], keep: tags[TAG_KEEP] === "1", cpu: elapsedS > 0 ? (cpuTicks / ticks / elapsedS) * 100 : 0, elapsedS: Math.round(elapsedS), command: cmdline.split("\0").join(" ").trim().slice(0, 300) };
+  return { pid, ppid, pgid, owner: tags[TAG_OWNER] ?? "", cmdId: tags[TAG_CMD], keep: false, keepMark: tags[TAG_KEEP] ?? "", treeMark: tags[TAG_TREE] ?? "", cpu: elapsedS > 0 ? (cpuTicks / ticks / elapsedS) * 100 : 0, elapsedS: Math.round(elapsedS), command: cmdline.split("\0").join(" ").trim().slice(0, 300) };
 }
 
-/** Every tagged process this user can read. */
-export function listTagged(): TaggedProc[] {
+const PS_COLS = "pid=,ppid=,pgid=,etime=,pcpu=,command=";
+const psOut = (args: string[]) => execFileSync("ps", args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+
+/** Every tagged process this user can read. `hintIds`: on the Mac, skip the second `ps` when none of these command ids appears anywhere in the env listing. */
+export function listTagged(hintIds?: readonly string[]): TaggedProc[] {
   if (process.platform === "linux") {
     const up = +readFileSync("/proc/uptime", "utf8").split(" ")[0]!;
     const out: TaggedProc[] = [];
@@ -86,14 +137,18 @@ export function listTagged(): TaggedProc[] {
         if (p) out.push(p);
       } catch { /* gone, or not ours */ }
     }
-    return out;
+    return withKeep(out);
   }
-  return parsePs(execFileSync("ps", ["-axww", "-E", "-o", "pid=,pgid=,etime=,pcpu=,command="], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 }));
+  const env = psOut(["-axww", "-E", "-o", PS_COLS]);
+  if (hintIds && !hintIds.some((id) => env.includes(`${TAG_CMD}=${id}`))) return [];
+  return parsePs(psOut(["-axww", "-o", PS_COLS]), env);
 }
 
+let pgidCache: number | undefined;
 function ownPgid(): number {
+  if (pgidCache !== undefined) return pgidCache;
   try {
-    return +execFileSync("ps", ["-o", "pgid=", "-p", String(process.pid)], { encoding: "utf8" }).trim();
+    return (pgidCache = +execFileSync("ps", ["-o", "pgid=", "-p", String(process.pid)], { encoding: "utf8" }).trim());
   } catch {
     return -1;
   }
@@ -101,9 +156,10 @@ function ownPgid(): number {
 
 /** The system boundary of the killer: swap in fakes in tests or for the watchdog. */
 export interface KillDeps {
-  list: () => TaggedProc[];
+  list: (hintIds?: readonly string[]) => TaggedProc[];
   signal: (pid: number, sig: "SIGTERM" | "SIGKILL") => void;
-  sleep: (ms: number) => Promise<void>;
+  /** runs `fn` after `ms` without keeping the process alive */
+  later: (ms: number, fn: () => void) => void;
   /** pids never killed */
   protectedPids: () => number[];
   ownPgid: () => number;
@@ -113,35 +169,36 @@ export interface KillDeps {
 const defaultDeps: KillDeps = {
   list: listTagged,
   signal: (pid, sig) => { try { process.kill(pid, sig); } catch { /* gone */ } },
-  sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+  later: (ms, fn) => { setTimeout(fn, ms).unref(); },
   protectedPids: () => [process.pid, process.ppid],
   ownPgid,
   graceMs: 2000,
 };
 
-/** SIGTERM the tagged processes the filter selects, SIGKILL those still there (same pid, same tag) after the grace. → the pids signalled. */
-export async function killTagged(filter: (p: TaggedProc) => boolean, deps: Partial<KillDeps> = {}): Promise<number[]> {
+/** SIGTERM the tagged processes the filter selects now; SIGKILL those still there (same pid, same tag) after the grace, in the background. → the pids signalled. */
+export function killTagged(filter: (p: TaggedProc) => boolean, deps: Partial<KillDeps> = {}, hintIds?: readonly string[]): number[] {
   const d = { ...defaultDeps, ...deps };
   const safe = new Set(d.protectedPids());
   const pg = d.ownPgid();
-  const pick = (): TaggedProc[] => d.list().filter((p) => !safe.has(p.pid) && p.pgid !== pg && filter(p));
+  const pick = (): TaggedProc[] => d.list(hintIds).filter((p) => !safe.has(p.pid) && p.pgid !== pg && filter(p));
   const first = pick();
-  for (const p of first) d.signal(p.pid, "SIGTERM");
   if (!first.length) return [];
-  await d.sleep(d.graceMs);
+  for (const p of first) d.signal(p.pid, "SIGTERM");
   const still = new Set(first.map((p) => `${p.pid}:${p.cmdId}`));
-  for (const p of pick()) if (still.has(`${p.pid}:${p.cmdId}`)) d.signal(p.pid, "SIGKILL"); // re-listed: a reused pid has another tag
+  d.later(d.graceMs, () => {
+    try { for (const p of pick()) if (still.has(`${p.pid}:${p.cmdId}`)) d.signal(p.pid, "SIGKILL"); } catch { /* the sweep retries */ } // re-listed: a reused pid has another tag
+  });
   return first.map((p) => p.pid);
 }
 
-/** Kills what a finished command left behind, except WOLFPACK_KEEP=1 processes. */
-export function reapCommands(cmdIds: readonly string[], deps?: Partial<KillDeps>): Promise<number[]> {
+/** Kills what a finished command left behind, except keep-marked processes. */
+export function reapCommands(cmdIds: readonly string[], deps?: Partial<KillDeps>): number[] {
   const ids = new Set(cmdIds);
-  return killTagged((p) => ids.has(p.cmdId) && !p.keep, deps);
+  return killTagged((p) => ids.has(p.cmdId) && !p.keep, deps, cmdIds);
 }
 
-/** Kills what an owner (`<thread>/<agent>`) still has running, except WOLFPACK_KEEP=1 processes. */
-export function reapOwner(owner: string, deps?: Partial<KillDeps>): Promise<number[]> {
+/** Kills what an owner (`<thread>/<agent>`) still has running, except keep-marked processes. */
+export function reapOwner(owner: string, deps?: Partial<KillDeps>): number[] {
   return killTagged((p) => p.owner === owner && !p.keep, deps);
 }
 
@@ -153,7 +210,7 @@ export function reapAfterBash<T extends { execute: (...a: any[]) => any }>(tool:
     execute: async (...a: unknown[]) => {
       const ids: string[] = [];
       try { return await cmdScope.run(ids, () => inner(...a)); }
-      finally { if (ids.length) await reapCommands(ids, deps).catch(() => []); }
+      finally { if (ids.length) try { reapCommands(ids, deps); } catch { /* the sweep retries */ } }
     },
   } as T;
 }

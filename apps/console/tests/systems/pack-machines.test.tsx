@@ -30,7 +30,7 @@ function fakeApi(opts: { busy?: boolean; commands?: string[]; state?: string | n
 		},
 		presence: { get: async () => ({ machines: [{ id: "acme", machine: "acme", link: "online", at: 1, ageS: 4, versions: { workerd: "0.1.5" }, entries: [] }], wolves: [], consoles: [], hub: {} }) },
 		pack: { health: async () => { calls.healthGet++; return { status: "down", at: 1, hub: { status: "ok" }, machines: [{ id: "acme", machine: "acme", status: "ok", ageS: 1 }], wolves: [{ name: "alpha", machine: "acme", status: "down", reason: "offline" }] }; } },
-		updates: { get: async () => { calls.updatesGet++; return ({ channel: "stable", checkedAt: null, outdated: false, components: [{ name: "workerd", machine: "acme", channel: "stable", current: opts.current ?? "0.1.5", available: opts.available ?? null, notesUrl: null, state: opts.state ?? null, online: true, commands: opts.commands ?? ["wolves.restart", "update.run"] }] }); } },
+		updates: { get: async () => { calls.updatesGet++; return ({ channel: "stable", checkedAt: null, outdated: false, components: [{ name: "workerd", machine: "acme", channel: "stable", current: opts.current ?? "0.1.5", available: opts.available ?? null, notesUrl: null, state: opts.state ?? null, online: true, commands: opts.commands ?? ["wolves.restart", "update.run"] }, { name: "wolfd", machine: "acme", channel: "stable", current: "0.1.5", available: null, notesUrl: null, state: null, online: true, commands: opts.commands ?? ["wolves.restart", "update.run"] }] }); } },
 	};
 	return { api, calls };
 }
@@ -78,6 +78,25 @@ describe("Pack machine cards", () => {
 		]);
 		assert.deepEqual(f.calls.machineUpdate, []);
 		assert.match(text(m.host), /Saved: main, update automatically/);
+	});
+
+	it("sets a component's update mode with Off / Ask / Auto, Set all skips wolfd's Auto, and arrow keys move within a group (work-wolfpack-hJbIHlX)", async () => {
+		const f = fakeApi({ commands: ["update.run", "subscription.get", "subscription.set"] });
+		const m = await mountView(<PackPage />, { hash: "#/pack", api: f.api });
+		await openAcme(m.host);
+		await act(async () => { await tick(); });
+		const radio = (group: string, mode: string) => m.host.querySelector<HTMLElement>(`[role=radiogroup][aria-label='Update mode for ${group}'] [data-mode=${mode}]`);
+		assert.equal(radio("wolfd", "auto"), null); // wolfd is never auto
+		assert.match(text(m.host), /Never auto-updated: restarts running wolves/);
+		await act(async () => { radio("workerd", "auto")!.click(); await tick(); });
+		await act(async () => { radio("Set all", "auto")!.click(); await tick(); });
+		await act(async () => { const ev = new window.Event("keydown", { bubbles: true, cancelable: true }); Object.defineProperty(ev, "key", { value: "ArrowLeft" }); radio("workerd", "auto")!.dispatchEvent(ev); await tick(); });
+		const args = f.calls.commands.filter((c) => (c as { body: { kind: string } }).body.kind === "subscription.set").map((c) => (c as { body: { args: unknown } }).body.args);
+		assert.deepEqual(args, [
+			{ channel: "stable", mode: "button", components: { workerd: "auto" } },
+			{ channel: "stable", mode: "button", components: { workerd: "auto", wolfd: "button" } },
+			{ channel: "stable", mode: "button", components: { workerd: "button", wolfd: "button" } },
+		]);
 	});
 
 	it("says updates are not managed, with no channel control, on a machine without an updater", async () => {

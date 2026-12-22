@@ -436,6 +436,19 @@ describe("subscription.get / subscription.set (work-wolfpack-j5cXJoQ)", () => {
     expect(await r.handle(get)).toMatchObject({ ok: true, data: { exists: true, channel: "main", mode: "auto" } });
   });
 
+  it("saves per-component modes next to the machine mode, reads them back, and rejects an unknown component", async () => {
+    const d = tmp();
+    const file = join(d, "subscription.json");
+    const r = createCommandRunner({ subscription: { file } });
+    const components = { console: "auto", hubd: "off" };
+    expect(await r.handle(set({ channel: "stable", mode: "button", components }))).toMatchObject({ ok: true, data: { channel: "stable", mode: "button", components } });
+    expect(readFileSync(file, "utf8")).toBe('{"schema":1,"channel":"stable","mode":"button","components":{"console":"auto","hubd":"off"}}\n');
+    expect(await r.handle(get)).toMatchObject({ ok: true, data: { components } });
+    expect(await r.handle(set({ channel: "stable", mode: "button", components: { nginx: "auto" } }))).toMatchObject({ ok: false, code: "invalid_args" });
+    expect(await r.handle(set({ channel: "stable", mode: "button" }))).toMatchObject({ ok: true });
+    expect(readFileSync(file, "utf8")).toBe('{"schema":1,"channel":"stable","mode":"button"}\n');
+  });
+
   it("rejects a bad channel or mode without touching the file", async () => {
     const d = tmp();
     const file = join(d, "subscription.json");

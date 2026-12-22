@@ -150,7 +150,7 @@ export function MachineCard({ thisMachine = null, machine, health, wolves, updat
 			<Notice inset notice={restartMachine.notice ?? restartWolf.notice} />
 			{online ? (
 				<div className="flex min-h-[42px] flex-wrap items-center gap-2 border-t border-border px-3.5 py-2 text-sm">
-					<SubscriptionControl machine={machine.id} canAsk={commands.has("subscription.get") && commands.has("subscription.set")} writes={writes} reported={machine.channel} />
+					<SubscriptionControl machine={machine.id} canAsk={commands.has("subscription.get") && commands.has("subscription.set")} writes={writes} reported={machine.channel} components={updates.map((u) => u.name)} />
 					<Button disabled={check === "checking"} onClick={() => void checkNow()}>Check now</Button>
 					{checked ? <span role="status" className="text-xs text-muted-foreground">{checked}</span> : null}
 				</div>

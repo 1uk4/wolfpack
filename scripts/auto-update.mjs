@@ -108,11 +108,19 @@ export function readSubscription(file, log = console.error) {
 	}
 	try {
 		const s = JSON.parse(text);
-		return { channel: CHANNELS.includes(s?.channel) ? s.channel : "stable", mode: MODES.includes(s?.mode) ? s.mode : "button" };
+		const components = {};
+		if (s?.components && typeof s.components === "object") for (const [k, v] of Object.entries(s.components)) if (MODES.includes(v)) components[k] = v;
+		return { channel: CHANNELS.includes(s?.channel) ? s.channel : "stable", mode: MODES.includes(s?.mode) ? s.mode : "button", ...(Object.keys(components).length ? { components } : {}) };
 	} catch {
 		log(`auto-update: ${file} is not valid JSON; ignoring it (stable, WOLFPACK_AUTO_UPDATE decides)`);
 		return null;
 	}
+}
+/** The mode one component updates by: its override, else the machine mode, else button. wolfd is never auto. */
+export function effectiveMode(sub, component) {
+	const own = Object.hasOwn(sub?.components ?? {}, component) ? sub.components[component] : undefined;
+	const m = MODES.includes(own) ? own : MODES.includes(sub?.mode) ? sub.mode : "button";
+	return component === "wolfd" && m === "auto" ? "button" : m;
 }
 const isDev = (v) => /-dev(?:[.+]|$)/.test(v);
 
@@ -223,6 +231,8 @@ export function acquireLock(file, hooks = {}, log = console.error) {
  *   mode         off | button | auto (the subscription file): off stops every run, button installs only on a manual run, auto also on
  *                the timer. Without it `enabled` (WOLFPACK_AUTO_UPDATE=1) decides, as before.
  *   channel      stable (default) | main: main also takes X.Y.Z-main.N targets
+ *   components   {component: off|button|auto} per-component overrides of `mode`. A timer run updates only the components that are auto; a
+ *                button component waits for a manual run; an off component is skipped even by a manual run unless `only` names it.
  *   only         [component] limit the run to these components
  *   enabled      the host opted in (timer runs); manual  a `--now` run; clearFailed  forget recorded failures first
  *   wolfd is never updated by a timer run (button only): an unattended run skips it, a manual run does not.
@@ -247,7 +257,7 @@ export async function runAutoUpdate(o) {
 	const base = (extra) => ({
 		schema: 1,
 		host: o.host,
-		enabled: o.mode ? o.mode === "auto" : !!o.enabled,
+		enabled: o.mode ? (o.units ?? []).some((u) => effectiveMode({ mode: o.mode, components: o.components }, u.component) === "auto") : !!o.enabled,
 		lastCheck: now(),
 		// The real timer state beats the configured mode, so a manual run never claims regular checks that will not happen.
 		...(timerOff ? { enabled: false, disabledReason: "timer off" } : {}),
@@ -308,10 +318,13 @@ async function locked(o, now, log, base) {
 		return s;
 	};
 	const channel = o.channel ?? "stable";
-	const enabled = o.mode ? o.mode === "auto" : !!o.enabled;
+	const sub = o.mode ? { mode: o.mode, components: o.components } : null;
+	const modes = sub ? o.units.map((u) => effectiveMode(sub, u.component)) : [];
+	const enabled = sub ? modes.includes("auto") : !!o.enabled;
+	const allOff = !!sub && modes.length > 0 && modes.every((m) => m === "off");
 	const disabledReason = fs.existsSync(o.disabledFile)
 		? `kill switch: ${o.disabledFile} exists`
-		: o.mode === "off"
+		: allOff
 			? "mode is off"
 			: !enabled && !o.manual
 				? o.mode
@@ -384,6 +397,9 @@ async function locked(o, now, log, base) {
 			for (const k of ["code", "message"]) delete s[k];
 			s.state = s.failedTarget ? "failed" : "idle";
 			if (!o.manual && u.component === "wolfd") continue; // wolfd updates by button only: every timer run skips it
+			const um = sub ? effectiveMode(sub, u.component) : null;
+			if (um === "off" && !o.only?.includes(u.component)) continue; // off: skipped, even by a manual run, unless named
+			if (um && um !== "auto" && !o.manual) continue; // button: waits for "Update now"
 			const cur = runningCore(s.current);
 			const tgt = releaseCore(s.target, channel);
 			if (!entry || !tgt) s.message = "no stable release";
@@ -664,6 +680,7 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import
 				return systemdTimerEnabled(spawnSync("systemctl", ["is-enabled", "wolfpack-auto-update.timer"], { encoding: "utf8" }));
 			},
 			mode: sub.mode,
+			components: sub.components,
 			channel: sub.channel,
 			only: oi >= 0 && flags[oi + 1] ? [flags[oi + 1]] : undefined,
 			manual: flags.includes("--now"),

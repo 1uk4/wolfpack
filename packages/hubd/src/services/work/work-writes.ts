@@ -742,7 +742,7 @@ export function readLedgerSince(roots: KbRoots, offset: number): { events: Ledge
     if (!line.trim()) continue;
     try {
       const o = JSON.parse(line);
-      if (o && typeof o === "object") events.push(o as LedgerEvent);
+      if (o && typeof o === "object" && !Array.isArray(o)) events.push(o as LedgerEvent);
     } catch {
       /* ignore */
     }

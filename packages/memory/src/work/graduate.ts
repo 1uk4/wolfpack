@@ -77,7 +77,8 @@ export function readinessOf(item: WorkItem | undefined, all: WorkItem[]): { read
 }
 
 function whyNot(item: WorkItem, all: WorkItem[]): { ready: false; reason: string } {
-  if (item.graduated || item.archived) return { ready: false, reason: "already graduated" };
+  if (item.graduated) return { ready: false, reason: "already graduated" };
+  if (item.archived) return { ready: false, reason: "archived" };
   const kids = all.filter((i) => i.partOf === item.id);
   const role = roleOfWorkKind(item.kind);
   if (role === "deliverable") {

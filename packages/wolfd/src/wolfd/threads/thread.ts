@@ -794,7 +794,7 @@ export class ThreadRuntime {
     const messages = this.messages.slice(page.start, page.end).map((m) => ({
       ...m,
       // The `{...c}` copy drops messages.ts's per-call WeakMap entries (uncapped args); fine, the copy is output-only.
-      ...(m.tools ? { tools: m.tools.map((c) => { if (c.answer) this.cardOps.supersededProgress.delete(c.callId); const pr = c.answer ? undefined : this.cardOps.supersededProgress.get(c.callId); return { ...c, ...(pr?.pageAnswers ? { pageAnswers: pr.pageAnswers } : {}), ...(pr ? { pagesDone: pr.pagesDone } : {}) }; }) } : {}),
+      ...(m.tools ? { tools: m.tools.map((c) => { if (c.answer && this.cardOps.superseded().delete(c.callId)) this.cardOps.persistSuperseded(); const pr = c.answer ? undefined : this.cardOps.superseded().get(c.callId); return { ...c, ...(pr?.pageAnswers ? { pageAnswers: pr.pageAnswers } : {}), ...(pr ? { pagesDone: pr.pagesDone } : {}) }; }) } : {}),
       ...(m.objects ? { objects: m.objects.map((o) => ({ ...o })) } : {}),
       ...attachmentsOf(m),
     }));

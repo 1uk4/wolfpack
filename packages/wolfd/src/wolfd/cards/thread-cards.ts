@@ -23,6 +23,7 @@ import { EngineBusyError, type EngineConversation, type SubmitOptions, type Thre
 import { attachmentExists, imageParts } from "../threads/attachments.js";
 import { isImageOnly } from "./kinds/types.js";
 import { answerText, attachmentIds, dropHiddenAnswers, questionNumbers, validateAnswers, type CardTracker, type ReadyAnswer } from "./cards.js";
+import { loadSuperseded, saveSuperseded } from "./superseded-store.js";
 import { HttpError } from "../http-error.js";
 import type { ThreadHost } from "../threads/thread.js";
 
@@ -330,8 +331,23 @@ export class ThreadCardOps {
     this.announceHeld(callId);
   }
 
-  /** Progress of paged cards a message superseded, kept (in memory) so a refetched transcript shows the pages already answered. */
+  /** Progress of paged cards a message superseded, kept (on disk, cached in memory) so a refetched transcript shows the pages already answered. */
   readonly supersededProgress = new Map<string, SettledProgress>();
+  private supersededLoaded = false;
+
+  /** The progress map, loaded once from `<den>/superseded` so it survives a restart. */
+  superseded(): Map<string, SettledProgress> {
+    if (!this.supersededLoaded) {
+      this.supersededLoaded = true;
+      if (this.host.den) for (const [k, v] of loadSuperseded(this.host.den, this.id)) this.supersededProgress.set(k, v);
+    }
+    return this.supersededProgress;
+  }
+
+  persistSuperseded(): void {
+    if (!this.host.den) return;
+    try { saveSuperseded(this.host.den, this.id, this.supersededProgress); } catch (e) { this.host.onError(e); }
+  }
 
   private closeSuperseded(ids: readonly string[], progress: ReadonlyMap<string, SettledProgress> = new Map()): void {
     this.syncCards(new Map(ids.map((id): [string, CardClosed] => [id, "superseded"])), progress);
@@ -362,8 +378,10 @@ export class ThreadCardOps {
       const turnId = this.port.running()?.turnId;
       this.port.emit({ type: "error", ...(turnId ? { turnId } : {}), message: `Your message replaced ${ids.length === 1 ? "the pending question" : "the pending questions"}; the saved answer${heldDiscarded.length === 1 ? "" : "s"} (call ${heldDiscarded.join(", ")}) ${heldDiscarded.length === 1 ? "was" : "were"} discarded.` });
     }
+    this.superseded();
     for (const [id, pr] of progress) this.supersededProgress.set(id, pr);
     while (this.supersededProgress.size > 50) this.supersededProgress.delete(this.supersededProgress.keys().next().value as string);
+    this.persistSuperseded();
     this.closeSuperseded(ids, progress);
   }
 

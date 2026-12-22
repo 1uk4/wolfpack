@@ -44,13 +44,13 @@ import {
 } from "@wolfpack/engine/turn";
 import { applyEntry, messagesFromEntries } from "./messages.js";
 import { AttachmentError, attachmentsInText, inlineAttachments, recordSubmission } from "./attachments.js";
-import type { PendingNotice } from "./task-notice.js";
-import { withTaskNotice } from "./task-notice.js";
+import { fetchNotice, withTaskNotice, type PendingNotice } from "./task-notice.js";
 import { ATTACHMENT_MAX_PER_SUBMIT, type LedgerEntry, type LedgerKind, type LedgerParty, type CardNoteBody, type SaveCardPageBody, type SubmitCardBody } from "@wolfpack/protocol";
 import { excludeFromFreeze, forgetContext } from "@wolfpack/engine/notices/context-notice.js";
 import { CardTracker, sourceOf, type ReadyAnswer, supersededNotes } from "../cards/cards.js";
 import { cardAnswersOf, ThreadCardOps, type AnswerState } from "../cards/thread-cards.js";
-import { loadHeld, saveHeld, type HeldMessage, type HeldOrigin } from "./held-store.js";
+import { HeldQueue } from "./held-queue.js";
+import type { HeldOrigin } from "./held-store.js";
 import { ThreadCompaction } from "./thread-compaction.js";
 import { ThreadReplay } from "./thread-replay.js";
 import { HttpError } from "../http-error.js";
@@ -59,47 +59,8 @@ import { cardQuestionText } from "../children/child-text.js";
 import type { ThreadChild } from "./thread-child.js";
 const { runInTurnContext } = memory();
 
-export type WolfEventDraft = WolfEvent extends infer E ? (E extends unknown ? Omit<E, "id" | "wolf" | "at"> : never) : never;
-
-/** What a thread needs from the wolf-wide server around it. */
-export interface ThreadHost {
-  readonly name: string;
-  readonly den: string | undefined;
-  readonly focus: FocusStore;
-  readonly settleMs: number;
-  closing(): boolean;
-  emitWolf(draft: WolfEventDraft): void;
-  /** Observer for the live pack map: a tool started in a thread. Must not throw or block. */
-  toolStarted?(threadId: string, toolName: string, args: unknown): void;
-  /** Observer for the live pack map: a top-level tool finished (args from its start, result text). Must not throw or block. */
-  toolEnded?(threadId: string, toolName: string, args: unknown, resultText: string, isError: boolean): void;
-  /** Runs before a home or feature thread starts a turn (any submit path): wolfd refreshes the workspace instructions. Must not throw. */
-  beforeTurn?(threadId: string): void | Promise<void>;
-  onError(error: unknown): void;
-  /** Switch a conversation to a model tier (engine configure). Unset: tiers are not switchable on this wolf. */
-  applyTier?(conv: EngineConversation, tier: ThreadTier): Promise<void>;
-  /** The task-update notice due for a conversation (bound item changed since the last one). Unset: no notices. */
-  taskNotice?(conversationId: string, deadlineMs?: number): Promise<PendingNotice>;
-  /** How long a submit waits for the notice before sending without it. Default 1500. */
-  taskNoticeDeadlineMs?: number;
-  /**
-   * Stall watchdog: a running turn with no engine event for this long (ms) while no tool is executing is reported
-   * (an `error` thread event) and aborted. Default 120000; 0 disables.
-   */
-  stallTimeoutMs?: number;
-  /** The threads above this one (its parent first), by `parentThreadId`. Unset: none. */
-  ancestorsOf?(id: string): ThreadRuntime[];
-  /** Every thread below this one (children, then theirs). Unset: none. */
-  descendantsOf?(id: string): ThreadRuntime[];
-  /** A subagent's view of its own stored state, summary, ledger and token use. Unset: the thread's own summary stands. */
-  child?: ThreadChild;
-  /** A subagent's owner-origin submit and abort, run by the manager (ledger, queue, resume, hold). Unset: the thread runs them itself. */
-  childOwner?: {
-    submit(id: string, text: string, whenBusy: "steer" | "followUp" | "reject", refs: readonly AttachmentRef[]): Promise<SubmitAck>;
-    abort(id: string): Promise<void>;
-  };
-}
-
+import type { ThreadHost, WolfEventDraft } from "./thread-host.js";
+export type { ThreadHost, WolfEventDraft };
 /**
  * Default silence (ms) before a running turn counts as stalled. Deliberately above the bridge's own 90 s idle timeout:
  * the bridge kills a silent round (including a long non-streamed fallback) at 90 s and pi-durable retries it, so this
@@ -193,6 +154,7 @@ export class ThreadRuntime {
     this.replay = new ThreadReplay({ threadId: summary.id, running: () => this.running, detail: () => this.detail() });
     this.compaction = new ThreadCompaction(conv, summary.id);
     this.cards = new CardTracker(summary.id, (card) => sourceOf(card, this.summary));
+    this.held = new HeldQueue({ den: host.den, threadId: summary.id, pendingCards: () => this.cards.pending().length, deliver: (h) => this.deliver(h.text, h.whenBusy, h.refs, { origin: h.origin, ...(h.internal ? { internal: true } : {}), ...(h.viaManager ? { viaManager: true } : {}) }), onError: (e) => host.onError(e) });
     this.cardOps = new ThreadCardOps({
       id: summary.id,
       host,
@@ -258,22 +220,16 @@ export class ThreadRuntime {
     this.watch = w;
     this.rebase(w.snapshot, true);
     this.attached = true;
-    if (this.host.den) {
-      this.held = loadHeld(this.host.den, this.summary.id);
-      this.heldSeq = this.held.reduce((n, h) => Math.max(n, Number(h.id.replace("held-", "")) || 0), 0);
-    }
+    this.held.load();
     this.lastStatus = this.status();
     this.hadHistory = w.snapshot.entries.length > 0;
     this.mapper = createEventMapper(w.snapshot);
     this.pump = this.runPump(w);
-    if (this.held.length > 0) this.drainHeld(); // held before a restart: delivered once no card is pending
+    if (this.held.length > 0) this.held.drain(); // held before a restart: delivered once no card is pending
   }
 
   async close(): Promise<void> {
-    // Held messages stay on disk (replayed when the thread loads again); only this instance stops delivering them.
-    this.closedHeld = true;
-    if (this.heldRetry) clearTimeout(this.heldRetry);
-    if (this.held.length > 0) this.host.onError(new Error(`thread ${this.summary.id} closed with ${this.held.length} held message(s); they are delivered when it loads again`));
+    this.held.close(); // held messages stay on disk (replayed when the thread loads again)
     this.disarmWatchdog();
     await this.watch?.stop().catch(() => {});
     await this.pump?.catch(() => {});
@@ -311,20 +267,7 @@ export class ThreadRuntime {
     return this.running !== null;
   }
 
-  /** Non-owner messages waiting behind an open card, oldest first (see drainHeld). Mirrored to disk. */
-  private held: HeldMessage[] = [];
-  private heldSeq = 0;
-  private heldChain: Promise<void> = Promise.resolve();
-  private closedHeld = false;
-
-  private heldRetry: ReturnType<typeof setTimeout> | undefined;
-
-  /** Write the queue; throws when the disk write fails (a caller must not claim a message is held-safe then). */
-  private saveHeld(): void {
-    if (!this.host.den) return;
-    saveHeld(this.host.den, this.summary.id, this.held);
-  }
-
+  private readonly held: HeldQueue; // non-owner messages waiting behind an open card
   /** Watch this thread's events (synchronously, in emit order). Returns the unsubscribe. */
   observe(fn: (ev: ThreadEvent) => void): () => void {
     this.observers.add(fn);
@@ -761,7 +704,7 @@ export class ThreadRuntime {
       this.flushPendingTier();
     }
     this.replay.broadcast(full);
-    if (draft.type === "card-settled" && this.held.length > 0) queueMicrotask(() => this.drainHeld());
+    if (draft.type === "card-settled" && this.held.length > 0) queueMicrotask(() => this.held.drain());
     for (const o of [...this.observers]) {
       try {
         o(full);
@@ -770,31 +713,6 @@ export class ThreadRuntime {
       }
     }
     this.notify();
-  }
-
-  /**
-   * Deliver the held non-owner messages, oldest first, once no card is pending. A delivery that raises a new card (or the
-   * answer's turn re-raising one) stops the drain and the rest stay held, in order; the next card-settled resumes it.
-   * Held messages are on disk: each is removed only after deliver() resolved (the engine accepted it), so a crash or a
-   * failed delivery never loses one (at-least-once). A failed delivery keeps its entry at the front and retries after 2 s.
-   * Order with the owner: an owner message that supersedes the cards goes in first (it is delivered at once), then the
-   * held ones follow when the settle drains them.
-   */
-  private drainHeld(): void {
-    this.heldChain = this.heldChain.then(async () => {
-      while (this.held.length > 0 && !this.closedHeld && this.cards.pending().length === 0) {
-        const h = this.held[0]!;
-        try {
-          await this.deliver(h.text, h.whenBusy, h.refs, { origin: h.origin, ...(h.internal ? { internal: true } : {}), ...(h.viaManager ? { viaManager: true } : {}) });
-        } catch (e) {
-          this.host.onError(e);
-          if (!this.closedHeld && !this.heldRetry) { this.heldRetry = setTimeout(() => { this.heldRetry = undefined; this.drainHeld(); }, 2000); this.heldRetry.unref?.(); }
-          return;
-        }
-        this.held.shift();
-        try { this.saveHeld(); } catch (e) { this.host.onError(e); }
-      }
-    });
   }
 
   private notify(): void {
@@ -906,15 +824,13 @@ export class ThreadRuntime {
     // A child delivery carries a unique `[delivery id]` marker: a retry of one already held or being delivered is not sent twice.
     // Other messages are never deduped by text: two identical notices are two messages.
     if (!fromOwner && !opts.resubmit && /\[delivery [^\]]+\]\s*$/.test(text)) {
-      const dup = this.held.find((h) => h.text === text);
+      const dup = this.held.findByText(text);
       if (dup) return { messageId: dup.id, disposition: "held" };
     }
     // A non-owner message never supersedes an open card: it is held (on disk too) and delivered, in order, once the cards settle.
     if (!fromOwner && !opts.resubmit && this.cards.pending().length > 0) {
       if (whenBusy === "reject") throw new HttpError("busy", `thread ${this.summary.id} has an open question`);
-      const id = `held-${++this.heldSeq}`;
-      this.held.push({ id, text, whenBusy, refs, origin: opts.origin as HeldOrigin, ...(opts.internal ? { internal: true } : {}), ...(opts.viaManager ? { viaManager: true } : {}) });
-      try { this.saveHeld(); } catch (e) { this.held.pop(); throw e; } // not held-safe: the caller sees the failure and retries
+      const id = this.held.add({ text, whenBusy, refs, origin: opts.origin as HeldOrigin, ...(opts.internal ? { internal: true } : {}), ...(opts.viaManager ? { viaManager: true } : {}) });
       return { messageId: id, disposition: "held" };
     }
     return this.deliver(text, whenBusy, refs, opts);
@@ -930,19 +846,7 @@ export class ThreadRuntime {
     // bound item. Machine submits (subagent deliveries) leave it for the next one. A slow Work API drops only the task part (the deadline is applied inside taskNotice).
     let notice: PendingNotice | undefined;
     if (!this.running && !this.isChild && !opts.internal && !opts.resubmit && this.host.taskNotice) {
-      const deadline = this.host.taskNoticeDeadlineMs ?? 1500;
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      try {
-        // taskNotice applies the deadline to the Work API part itself; this is only a backstop for a host that hangs.
-        notice = await Promise.race([
-          this.host.taskNotice(String(this.conv.id), deadline),
-          new Promise<undefined>((r) => { timer = setTimeout(() => r(undefined), deadline + 500); }),
-        ]);
-      } catch {
-        notice = undefined;
-      } finally {
-        clearTimeout(timer);
-      }
+      notice = await fetchNotice(this.host.taskNotice, String(this.conv.id), this.host.taskNoticeDeadlineMs ?? 1500);
     }
     // (Only when idle, re-checked after the await: a turn may have started. A steer/followUp during a run finds nothing
     // pending, the run's first message superseded them, and carries no notice.)

@@ -57,14 +57,16 @@ describe("wolfpack-kb write verbs on a hub-owned store", () => {
     expect(r.err).toMatch(/running hubd/);
     expect(r.err).toMatch(alternative);
     expect(tree(dir)).toEqual(before);
-  });
+    // Each case cold-starts vite-node and compiles the CLI source (seconds on a loaded runner); the default 5 s is
+    // below that. 60 s matches the spawnSync timeout in kb(), so a hang still fails there first.
+  }, 60_000);
 
   it("retire --dry-run still runs against a hub-owned store", () => {
     holdAsHub(process.pid);
     const r = kb("retire", "kb-alpha-AAAAAAA", "--dry-run");
     expect(r.code).toBe(0);
     expect(r.out).toMatch(/not found: kb-alpha-AAAAAAA/);
-  });
+  }, 60_000);
 
   it("a store whose hub lock names a dead pid is not hub-owned: reindex still writes", () => {
     holdAsHub(2147483000);
@@ -72,7 +74,7 @@ describe("wolfpack-kb write verbs on a hub-owned store", () => {
     expect(r.code).toBe(0);
     expect(r.out).toMatch(/^reindex:/m);
     expect(readdirSync(join(dir, "base", "domains", "alpha"))).toContain("INDEX.md");
-  });
+  }, 60_000);
 });
 
 /** The CLI as an async child process (the test process must stay free to serve the stub hub). */
@@ -118,12 +120,12 @@ describe("wolfpack-kb retire on a hub-owned store goes through the hub", () => {
     } finally {
       srv.close();
     }
-  });
+  }, 60_000);
 
   it("without hub credentials it exits 1 and says how to set them", async () => {
     holdAsHub(process.pid);
     const r = await kbAsync({ KB_HUB_URL: "", KB_OWNER_TOKEN: "" }, "retire", "kb-alpha-AAAAAAA");
     expect(r.code).toBe(1);
     expect(r.err).toMatch(/KB_OWNER_TOKEN/);
-  });
+  }, 60_000);
 });

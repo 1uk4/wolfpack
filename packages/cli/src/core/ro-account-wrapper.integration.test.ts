@@ -37,9 +37,10 @@ describe("wolfpack-ro forced command", () => {
   });
   it("versions reads only the hardcoded version files", () => {
     expect(run("versions").calls).toEqual([
-      "cat|/opt/wolfpack-hubd/current/VERSION", "cat|/opt/wolfpack-workerd/current/VERSION",
-      "cat|/opt/wolfpack-console/current/VERSION", "cat|/var/lib/wolfpack-auto-update/status.json",
+      "cat|/var/lib/wolfpack-auto-update/status.json", "cat|/opt/wolfpack-hubd/current/VERSION",
+      "cat|/opt/wolfpack-workerd-wolves/current/VERSION", "cat|/opt/wolfpack-console/current/VERSION",
     ]);
+    expect(run("versions").calls).not.toContain("cat|/opt/wolfpack-workerd/current/VERSION");
   });
   it("health runs the fixed host commands and shows only wolfpack processes by command name", () => {
     const r = run("health");

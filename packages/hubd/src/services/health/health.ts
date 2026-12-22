@@ -23,6 +23,7 @@ const PUBLIC_COMMANDS: ReadonlySet<string> = new Set<CommandKind>(["wolves.resta
 export function createHubHealth(hosts?: () => HubHealthHost[]): HubHealth {
   const monitor: LagMonitor = createLagMonitor();
   const channel = readMachineChannel();
+  // `??` precedence: HUBD_STALL_MS wins when set (even to an invalid value, which then falls back to the default, not to the older HUBD_LOOP_STALL_MS).
   const env = Number(process.env.HUBD_STALL_MS ?? process.env.HUBD_LOOP_STALL_MS);
   const stall = createStallWatch({ thresholdMs: env > 0 ? env : DEFAULT_STALL_MS });
   return {
@@ -42,9 +43,9 @@ function memoryTransport(): "subscription" | "api" | "none" {
 const DEFAULT_STALL_MS = 1_000;
 
 export interface StallWatchOptions {
-  /** Warn when a tick arrives more than this many ms later than scheduled. Default 1000 (env HUBD_STALL_MS, or HUBD_LOOP_STALL_MS). */
+  /** Warn when a tick arrives more than this many ms later than scheduled. Default 1000 (env: HUBD_STALL_MS wins; HUBD_LOOP_STALL_MS is the older name, used only when HUBD_STALL_MS is unset). */
   thresholdMs?: number;
-  /** Tick period, ms; also the rate limit: at most one warning per tick. */
+  /** Tick period, ms. */
   intervalMs?: number;
   now?: () => number;
   warn?: (line: string) => void;
@@ -54,7 +55,7 @@ export interface StallWatchOptions {
 
 /**
  * Logs one warning line when the event loop stalls: a timer scheduled every `intervalMs` fires late by more than `thresholdMs`.
- * A stall surfaces once, when it ends (the late tick), so a long stall never floods the journal. The line appends the tracker's in-flight labels and the last begun one. The timer is unref'd.
+ * A stall surfaces when it ends (the late tick); a run of back-to-back stalls logs at most once per 10 s plus one summary line, so it never floods the journal. The line appends the tracker's in-flight labels and the last begun one. The timer is unref'd.
  */
 export function createStallWatch(opts: StallWatchOptions = {}): { tick(): void; stop(): void } {
   const threshold = opts.thresholdMs ?? DEFAULT_STALL_MS;
@@ -63,11 +64,26 @@ export function createStallWatch(opts: StallWatchOptions = {}): { tick(): void; 
   const describe = opts.describe ?? ((lagMs: number) => stallTracker.describe(lagMs));
   const warn = opts.warn ?? ((l: string) => console.error(l));
   let last = now();
+  // One run = consecutive stalled ticks. The first stall of a run logs in full; further ones at most once per LOG_EVERY_MS; when the run ends a
+  // summary line carries what was not logged. Greps on "event loop stalled for N ms" keep working for the full lines.
+  const LOG_EVERY_MS = 10_000;
+  let run = { count: 0, max: 0, logged: 0, lastLogAt: 0 };
   const tick = () => {
     const t = now();
     const lag = t - last - interval;
     last = t;
-    if (lag > threshold) warn(`${new Date(t).toISOString()} hubd: event loop stalled for ${Math.round(lag)} ms (threshold ${threshold} ms)${(d => (d ? `; ${d}` : ""))(describe(lag))}`);
+    if (lag > threshold) {
+      run.count++;
+      run.max = Math.max(run.max, lag);
+      if (run.count === 1 || t - run.lastLogAt >= LOG_EVERY_MS) {
+        run.logged++;
+        run.lastLogAt = t;
+        warn(`${new Date(t).toISOString()} hubd: event loop stalled for ${Math.round(lag)} ms (threshold ${threshold} ms)${(d => (d ? `; ${d}` : ""))(describe(lag))}`);
+      }
+    } else if (run.count > run.logged) {
+      warn(`${new Date(t).toISOString()} hubd: event loop stalled ${run.count} times, max ${Math.round(run.max)} ms (${run.count - run.logged} not logged above)`);
+      run = { count: 0, max: 0, logged: 0, lastLogAt: 0 };
+    } else run = { count: 0, max: 0, logged: 0, lastLogAt: 0 };
   };
   const timer = setInterval(tick, interval);
   timer.unref();

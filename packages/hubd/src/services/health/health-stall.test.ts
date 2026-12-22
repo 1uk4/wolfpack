@@ -19,6 +19,22 @@ describe("createStallWatch", () => {
   });
 });
 
+describe("stall run rate limit", () => {
+  it("logs the first stall of a run, at most one more per 10 s, then a summary with the count and the max when the loop recovers", () => {
+    let t = Date.parse("2026-11-10T15:33:00.000Z");
+    const lines: string[] = [];
+    const w = createStallWatch({ now: () => t, warn: (l) => lines.push(l), describe: () => "" });
+    for (const lag of [2_000, 3_000, 2_000]) { t += 1_000 + lag; w.tick(); } // 3 back-to-back stalls within 10 s: one line
+    t += 1_000;
+    w.tick(); // recovered
+    w.stop();
+    expect(lines).toEqual([
+      "2026-11-10T15:33:03.000Z hubd: event loop stalled for 2000 ms (threshold 1000 ms)",
+      "2026-11-10T15:33:11.000Z hubd: event loop stalled 3 times, max 3000 ms (2 not logged above)",
+    ]);
+  });
+});
+
 describe("stall line attribution", () => {
   it("appends the in-flight labels oldest first with age, and the last begun label", () => {
     let t = Date.parse("2026-11-10T15:33:00.000Z");

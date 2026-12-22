@@ -8,6 +8,7 @@ import { DEFAULT_THREAD_SETTINGS, resolveThreadSettings, shipsWithoutCard, Threa
 import type { Workspace } from "@wolfpack/workspaces";
 import { memory } from "../adapters/memory.js";
 import { removeHeld } from "./held-store.js";
+import { removeSuperseded } from "../cards/superseded-store.js";
 import { HttpError } from "../http-error.js";
 
 export type ThreadModelRef = { provider: string; id: string };
@@ -220,6 +221,7 @@ export function removeThread(den: string, id: string, onError?: (e: unknown) => 
   writeThreads(den, loadThreads(den, onError).filter((t) => t.id !== id));
   // The thread never loads again (deleted or discarded), so its held messages have nowhere to go. close() keeps them.
   try { removeHeld(den, id); } catch (e) { onError?.(e); }
+  try { removeSuperseded(den, id); } catch (e) { onError?.(e); }
 }
 
 /** Mark a saved thread archived (or not). False when the registry has no such thread. */

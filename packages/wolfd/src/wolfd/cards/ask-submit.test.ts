@@ -266,6 +266,17 @@ describe("questionnaire save, note and submit", () => {
     expect(call).toMatchObject({ pageAnswers: { a: { value: "x" } }, pagesDone: 1 });
   });
 
+  it("a superseded paged card still shows its answered pages after the thread is rebuilt from disk", async () => {
+    const callEntry = { id: 9, kind: "pi.assistant", model: [{ role: "assistant", timestamp: 1, content: [{ type: "toolCall", id: "k", name: "ask", arguments: {} }] }] } as never;
+    const den = mkdtempSync(join(tmpdir(), "wolfd-sup-"));
+    const first = await rig(card, den, [callEntry, toolEntry("k", card)]);
+    first.rt.saveCardPage("k", 0, { answers: { a: { value: "x" } } });
+    await first.rt.submit("never mind", "steer", [], { origin: "owner" });
+    const second = await rig(card, den, [callEntry, toolEntry("k", card)]);
+    const call = second.rt.detail().messages.flatMap((m) => m.tools ?? []).find((t) => t.callId === "k");
+    expect(call).toMatchObject({ pageAnswers: { a: { value: "x" } }, pagesDone: 1 });
+  });
+
   it("a paged submit drops the answer of a showIf-hidden question: it is neither delivered nor shown to the agent", async () => {
     const opts = [{ label: "Yes", value: "yes" }, { label: "No", value: "no" }];
     const gated: Card = {

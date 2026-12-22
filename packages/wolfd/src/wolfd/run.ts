@@ -68,7 +68,7 @@ import { prepareSocketPath } from "./socket.js";
 import { usage } from "./adapters/usage.js";
 import type { PriceTable, UsageBackfillSource, UsageIngestCall } from "./ports/usage.js";
 import { createWolfStamper } from "./activity/usage-stamp.js";
-import { startWatchdog } from "./watchdog/index.js";
+import { startWatchdog, type WatchdogHandle } from "./watchdog/index.js";
 import { threadIdOfConversation } from "@wolfpack/engine/tools/fence.js";
 import { ThreadCosts } from "./threads/thread-cost.js";
 import { effectiveThreadModel } from "./threads/thread-model-resolve.js";
@@ -416,14 +416,7 @@ async function startConfigured(
       },
       setTier: (conv, tier, stored) => conv.configure(modelForThread(tier, stored)),
     };
-    const watchdog = startWatchdog({
-      ...config.watchdog,
-      threadAlive: (id) => {
-        const t = server.threads.get(id);
-        const state = (t?.threadSummary() as { state?: string } | undefined)?.state;
-        return t !== undefined && state !== "done" && state !== "failed" && state !== "stopped";
-      },
-    });
+    let watchdog: WatchdogHandle | undefined; // started once `server` exists
     const server = new WolfServer({
       threadCosts,
       ...(classifierModel ? { classifierModel } : {}),
@@ -431,7 +424,7 @@ async function startConfigured(
       onTurnEnd: (cid) => {
         stamper.turnEnd(cid);
         const tid = threadIdOfConversation(cid);
-        if (tid) watchdog.turnEnd(tid);
+        if (tid) watchdog?.turnEnd(tid); // the turn-end event: the thread's bash calls are settled
         ingester.trigger();
       },
       name: config.identity.name,
@@ -516,6 +509,15 @@ async function startConfigured(
       ...activityOpt(env, config.identity.name, config.file, log),
       onError: (e) => log(`server error: ${String(e)}`),
     });
+    watchdog = startWatchdog({
+      ...config.watchdog,
+      // an owner's thread part is the thread id; a subagent's is its own id (`<parent>/sub-x`), which the registry serves too
+      threadAlive: (id) => {
+        const t = server.threads.get(id);
+        const state = (t?.threadSummary() as { state?: string } | undefined)?.state;
+        return t !== undefined && state !== "done" && state !== "failed" && state !== "stopped";
+      },
+    });
     await server.attach();
     engine.resume();
     const url = opts.socket ? await server.listenSocket(opts.socket) : await server.listen(opts.port ?? config.serve.port ?? 0);
@@ -531,7 +533,7 @@ async function startConfigured(
       ...(sandbox ? { sandbox } : {}),
       close: async () => {
         if (sweepTimer) clearInterval(sweepTimer);
-        watchdog.stop();
+        watchdog?.stop();
         ingester.stop();
         await server.close();
         await engine.close();

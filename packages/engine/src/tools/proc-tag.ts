@@ -33,14 +33,19 @@ export interface TaggedProc {
   /** raw WOLFPACK_KEEP / WOLFPACK_KEEP_TREE values ("" when unset) */
   keepMark: string;
   treeMark: string;
+  /** WOLFPACK_WOLFD of the wolfd that started it: `<instance>:<wolfdPid>:<wolfdStart>` ("" when untagged) */
+  wolfd: string;
   /** average CPU percent over the process lifetime */
   cpu: number;
+  /** total CPU seconds used so far (user + system) */
+  cpuTimeS: number;
   elapsedS: number;
   command: string;
 }
 
 export const TAG_OWNER = "WOLFPACK_OWNER";
 export const TAG_CMD = "WOLFPACK_CMD";
+const TAG_WOLFD = "WOLFPACK_WOLFD";
 const TAG_KEEP = "WOLFPACK_KEEP";
 const TAG_TREE = "WOLFPACK_KEEP_TREE";
 
@@ -49,11 +54,35 @@ const cmdScope = new AsyncLocalStorage<string[]>();
 const live = new Set<string>();
 export function liveCmdIds(): ReadonlySet<string> { return live; }
 
+let wolfdTag = "";
+/** Start time of a process as one token (`ps -o lstart=`, same on Mac and Linux), undefined when it does not exist. */
+function processStart(pid: number): string | undefined {
+  try {
+    return execFileSync("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8" }).trim().replace(/\s+/g, "_") || undefined;
+  } catch { return undefined; }
+}
+/** Called once at wolfd start: every bash command it runs is tagged `<instance>:<pid>:<start>`, so a watchdog tells its own processes from another wolfd's. → the instance id. */
+export function setWolfdIdentity(): string {
+  const id = randomBytes(4).toString("hex");
+  wolfdTag = `${id}:${process.pid}:${processStart(process.pid) ?? "?"}`;
+  return id;
+}
+/** Splits WOLFPACK_WOLFD; undefined when it is empty or malformed. */
+export function parseWolfd(v: string): { id: string; pid: number; start: string } | undefined {
+  const m = /^([0-9a-f]+):(\d+):(\S+)$/.exec(v);
+  return m ? { id: m[1]!, pid: +m[2]!, start: m[3]! } : undefined;
+}
+/** Is the wolfd named by a tag still the same running process? */
+export function wolfdAlive(w: { pid: number; start: string }): boolean {
+  return processStart(w.pid) === w.start;
+}
+
 /** Tags a bash execution's env with its owner and a fresh command id; the id is recorded for the enclosing `reapAfterBash`. */
 export function tagEnv(env: Record<string, string | undefined>, thread: string | undefined, agent: string): string {
   const id = randomBytes(6).toString("hex");
   env[TAG_OWNER] = `${thread ?? "?"}/${agent}`.replace(/\s+/g, "_");
   env[TAG_CMD] = id;
+  if (wolfdTag) env[TAG_WOLFD] = wolfdTag;
   const scope = cmdScope.getStore();
   if (scope) { scope.push(id); live.add(id); }
   return id;
@@ -76,7 +105,7 @@ function withKeep(procs: TaggedProc[]): TaggedProc[] {
   return procs;
 }
 
-const LINE = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+([\d.]+)\s+(.*)$/;
+const LINE = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+([\d.]+)\s+(\S+)\s+(.*)$/;
 
 /**
  * Parses `ps -axww -o pid=,ppid=,pgid=,etime=,pcpu=,command=` (plain) and the same with `-E` (env appended to the command).
@@ -86,29 +115,30 @@ export function parsePs(plain: string, withEnv: string): TaggedProc[] {
   const cmds = new Map<number, { m: RegExpExecArray; command: string }>();
   for (const line of plain.split("\n")) {
     const m = LINE.exec(line);
-    if (m) cmds.set(+m[1]!, { m, command: m[6]!.trimEnd() });
+    if (m) cmds.set(+m[1]!, { m, command: m[7]!.trimEnd() });
   }
   const procs: TaggedProc[] = [];
   for (const line of withEnv.split("\n")) {
     const e = LINE.exec(line);
     const base = e && cmds.get(+e[1]!);
     if (!e || !base) continue;
-    const rest = e[6]!;
+    const rest = e[7]!;
     if (!rest.startsWith(base.command) || (rest.length > base.command.length && !/\s/.test(rest[base.command.length]!))) continue;
     const tags: Record<string, string> = {};
-    for (const t of rest.slice(base.command.length).matchAll(/(?:^|\s)(WOLFPACK_(?:OWNER|CMD|KEEP_TREE|KEEP))=(\S*)/g)) tags[t[1]!] = t[2]!;
+    for (const t of rest.slice(base.command.length).matchAll(/(?:^|\s)(WOLFPACK_(?:OWNER|CMD|KEEP_TREE|KEEP|WOLFD))=(\S*)/g)) tags[t[1]!] = t[2]!;
     if (!tags[TAG_CMD]) continue;
     const m = base.m;
-    procs.push({ pid: +m[1]!, ppid: +m[2]!, pgid: +m[3]!, owner: tags[TAG_OWNER] ?? "", cmdId: tags[TAG_CMD], keep: false, keepMark: tags[TAG_KEEP] ?? "", treeMark: tags[TAG_TREE] ?? "", cpu: +m[5]!, elapsedS: parseEtime(m[4]!), command: base.command.slice(0, 300) });
+    procs.push({ pid: +m[1]!, ppid: +m[2]!, pgid: +m[3]!, owner: tags[TAG_OWNER] ?? "", cmdId: tags[TAG_CMD], keep: false, keepMark: tags[TAG_KEEP] ?? "", treeMark: tags[TAG_TREE] ?? "", wolfd: tags[TAG_WOLFD] ?? "", cpu: +m[5]!, cpuTimeS: parseEtime(m[6]!), elapsedS: parseEtime(m[4]!), command: base.command.slice(0, 300) });
   }
   return withKeep(procs);
 }
 
+/** `[dd-][hh:]mm:ss[.cc]` -> seconds */
 function parseEtime(s: string): number {
   const [d, hms] = s.includes("-") ? s.split("-") : ["0", s];
   const p = hms!.split(":").map(Number);
   while (p.length < 3) p.unshift(0);
-  return +d! * 86400 + p[0]! * 3600 + p[1]! * 60 + p[2]!;
+  return Math.round((+d! * 86400 + p[0]! * 3600 + p[1]! * 60 + p[2]!) * 100) / 100;
 }
 
 /** Reads one Linux process from its /proc files; undefined when it is not tagged. */
@@ -124,10 +154,10 @@ export function parseProc(pid: number, environ: string, stat: string, cmdline: s
   const pgid = +f[2]!; // field 5
   const cpuTicks = +f[11]! + +f[12]!; // utime + stime: fields 14, 15
   const elapsedS = Math.max(0, uptimeS - +f[19]! / ticks); // starttime: field 22
-  return { pid, ppid, pgid, owner: tags[TAG_OWNER] ?? "", cmdId: tags[TAG_CMD], keep: false, keepMark: tags[TAG_KEEP] ?? "", treeMark: tags[TAG_TREE] ?? "", cpu: elapsedS > 0 ? (cpuTicks / ticks / elapsedS) * 100 : 0, elapsedS: Math.round(elapsedS), command: cmdline.split("\0").join(" ").trim().slice(0, 300) };
+  return { pid, ppid, pgid, owner: tags[TAG_OWNER] ?? "", cmdId: tags[TAG_CMD], keep: false, keepMark: tags[TAG_KEEP] ?? "", treeMark: tags[TAG_TREE] ?? "", wolfd: tags[TAG_WOLFD] ?? "", cpuTimeS: cpuTicks / ticks, cpu: elapsedS > 0 ? (cpuTicks / ticks / elapsedS) * 100 : 0, elapsedS: Math.round(elapsedS), command: cmdline.split("\0").join(" ").trim().slice(0, 300) };
 }
 
-const PS_COLS = "pid=,ppid=,pgid=,etime=,pcpu=,command=";
+const PS_COLS = "pid=,ppid=,pgid=,etime=,pcpu=,time=,command=";
 const psOut = (args: string[]) => execFileSync("ps", args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
 
 /** Every tagged process this user can read. `hintIds`: on the Mac, skip the second `ps` when none of these command ids appears anywhere in the env listing. */

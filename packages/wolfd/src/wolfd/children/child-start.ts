@@ -6,7 +6,7 @@ import type { SubmitAck } from "@wolfpack/protocol";
 import type { EngineConversation, WhenBusy } from "@wolfpack/engine/turn";
 import { fenceRoot, markSubagentConversation } from "@wolfpack/engine/tools/fence.js";
 import { HttpError } from "../http-error.js";
-import { holderName } from "./store/child-records.js";
+import { holderName, isActive } from "./store/child-records.js";
 import { WORKTREE_HINT } from "./child-text.js";
 import { childOffLimits } from "./isolation/child-paths.js";
 import type { ToolOutcome } from "./child-types.js";
@@ -21,8 +21,9 @@ import { message } from "./child-spawn.js";
 import { watchParent } from "./child-delivery.js";
 import { finishStopped, onChildEvent, setState, settle } from "./child-turns.js";
 import { featureWsOf } from "./isolation/child-merge.js";
+import { recreateWorktree, withWorktreeLock } from "./isolation/child-cleanup.js";
 import { admit, releaseSlot, startInput } from "./child-slots.js";
-const { dependenciesLine, wantsInstall } = workspace();
+const { dependenciesLine, wantsInstall, isHomeChildBranch } = workspace();
 
 /** The operator types into a child (steers it if running, resumes it otherwise). */
 export async function submitFromOwner(ctx: ChildCtx, threadId: string, text: string, whenBusy: WhenBusy, refs: Parameters<ThreadRuntime["submit"]>[2]): Promise<SubmitAck> {
@@ -37,6 +38,44 @@ export async function abortFromOwner(ctx: ChildCtx, threadId: string): Promise<v
 }
 
 export async function send(ctx: ChildCtx, rec: ChildRecord, text: string, from: "parent" | "owner", whenBusy: WhenBusy, refs: Parameters<ThreadRuntime["submit"]>[2] = []): Promise<SubmitAck> {
+  if (rec.isolation !== "worktree") return sendNow(ctx, rec, text, from, whenBusy, refs);
+  // The intent tells a settle cleanup that is still deciding to leave the worktree alone; the lock then waits for one that
+  // is already removing it, and recreates the worktree (once, however many sends are waiting).
+  ctx.resumeIntent.set(rec.id, (ctx.resumeIntent.get(rec.id) ?? 0) + 1);
+  try {
+    await withWorktreeLock(ctx, rec.id, () => restoreWorktree(ctx, rec));
+    return await sendNow(ctx, rec, text, from, whenBusy, refs);
+  } finally {
+    const n = (ctx.resumeIntent.get(rec.id) ?? 1) - 1;
+    if (n > 0) ctx.resumeIntent.set(rec.id, n);
+    else ctx.resumeIntent.delete(rec.id);
+  }
+}
+
+/** A child whose clean worktree was removed at settle gets a fresh one from the parent tip; one whose parent feature is gone cannot. */
+async function restoreWorktree(ctx: ChildCtx, rec: ChildRecord): Promise<void> {
+  // A worktree folder that vanished (a manual prune, a deleted folder) counts like one removed at settle: same rules.
+  if (rec.workspace && !existsSync(rec.workspace.path) && !rec.workspaceCleaned && !isActive(rec)) {
+    rec.workspaceCleaned = rec.workspace;
+    delete rec.workspace;
+    ctx.persist();
+  }
+  const cleaned = rec.workspaceCleaned;
+  if (rec.workspace || !cleaned) return;
+  const feature = featureWsOf(ctx, { ...rec, workspace: cleaned });
+  if (!feature && !isHomeChildBranch(cleaned.branch)) {
+    delete rec.workspaceCleaned; // its feature was merged or abandoned: nothing to cut a new branch from
+    ctx.persist();
+    throw new HttpError("invalid_request", `"${rec.name}" cannot be resumed: its worktree was merged or abandoned. Spawn a new sub-agent.`);
+  }
+  const ws = await recreateWorktree(rec, feature?.branch).catch((e) => { throw new HttpError("invalid_request", `"${rec.name}" cannot be resumed: its worktree could not be recreated (${e instanceof Error ? e.message : String(e)}).`); });
+  if (!ws) return;
+  fenceRoot(ws.path, offLimitsOf(ctx, rec));
+  ctx.persist();
+  ensureInstall(ctx, rec);
+}
+
+async function sendNow(ctx: ChildCtx, rec: ChildRecord, text: string, from: "parent" | "owner", whenBusy: WhenBusy, refs: Parameters<ThreadRuntime["submit"]>[2]): Promise<SubmitAck> {
   if (!ctx.port.thread(rec.id)?.isRunning || ctx.resultDelivered.has(rec.id)) ctx.resultDelivered.delete(rec.id); // new input from outside
   const thread = ctx.port.thread(rec.id);
   if (!thread) throw new HttpError("not_found", `thread ${rec.id}`);

@@ -358,7 +358,8 @@ describe("merge on ship", () => {
   });
 
   it("a branch with no unmerged commits is abandoned freely", async () => {
-    const { w, feature, rec } = await withChild("NOOP");
+    const { w, feature, rec } = await withChild("TOUCH scratch.txt"); // (a clean, merged worktree is removed at settle; the stray file keeps it until cleared below)
+    rmSync(join(rec.workspace.path, "scratch.txt"));
     await say(w, "merge kid abandon", feature);
     expect((await w.client.getThread(feature)).pendingCards ?? []).toHaveLength(0);
     expect(toolResults.at(-1)).toContain(`Abandoned ${rec.workspace.branch}`);

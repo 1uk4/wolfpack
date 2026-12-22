@@ -106,7 +106,7 @@ export interface HubCtx {
   readonly graduationJobs: ReturnType<typeof createGraduationJobs>;
   readonly announceGraduated: (itemId: string, contributionIds: string[], domain: string | undefined) => void;
   readonly announceRequestDecided: (done: any) => Promise<void>;
-  readonly decideRequestOnce: (rid: string, action: "approve" | "reject", by: { actor: string; device: string }, reason?: string) => any;
+  readonly decideRequestOnce: (rid: string, action: "approve" | "reject", by: { actor: string; device: string }, reason?: string, staged?: import("../services/contributions/contributions.js").StagedContributions) => any;
   readonly kbSettings: ReturnType<typeof createKbSettingsStore>;
   readonly opts: HubOptions;
   readonly kbManage: ReturnType<typeof createKbManage> | undefined;

@@ -7,6 +7,7 @@
  */
 import { createHash, randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { open, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { ContributionBodySchema, SECRET_REFUSAL_REASON, describeContributionIssues, type Actor } from "@wolfpack/protocol";
 import { ContributionSchema, contentHash, isSafeSegment, safeToKeep, secretFindings, type Contribution } from "@wolfpack/kb-store/shared";
@@ -221,4 +222,53 @@ export function storeContribution(dataDir: string, actor: Actor, submitted: Subm
     files.remove(tmp);
   }
   return { id: name, wolf, duplicate: false };
+}
+
+
+/** Contribution files already written and fsynced off the event loop (`stageContributions`), waiting for the synchronous write to rename them into place. */
+export interface StagedContributions {
+  /** A file port for `storeContribution`: a durable write of text that was staged becomes a rename of the staged file; anything else is written as before. */
+  readonly files: SyncFilePort;
+  /** Remove every staged file that was not consumed. Always call it when the write is over, whatever its outcome. */
+  discard(): void;
+}
+
+/**
+ * Stage a set of contributions before the synchronous work write: validate and write each one to a hidden `.<name>.<rand>.tmp` file in
+ * its lane (never `*.md`, so the curator's intake does not list it), then fsync them with fs.promises, off the loop. The write then
+ * runs the same `storeContribution` calls with `.files`, whose fsynced create renames the staged file instead of writing and syncing.
+ * Staging never throws: on any failure the staged files are removed and the set is returned empty, so the write does everything itself
+ * and reports the real error.
+ */
+export async function stageContributions(dataDir: string, actor: Actor, set: SubmittedBody[], inboxRoot?: string): Promise<StagedContributions> {
+  const real = createSyncFilePort();
+  const byText = new Map<string, string>();
+  const written: string[] = [];
+  const discard = (): void => { for (const f of written.splice(0)) real.remove(f); byText.clear(); };
+  try {
+    const capture: SyncFilePort = {
+      ...real,
+      createFsynced(path, text, mode) { real.writeText(path, text); real.chmod(path, mode); written.push(path); byText.set(text, path); },
+      rename() { /* staged, not delivered */ },
+      remove() { /* the staged file is the point */ },
+    };
+    const pendingDirSync = new Set<string>();
+    for (const submitted of set) storeContribution(dataDir, actor, submitted, inboxRoot, undefined, undefined, { files: capture, pendingDirSync });
+    for (const f of written) {
+      const fh = await open(f, "r+");
+      try { await fh.sync(); } finally { await fh.close(); }
+    }
+  } catch {
+    for (const f of written.splice(0)) await unlink(f).catch(() => undefined);
+    byText.clear();
+  }
+  const files: SyncFilePort = {
+    ...real,
+    createFsynced(path, text, mode) {
+      const staged = byText.get(text);
+      if (staged && real.exists(staged)) { byText.delete(text); real.rename(staged, path); const i = written.indexOf(staged); if (i >= 0) written.splice(i, 1); return; }
+      real.createFsynced(path, text, mode);
+    },
+  };
+  return { files, discard };
 }

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { contentHash } from "@wolfpack/kb-store/shared";
-import { storeContribution } from "./contributions.js";
+import { stageContributions, storeContribution } from "./contributions.js";
 
 const dirs: string[] = [];
 const mk = () => {
@@ -61,5 +61,36 @@ describe("storeContribution disk bytes", () => {
     expect(again).toEqual({ id: first.id, wolf: "fenrir", duplicate: true });
     expect(readFileSync(join(lane, "_processed", first.id), "utf8")).toBe(legacy);
     expect(existsSync(join(lane, first.id))).toBe(false);
+  });
+});
+
+describe("stageContributions", () => {
+  const op = { kind: "operator", id: "boss" } as never;
+  const set = () => [sub("loki", { denTopicId: "topic-b" }), sub("loki", { denTopicId: "topic-c" })];
+
+  it("delivers a staged set with the same lane contents as an unstaged one and leaves no tmp file", async () => {
+    const plain = mk();
+    const staged = mk();
+    for (const s of set()) storeContribution("/unused", op, s, plain);
+    const st = await stageContributions("/unused", op, set(), staged);
+    expect(readdirSync(join(staged, "loki")).every((f) => f.endsWith(".tmp"))).toBe(true); // hidden, never *.md
+    for (const s of set()) storeContribution("/unused", op, s, staged, undefined, undefined, { files: st.files });
+    st.discard();
+    const names = readdirSync(join(plain, "loki")).sort();
+    expect(readdirSync(join(staged, "loki")).sort()).toEqual(names);
+    for (const n of names) expect(readFileSync(join(staged, "loki", n), "utf8")).toBe(readFileSync(join(plain, "loki", n), "utf8"));
+  });
+
+  it("removes every staged file when the write fails or never runs, and a set that cannot be staged falls back to the plain write", async () => {
+    const root = mk();
+    const st = await stageContributions("/unused", op, set(), root);
+    st.discard();
+    expect(readdirSync(join(root, "loki"))).toEqual([]);
+    const bad = [sub("loki", { denTopicId: "topic-b" }), sub("loki", { denTopicId: "topic-c", contentHash: "sha256:" + "0".repeat(64) })];
+    const st2 = await stageContributions("/unused", op, bad, root);
+    expect(readdirSync(join(root, "loki")).filter((f) => f.endsWith(".tmp"))).toEqual([]); // the first one's tmp was cleaned up
+    expect(() => storeContribution("/unused", op, bad[1]!, root, undefined, undefined, { files: st2.files })).toThrow(/malformed/);
+    st2.discard();
+    expect(readdirSync(join(root, "loki")).filter((f) => f.endsWith(".tmp"))).toEqual([]);
   });
 });

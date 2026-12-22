@@ -19,7 +19,7 @@ import { loadWorkState } from "@wolfpack/kb-store/client";
 import { type WorkItem } from "@wolfpack/kb-core";
 import { contentHash, type KbRoots } from "@wolfpack/kb-store/shared";
 import { type V1ErrorCode, LOG_FULL, capSummary, migrateConflictPayload, type ConflictPayload, type ApprovalAuditLine, type ApprovalRequest, type CreateApprovalRequestBody, type DirectGraduateBody, type DirectGraduateResponse, type GraduationContribution } from "@wolfpack/protocol";
-import { ContributionError, storeContribution, syncContributionDirs } from "../contributions/contributions.js";
+import { ContributionError, stageContributions, storeContribution, syncContributionDirs, type StagedContributions } from "../contributions/contributions.js";
 import { HubError } from "../../server/errors.js";
 import { applyBatch, applyOps, applyPatchOps, graduateItem, mapWorkError, normalisePatch, probeWorkStore, replaceRecordIfUnchanged, WORK_STORE_PERMISSION_DENIED, WORK_STORE_READ_ONLY } from "./work-writes.js";
 import { type WorkIdempotency } from "./work-idempotency.js";
@@ -84,9 +84,9 @@ export function createApprovalStore(d: ApprovalDeps) {
    * first. `resume` is a retry of a half-finished graduation (marked graduated, never archived): the set was already delivered, so
    * only the archive runs.
    */
-  const sendAndArchive = (workId: string, wolf: string, item: { domain: unknown }, contributions: GraduationContribution[], at: string, toArchive: string[], tag: string, resume = false, afterSend?: () => void): void => {
+  const sendAndArchive = (workId: string, wolf: string, item: { domain: unknown }, contributions: GraduationContribution[], at: string, toArchive: string[], tag: string, resume = false, afterSend?: () => void, staged?: StagedContributions): void => {
     if (!resume) {
-      deliverContributions(d, wolf, item, contributions, at);
+      deliverContributions(d, wolf, item, contributions, at, staged);
       try { d.onGraduated?.({ workId, domain: String(item.domain), wolf, denTopicIds: contributions.map((c) => c.id) }); } catch { /* the map event never blocks a graduation */ }
       graduateItem(d.roots, workId);
     }
@@ -264,7 +264,25 @@ export function createApprovalStore(d: ApprovalDeps) {
       return req;
     },
     /** Inside the write queue. The owner already approved (card pick, Graduate button): the approval is recorded inline, no request exists. */
-    graduateDirect(workId: string, body: DirectGraduateBody, by: Decider, fallbackWolf: string, tidy?: PendingTidy): { done: DirectGraduateResponse; closed: ApprovalRequest[] } {
+    /** Before the write queue: stage the contribution files of a direct graduation (see `stageGraduationDelivery`). Never throws; undefined when there is nothing to stage. */
+    async stageDirect(workId: string, body: DirectGraduateBody, fallbackWolf: string): Promise<StagedContributions | undefined> {
+      try {
+        const item = loadWorkState(d.roots).get(workId as WorkItem["id"]);
+        if (!item || !body.contributions.length || (item.graduated && !item.archived)) return undefined;
+        return await stageGraduationDelivery(d, body.wolf ?? (String(item.assignee ?? "") || fallbackWolf), item, body.contributions, now().toISOString());
+      } catch { return undefined; }
+    },
+    /** Before the write queue: stage the contribution files of a pending graduate request. */
+    async stageRequest(rid: string): Promise<StagedContributions | undefined> {
+      try {
+        const req = load().find((r) => r.id === rid);
+        const contributions = req?.kind === "graduate" && req.status === "pending" ? (req.preview?.contributions ?? []) : [];
+        const item = req ? loadWorkState(d.roots).get(req.workId as WorkItem["id"]) : undefined;
+        if (!req || !item || !contributions.length || (item.graduated && !item.archived)) return undefined;
+        return await stageGraduationDelivery(d, req.requestedBy.wolf, item, contributions, now().toISOString());
+      } catch { return undefined; }
+    },
+    graduateDirect(workId: string, body: DirectGraduateBody, by: Decider, fallbackWolf: string, tidy?: PendingTidy, staged?: StagedContributions): { done: DirectGraduateResponse; closed: ApprovalRequest[] } {
       const item = itemOf(workId);
       // Graduated AND archived is done. Graduated but not archived is a half-finished earlier try (the archive failed): resume it.
       const resume = !!item.graduated && !item.archived;
@@ -284,7 +302,7 @@ export function createApprovalStore(d: ApprovalDeps) {
         auditLine(workId, { at, src: "approval", kind: "decision", text, ids: [] });
       };
       const wolf = body.wolf ?? (String(item.assignee ?? "") || fallbackWolf);
-      sendAndArchive(workId, wolf, item, body.contributions, at, toArchive, `direct ${workId}`, resume, audit);
+      sendAndArchive(workId, wolf, item, body.contributions, at, toArchive, `direct ${workId}`, resume, audit, staged);
       // The item is graduated: any pending graduate request for it is moot (approving it later would send the set twice). Close it as rejected, with the reason.
       const all = load();
       const closed = all.filter((r) => r.workId === workId && r.kind === "graduate" && r.status === "pending").map((r): ApprovalRequest => ({ ...r, status: "rejected", decidedAt: at, decidedBy: { device: by.device, actor: by.actor }, reason: "superseded: the owner graduated the item directly" }));
@@ -292,7 +310,7 @@ export function createApprovalStore(d: ApprovalDeps) {
       return { done: { itemId: workId, domain: String(item.domain), sent, archived: toArchive.length, via: body.via, approvedBy: { actor: by.actor, device: by.device, at } }, closed };
     },
     /** Inside the write queue. Returns the approved request. */
-    approve(rid: string, by: Decider): ApprovalRequest {
+    approve(rid: string, by: Decider, staged?: StagedContributions): ApprovalRequest {
       const all = load();
       const req = all.find((r) => r.id === rid);
       if (!req) throw new HubError("not_found", `approval request not found: ${rid}`);
@@ -319,7 +337,7 @@ export function createApprovalStore(d: ApprovalDeps) {
       // (b) The action.
       if (req.kind === "graduate") {
         // The same retry guard as the direct path: marked graduated but never archived means the set already went out.
-        sendAndArchive(req.workId, req.requestedBy.wolf, item, contributions, at, toArchive, rid, resume);
+        sendAndArchive(req.workId, req.requestedBy.wolf, item, contributions, at, toArchive, rid, resume, undefined, staged);
       } else if (req.kind === "archive") {
         applyOps(d.roots, req.workId, [{ op: "archive" }]);
       } else {
@@ -368,31 +386,43 @@ function archiveOrder(roots: KbRoots, rootId: string): string[] {
   return out;
 }
 
-/** The stored preview set goes to the hub's contribution lane under the requesting wolf (the lane its own confirm would have used). */
-function deliverContributions(d: ApprovalDeps, wolf: string, item: { domain: unknown }, contributions: GraduationContribution[], at: string): void {
+function contributionJsons(wolf: string, item: { domain: unknown }, contributions: GraduationContribution[], at: string): Record<string, unknown>[] {
   const submitted = at.slice(0, 16).replace("T", " ");
+  return contributions.map((c) => ({
+    from: wolf,
+    denTopicId: c.id,
+    change: c.target ? "merge" : "create",
+    contentHash: contentHash(c.body),
+    prevHash: null,
+    domainHint: String(item.domain),
+    summary: c.summary,
+    submitted,
+    body: c.body,
+  }));
+}
+
+/**
+ * Before the write queue: write and fsync the set's contribution files off the event loop, so the synchronous write only renames them.
+ * Pass the result to `graduateDirect` / `approve` and call `discard()` when the write is over (it removes whatever was not consumed).
+ */
+export function stageGraduationDelivery(d: Pick<ApprovalDeps, "dataDir" | "inboxRoot">, wolf: string, item: { domain: unknown }, contributions: GraduationContribution[], at: string): Promise<StagedContributions> {
+  return stageContributions(d.dataDir, { id: "owner", kind: "operator" }, contributionJsons(wolf, item, contributions, at).map((json) => ({ json, text: JSON.stringify(json) }) as never), d.inboxRoot);
+}
+
+/** The stored preview set goes to the hub's contribution lane under the requesting wolf (the lane its own confirm would have used). */
+function deliverContributions(d: ApprovalDeps, wolf: string, item: { domain: unknown }, contributions: GraduationContribution[], at: string, staged?: StagedContributions): void {
   const pendingDirSync = new Set<string>(); // one lane-dir fsync for the whole set, not one per file
   try {
-  for (const c of contributions) {
-    const json = {
-      from: wolf,
-      denTopicId: c.id,
-      change: c.target ? "merge" : "create",
-      contentHash: contentHash(c.body),
-      prevHash: null,
-      domainHint: String(item.domain),
-      summary: c.summary,
-      submitted,
-      body: c.body,
-    };
+  for (const json of contributionJsons(wolf, item, contributions, at)) {
     try {
-      storeContribution(d.dataDir, { id: "owner", kind: "operator" }, { json, text: JSON.stringify(json) } as never, d.inboxRoot, undefined, undefined, { pendingDirSync });
+      storeContribution(d.dataDir, { id: "owner", kind: "operator" }, { json, text: JSON.stringify(json) } as never, d.inboxRoot, undefined, undefined, { pendingDirSync, ...(staged ? { files: staged.files } : {}) });
     } catch (e) {
       if (e instanceof ContributionError) throw new HubError(e.code, e.message, e.details);
       throw e;
     }
   }
   } finally {
+    staged?.discard();
     syncContributionDirs(pendingDirSync);
   }
 }

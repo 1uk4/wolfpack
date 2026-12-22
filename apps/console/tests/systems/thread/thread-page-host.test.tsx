@@ -173,15 +173,39 @@ describe("ThreadPageHost keeping", () => {
 		assert.equal(getViewerState("howler", "howler/a").stack.length, 0);
 	});
 
-	it("opens a show_view streamed after the reveal once the catch-up window has passed, though the connection never went offline", async () => {
+	it("opens a show_view that streams in after the catch-up window ends (the connection never dropped)", async () => {
 		const { a, arrive } = streamed();
-		const { show } = await mountHost((id) => <ThreadPageHost api={a} id={id} hash="" />);
+		const { show } = await mountHost((id) => <ThreadPageHost api={a} id={id} hash="" catchUpMs={50} />);
 		await show("howler/a");
 		await show("howler/b");
 		await show("howler/a");
-		await act(async () => { await new Promise((r) => setTimeout(r, 3100)); });
+		await act(async () => { await new Promise((r) => setTimeout(r, 100)); });
 		await arrive(2);
 		assert.equal(getViewerState("howler", "howler/a").stack.length, 1);
+	});
+
+	it("does not open the viewer for a show_view streamed within the catch-up window after a reveal", async () => {
+		const { a, arrive } = streamed();
+		const { show } = await mountHost((id) => <ThreadPageHost api={a} id={id} hash="" catchUpMs={3000} />);
+		await show("howler/a");
+		await show("howler/b");
+		await show("howler/a");
+		await arrive(3);
+		assert.equal(getViewerState("howler", "howler/a").stack.length, 0, "documented trade-off: inside the window it counts as catch-up");
+	});
+
+	it("re-arms the catch-up window on a second reveal after a re-hide inside the window", async () => {
+		const { a, arrive } = streamed();
+		const { show } = await mountHost((id) => <ThreadPageHost api={a} id={id} hash="" catchUpMs={1200} />);
+		await show("howler/a");
+		await show("howler/b");
+		await show("howler/a");
+		await act(async () => { await new Promise((r) => setTimeout(r, 700)); });
+		await show("howler/b");
+		await show("howler/a");
+		await act(async () => { await new Promise((r) => setTimeout(r, 700)); });
+		await arrive(4);
+		assert.equal(getViewerState("howler", "howler/a").stack.length, 0, "the second reveal starts a new window");
 	});
 
 	it("keeps nothing mounted on the list when the cap is 1", async () => {

@@ -67,8 +67,10 @@ export interface PageEffectsInput {
 	blocks: ReturnType<typeof objectBlocks>;
 	messages: readonly unknown[];
 	status: string;
-	/** The session's connection state; absent counts as live. */
-	connection?: string | undefined;
+	/** Catch-up window after a reveal, in ms. Default CATCH_UP_MS; tests shorten it. */
+	catchUpMs?: number;
+	/** How many times the host has re-shown this page (0 on first open). A change while shown arms the catch-up window. */
+	revealSeq?: number;
 	wolf: string;
 	boundTask: string | undefined;
 	taskHidden: boolean;
@@ -76,11 +78,11 @@ export interface PageEffectsInput {
 	onTaskPinApplied: () => void;
 }
 
-/** The page's effects on the rest of the console (document, pin store, viewer, bar badge), all gated on `active`. */
-/** How long after a reveal arrivals count as catch-up. */
+/** How long after a reveal arrivals count as catch-up. A catch-up slower than this (slow link) can still open the viewer. */
 const CATCH_UP_MS = 3000;
 
-export function useThreadPageEffects({ id, active, canvasBg, blocks, messages, status, connection = "live", wolf, boundTask, taskHidden, pagedPending, onTaskPinApplied }: PageEffectsInput): void {
+/** The page's effects on the rest of the console (document, pin store, viewer, bar badge), all gated on `active`. */
+export function useThreadPageEffects({ id, active, canvasBg, blocks, messages, status, wolf, boundTask, taskHidden, pagedPending, onTaskPinApplied, catchUpMs = CATCH_UP_MS, revealSeq = 0 }: PageEffectsInput): void {
 	// The canvas tint must reach the document (it paints behind the page), so it goes on <html> and is removed when the page goes or hides.
 	useLayoutEffect(() => {
 		if (!active) return;
@@ -139,14 +141,13 @@ export function useThreadPageEffects({ id, active, canvasBg, blocks, messages, s
 	const arrivalsSeen = useRef(new Set<string>());
 	const arrivalsPrimed = useRef(false);
 	const catchingUp = useRef(false);
-	const wasHidden = useRef(false);
+	// A reveal (revealSeq going up while shown) opens the catch-up window. The host counts reveals, so a first mount (0) never arms one.
 	useEffect(() => {
-		if (!active) return;
-		// Activity destroys a hidden page's effects, so "was hidden" is noted by the cleanup, not by an inactive run.
-		catchingUp.current = wasHidden.current;
-		const t = wasHidden.current ? setTimeout(() => { catchingUp.current = false; }, CATCH_UP_MS) : undefined;
-		return () => { wasHidden.current = true; clearTimeout(t); };
-	}, [active]);
+		if (!active || revealSeq === 0) return;
+		catchingUp.current = true;
+		const t = setTimeout(() => { catchingUp.current = false; }, catchUpMs);
+		return () => { catchingUp.current = false; clearTimeout(t); };
+	}, [active, revealSeq, catchUpMs]);
 	useEffect(() => {
 		const silent = catchingUp.current;
 		if (!wolf) return;
@@ -158,7 +159,7 @@ export function useThreadPageEffects({ id, active, canvasBg, blocks, messages, s
 			const viewportWide = typeof window !== "undefined" && window.innerWidth >= 768;
 			if (shouldOpenOnArrival({ isNew: true, onScreen, viewportWide })) openView(wolf, id, d);
 		}
-	}, [active, id, blocks, status, wolf, connection]);
+	}, [active, id, blocks, status, wolf]);
 
 	// The bound item pins the task chip; the owner's x hides it for that item without unbinding.
 	useEffect(() => {

@@ -340,6 +340,31 @@ export default function createTasksExtension(
     return hub;
   }
   /**
+   * The graduate request this wolf last had the hub accept for an item, kept beside the previews (a worker token cannot list the hub's
+   * requests). Lets the reconcile say "approval pending" once the preview token is spent, instead of "preview expired".
+   */
+  const filedMarker = (id: string) => join(wolfDen, "tasks", "graduation", `filed-${id}.json`);
+  async function rememberGraduateRequest(id: string, requestId: string): Promise<void> {
+    try {
+      await mkdir(dirname(filedMarker(id)), { recursive: true });
+      await writeFile(filedMarker(id), JSON.stringify({ requestId, at: new Date().toISOString() }));
+    } catch { /* the request is on the hub; only the reminder failed */ }
+  }
+  const FILED_MARKER_MAX_AGE_MS = 7 * 24 * 3_600_000;
+  async function filedGraduateRequest(id: string): Promise<string | undefined> {
+    try {
+      const r = JSON.parse(await readFile(filedMarker(id), "utf-8")) as { requestId?: unknown; at?: unknown };
+      const age = Date.now() - Date.parse(String(r.at));
+      if (!(age >= 0 && age <= FILED_MARKER_MAX_AGE_MS)) return undefined; // too old (or unreadable date): the request may long be decided
+      return typeof r.requestId === "string" ? r.requestId : undefined;
+    } catch { return undefined; }
+  }
+  /** A new preview starts a new offer: the earlier filed-request reminder no longer describes it. */
+  async function offerPreview(id: string, conv: number | undefined): Promise<GraduationPreview> {
+    await unlink(filedMarker(id)).catch(() => { /* none */ });
+    return graduation.preview(id, conv);
+  }
+  /**
    * File an owner-approval request on the hub (POST <hub>/v1/work/:id/requests). Never acts on the item. Returns the request id and
    * whether it was already pending; throws on anything else, so a tool can only say "queued" when the hub holds the request.
    * Plain fetch, not WorkClient: the outbox would turn a hub outage into a "queued" success that persists nothing on the hub.
@@ -348,7 +373,9 @@ export default function createTasksExtension(
     const hub = hubClient();
     if (!hub) throw new Error(`${NO_HUB} The owner cannot be asked.`);
     try {
-      return await hub.client.fileRequest(id, body); // the SDK's work.fileRequest against the hub, never queued in the outbox
+      const filed = await hub.client.fileRequest(id, body); // the SDK's work.fileRequest against the hub, never queued in the outbox
+      if (body.kind === "graduate") await rememberGraduateRequest(id, filed.requestId);
+      return filed;
     } catch (err) {
       if (err instanceof WorkQueuedError || err instanceof WorkRefusedError) throw err;
       // A typed SDK failure keeps its code (a transport or hub 5xx), so the wolf can tell a hub fault from a refusal.
@@ -551,7 +578,7 @@ export default function createTasksExtension(
   };
   async function previewWithRetry(id: string, conv: number | undefined): Promise<GraduationPreview> {
     for (let n = 0; ; n++) {
-      try { return await graduation.preview(id, conv); } catch (e) {
+      try { return await offerPreview(id, conv); } catch (e) {
         if (n >= GRAD_PREVIEW_RETRIES || !transientPreview(e)) throw e;
         await new Promise((r) => setTimeout(r, GRAD_RETRY_MS * (n + 1)));
       }
@@ -577,6 +604,7 @@ export default function createTasksExtension(
         continue;
       }
       if (item.graduated) { lines.push(`${id}: graduated`); continue; }
+      if (item.archived === true) { lines.push(`${id}: archived, not graduated`); continue; }
       // The newest task_graduate card that offered this id, when the conversation can show it: tells "not picked" from "picked but not done".
       let picked: boolean | undefined;
       try {
@@ -590,7 +618,12 @@ export default function createTasksExtension(
         // The owner picked it, but nothing graduates until a request is filed and approved: file it now from the stored preview and say what happened.
         try {
           const pending = await graduation.actions.pendingPreview(id);
-          if (!pending) throw new Error("its stored preview expired; offer it again to get a fresh one");
+          if (!pending) {
+            // No preview left: either it expired, or this wolf already filed the request (confirm spends the preview).
+            const rid = await filedGraduateRequest(id);
+            if (rid) { lines.push(`${id}: picked; an approval request (${rid}) was filed and may still be pending on the hub (it graduates when the owner approves it, in Needs you)`); continue; }
+            throw new Error("its stored preview expired; offer it again to get a fresh one");
+          }
           const done = await graduation.actions.confirm(id, pending.token, ctx.conversationId);
           lines.push(`${id}: picked, approval request ${done.requestId} ${done.status === "pending" ? "already pending" : "filed"}; it graduates when the owner approves it (Needs you)`);
         } catch (err) {
@@ -1905,7 +1938,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
           if (!args.ids?.length) {
             const id = wanted[0];
             try {
-              const preview = await graduation.preview(id, ctx.conversationId);
+              const preview = await offerPreview(id, ctx.conversationId);
               const shown = renderGraduationPreview(preview);
               if (preview.blocked) return text(`${shown}\n\nNothing can be requested from this preview. Tell the owner and try again later.`, true);
               const { requestId, existing } = await fileRequest(id, { kind: "graduate", preview: { contributions: preview.contributions, ...(preview.summary ? { summary: preview.summary } : {}) } });

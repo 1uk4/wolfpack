@@ -100,13 +100,13 @@ function SettingsMenu({ threadId, phone, onClose, extra }: { threadId: string; p
 	const steerId = useId();
 	const row = cn("flex w-full items-center gap-2 rounded-md px-2 py-1 text-sm", phone && "min-h-11");
 
-	// Focus moves in on open (the dialog itself until the switch is enabled, then the first control).
+	// Focus moves in on open (the dialog itself until the switch is enabled, then the checked autonomy radio, else the first control).
 	useEffect(() => {
 		const d = dialog.current;
 		if (!d) return;
 		const inside = document.activeElement && d.contains(document.activeElement) && document.activeElement !== d;
 		if (inside) return;
-		(d.querySelector(FOCUSABLE) as HTMLElement | null ?? d).focus();
+		(d.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]:not(:disabled)') ?? d.querySelector<HTMLElement>(FOCUSABLE) ?? d).focus();
 	}, [loaded, loadFailed]);
 
 	// On the phone sheet, Tab stays inside it.

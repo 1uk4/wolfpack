@@ -666,6 +666,26 @@ describe("the floating chat bar in the shell", () => {
 		assert.deepEqual(Array.from(menu.querySelectorAll('[data-testid="bar-autonomy"] [role="radio"]')).map((b) => b.textContent), ["Ask me", "Auto-ship", "Hands-off"]);
 	});
 
+	it("opening the settings popover focuses the checked autonomy radio, not the first button", async () => {
+		rowA = { settings: { tier: "main", autonomy: "hands-off" } };
+		await mount(THREAD_HASH);
+		// linkedom does not track focus: record what focus() is called on, the last call wins.
+		let proto = Object.getPrototypeOf(document.body) as { focus: () => void };
+		while (!Object.hasOwn(proto, "focus")) proto = Object.getPrototypeOf(proto) as { focus: () => void };
+		const real = proto.focus;
+		let last: HTMLElement | null = null;
+		proto.focus = function (this: HTMLElement) { last = this; };
+		try {
+			await act(async () => (q("chat-bar-settings") as HTMLElement).click());
+			await settle();
+		} finally {
+			proto.focus = real;
+		}
+		const focused = last as HTMLElement | null;
+		assert.equal(focused?.getAttribute("role"), "radio");
+		assert.equal(focused?.textContent, "Hands-off");
+	});
+
 	it("the autonomy radiogroup has one tab stop, arrows/Home/End move the selection, and the note is its description", async () => {
 		rowA = { settings: { tier: "main", autoShip: true }, mergeTarget: "wolf/w1" }; // an older wolfd: boolean only
 		await mount(THREAD_HASH);

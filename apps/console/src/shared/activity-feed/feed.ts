@@ -15,6 +15,8 @@ export interface FeedEvent {
 	verb: string;
 	actor: { kind?: string; wolf?: string; threadId?: string; parentThreadId?: string; subagent?: string; title?: string };
 	target?: { kind: string; id: string; domain?: string; title?: string };
+	/** runaway-killed only: the one-line owner text. */
+	summary?: string;
 }
 
 export interface FeedLine {
@@ -101,6 +103,7 @@ export function formatFeed(events: readonly FeedEvent[], opts: { private?: boole
 		} else if (e.verb === "thread-idle") phrase = "idle";
 		else if (e.verb === "subagent-spawned") phrase = `started ${sa ?? "subagent"}`;
 		else if (e.verb === "subagent-resumed") phrase = `${sa ?? "subagent"} resumed`;
+		else if (e.verb === "runaway-killed") phrase = e.summary ?? "runaway processes killed";
 		else if (e.verb === "subagent-finished") phrase = `${sa ?? "subagent"} finished`;
 		else {
 			const p = hub && e.verb === "kb-write" ? "updated" : PHRASE[e.verb];
@@ -117,7 +120,7 @@ export function formatFeed(events: readonly FeedEvent[], opts: { private?: boole
 			color: you || hub ? "hsl(0 0% 62%)" : wolfColor(wolf),
 			text: `${wolf} · ${phrase}${name ? ` ${name}` : ""}`,
 			time: e.at,
-			tone: e.verb === "needs-you" ? "amber" : "normal",
+			tone: e.verb === "needs-you" || e.verb === "runaway-killed" ? "amber" : "normal",
 			nodeId: nodeIdOf(e.target),
 			target: e.target ? { kind: e.target.kind, id: e.target.id, domain: e.target.domain } : undefined,
 			thread: !you && e.actor.wolf && threadId ? { wolf: e.actor.wolf, threadId } : undefined,

@@ -14,7 +14,7 @@ describe("toolEnded", () => {
     const conv = new ScriptedEngine({ delayMs: 1, script: [{ kind: "tool", name: "thread_open", args: { workId: "work-wolfpack-F1" }, updates: [], result: "Handed off work-wolfpack-F1: thread t." }] });
     const rt = new ThreadRuntime({ id: "w/home" } as never, conv, hostOf(ended));
     await rt.attach();
-    await rt.submit("go", "reject");
+    await rt.submit("go", "reject", [], { origin: "owner" });
     await vi.waitFor(() => expect(ended).toHaveLength(1));
     expect(ended[0]).toEqual(["w/home", "thread_open", { workId: "work-wolfpack-F1" }, "Handed off work-wolfpack-F1: thread t.", false]);
   });

@@ -23,6 +23,12 @@ describe("activity feed formatter", () => {
 		assert.deepEqual(texts([ev("answered")]), ["howler · answered"]);
 	});
 
+	it("a runaway kill reads its summary, amber", () => {
+		const l = formatFeed([ev("runaway-killed", { summary: "Killed 2 processes (sleep 900)" })], {})[0]!;
+		assert.equal(l.text, "howler · Killed 2 processes (sleep 900)");
+		assert.equal(l.tone, "amber");
+	});
+
 	it("a hub actor's kb-write reads 'curator updated <title>' in a neutral colour, and the private view drops the title", () => {
 		const hub = { kind: "hub", title: "curator" } as FeedEvent["actor"];
 		assert.deepEqual(texts([ev("kb-write", { actor: hub, target: kb })]), ["curator · updated Crawl Pipeline"]);

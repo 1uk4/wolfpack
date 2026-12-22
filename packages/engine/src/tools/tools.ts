@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { checkBroadSearch, checkWorkerCommand } from "../guards/command-guard.js";
 import { trackBashTool, trackWriteTool } from "./change-hook.js";
 import { checkWorkspaceTests } from "./test-rules.js";
+import { reapAfterBash, tagEnv } from "./proc-tag.js";
 import { bashViolation, fenceReadTool, fenceWriteTool, isSubagentConversation, threadIdOfConversation } from "./fence.js";
 import { READONLY_TOOL_NAMES, ReadOnlyTools } from "./readonly-tools.js";
 
@@ -128,6 +129,7 @@ export function prepareCodingBash(execution: BashExecution, api?: { conversation
   if (refused) throw new Error(refused);
   execution.env.WOLFPACK_AGENT_RUN = "1";
   const threadId = threadIdOfConversation(api?.conversationId);
+  tagEnv(execution.env, threadId, isSubagentConversation(api?.conversationId) ? String(api?.conversationId) : "main"); // before withoutGitHubCredentials rebuilds the env from it
   if (threadId) execution.env.WOLFPACK_THREAD_ID = threadId; // the CLI defaults --workspace from the spawning thread
   if (isSubagentConversation(api?.conversationId)) {
     const blocked = checkWorkerCommand(execution.command, execution.cwd);
@@ -186,7 +188,7 @@ const CodingTools = defineExtension({
     fenceReadTool(createReadTool({ images: lazyImageProcessor() })),
     trackWriteTool(fenceWriteTool(createWriteTool())),
     trackWriteTool(fenceWriteTool(createEditTool())),
-    trackBashTool(withDefaultBashTimeout(createBashTool({ prepare: (execution, api) => prepareCodingBash(execution, api) }))),
+    trackBashTool(reapAfterBash(withDefaultBashTimeout(createBashTool({ prepare: (execution, api) => prepareCodingBash(execution, api) })))),
   ],
 });
 

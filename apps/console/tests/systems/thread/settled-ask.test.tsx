@@ -64,4 +64,11 @@ describe("SettledAsk (paged)", () => {
 		assert.equal(host.querySelector("[data-testid=ask-record-header]")?.textContent, "Questions replaced by your message");
 		assert.equal(lines(host).length, 3);
 	});
+
+	it("shows the answer of an answered page on a replaced questionnaire", () => {
+		const host = show({ card, dismissed: true, closed: "superseded", pageAnswers: { q1: { value: "inside" } }, pagesDone: 1 });
+		const l = lines(host);
+		assert.match(l[0]!, /Which layout\?.*→.*Inside the chat bar/);
+		assert.match(l[1]!, /Which widths\?.*→ unanswered/);
+	});
 });

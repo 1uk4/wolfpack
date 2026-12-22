@@ -37,7 +37,7 @@ export interface ThreadHost {
   /** Every feature thread of this wolf. */
   featureThreads(): (ThreadSummary & { baseRef?: string })[];
   /** Send text into the feature's thread: an idle thread starts a turn, a busy one is steered. Throws when it has no thread or is closed (thread_closed). */
-  message(workId: string, text: string): Promise<"started" | "steered" | "queued">;
+  message(workId: string, text: string): Promise<"started" | "steered" | "queued" | "held">;
   /** From a feature thread's conversation: steer text into its opener's home thread (else the home thread) and note it on the feature. */
   reportHome(fromConversationId: string, text: string): Promise<{ to: string; noted: boolean; fellBack?: boolean }>;
 }

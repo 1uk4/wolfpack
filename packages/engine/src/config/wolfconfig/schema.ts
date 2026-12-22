@@ -124,6 +124,16 @@ export const WolfFileSchema = z.object({
     })
     .loose()
     .optional(),
+  watchdog: z
+    .object({
+      enabled: z.boolean().optional(),
+      intervalS: z.number().positive().optional(),
+      orphanGraceS: z.number().nonnegative().optional(),
+      cpuPct: z.number().positive().optional(),
+      cpuMinutes: z.number().positive().optional(),
+    })
+    .loose()
+    .optional(),
   memory: z
     .object({
       live: z.boolean().optional(),
@@ -178,6 +188,7 @@ export const KNOWN_TOP_LEVEL_KEYS: readonly string[] = [
   "prompts",
   "compaction",
   "memory",
+  "watchdog",
   "workspaces",
   "worktree",
 ];
@@ -225,6 +236,8 @@ export interface WolfConfig {
   };
   /** Context compaction policy (wolf.yaml `compaction:`); unset = pi-durable's defaults. `startAt` is an absolute token count. */
   compaction?: { startAt?: number; reserveTokens?: number; keepRecentTokens?: number; enabled?: boolean };
+  /** Runaway watchdog (wolf.yaml `watchdog:`); every field optional, wolfd applies the defaults (on, 60 s, 30 s, 90 %, 30 min). The CPU rule can kill a legitimate single process pinned at 90 % CPU or more for 30 minutes. */
+  watchdog?: { enabled?: boolean; intervalS?: number; orphanGraceS?: number; cpuPct?: number; cpuMinutes?: number };
   memory: {
     /** Durable memory may write the live roots. Off unless explicitly set (fail closed). */
     live: boolean;

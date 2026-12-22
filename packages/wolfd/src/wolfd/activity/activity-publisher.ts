@@ -28,6 +28,7 @@ const ACTIVITY_DEFAULT_TTL_MS: Record<string, number> = {
   "memory-observe": 20 * 60_000, // 4x the 5 min pool beat; the hub keeps the last one per wolf for the console's bars
   "needs-you": 60 * 60_000,
   answered: 60_000,
+  "runaway-killed": 24 * 60 * 60_000, // an owner-facing alarm; the live-feed TTL is capped at ACTIVITY_TTL_MAX_MS (1 h). The persisted record (history) is what the Pack banner reads
 };
 const FALLBACK_TTL_MS = 60_000;
 /** Live-only verbs: stale after an outage, so they never go through the outbox lane. Everything else is durable. */

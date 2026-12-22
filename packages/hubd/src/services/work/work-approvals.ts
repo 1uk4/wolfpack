@@ -96,9 +96,9 @@ export function createApprovalStore(d: ApprovalDeps) {
     if (!d.archive && toArchive.length > 1) {
       // A throw BEFORE the ledger append (a descendant's guard refused while the batch was staged in memory; afterStaged not reached) wrote nothing: fall back.
       // A throw after staging (the append or what follows it) may have written: never fall back, it would archive twice or hide a real store failure.
-      let staged = false;
-      try { applyBatch(d.roots, toArchive.map((id) => ({ id, ops: [{ op: "archive" as const }] })), { afterStaged: () => { staged = true; } }); return; } catch (e) {
-        if (staged) throw e;
+      let batchStaged = false;
+      try { applyBatch(d.roots, toArchive.map((id) => ({ id, ops: [{ op: "archive" as const }] })), { afterStaged: () => { batchStaged = true; } }); return; } catch (e) {
+        if (batchStaged) throw e;
         console.warn(`[work-approvals] ${tag}: batch archive refused, archiving one by one: ${e instanceof Error ? e.message : String(e)}`);
       }
     }
@@ -269,7 +269,6 @@ export function createApprovalStore(d: ApprovalDeps) {
       save([...all, req]);
       return req;
     },
-    /** Inside the write queue. The owner already approved (card pick, Graduate button): the approval is recorded inline, no request exists. */
     /** Before the write queue: stage the contribution files of a direct graduation (see `stageGraduationDelivery`). Never throws; undefined when there is nothing to stage. */
     async stageDirect(workId: string, body: DirectGraduateBody, fallbackWolf: string): Promise<(StagedContributions & { at: string }) | undefined> {
       try {
@@ -288,6 +287,7 @@ export function createApprovalStore(d: ApprovalDeps) {
         return await stageGraduationDelivery(d, req.requestedBy.wolf, item, contributions, now().toISOString());
       } catch { return undefined; }
     },
+    /** Inside the write queue. The owner already approved (card pick, Graduate button): the approval is recorded inline, no request exists. */
     graduateDirect(workId: string, body: DirectGraduateBody, by: Decider, fallbackWolf: string, tidy?: PendingTidy, staged?: StagedContributions & { at?: string }): { done: DirectGraduateResponse; closed: ApprovalRequest[] } {
       const item = itemOf(workId);
       // Graduated AND archived is done. Graduated but not archived is a half-finished earlier try (the archive failed): resume it.

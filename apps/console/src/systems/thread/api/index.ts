@@ -21,6 +21,9 @@ export interface WatchRun {
 	retryDelayMs?: number;
 	/** SDK source only: how long to wait for the first snapshot before reading the detail instead (default 3 s). */
 	snapshotWaitMs?: number;
+	/** Resume from this cursor (SDK source): the server replays only what was missed, and no first snapshot is awaited. */
+	cursor?: string;
+	onCursor?(cursor: string): void;
 	signal: AbortSignal;
 }
 
@@ -74,12 +77,12 @@ export async function runThreadWatch(run: WatchRun): Promise<void> {
 			if (report && !signal.aborted && !snapshotSeen) run.onError?.(e); // else the stream's own failure is what gets reported
 		}
 	};
-	const timer = run.api.snapshotFirst ? setTimeout(() => { if (!signal.aborted && !snapshotSeen) { run.onState?.("reconnecting"); void fallBack(true); } }, run.snapshotWaitMs ?? 3000) : undefined;
+	const timer = run.api.snapshotFirst && run.cursor === undefined ? setTimeout(() => { if (!signal.aborted && !snapshotSeen) { run.onState?.("reconnecting"); void fallBack(true); } }, run.snapshotWaitMs ?? 3000) : undefined;
 	try {
 		run.onState?.("connecting");
 		if (!run.api.snapshotFirst) await load();
 		if (signal.aborted) return;
-		const events = run.api.watchThread(run.id, { signal, onState: (s) => { if (!signal.aborted) run.onState?.(s); } });
+		const events = run.api.watchThread(run.id, { signal, ...(run.cursor !== undefined ? { cursor: run.cursor } : {}), ...(run.onCursor ? { onCursor: run.onCursor } : {}), onState: (s) => { if (!signal.aborted) run.onState?.(s); } });
 		for await (const e of events) {
 			if (signal.aborted) return;
 			if (e.type === "snapshot") { snapshotSeen = true; clearTimeout(timer); }

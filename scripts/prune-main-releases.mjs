@@ -14,8 +14,11 @@ import { fileURLToPath } from "node:url";
 
 const MAIN_TAG_RE = /^([a-z0-9]+)\/v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-main\.([1-9]\d*)$/;
 
-/** releases = [{ tag, isPrerelease }]; protectedTags = tags to keep regardless. Returns the tags to delete, sorted. */
-export function selectPrunable(releases, { keep = 3, protectedTags = [] } = {}) {
+/**
+ * releases = [{ tag, isPrerelease }]; protectedTags = tags to keep regardless. Returns the tags to delete, sorted.
+ * maxDeletes (optional) caps the result to the oldest N by version, so the newest prunable tags wait for a later run.
+ */
+export function selectPrunable(releases, { keep = 3, protectedTags = [], maxDeletes = Infinity } = {}) {
 	const byComp = {};
 	for (const r of releases) {
 		const m = MAIN_TAG_RE.exec(r.tag);
@@ -23,12 +26,14 @@ export function selectPrunable(releases, { keep = 3, protectedTags = [] } = {}) 
 		(byComp[m[1]] ??= []).push({ tag: r.tag, k: [+m[2], +m[3], +m[4], +m[5]] });
 	}
 	const keepSet = new Set(protectedTags);
-	const out = [];
+	const cmp = (a, b) => a.k[0] - b.k[0] || a.k[1] - b.k[1] || a.k[2] - b.k[2] || a.k[3] - b.k[3];
+	const candidates = [];
 	for (const list of Object.values(byComp)) {
-		list.sort((a, b) => b.k[0] - a.k[0] || b.k[1] - a.k[1] || b.k[2] - a.k[2] || b.k[3] - a.k[3]);
-		for (const x of list.slice(keep)) if (!keepSet.has(x.tag)) out.push(x.tag);
+		list.sort((a, b) => cmp(b, a));
+		for (const x of list.slice(keep)) if (!keepSet.has(x.tag)) candidates.push(x);
 	}
-	return out.sort();
+	candidates.sort(cmp);
+	return candidates.slice(0, maxDeletes).map((x) => x.tag).sort();
 }
 
 /**
@@ -57,13 +62,16 @@ function main(argv) {
 	const val = (f) => argv[argv.indexOf(f) + 1];
 	const keep = argv.includes("--keep") ? Number(val("--keep")) : 3;
 	if (!Number.isInteger(keep) || keep < 1) throw new Error("--keep must be a positive integer");
+	const maxDeletes = argv.includes("--max-deletes") ? Number(val("--max-deletes")) : 60;
+	if (!Number.isInteger(maxDeletes) || maxDeletes < 1) throw new Error("--max-deletes must be a positive integer");
 	const repoArgs = argv.includes("--repo") ? ["--repo", val("--repo")] : [];
 	const releases = JSON.parse(cli(["release", "list", ...repoArgs, "--limit", String(LIMIT), "--json", "tagName,isPrerelease"])).map((r) => ({ tag: r.tagName, isPrerelease: r.isPrerelease }));
 	// A manifest we cannot read means we cannot know what is referenced: fail rather than guess.
 	const manifest = JSON.parse(cli(["release", "download", "main-manifest", ...repoArgs, "-p", "main.json", "-O", "-"]));
 	if (releases.length >= LIMIT) console.warn(`::warning::release list hit --limit ${LIMIT}: older pre-releases may be missed`);
 	const protectedTags = manifestProtectedTags(manifest, process.env);
-	const doomed = selectPrunable(releases, { keep, protectedTags });
+	const total = selectPrunable(releases, { keep, protectedTags }).length;
+	const doomed = selectPrunable(releases, { keep, protectedTags, maxDeletes });
 	console.log(`${apply ? "deleting" : "would delete"} ${doomed.length} main pre-release(s)`);
 	let failed = 0;
 	for (const tag of doomed) {
@@ -76,6 +84,7 @@ function main(argv) {
 			console.error(String(e.message ?? e));
 		}
 	}
+	if (apply) console.log(`pruned ${doomed.length - failed} of ${total}; ${total - doomed.length} left for the next run`);
 	if (failed) throw new Error(`${failed} of ${doomed.length} deletes failed`);
 }
 

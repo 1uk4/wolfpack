@@ -41,3 +41,11 @@ describe("manifestProtectedTags", () => {
 		expect(manifestProtectedTags({ components: ok.components }, { EXPECTED_SHA: "def" })).toEqual(["hubd/v0.1.0-main.2"]);
 	});
 });
+
+describe("selectPrunable maxDeletes", () => {
+	it("caps the deletes at maxDeletes, taking the oldest version first", () => {
+		const rel = [1, 2, 3, 4, 5, 6].map((n) => pre(`hubd/v0.1.0-main.${n}`));
+		rel.push(...[1, 2, 3, 4].map((n) => pre(`hubd/v0.2.0-main.${n}`)));
+		expect(selectPrunable(rel, { maxDeletes: 3 })).toEqual(["hubd/v0.1.0-main.1", "hubd/v0.1.0-main.2", "hubd/v0.1.0-main.3"]);
+	});
+});

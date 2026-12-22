@@ -34,7 +34,7 @@ import {
   type WolfEngine,
 } from "@wolfpack/engine/turn";
 import { resolveToolNames, ReadOnlyTools, readOnlyToolsExcluding } from "@wolfpack/engine/tools";
-import type { ThreadTier } from "@wolfpack/protocol";
+import type { SubagentState, ThreadTier } from "@wolfpack/protocol";
 import { runDir } from "@wolfpack/client/node";
 import { ensureFolderWorkspace, loadWorkspaceSettings } from "@wolfpack/workspaces";
 import { parse as parseYaml } from "yaml";
@@ -518,7 +518,7 @@ async function startConfigured(
       // an owner's thread part is the thread id; a subagent's is its own id (`<parent>/sub-x`), which the registry serves too
       threadAlive: (id) => {
         const t = server.threads.get(id);
-        const state = (t?.threadSummary() as { state?: string } | undefined)?.state;
+        const state = (t?.threadSummary() as { state?: SubagentState } | undefined)?.state;
         return t !== undefined && state !== "done" && state !== "failed" && state !== "stopped";
       },
     });

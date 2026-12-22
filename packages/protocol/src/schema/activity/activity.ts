@@ -85,11 +85,11 @@ export const ActivityDetailSchema = z.object({
   /** kb-read only: the reading thread's kind. Absent = unknown. */
   threadKind: z.enum(["home", "feature", "subagent"]).optional().catch(undefined),
   /** runaway-killed only: one-line owner text, the (cut) command of the longest-running kill, its runtime in seconds, why, and the latest load average. Never env values. */
-  summary: cut(160).optional(),
-  command: cut(80).optional(),
-  runtimeS: z.number().nonnegative().optional(),
+  summary: cut(160).optional().catch(undefined),
+  command: cut(80).optional().catch(undefined),
+  runtimeS: z.number().nonnegative().optional().catch(undefined),
   killReason: z.enum(["orphan", "cpu", "turn-end"]).optional().catch(undefined),
-  load: z.number().nonnegative().optional(),
+  load: z.number().nonnegative().optional().catch(undefined),
   /** kb-read only, one event per kb_search at tool end: the entry ids it returned (at most 10, ids only). Such an event has no target and is not a read. */
   hits: z.array(cut(96)).transform((a) => a.slice(0, 10)).optional().catch(undefined),
 });

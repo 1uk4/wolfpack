@@ -30,7 +30,26 @@ describe("makeKillNotifier", () => {
     const { out, n } = setup();
     n([kill({ command: `node ${"x".repeat(200)} SECRET=abc` })]);
     expect(out[0]!.detail!.command!.length).toBeLessThanOrEqual(61);
-    expect(out[0]!.detail!.summary).not.toContain("SECRET");
+    expect(out[0]!.detail!.command).toBe("node … SECRET=…");
+    expect(out[0]!.detail!.summary).not.toContain("abc");
+  });
+  it.each([
+    ["executable basename only", "/usr/bin/node -e loop", "node -e loop"],
+    ["KEY=value", "env API_URL=https://x.io node a.js", "env API_URL=… node a.js"],
+    ["value after a secret-looking flag", "curl --password hunter2 --user bob", "curl --password … --user bob"],
+    ["flag=value with secret flag", "cli --api-key=abc", "cli --api-key=…"],
+    ["Bearer token", "curl -H Authorization: Bearer abc123", "curl -H Authorization: Bearer …"],
+    ["long opaque token", "run sk_live_ABCDEFGHIJKLMNOPQRSTUV x", "run … x"],
+  ])("redacts %s", (_n, command, expected) => {
+    const { out, n } = setup();
+    n([kill({ command })]);
+    expect(out[0]!.detail!.command).toBe(expected);
+    expect(out[0]!.detail!.summary).toContain(expected);
+  });
+  it("says 'Killed 1 runaway process' for a single kill", () => {
+    const { out, n } = setup();
+    n([kill()]);
+    expect(out[0]!.detail!.summary).toMatch(/^Killed 1 runaway process \u00b7/);
   });
   it("does not repeat the same thread and reason inside the dedupe window", () => {
     const { out, n, advance } = setup();

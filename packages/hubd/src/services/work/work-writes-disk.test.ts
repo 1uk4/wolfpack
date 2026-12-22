@@ -95,7 +95,7 @@ describe("work-writes disk bytes", () => {
     );
   });
 
-  it("link, schedule and section write the dependent's .md and ledger; the schedule lives only in the ledger", () => {
+  it("link, schedule and section write the dependent's .md and ledger; the schedule is in the ledger and rendered in the .md", () => {
     const w = world();
     applyOps(w.roots, w.A, [{ op: "link", rel: "blocks", target: w.B }, { op: "schedule", scheduledFor: "2026-02-01T10:00:00+00:00", durationMinutes: 30 }] as never);
     applyOps(w.roots, w.A, [{ op: "section", name: "plan", text: "do it" }] as never);
@@ -103,7 +103,7 @@ describe("work-writes disk bytes", () => {
       '---\nid: ID_B\nnodeType: work\nkind: task\ndomain: acme\ntitle: "B"\nstage: plan\nassignee: ranger\npartOf: ID_F\ndependsOn:\n  - ID_A\ncreated: 2026-01-02\nupdated: 2026-01-02\nrevision: 2\n---\n\n# B\n\n## Plan\n\n## Notes\n',
     );
     expect(w.md(w.A)).toBe(
-      '---\nid: ID_A\nnodeType: work\nkind: task\ndomain: acme\ntitle: "A"\nstage: plan\nassignee: ranger\npartOf: ID_F\ncreated: 2026-01-02\nupdated: 2026-01-02\nrevision: 3\n---\n\n# A\n\n## Plan\n\ndo it\n\n## Notes\n\n',
+      '---\nid: ID_A\nnodeType: work\nkind: task\ndomain: acme\ntitle: "A"\nstage: plan\nassignee: ranger\npartOf: ID_F\nscheduledFor: "2026-02-01T10:00:00+00:00"\ndurationMinutes: 30\ncreated: 2026-01-02\nupdated: 2026-01-02\nrevision: 3\n---\n\n# A\n\n## Plan\n\ndo it\n\n## Notes\n\n',
     );
     expect(w.ledgerAfterCreates()).toBe(
       [
@@ -140,14 +140,22 @@ describe("work-writes disk bytes", () => {
     );
   });
 
-  it("a hand-written .md keeps its title and body text across a write but loses unknown frontmatter keys (frontmatter is re-rendered from the ledger)", () => {
+  it("a hand-written .md keeps its title, body text, unknown frontmatter keys (in order) and its own created across a write (work-wolfpack-J9FbhqR)", () => {
     const w = world();
     const file = join(w.workDir, `${w.A}.md`);
     writeFileSync(file, `---\nid: ${w.A}\nnodeType: work\nkind: task\ndomain: acme\ntitle: "A"\nstage: plan\nassignee: ranger\nx-custom: keep me\ntags: [a, b]\ncreated: 2025-12-01\nupdated: 2025-12-01\nrevision: 1\n---\n\n# A\n\nfree text\n\n## Plan\n\nold plan\n`);
     applyOps(w.roots, w.A, [{ op: "note", text: "n1" }] as never);
     expect(w.md(w.A)).toBe(
-      '---\nid: ID_A\nnodeType: work\nkind: task\ndomain: acme\ntitle: "A"\nstage: plan\nassignee: ranger\npartOf: ID_F\ncreated: 2026-01-02\nupdated: 2026-01-02\nrevision: 2\n---\n\n# A\n\nfree text\n\n## Plan\n\nold plan\n\n## Record\n\n- 03:04 [hub·note] n1\n\n',
+      '---\nid: ID_A\nnodeType: work\nkind: task\ndomain: acme\ntitle: "A"\nstage: plan\nassignee: ranger\npartOf: ID_F\nx-custom: keep me\ntags: [a, b]\ncreated: 2025-12-01\nupdated: 2026-01-02\nrevision: 2\n---\n\n# A\n\nfree text\n\n## Plan\n\nold plan\n\n## Record\n\n- 03:04 [hub·note] n1\n\n',
     );
+  });
+
+  it("keeps a legacy-format created as written and fills a missing updated from the write (work-wolfpack-J9FbhqR)", () => {
+    const w = world();
+    writeFileSync(join(w.workDir, `${w.A}.md`), `---\nid: ${w.A}\nnodeType: work\nkind: task\ndomain: acme\ntitle: "A"\nstage: plan\nassignee: ranger\nowner-note:\n  - first\n  - second\ncreated: Dec 1, 2025\n---\n\n# A\n\ntext\n`);
+    applyOps(w.roots, w.A, [{ op: "note", text: "n1" }] as never);
+    const md = w.md(w.A);
+    expect(md).toContain("owner-note:\n  - first\n  - second\ncreated: Dec 1, 2025\nupdated: 2026-01-02\n");
   });
 
   it("a corrupt .md is replaced by a fresh render from the ledger (its body is lost), and a missing .md is recreated", () => {

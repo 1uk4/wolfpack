@@ -12,11 +12,13 @@ const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catc
 const start = (pid: number) => execFileSync("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8" }).trim().replace(/\s+/g, "_");
 const OWN = "aaaa1111";
 
-/** n loops tagged with `wolfd`; deadline-bound (they exit by themselves after 30 s) and killed in afterEach. */
-function loops(n: number, tag: string, wolfd: string, extra: Record<string, string> = {}): number[] {
+const IDLE = "setTimeout(()=>{},15000)";
+const BUSY = "const d=Date.now()+5000;while(Date.now()<d){}"; // only the incident test burns CPU
+/** n processes tagged with `wolfd`; idle unless `busy`; self-expiring (15 s / 5 s) and killed in afterEach. */
+function loops(n: number, tag: string, wolfd: string, extra: Record<string, string> = {}, busy = false): number[] {
   const pids: number[] = [];
   for (let i = 0; i < n; i++) {
-    const c = spawn("node", ["-e", "const d=Date.now()+30000;while(Date.now()<d){}"], { detached: true, stdio: "ignore", env: { ...process.env, WOLFPACK_OWNER: `${tag}/main`, WOLFPACK_CMD: `cmd${i}-${tag}`, WOLFPACK_WOLFD: wolfd, ...extra } });
+    const c = spawn("node", ["-e", busy ? BUSY : IDLE], { detached: true, stdio: "ignore", env: { ...process.env, WOLFPACK_OWNER: `${tag}/main`, WOLFPACK_CMD: `cmd${i}-${tag}`, WOLFPACK_WOLFD: wolfd, ...extra } });
     c.unref();
     children.push(c);
     pids.push(c.pid!);
@@ -34,17 +36,20 @@ const settle = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 it("kills 30 orphaned busy loops of a dead thread in one tick", async () => {
   const tag = `dead${process.pid}`;
-  const pids = loops(30, tag, `${OWN}:${process.pid}:${start(process.pid)}`);
+  const pids = loops(30, tag, `${OWN}:${process.pid}:${start(process.pid)}`, {}, true);
   await settle(1500);
   const batches: KillRecord[][] = [];
   watchdog(tag, batches).tick();
   await settle(1000);
-  expect(pids.filter(alive)).toEqual([]);
+  const survivors = pids.filter(alive);
+  killAll(); // free the CPU at once, not at afterEach
+  await settle(300);
+  expect(survivors).toEqual([]);
   expect(batches).toHaveLength(1);
   expect(batches[0]).toHaveLength(30);
 }, 30_000);
 
-it("leaves 30 loops of another live wolfd alone", async () => {
+it("leaves 30 idle processes of another live wolfd alone", async () => {
   const tag = `foreign${process.pid}`;
   // this test process plays the "other wolfd": alive, same start time
   const pids = loops(30, tag, `bbbb2222:${process.pid}:${start(process.pid)}`);
@@ -54,14 +59,14 @@ it("leaves 30 loops of another live wolfd alone", async () => {
   expect(pids.filter(alive)).toHaveLength(30);
 }, 30_000);
 
-it("kills 30 loops of a dead wolfd (its pid is gone) but spares a KEEP-marked one", async () => {
+it("kills 30 idle processes of a dead wolfd (its pid is gone) but spares a KEEP-marked one", async () => {
   const tag = `ghost${process.pid}`;
   const ghost = spawn("true"); // exits at once: a real pid that no longer exists
   await new Promise((r) => ghost.on("exit", r));
   const foreign = `bbbb2222:${ghost.pid}:Mon_Dec_21_09:00:00_2026`;
   expect(parseWolfd(foreign)?.pid).toBe(ghost.pid);
   const pids = loops(30, tag, foreign);
-  const keeper = spawn("sh", ["-c", "WOLFPACK_KEEP=$$ exec node -e 'const d=Date.now()+30000;while(Date.now()<d){}'"], { detached: true, stdio: "ignore", env: { ...process.env, WOLFPACK_OWNER: `${tag}/keep`, WOLFPACK_CMD: `keep-${tag}`, WOLFPACK_WOLFD: foreign } });
+  const keeper = spawn("sh", ["-c", "WOLFPACK_KEEP=$$ exec node -e 'setTimeout(()=>{},15000)'"], { detached: true, stdio: "ignore", env: { ...process.env, WOLFPACK_OWNER: `${tag}/keep`, WOLFPACK_CMD: `keep-${tag}`, WOLFPACK_WOLFD: foreign } });
   keeper.unref();
   children.push(keeper);
   await settle(1500);

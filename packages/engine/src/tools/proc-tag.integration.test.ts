@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { listTagged, reapAfterBash, tagEnv } from "./proc-tag.js";
 import { prepareCodingBash } from "./tools.js";
 
-const LOOP = "const e=Date.now()+30000;while(Date.now()<e){}"; // deadline-bounded busy loop
+const LOOP = "setTimeout(()=>{},15000)"; // idle, self-expiring after 15 s: the reaper's decisions need no CPU
 // root: starts a child (same env) and prints its pid, then spins
 const ROOT = `const c=require("child_process").spawn(process.execPath,["-e",${JSON.stringify(LOOP)}],{stdio:"ignore"});console.log(c.pid);${LOOP}`;
 // root: runs a child that backgrounds a loop and exits at once (the loop is reparented to init), prints the loop's pid, then spins
@@ -72,7 +72,7 @@ describe("reaping after a bash command", () => {
     }
   }, 30000);
 
-  it("through the real bash tool, a backgrounded busy loop is dead within 3 s of the result", async () => {
+  it("through the real bash tool, a backgrounded process is dead within 3 s of the result", async () => {
     try {
       const tool = reapAfterBash(createBashTool({ prepare: (execution, api) => prepareCodingBash(execution, api) }));
       let out = "";

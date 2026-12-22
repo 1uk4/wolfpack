@@ -204,7 +204,7 @@ export { readResendSet, resendDenTopics, type ResendSet } from "./den/resend.js"
 export { stampMessage, readStamps, type StampedFocus } from "./den/focus-stamps.js";
 export { createFocusStore, type FocusStore } from "./den/focus-store.js";
 export { readFocus, listFocused, threadOfConversation, readFocusOfConversation, writeEndedNotice, peekEndedNotice, clearEndedNotice, takeEndedNotice, readFeatureClosed, type Focus, type EndedNotice, type ClosedMarker } from "./den/focus-file.js";
-export { readThreadAutoShip, readThreadAutoShipSetting, writeThreadAutoShip } from "./den/thread-settings-file.js";
+export { readThreadAutoShip, readThreadAutoShipSetting, readThreadAutonomy, writeThreadAutonomy } from "./den/thread-settings-file.js";
 
 export {
   WorkPendingState,

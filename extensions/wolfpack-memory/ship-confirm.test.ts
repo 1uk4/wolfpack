@@ -306,13 +306,13 @@ describe("durable task_done ship gate (confirm card)", () => {
     expect(items.get(a.id)!.stage).toBe("approved");
 
     // flipped on in the composer: the very next task_done in this thread ships both, no card
-    await tw.client.v1.threads.update({ path: { id: tw.home }, body: { autoShip: true } });
+    await tw.client.v1.threads.update({ path: { id: tw.home }, body: { autonomy: "hands-off" } });
     await tw.submit("try again");
     expect(items.get(a.id)!.stage).toBe("shipped");
     expect(items.get(b.id)!.stage).toBe("shipped");
     const d1 = await tw.client.getThread(tw.home);
     expect(d1.pendingCards ?? []).toHaveLength(0);
-    expect(d1.settings).toEqual({ tier: "main", autoShip: true, steer: true });
+    expect(d1.settings).toEqual({ tier: "main", autonomy: "hands-off", autoShip: true, steer: true });
   });
 
   it("auto-ship off on the thread asks even when the wolf env says WOLFPACK_TASK_SHIP=auto", async () => {
@@ -326,9 +326,10 @@ describe("durable task_done ship gate (confirm card)", () => {
   it("the toggle belongs to its thread: another thread still asks", async () => {
     const t = add({ kind: "task", title: "Other thread" });
     tw = await wolf([toolUse(fauxToolCall("task_done", { id: t.id })), fauxAssistantMessage("asked")]);
-    await tw.client.v1.threads.update({ path: { id: tw.home }, body: { autoShip: true } });
+    await tw.client.v1.threads.update({ path: { id: tw.home }, body: { autonomy: "auto-ship" } });
     const feature = await tw.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-feat0001" });
-    expect((await tw.client.v1.threads.settings({ path: { id: feature.id } })).autoShip).toBe(false);
+    expect((await tw.client.v1.threads.settings({ path: { id: feature.id } })).autonomy).toBe("hands-off"); // a new feature thread defaults to hands-off
+    await tw.client.v1.threads.update({ path: { id: feature.id }, body: { autonomy: "ask" } });
     await tw.client.submit(feature.id, "finish", { whenBusy: "reject" });
     for await (const _ of tw.client.watchTurn(feature.id));
     expect((await tw.client.getThread(feature.id)).pendingCards).toHaveLength(1);

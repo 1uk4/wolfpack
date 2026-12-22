@@ -424,7 +424,11 @@ describe("appendRecordLines cap measures visible text, not id comments", () => {
   it("still answers log_full when visible text passes the cap", () => {
     expect(() => appendRecordLines(bodyWith(90), "feature", Array.from({ length: 20 }, (_, i) => line("x".repeat(230), `n${i}`)))).toThrow(/full/);
   });
-  it("answers log_full when the id comments pass 10x the cap", () => {
-    expect(() => appendRecordLines(bodyWith(1000), "feature", [line("new", "n1")])).toThrow(/full/);
+  it("folds the id-comment bloat instead of answering log_full when the ids pass 10x the cap", () => {
+    const r = appendRecordLines(bodyWith(1000), "feature", [line("new", "n1")]);
+    expect(r.added).toBe(1);
+    expect(r.dropped).toHaveLength(1);
+    expect(r.body).toContain("Earlier:");
+    expect(r.body.length).toBeLessThan(2000);
   });
 });

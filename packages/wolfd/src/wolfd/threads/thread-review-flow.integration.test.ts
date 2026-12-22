@@ -47,7 +47,7 @@ describe("thread_review over a real wolf", () => {
     const t = await tw.client.createThread!("testwolf", { kind: "feature", workItemId: FEATURE, firstPrompt: "build it", openerThreadId: tw.home });
     for await (const _ of tw.client.watchTurn(t.id));
     await tw.submit("how is it going?");
-    expect(seen).toContain("Thread: idle, branch feat/eat0001-demo-feature, opened by this home.");
+    expect(seen).toContain("Thread: idle, branch feat/eat0001-demo-feature, merges into main, autoship tasks, opened by this home.");
     expect(seen).toContain("Last reply:\\nFEATURE_SAYS_DONE");
     expect(seen).not.toContain("Unanswered asks");
   });

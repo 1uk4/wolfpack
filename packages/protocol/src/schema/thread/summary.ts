@@ -36,6 +36,8 @@ export const ThreadSummarySchema = z.object({
   // --- end feature progress ---
   /** Additive (composer controls): the thread's model tier and auto-ship toggle. Absent on subagent threads and older servers (= defaults). */
   settings: ThreadSettingsSchema.optional(),
+  /** Additive: the branch this feature thread merges its own PRs into (its `branch-base:` ref, else the branch it was cut from). Absent until the thread has a workspace. */
+  mergeTarget: z.string().optional(),
 });
 export type ThreadSummary = z.infer<typeof ThreadSummarySchema>;
 

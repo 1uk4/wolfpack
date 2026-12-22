@@ -21,7 +21,12 @@ interface Fence {
   /** Realpaths a call from inside this fence may read (besides the fence root itself). Undefined: reads are not fenced. */
   readRoots?: string[];
   rule?: WriteRule;
+  /** Compare paths case-insensitively (a case-insensitive filesystem: macOS). */
+  caseFold: boolean;
 }
+
+/** The default: macOS volumes are case-insensitive, so `/Users/X/Wolves` and `/users/x/wolves` are the same folder. */
+const FOLD_DEFAULT = process.platform === "darwin";
 
 const fenced = new Map<string, Fence>();
 
@@ -64,15 +69,15 @@ function real(p: string): string {
   return rest.length ? join(base, ...rest) : base;
 }
 
-const inside = (root: string, p: string): boolean => {
-  const rel = relative(root, p);
+const inside = (root: string, p: string, fold = FOLD_DEFAULT): boolean => {
+  const rel = fold ? relative(root.toLowerCase(), p.toLowerCase()) : relative(root, p);
   return rel === "" || (rel !== ".." && !rel.startsWith(".." + sep) && !isAbsolute(rel));
 };
 
 /** Fence a worktree: calls running in it (or below it) may only write inside it. `offLimits` are the paths bash may not name. */
 /** The third argument is options: read roots and/or a write rule (the frames dir: .html only, at most 2 MB). */
-export function fenceRoot(root: string, offLimits: string[] = [], o: { readRoots?: string[]; rule?: WriteRule } = {}): void {
-  fenced.set(real(root), { lexical: resolve(root), offLimits, ...(o.readRoots ? { readRoots: o.readRoots.map(real) } : {}), ...(o.rule ? { rule: o.rule } : {}) });
+export function fenceRoot(root: string, offLimits: string[] = [], o: { readRoots?: string[]; rule?: WriteRule; caseFold?: boolean } = {}): void {
+  fenced.set(real(root), { lexical: resolve(root), offLimits, caseFold: o.caseFold ?? FOLD_DEFAULT, ...(o.readRoots ? { readRoots: o.readRoots.map(real) } : {}), ...(o.rule ? { rule: o.rule } : {}) });
 }
 
 /**
@@ -112,50 +117,94 @@ export function pathVariants(p: string): string[] {
  * Matches a path of `paths` (any variant) as a whole path prefix: not inside a longer name (`/a/repo-other`, `/b/a/repo`).
  * Group 1 is the character before, group 2 the path. Undefined when there is nothing to match.
  */
-export function offLimitsRegex(paths: string[], except: string[] = []): RegExp | undefined {
+export function offLimitsRegex(paths: string[], except: string[] = [], fold = false): RegExp | undefined {
   const skip = new Set(except);
   const froms = [...new Set(paths.flatMap(pathVariants))].filter((f) => f && f !== "/" && !skip.has(f)).sort((a, b) => b.length - a.length);
   if (froms.length === 0) return undefined;
   const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`(^|[^\\w./~$-])(${froms.map(esc).join("|")})(?![\\w-]|\\.\\w)/?`, "g");
+  return new RegExp(`(^|[^\\w./~$-])(${froms.map(esc).join("|")})(?![\\w-]|\\.\\w)/?`, fold ? "gi" : "g");
 }
 
-/** The error for a bash command from `cwd` that names an off-limits path of its fence, or undefined. Best effort. */
+/** What every refusal says is off-limits. */
+const OFF_LIMITS_WHAT = "another worktree, the main checkout, the wolf's runtime folder or the pack secrets (.env and keys/ in the pack config dir)";
+
+/**
+ * Path tokens of a command: absolute and `~` paths, and relative ones that contain a `/` or start with `..` (resolved against
+ * `cwd`). Each is returned as written (resolved) and, when it exists, by realpath, so a symlink into an off-limits path is caught.
+ */
+function pathTokens(command: string, cwd: string): string[] {
+  const out: string[] = [];
+  for (const m of command.matchAll(/(?:^|[\s"'`(=:])([^\s"'`;|&<>()]+)/g)) {
+    const tok = m[1]!;
+    const abs = /^(~|\$HOME|\$\{HOME\}|\/)/.test(tok);
+    if (!abs && !tok.includes("/") && !tok.startsWith("..")) continue;
+    const raw = abs ? tok.replace(/^(~|\$HOME|\$\{HOME\})/, homedir()) : resolve(cwd, tok);
+    out.push(raw);
+    if (existsSync(raw)) out.push(real(raw));
+  }
+  return out;
+}
+
+/**
+ * The error for a bash command from `cwd` that names an off-limits path of its fence, or undefined. Best effort: absolute and
+ * `~` and relative paths are checked as written and by realpath (symlinks); a path built from variables, `cd ..` or a script is NOT seen.
+ */
 export function bashViolation(cwd: string, command: string): string | undefined {
   const home = cwd ? real(cwd) : "";
-  const hit = [...fenced].find(([r]) => home && inside(r, home));
+  const hit = [...fenced].find(([r, ff]) => home && inside(r, home, ff.caseFold));
   if (!hit) return undefined;
   const [root, f] = hit;
-  // (a worktree nested under an off-limits path is not a violation)
-  let text = command;
-  for (const own of [...new Set([root, f.lexical])]) text = text.split(own).join("");
-  const re = offLimitsRegex(f.offLimits);
+  // (a worktree nested under an off-limits path is not a violation; the own root is stripped only at a path boundary, so `/ws/feat-2` is not `/ws/feat`)
+  let text = [command, ...pathTokens(command, home)].join("\n");
+  for (const own of [...new Set([root, f.lexical])]) text = text.replace(new RegExp(own.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + `(?=[/"'\\s]|$)`, f.caseFold ? "gi" : "g"), "");
+  const re = offLimitsRegex(f.offLimits, [], f.caseFold);
   const m = re ? [...text.matchAll(re)][0] : undefined;
   if (!m) return undefined;
-  return `Refused: this command names ${m[2]}, which is off-limits (the repository's main checkout or the feature worktree). Use the same path under your working copy ${root} and run it from there; never edit or commit in the main checkout.`;
+  return `Refused: this command names ${m[2]}, which is off-limits (${OFF_LIMITS_WHAT}). Use the same path under your working copy ${root} and run it from there; never edit or commit in the main checkout.`;
 }
 
 /** The error for a write at `path` made from `cwd`, or undefined when it is allowed. */
 export function fenceViolation(cwd: string, path: string): string | undefined {
   const home = cwd ? real(cwd) : "";
-  const root = [...fenced.keys()].find((r) => home && inside(r, home));
-  if (!root) return undefined;
+  const hit = [...fenced].find(([r, ff]) => home && inside(r, home, ff.caseFold));
+  if (!hit) return undefined;
+  const root = hit[0];
   const expanded = path === "~" ? homedir() : path.startsWith("~/") ? join(homedir(), path.slice(2)) : path;
   const target = real(isAbsolute(expanded) ? expanded : resolve(cwd, expanded));
-  if (inside(root, target)) return undefined;
-  return `Refused: ${path} resolves to ${target}, outside your working copy. Your allowed root is ${root}; edit and write files only there (use a path relative to it). The repository's main checkout and the feature worktree are off-limits.`;
+  if (inside(root, target, hit[1].caseFold)) return undefined;
+  return `Refused: ${path} resolves to ${target}, outside your working copy. Your allowed root is ${root}; edit and write files only there (use a path relative to it). Off-limits: ${OFF_LIMITS_WHAT}.`;
 }
 
-/** The error for a read of `path` made from `cwd` inside a fence that has read roots, or undefined when it is allowed (or the fence does not limit reads). */
-export function readViolation(cwd: string, path: string): string | undefined {
+/** The non-glob prefix of a path: a literal glob in it (a star or a brace group) is resolved by the folder before its first glob segment. */
+function globPrefix(path: string): string {
+  const parts = path.split("/");
+  const i = parts.findIndex((x) => /[*?[\]{}]/.test(x));
+  return i < 0 ? path : parts.slice(0, i).join("/") || (path.startsWith("/") ? "/" : ".");
+}
+
+/**
+ * The error for a read of `path` made from `cwd` inside a fence, or undefined when it is allowed. Own files (inside the
+ * fence root) are never refused. Off-limits entries are refused, and so is a recursive walk (`recursive`: grep, find) that
+ * starts above one, since it would reach it from the parent. grep and find have no exclude option, so such a walk is refused
+ * rather than rewritten with excludes. A fence with read roots also limits reads to them.
+ */
+export function readViolation(cwd: string, path: string, o: { recursive?: boolean } = {}): string | undefined {
   const home = cwd ? real(cwd) : "";
-  const hit = [...fenced].find(([r, f]) => home && f.readRoots && inside(r, home));
+  const hit = [...fenced].find(([r, ff]) => home && inside(r, home, ff.caseFold));
   if (!hit) return undefined;
   const [root, f] = hit;
-  const expanded = path === "~" ? homedir() : path.startsWith("~/") ? join(homedir(), path.slice(2)) : path;
+  const lit = globPrefix(path);
+  const expanded = lit === "~" ? homedir() : lit.startsWith("~/") ? join(homedir(), lit.slice(2)) : lit;
   const target = real(isAbsolute(expanded) ? expanded : resolve(cwd, expanded));
-  const allowed = [root, ...(f.readRoots ?? [])];
-  if (allowed.some((r) => inside(r, target))) return undefined;
+  if (inside(root, target, f.caseFold)) return undefined;
+  const offs = f.offLimits.map(real).filter((x) => x !== root);
+  const barred = offs.find((x) => inside(x, target, f.caseFold));
+  if (barred) return `Refused: ${path} resolves to ${target}, inside ${barred}, which is off-limits (${OFF_LIMITS_WHAT}). Read only your own working copy ${root}.`;
+  const above = o.recursive ? offs.find((x) => inside(target, x, f.caseFold)) : undefined;
+  if (above) return `Refused: a recursive search from ${target} would walk into ${above}, which is off-limits (${OFF_LIMITS_WHAT}). Search inside your own working copy ${root}.`;
+  if (!f.readRoots) return undefined;
+  const allowed = [root, ...f.readRoots];
+  if (allowed.some((r) => inside(r, target, f.caseFold))) return undefined;
   return `Refused: ${path} resolves to ${target}, outside what you may read. You may read only: ${allowed.join(", ")}. Configuration, keys and the rest of the wolf's home are off-limits; never copy them into your output.`;
 }
 
@@ -179,7 +228,7 @@ function resultingBytes(tool: string, args: { content?: unknown; edits?: unknown
 /** The refusal from the root's own rule (the frames dir: .html only, at most 2 MB), or undefined. Only roots registered with a rule are checked. */
 function ruleViolation(cwd: string, path: string, tool: string, args: object): string | undefined {
   const home = real(cwd);
-  const hit = [...fenced].find(([r]) => inside(r, home));
+  const hit = [...fenced].find(([r, ff]) => inside(r, home, ff.caseFold));
   if (!hit || !hit[1].rule) return undefined;
   const expanded = path === "~" ? homedir() : path.startsWith("~/") ? join(homedir(), path.slice(2)) : path;
   const target = real(isAbsolute(expanded) ? expanded : resolve(cwd, expanded));
@@ -218,7 +267,7 @@ export function fenceReadTool<T extends Executable>(tool: T): T {
     execute: (args: { path?: unknown }, api: { env?: { cwd?: string } }, context: unknown) => {
       const cwd = api.env?.cwd;
       if (cwd && typeof args?.path === "string") {
-        const refused = readViolation(cwd, args.path);
+        const refused = readViolation(cwd, args.path, { recursive: tool.name === "grep" || tool.name === "find" });
         if (refused) throw new Error(refused);
       }
       return inner(args, api, context);

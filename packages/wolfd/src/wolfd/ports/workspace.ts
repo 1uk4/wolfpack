@@ -5,7 +5,7 @@ export type { BranchIndex, BranchNode, Owner, BaseDiff, ChangeSet, ChangeEvent, 
 
 export type GitInfo = InstanceType<typeof ws.GitInfo>;
 
-export interface WorkspacePort extends Pick<typeof import("@wolfpack/workspaces"), "defaultInstallLimiter" | "loadManifest" | "locatePnpm" | "manifestDigest" | "manifestRef" | "rebuildWorkspace" | "validateOrigin" | "discoverWorkspaces" | "listRepos" | "workspaceOfPath" | "WriterGuard" | "abandonChild" | "dependenciesLine" | "installDependencies" | "wantsInstall" | "gitOk" | "mergeChild" | "createChildWorkspace" | "createHomeChildWorkspace" | "defaultIsolation" | "ensureFeatureWorkspace" | "isWriter" | "repoOf" | "resolveWorkspacesRoot" | "workspaceConflict" | "featureBranch"> {
+export interface WorkspacePort extends Pick<typeof import("@wolfpack/workspaces"), "defaultInstallLimiter" | "loadManifest" | "locatePnpm" | "manifestDigest" | "manifestRef" | "rebuildWorkspace" | "validateOrigin" | "discoverWorkspaces" | "listRepos" | "workspaceOfPath" | "WriterGuard" | "abandonChild" | "dependenciesLine" | "installDependencies" | "wantsInstall" | "gitOk" | "mergeChild" | "createChildWorkspace" | "createHomeChildWorkspace" | "defaultIsolation" | "ensureFeatureWorkspace" | "isWriter" | "repoOf" | "resolveWorkspacesRoot" | "workspaceConflict" | "featureBranch" | "uncleanReason" | "isHomeChildBranch"> {
   gitRaw: typeof ws.gitRaw;
   gitSync: typeof ws.gitSync;
   insideGitCheckout: typeof ws.insideGitCheckout;

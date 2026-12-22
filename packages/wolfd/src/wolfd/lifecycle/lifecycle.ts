@@ -155,7 +155,9 @@ export class Lifecycle {
     this.d.http.closeAllConnections();
     await new Promise<void>((resolve) => this.d.http.close(() => resolve()));
     if (this.socketPath) rmSync(this.socketPath, { force: true });
-    this.d.subagents()?.close();
+    const kids = this.d.subagents();
+    kids?.close();
+    await kids?.settled(); // (a finished child's worktree cleanup must not outlive wolfd: it would run against a repo the caller removes next)
     this.d.ws.close();
     for (const t of this.d.threads.values()) await t.close();
     this.d.mem.dispose();

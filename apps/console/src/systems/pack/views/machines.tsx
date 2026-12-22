@@ -1,5 +1,6 @@
 "use client";
 // Pack machine cards and the health section (PK-02, PK-03). Services come from the pack health, the machine list and the hub's updates view.
+import { subscriptionDemoOn } from "../../../shared/app/subscription-demo";
 import { useEffect, useState, type ReactNode } from "react";
 import { clearPendingUpdate, setPendingBase, usePendingUpdates } from "../pending-update";
 import { useWritesEnabled } from "../../../shared/app/app";
@@ -150,7 +151,7 @@ export function MachineCard({ thisMachine = null, machine, health, wolves, updat
 			<Notice inset notice={restartMachine.notice ?? restartWolf.notice} />
 			{online ? (
 				<div className="flex min-h-[42px] flex-wrap items-center gap-2 border-t border-border px-3.5 py-2 text-sm">
-					<SubscriptionControl machine={machine.id} canAsk={commands.has("subscription.get") && commands.has("subscription.set")} writes={writes} reported={machine.channel} />
+					<SubscriptionControl machine={machine.id} canAsk={(commands.has("subscription.get") && commands.has("subscription.set")) || subscriptionDemoOn()} writes={writes} reported={machine.channel} components={[...updates.map((u) => u.name), "workerd", "wolfd", ...(isHub ? ["console", "hubd"] : [])]} />
 					<Button disabled={check === "checking"} onClick={() => void checkNow()}>Check now</Button>
 					{checked ? <span role="status" className="text-xs text-muted-foreground">{checked}</span> : null}
 				</div>

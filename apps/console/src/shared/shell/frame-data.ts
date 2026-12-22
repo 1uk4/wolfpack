@@ -132,10 +132,12 @@ export function useFrameThreadGit(threadId: string): { label: string } | null {
 
 /** What is behind a newer release, for the sidebar's update notice. */
 export function useFrameUpdates(): { load: Load<UpdatesView> } {
-	return { load: loadOf(useUpdates()) };
+	const load = loadOf(useUpdates());
+	return { load: updatesDemoOn() ? { status: "ready", data: UPDATES_DEMO, asOf: null } : load };
 }
 
 // ---- F17e-4c: update cards, release notes, what's new (all through the updates system's existing api) ----
+import { UPDATES_DEMO, updatesDemoOn } from "../app/updates-demo";
 import { ranCommand } from "../app/command-result";
 import { useWritesEnabled } from "../app/app";
 import { useNotes, useUpdates, type NotesView } from "../../systems/updates/hooks";

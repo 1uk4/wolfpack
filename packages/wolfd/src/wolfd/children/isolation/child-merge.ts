@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { unfenceRoot } from "@wolfpack/engine/tools/fence.js";
 import { activeResolver, byName, holderName, isActive } from "../store/child-records.js";
 import { dirtyCount, unmergedCount } from "./child-git.js";
+import { inspectFinishedWorktree, removeCleanWorktree, withWorktreeLock } from "./child-cleanup.js";
 import type { ToolOutcome } from "../child-types.js";
 import { conflictBrief, conflictText, dirtyText, homeText, manualText, mergedText, ShipEvents } from "./subagent-merge.js";
 import { subAgentHead } from "@wolfpack/engine/notices/injected-text.js";
@@ -18,7 +19,7 @@ import { list, spawn } from "../child-spawn.js";
 import { stop } from "../child-start.js";
 import { tell } from "../child-delivery.js";
 const { isCompleteStage } = kb();
-const { abandonChild, gitOk, mergeChild } = workspace();
+const { abandonChild, gitOk, mergeChild, isHomeChildBranch } = workspace();
 
 /** Watch a home or feature thread for ships (the server calls this for every such thread). */
 export function watchShips(ctx: ChildCtx, thread: ThreadRuntime): void {
@@ -87,7 +88,7 @@ function heldBy(ctx: ChildCtx, rec: ChildRecord): string | undefined {
 
 /** The feature workspace a child merges into, or undefined for a home child (no feature branch). */
 export function featureWsOf(ctx: ChildCtx, rec: ChildRecord): Workspace | undefined {
-  if (rec.workspace?.branch.startsWith("feat/home--")) return undefined;
+  if (rec.workspace && isHomeChildBranch(rec.workspace.branch)) return undefined;
   return loadThreads(ctx.port.den, (e) => ctx.port.onError(e)).find((t) => t.id === rec.parentThreadId)?.workspace;
 }
 
@@ -153,6 +154,45 @@ export async function mergeRec(ctx: ChildCtx, rec: ChildRecord, notify = true): 
   } finally {
     ctx.merging.delete(rec.id);
   }
+}
+
+/**
+ * A child ended (done, failed or stopped): drop its own worktree and branch when that loses nothing; otherwise keep it and
+ * log why. Runs under the child's worktree lock; a resume in flight, a live child or a holder found just before the
+ * removal cancels it.
+ */
+export async function cleanupFinished(ctx: ChildCtx, rec: ChildRecord): Promise<void> {
+  if (!rec.workspace || ctx.closed) return;
+  const removed = await withWorktreeLock(ctx, rec.id, async (): Promise<boolean> => {
+    const ws = rec.workspace;
+    if (!ws || ctx.closed) return false;
+    const busy = (): boolean => isActive(rec) || ctx.starting.has(rec.id) || ctx.merging.has(rec.id) || (ctx.resumeIntent.get(rec.id) ?? 0) > 0 || heldBy(ctx, rec) !== undefined;
+    const keep = (why: string): false => (ctx.log.append(rec.id, "system", "parent", "error", `worktree ${ws.path} kept: ${why}`), false);
+    if (busy()) return false;
+    const feature = featureWsOf(ctx, rec);
+    if (!feature && !isHomeChildBranch(ws.branch)) return keep("its parent feature workspace is not known");
+    const why = await inspectFinishedWorktree(rec, feature?.branch);
+    if (why) return keep(why);
+    if (busy()) return false; // (the child came back while git was read: nothing is removed)
+    let warning: string | undefined;
+    try {
+      warning = await removeCleanWorktree(ws);
+    } catch (e) {
+      return keep(`removal refused: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`);
+    }
+    // The worktree is gone: hand over to workspaceCleaned whatever happened to the branch.
+    ctx.installs.abortAt(ws.path);
+    unfenceRoot(ws.path);
+    rec.workspaceCleaned = ws;
+    delete rec.workspace;
+    ctx.guard.releaseAll(rec.id);
+    ctx.persist();
+    if (warning) ctx.port.onError(new Error(`subagent ${rec.id}: ${warning}`));
+    ctx.log.append(rec.id, "system", "parent", "result", `removed the finished worktree ${ws.path}${warning ? ` (${warning})` : ` and branch ${ws.branch}`}`);
+    return true;
+  });
+  // (outside the lock: the end-of-feature turn it may start must never wait on this child's worktree operations)
+  if (removed) childResolved(ctx, rec, true);
 }
 
 /** What the tool's gate needs to know before an abandon: the branch and its unmerged commits (undefined count: could not be counted, so ask). Undefined when there is nothing to abandon. */

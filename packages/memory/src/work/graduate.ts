@@ -38,6 +38,7 @@ import { distillTopic, existingFor, type DistilledContribution, type DistillInpu
 import type { KbPort } from "../kb-port/kb-port.js";
 import { extractRecord, recordLines as recordLinesOf, withoutRecord } from "../work-log/work-record.js";
 import { numberRecordLines, stripSources } from "@wolfpack/work/node";
+import { readRecordArchive, withArchivedRecord } from "./graduate-archive.js";
 import { staleBuildWarning } from "./build-stamp.js";
 import { hasRollupZone, outcomesText, stripRollupMarkers, totalsText, totalsValues, withoutRollup } from "./rollup.js";
 import { scanSecrets } from "@wolfpack/kb-core";
@@ -504,7 +505,7 @@ export interface GraduationDistillRequest {
 export function graduationDistillInput(o: { item: WorkItem; all: WorkItem[]; rawBody: string | null; roots?: KbRoots; today?: string }): GraduationDistillRequest {
   const { item, all } = o;
   // The sources in the Record's comments are for audit: the model and the entries never see them.
-  const body = o.rawBody === null ? null : stripSources(o.rawBody);
+  const body = o.rawBody === null ? null : stripSources(withArchivedRecord(o.rawBody, readRecordArchive(o.roots, item.id as string)));
   const input = buildGraduationInput({ item, all, body: body ?? "", roots: o.roots });
   const isInitiative = isContainerRole(item);
   const standing = isStanding(item, all);

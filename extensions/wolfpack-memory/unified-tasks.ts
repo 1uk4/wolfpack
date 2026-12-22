@@ -1106,7 +1106,8 @@ export default function createTasksExtension(
                   result.push(`Bound to next: [${next.id}] ${next.title}`);
                 }
               } else if (openLeft) {
-                result.push(`Not bound to another task (bindNext is off): the feature still has open tasks, e.g. [${openLeft.id}] ${openLeft.title}.`);
+                const note = `Not bound to another task (bindNext is off): the feature still has open tasks, e.g. [${openLeft.id}] ${openLeft.title}.`;
+                if (await clearBinding(ctx)) { clearCache(binding.taskId); result.push(note); } else result.push(`${note} ${STAYS_BOUND}`);
               } else if (readyToGraduate(realFeature, all)) {
                 const refused = await writeBinding(ctx, realFeature.id as string, binding.domain, realFeature.id as string);
                 if (refused) {

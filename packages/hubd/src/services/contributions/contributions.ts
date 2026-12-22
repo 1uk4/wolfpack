@@ -233,7 +233,7 @@ export interface StagedContributions {
 }
 
 /** Staged files older than this belong to a crashed or abandoned write: the sweep removes them. */
-export const STALE_STAGED_MS = 10 * 60_000;
+const STALE_STAGED_MS = 10 * 60_000;
 const STAGED_TMP = /^\..+\.[0-9a-f]+\.tmp$/;
 
 /**

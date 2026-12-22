@@ -77,13 +77,13 @@ describe("RunawayWatchdog", () => {
   });
 
   it("checks a subagent's own thread id (<wolf>/sub-x), not its wolf name", () => {
-    const sub = proc(10, { owner: "1uk4/sub-ab12cd34/conv9" });
+    const sub = proc(10, { owner: "wolfa/sub-ab12cd34/conv9" });
     const r = rig([sub], { orphanGraceS: 0 });
-    r.alive.add("1uk4"); // the wolf's name is not a thread; only the subagent's id counts
+    r.alive.add("wolfa"); // the wolf's name is not a thread; only the subagent's id counts
     r.wd.tick();
     expect(r.killed).toEqual([10]);
     const r2 = rig([sub], { orphanGraceS: 0 });
-    r2.alive.add("1uk4/sub-ab12cd34");
+    r2.alive.add("wolfa/sub-ab12cd34");
     r2.wd.tick();
     expect(r2.killed).toEqual([]);
   });

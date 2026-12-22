@@ -454,7 +454,7 @@ export function appendWorkLedger(roots: KbRoots, events: WorkEvent[]): void {
       if (p) added.push(p);
     }
     // The fold of the file before our lines plus these lines is the fold after: keep it warm instead of a full refold on the next read.
-    if (postSig) ledgerCache.set(file, { sig: postSig, events: before.events.concat(added), ...(before.folded ? { folded: foldWork(added, before.folded) } : {}) });
+    if (postSig) ledgerCache.set(file, { sig: postSig, events: before.events.concat(added), ...(before.folded ? { folded: foldIncremental(added, before.folded) } : {}) });
     else ledgerCache.delete(file);
   }
 }
@@ -563,8 +563,6 @@ export function flushWorkTransaction(tx: WorkTransaction, hooks: { afterAppend?:
   return { touched: [...touched], ...(renderError !== undefined ? { renderError } : {}) };
 }
 
-/** Tests only: memoised items are shared, so freeze them to make a mutating caller throw. */
-/** Callers get their own mutable copy of each item (shallow, arrays copied): the memo holds the shared originals and is never handed out. */
 /** An item the caller may mutate: a shallow copy with its arrays copied (the memo's shared original is never handed out). */
 export function copyWorkItem(item: WorkItem): WorkItem {
   const c: Record<string, unknown> = { ...item };
@@ -578,9 +576,17 @@ function copyState(state: ReadonlyMap<WorkId, WorkItem>): Map<WorkId, WorkItem> 
   return out;
 }
 
+/** Tests only: memoised items are shared, so freeze them to make a mutating caller throw. */
 function freezeItem(item: WorkItem): void {
   for (const v of Object.values(item)) if (Array.isArray(v)) Object.freeze(v);
   Object.freeze(item);
+}
+
+/** An incremental fold: freeze (tests only) the items it created or replaced; the seed's items are already frozen. */
+function foldIncremental(events: WorkEvent[], seed: ReadonlyMap<WorkId, WorkItem>): Map<WorkId, WorkItem> {
+  const state = foldWork(events, seed);
+  if (process.env.NODE_ENV === "test") for (const [id, item] of state) if (seed.get(id) !== item) freezeItem(item);
+  return state;
 }
 
 /** Inside an open transaction the fold covers the file events plus the pending ones: memoised per transaction, valid while neither changed. */
@@ -604,7 +610,7 @@ export function peekWorkState(roots: KbRoots): ReadonlyMap<WorkId, WorkItem> {
     if (memo && entry && memo.base === entry.events) {
       if (memo.n === open.events.length) return memo.state;
       if (memo.n < open.events.length) {
-        const state = foldWork(open.events.slice(memo.n), memo.state);
+        const state = foldIncremental(open.events.slice(memo.n), memo.state);
         txFolds.set(open, { n: open.events.length, base: entry.events, state });
         return state;
       }

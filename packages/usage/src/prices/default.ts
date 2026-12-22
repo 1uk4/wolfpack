@@ -64,6 +64,18 @@ export const DEFAULT_PRICES: PriceTable = {
       "cacheRead": 0.5,
       "cacheWrite": 6.25
     },
+    "anthropic/claude-opus-5-6": {
+      "input": 4,
+      "output": 20,
+      "cacheRead": 0.2,
+      "cacheWrite": 5
+    },
+    "anthropic/claude-sonnet-5-6": {
+      "input": 2,
+      "output": 10,
+      "cacheRead": 0.1,
+      "cacheWrite": 2.5
+    },
     "anthropic/claude-opus-5-5": {
       "input": 4,
       "output": 20,

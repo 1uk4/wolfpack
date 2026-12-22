@@ -144,7 +144,7 @@ describe("StatusPanel strip", () => {
 		assert.equal(host.querySelector('[data-testid="status-panel-body"]'), null);
 		assert.match(host.querySelector('[data-testid="status-task"]')!.textContent!, /Fix the lamp/);
 		assert.match(host.querySelector('[data-testid="status-pin"]')!.textContent!, /Ship list/);
-		await act(async () => { (host.querySelector('[aria-label="Hide task"]') as HTMLElement).click(); });
+		await act(async () => { (host.querySelector('[aria-label="Hide task Fix the lamp"]') as HTMLElement).click(); });
 		assert.equal(hidden, 1);
 		await act(async () => { (host.querySelector('[aria-label="Unpin Ship list"]') as HTMLElement).click(); });
 		assert.equal(host.querySelectorAll('[data-testid="status-pin"]').length, 0);

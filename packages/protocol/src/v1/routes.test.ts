@@ -108,6 +108,7 @@ describe("v1 route table", () => {
     const body = V1_ROUTES.find((x) => `${x.method} ${x.path}` === "PATCH /v1/threads/:id")!.body!;
     expect(body.safeParse({ closed: true }).success).toBe(true);
     expect(body.safeParse({ closed: false }).success).toBe(true);
+    expect(body.safeParse({ closed: true, tier: "main" }).success).toBe(true);
     expect(body.safeParse({}).success).toBe(false);
   });
 

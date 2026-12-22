@@ -113,7 +113,7 @@ interface RowProps {
 	actions: ReturnType<typeof useFrameThreadActions>;
 	reload: () => void;
 	/** Shows a failed Close or Reopen to the owner. */
-	onError: (message: string) => void;
+	onError: (message: string | null) => void;
 }
 
 function errText(e: unknown): string {
@@ -154,8 +154,8 @@ function Row({ t, active, selected, nested, indented, offline, dot, progress, wo
 	const closed = t.closed === true || t.archived === true;
 	const menuItems = feature
 		? closed
-			? [...(t.closedReason === CLOSED_BY_OWNER ? [{ id: "reopen", label: "Reopen", onPick: () => void actions.reopen(t.id).then(reload, (e: unknown) => onError(`Could not reopen the thread: ${errText(e)}`)) }] : []), { id: "remove", label: "Remove…", onPick: () => onRemove(t) }]
-			: [{ id: "close", label: "Close thread", onPick: () => void actions.close(t.id).then(reload, (e: unknown) => onError(`Could not close the thread: ${errText(e)}`)) }]
+			? [...(t.closedReason === CLOSED_BY_OWNER ? [{ id: "reopen", label: "Reopen", onPick: () => void actions.reopen(t.id).then(() => { onError(null); reload(); }, (e: unknown) => onError(`Could not reopen the thread: ${errText(e)}`)) }] : []), { id: "remove", label: "Remove…", onPick: () => onRemove(t) }]
+			: [{ id: "close", label: "Close thread", onPick: () => void actions.close(t.id).then(() => { onError(null); reload(); }, (e: unknown) => onError(`Could not close the thread: ${errText(e)}`)) }]
 		: [];
 	return (
 		<div className="group/row relative" data-testid="row-wrap">

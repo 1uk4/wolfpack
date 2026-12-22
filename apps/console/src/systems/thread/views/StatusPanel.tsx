@@ -87,11 +87,11 @@ export function StatusPanel({ threadId, context, feature, objects, boundTask, bo
 					})()}
 				</button>
 				{(pins.length > 0 || (boundTask && !taskHidden)) && (
-					<ul data-testid="status-strip" className="flex items-center gap-1 overflow-x-auto px-2 pb-1 [scrollbar-width:none]">
+					<ul aria-label="Pinned" data-testid="status-strip" className="flex items-center gap-1 overflow-x-auto px-2 pb-1 [scrollbar-width:none]">
 						{boundTask && !taskHidden && (
 							<li data-testid="status-task" className="flex shrink-0 items-center rounded-full border border-border bg-muted/40 pl-2">
 								<button type="button" onClick={() => onOpenWork?.(boundTask)} className="flex min-h-11 max-w-56 min-w-0 items-center gap-1.5 text-left text-xs"><PinIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" /><span className="truncate">{boundTitle ?? boundTask}</span></button>
-								<button type="button" aria-label="Hide task" onClick={onHideTask} className={cn("mx-1 inline-flex size-6 shrink-0 items-center justify-center rounded-full hover:bg-accent before:-inset-2.5", hitArea)}><X aria-hidden="true" className="size-3.5" /></button>
+								<button type="button" aria-label={`Hide task ${boundTitle || boundTask}`} onClick={onHideTask} className={cn("mx-1 inline-flex size-6 shrink-0 items-center justify-center rounded-full hover:bg-accent before:-inset-2.5", hitArea)}><X aria-hidden="true" className="size-3.5" /></button>
 							</li>
 						)}
 						{pins.map((p) => {

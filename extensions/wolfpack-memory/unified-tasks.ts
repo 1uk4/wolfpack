@@ -71,7 +71,7 @@ import {
   sweepPendingDistills,
   runFinalPass,
   type WorkRecordStore,
-  readThreadAutoShip,
+  readThreadAutoShipSetting,
   createFocusStore,
 } from "@wolfpack/memory";
 import {
@@ -309,11 +309,11 @@ export default function createTasksExtension(
   const { wolfDen, wolfName, domains } = context;
 
   const env = context.env ?? process.env;
-  // Ship policy: `config.autoShip` wins when set (tests). Else WOLFPACK_TASK_SHIP=auto is a wolf-wide override that ships
-  // everywhere; otherwise the thread's own composer toggle decides, read per call (wolfd keeps it in
+  // Ship policy: `config.autoShip` wins when set (tests). Else the thread's own stored toggle decides (off = card, even under WOLFPACK_TASK_SHIP=auto); with none stored,
+  // WOLFPACK_TASK_SHIP=auto ships everywhere, else the card. Unknown = ask, read per call (wolfd keeps it in
   // <den>/factory/conversations/<cid>/thread-settings.json, so a flip applies to the very next task_done).
   const envAuto = resolveShipPolicy(env) === "auto";
-  const autoShipFor = (ctx: ToolContext): boolean => config.autoShip ?? (envAuto || readThreadAutoShip(wolfDen, ctx.conversationId));
+  const autoShipFor = (ctx: ToolContext): boolean => config.autoShip ?? readThreadAutoShipSetting(wolfDen, ctx.conversationId) ?? envAuto;
   const client = makeClient(wolfDen, wolfName, context.env);
   /** The bound item for the tools: this conversation's thread focus (packages/memory focus-file, ADR 0036), read fresh each call. */
   const readBound = (ctx: ToolContext): Promise<ActiveBinding | null> => readBinding(ctx);
@@ -340,6 +340,31 @@ export default function createTasksExtension(
     return hub;
   }
   /**
+   * The graduate request this wolf last had the hub accept for an item, kept beside the previews (a worker token cannot list the hub's
+   * requests). Lets the reconcile say "approval pending" once the preview token is spent, instead of "preview expired".
+   */
+  const filedMarker = (id: string) => join(wolfDen, "tasks", "graduation", `filed-${id}.json`);
+  async function rememberGraduateRequest(id: string, requestId: string): Promise<void> {
+    try {
+      await mkdir(dirname(filedMarker(id)), { recursive: true });
+      await writeFile(filedMarker(id), JSON.stringify({ requestId, at: new Date().toISOString() }));
+    } catch { /* the request is on the hub; only the reminder failed */ }
+  }
+  const FILED_MARKER_MAX_AGE_MS = 7 * 24 * 3_600_000;
+  async function filedGraduateRequest(id: string): Promise<string | undefined> {
+    try {
+      const r = JSON.parse(await readFile(filedMarker(id), "utf-8")) as { requestId?: unknown; at?: unknown };
+      const age = Date.now() - Date.parse(String(r.at));
+      if (!(age >= 0 && age <= FILED_MARKER_MAX_AGE_MS)) return undefined; // too old (or unreadable date): the request may long be decided
+      return typeof r.requestId === "string" ? r.requestId : undefined;
+    } catch { return undefined; }
+  }
+  /** A new preview starts a new offer: the earlier filed-request reminder no longer describes it. */
+  async function offerPreview(id: string, conv: number | undefined): Promise<GraduationPreview> {
+    await unlink(filedMarker(id)).catch(() => { /* none */ });
+    return graduation.preview(id, conv);
+  }
+  /**
    * File an owner-approval request on the hub (POST <hub>/v1/work/:id/requests). Never acts on the item. Returns the request id and
    * whether it was already pending; throws on anything else, so a tool can only say "queued" when the hub holds the request.
    * Plain fetch, not WorkClient: the outbox would turn a hub outage into a "queued" success that persists nothing on the hub.
@@ -348,7 +373,9 @@ export default function createTasksExtension(
     const hub = hubClient();
     if (!hub) throw new Error(`${NO_HUB} The owner cannot be asked.`);
     try {
-      return await hub.client.fileRequest(id, body); // the SDK's work.fileRequest against the hub, never queued in the outbox
+      const filed = await hub.client.fileRequest(id, body); // the SDK's work.fileRequest against the hub, never queued in the outbox
+      if (body.kind === "graduate") await rememberGraduateRequest(id, filed.requestId);
+      return filed;
     } catch (err) {
       if (err instanceof WorkQueuedError || err instanceof WorkRefusedError) throw err;
       // A typed SDK failure keeps its code (a transport or hub 5xx), so the wolf can tell a hub fault from a refusal.
@@ -376,7 +403,12 @@ export default function createTasksExtension(
   const cardCapable = context.capabilities?.askCards === true;
   async function canAsk(ctx: ToolContext): Promise<boolean> {
     if (!cardCapable || !ctx.conversation?.latestCard) return false;
-    return (await ctx.conversation.classify())?.kind !== "task";
+    // Only a conversation positively known to be task-owned ships unasked; a failed or empty lookup asks (fail closed).
+    try {
+      return (await ctx.conversation.classify())?.kind !== "task";
+    } catch {
+      return true;
+    }
   }
 
   /** First line of a successful ship result; the spent-yes check reads it back. */
@@ -510,11 +542,12 @@ export default function createTasksExtension(
     await new Promise((r) => setTimeout(r, FOLD_MS));
     folding.delete(conv);
     const entries = [...batch].map(([id, title]) => ({ id, title }));
-    const now = Date.now();
-    for (const e of entries) raisedThisRound.set(`${ctx.conversationId}:${e.id}`, { title: e.title, at: now });
     const many = entries.length > 1;
     const idList = entries.map((e) => e.id).join(", ");
     const checklist = (await touchesConsole(ctx.cwd, ctx.wolfName, entries.map((e) => e.title))) ? `\n${SHIP_UI_CHECKLIST}` : "";
+    // Marked only now: a throw above must not leave a "pending, don't ask" window with no card behind it.
+    const now = Date.now();
+    for (const e of entries) raisedThisRound.set(`${ctx.conversationId}:${e.id}`, { title: e.title, at: now });
     return {
       hold: {
         content: [{
@@ -545,7 +578,7 @@ export default function createTasksExtension(
   };
   async function previewWithRetry(id: string, conv: number | undefined): Promise<GraduationPreview> {
     for (let n = 0; ; n++) {
-      try { return await graduation.preview(id, conv); } catch (e) {
+      try { return await offerPreview(id, conv); } catch (e) {
         if (n >= GRAD_PREVIEW_RETRIES || !transientPreview(e)) throw e;
         await new Promise((r) => setTimeout(r, GRAD_RETRY_MS * (n + 1)));
       }
@@ -571,6 +604,7 @@ export default function createTasksExtension(
         continue;
       }
       if (item.graduated) { lines.push(`${id}: graduated`); continue; }
+      if (item.archived === true) { lines.push(`${id}: archived, not graduated`); continue; }
       // The newest task_graduate card that offered this id, when the conversation can show it: tells "not picked" from "picked but not done".
       let picked: boolean | undefined;
       try {
@@ -584,7 +618,12 @@ export default function createTasksExtension(
         // The owner picked it, but nothing graduates until a request is filed and approved: file it now from the stored preview and say what happened.
         try {
           const pending = await graduation.actions.pendingPreview(id);
-          if (!pending) throw new Error("its stored preview expired; offer it again to get a fresh one");
+          if (!pending) {
+            // No preview left: either it expired, or this wolf already filed the request (confirm spends the preview).
+            const rid = await filedGraduateRequest(id);
+            if (rid) { lines.push(`${id}: picked; an approval request (${rid}) was filed and may still be pending on the hub (it graduates when the owner approves it, in Needs you)`); continue; }
+            throw new Error("its stored preview expired; offer it again to get a fresh one");
+          }
           const done = await graduation.actions.confirm(id, pending.token, ctx.conversationId);
           lines.push(`${id}: picked, approval request ${done.requestId} ${done.status === "pending" ? "already pending" : "filed"}; it graduates when the owner approves it (Needs you)`);
         } catch (err) {
@@ -700,10 +739,17 @@ export default function createTasksExtension(
     // Titles are read once, before anything ships: the gate's card and the ship reply's checklist both reuse them.
     const titleCache = new Map<string, string>();
     const titleOf = async (id: string): Promise<string> => {
-      if (!titleCache.has(id)) titleCache.set(id, (await findItem(id))?.item.title ?? id);
+      // A hub error here must not skip the card: the id stands in for the title.
+      if (!titleCache.has(id)) titleCache.set(id, (await findItem(id).catch(() => null))?.item.title ?? id);
       return titleCache.get(id)!;
     };
-    const verdict = await shipGate(ctx, args, wanted, titleOf);
+    let verdict: GateVerdict;
+    try {
+      verdict = await shipGate(ctx, args, wanted, titleOf);
+    } catch (err) {
+      // Nothing ships when the gate itself failed: the model is told, and a retry runs the gate again.
+      return { content: [{ type: "text", text: `Not shipped: could not check whether to ask the owner (${err instanceof Error ? err.message : String(err)}). Nothing was shipped; call task_done again.` }], isError: true };
+    }
     if (verdict.hold) return verdict.hold;
     for (const id of verdict.ship) await titleOf(id);
     const blocks: string[] = [];
@@ -833,6 +879,23 @@ export default function createTasksExtension(
   async function getChildren(domain: string, parentId: string): Promise<WorkItem[]> {
     return client.query({ domain, partOf: parentId });
   }
+
+  /**
+   * A feature and every child it has, or undefined when the hub did not answer for either (error, timeout, or an answer served from the
+   * local work copy). A partial list must never reach othersDone or the next-sibling pick: callers say "couldn't check siblings".
+   */
+  async function featureWithChildren(domain: string, parentId: string): Promise<{ parent: WorkItem; children: WorkItem[] } | undefined> {
+    const before = client.copyServes;
+    try {
+      const parent = await client.get(parentId);
+      const children = await getChildren(domain, parentId);
+      if (client.copyServes !== before) return undefined;
+      return { parent, children };
+    } catch {
+      return undefined;
+    }
+  }
+  const SIBLINGS_UNKNOWN = "Couldn't check the siblings (the hub did not answer), so no next task was bound and the feature is not declared complete. Run task_query to see what is left.";
 
   async function getParent(domain: string, item: WorkItem): Promise<WorkItem | null> {
     if (!item.partOf) return null;
@@ -985,9 +1048,9 @@ export default function createTasksExtension(
               const parentId = shippedOther.partOf as string | undefined;
               let marker = "";
               if (parentId) {
-                const parent = await client.get(parentId).catch(() => undefined);
-                const all = parent ? [parent, ...(await getChildren(shippedOther.domain as string, parentId))] : [];
-                if (parent && isDeliverable(parent.kind) && othersDone(all, parentId, id)) marker = `\n${featureCompleteLine(parentId)}`;
+                const fam = await featureWithChildren(shippedOther.domain as string, parentId);
+                if (!fam) marker = `\n${SIBLINGS_UNKNOWN}`;
+                else if (isDeliverable(fam.parent.kind) && othersDone([fam.parent, ...fam.children], parentId, id)) marker = `\n${featureCompleteLine(parentId)}`;
               }
               return {
                 content: [{ type: "text", text: heads(shippedLine(id) + marker, { id: id, title: shippedOther.title }, boundRef(binding)) + unbindNote }],
@@ -1008,13 +1071,17 @@ export default function createTasksExtension(
             // Find next sibling if requested; with none left, stay on the finished
             // feature (or on the finished loose task) until it is graduated.
             
-            const parentItem = found?.item.partOf ? await client.get(found.item.partOf as string).catch(() => undefined) : undefined;
-            const all = parentItem ? [parentItem, ...(await getChildren(binding.domain, parentItem.id as string))] : [];
+            const fam = found?.item.partOf ? await featureWithChildren(binding.domain, found.item.partOf as string) : undefined;
+            const siblingsUnknown = !!found?.item.partOf && !fam;
+            const parentItem = fam?.parent;
+            const all = fam ? [fam.parent, ...fam.children] : [];
             const realFeature = parentItem && isDeliverable(parentItem.kind) ? parentItem : undefined;
             const shippedItem = await client.get(binding.taskId);
             const unbindNote = await unbindOthersOf(ctx, binding.taskId, shippedItem.title);
             if (unbindNote) result.push(unbindNote.trim());
-            if (!realFeature) {
+            if (siblingsUnknown) {
+              result.push(SIBLINGS_UNKNOWN);
+            } else if (!realFeature) {
               // A shipped loose task is complete: nobody stays bound to it. Graduating it is still the owner's call.
               if (readyToGraduate(shippedItem, all)) {
                 result.push(`🎓 "${shippedItem.title}" is done and ready to graduate on its own (task_graduate files an approval request; the owner decides). Make ONE light offer to graduate it, expecting "no" (there is often more to do in the feature). Never graduate on your own.`);
@@ -1023,8 +1090,8 @@ export default function createTasksExtension(
               else result.push(STAYS_BOUND);
             } else {
               if (othersDone(all, realFeature.id as string, binding.taskId)) lastOfFeature = realFeature.id as string;
-              const siblings = args.bindNext !== false ? await getChildren(binding.domain, realFeature.id as string) : [];
-              const next = siblings.find(s => s.id !== binding.taskId && !isComplete(s));
+              const openLeft = all.find((s) => s.partOf === realFeature.id && s.id !== binding.taskId && s.archived !== true && !isComplete(s));
+              const next = args.bindNext !== false ? openLeft : undefined;
               if (next) {
                 const refused = await writeBinding(ctx, next.id, binding.domain, await recordFeatureId(client, next));
                 if (refused) {
@@ -1038,6 +1105,9 @@ export default function createTasksExtension(
                   await syncFeatureStage(client, next).catch(() => {});
                   result.push(`Bound to next: [${next.id}] ${next.title}`);
                 }
+              } else if (openLeft) {
+                const note = `Not bound to another task (bindNext is off): the feature still has open tasks, e.g. [${openLeft.id}] ${openLeft.title}.`;
+                if (await clearBinding(ctx)) { clearCache(binding.taskId); result.push(note); } else result.push(`${note} ${STAYS_BOUND}`);
               } else if (readyToGraduate(realFeature, all)) {
                 const refused = await writeBinding(ctx, realFeature.id as string, binding.domain, realFeature.id as string);
                 if (refused) {
@@ -1869,7 +1939,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
           if (!args.ids?.length) {
             const id = wanted[0];
             try {
-              const preview = await graduation.preview(id, ctx.conversationId);
+              const preview = await offerPreview(id, ctx.conversationId);
               const shown = renderGraduationPreview(preview);
               if (preview.blocked) return text(`${shown}\n\nNothing can be requested from this preview. Tell the owner and try again later.`, true);
               const { requestId, existing } = await fileRequest(id, { kind: "graduate", preview: { contributions: preview.contributions, ...(preview.summary ? { summary: preview.summary } : {}) } });

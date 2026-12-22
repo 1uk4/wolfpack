@@ -57,7 +57,9 @@ function renderPlan(rows: TidyRow[]): string {
 }
 
 /** Worktrees of open threads (not closed, not archived) from the den's wolfd/threads.json; null when the den cannot be read. Read-only. */
-export function readRunning(den: string): string[] | null {
+export function readRunning(den: string, activeChildrenOnly = false): string[] | null {
+  // (prune counts a sub-agent as in use only while it is queued, running or waiting; tidy protects every recorded one)
+  const inUse = (state: unknown) => !activeChildrenOnly || state === "queued" || state === "running" || state === "waiting";
   if (!isDir(den)) return null;
   let raw: string;
   try { raw = fs.readFileSync(path.join(den, "wolfd", "threads.json"), "utf8"); } catch (e) { return (e as NodeJS.ErrnoException).code === "ENOENT" ? [] : null; }
@@ -68,8 +70,8 @@ export function readRunning(den: string): string[] | null {
     // Sub-agent worktrees: <den>/wolfd/child-threads.json (threads[].child.workspace.path) and, until the migration has run or after a
     // rollback to an older wolfd, the old <den>/wolfd/subagents.json (children[].workspace.path). Every recorded child counts (a finished one's folder is gone or merged).
     for (const [file, key, pick] of [
-      ["child-threads.json", "threads", (c: { child?: { workspace?: { path?: string } } }) => c?.child?.workspace?.path],
-      ["subagents.json", "children", (c: { workspace?: { path?: string } }) => c?.workspace?.path],
+      ["child-threads.json", "threads", (c: { summary?: { state?: unknown }; child?: { workspace?: { path?: string } } }) => (inUse(c?.summary?.state) ? c?.child?.workspace?.path : undefined)],
+      ["subagents.json", "children", (c: { state?: unknown; workspace?: { path?: string } }) => (inUse(c?.state) ? c?.workspace?.path : undefined)],
     ] as const) {
       let subRaw: string | undefined;
       try { subRaw = fs.readFileSync(path.join(den, "wolfd", file), "utf8"); } catch (e) { if ((e as NodeJS.ErrnoException).code !== "ENOENT") return null; }

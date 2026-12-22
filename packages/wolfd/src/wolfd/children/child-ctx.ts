@@ -91,4 +91,8 @@ export interface ChildCtx {
   /** Feature-complete turns waiting for the ship's merge: featureId -> the thread and the child ids whose branch is not merged yet. */
   readonly featureWait: Map<string, { thread: ThreadRuntime; recs: Set<string> }>;
   readonly merging: Set<string>;
+  /** Per child: the tail of its worktree operations (settle cleanup, resume recreate), run one after the other. */
+  readonly worktreeOps: Map<string, Promise<void>>;
+  /** Per child: resumes in flight. A cleanup that finds one yields, so a resume never loses its worktree. */
+  readonly resumeIntent: Map<string, number>;
 }

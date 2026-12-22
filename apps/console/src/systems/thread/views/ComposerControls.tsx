@@ -23,19 +23,6 @@ export function ComposerControls({ settings, models }: { settings: ThreadSetting
 			>
 				{TIERS.map((t) => <option key={t} value={t}>{t === "main" && mainHint ? `main · ${mainHint}` : t}</option>)}
 			</select>
-			<button
-				type="button"
-				role="switch"
-				aria-checked={state.autoShip}
-				aria-label="Auto-ship"
-				onClick={() => void settings.change({ autoShip: !state.autoShip })}
-				className={cn("relative flex h-7 items-center gap-1.5 rounded-md px-1 outline-none before:absolute before:-inset-2.5 before:content-[''] focus-visible:border-ring md:before:hidden")}
-			>
-				<span aria-hidden="true" className={cn("flex h-4 w-7 items-center rounded-full border border-input px-0.5 transition-colors", state.autoShip ? "bg-primary" : "bg-muted")}>
-					<span className={cn("size-3 rounded-full bg-background shadow transition-transform", state.autoShip && "translate-x-3")} />
-				</span>
-				<span>Auto-ship</span>
-			</button>
 			{state.error && <span role="alert" className="text-destructive">{state.error}</span>}
 		</div>
 	);

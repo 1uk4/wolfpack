@@ -696,10 +696,12 @@ export default function createMemoryExtension(
       // Planning just ended: everything committed so far is planning chatter (and this run's own message may be part
       // of it); skip it all and observe from the next response on.
       // Stop at this run's own response: runs queue, so newer entries (the user's next turn) may already be committed
-      // and belong to the conversation after planning. Only when the response never commits does it fall back to the newest.
+      // and belong to the conversation after planning. When the response never commits it falls back to the anchor (the
+      // newest entry when the hook fired), never later: turns committed since then were not seen.
       // Match by position: the first same-text assistant entry newer than `opts.anchor` (the newest entry when the hook
       // fired, before this response committed), so earlier or later identical replies are never taken. An empty
-      // fingerprint (no text/tool-call content) or a missing anchor matches nothing and falls back to the newest entry.
+      // fingerprint (no text/tool-call content) or a missing anchor matches nothing and falls back to the newest entry
+      // (no anchor to bound it).
       const fp = fingerprint(message.content);
       const anchor = fp ? await opts.anchor : undefined;
       let upTo: number | undefined;
@@ -707,7 +709,8 @@ export default function createMemoryExtension(
         const committed = await reads.messagesSince(0);
         const own = anchor === undefined ? undefined : committed.find((c) => c.entryId > anchor && c.message.role === "assistant" && fingerprint(c.message.content) === fp);
         if (own) upTo = own.entryId;
-        else if (anchor === undefined || attempt >= COMMIT_WAITS_MS.length) upTo = committed.reduce((m, c) => Math.max(m, c.entryId), 0);
+        else if (anchor === undefined) upTo = committed.reduce((m, c) => Math.max(m, c.entryId), 0);
+        else if (attempt >= COMMIT_WAITS_MS.length) upTo = anchor;
         else await new Promise((r) => setTimeout(r, COMMIT_WAITS_MS[attempt]));
       }
       await writeWatermark(ctx.wolfDen, ctx.conversationId, { lastEntryId: upTo });

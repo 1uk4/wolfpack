@@ -124,16 +124,17 @@ describe("machine status", () => {
 });
 
 describe("no SSH in the CLI", () => {
-  it("no source file spawns or names ssh, scp or rsync, except the legacy kb tool and its helper", () => {
+  it("no source file spawns or names ssh, scp or rsync, except the legacy kb tool, its helper and the ro-setup files", () => {
     const root = fileURLToPath(new URL("..", import.meta.url));
     const legacyKb = new Set(["commands/kb.ts", "core/ssh-helper.ts"]);
+    const roSetup = new Set(["commands/machine-ro.ts", "core/ro-account.ts"]); // (work-wolfpack-N4QCAlo: creating the read-only account on a remote host is remote access by design)
     const hits: string[] = [];
     const walk = (dir: string) => {
       for (const name of readdirSync(dir)) {
         const p = join(dir, name);
         if (statSync(p).isDirectory()) { walk(p); continue; }
         const rel = relative(root, p);
-        if (!rel.endsWith(".ts") || rel.endsWith(".test.ts") || legacyKb.has(rel)) continue;
+        if (!rel.endsWith(".ts") || rel.endsWith(".test.ts") || legacyKb.has(rel) || roSetup.has(rel)) continue;
         if (/["'`](ssh|scp|rsync)["'`]|ssh-helper/.test(readFileSync(p, "utf8"))) hits.push(rel);
       }
     };

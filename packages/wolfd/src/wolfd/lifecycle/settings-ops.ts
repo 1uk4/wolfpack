@@ -1,7 +1,7 @@
 /**
  * Thread settings and model views: model picks, persisted settings and the auto-ship mirror. Split from focus-ops.ts.
  */
-import { type ThreadSettings, type ThreadSettingsResponse } from "@wolfpack/protocol";
+import { resolveThreadSettings, type ThreadSettings, type ThreadSettingsResponse } from "@wolfpack/protocol";
 import { memory } from "../adapters/memory.js";
 import { hub as hubPort } from "../adapters/hub.js";
 import { HttpError } from "../http-error.js";
@@ -9,7 +9,7 @@ import { ThreadRuntime } from "../threads/thread.js";
 import { effectiveThreadModel } from "../threads/thread-model-resolve.js";
 import { saveHomeSettings, setThreadSettings } from "../threads/threads.js";
 import type { WolfServerOptions } from "./options.js";
-const { writeThreadAutoShip } = memory();
+const { writeThreadAutonomy } = memory();
 
 export interface SettingsOpsDeps {
   name: string;
@@ -49,7 +49,7 @@ export class SettingsOps {
 
   settingsResponse(t: ThreadRuntime): ThreadSettingsResponse {
     const models = this.d.opts.tierModels;
-    return { ...t.settings, ...(models ? { models } : {}) };
+    return { ...resolveThreadSettings(t.settings), ...(models ? { models } : {}) };
   }
 
   /** Persist a thread's settings: on its registry entry (feature), else in the home settings file. */
@@ -68,7 +68,7 @@ export class SettingsOps {
     const den = this.d.opts.den;
     if (!den || t.isChild || !/^\d+$/.test(t.conv.id)) return;
     try {
-      writeThreadAutoShip(den, Number(t.conv.id), t.settings.autoShip);
+      writeThreadAutonomy(den, Number(t.conv.id), t.settings.autonomy);
     } catch (e) {
       this.d.opts.onError?.(e);
     }

@@ -152,11 +152,11 @@ describe("owner approvals", () => {
   it("approving a graduate or archive still succeeds when the item's Record is already at its cap", async () => {
     for (const kind of ["graduate", "archive"] as const) {
       const r = await rig();
-      let full = false;
+      let full = false; // (the hub folds at the cap, so "full" is the first fold: an Earlier line in the Record)
       for (let i = 0; i < 60 && !full; i++) {
         const res = await r.work(OP_TOKEN, "PATCH", `/${r.id}`, { op: "recordAppend", lines: [{ at: "2026-11-01T10:00:00Z", src: "wa", kind: "finding", text: `filler ${i} ${"x".repeat(200)}`, ids: [`f${i}`] }] });
-        if (res.status !== 200 && res.status !== 409) throw new Error(`append ${res.status} ${await res.text()}`);
-        full = res.status === 409;
+        if (res.status !== 200) throw new Error(`append ${res.status} ${await res.text()}`);
+        full = JSON.stringify(await r.record()).includes("Earlier:");
       }
       expect(full).toBe(true);
       const q = ((await (await r.file({ kind, ...(kind === "graduate" ? { preview } : {}) })).json()) as Req).request;

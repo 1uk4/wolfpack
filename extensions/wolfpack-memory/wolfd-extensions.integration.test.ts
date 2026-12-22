@@ -52,7 +52,15 @@ beforeAll(async () => {
     let raw = "";
     req.on("data", (c) => (raw += c));
     req.on("end", () => {
-      const body = JSON.parse(raw) as { model: string; system: string | { text: string }[]; messages: { content: string }[] };
+      // Like the real API, answer unparseable JSON (an empty or truncated body, e.g. a request cut while the wolf shuts down)
+      // with a 400 invalid_request_error; never throw out of the handler, which vitest reports as an uncaught exception.
+      let body: { model: string; system: string | { text: string }[]; messages: { content: string }[] };
+      try {
+        body = JSON.parse(raw);
+      } catch (e) {
+        res.writeHead(400, { "content-type": "application/json" }).end(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: `Request body is not valid JSON: ${(e as Error).message}` } }));
+        return;
+      }
       const system = typeof body.system === "string" ? body.system : body.system.map((b) => b.text).join("\n");
       const prompt = String(body.messages[0]?.content);
       requests.push({ model: body.model, system, prompt });

@@ -25,6 +25,8 @@ export const ACTIVITY_VERBS = [
   "work-handoff", "work-reviewed",
   // memory pipeline stages (wolf: observe/consolidate/promote; hub: curator start/done). Added later: an older hub drops them per event.
   "memory-observe", "memory-consolidate", "memory-promote", "curate-start", "curate-done",
+  // the runaway watchdog killed agent processes (one event per tick). Added later: an older hub drops it per event.
+  "runaway-killed",
 ] as const;
 export type ActivityVerb = (typeof ACTIVITY_VERBS)[number];
 export const ACTIVITY_ACTOR_KINDS = ["wolf", "thread", "subagent", "owner", "hub"] as const;
@@ -82,6 +84,12 @@ export const ActivityDetailSchema = z.object({
   tool: z.enum(["read", "map", "search"]).optional().catch(undefined),
   /** kb-read only: the reading thread's kind. Absent = unknown. */
   threadKind: z.enum(["home", "feature", "subagent"]).optional().catch(undefined),
+  /** runaway-killed only: one-line owner text, the (cut) command of the longest-running kill, its runtime in seconds, why, and the latest load average. Never env values. */
+  summary: cut(160).optional().catch(undefined),
+  command: cut(80).optional().catch(undefined),
+  runtimeS: z.number().nonnegative().optional().catch(undefined),
+  killReason: z.enum(["orphan", "cpu", "turn-end"]).optional().catch(undefined),
+  load: z.number().nonnegative().optional().catch(undefined),
   /** kb-read only, one event per kb_search at tool end: the entry ids it returned (at most 10, ids only). Such an event has no target and is not a read. */
   hits: z.array(cut(96)).transform((a) => a.slice(0, 10)).optional().catch(undefined),
 });

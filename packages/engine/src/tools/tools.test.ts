@@ -179,7 +179,7 @@ describe("coding bash env", () => {
     const execution = { command: "echo hi", cwd: "/tmp", env: { KEEP: "1" } as Record<string, string>, inheritEnv: true };
     const before = process.env.WOLFPACK_AGENT_RUN;
     prepareCodingBash(execution);
-    expect(execution.env).toEqual({ KEEP: "1", WOLFPACK_AGENT_RUN: "1" });
+    expect(execution.env).toEqual({ KEEP: "1", WOLFPACK_AGENT_RUN: "1", WOLFPACK_OWNER: "?/main", WOLFPACK_CMD: expect.stringMatching(/^[0-9a-f]{12}$/) });
     expect(process.env.WOLFPACK_AGENT_RUN).toBe(before);
   });
 

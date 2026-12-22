@@ -87,15 +87,18 @@ function ScrollKeeper({ active }: { active: boolean }): null {
 	// Frozen from the moment of hide until the restore has run: scroll events from the box dropping or regrowing never reach the note.
 	const frozen = useRef(false);
 	const measure = (el: HTMLElement) => { saved.current = takeNote(saved.current, el, frozen.current); };
+	// A hidden Activity detaches refs, and on reveal this keeper's layout effect runs before the scroller's ref is back; the DOM node itself survives, so keep our own handle.
+	const box = useRef<HTMLElement | null>(null);
 	useEffect(() => {
 		const el = scrollRef.current;
 		if (!el) return;
+		box.current = el;
 		const note = () => measure(el);
 		el.addEventListener("scroll", note, { passive: true });
 		return () => el.removeEventListener("scroll", note);
 	}, [scrollRef]);
 	useLayoutEffect(() => {
-		const el = scrollRef.current;
+		const el = scrollRef.current ?? box.current;
 		if (!active || !el) return;
 		const s = saved.current;
 		if (s) {

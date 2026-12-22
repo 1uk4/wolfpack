@@ -190,9 +190,10 @@ describe("a chat message mid-turn", () => {
     expect(rt.detail().pendingCards).toHaveLength(1);
   });
 
-  it("a machine message (internal, agent) does not supersede", async () => {
+  it("an agent message does not supersede the open card; it is held", async () => {
     const { rt } = await rig(["a"]);
-    await rt.submit("delivery", "steer", [], { internal: true });
+    const ack = await rt.submit("delivery", "steer", [], { origin: "agent", internal: true });
+    expect(ack.disposition).toBe("held");
     expect(rt.detail().pendingCards).toHaveLength(1);
   });
 });

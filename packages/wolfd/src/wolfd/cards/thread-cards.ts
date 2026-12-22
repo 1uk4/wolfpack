@@ -330,6 +330,9 @@ export class ThreadCardOps {
     this.announceHeld(callId);
   }
 
+  /** Progress of paged cards a message superseded, kept (in memory) so a refetched transcript shows the pages already answered. */
+  readonly supersededProgress = new Map<string, SettledProgress>();
+
   private closeSuperseded(ids: readonly string[], progress: ReadonlyMap<string, SettledProgress> = new Map()): void {
     this.syncCards(new Map(ids.map((id): [string, CardClosed] => [id, "superseded"])), progress);
     this.port.notify();
@@ -359,6 +362,8 @@ export class ThreadCardOps {
       const turnId = this.port.running()?.turnId;
       this.port.emit({ type: "error", ...(turnId ? { turnId } : {}), message: `Your message replaced ${ids.length === 1 ? "the pending question" : "the pending questions"}; the saved answer${heldDiscarded.length === 1 ? "" : "s"} (call ${heldDiscarded.join(", ")}) ${heldDiscarded.length === 1 ? "was" : "were"} discarded.` });
     }
+    for (const [id, pr] of progress) this.supersededProgress.set(id, pr);
+    while (this.supersededProgress.size > 50) this.supersededProgress.delete(this.supersededProgress.keys().next().value as string);
     this.closeSuperseded(ids, progress);
   }
 

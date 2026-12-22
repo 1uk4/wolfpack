@@ -68,7 +68,7 @@ describe("ThreadRuntime wiring of the frozen prompt sections", () => {
 describe("ThreadRuntime.submit task notice", () => {
   it("prepends the notice and commits after the engine accepted the message", async () => {
     const { rt, inputs, commit } = rig();
-    await rt.submit("hello", "steer");
+    await rt.submit("hello", "steer", [], { origin: "owner" });
     expect(inputs).toEqual([`${NOTICE}\n\nhello`]);
     expect(commit).toHaveBeenCalledTimes(1);
   });
@@ -76,31 +76,31 @@ describe("ThreadRuntime.submit task notice", () => {
   it("leaves it uncommitted when the engine is busy or fails", async () => {
     for (const err of [new EngineBusyError(), new Error("boom")]) {
       const { rt, commit } = rig({ submit: async () => { throw err; } });
-      await expect(rt.submit("hello", "reject")).rejects.toBeDefined();
+      await expect(rt.submit("hello", "reject", [], { origin: "owner" })).rejects.toBeDefined();
       expect(commit).not.toHaveBeenCalled();
     }
   });
 
   it("a throwing or slow taskNotice still submits the plain text", async () => {
     const a = rig({ notice: async () => { throw new Error("api down"); } });
-    await a.rt.submit("hello", "steer");
+    await a.rt.submit("hello", "steer", [], { origin: "owner" });
     expect(a.inputs).toEqual(["hello"]);
     const b = rig({ notice: () => new Promise(() => {}), deadline: 20 });
-    await b.rt.submit("hello", "steer");
+    await b.rt.submit("hello", "steer", [], { origin: "owner" });
     expect(b.inputs).toEqual(["hello"]);
   });
 
   it("no notice while running, for child threads, or for internal submits", async () => {
     const running = rig();
     (running.rt as never as { running: unknown }).running = { turnId: "t" };
-    await running.rt.submit("hello", "steer");
+    await running.rt.submit("hello", "steer", [], { origin: "owner" });
     expect(running.inputs).toEqual(["hello"]);
     expect(running.taskNotice).not.toHaveBeenCalled();
     const child = rig({ kind: "subagent" });
-    await child.rt.submit("hello", "steer");
+    await child.rt.submit("hello", "steer", [], { origin: "owner" });
     expect(child.inputs).toEqual(["hello"]);
     const internal = rig();
-    await internal.rt.submit("result", "steer", [], { internal: true });
+    await internal.rt.submit("result", "steer", [], { origin: "system", internal: true });
     expect(internal.inputs).toEqual(["result"]);
     expect(internal.taskNotice).not.toHaveBeenCalled();
     expect(internal.commit).not.toHaveBeenCalled();
@@ -112,7 +112,7 @@ describe("ThreadRuntime.submit task notice", () => {
       (r.rt as never as { running: unknown }).running = { turnId: "t" };
       return { text: NOTICE, commit: r.commit };
     });
-    await r.rt.submit("hello", "steer");
+    await r.rt.submit("hello", "steer", [], { origin: "owner" });
     expect(r.inputs).toEqual(["hello"]);
     expect(r.commit).not.toHaveBeenCalled();
   });

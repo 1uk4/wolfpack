@@ -50,6 +50,7 @@ import { ATTACHMENT_MAX_PER_SUBMIT, type LedgerEntry, type LedgerKind, type Ledg
 import { excludeFromFreeze, forgetContext } from "@wolfpack/engine/notices/context-notice.js";
 import { CardTracker, sourceOf, type ReadyAnswer, supersededNotes } from "../cards/cards.js";
 import { cardAnswersOf, ThreadCardOps, type AnswerState } from "../cards/thread-cards.js";
+import { loadHeld, saveHeld, type HeldMessage, type HeldOrigin } from "./held-store.js";
 import { ThreadCompaction } from "./thread-compaction.js";
 import { ThreadReplay } from "./thread-replay.js";
 import { HttpError } from "../http-error.js";
@@ -128,6 +129,7 @@ const TOOL_END_TOOLS = new Set(["thread_open", "thread_review", "kb_search"]);
 
 /** Who sent a message: see Thread.submit. */
 export type SubmitOrigin = "owner" | "agent" | "system";
+export interface SubmitOpts { origin: SubmitOrigin; internal?: boolean; resubmit?: boolean; viaManager?: boolean }
 
 export class ThreadRuntime {
   readonly cards: CardTracker;
@@ -256,15 +258,22 @@ export class ThreadRuntime {
     this.watch = w;
     this.rebase(w.snapshot, true);
     this.attached = true;
+    if (this.host.den) {
+      this.held = loadHeld(this.host.den, this.summary.id);
+      this.heldSeq = this.held.reduce((n, h) => Math.max(n, Number(h.id.replace("held-", "")) || 0), 0);
+    }
     this.lastStatus = this.status();
     this.hadHistory = w.snapshot.entries.length > 0;
     this.mapper = createEventMapper(w.snapshot);
     this.pump = this.runPump(w);
+    if (this.held.length > 0) this.drainHeld(); // held before a restart: delivered once no card is pending
   }
 
   async close(): Promise<void> {
+    // Held messages stay on disk (replayed when the thread loads again); only this instance stops delivering them.
     this.closedHeld = true;
-    this.held.length = 0;
+    if (this.heldRetry) clearTimeout(this.heldRetry);
+    if (this.held.length > 0) this.host.onError(new Error(`thread ${this.summary.id} closed with ${this.held.length} held message(s); they are delivered when it loads again`));
     this.disarmWatchdog();
     await this.watch?.stop().catch(() => {});
     await this.pump?.catch(() => {});
@@ -302,11 +311,21 @@ export class ThreadRuntime {
     return this.running !== null;
   }
 
-  /** Non-owner messages waiting behind an open card (see drainHeld). */
-  private readonly held: { text: string; whenBusy: "steer" | "followUp" | "reject"; refs: readonly AttachmentRef[]; opts: { origin?: SubmitOrigin; internal?: boolean; resubmit?: boolean; viaManager?: boolean } }[] = [];
+  /** Non-owner messages waiting behind an open card, oldest first (see drainHeld). Mirrored to disk. */
+  private held: HeldMessage[] = [];
   private heldSeq = 0;
   private heldChain: Promise<void> = Promise.resolve();
   private closedHeld = false;
+
+  /** Entries being delivered right now (still in `held`/on disk until the engine accepts them), by text. */
+  private heldInflight = new Set<string>();
+  private heldRetry: ReturnType<typeof setTimeout> | undefined;
+
+  /** Write the queue; throws when the disk write fails (a caller must not claim a message is held-safe then). */
+  private saveHeld(): void {
+    if (!this.host.den) return;
+    saveHeld(this.host.den, this.summary.id, this.held);
+  }
 
   /** Watch this thread's events (synchronously, in emit order). Returns the unsubscribe. */
   observe(fn: (ev: ThreadEvent) => void): () => void {
@@ -478,7 +497,7 @@ export class ThreadRuntime {
       const refs = [...new Map(items.flatMap((i) => [...i.refs]).map((r) => [r.id, r])).values()];
       const tries = Math.max(0, ...items.map((i) => i.tries ?? 0));
       const single = items.length === 1 ? items[0] : undefined;
-      this.submit(text, "followUp", refs, { resubmit: true })
+      this.submit(text, "followUp", refs, { origin: "owner", resubmit: true })
         .then((ack) => {
           if (ack.disposition === "queued" || ack.disposition === "steered") {
             for (const i of items) {
@@ -757,14 +776,26 @@ export class ThreadRuntime {
 
   /**
    * Deliver the held non-owner messages, oldest first, once no card is pending. A delivery that raises a new card (or the
-   * answer's turn re-raising one) stops the drain; the next card-settled resumes it. Held messages are in memory only: a
-   * closed thread drops them (close() clears them), a detach that supersedes its cards delivers them like any settle.
+   * answer's turn re-raising one) stops the drain and the rest stay held, in order; the next card-settled resumes it.
+   * Held messages are on disk: each is removed only after deliver() resolved (the engine accepted it), so a crash or a
+   * failed delivery never loses one (at-least-once). A failed delivery keeps its entry at the front and retries after 2 s.
+   * Order with the owner: an owner message that supersedes the cards goes in first (it is delivered at once), then the
+   * held ones follow when the settle drains them.
    */
   private drainHeld(): void {
     this.heldChain = this.heldChain.then(async () => {
       while (this.held.length > 0 && !this.closedHeld && this.cards.pending().length === 0) {
-        const h = this.held.shift()!;
-        try { await this.submit(h.text, h.whenBusy, h.refs, h.opts); } catch (e) { this.host.onError(e); }
+        const h = this.held[0]!;
+        this.heldInflight.add(h.text);
+        try {
+          await this.deliver(h.text, h.whenBusy, h.refs, { origin: h.origin, ...(h.internal ? { internal: true } : {}), ...(h.viaManager ? { viaManager: true } : {}) });
+        } catch (e) {
+          this.host.onError(e);
+          if (!this.closedHeld && !this.heldRetry) { this.heldRetry = setTimeout(() => { this.heldRetry = undefined; this.drainHeld(); }, 2000); this.heldRetry.unref?.(); }
+          return;
+        } finally { this.heldInflight.delete(h.text); }
+        this.held.shift();
+        try { this.saveHeld(); } catch (e) { this.host.onError(e); }
       }
     });
   }
@@ -848,7 +879,7 @@ export class ThreadRuntime {
     const messages = this.messages.slice(page.start, page.end).map((m) => ({
       ...m,
       // The `{...c}` copy drops messages.ts's per-call WeakMap entries (uncapped args); fine, the copy is output-only.
-      ...(m.tools ? { tools: m.tools.map((c) => ({ ...c })) } : {}),
+      ...(m.tools ? { tools: m.tools.map((c) => { if (c.answer) this.cardOps.supersededProgress.delete(c.callId); const pr = c.answer ? undefined : this.cardOps.supersededProgress.get(c.callId); return { ...c, ...(pr?.pageAnswers ? { pageAnswers: pr.pageAnswers } : {}), ...(pr ? { pagesDone: pr.pagesDone } : {}) }; }) } : {}),
       ...(m.objects ? { objects: m.objects.map((o) => ({ ...o })) } : {}),
       ...attachmentsOf(m),
     }));
@@ -870,17 +901,31 @@ export class ThreadRuntime {
    * Where a message comes from, decided by the caller (never by tool names or text): "owner" is the operator typing or
    * speaking (console, Telegram, voice: all enter through the messages route); "agent" is another thread or subagent
    * (reports, thread_message, results); "system" is wolfd itself (notices, hand-off prompts). Only "owner" supersedes an
-   * open card. Anything else waits behind it (see `held`). Default: "agent".
+   * open card. Anything else waits behind it (see `held`).
    */
-  async submit(text: string, whenBusy: "steer" | "followUp" | "reject", refs: readonly AttachmentRef[] = [], opts: { origin?: SubmitOrigin; internal?: boolean; resubmit?: boolean; viaManager?: boolean } = {}): Promise<SubmitAck> {
+  async submit(text: string, whenBusy: "steer" | "followUp" | "reject", refs: readonly AttachmentRef[], opts: SubmitOpts): Promise<SubmitAck> {
     const fromOwner = opts.origin === "owner";
     if (fromOwner && !opts.viaManager && this.isChild && this.host.childOwner) return this.host.childOwner.submit(this.summary.id, text, whenBusy, refs);
-    // A non-owner message never supersedes an open card: it is held and delivered, in order, once the cards settle.
-    if (!fromOwner && !opts.resubmit && this.cards.pending().length > 0) {
-      const messageId = `held-${++this.heldSeq}`;
-      this.held.push({ text, whenBusy, refs, opts });
-      return { messageId, disposition: "queued" };
+    // A child delivery carries a unique `[delivery id]` marker: a retry of one already held or being delivered is not sent twice.
+    // Other messages are never deduped by text: two identical notices are two messages.
+    if (!fromOwner && !opts.resubmit && /\[delivery [^\]]+\]\s*$/.test(text)) {
+      const dup = this.held.find((h) => h.text === text);
+      if (dup) return { messageId: dup.id, disposition: "held" };
     }
+    // A non-owner message never supersedes an open card: it is held (on disk too) and delivered, in order, once the cards settle.
+    if (!fromOwner && !opts.resubmit && this.cards.pending().length > 0) {
+      if (whenBusy === "reject") throw new HttpError("busy", `thread ${this.summary.id} has an open question`);
+      const id = `held-${++this.heldSeq}`;
+      this.held.push({ id, text, whenBusy, refs, origin: opts.origin as HeldOrigin, ...(opts.internal ? { internal: true } : {}), ...(opts.viaManager ? { viaManager: true } : {}) });
+      try { this.saveHeld(); } catch (e) { this.held.pop(); throw e; } // not held-safe: the caller sees the failure and retries
+      this.emit({ type: "error", message: `A ${opts.origin} message is waiting behind your open question; it is delivered once you answer or skip it.` } as never);
+      return { messageId: id, disposition: "held" };
+    }
+    return this.deliver(text, whenBusy, refs, opts);
+  }
+
+  private async deliver(text: string, whenBusy: "steer" | "followUp" | "reject", refs: readonly AttachmentRef[], opts: SubmitOpts): Promise<SubmitAck> {
+    const fromOwner = opts.origin === "owner";
     await this.configuring;
     const before = this.turnStarts;
     if (!this.isChild && this.host.beforeTurn) { try { await this.host.beforeTurn(this.summary.id); } catch (e) { this.host.onError(e); } }

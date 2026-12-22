@@ -27,7 +27,7 @@ import {
   MemoryTreeSchema, MemoryNodeObservationsSchema, ConsolidateResponseSchema, ConsolidateStartedResponseSchema, CreateThreadBodyVariantsSchema, KeepLocalBodySchema, KeepLocalResponseSchema, MemoryTopicSchema, GraduationConfirmBodySchema, GraduationObservationsSchema, GraduationPreviewBodySchema, GraduationStartSchema, GraduationStatusSchema,
   KbActivityResponseSchema, KbEntryDetailSchema, KbGraphSchema, MemoryObservationsSchema, MemoryStatusSchema, MemoryTopicsSchema,
   PromoteBodySchema, PromoteResponseSchema, RemoveThreadResponseSchema, SkipCardRequestSchema, SubmitAckSchema, SubmitRequestSchema,
-  ThreadModelSchema, ThreadSettingsPatchSchema, ThreadSummarySchema, ThreadDetailSchema, ThreadContextSchema, ThreadGitSchema, ThreadCostSchema, LedgerResponseSchema, SubagentSummarySchema, AnyThreadSummarySchema, WorkListItemSchema, WorkRecordResponseSchema,
+  ThreadModelSchema, ThreadPatchSchema, ThreadSummarySchema, ThreadDetailSchema, ThreadContextSchema, ThreadGitSchema, ThreadCostSchema, LedgerResponseSchema, SubagentSummarySchema, AnyThreadSummarySchema, WorkListItemSchema, WorkRecordResponseSchema,
 } from "../schema/index.js";
 import { DecideRequestsBodySchema, DecideRequestsResponseSchema, ApprovalListResponseSchema, ApprovalResponseSchema, CreateApprovalRequestBodySchema, DirectGraduateBodySchema, DirectGraduateResponseSchema } from "../schema/work/work-approvals.js";
 import { FlushWorkObservationsResponseSchema, PostWorkObservationsBodySchema, PostWorkObservationsResponseSchema, WorkObservationsResponseSchema } from "../schema/work/work-observations.js";
@@ -293,7 +293,7 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("GET", "/v1/threads", { query: PageQuerySchema.extend({ wolf: z.string().optional(), all: z.enum(["0", "1"]).optional(), archived: z.enum(["0", "1"]).optional() }), response: Items(AnyThreadSummarySchema), extra: machineErrs }),
   r("POST", "/v1/threads", { body: CreateThreadBody, response: ThreadSummarySchema, extra: [...machineErrs, ...idem] }),
   r("GET", "/v1/threads/:id", { query: z.object({ limit: z.coerce.number().int().positive().optional(), before: z.string().min(1).optional() }), response: ThreadDetailSchema, extra: machineErrs, note: "The thread with its transcript; `limit` caps the messages the machine returns, `before` (a message cursor, needs `limit`) pages to earlier ones." }),
-  r("PATCH", "/v1/threads/:id", { body: ThreadSettingsPatchSchema.extend({ closed: z.boolean().optional() }), response: ThreadSummarySchema, extra: [...machineErrs, "thread_closed"], note: "Settings, close (closed:true) and reopen (closed:false)." }),
+  r("PATCH", "/v1/threads/:id", { body: ThreadPatchSchema, response: ThreadSummarySchema, extra: [...machineErrs, "thread_closed"], note: "Settings, close (closed:true) and reopen (closed:false)." }),
   r("DELETE", "/v1/threads/:id", { response: RemoveThreadResponseSchema, extra: machineErrs }),
   r("GET", "/v1/threads/:id/focus", { response: obj({ workspace: Id.nullable(), itemId: Id.nullable() }), minimal: true, extra: machineErrs }),
   r("PUT", "/v1/threads/:id/focus", { body: obj({ workspace: Id, itemId: Id }), response: obj({ workspace: Id.nullable(), itemId: Id.nullable() }), minimal: true, extra: [...machineErrs, "thread_closed"] }),

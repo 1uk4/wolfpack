@@ -104,6 +104,13 @@ describe("v1 route table", () => {
     }
   });
 
+  it("PATCH /v1/threads/:id accepts a body of only closed (close and reopen)", () => {
+    const body = V1_ROUTES.find((x) => `${x.method} ${x.path}` === "PATCH /v1/threads/:id")!.body!;
+    expect(body.safeParse({ closed: true }).success).toBe(true);
+    expect(body.safeParse({ closed: false }).success).toBe(true);
+    expect(body.safeParse({}).success).toBe(false);
+  });
+
   it("consolidate answers either the counts (200) or the background job (202 {jobId})", () => {
     const res = V1_ROUTES.find((x) => `${x.method} ${x.path}` === "POST /v1/wolves/:name/memory/consolidate")!.response!;
     expect(res.safeParse({ jobId: "j1" }).success).toBe(true);

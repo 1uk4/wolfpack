@@ -112,9 +112,15 @@ interface RowProps {
 	onRemove: (t: AnyThreadSummary) => void;
 	actions: ReturnType<typeof useFrameThreadActions>;
 	reload: () => void;
+	/** Shows a failed Close or Reopen to the owner. */
+	onError: (message: string) => void;
 }
 
-function Row({ t, active, selected, nested, indented, offline, dot, progress, wolf, menu, fold, go, afterOpen, onRemove, actions, reload }: RowProps): ReactNode {
+function errText(e: unknown): string {
+	return e instanceof Error ? e.message : "try again";
+}
+
+function Row({ t, active, selected, nested, indented, offline, dot, progress, wolf, menu, fold, go, afterOpen, onRemove, actions, reload, onError }: RowProps): ReactNode {
 	const route = threadRoute(t.id);
 	const home = t.kind === "home";
 	const handle = useRouteDrag(route, useWolfHandle(home ? menu : undefined));
@@ -148,8 +154,8 @@ function Row({ t, active, selected, nested, indented, offline, dot, progress, wo
 	const closed = t.closed === true || t.archived === true;
 	const menuItems = feature
 		? closed
-			? [...(t.closedReason === CLOSED_BY_OWNER ? [{ id: "reopen", label: "Reopen", onPick: () => void actions.reopen(t.id).then(reload, () => undefined) }] : []), { id: "remove", label: "Remove…", onPick: () => onRemove(t) }]
-			: [{ id: "close", label: "Close thread", onPick: () => void actions.close(t.id).then(reload, () => undefined) }]
+			? [...(t.closedReason === CLOSED_BY_OWNER ? [{ id: "reopen", label: "Reopen", onPick: () => void actions.reopen(t.id).then(reload, (e: unknown) => onError(`Could not reopen the thread: ${errText(e)}`)) }] : []), { id: "remove", label: "Remove…", onPick: () => onRemove(t) }]
+			: [{ id: "close", label: "Close thread", onPick: () => void actions.close(t.id).then(reload, (e: unknown) => onError(`Could not close the thread: ${errText(e)}`)) }]
 		: [];
 	return (
 		<div className="group/row relative" data-testid="row-wrap">
@@ -212,6 +218,7 @@ export function Sidebar({ systems, variant = "side", onClose, onlyWolf }: { syst
 	}, [reloadPresence]);
 	const { prefs, save } = useFrameWolfPrefs();
 	const actions = useFrameThreadActions();
+	const [actionError, setActionError] = useState<string | null>(null);
 	const nav = useMemo(() => sidebarNav(systems), [systems]);
 	const focused = layout.panes[layout.focus]?.route ?? "/";
 	const [focusedPath, focusedQuery = ""] = focused.split("?");
@@ -361,6 +368,7 @@ export function Sidebar({ systems, variant = "side", onClose, onlyWolf }: { syst
 					onRemove={setRemoving}
 					actions={actions}
 					reload={() => void reload()}
+					onError={setActionError}
 				/>
 			);
 			return [row(t, false), ...(folded ? [] : kids.map((k) => row(k, true)))];
@@ -528,6 +536,7 @@ export function Sidebar({ systems, variant = "side", onClose, onlyWolf }: { syst
 					}}
 				/>
 			) : null}
+			{actionError ? <div role="alert" className="mx-3 mb-1 flex shrink-0 items-start gap-2 rounded-md bg-destructive/10 px-2 py-1.5 text-xs text-destructive"><span className="grow">{actionError}</span><button type="button" onClick={() => setActionError(null)} className="min-h-11 shrink-0 px-2 underline md:min-h-0 md:px-0">Dismiss</button></div> : null}
 			{page ? null : <div className="shrink-0 px-3 pb-3 pt-2">
 				<UpdateNotice />
 				<NotifyToggle />

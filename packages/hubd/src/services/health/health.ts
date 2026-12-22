@@ -23,7 +23,7 @@ const PUBLIC_COMMANDS: ReadonlySet<string> = new Set<CommandKind>(["wolves.resta
 export function createHubHealth(hosts?: () => HubHealthHost[]): HubHealth {
   const monitor: LagMonitor = createLagMonitor();
   const channel = readMachineChannel();
-  const env = Number(process.env.HUBD_LOOP_STALL_MS);
+  const env = Number(process.env.HUBD_STALL_MS ?? process.env.HUBD_LOOP_STALL_MS);
   const stall = createStallWatch({ thresholdMs: env > 0 ? env : DEFAULT_STALL_MS });
   return {
     body: () => ({ ...baseHealth("hubd", monitor, hubVersion()), ...(hosts ? { hosts: hosts() } : {}) }),
@@ -39,10 +39,10 @@ function memoryTransport(): "subscription" | "api" | "none" {
   return "none";
 }
 
-const DEFAULT_STALL_MS = 5_000;
+const DEFAULT_STALL_MS = 1_000;
 
 export interface StallWatchOptions {
-  /** Warn when a tick arrives more than this many ms later than scheduled. Default 5000 (env HUBD_LOOP_STALL_MS). */
+  /** Warn when a tick arrives more than this many ms later than scheduled. Default 1000 (env HUBD_STALL_MS, or HUBD_LOOP_STALL_MS). */
   thresholdMs?: number;
   /** Tick period, ms; also the rate limit: at most one warning per tick. */
   intervalMs?: number;

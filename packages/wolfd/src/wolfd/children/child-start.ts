@@ -137,7 +137,8 @@ async function sendNow(ctx: ChildCtx, rec: ChildRecord, text: string, from: "par
     ctx.persist();
   }
   try {
-    const ack = await thread.submit(text, whenBusy, refs, from === "owner" ? OPERATOR : PARENT_AGENT);
+    const ack = await thread.submit(text, whenBusy, refs, from === "owner" || thread.cards.pending().length > 0 ? OPERATOR : PARENT_AGENT);
+    // (a child's cards are relayed to its manager, so while one is pending the manager's reply is the child's owner input)
     // If the turn already finished, settle() cleared `resuming` and set the final state: leave it.
     if (!live && rec.resuming) {
       // The new run's clock starts now. (The turn-start event may already have set running.)

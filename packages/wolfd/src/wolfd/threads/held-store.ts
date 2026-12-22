@@ -1,5 +1,5 @@
 /** The held non-owner messages of one thread, kept on disk so a restart does not lose them: `<den>/held/<threadId>.json`. */
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { AttachmentRef } from "@wolfpack/protocol";
 
@@ -27,4 +27,3 @@ export function saveHeld(den: string, threadId: string, items: readonly HeldMess
 }
 /** Delete a thread's held file: only for a thread that will never load again (removed or discarded), never on close. */
 export const removeHeld = (den: string, threadId: string) => rmSync(fileOf(den, threadId), { force: true });
-export const heldFileExists = (den: string, threadId: string) => existsSync(fileOf(den, threadId));

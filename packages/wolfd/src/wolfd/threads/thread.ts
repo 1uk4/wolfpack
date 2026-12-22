@@ -89,7 +89,7 @@ interface QueuedOwner {
 const TOOL_END_TOOLS = new Set(["thread_open", "thread_review", "kb_search"]);
 
 /** Who sent a message: see Thread.submit. */
-export type SubmitOrigin = "owner" | "agent" | "system";
+type SubmitOrigin = "owner" | "agent" | "system";
 export interface SubmitOpts { origin: SubmitOrigin; internal?: boolean; resubmit?: boolean; viaManager?: boolean }
 
 export class ThreadRuntime {

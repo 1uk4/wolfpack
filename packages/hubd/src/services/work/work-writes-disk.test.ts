@@ -174,16 +174,16 @@ describe("work-writes ledger readers", () => {
     expect(readLedgerSince(roots, 0)).toEqual({ events: [], end: 0 });
   });
 
-  it("skips a torn last line and non-JSON lines, reports end as the file size, and (today) lets a JSON array through", () => {
+  it("skips a torn last line and non-JSON lines, reports end as the file size, and non-object JSON lines (array, scalar, null)", () => {
     const w = world();
     const size = ledgerSize(w.roots);
     appendFileSync(w.ledger, '{"type":"work.retitled","id":"x","at":"t","w":"z","title":"torn');
     expect(readLedgerSince(w.roots, size)).toEqual({ events: [], end: ledgerSize(w.roots) });
     expect(ledgerSize(w.roots) - size).toBe(63);
-    appendFileSync(w.ledger, "\ngarbage\n[1]\n");
+    appendFileSync(w.ledger, "\ngarbage\n[1]\n7\nnull\n");
     const r = readLedgerSince(w.roots, size);
-    expect(r.end - size).toBe(76);
-    expect(r.events).toEqual([[1]]);
+    expect(r.end - size).toBe(83);
+    expect(r.events).toEqual([]);
     expect(readLedgerSince(w.roots, r.end)).toEqual({ events: [], end: r.end });
   });
 });

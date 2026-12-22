@@ -7,6 +7,7 @@ import { gateAssignee, gateRole } from "../../services/work/work-write-gate.js";
 import { loadWorkState } from "@wolfpack/kb-store/client";
 import { DEFAULT_WORKSPACE_SHAPE, GraduationConfirmBodySchema, GraduationPreviewBodySchema, type GraduationResult, DirectGraduateBodySchema } from "@wolfpack/protocol";
 import { readWorkspaceShape } from "../../services/workspaces/workspace-shapes.js";
+import { dropRecordArchive } from "../../services/work/record-archive.js";
 import type { Handler } from "../router.js";
 
 export const GRADUATION_ROUTE_NAMES = ["hubGraduateWork", "hubPreviewGraduation", "hubGraduationStatus", "hubGraduationObservations", "hubConfirmGraduation", "hubGraduateWorkNow", "hubGraduateDirect"] as const;
@@ -92,7 +93,8 @@ export function createHubGraduationRoutes(): Record<Name, Handler> {
               if (gates.graduate !== "none") throw requestForbidden("this workspace needs the owner to approve this; file an approval request (POST /v1/work/:id/requests) instead");
             }
           } else ownerCaller(identity);
-          const item = await writeWork(actor, () => graduateItem(roots, params.id));
+          // The confirm graduates from the hub-side preview, which read the Record archive (graduationDistillInput runs in hubd), so it is consumed now.
+          const item = await writeWork(actor, () => { const it = graduateItem(roots, params.id); dropRecordArchive(roots, params.id); return it; });
           return send(res, 200, { item });
     },
     hubPreviewGraduation: graduationJob,

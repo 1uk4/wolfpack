@@ -8,10 +8,12 @@ import { readdirSync, readFileSync } from "node:fs";
  * WOLFPACK_CMD in its env; when the command ends, whatever still carries that id is SIGTERMed (SIGKILL after a grace, in the background).
  *
  * Exemptions (long-lived servers on purpose). The marker is never inherited blindly:
- *  - WOLFPACK_KEEP=self: only the root of the marked chain is kept (a process whose parent does NOT carry KEEP=self). The test runner
- *    sets it on the vitest root, so workers and anything a test leaks stay reapable. WOLFPACK_KEEP=<pid>: only that pid is kept.
+ *  - WOLFPACK_KEEP=<pid>: only the process whose own pid equals the value is kept; copies inherited by children (or by a loop
+ *    reparented to init) match nothing. The test runner starts the vitest root as `sh -c 'WOLFPACK_KEEP=$$ exec node ...'`, so workers
+ *    and anything a test leaks stay reapable. There is no "self" form: an orphan's parent is pid 1, which would make it a root.
  *  - WOLFPACK_KEEP_TREE=self: the root and every descendant is kept (preview slot servers: next/vite workers survive).
- *    WOLFPACK_KEEP_TREE=<pid>: that pid and its descendants (ppid chain) are kept.
+ *    WOLFPACK_KEEP_TREE=<pid>: that pid and its descendants (ppid chain) are kept. Orphans of a kept tree that get reparented to init
+ *    are kept too (they carry the mark); acceptable, the CPU rule still covers them.
  * `wolfpack run test &` is NOT exempt: it is reaped when the command ends. An agent that needs a long-lived server starts it as
  *   sh -c 'WOLFPACK_KEEP_TREE=$$ exec my-server' &
  * ($$ is the sh pid, which exec keeps as the server's pid; never use the bash tool's own $$, that would keep everything under it).
@@ -63,8 +65,7 @@ function withKeep(procs: TaggedProc[]): TaggedProc[] {
     return false;
   };
   for (const p of procs) {
-    const parent = byPid.get(p.ppid);
-    const keepSelf = p.keepMark === "self" ? parent?.keepMark !== "self" : p.keepMark !== "" && +p.keepMark === p.pid;
+    const keepSelf = /^\d+$/.test(p.keepMark) && +p.keepMark === p.pid;
     const tree = p.treeMark === "self" ? true : underTree(p);
     p.keep = keepSelf || tree;
   }

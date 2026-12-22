@@ -19,8 +19,8 @@ describe("process tag parsing", () => {
     expect(parse([[8, 1, "grep WOLFPACK_CMD=fake", tag("real")]]).map((p) => p.cmdId)).toEqual(["real"]);
   });
 
-  it("keeps only the root of a WOLFPACK_KEEP=self chain, so its children stay reapable", () => {
-    const procs = parse([[10, 1, "vitest", tag("c", "WOLFPACK_KEEP=self")], [11, 10, "worker", tag("c", "WOLFPACK_KEEP=self")], [12, 11, "leak", tag("c", "WOLFPACK_KEEP=self")], [13, 10, "other", tag("c")]]);
+  it("keeps a WOLFPACK_KEEP=<pid> process only when the pid is its own, not its inheriting children or orphans", () => {
+    const procs = parse([[10, 1, "vitest", tag("c", "WOLFPACK_KEEP=10")], [11, 10, "worker", tag("c", "WOLFPACK_KEEP=10")], [12, 1, "orphan", tag("c", "WOLFPACK_KEEP=10")], [13, 10, "other", tag("c")]]);
     expect(keepOf(procs)).toEqual({ 10: true, 11: false, 12: false, 13: false });
   });
 

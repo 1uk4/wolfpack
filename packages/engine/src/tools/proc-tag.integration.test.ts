@@ -8,6 +8,9 @@ import { prepareCodingBash } from "./tools.js";
 const LOOP = "const e=Date.now()+30000;while(Date.now()<e){}"; // deadline-bounded busy loop
 // root: starts a child (same env) and prints its pid, then spins
 const ROOT = `const c=require("child_process").spawn(process.execPath,["-e",${JSON.stringify(LOOP)}],{stdio:"ignore"});console.log(c.pid);${LOOP}`;
+// root: runs a child that backgrounds a loop and exits at once (the loop is reparented to init), prints the loop's pid, then spins
+const KID = `const c=require("child_process").spawn(process.execPath,["-e",${JSON.stringify(LOOP)}],{stdio:"ignore",detached:true});c.unref();console.log(c.pid)`;
+const ORPHAN_ROOT = `const o=require("child_process").execFileSync(process.execPath,["-e",${JSON.stringify(KID)}],{encoding:"utf8"});console.log(o.trim());${LOOP}`;
 const NO_TERM = `process.on("SIGTERM",()=>{});${LOOP}`;
 
 // a child of this test process stays a zombie until reaped: that is dead too
@@ -22,8 +25,9 @@ const start = (code: string, env: Record<string, string>, argv: string[] = []): 
   pids.push(c.pid!);
   return c.pid!;
 };
-const startRoot = async (env: Record<string, string>): Promise<{ root: number; child: number }> => {
-  const c = spawn(process.execPath, ["-e", ROOT], { detached: true, stdio: ["ignore", "pipe", "ignore"], env: { ...cleanEnv(), ...env } });
+// keepPid: start through sh so the root gets WOLFPACK_KEEP=<its own pid>, as the test runner does
+const startRoot = async (env: Record<string, string>, keepPid = false, code = ROOT): Promise<{ root: number; child: number }> => {
+  const c = (keepPid ? (o: object) => spawn("/bin/sh", ["-c", 'WOLFPACK_KEEP=$$ exec "$@"', "sh", process.execPath, "-e", code], o) : (o: object) => spawn(process.execPath, ["-e", code], o))({ detached: true, stdio: ["ignore", "pipe", "ignore"], env: { ...cleanEnv(), ...env } });
   c.unref();
   pids.push(c.pid!);
   const child = await new Promise<number>((r) => c.stdout!.once("data", (d) => r(+String(d).trim())));
@@ -36,7 +40,7 @@ const seen = (...ps: number[]) => until(() => ps.every((p) => listTagged().some(
 describe("reaping after a bash command", () => {
   it("kills the command's loops, leaves foreign and keep-marked processes alone, and kills a SIGTERM-ignorer after the grace", async () => {
     try {
-      let mine = 0, noTerm = 0, spoof = 0, foreign = 0, keepRoot = 0, keepChild = 0, treeRoot = 0, treeChild = 0;
+      let orphan = 0, orphanRoot = 0, mine = 0, noTerm = 0, spoof = 0, foreign = 0, keepRoot = 0, keepChild = 0, treeRoot = 0, treeChild = 0;
       const tool = reapAfterBash({
         execute: async () => {
           const env: Record<string, string> = {};
@@ -45,16 +49,19 @@ describe("reaping after a bash command", () => {
           noTerm = start(NO_TERM, env);
           spoof = start(LOOP, {}, [`WOLFPACK_CMD=${id}`]); // argv only, env untagged
           foreign = start(LOOP, { WOLFPACK_OWNER: "other/main", WOLFPACK_CMD: "foreign-cmd" });
-          ({ root: keepRoot, child: keepChild } = await startRoot({ ...env, WOLFPACK_KEEP: "self" }));
+          ({ root: keepRoot, child: keepChild } = await startRoot(env, true));
+          ({ root: orphanRoot, child: orphan } = await startRoot(env, true, ORPHAN_ROOT));
           ({ root: treeRoot, child: treeChild } = await startRoot({ ...env, WOLFPACK_KEEP_TREE: "self" }));
-          await seen(mine, noTerm, foreign, keepRoot, keepChild, treeRoot, treeChild);
+          await seen(mine, noTerm, foreign, keepRoot, keepChild, treeRoot, treeChild, orphan);
           return "ok";
         },
       }, { graceMs: 500 });
       expect(await tool.execute()).toBe("ok");
-      await until(() => !alive(mine) && !alive(keepChild), 3000);
+      await until(() => !alive(mine) && !alive(keepChild) && !alive(orphan), 3000);
       expect(alive(mine)).toBe(false);
-      expect(alive(keepChild)).toBe(false); // KEEP=self spares the root only
+      expect(alive(keepChild)).toBe(false); // KEEP=<pid> spares the root only
+      expect(alive(orphan)).toBe(false); // reparented to init, still reaped
+      expect(alive(orphanRoot)).toBe(true);
       expect(alive(keepRoot)).toBe(true);
       expect(alive(treeRoot) && alive(treeChild)).toBe(true);
       expect(alive(foreign) && alive(spoof)).toBe(true);

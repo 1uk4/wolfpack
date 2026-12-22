@@ -382,8 +382,8 @@ export async function runTests(o: RunOptions): Promise<number> {
         : [resolved.bin, ...(selected && o.args[0] === "related" ? vitestRunArgs(o.args, selected) : o.args), ...(configDefinesProjects(o.root) ? (o.args[0] === "related" || o.args.some((a) => /\.integration\.test\./.test(a)) ? ["--project", "default", "--project", "slow"] : ["--project", "default"]) : []), `--maxWorkers=${o.settings.workersPerRun}`, ...(cache ? ["--reporter=default", "--reporter=json", `--outputFile.json=${reportFile}`] : [])];
     const child =
       plan.kind === "console"
-        ? spawn(process.execPath, args, { cwd: join(o.root, CONSOLE), env: { ...env, NODE_ENV: "test", WOLFPACK_KEEP: "self" }, stdio: ["ignore", "pipe", o.stdio === "ignore" ? "ignore" : "inherit"], detached: true })
-        : spawn(process.execPath, args, { cwd: o.root, env: { ...env, WOLFPACK_TEST_QUEUED: "1", WOLFPACK_KEEP: "self" }, stdio: o.stdio ?? "inherit", detached: true });
+        ? spawn(...keepRoot(args), { cwd: join(o.root, CONSOLE), env: { ...env, NODE_ENV: "test" }, stdio: ["ignore", "pipe", o.stdio === "ignore" ? "ignore" : "inherit"], detached: true })
+        : spawn(...keepRoot(args), { cwd: o.root, env: { ...env, WOLFPACK_TEST_QUEUED: "1" }, stdio: o.stdio ?? "inherit", detached: true });
     if (ticket && child.pid) await queue?.setChild(ticket, { pgid: child.pid });
     const killGroup = (sig: NodeJS.Signals) => {
       try {
@@ -489,4 +489,9 @@ export async function runTests(o: RunOptions): Promise<number> {
     cleanupHandlers();
     rmSync(report, { recursive: true, force: true });
   }
+}
+
+/** Spawn args that start node with WOLFPACK_KEEP=<its own pid> (sh execs node, so the pid stays): the runner root is exempt from the bash reaper, its workers and leaks are not. */
+function keepRoot(args: string[]): [string, string[]] {
+  return ["/bin/sh", ["-c", 'WOLFPACK_KEEP=$$ exec "$@"', "sh", process.execPath, ...args]];
 }

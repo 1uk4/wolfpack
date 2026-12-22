@@ -48,6 +48,15 @@ describe("watchThread on the SDK", () => {
 		assert.equal("from" in first.opts, false);
 	});
 
+	it("reports an undefined cursor when the server answers a resume with a resync", async () => {
+		const v1 = fakeV1([{ frames: [{ id: "boot2:1", event: { type: "resync" } }], then: "end" }]);
+		const ctl = new AbortController();
+		const api = createSdkThreadApi(v1 as never, { sleep: async () => ctl.abort() });
+		const cursors: Array<string | undefined> = [];
+		for await (const _ of api.watchThread("t1", { cursor: "boot1:7", signal: ctl.signal, onCursor: (c) => cursors.push(c) })) void _;
+		assert.equal(cursors[cursors.length - 1], undefined);
+	});
+
 	it("reopens from the last cursor after a clean close, and the delay resets once a frame arrives", async () => {
 		const v1 = fakeV1([
 			{ frames: [{ id: "boot1:8", event: ev(8, { type: "turn-start", turnId: "a" }) }], then: "end" },

@@ -12,8 +12,8 @@ export interface WatchOptions {
 	/** The opaque `<boot>:<seq>` id of the last frame seen. The only resume state the console sends. */
 	cursor?: string;
 	signal?: AbortSignal;
-	/** Called with the id of each frame, so a reader can resume from it later. */
-	onCursor?(cursor: string): void;
+	/** Called with the id of each frame, so a reader can resume from it later; `undefined` when the server rejected the cursor. */
+	onCursor?(cursor: string | undefined): void;
 	/** Called as the stream opens (`live`) and while it waits to reopen (`reconnecting`). */
 	onState?(state: "live" | "reconnecting"): void;
 }

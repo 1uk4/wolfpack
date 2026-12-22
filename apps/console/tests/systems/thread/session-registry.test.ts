@@ -137,6 +137,7 @@ describe("a resume that goes quiet", () => {
 	const abortWait = (o?: { signal?: AbortSignal }) => new Promise<void>((r) => { if (o?.signal?.aborted) return r(); o?.signal?.addEventListener("abort", () => r()); });
 	type Opts = { cursor?: string; signal?: AbortSignal; onCursor?: (c: string | undefined) => void; onState?: (s: "live") => void };
 	function api(opens: Array<string | undefined>, resumed: (o: Opts) => AsyncGenerator<unknown>, gets: { n: number }, fresh?: (o: Opts) => AsyncGenerator<unknown>) {
+		let freshOpens = 0;
 		return {
 			snapshotFirst: true,
 			submit: async () => ({ messageId: "u2", disposition: "started" }),
@@ -146,7 +147,8 @@ describe("a resume that goes quiet", () => {
 				if (o.cursor === undefined) {
 					o.onCursor?.("b1:5");
 					if (fresh) { yield* fresh(o); return; }
-					yield { type: "snapshot", thread: { ...detail, messages: [msg("m1")] }, upToId: 5 };
+					freshOpens += 1; // the first open is the old visit; a later one sees what the detail read saw
+					yield { type: "snapshot", thread: { ...detail, messages: freshOpens === 1 ? [msg("m1")] : [msg("m1"), msg("m2")] }, upToId: 5 };
 					await abortWait(o);
 				} else yield* resumed(o);
 			},
@@ -168,10 +170,29 @@ describe("a resume that goes quiet", () => {
 		await new Promise((r) => setTimeout(r, 80));
 		assert.equal(gets.n, 1);
 		assert.deepEqual(b.session.getSnapshot().messages.map((m) => m.id), ["m1", "m2"]);
+		assert.deepEqual(opens, [undefined, "b1:5", undefined]); // visit, resume, then the fallback reopens without the saved cursor
 		b.release();
-		const c = acquireSession(a, "howler/q1", 20); // the cursor was dropped: a fresh open
-		assert.equal(opens[opens.length - 1], undefined);
-		c.release();
+		await settle();
+	});
+
+	it("after the fallback detail is shown, a late replayed delta from the resumed stream is ignored and the watch reopens without a cursor", async () => {
+		const gets = { n: 0 };
+		const opens: Array<string | undefined> = [];
+		let late!: () => void;
+		const lateGate = new Promise<void>((r) => { late = r; });
+		const a = api(opens, async function* () {
+			await lateGate; // ignores the abort, as a stream with a frame already in flight would
+			yield { type: "text-delta", id: 7, turnId: "t1", text: "REPLAYED" };
+		}, gets);
+		const b = await revisit(a, "howler/q5");
+		await new Promise((r) => setTimeout(r, 80)); // the 20 ms fallback applied the detail holding m2
+		late();
+		await settle();
+		assert.deepEqual(b.session.getSnapshot().messages.map((m) => m.id), ["m1", "m2"]);
+		assert.equal(JSON.stringify(b.session.getSnapshot()).includes("REPLAYED"), false);
+		assert.deepEqual(opens.slice(-2), ["b1:5", undefined]);
+		assert.equal(gets.n, 1);
+		b.release();
 		await settle();
 	});
 

@@ -105,7 +105,7 @@ export function sessionEntry(api: ThreadApi, id: string, snapshotWaitMs?: number
 			for (const [k, v] of map) if (!v.held) idle.push(k);
 			for (const k of idle.slice(0, Math.max(0, idle.length - MAX_CACHED_SESSIONS))) map.delete(k);
 		},
-		// Re-registers an entry evicted while a view still holds its reference; it is held from here, so the cap (idle entries only) cannot drop it.
+		// Re-registers an entry evicted while idle (a view read it at render, another release pushed it over the cap, then the effect acquires); held from here, the cap cannot drop it.
 		() => void (map.get(id) !== entry && map.set(id, entry)),
 		snapshotWaitMs,
 	);

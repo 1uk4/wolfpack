@@ -36,6 +36,7 @@ import {
   deleteWorkItemFile,
   loadWorkState,
   peekWorkState,
+  copyWorkItem,
   readWorkLedger,
   resolveWorkItem,
 } from "./work-store.js";
@@ -237,13 +238,13 @@ export function graduateWork(roots: KbRoots, id: string): { event: WorkEvent | n
 export function archiveWork(roots: KbRoots, id: string): { event: WorkEvent | null; item: WorkItem } {
   const item = peekWorkState(roots).get(id as WorkId);
   if (!item) throw new Error(`work item ${id} not found`);
-  if (item.archived) return { event: null, item };
+  if (item.archived) return { event: null, item: copyWorkItem(item) };
   const event: WorkEvent = { type: "work.archived", id: item.id, at: now() };
   appendWorkLedger(roots, [event]);
   const updated = peekWorkState(roots).get(item.id)!;
   commitWorkItem(roots, updated, resolveWorkItem(roots, item.domain as string, id)?.body);
   syncFeatureStage(roots, item.partOf);
-  return { event, item: updated };
+  return { event, item: copyWorkItem(updated) }; // peek results are shared: copy at the boundary
 }
 
 /**

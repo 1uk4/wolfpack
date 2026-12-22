@@ -236,13 +236,16 @@ export function recordWorkContent(roots: KbRoots, id: WorkId, what: "record" | "
 }
 
 /**
+ * The dirs already checked against the hub mirror during the render of ONE flush (undefined outside it). Module state is safe only because the render
+ * is synchronous end to end: it is set and cleared (try/finally) inside `flushWorkTransaction`'s render, with no await between, so no other caller can observe it.
+ */
+let mirrorChecked: Set<string> | undefined;
+
+/**
  * Writes the item's .md atomically. The `revision` frontmatter key is a rendered COPY of the ledger's count (F7-4): never read as input,
  * so a crash between the ledger append and this render leaves a stale copy that the next write or read overrides. `revision` is passed by
  * a caller that renders BEFORE its append (a content-only write); otherwise the ledger's count is used.
  */
-/** The dirs already checked against the hub mirror during the render of one flush (undefined outside it). */
-let mirrorChecked: Set<string> | undefined;
-
 export function commitWorkItem(
   roots: KbRoots,
   item: WorkItem,
@@ -407,6 +410,8 @@ export function appendWorkLedger(roots: KbRoots, events: WorkEvent[]): void {
   const payload = lines.join("\n") + "\n";
   appendFileSync(file, payload);
   // Our own append must not invalidate the parse cache: when it was current just before, extend it with the lines we wrote.
+  // No ledger lock is held here (hubd's writer lock is the only cross-process guard, and other processes may append): the stat/append/stat sequence is NOT atomic,
+  // so the guard below is the post-append size check (it grew by exactly our bytes), and the cached fold is extended only when that holds.
   if (before && preSig === before.sig) {
     const postSig = ledgerSig(file);
     // Only when nobody else wrote in between (size grew by exactly our bytes) and our lines start on a fresh line; else re-parse next read.
@@ -486,9 +491,17 @@ export function flushWorkTransaction(tx: WorkTransaction, hooks: { afterAppend?:
   const base = readWorkRevisions(tx.roots);
   const createdNow = new Set(events.filter((e) => e.type === "work.created").map((e) => e.id as string));
   const projected = new Map<string, number>();
-  for (const id of new Set(events.map((e) => e.id as string))) {
+  // Each distinct write id of an item counts once (events may carry their own `w`), exactly as countWorkRevisions does.
+  const writesOf = new Map<string, Set<string>>();
+  for (const e of events) {
+    const id = e.id as string;
+    let set = writesOf.get(id);
+    if (!set) writesOf.set(id, (set = new Set()));
+    set.add(e.w as string);
+  }
+  for (const [id, set] of writesOf) {
     const prev = base.get(id);
-    projected.set(id, prev !== undefined ? prev + 1 : 1 + (createdNow.has(id) ? 0 : 1));
+    projected.set(id, prev !== undefined ? prev + set.size : set.size + (createdNow.has(id) ? 0 : 1));
   }
   const render = (): void => {
     const state = peekWorkState(tx.roots);
@@ -523,13 +536,16 @@ export function flushWorkTransaction(tx: WorkTransaction, hooks: { afterAppend?:
 
 /** Tests only: memoised items are shared, so freeze them to make a mutating caller throw. */
 /** Callers get their own mutable copy of each item (shallow, arrays copied): the memo holds the shared originals and is never handed out. */
+/** An item the caller may mutate: a shallow copy with its arrays copied (the memo's shared original is never handed out). */
+export function copyWorkItem(item: WorkItem): WorkItem {
+  const c: Record<string, unknown> = { ...item };
+  for (const k of Object.keys(c)) if (Array.isArray(c[k])) c[k] = [...(c[k] as unknown[])];
+  return c as unknown as WorkItem;
+}
+
 function copyState(state: ReadonlyMap<WorkId, WorkItem>): Map<WorkId, WorkItem> {
   const out = new Map<WorkId, WorkItem>();
-  for (const [id, item] of state) {
-    const c: Record<string, unknown> = { ...item };
-    for (const k of Object.keys(c)) if (Array.isArray(c[k])) c[k] = [...(c[k] as unknown[])];
-    out.set(id, c as unknown as WorkItem);
-  }
+  for (const [id, item] of state) out.set(id, copyWorkItem(item));
   return out;
 }
 

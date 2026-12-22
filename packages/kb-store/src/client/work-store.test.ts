@@ -14,6 +14,7 @@ import {
   readWorkRevisions,
   runWorkTransaction,
   flushWorkTransaction,
+  parseWorkRevision,
 } from "./work-store.js";
 import { WorkId, WolfId, type WorkItem, type WorkEvent } from "@wolfpack/kb-core/work";
 import { DomainId, Slug, IsoDate } from "@wolfpack/kb-core/knowledge";
@@ -312,5 +313,23 @@ describe("ledger attribution at append time", () => {
 describe("withLedgerAttribution is sync-only", () => {
   it("throws when fn returns a thenable", () => {
     expect(() => withLedgerAttribution({ by: "x" }, (() => Promise.resolve(1)) as () => unknown)).toThrow(/synchronous/);
+  });
+});
+
+describe("flushWorkTransaction rendered revision", () => {
+  const mk = (id: string): WorkEvent => ({ type: "work.created", id: WorkId.parse(id), at: "2026-10-09 10:00", kind: "task", domain: DomainId.parse("acme"), title: id, assignee: WolfId.parse("owner"), area: null, partOf: null, successCriteria: null, stage: "plan", container: false }) as WorkEvent;
+  const staged = (id: string, to: string, w?: string): WorkEvent => ({ type: "work.staged", id: WorkId.parse(id), at: "2026-10-09 10:01", to, ...(w ? { w } : {}) }) as WorkEvent;
+  const rendered = (roots: KbRoots, id: string): number => parseWorkRevision(readFileSync(resolveWorkItem(roots, "acme", id)!.filePath, "utf8"));
+
+  it("equals the full ledger count: several events of one id, a new item, an item with caller-set write ids", () => {
+    const roots = makeRoots();
+    const a = "work-acme-Ft00001", b = "work-acme-Ft00002";
+    appendWorkLedger(roots, [mk(a)]);
+    const flush = (fn: () => void): void => void flushWorkTransaction(runWorkTransaction(roots, fn).tx);
+    flush(() => appendWorkLedger(roots, [staged(a, "approved"), staged(a, "in_build"), staged(a, "blocked")])); // one write, three events
+    flush(() => appendWorkLedger(roots, [mk(b), staged(b, "approved")])); // new item
+    flush(() => appendWorkLedger(roots, [staged(a, "live", "w-one"), staged(a, "shipped", "w-two")])); // two caller-set writes
+    for (const id of [a, b]) expect(rendered(roots, id)).toBe(readWorkRevisions(roots).get(id));
+    expect([readWorkRevisions(roots).get(a), readWorkRevisions(roots).get(b)]).toEqual([4, 1]);
   });
 });

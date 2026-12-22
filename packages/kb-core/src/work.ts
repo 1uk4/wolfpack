@@ -230,6 +230,9 @@ const dateOf = (at: string): IsoDate => IsoDate.parse(at.slice(0, 10));
 
 const pushUnique = <T>(arr: readonly T[], v: T): T[] => [...new Set([...arr, v])];
 
+/** The legacy inbox ids each fold result dropped, for an incremental fold seeded with it. */
+const legacyOfFold = new WeakMap<object, ReadonlySet<WorkId>>();
+
 /**
  * Fold a full event sequence into the current state of every WorkItem it
  * describes. Pure: same events → same map. Events for an unknown id (no prior
@@ -238,7 +241,8 @@ const pushUnique = <T>(arr: readonly T[], v: T): T[] => [...new Set([...arr, v])
 export function foldWork(events: WorkEvent[], seed?: ReadonlyMap<WorkId, WorkItem>): Map<WorkId, WorkItem> {
   // `seed` is the fold of the events before `events` (an incremental fold): items are replaced, never mutated, so it is shared, not copied deeply.
   const items = new Map<WorkId, WorkItem>(seed);
-  const legacyInboxes = new Set<WorkId>();
+  // Legacy inbox ids seen so far: carried from the seed's fold, so a child created later under an inbox the seed dropped is still re-parented.
+  const legacyInboxes = new Set<WorkId>(seed ? legacyOfFold.get(seed) : undefined);
 
   for (const e of events) {
     if (e.type === "work.created") {
@@ -345,6 +349,7 @@ export function foldWork(events: WorkEvent[], seed?: ReadonlyMap<WorkId, WorkIte
 
   if (legacyInboxes.size > 0) {
     for (const [id, it] of items) if (it.partOf && legacyInboxes.has(it.partOf)) items.set(id, { ...it, partOf: null });
+    legacyOfFold.set(items, legacyInboxes);
   }
   return items;
 }

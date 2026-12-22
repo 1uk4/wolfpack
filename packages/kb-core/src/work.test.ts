@@ -63,6 +63,29 @@ const events: WorkEvent[] = [
   { type: "work.assigned", id: task, at: "2026-10-09 12:10", assignee: wolf("alpha") },
 ];
 
+describe("foldWork incremental seed", () => {
+  const created = (i: WorkId, extra: Record<string, unknown> = {}): WorkEvent =>
+    ({ type: "work.created", id: i, at: "2026-10-09 10:00", kind: "task", domain: dom("acme"), title: i, assignee: wolf("owner"), area: null, partOf: null, successCriteria: null, stage: "plan", ...extra }) as WorkEvent;
+  const inbox = id("work-acme-In00001");
+  const log: WorkEvent[] = [
+    created(id("work-acme-Tk00010")),
+    created(inbox, { container: true }),
+    created(id("work-acme-Tk00011"), { partOf: inbox }),
+    { type: "work.staged", id: id("work-acme-Tk00010"), at: "2026-10-09 10:05", to: "approved" } as WorkEvent,
+    created(id("work-acme-Tk00012"), { partOf: inbox }),
+    created(id("work-acme-Tk00013"), { partOf: id("work-acme-Tk00010") }),
+  ];
+
+  it("folding any split of a log with a legacy inbox equals the full fold", () => {
+    const full = [...foldWork(log)].map(([k, v]) => [k, v.partOf]);
+    expect(full.filter(([, p]) => p === inbox)).toEqual([]);
+    for (let cut = 0; cut <= log.length; cut++) {
+      const inc = foldWork(log.slice(cut), foldWork(log.slice(0, cut)));
+      expect([...inc].map(([k, v]) => [k, v.partOf])).toEqual(full);
+    }
+  });
+});
+
 describe("foldWork", () => {
   it("projects the current state of every work item", () => {
     const items = foldWork(events);

@@ -71,7 +71,7 @@ import {
   sweepPendingDistills,
   runFinalPass,
   type WorkRecordStore,
-  readThreadAutoShip,
+  readThreadAutoShipSetting,
   createFocusStore,
 } from "@wolfpack/memory";
 import {
@@ -309,11 +309,11 @@ export default function createTasksExtension(
   const { wolfDen, wolfName, domains } = context;
 
   const env = context.env ?? process.env;
-  // Ship policy: `config.autoShip` wins when set (tests). Else WOLFPACK_TASK_SHIP=auto is a wolf-wide override that ships
-  // everywhere; otherwise the thread's own composer toggle decides, read per call (wolfd keeps it in
+  // Ship policy: `config.autoShip` wins when set (tests). Else the thread's own stored toggle decides (off = card, even under WOLFPACK_TASK_SHIP=auto); with none stored,
+  // WOLFPACK_TASK_SHIP=auto ships everywhere, else the card. Unknown = ask, read per call (wolfd keeps it in
   // <den>/factory/conversations/<cid>/thread-settings.json, so a flip applies to the very next task_done).
   const envAuto = resolveShipPolicy(env) === "auto";
-  const autoShipFor = (ctx: ToolContext): boolean => config.autoShip ?? (envAuto || readThreadAutoShip(wolfDen, ctx.conversationId));
+  const autoShipFor = (ctx: ToolContext): boolean => config.autoShip ?? readThreadAutoShipSetting(wolfDen, ctx.conversationId) ?? envAuto;
   const client = makeClient(wolfDen, wolfName, context.env);
   /** The bound item for the tools: this conversation's thread focus (packages/memory focus-file, ADR 0036), read fresh each call. */
   const readBound = (ctx: ToolContext): Promise<ActiveBinding | null> => readBinding(ctx);
@@ -700,7 +700,8 @@ export default function createTasksExtension(
     // Titles are read once, before anything ships: the gate's card and the ship reply's checklist both reuse them.
     const titleCache = new Map<string, string>();
     const titleOf = async (id: string): Promise<string> => {
-      if (!titleCache.has(id)) titleCache.set(id, (await findItem(id))?.item.title ?? id);
+      // A hub error here must not skip the card: the id stands in for the title.
+      if (!titleCache.has(id)) titleCache.set(id, (await findItem(id).catch(() => null))?.item.title ?? id);
       return titleCache.get(id)!;
     };
     const verdict = await shipGate(ctx, args, wanted, titleOf);

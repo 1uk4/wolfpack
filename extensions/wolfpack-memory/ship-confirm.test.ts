@@ -21,6 +21,7 @@ let items: Map<string, Item>;
 let server: Server;
 let endpoint: string;
 let n: number;
+let dropNextGets = 0;
 let tw: TestWolf | undefined;
 
 const add = (o: Item) => {
@@ -32,10 +33,12 @@ const add = (o: Item) => {
 beforeEach(async () => {
   items = new Map();
   n = 0;
+  dropNextGets = 0;
   server = createServer((req, res) => {
     let raw = "";
     req.on("data", (c) => (raw += c));
     req.on("end", () => {
+      if (req.method === "GET" && dropNextGets > 0) { dropNextGets--; req.socket.destroy(); return; }
       const u = new URL(req.url ?? "/", "http://x");
       const id = u.pathname.replace(/^\/v1\/work\/?/, "");
       const body = raw ? JSON.parse(raw) : {};
@@ -278,16 +281,6 @@ describe("durable task_done ship gate (confirm card)", () => {
     expect(tw.scripted.faux.state.callCount).toBe(1);
   });
 
-  it("auto policy (WOLFPACK_TASK_SHIP=auto) ships at once, no card", async () => {
-    const t = add({ kind: "task", title: "Auto env" });
-    tw = await wolf([toolUse(fauxToolCall("task_done", { id: t.id })), fauxAssistantMessage("done")], {}, { WOLFPACK_TASK_SHIP: "auto" });
-    await tw.submit("go");
-    expect(items.get(t.id)!.stage).toBe("shipped");
-    const d = await tw.client.getThread(tw.home);
-    expect(d.pendingCards ?? []).toHaveLength(0);
-    expect(d.status).toBe("idle");
-  });
-
   it("auto policy via tasks.autoShip config ships at once", async () => {
     const t = add({ kind: "task", title: "Auto cfg" });
     tw = await wolf([toolUse(fauxToolCall("task_done", { id: t.id })), fauxAssistantMessage("done")], { autoShip: true });
@@ -317,6 +310,14 @@ describe("durable task_done ship gate (confirm card)", () => {
     const d1 = await tw.client.getThread(tw.home);
     expect(d1.pendingCards ?? []).toHaveLength(0);
     expect(d1.settings).toEqual({ tier: "main", autoShip: true, steer: true });
+  });
+
+  it("auto-ship off on the thread asks even when the wolf env says WOLFPACK_TASK_SHIP=auto", async () => {
+    const t = add({ kind: "task", title: "Env auto" });
+    tw = await wolf([toolUse(fauxToolCall("task_done", { id: t.id })), fauxAssistantMessage("asked")], {}, { WOLFPACK_TASK_SHIP: "auto" });
+    await tw.submit("finish");
+    expect((await tw.client.getThread(tw.home)).pendingCards).toHaveLength(1);
+    expect(items.get(t.id)!.stage).toBe("approved");
   });
 
   it("the toggle belongs to its thread: another thread still asks", async () => {
@@ -487,6 +488,13 @@ describe("who can be asked (stubbed conversation)", () => {
     const r = await tool(mk({ askCards: true })).execute({ id: t.id }, ctxOf("task") as never);
     expect(r.card).toBeUndefined();
     expect(items.get(t.id)!.stage).toBe("shipped");
+  });
+  it("a failed hub lookup before the gate still raises the card, never ships", async () => {
+    const t = add({ kind: "task", title: "Flaky hub" });
+    dropNextGets = 100;
+    const r = await tool(mk({ askCards: true })).execute({ id: t.id }, ctxOf("root") as never);
+    expect(r.card).toBeDefined();
+    expect(items.get(t.id)!.stage).toBe("approved");
   });
   it("auto policy: ships at once even when card-capable", async () => {
     const t = add({ kind: "task", title: "Auto" });
@@ -668,7 +676,7 @@ describe("task_done with several ids (one multi-select card)", () => {
 
   it("auto policy ships all ids at once, no card", async () => {
     const ts = three();
-    tw = await wolf([toolUse(fauxToolCall("task_done", { ids: ts.map((x) => x.id) })), fauxAssistantMessage("done")], {}, { WOLFPACK_TASK_SHIP: "auto" });
+    tw = await wolf([toolUse(fauxToolCall("task_done", { ids: ts.map((x) => x.id) })), fauxAssistantMessage("done")], { autoShip: true });
     await tw.submit("go");
     expect(ts.every((x) => items.get(x.id)!.stage === "shipped")).toBe(true);
     expect((await tw.client.getThread(tw.home)).pendingCards ?? []).toHaveLength(0);

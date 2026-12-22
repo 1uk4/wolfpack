@@ -9,6 +9,16 @@ import { join } from "node:path";
 
 const threadSettingsFile = (den: string, cid: number) => join(den, "factory", "conversations", String(cid), "thread-settings.json");
 
+/** The thread's stored auto-ship choice; undefined when wolfd never wrote one (missing or unreadable file). */
+export function readThreadAutoShipSetting(den: string, cid: number): boolean | undefined {
+  try {
+    const v = (JSON.parse(readFileSync(threadSettingsFile(den, cid), "utf-8")) as { autoShip?: unknown } | null)?.autoShip;
+    return typeof v === "boolean" ? v : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function readThreadAutoShip(den: string, cid: number): boolean {
   try {
     return (JSON.parse(readFileSync(threadSettingsFile(den, cid), "utf-8")) as { autoShip?: unknown } | null)?.autoShip === true;

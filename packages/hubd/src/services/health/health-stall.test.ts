@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createStallWatch } from "./health.js";
 
 describe("createStallWatch", () => {
-  it("logs one warning with the lag in ms when a tick is more than 5 s late, and nothing for a normal tick", () => {
+  it("logs one warning with the lag in ms when a tick is more than 1 s late, and nothing for a normal tick", () => {
     let t = Date.parse("2026-11-10T15:33:00.000Z");
     const lines: string[] = [];
     const w = createStallWatch({ now: () => t, warn: (l) => lines.push(l) });
@@ -15,7 +15,23 @@ describe("createStallWatch", () => {
     t += 1_000; // recovered: no repeat
     w.tick();
     w.stop();
-    expect(lines).toEqual(["2026-11-10T15:33:17.050Z hubd: event loop stalled for 15000 ms (threshold 5000 ms)"]);
+    expect(lines).toEqual(["2026-11-10T15:33:17.050Z hubd: event loop stalled for 15000 ms (threshold 1000 ms)"]);
+  });
+});
+
+describe("stall run rate limit", () => {
+  it("logs the first stall of a run, at most one more per 10 s, then a summary with the count and the max when the loop recovers", () => {
+    let t = Date.parse("2026-11-10T15:33:00.000Z");
+    const lines: string[] = [];
+    const w = createStallWatch({ now: () => t, warn: (l) => lines.push(l), describe: () => "" });
+    for (const lag of [2_000, 3_000, 2_000]) { t += 1_000 + lag; w.tick(); } // 3 back-to-back stalls within 10 s: one line
+    t += 1_000;
+    w.tick(); // recovered
+    w.stop();
+    expect(lines).toEqual([
+      "2026-11-10T15:33:03.000Z hubd: event loop stalled for 2000 ms (threshold 1000 ms)",
+      "2026-11-10T15:33:11.000Z hubd: event loop stalled 3 times, max 3000 ms (2 not logged above)",
+    ]);
   });
 });
 
@@ -33,7 +49,7 @@ describe("stall line attribution", () => {
     t += 7_000;
     w.tick();
     w.stop();
-    expect(lines[0]).toMatch(/stalled for 6100 ms \(threshold 5000 ms\); in flight: http:GET \/v1\/graph 7\.0s, curator:overlap\(wolfpack\) 7\.1s; last begun \(hint\): http:GET \/healthz$/);
+    expect(lines[0]).toMatch(/stalled for 6100 ms \(threshold 1000 ms\); in flight: http:GET \/v1\/graph 7\.0s, curator:overlap\(wolfpack\) 7\.1s; last begun \(hint\): http:GET \/healthz$/);
     endA();
   });
 });

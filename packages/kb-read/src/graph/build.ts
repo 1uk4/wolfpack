@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { readDomainRegistry, type DomainRegistryEntry } from "@wolfpack/kb-core/domain-registry";
 import { isSafeSegment } from "@wolfpack/kb-core/safe-path";
 import type { KbRoots } from "@wolfpack/kb-core/paths";
-import { readDigestSections, readMarkdownDir, str, strList, type DigestSection } from "./read.js";
+import { readDigestSections, readMarkdownDir, warmMarkdownDir, str, strList, type DigestSection } from "./read.js";
 import { listDomainDirNames } from "@wolfpack/kb-store/store";
 import { KB_NODE_DEPTH, type KbGraph, type KbGraphDomain, type KbGraphEdge, type KbGraphLayers, type KbGraphNode } from "./types.js";
 import { kindOfRole, stageNameOfPhase } from "@wolfpack/kb-core/work";
@@ -83,6 +83,15 @@ export function listDomainDirs(kbBase: string): string[] {
   return listDomainDirNames(kbBase)
     .filter((name) => !name.startsWith("_") && !name.startsWith(".") && isSafeSegment(name))
     .sort();
+}
+
+/** Pre-parses the entries and work files `buildKbGraph` will read, off the event loop, so the sync build that follows is cheap. */
+export async function warmKbGraph(roots: Pick<KbRoots, "kbBase">, opts: { onlyDomains?: string[] } = {}): Promise<void> {
+  const allow = opts.onlyDomains ? new Set(opts.onlyDomains) : undefined;
+  for (const d of listDomainDirs(roots.kbBase).filter((n) => !allow || allow.has(n))) {
+    await warmMarkdownDir(join(roots.kbBase, "domains", d, "entries"));
+    await warmMarkdownDir(join(roots.kbBase, "domains", d, "work"));
+  }
 }
 
 export function buildKbGraph(roots: Pick<KbRoots, "kbBase">, opts: BuildKbGraphOptions = {}): KbGraph {

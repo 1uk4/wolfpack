@@ -5,7 +5,7 @@ import { fenceViolation, unfenceRoot } from "@wolfpack/engine/tools/fence.js";
 import { holderName } from "../store/child-records.js";
 import { featureSlug } from "../child-plan.js";
 import { CWD_MOVE_NOTE, slugify } from "../child-text.js";
-import { insideGit, realpathOr } from "./child-paths.js";
+import { childOffLimits, insideGit, realpathOr } from "./child-paths.js";
 import { type ThreadRuntime } from "../../threads/thread.js";
 import { loadThreads, setThreadWorkspace, type SavedThread } from "../../threads/threads.js";
 import { type RepoInfo, type Workspace } from "@wolfpack/workspaces";
@@ -71,7 +71,7 @@ export async function planIsolation(ctx: ChildCtx, a: { parent: ThreadRuntime; d
   const inner = relative(repo.toplevel, realpathOr(a.cwd));
   if (writer) ctx.guard.acquire(ws.path, a.id);
   const featurePath = savedThread(ctx, a.parent)?.workspace?.path;
-  const offLimits = [...new Set([repo.mainDir, repo.toplevel, ws.repo.mainDir, ws.repo.toplevel, ...(featurePath ? [featurePath] : [])].filter((p) => p !== ws.path))];
+  const offLimits = childOffLimits(ws, [repo.mainDir, repo.toplevel, ...(featurePath ? [featurePath] : [])]);
   const note =
     (moved ? `This thread now works in ${moved.path} on ${moved.branch}; use paths there. ${CWD_MOVE_NOTE} ` : "") +
     `Give sub-agents paths relative to the repo, never the main checkout's absolute path (${repo.mainDir}): a worktree sub-agent works in its own copy, and a brief that names the main checkout sends its work there.`;

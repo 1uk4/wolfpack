@@ -8,7 +8,7 @@ import { fenceRoot, markSubagentConversation } from "@wolfpack/engine/tools/fenc
 import { HttpError } from "../http-error.js";
 import { holderName } from "./store/child-records.js";
 import { WORKTREE_HINT } from "./child-text.js";
-import { siblingWorktrees } from "./isolation/child-paths.js";
+import { childOffLimits } from "./isolation/child-paths.js";
 import type { ToolOutcome } from "./child-types.js";
 import { subAgentHead } from "@wolfpack/engine/notices/injected-text.js";
 import type { ChildRecord } from "./store/subagent-store.js";
@@ -141,7 +141,7 @@ function offLimitsOf(ctx: ChildCtx, rec: ChildRecord): string[] {
   const ws = rec.workspace;
   if (!ws) return [];
   const feature = featureWsOf(ctx, rec)?.path;
-  return [...new Set([ws.repo.mainDir, ws.repo.toplevel, ...(feature ? [feature] : []), ...siblingWorktrees(ws.path, ws.repo.mainDir)].filter((p) => p !== ws.path))];
+  return childOffLimits(ws, feature ? [feature] : []);
 }
 
 export async function attach(ctx: ChildCtx, rec: ChildRecord, conv: EngineConversation): Promise<ThreadRuntime> {

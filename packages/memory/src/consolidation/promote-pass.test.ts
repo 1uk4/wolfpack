@@ -299,4 +299,13 @@ describe("promote pass", () => {
     expect(hint).toBeNull();
     expect(JSON.parse(readFileSync(join(den, "memory", "routing-index.json"), "utf8")).subjects.a).toBeUndefined();
   });
+
+  it("migration promotes an explicit legacy topic but not an active one that merely has no sources", async () => {
+    const { den, root } = setup([20]);
+    topic(root, "old", { sources: ["legacy"] });
+    topic(root, "live", { sources: undefined });
+    const promoted: string[] = [];
+    await runPromotePass({ den, root, trigger: { kind: "migration" }, now: NOW, ...deps({}, promoted) });
+    expect(promoted).toEqual(["old"]);
+  });
 });

@@ -8,7 +8,7 @@ Top of the KB stack: `kb-core` <- `kb-store` <- `kb-read` <- `kb-curate` (`PACKA
 
 ## Entry points
 
-`.` and `./librarian` (the librarian), `./librarian/intake`, `./hub-client`, `./hub-kb`, `./sweep-runner/sweep-host`, `./sweep-runner/sweep-worker`. Binary: `wolfpack-kb` (`src/cli.ts`).
+`.` and `./librarian` (the librarian), `./librarian/intake`, `./hub-client`, `./hub-kb`, `./sweep-runner/sweep-host`, `./sweep-runner/sweep-worker`. Binary: `wolfpack-kb` (`src/cli.ts`, body in `src/cli-main.ts`).
 
 ## Topic folders
 

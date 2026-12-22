@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildKbGraph, warmKbGraph, UnknownDomainError } from "./build.js";
-import { readKbEntry } from "./entry.js";
+import { readKbEntry, readKbEntryAsync } from "./entry.js";
 import { makeFixtureKb } from "./fixture.js";
 
 const base = makeFixtureKb();
@@ -114,6 +114,15 @@ describe("readKbEntry", () => {
   });
   it("is null for unknown ids and for traversal", () => {
     for (const id of ["nope", "..", "../domains.yaml", "alpha/entries/kb-alpha-AAA1111", "", "a\0b", "bad"]) expect(readKbEntry(roots, id)).toBeNull();
+  });
+});
+
+describe("readKbEntryAsync", () => {
+  it("answers exactly like readKbEntry (entry, domain filter, unknown id) while yielding to the loop", async () => {
+    expect(await readKbEntryAsync(roots, "kb-alpha-BBB2222", {}, 0)).toEqual(readKbEntry(roots, "kb-alpha-BBB2222"));
+    expect(await readKbEntryAsync(roots, "kb-beta-DDD4444", { onlyDomains: ["alpha"] }, 0)).toBeNull();
+    expect(await readKbEntryAsync(roots, "nope", {}, 0)).toBeNull();
+    expect(await readKbEntryAsync(roots, "..", {}, 0)).toBeNull();
   });
 });
 

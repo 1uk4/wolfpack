@@ -69,7 +69,7 @@ async function drain(ctx: ChildCtx, parentId: string): Promise<void> {
     if (!parent.hasUserText(`[delivery ${d.id}]`)) {
       try {
         // Steer: into the parent's running turn, or, when it is idle, as the message that starts one.
-        await parent.submit(`${d.text}\n\n[delivery ${d.id}]`, "steer", [], { internal: true });
+        await parent.submit(`${d.text}\n\n[delivery ${d.id}]`, "steer", [], { origin: "agent", internal: true });
       } catch (e) {
         ctx.port.onError(e);
         retryLater(ctx, parentId);

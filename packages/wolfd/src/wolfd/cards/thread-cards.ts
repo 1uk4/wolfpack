@@ -55,6 +55,9 @@ export const cardAnswersOf = (ready: readonly ReadyAnswer[]) => ({
   cards: ready.map(({ callId: id, answers: a, skipped, note }) => ({ callId: id, answers: a, ...(skipped ? { skipped } : {}), ...(note && (note.text || note.attachments?.length) ? { note } : {}) })),
 });
 
+/** What a superseded paged card had reached: rides on its card-settled event. */
+export interface SettledProgress { pageAnswers?: CardAnswers; pagesDone: number; draft?: CardAnswers }
+
 export class ThreadCardOps {
   private readonly cards: CardTracker;
   private readonly host: ThreadHost;
@@ -80,7 +83,7 @@ export class ThreadCardOps {
    * and wolf events (so the needs-you list sees every thread). Diffs the tracker against what was announced, so each
    * raise and each settle is announced exactly once whichever path (pump entry, answer ack) sees it first.
    */
-  syncCards(closedBy: ReadonlyMap<string, CardClosed> = new Map()): void {
+  syncCards(closedBy: ReadonlyMap<string, CardClosed> = new Map(), progress: ReadonlyMap<string, SettledProgress> = new Map()): void {
     const live = new Map(this.cards.raisedCards().map((p) => [p.callId, p]));
     for (const callId of [...this.announced]) {
       if (live.has(callId)) continue;
@@ -88,7 +91,7 @@ export class ThreadCardOps {
       const closed = closedBy.get(callId) ?? "answered";
       const outcome = closed === "answered" ? "answered" : "dismissed";
       this.host.emitWolf({ type: "card-settled", threadId: this.id, callId, outcome, closed });
-      this.port.emit({ type: "card-settled", callId, outcome, closed });
+      this.port.emit({ type: "card-settled", callId, outcome, closed, ...(progress.get(callId) ?? {}) });
       this.port.relayToAncestors({ type: "card-settled", callId, outcome, closed });
     }
     for (const [callId, card] of live) {
@@ -327,8 +330,8 @@ export class ThreadCardOps {
     this.announceHeld(callId);
   }
 
-  private closeSuperseded(ids: readonly string[]): void {
-    this.syncCards(new Map(ids.map((id): [string, CardClosed] => [id, "superseded"])));
+  private closeSuperseded(ids: readonly string[], progress: ReadonlyMap<string, SettledProgress> = new Map()): void {
+    this.syncCards(new Map(ids.map((id): [string, CardClosed] => [id, "superseded"])), progress);
     this.port.notify();
   }
 
@@ -344,13 +347,19 @@ export class ThreadCardOps {
   /** Close every pending card as superseded, now (the later pi.user entry then finds nothing to dismiss). */
   supersedePending(): void {
     // Claimed cards (an answer is mid-submit) are not touched: they end answered/skipped, exactly once.
+    // Read the paged cards' progress first: the dismissal drops them, and the settle event carries it to the console.
+    const progress = new Map<string, SettledProgress>();
+    for (const p of this.cards.pending()) {
+      if (!p.card.paged) continue;
+      progress.set(p.callId, { ...(p.pageAnswers ? { pageAnswers: p.pageAnswers } : {}), pagesDone: p.reached ?? 0, ...(p.draft ? { draft: p.draft } : {}) });
+    }
     const { ids, heldDiscarded } = this.cards.dismissUnclaimed();
     if (ids.length === 0) return;
     if (heldDiscarded.length > 0) {
       const turnId = this.port.running()?.turnId;
       this.port.emit({ type: "error", ...(turnId ? { turnId } : {}), message: `Your message replaced ${ids.length === 1 ? "the pending question" : "the pending questions"}; the saved answer${heldDiscarded.length === 1 ? "" : "s"} (call ${heldDiscarded.join(", ")}) ${heldDiscarded.length === 1 ? "was" : "were"} discarded.` });
     }
-    this.closeSuperseded(ids);
+    this.closeSuperseded(ids, progress);
   }
 
   /**

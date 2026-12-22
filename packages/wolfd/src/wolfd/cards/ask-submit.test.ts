@@ -107,10 +107,32 @@ describe("questionnaire save, note and submit", () => {
   it("is 404 for an unknown card and after a plain message superseded the set", async () => {
     const { rt } = await rig();
     expect(await code(rt.submitCard("nope", {}))).toBe("not_found");
-    await rt.submit("never mind", "steer");
+    await rt.submit("never mind", "steer", [], { origin: "owner" });
     expect(await code(rt.submitCard("k", { answers: { a: { value: "x" }, c: { value: "y" } } }))).toBe("not_found");
     expect(await code(() => rt.putCardNote("k", { text: "n" }))).toBe("not_found");
     expect(await code(() => rt.saveCardPage("k", 0, { answers: {} }))).toBe("not_found");
+  });
+
+  it("an agent or system message waits behind an open questionnaire and is delivered, in order, after it is answered", async () => {
+    const { eng, rt, events } = await rig();
+    const before = eng.submitted.length;
+    const a = await rt.submit("Report from work-x: first", "steer", [], { origin: "agent" });
+    await rt.submit("task notice second", "steer", [], { origin: "system" });
+    expect(a.disposition).toBe("queued");
+    expect(eng.submitted.length).toBe(before);
+    expect(rt.detail().pendingCards).toHaveLength(1);
+    expect(events.some((e) => e.type === "card-settled")).toBe(false);
+    rt.saveCardPage("k", 0, { answers: { a: { value: "x" } } });
+    await rt.submitCard("k", { answers: { c: { value: "y" } }, tool: "ask" });
+    await tick(10);
+    expect(eng.submitted.slice(before + 1).map((x) => String(x.input))).toEqual(["Report from work-x: first", "task notice second"]);
+  });
+
+  it("an owner message supersedes a paged questionnaire and the settle event carries the pages already answered", async () => {
+    const { rt, events } = await rig();
+    rt.saveCardPage("k", 0, { answers: { a: { value: "x" } } });
+    await rt.submit("never mind", "steer", [], { origin: "owner" });
+    expect(events.find((e) => e.type === "card-settled" && e.callId === "k")).toMatchObject({ closed: "superseded", pageAnswers: { a: { value: "x" } }, pagesDone: 1 });
   });
 
   it("a paged submit drops the answer of a showIf-hidden question: it is neither delivered nor shown to the agent", async () => {
@@ -295,7 +317,7 @@ describe("a subagent's questionnaire queues in the parent's sheet", () => {
   it("is left pending by a plain message to the parent, which dismisses only the parent's own card", async () => {
     const f = await family({ parentCard: true });
     await f.kidRaises();
-    await f.parent.submit("never mind", "steer");
+    await f.parent.submit("never mind", "steer", [], { origin: "owner" });
     await tick(10);
     expect(f.parent.detail().pendingCards?.map((c) => c.callId)).toEqual(["kk"]);
     expect(f.parentEvents.filter((e) => e.type === "card-settled")).toMatchObject([{ callId: "pk", closed: "superseded" }]);

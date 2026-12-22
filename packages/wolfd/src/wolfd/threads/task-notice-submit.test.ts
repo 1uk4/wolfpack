@@ -120,7 +120,7 @@ describe("ThreadRuntime.submit task notice", () => {
   it("pending card + notice: history and the observer see only the operator's text", async () => {
     const { rt, inputs } = rig();
     rt.cards.reset([toolEntry]);
-    await rt.submit("hello", "steer");
+    await rt.submit("hello", "steer", [], { origin: "owner" });
     const sent = inputs[0];
     expect(sent).toBe(`(Your pending ask question (call c1) was superseded by this message.)\n\n${NOTICE}\n\nhello`);
     const call = { id: 0, kind: "pi.assistant", model: [{ role: "assistant", timestamp: 1, content: [{ type: "toolCall", id: "c1", name: "ask", arguments: { question: "Q" } }] }] } as never;

@@ -126,6 +126,9 @@ interface QueuedOwner {
 /** Tools whose args are kept from start to end for the host's toolEnded hook (the graph hand-off and review events, and kb_search hits). */
 const TOOL_END_TOOLS = new Set(["thread_open", "thread_review", "kb_search"]);
 
+/** Who sent a message: see Thread.submit. */
+export type SubmitOrigin = "owner" | "agent" | "system";
+
 export class ThreadRuntime {
   readonly cards: CardTracker;
   private readonly replay: ThreadReplay;
@@ -260,6 +263,8 @@ export class ThreadRuntime {
   }
 
   async close(): Promise<void> {
+    this.closedHeld = true;
+    this.held.length = 0;
     this.disarmWatchdog();
     await this.watch?.stop().catch(() => {});
     await this.pump?.catch(() => {});
@@ -296,6 +301,12 @@ export class ThreadRuntime {
   get isRunning(): boolean {
     return this.running !== null;
   }
+
+  /** Non-owner messages waiting behind an open card (see drainHeld). */
+  private readonly held: { text: string; whenBusy: "steer" | "followUp" | "reject"; refs: readonly AttachmentRef[]; opts: { origin?: SubmitOrigin; internal?: boolean; resubmit?: boolean; viaManager?: boolean } }[] = [];
+  private heldSeq = 0;
+  private heldChain: Promise<void> = Promise.resolve();
+  private closedHeld = false;
 
   /** Watch this thread's events (synchronously, in emit order). Returns the unsubscribe. */
   observe(fn: (ev: ThreadEvent) => void): () => void {
@@ -386,7 +397,7 @@ export class ThreadRuntime {
         const changedIds = this.cards.takeChanged();
         for (const id of changedIds) this.cardOps.announceHeld(id);
         for (const why of this.cards.takeLateRevise()) {
-          this.submit(`Note: your earlier ask_revise was NOT applied: ${why}`, "followUp", [], { internal: true }).catch((e) => this.host.onError(e));
+          this.submit(`Note: your earlier ask_revise was NOT applied: ${why}`, "followUp", [], { origin: "system", internal: true }).catch((e) => this.host.onError(e));
         }
         if (changedIds.length || [...closed.values()].some((c) => c !== "answered")) this.notify();
       }
@@ -733,6 +744,7 @@ export class ThreadRuntime {
       this.flushPendingTier();
     }
     this.replay.broadcast(full);
+    if (draft.type === "card-settled" && this.held.length > 0) queueMicrotask(() => this.drainHeld());
     for (const o of [...this.observers]) {
       try {
         o(full);
@@ -741,6 +753,20 @@ export class ThreadRuntime {
       }
     }
     this.notify();
+  }
+
+  /**
+   * Deliver the held non-owner messages, oldest first, once no card is pending. A delivery that raises a new card (or the
+   * answer's turn re-raising one) stops the drain; the next card-settled resumes it. Held messages are in memory only: a
+   * closed thread drops them (close() clears them), a detach that supersedes its cards delivers them like any settle.
+   */
+  private drainHeld(): void {
+    this.heldChain = this.heldChain.then(async () => {
+      while (this.held.length > 0 && !this.closedHeld && this.cards.pending().length === 0) {
+        const h = this.held.shift()!;
+        try { await this.submit(h.text, h.whenBusy, h.refs, h.opts); } catch (e) { this.host.onError(e); }
+      }
+    });
   }
 
   private notify(): void {
@@ -840,8 +866,21 @@ export class ThreadRuntime {
     return runInTurnContext({ threadId: s.id, ...(f ? { focus: { workspace: f.workspace, ...(f.itemId ? { itemId: f.itemId } : {}), since: f.since } } : {}), ...(s.kind === "subagent" ? { subagent: s.agent ?? s.title } : {}) }, () => this.conv.submit(req));
   }
 
-  async submit(text: string, whenBusy: "steer" | "followUp" | "reject", refs: readonly AttachmentRef[] = [], opts: { internal?: boolean; resubmit?: boolean; fromOwner?: boolean } = {}): Promise<SubmitAck> {
-    if (opts.fromOwner && this.isChild && this.host.childOwner) return this.host.childOwner.submit(this.summary.id, text, whenBusy, refs);
+  /**
+   * Where a message comes from, decided by the caller (never by tool names or text): "owner" is the operator typing or
+   * speaking (console, Telegram, voice: all enter through the messages route); "agent" is another thread or subagent
+   * (reports, thread_message, results); "system" is wolfd itself (notices, hand-off prompts). Only "owner" supersedes an
+   * open card. Anything else waits behind it (see `held`). Default: "agent".
+   */
+  async submit(text: string, whenBusy: "steer" | "followUp" | "reject", refs: readonly AttachmentRef[] = [], opts: { origin?: SubmitOrigin; internal?: boolean; resubmit?: boolean; viaManager?: boolean } = {}): Promise<SubmitAck> {
+    const fromOwner = opts.origin === "owner";
+    if (fromOwner && !opts.viaManager && this.isChild && this.host.childOwner) return this.host.childOwner.submit(this.summary.id, text, whenBusy, refs);
+    // A non-owner message never supersedes an open card: it is held and delivered, in order, once the cards settle.
+    if (!fromOwner && !opts.resubmit && this.cards.pending().length > 0) {
+      const messageId = `held-${++this.heldSeq}`;
+      this.held.push({ text, whenBusy, refs, opts });
+      return { messageId, disposition: "queued" };
+    }
     await this.configuring;
     const before = this.turnStarts;
     if (!this.isChild && this.host.beforeTurn) { try { await this.host.beforeTurn(this.summary.id); } catch (e) { this.host.onError(e); } }
@@ -901,7 +940,7 @@ export class ThreadRuntime {
     if (!opts.internal) this.trackQueued(r, { text: textOnly, refs });
     // An owner message typed mid-turn supersedes the pending cards now (the engine places it later, after the tool round).
     // Only once the engine accepted it: a rejected submit must leave the cards answerable.
-    if (!opts.internal && !opts.resubmit && (r.disposition === "steered" || r.disposition === "queued")) this.cardOps.supersedePending();
+    if (fromOwner && !opts.resubmit && (r.disposition === "steered" || r.disposition === "queued")) this.cardOps.supersedePending();
     if (refs.length > 0 && this.host.den) {
       try { recordSubmission(this.host.den, this.summary.id, r.messageId, refs); } catch { /* the sidecar is best-effort: history falls back to the text lines */ }
     }

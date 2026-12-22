@@ -148,7 +148,7 @@ describe("card answers while a turn runs", () => {
 describe("a chat message mid-turn", () => {
   it("supersedes pending cards as soon as the engine accepts it", async () => {
     const { rt, events } = await rig(["a", "b"]);
-    await rt.submit("change of plan", "steer");
+    await rt.submit("change of plan", "steer", [], { origin: "owner" });
     expect(rt.detail().pendingCards).toBeUndefined();
     expect(events.filter((e) => e.type === "card-settled" && e.closed === "superseded").map((e) => (e as { callId: string }).callId)).toEqual(["a", "b"]);
     await expect(rt.answerCard("a", { answer: { value: "x" } })).rejects.toMatchObject({ code: "not_found" });
@@ -163,7 +163,7 @@ describe("a chat message mid-turn", () => {
     const answering = rt.answerCard("a", { answer: { value: "blue" } });
     await tick(1);
     eng.state.gate = undefined;
-    await rt.submit("change of plan", "steer");
+    await rt.submit("change of plan", "steer", [], { origin: "owner" });
     expect(events.some((e) => e.type === "card-settled" && e.closed === "superseded")).toBe(false);
     release();
     await answering;
@@ -176,7 +176,7 @@ describe("a chat message mid-turn", () => {
   it("superseding discards a held sibling answer loudly", async () => {
     const { rt, events } = await rig(["a", "b"]);
     await rt.answerCard("a", { answer: { value: "one" } }); // held: b still waits
-    await rt.submit("never mind", "steer");
+    await rt.submit("never mind", "steer", [], { origin: "owner" });
     const msg = events.filter((e) => e.type === "error").map((e) => (e as { message: string }).message).join("\n");
     expect(msg).toContain("saved answer");
     expect(msg).toContain("a");
@@ -186,11 +186,11 @@ describe("a chat message mid-turn", () => {
   it("a rejected submit leaves the cards answerable", async () => {
     const { eng, rt } = await rig(["a"]);
     eng.state.failSubmits = 1;
-    await expect(rt.submit("x", "steer")).rejects.toBeDefined();
+    await expect(rt.submit("x", "steer", [], { origin: "owner" })).rejects.toBeDefined();
     expect(rt.detail().pendingCards).toHaveLength(1);
   });
 
-  it("internal and resubmitted messages do not supersede", async () => {
+  it("a machine message (internal, agent) does not supersede", async () => {
     const { rt } = await rig(["a"]);
     await rt.submit("delivery", "steer", [], { internal: true });
     expect(rt.detail().pendingCards).toHaveLength(1);

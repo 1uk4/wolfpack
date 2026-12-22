@@ -9,7 +9,7 @@ import { STALL_ERROR_PREFIX, type ThreadRuntime } from "../threads/thread.js";
 import { type ChildCtx } from "./child-ctx.js";
 import { message } from "./child-spawn.js";
 import { start, stop } from "./child-start.js";
-import { mergeIfShipped, mergeRec } from "./isolation/child-merge.js";
+import { cleanupFinished, mergeIfShipped, mergeRec } from "./isolation/child-merge.js";
 import { flush, tell } from "./child-delivery.js";
 import { pump, releaseSlot } from "./child-slots.js";
 
@@ -188,6 +188,7 @@ ${text}`;
     // Ending the owner task aborts whatever the conversation is running: it is released only once the engine is idle
     // with nothing pending (a steer consumed or queued as the turn ends starts another run that an abort would kill).
     releaseWhenIdle(ctx, rec);
+    void cleanupFinished(ctx, rec).catch((e) => ctx.port.onError(e));
   }
   const target = rec.resolves && (state === "failed" || state === "stopped") ? ctx.records.find((r) => r.id === rec.resolves) : undefined;
   if (target?.workspace) {

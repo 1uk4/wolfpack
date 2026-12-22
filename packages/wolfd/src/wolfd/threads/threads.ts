@@ -4,7 +4,7 @@
  */
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { DEFAULT_THREAD_SETTINGS, ThreadModelRefSchema, ThreadSettingsSchema, ThreadColorSchema, type ThreadSettings } from "@wolfpack/protocol";
+import { DEFAULT_THREAD_SETTINGS, resolveThreadSettings, shipsWithoutCard, ThreadAutonomySchema, autonomyOfLegacyAutoShip, ThreadModelRefSchema, ThreadSettingsSchema, ThreadColorSchema, type ThreadSettings } from "@wolfpack/protocol";
 import type { Workspace } from "@wolfpack/workspaces";
 import { memory } from "../adapters/memory.js";
 import { HttpError } from "../http-error.js";
@@ -33,7 +33,8 @@ export interface SavedThread {
   endOfFeatureAt?: string;
   /** Composer settings (model tier, auto-ship). Absent = the defaults (main, off). */
   tier?: ThreadSettings["tier"];
-  autoShip?: boolean;
+  autoShip?: boolean; // legacy boolean: read as a level when `autonomy` is absent
+  autonomy?: ThreadSettings["autonomy"];
   /** false = console messages queue while busy; absent = steer (on). */
   steer?: boolean;
   /** Owner colour override (a palette key); absent = automatic. */
@@ -43,11 +44,13 @@ export interface SavedThread {
 }
 
 /** A saved thread's settings, defaults filled in (an invalid stored tier reads as main). */
-export function settingsOfSaved(t: Pick<SavedThread, "tier" | "autoShip" | "steer"> & { color?: unknown }): ThreadSettings {
+export function settingsOfSaved(t: Pick<SavedThread, "tier" | "autoShip" | "autonomy" | "steer"> & { color?: unknown }): ThreadSettings {
+  const level = ThreadAutonomySchema.safeParse(t.autonomy);
+  const autonomy = level.success ? level.data : autonomyOfLegacyAutoShip(t.autoShip);
   const color = ThreadColorSchema.safeParse(t.color);
   const c = color.success ? { color: color.data } : {};
-  const r = ThreadSettingsSchema.safeParse({ tier: t.tier ?? DEFAULT_THREAD_SETTINGS.tier, autoShip: t.autoShip === true, steer: t.steer !== false, ...c });
-  return r.success ? r.data : { ...DEFAULT_THREAD_SETTINGS, autoShip: t.autoShip === true, steer: t.steer !== false, ...c };
+  const r = ThreadSettingsSchema.safeParse({ tier: t.tier ?? DEFAULT_THREAD_SETTINGS.tier, autonomy, steer: t.steer !== false, ...c });
+  return r.success ? resolveThreadSettings(r.data) : { ...DEFAULT_THREAD_SETTINGS, autonomy, steer: t.steer !== false, ...c };
 }
 
 /** The home thread has no registry entry: its settings live in `<den>/wolfd/home-settings.json`. */
@@ -55,8 +58,8 @@ const homeSettingsFile = (den: string) => join(den, "wolfd", "home-settings.json
 
 export function loadHomeSettings(den: string): ThreadSettings {
   try {
-    const raw = JSON.parse(readFileSync(homeSettingsFile(den), "utf8")) as { tier?: unknown; autoShip?: unknown; steer?: unknown; color?: unknown } | null;
-    return settingsOfSaved({ tier: raw?.tier as ThreadSettings["tier"], autoShip: raw?.autoShip === true, steer: raw?.steer !== false, color: raw?.color });
+    const raw = JSON.parse(readFileSync(homeSettingsFile(den), "utf8")) as { tier?: unknown; autoShip?: unknown; autonomy?: unknown; steer?: unknown; color?: unknown } | null;
+    return settingsOfSaved({ tier: raw?.tier as ThreadSettings["tier"], autoShip: raw?.autoShip === true, autonomy: raw?.autonomy as ThreadSettings["autonomy"], steer: raw?.steer !== false, color: raw?.color });
   } catch {
     return { ...DEFAULT_THREAD_SETTINGS };
   }
@@ -64,10 +67,11 @@ export function loadHomeSettings(den: string): ThreadSettings {
 
 export function saveHomeSettings(den: string, settings: ThreadSettings): void {
   // Keys this writer does not own (for example the classifier settings, or old keys) stay as they are.
-  const { tier: _t, autoShip: _a, steer: stored, color: _c, ...others } = readHomeFile(den);
+  const { tier: _t, autoShip: _a, autonomy: _n, steer: stored, color: _c, ...others } = readHomeFile(den);
   const { steer, ...rest } = settings;
+  // `autoShip` is written beside the level so an older wolfd reading this file sees the same ship behaviour.
   const keep = steer ?? (typeof stored === "boolean" ? stored : undefined); // steer not mentioned: the stored one stays
-  writeHomeFile(den, { ...others, ...rest, ...(keep !== undefined ? { steer: keep } : {}) });
+  writeHomeFile(den, { ...others, ...rest, autoShip: shipsWithoutCard(settings.autonomy), ...(keep !== undefined ? { steer: keep } : {}) });
 }
 
 function readHomeFile(den: string): Record<string, unknown> {
@@ -127,7 +131,7 @@ export function setThreadSettings(den: string, id: string, settings: ThreadSetti
   writeThreads(den, threads.map((t) => {
     if (t.id !== id) return t;
     const { color: _old, ...rest } = t;
-    return { ...rest, tier: settings.tier, autoShip: settings.autoShip, steer: settings.steer ?? t.steer ?? true, ...(settings.color ? { color: settings.color } : {}) };
+    return { ...rest, tier: settings.tier, autonomy: settings.autonomy, autoShip: shipsWithoutCard(settings.autonomy), steer: settings.steer ?? t.steer ?? true, ...(settings.color ? { color: settings.color } : {}) };
   }));
   return true;
 }

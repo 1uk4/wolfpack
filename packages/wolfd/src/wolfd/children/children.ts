@@ -27,6 +27,8 @@ export interface Children {
   readonly ctx: ChildCtx;
   caps(): { perWolf: number; perHost: number };
   close(): void;
+  /** Resolves once every worktree operation already running (a finished child's cleanup, a recreate) has ended; call after close(). */
+  settled(): Promise<void>;
   children(parentThreadId: string): AnyThreadSummary[];
   liveWorktrees(parentThreadId: string): { threadId: string; name: string; branch: string; path: string }[];
   closeChildrenOf(parentThreadId: string, seen?: Set<string>): string[];
@@ -74,6 +76,9 @@ export function createChildren(port: SubagentPort, opts: SubagentOptions): Child
       ctx.retries.clear();
       ctx.unobserve.clear();
       ctx.parentWatch.clear();
+    },
+    settled: async () => {
+      while (ctx.worktreeOps.size > 0) await Promise.all([...ctx.worktreeOps.values()]);
     },
     children: (parent) => children(ctx, parent),
     liveWorktrees: (parent) => liveWorktrees(ctx, parent),

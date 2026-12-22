@@ -45,6 +45,7 @@ const api = {
 		// The thread read the reply notifier uses: a prompt, then the wolf's answer (first line is the notification body).
 		get: async (a: { path: { id: string } }) => ({ ...(rows.find((r) => r.id === a.path.id) ?? {}), messages: [{ id: "m1", role: "user", text: "do it" }, { id: "m2", role: "assistant", text: "\n  Done: shipped it\nmore detail" }] }),
 		delete: async (a: { path: { id: string } }) => { deleted.push(a.path.id); rows = rows.filter((r) => r.id !== a.path.id); return {}; },
+		update: async () => { throw new Error("Thread is busy"); },
 	},
 	work: {
 		list: async () => ({ items: [
@@ -147,6 +148,16 @@ describe("sidebar", () => {
 		await act(async () => { (document.body.querySelector("[data-testid=wolf-menu-pin]") as HTMLElement).click(); await tick(); });
 		assert.ok(m.host.querySelector("[data-testid=pinned-label]"));
 		assert.match(rowTitles(m.host)[0]!, /rex/);
+	});
+
+	it("a failed Close shows its message in an alert that Dismiss clears", async () => {
+		const m = await mountView(view, { hash: "#/work", api, prefs });
+		const row = [...m.host.querySelectorAll("[data-testid=session-row]")].find((a) => /Fix the relay/.test(text(a)))!;
+		await openMenu(row.parentElement!.querySelector("[data-testid=row-actions-button]") as HTMLElement);
+		const close = [...document.body.querySelectorAll("[role=menuitem]")].find((a) => a.textContent === "Close thread") as HTMLElement;
+		await act(async () => { close.click(); await tick(400); });
+		const alert = m.host.querySelector("[role=alert]") ?? document.body.querySelector("[role=alert]");
+		assert.match(text(alert!), /Could not close the thread: Thread is busy/);
 	});
 
 	it("closed and archived threads are not listed, even when searched for", async () => {
@@ -416,7 +427,7 @@ describe("reply notifier delivery", () => {
 });
 
 describe("update notice", () => {
-	it("shows a card per machine that is behind and Update now opens Pack > Machines with the machine and components", async () => {
+	it("shows one card and Update all sends update.run to each machine that can update", async () => {
 		const sent: unknown[] = [];
 		const updApi = {
 			updates: { get: async () => ({ channel: "stable", checkedAt: null, outdated: true, components: [
@@ -426,11 +437,9 @@ describe("update notice", () => {
 			machines: { command: async (a: unknown) => { sent.push(a); return { id: "c1", ok: true }; } },
 		};
 		const m = await mountView(<UpdateNotice />, { hash: "#/work", api: updApi });
-		assert.match(text(m.host.querySelector("[data-testid=update-card]")!), /my-mac: workerd 0.1.2 is available/);
-		await act(async () => { (m.host.querySelector("[data-testid=update-now]") as HTMLElement).click(); await tick(); });
-		assert.deepEqual(sent, []);
-		assert.equal(new URLSearchParams(window.location.hash.split("?")[1]).get("update"), "my-mac:workerd");
-		assert.match(window.location.hash, /^#\/pack\?section=machines/);
+		assert.match(text(m.host.querySelector("[data-testid=update-card]")!), /workerd · my-mac 0\.1\.0 → 0\.1\.2/);
+		await act(async () => { (m.host.querySelector("[data-testid=update-all]") as HTMLElement).click(); await tick(); });
+		assert.deepEqual((sent[0] as { machine: string; body: unknown }).body, { kind: "update.run", args: { component: "workerd" } });
 	});
 });
 

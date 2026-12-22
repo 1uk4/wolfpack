@@ -25,7 +25,7 @@ type Systems = Parameters<typeof PaneHost>[0]["systems"];
 
 const tick = () => new Promise((r) => setTimeout(r, 20));
 let loadDetail = false;
-const homeThread = { id: "howler/home", wolf: "howler", kind: "home", title: "Home", busy: true, lastEventId: 3, settings: { tier: "main", autoShip: false }, messages: [], pendingCards: [] };
+const homeThread = { id: "howler/home", wolf: "howler", kind: "home", title: "Home", busy: true, lastEventId: 3, settings: { tier: "main", autonomy: "ask" }, messages: [], pendingCards: [] };
 const api: Api = {
 	snapshotFirst: false,
 	listThreads: async () => [],

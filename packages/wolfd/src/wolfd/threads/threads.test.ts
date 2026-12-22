@@ -316,12 +316,68 @@ describe("steer persistence", () => {
     const den = mkdtempSync(join(tmpdir(), "steer-"));
     try {
       saveThread(den, { id: "w/feature-x", conversationId: "7", kind: "feature", workItemId: "work-wolfpack-x", title: "t", steer: false });
-      setThreadSettings(den, "w/feature-x", { tier: "fast", autoShip: true } as never);
-      expect(loadThreads(den)[0]).toMatchObject({ tier: "fast", autoShip: true, steer: false });
-      saveHomeSettings(den, { tier: "main", autoShip: false, steer: false } as never);
-      saveHomeSettings(den, { tier: "smart", autoShip: false } as never);
+      setThreadSettings(den, "w/feature-x", { tier: "fast", autonomy: "auto-ship" } as never);
+      expect(loadThreads(den)[0]).toMatchObject({ tier: "fast", autonomy: "auto-ship", steer: false });
+      saveHomeSettings(den, { tier: "main", autonomy: "ask", steer: false } as never);
+      saveHomeSettings(den, { tier: "smart", autonomy: "ask" } as never);
       expect(loadHomeSettings(den)).toMatchObject({ tier: "smart", steer: false });
       expect(readFileSync(join(den, "wolfd", "home-settings.json"), "utf8")).not.toContain("undefined");
+    } finally {
+      rmSync(den, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("autonomy level persistence", () => {
+  it("reads the old autoShip boolean as a level (false = ask, true = auto-ship, never hands-off) and a stored level wins", async () => {
+    const { settingsOfSaved, loadHomeSettings } = await import("./threads.js");
+    expect(settingsOfSaved({ autoShip: false }).autonomy).toBe("ask");
+    expect(settingsOfSaved({ autoShip: true }).autonomy).toBe("auto-ship");
+    expect(settingsOfSaved({}).autonomy).toBe("ask");
+    expect(settingsOfSaved({ autoShip: true, autonomy: "hands-off" }).autonomy).toBe("hands-off");
+    const den = mkdtempSync(join(tmpdir(), "autonomy-"));
+    try {
+      mkdirSync(join(den, "wolfd"), { recursive: true });
+      writeFileSync(join(den, "wolfd", "home-settings.json"), JSON.stringify({ tier: "main", autoShip: true }));
+      expect(loadHomeSettings(den).autonomy).toBe("auto-ship");
+    } finally {
+      rmSync(den, { recursive: true, force: true });
+    }
+  });
+
+  it("home file and registry keep the derived autoShip boolean beside the level, and old files without a level read as ask or auto-ship", async () => {
+    const { saveThread, setThreadSettings, loadThreads, saveHomeSettings, loadHomeSettings } = await import("./threads.js");
+    const den = mkdtempSync(join(tmpdir(), "autonomy-compat-"));
+    try {
+      saveThread(den, { id: "w/feature-x", conversationId: "7", kind: "feature", workItemId: "work-wolfpack-x", title: "t" });
+      setThreadSettings(den, "w/feature-x", { tier: "main", autonomy: "hands-off" });
+      expect(JSON.parse(readFileSync(join(den, "wolfd", "threads.json"), "utf8")).threads[0]).toMatchObject({ autonomy: "hands-off", autoShip: true });
+      saveHomeSettings(den, { tier: "main", autonomy: "ask" });
+      expect(JSON.parse(readFileSync(join(den, "wolfd", "home-settings.json"), "utf8"))).toMatchObject({ autonomy: "ask", autoShip: false });
+      // an old file: boolean only
+      writeFileSync(join(den, "wolfd", "home-settings.json"), JSON.stringify({ tier: "main", autoShip: true }));
+      expect(loadHomeSettings(den).autonomy).toBe("auto-ship");
+      writeFileSync(join(den, "wolfd", "home-settings.json"), JSON.stringify({ tier: "main", autoShip: false }));
+      expect(loadHomeSettings(den).autonomy).toBe("ask");
+      expect(loadThreads(den)).toHaveLength(1);
+    } finally {
+      rmSync(den, { recursive: true, force: true });
+    }
+  });
+
+  it("the extension's per-thread file maps level to the task_done ship decision and still reads the old boolean file", async () => {
+    const { readThreadAutonomy, readThreadAutoShip, writeThreadAutonomy } = await import("@wolfpack/memory");
+    const den = mkdtempSync(join(tmpdir(), "autonomy-file-"));
+    try {
+      expect(readThreadAutoShip(den, 1)).toBe(false); // missing file: ask
+      for (const [level, ships] of [["ask", false], ["auto-ship", true], ["hands-off", true]] as const) {
+        writeThreadAutonomy(den, 1, level);
+        expect(readThreadAutonomy(den, 1)).toBe(level);
+        expect(readThreadAutoShip(den, 1)).toBe(ships);
+      }
+      mkdirSync(join(den, "factory", "conversations", "2"), { recursive: true });
+      writeFileSync(join(den, "factory", "conversations", "2", "thread-settings.json"), JSON.stringify({ autoShip: true }));
+      expect(readThreadAutonomy(den, 2)).toBe("auto-ship");
     } finally {
       rmSync(den, { recursive: true, force: true });
     }

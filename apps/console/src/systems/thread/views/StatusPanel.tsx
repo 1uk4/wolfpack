@@ -33,6 +33,11 @@ export interface StatusPanelProps {
 	objects: readonly Pin[];
 	/** The bound work item id; the heading falls back to it when there is no feature. */
 	boundTask?: string | undefined;
+	/** The bound item's own title (the task chip shows it; a feature binding shows the feature's). */
+	boundTitle?: string | undefined;
+	/** The owner hid the task chip for this item. */
+	taskHidden?: boolean | undefined;
+	onHideTask?: (() => void) | undefined;
 	onOpenWork?: ((id: string) => void) | undefined;
 	onOpenView?: ((kind: string, id: string) => void) | undefined;
 	/** The thread's git row (base → branch, worktree, ahead); renders nothing without a branch. */
@@ -47,8 +52,8 @@ function pinLabel(p: StoredPin, objects: readonly Pin[]): string {
 	return (o && "title" in o.data && o.data.title) || p.title || p.id;
 }
 
-export function StatusPanel({ threadId, context, feature, objects, boundTask, onOpenWork, onOpenView, gitRow, onCompact, turnRunning = false }: StatusPanelProps): ReactNode {
-	// The bound-task pin (agent pin tool objectId "task") stays in the store but is not shown or counted: the heading carries it.
+export function StatusPanel({ threadId, context, feature, objects, boundTask, boundTitle, taskHidden = false, onHideTask, onOpenWork, onOpenView, gitRow, onCompact, turnRunning = false }: StatusPanelProps): ReactNode {
+	// The bound-task pin (agent pin tool objectId "task") stays in the store but is not counted as a pin: the task chip in the strip carries it.
 	const pins = useThreadPins(threadId).filter((p) => p.kind !== "task");
 	// Own flag (the pin store's expanded slot only accepts refs of existing pins); collapsed every time the thread opens.
 	const [tasksOpen, setTasksOpen] = useState(false);
@@ -81,6 +86,30 @@ export function StatusPanel({ threadId, context, feature, objects, boundTask, on
 						);
 					})()}
 				</button>
+				{(pins.length > 0 || (boundTask && !taskHidden)) && (
+					<ul aria-label="Pinned" data-testid="status-strip" className="flex items-center gap-1 overflow-x-auto px-2 pb-1 [scrollbar-width:none]">
+						{boundTask && !taskHidden && (
+							<li data-testid="status-task" className="flex shrink-0 items-center rounded-full border border-border bg-muted/40 pl-2">
+								<button type="button" onClick={() => onOpenWork?.(boundTask)} className="flex min-h-11 max-w-56 min-w-0 items-center gap-1.5 text-left text-xs"><PinIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" /><span className="truncate">{boundTitle ?? boundTask}</span></button>
+								<button type="button" aria-label={`Hide task ${boundTitle || boundTask}`} onClick={onHideTask} className={cn("mx-1 inline-flex size-6 shrink-0 items-center justify-center rounded-full hover:bg-accent before:-inset-2.5", hitArea)}><X aria-hidden="true" className="size-3.5" /></button>
+							</li>
+						)}
+						{pins.map((p) => {
+							const label = pinLabel(p, objects);
+							return (
+								<li key={`${p.kind}:${p.id}`} data-testid="status-pin" className="flex shrink-0 items-center rounded-full border border-border bg-muted/40 pl-2">
+									<button type="button" onClick={() => onOpenView?.(p.kind, p.id)} className="flex min-h-11 max-w-56 min-w-0 items-center gap-1.5 text-left text-xs">
+										{p.kind === "frame" ? <Frame data-testid="status-pin-frame" aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" /> : <PinIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />}
+										<span className="truncate">{label}</span>
+									</button>
+									<button type="button" aria-label={`Unpin ${label}`} onClick={() => unpin(threadId, p)} className={cn("mx-1 inline-flex size-6 shrink-0 items-center justify-center rounded-full hover:bg-accent before:-inset-2.5", hitArea)}>
+										<X aria-hidden="true" className="size-3.5" />
+									</button>
+								</li>
+							);
+						})}
+					</ul>
+				)}
 				{open && (
 					<div data-testid="status-panel-body" className="flex max-h-[calc(var(--dvh)*0.6)] md:max-h-[calc(var(--dvh)*0.5)] flex-col gap-3 overflow-y-auto border-t border-border px-3 py-2">
 						{gitRow && <section aria-label="Git" data-testid="status-git" className="empty:hidden">{gitRow}</section>}
@@ -128,26 +157,6 @@ export function StatusPanel({ threadId, context, feature, objects, boundTask, on
 								</ul>}
 							</section>
 						)}
-						<section aria-label="Pins">
-							{pins.length === 0 ? <p className="text-xs text-muted-foreground">No pins.</p> : (
-								<ul data-testid="status-pins" className="flex flex-col">
-									{pins.map((p) => {
-										const label = pinLabel(p, objects);
-										return (
-											<li key={`${p.kind}:${p.id}`} data-testid="status-pin" className="flex items-center">
-												<button type="button" onClick={() => onOpenView?.(p.kind, p.id)} className="flex min-h-11 min-w-0 flex-1 items-center gap-1.5 text-left text-xs">
-													{p.kind === "frame" ? <Frame data-testid="status-pin-frame" aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" /> : <PinIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />}
-													<span className="min-w-0 truncate">{label}</span>
-												</button>
-												<button type="button" aria-label={`Unpin ${label}`} onClick={() => unpin(threadId, p)} className={cn("inline-flex size-6 shrink-0 items-center justify-center rounded-md hover:bg-accent before:-inset-2.5", hitArea)}>
-													<X aria-hidden="true" className="size-3.5" />
-												</button>
-											</li>
-										);
-									})}
-								</ul>
-							)}
-						</section>
 					</div>
 				)}
 			</div>

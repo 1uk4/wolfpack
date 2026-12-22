@@ -22,6 +22,12 @@ describe("readRunning", () => {
     fs.writeFileSync(path.join(den, "wolfd", "child-threads.json"), JSON.stringify({ threads: [{ id: "c", child: { workspace: { path: "/x/sub" } } }, { id: "d", child: {} }] }));
     expect(readRunning(den)).toEqual(["/x/sub"]);
   });
+  it("with activeChildrenOnly a finished sub-agent no longer counts as in use, a running one does", () => {
+    mk([]);
+    fs.writeFileSync(path.join(den, "wolfd", "child-threads.json"), JSON.stringify({ threads: [{ id: "c", summary: { state: "done" }, child: { workspace: { path: "/x/done" } } }, { id: "d", summary: { state: "running" }, child: { workspace: { path: "/x/live" } } }] }));
+    expect(readRunning(den, true)).toEqual(["/x/live"]);
+    expect(readRunning(den)).toEqual(["/x/done", "/x/live"]);
+  });
   it("also protects sub-agent worktrees listed only in an old-shape subagents.json, and unions both files", () => {
     mk([]);
     fs.writeFileSync(path.join(den, "wolfd", "subagents.json"), JSON.stringify({ children: [{ id: "c", workspace: { path: "/x/old" } }] }));

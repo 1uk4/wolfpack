@@ -20,9 +20,21 @@ export const UPDATE_COMPONENTS = ["console", "hubd", "wolfd", "workerd"] as cons
  */
 export const SUBSCRIPTION_CHANNELS = ["stable", "main"] as const;
 export const SUBSCRIPTION_MODES = ["off", "button", "auto"] as const;
+export type SubscriptionMode = (typeof SUBSCRIPTION_MODES)[number];
+/** Per-component overrides (work-wolfpack-hJbIHlX): `{console: "auto"}`. Absent = the machine `mode`. wolfd is never auto, whatever is saved. */
+export type SubscriptionComponents = Partial<Record<(typeof UPDATE_COMPONENTS)[number], SubscriptionMode>>;
+/** The mode one component updates by: its override, else the machine `mode`, else button; wolfd's auto reads as button. */
+export function effectiveUpdateMode(sub: { mode?: unknown; components?: unknown } | null | undefined, component: string): SubscriptionMode {
+  const pick = (v: unknown): SubscriptionMode | undefined => SUBSCRIPTION_MODES.find((m) => m === v);
+  const overrides = sub?.components && typeof sub.components === "object" ? (sub.components as Record<string, unknown>) : {};
+  const m = pick(Object.hasOwn(overrides, component) ? overrides[component] : undefined) ?? pick(sub?.mode) ?? "button";
+  return component === "wolfd" && m === "auto" ? "button" : m;
+}
 export interface SubscriptionData {
   channel: (typeof SUBSCRIPTION_CHANNELS)[number];
-  mode: (typeof SUBSCRIPTION_MODES)[number];
+  mode: SubscriptionMode;
+  /** Optional per-component overrides; older updaters ignore the field. */
+  components?: SubscriptionComponents;
   /** subscription.get only: false when no file is saved yet (then the values are the updater's defaults, stable + button). */
   exists?: boolean;
 }
@@ -72,7 +84,7 @@ export const CommandArgsSchemas = {
   "graduation.busy": z.object({ workId: z.string().min(1).max(100), wolf: z.string().min(1).max(64) }).strict(),
   "graduation.promote": z.object({ workId: z.string().min(1).max(100), wolf: z.string().min(1).max(64) }).strict(),
   "subscription.get": z.object({}).strict(),
-  "subscription.set": z.object({ channel: z.enum(SUBSCRIPTION_CHANNELS), mode: z.enum(SUBSCRIPTION_MODES) }).strict(),
+  "subscription.set": z.object({ channel: z.enum(SUBSCRIPTION_CHANNELS), mode: z.enum(SUBSCRIPTION_MODES), components: z.partialRecord(z.enum(UPDATE_COMPONENTS), z.enum(SUBSCRIPTION_MODES)).optional() }).strict(),
   "key.set": z.object({ slot: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/) }).strict(),
   "key.remove": z.object({ slot: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/) }).strict(),
 } as const;

@@ -1,4 +1,6 @@
 import { createServer, type Server } from "node:http";
+import { readdirSync, readFileSync, existsSync } from "node:fs";
+import { join } from "node:path";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ThreadSummary } from "@wolfpack/protocol";
@@ -160,7 +162,7 @@ describe("threads_list", () => {
     const mk = (n: string, extra: Partial<ThreadSummary> & { baseRef?: string }) => ({ id: `w/${n}`, wolf: "w", kind: "feature", title: `T-${n}`, boundWorkItem: `work-wolfpack-${n}`, workspace: { branch: `feat/${n}` }, ...extra }) as ThreadSummary;
     s.threads.push(
       mk("a", { status: "busy", openerThreadId: "w/home" }),
-      mk("b", { status: "needs-you", baseRef: "origin/rel", settings: { tier: "main", autoShip: true } }),
+      mk("b", { status: "needs-you", baseRef: "origin/rel", settings: { tier: "main", autonomy: "auto-ship" } }),
       mk("c", { status: "idle", openerThreadId: "w/other" }),
       mk("d", { status: "idle", closed: true }),
     );
@@ -220,6 +222,10 @@ describe("thread_open on a real wolf", () => {
     await drain(tw, tw.home);
     const [feature] = (await tw.client.listThreads("testwolf")).filter((t) => t.kind === "feature");
     expect(feature).toMatchObject({ boundWorkItem: FEATURE, openerThreadId: tw.home });
+    // The extension reads the per-conversation file, so a new feature thread has it with hands-off before any restart.
+    const convs = join(tw.wolf.config.den, "factory", "conversations");
+    const files = readdirSync(convs).map((c) => join(convs, c, "thread-settings.json")).filter((f) => existsSync(f));
+    expect(files.map((f) => JSON.parse(readFileSync(f, "utf-8")))).toContainEqual({ autonomy: "hands-off", autoShip: true });
     await drain(tw, feature.id);
     const first = (await tw.client.getThread(feature.id)).messages.find((m) => m.role === "user");
     expect(first?.text).toBe(`You've been handed off ${FEATURE} from home. Read the plan with task_query {id: "${FEATURE}"} and start working; keep the tasks, notes, stages and the Record current. Branch from the home branch. Auto-ship tasks: off (card per task).`);

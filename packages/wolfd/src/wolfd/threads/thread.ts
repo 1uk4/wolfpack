@@ -18,6 +18,7 @@ import {
   type PendingCard,
   type SubmitAck,
   DEFAULT_THREAD_SETTINGS,
+  resolveThreadSettings,
   type ThreadSettings,
   type ThreadTier,
   type ThreadContext,
@@ -203,7 +204,7 @@ export class ThreadRuntime {
       relayToAncestors: (d) => this.relayToAncestors(d),
       refreshAncestorStatus: () => this.refreshAncestorStatus(),
     });
-    this.settings = summary.settings ?? { ...DEFAULT_THREAD_SETTINGS };
+    this.settings = summary.settings ? resolveThreadSettings(summary.settings) : { ...DEFAULT_THREAD_SETTINGS };
     // A subagent child is short-lived: its prompt sections are not frozen and it gets no context notices.
     if (summary.kind === "subagent" && host.den) excludeFromFreeze(host.den, conv.id);
   }
@@ -785,7 +786,7 @@ export class ThreadRuntime {
   threadSummary(): AnyThreadSummary {
     const base = this.isChild ? (this.host.child?.summary() ?? this.summary) : this.summary;
     const closed = this.isChild ? this.host.child?.closed() : undefined;
-    return { ...base, ...closed, status: this.status(), ...this.turnStartedField(), ...this.boundItemField(), ...(this.isChild ? {} : { settings: this.settings }) };
+    return { ...base, ...closed, status: this.status(), ...this.turnStartedField(), ...this.boundItemField(), ...(this.isChild ? {} : { settings: resolveThreadSettings(this.settings) }) };
   }
 
   // --- feature progress: bound item ---

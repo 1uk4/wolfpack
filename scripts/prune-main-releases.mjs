@@ -5,6 +5,9 @@
  *   node scripts/prune-main-releases.mjs [--apply] [--keep 3] [--repo owner/name]
  * Default is a dry run (prints what would go). --apply deletes each release and its tag via the GitHub CLI (needs GH_TOKEN,
  * contents: write).
+ *
+ * Updater race: keep-3 means the previous newest tag per component survives a publish, so a host that read main.json just before
+ * this publish can still download the tag it was pointed at. Only tags more than 3 publishes old are removed.
  */
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -28,6 +31,21 @@ export function selectPrunable(releases, { keep = 3, protectedTags = [] } = {}) 
 	return out.sort();
 }
 
+/**
+ * Tags the manifest references. Throws on a manifest we cannot trust (no/empty components, an entry without a string tag, or a
+ * sha that differs from `env.EXPECTED_SHA` (the published head) when both are present), so the caller deletes nothing.
+ */
+export function manifestProtectedTags(manifest, env = {}) {
+	const entries = Object.values(manifest?.components ?? {});
+	if (entries.length === 0) throw new Error("main.json has no components: refusing to prune");
+	for (const c of entries) if (typeof c?.tag !== "string" || !c.tag) throw new Error("main.json has a component without a tag: refusing to prune");
+	const sha = manifest.sha ?? manifest.commit;
+	if (env.EXPECTED_SHA && typeof sha === "string" && sha !== env.EXPECTED_SHA) throw new Error(`main.json sha ${sha} is not EXPECTED_SHA ${env.EXPECTED_SHA}: refusing to prune`);
+	return entries.map((c) => c.tag);
+}
+
+const LIMIT = 1000;
+
 function cli(args) {
 	const r = spawnSync("gh", args, { encoding: "utf8", maxBuffer: 1 << 26 });
 	if (r.status !== 0) throw new Error(`gh ${args.slice(0, 2).join(" ")} failed: ${r.stderr || r.error}`);
@@ -40,16 +58,25 @@ function main(argv) {
 	const keep = argv.includes("--keep") ? Number(val("--keep")) : 3;
 	if (!Number.isInteger(keep) || keep < 1) throw new Error("--keep must be a positive integer");
 	const repoArgs = argv.includes("--repo") ? ["--repo", val("--repo")] : [];
-	const releases = JSON.parse(cli(["release", "list", ...repoArgs, "--limit", "1000", "--json", "tagName,isPrerelease"])).map((r) => ({ tag: r.tagName, isPrerelease: r.isPrerelease }));
+	const releases = JSON.parse(cli(["release", "list", ...repoArgs, "--limit", String(LIMIT), "--json", "tagName,isPrerelease"])).map((r) => ({ tag: r.tagName, isPrerelease: r.isPrerelease }));
 	// A manifest we cannot read means we cannot know what is referenced: fail rather than guess.
 	const manifest = JSON.parse(cli(["release", "download", "main-manifest", ...repoArgs, "-p", "main.json", "-O", "-"]));
-	const protectedTags = Object.values(manifest.components ?? {}).map((c) => c.tag);
+	if (releases.length >= LIMIT) console.warn(`::warning::release list hit --limit ${LIMIT}: older pre-releases may be missed`);
+	const protectedTags = manifestProtectedTags(manifest, process.env);
 	const doomed = selectPrunable(releases, { keep, protectedTags });
 	console.log(`${apply ? "deleting" : "would delete"} ${doomed.length} main pre-release(s)`);
+	let failed = 0;
 	for (const tag of doomed) {
 		console.log(`  ${tag}`);
-		if (apply) cli(["release", "delete", tag, ...repoArgs, "--cleanup-tag", "--yes"]);
+		if (!apply) continue;
+		try {
+			cli(["release", "delete", tag, ...repoArgs, "--cleanup-tag", "--yes"]);
+		} catch (e) {
+			failed++;
+			console.error(String(e.message ?? e));
+		}
 	}
+	if (failed) throw new Error(`${failed} of ${doomed.length} deletes failed`);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

@@ -96,4 +96,5 @@ jobs:
         # A failed prune is a warning, never a failed release.
         env:
           GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ needs.tag.outputs.sha }}
         run: node scripts/prune-main-releases.mjs --apply --repo "$GITHUB_REPOSITORY" || echo "::warning::prune of old main pre-releases failed"

@@ -4,6 +4,9 @@
  * Supports both pi and pi-durable runtimes through the unified extension API.
  * Core logic lives in @wolfpack/memory package.
  */
+import { chunkEntryId, readWatermark, seedWatermark, writeWatermark, type Watermark } from "./watermark.js";
+export { chunkEntryId, seedWatermark, type Watermark };
+import { createMemoryOff, OFF_CONSOLIDATION, skippedPromote } from "./memory-off.js";
 import { appendFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { existsSync, readFileSync } from "node:fs";
 
@@ -172,58 +175,6 @@ const COMMIT_WAITS_MS = [10, 20, 40, 80, 160, 160, 160, 160, 160];
 /** Pi's defaults (the former pi memory extension). */
 const DEFAULT_CONSOLIDATE_AT = DEFAULT_CONSOLIDATION.threshold;
 const DEFAULT_POOL_TARGET = DEFAULT_CONSOLIDATION.poolTarget;
-
-// ─── Watermarks ────────────────────────────────────────────────────────────
-
-/**
- * Per-conversation observer position, `<den>/.memory/watermarks/<conversationId>.json`.
- *
- * `lastEntryId` is the newest committed entry already observed, advanced after each pooled chunk. afterResponse fires
- * before the response it reports is committed, so the observer may read that response from the hook itself; `tail`
- * fingerprints it and `tailAfter` is the entry position it was observed at. Its committed twin is the first entry after
- * `tailAfter`; when it shows up it is skipped instead of observed twice.
- */
-export interface Watermark {
-  lastEntryId: number;
-  tail?: string;
-  tailAfter?: number;
-}
-
-const watermarkFile = (den: string, conversationId: number) => join(den, ".memory", "watermarks", `${conversationId}.json`);
-
-/** `undefined` when this conversation has never been observed (no file). */
-async function readWatermark(den: string, conversationId: number): Promise<Watermark | undefined> {
-  try {
-    const w = JSON.parse(await readFile(watermarkFile(den, conversationId), "utf-8")) as Watermark;
-    if (typeof w.lastEntryId === "number") return w;
-  } catch {
-    /* none yet */
-  }
-  return undefined;
-}
-
-/**
- * Start from now: with no watermark, everything before the current turn's first user message is skipped (no backfill
- * of history from before the observer ran). A brand-new conversation's only user message is its first, so it is
- * captured whole; a fork's own entries start at the fork point.
- */
-export function seedWatermark(committed: ConversationMessage[]): Watermark {
-  for (let i = committed.length - 1; i >= 0; i--) {
-    if (committed[i].message.role === "user") return { lastEntryId: committed[i].entryId - 1 };
-  }
-  // No user message among the conversation's own entries (a fork continuing mid-turn): they are all new.
-  return { lastEntryId: 0 };
-}
-
-/** Chunk id -> the entry watermark it covers. A `:current` chunk (the hook's uncommitted copy) covers its prefix. */
-export const chunkEntryId = (id: string): number => Number(id.split(":")[0]);
-
-async function writeWatermark(den: string, conversationId: number, w: Watermark): Promise<void> {
-  const file = watermarkFile(den, conversationId);
-  await mkdir(join(den, ".memory", "watermarks"), { recursive: true });
-  await writeFile(`${file}.tmp`, JSON.stringify(w));
-  await rename(`${file}.tmp`, file);
-}
 
 type Block = { type?: string; text?: string; name?: string; arguments?: unknown };
 
@@ -568,8 +519,12 @@ export default function createMemoryExtension(config: MemoryConfig, context: Ext
   // Lazy-init engine
   let engine: Engine | null = null;
   function getEngine(): Engine {
-    if (!engine) engine = config.engine ?? makeEngine();
-    return engine;
+    if (engine) return engine;
+    const built = config.engine ?? makeEngine();
+    // An engine built before the key was saved (the console's first-run key screen) must not be kept: it would never see the key.
+    const t = getTable();
+    if (config.engine || t.tiers.smart.provider !== "anthropic" || apiKeyFor(t)) engine = built;
+    return built;
   }
 
   // Record store from context.env when given (sandbox): never falls back to process.env.WORK_ENDPOINT.
@@ -1015,6 +970,10 @@ export default function createMemoryExtension(config: MemoryConfig, context: Ext
   async function consolidateInner(opts: { poolTarget?: number; minObservations: number; ignoreBackoff?: boolean }): Promise<ConsolidationResult> {
     const before = new Set(await readPoolLines(wolfDen));
     const result = await consolidatePoolRaw(opts);
+    if (memoryOff.off()) {
+      lastSavedPool = undefined; // skipped, not saved: the first tick after memory is switched back on must run
+      return result;
+    }
     // Marker rule: remember the post-run pool (what the run left behind) as "already saved", unless a line appeared
     // that was not in the pre-run pool: an observation arrived mid-run and is unsaved, so clear the marker and let the
     // next tick (the only trigger under `timer`) pick it up. A stats failure must not fail a save that succeeded.
@@ -1028,7 +987,12 @@ export default function createMemoryExtension(config: MemoryConfig, context: Ext
     return result; // a failed run threw above, leaving the old marker
   }
   const wolfHome = resolveWolfHome(context.env ?? process.env);
-  function consolidatePoolRaw(opts: { poolTarget?: number; minObservations: number; ignoreBackoff?: boolean }): Promise<ConsolidationResult> {
+  const memoryOff = createMemoryOff(
+    () => context.env ?? process.env,
+    (message) => mem.useOff(message),
+  );
+  async function consolidatePoolRaw(opts: { poolTarget?: number; minObservations: number; ignoreBackoff?: boolean }): Promise<ConsolidationResult> {
+    if (memoryOff.refuse()) return OFF_CONSOLIDATION;
     return consolidatePool({
       wolfDen,
       wolfName,
@@ -1055,6 +1019,8 @@ export default function createMemoryExtension(config: MemoryConfig, context: Ext
   }
   /** The promote pass over the real KB; the alias resolver is the kb package's, passed in as a function. */
   const runPass = (trigger: PassTrigger) => {
+    const off = memoryOff.refuse();
+    if (off) throw new Error(off);
     if (!kbRoots) throw new Error("promote needs KB_BASE and KB_OPS (no KB roots configured); nothing was changed");
     const roots = kbRoots;
     return runSessionPromotePass({
@@ -1185,6 +1151,13 @@ export default function createMemoryExtension(config: MemoryConfig, context: Ext
       mem.promoteStarted(jobId);
       const done = (async (): Promise<PromoteOutcome> => {
         try {
+          const off = memoryOff.refuse();
+          if (off) {
+            // Memory is off for the key: not a failure, a plain "skipped" outcome.
+            const skipped = skippedPromote(off);
+            mem.promoteFinished(jobId, skipped);
+            return skipped;
+          }
           if (!kbRoots) throw new Error("promote needs KB_BASE and KB_OPS (no KB roots configured); nothing was changed");
           // One queue slot: nothing interleaves between consolidate and promote. reconcileDen runs at promote start
           // inside promoteSessionTopics, as in pi.

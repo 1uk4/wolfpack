@@ -73,6 +73,20 @@ async function start(seed: PackFile | null = basePack(), existingDir?: string) {
 }
 const json = async (r: Response) => (await r.json()) as Record<string, any>;
 
+describe("pack key uses", () => {
+  it("stores one provider's ticks pack-wide, merges later changes, reads them back and refuses a use the provider lacks", async () => {
+    const { call } = await start();
+    expect(await json(await call("GET", "/v1/pack/key-uses", undefined, {}, BROWSER))).toEqual({ uses: {} });
+    const put = (b: unknown) => call("PUT", "/v1/pack/key-uses", b);
+    const first = await put({ provider: "anthropic", uses: { chat: false } });
+    expect((await json(first)).uses).toEqual({ anthropic: { chat: false } });
+    await put({ provider: "anthropic", uses: { memory: false } });
+    expect(await json(await call("GET", "/v1/pack/key-uses", undefined, {}, BROWSER))).toEqual({ uses: { anthropic: { chat: false, memory: false } } });
+    expect((await put({ provider: "anthropic", uses: { dictation: false } })).status).toBe(400);
+    expect((await call("PUT", "/v1/pack/key-uses", { provider: "anthropic", uses: { chat: true } }, {}, workerHeaders("h-acme"))).status).toBe(403);
+  });
+});
+
 describe("pack routes", () => {
   it("GET returns the pack with an ETag; If-None-Match answers 304", async () => {
     const { call } = await start();

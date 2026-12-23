@@ -1,4 +1,11 @@
 {
+  "DELETE /v1/keys/:slot": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "404 not_found",
+    "wolfScoped": "404 not_found",
+    "owner": "404 not_found"
+  },
   "DELETE /v1/machines/:id": {
     "none": "401 unauthenticated",
     "browser": "403 forbidden",
@@ -251,6 +258,13 @@
     "wolfScoped": "403 forbidden",
     "owner": "404 not_found"
   },
+  "GET /v1/keys": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "404 not_found",
+    "wolfScoped": "404 not_found",
+    "owner": "404 not_found"
+  },
   "GET /v1/machines": {
     "none": "401 unauthenticated",
     "browser": "handler",
@@ -305,6 +319,13 @@
     "browser": "handler",
     "worker": "handler",
     "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "GET /v1/pack/key-uses": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
     "owner": "handler"
   },
   "GET /v1/prefs/:key": {
@@ -1350,7 +1371,21 @@
     "wolfScoped": "403 forbidden",
     "owner": "handler"
   },
+  "PUT /v1/keys/:slot": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "404 not_found",
+    "wolfScoped": "404 not_found",
+    "owner": "404 not_found"
+  },
   "PUT /v1/pack": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "PUT /v1/pack/key-uses": {
     "none": "401 unauthenticated",
     "browser": "403 forbidden",
     "worker": "403 forbidden",

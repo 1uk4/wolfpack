@@ -24,6 +24,7 @@ export const COMMAND_KINDS = [
   "graduation.promote",
   "subscription.get",
   "subscription.set",
+  "key.uses",
 ] as const;
 // Decision 0033: the F3 command table names are canonical (`update.apply`, `update.rollback`, `rotate`); `key.set`, `key.remove` and `update.run` stay accepted aliases until F18.
 /** The components update.run may name (units wolfpack-auto-update-{now,retry}@<component>.service on the machine). */
@@ -77,6 +78,8 @@ export const COMMAND_TIMEOUT_MS: Record<CommandKind, number> = {
   /** One small file read or atomic write on the machine. */
   "subscription.get": 8_000,
   "subscription.set": 8_000,
+  /** One small atomic file write. Unsealed: carries only on/off ticks, never a key. */
+  "key.uses": 8_000,
 };
 
 export const COMMAND_LOGS_DEFAULT_LINES = 200;
@@ -114,6 +117,12 @@ export const CommandArgsSchemas = {
       components: z.partialRecord(z.enum(UPDATE_COMPONENTS), z.enum(SUBSCRIPTION_MODES)).optional(),
     })
     .strict(),
+  "key.uses": z
+    .object({
+      provider: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/),
+      uses: z.record(z.string().max(32), z.boolean()),
+    })
+    .strict(),
   "key.set": z.object({ slot: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/) }).strict(),
   "key.remove": z.object({ slot: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/) }).strict(),
 } as const;
@@ -131,6 +140,7 @@ const AnyArgs = z.union([
   CommandArgsSchemas["graduation.busy"],
   CommandArgsSchemas["graduation.promote"],
   CommandArgsSchemas["subscription.set"],
+  CommandArgsSchemas["key.uses"],
 ]);
 
 const CmdBase = z.object({

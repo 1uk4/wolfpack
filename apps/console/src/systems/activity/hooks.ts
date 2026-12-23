@@ -2,7 +2,7 @@
 // Activity's hooks: the only thing Activity's views call for data. The history page and the Memory tab read on demand and hold their own cursor and
 // once-per-wolf bookkeeping, so these hooks give them loaders (a function that reads through the query cache, fresh each time) instead of a value.
 import { useQueries, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { useRuntime } from "../../shared/app/app";
 import type { Decision } from "../../shared/query/kb-decisions";
 import { queries, type CurationPlan, type HistoryLoad, type MemoryStatus, type PresenceSnapshot } from "./service";
@@ -51,4 +51,10 @@ export function useKbDecisions(domains: readonly string[]): Decision[] {
 export function useEntryTitle(): (id: string) => Promise<string> {
   const api = useRuntime().client.api;
   return useCallback(async (id) => (await api.kb.getEntry({ path: { id } })).title, [api]);
+}
+
+/** True on a pack started by `wolfpack up`: there is no hub, so /v1/activity/* has nothing to answer. */
+export function useLocalPack(): boolean {
+  const { auth } = useRuntime();
+  return useSyncExternalStore(auth.subscribe, auth.get, auth.get).local === true;
 }

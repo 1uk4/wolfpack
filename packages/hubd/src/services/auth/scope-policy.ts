@@ -62,6 +62,8 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   hubGetGraphPositions: DEVICE_UP,
   hubPutGraphPositions: DEVICE_UP,
   hubSttToken: DEVICE_UP,
+  hubGetKeyUses: DEVICE_UP,
+  hubPutKeyUses: DEVICE_UP,
   hubKbActivity: DEVICE_WOLF,
   hubKbRebuildPreview: DEVICE_UP,
   hubKbRebuildApply: DEVICE_UP,
@@ -219,6 +221,8 @@ export const WOLF_VERBS: Record<string, "allow" | "owner-only"> = {
   hubGetGraphPositions: "owner-only",
   hubPutGraphPositions: "owner-only",
   hubSttToken: "owner-only",
+  hubGetKeyUses: "owner-only",
+  hubPutKeyUses: "owner-only",
   hubPutConsolePresence: "owner-only",
   hubActivityPresence: "owner-only",
 

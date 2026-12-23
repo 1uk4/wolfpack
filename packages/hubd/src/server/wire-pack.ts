@@ -1,6 +1,8 @@
 /** Pack wiring: host lookup, KB usage, activity ingest, the worker link with its contributions, pack summary, scope checks, command hub and pending promotes (moved verbatim out of createHubServer). */
 import { join } from "node:path";
 import { INVENTORY_MAX_ENTRIES, parseTokenScope, type ParsedTokenScope } from "@wolfpack/protocol";
+import { readKeyUses } from "@wolfpack/client/node";
+import { hubKeyUsesFile } from "./key-uses-file.js";
 import { HubError } from "./errors.js";
 import { createKbUsage } from "../services/kb/kb-usage.js";
 import { createActivityIngest } from "../services/activity/ingest.js";
@@ -150,6 +152,13 @@ export async function wirePack(opts: HubOptions, d: WirePackDeps) {
   link.onPresence((h, p) => {
     if (p === "online") void pendingPromotes?.deliver(h, { force: true });
   }); // F9d: a machine that comes back takes the promotes it missed
+  // A machine that was offline (or started without a key file) catches up on the pack-wide "Use for" ticks: one key.uses per provider that has any.
+  link.onPresence((h, p) => {
+    if (p !== "online") return;
+    const all = readKeyUses(hubKeyUsesFile(opts.dataDir));
+    for (const [provider, uses] of Object.entries(all))
+      void commandHub.run(h, { kind: "key.uses", args: { provider, uses: uses as Record<string, boolean> } }).catch(() => undefined);
+  });
   const packSummary = createPackSummary({
     hosts: () => registry.list("hosts") as { name: string }[],
     wolves: () => registry.list("wolves") as { name: string; host?: string; status?: string }[],

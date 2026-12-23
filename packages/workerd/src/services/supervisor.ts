@@ -1,3 +1,4 @@
+import { keyUsesFileFor } from "@wolfpack/client/node";
 import { resolveEntry, type EntryResolveDeps } from "@wolfpack/engine";
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { appendFileSync, mkdirSync, existsSync, rmSync } from "node:fs";
@@ -353,7 +354,7 @@ export class Supervisor implements WolfRegistry {
     const proc = spawn(cmd, [...lead, "--config", c.config.file, ...listenArgs], {
       env: {
         ...(this.opts.env ?? process.env),
-        ...(this.opts.keyFile ? this.packKeysFor(c.config) : {}),
+        ...(this.opts.keyFile ? { ...this.packKeysFor(c.config), WOLFPACK_KEY_USES_FILE: keyUsesFileFor(this.opts.keyFile) } : {}),
         ...(this.opts.activityLaneRoot ? { WOLFPACK_ACTIVITY_LANE: join(this.opts.activityLaneRoot, c.config.identity.name) } : {}),
         WOLFPACK_SUPERVISED: "workerd",
       },

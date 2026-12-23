@@ -77,6 +77,14 @@ describe("ThreadSession stream failure", () => {
     assert.equal(s.getSnapshot().error, null);
     assert.equal((s.getSnapshot().loadError as Error).message, "Failed to fetch");
   });
+
+  it("still submits a message after the stream failed (a pack with no hub has no stream to wait for)", async () => {
+    const f = fake();
+    const s = session(f);
+    s.fail(new Error("400"));
+    await s.send({ text: "hello" });
+    assert.deepEqual(f.submits, [{ input: "hello", whenBusy: "reject" }]);
+  });
 });
 
 describe("ThreadSession echoes", () => {
@@ -440,6 +448,38 @@ describe("ThreadSession status", () => {
     s.applyDetail(detail([]));
     await s.send({ text: "x" });
     assert.equal(s.getSnapshot().error?.message, "A turn is already running — try again in a moment.");
+  });
+
+  it("shows the server's own words when chat is switched off, and does not retry it as a busy turn", async () => {
+    const f = fake();
+    const off = "Chat is off for the Anthropic key. Turn it on in Settings → Connections.";
+    let calls = 0;
+    f.submit = async () => {
+      calls++;
+      throw Object.assign(new Error(off), { status: 409, code: "use_off" });
+    };
+    const s = session(f);
+    s.applyDetail(detail([]));
+    await s.send({ text: "x" });
+    assert.equal(s.getSnapshot().error?.message, off);
+    assert.equal(s.getSnapshot().status, "ready");
+    assert.equal(calls, 1);
+  });
+});
+
+describe("ThreadSession provider error", () => {
+  it("shows a provider failure as a readable line, not the raw JSON", () => {
+    const s = session(fake());
+    s.applyEvent(ev(5, { type: "snapshot", upToId: 5, thread: detail([]) }));
+    s.applyEvent(ev(6, { type: "error", turnId: "t1", message: '401 {"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}' }));
+    assert.equal(s.getSnapshot().error?.message, "The provider refused the request (401): invalid x-api-key.");
+  });
+
+  it("does not end the line with two periods when the provider's message already has one", () => {
+    const s = session(fake());
+    s.applyEvent(ev(5, { type: "snapshot", upToId: 5, thread: detail([]) }));
+    s.applyEvent(ev(6, { type: "error", turnId: "t1", message: '401 {"error":{"message":"Your credit balance is too low."}}' }));
+    assert.equal(s.getSnapshot().error?.message, "The provider refused the request (401): Your credit balance is too low.");
   });
 });
 

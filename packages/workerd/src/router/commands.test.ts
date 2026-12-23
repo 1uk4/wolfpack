@@ -1,5 +1,5 @@
 /** Machine-side command handlers. Fakes only: an injected journalctl runner, a temp log file. */
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -570,6 +570,47 @@ describe("observations.flush", () => {
       ok: false,
       code: "internal",
     });
+  });
+});
+
+describe("key.uses", () => {
+  it("is advertised only with a sidecar file and writes the provider's ticks there at 0600, keeping other providers", async () => {
+    const file = join(tmp(), "keys.uses.json");
+    expect(createCommandRunner({}).supported()).not.toContain("key.uses");
+    const r = createCommandRunner({ keyUses: { file } });
+    expect(r.supported()).toContain("key.uses");
+    const run = (id: string, provider: string, uses: Record<string, boolean>) =>
+      r.handle({ t: "cmd", id, kind: "key.uses", args: { provider, uses } } as LinkCmd);
+    expect(await run("c-50", "anthropic", { chat: false })).toMatchObject({ ok: true });
+    await run("c-51", "deepgram", { dictation: false });
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ anthropic: { chat: false }, deepgram: { dictation: false } });
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+  });
+});
+
+describe("key.uses validation", () => {
+  it("refuses an unknown provider, a use the provider lacks, a non-boolean and __proto__, and writes nothing", async () => {
+    const file = join(tmp(), "keys.uses.json");
+    const r = createCommandRunner({ keyUses: { file } });
+    const run = (provider: unknown, uses: unknown) => r.handle({ t: "cmd", id: "c-70", kind: "key.uses", args: { provider, uses } } as LinkCmd);
+    const bad = { ok: false, code: "invalid_args" };
+    expect(await run("nope", { chat: false })).toMatchObject(bad);
+    expect(await run("anthropic", { dictation: false })).toMatchObject(bad);
+    expect(await run("anthropic", { chat: "no" })).toMatchObject(bad);
+    expect(await run("anthropic", JSON.parse('{"__proto__": true}'))).toMatchObject(bad);
+    expect(existsSync(file)).toBe(false);
+  });
+});
+
+describe("key.uses without a key file yet", () => {
+  it("creates the key home (0700) and stores the ticks there", async () => {
+    const file = join(tmp(), "fresh-home", "keys.uses.json");
+    const r = createCommandRunner({ keyUses: { file } });
+    expect(await r.handle({ t: "cmd", id: "c-60", kind: "key.uses", args: { provider: "anthropic", uses: { memory: false } } } as LinkCmd)).toMatchObject({
+      ok: true,
+    });
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ anthropic: { memory: false } });
+    expect(statSync(join(file, "..")).mode & 0o777).toBe(0o700);
   });
 });
 

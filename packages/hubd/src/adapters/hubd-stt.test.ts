@@ -41,6 +41,27 @@ describe("stt token route", () => {
     expect(seen).toEqual([{ url: "https://api.deepgram.com/v1/auth/grant", auth: "Token dg-secret" }]);
   });
 
+  it("refuses with 409 use_off, naming the use, when dictation is switched off for the Deepgram key (live, no restart)", async () => {
+    const keyFile = join(dir, "keys.env");
+    writeFileSync(keyFile, "DEEPGRAM_API_KEY=dg-secret\n", { mode: 0o600 });
+    let calls = 0;
+    const fakeFetch = (async () => {
+      calls++;
+      return new Response(JSON.stringify({ access_token: "t" }), { status: 200 });
+    }) as unknown as typeof fetch;
+    hub = await createHubServer({ dataDir: dir, port: 0, authPollMs: 30, stt: { keyFile, env: {}, fetch: fakeFetch } });
+    const token = device();
+    writeFileSync(join(dir, "keys.uses.json"), JSON.stringify({ deepgram: { dictation: false } }));
+    const r = await post(token);
+    expect(r.status).toBe(409);
+    expect(await r.json()).toMatchObject({
+      error: { code: "use_off", message: "Dictation is off for the Deepgram key. Turn it on in Settings → Connections." },
+    });
+    expect(calls).toBe(0);
+    writeFileSync(join(dir, "keys.uses.json"), JSON.stringify({ deepgram: { dictation: true } }));
+    expect((await post(token)).status).toBe(200);
+  });
+
   it("refuses with 409 not_configured when no key is set, without calling the vendor", async () => {
     let called = false;
     const fakeFetch = (async () => {

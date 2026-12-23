@@ -12,6 +12,30 @@ export type Capability = (typeof CAPABILITIES)[number];
 export type ProviderId = (typeof PROVIDERS)[number]["id"];
 export type SlotId = (typeof PROVIDERS)[number]["slots"][number]["id"];
 
+/** Which uses of a provider's key are on. Only an explicit `false` is off; absent = on, so existing packs are unchanged. */
+export type Uses = Partial<Record<Capability, boolean>>;
+/** Per provider id, pack-wide. */
+export type UsesByProvider = Record<string, Uses>;
+
+/** The uses of `provider` in `all`, keeping only known capabilities with boolean values. */
+export function usesOf(all: UsesByProvider | undefined, provider: string): Uses {
+  const raw = all?.[provider];
+  const out: Uses = {};
+  if (raw && typeof raw === "object") for (const c of CAPABILITIES) if (typeof raw[c] === "boolean") out[c] = raw[c];
+  return out;
+}
+
+export function isUseOn(all: UsesByProvider | undefined, provider: string, cap: Capability): boolean {
+  return usesOf(all, provider)[cap] !== false;
+}
+
+/** The named refusal shown when a use is off. */
+export function offMessage(provider: string, cap: Capability): string {
+  const name = PROVIDERS.find((p) => p.id === provider)?.name ?? provider;
+  const label = { chat: "Chat", memory: "Memory", dictation: "Dictation" }[cap];
+  return `${label} is off for the ${name} key. Turn it on in Settings → Connections.`;
+}
+
 export type FetchLike = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal }) => Promise<Response>;
 
 export type CheckResult = { ok: true } | { ok: false; kind: "rejected" | "network" | "unexpected"; reason: string };
@@ -36,6 +60,13 @@ export interface ProviderDef {
   /** The page where the user gets a key. */
   keyUrl: string;
   shape: KeyShape;
+  /** Monochrome mark (Simple Icons, CC0; see NOTICE): one SVG path in a viewBox, tinted by the reader. Absent = generic glyph. */
+  logo?: ProviderLogoData;
+}
+
+export interface ProviderLogoData {
+  viewBox: string;
+  path: string;
 }
 
 export function maskKey(value: string): string {
@@ -50,6 +81,10 @@ export const PROVIDERS = [
     capabilities: ["chat", "memory"],
     slots: [{ id: "anthropic", label: "Anthropic" }],
     keyUrl: "https://console.anthropic.com/settings/keys",
+    logo: {
+      viewBox: "0 0 24 24",
+      path: "M17.3041 3.541h-3.6718l6.696 16.918H24Zm-10.6082 0L0 20.459h3.7442l1.3693-3.5527h7.0052l1.3693 3.5528h3.7442L10.5363 3.5409Zm-.3712 10.2232 2.2914-5.9456 2.2914 5.9456Z",
+    },
     shape: { prefix: "sk-ant-", pattern: "^sk-ant-[A-Za-z0-9_-]+$", minLength: 30, maxLength: 300, hint: "Anthropic keys start with sk-ant-" },
   },
   {
@@ -58,6 +93,10 @@ export const PROVIDERS = [
     capabilities: ["dictation"],
     slots: [{ id: "deepgram", label: "Deepgram" }],
     keyUrl: "https://console.deepgram.com/",
+    logo: {
+      viewBox: "0 0 24 24",
+      path: "M11.203 24H1.517a.364.364 0 0 1-.258-.62l6.239-6.275a.366.366 0 0 1 .259-.108h3.52c2.723 0 5.025-2.127 5.107-4.845a5.004 5.004 0 0 0-4.999-5.148H7.613v4.646c0 .2-.164.364-.365.364H.968a.365.365 0 0 1-.363-.364V.364C.605.164.768 0 .969 0h10.416c6.684 0 12.111 5.485 12.01 12.187C23.293 18.77 17.794 24 11.202 24z",
+    },
     shape: { pattern: "^[A-Za-z0-9]+$", minLength: 32, maxLength: 64, hint: "Deepgram keys are 32 to 64 letters and digits" },
   },
 ] as const satisfies readonly ProviderDef[];

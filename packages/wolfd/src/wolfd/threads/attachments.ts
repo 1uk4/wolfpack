@@ -107,12 +107,21 @@ function recordUpload(den: string, threadId: string, att: Attachment): void {
 }
 
 /** After a submit is admitted (any disposition): remember which attachments rode the message `messageId`. */
-export function recordSubmission(den: string, threadId: string, messageId: string, refs: readonly AttachmentRef[]): void {
+function recordSubmission(den: string, threadId: string, messageId: string, refs: readonly AttachmentRef[]): void {
   if (refs.length === 0) return;
   const r = loadRefs(den, threadId);
   // byMessage: nothing reads this yet (engine submission id != history entry id).
   r.byMessage[messageId] = [...new Set(refs.map((x) => x.id))];
   saveRefs(den, threadId, r);
+}
+
+/** recordSubmission, best-effort: the sidecar is optional, history falls back to the text lines. */
+export function recordSubmissionQuietly(den: string, threadId: string, messageId: string, refs: readonly AttachmentRef[]): void {
+  try {
+    recordSubmission(den, threadId, messageId, refs);
+  } catch {
+    /* ignored */
+  }
 }
 
 /** Resolve a ref to its stored file. Throws AttachmentError for a malformed or unknown id. */

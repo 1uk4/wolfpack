@@ -56,7 +56,7 @@ describe("typed errors", () => {
   it("a body that is not the v1 envelope is a generic server_error with the status; requestId comes from X-Request-Id or is undefined", async () => {
     expect(await getWolf([401, { code: "unauthorized", message: "no" }])).toMatchObject({
       code: "server_error",
-      message: "HTTP 401",
+      message: "The server answered HTTP 401 without saying why. Reload the page and try again.",
       status: 401,
       requestId: undefined,
     });

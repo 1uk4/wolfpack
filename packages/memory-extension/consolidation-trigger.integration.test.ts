@@ -17,6 +17,7 @@ import { attachConversationReader } from "@wolfpack/engine/turn/conversation-rea
 import { ENGINE_CONTEXT as ctx } from "@wolfpack/engine/turn";
 import { createScriptedModel, fauxAssistantMessage } from "../../packages/wolfd/src/wolfd/testing/scripted-model.js";
 import { effectiveConsolidationInterval, parseConsolidationInterval } from "@wolfpack/engine";
+import { memoryEventsFor } from "@wolfpack/wolfd/memory";
 import createMemoryExtension from "./unified.js";
 import { memoryActionsFor } from "./memory-actions.js";
 
@@ -87,6 +88,7 @@ async function withWolf(
   consolidation: Record<string, unknown>,
   during: (w: { den: string; logs: () => string[]; session: string }) => Promise<void>,
   afterClose?: (w: { den: string; logs: () => string[] }) => Promise<void>,
+  env: Record<string, string> = {},
 ) {
   const den = mkdtempSync(join(tmpdir(), "trig-"));
   dirs.push(den);
@@ -101,7 +103,7 @@ async function withWolf(
         wolfName: "w",
         domains: ["wolfpack"],
         wolfConfig: {},
-        env: {},
+        env,
       }),
       { wolfDen: den, wolfName: "w" },
     ),
@@ -131,6 +133,57 @@ async function withWolf(
 const count = (lines: string[], re: RegExp) => lines.filter((l) => re.test(l)).length;
 const THRESHOLD = /Threshold reached/;
 const TIMER = /Timer-triggered/;
+
+describe("memory use switched off", () => {
+  it("skips consolidation with one visible notice and no run, then runs again once switched back on", async () => {
+    const usesFile = join(mkdtempSync(join(tmpdir(), "uses-")), "keys.uses.json");
+    dirs.push(join(usesFile, ".."));
+    writeFileSync(usesFile, JSON.stringify({ anthropic: { memory: false } }));
+    const notices: string[] = [];
+    await withWolf(
+      { trigger: "timer", threshold: 1, poolTarget: 0 },
+      async ({ den, session }) => {
+        const unsub = memoryEventsFor(den, "w").subscribe((e) => {
+          if (e.type === "memory_notice") notices.push(e.message);
+        });
+        seedPool(den);
+        await eventually(() => expect(notices).toEqual(["Memory is off for the Anthropic key. Turn it on in Settings → Connections."]));
+        await staysTrue(() => {
+          expect(notices.length).toBe(1);
+          expect(existsSync(session)).toBe(false);
+        });
+        writeFileSync(usesFile, JSON.stringify({ anthropic: { memory: true } }));
+        await eventually(() => expect(existsSync(session)).toBe(true));
+        unsub();
+      },
+      undefined,
+      { WOLFPACK_KEY_USES_FILE: usesFile },
+    );
+  });
+
+  it("promote with memory off is skipped with a plain result and the same single notice, not a failure", async () => {
+    const usesFile = join(mkdtempSync(join(tmpdir(), "uses-")), "keys.uses.json");
+    dirs.push(join(usesFile, ".."));
+    writeFileSync(usesFile, JSON.stringify({ anthropic: { memory: false } }));
+    const events: string[] = [];
+    await withWolf(
+      { trigger: "manual", threshold: 1, poolTarget: 0 },
+      async ({ den }) => {
+        const unsub = memoryEventsFor(den, "w").subscribe((e) => events.push(e.type === "memory_notice" ? `notice:${e.message}` : e.type));
+        const job = memoryActionsFor(den)!.promote();
+        if (job.status !== "started") throw new Error("promote did not start");
+        const out = await job.done;
+        expect(out.skipped).toBe("skipped: Memory is off for the Anthropic key. Turn it on in Settings → Connections.");
+        expect(out.consolidated).toBe(0);
+        expect(events).toContain("notice:Memory is off for the Anthropic key. Turn it on in Settings → Connections.");
+        expect(events).not.toContain("promote_failed");
+        unsub();
+      },
+      undefined,
+      { WOLFPACK_KEY_USES_FILE: usesFile },
+    );
+  });
+});
 
 describe("memory.consolidation.trigger", () => {
   it("manual: neither the threshold nor the timer consolidates", async () => {

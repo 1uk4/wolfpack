@@ -80,7 +80,8 @@ export async function runDoctor(d: DoctorDeps): Promise<CheckResult[]> {
   const envFile = d.readFile(join(d.home, ".env")) ?? "";
   const fileKey = readEnvKey(envFile, "ANTHROPIC_API_KEY");
   if (d.env.ANTHROPIC_API_KEY?.trim() || fileKey) out.push(ok("credential", "ANTHROPIC_API_KEY set"));
-  else out.push(bad("credential", "no ANTHROPIC_API_KEY", `add ANTHROPIC_API_KEY=... to ${join(d.home, ".env")}`));
+  else
+    out.push(bad("credential", "no API key yet: paste it in the console after `wolfpack up`", `add ANTHROPIC_API_KEY=... to ${join(d.home, ".env")}`, "warn"));
 
   out.push(
     d.homeWritable(d.home)

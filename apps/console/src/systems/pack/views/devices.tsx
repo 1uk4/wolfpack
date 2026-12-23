@@ -7,7 +7,7 @@ import { useWritesEnabled } from "../../../shared/app/app";
 import { loadOf, useNoticed } from "../../../shared/query/hooks";
 import { QueryView } from "../../../shared/query/query-view";
 import { Button, Chip, ConfirmButton, List, Row, StateBlock } from "../../../shared/ui/page";
-import { useDevices, useMintPairingCode, useRevokeDevice } from "../hooks";
+import { useDevices, useLocalKeys, useMintPairingCode, useRevokeDevice } from "../hooks";
 import { pairingLink } from "../model";
 import { QrCode } from "./qr";
 
@@ -21,6 +21,24 @@ function Notice({ notice }: { notice: { ok: boolean; text: string } | null }): R
 }
 
 export function DevicesSection(): ReactNode {
+  const local = useLocalKeys().data; // a pack started by `wolfpack up` has no hub and no pairing: this computer is the only device
+  if (local) return <LocalDevice />;
+  return <HubDevices />;
+}
+
+function LocalDevice(): ReactNode {
+  return (
+    <div data-testid="pack-devices" className="flex flex-col">
+      <SettingsGroup>
+        <List label="Devices">
+          <Row title="This computer" detail="No hub: nothing else is paired." />
+        </List>
+      </SettingsGroup>
+    </div>
+  );
+}
+
+function HubDevices(): ReactNode {
   const writes = useWritesEnabled();
   const q = useDevices();
   const mintNote = useNoticed(useMintPairingCode());

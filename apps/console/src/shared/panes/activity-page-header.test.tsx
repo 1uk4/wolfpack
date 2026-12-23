@@ -49,7 +49,16 @@ describe("activity page header", () => {
       actor: { kind: "wolf", wolf: "alpha" },
       target: { kind: "entry", id: `e${n}` },
     }));
-    const rt = { client: { api: { activity: { history: async () => ({ items: rows, next: null }) } } } };
+    const rt = {
+      auth: {
+        get: (
+          (a) => () =>
+            a
+        )({ paired: true, repair: false }),
+        subscribe: () => () => {},
+      },
+      client: { api: { activity: { history: async () => ({ items: rows, next: null }) } } },
+    };
     root = createRoot(document.body.appendChild(document.createElement("div")));
     await act(async () =>
       root!.render(
@@ -78,7 +87,16 @@ describe("activity page header", () => {
       actor: { kind: "wolf", wolf: "alpha" },
       target: { kind: "entry", id: `e${n}` },
     }));
-    const rt = { client: { api: { activity: { history: async () => ({ items: rows, next: 5 }) } } } };
+    const rt = {
+      auth: {
+        get: (
+          (a) => () =>
+            a
+        )({ paired: true, repair: false }),
+        subscribe: () => () => {},
+      },
+      client: { api: { activity: { history: async () => ({ items: rows, next: 5 }) } } },
+    };
     const docked = [
       { id: "activity", nav: [], routes: [{ id: "activity", path: "/feed", title: "Activity", view: () => <ActivityPage onFocusNode={() => {}} /> }] },
     ] as unknown as Systems;

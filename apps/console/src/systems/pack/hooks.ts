@@ -1,6 +1,7 @@
 "use client";
 // Pack's hooks: the only thing the Pack page's sections call for data. Each section loads only its own data (the Devices tab never fetches the pack).
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { Capability } from "@wolfpack/client/browser";
 import type { KeyMachine } from "./model/keys";
 import { useRuntime } from "../../shared/app/app";
 import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
@@ -10,7 +11,12 @@ import { queries as frameQueries } from "../../shared/query/frame-service";
 import type { DeviceRow, HealthView, MachinesData, WolvesData } from "./model";
 import {
   keyMutations,
+  keyUsesMutations,
+  keyUsesQueries,
   keyQueries,
+  localKeyMutations,
+  localKeyQueries,
+  type LocalKeys,
   machineMutations,
   machineQueries,
   mutations,
@@ -124,6 +130,48 @@ export function useSendKeyCommand() {
 }
 export function useAckKeyChange() {
   return useServiceMutation(keyMutations.ackKeyChange(useRuntime().client.api));
+}
+
+/** The local pack's key slots, or `null` on a hub (no local keys route). */
+export function useLocalKeys(): QueryShape<LocalKeys | null> {
+  return useServiceQuery(localKeyQueries.localKeys(useRuntime().client.api));
+}
+export function useSetLocalKey() {
+  return useServiceMutation(localKeyMutations.setLocalKey(useApi()));
+}
+export function useRemoveLocalKey() {
+  return useServiceMutation(localKeyMutations.removeLocalKey(useApi()));
+}
+
+/**
+ * What a provider's key is used for. Local pack: the slot's `uses` from the key list, saved by PUT /v1/keys/:slot.
+ * Hub: the pack-wide ticks, saved by PUT /v1/pack/key-uses. A change shows at once and is put back, with `error`, when the save fails.
+ */
+export function useSetKeyUses(
+  provider: string,
+  all: readonly Capability[],
+  from?: readonly Capability[],
+): { uses: Capability[]; set: (cap: Capability, on: boolean) => void; error: string | null } {
+  const api = useApi();
+  const local = useLocalKeys().data;
+  const row = local?.find((r) => r.provider === provider);
+  const hub = useServiceQuery(local === null ? keyUsesQueries.keyUses(api) : null).data;
+  const offs: Record<string, boolean> = row ? row.uses : (hub?.[provider] ?? {});
+  const saved = from ?? all.filter((c) => offs[c] !== false);
+  const [pending, setPending] = useState<Capability[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const save = useServiceMutation(keyUsesMutations.setKeyUse(api));
+  const uses = pending ?? [...saved];
+  const set = (cap: Capability, on: boolean) => {
+    const next = on ? (uses.includes(cap) ? uses : [...uses, cap]) : uses.filter((c) => c !== cap);
+    setPending(next);
+    setError(null);
+    void save.run({ provider, slot: local === null ? null : (row?.slot ?? provider), uses: { [cap]: on } }).then((r) => {
+      setPending(null);
+      if (!r.ok) setError(r.error.message || "Not saved.");
+    });
+  };
+  return { uses, set, error };
 }
 
 // --- Machine cards

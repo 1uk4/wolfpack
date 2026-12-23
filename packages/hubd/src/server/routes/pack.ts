@@ -1,3 +1,4 @@
+import { hubKeyUsesFile } from "../key-uses-file.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { HubError } from "../errors.js";
 import {
@@ -8,6 +9,8 @@ import {
   PackWolfSchema,
   PRESENCE_CONSOLE_BODY_MAX_BYTES,
 } from "@wolfpack/protocol";
+import { readKeyUses, writeKeyUses } from "@wolfpack/client/node";
+import { CAPABILITIES, providerForSlot, usesOf } from "@wolfpack/client/runtime";
 import { gradePackHealth } from "../../services/health/pack-health.js";
 import { noLocal, type PackReply } from "./pack-routes.js";
 import { ifMatchOf } from "../../services/work/work-reads.js";
@@ -50,6 +53,8 @@ export const PACK_ROUTE_NAMES = [
   "hubMachineKeyAck",
   "hubMachineCommand",
   "hubPutConsolePresence",
+  "hubGetKeyUses",
+  "hubPutKeyUses",
 ] as const;
 type Name = (typeof PACK_ROUTE_NAMES)[number];
 
@@ -211,6 +216,47 @@ const putConsolePresence: Handler = async (ctx, { req, res, params, identity }) 
   return send(res, 200, { ok: true });
 };
 
+const getKeyUses: Handler = async (ctx, { res, identity }) => {
+  ctx.gates.deviceCaller(identity);
+  return send(res, 200, { uses: readKeyUses(hubKeyUsesFile(ctx.opts.dataDir)) });
+};
+
+const putKeyUses: Handler = async (ctx, { req, res, identity }) => {
+  ctx.gates.ownerCaller(identity);
+  const body = (await ctx.readBody(req)) as { provider?: unknown; uses?: unknown } | null;
+  const provider = PROVIDERS_BY_ID(body?.provider);
+  const u = body?.uses as Record<string, unknown> | undefined;
+  if (!provider || !u || typeof u !== "object" || Array.isArray(u)) throw new HubError("invalid_request", "body must be { provider, uses }");
+  const uses: Record<string, boolean> = {};
+  for (const [cap, v] of Object.entries(u)) {
+    if (!(CAPABILITIES as readonly string[]).includes(cap) || typeof v !== "boolean" || !(provider.capabilities as readonly string[]).includes(cap))
+      throw new HubError("invalid_request", `uses: ${JSON.stringify(cap.slice(0, 20))} is not a use of ${provider.name}`);
+    uses[cap] = v;
+  }
+  const file = hubKeyUsesFile(ctx.opts.dataDir);
+  const all = readKeyUses(file);
+  all[provider.id] = { ...usesOf(all, provider.id), ...uses };
+  writeKeyUses(file, all);
+  // Relay the provider's full ticks (not the delta) so a machine that missed one change still converges.
+  const machines: Record<string, boolean> = {};
+  const listed = (await ctx.packRoutes.listMachines()).body.machines as { name: string }[];
+  await Promise.all(
+    listed.map(async (m) => {
+      try {
+        const out = await ctx.commandHub.run(m.name, { kind: "key.uses", args: { provider: provider.id, uses: all[provider.id]! as Record<string, boolean> } });
+        machines[m.name] = out.status === 200 && (out.body as { ok?: boolean }).ok === true;
+      } catch {
+        machines[m.name] = false;
+      }
+    }),
+  );
+  return send(res, 200, { ok: true, uses: all, machines });
+};
+
+function PROVIDERS_BY_ID(id: unknown) {
+  return typeof id === "string" ? providerForSlot(id) : undefined;
+}
+
 export function createHubPackRoutes(): Record<Name, Handler> {
   return {
     hubGetPack: getPack,
@@ -234,5 +280,7 @@ export function createHubPackRoutes(): Record<Name, Handler> {
     hubMachineKeyAck: machineKeyAck,
     hubMachineCommand: machineCommand,
     hubPutConsolePresence: putConsolePresence,
+    hubGetKeyUses: getKeyUses,
+    hubPutKeyUses: putKeyUses,
   };
 }

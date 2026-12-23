@@ -126,8 +126,8 @@ export function SettingsPage(): ReactNode {
           back: null,
           body: (
             <>
-              {embed("pack-devices")}
               {embed("pack-keys")}
+              {embed("pack-devices")}
             </>
           ),
         };

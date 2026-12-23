@@ -53,12 +53,16 @@ describe("wolfpack doctor", () => {
       );
     expect((await e(() => "ANTHROPIC_API_KEY=sk-1\n")).credential!.status).toBe("pass");
     const empty = (await e(() => "ANTHROPIC_API_KEY=\n")).credential!;
-    expect(empty.status).toBe("fail");
+    expect(empty.status).toBe("warn");
     expect(empty.fix).toBe("add ANTHROPIC_API_KEY=... to /h/.wolfpack/.env");
   });
-  it("fails the credential check when only CLAUDE_CODE_OAUTH_TOKEN is set", async () => {
-    const r = await by(good({ env: { CLAUDE_CODE_OAUTH_TOKEN: "t" }, exists: (p) => !p.includes(".claude"), readFile: () => undefined }));
-    expect(r.credential!.status).toBe("fail");
+  it("warns with the console hint when no API key is set, even with only CLAUDE_CODE_OAUTH_TOKEN", async () => {
+    const nokey = { env: {} as Record<string, string>, exists: (p: string) => !p.includes(".claude"), readFile: () => undefined };
+    const none = (await by(good(nokey))).credential!;
+    expect(none.status).toBe("warn");
+    expect(none.message).toBe("no API key yet: paste it in the console after `wolfpack up`");
+    const token = (await by(good({ ...nokey, env: { CLAUDE_CODE_OAUTH_TOKEN: "t" } }))).credential!;
+    expect(token.status).toBe("warn");
   });
   it("fails when the home is not writable", async () => {
     expect((await by(good({ homeWritable: () => false }))).home!.status).toBe("fail");

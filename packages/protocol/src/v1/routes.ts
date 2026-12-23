@@ -38,6 +38,7 @@ import { KbCommitListQuerySchema, KbCommitListResponseSchema } from "../schema/k
 import { KbSearchBodySchema, KbSearchResponseSchema } from "../schema/kb/kb-search.js";
 import { V1_ERROR_STATUS, type V1ErrorCode } from "./errors.js";
 import { isAuthExempt } from "./headers.js";
+import { keyRoutes } from "./key-routes.js";
 import { PageQuerySchema, pageSchema } from "./pagination.js";
 import { EventsQuerySchema } from "./events.js";
 import { WORK_ROUTE_PERMISSIONS, type WorkPermission } from "./permissions.js";
@@ -197,7 +198,6 @@ import {
   RevealResponseSchema,
   WolfSettingsViewSchema,
 } from "../schema/hub/wolf-settings.js";
-import { MachineKeyAckBodySchema } from "../schema/pack/inventory.js";
 import {
   CreateWorkRequestSchema,
   DeleteWorkResponseSchema,
@@ -288,7 +288,7 @@ function paramsOf(path: string): z.ZodType {
   return z.strictObject(Object.fromEntries(names.map((n) => [n, Id])));
 }
 
-interface Def {
+export interface Def {
   query?: z.ZodType;
   body?: z.ZodType;
   response?: z.ZodType | null;
@@ -435,12 +435,7 @@ export const V1_ROUTES: readonly V1Route[] = [
     minimal: true,
     extra: [...machineErrs, ...idem],
   }),
-  r("GET", "/v1/machines/:id/keys", {
-    response: obj({ keys: z.array(obj({ name: Id, set: z.boolean() })), machineKey: obj({ publicKey: Id, fingerprint: Id, changed: z.boolean() }).optional() }),
-    minimal: true,
-    note: "`machineKey` is the machine's public key to seal a key to, its fingerprint, and `changed` (true until an owner acks a new key).",
-  }),
-  r("POST", "/v1/machines/:id/key/ack", { body: MachineKeyAckBodySchema, response: Ok }),
+  ...keyRoutes(r),
 
   // Wolves
   r("GET", "/v1/wolves", {
@@ -1030,8 +1025,8 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("POST", "/v1/stt/token", {
     response: obj({ token: z.string().min(1) }),
     minimal: true,
-    extra: ["not_configured"],
-    note: "Decision 0092: a short-lived speech-to-text token; 409 not_configured when the hub has no key.",
+    extra: ["not_configured", "use_off"],
+    note: "Decision 0092: a short-lived speech-to-text token; 409 not_configured when the hub has no key, 409 use_off when dictation is switched off for the Deepgram key.",
   }),
 
   // Updates

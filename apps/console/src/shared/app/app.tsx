@@ -81,7 +81,7 @@ function Ready({ runtime, systems, link }: { runtime: Runtime; systems: readonly
           <SystemsContext.Provider value={systems}>
             <SystemsProvider systems={systems} hidden={hidden}>
               <AppWorkChips systems={systems}>
-                {auth.paired ? <ConsolePresence /> : null}
+                {auth.paired && !auth.local ? <ConsolePresence /> : null}
                 {auth.paired ? <AppearanceApplier /> : null}
                 <Shell
                   systems={systems}
@@ -89,7 +89,7 @@ function Ready({ runtime, systems, link }: { runtime: Runtime; systems: readonly
                   banner={
                     <>
                       <ConnectionBanner state={conn} paired={auth.paired} offlineRepair={auth.offlineRepair === true} />
-                      {auth.paired ? (
+                      {auth.paired && !auth.local ? (
                         <>
                           <UpdateBanner />
                           <DesktopUpdateBanner />

@@ -89,6 +89,13 @@ async function mountGraph(
   });
   const prefs = new Map<string, unknown>([["console.hidden-systems", hidden]]);
   const rt = {
+    auth: {
+      get: (
+        (a) => () =>
+          a
+      )({ paired: true, repair: false }),
+      subscribe: () => () => {},
+    },
     hub,
     connection: { get: () => ({ status: "connected" }), subscribe: () => () => {} },
     client: {

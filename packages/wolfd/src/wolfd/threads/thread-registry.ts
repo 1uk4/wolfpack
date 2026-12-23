@@ -3,6 +3,7 @@
  */
 import { type AnyThreadSummary, type ThreadWorkspace } from "@wolfpack/protocol";
 import { type EngineConversation } from "@wolfpack/engine/turn";
+import { chatBlockFor } from "./chat-block.js";
 import { FocusClassifier } from "../focus/classifier.js";
 import { pendingNotices, workApiReader } from "./task-notice.js";
 import { HttpError } from "../http-error.js";
@@ -186,6 +187,7 @@ export class ThreadRegistry {
       },
       onError: (e) => this.d.opts.onError?.(e),
       ...(this.d.opts.beforeSubmit ? { beforeTurn: (id: string) => this.d.opts.beforeSubmit?.(id) } : {}),
+      chatBlock: (tier) => chatBlockFor(this.d.opts, tier),
       applyTier: (c, tier) =>
         this.d.opts.conversations?.setTier
           ? this.d.opts.conversations.setTier(

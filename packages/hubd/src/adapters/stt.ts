@@ -5,6 +5,8 @@
  * mint, and a minted token is reused for half its TTL.
  */
 import { readFile, stat } from "node:fs/promises";
+import { isUseOn, offMessage } from "@wolfpack/client/runtime";
+import { readKeyUses } from "@wolfpack/client/node";
 import { HubError } from "../server/errors.js";
 
 const KEY_NAME = "DEEPGRAM_API_KEY";
@@ -18,6 +20,8 @@ const TOKEN_REUSE_MS = (GRANT_TTL_SECONDS * 1000) / 2;
 export interface SttOptions {
   /** The machine key file; default `WOLFPACK_KEY_FILE` from the environment. */
   keyFile?: string;
+  /** The pack-wide "Use for" ticks file (hub: `<dataDir>/keys.uses.json`); default `WOLFPACK_KEY_USES_FILE`. Read on every mint, so a change applies live. */
+  usesFile?: string;
   env?: Record<string, string | undefined>;
   fetch?: typeof fetch;
   now?: () => number;
@@ -107,6 +111,8 @@ export function createStt(o: SttOptions = {}): Stt {
 
   return {
     async mint() {
+      const usesFile = o.usesFile ?? env.WOLFPACK_KEY_USES_FILE?.trim();
+      if (!isUseOn(readKeyUses(usesFile), "deepgram", "dictation")) throw new HubError("use_off", offMessage("deepgram", "dictation"));
       if (minted && now() - minted.at < TOKEN_REUSE_MS) return { token: minted.token };
       inflight ??= grant().finally(() => {
         inflight = undefined;

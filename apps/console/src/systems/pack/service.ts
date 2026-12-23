@@ -3,6 +3,7 @@
 // devices list and the key names never are (tokens and secrets are not worth keeping). A key's value is never held here: the view seals it and the
 // service only sends what the view hands over.
 import { demoSubscription, saveDemoSubscription, subscriptionDemoOn } from "../../shared/app/subscription-demo";
+import { V1ClientError, isHubUnreachable } from "@wolfpack/client/browser";
 import { markPendingUpdate } from "./pending-update";
 import type { ActivityHistoryQuery, ActivityHistoryRowWire } from "@wolfpack/protocol";
 import type { QueryKey } from "@tanstack/react-query";
@@ -289,6 +290,38 @@ export const keyQueries = {
   }),
 };
 
+export type LocalKeys = Awaited<ReturnType<Api["localKeys"]["list"]>>["keys"];
+export type LocalSetResult = Awaited<ReturnType<Api["localKeys"]["set"]>>;
+export const localKeysKey = (): QueryKey => ["pack", "local-keys"];
+
+export const localKeyQueries = {
+  /** The key slots of a pack started by `wolfpack up` (no hub). `null`: this is not a local pack (the route is absent, 404) or nothing answered. */
+  localKeys: (api: Api): QueryDef<LocalKeys | null> => ({
+    queryKey: localKeysKey(),
+    queryFn: async () => {
+      try {
+        return (await api.localKeys.list()).keys;
+      } catch (e) {
+        // A gateway error or timeout from the proxy is a failed refresh, not "this is a hub": throw so the query keeps its last answer, or a tick
+        // would be sent to the hub route and fail as "Not saved".
+        if (e instanceof V1ClientError && isHubUnreachable(e)) throw e;
+        return null;
+      }
+    },
+  }),
+};
+
+export const localKeyMutations = {
+  setLocalKey: (api: Api): MutationDef<{ slot: string; key: string }, LocalSetResult> => ({
+    mutationFn: (v) => api.localKeys.set({ path: { slot: v.slot }, body: { key: v.key } }),
+    invalidate: (_v, r) => (r.ok ? [localKeysKey()] : []),
+  }),
+  removeLocalKey: (api: Api): MutationDef<{ slot: string }, unknown> => ({
+    mutationFn: (v) => api.localKeys.remove({ path: { slot: v.slot } }),
+    invalidate: () => [localKeysKey()],
+  }),
+};
+
 export const keyMutations = {
   /** `set`: `build` makes the sealed key.set command; `remove`: key.remove for the slot. */
   sendKeyCommand: (api: Api): MutationDef<{ machine: string; build: () => Promise<Command> }, CommandResult> => ({
@@ -425,5 +458,25 @@ export const wolfMutations = {
     mutationFn: (v) => api.wolves.retire({ path: { name: v.name }, ...(v.reassignTo ? { body: { reassignTo: v.reassignTo } } : {}) }, { ifMatch: v.etag }),
     invalidate: (v) => [[...wolfKey(v.name)], keys.wolves(), keys.machines(), keys.health()],
     invalidateOnError: (v, e) => (e.code === "precondition_failed" || e.code === "conflict" ? [[...wolfKey(v.name)], keys.wolves()] : []),
+  }),
+};
+
+export const keyUsesKey = (): QueryKey => ["pack", "key-uses"];
+export const keyUsesQueries = {
+  /** The hub's pack-wide "Use for" ticks: `{ provider: { cap: false } }`, absent = on. */
+  keyUses: (api: Api): QueryDef<Record<string, Record<string, boolean>>> => ({
+    queryKey: keyUsesKey(),
+    queryFn: async () => (await api.pack.keyUses()).uses,
+  }),
+};
+export const keyUsesMutations = {
+  /** `slot` set: this computer's wolfd (no hub); otherwise the hub's pack-wide route. */
+  setKeyUse: (api: Api): MutationDef<{ provider: string; slot: string | null; uses: Record<string, boolean> }, unknown> => ({
+    mutationFn: (v) =>
+      v.slot !== null
+        ? api.localKeys.set({ path: { slot: v.slot }, body: { uses: v.uses } })
+        : api.pack.setKeyUses({ body: { provider: v.provider, uses: v.uses } }),
+    invalidate: (v) => [v.slot !== null ? localKeysKey() : keyUsesKey()],
+    invalidateOnError: (v) => [v.slot !== null ? localKeysKey() : keyUsesKey()],
   }),
 };

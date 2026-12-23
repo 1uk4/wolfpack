@@ -42,4 +42,21 @@ describe("static-shell slot proxy", () => {
     expect(await get("/v1/health")).toEqual([200, "hub /v1/health"]);
     fs.rmSync(dir, { recursive: true });
   });
+
+  it("opens a fresh upstream connection for each API request and forwards the request body", async () => {
+    let connections = 0;
+    const hubServer = http.createServer((q, r) => {
+      let body = "";
+      q.on("data", (c) => (body += c));
+      q.on("end", () => r.end(`hub ${q.method} ${q.url} body=${body}`));
+    });
+    hubServer.on("connection", () => connections++);
+    const hub = await listen(hubServer);
+    const front = await listen(createSlotProxy({ ui: { host: "127.0.0.1", port: 1 }, hub: { url: `http://127.0.0.1:${hub}` } }));
+    const first = await fetch(`http://127.0.0.1:${front}/v1/threads`).then((r) => r.text());
+    const second = await fetch(`http://127.0.0.1:${front}/v1/echo`, { method: "POST", body: "payload" }).then((r) => r.text());
+    expect(first).toBe("hub GET /v1/threads body=");
+    expect(second).toBe("hub POST /v1/echo body=payload");
+    expect(connections).toBe(2);
+  });
 });

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { LINK_PROTOCOL_VERSION, commandResultOf, findV1Route, parseLinkFrame, type LinkFrame } from "@wolfpack/protocol";
+import { keyUsesFileFor, writeKeyUses } from "@wolfpack/client/node";
 import { createTokenStore } from "../auth/auth.js";
 import { createHubServer, type HubServer } from "../../server.js";
 import { seedTokens } from "../../testing/tokens.js";
@@ -313,5 +314,14 @@ describe("the /v1 route table matches the hub's command route", () => {
     expect(off.status).toBe(409);
     // a refused command is the v1 envelope with the result under error.details
     expect(route.response!.safeParse(commandResultOf(await off.json())).success).toBe(true);
+  });
+});
+
+describe("pack Use-for ticks catch-up", () => {
+  it("a machine that connects after a PUT receives the stored ticks, one key.uses per provider", async () => {
+    writeKeyUses(keyUsesFileFor(join(dir, "keys")), { anthropic: { memory: false } }); // what a PUT /v1/pack/key-uses stored while the machine was away
+    const m = await machine("late", { commands: ["key.uses"] });
+    await eventually(() => m.cmds().length > 0, "key.uses relayed on connect");
+    expect(m.cmds().map((c) => ({ kind: c.kind, args: c.args }))).toEqual([{ kind: "key.uses", args: { provider: "anthropic", uses: { memory: false } } }]);
   });
 });

@@ -1,6 +1,7 @@
 /**
  * The focus classifier with wolfd's seams (fast model, focus writes, notes) and its cards.
  */
+import { chatBlockFor } from "../threads/chat-block.js";
 import { memoryActionsFor } from "../../memory/actions.js";
 import { memory } from "../adapters/memory.js";
 import { FocusClassifier } from "./classifier.js";
@@ -46,7 +47,8 @@ export class ClassifierOps {
           ? { state: "done", ...(it.title ? { title: it.title } : {}) }
           : { state: "live" };
       },
-      ...(this.d.opts.classifierModel ? { model: this.d.opts.classifierModel } : {}),
+      // The classifier is a chat-side call on the fast tier's provider: with Chat off for it, no call (empty reply = stay).
+      ...(this.d.opts.classifierModel ? { model: (req) => (chatBlockFor(this.d.opts, "fast") ? Promise.resolve("") : this.d.opts.classifierModel!(req)) } : {}),
       holdStamps: async (threadId, on) =>
         void (await memoryActionsFor(den)
           ?.holdStamps?.(threadId, on)

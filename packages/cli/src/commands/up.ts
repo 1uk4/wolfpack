@@ -10,7 +10,6 @@ import path from "node:path";
 import { resolveModelTable, STARTER_PACK_MODELS } from "@wolfpack/engine";
 import { CliError } from "../cli/errors.js";
 import type { Flags } from "../cli/table.js";
-import { promptSecret } from "../core/prompts.js";
 
 import { DEFAULT_CONSOLE_PORT, DEFAULT_WOLFD_PORT, findRepoRoot, parsePort, portFree, readEnvKey } from "../core/local-pack.js";
 
@@ -36,24 +35,6 @@ export function resolveUpOptions(flags: Flags, env: NodeJS.ProcessEnv, homedir =
   };
   if (opts.wolfdPort === opts.consolePort) throw new CliError("usage", "the wolfd and console ports must differ");
   return opts;
-}
-
-/** Set KEY=value in .env text, keeping every other line; replaces an existing KEY line. */
-export function mergeEnvLine(content: string, key: string, value: string): string {
-  const lines = content === "" ? [] : content.replace(/\n$/, "").split("\n");
-  const re = new RegExp(`^\\s*(export\\s+)?${key}\\s*=`);
-  const i = lines.findIndex((l) => re.test(l));
-  if (i >= 0) lines[i] = `${key}=${value}`;
-  else lines.push(`${key}=${value}`);
-  return `${lines.join("\n")}\n`;
-}
-
-/** Write KEY=value into <file>, mode 600 (also tightens an existing file). */
-export function writeEnvKey(file: string, key: string, value: string): void {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const cur = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
-  fs.writeFileSync(file, mergeEnvLine(cur, key, value), { mode: 0o600 });
-  fs.chmodSync(file, 0o600);
 }
 
 /** The generated models.json: the starter tiers on the API transport. */
@@ -134,13 +115,7 @@ export async function upCmd(flags: Flags, env: NodeJS.ProcessEnv = process.env):
 
   const envFile = path.join(o.home, ".env");
   const fileText = fs.existsSync(envFile) ? fs.readFileSync(envFile, "utf8") : "";
-  let key = env.ANTHROPIC_API_KEY || readEnvKey(fileText, "ANTHROPIC_API_KEY");
-  if (!key) {
-    if (!process.stdin.isTTY) throw new CliError("usage", `no ANTHROPIC_API_KEY: export it, put it in ${envFile}`);
-    key = await promptSecret("Anthropic API key (from console.anthropic.com, saved to " + envFile + ")");
-    if (!key) throw new CliError("usage", "no API key given");
-    writeEnvKey(envFile, "ANTHROPIC_API_KEY", key);
-  }
+  const key = env.ANTHROPIC_API_KEY || readEnvKey(fileText, "ANTHROPIC_API_KEY");
   for (const [what, port] of [
     ["wolfd", o.wolfdPort],
     ["console", o.consolePort],
@@ -156,7 +131,12 @@ export async function upCmd(flags: Flags, env: NodeJS.ProcessEnv = process.env):
   let stopping = false;
   let exitCode = 0;
   const start = (name: string, args: string[], extra: NodeJS.ProcessEnv, cwd: string) => {
-    const c = spawn(process.execPath, args, { cwd, detached: true, stdio: ["ignore", "pipe", "pipe"], env: { ...base, ...extra } });
+    const c = spawn(process.execPath, args, {
+      cwd,
+      detached: true,
+      stdio: ["ignore", "pipe", "pipe"],
+      env: { ...base, ...extra },
+    });
     pipe(name, c);
     kids.push(c);
     c.on("error", (e) => {
@@ -212,7 +192,7 @@ export async function upCmd(flags: Flags, env: NodeJS.ProcessEnv = process.env):
   start(
     "wolfd",
     [wolfdBin, "--config", path.join(dir, "wolf.yaml"), "--port", String(o.wolfdPort)],
-    { WOLFPACK_MODELS_FILE: path.join(dir, "models.json") },
+    { WOLFPACK_MODELS_FILE: path.join(dir, "models.json"), WOLFPACK_LOCAL_KEYS_FILE: envFile },
     dir,
   );
   if (!(await waitHttp(`${api}/v1/wolves`, 60_000, () => stopping))) {
@@ -228,7 +208,9 @@ export async function upCmd(flags: Flags, env: NodeJS.ProcessEnv = process.env):
     await finished;
     throw new CliError("not_ready", "the console did not start (see the [console] log above)");
   }
-  console.log(`\nWolfpack is up. Open http://127.0.0.1:${o.consolePort} and talk to ${o.wolf}. Ctrl-C stops it.`);
+  const consoleUrl = `http://127.0.0.1:${o.consolePort}`;
+  console.log(`\nWolfpack is up. Open ${consoleUrl} and talk to ${o.wolf}. Ctrl-C stops it.`);
+  if (!key) console.log(`Open ${consoleUrl} and paste your API key in the console.`);
   await finished;
   return exitCode;
 }

@@ -123,7 +123,15 @@ export const SweepFinishedEventSchema = memoryBase.extend({
   error: z.string().optional(),
 });
 
+/** A memory run was skipped because the use is switched off for the provider key (Settings → Connections). Once per switch-off, not per tick. */
+export const MemoryNoticeEventSchema = memoryBase.extend({
+  type: z.literal("memory_notice"),
+  reason: z.literal("use_off"),
+  message: z.string(),
+});
+
 export const MemoryEventSchema = z.discriminatedUnion("type", [
+  MemoryNoticeEventSchema,
   ObservationCapturedEventSchema,
   TopicConsolidatedEventSchema,
   ContributionEmittedEventSchema,

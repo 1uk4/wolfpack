@@ -71,3 +71,22 @@ export type UsageFilterQuery = { since?: string; until?: string; wolf?: string; 
 export type UsageRecordBody = { machine: string; day: string; rows: Omit<UsageRow, "day" | "machine">[] };
 /** `GET /v1/events` query as the caller writes it: `types` is a comma list of exact types or `group.*` wildcards. */
 export type EventsQueryIn = { types?: string; workspace?: string; activity?: "1" };
+
+type LocalKeyRow = {
+  slot: string;
+  provider: string;
+  name: string;
+  capabilities: string[];
+  keyUrl: string;
+  hint: string;
+  set: boolean;
+  source: "file" | "env" | "none";
+  needed: boolean;
+  /** The "Use for" ticks: only an explicit false is off. */
+  uses: Partial<Record<"chat" | "dictation" | "memory", boolean>>;
+};
+/** `GET /v1/keys`: what each key slot has on this machine. Never a value or a mask. */
+export type LocalKeysList = { local: true; keys: LocalKeyRow[] };
+/** `PUT /v1/keys/:slot`: a checked key is saved, a refused one answers `ok: false` (still HTTP 200). */
+export type LocalKeySetResult = { ok: true; slot: string; set: boolean } | { ok: false; kind: "rejected" | "network" | "unexpected"; reason: string };
+export type LocalKeyRemoveResult = { ok: true; slot: string; set: false } | { ok: false; kind: "env"; reason: string };

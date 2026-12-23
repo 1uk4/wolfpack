@@ -10,7 +10,7 @@ import { usePaneHeader } from "../../../shared/panes/pane-header";
 import { goTo, openPane, useHashQuery } from "../../../shared/shell/route-seam";
 import { activityInScope } from "../../../shared/panel-scope";
 import { useFeatureChildIds } from "../../../shared/query/frame-hooks";
-import { useEntryTitle, useHistoryLoader, useKbDecisions } from "../hooks";
+import { useEntryTitle, useHistoryLoader, useKbDecisions, useLocalPack } from "../hooks";
 import { HISTORY_FILTER_KEYS, historyQueryFromParams } from "../model/history-query";
 import { wantAutoFill } from "../model/auto-fill";
 import { hideHeartbeats } from "../model/hide-heartbeats";
@@ -35,6 +35,7 @@ const messageOf = (e: unknown, fallback: string): string => (e instanceof Error 
 
 export function ActivityPage({ onFocusNode, scope, docked }: PanelViewProps = {}) {
   const loadHistory = useHistoryLoader();
+  const local = useLocalPack();
   const entryTitle = useEntryTitle();
   const entryLookup = useMemo<EntryLookup>(() => ({ title: entryTitle, href: entryHref }), [entryTitle]);
   const query = useHashQuery();
@@ -78,6 +79,7 @@ export function ActivityPage({ onFocusNode, scope, docked }: PanelViewProps = {}
   const extra = useRef(0);
 
   useEffect(() => {
+    if (local) return;
     let live = true;
     request.current += 1;
     extra.current = 0;
@@ -93,7 +95,7 @@ export function ActivityPage({ onFocusNode, scope, docked }: PanelViewProps = {}
     return () => {
       live = false;
     };
-  }, [loadHistory, filters, attempt]);
+  }, [loadHistory, filters, attempt, local]);
 
   const loadMore = useCallback(
     (cursor: string) => {
@@ -155,6 +157,7 @@ export function ActivityPage({ onFocusNode, scope, docked }: PanelViewProps = {}
           scoped={!!feature}
           nextCursor={state.nextCursor}
           message={state.message}
+          local={local}
           loadingMore={state.loadingMore}
           moreError={state.moreError}
           graphHref={graphFocus}

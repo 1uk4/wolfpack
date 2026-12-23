@@ -5,6 +5,7 @@ import type { EngineConversation } from "@wolfpack/engine/turn";
 import type { PendingNotice } from "./task-notice.js";
 import type { ThreadChild } from "./thread-child.js";
 import type { ThreadRuntime } from "./thread.js";
+import { HttpError } from "../http-error.js";
 
 export type WolfEventDraft = WolfEvent extends infer E ? (E extends unknown ? Omit<E, "id" | "wolf" | "at"> : never) : never;
 
@@ -23,6 +24,8 @@ export interface ThreadHost {
   /** Runs before a home or feature thread starts a turn (any submit path): wolfd refreshes the workspace instructions. Must not throw. */
   beforeTurn?(threadId: string): void | Promise<void>;
   onError(error: unknown): void;
+  /** The named refusal when chat is switched off for the provider of this model tier (Settings → Connections), else undefined. Read per turn. */
+  chatBlock?(tier: ThreadTier): string | undefined;
   /** Switch a conversation to a model tier (engine configure). Unset: tiers are not switchable on this wolf. */
   applyTier?(conv: EngineConversation, tier: ThreadTier): Promise<void>;
   /** The task-update notice due for a conversation (bound item changed since the last one). Unset: no notices. */
@@ -45,4 +48,12 @@ export interface ThreadHost {
     submit(id: string, text: string, whenBusy: "steer" | "followUp" | "reject", refs: readonly AttachmentRef[]): Promise<SubmitAck>;
     abort(id: string): Promise<void>;
   };
+}
+
+/** Refuses a turn when chat is switched off for the tier's provider: tells the thread (emit), then throws use_off. */
+export function assertChatOn(host: Pick<ThreadHost, "chatBlock">, tier: ThreadTier, emit: (message: string) => void): void {
+  const off = host.chatBlock?.(tier);
+  if (!off) return;
+  emit(off);
+  throw new HttpError("use_off", off);
 }

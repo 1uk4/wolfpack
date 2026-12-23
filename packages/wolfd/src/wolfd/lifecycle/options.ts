@@ -101,6 +101,8 @@ export interface WolfServerOptions {
   tierModels?: Partial<Record<ThreadTier, string>>;
   /** The pi provider each tier resolved to (the settings view carries it so the console knows what the wolf runs on). */
   tierProviders?: Partial<Record<ThreadTier, string>>;
+  /** @internal test seam: the fetch the local key routes check keys with (default: the real one). */
+  keysFetch?: import("@wolfpack/client/runtime").FetchLike;
   /** Called with faults the pump cannot surface over HTTP. */
   onError?: (error: unknown) => void;
   /** One fast-model completion for the focus classifier (classifier.ts). Unset: the classifier raises no cards. */

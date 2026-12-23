@@ -9,11 +9,13 @@ import { detectMode, type DetectedMode } from "../modes";
 import { PREF_KEYS } from "../prefs/keys";
 import { DEFAULT_PROBE_INTERVAL_MS, DEFAULT_RETRY_PROBE_MS, modeSettings, type RuntimeConfig } from "./config";
 import { createConnectionStore, startProbeLoop, type ConnectionStore } from "./connection";
+import { localFetch } from "./local-fetch";
 import { idbBackend } from "./idb-backend";
 import { createDrafts, createSnapshotStore, snapshotPrefsCache } from "./device-store";
 
 export interface AuthState {
   paired: boolean;
+  /** True on a pack started by `wolfpack up`: wolfd answered GET /v1/keys with no token, so there is no hub, no pairing and no hub-only UI. */ local?: boolean;
   /** True when a 401 dropped the token (shows "pair again"). */ repair: boolean;
   /** True when workerd refused the signed token in direct mode: the hub token is still valid, only offline use needs a new pairing. */ offlineRepair?: boolean;
 }
@@ -30,6 +32,7 @@ export interface Runtime {
   dispose(): void;
 }
 
+const LOCAL_RETRY_MS = 2000;
 const hubDown = (status: number) => status === 502 || status === 503 || status === 504;
 
 /** The hub itself answered a relayed request: it says a machine is offline or slow (503/504 whose v1 envelope has `error.details.presence` or a machine_* code). The hub is up. */
@@ -48,9 +51,10 @@ export async function createRuntime(systems: readonly SystemManifest[], config: 
   const connection = createConnectionStore(config.unreachableAfterMs !== undefined ? { unreachableAfterMs: config.unreachableAfterMs } : {});
   const snapshots = createSnapshotStore(idbBackend(), config.snapshots ?? {});
   // Every request reports to the connection store: a network failure or a gateway error is "down", any other answer is "up".
+  let isLocal = false;
   const reporting: typeof fetch = async (input, init) => {
     try {
-      const res = await fetch(input, init);
+      const res = await (isLocal ? localFetch(fetch) : fetch)(input, init);
       connection.report(hubDown(res.status) && !(await hubRelayedMachineError(res)) ? "fail" : "ok");
       return res;
     } catch (e) {
@@ -62,13 +66,49 @@ export async function createRuntime(systems: readonly SystemManifest[], config: 
   };
   const client = createBrowserClient({ mode, prefsCache: snapshotPrefsCache(snapshots), fetch: reporting, client: consoleClientId() });
 
+  // A pack started by `wolfpack up` has no hub and no pairing: its wolfd answers the key list without a token (a hub says 401/404).
+  // The probe never holds the console back (a hub that never answers must not blank the page): the console starts as a hub console and flips
+  // once a probe says local. A failed probe (wolfd not up yet) is retried every LOCAL_RETRY_MS until one answers or the console is paired.
+  let local = false;
+  let everPaired = client.isPaired();
   let auth: AuthState = { paired: client.isPaired(), repair: false };
   const authSubs = new Set<() => void>();
   const setAuth = (a: AuthState) => {
     auth = a;
     for (const f of [...authSubs]) f();
   };
-  client.onRepair(() => setAuth({ paired: false, repair: true }));
+  let probing = false;
+  let localTimer: ReturnType<typeof setInterval> | undefined;
+  const stopLocalRetry = () => {
+    if (localTimer !== undefined) clearInterval(localTimer);
+    localTimer = undefined;
+  };
+  const probeLocal = async (): Promise<void> => {
+    if (local || probing || client.isPaired()) return;
+    probing = true;
+    try {
+      const r = await client.api.localKeys.list();
+      if (r.local !== true || local || client.isPaired()) return;
+      local = true;
+      isLocal = true;
+      stopLocalRetry();
+      setAuth({ paired: true, repair: false, local: true });
+      // Nothing hub-only runs on a local pack: localFetch answers those routes 404 without a request, and no event topics are asked.
+      hub.setAllowedTopics(new Set());
+    } catch {
+      /* wolfd not up yet (or a hub that says 401/404): the retry timer asks again */
+    } finally {
+      probing = false;
+    }
+  };
+  if (!client.isPaired()) {
+    void probeLocal();
+    localTimer = setInterval(() => void probeLocal(), config.retryProbeMs ?? LOCAL_RETRY_MS);
+  }
+  // A 401 on a console that never held a token is just "not paired yet" (the pairing screen or the local probe decides), never "repair".
+  client.onRepair(() => {
+    if (!local && everPaired) setAuth({ paired: false, repair: true });
+  });
   client.onOfflineRepair(() => setAuth({ paired: auth.paired, repair: false, offlineRepair: true }));
 
   const hub = createEventHub({
@@ -85,7 +125,8 @@ export async function createRuntime(systems: readonly SystemManifest[], config: 
   });
 
   async function refresh(): Promise<void> {
-    if (!client.isPaired()) return;
+    if (local) return; // a local pack has no prefs and no events: nothing to refresh
+    if (!client.isPaired()) return void (await probeLocal());
     try {
       const r = await client.prefs.read<SystemId[]>(PREF_KEYS.hiddenSystems);
       hub.setAllowedTopics(new Set([...enabledTopics(systems, Array.isArray(r.value) ? r.value : []), ...SHELL_TOPICS]));
@@ -128,6 +169,8 @@ export async function createRuntime(systems: readonly SystemManifest[], config: 
       },
       paired: () => {
         renewPairingId();
+        everPaired = true;
+        stopLocalRetry();
         setAuth({ paired: true, repair: false });
         hub.resume();
       },
@@ -135,6 +178,7 @@ export async function createRuntime(systems: readonly SystemManifest[], config: 
     refresh,
     dispose() {
       stopProbe();
+      stopLocalRetry();
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
       hub.close();

@@ -213,6 +213,9 @@ import type {
   Rev,
   SetFocusBody,
   WolfCreateBody,
+  LocalKeyRemoveResult,
+  LocalKeySetResult,
+  LocalKeysList,
 } from "./wire.js";
 
 /** `K` keeps the literal kind so the client type can tell a stream (AsyncGenerator) from a JSON call (Promise). */
@@ -272,6 +275,7 @@ type Id = { id: string };
 type Ok = I<typeof AbortResponseSchema>;
 /** What wolfd answers a card save: `{accepted: true}`. */
 type Accepted = { accepted: true };
+type KeyUsesMap = { uses: Record<string, Record<string, boolean>> };
 
 export const ops = {
   health: {
@@ -282,6 +286,15 @@ export const ops = {
     listTokens: op<{ query?: PQ } | void, Page<I<typeof DeviceSchema>>>("GET", "/v1/tokens"),
     revokeToken: op<{ path: Id }, I<typeof RevokeDeviceResponseSchema>>("DELETE", "/v1/tokens/:id"),
     mintPairingCode: op<{ body: I<typeof MintPairingCodeRequestSchema> }, I<typeof MintPairingCodeResponseSchema>>("POST", "/v1/tokens/pairing-codes"),
+  },
+  /** Local keys: served only by a wolfd started with `wolfpack up` (no hub). The UI half calls `localKeys.list()` then `localKeys.set({ path: { slot }, body: { key } })`. */
+  localKeys: {
+    list: op<void, LocalKeysList>("GET", "/v1/keys"),
+    set: op<{ path: { slot: string }; body: { key?: string; uses?: Partial<Record<"chat" | "dictation" | "memory", boolean>> } }, LocalKeySetResult>(
+      "PUT",
+      "/v1/keys/:slot",
+    ),
+    remove: op<{ path: { slot: string } }, LocalKeyRemoveResult>("DELETE", "/v1/keys/:slot"),
   },
   machines: {
     list: op<void, PackRev & { machines: MachineView[] }>("GET", "/v1/machines"),
@@ -527,6 +540,13 @@ export const ops = {
     /** Every link graded ok/degraded/down from the hub's presence store. */
     health: op<void, I<typeof PackHealthSchema>>("GET", "/v1/pack/health"),
     patch: op<{ body: PackPatchBody }, PackDoc>("PATCH", "/v1/pack"),
+    /** The pack-wide "Use for" ticks per provider; absent = on. */
+    keyUses: op<void, KeyUsesMap>("GET", "/v1/pack/key-uses"),
+    /** Owner. Merges `uses` over one provider's ticks and relays them to the machines. */
+    setKeyUses: op<{ body: { provider: string; uses: Record<string, boolean> } }, KeyUsesMap & { ok: true; machines: Record<string, boolean> }>(
+      "PUT",
+      "/v1/pack/key-uses",
+    ),
   },
   models: {
     /** The hub's model catalog: provider, id, label and more per model. */

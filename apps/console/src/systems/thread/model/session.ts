@@ -123,8 +123,21 @@ function failureOf(e: unknown): Failure {
   const err = e as { message?: unknown; status?: unknown; code?: unknown } | null;
   const message = typeof err?.message === "string" && err.message !== "" ? err.message : "Could not send the message";
   if (QUEUED.test(message)) return { kind: "note", text: message };
+  if (err?.code === "use_off") return { kind: "error", text: message }; // the server says which key and where to turn it on
   if (err?.status === 409 || err?.code === "busy") return { kind: "error", text: BUSY_TEXT };
   return { kind: "error", text: message };
+}
+
+/** A provider failure arrives as `401 {"type":"error","error":{"message":"invalid x-api-key"}}`: show the message, not the JSON. */
+function readableError(text: string | null): string | null {
+  const m = text === null ? null : /^(\d{3})\s+(\{[\s\S]*\})$/.exec(text);
+  if (!m) return text;
+  try {
+    const inner = (JSON.parse(m[2]!) as { error?: { message?: unknown } }).error?.message;
+    return typeof inner === "string" && inner !== "" ? `The provider refused the request (${m[1]}): ${inner.replace(/[.\s]+$/, "")}.` : text;
+  } catch {
+    return text;
+  }
 }
 
 const hasMoreOf = (d: { hasMore?: boolean }): boolean | undefined => (typeof d.hasMore === "boolean" ? d.hasMore : undefined);
@@ -233,7 +246,7 @@ export class ThreadSession {
     const echoMessages: ThreadMessage[] = this.echoes
       .filter((e) => !gone.has(e.id) && e.acked)
       .map((e) => ({ id: e.id, role: "user", text: e.text, at: "", ...(e.attachments?.length ? { attachments: e.attachments } : {}) }));
-    const serverError = this.view.error === this.dismissedServer ? null : this.view.error;
+    const serverError = this.view.error === this.dismissedServer ? null : readableError(this.view.error);
     const queuedRows: QueuedRow[] = [
       ...this.echoes
         .filter((e) => !gone.has(e.id) && !e.acked)
@@ -596,13 +609,14 @@ export class ThreadSession {
     this.echoes = this.echoes.filter((e) => e !== echo);
   }
 
-  /** Starts a turn. Ignored unless ready. */
+  /** Starts a turn. Ignored unless ready; a failed stream ("error") does not block it: the submit is its own request. */
   send = async ({ text, attachments, origin }: SendInput): Promise<void> => {
     const t = text.trim();
-    if (this.status !== "ready" || (!t && !attachments?.length)) return;
+    if ((this.status !== "ready" && this.status !== "error") || (!t && !attachments?.length)) return;
     this.localError = null;
     this.note = null;
     const echo = this.addEcho(t, attachments);
+    const fromError = this.status === "error";
     this.status = "submitted";
     this.change();
     try {
@@ -616,6 +630,11 @@ export class ThreadSession {
         ack = await this.api.submit(this.id, { ...body, whenBusy: this.steerOn ? "steer" : "followUp" });
       }
       ackEcho(echo, ack.messageId, ack.disposition);
+      // Sent from the error state with the stream still down: no turn event will come to move the status, so read the record instead.
+      if (fromError && this.connection !== "live" && this.status === "submitted") {
+        this.status = "ready";
+        this.scheduleRefetch();
+      }
       this.change();
     } catch (e) {
       const f = failureOf(e);

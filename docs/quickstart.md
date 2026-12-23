@@ -22,8 +22,8 @@ wolfpack up
 
 1. `./install.sh` installs dependencies, builds, links the `wolfpack` command and creates the pack `.env`. If it says `wolfpack` is not on your PATH, open a new terminal (or add the pnpm bin directory to `PATH`) before `wolfpack doctor`.
 2. `wolfpack doctor` checks every prerequisite. Each failure prints a fix. Run it until it shows no `✗`.
-3. `wolfpack up` starts wolfd (port 3141) and the console (port 3300) in the foreground. There is no hub. It creates a wolf called `scout` in `~/.wolfpack/wolves/scout`. Each start rewrites that wolf's `models.json` to match the API-key transport, so edits to it do not survive.
-4. `up` reads `ANTHROPIC_API_KEY` from your environment or from `~/.wolfpack/.env`. If it finds none, it asks for the key and saves it there (mode 600).
+3. `wolfpack up` starts wolfd (port 3141) and the console (port 3300) in the foreground. There is no hub. It creates a wolf called `scout` in `~/.wolfpack/wolves/scout`. Each start rewrites that wolf's `models.json` to match the transport (API key), so edits to it do not survive.
+4. Open the console and paste your API key there. The console checks it with Anthropic and saves it on this computer (mode 600); there is no env file to edit. Change it later in Settings → Connections.
 5. Open <http://127.0.0.1:3300> and say hello to scout.
 6. Press Ctrl-C in the terminal to stop both.
 

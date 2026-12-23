@@ -196,6 +196,7 @@ describe("Pack keys: provider cards on a hub", () => {
     });
     await waitFor(() => m.host.querySelector("[data-testid=provider-card-anthropic]"), "the Anthropic card");
     assert.ok(m.host.querySelector("[data-testid=provider-card-deepgram]"));
+    assert.ok(m.host.querySelector("[data-testid=provider-card-anthropic] svg[data-provider-logo=anthropic]"), "the card shows the provider logo");
     assert.equal(tickBox(m.host, "anthropic", /chat/i).checked, true);
     assert.equal(tickBox(m.host, "anthropic", /memory/i).checked, true);
     assert.ok(m.host.querySelector("[data-testid=keys-target-acme]"), "the machines list is shown on a hub");

@@ -4,6 +4,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { checkKeyShape, type Capability } from "@wolfpack/client/browser";
 import { Button } from "../../../shared/ui/page";
+import { ProviderLogo } from "../../../shared/ui/provider-logo";
 
 const USE_LABEL: Record<Capability, string> = {
   chat: "Chat",
@@ -65,7 +66,12 @@ export function ProviderCard({
   return (
     <div data-testid={`provider-card-${provider.id}`} className="flex flex-col gap-2.5 rounded-xl border border-border bg-card p-3.5 text-sm">
       <div className="flex items-center justify-between gap-2">
-        <p className={headingLevel === "h1" ? "text-lg font-semibold" : "font-semibold"}>{provider.name}</p>
+        <p className={headingLevel === "h1" ? "text-lg font-semibold" : "font-semibold"}>
+          <span className="inline-flex items-center gap-1.5">
+            <ProviderLogo provider={provider.id} />
+            {provider.name}
+          </span>
+        </p>
         <span data-testid={`provider-status-${provider.id}`} className={`rounded-full border border-border px-2 text-xs ${set ? "" : "text-destructive"}`}>
           {badge}
         </span>

@@ -20,5 +20,10 @@ Inc., with modifications. Message, Reasoning and ReasoningTrigger still follow
 upstream's structure. The licence text is in
 licenses/vercel-ai-elements.Apache-2.0.txt. Upstream publishes no NOTICE file.
 
+The provider marks in packages/client/src/runtime/providers.ts (Anthropic,
+Deepgram) are SVG paths from Simple Icons (https://simpleicons.org), version
+16.41.0, licensed CC0-1.0. Trademarks belong to their owners; the marks are
+shown only to identify the provider.
+
 packages/telegram-extension is based on badlogic/pi-telegram (MIT) and keeps
 its MIT license.

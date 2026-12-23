@@ -144,7 +144,7 @@ jobs:
           mapfile -t F < <(node -e '
             const a=JSON.parse(process.env.A);
             const f=[...a.vitestPaths];
-            if(a.extensionsTests)f.push("extensions/");
+            if(a.extensionsTests)f.push("packages/memory-extension/","packages/browser-extension/","packages/telegram-extension/");
             if(a.scriptsTests)f.push("scripts/");
             if(a.desktopTests)f.push("apps/desktop/electron/");
             console.log(f.join("\n"))')

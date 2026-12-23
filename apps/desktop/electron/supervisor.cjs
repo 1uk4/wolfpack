@@ -8,7 +8,7 @@
  *   await sup.stop();    // SIGTERM every child, wait, SIGKILL the rest
  *
  * No Electron imports: the module is driven from a plain Node test. `runtimeDir` holds the bundles from
- * scripts/build-runtime.mjs. Ports are free ports picked at start (listen on 0), so the owner's dev stack
+ * apps/desktop/scripts/build-runtime.mjs. Ports are free ports picked at start (listen on 0), so the owner's dev stack
  * (7141, 3142, 3150, 3210, 3230) is never in the way. Children get an allowlisted env (no HTTPS_PROXY, no ANTHROPIC_*, no
  * GITHUB_TOKEN from the owner's shell); the API key goes only to workerd (and so to its wolfd) and hubd (its curator calls Haiku), never to argv, and is
  * redacted from any child output we log. The bundles exit by themselves when this process dies (WOLFPACK_EXIT_WITH_PARENT).

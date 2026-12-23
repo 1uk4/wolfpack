@@ -1,6 +1,6 @@
 "use client";
 // A calm line under the transcript while a turn runs and nothing arrives, or the link is down.
-// Errors (wolfd's "Turn stalled…") are not shown here: ThreadPage's error banner owns them.
+// Errors (wolfd's "Turn stalled…") are not shown here: thread-page's error banner owns them.
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { stallState } from "../model/stall-state";

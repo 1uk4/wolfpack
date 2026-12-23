@@ -102,7 +102,7 @@ export function feedContributions(
       continue; // no lane yet
     }
     for (const name of names) {
-      // dotfiles (incl. dot temp names), emitDelta's `<file>.tmp-<pid>-<ms>` temp (not .md), _processed, _bad, sent, anything else
+      // dotfiles (incl. dot temp names), emit-delta's `<file>.tmp-<pid>-<ms>` temp (not .md), _processed, _bad, sent, anything else
       if (name.startsWith(".") || !name.endsWith(".md") || /\.tmp-/.test(name)) continue;
       const file = join(lane, name);
       let text: string;

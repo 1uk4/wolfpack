@@ -143,9 +143,15 @@ export function runPlans(plans, { cli, exec, log, warn }) {
 
 export async function main({ argv = process.argv.slice(2), env = process.env, repo, log = console.log, warn = console.warn, exec } = {}) {
 	if (env.DEV_STACK_NO_EXT_INSTALL === "1") return void log("dev-stack: extension install skipped (DEV_STACK_NO_EXT_INSTALL=1)");
-	if (!argv[0]) throw new Error("usage: dev-stack-extensions.mjs <wolves-dir> (no default: pass the sandbox wolves dir)");
+	if (!argv[0]) throw new Error("usage: dev-stack-extensions.mjs <wolves-dir> [repo] (no default: pass the sandbox wolves dir)");
 	const wolvesDir = path.resolve(argv[0]);
-	repo ??= path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
+	repo ??= argv[1] ? path.resolve(argv[1]) : undefined;
+	if (!repo) {
+		const here = path.dirname(fileURLToPath(import.meta.url));
+		const guess = path.resolve(here, "../../../..");
+		if (!fs.existsSync(path.join(guess, "packages/devtools/src/preview/dev-stack-extensions.mjs"))) throw new Error("not inside a checkout (copied bin dir): pass the repo as the second argument");
+		repo = guess;
+	}
 	log(`dev-stack: checking extension bundles for wolves in ${wolvesDir}`);
 	const load = (rel) => import(pathToFileURL(path.join(repo, rel)).href);
 	const engine = await load("packages/engine/dist/index.js");

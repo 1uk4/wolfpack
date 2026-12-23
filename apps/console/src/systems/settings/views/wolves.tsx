@@ -9,7 +9,7 @@ import { loadOf, unwrap } from "../../../shared/query/hooks";
 import { StateBlock } from "../../../shared/ui/page";
 import { useModelCatalog } from "../../../shared/query/frame-hooks";
 import { ModelPicker, ModelSelectTrigger } from "../../../shared/chat-bar/model-picker";
-import { providerLabel, tierPick } from "../../../shared/chat-bar/model-picker-rules";
+import { providerLabel, tierLabel, tierPick } from "../../../shared/chat-bar/model-picker-rules";
 import { useIsWide } from "../../../shared/ui/use-media";
 import { useUpdateWolf, useWolfEntry, useWolfNames } from "../hooks";
 import { OfflineNote, SectionTitle, SelectBox, SettingsRow, useRowSaves } from "./controls";
@@ -58,7 +58,8 @@ function WolfModels({ name }: { name: string }): ReactNode {
   const { etag, wolf } = entry.load.data;
   const memory = rec(rec(wolf.runtime).memory).model;
   const save = (row: string, body: Record<string, unknown>): Promise<boolean> => saves.run(row, () => unwrap(update.run({ name, body, etag })));
-  const label = (id: unknown) => (typeof id === "string" ? (models.find((m) => m.id === id)?.label ?? id) : "Default");
+  const label = (id: unknown, provider?: unknown) =>
+    typeof id === "string" ? tierLabel(models, id, typeof provider === "string" ? provider : undefined) : "Default";
   const picker = (
     row: string,
     current: unknown,
@@ -82,7 +83,7 @@ function WolfModels({ name }: { name: string }): ReactNode {
       busy={saves.pending(row)}
       phone={phone}
       disabled={!writes}
-      trigger={({ open, toggle }) => <ModelSelectTrigger label={row} name={label(current)} open={open} toggle={toggle} disabled={!writes} />}
+      trigger={({ open, toggle }) => <ModelSelectTrigger label={row} name={label(current, provider)} open={open} toggle={toggle} disabled={!writes} />}
     />
   );
   return (

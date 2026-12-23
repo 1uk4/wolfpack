@@ -11,7 +11,7 @@ import { QueryView } from "../../../shared/query/query-view";
 import { Button, Chip, ConfirmButton, List, Row } from "../../../shared/ui/page";
 import { useRestartWolf, usePutWolfSettings, useWolfSettings } from "../hooks";
 import { ModelPicker, ModelSelectTrigger } from "../../../shared/chat-bar/model-picker";
-import { tierPick } from "../../../shared/chat-bar/model-picker-rules";
+import { tierLabel, tierPick } from "../../../shared/chat-bar/model-picker-rules";
 import { useModelCatalog } from "../../../shared/query/frame-hooks";
 import { useIsWide } from "../../../shared/ui/use-media";
 import { colourPatch, colourSwatches } from "../model/wolf-colour";
@@ -194,7 +194,7 @@ function HostSettings({ name, embedded }: { name: string; embedded: boolean }): 
                   trigger={({ open, toggle }) => (
                     <ModelSelectTrigger
                       label={`${t} model`}
-                      name={models.find((m) => m.id === now)?.label ?? (now || "Not set")}
+                      name={now ? tierLabel(models, now, q.data!.tierProviders?.[t]) : "Not set"}
                       open={open}
                       toggle={toggle}
                       disabled={off || put.busy}

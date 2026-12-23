@@ -112,3 +112,9 @@ export function tierPick(
 ): { provider: string; id: string } {
   return { provider: tierProvider || rows.find((m) => m.id === id)?.provider || fallback, id };
 }
+
+/** The label of a tier's model: the row of the tier's own provider when known, else the first row with that id, else the id. */
+export function tierLabel(rows: readonly { provider: string; id: string; label: string }[], id: string, tierProvider?: string): string {
+  const p = tierPick(rows, id, tierProvider);
+  return (rows.find((m) => m.id === id && m.provider === p.provider) ?? rows.find((m) => m.id === id))?.label ?? id;
+}

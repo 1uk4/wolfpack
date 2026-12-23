@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { ModelRow } from "@wolfpack/protocol";
-import { tierPick, pickerProviders, badgeVisible, compactLabel, defaultDetail } from "./model-picker-rules.ts";
+import { tierPick, tierLabel, pickerProviders, badgeVisible, compactLabel, defaultDetail } from "./model-picker-rules.ts";
 
 const row = (o: Partial<ModelRow> & { id: string }): ModelRow => ({ provider: "anthropic", label: o.id, kind: "chat", codingChat: true, ...o });
 const rows: ModelRow[] = [
@@ -69,5 +69,17 @@ describe("tierPick", () => {
     assert.deepEqual(tierPick(dup, "sonnet-x", "plugin"), { provider: "plugin", id: "sonnet-x" });
     assert.deepEqual(tierPick(dup, "sonnet-x", "anthropic"), { provider: "anthropic", id: "sonnet-x" });
     assert.deepEqual(tierPick(dup, "sonnet-x"), { provider: "anthropic", id: "sonnet-x" });
+  });
+});
+
+describe("tierLabel", () => {
+  it("takes the label from the tier's own provider row when the id is listed under two providers", () => {
+    const dup = [
+      { provider: "anthropic", id: "sonnet-x", label: "Sonnet X" },
+      { provider: "plugin", id: "sonnet-x", label: "Sonnet X 1M" },
+    ];
+    assert.equal(tierLabel(dup, "sonnet-x", "plugin"), "Sonnet X 1M");
+    assert.equal(tierLabel(dup, "sonnet-x", "anthropic"), "Sonnet X");
+    assert.equal(tierLabel(dup, "sonnet-x"), "Sonnet X");
   });
 });

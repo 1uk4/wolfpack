@@ -32,7 +32,9 @@ export async function releaseCmd(opts: ReleaseCmdOptions): Promise<void> {
   const root = git(opts.cwd ?? process.cwd(), "rev-parse", "--show-toplevel");
   const catalog = JSON.parse(readFileSync(path.join(root, "scripts/release-components.json"), "utf8")) as Record<string, unknown>;
   // Components are the object entries; top-level scalars and lists (releaseVersion, retiredVersions) are settings.
-  const components = Object.keys(catalog).filter((k) => !k.startsWith("_") && typeof catalog[k] === "object" && catalog[k] !== null && !Array.isArray(catalog[k]));
+  const components = Object.keys(catalog).filter(
+    (k) => !k.startsWith("_") && typeof catalog[k] === "object" && catalog[k] !== null && !Array.isArray(catalog[k]),
+  );
   const aff = (await import(pathToFileURL(path.join(root, "scripts/affected.mjs")).href)) as {
     computeAffected(changed: string[] | null, ws: unknown): { components: string[] };
     changedFiles(base: string | null, head: string, cwd: string): string[] | null;
@@ -51,7 +53,10 @@ export async function releaseCmd(opts: ReleaseCmdOptions): Promise<void> {
         .split("\n")
         .filter(Boolean),
   };
-  const items = planRelease({ components, only: opts.only, bump: opts.bump, version: opts.version, retiredVersions: catalog.retiredVersions as string[] | undefined }, deps);
+  const items = planRelease(
+    { components, only: opts.only, bump: opts.bump, version: opts.version, retiredVersions: catalog.retiredVersions as string[] | undefined },
+    deps,
+  );
   console.log(`${c.bold("release plan")} at ${head.slice(0, 7)}${opts.dryRun ? " (dry run)" : ""}\n`);
   console.log(formatPlan(items));
   if (!items.length || opts.dryRun) return;

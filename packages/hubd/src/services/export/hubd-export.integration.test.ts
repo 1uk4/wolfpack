@@ -1,5 +1,18 @@
 /** hubd export / import: round trip, served reads, and every refusal. */
-import { appendFileSync, chmodSync, existsSync, lstatSync, mkdirSync, statSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  chmodSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  statSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -72,14 +85,31 @@ async function seed() {
   // KB commit
   const id = "kb-wolfpack-aaaaaaa";
   const content = entry(id);
-  const kb = await call(hub, "POST", "/v1/kb/commits", { changes: [{ op: "create", domain: "wolfpack", path: `entries/${id}.md`, content, contentHash: contentHash(content), prevHash: null }] });
+  const kb = await call(hub, "POST", "/v1/kb/commits", {
+    changes: [{ op: "create", domain: "wolfpack", path: `entries/${id}.md`, content, contentHash: contentHash(content), prevHash: null }],
+  });
   expect(kb.status).toBe(200);
   // contribution + processed + bad
   const body = "The body.";
-  const c = await call(hub, "POST", "/v1/contributions", {
-    from: "alpha", denTopicId: "topic-a", change: "create", contentHash: contentHash(body), prevHash: null, domainHint: "wolfpack",
-    summary: "S.", submitted: "2026-10-01 12:00", body, origin: "crawl", sourcePath: "/src",
-  }, ALPHA);
+  const c = await call(
+    hub,
+    "POST",
+    "/v1/contributions",
+    {
+      from: "alpha",
+      denTopicId: "topic-a",
+      change: "create",
+      contentHash: contentHash(body),
+      prevHash: null,
+      domainHint: "wolfpack",
+      summary: "S.",
+      submitted: "2026-10-01 12:00",
+      body,
+      origin: "crawl",
+      sourcePath: "/src",
+    },
+    ALPHA,
+  );
   expect(c.status).toBe(201);
   const lane = join(dir, "kb", "ops", "contributions", "alpha");
   mkdirSync(join(lane, "_processed"), { recursive: true });
@@ -92,7 +122,11 @@ async function seed() {
   writeFileSync(join(dir, "link", "work-idempotency.jsonl"), '{"k":"t1:a","s":201,"b":{"id":"x"},"t":1,"bodyHash":"abc"}\n');
   const reads = async (h: HubServer) => {
     const list = (await (await call(h, "GET", "/v1/work")).text()).replace(/"requestId":"[^"]*"/g, ""); // an error answer carries a fresh requestId each time
-    const items = await Promise.all([seeded.feature.id, ...seeded.tasks, seeded.graduated].map(async (i) => (await (await call(h, "GET", `/v1/work/${i}`)).text()).replace(/"etag":"[0-9a-f]{8}\./, '"etag":"<epoch>.'))); // an import starts a new epoch, so only the revision must survive
+    const items = await Promise.all(
+      [seeded.feature.id, ...seeded.tasks, seeded.graduated].map(async (i) =>
+        (await (await call(h, "GET", `/v1/work/${i}`)).text()).replace(/"etag":"[0-9a-f]{8}\./, '"etag":"<epoch>.'),
+      ),
+    ); // an import starts a new epoch, so only the revision must survive
     return { list, items };
   };
   const before = await reads(hub);
@@ -113,10 +147,22 @@ describe("hubd export / import", () => {
     const out = join(mk(), "hub.tar");
     const { manifest, skipped } = exportHub({ dataDir: s.dir, out });
     expect(manifest.formatVersion).toBe(1);
-    expect(manifest.lastEventSequence).toBe(readFileSync(join(s.dir, "ledger", "work-events.jsonl"), "utf8").trim().split("\n").length);
+    expect(manifest.lastEventSequence).toBe(
+      readFileSync(join(s.dir, "ledger", "work-events.jsonl"), "utf8")
+        .trim()
+        .split("\n").length,
+    );
     expect(manifest.kbLedgerLines).toBe(1);
     expect(readTar(readFileSync(out))[0]!.path).toBe("manifest.json");
-    expect(manifest.files.map((f) => f.path)).toEqual(expect.arrayContaining(["pack/pack.yaml", "pack/wolf-cwd.json", "ledger/events.jsonl", "kb/ops/contributions/alpha/_bad/bad-1.md", "kb/ops/contributions/alpha/_processed/old-1.md"]));
+    expect(manifest.files.map((f) => f.path)).toEqual(
+      expect.arrayContaining([
+        "pack/pack.yaml",
+        "pack/wolf-cwd.json",
+        "ledger/events.jsonl",
+        "kb/ops/contributions/alpha/_bad/bad-1.md",
+        "kb/ops/contributions/alpha/_processed/old-1.md",
+      ]),
+    );
     expect(skipped).toEqual(expect.arrayContaining(["run"]));
     expect(manifest.files.some((f) => f.path.startsWith("run/") || f.path.startsWith("tmp/"))).toBe(false);
     // deterministic bytes apart from createdAt
@@ -127,7 +173,9 @@ describe("hubd export / import", () => {
     const target = join(mk(), "imported");
     importHub({ dataDir: target, in: out });
     const a = tree(s.dir);
-    for (const k of Object.keys(a)) if (k === "run" || k.startsWith("run/") || k === "tmp" || k.startsWith("tmp/") || (k.startsWith("link/") && k !== "link/work-idempotency.jsonl")) delete a[k]; // other link/ files are transient link state, not exported; the Idempotency-Key store is
+    for (const k of Object.keys(a))
+      if (k === "run" || k.startsWith("run/") || k === "tmp" || k.startsWith("tmp/") || (k.startsWith("link/") && k !== "link/work-idempotency.jsonl"))
+        delete a[k]; // other link/ files are transient link state, not exported; the Idempotency-Key store is
     // import gives every KB revision log a NEW epoch (a new lineage); everything else is byte-identical
     delete a["work-epoch"]; // the hub epoch is never exported: an import starts a new epoch (every pre-import If-Match goes stale)
     delete a["pack/epoch"]; // nor is the pack ETag epoch (the setup's pack-route writes made it): an imported pack starts a new one
@@ -185,12 +233,30 @@ describe("hubd export / import", () => {
       expect(readdirSync(parent), name).toEqual([]); // no target, no temp dir
     };
     bad("tamper", (e) => e.map((x) => (x.path === "pack/pack.yaml" ? { ...x, data: Buffer.from(x.data.toString() + " ") } : x)), /size mismatch|hash mismatch/);
-    bad("tamper-same-size", (e) => e.map((x) => (x.path === "ledger/events.jsonl" ? { ...x, data: Buffer.from(x.data.toString().replace("{", "[")) } : x)), /hash mismatch/);
+    bad(
+      "tamper-same-size",
+      (e) => e.map((x) => (x.path === "ledger/events.jsonl" ? { ...x, data: Buffer.from(x.data.toString().replace("{", "[")) } : x)),
+      /hash mismatch/,
+    );
     bad("unlisted", (e) => [...e, { path: "kb/base/extra.md", type: "file", data: Buffer.from("x") }], /not in the manifest/);
     bad("missing", (e) => e.filter((x) => x.path !== "pack/pack.yaml"), /missing from the archive/);
-    bad("traversal", (e) => withManifest(e, (m) => m.files.push({ path: "kb/base/../../evil", size: 1, sha256: "0" })).concat([{ path: "kb/base/../../evil", type: "file", data: Buffer.from("x") }]), /unsafe path/);
+    bad(
+      "traversal",
+      (e) =>
+        withManifest(e, (m) => m.files.push({ path: "kb/base/../../evil", size: 1, sha256: "0" })).concat([
+          { path: "kb/base/../../evil", type: "file", data: Buffer.from("x") },
+        ]),
+      /unsafe path/,
+    );
     bad("absolute", (e) => [...e, { path: "/etc/evil", type: "file", data: Buffer.from("x") }], /unsafe path/);
-    bad("outside-roots", (e) => withManifest(e, (m) => m.files.push({ path: "run/work-server.lock", size: 0, sha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" })), /disallowed/);
+    bad(
+      "outside-roots",
+      (e) =>
+        withManifest(e, (m) =>
+          m.files.push({ path: "run/work-server.lock", size: 0, sha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }),
+        ),
+      /disallowed/,
+    );
     bad("version", (e) => withManifest(e, (m) => (m.formatVersion = 2)), /formatVersion/);
     bad("no-manifest-first", (e) => [...e.slice(1), e[0]!], /first tar entry/);
     // a link entry (typeflag 2) is refused by the reader
@@ -287,7 +353,7 @@ describe("hubd export / import hardening", () => {
   it("ledger counts match the hub's readers (blank and invalid lines skipped)", async () => {
     const s = await seed();
     const roots = hubRoots(s.dir);
-    appendFileSync(join(s.dir, "ledger", "work-events.jsonl"), "\n   \nnot json\n{\"type\":\"bogus\"}\n");
+    appendFileSync(join(s.dir, "ledger", "work-events.jsonl"), '\n   \nnot json\n{"type":"bogus"}\n');
     appendFileSync(ledgerFile(roots), "\ngarbage\n");
     const warn = console.warn;
     console.warn = () => {};
@@ -317,7 +383,10 @@ describe("hubd export / import hardening", () => {
     const s = await seed();
     const good = join(mk(), "hub.tar");
     exportHub({ dataDir: s.dir, out: good });
-    for (const [field, re] of [["lastEventSequence", /work ledger line count/], ["kbLedgerLines", /KB ledger line count/]] as const) {
+    for (const [field, re] of [
+      ["lastEventSequence", /work ledger line count/],
+      ["kbLedgerLines", /KB ledger line count/],
+    ] as const) {
       const file = join(mk(), `${field}.tar`);
       writeFileSync(file, readFileSync(good));
       rewrite(file, (e) => withManifest(e, (m) => ((m as never as Record<string, number>)[field] += 1)));

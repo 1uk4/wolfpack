@@ -2,17 +2,19 @@
 import { dom } from "../../testing/dom.ts";
 import React, { act } from "react";
 import assert from "node:assert/strict";
-import { afterEach, describe, it, mock } from "node:test";
+import { after, afterEach, describe, it, mock } from "node:test";
 import { createRoot, type Root } from "react-dom/client";
 
 const { QueuedStack } = await import("./queued-stack.tsx");
 const { rememberLocalBlob } = await import("../../systems/thread/model/attachments.ts");
+const realUrl = { create: URL.createObjectURL, revoke: URL.revokeObjectURL };
 Object.assign(URL, { createObjectURL: () => "blob:thumb", revokeObjectURL: () => undefined });
 type Rows = React.ComponentProps<typeof QueuedStack>["rows"];
 
 let root: Root | null = null;
 let host: HTMLElement;
 afterEach(() => {
+  Object.assign(URL, { createObjectURL: () => "blob:thumb", revokeObjectURL: () => undefined });
   if (root) act(() => root!.unmount());
   root = null;
   host?.remove();
@@ -161,8 +163,13 @@ describe("QueuedStack", () => {
     assert.equal(rows[0]!.querySelectorAll("img").length, 1);
     assert.equal(rows[0]!.querySelectorAll("span.truncate").length, 0);
     assert.equal(rows[0]!.textContent, "Queued");
-    assert.equal(rows[1]!.textContent, "i2.png" + "see this" + "Queued");
-    act(() => (rows[0]!.querySelector("[data-testid=queued-thumb]") as HTMLElement).click());
-    assert.equal(open.mock.calls[0]!.arguments[0], "blob:thumb");
+    assert.equal(rows[1]!.querySelector("[data-testid=queued-file]")?.textContent, "i2.png"); // no bytes: a name chip
+    assert.equal(rows[1]!.querySelector("span.truncate:not([data-testid=queued-file] *)")?.textContent, "see this");
+    const thumb = rows[0]!.querySelector("[data-testid=queued-thumb]") as HTMLElement;
+    assert.equal(thumb.getAttribute("aria-label"), "Open i1.png");
+    act(() => thumb.click());
+    assert.deepEqual(open.mock.calls[0]!.arguments, ["blob:thumb", "_blank", "noopener"]);
   });
 });
+
+after(() => Object.assign(URL, { createObjectURL: realUrl.create, revokeObjectURL: realUrl.revoke }));

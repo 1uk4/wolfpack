@@ -13,7 +13,13 @@ const DEMO_IMAGES: Record<string, string> = Object.fromEntries(
     `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="${a}"/><circle cx="64" cy="34" r="16" fill="${b}"/><path d="M0 96 40 50 70 80 96 60V96Z" fill="#00000040"/></svg>`,
   ]),
 );
-for (const [id, svg] of Object.entries(DEMO_IMAGES)) rememberLocalBlob(id, new Blob([svg], { type: "image/svg+xml" }));
+let seeded = false;
+/** Put the sample images in the local blob map, once, only when samples are asked for. */
+function seedDemoImages(): void {
+  if (seeded) return;
+  seeded = true;
+  for (const [id, svg] of Object.entries(DEMO_IMAGES)) rememberLocalBlob(id, new Blob([svg], { type: "image/svg+xml" }));
+}
 const demoRef = (id: string, n: number) => ({ id, name: `screenshot-${n}.svg`, mimeType: "image/svg+xml", size: DEMO_IMAGES[id]!.length });
 
 const SAMPLES: QueuedRow[] = [
@@ -40,7 +46,9 @@ export function queuedDemoRows(): QueuedRow[] {
   if (process.env.NODE_ENV === "production") return [];
   try {
     const n = Number(globalThis.localStorage?.getItem("wolfpack.dev.queuedDemo"));
-    return Number.isInteger(n) && n >= 1 && n <= 8
+    if (!Number.isInteger(n) || n < 1 || n > 8) return [];
+    seedDemoImages();
+    return n >= 1
       ? SAMPLES.slice(0, n)
           .filter((r) => !dismissed.has(r.id))
           .map((r) => (r.kind === "message" ? { ...r, removable: true } : r))

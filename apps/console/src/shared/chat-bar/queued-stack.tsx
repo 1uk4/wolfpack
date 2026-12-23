@@ -7,7 +7,7 @@
  * when their handler is given: hover-revealed on desktop, always visible on the phone.
  */
 import { useEffect, useState } from "react";
-import { ClockIcon, ImageIcon, PencilIcon, XIcon } from "lucide-react";
+import { ClockIcon, FileIcon, ImageIcon, PencilIcon, XIcon } from "lucide-react";
 import type { Attachment } from "@wolfpack/protocol";
 import { localBlob } from "../../systems/thread/model/attachments";
 import { useBlobUrl } from "../../systems/thread/views/use-blob-url";
@@ -22,11 +22,13 @@ const LEAVE_MS = 150;
 const labelOf = (r: QueuedRow): string => (r.kind === "answers" ? `${r.text} · ${r.pages ?? 0} ${r.pages === 1 ? "page" : "pages"}` : r.text);
 
 function Thumb({ a }: { a: Attachment }) {
-  const url = useBlobUrl(a.mimeType.startsWith("image/") ? localBlob(a.id) : undefined);
+  const isImage = a.mimeType.startsWith("image/");
+  const blob = isImage ? localBlob(a.id) : undefined;
+  const url = useBlobUrl(blob);
   if (!url)
     return (
       <span data-testid="queued-file" className="flex h-8 max-w-24 shrink-0 items-center gap-1 rounded-md border bg-secondary px-1.5 text-xs max-md:h-9">
-        <ImageIcon aria-hidden className="size-3.5 shrink-0" />
+        {isImage ? <ImageIcon aria-hidden className="size-3.5 shrink-0" /> : <FileIcon aria-hidden className="size-3.5 shrink-0" />}
         <span className="truncate">{a.name}</span>
       </span>
     );
@@ -35,11 +37,16 @@ function Thumb({ a }: { a: Attachment }) {
       type="button"
       data-testid="queued-thumb"
       aria-label={`Open ${a.name}`}
-      onClick={() => window.open(url, "_blank", "noopener")}
+      onClick={() => {
+        // A fresh URL: the row's own one is revoked when the row unmounts on ack, which could race the new tab.
+        const fresh = URL.createObjectURL(blob!);
+        window.open(fresh, "_blank", "noopener");
+        setTimeout(() => URL.revokeObjectURL(fresh), 60_000);
+      }}
       className="relative shrink-0 rounded-md focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:before:absolute pointer-coarse:before:-inset-1 pointer-coarse:before:content-['']"
     >
       {/* oxlint-disable-next-line @next/next/no-img-element -- a local blob: URL */}
-      <img src={url} alt={a.name} className="size-8 rounded-md border object-cover max-md:size-9" />
+      <img src={url} alt="" className="size-8 rounded-md border object-cover max-md:size-9" />
     </button>
   );
 }

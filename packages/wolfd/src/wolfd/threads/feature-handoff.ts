@@ -85,7 +85,7 @@ export class FeatureHandoff {
           const t = this.d.threads.get(featureThreadId(this.d.name, workId));
           if (!t) throw new HttpError("not_found", `${workId} has no feature thread; open one with thread_open first`);
           await this.d.grad.assertOpen(t);
-          return (await t.submit(withThreadMessageMarker(text, { from: "home", to: workId }), "steer", [])).disposition;
+          return (await t.submit(withThreadMessageMarker(text, { from: "home", to: workId }), "steer", [], { origin: "agent" })).disposition;
         },
         // To the opener's home thread (the home that handed the feature off), else the home thread; also a note on the feature.
         reportHome: async (fromConversationId, text) => {
@@ -102,7 +102,7 @@ export class FeatureHandoff {
           if (!target) throw new HttpError("engine_error", "this wolf has no home thread to report to");
           await this.d.grad.assertOpen(target);
           const suffix = fellBack ? " (opener thread gone, delivered to home)" : "";
-          await target.submit(withThreadMessageMarker(`Report from ${workId}: ${text}${suffix}`, { from: workId, to: "home", ...(fellBack ? { fallback: "opener-gone" as const } : {}) }), "steer", []);
+          await target.submit(withThreadMessageMarker(`Report from ${workId}: ${text}${suffix}`, { from: workId, to: "home", ...(fellBack ? { fallback: "opener-gone" as const } : {}) }), "steer", [], { origin: "agent" });
           const noted = await this.noteOnFeature(workId, `Report home: ${text}`);
           return { to: target.summary.id, noted, fellBack };
         },
@@ -217,7 +217,7 @@ export class FeatureHandoff {
     if (h.firstPrompt) {
       // An existing thread that just moved into its worktree has to be told: its prompt still names the old cwd.
       const note = moved && !open.created ? cwdMoveNote(moved) : "";
-      await t.submit(note + h.firstPrompt, "steer", []);
+      await t.submit(note + h.firstPrompt, "steer", [], { origin: "system" });
     }
     this.d.emit({ type: "thread-updated", thread: t.threadSummary() });
     const summary = await this.d.registry.withWorkspace(t.threadSummary());
@@ -299,11 +299,11 @@ export class FeatureHandoff {
       const what = !branch ? "its own branch" : "the base branch";
       onError(new Error(`end of feature ${featureId}: ${what} of thread ${t.summary.id} could not be found; no pull request was started`));
       if (den) releaseEndOfFeature(den, t.summary.id, onError);
-      await t.submit(`Every task of ${featureId} has shipped, but wolfd could not find ${what} for this thread, so it did not start the pull request. Call report_home to say so; the owner will open it.`, "steer", []);
+      await t.submit(`Every task of ${featureId} has shipped, but wolfd could not find ${what} for this thread, so it did not start the pull request. Call report_home to say so; the owner will open it.`, "steer", [], { origin: "system" });
       return;
     }
     try {
-      await t.submit(endOfFeatureText(featureId, base, branch, t.settings.autonomy), "steer", []);
+      await t.submit(endOfFeatureText(featureId, base, branch, t.settings.autonomy), "steer", [], { origin: "system" });
     } catch (e) {
       if (den) releaseEndOfFeature(den, t.summary.id, onError);
       throw e;

@@ -47,7 +47,7 @@ export interface RunWorkerdOptions extends Omit<SupervisorOptions, "wolves"> {
   /**
    * The machine's key file (explicit; never inferred). With it, workerd stores keys sent by key.set there and reports key presence.
    * Set only by --key-file / WORKERD_KEY_FILE; there is no default location. Without it key.set/key.remove are not advertised and no Pack keys are reported.
-   * my-hub: the shared /var/lib/workerd-wolves/keys.env (0640, group-readable). Dev stack: set by scripts/dev-stack.mjs inside the sandbox.
+   * my-hub: the shared /var/lib/workerd-wolves/keys.env (0640, group-readable). Dev stack: set by packages/devtools/src/stack/dev-stack.mjs inside the sandbox.
    */
   keyFile?: string;
   /** Mode of the key file (default 0600; my-hub uses 0o640 with a shared group). Env WORKERD_KEY_FILE_MODE (octal). */

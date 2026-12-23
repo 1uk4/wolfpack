@@ -73,8 +73,8 @@ describe("check-deps", () => {
     expect(run(root)).toEqual([{ pkg: "@x/a", name: "vitest", files: ["packages/a/src/b.ts"] }]);
   });
 
-  it("skips dist, node_modules, .next and fixtures", () => {
-    const f = Object.fromEntries(["dist", "node_modules/q", ".next", "src/fixtures"].map((d) => [`${d}/x.js`, `import "ghost";\n`]));
+  it("skips dist, node_modules, .next and __fixtures__", () => {
+    const f = Object.fromEntries(["dist", "node_modules/q", ".next", "src/__fixtures__"].map((d) => [`${d}/x.js`, `import "ghost";\n`]));
     expect(run(repo({ files: f }))).toEqual([]);
   });
 

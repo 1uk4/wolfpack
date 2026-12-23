@@ -20,4 +20,4 @@ F5-4 makes `/v1/pack`, `/v1/machines` and `/v1/wolves` the only hub writers of t
 
 ## Amendment: design docs changed
 
-Point 2 adds a status the error table in [06. Contract](../../design/restructure/06-contract.md) does not list: 428 `precondition_required` for a pack or wolf write sent without `If-Match`. The doc says only that writes need `If-Match` and that a mismatch is 412 at cutover (409 `conflict` today). Until doc 06 gains 428, this record is the source.
+Point 2 adds a status the error table in 06. Contract does not list: 428 `precondition_required` for a pack or wolf write sent without `If-Match`. The doc says only that writes need `If-Match` and that a mismatch is 412 at cutover (409 `conflict` today). Until doc 06 gains 428, this record is the source.

@@ -89,12 +89,12 @@ export async function main(argv, deps = realDeps()) {
 	let rules;
 	try {
 		// Same variable as check-private-terms; WOLFPACK_PRIVACY_DENYLIST is an alias.
-		rules = parseDenylist(`${read(resolve(root, "infra", "privacy-denylist.txt"))}\n${read(env.WOLFPACK_PRIVATE_TERMS || env.WOLFPACK_PRIVACY_DENYLIST)}`);
+		rules = parseDenylist(`${read(resolve(root, ".github", "privacy-denylist.txt"))}\n${read(env.WOLFPACK_PRIVATE_TERMS || env.WOLFPACK_PRIVACY_DENYLIST)}`);
 	} catch (e) {
 		err(`#${pr} NOT merged: ${e instanceof Error ? e.message : "denylist unreadable"}`);
 		return 1;
 	}
-	const flakes = parseFlakes(read(resolve(root, "infra", "known-flakes.txt")));
+	const flakes = parseFlakes(read(resolve(root, ".github", "known-flakes.txt")));
 	const rerun = [];
 	const awaiting = new Map(); // check name -> polls left before the old result is judged anyway
 	const refuse = (why) => {

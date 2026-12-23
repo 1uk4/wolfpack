@@ -21,6 +21,9 @@ export interface WatchRun {
 	retryDelayMs?: number;
 	/** SDK source only: how long to wait for the first snapshot before reading the detail instead (default 3 s). */
 	snapshotWaitMs?: number;
+	/** Resume from this cursor (SDK source): the server replays only what was missed, and no first snapshot is awaited. */
+	cursor?: string;
+	onCursor?(cursor: string | undefined): void;
 	signal: AbortSignal;
 }
 
@@ -62,33 +65,52 @@ export async function runThreadWatch(run: WatchRun): Promise<void> {
 	};
 	let snapshotSeen = false;
 	let fellBack = false;
+	const resumed = run.cursor !== undefined;
+	let frameSeen = false;
+	// A resume is settled by any frame; a fresh open only by its snapshot.
+	const settled = (): boolean => snapshotSeen || (resumed && frameSeen);
 	// The stream is silent or failed: show the detail once. Dropped when a snapshot got there first or the run ended.
 	// `report`: the stream is still silent, so a detail that fails (a bad status, a body that fails the schema) is the load failure and is reported.
-	const fallBack = async (report: boolean): Promise<void> => {
-		if (fellBack || snapshotSeen || signal.aborted) return;
+	const fallBack = async (report: boolean): Promise<boolean> => {
+		if (fellBack || settled() || signal.aborted) return false;
 		fellBack = true;
+		if (resumed) run.onCursor?.(undefined); // a resume that went quiet: the next attempt starts fresh
 		try {
 			const detail = await getNewestPage(run.api, run.id);
-			if (!signal.aborted && !snapshotSeen) { run.onDetail(detail); if (report) run.onState?.("live"); } // the stream is silent but the hub answered: not "Reconnecting"
+			if (!signal.aborted && !settled()) { run.onDetail(detail); if (report) run.onState?.("live"); return true; } // the stream is silent but the hub answered: not "Reconnecting"
 		} catch (e) {
-			if (report && !signal.aborted && !snapshotSeen) run.onError?.(e); // else the stream's own failure is what gets reported
+			if (report && !signal.aborted && !settled()) run.onError?.(e); // else the stream's own failure is what gets reported
 		}
+		return false;
 	};
-	const timer = run.api.snapshotFirst ? setTimeout(() => { if (!signal.aborted && !snapshotSeen) { run.onState?.("reconnecting"); void fallBack(true); } }, run.snapshotWaitMs ?? 3000) : undefined;
+	// The stream being followed. A resume whose fallback detail is shown no longer trusts its stream: replayed deltas would land on a
+	// view that already holds the finished message. It is aborted and the watch reopens without a cursor (one fallback per resume, so no loop).
+	let inner = new AbortController();
+	let reopen = false;
+	signal.addEventListener("abort", () => inner.abort(), { once: true });
+	const timer = run.api.snapshotFirst ? setTimeout(() => { if (!signal.aborted && !settled()) { if (!resumed) run.onState?.("reconnecting"); void fallBack(!resumed).then((applied) => { if (applied && resumed && !signal.aborted) { reopen = true; inner.abort(); } }); } }, run.snapshotWaitMs ?? 3000) : undefined;
 	try {
 		run.onState?.("connecting");
 		if (!run.api.snapshotFirst) await load();
 		if (signal.aborted) return;
-		const events = run.api.watchThread(run.id, { signal, onState: (s) => { if (!signal.aborted) run.onState?.(s); } });
-		for await (const e of events) {
-			if (signal.aborted) return;
-			if (e.type === "snapshot") { snapshotSeen = true; clearTimeout(timer); }
-			if (e.type !== "resync") run.onEvent(e);
-			else if (!run.api.snapshotFirst) {
-				for (let n = 0; n < RELOAD_TRIES && !signal.aborted; n++) {
-					try { await load(); break; } catch { await sleep((run.retryDelayMs ?? 1000) * 2 ** n, signal); }
+		let cursor = run.cursor;
+		for (;;) {
+			const events = run.api.watchThread(run.id, { signal: inner.signal, ...(cursor !== undefined ? { cursor } : {}), ...(run.onCursor ? { onCursor: run.onCursor } : {}), onState: (s) => { if (!signal.aborted && !inner.signal.aborted) run.onState?.(s); } });
+			try {
+			for await (const e of events) {
+				if (signal.aborted || inner.signal.aborted) break;
+				frameSeen = true;
+				if (e.type === "snapshot") { snapshotSeen = true; clearTimeout(timer); } else if (resumed) clearTimeout(timer);
+				if (e.type !== "resync") run.onEvent(e);
+				else if (!run.api.snapshotFirst) {
+					for (let n = 0; n < RELOAD_TRIES && !signal.aborted; n++) {
+						try { await load(); break; } catch { await sleep((run.retryDelayMs ?? 1000) * 2 ** n, signal); }
+					}
 				}
 			}
+			} catch (e) { if (!(reopen && inner.signal.aborted)) throw e; } // the dropped resumed stream ending badly is not a failure
+			if (!reopen || signal.aborted) break;
+			reopen = false; cursor = undefined; inner = new AbortController(); // the resumed stream is dropped; the server's snapshot replaces the shown detail
 		}
 	} catch (e) {
 		if (!signal.aborted) {

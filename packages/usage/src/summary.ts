@@ -1,5 +1,5 @@
 /**
- * Daily summaries of the ledger (docs/design/restructure/10-usage.md section 7): ledger events grouped into the rows
+ * Daily summaries of the ledger (docs/architecture/usage.md section 7): ledger events grouped into the rows
  * `POST /v1/usage` carries and `GET /v1/usage` returns. One pure summariser serves hubd (an all-local hub reading the
  * ledger) and the machine poster (workerd), so the two cannot disagree. Content-free: no session, thread or provider.
  */

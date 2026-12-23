@@ -12,7 +12,7 @@ import { useModelCatalog } from "../../shared/query/frame-hooks";
 import { createBrowserEnv } from "./model/dictation";
 import { createWarmMinter } from "./model/warm-minter";
 import { COST_SETTLE_MS, featureThreadQuery, workRecordQuery, costQuery, draftPortFor, gitQuery, keys, mintSttToken, mutations, queries, settingsWriterFor, threadApiFor, type BindCardTextInput, type SaveCardPageInput } from "./service";
-import type { ComposerDeps } from "./views/ThreadPage";
+import type { ComposerDeps } from "./views/thread-page";
 
 /** The thread adapter (the v1 SDK). */
 export function useThreadApi(): ThreadApi {

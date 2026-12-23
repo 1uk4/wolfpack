@@ -5,7 +5,7 @@
 import type { ComponentType, ReactNode } from "react";
 import type { SubagentSummary } from "@wolfpack/protocol";
 import type { ThreadApi } from "../api";
-import { PanelHost, PanelToggle, WorkspaceToggle } from "./PanelHost";
+import { PanelHost, PanelToggle, WorkspaceToggle } from "./panel-host";
 import { DiagramOverlayMount } from "./cards/mermaid-overlay";
 import type { ThreadSession, SessionSnapshot } from "../model/session";
 

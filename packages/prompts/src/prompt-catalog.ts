@@ -261,21 +261,21 @@ function requestSectionEntries(): CatalogEntry[] {
       "Use kb_map(domain, section) to browse a section, kb_search(query) to find entries, and kb_read(id) to read one on demand.",
       "Trust entries (authority: curated).",
     ].join("\n")),
-    sec("task_tools", "task_tools: task tool list, domains and work-id rule (template)", "extensions/wolfpack-memory/unified-tasks.ts section task_tools", [
+    sec("task_tools", "task_tools: task tool list, domains and work-id rule (template)", "packages/memory-extension/unified-tasks.ts section task_tools", [
       "## Task Tools",
       "Available: task_query, task_bind, task_claim, task_release, task_unbind, task_create, task_done, task_note, task_stage, task_graduate",
       "Domains: <domain list>",
       "Work item IDs: always write the full `work-<domain>-<id>` ... (rule about chips and code blocks)",
       "<binding rules, omitted for subagents and read-only task conversations>",
     ].join("\n\n")),
-    sec("task_tools_graduation", "task_tools: graduation rules (the Graduation block, real text)", "packages/memory/src/work/binding.ts GRADUATION_RULES (rendered in task_tools by extensions/wolfpack-memory/unified-tasks.ts, not for subagents)", GRADUATION_RULES),
-    sec("active_task", "active_task: the bound work item (template)", "extensions/wolfpack-memory/unified-tasks.ts section active_task", [
+    sec("task_tools_graduation", "task_tools: graduation rules (the Graduation block, real text)", "packages/memory/src/work/binding.ts GRADUATION_RULES (rendered in task_tools by packages/memory-extension/unified-tasks.ts, not for subagents)", GRADUATION_RULES),
+    sec("active_task", "active_task: the bound work item (template)", "packages/memory-extension/unified-tasks.ts section active_task", [
       "## Active Task",
       "<unbound: the 'item completed' notice once, then the unbound context and: Use `task_query` to see available work.>",
       "<bound: the stable header (id, title, kind, parent feature, success criteria). Stage, counts and the Record are left out on purpose: they arrive as the Task update notice and via task_query {current: true}.>",
       "Empty for subagents.",
     ].join("\n\n")),
-    sec("telegram-suffix", "Telegram suffix (terminal pi only; wolfd does not load it)", "extensions/wolfpack-telegram/index.ts SYSTEM_PROMPT_SUFFIX", [
+    sec("telegram-suffix", "Telegram suffix (terminal pi only; wolfd does not load it)", "packages/telegram-extension/index.ts SYSTEM_PROMPT_SUFFIX", [
       "Telegram bridge extension is active.",
       '- Messages forwarded from Telegram are prefixed with "[telegram]".',
       "- [telegram] messages may include local temp file paths for Telegram attachments. Read those files as needed.",

@@ -44,6 +44,14 @@ describe("work-ops", () => {
       expect(first.item).toMatchObject({ archived: true, stage: "shipped" });
       expect(first.event).toMatchObject({ type: "work.archived" });
       expect(archiveWork(roots, f.id).event).toBeNull();
+      // the returned item is the caller's own: mutating it must not leak into the shared fold (frozen items under test would throw)
+      first.item.title = "mutated";
+      first.item.dependsOn.push("work-acme-Zz00000" as never);
+      expect(loadWorkState(roots).get(f.id)!.title).toBe("alpha");
+      expect(loadWorkState(roots).get(f.id)!.dependsOn).toEqual([]);
+      const again = archiveWork(roots, f.id).item;
+      again.title = "mutated2";
+      expect(loadWorkState(roots).get(f.id)!.title).toBe("alpha");
       expect(readFileSync(resolveWorkItem(roots, "acme", f.id)!.filePath, "utf-8")).toContain("archived: true");
       expect(resolveWorkItem(roots, "acme", f.id)!.item.archived).toBe(true);
     });

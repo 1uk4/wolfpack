@@ -1,1 +1,1 @@
-export { GraphPage } from "./GraphPage";
+export { GraphPage } from "./graph-page";

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain .mjs script
-import { GENERATED as RUNTIME_UPDATE_GENERATED } from "../../../scripts/runtime-update.mjs";
+import { GENERATED as RUNTIME_UPDATE_GENERATED } from "./preview/runtime-update.mjs";
 import { GENERATED_FILES, parsePrArgs, parseTotals, prPrepare, PrCommentsFailed, PrRefusal, type PrDeps, type PrPrepareOptions, type WorkItemInfo } from "./pr-prepare.js";
 
 const F1 = "work-wolfpack-feat0001";
@@ -201,7 +201,7 @@ describe("wolfpack pr prepare: refusals", () => {
     }
   });
 
-  it("ignores the same generated files as scripts/runtime-update.mjs", () => {
+  it("ignores the same generated files as packages/devtools/src/preview/runtime-update.mjs", () => {
     expect([...GENERATED_FILES]).toEqual([...RUNTIME_UPDATE_GENERATED]);
   });
 

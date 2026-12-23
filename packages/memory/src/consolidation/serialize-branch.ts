@@ -93,7 +93,7 @@ export function serializeBranchEntries(
 /**
  * Group serialized entries into chunks of at most `tokenLimit` tokens (an oversized entry gets a chunk of its own).
  * A chunk's `id` is its LAST entry's id (the watermark a caller records once the chunk is observed). Pi's own
- * chunker in extensions/wolfpack-memory/index.ts instead ids a mid-stream chunk by its first entry; it keeps that.
+ * chunker in packages/memory-extension/index.ts instead ids a mid-stream chunk by its first entry; it keeps that.
  */
 export function chunkSerialized(
   serialized: Array<{ id: string; text: string; tokens: number }>,

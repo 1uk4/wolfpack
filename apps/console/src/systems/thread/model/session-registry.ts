@@ -12,11 +12,20 @@ export interface SessionLease {
 	retry: () => void;
 }
 
+/** Released sessions kept for an instant revisit; the least recently released beyond this are dropped. */
+export const MAX_CACHED_SESSIONS = 8;
+
 export class SessionEntry {
 	readonly session: ThreadSession;
 	private count = 0;
 	private attempt = 0;
 	private ctl: AbortController | null = null;
+	/** The id of the last frame seen: a revisit resumes the stream from it. Cleared by a retry. */
+	private cursor: string | undefined;
+
+	get held(): boolean {
+		return this.count > 0;
+	}
 
 	constructor(
 		private readonly api: ThreadApi,
@@ -38,6 +47,8 @@ export class SessionEntry {
 			id: this.id,
 			signal: ctl.signal,
 			...(this.snapshotWaitMs !== undefined ? { snapshotWaitMs: this.snapshotWaitMs } : {}),
+			...(this.cursor !== undefined ? { cursor: this.cursor } : {}),
+			onCursor: (c) => { this.cursor = c; },
 			onDetail: this.session.applyDetail,
 			onEvent: this.session.applyEvent,
 			onState: this.session.setConnection,
@@ -64,6 +75,7 @@ export class SessionEntry {
 			},
 			retry: () => {
 				this.ctl?.abort();
+				this.cursor = undefined;
 				this.attempt += 1;
 				this.start();
 			},
@@ -84,9 +96,17 @@ export function sessionEntry(api: ThreadApi, id: string, snapshotWaitMs?: number
 		api,
 		id,
 		() => {
-			if (map.get(id) === entry) map.delete(id);
+			// Kept, not dropped: state and cursor serve the next visit. Re-inserted so map order is release order.
+			if (map.get(id) !== entry) return;
+			map.delete(id);
+			map.set(id, entry);
+			// Map order is release order for idle entries; held ones are never candidates.
+			const idle: string[] = [];
+			for (const [k, v] of map) if (!v.held) idle.push(k);
+			for (const k of idle.slice(0, Math.max(0, idle.length - MAX_CACHED_SESSIONS))) map.delete(k);
 		},
-		() => void map.set(id, entry),
+		// Re-registers an entry evicted while idle (a view read it at render, another release pushed it over the cap, then the effect acquires); held from here, the cap cannot drop it.
+		() => void (map.get(id) !== entry && map.set(id, entry)),
 		snapshotWaitMs,
 	);
 	map.set(id, entry);

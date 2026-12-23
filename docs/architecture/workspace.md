@@ -1,6 +1,6 @@
 # Workspaces, kinds, stages, adapters
 
-Status: as built by F6 (`work-wolfpack-5VtaFVx`). The design lives in the frozen restructure docs: [01. Workspace](../design/restructure/01-workspace.md), [05. Kinds and stages](../design/restructure/05-kinds-and-stages.md), [03. Pack](../design/restructure/03-pack.md) section 1. Where the build differs, the decisions say so: [0025](decisions/0025-workspace-shape-as-built.md), [0026](decisions/0026-workspace-routes.md), [0027](decisions/0027-roles-and-permission-table.md), [0028](decisions/0028-stage-rules-and-start-gate.md), [0029](decisions/0029-workspace-file-and-adapter-gating.md).
+Status: as built by F6 (`work-wolfpack-5VtaFVx`). The design is in the Design decisions section below. Where the build differs, the decisions say so: [0025](decisions/0025-workspace-shape-as-built.md), [0026](decisions/0026-workspace-routes.md), [0027](decisions/0027-roles-and-permission-table.md), [0028](decisions/0028-stage-rules-and-start-gate.md), [0029](decisions/0029-workspace-file-and-adapter-gating.md).
 
 Workspaces are not tied to GitHub or git: the adapter says whether files are a git repo or a plain folder (0119). Hub-held rules are in [instructions.md](instructions.md); the owner guide is [../workspaces.md](../workspaces.md).
 
@@ -87,3 +87,36 @@ The Inbox is the container-flagged item of a domain (`ensureInbox`). It is found
 - F10: wiring the gate values (`graduate`, `archive`, `reassign`) into the approve check.
 - Removal of the wolf.yaml `workspaces:` fallback (next release); `graduation`, `systems` and `area` keys are accepted but unused; the GitHub `review` capability has no consumer.
 - Console and memory UI text that names kinds in prose, and the default-shape constants themselves, stay as defaults.
+
+## Design decisions
+
+These are the design decisions as built. Where a decision record in [decisions](decisions/) says otherwise, the record wins.
+
+### Workspace
+
+- A workspace maps 1:1 to a KB domain, plus an `area` field.
+- Graduation runs on the hub, not on a wolf.
+- Stages and kinds are per workspace, with today's list as default.
+- PATCH batch stays.
+- Approval gates are workspace settings, owner by default.
+- File and hub disagree: the hub wins on roles and gates, the file on the rest.
+- Observations sent to the hub: full text of tagged ones, capped.
+- Wolves work in any workspace. The workspace is set per thread. Roles are permission only.
+- A wolf is a persona: one per machine by default, more allowed.
+- Use only "workspace" in new code, docs and the CLI. "Domain" only names a workspace's KB.
+- Focus is hard state in code. A classifier may raise a switch card; code, not the model, does the switch.
+- Notes from turns before a switch card is answered are held, then filed by the answer.
+
+### Kinds and stages
+
+- Roles and phases are adopted; names are free per workspace.
+- Four fixed roles: container, deliverable, unit, note.
+- Waiting is a real stage, alongside the derived dependency chip.
+- Cancelled is a stage. Archived and graduated are flags.
+- Default shape is goal > initiative > feature > task, with deliverables nested at most 2 levels (editable).
+- Every kind can stand alone. The Inbox is a view.
+- Standing is an optional flag, not part of the container role. (It exists but is initiative-only; `container` is a separate flag used only by the Inbox.)
+
+### Planned
+
+- Recurrence: the flag is reserved, nothing recurs yet.

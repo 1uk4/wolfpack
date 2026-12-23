@@ -2,7 +2,7 @@
  * Golden snapshots of the hub KB sweep / reorg prompts as the librarian assembles them (system E, work-wolfpack-rruLly7):
  * a safety net for the prompt cleanup. The system texts themselves (PRODUCE_SYSTEM, MATCH_SUBJECT_SYSTEM, ...) are in
  * packages/engine/src/prompts/prompts-golden.test.ts; here the full call is captured at the engine.call seam with a stub engine:
- * system + user prompt, from fixed inputs and a pinned clock. Fixtures live in fixtures/prompts/E-hub-kb/.
+ * system + user prompt, from fixed inputs and a pinned clock. Fixtures live in __fixtures__/prompts/E-hub-kb/.
  * Dead paths are included on purpose (split-fat): its fixture goes when the code goes.
  *
  * A failure means a prompt's text changed. If that was deliberate, review the diff and rewrite the fixtures:
@@ -24,7 +24,7 @@ import { produceEntry } from "./produce.js";
 import { splitFatEntry } from "../tree/split-fat.js";
 import { labelSection, proposeSplit, sectionSummary } from "../sweep/summarize.js";
 
-const dir = join(__dirname, "..", "..", "fixtures", "prompts", "E-hub-kb");
+const dir = join(__dirname, "..", "..", "__fixtures__", "prompts", "E-hub-kb");
 
 interface Call {
   step: string;

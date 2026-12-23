@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { IsoSchema } from "../iso.js";
 import { ActorSchema } from "../actor/actor.js";
-import { CardClosedSchema, PendingCardSchema } from "../cards/card.js";
+import { CardAnswersSchema, CardClosedSchema, PendingCardSchema } from "../cards/card.js";
 import { ThreadDetailSchema, ThreadMessageSchema } from "../thread/detail.js";
 
 export const EventIdSchema = z.number().int().positive();
@@ -110,7 +110,9 @@ export const CardPendingEventSchema = base.extend({ type: z.literal("card-pendin
 export const CardOutcomeSchema = z.enum(["answered", "dismissed"]);
 export type CardOutcome = z.infer<typeof CardOutcomeSchema>;
 /** `closed` is additive and finer than `outcome` (a skip and a supersede are both `dismissed`, so older clients keep working). */
-export const CardSettledEventSchema = base.extend({ type: z.literal("card-settled"), callId: z.string(), outcome: CardOutcomeSchema, closed: CardClosedSchema.optional() });
+export const CardSettledEventSchema = base.extend({ type: z.literal("card-settled"), callId: z.string(), outcome: CardOutcomeSchema, closed: CardClosedSchema.optional(),
+  /** A superseded paged card: the pages already answered, how many pages were moved past, and text typed but not submitted (the console shows them as answered). */
+  pageAnswers: CardAnswersSchema.optional(), pagesDone: z.number().int().nonnegative().optional(), draft: CardAnswersSchema.optional() });
 
 /** A message entry was stored (the owner's text, a steer, a report or sub-agent message): fold by `message.id`. Assistant text still streams as deltas. */
 export const MessageEventSchema = base.extend({ type: z.literal("message"), message: ThreadMessageSchema });

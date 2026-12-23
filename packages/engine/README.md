@@ -13,7 +13,7 @@ Above `kb-core`, `client` and `workspaces`, below the `kb-*` packages, `memory`,
 ## Topic folders (`src/`)
 
 - `turn/` the turn loop, compaction, backup, cards, conversation reader.
-- `tools/` built-in tools, read-only tools, fence, change hook, test rules.
+- `tools/` built-in tools, read-only tools, fence, change hook, test rules, process tags (`proc-tag.ts`: WOLFPACK_OWNER/CMD tagging, `listTagged`, `killTagged`, `reapOwner`; reaps a bash command's leftovers).
 - `providers/` model providers (claude-stateless, anthropic adapters, dropped-call handling).
 - `models/` model registry, engine usage and retries, focus verdict, pipeline models.
 - `config/` engine config, host lock, tuning, wolf config.

@@ -2,9 +2,9 @@ import { MessagesSquare } from "lucide-react";
 import { defineSystem, hashRoute } from "../../shared/manifest";
 import { WIDE } from "../../shared/panes/width";
 import { ThreadsPage } from "./views";
-import { SubagentHost } from "./views/SubagentHost";
-import { AskBarSlot } from "./views/ask/AskMounts";
-import { ViewerPaneSlot } from "./views/ViewerPaneSlot";
+import { SubagentHost } from "./views/subagent-host";
+import { AskBarSlot } from "./views/ask/ask-mounts";
+import { ViewerPaneSlot } from "./views/viewer-pane-slot";
 
 export default defineSystem({
 	id: "thread",

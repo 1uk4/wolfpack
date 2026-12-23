@@ -47,7 +47,7 @@ const FILES: Record<string, FileChange[]> = {
 	"s-sl": [f("M", "apps/console/src/shared/ui/slider.tsx", 8, 2), f("A", "apps/console/src/shared/ui/slider.test.tsx", 4, 1)],
 	"s-us": [f("M", "packages/hubd/src/server.ts", 15, 2), f("M", "packages/protocol/src/activity.ts", 6, 0)],
 	"s-us-a": [f("A", "packages/hubd/src/kb-usage.ts", 181, 0), f("A", "packages/hubd/src/kb-usage.test.ts", 140, 0)],
-	"s-us-b": [f("A", "apps/console/src/systems/knowledge/model/usage.ts", 37, 0), f("M", "apps/console/tests/systems/knowledge-page.test.tsx", 42, 1)],
+	"s-us-b": [f("A", "apps/console/src/systems/knowledge/model/usage.ts", 37, 0), f("M", "apps/console/src/systems/knowledge/views/knowledge-page.test.tsx", 42, 1)],
 	"s-hh": [f("M", "src/hands/history.ts", 30, 4), f("A", "src/hands/history.test.ts", 24, 5)],
 	"s-or": [f("M", "deploy/hubd/install.sh", 9, 3)],
 	"s-vg": [f("M", "scripts/sync.sh", 4, 4)],

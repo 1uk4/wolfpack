@@ -1,37 +1,44 @@
 {
-	"name": "@wolfpack/desktop",
-	"license": "AGPL-3.0-only",
-	"version": "0.4.1",
-	"private": true,
-	"type": "commonjs",
-	"description": "Wolfpack Console desktop shell (Electron)",
-	"main": "electron/main.cjs",
-	"desktopName": "wolfpack-console.desktop",
-	"author": {
-		"name": "Luka Flores",
-		"email": "85141937+1uk4@users.noreply.github.com"
-	},
-	"homepage": "https://github.com/1uk4/wolfpack",
-	"ci": {
-		"affectedBy": ["@wolfpack/hubd", "@wolfpack/workerd", "@wolfpack/wolfd"]
-	},
-	"scripts": {
-		"dev": "pnpm run build:console && electron .",
-		"electron:dev": "WOLFPACK_DEV_URL=${WOLFPACK_DEV_URL:-http://localhost:3000} electron .",
-		"build:console": "pnpm --filter @wolfpack/console run build:static",
-		"dist": "node scripts/dist.mjs",
-		"dist:signed": "node scripts/dist.mjs --signed",
-		"dist:sign-only": "node scripts/dist.mjs --sign-only"
-	},
-	"dependencies": {
-		"electron-updater": "^6.8.11"
-	},
-	"devDependencies": {
-		"electron": "^45.0.0",
-		"electron-builder": "26.18.0",
-		"concurrently": "^10.0.5",
-		"esbuild": "^0.28.0",
-		"@resvg/resvg-js": "^2.6.2",
-		"app-builder-lib": "26.18.0"
-	}
+  "name": "@wolfpack/desktop",
+  "license": "AGPL-3.0-only",
+  "version": "0.4.1",
+  "private": true,
+  "type": "commonjs",
+  "description": "Wolfpack Console desktop shell (Electron)",
+  "main": "electron/main.cjs",
+  "desktopName": "wolfpack-console.desktop",
+  "author": {
+    "name": "Luka Flores",
+    "email": "85141937+1uk4@users.noreply.github.com"
+  },
+  "homepage": "https://github.com/1uk4/wolfpack",
+  "ci": {
+    "affectedBy": [
+      "@wolfpack/hubd",
+      "@wolfpack/workerd",
+      "@wolfpack/wolfd"
+    ]
+  },
+  "scripts": {
+    "dev": "pnpm run build:console && electron .",
+    "electron:dev": "WOLFPACK_DEV_URL=${WOLFPACK_DEV_URL:-http://localhost:3000} electron .",
+    "build:console": "pnpm --filter @wolfpack/console run build:static",
+    "dist": "node scripts/dist.mjs",
+    "dist:signed": "node scripts/dist.mjs --signed",
+    "dist:sign-only": "node scripts/dist.mjs --sign-only"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "devDependencies": {
+    "electron": "^45.0.0",
+    "electron-builder": "26.18.0",
+    "concurrently": "^10.0.5",
+    "esbuild": "^0.28.0",
+    "@resvg/resvg-js": "^2.6.2",
+    "app-builder-lib": "26.18.0"
+  },
+  "engines": {
+    "node": ">=22.18"
+  }
 }

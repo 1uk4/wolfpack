@@ -1,6 +1,6 @@
 /**
  * Which package manager runs commands in a checkout. Dev and CI use pnpm; a checkout without pnpm-lock.yaml (an old runtime
- * checkout, or the release path) is still npm. Same rule as scripts/runtime-update.mjs.
+ * checkout, or the release path) is still npm. Same rule as packages/devtools/src/preview/runtime-update.mjs.
  */
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -44,7 +44,7 @@ export function consoleTestCommand(pm: Pm): Cmd {
   return pm === "pnpm" ? { cmd: "pnpm", args: ["--filter", "@wolfpack/console", "test"] } : { cmd: "npm", args: ["test", "-w", "@wolfpack/console"] };
 }
 
-/** Install and build one checkout (the same commands as scripts/runtime-update.mjs). */
+/** Install and build one checkout (the same commands as packages/devtools/src/preview/runtime-update.mjs). */
 export function buildCommands(pm: Pm): Cmd[] {
   return pm === "pnpm"
     ? [

@@ -6,6 +6,7 @@ import { loadWorkState } from "@wolfpack/kb-store/client";
 import type { KbRoots } from "@wolfpack/kb-store/shared";
 import { HubError, v1Error } from "./errors.js";
 import { contributionsRoot } from "../ports/layout.js";
+import { sweepStagedContributions } from "../services/contributions/contributions.js";
 import { createWorkWriter } from "../services/work/work-writes.js";
 import { createApprovalStore } from "../services/work/work-approvals.js";
 import { createWorkObservationStore } from "../services/work/work-observations.js";
@@ -66,6 +67,7 @@ export function wireWork(opts: HubOptions, d: WireWorkDeps) {
     if (n !== OWNER_ASSIGNEE && !(registry.list("wolves") as { name: string; status?: string }[]).some((w) => w.name === n && w.status === "active")) throw new HubError("invalid_request", `unknown assignee ${JSON.stringify(n).slice(0, 80)}: not an active wolf known to this hub`);
   };
   const approvals = createApprovalStore({ archive: opts.archiveItem, roots, dataDir: opts.dataDir, idempotency: workIdempotency, inboxRoot: opts.inboxRoot ?? contributionsRoot(opts.dataDir), now: () => new Date(opts.now?.() ?? Date.now()), onGraduated: (g) => derive.onGraduation(g), knownWolf: (n) => n === OWNER_ASSIGNEE || (registry.list("wolves") as { name: string; status?: string }[]).some((w) => w.name === n && w.status === "active") });
+  void sweepStagedContributions(opts.inboxRoot ?? contributionsRoot(opts.dataDir)); // staged files a crashed hubd left behind (best effort, off the loop)
   /** Close the open requests whose item is gone (reason "target gone"), and tell the console. Never throws. */
   const sweepOrphanRequests = (): void => {
     try {

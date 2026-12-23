@@ -1,4 +1,4 @@
-import { buildKbGraph, type KbWorkSource } from "@wolfpack/kb-read/graph";
+import { buildKbGraph, warmKbGraph, type KbWorkSource } from "@wolfpack/kb-read/graph";
 import { buildGraph } from "@wolfpack/protocol/graph";
 import { createGraphCache, graphKbEntries, loadGraphWorkItems, DEFAULT_GRAPH_MAX_ENTRIES } from "../../services/graph/graph-snapshot.js";
 import { loadMergedWorkStateAsync, queryWorkItems } from "../../services/work/work-reads.js";
@@ -56,6 +56,7 @@ async function kbGraphBodyBuild(ctx: HubCtx, domains: string[], domain: string |
     work = undefined;
     if (!st(ctx).fallbackLogged) { st(ctx).fallbackLogged = true; console.error(`hubd: kb graph: work state unreadable, falling back to the KB copy's work files: ${(e as Error).message}`); }
   }
+  await warmKbGraph(roots, { onlyDomains: domains }); // parse off the event loop; the sync build below then only stats
   const body = JSON.stringify(buildKbGraph(roots, { declared: declaredWorkspaces(opts.dataDir), onlyDomains: domains, ...(domain ? { domain } : {}), archivedWork, ...(work ? { work } : {}) }));
   if (st(ctx).kbGraphCache.size >= 16) st(ctx).kbGraphCache.delete(st(ctx).kbGraphCache.keys().next().value as string);
   st(ctx).kbGraphCache.set(key, { at: now, body });
@@ -79,6 +80,7 @@ async function graphBody(ctx: HubCtx, id: AuthIdentity | undefined, workspace: s
   }
   const rev = visible.map((d) => { try { const h = revisions.head(d); return `${d}:${h.epoch}:${h.revision}`; } catch { return d; } }).join(",");
   const key = JSON.stringify([worker ? ["worker", id?.hostId ?? null] : "all", visible, rev, workRev.n, pack?.revision ?? null]);
+  await warmKbGraph(roots, { onlyDomains: visible });
   return st(ctx).graphCache.get(key, () => {
     const shown = new Set(visible);
     const wolves = (registry.list("wolves") as { name: string; host?: string; domains?: string[]; status?: string }[])

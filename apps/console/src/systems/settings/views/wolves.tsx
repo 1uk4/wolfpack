@@ -9,7 +9,7 @@ import { loadOf, unwrap } from "../../../shared/query/hooks";
 import { StateBlock } from "../../../shared/ui/page";
 import { useModelCatalog } from "../../../shared/query/frame-hooks";
 import { ModelPicker, ModelSelectTrigger } from "../../../shared/chat-bar/model-picker";
-import { providerLabel } from "../../../shared/chat-bar/model-picker-rules";
+import { providerLabel, tierPick } from "../../../shared/chat-bar/model-picker-rules";
 import { useIsWide } from "../../../shared/ui/use-media";
 import { useUpdateWolf, useWolfEntry, useWolfNames } from "../hooks";
 import { OfflineNote, SectionTitle, SelectBox, SettingsRow, useRowSaves } from "./controls";
@@ -70,11 +70,7 @@ function WolfModels({ name }: { name: string }): ReactNode {
       models={models}
       includeAll
       {...(only ? { providers: only } : {})}
-      value={
-        typeof current === "string"
-          ? { provider: models.find((m) => m.id === current)?.provider ?? (typeof provider === "string" ? provider : (only?.[0] ?? "")), id: current }
-          : null
-      }
+      value={typeof current === "string" ? tierPick(models, current, typeof provider === "string" ? provider : undefined, only?.[0] ?? "") : null}
       onChange={(m) => (m ? onPick(m) : undefined)}
       notice={
         saves.error(row) ? (

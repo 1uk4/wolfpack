@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { ModelRow } from "@wolfpack/protocol";
-import { pickerProviders, badgeVisible, compactLabel, defaultDetail } from "./model-picker-rules.ts";
+import { tierPick, pickerProviders, badgeVisible, compactLabel, defaultDetail } from "./model-picker-rules.ts";
 
 const row = (o: Partial<ModelRow> & { id: string }): ModelRow => ({ provider: "anthropic", label: o.id, kind: "chat", codingChat: true, ...o });
 const rows: ModelRow[] = [
@@ -57,5 +57,17 @@ describe("pickerProviders options", () => {
       groups.find((g) => g.provider === "anthropic")!.models.some((m) => m.id === "a-1"),
       false,
     );
+  });
+});
+
+describe("tierPick", () => {
+  const dup = [
+    { provider: "anthropic", id: "sonnet-x" },
+    { provider: "plugin", id: "sonnet-x" },
+  ];
+  it("uses the tier's provider over the first catalog match, and falls back to the id lookup when unknown", () => {
+    assert.deepEqual(tierPick(dup, "sonnet-x", "plugin"), { provider: "plugin", id: "sonnet-x" });
+    assert.deepEqual(tierPick(dup, "sonnet-x", "anthropic"), { provider: "anthropic", id: "sonnet-x" });
+    assert.deepEqual(tierPick(dup, "sonnet-x"), { provider: "anthropic", id: "sonnet-x" });
   });
 });

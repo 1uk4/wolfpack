@@ -1,6 +1,6 @@
 # Launch scope: Wolfpack 0.2.0
 
-Launch: Mon 28 Dec 2026 (work-wolfpack-fwGDPTw).
+Launch: Mon 28 Dec 2026.
 
 ## IN (shipped and supported at 0.2.0)
 - hubd, workerd, wolfd, console at 0.2.0; desktop app on its own 0.4.x line.
@@ -21,5 +21,5 @@ Launch: Mon 28 Dec 2026 (work-wolfpack-fwGDPTw).
 - Roadmap phases 2 to 4 (KB service in containers, containerised wolves, Pi Durable daemon wolves).
 
 ## Freeze
-- From Sun 27 Dec until launch, only fixes land on `wolf/1uk4`.
+- From Sun 27 Dec until launch, only fixes land on the release branch.
 - After launch: 0.2.x patches only, until 4 Jan 2027.

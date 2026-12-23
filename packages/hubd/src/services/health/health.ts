@@ -46,8 +46,9 @@ export function createHubHealth(hosts?: () => HubHealthHost[]): HubHealth {
 }
 
 /** How hubd's own model calls (curator, sweeps) authenticate. Never returns the credential. */
-function memoryTransport(): "api" | "none" {
+function memoryTransport(): "api" | "plugin" | "none" {
   if (process.env.ANTHROPIC_API_KEY?.trim()) return "api";
+  if (process.env.HUBD_PLUGINS?.trim()) return "plugin";
   return "none";
 }
 

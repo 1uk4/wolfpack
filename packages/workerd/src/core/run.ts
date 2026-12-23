@@ -372,7 +372,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       busy: (n) => supervisor.wolfBusy(n),
       transport: (n) => {
         const c = supervisor.configs().find((x) => x.identity.name === n);
-        return c ? wolfTransport(c, opts.env ?? process.env) : "plugin";
+        return c ? wolfTransport(c, opts.env ?? process.env) : "api";
       },
       // Key presence (masks only, never values) so the Pack's Keys grid can show it.
       ...(opts.keyFile

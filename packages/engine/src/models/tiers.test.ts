@@ -29,6 +29,26 @@ const PACK: PackModels = {
   transport: { local: "api", vps: "api" },
 };
 
+describe("a stored pack transport.local of subscription", () => {
+  it("reads as plugin", () => {
+    expect(local(undefined, { ...PACK, transport: { local: "subscription" as never, vps: "api" } }).transport).toBe("plugin");
+  });
+});
+
+describe("removed built-in subscription provider ids", () => {
+  it("warns and falls back to the default provider instead of throwing, so an old wolf.yaml still loads", () => {
+    const t = local({
+      models: {
+        main: { provider: "claude-bridge" },
+        smart: { provider: ["claude", "stateless"].join("-") },
+        fast: { provider: ["pi", "claude", "bridge"].join("-") },
+      },
+    });
+    expect(TIERS.map((k) => t.tiers[k].piProvider)).toEqual(["anthropic", "anthropic", "anthropic"]);
+    expect(t.warnings.filter((w) => w.includes("no longer supported"))).toHaveLength(3);
+  });
+});
+
 const local = (wolf?: Parameters<typeof resolveModelTable>[0]["wolf"], pack: PackModels = PACK) => resolveModelTable({ pack, wolf, location: "local" });
 
 describe("resolveModelTable — layers and sources", () => {

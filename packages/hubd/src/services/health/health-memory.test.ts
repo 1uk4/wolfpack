@@ -20,5 +20,7 @@ describe("hubd self inventory entry: memoryTransport", () => {
     expect(keyed.memoryTransport).toBe("api");
     expect(JSON.stringify(keyed)).not.toContain("SECRET");
     expect(selfEntry({}).memoryTransport).toBe("none");
+    expect(selfEntry({ HUBD_PLUGINS: "acme" }).memoryTransport).toBe("plugin");
+    expect(selfEntry({ HUBD_PLUGINS: "acme", ANTHROPIC_API_KEY: "sk-x" }).memoryTransport).toBe("api");
   });
 });

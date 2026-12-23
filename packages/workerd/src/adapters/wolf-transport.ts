@@ -19,29 +19,33 @@ function ownCredentialProviders(plugins: readonly string[], env: NodeJS.ProcessE
   return out;
 }
 
+const warned = new Set<string>();
+
 /**
- * A wolf's transport: `"transport"` in the models.json next to the wolf's wolf.yaml wins; WOLF_TRANSPORT in the environment is only a
- * fallback for a wolf with no models.json transport (a global value must not turn a plug-in wolf into an API wolf).
- * FALLBACK: anything but an explicit "api" (missing file, unreadable, unparsable, no field, unknown value) is "plugin". A metered
- * key is never sent to a wolf on a guess; the cost of a wrong guess the other way is only a wolf that keeps its own credentials.
+ * A wolf's transport. The product is API-key first: a wolf is "plugin" (no Pack key) only when every tier of its models.json runs on a
+ * provider of an enabled plug-in that declares `ownCredentials`. Anything else (no models.json, no transport, a legacy "subscription",
+ * mixed or built-in tiers) is "api" and gets the key. A stored transport of plugin/subscription over built-in tiers is warned about once.
  */
 export function wolfTransport(config: Pick<WolfConfig, "file"> & { plugins?: readonly string[] }, env: NodeJS.ProcessEnv = process.env): WolfTransport {
-  let t: string | undefined;
+  let stored: string | undefined;
   try {
     const j = JSON.parse(readFileSync(join(dirname(config.file), "models.json"), "utf8")) as {
       transport?: unknown;
       tiers?: Record<string, { piProvider?: unknown } | undefined>;
     };
-    // Every tier on a provider of a plug-in that declares ownCredentials: the wolf is a plug-in wolf whatever transport says.
     const own = ownCredentialProviders(config.plugins ?? [], env);
     const used = Object.values(j.tiers ?? {}).map((x) => x?.piProvider);
     if (own.size > 0 && used.length > 0 && used.every((p) => typeof p === "string" && own.has(p))) return "plugin";
-    t = typeof j.transport === "string" && j.transport.trim() ? j.transport.trim() : undefined;
+    stored = typeof j.transport === "string" ? j.transport.trim() : undefined;
   } catch {
-    t = undefined;
+    stored = undefined;
   }
-  t ??= env.WOLF_TRANSPORT?.trim() || undefined;
-  return t === "api" ? "api" : "plugin";
+  stored ||= env.WOLF_TRANSPORT?.trim() || undefined;
+  if ((stored === "plugin" || stored === "subscription") && !warned.has(config.file)) {
+    warned.add(config.file);
+    console.warn(`wolf ${config.file}: transport "${stored}" but no tier runs on a plug-in that brings its own credentials; using the API key`);
+  }
+  return "api";
 }
 
 /** Names of the wolves that run on an API key: the only ones that receive or are restarted for the Anthropic key. */

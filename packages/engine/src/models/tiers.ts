@@ -227,6 +227,9 @@ export function isThinkingLevel(value: unknown): value is ThinkingLevel {
   return typeof value === "string" && (THINKING_LEVELS as readonly string[]).includes(value);
 }
 
+/** Built-in subscription provider ids that no longer exist; a config naming one falls back to the transport default with a warning. */
+const REMOVED_PROVIDER = /^(pi-)?claude-(stateless|agent-sdk|bridge)$/;
+
 /** A stored "subscription" (written before the rename) reads as "plugin". */
 const legacyTransport = (v: string | undefined): string | undefined => (v === "subscription" ? "plugin" : v);
 
@@ -275,7 +278,11 @@ export function resolveModelTable(input: ResolveInput): ModelTable {
     }
 
     // Provider: wolf tier > pack tier > the transport's default (legacy configs).
-    const configured = nonEmpty(wolfTier?.provider) ?? nonEmpty(packTier?.provider);
+    let configured = nonEmpty(wolfTier?.provider) ?? nonEmpty(packTier?.provider);
+    if (configured && REMOVED_PROVIDER.test(configured)) {
+      warnings.push(`${tier}: provider "${configured}" is no longer supported (built-in subscription providers were removed); using ${providers.pi}`);
+      configured = undefined;
+    }
     const piProvider = configured ? configured : providers.pi;
     const engineProvider = piProvider;
     if (ENGINE_STEP_TIERS.includes(tier) && !ENGINE_ADAPTER_PROVIDERS.includes(engineProvider) && !hasAdapter(engineProvider)) {

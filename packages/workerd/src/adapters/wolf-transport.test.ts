@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { apiWolfNames, wolfTransport } from "./wolf-transport.js";
 
 let root = "";
@@ -14,15 +14,18 @@ function wolf(name: string, models?: string) {
 }
 
 describe("wolfTransport", () => {
-  it("reads models.json beside wolf.yaml; the wolf's own transport beats WOLF_TRANSPORT, which is only a fallback; anything undeterminable is plugin", () => {
-    expect(wolfTransport(wolf("a", '{"transport":"api"}'), {})).toBe("api");
-    expect(wolfTransport(wolf("b", '{"transport":"plugin"}'), {})).toBe("plugin");
-    expect(wolfTransport(wolf("c", '{"transport":"api"}'), { WOLF_TRANSPORT: "subscription" })).toBe("api");
-    expect(wolfTransport(wolf("c2", '{"transport":"plugin"}'), { WOLF_TRANSPORT: "api" })).toBe("plugin");
-    expect(wolfTransport(wolf("d"), { WOLF_TRANSPORT: "api" })).toBe("api");
-    expect(wolfTransport(wolf("e"), {})).toBe("plugin");
-    expect(wolfTransport(wolf("f", "{not json"), {})).toBe("plugin");
-    expect(wolfTransport(wolf("g", '{"transport":"openrouter"}'), {})).toBe("plugin");
+  it("gives built-in tiers the key whatever the stored transport says, and warns once when the stored transport says plugin", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const tiers = { tiers: { main: { piProvider: "anthropic" } } };
+    expect(wolfTransport(wolf("a", JSON.stringify(tiers)), {})).toBe("api");
+    expect(wolfTransport(wolf("b"), {})).toBe("api");
+    expect(wolfTransport(wolf("c", "{not json"), {})).toBe("api");
+    expect(warn).not.toHaveBeenCalled();
+    const legacy = wolf("d", JSON.stringify({ transport: "subscription", ...tiers }));
+    expect(wolfTransport(legacy, {})).toBe("api");
+    expect(wolfTransport(legacy, {})).toBe("api");
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
   });
 });
 
@@ -46,7 +49,7 @@ describe("wolfTransport with a plug-in provider", () => {
 
 describe("apiWolfNames", () => {
   it("lists only the API-key wolves, which are the only ones a saved Anthropic key restarts", () => {
-    const wolves = [wolf("bridge", '{"transport":"plugin"}'), wolf("metered", '{"transport":"api"}'), wolf("unknown")];
-    expect(apiWolfNames(wolves, {})).toEqual(["metered"]);
+    const wolves = [wolf("metered", '{"transport":"api"}'), wolf("unknown")];
+    expect(apiWolfNames(wolves, {})).toEqual(["metered", "unknown"]);
   });
 });

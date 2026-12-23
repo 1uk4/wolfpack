@@ -14,6 +14,11 @@ describe("inventory link frames", () => {
     expect(parseLinkFrame(JSON.stringify({ t: "report" })).ok).toBe(false);
   });
 
+  it('an older workerd\'s transport "subscription" parses as "plugin", in wolves[] and memoryTransport', () => {
+    const ok = parseLinkFrame(JSON.stringify({ t: "report", entries: [{ ...entry, transport: "subscription", memoryTransport: "subscription" }] }));
+    expect(ok.ok && (ok.frame as { entries: unknown[] }).entries[0]).toMatchObject({ transport: "plugin", memoryTransport: "plugin" });
+  });
+
   it("a report frame's wolves[] is optional, keeps thread focus, and is capped at 64 wolves", () => {
     const wolf = { name: "alpha", state: "online", threads: [{ id: "t1", focus: { workspace: "demo", itemId: null, since: 7 } }] };
     const ok = parseLinkFrame(JSON.stringify({ t: "report", entries: [entry], wolves: [wolf] }));

@@ -25,6 +25,12 @@ function consoleToken(owner: boolean) {
   if (owner) s.setOwner(r.tokenId, true);
   return r;
 }
+function browserToken(owner: boolean) {
+  const s = createTokenStore(dir);
+  const r = s.redeem(s.mintPairingCode({ kind: "browser" }).code, owner ? "phone" : "visitor", "browser");
+  if (owner) s.setOwner(r.tokenId, true);
+  return r;
+}
 const call = (token: string, method: string, path: string, body?: unknown) =>
   fetch(hub.url + path, {
     method,
@@ -68,5 +74,16 @@ describe("owner-only routes", () => {
     const r = await call("test-worker-token-hA", "POST", "/v1/work/requests/nope/approve");
     expect(r.status).toBe(403);
     expect(((await r.json()) as { error: { code: string } }).error.details.reason).toBe("request_forbidden");
+  });
+
+  it("pack writes accept an owner browser token, and still refuse a non-owner browser token and a worker token", async () => {
+    const phone = browserToken(true);
+    const visitor = browserToken(false);
+    const patch = { patch: {} };
+    expect((await call(phone.token, "PATCH", "/v1/pack", patch)).status).not.toBe(403);
+    for (const token of [visitor.token, "test-worker-token-hA"]) {
+      const r = await call(token, "PATCH", "/v1/pack", patch);
+      expect(r.status).toBe(403);
+    }
   });
 });

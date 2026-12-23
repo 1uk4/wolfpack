@@ -127,9 +127,11 @@ export function createGates(deps: GateDeps) {
     if (!callerIsOwner(deps.tokens.list(), caller.tokenId)) throw new HubError("forbidden", "only an owner device can do this");
     return caller;
   }
-  /** Pack writes (pack, machine and wolf routes): a console token acting as the operator. Worker and browser tokens are 403. */
+  /** Pack writes (pack, machine and wolf routes): a console token, or an owner-flagged browser token (the owner's paired phone or desktop), acting as the operator. Worker and non-owner browser tokens are 403. */
   function packWriter(req: IncomingMessage, identity: AuthIdentity | undefined): Actor {
-    if (!identity || identity.kind !== "console") throw new HubError("forbidden", "only a console token can change the pack");
+    const ownerBrowser = identity?.kind === "browser" && !!identity.tokenId && callerIsOwner(deps.tokens.list(), identity.tokenId);
+    if (!identity || (identity.kind !== "console" && !ownerBrowser))
+      throw new HubError("forbidden", "only a console token or an owner device can change the pack");
     const actor = writeActor(req);
     if (actor.kind !== "operator") throw new HubError("forbidden", "pack writes need an operator actor");
     return actor;

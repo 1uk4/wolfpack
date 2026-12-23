@@ -1,7 +1,7 @@
 /**
  * Golden snapshots of the main-wolf prompt (system A) and of what a subagent receives (system G), work-wolfpack-rruLly7:
  * a safety net for the prompt cleanup. Memory/work/KB prompts are in packages/{engine,memory,kb}; the per-request
- * extension sections and the tool descriptions are in extensions/wolfpack-memory/prompts-golden.test.ts.
+ * extension sections and the tool descriptions are in packages/memory-extension/prompts-golden.test.ts.
  *
  * A. The system prompt as wolfd composes it (every block, the joined instructions), the strings wolfd injects into the
  *    conversation (task notice, ask answers, superseded notes, continue prompt, empty-ack nudge, error messages) and

@@ -3,15 +3,15 @@
 One command proves, on Linux, that **hubd + a non-link-only workerd + wolfd** work end to end: a scripted client goes through
 hubd's console relay, opens the home thread of wolf `hal2` (routing key = wolf **name**), posts a message and asserts the reply.
 
-    infra/tracer/run-tracer.sh        # needs a running Docker daemon; exit code = the client's (0 = pass)
+    deploy/proofs/tracer/run-tracer.sh        # needs a running Docker daemon; exit code = the client's (0 = pass)
 
 No secrets, no host mounts, no remote hosts. All state is under `/data` (tmpfs) and the container's `--rm` filesystem.
 
 ## Running it: `scripts/verify.sh` / `run-tracer.sh` (shared base, lock, fail-fast, result file)
-**Never poll. Run it in the foreground (it is bounded) and read `infra/tracer/out/result.txt`.** The last stdout line is the same single `TRACER PASS|FAIL ...` summary.
+**Never poll. Run it in the foreground (it is bounded) and read `deploy/proofs/tracer/out/result.txt`.** The last stdout line is the same single `TRACER PASS|FAIL ...` summary.
 
     scripts/verify.sh <branch|sha> [--kb|--ro-work|--max]     # owner: <=10 line summary + log path
-    infra/tracer/run-tracer.sh [MODE] [--ref <branch|sha>] [--build-only]  # agents (default ref HEAD; modes as above, plain = stub)
+    deploy/proofs/tracer/run-tracer.sh [MODE] [--ref <branch|sha>] [--build-only]  # agents (default ref HEAD; modes as above, plain = stub)
 
 - **Clean export**: the image is always built from `git archive <ref>` in a fresh temp dir, never the working tree (no macOS `node_modules`/`dist` leaking in). Uncommitted changes are NOT tested; commit first.
 - **Shared base** `wolfpack-tracer-base:<12 hex of sha256(Dockerfile.base)>`: apt, claude CLI, users, Playwright + chromium; upstream `node:22-bookworm` pinned by digest; apt signature checks are never weakened (no `[trusted=yes]`/allow-insecure; do not retag node images). Built once, kept. The per-run image (`Dockerfile`) adds only the repo, with a BuildKit npm cache mount, and is removed on exit along with the run's container. Other images are never touched.
@@ -37,8 +37,8 @@ workerd spawns wolfd as its own uid, so workerd and wolfd both run as `wolf-hal2
 registered in hubd's registry by name `hal2` on host `docker-01`; the worker token is minted with `hubd pair --kind worker --host-id`.
 
 ## Modes
-    infra/tracer/run-tracer.sh          # stub (default): scripted faux model, no secrets, CI-safe
-    infra/tracer/run-tracer.sh --max    # REAL wolfd bin + claude bridge (claude-stateless), billed to the owner's Max subscription
+    deploy/proofs/tracer/run-tracer.sh          # stub (default): scripted faux model, no secrets, CI-safe
+    deploy/proofs/tracer/run-tracer.sh --max    # REAL wolfd bin + claude bridge (claude-stateless), billed to the owner's Max subscription
 
 `--max` reads the token from `$CLAUDE_CODE_OAUTH_TOKEN_FILE` (default `~/.wolfpack/secrets/claude-oauth-token`, mode 600), else `$CLAUDE_CODE_OAUTH_TOKEN`
 (copied to a 0600 temp file, removed on exit). The file is bind-mounted **read-only** at `/run/secrets/claude-oauth-token`: never in the image, never in
@@ -84,18 +84,18 @@ So the claude child adds ~250 MiB while a turn runs (it exits afterwards: statel
 ## Dependency note
 `pi-claude-bridge-stateless` is `git+https://github.com/1uk4/pi-claude-bridge.git#45eb3f3…` (branch `stateless-core` is pushed there), so `pnpm install --frozen-lockfile` works without Mac paths.
 
-## Durability seam (H4): `infra/tracer/durability.sh` (stub mode, persistent volumes instead of tmpfs)
+## Durability seam (H4): `deploy/proofs/tracer/durability.sh` (stub mode, persistent volumes instead of tmpfs)
 Two named volumes (`/data`, `/home/wolf-hal2`). Phase 1 submits a turn through hubd's relay; with `TRACER_SLOW_MS` (default 15000) the stub model's first request takes 15 s and then calls the `write` tool, the second request answers `tracer-pong`. After 4 s the script `kill -9`s workerd then wolfd, `docker kill`s and removes the container, and starts a NEW container on the same volumes (phase 2: fresh hubd/workerd/wolfd, the turn is NOT resubmitted). Pass = the thread (`GET /v1/threads/hal2%2Fhome`) ends with one user message and the assistant reply `working\n\ntracer-pong` with its tool result, `busy:false`.
 "Resume" in the code: `startWolf` ends with `engine.resume()` (pi-durable `Harness.resume()`): the turn is a durable task in `<den>/session.sqlite`; unfinished tasks are rerun after a restart (the model request in flight is lost and re-issued, committed steps are not repeated; a task cut off too many times is parked, `restartLimit`). Subagents: `SubagentManager.recover()`. Observed: ~16 s after restart the turn completed, tool ran once.
 Harness caveat: a restarted container reuses low PIDs, so the work-server lock (`<hubd data>/run/work-server.lock`, liveness by pid) of the killed hubd named a live unrelated pid and hubd refused to start; the entrypoint clears `*run*/*.lock` in durable mode (a real reboot has the same hazard only if pids collide).
 
 ## `--kb` mode (H6): memory + KB through the hub, graduation preview
-    infra/tracer/run-tracer.sh --kb      # stub model, no secrets; exit 0 = `KB PROOF OK`
+    deploy/proofs/tracer/run-tracer.sh --kb      # stub model, no secrets; exit 0 = `KB PROOF OK`
 hubd holds a seeded KB (domain `tracerkb`, registry-granted to hal2, `workspaces: [tracerkb]` in wolf.yaml). hal2's `.env` (mode 600, loaded by `wolfd-kb.sh` like systemd `EnvironmentFile=`) carries `WOLFPACK_HUB_KB=1`, `WOLFPACK_HUB_URL`, `WOLFPACK_HUB_TOKEN` (a second worker token of the same host, minted with `hubd pair --kind worker --host-id`; workerd's `hub.json` is unreadable to the wolf) and `WORK_ENDPOINT`/`WORK_TOKEN` for the hub work proxy. wolfd then (code: `packages/kb-curate/src/hub-kb.ts`) runs `KbSync` (moved to `@wolfpack/kb-store/sync`, workerd re-exports it) into `<home>/kb-mirror` (KB_BASE) and feeds `<home>/ops/inbox/<wolf>/*.md` to hubd `POST /v1/contributions`. Without `WOLFPACK_HUB_KB=1` nothing changes (Syncthing wolves unaffected).
 `kb-proof.sh` asserts: (1) KB read: the seed entry is readable via the wolf's `/kb/entries/<id>` and sits in hal2's home mirror; no syncthing process/paths; den is under the wolf home. (2) a turn -> observation -> consolidate -> promote lands `contributions/hal2/caching-*.md` in hubd's store (content `tracer-kb-contribution`, `from: hal2`) and the inbox file moves to `sent/`. (3) `graduate/preview` -> `preview_ready` with token and the distilled contribution, hub store unchanged, lane empty, item not graduated/archived. Memory engine is a scripted `Engine` (the existing test seam) with the REAL memory/tasks extension sources (`kb-ext-entry.ts` bundled in the image); no LLM needed. The Work API is hubd's own scoped proxy `<hub>/v1/workapi/work` (the wolf's hub token is its `WORK_TOKEN`, `WORK_ENDPOINT=<hub>/v1/workapi`); the items are created through it, and a worker token of another host is shown to get 404/403.
 
 ## `--ro-work` mode (H6b): preview with the hub work store read-only
-    infra/tracer/run-tracer.sh --ro-work   # --kb, but after seeding, hubd's domains/*/work is a REAL read-only mount (bind + remount,ro; the container gets --cap-add SYS_ADMIN, only in this mode), so a write fails with EROFS like ProtectSystem=strict on sfo-01. The ledger stays writable.
+    deploy/proofs/tracer/run-tracer.sh --ro-work   # --kb, but after seeding, hubd's domains/*/work is a REAL read-only mount (bind + remount,ro; the container gets --cap-add SYS_ADMIN, only in this mode), so a write fails with EROFS like ProtectSystem=strict on sfo-01. The ledger stays writable.
 The entrypoint checks the mount is `ro` and that a hubd write fails with "Read-only file system". Same three proofs as `--kb`, plus (4): the preview reached `preview_ready` with the store read-only; `find domains/*/work` (path, size, mtime, mode) and the ledger sha256 are identical before and after; a create through `/v1/workapi` answers **503** `{error:"work store is read-only…", code:"work_store_read_only"}`, hubd's log shows EROFS, and the ledger sha256 is unchanged. (chmod would give EACCES, which maps to a different error, `work_store_permission_denied`, so it is not used.)
 Recon result: the preview only READS the Work API (GET list, GET item+body) and writes its token file in the wolf's own den (`<den>/tasks/graduation/<token>.json`); the one possible hub write is the pre-preview drain (PATCH Record) when the wolf's pool holds observations tagged to the item.
 Ledger ordering: `createWork` appends the event and then writes the `.md`. hubd now runs a **pre-flight write probe** (create + remove a temp file in the target `domains/<d>/work`) before every op that appends and writes a `.md`; if it fails, the typed error is returned and nothing is appended (the ledger is never truncated). A failure after a passing probe (ENOSPC mid-op) can still leave a ledger-only orphan; `hubd work-orphans --data-dir <dir>` (hubd stopped, even for the dry run) lists lone-`work.created` items with no `.md` whose whole subtree is orphaned; `--apply` appends `work.deleted` events (aborts over max(3, 10% of items) without `--force`).

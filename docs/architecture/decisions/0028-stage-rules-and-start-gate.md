@@ -26,7 +26,7 @@ Stage gates, placement, roll-up, graduation readiness and claim each carried the
 
 - F7: `PUT /v1/work/:id/hold` replaces claim; unclaim then goes. `unclaim` stays only to clear legacy `work.bound` events.
 - Hub-served shapes per workspace: the console and kb still read the default shape.
-- `task_bind` on a feature in `extensions/wolfpack-memory/unified-tasks.ts` still calls the hub claim, which now refuses a feature; the extension needs a follow-up in F7.
+- `task_bind` on a feature in `packages/memory-extension/unified-tasks.ts` still calls the hub claim, which now refuses a feature; the extension needs a follow-up in F7.
 - Literal kind names left outside the listed paths: hubd feature-assign cascade (`c.kind === "task"` in `applyOpsUnchecked`), `kb-graph-model.ts` `stageLabel`.
 
 ## F6-11: archived is a flag, not a stage

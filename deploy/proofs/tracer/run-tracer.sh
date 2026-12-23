@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Tracer runner (local Docker). Foreground, bounded, one result file. NEVER poll it: run it in the foreground and read infra/tracer/out/result.txt.
-#   infra/tracer/run-tracer.sh [MODE] [--ref <branch|sha>]     (default ref HEAD)
+# Tracer runner (local Docker). Foreground, bounded, one result file. NEVER poll it: run it in the foreground and read deploy/proofs/tracer/out/result.txt.
+#   deploy/proofs/tracer/run-tracer.sh [MODE] [--ref <branch|sha>]     (default ref HEAD)
 #   MODE: (none)=stub scripted model, --kb, --ro-work (kb + read-only work dirs), --max (real wolfd + claude, Max token)
 #   --build-only   ensure the base, build the per-run image and keep it tagged $TRACER_IMAGE (default wolfpack-tracer) for durability.sh / sim scripts.
 # Steps: lock -> preflight -> [base-build, only if wolfpack-tracer-base:<hash> is missing] -> build (git archive export, never the working tree) -> run-<mode>.
@@ -8,8 +8,8 @@
 #      TRACER_LOCK_DIR, TRACER_DOCKER_ARGS. Test seams: TRACER_TEST_BREAK_APT=1 (forces the base apt check with a broken keyring).
 # Portable: bash 3.2 (macOS), no flock/timeout needed. Exit code: 0 PASS, 1 FAIL, 2 usage/lock refused.
 set -uo pipefail
-ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-OUT="${TRACER_OUT:-$ROOT/infra/tracer/out}"; mkdir -p "$OUT"
+ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
+OUT="${TRACER_OUT:-$ROOT/deploy/proofs/tracer/out}"; mkdir -p "$OUT"
 MODE=stub; MODEFLAG=""; REF=HEAD; BUILD_ONLY=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -79,12 +79,12 @@ STEP=export
 COMMIT="$(git -C "$ROOT" rev-parse --verify --short=12 "$REF^{commit}" 2>/dev/null)" || fail "ref '$REF' not found in $ROOT"
 EXPORT="$(mktemp -d "${TMPDIR:-/tmp}/wolfpack-tracer-export.XXXXXX")"
 git -C "$ROOT" archive "$REF" | tar -x -C "$EXPORT" || fail "git archive $REF failed"
-[ -f "$EXPORT/infra/tracer/Dockerfile.base" ] || fail "ref $REF has no infra/tracer/Dockerfile.base"
+[ -f "$EXPORT/deploy/proofs/tracer/Dockerfile.base" ] || fail "ref $REF has no deploy/proofs/tracer/Dockerfile.base"
 # manifests-only dir for the cached `pnpm install` layer (workspace list derived from the ref's own package.json globs)
-node "$ROOT/infra/tracer/stage-manifests.mjs" "$EXPORT" > "$EXPORT/.manifests.list" 2>>"$LOG" || fail "staging workspace manifests failed (see log)"
+node "$ROOT/deploy/proofs/tracer/stage-manifests.mjs" "$EXPORT" > "$EXPORT/.manifests.list" 2>>"$LOG" || fail "staging workspace manifests failed (see log)"
 if [ -n "$(git -C "$ROOT" status --porcelain 2>/dev/null | grep -v '^??' | head -1)" ] && [ "$REF" = HEAD ]; then log "note: working tree has uncommitted changes; only commit $COMMIT is tested"; fi
-BASE_HASH="$(shasum -a 256 "$EXPORT/infra/tracer/Dockerfile.base" | cut -c1-12)"; BASE_TAG="wolfpack-tracer-base:$BASE_HASH"
-UPSTREAM="$(sed -n 's/^FROM \(node:[^ ]*\).*/\1/p' "$EXPORT/infra/tracer/Dockerfile.base" | head -1)"
+BASE_HASH="$(shasum -a 256 "$EXPORT/deploy/proofs/tracer/Dockerfile.base" | cut -c1-12)"; BASE_TAG="wolfpack-tracer-base:$BASE_HASH"
+UPSTREAM="$(sed -n 's/^FROM \(node:[^ ]*\).*/\1/p' "$EXPORT/deploy/proofs/tracer/Dockerfile.base" | head -1)"
 NEED_BASE=""; docker image inspect "$BASE_TAG" >/dev/null 2>&1 || NEED_BASE=1
 [ -z "${TRACER_TEST_BREAK_APT:-}" ] || NEED_BASE=1
 
@@ -111,12 +111,12 @@ fi
 export DOCKER_BUILDKIT=1
 if [ -n "$NEED_BASE" ] && [ -z "${TRACER_TEST_BREAK_APT:-}" ]; then
   log "== building shared base $BASE_TAG (one-time, slow)"; t0=$(date +%s)
-  run_step base-build "${TRACER_TIMEOUT_BASE:-1800}" "" docker build --progress=plain -f "$EXPORT/infra/tracer/Dockerfile.base" -t "$BASE_TAG" "$EXPORT/infra/tracer" >> "$LOG" 2>&1 || fail "base image build failed (see log)"
+  run_step base-build "${TRACER_TIMEOUT_BASE:-1800}" "" docker build --progress=plain -f "$EXPORT/deploy/proofs/tracer/Dockerfile.base" -t "$BASE_TAG" "$EXPORT/deploy/proofs/tracer" >> "$LOG" 2>&1 || fail "base image build failed (see log)"
   BASE_S=$(( $(date +%s) - t0 ))
 fi
 # ---- per-run image: repo only ----
 log "== building per-run image from $COMMIT on $BASE_TAG"; t0=$(date +%s)
-run_step build "${TRACER_TIMEOUT_BUILD:-900}" "" docker build --progress=plain --build-arg "BASE=$BASE_TAG" -f "$EXPORT/infra/tracer/Dockerfile" -t "$RUN_IMAGE" "$EXPORT" >> "$LOG" 2>&1 || fail "per-run image build failed (see log)"
+run_step build "${TRACER_TIMEOUT_BUILD:-900}" "" docker build --progress=plain --build-arg "BASE=$BASE_TAG" -f "$EXPORT/deploy/proofs/tracer/Dockerfile" -t "$RUN_IMAGE" "$EXPORT" >> "$LOG" 2>&1 || fail "per-run image build failed (see log)"
 BUILD_S=$(( $(date +%s) - t0 )); log "build: ${BUILD_S}s"
 if [ -n "$BUILD_ONLY" ]; then docker tag "$RUN_IMAGE" "${TRACER_IMAGE:-wolfpack-tracer}" && RESULT=PASS; exit 0; fi
 

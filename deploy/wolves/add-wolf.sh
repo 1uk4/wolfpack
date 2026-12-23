@@ -60,7 +60,7 @@ tmux_sock() {   # name -> tmux socket args
 [ -t 0 ] || die "add needs a terminal — it asks questions"
 
 id "$WOLF_USER" >/dev/null 2>&1 || die "user '$WOLF_USER' does not exist (this host has never been bootstrapped)"
-[ -d "$REPO/infra/scripts" ] || die "wolfpack repo not found at $REPO (set WOLFPACK_REPO)"
+[ -d "$REPO/deploy/wolves" ] || die "wolfpack repo not found at $REPO (set WOLFPACK_REPO)"
 command -v tmux    >/dev/null || die "tmux not installed"
 command -v claude  >/dev/null || die "claude not installed"
 command -v python3 >/dev/null || die "python3 not installed"
@@ -429,7 +429,7 @@ fi
 ###############################################################################
 step "writing /etc/systemd/system/${NAME}.service"
 
-UNIT_SRC="$REPO/infra/scripts/wolf.service.j2"
+UNIT_SRC="$REPO/deploy/wolves/wolf.service.j2"
 [ -f "$UNIT_SRC" ] || die "unit template not found at $UNIT_SRC"
 
 # A wolf with no Telegram config must not be launched with a channel listener.

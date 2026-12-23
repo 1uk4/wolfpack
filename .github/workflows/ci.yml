@@ -49,7 +49,7 @@ jobs:
         if: env.ANY == 'true'
         id: priv
         continue-on-error: true
-        run: node scripts/check-private-terms.mjs --denylist infra/privacy-denylist.txt
+        run: node scripts/check-private-terms.mjs --denylist .github/privacy-denylist.txt
       - name: lint (console, eslint)
         if: env.ANY == 'true'
         id: lint

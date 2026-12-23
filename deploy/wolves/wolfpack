@@ -327,7 +327,7 @@ EOF
 
   # Re-render the systemd unit from the SAME template add-wolf.sh uses - no second
   # copy of the unit definition to drift (mirrors add-wolf.sh).
-  local unit_src="$REPO/infra/scripts/wolf.service.j2"
+  local unit_src="$REPO/deploy/wolves/wolf.service.j2"
   [ -f "$unit_src" ] || die "unit template not found at $unit_src"
   python3 -c 'import jinja2' 2>/dev/null || die "python3 jinja2 missing (apt install python3-jinja2)"
 
@@ -364,7 +364,7 @@ PY
 }
 
 cmd_add() {
-  local script="$REPO/scripts/add-wolf.sh"
+  local script="$REPO/deploy/wolves/add-wolf.sh"
   [ -x "$script" ] || die "add script not found at $script"
   [ $# -le 1 ] || die "usage: wolfpack add [name]"
   need_root add "$@"
@@ -372,7 +372,7 @@ cmd_add() {
 }
 
 cmd_rename() {
-  local script="$REPO/scripts/rename-wolf.sh"
+  local script="$REPO/deploy/wolves/rename-wolf.sh"
   [ -x "$script" ] || die "rename script not found at $script"
   [ $# -eq 2 ] || die "usage: wolfpack rename <old> <new>"
   need_root rename "$@"

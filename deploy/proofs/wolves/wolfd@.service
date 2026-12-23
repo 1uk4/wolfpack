@@ -19,7 +19,7 @@ Group=wolf-%i
 # Read by systemd as root BEFORE dropping privileges (so .env may be 600 owned by the wolf); no leading "-": a missing file is a hard failure.
 EnvironmentFile=/home/wolf-%i/.env
 Environment=HOME=/home/wolf-%i WOLF_HOME=/home/wolf-%i
-# Few concurrent claude children on a 2 GB / 1 CPU host (measured ~250 MiB each; see infra/wolves/README.md). Override per wolf in a drop-in.
+# Few concurrent claude children on a 2 GB / 1 CPU host (measured ~250 MiB each; see deploy/proofs/wolves/README.md). Override per wolf in a drop-in.
 Environment=WOLFPACK_SUBAGENT_HOST_MAX=3
 WorkingDirectory=/home/wolf-%i
 # Guards in front of launch.sh (which repeats the key/token checks): .env must be 600, no metered key.

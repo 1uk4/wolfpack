@@ -2,7 +2,7 @@
 # wolf-health.sh - CPU/memory health of a Wolfpack host and the resources each wolf is using.
 #
 # Wolves are discovered from systemd, not hardcoded: any unit whose Description
-# is "Wolfpack - <name>" (see infra/scripts/wolf.service.j2) is a
+# is "Wolfpack - <name>" (see deploy/wolves/wolf.service.j2) is a
 # wolf. Renaming a wolf therefore needs no change here.
 #
 #   ./wolf-health.sh              one reading, human readable

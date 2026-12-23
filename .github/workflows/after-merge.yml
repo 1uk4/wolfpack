@@ -117,14 +117,14 @@ jobs:
         with:
           scope: ${{ inputs.scope }}
       - name: stub tracer (hubd + workerd + stub wolfd, no secrets)
-        if: env.TRACER == 'true' && hashFiles('infra/tracer/run-tracer.sh') != ''
-        run: infra/tracer/run-tracer.sh
+        if: env.TRACER == 'true' && hashFiles('deploy/proofs/tracer/run-tracer.sh') != ''
+        run: deploy/proofs/tracer/run-tracer.sh
       - name: upload tracer logs
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: tracer-out
-          path: infra/tracer/out/
+          path: deploy/proofs/tracer/out/
           retention-days: 7
           if-no-files-found: ignore
 

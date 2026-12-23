@@ -113,11 +113,11 @@ export function computeAffected(changed, workspaces, scriptsDist = []) {
     scriptsTests,
     consoleTests,
     /** PR-into-home-branch gate: the runtime packages, extensions and the tracer, whose breakage only the slow project or the stub tracer catches */
-    runtime: ["@wolfpack/wolfd", "@wolfpack/hubd", "@wolfpack/workerd", "@wolfpack/kb-store", "@wolfpack/kb-curate", "@wolfpack/kb-core", "@wolfpack/kb-read", "@wolfpack/memory"].some((p) => hit.has(p)) || has(/^packages\/[a-z]+-extension\//) || has(/^infra\/tracer\//),
-    tracer: tracerPk.some((p) => hit.has(p)) || has(/^infra\/tracer\//),
+    runtime: ["@wolfpack/wolfd", "@wolfpack/hubd", "@wolfpack/workerd", "@wolfpack/kb-store", "@wolfpack/kb-curate", "@wolfpack/kb-core", "@wolfpack/kb-read", "@wolfpack/memory"].some((p) => hit.has(p)) || has(/^packages\/[a-z]+-extension\//) || has(/^deploy\/proofs\/tracer\//),
+    tracer: tracerPk.some((p) => hit.has(p)) || has(/^deploy\/proofs\/tracer\//),
     /** the app supervisor test runs real hubd/workerd/wolfd bundles (apps/desktop/electron); it needs the runtime build step */
     desktopTests: has(/^apps\/desktop\//) || tracerPk.some((p) => hit.has(p)) || hit.has("@wolfpack/memory") || hit.has("@wolfpack/protocol"),
-    release: has(/^infra\/release\//) || has(/^deploy\/release\//) || packages.includes("@wolfpack/wolfd") || has(/^scripts\/[^/]*release[^/]*$/) || has(/^pnpm-lock\.yaml$/),
+    release: has(/^deploy\/proofs\/release\//) || has(/^deploy\/release\//) || packages.includes("@wolfpack/wolfd") || has(/^scripts\/[^/]*release[^/]*$/) || has(/^pnpm-lock\.yaml$/),
   };
 }
 

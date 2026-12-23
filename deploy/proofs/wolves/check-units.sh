@@ -7,6 +7,6 @@ need 'wolfd@.service' User=wolf-%i MemoryMax= NoNewPrivileges=yes ProtectSystem=
 grep -q 'WOLFPACK_SUBAGENT_HOST_MAX=3' 'wolfd@.service' || { echo "MISSING SUBAGENT_HOST_MAX"; fail=1; }
 need workerd-wolves.service User=workerd-wolves NoNewPrivileges=yes ProtectSystem=strict ProtectHome=yes StateDirectory=workerd-wolves CapabilityBoundingSet=
 if grep -v '^#' workerd-wolves.service | grep -q -- 'ExecStart=.*--link-only'; then echo "workerd-wolves must not be link-only"; fail=1; fi
-git diff --quiet HEAD -- ../../deploy/workerd/workerd.service || { echo "link-only deploy/workerd/workerd.service modified"; fail=1; }
+git diff --quiet HEAD -- ../../../deploy/workerd/workerd.service || { echo "link-only deploy/workerd/workerd.service modified"; fail=1; }
 if command -v systemd-analyze >/dev/null; then systemd-analyze verify ./workerd-wolves.service './wolfd@.service' || fail=1; fi
 [ $fail = 0 ] && echo "units OK"; exit $fail

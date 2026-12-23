@@ -14,11 +14,13 @@
   "dependencies": {
     "@wolfpack/client": "*",
     "@wolfpack/engine": "*",
-    "@wolfpack/memory": "*",
     "@wolfpack/kb-core": "*",
     "@wolfpack/kb-curate": "*",
     "@wolfpack/kb-read": "*",
-    "@wolfpack/kb-store": "*"
+    "@wolfpack/kb-store": "*",
+    "@wolfpack/memory": "*",
+    "@wolfpack/protocol": "*",
+    "@wolfpack/wolfd": "*"
   },
   "wolfpack": {
     "assets": [

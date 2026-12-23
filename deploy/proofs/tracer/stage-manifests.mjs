@@ -1,7 +1,7 @@
 // Stages the package.json of every npm workspace (derived from the root package.json "workspaces" globs) plus the root manifest and lockfile
 // into <export-dir>/.manifests/, keeping relative paths. The tracer Dockerfile COPYs only that dir before `pnpm install`, so a source-only change
 // does not invalidate the install layer, and a new workspace package cannot be silently missed.
-//   node infra/tracer/stage-manifests.mjs <export-dir>      prints the staged relative paths, one per line
+//   node deploy/proofs/tracer/stage-manifests.mjs <export-dir>      prints the staged relative paths, one per line
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 const root = process.argv[2];

@@ -15,6 +15,7 @@
     "browser"
   ],
   "dependencies": {
+    "@wolfpack/engine": "*",
     "playwright-core": "1.63.0",
     "tldts": "7.4.19"
   },

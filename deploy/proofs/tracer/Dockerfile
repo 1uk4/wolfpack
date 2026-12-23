@@ -1,5 +1,5 @@
 # Per-run tracer image: ONLY the repo on top of the shared base (see Dockerfile.base). Built by run-tracer.sh from a clean `git archive` export.
-#   docker build -f infra/tracer/Dockerfile --build-arg BASE=wolfpack-tracer-base:<hash> <export dir>
+#   docker build -f deploy/proofs/tracer/Dockerfile --build-arg BASE=wolfpack-tracer-base:<hash> <export dir>
 ARG BASE
 FROM ${BASE}
 WORKDIR /opt/wolfpack
@@ -12,11 +12,10 @@ RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --froze
 COPY tsconfig.json ./
 COPY packages ./packages
 COPY apps ./apps
-COPY extensions ./extensions
 RUN pnpm exec tsc --build
-COPY infra/tracer/kb-ext-entry.ts ./kb-ext-entry.ts
+COPY deploy/proofs/tracer/kb-ext-entry.ts ./kb-ext-entry.ts
 # --kb mode: the real memory/tasks extension sources as one ESM file (packages stay external, resolved from /opt/wolfpack/node_modules)
 RUN pnpm exec esbuild kb-ext-entry.ts --bundle --platform=node --format=esm --packages=external --outfile=kb-ext.mjs --log-level=warning
 # no recursive chmod over /opt (it copied the whole tree into a new 140s layer): root writes with umask 022, so everything is already world-readable
-COPY --chmod=755 infra/tracer /opt/tracer
+COPY --chmod=755 deploy/proofs/tracer /opt/tracer
 ENTRYPOINT ["/opt/tracer/entrypoint.sh"]

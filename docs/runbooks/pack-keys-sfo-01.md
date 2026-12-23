@@ -12,17 +12,17 @@ Turns on the Pack's Keys page for sfo-01: keys sent from the Pack are stored in 
 - The Pack's key wins over the machine's environment; the old places stay as fallback.
 - **Subscription wolves never receive the Pack's Anthropic key.** Only wolves whose transport is `api` get `ANTHROPIC_API_KEY` from the key file, and a save restarts only those wolves. A wolf's transport is its own `"transport"` in the `models.json` beside its `wolf.yaml`; `WOLF_TRANSPORT` is only a fallback for a wolf with none (the wolf's own value always wins). If the transport cannot be determined, the wolf is treated as subscription (a metered key is never sent on a guess). workerd reports each wolf's transport in its inventory, and the Keys grid shows a muted "Claude subscription" in the Chat row for a machine whose wolves are all subscription. The Deepgram key is not affected (the console reads it itself).
 - **On sfo-01 the Pack Anthropic key feeds only the hub's curator and memory** (hubd), not the wolves. A later feature (work-wolfpack-dcyQcRG) makes the bridge easy to set up.
-- workerd merges the key file over the environment of every API-key wolfd it spawns. On sfo-01 workerd-wolves does not spawn wolfd itself: its "wolfd command" is `wolfd-unit.sh`, which asks systemd for `wolfd@<name>`. That env is not forwarded to the unit. So on sfo-01 a key saved in the Pack **does not reach the wolves**, and it must not: `wolfd@.service` has an `ExecStartPre` that refuses to start when `ANTHROPIC_API_KEY` is set ("a wolfd wolf never runs on a metered key", exit 78). **Do not add the key file as an `EnvironmentFile=` of `wolfd@`.** (The owner's plan listed that drop-in; it would stop every wolf. Skipped on purpose. Changing that guard is an `infra/` change and needs its own decision.)
+- workerd merges the key file over the environment of every API-key wolfd it spawns. On sfo-01 workerd-wolves does not spawn wolfd itself: its "wolfd command" is `wolfd-unit.sh`, which asks systemd for `wolfd@<name>`. That env is not forwarded to the unit. So on sfo-01 a key saved in the Pack **does not reach the wolves**, and it must not: `wolfd@.service` has an `ExecStartPre` that refuses to start when `ANTHROPIC_API_KEY` is set ("a wolfd wolf never runs on a metered key", exit 78). **Do not add the key file as an `EnvironmentFile=` of `wolfd@`.** (The owner's plan listed that drop-in; it would stop every wolf. Skipped on purpose. Changing that guard is an `deploy/proofs/` change and needs its own decision.)
 - The console reads the key file first for the Deepgram dictation token and for the Anthropic key it uses itself (path from `WOLFPACK_KEY_FILE` only; with it unset the console has no Pack key file). It does not copy Pack keys into its own environment, so none reaches a child process. It ignores a world-writable key file (logged, never the value). It neither reads nor writes `auth.json` any more (see step 0).
 - hubd and the curator/sweep read keys only from their process environment (the crawl service takes `ANTHROPIC_API_KEY` from env). An `EnvironmentFile=` drop-in on `hubd.service` covers them. No code reads the file there. **So after you change the Anthropic key, restart `hubd`** (`systemctl restart hubd.service`): its curator and memory read the environment only when the unit starts, and the Keys page shows "Saved. No wolf on this machine uses it; the hub's memory picks it up after the hub restarts."
 - A pre-existing `ANTHROPIC_API_KEY` in workerd's own environment is still inherited by every wolf it spawns, so do not set one there.
 
-## Names (verified against infra/ and deploy/)
+## Names (verified against deploy/proofs and deploy/)
 | thing | name | source |
 |---|---|---|
-| workerd for VPS wolves | unit `workerd-wolves.service`, user/group `workerd-wolves`, state `/var/lib/workerd-wolves` (StateDirectoryMode 0700), env `/etc/wolfpack/workerd-wolves.env` | `infra/wolves/workerd-wolves.service` |
+| workerd for VPS wolves | unit `workerd-wolves.service`, user/group `workerd-wolves`, state `/var/lib/workerd-wolves` (StateDirectoryMode 0700), env `/etc/wolfpack/workerd-wolves.env` | `deploy/proofs/wolves/workerd-wolves.service` |
 | link-only workerd | unit `workerd.service`, user `workerd` | `deploy/workerd/workerd.service` (not touched here: it supervises nothing, no wolves) |
-| wolves | unit `wolfd@<name>.service`, user/group `wolf-<name>`, `/home/wolf-<name>/.env` mode 600 | `infra/wolves/wolfd@.service`, `provision-wolf.sh` |
+| wolves | unit `wolfd@<name>.service`, user/group `wolf-<name>`, `/home/wolf-<name>/.env` mode 600 | `deploy/proofs/wolves/wolfd@.service`, `provision-wolf.sh` |
 | hubd | unit `hubd.service`, user/group `hubd`, env `/etc/wolfpack/hubd.env` | `deploy/hubd/hubd.service` |
 
 List what is really on the box (names may differ):
@@ -54,7 +54,7 @@ If the list has none of these names (or the file is absent), nothing to do.
 ## 1. Preconditions
 ```
 # the release with Pack keys is installed (workerd, hubd and console all at the new version)
-curl -s http://127.0.0.1:7143/healthz | head -c 300; echo          # workerd-wolves version (port 7143 per infra/wolves/README.md; check on the box)
+curl -s http://127.0.0.1:7143/healthz | head -c 300; echo          # workerd-wolves version (port 7143 per deploy/proofs/wolves/README.md; check on the box)
 ls -l /opt/wolfpack-workerd-wolves/current /opt/wolfpack-hubd/current /opt/wolfpack-console/current
 # backups of units, drop-ins and env files (copies stay root-only; do not open them)
 d=/root/pack-keys-backup-$(date +%Y%m%d-%H%M); mkdir -m 700 $d
@@ -150,8 +150,8 @@ The key file and group can stay (unused) or be removed later: `rm /var/lib/wolfp
 - Never edit files under `/etc/systemd/system/*.service` directly or the shipped units in the repo; use drop-ins.
 
 ## Could not verify (check on the box)
-- Port 7143 for the healthz probe and that `curl` to it is allowed (from `infra/wolves/README.md`).
+- Port 7143 for the healthz probe and that `curl` to it is allowed (from `deploy/proofs/wolves/README.md`).
 - That `workerd-wolves` runs the new workerd bundle with `WORKERD_KEY_FILE` honoured (needs the release build).
 - That `ReadWritePaths=` in the drop-in is enough under `ProtectSystem=strict` for the atomic temp-file + rename in `/var/lib/wolfpack-keys` (look for EACCES/EROFS in `journalctl -u workerd-wolves`).
-- The real unit/user names on the box (listing commands above), and that no extra wolves or consoles exist beyond `infra/`.
+- The real unit/user names on the box (listing commands above), and that no extra wolves or consoles exist beyond `deploy/proofs/`.
 - Whether sfo-01's console holds keys in `auth.json`: see step 0.

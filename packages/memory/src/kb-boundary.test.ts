@@ -76,11 +76,11 @@ describe("memory and the KB (the port boundary)", () => {
 
 describe("no second direct caller of /v1/contributions", () => {
   it("only the route table, the SDK, the hub and the two delivery transports name the route", () => {
-    const roots = ["packages", "apps", "extensions"].map((d) => join(REPO, d));
+    const roots = ["packages", "apps"].map((d) => join(REPO, d));
     // only checked-in sources: build output (e.g. the desktop runtime bundles CI builds before the tests) bundles the transports and is not a caller
     let tracked: Set<string> | null = null;
     try {
-      tracked = new Set(execFileSync("git", ["ls-files", "packages", "apps", "extensions"], { cwd: REPO, encoding: "utf-8" }).split("\n").filter(Boolean));
+      tracked = new Set(execFileSync("git", ["ls-files", "packages", "apps"], { cwd: REPO, encoding: "utf-8" }).split("\n").filter(Boolean));
     } catch {
       tracked = null; // no git: fall back to the walk
     }

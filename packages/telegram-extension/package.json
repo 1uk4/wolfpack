@@ -27,5 +27,8 @@
     "@earendil-works/pi-agent-core": "*",
     "@earendil-works/pi-coding-agent": "*",
     "typebox": "*"
+  },
+  "dependencies": {
+    "@wolfpack/engine": "*"
   }
 }

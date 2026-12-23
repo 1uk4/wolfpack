@@ -394,6 +394,22 @@ describe("hub thread relay", () => {
     await eventually(() => closed, "never-draining client closed", 15_000);
   }, 20_000);
 
+  it("keeps a held idle stream open past stallMs when upstream sends only keepalive comments", async () => {
+    await hub.close();
+    rmSync(dir, { recursive: true, force: true });
+    await start({ stallMs: 150, headTimeoutMs: 150 });
+    const { m } = await streamMachine();
+    const a = await open({ "Last-Event-ID": "b1:0" });
+    const r = m.reqs()[0]!;
+    for (let i = 1; i <= 4; i++) {
+      await sleep(100);
+      sseChunk(m, r, i, ": ka\n\n");
+    }
+    expect(a.ended).toBe(false); // 400ms, well past stallMs, with 0 frames
+    expect(a.text).not.toContain("error");
+    a.close();
+  });
+
   it("a dropped link ends open thread streams with an error frame, not a hang", async () => {
     const { m, emit } = await streamMachine();
     const a = await open();

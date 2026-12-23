@@ -52,7 +52,7 @@ const KB_LEDGER = "ledger/events.jsonl";
 const KB_USAGE = "ledger/kb-usage.json";
 const IDEMPOTENCY = "link/work-idempotency.jsonl";
 const INCLUDE_FILES = [WORK_LEDGER, KB_LEDGER, KB_USAGE, "pack/pack.yaml", "pack/wolf-cwd.json", IDEMPOTENCY];
-/** Older archives carried the retired registry.json; import still accepts it (verified, then dropped: hubd reads pack.yaml only). */
+/** Older archives carried the retired registry.json; import still accepts it (verified, then skipped: hubd reads pack.yaml only). */
 const IMPORT_ONLY_FILES = ["registry/registry.json"];
 const INCLUDE_TREES = ["kb/base", "kb/ops/contributions", "kb-rev"];
 

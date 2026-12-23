@@ -4,11 +4,11 @@ import { ChevronDown, ChevronRight, Pause, Play } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { EmptyState, ErrorState, LoadingState } from "../../../shared/ui/states";
 import { useGraph, useKbChanges } from "../hooks";
-import { enrichChanges, fireOrder, FIRE_GAP_MS, groupBatches, nodeIdsOf, replayWolfNames, type Batch } from "../model/kb-replay";
+import { batchTimeLabel, enrichChanges, fireOrder, FIRE_GAP_MS, batchesHeader, lastBatches, nodeIdsOf, replayWolfNames, type Batch } from "../model/kb-replay";
 import { openGraphItem } from "../model/open-graph-item";
 import { replayBus } from "../model/replay-bus";
 
-const hhmm = (t: number): string => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const hhmm = (t: number): string => batchTimeLabel(t, Date.now());
 const countText = (c: Record<string, number>): string =>
   Object.entries(c)
     .map(([k, n]) => `${n} ${k}`)
@@ -29,8 +29,8 @@ export function KbReplayer(): ReactNode {
     return () => clearInterval(id);
   }, []);
   const batches = useMemo(
-    () => groupBatches(enrichChanges(q.data ?? [], graph.data?.kb.nodes ?? [], graph.data?.kb.edges ?? []), now),
-    [q.data, graph.data?.kb, now],
+    () => lastBatches(enrichChanges(q.data ?? [], graph.data?.kb.nodes ?? [], graph.data?.kb.edges ?? []), now, q.truncated),
+    [q.data, q.truncated, graph.data?.kb, now],
   );
   const [open, setOpen] = useState<string | null>(null);
   // One batch plays at a time: `n` entries have fired; `running` false is paused. Finishing resets to idle.
@@ -91,9 +91,8 @@ export function KbReplayer(): ReactNode {
       />
     );
   if (!q.data) return <LoadingState label="Loading KB changes…" />;
-  if (batches.length === 0) return <EmptyState title="No changes in the last 24 hours" hint="Filings show here as the wolves write." />;
+  if (batches.length === 0) return <EmptyState title="No changes yet" hint="Filings show here as the wolves write." />;
 
-  const total = batches.reduce((n, b) => n + b.changes.length, 0);
   return (
     <div className="flex min-w-0 flex-col gap-3">
       {q.failed.length > 0 && (
@@ -111,8 +110,8 @@ export function KbReplayer(): ReactNode {
         </p>
       )}
       <p className="text-xs text-muted-foreground">
-        Last 24h ·{q.allDomains ? "" : " wolfpack only for now ·"} {batches.length} {batches.length === 1 ? "batch" : "batches"} · {total}{" "}
-        {total === 1 ? "change" : "changes"}
+        {batchesHeader(batches)}
+        {q.allDomains ? "" : " · wolfpack only for now"}
       </p>
       <ul className="flex flex-col gap-1.5" aria-label="Batches">
         {batches.map((b) => (

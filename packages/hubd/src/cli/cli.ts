@@ -532,7 +532,13 @@ export function curatorFromEnv(env: NodeJS.ProcessEnv): CuratorOptions {
   return {
     ...(enabled === undefined ? {} : { enabled }),
     pollMs,
-    ...(env.HUBD_PLUGINS?.trim() ? { plugins: env.HUBD_PLUGINS.split(",").map((x) => x.trim()).filter(Boolean) } : {}),
+    ...(env.HUBD_PLUGINS?.trim()
+      ? {
+          plugins: env.HUBD_PLUGINS.split(",")
+            .map((x) => x.trim())
+            .filter(Boolean),
+        }
+      : {}),
     ...(env.HUBD_CURATOR_MODELS?.trim() ? { modelsFile: env.HUBD_CURATOR_MODELS.trim() } : {}),
     ...(env.HUBD_EMBED_URL?.trim() ? { embedUrl: env.HUBD_EMBED_URL.trim() } : {}),
     ...(env.HUBD_EMBED_MODEL?.trim() ? { embedModel: env.HUBD_EMBED_MODEL.trim() } : {}),

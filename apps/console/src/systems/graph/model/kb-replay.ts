@@ -1,4 +1,4 @@
-// KB replayer (pure): the last 24h of KB changes grouped into batches, opacity by age, and a batch's paths as graph node ids.
+// KB replayer (pure): the newest KB change batches grouped into batches, opacity by age, and a batch's paths as graph node ids.
 import type { KbActivityChange } from "@wolfpack/protocol";
 
 /** The domain read first: its answer says whether the hub is non-blocking (`source.activityAsync`) and lists every domain. */
@@ -26,7 +26,8 @@ export function sequentialEnabled(states: ReadonlyArray<ReadState | undefined>):
   });
 }
 
-export const WINDOW_MS = 24 * 3_600_000;
+/** The replayer lists this many newest batches, whatever their age. */
+export const MAX_BATCHES = 10;
 
 export type Change = Pick<KbActivityChange, "at" | "entryId" | "action" | "title" | "domain" | "path" | "runId" | "from" | "denTopicId">;
 
@@ -70,11 +71,11 @@ export function domainOfEntryId(entryId: string): string | undefined {
   return /^kb-([^-]+)-/.exec(entryId)?.[1];
 }
 
-/** Groups changes within [now-24h, now]: sorted by time, consecutive changes under 10 minutes apart (any domain) chain into one batch, no span cap; a runId's changes never split (batches sharing a runId merge). Batch id: the runId when exactly one, else derived from the oldest change. Newest batch first, changes inside newest first. */
+/** Groups changes up to `now` (no age limit): sorted by time, consecutive changes under 10 minutes apart (any domain) chain into one batch, no span cap; a runId's changes never split (batches sharing a runId merge). Batch id: the runId when exactly one, else derived from the oldest change. Newest batch first, changes inside newest first. */
 export function groupBatches(changes: readonly Change[], now: number): Batch[] {
   const items = changes
     .map((c) => ({ c, t: Date.parse(c.at) }))
-    .filter((x) => Number.isFinite(x.t) && x.t <= now && now - x.t <= WINDOW_MS)
+    .filter((x) => Number.isFinite(x.t) && x.t <= now)
     .sort((x, y) => x.t - y.t);
   const parent = items.map((_, i) => i);
   const find = (i: number): number => {
@@ -192,4 +193,31 @@ export function replayWolfNames(changes: ReadonlyArray<Pick<Change, "from">>, kn
   const out: string[] = [];
   for (const c of changes) if (c.from && known.has(c.from) && !out.includes(c.from)) out.push(c.from);
   return out;
+}
+
+/** The newest `MAX_BATCHES` batches of `changes` (any age). `truncated`: a domain's read came back full, so its oldest batch may be cut; that batch is dropped unless 10 newer ones exist. */
+export function lastBatches(changes: readonly Change[], now: number, truncated = false): Batch[] {
+  const all = groupBatches(changes, now);
+  return (truncated ? all.slice(0, -1) : all).slice(0, MAX_BATCHES);
+}
+
+/** Header count copy: "Last 10 batches · 8 changes", "Last batch · 2 changes". Undefined for no batches. */
+export function batchesHeader(batches: readonly Batch[]): string | undefined {
+  if (batches.length === 0) return undefined;
+  const n = batches.reduce((a, b) => a + b.changes.length, 0);
+  const head = batches.length === 1 ? "Last batch" : `Last ${batches.length} batches`;
+  return `${head} · ${n} ${n === 1 ? "change" : "changes"}`;
+}
+
+/** A batch's time label: time only for today, weekday and time within the last 7 days, otherwise day, month and time. Calendar days in local time. */
+export function batchTimeLabel(ts: number, now: number, locale?: string): string {
+  const d = new Date(ts);
+  const dayStart = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const days = Math.round((dayStart(new Date(now)) - dayStart(d)) / 86_400_000);
+  const time = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(d);
+  if (days <= 0) return time;
+  if (days < 7) return `${new Intl.DateTimeFormat(locale, { weekday: "short" }).format(d)} ${time}`;
+  const day = new Intl.DateTimeFormat(locale, { day: "numeric" }).format(d);
+  const month = new Intl.DateTimeFormat(locale, { month: "short" }).format(d);
+  return `${day} ${month}, ${time}`;
 }

@@ -1,6 +1,14 @@
 import { request, type ClientRequest, type RequestOptions } from "node:http";
 import { performance } from "node:perf_hooks";
-import { WORKERD_REPORT_EVERY_MS, PluginCatalogProviderSchema, PresenceThreadSchema, type InventoryEntry, type PluginCatalogProvider, type PresenceThread, type PresenceWolfReport } from "@wolfpack/protocol";
+import {
+  WORKERD_REPORT_EVERY_MS,
+  PluginCatalogProviderSchema,
+  PresenceThreadSchema,
+  type InventoryEntry,
+  type PluginCatalogProvider,
+  type PresenceThread,
+  type PresenceWolfReport,
+} from "@wolfpack/protocol";
 import type { ChildStatus } from "./supervisor.js";
 import { socketOf } from "../adapters/socket.js";
 

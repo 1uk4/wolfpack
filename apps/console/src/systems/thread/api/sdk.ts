@@ -14,10 +14,17 @@ export interface SdkOptions {
   reopenDelayMs?: number;
   /** The wait between reopens (tests pass a recorder). */
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
+  /** The clock used to time how long a stream stayed open (tests inject one). */
+  now?: () => number;
 }
+
+/** A stream that closed sooner than this after opening is not a normal turn-end close: the reopen waits MIN_REOPEN_MS. */
+const SHORT_STREAM_MS = 1000;
+const MIN_REOPEN_MS = 250;
 
 export function createSdkThreadApi(client: SdkClient, options: SdkOptions = {}): ThreadApi {
   const base = options.reopenDelayMs ?? 1000;
+  const now = options.now ?? Date.now;
   const sleep = options.sleep ?? realSleep;
   return {
     snapshotFirst: true,
@@ -25,7 +32,14 @@ export function createSdkThreadApi(client: SdkClient, options: SdkOptions = {}):
     getThread: (id, opts) =>
       client.threads.get({
         path: { id },
-        ...(opts?.limit || opts?.before ? { query: { ...(opts.limit ? { limit: opts.limit } : {}), ...(opts.before ? { before: opts.before } : {}) } } : {}),
+        ...(opts?.limit || opts?.before
+          ? {
+              query: {
+                ...(opts.limit ? { limit: opts.limit } : {}),
+                ...(opts.before ? { before: opts.before } : {}),
+              },
+            }
+          : {}),
       }),
     submit: (id, body) => client.threads.submit({ path: { id }, body: { threadId: id, ...body } }),
     abort: async (id) => {
@@ -46,7 +60,10 @@ export function createSdkThreadApi(client: SdkClient, options: SdkOptions = {}):
       let cursor: string | undefined;
       for (let n = 0; n < 50; n++) {
         // every page, bounded
-        const page = await client.threads.children({ path: { id }, ...(cursor ? { query: { cursor } } : {}) });
+        const page = await client.threads.children({
+          path: { id },
+          ...(cursor ? { query: { cursor } } : {}),
+        });
         out = mergeChildren(out, page.items as SubagentSummary[]);
         if (!page.next) break;
         cursor = page.next;
@@ -64,14 +81,26 @@ export function createSdkThreadApi(client: SdkClient, options: SdkOptions = {}):
     ...(client.attachments && typeof client.attachments.uploadToThread === "function"
       ? {
           uploadAttachment: (threadId: string, file: File) =>
-            client.attachments!.uploadToThread({ path: { id: threadId }, body: file, name: file.name, mime: file.type }),
+            client.attachments!.uploadToThread({
+              path: { id: threadId },
+              body: file,
+              name: file.name,
+              mime: file.type,
+            }),
         }
       : {}),
     ...(client.frames && typeof client.frames.file === "function"
-      ? { readFrame: (wolf: string, path: string) => client.frames!.file({ path: { name: wolf }, query: { path } }) }
+      ? {
+          readFrame: (wolf: string, path: string) => client.frames!.file({ path: { name: wolf }, query: { path } }),
+        }
       : {}),
     ...(client.attachments && typeof client.attachments.bytes === "function"
-      ? { readAttachment: (threadId: string, id: string) => client.attachments!.bytes({ path: { id: threadId, attachmentId: id } }) }
+      ? {
+          readAttachment: (threadId: string, id: string) =>
+            client.attachments!.bytes({
+              path: { id: threadId, attachmentId: id },
+            }),
+        }
       : {}),
     /**
      * Events of one thread. The SDK stream already reconnects with backoff on a drop and throws once it gives up: that failure is
@@ -82,6 +111,7 @@ export function createSdkThreadApi(client: SdkClient, options: SdkOptions = {}):
       let cursor = opts.cursor;
       let idle = 0;
       while (!opts.signal?.aborted) {
+        const openedAt = now();
         let frames = 0;
         let lost = false;
         for await (const e of client.threads.stream(
@@ -105,9 +135,18 @@ export function createSdkThreadApi(client: SdkClient, options: SdkOptions = {}):
           yield e as ThreadEvent;
         }
         if (opts.signal?.aborted) return;
-        idle = frames > 0 || lost ? 0 : idle + 1;
         opts.onState?.("reconnecting");
-        await sleep(backoffMs(Math.max(0, idle - 1), base), opts.signal);
+        // wolfd holds an idle stream open, so a clean close that delivered frames (a turn ended) reopens at once: a turn that
+        // starts next is live with no delay. Only a close with 0 frames backs off, so an older wolfd that still answers an idle
+        // resume with an immediate [DONE] is never hot-looped.
+        if (frames > 0 || lost) {
+          idle = 0;
+          // Never a tight loop: a stream that closed right after opening (a stale snapshot each time, or a resync) waits a floor delay.
+          if (now() - openedAt < SHORT_STREAM_MS) await sleep(MIN_REOPEN_MS, opts.signal);
+          continue;
+        }
+        idle++;
+        await sleep(backoffMs(idle - 1, base), opts.signal);
       }
     },
   };

@@ -22,10 +22,7 @@ it("a wolf's plugins: entry makes its providers valid tiers, and an engine step 
     join(home, "wolf.yaml"),
     "name: w\nplugins: [test-plugin]\nmodels:\n  main: { provider: fixture-main, model: m1 }\n  smart: { provider: fixture-engine, model: m2 }\n  fast: { provider: fixture-engine, model: m3 }\n",
   );
-  writeFileSync(
-    join(home, "pack.yaml"),
-    "models:\n  transport: { local: api }\n  main: { model: p1 }\n  smart: { model: p2 }\n  fast: { model: p3 }\n",
-  );
+  writeFileSync(join(home, "pack.yaml"), "models:\n  transport: { local: api }\n  main: { model: p1 }\n  smart: { model: p2 }\n  fast: { model: p3 }\n");
   const env = { WOLF_DEN: join(home, "den"), WOLFPACK_PLUGINS_DIR: fixtures };
   expect(await loadWolfPlugins({ env })).toEqual(["test-plugin"]);
 

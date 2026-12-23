@@ -7,7 +7,7 @@
 import { BAR_ICON } from "./bar-icon-button";
 import { SettingsIcon } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { autonomyLevelsFor, autonomyNote, createThreadSettings, settingsValuesOf } from "../../systems/thread/model/thread-settings";
+import { autonomyLevelsFor, autonomyNote, peekSharedThreadSettings, settingsValuesOf, sharedThreadSettings } from "../../systems/thread/model/thread-settings";
 import { cn } from "../ui/cn";
 import { Switch } from "../ui/form";
 import { Hint } from "../ui/hint";
@@ -76,6 +76,24 @@ export function BarSettings({
 
 const FOCUSABLE = "button:not(:disabled), [href], input:not(:disabled), [tabindex]:not([tabindex='-1'])";
 
+/**
+ * Whether a send while busy steers: the state the Steer switch shows (the shared per-thread controller, so a toggle counts for the next send),
+ * else the list row. Unknown (no controller, no row value): false, so the message queues instead of steering.
+ */
+export function useThreadSteer(threadId: string): boolean {
+  const { load } = useFrameThreads();
+  const row = load.status === "ready" ? load.data.find((t) => t.id === threadId) : undefined;
+  const rowSteer = row?.settings ? settingsValuesOf(row.settings).steer : undefined;
+  const [, bump] = useState(0);
+  const held = peekSharedThreadSettings(threadId);
+  useEffect(() => {
+    const c = peekSharedThreadSettings(threadId);
+    return c?.subscribe(() => bump((n) => n + 1));
+  }, [threadId, held]);
+  if (held && (rowSteer === undefined || held.get().steer !== undefined)) return held.get().steer !== false;
+  return rowSteer === undefined ? false : rowSteer !== false;
+}
+
 /** The thread's settings from the thread list row; a change shows at once and is written through the composer deps. */
 function useBarThreadSettings(threadId: string) {
   const { load } = useFrameThreads();
@@ -87,7 +105,7 @@ function useBarThreadSettings(threadId: string) {
   const loaded = load.status === "ready";
   const loadFailed = load.status === "error";
   const settings = useMemo(
-    () => createThreadSettings(server ?? { tier: "main", autonomy: "ask", steer: true }, (patch) => deps.updateSettings(threadId, patch)),
+    () => sharedThreadSettings(threadId, server ?? { tier: "main", autonomy: "ask", steer: true }, (patch) => deps.updateSettings(threadId, patch)),
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- `server` only seeds; adopt() below follows it
     [threadId, deps],
   );

@@ -111,3 +111,8 @@ export function sharedThreadSettings(id: string, initial: SettingsValues, update
   return held;
 }
 const shared = new Map<string, ThreadSettings>();
+
+/** The shared controller of a thread if one exists (the Steer switch and the send path read the same state). */
+export function peekSharedThreadSettings(id: string): ThreadSettings | undefined {
+  return shared.get(id);
+}

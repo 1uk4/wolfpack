@@ -227,6 +227,14 @@ export const mutations = {
     invalidate: () => [keys.machines(), keys.health()],
     invalidateOnError: () => [keys.machines()],
   }),
+  /** New wolf: read the pack etag fresh, then POST /v1/wolves with it; the target machine's workerd starts the wolf. */
+  createWolf: (api: Api): MutationDef<{ name: string; machine: string; domain: string; model: string }, unknown> => ({
+    mutationFn: async (v) => {
+      const cur = await api.pack.get();
+      return api.wolves.create({ body: { name: v.name.trim(), machine: v.machine, domain: v.domain, model: v.model } }, { ifMatch: cur.etag });
+    },
+    invalidate: () => [keys.wolves(), keys.machines(), keys.health()],
+  }),
   revokeDevice: (api: Api): MutationDef<{ id: string }, unknown> => ({
     mutationFn: (v) => api.identity.revokeToken({ path: { id: v.id } }),
     invalidate: () => [keys.devices()],

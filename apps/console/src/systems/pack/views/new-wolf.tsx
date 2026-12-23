@@ -1,12 +1,10 @@
 "use client";
 import { useState, type ReactNode } from "react";
-import { useServiceQuery } from "../../../shared/query/hooks";
-import { useRuntime, useWritesEnabled } from "../../../shared/app/app";
-import { queries as frameQueries } from "../../../shared/query/frame-service";
+import { useWritesEnabled } from "../../../shared/app/app";
 import { hashRoute } from "../../../shared/manifest";
 import { Button } from "../../../shared/ui/button";
-import { useMachines, useWorkspaces } from "../hooks";
-import { defaultModelId, mapNewWolfError, useCreateWolf, validateNewWolf, type NewWolfErrors } from "../new-wolf";
+import { useCreateWolf, useMachines, useModels, useWorkspaces } from "../hooks";
+import { defaultModelId, mapNewWolfError, validateNewWolf, type NewWolfErrors } from "../new-wolf";
 
 const input = "min-h-11 w-full rounded-lg border border-border bg-card px-2 text-sm text-foreground";
 
@@ -15,7 +13,7 @@ export function NewWolfForm(): ReactNode {
   const writes = useWritesEnabled();
   const machines = useMachines().data?.machines ?? [];
   const domains = useWorkspaces().data ?? [];
-  const models = useServiceQuery(frameQueries.models(useRuntime().client.api)).data ?? [];
+  const models = useModels().data ?? [];
   const anthropic = models.filter((m) => m.provider === "anthropic");
   const create = useCreateWolf();
   const [open, setOpen] = useState(false);

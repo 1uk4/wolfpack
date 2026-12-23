@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { useEffect } from "react";
 
-const { useCreateWolf, validateNewWolf, mapNewWolfError, defaultModelId } = await import("./new-wolf.ts");
+const { validateNewWolf, mapNewWolfError, defaultModelId } = await import("./new-wolf.ts");
+const { useCreateWolf } = await import("./hooks.ts");
 const { DoneNote } = await import("./views/new-wolf.tsx");
 afterEach(() => unmountView());
 

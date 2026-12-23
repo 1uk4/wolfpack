@@ -1,10 +1,5 @@
-// "New wolf" (Launch F): the write and the pure form rules. One hub call: POST /v1/wolves with the pack etag; the target machine's workerd then starts the wolf.
-import type { QueryKey } from "@tanstack/react-query";
+// "New wolf" (Launch F): the pure form rules (the write is createWolf in service.ts).
 import type { ModelRow } from "@wolfpack/protocol";
-import type { MutationDef } from "../../shared/query/hooks";
-import type { Api } from "../../shared/sdk";
-import { useRuntime } from "../../shared/app/app";
-import { useServiceMutation } from "../../shared/query/hooks";
 
 export interface NewWolfInput {
   name: string;
@@ -39,21 +34,4 @@ export function mapNewWolfError(e: { message: string; details?: Record<string, u
 export function defaultModelId(models: ModelRow[]): string {
   const a = models.filter((m) => m.provider === "anthropic");
   return (a.find((m) => m.default) ?? models.find((m) => m.default && m.provider === "anthropic") ?? a[0])?.id ?? "";
-}
-
-export const newWolfMutation = (api: Api): MutationDef<NewWolfInput, unknown> => ({
-  mutationFn: async (v) => {
-    const cur = await api.pack.get();
-    return api.wolves.create({ body: { name: v.name.trim(), machine: v.machine, domain: v.domain, model: v.model } }, { ifMatch: cur.etag });
-  },
-  invalidate: () =>
-    [
-      ["pack", "wolves"],
-      ["pack", "machines"],
-      ["pack", "health"],
-    ] as QueryKey[],
-});
-
-export function useCreateWolf() {
-  return useServiceMutation(newWolfMutation(useRuntime().client.api));
 }

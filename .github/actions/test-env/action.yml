@@ -10,4 +10,4 @@ runs:
         git config --global user.email ci@example.invalid
         git config --global init.defaultBranch main
         mkdir -p ~/.wolfpack
-        printf 'models:\n  main:  { model: claude-opus-5-5 }\n  smart: { model: claude-sonnet-5-5 }\n  fast:  { model: claude-haiku-5-5 }\n  transport:\n    local: subscription\n    vps: api\n' > ~/.wolfpack/config.yaml
+        printf 'models:\n  main:  { model: claude-opus-5-5 }\n  smart: { model: claude-sonnet-5-5 }\n  fast:  { model: claude-haiku-5-5 }\n  transport:\n    local: api\n    vps: api\n' > ~/.wolfpack/config.yaml

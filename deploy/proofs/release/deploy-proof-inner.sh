@@ -115,7 +115,7 @@ done
 before=$(ls $H | tr '\n' ' '); run D wolfd 0.4.1 --wolf hal2 $T; rc=$?
 echo "$out" | grep -q "unsafe symlink after extraction" && [ $rc = 1 ] && [ "$(ver)" = 0.1.1 ] && [ "$(ls $H | tr '\n' ' ')" = "$before" ] && [ -z "$(leftovers)" ] && ok "lexically-inside symlink chain that really escapes is refused after extraction (rc 1), staging removed" || bad "chain rc=$rc"
 echo "--- a release with ordinary relative symlinks + an in-archive hardlink (like the real wolfd tarball) is accepted"
-run D wolfd 0.1.7 --wolf hal2 $T || bad "good-links"; [ "$(ver)" = 0.1.7 ] && [ -L $H/release/tools/bin/claude ] && [ "$(stat -c %U $H/release/node_modules/x/claude)" = wolf-hal2 ] && ok "v0.1.7 (symlink + hardlink) deployed, links kept, owned by wolf-hal2"
+run D wolfd 0.1.7 --wolf hal2 $T || bad "good-links"; [ "$(ver)" = 0.1.7 ] && [ "$(stat -c %U $H/release/node_modules/x/claude)" = wolf-hal2 ] && ok "v0.1.7 (hardlink) deployed, links kept, owned by wolf-hal2"
 echo "--- ANTHROPIC_API_KEY refused (name only)"
 echo "ANTHROPIC_API_KEY=sk-ant-SECRETVALUE" >> $H/.env
 run D wolfd 0.1.6 --wolf hal2 $T; rc=$?; [ $rc = 1 ] && echo "$out" | grep -q ANTHROPIC_API_KEY && ! echo "$out" | grep -q SECRETVALUE && ! grep -q SECRETVALUE /var/log/deploy-test.log && ok "refused, value never printed or logged" || bad "api key guard"

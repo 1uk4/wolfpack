@@ -65,6 +65,7 @@ WOLFPACK_MACHINE=my-hub         # the card name in the console; default: the OS 
 HUBD_PUBLIC_URL=https://my-hub.example.ts.net/hub   # base URL phones and browsers use (pairing links)
 WOLFPACK_KB_WRITER=1            # the hub writes the knowledge base; never set this on workers
 #HUBD_CURATOR=0                 # unset = on (needs Ollama and a model credential); 0 turns the KB curator off
+#HUBD_PLUGINS=my-plugin          # comma list of provider plug-in folders (in the plug-ins folder) loaded before the curator resolves its models
 #HUBD_EMBED_URL=http://127.0.0.1:11434
 #HUBD_EMBED_MODEL=nomic-embed-text
 ```

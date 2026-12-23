@@ -24,7 +24,8 @@ import { stallTracker } from "../activity/stall-tracker.js";
 import { HubError } from "../../server/errors.js";
 import { createSyncFilePort, type SyncFilePort } from "../../ports/sync-files.js";
 import { join, basename, dirname } from "node:path";
-import { loadModelTable, warmClaudeAgentSdk, type Engine } from "@wolfpack/engine";
+import { loadModelTable, warmFor, type Engine } from "@wolfpack/engine";
+import { loadPlugins } from "@wolfpack/engine/plugins";
 import {
   acquireLease,
   appendLedger,
@@ -84,6 +85,8 @@ export interface CuratorOptions {
   pollMs?: number;
   /** Path of a models.json (the resolved model table) for the engine. Env HUBD_CURATOR_MODELS. Default: loadModelTable()'s own lookup. */
   modelsFile?: string;
+  /** Plug-in folder names (env HUBD_PLUGINS, comma-separated) the hub loads from the plug-ins folder before it builds the model table; see loadCuratorPlugins. */
+  plugins?: string[];
   /** Test seam: the engine (default: createLibrarianEngine on the model table). */
   createEngine?: () => Engine;
   /** Embedding service URL / model for placement (env HUBD_EMBED_URL / HUBD_EMBED_MODEL in the CLI). Default: WOLFPACK_EMBED_URL / _MODEL or nomic-embed-text on 127.0.0.1:11434. NOTE: the sweep adds nomic's task prefixes keyed on the process-wide model name, so a non-nomic model needs WOLFPACK_EMBED_MODEL set as well. */
@@ -114,7 +117,7 @@ export interface CuratorOptions {
   afterEntryRead?: (entryId: string) => void;
   /** @internal TEST-ONLY: wraps the tick's writer (failure injection). */
   wrapWriter?: (w: SweepWriter) => SweepWriter;
-  /** Test seam: the SDK warm-up run ~2 s after start() (default: load the Claude Agent SDK, only when the engine is the real librarian engine on the claude-agent-sdk provider). */
+  /** Test seam: the SDK warm-up run ~2 s after start() (default: the warm-up registered for the smart tier's provider, only when the engine is the real librarian engine). */
   warmSdk?: () => Promise<void>;
   /** @internal TEST-ONLY: called at the end of start() (simulates a later startup step failing). */
   afterStart?: () => void;
@@ -187,12 +190,17 @@ export function curatorEmbedderFactory(roots: KbRoots, o: CuratorOptions): () =>
   );
 }
 
-/** The warm-up for the real engine: loads the SDK only when no engine is injected and the smart tier uses claude-agent-sdk. */
+/** Load the plug-ins `o.plugins` names (same folder and rules as wolfd's wolf.yaml `plugins:`). Call once at hub startup, before the curator is created. */
+export async function loadCuratorPlugins(o: CuratorOptions, env: NodeJS.ProcessEnv = process.env): Promise<string[]> {
+  return o.plugins?.length ? loadPlugins({ enabled: o.plugins, env }) : [];
+}
+
+/** The warm-up for the real engine: the warm-up the smart tier's provider registered (built-in or plug-in), when no engine is injected. */
 function defaultWarmSdk(o: CuratorOptions): (() => Promise<void>) | undefined {
   if (o.createEngine) return undefined;
   try {
     const table = loadModelTable(o.modelsFile ? { file: o.modelsFile } : {}).table;
-    return table.tiers.smart.provider === "claude-agent-sdk" ? warmClaudeAgentSdk : undefined;
+    return warmFor(table.tiers.smart.provider);
   } catch {
     return undefined; // the tick reports a bad model table itself
   }

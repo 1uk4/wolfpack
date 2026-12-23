@@ -31,7 +31,14 @@ describe("crawl interview capability gating", () => {
 describe("crawl_start by capability", () => {
   const den = mkdtempSync(join(tmpdir(), "crawl-iv-")); // crawl_start records its planning marker in the den
   afterAll(() => rmSync(den, { recursive: true, force: true }));
-  const ctx = (capabilities?: { askCards?: boolean }) => ({ wolfDen: den, wolfName: "w", domains: ["wolfpack"], wolfConfig: {}, env: {}, ...(capabilities ? { capabilities } : {}) });
+  const ctx = (capabilities?: { askCards?: boolean }) => ({
+    wolfDen: den,
+    wolfName: "w",
+    domains: ["wolfpack"],
+    wolfConfig: {},
+    env: {},
+    ...(capabilities ? { capabilities } : {}),
+  });
   const start = (c: ReturnType<typeof ctx> & { workspace?: string }, args: object) => {
     const tool = createCrawlExtension({}, c).tools!.find((t) => t.name === "crawl_start")!;
     return tool.execute(args, { wolfDen: den, conversationId: 1 } as never) as Promise<{ content: { text: string }[]; isError?: boolean }>;
@@ -82,7 +89,9 @@ describe("crawl directive", () => {
 
   it("every field name the directive tells the model to use exists in the real ask schema", async () => {
     const { createAskExtension } = await import("../../packages/wolfd/src/extensions/ask.js");
-    const params = createAskExtension().tools![0].parameters as unknown as { properties: { pages: { items: { properties: { questions: { items: { properties: Record<string, unknown> } } } } } } };
+    const params = createAskExtension().tools![0].parameters as unknown as {
+      properties: { pages: { items: { properties: { questions: { items: { properties: Record<string, unknown> } } } } } };
+    };
     const question = params.properties.pages.items.properties.questions.items.properties;
     const d = buildCrawlDirective({ ...base, src: "/src" });
     for (const name of ["ask", "choices", "kind", "id"]) {
@@ -92,6 +101,7 @@ describe("crawl directive", () => {
       expect(d, spelled).toContain(spelled);
     }
     // names of the retired ask_user_question shape must be gone
-    for (const old of ["yesLabel", "noLabel", "headline", "confirmLabel", "rejectLabel", "multiSelect", "`questions` list", "details"]) expect(d).not.toContain(old);
+    for (const old of ["yesLabel", "noLabel", "headline", "confirmLabel", "rejectLabel", "multiSelect", "`questions` list", "details"])
+      expect(d).not.toContain(old);
   });
 });

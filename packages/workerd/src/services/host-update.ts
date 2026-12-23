@@ -15,7 +15,9 @@ const DEFAULT_AUTO_UPDATE_STATUS = "/var/lib/wolfpack-auto-update/status.json";
 export const autoUpdateStatusFile = (env: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform): string =>
   env.WOLFPACK_AUTO_UPDATE_STATUS?.trim() ||
   // A Mac's updater (scripts/auto-update-mac.mjs) writes under the pack home, not /var/lib.
-  (platform === "darwin" ? path.join(env.WOLFPACK_HOME?.trim() || path.join(homedir(), ".wolfpack"), "auto-update", "status.json") : DEFAULT_AUTO_UPDATE_STATUS);
+  (platform === "darwin"
+    ? path.join(env.WOLFPACK_HOME?.trim() || path.join(homedir(), ".wolfpack"), "auto-update", "status.json")
+    : DEFAULT_AUTO_UPDATE_STATUS);
 
 /**
  * The host updater's state: a failed or installing component first; on a quiet host the workerd unit's own state (idle, updated, manual, stale),

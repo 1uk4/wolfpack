@@ -16,5 +16,6 @@ export const confirmKind: CardKind = {
   kind: "confirm",
   fieldSchema: ConfirmFieldSchema,
   answerSchema: ConfirmFieldAnswerSchema,
-  checkShowIfController: (ctl, s: FieldShowIf) => (typeof s.equals === "boolean" && s.oneOf === undefined ? undefined : `showIf on confirm field "${ctl.id}" needs a boolean \`equals\``),
+  checkShowIfController: (ctl, s: FieldShowIf) =>
+    typeof s.equals === "boolean" && s.oneOf === undefined ? undefined : `showIf on confirm field "${ctl.id}" needs a boolean \`equals\``,
 };

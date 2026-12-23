@@ -18,7 +18,8 @@ export function runningReasonFor(workItemId: string, threads: FeatureThreadState
   for (const t of threads) {
     if (t.kind !== "feature" || t.boundWorkItem !== workItemId) continue;
     if (t.running && (exceptConversation === undefined || String(t.conversationId) !== String(exceptConversation))) return "a turn is in progress";
-    if (t.liveChildren.length) return `${t.liveChildren.length} sub-agent${t.liveChildren.length === 1 ? "" : "s"} running (${t.liveChildren.slice(0, 3).join(", ")})`;
+    if (t.liveChildren.length)
+      return `${t.liveChildren.length} sub-agent${t.liveChildren.length === 1 ? "" : "s"} running (${t.liveChildren.slice(0, 3).join(", ")})`;
   }
   return undefined;
 }

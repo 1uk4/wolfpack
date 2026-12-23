@@ -1,5 +1,9 @@
 /** Parallel threads in one folder workspace (ADR 0119 §5): allowed, never serialised, but each side is warned. */
-export interface ThreadAt { id: string; cwd: string; busy: boolean }
+export interface ThreadAt {
+  id: string;
+  cwd: string;
+  busy: boolean;
+}
 
 /** Ids of other threads mid-turn in `cwd`. */
 export function activeThreadsByCwd(threads: ThreadAt[], self: string, cwd: string): string[] {

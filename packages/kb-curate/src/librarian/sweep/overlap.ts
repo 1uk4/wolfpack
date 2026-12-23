@@ -95,9 +95,23 @@ const cosOf = (d: number, na: number, nb: number) => {
   return Number.isFinite(c) ? c : 0;
 };
 
-interface Member { id: string; v: number[]; norm: number }
-interface Live { sec: OverlapSection; ms: Member[]; sum: number[]; sumNorm: number; sumSq: number }
-interface Scored { m: Member; own: number; to: number[] }
+interface Member {
+  id: string;
+  v: number[];
+  norm: number;
+}
+interface Live {
+  sec: OverlapSection;
+  ms: Member[];
+  sum: number[];
+  sumNorm: number;
+  sumSq: number;
+}
+interface Scored {
+  m: Member;
+  own: number;
+  to: number[];
+}
 
 /** Run the scan to the end without yielding. */
 export function findOverlaps(input: OverlapInput): OverlapResult {
@@ -107,7 +121,6 @@ export function findOverlaps(input: OverlapInput): OverlapResult {
     if (n.done) return n.value;
   }
 }
-
 
 /**
  * The same scan, yielding to the event loop whenever its 15 ms time slice is spent (checked per member row and per section pair). `stop` is checked at each yield: when it
@@ -139,11 +152,20 @@ function* overlapSteps(input: OverlapInput): Generator<void, OverlapResult, void
     const sec = secById.get(sid);
     if (!sec) continue;
     const inScope = inScopeDomain(sec.domain);
-    if (input.anchors?.has(entryId)) { if (inScope) skipped.anchors++; continue; }
-    if (input.grouped?.has(entryId)) { if (inScope) skipped.grouped++; continue; }
+    if (input.anchors?.has(entryId)) {
+      if (inScope) skipped.anchors++;
+      continue;
+    }
+    if (input.grouped?.has(entryId)) {
+      if (inScope) skipped.grouped++;
+      continue;
+    }
     const v = input.vectors.get(entryId);
     const sq = v && v.length > 0 ? dot(v, v) : 0;
-    if (!v || !(sq > 0) || !Number.isFinite(sq)) { if (inScope) skipped.noVector++; continue; }
+    if (!v || !(sq > 0) || !Number.isFinite(sq)) {
+      if (inScope) skipped.noVector++;
+      continue;
+    }
     if (!members.has(sid)) members.set(sid, []);
     members.get(sid)!.push({ id: entryId, v, norm: Math.sqrt(sq) });
   }
@@ -170,7 +192,10 @@ function* overlapSteps(input: OverlapInput): Generator<void, OverlapResult, void
   for (const l of live) {
     const up = new Set<string>();
     let cur = secById.get(l.sec.id)?.parent as string | null | undefined;
-    for (let n = 0; cur && n < 64; n++) { up.add(cur); cur = secById.get(cur)?.parent as string | null | undefined; }
+    for (let n = 0; cur && n < 64; n++) {
+      up.add(cur);
+      cur = secById.get(cur)?.parent as string | null | undefined;
+    }
     ancestors.set(l.sec.id, up);
   }
   const related = (a: string, b: string) => !!(ancestors.get(a)?.has(b) || ancestors.get(b)?.has(a));

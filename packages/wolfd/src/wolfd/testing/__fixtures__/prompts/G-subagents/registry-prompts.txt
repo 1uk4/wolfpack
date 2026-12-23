@@ -767,6 +767,9 @@ Goal: a reader finds code by topic, no file is a god file, and nothing is export
 ## Dead code
 - Delete it. No commented-out code, no unused files, params or dependencies "for later". Git keeps history.
 
+## Lint and format (`pnpm lint`, `pnpm format:check`)
+- oxlint and oxfmt are the repo's lint and format tools. CI blocks on `pnpm lint` and `pnpm format:check`; run `pnpm format` before committing.
+
 ## Moves and renames
 - Use `git mv` so history follows the file.
 - A move or rename commit changes no behaviour: imports and paths only.

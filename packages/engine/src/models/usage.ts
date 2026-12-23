@@ -39,8 +39,7 @@ export class UsageTracker {
       byStep[r.step].calls += 1;
 
       // By model
-      if (!byModel[r.model])
-        byModel[r.model] = { input: 0, output: 0, calls: 0 };
+      if (!byModel[r.model]) byModel[r.model] = { input: 0, output: 0, calls: 0 };
       byModel[r.model].input += r.inputTokens;
       byModel[r.model].output += r.outputTokens;
       byModel[r.model].calls += 1;

@@ -25,14 +25,19 @@ async function setup() {
   tmp.push(dir);
   const base = join(dir, "kb", "base");
   mkdirSync(base, { recursive: true });
-  for (const [d, id] of [["alpha", "kb-alpha-aaaaaaa"], ["beta", "kb-beta-bbbbbbb"]] as const) {
+  for (const [d, id] of [
+    ["alpha", "kb-alpha-aaaaaaa"],
+    ["beta", "kb-beta-bbbbbbb"],
+  ] as const) {
     mkdirSync(join(base, "domains", d, "entries"), { recursive: true });
     writeFileSync(join(base, "domains", d, "entries", `${id}.md`), entry(d, id));
   }
   seedTokens(dir);
   // work: alpha feature F with tasks T1 and T2 (T2 depends on T1), a graduated alpha task, and a beta feature
   const roots = hubRoots(dir);
-  const mk = (domain: string, kind: string, title: string, partOf?: string) => createWork(roots, { kind, domain, title, assignee: "a", ...(partOf ? { partOf } : {}), ...(kind === "task" ? { successCriteria: "ok" } : {}) } as never).id as string;
+  const mk = (domain: string, kind: string, title: string, partOf?: string) =>
+    createWork(roots, { kind, domain, title, assignee: "a", ...(partOf ? { partOf } : {}), ...(kind === "task" ? { successCriteria: "ok" } : {}) } as never)
+      .id as string;
   const feat = mk("alpha", "feature", "Alpha feature");
   const t1 = mk("alpha", "task", "Alpha one", feat);
   const t2 = mk("alpha", "task", "Alpha two", feat);
@@ -50,7 +55,12 @@ async function setup() {
   for (const h of ["h1", "h2"]) expect((await packSeeder(hub.url, OP_HEADERS).machine(h)).status).toBe(201);
   expect((await packSeeder(hub.url, OP_HEADERS).wolf("w1", { host: "h1", domains: ["alpha"] })).status).toBe(201);
   expect((await packSeeder(hub.url, OP_HEADERS).wolf("w2", { host: "h2", domains: ["beta"] })).status).toBe(201);
-  const r = await call("POST", "/v1/pair", {}, { code: createTokenStore(dir).mintPairingCode({ kind: "worker", hostId: "h1" }).code, label: "t", kind: "worker", hostId: "h1" });
+  const r = await call(
+    "POST",
+    "/v1/pair",
+    {},
+    { code: createTokenStore(dir).mintPairingCode({ kind: "worker", hostId: "h1" }).code, label: "t", kind: "worker", hostId: "h1" },
+  );
   const w1 = { Authorization: `Bearer ${((await r.json()) as { token: string }).token}` };
   return { dir, hub, clock, call, w1, work };
 }
@@ -61,16 +71,35 @@ const ids = (g: G) => g.nodes.map((n) => n.id);
 describe("GET /v1/graph", () => {
   it("draws open work items with child-of and depends-on edges; a worker sees only its workspace's items; a work change shows inside the cache window", async () => {
     const { call, w1, work } = await setup();
-    const owner = (await (await call("GET", "/v1/graph", OP_HEADERS)).json()) as G & { nodes: { id: string; kind: string; label: string; workspace?: string }[] };
+    const owner = (await (await call("GET", "/v1/graph", OP_HEADERS)).json()) as G & {
+      nodes: { id: string; kind: string; label: string; workspace?: string }[];
+    };
     const w = (id: string) => `work:${id}`;
-    expect(owner.nodes.filter((n) => n.kind === "work-item").map((n) => [n.id, n.label, n.workspace]).sort()).toEqual([
-      [w(work.feat), "Alpha feature", "alpha"], [w(work.t1), "Alpha one", "alpha"], [w(work.t2), "Alpha two", "alpha"], [w(work.betaFeat), "Beta feature", "beta"],
-    ].sort());
-    expect(owner.edges.filter((e) => e.kind === "child-of" || e.kind === "depends-on").map((e) => `${e.from} ${e.kind} ${e.to}`).sort()).toEqual([
-      `${w(work.t1)} child-of ${w(work.feat)}`, `${w(work.t2)} child-of ${w(work.feat)}`, `${w(work.t2)} depends-on ${w(work.t1)}`,
-    ].sort());
+    expect(
+      owner.nodes
+        .filter((n) => n.kind === "work-item")
+        .map((n) => [n.id, n.label, n.workspace])
+        .sort(),
+    ).toEqual(
+      [
+        [w(work.feat), "Alpha feature", "alpha"],
+        [w(work.t1), "Alpha one", "alpha"],
+        [w(work.t2), "Alpha two", "alpha"],
+        [w(work.betaFeat), "Beta feature", "beta"],
+      ].sort(),
+    );
+    expect(
+      owner.edges
+        .filter((e) => e.kind === "child-of" || e.kind === "depends-on")
+        .map((e) => `${e.from} ${e.kind} ${e.to}`)
+        .sort(),
+    ).toEqual([`${w(work.t1)} child-of ${w(work.feat)}`, `${w(work.t2)} child-of ${w(work.feat)}`, `${w(work.t2)} depends-on ${w(work.t1)}`].sort());
     const worker = (await (await call("GET", "/v1/graph", w1)).json()) as G;
-    expect(ids(worker).filter((i) => i.startsWith("work:")).sort()).toEqual([w(work.feat), w(work.t1), w(work.t2)].sort());
+    expect(
+      ids(worker)
+        .filter((i) => i.startsWith("work:"))
+        .sort(),
+    ).toEqual([w(work.feat), w(work.t1), w(work.t2)].sort());
     expect(JSON.stringify(worker)).not.toContain(work.betaFeat);
     // a work write inside the 5 s cache window invalidates the snapshot
     expect((await call("PATCH", `/v1/work/${work.t1}`, OP_HEADERS, { title: "Renamed one" })).status).toBe(200);
@@ -83,9 +112,27 @@ describe("GET /v1/graph", () => {
     expect((await call("GET", "/v1/graph", {})).status).toBe(401);
     const owner = (await (await call("GET", "/v1/graph", OP_HEADERS)).json()) as G;
     expect(owner.v).toBe(1);
-    expect(ids(owner)).toEqual(expect.arrayContaining(["hub", "mach:h1", "mach:h2", "ws:alpha", "ws:beta", "wolf:w1", "wolf:w2", "ent:kb-alpha-aaaaaaa", "ent:kb-beta-bbbbbbb", "dom:alpha", "dom:beta"]));
+    expect(ids(owner)).toEqual(
+      expect.arrayContaining([
+        "hub",
+        "mach:h1",
+        "mach:h2",
+        "ws:alpha",
+        "ws:beta",
+        "wolf:w1",
+        "wolf:w2",
+        "ent:kb-alpha-aaaaaaa",
+        "ent:kb-beta-bbbbbbb",
+        "dom:alpha",
+        "dom:beta",
+      ]),
+    );
     const worker = (await (await call("GET", "/v1/graph", w1)).json()) as G;
-    expect(ids(worker).filter((i) => !i.startsWith("work:")).sort()).toEqual(["dom:alpha", "ent:kb-alpha-aaaaaaa", "hub", "mach:h1", "wolf:w1", "ws:alpha"]);
+    expect(
+      ids(worker)
+        .filter((i) => !i.startsWith("work:"))
+        .sort(),
+    ).toEqual(["dom:alpha", "ent:kb-alpha-aaaaaaa", "hub", "mach:h1", "wolf:w1", "ws:alpha"]);
     // whole tokens only (dom:beta, wolf:w2, mach:h2, work-beta-…): a random work id such as work-alpha-4Vh2Kdr must not match
     expect(JSON.stringify(worker)).not.toMatch(/(?<![A-Za-z0-9])(beta|w2|h2)(?![A-Za-z0-9])/);
   });
@@ -113,7 +160,9 @@ describe("GET /v1/graph", () => {
     expect(ids(await get(w1))).not.toContain("ent:kb-beta-bbbbbbb");
     // KB revision change
     const content = entry("alpha", "kb-alpha-ddddddd");
-    const commit = await call("POST", "/v1/kb/commits", OP_HEADERS, { changes: [{ op: "create", domain: "alpha", path: "entries/kb-alpha-ddddddd.md", content, contentHash: contentHash(content), prevHash: null }] });
+    const commit = await call("POST", "/v1/kb/commits", OP_HEADERS, {
+      changes: [{ op: "create", domain: "alpha", path: "entries/kb-alpha-ddddddd.md", content, contentHash: contentHash(content), prevHash: null }],
+    });
     expect(commit.status).toBe(200);
     expect(ids(await get(OP_HEADERS))).toContain("ent:kb-alpha-ddddddd");
     // the inventory revision

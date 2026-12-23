@@ -15,7 +15,26 @@
  */
 import { createTextFilePort, type TextFilePort } from "../../ports/text-file.js";
 import { join, resolve } from "node:path";
-import { oneLine, buildActivityIndex, buildActivityIndexAsync, type ActivityPage, type ActivityQuery, type Incoming, entryTitleFromMarkdown, fsEntryResolver, listDomains, pageActivity, readIncoming, readSweepCurrent, readLedger, readLedgerAsync, scanEntryDomains, UNPLACED, type ActivityIndex, type EntryResolver } from "@wolfpack/kb-curate/librarian";
+import {
+  oneLine,
+  buildActivityIndex,
+  buildActivityIndexAsync,
+  type ActivityPage,
+  type ActivityQuery,
+  type Incoming,
+  entryTitleFromMarkdown,
+  fsEntryResolver,
+  listDomains,
+  pageActivity,
+  readIncoming,
+  readSweepCurrent,
+  readLedger,
+  readLedgerAsync,
+  scanEntryDomains,
+  UNPLACED,
+  type ActivityIndex,
+  type EntryResolver,
+} from "@wolfpack/kb-curate/librarian";
 import { ledgerFile, type KbRoots } from "@wolfpack/kb-store/shared";
 import { readSections, readSectionIndex } from "@wolfpack/kb-store/store";
 import type { KbActivityResponse } from "@wolfpack/protocol";
@@ -40,7 +59,11 @@ const withSections = (r: EntryResolver, roots: KbRoots): EntryResolver => {
   let tree: { byId: Map<string, { id: unknown; title?: unknown; parent?: unknown }>; index: Map<string, string> } | undefined;
   const load = () => {
     if (tree) return tree;
-    try { tree = { byId: new Map(readSections(roots).map((x) => [String(x.id), x])), index: readSectionIndex(roots) }; } catch { tree = { byId: new Map(), index: new Map() }; }
+    try {
+      tree = { byId: new Map(readSections(roots).map((x) => [String(x.id), x])), index: readSectionIndex(roots) };
+    } catch {
+      tree = { byId: new Map(), index: new Map() };
+    }
     return tree;
   };
   return {
@@ -50,7 +73,12 @@ const withSections = (r: EntryResolver, roots: KbRoots): EntryResolver => {
       const sec = index.get(id);
       if (!sec) return resolveEntrySection(roots, id)?.chain;
       const chain: Array<{ id: string; title: string }> = [];
-      for (let cur = byId.get(sec); cur && chain.length < 12 && !chain.some((c) => c.id === String(cur!.id)); cur = cur.parent ? byId.get(String(cur.parent)) : undefined) chain.unshift({ id: String(cur.id), title: typeof cur.title === "string" && cur.title ? cur.title : String(cur.id) });
+      for (
+        let cur = byId.get(sec);
+        cur && chain.length < 12 && !chain.some((c) => c.id === String(cur!.id));
+        cur = cur.parent ? byId.get(String(cur.parent)) : undefined
+      )
+        chain.unshift({ id: String(cur.id), title: typeof cur.title === "string" && cur.title ? cur.title : String(cur.id) });
       return chain.length ? chain : undefined;
     },
   };
@@ -78,7 +106,10 @@ export interface KbActivity {
 const DAY = 86_400_000;
 const ISO_RE = /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:?\d{2})?)?$/;
 
-export function createKbActivity(d: { roots: KbRoots; inboxRoot: string; receiptsRoot: string; curator?: Curator; now?: () => number }, deps: { ledgerStat?: SyncFilePort; files?: TextFilePort } = {}): KbActivity {
+export function createKbActivity(
+  d: { roots: KbRoots; inboxRoot: string; receiptsRoot: string; curator?: Curator; now?: () => number },
+  deps: { ledgerStat?: SyncFilePort; files?: TextFilePort } = {},
+): KbActivity {
   const ledgerStat = deps.ledgerStat ?? createSyncFilePort();
   const files = deps.files ?? createTextFilePort();
   const now = d.now ?? Date.now;
@@ -117,7 +148,14 @@ export function createKbActivity(d: { roots: KbRoots; inboxRoot: string; receipt
       return built;
     })();
     indexInflight = { sig, p };
-    void p.then(() => { if (indexInflight?.p === p) indexInflight = undefined; }, () => { if (indexInflight?.p === p) indexInflight = undefined; });
+    void p.then(
+      () => {
+        if (indexInflight?.p === p) indexInflight = undefined;
+      },
+      () => {
+        if (indexInflight?.p === p) indexInflight = undefined;
+      },
+    );
     return p;
   };
 
@@ -132,27 +170,43 @@ export function createKbActivity(d: { roots: KbRoots; inboxRoot: string; receipt
       }
       domains = { at: t, map };
       return map;
-    })().finally(() => { domainsInflight = undefined; });
+    })().finally(() => {
+      domainsInflight = undefined;
+    });
     return domainsInflight;
   };
 
   /** Titles cached per entry file + mtime; one async stat per asked id, a read only when the file changed. */
   const loadTitles = async (ids: Iterable<string>, emap: Map<string, string>): Promise<void> => {
-    await Promise.all([...ids].map(async (id) => {
-      const dom = emap.get(id);
-      if (!dom) return;
-      const file = join(d.roots.kbBase, "domains", dom, "entries", `${id}.md`);
-      try {
-        const m = (await files.stat(file)).mtimeMs;
-        const hit = titleCache.get(file);
-        if (hit?.mtimeMs === m) { titleCache.delete(file); titleCache.set(file, hit); return; }
-        titleCache.delete(file); // re-insert last: Map order is the LRU order
-        titleCache.set(file, { mtimeMs: m, title: entryTitleFromMarkdown((await files.read(file)) ?? (() => { throw new Error("gone"); })()) });
-        while (titleCache.size > TITLE_CACHE_MAX) titleCache.delete(titleCache.keys().next().value!);
-      } catch {
-        titleCache.delete(file);
-      }
-    }));
+    await Promise.all(
+      [...ids].map(async (id) => {
+        const dom = emap.get(id);
+        if (!dom) return;
+        const file = join(d.roots.kbBase, "domains", dom, "entries", `${id}.md`);
+        try {
+          const m = (await files.stat(file)).mtimeMs;
+          const hit = titleCache.get(file);
+          if (hit?.mtimeMs === m) {
+            titleCache.delete(file);
+            titleCache.set(file, hit);
+            return;
+          }
+          titleCache.delete(file); // re-insert last: Map order is the LRU order
+          titleCache.set(file, {
+            mtimeMs: m,
+            title: entryTitleFromMarkdown(
+              (await files.read(file)) ??
+                (() => {
+                  throw new Error("gone");
+                })(),
+            ),
+          });
+          while (titleCache.size > TITLE_CACHE_MAX) titleCache.delete(titleCache.keys().next().value!);
+        } catch {
+          titleCache.delete(file);
+        }
+      }),
+    );
   };
   const cachedTitle = (id: string, emap: Map<string, string>): string | undefined => {
     const dom = emap.get(id);
@@ -171,48 +225,73 @@ export function createKbActivity(d: { roots: KbRoots; inboxRoot: string; receipt
     }
     let limit = 50;
     if (q.limit != null) {
-      if (!/^\d{1,6}$/.test(q.limit) || Number(q.limit) < 1) throw new HubError("invalid_request", "limit must be an integer >= 1 (values above 200 are clamped to 200)");
+      if (!/^\d{1,6}$/.test(q.limit) || Number(q.limit) < 1)
+        throw new HubError("invalid_request", "limit must be an integer >= 1 (values above 200 are clamped to 200)");
       limit = Math.min(200, Number(q.limit));
     }
     if (q.before != null && !/^[^|]{1,64}\|[^|]{1,128}$/.test(q.before)) throw new HubError("invalid_request", "before is not a cursor from nextCursor");
     const domain = q.domain ? q.domain : undefined;
-    if (domain !== undefined && domain !== UNPLACED && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(domain)) throw new HubError("invalid_request", "malformed domain");
+    if (domain !== undefined && domain !== UNPLACED && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(domain))
+      throw new HubError("invalid_request", "malformed domain");
 
     return { sinceMs, ...(q.before != null ? { before: q.before } : {}), limit, ...(domain ? { domain } : {}) };
   };
 
-  const compose = (t: number, emap: Map<string, string>, page: ActivityPage, incomingOf: (known: ReadonlySet<string>) => Incoming, dirDomains: readonly string[]): KbActivityResponse => {
-      const knownDomains = new Set([...dirDomains, ...emap.values()]);
-      const { waitingByDomain, bad, ...lane_ } = incomingOf(knownDomains);
-      const incoming = { ...lane_, bad: bad.map((b) => ({ ...b, reason: safeError(b.reason) })) };
-      const entryCount = new Map<string, number>();
-      for (const dom of emap.values()) entryCount.set(dom, (entryCount.get(dom) ?? 0) + 1);
-      const act = new Map(page.domains.map((x) => [x.domain, x]));
-      const names = new Set([...dirDomains, ...entryCount.keys()]);
-      const domainSummaries = [...names].sort().map((name) => {
-        const a = act.get(name);
-        return { domain: name, entries: entryCount.get(name) ?? 0, waiting: waitingByDomain.get(name) ?? 0, ...(a?.lastChangeAt ? { lastChangeAt: a.lastChangeAt } : {}), contributors: a?.contributors ?? [], decided: a?.decided ?? 0, recent: a?.recent ?? [] };
-      });
-      const st = d.curator?.status();
-      const on = st?.enabled === true;
-      const badBy = new Map<string, number>();
-      for (const w of incoming.wolves) if (w.bad) badBy.set(w.wolf, w.bad);
-      const attWolves = new Set([...page.attention.map((a) => a.wolf), ...badBy.keys()]);
-      const attention = [...attWolves].sort().map((wolf) => {
-        const a = page.attention.find((x) => x.wolf === wolf);
-        return { wolf, reject: a?.reject ?? 0, parked: a?.parked ?? 0, unclassified: a?.unclassified ?? 0, bad: badBy.get(wolf) ?? 0, items: a?.items ?? [] };
-      });
-      const current = on && st?.running ? readSweepCurrent(d.roots.denLocal) : undefined;
+  const compose = (
+    t: number,
+    emap: Map<string, string>,
+    page: ActivityPage,
+    incomingOf: (known: ReadonlySet<string>) => Incoming,
+    dirDomains: readonly string[],
+  ): KbActivityResponse => {
+    const knownDomains = new Set([...dirDomains, ...emap.values()]);
+    const { waitingByDomain, bad, ...lane_ } = incomingOf(knownDomains);
+    const incoming = { ...lane_, bad: bad.map((b) => ({ ...b, reason: safeError(b.reason) })) };
+    const entryCount = new Map<string, number>();
+    for (const dom of emap.values()) entryCount.set(dom, (entryCount.get(dom) ?? 0) + 1);
+    const act = new Map(page.domains.map((x) => [x.domain, x]));
+    const names = new Set([...dirDomains, ...entryCount.keys()]);
+    const domainSummaries = [...names].sort().map((name) => {
+      const a = act.get(name);
       return {
-        generatedAt: new Date(t).toISOString(),
-        source: { lane, hasDecisions: page.hasDecisions, curator: on ? "on" : "off" },
-        incoming,
-        domains: domainSummaries,
-        attention,
-        decisions: page.decisions,
-        changes: page.changes,
-        ...(on && st ? { sweep: { running: st.running, ...(st.stuckSince ? { stuckSince: st.stuckSince } : {}), ...(st.running && current ? { current } : {}), ...(st.last ? { last: { ...st.last, ...(st.last.error ? { error: safeError(st.last.error) } : {}) } } : {}) } } : {}),
-      } as KbActivityResponse;
+        domain: name,
+        entries: entryCount.get(name) ?? 0,
+        waiting: waitingByDomain.get(name) ?? 0,
+        ...(a?.lastChangeAt ? { lastChangeAt: a.lastChangeAt } : {}),
+        contributors: a?.contributors ?? [],
+        decided: a?.decided ?? 0,
+        recent: a?.recent ?? [],
+      };
+    });
+    const st = d.curator?.status();
+    const on = st?.enabled === true;
+    const badBy = new Map<string, number>();
+    for (const w of incoming.wolves) if (w.bad) badBy.set(w.wolf, w.bad);
+    const attWolves = new Set([...page.attention.map((a) => a.wolf), ...badBy.keys()]);
+    const attention = [...attWolves].sort().map((wolf) => {
+      const a = page.attention.find((x) => x.wolf === wolf);
+      return { wolf, reject: a?.reject ?? 0, parked: a?.parked ?? 0, unclassified: a?.unclassified ?? 0, bad: badBy.get(wolf) ?? 0, items: a?.items ?? [] };
+    });
+    const current = on && st?.running ? readSweepCurrent(d.roots.denLocal) : undefined;
+    return {
+      generatedAt: new Date(t).toISOString(),
+      source: { lane, hasDecisions: page.hasDecisions, curator: on ? "on" : "off" },
+      incoming,
+      domains: domainSummaries,
+      attention,
+      decisions: page.decisions,
+      changes: page.changes,
+      ...(on && st
+        ? {
+            sweep: {
+              running: st.running,
+              ...(st.stuckSince ? { stuckSince: st.stuckSince } : {}),
+              ...(st.running && current ? { current } : {}),
+              ...(st.last ? { last: { ...st.last, ...(st.last.error ? { error: safeError(st.last.error) } : {}) } } : {}),
+            },
+          }
+        : {}),
+    } as KbActivityResponse;
   };
 
   let incCache: { at: number; value: Incoming } | undefined;
@@ -225,7 +304,9 @@ export function createKbActivity(d: { roots: KbRoots; inboxRoot: string; receipt
       const value = readIncoming(d.inboxRoot, t, known);
       incCache = { at: t, value };
       return value;
-    })().finally(() => { incInflight = undefined; });
+    })().finally(() => {
+      incInflight = undefined;
+    });
     return incInflight;
   };
 
@@ -244,15 +325,29 @@ export function createKbActivity(d: { roots: KbRoots; inboxRoot: string; receipt
       const known = new Set([...dirDomains, ...emap.values()]);
       const asked = new Set<string>();
       // Pass 1 (pure, in memory, bounded by the page limit): which ids does this page show? Everything else below runs once per request.
-      pageActivity(idx, pq, { domain: (id) => emap.get(id), title: (id) => { asked.add(id); return cachedTitle(id, emap); }, known: () => known });
+      pageActivity(idx, pq, {
+        domain: (id) => emap.get(id),
+        title: (id) => {
+          asked.add(id);
+          return cachedTitle(id, emap);
+        },
+        known: () => known,
+      });
       await loadTitles(asked, emap);
       const tree = loadSectionTree(d.roots); // snapshot read once per request (mtime-cached)
       const chains = new Map<string, Array<{ id: string; title: string }> | undefined>();
-      await Promise.all([...asked].map(async (id) => {
-        const dom = emap.get(id);
-        if (dom) chains.set(id, (await resolveEntrySectionAsync(d.roots, id, dom, tree))?.chain);
-      }));
-      const page = pageActivity(idx, pq, { domain: (id) => emap.get(id), title: (id) => cachedTitle(id, emap), known: () => known, sections: (id) => chains.get(id) });
+      await Promise.all(
+        [...asked].map(async (id) => {
+          const dom = emap.get(id);
+          if (dom) chains.set(id, (await resolveEntrySectionAsync(d.roots, id, dom, tree))?.chain);
+        }),
+      );
+      const page = pageActivity(idx, pq, {
+        domain: (id) => emap.get(id),
+        title: (id) => cachedTitle(id, emap),
+        known: () => known,
+        sections: (id) => chains.get(id),
+      });
       const incoming = await incomingAsync(t, known);
       const out = compose(t, emap, page, () => incoming, dirDomains);
       return { ...out, source: { ...out.source, activityAsync: true } };

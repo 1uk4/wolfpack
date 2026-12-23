@@ -4,7 +4,14 @@
  */
 import { randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { ATTACHMENT_MAX_BYTES, PROTOCOL_VERSION, PROTOCOL_VERSION_HEADER, createV1RouteMatcher, v1ErrorEnvelopeOf, type V1HttpMethod } from "@wolfpack/protocol";
+import {
+  ATTACHMENT_MAX_BYTES,
+  PROTOCOL_VERSION,
+  PROTOCOL_VERSION_HEADER,
+  createV1RouteMatcher,
+  v1ErrorEnvelopeOf,
+  type V1HttpMethod,
+} from "@wolfpack/protocol";
 import { HttpError } from "../http-error.js";
 import type { WolfdContext } from "../wolfd-context.js";
 
@@ -78,7 +85,11 @@ function drainBounded(req: IncomingMessage, already = 0): void {
 function sendError(res: ServerResponse, e: HttpError, req?: IncomingMessage): void {
   if (e.drain !== undefined && req) drainBounded(req, e.drain);
   const { status, body } = v1ErrorEnvelopeOf(e.code, e.message, randomUUID(), e.details);
-  res.writeHead(status, { "Content-Type": "application/json", [PROTOCOL_VERSION_HEADER]: String(PROTOCOL_VERSION), ...(e.details?.retryAfterSeconds ? { "Retry-After": String(e.details.retryAfterSeconds) } : {}) });
+  res.writeHead(status, {
+    "Content-Type": "application/json",
+    [PROTOCOL_VERSION_HEADER]: String(PROTOCOL_VERSION),
+    ...(e.details?.retryAfterSeconds ? { "Retry-After": String(e.details.retryAfterSeconds) } : {}),
+  });
   res.end(JSON.stringify(body));
 }
 
@@ -98,7 +109,11 @@ export class Router {
   serve(req: IncomingMessage, res: ServerResponse): void {
     this.dispatch(req, res).catch((e) => {
       if (res.headersSent) return void res.end();
-      sendError(res, e instanceof HttpError ? e : this.o.mapError?.(e) ?? new HttpError("engine_error", e instanceof Error ? e.message : "unexpected error"), req);
+      sendError(
+        res,
+        e instanceof HttpError ? e : (this.o.mapError?.(e) ?? new HttpError("engine_error", e instanceof Error ? e.message : "unexpected error")),
+        req,
+      );
     });
   }
 

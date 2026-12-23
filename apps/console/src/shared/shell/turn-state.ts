@@ -7,9 +7,9 @@ export type TurnStateDetail = { id: string; running: boolean };
 
 /** The list with one thread's status flipped to busy (turn started) or idle (turn over). A thread that needs the owner stays as it is on settle. */
 export function withTurnState(list: readonly AnyThreadSummary[], id: string, running: boolean): AnyThreadSummary[] {
-	return list.map((t) => {
-		if (t.id !== id) return t;
-		if (running) return { ...t, status: "busy" };
-		return t.status === "busy" ? { ...t, status: "idle" } : t;
-	});
+  return list.map((t) => {
+    if (t.id !== id) return t;
+    if (running) return { ...t, status: "busy" };
+    return t.status === "busy" ? { ...t, status: "idle" } : t;
+  });
 }

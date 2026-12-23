@@ -32,7 +32,10 @@ export function createWorkObservationStore(o: { dir: string; cap?: number; maxIt
   /** One writer per item at a time. */
   const serial = <T>(id: string, fn: () => Promise<T>): Promise<T> => {
     const run = (chains.get(id) ?? Promise.resolve()).then(fn, fn);
-    chains.set(id, run.catch(() => undefined));
+    chains.set(
+      id,
+      run.catch(() => undefined),
+    );
     return run;
   };
   async function load(id: string): Promise<Stored> {
@@ -55,14 +58,21 @@ export function createWorkObservationStore(o: { dir: string; cap?: number; maxIt
         const cur = await load(id);
         if (cur.observations.length === 0) {
           const pools = (await files.list(o.dir)).filter((n) => n.endsWith(".json") && n !== `${id}.json`);
-          if (pools.length >= maxItems) throw new HubError("too_large", `the hub already holds observation pools for ${pools.length} items (the cap); graduate or archive some before pushing more`);
+          if (pools.length >= maxItems)
+            throw new HubError(
+              "too_large",
+              `the hub already holds observation pools for ${pools.length} items (the cap); graduate or archive some before pushing more`,
+            );
         }
         const seen = new Set(cur.observations.map((x) => x.id));
         let duplicates = 0;
         const fresh: WorkObservation[] = [];
         for (const ob of incoming) {
           if (seen.has(ob.id)) duplicates++;
-          else (seen.add(ob.id), fresh.push(ob));
+          else {
+            seen.add(ob.id);
+            fresh.push(ob);
+          }
         }
         const all = [...cur.observations, ...fresh];
         const dropped = Math.max(0, all.length - cap);

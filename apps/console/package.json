@@ -17,7 +17,6 @@
     "build:static:design": "NEXT_PUBLIC_DESIGN_CATALOGUE=1 pnpm build:static",
     "test": "bash scripts/test.sh",
     "test:smoke": "node scripts/smoke-390.mjs",
-    "lint": "eslint .",
     "check:ui": "node scripts/check-ui.mjs",
     "typecheck": "tsc --noEmit"
   },
@@ -56,17 +55,12 @@
     "use-stick-to-bottom": "^1.1.6"
   },
   "devDependencies": {
-    "@next/eslint-plugin-next": "^16.4.6",
     "@tailwindcss/postcss": "^4.3.3",
     "@types/d3-force": "^3.0.10",
     "@types/d3-zoom": "^3.0.9",
     "@types/node": "^24.0.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
-    "@typescript-eslint/parser": "^8.68.0",
-    "eslint": "^9.39.5",
-    "eslint-plugin-jsx-a11y": "^6.10.2",
-    "eslint-plugin-react-hooks": "^7.1.1",
     "js-yaml": "^4.1.0",
     "playwright-core": "1.63.0",
     "tailwindcss": "^4.3.3",

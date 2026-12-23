@@ -66,7 +66,11 @@ const rotateBytes = (): number => Number(process.env.WOLF_ARCHIVE_ROTATE_BYTES) 
 /** Rotated files, oldest first, then the live one. */
 function archiveFiles(root: string): string[] {
   let names: string[] = [];
-  try { names = readdirSync(poolDir(root)); } catch { /* none yet */ }
+  try {
+    names = readdirSync(poolDir(root));
+  } catch {
+    /* none yet */
+  }
   const rotated = names
     .map((n) => /^archive-(\d+)\.jsonl$/.exec(n))
     .filter((m): m is RegExpExecArray => !!m)
@@ -75,12 +79,21 @@ function archiveFiles(root: string): string[] {
   return [...rotated, archivePath(root)];
 }
 
-const sizeOf = (f: string): number => { try { return statSync(f).size; } catch { return 0; } };
+const sizeOf = (f: string): number => {
+  try {
+    return statSync(f).size;
+  } catch {
+    return 0;
+  }
+};
 
 // A <id>:<outcome> index per archive, built once per process and rebuilt when the files changed under us
 // (another process appended, or the file rotated): the key is the files' names and sizes.
 const indexes = new Map<string, { sig: string; keys: Set<string> }>();
-const signature = (root: string): string => archiveFiles(root).map((f) => `${f}:${sizeOf(f)}`).join("|");
+const signature = (root: string): string =>
+  archiveFiles(root)
+    .map((f) => `${f}:${sizeOf(f)}`)
+    .join("|");
 function keyIndex(root: string): Set<string> {
   const sig = signature(root);
   const hit = indexes.get(root);
@@ -101,14 +114,23 @@ function withArchiveLock<T>(root: string, op: () => T): T {
       held = true;
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
-      try { if (Date.now() - statSync(lock).mtimeMs > 30_000) unlinkSync(lock); } catch { /* raced */ }
+      try {
+        if (Date.now() - statSync(lock).mtimeMs > 30_000) unlinkSync(lock);
+      } catch {
+        /* raced */
+      }
       sleep(10);
     }
   }
   try {
     return op();
   } finally {
-    if (held) try { unlinkSync(lock); } catch { /* gone */ }
+    if (held)
+      try {
+        unlinkSync(lock);
+      } catch {
+        /* gone */
+      }
   }
 }
 
@@ -157,7 +179,9 @@ export function appendArchive(root: string, items: ArchiveItem[], onError?: (msg
           const b = Buffer.alloc(1);
           readSync(fd, b, 0, 1, size - 1);
           if (b[0] !== 10) prefix = "\n"; // a torn line: end it so the next entry stands alone
-        } finally { closeSync(fd); }
+        } finally {
+          closeSync(fd);
+        }
       }
       appendFileSync(file, prefix + lines.join(""));
       indexes.set(root, { sig: signature(root), keys });
@@ -170,18 +194,31 @@ export function appendArchive(root: string, items: ArchiveItem[], onError?: (msg
 }
 
 /** Append discarded observations with their reason (an archive entry with outcome `discarded`). */
-export function appendDiscarded(root: string, items: Array<{ obs: ArchiveItem["obs"]; id?: string; reason: string }>, onError?: (msg: string) => void): boolean {
-  return appendArchive(root, items.map(({ obs, id, reason }) => ({ obs, id, outcome: "discarded" as const, target: reason })), onError);
+export function appendDiscarded(
+  root: string,
+  items: Array<{ obs: ArchiveItem["obs"]; id?: string; reason: string }>,
+  onError?: (msg: string) => void,
+): boolean {
+  return appendArchive(
+    root,
+    items.map(({ obs, id, reason }) => ({ obs, id, outcome: "discarded" as const, target: reason })),
+    onError,
+  );
 }
 
 function readJsonl(file: string): Array<Record<string, unknown>> {
   try {
-    return readFileSync(file, "utf-8").split("\n").filter((l) => l.trim()).flatMap((l) => {
-      try {
-        const v: unknown = JSON.parse(l);
-        return v && typeof v === "object" && !Array.isArray(v) ? [v as Record<string, unknown>] : [];
-      } catch { return []; }
-    });
+    return readFileSync(file, "utf-8")
+      .split("\n")
+      .filter((l) => l.trim())
+      .flatMap((l) => {
+        try {
+          const v: unknown = JSON.parse(l);
+          return v && typeof v === "object" && !Array.isArray(v) ? [v as Record<string, unknown>] : [];
+        } catch {
+          return [];
+        }
+      });
   } catch {
     return [];
   }
@@ -214,9 +251,10 @@ export function readArchive(root: string): ArchiveEntry[] {
 }
 
 /** An archived observation by id (any outcome; the last entry wins). */
-export const findArchived = (root: string, id: string): ArchiveEntry | undefined => readArchive(root).filter((e) => e.id === id).pop();
-
-;
+export const findArchived = (root: string, id: string): ArchiveEntry | undefined =>
+  readArchive(root)
+    .filter((e) => e.id === id)
+    .pop();
 
 export interface PendingEntry {
   firstPendingAt: number;
@@ -239,9 +277,17 @@ export class WorkPendingState {
   private file: string;
 
   /** `root` undefined: in-memory only (nothing read or written). */
-  constructor(root: string | undefined, private now: () => number = Date.now) {
+  constructor(
+    root: string | undefined,
+    private now: () => number = Date.now,
+  ) {
     this.file = root ? join(poolDir(root), "work-state.json") : "";
-    if (root) try { this.data = JSON.parse(readFileSync(this.file, "utf-8")) as StateFile; } catch { this.data = {}; }
+    if (root)
+      try {
+        this.data = JSON.parse(readFileSync(this.file, "utf-8")) as StateFile;
+      } catch {
+        this.data = {};
+      }
   }
 
   /** False while the group waits out its backoff. */
@@ -260,8 +306,10 @@ export class WorkPendingState {
     // forbidden: no backoff timer, due on every run.
     const nextAttemptAt = cause === "forbidden" ? 0 : this.now() + Math.min(BACKOFF_BASE_MS * 2 ** (tries - 1), BACKOFF_CAP_MS);
     const entry: PendingEntry = { ...e, firstPendingAt: e?.firstPendingAt ?? this.now(), tries, cause, nextAttemptAt };
-    if (extra.message) entry.message = clip(extra.message); else delete entry.message;
-    if (cause === "forbidden" && extra.assignee) entry.assignee = extra.assignee; else delete entry.assignee;
+    if (extra.message) entry.message = clip(extra.message);
+    else delete entry.message;
+    if (cause === "forbidden" && extra.assignee) entry.assignee = extra.assignee;
+    else delete entry.assignee;
     this.data[key] = entry;
     this.dirty = true;
   }
@@ -273,7 +321,10 @@ export class WorkPendingState {
 
   /** Written or discarded: forget the group. */
   clear(key: string): void {
-    if (key in this.data) { delete this.data[key]; this.dirty = true; }
+    if (key in this.data) {
+      delete this.data[key];
+      this.dirty = true;
+    }
   }
 
   /** The item answered 404. True once it has stayed missing long enough (or across enough runs) to discard. */
@@ -281,7 +332,14 @@ export class WorkPendingState {
     const e = this.data[key];
     const since = e?.missingSince ?? this.now();
     const runs = (e?.missingRuns ?? 0) + 1;
-    this.data[key] = { firstPendingAt: e?.firstPendingAt ?? this.now(), tries: e?.tries ?? 0, cause: e?.cause ?? "work-api-unavailable", nextAttemptAt: e?.nextAttemptAt ?? 0, missingSince: since, missingRuns: runs };
+    this.data[key] = {
+      firstPendingAt: e?.firstPendingAt ?? this.now(),
+      tries: e?.tries ?? 0,
+      cause: e?.cause ?? "work-api-unavailable",
+      nextAttemptAt: e?.nextAttemptAt ?? 0,
+      missingSince: since,
+      missingRuns: runs,
+    };
     this.dirty = true;
     return runs >= MISSING_GRACE_RUNS || this.now() - since >= MISSING_GRACE_MS;
   }
@@ -294,12 +352,26 @@ export class WorkPendingState {
       writeFileSync(tmp, JSON.stringify(this.data));
       renameSync(tmp, this.file);
       this.dirty = false;
-    } catch { /* advisory */ }
+    } catch {
+      /* advisory */
+    }
   }
 }
 
 /** The pending summary the observations route serves: keys waiting, and the oldest wait. */
-export function readPendingSummary(root: string, now: number = Date.now(), live?: Set<string>): { keys: Record<string, PendingCause>; firstPendingAt: Record<string, number>; assignees: Record<string, string>; messages: Record<string, string>; nextAttemptAt: Record<string, number>; tries: Record<string, number>; oldestAgeMs?: number } {
+export function readPendingSummary(
+  root: string,
+  now: number = Date.now(),
+  live?: Set<string>,
+): {
+  keys: Record<string, PendingCause>;
+  firstPendingAt: Record<string, number>;
+  assignees: Record<string, string>;
+  messages: Record<string, string>;
+  nextAttemptAt: Record<string, number>;
+  tries: Record<string, number>;
+  oldestAgeMs?: number;
+} {
   const st = new WorkPendingState(root, () => now);
   const keys: Record<string, PendingCause> = {};
   const firstPendingAt: Record<string, number> = {};
@@ -327,13 +399,23 @@ export function readPendingSummary(root: string, now: number = Date.now(), live?
  * tagged observations in the pool), or their item is archived (`isArchived`; a throw means the hub is unreachable and
  * the key stays). Returns what was dropped and why; the caller logs it.
  */
-export async function sweepPending(root: string, opts: { live: Set<string>; isArchived?: (key: string) => Promise<boolean>; now?: number }): Promise<Array<{ key: string; reason: "no observations" | "item archived" }>> {
+export async function sweepPending(
+  root: string,
+  opts: { live: Set<string>; isArchived?: (key: string) => Promise<boolean>; now?: number },
+): Promise<Array<{ key: string; reason: "no observations" | "item archived" }>> {
   const st = new WorkPendingState(root, () => opts.now ?? Date.now());
   const dropped: Array<{ key: string; reason: "no observations" | "item archived" }> = [];
   for (const key of st.keys()) {
-    if (!opts.live.has(key)) { dropped.push({ key, reason: "no observations" }); continue; }
+    if (!opts.live.has(key)) {
+      dropped.push({ key, reason: "no observations" });
+      continue;
+    }
     if (!opts.isArchived) continue;
-    try { if (await opts.isArchived(key)) dropped.push({ key, reason: "item archived" }); } catch { /* hub unreachable: quiet, retried next tick */ }
+    try {
+      if (await opts.isArchived(key)) dropped.push({ key, reason: "item archived" });
+    } catch {
+      /* hub unreachable: quiet, retried next tick */
+    }
   }
   for (const d of dropped) st.clear(d.key);
   st.save();

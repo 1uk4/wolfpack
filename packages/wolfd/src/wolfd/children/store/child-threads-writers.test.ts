@@ -5,7 +5,15 @@ import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { childThreadStore, childThreadsFile } from "./child-threads-store.js";
 import {
-  claimEndOfFeature, releaseEndOfFeature, removeThread, saveHomeSettings, saveThread, saveThreadModel, setThreadArchived, setThreadSettings, setThreadWorkspace,
+  claimEndOfFeature,
+  releaseEndOfFeature,
+  removeThread,
+  saveHomeSettings,
+  saveThread,
+  saveThreadModel,
+  setThreadArchived,
+  setThreadSettings,
+  setThreadWorkspace,
   writeHomeSettingsKeys,
 } from "../../threads/threads.js";
 
@@ -15,7 +23,23 @@ afterEach(() => rmSync(den, { recursive: true, force: true }));
 it("every feature-thread writer leaves child-threads.json byte-identical", () => {
   den = mkdtempSync(join(tmpdir(), "child-threads-writers-"));
   childThreadStore(den).save([
-    { id: "w/sub-1", conversationId: "41", ownerTaskId: "", parentThreadId: "w/feature-work-x-1", agent: "tester", name: "alpha", brief: "b", tier: "smart", cwd: "", isolation: "none", state: "done", startedAt: "2026-12-01T10:00:00.000Z", runStartedAt: "2026-12-01T10:00:00.000Z", tokens: 5, outbox: [] },
+    {
+      id: "w/sub-1",
+      conversationId: "41",
+      ownerTaskId: "",
+      parentThreadId: "w/feature-work-x-1",
+      agent: "tester",
+      name: "alpha",
+      brief: "b",
+      tier: "smart",
+      cwd: "",
+      isolation: "none",
+      state: "done",
+      startedAt: "2026-12-01T10:00:00.000Z",
+      runStartedAt: "2026-12-01T10:00:00.000Z",
+      tokens: 5,
+      outbox: [],
+    },
   ]);
   const before = readFileSync(childThreadsFile(den), "utf8");
   expect(before).toContain("w/sub-1"); // (the file really holds the row)

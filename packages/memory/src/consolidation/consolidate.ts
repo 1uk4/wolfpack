@@ -29,7 +29,6 @@ import {
   readDenJourney,
   readPlacedDenTopics,
   writeDenTopic,
-  bodyHash,
   readDenTopicStates,
   gateDenTopic,
   writeDenJourney,
@@ -41,15 +40,6 @@ import { renderDenIndex } from "../den/den-index.js";
 import { denTopicStates, isAbsorbed, reconcileDen } from "../den/den-reconcile.js";
 import { denLayout, parsePlace, placeDir, type Place } from "../den/layout.js";
 import { readPromoteState } from "../pool/promote-state.js";
-
-const LEGACY_WRITE_SLACK_MS = 2 * 60 * 1000;
-
-/** True when the den file's body is what consolidate last wrote: the hash matches, or (no hash) the mtime sits at `updated`. */
-function isConsolidateWritten(s: { sessionHash: string | null; body: string; updated: string; mtimeMs: number }): boolean {
-  if (s.sessionHash) return s.sessionHash === bodyHash(s.body);
-  const at = Date.parse(`${s.updated.trim().replace(" ", "T")}Z`);
-  return !Number.isNaN(at) && Math.abs(s.mtimeMs - at) <= LEGACY_WRITE_SLACK_MS;
-}
 
 /** Den topics are working memory: past this size the consolidator is asked to split, and we log (no rejection). */
 export const TOPIC_SOFT_CAP = 8000;
@@ -106,19 +96,8 @@ export interface ConsolidateResult {
 /**
  * Run the wolf consolidation pipeline for a single session.
  */
-export async function consolidateSession(
-  options: ConsolidateOptions
-): Promise<ConsolidateResult> {
-  const {
-    engine,
-    den,
-    memoryRoot,
-    sessionId,
-    kbRoots,
-    defaultDomain = "wolfpack",
-    skipClaims = false,
-    onProgress,
-  } = options;
+export async function consolidateSession(options: ConsolidateOptions): Promise<ConsolidateResult> {
+  const { engine, den, memoryRoot, sessionId, kbRoots, defaultDomain = "wolfpack", skipClaims = false, onProgress } = options;
 
   // NOTE: we intentionally do NOT bail when this session was promoted before.
   // Promotion is now a cheap, idempotent upsert (deterministic den write +
@@ -135,7 +114,11 @@ export async function consolidateSession(
       const r = reconcileDen(den.denRoot, kbRoots, den.wolfName);
       onProgress?.(`reconciled: ${r.archived.length} archived, ${r.pending.length} pending`);
       for (const a of r.archived) {
-        try { options.onArchive?.(a); } catch { /* an observer never breaks promote */ }
+        try {
+          options.onArchive?.(a);
+        } catch {
+          /* an observer never breaks promote */
+        }
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -161,14 +144,23 @@ export async function consolidateSession(
   const sessionList = [...sessionIds];
   const parkedHere = (id: string): boolean => readPromoteState(den.denRoot).topics[id]?.state === "parked";
   const waiting = kbRoots
-    ? new Set(denTopicStates(den.denRoot, kbRoots, den.wolfName).filter((s) => s.status.kind === "parked" || s.status.kind === "awaiting-domain").map((s) => s.topic.id))
+    ? new Set(
+        denTopicStates(den.denRoot, kbRoots, den.wolfName)
+          .filter((s) => s.status.kind === "parked" || s.status.kind === "awaiting-domain")
+          .map((s) => s.topic.id),
+      )
     : new Set<string>();
   const denOnly: TopicFile[] = only
     ? readPlacedDenTopics(den.denRoot)
         .filter((d) => only.has(d.id) && d.promotable && !sessionIds.has(d.id) && !parkedHere(d.id) && !waiting.has(d.id))
         .filter((d) => !sessionList.some((s) => s.startsWith(`${d.id}-evicted-`) && only.has(s)))
         .map((d) => ({
-          id: d.id, title: d.title, summary: d.summary, updated: d.updated, body: d.body, filename: basename(d.filePath),
+          id: d.id,
+          title: d.title,
+          summary: d.summary,
+          updated: d.updated,
+          body: d.body,
+          filename: basename(d.filePath),
           ...(d.domain ? { domain: d.domain } : {}),
           ...(d.work ? { work: d.work } : {}),
           ...(d.feature ? { feature: d.feature } : {}),
@@ -220,7 +212,6 @@ export async function consolidateSession(
     summary: string;
     body: string;
     domain?: string;
-    sessionHash?: string;
     change: "create" | "merge";
     target?: string;
   }> = [];
@@ -248,19 +239,9 @@ export async function consolidateSession(
       skipped++;
       continue;
     }
-    // An existing den file is the source of truth: when its body is not what consolidate last wrote (hash in the
-    // frontmatter; a file with no hash has unknown origin), it was edited by hand and the session copy never replaces it.
-    // A file with no hash is a legacy one: the session rewrite and this den write are different entry points and no
-    // previous session body is kept, so there is nothing to compare with. Consolidate writes `updated` and the file together, so a file whose mtime is
-    // within 2 minutes of `updated` is consolidate's own; a later edit moves the mtime away.
+    // Den topics are agent-only: the session store is the truth, so an existing den file is always rewritten from it.
     const existing = denStates.get(t.id);
-    const untouched = !!existing && isConsolidateWritten(existing);
-    if (existing && !untouched && existing.body !== t.body.trim()) {
-      // Edited by hand: the den file stays the truth. Logged only for a no-hash file (a finite set: the first stamp ends it),
-      // so a legacy file frozen by a moved mtime is visible without a line per run.
-      if (!existing.sessionHash) onProgress?.(`  den topic ${t.id} has no session_hash and differs from the session copy; kept as edited by hand`);
-      continue;
-    }
+    if (existing && existing.body.trim() !== t.body.trim()) onProgress?.(`den topic ${t.id} differed from the session copy; overwritten`);
     // "merge" = updating an existing den topic with the same id; "create" = new.
     const change: "create" | "merge" = existing ? "merge" : "create";
     const topic = {
@@ -270,12 +251,11 @@ export async function consolidateSession(
       updated: now,
       body: t.body,
       domain: t.domain,
-      sessionHash: bodyHash(t.body),
     };
 
     const gate = gateDenTopic(t);
     const place = placeOf(t, existing?.place);
-    writeDenTopic(den.denRoot, { ...topic, ...gate }, existing ? { filePath: existing.filePath, refreshMeta: untouched || existing.body === t.body.trim() } : undefined, place);
+    writeDenTopic(den.denRoot, { ...topic, ...gate }, existing ? { filePath: existing.filePath } : undefined, place);
     onProgress?.(`  ${change === "merge" ? "updated" : "created"}: ${t.title}`);
     if (t.body.length > TOPIC_SOFT_CAP) onProgress?.(`  topic over ${TOPIC_SOFT_CAP} chars (${t.body.length}): ${t.id} — should be split by subject`);
     if (!gate.promotable) {
@@ -317,8 +297,10 @@ export async function consolidateSession(
         // The topic was written (and possibly moved) above: its file now lives in its resolved place.
         const placeNow = focus ? placeOf(sessionTopics.find((x) => x.id === t.id) ?? {}, at?.place) : undefined;
         // A moved file is now at the new place's path (the stale one was removed by the write).
-        if (placeNow && placeNow.kind !== "legacy" && file && dirname(file) !== placeDir(den.denRoot, placeNow)) file = join(placeDir(den.denRoot, placeNow), `${t.id}.md`);
-        if (full) writeDenTopic(den.denRoot, { ...full, updated: now, promotable: false, promotableReason: reason }, file ? { filePath: file, refreshMeta: true } : undefined, placeNow);
+        if (placeNow && placeNow.kind !== "legacy" && file && dirname(file) !== placeDir(den.denRoot, placeNow))
+          file = join(placeDir(den.denRoot, placeNow), `${t.id}.md`);
+        if (full)
+          writeDenTopic(den.denRoot, { ...full, updated: now, promotable: false, promotableReason: reason }, file ? { filePath: file } : undefined, placeNow);
       },
     });
     claimsSubmitted = stats.emitted;
@@ -334,11 +316,7 @@ export async function consolidateSession(
   // Step 6: Update journey
   if (sessionJourney) {
     const currentJourney = readDenJourney(den.denRoot);
-    const updatedJourney = await updateJourney(
-      engine,
-      currentJourney,
-      sessionJourney
-    );
+    const updatedJourney = await updateJourney(engine, currentJourney, sessionJourney);
     writeDenJourney(den.denRoot, updatedJourney);
   }
 
@@ -364,11 +342,7 @@ export async function consolidateSession(
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
-async function updateJourney(
-  engine: Engine,
-  currentJourney: string | null,
-  sessionJourney: string
-): Promise<string> {
+async function updateJourney(engine: Engine, currentJourney: string | null, sessionJourney: string): Promise<string> {
   // For now, append the session journey to the den journey.
   // Use the LLM to merge and compress if we want to get fancy later.
   const current = currentJourney ?? "";

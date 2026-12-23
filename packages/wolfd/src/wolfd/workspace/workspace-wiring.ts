@@ -7,7 +7,15 @@ import { workspace } from "../adapters/workspace.js";
 import { ThreadRuntime } from "../threads/thread.js";
 import { createWorkspaceEvents, type WorkspaceEvents } from "./workspace-events.js";
 import { createWorkspaceOps, type WorkspaceOps } from "./workspace-ops.js";
-import { createContextCache, createWorkspaceNameCache, contextRoots, maxActiveRoots, watcherBudget, loadContexts, type WsContext } from "./workspace-contexts.js";
+import {
+  createContextCache,
+  createWorkspaceNameCache,
+  contextRoots,
+  maxActiveRoots,
+  watcherBudget,
+  loadContexts,
+  type WsContext,
+} from "./workspace-contexts.js";
 import { createWorkspaceApiState, type WorkspaceApiDeps } from "./workspace-api.js";
 import type { BranchIndex, Owner, ChangeTracker } from "../ports/workspace.js";
 import { createViewedRoots } from "./viewed-roots.js";
@@ -50,8 +58,14 @@ export class WorkspaceWiring {
       this.changes = tracker;
       this.branches = workspace().createBranchIndex({ tracker, owners: () => this.branchOwners() });
       const hook: ChangeHook = {
-        touch: async (threadId, abs, signal) => { const id = await this.changeSetOf(threadId); if (id && !signal?.aborted) await tracker.noteTouch(id, abs, signal); },
-        bash: async (threadId, phase) => { const id = await this.changeSetOf(threadId); if (id && phase === "after") await tracker.noteBash(id); },
+        touch: async (threadId, abs, signal) => {
+          const id = await this.changeSetOf(threadId);
+          if (id && !signal?.aborted) await tracker.noteTouch(id, abs, signal);
+        },
+        bash: async (threadId, phase) => {
+          const id = await this.changeSetOf(threadId);
+          if (id && phase === "after") await tracker.noteBash(id);
+        },
       };
       this.changeHook = hook;
       setChangeHook(hook);
@@ -79,22 +93,37 @@ export class WorkspaceWiring {
         const parentSet = parentSetId ? tracker.getSet(parentSetId) : undefined;
         if (parentSet && parentSet.root === where.dir) return parentSetId;
         const work = t.summary.boundWorkItem;
-        const opened = tracker.openSet({ threadId, root: where.dir, watch: true, ...(where.base ? { baseRef: where.base } : {}), ...(parentSetId ? { parentSetId } : {}), ...(work ? { workIds: [work] } : {}) });
+        const opened = tracker.openSet({
+          threadId,
+          root: where.dir,
+          watch: true,
+          ...(where.base ? { baseRef: where.base } : {}),
+          ...(parentSetId ? { parentSetId } : {}),
+          ...(work ? { workIds: [work] } : {}),
+        });
         // The thread was closed while the set was opening: nobody will close it later.
-        if (!this.changeSets.has(threadId)) { tracker.closeSet(opened.id); return undefined; }
+        if (!this.changeSets.has(threadId)) {
+          tracker.closeSet(opened.id);
+          return undefined;
+        }
         return opened.id;
       } catch (e) {
         this.d.opts.onError?.(e);
         return undefined;
       }
-    })().then((id) => { if (!id && this.changeSets.get(threadId) === p) this.changeSets.delete(threadId); return id; });
+    })().then((id) => {
+      if (!id && this.changeSets.get(threadId) === p) this.changeSets.delete(threadId);
+      return id;
+    });
     this.changeSets.set(threadId, p);
     return p;
   }
 
   events(): WorkspaceEvents {
     return (this.wsEvents ??= createWorkspaceEvents({
-      boot: this.d.boot, changes: this.changes, branches: this.branches,
+      boot: this.d.boot,
+      changes: this.changes,
+      branches: this.branches,
       sets: () => [...this.d.threads.keys()].flatMap((id) => this.changes?.listSets(id) ?? []).map((s) => ({ setId: s.id, version: s.version ?? 0 })),
     }));
   }
@@ -115,18 +144,27 @@ export class WorkspaceWiring {
   }
 
   workspacesRootDir(): string | undefined {
-    return this.d.opts.workspaceOps?.workspacesRoot ?? (this.d.opts.wolfHome || this.d.opts.configFile ? join(this.d.opts.wolfHome ?? dirname(this.d.opts.configFile ?? "."), "workspaces") : undefined);
+    return (
+      this.d.opts.workspaceOps?.workspacesRoot ??
+      (this.d.opts.wolfHome || this.d.opts.configFile ? join(this.d.opts.wolfHome ?? dirname(this.d.opts.configFile ?? "."), "workspaces") : undefined)
+    );
   }
 
   /** Every workspace under the wolf's workspaces root (config, never ~), and their repo roots; rescanned in the background after 10 s. */
   ctxs(): ReturnType<typeof createContextCache> {
     return (this.ctxCache ??= createContextCache({
-      scan: () => { const root = this.workspacesRootDir(); const contexts = loadContexts(root, this.d.name); return { contexts, roots: contextRoots(contexts, root) }; },
+      scan: () => {
+        const root = this.workspacesRootDir();
+        const contexts = loadContexts(root, this.d.name);
+        return { contexts, roots: contextRoots(contexts, root) };
+      },
       onRefresh: () => this.nameCache.clear(),
     }));
   }
 
-  contexts(): Map<string, WsContext> { return this.ctxs().contexts(); }
+  contexts(): Map<string, WsContext> {
+    return this.ctxs().contexts();
+  }
 
   defaultContext(): WsContext | undefined {
     const ws = this.d.opts.workspace;
@@ -138,17 +176,50 @@ export class WorkspaceWiring {
     if (!root) return;
     try {
       this.viewedRoots ??= createViewedRoots({
-        clock: { now: Date.now, setTimeout: (f, ms) => { const h = setTimeout(f, ms); h.unref?.(); return h; }, clearTimeout: (h) => clearTimeout(h as NodeJS.Timeout) },
+        clock: {
+          now: Date.now,
+          setTimeout: (f, ms) => {
+            const h = setTimeout(f, ms);
+            h.unref?.();
+            return h;
+          },
+          clearTimeout: (h) => clearTimeout(h as NodeJS.Timeout),
+        },
         max: maxActiveRoots(),
-        startWatch: (r, onChange) => workspace().createWatcher({ root: r, isIgnored: workspace().createIgnore({ root: r }), onFlush: () => onChange(), budget: watcherBudget(maxActiveRoots()), log: (m) => console.warn(`[wolfd] ${m}`) }),
-        onChange: (r) => { const pre = r.endsWith("/") ? r : r + "/"; for (const d of [r, ...this.ctxs().roots().filter((x) => x.startsWith(pre))]) this.branches?.invalidate(d); },
+        startWatch: (r, onChange) =>
+          workspace().createWatcher({
+            root: r,
+            isIgnored: workspace().createIgnore({ root: r }),
+            onFlush: () => onChange(),
+            budget: watcherBudget(maxActiveRoots()),
+            log: (m) => console.warn(`[wolfd] ${m}`),
+          }),
+        onChange: (r) => {
+          const pre = r.endsWith("/") ? r : r + "/";
+          for (const d of [
+            r,
+            ...this.ctxs()
+              .roots()
+              .filter((x) => x.startsWith(pre)),
+          ])
+            this.branches?.invalidate(d);
+        },
       });
       this.viewedRoots.touch(root);
-    } catch { /* a tracker failure never blocks a request */ }
+    } catch {
+      /* a tracker failure never blocks a request */
+    }
   }
 
   api(): WorkspaceApiDeps {
-    return { changes: this.changes, branches: this.branches, state: this.wsApiState, ownsThread: (id) => this.d.threads.has(id), roots: () => [...(this.d.opts.workspace ? [this.d.opts.workspace] : []), ...this.ctxs().roots(), ...this.branchOwners().map((o) => o.path)], contextOf: (root) => [...this.contexts().values()].find((c) => c.dir === root) } ;
+    return {
+      changes: this.changes,
+      branches: this.branches,
+      state: this.wsApiState,
+      ownsThread: (id) => this.d.threads.has(id),
+      roots: () => [...(this.d.opts.workspace ? [this.d.opts.workspace] : []), ...this.ctxs().roots(), ...this.branchOwners().map((o) => o.path)],
+      contextOf: (root) => [...this.contexts().values()].find((c) => c.dir === root),
+    };
   }
 
   /** Threads and sub-agents with their own worktree, for the branch index. A sub-agent sharing its parent's cwd has none. */
@@ -188,7 +259,10 @@ export class WorkspaceWiring {
   releaseSet(id: string): void {
     const setId = this.changeSets.get(id);
     this.changeSets.delete(id);
-    if (setId) void setId.then((sid) => { if (sid && this.changes?.getSet(sid)?.threadId === id) this.changes.closeSet(sid); });
+    if (setId)
+      void setId.then((sid) => {
+        if (sid && this.changes?.getSet(sid)?.threadId === id) this.changes.closeSet(sid);
+      });
   }
 
   /** A workspace was created or removed: the next lookup rescans. */

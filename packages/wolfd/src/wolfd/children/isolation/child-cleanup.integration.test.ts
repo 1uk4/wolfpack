@@ -7,7 +7,12 @@ import type { Workspace } from "@wolfpack/workspaces";
 import { inspectFinishedWorktree, recreateWorktree, removeCleanWorktree } from "./child-cleanup.js";
 import type { ChildRecord } from "../store/subagent-store.js";
 
-const git = (cwd: string, ...a: string[]) => execFileSync("git", a, { cwd, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } }).trim();
+const git = (cwd: string, ...a: string[]) =>
+  execFileSync("git", a, {
+    cwd,
+    encoding: "utf8",
+    env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" },
+  }).trim();
 
 function setup() {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "cleanup-")));

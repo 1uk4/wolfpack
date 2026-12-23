@@ -23,12 +23,20 @@ beforeEach(() => {
   idx = createBranchIndex({ owners: () => [], graceMs: 0 });
   ops = createWorkspaceOps({
     api: () => ({ changes: undefined, branches: idx, roots: () => [repo.dir], ownsThread: () => false, state: createWorkspaceApiState() }),
-    den: repo.base, workspacesRoot: wsRoot, storeDir: join(wsRoot, ".store"),
+    den: repo.base,
+    workspacesRoot: wsRoot,
+    storeDir: join(wsRoot, ".store"),
     keyStore: (n) => (n === "MY_KEY" ? "secret-value" : undefined),
-    emit: (e) => events.push(e), validateOrigin: () => true, gitAllowProtocol: "file:https:git",
+    emit: (e) => events.push(e),
+    validateOrigin: () => true,
+    gitAllowProtocol: "file:https:git",
   });
 });
-afterEach(() => { ops.close(); idx.close(); repo.cleanup(); });
+afterEach(() => {
+  ops.close();
+  idx.close();
+  repo.cleanup();
+});
 
 const commitManifest = (setup: unknown[] = [], env: string[] = []) =>
   repo.commitFile(".wolfpack/workspace.yaml", JSON.stringify({ name: "demo", origin, base: "stable", setup, env }), "manifest");
@@ -51,7 +59,13 @@ describe("cleanup routes", () => {
 
   it("refuses an expired token", async () => {
     let t = 1000;
-    const slow = createWorkspaceOps({ api: () => ({ changes: undefined, branches: idx, roots: () => [repo.dir], ownsThread: () => false, state: createWorkspaceApiState() }), workspacesRoot: wsRoot, keyStore: () => undefined, emit: () => {}, now: () => t });
+    const slow = createWorkspaceOps({
+      api: () => ({ changes: undefined, branches: idx, roots: () => [repo.dir], ownsThread: () => false, state: createWorkspaceApiState() }),
+      workspacesRoot: wsRoot,
+      keyStore: () => undefined,
+      emit: () => {},
+      now: () => t,
+    });
     const p = join(repo.dir, "feat-y");
     repo.git(["worktree", "add", "-q", "-b", "feat/y", p]);
     const plan = await slow.cleanupPlan({ root: repo.dir });
@@ -80,7 +94,10 @@ describe("rebuild routes", () => {
     commitManifest();
     const plan = await ops.rebuildPlan({ root: repo.dir });
     commitManifest([touch(join(repo.base, "x"))]);
-    await expect(ops.rebuildStart({ root: repo.dir, digest: plan.digest })).rejects.toMatchObject({ code: "preview_stale", details: { reason: "digest_mismatch" } });
+    await expect(ops.rebuildStart({ root: repo.dir, digest: plan.digest })).rejects.toMatchObject({
+      code: "preview_stale",
+      details: { reason: "digest_mismatch" },
+    });
     expect(existsSync(join(wsRoot, "demo-rebuild"))).toBe(false);
   });
 
@@ -158,6 +175,8 @@ describe("rebuild routes", () => {
       await expect(ops.cleanupApply({ root, token: "t", paths: [] })).rejects.toBeInstanceOf(Error);
       await expect(ops.rebuildPlan({ root })).rejects.toBeInstanceOf(Error);
       await expect(ops.rebuildStart({ root, digest: "d" })).rejects.toBeInstanceOf(Error);
-    } finally { other.cleanup(); }
+    } finally {
+      other.cleanup();
+    }
   });
 });

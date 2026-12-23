@@ -13,8 +13,15 @@ describe("phases", () => {
   });
   it("maps the default stages to their phases", () => {
     expect(DEFAULT_STAGE_PHASES).toEqual({
-      idea: "open", plan: "open", feasibility: "ready", approved: "ready",
-      in_build: "active", blocked: "waiting", shipped: "done", live: "done", cancelled: "closed",
+      idea: "open",
+      plan: "open",
+      feasibility: "ready",
+      approved: "ready",
+      in_build: "active",
+      blocked: "waiting",
+      shipped: "done",
+      live: "done",
+      cancelled: "closed",
     });
   });
   it("has no archived stage: archived is a flag", () => {

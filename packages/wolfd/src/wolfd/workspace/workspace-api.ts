@@ -23,20 +23,32 @@ export interface WorkspaceApiDeps {
 }
 
 /** Per-server memory of the throttles: last `fresh=1` per root, base diffs per set. */
-export interface WorkspaceApiState { freshAt: Map<string, number>; baseDiffs: Map<string, { at: number; value: Promise<BaseDiff> }>; listing: WorkspaceListingState }
+export interface WorkspaceApiState {
+  freshAt: Map<string, number>;
+  baseDiffs: Map<string, { at: number; value: Promise<BaseDiff> }>;
+  listing: WorkspaceListingState;
+}
 export const createWorkspaceApiState = (): WorkspaceApiState => ({ freshAt: new Map(), baseDiffs: new Map(), listing: createWorkspaceListingState() });
 
 const FRESH_MIN_INTERVAL_MS = 2000;
 const BASE_DIFF_TTL_MS = 2000;
-const denied = (): never => { throw new HttpError("forbidden", "path is not readable through the workspace API", undefined, { reason: "denied" }); };
+const denied = (): never => {
+  throw new HttpError("forbidden", "path is not readable through the workspace API", undefined, { reason: "denied" });
+};
 
 const FILE_DEFAULT_CAP = 1024 * 1024;
 const FILE_MAX_CAP = 2 * 1024 * 1024;
 
-const unavailable = (): never => { throw new HttpError("not_found", "workspace API is not available on this wolf"); };
+const unavailable = (): never => {
+  throw new HttpError("not_found", "workspace API is not available on this wolf");
+};
 
 async function realOrUndefined(p: string): Promise<string | undefined> {
-  try { return await realpath(p); } catch { return undefined; }
+  try {
+    return await realpath(p);
+  } catch {
+    return undefined;
+  }
 }
 
 /** The real path of `root` when it is (a symlink to) a registered root, else 403. */
@@ -75,10 +87,21 @@ export async function workspaceTree(deps: WorkspaceApiDeps, root: string | null,
 export function threadChangeList(deps: WorkspaceApiDeps, threadId: string, workspaceDir?: string): { sets: ChangeSet[] } {
   const sets = (deps.changes ?? unavailable()).listSets(threadId);
   if (!workspaceDir) return { sets };
-  const real = (p: string) => { try { return realpathSync(p); } catch { return p; } }; // macOS: /var vs /private/var
+  const real = (p: string) => {
+    try {
+      return realpathSync(p);
+    } catch {
+      return p;
+    }
+  }; // macOS: /var vs /private/var
   const dir = real(workspaceDir);
   const pre = dir.endsWith(sep) ? dir : dir + sep;
-  return { sets: sets.filter((s) => { const r = real(s.root); return r === dir || r.startsWith(pre); }) };
+  return {
+    sets: sets.filter((s) => {
+      const r = real(s.root);
+      return r === dir || r.startsWith(pre);
+    }),
+  };
 }
 
 /**
@@ -88,7 +111,8 @@ export function threadChangeList(deps: WorkspaceApiDeps, threadId: string, works
 export async function resolveRepoParam(deps: WorkspaceApiDeps, root: string | null, repo: string | null | undefined): Promise<string | null> {
   if (!repo) return root;
   if (!root) throw new HttpError("invalid_request", "repo needs a workspace root");
-  if (repo.includes("\0") || isAbsolute(repo) || repo.split(/[\\/]/).includes("..")) throw new HttpError("invalid_request", "repo must be relative to the workspace, without .. segments");
+  if (repo.includes("\0") || isAbsolute(repo) || repo.split(/[\\/]/).includes(".."))
+    throw new HttpError("invalid_request", "repo must be relative to the workspace, without .. segments");
   const abs = join(root, repo);
   const realRoot = await realOrUndefined(root);
   const real = await realOrUndefined(abs);
@@ -113,7 +137,8 @@ function boundSet(deps: WorkspaceApiDeps, setId: string | null): ChangeSet {
 }
 
 function checkRel(rel: string | null): string {
-  if (!rel || rel.includes("\0") || isAbsolute(rel) || rel.split(/[\\/]/).includes("..")) throw new HttpError("invalid_request", "path must be relative, without .. segments");
+  if (!rel || rel.includes("\0") || isAbsolute(rel) || rel.split(/[\\/]/).includes(".."))
+    throw new HttpError("invalid_request", "path must be relative, without .. segments");
   if (isDeniedWorkspacePath(rel)) denied();
   return rel;
 }
@@ -133,17 +158,28 @@ export function workspaceBaseDiff(deps: WorkspaceApiDeps, setId: string | null):
   for (const [k, v] of deps.state.baseDiffs) if (now - v.at >= BASE_DIFF_TTL_MS) deps.state.baseDiffs.delete(k);
   const value = deps.changes!.baseDiff(set.id);
   deps.state.baseDiffs.set(set.id, { at: now, value });
-  value.catch(() => { if (deps.state.baseDiffs.get(set.id)?.value === value) deps.state.baseDiffs.delete(set.id); });
+  value.catch(() => {
+    if (deps.state.baseDiffs.get(set.id)?.value === value) deps.state.baseDiffs.delete(set.id);
+  });
   return value;
 }
 
-export interface FileResult { path: string; size: number; binary: boolean; truncated: boolean; content?: string }
+export interface FileResult {
+  path: string;
+  size: number;
+  binary: boolean;
+  truncated: boolean;
+  content?: string;
+}
 
 /** Drop an incomplete UTF-8 sequence at the end of a cut buffer. */
 function trimUtf8Tail(b: Buffer): Buffer {
   let i = b.length - 1;
   let cont = 0;
-  while (i >= 0 && cont < 3 && (b[i]! & 0xc0) === 0x80) { i--; cont++; }
+  while (i >= 0 && cont < 3 && (b[i]! & 0xc0) === 0x80) {
+    i--;
+    cont++;
+  }
   if (i < 0) return b;
   const lead = b[i]!;
   const need = lead >= 0xf0 ? 4 : lead >= 0xe0 ? 3 : lead >= 0xc0 ? 2 : 1;
@@ -162,11 +198,19 @@ export async function workspaceFile(deps: WorkspaceApiDeps, root: string | null,
   const prefix = realRoot.endsWith(sep) ? realRoot : realRoot + sep; // realRoot is "/" when the root is the filesystem root
   const inside = (p: string) => p === realRoot || p.startsWith(prefix);
   let target: string;
-  try { target = await realpath(join(realRoot, rel!)); } catch { throw new HttpError("not_found", "no such file"); }
+  try {
+    target = await realpath(join(realRoot, rel!));
+  } catch {
+    throw new HttpError("not_found", "no such file");
+  }
   if (!inside(target)) throw new HttpError("forbidden", "path resolves outside the root");
   if (isDeniedWorkspacePath(relative(realRoot, target))) denied(); // a symlink to a secret is still a secret
   let fh;
-  try { fh = await open(target, constants.O_RDONLY | constants.O_NOFOLLOW); } catch { throw new HttpError("not_found", "no such file"); }
+  try {
+    fh = await open(target, constants.O_RDONLY | constants.O_NOFOLLOW);
+  } catch {
+    throw new HttpError("not_found", "no such file");
+  }
   try {
     // The path may have been swapped for a symlink between realpath and open: re-check the name now, and stat the descriptor.
     const again = await realOrUndefined(target);
@@ -183,7 +227,8 @@ export async function workspaceFile(deps: WorkspaceApiDeps, root: string | null,
     const truncated = got > cap;
     let data: Buffer = buf.subarray(0, Math.min(got, cap));
     // Binary sniff on the first 8000 bytes only; isBinaryBuffer's size rule must not hide an over-cap text file.
-    if (data.subarray(0, 8000).includes(0) || workspace().isBinaryBuffer(data.subarray(0, 8000))) return { path: rel!, size: st.size, binary: true, truncated: false };
+    if (data.subarray(0, 8000).includes(0) || workspace().isBinaryBuffer(data.subarray(0, 8000)))
+      return { path: rel!, size: st.size, binary: true, truncated: false };
     if (truncated) data = trimUtf8Tail(data);
     return { path: rel!, size: st.size, binary: false, truncated, content: data.toString("utf8") };
   } finally {

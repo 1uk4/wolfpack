@@ -5,7 +5,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { consolidateStatePath, readConsolidateState } from "./existing-section.js";
 
 const dens: string[] = [];
-afterEach(() => { for (const d of dens.splice(0)) rmSync(d, { recursive: true, force: true }); });
+afterEach(() => {
+  for (const d of dens.splice(0)) rmSync(d, { recursive: true, force: true });
+});
 
 function denWith(scope: Record<string, unknown>): string {
   const den = mkdtempSync(join(tmpdir(), "marker-"));

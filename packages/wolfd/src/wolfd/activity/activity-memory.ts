@@ -24,15 +24,35 @@ export interface MemoryActivityOptions {
 const MEMORY_OBSERVE_BEAT_MS = 5 * 60_000;
 
 /** Report the pool size now and every `periodMs` (unref'd; best effort, never throws). Returns stop. */
-export function startMemoryObserveBeat(pub: Pick<ActivityPublisher, "emit">, o: Pick<MemoryActivityOptions, "wolf" | "poolTokens" | "capacity">, periodMs = MEMORY_OBSERVE_BEAT_MS): () => void {
+export function startMemoryObserveBeat(
+  pub: Pick<ActivityPublisher, "emit">,
+  o: Pick<MemoryActivityOptions, "wolf" | "poolTokens" | "capacity">,
+  periodMs = MEMORY_OBSERVE_BEAT_MS,
+): () => void {
   const beat = () => {
     o.poolTokens().then(
-      (tokens) => { try { pub.emit({ verb: "memory-observe", actor: { kind: "wolf", wolf: o.wolf }, detail: { count: Math.max(0, Math.round(tokens)), capacity: o.capacity } }); } catch { /* ignore */ } },
+      (tokens) => {
+        try {
+          pub.emit({ verb: "memory-observe", actor: { kind: "wolf", wolf: o.wolf }, detail: { count: Math.max(0, Math.round(tokens)), capacity: o.capacity } });
+        } catch {
+          /* ignore */
+        }
+      },
       () => {},
     );
   };
-  try { beat(); } catch { /* ignore */ }
-  const timer = setInterval(() => { try { beat(); } catch { /* ignore */ } }, periodMs);
+  try {
+    beat();
+  } catch {
+    /* ignore */
+  }
+  const timer = setInterval(() => {
+    try {
+      beat();
+    } catch {
+      /* ignore */
+    }
+  }, periodMs);
   timer.unref?.();
   return () => clearInterval(timer);
 }
@@ -51,7 +71,9 @@ export function memoryActivityListener(pub: Pick<ActivityPublisher, "emit">, o: 
     if (!b) return;
     try {
       pub.emit({ verb: "memory-consolidate", actor, domain: b.domain, detail: { count: b.count, topicIds: b.ids.slice(0, 20) } });
-    } catch { /* never fail the pipeline */ }
+    } catch {
+      /* never fail the pipeline */
+    }
   };
 
   return (ev) => {
@@ -62,7 +84,13 @@ export function memoryActivityListener(pub: Pick<ActivityPublisher, "emit">, o: 
           if (t - lastObserve < MEMORY_OBSERVE_MIN_GAP_MS) return;
           lastObserve = t;
           o.poolTokens().then(
-            (tokens) => { try { pub.emit({ verb: "memory-observe", actor, domain: ev.domain, detail: { count: Math.max(0, Math.round(tokens)), capacity: o.capacity } }); } catch { /* ignore */ } },
+            (tokens) => {
+              try {
+                pub.emit({ verb: "memory-observe", actor, domain: ev.domain, detail: { count: Math.max(0, Math.round(tokens)), capacity: o.capacity } });
+              } catch {
+                /* ignore */
+              }
+            },
             () => {},
           );
           return;
@@ -81,7 +109,9 @@ export function memoryActivityListener(pub: Pick<ActivityPublisher, "emit">, o: 
           // A work target is a graduation: it flies from the feature's node to Home (kind + workItem), and its id is what the curator reports.
           if (ev.target.kind === "work") {
             pub.emit({
-              verb: "memory-promote", actor, domain: ev.domain,
+              verb: "memory-promote",
+              actor,
+              domain: ev.domain,
               target: { kind: "domain", id: ev.domain },
               detail: { kind: "graduation", workItem: ev.target.workId, ref: ev.contributionId, topicIds: [ev.contributionId] },
             });
@@ -89,7 +119,9 @@ export function memoryActivityListener(pub: Pick<ActivityPublisher, "emit">, o: 
           }
           const topic = ev.target.topicId;
           pub.emit({
-            verb: "memory-promote", actor, domain: ev.domain,
+            verb: "memory-promote",
+            actor,
+            domain: ev.domain,
             target: { kind: "domain", id: ev.domain },
             detail: { ref: ev.contributionId, ...(topic ? { topicIds: [topic] } : {}) },
           });
@@ -99,13 +131,17 @@ export function memoryActivityListener(pub: Pick<ActivityPublisher, "emit">, o: 
           // A work-record save: flies from the wolf to the feature's node, never to Home.
           if (ev.target.kind !== "work") return;
           pub.emit({
-            verb: "memory-promote", actor, domain: ev.domain,
+            verb: "memory-promote",
+            actor,
+            domain: ev.domain,
             target: { kind: "domain", id: ev.domain },
             detail: { kind: "work", workItem: ev.target.workId, ref: `rec-${ev.target.workId}-${Date.parse(ev.timestamp) || now()}` },
           });
           return;
         }
       }
-    } catch { /* never fail the pipeline */ }
+    } catch {
+      /* never fail the pipeline */
+    }
   };
 }

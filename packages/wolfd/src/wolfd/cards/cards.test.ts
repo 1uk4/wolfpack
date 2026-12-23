@@ -25,7 +25,8 @@ const lastUserText = (context: { messages: { role: string; content: unknown }[] 
 };
 
 // wolfd installs ask and the card guard itself (run.ts).
-const wolfWithAsk = (script: TestWolfOptions["script"], more: Extension[] = []) => startTestWolf({ script, hooks: { extensions: (rt) => [plainCardExtension(rt), ...more] } });
+const wolfWithAsk = (script: TestWolfOptions["script"], more: Extension[] = []) =>
+  startTestWolf({ script, hooks: { extensions: (rt) => [plainCardExtension(rt), ...more] } });
 const toolUse = (...calls: ReturnType<typeof fauxToolCall>[]) => fauxAssistantMessage(calls, { stopReason: "toolUse" });
 const drain = async (w: TestWolf) => {
   for await (const _ of w.client.watchTurn(w.home));
@@ -85,9 +86,20 @@ describe("ask card (tool-raised, two-turn)", () => {
     ]);
     await tw.submit("go");
     const [p] = (await tw.client.getThread(tw.home)).pendingCards!;
-    expect(p.card.fields[0]).toMatchObject({ kind: "single", options: [{ label: "A (Recommended)", value: "a" }, { label: "B", value: "B" }] });
+    expect(p.card.fields[0]).toMatchObject({
+      kind: "single",
+      options: [
+        { label: "A (Recommended)", value: "a" },
+        { label: "B", value: "B" },
+      ],
+    });
 
-    const invalid: Record<string, { value: string; other?: boolean }>[] = [{}, { answer: { value: "zzz" } }, { answer: { value: "  ", other: true } }, { answer: { value: "a" }, extra: { value: "x" } }];
+    const invalid: Record<string, { value: string; other?: boolean }>[] = [
+      {},
+      { answer: { value: "zzz" } },
+      { answer: { value: "  ", other: true } },
+      { answer: { value: "a" }, extra: { value: "x" } },
+    ];
     for (const bad of invalid) {
       await expect(answerPaged(tw.client, tw.home, p.callId, bad)).rejects.toMatchObject({ code: "invalid_request" });
     }
@@ -105,7 +117,14 @@ describe("ask card (tool-raised, two-turn)", () => {
     const raiser = defineExtension({
       name: "raiser",
       tools: [
-        defineTool({ name: "raise_strict", description: "raise", parameters: { type: "object" as const, properties: {}, required: [] }, async execute() { return cardResult(strict); } }),
+        defineTool({
+          name: "raise_strict",
+          description: "raise",
+          parameters: { type: "object" as const, properties: {}, required: [] },
+          async execute() {
+            return cardResult(strict);
+          },
+        }),
       ],
     });
     tw = await wolfWithAsk([toolUse(fauxToolCall("raise_strict", {})), toolUse(plainCall({ question: "free?" }))], [raiser]);
@@ -147,7 +166,17 @@ describe("ask card (tool-raised, two-turn)", () => {
     let echoed = 0;
     const echo = defineExtension({
       name: "echo",
-      tools: [defineTool({ name: "echo", description: "echo", parameters: { type: "object" as const, properties: {}, required: [] }, async execute() { echoed++; return { output: [{ type: "text" as const, text: "echoed" }] }; } })],
+      tools: [
+        defineTool({
+          name: "echo",
+          description: "echo",
+          parameters: { type: "object" as const, properties: {}, required: [] },
+          async execute() {
+            echoed++;
+            return { output: [{ type: "text" as const, text: "echoed" }] };
+          },
+        }),
+      ],
     });
     tw = await wolfWithAsk([toolUse(plainCall({ question: "Q" }), fauxToolCall("echo", {})), fauxAssistantMessage("must not run")], [echo]);
     const events = await tw.submit("go");
@@ -160,11 +189,7 @@ describe("ask card (tool-raised, two-turn)", () => {
   });
 
   describe("sibling cards of one turn", () => {
-    const twoCards = () =>
-      wolfWithAsk([
-        toolUse(plainCall({ question: "Q1" }), plainCall({ question: "Q2" })),
-        fauxAssistantMessage("ok"),
-      ]);
+    const twoCards = () => wolfWithAsk([toolUse(plainCall({ question: "Q1" }), plainCall({ question: "Q2" })), fauxAssistantMessage("ok")]);
 
     it("no turn until the last is answered; the held answer is visible and changeable; the turn lists both in raise order", async () => {
       let seen = "";
@@ -207,8 +232,12 @@ describe("ask card (tool-raised, two-turn)", () => {
       expect(d.pendingCards).toBeUndefined();
       expect(await tw.client.v1.wolves.listCards({ path: { name: "testwolf" } }).then((r) => r.cards)).toEqual([]);
       const calls = d.messages.flatMap((m) => m.tools ?? []);
-      expect(calls.map((c) => [c.dismissed, c.answer])).toEqual([[true, undefined], [true, undefined]]);
-      for (const c of cards) await expect(answerPaged(tw.client, tw.home, c.callId, { answer: { value: "late" } })).rejects.toMatchObject({ code: "not_found" });
+      expect(calls.map((c) => [c.dismissed, c.answer])).toEqual([
+        [true, undefined],
+        [true, undefined],
+      ]);
+      for (const c of cards)
+        await expect(answerPaged(tw.client, tw.home, c.callId, { answer: { value: "late" } })).rejects.toMatchObject({ code: "not_found" });
     });
   });
 
@@ -218,7 +247,17 @@ describe("ask card (tool-raised, two-turn)", () => {
     const gate = new Promise<void>((r) => (release = r));
     const slow = defineExtension({
       name: "gate",
-      tools: [defineTool({ name: "gate", description: "wait", parameters: { type: "object" as const, properties: {}, required: [] }, async execute() { await gate; return { output: [{ type: "text" as const, text: "open" }] }; } })],
+      tools: [
+        defineTool({
+          name: "gate",
+          description: "wait",
+          parameters: { type: "object" as const, properties: {}, required: [] },
+          async execute() {
+            await gate;
+            return { output: [{ type: "text" as const, text: "open" }] };
+          },
+        }),
+      ],
     });
     const asks = Array.from({ length: questions }, (_, i) => plainCall({ question: `Q${i}` }));
     tw = await wolfWithAsk([toolUse(...asks, fauxToolCall("gate", {})), ...rest], [slow]);
@@ -233,7 +272,12 @@ describe("ask card (tool-raised, two-turn)", () => {
 
   it("answering while a turn runs is accepted (steered), not 409; the model gets it in the same turn", async () => {
     let seen = "";
-    const g = await gatedAsk([(context) => { seen = lastUserText(context as never); return fauxAssistantMessage("done"); }]);
+    const g = await gatedAsk([
+      (context) => {
+        seen = lastUserText(context as never);
+        return fauxAssistantMessage("done");
+      },
+    ]);
     expect(g.cards).toHaveLength(1);
     const ack = await answerPaged(tw!.client, tw!.home, g.cards[0].callId, { answer: { value: "blue" } });
     expect(["steered", "queued"]).toContain(ack.disposition);
@@ -249,7 +293,12 @@ describe("ask card (tool-raised, two-turn)", () => {
 
   it("skipping while a turn runs is accepted and the model is told", async () => {
     let seen = "";
-    const g = await gatedAsk([(context) => { seen = lastUserText(context as never); return fauxAssistantMessage("done"); }]);
+    const g = await gatedAsk([
+      (context) => {
+        seen = lastUserText(context as never);
+        return fauxAssistantMessage("done");
+      },
+    ]);
     const ack = await tw!.client.cards.skip(tw!.home, g.cards[0].callId);
     expect(["steered", "queued"]).toContain(ack.disposition);
     g.release();
@@ -260,11 +309,21 @@ describe("ask card (tool-raised, two-turn)", () => {
 
   it("a held sibling answer still works mid-turn: ack queued, delivered once the last sibling is answered", async () => {
     let seen = "";
-    const g = await gatedAsk([(context) => { seen = lastUserText(context as never); return fauxAssistantMessage("done"); }], 2);
+    const g = await gatedAsk(
+      [
+        (context) => {
+          seen = lastUserText(context as never);
+          return fauxAssistantMessage("done");
+        },
+      ],
+      2,
+    );
     expect(g.cards).toHaveLength(2);
     const first = await answerPaged(tw!.client, tw!.home, g.cards[0].callId, { answer: { value: "one" } });
     expect(first.disposition).toBe("queued");
-    expect((await tw!.client.getThread(tw!.home)).pendingCards!.find((c) => c.callId === g.cards[0].callId)).toMatchObject({ heldAnswer: { answer: { value: "one" } } });
+    expect((await tw!.client.getThread(tw!.home)).pendingCards!.find((c) => c.callId === g.cards[0].callId)).toMatchObject({
+      heldAnswer: { answer: { value: "one" } },
+    });
     await answerPaged(tw!.client, tw!.home, g.cards[1].callId, { answer: { value: "two" } });
     g.release();
     await drain(tw!);
@@ -331,25 +390,65 @@ describe("ask card (tool-raised, two-turn)", () => {
   });
 
   it("a card tool in a loaded (adapted) extension is auto-detected by the guard", async () => {
-    const mk = (rt: ExtensionRuntime) => adaptToDurable(
-      {
-        name: "loaded-ask",
-        tools: [{ name: "loaded_ask", description: "ask", raisesCard: true, parameters: Type.Object({}), async execute() { return { content: [{ type: "text", text: "asked" }], card: { tool: "loaded_ask", fields: [{ id: "a", kind: "free-text", label: "a?" }] } }; } }],
-      },
-      { wolfDen: rt.den, wolfName: "testwolf", onCardTool: rt.onCardTool },
-    );
-    const plain = defineExtension({ name: "plain", tools: [defineTool({ name: "plain", description: "p", parameters: { type: "object" as const, properties: {}, required: [] }, async execute() { return { output: [{ type: "text" as const, text: "p" }] }; } })] });
-    tw = await startTestWolf({ script: [toolUse(fauxToolCall("loaded_ask", {}), fauxToolCall("plain", {})), fauxAssistantMessage("must not run")], hooks: { extensions: (rt) => [mk(rt), plain] } });
+    const mk = (rt: ExtensionRuntime) =>
+      adaptToDurable(
+        {
+          name: "loaded-ask",
+          tools: [
+            {
+              name: "loaded_ask",
+              description: "ask",
+              raisesCard: true,
+              parameters: Type.Object({}),
+              async execute() {
+                return { content: [{ type: "text", text: "asked" }], card: { tool: "loaded_ask", fields: [{ id: "a", kind: "free-text", label: "a?" }] } };
+              },
+            },
+          ],
+        },
+        { wolfDen: rt.den, wolfName: "testwolf", onCardTool: rt.onCardTool },
+      );
+    const plain = defineExtension({
+      name: "plain",
+      tools: [
+        defineTool({
+          name: "plain",
+          description: "p",
+          parameters: { type: "object" as const, properties: {}, required: [] },
+          async execute() {
+            return { output: [{ type: "text" as const, text: "p" }] };
+          },
+        }),
+      ],
+    });
+    tw = await startTestWolf({
+      script: [toolUse(fauxToolCall("loaded_ask", {}), fauxToolCall("plain", {})), fauxAssistantMessage("must not run")],
+      hooks: { extensions: (rt) => [mk(rt), plain] },
+    });
     await tw.submit("go");
     expect(tw.scripted.faux.state.callCount).toBe(1);
     expect((await tw.client.getThread(tw.home)).pendingCards).toHaveLength(1);
   });
 
   it("an erroring card tool does not terminate the round: the model sees the error and continues", async () => {
-    const mk = (rt: ExtensionRuntime) => adaptToDurable(
-      { name: "bad-ask", tools: [{ name: "bad_ask", description: "ask", raisesCard: true, parameters: Type.Object({}), async execute() { return { content: [{ type: "text", text: "boom" }], isError: true }; } }] },
-      { wolfDen: rt.den, wolfName: "testwolf", onCardTool: rt.onCardTool },
-    );
+    const mk = (rt: ExtensionRuntime) =>
+      adaptToDurable(
+        {
+          name: "bad-ask",
+          tools: [
+            {
+              name: "bad_ask",
+              description: "ask",
+              raisesCard: true,
+              parameters: Type.Object({}),
+              async execute() {
+                return { content: [{ type: "text", text: "boom" }], isError: true };
+              },
+            },
+          ],
+        },
+        { wolfDen: rt.den, wolfName: "testwolf", onCardTool: rt.onCardTool },
+      );
     tw = await startTestWolf({ script: [toolUse(fauxToolCall("bad_ask", {})), fauxAssistantMessage("recovered")], hooks: { extensions: (rt) => [mk(rt)] } });
     await tw.submit("go");
     expect(tw.scripted.faux.state.callCount).toBe(2);
@@ -361,7 +460,20 @@ describe("ask card (tool-raised, two-turn)", () => {
   it("card tool registries are per guard: a same-named tool registered on one guard is not a card tool for another", () => {
     const a = createCardGuardExtension();
     const b = createCardGuardExtension();
-    const ext = { name: "x", tools: [{ name: "same", description: "d", raisesCard: true, parameters: Type.Object({}), async execute() { return { content: [] }; } }] };
+    const ext = {
+      name: "x",
+      tools: [
+        {
+          name: "same",
+          description: "d",
+          raisesCard: true,
+          parameters: Type.Object({}),
+          async execute() {
+            return { content: [] };
+          },
+        },
+      ],
+    };
     adaptToDurable(ext, { wolfDen: tmpdir(), wolfName: "w", onCardTool: a.register });
     expect(a.isCardTool("same")).toBe(true);
     expect(b.isCardTool("same")).toBe(false);

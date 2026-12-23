@@ -46,7 +46,9 @@ export function listKbCommits(
   all.sort(after);
   const rest = cur ? all.filter((x) => after(x, cur) > 0) : all;
   const page = rest.slice(0, q.limit);
-  const managed: Managed[] = page.length ? (readLedger(roots) as unknown as { t: string }[]).filter((e): e is Managed & { t: string } => e.t === "entry_managed") : [];
+  const managed: Managed[] = page.length
+    ? (readLedger(roots) as unknown as { t: string }[]).filter((e): e is Managed & { t: string } => e.t === "entry_managed")
+    : [];
   const items = page.map((x): KbCommitRefV1 => {
     const paths = new Set(x.rows.map((r) => r.path));
     const hits = managed.filter((m) => m.revision !== undefined && paths.has(m.revision) && x.rows.some((r) => r.path === m.revision && r.op === "create"));
@@ -56,7 +58,9 @@ export function listKbCommits(
       commit: `${x.domain}:${x.c}`,
       domain: x.domain,
       at: new Date(x.ts).toISOString(),
-      message: first ? `${first.action} ${ids.join(", ")}${showReason ? `: ${first.reason}` : ""}` : `${x.rows.length} file${x.rows.length === 1 ? "" : "s"} changed`,
+      message: first
+        ? `${first.action} ${ids.join(", ")}${showReason ? `: ${first.reason}` : ""}`
+        : `${x.rows.length} file${x.rows.length === 1 ? "" : "s"} changed`,
       revisions: { from: x.rows[0]!.rev, to: x.rows[x.rows.length - 1]!.rev },
       files: x.rows.map((r) => ({ path: r.path, op: r.op })),
       ...(first ? { action: first.action, actor: first.actor, ...(showReason ? { reason: first.reason } : {}) } : {}),

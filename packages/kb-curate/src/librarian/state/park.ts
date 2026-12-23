@@ -26,7 +26,11 @@ export class BudgetExceeded extends Error {
 /** The outer budget aborted the sweep and it still had not ended at the hard cap: the tick stops waiting for it (the KB lock stays the overlap guard). */
 export class SweepStuck extends BudgetExceeded {
   constructor(ms: number, waitedMs: number) {
-    super(ms, "sweep", `over the ${Math.round(ms / 1000)}s sweep time budget; the aborted sweep has not ended after ${Math.round(waitedMs / 1000)}s, no longer waiting for it`);
+    super(
+      ms,
+      "sweep",
+      `over the ${Math.round(ms / 1000)}s sweep time budget; the aborted sweep has not ended after ${Math.round(waitedMs / 1000)}s, no longer waiting for it`,
+    );
     this.name = "SweepStuck";
   }
 }
@@ -129,15 +133,13 @@ export function listParked(roots: KbRoots): ParkedItem[] {
     .flatMap((d) =>
       readdirSync(join(base, d.name))
         .filter((f) => f.endsWith(".md"))
-        .map((file) => ({ wolf: d.name, file }))
+        .map((file) => ({ wolf: d.name, file })),
     );
 }
 
 /** Move parked items (all, or those matching "<wolf>/<file>" or "<wolf>") back to the inbox. */
 export function unpark(roots: KbRoots, match?: string): ParkedItem[] {
-  const picked = listParked(roots).filter(
-    (p) => !match || match === p.wolf || match === `${p.wolf}/${p.file}`
-  );
+  const picked = listParked(roots).filter((p) => !match || match === p.wolf || match === `${p.wolf}/${p.file}`);
   for (const p of picked) {
     const dest = inboxDir(roots, p.wolf);
     mkdirSync(dest, { recursive: true });

@@ -14,7 +14,20 @@ let items: Map<string, Item>;
 let n: number;
 const add = (o: Item) => {
   const id = `work-${++n}`;
-  items.set(id, { id, stage: "plan", log: [], container: false, assignee: "howler", domain: "wolfpack", body: null, partOf: null, dependsOn: [], title: "t", kind: "task", ...o });
+  items.set(id, {
+    id,
+    stage: "plan",
+    log: [],
+    container: false,
+    assignee: "howler",
+    domain: "wolfpack",
+    body: null,
+    partOf: null,
+    dependsOn: [],
+    title: "t",
+    kind: "task",
+    ...o,
+  });
   return items.get(id)!;
 };
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status });
@@ -22,7 +35,10 @@ async function fetchImpl(url: string | URL, init: RequestInit = {}) {
   const u = new URL(String(url));
   const m = u.pathname.replace(/^\/v1\/work\/?/, "");
   const body = init.body ? JSON.parse(String(init.body)) : {};
-  if (init.method === "POST" && m === "") { const it = add(body); return json({ item: it }); }
+  if (init.method === "POST" && m === "") {
+    const it = add(body);
+    return json({ item: it });
+  }
   if (init.method === "GET" && m === "") {
     const partOf = u.searchParams.get("partOf");
     return json({ items: [...items.values()].filter((i) => !partOf || i.partOf === partOf) });
@@ -50,7 +66,8 @@ const readBoundTask = (d: string) => readBound({ wolfDen: d, conversationId: 1 }
 const tool = (name: string) => ext.tools!.find((t) => t.name === name)!;
 const run = async (name: string, args: Record<string, unknown> = {}, conversationId = 1) =>
   (await tool(name).execute(args, { cwd: den, wolfDen: den, wolfName: "howler", conversationId })).content[0].text;
-const sectionText = (name: string, conversationId = 1) => ext.sections!.find((s) => s.name === name)!.render({ wolfDen: den, wolfName: "howler", conversationId } as any) as Promise<string>;
+const sectionText = (name: string, conversationId = 1) =>
+  ext.sections!.find((s) => s.name === name)!.render({ wolfDen: den, wolfName: "howler", conversationId } as any) as Promise<string>;
 
 beforeEach(() => {
   den = mkdtempSync(join(tmpdir(), "bind-d-"));
@@ -68,10 +85,10 @@ afterEach(() => {
   rmSync(den, { recursive: true, force: true });
 });
 
-
 const bind = (cid: number, itemId: string, featureId?: string) =>
   createFocusStore(den).setForConversation(cid, { itemId, workspace: "wolfpack", since: "2026-10-27T00:00:00Z", ...(featureId ? { featureId } : {}) });
-const NOTICE = (t: string) => `Your previous work item ${t} is complete and you are unbound. Don't add work to it; new work needs a new or different item (task_create or task_bind).`;
+const NOTICE = (t: string) =>
+  `Your previous work item ${t} is complete and you are unbound. Don't add work to it; new work needs a new or different item (task_create or task_bind).`;
 
 describe("completing a work item unbinds its conversations", () => {
   it("shipping a task unbinds the other conversation bound to it, the shipper binds the next sibling", async () => {
@@ -171,7 +188,9 @@ describe("completing a work item unbinds its conversations", () => {
     bind(1, loose.id);
     bind(2, "work-missing"); // a 404
     expect(await readBoundTask(den)).toBeNull();
-    vi.stubGlobal("fetch", async () => { throw new DOMException("timed out", "TimeoutError"); });
+    vi.stubGlobal("fetch", async () => {
+      throw new DOMException("timed out", "TimeoutError");
+    });
     expect((await readBound({ wolfDen: den, conversationId: 2 }))?.taskId).toBe("work-missing");
     expect(readFocusOfConversation(den, 2)?.itemId).toBe("work-missing");
   });
@@ -182,7 +201,10 @@ describe("completing a work item unbinds its conversations", () => {
     bind(1, a.id, f.id);
     let gets = 0;
     const base = fetchImpl;
-    vi.stubGlobal("fetch", (u: string | URL, i?: RequestInit) => { if (!i?.method || i.method === "GET") gets++; return base(u, i); });
+    vi.stubGlobal("fetch", (u: string | URL, i?: RequestInit) => {
+      if (!i?.method || i.method === "GET") gets++;
+      return base(u, i);
+    });
     await readBoundTask(den);
     const first = gets;
     await readBoundTask(den);
@@ -212,7 +234,13 @@ describe("completing a work item unbinds its conversations", () => {
     bind(4, "work-t1", "work-f"); // bound to a task of the feature
     bind(5, "work-other", "work-f2");
     bind(6, "work-t2", "work-f"); // the caller
-    const gone = createFocusStore(den).complete({ workIds: ["work-f", "work-t1", "work-t2"], viaFeature: true, title: "Feat", id: "work-f", exceptThread: threadOfConversation(den, 6) });
+    const gone = createFocusStore(den).complete({
+      workIds: ["work-f", "work-t1", "work-t2"],
+      viaFeature: true,
+      title: "Feat",
+      id: "work-f",
+      exceptThread: threadOfConversation(den, 6),
+    });
     expect(gone.sort()).toEqual([threadOfConversation(den, 3), threadOfConversation(den, 4)].sort());
     expect(readFocusOfConversation(den, 6)?.itemId).toBe("work-t2");
     expect(readFocusOfConversation(den, 5)?.itemId).toBe("work-other");
@@ -220,7 +248,17 @@ describe("completing a work item unbinds its conversations", () => {
   });
 
   it("a hub-approved graduation forgets the cached completion of the feature and its children, and promotes once", async () => {
-    createMemoryExtension({ live: true, engine: { call: async () => { throw new Error("unused"); } } } as never, { wolfDen: den, wolfName: "howler", domains: ["wolfpack"], wolfConfig: {}, env: {} });
+    createMemoryExtension(
+      {
+        live: true,
+        engine: {
+          call: async () => {
+            throw new Error("unused");
+          },
+        },
+      } as never,
+      { wolfDen: den, wolfName: "howler", domains: ["wolfpack"], wolfConfig: {}, env: {} },
+    );
     const actions = memoryActionsFor(den)!;
     const promote = vi.fn(async () => {});
     actions.promoteForFeature = promote;

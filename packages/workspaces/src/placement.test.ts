@@ -26,7 +26,10 @@ describe("workspacePath realpaths", () => {
 });
 
 describe("workspaceOfPath", () => {
-  const dirs = [{ name: "a", dir: "/r/a" }, { name: "b", dir: "/r/b" }];
+  const dirs = [
+    { name: "a", dir: "/r/a" },
+    { name: "b", dir: "/r/b" },
+  ];
   it("picks the workspace whose dir is a prefix, not a sibling with a common prefix", () => {
     expect(workspaceOfPath(dirs, "/r/b/x/y")).toBe("b");
     expect(workspaceOfPath(dirs, "/r/ab/x")).toBeUndefined();

@@ -1,5 +1,7 @@
 # Releases: the owner-merged PR flow
 
+> **Optional and advanced.** You do not need this for the [quickstart](quickstart.md). It describes running or releasing Wolfpack on your own hosts.
+
 Agents never merge a PR and never push `stable`. They open a PR that explains itself, and the owner merges it on GitHub. (`prepare` pushes only the `wolf/<wolf>` branch, without force.)
 
 ## The flow
@@ -82,5 +84,5 @@ A fix that belongs to no feature does not get its own PR. A standing `fixes` bra
 - Confirm that agent tokens cannot merge pull requests.
 
 ## Before the repository goes public (owner checklist)
-- **Rewrite history once** for the personal values that were scrubbed from the tree but remain in earlier commits: the owner's Telegram user id in the private host inventory (now `${OWNER_TELEGRAM_ID}`, work-wolfpack-hO2A5br), the tailnet IP and hostname, and `/Users/<owner>` paths. Do it in one coordinated window together with any other scrub: it force-pushes every branch and invalidates every clone (my-hub deploys, every wolf worktree). Decided 2026-11-20: not before release prep.
+- **Publish from a fresh history.** Cut the public repository as a single fresh commit so no earlier private values remain in history.
 - Run `packages/agents/src/repo-hygiene.integration.test.ts` on the rewritten history (`git log -p | grep` for the same fragments) before the first public push.

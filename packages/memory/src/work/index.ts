@@ -1,6 +1,6 @@
 /**
  * @wolfpack/memory/work — Work item lifecycle integration
- * 
+ *
  * Unified system for:
  * - Stage-aware context injection
  * - Stage transition detection + confirmation prompts
@@ -10,12 +10,7 @@
  */
 
 // Stage detection and transitions
-export {
-  detectTransition,
-  extractTransitionContext,
-  type TransitionSignal,
-  type BreakdownSuggestion,
-} from "./stage-detection.js";
+export { detectTransition, extractTransitionContext, type TransitionSignal, type BreakdownSuggestion } from "./stage-detection.js";
 
 // Ship policy (confirm vs. auto for agent loops)
 export { resolveShipPolicy, shouldConfirmShip, type ShipPolicy } from "@wolfpack/work/node";

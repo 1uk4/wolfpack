@@ -12,7 +12,10 @@ describe("thread-message marker", () => {
     const a = withThreadMessageMarker("Report from work-wolfpack-oCmHGvz: done", { from: "work-wolfpack-oCmHGvz", to: "home", fallback: "opener-gone" });
     expect(a.endsWith("[thread-message from=work-wolfpack-oCmHGvz to=home fallback=opener-gone]")).toBe(true);
     expect(parseThreadMessageMarker(a)).toEqual({ from: "work-wolfpack-oCmHGvz", to: "home", fallback: "opener-gone" });
-    expect(parseThreadMessageMarker(withThreadMessageMarker("x", { from: "home", to: "work-wolfpack-oCmHGvz" }))).toEqual({ from: "home", to: "work-wolfpack-oCmHGvz" });
+    expect(parseThreadMessageMarker(withThreadMessageMarker("x", { from: "home", to: "work-wolfpack-oCmHGvz" }))).toEqual({
+      from: "home",
+      to: "work-wolfpack-oCmHGvz",
+    });
   });
 
   it("ignores a marker that is not the last line, or text typed inline", () => {

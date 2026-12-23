@@ -10,10 +10,7 @@ export interface HubTarget {
  * The hub configured in `env` (WOLFPACK_HUB_URL / WOLFPACK_HUB_TOKEN), or undefined. With `work` (the wolf's WORK_ENDPOINT / WORK_TOKEN) and no
  * WOLFPACK_HUB_URL, falls back to the Work endpoint, which is the hub's base URL, with the Work token.
  */
-export function hubTargetFromEnv(
-  env: Record<string, string | undefined> = process.env,
-  work?: { endpoint?: string; token?: string },
-): HubTarget | undefined {
+export function hubTargetFromEnv(env: Record<string, string | undefined> = process.env, work?: { endpoint?: string; token?: string }): HubTarget | undefined {
   const baseUrl = env.WOLFPACK_HUB_URL?.trim();
   if (baseUrl) return { baseUrl, token: env.WOLFPACK_HUB_TOKEN?.trim() || undefined };
   const ep = (work?.endpoint ?? "").trim().replace(/\/+$/, "");

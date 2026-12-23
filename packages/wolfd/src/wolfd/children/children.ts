@@ -42,7 +42,10 @@ export interface Children {
   recover(): Promise<void>;
   watchShips(thread: ThreadRuntime): void;
   releaseParent(parentThreadId: string): Promise<void>;
-  abandonInfo(callerConversationId: string, name: string): Promise<{ branch: string; unmerged: number | undefined; dirty: number | undefined; refusal?: string } | undefined>;
+  abandonInfo(
+    callerConversationId: string,
+    name: string,
+  ): Promise<{ branch: string; unmerged: number | undefined; dirty: number | undefined; refusal?: string } | undefined>;
   mergeByName(callerConversationId: string, name: string, action: string, confirmed?: boolean): Promise<ToolOutcome>;
   ensureFeatureThreadWorkspace(threadId: string, baseRef?: string): Promise<{ ws: Workspace; created: boolean } | undefined>;
   undoFeatureThreadWorkspace(threadId: string, ws: Workspace): Promise<void>;

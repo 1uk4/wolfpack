@@ -14,7 +14,11 @@ afterEach(async () => {
   tw = undefined;
 });
 
-const ask = (...questions: string[]) => fauxAssistantMessage(questions.map((q) => plainCall({ question: q })), { stopReason: "toolUse" });
+const ask = (...questions: string[]) =>
+  fauxAssistantMessage(
+    questions.map((q) => plainCall({ question: q })),
+    { stopReason: "toolUse" },
+  );
 const drain = async (w: TestWolf) => {
   for await (const _ of w.client.watchTurn(w.home));
 };
@@ -85,7 +89,13 @@ describe("wolf activity stream", () => {
 
     tw.scripted.faux.appendResponses([fauxAssistantMessage("never mind")]);
     await tw.submit("skip those");
-    await vi.waitFor(() => expect(summary(seen).slice(4).filter((s) => s.startsWith("settled"))).toEqual(["settled:dismissed", "settled:dismissed"]));
+    await vi.waitFor(() =>
+      expect(
+        summary(seen)
+          .slice(4)
+          .filter((s) => s.startsWith("settled")),
+      ).toEqual(["settled:dismissed", "settled:dismissed"]),
+    );
     await vi.waitFor(() => expect(summary(seen).at(-1)).toBe("status:idle"));
     // The dismissal path: needs-you goes straight to busy (the superseding turn), never via idle.
     const tail = summary(seen).slice(4);

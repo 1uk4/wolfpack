@@ -31,7 +31,9 @@ export interface WatcherOptions {
 
 const realClock: WatcherClock = { now: Date.now, setTimeout: (f, ms) => setTimeout(f, ms), clearTimeout: (h) => clearTimeout(h as NodeJS.Timeout) };
 const realWatch = (root: string, cb: (rel: string) => void) =>
-  fsWatch(root, { recursive: true }, (_ev, name) => { if (name) cb(String(name)); });
+  fsWatch(root, { recursive: true }, (_ev, name) => {
+    if (name) cb(String(name));
+  });
 
 const realWatchDir = (dir: string, cb: (name: string) => void, onError: (e: unknown) => void) => {
   const w = fsWatch(dir, (_ev, name) => cb(name ? String(name) : ""));
@@ -79,22 +81,44 @@ export function createWatcher(opts: WatcherOptions): { close(): void; mode(): Wa
   let pollTimer: unknown;
   const budget = opts.budget ?? 4000;
 
-  const closeDirs = () => { for (const w of dirWatches.values()) try { w.close(); } catch { /* gone */ } watchBudget.used -= dirWatches.size; dirWatches.clear(); };
+  const closeDirs = () => {
+    for (const w of dirWatches.values())
+      try {
+        w.close();
+      } catch {
+        /* gone */
+      }
+    watchBudget.used -= dirWatches.size;
+    dirWatches.clear();
+  };
   const startPoll = (why: string) => {
     if (mode === "poll" || closed) return;
     mode = "poll";
     closeDirs();
-    try { handle?.close(); } catch { /* gone */ }
+    try {
+      handle?.close();
+    } catch {
+      /* gone */
+    }
     opts.log?.(`change watcher for ${opts.root}: ${why}; polling dirty paths only`);
     // Only paths whose mtime or size moved since the last tick are noted, so an idle tree costs a few stats per tick.
     const seen = new Map<string, string>();
     const tick = () => {
       if (closed) return;
-      if (opts.pollPaths) for (const p of opts.pollPaths()) {
-        let sig = "gone";
-        try { const st = statSync(p); sig = `${st.mtimeMs}:${st.size}`; } catch { /* absent */ }
-        if (seen.get(p) !== sig) { seen.set(p, sig); note(p); }
-      }
+      if (opts.pollPaths)
+        for (const p of opts.pollPaths()) {
+          let sig = "gone";
+          try {
+            const st = statSync(p);
+            sig = `${st.mtimeMs}:${st.size}`;
+          } catch {
+            /* absent */
+          }
+          if (seen.get(p) !== sig) {
+            seen.set(p, sig);
+            note(p);
+          }
+        }
       pollTimer = clock.setTimeout(tick, opts.pollMs ?? 5000);
     };
     pollTimer = clock.setTimeout(tick, opts.pollMs ?? 5000);
@@ -102,7 +126,15 @@ export function createWatcher(opts: WatcherOptions): { close(): void; mode(): Wa
 
   const dropDir = (abs: string) => {
     for (const [d, w] of [...dirWatches]) {
-      if (d === abs || d.startsWith(abs + sep)) { try { w.close(); } catch { /* gone */ } dirWatches.delete(d); watchBudget.used--; }
+      if (d === abs || d.startsWith(abs + sep)) {
+        try {
+          w.close();
+        } catch {
+          /* gone */
+        }
+        dirWatches.delete(d);
+        watchBudget.used--;
+      }
     }
   };
   const watchTree = async (dir: string): Promise<void> => {
@@ -115,19 +147,30 @@ export function createWatcher(opts: WatcherOptions): { close(): void; mode(): Wa
         if (code === "ENOSPC" || code === "EMFILE") startPoll(`watch error (${code})`);
         else dropDir(dir);
       };
-      dirWatches.set(dir, (opts.watchDir ?? realWatchDir)(dir, (name) => {
-        const abs = name ? join(dir, name) : dir;
-        note(abs);
-        if (!name) return;
-        if (dirWatches.has(abs) && !existsSync(abs)) dropDir(abs);
-        else if (!dirWatches.has(abs)) void watchTree(abs).catch(() => undefined); // a new directory; files are not directories, readdir fails quietly
-      }, onError));
+      dirWatches.set(
+        dir,
+        (opts.watchDir ?? realWatchDir)(
+          dir,
+          (name) => {
+            const abs = name ? join(dir, name) : dir;
+            note(abs);
+            if (!name) return;
+            if (dirWatches.has(abs) && !existsSync(abs)) dropDir(abs);
+            else if (!dirWatches.has(abs)) void watchTree(abs).catch(() => undefined); // a new directory; files are not directories, readdir fails quietly
+          },
+          onError,
+        ),
+      );
       watchBudget.used++;
     } catch (e) {
       return startPoll(`cannot watch (${(e as { code?: string }).code ?? "error"})`);
     }
     let names: { name: string; isDirectory(): boolean }[];
-    try { names = await readdir(dir, { withFileTypes: true }); } catch { return; }
+    try {
+      names = await readdir(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
     for (const n of names) if (n.isDirectory()) await watchTree(join(dir, n.name));
   };
 
@@ -143,7 +186,9 @@ export function createWatcher(opts: WatcherOptions): { close(): void; mode(): Wa
   } else {
     mode = "dirs";
     // The walk is lazy: it starts after this call returns, so opening a set adds nothing to spawn latency.
-    setImmediate(() => { void watchTree(opts.root).catch(() => startPoll("walk failed")); });
+    setImmediate(() => {
+      void watchTree(opts.root).catch(() => startPoll("walk failed"));
+    });
   }
 
   return {
@@ -153,7 +198,11 @@ export function createWatcher(opts: WatcherOptions): { close(): void; mode(): Wa
       if (pollTimer !== undefined) clock.clearTimeout(pollTimer);
       timer = undefined;
       closeDirs();
-      try { handle?.close(); } catch { /* gone */ }
+      try {
+        handle?.close();
+      } catch {
+        /* gone */
+      }
     },
     mode: () => mode,
   };

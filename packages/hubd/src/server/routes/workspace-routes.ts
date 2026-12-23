@@ -3,7 +3,16 @@
  * `workspaces`) plus a hub-held shape (workspace-shapes.ts). Create and delete go through the registry's own write path, so the KB's declared
  * domains (the pack's `workspaces`) stay in step (decision 0003). Shape writes emit `workspace.shape-changed`.
  */
-import { DEFAULT_WORKSPACE_SHAPE, WorkspaceShapePushSchema, workspaceRolesOf, type WolfRole, type PushedShape, type WorkspaceShape, type WorkspaceSummary, type WorkspaceView } from "@wolfpack/protocol";
+import {
+  DEFAULT_WORKSPACE_SHAPE,
+  WorkspaceShapePushSchema,
+  workspaceRolesOf,
+  type WolfRole,
+  type PushedShape,
+  type WorkspaceShape,
+  type WorkspaceSummary,
+  type WorkspaceView,
+} from "@wolfpack/protocol";
 import { HubError } from "../errors.js";
 import type { createRegistry } from "../../services/registry/registry.js";
 import {
@@ -16,7 +25,13 @@ import {
 } from "../../services/workspaces/workspace-shapes.js";
 
 type Registry = ReturnType<typeof createRegistry>;
-interface Domain { name: string; label?: string; description?: string; color?: string; created?: string }
+interface Domain {
+  name: string;
+  label?: string;
+  description?: string;
+  color?: string;
+  created?: string;
+}
 
 export interface WorkspaceRoutesOptions {
   dataDir: string;
@@ -77,7 +92,17 @@ export function createWorkspaceRoutes(opts: WorkspaceRoutesOptions) {
     },
 
     /** Registry settings through the registry; gates through the hub-owned shape update. Roles are not settable here (derived from pack.yaml, decision 0027). */
-    async update(id: string, settings: { label?: string; description?: string; color?: string; gates?: WorkspaceShape["gates"]; record?: WorkspaceShape["record"]; instructionsSource?: "hub" | "repo" }): Promise<WorkspaceView> {
+    async update(
+      id: string,
+      settings: {
+        label?: string;
+        description?: string;
+        color?: string;
+        gates?: WorkspaceShape["gates"];
+        record?: WorkspaceShape["record"];
+        instructionsSource?: "hub" | "repo";
+      },
+    ): Promise<WorkspaceView> {
       domain(id);
       const { gates, record, instructionsSource, ...reg } = settings;
       const owned = strip({ gates, record, instructionsSource });

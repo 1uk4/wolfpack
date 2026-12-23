@@ -10,28 +10,65 @@ const { sidebarNav, groupOfPath } = await import("./sidebar.tsx");
 
 const icon = () => null;
 const systems = [
-	{ id: "thread", required: true, links: {}, nav: [{ label: "Threads", icon, route: "threads", group: "threads" }], routes: [{ id: "threads", path: "/threads", title: "Threads" }] },
-	{ id: "workspaces", required: false, links: {}, nav: [{ label: "Workspaces", icon, route: "workspaces", phone: "bar", group: "work" }], routes: [{ id: "workspaces", path: "/workspaces", title: "Workspaces" }] },
-	{ id: "work", required: false, links: {}, nav: [{ label: "Work", icon, route: "work", group: "work" }], routes: [{ id: "work", path: "/work", title: "Work" }] },
-	{ id: "settings", required: false, links: {}, nav: [{ label: "Settings", icon, route: "settings", group: "settings" }], routes: [{ id: "settings", path: "/settings", title: "Settings" }] },
+  {
+    id: "thread",
+    required: true,
+    links: {},
+    nav: [{ label: "Threads", icon, route: "threads", group: "threads" }],
+    routes: [{ id: "threads", path: "/threads", title: "Threads" }],
+  },
+  {
+    id: "workspaces",
+    required: false,
+    links: {},
+    nav: [{ label: "Workspaces", icon, route: "workspaces", phone: "bar", group: "work" }],
+    routes: [{ id: "workspaces", path: "/workspaces", title: "Workspaces" }],
+  },
+  {
+    id: "work",
+    required: false,
+    links: {},
+    nav: [{ label: "Work", icon, route: "work", group: "work" }],
+    routes: [{ id: "work", path: "/work", title: "Work" }],
+  },
+  {
+    id: "settings",
+    required: false,
+    links: {},
+    nav: [{ label: "Settings", icon, route: "settings", group: "settings" }],
+    routes: [{ id: "settings", path: "/settings", title: "Settings" }],
+  },
 ] as never;
 
 describe("GroupSwitch", () => {
-	for (const [route, active, other] of [["work", "Items", "Workspaces"], ["workspaces", "Workspaces", "Items"]] as const) {
-		it(`on ${route} lists Items then Workspaces as links with ${active} current`, () => {
-			const host = dom.window.document.createElement("div");
-			host.innerHTML = renderToStaticMarkup(<SystemsProvider systems={systems} hidden={[]}><GroupSwitch group="work" current={route} /></SystemsProvider>);
-			const links = [...host.querySelectorAll("nav[aria-label='work pages'] a")];
-			assert.deepEqual(links.map((a) => [a.textContent, a.getAttribute("href"), a.getAttribute("aria-current")]), [
-				["Items", "#/work", route === "work" ? "page" : null],
-				["Workspaces", "#/workspaces", route === "workspaces" ? "page" : null],
-			]);
-			assert.equal(links.find((a) => a.textContent === other)?.getAttribute("aria-current"), null);
-		});
-	}
+  for (const [route, active, other] of [
+    ["work", "Items", "Workspaces"],
+    ["workspaces", "Workspaces", "Items"],
+  ] as const) {
+    it(`on ${route} lists Items then Workspaces as links with ${active} current`, () => {
+      const host = dom.window.document.createElement("div");
+      host.innerHTML = renderToStaticMarkup(
+        <SystemsProvider systems={systems} hidden={[]}>
+          <GroupSwitch group="work" current={route} />
+        </SystemsProvider>,
+      );
+      const links = [...host.querySelectorAll("nav[aria-label='work pages'] a")];
+      assert.deepEqual(
+        links.map((a) => [a.textContent, a.getAttribute("href"), a.getAttribute("aria-current")]),
+        [
+          ["Items", "#/work", route === "work" ? "page" : null],
+          ["Workspaces", "#/workspaces", route === "workspaces" ? "page" : null],
+        ],
+      );
+      assert.equal(links.find((a) => a.textContent === other)?.getAttribute("aria-current"), null);
+    });
+  }
 
-	it("adds no sidebar link for Workspaces and lights Work on /workspaces", () => {
-		assert.deepEqual(sidebarNav(systems).map((i) => i.label), ["Threads", "Work", "Settings"]);
-		assert.equal(groupOfPath(systems, "/workspaces"), "work");
-	});
+  it("adds no sidebar link for Workspaces and lights Work on /workspaces", () => {
+    assert.deepEqual(
+      sidebarNav(systems).map((i) => i.label),
+      ["Threads", "Work", "Settings"],
+    );
+    assert.equal(groupOfPath(systems, "/workspaces"), "work");
+  });
 });

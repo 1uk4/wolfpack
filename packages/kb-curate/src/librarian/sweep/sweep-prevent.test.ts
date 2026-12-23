@@ -29,8 +29,14 @@ describe("sweep: prevent at source", () => {
       if (step === "confirmSubject") return schema.parse(confirmAnswer());
       const n = calls.filter((c) => c.step === "produce").length - 1;
       return schema.parse({
-        title: "Topic", kind: { type: "fact" }, summary: "s", detail: "d",
-        confidence: "high", facets: {}, properties: {}, proposedRelations: [],
+        title: "Topic",
+        kind: { type: "fact" },
+        summary: "s",
+        detail: "d",
+        confidence: "high",
+        facets: {},
+        properties: {},
+        proposedRelations: [],
         ...(produceOpinions[n] ?? {}),
       });
     }),
@@ -40,16 +46,20 @@ describe("sweep: prevent at source", () => {
   const entry = (id: string) =>
     writeFileSync(
       join(entries(), `${id}.md`),
-      `---\nid: ${id}\ntitle: Title ${id}\nsummary: Summary of ${id}\nsection: sec-wp-aaaaaa\ncreated: 2025-01-02\n---\n\nFULL BODY OF ${id}\n`
+      `---\nid: ${id}\ntitle: Title ${id}\nsummary: Summary of ${id}\nsection: sec-wp-aaaaaa\ncreated: 2025-01-02\n---\n\nFULL BODY OF ${id}\n`,
     );
   const drop = (extra = "") =>
-    writeFileSync(join(inbox(), "some-topic.md"), `---\nfrom: w1\nden_topic_id: some-topic\ncontent_hash: c0de\nprev_hash: null\ndomain_hint: wp\n${extra}---\n\n# A title\n\nFULL BODY OF THE CONTRIBUTION\n`);
+    writeFileSync(
+      join(inbox(), "some-topic.md"),
+      `---\nfrom: w1\nden_topic_id: some-topic\ncontent_hash: c0de\nprev_hash: null\ndomain_hint: wp\n${extra}---\n\n# A title\n\nFULL BODY OF THE CONTRIBUTION\n`,
+    );
   const run = (scores: Record<string, number>) =>
     sweep({
-      engine, roots, notify: (m) => notes.push(m),
+      engine,
+      roots,
+      notify: (m) => notes.push(m),
       getEmbedder: () => ({ embed: async () => [1, 0, 0] }),
-      loadEntryVectors: async () =>
-        Object.entries(scores).map(([entryId, s]) => ({ entryId, domain: "wp", vector: at(s) })) as any,
+      loadEntryVectors: async () => Object.entries(scores).map(([entryId, s]) => ({ entryId, domain: "wp", vector: at(s) })) as any,
     });
   const step = (s: string) => calls.filter((c) => c.step === s);
   const receipt = () => {
@@ -92,7 +102,9 @@ describe("sweep: prevent at source", () => {
     });
 
     it("an unparseable second answer creates, like the first check", async () => {
-      confirmAnswer = () => { throw new Error("Failed to extract valid output from model"); };
+      confirmAnswer = () => {
+        throw new Error("Failed to extract valid output from model");
+      };
       expect(await run({ "kb-wp-AAAAAAA": 0.85 })).toMatchObject({ created: 1, errors: 0 });
     });
 
@@ -120,7 +132,10 @@ describe("sweep: prevent at source", () => {
     const overflow = { title: "Syncthing setup", summary: "How folders sync.", detail: "## Wiring\nfolders" };
 
     it("writes the entry, then routes the overflow like a new contribution, keeping the alias on the main entry", async () => {
-      produceOpinions = [{ overflow }, { title: "Syncthing setup", summary: "How folders sync.", detail: "## Wiring\nfolders", overflow: { title: "Third thing", summary: "s", detail: "d" } }];
+      produceOpinions = [
+        { overflow },
+        { title: "Syncthing setup", summary: "How folders sync.", detail: "## Wiring\nfolders", overflow: { title: "Third thing", summary: "s", detail: "d" } },
+      ];
       const r = await run({ "kb-wp-AAAAAAA": 0.3 });
       expect(r).toMatchObject({ processed: 1, created: 2, merged: 0, errors: 0 });
       expect(step("produce")).toHaveLength(2);
@@ -144,7 +159,10 @@ describe("sweep: prevent at source", () => {
       produceOpinions = [{ overflow }];
       await run({ "kb-wp-AAAAAAA": 0.3 });
       const d = readLedger(roots).filter((e) => e.t === "decision") as any[];
-      expect(d.map((x) => [x.denTopicId, x.outcome])).toEqual([["some-topic", "create"], ["some-topic~split-syncthing-setup", "create"]]);
+      expect(d.map((x) => [x.denTopicId, x.outcome])).toEqual([
+        ["some-topic", "create"],
+        ["some-topic~split-syncthing-setup", "create"],
+      ]);
       expect(d[1].routing.target).toMatch(/^kb-wp-/);
       expect(d[1].routing.target).not.toBe(d[0].entryId);
     });
@@ -164,7 +182,10 @@ describe("sweep: prevent at source", () => {
       expect(d.map((x) => x.denTopicId)).toEqual(["some-topic"]);
       await run({ "kb-wp-AAAAAAA": 0.3 });
       d = readLedger(roots).filter((x) => x.t === "decision") as any[];
-      expect(d.map((x) => [x.denTopicId, x.outcome])).toEqual([["some-topic", "create"], ["some-topic~split-syncthing-setup", "create"]]);
+      expect(d.map((x) => [x.denTopicId, x.outcome])).toEqual([
+        ["some-topic", "create"],
+        ["some-topic~split-syncthing-setup", "create"],
+      ]);
     });
 
     it("an overflow never routes back into the entry it was split from", async () => {
@@ -204,8 +225,21 @@ describe("sweep: prevent at source", () => {
 
   it("overflowContribution has its own den topic id, no anchor or target", () => {
     const o = overflowContribution(
-      { from: "w1", denTopicId: "t", anchor: "a", target: "kb-x-1234567", filePath: "/i/t.md", body: "b", summary: "s", contentHash: "h", prevHash: "p", domainHint: "wp", change: "merge" } as any,
-      { title: "Two Things!", summary: "s2", body: "b2" }, "wp",
+      {
+        from: "w1",
+        denTopicId: "t",
+        anchor: "a",
+        target: "kb-x-1234567",
+        filePath: "/i/t.md",
+        body: "b",
+        summary: "s",
+        contentHash: "h",
+        prevHash: "p",
+        domainHint: "wp",
+        change: "merge",
+      } as any,
+      { title: "Two Things!", summary: "s2", body: "b2" },
+      "wp",
     );
     expect(o).toMatchObject({ denTopicId: "t~split-two-things", anchor: undefined, target: undefined, prevHash: null, domainHint: "wp" });
     expect(o.body).toContain("# Two Things!");

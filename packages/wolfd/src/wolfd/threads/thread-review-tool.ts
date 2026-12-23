@@ -51,10 +51,25 @@ const clip = (s: string, n: number): string => {
 };
 /** The tail of a long reply (its conclusion), blank-line runs collapsed. */
 const tail = (s: string, n: number): string => {
-  const c = chars(s.replace(/\r/g, "").replace(/\n{3,}/g, "\n\n").trim());
-  return c.length > n ? `…${c.slice(c.length - n + 1).join("").trimStart()}` : c.join("");
+  const c = chars(
+    s
+      .replace(/\r/g, "")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim(),
+  );
+  return c.length > n
+    ? `…${c
+        .slice(c.length - n + 1)
+        .join("")
+        .trimStart()}`
+    : c.join("");
 };
-const lastLines = (lines: string[] | undefined, n: number): string[] => (lines ?? []).map((l) => l.trim()).filter(Boolean).slice(-n).map((l) => clip(l, LINE_MAX));
+const lastLines = (lines: string[] | undefined, n: number): string[] =>
+  (lines ?? [])
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .slice(-n)
+    .map((l) => clip(l, LINE_MAX));
 
 /**
  * The newest PR url in the feature's notes (the thread task_notes it at the end of the feature); no gh call. Host-agnostic
@@ -92,7 +107,8 @@ export async function reviewDigest(
   bridge: ThreadReviewBridge,
   work: { endpoint?: string; token?: string },
 ): Promise<{ text: string; isError?: true }> {
-  if (!memory().isWorkId(workId) || !/^work-[A-Za-z0-9]+-[A-Za-z0-9]+$/.test(workId)) return { text: `thread_review: "${workId}" is not a work item id (work-<domain>-<id>).`, isError: true };
+  if (!memory().isWorkId(workId) || !/^work-[A-Za-z0-9]+-[A-Za-z0-9]+$/.test(workId))
+    return { text: `thread_review: "${workId}" is not a work item id (work-<domain>-<id>).`, isError: true };
   let answer: ThreadReviewAnswer;
   let threadProblem: string | undefined;
   try {
@@ -103,22 +119,33 @@ export async function reviewDigest(
   if (answer && "refusal" in answer) return { text: `thread_review: ${answer.refusal}`, isError: true };
   const facts = answer;
   const rec = await memory().readWorkRecord(workId, work);
-  if (rec.kind === "ok" && rec.value.kind !== "feature") return { text: `thread_review: ${workId} is a ${rec.value.kind || "work item"}, not a feature; only features have a feature thread.`, isError: true };
+  if (rec.kind === "ok" && rec.value.kind !== "feature")
+    return { text: `thread_review: ${workId} is a ${rec.value.kind || "work item"}, not a feature; only features have a feature thread.`, isError: true };
   if (rec.kind !== "ok" && !facts) {
     const why = rec.kind === "not_found" ? "does not exist" : `could not be read (${rec.kind === "error" ? rec.message : "Work API not configured"})`;
-    return { text: `thread_review: ${workId} ${why}${threadProblem ? `; the thread state is also unavailable (${threadProblem})` : ", and it has no feature thread"}.`, isError: true };
+    return {
+      text: `thread_review: ${workId} ${why}${threadProblem ? `; the thread state is also unavailable (${threadProblem})` : ", and it has no feature thread"}.`,
+      isError: true,
+    };
   }
 
   const head: string[] = [];
   if (rec.kind === "ok") head.push(`# Review: ${workId} ${clip(rec.value.title, LINE_MAX)}`, `Stage: ${rec.value.stage}`);
-  else head.push(`# Review: ${workId}`, `Work item unavailable: ${rec.kind === "not_found" ? "not found" : rec.kind === "error" ? rec.message : "Work API not configured"}`);
+  else
+    head.push(
+      `# Review: ${workId}`,
+      `Work item unavailable: ${rec.kind === "not_found" ? "not found" : rec.kind === "error" ? rec.message : "Work API not configured"}`,
+    );
 
   if (threadProblem) head.push("", `Thread: unavailable (${threadProblem}).`);
   else if (!facts) head.push("", `Thread: none yet. ${workId} has no feature thread on this wolf; nothing was handed off, so there is no reply to read.`);
   else {
     const who = facts.openedByCaller ? "opened by this home" : facts.openerThreadId ? `opened by ${facts.openerThreadId}` : "no opener recorded";
     const prUrl = prUrlOf(rec.kind === "ok" ? rec.value.log : undefined);
-    head.push("", `Thread: ${facts.closed ? "closed (graduated)" : STATE[facts.status]}, branch ${facts.branch ?? "none yet"}${facts.baseRef ? `, base ${facts.baseRef}` : ""}${facts.mergeTarget ? `, merges into ${facts.mergeTarget}` : ""}${facts.autoship ? ", autoship tasks" : ""}, ${who}.`);
+    head.push(
+      "",
+      `Thread: ${facts.closed ? "closed (graduated)" : STATE[facts.status]}, branch ${facts.branch ?? "none yet"}${facts.baseRef ? `, base ${facts.baseRef}` : ""}${facts.mergeTarget ? `, merges into ${facts.mergeTarget}` : ""}${facts.autoship ? ", autoship tasks" : ""}, ${who}.`,
+    );
     if (facts.lastCommit) head.push(`Last commit: ${clip(facts.lastCommit, LINE_MAX)}`);
     if (prUrl) head.push(`PR: ${prUrl}`);
   }
@@ -139,7 +166,10 @@ export async function reviewDigest(
     const w = rec.value;
     const kids = (w.children ?? []).map((c) => `- ${c.id} [${c.stage}] ${clip(c.title, 90)}`);
     const log = lastLines(w.log, RECENT).map((l) => `- ${l}`);
-    const record = lastLines(w.record.split("\n").map((l) => l.replace(/^\s*[-*]\s+/, "")), RECENT).map((l) => `- ${l}`);
+    const record = lastLines(
+      w.record.split("\n").map((l) => l.replace(/^\s*[-*]\s+/, "")),
+      RECENT,
+    ).map((l) => `- ${l}`);
     let left = DIGEST_MAX - head.join("\n").length - tailLines.join("\n").length - 3;
     const kidsOut = fit(`Tasks (${kids.length}${w.childrenTruncated ? "+" : ""}):`, kids, "tasks", Math.floor(left * 0.5));
     left -= kidsOut.join("\n").length;
@@ -150,10 +180,20 @@ export async function reviewDigest(
   }
 
   const text = [...head, ...mid, ...tailLines].join("\n");
-  return { text: chars(text).length > DIGEST_MAX ? `${chars(text).slice(0, DIGEST_MAX - 1).join("")}…` : text };
+  return {
+    text:
+      chars(text).length > DIGEST_MAX
+        ? `${chars(text)
+            .slice(0, DIGEST_MAX - 1)
+            .join("")}…`
+        : text,
+  };
 }
 
-export function createThreadReviewExtension(bridge: ThreadReviewBridge, config: { wolfDen: string; wolfName: string; onCardTool?: (name: string) => void; work?: () => { endpoint?: string; token?: string } }): Extension {
+export function createThreadReviewExtension(
+  bridge: ThreadReviewBridge,
+  config: { wolfDen: string; wolfName: string; onCardTool?: (name: string) => void; work?: () => { endpoint?: string; token?: string } },
+): Extension {
   const tool = defineTool({
     name: "thread_review",
     description:

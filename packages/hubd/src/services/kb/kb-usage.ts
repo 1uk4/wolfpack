@@ -16,9 +16,26 @@ import type { ActivityEvent } from "@wolfpack/protocol";
 import { createSyncFilePort, type SyncFilePort } from "../../ports/sync-files.js";
 import { createTextFilePort, type TextFilePort } from "../../ports/text-file.js";
 
-interface KbEntryUsage { domain?: string; reads: number; /** Times it was in a kb_search result. */ hits?: number; lastHit?: number; first: number; last: number; /** Reads per UTC day index (floor(ms/86400000)), last 30 days only; sparse. */ days?: Record<string, number>; wolves: Record<string, number>; kinds: Record<string, number> }
-interface KbDomainUsage { map: number; search: number }
-interface KbUsageFile { v: 1; entries: Record<string, KbEntryUsage>; domains: Record<string, KbDomainUsage> }
+interface KbEntryUsage {
+  domain?: string;
+  reads: number;
+  /** Times it was in a kb_search result. */ hits?: number;
+  lastHit?: number;
+  first: number;
+  last: number;
+  /** Reads per UTC day index (floor(ms/86400000)), last 30 days only; sparse. */ days?: Record<string, number>;
+  wolves: Record<string, number>;
+  kinds: Record<string, number>;
+}
+interface KbDomainUsage {
+  map: number;
+  search: number;
+}
+interface KbUsageFile {
+  v: 1;
+  entries: Record<string, KbEntryUsage>;
+  domains: Record<string, KbDomainUsage>;
+}
 export interface KbUsage {
   record(ev: ActivityEvent): void;
   /** Counters of one domain (its entries and map/search counts); no domain: everything. */
@@ -56,20 +73,36 @@ function load(file: string, files: SyncFilePort): KbUsageFile {
     for (const [id, raw] of Object.entries(j.entries)) {
       const e = raw as Partial<KbEntryUsage> | null;
       const days = counts(e?.days);
-      const wolves = counts(e?.wolves), kinds = counts(e?.kinds);
+      const wolves = counts(e?.wolves),
+        kinds = counts(e?.kinds);
       if (!e || !safeEntryId(id) || !num(e.reads) || !num(e.first) || !num(e.last) || !wolves || !kinds) continue; // bad entry: dropped
-      out.entries[id] = { ...(typeof e.domain === "string" ? { domain: e.domain } : {}), reads: e.reads, ...(num(e.hits) ? { hits: e.hits } : {}), ...(num(e.lastHit) ? { lastHit: e.lastHit } : {}), first: e.first, last: e.last, ...(days && Object.keys(days).length ? { days } : {}), wolves, kinds };
+      out.entries[id] = {
+        ...(typeof e.domain === "string" ? { domain: e.domain } : {}),
+        reads: e.reads,
+        ...(num(e.hits) ? { hits: e.hits } : {}),
+        ...(num(e.lastHit) ? { lastHit: e.lastHit } : {}),
+        first: e.first,
+        last: e.last,
+        ...(days && Object.keys(days).length ? { days } : {}),
+        wolves,
+        kinds,
+      };
       pruneDays(out.entries[id]!, Date.now());
     }
     for (const [d, raw] of Object.entries(j.domains)) {
       const x = raw as Partial<KbDomainUsage> | null;
       if (x && num(x.map) && num(x.search)) out.domains[d] = { map: x.map, search: x.search };
     }
-  } catch { /* missing or corrupt: measurement restarts */ }
+  } catch {
+    /* missing or corrupt: measurement restarts */
+  }
   return out;
 }
 
-export function createKbUsage(o: { file: string; flushMs?: number; /** The KB domains this hub knows; ids and domain counters outside them are ignored. */ domains?: () => string[] }, deps: { files?: SyncFilePort; text?: TextFilePort } = {}): KbUsage {
+export function createKbUsage(
+  o: { file: string; flushMs?: number; /** The KB domains this hub knows; ids and domain counters outside them are ignored. */ domains?: () => string[] },
+  deps: { files?: SyncFilePort; text?: TextFilePort } = {},
+): KbUsage {
   const text = deps.text ?? createTextFilePort();
   const data = load(o.file, deps.files ?? createSyncFilePort());
   let count = Object.keys(data.entries).length; // running entry count
@@ -81,19 +114,30 @@ export function createKbUsage(o: { file: string; flushMs?: number; /** The KB do
   const schedule = (): void => {
     dirty = true;
     if (timer) return;
-    timer = setTimeout(() => { timer = undefined; void flush(); }, o.flushMs ?? 30_000);
+    timer = setTimeout(() => {
+      timer = undefined;
+      void flush();
+    }, o.flushMs ?? 30_000);
     timer.unref?.();
   };
   const flush = (): Promise<void> => {
-    if (timer) { clearTimeout(timer); timer = undefined; }
+    if (timer) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
     if (!dirty) return writing;
     dirty = false;
     const now = Date.now();
     for (const e of Object.values(data.entries)) pruneDays(e, now);
     const body = JSON.stringify(data);
     writing = writing.then(async () => {
-      try { await text.ensureDir(dirname(o.file)); await text.writeAtomic(o.file, body); }
-      catch (e) { console.error("hubd: kb-usage write failed:", (e as Error)?.message); schedule(); } // retry in the next window
+      try {
+        await text.ensureDir(dirname(o.file));
+        await text.writeAtomic(o.file, body);
+      } catch (e) {
+        console.error("hubd: kb-usage write failed:", (e as Error)?.message);
+        schedule();
+      } // retry in the next window
     });
     return writing;
   };
@@ -165,7 +209,9 @@ export function createKbUsage(o: { file: string; flushMs?: number; /** The KB do
           bump(e.kinds, ev.detail?.threadKind && KINDS.has(ev.detail.threadKind) ? ev.detail.threadKind : "unknown");
         } else return;
         schedule();
-      } catch { /* never throws into ingest */ }
+      } catch {
+        /* never throws into ingest */
+      }
     },
     getKbUsage(domain) {
       const entries: Record<string, KbEntryUsage> = {};

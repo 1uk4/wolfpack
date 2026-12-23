@@ -61,7 +61,10 @@ function withLateCommit(ext: ReturnType<typeof createMemoryExtension>): ReturnTy
       afterResponse: (message, ctx) => {
         const started = Date.now();
         const reads = ctx.conversation!;
-        const conversation = { ...reads, messagesSince: async (n?: number) => (await reads.messagesSince(n)).filter((m) => Date.now() - started > 80 || m.message.role !== "assistant") };
+        const conversation = {
+          ...reads,
+          messagesSince: async (n?: number) => (await reads.messagesSince(n)).filter((m) => Date.now() - started > 80 || m.message.role !== "assistant"),
+        };
         return after(message, { ...ctx, conversation });
       },
     },
@@ -83,7 +86,12 @@ async function start(engine: Engine, script: string[], opts: { lateCommit?: bool
       extensions: ({ config, den, env }) => [
         parkExtension,
         adaptToDurable(
-          (opts.lateCommit ? withLateCommit : (e: ReturnType<typeof createMemoryExtension>) => e)(createMemoryExtension({ ...config.memory, engine }, { wolfDen: den, wolfName: "testwolf", domains: ["wolfpack"], wolfConfig: { sandbox: config.sandbox }, env })),
+          (opts.lateCommit ? withLateCommit : (e: ReturnType<typeof createMemoryExtension>) => e)(
+            createMemoryExtension(
+              { ...config.memory, engine },
+              { wolfDen: den, wolfName: "testwolf", domains: ["wolfpack"], wolfConfig: { sandbox: config.sandbox }, env },
+            ),
+          ),
           { wolfDen: den, wolfName: "testwolf" },
         ),
       ],
@@ -91,7 +99,8 @@ async function start(engine: Engine, script: string[], opts: { lateCommit?: bool
   });
 }
 
-const idsOf = async (den: string, role: string) => (await conversationReaderFor(den)!.messagesSince(1, 0)).filter((m) => m.message.role === role).map((m) => m.entryId);
+const idsOf = async (den: string, role: string) =>
+  (await conversationReaderFor(den)!.messagesSince(1, 0)).filter((m) => m.message.role === role).map((m) => m.entryId);
 const stampOf = (den: string, entryId: number) => readStamps(den, threadOfConversation(den, 1)).get(`1:${entryId}`);
 
 describe("focus consumers", { timeout: 20_000 }, () => {
@@ -153,30 +162,36 @@ describe("focus consumers", { timeout: 20_000 }, () => {
   it.each([
     { answer: "Yes", after: B, want: STAMP_B },
     { answer: "Stay", after: A, want: STAMP_A },
-  ])("notes sent while a switch card is pending are not observed until it settles; answered $answer they file with the settled focus", async ({ after, want }) => {
-    const obs = fakeObserver();
-    tw = await start(obs.engine, ["r1", "r2", "r3", "r4"]);
-    const den = tw.wolf.config.den;
-    const actions = memoryActionsFor(den)!;
-    const thread = threadOfConversation(den, 1);
-    const longText = (s: string) => `${s} ${"padding words to pass the observer minimum length ".repeat(3)}`;
-    createFocusStore(den).setForConversation(1, A);
-    await tw.submit(longText("first message"));
-    await actions.holdStamps!(thread, true);
-    await tw.submit(longText("HELDNOTE"));
-    await waitFor(async () => (await idsOf(den, "assistant")).length >= 2);
-    await new Promise((r) => setTimeout(r, 400)); // the held turn's observer run has had its chance
-    expect(obs.prompts.some((p) => p.includes("HELDNOTE"))).toBe(false);
-    createFocusStore(den).setForConversation(1, after);
-    await actions.holdStamps!(thread, false);
-    await actions.stampThread!(thread);
-    await tw.submit(longText("third message"));
-    await waitFor(() => obs.prompts.some((p) => p.includes("HELDNOTE")));
-    const k = obs.prompts.findIndex((p) => p.includes("HELDNOTE")) + 1;
-    await waitFor(async () => (await readFile(join(den, ".memory", "pool", "observations.jsonl"), "utf-8").catch(() => "")).includes(`Observation ${k}"`));
-    const lines = (await readFile(join(den, ".memory", "pool", "observations.jsonl"), "utf-8")).split("\n").filter(Boolean).map((l) => JSON.parse(l) as { content: string; focus?: unknown });
-    expect(lines.find((l) => l.content === `Observation ${k}`)?.focus).toEqual(want);
-  });
+  ])(
+    "notes sent while a switch card is pending are not observed until it settles; answered $answer they file with the settled focus",
+    async ({ after, want }) => {
+      const obs = fakeObserver();
+      tw = await start(obs.engine, ["r1", "r2", "r3", "r4"]);
+      const den = tw.wolf.config.den;
+      const actions = memoryActionsFor(den)!;
+      const thread = threadOfConversation(den, 1);
+      const longText = (s: string) => `${s} ${"padding words to pass the observer minimum length ".repeat(3)}`;
+      createFocusStore(den).setForConversation(1, A);
+      await tw.submit(longText("first message"));
+      await actions.holdStamps!(thread, true);
+      await tw.submit(longText("HELDNOTE"));
+      await waitFor(async () => (await idsOf(den, "assistant")).length >= 2);
+      await new Promise((r) => setTimeout(r, 400)); // the held turn's observer run has had its chance
+      expect(obs.prompts.some((p) => p.includes("HELDNOTE"))).toBe(false);
+      createFocusStore(den).setForConversation(1, after);
+      await actions.holdStamps!(thread, false);
+      await actions.stampThread!(thread);
+      await tw.submit(longText("third message"));
+      await waitFor(() => obs.prompts.some((p) => p.includes("HELDNOTE")));
+      const k = obs.prompts.findIndex((p) => p.includes("HELDNOTE")) + 1;
+      await waitFor(async () => (await readFile(join(den, ".memory", "pool", "observations.jsonl"), "utf-8").catch(() => "")).includes(`Observation ${k}"`));
+      const lines = (await readFile(join(den, ".memory", "pool", "observations.jsonl"), "utf-8"))
+        .split("\n")
+        .filter(Boolean)
+        .map((l) => JSON.parse(l) as { content: string; focus?: unknown });
+      expect(lines.find((l) => l.content === `Observation ${k}`)?.focus).toEqual(want);
+    },
+  );
 
   it("a switch card nobody answers releases the stamp hold after 30 minutes", async () => {
     tw = await start(fakeObserver().engine, ["r1", "r2"]);
@@ -205,7 +220,10 @@ describe("focus consumers", { timeout: 20_000 }, () => {
     await tw.submit(`first message ${"padding words to pass the observer minimum length ".repeat(3)}`);
     await waitFor(async () => (await readFile(join(den, ".memory", "pool", "observations.jsonl"), "utf-8").catch(() => "")).includes("Observation 1"));
     await new Promise((r) => setTimeout(r, 500)); // any further chunk of the same run has been written
-    const lines = (await readFile(join(den, ".memory", "pool", "observations.jsonl"), "utf-8")).split("\n").filter(Boolean).map((l) => JSON.parse(l) as { content: string; focus?: unknown });
+    const lines = (await readFile(join(den, ".memory", "pool", "observations.jsonl"), "utf-8"))
+      .split("\n")
+      .filter(Boolean)
+      .map((l) => JSON.parse(l) as { content: string; focus?: unknown });
     expect(lines.map((l) => l.focus)).toEqual(lines.map(() => STAMP_A));
     const reply = (await idsOf(den, "assistant"))[0];
     expect(stampOf(den, reply)).toEqual(STAMP_A);

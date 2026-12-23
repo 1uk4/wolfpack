@@ -333,7 +333,11 @@ export function hubOwnership(roots: KbRoots): HubOwnership {
   try {
     const pid = (JSON.parse(readFileSync(join(roots.denLocal, "run", "kb-writer.lock"), "utf8")) as { pid?: number }).pid;
     if (typeof pid === "number") {
-      try { process.kill(pid, 0); } catch (e) { if ((e as NodeJS.ErrnoException).code === "ESRCH") return { owned: false }; }
+      try {
+        process.kill(pid, 0);
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code === "ESRCH") return { owned: false };
+      }
       return { owned: true, by: `kb-writer.lock, pid ${pid}` };
     }
   } catch {

@@ -52,7 +52,26 @@ export interface WirePackDeps {
 }
 
 export async function wirePack(opts: HubOptions, d: WirePackDeps) {
-  const { packId, registry, tokens, authenticate, fireRevoked, kbSettings, machineKeys, machinePresence, actorPresence, activityStats, activityStore, activityBus, threadActivity, recorded, domainsOf, roleRefusal, inboxRoot, receiptsRoot } = d;
+  const {
+    packId,
+    registry,
+    tokens,
+    authenticate,
+    fireRevoked,
+    kbSettings,
+    machineKeys,
+    machinePresence,
+    actorPresence,
+    activityStats,
+    activityStore,
+    activityBus,
+    threadActivity,
+    recorded,
+    domainsOf,
+    roleRefusal,
+    inboxRoot,
+    receiptsRoot,
+  } = d;
   const hostOf = (wolf: string): string | undefined => {
     try {
       const w = registry.get("wolves", wolf) as { host?: string; status?: string };
@@ -61,9 +80,15 @@ export async function wirePack(opts: HubOptions, d: WirePackDeps) {
       return undefined;
     }
   };
-  const kbUsage = createKbUsage({ file: join(opts.dataDir, "ledger", "kb-usage.json"), domains: () => (registry.list("domains") as { name: string }[]).map((d) => d.name) });
+  const kbUsage = createKbUsage({
+    file: join(opts.dataDir, "ledger", "kb-usage.json"),
+    domains: () => (registry.list("domains") as { name: string }[]).map((d) => d.name),
+  });
   const activityIngest = createActivityIngest({
-    onEvent: (ev) => { threadActivity(ev); kbUsage.record(ev); },
+    onEvent: (ev) => {
+      threadActivity(ev);
+      kbUsage.record(ev);
+    },
     onKbSearch: (ev) => kbUsage.record(ev),
     bus: activityBus,
     presence: actorPresence,
@@ -72,7 +97,10 @@ export async function wirePack(opts: HubOptions, d: WirePackDeps) {
     onRecorded: recorded,
     pack: packId,
     wolfOnHost: (wolf, hostId) => hostOf(wolf) === hostId,
-    domainReadable: (domain, hostId) => (registry.list("wolves") as { host?: string; domains?: string[]; status?: string }[]).some((w) => w.host === hostId && w.status !== "retired" && (w.domains ?? []).includes(domain)),
+    domainReadable: (domain, hostId) =>
+      (registry.list("wolves") as { host?: string; domains?: string[]; status?: string }[]).some(
+        (w) => w.host === hostId && w.status !== "retired" && (w.domains ?? []).includes(domain),
+      ),
     now: opts.now,
     ratePerSec: opts.activityRatePerSec,
     burst: opts.activityBurst,
@@ -94,11 +122,34 @@ export async function wirePack(opts: HubOptions, d: WirePackDeps) {
   });
   // Late, as in the old server.ts: a link callback before it is set is a no-op. Link traffic starts only after listenHub, so listen must stay after wirePack.
   let pendingPromotes: PendingPromotes | undefined;
-  const link = createLink({ authenticate, machineInPack: (h) => (registry.list("hosts") as { name: string }[]).some((x) => x.name === h), refusalOf: (req) => (LEGACY_REFUSED.has(req) ? { message: LEGACY_TOKEN_MESSAGE, reason: "repair_required" } : undefined), registry, timers: opts.linkTimers, onHello: (h, hello) => { if (hello.pubkey) void machineKeys.observe(h, hello.pubkey).catch((e) => console.error(`hubd: recording machine key for ${h} failed: ${(e as Error).message}`)); }, onReport: (h, m, entries, wolves) => { machinePresence.report(h, m, entries.slice(0, INVENTORY_MAX_ENTRIES), wolves); void pendingPromotes?.deliver(h); }, onRelayFrame: (h, e, f) => d.relay().onFrame(h, e, f), onDown: (h, e, dead) => { d.relay().onDown(h, e, dead); commandHub.onDown(h, e); }, onCommandResult: (h, e, f) => commandHub.onResult(h, e, f), contributions: { onContribute: (h, f) => linkContrib.onContribute(h, f), onReceiptAck: (h, id) => linkContrib.onReceiptAck(h, id) } });
+  const link = createLink({
+    authenticate,
+    machineInPack: (h) => (registry.list("hosts") as { name: string }[]).some((x) => x.name === h),
+    refusalOf: (req) => (LEGACY_REFUSED.has(req) ? { message: LEGACY_TOKEN_MESSAGE, reason: "repair_required" } : undefined),
+    registry,
+    timers: opts.linkTimers,
+    onHello: (h, hello) => {
+      if (hello.pubkey)
+        void machineKeys.observe(h, hello.pubkey).catch((e) => console.error(`hubd: recording machine key for ${h} failed: ${(e as Error).message}`));
+    },
+    onReport: (h, m, entries, wolves) => {
+      machinePresence.report(h, m, entries.slice(0, INVENTORY_MAX_ENTRIES), wolves);
+      void pendingPromotes?.deliver(h);
+    },
+    onRelayFrame: (h, e, f) => d.relay().onFrame(h, e, f),
+    onDown: (h, e, dead) => {
+      d.relay().onDown(h, e, dead);
+      commandHub.onDown(h, e);
+    },
+    onCommandResult: (h, e, f) => commandHub.onResult(h, e, f),
+    contributions: { onContribute: (h, f) => linkContrib.onContribute(h, f), onReceiptAck: (h, id) => linkContrib.onReceiptAck(h, id) },
+  });
   d.onLink(link);
   link.onPresence((h, p) => machinePresence.setLink(h, p === "online"));
   link.onPresence((h, p) => p === "online" && linkContrib.onHostOnline(h));
-  link.onPresence((h, p) => { if (p === "online") void pendingPromotes?.deliver(h, { force: true }); }); // F9d: a machine that comes back takes the promotes it missed
+  link.onPresence((h, p) => {
+    if (p === "online") void pendingPromotes?.deliver(h, { force: true });
+  }); // F9d: a machine that comes back takes the promotes it missed
   const packSummary = createPackSummary({
     hosts: () => registry.list("hosts") as { name: string }[],
     wolves: () => registry.list("wolves") as { name: string; host?: string; status?: string }[],
@@ -106,7 +157,14 @@ export async function wirePack(opts: HubOptions, d: WirePackDeps) {
     machine: (h) => link.machine(h),
     commands: (h) => link.commands(h),
     // A host's label is its newest worker token's label (operator `--label`, else the hostname workerd sent when pairing).
-    labels: () => new Map(tokens.list().filter((t) => t.kind === "worker" && t.hostId && t.label).sort((a, b) => a.createdAt.localeCompare(b.createdAt)).map((t) => [t.hostId!, t.label] as const)),
+    labels: () =>
+      new Map(
+        tokens
+          .list()
+          .filter((t) => t.kind === "worker" && t.hostId && t.label)
+          .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+          .map((t) => [t.hostId!, t.label] as const),
+      ),
     now: opts.now,
   });
   d.onPackSummary(packSummary);
@@ -123,7 +181,13 @@ export async function wirePack(opts: HubOptions, d: WirePackDeps) {
   tokens.setScopeCheck((scope) => {
     const p = parseTokenScope(scope);
     if (!p) throw new HubError("invalid_request", "scope must be owner, device, wolf:<name>@<machine> or machine:<id>");
-    if (!scopeFits(p)) throw new HubError("invalid_request", p.kind === "wolf" ? `wolf ${p.wolf} is not an active wolf of machine ${p.machine} in the pack` : `machine ${(p as { machine: string }).machine} is not in the pack`);
+    if (!scopeFits(p))
+      throw new HubError(
+        "invalid_request",
+        p.kind === "wolf"
+          ? `wolf ${p.wolf} is not an active wolf of machine ${p.machine} in the pack`
+          : `machine ${(p as { machine: string }).machine} is not in the pack`,
+      );
   });
   registry.onChange(() => {
     try {
@@ -140,13 +204,30 @@ export async function wirePack(opts: HubOptions, d: WirePackDeps) {
   // Publish the PUBLIC half of the signing key (and its kid) into pack.yaml, once: a second start changes nothing (decision 0016).
   try {
     const k = tokens.publicKey();
-    await registry.mutatePack((cur) => (cur.signing?.publicKey === k.publicKeyPem && cur.signing.kid === k.kid ? { next: undefined, out: undefined } : { next: { ...cur, signing: { alg: "ed25519" as const, publicKey: k.publicKeyPem, kid: k.kid } }, out: undefined }));
+    await registry.mutatePack((cur) =>
+      cur.signing?.publicKey === k.publicKeyPem && cur.signing.kid === k.kid
+        ? { next: undefined, out: undefined }
+        : { next: { ...cur, signing: { alg: "ed25519" as const, publicKey: k.publicKeyPem, kid: k.kid } }, out: undefined },
+    );
   } catch (e) {
     // Not fatal: the hub verifies signed tokens with the public half of auth/signing-key.json (auth.ts), never with pack.yaml `signing`; the pack copy is only for machines that cache it.
     console.error(`hubd: could not publish the signing key into pack.yaml: ${(e as Error).message}`);
   }
-  const commandHub = createCommandHub({ presence: (h) => link.presence(h), advertised: (h) => link.commands(h), epoch: (h) => link.epoch(h), send: (h, f) => link.sendToHost(h, f), timeoutMs: opts.commandTimeoutMs });
-  pendingPromotes = createPendingPromotes({ dataDir: opts.dataDir, now: () => new Date(opts.now?.() ?? Date.now()), run: (h, r) => commandHub.run(h, r), wolvesOf: (h) => (registry.list("wolves") as { name: string; host?: string }[]).filter((w) => w.host === h).map((w) => w.name), log: (m) => console.error(m), ...(opts.pendingPromoteRetryMs !== undefined ? { retryMs: opts.pendingPromoteRetryMs } : {}) });
+  const commandHub = createCommandHub({
+    presence: (h) => link.presence(h),
+    advertised: (h) => link.commands(h),
+    epoch: (h) => link.epoch(h),
+    send: (h, f) => link.sendToHost(h, f),
+    timeoutMs: opts.commandTimeoutMs,
+  });
+  pendingPromotes = createPendingPromotes({
+    dataDir: opts.dataDir,
+    now: () => new Date(opts.now?.() ?? Date.now()),
+    run: (h, r) => commandHub.run(h, r),
+    wolvesOf: (h) => (registry.list("wolves") as { name: string; host?: string }[]).filter((w) => w.host === h).map((w) => w.name),
+    log: (m) => console.error(m),
+    ...(opts.pendingPromoteRetryMs !== undefined ? { retryMs: opts.pendingPromoteRetryMs } : {}),
+  });
   await pendingPromotes.load();
   return { hostOf, kbUsage, activityIngest, linkContrib, link, packSummary, commandHub, pendingPromotes };
 }

@@ -24,10 +24,13 @@ const boot = async () => {
 };
 const get = async (w: TestWolf, path: string) => {
   const blob = await w.client.v1.frames.file({ path: { name: w.home.split("/")[0]! }, query: { path } });
-  return { bytes: new Uint8Array(await blob.arrayBuffer()), mimeType: blob.type.replace(";charset", "; charset") }  // Blob drops the space the server sends after the semicolon;
+  return { bytes: new Uint8Array(await blob.arrayBuffer()), mimeType: blob.type.replace(";charset", "; charset") }; // Blob drops the space the server sends after the semicolon;
 };
 const code = async (p: Promise<unknown>) => {
-  const e = await p.then(() => undefined, (err: unknown) => err);
+  const e = await p.then(
+    () => undefined,
+    (err: unknown) => err,
+  );
   expect(e).toBeInstanceOf(V1ClientError);
   return (e as V1ClientError).code;
 };

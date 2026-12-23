@@ -18,7 +18,10 @@ export function maskSecrets(value: unknown, key = ""): unknown {
   if (value && typeof value === "object") {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value)) {
-      if (SECRET_KEY.test(k) && v && typeof v === "object" && !Array.isArray(v)) { out[k] = { set: true }; continue; }
+      if (SECRET_KEY.test(k) && v && typeof v === "object" && !Array.isArray(v)) {
+        out[k] = { set: true };
+        continue;
+      }
       const m = maskSecrets(v, k);
       if (m !== undefined) out[k] = m;
     }

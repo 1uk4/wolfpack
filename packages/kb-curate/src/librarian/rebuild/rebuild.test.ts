@@ -5,8 +5,17 @@ import { tmpdir } from "node:os";
 import type { Engine } from "@wolfpack/engine";
 import { reorg } from "../reorg/reorg.js";
 import {
-  planRebuild, commitRebuild, recoverRebuild, rebuildJournalFile, renderProposal, withSectionLine,
-  listRebuildTemps, listRebuildBackups, restoreRebuild, type RebuildEntry, type Namer,
+  planRebuild,
+  commitRebuild,
+  recoverRebuild,
+  rebuildJournalFile,
+  renderProposal,
+  withSectionLine,
+  listRebuildTemps,
+  listRebuildBackups,
+  restoreRebuild,
+  type RebuildEntry,
+  type Namer,
 } from "./rebuild.js";
 import { readSections, foldSections, readSectionIndex } from "@wolfpack/kb-store/store";
 import { readLedger } from "@wolfpack/kb-store/store";
@@ -29,13 +38,22 @@ export function synth(prefix: string, groups: Array<{ axis: number; n: number }>
 }
 
 let counter = 0;
-const uniqueNamer: Namer = async () => ({ title: `Topic ${++counter} ${["alpha", "beta", "gamma", "delta", "kappa", "omega", "sigma", "theta"][counter % 8]}${counter}`, summary: `sum ${counter}` });
+const uniqueNamer: Namer = async () => ({
+  title: `Topic ${++counter} ${["alpha", "beta", "gamma", "delta", "kappa", "omega", "sigma", "theta"][counter % 8]}${counter}`,
+  summary: `sum ${counter}`,
+});
 
 const plain = (plan: Awaited<ReturnType<typeof planRebuild>>) =>
   JSON.stringify({ s: plan.state.sections.map((s) => [s.id, s.parent, s.depth, s.memberCount]), a: [...plan.state.assignment].sort() });
 
 describe("planRebuild (in memory)", () => {
-  const data = () => synth("e", [{ axis: 1, n: 9 }, { axis: 2, n: 9 }, { axis: 3, n: 9 }, { axis: 4, n: 5 }]);
+  const data = () =>
+    synth("e", [
+      { axis: 1, n: 9 },
+      { axis: 2, n: 9 },
+      { axis: 3, n: 9 },
+      { axis: 4, n: 5 },
+    ]);
 
   it("assigns every entry exactly once to an existing section and keeps counts consistent", async () => {
     const plan = await planRebuild({ domain: "wp", entries: data(), namer: uniqueNamer });
@@ -58,7 +76,15 @@ describe("planRebuild (in memory)", () => {
 
   it("splits an oversized section into hash-id children and keeps leftovers in the parent", async () => {
     // 24 clear entries in 3 groups plus 2 strays that fit nowhere
-    const entries = [...synth("g", [{ axis: 1, n: 8 }, { axis: 2, n: 8 }, { axis: 3, n: 8 }]), ...synth("x", [{ axis: 9, n: 1 }], 11), ...synth("y", [{ axis: 15, n: 1 }], 12)];
+    const entries = [
+      ...synth("g", [
+        { axis: 1, n: 8 },
+        { axis: 2, n: 8 },
+        { axis: 3, n: 8 },
+      ]),
+      ...synth("x", [{ axis: 9, n: 1 }], 11),
+      ...synth("y", [{ axis: 15, n: 1 }], 12),
+    ];
     const plan = await planRebuild({ domain: "wp", entries, namer: uniqueNamer, rules: { ...DEFAULT_RULES, dissolveEmptyRoot: false } });
     // whatever the shape, no section exceeds the split threshold unless its split was rejected
     for (const s of plan.state.sections) {
@@ -77,14 +103,43 @@ describe("planRebuild (in memory)", () => {
 
   /** One oversized root holding everything: exercises the gated split directly. */
   const oneRoot = (entries: RebuildEntry[]) => {
-    const sec = { id: "sec-wp-root00", domain: "wp", parent: null, depth: 0, label: "root", title: "", centroid: [], memberCount: entries.length, childIds: [], summary: "", summaryHash: "", dirty: true, memberCountAtLastLabel: 0, created: "x", updated: "x" } as any;
+    const sec = {
+      id: "sec-wp-root00",
+      domain: "wp",
+      parent: null,
+      depth: 0,
+      label: "root",
+      title: "",
+      centroid: [],
+      memberCount: entries.length,
+      childIds: [],
+      summary: "",
+      summaryHash: "",
+      dirty: true,
+      memberCountAtLastLabel: 0,
+      created: "x",
+      updated: "x",
+    } as any;
     return { sections: [sec], assignment: new Map(entries.map((e) => [e.id, "sec-wp-root00"])) };
   };
-  const big = () => [...synth("g", [{ axis: 1, n: 9 }, { axis: 2, n: 9 }, { axis: 3, n: 9 }]), ...synth("x", [{ axis: 9, n: 1 }], 11)];
+  const big = () => [
+    ...synth("g", [
+      { axis: 1, n: 9 },
+      { axis: 2, n: 9 },
+      { axis: 3, n: 9 },
+    ]),
+    ...synth("x", [{ axis: 9, n: 1 }], 11),
+  ];
 
   it("splits one oversized section into its real groups; the root keeps its id", async () => {
     const entries = big();
-    const plan = await planRebuild({ domain: "wp", entries, namer: uniqueNamer, start: oneRoot(entries), rules: { ...DEFAULT_RULES, dissolveEmptyRoot: false } });
+    const plan = await planRebuild({
+      domain: "wp",
+      entries,
+      namer: uniqueNamer,
+      start: oneRoot(entries),
+      rules: { ...DEFAULT_RULES, dissolveEmptyRoot: false },
+    });
     expect(plan.splitChildren.size).toBe(3);
     const root = plan.state.sections.find((s) => String(s.id) === "sec-wp-root00")!;
     expect(root.childIds.length).toBe(3);
@@ -115,7 +170,9 @@ describe("planRebuild (in memory)", () => {
   });
 
   it("a failing namer falls back to auto titles and is listed", async () => {
-    const boom: Namer = async () => { throw new Error("llm down"); };
+    const boom: Namer = async () => {
+      throw new Error("llm down");
+    };
     const plan = await planRebuild({ domain: "wp", entries: data(), namer: boom });
     expect(plan.unnamed.length).toBeGreaterThan(0);
     expect(plan.state.sections.every((s) => s.title !== "")).toBe(true);
@@ -136,19 +193,36 @@ describe("commitRebuild / dry-run on disk", () => {
   let base: string;
   let roots: KbRoots;
   const eDir = () => join(roots.kbBase, "domains", "wp", "entries");
-  const snapshot = () => Object.fromEntries(readdirSync(eDir()).sort().map((f) => [f, readFileSync(join(eDir(), f), "utf-8")]));
+  const snapshot = () =>
+    Object.fromEntries(
+      readdirSync(eDir())
+        .sort()
+        .map((f) => [f, readFileSync(join(eDir(), f), "utf-8")]),
+    );
   const writeEntries = (es: RebuildEntry[]) => {
     mkdirSync(eDir(), { recursive: true });
-    for (const e of es) writeFileSync(join(eDir(), `${e.id}.md`), `---\nid: ${e.id}\ntitle: ${e.title}\ndomain: wp\nsummary: ${e.summary}\nsection: sec-wp-old000\n---\n\nbody ${e.id}\n`);
+    for (const e of es)
+      writeFileSync(
+        join(eDir(), `${e.id}.md`),
+        `---\nid: ${e.id}\ntitle: ${e.title}\ndomain: wp\nsummary: ${e.summary}\nsection: sec-wp-old000\n---\n\nbody ${e.id}\n`,
+      );
   };
   beforeEach(() => {
     base = mkdtempSync(join(tmpdir(), "kb-rebuild-"));
     roots = { kbBase: join(base, "base"), opsRoot: join(base, "ops"), denLocal: join(base, "den") };
     mkdirSync(roots.denLocal, { recursive: true });
   });
-  afterEach(() => { vi.unstubAllGlobals(); rmSync(base, { recursive: true, force: true }); });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    rmSync(base, { recursive: true, force: true });
+  });
 
-  const entries = () => synth("e", [{ axis: 1, n: 9 }, { axis: 2, n: 9 }, { axis: 3, n: 6 }]);
+  const entries = () =>
+    synth("e", [
+      { axis: 1, n: 9 },
+      { axis: 2, n: 9 },
+      { axis: 3, n: 6 },
+    ]);
 
   it("a rebuild swaps only _sections.json: no entry file is written, every entry is listed once, no temp or journal is left, and a second commit is a no-op", async () => {
     const es = entries();
@@ -161,7 +235,11 @@ describe("commitRebuild / dry-run on disk", () => {
     const listed = readSectionIndex(roots);
     expect(listed.size).toBe(es.length);
     for (const e of es) expect(listed.get(e.id)).toBe(plan.state.assignment.get(e.id));
-    expect(readSections(roots).map((s) => s.id).sort()).toEqual(plan.state.sections.map((s) => s.id).sort());
+    expect(
+      readSections(roots)
+        .map((s) => s.id)
+        .sort(),
+    ).toEqual(plan.state.sections.map((s) => s.id).sort());
     expect(listRebuildTemps(roots, "wp")).toEqual([]);
     expect(existsSync(rebuildJournalFile(roots))).toBe(false);
     expect(commitRebuild(roots, plan).entriesWritten).toBe(0);
@@ -172,7 +250,16 @@ describe("commitRebuild / dry-run on disk", () => {
     const final = join(eDir(), "a.md");
     writeFileSync(final, "---\ndomain: wp\nsection: old\n---\nbody EDITED AFTER THE PLAN\n");
     writeFileSync(join(eDir(), ".rebuild-tmp-s.json.tmp"), "[]");
-    writeFileSync(rebuildJournalFile(roots), JSON.stringify({ version: 3, domain: "wp", at: "x", entries: [{ path: final, section: "sec-wp-new" }], renames: [{ tmp: join(eDir(), ".rebuild-tmp-s.json.tmp"), final: join(eDir(), "s.json") }] }));
+    writeFileSync(
+      rebuildJournalFile(roots),
+      JSON.stringify({
+        version: 3,
+        domain: "wp",
+        at: "x",
+        entries: [{ path: final, section: "sec-wp-new" }],
+        renames: [{ tmp: join(eDir(), ".rebuild-tmp-s.json.tmp"), final: join(eDir(), "s.json") }],
+      }),
+    );
     expect(recoverRebuild(roots)).toEqual({ n: 2, quarantined: false });
     // the CURRENT file text is kept; only the section line changes
     expect(readFileSync(final, "utf-8")).toBe("---\ndomain: wp\nsection: sec-wp-new\n---\nbody EDITED AFTER THE PLAN\n");
@@ -198,9 +285,21 @@ describe("commitRebuild / dry-run on disk", () => {
   it("a rename that does not take effect is not reported as quarantined: recoverRebuild throws 'quarantine failed' and the journal stays", () => {
     mkdirSync(eDir(), { recursive: true });
     writeFileSync(rebuildJournalFile(roots), "{ not json");
-    expect(() => recoverRebuild(roots, { rename: () => { /* pretends to succeed, moves nothing */ } })).toThrow(/quarantine failed/);
+    expect(() =>
+      recoverRebuild(roots, {
+        rename: () => {
+          /* pretends to succeed, moves nothing */
+        },
+      }),
+    ).toThrow(/quarantine failed/);
     expect(existsSync(rebuildJournalFile(roots))).toBe(true);
-    expect(() => recoverRebuild(roots, { rename: () => { throw new Error("EXDEV"); } })).toThrow(/EXDEV/);
+    expect(() =>
+      recoverRebuild(roots, {
+        rename: () => {
+          throw new Error("EXDEV");
+        },
+      }),
+    ).toThrow(/EXDEV/);
     expect(existsSync(rebuildJournalFile(roots))).toBe(true);
   });
 
@@ -213,11 +312,17 @@ describe("commitRebuild / dry-run on disk", () => {
     const es = entries();
     writeEntries(es);
     const byText = new Map(es.map((e) => [e.title, e.vector]));
-    const embedder = { embed: async (text: string) => { for (const [t, v] of byText) if (text.includes(t)) return v; return new Array(DIM).fill(0.1); } };
+    const embedder = {
+      embed: async (text: string) => {
+        for (const [t, v] of byText) if (text.includes(t)) return v;
+        return new Array(DIM).fill(0.1);
+      },
+    };
     let n = 0;
     const engine = {
       call: vi.fn(async (step: string, schema: { parse: (v: unknown) => unknown }) =>
-        schema.parse(step === "sectionSummary" ? { summary: `summary ${++n}` } : { title: `Label ${++n}` })),
+        schema.parse(step === "sectionSummary" ? { summary: `summary ${++n}` } : { title: `Label ${++n}` }),
+      ),
       usage: { summarize: () => ({}) },
     } as unknown as Engine;
     const before = snapshot();
@@ -246,14 +351,24 @@ describe("commit safety", () => {
     writeFileSync(file(id), `---\nid: ${id}\ntitle: ${id}\ndomain: wp\nsummary: s\nsection: ${section}\n${extra}---\n\nbody\n`);
   };
   const sectionOf = (id: string) => readSectionIndex(roots).get(id)!; // membership is _sections.json; a rebuild never rewrites an entry file
-  const all = () => synth("e", [{ axis: 1, n: 9 }, { axis: 2, n: 9 }, { axis: 3, n: 6 }]);
+  const all = () =>
+    synth("e", [
+      { axis: 1, n: 9 },
+      { axis: 2, n: 9 },
+      { axis: 3, n: 6 },
+    ]);
   beforeEach(() => {
     base = mkdtempSync(join(tmpdir(), "kb-commit-"));
     roots = { kbBase: join(base, "base"), opsRoot: join(base, "ops"), denLocal: join(base, "den") };
     mkdirSync(roots.denLocal, { recursive: true });
   });
   afterEach(() => rmSync(base, { recursive: true, force: true }));
-  const snapshot = () => Object.fromEntries(readdirSync(eDir()).sort().map((f) => [f, readFileSync(join(eDir(), f), "utf-8")]));
+  const snapshot = () =>
+    Object.fromEntries(
+      readdirSync(eDir())
+        .sort()
+        .map((f) => [f, readFileSync(join(eDir(), f), "utf-8")]),
+    );
 
   it("an orphan entry (not in the plan) is placed on the nearest new leaf by vector", async () => {
     const es = all();
@@ -312,7 +427,9 @@ describe("commit safety", () => {
     const es = all();
     for (const e of es) put(e.id, "sec-wp-old000");
     const plan = await planRebuild({ domain: "wp", entries: es, namer: uniqueNamer });
-    const rename = () => { throw new Error("disk gone"); };
+    const rename = () => {
+      throw new Error("disk gone");
+    };
     expect(() => commitRebuild(roots, plan, { rename })).toThrow(/disk gone/);
     expect(existsSync(rebuildJournalFile(roots))).toBe(true);
     expect(recoverRebuild(roots).n).toBe(1);
@@ -328,7 +445,23 @@ describe("commit safety", () => {
     for (const e of es) put(e.id, "sec-wp-old000");
     writeFileSync(join(roots.denLocal, "x"), "");
     const { writeSections } = await import("@wolfpack/kb-store/store");
-    const old = { id: "sec-wp-old000", domain: "wp", parent: null, depth: 0, label: "o", title: "Old", centroid: [], memberCount: 0, childIds: [], summary: "", summaryHash: "", dirty: false, memberCountAtLastLabel: 0, created: "x", updated: "x" } as any;
+    const old = {
+      id: "sec-wp-old000",
+      domain: "wp",
+      parent: null,
+      depth: 0,
+      label: "o",
+      title: "Old",
+      centroid: [],
+      memberCount: 0,
+      childIds: [],
+      summary: "",
+      summaryHash: "",
+      dirty: false,
+      memberCountAtLastLabel: 0,
+      created: "x",
+      updated: "x",
+    } as any;
     writeSections(roots, [old]);
     const { appendLedger } = await import("@wolfpack/kb-store/store");
     const { ev } = await import("@wolfpack/kb-store/shared");
@@ -345,7 +478,23 @@ describe("commit safety", () => {
   });
 
   const mkSec = (id: string, domain: string, centroid: number[] = [], parent: string | null = null) =>
-    ({ id, domain, parent, depth: parent ? 1 : 0, label: id, title: id, centroid, memberCount: 0, childIds: [], summary: "", summaryHash: "", dirty: false, memberCountAtLastLabel: 0, created: "x", updated: "x" }) as any;
+    ({
+      id,
+      domain,
+      parent,
+      depth: parent ? 1 : 0,
+      label: id,
+      title: id,
+      centroid,
+      memberCount: 0,
+      childIds: [],
+      summary: "",
+      summaryHash: "",
+      dirty: false,
+      memberCountAtLastLabel: 0,
+      created: "x",
+      updated: "x",
+    }) as any;
 
   it("restore is domain-scoped: another domain changed after the backup is kept, entries get their old sections, and a vanished section is re-homed or reported", async () => {
     const { writeSections } = await import("@wolfpack/kb-store/store");
@@ -363,7 +512,12 @@ describe("commit safety", () => {
     const r = restoreAndRender(roots, stamp, { vectorOf: (id) => (id === "late" || id === "dangling" ? es[0].vector : undefined) });
     // the other domain is exactly as it is NOW (both sections), the wp tree is the backed-up one
     const now = readSections(roots);
-    expect(now.filter((s) => s.domain === "other").map((s) => s.id).sort()).toEqual(["sec-other-NEW111", "sec-other-aaaaaa"]);
+    expect(
+      now
+        .filter((s) => s.domain === "other")
+        .map((s) => s.id)
+        .sort(),
+    ).toEqual(["sec-other-NEW111", "sec-other-aaaaaa"]);
     expect(now.filter((s) => s.domain === "wp").map((s) => s.id)).toEqual(["sec-wp-old000"]);
     for (const e of es) expect(sectionOf(e.id)).toBe("sec-wp-old000");
     // entries whose section is not in the restored tree are re-homed on the nearest leaf
@@ -387,10 +541,18 @@ describe("commit safety", () => {
     const before = snapshot();
     const plan = await planRebuild({ domain: "wp", entries: es, namer: uniqueNamer });
     commitRebuild(roots, plan);
-    expect(readSections(roots).flatMap((s) => s.entryIds ?? []).sort()).toEqual(es.map((e) => e.id).sort());
+    expect(
+      readSections(roots)
+        .flatMap((s) => s.entryIds ?? [])
+        .sort(),
+    ).toEqual(es.map((e) => e.id).sort());
     expect(snapshot()).toEqual(before);
     restoreRebuild(roots, listRebuildBackups(roots)[0]);
-    expect(readSections(roots).find((s) => s.id === "sec-wp-old000")!.entryIds!.sort()).toEqual(es.map((e) => e.id).sort());
+    expect(
+      readSections(roots)
+        .find((s) => s.id === "sec-wp-old000")!
+        .entryIds!.sort(),
+    ).toEqual(es.map((e) => e.id).sort());
     expect(snapshot()).toEqual(before);
   });
 
@@ -401,7 +563,10 @@ describe("commit safety", () => {
     writeSections(roots, [mkSec("sec-wp-new000", "wp", es[0].vector)]);
     const stamp = "2026-01-01T00-00-00Z";
     writeFileSync(join(roots.denLocal, `sections.json.pre-rebuild-${stamp}`), JSON.stringify([mkSec("sec-wp-old000", "wp", es[0].vector)]));
-    writeFileSync(join(roots.denLocal, `.rebuild-old-sections-${stamp}.json`), JSON.stringify({ domain: "wp", at: "x", entries: Object.fromEntries(es.map((e) => [e.id, "sec-wp-old000"])) }));
+    writeFileSync(
+      join(roots.denLocal, `.rebuild-old-sections-${stamp}.json`),
+      JSON.stringify({ domain: "wp", at: "x", entries: Object.fromEntries(es.map((e) => [e.id, "sec-wp-old000"])) }),
+    );
     const r = restoreRebuild(roots, stamp);
     expect(r.entriesRestored).toBe(es.length);
     for (const e of es) expect(/^section: (.+)$/m.exec(readFileSync(file(e.id), "utf-8"))![1]).toBe("sec-wp-old000");
@@ -432,14 +597,31 @@ describe("commit safety", () => {
     const plan = await planRebuild({ domain: "wp", entries: es, namer: uniqueNamer });
     commitRebuild(roots, plan);
     const stamp = listRebuildBackups(roots)[0];
-    const failing = () => { throw new Error("disk full"); };
-    expect(() => restoreRebuild(roots, stamp, { rename: failing })).toThrow(/ledger was updated but writing .* failed \(disk full\); re-run `rebuild --restore/);
+    const failing = () => {
+      throw new Error("disk full");
+    };
+    expect(() => restoreRebuild(roots, stamp, { rename: failing })).toThrow(
+      /ledger was updated but writing .* failed \(disk full\); re-run `rebuild --restore/,
+    );
     // the ledger already says "restored", the snapshot still holds the rebuilt tree, no temp is left behind
-    expect(foldSections(readLedger(roots)).filter((s) => s.domain === "wp").map((s) => String(s.id))).toEqual(["sec-wp-old000"]);
-    expect(readSections(roots).filter((s) => s.domain === "wp").map((s) => String(s.id)).sort()).toEqual(plan.state.sections.map((s) => String(s.id)).sort());
+    expect(
+      foldSections(readLedger(roots))
+        .filter((s) => s.domain === "wp")
+        .map((s) => String(s.id)),
+    ).toEqual(["sec-wp-old000"]);
+    expect(
+      readSections(roots)
+        .filter((s) => s.domain === "wp")
+        .map((s) => String(s.id))
+        .sort(),
+    ).toEqual(plan.state.sections.map((s) => String(s.id)).sort());
     expect(existsSync(join(roots.denLocal, "sections", ".rebuild-tmp-_sections.json.tmp"))).toBe(false);
     restoreRebuild(roots, stamp); // the re-run completes it
-    expect(readSections(roots).filter((s) => s.domain === "wp").map((s) => String(s.id))).toEqual(["sec-wp-old000"]);
+    expect(
+      readSections(roots)
+        .filter((s) => s.domain === "wp")
+        .map((s) => String(s.id)),
+    ).toEqual(["sec-wp-old000"]);
   });
 
   it("when sections.json is unparsable and the other domains are folded from the ledger, the commit warns that they have no centroids", async () => {
@@ -476,10 +658,33 @@ describe("commit safety", () => {
 
 describe("id continuity and label re-ask", () => {
   const oneRoot = (entries: RebuildEntry[]) => {
-    const sec = { id: "sec-wp-root00", domain: "wp", parent: null, depth: 0, label: "root", title: "", centroid: [], memberCount: entries.length, childIds: [], summary: "", summaryHash: "", dirty: true, memberCountAtLastLabel: 0, created: "x", updated: "x" } as any;
+    const sec = {
+      id: "sec-wp-root00",
+      domain: "wp",
+      parent: null,
+      depth: 0,
+      label: "root",
+      title: "",
+      centroid: [],
+      memberCount: entries.length,
+      childIds: [],
+      summary: "",
+      summaryHash: "",
+      dirty: true,
+      memberCountAtLastLabel: 0,
+      created: "x",
+      updated: "x",
+    } as any;
     return { sections: [sec], assignment: new Map(entries.map((e) => [e.id, "sec-wp-root00"])) };
   };
-  const big = () => [...synth("g", [{ axis: 1, n: 9 }, { axis: 2, n: 9 }, { axis: 3, n: 9 }]), ...synth("x", [{ axis: 9, n: 1 }], 11)];
+  const big = () => [
+    ...synth("g", [
+      { axis: 1, n: 9 },
+      { axis: 2, n: 9 },
+      { axis: 3, n: 9 },
+    ]),
+    ...synth("x", [{ axis: 9, n: 1 }], 11),
+  ];
 
   it("sections matching an old one by member overlap keep its id, title and summary and are not re-labelled", async () => {
     const entries = big();
@@ -488,8 +693,18 @@ describe("id continuity and label re-ask", () => {
     // pretend the first plan is what is on disk now
     const onDisk = entries.map((e) => ({ ...e, section: first.state.assignment.get(e.id)! }));
     let asked = 0;
-    const counting: Namer = async () => { asked++; return { title: "Brand New", summary: "n" }; };
-    const second = await planRebuild({ domain: "wp", entries: onDisk, namer: counting, start: oneRoot(entries), oldSections: first.state.sections, rules: keepRoot });
+    const counting: Namer = async () => {
+      asked++;
+      return { title: "Brand New", summary: "n" };
+    };
+    const second = await planRebuild({
+      domain: "wp",
+      entries: onDisk,
+      namer: counting,
+      start: oneRoot(entries),
+      oldSections: first.state.sections,
+      rules: keepRoot,
+    });
     expect(asked).toBe(0);
     expect(second.reused.size).toBe(first.state.sections.length);
     expect(second.state.sections.map((s) => [s.id, s.title]).sort()).toEqual(first.state.sections.map((s) => [s.id, s.title]).sort());
@@ -514,7 +729,14 @@ describe("id continuity and label re-ask", () => {
     const kid = first.state.sections.find((s) => s.parent)!;
     kid.title = "This section collects every entry that talks about how the thing works in the long run, as a sentence";
     const onDisk = entries.map((e) => ({ ...e, section: first.state.assignment.get(e.id)! }));
-    const second = await planRebuild({ domain: "wp", entries: onDisk, namer: async () => ({ title: "Short Name", summary: "n" }), start: oneRoot(entries), oldSections: first.state.sections, rules: keepRoot });
+    const second = await planRebuild({
+      domain: "wp",
+      entries: onDisk,
+      namer: async () => ({ title: "Short Name", summary: "n" }),
+      start: oneRoot(entries),
+      oldSections: first.state.sections,
+      rules: keepRoot,
+    });
     const again = second.state.sections.find((s) => s.id === kid.id)!;
     expect(again.title).toBe("Short Name");
     expect(second.labelKept.has(String(kid.id))).toBe(false);

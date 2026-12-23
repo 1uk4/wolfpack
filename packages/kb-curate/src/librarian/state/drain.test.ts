@@ -27,7 +27,7 @@ describe("inbox drained message", () => {
   const drop = (name: string, submitted: string) =>
     writeFileSync(
       join(inbox(), `${name}.md`),
-      `---\nfrom: w1\nden_topic_id: ${name}\nchange: create\ncontent_hash: ${hashOf(name)}\nprev_hash: null\ndomain_hint: wp\nsubmitted: ${submitted}\n---\n\n# ${name}\n\n${name} body\n`
+      `---\nfrom: w1\nden_topic_id: ${name}\nchange: create\ncontent_hash: ${hashOf(name)}\nprev_hash: null\ndomain_hint: wp\nsubmitted: ${submitted}\n---\n\n# ${name}\n\n${name} body\n`,
     );
 
   let junk: boolean;
@@ -51,7 +51,10 @@ describe("inbox drained message", () => {
     mkdirSync(inbox(), { recursive: true });
     mkdirSync(join(roots.kbBase, "domains", "wp", "entries"), { recursive: true });
     writeFileSync(join(roots.kbBase, "workspaces.json"), JSON.stringify({ workspaces: [{ name: "wp" }] })); // the declared set KbSync writes
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ embedding: [1, 0, 0] }))));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ embedding: [1, 0, 0] }))),
+    );
     junk = false;
     alerts.length = 0;
   });
@@ -127,7 +130,7 @@ describe("inbox drained message", () => {
   it("reads the tally from the state file, as a fresh process would", async () => {
     writeFileSync(
       drainFile(roots),
-      JSON.stringify({ merged: 5, created: 2, parked: 0, failed: 0, unclassified: 0, rejected: 0, since: "2026-10-10T19:03:00" })
+      JSON.stringify({ merged: 5, created: 2, parked: 0, failed: 0, unclassified: 0, rejected: 0, since: "2026-10-10T19:03:00" }),
     );
     await tick();
     expect(alerts).toEqual(["sweep: inbox drained — 7 processed (5 merged, 2 created, 0 parked, 0 failed) since 19:03"]);

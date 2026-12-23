@@ -16,7 +16,10 @@ beforeEach(() => {
   process.env.WOLFPACK_HOME = join(base, "pack");
 });
 afterEach(() => {
-  for (const [k, v] of [["WOLFPACK_WOLVES_DIR", saved.wolves], ["WOLFPACK_HOME", saved.home]] as const) {
+  for (const [k, v] of [
+    ["WOLFPACK_WOLVES_DIR", saved.wolves],
+    ["WOLFPACK_HOME", saved.home],
+  ] as const) {
     if (v === undefined) delete process.env[k];
     else process.env[k] = v;
   }

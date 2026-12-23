@@ -15,8 +15,21 @@ describe("mergeBand", () => {
   const r = (...scores: number[]) => scores.map((score, i) => ({ id: `e${i}`, score }));
   it("honours thresholds passed in (the hub KB settings) and defaults to the tuning", () => {
     const t = { mergeLow: 0.3, mergeHigh: 0.5, mergeMargin: 0.01 };
-    expect(mergeBand([{ id: "a", score: 0.6 }, { id: "b", score: 0.4 }], t)).toEqual({ kind: "merge", id: "a" });
-    expect(mergeBand([{ id: "a", score: 0.6 }, { id: "b", score: 0.4 }])).toEqual({ kind: "create" }); // below the default low .69
+    expect(
+      mergeBand(
+        [
+          { id: "a", score: 0.6 },
+          { id: "b", score: 0.4 },
+        ],
+        t,
+      ),
+    ).toEqual({ kind: "merge", id: "a" });
+    expect(
+      mergeBand([
+        { id: "a", score: 0.6 },
+        { id: "b", score: 0.4 },
+      ]),
+    ).toEqual({ kind: "create" }); // below the default low .69
     expect(mergeBand([{ id: "a", score: 0.35 }], t)).toEqual({ kind: "ask" });
   });
 
@@ -52,8 +65,14 @@ describe("sweep: subject-checked merges", () => {
       if (step === "classifyToSection") return schema.parse({ section: "NEW", confidence: "low" });
       if (step === "matchSubject") return schema.parse(subjectAnswer());
       return schema.parse({
-        title: "Topic", kind: { type: "fact" }, summary: "s", detail: "d",
-        confidence: "high", facets: {}, properties: {}, proposedRelations: [],
+        title: "Topic",
+        kind: { type: "fact" },
+        summary: "s",
+        detail: "d",
+        confidence: "high",
+        facets: {},
+        properties: {},
+        proposedRelations: [],
       });
     }),
     usage: { summarize: () => ({}) },
@@ -62,16 +81,20 @@ describe("sweep: subject-checked merges", () => {
   const entry = (id: string, extra = "") =>
     writeFileSync(
       join(entries(), `${id}.md`),
-      `---\nid: ${id}\ntitle: Title ${id}\nsummary: Summary of ${id}\nsection: sec-wp-aaaaaa\ncreated: 2025-01-02\n${extra}---\n\nbody\n`
+      `---\nid: ${id}\ntitle: Title ${id}\nsummary: Summary of ${id}\nsection: sec-wp-aaaaaa\ncreated: 2025-01-02\n${extra}---\n\nbody\n`,
     );
   const drop = (topic = "some-topic", hash = "c0de") =>
-    writeFileSync(join(inbox(), `${topic}.md`), `---\nfrom: w1\nden_topic_id: ${topic}\ncontent_hash: ${hash}\nprev_hash: null\ndomain_hint: wp\n---\n\n# A title\n\nbody\n`);
+    writeFileSync(
+      join(inbox(), `${topic}.md`),
+      `---\nfrom: w1\nden_topic_id: ${topic}\ncontent_hash: ${hash}\nprev_hash: null\ndomain_hint: wp\n---\n\n# A title\n\nbody\n`,
+    );
   const run = (scores: Record<string, number>) =>
     sweep({
-      engine, roots, notify: (m) => notes.push(m),
+      engine,
+      roots,
+      notify: (m) => notes.push(m),
       getEmbedder: () => ({ embed: async () => [1, 0, 0] }),
-      loadEntryVectors: async () =>
-        Object.entries(scores).map(([entryId, s]) => ({ entryId, domain: "wp", vector: at(s) })) as any,
+      loadEntryVectors: async () => Object.entries(scores).map(([entryId, s]) => ({ entryId, domain: "wp", vector: at(s) })) as any,
     });
   const subjectCalls = () => calls.filter((c) => c.step === "matchSubject");
   const produceCall = () => calls.find((c) => c.step === "produce");
@@ -129,14 +152,18 @@ describe("sweep: subject-checked merges", () => {
   });
 
   it("an unparseable answer creates a new entry and logs it", async () => {
-    subjectAnswer = () => { throw new Error("Failed to extract valid output from model"); };
+    subjectAnswer = () => {
+      throw new Error("Failed to extract valid output from model");
+    };
     const r = await run({ "kb-wp-AAAAAAA": 0.8 });
     expect(r).toMatchObject({ created: 1, merged: 0, errors: 0 });
     expect(notes.some((n) => n.includes("unparseable"))).toBe(true);
   });
 
   it("an infrastructure error in the check backs off instead of creating", async () => {
-    subjectAnswer = () => { throw Object.assign(new Error("rate limited"), { status: 429 }); };
+    subjectAnswer = () => {
+      throw Object.assign(new Error("rate limited"), { status: 429 });
+    };
     const r = await run({ "kb-wp-AAAAAAA": 0.8 });
     expect(r.created).toBe(0);
     expect(r.paused).toBeTruthy();

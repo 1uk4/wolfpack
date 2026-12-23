@@ -71,7 +71,16 @@ export function variedLedger(size: number): KbEvent[] {
         break;
       case 1:
       case 2:
-        evs.push({ t: "decision", id, at: t(i), from, denTopicId: `d${rnd(50)}`, hash: `h${rnd(50)}`, outcome: outcomes[rnd(6)], ...(rnd(5) ? { entryId } : {}) } as KbEvent);
+        evs.push({
+          t: "decision",
+          id,
+          at: t(i),
+          from,
+          denTopicId: `d${rnd(50)}`,
+          hash: `h${rnd(50)}`,
+          outcome: outcomes[rnd(6)],
+          ...(rnd(5) ? { entryId } : {}),
+        } as KbEvent);
         break;
       case 3:
       case 4:
@@ -108,7 +117,11 @@ describe("buildActivityIndex attribution", () => {
   it("matches the original on a hand-built ledger (equal timestamps, superseded, retired, undecided writes)", () => {
     const evs = edge();
     const want = oracle(evs);
-    const got = new Map(buildActivityIndex(evs).changes.filter((c) => want.has(c.id)).map((c) => [c.id, c.from ? `${c.from}|${c.denTopicId}` : undefined]));
+    const got = new Map(
+      buildActivityIndex(evs)
+        .changes.filter((c) => want.has(c.id))
+        .map((c) => [c.id, c.from ? `${c.from}|${c.denTopicId}` : undefined]),
+    );
     expect(Object.fromEntries(got)).toEqual(Object.fromEntries(want));
     expect(want.get("x3")).toBeUndefined();
   });
@@ -117,7 +130,11 @@ describe("buildActivityIndex attribution", () => {
     for (const size of [40, 400, 3000]) {
       const evs = variedLedger(size);
       const want = oracle(evs);
-      const got = new Map(buildActivityIndex(evs).changes.filter((c) => want.has(c.id)).map((c) => [c.id, c.from ? `${c.from}|${c.denTopicId}` : undefined]));
+      const got = new Map(
+        buildActivityIndex(evs)
+          .changes.filter((c) => want.has(c.id))
+          .map((c) => [c.id, c.from ? `${c.from}|${c.denTopicId}` : undefined]),
+      );
       expect(got.size).toBe(want.size);
       expect(Object.fromEntries(got)).toEqual(Object.fromEntries(want));
       expect([...want.values()].some((v) => v !== undefined)).toBe(true);
@@ -135,10 +152,16 @@ describe("buildActivityIndex cost", () => {
       buildActivityIndex(e);
       return performance.now() - s;
     };
-    const a = Math.min(time(small), time(small));
-    const b = Math.min(time(big), time(big));
+    // Interleave the sizes and take each one's best of 5: a loaded runner only ever adds time, so the minimum is the
+    // least-disturbed run. A quadratic scan would give ~4x; the 3x bound separates it from linear. No absolute ms bound
+    // (wall-clock on a shared runner says nothing about the algorithm).
+    let a = Infinity,
+      b = Infinity;
+    for (let i = 0; i < 5; i++) {
+      a = Math.min(a, time(small));
+      b = Math.min(b, time(big));
+    }
     console.log(`buildActivityIndex 25k: ${a.toFixed(0)}ms, 50k: ${b.toFixed(0)}ms`);
     expect(b).toBeLessThan(a * 3);
-    expect(b).toBeLessThan(1000);
   });
 });

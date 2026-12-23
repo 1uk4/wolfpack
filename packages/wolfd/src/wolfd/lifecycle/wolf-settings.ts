@@ -9,7 +9,13 @@ import { isMap, parse as parseYaml, parseDocument } from "yaml";
 
 /** wolf.yaml keys an edit may set (dotted). Everything else (memory.live, librarian, identity, serve, sandbox, ...) stays hand-edited. */
 const EDITABLE_KEYS: readonly string[] = [
-  ...(["main", "smart", "fast"] as const).flatMap((t) => [`models.${t}.provider`, `models.${t}.model`, `models.${t}.thinking`, `tiers.${t}.model`, `tiers.${t}.thinking`]),
+  ...(["main", "smart", "fast"] as const).flatMap((t) => [
+    `models.${t}.provider`,
+    `models.${t}.model`,
+    `models.${t}.thinking`,
+    `tiers.${t}.model`,
+    `tiers.${t}.thinking`,
+  ]),
   "color",
   "prompts.structuredOutput",
   "subagents.maxRunning",
@@ -50,7 +56,10 @@ const ENV_VARS: ReadonlyArray<{ name: string; purpose: string }> = [
 ];
 
 export class SettingsError extends Error {
-  constructor(readonly code: "invalid_request" | "conflict" | "precondition_failed" | "not_found", message: string) {
+  constructor(
+    readonly code: "invalid_request" | "conflict" | "precondition_failed" | "not_found",
+    message: string,
+  ) {
     super(message);
   }
 }
@@ -59,7 +68,11 @@ const etagOf = (text: string) => createHash("sha256").update(text).digest("hex")
 
 export class WolfSettingsStore {
   private readonly bootEtag: string;
-  constructor(private readonly file: string, private readonly env: NodeJS.ProcessEnv = process.env, private readonly wolfHome: string = dirname(file)) {
+  constructor(
+    private readonly file: string,
+    private readonly env: NodeJS.ProcessEnv = process.env,
+    private readonly wolfHome: string = dirname(file),
+  ) {
     this.bootEtag = etagOf(this.text());
   }
   private text(): string {
@@ -140,7 +153,11 @@ export class WolfSettingsStore {
     const denyList = Array.isArray(deny) ? deny.filter((d): d is string => typeof d === "string") : [];
     for (const [key, value] of Object.entries(set)) {
       if (!EDITABLE_KEYS.includes(key)) throw new SettingsError("invalid_request", `"${key}" is not an editable setting`);
-      if (typeof value === "string" && (key === "memory.model" || /^(models|tiers)\.(main|smart|fast)\.model$/.test(key)) && deniedModelPattern(denyList, value)) {
+      if (
+        typeof value === "string" &&
+        (key === "memory.model" || /^(models|tiers)\.(main|smart|fast)\.model$/.test(key)) &&
+        deniedModelPattern(denyList, value)
+      ) {
         throw new SettingsError("invalid_request", `${value} is not allowed for this wolf (models.deny)`);
       }
       if (key === "color" && value !== null && !(typeof value === "string" && (THREAD_COLOR_KEYS as readonly string[]).includes(value))) {

@@ -26,7 +26,24 @@
  * REMOVAL: a domain that leaves the subscribed set stops syncing; its mirror is KEPT and marked `active:false` (stale, ignore it).
  */
 import { createHash, randomBytes } from "node:crypto";
-import { constants as FS, existsSync, closeSync, fchmodSync, fchownSync, fstatSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, writeSync, lstatSync, statSync } from "node:fs";
+import {
+  constants as FS,
+  existsSync,
+  closeSync,
+  fchmodSync,
+  fchownSync,
+  fstatSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  writeSync,
+  lstatSync,
+  statSync,
+} from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { createV1Client } from "@wolfpack/client";
 import { WORKSPACES_FILE } from "@wolfpack/kb-core/domain-registry";
@@ -193,7 +210,16 @@ export class KbSync {
     for (const d of names) {
       if (!DOMAIN.test(d)) continue;
       const s = this.load(d);
-      out[d] = { active: this.subscribed.has(d), ...(s ? { epoch: s.epoch } : {}), rev: s?.rev ?? 0, syncing: this.running.has(d), ...(this.errors.has(d) ? { lastError: this.errors.get(d) } : {}), failures: this.failures.get(d) ?? 0, refusals: this.refusals.get(d)?.n ?? 0, ...(this.refusals.has(d) ? { lastRefusalAt: this.refusals.get(d)!.at } : {}) };
+      out[d] = {
+        active: this.subscribed.has(d),
+        ...(s ? { epoch: s.epoch } : {}),
+        rev: s?.rev ?? 0,
+        syncing: this.running.has(d),
+        ...(this.errors.has(d) ? { lastError: this.errors.get(d) } : {}),
+        failures: this.failures.get(d) ?? 0,
+        refusals: this.refusals.get(d)?.n ?? 0,
+        ...(this.refusals.has(d) ? { lastRefusalAt: this.refusals.get(d)!.at } : {}),
+      };
     }
     return out;
   }
@@ -228,11 +254,19 @@ export class KbSync {
     try {
       st = statSync(this.o.mirrorDir);
     } catch (e) {
-      this.warnOnce(`group-read: the mirror root ${this.o.mirrorDir} is missing or unreadable (${(e as Error).message}); create it as <owner>:wolfpack-kb 0750. Not creating it.`);
+      this.warnOnce(
+        `group-read: the mirror root ${this.o.mirrorDir} is missing or unreadable (${(e as Error).message}); create it as <owner>:wolfpack-kb 0750. Not creating it.`,
+      );
       throw e;
     }
-    if (typeof process.getegid === "function" && st.gid === process.getegid()) this.warnOnce(`group-read: the mirror root ${this.o.mirrorDir} has workerd's own group (gid ${st.gid}), not a shared one; the reader group cannot read it`);
-    if ((st.mode & 0o050) !== 0o050) this.warnOnce(`group-read: the mirror root ${this.o.mirrorDir} mode is ${(st.mode & 0o7777).toString(8)}, its group has no r-x; the reader group cannot read it`);
+    if (typeof process.getegid === "function" && st.gid === process.getegid())
+      this.warnOnce(
+        `group-read: the mirror root ${this.o.mirrorDir} has workerd's own group (gid ${st.gid}), not a shared one; the reader group cannot read it`,
+      );
+    if ((st.mode & 0o050) !== 0o050)
+      this.warnOnce(
+        `group-read: the mirror root ${this.o.mirrorDir} mode is ${(st.mode & 0o7777).toString(8)}, its group has no r-x; the reader group cannot read it`,
+      );
     return st.gid;
   }
   /** lstat that never throws: undefined when missing or unreadable (EACCES/ENOTDIR/...), the latter logged once. */
@@ -292,7 +326,8 @@ export class KbSync {
       try {
         f();
       } catch (e) {
-        if ((e as NodeJS.ErrnoException).code === "ENOENT" || (e as NodeJS.ErrnoException).code === "ELOOP" || (e as NodeJS.ErrnoException).code === "ENOTDIR") return; // gone or a symlink: skipped
+        if ((e as NodeJS.ErrnoException).code === "ENOENT" || (e as NodeJS.ErrnoException).code === "ELOOP" || (e as NodeJS.ErrnoException).code === "ENOTDIR")
+          return; // gone or a symlink: skipped
         this.warnOnce(`group-read: cannot share ${p}: ${(e as Error).message}`);
       }
     };
@@ -365,14 +400,25 @@ export class KbSync {
     if (this.workspacesRunning) return;
     this.workspacesRunning = true;
     try {
-      const client = createV1Client({ baseUrl: this.o.hubUrl.replace(/\/+$/, ""), token: this.o.token, client: "kb-sync/1.0.0", fetch: this.f, requestTimeoutMs: 30_000 });
+      const client = createV1Client({
+        baseUrl: this.o.hubUrl.replace(/\/+$/, ""),
+        token: this.o.token,
+        client: "kb-sync/1.0.0",
+        fetch: this.f,
+        requestTimeoutMs: 30_000,
+      });
       const workspaces: { name: string; label?: string; description?: string; color?: string }[] = [];
       let cursor: string | undefined;
       for (let page = 0; page < 100; page++) {
         const res = await client.workspaces.list({ query: { limit: 200, ...(cursor ? { cursor } : {}) } });
         for (const w of res.items) {
           if (!DOMAIN.test(w.name)) continue;
-          workspaces.push({ name: w.name, ...(w.label ? { label: w.label } : {}), ...(w.description ? { description: w.description } : {}), ...(w.color ? { color: w.color } : {}) });
+          workspaces.push({
+            name: w.name,
+            ...(w.label ? { label: w.label } : {}),
+            ...(w.description ? { description: w.description } : {}),
+            ...(w.color ? { color: w.color } : {}),
+          });
         }
         if (!res.next) break;
         cursor = res.next;
@@ -553,7 +599,9 @@ export class KbSync {
       // the diff is the only way forward, so the refusal stands (retry with backoff) until the operator allows it.
       if (e instanceof Refused && saved && this.full.has(d) && !ctx.reset) {
         this.full.delete(d);
-        this.log(`WARNING ${d}: verify diff refused (${e.message}); continuing incrementally. If the prune is legitimate: allowMassDelete("${d}") or create ${this.flagFile(d)}`);
+        this.log(
+          `WARNING ${d}: verify diff refused (${e.message}); continuing incrementally. If the prune is legitimate: allowMassDelete("${d}") or create ${this.flagFile(d)}`,
+        );
         if (await this.incremental(d, this.load(d)!, ctx)) return;
         await this.diffSync(d, ctx); // the hub reset us meanwhile: the diff is now required and the guard stands
       } else throw e;
@@ -576,7 +624,11 @@ export class KbSync {
         this.log(`${d}: ${c.reason}; falling back to manifest diff`);
         return false;
       }
-      this.applyFiles(d, c.files, c.deletes.map((x) => x.path));
+      this.applyFiles(
+        d,
+        c.files,
+        c.deletes.map((x) => x.path),
+      );
       st = { epoch: c.epoch, rev: c.revision, active: this.subscribed.has(d) };
       this.save(d, st);
       if (!c.truncated) return true;
@@ -601,9 +653,15 @@ export class KbSync {
       if (have >= 2 && x.deletes.length * 2 > have && !ctx.allow) {
         const r = this.refusals.get(d);
         this.refusals.set(d, { n: (r?.n ?? 0) + 1, at: Date.now() });
-        throw new Refused(`mass-delete guard: the hub's diff would delete ${x.deletes.length} of ${have} local files; refusing (nothing changed). If this is a legitimate prune, create the flag file ${this.flagFile(d)} (or call allowMassDelete) and it will be applied on the next run`);
+        throw new Refused(
+          `mass-delete guard: the hub's diff would delete ${x.deletes.length} of ${have} local files; refusing (nothing changed). If this is a legitimate prune, create the flag file ${this.flagFile(d)} (or call allowMassDelete) and it will be applied on the next run`,
+        );
       }
-      this.applyFiles(d, x.files, x.deletes.map((e) => e.path));
+      this.applyFiles(
+        d,
+        x.files,
+        x.deletes.map((e) => e.path),
+      );
       if (x.pending.length === 0) {
         this.save(d, { epoch: x.epoch, rev: x.revision, active: this.subscribed.has(d) });
         if (ctx.flag) rmSync(this.flagFile(d), { force: true }); // consumed only now that the diff is applied and saved
@@ -639,7 +697,8 @@ export class KbSync {
       if (e.isFile()) add(e.name);
       else if (e.isDirectory() && (e.name === "entries" || e.name === "retired")) for (const f of list(join(root, e.name))) add(`${e.name}/${f.name}`);
       else if (e.isDirectory() && e.name === "versions") {
-        for (const v of list(join(root, "versions"))) if (v.isDirectory()) for (const f of list(join(root, "versions", v.name))) add(`versions/${v.name}/${f.name}`);
+        for (const v of list(join(root, "versions")))
+          if (v.isDirectory()) for (const f of list(join(root, "versions", v.name))) add(`versions/${v.name}/${f.name}`);
       }
     }
     return out;
@@ -670,10 +729,15 @@ export class KbSync {
   private noSymlinks(root: string, file: string): void {
     const parts = [root];
     let cur = root;
-    for (const seg of file.slice(root.length + 1).split("/").slice(0, -1)) parts.push((cur = join(cur, seg)));
+    for (const seg of file
+      .slice(root.length + 1)
+      .split("/")
+      .slice(0, -1))
+      parts.push((cur = join(cur, seg)));
     for (const dir of parts) {
       const st = lstatSync(dir, { throwIfNoEntry: false });
-      if (st?.isSymbolicLink() || (st && !st.isDirectory())) throw new Retry(`refusing to touch ${file.slice(root.length + 1)}: ${dir.slice(root.length) || "domain root"} is a symlink or not a directory`);
+      if (st?.isSymbolicLink() || (st && !st.isDirectory()))
+        throw new Retry(`refusing to touch ${file.slice(root.length + 1)}: ${dir.slice(root.length) || "domain root"} is a symlink or not a directory`);
     }
   }
 

@@ -5,7 +5,10 @@
 import type { V1Api } from "@wolfpack/client";
 import type { ActivityEvent } from "@wolfpack/protocol";
 
-export interface HubTarget { url: string; token: string }
+export interface HubTarget {
+  url: string;
+  token: string;
+}
 
 export interface ApprovedRequest {
   /** Absent for a direct graduation (`work-graduated`): no request exists. */
@@ -16,9 +19,16 @@ export interface ApprovedRequest {
   domain?: string;
 }
 
-interface WorkHubConfig { endpoint?: string; token?: string; perWolf?: boolean }
+interface WorkHubConfig {
+  endpoint?: string;
+  token?: string;
+  perWolf?: boolean;
+}
 
-export interface HubPort extends Pick<typeof import("@wolfpack/client/node"), "packStateDir" | "wolvesDir" | "runDir" | "baseHealth" | "createLagMonitor" | "stampedVersion"> {
+export interface HubPort extends Pick<
+  typeof import("@wolfpack/client/node"),
+  "packStateDir" | "wolvesDir" | "runDir" | "baseHealth" | "createLagMonitor" | "stampedVersion"
+> {
   /** The hub behind this wolf (WOLFPACK_HUB_URL/TOKEN, else the Work endpoint with the Work token). */
   targetFrom(env: NodeJS.ProcessEnv, work?: { endpoint?: string; token?: string }): HubTarget | undefined;
   /** The hub's work API for readers and notes; undefined when unconfigured. */
@@ -31,7 +41,12 @@ export interface HubPort extends Pick<typeof import("@wolfpack/client/node"), "p
     opts?: { retryMs?: number; onInstructionsChanged?: (ev: { workspace: string; name: string; revision: number; deleted: boolean }) => void },
   ): () => void;
   /** Pushes pooled observations for one work item (`POST /v1/work/:id/observations`). */
-  postObservations(target: HubTarget, workId: string, wolf: string, observations: { id: string; content: string; timestamp: string; work: string; feature?: string }[]): Promise<void>;
+  postObservations(
+    target: HubTarget,
+    workId: string,
+    wolf: string,
+    observations: { id: string; content: string; timestamp: string; work: string; feature?: string }[],
+  ): Promise<void>;
   /** One batch to `POST /v1/activity`; see glue for the status contract. */
   publishActivity(target: HubTarget, events: ActivityEvent[], o: { timeoutMs: number; fetch?: typeof fetch }): Promise<{ ok: boolean; status: number }>;
 }

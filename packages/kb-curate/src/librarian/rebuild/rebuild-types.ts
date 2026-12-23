@@ -23,15 +23,25 @@ export interface RebuildState {
 }
 
 export interface RebuildMove {
-  id: string; title: string; from: string; to: string; own: number; better: number;
+  id: string;
+  title: string;
+  from: string;
+  to: string;
+  own: number;
+  better: number;
   /** The destination then judged the entry a leftover: it stays a direct entry of `to` (listed here, not under leftovers). */
   staysInParent?: boolean;
   /** A cross-section move the owner approved by entry id (approvedCrossMoves): applied although it leaves its top-level section. */
   crossApproved?: boolean;
 }
 /** A misplacement whose best target sits under a different top-level section: proposed, not applied (needs approval). */
-type CrossMove = RebuildMove
-export interface RejectedSplit { sectionId: string; n: number; reason: string; detail?: Record<string, unknown> }
+type CrossMove = RebuildMove;
+export interface RejectedSplit {
+  sectionId: string;
+  n: number;
+  reason: string;
+  detail?: Record<string, unknown>;
+}
 
 interface NamerContext {
   members: SectionMember[];
@@ -48,7 +58,14 @@ interface NamerContext {
 export type Namer = (ctx: NamerContext) => Promise<{ title: string; summary: string }>;
 
 /** A small top-level section re-parented under the nearest big top-level section. */
-export interface RebuildFold { id: string; title: string; into: string; intoTitle: string; /** Titles root to target (empty in old plan files). */ intoPath?: string[]; cos: number }
+export interface RebuildFold {
+  id: string;
+  title: string;
+  into: string;
+  intoTitle: string;
+  /** Titles root to target (empty in old plan files). */ intoPath?: string[];
+  cos: number;
+}
 
 export interface RebuildPlan {
   domain: string;
@@ -81,7 +98,9 @@ export interface RebuildPlan {
   noSubject: Set<string>;
   /** Every section the split rule looked at, in order, with the outcome. */
   judged: Array<{
-    id: string; n: number; outcome: "split" | "kept" | "below-threshold" | "max-depth";
+    id: string;
+    n: number;
+    outcome: "split" | "kept" | "below-threshold" | "max-depth";
     /** Who proposed the grouping: the LLM (vectors validated it), k-means (fallback), or nobody. */
     source?: "llm" | "kmeans" | "none";
     /** Set when the LLM proposal failed and k-means decided instead. */
@@ -113,8 +132,8 @@ export function engineNamer(engine: Engine): Namer {
       parentTitle: c.parentTitle,
       siblingSummaries: c.siblingSummaries,
       domain: c.domain,
-      forbiddenTitles: c.forbidden });
+      forbiddenTitles: c.forbidden,
+    });
     return { title, summary };
   };
 }
-

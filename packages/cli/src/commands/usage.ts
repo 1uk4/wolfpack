@@ -145,5 +145,9 @@ export async function usageCmd(arg: string | undefined, opts: UsageOptions): Pro
   console.log();
   if (unpriced > 0) console.log(c.yellow(`  ${unpriced} call(s) unpriced (model not in the pi-ai catalog)`));
   console.log(c.dim(`  ledger: ${ledgerDir}`));
-  console.log(c.dim("  Cost API = real price paid · Cost subscription · est. = API-equivalent of subscription calls (not paid) · local models are free · the kinds are never summed") + "\n");
+  console.log(
+    c.dim(
+      "  Cost API = real price paid · Cost subscription · est. = API-equivalent of subscription calls (not paid) · local models are free · the kinds are never summed",
+    ) + "\n",
+  );
 }

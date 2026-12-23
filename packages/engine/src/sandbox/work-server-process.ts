@@ -32,7 +32,10 @@ export function spawnWorkServer(entry: string, ledgerDir: string, opts: SpawnWor
   });
   let exited = false;
   const exitP = new Promise<void>((r) => {
-    const done = () => { exited = true; r(); };
+    const done = () => {
+      exited = true;
+      r();
+    };
     child.once("exit", done);
     child.once("error", done); // a failed spawn never emits exit
   });
@@ -45,7 +48,9 @@ export function spawnWorkServer(entry: string, ledgerDir: string, opts: SpawnWor
     }
     child.stdin.end();
     let timer: NodeJS.Timeout | undefined;
-    const grace = new Promise<void>((r) => { timer = setTimeout(r, opts.closeGraceMs ?? 5000); });
+    const grace = new Promise<void>((r) => {
+      timer = setTimeout(r, opts.closeGraceMs ?? 5000);
+    });
     await Promise.race([exitP, grace]);
     clearTimeout(timer);
     if (!exited) {

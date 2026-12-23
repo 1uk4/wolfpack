@@ -14,11 +14,17 @@ beforeEach(() => {
   // stub systemctl: log every call; units always active. stub curl: prints $FAKE_HEALTH_CODE.
   sh("systemctl", `echo "systemctl $*" >> "${tmp}/calls"; exit 0`);
   // The hub serves /healthz (code only) and the console's index.html at / (code from FAKE_ROOT_CODE, body FAKE_ROOT_BODY, written to the -o file).
-  sh("curl", `out=/dev/null; url=""; while [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift ;; http*) url=$1 ;; esac; shift; done
-case "$url" in */healthz) printf '%s' "\${FAKE_HEALTH_CODE:-200}" ;; *) printf '%s' "\${FAKE_ROOT_BODY-<!doctype html><html></html>}" > "$out"; printf '%s' "\${FAKE_ROOT_CODE:-200}" ;; esac`);
+  sh(
+    "curl",
+    `out=/dev/null; url=""; while [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift ;; http*) url=$1 ;; esac; shift; done
+case "$url" in */healthz) printf '%s' "\${FAKE_HEALTH_CODE:-200}" ;; *) printf '%s' "\${FAKE_ROOT_BODY-<!doctype html><html></html>}" > "$out"; printf '%s' "\${FAKE_ROOT_CODE:-200}" ;; esac`,
+  );
   // stub installer: logs the component, flips <opt>/wolfpack-<c>/current to releases/new (previous = old current).
-  sh("installer", `c=$1; echo "install $*" >> "${tmp}/calls"; o="${tmp}/opt/wolfpack-$c"
-if [ -d "$o" ]; then ln -sfn "$(readlink "$o/current")" "$o/previous"; ln -sfn "$o/releases/new" "$o/current"; fi; exit 0`);
+  sh(
+    "installer",
+    `c=$1; echo "install $*" >> "${tmp}/calls"; o="${tmp}/opt/wolfpack-$c"
+if [ -d "$o" ]; then ln -sfn "$(readlink "$o/current")" "$o/previous"; ln -sfn "$o/releases/new" "$o/current"; fi; exit 0`,
+  );
   for (const c of ["hubd", "workerd", "console"]) {
     const o = path.join(tmp, "opt", `wolfpack-${c}`);
     fs.mkdirSync(path.join(o, "releases", "old"), { recursive: true });
@@ -33,9 +39,14 @@ afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
 function run(env: Record<string, string> = {}, args: string[] = ["1.2.3", "--wolf", "alpha"]) {
   const r = spawnSync("bash", [script, ...args], {
     env: {
-      PATH: `${path.join(tmp, "bin")}:${process.env.PATH ?? ""}`, DEPLOY_TEST: "1", DEPLOY_SET_INSTALLER: path.join(tmp, "bin", "installer"),
-      DEPLOY_OPT_ROOT: path.join(tmp, "opt"), DEPLOY_SYSTEMCTL: path.join(tmp, "bin", "systemctl"), DEPLOY_ENV_DIR: path.join(tmp, "etc"),
-      DEPLOY_SET_RETRY_SLEEP: "0", ...env,
+      PATH: `${path.join(tmp, "bin")}:${process.env.PATH ?? ""}`,
+      DEPLOY_TEST: "1",
+      DEPLOY_SET_INSTALLER: path.join(tmp, "bin", "installer"),
+      DEPLOY_OPT_ROOT: path.join(tmp, "opt"),
+      DEPLOY_SYSTEMCTL: path.join(tmp, "bin", "systemctl"),
+      DEPLOY_ENV_DIR: path.join(tmp, "etc"),
+      DEPLOY_SET_RETRY_SLEEP: "0",
+      ...env,
     },
     encoding: "utf8",
   });

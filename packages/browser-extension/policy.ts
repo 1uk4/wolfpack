@@ -195,7 +195,8 @@ export function guardedLookup(allowHosts: readonly string[] | undefined, resolve
         if (opts.all) return callback(null, list);
         callback(null, list[0].address, list[0].family);
       },
-      (err) => callback(Object.assign(new Error(`blocked: could not resolve ${host} (${err instanceof Error ? err.message : String(err)})`), { code: "EACCES" })),
+      (err) =>
+        callback(Object.assign(new Error(`blocked: could not resolve ${host} (${err instanceof Error ? err.message : String(err)})`), { code: "EACCES" })),
     );
   };
 }

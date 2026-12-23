@@ -10,7 +10,6 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type KbRoots, ANCHOR_RE, entriesDir } from "../shared/index.js";
 
-
 /** The anchor in an entry's markdown frontmatter, if any. */
 export function anchorOf(markdown: string): string | undefined {
   const m = /^---\n([\s\S]*?)\n---/.exec(markdown);

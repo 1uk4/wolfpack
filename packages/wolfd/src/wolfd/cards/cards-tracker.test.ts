@@ -5,8 +5,13 @@ import { CardTracker, answerText, validateAnswers } from "./cards.js";
 
 const card = (label: string): Card => ({ tool: "ask", fields: [{ id: "answer", kind: "free-text", label }] });
 const toolEntry = (id: number, callId: string, c: Card) =>
-  ({ id, kind: "pi.tool_result", model: [{ role: "toolResult", toolCallId: callId, toolName: "ask", content: [], timestamp: 1, details: { [CARD_DETAILS_KEY]: c } }] }) as never;
-const answerEntry = (id: number, callIds: string[]) => ({ id, kind: CARD_ANSWER_KIND, data: { cards: callIds.map((callId) => ({ callId, answers: {} })) } }) as never;
+  ({
+    id,
+    kind: "pi.tool_result",
+    model: [{ role: "toolResult", toolCallId: callId, toolName: "ask", content: [], timestamp: 1, details: { [CARD_DETAILS_KEY]: c } }],
+  }) as never;
+const answerEntry = (id: number, callIds: string[]) =>
+  ({ id, kind: CARD_ANSWER_KIND, data: { cards: callIds.map((callId) => ({ callId, answers: {} })) } }) as never;
 const userEntry = (id: number) => ({ id, kind: "pi.user", model: [{ role: "user", content: "hi" }] }) as never;
 
 describe("CardTracker", () => {
@@ -20,7 +25,10 @@ describe("CardTracker", () => {
     const t = new CardTracker("w/home");
     t.reset([toolEntry(1, "a", card("A")), toolEntry(2, "b", card("B"))]);
     t.answer("a", { answer: { value: "x" } });
-    expect([...t.apply(userEntry(3))]).toEqual([["a", "superseded"], ["b", "superseded"]]);
+    expect([...t.apply(userEntry(3))]).toEqual([
+      ["a", "superseded"],
+      ["b", "superseded"],
+    ]);
     expect(t.pending()).toEqual([]);
     expect(t.get("a")).toBeUndefined();
   });
@@ -32,7 +40,10 @@ describe("CardTracker", () => {
     expect(t.pending().map((p) => p.heldAnswer)).toEqual([undefined, { answer: { value: "B1" } }]);
     t.answer("b", { answer: { value: "B2" } });
     const ready = t.answer("a", { answer: { value: "A1" } })!;
-    expect(ready.map((r) => [r.callId, r.answers.answer.value])).toEqual([["a", "A1"], ["b", "B2"]]);
+    expect(ready.map((r) => [r.callId, r.answers.answer.value])).toEqual([
+      ["a", "A1"],
+      ["b", "B2"],
+    ]);
     expect(t.pending()).toEqual([]); // claimed: a second answer finds nothing
     expect(t.get("a")).toBeUndefined();
   });

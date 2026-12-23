@@ -117,7 +117,14 @@ describe("activity feed", () => {
       };
       const stored = () => {
         const dir = join(dataDir, "ledger");
-        return readdirSync(dir).filter((n) => /^activity-\d{4}-\d{2}\.jsonl$/.test(n)).flatMap((n) => readFileSync(join(dir, n), "utf8").split("\n").filter(Boolean).map((l) => (JSON.parse(l) as { id: string }).id));
+        return readdirSync(dir)
+          .filter((n) => /^activity-\d{4}-\d{2}\.jsonl$/.test(n))
+          .flatMap((n) =>
+            readFileSync(join(dir, n), "utf8")
+              .split("\n")
+              .filter(Boolean)
+              .map((l) => (JSON.parse(l) as { id: string }).id),
+          );
       };
       await deliver();
       await deliver();

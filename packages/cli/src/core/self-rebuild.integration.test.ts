@@ -14,12 +14,26 @@ let lockHeldDuringRun: boolean[];
 
 const git = (...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: root, stdio: "ignore" });
 const edit = (text: string) => writeFileSync(join(root, "packages", "lib", "a.ts"), text);
-const commit = (text: string) => { edit(text); git("commit", "-q", "-am", text); };
+const commit = (text: string) => {
+  edit(text);
+  git("commit", "-q", "-am", text);
+};
 const call = (o: { build?: number; lockWaitMs?: number; env?: NodeJS.ProcessEnv } = {}) =>
   ensureFresh({
-    argv: ["status"], pkgDir, env: o.env ?? {}, lockWaitMs: o.lockWaitMs ?? 0, warn: (l) => warnings.push(l),
-    build: () => { builds++; return o.build ?? 0; },
-    run: (_bin, argv, env) => { runs.push({ argv, env }); lockHeldDuringRun.push(existsSync(join(pkgDir, ".rebuild.lock"))); return { status: 3, signal: null }; },
+    argv: ["status"],
+    pkgDir,
+    env: o.env ?? {},
+    lockWaitMs: o.lockWaitMs ?? 0,
+    warn: (l) => warnings.push(l),
+    build: () => {
+      builds++;
+      return o.build ?? 0;
+    },
+    run: (_bin, argv, env) => {
+      runs.push({ argv, env });
+      lockHeldDuringRun.push(existsSync(join(pkgDir, ".rebuild.lock")));
+      return { status: 3, signal: null };
+    },
   });
 
 beforeEach(() => {
@@ -29,9 +43,15 @@ beforeEach(() => {
   mkdirSync(join(pkgDir, "dist"), { recursive: true });
   writeFileSync(join(root, ".gitignore"), "dist/\n");
   writeFileSync(join(pkgDir, "package.json"), "{}\n");
-  git("init", "-q"); edit("v1"); git("add", "."); git("commit", "-q", "-m", "v1");
+  git("init", "-q");
+  edit("v1");
+  git("add", ".");
+  git("commit", "-q", "-m", "v1");
   writeStamp(pkgDir);
-  builds = 0; runs = []; warnings = []; lockHeldDuringRun = [];
+  builds = 0;
+  runs = [];
+  warnings = [];
+  lockHeldDuringRun = [];
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
@@ -55,7 +75,8 @@ describe("ensureFresh", () => {
   });
 
   it("sees a further edit on an already dirty tree", () => {
-    edit("dirty1"); writeStamp(pkgDir);
+    edit("dirty1");
+    writeStamp(pkgDir);
     expect(call()).toBeUndefined();
     edit("dirty2");
     expect(call()).toEqual({ exit: 3 });

@@ -10,7 +10,14 @@ type Tick = { outcome: string; processed: number; remaining: number } | undefine
 async function window(max: number, tick: () => Promise<Tick>): Promise<{ lines: string[]; ticks: number }> {
   const lines: string[] = [];
   let ticks = 0;
-  await runCuratorWindow(async () => { ticks++; return tick(); }, max, (m) => lines.push(m));
+  await runCuratorWindow(
+    async () => {
+      ticks++;
+      return tick();
+    },
+    max,
+    (m) => lines.push(m),
+  );
   return { lines, ticks };
 }
 
@@ -22,16 +29,33 @@ describe("curator window", () => {
     expect(limit.lines).toEqual(["curator window done: processed=2 remaining=3 stop=limit"]);
 
     expect((await window(5, async () => ran(0))).lines).toEqual(["curator window done: processed=1 remaining=0 stop=empty"]);
-    expect((await window(5, async () => ({ outcome: "busy", processed: 0, remaining: 4 }))).lines).toEqual(["curator window done: processed=0 remaining=4 stop=busy"]);
+    expect((await window(5, async () => ({ outcome: "busy", processed: 0, remaining: 4 }))).lines).toEqual([
+      "curator window done: processed=0 remaining=4 stop=busy",
+    ]);
     expect((await window(5, async () => undefined)).lines).toEqual(["curator window done: processed=0 remaining=0 stop=off"]);
-    expect((await window(5, async () => { throw new Error("model down\nstack"); })).lines).toEqual(["curator window done: processed=0 remaining=0 stop=error: model down"]);
+    expect(
+      (
+        await window(5, async () => {
+          throw new Error("model down\nstack");
+        })
+      ).lines,
+    ).toEqual(["curator window done: processed=0 remaining=0 stop=error: model down"]);
   });
 
   it("a second signal while a window runs logs one busy line and starts nothing", async () => {
     const lines: string[] = [];
     let release: (t: Tick) => void = () => {};
     let ticks = 0;
-    const handler = makeWindowHandler(() => { ticks++; return new Promise<Tick>((r) => { release = r; }); }, 1, (m) => lines.push(m));
+    const handler = makeWindowHandler(
+      () => {
+        ticks++;
+        return new Promise<Tick>((r) => {
+          release = r;
+        });
+      },
+      1,
+      (m) => lines.push(m),
+    );
     handler();
     handler();
     expect(lines).toEqual(["curator window skipped: busy"]);
@@ -56,7 +80,11 @@ describe("curator window", () => {
 
   it("an unset HUBD_CURATOR on a library hub (HUBD_INBOX_ROOT set) starts with the curator off instead of refusing", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hubd-cli-lib-"));
-    const hub = await main(["serve", "--data-dir", join(dir, "data"), "--socket", join(dir, "h.sock")], { HUBD_INBOX_ROOT: join(dir, "inbox"), HUBD_RECEIPTS_ROOT: join(dir, "receipts") }, () => {});
+    const hub = await main(
+      ["serve", "--data-dir", join(dir, "data"), "--socket", join(dir, "h.sock")],
+      { HUBD_INBOX_ROOT: join(dir, "inbox"), HUBD_RECEIPTS_ROOT: join(dir, "receipts") },
+      () => {},
+    );
     try {
       expect(await hub.runCuratorOnce()).toBeUndefined(); // off: no tick runs
     } finally {

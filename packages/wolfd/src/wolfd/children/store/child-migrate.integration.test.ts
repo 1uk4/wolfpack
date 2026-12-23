@@ -27,8 +27,22 @@ const newDir = () => {
 };
 const wolfd = (den: string, f = "") => join(den, "wolfd", f);
 const rec = (id: string, over: Partial<ChildRecord> = {}): ChildRecord => ({
-  id, conversationId: `c-${id}`, ownerTaskId: "", parentThreadId: "w/home", agent: "tester", name: id.split("/").pop()!, brief: "b", tier: "smart", cwd: "",
-  isolation: "none", state: "done", startedAt: "2026-12-01T10:00:00.000Z", runStartedAt: "2026-12-01T10:00:00.000Z", tokens: 10, outbox: [], ...over,
+  id,
+  conversationId: `c-${id}`,
+  ownerTaskId: "",
+  parentThreadId: "w/home",
+  agent: "tester",
+  name: id.split("/").pop()!,
+  brief: "b",
+  tier: "smart",
+  cwd: "",
+  isolation: "none",
+  state: "done",
+  startedAt: "2026-12-01T10:00:00.000Z",
+  runStartedAt: "2026-12-01T10:00:00.000Z",
+  tokens: 10,
+  outbox: [],
+  ...over,
 });
 /** queued, running (resuming), waiting (an outbox), done. */
 const fixture = (): ChildRecord[] => [
@@ -71,7 +85,12 @@ describe("migrateSubagents", () => {
     childThreadStore(den).save([rec("w/sub-r", { state: "done", finishedAt: "2026-12-01T10:40:00.000Z" })]);
     migrateSubagents(den);
     const got = childThreadStore(den).load();
-    expect(got.map((c) => [c.id, c.state])).toEqual([["w/sub-r", "done"], ["w/sub-q", "queued"], ["w/sub-w", "waiting"], ["w/sub-d", "done"]]);
+    expect(got.map((c) => [c.id, c.state])).toEqual([
+      ["w/sub-r", "done"],
+      ["w/sub-q", "queued"],
+      ["w/sub-w", "waiting"],
+      ["w/sub-d", "done"],
+    ]);
     expect(existsSync(wolfd(den, "subagents.json"))).toBe(false);
     expect(existsSync(wolfd(den, "subagents.json.migrated"))).toBe(true);
   });
@@ -107,7 +126,10 @@ const PROFILE = "---\nname: tester\ndescription: A scripted test agent\nmodel: f
 const step: FauxResponseStep = (ctx) => {
   const system = JSON.stringify(ctx.messages.filter((m) => m.role === "system"));
   const last = ctx.messages[ctx.messages.length - 1];
-  const text = typeof last.content === "string" ? last.content : (last.content as Array<{ type: string; text?: string }>).map((b) => (b.type === "text" ? (b.text ?? "") : "")).join("");
+  const text =
+    typeof last.content === "string"
+      ? last.content
+      : (last.content as Array<{ type: string; text?: string }>).map((b) => (b.type === "text" ? (b.text ?? "") : "")).join("");
   if (system.includes("You are the sub-agent")) return fauxAssistantMessage(`CHILD_RESULT(${text.slice(0, 30)})`);
   if (last.role === "toolResult") return fauxAssistantMessage("ok");
   const spawn = /^spawn: (.*)$/s.exec(text);
@@ -126,11 +148,14 @@ const say = async (w: TestWolf, text: string) => {
   for await (const _ of w.client.watchTurn(w.home));
 };
 const parentSaw = (w: TestWolf, n: number) =>
-  vi.waitFor(async () => {
-    const d = await w.client.getThread(w.home);
-    expect(d.busy).toBe(false);
-    expect(d.messages.filter((m) => m.role === "user" && m.text.startsWith('Sub-agent "tester" completed'))).toHaveLength(n);
-  }, { timeout: 8000 });
+  vi.waitFor(
+    async () => {
+      const d = await w.client.getThread(w.home);
+      expect(d.busy).toBe(false);
+      expect(d.messages.filter((m) => m.role === "user" && m.text.startsWith('Sub-agent "tester" completed'))).toHaveLength(n);
+    },
+    { timeout: 8000 },
+  );
 
 describe("boot over an old subagents.json", () => {
   it("lists the children as before, moves the file, and a finished child still resumes", async () => {
@@ -155,7 +180,12 @@ describe("boot over an old subagents.json", () => {
     expect(after.find((c) => c.id === real.id)).toMatchObject({ state: "done", title: "tester", parentThreadId: tw.home });
     expect(existsSync(wolfd(den, "subagents.json"))).toBe(false);
     expect(existsSync(wolfd(den, "subagents.json.migrated"))).toBe(true);
-    expect(childThreadStore(den).load().map((c) => c.id).sort()).toEqual([real.id, "testwolf/sub-w"].sort());
+    expect(
+      childThreadStore(den)
+        .load()
+        .map((c) => c.id)
+        .sort(),
+    ).toEqual([real.id, "testwolf/sub-w"].sort());
     await say(tw, "message[tester]: again");
     await parentSaw(tw, 2);
   });

@@ -6,11 +6,16 @@ import { afterEach, describe, expect, it } from "vitest";
 import { checkImports, PACKAGE_LAYERS, scanImports } from "./check-imports.mjs";
 
 const dirs: string[] = [];
-afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
+afterEach(() => {
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
 function repo(files: Record<string, string>) {
   const root = mkdtempSync(join(tmpdir(), "check-imports-"));
   dirs.push(root);
-  for (const [p, c] of Object.entries(files)) { mkdirSync(dirname(join(root, p)), { recursive: true }); writeFileSync(join(root, p), c); }
+  for (const [p, c] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, p)), { recursive: true });
+    writeFileSync(join(root, p), c);
+  }
   return root;
 }
 const layers = [["low"], ["mid", "mid2"], ["high"]];
@@ -27,7 +32,10 @@ describe("check-imports", () => {
     expect(run({ "packages/mid/src/a.ts": `export * from "@wolfpack/mid2";\n` })).toEqual([{ from: "mid", to: "mid2", file: "packages/mid/src/a.ts" }]);
   });
   it("reports a dynamic import() and a require() that point up", () => {
-    expect(run({ "packages/low/src/a.ts": `const m = await import("@wolfpack/high");\nconst n = require ("@wolfpack/mid");\n` }).map((v) => v.to)).toEqual(["high", "mid"]);
+    expect(run({ "packages/low/src/a.ts": `const m = await import("@wolfpack/high");\nconst n = require ("@wolfpack/mid");\n` }).map((v) => v.to)).toEqual([
+      "high",
+      "mid",
+    ]);
   });
   it("puts the daemons in one peer tier, so neither may import the other", () => {
     const peers = PACKAGE_LAYERS.find((g: string[]) => g.includes("hubd"));

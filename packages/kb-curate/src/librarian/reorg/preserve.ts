@@ -12,7 +12,6 @@ export { historyLines };
 /** Past this many History lines the model may fold the oldest ones, so the guard stands down. */
 const HISTORY_FOLD_AT = 15;
 
-
 const norm = (l: string) => l.replace(/\s+/g, " ").trim();
 
 /**
@@ -129,7 +128,13 @@ export function addCitedHistory(detail: string, contributionBody: string): { det
 /** Near-duplicate threshold on normalized text (word-bigram Dice). */
 const DUPLICATE_SIMILARITY = 0.9;
 
-const words = (s: string): string[] => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim().split(" ").filter(Boolean);
+const words = (s: string): string[] =>
+  s
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim()
+    .split(" ")
+    .filter(Boolean);
 
 /** Word-bigram Dice similarity of two texts after normalization, 0..1. */
 export function textSimilarity(a: string, b: string): number {
@@ -154,8 +159,7 @@ export function textSimilarity(a: string, b: string): number {
 
 /** Shorter texts (bullets like "- none") are never collapsed. */
 const MIN_WORDS = 6;
-const isDup = (a: string, b: string) =>
-  words(a).length >= MIN_WORDS && words(b).length >= MIN_WORDS && textSimilarity(a, b) >= DUPLICATE_SIMILARITY;
+const isDup = (a: string, b: string) => words(a).length >= MIN_WORDS && words(b).length >= MIN_WORDS && textSimilarity(a, b) >= DUPLICATE_SIMILARITY;
 
 const CITATION = /\((work-[a-z0-9]+(?:-[a-z0-9]+)*-[0-9A-Za-z]{7})\)\s*\.?\s*$/;
 
@@ -205,7 +209,9 @@ export function dedupeDetail(detail: string, keep: ReadonlySet<string> = new Set
 
   const units = detailUnits(main);
   // `against`: text that lives elsewhere now (a split-out second subject); what repeats it is dropped here.
-  const seen: string[] = detailUnits(against).filter((u) => u.kind === "bullet" || u.kind === "para").map((u) => u.text);
+  const seen: string[] = detailUnits(against)
+    .filter((u) => u.kind === "bullet" || u.kind === "para")
+    .map((u) => u.text);
   let dirtyUnder = false;
   const heads: Array<{ unit: Unit; level: number; dirty: boolean }> = [];
   for (const u of units) {
@@ -231,12 +237,19 @@ export function dedupeDetail(detail: string, keep: ReadonlySet<string> = new Set
       for (let i = from; i < units.length; i++) {
         const u = units[i];
         if (u.kind === "heading" && /^#+/.exec(u.text)![0].length <= heads[h].level) break;
-        if (u.kind !== "blank" && !u.dropped) { empty = false; break; }
+        if (u.kind !== "blank" && !u.dropped) {
+          empty = false;
+          break;
+        }
       }
       if (empty) heads[h].unit.dropped = true;
     }
   }
-  const keptMain = units.filter((u) => !u.dropped).flatMap((u) => u.lines).join("\n").replace(/\n{3,}/g, "\n\n");
+  const keptMain = units
+    .filter((u) => !u.dropped)
+    .flatMap((u) => u.lines)
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n");
 
   // History: a line restating a change already recorded.
   let keptHistory = history;

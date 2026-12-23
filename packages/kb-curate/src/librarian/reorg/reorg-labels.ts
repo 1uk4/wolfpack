@@ -15,13 +15,7 @@ import { entriesPointingAt, writeEntrySection, secOf } from "./reorg-disk.js";
  * from post-split and are kept. If a multi-child wrapper is dominated by one
  * child, promoteDominantChildren handles that separately.
  */
-export function collapseSingleChildChains(
-  sections: Section[],
-  domain: string,
-  eDir: string,
-  notify?: (msg: string) => void,
-  dryRun?: boolean,
-): Section[] {
+export function collapseSingleChildChains(sections: Section[], domain: string, eDir: string, notify?: (msg: string) => void, dryRun?: boolean): Section[] {
   let out = sections;
   let collapsed = true;
   while (collapsed) {
@@ -77,10 +71,7 @@ export function collapseSingleChildChains(
  * Read all `.md` entries from a directory and return title+summary pairs for
  * those whose `section:` frontmatter matches `sectionId`.
  */
-function readDirectMembersFromDisk(
-  eDir: string,
-  sectionId: SectionId | string,
-): SectionMember[] {
+function readDirectMembersFromDisk(eDir: string, sectionId: SectionId | string): SectionMember[] {
   const members: SectionMember[] = [];
   for (const id of listEntryIdsIn(eDir)) {
     const raw = readEntryFileIn(eDir, id);
@@ -90,7 +81,8 @@ function readDirectMembersFromDisk(
     if (secOf(id, fields) === String(sectionId)) {
       members.push({
         title: String(fields.title ?? id),
-        summary: fields.summary ? String(fields.summary) : undefined });
+        summary: fields.summary ? String(fields.summary) : undefined,
+      });
     }
   }
   return members;
@@ -115,14 +107,12 @@ export async function llmLabelSection(args: {
 }): Promise<boolean> {
   const { engine, sec, memberInfo, sections, domain, notify } = args;
   const prefix = args.logPrefix ?? "labeled";
-  const maxTreeDepth = Math.max(
-    ...sections.filter((s) => s.domain === domain).map((s) => s.depth),
-    0,
-  );
+  const maxTreeDepth = Math.max(...sections.filter((s) => s.domain === domain).map((s) => s.depth), 0);
   try {
     sec.summary = await sectionSummary(engine, memberInfo, {
       depth: sec.depth,
-      maxDepth: maxTreeDepth });
+      maxDepth: maxTreeDepth,
+    });
     const labelOpts: {
       sampleTitles: string[];
       depth: number;
@@ -134,13 +124,12 @@ export async function llmLabelSection(args: {
       sampleTitles: memberInfo.map((m) => m.title),
       depth: sec.depth,
       maxDepth: maxTreeDepth,
-      domain };
+      domain,
+    };
     if (args.withContext) {
       const parent = sec.parent ? sections.find((s) => s.id === sec.parent) : null;
       labelOpts.parentTitle = parent?.title;
-      labelOpts.siblingSummaries = sections
-        .filter((s) => s.parent === sec.parent && s.id !== sec.id && s.domain === domain)
-        .map((s) => s.summary);
+      labelOpts.siblingSummaries = sections.filter((s) => s.parent === sec.parent && s.id !== sec.id && s.domain === domain).map((s) => s.summary);
     }
     sec.title = await labelSection(engine, sec.summary, labelOpts);
     sec.dirty = false;
@@ -159,4 +148,3 @@ export async function llmLabelSection(args: {
     return false;
   }
 }
-

@@ -108,7 +108,8 @@ export function readReleaseState(runDir: string, opsRoot: string | undefined, wo
   let refused: CrawlReleaseState["refused"];
   try {
     const j = JSON.parse(fs.readFileSync(path.join(runDir, "release-refused.json"), "utf-8"));
-    if (j && typeof j.count === "number" && Array.isArray(j.refs)) refused = { at: Number(j.at) || 0, count: j.count, refs: j.refs.filter((x: unknown): x is string => typeof x === "string") };
+    if (j && typeof j.count === "number" && Array.isArray(j.refs))
+      refused = { at: Number(j.at) || 0, count: j.count, refs: j.refs.filter((x: unknown): x is string => typeof x === "string") };
   } catch {
     /* nothing refused */
   }
@@ -278,7 +279,16 @@ export function applyProgress(s: RunProgress, p: CrawlProgress): void {
     case "batch": {
       const b = p.batch;
       s.total = b.total;
-      s.rows.set(b.topic, { topic: b.topic, index: b.index, stage: b.stage, files: b.files, scanned: b.scanned, observations: b.observations, title: b.title, error: b.error });
+      s.rows.set(b.topic, {
+        topic: b.topic,
+        index: b.index,
+        stage: b.stage,
+        files: b.files,
+        scanned: b.scanned,
+        observations: b.observations,
+        title: b.title,
+        error: b.error,
+      });
       return;
     }
     case "stats":
@@ -292,16 +302,21 @@ export function applyProgress(s: RunProgress, p: CrawlProgress): void {
   }
 }
 
-const fmtTokens = (n: number): string => (n < 1000 ? String(n) : n < 1_000_000 ? `${(n / 1000).toFixed(n < 10_000 ? 1 : 0)}k` : `${(n / 1_000_000).toFixed(1)}M`);
+const fmtTokens = (n: number): string =>
+  n < 1000 ? String(n) : n < 1_000_000 ? `${(n / 1000).toFixed(n < 10_000 ? 1 : 0)}k` : `${(n / 1_000_000).toFixed(1)}M`;
 
 /** Plain-text progress/summary of a run, for the status tool and the completion report. */
 export function renderProgress(s: RunProgress, now = Date.now()): string {
   const rows = [...s.rows.values()].sort((a, b) => a.index - b.index);
   const count = (st: CrawlBatchStage) => rows.filter((r) => r.stage === st).length;
   const finished = count("done") + count("skipped") + count("error");
-  const lines = [`batches: ${finished}/${s.total || rows.length} finished · ${count("done")} ok · ${count("skipped")} empty · ${count("error")} failed · journey ${s.journey}`];
+  const lines = [
+    `batches: ${finished}/${s.total || rows.length} finished · ${count("done")} ok · ${count("skipped")} empty · ${count("error")} failed · journey ${s.journey}`,
+  ];
   for (const r of rows.filter((x) => x.stage !== "done" && x.stage !== "skipped")) {
-    lines.push(`  ${r.stage === "error" ? "✗" : "…"} ${r.topic} [${r.stage}]${r.scanned !== undefined ? ` ${r.scanned}/${r.files} files` : ""}${r.error ? ` — ${r.error}` : ""}`);
+    lines.push(
+      `  ${r.stage === "error" ? "✗" : "…"} ${r.topic} [${r.stage}]${r.scanned !== undefined ? ` ${r.scanned}/${r.files} files` : ""}${r.error ? ` — ${r.error}` : ""}`,
+    );
   }
   const u = s.usage;
   lines.push(

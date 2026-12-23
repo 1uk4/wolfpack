@@ -30,7 +30,12 @@ export function createKbPort(opts: KbPortOptions): {
 } {
   return {
     async nearest(q) {
-      const r = await kbSearch(opts.roots, opts.hub, { query: q.query, workspace: q.workspace, limit: q.limit ?? 6, excludeAnchored: q.excludeAnchored ?? false });
+      const r = await kbSearch(opts.roots, opts.hub, {
+        query: q.query,
+        workspace: q.workspace,
+        limit: q.limit ?? 6,
+        excludeAnchored: q.excludeAnchored ?? false,
+      });
       return r.hits.map(({ id, title, summary }) => ({ id, title, summary }));
     },
     lint: (input) => lintKnowledge(input),

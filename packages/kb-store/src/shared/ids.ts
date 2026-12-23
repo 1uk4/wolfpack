@@ -1,8 +1,7 @@
 /** Id generation — stable, prefixed, collision-resistant. */
 import { randomBytes } from "node:crypto";
 
-const ALPHABET =
-  "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+const ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
 /** A short nanoid-style token (default 7 chars, matching kb-<domain>-<id>). */
 export function shortId(len = 7): string {

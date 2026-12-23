@@ -102,7 +102,9 @@ describe("checkUrlResolved (redirect / DNS rebinding)", () => {
     expect((await checkUrlResolved("http://169.254.169.254/", {}, async () => [])).ok).toBe(false);
   });
   it("resolver errors and empty answers FAIL CLOSED", async () => {
-    const err = await checkUrlResolved("http://nx.example.com/", {}, async () => { throw new Error("ENOTFOUND"); });
+    const err = await checkUrlResolved("http://nx.example.com/", {}, async () => {
+      throw new Error("ENOTFOUND");
+    });
     expect(err.ok).toBe(false);
     expect(err.reason).toMatch(/fail closed/);
     expect((await checkUrlResolved("http://nx.example.com/", {}, async () => [])).ok).toBe(false);
@@ -119,7 +121,8 @@ describe("checkUrlResolved (redirect / DNS rebinding)", () => {
 describe("guardedLookup (connect-time)", () => {
   const call = (host: string, allow: string[], resolve: (h: string) => Promise<string[]>, opts: object = {}) =>
     new Promise<{ err: Error | null; res?: unknown; fam?: number }>((done) =>
-      guardedLookup(allow, resolve)(host, opts, (err: Error | null, res?: unknown, fam?: number) => done({ err, res, fam })));
+      guardedLookup(allow, resolve)(host, opts, (err: Error | null, res?: unknown, fam?: number) => done({ err, res, fam })),
+    );
 
   it("rejects a name whose address is internal at connect time (rebinding)", async () => {
     let n = 0; // first answer public, second internal: each connect re-resolves and is judged on ITS answer
@@ -134,7 +137,13 @@ describe("guardedLookup (connect-time)", () => {
     expect((await call("a.example.com", [], r, { all: true })).res).toEqual([{ address: "93.184.216.34", family: 4 }]);
   });
   it("fails closed on resolver error and empty answers; allowlist bypasses the address check", async () => {
-    expect((await call("x.example.com", [], async () => { throw new Error("boom"); })).err?.message).toMatch(/blocked/);
+    expect(
+      (
+        await call("x.example.com", [], async () => {
+          throw new Error("boom");
+        })
+      ).err?.message,
+    ).toMatch(/blocked/);
     expect((await call("x.example.com", [], async () => [])).err).not.toBeNull();
     expect((await call("dev.example.com", ["dev.example.com"], async () => ["10.0.0.5"])).err).toBeNull();
   });
@@ -161,7 +170,14 @@ describe("redaction", () => {
     expect(JSON.stringify(out)).not.toMatch(/sekrit|sid=|Basic x/);
   });
   it("redacts by pattern, not a fixed list", () => {
-    const out = redactHeaders({ "X-Auth-Token": "a", "x-csrf-token": "b", "x-session-id": "c", "X-Secret": "d", "x-goog-api-key": "e", "content-type": "text/plain" });
+    const out = redactHeaders({
+      "X-Auth-Token": "a",
+      "x-csrf-token": "b",
+      "x-session-id": "c",
+      "X-Secret": "d",
+      "x-goog-api-key": "e",
+      "content-type": "text/plain",
+    });
     expect(Object.values(out).filter((v) => v === REDACTED)).toHaveLength(5);
     expect(out["content-type"]).toBe("text/plain");
   });

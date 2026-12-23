@@ -39,7 +39,12 @@ function kbFixture(): string {
   const kb = tmp("kb");
   writeFileSync(
     join(kb, "workspaces.json"),
-    JSON.stringify({ workspaces: [{ name: "billing", label: "Billing", description: "Invoices, payments and ledgers" }, { name: "devtools", label: "Devtools", description: "Build tooling and CI" }] }),
+    JSON.stringify({
+      workspaces: [
+        { name: "billing", label: "Billing", description: "Invoices, payments and ledgers" },
+        { name: "devtools", label: "Devtools", description: "Build tooling and CI" },
+      ],
+    }),
   );
   for (const d of ["billing", "devtools"]) mkdirSync(join(kb, "domains", d, "entries"), { recursive: true });
   return kb;
@@ -70,7 +75,15 @@ async function devRoot(): Promise<string> {
   return dev;
 }
 
-async function startDomainWolf(opts: { domains: string[]; memoryYaml?: string; engine: Engine; kb: string; replies: string[]; beforeTurn?: (den: string) => void; viaDurableFactory?: Record<string, unknown> }) {
+async function startDomainWolf(opts: {
+  domains: string[];
+  memoryYaml?: string;
+  engine: Engine;
+  kb: string;
+  replies: string[];
+  beforeTurn?: (den: string) => void;
+  viaDurableFactory?: Record<string, unknown>;
+}) {
   const dev = await devRoot();
   const domainsYaml = `workspaces: [${opts.domains.join(", ")}]\n`;
   tw = await startTestWolf({
@@ -83,7 +96,13 @@ async function startDomainWolf(opts: { domains: string[]; memoryYaml?: string; e
           (opts.viaDurableFactory ? createDurableMemory : createMemoryExtension)(
             // viaDurableFactory: the raw wolf.yaml `memory:` block, as loader.ts hands it to the factory
             { ...(opts.viaDurableFactory ?? config.memory), engine: opts.engine },
-            { wolfDen: den, wolfName: "testwolf", domains: config.identity.domains, wolfConfig: { sandbox: config.sandbox }, env: { ...env, KB_BASE: opts.kb } },
+            {
+              wolfDen: den,
+              wolfName: "testwolf",
+              domains: config.identity.domains,
+              wolfConfig: { sandbox: config.sandbox },
+              env: { ...env, KB_BASE: opts.kb },
+            },
           ),
           { wolfDen: den, wolfName: "testwolf" },
         ),
@@ -107,12 +126,21 @@ async function observedAll(t: TestWolf): Promise<void> {
   }
 }
 const pool = (den: string): Array<{ content: string; domain?: string; work?: string }> =>
-  readFileSync(join(den, ".memory", "pool", "observations.jsonl"), "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
+  readFileSync(join(den, ".memory", "pool", "observations.jsonl"), "utf8")
+    .trim()
+    .split("\n")
+    .filter(Boolean)
+    .map((l) => JSON.parse(l));
 
 describe("per-observation domain classification (durable)", { timeout: 20_000 }, () => {
   it("(a) a 2-domain wolf puts domain context in the observe prompt and keeps the tags the model returned", async () => {
     const stub = stubEngine();
-    const t = await startDomainWolf({ domains: ["billing", "devtools"], engine: stub.engine, kb: kbFixture(), replies: [say("billing reply"), say("devtools reply")] });
+    const t = await startDomainWolf({
+      domains: ["billing", "devtools"],
+      engine: stub.engine,
+      kb: kbFixture(),
+      replies: [say("billing reply"), say("devtools reply")],
+    });
     await t.submit(say("DOM_billing user"));
     await observedAll(t);
     await t.submit(say("DOM_devtools user"));
@@ -127,7 +155,13 @@ describe("per-observation domain classification (durable)", { timeout: 20_000 },
 
   it("(b) an untagged observation gets wolf.yaml memory.defaultDomain, else the first domain", async () => {
     const stub = stubEngine();
-    const t = await startDomainWolf({ domains: ["billing", "devtools"], memoryYaml: "  defaultDomain: devtools\n", engine: stub.engine, kb: kbFixture(), replies: [say("plain reply")] });
+    const t = await startDomainWolf({
+      domains: ["billing", "devtools"],
+      memoryYaml: "  defaultDomain: devtools\n",
+      engine: stub.engine,
+      kb: kbFixture(),
+      replies: [say("plain reply")],
+    });
     await t.submit(say("plain user"));
     await observedAll(t);
     expect(pool(t.wolf.config.den).every((o) => o.domain === "devtools")).toBe(true);
@@ -157,7 +191,9 @@ describe("per-observation domain classification (durable)", { timeout: 20_000 },
     writeFileSync(file, "name: w\nworkspaces: [billing, devtools]\nmemory:\n  defaultDomain: nope\n");
     expect(() => loadWolfConfig(file)).toThrow(WolfConfigError);
     expect(() => loadWolfConfig(file)).toThrow(/defaultDomain "nope" is not one of the subscribed domains/);
-    await expect(startDomainWolf({ domains: ["billing"], memoryYaml: "  defaultDomain: nope\n", engine: stubEngine().engine, kb: kbFixture(), replies: [] })).rejects.toThrow(/defaultDomain/);
+    await expect(
+      startDomainWolf({ domains: ["billing"], memoryYaml: "  defaultDomain: nope\n", engine: stubEngine().engine, kb: kbFixture(), replies: [] }),
+    ).rejects.toThrow(/defaultDomain/);
     writeFileSync(file, "name: w\nworkspaces: [billing, devtools]\nmemory:\n  defaultDomain: devtools\n");
     expect(loadWolfConfig(file).config.memory.defaultDomain).toBe("devtools");
   });
@@ -182,7 +218,10 @@ describe("per-observation domain classification (durable)", { timeout: 20_000 },
   it("(g) through the durable.ts factory (the loader's path) wolf.yaml defaultDomain stamps untagged observations; an invalid one is rejected", async () => {
     const stub = stubEngine();
     const t = await startDomainWolf({
-      domains: ["billing", "devtools"], engine: stub.engine, kb: kbFixture(), replies: [say("plain reply")],
+      domains: ["billing", "devtools"],
+      engine: stub.engine,
+      kb: kbFixture(),
+      replies: [say("plain reply")],
       viaDurableFactory: { live: true, defaultDomain: "devtools", consolidation: { poolTarget: 123 } },
     });
     await t.submit(say("plain user"));
@@ -190,10 +229,15 @@ describe("per-observation domain classification (durable)", { timeout: 20_000 },
     expect(pool(t.wolf.config.den).every((o) => o.domain === "devtools")).toBe(true);
     await t.stop();
 
-    await expect(startDomainWolf({
-      domains: ["billing", "devtools"], engine: stubEngine().engine, kb: kbFixture(), replies: [],
-      viaDurableFactory: { live: true, defaultDomain: "nope" },
-    })).rejects.toThrow(/defaultDomain "nope"/);
+    await expect(
+      startDomainWolf({
+        domains: ["billing", "devtools"],
+        engine: stubEngine().engine,
+        kb: kbFixture(),
+        replies: [],
+        viaDurableFactory: { live: true, defaultDomain: "nope" },
+      }),
+    ).rejects.toThrow(/defaultDomain "nope"/);
   });
 
   it("(h) an unknown model-returned domain stays in the pool and is mapped to the default at consolidation, as pi", async () => {
@@ -209,10 +253,20 @@ describe("per-observation domain classification (durable)", { timeout: 20_000 },
       call: async (step: string, schema: { parse: (v: unknown) => unknown }, a: { prompt: string }) =>
         step === "distill"
           ? schema.parse({ contributions: [{ slug: "main", title: "Topic", summary: "s", body: "## Details\nbody" }] })
-          : schema.parse({ actions: [{ sessionTopicId: "t", action: "create", reasoning: "r", result: { id: "t", title: "T", summary: "s", body: "b", domain: "mystery" } }] }),
+          : schema.parse({
+              actions: [{ sessionTopicId: "t", action: "create", reasoning: "r", result: { id: "t", title: "T", summary: "s", body: "b", domain: "mystery" } }],
+            }),
     } as unknown as Engine;
     const kbRoots = { kbBase: kbFixture(), opsRoot: ops, denLocal: join(den, "kb") };
-    await consolidatePool({ wolfDen: den, wolfName: "testwolf", engine: consEngine, domains: ["billing", "devtools"], minObservations: 1, sessionTopics: durableSessionTopics(den), kbRoots });
+    await consolidatePool({
+      wolfDen: den,
+      wolfName: "testwolf",
+      engine: consEngine,
+      domains: ["billing", "devtools"],
+      minObservations: 1,
+      sessionTopics: durableSessionTopics(den),
+      kbRoots,
+    });
     await promoteSessionTopics({ wolfDen: den, wolfName: "testwolf", engine: consEngine, defaultDomain: "billing", domains: ["billing", "devtools"], kbRoots });
     const inbox = join(ops, "inbox", "testwolf");
     const { readdirSync } = await import("node:fs");

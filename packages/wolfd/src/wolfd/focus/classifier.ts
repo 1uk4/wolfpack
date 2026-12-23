@@ -47,7 +47,10 @@ export interface ClassifierSettings {
 
 export function loadClassifierSettings(den: string): ClassifierSettings {
   try {
-    const raw = JSON.parse(readFileSync(join(den, "wolfd", "home-settings.json"), "utf8")) as { focusClassifier?: unknown; focusClassifierModel?: unknown } | null;
+    const raw = JSON.parse(readFileSync(join(den, "wolfd", "home-settings.json"), "utf8")) as {
+      focusClassifier?: unknown;
+      focusClassifierModel?: unknown;
+    } | null;
     const model = typeof raw?.focusClassifierModel === "string" && raw.focusClassifierModel.trim() ? raw.focusClassifierModel.trim() : "fast";
     return { enabled: raw?.focusClassifier !== false, model };
   } catch {
@@ -191,7 +194,9 @@ export class FocusClassifier {
     let verdict: Verdict;
     try {
       const focusLine = `Focus: workspace ${focus.workspace}${focus.itemId ? `, item ${focus.itemId}` : ""}`;
-      verdict = parseVerdict(await this.deps.model({ model: settings.model, system: loadClassifierPrompt(this.deps.den), message: `${focusLine}\nOwner message:\n${text}` }));
+      verdict = parseVerdict(
+        await this.deps.model({ model: settings.model, system: loadClassifierPrompt(this.deps.den), message: `${focusLine}\nOwner message:\n${text}` }),
+      );
     } catch {
       return none; // a failed model call raises nothing
     }
@@ -248,7 +253,8 @@ export class FocusClassifier {
     const item = this.focusItem(threadId);
     if (item) await this.fileHeld(threadId, item);
     const left = this.slots.takeHeld(threadId); // nowhere to file them (no focus item), or filing failed: they go with the thread
-    if (left.length) console.log(`[classifier] ${left.length} held note(s) on ${threadId} dropped with the thread (${item ? "filing failed" : "no focus item"})`);
+    if (left.length)
+      console.log(`[classifier] ${left.length} held note(s) on ${threadId} dropped with the thread (${item ? "filing failed" : "no focus item"})`);
   }
 
   private focusItem(threadId: string): string | undefined {

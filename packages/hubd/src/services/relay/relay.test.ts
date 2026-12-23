@@ -11,7 +11,12 @@ afterEach(() => closers.splice(0).forEach((c) => c()));
 
 function setup(hostBuffered?: number) {
   const sent: LinkFrame[] = [];
-  const link = { presence: () => "online", epoch: () => 1, relayHeadTimeoutMs: 60_000, sendToHost: (_h: string, f: LinkFrame) => (sent.push(f), true) } as unknown as Link;
+  const link = {
+    presence: () => "online",
+    epoch: () => 1,
+    relayHeadTimeoutMs: 60_000,
+    sendToHost: (_h: string, f: LinkFrame) => (sent.push(f), true),
+  } as unknown as Link;
   const registry = { get: () => ({ host: "h" }) } as any;
   const relay = createRelay({ link, registry, hostBuffered, log: () => {} });
   const responses = new Map<string, ServerResponse>();
@@ -32,7 +37,8 @@ function setup(hostBuffered?: number) {
     }
     throw new Error("no req frame");
   };
-  const chunk = (id: string, seq: number, kb = 128) => relay.onFrame("h", 1, { t: "chunk", id, seq, enc: "b64", data: Buffer.alloc(kb * 1024, 97).toString("base64") });
+  const chunk = (id: string, seq: number, kb = 128) =>
+    relay.onFrame("h", 1, { t: "chunk", id, seq, enc: "b64", data: Buffer.alloc(kb * 1024, 97).toString("base64") });
   const head = (id: string) => relay.onFrame("h", 1, { t: "res", id, status: 200, headers: {} });
   const get = async (path: string, paused: boolean) => {
     const port = await listening;
@@ -43,7 +49,10 @@ function setup(hostBuffered?: number) {
     const q = request({ hostname: "127.0.0.1", port, path }, (x) => {
       resp = x;
       if (paused) x.pause();
-      x.on("data", (b) => { bytes += b.length; body += b; });
+      x.on("data", (b) => {
+        bytes += b.length;
+        body += b;
+      });
       x.on("end", () => (state = "end"));
       x.on("error", () => (state = "error"));
       x.on("aborted", () => (state = "error"));
@@ -51,7 +60,21 @@ function setup(hostBuffered?: number) {
     });
     q.on("error", () => (state = "error"));
     q.end();
-    return { answer: () => new Promise<{ status: number; json: any }>((r) => { const w = setInterval(() => { if (state === "end" && resp) { clearInterval(w); r({ status: resp.statusCode ?? 0, json: JSON.parse(body) }); } }, 5); }), read: () => resp?.resume(), pause: () => resp?.pause(), state: () => state, bytes: () => bytes };
+    return {
+      answer: () =>
+        new Promise<{ status: number; json: any }>((r) => {
+          const w = setInterval(() => {
+            if (state === "end" && resp) {
+              clearInterval(w);
+              r({ status: resp.statusCode ?? 0, json: JSON.parse(body) });
+            }
+          }, 5);
+        }),
+      read: () => resp?.resume(),
+      pause: () => resp?.pause(),
+      state: () => state,
+      bytes: () => bytes,
+    };
   };
   return { relay, sent, responses, idOf, chunk, head, get };
 }
@@ -132,7 +155,13 @@ describe("hub relay of a worker's error answer", () => {
     const r = await answer(409, { error: { code: "thread_closed", message: "closed", details: { thread: "t1" } } });
     expect(r.status).toBe(409);
     expect(r.json.error).toMatchObject({ code: "thread_closed", message: "closed", details: { thread: "t1" } });
-    const expected: Array<[string, number]> = [["not_ready", 422], ["preview_stale", 409], ["kb_unavailable", 409], ["knowledge_disabled", 409], ["busy", 409]];
+    const expected: Array<[string, number]> = [
+      ["not_ready", 422],
+      ["preview_stale", 409],
+      ["kb_unavailable", 409],
+      ["knowledge_disabled", 409],
+      ["busy", 409],
+    ];
     for (const [code, status] of expected) {
       const x = await answer(409, { error: { code, message: "m" } });
       expect([code, x.status, x.json.error.code, x.json.error.message]).toEqual([code, status, code, "m"]);

@@ -16,14 +16,32 @@ export interface TidyDeps {
 }
 
 const git = (cwd: string, args: string[]): string => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-const isDir = (p: string) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
+const isDir = (p: string) => {
+  try {
+    return fs.statSync(p).isDirectory();
+  } catch {
+    return false;
+  }
+};
 /** Dot-directories (.git, .wolfpack, ...) are never workspaces or repo folders, so they are skipped. */
-const kids = (d: string) => { try { return fs.readdirSync(d).filter((n) => !n.startsWith(".")).map((n) => path.join(d, n)).filter(isDir); } catch { return []; } };
+const kids = (d: string) => {
+  try {
+    return fs
+      .readdirSync(d)
+      .filter((n) => !n.startsWith("."))
+      .map((n) => path.join(d, n))
+      .filter(isDir);
+  } catch {
+    return [];
+  }
+};
 
 function inspect(wtPath: string, main: boolean, locked: boolean): TidyWorktree {
   const gp = (n: string) => path.resolve(wtPath, git(wtPath, ["rev-parse", "--git-path", n]).trim());
   return {
-    path: wtPath, main, locked,
+    path: wtPath,
+    main,
+    locked,
     dirty: git(wtPath, ["status", "--porcelain"]).trim() !== "",
     midOp: ["rebase-merge", "rebase-apply", "MERGE_HEAD", "CHERRY_PICK_HEAD", "BISECT_LOG"].some((n) => fs.existsSync(gp(n))),
   };
@@ -32,10 +50,20 @@ function inspect(wtPath: string, main: boolean, locked: boolean): TidyWorktree {
 /** The worktrees git lists for the repo at `dir`, each inspected now. */
 function listWorktrees(dir: string): TidyWorktree[] {
   const worktrees: TidyWorktree[] = [];
-  git(dir, ["worktree", "list", "--porcelain"]).split("\n\n").map((b) => b.split("\n")).forEach((lines, i) => {
-    const p = lines.find((l) => l.startsWith("worktree "))?.slice(9);
-    if (p && isDir(p)) worktrees.push(inspect(fs.realpathSync(p), i === 0, lines.some((l) => l.startsWith("locked"))));
-  });
+  git(dir, ["worktree", "list", "--porcelain"])
+    .split("\n\n")
+    .map((b) => b.split("\n"))
+    .forEach((lines, i) => {
+      const p = lines.find((l) => l.startsWith("worktree "))?.slice(9);
+      if (p && isDir(p))
+        worktrees.push(
+          inspect(
+            fs.realpathSync(p),
+            i === 0,
+            lines.some((l) => l.startsWith("locked")),
+          ),
+        );
+    });
   return worktrees;
 }
 
@@ -62,7 +90,11 @@ export function readRunning(den: string, activeChildrenOnly = false): string[] |
   const inUse = (state: unknown) => !activeChildrenOnly || state === "queued" || state === "running" || state === "waiting";
   if (!isDir(den)) return null;
   let raw: string;
-  try { raw = fs.readFileSync(path.join(den, "wolfd", "threads.json"), "utf8"); } catch (e) { return (e as NodeJS.ErrnoException).code === "ENOENT" ? [] : null; }
+  try {
+    raw = fs.readFileSync(path.join(den, "wolfd", "threads.json"), "utf8");
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === "ENOENT" ? [] : null;
+  }
   try {
     const threads = (JSON.parse(raw) as { threads?: Array<{ closedReason?: string; archived?: boolean; workspace?: { path?: string } }> }).threads;
     if (!Array.isArray(threads)) return null;
@@ -70,18 +102,31 @@ export function readRunning(den: string, activeChildrenOnly = false): string[] |
     // Sub-agent worktrees: <den>/wolfd/child-threads.json (threads[].child.workspace.path) and, until the migration has run or after a
     // rollback to an older wolfd, the old <den>/wolfd/subagents.json (children[].workspace.path). Every recorded child counts (a finished one's folder is gone or merged).
     for (const [file, key, pick] of [
-      ["child-threads.json", "threads", (c: { summary?: { state?: unknown }; child?: { workspace?: { path?: string } } }) => (inUse(c?.summary?.state) ? c?.child?.workspace?.path : undefined)],
+      [
+        "child-threads.json",
+        "threads",
+        (c: { summary?: { state?: unknown }; child?: { workspace?: { path?: string } } }) => (inUse(c?.summary?.state) ? c?.child?.workspace?.path : undefined),
+      ],
       ["subagents.json", "children", (c: { state?: unknown; workspace?: { path?: string } }) => (inUse(c?.state) ? c?.workspace?.path : undefined)],
     ] as const) {
       let subRaw: string | undefined;
-      try { subRaw = fs.readFileSync(path.join(den, "wolfd", file), "utf8"); } catch (e) { if ((e as NodeJS.ErrnoException).code !== "ENOENT") return null; }
+      try {
+        subRaw = fs.readFileSync(path.join(den, "wolfd", file), "utf8");
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== "ENOENT") return null;
+      }
       if (subRaw === undefined) continue;
       const rows = (JSON.parse(subRaw) as Record<string, unknown>)[key];
       if (!Array.isArray(rows)) return null;
-      for (const c of rows) { const p = (pick as (c: unknown) => string | undefined)(c); if (typeof p === "string") paths.push(p); }
+      for (const c of rows) {
+        const p = (pick as (c: unknown) => string | undefined)(c);
+        if (typeof p === "string") paths.push(p);
+      }
     }
     return paths;
-  } catch { return null; }
+  } catch {
+    return null;
+  }
 }
 
 /** Just before a move: the worktree is still clean, unlocked and not mid-operation, and the target is still free. Returns the reason to skip, or null. */
@@ -96,7 +141,9 @@ function recheck(r: TidyRow, repos: TidyRepo[], rows: TidyRow[]): string | null 
     if (w.locked) return "locked";
     if (w.midOp) return "mid-rebase or merge";
     if (fs.existsSync(r.to)) return "target exists";
-  } catch (e) { return `could not re-check (${(e as Error).message.split("\n")[0]})`; }
+  } catch (e) {
+    return `could not re-check (${(e as Error).message.split("\n")[0]})`;
+  }
   return null;
 }
 
@@ -107,7 +154,14 @@ export async function tidyCmd(d: TidyDeps): Promise<TidyRow[]> {
   const rows = planTidy({ root, wolf: d.wolf, repos, running: d.running, exists: (p) => fs.existsSync(p) });
   d.out(renderPlan(rows));
   if (d.running === null) d.out("note: running threads could not be read, so every worktree is skipped (pass --assume-idle to override)");
-  const dirs = planWorkspaceDirs({ root, wolf: d.wolf, repos, rows, dirs: kids(root).map((p) => ({ path: p, children: kids(p) })), hasYaml: (f) => fs.existsSync(f) });
+  const dirs = planWorkspaceDirs({
+    root,
+    wolf: d.wolf,
+    repos,
+    rows,
+    dirs: kids(root).map((p) => ({ path: p, children: kids(p) })),
+    hasYaml: (f) => fs.existsSync(f),
+  });
   const files = dirs.filter((x) => x.action === "write");
   const removals = dirs.filter((x) => x.action === "remove");
   if (d.apply && files.length) d.out("note: the workspace.yaml confirmation comes separately, after the moves");
@@ -118,7 +172,12 @@ export async function tidyCmd(d: TidyDeps): Promise<TidyRow[]> {
   if (moves.length && !(await d.confirm(`Move ${moves.length} worktree(s)? `))) throw new CliError("failed", "not confirmed");
   for (const r of moves) {
     const why = recheck(r, repos, rows);
-    if (why) { d.out(`skipped ${r.from}: ${why}`); r.action = "skip"; r.reason = why; continue; }
+    if (why) {
+      d.out(`skipped ${r.from}: ${why}`);
+      r.action = "skip";
+      r.reason = why;
+      continue;
+    }
     if (r.main) {
       const tmp = `${r.from}.tidy-tmp`;
       fs.renameSync(r.from, tmp);
@@ -134,7 +193,15 @@ export async function tidyCmd(d: TidyDeps): Promise<TidyRow[]> {
     }
     d.out(`moved ${r.from} -> ${r.to}`);
   }
-  for (const r of removals) { try { fs.rmdirSync(r.dir); d.out(`removed ${r.dir}`); } catch { d.out(`kept ${r.dir} (not empty)`); } }
-  if (files.length && (await d.confirm(`Write ${files.length} workspace.yaml file(s)? `))) for (const f of files) fs.writeFileSync(path.join(f.dir, "workspace.yaml"), f.yaml!);
+  for (const r of removals) {
+    try {
+      fs.rmdirSync(r.dir);
+      d.out(`removed ${r.dir}`);
+    } catch {
+      d.out(`kept ${r.dir} (not empty)`);
+    }
+  }
+  if (files.length && (await d.confirm(`Write ${files.length} workspace.yaml file(s)? `)))
+    for (const f of files) fs.writeFileSync(path.join(f.dir, "workspace.yaml"), f.yaml!);
   return rows;
 }

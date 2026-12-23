@@ -29,11 +29,20 @@ async function setup() {
   const as = (who: "w1" | "w2" | "operator") => (who === "operator" ? cast.operator : cast.wolves[who]!);
   const hold = (id: string, who: "w1" | "w2" | "operator", method = "PUT", extra: Record<string, string> = {}) =>
     fetch(`${hub.url}/v1/work/${id}/hold`, { method, headers: { ...as(who), ...extra } });
-  const pending = async () => ((await (await fetch(`${hub.url}/v1/work/requests?status=pending`, { headers: cast.operator })).json()) as { requests: { id: string; kind: string; workId: string; target: string | null; requestedBy: { wolf: string } }[] }).requests;
+  const pending = async () =>
+    (
+      (await (await fetch(`${hub.url}/v1/work/requests?status=pending`, { headers: cast.operator })).json()) as {
+        requests: { id: string; kind: string; workId: string; target: string | null; requestedBy: { wolf: string } }[];
+      }
+    ).requests;
   const etag = async (id: string) => ((await (await fetch(`${hub.url}/v1/work/${id}`, { headers: cast.operator })).json()) as { etag: string }).etag;
   return { dir, seeded, roots, mk, hub, as, hold, pending, etag };
 }
-const ledger = (dir: string) => readFileSync(join(dir, "ledger", "work-events.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l) as { type: string });
+const ledger = (dir: string) =>
+  readFileSync(join(dir, "ledger", "work-events.jsonl"), "utf8")
+    .trim()
+    .split("\n")
+    .map((l) => JSON.parse(l) as { type: string });
 
 describe("PUT /v1/work/:id/hold", () => {
   it("starts a ready unit for its assignee: one work.staged (approved -> in_build), assignee unchanged, no holder, revision bumped", async () => {
@@ -108,7 +117,11 @@ describe("PUT /v1/work/:id/hold", () => {
     const id = s.mk("task");
     stageWork(s.roots, id, "approved");
     const stale = await s.etag(id);
-    await fetch(`${s.hub.url}/v1/work/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json", ...s.as("operator") }, body: JSON.stringify({ title: "Renamed" }) });
+    await fetch(`${s.hub.url}/v1/work/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", ...s.as("operator") },
+      body: JSON.stringify({ title: "Renamed" }),
+    });
     expect((await s.hold(id, "w1", "PUT", { "If-Match": stale })).status).toBe(412);
     expect(loadWorkState(s.roots).get(id as never)!.stage).toBe("approved");
     const replay = await s.hold(id, "w1", "PUT", { "If-Match": stale, "Idempotency-Key": "k-hold", "Wolfpack-Replay": "1" });
@@ -127,7 +140,11 @@ describe("a replayed start the hub would refuse", () => {
     const s = await setup();
     const id = s.mk("task"); // still in plan: not ready to start
     const stale = await s.etag(id);
-    await fetch(`${s.hub.url}/v1/work/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json", ...s.as("operator") }, body: JSON.stringify({ title: "Renamed" }) });
+    await fetch(`${s.hub.url}/v1/work/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", ...s.as("operator") },
+      body: JSON.stringify({ title: "Renamed" }),
+    });
     const replay = await s.hold(id, "w1", "PUT", { "If-Match": stale, "Idempotency-Key": "k-refused", "Wolfpack-Replay": "1" });
     expect(replay.status).toBeGreaterThanOrEqual(400);
     expect(((await replay.json()) as { error: { code: string } }).error.code).not.toBe("conflict");

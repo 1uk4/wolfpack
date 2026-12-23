@@ -37,7 +37,13 @@ describe("emitCrawl roots", () => {
     writeFileSync(join(runDir, "topics.json"), JSON.stringify([[topic, { title: "T", summary: "s", body: "body text", events: [] }]]));
     const ops = tmp("ops");
     const denLocal = join(tmp("den"), "kb");
-    const r = emitCrawl(runDir, { kb: kbFor({ opsRoot: ops, kbBase: "", denLocal }), wolf: "w", sinkBase: tmp("emit-sink"), quiet: true, roots: { opsRoot: ops, kbBase: "", denLocal } });
+    const r = emitCrawl(runDir, {
+      kb: kbFor({ opsRoot: ops, kbBase: "", denLocal }),
+      wolf: "w",
+      sinkBase: tmp("emit-sink"),
+      quiet: true,
+      roots: { opsRoot: ops, kbBase: "", denLocal },
+    });
     expect(r.emitted).toBe(1);
     expect(r.dest).toBe(`${ops}/inbox/w`);
     expect(readdirSync(join(ops, "inbox", "w")).length).toBeGreaterThan(0);

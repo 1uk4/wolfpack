@@ -121,7 +121,8 @@ export function roConfigBlock(alias: string, hostName: string, keyPath: string):
   return `Host ${alias}-ro\n  HostName ${hostName}\n  User ${RO_USER}\n  IdentityFile ${keyPath}\n  IdentitiesOnly yes\n  BatchMode yes\n`;
 }
 
-export const roOpsLine = (alias: string): string => `ssh ${alias}-ro logs wolfd@<name> 200   # read-only investigator access (${RO_USER}); also: status [unit], versions, health`;
+export const roOpsLine = (alias: string): string =>
+  `ssh ${alias}-ro logs wolfd@<name> 200   # read-only investigator access (${RO_USER}); also: status [unit], versions, health`;
 
 /** Key file, wolfpack ssh config and the user's own ssh config, under the given home. */
 export function roPaths(home: string, alias: string) {
@@ -142,7 +143,10 @@ function writeAtomic(file: string, text: string, defaultMode: number): void {
 export function writeRoConfig(home: string, alias: string, block: string): void {
   const p = roPaths(home, alias);
   const read = (f: string) => (existsSync(f) ? readFileSync(f, "utf8") : "");
-  const cur = read(p.config).split(/\n(?=Host )/).filter((b) => b.trim() && !b.startsWith(`Host ${alias}-ro\n`)).map((b) => b.trimEnd() + "\n");
+  const cur = read(p.config)
+    .split(/\n(?=Host )/)
+    .filter((b) => b.trim() && !b.startsWith(`Host ${alias}-ro\n`))
+    .map((b) => b.trimEnd() + "\n");
   writeAtomic(p.config, [...cur, block].join("\n"), 0o600);
   const inc = `Include "${p.config}"`;
   // A symlinked ~/.ssh/config stays a symlink: write next to the real file.

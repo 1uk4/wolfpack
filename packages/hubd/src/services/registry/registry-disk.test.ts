@@ -29,7 +29,9 @@ describe("registry disk files", () => {
     const r = createRegistry({ dataDir: dir });
     await r.setInstances("box", [row("a", "/p1")]);
     const raw = readFileSync(side(dir, "registry-instances.json"), "utf8");
-    expect(raw).toBe('{\n  "instances": [\n    {\n      "workspace": "wp",\n      "wolf": "a",\n      "path": "/p1",\n      "id": "box:a:wp",\n      "host": "box",\n      "seenAt": "2026-03-04T05:06:07.000Z"\n    }\n  ]\n}\n');
+    expect(raw).toBe(
+      '{\n  "instances": [\n    {\n      "workspace": "wp",\n      "wolf": "a",\n      "path": "/p1",\n      "id": "box:a:wp",\n      "host": "box",\n      "seenAt": "2026-03-04T05:06:07.000Z"\n    }\n  ]\n}\n',
+    );
     expect(readdirSync(dirname(side(dir, "x"))).filter((f) => f.endsWith(".tmp"))).toEqual([]);
   });
 
@@ -57,7 +59,10 @@ describe("registry disk files", () => {
   it("loads a hand-written compact sidecar with its rows", () => {
     const dir = mkdir();
     mkdirSync(dirname(side(dir, "x")), { recursive: true });
-    writeFileSync(side(dir, "registry-instances.json"), JSON.stringify({ instances: [{ id: "box:a:wp", host: "box", wolf: "a", workspace: "wp", path: "/p", seenAt: "2026-01-01T00:00:00.000Z" }] }));
+    writeFileSync(
+      side(dir, "registry-instances.json"),
+      JSON.stringify({ instances: [{ id: "box:a:wp", host: "box", wolf: "a", workspace: "wp", path: "/p", seenAt: "2026-01-01T00:00:00.000Z" }] }),
+    );
     const r = createRegistry({ dataDir: dir });
     expect(r.instances().map((i) => [i.id, i.path])).toEqual([["box:a:wp", "/p"]]);
   });
@@ -137,6 +142,8 @@ describe("registry disk files: update paths and seeds", () => {
     mkdirSync(f, { recursive: true }); // the target is a directory: rename of the temp file fails
     const r = createRegistry({ dataDir: dir, log: () => {} });
     await expect(r.setInstances("box", [row("a", "/p1")])).rejects.toBeTruthy();
-    expect(readFileSync(`${f}.tmp`, "utf8")).toBe('{\n  "instances": [\n    {\n      "workspace": "wp",\n      "wolf": "a",\n      "path": "/p1",\n      "id": "box:a:wp",\n      "host": "box",\n      "seenAt": "2026-03-04T05:06:07.000Z"\n    }\n  ]\n}\n');
+    expect(readFileSync(`${f}.tmp`, "utf8")).toBe(
+      '{\n  "instances": [\n    {\n      "workspace": "wp",\n      "wolf": "a",\n      "path": "/p1",\n      "id": "box:a:wp",\n      "host": "box",\n      "seenAt": "2026-03-04T05:06:07.000Z"\n    }\n  ]\n}\n',
+    );
   });
 });

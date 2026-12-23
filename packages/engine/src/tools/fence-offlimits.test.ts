@@ -69,7 +69,8 @@ it("never refuses a worktree's own files, even when an off-limits entry is an an
   }
 });
 
-const fakeTool = (name: string) => fenceReadTool({ name, execute: () => "ran" } as never) as unknown as { execute: (args: object, api: object, ctx: unknown) => unknown };
+const fakeTool = (name: string) =>
+  fenceReadTool({ name, execute: () => "ran" } as never) as unknown as { execute: (args: object, api: object, ctx: unknown) => unknown };
 
 it("a recursive grep or find started above an off-limits entry is refused; listing or reading the folder itself is not", () => {
   const api = { env: { cwd: a } };

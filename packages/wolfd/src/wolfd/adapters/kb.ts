@@ -9,4 +9,6 @@ import type { KbPort } from "../ports/kb.js";
 
 const kbAdapter: KbPort = { ...core, ...store, ...librarian, ...read, ...graph, hubKbFromEnv, startHubKb };
 
-export function kb(): KbPort { return kbAdapter; }
+export function kb(): KbPort {
+  return kbAdapter;
+}

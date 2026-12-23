@@ -11,7 +11,13 @@ import { readUsageLog, STEPS } from "@wolfpack/usage";
 function sse(text: string): Response {
   const usage = { input_tokens: 11, output_tokens: 0, cache_read_input_tokens: 500, cache_creation_input_tokens: 40 };
   const events = [
-    ["message_start", { type: "message_start", message: { id: "m1", type: "message", role: "assistant", model: "m", content: [], stop_reason: null, stop_sequence: null, usage } }],
+    [
+      "message_start",
+      {
+        type: "message_start",
+        message: { id: "m1", type: "message", role: "assistant", model: "m", content: [], stop_reason: null, stop_sequence: null, usage },
+      },
+    ],
     ["content_block_start", { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } }],
     ["content_block_delta", { type: "content_block_delta", index: 0, delta: { type: "text_delta", text } }],
     ["content_block_stop", { type: "content_block_stop", index: 0 }],
@@ -40,7 +46,10 @@ describe("engine usage log", () => {
   });
 
   it("appends one event per call with tokens, step and billing", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => sse('{"ok": true}')));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => sse('{"ok": true}')),
+    );
     const den = fs.mkdtempSync(path.join(os.tmpdir(), "usage-den-"));
     const engine = createEngine({
       provider: "anthropic",
@@ -68,9 +77,20 @@ describe("engine usage log", () => {
   });
 
   it("stamps machine and workspace from the provider and keeps the step; machine falls back to WOLFPACK_MACHINE_ID", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => sse('{"ok": true}')));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => sse('{"ok": true}')),
+    );
     const den = fs.mkdtempSync(path.join(os.tmpdir(), "usage-den-"));
-    await call(createEngine({ provider: "anthropic", apiKey: "k", defaultModel: "m", usageLog: { den, wolf: "alpha" }, usageStamp: () => ({ machine: "mac-1", workspace: "/w/a" }) }));
+    await call(
+      createEngine({
+        provider: "anthropic",
+        apiKey: "k",
+        defaultModel: "m",
+        usageLog: { den, wolf: "alpha" },
+        usageStamp: () => ({ machine: "mac-1", workspace: "/w/a" }),
+      }),
+    );
     vi.stubEnv("WOLFPACK_MACHINE_ID", "mac-2");
     await call(createEngine({ provider: "anthropic", apiKey: "k", defaultModel: "m", usageLog: { den, wolf: "alpha" } }));
     const [a, b] = readUsageLog(den);
@@ -81,7 +101,10 @@ describe("engine usage log", () => {
   });
 
   it("defaults to WOLF_DEN / WOLF_NAME and can be turned off", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => sse('{"ok": true}')));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => sse('{"ok": true}')),
+    );
     const den = fs.mkdtempSync(path.join(os.tmpdir(), "usage-den-"));
     vi.stubEnv("WOLF_DEN", den);
     vi.stubEnv("WOLF_NAME", "librarian");
@@ -93,7 +116,10 @@ describe("engine usage log", () => {
   });
 
   it("writes nothing when no den is known", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => sse('{"ok": true}')));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => sse('{"ok": true}')),
+    );
     await expect(call(createEngine({ provider: "anthropic", apiKey: "k", defaultModel: "m" }))).resolves.toEqual({ ok: true });
   });
 });

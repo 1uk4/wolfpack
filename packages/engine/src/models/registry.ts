@@ -46,7 +46,10 @@ export function providersInUse(table: Pick<ModelTable, "transport" | "tiers">): 
   return ids;
 }
 
-export function buildModelRegistry(providers: readonly string[], opts: BuildWolfModelsOptions): Required<Pick<WolfModels, "dispose" | "forget">> & { models: Models } {
+export function buildModelRegistry(
+  providers: readonly string[],
+  opts: BuildWolfModelsOptions,
+): Required<Pick<WolfModels, "dispose" | "forget">> & { models: Models } {
   const factories = opts.factories ?? PROVIDER_FACTORIES;
   const ctx: ProviderContext = { cwd: opts.cwd, env: opts.env ?? process.env, ...(opts.seams ? { seams: opts.seams } : {}) };
   const models = createModels();
@@ -61,7 +64,12 @@ export function buildModelRegistry(providers: readonly string[], opts: BuildWolf
       models.setProvider(handle.provider);
     }
   } catch (err) {
-    for (const h of handles) try { h.dispose?.(); } catch { /* best effort */ }
+    for (const h of handles)
+      try {
+        h.dispose?.();
+      } catch {
+        /* best effort */
+      }
     throw err;
   }
   const lookups = opts.lookups ?? LOOKUP_MODELS;
@@ -72,8 +80,24 @@ export function buildModelRegistry(providers: readonly string[], opts: BuildWolf
   }
   return {
     models,
-    dispose: () => { if (disposed) return; disposed = true; for (const h of handles) try { h.dispose?.(); } catch { /* best effort */ } },
-    forget: (sessionId) => { for (const h of handles) try { h.forget?.(sessionId); } catch { /* best effort */ } },
+    dispose: () => {
+      if (disposed) return;
+      disposed = true;
+      for (const h of handles)
+        try {
+          h.dispose?.();
+        } catch {
+          /* best effort */
+        }
+    },
+    forget: (sessionId) => {
+      for (const h of handles)
+        try {
+          h.forget?.(sessionId);
+        } catch {
+          /* best effort */
+        }
+    },
   };
 }
 
@@ -93,7 +117,15 @@ export function storedProviderIds(storagePath: string): string[] {
         for (const m of String(row.v).matchAll(/"provider"\s*:\s*"([^"]+)"/g)) ids.add(m[1]!);
       }
     }
-  } catch { /* unreadable store: nothing to register */ } finally { try { db?.close(); } catch { /* ignore */ } }
+  } catch {
+    /* unreadable store: nothing to register */
+  } finally {
+    try {
+      db?.close();
+    } catch {
+      /* ignore */
+    }
+  }
   return [...ids];
 }
 
@@ -107,6 +139,7 @@ export function buildWolfModels(table: Pick<ModelTable, "transport" | "tiers">, 
   const ids = providersInUse(table);
   // WOLFPACK_ANTHROPIC_BASE_URL needs our own registry (the anthropic factory applies it); the engine's default one would call api.anthropic.com.
   const baseUrlOverride = !!(opts.env ?? process.env).WOLFPACK_ANTHROPIC_BASE_URL?.trim();
-  if (!baseUrlOverride && ids.every((id) => id === "anthropic") && !(opts.storedProviders ?? []).some((id) => id !== "anthropic")) return { dispose: () => {}, forget: () => {} };
+  if (!baseUrlOverride && ids.every((id) => id === "anthropic") && !(opts.storedProviders ?? []).some((id) => id !== "anthropic"))
+    return { dispose: () => {}, forget: () => {} };
   return buildModelRegistry(ids, opts);
 }

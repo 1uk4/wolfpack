@@ -3,7 +3,12 @@ import { defaultPath, fetchSite, isPublicSuffix, parseSetCookie, selectCookies, 
 
 const ck = (o: Partial<JarCookie> & { name: string }): JarCookie => ({ value: "v", domain: ".example.com", path: "/", ...o });
 const names = (c: JarCookie[]) => c.map((x) => x.name).sort();
-const jar = [ck({ name: "strict", sameSite: "Strict" }), ck({ name: "lax", sameSite: "Lax" }), ck({ name: "none", sameSite: "None", secure: true }), ck({ name: "unset" })];
+const jar = [
+  ck({ name: "strict", sameSite: "Strict" }),
+  ck({ name: "lax", sameSite: "Lax" }),
+  ck({ name: "none", sameSite: "None", secure: true }),
+  ck({ name: "unset" }),
+];
 const base = { requestUrl: "https://www.example.com/a", method: "GET" };
 
 describe("selectCookies", () => {
@@ -24,9 +29,20 @@ describe("selectCookies", () => {
     expect(selectCookies(jar, { ...base, site: "cross-site", topLevelNavigation: false })).toEqual([]);
   });
   it("still applies secure, domain, path and expiry", () => {
-    const j = [ck({ name: "sec", secure: true }), ck({ name: "host", domain: "www.example.com" }), ck({ name: "other", domain: ".evil.com" }), ck({ name: "p", path: "/zzz" }), ck({ name: "old", expires: 1 })];
-    expect(names(selectCookies(j, { requestUrl: "http://www.example.com/a", method: "GET", site: "same-origin", topLevelNavigation: false }))).toEqual(["host"]);
-    expect(names(selectCookies(j, { requestUrl: "https://www.example.com/a", method: "GET", site: "same-origin", topLevelNavigation: false }))).toEqual(["host", "sec"]);
+    const j = [
+      ck({ name: "sec", secure: true }),
+      ck({ name: "host", domain: "www.example.com" }),
+      ck({ name: "other", domain: ".evil.com" }),
+      ck({ name: "p", path: "/zzz" }),
+      ck({ name: "old", expires: 1 }),
+    ];
+    expect(names(selectCookies(j, { requestUrl: "http://www.example.com/a", method: "GET", site: "same-origin", topLevelNavigation: false }))).toEqual([
+      "host",
+    ]);
+    expect(names(selectCookies(j, { requestUrl: "https://www.example.com/a", method: "GET", site: "same-origin", topLevelNavigation: false }))).toEqual([
+      "host",
+      "sec",
+    ]);
     expect(names(selectCookies(j, { requestUrl: "https://notexample.com/a", method: "GET", site: "same-origin", topLevelNavigation: false }))).toEqual([]);
   });
 });

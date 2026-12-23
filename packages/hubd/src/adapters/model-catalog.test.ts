@@ -4,9 +4,17 @@ import { DEFAULT_PRICES } from "@wolfpack/usage";
 import { KNOWN_MODELS } from "@wolfpack/engine";
 import { BUILTIN_MODELS, modelCatalog, modelQueryAllowed, type CatalogMachine } from "./model-catalog.js";
 
-const workerd = (keys: { slot: string; present: boolean }[]): InventoryEntry => ({ machine: "m", kind: "workerd", id: "m", keys } as InventoryEntry);
-const wolfd = (id: string, transport?: "api" | "subscription"): InventoryEntry => ({ machine: "m", kind: "wolfd", id, ...(transport ? { transport } : {}) } as InventoryEntry);
-const mach = (id: string, machine: string, entries: InventoryEntry[], extra: Partial<CatalogMachine> = {}): CatalogMachine => ({ id, machine, entries, link: "online", at: 100, ...extra });
+const workerd = (keys: { slot: string; present: boolean }[]): InventoryEntry => ({ machine: "m", kind: "workerd", id: "m", keys }) as InventoryEntry;
+const wolfd = (id: string, transport?: "api" | "subscription"): InventoryEntry =>
+  ({ machine: "m", kind: "wolfd", id, ...(transport ? { transport } : {}) }) as InventoryEntry;
+const mach = (id: string, machine: string, entries: InventoryEntry[], extra: Partial<CatalogMachine> = {}): CatalogMachine => ({
+  id,
+  machine,
+  entries,
+  link: "online",
+  at: 100,
+  ...extra,
+});
 const row = (c: ReturnType<typeof modelCatalog>, id: string) => c.models.find((m) => m.id === id)!;
 
 describe("model catalog prices", () => {

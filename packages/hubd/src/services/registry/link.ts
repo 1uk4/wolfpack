@@ -137,7 +137,14 @@ interface Conn {
 }
 
 export function createLink(opts: LinkOptions): Link {
-  const t: LinkTimers = { heartbeatMs: LINK_HEARTBEAT_MS, deadAfterMs: LINK_DEAD_AFTER_MS, helloTimeoutMs: LINK_HELLO_TIMEOUT_MS, asleepOfflineMs: LINK_ASLEEP_OFFLINE_MS, relayHeadTimeoutMs: LINK_RELAY_HEAD_TIMEOUT_MS, ...opts.timers };
+  const t: LinkTimers = {
+    heartbeatMs: LINK_HEARTBEAT_MS,
+    deadAfterMs: LINK_DEAD_AFTER_MS,
+    helloTimeoutMs: LINK_HELLO_TIMEOUT_MS,
+    asleepOfflineMs: LINK_ASLEEP_OFFLINE_MS,
+    relayHeadTimeoutMs: LINK_RELAY_HEAD_TIMEOUT_MS,
+    ...opts.timers,
+  };
   let epochs = 0;
   const log = opts.log ?? ((m: string) => console.log(m));
   const wss = new WebSocketServer({ noServer: true, maxPayload: LINK_HELLO_MAX_PAYLOAD });
@@ -207,7 +214,8 @@ export function createLink(opts: LinkOptions): Link {
   const send = (c: Conn, f: LinkFrame, flushed?: () => void) => {
     if (c.ws.readyState === c.ws.OPEN) c.ws.send(encodeLinkFrame(f), flushed ? () => flushed() : undefined);
   };
-  const sendError = (c: Conn, code: LinkErrorCode, message?: string, details?: Record<string, string | number>) => send(c, { t: "error", code, ...(message ? { message } : {}), ...(details ? { details } : {}) });
+  const sendError = (c: Conn, code: LinkErrorCode, message?: string, details?: Record<string, string | number>) =>
+    send(c, { t: "error", code, ...(message ? { message } : {}), ...(details ? { details } : {}) });
   const clearTimers = (c: Conn) => {
     clearTimeout(c.helloTimer);
     clearInterval(c.pingTimer);
@@ -293,11 +301,25 @@ export function createLink(opts: LinkOptions): Link {
     // Hello accepted: now allow full-size frames (ws keeps the limit on the receiver; there is no public setter).
     const receiver = (c.ws as unknown as { _receiver?: { _maxPayload?: number } })._receiver;
     if (receiver && typeof receiver._maxPayload === "number") receiver._maxPayload = LINK_MAX_PAYLOAD;
-    else log(`hubd: WARNING link ${c.hostId}: ws internals changed (no _receiver._maxPayload); this connection stays limited to ${LINK_HELLO_MAX_PAYLOAD} bytes per frame`);
+    else
+      log(
+        `hubd: WARNING link ${c.hostId}: ws internals changed (no _receiver._maxPayload); this connection stays limited to ${LINK_HELLO_MAX_PAYLOAD} bytes per frame`,
+      );
     if (result.rejected.length) log(`hubd: link ${c.hostId}: rejected wolves ${result.rejected.map(q).join(", ")}`);
     const all = grantedAll();
     const granted = all ? (all.get(c.hostId) ?? []) : undefined;
-    send(c, { t: "welcome", v: LINK_PROTOCOL_VERSION, heartbeatMs: t.heartbeatMs, deadAfterMs: t.deadAfterMs, retired: result.retired, rejected: result.rejected, domainMismatch: result.domainMismatch, hubRevisions: {}, ...(granted ? { grantedDomains: granted } : {}), ...(opts.onReport ? { inventory: true, presence: true, instances: true } : {}) });
+    send(c, {
+      t: "welcome",
+      v: LINK_PROTOCOL_VERSION,
+      heartbeatMs: t.heartbeatMs,
+      deadAfterMs: t.deadAfterMs,
+      retired: result.retired,
+      rejected: result.rejected,
+      domainMismatch: result.domainMismatch,
+      hubRevisions: {},
+      ...(granted ? { grantedDomains: granted } : {}),
+      ...(opts.onReport ? { inventory: true, presence: true, instances: true } : {}),
+    });
     if (granted) sentGrants.set(c.hostId, JSON.stringify(granted));
     else sentGrants.delete(c.hostId);
     setPresence(c.hostId, "online");
@@ -309,7 +331,9 @@ export function createLink(opts: LinkOptions): Link {
 
   function versionMismatch(c: Conn, v: unknown) {
     clearTimeout(c.helloTimer);
-    sendError(c, "version_mismatch", `hub speaks link protocol ${LINK_PROTOCOL_VERSION}, worker sent ${String(v).slice(0, 12)}`, { supported: LINK_PROTOCOL_VERSION });
+    sendError(c, "version_mismatch", `hub speaks link protocol ${LINK_PROTOCOL_VERSION}, worker sent ${String(v).slice(0, 12)}`, {
+      supported: LINK_PROTOCOL_VERSION,
+    });
     hubClose(c, LINK_CLOSE.incompatible, "incompatible");
   }
 
@@ -389,7 +413,19 @@ export function createLink(opts: LinkOptions): Link {
   }
 
   function connect(ws: WebSocket, id: AuthIdentity & { tokenId: string; hostId: string }) {
-    const c: Conn = { ws, tokenId: id.tokenId, hostId: id.hostId, scoped: id.explicitScope === true, sleeping: false, activeAt: 0, sleptAt: 0, bye: false, hubClosed: false, queue: Promise.resolve(), epoch: ++epochs };
+    const c: Conn = {
+      ws,
+      tokenId: id.tokenId,
+      hostId: id.hostId,
+      scoped: id.explicitScope === true,
+      sleeping: false,
+      activeAt: 0,
+      sleptAt: 0,
+      bye: false,
+      hubClosed: false,
+      queue: Promise.resolve(),
+      epoch: ++epochs,
+    };
     conns.add(c);
     c.helloTimer = setTimeout(() => hubClose(c, LINK_CLOSE.noHello, "no hello"), t.helloTimeoutMs);
     c.helloTimer.unref();
@@ -404,7 +440,9 @@ export function createLink(opts: LinkOptions): Link {
 
   const reject = (socket: Duplex, status: string, body?: unknown) => {
     const text = body === undefined ? "" : JSON.stringify(body);
-    socket.write(`HTTP/1.1 ${status}\r\nConnection: close\r\n${text ? "Content-Type: application/json\r\n" : ""}Content-Length: ${Buffer.byteLength(text)}\r\n\r\n${text}`);
+    socket.write(
+      `HTTP/1.1 ${status}\r\nConnection: close\r\n${text ? "Content-Type: application/json\r\n" : ""}Content-Length: ${Buffer.byteLength(text)}\r\n\r\n${text}`,
+    );
     socket.destroy();
   };
 

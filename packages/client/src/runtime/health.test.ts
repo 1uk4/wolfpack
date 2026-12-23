@@ -17,10 +17,12 @@ async function serve(handler: Parameters<typeof createServer>[1]): Promise<strin
   await new Promise<void>((r) => s.listen(0, "127.0.0.1", () => r()));
   return `http://127.0.0.1:${(s.address() as AddressInfo).port}/healthz`;
 }
-const json = (body: unknown, status = 200) => (_req: unknown, res: import("node:http").ServerResponse) => {
-  res.writeHead(status, { "content-type": "application/json" });
-  res.end(JSON.stringify(body));
-};
+const json =
+  (body: unknown, status = 200) =>
+  (_req: unknown, res: import("node:http").ServerResponse) => {
+    res.writeHead(status, { "content-type": "application/json" });
+    res.end(JSON.stringify(body));
+  };
 
 describe("probeHealth", () => {
   it("grades a prompt, low-lag answer ok and carries lag and body", async () => {

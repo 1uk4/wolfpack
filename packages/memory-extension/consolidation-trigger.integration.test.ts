@@ -37,7 +37,10 @@ const eventually = (fn: () => void) => vi.waitFor(fn, { timeout: 5000, interval:
 /** Negative assertions: `fn` holds across a few ticks (the tick period is 50ms). */
 async function staysTrue(fn: () => void, ms = 300): Promise<void> {
   const end = Date.now() + ms;
-  while (Date.now() < end) { fn(); await sleep(25); }
+  while (Date.now() < end) {
+    fn();
+    await sleep(25);
+  }
   fn();
 }
 
@@ -47,7 +50,19 @@ function stubEngine(): Engine {
       if (step === "classify") return schema.parse({ observations: [{ timestamp: "2026-10-25 10:01", content: "We cache session lookups for five minutes" }] });
       if (step === "consolidate") {
         return schema.parse({
-          actions: [{ sessionTopicId: "x", action: "create", reasoning: "new", result: { id: "caching", title: "Caching", summary: "Session lookups are cached", body: "Cache session lookups for five minutes because the profile endpoint is the hot path." } }],
+          actions: [
+            {
+              sessionTopicId: "x",
+              action: "create",
+              reasoning: "new",
+              result: {
+                id: "caching",
+                title: "Caching",
+                summary: "Session lookups are cached",
+                body: "Cache session lookups for five minutes because the profile endpoint is the hot path.",
+              },
+            },
+          ],
         });
       }
       throw new Error(`unexpected step ${step}`);
@@ -58,26 +73,52 @@ function stubEngine(): Engine {
 function seedPool(den: string): void {
   const dir = join(den, ".memory", "pool");
   mkdirSync(dir, { recursive: true });
-  const row = { timestamp: "2026-10-25T10:00:00", content: "Observation: we cache session lookups for five minutes", recordedAt: "2026-10-25T10:00:00Z", domain: "wolfpack" };
+  const row = {
+    timestamp: "2026-10-25T10:00:00",
+    content: "Observation: we cache session lookups for five minutes",
+    recordedAt: "2026-10-25T10:00:00Z",
+    domain: "wolfpack",
+  };
   writeFileSync(join(dir, "observations.jsonl"), JSON.stringify(row) + "\n");
 }
 
 /** Boot a wolf with one observation recorded; `during` runs while it is up. Returns the logs seen, split at close. */
-async function withWolf(consolidation: Record<string, unknown>, during: (w: { den: string; logs: () => string[]; session: string }) => Promise<void>, afterClose?: (w: { den: string; logs: () => string[] }) => Promise<void>) {
+async function withWolf(
+  consolidation: Record<string, unknown>,
+  during: (w: { den: string; logs: () => string[]; session: string }) => Promise<void>,
+  afterClose?: (w: { den: string; logs: () => string[] }) => Promise<void>,
+) {
   const den = mkdtempSync(join(tmpdir(), "trig-"));
   dirs.push(den);
   const lines: string[] = [];
   vi.spyOn(console, "log").mockImplementation((...a: unknown[]) => void lines.push(a.join(" ")));
   const sm = createScriptedModel([fauxAssistantMessage("REPLY we decided to cache the session lookups for five minutes because of the hot path.")]);
   const registry = createRegistry();
-  registry.install(adaptToDurable(createMemoryExtension({ live: true, engine: stubEngine(), consolidation, intervalMs: 50 } as never, { wolfDen: den, wolfName: "w", domains: ["wolfpack"], wolfConfig: {}, env: {} }), { wolfDen: den, wolfName: "w" }));
-  const harness = await Harness.open(await openNodeSqliteStorage(join(den, "session.sqlite")), { models: sm.models, registry, env: ({ cwd }) => new NodeExecutionEnv({ cwd: cwd ?? den }) }, ctx);
+  registry.install(
+    adaptToDurable(
+      createMemoryExtension({ live: true, engine: stubEngine(), consolidation, intervalMs: 50 } as never, {
+        wolfDen: den,
+        wolfName: "w",
+        domains: ["wolfpack"],
+        wolfConfig: {},
+        env: {},
+      }),
+      { wolfDen: den, wolfName: "w" },
+    ),
+  );
+  const harness = await Harness.open(
+    await openNodeSqliteStorage(join(den, "session.sqlite")),
+    { models: sm.models, registry, env: ({ cwd }) => new NodeExecutionEnv({ cwd: cwd ?? den }) },
+    ctx,
+  );
   const detach = attachConversationReader(harness, den); // no host timer: the extension owns it
   const root = await harness.root(ctx, { agent: { model: { provider: sm.provider, modelId: sm.modelId } } });
   harness.resume();
   await root.submit({ type: "input", content: "USER please remember the caching decision we made today.", whenBusy: "reject" }, ctx);
   await root.waitForIdle(ctx);
-  await eventually(() => expect(existsSync(join(den, ".memory", "pool", "observations.jsonl")) || existsSync(join(den, ".memory", "sessions", "durable", "caching.md"))).toBe(true));
+  await eventually(() =>
+    expect(existsSync(join(den, ".memory", "pool", "observations.jsonl")) || existsSync(join(den, ".memory", "sessions", "durable", "caching.md"))).toBe(true),
+  );
   try {
     await during({ den, logs: () => lines, session: join(den, ".memory/sessions/durable/caching.md") });
   } finally {
@@ -157,7 +198,12 @@ describe("memory.consolidation.trigger", () => {
       async ({ den, logs }) => {
         // quiescence: the log count stops changing (a tick already in flight at close has finished)
         let last = -1;
-        await eventually(() => { const n = count(logs(), TIMER); const same = n === last; last = n; if (!same) throw new Error("still logging"); });
+        await eventually(() => {
+          const n = count(logs(), TIMER);
+          const same = n === last;
+          last = n;
+          if (!same) throw new Error("still logging");
+        });
         seen = count(logs(), TIMER);
         seedPool(den);
         await staysTrue(() => expect(count(logs(), TIMER)).toBe(seen));
@@ -169,7 +215,15 @@ describe("memory.consolidation.trigger", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const den = mkdtempSync(join(tmpdir(), "trig-bad-"));
     dirs.push(den);
-    expect(() => createMemoryExtension({ live: true, engine: stubEngine(), consolidation: { trigger: "timer", interval: "soon" } } as never, { wolfDen: den, wolfName: "w", domains: ["wolfpack"], wolfConfig: {}, env: {} })).not.toThrow();
+    expect(() =>
+      createMemoryExtension({ live: true, engine: stubEngine(), consolidation: { trigger: "timer", interval: "soon" } } as never, {
+        wolfDen: den,
+        wolfName: "w",
+        domains: ["wolfpack"],
+        wolfConfig: {},
+        env: {},
+      }),
+    ).not.toThrow();
     expect(warn.mock.calls.some((c) => /invalid memory.consolidation.interval "soon": using 4h/.test(String(c[0])))).toBe(true);
   });
 });
@@ -193,7 +247,10 @@ describe("consolidation interval normaliser", () => {
 function appendPool(den: string, content: string): void {
   const dir = join(den, ".memory", "pool");
   mkdirSync(dir, { recursive: true });
-  appendFileSync(join(dir, "observations.jsonl"), JSON.stringify({ timestamp: "2026-10-25T10:00:00", content, recordedAt: new Date().toISOString(), domain: "wolfpack" }) + "\n");
+  appendFileSync(
+    join(dir, "observations.jsonl"),
+    JSON.stringify({ timestamp: "2026-10-25T10:00:00", content, recordedAt: new Date().toISOString(), domain: "wolfpack" }) + "\n",
+  );
 }
 
 interface BootOpts {
@@ -212,14 +269,28 @@ interface BootOpts {
 }
 
 /** Boot only (no message). `seed` runs before boot. Counts engine consolidate calls and 50ms timers (the intervalMs seam). */
-async function bootOnly(consolidation: Record<string, unknown>, seed: ((den: string) => void) | undefined, during: (w: { den: string; consolidateCalls: () => number; timers: () => number; harnessRoot: () => Promise<void> }) => Promise<void>, opts: BootOpts = {}) {
+async function bootOnly(
+  consolidation: Record<string, unknown>,
+  seed: ((den: string) => void) | undefined,
+  during: (w: { den: string; consolidateCalls: () => number; timers: () => number; harnessRoot: () => Promise<void> }) => Promise<void>,
+  opts: BootOpts = {},
+) {
   const den = mkdtempSync(join(tmpdir(), "boot-"));
   dirs.push(den);
   if (seed) seed(den);
   vi.spyOn(console, "log").mockImplementation((...a: unknown[]) => void opts.logs?.push(a.join(" ")));
   let consolidates = 0;
   const base = stubEngine();
-  const engine = { call: (step: string, schema: never, ...rest: never[]) => { if (step === "consolidate") { consolidates++; opts.onConsolidate?.(den, consolidates); if (opts.gate) return opts.gate.then(() => (base.call as (...a: unknown[]) => unknown)(step, schema, ...rest)); } return (base.call as (...a: unknown[]) => unknown)(step, schema, ...rest); } } as unknown as Engine;
+  const engine = {
+    call: (step: string, schema: never, ...rest: never[]) => {
+      if (step === "consolidate") {
+        consolidates++;
+        opts.onConsolidate?.(den, consolidates);
+        if (opts.gate) return opts.gate.then(() => (base.call as (...a: unknown[]) => unknown)(step, schema, ...rest));
+      }
+      return (base.call as (...a: unknown[]) => unknown)(step, schema, ...rest);
+    },
+  } as unknown as Engine;
   const realSetInterval = globalThis.setInterval;
   let timers = 0;
   vi.spyOn(globalThis, "setInterval").mockImplementation(((fn: never, ms?: number, ...a: never[]) => {
@@ -229,11 +300,21 @@ async function bootOnly(consolidation: Record<string, unknown>, seed: ((den: str
   const sm = createScriptedModel([fauxAssistantMessage("REPLY we decided to cache the session lookups for five minutes because of the hot path.")]);
   const registry = createRegistry();
   for (let i = 0; i < (opts.instances ?? 1); i++) {
-    const ext = createMemoryExtension({ live: true, engine, consolidation, intervalMs: 50, retryDelayMs: 20 } as never, { wolfDen: den, wolfName: "w", domains: ["wolfpack"], wolfConfig: {}, env: opts.env ?? {} });
+    const ext = createMemoryExtension({ live: true, engine, consolidation, intervalMs: 50, retryDelayMs: 20 } as never, {
+      wolfDen: den,
+      wolfName: "w",
+      domains: ["wolfpack"],
+      wolfConfig: {},
+      env: opts.env ?? {},
+    });
     if (i === 0 && opts.stopFirstBeforeAttach) ext.lifecycle?.stop?.();
     registry.install(adaptToDurable(ext, { wolfDen: den, wolfName: "w" }));
   }
-  const harness = await Harness.open(await openNodeSqliteStorage(join(den, "session.sqlite")), { models: sm.models, registry, env: ({ cwd }) => new NodeExecutionEnv({ cwd: cwd ?? den }) }, ctx);
+  const harness = await Harness.open(
+    await openNodeSqliteStorage(join(den, "session.sqlite")),
+    { models: sm.models, registry, env: ({ cwd }) => new NodeExecutionEnv({ cwd: cwd ?? den }) },
+    ctx,
+  );
   const detach = attachConversationReader(harness, den);
   try {
     const harnessRoot = async () => {
@@ -252,7 +333,16 @@ async function bootOnly(consolidation: Record<string, unknown>, seed: ((den: str
 /** A pool line tagged with a work item that has no Record store here: it stays pending (a residual) after a run. */
 function seedPoolWithResidual(den: string): void {
   seedPool(den);
-  appendFileSync(join(den, ".memory", "pool", "observations.jsonl"), JSON.stringify({ timestamp: "2026-10-25T10:00:01", content: "Observation: tagged leftover that stays pending", recordedAt: "2026-10-25T10:00:01Z", domain: "wolfpack", work: "work-wolfpack-zzzzzzz" }) + "\n");
+  appendFileSync(
+    join(den, ".memory", "pool", "observations.jsonl"),
+    JSON.stringify({
+      timestamp: "2026-10-25T10:00:01",
+      content: "Observation: tagged leftover that stays pending",
+      recordedAt: "2026-10-25T10:00:01Z",
+      domain: "wolfpack",
+      work: "work-wolfpack-zzzzzzz",
+    }) + "\n",
+  );
 }
 
 describe("boot-time consolidation timer", () => {
@@ -278,11 +368,23 @@ describe("boot-time consolidation timer", () => {
 
   it("an observation arriving mid-run is not stranded by the saved-pool marker", async () => {
     let appended = false;
-    await bootOnly({ trigger: "timer", poolTarget: 0 }, seedPool, async ({ den, consolidateCalls }) => {
-      await eventually(() => expect(consolidateCalls()).toBeGreaterThanOrEqual(2)); // the second run picks up the mid-run line
-      await eventually(() => expect(existsSync(join(den, ".memory/sessions/durable/caching.md"))).toBe(true));
-      await eventually(() => expect(readFileSync(join(den, ".memory", "pool", "observations.jsonl"), "utf8")).not.toContain("arrived mid-run"));
-    }, { onConsolidate: (den) => { if (!appended) { appended = true; appendPool(den, "Observation: arrived mid-run"); } } });
+    await bootOnly(
+      { trigger: "timer", poolTarget: 0 },
+      seedPool,
+      async ({ den, consolidateCalls }) => {
+        await eventually(() => expect(consolidateCalls()).toBeGreaterThanOrEqual(2)); // the second run picks up the mid-run line
+        await eventually(() => expect(existsSync(join(den, ".memory/sessions/durable/caching.md"))).toBe(true));
+        await eventually(() => expect(readFileSync(join(den, ".memory", "pool", "observations.jsonl"), "utf8")).not.toContain("arrived mid-run"));
+      },
+      {
+        onConsolidate: (den) => {
+          if (!appended) {
+            appended = true;
+            appendPool(den, "Observation: arrived mid-run");
+          }
+        },
+      },
+    );
   });
 
   it("with promotion available a tick folds the pool and runs the daily pass; it never promotes every topic", async () => {
@@ -296,47 +398,77 @@ describe("boot-time consolidation timer", () => {
       mkdirSync(join(den, "memory"), { recursive: true });
       writeFileSync(join(den, "memory", "active-hours.json"), JSON.stringify({ version: 1, hours: [`${today}T00`] }));
     };
-    await bootOnly({ trigger: "timer", poolTarget: 0 }, seed, async ({ den, consolidateCalls }) => {
-      await eventually(() => expect(consolidateCalls()).toBeGreaterThan(0));
-      await eventually(() => expect(JSON.parse(readFileSync(join(den, "memory", "promote-state.json"), "utf8")).lastActiveDayPassed).toBe(today));
-      expect(count(logs, /Timer-triggered consolidation/)).toBeGreaterThan(0);
-      expect(count(logs, /consolidate \+ promote/)).toBe(0);
-    }, { env: { KB_BASE: kb, KB_OPS: kb }, logs });
+    await bootOnly(
+      { trigger: "timer", poolTarget: 0 },
+      seed,
+      async ({ den, consolidateCalls }) => {
+        await eventually(() => expect(consolidateCalls()).toBeGreaterThan(0));
+        await eventually(() => expect(JSON.parse(readFileSync(join(den, "memory", "promote-state.json"), "utf8")).lastActiveDayPassed).toBe(today));
+        expect(count(logs, /Timer-triggered consolidation/)).toBeGreaterThan(0);
+        expect(count(logs, /consolidate \+ promote/)).toBe(0);
+      },
+      { env: { KB_BASE: kb, KB_OPS: kb }, logs },
+    );
   });
 
   it("a threshold trigger while a timer consolidation is running reuses it instead of starting a second", async () => {
     const logs: string[] = [];
     let release!: () => void;
-    const gate = new Promise<void>((r) => { release = r; });
-    await bootOnly({ trigger: "hybrid", threshold: 1, poolTarget: 0 }, seedPool, async ({ consolidateCalls, harnessRoot }) => {
-      try {
-        await eventually(() => expect(consolidateCalls()).toBe(1)); // the timer's consolidation is in flight
-        await harnessRoot(); // a message: the observation crosses the threshold while it runs
-        await staysTrue(() => expect(consolidateCalls()).toBe(1), 400);
-        expect(count(logs, THRESHOLD)).toBe(0); // the threshold path found the running one and did not start its own
-      } finally {
-        release();
-      }
-    }, { logs, gate });
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    await bootOnly(
+      { trigger: "hybrid", threshold: 1, poolTarget: 0 },
+      seedPool,
+      async ({ consolidateCalls, harnessRoot }) => {
+        try {
+          await eventually(() => expect(consolidateCalls()).toBe(1)); // the timer's consolidation is in flight
+          await harnessRoot(); // a message: the observation crosses the threshold while it runs
+          await staysTrue(() => expect(consolidateCalls()).toBe(1), 400);
+          expect(count(logs, THRESHOLD)).toBe(0); // the threshold path found the running one and did not start its own
+        } finally {
+          release();
+        }
+      },
+      { logs, gate },
+    );
   });
 
   it("an auto consolidation that times out is retried once and succeeds", async () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
-    await bootOnly({ trigger: "threshold", threshold: 1, poolTarget: 0 }, seedPool, async ({ den, consolidateCalls, harnessRoot }) => {
-      await harnessRoot();
-      await eventually(() => expect(existsSync(join(den, ".memory/sessions/durable/caching.md"))).toBe(true));
-      expect(consolidateCalls()).toBe(2);
-      expect(errors.mock.calls.some((c) => /attempt 1 of 2.*timed out after 360s/.test(String(c[0])))).toBe(true);
-    }, { onConsolidate: (_den, call) => { if (call === 1) throw new Error("timed out after 360s"); } });
+    await bootOnly(
+      { trigger: "threshold", threshold: 1, poolTarget: 0 },
+      seedPool,
+      async ({ den, consolidateCalls, harnessRoot }) => {
+        await harnessRoot();
+        await eventually(() => expect(existsSync(join(den, ".memory/sessions/durable/caching.md"))).toBe(true));
+        expect(consolidateCalls()).toBe(2);
+        expect(errors.mock.calls.some((c) => /attempt 1 of 2.*timed out after 360s/.test(String(c[0])))).toBe(true);
+      },
+      {
+        onConsolidate: (_den, call) => {
+          if (call === 1) throw new Error("timed out after 360s");
+        },
+      },
+    );
   });
 
   it("an auto consolidation that keeps failing is retried only once", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    await bootOnly({ trigger: "threshold", threshold: 1, poolTarget: 0 }, seedPool, async ({ consolidateCalls, harnessRoot }) => {
-      await harnessRoot();
-      await eventually(() => expect(consolidateCalls()).toBe(2));
-      await staysTrue(() => expect(consolidateCalls()).toBe(2), 400);
-    }, { onConsolidate: () => { throw new Error("Failed to extract valid output after 4 attempts."); } });
+    await bootOnly(
+      { trigger: "threshold", threshold: 1, poolTarget: 0 },
+      seedPool,
+      async ({ consolidateCalls, harnessRoot }) => {
+        await harnessRoot();
+        await eventually(() => expect(consolidateCalls()).toBe(2));
+        await staysTrue(() => expect(consolidateCalls()).toBe(2), 400);
+      },
+      {
+        onConsolidate: () => {
+          throw new Error("Failed to extract valid output after 4 attempts.");
+        },
+      },
+    );
   });
 
   it("a Promote started while a consolidation runs waits for it instead of overlapping", async () => {
@@ -344,35 +476,63 @@ describe("boot-time consolidation timer", () => {
     dirs.push(kb);
     writeFileSync(join(kb, "workspaces.json"), JSON.stringify({ workspaces: [{ name: "wolfpack" }] }));
     let release!: () => void;
-    const gate = new Promise<void>((r) => { release = r; });
-    await bootOnly({ trigger: "timer", poolTarget: 0 }, seedPool, async ({ den, consolidateCalls }) => {
-      let job: ReturnType<NonNullable<ReturnType<typeof memoryActionsFor>>["promote"]>;
-      let settled = false;
-      try {
-        await eventually(() => expect(consolidateCalls()).toBe(1)); // the timer's consolidation is in flight
-        job = memoryActionsFor(den)!.promote();
-        expect(job.status).toBe("started");
-        if (job.status === "started") void job.done.then(() => { settled = true; }, () => { settled = true; });
-        await staysTrue(() => expect(settled).toBe(false), 300); // queued behind the running consolidation
-      } finally {
-        release();
-      }
-      if (job.status === "started") await job.done; // runs once the first finished
-      expect(settled).toBe(true);
-    }, { env: { KB_BASE: kb, KB_OPS: kb }, gate });
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    await bootOnly(
+      { trigger: "timer", poolTarget: 0 },
+      seedPool,
+      async ({ den, consolidateCalls }) => {
+        let job: ReturnType<NonNullable<ReturnType<typeof memoryActionsFor>>["promote"]>;
+        let settled = false;
+        try {
+          await eventually(() => expect(consolidateCalls()).toBe(1)); // the timer's consolidation is in flight
+          job = memoryActionsFor(den)!.promote();
+          expect(job.status).toBe("started");
+          if (job.status === "started")
+            void job.done.then(
+              () => {
+                settled = true;
+              },
+              () => {
+                settled = true;
+              },
+            );
+          await staysTrue(() => expect(settled).toBe(false), 300); // queued behind the running consolidation
+        } finally {
+          release();
+        }
+        if (job.status === "started") await job.done; // runs once the first finished
+        expect(settled).toBe(true);
+      },
+      { env: { KB_BASE: kb, KB_OPS: kb }, gate },
+    );
   });
 
   it("two extension instances on one den give one timer", async () => {
-    await bootOnly({ trigger: "timer", poolTarget: 0 }, seedPool, async ({ consolidateCalls, timers }) => {
-      await eventually(() => expect(consolidateCalls()).toBeGreaterThan(0));
-      expect(timers()).toBe(1);
-    }, { instances: 2 });
+    await bootOnly(
+      { trigger: "timer", poolTarget: 0 },
+      seedPool,
+      async ({ consolidateCalls, timers }) => {
+        await eventually(() => expect(consolidateCalls()).toBeGreaterThan(0));
+        expect(timers()).toBe(1);
+      },
+      { instances: 2 },
+    );
   });
 
   it("an instance stopped before the engine attached starts no timer", async () => {
-    await bootOnly({ trigger: "timer", poolTarget: 0 }, seedPool, async ({ consolidateCalls, timers }) => {
-      await staysTrue(() => { expect(timers()).toBe(0); expect(consolidateCalls()).toBe(0); }, 300);
-    }, { stopFirstBeforeAttach: true });
+    await bootOnly(
+      { trigger: "timer", poolTarget: 0 },
+      seedPool,
+      async ({ consolidateCalls, timers }) => {
+        await staysTrue(() => {
+          expect(timers()).toBe(0);
+          expect(consolidateCalls()).toBe(0);
+        }, 300);
+      },
+      { stopFirstBeforeAttach: true },
+    );
   });
 
   it("empty pool: it ticks without consolidating, then consolidates once something arrives", async () => {
@@ -396,7 +556,10 @@ describe("boot-time consolidation timer", () => {
     await bootOnly({ trigger, threshold: 1_000_000, poolTarget: 0 }, seedPool, async ({ timers, consolidateCalls, harnessRoot }) => {
       expect(timers()).toBe(0);
       await harnessRoot();
-      await staysTrue(() => { expect(timers()).toBe(0); expect(consolidateCalls()).toBe(0); }, 250);
+      await staysTrue(() => {
+        expect(timers()).toBe(0);
+        expect(consolidateCalls()).toBe(0);
+      }, 250);
     });
   });
 });

@@ -27,7 +27,12 @@ async function boot(consolidate: () => Promise<unknown>, extra: Record<string, u
   const actions = { promoteEnabled: false, isBusy: () => false, consolidate, promote: () => ({}) as never, ...extra } as unknown as MemoryActions;
   registerMemoryActions(den, actions);
   registered.push([den, actions]);
-  const s = new WolfServer({ name: "w", den, conversation: new ScriptedEngine({ delayMs: 1, id: "900" }), conversations: { create: async () => new ScriptedEngine({ delayMs: 1, id: "101" }), get: async () => undefined } as never });
+  const s = new WolfServer({
+    name: "w",
+    den,
+    conversation: new ScriptedEngine({ delayMs: 1, id: "900" }),
+    conversations: { create: async () => new ScriptedEngine({ delayMs: 1, id: "101" }), get: async () => undefined } as never,
+  });
   servers.push(s);
   await s.attach();
   const url = await s.listen();
@@ -90,7 +95,13 @@ describe("consolidate as a job", () => {
 
   it("shows an automatic consolidation as consolidating and answers a manual press memory_busy", async () => {
     let calls = 0;
-    const { post, status } = await boot(async () => { calls++; return RESULT; }, { isConsolidating: () => true });
+    const { post, status } = await boot(
+      async () => {
+        calls++;
+        return RESULT;
+      },
+      { isConsolidating: () => true },
+    );
     expect((await status()).consolidating).toEqual({ jobId: "auto" });
     const busy = await post();
     expect(busy.status).toBe(409);

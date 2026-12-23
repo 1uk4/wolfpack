@@ -5,19 +5,39 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 
 const mem = new Map<string, string>();
-const localStorage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) };
-class FakeResizeObserver { observe() {} unobserve() {} disconnect() {} }
+const localStorage = {
+  getItem: (k: string) => mem.get(k) ?? null,
+  setItem: (k: string, v: string) => void mem.set(k, v),
+  removeItem: (k: string) => void mem.delete(k),
+};
+class FakeResizeObserver {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
 Object.assign(location, { pathname: "/", search: "" });
 let desktop = false;
 const win = window as unknown as Record<string, unknown>;
 const matchMedia = (q: string) => ({ matches: desktop && /min-width:\s*768/.test(q), media: q, addEventListener() {}, removeEventListener() {} });
 const hist = {
-	state: null as unknown,
-	pushState(s: unknown, _t: string, url: string) { hist.state = s; location.hash = url; },
-	replaceState(s: unknown, _t: string, url: string) { hist.state = s; location.hash = url; },
+  state: null as unknown,
+  pushState(s: unknown, _t: string, url: string) {
+    hist.state = s;
+    location.hash = url;
+  },
+  replaceState(s: unknown, _t: string, url: string) {
+    hist.state = s;
+    location.hash = url;
+  },
 };
 Object.assign(win, { history: hist, localStorage, ResizeObserver: FakeResizeObserver, scrollY: 0, innerWidth: 390, innerHeight: 844, matchMedia });
-Object.assign(globalThis, { ResizeObserver: FakeResizeObserver, matchMedia, getComputedStyle: () => ({ getPropertyValue: () => "" }), requestAnimationFrame: (cb: () => void) => setTimeout(cb, 0), cancelAnimationFrame: (h: number) => clearTimeout(h) });
+Object.assign(globalThis, {
+  ResizeObserver: FakeResizeObserver,
+  matchMedia,
+  getComputedStyle: () => ({ getPropertyValue: () => "" }),
+  requestAnimationFrame: (cb: () => void) => setTimeout(cb, 0),
+  cancelAnimationFrame: (h: number) => clearTimeout(h),
+});
 
 const { Shell } = await import("./shell.tsx");
 const { SystemsProvider } = await import("./systems-context.tsx");
@@ -25,86 +45,131 @@ const { ConnectionBanner } = await import("../app/connection-banner.tsx");
 type Systems = Parameters<typeof Shell>[0]["systems"];
 
 const systems = [
-	{ id: "thread", nav: [{ label: "Threads", icon: () => null, route: "threads", group: "threads" }], routes: [{ id: "threads", path: "/threads", title: "Threads", view: () => <div>thread</div> }] },
-	{ id: "work", nav: [{ label: "Work", icon: () => null, route: "work", group: "work" }], routes: [{ id: "work", path: "/work", title: "Work", view: () => <div>work</div> }] },
+  {
+    id: "thread",
+    nav: [{ label: "Threads", icon: () => null, route: "threads", group: "threads" }],
+    routes: [{ id: "threads", path: "/threads", title: "Threads", view: () => <div>thread</div> }],
+  },
+  {
+    id: "work",
+    nav: [{ label: "Work", icon: () => null, route: "work", group: "work" }],
+    routes: [{ id: "work", path: "/work", title: "Work", view: () => <div>work</div> }],
+  },
 ] as unknown as Systems;
 const api = {
-	threads: { list: async () => ({ items: [] }) },
-	wolves: { list: async () => ({ items: [] }) },
-	needsYou: { list: async () => ({ items: [] }) },
+  threads: { list: async () => ({ items: [] }) },
+  wolves: { list: async () => ({ items: [] }) },
+  needsYou: { list: async () => ({ items: [] }) },
 };
 const prefs = { read: async () => ({ value: null }), write: async () => {} };
-const view = <SystemsProvider systems={systems} hidden={[]}><Shell systems={systems} /></SystemsProvider>;
+const view = (
+  <SystemsProvider systems={systems} hidden={[]}>
+    <Shell systems={systems} />
+  </SystemsProvider>
+);
 const settle = () => act(async () => void (await tick(40)));
 const back = () => document.querySelector("[data-testid=mobile-back]") as HTMLElement | null;
 
-beforeEach(() => { mem.clear(); desktop = false; document.body.innerHTML = ""; });
+beforeEach(() => {
+  mem.clear();
+  desktop = false;
+  document.body.innerHTML = "";
+});
 afterEach(() => unmountView());
 
 describe("the phone's Back to list", () => {
-	it("shows on a thread page and opens the sessions list; not on other pages or on the desktop", async () => {
-		await mountView(view, { hash: "#/threads?id=a", api, prefs });
-		await settle();
-		assert.equal(back()?.getAttribute("aria-label"), "Back to list");
-		await act(async () => { back()!.click(); await tick(); });
-		assert.ok(document.querySelector("[data-testid=sidebar-phone]"));
-		unmountView();
-		await mountView(view, { hash: "#/work", api, prefs });
-		await settle();
-		assert.equal(back(), null);
-		unmountView();
-		desktop = true;
-		await mountView(view, { hash: "#/threads?id=a", api, prefs });
-		await settle();
-		assert.equal(back(), null);
-	});
+  it("shows on a thread page and opens the sessions list; not on other pages or on the desktop", async () => {
+    await mountView(view, { hash: "#/threads?id=a", api, prefs });
+    await settle();
+    assert.equal(back()?.getAttribute("aria-label"), "Back to list");
+    await act(async () => {
+      back()!.click();
+      await tick();
+    });
+    assert.ok(document.querySelector("[data-testid=sidebar-phone]"));
+    unmountView();
+    await mountView(view, { hash: "#/work", api, prefs });
+    await settle();
+    assert.equal(back(), null);
+    unmountView();
+    desktop = true;
+    await mountView(view, { hash: "#/threads?id=a", api, prefs });
+    await settle();
+    assert.equal(back(), null);
+  });
 });
 
 describe("the phone's Back to list under the connection banner", () => {
-	it("sits below the banner while it shows and returns to the top when it goes", async () => {
-		const proto = HTMLElement.prototype as unknown as { getBoundingClientRect: () => { height: number } };
-		const real = proto.getBoundingClientRect;
-		proto.getBoundingClientRect = () => ({ height: 48 });
-		const banner = <ConnectionBanner state={{ status: "reconnecting" } as never} />;
-		const shell = (b: React.ReactNode) => <SystemsProvider systems={systems} hidden={[]}><Shell systems={systems} banner={b} /></SystemsProvider>;
-		try {
-			await mountView(shell(banner), { hash: "#/threads?id=a", api, prefs });
-			await settle();
-			assert.ok(document.body.textContent?.includes("Reconnecting to the hub"));
-			assert.equal(document.documentElement.style.getPropertyValue("--banner-h"), "48px");
-			assert.match(back()!.style.top, /var\(--banner-h/);
-			unmountView();
-			assert.equal(document.documentElement.style.getPropertyValue("--banner-h"), "0px");
-		} finally { proto.getBoundingClientRect = real; }
-	});
+  it("sits below the banner while it shows and returns to the top when it goes", async () => {
+    const proto = HTMLElement.prototype as unknown as { getBoundingClientRect: () => { height: number } };
+    const real = proto.getBoundingClientRect;
+    proto.getBoundingClientRect = () => ({ height: 48 });
+    const banner = <ConnectionBanner state={{ status: "reconnecting" } as never} />;
+    const shell = (b: React.ReactNode) => (
+      <SystemsProvider systems={systems} hidden={[]}>
+        <Shell systems={systems} banner={b} />
+      </SystemsProvider>
+    );
+    try {
+      await mountView(shell(banner), { hash: "#/threads?id=a", api, prefs });
+      await settle();
+      assert.ok(document.body.textContent?.includes("Reconnecting to the hub"));
+      assert.equal(document.documentElement.style.getPropertyValue("--banner-h"), "48px");
+      assert.match(back()!.style.top, /var\(--banner-h/);
+      unmountView();
+      assert.equal(document.documentElement.style.getPropertyValue("--banner-h"), "0px");
+    } finally {
+      proto.getBoundingClientRect = real;
+    }
+  });
 });
 
 describe("the phone bar", () => {
-	it("shows one item per nav group and no More button", async () => {
-		await mountView(view, { hash: "#/work", api, prefs });
-		await settle();
-		const bar = document.querySelector("nav[aria-label=Phone]")!;
-		assert.deepEqual([...bar.querySelectorAll("a")].map((a) => a.textContent), ["Threads", "Work"]);
-		assert.equal(bar.querySelector("button[aria-label=More]"), null);
-	});
+  it("shows one item per nav group and no More button", async () => {
+    await mountView(view, { hash: "#/work", api, prefs });
+    await settle();
+    const bar = document.querySelector("nav[aria-label=Phone]")!;
+    assert.deepEqual(
+      [...bar.querySelectorAll("a")].map((a) => a.textContent),
+      ["Threads", "Work"],
+    );
+    assert.equal(bar.querySelector("button[aria-label=More]"), null);
+  });
 });
 
 describe("needs-you notifications", () => {
-	it("are raised by the shell itself, on a phone with no sidebar mounted and on the home thread", async () => {
-		const made: string[] = [];
-		class N { static permission = "granted"; constructor(title: string, o?: { body?: string }) { made.push(`${title}:${o?.body}`); } onclick: unknown = null; }
-		(globalThis as Record<string, unknown>).Notification = N;
-		Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
-		const card = { key: "card:luna:t1:c1", kind: "card", raisedAt: "2026-12-01T10:00:00Z", headline: "x", wolf: "luna", threadId: "t1", callId: "c1" };
-		const state = { items: [] as unknown[] };
-		const nApi = { ...api, needsYou: { list: async () => ({ items: state.items, counts: { total: state.items.length, card: 1, approval: 0, conflict: 0 }, stale: [], next: null }) } };
-		const m = await mountView(<SystemsProvider systems={systems} hidden={[]}><Shell systems={systems} notify /></SystemsProvider>, { hash: "#/", api: nApi, prefs });
-		await settle();
-		assert.equal(document.querySelector("[data-testid=sidebar]"), null);
-		state.items = [card];
-		await act(async () => { m.hub.emit("needs-you", "needs-you.changed"); await tick(400); });
-		assert.deepEqual(made, ["Needs you:luna"]);
-		delete (globalThis as Record<string, unknown>).Notification;
-		delete (document as unknown as Record<string, unknown>).visibilityState;
-	});
+  it("are raised by the shell itself, on a phone with no sidebar mounted and on the home thread", async () => {
+    const made: string[] = [];
+    class N {
+      static permission = "granted";
+      constructor(title: string, o?: { body?: string }) {
+        made.push(`${title}:${o?.body}`);
+      }
+      onclick: unknown = null;
+    }
+    (globalThis as Record<string, unknown>).Notification = N;
+    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+    const card = { key: "card:luna:t1:c1", kind: "card", raisedAt: "2026-12-01T10:00:00Z", headline: "x", wolf: "luna", threadId: "t1", callId: "c1" };
+    const state = { items: [] as unknown[] };
+    const nApi = {
+      ...api,
+      needsYou: { list: async () => ({ items: state.items, counts: { total: state.items.length, card: 1, approval: 0, conflict: 0 }, stale: [], next: null }) },
+    };
+    const m = await mountView(
+      <SystemsProvider systems={systems} hidden={[]}>
+        <Shell systems={systems} notify />
+      </SystemsProvider>,
+      { hash: "#/", api: nApi, prefs },
+    );
+    await settle();
+    assert.equal(document.querySelector("[data-testid=sidebar]"), null);
+    state.items = [card];
+    await act(async () => {
+      m.hub.emit("needs-you", "needs-you.changed");
+      await tick(400);
+    });
+    assert.deepEqual(made, ["Needs you:luna"]);
+    delete (globalThis as Record<string, unknown>).Notification;
+    delete (document as unknown as Record<string, unknown>).visibilityState;
+  });
 });

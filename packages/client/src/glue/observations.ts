@@ -3,7 +3,13 @@ import { WORK_OBSERVATIONS_POST_MAX } from "@wolfpack/protocol";
 import { createV1Client } from "../index.js";
 import type { HubEventsTarget } from "./hub-events.js";
 
-export interface WorkObservation { id: string; content: string; timestamp: string; work: string; feature?: string }
+export interface WorkObservation {
+  id: string;
+  content: string;
+  timestamp: string;
+  work: string;
+  feature?: string;
+}
 
 export async function postWorkObservations(target: HubEventsTarget, workId: string, wolf: string, observations: WorkObservation[]): Promise<void> {
   const client = createV1Client({ baseUrl: target.url.replace(/\/$/, ""), token: target.token, client: "wolfd/1.0.0" });

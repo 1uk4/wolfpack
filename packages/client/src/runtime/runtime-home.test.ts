@@ -5,7 +5,12 @@ describe("runtime home resolver", () => {
   it("defaults to the dev-stack values", () => {
     const env = { HOME: "/h" };
     expect([packStateDir(env), workerdConfigDir(env), wolvesRoot(env), wolvesDir(env), kbOpsDir(env), runDir(env)]).toEqual([
-      "/h/.wolfpack", "/h/.wolfpack/workerd", "/h/wolves", "/h/wolves/local", "/h/wolves/librarian", "/h/.wolfpack/run",
+      "/h/.wolfpack",
+      "/h/.wolfpack/workerd",
+      "/h/wolves",
+      "/h/wolves/local",
+      "/h/wolves/librarian",
+      "/h/.wolfpack/run",
     ]);
     expect([workerdPort(env), hubdPort(env), hubdPort(env, 3150)]).toEqual([7141, 3142, 3150]);
   });
@@ -37,8 +42,22 @@ describe("runtime home resolver", () => {
     expect(workerdPort({ HOME: "/h", WORKERD_PORT: "7000" })).toBe(7141);
   });
   it("an empty or whitespace value counts as unset", () => {
-    const env = { HOME: "/h", WOLFPACK_HOME: "  ", WOLFPACK_WOLVES_ROOT: "", WOLFPACK_WOLVES_DIR: " ", WOLFPACK_KB_OPS: "", WOLFPACK_WORKERD_PORT: "", WOLFPACK_HUBD_PORT: " " };
-    expect([packStateDir(env), wolvesDir(env), kbOpsDir(env), workerdPort(env), hubdPort(env)]).toEqual(["/h/.wolfpack", "/h/wolves/local", "/h/wolves/librarian", 7141, 3142]);
+    const env = {
+      HOME: "/h",
+      WOLFPACK_HOME: "  ",
+      WOLFPACK_WOLVES_ROOT: "",
+      WOLFPACK_WOLVES_DIR: " ",
+      WOLFPACK_KB_OPS: "",
+      WOLFPACK_WORKERD_PORT: "",
+      WOLFPACK_HUBD_PORT: " ",
+    };
+    expect([packStateDir(env), wolvesDir(env), kbOpsDir(env), workerdPort(env), hubdPort(env)]).toEqual([
+      "/h/.wolfpack",
+      "/h/wolves/local",
+      "/h/wolves/librarian",
+      7141,
+      3142,
+    ]);
   });
   it("a non-numeric port throws and names the variable", () => {
     expect(() => workerdPort({ WOLFPACK_WORKERD_PORT: "abc" })).toThrow(/WOLFPACK_WORKERD_PORT must be a port number, got "abc"/);

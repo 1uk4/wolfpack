@@ -21,7 +21,10 @@ function parse(file: string): MachineKey {
   const priv = createPrivateKey(readFileSync(file, "utf8"));
   if (priv.asymmetricKeyType !== "x25519") throw new Error("machine-key.pem is not an X25519 key");
   const spki = createPublicKey(priv).export({ type: "spki", format: "der" });
-  return { publicKey: b64uEncode(new Uint8Array(spki.subarray(spki.length - 32))), privateKeyPkcs8: new Uint8Array(priv.export({ type: "pkcs8", format: "der" })) };
+  return {
+    publicKey: b64uEncode(new Uint8Array(spki.subarray(spki.length - 32))),
+    privateKeyPkcs8: new Uint8Array(priv.export({ type: "pkcs8", format: "der" })),
+  };
 }
 
 export async function loadOrCreateMachineKey(dir: string): Promise<MachineKey> {

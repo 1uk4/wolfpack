@@ -33,7 +33,10 @@ export const readableWorkspaces = (roles: Readonly<Record<string, WolfRole>> | u
   Object.keys(roles ?? {}).filter((w) => wolfWorkspaceAccess(roles, w).read);
 
 /** A workspace's wolf -> role map, inverted from the pack's per-wolf maps (the derived, read-only `roles` of the workspace shape). */
-export function workspaceRolesOf(wolves: Readonly<Record<string, { roles?: Readonly<Record<string, WolfRole>> }>>, workspace: string): Record<string, WolfRole> {
+export function workspaceRolesOf(
+  wolves: Readonly<Record<string, { roles?: Readonly<Record<string, WolfRole>> }>>,
+  workspace: string,
+): Record<string, WolfRole> {
   const out: Record<string, WolfRole> = {};
   for (const [wolf, w] of Object.entries(wolves)) if (w.roles && Object.hasOwn(w.roles, workspace)) out[wolf] = w.roles[workspace]!;
   return out;

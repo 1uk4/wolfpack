@@ -21,7 +21,16 @@ async function boot(extra: Record<string, unknown> = {}): Promise<string> {
   den = mkdtempSync(join(tmpdir(), "wolfd-err-"));
   const configFile = join(den, "wolf.yaml");
   writeFileSync(configFile, "version: 2\n");
-  server = new WolfServer({ name: "w", den, wolfHome: den, configFile, env: {}, conversation: new ScriptedEngine({ delayMs: 1, id: "900" }), work: { endpoint: "http://127.0.0.1:1", token: "t" }, ...extra });
+  server = new WolfServer({
+    name: "w",
+    den,
+    wolfHome: den,
+    configFile,
+    env: {},
+    conversation: new ScriptedEngine({ delayMs: 1, id: "900" }),
+    work: { endpoint: "http://127.0.0.1:1", token: "t" },
+    ...extra,
+  });
   await server.attach();
   return server.listen();
 }
@@ -29,7 +38,11 @@ async function boot(extra: Record<string, unknown> = {}): Promise<string> {
 describe("wolfd error envelope", () => {
   it("answers not_ready as 422 with the v1 code (it was 409 before the envelope)", async () => {
     const url = await boot();
-    actions = { observations: async () => { throw new GraduationError("not_ready", "item is not shipped"); } } as unknown as GraduationActions;
+    actions = {
+      observations: async () => {
+        throw new GraduationError("not_ready", "item is not shipped");
+      },
+    } as unknown as GraduationActions;
     registerGraduationActions(den!, actions);
     const res = await fetch(`${url}/v1/wolves/w/work/work-wolfpack-abc1234/graduate/observations`);
     expect(res.status).toBe(422);

@@ -19,8 +19,24 @@ import { ThreadBridge, createThreadTools } from "../threads/thread-tools.js";
 
 const ITEMS: Record<string, Record<string, unknown>> = {
   "work-wolfpack-feat0001": { id: "work-wolfpack-feat0001", kind: "feature", title: "Feat", stage: "in_build", domain: "wolfpack", dependsOn: [] },
-  "work-wolfpack-task0001": { id: "work-wolfpack-task0001", kind: "task", title: "T1", stage: "plan", domain: "wolfpack", dependsOn: [], partOf: "work-wolfpack-feat0001" },
-  "work-wolfpack-task0002": { id: "work-wolfpack-task0002", kind: "task", title: "T2", stage: "plan", domain: "wolfpack", dependsOn: [], partOf: "work-wolfpack-feat0001" },
+  "work-wolfpack-task0001": {
+    id: "work-wolfpack-task0001",
+    kind: "task",
+    title: "T1",
+    stage: "plan",
+    domain: "wolfpack",
+    dependsOn: [],
+    partOf: "work-wolfpack-feat0001",
+  },
+  "work-wolfpack-task0002": {
+    id: "work-wolfpack-task0002",
+    kind: "task",
+    title: "T2",
+    stage: "plan",
+    domain: "wolfpack",
+    dependsOn: [],
+    partOf: "work-wolfpack-feat0001",
+  },
 };
 const HOME = "w/home";
 
@@ -70,7 +86,7 @@ async function boot(verdicts: string[], delayMs = 1): Promise<string> {
       }
       const id = decodeURIComponent((req.url ?? "").replace(/^\/v1\/work\//, ""));
       const rec = /^(.+)\/record$/.exec(id);
-      if (req.method === "POST" && rec) return patched.push({ id: rec[1]!, body }), send(200, { ok: true, etag: "1.1", added: 1 });
+      if (req.method === "POST" && rec) return (patched.push({ id: rec[1]!, body }), send(200, { ok: true, etag: "1.1", added: 1 }));
       const item = ITEMS[id];
       return item ? send(200, { item, body: "" }) : send(404, {});
     });
@@ -139,6 +155,8 @@ describe("the classifier through wolfd", () => {
     await say(url, "remember the demo flag"); // held: the card is pending
     await answer(url, raised.callId, "switch_focus", "yes");
     expect(readFocus(den!, HOME)?.itemId).toBe("work-wolfpack-task0002");
-    expect(patched.map((p) => ({ id: p.id, text: (p.body.lines as Array<{ text: string }>)[0]?.text }))).toEqual([{ id: "work-wolfpack-task0002", text: "remember the demo flag" }]);
+    expect(patched.map((p) => ({ id: p.id, text: (p.body.lines as Array<{ text: string }>)[0]?.text }))).toEqual([
+      { id: "work-wolfpack-task0002", text: "remember the demo flag" },
+    ]);
   });
 });

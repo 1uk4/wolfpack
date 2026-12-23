@@ -21,7 +21,7 @@ export class OutputTruncatedError extends Error {
   constructor(
     readonly model: string,
     readonly maxTokens: number,
-    readonly outputLength: number
+    readonly outputLength: number,
   ) {
     super(`output too long: ${model} hit max_tokens (${maxTokens}) after ${outputLength} chars`);
     this.name = "OutputTruncatedError";

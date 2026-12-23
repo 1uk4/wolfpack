@@ -12,16 +12,33 @@ export function gradePackHealth(p: PresenceResponse, at: number): PackHealth {
   const hubStatus: Grade = slow(p.hub.entry.lagMs) ? "degraded" : "ok";
   const machines = p.machines.map((m) => {
     const status: Grade = m.link === "offline" ? "down" : m.entries.some((e) => slow(e.lagMs)) ? "degraded" : "ok";
-    return { id: m.id, machine: m.machine, status, ...(status === "down" ? { reason: "offline" as const } : status === "degraded" ? { reason: "slow" as const } : {}), ageS: m.ageS };
+    return {
+      id: m.id,
+      machine: m.machine,
+      status,
+      ...(status === "down" ? { reason: "offline" as const } : status === "degraded" ? { reason: "slow" as const } : {}),
+      ageS: m.ageS,
+    };
   });
   const down = new Set(machines.filter((m) => m.status === "down").flatMap((m) => [m.id, ...(m.machine ? [m.machine] : [])]));
   const wolves = p.wolves.map((w) => {
     const machineDown = down.has(w.machine);
     const status: Grade = w.state === "offline" || machineDown ? "down" : "ok";
-    return { name: w.name, machine: w.machine, status, ...(status === "down" ? { reason: machineDown ? ("machine_offline" as const) : ("offline" as const) } : {}) };
+    return {
+      name: w.name,
+      machine: w.machine,
+      status,
+      ...(status === "down" ? { reason: machineDown ? ("machine_offline" as const) : ("offline" as const) } : {}),
+    };
   });
   const all: Grade[] = [hubStatus, ...machines.map((m) => m.status), ...wolves.map((w) => w.status)];
   const status = all.reduce<Grade>((a, b) => (RANK[b] > RANK[a] ? b : a), "ok");
   const { version, uptimeS, lagMs } = p.hub.entry;
-  return { status, at, hub: { status: hubStatus, ...(version ? { version } : {}), ...(uptimeS !== undefined ? { uptimeS } : {}), ...(lagMs !== undefined ? { lagMs } : {}) }, machines, wolves };
+  return {
+    status,
+    at,
+    hub: { status: hubStatus, ...(version ? { version } : {}), ...(uptimeS !== undefined ? { uptimeS } : {}), ...(lagMs !== undefined ? { lagMs } : {}) },
+    machines,
+    wolves,
+  };
 }

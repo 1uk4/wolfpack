@@ -33,7 +33,14 @@ async function start(extra: Partial<HubOptions> = {}) {
 }
 
 const ev = (over: Record<string, unknown> = {}, actor: Record<string, unknown> = { kind: "wolf", wolf: "w1" }) => ({
-  v: 1, id: `e${Math.random()}`, pack: "client-chosen", ts: 1, ttlMs: 60_000, actor, verb: "thread-active", ...over,
+  v: 1,
+  id: `e${Math.random()}`,
+  pack: "client-chosen",
+  ts: 1,
+  ttlMs: 60_000,
+  actor,
+  verb: "thread-active",
+  ...over,
 });
 const post = (h: HubServer, headers: Record<string, string>, events: unknown[]) =>
   fetch(h.url + "/v1/activity", { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ v: 1, events }) });
@@ -86,7 +93,13 @@ describe("POST /v1/activity", () => {
 
   it("accepts wolfd's events with an empty pack and fills the pack from the hub", async () => {
     const { h, w1 } = await start({ packId: "pack-1" });
-    const r = await post(h, w1, [ev({ pack: "" }), (() => { const { pack: _p, ...noPack } = ev(); return noPack; })()]);
+    const r = await post(h, w1, [
+      ev({ pack: "" }),
+      (() => {
+        const { pack: _p, ...noPack } = ev();
+        return noPack;
+      })(),
+    ]);
     expect(await r.json()).toEqual({ accepted: 2, dropped: 0 });
     const snap = (await (await fetch(h.url + "/v1/activity/presence", { headers: OP })).json()) as any;
     expect(snap.wolves[0].event.pack).toBe("pack-1");
@@ -158,7 +171,10 @@ describe("presence store", () => {
     store.set(ev({ pack: "p", verb: "bound" }, th) as ActivityEvent);
     store.set(ev({ pack: "p", verb: "kb-write" }, th) as ActivityEvent);
     store.set(ev({ pack: "p", verb: "contribution" }, th) as ActivityEvent);
-    const verbs = store.snapshot("p").threads.map((e) => e.event.verb).sort();
+    const verbs = store
+      .snapshot("p")
+      .threads.map((e) => e.event.verb)
+      .sort();
     expect(verbs).toEqual(["bound", "contribution", "needs-you"]);
     store.stop();
   });
@@ -172,8 +188,15 @@ describe("memory pool presence", () => {
     store.set(w("memory-observe", "alpha", { count: 200, capacity: 40000 }));
     store.set(w("memory-observe", "ranger", { count: 5, capacity: 20000 }));
     store.set(w("memory-consolidate", "alpha", { count: 3 }));
-    const seen = store.snapshot("p").wolves.filter((e) => e.event.verb === "memory-observe").map((e) => [e.event.actor.wolf, e.event.detail?.count]).sort();
-    expect(seen).toEqual([["alpha", 200], ["ranger", 5]]);
+    const seen = store
+      .snapshot("p")
+      .wolves.filter((e) => e.event.verb === "memory-observe")
+      .map((e) => [e.event.actor.wolf, e.event.detail?.count])
+      .sort();
+    expect(seen).toEqual([
+      ["alpha", 200],
+      ["ranger", 5],
+    ]);
     store.stop();
   });
 });
@@ -185,7 +208,12 @@ describe("wolf presence", () => {
     const w = (verb: string, wolf: string) => ev({ pack: "p", verb, ttlMs: 180_000 }, { kind: "wolf", wolf }) as ActivityEvent;
     store.set(w("wolf-online", "alpha"));
     store.set(w("wolf-online", "ranger"));
-    expect(store.snapshot("p").wolves.map((e) => e.event.actor.wolf).sort()).toEqual(["alpha", "ranger"]);
+    expect(
+      store
+        .snapshot("p")
+        .wolves.map((e) => e.event.actor.wolf)
+        .sort(),
+    ).toEqual(["alpha", "ranger"]);
     store.set(w("wolf-offline", "ranger"));
     expect(store.snapshot("p").wolves.map((e) => e.event.actor.wolf)).toEqual(["alpha"]);
     t += 180_001;
@@ -214,10 +242,24 @@ describe("activity bus", () => {
     const activity = createMemoryBus();
     const mk = (writableLength: number) =>
       Object.assign(new EventEmitter(), {
-        destroyed: false, writableEnded: false, writableLength, written: [] as string[], writeHead: vi.fn(),
-        write(s: string) { this.written.push(s); return true; },
-        end(s?: string) { if (s) this.written.push(s); this.writableEnded = true; this.emit("close"); },
-        destroy() { this.destroyed = true; this.emit("close"); },
+        destroyed: false,
+        writableEnded: false,
+        writableLength,
+        written: [] as string[],
+        writeHead: vi.fn(),
+        write(s: string) {
+          this.written.push(s);
+          return true;
+        },
+        end(s?: string) {
+          if (s) this.written.push(s);
+          this.writableEnded = true;
+          this.emit("close");
+        },
+        destroy() {
+          this.destroyed = true;
+          this.emit("close");
+        },
       });
     const slow = mk(10_000_000);
     const fine = mk(0);
@@ -234,7 +276,14 @@ describe("activity bus", () => {
 describe("bus failure", () => {
   it("a throwing bus adapter never breaks ingest, the event stream, or the Work API", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    const boom: ActivityBus = { publish() { throw new Error("redis down"); }, subscribe() { throw new Error("redis down"); } };
+    const boom: ActivityBus = {
+      publish() {
+        throw new Error("redis down");
+      },
+      subscribe() {
+        throw new Error("redis down");
+      },
+    };
     const { h, w1 } = await start({ activityBus: boom });
     expect((await post(h, w1, [ev()])).status).toBe(202);
     const s = await open(h);

@@ -9,9 +9,17 @@ import { renderToStaticMarkup } from "react-dom/server";
 const { Reasoning, ReasoningTrigger } = await import("./reasoning.tsx");
 
 it("labels a settled trigger AGENT’S THINKING unless the caller names it", () => {
-	const plain = renderToStaticMarkup(<Reasoning><ReasoningTrigger /></Reasoning>);
-	assert.match(plain, /AGENT’S THINKING/);
-	const named = renderToStaticMarkup(<Reasoning><ReasoningTrigger label="YOUR THINKING" /></Reasoning>);
-	assert.match(named, /YOUR THINKING/);
-	assert.doesNotMatch(named, /AGENT’S THINKING/);
+  const plain = renderToStaticMarkup(
+    <Reasoning>
+      <ReasoningTrigger />
+    </Reasoning>,
+  );
+  assert.match(plain, /AGENT’S THINKING/);
+  const named = renderToStaticMarkup(
+    <Reasoning>
+      <ReasoningTrigger label="YOUR THINKING" />
+    </Reasoning>,
+  );
+  assert.match(named, /YOUR THINKING/);
+  assert.doesNotMatch(named, /AGENT’S THINKING/);
 });

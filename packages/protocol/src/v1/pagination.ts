@@ -29,7 +29,15 @@ export function stableStringify(v: unknown): string {
   if (v === null || typeof v !== "object") return JSON.stringify(v) ?? "null";
   if (Array.isArray(v)) return "[" + v.map(stableStringify).join(",") + "]";
   const o = v as Record<string, unknown>;
-  return "{" + Object.keys(o).filter((k) => o[k] !== undefined).sort().map((k) => JSON.stringify(k) + ":" + stableStringify(o[k])).join(",") + "}";
+  return (
+    "{" +
+    Object.keys(o)
+      .filter((k) => o[k] !== undefined)
+      .sort()
+      .map((k) => JSON.stringify(k) + ":" + stableStringify(o[k]))
+      .join(",") +
+    "}"
+  );
 }
 
 /** FNV-1a 64-bit over the UTF-8 bytes, 16 hex chars. A change detector, not a security hash. */
@@ -53,7 +61,11 @@ export function collectionEtag(page: PageOf<unknown>): string {
  */
 export function ifNoneMatchHits(header: string | undefined, etag: string): boolean {
   if (header === undefined) return false;
-  const strip = (t: string) => t.trim().replace(/^W\//, "").replace(/^"(.*)"$/, "$1"); // quoted or not: the old proxy took a bare tag too
+  const strip = (t: string) =>
+    t
+      .trim()
+      .replace(/^W\//, "")
+      .replace(/^"(.*)"$/, "$1"); // quoted or not: the old proxy took a bare tag too
   const want = strip(etag);
   return header.split(",").some((t) => {
     const s = strip(t);

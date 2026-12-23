@@ -19,7 +19,12 @@ export interface ServiceDeps {
 }
 
 /** localLedgerDir / localMachine make the hub all-local: GET /v1/usage also reads this machine's own ledger (HUBD_LOCAL_LEDGER_DIR, HUBD_LOCAL_MACHINE). */
-interface ServiceSpec { dataDir: string; port: number; localLedgerDir?: string; localMachine?: string }
+interface ServiceSpec {
+  dataDir: string;
+  port: number;
+  localLedgerDir?: string;
+  localMachine?: string;
+}
 const localEnv = (spec: ServiceSpec): [string, string][] => [
   ...(spec.localLedgerDir ? [["HUBD_LOCAL_LEDGER_DIR", spec.localLedgerDir] as [string, string]] : []),
   ...(spec.localMachine ? [["HUBD_LOCAL_MACHINE", spec.localMachine] as [string, string]] : []),
@@ -44,12 +49,21 @@ const SYSTEMD_UNIT = "wolfpack-hub.service";
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 /** One systemd ExecStart word: double-quoted, `\` and `"` escaped, and `%`/`$` doubled (specifier and variable expansion). */
 const systemdWord = (s: string): string => {
-  // eslint-disable-next-line no-control-regex
+  // oxlint-disable-next-line no-control-regex
   if (/[\u0000-\u001f\u007f]/.test(s)) throw new UsageError("a service setting contains a control character; remove it");
   return systemdQuote(s);
 };
 const systemdQuote = (s: string): string => `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/%/g, "%%").replace(/\$/g, "$$$$")}"`;
-const serveArgs = (d: ServiceDeps, spec: ServiceSpec): string[] => [d.nodePath, d.binPath, "hub", "serve", "--data-dir", spec.dataDir, "--port", String(spec.port)];
+const serveArgs = (d: ServiceDeps, spec: ServiceSpec): string[] => [
+  d.nodePath,
+  d.binPath,
+  "hub",
+  "serve",
+  "--data-dir",
+  spec.dataDir,
+  "--port",
+  String(spec.port),
+];
 
 function launchd(d: ServiceDeps): ServiceBackend {
   const plist = `${d.home}/Library/LaunchAgents/${LAUNCHD_LABEL}.plist`;
@@ -61,8 +75,12 @@ function launchd(d: ServiceDeps): ServiceBackend {
     name: "launchd",
     install(spec) {
       d.fs.mkdirp(path.posix.dirname(log)); // launchd does not create the log directory
-      const items = serveArgs(d, spec).map((s) => `\t\t<string>${esc(s)}</string>\n`).join("");
-      d.fs.write(plist, `<?xml version="1.0" encoding="UTF-8"?>
+      const items = serveArgs(d, spec)
+        .map((s) => `\t\t<string>${esc(s)}</string>\n`)
+        .join("");
+      d.fs.write(
+        plist,
+        `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
@@ -75,7 +93,9 @@ ${items}\t</array>
 \t<dict>
 \t\t<key>HOME</key>
 \t\t<string>${esc(d.home)}</string>
-${localEnv(spec).map(([k, v]) => `\t\t<key>${k}</key>\n\t\t<string>${esc(v)}</string>\n`).join("")}\t\t<key>PATH</key>
+${localEnv(spec)
+  .map(([k, v]) => `\t\t<key>${k}</key>\n\t\t<string>${esc(v)}</string>\n`)
+  .join("")}\t\t<key>PATH</key>
 \t\t<string>${esc(d.nodePath.replace(/\/[^/]*$/, ""))}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
 \t</dict>
 \t<key>RunAtLoad</key>
@@ -90,7 +110,8 @@ ${localEnv(spec).map(([k, v]) => `\t\t<key>${k}</key>\n\t\t<string>${esc(v)}</st
 \t<string>${esc(log)}</string>
 </dict>
 </plist>
-`);
+`,
+      );
       if (loaded()) d.exec("launchctl", ["bootout", target]); // reload so the new plist takes effect
       d.exec("launchctl", ["bootstrap", domain, plist]);
     },
@@ -99,7 +120,9 @@ ${localEnv(spec).map(([k, v]) => `\t\t<key>${k}</key>\n\t\t<string>${esc(v)}</st
       if (loaded()) d.exec("launchctl", ["kickstart", target]);
       else d.exec("launchctl", ["bootstrap", domain, plist]);
     },
-    stop() { d.exec("launchctl", ["bootout", target]); },
+    stop() {
+      d.exec("launchctl", ["bootout", target]);
+    },
     status() {
       const r = d.exec("launchctl", ["print", target]);
       return r.status === 0 && /state = running/.test(r.stdout) ? "running" : "stopped";
@@ -118,18 +141,23 @@ function systemd(d: ServiceDeps): ServiceBackend {
   return {
     name: "systemd",
     install(spec) {
-      d.fs.write(unitPath, `[Unit]
+      d.fs.write(
+        unitPath,
+        `[Unit]
 Description=Wolfpack hub
 After=network-online.target
 
 [Service]
-${localEnv(spec).map(([k, v]) => `Environment=${systemdQuote(`${k}=${v}`)}\n`).join("")}ExecStart=${serveArgs(d, spec).map(systemdWord).join(" ")}
+${localEnv(spec)
+  .map(([k, v]) => `Environment=${systemdQuote(`${k}=${v}`)}\n`)
+  .join("")}ExecStart=${serveArgs(d, spec).map(systemdWord).join(" ")}
 Restart=always
 RestartSec=15
 
 [Install]
 WantedBy=default.target
-`);
+`,
+      );
       ctl("daemon-reload");
       ctl("enable", SYSTEMD_UNIT);
     },
@@ -137,7 +165,9 @@ WantedBy=default.target
       if (!d.fs.exists(unitPath)) throw new Error("hub service is not installed: run `wolfpack hub service install`");
       ctl("start", SYSTEMD_UNIT);
     },
-    stop() { ctl("stop", SYSTEMD_UNIT); },
+    stop() {
+      ctl("stop", SYSTEMD_UNIT);
+    },
     status: () => (ctl("is-active", "--quiet", SYSTEMD_UNIT).status === 0 ? "running" : "stopped"),
     logs: (lines, follow) => ({ cmd: "journalctl", args: ["--user", "-u", SYSTEMD_UNIT, "-n", String(lines), ...(follow ? ["-f"] : [])] }),
     uninstall() {

@@ -26,7 +26,23 @@ export const TOKEN_STORAGE_KEY = "wolfpack.hub-token";
 export function memoryTokenStore(initial?: string): TokenStore {
   let t = initial;
   let signed: string | undefined;
-  return { get: () => t, set: (v) => { t = v; }, getSigned: () => signed, setSigned: (v) => { signed = v; }, clear: () => { t = undefined; signed = undefined; }, clearSigned: () => { signed = undefined; } };
+  return {
+    get: () => t,
+    set: (v) => {
+      t = v;
+    },
+    getSigned: () => signed,
+    setSigned: (v) => {
+      signed = v;
+    },
+    clear: () => {
+      t = undefined;
+      signed = undefined;
+    },
+    clearSigned: () => {
+      signed = undefined;
+    },
+  };
 }
 
 type StorageLike = { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void };
@@ -34,12 +50,49 @@ type StorageLike = { getItem(k: string): string | null; setItem(k: string, v: st
 /** A TokenStore over a `localStorage`-shaped object. A storage that throws (private mode, quota) behaves as empty. */
 export function storageTokenStore(storage: StorageLike, key = TOKEN_STORAGE_KEY): TokenStore {
   return {
-    get: () => { try { return storage.getItem(key) ?? undefined; } catch { return undefined; } },
-    set: (v) => { try { storage.setItem(key, v); } catch { /* keep going without persistence */ } },
-    getSigned: () => { try { return storage.getItem(`${key}.signed`) ?? undefined; } catch { return undefined; } },
-    setSigned: (v) => { try { storage.setItem(`${key}.signed`, v); } catch { /* keep going without persistence */ } },
-    clear: () => { try { storage.removeItem(key); storage.removeItem(`${key}.signed`); } catch { /* nothing to clear */ } },
-    clearSigned: () => { try { storage.removeItem(`${key}.signed`); } catch { /* nothing to clear */ } },
+    get: () => {
+      try {
+        return storage.getItem(key) ?? undefined;
+      } catch {
+        return undefined;
+      }
+    },
+    set: (v) => {
+      try {
+        storage.setItem(key, v);
+      } catch {
+        /* keep going without persistence */
+      }
+    },
+    getSigned: () => {
+      try {
+        return storage.getItem(`${key}.signed`) ?? undefined;
+      } catch {
+        return undefined;
+      }
+    },
+    setSigned: (v) => {
+      try {
+        storage.setItem(`${key}.signed`, v);
+      } catch {
+        /* keep going without persistence */
+      }
+    },
+    clear: () => {
+      try {
+        storage.removeItem(key);
+        storage.removeItem(`${key}.signed`);
+      } catch {
+        /* nothing to clear */
+      }
+    },
+    clearSigned: () => {
+      try {
+        storage.removeItem(`${key}.signed`);
+      } catch {
+        /* nothing to clear */
+      }
+    },
   };
 }
 
@@ -47,7 +100,12 @@ export function storageTokenStore(storage: StorageLike, key = TOKEN_STORAGE_KEY)
 export function defaultTokenStore(): TokenStore {
   const ls = (globalThis as { localStorage?: StorageLike }).localStorage;
   if (ls) {
-    try { ls.getItem(TOKEN_STORAGE_KEY); return storageTokenStore(ls); } catch { /* blocked: fall through */ }
+    try {
+      ls.getItem(TOKEN_STORAGE_KEY);
+      return storageTokenStore(ls);
+    } catch {
+      /* blocked: fall through */
+    }
   }
   return memoryTokenStore();
 }
@@ -91,7 +149,7 @@ export interface BrowserClient {
 export function createBrowserClient(opts: BrowserClientOptions = {}): BrowserClient {
   const store = opts.store ?? defaultTokenStore();
   const direct = opts.mode?.mode === "direct";
-  const base = (direct ? opts.mode!.baseUrl : opts.baseUrl ?? "").replace(/\/+$/, "");
+  const base = (direct ? opts.mode!.baseUrl : (opts.baseUrl ?? "")).replace(/\/+$/, "");
   // Pairing always goes to the hub, never to workerd.
   const hubBase = (opts.baseUrl ?? "").replace(/\/+$/, "");
   const bearer = (): string | undefined => (direct ? store.getSigned?.() : store.get());
@@ -101,11 +159,19 @@ export function createBrowserClient(opts: BrowserClientOptions = {}): BrowserCli
   const offlineListeners = new Set<() => void>();
   const notify = (set: Set<() => void>) => {
     for (const l of [...set]) {
-      try { l(); } catch { /* a listener must not break the request */ }
+      try {
+        l();
+      } catch {
+        /* a listener must not break the request */
+      }
     }
   };
   const repair = () => {
-    if (direct) { store.clearSigned?.(); notify(offlineListeners); return; }
+    if (direct) {
+      store.clearSigned?.();
+      notify(offlineListeners);
+      return;
+    }
     store.clear();
     notify(listeners);
   };
@@ -135,10 +201,20 @@ export function createBrowserClient(opts: BrowserClientOptions = {}): BrowserCli
         body: JSON.stringify({ code, label, kind: "browser" }),
       });
       let data: unknown;
-      try { data = await res.json(); } catch { data = undefined; }
+      try {
+        data = await res.json();
+      } catch {
+        data = undefined;
+      }
       if (!res.ok) {
         const e = (data as { error?: { message?: string } } | undefined)?.error;
-        throw new V1ClientError(res.status === 401 ? "unauthenticated" : "server_error", e?.message ?? `pairing failed (${res.status})`, undefined, undefined, res.status);
+        throw new V1ClientError(
+          res.status === 401 ? "unauthenticated" : "server_error",
+          e?.message ?? `pairing failed (${res.status})`,
+          undefined,
+          undefined,
+          res.status,
+        );
       }
       const parsed = PairResponseSchema.safeParse(data);
       if (!parsed.success) throw new V1ClientError("bad_response", "pair answer does not match the route schema", undefined, undefined, res.status);
@@ -148,8 +224,18 @@ export function createBrowserClient(opts: BrowserClientOptions = {}): BrowserCli
     },
     isPaired: () => store.get() !== undefined,
     signOut: () => store.clear(),
-    onRepair(l) { listeners.add(l); return () => { listeners.delete(l); }; },
-    onOfflineRepair(l) { offlineListeners.add(l); return () => { offlineListeners.delete(l); }; },
+    onRepair(l) {
+      listeners.add(l);
+      return () => {
+        listeners.delete(l);
+      };
+    },
+    onOfflineRepair(l) {
+      offlineListeners.add(l);
+      return () => {
+        offlineListeners.delete(l);
+      };
+    },
   };
 }
 

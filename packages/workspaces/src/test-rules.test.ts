@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { parseWorkspaceFile } from "./workspace-file.js";
 
-const base = "version: 1\nname: py\nadapter: { kind: git, config: {} }\nkinds: [{ name: task, role: unit }]\nstages: [{ name: open, phase: open }, { name: done, phase: done }, { name: gone, phase: closed }]\n";
+const base =
+  "version: 1\nname: py\nadapter: { kind: git, config: {} }\nkinds: [{ name: task, role: unit }]\nstages: [{ name: open, phase: open }, { name: done, phase: done }, { name: gone, phase: closed }]\n";
 
 describe("workspace.yaml tests block", () => {
   it("reads run and direct", () => {

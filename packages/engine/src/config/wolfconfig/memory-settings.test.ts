@@ -24,7 +24,14 @@ describe("resolveMemorySettings", () => {
 
   it("an empty wolf.yaml is hybrid / 20000 / 10000 / 4h / 40 with record append", () => {
     const r = resolveMemorySettings({});
-    expect([r.trigger.value, r.threshold.value, r.poolTarget.value, r.interval.value, r.maxTopics.value, r.recordMode.value]).toEqual(["hybrid", 20000, 10000, "4h", 40, "append"]);
+    expect([r.trigger.value, r.threshold.value, r.poolTarget.value, r.interval.value, r.maxTopics.value, r.recordMode.value]).toEqual([
+      "hybrid",
+      20000,
+      10000,
+      "4h",
+      40,
+      "append",
+    ]);
   });
 
   it("record.mode wins over workLog", () => {

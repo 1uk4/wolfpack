@@ -13,7 +13,11 @@ import { kbEntryOfPath } from "./activity-publisher.js";
 import { kb } from "../adapters/kb.js";
 const { isSafeKbId, normalizeKbId } = kb();
 
-export interface KbTarget { kind: "kb-entry" | "kb-section" | "domain"; id: string; domain?: string }
+export interface KbTarget {
+  kind: "kb-entry" | "kb-section" | "domain";
+  id: string;
+  domain?: string;
+}
 
 const MAX_BASH_TARGETS = 3;
 const DOMAIN_FILE = /(?:^|[\\/])kb-mirror[\\/]domains[\\/]([^\\/\s'"]+)[\\/](?:INDEX\.md|_digest\.json)$/;
@@ -22,7 +26,10 @@ const READ_VERB = /(?:^|[\s;|&(])(?:cat|grep|egrep|rg|find|head|tail|sed|awk|les
 /** A command that writes or removes (sed -i, tee, cp, mv, rm, dd) is not a read, even when it also names a read verb: denied. cp reads its source, but denying is the safe side. */
 const WRITE_VERB = /(?:^|[\s;|&(])(?:tee|cp|mv|rm|dd|install|truncate)(?=\s)|(?:^|[\s;|&(])sed\s+(?:[^|;&]*\s)?(?:-[A-Za-z]*i|--in-place)/;
 /** Trimmed, validated id (same rule as the kb tools), or undefined. */
-const sid = (v: unknown): string | undefined => { const x = normalizeKbId(v); return isSafeKbId(x) ? x : undefined; };
+const sid = (v: unknown): string | undefined => {
+  const x = normalizeKbId(v);
+  return isSafeKbId(x) ? x : undefined;
+};
 
 function ofPath(p: string): KbTarget | undefined {
   const e = kbEntryOfPath(p);
@@ -48,7 +55,8 @@ export function kbTargetsOfTool(toolName: string, args: unknown): KbTarget[] {
     }
     if (toolName === "bash" || toolName === "guarded_bash") {
       const cmd = a.command;
-      if (typeof cmd !== "string" || cmd.length > 4000 || !READ_VERB.test(cmd) || WRITE_VERB.test(cmd) || /(?:^|[^<>-])>{1,2}\s*\S*kb-mirror/.test(cmd)) return [];
+      if (typeof cmd !== "string" || cmd.length > 4000 || !READ_VERB.test(cmd) || WRITE_VERB.test(cmd) || /(?:^|[^<>-])>{1,2}\s*\S*kb-mirror/.test(cmd))
+        return [];
       const out: KbTarget[] = [];
       const seen = new Set<string>();
       for (const m of cmd.matchAll(KB_PATH)) {
@@ -93,7 +101,11 @@ export function kbTargetsOfTool(toolName: string, args: unknown): KbTarget[] {
 export class ActivityThrottle {
   private seen = new Map<string, Map<string, number>>();
   private count = new Map<string, number>();
-  constructor(private readonly windowMs = 30_000, private readonly turnCap = 10, private readonly perThreadMax = 64) {}
+  constructor(
+    private readonly windowMs = 30_000,
+    private readonly turnCap = 10,
+    private readonly perThreadMax = 64,
+  ) {}
 
   allow(threadId: string, t: { kind: string; id: string; domain?: string }, now = Date.now()): boolean {
     if ((this.count.get(threadId) ?? 0) >= this.turnCap) return false;
@@ -109,6 +121,11 @@ export class ActivityThrottle {
     return true;
   }
 
-  newTurn(threadId: string): void { this.count.delete(threadId); }
-  forget(threadId: string): void { this.seen.delete(threadId); this.count.delete(threadId); }
+  newTurn(threadId: string): void {
+    this.count.delete(threadId);
+  }
+  forget(threadId: string): void {
+    this.seen.delete(threadId);
+    this.count.delete(threadId);
+  }
 }

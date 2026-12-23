@@ -21,7 +21,9 @@ describe("WorkClient.getTree", () => {
       const partOf = u.searchParams.get("partOf");
       if (partOf) return new Response(JSON.stringify({ items: Object.values(ITEMS).filter((i) => i.partOf === partOf) }));
       const id = u.pathname.split("/").pop()!;
-      return ITEMS[id] ? new Response(JSON.stringify({ item: ITEMS[id] })) : new Response(JSON.stringify({ error: { code: "not_found", message: "nope" } }), { status: 404 });
+      return ITEMS[id]
+        ? new Response(JSON.stringify({ item: ITEMS[id] }))
+        : new Response(JSON.stringify({ error: { code: "not_found", message: "nope" } }), { status: 404 });
     });
     const tree = await new WorkClient("http://hub", "tok").getTree("work-d-root");
     expect(tree.map((i) => i.id)).toEqual(["work-d-root", "work-d-a", "work-d-a1", "work-d-b"]);

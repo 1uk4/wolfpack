@@ -8,7 +8,12 @@ import { createLink } from "../registry/link.js";
 import type { Registry } from "../registry/registry.js";
 
 const cleanup: Array<() => void> = [];
-afterEach(() => cleanup.splice(0).reverse().forEach((c) => c()));
+afterEach(() =>
+  cleanup
+    .splice(0)
+    .reverse()
+    .forEach((c) => c()),
+);
 
 function setup() {
   let wolves: unknown[] = [{ name: "w", host: "h", domains: ["alpha"] }];

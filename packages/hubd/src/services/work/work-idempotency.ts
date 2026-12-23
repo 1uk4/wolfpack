@@ -45,7 +45,9 @@ export interface StoredAnswer {
 /** How long a key is remembered. A wolf's outbox replays well within this; an outage longer than a week is not deduplicated. */
 const KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 
-interface Entry extends StoredAnswer { t: number }
+interface Entry extends StoredAnswer {
+  t: number;
+}
 
 /** Message of the 422 `idempotency_mismatch` answer: the key was already used for a different request. */
 export const IDEMPOTENCY_MISMATCH_MESSAGE = "this Idempotency-Key was used for a different request";
@@ -55,14 +57,20 @@ function canonical(v: unknown): string {
   if (Array.isArray(v)) return `[${v.map(canonical).join(",")}]`;
   if (v && typeof v === "object") {
     const o = v as Record<string, unknown>;
-    return `{${Object.keys(o).filter((k) => o[k] !== undefined).sort().map((k) => `${JSON.stringify(k)}:${canonical(o[k])}`).join(",")}}`;
+    return `{${Object.keys(o)
+      .filter((k) => o[k] !== undefined)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${canonical(o[k])}`)
+      .join(",")}}`;
   }
   return JSON.stringify(v) ?? "null";
 }
 
 /** sha-256 hex over `METHOD \n route path \n canonical JSON of the parsed body` (no body = `null`). The query string is not part of it. */
 export function requestHash(method: string, route: string, body: unknown): string {
-  return createHash("sha256").update(`${method}\n${route}\n${canonical(body)}`).digest("hex");
+  return createHash("sha256")
+    .update(`${method}\n${route}\n${canonical(body)}`)
+    .digest("hex");
 }
 
 export class WorkIdempotency {
@@ -74,13 +82,21 @@ export class WorkIdempotency {
 
   private keepMs: number;
 
-  constructor(private file: string, opts: { now?: () => number; keepMs?: number } = {}, private files: SyncFilePort = createSyncFilePort()) {
+  constructor(
+    private file: string,
+    opts: { now?: () => number; keepMs?: number } = {},
+    private files: SyncFilePort = createSyncFilePort(),
+  ) {
     this.now = opts.now ?? Date.now;
     this.keepMs = opts.keepMs ?? KEEP_MS;
     files.ensureDir(dirname(file));
     const text = files.read(file) ?? "";
     if (text.length) {
-      try { files.chmod(file, 0o600); } catch { /* best effort: an imported or older file may be wider */ }
+      try {
+        files.chmod(file, 0o600);
+      } catch {
+        /* best effort: an imported or older file may be wider */
+      }
     }
     if (text.length && !text.endsWith("\n")) this.needNewline = true;
     // Load and compact run synchronously once, at hub start-up (the constructor), before any request is served.
@@ -94,7 +110,10 @@ export class WorkIdempotency {
         const o = JSON.parse(l) as { k?: unknown; s?: unknown; b?: unknown; t?: unknown; bodyHash?: unknown; h?: unknown };
         if (typeof o.k === "string" && typeof o.s === "number" && !this.m.has(o.k)) {
           const hash = o.bodyHash ?? o.h;
-          if (typeof hash !== "string") { skipped++; continue; }
+          if (typeof hash !== "string") {
+            skipped++;
+            continue;
+          }
           if (typeof o.bodyHash !== "string") normalised = true;
           // A line without a time (written before times were kept) gets time 0: it is the oldest, so it is evicted on load and the
           // map stays oldest-first (evict stops at the first fresh key).
@@ -103,19 +122,29 @@ export class WorkIdempotency {
           const flat = body as { error?: unknown; code?: unknown; details?: unknown } | null;
           if (o.s >= 400 && flat && typeof flat.error === "string") {
             const mapped = typeof flat.code === "string" && Object.prototype.hasOwnProperty.call(PRE_V1_CODE, flat.code) ? PRE_V1_CODE[flat.code] : undefined;
-            const code = mapped ? mapped.code : typeof flat.code === "string" && flat.code in V1_ERROR_STATUS ? flat.code : (GENERIC_CODE_BY_STATUS[o.s] ?? "invalid_request");
+            const code = mapped
+              ? mapped.code
+              : typeof flat.code === "string" && flat.code in V1_ERROR_STATUS
+                ? flat.code
+                : (GENERIC_CODE_BY_STATUS[o.s] ?? "invalid_request");
             const reason = mapped?.reason;
-            const details = reason || flat.details ? { ...(flat.details && typeof flat.details === "object" ? flat.details : {}), ...(reason ? { reason } : {}) } : undefined;
+            const details =
+              reason || flat.details ? { ...(flat.details && typeof flat.details === "object" ? flat.details : {}), ...(reason ? { reason } : {}) } : undefined;
             body = { error: { code, message: flat.error, ...(details ? { details } : {}) } };
             normalised = true;
           }
           const t = typeof o.t === "number" ? o.t : 0;
           // An expired record is dropped here whatever its place in the file (evict only stops at the first fresh key).
-          if (t < cutoff) { expired++; continue; }
+          if (t < cutoff) {
+            expired++;
+            continue;
+          }
           this.m.set(o.k, { status: o.s, body, t, hash });
           this.lines++;
         }
-      } catch { /* torn line: skip */ }
+      } catch {
+        /* torn line: skip */
+      }
     }
     this.evict();
     if (skipped || expired) console.log(`hubd: work idempotency: dropped ${skipped} hash-less and ${expired} expired record(s)`);
@@ -131,7 +160,11 @@ export class WorkIdempotency {
   add(key: string, answer: StoredAnswer): void {
     if (this.m.has(key)) return;
     const t = this.now();
-    this.files.appendFsync(this.file, (this.needNewline ? "\n" : "") + JSON.stringify({ k: key, s: answer.status, b: answer.body, t, bodyHash: answer.hash }) + "\n", 0o600);
+    this.files.appendFsync(
+      this.file,
+      (this.needNewline ? "\n" : "") + JSON.stringify({ k: key, s: answer.status, b: answer.body, t, bodyHash: answer.hash }) + "\n",
+      0o600,
+    );
     this.needNewline = false;
     this.m.set(key, { ...answer, t });
     this.lines++;
@@ -149,7 +182,11 @@ export class WorkIdempotency {
   }
 
   private compact(): void {
-    this.files.replaceFsync(this.file, [...this.m].map(([k, e]) => JSON.stringify({ k, s: e.status, b: e.body, t: e.t, bodyHash: e.hash }) + "\n").join(""), 0o600);
+    this.files.replaceFsync(
+      this.file,
+      [...this.m].map(([k, e]) => JSON.stringify({ k, s: e.status, b: e.body, t: e.t, bodyHash: e.hash }) + "\n").join(""),
+      0o600,
+    );
     this.lines = this.m.size;
     this.needNewline = false;
   }

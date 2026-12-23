@@ -17,7 +17,13 @@ function fakeQuery(messages: any[], calls: any[] = []): QueryFn {
   }) as unknown as QueryFn;
 }
 const result = (over: Record<string, unknown>) => ({
-  type: "result", subtype: "success", is_error: false, result: '{"ok": true}', usage: {}, total_cost_usd: 0, ...over,
+  type: "result",
+  subtype: "success",
+  is_error: false,
+  result: '{"ok": true}',
+  usage: {},
+  total_cost_usd: 0,
+  ...over,
 });
 
 describe("claude-agent-sdk adapter", () => {
@@ -62,7 +68,11 @@ describe("claude-agent-sdk adapter", () => {
   });
 
   it("wraps a spawn failure from the child as LlmInfraError", async () => {
-    const q = (() => ({ [Symbol.asyncIterator]() { throw Object.assign(new Error("spawn claude ENOENT"), { code: "ENOENT" }); } })) as unknown as QueryFn;
+    const q = (() => ({
+      [Symbol.asyncIterator]() {
+        throw Object.assign(new Error("spawn claude ENOENT"), { code: "ENOENT" });
+      },
+    })) as unknown as QueryFn;
     const err = await new ClaudeAgentSdkAdapter({ query: q }).extract(schema, base).catch((e) => e);
     expect(err).toBeInstanceOf(LlmInfraError);
   });
@@ -81,7 +91,22 @@ describe("claude-agent-sdk adapter", () => {
 describe("anthropic adapter truncation", () => {
   it("throws OutputTruncatedError on stop_reason max_tokens", async () => {
     const events = [
-      ["message_start", { type: "message_start", message: { id: "m", type: "message", role: "assistant", model: "m", content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 0 } } }],
+      [
+        "message_start",
+        {
+          type: "message_start",
+          message: {
+            id: "m",
+            type: "message",
+            role: "assistant",
+            model: "m",
+            content: [],
+            stop_reason: null,
+            stop_sequence: null,
+            usage: { input_tokens: 1, output_tokens: 0 },
+          },
+        },
+      ],
       ["content_block_start", { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } }],
       ["content_block_delta", { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: '{"ok": tr' } }],
       ["content_block_stop", { type: "content_block_stop", index: 0 }],

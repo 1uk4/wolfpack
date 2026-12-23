@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { runningReasonFor, type FeatureThreadState } from "./graduation-busy.js";
 
-const thread = (over: Partial<FeatureThreadState> = {}): FeatureThreadState => ({ kind: "feature", boundWorkItem: "work-w-A", conversationId: 5, running: false, liveChildren: [], ...over });
+const thread = (over: Partial<FeatureThreadState> = {}): FeatureThreadState => ({
+  kind: "feature",
+  boundWorkItem: "work-w-A",
+  conversationId: 5,
+  running: false,
+  liveChildren: [],
+  ...over,
+});
 
 describe("runningReasonFor: is the feature thread of a work item busy", () => {
   it("is idle when the thread has no turn and no live sub-agents, and when no thread is bound to the item", () => {

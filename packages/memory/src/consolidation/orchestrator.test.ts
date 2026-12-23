@@ -5,7 +5,11 @@ import { tmpdir } from "node:os";
 import type { Engine } from "@wolfpack/engine";
 import { createOrchestrator as createOrchestratorDefault } from "./orchestrator.js";
 // `workLog` now defaults to append; these tests cover the fold path, so they set it explicitly.
-const createOrchestrator = (e: Parameters<typeof createOrchestratorDefault>[0], r: Parameters<typeof createOrchestratorDefault>[1], c: Parameters<typeof createOrchestratorDefault>[2] = {}) => createOrchestratorDefault(e, r, { workLog: "fold", ...c });
+const createOrchestrator = (
+  e: Parameters<typeof createOrchestratorDefault>[0],
+  r: Parameters<typeof createOrchestratorDefault>[1],
+  c: Parameters<typeof createOrchestratorDefault>[2] = {},
+) => createOrchestratorDefault(e, r, { workLog: "fold", ...c });
 import type { AgentRuntime, ConversationChunk, LedgerEntry } from "../pool/runtime.js";
 import { readTopics, writeTopic } from "../session/memory.js";
 import { stripSources } from "@wolfpack/work/node";
@@ -14,10 +18,7 @@ import { readArchive } from "../work-log/work-pending.js";
 
 type RawObs = { timestamp: string; content: string; domain?: string };
 
-function makeEngine(
-  observeQueue: RawObs[][],
-  consolidateActions: (prompt: string) => unknown[]
-): Engine {
+function makeEngine(observeQueue: RawObs[][], consolidateActions: (prompt: string) => unknown[]): Engine {
   return {
     call: async (step: string, schema: { parse: (v: unknown) => unknown }, opts: { prompt: string }) => {
       if (step === "classify") return schema.parse({ observations: observeQueue.shift() ?? [] });
@@ -56,16 +57,20 @@ const topicAction = (id: string, domain?: string) => ({
 
 describe("orchestrator domain stamping", () => {
   let cwd: string;
-  beforeEach(() => { cwd = mkdtempSync(join(tmpdir(), "orch-")); });
+  beforeEach(() => {
+    cwd = mkdtempSync(join(tmpdir(), "orch-"));
+  });
   afterEach(() => rmSync(cwd, { recursive: true, force: true }));
 
   it("stamps untagged observations with the default domain and keeps explicit tags", async () => {
     const engine = makeEngine(
-      [[
-        { timestamp: "2026-10-19 10:00", content: "untagged" },
-        { timestamp: "2026-10-19 10:01", content: "tagged", domain: "personal" },
-      ]],
-      () => []
+      [
+        [
+          { timestamp: "2026-10-19 10:00", content: "untagged" },
+          { timestamp: "2026-10-19 10:01", content: "tagged", domain: "personal" },
+        ],
+      ],
+      () => [],
     );
     const orch = createOrchestrator(engine, makeRuntime(cwd), {
       defaultDomain: "wolfpack",
@@ -78,13 +83,7 @@ describe("orchestrator domain stamping", () => {
   });
 
   it("setDefaultDomain only affects observations recorded afterwards", async () => {
-    const engine = makeEngine(
-      [
-        [{ timestamp: "2026-10-19 10:00", content: "before" }],
-        [{ timestamp: "2026-10-19 10:05", content: "after" }],
-      ],
-      () => []
-    );
+    const engine = makeEngine([[{ timestamp: "2026-10-19 10:00", content: "before" }], [{ timestamp: "2026-10-19 10:05", content: "after" }]], () => []);
     const orch = createOrchestrator(engine, makeRuntime(cwd), {
       defaultDomain: "wolfpack",
       consolidateAtPoolTokens: 1e9,
@@ -99,11 +98,13 @@ describe("orchestrator domain stamping", () => {
 
   it("falls back to the batch's sole domain when the consolidator drops a topic's domain", async () => {
     const engine = makeEngine(
-      [[
-        { timestamp: "2026-10-19 10:00", content: "a", domain: "personal" },
-        { timestamp: "2026-10-19 10:01", content: "b", domain: "personal" },
-      ]],
-      () => [topicAction("no-domain-topic")]
+      [
+        [
+          { timestamp: "2026-10-19 10:00", content: "a", domain: "personal" },
+          { timestamp: "2026-10-19 10:01", content: "b", domain: "personal" },
+        ],
+      ],
+      () => [topicAction("no-domain-topic")],
     );
     const orch = createOrchestrator(engine, makeRuntime(cwd), { defaultDomain: "wolfpack" });
     await orch.processChunks([chunk("c1")]);
@@ -115,11 +116,13 @@ describe("orchestrator domain stamping", () => {
 
   it("leaves the domain unset when a mixed batch's topic has no domain", async () => {
     const engine = makeEngine(
-      [[
-        { timestamp: "2026-10-19 10:00", content: "a", domain: "personal" },
-        { timestamp: "2026-10-19 10:01", content: "b", domain: "wolfpack" },
-      ]],
-      () => [topicAction("mixed-topic"), topicAction("tagged-topic", "wolfpack")]
+      [
+        [
+          { timestamp: "2026-10-19 10:00", content: "a", domain: "personal" },
+          { timestamp: "2026-10-19 10:01", content: "b", domain: "wolfpack" },
+        ],
+      ],
+      () => [topicAction("mixed-topic"), topicAction("tagged-topic", "wolfpack")],
     );
     const orch = createOrchestrator(engine, makeRuntime(cwd), { defaultDomain: "wolfpack" });
     await orch.processChunks([chunk("c1")]);
@@ -133,7 +136,9 @@ describe("orchestrator domain stamping", () => {
 
 describe("orchestrator concurrent observation", () => {
   let cwd: string;
-  beforeEach(() => { cwd = mkdtempSync(join(tmpdir(), "orch-")); });
+  beforeEach(() => {
+    cwd = mkdtempSync(join(tmpdir(), "orch-"));
+  });
   afterEach(() => rmSync(cwd, { recursive: true, force: true }));
 
   it("observations recorded while consolidation runs survive it", async () => {
@@ -141,10 +146,7 @@ describe("orchestrator concurrent observation", () => {
     const gate = new Promise<void>((r) => (release = r));
     let started!: () => void;
     const consolidating = new Promise<void>((r) => (started = r));
-    const queue: RawObs[][] = [
-      [{ timestamp: "2026-10-19 10:00", content: "early" }],
-      [{ timestamp: "2026-10-19 10:05", content: "late" }],
-    ];
+    const queue: RawObs[][] = [[{ timestamp: "2026-10-19 10:00", content: "early" }], [{ timestamp: "2026-10-19 10:05", content: "late" }]];
     const engine = {
       call: async (step: string, schema: { parse: (v: unknown) => unknown }) => {
         if (step === "classify") return schema.parse({ observations: queue.shift() ?? [] });
@@ -167,10 +169,10 @@ describe("orchestrator concurrent observation", () => {
 
   it("serializes consolidation runs so one pool snapshot is never consolidated twice", async () => {
     let consolidateCalls = 0;
-    const engine = makeEngine(
-      [[{ timestamp: "2026-10-19 10:00", content: "only" }]],
-      () => { consolidateCalls++; return []; }
-    );
+    const engine = makeEngine([[{ timestamp: "2026-10-19 10:00", content: "only" }]], () => {
+      consolidateCalls++;
+      return [];
+    });
     const orch = createOrchestrator(engine, makeRuntime(cwd), { consolidateAtPoolTokens: 1e9 });
     await orch.processChunks([chunk("c1")]);
     await Promise.all([orch.consolidateNow(), orch.consolidateNow()]);
@@ -181,14 +183,13 @@ describe("orchestrator concurrent observation", () => {
 
 describe("orchestrator work tagging and Records", () => {
   let cwd: string;
-  beforeEach(() => { cwd = mkdtempSync(join(tmpdir(), "orch-")); });
+  beforeEach(() => {
+    cwd = mkdtempSync(join(tmpdir(), "orch-"));
+  });
   afterEach(() => rmSync(cwd, { recursive: true, force: true }));
 
   type Item = { title: string; kind: string; stage: string; archived?: boolean; body: string };
-  function engineWithRecord(
-    observeQueue: RawObs[][],
-    opts: { recordFails?: boolean } = {}
-  ) {
+  function engineWithRecord(observeQueue: RawObs[][], opts: { recordFails?: boolean } = {}) {
     const prompts: { consolidate: string[]; record: string[] } = { consolidate: [], record: [] };
     const engine = {
       call: async (step: string, schema: { parse: (v: unknown) => unknown }, o: { prompt: string }) => {
@@ -266,7 +267,11 @@ describe("orchestrator work tagging and Records", () => {
   it("a den topic folded from a general observation carries the origin work and feature ids as sources", async () => {
     const gen = { timestamp: "2026-10-19 10:00", content: "owner wants squash merges only", general: true } as RawObs;
     const { engine } = engineWithRecord([[gen]]);
-    const orch = createOrchestrator(engine, makeRuntime(cwd), { consolidateAtPoolTokens: 1e9, getBoundWork: () => ({ taskId: "work-t1", featureId: "work-f1" }), generalToDen: true });
+    const orch = createOrchestrator(engine, makeRuntime(cwd), {
+      consolidateAtPoolTokens: 1e9,
+      getBoundWork: () => ({ taskId: "work-t1", featureId: "work-f1" }),
+      generalToDen: true,
+    });
     await orch.processChunks([chunk("c1")]);
     await orch.consolidateNow();
     const topic = readTopics(orch.getMemoryRoot()).find((t) => t.id === "den-topic");
@@ -276,7 +281,11 @@ describe("orchestrator work tagging and Records", () => {
   it("updating a den topic keeps its earlier sources, including a legacy stamp, and adds the run's", async () => {
     const gen = { timestamp: "2026-10-19 10:00", content: "owner wants squash merges only", general: true } as RawObs;
     const { engine } = engineWithRecord([[gen]]);
-    const orch = createOrchestrator(engine, makeRuntime(cwd), { consolidateAtPoolTokens: 1e9, getBoundWork: () => ({ taskId: "work-t1", featureId: "work-f1" }), generalToDen: true });
+    const orch = createOrchestrator(engine, makeRuntime(cwd), {
+      consolidateAtPoolTokens: 1e9,
+      getBoundWork: () => ({ taskId: "work-t1", featureId: "work-f1" }),
+      generalToDen: true,
+    });
     writeTopic(orch.getMemoryRoot(), { id: "den-topic", title: "t", summary: "s", updated: "2026-10-01 00:00", body: "old", sources: ["legacy", "work-old"] });
     await orch.processChunks([chunk("c1")]);
     await orch.consolidateNow();
@@ -312,14 +321,21 @@ describe("orchestrator work tagging and Records", () => {
   it("an infra failure keeps the tagged observations pending for the next run", async () => {
     const { engine, prompts } = engineWithRecord([[OBS[0]]]);
     const s = store({ "work-t1": { title: "T", kind: "task", stage: "in_build", body: "" } }, true);
-    const orch = createOrchestrator(engine, makeRuntime(cwd), { consolidateAtPoolTokens: 1e9, denRoot: cwd, getBoundWork: () => ({ taskId: "work-t1" }), workRecordStore: s.store });
+    const orch = createOrchestrator(engine, makeRuntime(cwd), {
+      consolidateAtPoolTokens: 1e9,
+      denRoot: cwd,
+      getBoundWork: () => ({ taskId: "work-t1" }),
+      workRecordStore: s.store,
+    });
     await orch.processChunks([chunk("c1")]);
     await orch.consolidateNow();
 
     expect(orch.getActiveObservations().map((o) => o.content)).toEqual([OBS[0].content]);
     expect(prompts.consolidate).toEqual([]); // nothing leaked to the den
     // an immediate retry waits out the backoff
-    s.store.setRecord = async (id: string, body: string) => { s.writes.push({ id, body }); };
+    s.store.setRecord = async (id: string, body: string) => {
+      s.writes.push({ id, body });
+    };
     await orch.consolidateNow();
     expect(s.writes).toHaveLength(0);
     // later, the Work API is back
@@ -332,7 +348,11 @@ describe("orchestrator work tagging and Records", () => {
   it("a model failure keeps them pending too", async () => {
     const { engine } = engineWithRecord([[OBS[0]]], { recordFails: true });
     const s = store({ "work-t1": { title: "T", kind: "task", stage: "in_build", body: "" } });
-    const orch = createOrchestrator(engine, makeRuntime(cwd), { consolidateAtPoolTokens: 1e9, getBoundWork: () => ({ taskId: "work-t1" }), workRecordStore: s.store });
+    const orch = createOrchestrator(engine, makeRuntime(cwd), {
+      consolidateAtPoolTokens: 1e9,
+      getBoundWork: () => ({ taskId: "work-t1" }),
+      workRecordStore: s.store,
+    });
     await orch.processChunks([chunk("c1")]);
     await orch.consolidateNow();
     expect(orch.getActiveObservations()).toHaveLength(1);
@@ -342,7 +362,12 @@ describe("orchestrator work tagging and Records", () => {
   it("observations of an archived item are discarded (logged), never sent to the den", async () => {
     const { engine, prompts } = engineWithRecord([[OBS[0], OBS[1]]]);
     const s = store({ "work-t1": { title: "T", kind: "task", stage: "shipped", archived: true, body: "" } });
-    const orch = createOrchestrator(engine, makeRuntime(cwd), { consolidateAtPoolTokens: 1e9, denRoot: cwd, getBoundWork: () => ({ taskId: "work-t1" }), workRecordStore: s.store });
+    const orch = createOrchestrator(engine, makeRuntime(cwd), {
+      consolidateAtPoolTokens: 1e9,
+      denRoot: cwd,
+      getBoundWork: () => ({ taskId: "work-t1" }),
+      workRecordStore: s.store,
+    });
     await orch.processChunks([chunk("c1")]);
     await orch.consolidateNow();
 
@@ -356,7 +381,10 @@ describe("orchestrator work tagging and Records", () => {
 
   it("drainWork (graduation) folds the feature's and its tasks' observations and leaves untagged and other features' alone", async () => {
     const { engine, prompts } = engineWithRecord([[OBS[0]], [OBS[1]], [{ timestamp: "2026-10-19 10:02", content: "other feature note" }]]);
-    const s = store({ "work-f1": { title: "F", kind: "feature", stage: "in_build", body: "" }, "work-f9": { title: "G", kind: "feature", stage: "in_build", body: "" } });
+    const s = store({
+      "work-f1": { title: "F", kind: "feature", stage: "in_build", body: "" },
+      "work-f9": { title: "G", kind: "feature", stage: "in_build", body: "" },
+    });
     let bound: { taskId: string; featureId?: string } | null = { taskId: "work-t1", featureId: "work-f1" };
     const orch = createOrchestrator(engine, makeRuntime(cwd), { consolidateAtPoolTokens: 1e9, getBoundWork: () => bound, workRecordStore: s.store });
     await orch.processChunks([chunk("c1")]);
@@ -376,14 +404,22 @@ describe("orchestrator work tagging and Records", () => {
     const { engine } = engineWithRecord([[OBS[0]], [OBS[1]]]);
     const s = store({ "work-f1": { title: "F", kind: "feature", stage: "in_build", body: "" } });
     let bound: { taskId: string; featureId?: string } | null = { taskId: "work-t1", featureId: "work-f1" };
-    const orch = createOrchestrator(engine, makeRuntime(cwd), { consolidateAtPoolTokens: 1e9, denRoot: cwd, getBoundWork: () => bound, workRecordStore: s.store });
+    const orch = createOrchestrator(engine, makeRuntime(cwd), {
+      consolidateAtPoolTokens: 1e9,
+      denRoot: cwd,
+      getBoundWork: () => bound,
+      workRecordStore: s.store,
+    });
     await orch.processChunks([chunk("c1")]);
     await orch.drainWork(["work-f1"]);
     bound = null;
     await orch.processChunks([chunk("c2")]);
     await orch.consolidateNow();
     const arch = readArchive(cwd);
-    expect(arch.map((e) => [e.content, e.outcome])).toEqual([["chose a TTL cache because invalidation is hard", "written"], ["unrelated chatter", "den"]]);
+    expect(arch.map((e) => [e.content, e.outcome])).toEqual([
+      ["chose a TTL cache because invalidation is hard", "written"],
+      ["unrelated chatter", "den"],
+    ]);
     expect(arch[0]).toMatchObject({ target: "work-f1", work: "work-t1", feature: "work-f1" });
     expect(arch[0].id).toMatch(/^[0-9a-f]{16}$/);
     expect(arch[0].timestamp).toMatch(/^2026-10-19/);
@@ -392,7 +428,11 @@ describe("orchestrator work tagging and Records", () => {
   it("drainWork rejects when a Record cannot be written and keeps the observations", async () => {
     const { engine } = engineWithRecord([[OBS[0]]]);
     const s = store({ "work-t1": { title: "T", kind: "task", stage: "in_build", body: "" } }, true);
-    const orch = createOrchestrator(engine, makeRuntime(cwd), { consolidateAtPoolTokens: 1e9, getBoundWork: () => ({ taskId: "work-t1" }), workRecordStore: s.store });
+    const orch = createOrchestrator(engine, makeRuntime(cwd), {
+      consolidateAtPoolTokens: 1e9,
+      getBoundWork: () => ({ taskId: "work-t1" }),
+      workRecordStore: s.store,
+    });
     await orch.processChunks([chunk("c1")]);
     await expect(orch.drainWork(["work-t1"])).rejects.toThrow(/HTTP 503/);
     expect(orch.getActiveObservations()).toHaveLength(1);
@@ -411,7 +451,11 @@ describe("orchestrator work tagging and Records", () => {
       },
     } as never;
     const s = store({ "work-t1": { title: "T", kind: "task", stage: "in_build", body: "" } });
-    const orch = createOrchestrator(engine, makeRuntime(cwd), { consolidateAtPoolTokens: 1e9, getBoundWork: () => ({ taskId: "work-t1" }), workRecordStore: s.store });
+    const orch = createOrchestrator(engine, makeRuntime(cwd), {
+      consolidateAtPoolTokens: 1e9,
+      getBoundWork: () => ({ taskId: "work-t1" }),
+      workRecordStore: s.store,
+    });
     await orch.processChunks([chunk("c1")]);
     await expect(orch.drainWork(["work-t1"], { timeoutMs: 20 })).rejects.toThrow(/timed out/);
     expect(orch.getActiveObservations()).toHaveLength(1);
@@ -423,7 +467,12 @@ describe("orchestrator work tagging and Records", () => {
     const { engine, prompts } = engineWithRecord([[OBS[0]], [OBS[1]]]);
     const s = store({ "work-f1": { title: "F", kind: "feature", stage: "in_build", body: "" } }, true);
     let bound: { taskId: string; featureId?: string } | null = { taskId: "work-f1" };
-    const orch = createOrchestrator(engine, makeRuntime(cwd), { consolidateAtPoolTokens: 1e9, poolTargetTokens: 0, getBoundWork: () => bound, workRecordStore: s.store });
+    const orch = createOrchestrator(engine, makeRuntime(cwd), {
+      consolidateAtPoolTokens: 1e9,
+      poolTargetTokens: 0,
+      getBoundWork: () => bound,
+      workRecordStore: s.store,
+    });
     await orch.processChunks([chunk("c1")]); // tagged; the store fails: pending
     bound = null;
     await orch.processChunks([chunk("c2")]); // untagged
@@ -440,8 +489,17 @@ describe("orchestrator work tagging and Records", () => {
       const { engine } = engineWithRecord([[OBS[0]]]);
       const s = store({ "work-t1": { title: "T", kind: "task", stage: "shipped", archived: true, body: "" } });
       const warnings: string[] = [];
-      const rt = { ...makeRuntime(cwd), notify: (m: string, l?: string) => { if (l === "warning") warnings.push(m); } };
-      const orch = createOrchestrator(engine, rt as typeof rt, { consolidateAtPoolTokens: 1e9, getBoundWork: () => ({ taskId: "work-t1" }), workRecordStore: s.store });
+      const rt = {
+        ...makeRuntime(cwd),
+        notify: (m: string, l?: string) => {
+          if (l === "warning") warnings.push(m);
+        },
+      };
+      const orch = createOrchestrator(engine, rt as typeof rt, {
+        consolidateAtPoolTokens: 1e9,
+        getBoundWork: () => ({ taskId: "work-t1" }),
+        workRecordStore: s.store,
+      });
       await orch.processChunks([chunk("c1")]);
       await orch.consolidateNow();
       expect(orch.getActiveObservations()).toEqual([]);

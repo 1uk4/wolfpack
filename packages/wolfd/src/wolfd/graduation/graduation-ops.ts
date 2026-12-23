@@ -77,9 +77,17 @@ export class GraduationHost {
     if (!announce) return [];
     // A thread already closed (wasOpen false) still re-closes its children, idempotently, and returns their ids.
     if (wasOpen) this.d.emit({ type: "thread-updated", thread: t.threadSummary() });
-    if (wasOpen) void this.d.classifier()?.drop(t.summary.id).catch(() => undefined); // a card pending on a closed thread can no longer be answered: release its stamp hold
-    if (wasOpen && den) void memoryActionsFor(den)?.flushThread?.(t.summary.id).catch(() => undefined); // observe what is left
-    if (wasOpen) this.d.emit({ type: "thread.closed", data: { threadId: t.summary.id, reason, ...(t.summary.boundWorkItem ? { itemId: t.summary.boundWorkItem } : {}) } });
+    if (wasOpen)
+      void this.d
+        .classifier()
+        ?.drop(t.summary.id)
+        .catch(() => undefined); // a card pending on a closed thread can no longer be answered: release its stamp hold
+    if (wasOpen && den)
+      void memoryActionsFor(den)
+        ?.flushThread?.(t.summary.id)
+        .catch(() => undefined); // observe what is left
+    if (wasOpen)
+      this.d.emit({ type: "thread.closed", data: { threadId: t.summary.id, reason, ...(t.summary.boundWorkItem ? { itemId: t.summary.boundWorkItem } : {}) } });
     const children = this.d.closeChildrenOf(t.summary.id);
     if (wasOpen) this.d.dropChangeSets([t.summary.id, ...children]);
     return children;
@@ -118,7 +126,9 @@ export class GraduationHost {
         boundWorkItem: t.summary.boundWorkItem,
         conversationId: String(t.conv.id),
         running: t.isRunning,
-        liveChildren: (this.d.subagents()?.children(t.summary.id) ?? []).filter((c) => c.state === "queued" || c.state === "running" || c.state === "waiting").map((c) => c.title),
+        liveChildren: (this.d.subagents()?.children(t.summary.id) ?? [])
+          .filter((c) => c.state === "queued" || c.state === "running" || c.state === "waiting")
+          .map((c) => c.title),
       }));
     return runningReasonFor(workItemId, states, exceptConversation);
   }
@@ -132,7 +142,12 @@ export class GraduationHost {
   startApprovalWatch(): void {
     const target = this.d.opts.hubEvents;
     if (!target || this.stopApprovalWatch) return;
-    this.stopApprovalWatch = hubPort().watchApprovals(target, (r) => this.onApprovedRequest(r), (l) => this.d.opts.onError?.(new Error(l)), { ...(this.d.opts.onInstructionsChanged ? { onInstructionsChanged: this.d.opts.onInstructionsChanged } : {}) });
+    this.stopApprovalWatch = hubPort().watchApprovals(
+      target,
+      (r) => this.onApprovedRequest(r),
+      (l) => this.d.opts.onError?.(new Error(l)),
+      { ...(this.d.opts.onInstructionsChanged ? { onInstructionsChanged: this.d.opts.onInstructionsChanged } : {}) },
+    );
   }
 
   /**
@@ -147,13 +162,21 @@ export class GraduationHost {
     const domain = r.domain ?? (rec.kind === "ok" ? rec.item.domain : undefined);
     const archived = await this.archivedDescendants(r.itemId, domain);
     if (this.d.opts.den) {
-      const title = rec.kind === "ok" ? rec.item.title ?? r.itemId : r.itemId;
-      try { this.d.focusStore.graduated({ id: r.itemId, title, archived: [r.itemId, ...archived] }); } catch (e) { this.d.opts.onError?.(e); }
+      const title = rec.kind === "ok" ? (rec.item.title ?? r.itemId) : r.itemId;
+      try {
+        this.d.focusStore.graduated({ id: r.itemId, title, archived: [r.itemId, ...archived] });
+      } catch (e) {
+        this.d.opts.onError?.(e);
+      }
     }
     // A direct archive (no request: the typed work.archived frame) says so; approved requests keep the graduation text.
     this.closeFeatureThreads([r.itemId, ...archived], r.kind === "archive" && !r.requestId ? ARCHIVED_MESSAGE : GRADUATED_MESSAGE);
     if (r.kind !== "graduate") return;
-    try { await this.promoteOnce(r.itemId, archived); } catch (e) { this.d.opts.onError?.(e); }
+    try {
+      await this.promoteOnce(r.itemId, archived);
+    } catch (e) {
+      this.d.opts.onError?.(e);
+    }
   }
 
   /** The archived descendants of an item (up to three levels), as the Work API lists them. A failed read gives what was found so far. */
@@ -165,7 +188,11 @@ export class GraduationHost {
     for (let depth = 0; depth < 3 && level.length; depth++) {
       const next: string[] = [];
       for (const id of level) {
-        for (const k of await reader.children(domain, id).catch(() => [])) if (k.archived && !archived.includes(k.id)) { archived.push(k.id); next.push(k.id); }
+        for (const k of await reader.children(domain, id).catch(() => []))
+          if (k.archived && !archived.includes(k.id)) {
+            archived.push(k.id);
+            next.push(k.id);
+          }
       }
       level = next;
     }
@@ -193,7 +220,9 @@ export class GraduationHost {
     // Both routes promote the same set: the live event passes what it found, the deferred command derives it here.
     const archived = archivedIn ?? (await this.archivedDescendants(itemId, await this.domainOf(itemId)));
     // Fire and forget: a slow promote must not delay the close or the ack, and a failure is logged, never thrown.
-    void Promise.resolve().then(() => hook(itemId, archived)).catch((e) => this.d.opts.onError?.(e));
+    void Promise.resolve()
+      .then(() => hook(itemId, archived))
+      .catch((e) => this.d.opts.onError?.(e));
     return "started";
   }
 

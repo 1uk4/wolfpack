@@ -10,7 +10,10 @@ export const GRAPH_LABEL_MAX = 120;
 const coord = z.number().finite().min(-GRAPH_POSITION_MAX_COORD).max(GRAPH_POSITION_MAX_COORD);
 /** Stored graph node positions, by node id. No size cap beyond the request limit (2 MB). */
 export const GraphPositionsSchema = z.record(z.string().max(512), z.object({ x: coord, y: coord }));
-const GraphPositionsBatchSchema = GraphPositionsSchema.refine((r) => Object.keys(r).length <= GRAPH_POSITIONS_BATCH_MAX, `at most ${GRAPH_POSITIONS_BATCH_MAX} positions per request`);
+const GraphPositionsBatchSchema = GraphPositionsSchema.refine(
+  (r) => Object.keys(r).length <= GRAPH_POSITIONS_BATCH_MAX,
+  `at most ${GRAPH_POSITIONS_BATCH_MAX} positions per request`,
+);
 export const GraphPositionsResponseSchema = z.object({ positions: GraphPositionsSchema });
 /** PUT merges these onto what is stored: ids the body does not mention are kept. */
 export const GraphPositionsBodySchema = z.object({ positions: GraphPositionsBatchSchema });

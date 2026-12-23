@@ -46,7 +46,13 @@ export function messagesRoutes(): RouteDef[] {
         const refs = body.data.attachments ?? [];
         if (body.data.input.trim() === "" && refs.length === 0) throw new HttpError("invalid_request", "input is required");
         // The owner is active this hour: the clock the promote pass ages topics by. Never fails a submit.
-        if (svc.opts.den) { try { svc.memory.recordOwnerMessage(svc.opts.den); } catch { /* best effort */ } }
+        if (svc.opts.den) {
+          try {
+            svc.memory.recordOwnerMessage(svc.opts.den);
+          } catch {
+            /* best effort */
+          }
+        }
         if (t.isChild) return c.json(200, await t.submit(body.data.input, body.data.whenBusy, refs, { origin: "owner" })); // a child's thread hands it to its manager (ledger, resume, state)
         // Folder workspace: threads share one folder, parallel turns are allowed but each is told (ADR 0119 §5).
         const parallel = svc.opts.capabilities?.isolate === false && t.status() !== "busy" ? await svc.parallelFolderNotice(t) : "";

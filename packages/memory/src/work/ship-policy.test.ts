@@ -44,7 +44,6 @@ describe("detectTransition (in_build)", () => {
     const notes = ["Verified live in owner", "deployed to production", "Stage: shipped → live"];
     expect(detectTransition(task, ctx({ recentActivity: notes }))).toBeNull();
   });
-
 });
 
 describe("readyToGraduate", () => {

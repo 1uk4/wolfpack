@@ -25,7 +25,11 @@ describe("stub route-names", () => {
       const [method, path] = key.split(" ") as [string, string];
       // An unknown wolf and thread: every handler refuses it before doing anything (and never opens a stream).
       const concrete = path.replace(/:(\w+)/g, (_, k: string) => (k === "name" ? "nobody" : k === "id" ? "nobody%2Fx" : `p-${k}`));
-      const res = await fetch(url + concrete, { method, signal: AbortSignal.timeout(2000), ...(method === "GET" || method === "DELETE" ? {} : { headers: { "Content-Type": "application/json" }, body: "{}" }) });
+      const res = await fetch(url + concrete, {
+        method,
+        signal: AbortSignal.timeout(2000),
+        ...(method === "GET" || method === "DELETE" ? {} : { headers: { "Content-Type": "application/json" }, body: "{}" }),
+      });
       const text = await res.text();
       if (/no route|not allowed/.test(text)) unrouted.push(`${key}: ${res.status} ${text}`);
     }

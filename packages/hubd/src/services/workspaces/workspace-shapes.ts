@@ -28,7 +28,10 @@ const readRequired = (files: SyncFilePort, path: string): string => {
 };
 
 /** The disk ports; every function takes them as an optional trailing argument. */
-export interface ShapeDeps { text: TextFilePort; files: SyncFilePort }
+export interface ShapeDeps {
+  text: TextFilePort;
+  files: SyncFilePort;
+}
 const REAL: ShapeDeps = { text: createTextFilePort(), files: createSyncFilePort() };
 
 const NAME_RE = /^[a-z0-9][a-z0-9-]*$/;
@@ -110,7 +113,12 @@ export async function deleteWorkspaceShape(dataDir: string, name: string, deps: 
 }
 
 /** Create a workspace with the given roles-free starting shape (default: today's wolfpack shape) at revision 1. Refuses an existing name. */
-export async function createWorkspaceShape(dataDir: string, name: string, initial: PushedShape = DEFAULT_WORKSPACE_SHAPE, deps: ShapeDeps = REAL): Promise<WorkspaceShape> {
+export async function createWorkspaceShape(
+  dataDir: string,
+  name: string,
+  initial: PushedShape = DEFAULT_WORKSPACE_SHAPE,
+  deps: ShapeDeps = REAL,
+): Promise<WorkspaceShape> {
   if ((await readWorkspaceShape(dataDir, name, deps)) !== undefined) throw new HubError("conflict", `workspace "${name}" already has a shape`);
   const base: WorkspaceShape = { ...initial, revision: 0, gates: initial.gates, roles: {} };
   try {

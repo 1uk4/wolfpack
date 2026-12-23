@@ -14,5 +14,18 @@ import { workspaceRoutes } from "./workspace.js";
 
 /** Every route wolfd serves; each family lives in its module. */
 export function allRouteDefs(): RouteDef[] {
-  return [...settingsRoutes(), ...wolvesRoutes(), ...cardsRoutes(), ...threadsRoutes(), ...threadMetaRoutes(), ...messagesRoutes(), ...streamsRoutes(), ...workspaceRoutes(), ...memoryRoutes(), ...workRoutes(), ...graduationRoutes(), ...kbRoutes()];
+  return [
+    ...settingsRoutes(),
+    ...wolvesRoutes(),
+    ...cardsRoutes(),
+    ...threadsRoutes(),
+    ...threadMetaRoutes(),
+    ...messagesRoutes(),
+    ...streamsRoutes(),
+    ...workspaceRoutes(),
+    ...memoryRoutes(),
+    ...workRoutes(),
+    ...graduationRoutes(),
+    ...kbRoutes(),
+  ];
 }

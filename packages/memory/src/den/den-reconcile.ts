@@ -6,7 +6,7 @@
  * keyed by the hash of the exact body emitted. When a receipt for a topic's
  * CURRENT body says create / merge, the KB has that content (or newer
  * truth), so the topic moves to den/memory/archive/ and is no longer injected. A reject
- * receipt does not archive it: the topic stays (decision 0083), marked rejected, and is not sent again unless edited.
+ * receipt does not archive it: the topic stays (decision 0083), marked rejected. A topic is re-sent when its den body has no receipt. Direct edits to den files are unsupported: consolidate overwrites them from the session body.
  *
  * Deterministic: no LLM, no network. Idempotent: a second run is a no-op.
  * A returning subject simply starts a fresh den topic under the same id; the
@@ -17,7 +17,7 @@ import { join } from "node:path";
 import { atomicWrite } from "@wolfpack/engine";
 import type { TopicOutcome } from "./topic-outcome.js";
 import { contentHash, inboxDir, receiptsDir, type KbRoots } from "@wolfpack/kb-core";
-import { bodyHash, readDenTopicStates, readDenTopics, type DenTopic } from "./den.js";
+import { readDenTopics, type DenTopic } from "./den.js";
 import { readDistillRecord } from "./distill.js";
 
 /** Receipt outcomes meaning the KB has dealt with this exact body (so it is not sent or rewritten again). Only create and merge archive a topic. */
@@ -28,7 +28,7 @@ export type DenTopicStatus =
   | { kind: "absorbed"; entryId: string | null; entryIds: string[]; absorbedAt: string }
   | { kind: "awaiting-domain"; domain: string }
   | { kind: "parked" }
-  /** The KB rejected this exact body. The topic stays in the den (a reject never archives it); it is not sent again unless edited. */
+  /** The KB rejected this exact body. The topic stays in the den (a reject never archives it); it is re-sent only once its den body has no receipt. */
   | { kind: "rejected"; reason: string }
   | { kind: "held"; reason: string }
   | { kind: "awaiting-sweep" }
@@ -129,14 +129,7 @@ function heldIfNotPromotable(topic: DenTopic, status: DenTopicStatus): DenTopicS
  * without a (current) record was emitted raw. It is absorbed once every
  * contribution it produced is.
  */
-function statusOf(
-  topic: DenTopic,
-  roots: KbRoots,
-  wolf: string,
-  receipts: string,
-  inbox: string,
-  emitted: Record<string, string>
-): DenTopicStatus {
+function statusOf(topic: DenTopic, roots: KbRoots, wolf: string, receipts: string, inbox: string, emitted: Record<string, string>): DenTopicStatus {
   const rec = readDistillRecord(roots, topic.id);
   const current = rec && contentHash(rec.rawBody.trim()) === contentHash(topic.body.trim()) ? rec : null;
   if (current?.held) return { kind: "held", reason: `distill: ${current.held}${current.heldDetail ? `\n${current.heldDetail}` : ""}` };
@@ -152,7 +145,10 @@ function statusOf(
       return { kind: "awaiting-domain", domain };
     }
     if (r?.outcome === "parked") return { kind: "parked" };
-    const wasEmitted = emitted[p.id] === contentHash(p.body.trim()) || emitted[p.id] === contentHash(p.body) || receiptStems(p.id, p.body).some((s) => existsSync(join(inbox, `${s}.md`)));
+    const wasEmitted =
+      emitted[p.id] === contentHash(p.body.trim()) ||
+      emitted[p.id] === contentHash(p.body) ||
+      receiptStems(p.id, p.body).some((s) => existsSync(join(inbox, `${s}.md`)));
     return { kind: wasEmitted ? "awaiting-sweep" : "pending-promote" };
   });
   // The first part that is not absorbed decides; all absorbed → absorbed (first part's entry).
@@ -204,17 +200,18 @@ export function kbOutcome(denRoot: string, roots: KbRoots, wolf: string, topic: 
   const s = denTopicStates(denRoot, roots, wolf).find((x) => x.topic.id === topic.id)?.status;
   if (!s) return { kind: "pending" };
   switch (s.kind) {
-    case "absorbed": return s.entryIds.length ? { kind: "create", entryIds: s.entryIds } : { kind: "reject" };
-    case "parked": return { kind: "parked" };
-    case "rejected": return { kind: "reject", reason: s.reason };
-    case "awaiting-domain": return { kind: "parked" };
-    case "held": return { kind: "held", reason: s.reason };
+    case "absorbed":
+      return s.entryIds.length ? { kind: "create", entryIds: s.entryIds } : { kind: "reject" };
+    case "parked":
+      return { kind: "parked" };
+    case "rejected":
+      return { kind: "reject", reason: s.reason };
+    case "awaiting-domain":
+      return { kind: "parked" };
+    case "held":
+      return { kind: "held", reason: s.reason };
     default: {
-      // bodies[0] is the den body. A session body counts only while the den file is still what consolidate wrote from it:
-      // a den body edited since (its session_hash no longer matches) is new content the KB has not seen.
-      const den = readDenTopicStates(denRoot).get(topic.id);
-      const edited = !!den?.sessionHash && den.sessionHash !== bodyHash(den.body);
-      for (const b of edited ? bodies.slice(0, 1) : bodies) {
+      for (const b of bodies) {
         const ids = absorbedEntryIds(roots, wolf, topic.id, b);
         if (!ids) continue;
         // A reject receipt names no entry: it is a reject, as in the absorbed case above.
@@ -259,11 +256,17 @@ export function reconcileDen(denRoot: string, roots: KbRoots | undefined, wolf: 
 /** Short human label for a pending status, as shown to the wolf. */
 export function describeStatus(status: Exclude<DenTopicStatus, { kind: "absorbed" }>): string {
   switch (status.kind) {
-    case "awaiting-domain": return `awaiting domain: ${status.domain}`;
-    case "parked": return "parked by sweep";
-    case "rejected": return `rejected by the KB (${status.reason})`;
-    case "held": return `held back (${status.reason})`;
-    case "awaiting-sweep": return "awaiting sweep";
-    case "pending-promote": return "pending promote";
+    case "awaiting-domain":
+      return `awaiting domain: ${status.domain}`;
+    case "parked":
+      return "parked by sweep";
+    case "rejected":
+      return `rejected by the KB (${status.reason})`;
+    case "held":
+      return `held back (${status.reason})`;
+    case "awaiting-sweep":
+      return "awaiting sweep";
+    case "pending-promote":
+      return "pending promote";
   }
 }

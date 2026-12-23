@@ -3,7 +3,10 @@
 // Notes of a release do not change, so a hit lives a day; a miss is remembered for ten minutes; a rate-limit answer pauses all calls for fifteen.
 import { RELEASE_REPO } from "@wolfpack/client/runtime";
 
-export interface ReleaseNotes { body: string; url: string }
+export interface ReleaseNotes {
+  body: string;
+  url: string;
+}
 
 const HIT_TTL_MS = 24 * 3_600_000;
 const MISS_TTL_MS = 10 * 60_000;
@@ -40,7 +43,10 @@ export function createReleaseNotes(o: ReleaseNotesOptions = {}): { get(tag: stri
         headers: { accept: "application/vnd.github+json", "user-agent": "wolfpack-hubd" },
         signal: AbortSignal.timeout(timeoutMs),
       });
-      if (res.status === 403 || res.status === 429) { pausedUntil = now() + PAUSE_MS; return null; }
+      if (res.status === 403 || res.status === 429) {
+        pausedUntil = now() + PAUSE_MS;
+        return null;
+      }
       if (!res.ok) return miss(tag);
       if (Number(res.headers.get("content-length")) > MAX_RAW) return miss(tag);
       const text = await res.text();
@@ -48,7 +54,8 @@ export function createReleaseNotes(o: ReleaseNotesOptions = {}): { get(tag: stri
       const j = JSON.parse(text) as { body?: unknown; html_url?: unknown };
       const body = typeof j.body === "string" ? j.body.trim().slice(0, MAX_BODY) : "";
       if (!body) return miss(tag);
-      const url = typeof j.html_url === "string" && j.html_url.startsWith("https://github.com/") ? j.html_url : `https://github.com/${RELEASE_REPO}/releases/tag/${tag}`;
+      const url =
+        typeof j.html_url === "string" && j.html_url.startsWith("https://github.com/") ? j.html_url : `https://github.com/${RELEASE_REPO}/releases/tag/${tag}`;
       const notes = { body, url };
       if (hits.size >= MAX_ENTRIES) hits.delete(hits.keys().next().value as string);
       hits.set(tag, { notes, at: now() });

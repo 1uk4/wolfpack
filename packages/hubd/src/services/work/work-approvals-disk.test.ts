@@ -7,7 +7,9 @@ import { hubRoots } from "../../ports/layout.js";
 import { approvalsFile, createApprovalStore, stageGraduationDelivery } from "./work-approvals.js";
 
 const tmp: string[] = [];
-afterEach(() => { while (tmp.length) rmSync(tmp.pop()!, { recursive: true, force: true }); });
+afterEach(() => {
+  while (tmp.length) rmSync(tmp.pop()!, { recursive: true, force: true });
+});
 const rig = () => {
   const dataDir = mkdtempSync(join(tmpdir(), "hubd-apprdisk-"));
   tmp.push(dataDir);
@@ -32,7 +34,16 @@ describe("approvals store on disk", () => {
     const { dataDir, store, file } = rig();
     expect(store.list()).toEqual([]);
     mkdirSync(join(dataDir, "link"), { recursive: true });
-    const req = { id: "req-00000001", workId: "work-acme-zzzzzzz", kind: "archive", requestedBy: { wolf: "ranger" }, requestedAt: "2026-11-01T00:00:00.000Z", preview: null, target: null, status: "pending" };
+    const req = {
+      id: "req-00000001",
+      workId: "work-acme-zzzzzzz",
+      kind: "archive",
+      requestedBy: { wolf: "ranger" },
+      requestedAt: "2026-11-01T00:00:00.000Z",
+      preview: null,
+      target: null,
+      status: "pending",
+    };
     writeFileSync(file, JSON.stringify({ requests: [req] }));
     expect(store.list()).toEqual([req]);
     writeFileSync(file, "{}");
@@ -79,7 +90,10 @@ describe("approvals store on disk", () => {
     try {
       store.approve(req.id, { actor: "owner", device: "dev", via: "console" } as never, staged);
       expect(warn).not.toHaveBeenCalled(); // no "staged file not used"
-    } finally { warn.mockRestore(); staged.discard(); }
+    } finally {
+      warn.mockRestore();
+      staged.discard();
+    }
     const lane = join(dataDir, "kb", "ops", "contributions", "ranger");
     expect(readdirSync(lane).filter((n) => n.endsWith(".md")).length).toBe(1);
     expect(readdirSync(lane).filter((n) => n.endsWith(".tmp"))).toEqual([]);

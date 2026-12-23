@@ -110,9 +110,16 @@ export const CardPendingEventSchema = base.extend({ type: z.literal("card-pendin
 export const CardOutcomeSchema = z.enum(["answered", "dismissed"]);
 export type CardOutcome = z.infer<typeof CardOutcomeSchema>;
 /** `closed` is additive and finer than `outcome` (a skip and a supersede are both `dismissed`, so older clients keep working). */
-export const CardSettledEventSchema = base.extend({ type: z.literal("card-settled"), callId: z.string(), outcome: CardOutcomeSchema, closed: CardClosedSchema.optional(),
+export const CardSettledEventSchema = base.extend({
+  type: z.literal("card-settled"),
+  callId: z.string(),
+  outcome: CardOutcomeSchema,
+  closed: CardClosedSchema.optional(),
   /** A superseded paged card: the pages already answered, how many pages were moved past, and text typed but not submitted (the console shows them as answered). */
-  pageAnswers: CardAnswersSchema.optional(), pagesDone: z.number().int().nonnegative().optional(), draft: CardAnswersSchema.optional() });
+  pageAnswers: CardAnswersSchema.optional(),
+  pagesDone: z.number().int().nonnegative().optional(),
+  draft: CardAnswersSchema.optional(),
+});
 
 /** A message entry was stored (the owner's text, a steer, a report or sub-agent message): fold by `message.id`. Assistant text still streams as deltas. */
 export const MessageEventSchema = base.extend({ type: z.literal("message"), message: ThreadMessageSchema });
@@ -141,10 +148,7 @@ export interface UnknownThreadEvent {
   raw: unknown;
 }
 
-export type ParsedThreadEvent =
-  | { kind: "event"; event: ThreadEvent }
-  | { kind: "unknown"; event: UnknownThreadEvent }
-  | { kind: "invalid"; error: z.ZodError };
+export type ParsedThreadEvent = { kind: "event"; event: ThreadEvent } | { kind: "unknown"; event: UnknownThreadEvent } | { kind: "invalid"; error: z.ZodError };
 
 const KNOWN_TYPES: ReadonlySet<string> = new Set(ThreadEventSchema.options.map((o) => o.shape.type.value));
 

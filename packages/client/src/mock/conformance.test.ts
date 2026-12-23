@@ -42,4 +42,3 @@ describe("real client over the fake hub: what only the wire shows", () => {
     expect(hub.openStreams()).toBe(0);
   });
 });
-

@@ -6,18 +6,40 @@ import { V1ClientError, type V1Api } from "@wolfpack/client";
 import { createMockV1Client } from "@wolfpack/client/mock";
 import { toExit } from "../cli/errors.js";
 import { UsageError } from "../cli/parse.js";
-import { machineLs, packApply, packEdit, packInit, parseSets, presenceShow, wolfAdd, wolfLs, wolfModels, wolfPrompt, wolfRestart, wolfRetire, wolfSet, workspaceAdd, workspaceDoctor, workspacePush, workspaceRm, type SdkDeps } from "./sdk-groups.js";
+import {
+  machineLs,
+  packApply,
+  packEdit,
+  packInit,
+  parseSets,
+  presenceShow,
+  wolfAdd,
+  wolfLs,
+  wolfModels,
+  wolfPrompt,
+  wolfRestart,
+  wolfRetire,
+  wolfSet,
+  workspaceAdd,
+  workspaceDoctor,
+  workspacePush,
+  workspaceRm,
+  type SdkDeps,
+} from "./sdk-groups.js";
 
 type Call = { op: string; args?: unknown; ifMatch?: string };
 /** A fake hub client: the pack routes with an etag that moves on every write, so a stale If-Match is a 409 like the real hub's. */
-function deps(over: { fetch?: typeof fetch; stale?: boolean; presence?: unknown; restart?: (a?: unknown) => Promise<unknown>; emptyPack?: boolean; link?: string } = {}) {
+function deps(
+  over: { fetch?: typeof fetch; stale?: boolean; presence?: unknown; restart?: (a?: unknown) => Promise<unknown>; emptyPack?: boolean; link?: string } = {},
+) {
   const out: string[] = [];
   const calls: Call[] = [];
   const base = createMockV1Client();
   let etag = '"e1"';
   const write = (op: string) => async (args?: unknown, extra?: { ifMatch?: string }) => {
     calls.push({ op, args, ifMatch: extra?.ifMatch });
-    if (over.stale || extra?.ifMatch !== etag) throw new V1ClientError("precondition_failed", "the pack changed since it was read", { etag: '"e2"' }, undefined, 409);
+    if (over.stale || extra?.ifMatch !== etag)
+      throw new V1ClientError("precondition_failed", "the pack changed since it was read", { etag: '"e2"' }, undefined, 409);
     etag = `"e${calls.length + 1}"`;
     return { revision: 4, etag, wolf: { name: "alpha", machine: "ranger" }, reassigned: ["w1"], released: ["w2"], pack: {} };
   };
@@ -25,33 +47,58 @@ function deps(over: { fetch?: typeof fetch; stale?: boolean; presence?: unknown;
     ...base,
     pack: {
       get: async () => ({ revision: 3, etag, pack: over.emptyPack ? {} : { models: { fast: { model: "m" } } } }),
-      patch: write("pack.patch"), put: write("pack.put"),
+      patch: write("pack.patch"),
+      put: write("pack.put"),
     },
     wolves: {
       ...base.wolves,
       get: async () => ({ revision: 3, etag, wolf: { name: "alpha", machine: "ranger", tiers: { fast: { model: "haiku-x" } } } }),
-      create: write("wolves.create"), update: write("wolves.update"), retire: write("wolves.retire"),
+      create: write("wolves.create"),
+      update: write("wolves.update"),
+      retire: write("wolves.retire"),
       restart: over.restart ?? (async () => ({ restarting: true })),
-      listPrompts: async () => ({ prompts: [{ id: "persona", source: "default", editable: true, etag: '"e1"' }, { id: "tools", source: "default", editable: false, etag: '"x"' }] }),
+      listPrompts: async () => ({
+        prompts: [
+          { id: "persona", source: "default", editable: true, etag: '"e1"' },
+          { id: "tools", source: "default", editable: false, etag: '"x"' },
+        ],
+      }),
       putPrompts: write("wolves.putPrompts"),
     },
     machines: { ...base.machines, list: async () => ({ revision: 3, etag, machines: [{ name: "ranger", link: over.link ?? "online" }] }) },
     presence: { get: async () => over.presence },
   } as unknown as V1Api;
   const d: SdkDeps = {
-    client, ops: {} as never, hub: { baseUrl: "http://hub.test", token: "tok" }, fetch: over.fetch,
-    write: (s) => out.push(s), confirm: async () => true,
+    client,
+    ops: {} as never,
+    hub: { baseUrl: "http://hub.test", token: "tok" },
+    fetch: over.fetch,
+    write: (s) => out.push(s),
+    confirm: async () => true,
   };
   return { d, out, calls };
 }
 const io = { json: false, yes: false };
-const exitOf = async (p: Promise<unknown>) => { try { await p; return { exitCode: 0, code: "", message: "" }; } catch (e) { return toExit(e); } };
+const exitOf = async (p: Promise<unknown>) => {
+  try {
+    await p;
+    return { exitCode: 0, code: "", message: "" };
+  } catch (e) {
+    return toExit(e);
+  }
+};
 
 describe("wolf ls", () => {
   it("under --json prints exactly what wolves.list returned", async () => {
     const { d, out } = deps();
     await wolfLs(d, { json: true, yes: false });
-    expect(JSON.parse(out.join(""))).toEqual({ items: [{ id: "ranger", name: "ranger", state: "online", status: "online" }, { id: "lu", name: "lu", state: "online", status: "online" }], next: null });
+    expect(JSON.parse(out.join(""))).toEqual({
+      items: [
+        { id: "ranger", name: "ranger", state: "online", status: "online" },
+        { id: "lu", name: "lu", state: "online", status: "online" },
+      ],
+      next: null,
+    });
   });
 });
 
@@ -59,13 +106,18 @@ describe("pack writes", () => {
   it("wolf set sends the dotted keys as a merge patch with the etag it just read", async () => {
     const { d, calls } = deps();
     await wolfSet(d, io, "alpha", ["tiers.fast.model=sonnet-x", "notes=null"]);
-    expect(calls).toEqual([{ op: "wolves.update", args: { path: { name: "alpha" }, body: { tiers: { fast: { model: "sonnet-x" } }, notes: null } }, ifMatch: '"e1"' }]);
+    expect(calls).toEqual([
+      { op: "wolves.update", args: { path: { name: "alpha" }, body: { tiers: { fast: { model: "sonnet-x" } }, notes: null } }, ifMatch: '"e1"' },
+    ]);
   });
   it("pack edit and wolf add each carry the etag they read", async () => {
     const { d, calls } = deps();
     await packEdit(d, io, ["models.fast.model=x"]);
     await wolfAdd(d, io, "howler", "ranger");
-    expect(calls.map((c) => [c.op, c.ifMatch])).toEqual([["pack.patch", '"e1"'], ["wolves.create", '"e2"']]);
+    expect(calls.map((c) => [c.op, c.ifMatch])).toEqual([
+      ["pack.patch", '"e1"'],
+      ["wolves.create", '"e2"'],
+    ]);
     expect(calls[0]!.args).toEqual({ body: { patch: { models: { fast: { model: "x" } } } } });
   });
   it("a stale etag is reported as a conflict, with no retry", async () => {
@@ -126,13 +178,22 @@ describe("parseSets", () => {
 describe("wolf restart", () => {
   it("restarts the named wolf, prints restarting and exits 0 (the route path is asserted in client.test)", async () => {
     const seen: unknown[] = [];
-    const { d, out } = deps({ restart: async (a?: unknown) => { seen.push(a); return { restarting: true }; } });
+    const { d, out } = deps({
+      restart: async (a?: unknown) => {
+        seen.push(a);
+        return { restarting: true };
+      },
+    });
     expect((await exitOf(wolfRestart(d, io, "alpha"))).exitCode).toBe(0);
     expect(seen).toEqual([{ path: { name: "alpha" } }]);
     expect(out.join("")).toMatch(/alpha restarting/);
   });
   it("exits 8 when the machine is offline", async () => {
-    const { d } = deps({ restart: async () => { throw new V1ClientError("machine_offline", "machine is offline"); } });
+    const { d } = deps({
+      restart: async () => {
+        throw new V1ClientError("machine_offline", "machine is offline");
+      },
+    });
     expect((await exitOf(wolfRestart(d, io, "alpha"))).exitCode).toBe(8);
   });
 });
@@ -176,9 +237,13 @@ describe("machine ls", () => {
 
 describe("presence", () => {
   const presence = {
-    machines: [{ id: "h1", machine: "ranger", link: "online", at: 1, ageS: 5, versions: {}, entries: [] }, { id: "h2", machine: "acme", link: "offline", at: 1, ageS: 900, versions: {}, entries: [] }],
+    machines: [
+      { id: "h1", machine: "ranger", link: "online", at: 1, ageS: 5, versions: {}, entries: [] },
+      { id: "h2", machine: "acme", link: "offline", at: 1, ageS: 900, versions: {}, entries: [] },
+    ],
     wolves: [{ machine: "ranger", name: "alpha", state: "online", threads: [{ id: "t1", focus: { workspace: "demo", itemId: "i1", since: 1 } }] }],
-    consoles: [], hub: { machine: "ranger", entry: {} },
+    consoles: [],
+    hub: { machine: "ranger", entry: {} },
   };
   it("shows machines online or offline with last seen, and wolves with their focus", async () => {
     const { d, out } = deps({ presence });
@@ -202,7 +267,8 @@ describe("presence", () => {
   });
 });
 
-const FILE = "version: 1\nname: alpha\nadapter: { kind: git }\nkinds:\n  - { name: chore, role: unit }\nstages:\n  - { name: todo, phase: open }\n  - { name: finished, phase: done }\n  - { name: dropped, phase: closed }\n";
+const FILE =
+  "version: 1\nname: alpha\nadapter: { kind: git }\nkinds:\n  - { name: chore, role: unit }\nstages:\n  - { name: todo, phase: open }\n  - { name: finished, phase: done }\n  - { name: dropped, phase: closed }\n";
 
 /** A hub with one workspace "alpha" at `revision`; pushes are accepted only when based on it, like the real hub. */
 function wsHub(revision: number, shape: unknown = null) {
@@ -216,9 +282,19 @@ function wsHub(revision: number, shape: unknown = null) {
       return { revision, shape: {} };
     },
   };
-  return { d: { ...deps().d, client: { workspaces } as unknown as V1Api }, pushes, bump: () => { revision += 1; } };
+  return {
+    d: { ...deps().d, client: { workspaces } as unknown as V1Api },
+    pushes,
+    bump: () => {
+      revision += 1;
+    },
+  };
 }
-const wsDir = () => { const dir = mkdtempSync(join(tmpdir(), "ws-cli-")); writeFileSync(join(dir, "workspace.yaml"), FILE); return dir; };
+const wsDir = () => {
+  const dir = mkdtempSync(join(tmpdir(), "ws-cli-"));
+  writeFileSync(join(dir, "workspace.yaml"), FILE);
+  return dir;
+};
 
 describe("workspace push and doctor", () => {
   it("push sends the file shape based on the last synced revision, and a stale base is refused with the hub left alone", async () => {
@@ -252,7 +328,7 @@ describe("workspace push and doctor", () => {
     expect(JSON.parse(out.join("")).findings.map((f: { code: string }) => f.code)).toEqual(["never_pushed", "differs"]);
     out.length = 0;
     mkdirSync(join(dir, ".wolfpack"));
-    writeFileSync(join(dir, ".wolfpack", "workspace-sync.json"), "{\"revision\":2}");
+    writeFileSync(join(dir, ".wolfpack", "workspace-sync.json"), '{"revision":2}');
     await workspaceDoctor(d, { json: true, yes: false }, "alpha", file);
     expect(JSON.parse(out.join("")).findings[0]).toEqual({ code: "stale", text: "stale: the file was last synced at revision 2, the hub is at 3" });
     out.length = 0;

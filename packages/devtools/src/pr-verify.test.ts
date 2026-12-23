@@ -65,7 +65,10 @@ describe("pr verify", () => {
   });
 
   it("runs the live tests last, with the package manager's script runner, and reports them", () => {
-    for (const [pm, cmd] of [["pnpm", "pnpm run test:live"], ["npm", "npm run test:live"]] as const) {
+    for (const [pm, cmd] of [
+      ["pnpm", "pnpm run test:live"],
+      ["npm", "npm run test:live"],
+    ] as const) {
       const h = harness({ vitestPaths: ["packages/x/src"] });
       const r = h.verify(pm, false);
       expect(h.spawned).toEqual([`${T} run packages/x/src`, cmd]);

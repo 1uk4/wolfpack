@@ -168,11 +168,7 @@ export function releaseOwnedLock(roots: KbRoots): void {
  * Run `fn` holding the KB write lock. Waits up to `waitMs` (default 0) for
  * another writer to finish, then throws KbLockBusy.
  */
-export async function withKbLock<T>(
-  roots: KbRoots,
-  fn: () => Promise<T>,
-  opts: { waitMs?: number } = {}
-): Promise<T> {
+export async function withKbLock<T>(roots: KbRoots, fn: () => Promise<T>, opts: { waitMs?: number } = {}): Promise<T> {
   const file = kbLockFile(roots);
   const deadline = Date.now() + (opts.waitMs ?? 0);
   let got: "owned" | "outer" | null = null;

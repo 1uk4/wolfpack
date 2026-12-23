@@ -28,7 +28,8 @@ export function createPromotedLedger(den: string): PromotedLedger {
       ids = Array.isArray(raw.ids) ? raw.ids.filter((x): x is string => typeof x === "string") : [];
     } catch (e) {
       // A missing file is the first run. A corrupt one starts a fresh ledger: the worst case is one repeated promote, which the pass tolerates.
-      if ((e as NodeJS.ErrnoException).code !== "ENOENT") console.error(`[wolfd] graduation-promoted ledger unreadable, starting empty: ${(e as Error).message}`);
+      if ((e as NodeJS.ErrnoException).code !== "ENOENT")
+        console.error(`[wolfd] graduation-promoted ledger unreadable, starting empty: ${(e as Error).message}`);
       ids = [];
     }
     return ids;

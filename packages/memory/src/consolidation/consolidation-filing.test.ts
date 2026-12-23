@@ -7,7 +7,9 @@ import { writeLayoutMarker } from "../index.js";
 import { consolidatePool, durableSessionTopics, promoteSessionTopics } from "./consolidation.js";
 
 let den: string;
-beforeEach(() => { den = mkdtempSync(join(tmpdir(), "consolidate-filing-")); });
+beforeEach(() => {
+  den = mkdtempSync(join(tmpdir(), "consolidate-filing-"));
+});
 afterEach(() => rmSync(den, { recursive: true, force: true }));
 
 type Obs = { content: string; focus?: { workspace: string }; domain?: string };
@@ -24,27 +26,36 @@ function scripted(topics: Array<{ id: string; sources?: string[] }>): { engine: 
     call: async (_s: string, schema: { parse: (v: unknown) => unknown }, opts: { system: string; prompt: string }) => {
       calls.push(opts);
       return schema.parse({
-        actions: topics.map((t) => ({ sessionTopicId: t.id, action: "create", reasoning: "r", sources: t.sources, result: { id: t.id, title: t.id, summary: "s", body: `body of ${t.id}` } })),
+        actions: topics.map((t) => ({
+          sessionTopicId: t.id,
+          action: "create",
+          reasoning: "r",
+          sources: t.sources,
+          result: { id: t.id, title: t.id, summary: "s", body: `body of ${t.id}` },
+        })),
       });
     },
   } as unknown as Engine;
   return { engine, calls };
 }
-const files = (dir: string) => (existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".md")).sort() : []);
-const fold = (engine: Engine) => consolidatePool({ wolfDen: den, wolfName: "w1", engine, skipClaims: true, workLog: "fold", minObservations: 1, sessionTopics: durableSessionTopics(den) });
+const files = (dir: string) =>
+  existsSync(dir)
+    ? readdirSync(dir)
+        .filter((f) => f.endsWith(".md"))
+        .sort()
+    : [];
+const fold = (engine: Engine) =>
+  consolidatePool({ wolfDen: den, wolfName: "w1", engine, skipClaims: true, workLog: "fold", minObservations: 1, sessionTopics: durableSessionTopics(den) });
 const promote = (engine: Engine) => promoteSessionTopics({ wolfDen: den, wolfName: "w1", engine });
 const A = (content: string): Obs => ({ content, focus: { workspace: "A" } });
 
 describe("filing at consolidate in a focus den", () => {
-  beforeEach(async () => { await writeLayoutMarker(den, new Date()); });
+  beforeEach(async () => {
+    await writeLayoutMarker(den, new Date());
+  });
 
   it("files topics by their cited observations with one model call: focus A, unfocused, all-pack, mixed, bad citation", async () => {
-    pool([
-      A("a1"), A("a2"),
-      { content: "loose" },
-      { content: "pack note", domain: "pack" },
-      A("a3"), { content: "b1", focus: { workspace: "B" } },
-    ]);
+    pool([A("a1"), A("a2"), { content: "loose" }, { content: "pack note", domain: "pack" }, A("a3"), { content: "b1", focus: { workspace: "B" } }]);
     const { engine, calls } = scripted([
       { id: "in-a", sources: ["o1", "o2"] },
       { id: "unfocused", sources: ["o3"] },

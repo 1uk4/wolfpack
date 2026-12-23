@@ -26,7 +26,14 @@ export interface ShapeWorkItem {
   standing?: boolean;
 }
 
-export interface ShapedWorkChild { id: string; title: string; kind: string; stage: string; dependsOn: string[]; archived?: boolean }
+export interface ShapedWorkChild {
+  id: string;
+  title: string;
+  kind: string;
+  stage: string;
+  dependsOn: string[];
+  archived?: boolean;
+}
 
 export interface ShapedWorkListItem {
   id: string;
@@ -73,7 +80,14 @@ export const CHILDREN_CAP = 200;
 export const LOG_TAIL = 10;
 
 export function toWorkChild(c: ShapeWorkItem): ShapedWorkChild {
-  return { id: c.id, title: c.title ?? "", kind: c.kind ?? "", stage: c.stage ?? "", dependsOn: Array.isArray(c.dependsOn) ? [...c.dependsOn] : [], ...(c.archived ? { archived: true } : {}) };
+  return {
+    id: c.id,
+    title: c.title ?? "",
+    kind: c.kind ?? "",
+    stage: c.stage ?? "",
+    dependsOn: Array.isArray(c.dependsOn) ? [...c.dependsOn] : [],
+    ...(c.archived ? { archived: true } : {}),
+  };
 }
 
 /**

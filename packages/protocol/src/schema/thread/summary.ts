@@ -71,8 +71,6 @@ export type SubagentSummary = z.infer<typeof SubagentSummarySchema>;
 export const AnyThreadSummarySchema = SubagentSummarySchema.partial({ parentThreadId: true });
 export type AnyThreadSummary = z.infer<typeof AnyThreadSummarySchema>;
 
-
-
 /**
  * One tool call of an assistant message (history only; live turns carry tool-start/tool-end). Additive and optional
  * (no version bump). `args` and `result` are capped by the server (result ~4 KB, `resultTruncated` set when cut).

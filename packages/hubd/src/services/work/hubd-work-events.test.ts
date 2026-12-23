@@ -28,7 +28,11 @@ async function rig() {
   await seed.wolf("wb", { host: "hA", domains: ["personal"] });
   const W = workerTokenFor("hA");
   const api = (key: string, method: string, path: string, body?: unknown) =>
-    fetch(hub.url + path, { method, headers: { Authorization: `Bearer ${key}`, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    fetch(hub.url + path, {
+      method,
+      headers: { Authorization: `Bearer ${key}`, ...(body ? { "Content-Type": "application/json" } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
   /** The typed envelopes (frames with an `actor`) seen on the stream while `trigger` runs. Legacy frames are skipped. */
   async function typed(trigger: () => Promise<unknown>, key = OP_TOKEN, query = "", want = 1): Promise<Ev[]> {
     const ac = new AbortController();
@@ -37,14 +41,18 @@ async function rig() {
     await trigger();
     const dec = new TextDecoder();
     let buf = "";
-    const parse = () => [...buf.matchAll(/^data: (.*)$/gm)].map((m) => JSON.parse(m[1]!)).filter((e) => e && e.actor && /^(work|request)\./.test(e.type)) as Ev[];
+    const parse = () =>
+      [...buf.matchAll(/^data: (.*)$/gm)].map((m) => JSON.parse(m[1]!)).filter((e) => e && e.actor && /^(work|request)\./.test(e.type)) as Ev[];
     // Wait for the expected number of typed frames (not a fixed time), then a short quiet window to catch an extra one.
     const deadline = Date.now() + 5000;
     try {
       while (Date.now() < deadline) {
         const quiet = parse().length >= want ? 150 : 400;
         const got = await Promise.race([reader.read(), new Promise<{ done: true; value?: undefined }>((ok) => setTimeout(() => ok({ done: true }), quiet))]);
-        if (got.done) { if (parse().length >= want) break; continue; }
+        if (got.done) {
+          if (parse().length >= want) break;
+          continue;
+        }
         buf += dec.decode(got.value, { stream: true });
       }
     } finally {
@@ -52,7 +60,9 @@ async function rig() {
     }
     return parse();
   }
-  const create = async () => ((await (await api(OP_TOKEN, "POST", "/v1/work", { kind: "feature", domain: "personal", title: "F", assignee: "wa", body: "x" })).json()) as { id: string }).id;
+  const create = async () =>
+    ((await (await api(OP_TOKEN, "POST", "/v1/work", { kind: "feature", domain: "personal", title: "F", assignee: "wa", body: "x" })).json()) as { id: string })
+      .id;
   return { hub, api, W, typed, create };
 }
 const dataOf = (evs: Ev[], type: string) => evs.filter((e) => e.type === type).map((e) => e.data);
@@ -61,7 +71,9 @@ describe("typed work and request events (F7-7)", () => {
   it("create, field patch, stage, assign, record append, archive and delete each emit exactly one typed event with the schema payload", async () => {
     const r = await rig();
     let id = "";
-    const created = await r.typed(async () => { id = await r.create(); });
+    const created = await r.typed(async () => {
+      id = await r.create();
+    });
     expect(created.map((e) => e.type)).toEqual(["work.created"]);
     expect(created[0]).toMatchObject({ workspace: "personal", actor: { kind: "owner" }, data: { itemId: id, revision: "1" } });
 
@@ -78,7 +90,9 @@ describe("typed work and request events (F7-7)", () => {
     expect(assigned.map((e) => e.type)).toEqual(["work.assigned"]);
     expect(assigned[0]!.data).toEqual({ itemId: id, assignee: "wb" });
 
-    const recorded = await r.typed(() => r.api(OP_TOKEN, "POST", `/v1/work/${id}/record`, { lines: [{ at: "2026-12-03T10:00:00Z", src: "note", kind: "finding", text: "hello", ids: ["o1"] }] }));
+    const recorded = await r.typed(() =>
+      r.api(OP_TOKEN, "POST", `/v1/work/${id}/record`, { lines: [{ at: "2026-12-03T10:00:00Z", src: "note", kind: "finding", text: "hello", ids: ["o1"] }] }),
+    );
     expect(recorded.map((e) => e.type)).toEqual(["work.record-appended"]);
     expect(recorded[0]!.data).toMatchObject({ itemId: id, entryId: "5" }); // the revision the append produced: create, title, stage, assign, then this write
 
@@ -100,9 +114,17 @@ describe("typed work and request events (F7-7)", () => {
   it("a request is announced when filed and when decided, and an approved graduate emits graduation-requested then graduated", async () => {
     const r = await rig();
     const id = await r.create();
-    const preview = { contributions: [{ id: "t1", title: "T", summary: "s", body: "b", initiative: false, history: [] }, { id: "t2", title: "U", summary: "s", body: "b2", initiative: false, history: [] }] };
+    const preview = {
+      contributions: [
+        { id: "t1", title: "T", summary: "s", body: "b", initiative: false, history: [] },
+        { id: "t2", title: "U", summary: "s", body: "b2", initiative: false, history: [] },
+      ],
+    };
     let rid = "";
-    const filed = await r.typed(async () => { rid = ((await (await r.api(r.W, "POST", `/v1/work/${id}/requests`, { wolf: "wa", kind: "graduate", preview })).json()) as { request: { id: string } }).request.id; });
+    const filed = await r.typed(async () => {
+      rid = ((await (await r.api(r.W, "POST", `/v1/work/${id}/requests`, { wolf: "wa", kind: "graduate", preview })).json()) as { request: { id: string } })
+        .request.id;
+    });
     expect(dataOf(filed, "request.created")).toEqual([{ requestId: rid, itemId: id, kind: "graduate" }]);
     expect(dataOf(filed, "work.graduation-requested")).toEqual([{ itemId: id, requestId: rid, previewId: rid }]);
 
@@ -115,7 +137,9 @@ describe("typed work and request events (F7-7)", () => {
     const r = await rig();
     const id = await r.create();
     let rid = "";
-    await r.api(r.W, "POST", `/v1/work/${id}/requests`, { wolf: "wa", kind: "archive" }).then(async (x) => { rid = ((await x.json()) as { request: { id: string } }).request.id; });
+    await r.api(r.W, "POST", `/v1/work/${id}/requests`, { wolf: "wa", kind: "archive" }).then(async (x) => {
+      rid = ((await x.json()) as { request: { id: string } }).request.id;
+    });
     const rejected = await r.typed(() => r.api(OP_TOKEN, "POST", `/v1/work/requests/${rid}/reject`));
     expect(dataOf(rejected, "request.decided")).toEqual([{ requestId: rid, itemId: id, kind: "archive", decision: "rejected" }]);
 

@@ -28,10 +28,16 @@ async function runThroughView(engine: ScriptedEngine): Promise<{ viewText: strin
   await client.submit(thread.id, "hi");
   // A snapshot is reported the instant the client reads it, between yielded events: fold both in arrival order.
   let view = emptyThreadView;
-  const fold = (e: ThreadEvent | SnapshotEvent) => { view = reduceThread(view, e); };
+  const fold = (e: ThreadEvent | SnapshotEvent) => {
+    view = reduceThread(view, e);
+  };
   for await (const e of client.watchTurn(thread.id, { onSnapshot: fold })) fold(e);
   const detail = await client.getThread(thread.id);
-  const text = (ms: { role: string; text: string }[]) => ms.filter((m) => m.role === "assistant").map((m) => m.text).join("");
+  const text = (ms: { role: string; text: string }[]) =>
+    ms
+      .filter((m) => m.role === "assistant")
+      .map((m) => m.text)
+      .join("");
   return { viewText: text(view.messages), stored: text(detail.messages) };
 }
 

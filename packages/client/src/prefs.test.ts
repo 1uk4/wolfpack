@@ -8,12 +8,19 @@ function setup(handler: (url: string, init?: RequestInit) => Response | Promise<
   const sent: { method: string; url: string }[] = [];
   const cache = memoryPrefsCache();
   const c = createBrowserClient({
-    baseUrl: "http://hub.test", store: memoryTokenStore("tok"), prefsCache: cache,
-    fetch: async (u, init) => { sent.push({ method: init?.method ?? "GET", url: String(u) }); return handler(String(u), init); },
+    baseUrl: "http://hub.test",
+    store: memoryTokenStore("tok"),
+    prefsCache: cache,
+    fetch: async (u, init) => {
+      sent.push({ method: init?.method ?? "GET", url: String(u) });
+      return handler(String(u), init);
+    },
   });
   return { c, sent, cache };
 }
-const down = (): never => { throw new TypeError("Failed to fetch"); };
+const down = (): never => {
+  throw new TypeError("Failed to fetch");
+};
 
 describe("prefs helpers", () => {
   it("an online read returns the hub value and refreshes the device cache", async () => {
@@ -47,7 +54,9 @@ describe("prefs helpers", () => {
   });
 
   it("a non-network error is not served from the cache", async () => {
-    const { c, cache } = setup(() => { throw new Error("boom"); });
+    const { c, cache } = setup(() => {
+      throw new Error("boom");
+    });
     await cache.set("console.sidebar", { value: 1, asOf: "2026-01-01T00:00:00.000Z" });
     await expect(c.prefs.read("console.sidebar")).rejects.toThrow("boom");
   });

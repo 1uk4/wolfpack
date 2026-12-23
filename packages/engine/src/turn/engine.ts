@@ -203,14 +203,17 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
       const running = manual.get(id);
       if (running) return running;
       const taskId = await conv.compact(instructions, ctx);
-      const done = harness.waitForTask(taskId, ctx).then(
-        (): { status: "ok" | "failed"; error?: string } => ({ status: "ok" }),
-        (e): { status: "ok" | "failed"; error?: string } => ({ status: "failed", error: e instanceof Error ? e.message : String(e) }),
-      ).then((r) => {
-        manual.delete(id);
-        statsCache.delete(id);
-        return r;
-      });
+      const done = harness
+        .waitForTask(taskId, ctx)
+        .then(
+          (): { status: "ok" | "failed"; error?: string } => ({ status: "ok" }),
+          (e): { status: "ok" | "failed"; error?: string } => ({ status: "failed", error: e instanceof Error ? e.message : String(e) }),
+        )
+        .then((r) => {
+          manual.delete(id);
+          statsCache.delete(id);
+          return r;
+        });
       const entry = { taskId: String(taskId), done };
       manual.set(id, entry);
       return entry;
@@ -353,7 +356,11 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
       },
     },
     harness,
-    toolNames: () => registry.snapshot().tools().map((t) => t.tool.name),
+    toolNames: () =>
+      registry
+        .snapshot()
+        .tools()
+        .map((t) => t.tool.name),
     resume: () => harness.resume(),
     close: async () => {
       detachReader();

@@ -11,7 +11,7 @@ permissions:
   contents: write
 concurrency:
   group: release-stable
-  cancel-in-progress: false   # queue, never cancel a half-tagged run
+  cancel-in-progress: false # queue, never cancel a half-tagged run
 
 jobs:
   tag:
@@ -20,13 +20,13 @@ jobs:
     outputs:
       tags: ${{ steps.tag.outputs.tags }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          fetch-depth: 0   # full history and all tags
+          fetch-depth: 0 # full history and all tags
           fetch-tags: true
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
-          node-version: 22   # >= 22.18: runs the planner's .ts directly
+          node-version: 22 # >= 22.18: runs the planner's .ts directly
           package-manager-cache: false
       - name: configure git identity
         run: |
@@ -67,12 +67,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          fetch-depth: 0   # all tags, including the ones the tag job just pushed
+          fetch-depth: 0 # all tags, including the ones the tag job just pushed
           fetch-tags: true
-          persist-credentials: false   # gh uses GH_TOKEN
-      - uses: actions/setup-node@v6
+          persist-credentials: false # gh uses GH_TOKEN
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22
           package-manager-cache: false

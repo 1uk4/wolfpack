@@ -42,7 +42,8 @@ export function reconcileAbsorbed(o: { den: string; root: string; denLocal?: str
       const a = archived.get(t.id);
       const at = a?.absorbedAt ? asUtc(a.absorbedAt) : null;
       const activity = topicActivity(t);
-      if (a?.absorbedInto && at && !Number.isNaN(at.getTime()) && (activity === null || activity <= at)) found = { at: at.toISOString(), entryIds: [a.absorbedInto] };
+      if (a?.absorbedInto && at && !Number.isNaN(at.getTime()) && (activity === null || activity <= at))
+        found = { at: at.toISOString(), entryIds: [a.absorbedInto] };
     }
     if (!found) continue;
     updateTopicState(o.den, t.id, { promotedAt: found.at, receipt: { outcome: "merge", entryIds: found.entryIds } });

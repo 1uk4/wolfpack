@@ -50,7 +50,10 @@ export async function writeParentBody(
     try {
       const dir = env.WOLF_DEN ? join(env.WOLF_DEN, "work-spill") : join(tmpdir(), "wolfpack-work-spill");
       mkdirSync(dir, { recursive: true });
-      const safeId = String(parent.id).replace(/[^A-Za-z0-9._-]/g, "_").replace(/^\.+/, "_").slice(0, 80);
+      const safeId = String(parent.id)
+        .replace(/[^A-Za-z0-9._-]/g, "_")
+        .replace(/^\.+/, "_")
+        .slice(0, 80);
       spillPath = join(dir, `${safeId}-${(opts.now?.() ?? new Date()).toISOString().replace(/[:.]/g, "-")}.md`);
       writeFileSync(spillPath, body);
     } catch (se: any) {

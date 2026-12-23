@@ -1,6 +1,6 @@
 /**
  * Wolfpack Tasks Extension — Unified Implementation (Pi-Durable)
- * 
+ *
  * Work system tools for agent-managed task workflows.
  * Uses @wolfpack/kb-core and kb-store/client for work operations.
  */
@@ -25,15 +25,7 @@ import { scheduledForToAt } from "./schedule-at.js";
 import { SHIP_UI_CHECKLIST, touchesConsole } from "./ship-checklist.js";
 import type { Card } from "@wolfpack/protocol";
 import { drainWorkObservations, memoryActionsFor, wolfWorkIdentity } from "@wolfpack/wolfd/memory";
-import {
-  type WorkItem,
-  STAGE_ORDER,
-  isComplete,
-  roleOfWorkKind,
-  doneStageName,
-  isDoneStage,
-  STAGE_PHASES,
-} from "@wolfpack/kb-core";
+import { type WorkItem, STAGE_ORDER, isComplete, roleOfWorkKind, doneStageName, isDoneStage, STAGE_PHASES } from "@wolfpack/kb-core";
 import type { CreateWorkInput } from "@wolfpack/kb-store/client";
 import { listSubscribedDomains, formatDomainChoices } from "@wolfpack/kb-core";
 import {
@@ -74,18 +66,22 @@ import {
   readThreadAutoShipSetting,
   createFocusStore,
 } from "@wolfpack/memory";
-import {
-  type BindingScope,
-  readFocusOfConversation,
-  readConversationBinding,
-  resolveBindingRoot,
-} from "./conversation-binding.js";
+import { type BindingScope, readFocusOfConversation, readConversationBinding, resolveBindingRoot } from "./conversation-binding.js";
 import { WolfId as WolfIdSchema } from "@wolfpack/kb-core";
 import { redactUrl } from "@wolfpack/kb-core/redact";
 import { hubTargetFromEnv } from "@wolfpack/memory";
 import { V1ClientError } from "@wolfpack/client";
 import { routeField } from "./tool-schema.js";
-import { WorkClient, WorkQueuedError, WorkRefusedError, handoffText, overrideNote, GRADUATION_TIMEOUT_MS, WORK_TIMEOUT_MS, shipAndRollup } from "./work-client.js";
+import {
+  WorkClient,
+  WorkQueuedError,
+  WorkRefusedError,
+  handoffText,
+  overrideNote,
+  GRADUATION_TIMEOUT_MS,
+  WORK_TIMEOUT_MS,
+  shipAndRollup,
+} from "./work-client.js";
 import { createGraduation } from "./graduation.js";
 import { registerGraduationActions, unregisterGraduationActions, threadRunningCheckFor, THREAD_RUNNING_MESSAGE } from "./memory-actions.js";
 
@@ -96,7 +92,7 @@ const isDeliverable = (kind: unknown): boolean => roleOfWorkKind(String(kind)) =
 const isContainer = (kind: unknown): boolean => roleOfWorkKind(String(kind)) === "container";
 const isUnit = (kind: unknown): boolean => roleOfWorkKind(String(kind)) === "unit";
 const isActive = (stage: unknown): boolean => STAGE_PHASES[String(stage)] === "active";
-type WorkItemStage = typeof STAGE_ORDER[number];
+type WorkItemStage = (typeof STAGE_ORDER)[number];
 
 // ─── Types ─────────────────────────────────────────────────────────────────
 
@@ -241,17 +237,13 @@ function formatWorkItem(item: WorkItem, isActive: boolean = false): string {
   return `${icon} [${item.id}] ${item.title} (${item.stage})${active}`;
 }
 
-function formatHierarchy(
-  feature: WorkItem,
-  children: WorkItem[],
-  activeId: string | null
-): string {
+function formatHierarchy(feature: WorkItem, children: WorkItem[], activeId: string | null): string {
   const lines: string[] = [];
-  const completed = children.filter(c => isComplete(c)).length;
+  const completed = children.filter((c) => isComplete(c)).length;
   lines.push(`**Feature:** [${feature.id}] ${feature.title}`);
   lines.push(`  Stage: ${feature.stage} | ${completed}/${children.length} tasks shipped`);
   lines.push("");
-  
+
   if (children.length > 0) {
     lines.push("**Tasks:**");
     for (const child of children) {
@@ -259,7 +251,7 @@ function formatHierarchy(
       lines.push(`  ${formatWorkItem(child, isActiveTask)}`);
     }
   }
-  
+
   return lines.join("\n");
 }
 
@@ -302,10 +294,7 @@ export function hubErrorText(err: unknown, id: string, hubUrl: string, apiKey?: 
 
 // ─── Extension Factory ─────────────────────────────────────────────────────
 
-export default function createTasksExtension(
-  config: TasksConfig,
-  context: ExtensionContext
-): ReturnType<typeof defineExtension> {
+export default function createTasksExtension(config: TasksConfig, context: ExtensionContext): ReturnType<typeof defineExtension> {
   const { wolfDen, wolfName, domains } = context;
 
   const env = context.env ?? process.env;
@@ -318,7 +307,9 @@ export default function createTasksExtension(
   /** The bound item for the tools: this conversation's thread focus (packages/memory focus-file, ADR 0036), read fresh each call. */
   const readBound = (ctx: ToolContext): Promise<ActiveBinding | null> => readBinding(ctx);
   // Drain the outbox while the wolf is idle too; unref'd so it never keeps a process alive.
-  setInterval(() => { if (client.queued) client.flush().catch(() => {}); }, OUTBOX_FLUSH_MS).unref();
+  setInterval(() => {
+    if (client.queued) client.flush().catch(() => {});
+  }, OUTBOX_FLUSH_MS).unref();
 
   /**
    * The hub as its own SDK client (WOLFPACK_HUB_URL / WOLFPACK_HUB_TOKEN; the Work endpoint and token only when those are unset), never
@@ -330,13 +321,16 @@ export default function createTasksExtension(
     const id = wolfWorkIdentity(env as Record<string, string | undefined>, wolfName);
     const t = hubTargetFromEnv(env as Record<string, string | undefined>, { endpoint: id.endpoint, token: id.token });
     const explicit = !!env.WOLFPACK_HUB_URL?.trim();
-    return t?.token ? { url: t.baseUrl, key: t.token, client: new WorkClient(t.baseUrl, t.token, WORK_TIMEOUT_MS * 5, undefined, explicit ? wolfName : id.wolf) } : undefined;
+    return t?.token
+      ? { url: t.baseUrl, key: t.token, client: new WorkClient(t.baseUrl, t.token, WORK_TIMEOUT_MS * 5, undefined, explicit ? wolfName : id.wolf) }
+      : undefined;
   }
   /** The hub client acting as this wolf for claim and release, or an error text. */
   function hubFor(): { url: string; key: string; client: WorkClient } | { error: string } {
     const hub = hubClient();
     if (!hub) return { error: NO_HUB };
-    if (!WolfIdSchema.safeParse(wolfName).success) return { error: `Cannot claim: "${wolfName}" is not a valid wolf id (lower-case letters, digits, hyphens).` };
+    if (!WolfIdSchema.safeParse(wolfName).success)
+      return { error: `Cannot claim: "${wolfName}" is not a valid wolf id (lower-case letters, digits, hyphens).` };
     return hub;
   }
   /**
@@ -348,7 +342,9 @@ export default function createTasksExtension(
     try {
       await mkdir(dirname(filedMarker(id)), { recursive: true });
       await writeFile(filedMarker(id), JSON.stringify({ requestId, at: new Date().toISOString() }));
-    } catch { /* the request is on the hub; only the reminder failed */ }
+    } catch {
+      /* the request is on the hub; only the reminder failed */
+    }
   }
   const FILED_MARKER_MAX_AGE_MS = 7 * 24 * 3_600_000;
   async function filedGraduateRequest(id: string): Promise<string | undefined> {
@@ -357,11 +353,15 @@ export default function createTasksExtension(
       const age = Date.now() - Date.parse(String(r.at));
       if (!(age >= 0 && age <= FILED_MARKER_MAX_AGE_MS)) return undefined; // too old (or unreadable date): the request may long be decided
       return typeof r.requestId === "string" ? r.requestId : undefined;
-    } catch { return undefined; }
+    } catch {
+      return undefined;
+    }
   }
   /** A new preview starts a new offer: the earlier filed-request reminder no longer describes it. */
   async function offerPreview(id: string, conv: number | undefined): Promise<GraduationPreview> {
-    await unlink(filedMarker(id)).catch(() => { /* none */ });
+    await unlink(filedMarker(id)).catch(() => {
+      /* none */
+    });
     return graduation.preview(id, conv);
   }
   /**
@@ -369,7 +369,10 @@ export default function createTasksExtension(
    * whether it was already pending; throws on anything else, so a tool can only say "queued" when the hub holds the request.
    * Plain fetch, not WorkClient: the outbox would turn a hub outage into a "queued" success that persists nothing on the hub.
    */
-  async function fileRequest(id: string, body: { kind: "graduate" | "archive" | "reassign"; preview?: unknown; target?: string }): Promise<{ requestId: string; existing: boolean }> {
+  async function fileRequest(
+    id: string,
+    body: { kind: "graduate" | "archive" | "reassign"; preview?: unknown; target?: string },
+  ): Promise<{ requestId: string; existing: boolean }> {
     const hub = hubClient();
     if (!hub) throw new Error(`${NO_HUB} The owner cannot be asked.`);
     try {
@@ -419,7 +422,8 @@ export default function createTasksExtension(
    * (shipped, live or archived; a feature with no other child counts). Keep the format in step with FEATURE_COMPLETE_LINE.
    */
   const featureCompleteLine = (featureId: string) => `Feature-complete: ${featureId}`;
-  const othersDone = (all: WorkItem[], featureId: string, id: string) => all.filter((i) => i.partOf === featureId && i.id !== id).every((i) => i.archived === true || isComplete(i));
+  const othersDone = (all: WorkItem[], featureId: string, id: string) =>
+    all.filter((i) => i.partOf === featureId && i.id !== id).every((i) => i.archived === true || isComplete(i));
 
   /** Single-id card: its one field label is the exact key; it carries the id and the title at ask time. */
   const shipLabel = (title: string, id: string) => `Ship "${title}" (${id})?`;
@@ -453,7 +457,9 @@ export default function createTasksExtension(
     });
   const textLines = (m: { message: { content?: unknown } }): string[] => {
     const c = m.message.content;
-    const blocks = Array.isArray(c) ? (c as { type?: string; text?: string }[]).filter((x) => x?.type === "text" && typeof x.text === "string").map((x) => x.text as string) : [typeof c === "string" ? c : ""];
+    const blocks = Array.isArray(c)
+      ? (c as { type?: string; text?: string }[]).filter((x) => x?.type === "text" && typeof x.text === "string").map((x) => x.text as string)
+      : [typeof c === "string" ? c : ""];
     return blocks.flatMap((x) => x.split("\n"));
   };
 
@@ -465,7 +471,6 @@ export default function createTasksExtension(
   const FOLD_MS = 100;
   /** Open fold window per conversation: the ids (-> title) the leader call will put on its card. */
   const folding = new Map<string, Map<string, string>>();
-
 
   type ShipState = "approved" | "declined" | "pending" | "none";
 
@@ -516,7 +521,11 @@ export default function createTasksExtension(
     const listed = ids.join(", ");
     if (autoShipFor(ctx) || !(await canAsk(ctx))) {
       return args.confirm === true
-        ? { hold: { content: [{ type: "text", text: `Confirmation required to ship ${listed}. Call task_done again with confirm: false to ship.` }] }, ship: [], notShipped: [] }
+        ? {
+            hold: { content: [{ type: "text", text: `Confirmation required to ship ${listed}. Call task_done again with confirm: false to ship.` }] },
+            ship: [],
+            notShipped: [],
+          }
         : { ship: ids, notShipped: [] };
     }
     const conv = String(ctx.conversationId);
@@ -526,7 +535,19 @@ export default function createTasksExtension(
     for (const id of ids) states.set(id, await shipState(ctx, id, titles.get(id)!, args.confirm === false));
     const of = (s: ShipState) => ids.filter((id) => states.get(id) === s);
     if (of("pending").length) {
-      return { hold: { content: [{ type: "text", text: `The user was already asked whether to ship ${of("pending").join(", ")}; their answer is pending. Do not ask again: your turn ends here.` }], endTurn: true }, ship: [], notShipped: [] };
+      return {
+        hold: {
+          content: [
+            {
+              type: "text",
+              text: `The user was already asked whether to ship ${of("pending").join(", ")}; their answer is pending. Do not ask again: your turn ends here.`,
+            },
+          ],
+          endTurn: true,
+        },
+        ship: [],
+        notShipped: [],
+      };
     }
     const ask = of("none").concat(of("approved").length ? [] : of("declined"));
     if (!ask.length) return { ship: of("approved"), notShipped: of("declined") };
@@ -535,7 +556,19 @@ export default function createTasksExtension(
     const open = folding.get(conv);
     if (open) {
       for (const id of ask) open.set(id, titles.get(id)!);
-      return { hold: { content: [{ type: "text", text: `Folded into the ship question raised by another task_done call of this round (${ask.join(", ")}). Do not ask again: your turn ends here.` }], endTurn: true }, ship: [], notShipped: [] };
+      return {
+        hold: {
+          content: [
+            {
+              type: "text",
+              text: `Folded into the ship question raised by another task_done call of this round (${ask.join(", ")}). Do not ask again: your turn ends here.`,
+            },
+          ],
+          endTurn: true,
+        },
+        ship: [],
+        notShipped: [],
+      };
     }
     const batch = new Map<string, string>(ask.map((id) => [id, titles.get(id)!]));
     folding.set(conv, batch);
@@ -544,18 +577,26 @@ export default function createTasksExtension(
     const entries = [...batch].map(([id, title]) => ({ id, title }));
     const many = entries.length > 1;
     const idList = entries.map((e) => e.id).join(", ");
-    const checklist = (await touchesConsole(ctx.cwd, ctx.wolfName, entries.map((e) => e.title))) ? `\n${SHIP_UI_CHECKLIST}` : "";
+    const checklist = (await touchesConsole(
+      ctx.cwd,
+      ctx.wolfName,
+      entries.map((e) => e.title),
+    ))
+      ? `\n${SHIP_UI_CHECKLIST}`
+      : "";
     // Marked only now: a throw above must not leave a "pending, don't ask" window with no card behind it.
     const now = Date.now();
     for (const e of entries) raisedThisRound.set(`${ctx.conversationId}:${e.id}`, { title: e.title, at: now });
     return {
       hold: {
-        content: [{
-          type: "text",
-          text: many
-            ? `Asked the user which of ${idList} to ship (one card). Your turn ends here. When they answer, call task_done once more with ids [${idList}] and confirm: false: only the ones they picked ship.${checklist}`
-            : `Asked the user to confirm shipping ${idList}. Your turn ends here. If they answer yes, call task_done again with confirm: false to ship it; if no, do not ship.${checklist}`,
-        }],
+        content: [
+          {
+            type: "text",
+            text: many
+              ? `Asked the user which of ${idList} to ship (one card). Your turn ends here. When they answer, call task_done once more with ids [${idList}] and confirm: false: only the ones they picked ship.${checklist}`
+              : `Asked the user to confirm shipping ${idList}. Your turn ends here. If they answer yes, call task_done again with confirm: false to ship it; if no, do not ship.${checklist}`,
+          },
+        ],
         card: many ? shipsCard(entries) : shipCard(entries[0].title, entries[0].id),
       },
       ship: [],
@@ -578,7 +619,9 @@ export default function createTasksExtension(
   };
   async function previewWithRetry(id: string, conv: number | undefined): Promise<GraduationPreview> {
     for (let n = 0; ; n++) {
-      try { return await offerPreview(id, conv); } catch (e) {
+      try {
+        return await offerPreview(id, conv);
+      } catch (e) {
         if (n >= GRAD_PREVIEW_RETRIES || !transientPreview(e)) throw e;
         await new Promise((r) => setTimeout(r, GRAD_RETRY_MS * (n + 1)));
       }
@@ -603,17 +646,27 @@ export default function createTasksExtension(
         lines.push(`${id}: could not be checked (${err instanceof Error ? err.message : err})`);
         continue;
       }
-      if (item.graduated) { lines.push(`${id}: graduated`); continue; }
-      if (item.archived === true) { lines.push(`${id}: archived, not graduated`); continue; }
+      if (item.graduated) {
+        lines.push(`${id}: graduated`);
+        continue;
+      }
+      if (item.archived === true) {
+        lines.push(`${id}: archived, not graduated`);
+        continue;
+      }
       // The newest task_graduate card that offered this id, when the conversation can show it: tells "not picked" from "picked but not done".
       let picked: boolean | undefined;
       try {
-        const found = await ctx.conversation?.latestCard?.("task_graduate", (c) => c.fields.some((f) => f.id === "picked" && f.kind === "multi" && f.options.some((o) => o.value === id)));
+        const found = await ctx.conversation?.latestCard?.("task_graduate", (c) =>
+          c.fields.some((f) => f.id === "picked" && f.kind === "multi" && f.options.some((o) => o.value === id)),
+        );
         if (found?.status === "answered") {
           const v = (found.answers?.picked as { value?: unknown } | undefined)?.value;
           picked = Array.isArray(v) && v.includes(id);
         }
-      } catch { /* the card is not readable: say so below */ }
+      } catch {
+        /* the card is not readable: say so below */
+      }
       if (picked === true) {
         // The owner picked it, but nothing graduates until a request is filed and approved: file it now from the stored preview and say what happened.
         try {
@@ -621,19 +674,28 @@ export default function createTasksExtension(
           if (!pending) {
             // No preview left: either it expired, or this wolf already filed the request (confirm spends the preview).
             const rid = await filedGraduateRequest(id);
-            if (rid) { lines.push(`${id}: picked; an approval request (${rid}) was filed and may still be pending on the hub (it graduates when the owner approves it, in Needs you)`); continue; }
+            if (rid) {
+              lines.push(
+                `${id}: picked; an approval request (${rid}) was filed and may still be pending on the hub (it graduates when the owner approves it, in Needs you)`,
+              );
+              continue;
+            }
             throw new Error("its stored preview expired; offer it again to get a fresh one");
           }
           const done = await graduation.actions.confirm(id, pending.token, ctx.conversationId);
-          lines.push(`${id}: picked, approval request ${done.requestId} ${done.status === "pending" ? "already pending" : "filed"}; it graduates when the owner approves it (Needs you)`);
+          lines.push(
+            `${id}: picked, approval request ${done.requestId} ${done.status === "pending" ? "already pending" : "filed"}; it graduates when the owner approves it (Needs you)`,
+          );
         } catch (err) {
           lines.push(`${id}: picked but NOT graduated: ${err instanceof Error ? err.message : err}; still eligible, offer it again later`);
         }
         continue;
       }
-      lines.push(picked === false
+      lines.push(
+        picked === false
           ? `${id}: not picked: still eligible, offer it again later`
-          : `${id}: NOT graduated (the card answer could not be read, so picked or not is unknown): still eligible`);
+          : `${id}: NOT graduated (the card answer could not be read, so picked or not is unknown): still eligible`,
+      );
     }
     return text(`Graduation check:\n${lines.join("\n")}\nReport only what is listed as graduated as done.`);
   }
@@ -644,18 +706,27 @@ export default function createTasksExtension(
     const lines: string[] = [];
     for (const id of ids) {
       const found = await findItem(id);
-      if (!found) { lines.push(`${id}: not found`); continue; }
+      if (!found) {
+        lines.push(`${id}: not found`);
+        continue;
+      }
       byId.set(id, found.item);
     }
     const eligible: WorkItem[] = [];
     for (const id of ids.filter((x) => byId.has(x))) {
       const item = byId.get(id)!;
       // Gathering offers features and initiatives; a loose task graduates only when the owner named it.
-      if (isUnit(item.kind) && !named.has(id)) { lines.push(`${id}: not eligible (a loose task graduates only when the owner names it)`); continue; }
+      if (isUnit(item.kind) && !named.has(id)) {
+        lines.push(`${id}: not eligible (a loose task graduates only when the owner names it)`);
+        continue;
+      }
       // Readiness reads the item's own children (partOf-scoped, like task_query), never the whole-domain list.
       const r = readinessOf(item, [item, ...(await getChildren(item.domain as string, id))]);
       const running = r.ready ? threadRunningCheckFor(wolfDen)?.(id, ctx.conversationId) : undefined;
-      if (running) { lines.push(`${id}: not eligible (${THREAD_RUNNING_MESSAGE}: ${running}); offer it again once the thread is idle`); continue; }
+      if (running) {
+        lines.push(`${id}: not eligible (${THREAD_RUNNING_MESSAGE}: ${running}); offer it again once the thread is idle`);
+        continue;
+      }
       if (r.ready) eligible.push(item);
       else lines.push(`${id}: not eligible (${r.reason})`);
     }
@@ -682,7 +753,10 @@ export default function createTasksExtension(
       for (const item of ready) {
         const p = previews.get(item.id as string)!;
         try {
-          const { requestId, existing } = await fileRequest(item.id as string, { kind: "graduate", preview: { contributions: p.contributions, ...(p.summary ? { summary: p.summary } : {}) } });
+          const { requestId, existing } = await fileRequest(item.id as string, {
+            kind: "graduate",
+            preview: { contributions: p.contributions, ...(p.summary ? { summary: p.summary } : {}) },
+          });
           out.push(queuedText(requestId, existing, item.id as string, `${p.contributions.length} contributions`));
         } catch (err) {
           out.push(`${item.id}: request failed, the owner has not been asked: ${err instanceof Error ? err.message : err}`);
@@ -714,7 +788,12 @@ export default function createTasksExtension(
     });
     const idList = ready.map((i) => i.id).join(", ");
     return {
-      content: [{ type: "text", text: `Asked the owner which of ${idList} to graduate (one card). Your turn ends here. When they answer, call task_graduate once more with ids [${idList}] and reconcile: true.${lines.length ? `\nNot offered:\n${lines.join("\n")}` : ""}` }],
+      content: [
+        {
+          type: "text",
+          text: `Asked the owner which of ${idList} to graduate (one card). Your turn ends here. When they answer, call task_graduate once more with ids [${idList}] and reconcile: true.${lines.length ? `\nNot offered:\n${lines.join("\n")}` : ""}`,
+        },
+      ],
       card,
     };
   }
@@ -732,7 +811,12 @@ export default function createTasksExtension(
     // Bound to a finished feature: nothing to ship, it waits for graduation.
     if (binding && binding.featureId === binding.taskId && wanted.includes(binding.taskId)) {
       return {
-        content: [{ type: "text", text: `Bound to the feature ${binding.taskId}, not to a task. It is ready to graduate when all its tasks are done: use task_graduate.` }],
+        content: [
+          {
+            type: "text",
+            text: `Bound to the feature ${binding.taskId}, not to a task. It is ready to graduate when all its tasks are done: use task_graduate.`,
+          },
+        ],
         isError: true,
       };
     }
@@ -748,7 +832,15 @@ export default function createTasksExtension(
       verdict = await shipGate(ctx, args, wanted, titleOf);
     } catch (err) {
       // Nothing ships when the gate itself failed: the model is told, and a retry runs the gate again.
-      return { content: [{ type: "text", text: `Not shipped: could not check whether to ask the owner (${err instanceof Error ? err.message : String(err)}). Nothing was shipped; call task_done again.` }], isError: true };
+      return {
+        content: [
+          {
+            type: "text",
+            text: `Not shipped: could not check whether to ask the owner (${err instanceof Error ? err.message : String(err)}). Nothing was shipped; call task_done again.`,
+          },
+        ],
+        isError: true,
+      };
     }
     if (verdict.hold) return verdict.hold;
     for (const id of verdict.ship) await titleOf(id);
@@ -760,7 +852,14 @@ export default function createTasksExtension(
       blocks.push(r.content.map((c) => (c as { text?: string }).text ?? "").join("\n"));
     }
     if (verdict.ship.length && failed < verdict.ship.length) {
-      if (await touchesConsole(ctx.cwd, ctx.wolfName, verdict.ship.map((id) => titleCache.get(id) ?? id))) blocks.push(SHIP_UI_CHECKLIST);
+      if (
+        await touchesConsole(
+          ctx.cwd,
+          ctx.wolfName,
+          verdict.ship.map((id) => titleCache.get(id) ?? id),
+        )
+      )
+        blocks.push(SHIP_UI_CHECKLIST);
     }
     if (verdict.notShipped.length) blocks.push(verdict.notShipped.map((id) => `Not shipped: ${id} (the user did not select it)`).join("\n"));
     return { content: [{ type: "text", text: blocks.join("\n\n") }], ...(failed && failed === verdict.ship.length ? { isError: true } : {}) };
@@ -795,7 +894,11 @@ export default function createTasksExtension(
   }
 
   // The pre-per-item cache was one file per wolf: nothing reads it any more, remove it once.
-  try { require("fs").unlinkSync(join(wolfDen, "factory", "task-cache.json")); } catch { /* none */ }
+  try {
+    require("fs").unlinkSync(join(wolfDen, "factory", "task-cache.json"));
+  } catch {
+    /* none */
+  }
 
   // Bumped by clearCache: a writeCache that started before an unbind must not leave its file behind.
   const cacheGeneration = new Map<string, number>();
@@ -811,7 +914,9 @@ export default function createTasksExtension(
     let featureRecord: string | undefined;
     try {
       body = (await client.getWithBody(task.id as string)).body ?? "";
-    } catch { /* best effort: the section just omits the document */ }
+    } catch {
+      /* best effort: the section just omits the document */
+    }
     if (task.partOf) {
       try {
         parent = await client.get(task.partOf as string);
@@ -819,22 +924,43 @@ export default function createTasksExtension(
         if (isDeliverable(parent.kind)) {
           const f = await client.getWithBody(parent.id as string);
           featureRecord = renderFeatureRecord(parent.title, f.body ?? "") || undefined;
-          if (appendMode) try {
-          const open = (siblings ?? []).filter((k) => k.id !== task.id && !(k as { archived?: boolean }).archived && !isDoneStage(k.stage)).slice(0, 5);
-          const tasks = await Promise.all(open.map(async (k) => ({ id: k.id as string, title: k.title, stage: k.stage as string, body: (await client.getWithBody(k.id as string).catch(() => null))?.body ?? "" })));
-          const rest = (siblings ?? []).filter((k) => k.id !== task.id && !open.includes(k)).map((k) => ({ id: k.id as string, title: k.title, stage: k.stage as string }));
-          featureRecord = renderFeatureView({ title: parent.title, body: f.body ?? "" }, [...tasks, ...rest], task.id as string) || undefined;
-          } catch { /* the feature Record alone */ }
+          if (appendMode)
+            try {
+              const open = (siblings ?? []).filter((k) => k.id !== task.id && !(k as { archived?: boolean }).archived && !isDoneStage(k.stage)).slice(0, 5);
+              const tasks = await Promise.all(
+                open.map(async (k) => ({
+                  id: k.id as string,
+                  title: k.title,
+                  stage: k.stage as string,
+                  body: (await client.getWithBody(k.id as string).catch(() => null))?.body ?? "",
+                })),
+              );
+              const rest = (siblings ?? [])
+                .filter((k) => k.id !== task.id && !open.includes(k))
+                .map((k) => ({ id: k.id as string, title: k.title, stage: k.stage as string }));
+              featureRecord = renderFeatureView({ title: parent.title, body: f.body ?? "" }, [...tasks, ...rest], task.id as string) || undefined;
+            } catch {
+              /* the feature Record alone */
+            }
         }
-      } catch { /* best effort */ }
+      } catch {
+        /* best effort */
+      }
     }
     let ready = false;
     try {
-      const all = isDeliverable(task.kind) ? [task, ...(await client.query({ domain: task.domain as string, partOf: task.id as string }))] : [task, ...(parent ? [parent] : [])];
+      const all = isDeliverable(task.kind)
+        ? [task, ...(await client.query({ domain: task.domain as string, partOf: task.id as string }))]
+        : [task, ...(parent ? [parent] : [])];
       ready = readyToGraduate(task, all);
-    } catch { /* advisory */ }
+    } catch {
+      /* advisory */
+    }
     if (generationOf(task.id as string) !== generation) return; // unbound while we were fetching
-    await writeFile(cachePath(task.id as string), JSON.stringify({ task, parent, siblings, body, featureRecord, ready, fetchedAt: Date.now() } satisfies TaskCache));
+    await writeFile(
+      cachePath(task.id as string),
+      JSON.stringify({ task, parent, siblings, body, featureRecord, ready, fetchedAt: Date.now() } satisfies TaskCache),
+    );
     // clearCache can land between the check above and the write finishing: remove what that left behind.
     if (generationOf(task.id as string) !== generation) clearFile(task.id as string);
   }
@@ -850,14 +976,26 @@ export default function createTasksExtension(
     const id = cached.task.id as string;
     if (refreshing.has(id) || Date.now() - (cached.fetchedAt ?? 0) < 10_000 || (refreshBackoff.get(id) ?? 0) > Date.now()) return;
     refreshing.add(id);
-    client.get(id)
-      .then((task) => { refreshBackoff.delete(id); return writeCache(task); })
-      .catch(() => { refreshBackoff.set(id, Date.now() + REFRESH_BACKOFF_MS); })
-      .finally(() => { refreshing.delete(id); });
+    client
+      .get(id)
+      .then((task) => {
+        refreshBackoff.delete(id);
+        return writeCache(task);
+      })
+      .catch(() => {
+        refreshBackoff.set(id, Date.now() + REFRESH_BACKOFF_MS);
+      })
+      .finally(() => {
+        refreshing.delete(id);
+      });
   }
 
   function clearFile(workId: string): void {
-    try { require("fs").unlinkSync(cachePath(workId)); } catch { /* ok */ }
+    try {
+      require("fs").unlinkSync(cachePath(workId));
+    } catch {
+      /* ok */
+    }
   }
   function clearCache(workId: string): void {
     cacheGeneration.set(workId, generationOf(workId) + 1);
@@ -895,7 +1033,8 @@ export default function createTasksExtension(
       return undefined;
     }
   }
-  const SIBLINGS_UNKNOWN = "Couldn't check the siblings (the hub did not answer), so no next task was bound and the feature is not declared complete. Run task_query to see what is left.";
+  const SIBLINGS_UNKNOWN =
+    "Couldn't check the siblings (the hub did not answer), so no next task was bound and the feature is not declared complete. Run task_query to see what is left.";
 
   async function getParent(domain: string, item: WorkItem): Promise<WorkItem | null> {
     if (!item.partOf) return null;
@@ -957,7 +1096,11 @@ export default function createTasksExtension(
   /** Force-drain one item's pending log observations. */
   async function flushLog(id: string): Promise<void> {
     if (!appendMode) return;
-    try { await drain([id]); } catch (err) { console.warn("[tasks] work log flush failed:", err instanceof Error ? err.message : String(err)); }
+    try {
+      await drain([id]);
+    } catch (err) {
+      console.warn("[tasks] work log flush failed:", err instanceof Error ? err.message : String(err));
+    }
   }
   async function distillTask(id: string, kind: unknown): Promise<void> {
     if (!appendMode || !isUnit(kind)) return;
@@ -966,7 +1109,9 @@ export default function createTasksExtension(
     try {
       const r = await distillTaskToFeature({ store, engine: graduationEngine(), taskId: id, src: wolfName });
       if (!r.ok) console.warn("[tasks] ship distill failed:", r.reason);
-    } catch (err) { console.warn("[tasks] ship distill failed:", err instanceof Error ? err.message : String(err)); }
+    } catch (err) {
+      console.warn("[tasks] ship distill failed:", err instanceof Error ? err.message : String(err));
+    }
   }
 
   /** Final feature pass: catch-up distills, then one tidy of the feature's Record. Append mode only; never fails the caller. */
@@ -977,7 +1122,9 @@ export default function createTasksExtension(
     try {
       const r = await runFinalPass({ client: client.withTimeout(GRADUATION_TIMEOUT_MS), store, engine: graduationEngine(), featureId, src: wolfName });
       if (!r.ok) console.warn("[tasks] final pass failed:", r.reason);
-    } catch (err) { console.warn("[tasks] final pass failed:", err instanceof Error ? err.message : String(err)); }
+    } catch (err) {
+      console.warn("[tasks] final pass failed:", err instanceof Error ? err.message : String(err));
+    }
   }
 
   /** Ship an item and fold it into its feature's ## Outcomes (a failed rollup never blocks the ship). Append mode: flush first, distill after; a feature gets its final pass. */
@@ -1005,7 +1152,9 @@ export default function createTasksExtension(
   const COMPLETION_TTL_MS = 10_000;
   const completionCache = new Map<string, { at: number; title: string | null }>();
   completionChecks.set(wolfDen, {
-    forget: (id) => { completionCache.delete(id); },
+    forget: (id) => {
+      completionCache.delete(id);
+    },
     check: async (id) => {
       const hit = completionCache.get(id);
       if (hit && Date.now() - hit.at < COMPLETION_TTL_MS) return hit.title;
@@ -1023,7 +1172,24 @@ export default function createTasksExtension(
   const forgetCompletion = (id: string) => completionChecks.get(wolfDen)?.forget(id);
 
   // The same wiring serves wolfd's graduate routes (the console's Graduate button): see graduation.ts.
-  const graduation = createGraduation({ client: client.withTimeout(GRADUATION_TIMEOUT_MS), fileRequest: (id, body) => fileRequest(id, body), wolfDen, wolfName, roots: graduationRoots, engine: graduationEngine, drain, ship, forget: forgetCompletion, threadRunning: () => threadRunningCheckFor(wolfDen), onGraduated: (id) => { void memoryActionsFor(wolfDen)?.promoteForFeature?.(id)?.catch(() => {}); }, ...(appendMode ? { finalPass } : {}) });
+  const graduation = createGraduation({
+    client: client.withTimeout(GRADUATION_TIMEOUT_MS),
+    fileRequest: (id, body) => fileRequest(id, body),
+    wolfDen,
+    wolfName,
+    roots: graduationRoots,
+    engine: graduationEngine,
+    drain,
+    ship,
+    forget: forgetCompletion,
+    threadRunning: () => threadRunningCheckFor(wolfDen),
+    onGraduated: (id) => {
+      void memoryActionsFor(wolfDen)
+        ?.promoteForFeature?.(id)
+        ?.catch(() => {});
+    },
+    ...(appendMode ? { finalPass } : {}),
+  });
   registerGraduationActions(wolfDen, graduation.actions);
 
   /** Unbind everyone else on a just-shipped task. Never throws: the caller reports a failure apart from the ship. */
@@ -1041,112 +1207,121 @@ export default function createTasksExtension(
   /** Ship `id` (no confirmation here: the caller gated it). The bound task also advances the binding. */
   async function shipOne(ctx: ToolContext, args: { bindNext?: boolean }, id: string, binding: ActiveBinding | null): Promise<ToolResult> {
     if (id !== binding?.taskId) {
-            try {
-              const shippedOther = await ship(id);
-              const unbindNote = await unbindOthersOf(ctx, id, shippedOther.title);
-              // Shipped in order, so the last id of a batch sees every earlier one complete and carries the marker.
-              const parentId = shippedOther.partOf as string | undefined;
-              let marker = "";
-              if (parentId) {
-                const fam = await featureWithChildren(shippedOther.domain as string, parentId);
-                if (!fam) marker = `\n${SIBLINGS_UNKNOWN}`;
-                else if (isDeliverable(fam.parent.kind) && othersDone([fam.parent, ...fam.children], parentId, id)) marker = `\n${featureCompleteLine(parentId)}`;
-              }
-              return {
-                content: [{ type: "text", text: heads(shippedLine(id) + marker, { id: id, title: shippedOther.title }, boundRef(binding)) + unbindNote }],
-              };
-            } catch (err) {
-              return failed(err);
-            }
-          }
+      try {
+        const shippedOther = await ship(id);
+        const unbindNote = await unbindOthersOf(ctx, id, shippedOther.title);
+        // Shipped in order, so the last id of a batch sees every earlier one complete and carries the marker.
+        const parentId = shippedOther.partOf as string | undefined;
+        let marker = "";
+        if (parentId) {
+          const fam = await featureWithChildren(shippedOther.domain as string, parentId);
+          if (!fam) marker = `\n${SIBLINGS_UNKNOWN}`;
+          else if (isDeliverable(fam.parent.kind) && othersDone([fam.parent, ...fam.children], parentId, id)) marker = `\n${featureCompleteLine(parentId)}`;
+        }
+        return {
+          content: [{ type: "text", text: heads(shippedLine(id) + marker, { id: id, title: shippedOther.title }, boundRef(binding)) + unbindNote }],
+        };
+      } catch (err) {
+        return failed(err);
+      }
+    }
     if (!binding) return { content: [{ type: "text", text: "No task bound. Use task_bind first." }], isError: true };
     try {
-            // Ship the task
-            await ship(binding.taskId);
-            
-            const found = await findItem(binding.taskId);
-            const result: string[] = [shippedLine(binding.taskId)];
-            let lastOfFeature: string | undefined;
+      // Ship the task
+      await ship(binding.taskId);
 
-            // Find next sibling if requested; with none left, stay on the finished
-            // feature (or on the finished loose task) until it is graduated.
-            
-            const fam = found?.item.partOf ? await featureWithChildren(binding.domain, found.item.partOf as string) : undefined;
-            const siblingsUnknown = !!found?.item.partOf && !fam;
-            const parentItem = fam?.parent;
-            const all = fam ? [fam.parent, ...fam.children] : [];
-            const realFeature = parentItem && isDeliverable(parentItem.kind) ? parentItem : undefined;
-            const shippedItem = await client.get(binding.taskId);
-            const unbindNote = await unbindOthersOf(ctx, binding.taskId, shippedItem.title);
-            if (unbindNote) result.push(unbindNote.trim());
-            if (siblingsUnknown) {
-              result.push(SIBLINGS_UNKNOWN);
-            } else if (!realFeature) {
-              // A shipped loose task is complete: nobody stays bound to it. Graduating it is still the owner's call.
-              if (readyToGraduate(shippedItem, all)) {
-                result.push(`🎓 "${shippedItem.title}" is done and ready to graduate on its own (task_graduate files an approval request; the owner decides). Make ONE light offer to graduate it, expecting "no" (there is often more to do in the feature). Never graduate on your own.`);
-              }
-              if (await clearBinding(ctx)) clearCache(binding.taskId);
-              else result.push(STAYS_BOUND);
-            } else {
-              if (othersDone(all, realFeature.id as string, binding.taskId)) lastOfFeature = realFeature.id as string;
-              const openLeft = all.find((s) => s.partOf === realFeature.id && s.id !== binding.taskId && s.archived !== true && !isComplete(s));
-              const next = args.bindNext !== false ? openLeft : undefined;
-              if (next) {
-                const refused = await writeBinding(ctx, next.id, binding.domain, await recordFeatureId(client, next));
-                if (refused) {
-                  // Nothing was written: don't leave the binding on the finished item.
-                  if (await clearBinding(ctx)) {
-                    clearCache(binding.taskId);
-                    result.push(`Not bound to next [${next.id}]: ${refused} Unbound.`);
-                  } else result.push(`Not bound to next [${next.id}]: ${refused} ${STAYS_BOUND}`);
-                } else {
-                  await writeCache(next);
-                  await syncFeatureStage(client, next).catch(() => {});
-                  result.push(`Bound to next: [${next.id}] ${next.title}`);
-                }
-              } else if (openLeft) {
-                const note = `Not bound to another task (bindNext is off): the feature still has open tasks, e.g. [${openLeft.id}] ${openLeft.title}.`;
-                if (await clearBinding(ctx)) { clearCache(binding.taskId); result.push(note); } else result.push(`${note} ${STAYS_BOUND}`);
-              } else if (readyToGraduate(realFeature, all)) {
-                const refused = await writeBinding(ctx, realFeature.id as string, binding.domain, realFeature.id as string);
-                if (refused) {
-                  if (await clearBinding(ctx)) clearCache(binding.taskId);
-                  result.push(`Not bound to the feature [${realFeature.id}]: ${refused}`);
-                  result.push(`🎓 All tasks under "${realFeature.title}" are done: it is ready to graduate (task_graduate files an approval request; the owner decides). Make ONE light offer to graduate it, expecting "no" (there is often more to do in the feature). Never graduate on your own.`);
-                } else {
-                  await writeCache(realFeature);
-                  result.push(`🎓 All tasks under "${realFeature.title}" are done: it is ready to graduate (task_graduate files an approval request; the owner decides). Make ONE light offer to graduate it, expecting "no" (there is often more to do in the feature). Never graduate on your own.`);
-                  result.push(readyBoundReply(realFeature));
-                }
-              } else if (await clearBinding(ctx)) {
-                clearCache(binding.taskId);
-                result.push("No more tasks in this feature. Unbound.");
-              } else {
-                result.push(`No more tasks in this feature. ${STAYS_BOUND}`);
-              }
-            }
+      const found = await findItem(binding.taskId);
+      const result: string[] = [shippedLine(binding.taskId)];
+      let lastOfFeature: string | undefined;
 
-            // The shipped task is complete: say it plainly when this conversation is no longer bound to it.
-            const after = await readConversationBinding(ctx);
-            if (!after.readOnly && after.binding?.itemId !== binding.taskId) result.splice(1, 0, completeLine(shippedItem.title, binding.taskId));
+      // Find next sibling if requested; with none left, stay on the finished
+      // feature (or on the finished loose task) until it is graduated.
 
-            if (lastOfFeature) result.splice(1, 0, featureCompleteLine(lastOfFeature));
-
-            return {
-              content: [{ type: "text", text: result.join("\n") }],
-            };
-          } catch (err) {
-            return failed(err);
+      const fam = found?.item.partOf ? await featureWithChildren(binding.domain, found.item.partOf as string) : undefined;
+      const siblingsUnknown = !!found?.item.partOf && !fam;
+      const parentItem = fam?.parent;
+      const all = fam ? [fam.parent, ...fam.children] : [];
+      const realFeature = parentItem && isDeliverable(parentItem.kind) ? parentItem : undefined;
+      const shippedItem = await client.get(binding.taskId);
+      const unbindNote = await unbindOthersOf(ctx, binding.taskId, shippedItem.title);
+      if (unbindNote) result.push(unbindNote.trim());
+      if (siblingsUnknown) {
+        result.push(SIBLINGS_UNKNOWN);
+      } else if (!realFeature) {
+        // A shipped loose task is complete: nobody stays bound to it. Graduating it is still the owner's call.
+        if (readyToGraduate(shippedItem, all)) {
+          result.push(
+            `🎓 "${shippedItem.title}" is done and ready to graduate on its own (task_graduate files an approval request; the owner decides). Make ONE light offer to graduate it, expecting "no" (there is often more to do in the feature). Never graduate on your own.`,
+          );
+        }
+        if (await clearBinding(ctx)) clearCache(binding.taskId);
+        else result.push(STAYS_BOUND);
+      } else {
+        if (othersDone(all, realFeature.id as string, binding.taskId)) lastOfFeature = realFeature.id as string;
+        const openLeft = all.find((s) => s.partOf === realFeature.id && s.id !== binding.taskId && s.archived !== true && !isComplete(s));
+        const next = args.bindNext !== false ? openLeft : undefined;
+        if (next) {
+          const refused = await writeBinding(ctx, next.id, binding.domain, await recordFeatureId(client, next));
+          if (refused) {
+            // Nothing was written: don't leave the binding on the finished item.
+            if (await clearBinding(ctx)) {
+              clearCache(binding.taskId);
+              result.push(`Not bound to next [${next.id}]: ${refused} Unbound.`);
+            } else result.push(`Not bound to next [${next.id}]: ${refused} ${STAYS_BOUND}`);
+          } else {
+            await writeCache(next);
+            await syncFeatureStage(client, next).catch(() => {});
+            result.push(`Bound to next: [${next.id}] ${next.title}`);
           }
-  }
+        } else if (openLeft) {
+          const note = `Not bound to another task (bindNext is off): the feature still has open tasks, e.g. [${openLeft.id}] ${openLeft.title}.`;
+          if (await clearBinding(ctx)) {
+            clearCache(binding.taskId);
+            result.push(note);
+          } else result.push(`${note} ${STAYS_BOUND}`);
+        } else if (readyToGraduate(realFeature, all)) {
+          const refused = await writeBinding(ctx, realFeature.id as string, binding.domain, realFeature.id as string);
+          if (refused) {
+            if (await clearBinding(ctx)) clearCache(binding.taskId);
+            result.push(`Not bound to the feature [${realFeature.id}]: ${refused}`);
+            result.push(
+              `🎓 All tasks under "${realFeature.title}" are done: it is ready to graduate (task_graduate files an approval request; the owner decides). Make ONE light offer to graduate it, expecting "no" (there is often more to do in the feature). Never graduate on your own.`,
+            );
+          } else {
+            await writeCache(realFeature);
+            result.push(
+              `🎓 All tasks under "${realFeature.title}" are done: it is ready to graduate (task_graduate files an approval request; the owner decides). Make ONE light offer to graduate it, expecting "no" (there is often more to do in the feature). Never graduate on your own.`,
+            );
+            result.push(readyBoundReply(realFeature));
+          }
+        } else if (await clearBinding(ctx)) {
+          clearCache(binding.taskId);
+          result.push("No more tasks in this feature. Unbound.");
+        } else {
+          result.push(`No more tasks in this feature. ${STAYS_BOUND}`);
+        }
+      }
 
+      // The shipped task is complete: say it plainly when this conversation is no longer bound to it.
+      const after = await readConversationBinding(ctx);
+      if (!after.readOnly && after.binding?.itemId !== binding.taskId) result.splice(1, 0, completeLine(shippedItem.title, binding.taskId));
+
+      if (lastOfFeature) result.splice(1, 0, featureCompleteLine(lastOfFeature));
+
+      return {
+        content: [{ type: "text", text: result.join("\n") }],
+      };
+    } catch (err) {
+      return failed(err);
+    }
+  }
 
   /** The system-prompt section of a bound item: identical for as long as the binding is, whatever happens to the item. */
   function renderStableHeader(task: WorkItem, parent?: WorkItem): string {
     const lines: string[] = ["## Active Task", ""];
     lines.push(`**${isDeliverable(task.kind) ? "Feature" : "Task"}:** [${task.id}] ${task.title} (kind: ${task.kind})`);
-    if (!isDeliverable(task.kind) && parent && (isDeliverable(parent.kind) || isContainer(parent.kind))) lines.push(`**Part of ${parent.kind}:** [${parent.id}] ${parent.title}`);
+    if (!isDeliverable(task.kind) && parent && (isDeliverable(parent.kind) || isContainer(parent.kind)))
+      lines.push(`**Part of ${parent.kind}:** [${parent.id}] ${parent.title}`);
     if (task.successCriteria) lines.push("", `**Success Criteria:** ${task.successCriteria}`);
     lines.push("", "Call task_query {current: true} for the plan, notes and current stage.");
     return lines.join("\n");
@@ -1171,7 +1346,9 @@ export default function createTasksExtension(
     const doc = cached.body ? renderWorkingDocument(cached.body, undefined, { tail: appendMode }) : "";
     if (doc) {
       lines.push("", "## Working Document (plan + Record)", doc);
-      lines.push("The Record is kept up to date by memory from this session's observations; task_update never replaces it. If the document above ends in […] it is clipped: do not write it back with task_update.");
+      lines.push(
+        "The Record is kept up to date by memory from this session's observations; task_update never replaces it. If the document above ends in […] it is clipped: do not write it back with task_update.",
+      );
     }
     if (cached.featureRecord && !isDeliverable(task.kind)) lines.push("", cached.featureRecord);
     return lines.join("\n");
@@ -1209,33 +1386,33 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
         // `peek` is the side-effect-free read the context notice uses between requests: it neither consumes the one-shot
         // "item completed" notice nor fetches from the Work API. Only a real render (`peek` false) does.
         const render = async (sc: SectionContext, peek: boolean): Promise<string> => {
-        if (isSubagent()) return "";
-        try {
-          // Per conversation: a fork shows its lineage's binding, a task conversation its owner's (read-only).
-          const { binding, root, readOnly } = await readStoredFull({ wolfDen, conversationId: sc.conversationId ?? 1, conversation: sc.conversation });
-          if (!binding?.taskId) {
-            // Unbound because its item completed: say so once.
-            const notice = readOnly ? null : peekEndedNotice(wolfDen, threadOfConversation(wolfDen, root));
-            const text = `## Active Task\n\n${notice ? `${unboundCompleteNotice(notice.title)}\n\n` : ""}${UNBOUND_CONTEXT}\nUse \`task_query\` to see available work.`;
-            if (notice && !peek) clearEndedNotice(wolfDen, threadOfConversation(wolfDen, root)); // shown once: removed only now that the text exists
-            return text;
-          }
+          if (isSubagent()) return "";
+          try {
+            // Per conversation: a fork shows its lineage's binding, a task conversation its owner's (read-only).
+            const { binding, root, readOnly } = await readStoredFull({ wolfDen, conversationId: sc.conversationId ?? 1, conversation: sc.conversation });
+            if (!binding?.taskId) {
+              // Unbound because its item completed: say so once.
+              const notice = readOnly ? null : peekEndedNotice(wolfDen, threadOfConversation(wolfDen, root));
+              const text = `## Active Task\n\n${notice ? `${unboundCompleteNotice(notice.title)}\n\n` : ""}${UNBOUND_CONTEXT}\nUse \`task_query\` to see available work.`;
+              if (notice && !peek) clearEndedNotice(wolfDen, threadOfConversation(wolfDen, root)); // shown once: removed only now that the text exists
+              return text;
+            }
 
-          // The cache holds one file per work item: read THIS conversation's.
-          const cached = readCache(binding.taskId);
-          if (!cached || cached.task.id !== binding.taskId) {
-            // Bound without a tool call here (a feature thread is bound when it is created): fill the cache for the next render.
-            if (!peek) refreshCacheSoon({ task: { id: binding.taskId } });
-            return `## Active Task\n\nBound to ${binding.taskId} (loading...). Use \`task_query\` to refresh.`;
-          }
+            // The cache holds one file per work item: read THIS conversation's.
+            const cached = readCache(binding.taskId);
+            if (!cached || cached.task.id !== binding.taskId) {
+              // Bound without a tool call here (a feature thread is bound when it is created): fill the cache for the next render.
+              if (!peek) refreshCacheSoon({ task: { id: binding.taskId } });
+              return `## Active Task\n\nBound to ${binding.taskId} (loading...). Use \`task_query\` to refresh.`;
+            }
 
-          // Only what is fixed while bound: stage, counts and the Record change under us and would break prompt caching,
-          // so wolfd announces them as a short user-turn notice and task_query {current: true} returns them in full.
-          if (!peek) refreshCacheSoon(cached);
-          return renderStableHeader(cached.task, cached.parent);
-        } catch (err) {
-          return `## Active Task\n\nError: ${err instanceof Error ? err.message : err}`;
-        }
+            // Only what is fixed while bound: stage, counts and the Record change under us and would break prompt caching,
+            // so wolfd announces them as a short user-turn notice and task_query {current: true} returns them in full.
+            if (!peek) refreshCacheSoon(cached);
+            return renderStableHeader(cached.task, cached.parent);
+          } catch (err) {
+            return `## Active Task\n\nError: ${err instanceof Error ? err.message : err}`;
+          }
         };
         // Frozen: a rebind or unbind reaches the model as a "Context update" notice (call task_query {current: true}).
         return section("active_task", (sc) => render(sc, false), { frozen: true, peek: (sc) => render(sc, true) });
@@ -1264,7 +1441,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
           }
 
           const { item, domain } = found;
-          
+
           // (the hub refuses it). Containers and notes cannot be bound.
           const role = roleOfWorkKind(item.kind);
           if (role !== "unit" && role !== "deliverable") {
@@ -1282,10 +1459,12 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
           if (role === "unit") await syncFeatureStage(client, item).catch(() => {});
 
           return {
-            content: [{
-              type: "text",
-              text: `Bound to: [${item.id}] ${item.title}\nStage: ${item.stage}\n${item.successCriteria ? `Success: ${item.successCriteria}` : ""}`,
-            }],
+            content: [
+              {
+                type: "text",
+                text: `Bound to: [${item.id}] ${item.title}\nStage: ${item.stage}\n${item.successCriteria ? `Success: ${item.successCriteria}` : ""}`,
+              },
+            ],
           };
         },
       }),
@@ -1293,7 +1472,8 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
       // ─── task_claim / task_release (hub) ─────────────────────────────────
       defineTypedTool({
         name: "task_claim",
-        description: "Start a unit (task, issue, spike) assigned to you on the hub: an item in the ready phase moves to in_build. Another wolf's item is refused by the reassign gate; features and containers cannot be started. Needs a configured hub. Does not bind; use task_bind for that.",
+        description:
+          "Start a unit (task, issue, spike) assigned to you on the hub: an item in the ready phase moves to in_build. Another wolf's item is refused by the reassign gate; features and containers cannot be started. Needs a configured hub. Does not bind; use task_bind for that.",
         parameters: Type.Object({ id: routeField("task_claim", "id", "Work item ID to claim") }),
         async execute(args: { id: string }): Promise<ToolResult> {
           if (isSubagent()) return text(SUBAGENT_NO_BIND, true);
@@ -1305,7 +1485,8 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
           } catch (err) {
             // A non-assignee changes nothing: the hub files an assign request for the owner, and this says so.
             const rid = err instanceof WorkRefusedError && err.code === "not_assignee" ? err.details?.requestId : undefined;
-            if (typeof rid === "string") return text(`${args.id} is not assigned to you, so it was not started. Asked the owner to assign it to you: request ${rid}. ${QUEUE_TAIL}`, true);
+            if (typeof rid === "string")
+              return text(`${args.id} is not assigned to you, so it was not started. Asked the owner to assign it to you: request ${rid}. ${QUEUE_TAIL}`, true);
             return text(hubErrorText(err, args.id, h.url, h.key), true);
           }
         },
@@ -1313,7 +1494,8 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
 
       defineTypedTool({
         name: "task_release",
-        description: "Release a work item you claimed on the hub, so another wolf can take it. Needs a configured hub. Does not unbind; use task_unbind for that.",
+        description:
+          "Release a work item you claimed on the hub, so another wolf can take it. Needs a configured hub. Does not unbind; use task_unbind for that.",
         parameters: Type.Object({ id: routeField("task_release", "id", "Work item ID to release") }),
         async execute(args: { id: string }): Promise<ToolResult> {
           if (isSubagent()) return text(SUBAGENT_NO_BIND, true);
@@ -1355,7 +1537,8 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
       // ─── task_query ──────────────────────────────────────────────────────
       defineTypedTool({
         name: "task_query",
-        description: "Query work items across subscribed domains (parents and children). current: true returns the bound task in full (stage, hierarchy, criteria, plan, Record). kind: \"feature\" with open: true lists the open features to pick a partOf parent.",
+        description:
+          'Query work items across subscribed domains (parents and children). current: true returns the bound task in full (stage, hierarchy, criteria, plan, Record). kind: "feature" with open: true lists the open features to pick a partOf parent.',
         parameters: Type.Object({
           domain: Type.Optional(Type.String({ description: "Filter to specific domain" })),
           kind: Type.Optional(Type.String({ description: "Filter by kind: initiative, feature, task, issue, spike" })),
@@ -1365,15 +1548,18 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
           current: Type.Optional(Type.Boolean({ description: "Return the bound task in full; other filters are ignored" })),
           open: Type.Optional(Type.Boolean({ description: "Leave out finished items" })),
         }),
-        async execute(args: {
-          domain?: string;
-          kind?: string;
-          stage?: string;
-          id?: string;
-          depth?: number;
-          current?: boolean;
-          open?: boolean;
-        }, ctx: ToolContext): Promise<ToolResult> {
+        async execute(
+          args: {
+            domain?: string;
+            kind?: string;
+            stage?: string;
+            id?: string;
+            depth?: number;
+            current?: boolean;
+            open?: boolean;
+          },
+          ctx: ToolContext,
+        ): Promise<ToolResult> {
           if (args.current) {
             const binding = await readBound(ctx);
             if (!binding) {
@@ -1394,14 +1580,18 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
             // Fresh, not the section cache: this is the full current state.
             try {
               await writeCache(item);
-            } catch { /* fall through to whatever is cached */ }
+            } catch {
+              /* fall through to whatever is cached */
+            }
             const cached = readCache(item.id as string);
             if (cached) return { content: [{ type: "text", text: `ID: ${item.id}\n${renderFullTask(cached)}` }] };
             return {
-              content: [{
-                type: "text",
-                text: `ID: ${item.id}\nTitle: ${item.title}\nKind: ${item.kind}\nStage: ${item.stage}\nDomain: ${binding.domain}\n${item.successCriteria ? `Success: ${item.successCriteria}` : ""}`,
-              }],
+              content: [
+                {
+                  type: "text",
+                  text: `ID: ${item.id}\nTitle: ${item.title}\nKind: ${item.kind}\nStage: ${item.stage}\nDomain: ${binding.domain}\n${item.successCriteria ? `Success: ${item.successCriteria}` : ""}`,
+                },
+              ],
             };
           }
           client.copyNote = undefined;
@@ -1412,18 +1602,16 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
 
           for (const domain of targetDomains) {
             if (!domains.includes(domain)) continue;
-            
+
             try {
-              
-              
               // Specific item lookup
               if (args.id) {
                 const found = await findItem(args.id);
                 if (!found || found.domain !== domain) continue;
-                
+
                 const item = found.item;
                 const lines: string[] = [`## ${domain}`, ""];
-                
+
                 // Get parent context
                 if (item.partOf) {
                   const parent = await getParent(domain, item);
@@ -1432,9 +1620,9 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
                     lines.push("");
                   }
                 }
-                
+
                 lines.push(`${formatWorkItem(item, item.id === binding?.taskId)}`);
-                
+
                 // Get children
                 if (depth > 0) {
                   const children = await getChildren(domain, item.id);
@@ -1446,7 +1634,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
                     }
                   }
                 }
-                
+
                 results.push(lines.join("\n"));
                 continue;
               }
@@ -1456,21 +1644,21 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
                 ...(args.kind ? { kind: args.kind } : {}),
                 ...(args.stage ? { stage: args.stage } : {}),
               });
-              const items = args.open ? queried.filter(i => !isComplete(i)) : queried;
+              const items = args.open ? queried.filter((i) => !isComplete(i)) : queried;
 
               if (items.length === 0) continue;
 
               const lines: string[] = [`## ${domain}`, ""];
-              
+
               // Group by parent (features/initiatives)
-              const topLevel = items.filter(i => !i.partOf || !items.find(p => p.id === i.partOf));
-              
+              const topLevel = items.filter((i) => !i.partOf || !items.find((p) => p.id === i.partOf));
+
               for (const item of topLevel) {
                 lines.push(formatWorkItem(item, item.id === binding?.taskId));
-                
+
                 // Show children if depth > 0
                 if (depth > 0) {
-                  const children = items.filter(i => i.partOf === item.id);
+                  const children = items.filter((i) => i.partOf === item.id);
                   for (const child of children) {
                     lines.push(`  ${formatWorkItem(child, child.id === binding?.taskId)}`);
                   }
@@ -1499,120 +1687,162 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
       defineTypedTool({
         name: "task_create",
         description:
-          "Create a work item, or several with items (created in order, nothing bound, one reply line each; partOf \"$0\" names an earlier item). Tasks/issues/spikes default to the bound task's feature if partOf is not specified. " +
+          'Create a work item, or several with items (created in order, nothing bound, one reply line each; partOf "$0" names an earlier item). Tasks/issues/spikes default to the bound task\'s feature if partOf is not specified. ' +
           "PARENT MUST BE IN THE SAME DOMAIN as the new item — a task in one domain cannot sit under a feature in another. " +
           "If no fitting feature exists in that domain, OMIT partOf and the item lands in the domain's Inbox. " +
           "Pick domain by SUBJECT: a code change to a skill belongs to the domain that owns the code, even if the skill is about something else. " +
           "Under a feature the item always takes the feature's assignee (an `assignee` that differs is ignored, and the reply says so). A loose item (no partOf, or the Inbox) can be created only for yourself; only the owner can give one to another wolf.",
         parameters: Type.Object({
           kind: Type.Optional(routeField("task_create", "kind", "Type: initiative, feature, task, issue, spike")),
-          assignee: Type.Optional(routeField("task_create", "assignee", "Wolf to assign a loose item to (default: you). Ignored under a feature for a wolf (the feature's assignee wins); the owner can create for anyone.")),
+          assignee: Type.Optional(
+            routeField(
+              "task_create",
+              "assignee",
+              "Wolf to assign a loose item to (default: you). Ignored under a feature for a wolf (the feature's assignee wins); the owner can create for anyone.",
+            ),
+          ),
           domain: Type.Optional(routeField("task_create", "domain", `Domain: ${formatDomainChoices(listSubscribedDomains())}`)),
           title: Type.Optional(routeField("task_create", "title", "Short title")),
           partOf: Type.Optional(routeField("task_create", "partOf", "Parent work item ID")),
           successCriteria: Type.Optional(routeField("task_create", "successCriteria", "Done condition (required for tasks)")),
-          standing: Type.Optional(routeField("task_create", "standing", "Initiatives only: never completes; it keeps gaining features (e.g. a new week each week)")),
-          bind: Type.Optional(Type.Boolean({ description: "Bind the new item (task/issue/spike) so what you learn goes to its Record. Default: true when nothing is bound and the item is assigned to you, else false." })),
-          items: Type.Optional(Type.Array(Type.Object({
-            kind: Type.String(),
-            domain: Type.String(),
-            title: Type.String(),
-            assignee: Type.Optional(Type.String()),
-            partOf: Type.Optional(Type.String({ description: "Parent ID, or \"$0\", \"$1\"... for an earlier item of this batch" })),
-            successCriteria: Type.Optional(Type.String()),
-            standing: Type.Optional(Type.Boolean()),
-          }), { description: "Batch: create several items in order instead of the top-level fields. Binds nothing; one reply line per item; a failure keeps the earlier items." })),
+          standing: Type.Optional(
+            routeField("task_create", "standing", "Initiatives only: never completes; it keeps gaining features (e.g. a new week each week)"),
+          ),
+          bind: Type.Optional(
+            Type.Boolean({
+              description:
+                "Bind the new item (task/issue/spike) so what you learn goes to its Record. Default: true when nothing is bound and the item is assigned to you, else false.",
+            }),
+          ),
+          items: Type.Optional(
+            Type.Array(
+              Type.Object({
+                kind: Type.String(),
+                domain: Type.String(),
+                title: Type.String(),
+                assignee: Type.Optional(Type.String()),
+                partOf: Type.Optional(Type.String({ description: 'Parent ID, or "$0", "$1"... for an earlier item of this batch' })),
+                successCriteria: Type.Optional(Type.String()),
+                standing: Type.Optional(Type.Boolean()),
+              }),
+              {
+                description:
+                  "Batch: create several items in order instead of the top-level fields. Binds nothing; one reply line per item; a failure keeps the earlier items.",
+              },
+            ),
+          ),
         }),
-        async execute(args: {
-          kind?: string;
-          domain?: string;
-          title?: string;
-          partOf?: string;
-          successCriteria?: string;
-          standing?: boolean;
-          bind?: boolean;
-          assignee?: string;
-          items?: Array<{ kind: string; domain: string; title: string; assignee?: string; partOf?: string; successCriteria?: string; standing?: boolean }>;
-        }, ctx: ToolContext): Promise<ToolResult> {
-          type One = { kind: string; domain: string; title: string; partOf?: string; successCriteria?: string; standing?: boolean; bind?: boolean; assignee?: string };
+        async execute(
+          args: {
+            kind?: string;
+            domain?: string;
+            title?: string;
+            partOf?: string;
+            successCriteria?: string;
+            standing?: boolean;
+            bind?: boolean;
+            assignee?: string;
+            items?: Array<{ kind: string; domain: string; title: string; assignee?: string; partOf?: string; successCriteria?: string; standing?: boolean }>;
+          },
+          ctx: ToolContext,
+        ): Promise<ToolResult> {
+          type One = {
+            kind: string;
+            domain: string;
+            title: string;
+            partOf?: string;
+            successCriteria?: string;
+            standing?: boolean;
+            bind?: boolean;
+            assignee?: string;
+          };
           const createOne = async (args: One, batch: boolean): Promise<ToolResult> => {
-          if (!domains.includes(args.domain)) {
-            return {
-              content: [{ type: "text", text: `Not subscribed to domain: ${args.domain}` }],
-              isError: true,
-            };
-          }
-
-          // Default partOf to bound task's workspace (its feature) for tasks/issues/spikes.
-          let partOf = args.partOf;
-          if (!partOf && isUnit(args.kind)) {
-            const binding = await readBound(ctx);
-            if (binding) {
-              const boundTask = await findItem(binding.taskId);
-              if (boundTask?.item.partOf) {
-                partOf = boundTask.item.partOf;
-              }
-            }
-          }
-
-          // Cross-domain guard: parent must be in the same domain as the new
-          // item. The server enforces this (placementError), but failing fast
-          // here gives a clearer error AND prevents the bound-feature default
-          // from silently misparenting a task under a feature in another domain.
-          if (partOf) {
-            const parent = await findItem(partOf);
-            if (parent && parent.item.domain !== args.domain) {
+            if (!domains.includes(args.domain)) {
               return {
-                content: [{
-                  type: "text",
-                  text:
-                    `Parent ${partOf} is in domain '${parent.item.domain}', not '${args.domain}'. ` +
-                    `A task must sit under a feature in the SAME domain. ` +
-                    `Either change the new item's domain to '${parent.item.domain}', pick a feature in '${args.domain}', or omit partOf to land in the '${args.domain}' Inbox.`,
-                }],
+                content: [{ type: "text", text: `Not subscribed to domain: ${args.domain}` }],
                 isError: true,
               };
             }
-          }
-          
-          try {
-            const input: CreateWorkInput = {
-              kind: args.kind as WorkItemKind,
-              domain: args.domain,
-              title: args.title,
-              partOf: partOf || undefined,
-              successCriteria: args.successCriteria,
-              standing: args.standing,
-              assignee: args.assignee || ctx.wolfName,
-            };
-            
-            const result = await client.create(input);
 
-            let reply = `Created: [${result.item.id}] ${result.item.title}\nKind: ${result.item.kind}\nStage: ${result.item.stage}`;
-            if (result.assignedTo) reply += handoffText([{ id: result.item.id as string, from: null, to: result.assignedTo }]);
-            reply += overrideNote(args.assignee, result.item.assignee as string | undefined, ctx.wolfName, result.assignedTo);
-            // One at a time, reading the binding file inside: parallel creates see each other's binding.
-            if (!batch) reply += await bindSerial(async () => {
-              const bindInput = { kind: args.kind, assignee: input.assignee, wolf: ctx.wolfName, bound: !!(await readBound(ctx)), bind: args.bind };
-              if (isSubagent()) return ""; // a subagent never binds
-              if ((await resolveBindingRoot(ctx)).readOnly) return `\nNot bound: ${TASK_CONV_NO_BIND}`;
-              if (!shouldBindOnCreate(bindInput)) return `\nNot bound: ${notBoundReason(bindInput)}.`;
-              const refused = await writeBinding(ctx, result.item.id, args.domain, await recordFeatureId(client, result.item));
-              if (refused) return `\nNot bound: ${refused}`;
-              await writeCache(result.item);
-              await syncFeatureStage(client, result.item).catch(() => {});
-              return "\nBound to it.";
-            });
-            return { content: [{ type: "text", text: reply }] };
-          } catch (err) {
-            // Queued: the hub mints the id when the create lands, so there is none to report or bind yet.
-            if (err instanceof WorkQueuedError) return { content: [{ type: "text", text: `${err.message} The new item has no ID until then and is not bound; find it with task_query once the hub is back.` }] };
-            return failed(err, "Failed to create");
-          }
+            // Default partOf to bound task's workspace (its feature) for tasks/issues/spikes.
+            let partOf = args.partOf;
+            if (!partOf && isUnit(args.kind)) {
+              const binding = await readBound(ctx);
+              if (binding) {
+                const boundTask = await findItem(binding.taskId);
+                if (boundTask?.item.partOf) {
+                  partOf = boundTask.item.partOf;
+                }
+              }
+            }
+
+            // Cross-domain guard: parent must be in the same domain as the new
+            // item. The server enforces this (placementError), but failing fast
+            // here gives a clearer error AND prevents the bound-feature default
+            // from silently misparenting a task under a feature in another domain.
+            if (partOf) {
+              const parent = await findItem(partOf);
+              if (parent && parent.item.domain !== args.domain) {
+                return {
+                  content: [
+                    {
+                      type: "text",
+                      text:
+                        `Parent ${partOf} is in domain '${parent.item.domain}', not '${args.domain}'. ` +
+                        `A task must sit under a feature in the SAME domain. ` +
+                        `Either change the new item's domain to '${parent.item.domain}', pick a feature in '${args.domain}', or omit partOf to land in the '${args.domain}' Inbox.`,
+                    },
+                  ],
+                  isError: true,
+                };
+              }
+            }
+
+            try {
+              const input: CreateWorkInput = {
+                kind: args.kind as WorkItemKind,
+                domain: args.domain,
+                title: args.title,
+                partOf: partOf || undefined,
+                successCriteria: args.successCriteria,
+                standing: args.standing,
+                assignee: args.assignee || ctx.wolfName,
+              };
+
+              const result = await client.create(input);
+
+              let reply = `Created: [${result.item.id}] ${result.item.title}\nKind: ${result.item.kind}\nStage: ${result.item.stage}`;
+              if (result.assignedTo) reply += handoffText([{ id: result.item.id as string, from: null, to: result.assignedTo }]);
+              reply += overrideNote(args.assignee, result.item.assignee as string | undefined, ctx.wolfName, result.assignedTo);
+              // One at a time, reading the binding file inside: parallel creates see each other's binding.
+              if (!batch)
+                reply += await bindSerial(async () => {
+                  const bindInput = { kind: args.kind, assignee: input.assignee, wolf: ctx.wolfName, bound: !!(await readBound(ctx)), bind: args.bind };
+                  if (isSubagent()) return ""; // a subagent never binds
+                  if ((await resolveBindingRoot(ctx)).readOnly) return `\nNot bound: ${TASK_CONV_NO_BIND}`;
+                  if (!shouldBindOnCreate(bindInput)) return `\nNot bound: ${notBoundReason(bindInput)}.`;
+                  const refused = await writeBinding(ctx, result.item.id, args.domain, await recordFeatureId(client, result.item));
+                  if (refused) return `\nNot bound: ${refused}`;
+                  await writeCache(result.item);
+                  await syncFeatureStage(client, result.item).catch(() => {});
+                  return "\nBound to it.";
+                });
+              return { content: [{ type: "text", text: reply }] };
+            } catch (err) {
+              // Queued: the hub mints the id when the create lands, so there is none to report or bind yet.
+              if (err instanceof WorkQueuedError)
+                return {
+                  content: [
+                    { type: "text", text: `${err.message} The new item has no ID until then and is not bound; find it with task_query once the hub is back.` },
+                  ],
+                };
+              return failed(err, "Failed to create");
+            }
           };
 
           if (!args.items) {
-            if (!args.kind || !args.domain || !args.title) return { content: [{ type: "text", text: "kind, domain and title are required (or pass items)." }], isError: true };
+            if (!args.kind || !args.domain || !args.title)
+              return { content: [{ type: "text", text: "kind, domain and title are required (or pass items)." }], isError: true };
             return createOne(args as One, false);
           }
           const ids: Array<string | undefined> = [];
@@ -1699,7 +1929,12 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
             await client.updateBody(found.item.id, record ? replaceRecordSection(args.body, record) : args.body);
             if (found.item.id === binding?.taskId) await writeCache(found.item);
             return {
-              content: [{ type: "text", text: heads(`Updated working document for: ${found.item.title}`, { id: found.item.id, title: found.item.title }, boundRef(binding)) }],
+              content: [
+                {
+                  type: "text",
+                  text: heads(`Updated working document for: ${found.item.title}`, { id: found.item.id, title: found.item.title }, boundRef(binding)),
+                },
+              ],
             };
           } catch (err) {
             return failed(err);
@@ -1711,7 +1946,8 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
       defineTypedTool({
         name: "task_stage",
         description:
-          "Advance the active task to a new stage. Moving an item to in_build binds it when nothing is bound. Moving to archived does not archive: it files an owner-approval request, approved from the thread card, the Work page or Needs-you." + ID_NOTE,
+          "Advance the active task to a new stage. Moving an item to in_build binds it when nothing is bound. Moving to archived does not archive: it files an owner-approval request, approved from the thread card, the Work page or Needs-you." +
+          ID_NOTE,
         parameters: Type.Object({
           to: routeField("task_stage", "to", "Target stage: idea, plan, feasibility, approved, in_build, shipped, live, archived"),
           id: Type.Optional(routeField("task_stage", "id", "Work item to move (default: the bound one)")),
@@ -1759,13 +1995,19 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
         name: "task_done",
         raisesCard: true,
         description:
-          "Ship the active task and optionally bind to the next unfinished sibling." + ID_NOTE + " Shipping another item leaves your binding as it is." +
+          "Ship the active task and optionally bind to the next unfinished sibling." +
+          ID_NOTE +
+          " Shipping another item leaves your binding as it is." +
           " To ship SEVERAL tasks, call task_done ONCE with ids: [...] (never one call per task, never parallel calls): the user then answers a single multi-select card, and after their answer you call task_done again with the same ids and confirm: false; only the ones they picked ship, the rest are reported as not shipped.",
         parameters: Type.Object({
           confirm: Type.Optional(Type.Boolean({ description: "Override auto-ship policy" })),
           bindNext: Type.Optional(Type.Boolean({ description: "Auto-bind to next unfinished sibling (default: true)" })),
           id: Type.Optional(routeField("task_done", "id", "Work item to ship (default: the bound one)")),
-          ids: Type.Optional(Type.Array(Type.String(), { description: "Several work items to ship at once, confirmed with ONE multi-select card. Combined with id when both are given." })),
+          ids: Type.Optional(
+            Type.Array(Type.String(), {
+              description: "Several work items to ship at once, confirmed with ONE multi-select card. Combined with id when both are given.",
+            }),
+          ),
         }),
         async execute(args: TaskDoneArgs, ctx: ToolContext): Promise<ToolResult> {
           return taskDone(ctx, args);
@@ -1781,21 +2023,12 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
           "scheduledFor='' or clear=true to unschedule. Uses the active task " +
           "if no id provided.",
         parameters: Type.Object({
-          scheduledFor: Type.Optional(
-            Type.String({ description: "YYYY-MM-DD HH:MM local time. Empty string unschedules." })
-          ),
-          durationMinutes: Type.Optional(
-            Type.Number({ description: "Block length in minutes (default: the stored length, else 60)" })
-          ),
-          clear: Type.Optional(
-            Type.Boolean({ description: "Unschedule the task (clears both fields)" })
-          ),
+          scheduledFor: Type.Optional(Type.String({ description: "YYYY-MM-DD HH:MM local time. Empty string unschedules." })),
+          durationMinutes: Type.Optional(Type.Number({ description: "Block length in minutes (default: the stored length, else 60)" })),
+          clear: Type.Optional(Type.Boolean({ description: "Unschedule the task (clears both fields)" })),
           id: Type.Optional(routeField("task_schedule", "id", "Work item ID (defaults to active task)")),
         }),
-        async execute(
-          args: { scheduledFor?: string; durationMinutes?: number; clear?: boolean; id?: string },
-          ctx: ToolContext
-        ): Promise<ToolResult> {
+        async execute(args: { scheduledFor?: string; durationMinutes?: number; clear?: boolean; id?: string }, ctx: ToolContext): Promise<ToolResult> {
           let targetId = args.id;
           if (!targetId) {
             const binding = await readBound(ctx);
@@ -1833,10 +2066,12 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
             }
             const mins = (item as any).durationMinutes ?? args.durationMinutes ?? 60;
             return {
-              content: [{
-                type: "text",
-                text: `${targetId} scheduled for ${sched} (${mins} min)`,
-              }],
+              content: [
+                {
+                  type: "text",
+                  text: `${targetId} scheduled for ${sched} (${mins} min)`,
+                },
+              ],
             };
           } catch (err) {
             return failed(err);
@@ -1847,19 +2082,28 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
       // ─── task_link ───────────────────────────────────────────────────────
       defineTypedTool({
         name: "task_link",
-        description: "Add dependency links between work items, or remove them with remove:true. Pass rel + target, or several in links. A link's source is its own id, else id, else the active task.",
+        description:
+          "Add dependency links between work items, or remove them with remove:true. Pass rel + target, or several in links. A link's source is its own id, else id, else the active task.",
         parameters: Type.Object({
           rel: Type.Optional(routeField("task_link", "rel", "Relation: depends_on or blocks")),
           target: Type.Optional(routeField("task_link", "target", "Target work item ID")),
           id: Type.Optional(routeField("task_link", "id", "Source work item ID (defaults to active task)")),
-          links: Type.Optional(Type.Array(Type.Object({
-            id: Type.Optional(Type.String()),
-            rel: Type.String(),
-            target: Type.String(),
-          }), { description: "Several links in one call" })),
+          links: Type.Optional(
+            Type.Array(
+              Type.Object({
+                id: Type.Optional(Type.String()),
+                rel: Type.String(),
+                target: Type.String(),
+              }),
+              { description: "Several links in one call" },
+            ),
+          ),
           remove: Type.Optional(Type.Boolean({ description: "Remove the links instead of adding them" })),
         }),
-        async execute(args: { rel?: string; target?: string; id?: string; links?: Array<{ id?: string; rel: string; target: string }>; remove?: boolean }, ctx: ToolContext): Promise<ToolResult> {
+        async execute(
+          args: { rel?: string; target?: string; id?: string; links?: Array<{ id?: string; rel: string; target: string }>; remove?: boolean },
+          ctx: ToolContext,
+        ): Promise<ToolResult> {
           const links = args.links ?? (args.rel && args.target ? [{ rel: args.rel, target: args.target }] : []);
           if (links.length === 0) return { content: [{ type: "text", text: "Pass rel and target, or links." }], isError: true };
           const lines: string[] = [];
@@ -1888,7 +2132,8 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
       // ─── task_move ───────────────────────────────────────────────────────
       defineTypedTool({
         name: "task_move",
-        description: "Move a task under a different parent (default: the bound task). Pass id to move another item: that never binds it or changes your binding, so never bind an item just to move it. Moving the bound task itself does not refresh its cached feature (the memory fold resolves the feature at fold time anyway).",
+        description:
+          "Move a task under a different parent (default: the bound task). Pass id to move another item: that never binds it or changes your binding, so never bind an item just to move it. Moving the bound task itself does not refresh its cached feature (the memory fold resolves the feature at fold time anyway).",
         parameters: Type.Object({
           to: Type.String({ description: "New parent ID, 'inbox', or 'none'" }),
           id: Type.Optional(routeField("task_move", "id", "Work item to move (default: the bound one)")),
@@ -1902,8 +2147,6 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
             };
           }
 
-          
-          
           try {
             const newParent = args.to === "none" ? null : args.to;
             const moved = await client.moveReport(binding.taskId, newParent);
@@ -1929,9 +2172,20 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
           "Eligible: a feature whose tasks are all done, an initiative whose features have all graduated, and a loose task only when the owner names it.",
         parameters: Type.Object({
           id: Type.Optional(routeField("task_graduate", "id", "Work item to graduate")),
-          ids: Type.Optional(Type.Array(Type.String(), { description: "Several work items to offer in ONE multi-select card. Combined with id when both are given." })),
-          named: Type.Optional(Type.Array(Type.String(), { description: "The loose tasks the OWNER explicitly named. A loose task in ids that is not listed here is not offered; the single id argument counts as named. Features and initiatives need no naming." })),
-          reconcile: Type.Optional(Type.Boolean({ description: "With ids, after the owner answered the card: check each item on the hub and report which graduated. Raises no card." })),
+          ids: Type.Optional(
+            Type.Array(Type.String(), { description: "Several work items to offer in ONE multi-select card. Combined with id when both are given." }),
+          ),
+          named: Type.Optional(
+            Type.Array(Type.String(), {
+              description:
+                "The loose tasks the OWNER explicitly named. A loose task in ids that is not listed here is not offered; the single id argument counts as named. Features and initiatives need no naming.",
+            }),
+          ),
+          reconcile: Type.Optional(
+            Type.Boolean({
+              description: "With ids, after the owner answered the card: check each item on the hub and report which graduated. Raises no card.",
+            }),
+          ),
         }),
         async execute(args: { id?: string; ids?: string[]; named?: string[]; reconcile?: boolean }, ctx: ToolContext): Promise<ToolResult> {
           const wanted = [...new Set([...(args.ids ?? []), ...(args.id ? [args.id] : [])].filter((x) => typeof x === "string" && x))];
@@ -1942,7 +2196,10 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
               const preview = await offerPreview(id, ctx.conversationId);
               const shown = renderGraduationPreview(preview);
               if (preview.blocked) return text(`${shown}\n\nNothing can be requested from this preview. Tell the owner and try again later.`, true);
-              const { requestId, existing } = await fileRequest(id, { kind: "graduate", preview: { contributions: preview.contributions, ...(preview.summary ? { summary: preview.summary } : {}) } });
+              const { requestId, existing } = await fileRequest(id, {
+                kind: "graduate",
+                preview: { contributions: preview.contributions, ...(preview.summary ? { summary: preview.summary } : {}) },
+              });
               return text(`${queuedText(requestId, existing, id, `${preview.contributions.length} contributions`)}\n\n${shown}`);
             } catch (err) {
               // Never the outbox "queued" success: only a request the hub holds counts.

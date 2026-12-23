@@ -32,7 +32,13 @@ describe("release PR body", () => {
     tests: "312 passed",
     ci: "see the checks on this PR",
     features: [
-      feature({ risk: "touches the deploy path", manualChecks: ["open the console"], diagram: "graph TD; A-->B", screenshots: ["https://x/a.png"], document: "# Doc\nthe feature" }),
+      feature({
+        risk: "touches the deploy path",
+        manualChecks: ["open the console"],
+        diagram: "graph TD; A-->B",
+        screenshots: ["https://x/a.png"],
+        document: "# Doc\nthe feature",
+      }),
     ],
     otherCommits: ["abc1234 chore(deps): bump"],
   });
@@ -40,7 +46,16 @@ describe("release PR body", () => {
   it("orders Decide, Tests and CI, one section per feature, then Other commits", () => {
     const { body } = releaseBody(full);
     const at = (s: string) => body.indexOf(s);
-    const order = ["## Decide", "## Tests and CI", "### Owner-merged PR flow (work-wolfpack-feat0001)", "```mermaid\ngraph TD; A-->B\n```", "![work-wolfpack-feat0001 screenshot](https://x/a.png)", "# Doc\nthe feature", "## Other commits", "- abc1234 chore(deps): bump"];
+    const order = [
+      "## Decide",
+      "## Tests and CI",
+      "### Owner-merged PR flow (work-wolfpack-feat0001)",
+      "```mermaid\ngraph TD; A-->B\n```",
+      "![work-wolfpack-feat0001 screenshot](https://x/a.png)",
+      "# Doc\nthe feature",
+      "## Other commits",
+      "- abc1234 chore(deps): bump",
+    ];
     expect(order.map(at)).toEqual([...order.map(at)].sort((a, b) => a - b));
     expect(order.map(at).every((n) => n >= 0)).toBe(true);
     expect(body).toContain("- **Rollback:** `git revert -m 1 <merge sha>`. Previous stable (at prepare time): `abc1234`.");
@@ -57,7 +72,12 @@ describe("release PR body", () => {
       }),
     );
     expect(body).toContain(
-      ["- **Risk:**", "  - Owner-merged PR flow (work-wolfpack-feat0001): touches the deploy path", "  - Second (work-wolfpack-feat0002): _not provided_", "- **Rollback:**"].join("\n"),
+      [
+        "- **Risk:**",
+        "  - Owner-merged PR flow (work-wolfpack-feat0001): touches the deploy path",
+        "  - Second (work-wolfpack-feat0002): _not provided_",
+        "- **Rollback:**",
+      ].join("\n"),
     );
     expect(body).toContain(
       [
@@ -100,7 +120,10 @@ describe("release PR body", () => {
 describe("release PR size handling: never cut, overflow into comments", () => {
   const rows = (n: number, from = 0) => Array.from({ length: n }, (_, k) => `row ${from + k}`);
   /** A document of about `kb` kilobytes made of numbered lines, so loss, duplication and reordering are visible. */
-  const doc = (kb: number, prefix = "") => rows(Math.ceil((kb * 1000) / 8)).map((r) => prefix + r).join("\n");
+  const doc = (kb: number, prefix = "") =>
+    rows(Math.ceil((kb * 1000) / 8))
+      .map((r) => prefix + r)
+      .join("\n");
   const f = (n: number, document?: string) => feature({ id: `work-wolfpack-feat000${n}`, title: ["", "First", "Second", "Third"][n]!, document });
   const rowsIn = (texts: string[]) => texts.flatMap((t) => t.split("\n")).filter((l) => /^row \d+$/.test(l));
   const fenceLines = (s: string) => s.split("\n").filter((l) => /^(```|~~~)/.test(l)).length;
@@ -272,7 +295,8 @@ describe("feature document parsing", () => {
   });
 
   it("reads Risk and Manual checks from the Release notes section only, and returns nothing without one", () => {
-    const md = "## Plan\nRisk: not this one\n\n## Release notes\nRisk: touches deploy\nManual checks:\n- open the console\n* restart hubd\n\n## Later\n- not a check\n";
+    const md =
+      "## Plan\nRisk: not this one\n\n## Release notes\nRisk: touches deploy\nManual checks:\n- open the console\n* restart hubd\n\n## Later\n- not a check\n";
     const r = parseFeatureDoc(md);
     expect(r.risk).toBe("touches deploy");
     expect(r.manualChecks).toEqual(["open the console", "restart hubd"]);

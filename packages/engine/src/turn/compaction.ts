@@ -46,7 +46,8 @@ export function compactionSettings(models: Models, cfg: CompactionConfig | undef
     const reserve = cfg.reserveTokens ?? DEFAULT_RESERVE_TOKENS;
     const overrides: Record<string, { backgroundTokens: number }> = {};
     for (const m of models.getModels()) {
-      if (typeof m.contextWindow !== "number" || m.contextWindow <= 0) console.warn(`[compaction] ${m.provider}/${m.id}: no context window, no startAt override`);
+      if (typeof m.contextWindow !== "number" || m.contextWindow <= 0)
+        console.warn(`[compaction] ${m.provider}/${m.id}: no context window, no startAt override`);
       else overrides[`${m.provider}/${m.id}`] = { backgroundTokens: backgroundTokensFor(m.contextWindow, reserve, cfg.startAt) };
     }
     if (Object.keys(overrides).length) out.modelOverrides = overrides;

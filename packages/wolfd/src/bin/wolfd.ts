@@ -14,7 +14,12 @@ const USAGE = "usage: wolfd --config <wolf.yaml> [--socket <path> | --port N]";
 
 async function main(): Promise<void> {
   const { values } = parseArgs({
-    options: { config: { type: "string", short: "c" }, port: { type: "string", short: "p" }, socket: { type: "string", short: "s" }, help: { type: "boolean", short: "h" } },
+    options: {
+      config: { type: "string", short: "c" },
+      port: { type: "string", short: "p" },
+      socket: { type: "string", short: "s" },
+      help: { type: "boolean", short: "h" },
+    },
   });
   if (values.help) {
     console.log(USAGE);
@@ -50,7 +55,15 @@ async function main(): Promise<void> {
       }
     : undefined;
   const priceOverride = usage().priceOverrideFromEnv(process.env, (l) => console.error(`[wolfd] ${l}`));
-  const wolf = await startWolf({ configPath: values.config, port: socket ? undefined : port, socket, log: (l) => console.error(`[wolfd] ${l}`), usageLedgerDir: usage().defaultLedgerDir(), ...(priceOverride ? { usagePriceOverride: priceOverride } : {}), ...(restart ? { restart } : {}) });
+  const wolf = await startWolf({
+    configPath: values.config,
+    port: socket ? undefined : port,
+    socket,
+    log: (l) => console.error(`[wolfd] ${l}`),
+    usageLedgerDir: usage().defaultLedgerDir(),
+    ...(priceOverride ? { usagePriceOverride: priceOverride } : {}),
+    ...(restart ? { restart } : {}),
+  });
   console.log(`wolfd: ${wolf.config.identity.name} serving ${wolf.url}`);
   let stopping = false;
   const stop = () => {

@@ -23,7 +23,13 @@ import { admit, pump, releaseSlot, type Admission } from "./child-slots.js";
 const { wantsInstall, gitOk } = workspace();
 
 function rosterOf(ctx: ChildCtx): DiscoverOptions {
-  return { cwd: ctx.opts.workspace, agentDir: join(ctx.opts.wolfHome, "agent"), ...(ctx.opts.capabilities ? { capabilities: ctx.opts.capabilities as Record<string, boolean> } : {}), ...(ctx.opts.standardNeeds ? { standardNeeds: ctx.opts.standardNeeds } : {}), ...(ctx.opts.hubStandards ? { hubStandards: ctx.opts.hubStandards() } : {}) };
+  return {
+    cwd: ctx.opts.workspace,
+    agentDir: join(ctx.opts.wolfHome, "agent"),
+    ...(ctx.opts.capabilities ? { capabilities: ctx.opts.capabilities as Record<string, boolean> } : {}),
+    ...(ctx.opts.standardNeeds ? { standardNeeds: ctx.opts.standardNeeds } : {}),
+    ...(ctx.opts.hubStandards ? { hubStandards: ctx.opts.hubStandards() } : {}),
+  };
 }
 
 /** `subagents_list`: the roster, then the calling thread's children. */
@@ -55,7 +61,11 @@ export async function spawn(ctx: ChildCtx, callerConversationId: string, params:
   // Depth 1: only home and feature threads spawn. (A child is not even offered the tool.)
   if (parent.summary.kind === "subagent") return fail("Sub-agents cannot spawn sub-agents. Do the work yourself, or ask your parent via ask.");
 
-  try { await ctx.opts.beforeSpawn?.(); } catch { /* the cached snapshot is used */ }
+  try {
+    await ctx.opts.beforeSpawn?.();
+  } catch {
+    /* the cached snapshot is used */
+  }
   const roster = discoverAgents(rosterOf(ctx));
   const permitted = roster.map((a) => a.name).join(", ") || "(none)";
   if (!params.agent) return fail(`You must specify which agent to spawn via the "agent" field. Available agents: ${permitted}.`);
@@ -65,7 +75,9 @@ export async function spawn(ctx: ChildCtx, callerConversationId: string, params:
 
   // From home a spawn needs a workspace (ADR 0038): a cwd, a profile pinned to its own dir, or a focus. The wolf's own dir is never a silent default.
   if (parent.summary.kind === "home" && params.cwd === undefined && !def.cwd && !ctx.port.focus.get(parent.summary.id)) {
-    return fail(`Cannot spawn from the home thread without a workspace. Pass cwd (the project directory to work in), or focus this thread on a work item first.`);
+    return fail(
+      `Cannot spawn from the home thread without a workspace. Pass cwd (the project directory to work in), or focus this thread on a work item first.`,
+    );
   }
 
   const tier = params.model ?? def.model ?? "smart";
@@ -76,18 +88,29 @@ export async function spawn(ctx: ChildCtx, callerConversationId: string, params:
   } catch (e) {
     return fail(`Cannot resolve model tier "${tier}": ${e instanceof Error ? e.message : String(e)}`);
   }
-  if (params.isolation !== undefined && params.isolation !== "worktree" && params.isolation !== "none") return fail(`isolation must be "worktree" or "none", got ${JSON.stringify(params.isolation)}`);
+  if (params.isolation !== undefined && params.isolation !== "worktree" && params.isolation !== "none")
+    return fail(`isolation must be "worktree" or "none", got ${JSON.stringify(params.isolation)}`);
 
   // A profile that declares a cwd is pinned to it (the visualizer writes only into the fenced frames dir): the caller may not move it or isolate it elsewhere.
   if (def.cwd) {
     if (params.cwd !== undefined) return fail(`The "${def.name}" agent is pinned to its own working directory (${def.cwd}); remove the cwd parameter.`);
-    if (params.isolation !== undefined && params.isolation !== (def.isolation ?? "none")) return fail(`The "${def.name}" agent is pinned to its own working directory and runs with isolation "${def.isolation ?? "none"}"; remove the isolation parameter.`);
+    if (params.isolation !== undefined && params.isolation !== (def.isolation ?? "none"))
+      return fail(
+        `The "${def.name}" agent is pinned to its own working directory and runs with isolation "${def.isolation ?? "none"}"; remove the isolation parameter.`,
+      );
   }
 
   const { tools, missing } = childTools(def, ctx.opts.registeredTools());
   const name = uniqueName(ctx.records, parent.summary.id, params.name?.trim() || def.name);
   const id = `${ctx.port.name}/sub-${randomUUID().slice(0, 8)}`;
-  const plan = await planIsolation(ctx, { parent, def, requested: params.isolation as AgentIsolation | undefined, cwd: resolveCwd(ctx, params.cwd, def, parent), name, id });
+  const plan = await planIsolation(ctx, {
+    parent,
+    def,
+    requested: params.isolation as AgentIsolation | undefined,
+    cwd: resolveCwd(ctx, params.cwd, def, parent),
+    name,
+    id,
+  });
   if (!plan.ok) return fail(plan.error);
   const { isolation, cwd, note: isolationNote } = plan;
   const now = new Date().toISOString();
@@ -195,7 +218,9 @@ export async function spawn(ctx: ChildCtx, callerConversationId: string, params:
   }
 
   const notes = [
-    missing.length ? `Notice: this runtime has no ${missing.join(", ")} tool${missing.length > 1 ? "s" : ""}; the sub-agent runs without ${missing.length > 1 ? "them" : "it"}.` : "",
+    missing.length
+      ? `Notice: this runtime has no ${missing.join(", ")} tool${missing.length > 1 ? "s" : ""}; the sub-agent runs without ${missing.length > 1 ? "them" : "it"}.`
+      : "",
     isolationNote,
   ].filter(Boolean);
   return {
@@ -208,7 +233,9 @@ export async function spawn(ctx: ChildCtx, callerConversationId: string, params:
       `The results will be delivered to you automatically as a steer message when the sub-agent finishes. ` +
       `Until then, move on to other work or tell the user you're waiting.` +
       (ctx.opts.capabilities?.isolate === false ? ` Tasks in this workspace share the folder; avoid editing the same files concurrently.` : "") +
-      (plan.workspace ? ` Briefs are rewritten automatically; don't send path corrections. When the child's task is shipped (task_done), its branch is merged into the feature branch automatically. Don't merge by hand; use subagent_merge only after a merge conflict or when asked.` : ""),
+      (plan.workspace
+        ? ` Briefs are rewritten automatically; don't send path corrections. When the child's task is shipped (task_done), its branch is merged into the feature branch automatically. Don't merge by hand; use subagent_merge only after a merge conflict or when asked.`
+        : ""),
   };
 }
 
@@ -220,7 +247,10 @@ export async function message(ctx: ChildCtx, callerConversationId: string, name:
   const rec = parent ? byName(ctx.records, parent.summary.id, name.trim()) : undefined;
   if (!rec) {
     const known = parent ? ctx.records.filter((r) => r.parentThreadId === parent.summary.id).map((r) => r.name) : [];
-    return fail(`No subagent named "${name}" in this thread. ` + (known.length ? `Known subagents: ${known.join(", ")}.` : "No subagents have been spawned in this thread yet."));
+    return fail(
+      `No subagent named "${name}" in this thread. ` +
+        (known.length ? `Known subagents: ${known.join(", ")}.` : "No subagents have been spawned in this thread yet."),
+    );
   }
   try {
     const was = rec.state;

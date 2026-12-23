@@ -7,14 +7,14 @@ const KEYBOARD_MIN_GAP = 150;
 
 /** Height the phone shell takes, px, or null for "use 100dvh". Only an open keyboard shrinks it. */
 export function keyboardShellHeight(vv: { height: number } | null | undefined, innerHeight: number): number | null {
-	if (!vv) return null;
-	const h = Math.max(0, Math.round(vv.height));
-	return innerHeight - h >= KEYBOARD_MIN_GAP ? h : null;
+  if (!vv) return null;
+  const h = Math.max(0, Math.round(vv.height));
+  return innerHeight - h >= KEYBOARD_MIN_GAP ? h : null;
 }
 
 /** Top offset of the shell, px: while the keyboard is open iOS pans the visual viewport (offsetTop > 0), and a fixed shell at top:0 would
  *  sit partly off-screen with its composer under the keyboard. 0 otherwise. */
 export function keyboardShellTop(vv: { height: number; offsetTop: number } | null | undefined, innerHeight: number): number {
-	if (!vv || keyboardShellHeight(vv, innerHeight) === null) return 0;
-	return Math.max(0, Math.round(vv.offsetTop));
+  if (!vv || keyboardShellHeight(vv, innerHeight) === null) return 0;
+  return Math.max(0, Math.round(vv.offsetTop));
 }

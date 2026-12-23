@@ -23,7 +23,12 @@ export async function mainState(dir: string): Promise<MainState | undefined> {
       // index, racing whoever removes or edits that repo), and a read the race below gave up on is killed, not left running.
       const r = await gitRaw(dir, ["status", "--porcelain", "--untracked-files=all"], { noOptionalLocks: true, timeoutMs: MAIN_STATE_MS });
       if (r.code !== 0) throw new Error(`git status failed in ${dir}`);
-      const lines = r.stdout.toString("utf8").split("\n").map((l) => l.trim()).filter(Boolean).sort();
+      const lines = r.stdout
+        .toString("utf8")
+        .split("\n")
+        .map((l) => l.trim())
+        .filter(Boolean)
+        .sort();
       return { path: dir, head, count: lines.length, hash: createHash("sha1").update(lines.join("\n")).digest("hex") };
     } catch {
       return undefined;

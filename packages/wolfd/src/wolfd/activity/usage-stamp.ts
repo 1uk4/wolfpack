@@ -44,7 +44,14 @@ export function createWolfStamper(o: {
         const workspace = saved?.workspace?.path ?? o.workspace;
         const thread = o.home && cid === o.home.cid ? homeId : saved?.id;
         if (thread) map.record(cid, thread);
-        registry.snapshot({ session: `conv-${cid}`, machine: machine(), workspace, ...(item ? { item } : {}), ...(thread ? { thread } : {}), at: now().toISOString() });
+        registry.snapshot({
+          session: `conv-${cid}`,
+          machine: machine(),
+          workspace,
+          ...(item ? { item } : {}),
+          ...(thread ? { thread } : {}),
+          at: now().toISOString(),
+        });
       } catch {
         /* stamping must never fail a turn */
       }

@@ -51,7 +51,10 @@ function positiveInt(name: string, v: unknown): number {
 }
 
 /** tests.slots / tests.workersPerRun from ~/.wolfpack/config.yaml, overridden by WOLFPACK_TEST_SLOTS / WOLFPACK_TEST_WORKERS. */
-export function testSettings(cfg: { tests?: { slots?: unknown; workersPerRun?: unknown; failureTtlMinutes?: unknown; relatedWarnAt?: unknown } }, env: NodeJS.ProcessEnv): TestSettings {
+export function testSettings(
+  cfg: { tests?: { slots?: unknown; workersPerRun?: unknown; failureTtlMinutes?: unknown; relatedWarnAt?: unknown } },
+  env: NodeJS.ProcessEnv,
+): TestSettings {
   const slots = env.WOLFPACK_TEST_SLOTS ?? cfg.tests?.slots ?? 2;
   const workers = env.WOLFPACK_TEST_WORKERS ?? cfg.tests?.workersPerRun ?? 2;
   const ttl = cfg.tests?.failureTtlMinutes;
@@ -70,7 +73,8 @@ export function isAgentRun(env: NodeJS.ProcessEnv): boolean {
   return env.WOLFPACK_AGENT_RUN === "1" || Boolean(env.PI_SUBAGENT_AGENT);
 }
 
-export const USAGE = "Usage: wolfpack run test -- [run|related] [paths…] [-t <name>] [--no-cache] [--rerun]\n`run <dir>` skips *.integration.test.* files (they spawn processes; CI runs them after merge). Name one to run it: `run path/x.integration.test.ts`; `related` includes them.";
+export const USAGE =
+  "Usage: wolfpack run test -- [run|related] [paths…] [-t <name>] [--no-cache] [--rerun]\n`run <dir>` skips *.integration.test.* files (they spawn processes; CI runs them after merge). Name one to run it: `run path/x.integration.test.ts`; `related` includes them.";
 
 /**
  * Allow-list parsing of `wolfpack run test -- …` (argv may still start with "test").
@@ -144,7 +148,12 @@ const CONSOLE = "apps/console";
 const isConsolePath = (p: string) => p === CONSOLE || p.startsWith(`${CONSOLE}/`);
 const TEST_FILE = /\.test\.[cm]?[jt]sx?$/;
 
-type Plan = { kind: "vitest" } | { kind: "mixed" } | { kind: "refused"; why: string } | { kind: "none" } | { kind: "console"; files: string[]; whole: boolean; namePattern?: string };
+type Plan =
+  | { kind: "vitest" }
+  | { kind: "mixed" }
+  | { kind: "refused"; why: string }
+  | { kind: "none" }
+  | { kind: "console"; files: string[]; whole: boolean; namePattern?: string };
 
 /** The most console files one agent run may name (an unquoted shell glob that expands to the whole suite is refused). */
 const MAX_AGENT_CONSOLE_FILES = 5;
@@ -172,9 +181,11 @@ function planFor(args: string[], root: string, agent: boolean, resolver: Resolve
   }
   const files = paths.filter((p) => TEST_FILE.test(p));
   const others = paths.filter((p) => !TEST_FILE.test(p) && !(p === CONSOLE && files.length === 0));
-  if (others.length) return { kind: "refused", why: `${others[0]}: not a console test file; name test files, e.g. wolfpack run test -- run apps/console/src/<file>` };
+  if (others.length)
+    return { kind: "refused", why: `${others[0]}: not a console test file; name test files, e.g. wolfpack run test -- run apps/console/src/<file>` };
   for (const f of files) if (!existsSync(join(root, f))) return { kind: "refused", why: `${f} does not exist` };
-  if (agent && files.length > MAX_AGENT_CONSOLE_FILES) return { kind: "refused", why: `at most ${MAX_AGENT_CONSOLE_FILES} console test files per agent run; run fewer files or let CI run them` };
+  if (agent && files.length > MAX_AGENT_CONSOLE_FILES)
+    return { kind: "refused", why: `at most ${MAX_AGENT_CONSOLE_FILES} console test files per agent run; run fewer files or let CI run them` };
   return { kind: "console", files, whole: files.length === 0, ...(namePattern !== undefined ? { namePattern } : {}) };
 }
 
@@ -205,7 +216,9 @@ function resolveVitest(root: string): { bin: string; version: string } {
   return { bin: resolve(dirname(pkgPath), rel), version: pkg.version };
 }
 
-type VitestReport = { testResults?: Array<{ name: string; message?: string; assertionResults?: Array<{ fullName?: string; status?: string; failureMessages?: string[] }> }> };
+type VitestReport = {
+  testResults?: Array<{ name: string; message?: string; assertionResults?: Array<{ fullName?: string; status?: string; failureMessages?: string[] }> }>;
+};
 function readReport(file: string): VitestReport {
   try {
     return JSON.parse(readFileSync(file, "utf8")) as VitestReport;
@@ -239,25 +252,34 @@ export async function runTests(o: RunOptions): Promise<number> {
     return EXIT_REFUSED;
   }
   if (plan.kind === "none") {
-    log("wolfpack test: no console test imports these files, so there is nothing to run. Name test files with: wolfpack run test -- run apps/console/src/<file>");
+    log(
+      "wolfpack test: no console test imports these files, so there is nothing to run. Name test files with: wolfpack run test -- run apps/console/src/<file>",
+    );
     return 0;
   }
   if (plan.kind === "console" && o.args[0] === "related" && plan.files.length > (o.settings.relatedWarnAt ?? DEFAULT_RELATED_WARN_AT)) {
-    log(`wolfpack test: ${plan.files.length} console test files selected (more than ${o.settings.relatedWarnAt ?? DEFAULT_RELATED_WARN_AT}); running them in one queued run`);
+    log(
+      `wolfpack test: ${plan.files.length} console test files selected (more than ${o.settings.relatedWarnAt ?? DEFAULT_RELATED_WARN_AT}); running them in one queued run`,
+    );
   }
   if (plan.kind === "mixed") {
     log("wolfpack test: console tests (apps/console) and package tests run separately. Run them in two commands.");
     return EXIT_REFUSED;
   }
   if (plan.kind === "console" && plan.whole && isAgentRun(env)) {
-    log("wolfpack test: a whole-suite console run is refused for agents; CI runs the whole console suite. Name the files: wolfpack run test -- run apps/console/src/<file>");
+    log(
+      "wolfpack test: a whole-suite console run is refused for agents; CI runs the whole console suite. Name the files: wolfpack run test -- run apps/console/src/<file>",
+    );
     return EXIT_REFUSED;
   }
   const consoleFiles =
     plan.kind !== "console"
       ? []
       : plan.whole
-        ? readdirSync(join(o.root, CONSOLE, "tests")).filter((n) => /\.test\.tsx?$/.test(n)).sort().map((n) => `${CONSOLE}/tests/${n}`)
+        ? readdirSync(join(o.root, CONSOLE, "tests"))
+            .filter((n) => /\.test\.tsx?$/.test(n))
+            .sort()
+            .map((n) => `${CONSOLE}/tests/${n}`)
         : plan.files;
   const resolved =
     plan.kind === "console"
@@ -315,7 +337,9 @@ export async function runTests(o: RunOptions): Promise<number> {
   if (hit?.status === "fail" && !o.rerun && now() - hit.at <= (o.settings.failureTtlMs ?? DEFAULT_FAILURE_TTL_MS)) {
     cleanupHandlers();
     const left = Math.max(1, Math.ceil((hit.at + (o.settings.failureTtlMs ?? DEFAULT_FAILURE_TTL_MS) - now()) / 60_000));
-    log(`Same failure; nothing in these tests or their imports changed since the last run (${new Date(hit.at).toISOString()}). Fix something, or pass --rerun to run again (it reruns by itself in ${left} min).`);
+    log(
+      `Same failure; nothing in these tests or their imports changed since the last run (${new Date(hit.at).toISOString()}). Fix something, or pass --rerun to run again (it reruns by itself in ${left} min).`,
+    );
     if (hit.summary) log(hit.summary);
     return 1;
   }
@@ -356,7 +380,9 @@ export async function runTests(o: RunOptions): Promise<number> {
       const verdict = await Promise.race([turn, wake]);
       if (verdict === "signal") return interruptCode();
       if (!verdict.admitted) {
-        log(`wolfpack test: gave up after ${Math.round(timeoutMs / 60_000)} minutes waiting for a test slot. Running now: ${verdict.holders.map((h) => `${h.wolf} in ${h.cwd}`).join("; ") || "(nobody; try again)"}. Try again later, or ask the owner.`);
+        log(
+          `wolfpack test: gave up after ${Math.round(timeoutMs / 60_000)} minutes waiting for a test slot. Running now: ${verdict.holders.map((h) => `${h.wolf} in ${h.cwd}`).join("; ") || "(nobody; try again)"}. Try again later, or ask the owner.`,
+        );
         return EXIT_QUEUE_TIMEOUT;
       }
     }
@@ -379,10 +405,25 @@ export async function runTests(o: RunOptions): Promise<number> {
             ...(plan.namePattern !== undefined ? [`--test-name-pattern=${plan.namePattern}`] : []),
             ...consoleFiles.map((f) => relative(CONSOLE, f)),
           ]
-        : [resolved.bin, ...(selected && o.args[0] === "related" ? vitestRunArgs(o.args, selected) : o.args), ...(configDefinesProjects(o.root) ? (o.args[0] === "related" || o.args.some((a) => /\.integration\.test\./.test(a)) ? ["--project", "default", "--project", "slow"] : ["--project", "default"]) : []), `--maxWorkers=${o.settings.workersPerRun}`, ...(cache ? ["--reporter=default", "--reporter=json", `--outputFile.json=${reportFile}`] : [])];
+        : [
+            resolved.bin,
+            ...(selected && o.args[0] === "related" ? vitestRunArgs(o.args, selected) : o.args),
+            ...(configDefinesProjects(o.root)
+              ? o.args[0] === "related" || o.args.some((a) => /\.integration\.test\./.test(a))
+                ? ["--project", "default", "--project", "slow"]
+                : ["--project", "default"]
+              : []),
+            `--maxWorkers=${o.settings.workersPerRun}`,
+            ...(cache ? ["--reporter=default", "--reporter=json", `--outputFile.json=${reportFile}`] : []),
+          ];
     const child =
       plan.kind === "console"
-        ? spawn(...keepRoot(args), { cwd: join(o.root, CONSOLE), env: { ...env, NODE_ENV: "test" }, stdio: ["ignore", "pipe", o.stdio === "ignore" ? "ignore" : "inherit"], detached: true })
+        ? spawn(...keepRoot(args), {
+            cwd: join(o.root, CONSOLE),
+            env: { ...env, NODE_ENV: "test" },
+            stdio: ["ignore", "pipe", o.stdio === "ignore" ? "ignore" : "inherit"],
+            detached: true,
+          })
         : spawn(...keepRoot(args), { cwd: o.root, env: { ...env, WOLFPACK_TEST_QUEUED: "1" }, stdio: o.stdio ?? "inherit", detached: true });
     if (ticket && child.pid) await queue?.setChild(ticket, { pgid: child.pid });
     const killGroup = (sig: NodeJS.Signals) => {
@@ -481,7 +522,12 @@ export async function runTests(o: RunOptions): Promise<number> {
     }
     if (cache && key && code !== 0 && keyNow() === key) {
       const files = plan.kind === "console" ? consoleFiles : readFailedFiles(reportFile);
-      cache.store(key, { status: "fail", files, args: o.args, summary: plan.kind === "console" ? tapFailures.slice(0, 20).join("\n") : failureSummary(reportFile) });
+      cache.store(key, {
+        status: "fail",
+        files,
+        args: o.args,
+        summary: plan.kind === "console" ? tapFailures.slice(0, 20).join("\n") : failureSummary(reportFile),
+      });
     }
     return code;
   } finally {

@@ -21,19 +21,31 @@
  */
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import {
-  chooseSplit, isSplit, ari, DEFAULT_RULES, type SplitDecision, type SplitRejected, type Vec,
-} from "./tree-rules.js";
+import { chooseSplit, isSplit, ari, DEFAULT_RULES, type SplitDecision, type SplitRejected, type Vec } from "./tree-rules.js";
 import { planRebuild, insertEntry, repairPath, type RebuildEntry, type RebuildState } from "../rebuild/rebuild.js";
 
-interface Fx { id: string; title: string; summary: string; vec: Vec }
+interface Fx {
+  id: string;
+  title: string;
+  summary: string;
+  vec: Vec;
+}
 const F = JSON.parse(readFileSync(new URL("./__fixtures__/sections.json", import.meta.url), "utf-8")) as {
   sections: Record<string, { title: string; entries: Fx[] }>;
   grabBag: Fx[];
 };
-const CONSOLE = "sec-kitchen-Xvhq6R", WORK = "sec-kitchen-RU4PVv", GRAD = "sec-kitchen-J8KiD9", GAME = "sec-orchard-gtT6T1";
+const CONSOLE = "sec-kitchen-JBWiNf",
+  WORK = "sec-kitchen-Xnk95W",
+  GRAD = "sec-kitchen-m9HJn6",
+  GAME = "sec-orchard-uVLCqD";
 const set = (id: string) => F.sections[id].entries;
-const run = (es: Fx[], seed: number) => chooseSplit(es.map((e) => e.vec), es.map((e) => e.id), { ...DEFAULT_RULES, seed }, { ignoreSize: true });
+const run = (es: Fx[], seed: number) =>
+  chooseSplit(
+    es.map((e) => e.vec),
+    es.map((e) => e.id),
+    { ...DEFAULT_RULES, seed },
+    { ignoreSize: true },
+  );
 const accepted = (r: SplitDecision | SplitRejected): r is SplitDecision => isSplit(r);
 const SLOW = 240_000;
 /** The rules are CPU-bound; yielding between runs keeps the vitest worker answering its RPC heartbeat. */
@@ -48,58 +60,90 @@ describe("fixtures", () => {
 });
 
 describe("determinism", () => {
-  it("two-group sections are rejected on every seed: too-few-groups, or unstable on a seed near the ARI gate", async () => {
-    for (const sid of [WORK, GRAD]) {
-      for (const s of [1, 2, 3, 4, 5, 6]) {
-        const r = run(set(sid), s);
-        await yieldLoop();
-        expect(accepted(r), `${sid} seed ${s}`).toBe(false);
-        expect(["too-few-groups", "unstable"], `${sid} seed ${s}`).toContain((r as SplitRejected).reason);
+  it(
+    "two-group sections are rejected on every seed: too-few-groups, or unstable on a seed near the ARI gate",
+    async () => {
+      for (const sid of [WORK, GRAD]) {
+        for (const s of [1, 2, 3, 4, 5, 6]) {
+          const r = run(set(sid), s);
+          await yieldLoop();
+          expect(accepted(r), `${sid} seed ${s}`).toBe(false);
+          expect(["too-few-groups", "unstable"], `${sid} seed ${s}`).toContain((r as SplitRejected).reason);
+        }
       }
-    }
-  }, SLOW);
+    },
+    SLOW,
+  );
 
-  it("clear rejections are rejected on every seed", async () => {
-    for (const [name, es, seeds] of [[CONSOLE, set(CONSOLE), [1, 2, 3]], [GAME, set(GAME), [1, 2, 3, 4, 5, 6]]] as const) {
-      for (const s of seeds) { expect(accepted(run(es, s)), `${name} seed ${s}`).toBe(false); await yieldLoop(); }
-    }
-  }, SLOW);
+  it(
+    "clear rejections are rejected on every seed",
+    async () => {
+      for (const [name, es, seeds] of [
+        [CONSOLE, set(CONSOLE), [1, 2, 3]],
+        [GAME, set(GAME), [1, 2, 3, 4, 5, 6]],
+      ] as const) {
+        for (const s of seeds) {
+          expect(accepted(run(es, s)), `${name} seed ${s}`).toBe(false);
+          await yieldLoop();
+        }
+      }
+    },
+    SLOW,
+  );
 
-  it("the same members and seed always decide the same way", () => {
-    expect(run(set(WORK), 1)).toEqual(run(set(WORK), 1));
-  }, SLOW);
+  it(
+    "the same members and seed always decide the same way",
+    () => {
+      expect(run(set(WORK), 1)).toEqual(run(set(WORK), 1));
+    },
+    SLOW,
+  );
 });
 
 describe("null gate on real sections", () => {
-  it("substructure beats the permutation null on all four real sections (p < .05)", async () => {
-    for (const sid of [CONSOLE, WORK, GRAD, GAME]) {
-      const r = run(set(sid), 1);
-      await yieldLoop();
-      const p = accepted(r) ? r.p : (r.detail?.p as number);
-      expect(p, sid).toBeLessThan(DEFAULT_RULES.nullAlpha);
-    }
-  }, SLOW);
+  it(
+    "substructure beats the permutation null on all four real sections (p < .05)",
+    async () => {
+      for (const sid of [CONSOLE, WORK, GRAD, GAME]) {
+        const r = run(set(sid), 1);
+        await yieldLoop();
+        const p = accepted(r) ? r.p : (r.detail?.p as number);
+        expect(p, sid).toBeLessThan(DEFAULT_RULES.nullAlpha);
+      }
+    },
+    SLOW,
+  );
 });
 
 describe("negative control: the grab bag", () => {
-  it("is never split, on any seed (rejected by the stability gate, not the weak null)", async () => {
-    for (const s of [1, 2, 3, 4, 5, 6]) {
-      const r = run(F.grabBag, s);
-      await yieldLoop();
-      expect(accepted(r), `seed ${s}`).toBe(false);
-      expect((r as SplitRejected).reason).toBe("unstable");
-    }
-  }, SLOW);
+  it(
+    "is never split, on any seed (rejected by the stability gate, not the weak null)",
+    async () => {
+      for (const s of [1, 2, 3, 4, 5, 6]) {
+        const r = run(F.grabBag, s);
+        await yieldLoop();
+        expect(accepted(r), `seed ${s}`).toBe(false);
+        expect((r as SplitRejected).reason).toBe("unstable");
+      }
+    },
+    SLOW,
+  );
 });
 
 describe("no real section is accepted under the current rules", () => {
-  it("each frozen section is rejected with its specific reason", () => {
-    const reasons = Object.fromEntries([CONSOLE, WORK, GRAD, GAME].map((sid) => {
-      const r = run(set(sid), 1);
-      return [sid, accepted(r) ? "accepted" : r.reason];
-    }));
-    expect(reasons).toEqual({ [CONSOLE]: "unstable", [WORK]: "too-few-groups", [GRAD]: "too-few-groups", [GAME]: "unstable" });
-  }, SLOW);
+  it(
+    "each frozen section is rejected with its specific reason",
+    () => {
+      const reasons = Object.fromEntries(
+        [CONSOLE, WORK, GRAD, GAME].map((sid) => {
+          const r = run(set(sid), 1);
+          return [sid, accepted(r) ? "accepted" : r.reason];
+        }),
+      );
+      expect(reasons).toEqual({ [CONSOLE]: "unstable", [WORK]: "too-few-groups", [GRAD]: "too-few-groups", [GAME]: "unstable" });
+    },
+    SLOW,
+  );
 });
 
 // ── the acceptance test: inserts keep the tree right on their own ───────────
@@ -107,12 +151,19 @@ describe("no real section is accepted under the current rules", () => {
 const toEntries = (es: Fx[]): RebuildEntry[] => es.map((e) => ({ id: e.id, title: e.title, summary: e.summary, vector: e.vec, kind: "fact" }));
 const labelsOf = (st: RebuildState, ids: string[]) => {
   const m = new Map<string, number>();
-  return ids.map((i) => { const s = st.assignment.get(i)!; if (!m.has(s)) m.set(s, m.size); return m.get(s)!; });
+  return ids.map((i) => {
+    const s = st.assignment.get(i)!;
+    if (!m.has(s)) m.set(s, m.size);
+    return m.get(s)!;
+  });
 };
 const insertAll = async (order: RebuildEntry[]) => {
   const st: RebuildState = { sections: [], assignment: new Map() };
   const vec = new Map<string, number[]>();
-  for (const e of order) { await insertEntry(st, e, vec, "wp"); await yieldLoop(); }
+  for (const e of order) {
+    await insertEntry(st, e, vec, "wp");
+    await yieldLoop();
+  }
   return { st, vec };
 };
 /** Tolerance: adjusted Rand index between the groupings of the two trees >= 0.7 (the same bar as the seed-stability gate:
@@ -161,7 +212,8 @@ describe("acceptance: one-by-one inserts ≈ top-down rebuild (work-wolfpack-t80
     const entries = toEntries(set(WORK));
     const ids = entries.map((e) => e.id).sort();
     const sorted = [...entries].sort((x, y) => (x.id < y.id ? -1 : 1));
-    const a = await insertAll(sorted), b = await insertAll([...sorted].reverse());
+    const a = await insertAll(sorted),
+      b = await insertAll([...sorted].reverse());
     expect(ari(labelsOf(a.st, ids), labelsOf(b.st, ids))).toBeGreaterThanOrEqual(EQUIV_ARI);
   }, 600_000);
 });

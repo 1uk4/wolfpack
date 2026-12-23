@@ -78,14 +78,16 @@ export const MemoryStatusSchema = z.object({
   /** `?thread=<id>`: that thread's bound work item; without it the home thread's. null = unbound. Absent on older servers. */
   bound: BoundWorkSchema.nullable().optional(),
   /** Saves that keep failing (consolidation or the Work API): how many groups, the oldest wait, the retry and the first message. Absent: none stuck, or an older wolfd. */
-  pending: z.object({
-    stuck: z.number().int().positive(),
-    oldestAgeMs: z.number().nonnegative(),
-    nextRetryInMs: z.number().nonnegative(),
-    /** The highest try count among the stuck groups; with `message` it lets the banner name the real error after a few tries. */
-    tries: z.number().int().positive().optional(),
-    message: z.string().optional(),
-  }).optional(),
+  pending: z
+    .object({
+      stuck: z.number().int().positive(),
+      oldestAgeMs: z.number().nonnegative(),
+      nextRetryInMs: z.number().nonnegative(),
+      /** The highest try count among the stuck groups; with `message` it lets the banner name the real error after a few tries. */
+      tries: z.number().int().positive().optional(),
+      message: z.string().optional(),
+    })
+    .optional(),
 });
 export type MemoryStatus = z.infer<typeof MemoryStatusSchema>;
 
@@ -147,16 +149,20 @@ const MemoryCounts = z.object({ pending: nn, archived: nn });
 
 /** `GET /v1/wolves/:name/memory/tree`: observation counts per feature and task (archived: last 7 days). */
 export const MemoryTreeSchema = z.object({
-  features: z.array(z.object({
-    id: z.string(),
-    title: z.string(),
-    stage: z.string().optional(),
-    /** The item is archived (the flag; only present when true). */
-    itemArchived: z.boolean().optional(),
-    /** Observations tagged to the feature itself (not to one of its tasks). */
-    own: MemoryCounts,
-    tasks: z.array(z.object({ id: z.string(), title: z.string(), stage: z.string().optional(), itemArchived: z.boolean().optional(), pending: nn, archived: nn })),
-  })),
+  features: z.array(
+    z.object({
+      id: z.string(),
+      title: z.string(),
+      stage: z.string().optional(),
+      /** The item is archived (the flag; only present when true). */
+      itemArchived: z.boolean().optional(),
+      /** Observations tagged to the feature itself (not to one of its tasks). */
+      own: MemoryCounts,
+      tasks: z.array(
+        z.object({ id: z.string(), title: z.string(), stage: z.string().optional(), itemArchived: z.boolean().optional(), pending: nn, archived: nn }),
+      ),
+    }),
+  ),
   /** Tagged work whose item could not be fetched or has no feature. */
   other: z.array(z.object({ id: z.string(), pending: nn, archived: nn })),
   /** Untagged observations: still in the pool (pending) and promoted in the last 7 days (archived; absent from an older wolfd). */

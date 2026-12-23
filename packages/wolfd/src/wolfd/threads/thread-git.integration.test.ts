@@ -18,7 +18,8 @@ afterEach(async () => {
   repo = undefined;
 });
 
-const textOf = (c: unknown): string => (typeof c === "string" ? c : (c as Array<{ type: string; text?: string }>).map((b) => (b.type === "text" ? (b.text ?? "") : "")).join(""));
+const textOf = (c: unknown): string =>
+  typeof c === "string" ? c : (c as Array<{ type: string; text?: string }>).map((b) => (b.type === "text" ? (b.text ?? "") : "")).join("");
 
 /** Parent: `spawn writer: <task>` spawns a child; the child answers at once. */
 const step: FauxResponseStep = async (ctx) => {
@@ -39,7 +40,10 @@ async function boot(withRepo: boolean) {
   });
   const dir = join(w.root, "agent", "agents");
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "writer.md"), "---\nname: writer\ndescription: scripted writer\nmodel: fast\ntools: read, write, bash\n---\n\nYou are a test agent.\n");
+  writeFileSync(
+    join(dir, "writer.md"),
+    "---\nname: writer\ndescription: scripted writer\nmodel: fast\ntools: read, write, bash\n---\n\nYou are a test agent.\n",
+  );
   tw = w;
   return w;
 }
@@ -54,7 +58,14 @@ describe("thread git row", () => {
   it("a clean checkout is not dirty and its head is the last commit", async () => {
     const w = await boot(true);
     const head = repo!.git(["rev-parse", "HEAD"]);
-    expect(await w.client.v1.threads.git({ path: { id: w.home } })).toEqual({ branch: "main", ahead: 0, behind: 0, dirty: false, changed: 0, head: { sha: head, subject: "initial" } });
+    expect(await w.client.v1.threads.git({ path: { id: w.home } })).toEqual({
+      branch: "main",
+      ahead: 0,
+      behind: 0,
+      dirty: false,
+      changed: 0,
+      head: { sha: head, subject: "initial" },
+    });
   });
 
   it("a dirty checkout counts changed files, tracked and untracked", async () => {
@@ -71,6 +82,14 @@ describe("thread git row", () => {
     for await (const _ of w.client.watchTurn(feature));
     const ws = (await w.client.getThread(feature)).workspace!;
     const sha = repo!.commitFile("a.txt", "one\n", "add a", ws.path);
-    expect(await w.client.v1.threads.git({ path: { id: feature } })).toEqual({ branch: ws.branch, base: "main", ahead: 1, behind: 0, dirty: false, changed: 0, head: { sha, subject: "add a" } });
+    expect(await w.client.v1.threads.git({ path: { id: feature } })).toEqual({
+      branch: ws.branch,
+      base: "main",
+      ahead: 1,
+      behind: 0,
+      dirty: false,
+      changed: 0,
+      head: { sha, subject: "add a" },
+    });
   });
 });

@@ -10,12 +10,32 @@ type Model = ReturnType<Models["getModels"]>[number];
  */
 export function lookupOnlyProvider(id: string, listModels: () => readonly Model[]): Provider {
   let cached: readonly Model[] | undefined;
-  const getModels = () => (cached ??= (() => { try { return listModels(); } catch { return []; } })());
+  const getModels = () =>
+    (cached ??= (() => {
+      try {
+        return listModels();
+      } catch {
+        return [];
+      }
+    })());
   const stream = (model: any) => {
     const out = createAssistantMessageEventStream();
     const zero = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
-    const error = { role: "assistant", content: [], api: model?.api ?? id, provider: id, model: model?.id ?? "unknown", usage: zero, stopReason: "error", errorMessage: `provider ${id} is not configured for this wolf`, timestamp: Date.now() };
-    queueMicrotask(() => { out.push({ type: "error", reason: "error", error } as never); out.end(); });
+    const error = {
+      role: "assistant",
+      content: [],
+      api: model?.api ?? id,
+      provider: id,
+      model: model?.id ?? "unknown",
+      usage: zero,
+      stopReason: "error",
+      errorMessage: `provider ${id} is not configured for this wolf`,
+      timestamp: Date.now(),
+    };
+    queueMicrotask(() => {
+      out.push({ type: "error", reason: "error", error } as never);
+      out.end();
+    });
     return out;
   };
   return {

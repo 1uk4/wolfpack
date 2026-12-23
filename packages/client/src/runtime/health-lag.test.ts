@@ -56,7 +56,9 @@ describe("stampedVersion", () => {
     writeFileSync(file, JSON.stringify({ sha: "a".repeat(40), channel: "main", versions: { console: "0.2.0", wolfd: "0.1.15" } }));
     expect(stampedVersion([at("VERSION")], at("package.json"), { component: "wolfd", releaseFile: file, head: "a".repeat(40) })).toBe("0.1.15");
     expect(stampedVersion([at("VERSION")], at("package.json"), { component: "wolfd", releaseFile: file, head: "b".repeat(40) })).toBe("0.1.0-dev");
-    expect(stampedVersion([at("VERSION")], at("package.json"), { component: "wolfd", releaseFile: join(dir, "none.json"), head: "a".repeat(40) })).toBe("0.1.0-dev");
+    expect(stampedVersion([at("VERSION")], at("package.json"), { component: "wolfd", releaseFile: join(dir, "none.json"), head: "a".repeat(40) })).toBe(
+      "0.1.0-dev",
+    );
     for (const bad of ["{not json", "null", JSON.stringify({ sha: 5, versions: { wolfd: 7 } }), JSON.stringify({ sha: "a".repeat(40) })]) {
       writeFileSync(file, bad);
       expect(stampedVersion([at("VERSION")], at("package.json"), { component: "wolfd", releaseFile: file, head: "a".repeat(40) })).toBe("0.1.0-dev");

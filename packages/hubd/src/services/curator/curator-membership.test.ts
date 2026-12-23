@@ -6,7 +6,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createCurator } from "./curator.js";
 
 const tmp: string[] = [];
-afterEach(() => { vi.restoreAllMocks(); while (tmp.length) rmSync(tmp.pop()!, { recursive: true, force: true }); });
+afterEach(() => {
+  vi.restoreAllMocks();
+  while (tmp.length) rmSync(tmp.pop()!, { recursive: true, force: true });
+});
 
 function startWith(entryIds: string[]): string[] {
   const dir = mkdtempSync(join(tmpdir(), "curator-member-"));
@@ -17,10 +20,17 @@ function startWith(entryIds: string[]): string[] {
   writeFileSync(join(roots.kbBase, "domains", "wp", "entries", "a.md"), "---\nid: a\ntitle: a\nsection: s1\n---\nbody");
   writeFileSync(join(roots.denLocal, "sections", "_sections.json"), JSON.stringify([{ id: "s1", domain: "wp", entryIds }]));
   const lines: string[] = [];
-  vi.spyOn(console, "log").mockImplementation((m: unknown) => { lines.push(String(m)); });
+  vi.spyOn(console, "log").mockImplementation((m: unknown) => {
+    lines.push(String(m));
+  });
   const c = createCurator({
-    dataDir: dir, roots, inboxRoot: join(dir, "ops", "contributions"), receiptsRoot: join(dir, "ops", "receipts"),
-    commit: async () => ({}) as any, exclusive: async (fn) => fn(), emit: () => {},
+    dataDir: dir,
+    roots,
+    inboxRoot: join(dir, "ops", "contributions"),
+    receiptsRoot: join(dir, "ops", "receipts"),
+    commit: async () => ({}) as any,
+    exclusive: async (fn) => fn(),
+    emit: () => {},
     options: { enabled: true, pollMs: 600_000, warmSdk: async () => {} },
   });
   mkdirSync(join(dir, "ops", "contributions"), { recursive: true });

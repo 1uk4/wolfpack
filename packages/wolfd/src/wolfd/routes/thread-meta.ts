@@ -46,7 +46,8 @@ export function threadMetaRoutes(): RouteDef[] {
         const den = svc.opts.den;
         if (!den) throw new HttpError("memory_unavailable", "this wolf has no den to keep a model in");
         if (body.data.model) await svc.threads.assertPickableModel(body.data.model);
-        if (!saveThreadModel(den, t.summary.id, t.summary.kind === "home", body.data.model, (e) => svc.opts.onError?.(e))) throw new HttpError("invalid_request", `thread ${t.summary.id} keeps no settings`);
+        if (!saveThreadModel(den, t.summary.id, t.summary.kind === "home", body.data.model, (e) => svc.opts.onError?.(e)))
+          throw new HttpError("invalid_request", `thread ${t.summary.id} keeps no settings`);
         // Takes effect from the next turn; a running turn finishes on the model it started with.
         await t.refreshModel().catch((e) => svc.opts.onError?.(e));
         svc.threads.emitWolf({ type: "thread-updated", thread: t.threadSummary() });
@@ -84,7 +85,10 @@ export function threadMetaRoutes(): RouteDef[] {
       key: "GET /v1/threads/:id/cost",
       handler: async (c) => {
         const t = c.svc.checkThread(c.params.id);
-        return c.json(200, (await c.svc.opts.threadCosts?.get(t.summary.id)) ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, calls: 0, usd: null, partial: true });
+        return c.json(
+          200,
+          (await c.svc.opts.threadCosts?.get(t.summary.id)) ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, calls: 0, usd: null, partial: true },
+        );
       },
     },
     {

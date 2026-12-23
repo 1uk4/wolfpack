@@ -15,7 +15,12 @@ beforeEach(() => {
   repo = join(tmp, "repo");
   execFileSync("mkdir", [repo]);
   writeFileSync(join(repo, "vitest.config.ts"), "export default { test: { projects: [{ test: { name: 'default' } }] } };\n");
-  for (const a of [["init", "-q"], ["config", "user.email", "t@t"], ["config", "user.name", "t"]]) execFileSync("git", a, { cwd: repo });
+  for (const a of [
+    ["init", "-q"],
+    ["config", "user.email", "t@t"],
+    ["config", "user.name", "t"],
+  ])
+    execFileSync("git", a, { cwd: repo });
   writeFileSync(join(repo, "a.ts"), "export {};\n");
   execFileSync("git", ["add", "."], { cwd: repo });
   execFileSync("git", ["commit", "-q", "-m", "i"], { cwd: repo });
@@ -50,12 +55,25 @@ const base = () => ({
   log: (l: string) => logs.push(l),
   sleep: async () => {},
 });
-const calls = () => (existsSync(join(tmp, "calls.log")) ? readFileSync(join(tmp, "calls.log"), "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l) as { args: string[]; nice: number; cwd: string; nodeEnv?: string }) : []);
+const calls = () =>
+  existsSync(join(tmp, "calls.log"))
+    ? readFileSync(join(tmp, "calls.log"), "utf8")
+        .trim()
+        .split("\n")
+        .filter(Boolean)
+        .map((l) => JSON.parse(l) as { args: string[]; nice: number; cwd: string; nodeEnv?: string })
+    : [];
 const env = (extra: Record<string, string> = {}) => ({ PATH: process.env.PATH ?? "", STUB_LOG: join(tmp, "calls.log"), ...extra });
 
 describe("wolfpack test runner", () => {
   it("passes the vitest exit code through and caps workers from the config", async () => {
-    const code = await runTests({ ...base(), args: ["run", "a.test.ts"], env: env({ STUB_EXIT: "3" }), settings: { slots: 1, workersPerRun: 3 }, stdio: "ignore" });
+    const code = await runTests({
+      ...base(),
+      args: ["run", "a.test.ts"],
+      env: env({ STUB_EXIT: "3" }),
+      settings: { slots: 1, workersPerRun: 3 },
+      stdio: "ignore",
+    });
     expect(code).toBe(3);
     expect(calls()[0]!.args).toContain("--maxWorkers=3");
     expect(calls()[0]!.args.slice(0, 2)).toEqual(["run", "a.test.ts"]);
@@ -78,7 +96,9 @@ describe("wolfpack test runner", () => {
     logs.length = 0;
     expect(await runTests({ ...o, env: env() })).toBe(1);
     expect(calls()).toHaveLength(1);
-    expect(logs.join("\n")).toMatch(/^Same failure; nothing in these tests or their imports changed since the last run \(.+\)\. Fix something, or pass --rerun to run again \(it reruns by itself in 30 min\)\.$/m);
+    expect(logs.join("\n")).toMatch(
+      /^Same failure; nothing in these tests or their imports changed since the last run \(.+\)\. Fix something, or pass --rerun to run again \(it reruns by itself in 30 min\)\.$/m,
+    );
     expect(await runTests({ ...o, rerun: true, env: env({ STUB_EXIT: "1" }) })).toBe(1);
     expect(calls()).toHaveLength(2);
     clock += 31 * 60_000; // past the 30 minute TTL: it may have been flaky
@@ -96,7 +116,12 @@ describe("wolfpack test runner", () => {
   });
 
   it("never caches a pass whose run included a test that reads the home config", async () => {
-    const o = { ...base(), args: ["run", "a.test.ts"], stdio: "ignore" as const, env: env({ STUB_FILE: "/r/packages/devtools/src/sandbox-cmd.integration.test.ts" }) };
+    const o = {
+      ...base(),
+      args: ["run", "a.test.ts"],
+      stdio: "ignore" as const,
+      env: env({ STUB_FILE: "/r/packages/devtools/src/sandbox-cmd.integration.test.ts" }),
+    };
     await runTests(o);
     await runTests(o);
     expect(calls()).toHaveLength(2);
@@ -112,7 +137,16 @@ describe("wolfpack test runner", () => {
     const t = await holder.enqueue({ wolf: "other", cwd: "/w/o", args: ["run"] });
     await holder.waitTurn(t, { timeoutMs: 10 });
     let clock = 0;
-    const waiting = { ...base(), args: ["run", "a.test.ts"], stdio: "ignore" as const, queueTimeoutMs: 20 * 60_000, now: () => clock, sleep: async (ms: number) => { clock += ms; } };
+    const waiting = {
+      ...base(),
+      args: ["run", "a.test.ts"],
+      stdio: "ignore" as const,
+      queueTimeoutMs: 20 * 60_000,
+      now: () => clock,
+      sleep: async (ms: number) => {
+        clock += ms;
+      },
+    };
     expect(await runTests({ ...waiting, env: env({ WOLFPACK_AGENT_RUN: "1", WOLF_NAME: "me" }) })).toBe(75);
     expect(calls()).toHaveLength(0);
     expect(logs.join("\n")).toMatch(/Waiting for a test slot: 1st in line.*other in \/w\/o/);
@@ -139,7 +173,11 @@ describe("wolfpack test runner", () => {
     expect(await p).toBe(143);
     const pid = Number(readFileSync(pidFile, "utf8"));
     for (let i = 0; i < 100; i++) {
-      try { process.kill(pid, 0); } catch { break; }
+      try {
+        process.kill(pid, 0);
+      } catch {
+        break;
+      }
       await new Promise((r) => setTimeout(r, 25));
     }
     expect(() => process.kill(pid, 0)).toThrow();
@@ -164,7 +202,14 @@ describe("wolfpack test runner: interruption, timeouts, drift", () => {
     writeFileSync(join(dir, ".lock", "owner"), "someone-else");
     const sig = new EventEmitter();
     const t0 = Date.now();
-    const p = runTests({ ...base(), args: ["run"], env: env({ WOLFPACK_AGENT_RUN: "1" }), stdio: "ignore", signals: sig, sleep: (ms) => new Promise((r) => setTimeout(r, ms)) });
+    const p = runTests({
+      ...base(),
+      args: ["run"],
+      env: env({ WOLFPACK_AGENT_RUN: "1" }),
+      stdio: "ignore",
+      signals: sig,
+      sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+    });
     setTimeout(() => sig.emit("SIGINT"), 100);
     expect(await p).toBe(130);
     expect(Date.now() - t0).toBeLessThan(2000);
@@ -174,7 +219,15 @@ describe("wolfpack test runner: interruption, timeouts, drift", () => {
 
   it("after the run timeout sends SIGTERM and then SIGKILL to a vitest that ignores it", async () => {
     const pidFile = join(tmp, "child.pid");
-    const code = await runTests({ ...base(), args: ["run"], env: env({ STUB_HANG: pidFile, STUB_IGNORE_TERM: "1" }), stdio: "ignore", noCache: true, runTimeoutMs: 400, killGraceMs: 300 });
+    const code = await runTests({
+      ...base(),
+      args: ["run"],
+      env: env({ STUB_HANG: pidFile, STUB_IGNORE_TERM: "1" }),
+      stdio: "ignore",
+      noCache: true,
+      runTimeoutMs: 400,
+      killGraceMs: 300,
+    });
     expect(code).toBe(124);
     const pid = Number(readFileSync(pidFile, "utf8"));
     expect(() => process.kill(pid, 0)).toThrow();
@@ -207,7 +260,12 @@ describe("wolfpack test runner: console tests", () => {
   });
 
   it("runs named console files with tsx --test in apps/console, NODE_ENV=test, a 120 s per-file limit and the configured concurrency", async () => {
-    const code = await runTests({ ...consoleBase(), args: ["run", "apps/console/src/a.test.ts", "-t", "quiz"], env: env({ WOLFPACK_AGENT_RUN: "1" }), settings: { slots: 1, workersPerRun: 3 } });
+    const code = await runTests({
+      ...consoleBase(),
+      args: ["run", "apps/console/src/a.test.ts", "-t", "quiz"],
+      env: env({ WOLFPACK_AGENT_RUN: "1" }),
+      settings: { slots: 1, workersPerRun: 3 },
+    });
     expect(code).toBe(0);
     expect(calls()).toHaveLength(1);
     expect(calls()[0]!.args).toEqual(["--test", "--test-timeout=120000", "--test-concurrency=3", "--test-name-pattern=quiz", "src/a.test.ts"]);
@@ -252,7 +310,9 @@ describe("wolfpack test runner: console tests", () => {
     });
 
     it("prints the count when more files are selected than the cap, and still runs them in one run", async () => {
-      expect(await runTests({ ...rel({ args: ["related", "apps/console/src/x.ts", "--run"] }), settings: { slots: 1, workersPerRun: 2, relatedWarnAt: 1 } })).toBe(0);
+      expect(
+        await runTests({ ...rel({ args: ["related", "apps/console/src/x.ts", "--run"] }), settings: { slots: 1, workersPerRun: 2, relatedWarnAt: 1 } }),
+      ).toBe(0);
       expect(logs.join("\n")).toMatch(/2 console test files selected \(more than 1\)/);
       expect(calls()).toHaveLength(1);
     });
@@ -282,7 +342,15 @@ describe("wolfpack test runner: console tests", () => {
     const orphanTsx = join(tmp, "orphan-tsx.mjs");
     writeFileSync(orphanTsx, 'import { spawn } from "node:child_process";\nspawn("sleep", ["60"], { stdio: ["ignore", "inherit", "inherit"] }).unref();\n');
     const t0 = Date.now();
-    const code = await runTests({ ...base(), tsxBin: orphanTsx, tsxVersion: "x", args: ["run", "apps/console/src/a.test.ts"], env: env(), noCache: true, stdio: "ignore" });
+    const code = await runTests({
+      ...base(),
+      tsxBin: orphanTsx,
+      tsxVersion: "x",
+      args: ["run", "apps/console/src/a.test.ts"],
+      env: env(),
+      noCache: true,
+      stdio: "ignore",
+    });
     expect(code).toBe(0);
     expect(Date.now() - t0).toBeLessThan(8_000);
   }, 30_000);
@@ -315,7 +383,17 @@ describe("wolfpack test runner: console tests", () => {
     writeConsoleFile("hang.test.mjs", 'import { it } from "node:test";\nit("ok", () => {});\nsetInterval(() => {}, 1000);\n');
     const t0 = Date.now();
     const out: string[] = [];
-    const code = await runTests({ ...base(), tsxBin: realTsx, tsxVersion: "x", args: ["run", "apps/console/src/hang.test.mjs"], env: env(), noCache: true, fileTimeoutMs: 1500, log: (l) => out.push(l), stdio: "ignore" });
+    const code = await runTests({
+      ...base(),
+      tsxBin: realTsx,
+      tsxVersion: "x",
+      args: ["run", "apps/console/src/hang.test.mjs"],
+      env: env(),
+      noCache: true,
+      fileTimeoutMs: 1500,
+      log: (l) => out.push(l),
+      stdio: "ignore",
+    });
     expect(code).not.toBe(0);
     expect(Date.now() - t0).toBeLessThan(15_000);
     expect(out.join("\n")).toMatch(/hang\.test\.mjs ran longer than 2 s and was stopped/);
@@ -326,8 +404,18 @@ describe("wolfpack test settings and arguments", () => {
   it("defaults to 2 slots and 2 workers; the config and then the env override; bad values are refused", () => {
     // test-change: testSettings also carries the failure TTL and the related-file cap
     expect(testSettings({}, {})).toEqual({ slots: 2, workersPerRun: 2, failureTtlMs: 30 * 60_000, relatedWarnAt: 40 });
-    expect(testSettings({ tests: { slots: 3, workersPerRun: 4, failureTtlMinutes: 5, relatedWarnAt: 10 } }, {})).toEqual({ slots: 3, workersPerRun: 4, failureTtlMs: 5 * 60_000, relatedWarnAt: 10 });
-    expect(testSettings({ tests: { slots: 3 } }, { WOLFPACK_TEST_SLOTS: "1", WOLFPACK_TEST_WORKERS: "5" })).toEqual({ slots: 1, workersPerRun: 5, failureTtlMs: 30 * 60_000, relatedWarnAt: 40 });
+    expect(testSettings({ tests: { slots: 3, workersPerRun: 4, failureTtlMinutes: 5, relatedWarnAt: 10 } }, {})).toEqual({
+      slots: 3,
+      workersPerRun: 4,
+      failureTtlMs: 5 * 60_000,
+      relatedWarnAt: 10,
+    });
+    expect(testSettings({ tests: { slots: 3 } }, { WOLFPACK_TEST_SLOTS: "1", WOLFPACK_TEST_WORKERS: "5" })).toEqual({
+      slots: 1,
+      workersPerRun: 5,
+      failureTtlMs: 30 * 60_000,
+      relatedWarnAt: 40,
+    });
     expect(() => testSettings({ tests: { slots: 0 } }, {})).toThrow(/tests\.slots/);
     expect(() => testSettings({}, { WOLFPACK_TEST_WORKERS: "1.5" })).toThrow(/tests\.workersPerRun/);
   });
@@ -351,7 +439,13 @@ describe("wolfpack test settings and arguments", () => {
     expect(parseTestArgs(["test", "run", "a.test.ts"], { cwd: repo, root: repo }).args).toEqual(["run", "a.test.ts"]);
     // a bare word that names an existing path at the caller's cwd is that path; one with no such path is a filter
     mkdirSync(join(sub, "src"), { recursive: true });
-    expect(parseTestArgs(["test", "run", "src", "queue", "sub/dir", "x.test.ts"], ctx).args).toEqual(["run", "packages/x/src", "queue", "packages/x/sub/dir", "packages/x/x.test.ts"]);
+    expect(parseTestArgs(["test", "run", "src", "queue", "sub/dir", "x.test.ts"], ctx).args).toEqual([
+      "run",
+      "packages/x/src",
+      "queue",
+      "packages/x/sub/dir",
+      "packages/x/x.test.ts",
+    ]);
     expect(() => parseTestArgs(["test", "related", "../../../outside.ts"], ctx)).toThrow(/outside the repo/);
   });
 
@@ -364,11 +458,19 @@ describe("wolfpack test settings and arguments", () => {
   });
 
   it("accepts run and related with paths, and refuses anything else", () => {
-    expect(parseTestArgs(["test", "related", "b.ts", "a.ts", "--no-cache"])).toEqual({ args: ["related", "b.ts", "a.ts", "--run"], noCache: true, rerun: false });
+    expect(parseTestArgs(["test", "related", "b.ts", "a.ts", "--no-cache"])).toEqual({
+      args: ["related", "b.ts", "a.ts", "--run"],
+      noCache: true,
+      rerun: false,
+    });
     // test-change: parseTestArgs also returns rerun (--rerun)
     expect(parseTestArgs(["test", "run", "--rerun"])).toEqual({ args: ["run"], noCache: false, rerun: true });
     expect(parseTestArgs(["test"])).toEqual({ args: ["run"], noCache: false, rerun: false });
-    expect(parseTestArgs(["test", "run", "packages/cli", "-t", "queue"])).toEqual({ args: ["run", "packages/cli", "-t", "queue"], noCache: false, rerun: false });
+    expect(parseTestArgs(["test", "run", "packages/cli", "-t", "queue"])).toEqual({
+      args: ["run", "packages/cli", "-t", "queue"],
+      noCache: false,
+      rerun: false,
+    });
     expect(() => parseTestArgs(["test", "--watch"])).toThrow(/unknown argument/);
     expect(() => parseTestArgs(["test", "run", "--config=/x.ts"])).toThrow(/unknown argument/);
   });

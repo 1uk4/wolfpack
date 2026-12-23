@@ -28,14 +28,19 @@ interface Call {
 }
 
 /** One scripted model for every conversation: answers by who is asking (a child's prompt says so) and what was said last. */
-function scriptedAgents(opts: { gate?: Promise<void>; parentGate?: Promise<void>; answerGate?: Promise<void> } = {}): { step: FauxResponseStep; calls: Call[] } {
+function scriptedAgents(opts: { gate?: Promise<void>; parentGate?: Promise<void>; answerGate?: Promise<void> } = {}): {
+  step: FauxResponseStep;
+  calls: Call[];
+} {
   const calls: Call[] = [];
   const step: FauxResponseStep = async (ctx, options) => {
     const system = JSON.stringify(ctx.messages.filter((m) => m.role === "system"));
     const child = system.includes("You are the sub-agent");
     const last = ctx.messages[ctx.messages.length - 1];
     const lastText =
-      typeof last.content === "string" ? last.content : (last.content as Array<{ type: string; text?: string }>).map((b) => (b.type === "text" ? (b.text ?? "") : "")).join("");
+      typeof last.content === "string"
+        ? last.content
+        : (last.content as Array<{ type: string; text?: string }>).map((b) => (b.type === "text" ? (b.text ?? "") : "")).join("");
     calls.push({ child, request: JSON.stringify(ctx.messages), last: lastText });
     const tool = (name: string, args: Record<string, unknown>) => fauxAssistantMessage(fauxToolCall(name, args as never), { stopReason: "toolUse" });
     if (!child) {
@@ -51,8 +56,9 @@ function scriptedAgents(opts: { gate?: Promise<void>; parentGate?: Promise<void>
         await opts.parentGate;
         return tool("ask", { pages: [{ title: "Question", questions: [{ id: "answer", ask: "Proceed?", kind: "free", required: true }] }] });
       }
-      if (lastText === "card") return tool("ask", { pages: [{ title: "Question", questions: [{ id: "answer", ask: "Proceed?", kind: "free", required: true }] }] });
-      if (lastText === "thread-id") return tool("bash", { command: "printf %s \"\$WOLFPACK_THREAD_ID\"" });
+      if (lastText === "card")
+        return tool("ask", { pages: [{ title: "Question", questions: [{ id: "answer", ask: "Proceed?", kind: "free", required: true }] }] });
+      if (lastText === "thread-id") return tool("bash", { command: 'printf %s "\$WOLFPACK_THREAD_ID"' });
       if (lastText === "list") return tool("subagents_list", {});
       if (lastText === "try-nested") return tool("subagent", { agent: "tester", task: "nested" });
       if (/Sub-agent "\w+" asks/.test(lastText)) return tool("subagent_message", { name: "tester", message: "use main" });
@@ -60,8 +66,29 @@ function scriptedAgents(opts: { gate?: Promise<void>; parentGate?: Promise<void>
       return fauxAssistantMessage(`parent: ${lastText.slice(0, 40)}`);
     }
     if (last.role === "toolResult") return fauxAssistantMessage(`child finished after ${last.toolName}`);
-    if (lastText.includes("ASK")) return tool("ask", { pages: [{ title: "Question", questions: [{ id: "answer", ask: "Which branch?", kind: "free", required: true }] }] });
-    if (lastText.includes("CHOICE")) return tool("ask", { pages: [{ title: "Branching", questions: [{ id: "strategy", ask: "Which strategy?", kind: "single", required: true, context: "The repo has two long-lived branches.", choices: [{ label: "Rebase", value: "rebase", tradeoff: "clean history, rewrites hashes" }, { label: "Merge", value: "merge", tradeoff: "keeps hashes, noisy history" }] }] }] });
+    if (lastText.includes("ASK"))
+      return tool("ask", { pages: [{ title: "Question", questions: [{ id: "answer", ask: "Which branch?", kind: "free", required: true }] }] });
+    if (lastText.includes("CHOICE"))
+      return tool("ask", {
+        pages: [
+          {
+            title: "Branching",
+            questions: [
+              {
+                id: "strategy",
+                ask: "Which strategy?",
+                kind: "single",
+                required: true,
+                context: "The repo has two long-lived branches.",
+                choices: [
+                  { label: "Rebase", value: "rebase", tradeoff: "clean history, rewrites hashes" },
+                  { label: "Merge", value: "merge", tradeoff: "keeps hashes, noisy history" },
+                ],
+              },
+            ],
+          },
+        ],
+      });
     if (lastText.includes("NEST")) return tool("subagent", { agent: "tester", task: "grandchild" });
     if (lastText.includes("SLOW")) {
       // Held until the gate opens or the request is cancelled (a stop, a shutdown).
@@ -77,10 +104,16 @@ function scriptedAgents(opts: { gate?: Promise<void>; parentGate?: Promise<void>
 
 const many = (step: FauxResponseStep): FauxResponseStep[] => Array.from({ length: 40 }, () => step);
 
-const profile = (tools: string) => `---\nname: tester\ndescription: A scripted test agent\nmodel: fast\ntools: ${tools}\n---\n\nYou are a test agent. Do what the brief says.\n`;
+const profile = (tools: string) =>
+  `---\nname: tester\ndescription: A scripted test agent\nmodel: fast\ntools: ${tools}\n---\n\nYou are a test agent. Do what the brief says.\n`;
 const PROFILE = "---\nname: tester\ndescription: A scripted test agent\nmodel: fast\ntools: read, grep\n---\n\nYou are a test agent. Do what the brief says.\n";
 
-async function boot(agents: { step: FauxResponseStep }, root?: string, modelRelease?: (sessionId: string) => void, extra: { homeFocus?: boolean } = {}): Promise<TestWolf> {
+async function boot(
+  agents: { step: FauxResponseStep },
+  root?: string,
+  modelRelease?: (sessionId: string) => void,
+  extra: { homeFocus?: boolean } = {},
+): Promise<TestWolf> {
   // The wolf's own roster layer, <wolf-home>/agent/agents, exists before boot: the roster is part of the home prompt.
   const home = root ?? mkdtempSync(join(tmpdir(), "test-wolf-"));
   const dir = join(home, "agent", "agents");
@@ -440,7 +473,9 @@ describe("questions", () => {
 
   it("discarding a child drops its card from the parent's sheet", async () => {
     const child = await bootWaiting();
-    const parent = (tw!.wolf.server as unknown as { threads: Map<string, { observe(f: (e: { type: string; closed?: string }) => void): () => void }> }).threads.get(tw!.home)!;
+    const parent = (
+      tw!.wolf.server as unknown as { threads: Map<string, { observe(f: (e: { type: string; closed?: string }) => void): () => void }> }
+    ).threads.get(tw!.home)!;
     const seen: Array<{ type: string; closed?: string }> = [];
     parent.observe((e) => seen.push(e)); // the parent's open sheet is told the card is gone, not left stale
     await mgr(tw!).ctx.discard(records(tw!).find((r) => r.id === child.id));
@@ -453,10 +488,12 @@ describe("questions", () => {
   it("closing the parent feature drops its child's card from the parent's sheet", async () => {
     const agents = scriptedAgents();
     const base = agents.step as unknown as (ctx: never) => Promise<ReturnType<typeof fauxAssistantMessage>>;
-    tw = await boot({ step: (async (ctx) => {
-      const r = await base(ctx as never);
-      return JSON.stringify(r.content).includes('"subagent_message"') ? fauxAssistantMessage("later") : r;
-    }) as FauxResponseStep });
+    tw = await boot({
+      step: (async (ctx) => {
+        const r = await base(ctx as never);
+        return JSON.stringify(r.content).includes('"subagent_message"') ? fauxAssistantMessage("later") : r;
+      }) as FauxResponseStep,
+    });
     const feature = await tw.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-clos0001" });
     await say(tw, "spawn: ASK me", feature.id);
     await parentSaw(tw, 'Sub-agent "tester" asks', 1, feature.id);
@@ -679,7 +716,8 @@ describe("a steer-triggered turn is as visible as a submitted one", () => {
     void (async () => {
       for await (const ev of tw!.client.v1.wolves.activity({ path: { name: "testwolf" } }, { signal: stop.signal })) seen.push(ev);
     })().catch(() => {});
-    const status = () => seen.filter((e) => e.type === "thread-status" && e.threadId === tw!.home).map((e) => (e as Extract<WolfEvent, { type: "thread-status" }>).status);
+    const status = () =>
+      seen.filter((e) => e.type === "thread-status" && e.threadId === tw!.home).map((e) => (e as Extract<WolfEvent, { type: "thread-status" }>).status);
     await say(tw, "spawn: SLOW work");
     await vi.waitFor(() => expect(status().at(-1)).toBe("idle"), { timeout: 4000 });
     const before = status().filter((s) => s === "busy").length;
@@ -696,7 +734,12 @@ describe("a steer-triggered turn is as visible as a submitted one", () => {
     for await (const ev of tw.client.watchTurn(tw.home)) events.push(ev);
     expect(events.find((e) => e.type !== "message")?.type).toBe("turn-start"); // a stored user message may stream first
     expect(events.at(-1)?.type).toBe("turn-end");
-    expect(events.filter((e) => e.type === "text-delta").map((e) => (e as { text: string }).text).join("")).toBe("parent saw the result");
+    expect(
+      events
+        .filter((e) => e.type === "text-delta")
+        .map((e) => (e as { text: string }).text)
+        .join(""),
+    ).toBe("parent saw the result");
   });
 });
 
@@ -704,7 +747,11 @@ describe("a steer-triggered turn is as visible as a submitted one", () => {
 
 type Mgr = {
   spawn(c: string, p: unknown): Promise<{ text: string; isError?: boolean }>;
-  ctx: { persist(): void; opts: { retryBaseMs?: number; createOwned: (...a: never[]) => Promise<never>; releaseOwner: (id: string) => Promise<void> }; port: { thread(id: string): { submit: (...a: never[]) => Promise<unknown> } | undefined } };
+  ctx: {
+    persist(): void;
+    opts: { retryBaseMs?: number; createOwned: (...a: never[]) => Promise<never>; releaseOwner: (id: string) => Promise<void> };
+    port: { thread(id: string): { submit: (...a: never[]) => Promise<unknown> } | undefined };
+  };
   releaseParent(id: string): Promise<void>;
 };
 const mgr = (w: TestWolf) => (w.wolf.server as unknown as { subagents: Mgr }).subagents;
@@ -1012,7 +1059,10 @@ describe("races", () => {
     const reg = readReg(probe);
     reg.children[0].outbox = [{ n: 9, id: "k.9", text: "keep me" }];
     writeReg(probe, reg);
-    writeFileSync(wolfdFile(probe, "threads.json"), JSON.stringify({ threads: [{ id: "testwolf/feature-work-x-1", conversationId: "999", kind: "feature", workItemId: "work-x-1", title: "f" }] }));
+    writeFileSync(
+      wolfdFile(probe, "threads.json"),
+      JSON.stringify({ threads: [{ id: "testwolf/feature-work-x-1", conversationId: "999", kind: "feature", workItemId: "work-x-1", title: "f" }] }),
+    );
     reg.children[0].parentThreadId = "testwolf/feature-work-x-1";
     writeReg(probe, reg);
     await probe.stop();

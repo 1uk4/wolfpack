@@ -8,12 +8,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ScriptedEngine } from "../testing/scripted-engine.js";
 import { WolfServer } from "../server.js";
 
-const CATALOG = { source: "builtin", models: [
-  { provider: "anthropic", id: "good", label: "Good", kind: "chat", codingChat: true, reachable: true },
-  { provider: "anthropic", id: "nokey", label: "No key", kind: "chat", codingChat: true, reachable: false, reason: "no-key" },
-  { provider: "openai", id: "chatty", label: "Chatty", kind: "chat", codingChat: false, reachable: true },
-  { provider: "openai", id: "whisper", label: "Whisper", kind: "speech", reachable: true },
-] };
+const CATALOG = {
+  source: "builtin",
+  models: [
+    { provider: "anthropic", id: "good", label: "Good", kind: "chat", codingChat: true, reachable: true },
+    { provider: "anthropic", id: "nokey", label: "No key", kind: "chat", codingChat: true, reachable: false, reason: "no-key" },
+    { provider: "openai", id: "chatty", label: "Chatty", kind: "chat", codingChat: false, reachable: true },
+    { provider: "openai", id: "whisper", label: "Whisper", kind: "speech", reachable: true },
+  ],
+};
 
 let hub: Server | undefined;
 let den: string | undefined;
@@ -28,14 +31,28 @@ afterEach(async () => {
 const engines = new Map<string, ScriptedEngine>();
 let n = 0;
 const conversations = {
-  create: async () => { const e = new ScriptedEngine({ delayMs: 1, id: `${100 + ++n}` }); engines.set(e.id, e); return e; },
+  create: async () => {
+    const e = new ScriptedEngine({ delayMs: 1, id: `${100 + ++n}` });
+    engines.set(e.id, e);
+    return e;
+  },
   get: async (id: string) => engines.get(id),
-  setTier: async (conv: ScriptedEngine, tier: string, stored?: { provider: string; id: string } | null) => conv.configure({ model: { provider: "scripted", modelId: stored ? stored.id : tier } }),
+  setTier: async (conv: ScriptedEngine, tier: string, stored?: { provider: string; id: string } | null) =>
+    conv.configure({ model: { provider: "scripted", modelId: stored ? stored.id : tier } }),
 };
 
 let home: ScriptedEngine | undefined;
 async function start(work?: { endpoint: string; token: string }): Promise<string> {
-  server = new WolfServer({ name: "w", den: den!, conversation: home ?? new ScriptedEngine({ delayMs: 1, id: "900" }), conversations, ...(home ? { tierModels: { main: "m-main", smart: "m-smart", fast: "m-fast" }, tierProviders: { main: "anthropic", smart: "anthropic", fast: "anthropic" } } : {}), ...(work ? { work } : {}) });
+  server = new WolfServer({
+    name: "w",
+    den: den!,
+    conversation: home ?? new ScriptedEngine({ delayMs: 1, id: "900" }),
+    conversations,
+    ...(home
+      ? { tierModels: { main: "m-main", smart: "m-smart", fast: "m-fast" }, tierProviders: { main: "anthropic", smart: "anthropic", fast: "anthropic" } }
+      : {}),
+    ...(work ? { work } : {}),
+  });
   await server.attach();
   return server.listen();
 }
@@ -56,7 +73,9 @@ const get = (url: string, id: string) => fetch(url + path(id)).then((r) => r.jso
 describe("thread model", () => {
   it("stores a model per thread (home and feature), clears it with null, and keeps it across a restart", async () => {
     const url = await boot();
-    const f = await fetch(`${url}/v1/threads?wolf=w`, { method: "POST", body: JSON.stringify({ kind: "feature", workItemId: "work-wolfpack-feat0001" }) }).then((r) => r.json());
+    const f = await fetch(`${url}/v1/threads?wolf=w`, { method: "POST", body: JSON.stringify({ kind: "feature", workItemId: "work-wolfpack-feat0001" }) }).then(
+      (r) => r.json(),
+    );
     expect(await get(url, "w/home")).toEqual({ model: null });
     const good = { provider: "anthropic", id: "good" };
     expect((await fetch(url + `/v1/threads/${encodeURIComponent(f.id)}`, { method: "PATCH", body: JSON.stringify({ tier: "smart" }) })).status).toBe(200);
@@ -75,7 +94,12 @@ describe("thread model", () => {
 
   it("refuses unknown, non-coding, speech and unreachable models, and stores nothing", async () => {
     const url = await boot();
-    for (const model of [{ provider: "x", id: "nope" }, { provider: "openai", id: "chatty" }, { provider: "openai", id: "whisper" }, { provider: "anthropic", id: "nokey" }]) {
+    for (const model of [
+      { provider: "x", id: "nope" },
+      { provider: "openai", id: "chatty" },
+      { provider: "openai", id: "whisper" },
+      { provider: "anthropic", id: "nokey" },
+    ]) {
       const r = await put(url, "w/home", { model });
       expect(r.status).toBe(400);
     }
@@ -109,7 +133,11 @@ describe("thread model", () => {
     home = new ScriptedEngine({ delayMs: 80, id: "900" });
     const url = await boot();
     const good = { provider: "anthropic", id: "good" };
-    expect(await (await put(url, "w/home", { model: good })).json()).toEqual({ model: good, effective: { provider: "anthropic", id: "good" }, fallback: false });
+    expect(await (await put(url, "w/home", { model: good })).json()).toEqual({
+      model: good,
+      effective: { provider: "anthropic", id: "good" },
+      fallback: false,
+    });
     expect(home.configured).toEqual([{ model: { provider: "scripted", modelId: "good" } }]);
     expect(await get(url, "w/home")).toEqual({ model: good, effective: { provider: "anthropic", id: "good" }, fallback: false });
     await fetch(`${url}/v1/threads/w%2Fhome/submit`, { method: "POST", body: JSON.stringify({ input: "go", whenBusy: "reject" }) });

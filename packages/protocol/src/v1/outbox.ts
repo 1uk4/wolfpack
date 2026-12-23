@@ -33,7 +33,7 @@ const OutboxBase = {
 };
 
 /** An ETag such as `3fa9c01b.3`: the same grammar as `parseEtag`. */
-const IfMatchEtag = z.string().refine((v) => parseEtag(v) !== undefined, 'must be an ETag such as 3fa9c01b.3');
+const IfMatchEtag = z.string().refine((v) => parseEtag(v) !== undefined, "must be an ETag such as 3fa9c01b.3");
 
 const ID_SEGMENT = /^[A-Za-z0-9_-]+$/;
 
@@ -52,7 +52,14 @@ function workRouteTemplate(path: string): string | undefined {
 }
 
 /** Route keys (`METHOD template`) each type may carry; each must also exist in the v1 route table. */
-const WORK_ROUTES = new Set(["POST /v1/work", "PATCH /v1/work", "PATCH /v1/work/:id", "DELETE /v1/work/:id", "PUT /v1/work/:id/hold", "DELETE /v1/work/:id/hold"]);
+const WORK_ROUTES = new Set([
+  "POST /v1/work",
+  "PATCH /v1/work",
+  "PATCH /v1/work/:id",
+  "DELETE /v1/work/:id",
+  "PUT /v1/work/:id/hold",
+  "DELETE /v1/work/:id/hold",
+]);
 const RECORD_ROUTES = new Set(["POST /v1/work/:id/record"]);
 
 /**
@@ -84,7 +91,8 @@ export const WorkOutboxItemSchema = z
     const key = routeKeyIn(WORK_ROUTES, item.method, item.path);
     if (key === undefined) return void ctx.addIssue({ code: "custom", path: ["path"], message: "method and path must be a work write in the v1 route table" });
     if (key === "POST /v1/work" && item.ifMatch !== undefined) ctx.addIssue({ code: "custom", path: ["ifMatch"], message: "a create has no ifMatch" });
-    if (!IF_MATCH_OPTIONAL.has(key) && item.ifMatch === undefined) ctx.addIssue({ code: "custom", path: ["ifMatch"], message: "ifMatch is required for a write to an existing item" });
+    if (!IF_MATCH_OPTIONAL.has(key) && item.ifMatch === undefined)
+      ctx.addIssue({ code: "custom", path: ["ifMatch"], message: "ifMatch is required for a write to an existing item" });
   });
 
 export const RecordOutboxItemSchema = z
@@ -98,7 +106,8 @@ export const RecordOutboxItemSchema = z
   })
   .strict()
   .superRefine((item, ctx) => {
-    if (routeKeyIn(RECORD_ROUTES, item.method, item.path) === undefined) ctx.addIssue({ code: "custom", path: ["path"], message: "must be POST /v1/work/<id>/record" });
+    if (routeKeyIn(RECORD_ROUTES, item.method, item.path) === undefined)
+      ctx.addIssue({ code: "custom", path: ["path"], message: "must be POST /v1/work/<id>/record" });
   });
 
 /**
@@ -113,7 +122,13 @@ export const ActivityOutboxItemSchema = z
   .strict();
 
 export const ContributionOutboxItemSchema = z
-  .object({ ...OutboxBase, type: z.literal("contribution"), method: z.literal("POST"), path: z.literal("/v1/contributions"), body: ContributionQueuedBodySchema })
+  .object({
+    ...OutboxBase,
+    type: z.literal("contribution"),
+    method: z.literal("POST"),
+    path: z.literal("/v1/contributions"),
+    body: ContributionQueuedBodySchema,
+  })
   .strict();
 
 export const OUTBOX_TYPES = ["work", "record", "activity", "contribution"] as const;

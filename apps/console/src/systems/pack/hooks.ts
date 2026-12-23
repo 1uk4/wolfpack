@@ -94,6 +94,9 @@ export function useRetireWolf() {
 export function useMintPairingCode(): MutationShape<Record<string, never>, { code: string; expiresAt: string }> {
   return useServiceMutation(mutations.mintPairingCode(useApi()));
 }
+export function useAddMachine(): MutationShape<{ name: string }, { code: string; expiresAt: string }> {
+  return useServiceMutation(mutations.addMachine(useApi()));
+}
 export function useRevokeDevice() {
   return useServiceMutation(mutations.revokeDevice(useApi()));
 }

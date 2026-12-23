@@ -137,9 +137,10 @@ describe("attachments in history and the GET route", () => {
     });
     const att = await tw.client.uploadAttachment(tw.home, PNG, { mimeType: "image/png", name: "steer.png" });
     await tw.client.submit(tw.home, "start");
-    const ack = await tw.client.submit(tw.home, "look at this", { whenBusy: "steer", attachments: [{ id: att.id }] });
-    expect(ack.disposition).toBe("steered");
+    // An owner steer now cuts the running step and waits for it to end; the scripted gate ignores the abort, so release it.
+    const sent = tw.client.submit(tw.home, "look at this", { whenBusy: "steer", attachments: [{ id: att.id }] });
     release();
+    expect((await sent).disposition).toBe("started"); // the owner steer cut the step and started the next turn itself
     for await (const _ of tw.client.watchTurn(tw.home)) void _;
     const users = (await tw.client.getThread(tw.home)).messages.filter((m) => m.role === "user");
     const steered = users.find((m) => m.text.startsWith("look at this"))!;

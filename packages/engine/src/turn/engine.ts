@@ -18,6 +18,7 @@ import {
   type AgentChange,
   type Conversation,
   type Extension,
+  type Submission,
   type UserInput,
 } from "@earendil-works/pi-durable";
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
@@ -28,9 +29,31 @@ import { attachConversationReader } from "./conversation-reader.js";
 import { backupSessionStore, type BackupResult } from "./backup.js";
 import type { EngineEvent, EngineSnapshot } from "./events.js";
 import { engineVersion } from "./version.js";
+import { steerConversation, stopConversation } from "./interrupt.js";
+import { CUT_NOTE_KIND, createCutLog, describeCut, STOP_FINAL_KIND, replaceAbortText, type CutKind } from "../tools/interrupt.js";
 import { SubagentOwner, subagentOwnerExtension } from "./owner.js";
 
 const ctx = BACKGROUND_CONTEXT;
+/** Entry kinds the console never shows (messages.ts keeps only pi.user / pi.assistant): the model-only cut note and the hidden final-step prompt. */
+export { CUT_NOTE_KIND, STOP_FINAL_KIND };
+function fallbackEntry(line: string) {
+  const zero = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
+  return {
+    kind: "pi.assistant",
+    model: [
+      {
+        role: "assistant",
+        content: [{ type: "text", text: line }],
+        api: "wolfpack",
+        provider: "wolfpack",
+        model: "stop-fallback",
+        usage: zero,
+        stopReason: "stop",
+        timestamp: Date.now(),
+      },
+    ],
+  } as never;
+}
 
 export type WhenBusy = "steer" | "followUp" | "reject";
 export type ThinkingLevel = NonNullable<AgentChange["thinkingLevel"]>;
@@ -77,6 +100,8 @@ export interface SubmitOptions {
    * still sees `input` as a user message). See cards.ts.
    */
   cardAnswers?: CardAnswerData;
+  /** Owner Steer: with whenBusy steer, cut the running tools at once instead of waiting for the tool round. Other steers (handoffs, subagent briefs) keep waiting. */
+  interrupt?: boolean;
 }
 
 export interface SubmitResult {
@@ -102,7 +127,7 @@ export interface EngineConversation {
    */
   withdraw(messageId: string): Promise<"withdrawn" | "taken" | "unknown">;
   /** Abort the running turn; resolves when idle. The event stream reports it (turn-end reason aborted). */
-  abort(): Promise<void>;
+  abort(opts?: { stop?: boolean }): Promise<void>;
   configure(opts: ConfigureOptions): Promise<void>;
   /**
    * Manual compaction (reason "manual"; extension beforeCompact hooks run first, inside pi-durable). Works while a turn
@@ -155,6 +180,48 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
   const registry = createRegistry();
   for (const ext of opts.extensions ?? []) registry.install(ext);
   registry.install(subagentOwnerExtension);
+  const cutLog = createCutLog();
+  registry.install(cutLog.extension);
+  /** Cut calls by call id -> the wording their tool-end shows (stream only; the model reads the note entry). */
+  const cutHeads = new Map<string, string>();
+  const staleHeads = new Map<string, string[]>();
+
+  /** A cut call's tool-end shows the cut wording instead of pi-durable's generic "was aborted". */
+  const cutWording = (e: EngineEvent): EngineEvent => {
+    if (e.type !== "tool_execution_end") return e;
+    const head = cutHeads.get(e.toolCallId);
+    const msg = e.entry?.model?.[0] as { content?: unknown } | undefined;
+    if (!head || !msg || !Array.isArray(msg.content)) return e;
+    cutHeads.delete(e.toolCallId);
+    const content = (msg.content as Array<{ type: string; text?: string }>).map((b) =>
+      b.type === "text" && b.text ? { ...b, text: replaceAbortText(b.text, head) } : b,
+    );
+    return { ...e, entry: { ...e.entry, model: [{ ...msg, content }, ...(e.entry?.model ?? []).slice(1)] } } as EngineEvent;
+  };
+
+  interface CutRun {
+    note: string | undefined;
+  }
+  /** Abort the conversation; calls running at that moment are recorded as cut (wording for the stream, one note for the model). */
+  const cutRunning = async (conv: Conversation, kind: CutKind): Promise<CutRun> => {
+    const calls = cutLog.running(String(conv.id));
+    const at = Date.now();
+    const heads = calls.map((c) => ({ c, head: describeCut(c.name, c.args, at - c.startedAt, kind) }));
+    for (const { c, head } of heads) cutHeads.set(c.id, head);
+    await conv.abort(ctx);
+    cutLog.forget(String(conv.id)); // idle now: nothing of this conversation is running, whatever its hooks did
+    // The stream's tool-end consumes the wording; with nobody watching it would stay, so the conversation's next cut drops what is left (call ids are unique, so a stale head never matches).
+    for (const id of staleHeads.get(String(conv.id)) ?? []) cutHeads.delete(id);
+    staleHeads.set(
+      String(conv.id),
+      heads.map(({ c }) => c.id),
+    );
+    return { note: heads.length ? heads.map((h) => h.head).join("\n") : undefined };
+  };
+  const writeNote = async (conv: Conversation, note: string | undefined) => {
+    if (!note) return;
+    await conv.submit({ type: "write", entry: { kind: CUT_NOTE_KIND, model: [{ role: "user", content: note, timestamp: Date.now() }] } }, ctx);
+  };
 
   const storage = await openNodeSqliteStorage(storagePath);
   const defaultCwd = opts.cwd ?? process.cwd();
@@ -195,129 +262,214 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
   const manual = new Map<string, { taskId: string; done: Promise<{ status: "ok" | "failed"; error?: string }> }>();
   const statsCache = new Map<string, { head: string; count: number; lastAt: number | undefined }>();
 
-  const wrap = (conv: Conversation): EngineConversation => ({
-    id: String(conv.id),
+  const wrap = (conv: Conversation): EngineConversation => {
+    /** The running Stop final step: the owner's next message cancels it and gets the tools back before anything is submitted. */
+    interface StopFinal {
+      cancelled: boolean;
+      sub?: Submission;
+      /** The tools-off change (and the read of the tools it replaces): restore waits for it, so tools never end up off. */
+      configured: Promise<unknown>;
+      restore(): Promise<void>;
+    }
+    let stopFinal: StopFinal | undefined;
+    const endStopFinal = async (): Promise<void> => {
+      const s = stopFinal;
+      stopFinal = undefined;
+      if (!s) return;
+      s.cancelled = true;
+      await s.restore();
+    };
+    /** Owner steers of this conversation run one after another, so none sees "busy" or is lost. */
+    let steerChain: Promise<unknown> = Promise.resolve();
+    return {
+      id: String(conv.id),
 
-    async compact(instructions) {
-      const id = String(conv.id);
-      const running = manual.get(id);
-      if (running) return running;
-      const taskId = await conv.compact(instructions, ctx);
-      const done = harness
-        .waitForTask(taskId, ctx)
-        .then(
-          (): { status: "ok" | "failed"; error?: string } => ({ status: "ok" }),
-          (e): { status: "ok" | "failed"; error?: string } => ({ status: "failed", error: e instanceof Error ? e.message : String(e) }),
-        )
-        .then((r) => {
-          manual.delete(id);
-          statsCache.delete(id);
-          return r;
-        });
-      const entry = { taskId: String(taskId), done };
-      manual.set(id, entry);
-      return entry;
-    },
+      async compact(instructions) {
+        const id = String(conv.id);
+        const running = manual.get(id);
+        if (running) return running;
+        const taskId = await conv.compact(instructions, ctx);
+        const done = harness
+          .waitForTask(taskId, ctx)
+          .then(
+            (): { status: "ok" | "failed"; error?: string } => ({ status: "ok" }),
+            (e): { status: "ok" | "failed"; error?: string } => ({ status: "failed", error: e instanceof Error ? e.message : String(e) }),
+          )
+          .then((r) => {
+            manual.delete(id);
+            statsCache.delete(id);
+            return r;
+          });
+        const entry = { taskId: String(taskId), done };
+        manual.set(id, entry);
+        return entry;
+      },
 
-    async contextStats() {
-      const id = String(conv.id);
-      const view = await conv.context(ctx);
-      // Compaction history: cached on the newest entry id; the history only grows when an entry is appended.
-      // A compaction's head marker may carry a higher id than the kept tail, so key on both.
-      const head = `${view.head?.id ?? -1}:${view.entries.reduce((m, e) => Math.max(m, e.id as number), -1)}`;
-      let hist = statsCache.get(id);
-      if (!hist || hist.head !== head) {
-        let count = 0;
-        let lastAt: number | undefined;
-        let cursor: Awaited<ReturnType<Conversation["entries"]>>["next"];
-        do {
-          const page = await conv.entries({ order: "descending" }, 200, cursor, ctx);
-          for (const e of page.items) {
-            if (!CompactionEntry.is(e)) continue;
-            count++;
-            if (lastAt === undefined) lastAt = (e.model?.[0] as { timestamp?: number } | undefined)?.timestamp;
+      async contextStats() {
+        const id = String(conv.id);
+        const view = await conv.context(ctx);
+        // Compaction history: cached on the newest entry id; the history only grows when an entry is appended.
+        // A compaction's head marker may carry a higher id than the kept tail, so key on both.
+        const head = `${view.head?.id ?? -1}:${view.entries.reduce((m, e) => Math.max(m, e.id as number), -1)}`;
+        let hist = statsCache.get(id);
+        if (!hist || hist.head !== head) {
+          let count = 0;
+          let lastAt: number | undefined;
+          let cursor: Awaited<ReturnType<Conversation["entries"]>>["next"];
+          do {
+            const page = await conv.entries({ order: "descending" }, 200, cursor, ctx);
+            for (const e of page.items) {
+              if (!CompactionEntry.is(e)) continue;
+              count++;
+              if (lastAt === undefined) lastAt = (e.model?.[0] as { timestamp?: number } | undefined)?.timestamp;
+            }
+            cursor = page.next;
+          } while (cursor);
+          hist = { head, count, lastAt };
+          statsCache.set(id, hist);
+        }
+        let window: number | undefined;
+        const ref = (await conv.agent(ctx)).model;
+        if (ref) window = models.getModel(ref.provider, ref.modelId)?.contextWindow;
+        // Live compactions (manual or automatic) live in the conversation's snapshot.
+        let compacting = manual.has(id);
+        if (!compacting) {
+          const stream = await watchEvents(harness, conv.id, ctx);
+          try {
+            compacting = stream.snapshot.compactions.length > 0;
+          } finally {
+            await stream.stop().catch(() => {});
           }
-          cursor = page.next;
-        } while (cursor);
-        hist = { head, count, lastAt };
-        statsCache.set(id, hist);
-      }
-      let window: number | undefined;
-      const ref = (await conv.agent(ctx)).model;
-      if (ref) window = models.getModel(ref.provider, ref.modelId)?.contextWindow;
-      // Live compactions (manual or automatic) live in the conversation's snapshot.
-      let compacting = manual.has(id);
-      if (!compacting) {
+        }
+        return {
+          tokens: contextTokens(view),
+          ...(window ? { window, ...thresholds(window, opts.compaction) } : {}),
+          compactions: { count: hist.count, ...(hist.lastAt !== undefined ? { lastAt: hist.lastAt } : {}) },
+          compacting,
+        };
+      },
+
+      async submit({ input, whenBusy, cardAnswers, interrupt }) {
+        const inStopFinal = stopFinal !== undefined;
+        await endStopFinal(); // tools back on before any owner input starts a turn
+        const send = async (busy: WhenBusy) => {
+          let sub;
+          try {
+            sub = await conv.submit({ type: "input", content: input, whenBusy: busy, ...(cardAnswers ? { entry: cardAnswerEntry(cardAnswers) } : {}) }, ctx);
+          } catch (err) {
+            if (err instanceof ConversationBusy) throw new EngineBusyError();
+            throw err;
+          }
+          const status = (await sub.status(ctx)).status;
+          const disposition = status === "queued" ? (busy === "steer" ? "steered" : "queued") : "started";
+          return { messageId: String(sub.id), disposition } as const;
+        };
+        // Interrupt only when it cuts a running tool (or the Stop final step): a model step in flight is not thrown away, the steer is placed at the next boundary.
+        if (whenBusy !== "steer" || !interrupt || (!inStopFinal && cutLog.running(String(conv.id)).length === 0)) return send(whenBusy);
+        // Steer interrupts at once: cut the running tools, then deliver as the next turn's input (the abort withdraws queued inputs, so after it).
+        let cut: CutRun = { note: undefined };
+        const run = steerChain.then(() =>
+          steerConversation({
+            tryStart: () => send("reject").catch((e) => (e instanceof EngineBusyError ? ("busy" as const) : Promise.reject(e))),
+            abort: async () => void (cut = await cutRunning(conv, "steer")),
+            note: () => writeNote(conv, cut.note),
+            deliver: () => send("reject"),
+            log: (m) => console.warn(m),
+          }),
+        );
+        steerChain = run.catch(() => {});
+        return run;
+      },
+
+      async withdraw(messageId) {
+        const r = await harness.abortSubmission(Number(messageId) as never, ctx, conv.id);
+        // Every other abortSubmission result (already started, steered in, completed, aborted) means it is no longer queued: taken.
+        return r === "aborted" ? "withdrawn" : r === "not_found" ? "unknown" : "taken";
+      },
+
+      async abort(o) {
+        if (!o?.stop) return conv.abort(ctx);
+        // Owner Stop: when it cuts a running tool, follow with one short no-tools reply; otherwise a plain abort.
+        let cut: CutRun = { note: undefined };
+        // Resolves once the tools are dead and noted; the short reply then runs on its own (nobody waits on the model).
+        let mine: StopFinal | undefined;
+        await stopConversation({
+          abort: async () => void (cut = await cutRunning(conv, "stop")),
+          note: () => writeNote(conv, cut.note),
+          finalStep: async (instruction, token) => {
+            if (!cut.note) return; // nothing was cut: no reply to add
+            // Registered before the first await: an owner submit arriving at any point from here on cancels the step and restores the tools after the tools-off change.
+            let prior: readonly unknown[] = [];
+            const state: StopFinal = {
+              cancelled: false,
+              configured: Promise.resolve(),
+              restore: async () => {
+                await state.configured.catch(() => {});
+                await conv.configure({ tools: prior.map((t) => (t as { tool?: unknown }).tool ?? t) } as never, ctx);
+              },
+            };
+            state.configured = (async () => {
+              prior = (await conv.agent(ctx)).tools;
+              await conv.configure({ tools: [] } as never, ctx); // tools off for this one step, restored after whatever happens
+            })();
+            mine = state;
+            stopFinal = state;
+            try {
+              await state.configured;
+              if (state.cancelled || token.cancelled) return; // an owner message or the timeout got here first: submit nothing
+              state.sub = await conv.submit({ type: "input", content: instruction, whenBusy: "reject", entry: { kind: STOP_FINAL_KIND } }, ctx);
+              await state.sub.wait(ctx);
+            } finally {
+              if (stopFinal === state) stopFinal = undefined;
+              await state.restore();
+            }
+          },
+          fallback: async (line) => {
+            // Only while the final step's own submission is the one running: otherwise a newer owner turn is active and stays untouched.
+            const sub = mine?.sub;
+            if (!mine || !sub || (await sub.status(ctx)).status !== "placed") return;
+            await conv.abort(ctx);
+            await conv.submit({ type: "write", entry: fallbackEntry(line) }, ctx);
+          },
+          log: (m) => console.warn(m),
+        });
+      },
+
+      async configure(c) {
+        await conv.configure(agentChange(c), ctx);
+      },
+
+      async watch() {
         const stream = await watchEvents(harness, conv.id, ctx);
-        try {
-          compacting = stream.snapshot.compactions.length > 0;
-        } finally {
-          await stream.stop().catch(() => {});
+        const queue: (readonly EngineEvent[])[] = [];
+        let wake: (() => void) | undefined;
+        let done = false;
+        stream.closed.then(() => {
+          done = true;
+          wake?.();
+        });
+        stream.start(async (events) => {
+          queue.push(events.map(cutWording));
+          wake?.();
+        });
+        async function* batches() {
+          while (true) {
+            const next = queue.shift();
+            if (next) yield next;
+            else if (done) return;
+            else await new Promise<void>((r) => (wake = r));
+          }
         }
-      }
-      return {
-        tokens: contextTokens(view),
-        ...(window ? { window, ...thresholds(window, opts.compaction) } : {}),
-        compactions: { count: hist.count, ...(hist.lastAt !== undefined ? { lastAt: hist.lastAt } : {}) },
-        compacting,
-      };
-    },
-
-    async submit({ input, whenBusy, cardAnswers }) {
-      let sub;
-      try {
-        sub = await conv.submit({ type: "input", content: input, whenBusy, ...(cardAnswers ? { entry: cardAnswerEntry(cardAnswers) } : {}) }, ctx);
-      } catch (err) {
-        if (err instanceof ConversationBusy) throw new EngineBusyError();
-        throw err;
-      }
-      const status = (await sub.status(ctx)).status;
-      const disposition = status === "queued" ? (whenBusy === "steer" ? "steered" : "queued") : "started";
-      return { messageId: String(sub.id), disposition };
-    },
-
-    async withdraw(messageId) {
-      const r = await harness.abortSubmission(Number(messageId) as never, ctx, conv.id);
-      // Every other abortSubmission result (already started, steered in, completed, aborted) means it is no longer queued: taken.
-      return r === "aborted" ? "withdrawn" : r === "not_found" ? "unknown" : "taken";
-    },
-
-    abort: () => conv.abort(ctx),
-
-    async configure(c) {
-      await conv.configure(agentChange(c), ctx);
-    },
-
-    async watch() {
-      const stream = await watchEvents(harness, conv.id, ctx);
-      const queue: (readonly EngineEvent[])[] = [];
-      let wake: (() => void) | undefined;
-      let done = false;
-      stream.closed.then(() => {
-        done = true;
-        wake?.();
-      });
-      stream.start(async (events) => {
-        queue.push(events);
-        wake?.();
-      });
-      async function* batches() {
-        while (true) {
-          const next = queue.shift();
-          if (next) yield next;
-          else if (done) return;
-          else await new Promise<void>((r) => (wake = r));
-        }
-      }
-      return {
-        snapshot: stream.snapshot,
-        batches: batches(),
-        stop: async () => {
-          await stream.stop();
-        },
-      };
-    },
-  });
+        return {
+          snapshot: stream.snapshot,
+          batches: batches(),
+          stop: async () => {
+            await stream.stop();
+          },
+        };
+      },
+    };
+  };
 
   return {
     version,

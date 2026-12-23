@@ -27,7 +27,7 @@
  *   is emitted; a `{type:"resync", correction}` is surfaced instead. An empty final side is never treated as divergence.
  * - A mid-stream engine `snapshot` is surfaced as `{type:"resync"}`: the serving layer owns protocol snapshots.
  * - Everything else (usage, inbox, submission placement, agent_changed, user/system/tool-result messages...) is dropped.
- * - Steer lands after the current tool round (engine behaviour); nothing here assumes mid-tool delivery.
+ * - Steer while busy cuts the running tools at once (engine kills them, then submits the message); follow-up waits for the turn.
  */
 import type { Actor, ThreadEvent } from "@wolfpack/protocol";
 import type { AgentEvent, SnapshotEvent } from "@earendil-works/pi-durable";

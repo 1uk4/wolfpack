@@ -97,9 +97,9 @@ export interface PackRoutes {
 }
 
 const MACHINE_FIELDS = new Set(["roles", "channel", "address", "notes"]);
-/** A machine id: the host id its link and machine token name (same rule the link hello applies). */
 /** A wolf or workspace name (the pack schema's rule); the wolf name is also a directory name on the machine. */
 const WOLF_NAME = /^[a-z0-9][a-z0-9-]*$/;
+/** A machine id: the host id its link and machine token name (same rule the link hello applies). */
 const MACHINE_NAME = /^[a-z0-9][a-z0-9._-]{0,62}$/i;
 /** A machine-local path has no place in the shared pack: it belongs in the machine's local.yaml (F12; until then the hub keeps it in a sidecar the new routes do not expose). */
 const LOCAL_ONLY = ["cwd", "workspace"];

@@ -208,6 +208,19 @@ describe("applyPack", () => {
     expect(readFileSync(join(x.wolvesDir, "howler", "wolf.yaml"), "utf8")).toBe("name: hand\n");
   });
 
+  it("does not provision into a dir that exists without wolf.yaml, and leaves its contents alone", async () => {
+    const x = provisionSetup();
+    mkdirSync(join(x.wolvesDir, "howler", "workspace"), { recursive: true });
+    writeFileSync(join(x.wolvesDir, "howler", "workspace", "notes.txt"), "mine");
+    const logs: string[] = [];
+    const r = await run(x, () => {
+      throw new Error("must not be called");
+    }, (l) => logs.push(l));
+    expect(r.created ?? []).toEqual([]);
+    expect(readFileSync(join(x.wolvesDir, "howler", "workspace", "notes.txt"), "utf8")).toBe("mine");
+    expect(logs.join("\n")).toContain("dir exists without wolf.yaml");
+  });
+
   it("refuses a wolf name that is a path", async () => {
     const x = provisionSetup();
     (x.pack.wolves as Record<string, unknown>)["../escape"] = { machine: "mac" };

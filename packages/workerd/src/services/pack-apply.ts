@@ -69,8 +69,10 @@ export async function applyPack(o: ApplyOptions): Promise<ApplyReport> {
   }
   // A machine without local.yaml only provisions new wolves (below): it never generates or restarts existing wolves.
   let provisionOnly = false;
-  if (!state && o.provision?.defaultMachine) provisionOnly = true;
-  if (!state && o.provision?.defaultMachine) state = { local: { version: 1 as const, machine: o.provision.defaultMachine }, worktree: {} };
+  if (!state && o.provision?.defaultMachine) {
+    provisionOnly = true;
+    state = { local: { version: 1 as const, machine: o.provision.defaultMachine }, worktree: {} };
+  }
   if (!state) {
     log(`[workerd] no ${lfile}: wolf config not applied (create it with \`version: 1\` and \`machine: <this machine's name in the pack>\`)`);
     return report;
@@ -84,11 +86,14 @@ export async function applyPack(o: ApplyOptions): Promise<ApplyReport> {
         continue;
       }
       const dir = join(o.provision.wolvesDir, name);
-      if (existsSync(join(dir, "wolf.yaml"))) continue; // on disk but not supervised (a broken file): not ours to overwrite
+      if (existsSync(dir)) {
+        // on disk but not supervised (a broken file, or user data): not ours to touch, and cleanup below only ever removes a dir this run created
+        if (!existsSync(join(dir, "wolf.yaml"))) log(`[workerd] ${name}: dir exists without wolf.yaml; not provisioning`);
+        continue;
+      }
       const key = dir;
       if (provisioning.has(key)) continue; // an overlapping revision is already creating it
       provisioning.add(key);
-      const dirExisted = existsSync(dir);
       try {
         const workspace = join(dir, "workspace");
         const gen = generateWolfYaml(o.pack, { ...state.local, cwd: { ...state.local.cwd, [name]: workspace } }, name);
@@ -101,8 +106,7 @@ export async function applyPack(o: ApplyOptions): Promise<ApplyReport> {
           await o.provision.add(file);
         } catch (e) {
           // leave nothing behind, so a later revision retries from scratch
-          if (dirExisted) for (const f of ["wolf.yaml", "models.json", "workspace"]) rmSync(join(dir, f), { recursive: true, force: true });
-          else rmSync(dir, { recursive: true, force: true });
+          rmSync(dir, { recursive: true, force: true });
           throw e;
         }
         (report.created ??= []).push(name);

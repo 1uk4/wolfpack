@@ -222,6 +222,93 @@ describe("ThreadSession queued echoes", () => {
   });
 });
 
+describe("ThreadSession pending follow-ups", () => {
+  const busy = () => {
+    const f = fake();
+    const s = session(f);
+    s.applyEvent(ev(5, { type: "snapshot", upToId: 5, thread: detail([msg("entry-1", "user", "go")], { busy: true }) }));
+    return { f, s };
+  };
+  const users = (s: ReturnType<typeof session>) => texts(s).filter((t) => t.startsWith("user:"));
+  const rows = (s: ReturnType<typeof session>) => s.getSnapshot().queuedRows.map((q) => q.text);
+  it("keeps a queued follow-up pending across another turn-start of the running turn, until its own turn starts", async () => {
+    const { f, s } = busy();
+    f.submit = async () => ({ messageId: "42", disposition: "queued" });
+    await s.steer("later");
+    s.applyEvent(ev(6, { type: "turn-start", turnId: "turn-40" }));
+    assert.deepEqual(users(s), ["user:go"]);
+    assert.deepEqual(rows(s), ["later"]);
+    s.applyEvent(ev(7, { type: "turn-start", turnId: "turn-42" }));
+    assert.deepEqual(rows(s), []);
+    assert.deepEqual(users(s), ["user:go", "user:later"]);
+  });
+  it("a queued ack with steer off stays a pending row, with no refetch, until its own turn starts", async () => {
+    const { f, s } = busy();
+    s.setSteer(false);
+    f.submit = async () => ({ messageId: "42", disposition: "queued" });
+    const gets = f.gets.length;
+    await s.steer("x");
+    assert.equal(f.submits.at(-1)!.whenBusy, "followUp");
+    assert.deepEqual(rows(s), ["x"]);
+    assert.deepEqual(users(s), ["user:go"]);
+    assert.equal(f.gets.length, gets);
+    s.applyEvent(ev(6, { type: "turn-start", turnId: "turn-40" }));
+    assert.deepEqual(rows(s), ["x"]);
+    s.applyEvent(ev(7, { type: "turn-start", turnId: "turn-42" }));
+    assert.deepEqual(rows(s), []);
+  });
+  it("places a delivered queued message after the previous turn's output, and keeps it there when the server copy replaces the echo", async () => {
+    const { f, s } = busy();
+    s.setSteer(false);
+    f.submit = async () => ({ messageId: "42", disposition: "queued" });
+    s.applyEvent(ev(6, { type: "turn-start", turnId: "turn-40" }));
+    s.applyEvent(ev(7, { type: "tool-start", turnId: "turn-40", callId: "c1", name: "bash", args: { command: "sleep 40" } }));
+    s.applyEvent(ev(8, { type: "text-delta", turnId: "turn-40", text: "slept" }));
+    await s.steer("x");
+    f.getResult = () => detail([msg("entry-1", "user", "go"), msg("entry-2", "assistant", "slept")]);
+    s.applyEvent(ev(9, { type: "turn-end", turnId: "turn-40", reason: "complete" }));
+    s.applyEvent(ev(10, { type: "turn-start", turnId: "turn-42" }));
+    await flush();
+    assert.deepEqual(texts(s), ["user:go", "assistant:slept", "user:x", "assistant:"]); // the empty live turn trails
+    f.getResult = () =>
+      detail([msg("entry-1", "user", "go"), msg("entry-2", "assistant", "slept"), msg("entry-3", "user", "x"), msg("entry-4", "assistant", "done")]);
+    await s.reload();
+    assert.deepEqual(texts(s), ["user:go", "assistant:slept", "user:x", "assistant:done"]);
+  });
+  it("keeps a delivered queued message after the previous turn's output while the turn-end refetch is still pending", async () => {
+    const { f, s } = busy();
+    s.setSteer(false);
+    f.submit = async () => ({ messageId: "42", disposition: "queued" });
+    s.applyEvent(ev(6, { type: "turn-start", turnId: "turn-40" }));
+    s.applyEvent(ev(7, { type: "tool-start", turnId: "turn-40", callId: "c1", name: "bash", args: { command: "sleep 40" } }));
+    s.applyEvent(ev(8, { type: "text-delta", turnId: "turn-40", text: "slept" }));
+    await s.steer("x");
+    let release: (v: unknown) => void = () => {};
+    (f.api as { getThread: unknown }).getThread = () => new Promise((r) => (release = r)); // the settle refetch has not returned
+    s.applyEvent(ev(9, { type: "turn-end", turnId: "turn-40", reason: "complete" }));
+    s.applyEvent(ev(10, { type: "turn-start", turnId: "turn-42" }));
+    assert.deepEqual(texts(s).slice(0, 4), ["user:go", "assistant:slept", "user:x", "assistant:"]);
+    release(detail([msg("entry-1", "user", "go"), msg("entry-2", "assistant", "slept"), msg("entry-3", "user", "x")]));
+    await flush();
+    assert.deepEqual(texts(s).slice(0, 3), ["user:go", "assistant:slept", "user:x"]);
+  });
+  it("keeps a held message pending", async () => {
+    const { f, s } = busy();
+    f.submit = async () => ({ messageId: "h-1", disposition: "held" });
+    await s.steer("held one");
+    s.applyEvent(ev(6, { type: "turn-start", turnId: "turn-50" }));
+    assert.deepEqual(users(s), ["user:go"]);
+    assert.deepEqual(rows(s), ["held one"]);
+  });
+  it("shows a steered message in the transcript at once", async () => {
+    const { f, s } = busy();
+    f.submit = async () => ({ messageId: "43", disposition: "steered" });
+    await s.steer("now");
+    assert.deepEqual(users(s), ["user:go", "user:now"]);
+    assert.deepEqual(rows(s), []);
+  });
+});
+
 describe("ThreadSession queued rows", () => {
   it("lists a message the wolf has not taken as a queued row (not a transcript bubble) until its turn starts", async () => {
     const f = fake();

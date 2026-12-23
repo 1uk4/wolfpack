@@ -154,7 +154,7 @@ const TIERS = ["main", "smart", "fast"] as const;
 function HostSettings({ name, embedded }: { name: string; embedded: boolean }): ReactNode {
   const writes = useWritesEnabled();
   const q = useWolfSettings(name);
-  const catalog = useModelCatalog();
+  const catalog = useModelCatalog(name);
   const phone = !useIsWide();
   const put = useNoticed(usePutWolfSettings());
   const models = catalog.data ?? [];

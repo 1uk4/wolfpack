@@ -2,9 +2,10 @@
 // The Keys section (work-wolfpack-HCuz3CM): one card per provider of the registry. On a hub the key is sealed in the browser to each picked machine's
 // public key (the console never sees it past the field; only `checkKeyShape` runs here, the provider check runs on the machine). On a local pack
 // (`wolfpack up`, no hub) the key goes to this computer's wolfd, which checks it with the provider and saves it.
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { PROVIDERS, seal, supportsX25519, type Capability } from "@wolfpack/client/browser";
 import { useWritesEnabled } from "../../../shared/app/app";
+import { useHashQuery } from "../../../shared/shell/route-seam";
 import { loadOf } from "../../../shared/query/hooks";
 import { QueryView } from "../../../shared/query/query-view";
 import { Button, StateBlock } from "../../../shared/ui/page";
@@ -142,6 +143,18 @@ function HubKeysView({ machines }: { machines: KeyMachine[] }): ReactNode {
   useEffect(() => {
     void supportsX25519().then(setSealable, () => setSealable(false));
   }, []);
+  // Deep link `&machine=<name>`: that machine is marked in every card and the Keys section is scrolled to the top of its scroller (never the window).
+  const focusName = useHashQuery().get("machine");
+  const focused = focusName ? machines.find((m) => m.machine === focusName || m.hostId === focusName)?.hostId : undefined;
+  const wantsKeys = useHashQuery().get("section") === "keys";
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = root.current;
+    if (!el || !wantsKeys) return;
+    let pane: HTMLElement | null = el.parentElement;
+    while (pane && !["auto", "scroll"].includes(getComputedStyle(pane).overflowY)) pane = pane.parentElement;
+    if (pane) pane.scrollTop += el.getBoundingClientRect().top - pane.getBoundingClientRect().top - 8;
+  }, [wantsKeys]);
   const acknowledge = async (m: KeyMachine) => {
     setAckError(null);
     const r = await ack.run({
@@ -151,7 +164,7 @@ function HubKeysView({ machines }: { machines: KeyMachine[] }): ReactNode {
     if (!r.ok) setAckError(r.error.message || "Not saved.");
   };
   return (
-    <div data-testid="pack-keys" className="flex flex-col gap-3 text-sm">
+    <div ref={root} data-testid="pack-keys" className="flex flex-col gap-3 text-sm">
       {ackError ? (
         <p data-testid="keys-ack-error" role="alert" className="text-destructive">
           {oneLine(ackError)}
@@ -175,14 +188,24 @@ function HubKeysView({ machines }: { machines: KeyMachine[] }): ReactNode {
         ))}
       {sealable === false ? <p data-testid="keys-no-x25519">{X25519_MISSING}</p> : null}
       {cardProviders.map((p) => (
-        <HubProviderCard key={p.id} provider={p} machines={machines} sealable={sealable === true} />
+        <HubProviderCard key={p.id} provider={p} machines={machines} focused={focused} sealable={sealable === true} />
       ))}
       {!writes ? <p className="text-muted-foreground">Offline: keys can only be sent while the hub is reachable.</p> : null}
     </div>
   );
 }
 
-function HubProviderCard({ provider, machines, sealable }: { provider: CardProvider; machines: KeyMachine[]; sealable: boolean }): ReactNode {
+function HubProviderCard({
+  provider,
+  machines,
+  focused,
+  sealable,
+}: {
+  provider: CardProvider;
+  machines: KeyMachine[];
+  focused: string | undefined;
+  sealable: boolean;
+}): ReactNode {
   const { slot } = provider;
   const writes = useWritesEnabled();
   const { out, busy, sendTo } = useSealedSend(slot);
@@ -205,6 +228,7 @@ function HubProviderCard({ provider, machines, sealable }: { provider: CardProvi
       id: m.hostId,
       name: m.machine,
       checked: picked.includes(m.hostId),
+      focused: m.hostId === focused,
       disabledNote: why,
       note: (
         <>
@@ -249,9 +273,7 @@ function HubProviderCard({ provider, machines, sealable }: { provider: CardProvi
           ) : null}
           {slot === "anthropic" ? (
             <p data-testid="keys-restarts" className="text-muted-foreground">
-              {restarting.length
-                ? `Saving restarts ${restarting.map(({ w, m }) => `${w} on ${m.machine}`).join(", ")}.`
-                : "Saving restarts no wolves (subscription wolves never use this key)."}
+              {restarting.length ? `Saving restarts ${restarting.map(({ w, m }) => `${w} on ${m.machine}`).join(", ")}.` : "Saving restarts no wolves."}
             </p>
           ) : null}
           {midReply.length ? (

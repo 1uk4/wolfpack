@@ -26,12 +26,14 @@ if (channel !== "stable" && channel !== "main") {
 const { planRelease, pushTagsAtomically } = await import(pathToFileURL(path.join(root, "packages/devtools/src/release.ts")).href);
 const aff = await import(pathToFileURL(path.join(root, "scripts/affected.mjs")).href);
 const catalog = JSON.parse(readFileSync(path.join(root, "scripts/release-components.json"), "utf8"));
-const components = Object.keys(catalog).filter((k) => !k.startsWith("_") && k !== "releaseVersion");
+const components = Object.keys(catalog).filter(
+  (k) => !k.startsWith("_") && typeof catalog[k] === "object" && catalog[k] !== null && !Array.isArray(catalog[k]),
+);
 const workspaces = aff.loadWorkspaces(root);
 const head = git("rev-parse", `${arg("--ref") ?? "HEAD"}^{commit}`);
 
 const items = planRelease(
-  { components, bump: "patch", channel, releaseVersion: catalog.releaseVersion },
+  { components, bump: "patch", channel, releaseVersion: catalog.releaseVersion, retiredVersions: catalog.retiredVersions },
   {
     tags: () => lines(git("tag", "--list")),
     headTags: () => lines(git("tag", "--points-at", head)),

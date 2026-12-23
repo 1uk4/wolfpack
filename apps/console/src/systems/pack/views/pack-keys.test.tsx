@@ -211,6 +211,13 @@ describe("Pack keys: provider cards on a hub", () => {
     assert.equal(tickBox(m.host, "anthropic", /chat/i).checked, true);
   });
 
+  it("marks the machine named in the link's machine parameter", async () => {
+    const f = await fakeApi();
+    const m = await mountView(<PackPage />, { hash: "#/pack?section=keys&machine=acme", api: f.api });
+    await waitFor(() => m.host.querySelector("[data-focus-machine=acme]"), "the marked acme row");
+    unmountView();
+  });
+
   it("sends an untick to the hub, and puts the box back with the error when the save fails", async () => {
     const f = await fakeApi();
     const m = await mountView(<PackPage />, { hash: "#/pack?section=keys", api: f.api });

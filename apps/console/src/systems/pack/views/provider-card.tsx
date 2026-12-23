@@ -24,6 +24,8 @@ export interface CardMachine {
   id: string;
   name: string;
   checked: boolean;
+  /** The machine the page link names: marked, and scrolled to. */
+  focused?: boolean;
   /** Why the machine cannot take the key; it is shown and the box is off. */
   disabledNote?: string | null;
   note?: ReactNode;
@@ -127,7 +129,12 @@ export function ProviderCard({
         <fieldset className="flex flex-col gap-0.5 border-t border-border pt-2">
           <legend className="float-left w-full pb-0.5 text-xs uppercase tracking-wide text-muted-foreground">On machines</legend>
           {machines.map((m) => (
-            <div key={m.id} data-testid={`keys-target-${m.id}`} className="flex flex-wrap items-center gap-2">
+            <div
+              key={m.id}
+              data-testid={`keys-target-${m.id}`}
+              {...(m.focused ? { "data-focus-machine": m.id } : {})}
+              className={`flex flex-wrap items-center gap-2 ${m.focused ? "rounded-md bg-primary/15 px-1 ring-1 ring-inset ring-primary" : ""}`}
+            >
               <label className="flex min-h-11 items-center gap-2">
                 <input
                   type="checkbox"

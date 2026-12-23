@@ -52,7 +52,7 @@ describe("ci.yml is the fast PR gate", () => {
   });
 
   it("has none of the slow jobs and never runs the slow project, live tests or secrets", () => {
-    expect(Object.keys(ci.jobs).sort()).toEqual(["checks", "ci", "console-tests", "runtime", "stable", "typecheck", "vitest"]);
+    expect(Object.keys(ci.jobs).sort()).toEqual(["checks", "ci", "console-tests", "install-e2e", "runtime", "stable", "typecheck", "vitest"]);
     expect(code(raw)).not.toMatch(/--project slow|build-runtime|secrets\.|test:live|pull_request_target/);
   });
 

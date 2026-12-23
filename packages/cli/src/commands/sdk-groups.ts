@@ -197,15 +197,28 @@ export async function wolfRetire(d: SdkDeps, io: Io, name: string, reassignTo?: 
   show(d, io, { data, human: lines.join("\n") });
 }
 
-export async function wolfAdd(d: SdkDeps, io: Io, name: string, machine: string | undefined): Promise<void> {
-  if (!machine) throw new UsageError("wolf add needs a machine: wolfpack wolf add <name> <machine>");
+export interface WolfAddOptions {
+  domain?: string;
+  model?: string;
+  /** This machine's hub host id (the local workerd's hub.json): the machine when none is named. */
+  localMachine?: string;
+}
+
+/** Create a wolf on a machine (default: this one). The hub writes the pack; that machine's workerd then creates and starts it (docs/architecture/workerd.md). */
+export async function wolfAdd(d: SdkDeps, io: Io, name: string, machineArg: string | undefined, opts: WolfAddOptions = {}): Promise<void> {
+  const machine = machineArg ?? opts.localMachine;
+  if (!machine)
+    throw new UsageError("wolf add needs a machine: --machine <name> (this machine is unknown: no paired workerd hub.json; run `wolfpack join` first)");
   // Fail fast before any pack write: the paired machine starts the wolf when it picks up the new pack revision (no SSH, no agent).
   const known = (await d.client.machines.list()).machines.find((m) => entryName(m) === machine);
   if (known?.link === "offline")
     throw new V1ClientError("machine_offline", `machine ${machine} is offline; the wolf was not created (check: wolfpack machine ls)`);
   const data = await guarded("pack", async () => {
     const cur = await d.client.pack.get();
-    return d.client.wolves.create({ body: { name, machine } }, { ifMatch: cur.etag });
+    return d.client.wolves.create(
+      { body: { name, machine, ...(opts.domain ? { domain: opts.domain } : {}), ...(opts.model ? { model: opts.model } : {}) } },
+      { ifMatch: cur.etag },
+    );
   });
   show(d, io, { data, human: c.green(`✓ wolf ${entryName(data.wolf) || name} created on ${machine}`) });
 }

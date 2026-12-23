@@ -97,6 +97,8 @@ export interface PackRoutes {
 }
 
 const MACHINE_FIELDS = new Set(["roles", "channel", "address", "notes"]);
+/** A wolf or workspace name (the pack schema's rule); the wolf name is also a directory name on the machine. */
+const WOLF_NAME = /^[a-z0-9][a-z0-9-]*$/;
 /** A machine id: the host id its link and machine token name (same rule the link hello applies). */
 const MACHINE_NAME = /^[a-z0-9][a-z0-9._-]{0,62}$/i;
 /** A machine-local path has no place in the shared pack: it belongs in the machine's local.yaml (F12; until then the hub keeps it in a sidecar the new routes do not expose). */
@@ -239,14 +241,29 @@ export function createPackRoutes(registry: Registry, dataDir: string, live: Live
     async createWolf(body, ifMatch) {
       if (!isObject(body)) throw new HubError("invalid_request", "body must be an object");
       noLocal(body);
-      const { name, ...fields } = body;
+      const { name, domain, model, ...fields } = body;
       if (typeof name !== "string") throw new HubError("invalid_request", "name is required");
+      if (!WOLF_NAME.test(name)) throw new HubError("invalid_request", "name must be lower-case letters, digits and hyphens", { field: "name" });
+      // Convenience for `wolf add --domain --model` and the console's New wolf form: a domain is a contributor role on an existing pack workspace, a
+      // model is the main tier on the Anthropic provider (the only one the api transport a new wolf gets carries a key for) and a catalog model.
+      if (domain !== undefined && (typeof domain !== "string" || !WOLF_NAME.test(domain)))
+        throw new HubError("invalid_request", "domain must be a workspace name", { field: "domain" });
+      if (model !== undefined) {
+        if (typeof model !== "string" || !modelCatalog().models.some((m) => m.provider === "anthropic" && m.id === model))
+          throw new HubError("invalid_request", `model ${String(model)} is not an Anthropic model in the catalog (GET /v1/models)`, { field: "model" });
+        fields.tiers = { ...(isObject(fields.tiers) ? fields.tiers : {}), main: { provider: "anthropic", model } };
+      }
       if (FORBIDDEN_KEYS.has(name)) throw new HubError("invalid_request", `"${name}" is not a usable wolf name`);
       if (fields.machine !== undefined && typeof fields.machine !== "string") throw new HubError("invalid_request", "machine must be a string");
       if ("status" in fields) throw new HubError("invalid_request", "status cannot be set on create (new wolves are active; use retire)");
       const { pack } = await registry.mutatePack(
         (cur) => {
           if (Object.hasOwn(cur.wolves, name)) throw new HubError("conflict", `wolf ${name} exists`);
+          if (domain !== undefined) {
+            if (!Object.hasOwn(cur.workspaces ?? {}, domain as string))
+              throw new HubError("invalid_request", `domain ${String(domain)} is not a workspace of this pack`, { field: "domain" });
+            fields.roles = { ...(isObject(fields.roles) ? fields.roles : {}), [domain as string]: "contributor" };
+          }
           return { next: parsePack({ ...cur, wolves: { ...cur.wolves, [name]: fields } }, "pack"), out: undefined };
         },
         { check: checkCreate(ifMatch), bootstrap: true },

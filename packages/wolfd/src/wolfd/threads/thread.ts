@@ -43,6 +43,8 @@ import {
   type ThreadEventDraft,
 } from "@wolfpack/engine/turn";
 import { applyEntry, messagesFromEntries } from "./messages.js";
+import { OwnerCutFlag, ownerSteer } from "./thread-interrupt.js";
+import { textOf } from "./thread-text.js";
 import { AttachmentError, attachmentsInText, inlineAttachments, recordSubmissionQuietly } from "./attachments.js";
 import { fetchNotice, withTaskNotice, type PendingNotice } from "./task-notice.js";
 import {
@@ -117,6 +119,8 @@ export class ThreadRuntime {
   private readonly ownerQueued = new Map<number, QueuedOwner>();
   /** Submission ids the engine has placed (or finished): a submit that returns late must not track these. */
   private readonly settledIds = new Map<number, { status: string; reason?: string }>();
+  private readonly cutFlag = new OwnerCutFlag();
+  ownerInterrupting = (): boolean => this.cutFlag.on;
   /** Owner messages withdrawn by an abort, waiting to be re-submitted as the next turn (original order). */
   private withdrawn: Array<QueuedOwner & { tries?: number }> = [];
   /** Original submission id -> the engine id its abort-resend got (single-message resends only), so a late × still finds it. */
@@ -164,7 +168,7 @@ export class ThreadRuntime {
     readonly conv: EngineConversation,
     private readonly host: ThreadHost,
   ) {
-    this.replay = new ThreadReplay({ threadId: summary.id, running: () => this.running, detail: () => this.detail() });
+    this.replay = new ThreadReplay({ threadId: summary.id, running: () => this.running, detail: () => this.detail(), closed: () => !!this.summary.closed });
     this.compaction = new ThreadCompaction(conv, summary.id);
     this.cards = new CardTracker(summary.id, (card) => sourceOf(card, this.summary));
     this.held = new HeldQueue({
@@ -262,6 +266,7 @@ export class ThreadRuntime {
   async close(): Promise<void> {
     this.held.close(); // held messages stay on disk (replayed when the thread loads again)
     this.disarmWatchdog();
+    this.replay.close(); // release held thread streams (their sockets, keepalives and subscribers)
     await this.watch?.stop().catch(() => {});
     await this.pump?.catch(() => {});
     // The conversation is gone (deleted, closed or shutting down): free its frozen-section memory.
@@ -276,11 +281,11 @@ export class ThreadRuntime {
     return this.compaction.compact(instructions, onDone);
   }
 
-  /** Abort the running turn and wait until the pump has seen it end. */
+  /** Abort the running turn and wait until the pump has seen it end (bounded by settleMs, which warns). */
   async abort(opts: { fromOwner?: boolean } = {}): Promise<void> {
     if (opts.fromOwner && this.isChild && this.host.childOwner) return this.host.childOwner.abort(this.summary.id);
     const was = this.running !== null;
-    await this.conv.abort();
+    await this.conv.abort(opts.fromOwner ? { stop: true } : undefined); // owner Stop: also the short "stopped while…" reply
     if (was) await this.waitFor(() => this.running === null, "the running turn to end");
   }
 
@@ -755,6 +760,7 @@ export class ThreadRuntime {
       draft = { ...draft, startedAt };
       this.running = { turnId: draft.turnId, startedAt };
       this.turnStarts++;
+      this.cutFlag.on = false;
       this.lastActivity = Date.now();
       this.toolsInFlight.clear();
       this.toolStarts.clear();
@@ -1004,7 +1010,7 @@ export class ThreadRuntime {
     assertChatOn(this.host, this.settings.tier, (message) => this.emit({ type: "error", message }));
     let r;
     try {
-      r = await this.submitTurn({ input, whenBusy });
+      r = await this.cutFlag.around(ownerSteer(whenBusy, opts), (cut) => this.submitTurn({ input, whenBusy, ...cut }));
     } catch (e) {
       if (e instanceof EngineBusyError) throw new HttpError("busy", `thread ${this.summary.id} is busy`);
       throw new HttpError("engine_error", e instanceof Error ? e.message : "submit failed");
@@ -1107,14 +1113,4 @@ export class ThreadRuntime {
   stream(req: IncomingMessage, res: ServerResponse, url: URL, boot: string): void {
     this.replay.serve(req, res, url, boot);
   }
-}
-
-function textOf(message: unknown): string {
-  const content = (message as { content?: unknown } | undefined)?.content;
-  if (typeof content === "string") return content;
-  if (!Array.isArray(content)) return "";
-  return (content as Array<{ type: string; text?: string }>)
-    .filter((b) => b.type === "text")
-    .map((b) => b.text ?? "")
-    .join("");
 }

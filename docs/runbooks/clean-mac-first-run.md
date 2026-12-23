@@ -37,7 +37,7 @@ until curl -s $C/v1/threads/$ID | grep -q '"status":"idle"'; do sleep 1; done
 curl -s $C/v1/threads/$ID | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>JSON.parse(s).messages.slice(-2).forEach(m=>console.log(m.role,m.text)))'
 ```
 
-A reply from `assistant` means the model path works. Verified with `wolfpack up --subscription` (no API key): "Wolfpack is up" after about 10 s, first reply about 2 s after submit. A 401 in the `[wolfd]` log means the API key is invalid.
+A reply from `assistant` means the model path works. A 401 in the `[wolfd]` log means the API key is invalid.
 
 ## Results
 

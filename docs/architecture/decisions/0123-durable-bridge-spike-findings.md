@@ -1,6 +1,6 @@
 # 0123. Durable bridge spike: findings
 
-Status: Accepted (archived evidence).
+Status: Accepted (archived evidence); superseded in part by [0124](0124-api-key-providers-only-others-are-plug-ins.md).
 
 > **Archived.** The spike code and raw evidence (`spikes/durable-bridge/`) were removed from the repo during open-source cleanup; they remain in git history. The 1.4.0 captures the engine event-mapper tests need live in `packages/harness/src/engine/__fixtures__/`. Paths such as `src/…` and `evidence/…` below refer to the removed spike.
 

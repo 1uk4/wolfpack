@@ -25,7 +25,7 @@ export type ThreadContext = Awaited<ReturnType<Api["threads"]["context"]>>;
 export interface MachineKeyState {
   machine: string;
   keys: { name: string; set: boolean }[];
-  /** Every wolf on the machine runs on the Claude subscription, so it needs no API key. */ subscription?: boolean;
+  /** Every wolf on the machine runs on a provider plug-in, so it needs no API key. */ subscription?: boolean;
 }
 
 export const keys = {

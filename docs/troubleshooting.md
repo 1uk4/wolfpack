@@ -1,6 +1,6 @@
 # Troubleshooting
 
-The ten most common first-run errors. Run `wolfpack doctor` first: it names the check that catches each one.
+The nine most common first-run errors. Run `wolfpack doctor` first: it names the check that catches each one.
 
 ## 1. Node too old
 
@@ -64,13 +64,6 @@ The ten most common first-run errors. Run `wolfpack doctor` first: it names the 
 - Cause: no network to GitHub, a proxy or VPN, or git not working.
 - Fix: check `git ls-remote https://github.com/1uk4/pi-claude-bridge.git`. Fix the network or proxy, then run `./install.sh` again.
 - Doctor check: `network` (a warning, and it tests api.anthropic.com).
-
-## 10. Subscription mode without a login
-
-- Symptom: `wolfpack up --subscription` starts but scout fails to answer with an auth error.
-- Cause: no Claude Code login on this Mac.
-- Fix: run `claude` (Claude Code), then `/login`, and start `wolfpack up --subscription` again. Or drop the flag and use an API key.
-- Doctor check: none for this case. With no API key and no login, doctor fails `credential`; with a login but no key it only warns.
 
 ## Still stuck
 

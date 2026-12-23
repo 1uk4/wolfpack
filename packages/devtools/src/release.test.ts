@@ -270,3 +270,26 @@ describe("pushing tags", () => {
     expect(calls.slice(1)).toEqual(four.map((t) => ["tag", "-d", t]));
   });
 });
+
+describe("retiredVersions ignores the retired 0.9.0-main line", () => {
+  const four = ["wolfd", "workerd", "hubd", "console"];
+  const old = ["wolfd/v0.1.24", "workerd/v0.1.16", "hubd/v0.1.24", "console/v0.1.27", ...four.flatMap((c) => [`${c}/v0.9.0-main.1`, `${c}/v0.9.0-main.7`])];
+  const run = (tags: string[], channel: "main" | "stable", changed: Record<string, string[]> = {}) =>
+    planRelease({ components: four, channel, releaseVersion: "0.2.0", retiredVersions: ["0.9.0"] }, deps(tags, changed)).map((i) => i.tag);
+  const withStable = (v: string) => (tags: string[]) => [...tags, ...four.map((c) => `${c}/v${v}`)];
+  it("main starts at 0.2.0-main.1 although 0.9.0-main.N tags exist", () => {
+    expect(run(old, "main")).toEqual(four.map((c) => `${c}/v0.2.0-main.1`));
+  });
+  it("stable tags 0.2.0, then 0.2.1, then 0.2.2 (later releases are not dropped)", () => {
+    expect(run(old, "stable")).toEqual(four.map((c) => `${c}/v0.2.0`));
+    const t0 = withStable("0.2.0")(old);
+    expect(run(t0, "stable", { "hubd/v0.2.0": ["hubd"] })).toEqual(["hubd/v0.2.1"]);
+    const t1 = [...t0, "hubd/v0.2.1"];
+    expect(run(t1, "stable", { "hubd/v0.2.1": ["hubd"] })).toEqual(["hubd/v0.2.2"]);
+  });
+  it("main after stable 0.2.1 continues from it and never uses a 0.9.0 base", () => {
+    const tags = [...withStable("0.2.0")(old), "hubd/v0.2.1"];
+    const out = run(tags, "main", { "hubd/v0.2.1": ["hubd"], "wolfd/v0.2.0": ["wolfd"] });
+    expect(out).toEqual(["wolfd/v0.2.1-main.1", "hubd/v0.2.2-main.1"]);
+  });
+});

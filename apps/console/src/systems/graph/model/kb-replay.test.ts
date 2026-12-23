@@ -7,10 +7,13 @@ import {
   domainOfEntryId,
   enrichChanges,
   groupBatches,
+  lastBatches,
+  batchesHeader,
   type Change,
   nodeIdsOf,
   fireOrder,
   replayWolfNames,
+  batchTimeLabel,
 } from "./kb-replay.ts";
 
 const NOW = Date.parse("2026-12-20T12:00:00Z");
@@ -23,16 +26,42 @@ describe("kb-replay", () => {
     assert.deepEqual(replayDomains({ source: {}, domains: doms }), ["wolfpack"]);
     assert.deepEqual(replayDomains(undefined), ["wolfpack"]);
   });
-  it("chains changes under 10 minutes apart across domains with no span cap; a 10 minute gap splits; drops older than 24h; newest first", () => {
+  it("chains changes under 10 minutes apart across domains with no span cap; a 10 minute gap splits; keeps any age; newest first", () => {
     const stream = Array.from({ length: 12 }, (_, i) =>
       ch(new Date(Date.parse("2026-12-20T10:00:00Z") + i * 9 * 60_000).toISOString(), `kb-${i % 2 ? "alpha" : "wolfpack"}-${i}`),
     );
     const b = groupBatches([...stream, ch("2026-12-20T11:50:00Z", "late"), ch("2026-12-19T11:00:00Z", "old")], NOW);
     assert.deepEqual(
       b.map((x) => x.changes.length),
-      [1, 12],
+      [1, 12, 1],
     );
     assert.equal(b[1]!.changes[0]!.entryId, "kb-alpha-11");
+  });
+  it("lists the newest 10 batches whatever their age, with header copy for 10, 3, 1 and 0", () => {
+    const day = 86_400_000;
+    const all = Array.from({ length: 12 }, (_, i) => ch(new Date(NOW - (i + 1) * 3 * day).toISOString(), `e${i}`));
+    const ten = lastBatches(all, NOW);
+    assert.equal(ten.length, 10);
+    assert.equal(ten[0]!.changes[0]!.entryId, "e0");
+    assert.equal(ten[9]!.changes[0]!.entryId, "e9");
+    assert.equal(batchesHeader(ten), "Last 10 batches · 10 changes");
+    const three = lastBatches([...all.slice(0, 2), ch(all[1]!.at, "x")].slice(0, 3), NOW);
+    assert.equal(batchesHeader(lastBatches(all.slice(0, 3), NOW)), "Last 3 batches · 3 changes");
+    assert.equal(batchesHeader(three), "Last 2 batches · 3 changes");
+    assert.equal(batchesHeader(lastBatches(all.slice(0, 1), NOW)), "Last batch · 1 change");
+    assert.equal(batchesHeader([]), undefined);
+  });
+  it("drops the oldest batch of a full (truncated) read unless 10 newer batches exist", () => {
+    const day = 86_400_000;
+    const all = Array.from({ length: 12 }, (_, i) => ch(new Date(NOW - (i + 1) * day).toISOString(), `e${i}`));
+    const three = lastBatches(all.slice(0, 3), NOW, true);
+    assert.deepEqual(
+      three.map((b) => b.changes[0]!.entryId),
+      ["e0", "e1"],
+    );
+    const ten = lastBatches(all, NOW, true);
+    assert.equal(ten.length, 10);
+    assert.equal(ten[9]!.changes[0]!.entryId, "e9");
   });
   it("never splits a runId across batches (batches sharing one merge) and takes the runId as id only when exactly one", () => {
     const b = groupBatches(
@@ -122,5 +151,31 @@ describe("replayWolfNames", () => {
   it("lists each known wolf named in a batch once, in order, and drops sources that are not wolves", () => {
     const cs = [{ from: "alpha" }, { from: "promote" }, { from: "beta" }, { from: "alpha" }, {}];
     assert.deepEqual(replayWolfNames(cs, new Set(["alpha", "beta"])), ["alpha", "beta"]);
+  });
+
+  describe("batchTimeLabel", () => {
+    // Local time; Wed 23 Dec 2026 is "today".
+    const now = new Date(2026, 11, 23, 12, 0).getTime();
+    const at = (y: number, m: number, d: number, h: number, min: number) => new Date(y, m, d, h, min).getTime();
+
+    it("shows only the time for a batch from today", () => {
+      assert.equal(batchTimeLabel(at(2026, 11, 23, 20, 11), now, "en-US"), "08:11 PM");
+    });
+
+    it("shows the weekday and time for a batch from the last 7 days, not today", () => {
+      assert.equal(batchTimeLabel(at(2026, 11, 20, 20, 11), now, "en-US"), "Sun 08:11 PM");
+    });
+
+    it("shows the day, month and time for an older batch", () => {
+      assert.equal(batchTimeLabel(at(2026, 11, 10, 20, 11), now, "en-US"), "10 Dec, 08:11 PM");
+    });
+
+    it("shows a weekday for yesterday at 23:59, the last minute before the day changes", () => {
+      assert.equal(batchTimeLabel(at(2026, 11, 22, 23, 59), now, "en-US"), "Tue 11:59 PM");
+    });
+
+    it("shows the date for exactly 7 days ago", () => {
+      assert.equal(batchTimeLabel(at(2026, 11, 16, 12, 0), now, "en-US"), "16 Dec, 12:00 PM");
+    });
   });
 });

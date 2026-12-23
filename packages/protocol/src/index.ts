@@ -40,3 +40,4 @@ export * from "./schema/work/workspace-api.js";
 export * from "./schema/pack/system-map.js";
 export * from "./schema/pack/maps/index.js";
 export * from "./schema/pack/update-enums.js";
+export * from "./compat/legacy-provider.js";

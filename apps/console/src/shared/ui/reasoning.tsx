@@ -100,8 +100,12 @@ export const ReasoningTrigger = memo(function ReasoningTrigger({
   className,
   onClick,
   label = "AGENT’S THINKING",
+  streamingLabel = "Thinking…",
   ...props
-}: ComponentProps<typeof Collapsible.Trigger> & { /** The settled label; the agent's by default. */ label?: string }) {
+}: ComponentProps<typeof Collapsible.Trigger> & {
+  /** The settled label; the agent's by default. */ label?: string;
+  /** The label while streaming: what the turn is doing (Writing bash…). */ streamingLabel?: string;
+}) {
   const { isStreaming, isOpen } = useReasoning();
   return (
     <Collapsible.Trigger
@@ -117,7 +121,7 @@ export const ReasoningTrigger = memo(function ReasoningTrigger({
       {...props}
     >
       {isStreaming && <BrailleSpinner label="Thinking" />}
-      {isStreaming ? <Shimmer duration={1}>Thinking…</Shimmer> : <p>{label}</p>}
+      {isStreaming ? <Shimmer duration={1}>{streamingLabel}</Shimmer> : <p>{label}</p>}
       <ChevronDown className={cn("size-4 transition-transform", isOpen ? "rotate-180" : "rotate-0")} />
     </Collapsible.Trigger>
   );

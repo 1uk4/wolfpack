@@ -22,20 +22,16 @@ wolfpack up
 
 1. `./install.sh` installs dependencies, builds, links the `wolfpack` command and creates the pack `.env`. If it says `wolfpack` is not on your PATH, open a new terminal (or add the pnpm bin directory to `PATH`) before `wolfpack doctor`.
 2. `wolfpack doctor` checks every prerequisite. Each failure prints a fix. Run it until it shows no `✗`.
-3. `wolfpack up` starts wolfd (port 3141) and the console (port 3300) in the foreground. There is no hub. It creates a wolf called `scout` in `~/.wolfpack/wolves/scout`. Each start rewrites that wolf's `models.json` to match the transport (API key or `--subscription`), so edits to it do not survive.
+3. `wolfpack up` starts wolfd (port 3141) and the console (port 3300) in the foreground. There is no hub. It creates a wolf called `scout` in `~/.wolfpack/wolves/scout`. Each start rewrites that wolf's `models.json` to match the transport (API key), so edits to it do not survive.
 4. Open the console and paste your API key there. The console checks it with Anthropic and saves it on this computer (mode 600); there is no env file to edit. Change it later in Settings → Connections.
 5. Open <http://127.0.0.1:3300> and say hello to scout.
 6. Press Ctrl-C in the terminal to stop both.
 
 Ports busy? `wolfpack up --wolfd-port <n> --console-port <n>`.
 
-## Optional: use your Claude subscription
+## Another provider
 
-An API key is the default. To use a Claude subscription instead, log in with Claude Code (run `claude`, then `/login`), then start with the flag:
-
-```sh
-wolfpack up --subscription
-```
+Wolfpack ships API-key providers only. For any other provider, see the provider plug-in docs: [packages/engine/src/providers/README.md](../packages/engine/src/providers/README.md).
 
 ## Not needed
 

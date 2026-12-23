@@ -44,17 +44,6 @@ export interface DoctorDeps {
 const ok = (id: string, message: string): CheckResult => ({ id, status: "pass", message });
 const bad = (id: string, message: string, fix: string, status: CheckStatus = "fail"): CheckResult => ({ id, status, message, fix });
 
-/**
- * Claude Code's own login stores: CLAUDE_CODE_OAUTH_TOKEN, <CLAUDE_CONFIG_DIR or ~/.claude>/.credentials.json, and on macOS the
- * keychain item "Claude Code-credentials". These names are Claude Code's (nothing else in this repo reads them). The keychain probe
- * omits -w/-g so it prints attributes only and never prompts for access to the secret.
- */
-async function hasSubscriptionLogin(d: DoctorDeps): Promise<boolean> {
-  if (d.env.CLAUDE_CODE_OAUTH_TOKEN?.trim()) return true;
-  if (d.exists(join(d.env.CLAUDE_CONFIG_DIR?.trim() || join(d.userHome, ".claude"), ".credentials.json"))) return true;
-  return d.platform === "darwin" && (await d.run("security", ["find-generic-password", "-s", "Claude Code-credentials"]))?.code === 0;
-}
-
 export async function runDoctor(d: DoctorDeps): Promise<CheckResult[]> {
   const out: CheckResult[] = [];
   const [maj = 0, min = 0] = d.nodeVersion.replace(/^v/, "").split(".").map(Number);
@@ -91,16 +80,7 @@ export async function runDoctor(d: DoctorDeps): Promise<CheckResult[]> {
   const envFile = d.readFile(join(d.home, ".env")) ?? "";
   const fileKey = readEnvKey(envFile, "ANTHROPIC_API_KEY");
   if (d.env.ANTHROPIC_API_KEY?.trim() || fileKey) out.push(ok("credential", "ANTHROPIC_API_KEY set"));
-  else if (await hasSubscriptionLogin(d)) {
-    out.push(
-      bad(
-        "credential",
-        "no API key; using Claude subscription (run `wolfpack up --subscription`)",
-        `or add ANTHROPIC_API_KEY=... to ${join(d.home, ".env")}`,
-        "warn",
-      ),
-    );
-  } else
+  else
     out.push(bad("credential", "no API key yet: paste it in the console after `wolfpack up`", `add ANTHROPIC_API_KEY=... to ${join(d.home, ".env")}`, "warn"));
 
   out.push(

@@ -22,11 +22,12 @@ import { SubagentMessage } from "./cards/subagent-message";
 import { ThreadMessage } from "./cards/thread-message";
 import { parseSubagentMessage, type ChildThread } from "../model/subagent-message";
 import { parseThreadMessage } from "../model/thread-message";
+import { keepHeaderTop, shouldFollow, type HeaderAnchor } from "./scroll/scroll-anchor";
 import { CompactionDivider } from "./compaction-divider";
-import { useEarlierScroll } from "./earlier-scroll";
+import { useEarlierScroll } from "./scroll/earlier-scroll";
 import { cn } from "../../../shared/ui/cn";
 import { MESSAGE_BLOCK } from "./message-block";
-import { restoreTop, takeNote, type ScrollNote } from "./scroll-note";
+import { restoreTop, takeNote, type ScrollNote } from "./scroll/scroll-note";
 
 /** A tool row or a group of them: the page draws these (it owns their expand state). */
 export type ToolRenderItem = Extract<RenderItem, { kind: "tool" | "group" }>;
@@ -123,6 +124,41 @@ function ScrollKeeper({ active }: { active: boolean }): null {
   return null;
 }
 
+/** Selector for the headers that expand or collapse a block (tool rows, reasoning, compaction summary). */
+const TOGGLE = "[aria-expanded], summary";
+
+/**
+ * A reader's own expand or collapse must not move the view. On click of a toggle the library's follow is released (so the growth
+ * cannot pull the view to the bottom) and, once the layout has changed, the header goes back to its old offset from the top.
+ */
+function ToggleAnchor(): null {
+  const { scrollRef, stopScroll } = useStickToBottomContext();
+  const stop = useRef(stopScroll);
+  stop.current = stopScroll;
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const onClick = (e: MouseEvent) => {
+      const header = (e.target as Element | null)?.closest?.(TOGGLE);
+      if (!header || !el.contains(header)) return;
+      const before: HeaderAnchor = { scrollTop: el.scrollTop, headerTop: header.getBoundingClientRect().top - el.getBoundingClientRect().top };
+      if (!shouldFollow({ wasAtBottom: true, userToggle: true })) stop.current();
+      const fix = () => {
+        if (!header.isConnected) return;
+        el.scrollTop = keepHeaderTop(before, header.getBoundingClientRect().top - el.getBoundingClientRect().top, el.scrollTop);
+      };
+      const frame = typeof requestAnimationFrame === "function" ? requestAnimationFrame : (cb: () => void) => setTimeout(cb, 16);
+      frame(() => {
+        fix();
+        frame(fix);
+      });
+    };
+    el.addEventListener("click", onClick, true);
+    return () => el.removeEventListener("click", onClick, true);
+  }, [scrollRef]);
+  return null;
+}
+
 /** The owner's own words: a user message that is not a delivery (sub-agent or thread) card. Its text, or null for a card. */
 const ownerText = (m: ViewMessage): string | null => {
   if (m.role !== "user") return null;
@@ -183,7 +219,7 @@ function MessageBody({
           isStreaming={item.part.streaming === true}
           defaultOpen={revealed?.has(`${message.id}:r${item.index}`) === true}
         >
-          <ReasoningTrigger />
+          <ReasoningTrigger {...(typeof item.part.label === "string" ? { streamingLabel: item.part.label } : {})} />
           <ReasoningContent>{item.part.text ?? ""}</ReasoningContent>
         </Reasoning>
       );
@@ -230,6 +266,7 @@ export function Transcript({
   return (
     <Conversation className="min-h-0 flex-1">
       <ScrollKeeper active={active} />
+      <ToggleAnchor />
       <EarlierTop hasMore={hasMore} loadingEarlier={loadingEarlier} earlierCount={earlierCount} loadEarlier={loadEarlier} />
       <ConversationContent data-testid="transcript-column" className="w-full px-4 pb-10 pt-[calc(1rem+var(--status-offset,0px))] md:px-6">
         {(hasMore || loadingEarlier) && (

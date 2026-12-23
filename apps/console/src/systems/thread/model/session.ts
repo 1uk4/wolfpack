@@ -4,7 +4,7 @@
 import type { Attachment, CardAnswers, ThreadDetail, ThreadEvent, ThreadMessage } from "@wolfpack/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { getNewestPage, runThreadWatch, type ThreadApi, type WatchState } from "../api";
-import { emptyThreadView, reduceThread, viewFromDetail, type ThreadView } from "./index";
+import { activityLabel, emptyThreadView, reduceThread, viewFromDetail, type ThreadView } from "./index";
 import { projectMessages, userText } from "./project";
 import { cardsOfThread, closedOf, type CardCall } from "./thread-cards";
 import { sessionEntry } from "./session-registry";
@@ -31,6 +31,8 @@ export interface SessionSnapshot {
   thread: ThreadView["thread"];
   messages: ViewMessage[];
   status: SessionStatus;
+  /** The status line while a turn runs (Thinking…, Writing bash…, Running bash…, Working…); null otherwise. */
+  activity: string | null;
   /** A failed send, a stream that gave up, or the server's own error event. */
   error: { message: string } | null;
   /** Not an error: the message is queued ("will send when the turn finishes"). */
@@ -75,8 +77,20 @@ function ackEcho(echo: { messageId?: string; acked?: boolean; queued?: boolean; 
   if (disposition === "queued") {
     echo.queued = true;
     if (id) echo.submissionId = id; // what a withdraw names
+  } else if (disposition === "held") {
+    // Held behind an open card: not taken yet. It stays pending until the record holds it.
   } else echo.acked = true;
   if (id && id.startsWith("entry-")) echo.messageId = id;
+}
+/**
+ * A run's turnId is `turn-<first input id>` and a queued ack's id is its input id; runs start in order. So a turn-start
+ * with a lower first id (a replayed or re-announced turn) has not consumed this echo. An id we cannot read: legacy, consumed.
+ */
+function consumedBy(echo: { submissionId?: string }, turnId: string): boolean {
+  const first = /^turn-(\d+)$/.exec(turnId);
+  const sub = Number(echo.submissionId);
+  if (!first || !echo.submissionId || !Number.isFinite(sub)) return true;
+  return Number(first[1]) >= sub;
 }
 /** The stored text is the echo text, possibly behind notes the server put in front (superseded questionnaires). */
 const endsWithText = (stored: string, want: string): boolean => stored === want || (want !== "" && stored.endsWith(want));
@@ -144,6 +158,7 @@ const KNOWN_EVENTS = new Set([
   "turn-start",
   "text-delta",
   "thinking-delta",
+  "tool-writing",
   "tool-start",
   "tool-update",
   "tool-end",
@@ -243,6 +258,7 @@ export class ThreadSession {
       thread: this.view.thread,
       messages: projectMessages({ messages: [...real, ...echoMessages], live: this.view.live }),
       status: this.status,
+      activity: activityLabel(this.view),
       error: (this.localError ?? serverError) ? { message: this.localError ?? serverError! } : null,
       note: this.note,
       hasMore: this.hasMoreValue,
@@ -358,10 +374,11 @@ export class ThreadSession {
       case "turn-start":
         // Not streaming yet: nothing has been said. The first delta says so.
         if (this.status === "ready" || this.status === "error") this.status = "submitted";
-        for (const e of [...this.echoes, ...this.withdrawing]) if (e.queued) e.acked = true; // its turn has started: the next refetch holds it
+        for (const e of [...this.echoes, ...this.withdrawing]) if (e.queued && consumedBy(e, event.turnId)) e.acked = true; // its turn has started: the next refetch holds it
         break;
       case "text-delta":
       case "thinking-delta":
+      case "tool-writing":
       case "tool-start":
       case "tool-update":
       case "tool-end":
@@ -384,6 +401,7 @@ export class ThreadSession {
   /** The turn ended: refetch the newest page so the local copy gives way to the server's (real ids, the user's message). */
   private async settle(): Promise<void> {
     this.opts.onTurnSettled?.();
+    const ackedBefore = new Set(this.echoes.filter((e) => e.acked).map((e) => e.id)); // acked after the read began: the read cannot hold it
     try {
       const d = await getNewestPage(this.api, this.id);
       if (this.disposed) return;
@@ -391,7 +409,7 @@ export class ThreadSession {
       this.swapBase(loaded, d.messages, hasMoreOf(d));
       this.view = { ...this.view, messages: d.messages };
       // The record is fresh: an acked echo it does not hold is stale. A send still waiting for its ack stays.
-      this.echoes = this.echoes.filter((e) => !e.acked);
+      this.echoes = this.echoes.filter((e) => !ackedBefore.has(e.id));
       this.change();
     } catch {
       /* the local copy stays; the next snapshot replaces it */
@@ -736,6 +754,8 @@ function boundTo(session: ThreadSession, token: object): ThreadSession {
   const view = Object.create(session) as ThreadSession;
   view.send = (input) => session.send({ ...input, origin: token });
   view.steer = (text, attachments) => session.steer(text, attachments, token);
+  // Without this the setter writes `steerOn` on the view and the shared session keeps its default (steer on).
+  view.setSteer = (on) => session.setSteer(on);
   return view;
 }
 

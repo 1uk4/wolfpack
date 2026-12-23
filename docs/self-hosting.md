@@ -65,6 +65,7 @@ WOLFPACK_MACHINE=my-hub         # the card name in the console; default: the OS 
 HUBD_PUBLIC_URL=https://my-hub.example.ts.net/hub   # base URL phones and browsers use (pairing links)
 WOLFPACK_KB_WRITER=1            # the hub writes the knowledge base; never set this on workers
 #HUBD_CURATOR=0                 # unset = on (needs Ollama and a model credential); 0 turns the KB curator off
+#HUBD_PLUGINS=my-plugin          # comma list of provider plug-in folders (in the plug-ins folder) loaded before the curator resolves its models
 #HUBD_EMBED_URL=http://127.0.0.1:11434
 #HUBD_EMBED_MODEL=nomic-embed-text
 ```
@@ -124,6 +125,20 @@ KB_OPS=/var/lib/workerd/ops
 ```
 
 Register the host and its wolves on the hub first (domains, then host, then wolves), then pair, then start: `systemctl enable --now workerd`.
+
+### Worker machine: one pasted line
+
+A laptop or VPS that should run wolves for this hub (Debian 13, other Linux, macOS; no root, git, pnpm or build needed). Mint the line with `wolfpack machine add <name>` (or Add machine in the console) and paste it on the new machine:
+
+```sh
+curl -fsSL <hub>/v1/install | sh -s -- --hub <hub> --code <code>
+```
+
+The hub serves the installer. It downloads the prebuilt bundle (`wolfpack-bundle.tar.gz`, built by `scripts/install/build-install-bundle.mjs` and published as the `install-bundle-stable` / `install-bundle-main` GitHub release assets by release-stable.yml / release-main.yml), fetches Node 22 from nodejs.org into `~/.local/share/wolfpack/node` when the machine has none (>= 22.18), puts `wolfpack` in `~/.local/bin`, then runs `wolfpack join <hub> --code <code>`. `join` checks the hub is reachable (if not: is the machine on your Tailscale network? `tailscale up`), pairs, creates the key file `~/.wolfpack/workerd/keys.env` (mode 600, so console key.set works), installs a user service (Linux `systemctl --user` unit `wolfpack-workerd`, macOS LaunchAgent `com.wolfpack.workerd`) and starts it. Wolves live in `~/wolves/local`. On Linux, boot-time start without a login needs `sudo loginctl enable-linger $USER` (join tries it and says if it could not). Re-running the line is safe: an existing pairing is kept and the service is rewritten and restarted.
+
+Trust model: the installer checks a pinned sha256 for Node and the bundle's published `.sha256`; that guards against corruption and transport tampering, while authenticity rests on the GitHub release the assets come from. A `--bundle-url` with a `?` query needs `--bundle-sha256 HEX` (otherwise `<url>.sha256` is fetched).
+
+Flags: `--channel stable|main` (default tries stable, then main), `--bundle-url URL [--bundle-sha256 HEX]`, `--bundle-file PATH` (offline or testing), `--no-join` (install only). `wolfpack join` also takes `--wolves-dir`, `--port` (default 7142) and `--no-start`.
 
 ## 5. Console
 

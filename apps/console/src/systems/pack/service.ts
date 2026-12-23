@@ -211,6 +211,31 @@ export const mutations = {
   mintPairingCode: (api: Api): MutationDef<Record<string, never>, { code: string; expiresAt: string }> => ({
     mutationFn: () => api.identity.mintPairingCode({ body: {} }),
   }),
+  /** Adds a machine to the pack (If-Match from a fresh read), then mints its machine-scoped pairing code, as the CLI's `machine add` does. A failed mint leaves the machine in the pack (pending until it pairs). */
+  addMachine: (api: Api): MutationDef<{ name: string }, { code: string; expiresAt: string }> => ({
+    mutationFn: async (v) => {
+      const cur = await api.machines.list();
+      // A retry after a failed mint finds the machine already in the pack: skip the create and just mint.
+      if (!cur.machines.some((m) => m.name === v.name)) {
+        try {
+          await api.machines.create({ body: { name: v.name } }, { ifMatch: cur.etag });
+        } catch (e) {
+          if ((e as { code?: unknown }).code !== "conflict") throw e;
+        }
+      }
+      return api.identity.mintPairingCode({ body: { label: v.name, scope: `machine:${v.name}` } });
+    },
+    invalidate: () => [keys.machines(), keys.health()],
+    invalidateOnError: () => [keys.machines()],
+  }),
+  /** New wolf: read the pack etag fresh, then POST /v1/wolves with it; the target machine's workerd starts the wolf. */
+  createWolf: (api: Api): MutationDef<{ name: string; machine: string; domain: string; model: string }, unknown> => ({
+    mutationFn: async (v) => {
+      const cur = await api.pack.get();
+      return api.wolves.create({ body: { name: v.name.trim(), machine: v.machine, domain: v.domain, model: v.model } }, { ifMatch: cur.etag });
+    },
+    invalidate: () => [keys.wolves(), keys.machines(), keys.health()],
+  }),
   revokeDevice: (api: Api): MutationDef<{ id: string }, unknown> => ({
     mutationFn: (v) => api.identity.revokeToken({ path: { id: v.id } }),
     invalidate: () => [keys.devices()],

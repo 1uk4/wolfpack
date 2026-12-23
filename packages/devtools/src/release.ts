@@ -92,6 +92,8 @@ export interface ReleaseOptions {
    * Once a component has that tag, normal bumping resumes.
    */
   releaseVersion?: string;
+  /** Core versions (X.Y.Z) whose tags, either channel, are ignored: a retired line. */
+  retiredVersions?: string[];
 }
 
 export interface ReleaseItem {
@@ -136,9 +138,22 @@ function releaseFiles(changed: string[] | null): string[] | null {
   return changed.filter((f) => !NOT_SHIPPED.some((r) => r.test(f))).map((f) => f.replace(SHIPPED_ASSETS, "$1/package.json"));
 }
 
+/**
+ * Drops tags whose core X.Y.Z is in `retired` (release-components.json `retiredVersions`: the pre-launch 0.9.0-main line). The tags
+ * stay in git; they are never a previous tag, never a base. An explicit --version does not change this.
+ */
+function dropRetired(tags: string[], retired: string[] | undefined): string[] {
+  if (!retired?.length) return tags;
+  const set = new Set(retired.map((r) => formatVersion(parseVersion(r))));
+  return tags.filter((t) => {
+    const p = parseTag(t);
+    return !p || !set.has(formatVersion({ ...p.version, main: undefined }));
+  });
+}
+
 /** Changed components with their commits and the suggested next tag. Unchanged components are omitted. */
 export function planRelease(opts: ReleaseOptions, deps: ReleaseDeps): ReleaseItem[] {
-  const tags = deps.tags();
+  const tags = dropRetired(deps.tags(), opts.retiredVersions);
   const explicit = opts.version ? parseVersion(opts.version) : undefined;
   for (const o of opts.only ?? []) if (!opts.components.includes(o)) throw new Error(`unknown component "${o}" (releasable: ${opts.components.join(", ")})`);
   const headTags = deps.headTags?.() ?? [];

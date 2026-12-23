@@ -12,6 +12,7 @@
  * Limits: a queued follow-up cannot be dropped by abort (the engine owns the queue).
  */
 import { createServer } from "node:http";
+import { pluginCatalog } from "@wolfpack/engine/plugins";
 import { allRouteDefs } from "./routes/index.js";
 import { Router } from "./routes/router.js";
 import { memory } from "./adapters/memory.js";
@@ -156,6 +157,7 @@ export class WolfServer {
         wolf: name,
         postStartRejections: postStartRejectionCount(),
         ...(tap ? { threads: focus.presenceThreads(tap) } : {}),
+        ...(pluginCatalog().length ? { providers: pluginCatalog() } : {}),
       }),
       mapError: (e) => (e instanceof InvalidCursorError ? new HttpError("invalid_request", e.message) : undefined),
     });

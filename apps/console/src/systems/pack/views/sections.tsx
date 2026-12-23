@@ -40,6 +40,7 @@ import {
 import { InstructionsPanel } from "./instructions";
 import { MachineCards } from "./machines";
 import { Notice } from "./notice";
+import { refusalText } from "../../../shared/app/refusal";
 import { healthTone, guessHubAddress, installHubUrl, installLine, linkTone, pairingLink, type MachineRow, type WolfRowView } from "../model";
 
 export function MachinesSection({ updatePollMs }: { updatePollMs?: number } = {}): ReactNode {
@@ -54,11 +55,18 @@ export function MachinesSection({ updatePollMs }: { updatePollMs?: number } = {}
   );
 }
 
+/** A plain failure line: a response that does not match the schema is the hub and console disagreeing, not something to read out in full. */
+function addFailure(e: unknown): string {
+  const raw = refusalText(e);
+  const short = /schema|does not match|zod/i.test(raw) ? "the hub answered in a form this console does not understand" : raw.replace(/\s+/g, " ").slice(0, 140);
+  return `Couldn't add the machine: ${short}`;
+}
+
 const HUB_ADDRESS_KEY = "wolfpack:install-hub-address";
 
 function AddMachine(): ReactNode {
   const writes = useWritesEnabled();
-  const add = useNoticed(useAddMachine());
+  const add = useNoticed(useAddMachine(), addFailure);
   const [name, setName] = useState("");
   const [code, setCode] = useState<string | null>(null);
   const [copyFailed, setCopyFailed] = useState(false);
@@ -125,7 +133,7 @@ function AddMachine(): ReactNode {
           </label>
           {line ? (
             <>
-              <code className="break-all text-xs">{line}</code>
+              <code className="block break-all rounded-md bg-muted px-3 py-2 font-mono text-xs">{line}</code>
               <div className="flex gap-2">
                 <Button onClick={() => copy(line)}>
                   <Copy aria-hidden="true" className="size-4" /> {copied ? "Copied" : "Copy command"}
@@ -141,9 +149,13 @@ function AddMachine(): ReactNode {
             </>
           ) : (
             <>
-              <p role="alert" className="text-xs text-destructive">
-                {address.trim() === "" ? "Enter the address the new machine reaches the hub at." : "problem" in hub ? hub.problem : ""}
-              </p>
+              {address.trim() === "" ? (
+                <p className="text-xs text-muted-foreground">Enter the address the new machine reaches the hub at.</p>
+              ) : (
+                <p role="alert" className="text-xs text-destructive">
+                  {"problem" in hub ? hub.problem : ""}
+                </p>
+              )}
               <div>
                 <Button onClick={() => setCode(null)}>Done</Button>
               </div>

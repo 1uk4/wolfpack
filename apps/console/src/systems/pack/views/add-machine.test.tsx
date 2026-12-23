@@ -85,7 +85,7 @@ describe("Add machine", () => {
     await add(m.host, "box1");
     assert.ok(f.calls.includes("create box1 e1"));
     assert.doesNotMatch(text(m.host), /curl -fsSL/);
-    assert.match(text(m.host), /mint down|unavailable|could not|failed/i);
+    assert.match(text(m.host), /Couldn't add the machine: mint down/);
   });
 
   it("on localhost the Hub address starts empty with a warning, and typing a Tailscale address rebuilds the line and is remembered", async () => {
@@ -94,6 +94,7 @@ describe("Add machine", () => {
     await add(m.host, "box1");
     const field = m.host.querySelector<HTMLInputElement>("input[aria-label='Hub address']")!;
     assert.equal(field.value, "");
+    assert.equal(m.host.querySelector("[role='alert']"), null);
     assert.doesNotMatch(text(m.host), /curl -fsSL/);
     typeInto(field, "http://127.0.0.1:1");
     assert.match(text(m.host), /only works on this computer/);

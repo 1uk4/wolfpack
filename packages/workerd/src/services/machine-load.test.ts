@@ -102,6 +102,17 @@ describe("machine load sampler", () => {
     expect((await sampler.sample([{ name: "alpha", pid: 300 }])).wolves.get("alpha")).toEqual({ rssMb: 10, cpuPct: 0 });
   });
 
+  it("forgets a wolf that is no longer online, so its CPU baseline restarts when it returns", async () => {
+    const { state, sampler } = fake();
+    state.ps = table("00:00:10", "00:00:00");
+    await sampler.sample([{ name: "alpha", pid: 100 }]);
+    state.t += 10_000;
+    await sampler.sample([{ name: "beta", pid: 100 }]); // alpha left the roots
+    state.t += 10_000;
+    state.ps = table("00:01:10", "00:00:00");
+    expect((await sampler.sample([{ name: "alpha", pid: 100 }])).wolves.get("alpha")!.cpuPct).toBe(0); // fresh baseline, not 60 s over 20 s
+  });
+
   it("macOS counts inactive, speculative and purgeable pages as available (free memory alone overstates use)", async () => {
     const { state, sampler } = fake({ platform: "darwin", freeMem: () => 1 * GB });
     state.vmStat = [

@@ -120,8 +120,7 @@ export function createLoadSampler(over: Partial<LoadDeps> = {}): LoadSampler {
   let lastCpu: { at: number; ticks: { idle: number; total: number }[]; pct: number } | undefined;
   const lastWolf = new Map<string, { at: number; pid: number; cpuS: number; pct: number }>();
 
-  const machineCpu = (t: number): number => {
-    const ticks = d.cpuTicks();
+  const machineCpu = (t: number, ticks: { idle: number; total: number }[]): number => {
     if (lastCpu && t - lastCpu.at < d.minWindowMs) return lastCpu.pct;
     let idle = 0;
     let total = 0;
@@ -144,7 +143,8 @@ export function createLoadSampler(over: Partial<LoadDeps> = {}): LoadSampler {
   };
 
   const machine = async (t: number): Promise<MachineLoad | undefined> => {
-    const cores = d.cpuTicks().length;
+    const ticks = d.cpuTicks();
+    const cores = ticks.length;
     if (!cores) return undefined;
     const [mem, disk] = await Promise.all([memory(), d.disk(d.home).catch(() => undefined)]);
     const diskFields =
@@ -157,7 +157,7 @@ export function createLoadSampler(over: Partial<LoadDeps> = {}): LoadSampler {
         : {};
     return {
       cores,
-      cpuPct: machineCpu(t),
+      cpuPct: machineCpu(t, ticks),
       memPct: mem.total > 0 ? pct((mem.used / mem.total) * 100) : 0,
       memUsedMb: Math.round(mem.used / MB),
       memTotalMb: Math.round(mem.total / MB),
@@ -167,6 +167,8 @@ export function createLoadSampler(over: Partial<LoadDeps> = {}): LoadSampler {
 
   const wolves = async (t: number, roots: { name: string; pid: number }[]): Promise<Map<string, WolfLoad>> => {
     const out = new Map<string, WolfLoad>();
+    const names = new Set(roots.map((r) => r.name));
+    for (const n of lastWolf.keys()) if (!names.has(n)) lastWolf.delete(n);
     if (!roots.length) return out;
     const ps = await d.run("ps", ["-A", "-o", "pid=,ppid=,rss=,time="]).catch(() => "");
     const procs = parsePs(ps);

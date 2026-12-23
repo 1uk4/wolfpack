@@ -142,6 +142,8 @@ export interface PresenceReporterOptions {
   load?: (roots: { name: string; pid: number }[]) => Promise<LoadSample>;
   /** Each wolf's tokens over the last 24 h (wolf-tokens.ts). Absent = not reported. */
   tokens?: () => Map<string, NonNullable<InventoryEntry["tokens24h"]>>;
+  /** How long a report waits for load before it goes out without it (default 1.5 s). A late sample still warms the sampler for the next report. */
+  loadDeadlineMs?: number;
   intervalMs?: number;
   probeTimeoutMs?: number;
   /** How often wolfds are probed between reports; a wolf whose state changed triggers a report at once. Default 1 s (a wolf that finishes starting after the welcome shows online within a second). */
@@ -175,7 +177,18 @@ export function createPresenceReporter(o: PresenceReporterOptions): PresenceRepo
       const pid = c.pid ?? probed[i]?.pid;
       return c.state === "online" && pid ? [{ name: c.name, pid }] : [];
     });
-    const load = o.load ? await o.load(roots).catch(() => undefined) : undefined;
+    let load: LoadSample | undefined;
+    if (o.load) {
+      let timer: NodeJS.Timeout | undefined;
+      const deadline = new Promise<undefined>((r) => {
+        timer = setTimeout(() => r(undefined), o.loadDeadlineMs ?? 1_500);
+      });
+      try {
+        load = await Promise.race([o.load(roots).catch(() => undefined), deadline]);
+      } finally {
+        clearTimeout(timer);
+      }
+    }
     let tokens: Map<string, NonNullable<InventoryEntry["tokens24h"]>> | undefined;
     try {
       tokens = o.tokens?.();

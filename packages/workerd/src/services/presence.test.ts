@@ -43,6 +43,7 @@ function reporter(
     updateState?: () => UpdateState | undefined;
     load?: Parameters<typeof createPresenceReporter>[0]["load"];
     tokens?: Parameters<typeof createPresenceReporter>[0]["tokens"];
+    loadDeadlineMs?: number;
   } = {},
 ) {
   const sent: InventoryEntry[][] = [];
@@ -60,6 +61,7 @@ function reporter(
     ...(over.transport ? { transport: over.transport } : {}),
     ...(over.load ? { load: over.load } : {}),
     ...(over.tokens ? { tokens: over.tokens } : {}),
+    ...(over.loadDeadlineMs ? { loadDeadlineMs: over.loadDeadlineMs } : {}),
     probeTimeoutMs: 300,
     intervalMs: 3_600_000,
   });
@@ -132,6 +134,33 @@ describe("workerd presence reporter", () => {
     const e = sent.at(-1)!;
     expect(e[0]!.load).toBeUndefined();
     expect(e[1]!.rssMb).toBeUndefined();
+  });
+
+  it("sends the report on time without load fields when the load sampler hangs", async () => {
+    const { r, sent } = reporter([child("w", null)], { load: () => new Promise(() => {}), loadDeadlineMs: 50 });
+    await r.report();
+    const e = sent.at(-1)!;
+    expect(e).toHaveLength(2);
+    expect(e[0]!.load).toBeUndefined();
+    expect(e[1]!.rssMb).toBeUndefined();
+  });
+
+  it("sends the report without load when the sampler misses the deadline and then rejects, with no unhandled rejection", async () => {
+    const unhandled: unknown[] = [];
+    const on = (e: unknown) => unhandled.push(e);
+    process.on("unhandledRejection", on);
+    try {
+      const { r, sent } = reporter([child("w", null)], {
+        load: () => new Promise((_, rej) => setTimeout(() => rej(new Error("late")), 80)),
+        loadDeadlineMs: 20,
+      });
+      await r.report();
+      expect(sent.at(-1)![0]!.load).toBeUndefined();
+      await new Promise((r2) => setTimeout(r2, 150));
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", on);
+    }
   });
 
   it("reports each wolf's last-24 h tokens on its wolfd entry; a wolf with none, or a failing ledger read, carries no tokens24h", async () => {

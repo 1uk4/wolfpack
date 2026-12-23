@@ -53,6 +53,7 @@ describe("placeholder wire types stay in step with the route schemas", () => {
           set: false,
           source: "none",
           needed: true,
+          uses: { chat: false },
         },
       ],
     });

@@ -82,6 +82,8 @@ type LocalKeyRow = {
   set: boolean;
   source: "file" | "env" | "none";
   needed: boolean;
+  /** The "Use for" ticks: only an explicit false is off. */
+  uses: Partial<Record<"chat" | "dictation" | "memory", boolean>>;
 };
 /** `GET /v1/keys`: what each key slot has on this machine. Never a value or a mask. */
 export type LocalKeysList = { local: true; keys: LocalKeyRow[] };

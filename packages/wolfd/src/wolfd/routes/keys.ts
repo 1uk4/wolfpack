@@ -4,7 +4,8 @@
  * on every turn, so the next turn uses it with no restart. Never log, echo or return a key.
  */
 import type { IncomingMessage } from "node:http";
-import { PROVIDERS, KeyChecker, normalizeKey, providerForSlot, type FetchLike } from "@wolfpack/client/runtime";
+import { CAPABILITIES, PROVIDERS, KeyChecker, normalizeKey, providerForSlot, usesOf, type FetchLike, type Uses, type UsesByProvider } from "@wolfpack/client/runtime";
+import { keyUsesFileFor, readKeyUses, writeKeyUses } from "@wolfpack/client/node";
 import { HttpError } from "../http-error.js";
 import { SLOT_ENV, readKeyFile, writeKeyFile } from "../lifecycle/key-file.js";
 import type { RouteCtx, RouteDef } from "./router.js";
@@ -44,6 +45,7 @@ export function keysRoutes(o: KeysRouteOptions): RouteDef[] {
     if (!name || !providerForSlot(slot)) throw new HttpError("not_found", `key slot ${slot}`);
     return { slot, name };
   };
+  const usesFile = keyUsesFileFor(o.file);
   const fileHas = (name: string) => !!readKeyFile(o.file, name);
 
   return [
@@ -65,6 +67,7 @@ export function keysRoutes(o: KeysRouteOptions): RouteDef[] {
               set: source !== "none",
               source,
               needed: used.has(p.id),
+              uses: usesOf(readKeyUses(usesFile), p.id),
             };
           }),
         );
@@ -77,10 +80,40 @@ export function keysRoutes(o: KeysRouteOptions): RouteDef[] {
         assertLocal(c.req);
         if (!/^application\/json\b/i.test(c.req.headers["content-type"] ?? "")) throw new HttpError("invalid_request", "send Content-Type: application/json");
         const { slot, name } = slotOf(c);
-        const body = (await c.body()) as { key?: unknown } | undefined;
-        if (!body || typeof body !== "object" || typeof body.key !== "string" || Object.keys(body).length !== 1)
-          throw new HttpError("invalid_request", "body must be { key: string }");
-        const key = normalizeKey(body.key);
+        const body = (await c.body()) as { key?: unknown; uses?: unknown } | undefined;
+        const bad = () => new HttpError("invalid_request", "body must be { key?: string, uses?: { chat?: boolean, ... } } with at least one");
+        if (!body || typeof body !== "object" || Array.isArray(body)) throw bad();
+        if (Object.keys(body).some((k) => k !== "key" && k !== "uses")) throw bad();
+        if (body.key === undefined && body.uses === undefined) throw bad();
+        if (body.key !== undefined && typeof body.key !== "string") throw bad();
+        let uses: Uses | undefined;
+        if (body.uses !== undefined) {
+          const u = body.uses as Record<string, unknown>;
+          if (!u || typeof u !== "object" || Array.isArray(u)) throw bad();
+          const provider = providerForSlot(slot)!;
+          uses = {};
+          for (const [cap, v] of Object.entries(u)) {
+            if (!(CAPABILITIES as readonly string[]).includes(cap) || typeof v !== "boolean" || !(provider.capabilities as readonly string[]).includes(cap)) throw bad();
+            uses[cap as keyof Uses] = v;
+          }
+        }
+        const saveUses = () => {
+          if (!uses) return true;
+          const all: UsesByProvider = readKeyUses(usesFile);
+          const pid = providerForSlot(slot)!.id;
+          all[pid] = { ...usesOf(all, pid), ...uses };
+          try {
+            writeKeyUses(usesFile, all);
+            return true;
+          } catch {
+            return false;
+          }
+        };
+        if (body.key === undefined) {
+          if (!saveUses()) return c.json(200, { ok: false, kind: "unexpected", reason: "could not save the uses" });
+          return c.json(200, { ok: true, slot, set: fileHas(name) || !!process.env[name]?.trim() });
+        }
+        const key = normalizeKey(body.key as string);
         if (!/^[\x21-\x7e]+$/.test(key) || /["'\\$#]/.test(key))
           return c.json(200, {
             ok: false,
@@ -104,6 +137,7 @@ export function keysRoutes(o: KeysRouteOptions): RouteDef[] {
           });
         }
         process.env[name] = key; // the engine reads this on every turn
+        if (!saveUses()) return c.json(200, { ok: false, kind: "unexpected", reason: "the key was saved but the uses could not be" });
         c.json(200, { ok: true, slot, set: true });
       },
     },
@@ -112,6 +146,11 @@ export function keysRoutes(o: KeysRouteOptions): RouteDef[] {
       handler(c) {
         assertLocal(c.req);
         const { slot, name } = slotOf(c);
+        const removeUses = () => {
+          const all = readKeyUses(usesFile);
+          delete all[providerForSlot(slot)!.id];
+          writeKeyUses(usesFile, all);
+        };
         if (!fileHas(name)) {
           if (process.env[name]?.trim())
             return c.json(200, {
@@ -119,10 +158,12 @@ export function keysRoutes(o: KeysRouteOptions): RouteDef[] {
               kind: "env",
               reason: "this key comes from the environment, not the key file: unset it where wolfpack was started",
             });
+          removeUses();
           return c.json(200, { ok: true, slot, set: false });
         }
         writeKeyFile(o.file, name, undefined);
         delete process.env[name];
+        removeUses();
         c.json(200, { ok: true, slot, set: false });
       },
     },

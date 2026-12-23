@@ -289,7 +289,7 @@ export const ops = {
   /** Local keys: served only by a wolfd started with `wolfpack up` (no hub). The UI half calls `localKeys.list()` then `localKeys.set({ path: { slot }, body: { key } })`. */
   localKeys: {
     list: op<void, LocalKeysList>("GET", "/v1/keys"),
-    set: op<{ path: { slot: string }; body: { key: string } }, LocalKeySetResult>("PUT", "/v1/keys/:slot"),
+    set: op<{ path: { slot: string }; body: { key?: string; uses?: Partial<Record<"chat" | "dictation" | "memory", boolean>> } }, LocalKeySetResult>("PUT", "/v1/keys/:slot"),
     remove: op<{ path: { slot: string } }, LocalKeyRemoveResult>("DELETE", "/v1/keys/:slot"),
   },
   machines: {

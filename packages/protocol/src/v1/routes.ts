@@ -457,6 +457,7 @@ export const V1_ROUTES: readonly V1Route[] = [
           set: z.boolean(),
           source: z.enum(["file", "env", "none"]),
           needed: z.boolean(),
+          uses: z.record(z.string(), z.boolean()),
         }),
       ),
     }),
@@ -464,13 +465,13 @@ export const V1_ROUTES: readonly V1Route[] = [
     note: "Never a key value or a mask. `needed` = the wolf's models use that provider.",
   }),
   r("PUT", "/v1/keys/:slot", {
-    body: obj({ key: z.string().min(1).max(1000) }),
+    body: obj({ key: z.string().min(1).max(1000).optional(), uses: z.record(z.string(), z.boolean()).optional() }),
     response: z.union([
       obj({ ok: z.literal(true), slot: Id, set: z.literal(true) }),
       obj({ ok: z.literal(false), kind: z.enum(["rejected", "network", "unexpected"]), reason: z.string() }),
     ]),
     minimal: true,
-    note: "Always 200 for a checked key: a rejected key is `ok: false`, not an error. Loopback callers only; JSON only.",
+    note: "Always 200 for a checked key: a rejected key is `ok: false`, not an error. At least one of `key` / `uses`; `uses` alone keeps the key, `key` alone keeps the uses. Loopback callers only; JSON only.",
   }),
   r("DELETE", "/v1/keys/:slot", {
     response: z.union([

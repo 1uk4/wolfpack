@@ -135,6 +135,23 @@ describe("local key routes", () => {
     expect(readFileSync(file, "utf8")).toBe(`ANTHROPIC_API_KEY=${GOOD}\n`);
   });
 
+  it("stores Use-for ticks alone or with a key, keeps each across the other, and delete clears both", async () => {
+    const { url, file } = await boot();
+    const putBody = (b: unknown) =>
+      fetch(`${url}/v1/keys/anthropic`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) });
+    const row = async () => (await (await fetch(`${url}/v1/keys`)).json()).keys.find((k: { slot: string }) => k.slot === "anthropic");
+    expect(await (await putBody({ uses: { chat: false } })).json()).toMatchObject({ ok: true, set: false });
+    expect((await row()).uses).toEqual({ chat: false });
+    expect(statSync(join(file, "..", "keys.uses.json")).mode & 0o777).toBe(0o600);
+    await putBody({ key: GOOD });
+    expect(await row()).toMatchObject({ set: true, uses: { chat: false } });
+    await putBody({ uses: { memory: false } });
+    expect(await row()).toMatchObject({ set: true, uses: { chat: false, memory: false } });
+    expect((await putBody({ uses: { dictation: false } })).status).toBe(400);
+    await fetch(`${url}/v1/keys/anthropic`, { method: "DELETE" });
+    expect((await row()).uses).toEqual({});
+  });
+
   it("does not serve the routes without WOLFPACK_LOCAL_KEYS_FILE", async () => {
     const { url } = await boot(false);
     expect((await fetch(`${url}/v1/keys`)).status).toBe(404);

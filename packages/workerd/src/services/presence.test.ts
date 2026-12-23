@@ -6,23 +6,24 @@ import { InventoryEntrySchema, LinkReportSchema, type InventoryEntry } from "@wo
 import type { UpdateState } from "@wolfpack/client/runtime";
 import { afterEach, describe, expect, it } from "vitest";
 import { createPresenceReporter } from "./presence.js";
+import type { ChildStatus } from "./supervisor.js";
 
 const cleanup: Array<() => void> = [];
 afterEach(() => {
   for (const c of cleanup.splice(0)) c();
 });
 const body = JSON.stringify({ ok: true, service: "wolfd", version: "0.1.15", uptimeS: 120, lag: { p99Ms: 2.4, maxMs: 9 } });
-function stub(listen: number | string): Promise<Server> {
+function stub(listen: number | string, healthz = body): Promise<Server> {
   const s = createServer((req, res) => {
-    if (req.url === "/healthz") res.writeHead(200, { "Content-Type": "application/json" }).end(body);
+    if (req.url === "/healthz") res.writeHead(200, { "Content-Type": "application/json" }).end(healthz);
     else res.writeHead(404).end();
   });
   cleanup.push(() => s.close());
   return new Promise((r) => s.listen(listen as never, () => r(s)));
 }
-const child = (name: string, url: string | null) => ({
+const child = (name: string, url: string | null): ChildStatus => ({
   name,
-  state: "online" as const,
+  state: "online",
   pid: 1,
   url,
   adopted: false,
@@ -40,6 +41,7 @@ function reporter(
     busy?: (name: string) => Promise<boolean>;
     transport?: (name: string) => "api" | "subscription";
     updateState?: () => UpdateState | undefined;
+    load?: Parameters<typeof createPresenceReporter>[0]["load"];
   } = {},
 ) {
   const sent: InventoryEntry[][] = [];
@@ -55,6 +57,7 @@ function reporter(
     ...(over.busy ? { busy: over.busy } : {}),
     ...(over.updateState ? { updateState: over.updateState } : {}),
     ...(over.transport ? { transport: over.transport } : {}),
+    ...(over.load ? { load: over.load } : {}),
     probeTimeoutMs: 300,
     intervalMs: 3_600_000,
   });
@@ -87,6 +90,46 @@ describe("workerd presence reporter", () => {
     expect(wolfd("deadwolf").responseMs).toBeUndefined();
     expect(wolfd("nourl")).toMatchObject({ parent: "my-hub-wolves" });
     expect(wolfd("nourl").version).toBeUndefined();
+  });
+
+  it("reports machine load on the workerd entry and each online wolf's process-tree memory and CPU on its wolfd entry; the schema accepts both", async () => {
+    // An adopted wolfd: the supervisor does not know its pid, so its healthz pid finds the process tree.
+    const adopted = await stub(0, JSON.stringify({ ok: true, service: "wolfd", version: "0.1.15", pid: 4242 }));
+    const asked: { name: string; pid: number }[][] = [];
+    const machine = { cores: 8, cpuPct: 42.5, memPct: 81, memUsedMb: 12_000, memTotalMb: 15_000, diskPct: 50, diskUsedGb: 100, diskTotalGb: 200 };
+    const { r, sent } = reporter(
+      [
+        child("spawned", null),
+        { ...child("adopted", `http://127.0.0.1:${(adopted.address() as { port: number }).port}`), pid: null, adopted: true },
+        { ...child("down", null), state: "failed" },
+      ],
+      {
+        load: async (roots) => {
+          asked.push(roots);
+          return { machine, wolves: new Map(roots.map((x) => [x.name, { rssMb: x.pid === 4242 ? 900 : 300, cpuPct: 12.5 }])) };
+        },
+      },
+    );
+    await r.report();
+    expect(asked.at(-1)).toEqual([
+      { name: "spawned", pid: 1 },
+      { name: "adopted", pid: 4242 },
+    ]); // an offline wolf is not measured
+    const e = sent.at(-1)!;
+    expect(e[0]!.load).toEqual(machine);
+    expect(e.find((x) => x.id === "spawned")).toMatchObject({ rssMb: 300, cpuPct: 12.5 });
+    expect(e.find((x) => x.id === "adopted")).toMatchObject({ rssMb: 900, cpuPct: 12.5 });
+    expect(e.find((x) => x.id === "adopted")).not.toHaveProperty("pid"); // the pid only finds the tree; it is not reported
+    expect(e.find((x) => x.id === "down")!.rssMb).toBeUndefined();
+    expect(LinkReportSchema.parse({ t: "report", entries: e }).entries).toEqual(e);
+  });
+
+  it("a failing load measurement still sends the report, without load fields", async () => {
+    const { r, sent } = reporter([child("w", null)], { load: async () => Promise.reject(new Error("ps gone")) });
+    await r.report();
+    const e = sent.at(-1)!;
+    expect(e[0]!.load).toBeUndefined();
+    expect(e[1]!.rssMb).toBeUndefined();
   });
 
   it("reports per-slot key presence on the workerd entry only, and the entry schema accepts it", async () => {

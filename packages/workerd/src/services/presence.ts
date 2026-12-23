@@ -11,6 +11,7 @@ import {
 } from "@wolfpack/protocol";
 import type { ChildStatus } from "./supervisor.js";
 import { socketOf } from "../adapters/socket.js";
+import type { LoadSample } from "./machine-load.js";
 
 const MAX_BODY_BYTES = 64 * 1024;
 
@@ -23,6 +24,8 @@ interface Probed {
   providers?: PluginCatalogProvider[];
   uptimeS?: number;
   lagMs?: number;
+  /** The wolfd's own process id (finds the process tree of an adopted wolfd, whose pid the supervisor does not know). */
+  pid?: number;
   responseMs: number;
 }
 
@@ -61,12 +64,13 @@ function probeWolfd(url: string, timeoutMs: number): Promise<Probed | undefined>
         const responseMs = Math.round(performance.now() - t0);
         if (res.statusCode !== 200) return finish(undefined);
         try {
-          const b = JSON.parse(Buffer.concat(chunks).toString("utf8")) as { version?: unknown; uptimeS?: unknown; lag?: { p99Ms?: unknown } };
+          const b = JSON.parse(Buffer.concat(chunks).toString("utf8")) as { version?: unknown; uptimeS?: unknown; pid?: unknown; lag?: { p99Ms?: unknown } };
           finish({
             responseMs,
             ...(typeof b.version === "string" && b.version ? { version: b.version.slice(0, 64) } : {}),
             ...(typeof b.uptimeS === "number" && b.uptimeS >= 0 ? { uptimeS: Math.round(b.uptimeS) } : {}),
             ...(typeof b.lag?.p99Ms === "number" && b.lag.p99Ms >= 0 ? { lagMs: Math.round(b.lag.p99Ms) } : {}),
+            ...(Number.isInteger(b.pid) && (b.pid as number) > 0 ? { pid: b.pid as number } : {}),
             ...providersOf((b as { providers?: unknown }).providers),
             threads: threadsOf((b as { threads?: unknown }).threads),
           });
@@ -103,9 +107,9 @@ function threadsOf(raw: unknown): PresenceThread[] {
   return out;
 }
 
-function entryFields(p: Probed | undefined): Omit<Probed, "threads"> | undefined {
+function entryFields(p: Probed | undefined): Omit<Probed, "threads" | "pid"> | undefined {
   if (!p) return undefined;
-  const { threads: _t, ...rest } = p;
+  const { threads: _t, pid: _p, ...rest } = p;
   return rest;
 }
 
@@ -134,6 +138,8 @@ export interface PresenceReporterOptions {
   busy?: (name: string) => Promise<boolean>;
   /** A wolf's transport (wolfTransport). Absent = not reported. */
   transport?: (name: string) => "api" | "subscription";
+  /** Machine load and each wolf's process-tree memory and CPU (machine-load.ts), given each online wolf's process id. Absent = not reported. */
+  load?: (roots: { name: string; pid: number }[]) => Promise<LoadSample>;
   intervalMs?: number;
   probeTimeoutMs?: number;
   /** How often wolfds are probed between reports; a wolf whose state changed triggers a report at once. Default 1 s (a wolf that finishes starting after the welcome shows online within a second). */
@@ -163,6 +169,11 @@ export function createPresenceReporter(o: PresenceReporterOptions): PresenceRepo
       Promise.all(kids.map((c) => (c.url && c.state === "online" ? probeWolfd(c.url, timeoutMs) : Promise.resolve(undefined)))),
       Promise.all(kids.map((c) => (o.busy && c.state === "online" ? o.busy(c.name).catch(() => false) : Promise.resolve(false)))),
     ]);
+    const roots = kids.flatMap((c, i) => {
+      const pid = c.pid ?? probed[i]?.pid;
+      return c.state === "online" && pid ? [{ name: c.name, pid }] : [];
+    });
+    const load = o.load ? await o.load(roots).catch(() => undefined) : undefined;
     const entries: InventoryEntry[] = [
       {
         ...base,
@@ -170,6 +181,7 @@ export function createPresenceReporter(o: PresenceReporterOptions): PresenceRepo
         id: o.hostId,
         ...(o.version ? { version: o.version } : {}),
         uptimeS: Math.round(process.uptime()),
+        ...(load?.machine ? { load: load.machine } : {}),
         ...(o.keys ? { keys: o.keys() } : {}),
         ...(updateState ? { updateState } : {}),
       },
@@ -179,6 +191,7 @@ export function createPresenceReporter(o: PresenceReporterOptions): PresenceRepo
         id: c.name,
         parent: o.hostId,
         ...entryFields(probed[i]),
+        ...load?.wolves.get(c.name),
         ...(busy[i] ? { busy: true } : {}),
         ...(o.transport ? { transport: o.transport(c.name) } : {}),
       })),

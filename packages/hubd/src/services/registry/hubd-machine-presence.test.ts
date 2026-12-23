@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { LINK_PROTOCOL_VERSION, parseLinkFrame, type LinkFrame, type PackFile } from "@wolfpack/protocol";
+import { LINK_PROTOCOL_VERSION, PresenceResponseSchema, parseLinkFrame, type LinkFrame, type PackFile } from "@wolfpack/protocol";
 import { createHubServer, type HubServer } from "../../server.js";
 import { writePack } from "../../ports/pack-file.js";
 import { mintOperatorToken, mintWorkerToken, bearer, seedTokens } from "../../testing/tokens.js";
@@ -205,6 +205,42 @@ describe("hubd presence", () => {
     ]);
     w.ws.close();
     await until(async () => (await presence()).machines[0]?.link === "offline", "offline on disconnect");
+  });
+
+  it("GET /v1/presence serves the latest machine load and each wolf's memory and CPU as reported; the next report replaces them", async () => {
+    const w = await worker("acme", "acme");
+    const load = (cpuPct: number) => ({ cores: 8, cpuPct, memPct: 50, memUsedMb: 8_000, memTotalMb: 16_000, diskPct: 40, diskUsedGb: 200, diskTotalGb: 500 });
+    w.report(
+      [
+        { ...workerdEntry, load: load(12) },
+        { machine: "acme", kind: "wolfd", id: "alpha", parent: "acme", rssMb: 420, cpuPct: 3.5 },
+      ],
+      [wolfEntry("online")],
+    );
+    await until(async () => (await presence()).machines[0]?.entries.length === 2, "report listed");
+    const entries = (await presence()).machines[0].entries;
+    expect(entries[0].load).toEqual(load(12));
+    expect(entries[1]).toMatchObject({ kind: "wolfd", id: "alpha", rssMb: 420, cpuPct: 3.5 });
+    expect(PresenceResponseSchema.safeParse(await presence()).success).toBe(true);
+
+    w.report(
+      [
+        { ...workerdEntry, load: load(97) },
+        { machine: "acme", kind: "wolfd", id: "alpha", parent: "acme", rssMb: 500, cpuPct: 80 },
+      ],
+      [wolfEntry("online")],
+    );
+    await until(async () => (await presence()).machines[0].entries[0].load?.cpuPct === 97, "latest load");
+    expect((await presence()).machines[0].entries[1]).toMatchObject({ rssMb: 500, cpuPct: 80 });
+  });
+
+  it("a report with an out-of-range load is refused, and the last good one stays", async () => {
+    const w = await worker("acme", "acme");
+    w.report([{ ...workerdEntry, load: { cores: 4, cpuPct: 10, memPct: 10, memUsedMb: 1, memTotalMb: 10 } }], [wolfEntry("online")]);
+    await until(async () => (await presence()).machines[0]?.entries[0]?.load, "first load");
+    w.report([{ ...workerdEntry, load: { cores: 4, cpuPct: 140, memPct: 10, memUsedMb: 1, memTotalMb: 10 } }], [wolfEntry("online")]);
+    await sleep(100);
+    expect((await presence()).machines[0].entries[0].load.cpuPct).toBe(10);
   });
 
   it("a host whose hello had no machine contributes no services, even if its entries name one", async () => {

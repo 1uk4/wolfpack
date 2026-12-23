@@ -155,6 +155,7 @@ export class WolfServer {
       health: () => ({
         ...baseHealth("wolfd", life.lagMonitor(), WOLFD_VERSION),
         wolf: name,
+        pid: process.pid,
         postStartRejections: postStartRejectionCount(),
         ...(tap ? { threads: focus.presenceThreads(tap) } : {}),
         ...(pluginCatalog().length ? { providers: pluginCatalog() } : {}),

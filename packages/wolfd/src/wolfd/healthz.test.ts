@@ -12,14 +12,15 @@ afterEach(async () => {
   for (const s of servers.splice(0)) await s.close();
 });
 
-it("wolfd answers GET /healthz without a token, with service, version, uptime and event-loop lag", async () => {
+it("wolfd answers GET /healthz without a token, with service, version, uptime, event-loop lag and its process id", async () => {
   const s = new WolfServer({ name: "w", conversation: new ScriptedEngine({ delayMs: 1, id: "900" }) });
   servers.push(s);
   await s.attach();
   const res = await fetch(`${await s.listen()}/healthz`);
   expect(res.status).toBe(200);
-  const b = (await res.json()) as { wolf: string; postStartRejections: number };
+  const b = (await res.json()) as { wolf: string; pid: number; postStartRejections: number };
   expect(b.postStartRejections).toBe(0);
+  expect(b.pid).toBe(process.pid); // workerd sums this process tree's memory and CPU for the Pack panel
   expect(b).not.toHaveProperty("threads"); // activity lane off: no thread presence is offered
   expect(
     healthShapeProblems(b, "wolfd", `${(JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string }).version}-dev`),

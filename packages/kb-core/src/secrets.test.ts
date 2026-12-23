@@ -20,12 +20,12 @@ describe("scanSecretsForCrawl", () => {
     expect(scanSecretsForCrawl("token: work-wolfpack-ZBZPAZ9").findings).toEqual([]);
   });
   it("exempts ids, env-var names, plain words, paths and placeholders", () => {
-    for (const v of ["work-wolfpack-ZBZPAZ9", "kb-wolfpack-4acoMDv", "HUBD_TOKEN", "WOLFPACK_HUB_TOKEN", "per-wolf", "hub-token-file", "~/.wolfpack/hub.json", "/etc/hub/token", "<masked>", "<redacted>", "***", "xxxxxxxx", "${HUB_TOKEN}", "$HUB_TOKEN"]) {
+    for (const v of ["work-wolfpack-ZBZPAZ9", "kb-wolfpack-Tz00008", "HUBD_TOKEN", "WOLFPACK_HUB_TOKEN", "per-wolf", "hub-token-file", "~/.wolfpack/hub.json", "/etc/hub/token", "<masked>", "<redacted>", "***", "xxxxxxxx", "${HUB_TOKEN}", "$HUB_TOKEN"]) {
       expect(scanSecretsForCrawl(`token: ${v}`).findings, v).toEqual([]);
     }
   });
   it("still catches near-miss real secrets", () => {
-    for (const v of ["a1b2c3d4e5f6a7b8c9d0e1f2", "hunter2hunter2", "Zx9_Qw3-Lk7pR2vT8nB4", "work-wolfpack-ZBZPAZ9-9f8e7d6c5b4a3210", "AB12CD34EF56GH78IJ", "per-wolf-2026-0abc1234def", "kb-wolfpack-4acoMDv.suffix1"]) {
+    for (const v of ["a1b2c3d4e5f6a7b8c9d0e1f2", "hunter2hunter2", "Zx9_Qw3-Lk7pR2vT8nB4", "work-wolfpack-ZBZPAZ9-9f8e7d6c5b4a3210", "AB12CD34EF56GH78IJ", "per-wolf-2026-0abc1234def", "kb-wolfpack-Tz00008.suffix1"]) {
       expect(scanSecretsForCrawl(`secret=${v}`).findings.map((f) => f.kind), v).toContain("credential assignment");
     }
     for (const t of ["sk-" + "a".repeat(24), "-----BEGIN RSA PRIVATE KEY-----\nx", "Bearer " + "a".repeat(30), "https://u:" + "passw0rd@host/x", "ghp_" + "A1".repeat(18)]) expect(scanSecretsForCrawl(t).findings.length, t.slice(0, 8)).toBeGreaterThan(0);

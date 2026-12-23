@@ -48,7 +48,7 @@ describe("live ask records", () => {
 	});
 	it("shows the Other text in quotes and free-text answers whole", () => {
 		const h = render("toolu_01B5NDT4UVmCbNrYYYnNQkxV");
-		assert.match(text(h).join("\n"), /other: "Well, I want to finish/);
+		assert.match(text(h).join("\n"), /other: "I would rather finish/);
 	});
 	it("shows a replaced questionnaire as replaced", () => {
 		const h = render("toolu_017M2RRhHmSi4g2h6zr1FvTL");

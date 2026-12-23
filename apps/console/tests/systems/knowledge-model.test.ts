@@ -42,7 +42,7 @@ describe("Knowledge model: entry facts and links", () => {
 		assert.deepEqual(groupBacklinks([{ id: "w", title: "W", via: "wikilink" }]).map((x) => x.via), ["wikilink"]);
 	});
 	it("finds kb-<domain>-<id> references once each, and a full work id behind a link", () => {
-		assert.deepEqual(kbRefs("see kb-wolfpack-6iSu2pU and kb-wolfpack-6iSu2pU, kb-alpha-AbCdEf1; not kb-x"), ["kb-wolfpack-6iSu2pU", "kb-alpha-AbCdEf1"]);
+		assert.deepEqual(kbRefs("see kb-wolfpack-Tz00007 and kb-wolfpack-Tz00007, kb-alpha-AbCdEf1; not kb-x"), ["kb-wolfpack-Tz00007", "kb-alpha-AbCdEf1"]);
 		assert.equal(workIdFromHref("work-wolfpack-RBlt7xJ"), "work-wolfpack-RBlt7xJ");
 		assert.equal(workIdFromHref("https://example.com"), null);
 	});

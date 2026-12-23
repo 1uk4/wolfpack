@@ -44,7 +44,7 @@ describe("preserveHistory", () => {
 });
 
 describe("addCitedHistory", () => {
-  const W = "work-wolfpack-ggNO3Sv";
+  const W = "work-wolfpack-Tz00003";
   const LINE = `- 2026-10-22: sweep takes one item per run (${W})`;
   const body = (h: string) => `Lede.\n\n# T\n\n## How\n\nx\n\n## History\n\n${h}\n`;
 
@@ -143,20 +143,20 @@ describe("produceEntry guards", () => {
   });
 
   it("a History line citing a work id passes the lint; the id in the body does not", async () => {
-    const cite = "- 2026-10-22: sweep takes one item per run (work-wolfpack-ggNO3Sv).";
+    const cite = "- 2026-10-22: sweep takes one item per run (work-wolfpack-Tz00003).";
     const ok = engineReturning({ detail: `## Body\n\nNew.\n\n## History\n\n${cite}\n` });
     const r = await produceEntry(ok.engine, { ...input, contribution: contribution() });
     expect(r.lint?.before).toEqual([]);
     expect(r.entry.detail).toContain(cite);
 
-    const bad = engineReturning({ detail: "## Body\n\nNew, from work-wolfpack-ggNO3Sv." });
+    const bad = engineReturning({ detail: "## Body\n\nNew, from work-wolfpack-Tz00003." });
     const r2 = await produceEntry(bad.engine, { ...input, contribution: contribution() });
     expect(r2.lint?.before.map((f) => f.code)).toContain("work-id");
     expect(r2.lint?.retried).toBe(true);
   });
 
   it("a model that drops the contribution's cited History line does not lose it", async () => {
-    const W = "work-wolfpack-ggNO3Sv";
+    const W = "work-wolfpack-Tz00003";
     const LINE = `- 2026-10-22: sweep takes one item per run (${W})`;
     const { engine } = engineReturning({ detail: "## How\n\nOne item per run." });
     const r = await produceEntry(engine, { ...input, contribution: contribution({ body: `Lede.\n\n# T\n\n## How\n\nx\n\n## History\n\n${LINE}\n` }) });

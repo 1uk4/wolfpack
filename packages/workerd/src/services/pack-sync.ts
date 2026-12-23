@@ -1,5 +1,5 @@
 /**
- * Pack sync (docs/design/restructure/03-pack.md §2): workerd fetches GET /v1/pack conditionally (If-None-Match with the ETag it holds,
+ * Pack sync (docs/architecture/pack.md §2): workerd fetches GET /v1/pack conditionally (If-None-Match with the ETag it holds,
  * decision 0015) and keeps the last body in a cache file. An unchanged revision (304) writes nothing and reports `unchanged`; a hub that
  * cannot be reached falls back to the cached copy (`offline`), so a down or all-local hub works the same.
  */

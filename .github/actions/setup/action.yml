@@ -36,7 +36,7 @@ runs:
         path: |
           packages/*/dist
           packages/*/tsconfig.tsbuildinfo
-        key: tsc-${{ runner.os }}-${{ hashFiles('**/*.ts', '**/tsconfig*.json', 'pnpm-lock.yaml', '!**/node_modules/**', '!**/dist/**', '!**/test/fixtures/**', '!**/tests/fixtures/**') }}
+        key: tsc-${{ runner.os }}-${{ hashFiles('**/*.ts', '**/tsconfig*.json', 'pnpm-lock.yaml', '!**/node_modules/**', '!**/dist/**', '!**/__fixtures__/**') }}
         restore-keys: |
           tsc-${{ runner.os }}-
     - name: pnpm install (skipped on an exact node_modules hit; timed)

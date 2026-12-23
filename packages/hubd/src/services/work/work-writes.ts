@@ -12,7 +12,7 @@
 import { isCompleteStage, roleOfWorkKind } from "@wolfpack/kb-core";
 import { createHash, randomBytes } from "node:crypto";
 import { dirname, join, relative, isAbsolute } from "node:path";
-import { appendWorkLedger, runWorkTransaction, flushWorkTransaction, withLedgerAttribution, type LedgerAttribution, assignWork, commitWorkItem, createWork, deleteWork, graduateWork, linkWork, loadWorkState, moveWork, resolveWorkItem, retitleWork, scheduleWork, setCriteria, setStanding, stageWork, archiveWork, recordWorkContent, unlinkWork, type CreateWorkInput } from "@wolfpack/kb-store/client";
+import { peekWorkState, appendWorkLedger, runWorkTransaction, flushWorkTransaction, withLedgerAttribution, type LedgerAttribution, assignWork, commitWorkItem, createWork, deleteWork, graduateWork, linkWork, loadWorkState, moveWork, resolveWorkItem, retitleWork, scheduleWork, setCriteria, setStanding, stageWork, archiveWork, recordWorkContent, unlinkWork, type CreateWorkInput } from "@wolfpack/kb-store/client";
 import type { WorkId } from "@wolfpack/kb-core";
 import {
   now,
@@ -272,7 +272,7 @@ export function applyBatch(roots: KbRoots, entries: BatchEntry[], hooks: ApplyHo
   probeItemDomains(roots, entries.map((e) => e.id));
   const { value: staged, tx } = runWorkTransaction(roots, () =>
     entries.map((e) => {
-      if (!loadWorkState(roots).get(e.id as never)) throw new HubError("not_found", `work item ${e.id} not found`);
+      if (!peekWorkState(roots).get(e.id as never)) throw new HubError("not_found", `work item ${e.id} not found`);
       return applyOpsUnchecked(roots, e.id, e.ops, opts);
     }),
   );

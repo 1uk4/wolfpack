@@ -1,6 +1,6 @@
-export { ConnectionBadge } from "./ConnectionBadge";
-export { CardView } from "./CardRegistry";
-export { ThreadPage } from "./ThreadPage";
-export { ThreadHeader } from "./ThreadHeader";
-export { ThreadSkeleton } from "./ThreadSkeleton";
-export { ThreadsPage, ThreadsRoute } from "./ThreadsPage";
+export { ConnectionBadge } from "./connection-badge";
+export { CardView } from "./card-registry";
+export { ThreadPage } from "./thread-page";
+export { ThreadHeader } from "./thread-header";
+export { ThreadSkeleton } from "./thread-skeleton";
+export { ThreadsPage, ThreadsRoute } from "./threads-page";

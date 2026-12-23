@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // File and folder size check (docs: packages/agents/standards/code-layout.md).
 //   node scripts/check-sizes.mjs [repo-path]    exits 1 on errors or big folders
+// Covers packages/, apps/ and scripts/. scripts/size-baseline.json lists today's oversize files and folders (with a reason); they may not grow.
 // Non-test source files: over 1000 lines is an error, over 500 a warning. A folder with more than 25 source files is listed.
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sourceFiles } from "./walk-source.mjs";
@@ -13,16 +14,16 @@ export const MAX_FOLDER = 25;
 
 const lines = (p) => { const t = readFileSync(p, "utf8"); return t === "" ? 0 : t.split("\n").length - (t.endsWith("\n") ? 1 : 0); };
 
-export function checkSizes(root) {
-  const files = sourceFiles(root);
+export function checkSizes(root, baseline = {}) {
+  const files = sourceFiles(root, { dirs: ["packages", "apps", "scripts"] });
   const errors = [], warnings = [], count = new Map();
   for (const f of files) {
     const n = lines(`${root}/${f}`);
-    if (n > HARD) errors.push({ file: f, lines: n });
+    if (n > HARD) { if (n > (baseline.files?.[f]?.lines ?? 0)) errors.push({ file: f, lines: n }); }
     else if (n > SOFT) warnings.push({ file: f, lines: n });
     count.set(dirname(f), (count.get(dirname(f)) ?? 0) + 1);
   }
-  const folders = [...count].filter(([, n]) => n > MAX_FOLDER).map(([dir, files]) => ({ dir, files }));
+  const folders = [...count].filter(([dir, n]) => n > MAX_FOLDER && n > (baseline.folders?.[dir]?.files ?? 0)).map(([dir, files]) => ({ dir, files }));
   const byLines = (a, b) => b.lines - a.lines;
   return { errors: errors.sort(byLines), warnings: warnings.sort(byLines), folders: folders.sort((a, b) => b.files - a.files) };
 }
@@ -30,7 +31,8 @@ export function checkSizes(root) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   const root = args.find((a) => !a.startsWith("--")) ?? ".";
-  const r = checkSizes(root);
+  const bp = `${root}/scripts/size-baseline.json`;
+  const r = checkSizes(root, existsSync(bp) ? JSON.parse(readFileSync(bp, "utf8")) : {});
   for (const e of r.errors) console.log(`error: ${e.file} has ${e.lines} lines (limit ${HARD})`);
   for (const w of r.warnings) console.log(`warning: ${w.file} has ${w.lines} lines (soft limit ${SOFT})`);
   for (const f of r.folders) console.log(`folder: ${f.dir} has ${f.files} source files (limit ${MAX_FOLDER})`);

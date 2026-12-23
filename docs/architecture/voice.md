@@ -1,6 +1,6 @@
 # Voice transcription
 
-The Telegram bridge (`extensions/wolfpack-telegram`) turns voice notes, audio files and video notes into text messages. Transcription runs in-process on the wolf's own machine (the in-process transcriber is since removed; no whisper code remains in the tree); there is no hub route and no separate server.
+The Telegram bridge (`packages/telegram-extension`) turns voice notes, audio files and video notes into text messages. Transcription runs in-process on the wolf's own machine (the in-process transcriber is since removed; no whisper code remains in the tree); there is no hub route and no separate server.
 
 ## How the transcriber is chosen
 

@@ -75,7 +75,7 @@ export async function postMergeCmd(opts: PostMergeOptions & { cwd?: string }): P
   try {
     const r = await prPostMerge(opts, {
       git: (args, at) => sh("git", args, at ?? cwd),
-      // The same command as scripts/runtime-update.mjs. The root "build" script is plain tsc; turbo is what the runtime uses (a pnpm checkout installs first; an npm one is unchanged).
+      // The same command as packages/devtools/src/preview/runtime-update.mjs. The root "build" script is plain tsc; turbo is what the runtime uses (a pnpm checkout installs first; an npm one is unchanged).
       build: (at) => {
         let last: CmdResult = { code: 0, out: "", err: "" };
         for (const c of buildCommands(detectPm(at))) {

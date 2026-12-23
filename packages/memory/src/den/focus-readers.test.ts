@@ -133,7 +133,7 @@ function withoutComments(src: string): string {
 describe("one reader of memory/topics", () => {
   it("no source outside the den helpers names memory/topics", () => {
     const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
-    const SKIP = new Set(["node_modules", "dist", ".next", ".git", "fixtures", "docs"]);
+    const SKIP = new Set(["node_modules", "dist", ".next", ".git", "__fixtures__", "docs"]);
     const walk = (d: string): string[] => readdirSync(d).flatMap((n) => {
       if (SKIP.has(n)) return [];
       const p = join(d, n);
@@ -145,11 +145,11 @@ describe("one reader of memory/topics", () => {
     // Only checked-in sources: build output (e.g. the desktop runtime bundle CI builds before the tests) bundles the den helpers and is not a reader.
     let tracked: Set<string> | null = null;
     try {
-      tracked = new Set(execFileSync("git", ["ls-files", "packages", "apps", "extensions"], { cwd: REPO, encoding: "utf-8" }).split("\n").filter(Boolean));
+      tracked = new Set(execFileSync("git", ["ls-files", "packages", "apps"], { cwd: REPO, encoding: "utf-8" }).split("\n").filter(Boolean));
     } catch {
       tracked = null; // no git: fall back to the walk
     }
-    const files = ["packages", "extensions", "apps"]
+    const files = ["packages", "apps"]
       .flatMap((d) => walk(join(REPO, d)))
       .filter((f) => {
         const r = relative(REPO, f).split("\\").join("/");

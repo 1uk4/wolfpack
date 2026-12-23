@@ -199,18 +199,18 @@ describe("wolfpack test runner: console tests", () => {
   const consoleBase = () => ({ ...base(), tsxBin: stub, tsxVersion: "4.0.0", stdio: "ignore" as const });
   const realTsx = join(__dirname, "..", "..", "..", "apps", "console", "node_modules", "tsx", "dist", "cli.mjs");
   const writeConsoleFile = (name: string, body: string) => {
-    writeFileSync(join(repo, "apps", "console", "tests", name), body);
+    writeFileSync(join(repo, "apps", "console", "src", name), body);
   };
   beforeEach(() => {
-    mkdirSync(join(repo, "apps", "console", "tests"), { recursive: true });
+    mkdirSync(join(repo, "apps", "console", "src"), { recursive: true });
     writeConsoleFile("a.test.ts", "");
   });
 
   it("runs named console files with tsx --test in apps/console, NODE_ENV=test, a 120 s per-file limit and the configured concurrency", async () => {
-    const code = await runTests({ ...consoleBase(), args: ["run", "apps/console/tests/a.test.ts", "-t", "quiz"], env: env({ WOLFPACK_AGENT_RUN: "1" }), settings: { slots: 1, workersPerRun: 3 } });
+    const code = await runTests({ ...consoleBase(), args: ["run", "apps/console/src/a.test.ts", "-t", "quiz"], env: env({ WOLFPACK_AGENT_RUN: "1" }), settings: { slots: 1, workersPerRun: 3 } });
     expect(code).toBe(0);
     expect(calls()).toHaveLength(1);
-    expect(calls()[0]!.args).toEqual(["--test", "--test-timeout=120000", "--test-concurrency=3", "--test-name-pattern=quiz", "tests/a.test.ts"]);
+    expect(calls()[0]!.args).toEqual(["--test", "--test-timeout=120000", "--test-concurrency=3", "--test-name-pattern=quiz", "src/a.test.ts"]);
     expect(calls()[0]!.cwd).toMatch(/apps\/console$/);
     expect(calls()[0]!.nodeEnv).toBe("test");
     expect(calls()[0]!.nice).toBeGreaterThanOrEqual(10);
@@ -219,7 +219,7 @@ describe("wolfpack test runner: console tests", () => {
 
   it("refuses a whole-suite console run from an agent, naming CI, and starts nothing", async () => {
     expect(await runTests({ ...consoleBase(), args: ["run", "apps/console"], env: env({ WOLFPACK_AGENT_RUN: "1" }) })).toBe(2);
-    expect(logs.join("\n")).toMatch(/CI runs the whole console suite.*wolfpack run test -- run apps\/console\/tests\/<file>/);
+    expect(logs.join("\n")).toMatch(/CI runs the whole console suite.*wolfpack run test -- run apps\/console\/src\/<file>/);
     expect(calls()).toHaveLength(0);
   });
 
@@ -238,10 +238,10 @@ describe("wolfpack test runner: console tests", () => {
     it("runs, in one run, only the console tests whose imports reach the file (even past the 5-file agent limit)", async () => {
       expect(await runTests(rel())).toBe(0);
       expect(calls()).toHaveLength(1);
-      expect(calls()[0]!.args.slice(-1)).toEqual(["tests/a.test.ts"]);
+      expect(calls()[0]!.args.slice(-1)).toEqual(["src/a.test.ts"]);
       logs.length = 0;
       expect(await runTests({ ...rel(), args: ["related", "apps/console/src/x.ts", "--run"] })).toBe(0);
-      expect(calls()[1]!.args.slice(-2)).toEqual(["tests/a.test.ts", "tests/b.test.ts"]);
+      expect(calls()[1]!.args.slice(-2)).toEqual(["src/a.test.ts", "src/b.test.ts"]);
     });
 
     it("says so and runs nothing when no console test imports the file", async () => {
@@ -266,15 +266,15 @@ describe("wolfpack test runner: console tests", () => {
       expect(await runTests({ ...consoleBase(), args, env: agent })).toBe(2);
       expect(logs.join("\n")).toMatch(want);
     };
-    await refused(["run", "apps/console/tests/*.test.ts"], /glob/);
-    await refused(["run", "apps/console/tests/{a,f1}.test.ts"], /glob/);
-    await refused(["run", "apps/console/tests/nope.test.ts"], /nope\.test\.ts.*does not exist/);
+    await refused(["run", "apps/console/src/*.test.ts"], /glob/);
+    await refused(["run", "apps/console/src/{a,f1}.test.ts"], /glob/);
+    await refused(["run", "apps/console/src/nope.test.ts"], /nope\.test\.ts.*does not exist/);
     await refused(["run", "apps/console/src/server/jobs.ts"], /jobs\.ts.*not a console test file/);
-    await refused(["run", "apps/console/tests"], /tests.*not a console test file/);
-    await refused(["run", ...[1, 2, 3, 4, 5, 6].map((i) => `apps/console/tests/f${i}.test.ts`)], /at most 5.*CI/);
+    await refused(["run", "apps/console/src"], /src.*not a console test file/);
+    await refused(["run", ...[1, 2, 3, 4, 5, 6].map((i) => `apps/console/src/f${i}.test.ts`)], /at most 5.*CI/);
     expect(calls()).toHaveLength(0);
     // five named files are fine
-    expect(await runTests({ ...consoleBase(), args: ["run", ...[1, 2, 3, 4, 5].map((i) => `apps/console/tests/f${i}.test.ts`)], env: agent })).toBe(0);
+    expect(await runTests({ ...consoleBase(), args: ["run", ...[1, 2, 3, 4, 5].map((i) => `apps/console/src/f${i}.test.ts`)], env: agent })).toBe(0);
   });
 
   it("returns when the test process exits even if a grandchild keeps the output pipe open", async () => {
@@ -282,19 +282,19 @@ describe("wolfpack test runner: console tests", () => {
     const orphanTsx = join(tmp, "orphan-tsx.mjs");
     writeFileSync(orphanTsx, 'import { spawn } from "node:child_process";\nspawn("sleep", ["60"], { stdio: ["ignore", "inherit", "inherit"] }).unref();\n');
     const t0 = Date.now();
-    const code = await runTests({ ...base(), tsxBin: orphanTsx, tsxVersion: "x", args: ["run", "apps/console/tests/a.test.ts"], env: env(), noCache: true, stdio: "ignore" });
+    const code = await runTests({ ...base(), tsxBin: orphanTsx, tsxVersion: "x", args: ["run", "apps/console/src/a.test.ts"], env: env(), noCache: true, stdio: "ignore" });
     expect(code).toBe(0);
     expect(Date.now() - t0).toBeLessThan(8_000);
   }, 30_000);
 
   it("refuses console paths mixed with package paths", async () => {
-    expect(await runTests({ ...consoleBase(), args: ["run", "apps/console/tests/a.test.ts", "packages/cli/src/x.test.ts"], env: env() })).toBe(2);
+    expect(await runTests({ ...consoleBase(), args: ["run", "apps/console/src/a.test.ts", "packages/cli/src/x.test.ts"], env: env() })).toBe(2);
     expect(logs.join("\n")).toMatch(/separately/);
     expect(calls()).toHaveLength(0);
   });
 
   it("serves a console pass from the cache and reruns when a console source changes", async () => {
-    const o = { ...consoleBase(), args: ["run", "apps/console/tests/a.test.ts"], env: env({ STUB_FILE: "/r/apps/console/tests/a.test.ts" }) };
+    const o = { ...consoleBase(), args: ["run", "apps/console/src/a.test.ts"], env: env({ STUB_FILE: "/r/apps/console/src/a.test.ts" }) };
     expect(await runTests(o)).toBe(0);
     expect(await runTests(o)).toBe(0);
     expect(calls()).toHaveLength(1);
@@ -315,7 +315,7 @@ describe("wolfpack test runner: console tests", () => {
     writeConsoleFile("hang.test.mjs", 'import { it } from "node:test";\nit("ok", () => {});\nsetInterval(() => {}, 1000);\n');
     const t0 = Date.now();
     const out: string[] = [];
-    const code = await runTests({ ...base(), tsxBin: realTsx, tsxVersion: "x", args: ["run", "apps/console/tests/hang.test.mjs"], env: env(), noCache: true, fileTimeoutMs: 1500, log: (l) => out.push(l), stdio: "ignore" });
+    const code = await runTests({ ...base(), tsxBin: realTsx, tsxVersion: "x", args: ["run", "apps/console/src/hang.test.mjs"], env: env(), noCache: true, fileTimeoutMs: 1500, log: (l) => out.push(l), stdio: "ignore" });
     expect(code).not.toBe(0);
     expect(Date.now() - t0).toBeLessThan(15_000);
     expect(out.join("\n")).toMatch(/hang\.test\.mjs ran longer than 2 s and was stopped/);
@@ -357,10 +357,10 @@ describe("wolfpack test settings and arguments", () => {
 
   it("takes a repo-root path typed from inside a subdirectory as it is, instead of doubling the directory", () => {
     const sub = join(repo, "apps", "console");
-    mkdirSync(join(sub, "tests"), { recursive: true });
-    writeFileSync(join(sub, "tests", "w.test.ts"), "");
-    expect(parseTestArgs(["test", "run", "apps/console/tests/w.test.ts"], { cwd: sub, root: repo }).args).toEqual(["run", "apps/console/tests/w.test.ts"]);
-    expect(parseTestArgs(["test", "run", "tests/w.test.ts"], { cwd: sub, root: repo }).args).toEqual(["run", "apps/console/tests/w.test.ts"]);
+    mkdirSync(join(sub, "src"), { recursive: true });
+    writeFileSync(join(sub, "src", "w.test.ts"), "");
+    expect(parseTestArgs(["test", "run", "apps/console/src/w.test.ts"], { cwd: sub, root: repo }).args).toEqual(["run", "apps/console/src/w.test.ts"]);
+    expect(parseTestArgs(["test", "run", "src/w.test.ts"], { cwd: sub, root: repo }).args).toEqual(["run", "apps/console/src/w.test.ts"]);
   });
 
   it("accepts run and related with paths, and refuses anything else", () => {

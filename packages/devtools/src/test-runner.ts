@@ -98,7 +98,7 @@ export function parseTestArgs(argv: string[], ctx?: { cwd: string; root: string 
   const out = words.map((w) => {
     if (!w.value || !ctx) return w.text;
     let abs = resolve(ctx.cwd, w.text);
-    // a repo-root path typed from a subdirectory (apps/console/tests/x.test.ts inside apps/console) is taken as it is
+    // a repo-root path typed from a subdirectory (apps/console/src/x.test.ts inside apps/console) is taken as it is
     if (w.text.includes("/") && !w.text.startsWith(".") && !existsSync(abs) && existsSync(resolve(ctx.root, w.text))) abs = resolve(ctx.root, w.text);
     // (in run mode a bare word is a vitest filter; it is a path only if it looks like one or exists at the caller's cwd)
     if (mode === "run" && !/\/|\.[A-Za-z0-9]+$/.test(w.text) && !existsSync(abs)) return w.text;
@@ -172,7 +172,7 @@ function planFor(args: string[], root: string, agent: boolean, resolver: Resolve
   }
   const files = paths.filter((p) => TEST_FILE.test(p));
   const others = paths.filter((p) => !TEST_FILE.test(p) && !(p === CONSOLE && files.length === 0));
-  if (others.length) return { kind: "refused", why: `${others[0]}: not a console test file; name test files, e.g. wolfpack run test -- run apps/console/tests/<file>` };
+  if (others.length) return { kind: "refused", why: `${others[0]}: not a console test file; name test files, e.g. wolfpack run test -- run apps/console/src/<file>` };
   for (const f of files) if (!existsSync(join(root, f))) return { kind: "refused", why: `${f} does not exist` };
   if (agent && files.length > MAX_AGENT_CONSOLE_FILES) return { kind: "refused", why: `at most ${MAX_AGENT_CONSOLE_FILES} console test files per agent run; run fewer files or let CI run them` };
   return { kind: "console", files, whole: files.length === 0, ...(namePattern !== undefined ? { namePattern } : {}) };
@@ -239,7 +239,7 @@ export async function runTests(o: RunOptions): Promise<number> {
     return EXIT_REFUSED;
   }
   if (plan.kind === "none") {
-    log("wolfpack test: no console test imports these files, so there is nothing to run. Name test files with: wolfpack run test -- run apps/console/tests/<file>");
+    log("wolfpack test: no console test imports these files, so there is nothing to run. Name test files with: wolfpack run test -- run apps/console/src/<file>");
     return 0;
   }
   if (plan.kind === "console" && o.args[0] === "related" && plan.files.length > (o.settings.relatedWarnAt ?? DEFAULT_RELATED_WARN_AT)) {
@@ -250,7 +250,7 @@ export async function runTests(o: RunOptions): Promise<number> {
     return EXIT_REFUSED;
   }
   if (plan.kind === "console" && plan.whole && isAgentRun(env)) {
-    log("wolfpack test: a whole-suite console run is refused for agents; CI runs the whole console suite. Name the files: wolfpack run test -- run apps/console/tests/<file>");
+    log("wolfpack test: a whole-suite console run is refused for agents; CI runs the whole console suite. Name the files: wolfpack run test -- run apps/console/src/<file>");
     return EXIT_REFUSED;
   }
   const consoleFiles =
@@ -382,8 +382,8 @@ export async function runTests(o: RunOptions): Promise<number> {
         : [resolved.bin, ...(selected && o.args[0] === "related" ? vitestRunArgs(o.args, selected) : o.args), ...(configDefinesProjects(o.root) ? (o.args[0] === "related" || o.args.some((a) => /\.integration\.test\./.test(a)) ? ["--project", "default", "--project", "slow"] : ["--project", "default"]) : []), `--maxWorkers=${o.settings.workersPerRun}`, ...(cache ? ["--reporter=default", "--reporter=json", `--outputFile.json=${reportFile}`] : [])];
     const child =
       plan.kind === "console"
-        ? spawn(process.execPath, args, { cwd: join(o.root, CONSOLE), env: { ...env, NODE_ENV: "test" }, stdio: ["ignore", "pipe", o.stdio === "ignore" ? "ignore" : "inherit"], detached: true })
-        : spawn(process.execPath, args, { cwd: o.root, env: { ...env, WOLFPACK_TEST_QUEUED: "1" }, stdio: o.stdio ?? "inherit", detached: true });
+        ? spawn(...keepRoot(args), { cwd: join(o.root, CONSOLE), env: { ...env, NODE_ENV: "test" }, stdio: ["ignore", "pipe", o.stdio === "ignore" ? "ignore" : "inherit"], detached: true })
+        : spawn(...keepRoot(args), { cwd: o.root, env: { ...env, WOLFPACK_TEST_QUEUED: "1" }, stdio: o.stdio ?? "inherit", detached: true });
     if (ticket && child.pid) await queue?.setChild(ticket, { pgid: child.pid });
     const killGroup = (sig: NodeJS.Signals) => {
       try {
@@ -489,4 +489,9 @@ export async function runTests(o: RunOptions): Promise<number> {
     cleanupHandlers();
     rmSync(report, { recursive: true, force: true });
   }
+}
+
+/** Spawn args that start node with WOLFPACK_KEEP=<its own pid> (sh execs node, so the pid stays): the runner root is exempt from the bash reaper, its workers and leaks are not. */
+function keepRoot(args: string[]): [string, string[]] {
+  return ["/bin/sh", ["-c", 'WOLFPACK_KEEP=$$ exec "$@"', "sh", process.execPath, ...args]];
 }

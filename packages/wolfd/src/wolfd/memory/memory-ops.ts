@@ -66,7 +66,7 @@ export class MemoryHost {
 
   /**
    * The KB roots for a KB route. The graph and entry routes are read-only and served by any wolf with KB roots (a
-   * non-librarian reads its Syncthing mirror); a wolf without them (no KB_BASE / KB_OPS) answers `kb_unavailable` (409).
+   * non-librarian reads its hub-synced mirror); a wolf without them (no KB_BASE / KB_OPS) answers `kb_unavailable` (409).
    * The pipeline route additionally requires the librarian (checked at the route).
    */
   kbRoots(): KbRoots {

@@ -1,6 +1,6 @@
 # 0035. One `/v1/threads` route set; thread ids URL-encoded in the path
 
-Status: accepted (work-wolfpack-zE6FTxK, feature F13 task 3). Follows `docs/design/restructure/04-thread.md` section 7.
+Status: accepted (work-wolfpack-zE6FTxK, feature F13 task 3). Follows the thread doc (`docs/architecture/thread.md`) section 7.
 
 ## Decision
 

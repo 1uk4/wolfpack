@@ -5,7 +5,7 @@
 // Rules:
 //  - scans .ts/.tsx/.mts/.js/.mjs/.cjs under each workspace and under the repo root itself (root files count against the root
 //    package.json only; the root scan skips apps/ and packages/ and any nested dir
-//    with its own package.json, e.g. extensions/*, which are not workspaces and not checked here), skipping dist, node_modules, .next and fixtures.
+//    with its own package.json, e.g. a workspace under packages/), skipping dist, node_modules, .next and fixtures.
 //  - counts import/export ... from (multi-line too), side-effect import, dynamic import(), require(), `import x = require()`,
 //    require.resolve(), import.meta.resolve(), createRequire(...)("a") and vi.mock/doMock/unmock/importActual/importMock("a"). `import type` counts too:
 //    the types package must resolve at typecheck time.
@@ -22,7 +22,7 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SOURCE = /\.(ts|tsx|mts|js|mjs|cjs)$/;
-const SKIP_DIRS = new Set(["dist", "node_modules", ".next", "fixtures"]);
+const SKIP_DIRS = new Set(["dist", "node_modules", ".next", "fixtures", "__fixtures__"]);
 const FIELDS = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"];
 const BUILTINS = new Set(builtinModules.map((m) => m.split("/")[0]));
 const IMPORT_RES = [
@@ -59,7 +59,7 @@ function sourceFiles(dir, skip = new Set(), isRoot = true) {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     if (e.isDirectory()) {
       if (SKIP_DIRS.has(e.name) || (isRoot && skip.has(e.name))) continue;
-      // a nested directory with its own package.json is another package (e.g. extensions/*), not part of this scan
+      // a nested directory with its own package.json is another package (e.g. a workspace under packages/), not part of this scan
       if (skip.size && existsSync(join(dir, e.name, "package.json"))) continue;
       out.push(...sourceFiles(join(dir, e.name), skip, false));
     }
@@ -114,7 +114,7 @@ export const ALLOW = {};
 export function checkDeps(root, allow = ALLOW) {
   const rootDev = new Set(Object.keys(readJson(join(root, "package.json")).devDependencies ?? {}));
   const result = [];
-  // "." first: root files (scripts/, root configs, extensions/) count against the root package.json only.
+  // "." first: root files (scripts/, root configs) count against the root package.json only.
   const rootSkip = new Set(["apps", "packages"]);
   for (const dir of [".", ...workspaceDirs(root)]) {
     const pkg = readJson(join(root, dir, "package.json"));

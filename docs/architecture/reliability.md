@@ -2,15 +2,11 @@
 
 Status: as built after F4 (`work-wolfpack-9sgAYMI`). The wire shapes are F1c's (`work-wolfpack-23D3NgE`); F4 keeps local placeholders for the outbox item and conflict payload (see Divergence).
 
-This page describes how the hub and machines keep writes safe across disconnects: idempotency keys, per-item revisions and `If-Match`, the event stream and its filters, the machine outbox and replay, hub-raised conflict cards, and hub-signed device tokens. It is the as-built view. The design lives in the restructure docs, which are frozen:
+This page describes how the hub and machines keep writes safe across disconnects: idempotency keys, per-item revisions and `If-Match`, the event stream and its filters, the machine outbox and replay, hub-raised conflict cards, and hub-signed device tokens. It is the as-built view.
 
-- [02. Work item](../design/restructure/02-work-item.md): the per-item `revision` counter, bumped on every write including Record appends, used as the `If-Match` value.
-- [06. Contract](../design/restructure/06-contract.md): ETag and `If-Match`, `Idempotency-Key` (body hash, 7-day editable period, 422 `idempotency_mismatch`, carried by `wolfpack hub export`), `GET /v1/events` with `types` and `workspace` filters, the `resync` event, scope filtering, and the outbox boundary.
-- [13. Console](../design/restructure/13-console.md): one widened outbox (work, Record, activity, contribution), the hub-raised conflict card on replay, and hub-signed device tokens verified offline with a cached public key for up to 72 hours.
+Built in F1c and F4.
 
-Plan: [14. Plan](../design/restructure/14-plan.md), F1c and F4.
-
-Where the code deviates from those docs, the reason is recorded in `docs/architecture/decisions/NNNN-short-title.md`.
+Where the code deviates from the design decisions, the reason is a decision record in `docs/architecture/decisions/`.
 
 ## Wire shapes (F1c)
 
@@ -123,7 +119,7 @@ Resolved by work-wolfpack-4RWnLKp: the ETag is `<epoch>.<revision>` in protocol 
 
 - Still local placeholders: the workerd outbox item (`packages/workerd/src/services/outbox-item.ts`), the conflict payload (`ConflictPayloadSchema` in `packages/protocol/src/schema/work/work-approvals.ts`) and the `REPLAY_HEADER` value (see Divergence).
 - No standalone public-key route: the key is only delivered by `/v1/pair`; a machine that lost it re-pairs.
-- Token lifetime: the 24 h direct-path token versus the 72 h signed token (13-console.md ~190) is not reconciled.
+- Token lifetime: the 24 h direct-path token versus the 72 h signed token is not reconciled.
 - `EVENT_SCOPE_ALLOW` wolf and machine rows await owner review.
 - `packages/client` `parseFrame` ignores id-only keepalive frames, so a client does not advance its cursor on them (F2).
 - The console renders conflict cards generically; `apps/console/components/work/approval-request.tsx` needs a conflict branch showing both versions.

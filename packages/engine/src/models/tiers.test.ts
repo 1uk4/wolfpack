@@ -35,6 +35,33 @@ describe("a stored pack transport.local of subscription", () => {
   });
 });
 
+describe("a stored models.json naming a removed provider", () => {
+  it("is rewritten to the default provider with a warning, on any tier and through provider, piProvider or the piModel prefix", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tiers-removed-"));
+    const old = ["claude", "stateless"].join("-");
+    const file = path.join(dir, "models.json");
+    const tier = (extra: object) => ({ model: "claude-opus-5-5", modelSource: "pack", ...extra });
+    const table = {
+      location: "local",
+      transport: "api",
+      transportSource: "pack",
+      steps: {},
+      warnings: [],
+      tiers: {
+        main: tier({ provider: old, piProvider: old, piModel: `${old}/claude-opus-5-5` }),
+        smart: tier({ piModel: `${old}/claude-sonnet-5-5` }),
+        fast: tier({ provider: "anthropic", piProvider: "anthropic", piModel: "anthropic/claude-haiku-5-5" }),
+      },
+    };
+    fs.writeFileSync(file, JSON.stringify(table));
+    const t = readModelTable(file);
+    fs.rmSync(dir, { recursive: true, force: true });
+    expect(TIERS.map((k) => tierPiProvider(t, t.tiers[k]))).toEqual(["anthropic", "anthropic", "anthropic"]);
+    expect(t.tiers.main.piModel).toBe("anthropic/claude-opus-5-5");
+    expect(t.warnings.filter((w) => w.includes("no longer supported"))).toHaveLength(2);
+  });
+});
+
 describe("removed built-in subscription provider ids", () => {
   it("warns and falls back to the default provider instead of throwing, so an old wolf.yaml still loads", () => {
     const t = local({

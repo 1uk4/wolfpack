@@ -2,10 +2,14 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { apiWolfNames, wolfTransport } from "./wolf-transport.js";
+import { apiWolfNames, resetWolfTransportWarnings, wolfTransport } from "./wolf-transport.js";
 
 let root = "";
-afterEach(() => root && rmSync(root, { recursive: true, force: true }));
+afterEach(() => {
+  resetWolfTransportWarnings();
+  if (root) rmSync(root, { recursive: true, force: true });
+  root = "";
+});
 function wolf(name: string, models?: string) {
   root ||= mkdtempSync(join(tmpdir(), "transport-"));
   mkdirSync(join(root, name), { recursive: true });
@@ -44,6 +48,24 @@ describe("wolfTransport with a plug-in provider", () => {
     expect(wolfTransport(w("p1", tiers("acme-llm"), ["acme"]), env)).toBe("plugin");
     expect(wolfTransport(w("p2", tiers("acme-llm", "anthropic"), ["acme"]), env)).toBe("api");
     expect(wolfTransport(w("p3", tiers("plain-llm"), ["plain"]), env)).toBe("api");
+  });
+});
+
+describe("wolfTransport with an unreadable plug-in manifest", () => {
+  it("gives the wolf the key and warns once per plug-in dir", () => {
+    root ||= mkdtempSync(join(tmpdir(), "transport-"));
+    const plugins = join(root, "plugins");
+    mkdirSync(join(plugins, "broken"), { recursive: true });
+    writeFileSync(join(plugins, "broken", "package.json"), "{not json");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const w = {
+      ...(wolf("q", JSON.stringify({ transport: "plugin", tiers: { main: { piProvider: "acme-llm" } } })) as object),
+      plugins: ["broken", "missing"],
+    } as never;
+    expect(wolfTransport(w, { WOLFPACK_PLUGINS_DIR: plugins })).toBe("api");
+    expect(wolfTransport(w, { WOLFPACK_PLUGINS_DIR: plugins })).toBe("api");
+    expect(warn.mock.calls.filter((c) => String(c[0]).includes("manifest"))).toHaveLength(2);
+    warn.mockRestore();
   });
 });
 

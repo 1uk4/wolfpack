@@ -13,13 +13,23 @@ function ownCredentialProviders(plugins: readonly string[], env: NodeJS.ProcessE
       const m = JSON.parse(readFileSync(join(pluginsDir(env), id, "package.json"), "utf8")).wolfpack;
       if (m?.ownCredentials === true && Array.isArray(m.providers)) for (const p of m.providers) if (typeof p === "string") out.add(p);
     } catch {
-      /* unreadable plug-in: contributes nothing */
+      // An unreadable manifest contributes nothing, so its wolf falls back to the Pack key: say so, once per plug-in dir.
+      const dir = join(pluginsDir(env), id);
+      if (!warned.has(dir)) {
+        warned.add(dir);
+        console.warn(`plug-in ${dir}: manifest unreadable; its providers are not treated as bringing their own credentials`);
+      }
     }
   }
   return out;
 }
 
 const warned = new Set<string>();
+
+/** Forget which warnings were already printed (tests). */
+export function resetWolfTransportWarnings(): void {
+  warned.clear();
+}
 
 /**
  * A wolf's transport. The product is API-key first: a wolf is "plugin" (no Pack key) only when every tier of its models.json runs on a
@@ -40,7 +50,7 @@ export function wolfTransport(config: Pick<WolfConfig, "file"> & { plugins?: rea
   } catch {
     stored = undefined;
   }
-  stored ||= env.WOLF_TRANSPORT?.trim() || undefined;
+  stored ||= env.WOLF_TRANSPORT?.trim() || undefined; // only feeds the warning below; it never makes a wolf plugin
   if ((stored === "plugin" || stored === "subscription") && !warned.has(config.file)) {
     warned.add(config.file);
     console.warn(`wolf ${config.file}: transport "${stored}" but no tier runs on a plug-in that brings its own credentials; using the API key`);

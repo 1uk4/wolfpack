@@ -486,6 +486,17 @@ export function readModelTable(file: string): ModelTable {
   if (!table?.tiers || !table.steps || !table.transport) {
     throw new Error(`${file} is not a resolved model table`);
   }
+  // A stored table may still name a removed built-in provider (piProvider, provider or the piModel prefix): warn and fall back.
+  const fallback = TRANSPORT_PROVIDERS[table.transport]?.pi ?? "anthropic";
+  for (const [name, t] of Object.entries(table.tiers)) {
+    const prefix = t.piModel?.indexOf("/") > 0 ? t.piModel.slice(0, t.piModel.indexOf("/")) : undefined;
+    const named = [t.piProvider, t.provider, prefix].find((x) => typeof x === "string" && REMOVED_PROVIDER.test(x));
+    if (!named) continue;
+    t.provider = fallback;
+    t.piProvider = fallback;
+    t.piModel = `${fallback}/${t.model}`;
+    (table.warnings ??= []).push(`${name}: provider "${named}" is no longer supported (built-in subscription providers were removed); using ${fallback}`);
+  }
   // A table written before a step existed (e.g. `distill`) lacks it. Steps are
   // a fixed use → tier map, so fill the gap rather than fail until the next sync.
   for (const step of ENGINE_STEPS) {

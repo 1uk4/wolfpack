@@ -45,9 +45,8 @@ export function createHubHealth(hosts?: () => HubHealthHost[]): HubHealth {
   };
 }
 
-/** How hubd's own Claude calls (curator, sweeps) authenticate. An OAuth token wins over an API key, as in the Claude SDK. Never returns the credential. */
-function memoryTransport(): "subscription" | "api" | "none" {
-  if (process.env.CLAUDE_CODE_OAUTH_TOKEN?.trim()) return "subscription";
+/** How hubd's own model calls (curator, sweeps) authenticate. Never returns the credential. */
+function memoryTransport(): "api" | "none" {
   if (process.env.ANTHROPIC_API_KEY?.trim()) return "api";
   return "none";
 }

@@ -55,15 +55,10 @@ export interface CatalogMachine {
   at?: number;
 }
 
-/** Providers the engine can run as a chat model with a subscription transport (Claude only today). */
-const SUBSCRIPTION_PROVIDERS = new Set(["anthropic"]);
-
-function reachability(row: ModelRow, entries: InventoryEntry[], wolf: string | undefined): Pick<ModelRow, "reachable" | "reason"> {
+function reachability(row: ModelRow, entries: InventoryEntry[]): Pick<ModelRow, "reachable" | "reason"> {
   const slotPresent = entries.some((e) => e.kind === "workerd" && e.keys?.some((k) => k.present && providerForSlot(k.slot)?.id === row.provider));
-  const wolves = entries.filter((e) => e.kind === "wolfd" && (wolf === undefined || e.id === wolf));
-  const subscription = wolves.some((e) => e.transport === "subscription");
   if (row.kind === "chat" && row.provider !== "anthropic") return { reachable: false, reason: "not-supported" };
-  if (slotPresent || (SUBSCRIPTION_PROVIDERS.has(row.provider) && row.kind === "chat" && subscription)) return { reachable: true };
+  if (slotPresent) return { reachable: true };
   return { reachable: false, reason: "no-key" };
 }
 
@@ -119,7 +114,7 @@ export function modelCatalog(q: ModelCatalogQuery = {}, machines: CatalogMachine
   if (found.length === 0) return { models: BUILTIN_MODELS.map((r) => ({ ...r, reachable: false, reason: "machine-unknown" as const })), source: "builtin" };
   const entries = found.flatMap((m) => m.entries);
   const plugin = pluginRows(entries, q.wolf).map((r) => ({ ...r, reachable: true }));
-  return { models: [...BUILTIN_MODELS.map((r) => ({ ...r, ...reachability(r, entries, q.wolf) })), ...plugin], source: "builtin" };
+  return { models: [...BUILTIN_MODELS.map((r) => ({ ...r, ...reachability(r, entries) })), ...plugin], source: "builtin" };
 }
 
 /**

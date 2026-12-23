@@ -7,6 +7,9 @@ import {
   PRESENCE_WORKERD_TTL_MS,
 } from "../activity/presence-limits.js";
 import { PluginCatalogProviderSchema } from "../hub/models.js";
+
+/** Stored presence written before the rename says "subscription": read it as "plugin". */
+const legacyPlugin = <T extends z.ZodTypeAny>(schema: T) => z.preprocess((v) => (v === "subscription" ? "plugin" : v), schema);
 import { UPDATE_AUTO, UPDATE_CHANNELS, UPDATE_STAGES, UPDATE_TARGETS } from "./update-enums.js";
 
 /**
@@ -49,10 +52,10 @@ export const InventoryEntrySchema = z.object({
   responseMs: z.number().nonnegative().optional(),
   /** A wolfd entry only: a turn is running in this wolf right now (restarting it would cut the reply off). Absent = idle or unknown. */
   busy: z.boolean().optional(),
-  /** A wolfd entry only: how this wolf reaches its model. Only "api" wolves receive the Pack's Anthropic key. Absent = not reported. */
-  transport: z.enum(["api", "subscription"]).optional(),
-  /** A hubd entry only: how hubd's curator and sweeps reach Claude. "subscription" = CLAUDE_CODE_OAUTH_TOKEN is set, "api" = ANTHROPIC_API_KEY is set, "none" = neither. Derived by hubd; never the credential. */
-  memoryTransport: z.enum(["subscription", "api", "none"]).optional(),
+  /** A wolfd entry only: how this wolf reaches its model ("plugin" = a provider plug-in with its own credentials; a stored "subscription" reads as "plugin"). Only "api" wolves receive the Pack's Anthropic key. Absent = not reported. */
+  transport: legacyPlugin(z.enum(["api", "plugin"])).optional(),
+  /** A hubd entry only: how hubd's curator and sweeps reach their model. "api" = ANTHROPIC_API_KEY is set, "plugin" = a provider plug-in serves them, "none" = neither. Derived by hubd; never the credential. */
+  memoryTransport: legacyPlugin(z.enum(["plugin", "api", "none"])).optional(),
   /** A wolfd entry only: the providers its plug-ins register, with their model lists (plug-in `catalog()`), for the model picker. Absent = none, or an older wolfd. */
   providers: z.array(PluginCatalogProviderSchema).max(4).optional(),
   /** A workerd entry only: this machine's updater is failed or installing (scripts/auto-update.mjs status file). Absent = neither, or not reported (older workerd). */

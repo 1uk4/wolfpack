@@ -340,7 +340,7 @@ export class Supervisor implements WolfRegistry {
   }
 
   /**
-   * The Pack key file's env for one wolf. Only API-key wolves get ANTHROPIC_API_KEY: a subscription wolf (and any wolf whose transport
+   * The Pack key file's env for one wolf. Only API-key wolves get ANTHROPIC_API_KEY: a plug-in wolf (and any wolf whose transport
    * cannot be determined, see wolfTransport) never receives the metered key.
    */
   private packKeysFor(config: WolfConfig): Record<string, string> {

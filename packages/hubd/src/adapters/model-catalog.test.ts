@@ -5,7 +5,7 @@ import { KNOWN_MODELS } from "@wolfpack/engine";
 import { BUILTIN_MODELS, modelCatalog, modelQueryAllowed, type CatalogMachine } from "./model-catalog.js";
 
 const workerd = (keys: { slot: string; present: boolean }[]): InventoryEntry => ({ machine: "m", kind: "workerd", id: "m", keys }) as InventoryEntry;
-const wolfd = (id: string, transport?: "api" | "subscription"): InventoryEntry =>
+const wolfd = (id: string, transport?: "api" | "plugin"): InventoryEntry =>
   ({ machine: "m", kind: "wolfd", id, ...(transport ? { transport } : {}) }) as InventoryEntry;
 const mach = (id: string, machine: string, entries: InventoryEntry[], extra: Partial<CatalogMachine> = {}): CatalogMachine => ({
   id,
@@ -33,11 +33,11 @@ describe("model catalog reachability", () => {
     expect(row(c, "claude-sonnet-5-5")).toMatchObject({ kind: "chat", codingChat: true });
   });
 
-  it("reaches a chat model by the provider's key slot, by subscription transport, and not by a Deepgram key", () => {
+  it("reaches a chat model by the provider's key slot, not by a plug-in wolf's transport, and not by a Deepgram key", () => {
     const keyed = modelCatalog({ machine: "m1" }, [mach("m1", "box", [workerd([{ slot: "anthropic", present: true }])])]);
     expect(row(keyed, "claude-sonnet-5-5")).toMatchObject({ reachable: true });
-    const sub = modelCatalog({ wolf: "alpha" }, [mach("m1", "box", [workerd([]), wolfd("alpha", "subscription")])]);
-    expect(row(sub, "claude-sonnet-5-5")).toMatchObject({ reachable: true });
+    const sub = modelCatalog({ wolf: "alpha" }, [mach("m1", "box", [workerd([]), wolfd("alpha", "plugin")])]);
+    expect(row(sub, "claude-sonnet-5-5")).toMatchObject({ reachable: false, reason: "no-key" });
     const dg = modelCatalog({ machine: "m1" }, [mach("m1", "box", [workerd([{ slot: "deepgram", present: true }])])]);
     expect(row(dg, "claude-sonnet-5-5")).toMatchObject({ reachable: false, reason: "no-key" });
     expect(row(dg, "nova-3")).toMatchObject({ reachable: true });

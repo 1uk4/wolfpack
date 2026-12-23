@@ -467,10 +467,10 @@ describe("Supervisor (Pack key file)", { timeout: 20_000 }, () => {
     expect(readFileSync(dumpOf("on"), "utf8")).toMatch(/ops[\\/]activity[\\/]alpha$/);
   });
 
-  it("never hands the Pack's Anthropic key to a subscription wolf, nor to one whose transport is unknown", async () => {
+  it("never hands the Pack's Anthropic key to a plug-in wolf, nor to one whose transport is unknown", async () => {
     const m = makeWolves("sub", "unknown", "api");
     root = m.root;
-    writeFileSync(join(root, "sub", "models.json"), '{"transport": "subscription"}');
+    writeFileSync(join(root, "sub", "models.json"), '{"transport": "plugin"}');
     writeFileSync(join(root, "api", "models.json"), '{"transport": "api"}');
     const keyFile = join(root, "keys.env");
     writeFileSync(keyFile, "ANTHROPIC_API_KEY=pack-one\n");

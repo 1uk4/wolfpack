@@ -372,7 +372,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       busy: (n) => supervisor.wolfBusy(n),
       transport: (n) => {
         const c = supervisor.configs().find((x) => x.identity.name === n);
-        return c ? wolfTransport(c, opts.env ?? process.env) : "subscription";
+        return c ? wolfTransport(c, opts.env ?? process.env) : "plugin";
       },
       // Key presence (masks only, never values) so the Pack's Keys grid can show it.
       ...(opts.keyFile
@@ -413,7 +413,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
             checker: new KeyChecker({ fetch: globalThis.fetch as unknown as FetchLike }),
             mode: opts.keyFileMode,
             // Only the Anthropic key feeds the wolves; Deepgram feeds the console, which reads the file itself.
-            // Only API-key wolves ever received the key, so only they restart; a subscription wolf is never touched.
+            // Only API-key wolves ever received the key, so only they restart; a plug-in wolf is never touched.
             restartWolvesUsing: async (slot) =>
               slot === "anthropic" && !linkOnly
                 ? (await restartWolves(wolfControl, apiWolfNames(supervisor.configs(), opts.env ?? process.env))).data.restarted

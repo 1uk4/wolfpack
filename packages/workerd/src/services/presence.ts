@@ -133,7 +133,7 @@ export interface PresenceReporterOptions {
   /** Whether a turn is running in the named wolf (supervisor.wolfBusy). Absent = busy is not reported. */
   busy?: (name: string) => Promise<boolean>;
   /** A wolf's transport (wolfTransport). Absent = not reported. */
-  transport?: (name: string) => "api" | "subscription";
+  transport?: (name: string) => "api" | "plugin";
   intervalMs?: number;
   probeTimeoutMs?: number;
   /** How often wolfds are probed between reports; a wolf whose state changed triggers a report at once. Default 1 s (a wolf that finishes starting after the welcome shows online within a second). */

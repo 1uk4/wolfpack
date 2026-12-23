@@ -11,6 +11,11 @@ import type { Handler } from "../router.js";
 const auditLabel = (l: string) => JSON.stringify(l.slice(0, 40));
 
 /** The route names this module registers (ctx-free, for the route-table guard). */
+/** The wire shape of the signing key: kid and the PEM string (PairResponseSchema), not the store's object. */
+function pairKey(k: { kid: string; publicKeyPem: string }) {
+  return { kid: k.kid, publicKey: k.publicKeyPem };
+}
+
 export const AUTH_ROUTE_NAMES = [
   "hubPairPage",
   "hubInstall",
@@ -64,7 +69,7 @@ const routes: Record<AuthRouteName, Handler> = {
         token: out.token,
         tokenId: out.tokenId,
         ...(out.hostId ? { hostId: out.hostId } : {}),
-        ...(out.signedToken ? { signedToken: out.signedToken, publicKey: ctx.tokens.publicKey() } : {}),
+        ...(out.signedToken ? { signedToken: out.signedToken, ...pairKey(ctx.tokens.publicKey()) } : {}),
       });
     } catch (e) {
       if (e instanceof HubError && e.code === "unauthenticated") ctx.authLimits.recordPairFailure(addr, t);

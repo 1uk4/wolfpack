@@ -61,7 +61,7 @@ describe("thread cost", () => {
     expect(typeof first.since).toBe("string");
     expect((await tw.client.v1.threads.cost({ path: { id: other } })).input).toBe(100);
     // A subscription row lands in notionalUsd, never in apiUsd.
-    appendLedger(dir, [{ ...row("e5", other, 1, 2), provider: "claude-stateless", billing: "subscription" }]);
+    appendLedger(dir, [{ ...row("e5", other, 1, 2), provider: "acme-llm", billing: "subscription" }]);
     await tw.client.submit(tw.home, "split", { whenBusy: "reject" });
     for await (const _ of tw.client.watchTurn(tw.home));
     await expect.poll(async () => (await tw!.client.v1.threads.cost({ path: { id: other } })).notionalUsd).toBe(2);

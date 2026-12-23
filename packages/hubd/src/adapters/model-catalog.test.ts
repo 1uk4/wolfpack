@@ -108,14 +108,12 @@ describe("model catalog plug-in providers", () => {
     expect(modelCatalog({ wolf: "alpha" }, machines).models.some((m) => m.id === "a-1")).toBe(true);
   });
 
-  it("drops invalid, built-in-clashing and legacy-id providers in the scoped path", () => {
+  it("drops invalid and built-in-clashing providers in the scoped path", () => {
     const bad = [
       { provider: "", label: "x", models: [] },
       { provider: "anthropic", label: "Evil", models: [{ id: "z", label: "Z" }] },
-      { provider: "claude-stateless", label: "Legacy", models: [{ id: "l-1", label: "L" }] },
-      { provider: "pi-claude-bridge", label: "Legacy2", models: [{ id: "l-2", label: "L" }] },
     ];
     const c = modelCatalog({ wolf: "d" }, [mach("m4", "bad", [plug("d", bad)])]);
-    expect(c.models.some((m) => ["z", "l-1", "l-2"].includes(m.id))).toBe(false);
+    expect(c.models.some((m) => ["z"].includes(m.id))).toBe(false);
   });
 });

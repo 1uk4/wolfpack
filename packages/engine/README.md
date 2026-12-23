@@ -14,7 +14,7 @@ Above `kb-core`, `client` and `workspaces`, below the `kb-*` packages, `memory`,
 
 - `turn/` the turn loop, compaction, backup, cards, conversation reader.
 - `tools/` built-in tools, read-only tools, fence, change hook, test rules, process tags (`proc-tag.ts`: WOLFPACK_OWNER/CMD tagging, `listTagged`, `killTagged`, `reapOwner`; reaps a bash command's leftovers).
-- `providers/` model providers (claude-stateless, anthropic adapters, dropped-call handling).
+- `providers/` model providers (anthropic, the plug-in provider hook, dropped-call handling).
 - `models/` model registry, engine usage and retries, focus verdict, pipeline models.
 - `config/` engine config, host lock, tuning, wolf config.
 - `guards/` command and worker guards.

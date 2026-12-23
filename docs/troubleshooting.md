@@ -60,9 +60,9 @@ The nine most common first-run errors. Run `wolfpack doctor` first: it names the
 
 ## 9. Git dependency fetch fails
 
-- Symptom: `pnpm install` errors fetching `pi-claude-bridge-stateless` from `github.com/1uk4/pi-claude-bridge`.
+- Symptom: `pnpm install` errors fetching a git dependency.
 - Cause: no network to GitHub, a proxy or VPN, or git not working.
-- Fix: check `git ls-remote https://github.com/1uk4/pi-claude-bridge.git`. Fix the network or proxy, then run `./install.sh` again.
+- Fix: check `git ls-remote` on the failing URL. Fix the network or proxy, then run `./install.sh` again.
 - Doctor check: `network` (a warning, and it tests api.anthropic.com).
 
 ## Still stuck

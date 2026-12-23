@@ -29,7 +29,7 @@ const LEDGER =
       ts: "2026-10-20T13:00:00Z",
       model: "m2",
       billing: "subscription",
-      provider: "claude-stateless",
+      provider: "acme-llm",
       use: "subagent",
       costUsd: 1.25,
       costSource: "notional",

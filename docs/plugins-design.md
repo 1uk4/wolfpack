@@ -208,7 +208,7 @@ plugins:
   subagents: true
   visual-tools: true
   memory: true
-  claude-bridge: true       # installed third-party or first-party-optional
+  acme-bridge: true         # installed third-party or first-party-optional
   github:
     config: { defaultRepo: 1uk4/wolfpack }
 ```
@@ -308,7 +308,7 @@ Each step ships alone and leaves the wolf working. Plugins are bundled with the 
 
 **Legacy.** `wolfpack sync` today deploys extension bundles to `<den>/extensions/<name>/index.js` (see `packages/cli/src/bundle.ts` and the `AVAILABLE_EXTENSIONS` registry in `packages/cli/src/core/extensions.ts`). After step 4 the registry keeps only `telegram` and `browser`, and sync stops shipping memory as a den extension.
 
-**Outside the five.** The Claude subscription bridge (work-wolfpack-dcyQcRG) ships as a provider plugin (`claude-bridge`) from the existing `claude-stateless` / `pi-claude-bridge` code. GitHub (work-wolfpack-X81Bly4) ships as a tools-only plugin.
+**Outside the five.** A login-based provider (work-wolfpack-dcyQcRG) ships as an external provider plugin outside this repository (ADR 0124). GitHub (work-wolfpack-X81Bly4) ships as a tools-only plugin.
 
 ## 11. Licensing
 
@@ -350,7 +350,7 @@ Decided by the owner (2026-11-28): (2) JSON Schema for tool parameters; (3) priv
 9. **Migrate visual-tools.** Inventory done; the plugin owns `show_view` and diagram tools; disabling removes them.
 10. **Migrate subagents.** The four subagent tools come from the plugin; disabling removes them.
 11. **Migrate memory.** Memory is a bundled plugin; with it off the wolf is stateless and task tools still work; first run works offline.
-12. **Claude bridge plugin.** Subscription bridge installs as a provider plugin and passes the existing `claude-stateless` tests.
+12. **External provider plugin.** A login-based provider installs as a provider plugin from a private repository (ADR 0124).
 13. **GitHub plugin.** Tools-only plugin gives PRs, issues and CI status.
 14. **Contract tests in CI.** Every first-party plugin builds against the SDK d.ts only and loads through the host loader.
 15. **Docs.** Author guide, generated API reference, example plugin, docs-tree page (work-wolfpack-TfnlGbl), changelog, and semver and deprecation policy.

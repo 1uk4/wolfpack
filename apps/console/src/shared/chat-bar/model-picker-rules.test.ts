@@ -83,3 +83,14 @@ describe("tierLabel", () => {
     assert.equal(tierLabel(dup, "sonnet-x"), "Sonnet X");
   });
 });
+
+describe("tier provider absent from the catalog", () => {
+  const rows = [
+    { provider: "anthropic", id: "sonnet-x", label: "Sonnet X" },
+    { provider: "plugin", id: "sonnet-x", label: "Sonnet X 1M" },
+  ];
+  it("falls back to the id lookup and the pick and label agree", () => {
+    assert.deepEqual(tierPick(rows, "sonnet-x", "ghost"), { provider: "anthropic", id: "sonnet-x" });
+    assert.equal(tierLabel(rows, "sonnet-x", "ghost"), "Sonnet X");
+  });
+});

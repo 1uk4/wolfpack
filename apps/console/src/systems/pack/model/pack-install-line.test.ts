@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { installHubUrl, installLine } from "./index.ts";
+import { guessHubAddress, installHubUrl, installLine } from "./index.ts";
 
 describe("install line for a new machine", () => {
   it("quotes the URL and code exactly as the CLI's machine add does", () => {
@@ -18,5 +18,14 @@ describe("install line for a new machine", () => {
   });
   it("refuses an origin with characters that break the quoting", () => {
     assert.ok("problem" in installHubUrl("https://hub.example/a'b"));
+  });
+});
+
+describe("Hub address prefill", () => {
+  it("prefers the last typed address, then a reachable origin, else empty", () => {
+    assert.equal(guessHubAddress("https://mine.ts.net", "https://hub.example"), "https://mine.ts.net");
+    assert.equal(guessHubAddress(null, "https://hub.example"), "https://hub.example");
+    assert.equal(guessHubAddress(null, "http://127.0.0.1:3230"), "");
+    assert.equal(guessHubAddress("  ", "http://localhost:3231"), "");
   });
 });

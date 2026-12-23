@@ -9,6 +9,21 @@ afterEach(() => unmountView());
 const state = { status: "connected" };
 const connected = { get: () => state, subscribe: () => () => {} } as never;
 
+const store = new Map<string, string>();
+Object.assign(window, { localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) } });
+const origin = (o: string) => Object.assign(window.location, { origin: o });
+afterEach(() => {
+  store.clear();
+  origin("https://hub.example");
+});
+
+function typeInto(input: HTMLInputElement, value: string) {
+  act(() => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input) as object, "value")!.set!.call(input, value);
+    input.dispatchEvent(new window.Event("input", { bubbles: true }));
+  });
+}
+
 function fakeApi(mintFails = false) {
   const calls: string[] = [];
   const api = {
@@ -71,5 +86,28 @@ describe("Add machine", () => {
     assert.ok(f.calls.includes("create box1 e1"));
     assert.doesNotMatch(text(m.host), /curl -fsSL/);
     assert.match(text(m.host), /mint down|unavailable|could not|failed/i);
+  });
+
+  it("on localhost the Hub address starts empty with a warning, and typing a Tailscale address rebuilds the line and is remembered", async () => {
+    origin("http://127.0.0.1:3230");
+    const m = await mountView(<MachinesSection />, { hash: "#/pack", api: fakeApi().api });
+    await add(m.host, "box1");
+    const field = m.host.querySelector<HTMLInputElement>("input[aria-label='Hub address']")!;
+    assert.equal(field.value, "");
+    assert.doesNotMatch(text(m.host), /curl -fsSL/);
+    typeInto(field, "http://127.0.0.1:1");
+    assert.match(text(m.host), /only works on this computer/);
+    typeInto(field, "https://box.tail1.ts.net/");
+    assert.match(text(m.host), /--hub 'https:\/\/box\.tail1\.ts\.net' --code 'ABCD-1234'/);
+    assert.doesNotMatch(text(m.host), /only works on this computer/);
+    assert.equal(store.get("wolfpack:install-hub-address"), "https://box.tail1.ts.net");
+  });
+
+  it("prefers the remembered address over the page origin", async () => {
+    store.set("wolfpack:install-hub-address", "https://mine.ts.net");
+    const m = await mountView(<MachinesSection />, { hash: "#/pack", api: fakeApi().api });
+    await add(m.host, "box1");
+    assert.equal(m.host.querySelector<HTMLInputElement>("input[aria-label='Hub address']")!.value, "https://mine.ts.net");
+    assert.match(text(m.host), /--hub 'https:\/\/mine\.ts\.net'/);
   });
 });

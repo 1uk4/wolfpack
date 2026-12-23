@@ -40,7 +40,7 @@ import {
 import { InstructionsPanel } from "./instructions";
 import { MachineCards } from "./machines";
 import { Notice } from "./notice";
-import { healthTone, installHubUrl, installLine, linkTone, pairingLink, type MachineRow, type WolfRowView } from "../model";
+import { healthTone, guessHubAddress, installHubUrl, installLine, linkTone, pairingLink, type MachineRow, type WolfRowView } from "../model";
 
 export function MachinesSection({ updatePollMs }: { updatePollMs?: number } = {}): ReactNode {
   const q = useMachines();
@@ -54,6 +54,8 @@ export function MachinesSection({ updatePollMs }: { updatePollMs?: number } = {}
   );
 }
 
+const HUB_ADDRESS_KEY = "wolfpack:install-hub-address";
+
 function AddMachine(): ReactNode {
   const writes = useWritesEnabled();
   const add = useNoticed(useAddMachine());
@@ -61,14 +63,23 @@ function AddMachine(): ReactNode {
   const [code, setCode] = useState<string | null>(null);
   const [copyFailed, setCopyFailed] = useState(false);
   const [copied, setCopied] = useState(false);
-  const hub = installHubUrl(window.location.origin);
+  const [address, setAddress] = useState("");
+  const hub = installHubUrl(address);
   const line = code && "url" in hub ? installLine(hub.url, code) : null;
+  const edit = (v: string) => {
+    setAddress(v);
+    const r = installHubUrl(v.trim());
+    if ("url" in r) window.localStorage?.setItem(HUB_ADDRESS_KEY, r.url);
+  };
   const valid = /^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$/.test(name);
   const submit = () => {
     setCode(null);
     setCopied(false);
     setCopyFailed(false);
-    void add.run({ name }, `Machine ${name} added. It shows offline until it pairs.`, (r) => setCode(r.code));
+    void add.run({ name }, `Machine ${name} added. It shows offline until it pairs.`, (r) => {
+      setAddress(guessHubAddress(window.localStorage?.getItem(HUB_ADDRESS_KEY) ?? null, window.location.origin));
+      setCode(r.code);
+    });
   };
   const copy = (text: string) => {
     setCopyFailed(false);
@@ -101,6 +112,17 @@ function AddMachine(): ReactNode {
       <Notice notice={add.notice} />
       {code ? (
         <div className="flex flex-col gap-2 rounded-md border border-border p-3 text-sm">
+          <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+            Hub address
+            <input
+              aria-label="Hub address"
+              placeholder="https://your-hub.tailnet.ts.net"
+              value={address}
+              onChange={(e) => edit(e.target.value)}
+              onInput={(e) => edit((e.target as HTMLInputElement).value)}
+              className="min-h-11 rounded-md border border-border bg-background px-3 text-sm text-foreground"
+            />
+          </label>
           {line ? (
             <>
               <code className="break-all text-xs">{line}</code>
@@ -120,7 +142,7 @@ function AddMachine(): ReactNode {
           ) : (
             <>
               <p role="alert" className="text-xs text-destructive">
-                {"problem" in hub ? hub.problem : ""}
+                {address.trim() === "" ? "Enter the address the new machine reaches the hub at." : "problem" in hub ? hub.problem : ""}
               </p>
               <div>
                 <Button onClick={() => setCode(null)}>Done</Button>

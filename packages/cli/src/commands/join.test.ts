@@ -3,9 +3,9 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { CliError } from "../cli/errors.js";
-import { join, launchdPlist, systemdUnit, type JoinDeps, type RunResult } from "./join.js";
+import { join, type JoinDeps, type RunResult } from "./join.js";
 
-function setup(platform: NodeJS.Platform, opts: { reachable?: boolean; pairStatus?: number } = {}) {
+function setup(platform: NodeJS.Platform, opts: { reachable?: boolean; pairStatus?: number; tokenRejected?: boolean; fail?: string[] } = {}) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "join-"));
   const bundle = path.join(home, "bundle");
   fs.mkdirSync(bundle);
@@ -20,16 +20,19 @@ function setup(platform: NodeJS.Platform, opts: { reachable?: boolean; pairStatu
     uid: 501,
     user: "me",
     node: "/n/node",
-    fetch: (async () => {
+    fetch: (async (url: string) => {
       if (opts.reachable === false) throw new TypeError("fetch failed");
+      if (String(url).endsWith("/v1/link") && opts.tokenRejected) return new Response("no", { status: 401 });
       return new Response("{}");
     }) as typeof fetch,
     run: (cmd, args): RunResult => {
-      calls.push([cmd, ...args].join(" "));
+      const line = [cmd, ...args].join(" ");
+      calls.push(line);
+      if (opts.fail?.some((f) => line.includes(f))) return { status: 1, stdout: "", stderr: "boom" };
       if (args.includes("pair")) {
         if (opts.pairStatus) return { status: opts.pairStatus, stdout: "", stderr: "pairing failed (401): bad code" };
         fs.mkdirSync(cfg, { recursive: true });
-        fs.writeFileSync(path.join(cfg, "hub.json"), JSON.stringify({ hubUrl: "https://hub.ts.net", token: "t", hostId: "h" }));
+        fs.writeFileSync(path.join(cfg, "hub.json"), JSON.stringify({ hubUrl: args[args.indexOf("pair") + 1], token: "t", hostId: "h" }));
       }
       return { status: 0, stdout: "ok", stderr: "" };
     },
@@ -38,6 +41,8 @@ function setup(platform: NodeJS.Platform, opts: { reachable?: boolean; pairStatu
   };
   return { home, cfg, deps, calls, logs };
 }
+
+const UNIT = ".config/systemd/user/wolfpack-workerd.service";
 
 describe("wolfpack join", () => {
   it("fails with the Tailscale hint when the hub is unreachable, before pairing", async () => {
@@ -55,11 +60,12 @@ describe("wolfpack join", () => {
     expect(s.calls[0]).toMatch(/^\/n\/node .*workerd\.mjs pair https:\/\/hub\.ts\.net machine:abc$/);
     expect(s.calls).toContain("systemctl --user enable --now wolfpack-workerd.service");
     expect(s.calls).toContain("loginctl enable-linger me");
-    const unit = fs.readFileSync(path.join(s.home, ".config/systemd/user/wolfpack-workerd.service"), "utf8");
+    const unit = fs.readFileSync(path.join(s.home, UNIT), "utf8");
     expect(unit).toContain(`"--key-file" "${s.cfg}/keys.env"`);
     expect(unit).toContain(`"--wolves" "${s.home}/wolves/local"`);
     expect(unit).toContain("WantedBy=default.target");
     expect(fs.statSync(path.join(s.cfg, "keys.env")).mode & 0o777).toBe(0o600);
+    expect(fs.statSync(s.cfg).mode & 0o777).toBe(0o700);
   });
 
   it("re-running keeps the pairing and does not redeem the code again", async () => {
@@ -79,15 +85,66 @@ describe("wolfpack join", () => {
   it("writes a launchd LaunchAgent and bootstraps it on macOS", async () => {
     const s = setup("darwin");
     await join({ hub: "https://hub.ts.net", code: "c" }, s.deps);
-    expect(s.calls).toContain(`launchctl bootstrap gui/501 ${s.home}/Library/LaunchAgents/com.wolfpack.workerd.plist`);
-    const plist = fs.readFileSync(path.join(s.home, "Library/LaunchAgents/com.wolfpack.workerd.plist"), "utf8");
+    const plistPath = path.join(s.home, "Library", "LaunchAgents", "com.wolfpack.workerd.plist");
+    expect(s.calls).toContain(`launchctl bootstrap gui/501 ${plistPath}`);
+    const plist = fs.readFileSync(plistPath, "utf8");
     expect(plist).toContain("<string>--key-file</string>");
     expect(plist).toContain("<key>RunAtLoad</key><true/>");
   });
 
-  it("escapes xml in the plist and quotes the systemd command", () => {
-    const p = { home: "/h", configDir: "/h/c", keyFile: "/h/c/k", wolvesDir: "/h/a&b", workerd: "/b/workerd.mjs", node: "/n", port: 7142, logDir: "/h/l" };
-    expect(launchdPlist(p, "/bin")).toContain("/h/a&amp;b");
-    expect(systemdUnit(p)).toContain('ExecStart="/n" "/b/workerd.mjs"');
+  it("--no-start writes the unit but runs no systemctl", async () => {
+    const s = setup("linux");
+    await join({ hub: "https://hub.ts.net", code: "c", noStart: true }, s.deps);
+    expect(fs.existsSync(path.join(s.home, UNIT))).toBe(true);
+    expect(s.calls.filter((c) => c.startsWith("systemctl"))).toEqual([]);
+    expect(s.logs.join("\n")).toContain("not started");
+  });
+
+  it("explains a failing systemctl --user", async () => {
+    const s = setup("linux", { fail: ["enable --now"] });
+    await expect(join({ hub: "https://hub.ts.net", code: "c" }, s.deps)).rejects.toThrow(/systemctl --user failed: boom[\s\S]*systemd user session/);
+  });
+
+  it("fails when the service is not active after the start", async () => {
+    const s = setup("linux", { fail: ["is-active"] });
+    await expect(join({ hub: "https://hub.ts.net", code: "c" }, s.deps)).rejects.toThrow(/did not start[\s\S]*journalctl/);
+  });
+
+  it("only notes (does not fail) when linger cannot be enabled", async () => {
+    const s = setup("linux", { fail: ["enable-linger"] });
+    await join({ hub: "https://hub.ts.net", code: "c" }, s.deps);
+    expect(s.logs.join("\n")).toContain("sudo loginctl enable-linger me");
+  });
+
+  it("re-pairs with the code for a different hub, and keeps the key file on re-run", async () => {
+    const s = setup("linux");
+    await join({ hub: "https://hub.ts.net", code: "c1" }, s.deps);
+    fs.writeFileSync(path.join(s.cfg, "keys.env"), "ANTHROPIC_API_KEY=secret\n");
+    s.calls.length = 0;
+    await join({ hub: "https://other.ts.net", code: "c2" }, s.deps);
+    expect(s.calls.some((c) => c.endsWith("pair https://other.ts.net c2"))).toBe(true);
+    expect(fs.readFileSync(path.join(s.cfg, "keys.env"), "utf8")).toBe("ANTHROPIC_API_KEY=secret\n");
+    expect(fs.statSync(path.join(s.cfg, "keys.env")).mode & 0o777).toBe(0o600);
+  });
+
+  it("re-pairs when the hub rejects the saved token", async () => {
+    const s = setup("linux", { tokenRejected: true });
+    fs.mkdirSync(s.cfg, { recursive: true });
+    fs.writeFileSync(path.join(s.cfg, "hub.json"), JSON.stringify({ hubUrl: "https://hub.ts.net", token: "old", hostId: "h" }));
+    await join({ hub: "https://hub.ts.net", code: "fresh" }, s.deps);
+    expect(s.calls.some((c) => c.endsWith("pair https://hub.ts.net fresh"))).toBe(true);
+    expect(s.logs.join("\n")).toContain("rejected");
+  });
+
+  it("escapes % and $ in the systemd unit and xml in the plist", async () => {
+    const s = setup("linux");
+    await join({ hub: "https://hub.ts.net", code: "c", wolvesDir: path.join(s.home, "100%/$HOME/a&b") }, s.deps);
+    const unit = fs.readFileSync(path.join(s.home, UNIT), "utf8");
+    expect(unit).toContain(`"${s.home}/100%%/$$HOME/a&b"`);
+    expect(unit).toContain("Restart=on-failure");
+    expect(unit).toContain('Environment="HOME=');
+    const m = setup("darwin");
+    await join({ hub: "https://hub.ts.net", code: "c", wolvesDir: path.join(m.home, "a&b") }, m.deps);
+    expect(fs.readFileSync(path.join(m.home, "Library", "LaunchAgents", "com.wolfpack.workerd.plist"), "utf8")).toContain(`${m.home}/a&amp;b`);
   });
 });

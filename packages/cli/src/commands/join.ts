@@ -97,21 +97,24 @@ export function workerdArgs(p: JoinPaths): string[] {
   return [p.node, p.workerd, "--wolves", p.wolvesDir, "--host", "127.0.0.1", "--port", String(p.port), "--key-file", p.keyFile];
 }
 
-const q = (s: string) => `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+/** A systemd word: double-quoted, with \\ and " escaped, and % and $ doubled (systemd expands both specifiers and variables). */
+const q = (s: string) => `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/%/g, "%%").replace(/\$/g, "$$$$")}"`;
 
 export function systemdUnit(p: JoinPaths): string {
   return `[Unit]
 Description=Wolfpack worker (workerd)
 After=network-online.target
 Wants=network-online.target
+StartLimitIntervalSec=120
+StartLimitBurst=10
 
 [Service]
 Type=simple
-Environment=HOME=${p.home}
-Environment=WORKERD_CONFIG_DIR=${p.configDir}
-Environment=WORKERD_WOLFD_ENTRY=${wolfdEntry(p)}
+Environment=${q(`HOME=${p.home}`)}
+Environment=${q(`WORKERD_CONFIG_DIR=${p.configDir}`)}
+Environment=${q(`WORKERD_WOLFD_ENTRY=${wolfdEntry(p)}`)}
 ExecStart=${workerdArgs(p).map(q).join(" ")}
-Restart=always
+Restart=on-failure
 RestartSec=5
 
 [Install]
@@ -172,6 +175,17 @@ function pairedWith(configDir: string): string | undefined {
   }
 }
 
+/** An authed call with the saved worker token: only a 401/403 means it was revoked (any other answer, even an error page, keeps it). */
+async function tokenStillWorks(configDir: string, hub: string, f: typeof fetch): Promise<boolean> {
+  try {
+    const j = JSON.parse(readFileSync(path.join(configDir, "hub.json"), "utf8")) as { token?: string };
+    const r = await f(`${hub}/v1/link`, { headers: { authorization: `Bearer ${j.token ?? ""}` }, signal: AbortSignal.timeout(8000) });
+    return r.status !== 401 && r.status !== 403;
+  } catch {
+    return false;
+  }
+}
+
 async function checkReachable(hub: string, f: typeof fetch): Promise<void> {
   try {
     await f(`${hub}/healthz`, { signal: AbortSignal.timeout(8000) });
@@ -188,9 +202,11 @@ export async function join(o: JoinOptions, d: JoinDeps): Promise<void> {
   await checkReachable(hub, d.fetch);
 
   const already = pairedWith(p.configDir);
-  if (already === hub) {
+  const keep = already === hub && (await tokenStillWorks(p.configDir, hub, d.fetch));
+  if (keep) {
     d.log(`already paired with ${hub}; keeping the existing pairing`);
   } else {
+    if (already === hub) d.log(`the saved pairing for ${hub} was rejected; pairing again with the code`);
     if (!o.code) throw new UsageError("--code <pairing code> is required (this machine is not paired with that hub yet)");
     const r = d.run(p.node, [p.workerd, "pair", hub, o.code], { ...d.env, WORKERD_CONFIG_DIR: p.configDir });
     if (r.status !== 0) throw new CliError("failed", `pairing failed: ${(r.stderr || r.stdout).trim() || `exit ${r.status}`}`);
@@ -198,6 +214,8 @@ export async function join(o: JoinOptions, d: JoinDeps): Promise<void> {
   }
 
   mkdirSync(p.configDir, { recursive: true, mode: 0o700 });
+  chmodSync(p.configDir, 0o700);
+  if (existsSync(path.join(p.configDir, "hub.json"))) chmodSync(path.join(p.configDir, "hub.json"), 0o600);
   if (!existsSync(p.keyFile)) closeSync(openSync(p.keyFile, "a", 0o600));
   chmodSync(p.keyFile, 0o600);
   mkdirSync(p.wolvesDir, { recursive: true });
@@ -220,7 +238,10 @@ export async function join(o: JoinOptions, d: JoinDeps): Promise<void> {
       const r2 = r1.status === 0 ? sc("enable", "--now", `${SERVICE_NAME}.service`) : r1;
       if (r2.status !== 0)
         throw new CliError("failed", `systemctl --user failed: ${(r2.stderr || r2.stdout).trim()}\nIs a systemd user session running? Log in again, or run \`systemctl --user daemon-reload\`.`);
-      sc("restart", `${SERVICE_NAME}.service`); // pick up a rewritten unit on re-run
+      const r3 = sc("restart", `${SERVICE_NAME}.service`); // pick up a rewritten unit on re-run
+      const r4 = r3.status === 0 ? sc("is-active", `${SERVICE_NAME}.service`) : r3;
+      if (r4.status !== 0)
+        throw new CliError("failed", `the worker service did not start: ${(r4.stderr || r4.stdout).trim() || "not active"}\nSee: journalctl --user -u ${SERVICE_NAME}`);
       const l = d.run("loginctl", ["enable-linger", d.user]);
       if (l.status !== 0) d.log(`note: could not enable linger; to start the worker at boot without a login run: sudo loginctl enable-linger ${d.user}`);
     }

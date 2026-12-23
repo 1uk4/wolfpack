@@ -98,4 +98,83 @@ describe("static shell boot", () => {
     assert.equal(calls, 2);
     assert.match(host.textContent ?? "", /Loading/);
   });
+  it("on a cold open with a paired browser and the hub down, renders only the unreachable page: no shell, no saved names", async () => {
+    const realFetch = globalThis.fetch;
+    localStorage.setItem("wolfpack.hub-token", "hub-token");
+    globalThis.fetch = (async () => {
+      throw new TypeError("network down");
+    }) as typeof fetch;
+    const host = document.createElement("div");
+    Object.assign(window, { location: { pathname: "/", search: "", hash: "#/" }, history: { replaceState: () => undefined } });
+    try {
+      const create = ((systems, config) =>
+        createRuntime(systems, { ...config, desktopBundle: true, directOrigin: "http://hub.test", probeIntervalMs: 60_000 })) as typeof createRuntime;
+      root = createRoot(host);
+      await act(async () => {
+        root!.render(<App systems={[]} create={create} />);
+        await tick();
+        await tick();
+      });
+      const text = host.textContent ?? "";
+      assert.match(text, /reach your pack/);
+      assert.equal(host.querySelector("nav"), null);
+      assert.doesNotMatch(text, /hub\.test|Settings|Threads/);
+    } finally {
+      globalThis.fetch = realFetch;
+      localStorage.removeItem("wolfpack.hub-token");
+    }
+  });
+  it("on a cold open with a paired browser and the first probe still pending, renders a bare splash: no shell, no page", async () => {
+    const realFetch = globalThis.fetch;
+    localStorage.setItem("wolfpack.hub-token", "hub-token");
+    // Mode detection answers; the client's own requests (they carry the client header) never do.
+    globalThis.fetch = ((_i: RequestInfo | URL, init?: RequestInit) =>
+      new Headers(init?.headers).get("x-wolfpack-client") ? new Promise(() => {}) : Promise.resolve(new Response("{}", { status: 200 }))) as typeof fetch;
+    const host = document.createElement("div");
+    Object.assign(window, { location: { pathname: "/", search: "", hash: "#/" }, history: { replaceState: () => undefined } });
+    try {
+      const create = ((systems, config) =>
+        createRuntime(systems, { ...config, desktopBundle: true, directOrigin: "http://hub.test", probeIntervalMs: 60_000 })) as typeof createRuntime;
+      root = createRoot(host);
+      await act(async () => {
+        root!.render(<App systems={[]} create={create} />);
+        await tick();
+        await tick();
+      });
+      const text = host.textContent ?? "";
+      assert.equal(host.querySelector("nav"), null);
+      assert.doesNotMatch(text, /reach your pack|hub\.test|Settings|Threads/);
+      assert.ok(host.querySelector('[aria-label="Connecting"]'), `got: ${host.innerHTML.slice(0, 300)}`);
+    } finally {
+      globalThis.fetch = realFetch;
+      localStorage.removeItem("wolfpack.hub-token");
+    }
+  });
+  it("in StrictMode with a paired browser and the hub answering, opens the app: neither the splash nor the page stays", async () => {
+    const realFetch = globalThis.fetch;
+    localStorage.setItem("wolfpack.hub-token", "hub-token");
+    globalThis.fetch = (async () => new Response("{}", { status: 200, headers: { "content-type": "application/json" } })) as typeof fetch;
+    const host = document.createElement("div");
+    Object.assign(window, { location: { pathname: "/", search: "", hash: "#/" }, history: { replaceState: () => undefined } });
+    try {
+      const create = ((systems, config) =>
+        createRuntime(systems, { ...config, desktopBundle: true, directOrigin: "http://hub.test", probeIntervalMs: 60_000 })) as typeof createRuntime;
+      root = createRoot(host);
+      await act(async () => {
+        root!.render(
+          <React.StrictMode>
+            <App systems={[]} create={create} />
+          </React.StrictMode>,
+        );
+        await tick();
+        await tick();
+        await tick();
+      });
+      assert.equal(host.querySelector('[aria-label="Connecting"]'), null, host.innerHTML.slice(0, 200));
+      assert.doesNotMatch(host.textContent ?? "", /reach your pack/);
+    } finally {
+      globalThis.fetch = realFetch;
+      localStorage.removeItem("wolfpack.hub-token");
+    }
+  });
 });

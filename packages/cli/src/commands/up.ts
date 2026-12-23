@@ -56,7 +56,7 @@ export function writeEnvKey(file: string, key: string, value: string): void {
   fs.chmodSync(file, 0o600);
 }
 
-/** The generated models.json: the starter tiers on the chosen transport. */
+/** The generated models.json: the starter tiers on the API transport. */
 export function defaultModels(): string {
   const table = resolveModelTable({
     pack: STARTER_PACK_MODELS,
@@ -66,7 +66,7 @@ export function defaultModels(): string {
   return `${JSON.stringify(table, null, 2)}\n`;
 }
 
-/** Create <home>/wolves/<wolf> with wolf.yaml, AGENTS.md and models.json. Existing files are never overwritten, except models.json follows the transport. */
+/** Create <home>/wolves/<wolf> with wolf.yaml, AGENTS.md and models.json. Existing files are never overwritten, except models.json, which is rewritten on every start. */
 export function scaffoldWolf(o: Pick<UpOptions, "home" | "wolf">): { dir: string; created: boolean } {
   const dir = path.join(o.home, "wolves", o.wolf);
   const created = !fs.existsSync(path.join(dir, "wolf.yaml"));

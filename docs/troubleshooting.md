@@ -1,6 +1,6 @@
 # Troubleshooting
 
-The ten most common first-run errors. Run `wolfpack doctor` first: it names the check that catches each one.
+The nine most common first-run errors. Run `wolfpack doctor` first: it names the check that catches each one.
 
 ## 1. Node too old
 

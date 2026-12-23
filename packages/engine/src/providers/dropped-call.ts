@@ -150,7 +150,7 @@ export const withDroppedCallNet =
             const isAck = isEmptyAck(e.message);
             const ack = ackCtx && !committed && isAck;
             if (!committed && (ack || isDropped(slot, e.message))) {
-              log(ack ? `${pid}: EMPTY ACK (attempt ${attempt})` : `claude-stateless: DROPPED TOOL CALL (attempt ${attempt}): ${slot.rewrite}`);
+              log(ack ? `${pid}: EMPTY ACK (attempt ${attempt})` : `${pid}: DROPPED TOOL CALL (attempt ${attempt}): ${slot.rewrite}`);
               lastMsg = e.message;
               // Claude Code itself writes the ack into the resumed session file as a <synthetic> record (and the bridge's verify
               // skips such records), so the next round would replay it. Drop the file; the next round rebuilds it from pi's transcript.

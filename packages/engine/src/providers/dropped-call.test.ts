@@ -340,4 +340,26 @@ describe("withDroppedCallNet log prefix", () => {
     await collect(withDroppedCallNet(q, log)({ provider: "x" }, {}, {}));
     expect(log).toHaveBeenCalledWith("x: END TURN text length=11");
   });
+  it("uses the id on the DROPPED and EMPTY ACK lines, and falls back when the model has no provider", async () => {
+    const log = vi.fn();
+    await collect(withDroppedCallNet(rounds(dropped(), toolDone), log)({ provider: "x" }, {}, {}));
+    expect(log).toHaveBeenCalledWith(expect.stringMatching(/^x: DROPPED TOOL CALL \(attempt 1\)/));
+    const logAck = vi.fn();
+    const ack = () =>
+      (async function* () {
+        yield { type: "start" };
+        yield done(msg([{ type: "text", text: "No response requested." }]));
+      })();
+    const ctx = {
+      messages: [
+        { role: "user", content: "go" },
+        { role: "toolResult", toolName: "agent", content: [{ type: "text", text: "ok" }] },
+      ],
+    };
+    await collect(withDroppedCallNet(ack, logAck)({ provider: "x" }, ctx, {}));
+    expect(logAck).toHaveBeenCalledWith("x: EMPTY ACK (attempt 1)");
+    const log2 = vi.fn();
+    await collect(withDroppedCallNet(rounds(dropped(), toolDone), log2)({}, {}, {}));
+    expect(log2).toHaveBeenCalledWith(expect.stringMatching(/^claude-stateless: DROPPED TOOL CALL/));
+  });
 });

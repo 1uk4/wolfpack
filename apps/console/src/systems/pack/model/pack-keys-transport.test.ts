@@ -12,7 +12,7 @@ const chat = (p: ReturnType<typeof presence>) => cellText(cellOf(keyMachineOf(m,
 const memory = (p: ReturnType<typeof presence>) => cellText(cellOf(keyMachineOf(m, answer, p), "anthropic", true, "memory"));
 
 describe("Keys grid joins wolf transports from presence", () => {
-  it("shows via plug-in when every wolf is on the subscription", () => {
+  it("shows via plug-in when every wolf is on a plug-in provider", () => {
     const p = presence(
       [
         { kind: "wolfd", id: "a", transport: "subscription" },

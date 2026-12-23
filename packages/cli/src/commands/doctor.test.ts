@@ -56,6 +56,10 @@ describe("wolfpack doctor", () => {
     expect(empty.status).toBe("fail");
     expect(empty.fix).toBe("add ANTHROPIC_API_KEY=... to /h/.wolfpack/.env");
   });
+  it("fails the credential check when only CLAUDE_CODE_OAUTH_TOKEN is set", async () => {
+    const r = await by(good({ env: { CLAUDE_CODE_OAUTH_TOKEN: "t" }, exists: (p) => !p.includes(".claude"), readFile: () => undefined }));
+    expect(r.credential!.status).toBe("fail");
+  });
   it("fails when the home is not writable", async () => {
     expect((await by(good({ homeWritable: () => false }))).home!.status).toBe("fail");
   });

@@ -76,7 +76,12 @@ export function parse(argv: string[], commands: Command[] = COMMANDS): Parsed {
     const eq = tok.startsWith("--") ? tok.indexOf("=") : -1;
     const key = eq > 0 ? tok.slice(2, eq) : tok.startsWith("--") ? tok.slice(2) : tok.slice(1);
     const spec = specs.find((f) => (tok.startsWith("--") ? f.name === key : f.short === key));
-    if (!spec) throw new UsageError(`unknown flag ${eq > 0 ? tok.slice(0, eq) : tok} for "${name}"`);
+    if (!spec) {
+      const flag = eq > 0 ? tok.slice(0, eq) : tok;
+      const removed =
+        flag === "--subscription" ? "; the flag was removed (API keys only), see packages/engine/src/providers/README.md for provider plug-ins" : "";
+      throw new UsageError(`unknown flag ${flag} for "${name}"${removed}`);
+    }
     if (spec.name === "help") return { kind: "help", group: command.group, verb: command.verb };
     if (spec.type === "boolean") {
       if (eq > 0) throw new UsageError(`flag --${spec.name} takes no value`);

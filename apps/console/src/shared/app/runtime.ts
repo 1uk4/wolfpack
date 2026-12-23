@@ -14,6 +14,7 @@ import { createDrafts, createSnapshotStore, snapshotPrefsCache } from "./device-
 
 export interface AuthState {
   paired: boolean;
+  /** True on a pack started by `wolfpack up`: wolfd answered GET /v1/keys with no token, so there is no hub, no pairing and no hub-only UI. */ local?: boolean;
   /** True when a 401 dropped the token (shows "pair again"). */ repair: boolean;
   /** True when workerd refused the signed token in direct mode: the hub token is still valid, only offline use needs a new pairing. */ offlineRepair?: boolean;
 }
@@ -62,13 +63,22 @@ export async function createRuntime(systems: readonly SystemManifest[], config: 
   };
   const client = createBrowserClient({ mode, prefsCache: snapshotPrefsCache(snapshots), fetch: reporting, client: consoleClientId() });
 
-  let auth: AuthState = { paired: client.isPaired(), repair: false };
+  // A pack started by `wolfpack up` has no hub and no pairing: its wolfd answers the key list without a token. One cheap probe at start; a hub says 401/404.
+  const local =
+    !client.isPaired() &&
+    (await client.api.localKeys.list().then(
+      (r) => r.local === true,
+      () => false,
+    ));
+  let auth: AuthState = { paired: client.isPaired() || local, repair: false, ...(local ? { local } : {}) };
   const authSubs = new Set<() => void>();
   const setAuth = (a: AuthState) => {
     auth = a;
     for (const f of [...authSubs]) f();
   };
-  client.onRepair(() => setAuth({ paired: false, repair: true }));
+  client.onRepair(() => {
+    if (!local) setAuth({ paired: false, repair: true });
+  });
   client.onOfflineRepair(() => setAuth({ paired: auth.paired, repair: false, offlineRepair: true }));
 
   const hub = createEventHub({
@@ -85,7 +95,7 @@ export async function createRuntime(systems: readonly SystemManifest[], config: 
   });
 
   async function refresh(): Promise<void> {
-    if (!client.isPaired()) return;
+    if (!client.isPaired() && !local) return;
     try {
       const r = await client.prefs.read<SystemId[]>(PREF_KEYS.hiddenSystems);
       hub.setAllowedTopics(new Set([...enabledTopics(systems, Array.isArray(r.value) ? r.value : []), ...SHELL_TOPICS]));

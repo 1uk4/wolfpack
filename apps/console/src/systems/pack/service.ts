@@ -3,6 +3,7 @@
 // devices list and the key names never are (tokens and secrets are not worth keeping). A key's value is never held here: the view seals it and the
 // service only sends what the view hands over.
 import { demoSubscription, saveDemoSubscription, subscriptionDemoOn } from "../../shared/app/subscription-demo";
+import { V1ClientError, isHubUnreachable } from "@wolfpack/client/browser";
 import { markPendingUpdate } from "./pending-update";
 import type { ActivityHistoryQuery, ActivityHistoryRowWire } from "@wolfpack/protocol";
 import type { QueryKey } from "@tanstack/react-query";
@@ -275,7 +276,10 @@ export const localKeyQueries = {
     queryFn: async () => {
       try {
         return (await api.localKeys.list()).keys;
-      } catch {
+      } catch (e) {
+        // A gateway error or timeout from the proxy is a failed refresh, not "this is a hub": throw so the query keeps its last answer, or a tick
+        // would be sent to the hub route and fail as "Not saved".
+        if (e instanceof V1ClientError && isHubUnreachable(e)) throw e;
         return null;
       }
     },

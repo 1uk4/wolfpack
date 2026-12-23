@@ -3,7 +3,7 @@ import { createConnectionStore, mountView, text, tick, unmountView } from "../..
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { act } from "react";
-import { generateMachineKeyPair, keyFingerprint, unseal } from "@wolfpack/client/browser";
+import { V1ClientError, generateMachineKeyPair, keyFingerprint, unseal } from "@wolfpack/client/browser";
 
 const { PackPage } = await import("./index.tsx");
 
@@ -159,7 +159,8 @@ const localRow = (over: { set?: boolean; needed?: boolean } = {}) => ({
   source: over.set ? ("file" as const) : ("none" as const),
   needed: over.needed !== false,
 });
-function localApi(over: { set?: boolean; reject?: string; failUses?: boolean; off?: boolean } = {}) {
+function localApi(over: { set?: boolean; reject?: string; failUses?: boolean; off?: boolean; listFailsAfterFirst?: boolean } = {}) {
+  let lists = 0;
   const calls = {
     set: [] as { path: { slot: string }; body: { key?: string; uses?: Record<string, boolean> } }[],
   };
@@ -167,7 +168,10 @@ function localApi(over: { set?: boolean; reject?: string; failUses?: boolean; of
   let uses: Record<string, boolean> = over.off ? { chat: false, memory: false } : {};
   const api = {
     localKeys: {
-      list: async () => ({ local: true, keys: [{ ...localRow({ set }), uses }] }),
+      list: async () => {
+        if (over.listFailsAfterFirst && lists++ > 0) throw new V1ClientError("unavailable", "bad gateway", undefined, undefined, 502);
+        return { local: true, keys: [{ ...localRow({ set }), uses }] };
+      },
       set: async (a: (typeof calls.set)[number]) => {
         calls.set.push(a);
         if (a.body.uses && over.failUses) throw new Error("wolfd says no");
@@ -361,6 +365,20 @@ describe("Pack keys: a local pack (no hub)", () => {
     assert.equal(tickBox(m3.host, "anthropic", /chat/i).checked, true);
   });
 
+  it("keeps saving ticks to the local route when a refresh of the key list fails, with no 'Not saved' line", async () => {
+    const f = localApi({ listFailsAfterFirst: true });
+    const hubCalls: string[] = [];
+    const api = { ...f.api, pack: { keyUses: async () => (hubCalls.push("get"), {}), setKeyUses: async () => (hubCalls.push("put"), {}) } };
+    const m = await mountView(<PackPage />, { hash: "#/pack?section=keys", api });
+    await waitFor(() => field(m.host, "Anthropic"), "the key field");
+    await untick(m.host, /memory/i);
+    await waitFor(() => f.calls.set.length === 1, "the first use change");
+    await untick(m.host, /chat/i);
+    await waitFor(() => f.calls.set.length === 2, "the second use change");
+    assert.deepEqual(hubCalls, []);
+    assert.ok(!/Not saved/.test(text(m.host)));
+  });
+
   it("shows the provider's reason when it rejects the key, and keeps the key out of the page", async () => {
     const m = await mountView(<PackPage />, {
       hash: "#/pack?section=keys",
@@ -383,8 +401,15 @@ describe("First-run key page", () => {
     await waitText(m.host, /Paste your API key to start/);
     assert.equal(m.host.querySelector("[data-testid=keys-target-acme]"), null);
     assert.match(text(m.host), /Manage all keys/);
-    await typeAndSave(m.host, "anthropic", "Anthropic");
-    await waitText(m.host, /app body/);
+    unmountView();
+    const conn = await mountView(<FirstRunGate>app body</FirstRunGate>, { hash: "#/settings?page=connections", api: localApi().api });
+    await waitText(conn.host, /app body/);
+    assert.ok(!/Paste your API key/.test(text(conn.host)));
+    unmountView();
+    const again = await mountView(<FirstRunGate>app body</FirstRunGate>, { hash: "#/", api: f.api });
+    await waitText(again.host, /Paste your API key to start/);
+    await typeAndSave(again.host, "anthropic", "Anthropic");
+    await waitText(again.host, /app body/);
     assert.ok(!/Paste your API key/.test(text(m.host)));
     unmountView();
     const set = await mountView(<FirstRunGate>app body</FirstRunGate>, {

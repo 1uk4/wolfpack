@@ -4,6 +4,7 @@
 import { PROVIDERS } from "@wolfpack/client/browser";
 import type { ReactNode } from "react";
 import { hashRoute } from "../../../shared/manifest";
+import { useHashPath } from "../../../shared/shell/route-seam";
 import { useLocalKeys } from "../hooks";
 import { LocalProviderCard } from "./keys";
 
@@ -11,7 +12,9 @@ import { LocalProviderCard } from "./keys";
 export function FirstRunGate({ children }: { children: ReactNode }): ReactNode {
   const row = useLocalKeys().data?.find((r) => r.needed && !r.set);
   const provider = row ? PROVIDERS.find((p) => p.slots.some((s) => s.id === row.slot)) : undefined;
-  if (!row || !provider) return children;
+  const path = useHashPath();
+  // Settings → Connections stays reachable from this page ("Manage all keys"): the shell renders for it.
+  if (!row || !provider || path === "/settings") return children;
   return (
     <div data-testid="first-run-key" className="flex min-h-app flex-col items-center gap-3.5 px-3 py-8 md:py-14">
       <h1 className="text-xl font-semibold">Paste your API key to start</h1>

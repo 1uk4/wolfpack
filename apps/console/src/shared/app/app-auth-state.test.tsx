@@ -42,6 +42,27 @@ async function directRuntime() {
   return createRuntime([], { desktopBundle: true, directOrigin: "http://workerd.test", probeIntervalMs: 60_000 });
 }
 
+describe("a pack started by `wolfpack up` (no hub)", () => {
+  it("is signed in without a token when wolfd answers the key list, and a hub (401) is not", async () => {
+    const answer = (status: number) =>
+      (async (input: RequestInfo | URL) => {
+        if (String(input).endsWith("/healthz")) return new Response("ok");
+        return String(input).includes("/v1/keys") && status === 200
+          ? json(200, { local: true, keys: [] })
+          : json(status, { error: { code: "unauthenticated", message: "no" } });
+      }) as typeof fetch;
+    globalThis.fetch = answer(200);
+    const local = await createRuntime([], { desktopBundle: false, probeIntervalMs: 60_000 });
+    assert.equal(local.auth.get().paired, true);
+    assert.equal(local.auth.get().local, true);
+    local.dispose();
+    globalThis.fetch = answer(401);
+    const hub = await createRuntime([], { desktopBundle: false, probeIntervalMs: 60_000 });
+    assert.equal(hub.auth.get().paired, false);
+    hub.dispose();
+  });
+});
+
 describe("a refused signed token in direct mode", () => {
   it("sets offlineRepair without a Reconnecting state, and paired() clears it and resumes the event hub", async () => {
     const rt = await directRuntime();

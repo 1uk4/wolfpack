@@ -60,7 +60,16 @@ const httpError = (status: number) => Object.assign(new Error(`http ${status}`),
 const tick = () => new Promise((r) => setTimeout(r, 10));
 
 async function mount(history: (a: { query: Q }) => Promise<unknown>) {
-  const rt = { client: { api: { activity: { history } } } };
+  const rt = {
+    auth: {
+      get: (
+        (a) => () =>
+          a
+      )({ paired: true, repair: false }),
+      subscribe: () => () => {},
+    },
+    client: { api: { activity: { history } } },
+  };
   root = createRoot(document.body.appendChild(document.createElement("div")));
   await act(async () =>
     root!.render(

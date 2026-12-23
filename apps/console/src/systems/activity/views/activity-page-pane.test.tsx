@@ -47,7 +47,16 @@ describe("activity page in a pane", () => {
       seen.push(a.query);
       return { items: [], next: null };
     };
-    const rt = { client: { api: { activity: { history } } } };
+    const rt = {
+      auth: {
+        get: (
+          (a) => () =>
+            a
+        )({ paired: true, repair: false }),
+        subscribe: () => () => {},
+      },
+      client: { api: { activity: { history } } },
+    };
     root = createRoot(document.body.appendChild(document.createElement("div")));
     await act(async () =>
       root!.render(

@@ -29,4 +29,32 @@ describe("ThreadReplay.serve", () => {
     vi.advanceTimersByTime(60_000);
     expect(write).not.toHaveBeenCalled();
   });
+
+  const held = (isClosed = () => false) => {
+    const replay = new ThreadReplay({ threadId: "t", running: () => null, detail: () => ({}) as never, closed: isClosed });
+    const req = Object.assign(new EventEmitter(), { headers: { "last-event-id": "ab:0" } }) as unknown as IncomingMessage;
+    const write = vi.fn();
+    const end = vi.fn();
+    const res = Object.assign(new EventEmitter(), { writeHead: vi.fn(), flushHeaders: vi.fn(), write, end }) as unknown as ServerResponse;
+    return { replay, req, res, write, end };
+  };
+
+  it("close() ends a held stream with [DONE] and stops its keepalive", () => {
+    vi.useFakeTimers();
+    const { replay, req, res, write, end } = held();
+    replay.serve(req, res, new URL("http://x/stream"), "ab");
+    replay.close();
+    expect(write).toHaveBeenLastCalledWith("data: [DONE]\n\n");
+    expect(end).toHaveBeenCalledTimes(1);
+    write.mockClear();
+    vi.advanceTimersByTime(60_000);
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it("a closed thread answers a resumed stream with [DONE] instead of holding it", () => {
+    const { replay, req, res, write, end } = held(() => true);
+    replay.serve(req, res, new URL("http://x/stream"), "ab");
+    expect(write).toHaveBeenLastCalledWith("data: [DONE]\n\n");
+    expect(end).toHaveBeenCalledTimes(1);
+  });
 });

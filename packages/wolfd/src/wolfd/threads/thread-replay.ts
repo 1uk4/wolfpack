@@ -15,6 +15,8 @@ export interface ReplayView {
   readonly threadId: string;
   running(): { turnId: string } | null;
   detail(): ThreadDetail;
+  /** The thread is closed: a resumed stream is answered and ended, never held. */
+  closed?(): boolean;
 }
 
 /** Idle keepalive on the thread stream: a comment frame so proxies and idle guards keep the connection open. */
@@ -24,6 +26,8 @@ export class ThreadReplay {
   private seq = 0;
   private buffer: ThreadEvent[] = [];
   private readonly subs = new Set<Sub>();
+  /** Ends one served stream (sends [DONE], stops its keepalive); one per live subscriber. */
+  private readonly enders = new Map<Sub, () => void>();
   /** Id of the last turn-end event: messages after it belong to the next turn. */
   private lastTurnEndId = 0;
 
@@ -46,6 +50,16 @@ export class ThreadReplay {
   push(full: ThreadEvent): void {
     this.buffer.push(full);
     if (full.type === "turn-end") this.lastTurnEndId = full.id;
+  }
+
+  /** The thread is closed or disposed: end every live stream with [DONE] and release its subscriber and keepalive. */
+  close(): void {
+    for (const [sub, end] of [...this.enders]) {
+      this.subs.delete(sub);
+      this.enders.delete(sub);
+      end();
+    }
+    this.subs.clear();
   }
 
   /** Hand an event (or a snapshot) to every live subscriber. */
@@ -156,7 +170,7 @@ export class ThreadReplay {
     }
     // A resume with nothing left to replay on an idle thread is held open for the next turn (the client would only reopen it);
     // a first open or a stale cursor got a snapshot above and ends as before.
-    const held = from !== undefined && !snapshot && replay.length === 0;
+    const held = from !== undefined && !snapshot && replay.length === 0 && !this.view.closed?.();
     if (!this.view.running() && !held) return done();
 
     res.flushHeaders(); // nothing written yet on a held stream: send the headers so the client sees it open
@@ -164,10 +178,15 @@ export class ThreadReplay {
       frame(ev);
       if (ev.type === "turn-end") {
         this.subs.delete(sub);
+        this.enders.delete(sub);
         done();
       }
     };
     this.subs.add(sub);
+    this.enders.set(sub, () => {
+      if (!res.destroyed && !res.writableEnded) done();
+      else stopKa();
+    });
     ka = setInterval(() => {
       if (res.destroyed || res.writableEnded) stopKa();
       else res.write(": ka\n\n");
@@ -175,6 +194,7 @@ export class ThreadReplay {
     res.on("close", () => {
       stopKa();
       this.subs.delete(sub);
+      this.enders.delete(sub);
     });
   }
 }

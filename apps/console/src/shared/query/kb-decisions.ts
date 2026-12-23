@@ -10,6 +10,9 @@ export type Decision = Answer<Api["kb"]["activity"]>["decisions"]["items"][numbe
 export type KbActivityAnswer = Answer<Api["kb"]["activity"]>;
 export type KbChangeRow = KbActivityAnswer["changes"]["domains"][number]["items"][number];
 
+/** The page size of the KB activity read. */
+export const KB_ACTIVITY_LIMIT = 200;
+
 export const kbActivityKey = (domain: string): QueryKey => ["activity", "kb-activity", domain];
 
 /**
@@ -24,7 +27,7 @@ export const kbActivityQuery = (
   domain: string,
 ): QueryDef<KbActivityAnswer> & { retry: false; refetchOnMount: true; refetchOnWindowFocus: false; retryOnMount: false; gcTime: number } => ({
   queryKey: kbActivityKey(domain),
-  queryFn: () => api.kb.activity({ query: { domain, limit: 200 } }),
+  queryFn: () => api.kb.activity({ query: { domain, limit: KB_ACTIVITY_LIMIT } }),
   staleTime: 60_000,
   gcTime: 10 * 60_000,
   retry: false,

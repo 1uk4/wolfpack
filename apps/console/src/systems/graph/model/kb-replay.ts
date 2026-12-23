@@ -195,9 +195,10 @@ export function replayWolfNames(changes: ReadonlyArray<Pick<Change, "from">>, kn
   return out;
 }
 
-/** The newest `MAX_BATCHES` batches of `changes` (any age). */
-export function lastBatches(changes: readonly Change[], now: number): Batch[] {
-  return groupBatches(changes, now).slice(0, MAX_BATCHES);
+/** The newest `MAX_BATCHES` batches of `changes` (any age). `truncated`: a domain's read came back full, so its oldest batch may be cut; that batch is dropped unless 10 newer ones exist. */
+export function lastBatches(changes: readonly Change[], now: number, truncated = false): Batch[] {
+  const all = groupBatches(changes, now);
+  return (truncated ? all.slice(0, -1) : all).slice(0, MAX_BATCHES);
 }
 
 /** Header count copy: "Last 10 batches · 8 changes", "Last batch · 2 changes". Undefined for no batches. */

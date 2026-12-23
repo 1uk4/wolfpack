@@ -29,8 +29,8 @@ export function KbReplayer(): ReactNode {
     return () => clearInterval(id);
   }, []);
   const batches = useMemo(
-    () => lastBatches(enrichChanges(q.data ?? [], graph.data?.kb.nodes ?? [], graph.data?.kb.edges ?? []), now),
-    [q.data, graph.data?.kb, now],
+    () => lastBatches(enrichChanges(q.data ?? [], graph.data?.kb.nodes ?? [], graph.data?.kb.edges ?? []), now, q.truncated),
+    [q.data, q.truncated, graph.data?.kb, now],
   );
   const [open, setOpen] = useState<string | null>(null);
   // One batch plays at a time: `n` entries have fired; `running` false is paused. Finishing resets to idle.

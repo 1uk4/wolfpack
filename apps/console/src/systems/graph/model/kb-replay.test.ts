@@ -50,6 +50,18 @@ describe("kb-replay", () => {
     assert.equal(batchesHeader(lastBatches(all.slice(0, 1), NOW)), "Last batch · 1 change");
     assert.equal(batchesHeader([]), undefined);
   });
+  it("drops the oldest batch of a full (truncated) read unless 10 newer batches exist", () => {
+    const day = 86_400_000;
+    const all = Array.from({ length: 12 }, (_, i) => ch(new Date(NOW - (i + 1) * day).toISOString(), `e${i}`));
+    const three = lastBatches(all.slice(0, 3), NOW, true);
+    assert.deepEqual(
+      three.map((b) => b.changes[0]!.entryId),
+      ["e0", "e1"],
+    );
+    const ten = lastBatches(all, NOW, true);
+    assert.equal(ten.length, 10);
+    assert.equal(ten[9]!.changes[0]!.entryId, "e9");
+  });
   it("never splits a runId across batches (batches sharing one merge) and takes the runId as id only when exactly one", () => {
     const b = groupBatches(
       [

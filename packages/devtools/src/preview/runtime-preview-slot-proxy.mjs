@@ -59,7 +59,8 @@ export function createSlotProxy({ ui, staticDir, hub }) {
       headers.host = hubUrl.host;
       if (hub.token && !headers.authorization) headers.authorization = `Bearer ${hub.token}`;
     }
-    const up = http.request({ ...target(req.url ?? "/"), path: req.url, method: req.method, headers }, (r) => {
+    // No upstream keep-alive reuse: wolfd answered reused sockets with a bare 400 (connection: close).
+    const up = http.request({ ...target(req.url ?? "/"), path: req.url, method: req.method, headers, agent: false }, (r) => {
       res.writeHead(r.statusCode ?? 502, r.headers);
       r.pipe(res);
     });

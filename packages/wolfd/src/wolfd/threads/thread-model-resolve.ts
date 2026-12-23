@@ -1,5 +1,16 @@
 import { legacyPickRunsOnTier } from "@wolfpack/protocol";
 import { pluginCatalog } from "@wolfpack/engine/plugins";
+import type { ThreadTier } from "@wolfpack/protocol";
+
+/** Each tier's provider for a wolf: the one source for both the boot path (run.ts) and the settings view (settings-ops.ts). */
+export const tierProviderMap = (resolve: (tier: ThreadTier) => { provider: string }): Record<ThreadTier, string> => ({
+  main: resolve("main").provider,
+  smart: resolve("smart").provider,
+  fast: resolve("fast").provider,
+});
+
+/** The distinct providers a wolf's tiers use: what `providerRegistered` takes as `inUse`. */
+export const providersInUse = (tierProviders: Partial<Record<ThreadTier, string>> | undefined): string[] => [...new Set(Object.values(tierProviders ?? {}))];
 
 /**
  * The providers this wolf can actually run: those its model registry was built with (`inUse`, the tiers' providers) plus the loaded plug-in

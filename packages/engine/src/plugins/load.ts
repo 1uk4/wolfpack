@@ -8,7 +8,7 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import { PluginCatalogProviderSchema, type PluginCatalogProvider } from "@wolfpack/protocol";
+import { LEGACY_RESERVED_PROVIDER_IDS, PluginCatalogProviderSchema, type PluginCatalogProvider } from "@wolfpack/protocol";
 import { hasAdapter, registerAdapter, registerWarm, unregisterAdapter, unregisterWarm, warmFor, type AdapterFactory } from "../providers/adapters/registry.js";
 import { packStateDir } from "@wolfpack/client/node";
 import { hasProviderFactory, LOOKUP_MODELS, PROVIDER_FACTORIES, registerProviderFactory } from "../providers/index.js";
@@ -126,9 +126,11 @@ async function loadOne(id: string, dir: string, env: NodeJS.ProcessEnv): Promise
   }
   // optionalEnv: copied only when set; never an error when missing.
   for (const name of optional) if (env[name]) pluginEnv[name] = env[name]!;
-  for (const p of providers)
+  for (const p of providers) {
     if (hasProviderFactory(p) || Object.hasOwn(LOOKUP_MODELS, p))
       throw new Error(`Plug-in ${id} declares provider "${p}", which is already registered (a built-in or another plug-in); rename it.`);
+    if (LEGACY_RESERVED_PROVIDER_IDS.includes(p)) throw new Error(`Plug-in ${id} declares provider "${p}", which is a reserved legacy provider id; rename it.`);
+  }
 
   const entryPath = resolve(root, (manifest.entry as string | undefined) ?? "./dist/index.js");
   if (!existsSync(entryPath)) throw new Error(`Plug-in ${id}: entry ${entryPath} was not found; build or reinstall the plug-in.`);
@@ -153,13 +155,16 @@ async function loadOne(id: string, dir: string, env: NodeJS.ProcessEnv): Promise
   let catalog: PluginCatalogProvider[] = [];
   if (mod.catalog) {
     const parsed = PluginCatalogProviderSchema.array().safeParse(mod.catalog({ cwd: process.cwd(), env: pluginEnv, kit: pluginKit }));
-    if (!parsed.success) throw new Error(`Plug-in ${id}: its catalog is not valid (${parsed.error.issues[0]?.path.join(".") || "catalog"}: ${parsed.error.issues[0]?.message}).`);
+    if (!parsed.success)
+      throw new Error(`Plug-in ${id}: its catalog is not valid (${parsed.error.issues[0]?.path.join(".") || "catalog"}: ${parsed.error.issues[0]?.message}).`);
     for (const c of parsed.data)
-      if (!providers.includes(c.provider)) throw new Error(`Plug-in ${id}: its catalog lists provider "${c.provider}", which its manifest does not declare under providers.`);
+      if (!providers.includes(c.provider))
+        throw new Error(`Plug-in ${id}: its catalog lists provider "${c.provider}", which its manifest does not declare under providers.`);
     catalog = parsed.data;
   }
   // Every collision is checked before anything is registered, so a refused plug-in leaves no trace.
-  for (const p of engineProviders) if (hasAdapter(p)) throw new Error(`Plug-in ${id}: engine adapter "${p}" is already registered; rename the engine provider.`);
+  for (const p of engineProviders)
+    if (hasAdapter(p)) throw new Error(`Plug-in ${id}: engine adapter "${p}" is already registered; rename the engine provider.`);
   const warmIds = mod.warm ? [...new Set([...providers, ...engineProviders])] : [];
   for (const p of warmIds) if (warmFor(p)) throw new Error(`Plug-in ${id}: a warm-up for "${p}" is already registered; rename the provider.`);
   const withEnv = (ctx: ProviderContext): PluginContext => ({ ...ctx, env: pluginEnv, kit: pluginKit });

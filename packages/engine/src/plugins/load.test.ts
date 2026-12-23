@@ -74,7 +74,11 @@ describe("loadPlugins", () => {
   });
 
   it("hands a plug-in the engine's own error classes, so the sweep's instanceof checks recognise what it throws", async () => {
-    plugin("fixture-kit", { apiVersion: 1, engineProviders: ["fixture-kit"] }, `export default { apiVersion: 1, createEngineAdapter: (c) => ({ kit: c.kit }) };`);
+    plugin(
+      "fixture-kit",
+      { apiVersion: 1, engineProviders: ["fixture-kit"] },
+      `export default { apiVersion: 1, createEngineAdapter: (c) => ({ kit: c.kit }) };`,
+    );
     await loadPlugins({ enabled: ["fixture-kit"], dir, env: {} });
     const { kit } = createAdapter({ provider: "fixture-kit", defaultModel: "m" } as any) as any;
     expect(kit.errors.LlmInfraError).toBe(LlmInfraError);
@@ -119,14 +123,18 @@ describe("loadPlugins", () => {
     expect((PROVIDER_FACTORIES["fixture-opt2"]!({ cwd: "/w", env: {} }) as any).provider.seenEnv).toEqual({});
   });
 
+  it("refuses a provider id reserved for the legacy fold, even when no built-in registers it", async () => {
+    plugin("fixture-legacy", { apiVersion: 1, providers: ["claude-bridge"] }, echo());
+    await expect(loadPlugins({ enabled: ["fixture-legacy"], dir, env: {} })).rejects.toThrow(/claude-bridge.*reserved legacy/);
+  });
+
   it("rejects a provider id that clashes with a built-in", async () => {
     plugin("fixture-clash", { apiVersion: 1, providers: ["claude-stateless"] }, echo());
     await expect(loadPlugins({ enabled: ["fixture-clash"], dir, env: {} })).rejects.toThrow(/claude-stateless.*already registered/);
   });
 
   it("keeps a plug-in's manifest label (default: its id) and catalog, and refuses a catalog for a provider it does not register", async () => {
-    const withCatalog = (rows: string) =>
-      `export default { apiVersion: 1, createProvider: () => ({}), catalog: () => [${rows}] };`;
+    const withCatalog = (rows: string) => `export default { apiVersion: 1, createProvider: () => ({}), catalog: () => [${rows}] };`;
     const row = (p: string) => `{ provider: "${p}", label: "Fixture Co", models: [{ id: "m1", label: "M One", price: { input: 1, output: 5 } }] }`;
     plugin("fixture-cat", { apiVersion: 1, label: "Fixture Cat", providers: ["fixture-cat"] }, withCatalog(row("fixture-cat")));
     plugin("fixture-nolabel", { apiVersion: 1, providers: ["fixture-nolabel"] }, echo());
@@ -134,20 +142,34 @@ describe("loadPlugins", () => {
     expect(pluginLabel("fixture-cat")).toBe("Fixture Cat");
     expect(pluginLabel("fixture-nolabel")).toBe("fixture-nolabel");
     expect(pluginLabel("anthropic")).toBeUndefined();
-    expect(pluginCatalog()).toContainEqual({ provider: "fixture-cat", label: "Fixture Co", models: [{ id: "m1", label: "M One", price: { input: 1, output: 5 } }] });
+    expect(pluginCatalog()).toContainEqual({
+      provider: "fixture-cat",
+      label: "Fixture Co",
+      models: [{ id: "m1", label: "M One", price: { input: 1, output: 5 } }],
+    });
 
     plugin("fixture-badcat", { apiVersion: 1, providers: ["fixture-badcat"] }, withCatalog(row("someone-else")));
     await expect(loadPlugins({ enabled: ["fixture-badcat"], dir, env: {} })).rejects.toThrow(
       'Plug-in fixture-badcat: its catalog lists provider "someone-else", which its manifest does not declare under providers.',
     );
-    plugin("fixture-badrow", { apiVersion: 1, providers: ["fixture-badrow"] }, withCatalog(`{ provider: "fixture-badrow", label: "X", models: [{ id: "", label: "n" }] }`));
+    plugin(
+      "fixture-badrow",
+      { apiVersion: 1, providers: ["fixture-badrow"] },
+      withCatalog(`{ provider: "fixture-badrow", label: "X", models: [{ id: "", label: "n" }] }`),
+    );
     await expect(loadPlugins({ enabled: ["fixture-badrow"], dir, env: {} })).rejects.toThrow(/Plug-in fixture-badrow: its catalog is not valid/);
   });
 
   it("rejects a manifest label that is empty, not a string or over 64 characters", async () => {
-    for (const [n, label] of [["empty", " "], ["num", 5], ["long", "x".repeat(65)]] as const) {
+    for (const [n, label] of [
+      ["empty", " "],
+      ["num", 5],
+      ["long", "x".repeat(65)],
+    ] as const) {
       plugin(`fixture-label-${n}`, { apiVersion: 1, label, providers: [`fixture-label-${n}`] }, echo());
-      await expect(loadPlugins({ enabled: [`fixture-label-${n}`], dir, env: {} })).rejects.toThrow('"label" in its wolfpack manifest must be a non-empty string of at most 64 characters');
+      await expect(loadPlugins({ enabled: [`fixture-label-${n}`], dir, env: {} })).rejects.toThrow(
+        '"label" in its wolfpack manifest must be a non-empty string of at most 64 characters',
+      );
     }
   });
 

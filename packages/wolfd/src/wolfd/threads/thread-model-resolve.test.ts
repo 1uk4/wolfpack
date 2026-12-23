@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { effectiveThreadModel, providerRegistered } from "./thread-model-resolve.js";
+import { effectiveThreadModel, providerRegistered, providersInUse, tierProviderMap } from "./thread-model-resolve.js";
 
 const tier = { provider: "claude-stateless", modelId: "claude-opus-4-7", thinking: "high" };
 const registered = (p: string) => p === "anthropic" || p === "acme";
@@ -30,11 +30,6 @@ describe("effectiveThreadModel", () => {
       fallback: false,
     });
   });
-  it("falls back, flagged, when the stored provider is not registered on the wolf", () => {
-    const r = effectiveThreadModel({ stored: { provider: "openai", id: "gpt-x" }, tier, registered });
-    expect(r).toMatchObject({ model: { provider: "claude-stateless", modelId: "claude-opus-4-7" }, fallback: true });
-  });
-
   it("with the real registry check: a stored openai pick falls back, a loaded plug-in provider pick is honoured", () => {
     const registeredHere = providerRegistered(["claude-stateless"], [{ provider: "acme" }]);
     expect(effectiveThreadModel({ stored: { provider: "openai", id: "gpt-x" }, tier, registered: registeredHere }).fallback).toBe(true);
@@ -42,5 +37,12 @@ describe("effectiveThreadModel", () => {
       model: { provider: "acme", modelId: "m1" },
       fallback: false,
     });
+  });
+  it("boot and settings paths agree: one tier-provider map gives the same registered check", () => {
+    const map = tierProviderMap((t) => ({ provider: t === "fast" ? "openai" : "anthropic" }));
+    expect(map).toEqual({ main: "anthropic", smart: "anthropic", fast: "openai" });
+    expect(providersInUse(map)).toEqual(["anthropic", "openai"]);
+    expect(providerRegistered(providersInUse(map), [])("openai")).toBe(true);
+    expect(providerRegistered(providersInUse(map), [])("gemini")).toBe(false);
   });
 });

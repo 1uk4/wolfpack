@@ -2,11 +2,11 @@
 // system, because the frame works with any system switched off. Both keep a device copy, so the sidebar can show the last answer while the hub is out of reach.
 // Nothing here reads the route or the runtime: the api comes in as a parameter.
 import type { QueryKey } from "@tanstack/react-query";
-import { withDevFixture } from "./dev-plugin-fixture";
 import type { AnyThreadSummary, ModelRow } from "@wolfpack/protocol";
 import { createSdkThreadApi } from "../../systems/thread/api";
 import type { Api } from "../sdk";
 import type { ServiceEvents } from "./event-bridge";
+import { withDevFixture } from "./dev-plugin-fixture";
 import type { QueryDef } from "./hooks";
 
 export interface FrameWolf {

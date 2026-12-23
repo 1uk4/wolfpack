@@ -15,6 +15,8 @@ const priced = (r: ModelRow): ModelRow => {
 };
 
 const RAW_MODELS: ModelRow[] = [
+  chat({ provider: "anthropic", id: "claude-opus-5-6", hint: "Deepest reasoning", label: "Claude Opus 5.6", contextWindow: ONE_M }),
+  chat({ provider: "anthropic", id: "claude-sonnet-5-6", hint: "Balanced, everyday coding", label: "Claude Sonnet 5.6", contextWindow: ONE_M }),
   chat({ provider: "anthropic", id: "claude-opus-5-5", hint: "Deepest reasoning", label: "Claude Opus 5.5", contextWindow: ONE_M }),
   chat({ provider: "anthropic", id: "claude-sonnet-5-5", hint: "Balanced, everyday coding", label: "Claude Sonnet 5.5", contextWindow: ONE_M, default: true }),
   chat({ provider: "anthropic", id: "claude-haiku-5-5", hint: "Fast", label: "Claude Haiku 5.5", contextWindow: ONE_M }),

@@ -48,7 +48,7 @@ export const NO_TOOL_SEARCH = { ENABLE_TOOL_SEARCH: "false" } as const;
 const FAMILY_ORDER = ["fable", "opus", "sonnet", "haiku"];
 const rank = (id: string) => { const [, family, major, minor] = id.split("-"); return { family, t: [Number(major) || 0, Number(minor) || 0] as const }; };
 /** Ids Claude Code serves at 1M through the SDK; every other model is 200K. */
-const ONE_M = new Set(["claude-fable-5", "claude-fable-5-1", "claude-opus-5-5", "claude-opus-5", "claude-opus-4-8", "claude-opus-4-7", "claude-sonnet-5", "claude-sonnet-5-5", "claude-haiku-5-5"]);
+const ONE_M = new Set(["claude-fable-5", "claude-fable-5-1", "claude-opus-5-6", "claude-sonnet-5-6", "claude-opus-5-5", "claude-opus-5", "claude-opus-4-8", "claude-opus-4-7", "claude-sonnet-5", "claude-sonnet-5-5", "claude-haiku-5-5"]);
 
 /** pi-ai's anthropic catalog projected for the subscription: no dated aliases, newest first, zero cost, 1M only where measured. */
 export const buildSubscriptionModels = (catalog: readonly any[]) =>

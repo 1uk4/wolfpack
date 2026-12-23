@@ -53,7 +53,7 @@ describe("wolfpack doctor", () => {
       );
     expect((await e(() => "ANTHROPIC_API_KEY=sk-1\n")).credential!.status).toBe("pass");
     const empty = (await e(() => "ANTHROPIC_API_KEY=\n")).credential!;
-    expect(empty.status).toBe("fail");
+    expect(empty.status).toBe("warn");
     expect(empty.fix).toBe("add ANTHROPIC_API_KEY=... to /h/.wolfpack/.env");
   });
   it("warns, not passes, when only a Claude subscription login exists (credentials file, keychain, or token env)", async () => {
@@ -62,11 +62,12 @@ describe("wolfpack doctor", () => {
     expect(file.status).toBe("warn");
     expect(file.message).toBe("no API key; using Claude subscription (run `wolfpack up --subscription`)");
     const none = (await by(good({ ...nokey, exists: (p) => !p.includes(".claude") }))).credential!;
-    expect(none.status).toBe("fail");
+    expect(none.status).toBe("warn");
+    expect(none.message).toBe("no API key yet: paste it in the console after `wolfpack up`");
     const keychain = good({ env: {}, exists: (p) => !p.includes(".claude"), run: async () => ({ code: 0, out: "" }) });
     expect((await by(keychain)).credential!.status).toBe("warn");
     const linux = { ...keychain, platform: "linux" };
-    expect((await by(linux)).credential!.status).toBe("fail");
+    expect((await by(linux)).credential!.status).toBe("warn");
     const token = good({ ...nokey, env: { CLAUDE_CODE_OAUTH_TOKEN: "t" }, exists: (p) => !p.includes(".claude") });
     expect((await by(token)).credential!.status).toBe("warn");
   });

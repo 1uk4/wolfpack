@@ -6,6 +6,7 @@ import type { AnyThreadSummary, ModelRow } from "@wolfpack/protocol";
 import { createSdkThreadApi } from "../../systems/thread/api";
 import type { Api } from "../sdk";
 import type { ServiceEvents } from "./event-bridge";
+import { withDevFixture } from "./dev-plugin-fixture";
 import type { QueryDef } from "./hooks";
 
 export interface FrameWolf {
@@ -48,7 +49,7 @@ export const queries = {
   wolfModels: (api: Api, wolf: string): QueryDef<ModelRow[]> => ({
     queryKey: keys.wolfModels(wolf),
     staleTime: 60_000,
-    queryFn: async ({ signal }) => (await api.models.list({ query: { wolf } }, { signal })).models,
+    queryFn: async ({ signal }) => withDevFixture((await api.models.list({ query: { wolf } }, { signal })).models),
   }),
   /** The ids of a feature's direct child work items (grandchildren are not followed), for the panel scope filter. Follows the cursor up to MAX_CHILD_PAGES pages; `truncated` is set when the cap cut the list. */
   featureChildIds: (api: Api, feature: string): QueryDef<FeatureChildren> => ({

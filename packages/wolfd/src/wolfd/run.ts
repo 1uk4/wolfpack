@@ -83,7 +83,7 @@ import { startWatchdog, type WatchdogHandle } from "./watchdog/index.js";
 import { makeKillNotifier } from "./watchdog/kill-notice.js";
 import { threadIdOfConversation } from "@wolfpack/engine/tools/fence.js";
 import { ThreadCosts } from "./threads/thread-cost.js";
-import { effectiveThreadModel } from "./threads/thread-model-resolve.js";
+import { effectiveThreadModel, providerRegistered, providersInUse, tierProviderMap } from "./threads/thread-model-resolve.js";
 import { loadHomeSettings, loadThreadModel, loadThreads, setThreadWorkspace, settingsOfSaved } from "./threads/threads.js";
 
 export interface StartWolfOptions {
@@ -444,6 +444,7 @@ async function startConfigured(
       const m = resolveWolfModel(config, tier, table);
       return { model: { provider: m.provider, modelId: m.modelId }, thinkingLevel: m.thinking ? (m.thinking as ThinkingLevel) : null };
     };
+    const tierProviders = tierProviderMap((t) => resolveWolfModel(config, t, table));
     // The tier's model, or the thread's stored pick when it can run on the wolf's provider (effectiveThreadModel; else the tier's).
     const loggedFallbacks = new Set<string>();
     const modelForThread = (
@@ -451,7 +452,11 @@ async function startConfigured(
       stored: { provider: string; id: string } | null | undefined,
     ): Pick<ConfigureOptions, "model" | "thinkingLevel"> => {
       const m = resolveWolfModel(config, tier, table);
-      const r = effectiveThreadModel({ stored, tier: { provider: m.provider, modelId: m.modelId, thinking: m.thinking } });
+      const r = effectiveThreadModel({
+        stored,
+        tier: { provider: m.provider, modelId: m.modelId, thinking: m.thinking },
+        registered: providerRegistered(providersInUse(tierProviders)),
+      });
       const key = `${tier}|${stored?.provider}/${stored?.id}`;
       if (r.fallback && !loggedFallbacks.has(key)) {
         log(`thread model ${stored?.provider}/${stored?.id} cannot run on ${m.provider}; using the ${tier} tier's ${m.modelId}`);
@@ -556,7 +561,7 @@ async function startConfigured(
       den: config.den,
       workspaceOps: { workspacesRoot: wsSettings.root, ...readRebuildConfig(config.file) },
       tierModels: Object.fromEntries((["main", "smart", "fast"] as const).map((t) => [t, resolveWolfModel(config, t, table).modelId])),
-      tierProviders: Object.fromEntries((["main", "smart", "fast"] as const).map((t) => [t, resolveWolfModel(config, t, table).provider])),
+      tierProviders,
       askBridge,
       threadBridge,
       threadReviewBridge,

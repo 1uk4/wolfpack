@@ -6,6 +6,7 @@ import { useWritesEnabled } from "../../../shared/app/app";
 import { loadOf, useNoticed } from "../../../shared/query/hooks";
 import { QueryView } from "../../../shared/query/query-view";
 import { Button, Chip, ConfirmButton, Filters, List, Row, StateBlock } from "../../../shared/ui/page";
+import { NewWolfForm } from "./new-wolf";
 import { SettingsGoRow, SettingsGroup } from "../../../shared/ui/settings-rows";
 import { WolfpackMark } from "../../../shared/ui/wolfpack-mark";
 import { wolfColorOf, wolfColorStyle } from "../../../shared/wolf-color";
@@ -108,6 +109,7 @@ function SettingsWolfList({ wolves }: { wolves: WolfRowView[] }): ReactNode {
   const shown = wolves.filter((w) => (showRetired || !w.retired) && (machine === "" || w.machine === machine));
   return (
     <>
+      <NewWolfForm />
       <div className="mb-5 flex flex-wrap items-center gap-x-4 text-sm">
         <label className="flex min-h-11 items-center gap-2">
           <input type="checkbox" className="size-4" checked={showRetired} onChange={(e) => setShowRetired(e.target.checked)} />

@@ -29,46 +29,44 @@ export function createUnreachableGate(o: {
   let ever = false;
   const cap = o.capMs ?? FIRST_CONTACT_CAP_MS;
   const started = now();
-  let phase: GatePhase = o.forced === true ? "page" : "pending";
   let timer: ReturnType<typeof setTimeout> | undefined;
   const subs = new Set<() => void>();
-  const sync = (): void => {
-    if (timer !== undefined) {
-      clearTimeout(timer);
-      timer = undefined;
-    }
+  // Pure read of the phase from the store (and how long until it may change); arms nothing.
+  const read = (): { phase: GatePhase; wait?: number } => {
     const s = o.connection.get();
     if (s.status === "connected") ever = true;
-    let next: GatePhase = o.forced === true ? "page" : "app";
-    if (next === "app") {
-      if (s.status === "connecting" && !ever) {
-        const left = started + cap - now();
-        if (left <= 0) next = "page";
-        else {
-          next = "pending";
-          timer = setTimeout(sync, left);
-        }
-      } else if (s.status === "reconnecting" || s.status === "unreachable") {
-        const left = ever ? Date.parse(s.since) + after - now() : 0;
-        if (left <= 0) next = "page";
-        else timer = setTimeout(sync, left);
-      }
+    if (o.forced === true) return { phase: "page" };
+    if (s.status === "connecting" && !ever) {
+      const left = started + cap - now();
+      return left <= 0 ? { phase: "page" } : { phase: "pending", wait: left };
     }
-    if (next !== phase) {
-      phase = next;
+    if (s.status === "reconnecting" || s.status === "unreachable") {
+      const left = ever ? Date.parse(s.since) + after - now() : 0;
+      if (left <= 0) return { phase: "page" };
+      return { phase: "app", wait: left };
+    }
+    return { phase: "app" };
+  };
+  let phase: GatePhase = read().phase;
+  const sync = (): void => {
+    if (timer !== undefined) clearTimeout(timer);
+    timer = undefined;
+    const r = read();
+    if (r.wait !== undefined) timer = setTimeout(sync, r.wait);
+    if (r.phase !== phase) {
+      phase = r.phase;
       for (const f of [...subs]) f();
     }
   };
-  // Listen to the connection only while someone listens to the gate: StrictMode (and any remount) disposes and resubscribes, and a gate
-  // that detached for good at dispose would stay on "pending" forever.
-  let off: (() => void) | undefined = o.connection.subscribe(sync);
+  // Attached (store subscription + timer) only while someone listens: a gate that is created and discarded (StrictMode double-invokes
+  // useMemo) leaks nothing, and a disposed one re-attaches on the next subscribe.
+  let off: (() => void) | undefined;
   const detach = (): void => {
     off?.();
     off = undefined;
     if (timer !== undefined) clearTimeout(timer);
     timer = undefined;
   };
-  sync();
   return {
     get: () => phase,
     subscribe(fn) {
@@ -82,8 +80,6 @@ export function createUnreachableGate(o: {
         if (subs.size === 0) detach();
       };
     },
-    dispose() {
-      detach();
-    },
+    dispose: detach,
   };
 }

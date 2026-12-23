@@ -2,7 +2,6 @@
 import { Loader2, RotateCw, WifiOff } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-/** Full page shown instead of the app while the hub is unreachable. Carries no pack data: no names, no hub address, nothing cached. */
 const RETRY_TIMEOUT_MS = 10_000;
 
 /** Neutral screen while the first contact is pending: no data, no address. */
@@ -14,6 +13,7 @@ export function ConnectingSplash(): ReactNode {
   );
 }
 
+/** Full page shown instead of the app while the hub is unreachable. Carries no pack data: no names, no hub address, nothing cached. */
 export function UnreachablePage({ onRetry }: { onRetry: () => Promise<boolean> }): ReactNode {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -22,7 +22,13 @@ export function UnreachablePage({ onRetry }: { onRetry: () => Promise<boolean> }
   const retry = async (): Promise<void> => {
     setBusy(true);
     setFailed(false);
-    const ok = await Promise.race([onRetry().catch(() => false), new Promise<boolean>((r) => setTimeout(() => r(false), RETRY_TIMEOUT_MS))]);
+    let t: ReturnType<typeof setTimeout> | undefined;
+    let ok = false;
+    try {
+      ok = await Promise.race([onRetry().catch(() => false), new Promise<boolean>((r) => (t = setTimeout(() => r(false), RETRY_TIMEOUT_MS)))]);
+    } finally {
+      clearTimeout(t);
+    }
     setBusy(false);
     setFailed(!ok);
   };

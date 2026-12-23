@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createConnectionStore } from "./connection.ts";
+import { createConnectionStore, type ConnectionStore } from "./connection.ts";
 import { createUnreachableGate } from "./unreachable-gate.ts";
 import { UnreachablePage } from "./unreachable-page.tsx";
 
@@ -10,7 +10,9 @@ describe("unreachable gate", () => {
   afterEach(() => mock.timers.reset());
   const make = () => {
     const connection = createConnectionStore();
-    return { connection, gate: createUnreachableGate({ connection }) };
+    const gate = createUnreachableGate({ connection });
+    gate.subscribe(() => {}); // the app listens through useSyncExternalStore; an unlistened gate holds nothing
+    return { connection, gate };
   };
 
   it("shows the page at once when the first contact fails (cold open)", () => {
@@ -54,6 +56,44 @@ describe("unreachable gate", () => {
     connection.report("ok");
     mock.timers.tick(60_000);
     assert.equal(gate.get(), "app");
+  });
+});
+
+describe("unreachable gate wiring", () => {
+  beforeEach(() => mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000_000 }));
+  afterEach(() => mock.timers.reset());
+  it("holds no store listener or timer until subscribed, and none after the last unsubscribe or dispose", () => {
+    const real = createConnectionStore();
+    let listeners = 0;
+    const connection: ConnectionStore = {
+      get: real.get,
+      report: real.report,
+      subscribe: (fn) => {
+        listeners++;
+        const off = real.subscribe(fn);
+        return () => {
+          listeners--;
+          off();
+        };
+      },
+    };
+    const gate = createUnreachableGate({ connection });
+    assert.equal(listeners, 0);
+    assert.equal(gate.get(), "pending");
+    mock.timers.tick(20_000); // no timer armed: the unattached gate does not move on its own
+    assert.equal(gate.get(), "pending");
+    const off1 = gate.subscribe(() => {});
+    const off2 = gate.subscribe(() => {});
+    assert.equal(listeners, 1);
+    off1();
+    off2();
+    assert.equal(listeners, 0);
+    const off3 = gate.subscribe(() => {});
+    assert.equal(listeners, 1);
+    gate.dispose();
+    assert.equal(listeners, 0);
+    off3();
+    assert.equal(listeners, 0);
   });
 });
 

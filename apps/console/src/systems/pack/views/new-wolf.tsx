@@ -38,13 +38,13 @@ export function NewWolfForm(): ReactNode {
   async function submit(): Promise<void> {
     setGeneral("");
     setDone(null);
-    const v = { name, machine, domain, model: modelValue };
+    const v = { name: name.trim(), machine, domain, model: modelValue };
     const bad = validateNewWolf(v);
     setErrors(bad);
     if (Object.keys(bad).length) return;
     const r = await create.run(v);
     if (r.ok) {
-      setDone({ name, machine });
+      setDone({ name: v.name, machine });
       setName("");
       return;
     }
@@ -73,7 +73,7 @@ export function NewWolfForm(): ReactNode {
       <h3 className="text-sm font-medium">New wolf</h3>
       <label className="text-sm">
         Name
-        <input aria-label="Name" className={input} value={name} onChange={(e) => setName(e.target.value.trim())} autoCapitalize="none" />
+        <input aria-label="Name" className={input} value={name} onChange={(e) => setName(e.target.value)} autoCapitalize="none" />
         {field("name")}
       </label>
       <label className="text-sm">
@@ -103,13 +103,19 @@ export function NewWolfForm(): ReactNode {
       </label>
       <label className="text-sm">
         Model
-        <select aria-label="Model" className={input} value={modelValue} onChange={(e) => setModel(e.target.value)}>
-          {anthropic.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.label}
-            </option>
-          ))}
-        </select>
+        {anthropic.length === 0 ? (
+          <p role="alert" className="mt-1 text-xs text-destructive">
+            Couldn't load models
+          </p>
+        ) : (
+          <select aria-label="Model" className={input} value={modelValue} onChange={(e) => setModel(e.target.value)}>
+            {anthropic.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.label}
+              </option>
+            ))}
+          </select>
+        )}
         {field("model")}
       </label>
       {general ? (
@@ -122,7 +128,14 @@ export function NewWolfForm(): ReactNode {
         <Button type="submit" variant="default" disabled={create.busy || !writes}>
           {create.busy ? "Creating…" : "Create wolf"}
         </Button>
-        <Button variant="secondary" onClick={() => setOpen(false)}>
+        <Button
+          variant="secondary"
+          onClick={() => {
+            setOpen(false);
+            setErrors({});
+            setGeneral("");
+          }}
+        >
           Close
         </Button>
       </div>

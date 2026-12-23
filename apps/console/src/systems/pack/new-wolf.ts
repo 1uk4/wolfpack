@@ -15,13 +15,14 @@ export interface NewWolfInput {
 export type NewWolfField = "name" | "machine" | "domain" | "model";
 export type NewWolfErrors = Partial<Record<NewWolfField, string>>;
 
+/** The hub's wolf-name rule (hubd pack-routes WOLF_NAME, no length limit). */
 const NAME = /^[a-z0-9][a-z0-9-]*$/;
 const FIELDS: readonly NewWolfField[] = ["name", "machine", "domain", "model"];
 
 /** Client-side checks, the same rule the hub applies; empty object = ready to send. */
 export function validateNewWolf(v: NewWolfInput): NewWolfErrors {
   const e: NewWolfErrors = {};
-  if (!NAME.test(v.name)) e.name = "Use lowercase letters, digits and dashes, starting with a letter or digit.";
+  if (!NAME.test(v.name.trim())) e.name = "Use lowercase letters, digits and dashes, starting with a letter or digit.";
   if (!v.machine) e.machine = "Pick a machine.";
   if (!v.domain) e.domain = "Pick a domain.";
   if (!v.model) e.model = "Pick a model.";
@@ -43,7 +44,7 @@ export function defaultModelId(models: ModelRow[]): string {
 export const newWolfMutation = (api: Api): MutationDef<NewWolfInput, unknown> => ({
   mutationFn: async (v) => {
     const cur = await api.pack.get();
-    return api.wolves.create({ body: { name: v.name, machine: v.machine, domain: v.domain, model: v.model } }, { ifMatch: cur.etag });
+    return api.wolves.create({ body: { name: v.name.trim(), machine: v.machine, domain: v.domain, model: v.model } }, { ifMatch: cur.etag });
   },
   invalidate: () =>
     [

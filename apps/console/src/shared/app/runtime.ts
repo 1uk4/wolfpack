@@ -66,19 +66,26 @@ export async function createRuntime(systems: readonly SystemManifest[], config: 
   const client = createBrowserClient({ mode, prefsCache: snapshotPrefsCache(snapshots), fetch: reporting, client: consoleClientId() });
 
   // A pack started by `wolfpack up` has no hub and no pairing: its wolfd answers the key list without a token. One cheap probe at start; a hub says 401/404.
-  const local =
-    !client.isPaired() &&
-    (await client.api.localKeys.list().then(
-      (r) => r.local === true,
-      () => false,
-    ));
-  isLocal = local;
-  let auth: AuthState = { paired: client.isPaired() || local, repair: false, ...(local ? { local } : {}) };
+  // The probe does not hold the console back (a hub that never answers must not blank the page): the console starts as a hub console and flips once the probe says local.
+  let local = false;
+  let auth: AuthState = { paired: client.isPaired(), repair: false };
   const authSubs = new Set<() => void>();
   const setAuth = (a: AuthState) => {
     auth = a;
     for (const f of [...authSubs]) f();
   };
+  if (!client.isPaired()) {
+    void client.api.localKeys.list().then(
+      (r) => {
+        if (r.local !== true) return;
+        local = true;
+        isLocal = true;
+        setAuth({ paired: true, repair: false, local: true });
+        void refresh();
+      },
+      () => undefined,
+    );
+  }
   client.onRepair(() => {
     if (!local) setAuth({ paired: false, repair: true });
   });

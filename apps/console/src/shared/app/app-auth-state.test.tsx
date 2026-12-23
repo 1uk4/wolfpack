@@ -53,11 +53,16 @@ describe("a pack started by `wolfpack up` (no hub)", () => {
       }) as typeof fetch;
     globalThis.fetch = answer(200);
     const local = await createRuntime([], { desktopBundle: false, probeIntervalMs: 60_000 });
+    await new Promise<void>((resolve) => {
+      if (local.auth.get().local) resolve();
+      else local.auth.subscribe(() => local.auth.get().local && resolve());
+    });
     assert.equal(local.auth.get().paired, true);
     assert.equal(local.auth.get().local, true);
     local.dispose();
     globalThis.fetch = answer(401);
     const hub = await createRuntime([], { desktopBundle: false, probeIntervalMs: 60_000 });
+    await new Promise((r) => setTimeout(r, 20));
     assert.equal(hub.auth.get().paired, false);
     hub.dispose();
   });

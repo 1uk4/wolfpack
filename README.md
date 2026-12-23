@@ -18,14 +18,54 @@ Wolfpack gives you a **pack**: one or more long-lived AI agents called **wolves*
 
 Everything runs locally. The Mac app is a complete pack of one machine: the hub, the wolf runtime and the console all live inside it.
 
-## Get the Mac app
+## Quickstart from source
 
-1. Download the latest `Wolfpack Console-<version>-arm64.dmg` from the [releases page](https://github.com/1uk4/wolfpack/releases) (Apple silicon; signed and notarised).
-2. Open it, drag Wolfpack to Applications, launch it.
-3. The setup screen asks for an Anthropic API key and names your first wolf. Skip the key if you don't have one; you can add it later under **Pack → Keys**.
-4. Say hello to your wolf.
+You need Node 22, pnpm (through corepack) and one Anthropic API key. No Docker, VPS or Tailscale.
 
-The app updates itself: it downloads new versions in the background and asks you to restart. **Pack → Machines** shows the version and has a *Check now* button.
+```sh
+git clone https://github.com/1uk4/wolfpack.git && cd wolfpack
+./install.sh
+wolfpack doctor   # checks prerequisites and tells you how to fix each one
+wolfpack up       # starts a local pack
+```
+
+An Anthropic API key is the default. A Claude subscription is optional. Full steps: [docs/quickstart.md](docs/quickstart.md). If something fails: [docs/troubleshooting.md](docs/troubleshooting.md).
+
+## Mac app
+
+Prefer an app? Download the signed `.dmg` (Apple silicon) from the [releases page](https://github.com/1uk4/wolfpack/releases). It updates itself and is a complete pack of one machine.
+
+## Repo map
+
+Apps:
+- `apps/console`: the web console (chat, memory, knowledge base, pack health).
+- `apps/desktop`: the Electron Mac app that wraps the console and a local hub.
+
+Core:
+- `packages/protocol`, `packages/client`: wire schemas and the typed SDK for `/v1`.
+- `packages/work`, `packages/usage`, `packages/agents`: work vocabulary, usage accounting, agent profiles and standards.
+- `packages/engine`, `packages/prompts`: the turn engine and the prompt catalog.
+
+Daemons:
+- `packages/hubd`: the pack hub (work, knowledge base, presence).
+- `packages/workerd`: the per-machine daemon.
+- `packages/wolfd`: the wolf daemon.
+
+Knowledge and memory:
+- `packages/kb-core`, `kb-store`, `kb-read`, `kb-curate`: the knowledge base stack.
+- `packages/memory`, `packages/memory-extension`: the memory pipeline and its wolf extension.
+- `packages/workspaces`: git workspaces for wolves.
+
+Tools and extensions:
+- `packages/cli`: the `wolfpack` command.
+- `packages/devtools`: repo tooling (tests, PRs, releases).
+- `packages/telegram-extension`, `packages/browser-extension`: optional wolf extensions.
+
+Other: `deploy/` (host config for self-hosting), `docs/`, `scripts/` (repo checks).
+
+## Docs
+
+Start at [docs/README.md](docs/README.md). The five-minute overview is [docs/architecture.md](docs/architecture.md).
 
 ## Status, releases and licence
 
@@ -35,8 +75,6 @@ Releases go out on two channels. **stable** is what the Mac app installs from. *
 
 Licensed under the [GNU AGPL v3](LICENSE). See `NOTICE` for third-party material.
 
-## Working on Wolfpack
+## Contributing
 
-The repo is a pnpm monorepo: `apps/console` (the web console), `apps/desktop` (the Mac app), `packages/*` (hub, worker, wolf runtime, memory, knowledge base, CLI) and `packages/plugins/*` (provider plug-ins). Start with [docs/development.md](docs/development.md), then [docs/architecture.md](docs/architecture.md) and the decision records in [docs/architecture/decisions](docs/architecture/decisions). `pnpm install && pnpm verify` builds and tests everything.
-
-To run the server side yourself on a Linux host, follow [docs/self-hosting.md](docs/self-hosting.md).
+Read [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/development.md](docs/development.md). `pnpm install && pnpm verify` builds and tests everything. To run the server side on a Linux host (optional): [docs/self-hosting.md](docs/self-hosting.md).

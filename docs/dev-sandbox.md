@@ -1,5 +1,7 @@
 # Dev sandbox: a production-like pack on this Mac
 
+> **Optional and advanced.** You do not need this for the [quickstart](quickstart.md). It describes running or releasing Wolfpack on your own hosts.
+
 The snapshot sandbox (started by hand, see "Running it") runs workerd, which supervises every wolf in `~/wolves/dev`. Two
 durable wolves there run **exactly like production, fully sandboxed**:
 

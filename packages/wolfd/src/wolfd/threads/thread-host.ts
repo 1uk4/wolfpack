@@ -5,6 +5,7 @@ import type { EngineConversation } from "@wolfpack/engine/turn";
 import type { PendingNotice } from "./task-notice.js";
 import type { ThreadChild } from "./thread-child.js";
 import type { ThreadRuntime } from "./thread.js";
+import { HttpError } from "../http-error.js";
 
 export type WolfEventDraft = WolfEvent extends infer E ? (E extends unknown ? Omit<E, "id" | "wolf" | "at"> : never) : never;
 
@@ -47,4 +48,12 @@ export interface ThreadHost {
     submit(id: string, text: string, whenBusy: "steer" | "followUp" | "reject", refs: readonly AttachmentRef[]): Promise<SubmitAck>;
     abort(id: string): Promise<void>;
   };
+}
+
+/** Refuses a turn when chat is switched off for the tier's provider: tells the thread (emit), then throws use_off. */
+export function assertChatOn(host: Pick<ThreadHost, "chatBlock">, tier: ThreadTier, emit: (message: string) => void): void {
+  const off = host.chatBlock?.(tier);
+  if (!off) return;
+  emit(off);
+  throw new HttpError("use_off", off);
 }

@@ -3,7 +3,7 @@ import { mountView, unmountView } from "../../testing/mount-view.tsx";
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 
-const { ProviderLogo } = await import("./provider-logo.tsx");
+const { ProviderLogo } = await import("./index.tsx");
 
 afterEach(unmountView);
 

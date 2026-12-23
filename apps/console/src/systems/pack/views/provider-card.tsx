@@ -4,7 +4,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { checkKeyShape, type Capability } from "@wolfpack/client/browser";
 import { Button } from "../../../shared/ui/page";
-import { ProviderLogo } from "../../../shared/ui/provider-logo";
+import { ProviderLogo } from "../../../shared/provider-logo";
 
 const USE_LABEL: Record<Capability, string> = {
   chat: "Chat",

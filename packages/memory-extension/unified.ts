@@ -4,8 +4,9 @@
  * Supports both pi and pi-durable runtimes through the unified extension API.
  * Core logic lives in @wolfpack/memory package.
  */
-import { isUseOn, providersByCapability, offMessage } from "@wolfpack/client/runtime";
-import { keyUsesFileFor, readKeyUses } from "@wolfpack/client/node";
+import { chunkEntryId, readWatermark, seedWatermark, writeWatermark, type Watermark } from "./watermark.js";
+export { chunkEntryId, seedWatermark, type Watermark };
+import { createMemoryOff, OFF_CONSOLIDATION, skippedPromote } from "./memory-off.js";
 import { appendFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { existsSync, readFileSync } from "node:fs";
 
@@ -174,58 +175,6 @@ const COMMIT_WAITS_MS = [10, 20, 40, 80, 160, 160, 160, 160, 160];
 /** Pi's defaults (the former pi memory extension). */
 const DEFAULT_CONSOLIDATE_AT = DEFAULT_CONSOLIDATION.threshold;
 const DEFAULT_POOL_TARGET = DEFAULT_CONSOLIDATION.poolTarget;
-
-// ─── Watermarks ────────────────────────────────────────────────────────────
-
-/**
- * Per-conversation observer position, `<den>/.memory/watermarks/<conversationId>.json`.
- *
- * `lastEntryId` is the newest committed entry already observed, advanced after each pooled chunk. afterResponse fires
- * before the response it reports is committed, so the observer may read that response from the hook itself; `tail`
- * fingerprints it and `tailAfter` is the entry position it was observed at. Its committed twin is the first entry after
- * `tailAfter`; when it shows up it is skipped instead of observed twice.
- */
-export interface Watermark {
-  lastEntryId: number;
-  tail?: string;
-  tailAfter?: number;
-}
-
-const watermarkFile = (den: string, conversationId: number) => join(den, ".memory", "watermarks", `${conversationId}.json`);
-
-/** `undefined` when this conversation has never been observed (no file). */
-async function readWatermark(den: string, conversationId: number): Promise<Watermark | undefined> {
-  try {
-    const w = JSON.parse(await readFile(watermarkFile(den, conversationId), "utf-8")) as Watermark;
-    if (typeof w.lastEntryId === "number") return w;
-  } catch {
-    /* none yet */
-  }
-  return undefined;
-}
-
-/**
- * Start from now: with no watermark, everything before the current turn's first user message is skipped (no backfill
- * of history from before the observer ran). A brand-new conversation's only user message is its first, so it is
- * captured whole; a fork's own entries start at the fork point.
- */
-export function seedWatermark(committed: ConversationMessage[]): Watermark {
-  for (let i = committed.length - 1; i >= 0; i--) {
-    if (committed[i].message.role === "user") return { lastEntryId: committed[i].entryId - 1 };
-  }
-  // No user message among the conversation's own entries (a fork continuing mid-turn): they are all new.
-  return { lastEntryId: 0 };
-}
-
-/** Chunk id -> the entry watermark it covers. A `:current` chunk (the hook's uncommitted copy) covers its prefix. */
-export const chunkEntryId = (id: string): number => Number(id.split(":")[0]);
-
-async function writeWatermark(den: string, conversationId: number, w: Watermark): Promise<void> {
-  const file = watermarkFile(den, conversationId);
-  await mkdir(join(den, ".memory", "watermarks"), { recursive: true });
-  await writeFile(`${file}.tmp`, JSON.stringify(w));
-  await rename(`${file}.tmp`, file);
-}
 
 type Block = { type?: string; text?: string; name?: string; arguments?: unknown };
 
@@ -1021,7 +970,7 @@ export default function createMemoryExtension(config: MemoryConfig, context: Ext
   async function consolidateInner(opts: { poolTarget?: number; minObservations: number; ignoreBackoff?: boolean }): Promise<ConsolidationResult> {
     const before = new Set(await readPoolLines(wolfDen));
     const result = await consolidatePoolRaw(opts);
-    if (memoryOff()) {
+    if (memoryOff.off()) {
       lastSavedPool = undefined; // skipped, not saved: the first tick after memory is switched back on must run
       return result;
     }
@@ -1038,31 +987,12 @@ export default function createMemoryExtension(config: MemoryConfig, context: Ext
     return result; // a failed run threw above, leaving the old marker
   }
   const wolfHome = resolveWolfHome(context.env ?? process.env);
-  /** The named refusal when memory is off for the provider key, else undefined. The sidecar is read per run, so a change applies live. */
-  let useOffNoticed = false;
-  function memoryOff(): string | undefined {
-    const env = context.env ?? process.env;
-    const keys = env.WOLFPACK_LOCAL_KEYS_FILE?.trim();
-    const file = env.WOLFPACK_KEY_USES_FILE?.trim() || (keys ? keyUsesFileFor(keys) : undefined);
-    if (!file) return undefined;
-    const uses = readKeyUses(file);
-    const off = providersByCapability("memory").filter((p) => !isUseOn(uses, p.id, "memory"));
-    if (off.length === 0) {
-      useOffNoticed = false;
-      return undefined;
-    }
-    return offMessage(off[0]!.id, "memory");
-  }
+  const memoryOff = createMemoryOff(
+    () => context.env ?? process.env,
+    (message) => mem.useOff(message),
+  );
   async function consolidatePoolRaw(opts: { poolTarget?: number; minObservations: number; ignoreBackoff?: boolean }): Promise<ConsolidationResult> {
-    const off = memoryOff();
-    if (off) {
-      // Skip with a visible notice, once per switch-off; no retry is scheduled.
-      if (!useOffNoticed) {
-        useOffNoticed = true;
-        mem.useOff(off);
-      }
-      return { observationsProcessed: 0, topicsCreated: 0, topicsMerged: 0, topicsSkipped: 0, claimsSubmitted: 0 };
-    }
+    if (memoryOff.refuse()) return OFF_CONSOLIDATION;
     return consolidatePool({
       wolfDen,
       wolfName,
@@ -1089,14 +1019,8 @@ export default function createMemoryExtension(config: MemoryConfig, context: Ext
   }
   /** The promote pass over the real KB; the alias resolver is the kb package's, passed in as a function. */
   const runPass = (trigger: PassTrigger) => {
-    const off = memoryOff();
-    if (off) {
-      if (!useOffNoticed) {
-        useOffNoticed = true;
-        mem.useOff(off);
-      }
-      throw new Error(off);
-    }
+    const off = memoryOff.refuse();
+    if (off) throw new Error(off);
     if (!kbRoots) throw new Error("promote needs KB_BASE and KB_OPS (no KB roots configured); nothing was changed");
     const roots = kbRoots;
     return runSessionPromotePass({
@@ -1227,28 +1151,10 @@ export default function createMemoryExtension(config: MemoryConfig, context: Ext
       mem.promoteStarted(jobId);
       const done = (async (): Promise<PromoteOutcome> => {
         try {
-          const off = memoryOff();
+          const off = memoryOff.refuse();
           if (off) {
-            // Memory is off for the key: not a failure. Same notice as consolidation (once per switch-off), a plain "skipped" outcome.
-            if (!useOffNoticed) {
-              useOffNoticed = true;
-              mem.useOff(off);
-            }
-            const skipped: PromoteOutcome = {
-              consolidated: 0,
-              promoted: {
-                sessionId: "durable",
-                topicsProcessed: 0,
-                topicsMerged: 0,
-                topicsCreated: 0,
-                topicsSkipped: 0,
-                claimsSubmitted: 0,
-                topicsHeld: 0,
-                trivialSkipped: 0,
-                details: [],
-              },
-              skipped: `skipped: ${off}`,
-            };
+            // Memory is off for the key: not a failure, a plain "skipped" outcome.
+            const skipped = skippedPromote(off);
             mem.promoteFinished(jobId, skipped);
             return skipped;
           }

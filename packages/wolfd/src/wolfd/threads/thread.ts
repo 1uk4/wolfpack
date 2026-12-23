@@ -43,7 +43,7 @@ import {
   type ThreadEventDraft,
 } from "@wolfpack/engine/turn";
 import { applyEntry, messagesFromEntries } from "./messages.js";
-import { AttachmentError, attachmentsInText, inlineAttachments, recordSubmission } from "./attachments.js";
+import { AttachmentError, attachmentsInText, inlineAttachments, recordSubmissionQuietly } from "./attachments.js";
 import { fetchNotice, withTaskNotice, type PendingNotice } from "./task-notice.js";
 import {
   ATTACHMENT_MAX_PER_SUBMIT,
@@ -67,7 +67,7 @@ import { cardQuestionText } from "../children/child-text.js";
 import type { ThreadChild } from "./thread-child.js";
 const { runInTurnContext } = memory();
 
-import type { ThreadHost, WolfEventDraft } from "./thread-host.js";
+import { assertChatOn, type ThreadHost, type WolfEventDraft } from "./thread-host.js";
 export type { ThreadHost, WolfEventDraft };
 /**
  * Default silence (ms) before a running turn counts as stalled. Deliberately above the bridge's own 90 s idle timeout:
@@ -1001,11 +1001,7 @@ export class ThreadRuntime {
         throw e;
       }
     }
-    const off = this.host.chatBlock?.(this.settings.tier);
-    if (off) {
-      this.emit({ type: "error", message: off });
-      throw new HttpError("use_off", off);
-    }
+    assertChatOn(this.host, this.settings.tier, (message) => this.emit({ type: "error", message }));
     let r;
     try {
       r = await this.submitTurn({ input, whenBusy });
@@ -1018,13 +1014,7 @@ export class ThreadRuntime {
     // An owner message typed mid-turn supersedes the pending cards now (the engine places it later, after the tool round).
     // Only once the engine accepted it: a rejected submit must leave the cards answerable.
     if (fromOwner && !opts.resubmit && (r.disposition === "steered" || r.disposition === "queued")) this.cardOps.supersedePending();
-    if (refs.length > 0 && this.host.den) {
-      try {
-        recordSubmission(this.host.den, this.summary.id, r.messageId, refs);
-      } catch {
-        /* the sidecar is best-effort: history falls back to the text lines */
-      }
-    }
+    if (refs.length > 0 && this.host.den) recordSubmissionQuietly(this.host.den, this.summary.id, r.messageId, refs);
     if (r.disposition === "started") await this.waitFor(() => this.turnStarts > before, "the submitted turn to start");
     return { messageId: r.messageId, disposition: r.disposition };
   }

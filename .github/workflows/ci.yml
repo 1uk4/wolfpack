@@ -35,6 +35,18 @@ jobs:
       - name: import layers (packages import downward only)
         if: env.ANY == 'true'
         run: pnpm check:imports
+      - name: repo layout (top-level dirs, apps set, scripts glue, one decisions folder)
+        if: env.ANY == 'true'
+        run: pnpm check:layout
+      - name: kebab-case file and folder names
+        if: env.ANY == 'true'
+        run: pnpm check:names
+      - name: package manifests (name, license, private, type, engines, exports, README)
+        if: env.ANY == 'true'
+        run: pnpm check:packages
+      - name: test placement (no tests/ or fixtures/ dirs)
+        if: env.ANY == 'true'
+        run: pnpm check:tests
       - name: file and folder sizes (over 1000 lines, over 25 files per folder)
         if: env.ANY == 'true'
         run: pnpm check:sizes
@@ -49,7 +61,7 @@ jobs:
         if: env.ANY == 'true'
         id: priv
         continue-on-error: true
-        run: node scripts/check-private-terms.mjs --denylist infra/privacy-denylist.txt
+        run: node scripts/check-private-terms.mjs --denylist .github/privacy-denylist.txt
       - name: lint (console, eslint)
         if: env.ANY == 'true'
         id: lint
@@ -132,7 +144,7 @@ jobs:
           mapfile -t F < <(node -e '
             const a=JSON.parse(process.env.A);
             const f=[...a.vitestPaths];
-            if(a.extensionsTests)f.push("extensions/");
+            if(a.extensionsTests)f.push("packages/memory-extension/","packages/browser-extension/","packages/telegram-extension/");
             if(a.scriptsTests)f.push("scripts/");
             if(a.desktopTests)f.push("apps/desktop/electron/");
             console.log(f.join("\n"))')

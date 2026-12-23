@@ -20,3 +20,14 @@ describe("memory pipeline activity", () => {
     expect(r).toMatchObject({ ok: true, dropped: 2 });
   });
 });
+
+describe("runaway-killed activity", () => {
+  it("is a known verb whose detail keeps the kill summary fields and cuts the command", () => {
+    const r = parseActivityEvent({ ...base, verb: "runaway-killed", detail: { count: 30, summary: "Killed 30", command: "c".repeat(200), runtimeS: 4800, killReason: "orphan", load: 2.5 } });
+    expect(r.ok && r.event.detail).toEqual({ count: 30, summary: "Killed 30", command: "c".repeat(80), runtimeS: 4800, killReason: "orphan", load: 2.5 });
+  });
+  it("a malformed kill field is dropped, not the whole detail", () => {
+    const r = parseActivityEvent({ ...base, verb: "runaway-killed", detail: { count: 3, summary: "Killed 3", runtimeS: -5, load: "x", command: 7 } });
+    expect(r.ok && r.event.detail).toEqual({ count: 3, summary: "Killed 3" });
+  });
+});

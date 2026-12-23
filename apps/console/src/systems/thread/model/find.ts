@@ -1,5 +1,5 @@
 // Find in a thread: literal matching with UTF-16 offsets, wrap-around stepping, and the match list of the loaded messages.
-// Pure. The DOM side (highlights) is in find-dom.ts; the bar is views/FindBar.tsx.
+// Pure. The DOM side (highlights) is in find-dom.ts; the bar is views/find-bar.tsx.
 import { renderItems, toolEntryOf } from "./tool-rows";
 import type { ViewMessage } from "./view-types";
 

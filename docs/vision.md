@@ -4,7 +4,7 @@
 
 ## Goal: visibility
 
-Wolfpack Console replaces the whole front end (pi TUI, Telegram bridge, vis-network dashboard, Syncthing KB/ops mesh) with one harness. The goal is visibility: agents render structure as they work (plans, task graphs, decisions, observations) so the operator can reshape the work while it happens.
+Wolfpack Console replaces the whole front end (pi TUI, Telegram bridge, vis-network dashboard, the old KB/ops file mesh) with one harness. The goal is visibility: agents render structure as they work (plans, task graphs, decisions, observations) so the operator can reshape the work while it happens.
 
 Personal use first, built to production standard. Single operator now; the protocol carries identity so per-wolf multi-user access can be added later (designed in, not built).
 

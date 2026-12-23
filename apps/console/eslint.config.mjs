@@ -14,8 +14,10 @@ export default defineConfig([
 		languageOptions: { parser: tsParser, parserOptions: { ecmaFeatures: { jsx: true } } },
 	},
 	{
-		// Systems import only their own folder and src/shared (13-console.md section 2).
+		// Systems import only their own folder and src/shared (docs/architecture/console.md). Tests sit next to source
+		// but may mount other systems and the src/testing helpers, as they did from the old tests/ tree.
 		files: ["src/systems/**/*.{ts,tsx}"],
+		ignores: ["**/*.test.{ts,tsx}"],
 		plugins: { "console-a11y": consoleA11y },
 		rules: { "console-a11y/no-cross-system-import": "error" },
 	},

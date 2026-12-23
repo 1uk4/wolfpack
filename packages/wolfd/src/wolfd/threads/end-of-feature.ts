@@ -5,7 +5,7 @@
 import type { ThreadAutonomy } from "@wolfpack/protocol";
 
 /**
- * The structured line task_done (extensions/wolfpack-memory/unified-tasks.ts) writes directly after `Shipped: <id>` when
+ * The structured line task_done (packages/memory-extension/unified-tasks.ts) writes directly after `Shipped: <id>` when
  * every other child of the shipped task's feature is done: `Feature-complete: <featureId>`. Only that position counts, so a
  * title or note that contains similar words never triggers it. ShipEvents (subagent-merge.ts) parses it.
  */

@@ -5,7 +5,7 @@ import { HubError, v1Error } from "../errors.js";
 import { matchKb, ollamaFromEnv } from "@wolfpack/kb-read/kb-match";
 import { searchKb } from "@wolfpack/kb-read/kb-search";
 import { listKbCommits } from "../../services/kb/kb-commit-list.js";
-import { listDomainDirs, readKbEntry } from "@wolfpack/kb-read/graph";
+import { listDomainDirs, readKbEntryAsync } from "@wolfpack/kb-read/graph";
 import { kbUsageReport } from "../../services/kb/kb-usage-report.js";
 import type { Handler } from "../router.js";
 
@@ -135,7 +135,7 @@ export function createHubKbRoutes(): Record<Name, Handler> {
       const { roots, readableKbDomains } = ctx;
           if (!/^[A-Za-z0-9][A-Za-z0-9._~-]{0,127}$/.test(params.id)) throw new HubError("invalid_request", "malformed entry id");
           // Only the readable domains are even read, so a forbidden entry is indistinguishable from a missing one (and backlinks never cross the grant).
-          const entry = readKbEntry(roots, params.id, { onlyDomains: readableKbDomains(identity) });
+          const entry = await readKbEntryAsync(roots, params.id, { onlyDomains: readableKbDomains(identity) });
           if (!entry) throw new HubError("not_found", "no such entry");
           return send(res, 200, entry);
     },

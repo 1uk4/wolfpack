@@ -21,8 +21,7 @@ function walk(dir: string, out: string[]): void {
 describe("focus write boundary", () => {
   it("only the focus store and focus-file touch the raw focus write functions", () => {
     const files: string[] = [];
-    for (const pkg of readdirSync(join(root, "packages"))) walk(join(root, "packages", pkg, "src"), files);
-    for (const ext of readdirSync(join(root, "extensions"))) { const d = join(root, "extensions", ext); if (statSync(d).isDirectory()) walk(d, files); }
+    for (const pkg of readdirSync(join(root, "packages"))) walk(pkg.endsWith("-extension") ? join(root, "packages", pkg) : join(root, "packages", pkg, "src"), files);
     const offenders = files
       .map((f) => relative(root, f))
       .filter((f) => !ALLOWED.has(f))

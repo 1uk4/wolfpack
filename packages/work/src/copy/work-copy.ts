@@ -10,7 +10,7 @@
  *   index.json        {version: 1, syncedAt: <ms>, items: {<id>: <etag>}}
  *   items/<id>.json   {id, etag, item, body}
  * Every file is written to a temp name and renamed. `syncedAt` moves only after a full pass; a failed pass changes nothing.
- * The wolf-side reader (extensions/wolfpack-memory/work-copy.ts) reads this same layout; keep the two in step.
+ * The wolf-side reader (packages/memory-extension/work-copy.ts) reads this same layout; keep the two in step.
  * The etag is the hub's per-item revision (`<epoch>.<revision>`); a write queued against the copy sends it as If-Match.
  */
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";

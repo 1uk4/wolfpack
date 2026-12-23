@@ -20,7 +20,7 @@ pnpm typecheck
 pnpm test         # whole suite (CI); agents use `wolfpack run test`
 ```
 
-Agents run console tests only as `wolfpack run test -- run apps/console/tests/<file>`. More docs: the repo-root [`docs/`](../../docs), [`docs/keyboard.md`](docs/keyboard.md) for shortcuts, [`docs/desktop-release.md`](docs/desktop-release.md) for desktop builds.
+Agents run console tests only as `wolfpack run test -- run apps/console/src/<file>`. More docs: the repo-root [`docs/`](../../docs), [`docs/keyboard.md`](docs/keyboard.md) for shortcuts, [`docs/desktop-release.md`](docs/desktop-release.md) for desktop builds.
 
 ## Hub relay mode (default with a hub)
 

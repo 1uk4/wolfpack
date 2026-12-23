@@ -138,6 +138,7 @@ export function loadWolfConfig(file: string, opts: { home?: string } = {}): Load
     ...(sandbox ? { sandbox } : {}),
     prompts: { ...(v.prompts?.structuredOutput !== undefined ? { structuredOutput: v.prompts.structuredOutput } : {}) },
     ...(v.compaction ? { compaction: definedOnly(v.compaction) as NonNullable<WolfConfig["compaction"]> } : {}),
+    ...(v.watchdog ? { watchdog: definedOnly(v.watchdog) as NonNullable<WolfConfig["watchdog"]> } : {}),
     memory: {
       live: v.memory.live === true,
       librarian: v.memory.librarian === true,

@@ -1,6 +1,6 @@
 /**
  * Golden snapshot of the tool descriptions a test wolf offers the model (the `tool.*` entries of its prompt catalog),
- * work-wolfpack-rruLly7. One fixture: fixtures/prompts/A-main-wolf/tool-descriptions.txt (name, source, description).
+ * work-wolfpack-rruLly7. One fixture: __fixtures__/prompts/A-main-wolf/tool-descriptions.txt (name, source, description).
  * Parameter descriptions are not in the catalog (the server only gets name + description), so they are not covered here.
  *
  * A failure means a tool description changed. If deliberate, rewrite the fixture and commit it:
@@ -26,5 +26,5 @@ it("the tool descriptions the wolf offers the model", async () => {
   const tools = body.prompts.filter((p) => p.id.startsWith("tool.")).sort((a, b) => (a.id < b.id ? -1 : 1));
   expect(tools.length).toBeGreaterThan(0);
   const out = tools.map((t) => `===== ${t.id} (${t.file}) =====\n${t.text}`).join("\n\n");
-  expectGolden(join(__dirname, "testing", "fixtures", "prompts"), "A-main-wolf/tool-descriptions.txt", out);
+  expectGolden(join(__dirname, "testing", "__fixtures__", "prompts"), "A-main-wolf/tool-descriptions.txt", out);
 });

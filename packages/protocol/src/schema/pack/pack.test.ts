@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { LocalFileSchema, PackFileSchema } from "./pack.js";
 
-// The example of docs/design/restructure/03-pack.md §1.
+// The example of docs/architecture/pack.md §1.
 const DOC = {
   "version": 1,
   "revision": 3,

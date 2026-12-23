@@ -47,10 +47,10 @@ export function messagesRoutes(): RouteDef[] {
         if (body.data.input.trim() === "" && refs.length === 0) throw new HttpError("invalid_request", "input is required");
         // The owner is active this hour: the clock the promote pass ages topics by. Never fails a submit.
         if (svc.opts.den) { try { svc.memory.recordOwnerMessage(svc.opts.den); } catch { /* best effort */ } }
-        if (t.isChild) return c.json(200, await t.submit(body.data.input, body.data.whenBusy, refs, { fromOwner: true })); // a child's thread hands it to its manager (ledger, resume, state)
+        if (t.isChild) return c.json(200, await t.submit(body.data.input, body.data.whenBusy, refs, { origin: "owner" })); // a child's thread hands it to its manager (ledger, resume, state)
         // Folder workspace: threads share one folder, parallel turns are allowed but each is told (ADR 0119 §5).
         const parallel = svc.opts.capabilities?.isolate === false && t.status() !== "busy" ? await svc.parallelFolderNotice(t) : "";
-        const ack = await t.submit(parallel + body.data.input, body.data.whenBusy, refs, { fromOwner: true });
+        const ack = await t.submit(parallel + body.data.input, body.data.whenBusy, refs, { origin: "owner" });
         if (!t.isChild && t.summary.kind !== "process") svc.classifierOwnerMessage(t.summary.id, body.data.input); // only a message that was accepted
         return c.json(200, ack);
       },

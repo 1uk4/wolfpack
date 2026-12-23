@@ -7,7 +7,7 @@ import { findDenExtension, buildDenExtension } from "./core/den-extensions.js";
 import { buildDurableExtension, skipReasons } from "./bundle.js";
 
 /**
- * Every extensions/* in the repo must bundle from this checkout's node_modules layout (npm hoisted, or pnpm strict:
+ * Every extension package in the repo must bundle from this checkout's node_modules layout (npm hoisted, or pnpm strict:
  * extensions are not workspaces, so whatever they import must be declared at the root).
  */
 const out = fs.mkdtempSync(path.join(os.tmpdir(), "ext-build-"));
@@ -15,8 +15,8 @@ afterAll(() => fs.rmSync(out, { recursive: true, force: true }));
 
 describe("every repo extension bundles", () => {
   for (const ext of AVAILABLE_EXTENSIONS) {
-    const pkg = JSON.parse(fs.readFileSync(path.join(extensionsDir(), ext.dir, "package.json"), "utf8")) as { "pi-durable"?: { extensions?: string[] } };
-    const src = findDenExtension(extensionsDir(), ext.dir);
+    const pkg = JSON.parse(fs.readFileSync(path.join(extensionsDir(), ext.srcDir, "package.json"), "utf8")) as { "pi-durable"?: { extensions?: string[] } };
+    const src = findDenExtension(extensionsDir(), ext.srcDir);
 
     it.skipIf(!src)(`${ext.dir}: builds through the den-extension path (index.ts)`, async () => {
       const file = path.join(out, "den", ext.dir, "index.js");

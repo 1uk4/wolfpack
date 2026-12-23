@@ -186,3 +186,15 @@ export async function pendingNotices(den: string, conversationId: string, reader
 }
 
 export { withTaskNotice, stripTaskNotice } from "@wolfpack/engine/notices/superseded-note.js";
+
+/** Ask a host's taskNotice with a backstop timer (deadline + 500 ms) for a host that hangs; any failure means no notice. */
+export async function fetchNotice(read: (conversationId: string, deadlineMs?: number) => Promise<PendingNotice>, conversationId: string, deadline: number): Promise<PendingNotice | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([read(conversationId, deadline), new Promise<undefined>((r) => { timer = setTimeout(() => r(undefined), deadline + 500); })]);
+  } catch {
+    return undefined;
+  } finally {
+    clearTimeout(timer);
+  }
+}

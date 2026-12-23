@@ -207,7 +207,7 @@ describe("composeProjectContext", () => {
 });
 
 describe("orchestrator rules in the system prompt", () => {
-  const golden = readFileSync(join(__dirname, "..", "testing", "fixtures", "orchestrator-rules-wolfd.golden.txt"), "utf8");
+  const golden = readFileSync(join(__dirname, "..", "testing", "__fixtures__", "orchestrator-rules-wolfd.golden.txt"), "utf8");
   const compose = () => {
     mkdirSync(join(home, "wolf", "agent"), { recursive: true });
     const ops = join(home, "ops.md");

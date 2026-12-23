@@ -28,7 +28,7 @@ import {
   lintKnowledge, hardFindings, describeFindings, stripProperties, stripLedeRepeat, stripDetailHeading, stripBrokenLinks, splitHistory,
   DEFAULT_BODY_CAP,
   type LintFinding,
-} from "@wolfpack/kb-core/knowledgeLint";
+} from "@wolfpack/kb-core/knowledge-lint";
 import { anchorOf, groupDateOf, groupOf } from "@wolfpack/kb-store/store";
 import { entryHashText } from "@wolfpack/kb-store/store";
 import { deliveredBullets, mapDeliveredLinks, mergeDelivered } from "@wolfpack/work";

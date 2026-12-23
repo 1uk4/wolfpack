@@ -130,9 +130,9 @@ describe("import closure", () => {
   });
 
   it("resolves a literal against the console cwd for console entries", () => {
-    w("apps/console/tests/a.test.ts", "const f = 'public/x.txt';\n");
+    w("apps/console/src/a.test.ts", "const f = 'public/x.txt';\n");
     w("apps/console/public/x.txt", "x");
-    expect(closure("apps/console/tests/a.test.ts").data).toEqual(["apps/console/public/x.txt"]);
+    expect(closure("apps/console/src/a.test.ts").data).toEqual(["apps/console/public/x.txt"]);
   });
 
   it("is unresolved for a .git or node_modules literal", () => {

@@ -5,7 +5,8 @@
  *    answer says `partial: true`);
  *  - after that `refresh()` (called when an ingest finishes, i.e. after a turn) reads only the bytes appended since the last
  *    read of each file, so the cost is the size of the new rows.
- * Seed and refresh run one at a time on one chain, so a row is never counted twice. Rows without a `thread` stamp (older
+ * Seed and refresh run one at a time on one chain, so a row is never counted twice. A replaced ledger (see `replaced`) reseeds every
+ * total under that same chain; a short replacement that keeps the same inode, size and first bytes is a known, low-risk miss. Rows without a `thread` stamp (older
  * `conv-<id>` rows) are not counted.
  */
 import { open, readdir, stat } from "node:fs/promises";
@@ -17,6 +18,12 @@ import type { ThreadCost } from "@wolfpack/protocol";
 const DEFAULT_MAX_BYTES = 64 * 1024 * 1024;
 const CHUNK = 4 * 1024 * 1024;
 const DEFAULT_MAX_LINE = 1024 * 1024;
+/** Bytes from the file start kept as its fingerprint: a file of the same size, or one rewritten past the old offset, has a different head. */
+const HEAD = 128;
+
+/** ino/dev are bigint: a 64-bit inode loses precision as a number. Where the platform reports ino 0 the head check is the only replacement test. */
+interface FileInfo { name: string; size: number; ino: bigint; dev: bigint; mtime: bigint }
+interface Ident { ino: bigint; dev: bigint; mtime: bigint; head: Buffer }
 
 interface Acc {
   input: number;
@@ -41,6 +48,7 @@ export interface ThreadCostSource {
 export class ThreadCosts implements ThreadCostSource {
   private readonly totals = new Map<string, Acc>();
   private readonly offsets = new Map<string, number>();
+  private readonly idents = new Map<string, Ident>();
   private partial = false;
   private seeded = false;
   private chain: Promise<void> = Promise.resolve();
@@ -81,22 +89,22 @@ export class ThreadCosts implements ThreadCostSource {
     return next;
   }
 
-  private async files(): Promise<Array<{ name: string; size: number }>> {
+  private async files(): Promise<FileInfo[]> {
     let names: string[];
     try {
       names = (await readdir(this.dir)).filter((f) => /^\d{4}-\d{2}\.jsonl$/.test(f)).sort();
     } catch {
       return [];
     }
-    const out: Array<{ name: string; size: number }> = [];
-    for (const name of names) {
+    const all = await Promise.all(names.map(async (name): Promise<FileInfo | null> => {
       try {
-        out.push({ name, size: (await stat(join(this.dir, name))).size });
+        const st = await stat(join(this.dir, name), { bigint: true });
+        return { name, size: Number(st.size), ino: st.ino, dev: st.dev, mtime: st.mtimeNs };
       } catch {
-        /* removed meanwhile */
+        return null; // removed meanwhile
       }
-    }
-    return out;
+    }));
+    return all.filter((f): f is FileInfo => f !== null);
   }
 
   private async seed(): Promise<void> {
@@ -113,7 +121,7 @@ export class ThreadCosts implements ThreadCostSource {
       budget -= take;
       const from = f.size - take;
       if (from > 0) this.partial = true;
-      const used = await this.scan(f.name, from, f.size, from > 0);
+      const used = await this.scan(f, from, f.size, from > 0);
       // The tail starts after the last complete row (a row mid-write is read later). A failed read leaves the offset unset: the next refresh retries.
       if (used !== null) this.offsets.set(f.name, from + used);
       else if (from > 0) this.offsets.set(f.name, from); // unreadable: the tail must not read past the cap
@@ -121,12 +129,43 @@ export class ThreadCosts implements ThreadCostSource {
     this.seeded = true;
   }
 
+  /**
+   * True when a file already read is no longer the same file: another inode, shorter than the offset, or different head bytes.
+   * Rule: same inode, size === offset and same mtime means nothing was written, so the stat is enough (no head read per poll).
+   * Otherwise the head is read: the size grew past the offset, or an in-place rewrite of the same length touched the mtime.
+   */
+  private async replaced(f: FileInfo): Promise<boolean> {
+    const id = this.idents.get(f.name);
+    const at = this.offsets.get(f.name);
+    if (!id || at === undefined) return false;
+    if (id.ino !== f.ino || id.dev !== f.dev || f.size < at) return true;
+    if ((f.size === at && f.mtime === id.mtime) || id.head.length === 0) return false;
+    let fh;
+    try {
+      fh = await this.openFile(join(this.dir, f.name), "r");
+      const buf = Buffer.alloc(id.head.length);
+      const r = await fh.read(buf, 0, buf.length, 0);
+      return r.bytesRead < buf.length || !buf.equals(id.head);
+    } catch {
+      return false;
+    } finally {
+      await fh?.close();
+    }
+  }
+
   private async tail(): Promise<void> {
-    for (const f of await this.files()) {
-      let at = this.offsets.get(f.name) ?? 0;
-      if (f.size < at) { at = 0; this.offsets.set(f.name, 0); this.discardOpen.delete(f.name); } // truncated or rotated
+    const files = await this.files();
+    if ((await Promise.all(files.map((f) => this.replaced(f)))).some(Boolean)) {
+      // Replaced, truncated or rewritten: the totals include rows of the old content, so drop them all and seed again (still on the run chain).
+      this.totals.clear(); this.offsets.clear(); this.idents.clear(); this.discardOpen.clear();
+      this.partial = false;
+      await this.seed();
+      return;
+    }
+    for (const f of files) {
+      const at = this.offsets.get(f.name) ?? 0;
       if (at >= f.size) continue;
-      const used = await this.scan(f.name, at, f.size, false);
+      const used = await this.scan(f, at, f.size, false);
       if (used) this.offsets.set(f.name, at + used); // 0 or null: no complete line yet (a row is mid-write) or unreadable: next refresh
     }
   }
@@ -137,7 +176,8 @@ export class ThreadCosts implements ThreadCostSource {
    * cannot be opened. `skipFirst` drops the first line only when `from` is not on a line boundary. A line longer than `maxLine` is
    * dropped (only a line with no newline within the buffered window counts as longer), so one bad row cannot grow memory without bound or stall later rows. A read error ends the scan early and returns the bytes consumed so far, so offsets always match the rows already counted.
    */
-  private async scan(name: string, from: number, to: number, skipFirst: boolean): Promise<number | null> {
+  private async scan(f: FileInfo, from: number, to: number, skipFirst: boolean): Promise<number | null> {
+    const name = f.name;
     let fh;
     try {
       fh = await this.openFile(join(this.dir, name), "r");
@@ -145,6 +185,10 @@ export class ThreadCosts implements ThreadCostSource {
       return null;
     }
     try {
+      // The identity comes from this handle: a file swapped in after the stat is not scanned with the old size, and the head
+      // stored below is read from the file the totals came from.
+      const hs = await fh.stat({ bigint: true });
+      if (hs.ino !== f.ino || hs.dev !== f.dev) return null;
       let first = this.discardOpen.has(name);
       if (skipFirst && from > 0) {
         const one = Buffer.alloc(1);
@@ -191,9 +235,21 @@ export class ThreadCosts implements ThreadCostSource {
       if (discarding) { consumed += discarded; this.discardOpen.add(name); } // never reread the dropped bytes
       else if (first) this.discardOpen.add(name);
       else this.discardOpen.delete(name);
+      await this.stampHead(fh, f, Math.min(from + consumed, HEAD));
       return consumed;
     } finally {
       await fh.close();
+    }
+  }
+
+  /** Remember the identity and first bytes of the file read through `fh`, as of the offset just reached. */
+  private async stampHead(fh: Awaited<ReturnType<typeof open>>, f: FileInfo, len: number): Promise<void> {
+    try {
+      const head = Buffer.alloc(len);
+      const r = len > 0 ? await fh.read(head, 0, len, 0) : { bytesRead: 0 };
+      this.idents.set(f.name, { ino: f.ino, dev: f.dev, mtime: f.mtime, head: head.subarray(0, r.bytesRead) });
+    } catch {
+      this.idents.delete(f.name);
     }
   }
 

@@ -5,7 +5,7 @@
  */
 import { dirname, join } from "node:path";
 import type { ParsedContribution } from "@wolfpack/kb-store/shared";
-import { BODY_CAP, splitHistory } from "@wolfpack/kb-core/knowledgeLint";
+import { BODY_CAP, splitHistory } from "@wolfpack/kb-core/knowledge-lint";
 import { contentHash } from "@wolfpack/kb-core/hash";
 
 export { BODY_CAP };

@@ -48,7 +48,7 @@ export async function buildDurableExtension(key: string, extDir: string, denExte
       return false;
     }
   }
-  const srcDir = path.join(extensionsDir(), ext.dir);
+  const srcDir = path.join(extensionsDir(), ext.srcDir);
   if (!fs.existsSync(srcDir)) return false;
 
   const pkgPath = path.join(srcDir, "package.json");

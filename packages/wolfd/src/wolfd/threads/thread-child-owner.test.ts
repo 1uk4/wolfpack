@@ -13,7 +13,7 @@ describe("a child thread's owner messages", () => {
     };
     const host = { name: "w", focus: createFocusStore(undefined), settleMs: 10, closing: () => false, emitWolf() {}, onError() {}, stallTimeoutMs: 0, den: undefined, childOwner } as never;
     const rt = new ThreadRuntime(child as never, new ScriptedEngine({ delayMs: 1 }), host);
-    const ack = await rt.submit("hello", "followUp", [], { fromOwner: true });
+    const ack = await rt.submit("hello", "followUp", [], { origin: "owner" });
     await rt.abort({ fromOwner: true });
     expect(ack).toEqual({ messageId: "m1", disposition: "queued" });
     expect(calls).toEqual([["submit", "w/sub-1", "hello", "followUp"], ["abort", "w/sub-1"]]);

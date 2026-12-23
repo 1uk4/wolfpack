@@ -30,7 +30,7 @@ export function reduceFeed(s: FeedState, a: FeedAction): FeedState {
 		case "event": {
 			const e = a.event;
 			const memory = isMemoryVerb(e.verb) ? [...s.memory, { event: e, at: a.now }].slice(-FEED_MAX) : s.memory;
-			return { events: cap([...s.events, { id: e.id, at: a.now, ts: e.ts, verb: e.verb, actor: e.actor, target: e.target }]), memory, pool: poolBars([{ event: e, at: a.now }], s.pool) };
+			return { events: cap([...s.events, { id: e.id, at: a.now, ts: e.ts, verb: e.verb, actor: e.actor, target: e.target, ...(e.detail?.summary ? { summary: e.detail.summary } : {}) }]), memory, pool: poolBars([{ event: e, at: a.now }], s.pool) };
 		}
 		case "seed": {
 			// Seeds are back-dated by their age; live events that arrived before the snapshot did keep their place in time.

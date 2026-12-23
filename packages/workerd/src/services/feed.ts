@@ -1,8 +1,8 @@
 /**
  * Feeds contribution files into the hub link. The memory extension's `emitDelta` keeps writing `<kbOps>/inbox/<wolf>/<topic>-<hash10>.md`
- * exactly as before (Syncthing still works); when a hub link is configured workerd scans those lanes for the wolves it hosts and
+ * exactly as before; when a hub link is configured workerd scans those lanes for the wolves it hosts and
  * queues each file in the durable outbox. ONLY a file that was actually queued leaves the lane (moved to `<lane>/sent/`, never
- * overwriting an existing file there). Anything else stays untouched in the lane so the Syncthing path keeps working during shadow mode:
+ * overwriting an existing file there). Anything else stays untouched in the lane so a later scan can retry:
  * a file that fails parse, round-trip, hash or size checks is logged once per path (in memory) and left alone; an I/O error is logged
  * and retried on the next scan. There is deliberately no `_bad/` quarantine in the feed.
  *
@@ -102,7 +102,7 @@ export function feedContributions(
       continue; // no lane yet
     }
     for (const name of names) {
-      // dotfiles (incl. dot temp names), emitDelta's `<file>.tmp-<pid>-<ms>` temp (not .md), _processed, _bad, sent, anything else
+      // dotfiles (incl. dot temp names), emit-delta's `<file>.tmp-<pid>-<ms>` temp (not .md), _processed, _bad, sent, anything else
       if (name.startsWith(".") || !name.endsWith(".md") || /\.tmp-/.test(name)) continue;
       const file = join(lane, name);
       let text: string;

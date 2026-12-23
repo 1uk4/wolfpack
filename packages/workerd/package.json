@@ -35,5 +35,9 @@
     "@types/ws": "^8.18.2",
     "@wolfpack/hubd": "*",
     "typescript": "^5.7.0"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22.18"
   }
 }

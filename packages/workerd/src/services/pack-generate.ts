@@ -1,5 +1,5 @@
 /**
- * wolf.yaml generation (docs/design/restructure/03-pack.md §1): one wolf's wolf.yaml is built from pack.yaml (shared) and
+ * wolf.yaml generation (docs/architecture/pack.md §1): one wolf's wolf.yaml is built from pack.yaml (shared) and
  * local.yaml (this machine). Pure: no filesystem, no clock. The caller writes the text. Never hand-edited.
  */
 import { isAbsolute, join, resolve } from "node:path";

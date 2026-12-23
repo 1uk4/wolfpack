@@ -6,6 +6,7 @@
  * read (a concurrent retire or move) is skipped, not an error.
  */
 import { readFileSync, readdirSync, statSync } from "node:fs";
+import { readFile, stat } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { atomicWrite } from "@wolfpack/engine";
@@ -197,6 +198,62 @@ export function readMarkdownFilesIn(dir: string): Array<{ file: string; text: st
     }
   }
   return out;
+}
+
+interface ParsedFile { value: unknown; mtimeMs: number; size: number }
+/** Parsed `*.md` files per directory, validated by mtime+size. A read replaces its directory's map, so deleted files drop out. */
+const parsedDirs = new Map<string, Map<string, ParsedFile>>();
+const mdNames = (dir: string): string[] => {
+  try {
+    return readdirSync(dir).filter((f) => f.endsWith(".md")).sort();
+  } catch {
+    return [];
+  }
+};
+
+/**
+ * Like `readMarkdownFilesIn`, but returns `parse(text)` per file and keeps it keyed by mtime+size: an unchanged file is neither
+ * re-read nor re-parsed (one stat each). `parse` must be the same function for a given dir.
+ */
+export function readParsedMarkdownIn<T>(dir: string, parse: (text: string) => T): Array<{ file: string; value: T }> {
+  const prev = parsedDirs.get(dir);
+  const next = new Map<string, ParsedFile>();
+  const out: Array<{ file: string; value: T }> = [];
+  for (const file of mdNames(dir)) {
+    try {
+      const st = statSync(join(dir, file));
+      let c = prev?.get(file);
+      if (!c || c.mtimeMs !== st.mtimeMs || c.size !== st.size) c = { value: parse(readFileSync(join(dir, file), "utf-8")), mtimeMs: st.mtimeMs, size: st.size };
+      next.set(file, c);
+      out.push({ file, value: c.value as T });
+    } catch {
+      continue;
+    }
+  }
+  parsedDirs.set(dir, next);
+  return out;
+}
+
+/** Fills the `readParsedMarkdownIn` cache with async reads, yielding to the event loop after every `sliceMs` of parsing, so the later sync read is one stat per file. */
+export async function warmParsedMarkdownIn<T>(dir: string, parse: (text: string) => T, sliceMs = 20): Promise<void> {
+  const prev = parsedDirs.get(dir);
+  const next = new Map<string, ParsedFile>();
+  let sliceStart = performance.now();
+  for (const file of mdNames(dir)) {
+    try {
+      const st = await stat(join(dir, file));
+      let c = prev?.get(file);
+      if (!c || c.mtimeMs !== st.mtimeMs || c.size !== st.size) c = { value: parse(await readFile(join(dir, file), "utf-8")), mtimeMs: st.mtimeMs, size: st.size };
+      next.set(file, c);
+    } catch {
+      continue;
+    }
+    if (performance.now() - sliceStart > sliceMs) {
+      await new Promise<void>((r) => setImmediate(r));
+      sliceStart = performance.now();
+    }
+  }
+  parsedDirs.set(dir, next);
 }
 
 /** The raw text of a domain's `_digest.json`; null when missing. */

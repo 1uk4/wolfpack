@@ -46,7 +46,7 @@ wolf.yaml must behave exactly as before.
 - **`promote.auto` vs the daily pass.** The pinned daily promote pass is not controlled by `promote.auto` and runs exactly as today.
   `promote.auto` governs only promotion beyond the daily pass (none exists yet), so it is stored and shown. Finding: only the
   threshold and timer auto-consolidates run the daily pass; the manual HTTP consolidate does not. This is pinned by
-  `extensions/wolfpack-memory/daily-pass.integration.test.ts`.
+  `packages/memory-extension/daily-pass.integration.test.ts`.
 - **Live size per setting** (`live: {tokens, costUsd, costState}`; tokens use the pool's estimator, characters / 4): observe → pool tokens;
   record → den topic tokens; promote.auto → tokens of promotable den topics; consolidate.send → `liveConsolidate()`, pending until the plan
   (F9a-5) fills it; extract → pending; other consolidate keys → none.

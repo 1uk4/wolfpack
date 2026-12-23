@@ -11,7 +11,8 @@ import { defineExtension, defineTool } from "@earendil-works/pi-durable";
 import { getOrThrow, type ExecutionEnv } from "@earendil-works/pi-durable/env";
 import { createBashTool, type BashExecution } from "@earendil-works/pi-durable/tools";
 import type { Extension } from "@earendil-works/pi-durable";
-import { fenceReadTool } from "./fence.js";
+import { fenceReadTool, isSubagentConversation, threadIdOfConversation } from "./fence.js";
+import { reapAfterBash, tagEnv } from "./proc-tag.js";
 import { checkReadOnlyCommand } from "../guards/command-guard.js";
 import { checkWorkspaceTests } from "./test-rules.js";
 
@@ -262,8 +263,9 @@ const grepTool = defineTool({
  * Runs before every `guarded_bash` command. This is an agent's shell, so it carries the agent-run marker and a direct
  * test run is refused when the workspace declares `tests:` rules; the read-only guard then checks the command.
  */
-export function prepareGuardedBash(execution: BashExecution): void {
+export function prepareGuardedBash(execution: BashExecution, api?: { conversationId: unknown }): void {
   execution.env.WOLFPACK_AGENT_RUN = "1";
+  tagEnv(execution.env, threadIdOfConversation(api?.conversationId), isSubagentConversation(api?.conversationId) ? String(api?.conversationId) : "main");
   const testRefused = checkWorkspaceTests(execution.command, execution.cwd);
   if (testRefused) throw new Error(testRefused);
   const blocked = checkReadOnlyCommand(execution.command, execution.cwd);
@@ -272,7 +274,7 @@ export function prepareGuardedBash(execution: BashExecution): void {
 
 /** The durable `bash` tool under another name, refusing any command the read-only guard blocks before it runs. */
 const guardedBash = (() => {
-  const bash = createBashTool({ prepare: prepareGuardedBash });
+  const bash = reapAfterBash(createBashTool({ prepare: (execution, api) => prepareGuardedBash(execution, api) }));
   return {
     ...bash,
     name: "guarded_bash",

@@ -142,7 +142,7 @@ export function wireGraduation(opts: HubOptions, d: WireGraduationDeps) {
     return all.filter((d) => { try { requireKbDomain(id, d); return true; } catch { return false; } });
   }
   /** Decide one request (shared by the single and batch routes). Runs inside writeWork; throws HubError. */
-  function decideRequestOnce(rid: string, action: "approve" | "reject", by: { actor: string; device: string }, reason?: string) {
+  function decideRequestOnce(rid: string, action: "approve" | "reject", by: { actor: string; device: string }, reason?: string, staged?: Parameters<typeof approvals.approve>[2]) {
     if (action === "approve") {
       // A reassign lands only on a wolf that may write items on the workspace (owner-reserved `owner` excepted).
       const pending = approvals.get(rid);
@@ -153,7 +153,7 @@ export function wireGraduation(opts: HubOptions, d: WireGraduationDeps) {
         if (role === undefined || !roleCan(role, "write-items")) throw new HubError("invalid_request", `wolf ${JSON.stringify(pending.target).slice(0, 60)} has no role that writes items on workspace ${JSON.stringify(String(subject.domain)).slice(0, 60)}`);
       }
     }
-    return action === "approve" ? approvals.approve(rid, by) : approvals.reject(rid, by, reason);
+    return action === "approve" ? approvals.approve(rid, by, staged) : approvals.reject(rid, by, reason);
   }
   /** Events after a decision: request changed, requestDecided, graduate-job clear and work-graduated. */
   async function announceRequestDecided(done: ReturnType<typeof decideRequestOnce>) {

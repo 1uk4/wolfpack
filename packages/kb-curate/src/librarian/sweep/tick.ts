@@ -21,7 +21,7 @@ import { sweep, emptyResult, type SweepContext, type SweepEvent, type SweepResul
 import { reorg, type ReorgResult } from "../reorg/reorg.js";
 import { countPending } from "../intake.js";
 import { readLedgerAsync, foldRegistry } from "@wolfpack/kb-store/store";
-import { createEmbedder, buildEntryVectors, currentEntryHashes, type CachedEmbedder } from "../state/embed.js";
+import { createEmbedder, buildEntryVectors, currentEntryHashesAsync, type CachedEmbedder } from "../state/embed.js";
 import { backoffRemainingMs, classifyError, noteInfraFailure, type Alert } from "../state/backoff.js";
 import { BudgetExceeded, SweepStuck } from "../state/park.js";
 import { noteDrainProgress, flushDrain } from "../state/drain.js";
@@ -372,7 +372,8 @@ async function tick(opts: SweepTickOptions, idle = false): Promise<SweepTickResu
   if (embedder && swept.remaining === 0 && (reorged || embedder.shouldCompact(liveEntries))) {
     try {
       const live = embedder;
-      const keep = timings.time("compact-hashes", () => currentEntryHashes(roots));
+      const tHashes = performance.now();
+      const keep = await currentEntryHashesAsync(roots).finally(() => timings.add("compact-hashes", performance.now() - tHashes));
       const tCompact = performance.now();
       const dropped = await Promise.resolve(live.compact(keep)).finally(() => timings.add("compact", performance.now() - tCompact));
       if (dropped > 0) notify?.(`Vector cache compacted: dropped ${dropped} stale vector(s)`);

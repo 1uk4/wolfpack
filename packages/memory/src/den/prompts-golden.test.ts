@@ -2,7 +2,7 @@
  * Golden snapshots of the memory package's LLM prompts (work-wolfpack-rruLly7), a safety net for the prompt cleanup.
  * Systems: B live memory (observer, consolidate), C work memory (record, task summary, stage context), D distill and graduation.
  * Static templates are compared as exported; the assembled prompts (system + user text) are captured at the engine.call
- * seam with a stub engine, from fixed inputs and a pinned clock. Fixtures live in fixtures/prompts/<system>/.
+ * seam with a stub engine, from fixed inputs and a pinned clock. Fixtures live in __fixtures__/prompts/<system>/.
  * (The engine-owned system prompts and work-log builders are in packages/engine/src/prompts/prompts-golden.test.ts; F, the crawl, is out of scope.)
  *
  * A failure means a prompt's text changed. If that was deliberate, review the diff and rewrite the fixtures:
@@ -34,7 +34,7 @@ import { addWorkNote, addWorkObservation, getWorkSession, onWorkBound, summarize
 import { consolidateWorkRecords, InMemoryWorkRecordStore } from "../work-log/work-record.js";
 import { kbFor } from "../testing/kb.js";
 
-const dir = join(__dirname, "..", "fixtures", "prompts");
+const dir = join(__dirname, "..", "__fixtures__", "prompts");
 
 interface Call {
   step: string;

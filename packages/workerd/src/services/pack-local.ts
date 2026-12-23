@@ -1,5 +1,5 @@
 /**
- * The one reader of `local.yaml` (docs/design/restructure/03-pack.md §7.1): this machine's own file.
+ * The one reader of `local.yaml` (docs/architecture/pack.md §7.1): this machine's own file.
  * Format = the protocol's LocalFile (`machine`, `base`, `cwd`, `ports`, `sandbox`, `keyRefs`) plus one workerd-owned key,
  * `worktree`: per wolf `{ root?, autosquash? }` (the git worktree block; decision 0031). workerd strips `worktree` before it validates
  * the rest against the strict protocol schema, so the protocol is untouched. `keyRefs` is the only place that names which key

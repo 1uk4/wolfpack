@@ -27,6 +27,7 @@ Goal: each thread checks its own worktree in its own browser tab, and never dist
 - For 390px, call `browser_goto` with `width: 390` (height defaults to 844), then `browser_screenshot`. `browser_screenshot` also takes `width`/`height` to resize before shooting. It resizes only your thread's tab and sticks until you change it or call `browser_close`, so pass `width: 1280` to go back to desktop. The result line `Viewport: 390x844` confirms the size.
 - Look at the 390px screenshot and confirm the mobile layout shows, not just that the page loaded.
 - The wolf browser cannot stream a `fetch()` response body: every streaming `fetch()` (SSE over fetch, for example `/api/activity/stream`) fails at once with `net::ERR_FAILED` / `TypeError: Failed to fetch`, even for routes that work. `EventSource` streams work. Check a fetch-based stream with `curl -N` against the slot instead, and leave the in-browser check to the owner.
+- Measure timing (switches, paints, scroll) with one `browser_eval` per step: the eval does the step, awaits it inside the call (under the 30s eval limit) and returns the numbers. Never leave a script looping in the page and poll it with `sleep`: between tool calls the tab counts as backgrounded, and Chrome throttles its timers down to about once a minute, so a 2.5s wait inside the page takes close to a minute.
 
 ## 4. Report
 - When the owner judges the look, show before/after shots in a frame per `ui-review-frame.md`.
@@ -42,7 +43,7 @@ Goal: each thread checks its own worktree in its own browser tab, and never dist
 - Kill next or node processes by name.
 - Release or reuse another thread's slot.
 - Switch 3230 to your worktree unless the owner explicitly asks to see something there.
-- Run `scripts/runtime-preview*.test.ts`, or any test that touches real processes, while the owner's preview runs, unless the test file stubs process lookup and kill.
+- Run `packages/devtools/src/preview/runtime-preview*.test.ts`, or any test that touches real processes, while the owner's preview runs, unless the test file stubs process lookup and kill.
 
 ## 7. Pre-ship UI checklist
 `task_done` points you here when the work touched `apps/console`, or when a task title names the console. In your report, say in one line each that you checked it (or why you skipped it):

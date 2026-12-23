@@ -1,5 +1,5 @@
 /**
- * The work vocabulary (design: docs/design/restructure/05-kinds-and-stages.md).
+ * The work vocabulary (design: docs/architecture/workspace.md).
  * Imports nothing from other workspace packages.
  */
 

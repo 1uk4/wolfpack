@@ -2,7 +2,7 @@ import { BookOpen, Share2 } from "lucide-react";
 import { defineSystem, hashRoute } from "../../shared/manifest";
 import { WIDE } from "../../shared/panes/width";
 import { GraphPage } from "./views";
-import { KbReplayer } from "./views/KbReplayer";
+import { KbReplayer } from "./views/kb-replayer";
 
 export default defineSystem({
 	id: "graph",

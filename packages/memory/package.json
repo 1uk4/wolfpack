@@ -36,5 +36,9 @@
       "types": "./dist/consolidation/index.d.ts",
       "default": "./dist/consolidation/index.js"
     }
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22.18"
   }
 }

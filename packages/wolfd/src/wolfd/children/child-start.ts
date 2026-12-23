@@ -25,6 +25,11 @@ import { recreateWorktree, withWorktreeLock } from "./isolation/child-cleanup.js
 import { admit, releaseSlot, startInput } from "./child-slots.js";
 const { dependenciesLine, wantsInstall, isHomeChildBranch } = workspace();
 
+/** The human operator typing into a child: answers (and supersedes) the child's open question. The parent agent's messages and wolfd's own prompts never do. */
+const OPERATOR = { origin: "owner", viaManager: true } as const;
+const PARENT_AGENT = { origin: "agent", viaManager: true } as const;
+const SYSTEM = { origin: "system", viaManager: true } as const;
+
 /** The operator types into a child (steers it if running, resumes it otherwise). */
 export async function submitFromOwner(ctx: ChildCtx, threadId: string, text: string, whenBusy: WhenBusy, refs: Parameters<ThreadRuntime["submit"]>[2]): Promise<SubmitAck> {
   const rec = ctx.records.find((r) => r.id === threadId);
@@ -132,7 +137,8 @@ async function sendNow(ctx: ChildCtx, rec: ChildRecord, text: string, from: "par
     ctx.persist();
   }
   try {
-    const ack = await thread.submit(text, whenBusy, refs);
+    const ack = await thread.submit(text, whenBusy, refs, from === "owner" || thread.cards.pending().length > 0 ? OPERATOR : PARENT_AGENT);
+    // (a child's cards are relayed to its manager, so while one is pending the manager's reply is the child's owner input)
     // If the turn already finished, settle() cleared `resuming` and set the final state: leave it.
     if (!live && rec.resuming) {
       // The new run's clock starts now. (The turn-start event may already have set running.)
@@ -267,7 +273,7 @@ export async function flushPending(ctx: ChildCtx, rec: ChildRecord, thread: Thre
   delete rec.pending;
   ctx.persist();
   try {
-    await thread.submit(text, "followUp");
+    await thread.submit(text, "followUp", [], SYSTEM);
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     ctx.log.append(rec.id, "child", "parent", "error", `message not delivered: ${message}`);
@@ -301,7 +307,7 @@ export async function start(ctx: ChildCtx, rec: ChildRecord): Promise<void> {
       // As in send(): the marker (persisted first) tells recover() whether the submit landed.
       rec.resuming = { at: thread.messageCount() };
       ctx.persist();
-      await thread.submit(startInput(ctx, rec, true), "reject");
+      await thread.submit(startInput(ctx, rec, true), "reject", [], SYSTEM);
       delete rec.pending;
       if (rec.resuming) {
         rec.runStartedAt = now;

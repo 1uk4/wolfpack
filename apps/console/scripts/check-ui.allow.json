@@ -76,21 +76,21 @@
 	"src/systems/graph/model/live/live-effects.ts": {
 		"raw-colour": 12
 	},
-	"src/systems/graph/views/GraphRouteNav.tsx": {
+	"src/systems/graph/views/graph-route-nav.tsx": {
 		"raw-select": 1
 	},
-	"src/systems/graph/views/GraphSearch.tsx": {
+	"src/systems/graph/views/graph-search.tsx": {
 		"max-w": 1,
 		"z-arbitrary": 3
 	},
-	"src/systems/graph/views/GraphSimpleControls.tsx": {
+	"src/systems/graph/views/graph-simple-controls.tsx": {
 		"raw-select": 3
 	},
-	"src/systems/graph/views/GroupsEditor.tsx": {
+	"src/systems/graph/views/groups-editor.tsx": {
 		"raw-colour": 2,
 		"raw-select": 2
 	},
-	"src/systems/graph/views/LiveCard.tsx": {
+	"src/systems/graph/views/live-card.tsx": {
 		"z-arbitrary": 1,
 		"max-w": 1,
 		"tw-palette-colour": 1
@@ -174,54 +174,54 @@
 	"src/systems/thread/model/thread-color.ts": {
 		"raw-colour": 1
 	},
-	"src/systems/thread/views/AskCardSimple.tsx": {
+	"src/systems/thread/views/ask-card-simple.tsx": {
 		"tw-palette-colour": 1
 	},
-	"src/systems/thread/views/AttachmentChips.tsx": {
+	"src/systems/thread/views/attachment-chips.tsx": {
 		"max-w": 3
 	},
-	"src/systems/thread/views/CardBanner.tsx": {
+	"src/systems/thread/views/card-banner.tsx": {
 		"tw-palette-colour": 1
 	},
-	"src/systems/thread/views/CardDock.tsx": {
+	"src/systems/thread/views/card-dock.tsx": {
 		"max-w": 1
 	},
-	"src/systems/thread/views/ComposerControls.tsx": {
+	"src/systems/thread/views/composer-controls.tsx": {
 		"raw-select": 1,
 		"raw-switch": 1
 	},
-	"src/systems/thread/views/ConnectionBadge.tsx": {
+	"src/systems/thread/views/connection-badge.tsx": {
 		"tw-palette-colour": 1
 	},
-	"src/systems/thread/views/ContextChip.tsx": {
+	"src/systems/thread/views/context-chip.tsx": {
 		"tw-palette-colour": 2
 	},
-	"src/systems/thread/views/FeatureProgress.tsx": {
+	"src/systems/thread/views/feature-progress.tsx": {
 		"tw-palette-colour": 1
 	},
-	"src/systems/thread/views/PlanGraph.tsx": {
+	"src/systems/thread/views/plan-graph.tsx": {
 		"tw-palette-colour": 9
 	},
-	"src/systems/thread/views/StatusPanel.tsx": {
+	"src/systems/thread/views/status-panel.tsx": {
 		"max-w": 1
 	},
-	"src/systems/thread/views/ThreadHeader.tsx": {
+	"src/systems/thread/views/thread-header.tsx": {
 		"max-w": 1
 	},
-	"src/systems/thread/views/ThreadSkeleton.tsx": {
+	"src/systems/thread/views/thread-skeleton.tsx": {
 		"max-w": 5
 	},
-	"src/systems/thread/views/ToolRow.tsx": {
+	"src/systems/thread/views/tool-row.tsx": {
 		"max-w": 2,
 		"tw-palette-colour": 5
 	},
-	"src/systems/thread/views/ask/AskMounts.tsx": {
+	"src/systems/thread/views/ask/ask-mounts.tsx": {
 		"max-w": 2
 	},
-	"src/systems/thread/views/cards/HandoffCard.tsx": {
+	"src/systems/thread/views/cards/handoff-card.tsx": {
 		"max-w": 1
 	},
-	"src/systems/thread/views/cards/ObjectFrame.tsx": {
+	"src/systems/thread/views/cards/object-frame.tsx": {
 		"max-w": 1
 	},
 	"src/systems/thread/views/cards/mermaid-render.ts": {

@@ -51,7 +51,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
       - name: select Xcode 26 (actool >= 26 compiles build/icon.icon)
@@ -59,13 +59,13 @@ jobs:
           xc=$(printf '%s\n' /Applications/Xcode_26*.app | sort -V | tail -n 1)
           sudo xcode-select -s "$xc"
           xcodebuild -version
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v6
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22
           package-manager-cache: false
       - run: pnpm install --frozen-lockfile
-      - uses: actions/cache@v4   # the 547 MB model, pinned and SHA-256 checked by scripts/fetch-embed-model.mjs
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0   # the 547 MB model, pinned and SHA-256 checked by scripts/fetch-embed-model.mjs
         with:
           path: ${{ runner.temp }}/embed-model
           key: embed-model-${{ hashFiles('scripts/fetch-embed-model.mjs') }}
@@ -75,7 +75,7 @@ jobs:
         env:
           WOLFPACK_EMBED_MODEL_SRC: ${{ runner.temp }}/embed-model
         run: pnpm --filter @wolfpack/desktop dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: wolfpack-desktop-arm64
           path: |
@@ -101,7 +101,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
           fetch-depth: 0   # full history and all tags: the version and the notes read the component and desktop tags
@@ -111,13 +111,13 @@ jobs:
           xc=$(printf '%s\n' /Applications/Xcode_26*.app | sort -V | tail -n 1)
           sudo xcode-select -s "$xc"
           xcodebuild -version
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v6
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22
           package-manager-cache: false
       - run: pnpm install --frozen-lockfile
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ runner.temp }}/embed-model
           key: embed-model-${{ hashFiles('scripts/fetch-embed-model.mjs') }}
@@ -190,7 +190,7 @@ jobs:
           gh release upload "desktop/v$V" dist/*.dmg dist/*.zip dist/*.blockmap dist/main-mac.yml --clobber
           gh release view desktop-latest >/dev/null 2>&1 || gh release create desktop-latest --prerelease --title "Desktop (rolling updater feed)" --notes "Assets replaced by every desktop release; the app's updater reads latest-mac.yml (stable) or main-mac.yml (main) here."
           gh release upload desktop-latest dist/*.dmg dist/*.zip dist/*.blockmap dist/main-mac.yml --clobber
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: wolfpack-desktop-arm64-signed-${{ inputs.channel || 'stable' }}
           path: |

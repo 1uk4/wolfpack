@@ -13,15 +13,15 @@ outputs:
 runs:
   using: composite
   steps:
-    - uses: pnpm/action-setup@v4   # no `version:`: it reads packageManager from package.json, so CI and dev use the same pnpm
-    - uses: actions/setup-node@v6
+    - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0   # no `version:`: it reads packageManager from package.json, so CI and dev use the same pnpm
+    - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
       with:
         node-version: 22
         package-manager-cache: false   # no automatic pnpm store cache
     - id: nm
       name: restore node_modules
       # Exact key only, no restore-keys: a partial node_modules is worse than none.
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
       with:
         path: |
           node_modules
@@ -31,7 +31,7 @@ runs:
         key: node-modules-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', '**/package.json', '!**/node_modules/**') }}
     - id: tsc
       name: restore tsc outputs (tsc --build in the job stays the check)
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
       with:
         path: |
           packages/*/dist

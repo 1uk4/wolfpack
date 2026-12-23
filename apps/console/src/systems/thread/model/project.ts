@@ -1,6 +1,6 @@
 // Projection: the SDK thread model (ThreadView) to the messages and parts the transcript draws. Pure.
 import type { ThreadMessage } from "@wolfpack/protocol";
-import type { LiveTurn, ThreadView, ToolCall } from "./index";
+import { activityLabel, type LiveTurn, type ThreadView, type ToolCall } from "./index";
 import { ATTACHMENTS_PART, THREAD_COMPACTION_PART, type ViewMessage, type ViewPart } from "./view-types";
 
 const ATTACHED_LINE = /^\[Attached image: .*\]\s*$/;
@@ -91,7 +91,14 @@ function projectOne(m: ThreadMessage): ViewMessage {
 function projectLive(l: LiveTurn): ViewMessage {
   const id = `live-${l.turnId}`;
   const items = l.tools.map((t) => ({ offset: t.textOffset, part: toolPart(t, true) }));
-  return { id, role: "assistant", parts: [{ type: "reasoning", id: `${id}-r`, text: l.thinking, streaming: true }, ...interleave(id, l.text, items)] };
+  const parts: ViewPart[] = [{ type: "reasoning", id: `${id}-r`, text: l.thinking, streaming: true }, ...interleave(id, l.text, items)];
+  // The status never blanks: a live row at the end names the step unless the last part already shows it (streaming text or a running tool).
+  const label = activityLabel({ live: l, busy: true });
+  const last = parts[parts.length - 1]!;
+  const showsItself = !l.writing && (last.type === "text" || (last.type.startsWith("tool-") && last.state === "input-streaming"));
+  if (label && last.type === "reasoning") parts[parts.length - 1] = { ...last, label };
+  else if (label && !showsItself) parts.push({ type: "reasoning", id: `${id}-s`, text: "", streaming: true, label });
+  return { id, role: "assistant", parts };
 }
 
 /** The transcript of a thread: history in order, then the live turn. A message with no parts is left out (the live turn never is). */

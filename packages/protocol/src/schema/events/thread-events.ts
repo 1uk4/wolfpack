@@ -43,6 +43,14 @@ export const ToolStartEventSchema = base.extend({
   name: z.string(),
   args: z.unknown(),
 });
+/** The model is writing a tool call (its arguments are still streaming); `tool-start` follows when it runs. Additive: older clients ignore it. */
+export const ToolWritingEventSchema = base.extend({
+  type: z.literal("tool-writing"),
+  turnId,
+  callId: z.string().optional(),
+  contentIndex: z.number().int().nonnegative(),
+  name: z.string(),
+});
 export const ToolUpdateEventSchema = base.extend({
   type: z.literal("tool-update"),
   turnId,
@@ -127,6 +135,7 @@ export const ThreadEventSchema = z.discriminatedUnion("type", [
   TurnStartEventSchema,
   TextDeltaEventSchema,
   ThinkingDeltaEventSchema,
+  ToolWritingEventSchema,
   ToolStartEventSchema,
   ToolUpdateEventSchema,
   ToolEndEventSchema,

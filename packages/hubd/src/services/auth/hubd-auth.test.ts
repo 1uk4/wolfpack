@@ -8,6 +8,7 @@ import { main, parseArgs } from "../../cli/cli.js";
 import { createTokenStore, PAIRING_TTL_MS, tryBreakStaleLock } from "./auth.js";
 import { createHubServer, type HubServer } from "../../server.js";
 import { loadOrCreateSigningKey, signingKeyFile } from "../../adapters/signing-key.js";
+import { PairResponseSchema } from "@wolfpack/protocol";
 import { signToken } from "./signed-token.js";
 import { mintOperatorToken, registerWolfOnHost } from "../../testing/tokens.js";
 
@@ -469,7 +470,8 @@ describe("hub-signed device tokens (work-wolfpack-ZDgJeBQ)", () => {
       token: string;
       tokenId: string;
       signedToken: string;
-      publicKey: { kid: string; publicKeyPem: string };
+      kid: string;
+      publicKey: string;
     };
   };
 
@@ -480,8 +482,9 @@ describe("hub-signed device tokens (work-wolfpack-ZDgJeBQ)", () => {
     expect(paired.signedToken.startsWith("wpt1.")).toBe(true);
     expect((await list(paired.token)).status).toBe(200);
     expect((await list(paired.signedToken)).status).toBe(200);
-    expect(paired.publicKey.kid).toMatch(/^[0-9a-f]{16}$/); // the pairing hands the device the public key to cache
-    expect(paired.publicKey.publicKeyPem).toContain("BEGIN PUBLIC KEY");
+    expect(paired.kid).toMatch(/^[0-9a-f]{16}$/); // the pairing hands the device the public key to cache
+    expect(paired.publicKey).toContain("BEGIN PUBLIC KEY");
+    expect(PairResponseSchema.safeParse(paired).success).toBe(true); // the worker parses this body
     store.revoke(paired.tokenId);
     expect((await list(paired.signedToken)).status).toBe(401);
     expect((await list(paired.token)).status).toBe(401);

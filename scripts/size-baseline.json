@@ -31,7 +31,7 @@
       "reason": "chat bar parts; group by topic when next touched"
     },
     "apps/console/src/shared/shell": {
-      "files": 32,
+      "files": 34,
       "reason": "shell parts; group by topic when next touched"
     },
     "apps/console/src/shared/ui": {
@@ -43,11 +43,11 @@
       "reason": "graph model; group by topic when next touched"
     },
     "apps/console/src/systems/thread/model": {
-      "files": 51,
+      "files": 52,
       "reason": "thread model; group by topic when next touched"
     },
     "apps/console/src/systems/thread/views": {
-      "files": 53,
+      "files": 56,
       "reason": "thread views; group by topic when next touched"
     },
     "scripts": {

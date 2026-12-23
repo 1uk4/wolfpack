@@ -2,7 +2,7 @@
  * The worker-machine installer served by GET /v1/install (public, like the pairing page; work-wolfpack-wUaTZft). `machine add` prints the one line that fetches it:
  *   curl -fsSL <hub>/v1/install | sh -s -- --hub <hub> --code <pairing code>
  * The script names no host: the hub URL and the code come from its arguments. It needs no root, git, pnpm or build:
- * it downloads the prebuilt wolfpack bundle (scripts/build-install-bundle.mjs, a GitHub release asset, with its .sha256), fetches Node into the
+ * it downloads the prebuilt wolfpack bundle (scripts/install/build-install-bundle.mjs, a GitHub release asset, with its .sha256), fetches Node into the
  * user's data dir when the machine has none (>= 22.18), puts `wolfpack` in ~/.local/bin and runs `wolfpack join <hub> --code <code>`.
  * POSIX sh, so it runs on Linux and macOS. Overrides: --bundle-url, --bundle-file (+ --bundle-sha256), --no-join, WOLFPACK_HOME,
  * WOLFPACK_NODE_DIST (a mirror of nodejs.org/dist; the Node sha256 stays pinned in the script).

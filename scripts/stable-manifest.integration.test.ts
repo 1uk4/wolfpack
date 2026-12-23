@@ -21,6 +21,10 @@ describe("buildManifest", () => {
 		expect(stable.components.hubd).toMatchObject({ version: "0.2.1", sha: "b2" });
 	});
 
+	it("refuses a retiredVersions entry that is not X.Y.Z, so a typo cannot silently retire nothing", () => {
+		expect(() => buildManifest([], { repo: REPO, components: ["hubd"], retiredVersions: ["v0.9"] })).toThrow(/not X\.Y\.Z/);
+	});
+
 	it("takes each component's highest tag by semver, not by string or date order, and ignores tags that are not <component>/vX.Y.Z", () => {
 		const m = buildManifest(
 			[

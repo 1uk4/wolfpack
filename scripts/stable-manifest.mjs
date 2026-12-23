@@ -30,6 +30,7 @@ const TAG_RE = /^([a-z0-9]+)\/v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-main\
  * until a hit. Components with no (released) tag are left out.
  */
 export function buildManifest(tags, { repo, components, now = new Date().toISOString(), isReleased, channel = "stable", ref, sha, retiredVersions = [] } = {}) {
+	for (const v of retiredVersions) if (!/^\d+\.\d+\.\d+$/.test(v)) throw new Error(`retiredVersions: "${v}" is not X.Y.Z`); // same rule as release.ts parseVersion: a typo must fail, not silently retire nothing
 	const byComp = {};
 	for (const t of tags) {
 		const m = TAG_RE.exec(t.tag);
@@ -120,7 +121,7 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import
 		process.exit(2);
 	}
 	const catalog = JSON.parse(fs.readFileSync(path.join(root, "scripts/release-components.json"), "utf8"));
-	const components = Object.keys(catalog).filter((k) => !k.startsWith("_") && k !== "releaseVersion" && k !== "retiredVersions");
+	const components = Object.keys(catalog).filter((k) => !k.startsWith("_") && typeof catalog[k] === "object" && catalog[k] !== null && !Array.isArray(catalog[k]));
 	const out = arg("--out");
 	// A gh failure throws here, before anything is written: node exits non-zero, the step fails and the upload step never runs.
 	const manifest = writeManifest({ repo, tags: gitTags(root), components, checkReleases: process.argv.includes("--check-releases"), headTags: execFileSync("git", ["tag", "--points-at", "HEAD"], { cwd: root, encoding: "utf8" }).split("\n").filter(Boolean), out, channel, retiredVersions: catalog.retiredVersions, ref: arg("--ref"), sha: channel === "main" ? execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim() : undefined });

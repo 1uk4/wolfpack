@@ -573,6 +573,21 @@ describe("observations.flush", () => {
   });
 });
 
+describe("key.uses", () => {
+  it("is advertised only with a sidecar file and writes the provider's ticks there at 0600, keeping other providers", async () => {
+    const file = join(tmp(), "keys.uses.json");
+    expect(createCommandRunner({}).supported()).not.toContain("key.uses");
+    const r = createCommandRunner({ keyUses: { file } });
+    expect(r.supported()).toContain("key.uses");
+    const run = (id: string, provider: string, uses: Record<string, boolean>) =>
+      r.handle({ t: "cmd", id, kind: "key.uses", args: { provider, uses } } as LinkCmd);
+    expect(await run("c-50", "anthropic", { chat: false })).toMatchObject({ ok: true });
+    await run("c-51", "deepgram", { dictation: false });
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ anthropic: { chat: false }, deepgram: { dictation: false } });
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+  });
+});
+
 describe("subscription.get / subscription.set (work-wolfpack-j5cXJoQ)", () => {
   const set = (args: unknown): LinkCmd => ({ t: "cmd", id: "c-40", kind: "subscription.set", args }) as LinkCmd;
   const get: LinkCmd = { t: "cmd", id: "c-41", kind: "subscription.get", args: {} };

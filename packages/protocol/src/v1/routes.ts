@@ -891,6 +891,17 @@ export const V1_ROUTES: readonly V1Route[] = [
     minimal: true,
     note: "F17a-2: the hub, machines and wolves graded ok/degraded/down from the presence store (no probes).",
   }),
+  r("GET", "/v1/pack/key-uses", {
+    response: obj({ uses: z.record(z.string(), z.record(z.string(), z.boolean())) }),
+    minimal: true,
+    note: 'The pack-wide "Use for" ticks per provider: `{ anthropic: { chat: false } }`. Absent = on.',
+  }),
+  r("PUT", "/v1/pack/key-uses", {
+    body: obj({ provider: Id, uses: z.record(z.string(), z.boolean()) }),
+    response: obj({ ok: z.literal(true), uses: z.record(z.string(), z.record(z.string(), z.boolean())), machines: z.record(z.string(), z.boolean()) }),
+    minimal: true,
+    note: "Owner. Stores the ticks for one provider (merged over what is set) and relays an unsealed key.uses command to each machine; `machines` says which accepted it (an offline one catches up on the next change).",
+  }),
   r("GET", "/v1/needs-you", {
     query: NeedsYouQuerySchema,
     response: NeedsYouSchema,
@@ -1070,8 +1081,8 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("POST", "/v1/stt/token", {
     response: obj({ token: z.string().min(1) }),
     minimal: true,
-    extra: ["not_configured"],
-    note: "Decision 0092: a short-lived speech-to-text token; 409 not_configured when the hub has no key.",
+    extra: ["not_configured", "use_off"],
+    note: "Decision 0092: a short-lived speech-to-text token; 409 not_configured when the hub has no key, 409 use_off when dictation is switched off for the Deepgram key.",
   }),
 
   // Updates

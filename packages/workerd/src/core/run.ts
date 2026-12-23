@@ -4,7 +4,7 @@ import { startSharedWorkServer } from "../adapters/work-server.js";
 import type { SharedWorkServer, StartWorkServer } from "../ports/work-server.js";
 import { WorkerdServer, VERSION as WORKERD_VERSION } from "../router/proxy.js";
 import { createPresenceReporter, type PresenceReporter } from "../services/presence.js";
-import { machineName, readMachineChannel, subscriptionFile } from "@wolfpack/client/node";
+import { keyUsesFileFor, machineName, readMachineChannel, subscriptionFile } from "@wolfpack/client/node";
 import { HubLink, type LinkStatus } from "../adapters/link.js";
 import { createMacUpdate } from "../services/mac-update.js";
 import { canRestartSelf, createCommandRunner, execSystemctl, restartWolves, type WolfControl } from "../router/commands.js";
@@ -429,6 +429,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       ...(!canRestartSelf() && macUpdate ? { macUpdate } : {}),
       // subscription.get/set: the channel/mode file this machine's updater reads (subscriptionFile: WOLFPACK_SUBSCRIPTION_FILE, the Mac's release-channel.json,
       // else /var/lib/wolfpack-subscription). Not in the desktop app: its own updater owns the channel. A host without the directory answers not_managed.
+      ...(opts.keyFile ? { keyUses: { file: keyUsesFileFor(opts.keyFile) } } : {}),
       ...(env.WOLFPACK_SINGLE_MAC === "1" ? {} : { subscription: { file: subscriptionFile(env) } }),
       ...(canRestartSelf() ? { restartSelf: { stop: () => shutdown(), exit: (code: number) => process.exit(code) } } : {}),
       // Link-only supervises no wolves (they run from their own units), so there is nothing to restart: wolves.restart is not advertised.

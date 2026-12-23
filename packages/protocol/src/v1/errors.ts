@@ -27,6 +27,8 @@ export const V1_ERROR_STATUS = {
   rate_limited: 429,
   /** A feature needs a setting that is not set (the speech-to-text key). */
   not_configured: 409,
+  /** A use of a provider key is switched off in Settings → Connections. */
+  use_off: 409,
   machine_offline: 503,
   machine_timeout: 504,
   // Added by decision 0106: legacy codes with no v1 equivalent keep their meaning and status.

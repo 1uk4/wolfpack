@@ -126,6 +126,8 @@ export const HUB_ROUTE_NAMES: V1RouteNameTable<{ name: string; hub: boolean; pub
   "POST /v1/wolves/:name/retire": { name: "hubRetireWolf", hub: true },
   "GET /v1/presence": { name: "hubPresence", hub: true },
   "GET /v1/pack/health": { name: "hubPackHealth", hub: true },
+  "GET /v1/pack/key-uses": { name: "hubGetKeyUses", hub: true },
+  "PUT /v1/pack/key-uses": { name: "hubPutKeyUses", hub: true },
   "GET /v1/updates": { name: "hubUpdates", hub: true },
   "GET /v1/updates/notes": { name: "hubUpdateNotes", hub: true },
   "PUT /v1/presence/consoles/:id": { name: "hubPutConsolePresence", hub: true },

@@ -7,6 +7,7 @@ import { execFile } from "node:child_process";
 import { open } from "node:fs/promises";
 import type { KeyHandler, KeyResult } from "../ports/key-handler.js";
 import type { MacUpdate } from "../services/mac-update.js";
+import { readKeyUses, writeKeyUses } from "@wolfpack/client/node";
 import { readSubscriptionFile, writeSubscriptionFile, type SubscriptionResult } from "../services/subscription.js";
 import {
   COMMAND_LOGS_MAX_BYTES,
@@ -112,6 +113,8 @@ export interface CommandRunnerOptions {
   };
   /** Enables subscription.get / subscription.set (work-wolfpack-j5cXJoQ): the update subscription file this machine's updater reads. */
   subscription?: { file: string };
+  /** Enables key.uses: the pack-wide "Use for" ticks sidecar next to the key file. Unsealed; carries no key. */
+  keyUses?: { file: string };
   /** The wolves this workerd supervises. Absent (link-only: it supervises none) = wolves.restart is not advertised. */
   wolves?: WolfControl;
   platform?: NodeJS.Platform;
@@ -319,6 +322,7 @@ export function createCommandRunner(o: CommandRunnerOptions = {}): CommandRunner
       ...(o.graduation ? (["graduation.busy"] as const) : []),
       ...(o.graduation?.promote ? (["graduation.promote"] as const) : []),
       ...(o.subscription ? (["subscription.get", "subscription.set"] as const) : []),
+      ...(o.keyUses ? (["key.uses"] as const) : []),
     ],
     afterSend(cmd, result) {
       if (cmd.kind === "workerd.restart" && result.ok && o.restartSelf) {
@@ -385,6 +389,13 @@ export function createCommandRunner(o: CommandRunnerOptions = {}): CommandRunner
             log(`graduation.promote ${a.workId} for ${a.wolf} failed: ${(e as Error).message.split("\n")[0]}`);
             return fail(cmd.id, "internal", "the wolf could not take the promote");
           }
+        }
+        if (cmd.kind === "key.uses" && o.keyUses) {
+          const a = cmd.args as { provider: string; uses: Record<string, boolean> };
+          const all = readKeyUses(o.keyUses.file);
+          all[a.provider] = a.uses;
+          writeKeyUses(o.keyUses.file, all);
+          return ok(cmd.id);
         }
         if ((cmd.kind === "subscription.get" || cmd.kind === "subscription.set") && o.subscription) {
           const r: SubscriptionResult =

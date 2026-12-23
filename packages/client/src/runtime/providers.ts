@@ -21,8 +21,7 @@ export type UsesByProvider = Record<string, Uses>;
 export function usesOf(all: UsesByProvider | undefined, provider: string): Uses {
   const raw = all?.[provider];
   const out: Uses = {};
-  if (raw && typeof raw === "object")
-    for (const c of CAPABILITIES) if (typeof raw[c] === "boolean") out[c] = raw[c];
+  if (raw && typeof raw === "object") for (const c of CAPABILITIES) if (typeof raw[c] === "boolean") out[c] = raw[c];
   return out;
 }
 
@@ -31,7 +30,7 @@ export function isUseOn(all: UsesByProvider | undefined, provider: string, cap: 
 }
 
 /** The named refusal shown when a use is off. */
-export function useOffMessage(provider: string, cap: Capability): string {
+export function offMessage(provider: string, cap: Capability): string {
   const name = PROVIDERS.find((p) => p.id === provider)?.name ?? provider;
   const label = { chat: "Chat", memory: "Memory", dictation: "Dictation" }[cap];
   return `${label} is off for the ${name} key. Turn it on in Settings → Connections.`;

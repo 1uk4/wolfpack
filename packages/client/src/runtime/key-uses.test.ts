@@ -2,7 +2,7 @@ import { mkdtempSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { isUseOn, useOffMessage } from "./providers.js";
+import { isUseOn, offMessage } from "./providers.js";
 import { readKeyUses, writeKeyUses } from "./key-uses.js";
 
 describe("key uses", () => {
@@ -21,6 +21,6 @@ describe("key uses", () => {
     const f = join(mkdtempSync(join(tmpdir(), "uses-")), "k.json");
     writeFileSync(f, "{nope");
     expect(readKeyUses(f)).toEqual({});
-    expect(useOffMessage("anthropic", "chat")).toBe("Chat is off for the Anthropic key. Turn it on in Settings → Connections.");
+    expect(offMessage("anthropic", "chat")).toBe("Chat is off for the Anthropic key. Turn it on in Settings → Connections.");
   });
 });

@@ -55,6 +55,8 @@ export const ErrorCodeSchema = z.enum([
   "machine_timeout",
   /** A feature needs a setting that is not set yet (the speech-to-text key). 409; the console hides the feature. */
   "not_configured",
+  /** A use of a provider key (chat, memory, dictation) is switched off in Settings → Connections. 409; the message names the use and the provider. */
+  "use_off",
   /** A client stalled mid-upload: the hub stopped waiting for the rest of the body (408). Retryable. */
   "request_timeout",
   /** The hub's stored graph positions file exists but cannot be read or parsed. It is never overwritten; fix or remove the file. */
@@ -111,4 +113,5 @@ export const ERROR_HTTP_STATUS: Record<ErrorCode, number> = {
   request_timeout: 408,
   positions_unreadable: 500,
   not_configured: 409,
+  use_off: 409,
 };

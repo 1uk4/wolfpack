@@ -401,17 +401,18 @@ export function detectWolfLocation(wolfYaml: string): WolfLocation | "unknown" {
   } catch {
     /* no readable file: fall through to the layout */
   }
-  return path.basename(path.dirname(dir)) === "local" ? "local" : "unknown";
+  if (path.basename(path.dirname(dir)) === "local") return "local";
+  return path.basename(dir).startsWith("wolf-") ? "vps" : "unknown";
 }
 
-export type RegenerateStatus = "no-models-block" | "not-local" | "unchanged" | "written";
+export type RegenerateStatus = "no-models-block" | "unknown-location" | "unchanged" | "written";
 
 /**
  * Regenerate a wolf's models.json from the `models:` block of its wolf.yaml (pack `models:` < wolf.yaml), for wolves
  * wolfd starts without the CLI's launch/sync step. models.json is therefore GENERATED whenever wolf.yaml has `models:`:
- * hand edits are overwritten. Nothing happens without a block, or unless the wolf is local (a VPS wolf's table is
- * shipped by the CLI with location vps/api and must never be rebuilt here; an undetectable location counts as not
- * local). Rewritten only when the content differs, via tmp file + rename (existing mode and, best effort, owner kept).
+ * hand edits are overwritten, on a VPS wolf too (wolf.yaml is the source of truth there; location vps). Nothing happens
+ * without a block (a table the CLI shipped or an operator wrote stays), or when the location cannot be detected (we
+ * do not guess where a wolf runs). Rewritten only when the content differs, via tmp file + rename (existing mode and, best effort, owner kept).
  * A resolve error throws before anything is touched.
  */
 export function regenerateWolfModelsFile(opts: {
@@ -424,7 +425,7 @@ export function regenerateWolfModelsFile(opts: {
   const file = path.join(path.dirname(path.resolve(opts.wolfYaml)), "models.json");
   if (!opts.models || Object.keys(opts.models).length === 0) return { path: file, status: "no-models-block" };
   const location = opts.location ?? detectWolfLocation(opts.wolfYaml);
-  if (location !== "local") return { path: file, status: "not-local" };
+  if (location === "unknown") return { path: file, status: "unknown-location" };
   const table = resolveModelTable({
     pack: readPackModels(opts.packConfigFile ?? packConfigPath()),
     wolf: { transport: readWolfModels(opts.wolfYaml)?.transport, models: opts.models },

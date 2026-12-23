@@ -353,22 +353,35 @@ describe("wolf.yaml models:", () => {
     expect(fs.readFileSync(mj, "utf8")).toBe("keep");
   });
 
-  it("never rewrites models.json for a non-local or undetectable wolf", () => {
-    const pack = packFile();
-    const cases: [string, "vps" | undefined][] = [
-      ["vps/x", undefined],
-      ["home/wolf-abc", undefined],
-      ["local/forced", "vps"],
-    ];
-    for (const [name, loc] of cases) {
-      const file = wolf(name, YAML);
-      const mj = path.join(path.dirname(file), "models.json");
-      fs.writeFileSync(mj, '{"location":"vps"}');
-      const cfg = loadWolfConfig(file, { home: "/h" }).config;
-      const r = regenerateWolfModelsFile({ wolfYaml: file, models: cfg.capability.models, packConfigFile: pack, ...(loc ? { location: loc } : {}) });
-      expect(r.status).toBe("not-local");
-      expect(fs.readFileSync(mj, "utf8")).toBe('{"location":"vps"}');
-    }
+  it("never rewrites models.json when the wolf's location cannot be detected", () => {
+    const file = wolf("vps/x", YAML);
+    const mj = path.join(path.dirname(file), "models.json");
+    fs.writeFileSync(mj, "keep");
+    const cfg = loadWolfConfig(file, { home: "/h" }).config;
+    const r = regenerateWolfModelsFile({ wolfYaml: file, models: cfg.capability.models, packConfigFile: packFile() });
+    expect(r.status).toBe("unknown-location");
+    expect(fs.readFileSync(mj, "utf8")).toBe("keep");
+  });
+
+  it("regenerates models.json for a VPS wolf (wolf-<id> home) that has a models: block", () => {
+    const file = wolf("home/wolf-abc", YAML);
+    const mj = path.join(path.dirname(file), "models.json");
+    fs.writeFileSync(mj, "stale");
+    const cfg = loadWolfConfig(file, { home: "/h" }).config;
+    const r = regenerateWolfModelsFile({ wolfYaml: file, models: cfg.capability.models, packConfigFile: packFile() });
+    expect(r.status).toBe("written");
+    const t = JSON.parse(fs.readFileSync(mj, "utf8")) as ModelTable;
+    expect(t.location).toBe("vps");
+    expect(t.tiers.smart.piModel).toBe("claude-stateless/claude-sonnet-5-5");
+  });
+
+  it("leaves a VPS wolf's models.json alone without a models: block", () => {
+    const file = wolf("home/wolf-nb", "name: n\n");
+    const mj = path.join(path.dirname(file), "models.json");
+    fs.writeFileSync(mj, "keep");
+    const cfg = loadWolfConfig(file, { home: "/h" }).config;
+    expect(regenerateWolfModelsFile({ wolfYaml: file, models: cfg.capability.models, packConfigFile: packFile() }).status).toBe("no-models-block");
+    expect(fs.readFileSync(mj, "utf8")).toBe("keep");
   });
 
   it("detects location from the layout, and a shipped vps table wins", () => {

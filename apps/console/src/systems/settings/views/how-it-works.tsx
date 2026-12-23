@@ -61,7 +61,13 @@ export function HowItWorks({ promptsHref }: { promptsHref: string }): ReactNode 
   const [info, setInfo] = useState(false);
   const load = loadOf(names);
   if (load.status === "error")
-    return <StateBlock kind="error" text={friendlyLoadError(names.error ?? load.message, "the wolves")} onRetry={() => void names.refresh()} />;
+    return (
+      <StateBlock
+        kind="error"
+        text={friendlyLoadError(names.error ?? { code: load.code, message: load.message }, "the wolves")}
+        onRetry={() => void names.refresh()}
+      />
+    );
   if (load.status !== "ready") return <StateBlock kind="loading" text="Loading wolves…" />;
   const wolves = load.data.wolves;
   if (wolves === null) return <StateBlock kind="empty" text="Only the owner can see how it works." />;
@@ -557,7 +563,10 @@ function HubPromptModal({ node, onClose }: { node: FlowNode; onClose(): void }):
   const pid = ids.includes(r.get("pid") ?? "") ? r.get("pid")! : (ids[0] ?? null);
   const hp = all.find((x) => x.id === pid);
   let body: ReactNode;
-  if (load.status === "error") body = <StateBlock kind="error" text={friendlyLoadError(load.message, "the hub's prompts")} onRetry={() => void q.refresh()} />;
+  if (load.status === "error")
+    body = (
+      <StateBlock kind="error" text={friendlyLoadError({ code: load.code, message: load.message }, "the hub's prompts")} onRetry={() => void q.refresh()} />
+    );
   else if (load.status !== "ready") body = <StateBlock kind="loading" text="Loading prompt…" />;
   else if (!hp) body = <StateBlock kind="empty" text="The hub didn't share this prompt. Only the owner can read hub prompts." />;
   else
@@ -598,7 +607,13 @@ function WolfPromptModal({ node, wolf, onClose }: { node: FlowNode; wolf: string
   const prompt = rows?.find((p) => p.id === pid) ?? null;
   let body: ReactNode;
   if (load.status === "error")
-    body = <StateBlock kind="error" text={friendlyLoadError(q.error ?? load.message, "prompt texts")} onRetry={() => void q.refresh()} />;
+    body = (
+      <StateBlock
+        kind="error"
+        text={friendlyLoadError(q.error ?? { code: load.code, message: load.message }, "prompt texts")}
+        onRetry={() => void q.refresh()}
+      />
+    );
   else if (!rows) body = <StateBlock kind="loading" text="Loading prompt…" />;
   else if (ids.length === 0) body = <p className="p-4 text-sm text-muted-foreground">This step has no prompt.</p>;
   else if (!prompt) body = <StateBlock kind="empty" text={`Prompt not found: ${pid}`} />;

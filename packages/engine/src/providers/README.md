@@ -71,6 +71,8 @@ A provider (and its engine adapter) can plug in from outside the repo. No provid
 
 **Trust.** Plug-in code runs in-process, with full access to `process.env`, the filesystem and the network. `ctx.env` (narrowed to `requiredEnv` / `optionalEnv`) is a convenience, not a security boundary: enable only plug-ins you trust as much as Wolfpack itself.
 
+**Toolkit.** `ctx.kit` (also handed to `createEngineAdapter`; type `PluginKit`) lets a standalone plug-in, which may not import `@wolfpack/*`, use what wolfpack must recognise: `kit.errors.LlmInfraError` / `OutputTruncatedError` (throw them from an engine adapter; the sweep and memory steps test them with `instanceof`), `kit.guardStreams(provider, { provider: id })` (a synchronous throw from `stream()` becomes an `error` event), `kit.withRoundRetry(stream, log?, forget?)` and `kit.rewriteTurnLimit(queryFn, log?)` (retry of a dropped tool call or empty acknowledgement; the two share per-round state, use them together), and `kit.continuePrompt`.
+
 **Who loads it.** `loadPlugins({ enabled })` registers through `registerProviderFactory` / `registerAdapter`, the registries the built-ins use, before the model table is resolved. A plug-in loads once per process; loading it again is a no-op. A load that fails registers nothing: every id (provider, engine adapter, warm-up) is checked for clashes first, and a failure midway is rolled back.
 - wolfd: wolf.yaml `plugins: [my-plugin]` (the folder name), at startup. A folder alone never runs code.
 - hubd: env `HUBD_PLUGINS=my-plugin,other` (comma-separated folder names, same plug-ins folder), loaded at startup before the curator builds its model table. Its warm-up call uses the smart tier's provider.

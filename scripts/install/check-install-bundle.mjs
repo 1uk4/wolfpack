@@ -2,7 +2,7 @@
 /**
  * Proves an install bundle runs on its own (work-wolfpack-wUaTZft): extracts it into an empty temp dir (no node_modules, no repo above it)
  * and runs `--help` on the CLI, workerd and wolfd entries. A missing dependency or a bad bundle shows up as an import error / non-zero exit.
- *   node scripts/check-install-bundle.mjs <wolfpack-bundle.tar.gz>
+ *   node scripts/install/check-install-bundle.mjs <wolfpack-bundle.tar.gz>
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
@@ -11,7 +11,7 @@ import path from "node:path";
 
 const bundle = process.argv[2];
 if (!bundle || !existsSync(bundle)) {
-  console.error("usage: node scripts/check-install-bundle.mjs <wolfpack-bundle.tar.gz>");
+  console.error("usage: node scripts/install/check-install-bundle.mjs <wolfpack-bundle.tar.gz>");
   process.exit(2);
 }
 const dir = mkdtempSync(path.join(os.tmpdir(), "bundle-check-"));

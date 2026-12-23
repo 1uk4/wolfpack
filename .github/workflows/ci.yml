@@ -204,7 +204,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
-          if git diff --name-only "$BASE" "$HEAD" | grep -Eq '^(packages/|pnpm-lock\.yaml$|scripts/[a-z-]*install-bundle[a-z.-]*$|\.github/workflows/ci\.yml$)'; then echo run=true >> "$GITHUB_OUTPUT"; else echo run=false >> "$GITHUB_OUTPUT"; fi
+          if git diff --name-only "$BASE" "$HEAD" | grep -Eq '^(packages/|pnpm-lock\.yaml$|scripts/install/|\.github/workflows/ci\.yml$)'; then echo run=true >> "$GITHUB_OUTPUT"; else echo run=false >> "$GITHUB_OUTPUT"; fi
       - if: steps.changed.outputs.run == 'true'
         uses: ./.github/actions/setup
       - name: build the bundle and prove it runs from an empty dir

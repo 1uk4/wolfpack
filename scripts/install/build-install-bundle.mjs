@@ -2,7 +2,7 @@
 /**
  * Build the worker-machine install bundle (work-wolfpack-wUaTZft): one platform-agnostic tarball with the prebuilt JS the installer
  * (GET /v1/install on the hub) unpacks, so a fresh machine needs no git, pnpm or build.
- *   node scripts/build-install-bundle.mjs [--out DIR] [--version X]     (run after `pnpm build:packages`; default out: dist-release)
+ *   node scripts/install/build-install-bundle.mjs [--out DIR] [--version X]     (run after `pnpm build:packages`; default out: dist-release)
  * Writes <out>/wolfpack-bundle-<version>.tar.gz, a copy <out>/wolfpack-bundle.tar.gz (the fixed name the installer downloads) and a .sha256 beside each.
  * Layout (top dir `wolfpack/`): wolfpack.mjs (CLI), workerd.mjs, wolfd/wolfd.mjs, VERSION, bin/wolfpack (sh wrapper that finds node).
  * Native modules: none are bundled. ws, onnxruntime and the like are optional and left external (ws falls back to plain JS).

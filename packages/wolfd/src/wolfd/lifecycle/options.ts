@@ -19,6 +19,8 @@ import type { SubagentOptions } from "../children/child-types.js";
 import type { ThreadReviewBridge } from "../threads/thread-review-tool.js";
 
 export interface WolfServerOptions {
+  /** @internal test seam: the fetch the local key routes check keys with (default: the real one). */
+  keysFetch?: import("@wolfpack/client/runtime").FetchLike;
   /** Wolf name: used as the protocol wolf id/name and in the thread id `<name>/home`. */
   name: string;
   /** Runs before a home or feature thread starts any turn (owner submit, wakeup, handoff): wolfd refreshes the workspace instructions and reconfigures when their revision changed. Never fails the turn. */

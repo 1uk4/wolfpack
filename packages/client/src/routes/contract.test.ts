@@ -20,6 +20,8 @@ import type {
   UsageRecordBody,
   UsageRow,
   UsageStats,
+  LocalKeySetResult,
+  LocalKeysList,
 } from "./wire.js";
 
 /** Placeholder wire types (wire.ts) must keep matching the route schemas they stand for: a sample typed as the placeholder must pass the route's strict schema. */
@@ -38,6 +40,23 @@ describe("placeholder wire types stay in step with the route schemas", () => {
     accepts<MachineCreateBody>("POST /v1/machines", "body", { name: "m", roles: ["worker"], channel: "main", address: "10.0.0.1", notes: "n" });
     accepts<MachineCommandBody>("POST /v1/machines/:id/commands", "body", { kind: "key.set", args: { slot: "anthropic" }, sealed: "v1.AAAA", id: "c-1" });
     accepts<{ keys: { name: string; set: boolean }[] }>("GET /v1/machines/:id/keys", "response", { keys: [{ name: "k", set: true }] });
+    accepts<LocalKeysList>("GET /v1/keys", "response", {
+      local: true,
+      keys: [
+        {
+          slot: "anthropic",
+          provider: "anthropic",
+          name: "Anthropic",
+          capabilities: ["chat"],
+          keyUrl: "https://x",
+          hint: "h",
+          set: false,
+          source: "none",
+          needed: true,
+        },
+      ],
+    });
+    accepts<LocalKeySetResult>("PUT /v1/keys/:slot", "response", { ok: false, kind: "rejected", reason: "r" });
     accepts<{ name: string; machine: string }>("POST /v1/wolves", "body", { name: "w", machine: "m" });
     accepts<{ lines: { kind: "decision" | "change" | "finding" | "problem"; text: string }[] }>("POST /v1/work/:id/record", "body", {
       lines: [{ at: "2026-12-01T10:00:00.000Z", src: "ranger", kind: "change", text: "x", ids: ["obs-1"] }],

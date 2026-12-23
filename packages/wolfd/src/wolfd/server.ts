@@ -130,7 +130,7 @@ export class WolfServer {
       if (n !== name) throw new HttpError("not_found", `wolf ${n}`);
     };
     const router = new Router({
-      defs: allRouteDefs(),
+      defs: allRouteDefs({ ...(opts.env ? { env: opts.env } : {}), ...(opts.keysFetch ? { keysFetch: opts.keysFetch } : {}) }),
       svc: buildContext({
         focusStore,
         settings,

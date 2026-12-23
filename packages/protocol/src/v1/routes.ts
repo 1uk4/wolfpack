@@ -442,6 +442,45 @@ export const V1_ROUTES: readonly V1Route[] = [
   }),
   r("POST", "/v1/machines/:id/key/ack", { body: MachineKeyAckBodySchema, response: Ok }),
 
+  // Local keys: only a wolfd started by `wolfpack up` (no hub) serves these; a hub-attached wolfd never does.
+  r("GET", "/v1/keys", {
+    response: obj({
+      local: z.literal(true),
+      keys: z.array(
+        obj({
+          slot: Id,
+          provider: Id,
+          name: z.string(),
+          capabilities: z.array(z.string()),
+          keyUrl: z.string(),
+          hint: z.string(),
+          set: z.boolean(),
+          source: z.enum(["file", "env", "none"]),
+          needed: z.boolean(),
+        }),
+      ),
+    }),
+    minimal: true,
+    note: "Never a key value or a mask. `needed` = the wolf's models use that provider.",
+  }),
+  r("PUT", "/v1/keys/:slot", {
+    body: obj({ key: z.string().min(1).max(1000) }),
+    response: z.union([
+      obj({ ok: z.literal(true), slot: Id, set: z.literal(true) }),
+      obj({ ok: z.literal(false), kind: z.enum(["rejected", "network", "unexpected"]), reason: z.string() }),
+    ]),
+    minimal: true,
+    note: "Always 200 for a checked key: a rejected key is `ok: false`, not an error. Loopback callers only; JSON only.",
+  }),
+  r("DELETE", "/v1/keys/:slot", {
+    response: z.union([
+      obj({ ok: z.literal(true), slot: Id, set: z.literal(false) }),
+      obj({ ok: z.literal(false), kind: z.literal("env"), reason: z.string() }),
+    ]),
+    minimal: true,
+    note: "An env-sourced key cannot be removed: `ok: false, kind: env`.",
+  }),
+
   // Wolves
   r("GET", "/v1/wolves", {
     query: ListQ,

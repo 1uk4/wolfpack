@@ -19,6 +19,9 @@ const EXPECTED = [
   "POST /v1/machines/:id/commands",
   "GET /v1/machines/:id/keys",
   "POST /v1/machines/:id/key/ack",
+  "GET /v1/keys",
+  "PUT /v1/keys/:slot",
+  "DELETE /v1/keys/:slot",
   // Wolves
   "GET /v1/wolves",
   "POST /v1/wolves",

@@ -2,13 +2,9 @@
 
 Status: as built by F9a (`work-wolfpack-2sstoGX`; this page `work-wolfpack-6mEJoy0`). Sections of doc 08 that belong to later features are listed at the end.
 
-This page describes the memory system as built: the memory settings and their live size and cost, the consolidation plan preview, index-line consolidation, the editable prompt templates and the SDK methods that reach them. The design lives in the restructure docs, which are frozen:
+This page describes the memory system as built: the memory settings and their live size and cost, the consolidation plan preview, index-line consolidation, the editable prompt templates and the SDK methods that reach them.
 
-- [08. Memory](../design/restructure/08-memory.md): the source for everything below.
-- [09. Knowledge](../design/restructure/09-knowledge.md): the boundary with the KB.
-- [10. Usage](../design/restructure/10-usage.md): `estimate()` for plan costs.
-
-Where the code deviates from those docs, the reason is recorded in `docs/architecture/decisions/NNNN-short-title.md`. See also [Knowledge](knowledge.md).
+Where the code deviates from the design decisions, the reason is a decision record in `docs/architecture/decisions/`. See also [Knowledge](knowledge.md).
 
 ## Settings
 
@@ -32,7 +28,7 @@ Each setting carries `live: {tokens, costUsd, costState}`. The consolidate rows 
 
 ### The daily promote pass
 
-The promote pass runs once per UTC day, only after an auto-consolidate (threshold or timer). It is pinned by `extensions/wolfpack-memory/daily-pass.integration.test.ts` (`work-wolfpack-5E9GeUV`). `promote.auto` does not control it. Finding: the manual HTTP `POST .../memory/consolidate` does not run the daily pass; only the auto triggers do.
+The promote pass runs once per UTC day, only after an auto-consolidate (threshold or timer). It is pinned by `packages/memory-extension/daily-pass.integration.test.ts` (`work-wolfpack-5E9GeUV`). `promote.auto` does not control it. Finding: the manual HTTP `POST .../memory/consolidate` does not run the daily pass; only the auto triggers do.
 
 ## Index-line consolidation
 
@@ -60,7 +56,7 @@ The console's memory reads (`apps/console/src/systems/memory/service.ts`; the ol
 
 ## `KbPort` and the contribution contract
 
-Built in F9b (`work-wolfpack-vi9JhSr`). The design is [08. Memory §2 and §7](../design/restructure/08-memory.md), the KB side of the boundary is [09. Knowledge](../design/restructure/09-knowledge.md), and the checks against code are in [verify/08.md](../design/restructure/verify/08.md).
+Built in F9b (`work-wolfpack-vi9JhSr`). The design is in the memory and knowledge Design decisions sections.
 
 - **The port.** `@wolfpack/memory` takes an injected `KbPort { nearest, lint, submit, receipts, check }` (types in `packages/memory/src/kb-port/kb-port.ts`; the KB-backed build is `createKbPort` in `@wolfpack/kb-read/client`, and the harness's `kbPortFor` is the host adapter; `packages/memory/src/testing/kb.ts` has an in-memory one). `submit` files a typed contribution into the wolf's inbox lane; `receipts` and `check` are reads (decisions 0080, 0082, 0084).
 - **The contract.** One strict typed body, `ContributionInputSchema` in `@wolfpack/protocol`, with `diff` as a named field and the outbox item typed by its partial form (decision 0081). The hub still decides completeness.
@@ -71,7 +67,7 @@ Built in F9b (`work-wolfpack-vi9JhSr`). The design is [08. Memory §2 and §7](.
 
 ## Filing by focus
 
-As built in F9c (`work-wolfpack-4Yi8V9O`; docs task `work-wolfpack-BRC1R5q`). The design is [08. Memory §3 and §12](../design/restructure/08-memory.md), the checks are in [verify/08.md](../design/restructure/verify/08.md). Decisions: [0055](decisions/0055-session-topics-tier-left-as-is.md), [0056](decisions/0056-work-log-and-work-memory-kept-keyed-to-focus.md), [0057](decisions/0057-den-layout-marker-and-filing-rule.md), [0058](decisions/0058-focus-stamped-at-capture.md), [0059](decisions/0059-den-migration-command.md). Everything here is additive and unused until F18: a den without the marker behaves exactly as before, and there is still one observation pool per wolf.
+As built in F9c (`work-wolfpack-4Yi8V9O`; docs task `work-wolfpack-BRC1R5q`). The design is in the memory Design decisions section. Decisions: [0055](decisions/0055-session-topics-tier-left-as-is.md), [0056](decisions/0056-work-log-and-work-memory-kept-keyed-to-focus.md), [0057](decisions/0057-den-layout-marker-and-filing-rule.md), [0058](decisions/0058-focus-stamped-at-capture.md), [0059](decisions/0059-den-migration-command.md). Everything here is additive and unused until F18: a den without the marker behaves exactly as before, and there is still one observation pool per wolf.
 
 - **Layout and marker** (`packages/memory/src/den/layout.ts`). A den is `focus` only when `<den>/memory/layout.json` says `focus-v1`; anything else (no file, bad JSON, another value) reads as `legacy`, the old `<den>/memory/topics`. In the focus layout topics live in `<den>/<workspace>/topics` (for example `den/alpha/topics`), `<den>/pack/topics` and `<den>/inbox` (flat). A workspace name is one safe path segment that is not a reserved directory (`RESERVED_DIRS`: the directories code already keeps at a den root, plus `pack` and `inbox`); `isValidWorkspaceName` checks it and `placeDir` throws on a bad one.
 - **The focus stamp** (`packages/memory/src/den/focus-stamps.ts`). F13 gives a message no focus, so the memory extension records one in `<den>/.memory/stamps/<thread>.jsonl`: one `{entryId, focus, at}` line per message, first write wins, so a replay never overwrites. The stamp is taken at the start of the next response hook and before a focus move, and it is held while a switch card is pending (while held, observation stops before the first unstamped message, so held notes are observed once the answer settles the focus). Observer chunks are split per focus, and each `Observation` carries `focus` (the stamp of its source messages, not the thread's focus when the observer ran).
@@ -94,7 +90,7 @@ As built (F9d, decision 0085): the hub's graduation preview job runs drain, tidy
 
 **Knowledge off** (decision 0089). The hub KB setting `knowledge.enabled` (default on, absent means on; `PATCH /v1/kb/settings`) off makes the preview start and confirm routes answer `409 knowledge_disabled` before the job exists, so no tidy or distill call is made and nothing is stored. The legacy wolf-side `previewGraduation` does not read hub settings.
 
-The design is [08. Memory §11 and §12](../design/restructure/08-memory.md) (Record tidy at graduation; graduation flow and offline behaviour), and the checks against code are in [verify/08.md](../design/restructure/verify/08.md). Feature F9d (`work-wolfpack-HB90nJp`) fills this section in as its tasks land.
+The design is in the memory Design decisions section (Record tidy at graduation; graduation flow and offline behaviour). Feature F9d (`work-wolfpack-HB90nJp`) fills this section in as its tasks land.
 
 ## Waiting on other features
 
@@ -102,7 +98,7 @@ The design is [08. Memory §11 and §12](../design/restructure/08-memory.md) (Re
 
 ## Sections of doc 08 and their state
 
-| Doc 08 section | State |
+| Memory topic | State |
 |---|---|
 | 1. Today (observe, consolidate, work record, promote, distill, graduation) | Exists; daily pass pinned (above). |
 | 2. The library and `KbPort` | Built (F9b); memory imports no KB helper: they live in `@wolfpack/kb-core` (ADR 0080, closed in F9b-6). |
@@ -117,3 +113,18 @@ The design is [08. Memory §11 and §12](../design/restructure/08-memory.md) (Re
 | 11. Record tidy at graduation | Built (F9d, Graduation tidy above). |
 | 12. Graduation flow and offline behaviour | Built: filing and migration (F9c), graduation preview and offline deferral (F9d), both above. |
 | 13. Decisions | Design only. |
+
+## Design decisions
+
+These are the design decisions as built. Where a decision record in [decisions](decisions/) says otherwise, the record wins.
+
+### Memory
+
+- Consolidation sends changed topics in full plus an index line per untouched topic. The size is shown in the plan.
+- There is an inbox, inside the wolf's den, for topics with no workspace. Avoiding misfiles matters most.
+- The Record appends in batches. One tidy pass at graduation removes duplicates.
+- The graduation preview shows the tidied Record beside the distilled contributions.
+- Graduation offline: the machine is needed only to start. Approval works offline.
+- A `work:` topic is never promoted directly.
+- Contributions carry `change`, `target`, `anchor`, and for updates `targets`, `baseHash` and `diff`.
+- `nearest` is the hub KB search, with the mirror as the offline fallback.

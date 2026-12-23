@@ -139,7 +139,7 @@ export function readMachineMode(env: Record<string, string | undefined> = proces
 }
 
 /**
- * The release version of a checkout built from a published commit (the Mac on the main channel): scripts/runtime-update.mjs writes
+ * The release version of a checkout built from a published commit (the Mac on the main channel): packages/devtools/src/preview/runtime-update.mjs writes
  * ~/.wolfpack/runtime-release.json `{sha, channel, versions:{console,hubd,workerd,wolfd}}` (or WOLFPACK_RUNTIME_RELEASE_FILE) when it checks out
  * the manifest's sha. It applies only while that sha is the checkout's HEAD; otherwise (or without the file) undefined and the caller keeps `-dev`.
  * `component` (the key into `versions`, passed by the caller: protocol knows no app names) is required for the lookup. It runs `git rev-parse` synchronously, so callers cache the result at startup and never call it per request.

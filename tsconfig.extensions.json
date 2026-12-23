@@ -2,6 +2,6 @@
   "extends": "./tsconfig.json",
   "compilerOptions": { "noEmit": true, "composite": false, "declaration": false, "declarationMap": false, "sourceMap": false, "types": ["node"] },
   "files": [],
-  "include": ["extensions/wolfpack-memory/**/*.ts"],
+  "include": ["packages/memory-extension/**/*.ts"],
   "exclude": ["node_modules/**", "**/dist/**"]
 }

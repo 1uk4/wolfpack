@@ -63,7 +63,7 @@ export function effectiveConsolidationInterval(interval: string | undefined): st
   return interval !== undefined && parseConsolidationInterval(interval) !== undefined ? interval : DEFAULT_CONSOLIDATION_INTERVAL;
 }
 
-/** Pi's consolidation defaults (extensions/wolfpack-memory/index.ts), plus the existing trigger and interval. */
+/** Pi's consolidation defaults (packages/memory-extension/index.ts), plus the existing trigger and interval. */
 export const DEFAULT_CONSOLIDATION = { threshold: 20000, poolTarget: 10000, trigger: "hybrid", interval: "4h", maxTopics: 40, timeoutMs: 360_000 } as const;
 
 const TierOverride = z

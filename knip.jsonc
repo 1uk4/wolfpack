@@ -10,7 +10,7 @@
     "apps/desktop/**": ["exports"],
     // deliberate duplicate-export aliases
 
-    "packages/kb-core/src/knowledgeLint.ts": ["duplicates"],
+    "packages/kb-core/src/knowledge-lint.ts": ["duplicates"],
     "packages/kb-core/src/work.ts": ["duplicates"],
     "packages/memory/src/den/den.ts": ["duplicates"],
     "packages/kb-store/src/store/retired-entries.ts": ["duplicates"]
@@ -21,25 +21,24 @@
       // root project: scripts and deploy only (other top-level folders are not part of the published tree)
       "project": ["scripts/**/*.{mjs,ts}", "deploy/**/*.mjs", "*.{ts,mjs}"],
       // devDeps used by root tooling/scripts knip cannot see
-      "ignoreDependencies": ["@resvg/resvg-js", "@wolfpack/kb-read", "@wolfpack/kb-core", "@wolfpack/kb-curate", "@wolfpack/kb-store", "@wolfpack/memory", "tldts", "turbo", "typebox"],
-      "ignoreBinaries": ["iconutil"]
+      "ignoreDependencies": ["@resvg/resvg-js", "@wolfpack/engine", "@wolfpack/wolfd", "@wolfpack/kb-read", "@wolfpack/kb-core", "@wolfpack/kb-curate", "@wolfpack/kb-store", "@wolfpack/memory", "tldts", "turbo", "typebox"]
     },
     "apps/console": {
-      "entry": ["scripts/*.{mjs,ts}", "static-shell/*.mjs", "tests/**/*.{ts,tsx}"]
+      "entry": ["scripts/*.{mjs,ts}", "static-shell/*.mjs", "src/**/*.test.{ts,tsx}", "scripts/*.test.ts"]
     },
     "apps/desktop": {
       "ignoreDependencies": ["electron-builder", "concurrently", "app-builder-lib"],
       // preload.cjs has no importer: Electron loads it by path (path.join(__dirname, "preload.cjs") in main.cjs)
       "entry": ["electron/setup/setup.js", "electron/preload.cjs", "scripts/*.mjs"]
     },
-    "extensions/wolfpack-telegram": {
-      "entry": ["index.ts", "unified.ts"]
+    "packages/telegram-extension": {
+      "entry": ["index.ts"]
     },
-    "extensions/*": {
-      "entry": ["**/*.integration.test.ts"],
-      "ignoreDependencies": ["@earendil-works/pi-durable"]
-    },
+    "packages/memory-extension": { "entry": ["**/*.integration.test.ts"], "ignoreDependencies": ["@earendil-works/pi-durable"] },
+    "packages/browser-extension": { "entry": ["**/*.integration.test.ts"] },
     // tsconfig project reference; entry resolved by path at runtime
+    // scripts run by path (runtime-preview shell/slot/watch, gen-* generators)
+    "packages/devtools": { "entry": ["src/preview/*.mjs", "src/gen/*.mjs"], "ignoreBinaries": ["iconutil"] },
     "packages/wolfd": { "ignoreDependencies": ["@wolfpack/hubd"] },
     // resolved at runtime through createRequire
     "packages/prompts": { "ignoreDependencies": ["@earendil-works/pi-durable"] },

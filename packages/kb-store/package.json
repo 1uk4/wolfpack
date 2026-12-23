@@ -32,5 +32,8 @@
     "typescript": "^5.7.0",
     "vite-node": "^3.2.4",
     "vitest": "^3.0.0"
+  },
+  "engines": {
+    "node": ">=22.18"
   }
 }

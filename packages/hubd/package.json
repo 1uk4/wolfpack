@@ -5,10 +5,19 @@
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
-  "bin": { "hubd": "dist/cli/cli.js" },
+  "bin": {
+    "hubd": "dist/cli/cli.js"
+  },
   "exports": {
-    ".": "./dist/index.js",
-    "./cli": "./dist/cli/cli.js"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./cli": {
+      "types": "./dist/cli/cli.d.ts",
+      "default": "./dist/cli/cli.js"
+    },
+    "./package.json": "./package.json"
   },
   "scripts": {
     "build": "tsc --build",
@@ -36,5 +45,9 @@
     "@types/ws": "^8.18.2",
     "esbuild": "^0.28.0",
     "typescript": "^5.7.0"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22.18"
   }
 }

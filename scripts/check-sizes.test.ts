@@ -33,4 +33,10 @@ describe("check-sizes", () => {
     for (let i = 0; i < 30; i++) files[`packages/b/src/f${i}.test.ts`] = "x\n";
     expect(checkSizes(repo(files)).folders).toEqual([{ dir: "packages/a/src", files: 26 }]);
   });
+  it("covers apps/ and scripts/, and lets a baselined file stay but not grow", () => {
+    const root = repo({ "apps/c/src/a.ts": body(1001), "scripts/b.mjs": body(1001), "packages/p/src/old.ts": body(1100) });
+    const r = checkSizes(root, { files: { "packages/p/src/old.ts": { lines: 1100, reason: "x" } } });
+    expect(r.errors.map((e: { file: string }) => e.file).sort()).toEqual(["apps/c/src/a.ts", "scripts/b.mjs"]);
+    expect(checkSizes(root, { files: { "packages/p/src/old.ts": { lines: 1050, reason: "x" } } }).errors).toHaveLength(3);
+  });
 });

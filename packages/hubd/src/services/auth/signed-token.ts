@@ -4,13 +4,13 @@
  * Format: `wpt1.<base64url(JSON claims)>.<base64url(signature)>`; the signature covers the ASCII string `wpt1.<payload>`.
  * Signing only: verification is the shared `verifySignedToken` (`@wolfpack/client/node`, decision 0034), hub and machines alike.
  * A verifier needs only the hub's PUBLIC key (cached on the machine) and its pack id (`iss`, enforced), so it can check a token while the hub is down.
- * Revocation lags until `exp` offline (docs/design/restructure/13-console.md); the hub itself also checks a revocation list.
+ * Revocation lags until `exp` offline (docs/architecture/console.md); the hub itself also checks a revocation list.
  * The `wpt1.` prefix tells a signed token from an opaque one: opaque tokens are 43 base64url chars with no dots, so they never collide.
  */
 import { MAX_TOKEN_LIFETIME_SECONDS, TokenClaimsSchema, type TokenClaims, type TokenScope } from "@wolfpack/protocol";
 import { createHash, createPrivateKey, generateKeyPairSync, sign, type KeyObject } from "node:crypto";
 
-/** The 72-hour lifetime from docs/design/restructure/13-console.md. */
+/** The 72-hour lifetime from docs/architecture/console.md. */
 export const SIGNED_TOKEN_TTL_MS = MAX_TOKEN_LIFETIME_SECONDS * 1000;
 const PREFIX = "wpt1";
 

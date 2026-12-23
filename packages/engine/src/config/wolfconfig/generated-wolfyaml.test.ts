@@ -20,7 +20,7 @@ describe("generated wolf.yaml files use the v2 keys", () => {
 
   it("the dev-stack scaffold loads with no legacy warnings", async () => {
     // @ts-expect-error plain .mjs script
-    const dev = await import("../../../../../scripts/dev-stack.mjs");
+    const dev = await import("../../../../devtools/src/stack/dev-stack.mjs");
     const r = load(dev.wolfYaml("alpha", "/tmp/alpha"));
     expect(r.warnings).toEqual([]);
     expect(r.config.capability.workspace).toBe("/tmp/alpha/workspace");

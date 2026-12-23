@@ -62,7 +62,7 @@ function harness(checks: (Check[] | "none" | "auth")[], over: { body?: string; f
 		}
 		return { status: 0, stdout: "", stderr: "" };
 	};
-	const files: Record<string, string> = { [["infra", "known-flakes.txt"].join("/")]: "flaky", ...(over.files ?? {}) };
+	const files: Record<string, string> = { [[".github", "known-flakes.txt"].join("/")]: "flaky", ...(over.files ?? {}) };
 	const read = (p?: string) => (p ? Object.entries(files).find(([k]) => p.endsWith(k))?.[1] : undefined) ?? "";
 	const deps = { gh, sleep: async () => void sleeps++, log: (s: string) => void out.push(s), err: (s: string) => void out.push(s), env: over.env ?? {}, read, root: "/repo" };
 	return { deps, calls, out, sleeps: () => sleeps, merged: () => calls.find((c) => c[1] === "merge") };

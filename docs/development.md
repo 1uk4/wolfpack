@@ -58,7 +58,7 @@ Live proof (this Mac only, never in CI): `pnpm run test:live` runs one chat turn
 
 ## Test seams
 
-- **Console suite:** `apps/console/scripts/test.sh` runs `tsx --test` over `tests/*.test.{ts,tsx}`. Deterministic, no LLM, no network. It excludes known-failing files (TODO in the script).
+- **Console suite:** `apps/console/scripts/test.sh` runs `tsx --test` over the `*.test.{ts,tsx}` files next to the sources in `src/` and `scripts/`. Deterministic, no LLM, no network. It excludes known-failing files (TODO in the script).
 - **Packages:** vitest (`packages/*/src/**/*.test.ts`).
 - **The ConsoleClient mock seam:** `packages/client` owns the `ConsoleClient` interface and `MockConsoleClient` with a fixed fixture (one wolf, one home thread, one scripted turn with a tool call). View-model tests (thread-adapter, session-core) and the thread API handlers (`src/server/thread/thread-api.ts`) are tested against the mock. Test behaviour through this seam, not component internals. The mock is a permanent fixture, not throwaway data.
 - No browser e2e yet; Electron has a smoke script under `apps/desktop/scripts`.
@@ -67,7 +67,7 @@ Live proof (this Mac only, never in CI): `pnpm run test:live` runs one chat turn
 
 1. **Docs move with the code.** A change that alters documented behaviour updates the docs in the same commit.
 2. **Feature-ship includes a docs pass.** Before a feature is marked shipped: move its items from *Planned* to *Built* in `architecture.md`, and update `vision.md` if the plan changed.
-3. **ADRs are append-only; `architecture.md` is current state only.** Decisions go in `docs/decisions/` (see its README) and are never rewritten. `architecture.md` describes what exists now, with unbuilt work clearly marked *Planned*.
+3. **ADRs are append-only; `architecture.md` is current state only.** Decisions go in `docs/architecture/decisions/` and are never rewritten. `architecture.md` describes what exists now, with unbuilt work clearly marked *Planned*.
 
 `docs/vision.md` is a living summary; the work-item system holds the full history.
 

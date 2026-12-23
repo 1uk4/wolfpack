@@ -19,7 +19,7 @@ Between `kb-curate` and the daemons in `PACKAGE_LAYERS` (`scripts/check-imports.
 - `src/work/`, `src/work-log/`: work binding, record tidy, graduation, stage sync.
 - `src/graduation/`, `src/ledger/`: promoted tracking and the event ledger fold.
 - `src/crawl/`: the history crawl. `src/kb-port/`: the boundary to the KB. `src/config/`: prompts and config.
-- `src/testing/`, `src/fixtures/`: test helpers.
+- `src/testing/`, `src/__fixtures__/`: test helpers.
 
 ## Tests
 

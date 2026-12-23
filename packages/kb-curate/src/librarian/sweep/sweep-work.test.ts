@@ -14,7 +14,7 @@ import { ANCHOR_BODY_CAP, exemptFromSizeGuard } from "./sweep-size.js";
 import { anchorOf } from "@wolfpack/kb-store/store";
 import { hideSourceProperties } from "../produce/source-props.js";
 import { Entry } from "@wolfpack/kb-core/knowledge";
-import { lintKnowledge } from "@wolfpack/kb-core/knowledgeLint";
+import { lintKnowledge } from "@wolfpack/kb-core/knowledge-lint";
 import { writeEntrySection } from "../reorg/reorg.js";
 import { readSections, writeSections, readSectionIndex } from "@wolfpack/kb-store/store";
 import { foldRegistry, readLedger } from "@wolfpack/kb-store/store";

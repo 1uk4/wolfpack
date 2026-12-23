@@ -18,7 +18,7 @@
  * KB directly, bypassing hubd's commitKb. The wolfpack-kb CLI checks hubOwnership before each write verb and refuses on a
  * hub-owned store; any other caller must do the same. Staleness assumes ONE
  * host and ONE clock (mtime vs. Date.now(), and a pid check only on the same hostname); the file must never be synced
- * (Syncthing `.stignore`: `.sweep-lease*`), or a second machine would read a copy of it. A lease left by a crashed hub with a
+ * (never copied to another machine), or a second machine would read a copy of it. A lease left by a crashed hub with a
  * different live pid or another hostname blocks the next start until it is stale (2x the tick budget) or removed by hand.
  * Leftovers: a crash can leave `.sweep-lease.<pid>.<hex>` / `.sweep-lease.takeover.<pid>.<hex>` temp files (and a stale `.sweep-lease.takeover`) in the lane dir; they are harmless
  * (never read as contributions), safe to delete, and the takeover mutex clears itself after MUTEX_STALE_MS.

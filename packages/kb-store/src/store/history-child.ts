@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { atomicWrite, parseFrontmatter } from "@wolfpack/engine";
 import { type KbRoots, entriesDir, ev, runId, type KbEvent } from "../shared/index.js";
 import { contentHash } from "@wolfpack/kb-core/hash";
-import { splitHistory } from "@wolfpack/kb-core/knowledgeLint";
+import { splitHistory } from "@wolfpack/kb-core/knowledge-lint";
 import { entryHashText } from "./entry-hash.js";
 import { historyLines } from "./history-lines.js";
 import { recordEntryMoves } from "./sections.js";

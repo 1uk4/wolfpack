@@ -6,8 +6,6 @@ workerd runs on every machine in the pack. It syncs the pack and generates each 
 
 ## Design
 
-- [03. Pack, wolves, machines](../design/restructure/03-pack.md): `pack.yaml`, `local.yaml` and the generated `wolf.yaml` (section 2), presence frames (3), what restarts on a change (2).
-- [13. Console](../design/restructure/13-console.md): the hub is preferred, not required (section 6); the single outbox, conflict cards, offline device tokens.
 - [Reliability primitives](reliability.md): revisions, `If-Match`, `Idempotency-Key`, the outbox and replay as built by F4.
 - [Pack, machines, wolves, presence, identity](pack.md): the hub side of the pack, presence and tokens.
 
@@ -73,7 +71,7 @@ Built (F12 task 6, `activity-feed.ts`; decision 0032, "Activity lane"). Off by d
 
 ### Local work copy
 
-Built (F12 task 7): `packages/work/src/copy/work-copy.ts`; wolf side `extensions/wolfpack-memory/work-copy.ts`.
+Built (F12 task 7): `packages/work/src/copy/work-copy.ts`; wolf side `packages/memory-extension/work-copy.ts`.
 
 - **Sync.** OFF by default: `workCopy.enabled` or `WORKERD_WORK_COPY=1`. workerd polls the Work API reads the hub already serves to its machine token (`GET /v1/workapi/work`, then each item with `If-None-Match`; a 304 writes nothing). Scope is whatever the hub returns for that token. Interval `WORKERD_WORK_COPY_EVERY_MS` (default 60 s). The hub has no work stream yet, so it polls.
 - **On disk.** `<configDir>/work-copy` (or `WORKERD_WORK_COPY_DIR`): `index.json` (`syncedAt`, id to etag) and `items/<id>.json`. Atomic writes; `syncedAt` moves only after a whole pass, and a failed pass keeps the old copy and its time.

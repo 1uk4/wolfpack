@@ -120,7 +120,7 @@ KB seams (small, additive):
 
 ```
 packages/kb-core/src/schemas/contribution.ts       + temporal + currency fields
-packages/kb-store/src/client/emitDelta.ts           carry temporal fields through
+packages/kb-store/src/client/emit-delta.ts           carry temporal fields through
 packages/kb-curate/src/librarian/intake.ts           parse temporal fields back
 packages/kb-curate/src/librarian/produce/oracles.ts           contradict: use dates; history = append
 packages/kb-curate/src/librarian/produce/produce.ts           stamp entry as_of / historical

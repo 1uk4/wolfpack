@@ -45,7 +45,7 @@ export interface PrPrepareOptions {
 
 export class PrRefusal extends Error {}
 
-/** Files that build and dev tooling rewrite; they never make a tree dirty. One list for prepare and post-merge (scripts/runtime-update.mjs keeps its own copy, and a test checks they match). */
+/** Files that build and dev tooling rewrite; they never make a tree dirty. One list for prepare and post-merge (packages/devtools/src/preview/runtime-update.mjs keeps its own copy, and a test checks they match). */
 export const GENERATED_FILES = ["apps/console/next-env.d.ts"];
 
 /** Whether `git status --porcelain` output names a change that is not a generated file. Pass the output untrimmed: the first column can be a space. */

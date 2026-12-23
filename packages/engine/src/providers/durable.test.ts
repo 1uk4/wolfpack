@@ -41,7 +41,7 @@ describe("frozen sections", () => {
     return { kb: kb!, task: task!, live: live!, den };
   };
   const bound = (id: string, title: string) => `## Active Task\n\n**Feature:** [${id}] ${title} (kind: feature)\n\nCall task_query {current: true} for the plan, notes and current stage.`;
-  // The real strings of extensions/wolfpack-memory/unified-tasks.ts: the unbound text, and the catch-branch error text.
+  // The real strings of packages/memory-extension/unified-tasks.ts: the unbound text, and the catch-branch error text.
   const UNBOUND = `## Active Task\n\n${UNBOUND_CONTEXT}\nUse \`task_query\` to see available work.`;
   const ERROR = "## Active Task\n\nError: ENOENT: no such file or directory";
 

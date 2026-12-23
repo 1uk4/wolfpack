@@ -1,6 +1,6 @@
 # 0017. Presence from one TTL store; the inventory routes are gone
 
-Status: accepted (work-wolfpack-DIN2Jsr, feature F5). Amends [06. Contract](../../design/restructure/06-contract.md) section 3 only by adding the limits of `PUT /v1/presence/consoles/:id`, which the doc already lists.
+Status: accepted (work-wolfpack-DIN2Jsr, feature F5). Amends 06. Contract section 3 only by adding the limits of `PUT /v1/presence/consoles/:id`, which the doc already lists.
 
 ## Context
 

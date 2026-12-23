@@ -24,7 +24,7 @@ describe("pr verify", () => {
     const r = h.verify();
     expect(h.spawned).toEqual([
       "pnpm exec tsc --build packages/cli",
-      `${T} run packages/cli/src extensions/`,
+      `${T} run packages/cli/src packages/memory-extension/ packages/browser-extension/`,
       "pnpm --filter @wolfpack/console test",
     ]);
     expect(r.ok).toBe(true);

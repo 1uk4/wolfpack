@@ -57,5 +57,9 @@
     "@wolfpack/client": "*",
     "typescript": "^5.7.0",
     "zod": "^4.6.7"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22.18"
   }
 }

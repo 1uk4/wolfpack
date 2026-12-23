@@ -8,6 +8,7 @@ import {
   type V1ErrorCode,
   type LinkFrame,
 } from "@wolfpack/protocol";
+import { createSseSplitter } from "./sse-splitter.js";
 import { createThreadRing, parseCursor } from "./thread-ring.js";
 import { SSE_BLOCK_MAX, ERR_BODY_MAX } from "./context.js";
 import type { Sub, Upstream, RelayCtx } from "./context.js";
@@ -261,7 +262,7 @@ export function createThreadStream(ctx: RelayCtx) {
         const out: Record<string, string> = {};
         for (const [k, v] of Object.entries(f.headers)) if (!DROP_RES(k.toLowerCase()) && k.toLowerCase() !== PROTOCOL_VERSION_HEADER.toLowerCase()) out[k] = v;
         up.headers = out;
-        up.sse = { buf: "", decoder: new StringDecoder("utf8") };
+        up.sse = { split: createSseSplitter(), decoder: new StringDecoder("utf8") };
         for (const sub of [...up.subs]) sendHead(up, sub);
       } else up.err = { status: f.status, type: ct || "application/json", chunks: [], size: 0 };
       return;
@@ -323,12 +324,7 @@ export function createThreadStream(ctx: RelayCtx) {
    */
   function upChunk(up: Upstream, buf: Buffer): void {
     const sse = up.sse!;
-    sse.buf += sse.decoder.write(buf);
-    for (;;) {
-      const m = /\r?\n\r?\n/.exec(sse.buf);
-      if (!m) break;
-      const block = sse.buf.slice(0, m.index);
-      sse.buf = sse.buf.slice(m.index + m[0].length);
+    for (const block of sse.split.push(sse.decoder.write(buf))) {
       if (block.split(/\r?\n/).every((l) => l === "" || l.startsWith(":"))) {
         for (const sub of [...up.subs]) writeSub(up, sub, `${block}\n\n`);
         continue;
@@ -342,7 +338,7 @@ export function createThreadStream(ctx: RelayCtx) {
       fanOut(up, parsed.frame, block);
       if (up.done) return;
     }
-    if (sse.buf.length > SSE_BLOCK_MAX) rejectUpstream(up, "unfinished block too large");
+    if (sse.split.pending() > SSE_BLOCK_MAX) rejectUpstream(up, "unfinished block too large");
   }
 
   function fanOut(up: Upstream, frame: LinkThreadFrame, raw: string): void {

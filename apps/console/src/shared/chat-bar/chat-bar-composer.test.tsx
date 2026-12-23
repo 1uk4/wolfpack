@@ -1,0 +1,322 @@
+/**
+ * Seam: src/shared/chat-bar/chat-bar-composer (ChatBarComposer) mounted over AttachedThreadState with a fake session and dictation.
+ * Catches: the Space-hold autosend sending the draft for its own thread only, and the phone's voice-first field (tap-to-type button, the mic as the
+ * main button, the live transcript). Misses: the real microphone and the browser's layout.
+ */
+import { dom, setWide } from "../../testing/dom.ts";
+import React, { act } from "react";
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import type { Root } from "react-dom/client";
+
+// React feature-detects `input` events with `'oninput' in document`; linkedom lacks it, so React would wait for IE-style polyfill events.
+(dom.document as unknown as Record<string, unknown>).oninput = null;
+Object.assign(globalThis, { CustomEvent: (dom.window as unknown as { CustomEvent: unknown }).CustomEvent });
+const mem = new Map<string, string>();
+const localStorage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) };
+const loc = { hash: "#/threads?id=howler%2Fa" };
+const hist = { state: null as unknown, pushState(s: unknown) { hist.state = s; }, replaceState(s: unknown) { hist.state = s; } };
+Object.assign(dom.window, { localStorage, location: loc, history: hist, requestAnimationFrame: (f: () => void) => setTimeout(f, 0) });
+Object.assign(globalThis, { requestAnimationFrame: (f: () => void) => setTimeout(f, 0) });
+
+const { createRoot } = await import("react-dom/client");
+const { PaneProvider } = await import("../panes/pane-context.tsx");
+const { SystemsProvider } = await import("../shell/systems-context.tsx");
+const { AttachedThreadState } = await import("./attached-thread.tsx");
+const { default: ChatBarComposer } = await import("./chat-bar-composer.tsx");
+const { RuntimeContext } = await import("../app/app.tsx");
+const { SystemsContext } = await import("../slots.tsx");
+const { useAttachedThread } = await import("./attached-thread.tsx");
+const { createDrafts } = await import("../../systems/thread/model/drafts.ts");
+const { createAttachments } = await import("../../systems/thread/model/attachments.ts");
+type Systems = Parameters<typeof PaneProvider>[0]["systems"];
+type Dictation = Parameters<typeof ChatBarComposer>[0]["dictation"];
+
+const View = () => null;
+const systems = [{ id: "thread", nav: [], routes: [{ id: "threads", path: "/threads", title: "Threads", view: View }] }] as unknown as Systems;
+
+const target = { wolf: "howler", threadId: "howler/a", slug: "a" };
+const idle = (extra: Record<string, unknown> = {}): Dictation => ({
+	phase: "idle", level: 0, error: null, keyMissing: false, transcript: "", active: false,
+	start() {}, finish: async () => {}, cancel() {}, toggle() {}, clearError() {}, ...extra,
+}) as unknown as Dictation;
+
+const Probe = () => { const p = useAttachedThread()!.pageAttachments; return <i data-testid="probe">{p ? `${p.threadId}:${p.count}` : "none"}</i>; };
+let root: Root | null = null;
+let host: HTMLElement;
+const sent: string[] = [];
+const steered: string[] = [];
+let aborted = 0;
+let curTarget = target;
+let releaseSend: (() => void) | null = null;
+beforeEach(() => {
+	sent.length = 0;
+	steered.length = 0;
+	aborted = 0;
+	curTarget = target;
+	releaseSend = null;
+	setWide(true);
+});
+afterEach(() => {
+	if (root) act(() => root!.unmount());
+	root = null;
+	host?.remove();
+	document.querySelectorAll("[data-testid=slot]").forEach((e) => e.remove());
+});
+
+async function mount(opts: { upload?: boolean; sendError?: string; refuse?: boolean; cards?: unknown[]; slots?: Record<string, unknown>; phone?: boolean; dictation?: Dictation; draft?: string; noteMode?: { action?: { label: string; ariaLabel: string; disabled: boolean; busy: boolean; answered: boolean; press(): void } }; hold?: boolean; running?: boolean; answerDock?: unknown; onAppend?: (fn: ((t: string) => void) | null) => void } = {}) {
+	const store = new Map<string, unknown>();
+	const drafts = createDrafts({ read: async () => (store.get("v") as never) ?? (opts.draft ? { "howler/a": { t: opts.draft, at: 1 } } : {}), write: async (v) => void store.set("v", v) }, { debounceMs: 0 });
+	let refusal: ((text: string) => void) | null = null;
+	const session = {
+		send: async (i: { text: string }) => { sent.push(i.text); if (opts.refuse) refusal?.(i.text); if (opts.hold) await new Promise<void>((r) => { releaseSend = r; }); },
+		steer: async (t: string) => { steered.push(t); }, abort: async () => { aborted++; },
+	};
+	host = document.createElement("div");
+	document.body.appendChild(host);
+	root = createRoot(host);
+	const rt = { client: { prefs: { read: async () => ({ value: null }) } } };
+	const slotSystems = [{ id: "thread", required: true, slots: opts.slots ?? {} }] as never;
+	const render = () => act(async () => root!.render(
+		<RuntimeContext.Provider value={rt as never}><SystemsContext.Provider value={slotSystems}><SystemsProvider systems={systems} hidden={[]}>
+			<PaneProvider systems={systems}>
+				<AttachedThreadState wolves={[]} threads={{}} loaded reload={() => {}} storage={localStorage}>
+					{opts.upload && <Probe />}<ChatBarComposer {...(opts.running ? { running: true } : {})} {...(opts.upload ? { upload: () => new Promise<never>(() => {}) } : {})} registerRestore={(fn) => { refusal = fn as never; }} {...(opts.sendError ? { sendError: opts.sendError } : {})} {...(opts.cards ? { openCards: opts.cards as never } : {})} {...(opts.noteMode ? { noteMode: opts.noteMode } : {})} {...(opts.answerDock ? { answerDock: opts.answerDock as never } : {})} phone={opts.phone ?? false} target={curTarget} title="A" dictation={opts.dictation ?? idle()} registerAppend={opts.onAppend ?? (() => {})} session={session as never} drafts={drafts} />
+				</AttachedThreadState>
+			</PaneProvider>
+		</SystemsProvider></SystemsContext.Provider></RuntimeContext.Provider>,
+	));
+	await render();
+	await act(async () => void (await new Promise((r) => setTimeout(r, 5))));
+	return { drafts, rerender: async (patch: Partial<typeof opts> = {}) => { Object.assign(opts, patch); await render(); await act(async () => void (await new Promise((r) => setTimeout(r, 5)))); } };
+}
+const enter = () => act(async () => void field().dispatchEvent(Object.assign(new dom.window.Event("keydown", { bubbles: true }), { key: "Enter" })));
+const field = () => document.body.querySelector("[data-testid=chat-bar-field]") as HTMLTextAreaElement;
+const autosend = (detail: unknown) => act(async () => {
+	window.dispatchEvent(new (dom.window as unknown as { CustomEvent: typeof CustomEvent }).CustomEvent("wolfpack:dictation-autosend", { detail }));
+	await new Promise((r) => setTimeout(r, 5));
+});
+const type = async (text: string) => {
+	await act(async () => {
+		// React tracks the value property on the node: set it through the prototype so the input event reads as a change.
+		const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field()) as object, "value")?.set;
+		if (set) set.call(field(), text);
+		else field().value = text;
+		field().dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+		await new Promise((r) => setTimeout(r, 5));
+	});
+};
+
+function dockOf(over: Record<string, unknown> = {}) {
+	const slot = document.createElement("div");
+	slot.setAttribute("data-testid", "slot");
+	document.body.appendChild(slot);
+	const log = { text: [] as string[], committed: 0, closed: 0 };
+	const files = createAttachments(() => new Promise<never>(() => {}));
+	const dock = { qid: "q1", label: "Name?", slot, text: "", files, error: undefined, busy: false, onText: (v: string) => void log.text.push(v), onCommit: () => void log.committed++, onClose: () => void log.closed++, ...over };
+	return { dock, slot, log, files };
+}
+
+describe("ChatBarComposer", () => {
+	it("docked into a question the composer moves into its slot, typing writes that answer, Enter commits it, and the thread draft is untouched", async () => {
+		const { dock, slot, log } = dockOf({ text: "Ad" });
+		const { drafts } = await mount({ draft: "my chat draft", answerDock: dock });
+		assert.equal(slot.contains(field()), true);
+		assert.equal(field().value, "Ad");
+		await type("Ada");
+		await enter();
+		assert.deepEqual(log.text, ["Ada"]);
+		assert.equal(log.committed, 1);
+		assert.deepEqual(sent, []);
+		assert.equal(await drafts.load("howler/a"), "my chat draft");
+	});
+
+	it("Done commits the docked answer even while the open ask counts as answered (the bar is also in note mode)", async () => {
+		const { dock, log } = dockOf({ text: "Ada" });
+		await mount({ answerDock: dock, noteMode: { action: { label: "Submit", ariaLabel: "Submit", disabled: false, busy: false, answered: true, press: () => {} } } });
+		await act(async () => void (host.ownerDocument.querySelector("[data-testid=chat-bar-send]") as HTMLElement).click());
+		assert.equal(log.committed, 1);
+		assert.deepEqual(sent, []);
+	});
+
+	it("when the dock goes away the composer is back in the bar with its own draft exactly as it was", async () => {
+		const { dock, slot } = dockOf();
+		const m = await mount({ draft: "my chat draft", answerDock: dock });
+		assert.equal(slot.contains(field()), true);
+		await m.rerender({ answerDock: undefined });
+		assert.equal(slot.contains(field()), false);
+		// What a send now carries is the untouched thread draft (the field's own value is read back from state, not the DOM node, which is new).
+		await enter();
+		assert.deepEqual(sent, ["my chat draft"]);
+	});
+
+	it("while docked, dictated words and dropped or pasted images go to the answer, not the bar", async () => {
+		const { dock, log, files } = dockOf({ text: "Hello" });
+		let append: ((t: string) => void) | null = null;
+		await mount({ answerDock: dock, upload: true, onAppend: (fn) => { if (fn) append = fn; } });
+		act(() => append!("there"));
+		assert.deepEqual(log.text, ["Hello there"]);
+		const png = new (dom.window as unknown as { File: typeof File }).File([new Uint8Array([1])], "a.png", { type: "image/png" });
+		await act(async () => void field().dispatchEvent(Object.assign(new dom.window.Event("paste", { bubbles: true }), { clipboardData: { files: [png] } })));
+		assert.equal(files.items().length, 1);
+		assert.equal(host.querySelector("[data-testid=chip], [data-testid=attachment-chip]"), null);
+	});
+
+	it("sends the draft when the Space-hold autosend names its own thread, and ignores another thread's", async () => {
+		await mount();
+		await type("hello there");
+		await autosend({ wolf: "howler", threadId: "howler/other" });
+		assert.deepEqual(sent, []);
+		await autosend({ wolf: "howler", threadId: "howler/a" });
+		assert.deepEqual(sent, ["hello there"]);
+	});
+
+	it("with an ask open the bar's text stays a thread draft: it keeps the normal placeholder, is never the ask's note, and Submit leaves it intact", async () => {
+		let pressed = 0;
+		const { drafts } = await mount({ draft: "bar draft keep me", noteMode: { action: { label: "Submit", ariaLabel: "Submit", disabled: false, busy: false, answered: true, press: () => void pressed++ } } });
+		assert.equal(field().value, "bar draft keep me");
+		assert.equal(field().getAttribute("placeholder"), "Message A…");
+		await type("bar draft keep me too");
+		assert.equal(await drafts.load("howler/a"), "bar draft keep me too");
+		assert.deepEqual(sent, []);
+	});
+
+	it("in note mode with an ask action the send button is the labelled Next and clicking it presses the action; no second Next link", async () => {
+		let pressed = 0;
+		await mount({ noteMode: { action: { label: "Next", ariaLabel: "Next", disabled: false, busy: false, answered: false, press: () => void pressed++ } } });
+		const send = host.querySelector("[data-testid=chat-bar-send]") as HTMLElement;
+		assert.equal(send.textContent, "Next");
+		await act(async () => void send.click());
+		assert.equal(pressed, 1);
+		assert.equal(Array.from(host.querySelectorAll("button")).filter((b) => b.textContent === "Next").length, 1);
+		assert.equal(host.querySelector("[data-testid=replace-hint]"), null);
+	});
+
+	it("in note mode a busy ask action shows a spinner beside its label and the button is disabled", async () => {
+		await mount({ noteMode: { action: { label: "Submit", ariaLabel: "Submit", disabled: true, busy: true, answered: true, press: () => {} } } });
+		const send = host.querySelector("[data-testid=chat-bar-send]") as HTMLButtonElement;
+		assert.equal(send.disabled, true);
+		assert.equal(send.querySelector("[data-testid=busy-spinner]") !== null, true);
+		assert.match(send.textContent ?? "", /Submit/);
+	});
+
+	it("the round send is muted while empty and accent (go) with text, on desktop and phone", async () => {
+		await mount({ phone: true });
+		const send = () => host.querySelector("[data-testid=chat-bar-send]")!;
+		assert.equal(send().getAttribute("data-go"), "false");
+		await type("hi");
+		assert.equal(send().getAttribute("data-go"), "true");
+		assert.equal(send().getAttribute("data-mode"), "send");
+	});
+
+	it("keeps the mic left of the text on the same row, also on the phone", async () => {
+		await mount({ phone: true });
+		const order = Array.from(host.querySelectorAll("[data-testid=dictation-toggle], [data-testid=chat-bar-field]")).map((e) => e.getAttribute("data-testid"));
+		assert.deepEqual(order, ["dictation-toggle", "chat-bar-field"]);
+		assert.equal(host.querySelector("[data-testid=dictation-toggle]")!.closest("[data-testid=input-pill]") === host.querySelector("[data-testid=chat-bar-field]")!.parentElement, true);
+	});
+
+	it("shows the keyboard hint inside the input pill, revealed only on hover or focus", async () => {
+		await mount();
+		const hint = host.querySelector("[data-testid=kbd-hint]")!;
+		assert.ok(hint.closest("[data-testid=input-pill]"));
+		assert.match(hint.className, /\bopacity-0\b/);
+		assert.match(hint.className, /group-focus-within\/pill:opacity-100/);
+		assert.match(hint.className, /group-hover\/pill:opacity-100/);
+	});
+
+	it("on desktop the mic sits left in the field's row and a live run swaps the field for the waveform until it ends", async () => {
+		await mount();
+		const field = () => host.querySelector("[data-testid=chat-bar-field]") as HTMLElement;
+		const order = Array.from(host.querySelectorAll("[data-testid=dictation-toggle], [data-testid=chat-bar-field]")).map((e) => e.getAttribute("data-testid"));
+		assert.deepEqual(order, ["dictation-toggle", "chat-bar-field"]);
+		assert.equal(host.querySelector("[data-testid=dictation-slot]"), null);
+		assert.equal(host.querySelector("[data-testid=dictation-waveform]"), null);
+		await act(async () => root!.unmount());
+		root = null;
+		await mount({ dictation: idle({ phase: "recording", active: true, level: 0.5 }) });
+		assert.equal(host.querySelector("[data-testid=dictation-waveform] [data-testid=dictation-meter]") !== null, true);
+		assert.match(field().className, /\bhidden\b/);
+	});
+
+	it("while dictating, the waveform and elapsed time replace the text, the mic is a Stop button and the paperclip is hidden", async () => {
+		await mount({ upload: true, dictation: idle({ phase: "recording", active: true, level: 0.5 }) });
+		assert.match((host.querySelector("[data-testid=chat-bar-field]") as HTMLElement).className, /\bhidden\b/);
+		assert.equal(host.querySelector("[data-testid=dictation-elapsed]")!.textContent, "0:00");
+		assert.equal(host.querySelector("[data-testid=dictation-toggle]")!.getAttribute("aria-label"), "Stop dictation");
+		assert.equal(host.querySelector("[data-testid=attach-button]"), null);
+	});
+
+	it("says that a message replaces the open questions, or cancels a confirmation, while cards wait", async () => {
+		await mount({ cards: [{ card: { tool: "ask", paged: true } }] });
+		assert.equal(host.querySelector("[data-testid=replace-hint]")?.textContent, "Sending a message closes the questions. To keep your answers, tap Submit and add a note.");
+		await act(async () => root!.unmount());
+		root = null;
+		await mount({ cards: [{ card: { tool: "bash" } }] });
+		assert.equal(host.querySelector("[data-testid=replace-hint]")?.textContent, "Sending a message cancels this confirmation.");
+	});
+	it("shows no replace hint without cards", async () => {
+		await mount();
+		assert.equal(host.querySelector("[data-testid=replace-hint]"), null);
+	});
+	it("shows the session's refusal text, and gives a refused message back to the field", async () => {
+		await mount({ sendError: "A turn is already running — try again in a moment.", refuse: true });
+		assert.equal(host.querySelector("[role=alert]")?.textContent, "A turn is already running — try again in a moment.");
+		await type("my words");
+		await act(async () => void field().dispatchEvent(Object.assign(new dom.window.Event("keydown", { bubbles: true }), { key: "Enter" })));
+		await act(async () => void (await new Promise((r) => setTimeout(r, 5))));
+		assert.equal(field().value, "my words");
+	});
+	it("toggles dictation on Cmd/Ctrl+D in the field", async () => {
+		let toggled = 0;
+		await mount({ dictation: idle({ toggle: () => { toggled++; } }) });
+		await act(async () => void field().dispatchEvent(Object.assign(new dom.window.Event("keydown", { bubbles: true }), { key: "d", ctrlKey: true })));
+		assert.equal(toggled, 1);
+	});
+	it("publishes how many images it holds as the thread's pending attachments, and clears it when they go", async () => {
+		await mount({ upload: true });
+		assert.equal(host.querySelector("[data-testid=probe]")!.textContent, "none");
+		const png = { type: "image/png", name: "a.png", size: 10 };
+		await act(async () => void field().dispatchEvent(Object.assign(new dom.window.Event("paste", { bubbles: true, cancelable: true }), { clipboardData: { files: [png] } })));
+		assert.equal(host.querySelector("[data-testid=probe]")!.textContent, "howler/a:1");
+	});
+	it("sends once when Enter or the send button is pressed twice while the first send is in flight", async () => {
+		await mount({ hold: true });
+		await type("once");
+		await enter();
+		await type("once");
+		await enter();
+		(host.querySelector("[data-testid=chat-bar-send]") as HTMLElement).click();
+		assert.deepEqual([sent, steered], [["once"], []]);
+		await act(async () => void releaseSend?.());
+	});
+	it("keeps the draft per thread: it is back after switching away and returning", async () => {
+		const { rerender } = await mount();
+		await type("keep me");
+		curTarget = { wolf: "howler", threadId: "howler/b", slug: "b" };
+		await rerender();
+		assert.equal(field().value, "");
+		curTarget = target;
+		await rerender();
+		assert.equal(field().value, "keep me");
+	});
+	it("steers when the thread's own session is running, even if the thread list still reads idle", async () => {
+		await mount({ running: true });
+		await type("redirect");
+		await enter();
+		assert.deepEqual([sent, steered], [[], ["redirect"]]);
+	});
+	it("while the thread is busy, Enter with text steers and an empty Enter stops the turn", async () => {
+		await mount({ hold: true });
+		await type("first");
+		await enter(); // markSent: the thread now shows working
+		await act(async () => void releaseSend?.());
+		await type("change course");
+		await enter();
+		assert.deepEqual(steered, ["change course"]);
+		assert.equal(aborted, 0);
+		await enter();
+		assert.equal(aborted, 1);
+		assert.deepEqual(sent, ["first"]);
+	});
+});

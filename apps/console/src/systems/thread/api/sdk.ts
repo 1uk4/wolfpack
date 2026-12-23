@@ -61,9 +61,9 @@ export function createSdkThreadApi(client: SdkClient, options: SdkOptions = {}):
 			while (!opts.signal?.aborted) {
 				let frames = 0;
 				let lost = false;
-				for await (const e of client.threads.stream({ path: { id } }, { ...(opts.signal ? { signal: opts.signal } : {}), ...(cursor !== undefined ? { lastEventId: cursor } : {}), onEventId: (c) => { cursor = c; } })) {
+				for await (const e of client.threads.stream({ path: { id } }, { ...(opts.signal ? { signal: opts.signal } : {}), ...(cursor !== undefined ? { lastEventId: cursor } : {}), onEventId: (c) => { cursor = c; opts.onCursor?.(c); } })) {
 					if (frames++ === 0) opts.onState?.("live");
-					if ((e as { type?: string }).type === "resync") { cursor = undefined; lost = true; break; }
+					if ((e as { type?: string }).type === "resync") { cursor = undefined; opts.onCursor?.(undefined); lost = true; break; }
 					yield e as ThreadEvent;
 				}
 				if (opts.signal?.aborted) return;

@@ -210,9 +210,9 @@ describe("tier coverage", () => {
 
   it("every agent file in the repo names a tier and sets no thinking", () => {
     const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
-    const extDir = path.join(repo, "extensions");
+    const pkgsDir = path.join(repo, "packages");
     const files = [
-      ...fs.readdirSync(extDir).map((ext) => path.join(extDir, ext, "agents")),
+      ...fs.readdirSync(pkgsDir).filter((n) => n.endsWith("-extension")).map((ext) => path.join(pkgsDir, ext, "agents")),
       path.join(repo, "packages", "agents", "agents"),
     ]
       .filter((dir) => fs.existsSync(dir))

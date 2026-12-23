@@ -99,7 +99,7 @@ async function healthVersion(port) {
 export function macDeps(p, env = process.env, channel = "stable") {
 	let sha = null; // main channel: the commit the manifest names
 	let versions = ""; // its per-component versions, `console=…,hubd=…`: runtime-update records them so the services report the release version
-	const node = (script, args) => spawnSync(process.execPath, [path.join(p.runtime, "scripts", script), ...args], { cwd: p.runtime, env: { ...env, STACK_RUNTIME: p.runtime }, stdio: "inherit" }).status;
+	const node = (script, args) => spawnSync(process.execPath, [path.join(p.runtime, script), ...args], { cwd: p.runtime, env: { ...env, STACK_RUNTIME: p.runtime }, stdio: "inherit" }).status;
 	return {
 		fetchManifest: async () => {
 			const r = await fetch(env.WOLFPACK_UPDATE_MANIFEST_URL?.trim() || (channel === "main" ? MAIN_MANIFEST_URL : MANIFEST_URL), { headers: { accept: "application/json" }, signal: AbortSignal.timeout(20_000) });
@@ -117,12 +117,12 @@ export function macDeps(p, env = process.env, channel = "stable") {
 			// runtime:update quietly falls back to npm without pnpm; under launchd that means a wrong install, so stop here instead.
 			const pnpm = spawnSync("pnpm", ["--version"], { env, stdio: "ignore" });
 			if (pnpm.error || pnpm.status !== 0) return { ok: false, code: "no-pnpm", message: `pnpm not found on PATH (${env.PATH ?? "unset"}); reinstall the plist: node scripts/auto-update-mac.mjs install` };
-			if (node("runtime-update.mjs", channel === "main" && sha ? ["--sha", sha, ...(versions ? ["--versions", versions] : [])] : []) !== 0) return { ok: false, code: "refresh-failed", message: "pnpm runtime:update failed (dirty or diverged runtime, fetch or build error); see the log" };
+			if (node("packages/devtools/src/preview/runtime-update.mjs", channel === "main" && sha ? ["--sha", sha, ...(versions ? ["--versions", versions] : [])] : []) !== 0) return { ok: false, code: "refresh-failed", message: "pnpm runtime:update failed (dirty or diverged runtime, fetch or build error); see the log" };
 			const stamped = firstLine(path.join(p.runtime, "packages/workerd/VERSION"));
 			if (!atLeast(stamped, entry.version)) return { ok: false, code: "behind-stable", message: `Mac behind stable: merge stable back (checkout stamps ${stamped ?? "no version"}, stable is ${entry.version})` };
 			fs.mkdirSync(path.dirname(p.restartFile), { recursive: true });
 			fs.writeFileSync(p.restartFile, `${entry.version}\n`);
-			if (node("stack.mjs", ["restart"]) !== 0) {
+			if (node("packages/devtools/src/stack/stack.mjs", ["restart"]) !== 0) {
 				fs.rmSync(p.restartFile, { force: true }); // the restart did not happen: no marker may claim it did
 				return { ok: false, code: "restart-failed", message: "pnpm stack restart failed" };
 			}

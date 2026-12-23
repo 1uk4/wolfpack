@@ -1,7 +1,7 @@
 /**
  * The hub's token-signing keypair (work-wolfpack-ZDgJeBQ), generated once and kept at `<dataDir>/auth/signing-key.json` (0600, in a 0700 dir).
  *
- * TODO(F5): docs/design/restructure/03-pack.md §2 and 06-contract.md put the token-signing key in `pack.yaml`. hubd cannot read
+ * TODO(F5): docs/architecture/pack.md §2 and 06-contract.md put the token-signing key in `pack.yaml`. hubd cannot read
  * pack.yaml yet, so the key lives under the hub data dir until F5 moves it; `loadOrCreateSigningKey` is the one place to change.
  *
  * Export: the key is deliberately NOT part of `hubd export` / `import`. `auth/` is not exported (opaque tokens are not either), so a

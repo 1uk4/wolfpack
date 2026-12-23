@@ -1,7 +1,7 @@
 /**
  * Crawl service: run orchestration for a KB crawl, host-neutral (no harness / pi imports).
  *
- * The extension tools (crawl_run / crawl_status / crawl_stop / crawl_release, extensions/wolfpack-memory) are thin wrappers
+ * The extension tools (crawl_run / crawl_status / crawl_stop / crawl_release, packages/memory-extension) are thin wrappers
  * over this. A host supplies the pieces that are host-specific (the LLM engine in `runner.run`, the planner in `planner`).
  *
  *   startRun / stopRun / status / listRuns   run lifecycle. Every run is recorded at <runDir>/run.json (state, pid, times,

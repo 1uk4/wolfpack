@@ -1,6 +1,6 @@
 // Renders icon.ico and icon.png from icon-flat.svg.
 //   node scripts/make-icons.mjs [dir]
-// dir (default: ../build) holds icon-flat.svg (made by scripts/gen-wolf-icons.mjs at the repo root) and receives the outputs.
+// dir (default: ../build) holds icon-flat.svg (made by packages/devtools/src/gen/gen-wolf-icons.mjs at the repo root) and receives the outputs.
 import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";

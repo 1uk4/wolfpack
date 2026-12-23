@@ -9,15 +9,17 @@ import { useNoticed as useNoticedHook } from "../../../shared/query/hooks";
 import { QueryView } from "../../../shared/query/query-view";
 import type { UpdatesView } from "../../../shared/sdk";
 import { Button, Chip, ConfirmButton, List, Row } from "../../../shared/ui/page";
-import { useHealth, useRestartMachine, useRestartWolf } from "../hooks";
+import { useHealth, useKillRecords, useRestartMachine, useRestartWolf } from "../hooks";
 import { UPDATE_POLL_MS, UPDATE_POLL_RUNNING_MS, useHealthRefresh, useRetryUpdate, useUpdatesView } from "../hooks";
+import { hashRoute } from "../../../shared/manifest";
+import { KILL_DISMISS_KEY, killAgo, killReasonText, killTitle, killWarnings, pruneDismissed, readDismissed } from "../model/runaway-warnings";
 import { healthTone, linkTone, type HealthView, type MachineRow, type WolfRowView } from "../model";
 import { AppUpdateBlock } from "./machine-app";
 import { Notice } from "./notice";
 import { SubscriptionControl } from "./machine-subscription";
 import { RUN_LABEL, useSentState } from "./update-all";
 import { runState } from "../model/update-all";
-import { ChevronRight, Loader2 } from "lucide-react";
+import { ChevronRight, Loader2, TriangleAlert, X } from "lucide-react";
 import { useFramePresence, useFrameThreads } from "../../../shared/shell/frame-data";
 import { WolfpackMark } from "../../../shared/ui/wolfpack-mark";
 import { wolfColorOf, wolfColorStyle } from "../../../shared/wolf-color";
@@ -31,11 +33,39 @@ type UpdateRunner = ReturnType<typeof useNoticed<{ machine: string; component?: 
 export function HealthSection({ pollMs }: { pollMs?: number } = {}): ReactNode {
 	const q = useHealth();
 	useHealthRefresh(q, pollMs);
+	const records = useKillRecords(pollMs);
+	const store = typeof window === "undefined" ? null : window.localStorage;
+	const [dismissed, setDismissed] = useState(() => readDismissed(store));
+	// Another tab's dismiss reaches this one through the storage event.
+	useEffect(() => {
+		const onStorage = (e: StorageEvent) => { if (e.key === KILL_DISMISS_KEY) setDismissed(readDismissed(store)); };
+		window.addEventListener("storage", onStorage);
+		return () => window.removeEventListener("storage", onStorage);
+	}, [store]);
+	const now = Date.now();
+	const warnings = killWarnings(records, now, dismissed);
+	const dismiss = (id: string) => {
+		const next = new Set(dismissed).add(id);
+		setDismissed(next);
+		try { store?.setItem(KILL_DISMISS_KEY, JSON.stringify(pruneDismissed(next, records))); } catch { /* private mode: dismissed until reload */ }
+	};
 	return (
 		<QueryView load={loadOf(q)} loadingText="Loading health…" onRetry={q.refresh}>
 			{(health) => (
 				<List label="Health">
-					<Row title="Pack" status={<Chip tone={healthTone(health.status)}>{health.status}</Chip>} />
+					{warnings.map((w) => (
+						<li key={w.id} className="flex items-start gap-3 border-l-2 border-amber-500 bg-amber-500/10 py-1 pl-4 pr-1">
+							<TriangleAlert aria-hidden="true" className="mt-3 size-4 shrink-0 text-amber-700 dark:text-amber-400" />
+							<div className="min-w-0 flex-1 py-2">
+								<div className="flex flex-wrap items-baseline gap-x-2 text-sm font-medium">{killTitle(w)}<span className="text-xs font-normal text-muted-foreground">{killAgo(now, w.ts)}</span></div>
+								<div className="break-words text-xs text-muted-foreground">
+									{w.wolf} · {w.threadId ? <a href={hashRoute("/threads", { id: w.threadId })} className="text-foreground underline">{w.thread}</a> : w.thread} · <span className="font-mono">{w.command}</span> · ran {w.ranMin} min · {killReasonText(w.reason)}
+								</div>
+							</div>
+							<button type="button" aria-label={`Dismiss watchdog warning for ${w.thread}`} title="Dismiss" onClick={() => dismiss(w.id)} className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"><X aria-hidden="true" className="size-4" /></button>
+						</li>
+					))}
+					<Row title="Pack" status={<Chip tone={healthTone(health.status, warnings.length)}>{health.status}</Chip>} />
 					<Row title="Hub" detail={health.hub.version ? `v${health.hub.version}` : undefined} status={<Chip tone={healthTone(health.hub.status)}>{health.hub.status}</Chip>} />
 					{health.machines.map((m) => (
 						<Row key={`m-${m.id}`} title={m.id} detail={m.reason ? `machine · ${m.reason}` : "machine"} status={<Chip tone={healthTone(m.status)}>{m.status}</Chip>} />

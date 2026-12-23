@@ -41,7 +41,9 @@ export function wolfRows(wolves: WolfListView["items"]): WolfRowView[] {
 export function linkTone(link: string): Tone {
 	return link === "online" ? "ok" : link === "offline" ? "bad" : "idle";
 }
-export function healthTone(status: string): Tone {
+/** `warnings`: undismissed watchdog kills; an ok pack with any shows warn. */
+export function healthTone(status: string, warnings = 0): Tone {
+	if (status === "ok" && warnings > 0) return "warn";
 	return status === "ok" ? "ok" : status === "degraded" ? "warn" : status === "down" ? "bad" : "idle";
 }
 

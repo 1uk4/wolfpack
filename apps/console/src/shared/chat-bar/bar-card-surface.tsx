@@ -10,7 +10,7 @@ import { useRef, useState } from "react";
 import { XIcon } from "lucide-react";
 import type { CardAnswers } from "@wolfpack/protocol";
 import type { ThreadSession } from "../../systems/thread/model/session";
-import { CardView, cardKindOf } from "../../systems/thread/views/CardRegistry";
+import { CardView, cardKindOf } from "../../systems/thread/views/card-registry";
 import { MessageResponse } from "../ui/message";
 import type { AttachedRef } from "../thread/chat-bar";
 import type { BarCards } from "./chat-bar-cards";

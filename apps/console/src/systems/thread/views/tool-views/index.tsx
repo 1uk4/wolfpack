@@ -3,10 +3,10 @@
 import type { ComponentType } from "react";
 import { parseToolView } from "../../model/tool-parse";
 import type { ViewPart } from "../../model/view-types";
-import { FindView } from "./FindView";
-import { GrepView } from "./GrepView";
-import { LsView } from "./LsView";
-import { ReadView } from "./ReadView";
+import { FindView } from "./find-view";
+import { GrepView } from "./grep-view";
+import { LsView } from "./ls-view";
+import { ReadView } from "./read-view";
 
 type ArtifactProps = { part: ViewPart };
 

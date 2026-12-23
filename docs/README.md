@@ -30,7 +30,6 @@ You do not need any of this for a local first run.
 - [dev-sandbox.md](dev-sandbox.md): a production-like sandbox pack on one Mac for testing wolves.
 - [releases.md](releases.md): the owner-merged PR flow and how releases are cut.
 - [releases/](releases/): release notes per version.
-- Runbooks (`docs/runbooks/`): notes about the maintainers' own host. Not part of the public tree.
 
 ## Decisions
 

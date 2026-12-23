@@ -34,6 +34,11 @@ export interface Chip {
 const local = new Map<string, Blob>();
 /** At most this many uploaded images are kept for thumbnails, oldest evicted first. */
 export const LOCAL_MAX = 50;
+/** Keeps bytes under an attachment id, as an upload does (dev samples and tests). */
+export function rememberLocalBlob(id: string, blob: Blob): void {
+  local.set(id, blob);
+  if (local.size > LOCAL_MAX) local.delete(local.keys().next().value!);
+}
 export const localBlob = (id: string): Blob | undefined => local.get(id);
 
 /** Bytes fetched from the server for older sent images, by attachment id, for this page session: at most this many, oldest evicted first. */

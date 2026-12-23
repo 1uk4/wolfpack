@@ -6,6 +6,8 @@ import { afterEach, describe, it, mock } from "node:test";
 import { createRoot, type Root } from "react-dom/client";
 
 const { QueuedStack } = await import("./queued-stack.tsx");
+const { rememberLocalBlob } = await import("../../systems/thread/model/attachments.ts");
+Object.assign(URL, { createObjectURL: () => "blob:thumb", revokeObjectURL: () => undefined });
 type Rows = React.ComponentProps<typeof QueuedStack>["rows"];
 
 let root: Root | null = null;
@@ -144,5 +146,23 @@ describe("QueuedStack", () => {
     const slots = [...host.querySelectorAll("[data-testid=queued-row] > span:last-child")];
     assert.equal(slots.length, 2);
     assert.ok(slots.every((s) => s.classList.contains("w-12")));
+  });
+
+  it("draws an image-only row as thumbnails with no empty label, and a thumbnail opens its image", async () => {
+    rememberLocalBlob("i1", new Blob(["x"], { type: "image/png" }));
+    const open = mock.fn();
+    Object.assign(window, { open });
+    const att = (id: string) => ({ id, name: `${id}.png`, mimeType: "image/png", size: 1 });
+    await mount([
+      { ...row("a", ""), attachments: [att("i1")] },
+      { ...row("b", "see this"), attachments: [att("i2")] },
+    ]);
+    const rows = [...host.querySelectorAll("[data-testid=queued-row]")];
+    assert.equal(rows[0]!.querySelectorAll("img").length, 1);
+    assert.equal(rows[0]!.querySelectorAll("span.truncate").length, 0);
+    assert.equal(rows[0]!.textContent, "Queued");
+    assert.equal(rows[1]!.textContent, "i2.png" + "see this" + "Queued");
+    act(() => (rows[0]!.querySelector("[data-testid=queued-thumb]") as HTMLElement).click());
+    assert.equal(open.mock.calls[0]!.arguments[0], "blob:thumb");
   });
 });

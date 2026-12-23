@@ -244,6 +244,7 @@ describe("MemoryEvent", () => {
     { ...base, type: "observation_captured", target: { kind: "work", workId: "work-1", featureId: "work-f" }, count: 1, summary: "x" },
     { ...base, type: "topic_consolidated", target: { kind: "session", topicId: "caching" }, topicId: "caching", observationCount: 3, change: "create" },
     { ...base, type: "contribution_emitted", target: { kind: "den", topicId: "caching" }, contributionId: "caching-abc", lane: "inbox/w" },
+    { ...base, type: "memory_notice", target: { kind: "den" }, reason: "use_off", message: "Memory is switched off for the Anthropic key." },
     { ...base, type: "promote_started", target: { kind: "den" }, jobId: "j1" },
     { ...base, type: "consolidate_started", target: { kind: "den" }, jobId: "c1" },
     { ...base, type: "consolidate_finished", target: { kind: "den" }, jobId: "c1", error: "consolidation failed" },

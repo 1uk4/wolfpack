@@ -1,5 +1,5 @@
 "use client";
-import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { EventHubProvider } from "../events";
 import { DataProvider } from "../query/provider";
 import { dataScope } from "../query/identity";
@@ -18,6 +18,8 @@ import { ConnectionBanner } from "./connection-banner";
 import { UpdateBanner } from "./update-banner";
 import { DesktopUpdateBanner } from "../shell/desktop-update-banner";
 import { AppWorkChips } from "./work-chips";
+import { UnreachablePage } from "./unreachable-page";
+import { createUnreachableGate } from "./unreachable-gate";
 import { PairView } from "./pair-view";
 import { readPairLink, routeGate, type PairLink } from "./pair-flow";
 import { registerServiceWorker } from "./register-sw";
@@ -52,6 +54,18 @@ function Ready({ runtime, systems, link }: { runtime: Runtime; systems: readonly
   const conn = useSyncExternalStore(runtime.connection.subscribe, runtime.connection.get, runtime.connection.get);
   const auth = useSyncExternalStore(runtime.auth.subscribe, runtime.auth.get, runtime.auth.get);
   const path = useHashPath();
+  const gate = useMemo(
+    () =>
+      createUnreachableGate({
+        connection: runtime.connection,
+        // Dev only: ?unreachable=1 forces the page so it can be checked without touching the hub.
+        forced:
+          process.env.NODE_ENV !== "production" && typeof window !== "undefined" && /[?&]unreachable=1/.test(window.location.search + window.location.hash),
+      }),
+    [runtime],
+  );
+  useEffect(() => () => gate.dispose(), [gate]);
+  const unreachable = useSyncExternalStore(gate.subscribe, gate.get, gate.get) && auth.paired;
   useEffect(() => {
     const to = routeGate({ paired: auth.paired, path, offlineRepair: auth.offlineRepair === true, linkPending: !link.settled });
     if (to !== null) window.location.hash = `#${to}`;
@@ -74,6 +88,17 @@ function Ready({ runtime, systems, link }: { runtime: Runtime; systems: readonly
       live = false;
     };
   }, [runtime, auth.paired, path]);
+  if (unreachable) {
+    // Replaces the whole app: no shell, no cached data behind it.
+    return (
+      <UnreachablePage
+        onRetry={async () => {
+          await runtime.refresh();
+          return runtime.connection.get().status === "connected";
+        }}
+      />
+    );
+  }
   return (
     <RuntimeProvider runtime={runtime}>
       <EventHubProvider hub={runtime.hub}>

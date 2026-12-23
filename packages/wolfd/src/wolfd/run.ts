@@ -58,7 +58,7 @@ import { WorkspaceInstructions } from "./workspace/workspace-instructions.js";
 import { createV1Client } from "@wolfpack/client";
 import { loadPlugins } from "@wolfpack/engine/plugins";
 import { createFocusStore } from "./adapters/focus-store.js";
-import { buildWolfModels, storedProviderIds } from "@wolfpack/engine/models/registry.js";
+import { buildWolfModels, providersInUse, storedProviderIds } from "@wolfpack/engine/models/registry.js";
 import { WolfServer } from "./server.js";
 import type { ThreadConversations } from "./lifecycle/options.js";
 import { buildClassifierModel } from "./focus/classifier-model.js";
@@ -451,7 +451,11 @@ async function startConfigured(
       stored: { provider: string; id: string } | null | undefined,
     ): Pick<ConfigureOptions, "model" | "thinkingLevel"> => {
       const m = resolveWolfModel(config, tier, table);
-      const r = effectiveThreadModel({ stored, tier: { provider: m.provider, modelId: m.modelId, thinking: m.thinking }, registered: providerRegistered });
+      const r = effectiveThreadModel({
+        stored,
+        tier: { provider: m.provider, modelId: m.modelId, thinking: m.thinking },
+        registered: providerRegistered(providersInUse(table)),
+      });
       const key = `${tier}|${stored?.provider}/${stored?.id}`;
       if (r.fallback && !loggedFallbacks.has(key)) {
         log(`thread model ${stored?.provider}/${stored?.id} cannot run on ${m.provider}; using the ${tier} tier's ${m.modelId}`);

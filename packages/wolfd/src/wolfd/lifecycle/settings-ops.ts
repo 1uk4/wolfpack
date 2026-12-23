@@ -48,7 +48,7 @@ export class SettingsOps {
     const modelId = this.d.opts.tierModels?.[tier];
     const provider = this.d.opts.tierProviders?.[tier];
     if (!modelId || !provider) return {};
-    const r = effectiveThreadModel({ stored, tier: { provider, modelId }, registered: providerRegistered });
+    const r = effectiveThreadModel({ stored, tier: { provider, modelId }, registered: providerRegistered(Object.values(this.d.opts.tierProviders ?? {})) });
     return { effective: { provider: r.model.provider, id: r.model.modelId }, fallback: r.fallback };
   }
 

@@ -1,20 +1,18 @@
 import { legacyPickRunsOnTier } from "@wolfpack/protocol";
 import { pluginCatalog } from "@wolfpack/engine/plugins";
-import { getModels } from "@earendil-works/pi-ai/compat";
 
-/** True when this wolf's engine has the provider: a loaded plug-in registers it, or pi lists models for it. */
-export const providerRegistered = (provider: string): boolean => {
-  if (pluginCatalog().some((c) => c.provider === provider)) return true;
-  try {
-    return (getModels(provider as never) as unknown[]).length > 0;
-  } catch {
-    return false;
-  }
+/**
+ * The providers this wolf can actually run: those its model registry was built with (`inUse`, the tiers' providers) plus the loaded plug-in
+ * providers (`loaded`, read from the plug-in loader unless given). A provider with no key or plug-in here (a stored `openai` pick) is not registered.
+ */
+export const providerRegistered = (inUse: Iterable<string>, loaded: readonly { provider: string }[] = pluginCatalog()): ((provider: string) => boolean) => {
+  const ok = new Set<string>([...inUse, ...loaded.map((c) => c.provider)]);
+  return (provider) => ok.has(provider);
 };
 
 /**
  * The model a thread's turns run on (work-wolfpack-PvM7TYz): the thread's stored pick when it can run on the wolf's own
- * provider, else the tier's model. Pure; wolfd calls it on boot/resume, on a tier change and after a model PUT.
+ * provider, else the tier's model. No I/O (the registered-provider check is injected); wolfd calls it on boot/resume, on a tier change and after a model PUT.
  */
 export interface TierTarget {
   provider: string;

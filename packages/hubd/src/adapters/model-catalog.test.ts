@@ -90,15 +90,32 @@ describe("model catalog plug-in providers", () => {
 
   it("lists a plug-in model for the reporting machine only, reachable, with its group label", () => {
     const own = modelCatalog({ machine: "m1" }, machines);
-    expect(row(own, "a-1")).toMatchObject({ provider: "acme", providerLabel: "Acme", source: "plugin", kind: "chat", reachable: true, price: { input: 1, output: 2 } });
+    expect(row(own, "a-1")).toMatchObject({
+      provider: "acme",
+      providerLabel: "Acme",
+      source: "plugin",
+      kind: "chat",
+      reachable: true,
+      price: { input: 1, output: 2 },
+    });
     expect(modelCatalog({ machine: "m2" }, machines).models.some((m) => m.id === "a-1")).toBe(false);
     expect(row(own, "claude-sonnet-5-5")).toMatchObject({ source: "builtin", providerLabel: "Anthropic" });
   });
 
-  it("with no machine named, includes plug-in rows of live machines only, and drops invalid or built-in-clashing providers", () => {
-    const bad = [{ provider: "", label: "x", models: [] }, { provider: "anthropic", label: "Evil", models: [{ id: "z", label: "Z" }] }];
-    const c = modelCatalog({}, [...machines, mach("m3", "off", [plug("g", [{ ...acme[0], provider: "gone", models: [{ id: "g-1", label: "G" }] }])], { link: "offline" }), mach("m4", "bad", [plug("d", bad)])]);
-    expect(c.models.some((m) => m.id === "a-1")).toBe(true);
-    expect(c.models.some((m) => m.id === "g-1" || m.id === "z")).toBe(false);
+  it("leaves plug-in rows out of the unscoped catalog", () => {
+    const c = modelCatalog({}, machines);
+    expect(c.models.some((m) => m.id === "a-1")).toBe(false);
+    expect(modelCatalog({ wolf: "alpha" }, machines).models.some((m) => m.id === "a-1")).toBe(true);
+  });
+
+  it("drops invalid, built-in-clashing and legacy-id providers in the scoped path", () => {
+    const bad = [
+      { provider: "", label: "x", models: [] },
+      { provider: "anthropic", label: "Evil", models: [{ id: "z", label: "Z" }] },
+      { provider: "claude-stateless", label: "Legacy", models: [{ id: "l-1", label: "L" }] },
+      { provider: "pi-claude-bridge", label: "Legacy2", models: [{ id: "l-2", label: "L" }] },
+    ];
+    const c = modelCatalog({ wolf: "d" }, [mach("m4", "bad", [plug("d", bad)])]);
+    expect(c.models.some((m) => ["z", "l-1", "l-2"].includes(m.id))).toBe(false);
   });
 });

@@ -3,7 +3,14 @@
 // Reachability is computed per request from the presence reports (workerd's key presence, each wolfd's transport): no new report, no probe.
 // OpenAI chat rows are deliberately absent: the engine cannot run OpenAI and the provider registry has no OpenAI key slot, so a row could never be reachable.
 import { DEFAULT_PRICES } from "@wolfpack/usage";
-import { PluginCatalogProviderSchema, type InventoryEntry, type ModelCatalog, type ModelCatalogQuery, type ModelRow } from "@wolfpack/protocol";
+import {
+  LEGACY_RESERVED_PROVIDER_IDS,
+  PluginCatalogProviderSchema,
+  type InventoryEntry,
+  type ModelCatalog,
+  type ModelCatalogQuery,
+  type ModelRow,
+} from "@wolfpack/protocol";
 import { providerForSlot } from "@wolfpack/client/runtime";
 
 const ONE_M = 1_000_000;
@@ -73,9 +80,9 @@ function pickMachines(q: ModelCatalogQuery, machines: CatalogMachine[]): Catalog
   return byName.length === 1 ? byName : [];
 }
 
-/** Plug-in provider rows a wolfd entry reports (`providers`), validated: an entry that does not parse is skipped, and a plug-in provider cannot take a built-in provider's id. Kind chat; reachable only where reported. */
+/** Plug-in provider rows a wolfd entry reports (`providers`), validated: an entry that does not parse is skipped, and a plug-in provider cannot take a built-in or legacy provider id. Kind chat; reachable only where reported. */
 function pluginRows(entries: InventoryEntry[], wolf: string | undefined): ModelRow[] {
-  const taken = new Set(BUILTIN_MODELS.map((r) => r.provider));
+  const taken = new Set([...BUILTIN_MODELS.map((r) => r.provider), ...LEGACY_RESERVED_PROVIDER_IDS]);
   const out = new Map<string, ModelRow>();
   for (const e of entries) {
     if (e.kind !== "wolfd" || (wolf !== undefined && e.id !== wolf)) continue;
@@ -103,11 +110,10 @@ function pluginRows(entries: InventoryEntry[], wolf: string | undefined): ModelR
   return [...out.values()];
 }
 
-/** The catalog the route serves. Plug-in provider rows come from the wolfd entries of the machines asked about; with no wolf or machine named, from every live (not offline) machine, and carry no `reachable`. With `q.wolf` or `q.machine`, each row also gets `reachable` for that machine; an unknown, offline or ambiguous machine gets reachable:false, reason "machine-unknown". */
+/** The catalog the route serves. Plug-in provider rows come only from the wolfd entries of the machines asked about; with no wolf or machine named the catalog is the built-in list alone. With `q.wolf` or `q.machine`, each row also gets `reachable` for that machine; an unknown, offline or ambiguous machine gets reachable:false, reason "machine-unknown". */
 export function modelCatalog(q: ModelCatalogQuery = {}, machines: CatalogMachine[] = []): ModelCatalog {
   if (!q.wolf && !q.machine) {
-    const live = machines.filter((m) => m.link !== "offline").flatMap((m) => m.entries);
-    return { models: [...BUILTIN_MODELS, ...pluginRows(live, undefined)], source: "builtin" };
+    return { models: BUILTIN_MODELS, source: "builtin" };
   }
   const found = pickMachines(q, machines);
   if (found.length === 0) return { models: BUILTIN_MODELS.map((r) => ({ ...r, reachable: false, reason: "machine-unknown" as const })), source: "builtin" };

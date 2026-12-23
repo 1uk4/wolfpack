@@ -2,6 +2,7 @@
 // system, because the frame works with any system switched off. Both keep a device copy, so the sidebar can show the last answer while the hub is out of reach.
 // Nothing here reads the route or the runtime: the api comes in as a parameter.
 import type { QueryKey } from "@tanstack/react-query";
+import { withDevFixture } from "./dev-plugin-fixture";
 import type { AnyThreadSummary, ModelRow } from "@wolfpack/protocol";
 import { createSdkThreadApi } from "../../systems/thread/api";
 import type { Api } from "../sdk";
@@ -37,23 +38,12 @@ export const keys = {
   wolfModels: (wolf: string): QueryKey => ["thread", "models", wolf],
 };
 
-/** DEV ONLY (never in a production build): `localStorage["wolfpack.devPluginProvider"]="1"` adds a fake plug-in provider to the catalog so the picker's plug-in group can be checked without a real plug-in. */
-const withDevFixture = (rows: ModelRow[]): ModelRow[] => {
-  if (process.env.NODE_ENV === "production" || typeof localStorage === "undefined" || localStorage.getItem("wolfpack.devPluginProvider") !== "1") return rows;
-  const base = { provider: "fixture-plugin", providerLabel: "Fixture Cloud", source: "plugin" as const, kind: "chat" as const, codingChat: true, reachable: true };
-  return [
-    ...rows,
-    { ...base, id: "fx-large", label: "Fixture Large", hint: "Deep thinking", price: { input: 4, output: 12 }, contextWindow: 200_000 },
-    { ...base, id: "fx-small", label: "Fixture Small", hint: "Fast", price: { input: 0.5, output: 1.5 } },
-  ];
-};
-
 export const queries = {
   /** The hub's model catalog (GET /v1/models): built-in, so it changes only with a hub update. */
   models: (api: Api): QueryDef<ModelRow[]> => ({
     queryKey: keys.models(),
     staleTime: 300_000,
-    queryFn: async ({ signal }) => withDevFixture((await api.models.list(undefined, { signal })).models),
+    queryFn: async ({ signal }) => (await api.models.list(undefined, { signal })).models,
   }),
   /** The catalog with `reachable` for one wolf's machine. */
   wolfModels: (api: Api, wolf: string): QueryDef<ModelRow[]> => ({

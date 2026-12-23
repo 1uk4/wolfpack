@@ -1,0 +1,182 @@
+/** Seam: src/systems/thread/views (Transcript): user-role deliveries from sub-agents and other threads draw as collapsed cards (TH-01.25, TH-06). */
+import React, { act } from "react";
+(globalThis as Record<string, unknown>).React = React;
+
+import assert from "node:assert/strict";
+import { afterEach, describe, it } from "node:test";
+import type { Root } from "react-dom/client";
+import { parseHTML } from "linkedom";
+
+const dom = parseHTML("<html><body></body></html>");
+class FakeResizeObserver { observe() {} unobserve() {} disconnect() {} }
+Object.assign(globalThis, { window: dom.window, document: dom.document, IS_REACT_ACT_ENVIRONMENT: true, ResizeObserver: FakeResizeObserver, getComputedStyle: () => ({ getPropertyValue: () => "" }) });
+(dom.window as unknown as Record<string, unknown>).matchMedia = () => ({ matches: false });
+for (const k of ["KeyboardEvent", "Event", "HTMLElement", "Node"] as const) (globalThis as Record<string, unknown>)[k] = (dom.window as unknown as Record<string, unknown>)[k];
+
+const { createRoot } = await import("react-dom/client");
+const { Transcript } = await import("./Transcript.tsx");
+
+const tick = () => new Promise((r) => setTimeout(r, 15));
+let root: Root | null = null;
+afterEach(() => {
+	if (root) act(() => root!.unmount());
+	root = null;
+});
+
+const { ThreadProviders } = await import("../../../testing/thread-providers.tsx");
+const WF = "work-wolfpack-AbCdEfG1";
+const workApi = {
+	work: { getRecord: async () => ({ id: WF, title: "Lamp rewiring", kind: "feature", stage: "doing", plan: "", record: "" }) },
+	threads: { list: async () => ({ items: [{ id: "howler/f9", wolf: "howler", kind: "feature", title: "t", boundWorkItem: WF }] }) },
+};
+
+async function draw(text: string, api?: Record<string, unknown>): Promise<HTMLElement> {
+	const host = document.createElement("div");
+	document.body.appendChild(host);
+	root = createRoot(host);
+	const messages = [{ id: "m1", role: "user" as const, parts: [{ type: "text", id: "m1-t0", text }] }] as never;
+	await act(async () => { root!.render(<ThreadProviders api={api}><Transcript messages={messages} hasMore={false} loadingEarlier={false} earlierCount={0} loadEarlier={async () => 0} renderTool={() => null} /></ThreadProviders>); await tick(); await tick(); await tick(); await tick(); });
+	return host;
+}
+const q = (h: HTMLElement, id: string) => h.querySelector(`[data-testid='${id}']`);
+
+const OWNER_TINT = "bg-[color-mix(in_srgb,var(--primary)_10%,var(--card))]";
+
+describe("transcript column", () => {
+	it("fills the pane width with gutters and no max-width, for the thread page and the subagent modal alike", async () => {
+		for (const messageClass of [undefined, () => "pl-2"]) {
+			const host = document.createElement("div");
+			document.body.appendChild(host);
+			root = createRoot(host);
+			await act(async () => { root!.render(<ThreadProviders><Transcript messages={[] as never} hasMore={false} loadingEarlier={false} earlierCount={0} loadEarlier={async () => 0} renderTool={() => null} messageClass={messageClass} /></ThreadProviders>); await tick(); });
+			const col = q(host, "transcript-column")!.className;
+			assert.doesNotMatch(col, /max-w-/);
+			assert.match(col, /\bw-full\b/);
+			assert.match(col, /\bpx-4\b/);
+			assert.match(col, /\bmd:px-6\b/);
+			// Room under the last message: it sits a little above the bottom edge, docked bar or floating.
+			assert.match(col, /\bpb-10\b/);
+			act(() => root!.unmount());
+			root = null;
+		}
+	});
+});
+
+describe("owner messages", () => {
+	it("renders the owner's message as the old full-width block headed You, not a right-aligned bubble", async () => {
+		const host = await draw("Testing\nsecond line");
+		const block = q(host, "user-message") as HTMLElement;
+		assert.ok(block);
+		assert.match(block.className, /\bw-full\b/);
+		assert.match(block.className, /\bborder-l-\[calc\(3ch-14px\)\]/);
+		assert.ok(block.className.includes(OWNER_TINT), "tinted owner background");
+		assert.equal(block.firstElementChild?.textContent, "You");
+		assert.equal(q(host, "user-message-text")?.textContent, "Testing\nsecond line");
+		assert.match(q(host, "user-message-text")!.className, /\bwhitespace-pre-wrap\b/);
+		assert.equal(host.querySelector(".group-\\[\\.is-user\\]\\:ml-auto"), null);
+	});
+
+	it("takes another speaker's label and colours when the transcript names one (the subagent modal's parent brief)", async () => {
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		root = createRoot(host);
+		const messages = [{ id: "m1", role: "user" as const, parts: [{ type: "text", id: "m1-t0", text: "check the wiring" }] }] as never;
+		await act(async () => { root!.render(<ThreadProviders><Transcript messages={messages} hasMore={false} loadingEarlier={false} earlierCount={0} loadEarlier={async () => 0} renderTool={() => null} userBlock={() => ({ label: "Parent", className: "border-l-thread-accent bg-thread-accent/10" })} /></ThreadProviders>); await tick(); await tick(); });
+		const block = q(host, "user-message") as HTMLElement;
+		assert.equal(block.firstElementChild?.textContent, "Parent");
+		assert.match(block.className, /\bborder-l-thread-accent\b/);
+		assert.match(block.className, /\bbg-thread-accent\/10\b/);
+		assert.doesNotMatch(block.className, /\bbg-card\b/);
+	});
+});
+
+describe("delivery blocks", () => {
+	// The owner's own "You" block, label line on top: the same left bar, card background and padding.
+	const click = async (el: Element | null) => { assert.ok(el); await act(async () => { (el as HTMLElement).click(); await tick(); }); };
+	// Collapsed by default: only the label line, its chevron says collapsed, and no body.
+	const collapsed = (host: HTMLElement, kind: string) => {
+		const toggle = q(host, `${kind}-toggle`) as HTMLElement;
+		assert.ok(toggle, `${kind}-toggle`);
+		assert.equal(toggle.getAttribute("aria-expanded"), "false");
+		assert.match(toggle.className, /\bhit-area\b/); // 44px target
+		assert.equal(q(host, `${kind}-body`), null);
+	};
+	const flat = (el: HTMLElement | null) => {
+		assert.ok(el);
+		for (const c of ["my-2", "w-full", "border-l-[calc(3ch-14px)]", "border-primary/40", OWNER_TINT, "py-1", "pl-[14px]", "pr-4"]) assert.ok(el.classList.contains(c), c);
+		assert.doesNotMatch(el.className, /\b(rounded[\w-]*|ml-auto)\b/);
+		assert.equal(el.closest(".is-user"), null); // not inside the owner bubble (ml-auto, bg-secondary)
+	};
+
+	for (const [name, text, event, label] of [
+		["result", "Sub-agent \"scout\" completed after 7s.\n\nFound three leaks.\n\n[delivery d1]", "result", "completed in 7s"],
+		["steer question", "Sub-agent \"scout\" asks:\n\nWhich branch?\n\n[delivery d2]", "question", "question"],
+	] as const) {
+		it(`draws a sub-agent ${name} as a collapsed You block: the label line only, the chevron or the line opens the full body`, async () => {
+			const host = await draw(text);
+			const block = q(host, "subagent-message") as HTMLElement;
+			flat(block);
+			assert.equal(block.getAttribute("data-event"), event);
+			assert.equal(q(host, "subagent-message-title")?.textContent, "scout");
+			assert.match(q(host, "subagent-message-label")!.className, /\buppercase\b/);
+			assert.equal(q(host, "subagent-message-label")?.textContent, "Subagent");
+			assert.equal(q(host, "subagent-message-status")?.textContent, label);
+			collapsed(host, "subagent-message");
+			await click(q(host, "subagent-message-toggle"));
+			assert.equal(q(host, "subagent-message-toggle")?.getAttribute("aria-expanded"), "true");
+			assert.equal(q(host, "subagent-message-toggle")?.getAttribute("aria-controls"), q(host, "subagent-message-body")?.id);
+			assert.match(q(host, "subagent-message-body")?.textContent ?? "", name === "result" ? /Found three leaks\./ : /Which branch\?/);
+			// A click anywhere else on the label line toggles too.
+			await click(q(host, "subagent-message-label"));
+			collapsed(host, "subagent-message");
+			// One row: only the name gives way.
+			assert.match(q(host, "subagent-message-title")!.className, /\bmin-w-0\b.*\bflex-1\b.*\btruncate\b/);
+			for (const id of ["subagent-message-label", "subagent-message-status"]) assert.match(q(host, id)!.className, /\bshrink-0\b.*\bwhitespace-nowrap\b|\bwhitespace-nowrap\b.*\bshrink-0\b/, id);
+		});
+	}
+
+	it("draws a thread-to-thread report as the same block, labelled with its direction", async () => {
+		const host = await draw("Report from work-wolfpack-AbCdEfG1: # Done\nAll shipped.\n\n[thread-message from=work-wolfpack-AbCdEfG1 to=home]");
+		const block = q(host, "thread-message") as HTMLElement;
+		flat(block);
+		assert.equal(block.getAttribute("data-direction"), "to-home");
+		assert.match(q(host, "thread-message-label")!.className, /\buppercase\b/);
+		assert.equal(q(host, "thread-message-label")?.textContent, "Thread");
+		assert.equal(q(host, "thread-message-status")?.textContent, "report");
+		collapsed(host, "thread-message");
+		await click(q(host, "thread-message-status"));
+		assert.equal(q(host, "thread-message-toggle")?.getAttribute("aria-expanded"), "true");
+		assert.match(q(host, "thread-message-body")?.textContent ?? "", /All shipped\./);
+	});
+
+	it("a home-to-feature steer is the same block", async () => {
+		const host = await draw(`Please also add tests.\n\n[thread-message from=home to=${WF}]`);
+		flat(q(host, "thread-message") as HTMLElement);
+		assert.equal(q(host, "thread-message")?.getAttribute("data-direction"), "to-feature");
+	});
+
+	it("a feature report names its feature and links to the feature thread", async () => {
+		const host = await draw(`Report from ${WF}: # Done\nAll shipped.\n\n[thread-message from=${WF} to=home]`, workApi);
+		for (let i = 0; i < 40 && !q(host, "thread-message-open"); i++) await act(async () => { await tick(); });
+		// The THREAD label already says it: the title is the feature's own name, no "Feature thread" prefix.
+		assert.equal(q(host, "thread-message-title")?.textContent, "Lamp rewiring");
+		assert.equal(q(host, "thread-message-open")?.getAttribute("href"), "#/threads?id=howler%2Ff9");
+		// One row at any width: only the title gives way; the label, status, chip and Open thread never shrink or wrap.
+		assert.match(q(host, "thread-message-title")!.className, /\bmin-w-0\b.*\bflex-1\b.*\btruncate\b/);
+		for (const id of ["thread-message-label", "thread-message-status", "thread-message-chip", "thread-message-open"]) {
+			assert.match(q(host, id)!.className, /\bshrink-0\b/, id);
+			assert.match(q(host, id)!.className, /\bwhitespace-nowrap\b/, id);
+		}
+		assert.match(q(host, "thread-message-chip")?.textContent ?? "", /AbCdEfG1/);
+		// The chip and Open thread stay links of their own: clicking them does not toggle the block.
+		await click(q(host, "thread-message-chip")!.querySelector("button, a, span"));
+		await click(q(host, "thread-message-open"));
+		collapsed(host, "thread-message");
+	});
+
+	it("leaves an owner's own text alone", async () => {
+		const host = await draw("please fix it");
+		assert.equal(q(host, "subagent-message"), null);
+		assert.equal(q(host, "thread-message"), null);
+	});
+});

@@ -25,7 +25,7 @@
       "ignoreBinaries": ["iconutil"]
     },
     "apps/console": {
-      "entry": ["scripts/*.{mjs,ts}", "static-shell/*.mjs", "tests/**/*.{ts,tsx}"]
+      "entry": ["scripts/*.{mjs,ts}", "static-shell/*.mjs", "src/**/*.test.{ts,tsx}", "scripts/*.test.ts"]
     },
     "apps/desktop": {
       "ignoreDependencies": ["electron-builder", "concurrently", "app-builder-lib"],

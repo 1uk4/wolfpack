@@ -98,7 +98,7 @@ export function parseTestArgs(argv: string[], ctx?: { cwd: string; root: string 
   const out = words.map((w) => {
     if (!w.value || !ctx) return w.text;
     let abs = resolve(ctx.cwd, w.text);
-    // a repo-root path typed from a subdirectory (apps/console/tests/x.test.ts inside apps/console) is taken as it is
+    // a repo-root path typed from a subdirectory (apps/console/src/x.test.ts inside apps/console) is taken as it is
     if (w.text.includes("/") && !w.text.startsWith(".") && !existsSync(abs) && existsSync(resolve(ctx.root, w.text))) abs = resolve(ctx.root, w.text);
     // (in run mode a bare word is a vitest filter; it is a path only if it looks like one or exists at the caller's cwd)
     if (mode === "run" && !/\/|\.[A-Za-z0-9]+$/.test(w.text) && !existsSync(abs)) return w.text;
@@ -172,7 +172,7 @@ function planFor(args: string[], root: string, agent: boolean, resolver: Resolve
   }
   const files = paths.filter((p) => TEST_FILE.test(p));
   const others = paths.filter((p) => !TEST_FILE.test(p) && !(p === CONSOLE && files.length === 0));
-  if (others.length) return { kind: "refused", why: `${others[0]}: not a console test file; name test files, e.g. wolfpack run test -- run apps/console/tests/<file>` };
+  if (others.length) return { kind: "refused", why: `${others[0]}: not a console test file; name test files, e.g. wolfpack run test -- run apps/console/src/<file>` };
   for (const f of files) if (!existsSync(join(root, f))) return { kind: "refused", why: `${f} does not exist` };
   if (agent && files.length > MAX_AGENT_CONSOLE_FILES) return { kind: "refused", why: `at most ${MAX_AGENT_CONSOLE_FILES} console test files per agent run; run fewer files or let CI run them` };
   return { kind: "console", files, whole: files.length === 0, ...(namePattern !== undefined ? { namePattern } : {}) };
@@ -239,7 +239,7 @@ export async function runTests(o: RunOptions): Promise<number> {
     return EXIT_REFUSED;
   }
   if (plan.kind === "none") {
-    log("wolfpack test: no console test imports these files, so there is nothing to run. Name test files with: wolfpack run test -- run apps/console/tests/<file>");
+    log("wolfpack test: no console test imports these files, so there is nothing to run. Name test files with: wolfpack run test -- run apps/console/src/<file>");
     return 0;
   }
   if (plan.kind === "console" && o.args[0] === "related" && plan.files.length > (o.settings.relatedWarnAt ?? DEFAULT_RELATED_WARN_AT)) {
@@ -250,7 +250,7 @@ export async function runTests(o: RunOptions): Promise<number> {
     return EXIT_REFUSED;
   }
   if (plan.kind === "console" && plan.whole && isAgentRun(env)) {
-    log("wolfpack test: a whole-suite console run is refused for agents; CI runs the whole console suite. Name the files: wolfpack run test -- run apps/console/tests/<file>");
+    log("wolfpack test: a whole-suite console run is refused for agents; CI runs the whole console suite. Name the files: wolfpack run test -- run apps/console/src/<file>");
     return EXIT_REFUSED;
   }
   const consoleFiles =

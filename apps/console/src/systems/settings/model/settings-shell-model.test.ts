@@ -21,6 +21,7 @@ describe("settings shell pages", () => {
   it("sends old tab and section addresses to their new page", () => {
     assert.deepEqual(landingFor("updates", null), { page: "pack", sub: "updates" });
     assert.deepEqual(landingFor("pack", "keys"), { page: "connections" });
+    assert.deepEqual(landingFor("pack", "devices"), { page: "connections" });
     assert.deepEqual(landingFor("workspace", null), { page: "workspaces" });
     assert.equal(landingFor(null, "memory.x"), null);
   });

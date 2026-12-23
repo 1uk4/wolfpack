@@ -5,7 +5,9 @@
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
-  "bin": { "hubd": "dist/cli/cli.js" },
+  "bin": {
+    "hubd": "dist/cli/cli.js"
+  },
   "exports": {
     ".": "./dist/index.js",
     "./cli": "./dist/cli/cli.js"
@@ -35,5 +37,9 @@
     "@types/node": "^22.0.0",
     "@types/ws": "^8.18.2",
     "typescript": "^5.7.0"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22.18"
   }
 }

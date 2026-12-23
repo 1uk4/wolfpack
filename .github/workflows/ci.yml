@@ -35,6 +35,18 @@ jobs:
       - name: import layers (packages import downward only)
         if: env.ANY == 'true'
         run: pnpm check:imports
+      - name: repo layout (top-level dirs, apps set, scripts glue, one decisions folder)
+        if: env.ANY == 'true'
+        run: pnpm check:layout
+      - name: kebab-case file and folder names
+        if: env.ANY == 'true'
+        run: pnpm check:names
+      - name: package manifests (name, license, private, type, engines, exports, README)
+        if: env.ANY == 'true'
+        run: pnpm check:packages
+      - name: test placement (no tests/ or fixtures/ dirs)
+        if: env.ANY == 'true'
+        run: pnpm check:tests
       - name: file and folder sizes (over 1000 lines, over 25 files per folder)
         if: env.ANY == 'true'
         run: pnpm check:sizes

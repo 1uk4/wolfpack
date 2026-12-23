@@ -97,9 +97,11 @@ export function pairingLink(origin: string, code: string): string {
   return `${origin}/#/pair?code=${encodeURIComponent(code)}`;
 }
 
-const isLoopback = (h: string) => h === "localhost" || h === "[::1]" || h === "::1" || /^127\./.test(h);
+const isLoopback = (h: string) => h === "localhost" || h === "0.0.0.0" || h === "[::1]" || h === "::1" || /^\[::ffff:(127\.|7f)/i.test(h) || /^127\./.test(h);
+const isPrivate = (h: string) =>
+  /^(10\.|192\.168\.|169\.254\.)/.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h) || /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h) || h.endsWith(".local");
 
-/** The hub URL the NEW machine uses (mirrors the CLI's installHubUrl: plain URL characters only, no loopback). Null with a reason when it cannot work. */
+/** The hub URL the NEW machine uses (mirrors the CLI's installHubUrl: http(s) only, URL-safe characters, no loopback, plain http only on a private network). A reason when it cannot work. */
 export function installHubUrl(origin: string): { url: string } | { problem: string } {
   const url = origin.trim().replace(/\/+$/, "");
   let u: URL;
@@ -108,9 +110,11 @@ export function installHubUrl(origin: string): { url: string } | { problem: stri
   } catch {
     return { problem: "The hub address is not a valid URL." };
   }
+  if (u.protocol !== "http:" && u.protocol !== "https:") return { problem: "The hub address must start with http:// or https://." };
   if (isLoopback(u.hostname)) return { problem: "This address only works on this computer. Use the hub's Tailscale address." };
-  if (!/^[A-Za-z0-9._:/-]+$/.test(url) || (u.protocol !== "http:" && u.protocol !== "https:"))
-    return { problem: "The hub address has characters the install line cannot carry." };
+  if (!/^[A-Za-z0-9._:/-]+$/.test(url)) return { problem: "The hub address has characters the install line cannot carry." };
+  if (u.protocol === "http:" && !isPrivate(u.hostname))
+    return { problem: "Plain http on a public address would send the pairing code unencrypted. Use an https address." };
   return { url };
 }
 

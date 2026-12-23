@@ -16,6 +16,19 @@ describe("install line for a new machine", () => {
     for (const o of ["http://127.0.0.1:3230", "http://localhost:3231", "http://[::1]:3230"])
       assert.deepEqual(installHubUrl(o), { problem: "This address only works on this computer. Use the hub's Tailscale address." });
   });
+  it("treats 0.0.0.0 and an IPv4-mapped loopback as this computer", () => {
+    for (const o of ["http://0.0.0.0:3230", "http://[::ffff:127.0.0.1]:3230"])
+      assert.deepEqual(installHubUrl(o), { problem: "This address only works on this computer. Use the hub's Tailscale address." });
+  });
+  it("refuses plain http on a public address but allows it on a private one", () => {
+    assert.deepEqual(installHubUrl("http://hub.example.com"), {
+      problem: "Plain http on a public address would send the pairing code unencrypted. Use an https address.",
+    });
+    assert.deepEqual(installHubUrl("http://100.64.1.2:3230"), { url: "http://100.64.1.2:3230" });
+  });
+  it("refuses a non-http protocol with the protocol message", () => {
+    assert.deepEqual(installHubUrl("ftp://hub.example.com"), { problem: "The hub address must start with http:// or https://." });
+  });
   it("refuses an origin with characters that break the quoting", () => {
     assert.ok("problem" in installHubUrl("https://hub.example/a'b"));
   });

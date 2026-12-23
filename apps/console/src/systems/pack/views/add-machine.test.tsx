@@ -24,13 +24,13 @@ function typeInto(input: HTMLInputElement, value: string) {
   });
 }
 
-function fakeApi(mintFails = false) {
+function fakeApi(mintFails = false, existing: string[] = []) {
   const calls: string[] = [];
   const api = {
     machines: {
       list: async () => {
         calls.push("list");
-        return { revision: 1, etag: "e1", machines: [] };
+        return { revision: 1, etag: "e1", machines: existing.map((name) => ({ name, roles: ["worker"], channel: "stable", link: "offline" })) };
       },
       create: async (a: { body: { name: string } }, o: { ifMatch: string }) => {
         calls.push(`create ${a.body.name} ${o.ifMatch}`);
@@ -58,7 +58,8 @@ async function add(host: HTMLElement, name: string) {
     input.dispatchEvent(new window.Event("input", { bubbles: true }));
   });
   await act(async () => {
-    button(host, /add machine/i)!.click();
+    // The Add machine button is the form's submit button; the form is the one submit path.
+    input.closest("form")!.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
     await tick(40);
   });
 }
@@ -89,6 +90,17 @@ describe("Add machine", () => {
     assert.ok(f.calls.includes("create box1 e1"));
     assert.doesNotMatch(text(m.host), /curl -fsSL/);
     assert.match(text(m.host), /Couldn't add the machine: mint down/);
+  });
+
+  it("a retry after a failed mint skips the create and mints for the machine already in the pack", async () => {
+    const f = fakeApi(false, ["box1"]);
+    const m = await mountView(<MachinesSection />, { hash: "#/pack", api: f.api });
+    await add(m.host, "box1");
+    assert.deepEqual(
+      f.calls.filter((c) => c !== "list"),
+      ["mint box1 machine:box1"],
+    );
+    assert.match(text(m.host), /--code 'ABCD-1234'/);
   });
 
   it("on localhost the Hub address starts empty with a warning, and typing a Tailscale address rebuilds the line and is remembered", async () => {

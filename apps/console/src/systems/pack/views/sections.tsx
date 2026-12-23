@@ -63,6 +63,15 @@ function addFailure(e: unknown): string {
   return `Couldn't add the machine: ${short}`;
 }
 
+/** localStorage can throw (private mode, blocked storage): a failure means nothing is remembered. */
+function store<T>(fn: () => T): T | undefined {
+  try {
+    return fn();
+  } catch {
+    return undefined;
+  }
+}
+
 const HUB_ADDRESS_KEY = "wolfpack:install-hub-address";
 
 function AddMachine(): ReactNode {
@@ -78,7 +87,7 @@ function AddMachine(): ReactNode {
   const edit = (v: string) => {
     setAddress(v);
     const r = installHubUrl(v.trim());
-    if ("url" in r) window.localStorage?.setItem(HUB_ADDRESS_KEY, r.url);
+    if ("url" in r) store(() => window.localStorage?.setItem(HUB_ADDRESS_KEY, r.url));
   };
   const valid = /^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$/.test(name);
   const submit = () => {
@@ -86,7 +95,7 @@ function AddMachine(): ReactNode {
     setCopied(false);
     setCopyFailed(false);
     void add.run({ name }, `Machine ${name} added. It shows offline until it pairs.`, (r) => {
-      setAddress(guessHubAddress(window.localStorage?.getItem(HUB_ADDRESS_KEY) ?? null, window.location.origin));
+      setAddress(guessHubAddress(store(() => window.localStorage?.getItem(HUB_ADDRESS_KEY)) ?? null, window.location.origin));
       setCode(r.code);
     });
   };
@@ -103,7 +112,7 @@ function AddMachine(): ReactNode {
         className="flex flex-wrap items-center gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          if (valid) submit();
+          if (valid && !add.busy) submit();
         }}
       >
         <input
@@ -114,7 +123,7 @@ function AddMachine(): ReactNode {
           onInput={(e) => setName((e.target as HTMLInputElement).value.trim())}
           className="min-h-11 min-w-0 flex-1 rounded-md border border-border bg-background px-3 text-sm"
         />
-        <Button disabled={!writes || add.busy || !valid} onClick={submit}>
+        <Button type="submit" disabled={!writes || add.busy || !valid}>
           <Plus aria-hidden="true" className="size-4" /> Add machine
         </Button>
       </form>

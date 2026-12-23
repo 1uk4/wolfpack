@@ -214,7 +214,14 @@ export const mutations = {
   addMachine: (api: Api): MutationDef<{ name: string }, { code: string; expiresAt: string }> => ({
     mutationFn: async (v) => {
       const cur = await api.machines.list();
-      await api.machines.create({ body: { name: v.name } }, { ifMatch: cur.etag });
+      // A retry after a failed mint finds the machine already in the pack: skip the create and just mint.
+      if (!cur.machines.some((m) => m.name === v.name)) {
+        try {
+          await api.machines.create({ body: { name: v.name } }, { ifMatch: cur.etag });
+        } catch (e) {
+          if ((e as { code?: unknown }).code !== "conflict") throw e;
+        }
+      }
       return api.identity.mintPairingCode({ body: { label: v.name, scope: `machine:${v.name}` } });
     },
     invalidate: () => [keys.machines(), keys.health()],

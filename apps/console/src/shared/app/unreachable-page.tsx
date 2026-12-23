@@ -1,15 +1,28 @@
 "use client";
 import { Loader2, RotateCw, WifiOff } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 /** Full page shown instead of the app while the hub is unreachable. Carries no pack data: no names, no hub address, nothing cached. */
+const RETRY_TIMEOUT_MS = 10_000;
+
+/** Neutral screen while the first contact is pending: no data, no address. */
+export function ConnectingSplash(): ReactNode {
+  return (
+    <main role="status" aria-label="Connecting" className="fixed inset-0 z-50 flex items-center justify-center bg-background text-neutral-500">
+      <Loader2 className="size-6 animate-spin" aria-hidden="true" />
+    </main>
+  );
+}
+
 export function UnreachablePage({ onRetry }: { onRetry: () => Promise<boolean> }): ReactNode {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus(), []);
   const retry = async (): Promise<void> => {
     setBusy(true);
     setFailed(false);
-    const ok = await onRetry().catch(() => false);
+    const ok = await Promise.race([onRetry().catch(() => false), new Promise<boolean>((r) => setTimeout(() => r(false), RETRY_TIMEOUT_MS))]);
     setBusy(false);
     setFailed(!ok);
   };
@@ -20,7 +33,9 @@ export function UnreachablePage({ onRetry }: { onRetry: () => Promise<boolean> }
     >
       <section className="flex w-full max-w-md flex-col gap-4">
         <WifiOff aria-hidden="true" className="size-8 text-neutral-500" />
-        <h1 className="text-xl font-medium">Can't reach your pack</h1>
+        <h1 ref={heading} tabIndex={-1} className="text-xl font-medium outline-none">
+          Can't reach your pack
+        </h1>
         <p className="text-sm text-neutral-600 dark:text-neutral-400">
           Your pack is private: it can only be reached over your Tailscale network. Connect to Tailscale on this device, then try again.
         </p>

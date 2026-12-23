@@ -15,9 +15,23 @@ describe("unreachable gate", () => {
 
   it("shows the page at once when the first contact fails (cold open)", () => {
     const { connection, gate } = make();
-    assert.equal(gate.get(), false);
+    assert.equal(gate.get(), "pending");
     connection.report("fail");
-    assert.equal(gate.get(), true);
+    assert.equal(gate.get(), "page");
+  });
+
+  it("shows neither app nor page while the first probe is pending, then the app on success", () => {
+    const { connection, gate } = make();
+    mock.timers.tick(7_000);
+    assert.equal(gate.get(), "pending");
+    connection.report("ok");
+    assert.equal(gate.get(), "app");
+  });
+
+  it("shows the page when the first probe hangs past the cap", () => {
+    const { gate } = make();
+    mock.timers.tick(8_100);
+    assert.equal(gate.get(), "page");
   });
 
   it("keeps the banner for a blip, shows the page after 30 s, and recovery returns to the app", () => {
@@ -25,11 +39,11 @@ describe("unreachable gate", () => {
     connection.report("ok");
     connection.report("fail");
     mock.timers.tick(29_000);
-    assert.equal(gate.get(), false);
+    assert.equal(gate.get(), "app");
     mock.timers.tick(1_500);
-    assert.equal(gate.get(), true);
+    assert.equal(gate.get(), "page");
     connection.report("ok");
-    assert.equal(gate.get(), false);
+    assert.equal(gate.get(), "app");
   });
 
   it("a recovery before 30 s just clears the banner", () => {
@@ -39,7 +53,7 @@ describe("unreachable gate", () => {
     mock.timers.tick(10_000);
     connection.report("ok");
     mock.timers.tick(60_000);
-    assert.equal(gate.get(), false);
+    assert.equal(gate.get(), "app");
   });
 });
 

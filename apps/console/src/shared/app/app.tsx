@@ -18,7 +18,7 @@ import { ConnectionBanner } from "./connection-banner";
 import { UpdateBanner } from "./update-banner";
 import { DesktopUpdateBanner } from "../shell/desktop-update-banner";
 import { AppWorkChips } from "./work-chips";
-import { UnreachablePage } from "./unreachable-page";
+import { ConnectingSplash, UnreachablePage } from "./unreachable-page";
 import { createUnreachableGate } from "./unreachable-gate";
 import { PairView } from "./pair-view";
 import { readPairLink, routeGate, type PairLink } from "./pair-flow";
@@ -65,7 +65,9 @@ function Ready({ runtime, systems, link }: { runtime: Runtime; systems: readonly
     [runtime],
   );
   useEffect(() => () => gate.dispose(), [gate]);
-  const unreachable = useSyncExternalStore(gate.subscribe, gate.get, gate.get) && auth.paired;
+  const gatePhase = useSyncExternalStore(gate.subscribe, gate.get, gate.get);
+  const unreachable = gatePhase === "page" && auth.paired;
+  const pending = gatePhase === "pending" && auth.paired;
   useEffect(() => {
     const to = routeGate({ paired: auth.paired, path, offlineRepair: auth.offlineRepair === true, linkPending: !link.settled });
     if (to !== null) window.location.hash = `#${to}`;
@@ -88,6 +90,8 @@ function Ready({ runtime, systems, link }: { runtime: Runtime; systems: readonly
       live = false;
     };
   }, [runtime, auth.paired, path]);
+  // Cold open, first probe not answered: neither app nor page. Nothing (cached data, DataProvider) mounts before the decision.
+  if (pending) return <ConnectingSplash />;
   if (unreachable) {
     // Replaces the whole app: no shell, no cached data behind it.
     return (

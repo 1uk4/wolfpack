@@ -124,4 +124,30 @@ describe("static shell boot", () => {
       localStorage.removeItem("wolfpack.hub-token");
     }
   });
+  it("on a cold open with a paired browser and the first probe still pending, renders a bare splash: no shell, no page", async () => {
+    const realFetch = globalThis.fetch;
+    localStorage.setItem("wolfpack.hub-token", "hub-token");
+    // Mode detection answers; the client's own requests (they carry the client header) never do.
+    globalThis.fetch = ((_i: RequestInfo | URL, init?: RequestInit) =>
+      new Headers(init?.headers).get("x-wolfpack-client") ? new Promise(() => {}) : Promise.resolve(new Response("{}", { status: 200 }))) as typeof fetch;
+    const host = document.createElement("div");
+    Object.assign(window, { location: { pathname: "/", search: "", hash: "#/" }, history: { replaceState: () => undefined } });
+    try {
+      const create = ((systems, config) =>
+        createRuntime(systems, { ...config, desktopBundle: true, directOrigin: "http://hub.test", probeIntervalMs: 60_000 })) as typeof createRuntime;
+      root = createRoot(host);
+      await act(async () => {
+        root!.render(<App systems={[]} create={create} />);
+        await tick();
+        await tick();
+      });
+      const text = host.textContent ?? "";
+      assert.equal(host.querySelector("nav"), null);
+      assert.doesNotMatch(text, /reach your pack|hub\.test|Settings|Threads/);
+      assert.ok(host.querySelector('[aria-label="Connecting"]'), `got: ${host.innerHTML.slice(0, 300)}`);
+    } finally {
+      globalThis.fetch = realFetch;
+      localStorage.removeItem("wolfpack.hub-token");
+    }
+  });
 });

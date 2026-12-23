@@ -24,7 +24,7 @@ describe("install line for a new machine", () => {
     assert.deepEqual(installHubUrl("http://hub.example.com"), {
       problem: "Plain http on a public address would send the pairing code unencrypted. Use an https address.",
     });
-    assert.deepEqual(installHubUrl("http://100.64.1.2:3230"), { url: "http://100.64.1.2:3230" });
+    assert.deepEqual(installHubUrl("http://10.1.2.3:3230"), { url: "http://10.1.2.3:3230" });
   });
   it("refuses a non-http protocol with the protocol message", () => {
     assert.deepEqual(installHubUrl("ftp://hub.example.com"), { problem: "The hub address must start with http:// or https://." });

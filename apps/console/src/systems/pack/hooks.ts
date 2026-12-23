@@ -10,6 +10,8 @@ import type { ActivityHistoryRowWire } from "@wolfpack/protocol";
 import type { DeviceRow, HealthView, MachinesData, WolvesData } from "./model";
 import {
   keyMutations,
+  keyUsesMutations,
+  keyUsesQueries,
   keyQueries,
   localKeyMutations,
   localKeyQueries,
@@ -132,18 +134,34 @@ export function useRemoveLocalKey() {
 }
 
 /**
- * What a provider's key is used for. `from` is the saved list (absent: every use is on). Today the change is kept here;
- * the wire (local: PUT /v1/keys/:slot { uses }; hub: a pack-wide route) is added inside `set`.
+ * What a provider's key is used for. Local pack: the slot's `uses` from the key list, saved by PUT /v1/keys/:slot.
+ * Hub: the pack-wide ticks, saved by PUT /v1/pack/key-uses. A change shows at once and is put back, with `error`, when the save fails.
  */
 export function useSetKeyUses(
   provider: string,
   all: readonly Capability[],
   from?: readonly Capability[],
-): { uses: Capability[]; set: (cap: Capability, on: boolean) => void } {
-  const [uses, setUses] = useState<Capability[]>(() => [...(from ?? all)]);
-  void provider;
-  const set = (cap: Capability, on: boolean) => setUses((u) => (on ? (u.includes(cap) ? u : [...u, cap]) : u.filter((c) => c !== cap)));
-  return { uses, set };
+): { uses: Capability[]; set: (cap: Capability, on: boolean) => void; error: string | null } {
+  const api = useApi();
+  const local = useLocalKeys().data;
+  const row = local?.find((r) => r.provider === provider);
+  const hub = useServiceQuery(local === null ? keyUsesQueries.keyUses(api) : null).data;
+  const offs: Record<string, boolean> = row ? row.uses : (hub?.[provider] ?? {});
+  const saved = from ?? all.filter((c) => offs[c] !== false);
+  const [pending, setPending] = useState<Capability[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const save = useServiceMutation(keyUsesMutations.setKeyUse(api));
+  const uses = pending ?? [...saved];
+  const set = (cap: Capability, on: boolean) => {
+    const next = on ? (uses.includes(cap) ? uses : [...uses, cap]) : uses.filter((c) => c !== cap);
+    setPending(next);
+    setError(null);
+    void save.run({ provider, slot: local === null ? null : (row?.slot ?? provider), uses: { [cap]: on } }).then((r) => {
+      setPending(null);
+      if (!r.ok) setError(r.error.message || "Not saved.");
+    });
+  };
+  return { uses, set, error };
 }
 
 // --- Machine cards

@@ -36,6 +36,12 @@ const tickBox = (host: Element, card: string, label: RegExp) =>
   [...host.querySelectorAll(`[data-testid=provider-card-${card}] label`)]
     .find((l) => label.test(l.textContent ?? ""))!
     .querySelector("input") as HTMLInputElement;
+/** The DOM here does not flip a box on click: set it, then click. */
+const untick = (host: Element, label: RegExp) => {
+  const box = tickBox(host, "anthropic", label);
+  box.checked = false;
+  return click(box);
+};
 const waitText = (host: Element, re: RegExp) => waitFor(() => re.test(text(host)), `text ${re}`);
 /** The key box is controlled: set it through the native setter so React sees the input event. */
 const type = (el: HTMLInputElement, value: string) =>
@@ -50,12 +56,15 @@ async function fakeApi(
   over: {
     changed?: boolean;
     noKey?: boolean;
+    failUses?: boolean;
     commandOk?: boolean;
     set?: boolean;
   } = {},
 ) {
   const pair = await generateMachineKeyPair();
+  const hubUses: Record<string, Record<string, boolean>> = {};
   const calls = {
+    uses: [] as { body: { provider: string; uses: Record<string, boolean> } }[],
     ack: [] as { path: { id: string }; body: { fingerprint: string } }[],
     command: [] as {
       path: { id: string };
@@ -68,6 +77,15 @@ async function fakeApi(
     }[],
   };
   const api = {
+    pack: {
+      keyUses: async () => ({ uses: hubUses }),
+      setKeyUses: async (a: (typeof calls.uses)[number]) => {
+        calls.uses.push(a);
+        if (over.failUses) throw new Error("hub says no");
+        hubUses[a.body.provider] = { ...hubUses[a.body.provider], ...a.body.uses };
+        return { ok: true, uses: { [a.body.provider]: a.body.uses }, machines: {} };
+      },
+    },
     machines: {
       list: async () => ({
         revision: 1,
@@ -141,16 +159,20 @@ const localRow = (over: { set?: boolean; needed?: boolean } = {}) => ({
   source: over.set ? ("file" as const) : ("none" as const),
   needed: over.needed !== false,
 });
-function localApi(over: { set?: boolean; reject?: string } = {}) {
+function localApi(over: { set?: boolean; reject?: string; failUses?: boolean; off?: boolean } = {}) {
   const calls = {
-    set: [] as { path: { slot: string }; body: { key: string } }[],
+    set: [] as { path: { slot: string }; body: { key?: string; uses?: Record<string, boolean> } }[],
   };
   let set = over.set === true;
+  let uses: Record<string, boolean> = over.off ? { chat: false, memory: false } : {};
   const api = {
     localKeys: {
-      list: async () => ({ local: true, keys: [localRow({ set })] }),
+      list: async () => ({ local: true, keys: [{ ...localRow({ set }), uses }] }),
       set: async (a: (typeof calls.set)[number]) => {
         calls.set.push(a);
+        if (a.body.uses && over.failUses) throw new Error("wolfd says no");
+        if (a.body.uses) uses = { ...uses, ...a.body.uses };
+        if (a.body.uses) return { ok: true, slot: a.path.slot, set: true };
         if (over.reject) return { ok: false, kind: "rejected", reason: over.reject };
         set = true;
         return { ok: true, slot: a.path.slot, set: true };
@@ -182,6 +204,22 @@ describe("Pack keys: provider cards on a hub", () => {
     await click(memory);
     assert.equal(tickBox(m.host, "anthropic", /memory/i).checked, false);
     assert.equal(tickBox(m.host, "anthropic", /chat/i).checked, true);
+  });
+
+  it("sends an untick to the hub, and puts the box back with the error when the save fails", async () => {
+    const f = await fakeApi();
+    const m = await mountView(<PackPage />, { hash: "#/pack?section=keys", api: f.api });
+    await waitFor(() => m.host.querySelector("[data-testid=provider-card-anthropic]"), "the Anthropic card");
+    await untick(m.host, /memory/i);
+    await waitFor(() => f.calls.uses.length === 1, "the use change");
+    assert.deepEqual(f.calls.uses[0]!.body, { provider: "anthropic", uses: { memory: false } });
+    unmountView();
+    const bad = await fakeApi({ failUses: true });
+    const b = await mountView(<PackPage />, { hash: "#/pack?section=keys", api: bad.api });
+    await waitFor(() => b.host.querySelector("[data-testid=provider-card-anthropic]"), "the Anthropic card");
+    await untick(b.host, /chat/i);
+    await waitText(b.host, /hub says no/);
+    assert.equal(tickBox(b.host, "anthropic", /chat/i).checked, true);
   });
 
   it("seals the key to the machine's public key, sends only the sealed text with the command id the seal binds to, and clears the field", async () => {
@@ -299,6 +337,27 @@ describe("Pack keys: a local pack (no hub)", () => {
     await waitFor(() => /Set/.test(text(m.host.querySelector("[data-testid=provider-status-anthropic]")!)), "the Set badge");
     assert.equal(field(m.host, "Anthropic").value, "");
     assert.ok(!text(m.host).includes(SECRET));
+  });
+
+  it("starts from the slot's saved uses, sends an untick to the local route, and rolls back on failure", async () => {
+    const off = localApi({ off: true });
+    const m = await mountView(<PackPage />, { hash: "#/pack?section=keys", api: off.api });
+    await waitFor(() => field(m.host, "Anthropic"), "the key field");
+    assert.equal(tickBox(m.host, "anthropic", /chat/i).checked, false);
+    unmountView();
+    const f = localApi();
+    const m2 = await mountView(<PackPage />, { hash: "#/pack?section=keys", api: f.api });
+    await waitFor(() => field(m2.host, "Anthropic"), "the key field");
+    await untick(m2.host, /memory/i);
+    await waitFor(() => f.calls.set.length === 1, "the use change");
+    assert.deepEqual(f.calls.set[0], { path: { slot: "anthropic" }, body: { uses: { memory: false } } });
+    unmountView();
+    const bad = localApi({ failUses: true });
+    const m3 = await mountView(<PackPage />, { hash: "#/pack?section=keys", api: bad.api });
+    await waitFor(() => field(m3.host, "Anthropic"), "the key field");
+    await untick(m3.host, /chat/i);
+    await waitText(m3.host, /wolfd says no/);
+    assert.equal(tickBox(m3.host, "anthropic", /chat/i).checked, true);
   });
 
   it("shows the provider's reason when it rejects the key, and keeps the key out of the page", async () => {

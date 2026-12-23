@@ -275,6 +275,7 @@ type Id = { id: string };
 type Ok = I<typeof AbortResponseSchema>;
 /** What wolfd answers a card save: `{accepted: true}`. */
 type Accepted = { accepted: true };
+type KeyUsesMap = { uses: Record<string, Record<string, boolean>> };
 
 export const ops = {
   health: {
@@ -539,6 +540,13 @@ export const ops = {
     /** Every link graded ok/degraded/down from the hub's presence store. */
     health: op<void, I<typeof PackHealthSchema>>("GET", "/v1/pack/health"),
     patch: op<{ body: PackPatchBody }, PackDoc>("PATCH", "/v1/pack"),
+    /** The pack-wide "Use for" ticks per provider; absent = on. */
+    keyUses: op<void, KeyUsesMap>("GET", "/v1/pack/key-uses"),
+    /** Owner. Merges `uses` over one provider's ticks and relays them to the machines. */
+    setKeyUses: op<{ body: { provider: string; uses: Record<string, boolean> } }, KeyUsesMap & { ok: true; machines: Record<string, boolean> }>(
+      "PUT",
+      "/v1/pack/key-uses",
+    ),
   },
   models: {
     /** The hub's model catalog: provider, id, label and more per model. */

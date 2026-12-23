@@ -47,7 +47,7 @@ export function KeysSection(): ReactNode {
 export function LocalProviderCard({ provider, set, headingLevel }: { provider: CardProvider; set: boolean; headingLevel?: "b" | "h1" }): ReactNode {
   const save = useSetLocalKey();
   const [state, setState] = useState<CardState>({ kind: "idle" });
-  const { uses, set: setUse } = useSetKeyUses(provider.id, provider.capabilities);
+  const { uses, set: setUse, error: useError } = useSetKeyUses(provider.id, provider.capabilities);
   const onSave = async (key: string) => {
     setState({ kind: "checking" });
     const r = await save.run({ slot: provider.slot, key });
@@ -55,7 +55,22 @@ export function LocalProviderCard({ provider, set, headingLevel }: { provider: C
     else setState(r.data.ok ? { kind: "saved" } : { kind: "rejected", reason: oneLine(r.data.reason) });
   };
   return (
-    <ProviderCard provider={provider} set={set} uses={uses} onUse={setUse} state={state} onSave={(k) => void onSave(k)} headingLevel={headingLevel ?? "b"} />
+    <ProviderCard
+      provider={provider}
+      set={set}
+      uses={uses}
+      onUse={setUse}
+      state={state}
+      onSave={(k) => void onSave(k)}
+      headingLevel={headingLevel ?? "b"}
+      extra={
+        useError ? (
+          <p role="alert" className="text-destructive">
+            {oneLine(useError)}
+          </p>
+        ) : null
+      }
+    />
   );
 }
 
@@ -171,7 +186,7 @@ function HubProviderCard({ provider, machines, sealable }: { provider: CardProvi
   const { slot } = provider;
   const writes = useWritesEnabled();
   const { out, busy, sendTo } = useSealedSend(slot);
-  const { uses, set: setUse } = useSetKeyUses(provider.id, provider.capabilities);
+  const { uses, set: setUse, error: useError } = useSetKeyUses(provider.id, provider.capabilities);
   // A machine whose key changed is never sealed to until the owner accepts the new key.
   const targets = machines.filter((m) => m.canSetKeys && m.pubkey && !m.keyChanged);
   const [picked, setPicked] = useState<string[]>(() => targets.map((m) => m.hostId));
@@ -227,6 +242,11 @@ function HubProviderCard({ provider, machines, sealable }: { provider: CardProvi
       onMachine={(id, on) => setPicked((p) => (on ? [...p, id] : p.filter((x) => x !== id)))}
       extra={
         <>
+          {useError ? (
+            <p role="alert" className="text-destructive">
+              {oneLine(useError)}
+            </p>
+          ) : null}
           {slot === "anthropic" ? (
             <p data-testid="keys-restarts" className="text-muted-foreground">
               {restarting.length

@@ -431,3 +431,23 @@ export const wolfMutations = {
     invalidateOnError: (v, e) => (e.code === "precondition_failed" || e.code === "conflict" ? [[...wolfKey(v.name)], keys.wolves()] : []),
   }),
 };
+
+export const keyUsesKey = (): QueryKey => ["pack", "key-uses"];
+export const keyUsesQueries = {
+  /** The hub's pack-wide "Use for" ticks: `{ provider: { cap: false } }`, absent = on. */
+  keyUses: (api: Api): QueryDef<Record<string, Record<string, boolean>>> => ({
+    queryKey: keyUsesKey(),
+    queryFn: async () => (await api.pack.keyUses()).uses,
+  }),
+};
+export const keyUsesMutations = {
+  /** `slot` set: this computer's wolfd (no hub); otherwise the hub's pack-wide route. */
+  setKeyUse: (api: Api): MutationDef<{ provider: string; slot: string | null; uses: Record<string, boolean> }, unknown> => ({
+    mutationFn: (v) =>
+      v.slot !== null
+        ? api.localKeys.set({ path: { slot: v.slot }, body: { uses: v.uses } })
+        : api.pack.setKeyUses({ body: { provider: v.provider, uses: v.uses } }),
+    invalidate: (v) => [v.slot !== null ? localKeysKey() : keyUsesKey()],
+    invalidateOnError: (v) => [v.slot !== null ? localKeysKey() : keyUsesKey()],
+  }),
+};

@@ -79,6 +79,10 @@ export function memoryEmitter(wolfDen: string, wolfName: string, defaultDomain: 
         ...(a.entryId ? { absorbedInto: a.entryId } : {}),
       });
     },
+    /** A run was skipped because memory is switched off for the provider key. */
+    useOff(message: string): void {
+      bus.emit({ type: "memory_notice", domain: defaultDomain, target: { kind: "den" }, reason: "use_off", message });
+    },
     promoteStarted(jobId: string): void {
       bus.emit({ type: "promote_started", domain: defaultDomain, target: { kind: "den" }, jobId });
     },

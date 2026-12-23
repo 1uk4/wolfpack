@@ -1001,6 +1001,11 @@ export class ThreadRuntime {
         throw e;
       }
     }
+    const off = this.host.chatBlock?.(this.settings.tier);
+    if (off) {
+      this.emit({ type: "error", message: off });
+      throw new HttpError("use_off", off);
+    }
     let r;
     try {
       r = await this.submitTurn({ input, whenBusy });

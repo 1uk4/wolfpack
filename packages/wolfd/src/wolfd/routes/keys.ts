@@ -4,7 +4,17 @@
  * on every turn, so the next turn uses it with no restart. Never log, echo or return a key.
  */
 import type { IncomingMessage } from "node:http";
-import { CAPABILITIES, PROVIDERS, KeyChecker, normalizeKey, providerForSlot, usesOf, type FetchLike, type Uses, type UsesByProvider } from "@wolfpack/client/runtime";
+import {
+  CAPABILITIES,
+  PROVIDERS,
+  KeyChecker,
+  normalizeKey,
+  providerForSlot,
+  usesOf,
+  type FetchLike,
+  type Uses,
+  type UsesByProvider,
+} from "@wolfpack/client/runtime";
 import { keyUsesFileFor, readKeyUses, writeKeyUses } from "@wolfpack/client/node";
 import { HttpError } from "../http-error.js";
 import { SLOT_ENV, readKeyFile, writeKeyFile } from "../lifecycle/key-file.js";
@@ -93,7 +103,8 @@ export function keysRoutes(o: KeysRouteOptions): RouteDef[] {
           const provider = providerForSlot(slot)!;
           uses = {};
           for (const [cap, v] of Object.entries(u)) {
-            if (!(CAPABILITIES as readonly string[]).includes(cap) || typeof v !== "boolean" || !(provider.capabilities as readonly string[]).includes(cap)) throw bad();
+            if (!(CAPABILITIES as readonly string[]).includes(cap) || typeof v !== "boolean" || !(provider.capabilities as readonly string[]).includes(cap))
+              throw bad();
             uses[cap as keyof Uses] = v;
           }
         }

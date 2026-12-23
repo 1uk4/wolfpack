@@ -27,7 +27,7 @@ export async function wireStores(opts: HubOptions) {
   };
   const releaseNotes = createReleaseNotes({ fetch: opts.updatesFetch });
   const machineKeys: MachineKeys = createMachineKeys(opts.dataDir);
-  const stt = createStt(opts.stt);
+  const stt = createStt({ usesFile: `${opts.dataDir}/keys.uses.json`, ...opts.stt });
   const prefs = createPrefsStore(opts.dataDir);
   const graphPositions = createGraphPositionsStore(opts.dataDir);
   const usage = createUsageStore({

@@ -152,6 +152,23 @@ describe("local key routes", () => {
     expect((await row()).uses).toEqual({});
   });
 
+  it("refuses a chat turn with the named message while Chat is off for the key, and runs again when switched on", async () => {
+    const { url } = await boot();
+    const put = (b: unknown) => fetch(`${url}/v1/keys/anthropic`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) });
+    const submit = () =>
+      fetch(`${url}/v1/threads/${encodeURIComponent("w/home")}/submit`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ input: "hello", whenBusy: "followUp" }),
+      });
+    await put({ uses: { chat: false } });
+    const off = await submit();
+    expect(off.status).toBe(409);
+    expect(await off.json()).toMatchObject({ error: { code: "use_off", message: "Chat is off for the Anthropic key. Turn it on in Settings → Connections." } });
+    await put({ uses: { chat: true } });
+    expect((await submit()).status).toBe(200);
+  });
+
   it("does not serve the routes without WOLFPACK_LOCAL_KEYS_FILE", async () => {
     const { url } = await boot(false);
     expect((await fetch(`${url}/v1/keys`)).status).toBe(404);

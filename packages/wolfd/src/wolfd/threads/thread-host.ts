@@ -24,6 +24,8 @@ export interface ThreadHost {
   beforeTurn?(threadId: string): void | Promise<void>;
   onError(error: unknown): void;
   /** Switch a conversation to a model tier (engine configure). Unset: tiers are not switchable on this wolf. */
+  /** The named refusal when chat is switched off for the provider of this model tier (Settings → Connections), else undefined. Read per turn. */
+  chatBlock?(tier: ThreadTier): string | undefined;
   applyTier?(conv: EngineConversation, tier: ThreadTier): Promise<void>;
   /** The task-update notice due for a conversation (bound item changed since the last one). Unset: no notices. */
   taskNotice?(conversationId: string, deadlineMs?: number): Promise<PendingNotice>;

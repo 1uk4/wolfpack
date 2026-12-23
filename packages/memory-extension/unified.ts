@@ -4,6 +4,8 @@
  * Supports both pi and pi-durable runtimes through the unified extension API.
  * Core logic lives in @wolfpack/memory package.
  */
+import { isUseOn, providersByCapability, offMessage } from "@wolfpack/client/runtime";
+import { keyUsesFileFor, readKeyUses } from "@wolfpack/client/node";
 import { appendFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { existsSync, readFileSync } from "node:fs";
 
@@ -568,8 +570,12 @@ export default function createMemoryExtension(config: MemoryConfig, context: Ext
   // Lazy-init engine
   let engine: Engine | null = null;
   function getEngine(): Engine {
-    if (!engine) engine = config.engine ?? makeEngine();
-    return engine;
+    if (engine) return engine;
+    const built = config.engine ?? makeEngine();
+    // An engine built before the key was saved (the console's first-run key screen) must not be kept: it would never see the key.
+    const t = getTable();
+    if (config.engine || t.tiers.smart.provider !== "anthropic" || apiKeyFor(t)) engine = built;
+    return built;
   }
 
   // Record store from context.env when given (sandbox): never falls back to process.env.WORK_ENDPOINT.
@@ -1015,6 +1021,10 @@ export default function createMemoryExtension(config: MemoryConfig, context: Ext
   async function consolidateInner(opts: { poolTarget?: number; minObservations: number; ignoreBackoff?: boolean }): Promise<ConsolidationResult> {
     const before = new Set(await readPoolLines(wolfDen));
     const result = await consolidatePoolRaw(opts);
+    if (memoryOff()) {
+      lastSavedPool = undefined; // skipped, not saved: the first tick after memory is switched back on must run
+      return result;
+    }
     // Marker rule: remember the post-run pool (what the run left behind) as "already saved", unless a line appeared
     // that was not in the pre-run pool: an observation arrived mid-run and is unsaved, so clear the marker and let the
     // next tick (the only trigger under `timer`) pick it up. A stats failure must not fail a save that succeeded.
@@ -1028,7 +1038,31 @@ export default function createMemoryExtension(config: MemoryConfig, context: Ext
     return result; // a failed run threw above, leaving the old marker
   }
   const wolfHome = resolveWolfHome(context.env ?? process.env);
-  function consolidatePoolRaw(opts: { poolTarget?: number; minObservations: number; ignoreBackoff?: boolean }): Promise<ConsolidationResult> {
+  /** The named refusal when memory is off for the provider key, else undefined. The sidecar is read per run, so a change applies live. */
+  let useOffNoticed = false;
+  function memoryOff(): string | undefined {
+    const env = context.env ?? process.env;
+    const keys = env.WOLFPACK_LOCAL_KEYS_FILE?.trim();
+    const file = env.WOLFPACK_KEY_USES_FILE?.trim() || (keys ? keyUsesFileFor(keys) : undefined);
+    if (!file) return undefined;
+    const uses = readKeyUses(file);
+    const off = providersByCapability("memory").filter((p) => !isUseOn(uses, p.id, "memory"));
+    if (off.length === 0) {
+      useOffNoticed = false;
+      return undefined;
+    }
+    return offMessage(off[0]!.id, "memory");
+  }
+  async function consolidatePoolRaw(opts: { poolTarget?: number; minObservations: number; ignoreBackoff?: boolean }): Promise<ConsolidationResult> {
+    const off = memoryOff();
+    if (off) {
+      // Skip with a visible notice, once per switch-off; no retry is scheduled.
+      if (!useOffNoticed) {
+        useOffNoticed = true;
+        mem.useOff(off);
+      }
+      return { observationsProcessed: 0, topicsCreated: 0, topicsMerged: 0, topicsSkipped: 0, claimsSubmitted: 0 };
+    }
     return consolidatePool({
       wolfDen,
       wolfName,
@@ -1055,6 +1089,14 @@ export default function createMemoryExtension(config: MemoryConfig, context: Ext
   }
   /** The promote pass over the real KB; the alias resolver is the kb package's, passed in as a function. */
   const runPass = (trigger: PassTrigger) => {
+    const off = memoryOff();
+    if (off) {
+      if (!useOffNoticed) {
+        useOffNoticed = true;
+        mem.useOff(off);
+      }
+      throw new Error(off);
+    }
     if (!kbRoots) throw new Error("promote needs KB_BASE and KB_OPS (no KB roots configured); nothing was changed");
     const roots = kbRoots;
     return runSessionPromotePass({

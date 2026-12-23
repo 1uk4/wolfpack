@@ -332,3 +332,12 @@ describe("withDroppedCallNet (work-wolfpack-7g4ZFMJ)", () => {
     });
   });
 });
+
+describe("withDroppedCallNet log prefix", () => {
+  it("logs with the wrapped provider id", async () => {
+    const log = vi.fn();
+    const q = round([{ type: "start" }, done(msg([{ type: "text", text: "hello there" }]))]);
+    await collect(withDroppedCallNet(q, log)({ provider: "x" }, {}, {}));
+    expect(log).toHaveBeenCalledWith("x: END TURN text length=11");
+  });
+});

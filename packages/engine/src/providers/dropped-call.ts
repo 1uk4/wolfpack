@@ -99,6 +99,7 @@ export const withDroppedCallNet =
   (stream: (...a: any[]) => any, log: (line: string) => void = (l) => console.warn(l), forget?: (sessionId: string) => unknown) =>
   (model: any, context: any, options?: any) => {
     const out = createAssistantMessageEventStream();
+    const pid: string = model?.provider ?? "claude-stateless"; // log prefix: the wrapped provider (plug-ins reach this through ctx.kit)
     void (async () => {
       let carried: any; // usage of dropped attempts
       let lastMsg: any;
@@ -149,7 +150,7 @@ export const withDroppedCallNet =
             const isAck = isEmptyAck(e.message);
             const ack = ackCtx && !committed && isAck;
             if (!committed && (ack || isDropped(slot, e.message))) {
-              log(ack ? `claude-stateless: EMPTY ACK (attempt ${attempt})` : `claude-stateless: DROPPED TOOL CALL (attempt ${attempt}): ${slot.rewrite}`);
+              log(ack ? `${pid}: EMPTY ACK (attempt ${attempt})` : `claude-stateless: DROPPED TOOL CALL (attempt ${attempt}): ${slot.rewrite}`);
               lastMsg = e.message;
               // Claude Code itself writes the ack into the resumed session file as a <synthetic> record (and the bridge's verify
               // skips such records), so the next round would replay it. Drop the file; the next round rebuilds it from pi's transcript.
@@ -157,7 +158,7 @@ export const withDroppedCallNet =
                 try {
                   await forget(options.sessionId);
                 } catch (err) {
-                  log(`claude-stateless: could not drop the session after an empty ack: ${err instanceof Error ? err.message : String(err)}`);
+                  log(`${pid}: could not drop the session after an empty ack: ${err instanceof Error ? err.message : String(err)}`);
                 }
               }
               if (options?.signal?.aborted) {
@@ -203,7 +204,7 @@ export const withDroppedCallNet =
             if (message?.stopReason === "stop" && !(message.content ?? []).some((b: any) => b?.type === "toolCall")) {
               // Length only: no reply text in the log.
               log(
-                `claude-stateless: END TURN text length=${
+                `${pid}: END TURN text length=${
                   (message.content ?? [])
                     .filter((b: any) => b?.type === "text")
                     .map((b: any) => String(b.text ?? ""))

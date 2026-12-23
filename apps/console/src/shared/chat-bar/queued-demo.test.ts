@@ -3,11 +3,22 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 
 const { queuedDemoRows, dismissQueuedDemo } = await import("./queued-demo.ts");
+const { localBlob } = await import("../../systems/thread/model/attachments.ts");
 const mem = new Map<string, string>();
 Object.assign(globalThis, { localStorage: { getItem: (k: string) => mem.get(k) ?? null } });
 afterEach(() => mem.clear());
 
 describe("queuedDemoRows", () => {
+  // First on purpose: later tests turn the demo on, which seeds the blobs for the rest of the file.
+  it("takes no local blob slots at import or with the demo off, and seeds the sample images once when asked for", () => {
+    assert.equal(localBlob("demo-img-1"), undefined);
+    queuedDemoRows();
+    assert.equal(localBlob("demo-img-1"), undefined);
+    mem.set("wolfpack.dev.queuedDemo", "7");
+    queuedDemoRows();
+    assert.equal(localBlob("demo-img-1")?.type, "image/svg+xml");
+  });
+
   it("is empty when unset or out of range, and gives N sample rows when set", () => {
     assert.deepEqual(queuedDemoRows(), []);
     mem.set("wolfpack.dev.queuedDemo", "9");

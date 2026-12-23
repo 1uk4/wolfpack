@@ -122,6 +122,19 @@ describe("ThreadSession echoes", () => {
     assert.equal(s.getSnapshot().messages.filter((m) => m.role === "user").length, 1);
   });
 
+  it("carries a pending message's attachments onto its queued row", () => {
+    const f = fake();
+    f.submit = () => new Promise(() => undefined);
+    const s = session(f);
+    s.applyDetail(detail([]));
+    const att = { id: "att1", name: "p.png", mimeType: "image/png", size: 3 };
+    void s.send({ text: "", attachments: [att] });
+    assert.deepEqual(
+      s.getSnapshot().queuedRows.map((r) => r.attachments),
+      [[att]],
+    );
+  });
+
   it("absorbs by identical text when the record arrives before the ack, but never a message that was already in history", async () => {
     const f = fake();
     let ack!: (v: unknown) => void;

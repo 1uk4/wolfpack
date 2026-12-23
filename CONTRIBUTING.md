@@ -79,7 +79,7 @@ Follow the [git standard](packages/agents/standards/git.md).
 
 ## How pull requests land
 
-Open your PR against the default branch. CI from an outside fork runs after a maintainer approves the run. A maintainer lands an accepted PR through the project's working branch, with you kept as the commit author, and it reaches the default branch with the next release.
+Open your PR against the default branch. CI from an outside fork runs after a maintainer approves the run. A maintainer lands an accepted PR through the project's working branch, with you kept as the commit author and a `Public-PR` trailer naming your PR, and it reaches the default branch with the next release.
 
 There is no DCO or CLA. Your contribution is licensed under the repo's [LICENSE](LICENSE), inbound = outbound.
 

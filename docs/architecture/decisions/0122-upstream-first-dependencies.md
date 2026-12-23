@@ -1,6 +1,6 @@
 # 0122. Upstream-first dependencies
 
-Date: 2026-10-24. Status: Accepted.
+Date: 2026-10-24. Status: Accepted; superseded in part by [0124](0124-api-key-providers-only-others-are-plug-ins.md).
 
 ## Context
 

@@ -59,14 +59,25 @@ echo
 
 # 4. Link CLI globally
 bold "▸ Linking wolfpack CLI..."
+# pnpm needs a global bin directory that is on PATH. Ask pnpm where it is instead of guessing.
 if [[ -z "${PNPM_HOME:-}" ]]; then
   dim "  PNPM_HOME is not set; running pnpm setup..."
-  pnpm setup >/dev/null 2>&1 || true
-  case "$(uname -s)" in
-    Darwin) export PNPM_HOME="$HOME/Library/pnpm" ;;
-    *) export PNPM_HOME="${XDG_DATA_HOME:-$HOME/.local/share}/pnpm" ;;
+  if ! SETUP_OUT=$(pnpm setup 2>&1); then
+    red "✗ pnpm setup failed:"
+    echo "$SETUP_OUT"
+    exit 1
+  fi
+  PNPM_HOME=$(printf '%s\n' "$SETUP_OUT" | sed -n 's/^export PNPM_HOME="\(.*\)"$/\1/p' | head -1)
+  if [[ -z "$PNPM_HOME" ]]; then
+    PNPM_HOME=$(pnpm bin --global 2>/dev/null || true)
+  fi
+  [[ -n "$PNPM_HOME" ]] && export PNPM_HOME
+fi
+if [[ -n "${PNPM_HOME:-}" ]]; then
+  case ":$PATH:" in
+    *":$PNPM_HOME:"*) ;;
+    *) export PATH="$PNPM_HOME:$PATH" ;;
   esac
-  export PATH="$PNPM_HOME:$PATH"
 fi
 cd packages/cli
 if ! pnpm link --global; then

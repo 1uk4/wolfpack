@@ -1,6 +1,6 @@
 // Guards the CI workflows' wiring: ci.yml is the PR gate (default project only), after-merge.yml the slow stream; pnpm everywhere, restore-only setup caches.
 // release.yml is deliberately not checked here (releases build with npm; pnpm is for development and CI only).
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
@@ -212,5 +212,28 @@ describe("time budgets", () => {
 		const actual = (w: Workflow) => Object.fromEntries(Object.entries(w.jobs).map(([n, j]) => [n, j["timeout-minutes"]]));
 		expect(actual(ci)).toEqual(budgets.ci);
 		expect(actual(am)).toEqual(budgets["after-merge"]);
+	});
+});
+
+// Fork PRs run untrusted code on our CI, so the workflows must not hand it secrets, write tokens, or a self-hosted machine.
+// wolfpack-test: no-cache
+describe("workflows are safe for public fork PRs", () => {
+	const dir = new URL("../.github/", import.meta.url);
+	const wfs = readdirSync(new URL("workflows/", dir)).filter((f) => f.endsWith(".yml")).map((f) => `workflows/${f}`);
+	const acts = readdirSync(new URL("actions/", dir)).map((d) => `actions/${d}/action.yml`).filter((f) => existsSync(new URL(f, dir)));
+	const usesOf = (f: string) => [...code(load(f)).matchAll(/^\s*(?:-\s+)?uses:\s*(\S+)/gm)].map((m) => m[1]);
+
+	it("pins every third-party action to a full commit SHA (a moved tag cannot swap in new code)", () => {
+		const loose = [...wfs, ...acts].flatMap((f) => usesOf(f).filter((u) => !u.startsWith("./") && !/@[0-9a-f]{40}$/.test(u)).map((u) => `${f}: ${u}`));
+		expect(loose).toEqual([]);
+	});
+
+	it("never uses pull_request_target or self-hosted runners, and every workflow sets top-level permissions", () => {
+		for (const f of wfs) {
+			const src = code(load(f));
+			expect(src, f).not.toMatch(/pull_request_target/);
+			expect(src, f).not.toMatch(/runs-on:.*self-hosted/);
+			expect(parse(src) as { permissions?: unknown }, f).toHaveProperty("permissions");
+		}
 	});
 });

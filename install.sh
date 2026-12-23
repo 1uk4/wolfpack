@@ -37,9 +37,10 @@ fi
 green "✓ pnpm $(pnpm --version)"
 
 NODE_MAJOR=$(echo "$NODE_VERSION" | sed 's/v//' | cut -d. -f1)
-if [[ "$NODE_MAJOR" -lt 22 ]]; then
-  red "✗ Node.js 22+ required (found $NODE_VERSION)"
-  dim "  pi 1.0.x needs Node 22. With nvm:  nvm install 22 && nvm alias default 22"
+NODE_MINOR=$(echo "$NODE_VERSION" | sed 's/v//' | cut -d. -f2)
+if [[ "$NODE_MAJOR" -lt 22 || ( "$NODE_MAJOR" -eq 22 && "$NODE_MINOR" -lt 18 ) ]]; then
+  red "✗ Node.js 22.18+ required (found $NODE_VERSION)"
+  dim "  With nvm:  nvm install 22 && nvm alias default 22"
   exit 1
 fi
 echo
@@ -58,21 +59,23 @@ echo
 
 # 4. Link CLI globally
 bold "▸ Linking wolfpack CLI..."
+if [[ -z "${PNPM_HOME:-}" ]]; then
+  dim "  PNPM_HOME is not set; running pnpm setup..."
+  pnpm setup >/dev/null 2>&1 || true
+  case "$(uname -s)" in
+    Darwin) export PNPM_HOME="$HOME/Library/pnpm" ;;
+    *) export PNPM_HOME="${XDG_DATA_HOME:-$HOME/.local/share}/pnpm" ;;
+  esac
+  export PATH="$PNPM_HOME:$PATH"
+fi
 cd packages/cli
-pnpm link --global
+if ! pnpm link --global; then
+  red "✗ pnpm link --global failed"
+  dim "  Run: pnpm setup   then open a new terminal and run ./install.sh again"
+  exit 1
+fi
 cd "$SCRIPT_DIR"
 green "✓ wolfpack command installed"
-echo
-
-# 5. Install the pi coding agent globally (the runtime every wolf uses)
-bold "▸ Checking pi runtime..."
-if command -v pi >/dev/null 2>&1; then
-  green "✓ pi $(pi --version 2>/dev/null | head -1)"
-else
-  dim "  Installing @earendil-works/pi-coding-agent globally..."
-  npm install -g @earendil-works/pi-coding-agent
-  green "✓ pi installed"
-fi
 echo
 
 # 6. Scaffold ~/.wolfpack (shared secrets live here, outside the repo)
@@ -88,16 +91,6 @@ EOF
   green "✓ Created ~/.wolfpack/.env (add your ANTHROPIC_API_KEY)"
 else
   green "✓ ~/.wolfpack/.env already present"
-fi
-echo
-
-# 7. Ensure an SSH key for reaching VPS hosts
-bold "▸ Checking SSH key for hosts..."
-if [[ -f "$HOME/.ssh/wolfpack" || -f "$HOME/.ssh/id_ed25519" ]]; then
-  green "✓ SSH key present"
-else
-  dim "  No wolfpack SSH key found. Generate one with:"
-  dim "    ssh-keygen -t ed25519 -f ~/.ssh/wolfpack"
 fi
 echo
 
@@ -121,13 +114,5 @@ if ! grep -q '^ANTHROPIC_API_KEY=.\+' "$HOME/.wolfpack/.env" 2>/dev/null; then
   dim "    edit ~/.wolfpack/.env  →  ANTHROPIC_API_KEY=sk-ant-..."
   echo
 fi
-bold "Next steps (see docs/SETUP.md for the full walkthrough):"
-echo "  $(dim '# Provision a VPS host (guided wizard)')"
-echo "  wolfpack machine add <machine>"
-echo
-echo "  $(dim '# Create a 24/7 assistant wolf on it')"
-echo "  wolfpack wolf add aide <machine>"
-echo
-echo "  $(dim '# Or a local worker wolf')"
-echo "  wolfpack wolf add my-wolf <local-machine>"
-echo
+bold "next: wolfpack doctor, then wolfpack up"
+dim "  quickstart: docs/quickstart.md"

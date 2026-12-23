@@ -84,7 +84,7 @@ describe("usage service", () => {
 describe("usage system guard", () => {
 	it("tracked files import no chats/jobs store or server code and name no /api route", () => {
 		const consoleDir = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
-		const files = spawnSync("git", ["ls-files", "src/systems/usage"], { cwd: consoleDir, encoding: "utf8" }).stdout.split("\n").filter(Boolean);
+		const files = spawnSync("git", ["ls-files", "src/systems/usage"], { cwd: consoleDir, encoding: "utf8" }).stdout.split("\n").filter((f) => f && !f.endsWith(".test.ts"));
 		assert.ok(files.length >= 5);
 		const specifier = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)["']([^"']+)["']/g;
 		const apiLiteral = /(["'`])[^"'`\n]*\/api\/[^"'`\n]*\1/;

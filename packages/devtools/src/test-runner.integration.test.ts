@@ -241,7 +241,7 @@ describe("wolfpack test runner: console tests", () => {
       expect(calls()[0]!.args.slice(-1)).toEqual(["src/a.test.ts"]);
       logs.length = 0;
       expect(await runTests({ ...rel(), args: ["related", "apps/console/src/x.ts", "--run"] })).toBe(0);
-      expect(calls()[1]!.args.slice(-2)).toEqual(["src/a.test.ts", "tests/b.test.ts"]);
+      expect(calls()[1]!.args.slice(-2)).toEqual(["src/a.test.ts", "src/b.test.ts"]);
     });
 
     it("says so and runs nothing when no console test imports the file", async () => {
@@ -357,8 +357,8 @@ describe("wolfpack test settings and arguments", () => {
 
   it("takes a repo-root path typed from inside a subdirectory as it is, instead of doubling the directory", () => {
     const sub = join(repo, "apps", "console");
-    mkdirSync(join(sub, "tests"), { recursive: true });
-    writeFileSync(join(sub, "tests", "w.test.ts"), "");
+    mkdirSync(join(sub, "src"), { recursive: true });
+    writeFileSync(join(sub, "src", "w.test.ts"), "");
     expect(parseTestArgs(["test", "run", "apps/console/src/w.test.ts"], { cwd: sub, root: repo }).args).toEqual(["run", "apps/console/src/w.test.ts"]);
     expect(parseTestArgs(["test", "run", "src/w.test.ts"], { cwd: sub, root: repo }).args).toEqual(["run", "apps/console/src/w.test.ts"]);
   });

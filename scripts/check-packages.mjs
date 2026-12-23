@@ -3,6 +3,7 @@
 //   node scripts/check-packages.mjs [repo-path]    exits 1 on a violation
 // Every packages/* and apps/* package: @wolfpack/ name, license field, private, type, engines, exports (apps exempt), README.md.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -14,6 +15,11 @@ export function checkPackages(root) {
   for (const top of ["packages", "apps"]) {
     let names = [];
     try { names = readdirSync(join(root, top), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name); } catch { continue; }
+    // In a git checkout only directories with tracked files count: leftover build output or caches are not packages.
+    try {
+      const tracked = new Set(execFileSync("git", ["ls-files", "--", top], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).split("\n").filter(Boolean).map((f) => f.split("/")[1]));
+      if (tracked.size) names = names.filter((n) => tracked.has(n));
+    } catch { /* not a git checkout: every directory counts */ }
     for (const n of names) {
       const dir = `${top}/${n}`;
       const pj = join(root, dir, "package.json");

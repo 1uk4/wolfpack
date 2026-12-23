@@ -2,10 +2,9 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { createAdapter } from "@wolfpack/engine";
-import { loadWolfConfig } from "./config.js";
-import { loadPlugins } from "./plugins.js";
-import { PROVIDER_FACTORIES } from "@wolfpack/engine/providers/index.js";
+import { createAdapter } from "../providers/adapters/index.js";
+import { loadPlugins, loadWolfPlugins, pluginCatalog, pluginLabel } from "./index.js";
+import { PROVIDER_FACTORIES } from "../providers/index.js";
 
 const dir = mkdtempSync(join(tmpdir(), "plugins-test-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -32,18 +31,14 @@ describe("loadPlugins", () => {
 
   it("loads a plug-in only when wolf.yaml lists it under plugins:", async () => {
     plugin("fixture-boom", { apiVersion: 1, providers: ["fixture-boom"] }, `throw new Error("imported");`);
-    const enabledBy = async (yaml: string) => {
+    const load = async (yaml: string) => {
       const home = mkdtempSync(join(dir, "wolf-"));
-      mkdirSync(join(home, "den"));
       writeFileSync(join(home, "wolf.yaml"), yaml);
-      process.env.WOLF_DEN = join(home, "den");
-      return (await loadWolfConfig()).plugins ?? [];
+      return loadWolfPlugins({ env: { WOLF_DEN: join(home, "den"), WOLFPACK_PLUGINS_DIR: dir } });
     };
-    await expect(loadPlugins({ enabled: await enabledBy("name: w\n"), dir, env: {} })).resolves.toEqual([]);
-    await expect(loadPlugins({ enabled: await enabledBy("name: w\nplugins: [fixture-boom]\n"), dir, env: {} })).rejects.toThrow(
-      "Plug-in fixture-boom failed to load (imported).",
-    );
-    await expect(enabledBy("name: w\nplugins: fixture-boom\n")).rejects.toThrow("plugins must be a list");
+    await expect(load("name: w\n")).resolves.toEqual([]);
+    await expect(load("name: w\nplugins: [fixture-boom]\n")).rejects.toThrow("Plug-in fixture-boom failed to load (imported).");
+    await expect(load("name: w\nplugins: fixture-boom\n")).rejects.toThrow("plugins must be a list");
   });
 
   it("refuses a plug-in whose entry or folder leads outside the plug-ins folder", async () => {
@@ -116,5 +111,25 @@ describe("loadPlugins", () => {
   it("rejects a provider id that clashes with a built-in", async () => {
     plugin("fixture-clash", { apiVersion: 1, providers: ["claude-stateless"] }, echo());
     await expect(loadPlugins({ enabled: ["fixture-clash"], dir, env: {} })).rejects.toThrow(/claude-stateless.*already registered/);
+  });
+
+  it("keeps a plug-in's manifest label (default: its id) and catalog, and refuses a catalog for a provider it does not register", async () => {
+    const withCatalog = (rows: string) =>
+      `export default { apiVersion: 1, createProvider: () => ({}), catalog: () => [${rows}] };`;
+    const row = (p: string) => `{ provider: "${p}", label: "Fixture Co", models: [{ id: "m1", label: "M One", price: { input: 1, output: 5 } }] }`;
+    plugin("fixture-cat", { apiVersion: 1, label: "Fixture Cat", providers: ["fixture-cat"] }, withCatalog(row("fixture-cat")));
+    plugin("fixture-nolabel", { apiVersion: 1, providers: ["fixture-nolabel"] }, echo());
+    await loadPlugins({ enabled: ["fixture-cat", "fixture-nolabel"], dir, env: {} });
+    expect(pluginLabel("fixture-cat")).toBe("Fixture Cat");
+    expect(pluginLabel("fixture-nolabel")).toBe("fixture-nolabel");
+    expect(pluginLabel("anthropic")).toBeUndefined();
+    expect(pluginCatalog()).toContainEqual({ provider: "fixture-cat", label: "Fixture Co", models: [{ id: "m1", label: "M One", price: { input: 1, output: 5 } }] });
+
+    plugin("fixture-badcat", { apiVersion: 1, providers: ["fixture-badcat"] }, withCatalog(row("someone-else")));
+    await expect(loadPlugins({ enabled: ["fixture-badcat"], dir, env: {} })).rejects.toThrow(
+      'Plug-in fixture-badcat: its catalog lists provider "someone-else", which its manifest does not declare under providers.',
+    );
+    plugin("fixture-badrow", { apiVersion: 1, providers: ["fixture-badrow"] }, withCatalog(`{ provider: "fixture-badrow", label: "X", models: [{ id: "", label: "n" }] }`));
+    await expect(loadPlugins({ enabled: ["fixture-badrow"], dir, env: {} })).rejects.toThrow(/Plug-in fixture-badrow: its catalog is not valid/);
   });
 });

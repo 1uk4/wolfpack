@@ -15,6 +15,7 @@
  *   KB_BASE               — knowledge-base root (resolve curated entries)
  *   WOLFPACK_DOMAIN       — default domain for claims (default: wolfpack)
  */
+import { loadWolfPlugins } from "@wolfpack/engine/plugins";
 import { createEngine, engineSteps, loadModelTable, type ModelTable } from "@wolfpack/engine";
 import type { KbRoots } from "@wolfpack/kb-core";
 import { createKbPort } from "@wolfpack/kb-read/client";
@@ -51,6 +52,7 @@ async function main(): Promise<void> {
 
   let table: ModelTable;
   try {
+    await loadWolfPlugins(); // wolf.yaml plugins: register their providers before the table is resolved
     ({ table } = loadModelTable());
   } catch (err) {
     console.error(err instanceof Error ? err.message : String(err));

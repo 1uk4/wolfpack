@@ -96,3 +96,8 @@ export function healthSummary(h: HealthView): string {
 export function pairingLink(origin: string, code: string): string {
   return `${origin}/#/pair?code=${encodeURIComponent(code)}`;
 }
+
+/** The one-line install command for a new machine (same shape as the CLI's `machine add`). */
+export function installLine(hub: string, code: string): string {
+  return `curl -fsSL ${hub}/v1/install | sh -s -- --hub ${hub} --code ${code}`;
+}

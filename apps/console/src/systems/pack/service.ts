@@ -210,6 +210,16 @@ export const mutations = {
   mintPairingCode: (api: Api): MutationDef<Record<string, never>, { code: string; expiresAt: string }> => ({
     mutationFn: () => api.identity.mintPairingCode({ body: {} }),
   }),
+  /** Adds a machine to the pack (If-Match from a fresh read), then mints its machine-scoped pairing code, as the CLI's `machine add` does. A failed mint leaves the machine in the pack (pending until it pairs). */
+  addMachine: (api: Api): MutationDef<{ name: string }, { code: string; expiresAt: string }> => ({
+    mutationFn: async (v) => {
+      const cur = await api.machines.list();
+      await api.machines.create({ body: { name: v.name } }, { ifMatch: cur.etag });
+      return api.identity.mintPairingCode({ body: { label: v.name, scope: `machine:${v.name}` } });
+    },
+    invalidate: () => [keys.machines(), keys.health()],
+    invalidateOnError: () => [keys.machines()],
+  }),
   revokeDevice: (api: Api): MutationDef<{ id: string }, unknown> => ({
     mutationFn: (v) => api.identity.revokeToken({ path: { id: v.id } }),
     invalidate: () => [keys.devices()],

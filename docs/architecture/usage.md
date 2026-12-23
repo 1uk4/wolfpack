@@ -4,9 +4,6 @@ Status: as built after F10 (`work-wolfpack-rmNUyKf`). F10-11 and F17 update it.
 
 This page describes how usage recording is built: the usage event, turn-boundary stamping, prices, ingest, the hub summaries and the `/v1/usage` routes. It is the as-built view. The design lives in the restructure docs, which are frozen:
 
-- [10. Usage](../design/restructure/10-usage.md): what is recorded, how it is priced and filtered, the groundwork in F10 and the full feature later.
-- [Verify 10](../design/restructure/verify/10.md): the check of design doc 10 against the code.
-- [14. Plan](../design/restructure/14-plan.md): F10 in the build plan.
 
 Where the code deviates from those docs, the reason is recorded in `docs/architecture/decisions/`: [0018](decisions/0018-usage-machine-stamp.md) (turn-boundary stamping, machine id) and [0019](decisions/0019-usage-summary-poster.md) (the summary is posted by workerd, not wolfd).
 
@@ -92,3 +89,16 @@ The event type `usage.budget-warning` (soft or hard budget at 80% and 100% of a 
 - Budgets: the event type exists; no per-day budget check or emitter.
 - Engine step rows carry `machine` only. The engine accepts a `usageStamp` provider, but until one supplies workspace and item they have neither.
 - The console's own price table and console usage records stay until F17.
+
+## Design decisions
+
+Settled by the owner during the restructure design; they hold unless a decision record above says otherwise.
+
+### Usage
+
+1. Groundwork now, the full feature later (sections 5 and 6).
+2. The item is recorded at call time. The feature is resolved at read time.
+3. A hard budget refuses new calls and lets the turn finish.
+4. Budgets count notional cost, with an API-billed-only toggle.
+5. Hub totals are on, and can be switched off per machine.
+6. The price override is pack-level.

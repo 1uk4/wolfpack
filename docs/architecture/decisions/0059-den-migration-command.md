@@ -2,7 +2,7 @@
 
 
 Now: the command is deleted (the den layout is migrated everywhere); `planMigration` and `migrate.ts` no longer exist.
-Status: accepted (work-wolfpack-4Yi8V9O, F9c)
+Status: removed (the command and migrate.ts are deleted; the den layout is migrated everywhere). Was: accepted (work-wolfpack-4Yi8V9O, F9c)
 
 ## Context
 

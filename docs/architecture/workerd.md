@@ -6,8 +6,6 @@ workerd runs on every machine in the pack. It syncs the pack and generates each 
 
 ## Design
 
-- [03. Pack, wolves, machines](../design/restructure/03-pack.md): `pack.yaml`, `local.yaml` and the generated `wolf.yaml` (section 2), presence frames (3), what restarts on a change (2).
-- [13. Console](../design/restructure/13-console.md): the hub is preferred, not required (section 6); the single outbox, conflict cards, offline device tokens.
 - [Reliability primitives](reliability.md): revisions, `If-Match`, `Idempotency-Key`, the outbox and replay as built by F4.
 - [Pack, machines, wolves, presence, identity](pack.md): the hub side of the pack, presence and tokens.
 

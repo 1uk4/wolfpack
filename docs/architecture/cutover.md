@@ -8,9 +8,6 @@ F18 is the cutover release: one release makes `/v1` the only contract, at 1.0.0.
 
 Design references (frozen):
 
-- [01. Workspace](../design/restructure/01-workspace.md)
-- [06. Contract](../design/restructure/06-contract.md)
-- [14. Build plan](../design/restructure/14-plan.md): [section 1, Phase 4: Cutover](../design/restructure/14-plan.md#phase-4-cutover) and [section 4, Risks and migration](../design/restructure/14-plan.md#4-risks-and-migration)
 
 Decision records reserved for F18: 0075, 0076, 0077, 0078, 0079. They do not exist yet.
 

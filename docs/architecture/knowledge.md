@@ -4,9 +4,6 @@ Status: stub, opened by F8 (`work-wolfpack-5GG324z`). F8 fills this page in as i
 
 This page will describe the knowledge system as built: the `@wolfpack/kb-store`, `kb-curate` and `kb-read` packages (over `kb-core`), the writer queue, the entry schema, the hub KB routes (search, settings, curation plan, owner management) and the audit. It is the as-built view. The design lives in the restructure docs, which are frozen:
 
-- [09. Knowledge](../design/restructure/09-knowledge.md): the design for storage, the write path, settings, search, the mirror and owner management.
-- [Verify 09](../design/restructure/verify/09.md): the check of doc 09 against the code before the build.
-- [08. Memory](../design/restructure/08-memory.md): the boundary with Memory (`KbPort`, contributions, receipts).
 
 Where the code deviates from those docs, the reason is recorded in `docs/architecture/decisions/NNNN-short-title.md`.
 
@@ -82,3 +79,19 @@ Schemas: `packages/protocol/src/v1/events.ts` (v1 data) and `schemas.ts` (the le
 No kb event was renamed. Settings changes and contribution decisions have no event today (the ledger records decisions); add one together with its emit site. `GET /v1/kb/commits` (SDK `kb.listCommits`) lists commits newest first from the revision log, with actor and reason joined from `entry_managed`: ADR 0013.
 
 Hub routes the CLI kb verbs use, all present: search `POST /v1/kb/search`, settings `GET/PATCH /v1/kb/settings`, plan `GET /v1/kb/curation/plan`, retire/move/delete/restore `POST /v1/kb/entries/<verb>`, history `GET /v1/kb/entries/:id/history`, commits `GET /v1/kb/commits`, changes `GET /v1/kb/domains/:domain/changes`.
+
+## Design decisions
+
+Settled by the owner during the restructure design; they hold unless a decision record above says otherwise.
+
+### Knowledge
+
+1. Search goes to the hub first, and falls back to the mirror when offline.
+2. The curator is on by default everywhere, with a settings toggle.
+3. `merge.withinBatch` is on. (Superseded 2026-12-01: dropped, see section 7.)
+4. The KB is a core system with `knowledge.enabled` (on), plugin-shaped.
+5. Retired entries are kept forever. Purge is manual.
+6. Management is owner-only, with an audit (new work).
+7. All KB writes go through the store's writer queue.
+8. The settings defaults are today's tuning values.
+9. `nearest` is the hub KB search, with the mirror as the offline fallback (section 8).

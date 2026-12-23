@@ -67,7 +67,7 @@ Live proof (this Mac only, never in CI): `pnpm run test:live` runs one chat turn
 
 1. **Docs move with the code.** A change that alters documented behaviour updates the docs in the same commit.
 2. **Feature-ship includes a docs pass.** Before a feature is marked shipped: move its items from *Planned* to *Built* in `architecture.md`, and update `vision.md` if the plan changed.
-3. **ADRs are append-only; `architecture.md` is current state only.** Decisions go in `docs/decisions/` (see its README) and are never rewritten. `architecture.md` describes what exists now, with unbuilt work clearly marked *Planned*.
+3. **ADRs are append-only; `architecture.md` is current state only.** Decisions go in `docs/architecture/decisions/` and are never rewritten. `architecture.md` describes what exists now, with unbuilt work clearly marked *Planned*.
 
 `docs/vision.md` is a living summary; the work-item system holds the full history.
 

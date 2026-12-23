@@ -4,8 +4,6 @@ Status: as built after F1b (`work-wolfpack-0eXKunq`). F1c (events payloads), F3,
 
 This page describes how the `/v1` wire contract is defined in code. `V1_ROUTES` (`packages/protocol/src/v1/routes.ts`) is the only route table: the old `ROUTES` table, `matchRoute` and `buildPath` were deleted in F18. The routes carried over from it are `loose(...)` entries there (top-level schemas not strict yet, wide error set). `ERROR_HTTP_STATUS` (`schemas.ts`) still maps the flat error codes. The design is frozen:
 
-- [06. Contract](../design/restructure/06-contract.md): conventions, resource map, events, decisions.
-- [07. CLI](../design/restructure/07-cli.md): the CLI surface, including exit codes (section 2).
 
 Where the code deviates from those docs, the reason is recorded in `docs/architecture/decisions/NNNN-short-title.md` (see Decisions below).
 
@@ -151,3 +149,14 @@ Batch PATCH: the v1 batch op enforces exactly one field per op (`op`, `lines` an
 - [0107](decisions/0107-a4-close-task-tools-f9d-and-the-graduate-model-call.md): A4 close; the graduate model call stays until F7-11/F18.
 - [0108](decisions/0108-v1-route-surface-after-a2-and-strict-conformance.md): route surface after A2, strict conformance, F12-9, F7 numbering.
 - [0109](decisions/0109-presence-on-v1-one-store-three-readers.md): presence.
+
+## Design decisions
+
+Settled by the owner during the restructure design; they hold unless a decision record above says otherwise.
+
+### Contract
+
+1. The console becomes static, as in section 6.
+2. The contract is draft settled. The defaults stand: the hub relays thread streams, idempotency keys last 7 days (editable), events are filtered by token scope, and wolf tokens are per wolf and machine.
+3. Names are resolved as in section 2. Batch PATCH keeps the workspace decision of 50 ops, all or nothing.
+4. `holder_busy` becomes `assignee_busy`. `work.bound` and `work.unbound` become `thread.focus-changed`.

@@ -4,9 +4,6 @@ Status: as built after F14 (`work-wolfpack-UzlnjqV`).
 
 This page describes how a wolf's tools reach the hub: the `task_*` tools and the memory tools go through the `/v1` SDK (`@wolfpack/client`), under the wolf's own Bearer token. It is the as-built view. The design lives in the restructure docs, which are frozen:
 
-- [7. CLI](../design/restructure/07-cli.md): §2 (a wolf can do what the CLI can, within its token's scope), §6 (tokens) and §9 decision 5 (`task_*` tools become SDK wrappers).
-- [2. Work item](../design/restructure/02-work-item.md): §1 (`schedule {at, minutes}`), §5 (start is assignee-only), §6 (batch writes) and §7 (the tool-to-route map).
-- [14. Plan](../design/restructure/14-plan.md): F14 in the build plan.
 
 The decisions F7 made that the wrappers sit on: [0065](decisions/0065-work-batch-in-memory-and-keyed-writes.md), [0067](decisions/0067-drop-bound-log-container-md-derived.md), [0068](decisions/0068-hold-is-assignee-start-and-record-caps-are-settings.md) and [0069](decisions/0069-typed-work-events-and-phase-rules.md).
 

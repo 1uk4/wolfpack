@@ -4,8 +4,6 @@ Status: as built by F11 (`work-wolfpack-wj8jsEO`), one section per task. Known g
 
 This page describes, as built, the live systems graph (`GET /v1/graph`, `@wolfpack/protocol/graph`, `wolfpack graph`) and the persisted Activity history (`ledger/activity.jsonl`, `GET /v1/activity/history`, `wolfpack activity`, the console history page). The design lives in the restructure docs, which are frozen:
 
-- [11. Live systems graph](../design/restructure/11-graph.md): the snapshot and its cache, live fields, thread nodes, node ids.
-- [12. Activity](../design/restructure/12-activity.md): the record, the persisted verbs, the merged reader, retention and visibility.
 
 Related as-built pages: [contract.md](contract.md) (routes, errors, events), [pack.md](pack.md) (presence, link frames), [workerd.md](workerd.md) (outbox), [sdk.md](sdk.md). Decisions: 0050 to 0054 in [decisions/](decisions/).
 
@@ -128,3 +126,23 @@ The seams, one behaviour each (`work-wolfpack-ezgDD3m`):
 - **No `scope=` parameter.** Scoping is by token and the single `workspace` filter.
 - **The persisted-verb capability is not advertised.** `ACTIVITY_PERSIST_CAPABILITY` is defined (decision 0053); no hub advertises it in the pack yet.
 - **The console graph does not consume `GET /v1/graph` yet.** It still builds from its own data paths (the workspace groups and branch tree above are console-side models); the route, `@wolfpack/protocol/graph` and the CLI use it.
+
+## Design decisions
+
+Settled by the owner during the restructure design; they hold unless a decision record above says otherwise.
+
+### Graph
+
+1. The graph is live; Activity is history. Both are draft settled.
+2. Thread nodes show messages waiting, the current step and the bound task.
+3. The snapshot is built on request and cached 5 seconds, keyed on revisions.
+4. The map shows only what is open or touched now.
+5. Cost on every node waits for the post-cutover usage-views feature (reworded in the 2026-12-01 fold-in; F11 has no usage dependency).
+
+### Activity
+
+1. Persist only what no ledger covers, and read it together with the work and KB ledgers.
+2. State changes only. No active/idle flips and no KB reads.
+3. The owner sees everything. A wolf sees only the workspaces it works in.
+4. Keep forever, in monthly files. Show the size in Pack health. Archive is manual.
+5. Graph is live; Activity is history.

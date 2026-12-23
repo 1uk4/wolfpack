@@ -6,9 +6,6 @@ The console is a static app, split by system, that reaches the hub only through 
 
 ## Design
 
-- [13. Console](../design/restructure/13-console.md): the target design (layout, data, static export, offline, modes).
-- [Verification of 13](../design/restructure/verify/13.md): what the design assumed against the code at the time.
-- [14. Plan](../design/restructure/14-plan.md): F16 and F17 scope, order and dependencies.
 - [SDK](sdk.md): the client the console uses. [Reliability primitives](reliability.md): event ids, `resync`, keepalive and the buffer the SSE hub resumes from.
 - [Pack](pack.md#static-console-hosting): the hub side of static hosting.
 
@@ -195,3 +192,21 @@ Order (13 §5): hub routes, then the SDK browser entry, then read-only views wit
 - **F13:** thread topics and the thread cursor.
 - **F11/F15:** the v1 events behind `pack.activity` and `memory.observations` (`pack.machines` and `updates.status` already map to emitted v1 groups); hub-side `types` filtering for these topic types.
 - Verifying static hosting on a Linux host (the code uses no platform APIs; it was not run on Linux).
+
+## Design decisions
+
+Settled by the owner during the restructure design; they hold unless a decision record above says otherwise.
+
+### Console
+
+1. Phone bar: Threads, Work, Graph, More.
+2. The hub serves the static build at `/`. The desktop app bundles the same files.
+3. Usage, Activity, Graph, Memory, Knowledge and Workspace can be switched off (a device preference, all on by default).
+4. Folders in `apps/console` plus a lint rule. No package per system yet.
+5. Hash routes, with old paths redirected.
+6. All settings on the hub, with a device cache.
+7. Offline console: read-only, drafts kept, no queue.
+8. Chats and jobs code is removed, with a one-time export.
+9. The speech-to-text key lives on the hub. The mic is hidden until it is set.
+10. Resume uses a hub ring buffer of 200 frames per live thread.
+11. The hub is preferred, not required (section 6).

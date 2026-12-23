@@ -4,9 +4,6 @@ Status: as built after F1a (`work-wolfpack-ILn3G2a`). Later features (F6, F7) up
 
 This page describes how work vocabulary is defined in code: kinds, stages, roles, phases, and the one helper that decides whether an item is done. It is the as-built view. The design lives in the restructure docs, which are frozen:
 
-- [01. Workspace](../design/restructure/01-workspace.md): the `@wolfpack/work` package and its place in the workspace model ("Data model changes", "One-release cutover").
-- [02. Work item](../design/restructure/02-work-item.md): the item schema and what is broken today (section 8: two kinds lists, the scattered done set).
-- [05. Kinds and stages](../design/restructure/05-kinds-and-stages.md): roles, phases, default stages, archived and graduated as flags.
 
 Where the code deviates from those docs, the reason is recorded in `docs/architecture/decisions/NNNN-short-title.md` (none yet).
 
@@ -68,3 +65,19 @@ The engine no longer defines or exports kinds or stages. kb lists the stages it 
 ## Events
 
 The hub emits typed v1 work.* and request.* events (payloads: decision 0069, packages/protocol/src/v1/events.ts). A local work copy (F12) can subscribe instead of polling; work.created and work.updated carry the item revision.
+
+## Design decisions
+
+Settled by the owner during the restructure design; they hold unless a decision record above says otherwise.
+
+### Work item
+
+1. Intended wolf (assignee) and live wolf (from focus) are separate. Holder and boundBy are dropped.
+2. One Record replaces log and note. Old notes are migrated.
+3. The Inbox is a workspace setting. `partOf` null means Inbox. container is dropped.
+   Kinds and stages come from roles and phases. Graduated and archived are flags. No kind needs a parent (step 5).
+4. Mixed content and field batch edits are allowed.
+5. Gates for assign, archive and graduate are owner-only.
+6. Record caps are editable workspace settings with a per-kind override. Today's numbers are only defaults.
+
+Code that deletes with this step: `@wolfpack/work-server` and `packages/agent` go in F18, after the extension test fixture moves (owner decision; `06-contract.md` §7).

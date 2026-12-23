@@ -1,4 +1,4 @@
-# 002. Hub / worker daemon split
+# 0121. Hub / worker daemon split
 
 Date: 2026-10-24. Status: Accepted (not yet built).
 

@@ -4,11 +4,8 @@ Status: as built after F4 (`work-wolfpack-9sgAYMI`). The wire shapes are F1c's (
 
 This page describes how the hub and machines keep writes safe across disconnects: idempotency keys, per-item revisions and `If-Match`, the event stream and its filters, the machine outbox and replay, hub-raised conflict cards, and hub-signed device tokens. It is the as-built view. The design lives in the restructure docs, which are frozen:
 
-- [02. Work item](../design/restructure/02-work-item.md): the per-item `revision` counter, bumped on every write including Record appends, used as the `If-Match` value.
-- [06. Contract](../design/restructure/06-contract.md): ETag and `If-Match`, `Idempotency-Key` (body hash, 7-day editable period, 422 `idempotency_mismatch`, carried by `wolfpack hub export`), `GET /v1/events` with `types` and `workspace` filters, the `resync` event, scope filtering, and the outbox boundary.
-- [13. Console](../design/restructure/13-console.md): one widened outbox (work, Record, activity, contribution), the hub-raised conflict card on replay, and hub-signed device tokens verified offline with a cached public key for up to 72 hours.
 
-Plan: [14. Plan](../design/restructure/14-plan.md), F1c and F4.
+Plan: 14. Plan, F1c and F4.
 
 Where the code deviates from those docs, the reason is recorded in `docs/architecture/decisions/NNNN-short-title.md`.
 

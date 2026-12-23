@@ -4,9 +4,6 @@ Status: as built (F7, `work-wolfpack-Z03fPDO`). The task sections below were wri
 
 The hub is the only writer of work items and serves one `/v1/work` group. This page is the as-built view of that group. The design lives in the restructure docs, which are frozen:
 
-- [02. Work item](../design/restructure/02-work-item.md): the item, its `revision`, the Record, the batch PATCH (section 6), start and hold (section 5), requests and gates (section 9).
-- [01. Workspace](../design/restructure/01-workspace.md): "Graduation on the hub" (the summary runs on the hub, as a job on the curator lane) and "Routes".
-- [06. Contract](../design/restructure/06-contract.md): ETag, `If-Match`, `Idempotency-Key`, batch PATCH.
 
 Related as-built pages: [work.md](work.md) (vocabulary, phases, roles), [reliability.md](reliability.md) (idempotency store, revision and `If-Match`, conflict cards, outbox), [contract.md](contract.md) (the `/v1` route table).
 

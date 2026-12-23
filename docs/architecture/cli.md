@@ -1,6 +1,6 @@
 # CLI architecture
 
-Status: as built at the end of F3 (feature `work-wolfpack-ttXm1c6`). The design is [07-cli.md](../design/restructure/07-cli.md) (frozen); where the code differs, the decision records below win. The full command list is generated, not copied here: [cli-commands.md](cli-commands.md) (`pnpm --filter @wolfpack/cli cli:docs`).
+Status: as built at the end of F3 (feature `work-wolfpack-ttXm1c6`). The design is 07-cli.md (frozen); where the code differs, the decision records below win. The full command list is generated, not copied here: [cli-commands.md](cli-commands.md) (`pnpm --filter @wolfpack/cli cli:docs`).
 
 The CLI is a thin client of the `/v1` API through the SDK ([sdk.md](sdk.md)). Source: `packages/cli/src`. The package index (`src/index.ts`) exports nothing; the package exposes only the `wolfpack` bin and four subpaths (`config`, `paths`, `extensions`, `bundle`) that `packages/devtools` imports.
 
@@ -66,3 +66,17 @@ No CLI source spawns or names `ssh`, `scp` or `rsync`; machines are changed thro
 - [0006](decisions/0006-devtools-package.md): build tooling lives in the private devtools package; the run-trust gate has no hub card yet.
 
 Numbering: 0002 is reserved by an open F4 PR.
+
+## Design decisions
+
+Settled by the owner during the restructure design; they hold unless a decision record above says otherwise.
+
+### Cli
+
+1. The parser is in-house, about 150 lines.
+2. One tool. Build tooling moves to workspace commands, reached only through `wolfpack run <name>`.
+3. The verdict table in section 4 is accepted as written.
+4. Tokens use the keychain plus a `WOLFPACK_TOKEN` override, with the Linux fallbacks in section 6.
+5. `task_*` tools become thin SDK wrappers.
+6. Mesh and file-sync commands are deleted now. A `backup` machine command comes later.
+7. The work verbs are `start` and `release`, on `/hold` (confirmed in the fold-in against `02-work-item.md`).

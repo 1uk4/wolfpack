@@ -4,9 +4,6 @@ Status: **built** (F13, wolfd threads and focus). This page describes what wolfd
 
 Design and plan:
 
-- [04-thread.md](../design/restructure/04-thread.md): the thread design.
-- [verify/04.md](../design/restructure/verify/04.md): the check of that design against the code.
-- [14-plan.md](../design/restructure/14-plan.md): the plan, with F13's place in it.
 
 Decisions: [0035](decisions/0035-one-threads-route-set.md) routes and ids, [0036](decisions/0036-focus-replaces-the-binding-file.md) focus, [0037](decisions/0037-focus-events-and-message-stamp.md) events, presence, stamp, archive and cursor, [0038](decisions/0038-subagent-summary-type-and-spawn-rules.md) subagents and cards, [0039](decisions/0039-usage-conversation-thread-map.md) usage lookup.
 
@@ -51,3 +48,19 @@ wolfd keeps `<den>/factory/conv-threads.json`. `resolveThreads` in `@wolfpack/us
 - The per-message focus stamp is `TurnContext.focus`, not a field written into each transcript entry (the engine writes entries; revisit with F9c).
 - Hub usage has no thread dimension (summaries stay content-free, ADR 0019).
 - The console UI for the new cards and settings is F17; cross-wolf thread lists and the cursor over the relay are in [hub-relay.md](hub-relay.md).
+
+## Design decisions
+
+Settled by the owner during the restructure design; they hold unless a decision record above says otherwise.
+
+### Thread
+
+1. Session merges into thread. Home never idle-closes.
+2. Retention defaults to never delete. Settings show sizes per thread type and offer per-type retention.
+3. Core principle: visibility first. No default hides or deletes. Show sizes and costs, and offer the action.
+4. The classifier is the fast model, editable.
+5. The scope rule stays. New work always gets a card. Every auto option is off by default.
+6. (Superseded: the mid-build card and its auto-file and auto-detour settings were removed, ADR 0038.)
+7. The default templates are approved, and are editable files.
+8. Feature threads open for any deliverable-role item.
+9. Held notes on Stay go to the old focus.

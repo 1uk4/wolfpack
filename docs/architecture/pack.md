@@ -4,9 +4,6 @@ Status: stub, opened by F5 (`work-wolfpack-xCLLW91`). F5's tasks fill it in as t
 
 This page will describe, as built, how the pack is written down and served: `pack.yaml`, `local.yaml` and the generated `wolf.yaml`; the pack, machine, wolf and presence routes; link frames; and identity (pairing, signed tokens and their scopes). The design lives in the restructure docs, which are frozen:
 
-- [03. Pack, wolves, machines](../design/restructure/03-pack.md): config files (section 1), where the pack lives and how it syncs (2), roles and presence (3), routes (4), CLI (5), decisions (7).
-- [06. The API contract](../design/restructure/06-contract.md): token scopes and conventions (section 1), the resource map (3), event groups and the envelope (4), distributed and all-local machines (5).
-- [04. Thread](../design/restructure/04-thread.md): thread focus, which presence carries.
 
 Related as-built pages: [contract.md](contract.md) (routes, errors, events), [reliability.md](reliability.md) (revisions, ETags, idempotency), [sdk.md](sdk.md).
 
@@ -54,3 +51,15 @@ Where the code deviates from those docs, the reason is recorded in `docs/archite
 ## Static console hosting
 
 - With `HUBD_STATIC_DIR` set, hubd serves the console export at `/` with no token: a public exemption for GET/HEAD paths no protocol route owns and outside `/v1` (`isStaticPublicPath` in `scope-policy.ts`). Headers come from the hub: CSP `frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'`, `X-Frame-Options: DENY`, `nosniff`; `no-cache` for html, `/sw.js`, `/sw-rules.js` and `/manifest.webmanifest`. The `index.html` fallback serves navigations only (`Accept` has `text/html`); other misses are 404. Off when unset. See decision 0064.
+
+## Design decisions
+
+Settled by the owner during the restructure design; they hold unless a decision record above says otherwise.
+
+### Pack
+
+1. `pack.yaml` is hub-owned, `local.yaml` is per machine, `wolf.yaml` is generated from both.
+2. Budget is `{mode: none|soft|hard, perDay}` per wolf. Default `none`.
+3. Retiring a wolf reassigns its open items to the owner in the same write.
+4. The hub stores where keys are held, never the values.
+5. A plugin is installed once per pack and enabled per wolf.

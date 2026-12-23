@@ -77,4 +77,4 @@ The design docs are frozen; each departure has a record in `docs/architecture/de
 - [0047](decisions/0047-attachment-upload-streaming.md): streamed uploads and the `relayBody` capability.
 - [0048](decisions/0048-cross-wolf-list-unavailable-and-thread-scopes.md): the `unavailable` field, thread scopes, and offline staying a 503.
 
-Design: [13. Console, section 5](../design/restructure/13-console.md#5-the-thread-move), [04. Thread, section 8](../design/restructure/04-thread.md#8-remote-client), [06. Contract, section 5](../design/restructure/06-contract.md#5-distributed-and-all-local). Related: [reliability.md](reliability.md), [thread.md](thread.md), [sdk.md](sdk.md).
+Design: 13. Console, section 5, 04. Thread, section 8, 06. Contract, section 5. Related: [reliability.md](reliability.md), [thread.md](thread.md), [sdk.md](sdk.md).

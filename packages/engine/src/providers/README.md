@@ -99,4 +99,4 @@ A wrong `apiVersion`, a missing `requiredEnv` variable, an id that clashes with 
 
 ## When models.json is regenerated from wolf.yaml
 
-wolfd rebuilds a wolf's `models.json` at start whenever its wolf.yaml has a `models:` block, for local wolves and for VPS wolves (home `wolf-<id>`) alike; wolf.yaml is the source of truth and hand edits are overwritten. Without a `models:` block the file is left alone, and so it is when the wolf's location cannot be detected or `WOLFPACK_MODELS_FILE` is set. Each start logs one `models: …` line saying which happened.
+wolfd rebuilds a wolf's `models.json` at start whenever its wolf.yaml has a `models:` block, for local wolves and for VPS wolves (home `wolf-<id>`) alike; wolf.yaml is the source of truth and hand edits are overwritten. Without a `models:` block the file is left alone, and so it is when the wolf's location cannot be detected or `WOLFPACK_MODELS_FILE` is set (that skip happens in wolfd's start path, not in the regeneration function). Each start logs one `models: …` line saying which happened.

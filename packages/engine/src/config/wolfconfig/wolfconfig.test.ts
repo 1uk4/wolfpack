@@ -4,13 +4,17 @@ import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultSocketPath, defaultWolvesRoot, discoverWolves, loadWolfConfig, WolfConfigError } from "./load.js";
 import { applyWolfMemoryModel, applyWolfTierOverrides, resolveWolfModel, TierResolutionError } from "./tiers.js";
+import { registerAdapter } from "../../providers/adapters/registry.js";
 import { STARTER_PACK_MODELS, detectWolfLocation, engineSteps, regenerateWolfModelsFile, resolveModelTable, type ModelTable } from "../../models/tiers.js";
 
 let tmp: string;
 beforeEach(() => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "wolfconfig-"));
 });
-afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
+afterEach(() => {
+  vi.unstubAllEnvs();
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
 
 function wolf(name: string, yaml: string): string {
   const dir = path.join(tmp, name);
@@ -363,7 +367,8 @@ describe("wolf.yaml models:", () => {
     expect(fs.readFileSync(mj, "utf8")).toBe("keep");
   });
 
-  it("regenerates models.json for a VPS wolf (wolf-<id> home) that has a models: block", () => {
+  it("regenerates models.json for a VPS wolf (wolf-<id> under the home root) that has a models: block", () => {
+    vi.stubEnv("WOLFPACK_HOME_ROOT", path.join(tmp, "home"));
     const file = wolf("home/wolf-abc", YAML);
     const mj = path.join(path.dirname(file), "models.json");
     fs.writeFileSync(mj, "stale");
@@ -373,6 +378,24 @@ describe("wolf.yaml models:", () => {
     const t = JSON.parse(fs.readFileSync(mj, "utf8")) as ModelTable;
     expect(t.location).toBe("vps");
     expect(t.tiers.smart.piModel).toBe("claude-stateless/claude-sonnet-5-5");
+  });
+
+  it("regenerates a VPS wolf's tiers from wolf.yaml alone when every tier names a plug-in provider and the pack has no models: block", () => {
+    vi.stubEnv("WOLFPACK_HOME_ROOT", path.join(tmp, "home"));
+    registerAdapter("fixture-plugin", () => ({}) as never);
+    const tier = (m: string) => `    provider: fixture-plugin\n    model: ${m}\n`;
+    const file = wolf(
+      "home/wolf-px",
+      `name: px\nplugins: [fixture-plugin]\nmodels:\n  main:\n${tier("m-main")}  smart:\n${tier("m-smart")}  fast:\n${tier("m-fast")}`,
+    );
+    const cfg = loadWolfConfig(file, { home: "/h" }).config;
+    const r = regenerateWolfModelsFile({ wolfYaml: file, models: cfg.capability.models, packConfigFile: path.join(tmp, "no-pack.yaml") });
+    expect(r.status).toBe("written");
+    const t = JSON.parse(fs.readFileSync(r.path, "utf8")) as ModelTable;
+    expect(t.location).toBe("vps");
+    expect(t.tiers.main).toMatchObject({ provider: "fixture-plugin", piProvider: "fixture-plugin", piModel: "fixture-plugin/m-main" });
+    expect(t.tiers.smart).toMatchObject({ provider: "fixture-plugin", piProvider: "fixture-plugin", piModel: "fixture-plugin/m-smart" });
+    expect(t.tiers.fast).toMatchObject({ provider: "fixture-plugin", piProvider: "fixture-plugin", piModel: "fixture-plugin/m-fast" });
   });
 
   it("leaves a VPS wolf's models.json alone without a models: block", () => {
@@ -390,6 +413,11 @@ describe("wolf.yaml models:", () => {
     fs.writeFileSync(path.join(path.dirname(v), "models.json"), '{"location":"vps"}');
     expect(detectWolfLocation(v)).toBe("vps");
     expect(detectWolfLocation(wolf("elsewhere/e", "name: e\n"))).toBe("unknown");
+    // a wolf-<id> dir counts as VPS only directly under the home root
+    expect(detectWolfLocation(wolf("tmpish/wolf-test", "name: t\n"))).toBe("unknown");
+    vi.stubEnv("WOLFPACK_HOME_ROOT", path.join(tmp, "tmpish"));
+    expect(detectWolfLocation(wolf("tmpish/wolf-test", "name: t\n"))).toBe("vps");
+    expect(detectWolfLocation(wolf("tmpish/dev-checkout", "name: t\n"))).toBe("unknown");
   });
 
   it("keeps the old file byte-identical when resolving throws (no pack config)", () => {

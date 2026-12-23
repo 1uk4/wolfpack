@@ -204,6 +204,8 @@ export interface ModelTable {
   warnings: string[];
 }
 
+const DEFAULT_TRANSPORT: Record<WolfLocation, Transport> = { local: "subscription", vps: "api" };
+
 export interface ResolveInput {
   pack: PackModels | undefined;
   wolf?: WolfModels;
@@ -235,13 +237,14 @@ function isTransport(value: unknown): value is Transport {
 export function resolveModelTable(input: ResolveInput): ModelTable {
   const { pack, wolf, location } = input;
   const warnings: string[] = [];
-  if (!pack) throw new ModelConfigError("No models: block in the pack config");
 
-  // Transport: wolf.yaml > pack default for the wolf's location.
-  const packTransport = pack.transport?.[location];
-  if (!isTransport(packTransport)) {
-    throw new ModelConfigError(`Pack models.transport.${location} must be one of ${TRANSPORTS.join("|")} (got ${JSON.stringify(packTransport)})`);
+  // Transport: wolf.yaml > pack default for the wolf's location > the built-in default (a missing pack block or key is not an error).
+  // Cosmetic when every tier sets a provider: the tier's provider wins over the transport's.
+  const rawTransport = pack?.transport?.[location];
+  if (rawTransport !== undefined && !isTransport(rawTransport)) {
+    throw new ModelConfigError(`Pack models.transport.${location} must be one of ${TRANSPORTS.join("|")} (got ${JSON.stringify(rawTransport)})`);
   }
+  const packTransport: Transport = rawTransport ?? DEFAULT_TRANSPORT[location];
   let transport: Transport = packTransport;
   let transportSource: ModelSource = "pack";
   if (wolf?.transport !== undefined) {
@@ -256,13 +259,14 @@ export function resolveModelTable(input: ResolveInput): ModelTable {
 
   const tiers = {} as Record<Tier, ResolvedTier>;
   for (const tier of TIERS) {
-    const packTier = pack[tier];
+    const packTier = pack?.[tier];
     const wolfTier = wolf?.models?.[tier];
 
-    const packModel = nonEmpty(packTier?.model);
-    if (!packModel) throw new ModelConfigError(`Pack models.${tier}.model is not set`);
+    // A tier wolf.yaml gives a model for resolves without a pack entry; one covered by neither is an error.
     const wolfModel = nonEmpty(wolfTier?.model);
+    const packModel = nonEmpty(packTier?.model);
     const model = wolfModel ?? packModel;
+    if (!model) throw new ModelConfigError(pack ? `Pack models.${tier}.model is not set` : "No models: block in the pack config");
     const modelSource: ModelSource = wolfModel ? "wolf" : "pack";
     if (!KNOWN_MODELS.includes(model)) {
       warnings.push(`${tier}: unknown model "${model}" (${modelSource}) — check for a typo`);
@@ -402,7 +406,9 @@ export function detectWolfLocation(wolfYaml: string): WolfLocation | "unknown" {
     /* no readable file: fall through to the layout */
   }
   if (path.basename(path.dirname(dir)) === "local") return "local";
-  return path.basename(dir).startsWith("wolf-") ? "vps" : "unknown";
+  // VPS wolf: `wolf-<id>` directly under the documented root only (a `/tmp/wolf-test` or dev checkout stays unknown).
+  const root = path.resolve(process.env.WOLFPACK_HOME_ROOT || "/home");
+  return path.dirname(dir) === root && path.basename(dir).startsWith("wolf-") ? "vps" : "unknown";
 }
 
 export type RegenerateStatus = "no-models-block" | "unknown-location" | "unchanged" | "written";

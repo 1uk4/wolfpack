@@ -25,23 +25,28 @@ fi
 NODE_VERSION=$(node --version)
 green "✓ Node.js $NODE_VERSION"
 
+NODE_MAJOR=$(echo "$NODE_VERSION" | sed 's/v//' | cut -d. -f1)
+NODE_MINOR=$(echo "$NODE_VERSION" | sed 's/v//' | cut -d. -f2)
+if [[ "$NODE_MAJOR" -lt 22 || ( "$NODE_MAJOR" -eq 22 && "$NODE_MINOR" -lt 18 ) ]]; then
+  red "✗ Node.js 22.18+ required (found $NODE_VERSION)"
+  dim "  With nvm:  nvm install 22 && nvm alias default 22"
+  exit 1
+fi
 if ! command -v corepack >/dev/null 2>&1; then
   red "✗ corepack not found (it ships with Node 22; reinstall Node or run: npm install -g corepack)"
   exit 1
 fi
-corepack enable
+if ! corepack enable; then
+  red "✗ corepack enable failed"
+  dim "  try: sudo corepack enable, or npm i -g pnpm"
+  exit 1
+fi
 if ! command -v pnpm >/dev/null 2>&1; then
   red "✗ pnpm not available through corepack"
   exit 1
 fi
 green "✓ pnpm $(pnpm --version)"
 
-NODE_MAJOR=$(echo "$NODE_VERSION" | sed 's/v//' | cut -d. -f1)
-if [[ "$NODE_MAJOR" -lt 22 ]]; then
-  red "✗ Node.js 22+ required (found $NODE_VERSION)"
-  dim "  pi 1.0.x needs Node 22. With nvm:  nvm install 22 && nvm alias default 22"
-  exit 1
-fi
 echo
 
 # 2. Install dependencies
@@ -58,21 +63,34 @@ echo
 
 # 4. Link CLI globally
 bold "▸ Linking wolfpack CLI..."
+# pnpm needs a global bin directory that is on PATH. Ask pnpm where it is instead of guessing.
+if [[ -z "${PNPM_HOME:-}" ]]; then
+  dim "  PNPM_HOME is not set; running pnpm setup..."
+  if ! SETUP_OUT=$(pnpm setup 2>&1); then
+    red "✗ pnpm setup failed:"
+    echo "$SETUP_OUT"
+    exit 1
+  fi
+  PNPM_HOME=$(printf '%s\n' "$SETUP_OUT" | sed -n 's/^export PNPM_HOME="\(.*\)"$/\1/p' | head -1)
+  if [[ -z "$PNPM_HOME" ]]; then
+    PNPM_HOME=$(pnpm bin --global 2>/dev/null || true)
+  fi
+  [[ -n "$PNPM_HOME" ]] && export PNPM_HOME
+fi
+if [[ -n "${PNPM_HOME:-}" ]]; then
+  case ":$PATH:" in
+    *":$PNPM_HOME:"*) ;;
+    *) export PATH="$PNPM_HOME:$PATH" ;;
+  esac
+fi
 cd packages/cli
-pnpm link --global
+if ! pnpm link --global; then
+  red "✗ pnpm link --global failed"
+  dim "  Run: pnpm setup   then open a new terminal and run ./install.sh again"
+  exit 1
+fi
 cd "$SCRIPT_DIR"
 green "✓ wolfpack command installed"
-echo
-
-# 5. Install the pi coding agent globally (the runtime every wolf uses)
-bold "▸ Checking pi runtime..."
-if command -v pi >/dev/null 2>&1; then
-  green "✓ pi $(pi --version 2>/dev/null | head -1)"
-else
-  dim "  Installing @earendil-works/pi-coding-agent globally..."
-  npm install -g @earendil-works/pi-coding-agent
-  green "✓ pi installed"
-fi
 echo
 
 # 6. Scaffold ~/.wolfpack (shared secrets live here, outside the repo)
@@ -91,26 +109,15 @@ else
 fi
 echo
 
-# 7. Ensure an SSH key for reaching VPS hosts
-bold "▸ Checking SSH key for hosts..."
-if [[ -f "$HOME/.ssh/wolfpack" || -f "$HOME/.ssh/id_ed25519" ]]; then
-  green "✓ SSH key present"
-else
-  dim "  No wolfpack SSH key found. Generate one with:"
-  dim "    ssh-keygen -t ed25519 -f ~/.ssh/wolfpack"
-fi
-echo
-
 # 8. Verify
 if command -v wolfpack >/dev/null 2>&1; then
   WOLFPACK_PATH=$(which wolfpack)
   green "✓ wolfpack available at: $WOLFPACK_PATH"
 else
-  red "⚠ wolfpack not in PATH"
+  red "⚠ wolfpack is installed but not on PATH in this shell: open a new terminal"
   PNPM_BIN=$(pnpm bin --global 2>/dev/null || echo "$HOME/.local/share/pnpm")
-  dim "  Add this to your shell config:"
+  dim "  If it is still missing there, add this to your shell config:"
   dim "    export PATH=\"$PNPM_BIN:\$PATH\""
-  exit 1
 fi
 echo
 
@@ -121,13 +128,5 @@ if ! grep -q '^ANTHROPIC_API_KEY=.\+' "$HOME/.wolfpack/.env" 2>/dev/null; then
   dim "    edit ~/.wolfpack/.env  →  ANTHROPIC_API_KEY=sk-ant-..."
   echo
 fi
-bold "Next steps (see docs/SETUP.md for the full walkthrough):"
-echo "  $(dim '# Provision a VPS host (guided wizard)')"
-echo "  wolfpack machine add <machine>"
-echo
-echo "  $(dim '# Create a 24/7 assistant wolf on it')"
-echo "  wolfpack wolf add aide <machine>"
-echo
-echo "  $(dim '# Or a local worker wolf')"
-echo "  wolfpack wolf add my-wolf <local-machine>"
-echo
+bold "next: wolfpack doctor, then wolfpack up"
+dim "  quickstart: docs/quickstart.md"

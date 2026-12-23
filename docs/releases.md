@@ -1,5 +1,7 @@
 # Releases: the owner-merged PR flow
 
+> **Optional and advanced.** You do not need this for the [quickstart](quickstart.md). It describes running or releasing Wolfpack on your own hosts.
+
 Agents never merge a PR and never push `stable`. They open a PR that explains itself, and the owner merges it on GitHub. (`prepare` pushes only the `wolf/<wolf>` branch, without force.)
 
 ## The flow

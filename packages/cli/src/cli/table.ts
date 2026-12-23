@@ -98,6 +98,13 @@ const io = (ctx: Ctx, flags: Flags) => ({ json: ctx.json || flags.json === true,
 
 export const COMMANDS: Command[] = [
   {
+    group: "doctor",
+    summary: "Check this machine can run a local pack (Node, pnpm, git, build, API key, home, ports, network); exit 1 when a required check fails",
+    args: [],
+    flags: [],
+    run: async ({ ctx }) => code(await (await import("../commands/doctor.js")).doctorCmd({ json: ctx.json })),
+  },
+  {
     group: "pack",
     verb: "init",
     summary: "Write the starter pack models into an empty pack (pack.put)",
@@ -480,6 +487,19 @@ export const COMMANDS: Command[] = [
       const r = await import("../commands/run.js");
       return code(await r.runCmd(await r.realRunDeps(), { name: args[0], list: b(flags.list), args: args.slice(1), json: ctx.json, yes: ctx.yes }));
     },
+  },
+  {
+    group: "up",
+    summary:
+      "Run a local pack of one in the foreground: scaffold a wolf, start wolfd and the console, print the URL (needs an Anthropic API key, or --subscription)",
+    args: [],
+    flags: [
+      { name: "wolf", type: "string", summary: "Wolf name (default scout)" },
+      { name: "wolfd-port", type: "number", summary: "wolfd port (default 3141)" },
+      { name: "console-port", type: "number", summary: "Console port (default 3300)" },
+      { name: "subscription", type: "boolean", summary: "Use your Claude login instead of an API key" },
+    ],
+    run: async ({ flags }) => code(await (await import("../commands/up.js")).upCmd(flags)),
   },
   {
     group: "whoami",

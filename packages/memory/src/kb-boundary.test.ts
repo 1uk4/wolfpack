@@ -19,7 +19,7 @@ import { describe, expect, it } from "vitest";
 const MEMORY_SRC = dirname(fileURLToPath(import.meta.url));
 const REPO = join(MEMORY_SRC, "..", "..", "..");
 
-const SKIP = new Set(["node_modules", "dist", ".next", ".git", "fixtures", "docs"]);
+const SKIP = new Set(["node_modules", "dist", ".next", ".git", "__fixtures__", "docs"]);
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((n) => {
     if (SKIP.has(n)) return [];

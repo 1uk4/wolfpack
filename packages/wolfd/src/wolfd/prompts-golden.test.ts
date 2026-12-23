@@ -9,7 +9,7 @@
  * G. Every shipped subagent profile with the standards it gets appended (what a child's instructions start with), the
  *    child's own wrapper (with and without a worktree), the standalone prompts (grilling, to-spec, to-tickets, orchestrator rules).
  *
- * Fixtures: fixtures/prompts/A-main-wolf/ and G-subagents/. Temp paths are replaced by <TMP>.
+ * Fixtures: __fixtures__/prompts/A-main-wolf/ and G-subagents/. Temp paths are replaced by <TMP>.
  *
  * A failure means a prompt's text changed. If that was deliberate, review the diff and rewrite the fixtures:
  *
@@ -29,7 +29,7 @@ import { answerText, supersededNotes } from "./cards/cards.js";
 import { composeProjectContext } from "./context/context.js";
 import { childInstructions, describeChange, piDurableCompactionPrompts } from "@wolfpack/prompts";
 
-const dir = join(__dirname, "testing", "fixtures", "prompts");
+const dir = join(__dirname, "testing", "__fixtures__", "prompts");
 let tmp: string;
 beforeEach(() => {
   tmp = mkdtempSync(join(tmpdir(), "golden-wolfd-"));

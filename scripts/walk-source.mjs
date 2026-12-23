@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 const SOURCE = /\.(ts|tsx|mts|js|mjs|cjs)$/;
 const TEST = /\.(test|spec)\.[cm]?[jt]sx?$|(^|\/)__tests__\//;
-const SKIP = new Set(["dist", "node_modules", ".next", "fixtures"]);
+const SKIP = new Set(["dist", "node_modules", ".next", "__fixtures__"]);
 
 /** True for a test file or a file in a testing/ helper folder. */
 export function isTestOnly(path) {

@@ -133,7 +133,7 @@ function withoutComments(src: string): string {
 describe("one reader of memory/topics", () => {
   it("no source outside the den helpers names memory/topics", () => {
     const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
-    const SKIP = new Set(["node_modules", "dist", ".next", ".git", "fixtures", "docs"]);
+    const SKIP = new Set(["node_modules", "dist", ".next", ".git", "__fixtures__", "docs"]);
     const walk = (d: string): string[] => readdirSync(d).flatMap((n) => {
       if (SKIP.has(n)) return [];
       const p = join(d, n);

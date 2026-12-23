@@ -14,10 +14,17 @@ export interface SdkOptions {
   reopenDelayMs?: number;
   /** The wait between reopens (tests pass a recorder). */
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
+  /** The clock used to time how long a stream stayed open (tests inject one). */
+  now?: () => number;
 }
+
+/** A stream that closed sooner than this after opening is not a normal turn-end close: the reopen waits MIN_REOPEN_MS. */
+const SHORT_STREAM_MS = 1000;
+const MIN_REOPEN_MS = 250;
 
 export function createSdkThreadApi(client: SdkClient, options: SdkOptions = {}): ThreadApi {
   const base = options.reopenDelayMs ?? 1000;
+  const now = options.now ?? Date.now;
   const sleep = options.sleep ?? realSleep;
   return {
     snapshotFirst: true,
@@ -104,6 +111,7 @@ export function createSdkThreadApi(client: SdkClient, options: SdkOptions = {}):
       let cursor = opts.cursor;
       let idle = 0;
       while (!opts.signal?.aborted) {
+        const openedAt = now();
         let frames = 0;
         let lost = false;
         for await (const e of client.threads.stream(
@@ -133,6 +141,8 @@ export function createSdkThreadApi(client: SdkClient, options: SdkOptions = {}):
         // resume with an immediate [DONE] is never hot-looped.
         if (frames > 0 || lost) {
           idle = 0;
+          // Never a tight loop: a stream that closed right after opening (a stale snapshot each time, or a resync) waits a floor delay.
+          if (now() - openedAt < SHORT_STREAM_MS) await sleep(MIN_REOPEN_MS, opts.signal);
           continue;
         }
         idle++;

@@ -119,7 +119,9 @@ describe("watchThread on the SDK", () => {
     ]);
     const ctl = new AbortController();
     const rs = recordedSleep();
+    let t = 0;
     const api = createSdkThreadApi(v1 as never, {
+      now: () => (t += 5000), // each stream stayed open for a normal turn
       sleep: async (ms) => {
         await rs.sleep(ms);
         ctl.abort();
@@ -135,6 +137,35 @@ describe("watchThread on the SDK", () => {
     // Only the empty third close waits; the two closes with frames reopened without any sleep.
     assert.deepEqual(rs.delays, [1000]);
     assert.equal(v1.calls.length, 3);
+  });
+
+  it("spaces reopens by a floor delay when streams close within a second, even with frames or a resync", async () => {
+    const v1 = fakeV1([
+      {
+        frames: [{ id: "boot1:8", event: ev(8, { type: "snapshot" }) }],
+        then: "end",
+      },
+      { frames: [{ id: "boot2:1", event: { type: "resync" } }], then: "end" },
+      {
+        frames: [{ id: "boot1:9", event: ev(9, { type: "snapshot" }) }],
+        then: "end",
+      },
+    ]);
+    const ctl = new AbortController();
+    const rs = recordedSleep();
+    const api = createSdkThreadApi(v1 as never, {
+      now: () => 0, // every stream closes at the instant it opened
+      sleep: async (ms) => {
+        await rs.sleep(ms);
+        if (rs.delays.length === 3) ctl.abort();
+      },
+    });
+    for await (const _ of api.watchThread("t1", {
+      cursor: "boot1:7",
+      signal: ctl.signal,
+    }))
+      void _;
+    assert.deepEqual(rs.delays, [250, 250, 250]);
   });
 
   it("reopens from the last cursor after a clean close, and only empty closes back off", async () => {
@@ -158,7 +189,9 @@ describe("watchThread on the SDK", () => {
     ]);
     const ctl = new AbortController();
     const rs = recordedSleep();
+    let t = 0;
     const api = createSdkThreadApi(v1 as never, {
+      now: () => (t += 5000), // streams stay open for a normal turn
       sleep: async (ms) => {
         await rs.sleep(ms);
         if (rs.delays.length === 3) ctl.abort();
@@ -231,7 +264,9 @@ describe("watchThread on the SDK", () => {
     ]);
     const ctl = new AbortController();
     const states: string[] = [];
+    let t = 0;
     const api = createSdkThreadApi(v1 as never, {
+      now: () => (t += 5000), // streams stay open for a normal turn
       sleep: async () => ctl.abort(),
     });
     for await (const _ of api.watchThread("t1", {

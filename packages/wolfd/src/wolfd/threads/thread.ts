@@ -164,7 +164,7 @@ export class ThreadRuntime {
     readonly conv: EngineConversation,
     private readonly host: ThreadHost,
   ) {
-    this.replay = new ThreadReplay({ threadId: summary.id, running: () => this.running, detail: () => this.detail() });
+    this.replay = new ThreadReplay({ threadId: summary.id, running: () => this.running, detail: () => this.detail(), closed: () => !!this.summary.closed });
     this.compaction = new ThreadCompaction(conv, summary.id);
     this.cards = new CardTracker(summary.id, (card) => sourceOf(card, this.summary));
     this.held = new HeldQueue({
@@ -262,6 +262,7 @@ export class ThreadRuntime {
   async close(): Promise<void> {
     this.held.close(); // held messages stay on disk (replayed when the thread loads again)
     this.disarmWatchdog();
+    this.replay.close(); // release held thread streams (their sockets, keepalives and subscribers)
     await this.watch?.stop().catch(() => {});
     await this.pump?.catch(() => {});
     // The conversation is gone (deleted, closed or shutting down): free its frozen-section memory.

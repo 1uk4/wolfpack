@@ -70,6 +70,8 @@ export interface CommitHooks {
   /** Proceed although the new tree has collapsed (see collapseGuardFires). */
   allowCollapse?: boolean;
   notify?: (msg: string) => void;
+  /** The restore-point stamp, when the caller already fixed one (so a copy it made under the same name matches). Default: the clock now. */
+  stamp?: string;
 }
 
 function writeSynced(path: string, data: string): void {
@@ -231,7 +233,7 @@ export function commitRebuild(roots: KbRoots, plan: RebuildCommitPlan, hooks: Co
   const others = otherDomainSections(roots, plan.domain, hooks.notify);
 
   // ── timestamped backups ──
-  const stamp = backupStamp();
+  const stamp = hooks.stamp ?? backupStamp();
   const sf = sectionsFile(roots);
   if (existsSync(sf)) copyFileSync(sf, sectionsBackupFile(roots, stamp));
   writeSynced(rebuildOldValuesFile(roots, stamp), JSON.stringify({ format: 2, domain: plan.domain, at: new Date().toISOString(), entries: {} }, null, 1)); // format 2: the restore point is the sections copy alone; entry files are never part of it

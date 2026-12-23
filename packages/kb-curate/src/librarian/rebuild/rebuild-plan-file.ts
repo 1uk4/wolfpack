@@ -226,6 +226,8 @@ export interface ApplyOptions extends Pick<CommitHooks, "vectorOf" | "notify" | 
   vectors?: EntryVector[];
   /** Where the pre-apply copy of the domain goes: `<backupDir>/<stamp>/`. */
   backupDir: string;
+  /** Test seam: the clock the backup stamp is read from (once per apply). */
+  now?: () => Date;
 }
 
 export function applyPlanFile(roots: KbRoots, planPath: string, o: ApplyOptions): { stamp: string; entriesWritten: number; orphansPlaced: string[]; backupDir: string } {
@@ -239,13 +241,12 @@ export function applyPlanFile(roots: KbRoots, planPath: string, o: ApplyOptions)
   if (baseSectionsHash(roots, p.domain) !== p.baseSectionsHash) {
     throw new PlanRefusedError("rebuild apply: the domain's sections changed since the plan was made (a reorg or another rebuild); nothing was written. Preview again");
   }
-  const before = new Set(listRebuildBackups(roots));
-  const copy = join(o.backupDir, backupStamp());
+  const stamp = backupStamp(o.now?.()); // read once: the copy dir, the restore point and the returned stamp share it
+  const copy = join(o.backupDir, stamp);
   copyDomainBackup(roots, p.domain, copy);
   const plan = toRebuildPlan(p);
   if (o.vectors) setCentroids(plan, o.vectors);
-  const r = commitRebuild(roots, plan, { allowCollapse: p.flags.allowCollapse, vectorOf: o.vectorOf, notify: o.notify, writeFile: o.writeFile, rename: o.rename });
-  const stamp = listRebuildBackups(roots).find((s) => !before.has(s));
-  if (!stamp) throw new Error("rebuild apply: committed, but no restore point was recorded");
+  const r = commitRebuild(roots, plan, { allowCollapse: p.flags.allowCollapse, vectorOf: o.vectorOf, notify: o.notify, writeFile: o.writeFile, rename: o.rename, stamp });
+  if (!listRebuildBackups(roots).includes(stamp)) throw new Error("rebuild apply: committed, but no restore point was recorded");
   return { stamp, ...r, backupDir: copy };
 }

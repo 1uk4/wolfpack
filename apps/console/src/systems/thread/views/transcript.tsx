@@ -22,6 +22,7 @@ import { SubagentMessage } from "./cards/subagent-message";
 import { ThreadMessage } from "./cards/thread-message";
 import { parseSubagentMessage, type ChildThread } from "../model/subagent-message";
 import { parseThreadMessage } from "../model/thread-message";
+import { keepHeaderTop, shouldFollow, type HeaderAnchor } from "./scroll-anchor";
 import { CompactionDivider } from "./compaction-divider";
 import { useEarlierScroll } from "./earlier-scroll";
 import { cn } from "../../../shared/ui/cn";
@@ -120,6 +121,40 @@ function ScrollKeeper({ active }: { active: boolean }): null {
       frozen.current = true;
     }; // hide: note once more, then freeze
   }, [active, scrollRef]);
+  return null;
+}
+
+/** Selector for the headers that expand or collapse a block (tool rows, reasoning, compaction summary). */
+const TOGGLE = "[aria-expanded], summary";
+
+/**
+ * A reader's own expand or collapse must not move the view. On click of a toggle the library's follow is released (so the growth
+ * cannot pull the view to the bottom) and, once the layout has changed, the header goes back to its old offset from the top.
+ */
+function ToggleAnchor(): null {
+  const { scrollRef, stopScroll } = useStickToBottomContext();
+  const stop = useRef(stopScroll);
+  stop.current = stopScroll;
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const onClick = (e: MouseEvent) => {
+      const header = (e.target as Element | null)?.closest?.(TOGGLE);
+      if (!header || !el.contains(header)) return;
+      const before: HeaderAnchor = { scrollTop: el.scrollTop, headerTop: header.getBoundingClientRect().top - el.getBoundingClientRect().top };
+      if (!shouldFollow({ wasAtBottom: true, userToggle: true })) stop.current();
+      const fix = () => {
+        if (!header.isConnected) return;
+        el.scrollTop = keepHeaderTop(before, header.getBoundingClientRect().top - el.getBoundingClientRect().top);
+      };
+      requestAnimationFrame(() => {
+        fix();
+        requestAnimationFrame(fix);
+      });
+    };
+    el.addEventListener("click", onClick, true);
+    return () => el.removeEventListener("click", onClick, true);
+  }, [scrollRef]);
   return null;
 }
 
@@ -230,6 +265,7 @@ export function Transcript({
   return (
     <Conversation className="min-h-0 flex-1">
       <ScrollKeeper active={active} />
+      <ToggleAnchor />
       <EarlierTop hasMore={hasMore} loadingEarlier={loadingEarlier} earlierCount={earlierCount} loadEarlier={loadEarlier} />
       <ConversationContent data-testid="transcript-column" className="w-full px-4 pb-10 pt-[calc(1rem+var(--status-offset,0px))] md:px-6">
         {(hasMore || loadingEarlier) && (

@@ -12,11 +12,11 @@ import { fileURLToPath } from "node:url";
 import { CliError } from "../cli/errors.js";
 import { UsageError } from "../cli/parse.js";
 
-export const SERVICE_NAME = "wolfpack-workerd";
-export const LAUNCHD_LABEL = "com.wolfpack.workerd";
-export const DEFAULT_PORT = 7142;
+const SERVICE_NAME = "wolfpack-workerd";
+const LAUNCHD_LABEL = "com.wolfpack.workerd";
+const DEFAULT_PORT = 7142;
 
-export const TAILSCALE_HINT = "is this machine on your Tailscale network? install tailscale and run `tailscale up`";
+const TAILSCALE_HINT = "is this machine on your Tailscale network? install tailscale and run `tailscale up`";
 
 export interface JoinOptions {
   hub: string;
@@ -29,7 +29,7 @@ export interface JoinOptions {
   noStart?: boolean;
 }
 
-export interface JoinPaths {
+interface JoinPaths {
   home: string;
   configDir: string;
   keyFile: string;
@@ -61,7 +61,7 @@ export interface JoinDeps {
 }
 
 /** http(s) hub URL without a trailing slash. */
-export function normalizeHub(raw: string): string {
+function normalizeHub(raw: string): string {
   const url = raw.trim().replace(/\/+$/, "");
   let u: URL;
   try {
@@ -73,7 +73,7 @@ export function normalizeHub(raw: string): string {
   return url;
 }
 
-export function resolvePaths(o: JoinOptions, d: Pick<JoinDeps, "home" | "env" | "node" | "defaultWorkerd">): JoinPaths {
+function resolvePaths(o: JoinOptions, d: Pick<JoinDeps, "home" | "env" | "node" | "defaultWorkerd">): JoinPaths {
   const configDir = d.env.WORKERD_CONFIG_DIR?.trim() || path.join(d.home, ".wolfpack", "workerd");
   const port = o.port ?? DEFAULT_PORT;
   if (!Number.isInteger(port) || port < 1024 || port > 65535 || port === 3141 || port === 3150 || port === 7141 || port === 3230)
@@ -93,14 +93,14 @@ export function resolvePaths(o: JoinOptions, d: Pick<JoinDeps, "home" | "env" | 
 const wolfdEntry = (p: JoinPaths) => path.join(path.dirname(p.workerd), "wolfd", "wolfd.mjs");
 
 /** The workerd command line, shared by both service formats. */
-export function workerdArgs(p: JoinPaths): string[] {
+function workerdArgs(p: JoinPaths): string[] {
   return [p.node, p.workerd, "--wolves", p.wolvesDir, "--host", "127.0.0.1", "--port", String(p.port), "--key-file", p.keyFile];
 }
 
 /** A systemd word: double-quoted, with \\ and " escaped, and % and $ doubled (systemd expands both specifiers and variables). */
 const q = (s: string) => `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/%/g, "%%").replace(/\$/g, "$$$$")}"`;
 
-export function systemdUnit(p: JoinPaths): string {
+function systemdUnit(p: JoinPaths): string {
   return `[Unit]
 Description=Wolfpack worker (workerd)
 After=network-online.target
@@ -124,7 +124,7 @@ WantedBy=default.target
 
 const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-export function launchdPlist(p: JoinPaths, envPath: string): string {
+function launchdPlist(p: JoinPaths, envPath: string): string {
   const args = workerdArgs(p)
     .map((a) => `    <string>${xml(a)}</string>`)
     .join("\n");
@@ -153,7 +153,7 @@ ${args}
 `;
 }
 
-export function servicePath(platform: NodeJS.Platform, home: string): string {
+function servicePath(platform: NodeJS.Platform, home: string): string {
   return platform === "darwin"
     ? path.join(home, "Library", "LaunchAgents", `${LAUNCHD_LABEL}.plist`)
     : path.join(home, ".config", "systemd", "user", `${SERVICE_NAME}.service`);

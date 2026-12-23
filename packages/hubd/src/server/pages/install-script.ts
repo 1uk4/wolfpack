@@ -10,7 +10,7 @@
  * and there is no skip path (only a local --bundle-file may omit its sha256, and says so).
  * Do not use a shell brace-dollar in the text below: this is a template literal (write `$name`, and double every backslash).
  */
-export const BUNDLE_REPO_URL = "https://github.com/1uk4/wolfpack/releases/download";
+const BUNDLE_REPO_URL = "https://github.com/1uk4/wolfpack/releases/download";
 
 export const INSTALL_SCRIPT = `#!/bin/sh
 # Wolfpack worker installer: installs the wolfpack bundle for this user and joins this machine to a hub.

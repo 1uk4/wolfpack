@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { createAdapter } from "../providers/adapters/index.js";
+import { createAdapter, registerWarm, warmFor } from "../providers/adapters/index.js";
 import { loadPlugins, loadWolfPlugins, pluginCatalog, pluginLabel } from "./index.js";
 import { PROVIDER_FACTORIES } from "../providers/index.js";
 
@@ -131,5 +131,40 @@ describe("loadPlugins", () => {
     );
     plugin("fixture-badrow", { apiVersion: 1, providers: ["fixture-badrow"] }, withCatalog(`{ provider: "fixture-badrow", label: "X", models: [{ id: "", label: "n" }] }`));
     await expect(loadPlugins({ enabled: ["fixture-badrow"], dir, env: {} })).rejects.toThrow(/Plug-in fixture-badrow: its catalog is not valid/);
+  });
+
+  it("rejects a manifest label that is empty, not a string or over 64 characters", async () => {
+    for (const [n, label] of [["empty", " "], ["num", 5], ["long", "x".repeat(65)]] as const) {
+      plugin(`fixture-label-${n}`, { apiVersion: 1, label, providers: [`fixture-label-${n}`] }, echo());
+      await expect(loadPlugins({ enabled: [`fixture-label-${n}`], dir, env: {} })).rejects.toThrow('"label" in its wolfpack manifest must be a non-empty string of at most 64 characters');
+    }
+  });
+
+  it("a refused load leaves every registry clean, and a retry after the fix succeeds", async () => {
+    const code = `export default { apiVersion: 1, createProvider: () => ({}), createEngineAdapter: () => ({}), warm: async () => {} };`;
+    plugin("fixture-rb", { apiVersion: 1, providers: ["fixture-rb"], engineProviders: ["anthropic"] }, code);
+    await expect(loadPlugins({ enabled: ["fixture-rb"], dir, env: {} })).rejects.toThrow(/anthropic.*already registered/);
+    expect(PROVIDER_FACTORIES["fixture-rb"]).toBeUndefined();
+    expect(warmFor("fixture-rb")).toBeUndefined();
+    expect(pluginLabel("fixture-rb")).toBeUndefined();
+    plugin("fixture-rb", { apiVersion: 1, providers: ["fixture-rb"], engineProviders: ["fixture-rb"] }, code);
+    await loadPlugins({ enabled: ["fixture-rb"], dir, env: {} });
+    expect(PROVIDER_FACTORIES["fixture-rb"]).toBeTypeOf("function");
+    expect(warmFor("fixture-rb")).toBeTypeOf("function");
+  });
+
+  it("refuses to overwrite an existing warm-up and registers nothing of the plug-in", async () => {
+    const existing = async () => {};
+    registerWarm("fixture-wc", existing);
+    plugin("fixture-wc", { apiVersion: 1, providers: ["fixture-wc"] }, `export default { apiVersion: 1, createProvider: () => ({}), warm: async () => {} };`);
+    await expect(loadPlugins({ enabled: ["fixture-wc"], dir, env: {} })).rejects.toThrow('a warm-up for "fixture-wc" is already registered');
+    expect(warmFor("fixture-wc")).toBe(existing);
+    expect(PROVIDER_FACTORIES["fixture-wc"]).toBeUndefined();
+  });
+
+  it("loading the same plug-in twice registers it once and does not throw", async () => {
+    plugin("fixture-twice", { apiVersion: 1, providers: ["fixture-twice"] }, echo());
+    await loadPlugins({ enabled: ["fixture-twice"], dir, env: {} });
+    await expect(loadPlugins({ enabled: ["fixture-twice"], dir, env: {} })).resolves.toEqual(["fixture-twice"]);
   });
 });

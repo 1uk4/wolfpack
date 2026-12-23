@@ -35,12 +35,12 @@ export type ModelRow = z.infer<typeof ModelRowSchema>;
 
 /**
  * One model a plug-in lists for a provider it registers (plug-in `catalog()` export). Field names and meaning follow ModelRow: `price` is USD per
- * million tokens (input, output); `contextWindow` is tokens. Caps keep a plug-in's list small enough to ride a presence report.
+ * million tokens (input, output); `contextWindow` is tokens. Caps (4 providers x 32 models, id 96, label 64, hint 120) keep a maximal inventory entry near 50 KB, well under the 64 KB link frame limit that applies until the hub accepts the hello (8 MB after).
  */
 export const PluginModelRowSchema = z.object({
-  id: z.string().min(1).max(128),
-  label: z.string().min(1).max(96),
-  hint: z.string().max(200).optional(),
+  id: z.string().min(1).max(96),
+  label: z.string().min(1).max(64),
+  hint: z.string().max(120).optional(),
   contextWindow: z.number().int().positive().optional(),
   price: z.object({ input: z.number().nonnegative(), output: z.number().nonnegative() }).optional(),
 });
@@ -50,7 +50,7 @@ export type PluginModelRow = z.infer<typeof PluginModelRowSchema>;
 export const PluginCatalogProviderSchema = z.object({
   provider: z.string().min(1).max(64),
   label: z.string().min(1).max(64),
-  models: z.array(PluginModelRowSchema).max(64),
+  models: z.array(PluginModelRowSchema).max(32),
 });
 export type PluginCatalogProvider = z.infer<typeof PluginCatalogProviderSchema>;
 

@@ -54,7 +54,7 @@ export const InventoryEntrySchema = z.object({
   /** A hubd entry only: how hubd's curator and sweeps reach Claude. "subscription" = CLAUDE_CODE_OAUTH_TOKEN is set, "api" = ANTHROPIC_API_KEY is set, "none" = neither. Derived by hubd; never the credential. */
   memoryTransport: z.enum(["subscription", "api", "none"]).optional(),
   /** A wolfd entry only: the providers its plug-ins register, with their model lists (plug-in `catalog()`), for the model picker. Absent = none, or an older wolfd. */
-  providers: z.array(PluginCatalogProviderSchema).max(8).optional(),
+  providers: z.array(PluginCatalogProviderSchema).max(4).optional(),
   /** A workerd entry only: this machine's updater is failed or installing (scripts/auto-update.mjs status file). Absent = neither, or not reported (older workerd). */
   updateState: InventoryUpdateStateSchema.optional(),
   /** Key presence per slot (workerd entries only, work-wolfpack-6EmU8pu). Never the value: only a mask. */

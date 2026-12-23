@@ -151,12 +151,16 @@ export const COMMANDS: Command[] = [
   {
     group: "wolf",
     verb: "add",
-    summary: "Create a wolf on a machine (wolves.create)",
+    summary: "Create a wolf (API-key transport) on a machine; default: this machine (wolves.create)",
     args: [
       { name: "name", required: true },
-      { name: "machine", required: true },
+      { name: "machine" },
     ],
-    flags: [],
+    flags: [
+      { name: "machine", type: "string", summary: "Machine to run on (default: this machine, from the paired workerd)" },
+      { name: "domain", type: "string", summary: "Domain (workspace) the wolf works in" },
+      { name: "model", type: "string", summary: "Main model id, e.g. claude-sonnet-5-5" },
+    ],
     run: async ({ ctx, flags, args }) => {
       // `--profile` is the global CLI profile; the old wolf-kind values are not accepted there.
       if (ctx.profile === "worker" || ctx.profile === "assistant") {
@@ -164,7 +168,17 @@ export const COMMANDS: Command[] = [
         throw new UsageError("--profile is the CLI profile, not the wolf kind");
       }
       const g = await sdk();
-      await g.wolfAdd(g.deps(ctx), io(ctx, flags), args[0]!, args[1]);
+      let localMachine: string | undefined;
+      try {
+        const { workerdConfigDir } = await import("@wolfpack/client/node");
+        const fs = await import("node:fs");
+        const path = await import("node:path");
+        const j = JSON.parse(fs.readFileSync(path.join(workerdConfigDir(), "hub.json"), "utf8")) as { hostId?: unknown };
+        if (typeof j.hostId === "string" && j.hostId) localMachine = j.hostId;
+      } catch {
+        localMachine = undefined;
+      }
+      await g.wolfAdd(g.deps(ctx), io(ctx, flags), args[0]!, s(flags.machine) ?? args[1], { domain: s(flags.domain), model: s(flags.model), localMachine });
     },
   },
   {

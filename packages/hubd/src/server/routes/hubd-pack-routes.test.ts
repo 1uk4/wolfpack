@@ -398,6 +398,18 @@ describe("machine and wolf routes", () => {
     expect(await etag()).toBe(viaPack.headers.get("etag"));
   });
 
+  it("POST /v1/wolves with domain and model creates a wolf with that domain role and an API-key main tier; an unknown model is a 400", async () => {
+    const { call, etag } = await start();
+    const bad = await call("POST", "/v1/wolves", { name: "howler", machine: "acme", domain: "demo", model: "no-such-model" }, { "If-Match": await etag() });
+    expect(bad.status).toBe(400);
+    const ok = await call("POST", "/v1/wolves", { name: "howler", machine: "acme", domain: "demo", model: "claude-sonnet-5-5" }, { "If-Match": await etag() });
+    expect(ok.status).toBe(201);
+    expect((await json(await call("GET", "/v1/wolves/howler"))).wolf).toMatchObject({
+      roles: { demo: "contributor" },
+      tiers: { main: { provider: "anthropic", model: "claude-sonnet-5-5" } },
+    });
+  });
+
   it("shows each wolf's budget: {mode:none} when none was set, the set budget otherwise", async () => {
     const { call, etag } = await start();
     const made = await call("POST", "/v1/wolves", { name: "ranger", machine: "acme" }, { "If-Match": await etag() });

@@ -239,8 +239,20 @@ export function createPackRoutes(registry: Registry, dataDir: string, live: Live
     async createWolf(body, ifMatch) {
       if (!isObject(body)) throw new HubError("invalid_request", "body must be an object");
       noLocal(body);
-      const { name, ...fields } = body;
+      const { name, domain, model, ...fields } = body;
       if (typeof name !== "string") throw new HubError("invalid_request", "name is required");
+      // Convenience for `wolf add --domain --model` and the console's New wolf form: a domain is a contributor role, a model is the main tier on the
+      // API-key provider (a catalog model; the machine writes the api transport when it creates the wolf).
+      if (domain !== undefined) {
+        if (typeof domain !== "string" || !MACHINE_NAME.test(domain)) throw new HubError("invalid_request", "domain must be a workspace name", { field: "domain" });
+        fields.roles = { ...(isObject(fields.roles) ? fields.roles : {}), [domain]: "contributor" };
+      }
+      if (model !== undefined) {
+        if (typeof model !== "string" || !model) throw new HubError("invalid_request", "model must be a model id", { field: "model" });
+        const tiers = { main: { provider: "anthropic", model } };
+        checkWolfModels({ tiers }, () => undefined);
+        fields.tiers = { ...(isObject(fields.tiers) ? fields.tiers : {}), ...tiers };
+      }
       if (FORBIDDEN_KEYS.has(name)) throw new HubError("invalid_request", `"${name}" is not a usable wolf name`);
       if (fields.machine !== undefined && typeof fields.machine !== "string") throw new HubError("invalid_request", "machine must be a string");
       if ("status" in fields) throw new HubError("invalid_request", "status cannot be set on create (new wolves are active; use retire)");

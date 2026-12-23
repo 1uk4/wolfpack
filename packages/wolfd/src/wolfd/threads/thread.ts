@@ -43,6 +43,7 @@ import {
   type ThreadEventDraft,
 } from "@wolfpack/engine/turn";
 import { applyEntry, messagesFromEntries } from "./messages.js";
+import { textOf } from "./thread-text.js";
 import { AttachmentError, attachmentsInText, inlineAttachments, recordSubmission } from "./attachments.js";
 import { fetchNotice, withTaskNotice, type PendingNotice } from "./task-notice.js";
 import {
@@ -1113,14 +1114,4 @@ export class ThreadRuntime {
   stream(req: IncomingMessage, res: ServerResponse, url: URL, boot: string): void {
     this.replay.serve(req, res, url, boot);
   }
-}
-
-function textOf(message: unknown): string {
-  const content = (message as { content?: unknown } | undefined)?.content;
-  if (typeof content === "string") return content;
-  if (!Array.isArray(content)) return "";
-  return (content as Array<{ type: string; text?: string }>)
-    .filter((b) => b.type === "text")
-    .map((b) => b.text ?? "")
-    .join("");
 }

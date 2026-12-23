@@ -23,7 +23,27 @@ function fakeBundle(dir: string): { file: string; sha: string } {
 function toolPath(dir: string, withNode: boolean): string {
   const bin = path.join(dir, "tools");
   fs.mkdirSync(bin);
-  const tools = ["sh", "curl", "tar", "cut", "head", "mktemp", "uname", "rm", "mv", "cp", "mkdir", "cat", "chmod", "sed", "grep", "printf", "sha256sum", "shasum", "gzip"];
+  const tools = [
+    "sh",
+    "curl",
+    "tar",
+    "cut",
+    "head",
+    "mktemp",
+    "uname",
+    "rm",
+    "mv",
+    "cp",
+    "mkdir",
+    "cat",
+    "chmod",
+    "sed",
+    "grep",
+    "printf",
+    "sha256sum",
+    "shasum",
+    "gzip",
+  ];
   for (const t of tools) {
     const p = spawnSync("sh", ["-c", `command -v ${t}`], { encoding: "utf8" }).stdout.trim();
     if (p.startsWith("/")) fs.symlinkSync(p, path.join(bin, t));
@@ -105,7 +125,10 @@ describe("GET /v1/install script", () => {
     fs.mkdirSync(dist, { recursive: true });
     fs.writeFileSync(path.join(dist, `node-v22.21.1-${os_}-${arch}.tar.gz`), "not the real node");
     const b = fakeBundle(d);
-    const r = run(["--no-join", "--bundle-file", b.file, "--bundle-sha256", b.sha], { node: false, env: { WOLFPACK_NODE_DIST: `file://${path.join(d, "dist")}` } });
+    const r = run(["--no-join", "--bundle-file", b.file, "--bundle-sha256", b.sha], {
+      node: false,
+      env: { WOLFPACK_NODE_DIST: `file://${path.join(d, "dist")}` },
+    });
     expect(r.status).toBe(1);
     expect(r.err).toContain("node download checksum mismatch");
     expect(r.installed).toBe(false);

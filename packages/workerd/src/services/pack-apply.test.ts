@@ -213,9 +213,13 @@ describe("applyPack", () => {
     mkdirSync(join(x.wolvesDir, "howler", "workspace"), { recursive: true });
     writeFileSync(join(x.wolvesDir, "howler", "workspace", "notes.txt"), "mine");
     const logs: string[] = [];
-    const r = await run(x, () => {
-      throw new Error("must not be called");
-    }, (l) => logs.push(l));
+    const r = await run(
+      x,
+      () => {
+        throw new Error("must not be called");
+      },
+      (l) => logs.push(l),
+    );
     expect(r.created ?? []).toEqual([]);
     expect(readFileSync(join(x.wolvesDir, "howler", "workspace", "notes.txt"), "utf8")).toBe("mine");
     expect(logs.join("\n")).toContain("dir exists without wolf.yaml");
@@ -232,9 +236,13 @@ describe("applyPack", () => {
   it("when add throws, the files are removed, nothing crashes, and a later revision retries", async () => {
     const x = provisionSetup();
     const logs: string[] = [];
-    const r = await run(x, () => {
-      throw new Error("bad config");
-    }, (l) => logs.push(l));
+    const r = await run(
+      x,
+      () => {
+        throw new Error("bad config");
+      },
+      (l) => logs.push(l),
+    );
     expect(r.created ?? []).toEqual([]);
     expect(existsSync(join(x.wolvesDir, "howler"))).toBe(false);
     expect(logs.join("\n")).toContain("bad config");
@@ -251,7 +259,14 @@ describe("applyPack", () => {
     mkdirSync(join(x.wolvesDir, "existing"), { recursive: true });
     writeFileSync(file, "name: existing\n");
     const host = { wolves: () => [{ name: "existing", file }], restart: async (n: string) => void restarts.push(n) };
-    const r = await applyPack({ host, stateDir: x.dir, pack, prev: { ...pack, wolves: { ...pack.wolves, existing: { ...pack.wolves.existing!, tiers: { main: { provider: "anthropic", model: "x" } } } } } as PackFile, generate: true, provision: { wolvesDir: x.wolvesDir, defaultMachine: "mac", add: () => {} } });
+    const r = await applyPack({
+      host,
+      stateDir: x.dir,
+      pack,
+      prev: { ...pack, wolves: { ...pack.wolves, existing: { ...pack.wolves.existing!, tiers: { main: { provider: "anthropic", model: "x" } } } } } as PackFile,
+      generate: true,
+      provision: { wolvesDir: x.wolvesDir, defaultMachine: "mac", add: () => {} },
+    });
     expect(r.written).toEqual([]);
     expect(r.restarted).toEqual([]);
     expect(readFileSync(file, "utf8")).toBe("name: existing\n");

@@ -198,7 +198,8 @@ async function checkReachable(hub: string, f: typeof fetch): Promise<void> {
 export async function join(o: JoinOptions, d: JoinDeps): Promise<void> {
   const hub = normalizeHub(o.hub);
   const p = resolvePaths(o, d);
-  if (!existsSync(p.workerd)) throw new CliError("failed", `workerd bundle not found at ${p.workerd}; run join from the installed wolfpack bundle (or pass --workerd <path>)`);
+  if (!existsSync(p.workerd))
+    throw new CliError("failed", `workerd bundle not found at ${p.workerd}; run join from the installed wolfpack bundle (or pass --workerd <path>)`);
   await checkReachable(hub, d.fetch);
 
   const already = pairedWith(p.configDir);
@@ -237,18 +238,26 @@ export async function join(o: JoinOptions, d: JoinDeps): Promise<void> {
       const r1 = sc("daemon-reload");
       const r2 = r1.status === 0 ? sc("enable", "--now", `${SERVICE_NAME}.service`) : r1;
       if (r2.status !== 0)
-        throw new CliError("failed", `systemctl --user failed: ${(r2.stderr || r2.stdout).trim()}\nIs a systemd user session running? Log in again, or run \`systemctl --user daemon-reload\`.`);
+        throw new CliError(
+          "failed",
+          `systemctl --user failed: ${(r2.stderr || r2.stdout).trim()}\nIs a systemd user session running? Log in again, or run \`systemctl --user daemon-reload\`.`,
+        );
       const r3 = sc("restart", `${SERVICE_NAME}.service`); // pick up a rewritten unit on re-run
       const r4 = r3.status === 0 ? sc("is-active", `${SERVICE_NAME}.service`) : r3;
       if (r4.status !== 0)
-        throw new CliError("failed", `the worker service did not start: ${(r4.stderr || r4.stdout).trim() || "not active"}\nSee: journalctl --user -u ${SERVICE_NAME}`);
+        throw new CliError(
+          "failed",
+          `the worker service did not start: ${(r4.stderr || r4.stdout).trim() || "not active"}\nSee: journalctl --user -u ${SERVICE_NAME}`,
+        );
       const l = d.run("loginctl", ["enable-linger", d.user]);
       if (l.status !== 0) d.log(`note: could not enable linger; to start the worker at boot without a login run: sudo loginctl enable-linger ${d.user}`);
     }
   } else {
     throw new CliError("failed", `join supports Linux and macOS, not ${d.platform}`);
   }
-  d.log(`joined ${hub}: worker service ${d.platform === "darwin" ? LAUNCHD_LABEL : SERVICE_NAME} ${o.noStart ? "written (not started)" : "started"}; wolves dir ${p.wolvesDir}`);
+  d.log(
+    `joined ${hub}: worker service ${d.platform === "darwin" ? LAUNCHD_LABEL : SERVICE_NAME} ${o.noStart ? "written (not started)" : "started"}; wolves dir ${p.wolvesDir}`,
+  );
 }
 
 export function realJoinDeps(): JoinDeps {

@@ -152,10 +152,7 @@ export const COMMANDS: Command[] = [
     group: "wolf",
     verb: "add",
     summary: "Create a wolf (API-key transport) on a machine; default: this machine (wolves.create)",
-    args: [
-      { name: "name", required: true },
-      { name: "machine" },
-    ],
+    args: [{ name: "name", required: true }, { name: "machine" }],
     flags: [
       { name: "machine", type: "string", summary: "Machine to run on (default: this machine, from the paired workerd)" },
       { name: "domain", type: "string", summary: "Domain (workspace) the wolf works in" },
@@ -170,7 +167,11 @@ export const COMMANDS: Command[] = [
       const g = await sdk();
       const { readLocalMachine } = await import("../commands/local-machine.js");
       const localMachine = await readLocalMachine(undefined, (m) => process.stderr.write(m + "\n"));
-      await g.wolfAdd(g.deps(ctx), io(ctx, flags), args[0]!, s(flags.machine) ?? args[1] /* positional: deprecated alias of --machine */, { domain: s(flags.domain), model: s(flags.model), localMachine });
+      await g.wolfAdd(g.deps(ctx), io(ctx, flags), args[0]!, s(flags.machine) ?? args[1] /* positional: deprecated alias of --machine */, {
+        domain: s(flags.domain),
+        model: s(flags.model),
+        localMachine,
+      });
     },
   },
   {
@@ -347,7 +348,8 @@ export const COMMANDS: Command[] = [
   },
   {
     group: "join",
-    summary: "Join this machine to an existing hub as a worker: pair with the code, install a user service (systemd --user or launchd) with a key file, start it",
+    summary:
+      "Join this machine to an existing hub as a worker: pair with the code, install a user service (systemd --user or launchd) with a key file, start it",
     args: [{ name: "hub", required: true }],
     flags: [
       { name: "code", type: "string", summary: "Pairing code from `machine add` (not needed when already paired with this hub)" },
@@ -359,7 +361,14 @@ export const COMMANDS: Command[] = [
     run: async ({ flags, args }) => {
       const m = await import("../commands/join.js");
       await m.join(
-        { hub: args[0]!, code: s(flags.code), wolvesDir: s(flags["wolves-dir"]), port: typeof flags.port === "number" ? flags.port : undefined, workerd: s(flags.workerd), noStart: flags["no-start"] === true },
+        {
+          hub: args[0]!,
+          code: s(flags.code),
+          wolvesDir: s(flags["wolves-dir"]),
+          port: typeof flags.port === "number" ? flags.port : undefined,
+          workerd: s(flags.workerd),
+          noStart: flags["no-start"] === true,
+        },
         m.realJoinDeps(),
       );
     },

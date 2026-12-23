@@ -149,7 +149,10 @@ describe("conflicts and other pack writes", () => {
   it("wolf add sends domain and model and defaults to this machine; with neither a machine nor a local one it is a usage error", async () => {
     const { d, calls } = deps();
     await wolfAdd(d, io, "howler", undefined, { domain: "acme", model: "claude-sonnet-5-5", localMachine: "ranger" });
-    expect(calls.at(-1)).toMatchObject({ op: "wolves.create", args: { body: { name: "howler", machine: "ranger", domain: "acme", model: "claude-sonnet-5-5" } } });
+    expect(calls.at(-1)).toMatchObject({
+      op: "wolves.create",
+      args: { body: { name: "howler", machine: "ranger", domain: "acme", model: "claude-sonnet-5-5" } },
+    });
     expect(await exitOf(wolfAdd(deps().d, io, "howler", undefined))).toMatchObject({ code: "usage" });
   });
   it("wolf add reports a stale pack as a conflict too", async () => {

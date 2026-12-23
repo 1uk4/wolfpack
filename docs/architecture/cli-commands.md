@@ -14,6 +14,12 @@ Generated from `packages/cli/src/cli/table.ts` by `pnpm --filter @wolfpack/cli c
 - `-y, --yes`: Non-interactive: accept defaults
 - `-h, --help`: Show help
 
+## doctor
+
+### `doctor`
+
+Check this machine can run a local pack (Node, pnpm, git, build, API key, home, ports, network); exit 1 when a required check fails
+
 ## pack
 
 ### `pack init`
@@ -143,6 +149,14 @@ Machine health + wolf overview
 
 Rotate a machine's keys (machines.command rotate); confirm with machine key-ack
 
+### `machine ro-setup <ssh-target>`
+
+Create the read-only wolfpack-ro ssh account on a host over admin ssh, with its own key and an ssh alias <name>-ro. One ro key per host: re-running from another machine replaces it. For a non-default port use your ssh config
+
+- `--name <value>`: Alias for the host (required); the ssh alias is <name>-ro
+- `--dry-run`: Print the script and config changes without connecting
+- `--key <value>`: Admin ssh key file
+
 ## presence
 
 ### `presence`
@@ -244,6 +258,14 @@ Sync hub instructions and standards: pull|push|seed <name> (workspaces.instructi
 - `--delete <value>`: push: delete this doc (uses the recorded revision)
 - `--force`: pull: overwrite local edits
 
+### `workspace prune`
+
+List finished sub-agent worktrees that are clean and merged; --apply removes them and their branches (asks first, never forces)
+
+- `--apply`: Remove them
+- `--yes`: Do not ask before removing
+- `--root <value>`: workspaces root (default <wolf home>/workspaces)
+
 ### `workspace tidy`
 
 Move worktrees next to the workspace folder of their repo; dry run unless --apply
@@ -306,7 +328,6 @@ Local, hub stopped: list (default) or delete (--apply --yes) lone work.created i
 - `--apply`
 - `--force`
 
-
 ### `hub kb-retire`
 
 Retire KB entries through the running hub (owner only)
@@ -325,7 +346,6 @@ KB section rebuild through the running hub: preview <domain> | apply <planId> | 
 - `--allow-kmeans-fallback`
 - `--apply-cross-moves`
 - `--approve-move <k=v>...`
-
 
 ## device
 

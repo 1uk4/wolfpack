@@ -88,6 +88,7 @@ const realDeps = async (ctx: Ctx) => (await import("../commands/sdk-groups.js"))
 const io = (ctx: Ctx, flags: Flags) => ({ json: ctx.json || flags.json === true, yes: ctx.yes || flags.yes === true });
 
 export const COMMANDS: Command[] = [
+  { group: "doctor", summary: "Check this machine can run a local pack (Node, pnpm, git, build, API key, home, ports, network); exit 1 when a required check fails", args: [], flags: [], run: async ({ ctx, flags }) => code(await (await import("../commands/doctor.js")).doctorCmd({ json: ctx.json || flags.json === true })) },
   { group: "pack", verb: "init", summary: "Write the starter pack models into an empty pack (pack.put)", args: [], flags: [], run: async ({ ctx, flags }) => { const g = await sdk(); await g.packInit(g.deps(ctx), io(ctx, flags)); } },
   { group: "pack", verb: "show", summary: "Show the pack document and its revision", args: [], flags: [], run: async ({ ctx, flags }) => { const g = await sdk(); await g.packShow(g.deps(ctx), io(ctx, flags)); } },
   {

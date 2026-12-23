@@ -248,7 +248,9 @@ describe("workerd presence wolves[]", () => {
       { provider: "acme", label: "Acme", models: [{ id: "m1", label: "M One", price: { input: 1, output: 2 } }] },
       { provider: "", label: "bad", models: [] },
     ];
-    const s = createServer((_req, res) => res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ ok: true, version: "0.1.15", providers })));
+    const s = createServer((_req, res) =>
+      res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ ok: true, version: "0.1.15", providers })),
+    );
     cleanup.push(() => (s.closeAllConnections(), s.close()));
     await new Promise<void>((r) => s.listen(0, () => r()));
     const url = `http://127.0.0.1:${(s.address() as { port: number }).port}`;

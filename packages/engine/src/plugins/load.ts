@@ -154,13 +154,16 @@ async function loadOne(id: string, dir: string, env: NodeJS.ProcessEnv): Promise
   let catalog: PluginCatalogProvider[] = [];
   if (mod.catalog) {
     const parsed = PluginCatalogProviderSchema.array().safeParse(mod.catalog({ cwd: process.cwd(), env: pluginEnv, kit: pluginKit }));
-    if (!parsed.success) throw new Error(`Plug-in ${id}: its catalog is not valid (${parsed.error.issues[0]?.path.join(".") || "catalog"}: ${parsed.error.issues[0]?.message}).`);
+    if (!parsed.success)
+      throw new Error(`Plug-in ${id}: its catalog is not valid (${parsed.error.issues[0]?.path.join(".") || "catalog"}: ${parsed.error.issues[0]?.message}).`);
     for (const c of parsed.data)
-      if (!providers.includes(c.provider)) throw new Error(`Plug-in ${id}: its catalog lists provider "${c.provider}", which its manifest does not declare under providers.`);
+      if (!providers.includes(c.provider))
+        throw new Error(`Plug-in ${id}: its catalog lists provider "${c.provider}", which its manifest does not declare under providers.`);
     catalog = parsed.data;
   }
   // Every collision is checked before anything is registered, so a refused plug-in leaves no trace.
-  for (const p of engineProviders) if (hasAdapter(p)) throw new Error(`Plug-in ${id}: engine adapter "${p}" is already registered; rename the engine provider.`);
+  for (const p of engineProviders)
+    if (hasAdapter(p)) throw new Error(`Plug-in ${id}: engine adapter "${p}" is already registered; rename the engine provider.`);
   const warmIds = mod.warm ? [...new Set([...providers, ...engineProviders])] : [];
   for (const p of warmIds) if (warmFor(p)) throw new Error(`Plug-in ${id}: a warm-up for "${p}" is already registered; rename the provider.`);
   const withEnv = (ctx: ProviderContext): PluginContext => ({ ...ctx, env: pluginEnv, kit: pluginKit });

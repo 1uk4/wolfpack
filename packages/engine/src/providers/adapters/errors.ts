@@ -7,6 +7,8 @@
 // across copies, so each class answers by a Symbol.for brand rather than by prototype identity.
 const INFRA = Symbol.for("wolfpack.engine.LlmInfraError");
 const TRUNCATED = Symbol.for("wolfpack.engine.OutputTruncatedError");
+// `instanceof` checks a Symbol.for brand, so an error from another bundle copy of the engine (or a plug-in's ctx.kit) still matches.
+// A subclass inherits the static check and would match every base instance: give a subclass its own `static [Symbol.hasInstance]`.
 const branded = (v: unknown, brand: symbol): boolean => typeof v === "object" && v !== null && (v as Record<symbol, unknown>)[brand] === true;
 
 /** The LLM transport is unavailable (limit hit, auth, spawn, network): back off, don't count against the item. */

@@ -2,7 +2,7 @@
 // Graph's hooks: the only thing the graph page calls for the hub's data.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery, useQueries, useQueryClient } from "@tanstack/react-query";
-import { kbActivityKey, kbActivityQuery, type Decision, type KbChangeRow } from "../../shared/query/kb-decisions";
+import { KB_ACTIVITY_LIMIT, kbActivityKey, kbActivityQuery, type Decision, type KbChangeRow } from "../../shared/query/kb-decisions";
 import { REPLAY_DOMAINS, replayDomains, sequentialEnabled } from "./model/kb-replay";
 import type { KbPendingItem } from "./model/live/kb-life";
 import { createGraphPrefs } from "./api";
@@ -125,8 +125,15 @@ export function useDecisionsReader(): (domain: string) => Promise<readonly Decis
   return useCallback((domain) => qc.fetchQuery({ ...kbActivityQuery(api, domain), staleTime: 15_000 }).then((a) => a.decisions.items), [api, qc]);
 }
 
-/** The last 24h of KB changes of the replay domains, read from the shared KB activity cache (same request as the graph's decisions read: no extra hub load, no polling). */
-export function useKbChanges(): { data: KbChangeRow[] | undefined; error: Error | null; failed: string[]; refresh: () => Promise<void>; allDomains: boolean } {
+/** The newest KB changes (one limit-200 read per domain, newest first) of the replay domains, read from the shared KB activity cache (same request as the graph's decisions read: no extra hub load, no polling). */
+export function useKbChanges(): {
+  data: KbChangeRow[] | undefined;
+  truncated: boolean;
+  error: Error | null;
+  failed: string[];
+  refresh: () => Promise<void>;
+  allDomains: boolean;
+} {
   const api = useRuntime().client.api;
   const qc = useQueryClient();
   const first = useQuery(kbActivityQuery(api, REPLAY_DOMAINS[0]!));
@@ -142,10 +149,11 @@ export function useKbChanges(): { data: KbChangeRow[] | undefined; error: Error 
   const stamp = rs.map((r) => r.dataUpdatedAt).join(",");
   const data = useMemo(() => {
     if (!settled || !anyData) return undefined;
-    const from = minute * 60_000 - 24 * 3_600_000;
-    return rs.flatMap((r) => (r.data ? r.data.changes.domains.flatMap((d) => d.items) : [])).filter((c) => Date.parse(c.at) >= from);
+    return rs.flatMap((r) => (r.data ? r.data.changes.domains.flatMap((d) => d.items) : []));
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [settled, anyData, minute, stamp]);
+  // A read that came back at the request limit may have cut its oldest batch.
+  const truncated = rs.some((r) => r.data && r.data.changes.domains.some((d) => d.items.length >= KB_ACTIVITY_LIMIT));
   const failed = domains.filter((_, i) => rs[i]?.error && !rs[i]?.data);
   const error = data ? null : ((rs.find((r) => r.error)?.error as Error | null | undefined) ?? null);
   const key = failed.join(",");
@@ -154,5 +162,5 @@ export function useKbChanges(): { data: KbChangeRow[] | undefined; error: Error 
     const list = (key ? key : all).split(",").filter(Boolean);
     for (const d of list) await qc.refetchQueries({ queryKey: kbActivityKey(d), exact: true });
   }, [qc, key, all]);
-  return { data, error, failed, refresh, allDomains };
+  return { data, truncated, error, failed, refresh, allDomains };
 }

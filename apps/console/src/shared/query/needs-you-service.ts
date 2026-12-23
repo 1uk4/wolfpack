@@ -31,6 +31,10 @@ export const mutations = {
 };
 
 export const events: ServiceEvents = {
-	topics: { [NEEDS_YOU_TOPIC]: { keys: () => [keys.list()] } },
+	topics: {
+		[NEEDS_YOU_TOPIC]: { keys: () => [keys.list()] },
+		// An approval or graduation settles a pending request, so the count drops with it (the hub's own needs-you frame may lag or be missed).
+		"work.items": { keys: (ev) => (ev.type === "work.graduated" || ev.type === "request.decided" || ev.type === "stream.resync" ? [keys.list()] : []) },
+	},
 };
 export const needsYouEvents = events;

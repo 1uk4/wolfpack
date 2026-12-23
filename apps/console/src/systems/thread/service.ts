@@ -176,7 +176,13 @@ const changedRule: EventRule = {
 };
 
 /** `work.changed` (hub, topic work.items): every cached work record is read again. Not narrowed to `itemId`: a task change also changes its feature's record (progress), and the event carries no feature id. The `["thread","work-record"]` prefix matches `keys.workRecord(id)` for every id. */
-const workRule: EventRule = { keys: (ev) => (ev.type === "work.changed" || ev.type === "stream.resync" ? [["thread", "work-record"]] : []) };
+const workRule: EventRule = {
+	keys: (ev) => {
+		// A graduation or approval retires the item bound to a thread: header, chips, feature-thread lookup and records all change, so the whole `["thread"]` prefix reads again.
+		if (ev.type === "work.graduated" || ev.type === "request.decided") return [keys.all];
+		return ev.type === "work.changed" || ev.type === "stream.resync" ? [["thread", "work-record"]] : [];
+	},
+};
 
 /** A card raised or settled on a thread reads its cards again; a child update, a git-relevant frame or a resync reads the children and git again. */
 export const events: ServiceEvents = {

@@ -78,6 +78,10 @@ export const queries = {
 /** A `kb.changed` event reads the commits and the open entries again, not the domains or the search results (those change with other events). */
 export const events: ServiceEvents = {
 	debounceMs: 800,
-	topics: { "kb.changed": { keys: () => [keys.allCommits(), keys.allEntries()] } },
+	topics: {
+		"kb.changed": { keys: () => [keys.allCommits(), keys.allEntries()] },
+		// A graduation writes entries and moves the curator queue: the section lists, entries, commits and KB activity read again (all of `["kb"]`, and the activity page's KB read).
+		"work.items": { keys: (ev) => (ev.type === "work.graduated" || ev.type === "request.decided" ? [keys.all, ["activity", "kb-activity"]] : []) },
+	},
 };
 export const knowledgeEvents = events;

@@ -8,6 +8,7 @@ const { retryUnlessRefused, createQueryClient } = await import("./query-client.t
 const { startPersist, memoryKeyValue, idbKeyValue, shouldPersist, PERSIST_MAX_AGE_MS } = await import("./persist.ts");
 const { startEventBridge } = await import("./event-bridge.ts");
 const work = await import("../../systems/work/service.ts");
+const { SERVICE_EVENTS } = await import("./services.ts");
 
 const err = (status: number) => new V1ClientError("server_error", "x", undefined, undefined, status);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -144,6 +145,20 @@ describe("event bridge", () => {
 			startEventBridge(hub, c, [work.events], { debounceMs: 0 });
 			hub.emit({ type, data: { itemId: "work-alpha-A" } });
 			assert.deepEqual(ks.filter((k) => c.getQueryState(k)?.isInvalidated).map((k) => k.join(".")), ["work.list.alpha", "work.requests", "work.item.work-alpha-B", "work.graduation.work-alpha-A", "graph.map"]);
+		}
+	});
+
+	it("a graduation refreshes every view: needs-you, thread header and chips, KB lists and activity, graph and work", () => {
+		for (const type of ["work.graduated", "request.decided"]) {
+			const c = new QueryClient();
+			const ks = [["needs-you", "list"], ["thread", "t1", "detail"], ["thread", "work-record", "work-alpha-F"], ["thread", "feature-thread", "work-alpha-F"], ["kb", "commits"], ["kb", "section", "s"], ["activity", "kb-activity", "alpha"], ["graph", "map"], ["work", "requests"], ["work", "wolves"]];
+			for (const k of ks) c.setQueryData(k, 1);
+			// Topic-aware: the hub sends a work.items frame only to rules subscribed to work.items.
+			const subs: ((e: { type: string; [k: string]: unknown }) => void)[] = [];
+			const hub = { subscribe: (t: string, h: (typeof subs)[number]) => { if (t === "work.items") subs.push(h); return () => undefined; } };
+			startEventBridge(hub, c, SERVICE_EVENTS, { debounceMs: 0 });
+			for (const h of subs) h({ type, data: { itemId: "work-alpha-F" } });
+			assert.deepEqual(ks.filter((k) => c.getQueryState(k)?.isInvalidated).map((k) => k.join(".")), ks.filter((k) => k[1] !== "wolves").map((k) => k.join(".")));
 		}
 	});
 

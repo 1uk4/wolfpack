@@ -78,7 +78,7 @@ export function useServiceQuery<T>(def: QueryDef<T> | null): QueryShape<T> {
 export function loadOf<T>(q: QueryShape<T>, idle = false): Load<T> {
   // Data stays on screen with its "as of" time only when the hub did not answer; a refusal (403, 5xx) is shown as an error, because a stored copy would hide it.
   if (q.data !== undefined && (q.error === null || q.stale)) return { status: "ready", data: q.data, asOf: q.stale ? q.updatedAt : null };
-  if (q.error) return { status: "error", message: refusalText(q.error) };
+  if (q.error) return { status: "error", message: refusalText(q.error, { plain: true }) };
   if (idle) return { status: "idle" };
   return { status: "loading" };
 }

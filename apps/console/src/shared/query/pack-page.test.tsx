@@ -219,7 +219,7 @@ describe("Pack page on a fake SDK client", () => {
       button(d.host, /confirm revoke/i)!.click();
       await tick();
     });
-    assert.match(text(d.host), /Only the owner can do that/);
+    assert.match(text(d.host), /owner only/);
   });
 
   it("retire sends the pack etag as If-Match", async () => {

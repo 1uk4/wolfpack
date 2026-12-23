@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # add-wolf.sh [name] — build a new wolf on the host it runs on.
 #
-# Ansible's bootstrap.yml builds the FIRST wolf on a fresh droplet: it makes
+# deploy/*/RUNBOOK.md builds the FIRST wolf on a fresh droplet: it makes
 # the host (users, firewall, node, tailscale) and then the wolf.
 # This script does only the second half, for a host that is already a wolf
 # host, so you can add a second, third, fourth wolf without a full run.
@@ -19,7 +19,7 @@
 # <name>`) . The unit file gets CLAUDE_CONFIG_DIR so
 # each wolf reads its own token.
 #
-# Everything it writes is rendered from the same roles/ templates Ansible uses.
+# Everything it writes is rendered from the templates next to this script.
 # There is no second copy of the den definition to drift.
 #
 # NOT done here (deliberate — these reach beyond this host):
@@ -60,11 +60,11 @@ tmux_sock() {   # name -> tmux socket args
 [ -t 0 ] || die "add needs a terminal — it asks questions"
 
 id "$WOLF_USER" >/dev/null 2>&1 || die "user '$WOLF_USER' does not exist (this host has never been bootstrapped)"
-[ -d "$REPO/roles/workspace" ] || die "wolfpack repo not found at $REPO (set WOLFPACK_REPO)"
+[ -d "$REPO/infra/scripts" ] || die "wolfpack repo not found at $REPO (set WOLFPACK_REPO)"
 command -v tmux    >/dev/null || die "tmux not installed"
 command -v claude  >/dev/null || die "claude not installed"
 command -v python3 >/dev/null || die "python3 not installed"
-python3 -c "import jinja2" 2>/dev/null || die "python3 jinja2 missing — the den is rendered from the same templates Ansible uses (apt install python3-jinja2)"
+python3 -c "import jinja2" 2>/dev/null || die "python3 jinja2 missing — the den is rendered from the same templates the wolf den uses (apt install python3-jinja2)"
 
 ###############################################################################
 # Name
@@ -282,7 +282,7 @@ for d in (den.parent.parent, den.parent):
 
 ws = repo / "roles" / "workspace"
 
-# The two identity files are the same Jinja templates the Ansible role uses.
+# The two identity files are the same Jinja templates.
 # ansible_host/inventory_hostname are what those templates expect to be given.
 tvars = dict(
     wolf_name          = name,
@@ -429,7 +429,7 @@ fi
 ###############################################################################
 step "writing /etc/systemd/system/${NAME}.service"
 
-UNIT_SRC="$REPO/roles/wolf-service/templates/wolf.service.j2"
+UNIT_SRC="$REPO/infra/scripts/wolf.service.j2"
 [ -f "$UNIT_SRC" ] || die "unit template not found at $UNIT_SRC"
 
 # A wolf with no Telegram config must not be launched with a channel listener.
@@ -510,7 +510,7 @@ fi
 ###############################################################################
 # What is left
 ###############################################################################
-# Dashes are legal in a wolf name but not in a shell/ansible env var name,
+# Dashes are legal in a wolf name but not in a shell env var name,
 # so 'snapjack-bi' has to become TELEGRAM_BOT_TOKEN_SNAPJACK_BI.
 UPPER=$(printf '%s' "$NAME" | tr 'a-z-' 'A-Z_')
 cat <<DONE
@@ -519,8 +519,8 @@ ${B}${NAME} is built.${R}  ${DIM}wolfpack status${R}
 
 ${B}Still to do — these reach past this host:${R}
 
-  ${CYA}1. The Mac's repo${R}  so a future ansible run knows about this wolf.
-     inventory/hosts.yml (copy inventory/hosts.example.yml to it first if missing), under the same host as its packmates:
+  ${CYA}1. The Mac's repo${R}  so the repo records this wolf.
+     record the wolf alongside its packmates:
        wolf_name: ${NAME}
        telegram_bot_token: "{{ lookup('env', 'TELEGRAM_BOT_TOKEN_${UPPER}') }}"
      .env:

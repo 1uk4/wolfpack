@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # rename-wolf.sh <old> <new> — rename a wolf on the host it runs on.
 #
-# The repo side (inventory, .env, README) is a normal edit. This handles the
-# live state that Ansible will not fix on its own:
+# The repo side (.env, README) is a normal edit. This handles the
+# live state that a repo edit will not fix on its own:
 #   - systemd unit name + tmux session name
 #   - the den's identity files (CLAUDE.md, config.yml) — edited in place,
-#     because a live den drifts from roles/workspace/templates and re-running
-#     that role would clobber the wolf's own edits
+#     because a live den drifts from the den templates and re-rendering
+#     them would clobber the wolf's own edits
 #   - Tailscale hostname
 #   - the cc-bot sudoers drop-in, which names each wolf's unit explicitly
 #

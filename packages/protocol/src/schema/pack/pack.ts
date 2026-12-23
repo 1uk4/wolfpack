@@ -1,5 +1,5 @@
 /**
- * The pack files (docs/design/restructure/03-pack.md §1-2): `pack.yaml` (hub-owned, shared, no secrets) and `local.yaml`
+ * The pack files (docs/architecture/pack.md §1-2): `pack.yaml` (hub-owned, shared, no secrets) and `local.yaml`
  * (one machine). `wolf.yaml` is generated from the two (workerd). Schemas only: no filesystem here.
  *
  * Objects are strict: a misspelt key is an error, and later F5 tasks add keys explicitly. No secrets: `signing` holds the

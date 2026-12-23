@@ -1,6 +1,6 @@
 # Architecture
 
-Current state only. Anything not yet built is under **Planned** and says so. Rationale and history live in [decisions/](decisions/) and the work items.
+Current state only. Anything not yet built is under **Planned** and says so. Rationale and history live in [decisions/](architecture/decisions/) and the work items.
 
 Guides and pages: [workspaces](workspaces.md) (owner and developer guide), [architecture/workspace.md](architecture/workspace.md), [architecture/instructions.md](architecture/instructions.md), [architecture/cutover.md](architecture/cutover.md) (F18 cutover, stub), [architecture/voice.md](architecture/voice.md) (Telegram voice transcription).
 
@@ -56,7 +56,7 @@ Note: threads use the wolf thread transport (`/api/threads/<URL-encoded thread i
 
 ### Legacy (on `main`, to be retired at cutover)
 
-pi TUI, Telegram bridge (`extensions/wolfpack-telegram`), the vis-network dashboard, the legacy Syncthing mesh, and `packages/cli` host management. They still exist in the tree and are unchanged by the rewrite so far. The old agent server (`packages/agent`) was deleted in F18.
+pi TUI, Telegram bridge (`extensions/wolfpack-telegram`), the vis-network dashboard, the legacy file-sync mesh, and `packages/cli` host management. They still exist in the tree and are unchanged by the rewrite so far. The old agent server (`packages/agent`) was deleted in F18.
 
 ## Planned
 

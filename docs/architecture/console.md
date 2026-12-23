@@ -6,9 +6,6 @@ The console is a static app, split by system, that reaches the hub only through 
 
 ## Design
 
-- [13. Console](../design/restructure/13-console.md): the target design (layout, data, static export, offline, modes).
-- [Verification of 13](../design/restructure/verify/13.md): what the design assumed against the code at the time.
-- [14. Plan](../design/restructure/14-plan.md): F16 and F17 scope, order and dependencies.
 - [SDK](sdk.md): the client the console uses. [Reliability primitives](reliability.md): event ids, `resync`, keepalive and the buffer the SSE hub resumes from.
 - [Pack](pack.md#static-console-hosting): the hub side of static hosting.
 
@@ -187,7 +184,7 @@ Order (13 §5): hub routes, then the SDK browser entry, then read-only views wit
 - [0112](decisions/0112-panes-are-registered-by-route-and-width-follows-a-fixed-order.md): a route declares icon, pane size, link target and header slots; width order drag, Settings override, manifest, 50%.
 - [0113](decisions/0113-one-standard-pane-header-with-slots.md): one pane header (back, icon, title; swap, full, close); status, actions and second-row slots; phone collapse.
 - [0114](decisions/0114-frame-data-seam-one-thread-stream-and-one-source-per-css-token.md): frame data only through `shell/frame-data.ts`; one ref-counted session per thread; one source per CSS token.
-- 0060 and 0063 are unused. No other F16 deviation from 13-console.md needed a record.
+- 0060 and 0063 are unused. No other F16 deviation from the console design decisions needed a record.
 
 ## Deferred
 
@@ -195,3 +192,20 @@ Order (13 §5): hub routes, then the SDK browser entry, then read-only views wit
 - **F13:** thread topics and the thread cursor.
 - **F11/F15:** the v1 events behind `pack.activity` and `memory.observations` (`pack.machines` and `updates.status` already map to emitted v1 groups); hub-side `types` filtering for these topic types.
 - Verifying static hosting on a Linux host (the code uses no platform APIs; it was not run on Linux).
+
+## Design decisions
+
+These are the design decisions as built. Where a decision record in [decisions](decisions/) says otherwise, the record wins.
+
+### Console
+
+- Phone bar: Threads, Work, Graph, More.
+- The hub serves the static build at `/`. The desktop app bundles the same files.
+- Usage, Activity, Graph, Memory, Knowledge and Workspace can be switched off (a device preference, all on by default).
+- Folders in `apps/console` plus a lint rule. No package per system yet.
+- Hash routes, with old paths redirected.
+- All settings on the hub, with a device cache.
+- Offline console: read-only, drafts kept, no queue.
+- The speech-to-text key lives on the hub. The mic is hidden until it is set.
+- Resume uses a hub ring buffer of frames per live thread.
+- The hub is preferred, not required.

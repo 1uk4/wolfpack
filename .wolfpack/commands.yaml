@@ -1,4 +1,4 @@
-# Workspace commands of this repo (docs/design/restructure/07-cli.md section 5). Run with `wolfpack run <name> [-- args]`.
+# Workspace commands of this repo (docs/architecture/cli.md section 5). Run with `wolfpack run <name> [-- args]`.
 # Each entry runs the unpublished build tooling in packages/devtools (build it first: pnpm --filter @wolfpack/devtools build).
 # The file is approved once per device (its sha256 is stored); any change asks again.
 commands:

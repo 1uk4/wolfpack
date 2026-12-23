@@ -1,4 +1,4 @@
-# 003. Upstream-first dependencies
+# 0122. Upstream-first dependencies
 
 Date: 2026-10-24. Status: Accepted.
 

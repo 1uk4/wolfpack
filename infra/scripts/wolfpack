@@ -294,7 +294,7 @@ cmd_runtime() {
   fi
 
   # Refuse to half-switch: the target runtime must already be provisioned
-  # (installed + config dir). Full provisioning is Ansible's job, not the
+  # (installed + config dir). Full provisioning is deploy/*/RUNBOOK.md, not the
   # CLI's - that is the single source of truth and avoids template drift.
   local ok=yes hint=""
   if [ "$target" = pi ]; then
@@ -311,8 +311,7 @@ ${RED}wolfpack:${R} cannot switch $w to '$target' locally: $hint
 The CLI only flips between runtimes already provisioned on this host.
 To provision + switch, drive it from the Mac (source of truth):
 
-  # in inventory/hosts.yml (copy hosts.example.yml to it first) set  wolf_runtime: $target  for $w, then:
-  ansible-playbook playbooks/redeploy.yml --limit $w
+  # follow the worker/wolf steps in deploy/workerd/RUNBOOK.md for runtime  on .
 EOF
     exit 1
   fi
@@ -326,9 +325,9 @@ EOF
   read -r c
   [ "$c" = "$w" ] || { echo "aborted"; exit 1; }
 
-  # Re-render the systemd unit from the SAME template Ansible uses - no second
+  # Re-render the systemd unit from the SAME template add-wolf.sh uses - no second
   # copy of the unit definition to drift (mirrors add-wolf.sh).
-  local unit_src="$REPO/roles/wolf-service/templates/wolf.service.j2"
+  local unit_src="$REPO/infra/scripts/wolf.service.j2"
   [ -f "$unit_src" ] || die "unit template not found at $unit_src"
   python3 -c 'import jinja2' 2>/dev/null || die "python3 jinja2 missing (apt install python3-jinja2)"
 

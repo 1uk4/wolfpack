@@ -44,7 +44,7 @@ import { FEATURE_GRADUATED } from "../../systems/thread/model/thread-closed";
 import { barAccent } from "../../systems/thread/model/thread-color";
 import { useSharedThreadSession } from "../../systems/thread/model/session";
 import { useLayoutOptional } from "../panes/pane-context";
-import { useFrameComposerDeps, useFrameThreadApi, useFrameThreads } from "../shell/frame-data";
+import { useFrameComposerDeps, useFrameThreadApi } from "../shell/frame-data";
 import { useSystems } from "../shell/systems-context";
 import { cn } from "../ui/cn";
 import { QueuedStack } from "./queued-stack";
@@ -64,7 +64,7 @@ import { useOpenThread } from "./bar-open";
 import { BarOverflow } from "./bar-overflow";
 import { BarHead } from "./bar-head";
 import { BAR_ICON, BAR_ICON_BUTTON } from "./bar-icon-button";
-import { BarSettings } from "./bar-settings";
+import { BarSettings, useThreadSteer } from "./bar-settings";
 import { ModelBadge } from "./model-badge";
 import { fullHeightRoute, reservedPanes } from "./bar-reserve";
 import { routeTranscript } from "./bar-transcript";
@@ -643,8 +643,7 @@ function BarWithSession(props: BarProps & { threadApi: NonNullable<ReturnType<ty
     edit.current = fn;
   }, []);
   const { session, snapshot } = useSharedThreadSession(threadApi, target.threadId, (text, attachments) => restore.current?.(text, attachments));
-  const { load } = useFrameThreads();
-  const steerOn = load.status !== "ready" || load.data.find((t) => t.id === target.threadId)?.settings?.steer !== false;
+  const steerOn = useThreadSteer(target.threadId);
   useEffect(() => {
     session.setSteer(steerOn);
   }, [session, steerOn]);

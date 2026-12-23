@@ -74,6 +74,7 @@ const row = (id: string, title: string) => ({
   lastEventId: 1,
 });
 let rowA: Record<string, unknown> = {};
+let hubBusy = false;
 const rows = () => [{ ...row(THREAD_A, "Alpha"), ...rowA }, row(THREAD_B, "Bravo")];
 const calls: string[] = [];
 const questionnaire = { callId: "c1", card: { title: "Which lamp?", tool: "ask", fields: [], steps: [{ title: "One", fields: [] }] } };
@@ -97,8 +98,10 @@ function fakeClient(cards: unknown[] = []) {
     saveCardPage: async () => ({}),
     putCardNote: async () => ({}),
     submitCard: async ({ path, body }: { path: { callId: string }; body: unknown }) => void calls.push(`submitCard ${path.callId} ${JSON.stringify(body)}`),
-    submit: async (a?: { body?: { input?: string } }) => {
+    submit: async (a?: { body?: { input?: string; whenBusy?: string } }) => {
       calls.push(`submit ${a?.body?.input ?? ""}`);
+      if (a?.body?.whenBusy) calls.push(`whenBusy ${a.body.whenBusy}`);
+      if (hubBusy && a?.body?.whenBusy === "reject") throw new Error("A turn is already running — try again in a moment.");
       return { messageId: "m", disposition: "started" };
     },
     abort: async ({ path }: { path: { id: string } }) => void calls.push(`abort ${path.id}`),
@@ -825,6 +828,20 @@ describe("the floating chat bar in the shell", () => {
         ),
     );
     assert.equal(document.querySelector('[data-testid="den-sheet"]'), null);
+  });
+
+  it("queues a message sent while busy when the thread's Steer is off, including right after toggling it off", async () => {
+    rowA = { busy: true, status: "busy", kind: "home", settings: { tier: "main", autonomy: "ask", steer: false } };
+    hubBusy = true;
+    await mount(THREAD_HASH);
+    const frame = () => document.querySelector('[data-testid="chat-bar-frame"]') as HTMLElement;
+    const field = () => frame().querySelector('[data-testid="chat-bar-field"]') as HTMLTextAreaElement;
+    await typeInto(field(), "second");
+    await act(async () => void (frame().querySelector('[data-testid="chat-bar-send"]') as HTMLElement).click());
+    await settle();
+    assert.ok(calls.includes("whenBusy followUp"), "steer off queues");
+    assert.ok(!calls.includes("whenBusy steer"));
+    hubBusy = false;
   });
 
   it("the locate, settings and minimize controls share one button class and icon size, in a centred wrapper", async () => {

@@ -234,6 +234,21 @@ describe("ThreadSession pending follow-ups", () => {
     assert.deepEqual(rows(s), []);
     assert.deepEqual(users(s), ["user:go", "user:later"]);
   });
+  it("a queued ack with steer off stays a pending row, with no refetch, until its own turn starts", async () => {
+    const { f, s } = busy();
+    s.setSteer(false);
+    f.submit = async () => ({ messageId: "42", disposition: "queued" });
+    const gets = f.gets.length;
+    await s.steer("x");
+    assert.equal(f.submits.at(-1)!.whenBusy, "followUp");
+    assert.deepEqual(rows(s), ["x"]);
+    assert.deepEqual(users(s), ["user:go"]);
+    assert.equal(f.gets.length, gets);
+    s.applyEvent(ev(6, { type: "turn-start", turnId: "turn-40" }));
+    assert.deepEqual(rows(s), ["x"]);
+    s.applyEvent(ev(7, { type: "turn-start", turnId: "turn-42" }));
+    assert.deepEqual(rows(s), []);
+  });
   it("keeps a held message pending", async () => {
     const { f, s } = busy();
     f.submit = async () => ({ messageId: "h-1", disposition: "held" });

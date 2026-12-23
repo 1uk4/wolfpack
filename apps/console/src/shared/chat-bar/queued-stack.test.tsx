@@ -2,15 +2,19 @@
 import { dom } from "../../testing/dom.ts";
 import React, { act } from "react";
 import assert from "node:assert/strict";
-import { afterEach, describe, it, mock } from "node:test";
+import { after, afterEach, describe, it, mock } from "node:test";
 import { createRoot, type Root } from "react-dom/client";
 
 const { QueuedStack } = await import("./queued-stack.tsx");
+const { rememberLocalBlob } = await import("../../systems/thread/model/attachments.ts");
+const realUrl = { create: URL.createObjectURL, revoke: URL.revokeObjectURL };
+Object.assign(URL, { createObjectURL: () => "blob:thumb", revokeObjectURL: () => undefined });
 type Rows = React.ComponentProps<typeof QueuedStack>["rows"];
 
 let root: Root | null = null;
 let host: HTMLElement;
 afterEach(() => {
+  Object.assign(URL, { createObjectURL: () => "blob:thumb", revokeObjectURL: () => undefined });
   if (root) act(() => root!.unmount());
   root = null;
   host?.remove();
@@ -145,4 +149,27 @@ describe("QueuedStack", () => {
     assert.equal(slots.length, 2);
     assert.ok(slots.every((s) => s.classList.contains("w-12")));
   });
+
+  it("draws an image-only row as thumbnails with no empty label, and a thumbnail opens its image", async () => {
+    rememberLocalBlob("i1", new Blob(["x"], { type: "image/png" }));
+    const open = mock.fn();
+    Object.assign(window, { open });
+    const att = (id: string) => ({ id, name: `${id}.png`, mimeType: "image/png", size: 1 });
+    await mount([
+      { ...row("a", ""), attachments: [att("i1")] },
+      { ...row("b", "see this"), attachments: [att("i2")] },
+    ]);
+    const rows = [...host.querySelectorAll("[data-testid=queued-row]")];
+    assert.equal(rows[0]!.querySelectorAll("img").length, 1);
+    assert.equal(rows[0]!.querySelectorAll("span.truncate").length, 0);
+    assert.equal(rows[0]!.textContent, "Queued");
+    assert.equal(rows[1]!.querySelector("[data-testid=queued-file]")?.textContent, "i2.png"); // no bytes: a name chip
+    assert.equal(rows[1]!.querySelector("span.truncate:not([data-testid=queued-file] *)")?.textContent, "see this");
+    const thumb = rows[0]!.querySelector("[data-testid=queued-thumb]") as HTMLElement;
+    assert.equal(thumb.getAttribute("aria-label"), "Open i1.png");
+    act(() => thumb.click());
+    assert.deepEqual(open.mock.calls[0]!.arguments, ["blob:thumb", "_blank", "noopener"]);
+  });
 });
+
+after(() => Object.assign(URL, { createObjectURL: realUrl.create, revokeObjectURL: realUrl.revoke }));

@@ -70,13 +70,16 @@ function KeysView({ machines }: { machines: KeyMachine[] }): ReactNode {
     };
     let pane: HTMLElement | null = el.parentElement;
     while (pane && !scrolls(pane, "y")) pane = pane.parentElement;
+    // No scrolling pane (phone: the page itself scrolls): use the document scroller and leave room for the 54px page header above the title.
+    const doc = pane ? null : document.scrollingElement;
     if (wantsKeys && pane) pane.scrollTop += el.getBoundingClientRect().top - pane.getBoundingClientRect().top - 8;
+    else if (wantsKeys && doc) doc.scrollTop += el.getBoundingClientRect().top - 64;
     const col = focused ? el.querySelector<HTMLElement>(`[data-focus-machine="${focused}"]`) : null;
     let box: HTMLElement | null = col?.parentElement ?? null;
     while (box && box !== pane && !scrolls(box, "x")) box = box.parentElement;
-    if (col && box && box !== pane) box.scrollLeft += col.getBoundingClientRect().left - box.getBoundingClientRect().left - 8;
+    if (col && box && box !== pane && box !== doc) box.scrollLeft += col.getBoundingClientRect().left - box.getBoundingClientRect().left - 8;
   }, [wantsKeys, focused]);
-  const mark = (hostId: string): string => (hostId === focused ? "bg-accent/60" : "");
+  const mark = (hostId: string): string => (hostId === focused ? "bg-primary/15 ring-1 ring-inset ring-primary" : "");
   const options = pickerOptions(grid);
   const acknowledge = async (m: KeyMachine) => {
     setAckError(null);
@@ -85,6 +88,10 @@ function KeysView({ machines }: { machines: KeyMachine[] }): ReactNode {
   };
   return (
     <div ref={root} data-testid="pack-keys" className="flex flex-col gap-6 text-sm">
+      <div>
+        <h3 className="text-base font-semibold">Keys</h3>
+        <p className="text-muted-foreground">API keys each machine&apos;s wolves use; sealed to the machine.</p>
+      </div>
       {ackError ? (
         <p data-testid="keys-ack-error" role="alert" className="text-destructive">
           {oneLine(ackError)}

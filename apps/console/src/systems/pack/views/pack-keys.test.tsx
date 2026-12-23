@@ -116,6 +116,26 @@ describe("Pack keys: the grid and the sealed editor", () => {
     unmountView();
   });
 
+  it("falls back to the document scroller when no pane scrolls, leaving room for the page header", async () => {
+    const proto = (globalThis.window as unknown as { Element: { prototype: { getBoundingClientRect: () => object } } }).Element.prototype;
+    const orig = proto.getBoundingClientRect;
+    proto.getBoundingClientRect = function (this: Element) {
+      const top = this.getAttribute("data-testid") === "pack-keys" ? 500 : 0;
+      return { top, left: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: top };
+    };
+    const g = globalThis as unknown as { getComputedStyle: unknown };
+    const origStyle = g.getComputedStyle;
+    g.getComputedStyle = () => ({ overflowY: "visible", overflowX: "visible" });
+    const scroller = { scrollTop: 0 };
+    Object.defineProperty(document, "scrollingElement", { value: scroller, configurable: true });
+    const f = await fakeApi();
+    await mountView(<PackPage />, { hash: "#/pack?section=keys", api: f.api });
+    await waitFor(() => scroller.scrollTop === 436, () => `scrollTop ${scroller.scrollTop}`);
+    proto.getBoundingClientRect = orig;
+    g.getComputedStyle = origStyle;
+    unmountView();
+  });
+
   it("seals the key to the machine's public key, sends only the sealed text with the command id the seal binds to, and clears the field", async () => {
     const f = await fakeApi();
     const m = await mountView(<PackPage />, { hash: "#/pack?section=keys", api: f.api });

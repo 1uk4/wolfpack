@@ -4,7 +4,7 @@ The ten most common first-run errors. Run `wolfpack doctor` first: it names the 
 
 ## 1. Node too old
 
-- Symptom: `Node v20.x is too old (need >= 22.18)` or `Node.js 22.18+ required`.
+- Symptom: `Node 20.x.y is too old (need >= 22.18)` or `Node.js 22.18+ required`.
 - Cause: Node older than 22.18.
 - Fix: install Node 22.18+ from [nodejs.org](https://nodejs.org), or `nvm install 22 && nvm alias default 22`. Open a new terminal.
 - Doctor check: `node`.
@@ -13,7 +13,7 @@ The ten most common first-run errors. Run `wolfpack doctor` first: it names the 
 
 - Symptom: `pnpm not found on PATH` or `pnpm not available through corepack`.
 - Cause: corepack is not enabled.
-- Fix: `corepack enable`, then run `./install.sh` again.
+- Fix: `corepack enable`; if that fails, `sudo corepack enable` or `npm i -g pnpm`. Then run `./install.sh` again.
 - Doctor check: `pnpm`.
 
 ## 3. `pnpm link --global` fails
@@ -69,8 +69,8 @@ The ten most common first-run errors. Run `wolfpack doctor` first: it names the 
 
 - Symptom: `wolfpack up --subscription` starts but scout fails to answer with an auth error.
 - Cause: no Claude Code login on this Mac.
-- Fix: `claude login`, then `wolfpack up --subscription` again. Or drop the flag and use an API key.
-- Doctor check: `credential` (warns when only a subscription login is found).
+- Fix: run `claude` (Claude Code), then `/login`, and start `wolfpack up --subscription` again. Or drop the flag and use an API key.
+- Doctor check: none for this case. With no API key and no login, doctor fails `credential`; with a login but no key it only warns.
 
 ## Still stuck
 

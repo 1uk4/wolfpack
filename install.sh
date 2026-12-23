@@ -25,17 +25,6 @@ fi
 NODE_VERSION=$(node --version)
 green "✓ Node.js $NODE_VERSION"
 
-if ! command -v corepack >/dev/null 2>&1; then
-  red "✗ corepack not found (it ships with Node 22; reinstall Node or run: npm install -g corepack)"
-  exit 1
-fi
-corepack enable
-if ! command -v pnpm >/dev/null 2>&1; then
-  red "✗ pnpm not available through corepack"
-  exit 1
-fi
-green "✓ pnpm $(pnpm --version)"
-
 NODE_MAJOR=$(echo "$NODE_VERSION" | sed 's/v//' | cut -d. -f1)
 NODE_MINOR=$(echo "$NODE_VERSION" | sed 's/v//' | cut -d. -f2)
 if [[ "$NODE_MAJOR" -lt 22 || ( "$NODE_MAJOR" -eq 22 && "$NODE_MINOR" -lt 18 ) ]]; then
@@ -43,6 +32,21 @@ if [[ "$NODE_MAJOR" -lt 22 || ( "$NODE_MAJOR" -eq 22 && "$NODE_MINOR" -lt 18 ) ]
   dim "  With nvm:  nvm install 22 && nvm alias default 22"
   exit 1
 fi
+if ! command -v corepack >/dev/null 2>&1; then
+  red "✗ corepack not found (it ships with Node 22; reinstall Node or run: npm install -g corepack)"
+  exit 1
+fi
+if ! corepack enable; then
+  red "✗ corepack enable failed"
+  dim "  try: sudo corepack enable, or npm i -g pnpm"
+  exit 1
+fi
+if ! command -v pnpm >/dev/null 2>&1; then
+  red "✗ pnpm not available through corepack"
+  exit 1
+fi
+green "✓ pnpm $(pnpm --version)"
+
 echo
 
 # 2. Install dependencies
@@ -110,11 +114,10 @@ if command -v wolfpack >/dev/null 2>&1; then
   WOLFPACK_PATH=$(which wolfpack)
   green "✓ wolfpack available at: $WOLFPACK_PATH"
 else
-  red "⚠ wolfpack not in PATH"
+  red "⚠ wolfpack is installed but not on PATH in this shell: open a new terminal"
   PNPM_BIN=$(pnpm bin --global 2>/dev/null || echo "$HOME/.local/share/pnpm")
-  dim "  Add this to your shell config:"
+  dim "  If it is still missing there, add this to your shell config:"
   dim "    export PATH=\"$PNPM_BIN:\$PATH\""
-  exit 1
 fi
 echo
 

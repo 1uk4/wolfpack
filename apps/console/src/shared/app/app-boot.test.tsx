@@ -98,4 +98,30 @@ describe("static shell boot", () => {
     assert.equal(calls, 2);
     assert.match(host.textContent ?? "", /Loading/);
   });
+  it("on a cold open with a paired browser and the hub down, renders only the unreachable page: no shell, no saved names", async () => {
+    const realFetch = globalThis.fetch;
+    localStorage.setItem("wolfpack.hub-token", "hub-token");
+    globalThis.fetch = (async () => {
+      throw new TypeError("network down");
+    }) as typeof fetch;
+    const host = document.createElement("div");
+    Object.assign(window, { location: { pathname: "/", search: "", hash: "#/" }, history: { replaceState: () => undefined } });
+    try {
+      const create = ((systems, config) =>
+        createRuntime(systems, { ...config, desktopBundle: true, directOrigin: "http://hub.test", probeIntervalMs: 60_000 })) as typeof createRuntime;
+      root = createRoot(host);
+      await act(async () => {
+        root!.render(<App systems={[]} create={create} />);
+        await tick();
+        await tick();
+      });
+      const text = host.textContent ?? "";
+      assert.match(text, /reach your pack/);
+      assert.equal(host.querySelector("nav"), null);
+      assert.doesNotMatch(text, /hub\.test|Settings|Threads/);
+    } finally {
+      globalThis.fetch = realFetch;
+      localStorage.removeItem("wolfpack.hub-token");
+    }
+  });
 });

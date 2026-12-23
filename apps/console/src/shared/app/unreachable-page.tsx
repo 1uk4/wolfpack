@@ -15,7 +15,7 @@ export function UnreachablePage({ onRetry }: { onRetry: () => Promise<boolean> }
   };
   return (
     <main
-      className="flex min-h-dvh w-full items-center justify-center bg-white p-6 text-neutral-900 dark:bg-neutral-950 dark:text-neutral-100"
+      className="fixed inset-0 z-50 flex w-full items-center justify-center overflow-auto bg-background p-6 text-foreground"
       style={{ paddingTop: "max(1.5rem, var(--safe-top))", paddingBottom: "max(1.5rem, var(--safe-bottom))" }}
     >
       <section className="flex w-full max-w-md flex-col gap-4">

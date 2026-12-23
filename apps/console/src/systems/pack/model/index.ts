@@ -97,7 +97,24 @@ export function pairingLink(origin: string, code: string): string {
   return `${origin}/#/pair?code=${encodeURIComponent(code)}`;
 }
 
-/** The one-line install command for a new machine (same shape as the CLI's `machine add`). */
+const isLoopback = (h: string) => h === "localhost" || h === "[::1]" || h === "::1" || /^127\./.test(h);
+
+/** The hub URL the NEW machine uses (mirrors the CLI's installHubUrl: plain URL characters only, no loopback). Null with a reason when it cannot work. */
+export function installHubUrl(origin: string): { url: string } | { problem: string } {
+  const url = origin.replace(/\/+$/, "");
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return { problem: "The hub address is not a valid URL." };
+  }
+  if (isLoopback(u.hostname)) return { problem: "This address only works on this computer. Use the hub's Tailscale address." };
+  if (!/^[A-Za-z0-9._:/-]+$/.test(url) || (u.protocol !== "http:" && u.protocol !== "https:")) return { problem: "The hub address has characters the install line cannot carry." };
+  return { url };
+}
+
+/** The one-line install command for a new machine (same text as the CLI's `machine add`, values single-quoted). */
 export function installLine(hub: string, code: string): string {
-  return `curl -fsSL ${hub}/v1/install | sh -s -- --hub ${hub} --code ${code}`;
+  const q = (s: string) => `'${s}'`;
+  return `curl -fsSL ${q(`${hub}/v1/install`)} | sh -s -- --hub ${q(hub)} --code ${q(code)}`;
 }

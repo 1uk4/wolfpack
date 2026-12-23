@@ -40,7 +40,7 @@ import {
 import { InstructionsPanel } from "./instructions";
 import { MachineCards } from "./machines";
 import { Notice } from "./notice";
-import { healthTone, installLine, linkTone, pairingLink, type MachineRow, type WolfRowView } from "../model";
+import { healthTone, installHubUrl, installLine, linkTone, pairingLink, type MachineRow, type WolfRowView } from "../model";
 
 export function MachinesSection({ updatePollMs }: { updatePollMs?: number } = {}): ReactNode {
   const q = useMachines();
@@ -58,15 +58,23 @@ function AddMachine(): ReactNode {
   const writes = useWritesEnabled();
   const add = useNoticed(useAddMachine());
   const [name, setName] = useState("");
-  const [line, setLine] = useState<string | null>(null);
+  const [code, setCode] = useState<string | null>(null);
   const [copyFailed, setCopyFailed] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const hub = installHubUrl(window.location.origin);
+  const line = code && "url" in hub ? installLine(hub.url, code) : null;
   const valid = /^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$/.test(name);
-  const submit = () =>
-    void add.run({ name }, `Machine ${name} added. It shows offline until it pairs.`, (r) => setLine(installLine(window.location.origin, r.code)));
+  const submit = () => {
+    setCode(null);
+    setCopied(false);
+    setCopyFailed(false);
+    void add.run({ name }, `Machine ${name} added. It shows offline until it pairs.`, (r) => setCode(r.code));
+  };
   const copy = (text: string) => {
     setCopyFailed(false);
     Promise.resolve()
       .then(() => navigator.clipboard.writeText(text))
+      .then(() => setCopied(true))
       .catch(() => setCopyFailed(true));
   };
   return (
@@ -83,6 +91,7 @@ function AddMachine(): ReactNode {
           placeholder="Machine name"
           value={name}
           onChange={(e) => setName(e.target.value.trim())}
+          onInput={(e) => setName((e.target as HTMLInputElement).value.trim())}
           className="min-h-11 min-w-0 flex-1 rounded-md border border-border bg-background px-3 text-sm"
         />
         <Button disabled={!writes || add.busy || !valid} onClick={submit}>
@@ -90,20 +99,34 @@ function AddMachine(): ReactNode {
         </Button>
       </form>
       <Notice notice={add.notice} />
-      {line ? (
+      {code ? (
         <div className="flex flex-col gap-2 rounded-md border border-border p-3 text-sm">
-          <code className="break-all text-xs">{line}</code>
-          <div>
-            <Button onClick={() => copy(line)}>
-              <Copy aria-hidden="true" className="size-4" /> Copy command
-            </Button>
-          </div>
-          {copyFailed ? (
-            <p role="alert" className="text-xs text-destructive">
-              Could not copy. Select the command and copy it by hand.
-            </p>
-          ) : null}
-          <p className="text-xs text-muted-foreground">Run this on the new machine. If it can&apos;t reach the hub, put the machine on your Tailscale network first.</p>
+          {line ? (
+            <>
+              <code className="break-all text-xs">{line}</code>
+              <div className="flex gap-2">
+                <Button onClick={() => copy(line)}>
+                  <Copy aria-hidden="true" className="size-4" /> {copied ? "Copied" : "Copy command"}
+                </Button>
+                <Button onClick={() => setCode(null)}>Done</Button>
+              </div>
+              {copyFailed ? (
+                <p role="alert" className="text-xs text-destructive">
+                  Could not copy. Select the command and copy it by hand.
+                </p>
+              ) : null}
+              <p className="text-xs text-muted-foreground">Run this on the new machine. If it can&apos;t reach the hub, put the machine on your Tailscale network first.</p>
+            </>
+          ) : (
+            <>
+              <p role="alert" className="text-xs text-destructive">
+                {"problem" in hub ? hub.problem : ""}
+              </p>
+              <div>
+                <Button onClick={() => setCode(null)}>Done</Button>
+              </div>
+            </>
+          )}
         </div>
       ) : null}
     </div>

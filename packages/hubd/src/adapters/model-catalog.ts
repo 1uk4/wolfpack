@@ -3,7 +3,14 @@
 // Reachability is computed per request from the presence reports (workerd's key presence, each wolfd's transport): no new report, no probe.
 // OpenAI chat rows are deliberately absent: the engine cannot run OpenAI and the provider registry has no OpenAI key slot, so a row could never be reachable.
 import { DEFAULT_PRICES } from "@wolfpack/usage";
-import { type InventoryEntry, type ModelCatalog, type ModelCatalogQuery, type ModelRow } from "@wolfpack/protocol";
+import {
+  LEGACY_RESERVED_PROVIDER_IDS,
+  PluginCatalogProviderSchema,
+  type InventoryEntry,
+  type ModelCatalog,
+  type ModelCatalogQuery,
+  type ModelRow,
+} from "@wolfpack/protocol";
 import { providerForSlot } from "@wolfpack/client/runtime";
 
 const ONE_M = 1_000_000;
@@ -29,7 +36,14 @@ const RAW_MODELS: ModelRow[] = [
   { provider: "deepgram", id: "nova-3", label: "Deepgram Nova 3", kind: "speech", codingChat: false },
 ];
 
-export const BUILTIN_MODELS: ModelRow[] = RAW_MODELS.map(priced);
+/** Display names of the built-in API providers, as data: add a provider by adding a line. A provider without one is shown by its id. */
+const BUILTIN_PROVIDER_LABELS: Record<string, string> = { anthropic: "Anthropic", deepgram: "Deepgram" };
+
+export const BUILTIN_MODELS: ModelRow[] = RAW_MODELS.map(priced).map((r) => ({
+  ...r,
+  source: "builtin" as const,
+  providerLabel: BUILTIN_PROVIDER_LABELS[r.provider] ?? r.provider,
+}));
 
 /** A machine as the presence snapshot lists it (the part this file reads). */
 export interface CatalogMachine {
@@ -66,13 +80,46 @@ function pickMachines(q: ModelCatalogQuery, machines: CatalogMachine[]): Catalog
   return byName.length === 1 ? byName : [];
 }
 
-/** The catalog the route serves. With `q.wolf` or `q.machine`, each row also gets `reachable` for that machine; an unknown, offline or ambiguous machine gets reachable:false, reason "machine-unknown". */
+/** Plug-in provider rows a wolfd entry reports (`providers`), validated: an entry that does not parse is skipped, and a plug-in provider cannot take a built-in or legacy provider id. Kind chat; reachable only where reported. */
+function pluginRows(entries: InventoryEntry[], wolf: string | undefined): ModelRow[] {
+  const taken = new Set([...BUILTIN_MODELS.map((r) => r.provider), ...LEGACY_RESERVED_PROVIDER_IDS]);
+  const out = new Map<string, ModelRow>();
+  for (const e of entries) {
+    if (e.kind !== "wolfd" || (wolf !== undefined && e.id !== wolf)) continue;
+    for (const raw of e.providers ?? []) {
+      const p = PluginCatalogProviderSchema.safeParse(raw);
+      if (!p.success || taken.has(p.data.provider)) continue;
+      for (const m of p.data.models) {
+        const key = `${p.data.provider}/${m.id}`;
+        if (out.has(key)) continue;
+        out.set(key, {
+          provider: p.data.provider,
+          id: m.id,
+          label: m.label,
+          kind: "chat",
+          codingChat: true,
+          source: "plugin",
+          providerLabel: p.data.label,
+          ...(m.hint ? { hint: m.hint } : {}),
+          ...(m.contextWindow ? { contextWindow: m.contextWindow } : {}),
+          ...(m.price ? { price: m.price } : {}),
+        });
+      }
+    }
+  }
+  return [...out.values()];
+}
+
+/** The catalog the route serves. Plug-in provider rows come only from the wolfd entries of the machines asked about; with no wolf or machine named the catalog is the built-in list alone. With `q.wolf` or `q.machine`, each row also gets `reachable` for that machine; an unknown, offline or ambiguous machine gets reachable:false, reason "machine-unknown". */
 export function modelCatalog(q: ModelCatalogQuery = {}, machines: CatalogMachine[] = []): ModelCatalog {
-  if (!q.wolf && !q.machine) return { models: BUILTIN_MODELS, source: "builtin" };
+  if (!q.wolf && !q.machine) {
+    return { models: BUILTIN_MODELS, source: "builtin" };
+  }
   const found = pickMachines(q, machines);
   if (found.length === 0) return { models: BUILTIN_MODELS.map((r) => ({ ...r, reachable: false, reason: "machine-unknown" as const })), source: "builtin" };
   const entries = found.flatMap((m) => m.entries);
-  return { models: BUILTIN_MODELS.map((r) => ({ ...r, ...reachability(r, entries, q.wolf) })), source: "builtin" };
+  const plugin = pluginRows(entries, q.wolf).map((r) => ({ ...r, reachable: true }));
+  return { models: [...BUILTIN_MODELS.map((r) => ({ ...r, ...reachability(r, entries, q.wolf) })), ...plugin], source: "builtin" };
 }
 
 /**

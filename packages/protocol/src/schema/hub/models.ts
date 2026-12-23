@@ -27,6 +27,10 @@ export const ModelRowSchema = z
     hint: z.string().optional(),
     /** USD per million tokens (input, output), from the hub's default price table. Absent when the table has no rate for the model. */
     price: z.object({ input: z.number(), output: z.number() }).optional(),
+    /** The provider's display name for the picker group ("Anthropic", or a plug-in's label). Absent: the reader derives one from `provider`. */
+    providerLabel: z.string().optional(),
+    /** Where the row comes from: the hub's built-in API list, or a plug-in a machine reports. Absent = built-in (older hub). A plug-in row is reachable only on the machine that reports it. */
+    source: z.enum(["builtin", "plugin"]).optional(),
     /** The model new wolves and threads start on. Exactly one row has it. */
     default: z.boolean().optional(),
   })

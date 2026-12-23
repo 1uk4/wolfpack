@@ -123,6 +123,11 @@ describe("loadPlugins", () => {
     expect((PROVIDER_FACTORIES["fixture-opt2"]!({ cwd: "/w", env: {} }) as any).provider.seenEnv).toEqual({});
   });
 
+  it("refuses a provider id reserved for the legacy fold, even when no built-in registers it", async () => {
+    plugin("fixture-legacy", { apiVersion: 1, providers: ["claude-bridge"] }, echo());
+    await expect(loadPlugins({ enabled: ["fixture-legacy"], dir, env: {} })).rejects.toThrow(/claude-bridge.*reserved legacy/);
+  });
+
   it("rejects a provider id that clashes with a built-in", async () => {
     plugin("fixture-clash", { apiVersion: 1, providers: ["claude-stateless"] }, echo());
     await expect(loadPlugins({ enabled: ["fixture-clash"], dir, env: {} })).rejects.toThrow(/claude-stateless.*already registered/);

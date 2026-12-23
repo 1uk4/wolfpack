@@ -384,7 +384,7 @@ function ThreadPageBody({
       ? {
           title: headTitle,
           leading: lead,
-          status: <ThreadStatus threadId={id} working={working} state={snapshot.connection} timer={<TurnTimer ctx={ctx} />} />,
+          status: <ThreadStatus threadId={id} working={working} activity={snapshot.activity} state={snapshot.connection} timer={<TurnTimer ctx={ctx} />} />,
           items: panelItems,
           actions: menu,
         }

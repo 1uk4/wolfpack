@@ -8,7 +8,7 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import { PluginCatalogProviderSchema, type PluginCatalogProvider } from "@wolfpack/protocol";
+import { LEGACY_RESERVED_PROVIDER_IDS, PluginCatalogProviderSchema, type PluginCatalogProvider } from "@wolfpack/protocol";
 import "../providers/adapters/index.js"; // built-ins register first, so the collision checks below see them (the Agent SDK loads lazily)
 import { hasAdapter, registerAdapter, registerWarm, unregisterAdapter, unregisterWarm, warmFor, type AdapterFactory } from "../providers/adapters/registry.js";
 import { packStateDir } from "@wolfpack/client/node";
@@ -127,9 +127,11 @@ async function loadOne(id: string, dir: string, env: NodeJS.ProcessEnv): Promise
   }
   // optionalEnv: copied only when set; never an error when missing.
   for (const name of optional) if (env[name]) pluginEnv[name] = env[name]!;
-  for (const p of providers)
+  for (const p of providers) {
     if (hasProviderFactory(p) || Object.hasOwn(LOOKUP_MODELS, p))
       throw new Error(`Plug-in ${id} declares provider "${p}", which is already registered (a built-in or another plug-in); rename it.`);
+    if (LEGACY_RESERVED_PROVIDER_IDS.includes(p)) throw new Error(`Plug-in ${id} declares provider "${p}", which is a reserved legacy provider id; rename it.`);
+  }
 
   const entryPath = resolve(root, (manifest.entry as string | undefined) ?? "./dist/index.js");
   if (!existsSync(entryPath)) throw new Error(`Plug-in ${id}: entry ${entryPath} was not found; build or reinstall the plug-in.`);

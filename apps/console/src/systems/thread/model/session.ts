@@ -4,7 +4,7 @@
 import type { Attachment, CardAnswers, ThreadDetail, ThreadEvent, ThreadMessage } from "@wolfpack/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { getNewestPage, runThreadWatch, type ThreadApi, type WatchState } from "../api";
-import { emptyThreadView, reduceThread, viewFromDetail, type ThreadView } from "./index";
+import { activityLabel, emptyThreadView, reduceThread, viewFromDetail, type ThreadView } from "./index";
 import { projectMessages, userText } from "./project";
 import { cardsOfThread, closedOf, type CardCall } from "./thread-cards";
 import { sessionEntry } from "./session-registry";
@@ -31,6 +31,8 @@ export interface SessionSnapshot {
   thread: ThreadView["thread"];
   messages: ViewMessage[];
   status: SessionStatus;
+  /** The status line while a turn runs (Thinking…, Writing bash…, Running bash…, Working…); null otherwise. */
+  activity: string | null;
   /** A failed send, a stream that gave up, or the server's own error event. */
   error: { message: string } | null;
   /** Not an error: the message is queued ("will send when the turn finishes"). */
@@ -143,6 +145,7 @@ const KNOWN_EVENTS = new Set([
   "turn-start",
   "text-delta",
   "thinking-delta",
+  "tool-writing",
   "tool-start",
   "tool-update",
   "tool-end",
@@ -242,6 +245,7 @@ export class ThreadSession {
       thread: this.view.thread,
       messages: projectMessages({ messages: [...real, ...echoMessages], live: this.view.live }),
       status: this.status,
+      activity: activityLabel(this.view),
       error: (this.localError ?? serverError) ? { message: this.localError ?? serverError! } : null,
       note: this.note,
       hasMore: this.hasMoreValue,
@@ -361,6 +365,7 @@ export class ThreadSession {
         break;
       case "text-delta":
       case "thinking-delta":
+      case "tool-writing":
       case "tool-start":
       case "tool-update":
       case "tool-end":

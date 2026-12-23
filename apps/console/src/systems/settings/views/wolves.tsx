@@ -22,13 +22,9 @@ export function WolvesSection(): ReactNode {
   const [picked, setPicked] = useState<string | null>(null);
   const names = useWolfNames();
   const list = { load: loadOf(names), reload: names.refresh };
-  const catalogQ = useModelCatalog();
-  const catalog = { load: loadOf(catalogQ), reload: catalogQ.refresh };
   if (list.load.status === "error")
     return <StateBlock kind="error" text={friendlyLoadError(list.load.message, "this page")} onRetry={() => void list.reload()} />;
-  if (catalog.load.status === "error")
-    return <StateBlock kind="error" text={friendlyLoadError(catalog.load.message, "this page")} onRetry={() => void catalog.reload()} />;
-  if (list.load.status !== "ready" || catalog.load.status !== "ready") return <StateBlock kind="loading" text="Loading wolves…" />;
+  if (list.load.status !== "ready") return <StateBlock kind="loading" text="Loading wolves…" />;
   const wolves = list.load.data.wolves;
   if (wolves === null) return <StateBlock kind="empty" text="Only the owner can change wolf settings." />;
   if (wolves.length === 0) return <StateBlock kind="empty" text="No wolves in this pack yet." />;
@@ -40,18 +36,22 @@ export function WolvesSection(): ReactNode {
       <SettingsRow label="Wolf">
         <SelectBox label="Wolf" value={name} options={wolves.map((w) => ({ value: w, label: w }))} onChange={setPicked} />
       </SettingsRow>
-      <WolfModels key={name} name={name} models={catalog.load.data} />
+      <WolfModels key={name} name={name} />
     </div>
   );
 }
 
-function WolfModels({ name, models }: { name: string; models: ModelRow[] }): ReactNode {
+function WolfModels({ name }: { name: string }): ReactNode {
+  const catalogQ = useModelCatalog(name); // this wolf's catalog: its plug-in provider groups and reachability
+  const models: ModelRow[] = catalogQ.data ?? [];
   const writes = useWritesEnabled();
   const saves = useRowSaves();
   const entryQ = useWolfEntry(name);
   const update = useUpdateWolf();
   const phone = !useIsWide();
   const entry = { load: loadOf(entryQ), reload: entryQ.refresh };
+  if (catalogQ.error) return <StateBlock kind="error" text={friendlyLoadError(catalogQ.error, "this page")} onRetry={() => void catalogQ.refresh()} />;
+  if (!catalogQ.data) return <StateBlock kind="loading" text="Loading models…" />;
   if (entry.load.status === "error")
     return <StateBlock kind="error" text={friendlyLoadError(entry.load.message, "this page")} onRetry={() => void entry.reload()} />;
   if (entry.load.status !== "ready") return <StateBlock kind="loading" text="Loading wolf…" />;

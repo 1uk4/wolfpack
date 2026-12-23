@@ -1,7 +1,7 @@
 /** Seam: src/systems/thread/model (reduceThread): ThreadEvent sequences against literal view states. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { emptyThreadView, reduceThread } from "./index.ts";
+import { activityLabel, emptyThreadView, reduceThread } from "./index.ts";
 
 const env = (id: number) => ({ id, threadId: "howler/f1", at: "2026-12-03T10:00:00.000Z", actor: { kind: "wolf" } });
 const ev = (id: number, rest: Record<string, unknown>) => ({ ...env(id), ...rest }) as never;
@@ -132,5 +132,43 @@ describe("reduceThread", () => {
     s = reduceThread(s, ev(7, { type: "turn-end", turnId: "t1", reason: "error" }));
     assert.equal(s.error, "boom");
     assert.equal(s.busy, false);
+  });
+});
+
+describe("activityLabel", () => {
+  const run = (events: Record<string, unknown>[]) => {
+    let s = reduceThread(emptyThreadView, ev(1, { type: "snapshot", upToId: 4, thread: detail }));
+    const labels: (string | null)[] = [];
+    events.forEach((e, i) => {
+      s = reduceThread(s, ev(5 + i, e));
+      labels.push(activityLabel(s));
+    });
+    return labels;
+  };
+
+  it("names the step from turn-start to turn-end and is never empty mid-turn", () => {
+    assert.deepEqual(
+      run([
+        { type: "turn-start", turnId: "t1" },
+        { type: "thinking-delta", turnId: "t1", text: "hm" },
+        { type: "tool-writing", turnId: "t1", callId: "c1", contentIndex: 1, name: "bash" },
+        { type: "tool-start", turnId: "t1", callId: "c1", name: "bash", args: {} },
+        { type: "tool-end", turnId: "t1", callId: "c1", result: "ok", isError: false },
+        { type: "text-delta", turnId: "t1", text: "done" },
+        { type: "turn-end", turnId: "t1", reason: "complete" },
+      ]),
+      ["Thinking…", "Thinking…", "Writing bash…", "Running bash…", "Working…", "Working…", null],
+    );
+  });
+
+  it("stays non-empty against an older wolfd that sends no tool-writing", () => {
+    assert.deepEqual(
+      run([
+        { type: "turn-start", turnId: "t1" },
+        { type: "thinking-delta", turnId: "t1", text: "hm" },
+        { type: "tool-start", turnId: "t1", callId: "c1", name: "read", args: {} },
+      ]),
+      ["Thinking…", "Thinking…", "Running read…"],
+    );
   });
 });

@@ -30,6 +30,7 @@ const basePack = (): PackFile => ({
   keys: {},
   plugins: {},
   channels: {},
+  workspaces: { demo: {} },
   wolves: { alpha: { machine: "acme", status: "active", budget: { mode: "none" }, plugins: [] } },
 });
 
@@ -408,6 +409,19 @@ describe("machine and wolf routes", () => {
       roles: { demo: "contributor" },
       tiers: { main: { provider: "anthropic", model: "claude-sonnet-5-5" } },
     });
+  });
+
+  it("POST /v1/wolves refuses a bad or unknown domain, an unknown model and a path-like name, each naming its field", async () => {
+    const { call, etag } = await start();
+    const post = async (b: Record<string, unknown>) => {
+      const r = await call("POST", "/v1/wolves", { machine: "acme", ...b }, { "If-Match": await etag() });
+      return { status: r.status, field: (await json(r)).error?.details?.field };
+    };
+    expect(await post({ name: "howler", domain: "Bad Domain" })).toEqual({ status: 400, field: "domain" });
+    expect(await post({ name: "howler", domain: "nowhere" })).toEqual({ status: 400, field: "domain" });
+    expect(await post({ name: "howler", model: "no-such-model" })).toEqual({ status: 400, field: "model" });
+    expect(await post({ name: "../evil" })).toEqual({ status: 400, field: "name" });
+    expect((await call("GET", "/v1/wolves/howler")).status).toBe(404);
   });
 
   it("shows each wolf's budget: {mode:none} when none was set, the set budget otherwise", async () => {

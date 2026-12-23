@@ -168,17 +168,9 @@ export const COMMANDS: Command[] = [
         throw new UsageError("--profile is the CLI profile, not the wolf kind");
       }
       const g = await sdk();
-      let localMachine: string | undefined;
-      try {
-        const { workerdConfigDir } = await import("@wolfpack/client/node");
-        const fs = await import("node:fs");
-        const path = await import("node:path");
-        const j = JSON.parse(fs.readFileSync(path.join(workerdConfigDir(), "hub.json"), "utf8")) as { hostId?: unknown };
-        if (typeof j.hostId === "string" && j.hostId) localMachine = j.hostId;
-      } catch {
-        localMachine = undefined;
-      }
-      await g.wolfAdd(g.deps(ctx), io(ctx, flags), args[0]!, s(flags.machine) ?? args[1], { domain: s(flags.domain), model: s(flags.model), localMachine });
+      const { readLocalMachine } = await import("../commands/local-machine.js");
+      const localMachine = await readLocalMachine(undefined, (m) => process.stderr.write(m + "\n"));
+      await g.wolfAdd(g.deps(ctx), io(ctx, flags), args[0]!, s(flags.machine) ?? args[1] /* positional: deprecated alias of --machine */, { domain: s(flags.domain), model: s(flags.model), localMachine });
     },
   },
   {

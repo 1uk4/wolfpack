@@ -340,6 +340,8 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
     kbDirect = { mirrorDir, layout: kbLayout, localDomains: () => Object.keys(kbSync!.status()) }; // offline KB reads on /direct/v1 (kb-direct.ts)
     // Pack sync (work-wolfpack-nDYafMa): conditional fetch, cached copy when the hub is down; local.yaml wins over pack.yaml keys.
     // Link-only supervises nothing, so there is no wolf.yaml to generate and nothing to restart: no pack runtime.
+    // A wolf the pack newly puts on this machine (wolf add / the console's New wolf) is created and supervised here.
+    const addPackWolf = (file: string) => supervisor.addWolf(loadWolfConfig(file).config);
     if (!linkOnly)
       packRuntime = createPackRuntime({
         hubUrl: hubCfg.hubUrl,
@@ -352,8 +354,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
             pack,
             prev,
             generate: opts.generateWolfYaml ?? /^(1|true|yes|on)$/i.test(env.WORKERD_GENERATE_WOLF_YAML ?? ""),
-            // A wolf the pack newly puts on this machine (wolf add / the console's New wolf) is created and supervised here.
-            provision: { wolvesDir: root, defaultMachine: hubCfg.hostId, add: (file) => supervisor.addWolf(loadWolfConfig(file).config) },
+            provision: { wolvesDir: root, defaultMachine: hubCfg.hostId, add: addPackWolf },
             log,
           })),
       });

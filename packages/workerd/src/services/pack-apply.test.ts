@@ -163,8 +163,85 @@ describe("applyPack", () => {
     });
     expect(JSON.parse(readFileSync(join(wolvesDir, "howler", "models.json"), "utf8")).transport).toBe("api");
     expect(existsSync(join(wolvesDir, "howler", "workspace"))).toBe(true);
-    // a second revision creates nothing: the wolf now exists on disk
-    const again = await applyPack({ host: { ...host, wolves: () => [{ name: "howler", file }] }, stateDir: dir, pack, prev: pack, provision: { wolvesDir, defaultMachine: "mac", add: () => {} } });
+  });
+
+  const provisionSetup = (mutate: (p: any) => void = () => {}) => {
+    const dir = mkdtempSync(join(tmpdir(), "apply-prov-"));
+    dirs.push(dir);
+    const wolvesDir = join(dir, "wolves");
+    const pack = packWith((p: any) => {
+      for (const n of ["alpha", "ranger"]) delete p.wolves[n];
+      p.wolves.howler = { machine: "mac", roles: { acme: "contributor" } };
+      mutate(p);
+    });
+    const host = { wolves: () => [] as { name: string; file: string }[], restart: async () => {} };
+    return { dir, wolvesDir, pack, host };
+  };
+  const run = (x: ReturnType<typeof provisionSetup>, add: (f: string) => void | Promise<void>, log?: (l: string) => void) =>
+    applyPack({ host: x.host, stateDir: x.dir, pack: x.pack, prev: undefined, log, provision: { wolvesDir: x.wolvesDir, defaultMachine: "mac", add } });
+
+  it("a wolf already on disk is not created again by the next revision", async () => {
+    const x = provisionSetup();
+    await run(x, () => {});
+    const again = await run(x, () => {});
     expect(again.created ?? []).not.toContain("howler");
+  });
+
+  it("skips a retired wolf and a wolf of another machine", async () => {
+    const x = provisionSetup((p) => {
+      p.wolves.gone = { machine: "mac", status: "retired", roles: { acme: "contributor" } };
+      p.wolves.elsewhere = { machine: "other", roles: { acme: "contributor" } };
+      p.machines.other = { roles: ["worker"] };
+    });
+    const r = await run(x, () => {});
+    expect(r.created).toEqual(["howler"]);
+  });
+
+  it("does not overwrite an existing wolf.yaml that is not supervised", async () => {
+    const x = provisionSetup();
+    mkdirSync(join(x.wolvesDir, "howler"), { recursive: true });
+    writeFileSync(join(x.wolvesDir, "howler", "wolf.yaml"), "name: hand\n");
+    const added: string[] = [];
+    const r = await run(x, (f) => void added.push(f));
+    expect(r.created ?? []).toEqual([]);
+    expect(added).toEqual([]);
+    expect(readFileSync(join(x.wolvesDir, "howler", "wolf.yaml"), "utf8")).toBe("name: hand\n");
+  });
+
+  it("refuses a wolf name that is a path", async () => {
+    const x = provisionSetup();
+    (x.pack.wolves as Record<string, unknown>)["../escape"] = { machine: "mac" };
+    const r = await run(x, () => {});
+    expect(r.created).toEqual(["howler"]);
+    expect(existsSync(join(x.dir, "escape"))).toBe(false);
+  });
+
+  it("when add throws, the files are removed, nothing crashes, and a later revision retries", async () => {
+    const x = provisionSetup();
+    const logs: string[] = [];
+    const r = await run(x, () => {
+      throw new Error("bad config");
+    }, (l) => logs.push(l));
+    expect(r.created ?? []).toEqual([]);
+    expect(existsSync(join(x.wolvesDir, "howler"))).toBe(false);
+    expect(logs.join("\n")).toContain("bad config");
+    expect((await run(x, () => {})).created).toEqual(["howler"]);
+  });
+
+  it("without local.yaml a machine only provisions: existing wolves get no generated file and no restart", async () => {
+    const x = provisionSetup();
+    const file = join(x.dir, "wolves", "existing", "wolf.yaml");
+    const restarts: string[] = [];
+    const pack = packWith((p: any) => {
+      p.wolves.existing = { machine: "mac", roles: { acme: "contributor" } };
+    });
+    mkdirSync(join(x.wolvesDir, "existing"), { recursive: true });
+    writeFileSync(file, "name: existing\n");
+    const host = { wolves: () => [{ name: "existing", file }], restart: async (n: string) => void restarts.push(n) };
+    const r = await applyPack({ host, stateDir: x.dir, pack, prev: { ...pack, wolves: { ...pack.wolves, existing: { ...pack.wolves.existing!, tiers: { main: { provider: "anthropic", model: "x" } } } } } as PackFile, generate: true, provision: { wolvesDir: x.wolvesDir, defaultMachine: "mac", add: () => {} } });
+    expect(r.written).toEqual([]);
+    expect(r.restarted).toEqual([]);
+    expect(readFileSync(file, "utf8")).toBe("name: existing\n");
+    expect(r.created).toContain("alpha");
   });
 });

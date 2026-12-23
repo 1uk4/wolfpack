@@ -1,10 +1,15 @@
 /** The questionnaire's save / note / submit rules on a thread, against a fake conversation (no model): error codes and what is announced. */
 import { createFocusStore } from "../adapters/focus-store.js";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stepsKey, type Card, type PendingCard, type ThreadEvent } from "@wolfpack/protocol";
 import { CARD_DETAILS_KEY } from "@wolfpack/engine/turn";
 import { askCard } from "../../extensions/ask.js";
 import { ThreadRuntime } from "../threads/thread.js";
+import { loadHeld } from "../threads/held-store.js";
+import { removeThread, saveThread } from "../threads/threads.js";
 
 /** A running turn that accepts steers; `gate` holds a submit in flight. */
 function fakeEngine(entries: unknown[], idle = false) {
@@ -52,10 +57,11 @@ const card: Card = askCard({ pages: [{ title: "P1", questions: [q("a", { require
 const toolEntry = (callId: string, c: Card) =>
   ({ id: 10, kind: "pi.tool_result", model: [{ role: "toolResult", toolCallId: callId, toolName: "ask", content: [], timestamp: 1, details: { [CARD_DETAILS_KEY]: c } }] }) as never;
 
-async function rig(c: Card = card) {
-  const eng = fakeEngine([toolEntry("k", c)]);
+async function rig(c: Card = card, den?: string, entries: unknown[] = [toolEntry("k", c)], failSubmits = 0) {
+  const eng = fakeEngine(entries);
+  eng.state.failSubmits = failSubmits;
   const events: ThreadEvent[] = [];
-  const host = { name: "w", focus: createFocusStore(undefined), settleMs: 200, closing: () => false, emitWolf() {}, onError() {}, stallTimeoutMs: 0, den: undefined } as never;
+  const host = { name: "w", focus: createFocusStore(undefined), settleMs: 200, closing: () => false, emitWolf() {}, onError() {}, stallTimeoutMs: 0, den } as never;
   const rt = new ThreadRuntime({ id: "w/home" } as never, eng.conv as never, host);
   rt.observe((e) => events.push(e));
   await rt.attach();
@@ -63,6 +69,8 @@ async function rig(c: Card = card) {
 }
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const code = (p: Promise<unknown> | (() => unknown)) => Promise.resolve().then(typeof p === "function" ? p : () => p).then(() => "ok", (e: { code?: string }) => e.code);
+/** What was submitted since `from`, each without the superseded-question note the engine input may carry in front. */
+const sent = (eng: { submitted: Array<{ input: unknown }> }, from: number) => eng.submitted.slice(from).map((x) => String(x.input).split("\n\n").pop());
 const lastPending = (events: ThreadEvent[]) => [...events].reverse().find((e) => e.type === "card-pending") as { card: PendingCard } | undefined;
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
@@ -107,10 +115,166 @@ describe("questionnaire save, note and submit", () => {
   it("is 404 for an unknown card and after a plain message superseded the set", async () => {
     const { rt } = await rig();
     expect(await code(rt.submitCard("nope", {}))).toBe("not_found");
-    await rt.submit("never mind", "steer");
+    await rt.submit("never mind", "steer", [], { origin: "owner" });
     expect(await code(rt.submitCard("k", { answers: { a: { value: "x" }, c: { value: "y" } } }))).toBe("not_found");
     expect(await code(() => rt.putCardNote("k", { text: "n" }))).toBe("not_found");
     expect(await code(() => rt.saveCardPage("k", 0, { answers: {} }))).toBe("not_found");
+  });
+
+  it("an agent or system message waits behind an open questionnaire and is delivered, in order, after it is answered", async () => {
+    const { eng, rt, events } = await rig();
+    const before = eng.submitted.length;
+    const a = await rt.submit("Report from work-x: first", "steer", [], { origin: "agent" });
+    await rt.submit("task notice second", "steer", [], { origin: "system" });
+    expect(a.disposition).toBe("held");
+    expect(eng.submitted.length).toBe(before);
+    expect(rt.detail().pendingCards).toHaveLength(1);
+    expect(events.some((e) => e.type === "card-settled")).toBe(false);
+    rt.saveCardPage("k", 0, { answers: { a: { value: "x" } } });
+    await rt.submitCard("k", { answers: { c: { value: "y" } }, tool: "ask" });
+    await tick(10);
+    expect(eng.submitted.slice(before + 1).map((x) => String(x.input))).toEqual(["Report from work-x: first", "task notice second"]);
+  });
+
+  it("an owner message while others are held goes in first, then the held ones in order", async () => {
+    const { eng, rt } = await rig();
+    const before = eng.submitted.length;
+    await rt.submit("held one", "steer", [], { origin: "agent" });
+    await rt.submit("held two", "steer", [], { origin: "system" });
+    await rt.submit("owner says", "steer", [], { origin: "owner" });
+    await tick(10);
+    expect(sent(eng, before)).toEqual(["owner says", "held one", "held two"]);
+  });
+
+  it("a held message delivered into a new card keeps the rest held, in order, until that card settles", async () => {
+    const { eng, rt } = await rig();
+    const before = eng.submitted.length;
+    await rt.submit("one", "steer", [], { origin: "agent" });
+    await rt.submit("two", "steer", [], { origin: "agent" });
+    const real = eng.conv.submit;
+    eng.conv.submit = async (r: never) => {
+      const ack = await real(r);
+      if (String((r as { input: unknown }).input) === "one") eng.push([{ type: "snapshot", run: { inputs: [1] }, entries: [toolEntry("k2", card)], tools: [], nestedTools: [], compactions: [], inbox: [], agent: {}, usage: { models: {}, tools: {} } }]);
+      if (String((r as { input: unknown }).input) === "one") await new Promise((res) => setTimeout(res, 5)); // the pump sees the card before the ack returns
+      return ack;
+    };
+    await rt.submit("never mind", "steer", [], { origin: "owner" });
+    await tick(10);
+    expect(sent(eng, before)).toEqual(["never mind", "one"]);
+    expect(rt.detail().pendingCards?.map((c) => c.callId)).toEqual(["k2"]);
+    await rt.submit("never mind 2", "steer", [], { origin: "owner" });
+    await tick(10);
+    expect(sent(eng, before)).toEqual(["never mind", "one", "never mind 2", "two"]);
+  });
+
+  it("rejects, rather than holds, a non-owner message sent with whenBusy reject while a card is open", async () => {
+    const { rt } = await rig();
+    expect(await code(rt.submit("x", "reject", [], { origin: "agent" }))).toBe("busy");
+  });
+
+  it("held messages survive a restart: a new runtime on the same den delivers them once no card is pending", async () => {
+    const den = mkdtempSync(join(tmpdir(), "held-"));
+    const first = await rig(card, den);
+    await first.rt.submit("kept across restart", "steer", [], { origin: "agent" });
+    await first.rt.close();
+    const second = await rig(card, den, []);
+    await tick(10);
+    expect(second.eng.submitted.map((x) => String(x.input))).toEqual(["kept across restart"]);
+    const third = await rig(card, den, []);
+    await tick(10);
+    expect(third.eng.submitted).toEqual([]); // delivered once, then cleared from disk
+  });
+
+  it("two identical held notices are both delivered (no text dedupe)", async () => {
+    const { eng, rt } = await rig();
+    const before = eng.submitted.length;
+    await rt.submit("same notice", "steer", [], { origin: "system" });
+    await rt.submit("same notice", "steer", [], { origin: "system" });
+    rt.saveCardPage("k", 0, { answers: { a: { value: "x" } } });
+    await rt.submitCard("k", { answers: { c: { value: "y" } }, tool: "ask" });
+    await tick(10);
+    expect(sent(eng, before + 1)).toEqual(["same notice", "same notice"]);
+  });
+
+  it("a failed delivery keeps the entry on disk and retries it later; it is removed only once accepted", async () => {
+    const den = mkdtempSync(join(tmpdir(), "held-"));
+    const first = await rig(card, den);
+    await first.rt.submit("must not be lost", "steer", [], { origin: "agent" });
+    await first.rt.close();
+    const second = await rig(card, den, [], 1);
+    await tick(10);
+    expect(second.eng.submitted).toEqual([]);
+    expect(loadHeld(den, "w/home").map((h) => h.text)).toEqual(["must not be lost"]); // crash window: still on disk
+    await tick(2100);
+    expect(second.eng.submitted.map((x) => String(x.input))).toEqual(["must not be lost"]);
+    expect(loadHeld(den, "w/home")).toEqual([]);
+  });
+
+  it("a retried child delivery (same [delivery id] marker) is not sent twice while its held copy waits or is in flight", async () => {
+    const { eng, rt } = await rig();
+    const before = eng.submitted.length;
+    const text = "result\n\n[delivery d1]";
+    const a = await rt.submit(text, "steer", [], { origin: "agent", internal: true });
+    expect((await rt.submit(text, "steer", [], { origin: "agent", internal: true })).messageId).toBe(a.messageId);
+    rt.saveCardPage("k", 0, { answers: { a: { value: "x" } } });
+    await rt.submitCard("k", { answers: { c: { value: "y" } }, tool: "ask" });
+    let release!: () => void;
+    eng.state.gate = new Promise<void>((r) => (release = r));
+    await tick(10); // the drain's delivery is now in flight (held copy still queued)
+    await rt.submit(text, "steer", [], { origin: "agent", internal: true });
+    eng.state.gate = undefined; release();
+    await tick(10);
+    expect(eng.submitted.filter((x) => String(x.input).includes("[delivery d1]"))).toHaveLength(1);
+  });
+
+  it("removing a thread deletes its held file", async () => {
+    const den = mkdtempSync(join(tmpdir(), "held-"));
+    const { rt } = await rig(card, den);
+    await rt.submit("orphan", "steer", [], { origin: "agent" });
+    expect(loadHeld(den, "w/home")).toHaveLength(1);
+    saveThread(den, { id: "w/home", conversationId: "1", kind: "feature", title: "t" } as never);
+    removeThread(den, "w/home");
+    expect(loadHeld(den, "w/home")).toEqual([]);
+  });
+
+  it("a parent agent's message into a child does not supersede the child's open question; the operator's does", async () => {
+    const eng = fakeEngine([toolEntry("k", card)]);
+    const host = { name: "w", focus: createFocusStore(undefined), settleMs: 200, closing: () => false, emitWolf() {}, onError() {}, stallTimeoutMs: 0, den: undefined, childOwner: { submit: async () => { throw new Error("must not route"); }, abort: async () => {} } } as never;
+    const child = { id: "w/sub-1", wolf: "w", kind: "subagent", title: "a", parentThreadId: "w/home", agent: "tester", state: "running", startedAt: "2026-01-01T00:00:00.000Z", tokens: 0 };
+    const rt = new ThreadRuntime(child as never, eng.conv as never, host);
+    await rt.attach();
+    const ack = await rt.submit("from the parent agent", "steer", [], { origin: "agent", viaManager: true });
+    expect(ack.disposition).toBe("held");
+    expect(rt.detail().pendingCards).toHaveLength(1);
+    await rt.submit("operator", "steer", [], { origin: "owner", viaManager: true });
+    expect(rt.detail().pendingCards).toBeUndefined();
+  });
+
+  it("an owner message supersedes a paged questionnaire and the settle event carries the pages already answered", async () => {
+    const { rt, events } = await rig();
+    rt.saveCardPage("k", 0, { answers: { a: { value: "x" } } });
+    await rt.submit("never mind", "steer", [], { origin: "owner" });
+    expect(events.find((e) => e.type === "card-settled" && e.callId === "k")).toMatchObject({ closed: "superseded", pageAnswers: { a: { value: "x" } }, pagesDone: 1 });
+  });
+
+  it("a refetched transcript shows the pages a superseded paged card had answered", async () => {
+    const callEntry = { id: 9, kind: "pi.assistant", model: [{ role: "assistant", timestamp: 1, content: [{ type: "toolCall", id: "k", name: "ask", arguments: {} }] }] } as never;
+    const { rt } = await rig(card, undefined, [callEntry, toolEntry("k", card)]);
+    rt.saveCardPage("k", 0, { answers: { a: { value: "x" } } });
+    await rt.submit("never mind", "steer", [], { origin: "owner" });
+    const call = rt.detail().messages.flatMap((m) => m.tools ?? []).find((t) => t.callId === "k");
+    expect(call).toMatchObject({ pageAnswers: { a: { value: "x" } }, pagesDone: 1 });
+  });
+
+  it("a superseded paged card still shows its answered pages after the thread is rebuilt from disk", async () => {
+    const callEntry = { id: 9, kind: "pi.assistant", model: [{ role: "assistant", timestamp: 1, content: [{ type: "toolCall", id: "k", name: "ask", arguments: {} }] }] } as never;
+    const den = mkdtempSync(join(tmpdir(), "wolfd-sup-"));
+    const first = await rig(card, den, [callEntry, toolEntry("k", card)]);
+    first.rt.saveCardPage("k", 0, { answers: { a: { value: "x" } } });
+    await first.rt.submit("never mind", "steer", [], { origin: "owner" });
+    const second = await rig(card, den, [callEntry, toolEntry("k", card)]);
+    const call = second.rt.detail().messages.flatMap((m) => m.tools ?? []).find((t) => t.callId === "k");
+    expect(call).toMatchObject({ pageAnswers: { a: { value: "x" } }, pagesDone: 1 });
   });
 
   it("a paged submit drops the answer of a showIf-hidden question: it is neither delivered nor shown to the agent", async () => {
@@ -295,7 +459,7 @@ describe("a subagent's questionnaire queues in the parent's sheet", () => {
   it("is left pending by a plain message to the parent, which dismisses only the parent's own card", async () => {
     const f = await family({ parentCard: true });
     await f.kidRaises();
-    await f.parent.submit("never mind", "steer");
+    await f.parent.submit("never mind", "steer", [], { origin: "owner" });
     await tick(10);
     expect(f.parent.detail().pendingCards?.map((c) => c.callId)).toEqual(["kk"]);
     expect(f.parentEvents.filter((e) => e.type === "card-settled")).toMatchObject([{ callId: "pk", closed: "superseded" }]);

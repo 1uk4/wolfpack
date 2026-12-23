@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { useStickToBottomContext } from "use-stick-to-bottom";
@@ -26,6 +26,7 @@ import { CompactionDivider } from "./compaction-divider";
 import { useEarlierScroll } from "./earlier-scroll";
 import { cn } from "../../../shared/ui/cn";
 import { MESSAGE_BLOCK } from "./message-block";
+import { restoreTop, takeNote, type ScrollNote } from "./scroll-note";
 
 /** A tool row or a group of them: the page draws these (it owns their expand state). */
 export type ToolRenderItem = Extract<RenderItem, { kind: "tool" | "group" }>;
@@ -54,6 +55,8 @@ export interface TranscriptProps {
 	userBlock?: ((m: ViewMessage) => { label: string; className?: string } | undefined) | undefined;
 	/** Call ids drawn as their own transcript item (a settled ask's record), never folded into a tool group. */
 	standalone?: ReadonlySet<string> | undefined;
+	/** False while the page is kept hidden; the scroll position is restored when it turns true again. Default true. */
+	active?: boolean | undefined;
 	/** Below the messages: notes, errors, cards. */
 	children?: ReactNode;
 }
@@ -64,6 +67,49 @@ function EarlierTop({ hasMore, loadingEarlier, earlierCount, loadEarlier }: Pick
 	const [el, setEl] = useState<HTMLElement | null>(null);
 	useEffect(() => setEl(scrollRef.current), [scrollRef]);
 	useEarlierScroll(el, { hasMore, loading: loadingEarlier, earlierCount, load: loadEarlier });
+	return null;
+}
+
+/**
+ * A hidden (kept) view loses its scroll position when the browser drops its box. The position is noted from the last measurement
+ * taken while the box had a height (scroll events, the moment it hides), never from a zero-height one. When the view shows again it
+ * goes back through the library: scrollToBottom (escapes ignored, so the box growing from 0 cannot un-stick it) if the reader was
+ * at the bottom, else stopScroll (the library's escaped state) and the saved offset. All before the first paint.
+ */
+function ScrollKeeper({ active }: { active: boolean }): null {
+	const { scrollRef, scrollToBottom, stopScroll } = useStickToBottomContext();
+	const saved = useRef<ScrollNote | null>(null);
+	// Held in refs so a re-render (new callback identities) never re-runs the restore over a reader's scroll.
+	const toBottom = useRef(scrollToBottom);
+	const stop = useRef(stopScroll);
+	toBottom.current = scrollToBottom;
+	stop.current = stopScroll;
+	// Frozen from the moment of hide until the restore has run: scroll events from the box dropping or regrowing never reach the note.
+	const frozen = useRef(false);
+	const measure = (el: HTMLElement) => { saved.current = takeNote(saved.current, el, frozen.current); };
+	// A hidden Activity detaches refs, and on reveal this keeper's layout effect runs before the scroller's ref is back; the DOM node itself survives, so keep our own handle.
+	const box = useRef<HTMLElement | null>(null);
+	useEffect(() => {
+		const el = scrollRef.current;
+		if (!el) return;
+		box.current = el;
+		const note = () => measure(el);
+		el.addEventListener("scroll", note, { passive: true });
+		return () => el.removeEventListener("scroll", note);
+	}, [scrollRef]);
+	useLayoutEffect(() => {
+		const el = scrollRef.current ?? box.current;
+		if (!active || !el) return;
+		const s = saved.current;
+		if (s) {
+			// Set directly and now: the library scrolls in an animation frame, after the first paint (it showed the top first).
+			el.scrollTop = restoreTop(s, el);
+			if (s.bottom) void toBottom.current({ animation: "instant" }); // re-syncs its stuck state and follows later growth
+			else stop.current(); // its resize observer would otherwise pull a scrolled-up view to the bottom
+		} else measure(el); // seeds the note even if no scroll event ever fires
+		frozen.current = false;
+		return () => { measure(el); frozen.current = true; }; // hide: note once more, then freeze
+	}, [active, scrollRef]);
 	return null;
 }
 
@@ -113,9 +159,10 @@ function MessageBody({ message, renderTool, revealed, subagents, onOpenChild, st
 }
 
 /** The messages of a thread with their paging: a "Show earlier" control at the top, a divider where history was summarised. */
-export function Transcript({ messages, hasMore, loadingEarlier, earlierCount, loadEarlier, renderTool, readAttachment, revealed, flashId, subagents, onOpenChild, messageClass, userBlock, standalone, threadId, children }: TranscriptProps): ReactNode {
+export function Transcript({ messages, hasMore, loadingEarlier, earlierCount, loadEarlier, renderTool, readAttachment, revealed, flashId, subagents, onOpenChild, messageClass, userBlock, standalone, threadId, active = true, children }: TranscriptProps): ReactNode {
 	return (
 		<Conversation className="min-h-0 flex-1">
+			<ScrollKeeper active={active} />
 			<EarlierTop hasMore={hasMore} loadingEarlier={loadingEarlier} earlierCount={earlierCount} loadEarlier={loadEarlier} />
 			<ConversationContent data-testid="transcript-column" className="w-full px-4 pb-10 pt-[calc(1rem+var(--status-offset,0px))] md:px-6">
 				{(hasMore || loadingEarlier) && (

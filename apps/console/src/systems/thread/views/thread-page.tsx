@@ -18,6 +18,7 @@ import { goTo } from "../../../shared/shell/route-seam";
 import { CardDock } from "./card-dock";
 import type { DictationEnv } from "../model/dictation";
 import { FindBar } from "./find-bar";
+import { useThreadPageEffects, usePageDrop } from "./use-thread-page-effects";
 import { useAnchor } from "./use-anchor";
 import { useThreadFind } from "./use-thread-find";
 import { SubagentModalProvider } from "./subagent-modal";
@@ -48,7 +49,7 @@ import { useWrite } from "./use-write";
 import { Palette, PanelRight, RotateCcw, Trash2, X } from "lucide-react";
 import { usePaneHeader, useHasPaneHeader, type PaneAction } from "../../../shared/panes/pane-header";
 import { useLayoutOptional, usePaneIndex } from "../../../shared/panes/pane-context";
-import { setDockSlot } from "../../../shared/chat-bar/dock-slot";
+import { clearDockSlot, setDockSlot } from "../../../shared/chat-bar/dock-slot";
 import { getDockedBarSink } from "../../../shared/chat-bar/bar-drop";
 import { askDropState, getAskInlineSink, refuseAskDrop, useAskSheetOpen } from "../../../shared/chat-bar/ask-note";
 import { dropTarget } from "../model/composer-rules";
@@ -66,51 +67,6 @@ import { DiagramProvider } from "./cards/diagram-context";
 import { usePanelOpen } from "./panel-host";
 import { Aside, DockStack, HeaderExtras, Overlay, type ThreadPageCtx } from "./extension-points";
 
-const hasFiles = (e: DragEvent): boolean => Array.from(e.dataTransfer?.types ?? []).includes("Files");
-
-/**
- * Image files dropped anywhere on the page go to the composer. While the page is open, a file drag is always taken (dragover
- * cancelled), so a miss never makes the browser navigate to the file. Returns whether a file is being dragged over the page.
- */
-function usePageDrop(onFiles: (files: File[]) => void): boolean {
-	const [over, setOver] = useState(false);
-	const sink = useRef(onFiles);
-	sink.current = onFiles;
-	useEffect(() => {
-		let depth = 0;
-		const enter = (e: DragEvent) => { if (hasFiles(e) && depth++ === 0) setOver(true); };
-		const leave = (e: DragEvent) => { if (hasFiles(e) && --depth <= 0) { depth = 0; setOver(false); } };
-		const overFn = (e: DragEvent) => { if (hasFiles(e)) e.preventDefault(); };
-		// Capture phase: runs before any handler can stop the event (the bar's drop does), and no dragleave follows a drop.
-		const reset = () => { depth = 0; setOver(false); };
-		const leftWindow = (e: DragEvent) => { if (e.relatedTarget === null) reset(); };
-		const drop = (e: DragEvent) => {
-			if (!hasFiles(e)) return;
-			// A handler below (the bar's drop) already took these files: one drop, one owner.
-			const taken = e.defaultPrevented;
-			e.preventDefault();
-			if (!taken) sink.current(Array.from(e.dataTransfer?.files ?? []));
-		};
-		document.addEventListener("dragenter", enter);
-		document.addEventListener("dragleave", leave);
-		document.addEventListener("dragover", overFn);
-		document.addEventListener("drop", drop);
-		document.addEventListener("drop", reset, true);
-		document.addEventListener("dragend", reset, true);
-		document.addEventListener("dragleave", leftWindow, true);
-		return () => {
-			document.removeEventListener("drop", reset, true);
-			document.removeEventListener("dragend", reset, true);
-			document.removeEventListener("dragleave", leftWindow, true);
-			document.removeEventListener("dragenter", enter);
-			document.removeEventListener("dragleave", leave);
-			document.removeEventListener("dragover", overFn);
-			document.removeEventListener("drop", drop);
-		};
-	}, []);
-	return over;
-}
-
 const leaveToList = (): void => goTo("#/threads");
 
 const isNotFound = (e: unknown): boolean => {
@@ -123,11 +79,11 @@ const isNotFound = (e: unknown): boolean => {
  * pushes it down, and a height of the whole viewport would then overflow behind the phone tab bar. Measured, not assumed,
  * because the shell is not ours to read; re-measured when the body resizes (a banner appears or goes) and on window resize.
  */
-function useTopOffset(): [(el: HTMLElement | null) => void, number] {
+function useTopOffset(active: boolean): [(el: HTMLElement | null) => void, number] {
 	const [top, setTop] = useState(0);
 	const [el, setEl] = useState<HTMLElement | null>(null);
 	useLayoutEffect(() => {
-		if (!el) return;
+		if (!el || !active) return;
 		// The shell's top banner appears and goes away without resizing body, so no observer reliably sees it.
 		// Read the root's top once per frame (one rect read); setState bails out when the value is unchanged.
 		const measure = () => setTop(Math.max(0, Math.round(el.getBoundingClientRect().top + window.scrollY)));
@@ -138,7 +94,7 @@ function useTopOffset(): [(el: HTMLElement | null) => void, number] {
 		const loop = () => { measure(); handle = raf(loop); };
 		handle = raf(loop);
 		return () => caf(handle);
-	}, [el]);
+	}, [el, active]);
 	return [setEl, top];
 }
 
@@ -163,9 +119,9 @@ export function ThreadPage(props: ThreadPageProps): ReactNode {
 	return hosted ? <ThreadPageBody {...props} /> : <SubagentModalProvider api={props.api}><ThreadPageBody {...props} /></SubagentModalProvider>;
 }
 
-interface ThreadPageProps { api: ThreadApi; id: string; wolfColor?: string; hash?: string; /** Called once the thread is removed; the default goes back to the thread list. */ onRemoved?: () => void }
+interface ThreadPageProps { api: ThreadApi; id: string; wolfColor?: string; hash?: string; /** Catch-up window after a reveal, ms (tests only; default 3000). */ catchUpMs?: number; /** Reveal count from the host (0 on first open). */ revealSeq?: number; /** False while a host keeps this page mounted but hidden: it touches nothing outside itself. Default true. */ active?: boolean; /** Whether the thread is gone (404), reported on each change: the host stops keeping it while true. */ onMissing?: (missing: boolean) => void; /** Called once the thread is removed; the default goes back to the thread list. */ onRemoved?: () => void }
 
-function ThreadPageBody({ api, id, wolfColor, hash = "", onRemoved = leaveToList }: ThreadPageProps): ReactNode {
+function ThreadPageBody({ api, id, wolfColor, hash = "", active = true, onMissing, onRemoved = leaveToList, catchUpMs, revealSeq }: ThreadPageProps): ReactNode {
 	const { session, snapshot, retry } = useSharedThreadSession(api, id);
 	// TH-01.31: no fade above the dock while an ask sheet covers it.
 	const askCovers = useAskSheetOpen(id);
@@ -175,7 +131,7 @@ function ThreadPageBody({ api, id, wolfColor, hash = "", onRemoved = leaveToList
 		const t = dropTarget({ ...askDropState(id), bar: bar !== null });
 		if (t === "bar") bar?.(files);
 		else if (t === "inline") { const sink = getAskInlineSink(id); if (sink) sink(files); else refuseAskDrop(id); } else if (t === "note") refuseAskDrop(id);
-	});
+	}, active);
 	const readAttachment = useMemo(() => (api.readAttachment ? (attId: string) => api.readAttachment!(id, attId) : undefined), [api, id]);
 	const serverSettings = (snapshot.thread as { settings?: SettingsValues } | null)?.settings;
 	// One map of expand state keyed by row key, so a row keeps its state when new rows arrive or it joins a group.
@@ -195,95 +151,23 @@ function ThreadPageBody({ api, id, wolfColor, hash = "", onRemoved = leaveToList
 	const { load: presence } = useFramePresence();
 	const wolfName = id.split("/")[0];
 	const ownWolfHex = presence.status === "ready" ? wolfHex(presence.data.find((w) => w.name === wolfName)?.color) : undefined;
-	// The accent lives on the page root. The canvas tint must reach the document (it paints behind the page),
-	// so it goes on <html> and is removed on unmount: leaving the page must not leave its tint behind.
-	useLayoutEffect(() => {
-		const root = document.documentElement;
-		root.style.setProperty("--wp-canvas-bg", vars["--wp-canvas-bg"]);
-		return () => { root.style.removeProperty("--wp-canvas-bg"); };
-	}, [vars]);
-
 	const blocks = useMemo(() => objectBlocks(snapshot.messages), [snapshot.messages]);
 	const boundTask = (snapshot.thread as { boundItem?: string; boundWorkItem?: string } | null)?.boundItem ?? (snapshot.thread as { boundWorkItem?: string } | null)?.boundWorkItem;
 	// The hidden-task mark is stored per thread and item (wp.task-pin.hidden.v1), so it survives a reload; the agent's pin({objectId: "task"}) calls share it.
 	const [hiddenTick, setHiddenTick] = useState(0);
 	const taskHidden = useMemo(() => isTaskHidden(id, boundTask), [id, boundTask, hiddenTick]); // eslint-disable-line react-hooks/exhaustive-deps
-	useEffect(() => {
-		applyAgentTaskPin(id, boundTask, lastAgentTaskPin(snapshot.messages as never));
-		setHiddenTick((n) => n + 1);
-	}, [id, boundTask, snapshot.messages]);
+	const pagedPending = snapshot.cards.some((c) => (c.card as { paged?: boolean }).paged === true);
+	const turnState = snapshot.status;
+	useThreadPageEffects({ id, active, canvasBg: vars["--wp-canvas-bg"], blocks, messages: snapshot.messages, status: turnState, wolf: snapshot.thread?.wolf ?? "", boundTask, taskHidden, pagedPending, onTaskPinApplied: () => setHiddenTick((n) => n + 1), catchUpMs, revealSeq });
 	const taskRecords = useFeatureRecords(boundTask, snapshot.status);
 	const taskModel = taskRecords.bound ? featureGraphOf(taskRecords.bound, taskRecords.feature ?? null) : null;
 	const openTask = (taskId: string) => {
 		if (hostAllows(threadHost(snapshot.thread?.wolf ?? "", id), "work") && openPanel("viewer", { kind: "work", id: taskId })) return;
 		window.location.hash = hashRoute("/work", { id: taskId });
 	};
-	// The transcript's checklist / decision / graph objects feed the pin store (newest of each type auto-pins; the agent's pinned:false removes; an owner dismissal holds).
-	useEffect(() => {
-		syncObjectPins(id, blocks.filter((o) => o.type !== "view").map((o) => ({ type: o.type, id: o.objectId, rev: o.rev, pinRev: o.pinRev, ...(o.pinned !== undefined ? { pinned: o.pinned } : {}), ...(o.data && typeof (o.data as { title?: unknown }).title === "string" ? { title: (o.data as { title: string }).title } : {}) })));
-	}, [id, blocks]);
-	// The agent's pin on show_view objects (work, kb, frame): pinned false removes the chip, true adds it. Only while streaming, so a reload never overrides the owner's own pin state; each objectId:rev once.
-	const viewsApplied = useRef(new Set<string>());
-	useEffect(() => {
-		if (snapshot.status !== "streaming" && snapshot.status !== "submitted") return;
-		for (const o of blocks) {
-			if (o.type !== "view" || o.pinned === undefined) continue;
-			const k = `${o.objectId}:${o.rev}`;
-			if (viewsApplied.current.has(k)) continue;
-			viewsApplied.current.add(k);
-			if (o.pinned) pinView(id, { kind: o.data.kind, id: o.data.id, ...(o.data.title ? { title: o.data.title } : {}) });
-			else unpinView(id, { kind: o.data.kind, id: o.data.id });
-		}
-	}, [id, blocks, snapshot.status]);
-	const arrivalsWolf = snapshot.thread?.wolf ?? "";
-	// Every frame the wolf showed (history too) becomes a badge in the bar; recording needs no frame read (TH-20.6).
-	useEffect(() => {
-		if (!arrivalsWolf) return;
-		const pins: { id: string; rev: number; title?: string }[] = [];
-		for (const b of blocks) {
-			if (b.type !== "view") continue;
-			const f = parseFrameDescriptor({ ...(b.data as object), rev: b.rev }, arrivalsWolf);
-			if (!f) continue;
-			recordFrame(id, { objectId: b.objectId, path: f.id, title: f.title, rev: f.rev });
-			pins.push({ id: f.id, rev: b.rev, ...(f.title ? { title: f.title } : {}) });
-		}
-		syncFramePins(id, pins); // the pin store decides: pins once, an owner's unpin holds until a newer rev
-	}, [id, blocks, arrivalsWolf]);
-	// show_view arrivals (TH-20.8): a view that streams in while this thread is on screen opens the viewer on a wide window; history replay never does.
-	const arrivalsSeen = useRef(new Set<string>());
-	const arrivalsPrimed = useRef(false);
-	useEffect(() => {
-		if (!arrivalsWolf) return;
-		const live = arrivalsPrimed.current && (snapshot.status === "streaming" || snapshot.status === "submitted");
-		arrivalsPrimed.current = true;
-		for (const d of viewArrivals(blocks, arrivalsSeen.current, live, arrivalsWolf, threadHost(arrivalsWolf, id))) {
-			if (d.kind === "frame") refreshView(arrivalsWolf, id, d);
-			const onScreen = typeof document === "undefined" || document.visibilityState !== "hidden";
-			const viewportWide = typeof window !== "undefined" && window.innerWidth >= 768;
-			if (shouldOpenOnArrival({ isNew: true, onScreen, viewportWide })) openView(arrivalsWolf, id, d);
-		}
-	}, [id, blocks, snapshot.status, arrivalsWolf]);
-	// The bound item pins the task chip; the owner's x hides it for that item without unbinding.
-	useEffect(() => {
-		if (boundTask && !taskHidden) pin(id, { kind: "task", id: "task", title: boundTask, pinnedBy: "agent" });
-		else unpin(id, { kind: "task", id: "task" });
-	}, [id, boundTask, taskHidden]);
-
 	// Viz mode (TH-01.36): the transcript, composer and status panel hide while the viewer fills the width. The Aside publishes the mode for the bar.
 	const { viz } = useViz(snapshot.thread?.wolf ?? "", id, false);
-	const [rootRef, top] = useTopOffset();
-	// ⌘T / Ctrl+T opens or closes every reasoning block, while this page is mounted.
-	useEffect(() => {
-		const onKey = (e: KeyboardEvent) => {
-			if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "t") {
-				e.preventDefault();
-				toggleAllReasoning();
-			}
-		};
-		document.addEventListener("keydown", onKey);
-		return () => document.removeEventListener("keydown", onKey);
-	}, []);
-
+	const [rootRef, top] = useTopOffset(active);
 	// Close and reopen. The stream has no closed event: the detail is read again after each write.
 	const write = useWrite();
 	const closeInfo = snapshot.thread as { closed?: boolean; closedReason?: string } | null;
@@ -304,18 +188,12 @@ function ThreadPageBody({ api, id, wolfColor, hash = "", onRemoved = leaveToList
 	const { children: kids } = useSubagentChildren(listChildren, id, snapshot.status, turnRunning);
 	const { openSubagent } = useSubagentModal();
 	const openChildById = (cid: string) => { const c = kids.find((k) => k.id === cid); if (c) openSubagent(c); };
-	// TH-01.10: tell the bar's switcher a paged ask waits here before the list row says needs-you; withdrawn when it clears or the page closes.
-	const pagedPending = snapshot.cards.some((c) => (c.card as { paged?: boolean }).paged === true);
-	const pendingWolf = snapshot.thread?.wolf;
-	useEffect(() => {
-		if (!pendingWolf || !pagedPending) return;
-		setPagePendingAsk(pendingWolf, id, true);
-		return () => setPagePendingAsk(pendingWolf, id, false);
-	}, [pendingWolf, id, pagedPending]);
 	const ctx: ThreadPageCtx = { api, id, session, snapshot, loaded: snapshot.thread !== null, children: kids };
 	const style = { "--thread-top": `${top}px`, "--thread-accent": vars["--thread-accent"], "--thread-accent-foreground": vars["--thread-accent-foreground"] } as CSSProperties;
 	const loaded = snapshot.thread !== null;
 	const { loadError } = snapshot;
+	const missing = !loaded && isNotFound(loadError);
+	useEffect(() => { onMissing?.(missing); }, [missing]); // eslint-disable-line react-hooks/exhaustive-deps
 
 	// In a pane the standard header carries the thread: status (wolf, model, working/idle, git), actions (find, menu) and the status panel (in the page body).
 	// A phone header hides the second row, so there the panel stays in the page body, above the transcript, where the old phone layout had it.
@@ -332,7 +210,12 @@ function ThreadPageBody({ api, id, wolfColor, hash = "", onRemoved = leaveToList
 	const layoutNow = useLayoutOptional();
 	const paneIndex = usePaneIndex();
 	const paneId = layoutNow && paneIndex !== null ? (layoutNow.layout.panes[paneIndex]?.id ?? null) : null;
-	const dockRef = useCallback((el: HTMLElement | null) => { if (paneId) setDockSlot(paneId, el); }, [paneId]);
+	const mySlot = useRef<HTMLElement | null>(null);
+	// Only the shown page offers its slot; a hidden one takes back only a slot that is still its own, so it never clears the shown page's.
+	const dockRef = useCallback((el: HTMLElement | null) => {
+		if (!paneId) return;
+		if (el && active) { mySlot.current = el; setDockSlot(paneId, el); } else if (!el) { clearDockSlot(paneId, mySlot.current); mySlot.current = null; }
+	}, [paneId, active]);
 	// SH-11.7 / SH-11.15: a plain click on a KB or work link (or a work-id chip) in the transcript opens the viewer; the capture phase runs before the chip's own tap handler.
 	const openLinkInViewer = (e: React.MouseEvent<HTMLElement>) => {
 		const a = (e.target as HTMLElement | null)?.closest?.("a[href]");
@@ -354,7 +237,7 @@ function ThreadPageBody({ api, id, wolfColor, hash = "", onRemoved = leaveToList
 		if (api.remove) panelItems.push({ id: "remove", label: "Remove…", icon: Trash2, menuOnly: true, onSelect: () => setRemoving(true) });
 	}
 	usePaneHeader(
-		inPane
+		inPane && active
 			? {
 					title: headTitle,
 					leading: lead,
@@ -405,6 +288,7 @@ function ThreadPageBody({ api, id, wolfColor, hash = "", onRemoved = leaveToList
 				revealed={find.revealed}
 				flashId={anchor.flashId}
 				subagents={kids}
+				active={active}
 				onOpenChild={openChildById}
 			>
 				{anchor.notice && <p role="status" className="text-sm text-muted-foreground">{anchor.notice}</p>}

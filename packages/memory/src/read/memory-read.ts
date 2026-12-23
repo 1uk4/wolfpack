@@ -57,7 +57,7 @@ export function readSessionTopics(den: string, page: { limit?: number; cursor?: 
     const kind = retired ? "retired" : t.state === "parked" ? "parked" : confirmed ? "promoted" : st?.heldRewriteTried ? "held" : st?.promotedAt ? "promoted" : "active";
     return {
       id: t.id, title: t.title, bytes, updated: t.updated,
-      sources: t.sources ?? ["legacy"],
+      sources: t.sources ?? [], // a missing field is "unknown", not "legacy": only topics-migrate stamps that word
       state: kind,
       ...(kind === "held" ? { reason: "distill held it; one rewrite tried" } : {}),
       keepLocal: t.keepLocal === true,

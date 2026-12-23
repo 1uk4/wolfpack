@@ -43,7 +43,8 @@
     // resolved at runtime through createRequire
     "packages/prompts": { "ignoreDependencies": ["@earendil-works/pi-durable"] },
     // system binary
-    "packages/hubd": { "ignoreBinaries": ["systemd-notify"] },
+    // bench/: run by hand (node bench/run-ts.mjs …), not imported
+    "packages/hubd": { "entry": ["bench/*.{mjs,ts}"], "ignoreBinaries": ["systemd-notify"] },
     // entries spawned by path in tests; journalctl is a system binary
     "packages/workerd": {
       "entry": ["src/adapters/fake-work-server-entry.mjs", "src/testing/fake-wolf.mjs"],

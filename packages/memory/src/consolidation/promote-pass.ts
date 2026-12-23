@@ -124,6 +124,7 @@ function selects(den: string, t: TopicFile, trigger: PassTrigger): boolean {
     case "owner": return trigger.ids ? trigger.ids.includes(t.id) : !t.keepLocal;
     case "graduation": return !t.keepLocal && (t.sources ?? []).includes(trigger.featureId);
     case "daily": return !t.keepLocal && isQuiet(den, t);
+    // Only an explicit "legacy" source (stamped by topics-migrate) marks a legacy topic; a missing field never does.
     case "migration": return !t.keepLocal && (isQuiet(den, t) || (t.sources ?? []).includes("legacy"));
   }
 }

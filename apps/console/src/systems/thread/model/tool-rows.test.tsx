@@ -224,6 +224,14 @@ describe("thread cards", () => {
 		assert.deepEqual(settled.pending, []);
 		assert.equal(settled.calls.c2!.closed, "skipped");
 	});
+
+	it("keeps the pages a paged card had answered when a message supersedes it", () => {
+		const base = cardsOfThread({ messages: [], pendingCards: [{ callId: "c2", card }] } as never);
+		const settled = foldCardEvent(base, { type: "card-settled", callId: "c2", outcome: "dismissed", closed: "superseded", pageAnswers: { f: { value: "because" } }, pagesDone: 1 });
+		assert.equal(settled.calls.c2!.closed, "superseded");
+		assert.deepEqual(settled.calls.c2!.pageAnswers, { f: { value: "because" } });
+		assert.equal(settled.calls.c2!.pagesDone, 1);
+	});
 });
 
 describe("a settled ask in a run of tool calls", () => {

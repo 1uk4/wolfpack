@@ -40,8 +40,17 @@ export function createSecretFilesPort(): SecretFilesPort {
     writeAtomic(file, text) {
       mkdirSync(dirname(file), { recursive: true });
       const tmp = tmpName(file);
-      writeFileSync(tmp, text, { mode: 0o600 });
-      renameSync(tmp, file);
+      try {
+        writeFileSync(tmp, text, { mode: 0o600 });
+        renameSync(tmp, file);
+      } catch (e) {
+        try {
+          unlinkSync(tmp);
+        } catch {
+          /* tmp may not exist; keep the original error */
+        }
+        throw e;
+      }
       try {
         chmodSync(file, 0o600);
       } catch {

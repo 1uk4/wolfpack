@@ -9,9 +9,9 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { PluginCatalogProviderSchema, type PluginCatalogProvider } from "@wolfpack/protocol";
-import { registerAdapter, registerWarm, type AdapterFactory } from "../providers/adapters/index.js";
+import { hasAdapter, registerAdapter, registerWarm, unregisterAdapter, unregisterWarm, warmFor, type AdapterFactory } from "../providers/adapters/registry.js";
 import { packStateDir } from "@wolfpack/client/node";
-import { hasProviderFactory, LOOKUP_MODELS, registerProviderFactory } from "../providers/index.js";
+import { hasProviderFactory, LOOKUP_MODELS, PROVIDER_FACTORIES, registerProviderFactory } from "../providers/index.js";
 import type { ProviderContext, ProviderFactory } from "../providers/types.js";
 
 const PLUGIN_API_VERSION = 1;
@@ -26,9 +26,9 @@ export interface PluginModule {
   createEngineAdapter?(ctx: { env: Record<string, string>; config: Parameters<AdapterFactory>[0] }): ReturnType<AdapterFactory>;
   /** The provider's model list without starting it (stored refs to it resolve lookup-only). */
   models?(ctx: PluginContext): readonly any[];
-  /** Optional warm-up (load an SDK, open a connection) a host may call ahead of the first call to any provider this plug-in registers. */
   /** Optional: how each provider this plug-in registers is listed in the model picker. Every `provider` must be in the manifest's `providers`. */
   catalog?(ctx: PluginContext): readonly PluginCatalogProvider[];
+  /** Optional warm-up (load an SDK, open a connection) a host may call ahead of the first call to any provider this plug-in registers. */
   warm?(ctx: { env: Record<string, string> }): Promise<void>;
 }
 
@@ -157,25 +157,37 @@ async function loadOne(id: string, dir: string, env: NodeJS.ProcessEnv): Promise
       if (!providers.includes(c.provider)) throw new Error(`Plug-in ${id}: its catalog lists provider "${c.provider}", which its manifest does not declare under providers.`);
     catalog = parsed.data;
   }
+  // Every collision is checked before anything is registered, so a refused plug-in leaves no trace.
+  for (const p of engineProviders) if (hasAdapter(p)) throw new Error(`Plug-in ${id}: engine adapter "${p}" is already registered; rename the engine provider.`);
+  const warmIds = mod.warm ? [...new Set([...providers, ...engineProviders])] : [];
+  for (const p of warmIds) if (warmFor(p)) throw new Error(`Plug-in ${id}: a warm-up for "${p}" is already registered; rename the provider.`);
   const withEnv = (ctx: ProviderContext): PluginContext => ({ ...ctx, env: pluginEnv });
-  for (const p of providers) {
-    registerProviderFactory(p, (ctx) => mod.createProvider!(withEnv(ctx)), mod.models ? (ctx) => mod.models!(withEnv(ctx)) : undefined);
-  }
-  if (mod.warm) {
-    for (const p of [...providers, ...engineProviders]) registerWarm(p, () => mod.warm!({ env: pluginEnv }));
-  }
   // The engine config carries the API key; only a plug-in that declared ANTHROPIC_API_KEY gets it.
   const adapterConfig = (config: Parameters<AdapterFactory>[0]) => {
     if (required.includes("ANTHROPIC_API_KEY")) return config;
     const { apiKey: _drop, ...rest } = config as typeof config & { apiKey?: string };
     return rest as typeof config;
   };
-  for (const p of engineProviders) {
-    try {
-      registerAdapter(p, (config) => mod.createEngineAdapter!({ env: pluginEnv, config: adapterConfig(config) }));
-    } catch (e) {
-      throw new Error(`Plug-in ${id}: ${(e as Error).message}; rename the engine provider.`);
+  const done: Array<() => void> = [];
+  try {
+    for (const p of providers) {
+      registerProviderFactory(p, (ctx) => mod.createProvider!(withEnv(ctx)), mod.models ? (ctx) => mod.models!(withEnv(ctx)) : undefined);
+      done.push(() => {
+        delete PROVIDER_FACTORIES[p];
+        delete LOOKUP_MODELS[p];
+      });
     }
+    for (const p of engineProviders) {
+      registerAdapter(p, (config) => mod.createEngineAdapter!({ env: pluginEnv, config: adapterConfig(config) }));
+      done.push(() => unregisterAdapter(p));
+    }
+    for (const p of warmIds) {
+      registerWarm(p, () => mod.warm!({ env: pluginEnv }));
+      done.push(() => unregisterWarm(p));
+    }
+  } catch (e) {
+    for (const undo of done.reverse()) undo();
+    throw new Error(`Plug-in ${id}: ${(e as Error).message}`);
   }
   loaded.set(id, { id, label: (manifest.label as string | undefined)?.trim() || id, providers, engineProviders, catalog });
 }

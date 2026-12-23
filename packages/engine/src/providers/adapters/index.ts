@@ -12,7 +12,7 @@ import type { EngineConfig } from "../../config/engine-config.js";
 import { AnthropicAdapter } from "./anthropic.js";
 import { ClaudeAgentSdkAdapter, warmClaudeAgentSdk } from "./claude-agent-sdk.js";
 
-import { registerWarm, registerBuiltInAdapter, adapterIds, adapterFactory } from "./registry.js";
+import { registerBuiltInWarm, registerBuiltInAdapter, adapterIds, adapterFactory } from "./registry.js";
 
 export { registerAdapter, registerWarm, warmFor, type AdapterFactory, type WarmFn } from "./registry.js";
 
@@ -42,7 +42,7 @@ const builtIns: Record<string, AdapterFactory> = {
 
 // Built-ins and plug-ins (registerAdapter) share one registry.
 for (const [id, factory] of Object.entries(builtIns)) registerBuiltInAdapter(id, factory);
-for (const id of ["claude-agent-sdk", "claude-stateless"]) registerWarm(id, warmClaudeAgentSdk);
+for (const id of ["claude-agent-sdk", "claude-stateless"]) registerBuiltInWarm(id, warmClaudeAgentSdk);
 
 /**
  * Create an adapter from an engine config.

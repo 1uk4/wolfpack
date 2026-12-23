@@ -14,7 +14,12 @@ export async function loadWolfPlugins(opts: { file?: string; env?: NodeJS.Proces
   const env = opts.env ?? process.env;
   const file = opts.file ?? (env.WOLF_DEN ? join(env.WOLF_DEN, "..", "wolf.yaml") : undefined);
   if (!file || !existsSync(file)) return [];
-  const list = (parseYaml(readFileSync(file, "utf8")) as { plugins?: unknown } | null)?.plugins;
+  let list: unknown;
+  try {
+    list = (parseYaml(readFileSync(file, "utf8")) as { plugins?: unknown } | null)?.plugins;
+  } catch (e) {
+    throw new Error(`${file}: cannot parse (${(e as Error).message.split("\n")[0]}).`);
+  }
   if (list === undefined) return [];
   if (!Array.isArray(list) || list.some((x) => typeof x !== "string")) throw new Error(`${file}: plugins must be a list of plug-in folder names.`);
   return loadPlugins({ enabled: list as string[], env });

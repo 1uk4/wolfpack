@@ -25,8 +25,17 @@ export const hasAdapter = (id: string): boolean => registry.has(id);
 export type WarmFn = () => Promise<void>;
 const WARM_KEY = Symbol.for("wolfpack.engine.warmRegistry");
 const warmers = ((globalThis as any)[WARM_KEY] ??= new Map<string, WarmFn>()) as Map<string, WarmFn>;
+/** Register a warm-up under a provider id. A second registration of the same id is an error (a plug-in cannot replace a warm-up). */
 export function registerWarm(id: string, fn: WarmFn): void {
+  if (warmers.has(id)) throw new Error(`warm-up for "${id}" is already registered`);
   warmers.set(id, fn);
 }
+/** Built-ins register in every bundle that carries this module; the first one wins and later ones are no-ops. */
+export function registerBuiltInWarm(id: string, fn: WarmFn): void {
+  if (!warmers.has(id)) warmers.set(id, fn);
+}
+/** Rollback helpers for a plug-in load that failed midway. */
+export const unregisterAdapter = (id: string): void => void registry.delete(id);
+export const unregisterWarm = (id: string): void => void warmers.delete(id);
 /** The warm-up of the provider `id`, or undefined when it has none. */
 export const warmFor = (id: string): WarmFn | undefined => warmers.get(id);

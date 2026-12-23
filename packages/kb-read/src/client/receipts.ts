@@ -17,7 +17,11 @@ const ReadShape = ContributionReceiptsResponseSchema.partial({ receipts: true })
 export async function readReceipts(roots: KbRoots | undefined, hub: KbHubTarget | undefined, q: ReceiptsQuery): Promise<ReceiptsResult | null> {
   if (!hub) {
     if (!roots) return null;
-    const page = await readReceiptPage(receiptsDir(roots, q.wolf), { limit: q.limit ?? CONTRIBUTION_RECEIPTS_DEFAULT_LIMIT, ...(q.cursor ? { cursor: q.cursor } : {}), handledDir: `${inboxDir(roots, q.wolf)}/_processed` });
+    const page = await readReceiptPage(receiptsDir(roots, q.wolf), {
+      limit: q.limit ?? CONTRIBUTION_RECEIPTS_DEFAULT_LIMIT,
+      ...(q.cursor ? { cursor: q.cursor } : {}),
+      handledDir: `${inboxDir(roots, q.wolf)}/_processed`,
+    });
     return { ...page, source: "local" };
   }
   try {

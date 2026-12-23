@@ -30,7 +30,10 @@ export function dropStaleMergeNotices(records: readonly ChildRecord[], parentId:
     const head = subAgentHead(rec.name, "merge");
     const gone = !rec.workspace || !existsSync(rec.workspace.path);
     const keep = rec.outbox.filter((d) => !(gone && d.text.startsWith(head) && /^(Not merged|Merge conflict)/.test(d.text.slice(head.length))));
-    if (keep.length !== rec.outbox.length) { rec.outbox = keep; changed = true; }
+    if (keep.length !== rec.outbox.length) {
+      rec.outbox = keep;
+      changed = true;
+    }
   }
   return changed;
 }

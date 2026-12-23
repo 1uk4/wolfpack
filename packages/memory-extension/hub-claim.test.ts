@@ -39,7 +39,10 @@ function wolf(name: string, hubEnv: Record<string, string>, shared?: string) {
   const den = shared ?? mkdtempSync(join(tmpdir(), `hubclaim-${name}-`));
   if (!shared) dirs.push(den);
   const env = { PATH: process.env.PATH, WORK_ENDPOINT: LOCAL, WORK_TOKEN: "t", PI_SUBAGENT_AGENT: "", ...hubEnv } as NodeJS.ProcessEnv; // minimal base: a WOLFPACK_HUB_TOKEN in the shell must not leak in
-  const ext = createTasksExtension({ kbRoots: { kbBase: join(den, "kb"), opsRoot: join(den, "ops"), denLocal: join(den, "kbl") } } as never, { wolfDen: den, wolfName: name, domains: [FIXTURE_DOMAIN], wolfConfig: {}, env } as never);
+  const ext = createTasksExtension(
+    { kbRoots: { kbBase: join(den, "kb"), opsRoot: join(den, "ops"), denLocal: join(den, "kbl") } } as never,
+    { wolfDen: den, wolfName: name, domains: [FIXTURE_DOMAIN], wolfConfig: {}, env } as never,
+  );
   const run = async (tool: string, args: Record<string, unknown>, conversationId = 1) => {
     const r = await ext.tools!.find((t) => t.name === tool)!.execute(args as never, { cwd: den, wolfDen: den, wolfName: name, conversationId } as never);
     return { text: (r.content[0] as { text: string }).text, isError: r.isError === true };
@@ -68,8 +71,14 @@ beforeEach(async () => {
     expect((await seed.wolf(n, { host: `h-${n}`, domains: [FIXTURE_DOMAIN] })).status).toBe(201);
   }
   local = new Map([
-    [featureId, { id: featureId, kind: "feature", title: "feature x", stage: "approved", domain: FIXTURE_DOMAIN, log: [], container: true, partOf: null, body: null }],
-    [taskId, { id: taskId, kind: "task", title: "task x", stage: "approved", domain: FIXTURE_DOMAIN, log: [], container: false, partOf: featureId, body: null }],
+    [
+      featureId,
+      { id: featureId, kind: "feature", title: "feature x", stage: "approved", domain: FIXTURE_DOMAIN, log: [], container: true, partOf: null, body: null },
+    ],
+    [
+      taskId,
+      { id: taskId, kind: "task", title: "task x", stage: "approved", domain: FIXTURE_DOMAIN, log: [], container: false, partOf: featureId, body: null },
+    ],
   ]);
 });
 afterEach(async () => {
@@ -79,7 +88,12 @@ afterEach(async () => {
 });
 
 describe("hub claim tools", () => {
-  const cfg = (wolfName: string) => ({ WOLFPACK_HUB_URL: hub.url, WOLFPACK_HUB_TOKEN: workerTokenFor(`h-${wolfName}`), WORK_ENDPOINT: hub.url, WORK_TOKEN: workerTokenFor(`h-${wolfName}`) });
+  const cfg = (wolfName: string) => ({
+    WOLFPACK_HUB_URL: hub.url,
+    WOLFPACK_HUB_TOKEN: workerTokenFor(`h-${wolfName}`),
+    WORK_ENDPOINT: hub.url,
+    WORK_TOKEN: workerTokenFor(`h-${wolfName}`),
+  });
 
   it("task_claim starts the assignee's unit (approved -> in_build); another wolf is refused by the reassign gate, with no hold", async () => {
     const a = wolf("wolf-a", cfg("wolf-a"));
@@ -101,8 +115,26 @@ describe("hub claim tools", () => {
   it("task_claim and task_release name the wolf, so a host with two active wolves accepts them", async () => {
     const seed = packSeeder(hub.url, OP);
     expect((await seed.wolf("wolf-c", { host: "h-wolf-a", domains: [FIXTURE_DOMAIN] })).status).toBe(201); // second active wolf on wolf-a's host
-    const mine = createWork(hubRoots_, { kind: "task", domain: FIXTURE_DOMAIN, title: "c task", assignee: "wolf-c", successCriteria: "ok", partOf: featureId, stage: "approved" } as never).id as string;
-    local.set(mine, { id: mine, kind: "task", title: "c task", stage: "approved", domain: FIXTURE_DOMAIN, log: [], container: false, partOf: featureId, body: null });
+    const mine = createWork(hubRoots_, {
+      kind: "task",
+      domain: FIXTURE_DOMAIN,
+      title: "c task",
+      assignee: "wolf-c",
+      successCriteria: "ok",
+      partOf: featureId,
+      stage: "approved",
+    } as never).id as string;
+    local.set(mine, {
+      id: mine,
+      kind: "task",
+      title: "c task",
+      stage: "approved",
+      domain: FIXTURE_DOMAIN,
+      log: [],
+      container: false,
+      partOf: featureId,
+      body: null,
+    });
     const c = wolf("wolf-c", cfg("wolf-a"));
     const claimed = await c.run("task_claim", { id: mine });
     expect(claimed.text).toBe(`Claimed ${mine} (stage: in_build).`);
@@ -128,7 +160,10 @@ describe("hub claim tools", () => {
   it("task_query current resolves the bound item through the focus lookup, falling back to the local binding while the SDK focus is unavailable (F13)", async () => {
     const a = wolf("wolf-a", cfg("wolf-a"));
     const seen: string[] = [];
-    const spy = vi.fn(async (url: string | URL, init?: RequestInit) => { seen.push(String(url)); return fetchImpl(url, init); });
+    const spy = vi.fn(async (url: string | URL, init?: RequestInit) => {
+      seen.push(String(url));
+      return fetchImpl(url, init);
+    });
     vi.stubGlobal("fetch", spy);
     expect((await a.run("task_bind", { id: taskId })).isError).toBe(false);
     const cur = await a.run("task_query", { current: true });
@@ -190,7 +225,12 @@ describe("without a hub", () => {
 describe("hubErrorText", () => {
   it("names the holder on conflict and scrubs credentials", () => {
     expect(hubErrorText({ code: "conflict", message: "m", details: { holder: "w1" } }, "work-x", "http://h")).toBe("work-x is held by w1");
-    const echoed = hubErrorText({ code: "invalid_request", message: "bad key throwaway-key-1234 at http://h/x?api_key=throwaway-key-1234&a=1" }, "work-x", "http://h", "throwaway-key-1234");
+    const echoed = hubErrorText(
+      { code: "invalid_request", message: "bad key throwaway-key-1234 at http://h/x?api_key=throwaway-key-1234&a=1" },
+      "work-x",
+      "http://h",
+      "throwaway-key-1234",
+    );
     expect(echoed).not.toContain("throwaway-key-1234");
     expect(echoed).not.toContain("?");
     expect(hubErrorText(new TypeError("fetch failed http://u:p@h/x"), "work-x", "http://u:p@h:1/")).not.toMatch(/u:p/);

@@ -14,8 +14,18 @@ export const isWorkId = (id: string): boolean => WORK_ID.test(id);
 
 /** A work item as the KB graph builder takes it (structurally `WorkSource` of kb-read; memory names kb-read only in the port builder). */
 export interface WorkSource {
-  id: string; domain?: string; title?: string; kind?: string; stage?: string; archived?: boolean; graduated?: boolean | string | null;
-  container?: boolean; partOf?: string | null; dependsOn?: string[]; assignee?: string; updated?: string;
+  id: string;
+  domain?: string;
+  title?: string;
+  kind?: string;
+  stage?: string;
+  archived?: boolean;
+  graduated?: boolean | string | null;
+  container?: boolean;
+  partOf?: string | null;
+  dependsOn?: string[];
+  assignee?: string;
+  updated?: string;
 }
 
 /** The Work API item as far as the page data needs it (fields the server may omit are optional). */
@@ -49,12 +59,17 @@ export async function fetchWorkSources(endpoint: string | undefined, token: stri
   const hub = workHub({ endpoint, token }, WORK_TIMEOUT_MS);
   if (!hub) return undefined;
   try {
-    const pages = await Promise.all(domains.map(async (d) => {
-      const data = (await hub.work.list({ query: { workspace: d, fields: "summary", archived: "1" } })) as { items?: Array<ApiWorkItem & { assignee?: string }> };
-      if (!Array.isArray(data.items)) throw new Error("no items");
-      return data.items;
-    }));
-    return pages.flat()
+    const pages = await Promise.all(
+      domains.map(async (d) => {
+        const data = (await hub.work.list({ query: { workspace: d, fields: "summary", archived: "1" } })) as {
+          items?: Array<ApiWorkItem & { assignee?: string }>;
+        };
+        if (!Array.isArray(data.items)) throw new Error("no items");
+        return data.items;
+      }),
+    );
+    return pages
+      .flat()
       .filter((w) => typeof w.id === "string" && typeof w.domain === "string")
       .map((w) => ({
         id: w.id,
@@ -84,15 +99,17 @@ async function fetchChildren(id: string, work: { endpoint?: string; token?: stri
   try {
     const data = (await hub.work.list({ query: { partOf: id, archived: "1" } })) as { items?: ApiWorkItem[] };
     if (!Array.isArray(data.items)) return undefined;
-    return data.items
-      .filter((c) => typeof c.id === "string")
-      .map(toWorkChild);
+    return data.items.filter((c) => typeof c.id === "string").map(toWorkChild);
   } catch {
     return undefined;
   }
 }
 
-export type WorkRecordResult = { kind: "ok"; value: WorkRecordResponse } | { kind: "not_found" } | { kind: "unconfigured" } | { kind: "error"; message: string };
+export type WorkRecordResult =
+  | { kind: "ok"; value: WorkRecordResponse }
+  | { kind: "not_found" }
+  | { kind: "unconfigured" }
+  | { kind: "error"; message: string };
 
 export type WorkListResult = { kind: "ok"; items: WorkListItem[] } | { kind: "unconfigured" } | { kind: "error"; message: string };
 
@@ -104,7 +121,9 @@ export async function readWorkList(domain: string, includeGraduated: boolean, wo
   const hub = workHub(work, WORK_TIMEOUT_MS);
   if (!hub) return { kind: "unconfigured" };
   try {
-    const data = (await hub.work.list({ query: { workspace: domain, fields: "summary", archived: includeGraduated ? "1" : "0" } })) as { items?: ApiWorkItem[] };
+    const data = (await hub.work.list({ query: { workspace: domain, fields: "summary", archived: includeGraduated ? "1" : "0" } })) as {
+      items?: ApiWorkItem[];
+    };
     if (!Array.isArray(data.items)) return { kind: "error", message: "unexpected response" };
     const items: WorkListItem[] = shapeWorkList(data.items, domain, includeGraduated);
     return { kind: "ok", items };

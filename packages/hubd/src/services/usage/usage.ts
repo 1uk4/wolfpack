@@ -11,8 +11,12 @@
  */
 import { join } from "node:path";
 import {
-  UsageSummaryBodySchema, UsageSummaryRowSchema,
-  type UsageStats, type UsageStatsQuery, type UsageSummaryBody, type UsageSummaryRow,
+  UsageSummaryBodySchema,
+  UsageSummaryRowSchema,
+  type UsageStats,
+  type UsageStatsQuery,
+  type UsageSummaryBody,
+  type UsageSummaryRow,
 } from "@wolfpack/protocol";
 import { readLedger, summarizeEvents } from "@wolfpack/usage";
 import { HubError } from "../../server/errors.js";
@@ -62,7 +66,8 @@ export function createUsageStore(opts: UsageStoreOptions, deps: { text?: TextFil
     const raw = await text.read(fileOf(day));
     if (raw === undefined) return {};
     const parsed = JSON.parse(raw) as { machines?: DayMachines };
-    if (!parsed || typeof parsed !== "object" || (parsed.machines !== undefined && (typeof parsed.machines !== "object" || parsed.machines === null))) throw new Error("malformed usage day file");
+    if (!parsed || typeof parsed !== "object" || (parsed.machines !== undefined && (typeof parsed.machines !== "object" || parsed.machines === null)))
+      throw new Error("malformed usage day file");
     return parsed.machines ?? {};
   }
   /** Read path: tolerant. A bad day file is skipped and logged. */
@@ -77,12 +82,20 @@ export function createUsageStore(opts: UsageStoreOptions, deps: { text?: TextFil
 
   async function days(f: UsageFilters): Promise<string[]> {
     const names = await text.list(opts.usageDir); // no summaries yet = []
-    return names.map((n) => DAY_FILE.exec(n)?.[1]).filter((d): d is string => !!d && (!f.since || d >= f.since) && (!f.until || d <= f.until)).sort();
+    return names
+      .map((n) => DAY_FILE.exec(n)?.[1])
+      .filter((d): d is string => !!d && (!f.since || d >= f.since) && (!f.until || d <= f.until))
+      .sort();
   }
 
   const matches = (r: UsageSummaryRow, f: UsageFilters): boolean =>
-    (!f.since || r.day >= f.since) && (!f.until || r.day <= f.until) && (!f.wolf || r.wolf === f.wolf) && (!f.machine || r.machine === f.machine) &&
-    (!f.workspace || r.workspace === f.workspace) && (!f.item || r.item === f.item) && (!f.step || r.step === f.step);
+    (!f.since || r.day >= f.since) &&
+    (!f.until || r.day <= f.until) &&
+    (!f.wolf || r.wolf === f.wolf) &&
+    (!f.machine || r.machine === f.machine) &&
+    (!f.workspace || r.workspace === f.workspace) &&
+    (!f.item || r.item === f.item) &&
+    (!f.step || r.step === f.step);
 
   /** Every row matching the filters: stored summaries, plus local ledger rows for (machine, day) pairs with no stored summary. */
   async function rows(f: UsageFilters): Promise<UsageSummaryRow[]> {

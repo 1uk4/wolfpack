@@ -19,7 +19,15 @@
  * - `at` is the message's own timestamp (ms epoch) when present, else the time we first saw the entry.
  */
 import { visibleFields, type ThreadMessage, type ThreadObject } from "@wolfpack/protocol";
-import { CARD_ANSWER_KIND, USER_ENTRY_KIND, cardOfToolMessage, objectFromCall, pinFromCall, type CardAnswerData, type EngineEvent } from "@wolfpack/engine/turn";
+import {
+  CARD_ANSWER_KIND,
+  USER_ENTRY_KIND,
+  cardOfToolMessage,
+  objectFromCall,
+  pinFromCall,
+  type CardAnswerData,
+  type EngineEvent,
+} from "@wolfpack/engine/turn";
 import { answerValue } from "../cards/cards.js";
 import { stripSupersededNotes, stripTaskNotice, type SupersededCard } from "@wolfpack/engine/notices/superseded-note.js";
 
@@ -32,7 +40,15 @@ const SUMMARY_CLOSE = "\n</summary>";
 /** The summary text of a compaction entry, pi-durable's wrapper (prefix + <summary> tags) removed. */
 function compactionSummary(entry: Entry): string {
   const msg = entry.model?.[0] as { content?: unknown } | undefined;
-  const raw = typeof msg?.content === "string" ? msg.content : Array.isArray(msg?.content) ? (msg!.content as Array<{ type: string; text?: string }>).filter((b) => b.type === "text").map((b) => b.text ?? "").join("") : "";
+  const raw =
+    typeof msg?.content === "string"
+      ? msg.content
+      : Array.isArray(msg?.content)
+        ? (msg!.content as Array<{ type: string; text?: string }>)
+            .filter((b) => b.type === "text")
+            .map((b) => b.text ?? "")
+            .join("")
+        : "";
   const a = raw.indexOf(SUMMARY_OPEN);
   if (a < 0) return raw.trim();
   const body = raw.slice(a + SUMMARY_OPEN.length);
@@ -153,12 +169,14 @@ export function applyEntry(list: ThreadMessage[], entry: Entry, now: () => Date 
     const msg = entry.model?.[0] as { timestamp?: number } | undefined;
     if (!msg) return;
     const blocks = blocksOf(entry);
-    const roundText = blocks.filter((b) => b.type === "text").map((b) => b.text ?? "").join("");
+    const roundText = blocks
+      .filter((b) => b.type === "text")
+      .map((b) => b.text ?? "")
+      .join("");
     // A call is skipped only as a REPLAY of its own round (same callId, same round timestamp), never because the
     // id appeared in an earlier round or turn.
     const round = typeof msg.timestamp === "number" ? msg.timestamp : undefined;
-    const isReplay = (id: string): boolean =>
-      round !== undefined && list.some((m) => m.tools?.some((t) => t.callId === id && callRound.get(t) === round));
+    const isReplay = (id: string): boolean => round !== undefined && list.some((m) => m.tools?.some((t) => t.callId === id && callRound.get(t) === round));
     const all = blocks.filter((b) => b.type === "toolCall" && b.id);
     const calls = all.filter((b) => !isReplay(b.id!));
     if (all.length > 0 && calls.length === 0) return; // the whole round is a replay
@@ -194,7 +212,10 @@ export function applyEntry(list: ThreadMessage[], entry: Entry, now: () => Date 
       const call = [...matches].reverse().find((c) => c.result === undefined) ?? matches.at(-1);
       if (!call) continue;
       const first = call.result === undefined; // a replayed result must not count twice
-      const text = blocksOf(entry).filter((b) => b.type === "text").map((b) => b.text ?? "").join("");
+      const text = blocksOf(entry)
+        .filter((b) => b.type === "text")
+        .map((b) => b.text ?? "")
+        .join("");
       call.result = sliceSafe(text, TOOL_CAP);
       if (text.length > TOOL_CAP) call.resultTruncated = true;
       call.isError = msg.isError === true;
@@ -219,7 +240,8 @@ export function applyEntry(list: ThreadMessage[], entry: Entry, now: () => Date 
         const { pinned, ...shown } = obj;
         const pinFields = (was?: number) => (pinned !== undefined ? { pinned, pinRev: (was ?? 0) + 1 } : {});
         if (prior) Object.assign(prior, { type: obj.type, data: obj.data, rev: prior.rev + 1, seq, ...pinFields(prior.pinRev) });
-        else (list[i].objects ??= []).push({ ...shown, rev: 1, seq, ...pinFields(), ...(call.textOffset !== undefined ? { textOffset: call.textOffset } : {}) });
+        else
+          (list[i].objects ??= []).push({ ...shown, rev: 1, seq, ...pinFields(), ...(call.textOffset !== undefined ? { textOffset: call.textOffset } : {}) });
       }
       const card = cardOfToolMessage(entry.model?.[0]);
       // An ask_revise result carries a card only as its payload: the call is not itself a pending card.
@@ -245,7 +267,13 @@ export function applyEntry(list: ThreadMessage[], entry: Entry, now: () => Date 
         call.answer = answers;
         if (note) call.note = note;
         call.closed = "answered";
-        call.result = call.card ? visibleFields(call.card, answers).map((f) => answerValue(f, answers[f.id])).join("; ") : Object.values(answers).map((a) => String(a.value)).join("; ");
+        call.result = call.card
+          ? visibleFields(call.card, answers)
+              .map((f) => answerValue(f, answers[f.id]))
+              .join("; ")
+          : Object.values(answers)
+              .map((a) => String(a.value))
+              .join("; ");
         call.isError = false;
         break;
       }

@@ -48,7 +48,9 @@ describe("skip a card", () => {
     expect(call.answer).toBeUndefined();
     expect(d.messages.filter((m) => m.role === "user").map((m) => m.text)).toEqual(["release it"]);
     await expect(tw.client.cards.skip(tw.home, p.callId)).rejects.toSatisfy((e: unknown) => e instanceof V1ClientError && e.code === "not_found");
-    await expect(answerPaged(tw.client, tw.home, p.callId, { answer: { value: "late" } })).rejects.toSatisfy((e: unknown) => e instanceof V1ClientError && e.code === "not_found");
+    await expect(answerPaged(tw.client, tw.home, p.callId, { answer: { value: "late" } })).rejects.toSatisfy(
+      (e: unknown) => e instanceof V1ClientError && e.code === "not_found",
+    );
     await expect(tw.client.cards.skip(tw.home, "no-such-call")).rejects.toSatisfy((e: unknown) => e instanceof V1ClientError && e.code === "not_found");
   });
 
@@ -59,7 +61,8 @@ describe("skip a card", () => {
     const seen: unknown[] = [];
     const ac = new AbortController();
     void (async () => {
-      for await (const ev of tw!.client.v1.wolves.activity({ path: { name: "testwolf" } }, { signal: ac.signal })) if (ev.type === "card-settled") seen.push(ev);
+      for await (const ev of tw!.client.v1.wolves.activity({ path: { name: "testwolf" } }, { signal: ac.signal }))
+        if (ev.type === "card-settled") seen.push(ev);
     })();
     await new Promise((r) => setTimeout(r, 100));
     await tw.client.cards.skip(tw.home, p.callId);
@@ -88,7 +91,9 @@ describe("skip a card", () => {
     expect(mid.pendingCards!.map((p) => p.heldSkip)).toEqual([true, undefined]);
     expect((await answerPaged(tw.client, tw.home, cards[1].callId, { answer: { value: "two" } })).disposition).toBe("started");
     await drain(tw);
-    expect(seen).toBe(`The user skipped your plain_card question (call ${cards[0].callId}).\nThe user answered your plain_card question (call ${cards[1].callId}):\n- Q2: two\nReply to the owner or continue the work.`);
+    expect(seen).toBe(
+      `The user skipped your plain_card question (call ${cards[0].callId}).\nThe user answered your plain_card question (call ${cards[1].callId}):\n- Q2: two\nReply to the owner or continue the work.`,
+    );
     const calls = await callsOf(tw);
     expect(calls.map((c) => c.closed)).toEqual(["skipped", "answered"]);
     expect((await tw.client.getThread(tw.home)).status).toBe("idle");
@@ -176,10 +181,20 @@ describe("superseding message with an attachment", () => {
 describe("unit", () => {
   it("answerText / superseded notes round-trip", () => {
     const card = { tool: "t", fields: [{ id: "a", kind: "free-text" as const, label: "A" }] };
-    expect(answerText([{ callId: "c1", card, answers: {}, skipped: true }])).toBe("The user skipped your t question (call c1).\nReply to the owner or continue the work.");
-    const notes = supersededNotes([{ callId: "c1", tool: "t" }, { callId: "c2", tool: "t" }]);
+    expect(answerText([{ callId: "c1", card, answers: {}, skipped: true }])).toBe(
+      "The user skipped your t question (call c1).\nReply to the owner or continue the work.",
+    );
+    const notes = supersededNotes([
+      { callId: "c1", tool: "t" },
+      { callId: "c2", tool: "t" },
+    ]);
     expect(stripSupersededNotes(`${notes}hello\n\nworld`)).toBe("hello\n\nworld");
-    expect(stripSupersededNotes(`${notes}hello`, [{ callId: "c1", tool: "t" }, { callId: "c2", tool: "t" }])).toBe("hello");
+    expect(
+      stripSupersededNotes(`${notes}hello`, [
+        { callId: "c1", tool: "t" },
+        { callId: "c2", tool: "t" },
+      ]),
+    ).toBe("hello");
     // exact: a note for a card that was not superseded (typed by the user) stays
     expect(stripSupersededNotes(`${notes}hello`, [{ callId: "c9", tool: "t" }])).toBe(`${notes}hello`);
     expect(stripSupersededNotes("plain")).toBe("plain");

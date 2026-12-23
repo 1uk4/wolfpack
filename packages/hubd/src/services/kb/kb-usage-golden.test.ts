@@ -6,7 +6,17 @@ import type { ActivityEvent } from "@wolfpack/protocol";
 import { createKbUsage } from "./kb-usage.js";
 
 const ev = (id: string, ts: number, target: { kind: string; id: string }, tool?: string): ActivityEvent =>
-  ({ v: 1, id, pack: "p", ts, ttlMs: 1000, verb: "kb-read", actor: { kind: "thread", wolf: "a" }, target, detail: { ...(tool ? { tool } : {}), threadKind: "home" } }) as ActivityEvent;
+  ({
+    v: 1,
+    id,
+    pack: "p",
+    ts,
+    ttlMs: 1000,
+    verb: "kb-read",
+    actor: { kind: "thread", wolf: "a" },
+    target,
+    detail: { ...(tool ? { tool } : {}), threadKind: "home" },
+  }) as ActivityEvent;
 
 describe("kb usage file bytes", () => {
   it("flushes the exact counters file, creating the ledger dir, with no temp file left", async () => {
@@ -26,7 +36,10 @@ describe("kb usage file bytes", () => {
     const dir = mkdtempSync(join(tmpdir(), "kbu-golden-"));
     mkdirSync(join(dir, "ledger"));
     const file = join(dir, "ledger", "kb-usage.json");
-    writeFileSync(file, '{"v":1,"entries":{"kb-x-1":{"domain":"x","reads":2,"first":1,"last":3,"wolves":{"a":2},"kinds":{"home":2}}},"domains":{"x":{"map":1,"search":2}}}');
+    writeFileSync(
+      file,
+      '{"v":1,"entries":{"kb-x-1":{"domain":"x","reads":2,"first":1,"last":3,"wolves":{"a":2},"kinds":{"home":2}}},"domains":{"x":{"map":1,"search":2}}}',
+    );
     expect(createKbUsage({ file, domains: () => ["x"] }).getKbUsage("x")).toEqual({
       v: 1,
       entries: { "kb-x-1": { domain: "x", reads: 2, first: 1, last: 3, wolves: { a: 2 }, kinds: { home: 2 } } },

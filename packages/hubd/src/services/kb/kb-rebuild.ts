@@ -17,9 +17,26 @@ import { createSyncFilePort, type SyncFilePort } from "../../ports/sync-files.js
 import { randomBytes } from "node:crypto";
 import type { Engine } from "@wolfpack/engine";
 import {
-  PlanRefusedError, applyPlanFile, buildEntryVectors, engineNamer, enginePartitioner, fileSplitCache, foldRegistry, listRebuildBackups,
-  loadPlanFile, loadRebuildEntries, readSectionIndex, previewToFile, readLedger, restoreAndRender, renderDomainDigest, renderDomainIndex, renderRegistry,
-  type CachedEmbedder, type PlanFile, type PlanFlags,
+  PlanRefusedError,
+  applyPlanFile,
+  buildEntryVectors,
+  engineNamer,
+  enginePartitioner,
+  fileSplitCache,
+  foldRegistry,
+  listRebuildBackups,
+  loadPlanFile,
+  loadRebuildEntries,
+  readSectionIndex,
+  previewToFile,
+  readLedger,
+  restoreAndRender,
+  renderDomainDigest,
+  renderDomainIndex,
+  renderRegistry,
+  type CachedEmbedder,
+  type PlanFile,
+  type PlanFlags,
 } from "@wolfpack/kb-curate/librarian";
 import type { KbRoots } from "@wolfpack/kb-store/shared";
 import type { RebuildListResponse } from "@wolfpack/protocol";
@@ -48,7 +65,14 @@ export interface RebuildDeps {
   now?: () => number;
 }
 
-interface Job { jobId: string; domain: string; state: "running" | "done" | "failed"; startedAt: string; planId?: string; error?: string }
+interface Job {
+  jobId: string;
+  domain: string;
+  state: "running" | "done" | "failed";
+  startedAt: string;
+  planId?: string;
+  error?: string;
+}
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -89,8 +113,15 @@ export function createRebuildService(d: RebuildDeps) {
       const entries = loadRebuildEntries(join(d.roots.kbBase, "domains"), job.domain, vectors, readSectionIndex(d.roots));
       if (entries.length === 0) throw new Error(`domain ${job.domain} has no entries`);
       const r = await previewToFile({
-        roots: d.roots, domain: job.domain, entries, flags, namer: engineNamer(engine), partitioner: enginePartitioner(engine),
-        splitCache: fileSplitCache(join(d.roots.denLocal, "split-cache.json")), outDir: plansDir, codeVersion: d.codeVersion ?? "hubd",
+        roots: d.roots,
+        domain: job.domain,
+        entries,
+        flags,
+        namer: engineNamer(engine),
+        partitioner: enginePartitioner(engine),
+        splitCache: fileSplitCache(join(d.roots.denLocal, "split-cache.json")),
+        outDir: plansDir,
+        codeVersion: d.codeVersion ?? "hubd",
         notify: (m) => console.log(`[rebuild ${job.jobId}] ${m}`),
       });
       job.planId = r.planId;
@@ -104,8 +135,10 @@ export function createRebuildService(d: RebuildDeps) {
 
   return {
     preview(domain: string, flags: PlanFlags): { jobId: string; status: "started" } {
-      if (!ID.test(domain) || !files.exists(join(d.roots.kbBase, "domains", domain, "entries"))) throw new HubError("not_found", `no KB domain ${domain.slice(0, 60)}`);
-      if ([...jobs.values()].some((j) => j.domain === domain && j.state === "running")) throw new HubError("conflict", `a rebuild preview of ${domain} is already running`);
+      if (!ID.test(domain) || !files.exists(join(d.roots.kbBase, "domains", domain, "entries")))
+        throw new HubError("not_found", `no KB domain ${domain.slice(0, 60)}`);
+      if ([...jobs.values()].some((j) => j.domain === domain && j.state === "running"))
+        throw new HubError("conflict", `a rebuild preview of ${domain} is already running`);
       const job: Job = { jobId: randomBytes(6).toString("hex"), domain, state: "running", startedAt: new Date((d.now ?? Date.now)()).toISOString() };
       jobs.set(job.jobId, job);
       void runPreview(job, flags);
@@ -115,11 +148,14 @@ export function createRebuildService(d: RebuildDeps) {
     async apply(planId: string, expectFlags?: PlanFlags) {
       const file = planFile(planId);
       let plan: PlanFile;
-      try { plan = loadPlanFile(file); } catch (e) {
+      try {
+        plan = loadPlanFile(file);
+      } catch (e) {
         if (e instanceof PlanRefusedError) throw new HubError("conflict", e.message);
         throw new HubError("conflict", `rebuild plan ${planId} cannot be read: ${msg(e).split("\n")[0].slice(0, 200)}`);
       }
-      if (!planId.startsWith(`${plan.domain}-`)) throw new HubError("invalid_request", `plan ${planId} is for domain ${plan.domain}, which its id does not name`);
+      if (!planId.startsWith(`${plan.domain}-`))
+        throw new HubError("invalid_request", `plan ${planId} is for domain ${plan.domain}, which its id does not name`);
       // Warm the embedding vectors BEFORE the lock (a cache miss is a network call); inside the lock only these are used. The entry set is
       // verified under the lock, so they are the right ones for the plan.
       const vectors = await buildEntryVectors(d.roots, foldRegistry(readLedger(d.roots)), d.getEmbedder()).catch((e) => {
@@ -128,16 +164,31 @@ export function createRebuildService(d: RebuildDeps) {
       });
       const have = new Set((vectors ?? []).filter((v) => v.domain === plan.domain).map((v) => v.entryId));
       const centroidsMissing = plan.assignment.filter(([e]) => !have.has(e)).length;
-      if (centroidsMissing) console.warn(`[rebuild] ${centroidsMissing} entries of ${plan.domain} have no cached embedding: their sections' centroids may be missing until the next bootstrap/reorg`);
+      if (centroidsMissing)
+        console.warn(
+          `[rebuild] ${centroidsMissing} entries of ${plan.domain} have no cached embedding: their sections' centroids may be missing until the next bootstrap/reorg`,
+        );
       try {
         return await locked(() => {
           const r = applyPlanFile(d.roots, file, { expectFlags, backupDir: backupsDir, vectors, notify: (m) => console.log(`[rebuild] ${m}`) });
           rerender(plan.domain);
           d.scan();
-          try { // keep the extra copies bounded; restore never reads them
+          try {
+            // keep the extra copies bounded; restore never reads them
             for (const old of files.list(backupsDir).sort().slice(0, -KEEP_BACKUPS)) files.removeTree(join(backupsDir, old));
-          } catch (e) { console.warn(`[rebuild] backup prune failed: ${msg(e)}`); }
-          return { planId, domain: plan.domain, stamp: r.stamp, entriesWritten: r.entriesWritten, sections: plan.tree.length, backupDir: r.backupDir, centroids: centroidsMissing ? ("missing" as const) : ("set" as const), centroidsMissing };
+          } catch (e) {
+            console.warn(`[rebuild] backup prune failed: ${msg(e)}`);
+          }
+          return {
+            planId,
+            domain: plan.domain,
+            stamp: r.stamp,
+            entriesWritten: r.entriesWritten,
+            sections: plan.tree.length,
+            backupDir: r.backupDir,
+            centroids: centroidsMissing ? ("missing" as const) : ("set" as const),
+            centroidsMissing,
+          };
         });
       } catch (e) {
         if (e instanceof PlanRefusedError) throw new HubError("conflict", e.message);
@@ -154,7 +205,9 @@ export function createRebuildService(d: RebuildDeps) {
         let was: string;
         try {
           was = (JSON.parse(readRequired(files, join(d.roots.denLocal, `.rebuild-old-sections-${stamp}.json`))) as { domain: string }).domain;
-        } catch { throw notFound(); } // missing or unreadable restore point
+        } catch {
+          throw notFound();
+        } // missing or unreadable restore point
         if (was !== domain) throw new HubError("invalid_request", `restore point ${stamp} is for domain ${was}, not ${domain}`);
         const r = restoreAndRender(d.roots, stamp, { notify: (m) => console.log(`[rebuild] ${m}`) });
         d.scan();
@@ -165,11 +218,23 @@ export function createRebuildService(d: RebuildDeps) {
     list(): RebuildListResponse {
       const plans: RebuildListResponse["plans"] = [];
       if (files.exists(plansDir)) {
-        for (const f of files.list(plansDir).filter((x) => x.endsWith(".json")).sort()) {
+        for (const f of files
+          .list(plansDir)
+          .filter((x) => x.endsWith(".json"))
+          .sort()) {
           try {
             const p = loadPlanFile(join(plansDir, f));
-            plans.push({ planId: f.slice(0, -5), domain: p.domain, createdAt: p.createdAt, sections: p.tree.length, entries: p.assignment.length, flags: p.flags });
-          } catch { /* not a plan we can read: left out */ }
+            plans.push({
+              planId: f.slice(0, -5),
+              domain: p.domain,
+              createdAt: p.createdAt,
+              sections: p.tree.length,
+              entries: p.assignment.length,
+              flags: p.flags,
+            });
+          } catch {
+            /* not a plan we can read: left out */
+          }
         }
       }
       return { plans, jobs: [...jobs.values()], backups: listRebuildBackups(d.roots) };

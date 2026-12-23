@@ -5,8 +5,13 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createSyncFilePort } from "./sync-files.js";
 
 let dir = "";
-beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "hubd-syncfiles-")); });
-afterEach(() => { chmodSync(dir, 0o755); rmSync(dir, { recursive: true, force: true }); });
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "hubd-syncfiles-"));
+});
+afterEach(() => {
+  chmodSync(dir, 0o755);
+  rmSync(dir, { recursive: true, force: true });
+});
 
 describe("sync file port", () => {
   it("writes a secret with mode 0600 under a new directory, exact bytes, no temp file left", () => {
@@ -247,6 +252,11 @@ describe("sync file port", () => {
     mkdirSync(join(dir, "d"));
     symlinkSync(join(dir, "d"), join(dir, "ln"));
     writeFileSync(join(dir, "plain"), "x");
-    expect([f.isDirectory(join(dir, "d")), f.isDirectory(join(dir, "ln")), f.isDirectory(join(dir, "plain")), f.isDirectory(join(dir, "nope"))]).toEqual([true, true, false, false]);
+    expect([f.isDirectory(join(dir, "d")), f.isDirectory(join(dir, "ln")), f.isDirectory(join(dir, "plain")), f.isDirectory(join(dir, "nope"))]).toEqual([
+      true,
+      true,
+      false,
+      false,
+    ]);
   });
 });

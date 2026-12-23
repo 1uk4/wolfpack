@@ -5,7 +5,10 @@ import { buildGraph, type GraphInput } from "./build.js";
 const input: GraphInput = {
   pack: "demo",
   at: 1000,
-  machines: [{ id: "m2", name: "Ranger Box" }, { id: "m1", name: "Alpha Mac" }],
+  machines: [
+    { id: "m2", name: "Ranger Box" },
+    { id: "m1", name: "Alpha Mac" },
+  ],
   workspaces: [{ id: "acme", label: "Acme" }],
   wolves: [
     { name: "howler", machine: "m2", workspaces: ["acme"] },
@@ -72,7 +75,12 @@ describe("buildGraph", () => {
   });
 
   it("is deterministic regardless of input order", () => {
-    const rev: GraphInput = { ...input, machines: [...input.machines].reverse(), wolves: [...input.wolves].reverse(), kbEntries: [...input.kbEntries].reverse() };
+    const rev: GraphInput = {
+      ...input,
+      machines: [...input.machines].reverse(),
+      wolves: [...input.wolves].reverse(),
+      kbEntries: [...input.kbEntries].reverse(),
+    };
     expect(buildGraph(rev)).toEqual(buildGraph(input));
   });
 

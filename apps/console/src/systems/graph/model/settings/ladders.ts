@@ -17,30 +17,30 @@ export const REGION_BITMAP_OPTIONS = BITMAP_OPTIONS;
 
 /** Index of the stop nearest `value`; a tie goes to the lower stop, values outside the ladder to its end. */
 export function ladderIndex(value: number, scale: readonly number[]): number {
-	let best = 0;
-	for (let i = 1; i < scale.length; i++) {
-		if (Math.abs(scale[i]! - value) < Math.abs(scale[best]! - value)) best = i;
-	}
-	return best;
+  let best = 0;
+  for (let i = 1; i < scale.length; i++) {
+    if (Math.abs(scale[i]! - value) < Math.abs(scale[best]! - value)) best = i;
+  }
+  return best;
 }
 
 /** The stop nearest `value`. */
 export function snapToLadder(value: number, scale: readonly number[]): number {
-	return scale[ladderIndex(value, scale)]!;
+  return scale[ladderIndex(value, scale)]!;
 }
 
 /** Slider position 0-100 of a stop: its index times 10 (for 11 stops). */
 export function toLadderPosition(value: number, scale: readonly number[]): number {
-	return ladderIndex(value, scale) * 10;
+  return ladderIndex(value, scale) * 10;
 }
 
 /** The stop for a slider position, clamped to the ends. */
 export function fromLadderPosition(position: number, scale: readonly number[]): number {
-	const i = Math.min(Math.max(Math.round(position / 10), 0), scale.length - 1);
-	return scale[i]!;
+  const i = Math.min(Math.max(Math.round(position / 10), 0), scale.length - 1);
+  return scale[i]!;
 }
 
 /** The label zoom as a multiple of the default: 0.5 reads "1×". */
 export function labelZoomDisplay(zoom: number): string {
-	return `${Math.round((zoom / 0.5) * 100) / 100}×`;
+  return `${Math.round((zoom / 0.5) * 100) / 100}×`;
 }

@@ -13,7 +13,11 @@ import { createHubServer } from "../server.js";
 /** Label of the sandbox's own hub token; each start revokes the previous one. */
 const SANDBOX_TOKEN_LABEL = "sandbox work server";
 
-interface WorkServerArgs { ledgerDir: string; host: string; port: number }
+interface WorkServerArgs {
+  ledgerDir: string;
+  host: string;
+  port: number;
+}
 
 function parseWorkServerArgs(argv: string[]): WorkServerArgs {
   const out: WorkServerArgs = { ledgerDir: "", host: "127.0.0.1", port: 0 };
@@ -38,7 +42,12 @@ function parseWorkServerArgs(argv: string[]): WorkServerArgs {
 /** The hub reads work files under `<dataDir>/kb/base`; a snapshot keeps them in `<root>/base`. Link one to the other unless present. */
 function linkWorkBase(root: string): void {
   const kbBase = join(root, "kb", "base");
-  try { lstatSync(kbBase); return; } catch { /* absent: link it */ }
+  try {
+    lstatSync(kbBase);
+    return;
+  } catch {
+    /* absent: link it */
+  }
   if (!existsSync(join(root, "base"))) mkdirSync(join(root, "base", "domains"), { recursive: true });
   mkdirSync(join(root, "kb"), { recursive: true });
   symlinkSync(join("..", "base"), kbBase);
@@ -61,11 +70,15 @@ export async function workServerMain(argv: string[]): Promise<void> {
     lock.publish({ url: hub.url, token: minted.token });
     out({ url: hub.url, token: minted.token, pid: process.pid });
   } catch (e) {
-    try { await hub?.close(); } catch { /* best effort */ }
+    try {
+      await hub?.close();
+    } catch {
+      /* best effort */
+    }
     lock?.release();
     const message = e instanceof Error ? e.message : String(e);
     const code = /already has a writer/.test(message) ? "ledger_held" : /^work-server:/.test(message) ? "bad_args" : "start_failed";
-    console.error(e instanceof Error ? e.stack ?? message : message);
+    console.error(e instanceof Error ? (e.stack ?? message) : message);
     out({ error: { code, message } });
     process.exit(1);
   }
@@ -74,7 +87,12 @@ export async function workServerMain(argv: string[]): Promise<void> {
     if (closing) return;
     closing = true;
     let status = 0;
-    try { await hub!.close(); } catch (e) { console.error(e); status = 1; }
+    try {
+      await hub!.close();
+    } catch (e) {
+      console.error(e);
+      status = 1;
+    }
     lock!.release();
     process.exit(status);
   };

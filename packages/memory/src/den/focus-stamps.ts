@@ -26,14 +26,20 @@ const slim = (f: Focus | StampedFocus): StampedFocus => ({
 export function readStamps(den: string, threadId: string): Map<string, StampedFocus | null> {
   const out = new Map<string, StampedFocus | null>();
   let text: string;
-  try { text = readFileSync(fileOf(den, threadId), "utf-8"); } catch { return out; }
+  try {
+    text = readFileSync(fileOf(den, threadId), "utf-8");
+  } catch {
+    return out;
+  }
   for (const line of text.split("\n")) {
     if (!line.trim()) continue;
     try {
       const v = JSON.parse(line) as { entryId?: unknown; focus?: StampedFocus | null };
       if (typeof v.entryId !== "string" || out.has(v.entryId)) continue;
       out.set(v.entryId, v.focus && typeof v.focus.workspace === "string" ? slim(v.focus) : null);
-    } catch { /* torn line */ }
+    } catch {
+      /* torn line */
+    }
   }
   return out;
 }

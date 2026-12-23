@@ -22,7 +22,10 @@ const CREDENTIAL_NAME = "wolfpack-token";
 const SERVICE = "wolfpack";
 
 export type TokenSource = "flag" | "credential" | "token-file" | "env" | "keychain" | "file";
-export interface FoundToken { token: string; source: TokenSource }
+export interface FoundToken {
+  token: string;
+  source: TokenSource;
+}
 export type Exec = (cmd: string, args: string[], input?: string) => { status: number; stdout: string };
 export interface TokenDeps {
   env: Record<string, string | undefined>;
@@ -74,7 +77,9 @@ export function lookupToken(d: TokenDeps, opts: { flag?: string; key: string }):
     try {
       const t = fs.readFileSync(path.join(d.env.CREDENTIALS_DIRECTORY, CREDENTIAL_NAME), "utf8").trim();
       if (t) return { token: t, source: "credential" };
-    } catch { /* no such credential */ }
+    } catch {
+      /* no such credential */
+    }
   }
   if (d.env.WOLFPACK_TOKEN_FILE) {
     const t = readSecretFile(d, d.env.WOLFPACK_TOKEN_FILE);
@@ -84,9 +89,10 @@ export function lookupToken(d: TokenDeps, opts: { flag?: string; key: string }):
 
   const kind = keychainKind(d);
   if (kind) {
-    const r = kind === "security"
-      ? d.exec("security", ["find-generic-password", "-s", SERVICE, "-a", opts.key, "-w"])
-      : d.exec("secret-tool", ["lookup", "service", SERVICE, "account", opts.key]);
+    const r =
+      kind === "security"
+        ? d.exec("security", ["find-generic-password", "-s", SERVICE, "-a", opts.key, "-w"])
+        : d.exec("secret-tool", ["lookup", "service", SERVICE, "account", opts.key]);
     const t = r.stdout.trim();
     if (r.status === 0 && t) return { token: t, source: "keychain" };
   }
@@ -96,13 +102,14 @@ export function lookupToken(d: TokenDeps, opts: { flag?: string; key: string }):
 }
 
 /** `security -i` takes one command per line, so any control character (or quote/backslash) could change the command. */
-// eslint-disable-next-line no-control-regex
+// oxlint-disable-next-line no-control-regex
 const SAFE_FOR_SECURITY = (v: string): boolean => !/["\\\u0000-\u001f\u007f]/.test(v);
 
 function keychainRead(d: TokenDeps, kind: "security" | "secret-tool", key: string): string {
-  const r = kind === "security"
-    ? d.exec("security", ["find-generic-password", "-s", SERVICE, "-a", key, "-w"])
-    : d.exec("secret-tool", ["lookup", "service", SERVICE, "account", key]);
+  const r =
+    kind === "security"
+      ? d.exec("security", ["find-generic-password", "-s", SERVICE, "-a", key, "-w"])
+      : d.exec("secret-tool", ["lookup", "service", SERVICE, "account", key]);
   return r.status === 0 ? r.stdout.replace(/\r?\n$/, "") : "";
 }
 

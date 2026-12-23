@@ -63,7 +63,11 @@ function merged(base: KbSettingsValues, p: KbSettingsPatch): KbSettingsValues {
   };
 }
 
-export function createKbSettingsStore(dataDir: string, o: { modelsFile?: string } = {}, deps: { files?: TextFilePort; lanes?: LaneFilesPort } = {}): KbSettingsStore {
+export function createKbSettingsStore(
+  dataDir: string,
+  o: { modelsFile?: string } = {},
+  deps: { files?: TextFilePort; lanes?: LaneFilesPort } = {},
+): KbSettingsStore {
   const files = deps.files ?? createTextFilePort();
   const lanes = deps.lanes ?? createLaneFilesPort();
   const file = join(dataDir, "kb-settings.json");
@@ -140,7 +144,10 @@ export function createKbSettingsStore(dataDir: string, o: { modelsFile?: string 
         cache = next;
         return view();
       });
-      chain = run.then(() => undefined, () => undefined);
+      chain = run.then(
+        () => undefined,
+        () => undefined,
+      );
       return run;
     },
     async plan(laneRoot, { curatorOn }) {

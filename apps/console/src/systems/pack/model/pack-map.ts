@@ -11,23 +11,23 @@
  */
 
 interface PackMapService {
-	name: string;
-	/** Where it listens. */
-	at: string;
-	what: string;
+  name: string;
+  /** Where it listens. */
+  at: string;
+  what: string;
 }
 
 interface PackMapStore {
-	name: string;
-	path: string;
+  name: string;
+  path: string;
 }
 
 export interface PackMapHost {
-	host: string;
-	services: PackMapService[];
-	stores: PackMapStore[];
-	/** How it is backed up, in one line. */
-	backups: string;
+  host: string;
+  services: PackMapService[];
+  stores: PackMapStore[];
+  /** How it is backed up, in one line. */
+  backups: string;
 }
 
 /**
@@ -35,38 +35,39 @@ export interface PackMapHost {
  * takes that name (set it to the machine name the hub reports); unset, "my-hub". The var only names the card.
  */
 export function packMap(env: Record<string, string | undefined> = process.env): PackMapHost[] {
-	const hubHost = env.WOLFPACK_PACK_HUB_HOST?.trim() || "my-hub";
-	return [
-	{
-		host: hubHost,
-		services: [
-			{ name: "hubd", at: "tailnet :3150", what: "the hub: registry, tokens, work ledger, KB curator" },
-			{ name: "console", at: "127.0.0.1:3200 (tailscale serve /)", what: "this console" },
-			{ name: "workerd", at: "127.0.0.1:7142", what: "link-only: hub link + KB sync, spawns nothing" },
-			{ name: "workerd-wolves", at: "127.0.0.1:7143", what: "supervises the wolfd@<name> units" },
-			{ name: "wolfd@<name>", at: "unix socket /run/wolfd-<name>/serve.sock", what: "one wolf, dialled only by workerd-wolves" },
-		],
-		stores: [
-			{ name: "hub data", path: "<HUBD_DATA_DIR>" },
-			{ name: "KB", path: "<HUBD_DATA_DIR>/kb/base/domains" },
-			{ name: "KB mirror (workerd)", path: "/var/lib/workerd-kb" },
-			{ name: "console data", path: "/var/lib/console/data (WOLFPACK_DATA_DIR)" },
-			{ name: "wolf homes", path: "/home/wolf-<name> (den/, wolf.yaml, agent/)" },
-		],
-		backups: "hub: tar of the hub data dir with hubd stopped (deploy/hubd/RUNBOOK.md; hubd export does not work here). Wolves: per-wolf backup is a recommendation only.",
-	},
-	{
-		host: "Mac",
-		services: [
-			{ name: "workerd (live stack)", at: "127.0.0.1:7141", what: "launchd agent com.wolfpack.stack: supervises one wolfd per wolf in ~/wolves/local" },
-			{ name: "preview console", at: "127.0.0.1:3230", what: "`wolfpack run preview`; agent preview slots on 3231-3234" },
-			{ name: "dev stack", at: "workerd 7151, console 3220", what: "`pnpm run dev:stack`: the current checkout against ~/wolves/dev-sandbox" },
-		],
-		stores: [
-			{ name: "hub link + KB mirror", path: "~/.wolfpack/workerd (hub.json, kb-mirror/)" },
-			{ name: "stack log", path: "~/wolves/local/logs/stack.log" },
-		],
-		backups: "dens via Syncthing (den backups only; docs/architecture.md)",
-	},
-	];
+  const hubHost = env.WOLFPACK_PACK_HUB_HOST?.trim() || "my-hub";
+  return [
+    {
+      host: hubHost,
+      services: [
+        { name: "hubd", at: "tailnet :3150", what: "the hub: registry, tokens, work ledger, KB curator" },
+        { name: "console", at: "127.0.0.1:3200 (tailscale serve /)", what: "this console" },
+        { name: "workerd", at: "127.0.0.1:7142", what: "link-only: hub link + KB sync, spawns nothing" },
+        { name: "workerd-wolves", at: "127.0.0.1:7143", what: "supervises the wolfd@<name> units" },
+        { name: "wolfd@<name>", at: "unix socket /run/wolfd-<name>/serve.sock", what: "one wolf, dialled only by workerd-wolves" },
+      ],
+      stores: [
+        { name: "hub data", path: "<HUBD_DATA_DIR>" },
+        { name: "KB", path: "<HUBD_DATA_DIR>/kb/base/domains" },
+        { name: "KB mirror (workerd)", path: "/var/lib/workerd-kb" },
+        { name: "console data", path: "/var/lib/console/data (WOLFPACK_DATA_DIR)" },
+        { name: "wolf homes", path: "/home/wolf-<name> (den/, wolf.yaml, agent/)" },
+      ],
+      backups:
+        "hub: tar of the hub data dir with hubd stopped (deploy/hubd/RUNBOOK.md; hubd export does not work here). Wolves: per-wolf backup is a recommendation only.",
+    },
+    {
+      host: "Mac",
+      services: [
+        { name: "workerd (live stack)", at: "127.0.0.1:7141", what: "launchd agent com.wolfpack.stack: supervises one wolfd per wolf in ~/wolves/local" },
+        { name: "preview console", at: "127.0.0.1:3230", what: "`wolfpack run preview`; agent preview slots on 3231-3234" },
+        { name: "dev stack", at: "workerd 7151, console 3220", what: "`pnpm run dev:stack`: the current checkout against ~/wolves/dev-sandbox" },
+      ],
+      stores: [
+        { name: "hub link + KB mirror", path: "~/.wolfpack/workerd (hub.json, kb-mirror/)" },
+        { name: "stack log", path: "~/wolves/local/logs/stack.log" },
+      ],
+      backups: "dens via Syncthing (den backups only; docs/architecture.md)",
+    },
+  ];
 }

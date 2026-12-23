@@ -12,31 +12,31 @@ const prose = Inter({ subsets: ["latin"], variable: "--font-inter" });
 const DARK = "#0f141a";
 
 export const metadata: Metadata = {
-	title: "Wolfpack Console",
-	manifest: "/manifest.webmanifest",
-	icons: {
-		icon: "/icons/icon-192.png",
-		apple: "/icons/apple-touch-icon.png",
-	},
-	appleWebApp: { capable: true, title: "Wolfpack", statusBarStyle: "black-translucent" },
+  title: "Wolfpack Console",
+  manifest: "/manifest.webmanifest",
+  icons: {
+    icon: "/icons/icon-192.png",
+    apple: "/icons/apple-touch-icon.png",
+  },
+  appleWebApp: { capable: true, title: "Wolfpack", statusBarStyle: "black-translucent" },
 };
 
 // Fixed in place like an iOS app: no pinch zoom (globals.css adds touch-action for iOS Safari, which ignores these). Android keyboards resize the layout.
 export const viewport: Viewport = {
-	width: "device-width",
-	initialScale: 1,
-	maximumScale: 1,
-	userScalable: false,
-	viewportFit: "cover",
-	themeColor: DARK,
-	interactiveWidget: "resizes-content",
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 1,
+  userScalable: false,
+  viewportFit: "cover",
+  themeColor: DARK,
+  interactiveWidget: "resizes-content",
 };
 
 // The console is dark for now: data-theme="dark" is the default, and Settings can still change it (applyThemePreference).
 export default function Layout({ children }: { children: ReactNode }) {
-	return (
-		<html lang="en" data-theme="dark" className={`${ui.variable} ${prose.variable}`}>
-			<body className="min-h-app antialiased">{children}</body>
-		</html>
-	);
+  return (
+    <html lang="en" data-theme="dark" className={`${ui.variable} ${prose.variable}`}>
+      <body className="min-h-app antialiased">{children}</body>
+    </html>
+  );
 }

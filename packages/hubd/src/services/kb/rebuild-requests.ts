@@ -17,16 +17,34 @@ const REBUILD_PREVIEW_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 export const rebuildRequestsFile = (dataDir: string): string => join(dataDir, "ledger", "rebuild-requests.json");
 
-export interface PlanSummary { planId: string; domain: string; sectionIds: string[]; assignment: Array<[string, string]> }
-export interface RebuildRequest { hash: string; domain: string; planId: string; sections: number; entries: number; oversize: { id: string; count: number }[]; filedAt: string }
+export interface PlanSummary {
+  planId: string;
+  domain: string;
+  sectionIds: string[];
+  assignment: Array<[string, string]>;
+}
+export interface RebuildRequest {
+  hash: string;
+  domain: string;
+  planId: string;
+  sections: number;
+  entries: number;
+  oversize: { id: string; count: number }[];
+  filedAt: string;
+}
 
-interface Store { lastPreview: Record<string, string>; requests: RebuildRequest[] }
+interface Store {
+  lastPreview: Record<string, string>;
+  requests: RebuildRequest[];
+}
 
 /** Hash of a plan's shape: sorted section ids plus entry->section assignments. */
 export function planHash(p: Pick<PlanSummary, "sectionIds" | "assignment">): string {
   const secs = [...p.sectionIds].sort();
   const asg = [...p.assignment].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).map(([e, s]) => `${e}>${s}`);
-  return createHash("sha256").update(JSON.stringify([secs, asg])).digest("hex");
+  return createHash("sha256")
+    .update(JSON.stringify([secs, asg]))
+    .digest("hex");
 }
 
 export interface RebuildRequesterDeps {
@@ -78,11 +96,22 @@ export function createRebuildRequester(d: RebuildRequesterDeps) {
       running.add(domain);
       try {
         // Stamped only once the preview job has started (a failing one still counts: a broken domain is not retried every sweep).
-        const plan = await d.preview(domain, () => { s.lastPreview[domain] = new Date(now()).toISOString(); save(s); });
+        const plan = await d.preview(domain, () => {
+          s.lastPreview[domain] = new Date(now()).toISOString();
+          save(s);
+        });
         const hash = planHash(plan);
         const cur = load();
         if (cur.requests.some((r) => r.hash === hash)) return "duplicate";
-        const req: RebuildRequest = { hash, domain, planId: plan.planId, sections: plan.sectionIds.length, entries: plan.assignment.length, oversize, filedAt: new Date(now()).toISOString() };
+        const req: RebuildRequest = {
+          hash,
+          domain,
+          planId: plan.planId,
+          sections: plan.sectionIds.length,
+          entries: plan.assignment.length,
+          oversize,
+          filedAt: new Date(now()).toISOString(),
+        };
         save({ ...cur, requests: [...cur.requests, req] });
         await d.notify(req);
         return "filed";

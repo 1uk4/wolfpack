@@ -4,21 +4,47 @@ import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync, utimesSync 
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { KbEvent } from "@wolfpack/kb-store/shared";
-import { ACTIVITY_OUTCOMES, BAD_MAX, listDomains, INCOMING_STAT_CAP, buildActivityIndex, foldKbActivity, pageActivity, readIncoming, scanEntryInfo } from "./activity.js";
+import {
+  ACTIVITY_OUTCOMES,
+  BAD_MAX,
+  listDomains,
+  INCOMING_STAT_CAP,
+  buildActivityIndex,
+  foldKbActivity,
+  pageActivity,
+  readIncoming,
+  scanEntryInfo,
+} from "./activity.js";
 
 let n = 0;
 const id = () => `e${String(++n).padStart(6, "0")}`;
 const at = (m: number) => new Date(Date.UTC(2026, 10, 1, 0, m)).toISOString();
-const dec = (m: number, o: Partial<Extract<KbEvent, { t: "decision" }>> = {}): KbEvent => ({ t: "decision", id: id(), at: at(m), from: "w1", denTopicId: `t${m}`, hash: `h${m}`, outcome: "create", ...o }) as KbEvent;
-const written = (m: number, entryId: string, action: "create" | "merge" | "supersede" = "create"): KbEvent => ({ t: "entry_written", id: id(), at: at(m), entryId, canonicalId: entryId, action });
-const contrib = (m: number, from: string): KbEvent => ({ t: "contribution", id: id(), at: at(m), from, denTopicId: `c${m}`, hash: `c${m}`, prevHash: null, domainHint: "x" }) as KbEvent;
+const dec = (m: number, o: Partial<Extract<KbEvent, { t: "decision" }>> = {}): KbEvent =>
+  ({ t: "decision", id: id(), at: at(m), from: "w1", denTopicId: `t${m}`, hash: `h${m}`, outcome: "create", ...o }) as KbEvent;
+const written = (m: number, entryId: string, action: "create" | "merge" | "supersede" = "create"): KbEvent => ({
+  t: "entry_written",
+  id: id(),
+  at: at(m),
+  entryId,
+  canonicalId: entryId,
+  action,
+});
+const contrib = (m: number, from: string): KbEvent =>
+  ({ t: "contribution", id: id(), at: at(m), from, denTopicId: `c${m}`, hash: `c${m}`, prevHash: null, domainHint: "x" }) as KbEvent;
 const retired = (m: number, entryId: string): KbEvent => ({ t: "entry_retired", id: id(), at: at(m), entryId });
 
 describe("foldKbActivity decisions", () => {
   it("latest decision per (from, denTopicId, hash) wins and counts superseded", () => {
-    const f = foldKbActivity([dec(1, { denTopicId: "a", hash: "x", outcome: "parked", reason: "no" }), dec(5, { denTopicId: "a", hash: "x", outcome: "merge", entryId: "kb-1" }), dec(3, { denTopicId: "a", hash: "y" })]);
+    const f = foldKbActivity([
+      dec(1, { denTopicId: "a", hash: "x", outcome: "parked", reason: "no" }),
+      dec(5, { denTopicId: "a", hash: "x", outcome: "merge", entryId: "kb-1" }),
+      dec(3, { denTopicId: "a", hash: "y" }),
+    ]);
     expect(f.decisions.total).toBe(2);
-    expect(f.decisions.items.map((d) => [d.hash, d.outcome, d.superseded])).toEqual([["x", "merge", 1], ["y", "create", undefined]]);
+    expect(f.decisions.items.map((d) => [d.hash, d.outcome, d.superseded])).toEqual([
+      ["x", "merge", 1],
+      ["y", "create", undefined],
+    ]);
     expect(f.decisions.counts.parked).toBe(0);
   });
 
@@ -58,7 +84,10 @@ describe("foldKbActivity decisions", () => {
   });
 
   it("filters by domain through the decision's entry", () => {
-    const info = new Map([["kb-a", { domain: "alpha" }], ["kb-b", { domain: "beta" }]]);
+    const info = new Map([
+      ["kb-a", { domain: "alpha" }],
+      ["kb-b", { domain: "beta" }],
+    ]);
     const f = foldKbActivity([dec(1, { entryId: "kb-a" }), dec(2, { entryId: "kb-b" }), dec(3, { outcome: "reject" })], { domain: "alpha", entryInfo: info });
     expect(f.decisions.items.map((d) => d.entryId)).toEqual(["kb-a"]);
     expect(f.changes.domains).toEqual([]);
@@ -77,15 +106,33 @@ describe("foldKbActivity decisions", () => {
 describe("foldKbActivity changes", () => {
   it("a change carries its runId, domain and the filing path (domain, then sections)", () => {
     const evs = [{ ...written(1, "kb-1"), runId: "sweep-abc" } as KbEvent];
-    const sections = (eid: string) => (eid === "kb-1" ? [{ id: "s1", title: "Sec" }, { id: "s2", title: "Sub" }] : undefined);
+    const sections = (eid: string) =>
+      eid === "kb-1"
+        ? [
+            { id: "s1", title: "Sec" },
+            { id: "s2", title: "Sub" },
+          ]
+        : undefined;
     const item = foldKbActivity(evs, { entryInfo: { domain: () => "alpha", title: () => undefined, sections } }).changes.domains[0].items[0];
-    expect(item).toMatchObject({ runId: "sweep-abc", domain: "alpha", path: [{ id: "alpha", title: "alpha" }, { id: "s1", title: "Sec" }, { id: "s2", title: "Sub" }] });
+    expect(item).toMatchObject({
+      runId: "sweep-abc",
+      domain: "alpha",
+      path: [
+        { id: "alpha", title: "alpha" },
+        { id: "s1", title: "Sec" },
+        { id: "s2", title: "Sub" },
+      ],
+    });
   });
 
   let base: string;
   beforeEach(() => {
     base = mkdtempSync(join(tmpdir(), "kb-activity-"));
-    for (const [d, i, t] of [["alpha", "kb-1", "One"], ["alpha", "kb-2", "Two"], ["beta", "kb-3", "Three"]]) {
+    for (const [d, i, t] of [
+      ["alpha", "kb-1", "One"],
+      ["alpha", "kb-2", "Two"],
+      ["beta", "kb-3", "Three"],
+    ]) {
       mkdirSync(join(base, "domains", d, "entries"), { recursive: true });
       writeFileSync(join(base, "domains", d, "entries", `${i}.md`), `---\nid: ${i}\ntitle: "${t}"\n---\n\nBody\n`);
     }
@@ -177,13 +224,13 @@ describe("readIncoming", () => {
   it("lists _bad contributions with hint and reason, newest first, capped", () => {
     mkdirSync(join(root, "w1", "_bad"), { recursive: true });
     writeFileSync(join(root, "w1", "_bad", "s1.raw"), JSON.stringify({ denTopicId: "topic-x", domainHint: "nope" }));
-    writeFileSync(join(root, "w1", "_bad", "s1.raw.reason.txt"), "domain_hint \"nope\" is not subscribed\nsha256: x\n");
+    writeFileSync(join(root, "w1", "_bad", "s1.raw.reason.txt"), 'domain_hint "nope" is not subscribed\nsha256: x\n');
     writeFileSync(join(root, "w1", "_bad", "s2.raw"), "{truncated");
     const r = readIncoming(root);
     expect(r.wolves[0].bad).toBe(2);
     expect(r.bad).toHaveLength(2);
     const one = r.bad.find((b) => b.denTopicId === "topic-x")!;
-    expect(one).toMatchObject({ wolf: "w1", domainHint: "nope", reason: "domain_hint \"nope\" is not subscribed" });
+    expect(one).toMatchObject({ wolf: "w1", domainHint: "nope", reason: 'domain_hint "nope" is not subscribed' });
     expect(r.bad.find((b) => b.denTopicId === undefined)?.reason).toBe("quarantined");
   });
 });
@@ -199,19 +246,41 @@ describe("attribution, redaction, ordering", () => {
       dec(7, { from: "w3", denTopicId: "tC", hash: "c", outcome: "unchanged", entryId: "kb-1" }),
     ];
     const items = foldKbActivity(evs, { entryInfo: new Map([["kb-1", { domain: "alpha" }]]) }).changes.domains[0].items;
-    expect(items.map((c) => [c.action, c.from])).toEqual([["merge", "w2"], ["create", "w1"]]); // the later unchanged never overwrites
+    expect(items.map((c) => [c.action, c.from])).toEqual([
+      ["merge", "w2"],
+      ["create", "w1"],
+    ]); // the later unchanged never overwrites
   });
 
   it("also attributes when the decision precedes the write; falls back to the latest earlier decision; retire has none", () => {
-    const evs: KbEvent[] = [written(2, "kb-1", "create"), dec(2, { from: "w1", entryId: "kb-1" }), contrib(3, "w1"), written(3, "kb-1", "supersede"), contrib(4, "w1"), retired(4, "kb-1")];
+    const evs: KbEvent[] = [
+      written(2, "kb-1", "create"),
+      dec(2, { from: "w1", entryId: "kb-1" }),
+      contrib(3, "w1"),
+      written(3, "kb-1", "supersede"),
+      contrib(4, "w1"),
+      retired(4, "kb-1"),
+    ];
     const items = foldKbActivity(evs, { entryInfo: new Map([["kb-1", { domain: "alpha" }]]) }).changes.domains[0].items;
-    expect(items.map((c) => [c.action, c.from])).toEqual([["retire", undefined], ["supersede", "w1"], ["create", "w1"]]);
+    expect(items.map((c) => [c.action, c.from])).toEqual([
+      ["retire", undefined],
+      ["supersede", "w1"],
+      ["create", "w1"],
+    ]);
   });
 
   it("redacts and caps routing.subject.reason, routing.confirm.reason and routing.warning", () => {
     const secret = `Bearer ${"x".repeat(30)} ${"y".repeat(500)}`;
     const f = foldKbActivity([
-      dec(1, { routing: { route: "similarity", candidates: [], subject: { match: "m", valid: false, reason: secret }, confirm: { candidate: "c", score: 1, merge: false, valid: false, reason: secret }, warning: secret } }),
+      dec(1, {
+        routing: {
+          route: "similarity",
+          candidates: [],
+          subject: { match: "m", valid: false, reason: secret },
+          confirm: { candidate: "c", score: 1, merge: false, valid: false, reason: secret },
+          warning: secret,
+        },
+      }),
     ]);
     const r = f.decisions.items[0].routing!;
     for (const t of [r.subject!.reason!, r.confirm!.reason!, r.warning!]) {
@@ -288,7 +357,13 @@ describe("attribution safety, dedupe, routing ids", () => {
   });
 
   it("still uses a fallback decision from the batch's own sender", () => {
-    const evs: KbEvent[] = [written(1, "kb-1", "create"), contrib(1, "w1"), dec(1, { from: "w1", entryId: "kb-1", outcome: "create" }), written(5, "kb-1", "merge"), contrib(5, "w1")];
+    const evs: KbEvent[] = [
+      written(1, "kb-1", "create"),
+      contrib(1, "w1"),
+      dec(1, { from: "w1", entryId: "kb-1", outcome: "create" }),
+      written(5, "kb-1", "merge"),
+      contrib(5, "w1"),
+    ];
     expect(foldKbActivity(evs, { entryInfo: info }).changes.domains[0].items[0].from).toBe("w1");
   });
 
@@ -298,13 +373,29 @@ describe("attribution safety, dedupe, routing ids", () => {
     expect(items).toHaveLength(1);
     expect(items[0].from).toBe("w1");
     // the same action in a later batch is a separate change
-    const two = foldKbActivity([...evs, written(9, "kb-1", "merge"), written(9, "kb-1", "merge"), contrib(9, "w2"), dec(9, { from: "w2", entryId: "kb-1", outcome: "merge" })], { entryInfo: info }).changes.domains[0].items;
-    expect(two.map((c) => [c.action, c.from])).toEqual([["merge", "w2"], ["create", "w1"]]);
+    const two = foldKbActivity(
+      [...evs, written(9, "kb-1", "merge"), written(9, "kb-1", "merge"), contrib(9, "w2"), dec(9, { from: "w2", entryId: "kb-1", outcome: "merge" })],
+      { entryInfo: info },
+    ).changes.domains[0].items;
+    expect(two.map((c) => [c.action, c.from])).toEqual([
+      ["merge", "w2"],
+      ["create", "w1"],
+    ]);
   });
 
   it("redacts and caps routing identifiers", () => {
     const long = `${"z".repeat(300)}`;
-    const f = foldKbActivity([dec(1, { routing: { route: "similarity", candidates: [{ id: long, score: 1 }], band: long, subject: { match: `Bearer ${"x".repeat(30)} ${long}`, valid: true }, confirm: { candidate: long, score: 1, merge: true, valid: true } } })]);
+    const f = foldKbActivity([
+      dec(1, {
+        routing: {
+          route: "similarity",
+          candidates: [{ id: long, score: 1 }],
+          band: long,
+          subject: { match: `Bearer ${"x".repeat(30)} ${long}`, valid: true },
+          confirm: { candidate: long, score: 1, merge: true, valid: true },
+        },
+      }),
+    ]);
     const r = f.decisions.items[0].routing!;
     expect(r.candidates[0].id.length).toBeLessThanOrEqual(120);
     expect(r.band!.length).toBeLessThanOrEqual(120);
@@ -345,7 +436,11 @@ describe("readIncoming hardening", () => {
   it("waitingByDomain is a Map of known domains only; prototype-ish hints are ignored", () => {
     mkdirSync(join(root, "w1"));
     const f = (n: string, hint: string) => writeFileSync(join(root, "w1", `${n}-0123456789.md`), `---\ndomain_hint: ${hint}\n---\n`);
-    f("a", "alpha"); f("b", "__proto__"); f("c", "constructor"); f("d", "ghost"); f("e", '"alpha"');
+    f("a", "alpha");
+    f("b", "__proto__");
+    f("c", "constructor");
+    f("d", "ghost");
+    f("e", '"alpha"');
     const r = readIncoming(root, Date.now(), new Set(["alpha"]));
     expect([...r.waitingByDomain]).toEqual([["alpha", 2]]);
     expect(r.wolves[0].items.map((i) => i.domain).filter(Boolean)).toEqual(["alpha", "alpha"]);
@@ -388,14 +483,22 @@ describe("readIncoming hardening", () => {
 });
 
 describe("per-domain attribution", () => {
-  const hinted = (m: number, from: string, topic: string, hint: string): KbEvent => ({ t: "contribution", id: id(), at: at(m), from, denTopicId: topic, hash: `h-${topic}`, prevHash: null, domainHint: hint }) as KbEvent;
-  const resolver = (map: Record<string, string>, known: string[]) => ({ domain: (i: string) => map[i], title: (i: string) => (map[i] ? `T ${i}` : undefined), known: () => new Set(known) });
+  const hinted = (m: number, from: string, topic: string, hint: string): KbEvent =>
+    ({ t: "contribution", id: id(), at: at(m), from, denTopicId: topic, hash: `h-${topic}`, prevHash: null, domainHint: hint }) as KbEvent;
+  const resolver = (map: Record<string, string>, known: string[]) => ({
+    domain: (i: string) => map[i],
+    title: (i: string) => (map[i] ? `T ${i}` : undefined),
+    known: () => new Set(known),
+  });
 
   it("tags decisions with the entry's domain, else the hinted real domain, else none", () => {
     const evs = [
-      hinted(1, "w1", "a", "alpha"), dec(1, { denTopicId: "a", hash: "h-a", entryId: "kb-a" }),
-      hinted(2, "w2", "r", "beta"), dec(2, { from: "w2", denTopicId: "r", hash: "h-r", outcome: "reject" }),
-      hinted(3, "w2", "bad", "zzz"), dec(3, { from: "w2", denTopicId: "bad", hash: "h-bad", outcome: "reject" }),
+      hinted(1, "w1", "a", "alpha"),
+      dec(1, { denTopicId: "a", hash: "h-a", entryId: "kb-a" }),
+      hinted(2, "w2", "r", "beta"),
+      dec(2, { from: "w2", denTopicId: "r", hash: "h-r", outcome: "reject" }),
+      hinted(3, "w2", "bad", "zzz"),
+      dec(3, { from: "w2", denTopicId: "bad", hash: "h-bad", outcome: "reject" }),
     ];
     const p = pageActivity(buildActivityIndex(evs), {}, resolver({ "kb-a": "alpha" }, ["alpha", "beta"]));
     const by = Object.fromEntries(p.decisions.items.map((d) => [d.denTopicId, d]));
@@ -425,15 +528,37 @@ describe("backfill-shaped ledger", () => {
     const old = (d: number, m: number) => new Date(Date.UTC(2025, 0, d, 0, m)).toISOString();
     const evs: KbEvent[] = [];
     const item = (k: number, wolf: string, hint: string, entry: string | null, outcome: "create" | "reject") => {
-      evs.push({ t: "contribution", id: `bf-c${k}`, at: old(k, 0), from: wolf, denTopicId: `topic-${k}`, hash: `hash-${k}`, prevHash: null, domainHint: hint } as KbEvent);
+      evs.push({
+        t: "contribution",
+        id: `bf-c${k}`,
+        at: old(k, 0),
+        from: wolf,
+        denTopicId: `topic-${k}`,
+        hash: `hash-${k}`,
+        prevHash: null,
+        domainHint: hint,
+      } as KbEvent);
       if (entry) evs.push({ t: "entry_written", id: `bf-w${k}`, at: old(k, 1), entryId: entry, canonicalId: entry, action: "create" } as KbEvent);
-      evs.push({ t: "decision", id: `bf-d${k}`, at: old(k, 2), from: wolf, denTopicId: `topic-${k}`, hash: `hash-${k}`, outcome, ...(entry ? { entryId: entry } : { reason: "backfilled" }) } as KbEvent);
+      evs.push({
+        t: "decision",
+        id: `bf-d${k}`,
+        at: old(k, 2),
+        from: wolf,
+        denTopicId: `topic-${k}`,
+        hash: `hash-${k}`,
+        outcome,
+        ...(entry ? { entryId: entry } : { reason: "backfilled" }),
+      } as KbEvent);
     };
     item(1, "my-host-2", "alpha", "kb-alpha-1", "create");
     item(2, "howler", "beta", "kb-beta-1", "create");
     item(3, "howler", "beta", "kb-beta-2", "create");
     item(4, "my-host-2", "beta", null, "reject");
-    const res = { domain: (i: string) => ({ "kb-alpha-1": "alpha", "kb-beta-1": "beta", "kb-beta-2": "beta" })[i], title: (i: string) => `T ${i}`, known: () => new Set(["alpha", "beta", "gamma"]) };
+    const res = {
+      domain: (i: string) => ({ "kb-alpha-1": "alpha", "kb-beta-1": "beta", "kb-beta-2": "beta" })[i],
+      title: (i: string) => `T ${i}`,
+      known: () => new Set(["alpha", "beta", "gamma"]),
+    };
     const p = pageActivity(buildActivityIndex(evs), {}, res);
     const alpha = p.domains.find((d) => d.domain === "alpha")!;
     const beta = p.domains.find((d) => d.domain === "beta")!;
@@ -444,7 +569,10 @@ describe("backfill-shaped ledger", () => {
     expect(beta.recent[0].domain).toBe("beta"); // the reject lands in the hinted domain
     // changes fold into the same item: one change per entry, attributed to the wolf
     const ch = p.changes.domains.find((d) => d.domain === "beta")!.items;
-    expect(ch.map((c) => [c.entryId, c.from])).toEqual([["kb-beta-2", "howler"], ["kb-beta-1", "howler"]]);
+    expect(ch.map((c) => [c.entryId, c.from])).toEqual([
+      ["kb-beta-2", "howler"],
+      ["kb-beta-1", "howler"],
+    ]);
     expect(p.attention).toMatchObject([{ wolf: "my-host-2", reject: 1 }]);
   });
 });

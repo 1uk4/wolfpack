@@ -11,7 +11,11 @@ describe("vector cache", () => {
   let roots: KbRoots;
   let fetchMock: ReturnType<typeof vi.fn>;
   const cacheFile = () => join(vectorsDir(roots), "cache.jsonl");
-  const lines = () => readFileSync(cacheFile(), "utf-8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as { hash: string });
+  const lines = () =>
+    readFileSync(cacheFile(), "utf-8")
+      .split("\n")
+      .filter(Boolean)
+      .map((l) => JSON.parse(l) as { hash: string });
 
   beforeEach(() => {
     base = mkdtempSync(join(tmpdir(), "kb-embed-"));
@@ -135,7 +139,11 @@ describe("vector cache", () => {
     await e.embed("b", "b");
     await e.embed("z", "z");
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(lines().map((l) => l.hash).sort()).toEqual(["b", "c", "z"]);
+    expect(
+      lines()
+        .map((l) => l.hash)
+        .sort(),
+    ).toEqual(["b", "c", "z"]);
   });
 
   it("skips a truncated line, keeps embedding, and the next compact rewrites the file clean", async () => {
@@ -266,7 +274,7 @@ describe("entrySummary", () => {
     expect(entrySummary(md)).toBe("Premium gates league creation only.");
   });
   it("prefers the frontmatter summary", () => {
-    expect(entrySummary("---\nid: x\nsummary: \"From frontmatter\"\n---\n\n# T\n\nLede here.\n")).toBe("From frontmatter");
+    expect(entrySummary('---\nid: x\nsummary: "From frontmatter"\n---\n\n# T\n\nLede here.\n')).toBe("From frontmatter");
   });
   it("falls back to the lede paragraph after the H1", () => {
     const md = "---\nid: x\ntitle: T\n---\n\n# Work Item Deletion\n\nAdded cascade deletion to the dashboard.\nSecond line.\n\n## Details\n\nMore.\n";

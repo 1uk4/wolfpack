@@ -21,7 +21,9 @@ export function checkRecord(raw: unknown): ChildRecord | string {
   if (!SubagentStateSchema.safeParse(r.state).success) return `bad state ${JSON.stringify(r.state)}`;
   const tokens = typeof r.tokens === "number" && Number.isFinite(r.tokens) && r.tokens >= 0 ? Math.floor(r.tokens) : 0;
   const outbox = Array.isArray(r.outbox)
-    ? (r.outbox as unknown[]).filter((d): d is Delivery => !!d && typeof d === "object" && typeof (d as Delivery).n === "number" && typeof (d as Delivery).text === "string").map((d) => ({ ...d, id: str(d.id) ? d.id : `${String(r.id).split("/").pop()}.${d.n}` }))
+    ? (r.outbox as unknown[])
+        .filter((d): d is Delivery => !!d && typeof d === "object" && typeof (d as Delivery).n === "number" && typeof (d as Delivery).text === "string")
+        .map((d) => ({ ...d, id: str(d.id) ? d.id : `${String(r.id).split("/").pop()}.${d.n}` }))
     : [];
   return {
     ...(r as unknown as ChildRecord),

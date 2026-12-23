@@ -19,7 +19,10 @@ export function clustersFixture(): RebuildEntry[] {
   for (let c = 0; c < 8; c++) {
     const n = 10 + (c % 5); // 10..14
     for (let k = 0; k < n; k++, i++) {
-      const v = Array.from({ length: DIM }, (_, d) => (d === 0 ? 3 : 0) + (d === (c < 4 ? 1 : 2) ? 1.5 : 0) + (d === 3 + c ? 1.6 : 0) + (r() + r() + r() - 1.5) * 0.1);
+      const v = Array.from(
+        { length: DIM },
+        (_, d) => (d === 0 ? 3 : 0) + (d === (c < 4 ? 1 : 2) ? 1.5 : 0) + (d === 3 + c ? 1.6 : 0) + (r() + r() + r() - 1.5) * 0.1,
+      );
       const norm = Math.hypot(...v); // the embedder returns unit vectors, and placement (embed.cosine) assumes them
       out.push({ id: `c${c}-${String(i).padStart(3, "0")}`, title: `cluster ${c} entry ${i}`, summary: `topic ${c}`, vector: v.map((x) => x / norm) });
     }
@@ -61,13 +64,21 @@ describe("synthetic 93-entry domain, 8 clusters", () => {
     // plant: two entries of cluster 0 and one of cluster 5 filed in the wrong leaf
     const moved = [es.find((e) => clusterOf(e.id) === 0)!, es.filter((e) => clusterOf(e.id) === 0)[1], es.find((e) => clusterOf(e.id) === 5)!];
     const wrong = new Map(first.state.assignment);
-    wrong.set(moved[0].id, sectionOfCluster(1)); wrong.set(moved[1].id, sectionOfCluster(1)); wrong.set(moved[2].id, sectionOfCluster(6));
+    wrong.set(moved[0].id, sectionOfCluster(1));
+    wrong.set(moved[1].id, sectionOfCluster(1));
+    wrong.set(moved[2].id, sectionOfCluster(6));
     const onDisk = es.map((e) => ({ ...e, section: wrong.get(e.id)! }));
     let asked = 0;
-    const counting: Namer = async () => { asked++; return { title: "New Name", summary: "x" }; };
+    const counting: Namer = async () => {
+      asked++;
+      return { title: "New Name", summary: "x" };
+    };
     const second = await planRebuild({
-      domain: "wp", entries: onDisk, namer: counting,
-      start: { sections: first.state.sections, assignment: wrong }, rules: noShape(es.length),
+      domain: "wp",
+      entries: onDisk,
+      namer: counting,
+      start: { sections: first.state.sections, assignment: wrong },
+      rules: noShape(es.length),
       oldSections: first.state.sections,
     });
     expect(second.from).toBe("current");
@@ -91,7 +102,10 @@ describe("synthetic 93-entry domain, 8 clusters", () => {
     const others = onDisk.filter((e) => clusterOf(e.id) === 1).slice(0, 8);
     for (const e of others) e.section = leafOfCluster;
     const asked: string[] = [];
-    const namer: Namer = async (c) => { asked.push(c.members[0].title); return { title: `Renamed ${asked.length}`, summary: "r" }; };
+    const namer: Namer = async (c) => {
+      asked.push(c.members[0].title);
+      return { title: `Renamed ${asked.length}`, summary: "r" };
+    };
     const plan = await planRebuild({ domain: "wp", entries: onDisk, namer, oldSections: first.state.sections });
     expect(plan.reused.has(leafOfCluster)).toBe(true);
     expect(plan.labelKept.has(leafOfCluster)).toBe(false);
@@ -128,11 +142,17 @@ describe("synthetic 93-entry domain, 8 clusters", () => {
   it("a parent with 13 clusters is cut to 12 children: the smallest split is undone, no entry is lost", async () => {
     const r = rng(11);
     const es: RebuildEntry[] = [];
-    for (let c = 0; c < 13; c++) for (let k = 0; k < (c === 5 ? 7 : 10); k++) {
-      const v = Array.from({ length: DIM }, (_, d) => (d === 0 ? 3 : 0) + (d === 3 + c ? 1.6 : 0) + (r() + r() + r() - 1.5) * 0.1);
-      const norm = Math.hypot(...v);
-      es.push({ id: `c${String(c).padStart(2, "0")}-${String(k).padStart(2, "0")}`, title: `cluster ${c} entry ${k}`, summary: `topic ${c}`, vector: v.map((x) => x / norm) });
-    }
+    for (let c = 0; c < 13; c++)
+      for (let k = 0; k < (c === 5 ? 7 : 10); k++) {
+        const v = Array.from({ length: DIM }, (_, d) => (d === 0 ? 3 : 0) + (d === 3 + c ? 1.6 : 0) + (r() + r() + r() - 1.5) * 0.1);
+        const norm = Math.hypot(...v);
+        es.push({
+          id: `c${String(c).padStart(2, "0")}-${String(k).padStart(2, "0")}`,
+          title: `cluster ${c} entry ${k}`,
+          summary: `topic ${c}`,
+          vector: v.map((x) => x / norm),
+        });
+      }
     const plan = await planRebuild({ domain: "wp", entries: es, namer: unique });
     const root = plan.state.sections.find((s) => s.parent === null)!;
     expect(plan.state.sections.filter((s) => String(s.parent) === String(root.id))).toHaveLength(12);
@@ -147,7 +167,25 @@ describe("synthetic 93-entry domain, 8 clusters", () => {
     const pick = [0, 1, 2].flatMap((c) => es.filter((e) => clusterOf(e.id) === c).slice(0, 4));
     const vec = new Map(pick.map((e) => [e.id, e.vector]));
     const mk = (): RebuildState => ({
-      sections: [{ id: "sec-wp-root00", domain: "wp", parent: null, depth: 0, label: "r", title: "Root", centroid: [], memberCount: pick.length, childIds: [], summary: "", summaryHash: "", dirty: true, memberCountAtLastLabel: 0, created: "x", updated: "x" } as any],
+      sections: [
+        {
+          id: "sec-wp-root00",
+          domain: "wp",
+          parent: null,
+          depth: 0,
+          label: "r",
+          title: "Root",
+          centroid: [],
+          memberCount: pick.length,
+          childIds: [],
+          summary: "",
+          summaryHash: "",
+          dirty: true,
+          memberCountAtLastLabel: 0,
+          created: "x",
+          updated: "x",
+        } as any,
+      ],
       assignment: new Map(pick.map((e) => [e.id, "sec-wp-root00"])),
     });
     expect(await repairPath(mk(), "sec-wp-root00", vec, "wp", undefined, { domainSize: 300 })).toEqual([]);
@@ -157,18 +195,42 @@ describe("synthetic 93-entry domain, 8 clusters", () => {
   it("judges a section at depth 2 (children land at depth 3) but not at depth 3", async () => {
     const es = clustersFixture();
     const base = (await planRebuild({ domain: "wp", entries: es, namer: unique })).state.sections[0];
-    const chainTo = (last: number) => [...Array(last + 1).keys()].map((d) => ({ ...structuredClone(base), id: `sec-wp-chain${d}`, depth: d, parent: d ? `sec-wp-chain${d - 1}` : null, childIds: d < last ? [`sec-wp-chain${d + 1}`] : [] })) as any[];
-    const at2 = await planRebuild({ domain: "wp", entries: es, namer: unique, start: { sections: chainTo(2), assignment: new Map(es.map((e) => [e.id, "sec-wp-chain2"])) }, rules: noShape(es.length) });
+    const chainTo = (last: number) =>
+      [...Array(last + 1).keys()].map((d) => ({
+        ...structuredClone(base),
+        id: `sec-wp-chain${d}`,
+        depth: d,
+        parent: d ? `sec-wp-chain${d - 1}` : null,
+        childIds: d < last ? [`sec-wp-chain${d + 1}`] : [],
+      })) as any[];
+    const at2 = await planRebuild({
+      domain: "wp",
+      entries: es,
+      namer: unique,
+      start: { sections: chainTo(2), assignment: new Map(es.map((e) => [e.id, "sec-wp-chain2"])) },
+      rules: noShape(es.length),
+    });
     expect(at2.judged.find((j) => j.id === "sec-wp-chain2")!.outcome).toBe("split");
     expect(Math.max(...at2.state.sections.map((s) => s.depth))).toBe(3);
   }, 600_000);
 
   it("never judges a section whose children would sit at or below maxDepth", async () => {
     const es = clustersFixture();
-    const first = await planRebuild({ domain: "wp", entries: es, namer: unique, rules: { ...(await import("../tree/tree-rules.js")).DEFAULT_RULES, splitAbove: 100 } });
+    const first = await planRebuild({
+      domain: "wp",
+      entries: es,
+      namer: unique,
+      rules: { ...(await import("../tree/tree-rules.js")).DEFAULT_RULES, splitAbove: 100 },
+    });
     const base = first.state.sections[0];
     // a chain root -> a -> b -> c (depth 0..3) with every entry in c
-    const chain = [0, 1, 2, 3].map((d) => ({ ...structuredClone(base), id: `sec-wp-chain${d}`, depth: d, parent: d ? `sec-wp-chain${d - 1}` : null, childIds: d < 3 ? [`sec-wp-chain${d + 1}`] : [] })) as any[];
+    const chain = [0, 1, 2, 3].map((d) => ({
+      ...structuredClone(base),
+      id: `sec-wp-chain${d}`,
+      depth: d,
+      parent: d ? `sec-wp-chain${d - 1}` : null,
+      childIds: d < 3 ? [`sec-wp-chain${d + 1}`] : [],
+    })) as any[];
     const start: RebuildState = { sections: chain, assignment: new Map(es.map((e) => [e.id, "sec-wp-chain3"])) };
     const plan = await planRebuild({ domain: "wp", entries: es, namer: unique, start, rules: noShape(es.length) });
     expect(plan.judged.find((j) => j.id === "sec-wp-chain3")!.outcome).toBe("max-depth");
@@ -187,13 +249,19 @@ describe("synthetic 93-entry domain, 8 clusters", () => {
       const sec = await insertEntry(st, e, vec, "wp");
       const mates = [...st.assignment].filter(([id, x]) => x === sec && id !== e.id).map(([id]) => clusterOf(id));
       expect(mates.length).toBeGreaterThan(0);
-      expect(mates.every((c) => c === clusterOf(e.id)), `${e.id} landed among clusters ${[...new Set(mates)]}`).toBe(true);
+      expect(
+        mates.every((c) => c === clusterOf(e.id)),
+        `${e.id} landed among clusters ${[...new Set(mates)]}`,
+      ).toBe(true);
       await yieldLoop();
     }
     expect(st.sections.map((s) => String(s.id)).sort()).toEqual(before); // nothing crossed the split threshold
     const snap = () => JSON.stringify({ s: st.sections.map((s) => [s.id, s.parent, s.memberCount]), a: [...st.assignment].sort() });
     const snapshot = snap();
-    for (const s of [...st.sections]) { expect(await repairPath(st, String(s.id), vec, "wp")).toEqual([]); await yieldLoop(); }
+    for (const s of [...st.sections]) {
+      expect(await repairPath(st, String(s.id), vec, "wp")).toEqual([]);
+      await yieldLoop();
+    }
     expect(snap()).toBe(snapshot);
   }, 600_000);
 
@@ -205,35 +273,72 @@ describe("synthetic 93-entry domain, 8 clusters", () => {
     const reb = await planRebuild({ domain: "wp", entries: es, namer: unique });
     const st: RebuildState = { sections: [], assignment: new Map() };
     const vec = new Map<string, number[]>();
-    for (const e of es) { await insertEntry(st, e, vec, "wp"); await yieldLoop(); }
-    const lab = (x: RebuildState) => { const m = new Map<string, number>(); return ids.map((i) => { const y = x.assignment.get(i)!; if (!m.has(y)) m.set(y, m.size); return m.get(y)!; }); };
+    for (const e of es) {
+      await insertEntry(st, e, vec, "wp");
+      await yieldLoop();
+    }
+    const lab = (x: RebuildState) => {
+      const m = new Map<string, number>();
+      return ids.map((i) => {
+        const y = x.assignment.get(i)!;
+        if (!m.has(y)) m.set(y, m.size);
+        return m.get(y)!;
+      });
+    };
     expect(ari(lab(reb.state), lab(st))).toBeGreaterThanOrEqual(0.7);
   }, 1_200_000);
 
   describe("refinement stays inside one top-level section", () => {
     // Two top-level sections: A holds clusters 0-3 (one leaf each), B holds clusters 4-7. Plant a cluster-1 entry in B's cluster-4 leaf
     // (cross-section) and a cluster-0 entry in cluster 2's leaf (same section).
-    async function setup(applyCrossMoves: boolean, approve?: (ids: { cross1: string; cross2: string }) => string[], rules?: import("../tree/tree-rules.js").TreeRules) {
+    async function setup(
+      applyCrossMoves: boolean,
+      approve?: (ids: { cross1: string; cross2: string }) => string[],
+      rules?: import("../tree/tree-rules.js").TreeRules,
+    ) {
       const es = clustersFixture();
       const first = await planRebuild({ domain: "wp", entries: es, namer: unique, start: undefined });
       const leafOf = (cl: number) => first.state.assignment.get(es.find((e) => clusterOf(e.id) === cl)!.id)!;
-      const topOf = (id: string) => { let s = first.state.sections.find((x) => String(x.id) === id)!; while (s.parent) s = first.state.sections.find((x) => x.id === s.parent)!; return String(s.id); };
+      const topOf = (id: string) => {
+        let s = first.state.sections.find((x) => String(x.id) === id)!;
+        while (s.parent) s = first.state.sections.find((x) => x.id === s.parent)!;
+        return String(s.id);
+      };
       // flatten into two roots: A = {0..3}, B = {4..7}
       const sections = structuredClone(first.state.sections).filter((s) => s.parent !== null);
-      const rootA = { ...structuredClone(first.state.sections.find((s) => s.parent === null)!), id: "sec-wp-rootAA", childIds: [] as any[], parent: null, title: "A" } as any;
+      const rootA = {
+        ...structuredClone(first.state.sections.find((s) => s.parent === null)!),
+        id: "sec-wp-rootAA",
+        childIds: [] as any[],
+        parent: null,
+        title: "A",
+      } as any;
       const rootB = { ...structuredClone(rootA), id: "sec-wp-rootBB", title: "B" } as any;
       const leaves = sections.filter((s) => !first.state.sections.some((c) => c.parent === s.id));
       const cl = (leaf: any) => clusterOf([...first.state.assignment].find(([, v]) => v === String(leaf.id))![0]);
-      for (const l of leaves) { l.parent = cl(l) < 4 ? rootA.id : rootB.id; l.depth = 1; }
+      for (const l of leaves) {
+        l.parent = cl(l) < 4 ? rootA.id : rootB.id;
+        l.depth = 1;
+      }
       const all = [rootA, rootB, ...leaves];
       const assignment = new Map(first.state.assignment);
-      const crossE = es.filter((e) => clusterOf(e.id) === 1)[0], sameE = es.filter((e) => clusterOf(e.id) === 0)[0];
+      const crossE = es.filter((e) => clusterOf(e.id) === 1)[0],
+        sameE = es.filter((e) => clusterOf(e.id) === 0)[0];
       const crossE2 = es.filter((e) => clusterOf(e.id) === 2)[0];
-      assignment.set(crossE.id, leafOf(4)); assignment.set(sameE.id, leafOf(2));
+      assignment.set(crossE.id, leafOf(4));
+      assignment.set(sameE.id, leafOf(2));
       if (approve) assignment.set(crossE2.id, leafOf(5));
       void topOf;
       const onDisk = es.map((e) => ({ ...e, section: assignment.get(e.id)! }));
-      const plan = await planRebuild({ domain: "wp", entries: onDisk, namer: unique, start: { sections: all, assignment }, applyCrossMoves, rules, approvedCrossMoves: approve?.({ cross1: crossE.id, cross2: crossE2.id }) });
+      const plan = await planRebuild({
+        domain: "wp",
+        entries: onDisk,
+        namer: unique,
+        start: { sections: all, assignment },
+        applyCrossMoves,
+        rules,
+        approvedCrossMoves: approve?.({ cross1: crossE.id, cross2: crossE2.id }),
+      });
       return { plan, leafOf, crossE, crossE2, sameE, es };
     }
     it("a same-section misfiling is moved; a cross-section one is only proposed (with scores) and its entry stays put", async () => {
@@ -311,7 +416,13 @@ describe("synthetic 93-entry domain, 8 clusters", () => {
       const planted = es.filter((e) => clusterOf(e.id) === 0).slice(0, 2);
       for (const e of planted) wrong.set(e.id, leafOf(1));
       const onDisk = es.map((e) => ({ ...e, section: wrong.get(e.id)! }));
-      const plan = await planRebuild({ domain: "wp", entries: onDisk, namer: unique, start: { sections: first.state.sections, assignment: wrong }, oldSections: first.state.sections });
+      const plan = await planRebuild({
+        domain: "wp",
+        entries: onDisk,
+        namer: unique,
+        start: { sections: first.state.sections, assignment: wrong },
+        oldSections: first.state.sections,
+      });
       expect(plan.moves.map((m) => m.id).sort()).toEqual(planted.map((e) => e.id).sort());
       const left = new Set([...plan.leftovers.values()].flat());
       for (const m of plan.moves) expect(left.has(m.id)).toBe(false);
@@ -336,9 +447,22 @@ describe("synthetic 93-entry domain, 8 clusters", () => {
       const es = clustersFixture();
       const first = await planRebuild({ domain: "wp", entries: es, namer: unique });
       // the old tree: a big section X holding clusters 0+1; its id is also what a child of the new tree overlaps >= .5 with
-      const x = { ...structuredClone(first.state.sections.find((s) => s.parent === null)!), id: "sec-wp-bigold", parent: null, childIds: [], depth: 0, title: "Big" } as any;
+      const x = {
+        ...structuredClone(first.state.sections.find((s) => s.parent === null)!),
+        id: "sec-wp-bigold",
+        parent: null,
+        childIds: [],
+        depth: 0,
+        title: "Big",
+      } as any;
       const assign = new Map(es.map((e) => [e.id, "sec-wp-bigold"] as [string, string]));
-      const plan = await planRebuild({ domain: "wp", entries: es.map((e) => ({ ...e, section: "sec-wp-bigold" })), namer: unique, start: { sections: [x], assignment: assign }, oldSections: [x] });
+      const plan = await planRebuild({
+        domain: "wp",
+        entries: es.map((e) => ({ ...e, section: "sec-wp-bigold" })),
+        namer: unique,
+        start: { sections: [x], assignment: assign },
+        oldSections: [x],
+      });
       const ids = plan.state.sections.map((s) => String(s.id));
       expect(new Set(ids).size).toBe(ids.length);
       expect(plan.state.sections.reduce((n, s) => n + s.memberCount, 0)).toBe(es.length);

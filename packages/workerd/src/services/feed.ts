@@ -131,7 +131,8 @@ export function feedContributions(
         // The kb parser returns summary + body together as `body` (the file is `summary \n\n body`); the link carries them apart.
         if (c.body.startsWith(`${c.summary}\n\n`)) c.body = c.body.slice(c.summary.length + 2);
         // Trailing whitespace is not content (the parser trims the body), so only that difference is tolerated.
-        if (renderContribution(c).trimEnd() !== text.trimEnd()) throw new Error("round-trip check failed: file does not round-trip through parse and render (it would arrive changed)");
+        if (renderContribution(c).trimEnd() !== text.trimEnd())
+          throw new Error("round-trip check failed: file does not round-trip through parse and render (it would arrive changed)");
         if (contentHash(c.body) !== c.contentHash) throw new Error("hash check failed: content_hash does not match the body (the hub would refuse it)");
         id = feedId(wolf, parsed.denTopicId, parsed.contentHash);
         contribution = c as unknown as Record<string, unknown>;
@@ -162,7 +163,12 @@ export function feedContributions(
       }
     }
     if (fresh.length) {
-      log(`[workerd] feed: ${fresh.length} contribution(s) left in place in ${lane} (not sent; first: ${basename(fresh[0]!)}; reasons: ${[...new Set(freshWhy)].slice(0, 3).map((w) => w.slice(0, 200)).join(" | ")})`);
+      log(
+        `[workerd] feed: ${fresh.length} contribution(s) left in place in ${lane} (not sent; first: ${basename(fresh[0]!)}; reasons: ${[...new Set(freshWhy)]
+          .slice(0, 3)
+          .map((w) => w.slice(0, 200))
+          .join(" | ")})`,
+      );
     }
   }
   return res;

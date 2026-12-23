@@ -9,8 +9,27 @@ const keepOf = (procs: TaggedProc[]) => Object.fromEntries(procs.map((p) => [p.p
 
 describe("process tag parsing", () => {
   it("reads tags from the env suffix of a Mac ps line and ignores untagged lines", () => {
-    const procs = parse([[101, 100, "node -e loop", tag("abc123")], [102, 100, "vim file", "PATH=/bin"]]);
-    expect(procs).toEqual([{ pid: 101, ppid: 100, pgid: 100, owner: "t1/main", cmdId: "abc123", keep: false, keepMark: "", treeMark: "", wolfd: "", cpu: 97.5, cpuTimeS: 90, elapsedS: 3723, command: "node -e loop" }]);
+    const procs = parse([
+      [101, 100, "node -e loop", tag("abc123")],
+      [102, 100, "vim file", "PATH=/bin"],
+    ]);
+    expect(procs).toEqual([
+      {
+        pid: 101,
+        ppid: 100,
+        pgid: 100,
+        owner: "t1/main",
+        cmdId: "abc123",
+        keep: false,
+        keepMark: "",
+        treeMark: "",
+        wolfd: "",
+        cpu: 97.5,
+        cpuTimeS: 90,
+        elapsedS: 3723,
+        command: "node -e loop",
+      },
+    ]);
   });
 
   it("does not treat an argv that merely contains WOLFPACK_CMD=... as tagged", () => {
@@ -20,12 +39,23 @@ describe("process tag parsing", () => {
   });
 
   it("keeps a WOLFPACK_KEEP=<pid> process only when the pid is its own, not its inheriting children or orphans", () => {
-    const procs = parse([[10, 1, "vitest", tag("c", "WOLFPACK_KEEP=10")], [11, 10, "worker", tag("c", "WOLFPACK_KEEP=10")], [12, 1, "orphan", tag("c", "WOLFPACK_KEEP=10")], [13, 10, "other", tag("c")]]);
+    const procs = parse([
+      [10, 1, "vitest", tag("c", "WOLFPACK_KEEP=10")],
+      [11, 10, "worker", tag("c", "WOLFPACK_KEEP=10")],
+      [12, 1, "orphan", tag("c", "WOLFPACK_KEEP=10")],
+      [13, 10, "other", tag("c")],
+    ]);
     expect(keepOf(procs)).toEqual({ 10: true, 11: false, 12: false, 13: false });
   });
 
   it("keeps a WOLFPACK_KEEP_TREE=<pid> process and its descendants, not its siblings or ancestors", () => {
-    const procs = parse([[20, 1, "sh", tag("c")], [21, 20, "server", tag("c", "WOLFPACK_KEEP_TREE=21")], [22, 21, "worker", tag("c", "WOLFPACK_KEEP_TREE=21")], [23, 22, "grandchild", tag("c")], [24, 20, "sibling", tag("c")]]);
+    const procs = parse([
+      [20, 1, "sh", tag("c")],
+      [21, 20, "server", tag("c", "WOLFPACK_KEEP_TREE=21")],
+      [22, 21, "worker", tag("c", "WOLFPACK_KEEP_TREE=21")],
+      [23, 22, "grandchild", tag("c")],
+      [24, 20, "sibling", tag("c")],
+    ]);
     expect(keepOf(procs)).toEqual({ 20: false, 21: true, 22: true, 23: true, 24: false });
   });
 
@@ -39,12 +69,41 @@ describe("process tag parsing", () => {
 describe("reapAfterBash", () => {
   it("keeps concurrent calls' command ids apart and runs prepare inside the call's scope", async () => {
     const signalled: number[] = [];
-    const procs = (id: string, pid: number): TaggedProc => ({ pid, ppid: 1, pgid: pid, owner: "t/main", cmdId: id, keep: false, keepMark: "", treeMark: "", wolfd: "", cpu: 0, cpuTimeS: 0, elapsedS: 1, command: "x" });
+    const procs = (id: string, pid: number): TaggedProc => ({
+      pid,
+      ppid: 1,
+      pgid: pid,
+      owner: "t/main",
+      cmdId: id,
+      keep: false,
+      keepMark: "",
+      treeMark: "",
+      wolfd: "",
+      cpu: 0,
+      cpuTimeS: 0,
+      elapsedS: 1,
+      command: "x",
+    });
     const ids: Record<string, string> = {};
-    const deps = { list: () => Object.entries(ids).map(([k, id]) => procs(id, k === "a" ? 1 : 2)), signal: (pid: number) => { signalled.push(pid); }, later: () => {}, protectedPids: () => [], ownPgid: () => -1 };
-    const tool = reapAfterBash({
-      execute: async (name: string, hold: number) => { await new Promise((r) => setTimeout(r, hold)); ids[name] = tagEnv({}, "t", "main"); await new Promise((r) => setTimeout(r, 20)); },
-    }, deps);
+    const deps = {
+      list: () => Object.entries(ids).map(([k, id]) => procs(id, k === "a" ? 1 : 2)),
+      signal: (pid: number) => {
+        signalled.push(pid);
+      },
+      later: () => {},
+      protectedPids: () => [],
+      ownPgid: () => -1,
+    };
+    const tool = reapAfterBash(
+      {
+        execute: async (name: string, hold: number) => {
+          await new Promise((r) => setTimeout(r, hold));
+          ids[name] = tagEnv({}, "t", "main");
+          await new Promise((r) => setTimeout(r, 20));
+        },
+      },
+      deps,
+    );
     await Promise.all([tool.execute("a", 30), tool.execute("b", 5)]);
     // b finishes first and reaps only its own id (pid 2); a then reaps its own (pid 1), never b's again
     expect(signalled).toEqual([2, 1]);
@@ -52,11 +111,27 @@ describe("reapAfterBash", () => {
 
   it("lists a call's command ids as live while it runs and drops them when it throws", async () => {
     const env: Record<string, string | undefined> = {};
-    const tool = reapAfterBash({ execute: async () => { tagEnv(env, "t", "main"); throw new Error("boom"); } }, { list: () => [], later: () => {}, protectedPids: () => [], ownPgid: () => -1 });
+    const tool = reapAfterBash(
+      {
+        execute: async () => {
+          tagEnv(env, "t", "main");
+          throw new Error("boom");
+        },
+      },
+      { list: () => [], later: () => {}, protectedPids: () => [], ownPgid: () => -1 },
+    );
     await expect(tool.execute()).rejects.toThrow("boom");
     expect(liveCmdIds().has(env.WOLFPACK_CMD!)).toBe(false);
     let during = false;
-    const ok = reapAfterBash({ execute: async () => { tagEnv(env, "t", "main"); during = liveCmdIds().has(env.WOLFPACK_CMD!); } }, { list: () => [], later: () => {}, protectedPids: () => [], ownPgid: () => -1 });
+    const ok = reapAfterBash(
+      {
+        execute: async () => {
+          tagEnv(env, "t", "main");
+          during = liveCmdIds().has(env.WOLFPACK_CMD!);
+        },
+      },
+      { list: () => [], later: () => {}, protectedPids: () => [], ownPgid: () => -1 },
+    );
     await ok.execute();
     expect(during).toBe(true);
   });

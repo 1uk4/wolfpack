@@ -15,7 +15,10 @@ export function redactUrl(url: string): string {
     u.hash = "";
     return u.toString().replace(/\/+$/, "");
   } catch {
-    return url.replace(/\/\/[^/@\s]*@/g, "//").replace(/[?#].*$/, "").replace(/\/+$/, "");
+    return url
+      .replace(/\/\/[^/@\s]*@/g, "//")
+      .replace(/[?#].*$/, "")
+      .replace(/\/+$/, "");
   }
 }
 

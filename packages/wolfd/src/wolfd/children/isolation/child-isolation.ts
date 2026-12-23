@@ -12,7 +12,19 @@ import { type RepoInfo, type Workspace } from "@wolfpack/workspaces";
 import { workspace } from "../../adapters/workspace.js";
 import { type ChildCtx } from "../child-ctx.js";
 import { spawn } from "../child-spawn.js";
-const { abandonChild, gitOk, createChildWorkspace, createHomeChildWorkspace, defaultIsolation, ensureFeatureWorkspace, isWriter, repoOf, resolveWorkspacesRoot, workspaceConflict, featureBranch } = workspace();
+const {
+  abandonChild,
+  gitOk,
+  createChildWorkspace,
+  createHomeChildWorkspace,
+  defaultIsolation,
+  ensureFeatureWorkspace,
+  isWriter,
+  repoOf,
+  resolveWorkspacesRoot,
+  workspaceConflict,
+  featureBranch,
+} = workspace();
 
 /** Remove a child worktree and branch that never ran (errors are reported, not thrown). */
 export async function dropWorkspace(ctx: ChildCtx, ws: Workspace): Promise<void> {
@@ -28,8 +40,12 @@ export async function dropWorkspace(ctx: ChildCtx, ws: Workspace): Promise<void>
  * repo (merging it back is left to the caller). A writer left in a shared checkout is refused while another writer
  * holds it: a running child, or another home/feature thread mid-turn there (the calling thread does not count).
  */
-export async function planIsolation(ctx: ChildCtx, a: { parent: ThreadRuntime; def: AgentDefinition; requested: AgentIsolation | undefined; cwd: string; name: string; id: string }): Promise<
-  { ok: true; isolation: AgentIsolation; cwd: string; note: string; workspace?: Workspace; guardDir?: string; offLimits?: string[] } | { ok: false; error: string }
+export async function planIsolation(
+  ctx: ChildCtx,
+  a: { parent: ThreadRuntime; def: AgentDefinition; requested: AgentIsolation | undefined; cwd: string; name: string; id: string },
+): Promise<
+  | { ok: true; isolation: AgentIsolation; cwd: string; note: string; workspace?: Workspace; guardDir?: string; offLimits?: string[] }
+  | { ok: false; error: string }
 > {
   const tools = parseCommaList(a.def.tools);
   const writer = isWriter(tools);
@@ -41,12 +57,20 @@ export async function planIsolation(ctx: ChildCtx, a: { parent: ThreadRuntime; d
   const inPlace = (note = ""): { ok: true; isolation: "none"; cwd: string; note: string } => ({ ok: true, isolation: "none", cwd: a.cwd, note });
   const notGit = want === "worktree" ? "Notice: the working directory is not in a git repository; the sub-agent runs there without a worktree." : "";
   // The isolate capability (01 Adapters): a workspace without it never gets a worktree, a branch or a writer guard.
-  if (ctx.opts.capabilities?.isolate === false) return inPlace(want === "worktree" ? "Notice: this workspace has no isolate capability (folder adapter); the sub-agent runs in the working directory without a worktree." : "");
+  if (ctx.opts.capabilities?.isolate === false)
+    return inPlace(
+      want === "worktree"
+        ? "Notice: this workspace has no isolate capability (folder adapter); the sub-agent runs in the working directory without a worktree."
+        : "",
+    );
   if (!inGit) return inPlace(notGit);
   const repo = await repoOf(a.cwd).catch(() => null);
   if (!repo) {
     if (!writer) return inPlace();
-    return { ok: false, error: `Refused: ${a.cwd} is inside a git checkout but git cannot read it (a repository without commits, or a safe.directory setting?), so a writer cannot be isolated or guarded there. Fix the repository, or spawn a read-only agent.` };
+    return {
+      ok: false,
+      error: `Refused: ${a.cwd} is inside a git checkout but git cannot read it (a repository without commits, or a safe.directory setting?), so a writer cannot be isolated or guarded there. Fix the repository, or spawn a read-only agent.`,
+    };
   }
 
   if (want === "none") {
@@ -55,7 +79,10 @@ export async function planIsolation(ctx: ChildCtx, a: { parent: ThreadRuntime; d
     const holder = ctx.guard.holder(repo.toplevel);
     const busy = holder !== undefined ? holderName(ctx.records, holder) : others.find((o) => o.toplevel === repo.toplevel)?.who;
     if (busy !== undefined) {
-      return { ok: false, error: `Refused: ${busy} is already writing in ${repo.toplevel}, and two writers in one checkout overwrite each other. Spawn this sub-agent with isolation: "worktree" (its own branch and worktree), or wait for the other to finish.` };
+      return {
+        ok: false,
+        error: `Refused: ${busy} is already writing in ${repo.toplevel}, and two writers in one checkout overwrite each other. Spawn this sub-agent with isolation: "worktree" (its own branch and worktree), or wait for the other to finish.`,
+      };
     }
     ctx.guard.acquire(repo.toplevel, a.id);
     return { ok: true, isolation: "none", cwd: a.cwd, note: "", guardDir: repo.toplevel };
@@ -75,11 +102,26 @@ export async function planIsolation(ctx: ChildCtx, a: { parent: ThreadRuntime; d
   const note =
     (moved ? `This thread now works in ${moved.path} on ${moved.branch}; use paths there. ${CWD_MOVE_NOTE} ` : "") +
     `Give sub-agents paths relative to the repo, never the main checkout's absolute path (${repo.mainDir}): a worktree sub-agent works in its own copy, and a brief that names the main checkout sends its work there.`;
-  return { ok: true, isolation: "worktree", cwd: inner && !inner.startsWith("..") ? join(ws.path, inner) : ws.path, note, workspace: ws, offLimits, ...(writer ? { guardDir: ws.path } : {}) };
+  return {
+    ok: true,
+    isolation: "worktree",
+    cwd: inner && !inner.startsWith("..") ? join(ws.path, inner) : ws.path,
+    note,
+    workspace: ws,
+    offLimits,
+    ...(writer ? { guardDir: ws.path } : {}),
+  };
 }
 
 /** The child's worktree: off the feature branch for a feature thread in this repo, else off the cwd's HEAD. `moved` is set when this spawn created the feature workspace and moved the thread. */
-async function childWorkspace(ctx: ChildCtx, parent: ThreadRuntime, repo: RepoInfo, cwd: string, name: string, id: string): Promise<{ ws: Workspace; moved?: Workspace }> {
+async function childWorkspace(
+  ctx: ChildCtx,
+  parent: ThreadRuntime,
+  repo: RepoInfo,
+  cwd: string,
+  name: string,
+  id: string,
+): Promise<{ ws: Workspace; moved?: Workspace }> {
   const root = workspacesRoot(ctx);
   const parentCwd = parentCwdOf(ctx, parent);
   // The id suffix makes every child branch fresh: a retry never reuses what a failed spawn left.
@@ -100,7 +142,13 @@ async function childWorkspace(ctx: ChildCtx, parent: ThreadRuntime, repo: RepoIn
  * current HEAD, the thread's cwd (and prompt) moved into it, then saved on the thread. Serialised per repo, so two
  * threads never race for a branch. Refuses a branch or path that already exists and is not this thread's.
  */
-function featureWorkspace(ctx: ChildCtx, parent: ThreadRuntime, repo: RepoInfo, baseDir: string, baseRef?: string): Promise<{ ws: Workspace; created: boolean }> {
+function featureWorkspace(
+  ctx: ChildCtx,
+  parent: ThreadRuntime,
+  repo: RepoInfo,
+  baseDir: string,
+  baseRef?: string,
+): Promise<{ ws: Workspace; created: boolean }> {
   const key = repo.mainDir;
   const run = async (): Promise<{ ws: Workspace; created: boolean }> => {
     const saved = savedThread(ctx, parent);
@@ -108,7 +156,10 @@ function featureWorkspace(ctx: ChildCtx, parent: ThreadRuntime, repo: RepoInfo, 
     const root = workspacesRoot(ctx);
     const slug = featureSlug(parent, saved);
     const taken = await workspaceConflict({ root, repo, branch: featureBranch(slug) });
-    if (taken) throw new Error(`the feature workspace for this thread would be ${featureBranch(slug)}, but ${taken} and it is not recorded as this thread's workspace. Move or delete it, then spawn again; nothing was changed.`);
+    if (taken)
+      throw new Error(
+        `the feature workspace for this thread would be ${featureBranch(slug)}, but ${taken} and it is not recorded as this thread's workspace. Move or delete it, then spawn again; nothing was changed.`,
+      );
     const ws = await ensureFeatureWorkspace({ root, repo, featureSlug: slug, baseDir, ...(baseRef ? { baseRef } : {}) });
     try {
       await parent.conv.configure({ cwd: ws.path, ...(ctx.opts.instructionsFor ? { instructions: ctx.opts.instructionsFor(ws.path) } : {}) });
@@ -133,7 +184,11 @@ function featureWorkspace(ctx: ChildCtx, parent: ThreadRuntime, repo: RepoInfo, 
  * The feature worktree of a feature thread, for a handoff: created once (feat/<last 7 of the work id>-<title>, cut from the
  * home cwd's HEAD, the wolf's working branch), then reused. A no-op outside a git checkout.
  */
-export async function ensureFeatureThreadWorkspace(ctx: ChildCtx, threadId: string, baseRef?: string): Promise<{ ws: Workspace; created: boolean } | undefined> {
+export async function ensureFeatureThreadWorkspace(
+  ctx: ChildCtx,
+  threadId: string,
+  baseRef?: string,
+): Promise<{ ws: Workspace; created: boolean } | undefined> {
   const t = ctx.port.thread(threadId);
   if (!t || t.summary.kind !== "feature") return undefined;
   if (ctx.opts.capabilities?.isolate === false) return undefined; // folder adapter: feature threads share the folder
@@ -147,9 +202,16 @@ export async function ensureFeatureThreadWorkspace(ctx: ChildCtx, threadId: stri
 export async function undoFeatureThreadWorkspace(ctx: ChildCtx, threadId: string, ws: Workspace): Promise<void> {
   const t = ctx.port.thread(threadId);
   await abandonChild(ws).catch((e) => ctx.port.onError(e));
-  try { setThreadWorkspace(ctx.port.den, threadId, undefined, (e) => ctx.port.onError(e)); } catch (e) { ctx.port.onError(e); }
+  try {
+    setThreadWorkspace(ctx.port.den, threadId, undefined, (e) => ctx.port.onError(e));
+  } catch (e) {
+    ctx.port.onError(e);
+  }
   const home = ctx.opts.workspace;
-  if (t && home) await t.conv.configure({ cwd: home, ...(ctx.opts.instructionsFor ? { instructions: ctx.opts.instructionsFor(home) } : {}) }).catch((e) => ctx.port.onError(e));
+  if (t && home)
+    await t.conv
+      .configure({ cwd: home, ...(ctx.opts.instructionsFor ? { instructions: ctx.opts.instructionsFor(home) } : {}) })
+      .catch((e) => ctx.port.onError(e));
 }
 
 function savedThread(ctx: ChildCtx, parent: ThreadRuntime): SavedThread | undefined {

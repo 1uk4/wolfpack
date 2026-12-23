@@ -44,7 +44,10 @@ const InstanceName = z.string().regex(INSTANCE_NAME_RE);
 const NoControl = /^[^\u0000-\u001f\u007f]+$/;
 const InstancePath = z.string().min(1).max(1024).regex(NoControl);
 /** Opaque to the hub: `<repo-relative path>@<commit sha>`. */
-const ManifestRef = z.string().max(300).regex(/^[\w./-]+@[0-9a-f]{7,64}$/);
+const ManifestRef = z
+  .string()
+  .max(300)
+  .regex(/^[\w./-]+@[0-9a-f]{7,64}$/);
 /**
  * What a worker reports for one workspace checkout. `path` is the checkout (the `root` the console passes to /workspace/tree);
  * `workspace` is the checkout's name (its manifest `name`, else the folder name); `domain` is the KB domain it belongs to, when the wolf has one of that name.
@@ -57,7 +60,10 @@ export const ReportedInstanceSchema = z.object({
   manifestRef: ManifestRef.optional(),
   domain: InstanceName.optional(),
   /** Repos and plain folders inside the workspace (at most 2 levels deep). Absent from older workers. */
-  repos: z.array(z.object({ name: z.string().min(1).max(200), rel: z.string().min(1).max(500), kind: z.enum(["git", "folder"]) })).max(200).optional(),
+  repos: z
+    .array(z.object({ name: z.string().min(1).max(200), rel: z.string().min(1).max(500), kind: z.enum(["git", "folder"]) }))
+    .max(200)
+    .optional(),
 });
 export type ReportedInstance = z.infer<typeof ReportedInstanceSchema>;
 /** A stored row: `id` is `<host>:<wolf>:<workspace>`. */
@@ -96,4 +102,11 @@ export const RegistrySubscriptionResponseSchema = z.object({ subscription: Regis
 export const RetireWolfResponseSchema = z.object({ wolf: RegistryWolfSchema, released: z.array(z.string()) });
 export const RegistryDeleteResponseSchema = z.object({ deleted: z.string() });
 /** GET /v1/registry/instances: each row with its host's link presence. */
-export const RegistryInstancesResponseSchema = z.object({ instances: z.array(RegistryInstanceSchema.extend({ presence: z.enum(["online", "asleep", "offline"]), /** The host is not online and has not reported for ~10 minutes. */ stale: z.boolean().optional() })) });
+export const RegistryInstancesResponseSchema = z.object({
+  instances: z.array(
+    RegistryInstanceSchema.extend({
+      presence: z.enum(["online", "asleep", "offline"]),
+      /** The host is not online and has not reported for ~10 minutes. */ stale: z.boolean().optional(),
+    }),
+  ),
+});

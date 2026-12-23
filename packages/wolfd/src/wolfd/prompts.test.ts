@@ -30,7 +30,10 @@ const etagOf = async (url: string, id: string): Promise<{ "If-Match": string }> 
 describe("wolfd /prompts", () => {
   it("requires If-Match on PUT and DELETE (400) and changes nothing without it", async () => {
     const { url, wolfHome } = await boot();
-    for (const [method, body] of [["PUT", { text: "mine" }], ["DELETE", undefined]] as const) {
+    for (const [method, body] of [
+      ["PUT", { text: "mine" }],
+      ["DELETE", undefined],
+    ] as const) {
       const res = await send(`${url}/orchestrator-rules`, method, body);
       expect(res.status, method).toBe(400);
       expect((await res.json()).error.code).toBe("invalid_request");
@@ -75,7 +78,9 @@ describe("wolfd /prompts", () => {
     expect(got).toMatchObject({ group: "memory", editable: true, source: "default" });
     const res = await send(`${url}/memory.consolidate-user`, "PUT", { text: "{{obsLines}} {{existingSection}} {{nope}}" }, { "If-Match": got.etag });
     expect(res.status).toBe(400);
-    expect(await res.json()).toMatchObject({ error: { code: "invalid_request", details: { kind: "placeholder", missing: ["journeyBlock"], unknown: ["nope"] } } });
+    expect(await res.json()).toMatchObject({
+      error: { code: "invalid_request", details: { kind: "placeholder", missing: ["journeyBlock"], unknown: ["nope"] } },
+    });
     expect((await (await send(`${url}/memory.consolidate-user`, "GET")).json()).source).toBe("default");
   });
 
@@ -105,7 +110,14 @@ describe("wolfd /prompts", () => {
     });
     const listed = (await (await send(url, "GET")).json()).prompts as Record<string, unknown>[];
     const byId = (id: string) => listed.find((p) => p.id === id);
-    expect(byId("system.identity")).toMatchObject({ editable: false, kind: "system-block", text: "I am w", file: "/x/agent/AGENTS.md", scope: "wolf", source: "default" });
+    expect(byId("system.identity")).toMatchObject({
+      editable: false,
+      kind: "system-block",
+      text: "I am w",
+      file: "/x/agent/AGENTS.md",
+      scope: "wolf",
+      source: "default",
+    });
     expect(byId("tool.show_graph")).toMatchObject({ editable: false, kind: "tool", text: "Show a graph." });
     expect(String((byId("pipeline.observer") as { contract: string }).contract)).toContain('"observations"');
     expect(byId("compaction.pi-durable-system")).toMatchObject({ kind: "compaction", editable: false });
@@ -127,7 +139,10 @@ describe("wolfd /prompts", () => {
     const { url, wolfHome } = await boot({ workspace });
     const listed = (await (await send(url, "GET")).json()).prompts as Record<string, unknown>[];
     const ids = listed.filter((p) => p.editable).map((p) => p.id);
-    for (const id of ["investigator", "planner", "researcher", "reviewer", "scout", "visualizer", "worker"].map((n) => `agent.${n}`).concat(["git", "testing", "verify-ui"].map((n) => `standard.${n}`))) expect(ids).toContain(id);
+    for (const id of ["investigator", "planner", "researcher", "reviewer", "scout", "visualizer", "worker"]
+      .map((n) => `agent.${n}`)
+      .concat(["git", "testing", "verify-ui"].map((n) => `standard.${n}`)))
+      expect(ids).toContain(id);
     const worker = listed.find((p) => p.id === "agent.worker");
     expect(worker).toMatchObject({ group: "Helper profiles", scope: "wolf", source: "default" });
     expect(String(worker?.applies)).toContain("next subagent");

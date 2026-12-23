@@ -10,20 +10,34 @@ import type { ThreadSettings } from "../model/thread-settings";
 
 const TIERS = ["main", "smart", "fast"] as const;
 
-export function ComposerControls({ settings, models }: { settings: ThreadSettings; /** The hub's model catalog; its default model is the hint on the main tier. */ models?: readonly ModelRow[] }): ReactNode {
-	const mainHint = models?.find((m) => m.default)?.label;
-	const state = useSyncExternalStore(settings.subscribe, settings.get, settings.get);
-	return (
-		<div data-testid="composer-controls" className="flex items-center gap-2 text-xs text-muted-foreground">
-			<select
-				aria-label="Model tier"
-				value={state.tier}
-				onChange={(e) => void settings.change({ tier: e.target.value as (typeof TIERS)[number] })}
-				className={cn("h-7 rounded-md border border-input bg-background px-1.5 text-xs text-foreground outline-none focus:border-ring", hitArea)}
-			>
-				{TIERS.map((t) => <option key={t} value={t}>{t === "main" && mainHint ? `main · ${mainHint}` : t}</option>)}
-			</select>
-			{state.error && <span role="alert" className="text-destructive">{state.error}</span>}
-		</div>
-	);
+export function ComposerControls({
+  settings,
+  models,
+}: {
+  settings: ThreadSettings;
+  /** The hub's model catalog; its default model is the hint on the main tier. */ models?: readonly ModelRow[];
+}): ReactNode {
+  const mainHint = models?.find((m) => m.default)?.label;
+  const state = useSyncExternalStore(settings.subscribe, settings.get, settings.get);
+  return (
+    <div data-testid="composer-controls" className="flex items-center gap-2 text-xs text-muted-foreground">
+      <select
+        aria-label="Model tier"
+        value={state.tier}
+        onChange={(e) => void settings.change({ tier: e.target.value as (typeof TIERS)[number] })}
+        className={cn("h-7 rounded-md border border-input bg-background px-1.5 text-xs text-foreground outline-none focus:border-ring", hitArea)}
+      >
+        {TIERS.map((t) => (
+          <option key={t} value={t}>
+            {t === "main" && mainHint ? `main · ${mainHint}` : t}
+          </option>
+        ))}
+      </select>
+      {state.error && (
+        <span role="alert" className="text-destructive">
+          {state.error}
+        </span>
+      )}
+    </div>
+  );
 }

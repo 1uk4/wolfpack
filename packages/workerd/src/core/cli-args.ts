@@ -31,7 +31,8 @@ export function parseServeArgs(argv: string[], env: NodeJS.ProcessEnv = process.
   if (!linkOnly && values.announce?.length) return { error: "--announce needs --link-only (or WORKERD_LINK_ONLY=1)" };
   if (linkOnly && values.wolfd !== undefined) return { error: "--wolfd is not allowed with --link-only (link-only spawns nothing)" };
   if (linkOnly && values.only?.length) return { error: "--only is not allowed with --link-only (link-only supervises nothing)" };
-  if (linkOnly && values.port === undefined && !env.WORKERD_PORT) return { error: "link-only needs an explicit port: --port N or WORKERD_PORT (no fallback to 7141)" };
+  if (linkOnly && values.port === undefined && !env.WORKERD_PORT)
+    return { error: "link-only needs an explicit port: --port N or WORKERD_PORT (no fallback to 7141)" };
   const wt = values["wolfd-transport"] ?? (linkOnly ? undefined : env.WORKERD_WOLFD_TRANSPORT || undefined);
   if (wt !== undefined && wt !== "socket" && wt !== "tcp") return { error: `invalid --wolfd-transport ${JSON.stringify(wt)} (expected socket or tcp)` };
   if (linkOnly && values["wolfd-transport"] !== undefined) return { error: "--wolfd-transport is not allowed with --link-only (link-only spawns nothing)" };

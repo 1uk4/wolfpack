@@ -50,14 +50,25 @@ async function machine(hostId: string, wolf: string, keys?: KeyHandler) {
   return { w, root };
 }
 const run = async (hostId: string, body: unknown) => {
-  const r = await fetch(`${hub.url}/v1/machines/${hostId}/commands`, { method: "POST", headers: { Authorization: `Bearer ${consoleToken}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const r = await fetch(`${hub.url}/v1/machines/${hostId}/commands`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${consoleToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
   // A refused command (409 not_sent_*, 504 timeout) is the v1 envelope with the result under error.details.
   return { status: r.status, body: commandResultOf(await r.json()) as Record<string, any> };
 };
 
 beforeEach(async () => {
   dataDir = tmp("cmd-hub-");
-  hub = await createHubServer({ dataDir, port: 0, authPollMs: 30, kbPollMs: 0, kbSettleMs: -1, linkTimers: { heartbeatMs: 100, deadAfterMs: 1000, helloTimeoutMs: 500, asleepOfflineMs: 60_000 } });
+  hub = await createHubServer({
+    dataDir,
+    port: 0,
+    authPollMs: 30,
+    kbPollMs: 0,
+    kbSettleMs: -1,
+    linkTimers: { heartbeatMs: 100, deadAfterMs: 1000, helloTimeoutMs: 500, asleepOfflineMs: 60_000 },
+  });
   store = createTokenStore(dataDir);
   const consoleTok = store.redeem(store.mintPairingCode({ kind: "console" }).code, "it-console", "console");
   store.setOwner(consoleTok.tokenId, true); // machine commands need an owner device (hubd ownerCaller)
@@ -94,7 +105,10 @@ describe("command channel across a hub and two workerds", () => {
 
   it("carries a max-size (64 KB) sealed key.set through the hub to the key handler intact", async () => {
     const seen: { sealed: string; hostId: string }[] = [];
-    await machine("mach-k", "kappa", { set: async (a) => (seen.push({ sealed: a.sealed, hostId: a.hostId }), { ok: true }), remove: async () => ({ ok: true }) });
+    await machine("mach-k", "kappa", {
+      set: async (a) => (seen.push({ sealed: a.sealed, hostId: a.hostId }), { ok: true }),
+      remove: async () => ({ ok: true }),
+    });
     const sealed = "A".repeat(64 * 1024);
     const r = await run("mach-k", { kind: "key.set", args: { slot: "anthropic" }, sealed });
     expect(r.status).toBe(200);
@@ -104,7 +118,10 @@ describe("command channel across a hub and two workerds", () => {
 
   it("answers not_sent_offline once a machine's link is gone, and not_sent_unsupported for key commands nobody can store", async () => {
     const a = await machine("mach-a", "alpha");
-    expect((await run("mach-a", { kind: "key.set", args: { slot: "anthropic" }, sealed: "x" })).body).toMatchObject({ ok: false, code: "not_sent_unsupported" });
+    expect((await run("mach-a", { kind: "key.set", args: { slot: "anthropic" }, sealed: "x" })).body).toMatchObject({
+      ok: false,
+      code: "not_sent_unsupported",
+    });
     await a.w.close();
     running.splice(running.indexOf(a.w), 1);
     await until(() => hub.link.presence("mach-a") !== "online", 5000, "mach-a gone");

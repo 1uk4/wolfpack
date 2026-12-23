@@ -19,13 +19,24 @@ const engine = {
   call: async (step: string, schema: { parse: (v: unknown) => unknown }) => {
     if (step === "classifyToSection") return schema.parse({ section: "NEW", confidence: "low" });
     if (step === "matchSubject") return schema.parse({ match: "new", reason: "different" });
-    return schema.parse({ title: "Topic", kind: { type: "fact" }, summary: "s", detail: "d", confidence: "high", facets: { subsystem: "core", surface: "api", layer: "service", lifecycle: "stable" }, properties: {}, proposedRelations: [] });
+    return schema.parse({
+      title: "Topic",
+      kind: { type: "fact" },
+      summary: "s",
+      detail: "d",
+      confidence: "high",
+      facets: { subsystem: "core", surface: "api", layer: "service", lifecycle: "stable" },
+      properties: {},
+      proposedRelations: [],
+    });
   },
   usage: { summarize: () => ({}) },
 } as unknown as Engine;
 
 const dirs: string[] = [];
-afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
+afterEach(() => {
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
 
 const files = (dir: string, rel = ""): string[] =>
   readdirSync(join(dir, rel)).flatMap((n) => {
@@ -47,9 +58,17 @@ function norm(text: string): string {
 /** [label/path, content] pairs, normalised, sorted AFTER normalisation (ids are random). */
 function snapshot(roots: KbRoots): Array<[string, string]> {
   const out: Array<[string, string]> = [];
-  for (const [label, dir] of [["base", roots.kbBase], ["ops", roots.opsRoot], ["den", roots.denLocal]] as const) {
+  for (const [label, dir] of [
+    ["base", roots.kbBase],
+    ["ops", roots.opsRoot],
+    ["den", roots.denLocal],
+  ] as const) {
     let list: string[] = [];
-    try { list = files(dir); } catch { /* none */ }
+    try {
+      list = files(dir);
+    } catch {
+      /* none */
+    }
     for (const f of list) {
       if (f.endsWith("cache.jsonl") || f.includes(".lock")) continue;
       let text = norm(readFileSync(join(dir, f), "utf-8"));
@@ -68,7 +87,10 @@ describe("sweep golden (pre-write-hook output)", () => {
     mkdirSync(join(roots.opsRoot, "ledger"), { recursive: true });
     const put = (wolf: string, topic: string, body: string, hash = contentHash(body)) => {
       mkdirSync(join(roots.opsRoot, "inbox", wolf), { recursive: true });
-      writeFileSync(join(roots.opsRoot, "inbox", wolf, `${topic}-${hash.slice(0, 10)}.md`), `---\nfrom: ${wolf}\nden_topic_id: ${topic}\ncontent_hash: ${hash}\nprev_hash: null\ndomain_hint: sj\nsummary: "About ${topic}"\nsubmitted: 2026-10-01 12:00\n---\n\n${body}\n`);
+      writeFileSync(
+        join(roots.opsRoot, "inbox", wolf, `${topic}-${hash.slice(0, 10)}.md`),
+        `---\nfrom: ${wolf}\nden_topic_id: ${topic}\ncontent_hash: ${hash}\nprev_hash: null\ndomain_hint: sj\nsummary: "About ${topic}"\nsubmitted: 2026-10-01 12:00\n---\n\n${body}\n`,
+      );
     };
     put("w1", "alpha", "# Alpha\n\nfirst body");
     put("w1", "beta", "# Beta\n\nsecond body");

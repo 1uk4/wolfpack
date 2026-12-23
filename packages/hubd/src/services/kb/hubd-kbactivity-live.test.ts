@@ -24,7 +24,16 @@ const engine = {
   call: async (step: string, schema: { parse: (v: unknown) => unknown }) => {
     if (step === "classifyToSection") return schema.parse({ section: "NEW", confidence: "low" });
     if (step === "matchSubject") return schema.parse({ match: "new", reason: "different" });
-    return schema.parse({ title: "Topic", kind: { type: "fact" }, summary: "s", detail: "d", confidence: "high", facets: {}, properties: {}, proposedRelations: [] });
+    return schema.parse({
+      title: "Topic",
+      kind: { type: "fact" },
+      summary: "s",
+      detail: "d",
+      confidence: "high",
+      facets: {},
+      properties: {},
+      proposedRelations: [],
+    });
   },
   usage: { summarize: () => ({}) },
 } as unknown as Engine;
@@ -47,7 +56,14 @@ describe("GET /v1/kb/activity while the curator works", () => {
     const gate = new Promise<void>((r) => (release = r));
     let entered!: () => void;
     const inCall = new Promise<void>((r) => (entered = r));
-    const gated = { ...engine, call: async (...a: [string, any]) => { entered(); await gate; return (engine as any).call(...a); } } as unknown as Engine;
+    const gated = {
+      ...engine,
+      call: async (...a: [string, any]) => {
+        entered();
+        await gate;
+        return (engine as any).call(...a);
+      },
+    } as unknown as Engine;
     const hub = await createHubServer({ dataDir: dir, port: 0, curator: { enabled: true, pollMs: 0, createEngine: () => gated, getEmbedder: () => embedder } });
     servers.push(hub);
     const seed = packSeeder(hub.url, OP);
@@ -58,21 +74,26 @@ describe("GET /v1/kb/activity while the curator works", () => {
     let buf = "";
     const ctl = new AbortController();
     aborts.push(ctl);
-    void fetch(hub.url + "/v1/events", { headers: OP, signal: ctl.signal }).then(async (r) => {
-      const reader = r.body!.getReader();
-      const dec = new TextDecoder();
-      for (;;) {
-        const { value, done } = await reader.read();
-        if (done) return;
-        buf += dec.decode(value);
-      }
-    }).catch(() => undefined);
+    void fetch(hub.url + "/v1/events", { headers: OP, signal: ctl.signal })
+      .then(async (r) => {
+        const reader = r.body!.getReader();
+        const dec = new TextDecoder();
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) return;
+          buf += dec.decode(value);
+        }
+      })
+      .catch(() => undefined);
     await new Promise((r) => setTimeout(r, 100));
 
     const lane = contributionsDir(dir, "alpha");
     mkdirSync(lane, { recursive: true });
     const body = "# Title 1\n\nbody 1";
-    writeFileSync(join(lane, "topic-1-aaaaaaaaa1.md"), `---\nfrom: alpha\nden_topic_id: topic-1\ncontent_hash: ${contentHash(body)}\nprev_hash: null\ndomain_hint: wp\n---\n\n${body}\n`);
+    writeFileSync(
+      join(lane, "topic-1-aaaaaaaaa1.md"),
+      `---\nfrom: alpha\nden_topic_id: topic-1\ncontent_hash: ${contentHash(body)}\nprev_hash: null\ndomain_hint: wp\n---\n\n${body}\n`,
+    );
 
     const activity = async () => KbActivityResponseSchema.parse(await (await fetch(hub.url + "/v1/kb/activity", { headers: OP })).json());
     expect((await activity()).sweep).toEqual({ running: false });

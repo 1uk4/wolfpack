@@ -16,7 +16,13 @@ import { FIXTURE_DOMAIN, seedFixture } from "../../testing/fixture.js";
 
 /** Wolves the tests act as: each has a worker token for its own host `h-<wolf>` (the wolf must be registered there, see `place`). */
 const WOLVES = ["w1", "w2", "wolf-a", "unregistered"];
-const createHubServer = (o: Parameters<typeof createRawHubServer>[0]) => (seedTokens(o.dataDir, WOLVES.map((w) => `h-${w}`)), createRawHubServer(o));
+const createHubServer = (o: Parameters<typeof createRawHubServer>[0]) => (
+  seedTokens(
+    o.dataDir,
+    WOLVES.map((w) => `h-${w}`),
+  ),
+  createRawHubServer(o)
+);
 const as = (id: string, kind: "wolf" | "operator") => (kind === "operator" ? OP : workerHeaders(`h-${id}`));
 const tmp: string[] = [];
 const servers: HubServer[] = [];
@@ -44,7 +50,12 @@ async function start(dir: string, registrySeed?: Parameters<typeof createHubServ
 }
 function fixtures() {
   const src = mkdir();
-  const domainsText = stringify({ domains: { personal: { label: "Personal", description: "My life", created: "2026-01-02" }, wolfpack: { label: "Wolfpack", description: "The pack", created: "2026-01-03" } } });
+  const domainsText = stringify({
+    domains: {
+      personal: { label: "Personal", description: "My life", created: "2026-01-02" },
+      wolfpack: { label: "Wolfpack", description: "The pack", created: "2026-01-03" },
+    },
+  });
   const domains = join(src, "domains.yaml");
   writeFileSync(domains, domainsText);
   const wolfA = join(src, "a.yaml");
@@ -71,7 +82,15 @@ describe("registry instances", () => {
     expect(readFileSync(sidecar(dir), "utf8")).toBe(written);
     await r1.setInstances("box", [row("box", "a", "/p3")]);
     const r2 = createRegistry({ dataDir: dir });
-    expect(r2.instances().map((i) => [i.id, i.path, i.manifestRef]).sort()).toEqual([["box2:a:wp", "/p2", ".wolfpack/workspace.yaml@abc1234"], ["box:a:wp", "/p3", undefined]]);
+    expect(
+      r2
+        .instances()
+        .map((i) => [i.id, i.path, i.manifestRef])
+        .sort(),
+    ).toEqual([
+      ["box2:a:wp", "/p2", ".wolfpack/workspace.yaml@abc1234"],
+      ["box:a:wp", "/p3", undefined],
+    ]);
   });
 
   it("rolls the rows back when the write fails, so memory never runs ahead of disk, and prunes a retired wolf's rows", async () => {
@@ -152,7 +171,12 @@ describe("hub registry", () => {
     const root = join(hubRoots(dir).kbBase, "domains", "personal");
     mkdirSync(join(root, "entries"), { recursive: true });
     writeFileSync(join(root, "entries", "x.md"), "curated entry\n");
-    createRegistry({ dataDir: dir, handOff: async () => ({ reassigned: [], released: [] }), log: () => {}, seed: { domainsYaml: f.domains, wolfYamls: f.wolfs } });
+    createRegistry({
+      dataDir: dir,
+      handOff: async () => ({ reassigned: [], released: [] }),
+      log: () => {},
+      seed: { domainsYaml: f.domains, wolfYamls: f.wolfs },
+    });
     expect(existsSync(join(root, "INDEX.md"))).toBe(false);
     expect(readFileSync(join(root, "entries", "x.md"), "utf8")).toBe("curated entry\n");
   });
@@ -164,7 +188,12 @@ describe("hub registry", () => {
     mkdirSync(hubRoots(dir).kbBase, { recursive: true });
     writeFileSync(domains, "a file where the domains folder should be");
     const logs: string[] = [];
-    createRegistry({ dataDir: dir, handOff: async () => ({ reassigned: [], released: [] }), log: (m) => logs.push(m), seed: { domainsYaml: f.domains, wolfYamls: f.wolfs } });
+    createRegistry({
+      dataDir: dir,
+      handOff: async () => ({ reassigned: [], released: [] }),
+      log: (m) => logs.push(m),
+      seed: { domainsYaml: f.domains, wolfYamls: f.wolfs },
+    });
     expect(logs.filter((l) => l.startsWith("hubd: could not create the KB folder for domain "))).toEqual([
       expect.stringMatching(/^hubd: could not create the KB folder for domain "personal": .+/),
       expect.stringMatching(/^hubd: could not create the KB folder for domain "wolfpack": .+/),
@@ -214,7 +243,7 @@ describe("hub registry", () => {
     expect(r.status).toBeGreaterThanOrEqual(400);
     expect(JSON.stringify(await r.json())).toMatch(/could not create the domain's KB folder: E/);
     const list = JSON.stringify(await (await call("GET", "/v1/workspaces")).json());
-    expect(list).not.toContain("\"docs\"");
+    expect(list).not.toContain('"docs"');
   });
 
   it("deleting a domain that wolves subscribe to is 409 and names them; the KB folder is kept on delete", async () => {
@@ -347,7 +376,14 @@ describe("hub registry", () => {
   it("a hand-off failure on retire leaves the wolf active (the pack is the commit point), and a retry works", async () => {
     const dir = mkdir();
     let fail = true;
-    const reg = createRegistry({ dataDir: dir, log: () => {}, handOff: async () => { if (fail) throw new Error("boom"); return { reassigned: ["x"], released: ["x"] }; } });
+    const reg = createRegistry({
+      dataDir: dir,
+      log: () => {},
+      handOff: async () => {
+        if (fail) throw new Error("boom");
+        return { reassigned: ["x"], released: ["x"] };
+      },
+    });
     await reg.create("wolves", { name: "w1" });
     await expect(reg.retireWolf("w1")).rejects.toThrow(/not retired.*retrying retire is safe/);
     expect(reg.isRetired("w1")).toBe(false);
@@ -360,14 +396,17 @@ describe("registry over pack.yaml", () => {
   const withPack = () => {
     const dir = mkdir();
     mkdirSync(dirname(packFile(dir)), { recursive: true });
-    writeFileSync(packFile(dir), stringify({
-      version: 1,
-      revision: 1,
-      pack: { id: "demo", name: "Demo", owner: "owner" },
-      machines: { h1: { roles: ["worker"], channel: "stable" } },
-      wolves: { alpha: { machine: "h1", status: "active", roles: { acme: "contributor" } } },
-      workspaces: { acme: { label: "Acme", description: "Acme things", created: "2026-01-02" } },
-    }));
+    writeFileSync(
+      packFile(dir),
+      stringify({
+        version: 1,
+        revision: 1,
+        pack: { id: "demo", name: "Demo", owner: "owner" },
+        machines: { h1: { roles: ["worker"], channel: "stable" } },
+        wolves: { alpha: { machine: "h1", status: "active", roles: { acme: "contributor" } } },
+        workspaces: { acme: { label: "Acme", description: "Acme things", created: "2026-01-02" } },
+      }),
+    );
     return dir;
   };
 
@@ -397,7 +436,17 @@ describe("registry over pack.yaml", () => {
     await reg.idle();
     await reg.create("domains", { name: "ranger" });
     await reg.create("wolves", { name: "howler", host: "h1" });
-    await reg.mutatePack((p) => ({ next: { ...p, wolves: { ...p.wolves, alpha: { ...p.wolves.alpha!, roles: { acme: "contributor", ranger: "librarian" } }, howler: { ...p.wolves.howler!, roles: { ranger: "librarian" } } } }, out: undefined }));
+    await reg.mutatePack((p) => ({
+      next: {
+        ...p,
+        wolves: {
+          ...p.wolves,
+          alpha: { ...p.wolves.alpha!, roles: { acme: "contributor", ranger: "librarian" } },
+          howler: { ...p.wolves.howler!, roles: { ranger: "librarian" } },
+        },
+      },
+      out: undefined,
+    }));
     await reg.update("wolves", "alpha", { tools: ["coding"] });
     let now = (await readPack(dir))!;
     expect(now.wolves.alpha!.roles).toEqual({ acme: "contributor", ranger: "librarian" });
@@ -416,7 +465,12 @@ describe("registry over pack.yaml", () => {
     const src = mkdir();
     writeFileSync(join(src, "domains.yaml"), stringify({ domains: { acme: { label: "Acme" } } }));
     writeFileSync(join(src, "a.yaml"), "name: alpha\nworkspaces: [acme]\ncwd: /work/alpha\n");
-    const first = createRegistry({ dataDir: dir, handOff: async () => ({ reassigned: [], released: [] }), log: () => {}, seed: { domainsYaml: join(src, "domains.yaml"), wolfYamls: [join(src, "a.yaml")] } });
+    const first = createRegistry({
+      dataDir: dir,
+      handOff: async () => ({ reassigned: [], released: [] }),
+      log: () => {},
+      seed: { domainsYaml: join(src, "domains.yaml"), wolfYamls: [join(src, "a.yaml")] },
+    });
     await first.idle();
     await first.create("domains", { name: "ranger" });
     const again = createRegistry({ dataDir: dir, handOff: async () => ({ reassigned: [], released: [] }), log: () => {} });

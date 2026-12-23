@@ -9,4 +9,8 @@ import { ensureFresh } from "../core/self-rebuild.js";
 const rebuilt = ensureFresh({ argv: process.argv.slice(2) });
 if (rebuilt) process.exit(rebuilt.exit);
 const { main } = await import("../cli/main.js");
-main(process.argv.slice(2)).then((code) => { if (code !== 0) process.exit(code); }).catch(() => process.exit(1));
+main(process.argv.slice(2))
+  .then((code) => {
+    if (code !== 0) process.exit(code);
+  })
+  .catch(() => process.exit(1));

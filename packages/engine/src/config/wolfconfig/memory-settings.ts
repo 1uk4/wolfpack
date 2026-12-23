@@ -7,7 +7,11 @@
 import { DEFAULT_CONSOLIDATION } from "./schema.js";
 
 export type MemorySettingSource = "default" | "wolf.yaml";
-export interface ResolvedSetting<T> { value: T; default: T; source: MemorySettingSource }
+export interface ResolvedSetting<T> {
+  value: T;
+  default: T;
+  source: MemorySettingSource;
+}
 
 export interface ResolvedMemorySettings {
   observe: ResolvedSetting<boolean>;

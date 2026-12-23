@@ -12,7 +12,20 @@ let items: Map<string, Item>;
 let n: number;
 const add = (o: Item) => {
   const id = `work-${++n}`;
-  items.set(id, { id, stage: "plan", log: [], container: false, assignee: "howler", domain: "wolfpack", body: null, partOf: null, dependsOn: [], title: "t", kind: "task", ...o });
+  items.set(id, {
+    id,
+    stage: "plan",
+    log: [],
+    container: false,
+    assignee: "howler",
+    domain: "wolfpack",
+    body: null,
+    partOf: null,
+    dependsOn: [],
+    title: "t",
+    kind: "task",
+    ...o,
+  });
   return items.get(id)!;
 };
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status });
@@ -58,7 +71,8 @@ const readBoundTask = (d: string) => readBound({ wolfDen: d, conversationId: 1 }
 const tool = (name: string) => ext.tools!.find((t) => t.name === name)!;
 const run = async (name: string, args: Record<string, unknown> = {}) =>
   (await tool(name).execute(args, { cwd: den, wolfDen: den, wolfName: "howler", conversationId: 1 })).content[0].text;
-const sectionText = (name: string) => ext.sections!.find((s) => s.name === name)!.render({ wolfDen: den, wolfName: "howler", conversationId: 1 } as any) as Promise<string>;
+const sectionText = (name: string) =>
+  ext.sections!.find((s) => s.name === name)!.render({ wolfDen: den, wolfName: "howler", conversationId: 1 } as any) as Promise<string>;
 
 beforeEach(() => {
   den = mkdtempSync(join(tmpdir(), "bind-d-"));
@@ -79,7 +93,9 @@ afterEach(() => {
 describe("durable task tools: binding", () => {
   it("has bind, unbind and current; the section says where learning goes while unbound", async () => {
     for (const t of ["task_bind", "task_unbind", "task_query"]) expect(tool(t)).toBeDefined();
-    expect(await sectionText("active_task")).toContain("No work item bound: what you learn now goes to den topics, not to a work item. Bind the item you're working on (task_bind).");
+    expect(await sectionText("active_task")).toContain(
+      "No work item bound: what you learn now goes to den topics, not to a work item. Bind the item you're working on (task_bind).",
+    );
     expect(await sectionText("task_tools")).not.toContain("workItem");
     expect(await sectionText("task_tools")).toContain("always write the full `work-<domain>-<id>`");
     expect(await sectionText("task_tools")).toContain("Graduation:\n- Never graduate on your own.");
@@ -96,12 +112,14 @@ describe("durable task tools: binding", () => {
   });
 
   it("task_create with items creates each in order, binds nothing, resolves $N parents and keeps earlier items when a later one fails", async () => {
-    const r = await run("task_create", { items: [
-      { kind: "feature", domain: "wolfpack", title: "Feat" },
-      { kind: "task", domain: "wolfpack", title: "Child", partOf: "$0", successCriteria: "done" },
-      { kind: "task", domain: "nope", title: "Bad" },
-      { kind: "task", domain: "wolfpack", title: "Orphan", partOf: "$2" },
-    ] });
+    const r = await run("task_create", {
+      items: [
+        { kind: "feature", domain: "wolfpack", title: "Feat" },
+        { kind: "task", domain: "wolfpack", title: "Child", partOf: "$0", successCriteria: "done" },
+        { kind: "task", domain: "nope", title: "Bad" },
+        { kind: "task", domain: "wolfpack", title: "Orphan", partOf: "$2" },
+      ],
+    });
     const lines = r.split("\n");
     expect(lines).toHaveLength(4);
     expect(lines[0]).toBe("1. Created work-1 Feat");
@@ -117,9 +135,18 @@ describe("durable task tools: binding", () => {
     const a = add({ kind: "task", title: "A" });
     const b = add({ kind: "task", title: "B" });
     const c = add({ kind: "task", title: "C" });
-    const added = await run("task_link", { id: a.id, links: [{ rel: "depends_on", target: b.id }, { rel: "blocks", target: c.id }] });
+    const added = await run("task_link", {
+      id: a.id,
+      links: [
+        { rel: "depends_on", target: b.id },
+        { rel: "blocks", target: c.id },
+      ],
+    });
     expect(added.split("\n")).toEqual([`${a.id} depends_on ${b.id}`, `${a.id} blocks ${c.id}`]);
-    expect(items.get(a.id)!.links).toEqual([{ rel: "depends_on", target: b.id }, { rel: "blocks", target: c.id }]);
+    expect(items.get(a.id)!.links).toEqual([
+      { rel: "depends_on", target: b.id },
+      { rel: "blocks", target: c.id },
+    ]);
     const removed = await run("task_link", { remove: true, links: [{ id: a.id, rel: "depends_on", target: b.id }] });
     expect(removed).toBe(`Removed: ${a.id} depends_on ${b.id}`);
     expect(items.get(a.id)!.links).toEqual([{ rel: "blocks", target: c.id }]);
@@ -149,7 +176,10 @@ describe("durable task tools: binding", () => {
   it("task_create for a loose item sends the asked assignee to the hub, and shows a hub refusal as the hub's message", async () => {
     await run("task_create", { kind: "task", domain: "wolfpack", title: "Loose", assignee: "alpha" });
     expect(items.get("work-1")!.assignee).toBe("alpha");
-    const refused = await tool("task_create").execute({ kind: "task", domain: "wolfpack", title: "Refused", assignee: "alpha" }, { cwd: den, wolfDen: den, wolfName: "howler", conversationId: 1 });
+    const refused = await tool("task_create").execute(
+      { kind: "task", domain: "wolfpack", title: "Refused", assignee: "alpha" },
+      { cwd: den, wolfDen: den, wolfName: "howler", conversationId: 1 },
+    );
     expect(refused.isError).toBe(true);
     expect(refused.content[0].text).toBe("Failed to create: a wolf can only create a loose item for itself; only the owner can assign one to another wolf");
   });
@@ -222,13 +252,17 @@ describe("durable task tools: subagent sessions (PI_SUBAGENT_AGENT)", () => {
     const sub = createTasksExtension({}, { wolfDen: den, wolfName: "howler", domains: ["wolfpack"], wolfConfig: {} });
     const call = async (name: string, args: Record<string, unknown> = {}) =>
       sub.tools!.find((t) => t.name === name)!.execute(args, { cwd: den, wolfDen: den, wolfName: "howler", conversationId: 1 });
-    const section = (name: string) => sub.sections!.find((s) => s.name === name)!.render({ wolfDen: den, wolfName: "howler", conversationId: 1 } as any) as Promise<string>;
+    const section = (name: string) =>
+      sub.sections!.find((s) => s.name === name)!.render({ wolfDen: den, wolfName: "howler", conversationId: 1 } as any) as Promise<string>;
 
     expect(await section("active_task")).toBe("");
     expect(await section("task_tools")).not.toContain("Work item binding");
     expect(await section("task_tools")).toContain("always write the full `work-<domain>-<id>`"); // a subagent child gets the work-id rule too
     expect(await section("task_tools")).not.toContain("Graduation:");
-    for (const [tool, args] of [["task_bind", { id: mine.id }], ["task_unbind", {}]] as const) {
+    for (const [tool, args] of [
+      ["task_bind", { id: mine.id }],
+      ["task_unbind", {}],
+    ] as const) {
       const r = await call(tool, args);
       expect(r.isError, tool).toBe(true);
       expect(r.content[0].text).toBe("Subagents don't bind: the orchestrator owns the binding.");

@@ -1,5 +1,6 @@
 {
   "name": "@wolfpack/workerd",
+  "description": "The per-machine daemon: hub link, local /v1 proxy, outbox, pack updates, local work copy and keys.",
   "license": "AGPL-3.0-only",
   "version": "0.1.0",
   "type": "module",

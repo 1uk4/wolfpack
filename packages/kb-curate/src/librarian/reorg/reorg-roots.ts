@@ -50,19 +50,24 @@ export function mergeSimilarRoots(
       if (roots.length <= targetRoots) break;
       // Find the MOST similar pair across all pairs; merge only that one per
       // iteration so we don't chain-collapse through a weakly-similar bridge.
-      let bestI = -1, bestJ = -1;
+      let bestI = -1,
+        bestJ = -1;
       let bestSim: number = stConfig.rootMergeSimilarity;
       for (let i = 0; i < roots.length; i++) {
         for (let j = i + 1; j < roots.length; j++) {
           const sim = cosine(roots[i].centroid, roots[j].centroid);
-          if (sim > bestSim) { bestSim = sim; bestI = i; bestJ = j; }
+          if (sim > bestSim) {
+            bestSim = sim;
+            bestI = i;
+            bestJ = j;
+          }
         }
       }
       if (bestI < 0) break;
-      const [larger, smaller] = totalFor(roots[bestI]) >= totalFor(roots[bestJ])
-        ? [roots[bestI], roots[bestJ]]
-        : [roots[bestJ], roots[bestI]];
-      notify?.(`  merge root: "${smaller.title || smaller.id}" (${totalFor(smaller)}) → "${larger.title || larger.id}" (${totalFor(larger)}) [cos=${bestSim.toFixed(2)}]`);
+      const [larger, smaller] = totalFor(roots[bestI]) >= totalFor(roots[bestJ]) ? [roots[bestI], roots[bestJ]] : [roots[bestJ], roots[bestI]];
+      notify?.(
+        `  merge root: "${smaller.title || smaller.id}" (${totalFor(smaller)}) → "${larger.title || larger.id}" (${totalFor(larger)}) [cos=${bestSim.toFixed(2)}]`,
+      );
       smaller.parent = larger.id;
       smaller.depth = larger.depth + 1;
       const bump = (parentId: SectionId, d: number): void => {
@@ -114,9 +119,7 @@ export function promoteDominantChildren(
     while (changed) {
       changed = false;
       // Walk deepest-first so promotions cascade correctly up the tree.
-      const wrappers = sections
-        .filter((s) => s.domain === domain && s.memberCount === 0)
-        .sort((a, b) => b.depth - a.depth);
+      const wrappers = sections.filter((s) => s.domain === domain && s.memberCount === 0).sort((a, b) => b.depth - a.depth);
       for (const wrapper of wrappers) {
         const kids = sections.filter((s) => s.parent === wrapper.id);
         if (kids.length < 2) continue; // nothing to collapse
@@ -126,7 +129,9 @@ export function promoteDominantChildren(
         const dominant = totals.find((t) => t.n / grand >= stConfig.dominantChildThreshold);
         if (!dominant) continue;
 
-        notify?.(`  promote: wrapper "${wrapper.title || wrapper.id}" dominated by "${dominant.k.title || dominant.k.id}" (${dominant.n}/${grand}); promoting ${kids.length} children to parent`);
+        notify?.(
+          `  promote: wrapper "${wrapper.title || wrapper.id}" dominated by "${dominant.k.title || dominant.k.id}" (${dominant.n}/${grand}); promoting ${kids.length} children to parent`,
+        );
 
         // Safety check: in-memory memberCount==0 may be stale after upstream
         // mutations. Before deleting the wrapper, scan disk for any entries
@@ -175,4 +180,3 @@ export function promoteDominantChildren(
   }
   return sections;
 }
-

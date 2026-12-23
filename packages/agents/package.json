@@ -1,5 +1,6 @@
 {
   "name": "@wolfpack/agents",
+  "description": "Agent profiles, shared prompts and engineering standards shipped with wolfpack, plus the loader that builds orchestrator and work prompts.",
   "license": "AGPL-3.0-only",
   "version": "0.1.0",
   "type": "module",

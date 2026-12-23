@@ -65,7 +65,15 @@ export function buildContext(m: ContextModules): WolfdContext {
     // The wolf's chosen color is read live from wolf.yaml, so a Settings change shows without a restart.
     wolfSummary: (): WolfSummary => {
       const color = settingsStore()?.color() as ThreadColor | undefined;
-      return { id: name, name, host: m.host, status: [...threads.values()].some((t) => t.isRunning) ? "busy" : "online", librarian: opts.librarian === true, kbReadable: opts.kbRoots !== undefined, ...(color ? { color } : {}) };
+      return {
+        id: name,
+        name,
+        host: m.host,
+        status: [...threads.values()].some((t) => t.isRunning) ? "busy" : "online",
+        librarian: opts.librarian === true,
+        kbReadable: opts.kbRoots !== undefined,
+        ...(color ? { color } : {}),
+      };
     },
     pendingCards: () => [...threads.values()].flatMap((t) => t.cards.pendingAll()),
     checkThread: (id) => registry.checkThread(id),

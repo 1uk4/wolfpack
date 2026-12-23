@@ -78,7 +78,9 @@ function subagentConversations(file: string): Map<number, string> {
     /* no registry: the conversations table still says who is a child */
   }
   try {
-    const old = JSON.parse(fs.readFileSync(path.join(wolfd, "subagents.json"), "utf8")) as { children?: { conversationId?: string | number; agent?: string }[] };
+    const old = JSON.parse(fs.readFileSync(path.join(wolfd, "subagents.json"), "utf8")) as {
+      children?: { conversationId?: string | number; agent?: string }[];
+    };
     for (const c of old.children ?? []) {
       const id = Number(c.conversationId);
       if (c.agent && Number.isFinite(id) && !out.has(id)) out.set(id, c.agent);

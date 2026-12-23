@@ -6,7 +6,9 @@ import { loadExtensions, reportLoad } from "./loader.js";
 
 describe("loadExtensions from the den", () => {
   let den: string;
-  beforeEach(() => { den = fs.mkdtempSync(path.join(os.tmpdir(), "loader-den-")); });
+  beforeEach(() => {
+    den = fs.mkdtempSync(path.join(os.tmpdir(), "loader-den-"));
+  });
   afterEach(() => fs.rmSync(den, { recursive: true, force: true }));
 
   const base = () => ({ wolfDen: den, wolfName: "w", domains: [], runtime: "pi-durable" as const });

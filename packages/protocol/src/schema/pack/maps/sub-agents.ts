@@ -8,12 +8,16 @@ const T = (id: string, role: string, tier: string, pane: boolean, tools: string[
 export const SUB_AGENTS_MAP: SystemMap = {
   id: "sub-agents",
   title: "Sub-agents",
-  summary: "A home or feature thread spawns one of seven helper types; the child works in its own thread with its profile prompt and returns its answer to the parent as a message. Depth is 1: a child cannot spawn.",
+  summary:
+    "A home or feature thread spawns one of seven helper types; the child works in its own thread with its profile prompt and returns its answer to the parent as a message. Depth is 1: a child cannot spawn.",
   triggers: [{ id: "t-spawn", kind: "event", label: "Parent calls the subagent tool", description: "spawn", codeRef: `${SUB}:446`, row: 0 }],
   actors: [
     { id: "parent", kind: "wolf", label: "Parent thread", codeRef: `${SUB}:446` },
     {
-      id: "sub-agent", kind: "sub-agent", label: "Sub-agent", codeRef: "packages/agents/agents",
+      id: "sub-agent",
+      kind: "sub-agent",
+      label: "Sub-agent",
+      codeRef: "packages/agents/agents",
       choices: [
         T("investigator", "Finds the cause of a problem", "smart", false, [...RO, "guarded_bash"]),
         T("planner", "Plans a change", "smart", false, RO),
@@ -26,7 +30,10 @@ export const SUB_AGENTS_MAP: SystemMap = {
     },
   ],
   modelCalls: [],
-  codeSteps: [{ id: "delivery.subagent-completed", label: "Delivery: Sub-agent completed", codeRef: SUB }, { id: "spawn", label: "Spawn (checks depth, caps, queue)", codeRef: `${SUB}:446` }],
+  codeSteps: [
+    { id: "delivery.subagent-completed", label: "Delivery: Sub-agent completed", codeRef: SUB },
+    { id: "spawn", label: "Spawn (checks depth, caps, queue)", codeRef: `${SUB}:446` },
+  ],
   stores: [{ id: "thread", kind: "thread", label: "Child thread", codeRef: "packages/wolfd/src/wolfd/children/store/subagent-store.ts" }],
   edges: [
     { from: "t-spawn", to: "parent", label: "triggers", crosses: "the subagent tool call" },

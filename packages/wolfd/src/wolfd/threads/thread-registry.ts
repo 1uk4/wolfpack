@@ -138,7 +138,10 @@ export class ThreadRegistry {
   detach(t: ThreadRuntime): void {
     this.closeChildrenOf(t.summary.id);
     t.supersedePending();
-    void this.d.classifier()?.drop(t.summary.id).catch(() => undefined);
+    void this.d
+      .classifier()
+      ?.drop(t.summary.id)
+      .catch(() => undefined);
     this.d.threads.delete(t.summary.id);
   }
 
@@ -150,7 +153,13 @@ export class ThreadRegistry {
     markConversationThread(conv.id, summary.id);
     // The memory extension finds a thread's focus from its engine conversation through this map (ADR 0036, 0039).
     if (this.d.opts.den && !summary.id.includes("/sub-")) {
-      try { usage().createConvThreadMap({ file: usage().convThreadsFile(this.d.opts.den) }).record(String(conv.id), summary.id); } catch (e) { this.d.opts.onError?.(e); }
+      try {
+        usage()
+          .createConvThreadMap({ file: usage().convThreadsFile(this.d.opts.den) })
+          .record(String(conv.id), summary.id);
+      } catch (e) {
+        this.d.opts.onError?.(e);
+      }
     }
     const t = new ThreadRuntime(summary, conv, {
       name: this.d.name,
@@ -160,18 +169,37 @@ export class ThreadRegistry {
       ...(this.d.opts.stallTimeoutMs !== undefined ? { stallTimeoutMs: this.d.opts.stallTimeoutMs } : {}),
       closing: () => this.d.closing(),
       emitWolf: (d) => this.d.emit(d),
-      ...(this.d.tap ? { toolStarted: (id: string, name: string, args: unknown) => this.d.tap?.onToolStart(id, name, args), toolEnded: (id: string, name: string, args: unknown, text: string, isError: boolean) => this.d.tap?.onToolEnd(id, name, args, text, isError) } : {}),
+      ...(this.d.tap
+        ? {
+            toolStarted: (id: string, name: string, args: unknown) => this.d.tap?.onToolStart(id, name, args),
+            toolEnded: (id: string, name: string, args: unknown, text: string, isError: boolean) => this.d.tap?.onToolEnd(id, name, args, text, isError),
+          }
+        : {}),
       ancestorsOf: (id) => this.relatives(id, "up"),
       descendantsOf: (id) => this.relatives(id, "down"),
-      ...(summary.kind === "subagent" && this.summaryEnv ? { child: new ThreadChild(summary.id, this.summaryEnv, this.ledger, (id, n) => this.addTokens(id, n)) } : {}),
+      ...(summary.kind === "subagent" && this.summaryEnv
+        ? { child: new ThreadChild(summary.id, this.summaryEnv, this.ledger, (id, n) => this.addTokens(id, n)) }
+        : {}),
       childOwner: {
         submit: (id, text, whenBusy, refs) => this.d.subagents()!.submitFromOwner(id, text, whenBusy, refs),
         abort: (id) => this.d.subagents()!.abortFromOwner(id),
       },
       onError: (e) => this.d.opts.onError?.(e),
       ...(this.d.opts.beforeSubmit ? { beforeTurn: (id: string) => this.d.opts.beforeSubmit?.(id) } : {}),
-      applyTier: (c, tier) => (this.d.opts.conversations?.setTier ? this.d.opts.conversations.setTier(c, tier, this.d.opts.den && summary.kind !== "process" ? loadThreadModel(this.d.opts.den, summary.id, summary.kind === "home") : null) : Promise.resolve()),
-      ...(this.d.opts.den ? { taskNotice: (cid: string, deadlineMs?: number) => pendingNotices(this.d.opts.den as string, cid, this.d.opts.work?.endpoint ? workApiReader(this.d.opts.work) : undefined, deadlineMs) } : {}),
+      applyTier: (c, tier) =>
+        this.d.opts.conversations?.setTier
+          ? this.d.opts.conversations.setTier(
+              c,
+              tier,
+              this.d.opts.den && summary.kind !== "process" ? loadThreadModel(this.d.opts.den, summary.id, summary.kind === "home") : null,
+            )
+          : Promise.resolve(),
+      ...(this.d.opts.den
+        ? {
+            taskNotice: (cid: string, deadlineMs?: number) =>
+              pendingNotices(this.d.opts.den as string, cid, this.d.opts.work?.endpoint ? workApiReader(this.d.opts.work) : undefined, deadlineMs),
+          }
+        : {}),
     });
     this.d.threads.set(summary.id, t);
     if (this.d.opts.onTurnEnd) {
@@ -247,7 +275,9 @@ export class ThreadRegistry {
 
   /** "Another thread (…) is working in this folder." when other threads are mid-turn in this thread's cwd, else "". */
   async parallelFolderNotice(t: ThreadRuntime): Promise<string> {
-    const at = await Promise.all([...this.d.threads.values()].map(async (o) => ({ id: o.summary.id, cwd: (await this.locate(o))?.dir ?? "", busy: o.status() === "busy" })));
+    const at = await Promise.all(
+      [...this.d.threads.values()].map(async (o) => ({ id: o.summary.id, cwd: (await this.locate(o))?.dir ?? "", busy: o.status() === "busy" })),
+    );
     const me = (await this.locate(t))?.dir;
     return me ? parallelFolderNotice(activeThreadsByCwd(at, t.summary.id, me)) : "";
   }
@@ -264,7 +294,16 @@ export class ThreadRegistry {
     const base = workspace ? ({ ...summary, workspace } as S) : summary;
     const home = (summary as { kind?: string }).kind === "home";
     const key = `${summary.id}|${workspace?.path ?? ""}`;
-    const workspaceName = this.d.ws.nameCache.resolve(key, this.d.ws.contexts(), { home, ...(workspace?.path ? { path: workspace.path } : {}), mainDir: () => (this.d.opts.den ? loadThreads(this.d.opts.den).find((x) => x.id === summary.id)?.workspace?.repo?.mainDir : undefined) }, this.d.ws.defaultContext()?.name);
+    const workspaceName = this.d.ws.nameCache.resolve(
+      key,
+      this.d.ws.contexts(),
+      {
+        home,
+        ...(workspace?.path ? { path: workspace.path } : {}),
+        mainDir: () => (this.d.opts.den ? loadThreads(this.d.opts.den).find((x) => x.id === summary.id)?.workspace?.repo?.mainDir : undefined),
+      },
+      this.d.ws.defaultContext()?.name,
+    );
     const named = workspaceName ? ({ ...base, workspaceName } as S) : base;
     if ((summary as { kind?: string }).kind !== "feature") return named;
     // The workspace already carries the branch the thread was cut from (origin/<ref> for a branch-base thread): no second read of the registry file.

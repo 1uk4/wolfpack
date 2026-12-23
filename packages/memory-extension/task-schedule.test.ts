@@ -26,7 +26,20 @@ beforeEach(() => {
   vi.stubEnv("WORK_TOKEN", "t");
   vi.stubGlobal("fetch", async (_url: string, init: RequestInit = {}) => {
     if (init.method === "PATCH") patches.push(JSON.parse(String(init.body)));
-    return new Response(JSON.stringify({ item: { id: "work-demo-A1", title: "A", kind: "task", stage: "idea", domain: "demo", dependsOn: [], ...(stored === undefined ? {} : { durationMinutes: stored }) } }), { status: 200 });
+    return new Response(
+      JSON.stringify({
+        item: {
+          id: "work-demo-A1",
+          title: "A",
+          kind: "task",
+          stage: "idea",
+          domain: "demo",
+          dependsOn: [],
+          ...(stored === undefined ? {} : { durationMinutes: stored }),
+        },
+      }),
+      { status: 200 },
+    );
   });
   const engine = { call: vi.fn(), usage: { summarize: () => ({}) } } as unknown as Engine;
   ext = createTasksExtension(
@@ -75,10 +88,7 @@ describe("task_schedule", () => {
     await run({ id: "work-demo-A1", scheduledFor: "2026-11-01 09:00" });
     stored = undefined;
     await run({ id: "work-demo-A1", scheduledFor: "2026-11-01 09:00" });
-    expect(patches).toEqual([
-      { schedule: { at: "2026-11-01T09:00:00+05:30", minutes: 45 } },
-      { schedule: { at: "2026-11-01T09:00:00+05:30", minutes: 60 } },
-    ]);
+    expect(patches).toEqual([{ schedule: { at: "2026-11-01T09:00:00+05:30", minutes: 45 } }, { schedule: { at: "2026-11-01T09:00:00+05:30", minutes: 60 } }]);
   });
 
   it("in a daylight-saving zone: before the change -05:00, after it -04:00, and a time in the skipped hour takes the offset after the change", async () => {

@@ -28,7 +28,14 @@ describe.skipIf(!live)("wolfd subscription smoke (one real turn, no API key)", (
     const tier = { model: "claude-haiku-5-5", modelSource: "default", provider: "claude-agent-sdk", piModel: "claude-bridge/claude-haiku-5-5" };
     writeFileSync(
       join(root, "models.json"),
-      JSON.stringify({ location: "local", transport: "subscription", transportSource: "default", tiers: { main: tier, smart: tier, fast: tier }, steps: {}, warnings: [] }),
+      JSON.stringify({
+        location: "local",
+        transport: "subscription",
+        transportSource: "default",
+        tiers: { main: tier, smart: tier, fast: tier },
+        steps: {},
+        warnings: [],
+      }),
     );
     const work = join(root, "work");
     mkdirSync(work);
@@ -57,7 +64,9 @@ describe.skipIf(!live)("wolfd subscription smoke (one real turn, no API key)", (
     const events = await collect(client.watchTurn(HOME));
     const end = events.at(-1);
     if (end?.type !== "turn-end" || end.reason !== "complete") {
-      throw new Error(`the live turn did not complete (${JSON.stringify(end)}). This test needs a working Claude Code login on this machine: run \`claude\`, log in, and retry \`pnpm run test:live\`.`);
+      throw new Error(
+        `the live turn did not complete (${JSON.stringify(end)}). This test needs a working Claude Code login on this machine: run \`claude\`, log in, and retry \`pnpm run test:live\`.`,
+      );
     }
     const detail = await client.getThread(HOME);
     expect(detail.messages.at(-1)?.text.toLowerCase()).toContain("pong");

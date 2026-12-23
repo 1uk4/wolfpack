@@ -77,23 +77,56 @@ export function validateOrigin(o: string): boolean {
   return /^git@[A-Za-z0-9][\w.-]*:\S+$/.test(o);
 }
 
-interface Proc { code: number | null; timedOut: boolean; aborted: boolean; stdout: string; stderr: string }
+interface Proc {
+  code: number | null;
+  timedOut: boolean;
+  aborted: boolean;
+  stdout: string;
+  stderr: string;
+}
 
 /** No shell. Detached so the whole process group is killed on timeout, abort and every exit (reaps grandchildren). */
-function runProc(argv: string[], o: { cwd: string; env: Record<string, string | undefined>; timeoutMs: number; signal?: AbortSignal; logFd?: number }): Promise<Proc> {
+function runProc(
+  argv: string[],
+  o: { cwd: string; env: Record<string, string | undefined>; timeoutMs: number; signal?: AbortSignal; logFd?: number },
+): Promise<Proc> {
   return new Promise((resolveP) => {
     const out: Proc = { code: null, timedOut: false, aborted: false, stdout: "", stderr: "" };
-    if (o.signal?.aborted) { out.aborted = true; return resolveP(out); }
+    if (o.signal?.aborted) {
+      out.aborted = true;
+      return resolveP(out);
+    }
     const stdio: Array<"ignore" | "pipe" | number> = o.logFd !== undefined ? ["ignore", o.logFd, o.logFd] : ["ignore", "pipe", "pipe"];
     const child = spawn(argv[0]!, argv.slice(1), { cwd: o.cwd, env: o.env as NodeJS.ProcessEnv, shell: false, stdio, detached: true });
     const killGroup = () => {
-      if (child.pid) { try { process.kill(-child.pid, "SIGKILL"); return; } catch { /* group gone */ } }
-      try { child.kill("SIGKILL"); } catch { /* gone */ }
+      if (child.pid) {
+        try {
+          process.kill(-child.pid, "SIGKILL");
+          return;
+        } catch {
+          /* group gone */
+        }
+      }
+      try {
+        child.kill("SIGKILL");
+      } catch {
+        /* gone */
+      }
     };
-    child.stdout?.on("data", (d) => { out.stdout += d; });
-    child.stderr?.on("data", (d) => { out.stderr += d; });
-    const onAbort = () => { out.aborted = true; killGroup(); };
-    const timer = setTimeout(() => { out.timedOut = true; killGroup(); }, o.timeoutMs);
+    child.stdout?.on("data", (d) => {
+      out.stdout += d;
+    });
+    child.stderr?.on("data", (d) => {
+      out.stderr += d;
+    });
+    const onAbort = () => {
+      out.aborted = true;
+      killGroup();
+    };
+    const timer = setTimeout(() => {
+      out.timedOut = true;
+      killGroup();
+    }, o.timeoutMs);
     o.signal?.addEventListener("abort", onAbort, { once: true });
     let settled = false;
     const done = (code: number | null) => {
@@ -105,14 +138,23 @@ function runProc(argv: string[], o: { cwd: string; env: Record<string, string | 
       out.code = code;
       resolveP(out);
     };
-    child.once("error", (e) => { out.stderr += e.message; done(127); });
+    child.once("error", (e) => {
+      out.stderr += e.message;
+      done(127);
+    });
     // Resolve shortly after exit even if something (a lingering ControlMaster) still holds the pipes open.
-    child.once("exit", (code) => { setTimeout(() => done(code), EXIT_GRACE_MS).unref(); });
+    child.once("exit", (code) => {
+      setTimeout(() => done(code), EXIT_GRACE_MS).unref();
+    });
     child.once("close", (code) => done(code));
   });
 }
 
-const nearestExisting = (p: string): string => { let d = p; while (!existsSync(d) && dirname(d) !== d) d = dirname(d); return d; };
+const nearestExisting = (p: string): string => {
+  let d = p;
+  while (!existsSync(d) && dirname(d) !== d) d = dirname(d);
+  return d;
+};
 
 const ALLOWED_ENV = /^(?:PATH|HOME|LANG|TMPDIR|USER|SHELL|TERM|LC_.*)$/;
 
@@ -142,7 +184,11 @@ function pnpmInvocation(argv: string[]): { args: string[]; install: boolean } | 
 }
 
 function frozen(args: string[], onStrip: (flag: string) => void): string[] {
-  const a = args.filter((x) => { const bad = x === "--no-frozen-lockfile" || x === "--frozen-lockfile=false"; if (bad) onStrip(x); return !bad; });
+  const a = args.filter((x) => {
+    const bad = x === "--no-frozen-lockfile" || x === "--frozen-lockfile=false";
+    if (bad) onStrip(x);
+    return !bad;
+  });
   if (a.includes("--frozen-lockfile")) return a;
   const dd = a.indexOf("--");
   return dd >= 0 ? [...a.slice(0, dd), "--frozen-lockfile", ...a.slice(dd)] : [...a, "--frozen-lockfile"];
@@ -154,11 +200,20 @@ export async function rebuildWorkspace(o: RebuildOptions): Promise<RebuildResult
   const { manifest } = o;
   let targetDir = resolve(o.targetDir);
   const warnings: string[] = [];
-  const warn = (message: string) => { warnings.push(message); o.onEvent?.({ type: "warning", message }); };
+  const warn = (message: string) => {
+    warnings.push(message);
+    o.onEvent?.({ type: "warning", message });
+  };
   const result: RebuildResult = { ok: false, steps: [], cloneMs: 0, checkoutMs: 0, totalMs: 0, missingEnv: [], warnings };
   let logFd: number | undefined;
   const fail = (error: string, extra: Partial<RebuildResult> = {}): RebuildResult => {
-    if (logFd !== undefined) { try { closeSync(logFd); } catch { /* ignore */ } }
+    if (logFd !== undefined) {
+      try {
+        closeSync(logFd);
+      } catch {
+        /* ignore */
+      }
+    }
     result.totalMs = Date.now() - t0;
     result.ok = false;
     result.error = error;
@@ -167,13 +222,24 @@ export async function rebuildWorkspace(o: RebuildOptions): Promise<RebuildResult
   };
 
   let root = resolve(o.workspacesRoot);
-  try { root = realish(root); targetDir = realish(targetDir); } catch { /* fall back to lexical paths */ }
+  try {
+    root = realish(root);
+    targetDir = realish(targetDir);
+  } catch {
+    /* fall back to lexical paths */
+  }
   if (!targetDir.startsWith(root + sep)) return fail(`targetDir ${targetDir} is not under the workspaces root ${root}`);
   if (!(o.validateOrigin ?? validateOrigin)(manifest.origin)) return fail("origin is not allowed (https://, ssh://, git:// or git@host:path only)");
   if (!isValidBase(manifest.base)) return fail("base is not a valid branch name");
 
-  const gitEnv: Record<string, string | undefined> = { ...baseEnv(/^(?:GIT_.*|SSH_AUTH_SOCK)$/), GIT_TERMINAL_PROMPT: "0", GIT_EDITOR: "true", GIT_ALLOW_PROTOCOL: o.gitAllowProtocol ?? "https:ssh:git" };
-  const git = (cwd: string, args: string[], timeoutMs = GIT_TIMEOUT_MS) => runProc(["git", ...args], { cwd, env: gitEnv, timeoutMs, ...(o.signal ? { signal: o.signal } : {}) });
+  const gitEnv: Record<string, string | undefined> = {
+    ...baseEnv(/^(?:GIT_.*|SSH_AUTH_SOCK)$/),
+    GIT_TERMINAL_PROMPT: "0",
+    GIT_EDITOR: "true",
+    GIT_ALLOW_PROTOCOL: o.gitAllowProtocol ?? "https:ssh:git",
+  };
+  const git = (cwd: string, args: string[], timeoutMs = GIT_TIMEOUT_MS) =>
+    runProc(["git", ...args], { cwd, env: gitEnv, timeoutMs, ...(o.signal ? { signal: o.signal } : {}) });
   const gitFail = (what: string, r: Proc) => (r.aborted ? "aborted" : r.timedOut ? `${what} timed out` : `${what} failed: ${r.stderr.trim()}`);
 
   // Clone, or reuse an existing clone.
@@ -182,7 +248,8 @@ export async function rebuildWorkspace(o: RebuildOptions): Promise<RebuildResult
   if (reused) {
     const url = await git(targetDir, ["remote", "get-url", "origin"]);
     if (url.aborted) return fail("aborted");
-    if (url.code !== 0 || url.stdout.trim() !== manifest.origin) return fail(`existing clone's origin (${url.stdout.trim() || "none"}) does not match the manifest origin`);
+    if (url.code !== 0 || url.stdout.trim() !== manifest.origin)
+      return fail(`existing clone's origin (${url.stdout.trim() || "none"}) does not match the manifest origin`);
     if (!o.force) {
       const st = await git(targetDir, ["status", "--porcelain", "--untracked-files=no"]);
       if (st.aborted) return fail("aborted");
@@ -196,8 +263,16 @@ export async function rebuildWorkspace(o: RebuildOptions): Promise<RebuildResult
     mkdirSync(parent, { recursive: true });
     const tmp = `${targetDir}.clone-${process.pid}-${Date.now()}`;
     const r = await git(parent, ["clone", "--quiet", "--", manifest.origin, tmp], CLONE_TIMEOUT_MS);
-    if (r.code !== 0) { rmSync(tmp, { recursive: true, force: true }); return fail(gitFail("clone", r), { cloneMs: Date.now() - c0 }); }
-    try { renameSync(tmp, targetDir); } catch (e) { rmSync(tmp, { recursive: true, force: true }); return fail(`could not move the clone into place: ${e instanceof Error ? e.message : String(e)}`); }
+    if (r.code !== 0) {
+      rmSync(tmp, { recursive: true, force: true });
+      return fail(gitFail("clone", r), { cloneMs: Date.now() - c0 });
+    }
+    try {
+      renameSync(tmp, targetDir);
+    } catch (e) {
+      rmSync(tmp, { recursive: true, force: true });
+      return fail(`could not move the clone into place: ${e instanceof Error ? e.message : String(e)}`);
+    }
   }
   result.cloneMs = Date.now() - c0;
   o.onEvent?.({ type: "clone", reused, ms: result.cloneMs });
@@ -206,13 +281,15 @@ export async function rebuildWorkspace(o: RebuildOptions): Promise<RebuildResult
   const k0 = Date.now();
   const remoteRef = `refs/remotes/origin/${manifest.base}`;
   const has = await git(targetDir, ["rev-parse", "--verify", "--quiet", `refs/heads/${manifest.base}`]);
-  const co = has.code === 0
-    ? await git(targetDir, ["checkout", "--quiet", manifest.base, "--"])
-    : await git(targetDir, ["checkout", "--quiet", "--track", "-b", manifest.base, remoteRef]);
+  const co =
+    has.code === 0
+      ? await git(targetDir, ["checkout", "--quiet", manifest.base, "--"])
+      : await git(targetDir, ["checkout", "--quiet", "--track", "-b", manifest.base, remoteRef]);
   if (co.code !== 0) return fail(gitFail(`checkout ${manifest.base}`, co), { checkoutMs: Date.now() - k0 });
   if (reused) {
     const m = await git(targetDir, ["merge", "--ff-only", "--quiet", remoteRef, "--"]);
-    if (m.code !== 0) return fail(m.aborted ? "aborted" : `${manifest.base} cannot fast-forward to origin (diverged): ${m.stderr.trim()}`, { checkoutMs: Date.now() - k0 });
+    if (m.code !== 0)
+      return fail(m.aborted ? "aborted" : `${manifest.base} cannot fast-forward to origin (diverged): ${m.stderr.trim()}`, { checkoutMs: Date.now() - k0 });
   }
   result.checkoutMs = Date.now() - k0;
   o.onEvent?.({ type: "checkout", base: manifest.base, ms: result.checkoutMs });
@@ -221,7 +298,10 @@ export async function rebuildWorkspace(o: RebuildOptions): Promise<RebuildResult
   const env = baseEnv();
   for (const name of manifest.env) {
     const v = o.keyStore?.(name);
-    if (v === undefined) { result.missingEnv.push(name); warn(`missing env key ${name}`); } else env[name] = v;
+    if (v === undefined) {
+      result.missingEnv.push(name);
+      warn(`missing env key ${name}`);
+    } else env[name] = v;
   }
   env.CI = "true"; // pnpm refuses to prompt without a TTY
   env.npm_config_package_import_method = "auto"; // clone, hardlink, copy: per platform
@@ -229,8 +309,11 @@ export async function rebuildWorkspace(o: RebuildOptions): Promise<RebuildResult
     env.npm_config_store_dir = o.storeDir;
     const stat = o.stat ?? ((p: string) => statSync(p));
     try {
-      if (stat(nearestExisting(o.storeDir)).dev !== stat(nearestExisting(targetDir)).dev) warn(`pnpm store ${o.storeDir} is on a different filesystem from ${targetDir}; installs will copy instead of linking`);
-    } catch { /* unreadable: skip the check */ }
+      if (stat(nearestExisting(o.storeDir)).dev !== stat(nearestExisting(targetDir)).dev)
+        warn(`pnpm store ${o.storeDir} is on a different filesystem from ${targetDir}; installs will copy instead of linking`);
+    } catch {
+      /* unreadable: skip the check */
+    }
   }
 
   // Log inside .git (never tracked), 0600, truncated per run.
@@ -250,7 +333,11 @@ export async function rebuildWorkspace(o: RebuildOptions): Promise<RebuildResult
     if (inv) {
       gated = inv.install;
       if (pnpm === undefined) {
-        try { pnpm = o.pnpmPath ? { command: o.pnpmPath, args: [] } : (o.findPnpm ?? (() => locatePnpm()))(); } catch { pnpm = null; }
+        try {
+          pnpm = o.pnpmPath ? { command: o.pnpmPath, args: [] } : (o.findPnpm ?? (() => locatePnpm()))();
+        } catch {
+          pnpm = null;
+        }
       }
       if (!pnpm) {
         const ms = Date.now() - s0;
@@ -258,7 +345,17 @@ export async function rebuildWorkspace(o: RebuildOptions): Promise<RebuildResult
         o.onEvent?.({ type: "step-end", name, index: i, ms, code: 127, timedOut: false });
         return fail("pnpm not found on PATH, in the usual install dirs or via corepack; install pnpm or pass pnpmPath");
       }
-      argv = [pnpm.command, ...pnpm.args, ...(inv.install ? frozen(inv.args, (f) => { const m = `removed ${f} from install step ${name}: installs are always frozen`; warn(m); writeSync(logFd!, `# ${m}\n`); }) : inv.args)];
+      argv = [
+        pnpm.command,
+        ...pnpm.args,
+        ...(inv.install
+          ? frozen(inv.args, (f) => {
+              const m = `removed ${f} from install step ${name}: installs are always frozen`;
+              warn(m);
+              writeSync(logFd!, `# ${m}\n`);
+            })
+          : inv.args),
+      ];
     }
     writeSync(logFd, `$ ${argv.join(" ")}\n`);
     let release: (() => void) | undefined;
@@ -268,15 +365,27 @@ export async function rebuildWorkspace(o: RebuildOptions): Promise<RebuildResult
       let queueTimedOut = false;
       const onAbort = () => ac.abort();
       o.signal?.addEventListener("abort", onAbort, { once: true });
-      const qt = setTimeout(() => { queueTimedOut = true; ac.abort(); }, o.limiterWaitMs ?? INSTALL_QUEUE_TIMEOUT_MS);
-      try { release = await (o.limiter ?? defaultInstallLimiter).acquire(ac.signal); }
-      catch { return fail(queueTimedOut ? "install queue timeout" : "aborted"); }
-      finally { clearTimeout(qt); o.signal?.removeEventListener("abort", onAbort); }
+      const qt = setTimeout(() => {
+        queueTimedOut = true;
+        ac.abort();
+      }, o.limiterWaitMs ?? INSTALL_QUEUE_TIMEOUT_MS);
+      try {
+        release = await (o.limiter ?? defaultInstallLimiter).acquire(ac.signal);
+      } catch {
+        return fail(queueTimedOut ? "install queue timeout" : "aborted");
+      } finally {
+        clearTimeout(qt);
+        o.signal?.removeEventListener("abort", onAbort);
+      }
       queueMs = Date.now() - q0;
     }
     const r0 = Date.now();
     let exit: Proc;
-    try { exit = await runProc(argv, { cwd: targetDir, env, timeoutMs: step.timeoutSec * 1000, logFd, ...(o.signal ? { signal: o.signal } : {}) }); } finally { release?.(); }
+    try {
+      exit = await runProc(argv, { cwd: targetDir, env, timeoutMs: step.timeoutSec * 1000, logFd, ...(o.signal ? { signal: o.signal } : {}) });
+    } finally {
+      release?.();
+    }
     const ms = Date.now() - r0;
     result.steps.push({ name, ms, code: exit.code, timedOut: exit.timedOut, ...(queueMs ? { queueMs } : {}) });
     o.onEvent?.({ type: "step-end", name, index: i, ms, code: exit.code, timedOut: exit.timedOut });

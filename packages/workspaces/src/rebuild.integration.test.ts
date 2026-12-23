@@ -1,7 +1,16 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createInstallLimiter, makeTempRepo, parseManifest, rebuildWorkspace, validateOrigin, type RebuildOptions, type TempRepo, type WorkspaceManifest } from "./index.js";
+import {
+  createInstallLimiter,
+  makeTempRepo,
+  parseManifest,
+  rebuildWorkspace,
+  validateOrigin,
+  type RebuildOptions,
+  type TempRepo,
+  type WorkspaceManifest,
+} from "./index.js";
 
 let t: TempRepo;
 let origin: string;
@@ -20,17 +29,31 @@ const mk = (setup: unknown[] = [], env: string[] = [], o = origin): WorkspaceMan
 const node = (code: string, extra: object = {}) => ({ run: ["node", "-e", code], ...extra });
 /** A local bare repo is not an allowed origin by default; tests permit it explicitly. */
 const opts = (manifest: WorkspaceManifest, extra: Partial<RebuildOptions> = {}): RebuildOptions => ({
-  manifest, targetDir: target, workspacesRoot: join(t.base, "ws"), validateOrigin: () => true, gitAllowProtocol: "file:https:git", ...extra,
+  manifest,
+  targetDir: target,
+  workspacesRoot: join(t.base, "ws"),
+  validateOrigin: () => true,
+  gitAllowProtocol: "file:https:git",
+  ...extra,
 });
-const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 describe("rebuildWorkspace", () => {
   it("clones, checks out the base, runs setup with keyStore env and logs privately inside .git", async () => {
     const events: string[] = [];
-    const r = await rebuildWorkspace(opts(
-      mk([node("console.log('KEY='+process.env.MY_KEY); require('fs').writeFileSync('out.txt','x')", { name: "a" })], ["MY_KEY"]),
-      { keyStore: (n) => (n === "MY_KEY" ? "v1" : undefined), onEvent: (e) => events.push(e.type) },
-    ));
+    const r = await rebuildWorkspace(
+      opts(mk([node("console.log('KEY='+process.env.MY_KEY); require('fs').writeFileSync('out.txt','x')", { name: "a" })], ["MY_KEY"]), {
+        keyStore: (n) => (n === "MY_KEY" ? "v1" : undefined),
+        onEvent: (e) => events.push(e.type),
+      }),
+    );
     expect(r.ok).toBe(true);
     expect(r.steps).toHaveLength(1);
     expect(r.steps[0]).toMatchObject({ name: "a", code: 0, timedOut: false });
@@ -45,10 +68,24 @@ describe("rebuildWorkspace", () => {
   it("does not leak process.env secrets to a step, only the allowlist and declared names", async () => {
     process.env.SOME_SECRET = "hunter2";
     try {
-      const r = await rebuildWorkspace(opts(mk([node("require('fs').writeFileSync('seen.json',JSON.stringify({s:process.env.SOME_SECRET??null,d:process.env.DECLARED??null,p:!!process.env.PATH}))")], ["DECLARED"]), { keyStore: () => "yes" }));
+      const r = await rebuildWorkspace(
+        opts(
+          mk(
+            [
+              node(
+                "require('fs').writeFileSync('seen.json',JSON.stringify({s:process.env.SOME_SECRET??null,d:process.env.DECLARED??null,p:!!process.env.PATH}))",
+              ),
+            ],
+            ["DECLARED"],
+          ),
+          { keyStore: () => "yes" },
+        ),
+      );
       expect(r.ok).toBe(true);
       expect(JSON.parse(readFileSync(join(target, "seen.json"), "utf8"))).toEqual({ s: null, d: "yes", p: true });
-    } finally { delete process.env.SOME_SECRET; }
+    } finally {
+      delete process.env.SOME_SECRET;
+    }
   });
 
   it("gives steps CI=true", async () => {
@@ -58,7 +95,8 @@ describe("rebuildWorkspace", () => {
   });
 
   it("kills a timed-out step and its grandchild, marks it, and leaves timeToUsableMs unset", async () => {
-    const code = "const c=require('child_process').spawn('sleep',['60'],{stdio:'ignore'});require('fs').writeFileSync('pid',String(c.pid));setTimeout(()=>{},60000)";
+    const code =
+      "const c=require('child_process').spawn('sleep',['60'],{stdio:'ignore'});require('fs').writeFileSync('pid',String(c.pid));setTimeout(()=>{},60000)";
     const r = await rebuildWorkspace(opts(mk([node(code, { timeoutSec: 1 }), node("0")])));
     expect(r.ok).toBe(false);
     expect(r.steps).toHaveLength(1);
@@ -107,7 +145,8 @@ describe("rebuildWorkspace", () => {
     expect(dirty.error).toMatch(/uncommitted/);
     writeFileSync(join(target, "README.md"), "# demo\n");
 
-    t.git(["config", "user.name", "T"], target); t.git(["config", "user.email", "t@e.x"], target);
+    t.git(["config", "user.name", "T"], target);
+    t.git(["config", "user.email", "t@e.x"], target);
     t.commitFile("local.txt", "l", "local", target);
     t.commitFile("up.txt", "u");
     t.git(["push", "-q", origin, "stable"]);
@@ -149,10 +188,18 @@ describe("rebuildWorkspace", () => {
   });
 
   it("runs pnpm steps through the located pnpm and the limiter, injecting --frozen-lockfile for installs", async () => {
-    const fake = { command: process.execPath, args: ["-e", "require('fs').writeFileSync(process.env.OUT||'argv.json',JSON.stringify(process.argv.slice(1)))", "--"] };
+    const fake = {
+      command: process.execPath,
+      args: ["-e", "require('fs').writeFileSync(process.env.OUT||'argv.json',JSON.stringify(process.argv.slice(1)))", "--"],
+    };
     let acquired = 0;
     const inner = createInstallLimiter(1);
-    const limiter = { acquire: (s?: AbortSignal) => { acquired++; return inner.acquire(s); } };
+    const limiter = {
+      acquire: (s?: AbortSignal) => {
+        acquired++;
+        return inner.acquire(s);
+      },
+    };
     const r = await rebuildWorkspace(opts(mk([{ run: ["pnpm", "-r", "install"] }]), { findPnpm: () => fake, limiter }));
     expect(r.ok).toBe(true);
     expect(JSON.parse(readFileSync(join(target, "argv.json"), "utf8"))).toEqual(["-r", "install", "--frozen-lockfile"]);

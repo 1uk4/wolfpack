@@ -6,7 +6,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { resolveHubCreds } from "./hub-client.js";
 
 const dirs: string[] = [];
-afterEach(() => { while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true }); });
+afterEach(() => {
+  while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true });
+});
 function paired(): string {
   const d = mkdtempSync(join(tmpdir(), "kb-hubjson-"));
   dirs.push(d);

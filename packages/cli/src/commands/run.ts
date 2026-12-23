@@ -31,7 +31,11 @@ export interface RunDeps {
   repoId?: (file: string) => string | undefined;
 }
 
-interface Entry { run: string | string[]; description?: string; cwd?: string }
+interface Entry {
+  run: string | string[];
+  description?: string;
+  cwd?: string;
+}
 
 /** Schema: `{commands: {<name>: {run: string | string[], description?, cwd?}}}`. Throws a message naming the first problem. */
 function parseCommands(text: string): Record<string, Entry> {
@@ -63,7 +67,10 @@ function findCommandsFile(cwd: string, home: string, uid: number | undefined = p
   void home; // kept for callers; with no repo only cwd counts, which cannot reach above HOME
   let root: string | undefined;
   for (let dir = start; ; dir = path.dirname(dir)) {
-    if (existsSync(path.join(dir, ".git"))) { root = dir; break; }
+    if (existsSync(path.join(dir, ".git"))) {
+      root = dir;
+      break;
+    }
     if (dir === path.dirname(dir)) break;
   }
   const top = root ?? start;
@@ -71,7 +78,8 @@ function findCommandsFile(cwd: string, home: string, uid: number | undefined = p
     const f = path.join(dir, COMMANDS_FILE);
     const st = statSync(f, { throwIfNoEntry: false });
     if (st) {
-      if (uid !== undefined && process.platform !== "win32" && st.uid !== uid) throw new CliError("failed", `${f} is not owned by the current user; refusing to use it`);
+      if (uid !== undefined && process.platform !== "win32" && st.uid !== uid)
+        throw new CliError("failed", `${f} is not owned by the current user; refusing to use it`);
       return f;
     }
     if (dir === top || dir === path.dirname(dir)) return undefined;
@@ -92,7 +100,10 @@ function readTrust(file: string): Record<string, string> {
     const v = JSON.parse(text) as { approved?: Record<string, string> };
     return v.approved ?? {};
   } catch {
-    throw new CliError("failed", `${file} is not valid JSON; fix or delete it (the command fails until you repair the file or delete it; deleting it asks for approval again)`);
+    throw new CliError(
+      "failed",
+      `${file} is not valid JSON; fix or delete it (the command fails until you repair the file or delete it; deleting it asks for approval again)`,
+    );
   }
 }
 
@@ -177,7 +188,10 @@ export async function runCmd(d: RunDeps, o: { name?: string; list?: boolean; arg
 
   const entry = o.name ? entries[o.name] : undefined;
   if (!o.name || !entry) {
-    throw new CliError(o.name ? "not_found" : "usage", o.name ? `no entry "${o.name}" in ${file} (wolfpack run --list)` : "usage: wolfpack run <name> [-- args] | wolfpack run --list");
+    throw new CliError(
+      o.name ? "not_found" : "usage",
+      o.name ? `no entry "${o.name}" in ${file} (wolfpack run --list)` : "usage: wolfpack run <name> [-- args] | wolfpack run --list",
+    );
   }
 
   const hash = createHash("sha256").update(text).digest("hex");
@@ -186,7 +200,10 @@ export async function runCmd(d: RunDeps, o: { name?: string; list?: boolean; arg
     const inWolf = d.env.WOLFPACK_AGENT_RUN === "1";
     if (inWolf) {
       await d.gate({ file, hash, names });
-      throw new CliError("gate_required", `${file} is not approved on this device; the owner must approve it (wolfpack run --list, then run an entry once as the owner)`);
+      throw new CliError(
+        "gate_required",
+        `${file} is not approved on this device; the owner must approve it (wolfpack run --list, then run an entry once as the owner)`,
+      );
     }
     if (!o.yes) {
       if (o.json || !d.tty) throw new CliError("usage", `${file} is not approved on this device; pass -y to approve it`);

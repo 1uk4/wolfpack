@@ -23,7 +23,9 @@ export async function resolveBindingRoot(scope: BindingScope): Promise<{ root: n
   let cls: ConversationClass | undefined;
   try {
     cls = await scope.conversation?.classify();
-  } catch { /* unknown: treat as a root */ }
+  } catch {
+    /* unknown: treat as a root */
+  }
   if (!cls || cls.kind === "root") return { root: scope.conversationId, readOnly: false };
   if (cls.kind === "fork") return { root: cls.lineageRoot, readOnly: false };
   // Task-owned: the owner's lineage, read-only.
@@ -31,7 +33,10 @@ export async function resolveBindingRoot(scope: BindingScope): Promise<{ root: n
   for (let hops = 0; hops < 8; hops++) {
     const oc = await scope.conversation?.classifyOther?.(owner);
     if (!oc || oc.kind === "root") break;
-    if (oc.kind === "fork") { owner = oc.lineageRoot; break; }
+    if (oc.kind === "fork") {
+      owner = oc.lineageRoot;
+      break;
+    }
     owner = oc.ownerConversationId;
   }
   return { root: owner, readOnly: true };

@@ -15,7 +15,10 @@ describe("observation ids", () => {
   it("do not depend on position, other entries or the process", () => {
     const other = { ...o, content: "something else" };
     expect(observationIds([other, o])[1]).toBe(observationIds([o])[0]);
-    const child = execFileSync("node", ["-e", `process.stdout.write(require("crypto").createHash("sha1").update(${JSON.stringify(`${o.recordedAt}\u0000${o.timestamp}\u0000${o.content}`)}).digest("hex").slice(0,16))`]).toString();
+    const child = execFileSync("node", [
+      "-e",
+      `process.stdout.write(require("crypto").createHash("sha1").update(${JSON.stringify(`${o.recordedAt}\u0000${o.timestamp}\u0000${o.content}`)}).digest("hex").slice(0,16))`,
+    ]).toString();
     expect(observationHash(o)).toBe(child);
   });
 

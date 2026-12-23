@@ -54,7 +54,17 @@ async function boot(script: Parameters<typeof createScriptedModel>[0]) {
   const root = tmp("wolf");
   const scripted = createScriptedModel(script);
   const tier = { model: scripted.modelId, modelSource: "default", provider: scripted.provider, piModel: `${scripted.provider}/${scripted.modelId}` };
-  writeFileSync(join(root, "models.json"), JSON.stringify({ location: "local", transport: "api", transportSource: "default", tiers: { main: tier, smart: tier, fast: tier }, steps: {}, warnings: [] }));
+  writeFileSync(
+    join(root, "models.json"),
+    JSON.stringify({
+      location: "local",
+      transport: "api",
+      transportSource: "default",
+      tiers: { main: tier, smart: tier, fast: tier },
+      steps: {},
+      warnings: [],
+    }),
+  );
   mkdirSync(join(root, "work"));
   writeFileSync(join(root, "wolf.yaml"), `name: crawler\ncwd: ${join(root, "work")}\nworkspaces: [wolfpack]\nextensions: [memory]\n`);
   await esbuild.build({
@@ -82,7 +92,13 @@ async function boot(script: Parameters<typeof createScriptedModel>[0]) {
 }
 
 const choice = (label: string, value = label) => ({ label, value, tradeoff: `Picks ${label}.` });
-const q = (id: string, ask: string, kind: string, choices?: ReturnType<typeof choice>[]) => ({ id, ask, kind, required: true, ...(choices ? { choices } : {}) });
+const q = (id: string, ask: string, kind: string, choices?: ReturnType<typeof choice>[]) => ({
+  id,
+  ask,
+  kind,
+  required: true,
+  ...(choices ? { choices } : {}),
+});
 /** The directive's ONE ask: page 1 where, page 2 shape. */
 const questionnaire = () =>
   toolUse(
@@ -104,7 +120,11 @@ const confirm = () => toolUse(fauxToolCall("ask", { pages: [{ title: "Crawl plan
 /** The scripted model's crawl_plan call, derived from the submitted answers (as the directive tells a real model to). */
 function planCallFrom(submission: string, path: string) {
   const scope = answerTo(submission, "Scope") ?? "";
-  const list = (key: string) => new RegExp(`${key}: ([^;]+)`).exec(scope)?.[1]?.split(",").map((g) => g.trim());
+  const list = (key: string) =>
+    new RegExp(`${key}: ([^;]+)`)
+      .exec(scope)?.[1]
+      ?.split(",")
+      .map((g) => g.trim());
   const include = list("include");
   const exclude = list("exclude");
   return toolUse(
@@ -174,7 +194,16 @@ describe("crawl questionnaire via ask cards (/v1, scripted model)", { timeout: 6
     expect(d1.status).toBe("needs-you");
     expect(d1.pendingCards).toHaveLength(1); // ONE ask, one page per question
     const [card] = d1.pendingCards!;
-    expect(card.card).toMatchObject({ tool: "ask", paged: true, steps: [{ title: "Crawl plan: where", fields: ["domain"] }, { title: "Crawl plan: shape", fields: ["strategy"] }, { title: "Crawl plan: shape", fields: ["depth"] }, { title: "Crawl plan: shape", fields: ["scope"] }] });
+    expect(card.card).toMatchObject({
+      tool: "ask",
+      paged: true,
+      steps: [
+        { title: "Crawl plan: where", fields: ["domain"] },
+        { title: "Crawl plan: shape", fields: ["strategy"] },
+        { title: "Crawl plan: shape", fields: ["depth"] },
+        { title: "Crawl plan: shape", fields: ["scope"] },
+      ],
+    });
     expect(card.card.fields.map((f) => [f.id, f.kind])).toEqual(["domain", "strategy", "depth", "scope"].map((id) => [id, "single"]));
     expect(scripted.faux.state.callCount).toBe(2);
 
@@ -220,7 +249,11 @@ describe("crawl questionnaire via ask cards (/v1, scripted model)", { timeout: 6
       (c) => toolUse(fauxToolCall("crawl_plan", { path: answerTo(lastUser(c as never), "Which directory should I crawl?")! })),
       (c) => {
         badResult = lastToolResult(c as never);
-        return toolUse(fauxToolCall("ask", { pages: [{ title: "Crawl source", questions: [q("source", "That path does not exist. Which directory should I crawl?", "free")] }] }));
+        return toolUse(
+          fauxToolCall("ask", {
+            pages: [{ title: "Crawl source", questions: [q("source", "That path does not exist. Which directory should I crawl?", "free")] }],
+          }),
+        );
       },
       (c) => toolUse(fauxToolCall("crawl_plan", { path: answerTo(lastUser(c as never), "That path does not exist. Which directory should I crawl?")! })),
       toolUse(fauxToolCall("crawl_finalize", {})),
@@ -259,7 +292,16 @@ describe("crawl questionnaire via ask cards (/v1, scripted model)", { timeout: 6
         expect(lastUser(c as never)).toContain("- Q1 Does this plan look good?: no");
         return toolUse(fauxToolCall("ask", { pages: [{ title: "Crawl plan", questions: [q("answer", "What should change?", "free")] }] }));
       },
-      (c) => toolUse(fauxToolCall("crawl_plan", { path: src, domain: "wolfpack", strategy: "by-folder", depth: 2, exclude: [answerTo(lastUser(c as never), "What should change?")!] })),
+      (c) =>
+        toolUse(
+          fauxToolCall("crawl_plan", {
+            path: src,
+            domain: "wolfpack",
+            strategy: "by-folder",
+            depth: 2,
+            exclude: [answerTo(lastUser(c as never), "What should change?")!],
+          }),
+        ),
       (c) => {
         plans.push(lastToolResult(c as never));
         return confirm();

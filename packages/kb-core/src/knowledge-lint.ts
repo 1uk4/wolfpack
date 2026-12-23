@@ -35,7 +35,8 @@ export const BODY_CAP = 6000;
 export const DEFAULT_BODY_CAP = BODY_CAP;
 
 /** Property keys that carry progress noise, never knowledge. */
-export const FORBIDDEN_PROPERTY = /^(?:commits?|commit-.+|.+-commits?|test-?counts?|tests?|tests?-.+|.+-tests?|scores?|.+-scores?|score-.+|tasks?|task-.+|work-?ids?|work-item.*)$/i;
+export const FORBIDDEN_PROPERTY =
+  /^(?:commits?|commit-.+|.+-commits?|test-?counts?|tests?|tests?-.+|.+-tests?|scores?|.+-scores?|score-.+|tasks?|task-.+|work-?ids?|work-item.*)$/i;
 
 export interface LintInput {
   title?: string;
@@ -86,7 +87,11 @@ const MONTH = "(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\\.
 const DATED_HEADING = new RegExp(`^#{2,6}\\s.*(?:\\d{4}-\\d{2}-\\d{2}|\\b${MONTH}\\s+\\d{1,2}\\b|\\b\\d{1,2}\\s+${MONTH}\\b|\\bweek\\s+\\d{1,2}\\b)`, "i");
 
 const clip = (s: string, n = 80) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
-const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+const norm = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
 
 /** Split a body into the part before its final `## History` section, and the History. */
 export function splitHistory(body: string): { main: string; history: string } {
@@ -100,7 +105,10 @@ function proseLines(text: string): string[] {
   let fenced = false;
   const out: string[] = [];
   for (const l of text.split("\n")) {
-    if (/^\s*```/.test(l)) { fenced = !fenced; continue; }
+    if (/^\s*```/.test(l)) {
+      fenced = !fenced;
+      continue;
+    }
     if (!fenced) out.push(l);
   }
   return out;
@@ -111,7 +119,8 @@ function hashMatches(line: string): Array<{ token: string; at: number }> {
   const out: Array<{ token: string; at: number }> = [];
   for (const m of line.matchAll(HASH_TOKEN)) {
     const at = m.index ?? 0;
-    const wrapped = /[`(]/.test(line[at - 1] ?? "") || /(?:^|[(;,]\s*(?:follow-up\s+)?)$/.test(line.slice(0, at)) && /[`);,]/.test(line[at + m[0].length] ?? "");
+    const wrapped =
+      /[`(]/.test(line[at - 1] ?? "") || (/(?:^|[(;,]\s*(?:follow-up\s+)?)$/.test(line.slice(0, at)) && /[`);,]/.test(line[at + m[0].length] ?? ""));
     if (wrapped || HASH_CONTEXT.test(line)) out.push({ token: m[0], at });
   }
   return out;
@@ -133,7 +142,10 @@ export function scrubCommitHashes(text: string, replacement = "a commit"): strin
   return text
     .split("\n")
     .map((l) => {
-      if (/^\s*```/.test(l)) { fenced = !fenced; return l; }
+      if (/^\s*```/.test(l)) {
+        fenced = !fenced;
+        return l;
+      }
       if (fenced) return l;
       let out = l;
       for (const h of hashMatches(l).reverse()) out = out.slice(0, h.at) + replacement + out.slice(h.at + h.token.length);
@@ -199,7 +211,10 @@ function scrubStatusLine(line: string): string {
       for (const e of DEPLOY_STATUS) {
         if (e.scrub !== "sentence") continue;
         const dropped = dropSentence(next, e.re);
-        if (dropped !== null) { next = dropped; break; }
+        if (dropped !== null) {
+          next = dropped;
+          break;
+        }
       }
     }
     if (next === out) break;
@@ -221,8 +236,15 @@ export function scrubDeployStatus(text: string): string {
   let fenced = false;
   const kept: string[] = [];
   for (const l of main.split("\n")) {
-    if (/^\s*```/.test(l)) { fenced = !fenced; kept.push(l); continue; }
-    if (fenced) { kept.push(l); continue; }
+    if (/^\s*```/.test(l)) {
+      fenced = !fenced;
+      kept.push(l);
+      continue;
+    }
+    if (fenced) {
+      kept.push(l);
+      continue;
+    }
     const out = scrubStatusLine(l);
     if (out !== l && !/[\p{L}\p{N}]/u.test(out)) continue;
     kept.push(out);
@@ -232,7 +254,9 @@ export function scrubDeployStatus(text: string): string {
 
 /** Every prose line of the current-state part (before `## History`, outside code fences) the deploy-status lint flags. */
 export function deployStatusLines(text: string): string[] {
-  return proseLines(splitHistory(text).main).filter(hasDeployStatus).map((l) => l.trim());
+  return proseLines(splitHistory(text).main)
+    .filter(hasDeployStatus)
+    .map((l) => l.trim());
 }
 
 const SHORT_LINE = 120;
@@ -270,14 +294,28 @@ export function dropDeployStatusLines(text: string): string {
   let dropped = false;
   let lastHead = -1;
   src.forEach((l, i) => {
-    if (/^\s*```/.test(l)) { fenced = !fenced; kept.push({ t: l, head: false, dropped: false }); return; }
+    if (/^\s*```/.test(l)) {
+      fenced = !fenced;
+      kept.push({ t: l, head: false, dropped: false });
+      return;
+    }
     const head = !fenced && /^\s*#{1,6}\s/.test(l);
     if (head) lastHead = kept.length;
-    if (fenced || head || !hasDeployStatus(l)) { kept.push({ t: l, head, dropped: false }); return; }
+    if (fenced || head || !hasDeployStatus(l)) {
+      kept.push({ t: l, head, dropped: false });
+      return;
+    }
     const isHeaderRow = /^\s*\|/.test(l) && TABLE_SEPARATOR.test(src[i + 1] ?? "");
     const out = isHeaderRow ? l : dropFromLine(l);
-    if (out === null) { dropped = true; if (lastHead >= 0) kept[lastHead].dropped = true; return; }
-    if (out !== l) { dropped = true; if (lastHead >= 0) kept[lastHead].dropped = true; }
+    if (out === null) {
+      dropped = true;
+      if (lastHead >= 0) kept[lastHead].dropped = true;
+      return;
+    }
+    if (out !== l) {
+      dropped = true;
+      if (lastHead >= 0) kept[lastHead].dropped = true;
+    }
     kept.push({ t: out, head: false, dropped: false });
   });
   if (!dropped) return text;
@@ -290,13 +328,17 @@ export function dropDeployStatusLines(text: string): string {
     }
     return false;
   });
-  return kept.map((k) => k.t).join("\n").replace(/\n{3,}/g, "\n\n") + history;
+  return (
+    kept
+      .map((k) => k.t)
+      .join("\n")
+      .replace(/\n{3,}/g, "\n\n") + history
+  );
 }
 
 export function lintKnowledge(input: LintInput): LintFinding[] {
   const findings: LintFinding[] = [];
-  const add = (code: LintCode, message: string, sample?: string) =>
-    findings.push({ code, message, ...(sample ? { sample: clip(sample) } : {}) });
+  const add = (code: LintCode, message: string, sample?: string) => findings.push({ code, message, ...(sample ? { sample: clip(sample) } : {}) });
   const { main } = splitHistory(input.body);
 
   // Commit hashes and task ids are noise anywhere, History included. A work id
@@ -314,7 +356,11 @@ export function lintKnowledge(input: LintInput): LintFinding[] {
     if (w && !workId) workId = w[0];
   });
   if (!workId) {
-    const others = [input.title ?? "", input.summary ?? "", ...Object.entries(input.properties ?? {}).flatMap(([k, v]) => [k, typeof v === "string" ? v : JSON.stringify(v ?? "")])];
+    const others = [
+      input.title ?? "",
+      input.summary ?? "",
+      ...Object.entries(input.properties ?? {}).flatMap(([k, v]) => [k, typeof v === "string" ? v : JSON.stringify(v ?? "")]),
+    ];
     workId = others.map((t) => WORK_ID.exec(t)?.[0]).find(Boolean);
   }
   if (hashes.size) add("commit-hash", `${hashes.size} commit-hash-like token(s): ${[...hashes].slice(0, 3).join(", ")}`, [...hashes][0]);
@@ -334,7 +380,8 @@ export function lintKnowledge(input: LintInput): LintFinding[] {
   const size = main.length + (input.extraChars ?? 0);
   if (size > cap) add("oversize", `body is ${size} chars (History excluded), cap is ${cap}`);
 
-  if (input.title && input.title.length > KB_TITLE_MAX) add("long-title", `title is ${input.title.length} chars, the limit is ${KB_TITLE_MAX}: make it a short noun phrase`, input.title);
+  if (input.title && input.title.length > KB_TITLE_MAX)
+    add("long-title", `title is ${input.title.length} chars, the limit is ${KB_TITLE_MAX}: make it a short noun phrase`, input.title);
 
   if (input.summary && ledeRepeated(input.summary, main)) add("lede-repeat", "the lede paragraph is repeated in the body", input.summary);
 
@@ -380,7 +427,10 @@ export function stripBrokenLinks(text: string, live: ReadonlySet<string>, keep?:
   const stripped: string[] = [];
   let fenced = false;
   const out = text.split("\n").map((l) => {
-    if (/^\s*```/.test(l)) { fenced = !fenced; return l; }
+    if (/^\s*```/.test(l)) {
+      fenced = !fenced;
+      return l;
+    }
     if (fenced || keep?.has(l.trim())) return l;
     return l.replace(WIKILINK, (all, inner: string) => {
       if (live.has(linkTarget(inner))) return all;

@@ -15,8 +15,19 @@ import { writeStateAtomic, readState } from "../state/curator-state.js";
 import type { Engine } from "@wolfpack/engine";
 import { proposeSplit, type SplitMember, type SplitProposal } from "../sweep/summarize.js";
 import {
-  DEFAULT_RULES, chooseSplitAsync, isSplit, validatePartition, isPartition, applyJoin, splitCoverage,
-  type CategoryReport, type PartitionDecision, type SplitDecision, type SplitRejected, type TreeRules, type Vec,
+  DEFAULT_RULES,
+  chooseSplitAsync,
+  isSplit,
+  validatePartition,
+  isPartition,
+  applyJoin,
+  splitCoverage,
+  type CategoryReport,
+  type PartitionDecision,
+  type SplitDecision,
+  type SplitRejected,
+  type TreeRules,
+  type Vec,
 } from "./tree-rules.js";
 
 export type { SplitProposal } from "../sweep/summarize.js";
@@ -33,10 +44,19 @@ export function memorySplitCache(): SplitCache {
 /** A cache that survives processes (for the sweep's insert path): one JSON file, rewritten atomically on set. */
 export function fileSplitCache(path: string): SplitCache {
   let data: Record<string, SplitProposal> = {};
-  { try { data = JSON.parse(readState(path) ?? "{}"); } catch { data = {}; } }
+  {
+    try {
+      data = JSON.parse(readState(path) ?? "{}");
+    } catch {
+      data = {};
+    }
+  }
   return {
     get: (k) => data[k],
-    set: (k, v) => { data[k] = v; writeStateAtomic(path, JSON.stringify(data)); },
+    set: (k, v) => {
+      data[k] = v;
+      writeStateAtomic(path, JSON.stringify(data));
+    },
   };
 }
 /**
@@ -62,7 +82,10 @@ export function freshOrCached(cache: SplitCache, fresh: boolean): SplitCache {
 
 /** Cache key: the prompt version, the domain and the SORTED member ids (titles are not part of the key). */
 export function splitCacheKey(domain: string, memberIds: string[]): string {
-  return createHash("sha256").update(PROMPT_VERSION + "\u0000" + domain + "\u0000" + [...memberIds].sort().join("\u0000")).digest("hex").slice(0, 24);
+  return createHash("sha256")
+    .update(PROMPT_VERSION + "\u0000" + domain + "\u0000" + [...memberIds].sort().join("\u0000"))
+    .digest("hex")
+    .slice(0, 24);
 }
 
 /** A well-formed proposal: categories is an array of {name: string, ids: string[]}, doesntFit an array of strings. Anything else (a hand-edited or old cache file) is a cache miss. */
@@ -71,12 +94,23 @@ function isValidProposal(p: unknown): p is SplitProposal {
   const { categories, doesntFit } = p as { categories?: unknown; doesntFit?: unknown };
   if (!Array.isArray(categories) || !Array.isArray(doesntFit)) return false;
   if (!doesntFit.every((x) => typeof x === "string")) return false;
-  return categories.every((c) => !!c && typeof c === "object" && typeof (c as { name?: unknown }).name === "string"
-    && Array.isArray((c as { ids?: unknown }).ids) && (c as { ids: unknown[] }).ids.every((x) => typeof x === "string"));
+  return categories.every(
+    (c) =>
+      !!c &&
+      typeof c === "object" &&
+      typeof (c as { name?: unknown }).name === "string" &&
+      Array.isArray((c as { ids?: unknown }).ids) &&
+      (c as { ids: unknown[] }).ids.every((x) => typeof x === "string"),
+  );
 }
-export const enginePartitioner = (engine: Engine): Partitioner => ({ parentTitle, members }) => proposeSplit(engine, parentTitle, members);
+export const enginePartitioner =
+  (engine: Engine): Partitioner =>
+  ({ parentTitle, members }) =>
+    proposeSplit(engine, parentTitle, members);
 
-export interface JudgeMember extends SplitMember { vector: Vec }
+export interface JudgeMember extends SplitMember {
+  vector: Vec;
+}
 export interface JudgeDeps {
   partitioner?: Partitioner;
   cache?: SplitCache;
@@ -129,10 +163,7 @@ function idResolver(ids: string[], notify?: (msg: string) => void): (xs: string[
 }
 
 /** Decide whether and how one oversized section splits. */
-export async function judgeSplit(
-  deps: JudgeDeps,
-  args: { domain: string; parentTitle: string; members: JudgeMember[] }
-): Promise<SplitVerdict> {
+export async function judgeSplit(deps: JudgeDeps, args: { domain: string; parentTitle: string; members: JudgeMember[] }): Promise<SplitVerdict> {
   const rules = deps.rules ?? DEFAULT_RULES;
   const members = [...args.members].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   if (members.length <= rules.splitAbove && !deps.ignoreSize) return { source: "none", reason: "below-threshold" };
@@ -166,13 +197,19 @@ export async function judgeSplit(
     }
   }
   const asIdx = idResolver(ids, deps.notify);
-  const result = validatePartition(vectors, {
-    names: proposal.categories.map((c) => c.name),
-    members: proposal.categories.map((c) => asIdx(c.ids, c.name)),
-    doesntFit: asIdx(proposal.doesntFit, "doesn't fit"),
-  }, rules);
-  const diagSkipped = deps.diagnostics && members.length > rules.diagnosticsMaxMembers
-    ? `k-means comparison skipped: ${members.length} members > ${rules.diagnosticsMaxMembers}` : undefined;
+  const result = validatePartition(
+    vectors,
+    {
+      names: proposal.categories.map((c) => c.name),
+      members: proposal.categories.map((c) => asIdx(c.ids, c.name)),
+      doesntFit: asIdx(proposal.doesntFit, "doesn't fit"),
+    },
+    rules,
+  );
+  const diagSkipped =
+    deps.diagnostics && members.length > rules.diagnosticsMaxMembers
+      ? `k-means comparison skipped: ${members.length} members > ${rules.diagnosticsMaxMembers}`
+      : undefined;
   const diag = deps.diagnostics && !diagSkipped ? await kmeans() : undefined;
   if (!isPartition(result) && result.single) {
     // One category survived: the leftovers may hold its partner.
@@ -181,28 +218,63 @@ export async function judgeSplit(
       const j = applyJoin(vectors, two.d, rules);
       if (splitCoverage(j.d.labels) < SECTION_TREE.minCoverage) {
         deps.notify?.("no split: low-coverage");
-        return { source: "llm", reason: "low-coverage", categories: two.d.categories, doesntFit: proposal.doesntFit, kmeans: diag, kmeansSkipped: diagSkipped, cached };
+        return {
+          source: "llm",
+          reason: "low-coverage",
+          categories: two.d.categories,
+          doesntFit: proposal.doesntFit,
+          kmeans: diag,
+          kmeansSkipped: diagSkipped,
+          cached,
+        };
       }
       return {
-        source: "llm", decision: { labels: j.d.labels, k: j.d.k, names: j.d.names, leftovers: j.d.leftovers }, joined: j.joined,
-        categories: two.d.categories, doesntFit: proposal.doesntFit, kmeans: diag, kmeansSkipped: diagSkipped, cached: cached && !two.asked,
+        source: "llm",
+        decision: { labels: j.d.labels, k: j.d.k, names: j.d.names, leftovers: j.d.leftovers },
+        joined: j.joined,
+        categories: two.d.categories,
+        doesntFit: proposal.doesntFit,
+        kmeans: diag,
+        kmeansSkipped: diagSkipped,
+        cached: cached && !two.asked,
       };
     }
   }
   if (!isPartition(result)) {
     deps.notify?.(`no split: ${result.reason}`);
-    return { source: "llm", reason: result.reason, categories: result.categories, doesntFit: proposal.doesntFit, kmeans: diag, kmeansSkipped: diagSkipped, cached };
+    return {
+      source: "llm",
+      reason: result.reason,
+      categories: result.categories,
+      doesntFit: proposal.doesntFit,
+      kmeans: diag,
+      kmeansSkipped: diagSkipped,
+      cached,
+    };
   }
   const final = await secondPass(deps, rules, args, members, vectors, result);
   const j = applyJoin(vectors, final.d, rules);
   if (splitCoverage(j.d.labels) < SECTION_TREE.minCoverage) {
     deps.notify?.("no split: low-coverage");
-    return { source: "llm", reason: "low-coverage", categories: final.d.categories, doesntFit: proposal.doesntFit, kmeans: diag, kmeansSkipped: diagSkipped, cached };
+    return {
+      source: "llm",
+      reason: "low-coverage",
+      categories: final.d.categories,
+      doesntFit: proposal.doesntFit,
+      kmeans: diag,
+      kmeansSkipped: diagSkipped,
+      cached,
+    };
   }
   return {
-    source: "llm", joined: j.joined,
+    source: "llm",
+    joined: j.joined,
     decision: { labels: j.d.labels, k: j.d.k, names: j.d.names, leftovers: j.d.leftovers },
-    categories: final.d.categories, doesntFit: proposal.doesntFit, kmeans: diag, kmeansSkipped: diagSkipped, cached: cached && !final.asked,
+    categories: final.d.categories,
+    doesntFit: proposal.doesntFit,
+    kmeans: diag,
+    kmeansSkipped: diagSkipped,
+    cached: cached && !final.asked,
   };
 }
 
@@ -218,7 +290,12 @@ export async function judgeSplit(
  * first result is kept. The returned categories are the first pass's reports (dropped ones included) followed by the second pass's.
  */
 async function secondPass(
-  deps: JudgeDeps, rules: TreeRules, args: { domain: string; parentTitle: string }, members: JudgeMember[], vectors: Vec[], first: PartitionDecision,
+  deps: JudgeDeps,
+  rules: TreeRules,
+  args: { domain: string; parentTitle: string },
+  members: JudgeMember[],
+  vectors: Vec[],
+  first: PartitionDecision,
 ): Promise<{ d: PartitionDecision; asked: boolean }> {
   const keepFirst = (asked: boolean) => ({ d: first, asked });
   if (!deps.partitioner || first.leftovers.length < rules.minGroup) return keepFirst(false);
@@ -249,11 +326,15 @@ async function secondPass(
   const keptGroups = first.names.map((_, g) => first.labels.flatMap((l, i) => (l === g ? [i] : [])));
   const newGroups = proposal.categories.map((c) => asIdx(c.ids, c.name).map((j) => first.leftovers[j]));
   const total = keptGroups.length + newGroups.length;
-  const both = validatePartition(vectors, {
-    names: [...first.names, ...proposal.categories.map((c) => c.name)],
-    members: [...keptGroups, ...newGroups],
-    doesntFit: [],
-  }, { ...rules, llmMaxCategories: Math.max(rules.llmMaxCategories, Math.min(total, rules.llmMaxCategoriesTotal)) });
+  const both = validatePartition(
+    vectors,
+    {
+      names: [...first.names, ...proposal.categories.map((c) => c.name)],
+      members: [...keptGroups, ...newGroups],
+      doesntFit: [],
+    },
+    { ...rules, llmMaxCategories: Math.max(rules.llmMaxCategories, Math.min(total, rules.llmMaxCategoriesTotal)) },
+  );
   if (!isPartition(both) || both.k <= first.k || both.k > rules.llmMaxCategoriesTotal) return keepFirst(asked);
   // Every first-pass group must still hold its original members (compared by members, not names: a second-pass category may reuse a name).
   const survives = keptGroups.every((ms) => ms.length > 0 && new Set(ms.map((i) => both.labels[i])).size === 1 && both.labels[ms[0]] >= 0);
@@ -261,4 +342,3 @@ async function secondPass(
   deps.notify?.(`second pass over ${left.length} leftovers added ${both.k - first.k} group(s)`);
   return { d: { ...both, categories: [...first.categories, ...both.categories.slice(first.k)] }, asked };
 }
-;

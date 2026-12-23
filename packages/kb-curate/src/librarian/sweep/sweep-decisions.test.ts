@@ -26,16 +26,31 @@ describe("sweep decision events", () => {
   const engine = {
     call: vi.fn(async (step: string, schema: { parse: (v: unknown) => unknown }) => {
       if (step === "classifyToSection") return schema.parse({ section: "NEW", confidence: "low" });
-      return schema.parse({ title: "Topic", kind: { type: "fact" }, summary: "s", detail: "d", confidence: "high", facets: {}, properties: {}, proposedRelations: [] });
+      return schema.parse({
+        title: "Topic",
+        kind: { type: "fact" },
+        summary: "s",
+        detail: "d",
+        confidence: "high",
+        facets: {},
+        properties: {},
+        proposedRelations: [],
+      });
     }),
     usage: { summarize: () => ({}) },
   } as unknown as Engine;
 
   const drop = (topic: string, extra = "", domain: string | null = "wp", body = `body ${n + 1}`) =>
-    writeFileSync(join(inbox(), `${topic}-${++n}.md`), `---\nfrom: w1\nden_topic_id: ${topic}\ncontent_hash: c0de${n.toString(16)}\nprev_hash: null\n${domain ? `domain_hint: ${domain}\n` : ""}${extra}---\n\n# ${topic}\n\n${body}\n`);
+    writeFileSync(
+      join(inbox(), `${topic}-${++n}.md`),
+      `---\nfrom: w1\nden_topic_id: ${topic}\ncontent_hash: c0de${n.toString(16)}\nprev_hash: null\n${domain ? `domain_hint: ${domain}\n` : ""}${extra}---\n\n# ${topic}\n\n${body}\n`,
+    );
   const run = (scores: Record<string, number> = {}) =>
     sweep({
-      engine, roots, notify: () => {}, onEvent: (e) => events.push(e),
+      engine,
+      roots,
+      notify: () => {},
+      onEvent: (e) => events.push(e),
       getEmbedder: () => ({ embed: async () => [1, 0, 0] }),
       loadEntryVectors: async () => Object.entries(scores).map(([entryId, s]) => ({ entryId, domain: "wp", vector: at(s) })) as never,
     });
@@ -47,7 +62,10 @@ describe("sweep decision events", () => {
     roots = { kbBase: join(base, "base"), opsRoot: join(base, "ops"), denLocal: join(base, "den") };
     mkdirSync(inbox(), { recursive: true });
     mkdirSync(entries(), { recursive: true });
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ embedding: [1, 0, 0] }))));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ embedding: [1, 0, 0] }))),
+    );
   });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -62,7 +80,13 @@ describe("sweep decision events", () => {
     const d = decisions();
     expect(d).toHaveLength(1);
     const id = item()[0].entryId!;
-    expect(d[0]).toMatchObject({ from: "w1", denTopicId: "alpha", outcome: "create", entryId: id, routing: { route: "new", candidates: [], band: "create", target: id } });
+    expect(d[0]).toMatchObject({
+      from: "w1",
+      denTopicId: "alpha",
+      outcome: "create",
+      entryId: id,
+      routing: { route: "new", candidates: [], band: "create", target: id },
+    });
     expect(d[0].hash).toBe("c0de1");
     const log = readLedger(roots);
     const i = log.findIndex((e) => e.t === "decision");
@@ -100,12 +124,20 @@ describe("sweep decision events", () => {
   });
 
   it("reject: decision with the reason and routing, no contribution event", async () => {
-    writeFileSync(join(entries(), "kb-wp-AAAAAAA.md"), "---\nid: kb-wp-AAAAAAA\ntitle: T\nsummary: S\nsection: sec-wp-aaaaaa\ncreated: 2025-01-02\nupdated: 2026-10-01\n---\n\nbody\n");
+    writeFileSync(
+      join(entries(), "kb-wp-AAAAAAA.md"),
+      "---\nid: kb-wp-AAAAAAA\ntitle: T\nsummary: S\nsection: sec-wp-aaaaaa\ncreated: 2025-01-02\nupdated: 2026-10-01\n---\n\nbody\n",
+    );
     drop("old", "currency: archived\nsource_updated: 2025-01-01\n");
     await run({ "kb-wp-AAAAAAA": 0.97 });
     const d = decisions();
     expect(d).toHaveLength(1);
-    expect(d[0]).toMatchObject({ outcome: "reject", denTopicId: "old", reason: "archived-older-than-live: 2025-01-01 < 2026-10-01", routing: { route: expect.any(String), candidates: expect.any(Array) } });
+    expect(d[0]).toMatchObject({
+      outcome: "reject",
+      denTopicId: "old",
+      reason: "archived-older-than-live: 2025-01-01 < 2026-10-01",
+      routing: { route: expect.any(String), candidates: expect.any(Array) },
+    });
     expect(readLedger(roots).filter((e) => e.t === "contribution")).toHaveLength(0);
     expect(item()[0].decision).toMatchObject({ outcome: "reject" });
   });
@@ -131,12 +163,23 @@ describe("sweep decision events", () => {
   });
 
   it("a failing decision append on the reject path does not fail the item", async () => {
-    writeFileSync(join(entries(), "kb-wp-AAAAAAA.md"), "---\nid: kb-wp-AAAAAAA\ntitle: T\nsummary: S\nsection: sec-wp-aaaaaa\ncreated: 2025-01-02\nupdated: 2026-10-01\n---\n\nbody\n");
+    writeFileSync(
+      join(entries(), "kb-wp-AAAAAAA.md"),
+      "---\nid: kb-wp-AAAAAAA\ntitle: T\nsummary: S\nsection: sec-wp-aaaaaa\ncreated: 2025-01-02\nupdated: 2026-10-01\n---\n\nbody\n",
+    );
     drop("old", "currency: archived\nsource_updated: 2025-01-01\n");
     const { defaultSweepWriter } = await import("./sweep-writer.js");
     const r = await sweep({
-      engine, roots, notify: () => {}, onEvent: (e) => events.push(e),
-      writer: { ...defaultSweepWriter, appendLedger: () => { throw new Error("disk full"); } },
+      engine,
+      roots,
+      notify: () => {},
+      onEvent: (e) => events.push(e),
+      writer: {
+        ...defaultSweepWriter,
+        appendLedger: () => {
+          throw new Error("disk full");
+        },
+      },
       getEmbedder: () => ({ embed: async () => [1, 0, 0] }),
       loadEntryVectors: async () => [{ entryId: "kb-wp-AAAAAAA", domain: "wp", vector: at(0.97) }] as never,
     });
@@ -146,7 +189,10 @@ describe("sweep decision events", () => {
 
   const runW = (over: Partial<Parameters<typeof sweep>[0]>) =>
     sweep({
-      engine, roots, notify: () => {}, onEvent: (e) => events.push(e),
+      engine,
+      roots,
+      notify: () => {},
+      onEvent: (e) => events.push(e),
       getEmbedder: () => ({ embed: async () => [1, 0, 0] }),
       loadEntryVectors: async () => [],
       ...over,
@@ -161,7 +207,13 @@ describe("sweep decision events", () => {
   it("an item that errors AFTER its create batch and is then parked keeps exactly one decision (the create)", async () => {
     drop("alpha");
     seed("c0de1", "attempts");
-    const r = await runW({ writer: failing({ writeReceipt: () => { throw new Error("receipt disk full"); } }) });
+    const r = await runW({
+      writer: failing({
+        writeReceipt: () => {
+          throw new Error("receipt disk full");
+        },
+      }),
+    });
     expect(r.parked).toHaveLength(1);
     const d = decisions();
     expect(d).toHaveLength(1);
@@ -173,35 +225,55 @@ describe("sweep decision events", () => {
   it("parked after retries are exhausted: decision with the reason and the routing the item had reached", async () => {
     drop("alpha");
     seed("c0de1", "attempts");
-    const bad = { call: async (step: string, schema: { parse: (v: unknown) => unknown }) => {
-      if (step === "classifyToSection") return schema.parse({ section: "NEW", confidence: "low" });
-      throw new Error("model returned junk");
-    }, usage: { summarize: () => ({}) } } as unknown as Engine;
+    const bad = {
+      call: async (step: string, schema: { parse: (v: unknown) => unknown }) => {
+        if (step === "classifyToSection") return schema.parse({ section: "NEW", confidence: "low" });
+        throw new Error("model returned junk");
+      },
+      usage: { summarize: () => ({}) },
+    } as unknown as Engine;
     const r = await runW({ engine: bad });
     expect(r.parked).toHaveLength(1);
     const d = decisions();
     expect(d).toHaveLength(1);
-    expect(d[0]).toMatchObject({ outcome: "parked", reason: `failed ${SWEEP.maxAttempts} times: model returned junk`, routing: { route: "new", candidates: [], band: "create" } });
+    expect(d[0]).toMatchObject({
+      outcome: "parked",
+      reason: `failed ${SWEEP.maxAttempts} times: model returned junk`,
+      routing: { route: "new", candidates: [], band: "create" },
+    });
     expect(item()[0].decision).toEqual({ outcome: "parked", reason: d[0].reason, routing: d[0].routing });
   });
 
   it("parked after a budget overrun: decision with the reason and routing", async () => {
     drop("alpha");
     seed("c0de1", "overruns");
-    const hang = { call: async (step: string, schema: { parse: (v: unknown) => unknown }, opts: { signal?: AbortSignal }) => {
-      if (step === "classifyToSection") return schema.parse({ section: "NEW", confidence: "low" });
-      return new Promise((_, reject) => opts.signal?.addEventListener("abort", () => reject(opts.signal!.reason), { once: true }));
-    }, usage: { summarize: () => ({}) } } as unknown as Engine;
+    const hang = {
+      call: async (step: string, schema: { parse: (v: unknown) => unknown }, opts: { signal?: AbortSignal }) => {
+        if (step === "classifyToSection") return schema.parse({ section: "NEW", confidence: "low" });
+        return new Promise((_, reject) => opts.signal?.addEventListener("abort", () => reject(opts.signal!.reason), { once: true }));
+      },
+      usage: { summarize: () => ({}) },
+    } as unknown as Engine;
     const r = await runW({ engine: hang, budgetMs: 100 });
     expect(r.parked).toHaveLength(1);
     const d = decisions();
     expect(d).toHaveLength(1);
-    expect(d[0]).toMatchObject({ outcome: "parked", reason: expect.stringMatching(new RegExp(`time budget \\(${SWEEP.budgetRetries + 1} times\\)`)), routing: { route: "new", band: "create" } });
+    expect(d[0]).toMatchObject({
+      outcome: "parked",
+      reason: expect.stringMatching(new RegExp(`time budget \\(${SWEEP.budgetRetries + 1} times\\)`)),
+      routing: { route: "new", band: "create" },
+    });
   });
 
   it("a failing decision append on the parked path does not fail the item", async () => {
     drop("nodomain", "", null);
-    const r = await runW({ writer: failing({ appendLedger: () => { throw new Error("disk full"); } }) });
+    const r = await runW({
+      writer: failing({
+        appendLedger: () => {
+          throw new Error("disk full");
+        },
+      }),
+    });
     expect(r.parked).toHaveLength(1);
     expect(r.errors).toBe(1); // the park itself is the item error it always was
     expect(decisions()).toHaveLength(0);
@@ -211,7 +283,13 @@ describe("sweep decision events", () => {
   it("a failing decision append on the unclassified path does not fail the item", async () => {
     writeFileSync(join(roots.kbBase, "workspaces.json"), JSON.stringify({ workspaces: [{ name: "wp" }] }));
     drop("odd", "", "ghost");
-    const r = await runW({ writer: failing({ appendLedger: () => { throw new Error("disk full"); } }) });
+    const r = await runW({
+      writer: failing({
+        appendLedger: () => {
+          throw new Error("disk full");
+        },
+      }),
+    });
     expect(r.unclassified).toBe(1);
     expect(r.errors).toBe(0);
     expect(decisions()).toHaveLength(0);
@@ -222,7 +300,10 @@ describe("sweep decision events", () => {
     await run();
     expect(decisions()).toHaveLength(1);
     // same file again (same hash): retired as a duplicate
-    writeFileSync(join(inbox(), "again.md"), `---\nfrom: w1\nden_topic_id: alpha\ncontent_hash: c0de1\nprev_hash: null\ndomain_hint: wp\n---\n\n# alpha\n\nbody 1\n`);
+    writeFileSync(
+      join(inbox(), "again.md"),
+      `---\nfrom: w1\nden_topic_id: alpha\ncontent_hash: c0de1\nprev_hash: null\ndomain_hint: wp\n---\n\n# alpha\n\nbody 1\n`,
+    );
     await run();
     expect(decisions()).toHaveLength(1);
   });
@@ -243,7 +324,21 @@ describe("sweep decision events", () => {
       expect(seenHashes(log).has("sha256:aa")).toBe(true);
       expect(foldRegistry(log).get("kb-wp-1")?.entries).toEqual(["kb-wp-1"]);
       // appending a decision to it keeps everything readable
-      writeFileSync(ledgerFile(roots), readFileSync(ledgerFile(roots), "utf8") + JSON.stringify({ id: "a6", at: "2026-01-01T00:00:00Z", t: "decision", from: "w1", denTopicId: "t", hash: "sha256:bb", outcome: "reject", reason: "r" }) + "\n");
+      writeFileSync(
+        ledgerFile(roots),
+        readFileSync(ledgerFile(roots), "utf8") +
+          JSON.stringify({
+            id: "a6",
+            at: "2026-01-01T00:00:00Z",
+            t: "decision",
+            from: "w1",
+            denTopicId: "t",
+            hash: "sha256:bb",
+            outcome: "reject",
+            reason: "r",
+          }) +
+          "\n",
+      );
       const mixed = readLedger(roots);
       expect(mixed).toHaveLength(6);
       expect(seenHashes(mixed).has("sha256:bb")).toBe(false); // a decision never marks a hash as seen

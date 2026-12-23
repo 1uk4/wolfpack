@@ -12,29 +12,30 @@ export type NeedsYouList = Answer<Api["needsYou"]["list"]>;
 export const NEEDS_YOU_TOPIC = "needs-you";
 
 export const keys = {
-	list: (): QueryKey => ["needs-you", "list"],
+  list: (): QueryKey => ["needs-you", "list"],
 };
 
 export const queries = {
-	list: (api: Api): QueryDef<NeedsYouList> => ({ queryKey: keys.list(), queryFn: ({ signal }) => api.needsYou.list({}, { signal }), meta: { persist: true } }),
+  list: (api: Api): QueryDef<NeedsYouList> => ({ queryKey: keys.list(), queryFn: ({ signal }) => api.needsYou.list({}, { signal }), meta: { persist: true } }),
 };
 
 export const mutations = {
-	/** Approves a pending request, or rejects it with the owner's reason (optional). */
-	decide: (api: Api): MutationDef<{ rid: string; decision: "approve" | "reject"; reason?: string }, unknown> => ({
-		mutationFn: (v) => (v.decision === "approve"
-			? api.work.approveRequest({ path: { rid: v.rid } })
-			: api.work.rejectRequest({ path: { rid: v.rid }, body: v.reason?.trim() ? { reason: v.reason.trim() } : {} })),
-		invalidate: () => [keys.list()],
-		invalidateOnError: () => [keys.list()],
-	}),
+  /** Approves a pending request, or rejects it with the owner's reason (optional). */
+  decide: (api: Api): MutationDef<{ rid: string; decision: "approve" | "reject"; reason?: string }, unknown> => ({
+    mutationFn: (v) =>
+      v.decision === "approve"
+        ? api.work.approveRequest({ path: { rid: v.rid } })
+        : api.work.rejectRequest({ path: { rid: v.rid }, body: v.reason?.trim() ? { reason: v.reason.trim() } : {} }),
+    invalidate: () => [keys.list()],
+    invalidateOnError: () => [keys.list()],
+  }),
 };
 
 export const events: ServiceEvents = {
-	topics: {
-		[NEEDS_YOU_TOPIC]: { keys: () => [keys.list()] },
-		// An approval or graduation settles a pending request, so the count drops with it (the hub's own needs-you frame may lag or be missed).
-		"work.items": { keys: (ev) => (ev.type === "work.graduated" || ev.type === "request.decided" || ev.type === "stream.resync" ? [keys.list()] : []) },
-	},
+  topics: {
+    [NEEDS_YOU_TOPIC]: { keys: () => [keys.list()] },
+    // An approval or graduation settles a pending request, so the count drops with it (the hub's own needs-you frame may lag or be missed).
+    "work.items": { keys: (ev) => (ev.type === "work.graduated" || ev.type === "request.decided" || ev.type === "stream.resync" ? [keys.list()] : []) },
+  },
 };
 export const needsYouEvents = events;

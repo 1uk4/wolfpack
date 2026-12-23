@@ -13,7 +13,9 @@ export function checkTests(files) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const root = process.argv[2] ?? ".";
-  const files = execFileSync("git", ["ls-files"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 }).split("\n").filter(Boolean);
+  const files = execFileSync("git", ["ls-files"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 })
+    .split("\n")
+    .filter(Boolean);
   const bad = checkTests(files);
   for (const f of bad) console.log(`error: ${f}: tests sit next to source, fixtures go in __fixtures__`);
   console.log(`${bad.length} misplaced test/fixture file(s)`);

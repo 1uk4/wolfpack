@@ -23,8 +23,14 @@ describe("bundled extension client id", () => {
     dirs.push(out);
     mkdirSync(out, { recursive: true });
     await esbuild.build({
-      entryPoints: [join(here, "work-client.ts")], outfile: join(out, "index.cjs"), bundle: true, platform: "node", format: "cjs",
-      packages: "external", define: extDefine("4.5.6"), logLevel: "silent",
+      entryPoints: [join(here, "work-client.ts")],
+      outfile: join(out, "index.cjs"),
+      bundle: true,
+      platform: "node",
+      format: "cjs",
+      packages: "external",
+      define: extDefine("4.5.6"),
+      logLevel: "silent",
     });
     const headers: string[] = [];
     vi.stubGlobal("fetch", async (_u: string, init: RequestInit) => {
@@ -40,11 +46,18 @@ describe("bundled extension client id", () => {
 
 describe("task_query on a hub error", () => {
   const run = async (status: number) => {
-    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ error: status === 404 ? "no such item" : "boom", code: status === 404 ? "not_found" : "internal" }), { status }));
+    vi.stubGlobal(
+      "fetch",
+      async () =>
+        new Response(JSON.stringify({ error: status === 404 ? "no such item" : "boom", code: status === 404 ? "not_found" : "internal" }), { status }),
+    );
     const den = mkdtempSync(join(tmpdir(), "work-version-den-"));
     dirs.push(den);
     vi.stubEnv("PI_SUBAGENT_AGENT", "");
-    const ext = createTasksExtension({}, { wolfDen: den, wolfName: "howler", domains: ["personal"], wolfConfig: {}, env: { WORK_ENDPOINT: "http://hub/w", WORK_TOKEN: "tok" } as never });
+    const ext = createTasksExtension(
+      {},
+      { wolfDen: den, wolfName: "howler", domains: ["personal"], wolfConfig: {}, env: { WORK_ENDPOINT: "http://hub/w", WORK_TOKEN: "tok" } as never },
+    );
     const q = ext.tools!.find((t) => t.name === "task_query")!;
     return q.execute({ id: "work-personal-abcd123" }, { cwd: den, wolfDen: den, wolfName: "howler", conversationId: 1 } as never);
   };

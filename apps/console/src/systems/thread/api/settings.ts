@@ -7,5 +7,5 @@ import type { ThreadSettingsPatch } from "@wolfpack/protocol";
 export type SettingsClient = Pick<V1Api, "threads">;
 
 export function createSettingsWriter(client: SettingsClient): (id: string, patch: ThreadSettingsPatch) => Promise<unknown> {
-	return (id, patch) => client.threads.update({ path: { id }, body: patch });
+  return (id, patch) => client.threads.update({ path: { id }, body: patch });
 }

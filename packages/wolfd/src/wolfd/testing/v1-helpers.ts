@@ -30,7 +30,10 @@ export interface WolfApi {
    * `timeoutMs` throws "watchTurn timed out" (never returns quietly), and a caller `signal` abort (even a pre-aborted one) ends it silently.
    */
   watchTurn(id: string, opts?: WatchTurnOptions): AsyncGenerator<TurnEvent>;
-  createThread(wolf: string, body: { kind: "home" } | { kind: "feature"; workItemId: string; firstPrompt?: string; openerThreadId?: string }): ReturnType<Threads["create"]>;
+  createThread(
+    wolf: string,
+    body: { kind: "home" } | { kind: "feature"; workItemId: string; firstPrompt?: string; openerThreadId?: string },
+  ): ReturnType<Threads["create"]>;
   /** The thread's children (one page, `items`). */
   listChildren(id: string, opts?: { all?: boolean }): Promise<Awaited<ReturnType<Threads["children"]>>["items"]>;
   /** A subagent thread's ledger entries, oldest first. */
@@ -40,15 +43,27 @@ export interface WolfApi {
     answer(id: string, callId: string, answers: CardAnswers, tool?: string): ReturnType<Threads["answerCard"]>;
     save(id: string, callId: string, page: number, answers: CardAnswers, opts?: { goto?: number; stepsKey?: string }): Promise<unknown>;
     note(id: string, callId: string, note: { text?: string; attachments?: string[] }): Promise<unknown>;
-    submit(id: string, callId: string, body?: { answers?: CardAnswers; tool?: string; note?: { text?: string; attachments?: string[] }; stepsKey?: string }): ReturnType<Threads["submitCard"]>;
-    bindText(id: string, callId: string, qid: string, text: string, attachments?: string[], multi?: { picked: string[]; others: string[] }, stepsKey?: string): Promise<unknown>;
+    submit(
+      id: string,
+      callId: string,
+      body?: { answers?: CardAnswers; tool?: string; note?: { text?: string; attachments?: string[] }; stepsKey?: string },
+    ): ReturnType<Threads["submitCard"]>;
+    bindText(
+      id: string,
+      callId: string,
+      qid: string,
+      text: string,
+      attachments?: string[],
+      multi?: { picked: string[]; others: string[] },
+      stepsKey?: string,
+    ): Promise<unknown>;
     skip(id: string, callId: string): ReturnType<Threads["skipCard"]>;
   };
   uploadAttachment(id: string, data: Uint8Array | Blob, opts: { mimeType: string; name?: string }): ReturnType<V1Api["attachments"]["uploadToThread"]>;
 }
 
 export function wolfApi(baseUrl: string, opts: Partial<V1ClientOptions> = {}): WolfApi {
-  const v1 = createV1Client({ baseUrl, skipRequestValidation: true, ...opts }) // rigs test the server's own validation;
+  const v1 = createV1Client({ baseUrl, skipRequestValidation: true, ...opts }); // rigs test the server's own validation;
   return {
     v1,
     getThread: (id, query) => v1.threads.get({ path: { id }, ...(query ? { query } : {}) }),
@@ -57,21 +72,33 @@ export function wolfApi(baseUrl: string, opts: Partial<V1ClientOptions> = {}): W
       return (await v1.threads.list({ query } as never)).items;
     },
     submit: (id, input, o = {}) =>
-      v1.threads.submit({ path: { id }, body: { input, whenBusy: o.whenBusy ?? "reject", ...(o.attachments?.length ? { attachments: o.attachments } : {}) } as never }),
+      v1.threads.submit({
+        path: { id },
+        body: { input, whenBusy: o.whenBusy ?? "reject", ...(o.attachments?.length ? { attachments: o.attachments } : {}) } as never,
+      }),
     async *watchTurn(id, o = {}) {
       if (o.signal?.aborted) return;
       const ctl = new AbortController();
       let timedOut = false;
       let ended = false;
-      const timer = setTimeout(() => { timedOut = true; ctl.abort(); }, o.timeoutMs ?? 60_000);
+      const timer = setTimeout(() => {
+        timedOut = true;
+        ctl.abort();
+      }, o.timeoutMs ?? 60_000);
       const onAbort = () => ctl.abort();
       o.signal?.addEventListener("abort", onAbort, { once: true });
       try {
         for await (const ev of v1.threads.stream({ path: { id } }, { signal: ctl.signal, ...(o.cursor ? { lastEventId: o.cursor } : {}) })) {
           const e = ev as ProtocolThreadEvent;
-          if (e.type === "snapshot") { o.onSnapshot?.(e); continue; }
+          if (e.type === "snapshot") {
+            o.onSnapshot?.(e);
+            continue;
+          }
           yield e;
-          if (e.type === "turn-end") { ended = true; return; }
+          if (e.type === "turn-end") {
+            ended = true;
+            return;
+          }
         }
       } finally {
         clearTimeout(timer);
@@ -81,15 +108,31 @@ export function wolfApi(baseUrl: string, opts: Partial<V1ClientOptions> = {}): W
       if (!ended && !o.signal?.aborted) throw new Error(`watchTurn: the stream for ${id} ended without a turn-end`);
     },
     createThread: (wolf, body) => v1.threads.create({ body: { ...body, wolf } as never }),
-    async listChildren(id, o = {}) { return (await v1.threads.children({ path: { id }, ...(o.all ? { query: { all: "1" as const } } : {}) } as never)).items; },
-    async getLedger(id) { return (await v1.threads.ledger({ path: { id } })).entries; },
+    async listChildren(id, o = {}) {
+      return (await v1.threads.children({ path: { id }, ...(o.all ? { query: { all: "1" as const } } : {}) } as never)).items;
+    },
+    async getLedger(id) {
+      return (await v1.threads.ledger({ path: { id } })).entries;
+    },
     cards: {
       answer: (id, callId, answers, tool) => v1.threads.answerCard({ path: { id, callId }, body: { answers, ...(tool ? { tool } : {}) } as never }),
-      save: (id, callId, page, answers, o = {}) => v1.threads.saveCardPage({ path: { id, callId, page: String(page) }, body: { answers, ...(o.goto !== undefined ? { goto: o.goto } : {}), ...(o.stepsKey ? { stepsKey: o.stepsKey } : {}) } as never }),
-      note: (id, callId, n) => v1.threads.putCardNote({ path: { id, callId }, body: { ...(n.text ? { text: n.text } : {}), ...(n.attachments?.length ? { attachments: n.attachments } : {}) } as never }),
+      save: (id, callId, page, answers, o = {}) =>
+        v1.threads.saveCardPage({
+          path: { id, callId, page: String(page) },
+          body: { answers, ...(o.goto !== undefined ? { goto: o.goto } : {}), ...(o.stepsKey ? { stepsKey: o.stepsKey } : {}) } as never,
+        }),
+      note: (id, callId, n) =>
+        v1.threads.putCardNote({
+          path: { id, callId },
+          body: { ...(n.text ? { text: n.text } : {}), ...(n.attachments?.length ? { attachments: n.attachments } : {}) } as never,
+        }),
       submit: (id, callId, body = {}) => v1.threads.submitCard({ path: { id, callId }, body: body as never }),
       // Empty text and empty attachments are left out, so "neither" reaches the server as `{}` and is refused there (400).
-      bindText: (id, callId, qid, text, attachments, multi, stepsKey) => v1.threads.bindCardText({ path: { id, callId, qid }, body: { ...(text ? { text } : {}), ...(attachments?.length ? { attachments } : {}), ...(multi ?? {}), ...(stepsKey ? { stepsKey } : {}) } as never }),
+      bindText: (id, callId, qid, text, attachments, multi, stepsKey) =>
+        v1.threads.bindCardText({
+          path: { id, callId, qid },
+          body: { ...(text ? { text } : {}), ...(attachments?.length ? { attachments } : {}), ...(multi ?? {}), ...(stepsKey ? { stepsKey } : {}) } as never,
+        }),
       skip: (id, callId) => v1.threads.skipCard({ path: { id, callId } }),
     },
     uploadAttachment: (id, data, o) => v1.attachments.uploadToThread({ path: { id }, body: data, name: o.name ?? "", mime: o.mimeType }),

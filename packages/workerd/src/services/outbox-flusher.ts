@@ -31,7 +31,8 @@ export function createOutboxFlusher(o: OutboxFlusherOptions): OutboxFlusher {
   const report = (r: FlushResult): void => {
     const held = o.outbox.held().length;
     const parts: string[] = [];
-    if (r.blocked) parts.push(`blocked on ${r.blocked.id} (${r.blocked.type}, attempt ${r.blocked.attempts}, next ${r.blocked.nextAttemptAt}): ${r.blocked.lastError}`);
+    if (r.blocked)
+      parts.push(`blocked on ${r.blocked.id} (${r.blocked.type}, attempt ${r.blocked.attempts}, next ${r.blocked.nextAttemptAt}): ${r.blocked.lastError}`);
     if (held) parts.push(`${held} write${held === 1 ? "" : "s"} held for an owner decision`);
     const status = parts.join("; ");
     if (status !== lastStatus) o.log(status ? `[workerd] outbox: ${status}` : "[workerd] outbox: clear");

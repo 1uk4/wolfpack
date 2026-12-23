@@ -206,10 +206,17 @@ export function composeProjectContext(input: ProjectContextInput): ProjectContex
   const identity = loadIdentity(input);
   const ws = input.workspace;
   const hubOwns = !!ws && (ws.source === "hub" || !!ws.instructions);
-  if (ws?.source === "hub" && !ws.instructions) input.log?.(`warn: workspace ${ws.id}: instructions source is the hub but no instructions doc is available; the repo AGENTS.md is not loaded`);
+  if (ws?.source === "hub" && !ws.instructions)
+    input.log?.(`warn: workspace ${ws.id}: instructions source is the hub but no instructions doc is available; the repo AGENTS.md is not loaded`);
   const rootDir = resolve(ws?.root ?? input.cwd);
   const inside = ws ? resolve(input.cwd) === rootDir || resolve(input.cwd).startsWith(rootDir === "/" ? "/" : rootDir + "/") : false;
-  const walked: FoundFile[] = ws && inside ? agentsFiles(input, hubOwns) : (() => { const f = findUp("AGENTS.md", input.cwd, input.home); return f ? [f] : []; })();
+  const walked: FoundFile[] =
+    ws && inside
+      ? agentsFiles(input, hubOwns)
+      : (() => {
+          const f = findUp("AGENTS.md", input.cwd, input.home);
+          return f ? [f] : [];
+        })();
   const kept = walked.filter((f) => !(identity && sameFile(f.path, identity.path)));
   const agents = kept[0];
   const claude = findUp("CLAUDE.md", input.cwd, input.home);
@@ -218,22 +225,49 @@ export function composeProjectContext(input: ProjectContextInput): ProjectContex
   const blocks: PromptBlock[] = [];
   const add = (id: string, label: string, source: string, text: string) => blocks.push({ id, label, source, text });
   const domains = input.domains?.length ? ` Domains: ${input.domains.join(", ")}.` : "";
-  add("header", "Header (name, domains, workspace)", "packages/wolfd/src/wolfd/context/context.ts", `You are ${input.name}, a wolf in the wolfpack.${domains} Your workspace is ${input.cwd}.`);
+  add(
+    "header",
+    "Header (name, domains, workspace)",
+    "packages/wolfd/src/wolfd/context/context.ts",
+    `You are ${input.name}, a wolf in the wolfpack.${domains} Your workspace is ${input.cwd}.`,
+  );
   if (identity) add("identity", "Identity", identity.path, `# Identity (${identity.path})\n\n${identity.text.trim()}`);
   if (input.wolfHome) {
     const roster = formatRosterLines(discoverAgents({ cwd: input.cwd, agentDir: join(input.wolfHome, "agent") }));
     const rules = orchestratorRules({ opsRef: opsRef(), surface: "wolfd", wolfHome: input.wolfHome });
-    add("orchestrator", "Orchestrator rules and subagent roster", "packages/agents/prompts/orchestrator-rules.md (override: <wolf-home>/agent/prompts/orchestrator-rules.md); roster from <wolf-home>/agent/agents", `# Orchestrator rules\n\n${rules}\n\nSubagent roster:\n${roster.length ? roster.join("\n") : "No subagent definitions found."}`);
+    add(
+      "orchestrator",
+      "Orchestrator rules and subagent roster",
+      "packages/agents/prompts/orchestrator-rules.md (override: <wolf-home>/agent/prompts/orchestrator-rules.md); roster from <wolf-home>/agent/agents",
+      `# Orchestrator rules\n\n${rules}\n\nSubagent roster:\n${roster.length ? roster.join("\n") : "No subagent definitions found."}`,
+    );
   }
-  if (ws?.instructions) add("workspace-instructions", "Workspace instructions", `hub: workspace ${ws.id} instructions r${ws.instructions.revision}${ws.stale ? " (cached, hub unreachable)" : ""}`, `# Workspace instructions (${ws.id}, r${ws.instructions.revision})\n\n${ws.instructions.text.trim()}`);
+  if (ws?.instructions)
+    add(
+      "workspace-instructions",
+      "Workspace instructions",
+      `hub: workspace ${ws.id} instructions r${ws.instructions.revision}${ws.stale ? " (cached, hub unreachable)" : ""}`,
+      `# Workspace instructions (${ws.id}, r${ws.instructions.revision})\n\n${ws.instructions.text.trim()}`,
+    );
   for (const f of kept.reverse()) add("agents-md", "Project AGENTS.md", f.path, `# AGENTS.md (${f.path})\n\n${f.text.trim()}`);
   if (claude) add("claude-md", "Project CLAUDE.md", claude.path, `# CLAUDE.md (${claude.path})\n\n${claude.text.trim()}`);
   if (skills.length) {
     const list = skills.map((s) => `- ${s.name}${s.description ? `: ${s.description}` : ""} (${s.path})`).join("\n");
-    add("skills", "Skills index", join(input.den, "skills"), `# Skills\n\nRead a skill's SKILL.md with the read tool when its description matches the task.\n\n${list}`);
+    add(
+      "skills",
+      "Skills index",
+      join(input.den, "skills"),
+      `# Skills\n\nRead a skill's SKILL.md with the read tool when its description matches the task.\n\n${list}`,
+    );
   }
   const so = input.structuredOutput === undefined ? DEFAULT_STRUCTURED_OUTPUT_GUIDANCE : input.structuredOutput;
-  if (so !== false && so.trim()) add("structured-output", "Structured output guidance", "wolf.yaml prompts.structuredOutput (default: DEFAULT_STRUCTURED_OUTPUT_GUIDANCE in packages/wolfd/src/wolfd/context/context.ts)", `# Structured output\n\n${so.trim()}`);
+  if (so !== false && so.trim())
+    add(
+      "structured-output",
+      "Structured output guidance",
+      "wolf.yaml prompts.structuredOutput (default: DEFAULT_STRUCTURED_OUTPUT_GUIDANCE in packages/wolfd/src/wolfd/context/context.ts)",
+      `# Structured output\n\n${so.trim()}`,
+    );
   add("ending-turn", "Ending a turn", "packages/wolfd/src/wolfd/context/context.ts ENDING_TURN_GUIDANCE", `# Ending a turn\n\n${ENDING_TURN_GUIDANCE}`);
   return { identity, agents, claude, skills, instructions: blocks.map((b) => b.text).join("\n\n"), blocks };
 }

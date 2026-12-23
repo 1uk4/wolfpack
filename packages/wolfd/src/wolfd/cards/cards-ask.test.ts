@@ -8,11 +8,28 @@ import { messagesFromEntries } from "../threads/messages.js";
 
 const free = (id: string, ask = id): AskQuestion => ({ id, ask, kind: "free", context: `ctx ${id}` });
 const choice: AskQuestion = { id: "pick", ask: "Pick", kind: "single", choices: [{ label: "A", value: "a", tradeoff: "t" }] };
-const twoPages = () => askCard({ pages: [{ title: "P1", questions: [free("q1"), choice] }, { title: "P2", questions: [free("q2")] }] });
-const threePages = () => askCard({ pages: [{ title: "P1", questions: [free("q1")] }, { title: "P2", questions: [free("q2")] }, { title: "P3", questions: [free("q3")] }] });
+const twoPages = () =>
+  askCard({
+    pages: [
+      { title: "P1", questions: [free("q1"), choice] },
+      { title: "P2", questions: [free("q2")] },
+    ],
+  });
+const threePages = () =>
+  askCard({
+    pages: [
+      { title: "P1", questions: [free("q1")] },
+      { title: "P2", questions: [free("q2")] },
+      { title: "P3", questions: [free("q3")] },
+    ],
+  });
 
 const toolEntry = (id: number, callId: string, card: unknown) =>
-  ({ id, kind: "pi.tool_result", model: [{ role: "toolResult", toolCallId: callId, toolName: "ask", content: [], timestamp: 1, details: { [CARD_DETAILS_KEY]: card } }] }) as never;
+  ({
+    id,
+    kind: "pi.tool_result",
+    model: [{ role: "toolResult", toolCallId: callId, toolName: "ask", content: [], timestamp: 1, details: { [CARD_DETAILS_KEY]: card } }],
+  }) as never;
 const answerEntry = (id: number, callId: string, answers: object) => ({ id, kind: CARD_ANSWER_KIND, data: { cards: [{ callId, answers }] } }) as never;
 const userEntry = (id: number) => ({ id, kind: "pi.user", model: [{ role: "user", content: "hi" }] }) as never;
 
@@ -24,12 +41,24 @@ const open = (card = twoPages()) => {
 const revision = (ids: string[]) => askCard({ pages: [{ title: "New", questions: ids.map((i) => free(i)) }] }, "c");
 
 describe("transcript record of a submitted ask", () => {
-	it("the call carries every page's answers and the owner's note", () => {
-		const assistant = { id: 1, kind: "pi.assistant", model: [{ role: "assistant", timestamp: 1, content: [{ type: "toolCall", id: "c", name: "ask", arguments: {} }] }] } as never;
-		const entry = { id: 3, kind: CARD_ANSWER_KIND, data: { cards: [{ callId: "c", answers: { q1: { value: "x" }, q2: { value: "y" } }, note: { text: "mind the budget", attachments: ["a1"] } }] } } as never;
-		const [m] = messagesFromEntries([assistant, toolEntry(2, "c", twoPages()), entry]);
-		expect(m!.tools![0]).toMatchObject({ closed: "answered", answer: { q1: { value: "x" }, q2: { value: "y" } }, note: { text: "mind the budget", attachments: ["a1"] } });
-	});
+  it("the call carries every page's answers and the owner's note", () => {
+    const assistant = {
+      id: 1,
+      kind: "pi.assistant",
+      model: [{ role: "assistant", timestamp: 1, content: [{ type: "toolCall", id: "c", name: "ask", arguments: {} }] }],
+    } as never;
+    const entry = {
+      id: 3,
+      kind: CARD_ANSWER_KIND,
+      data: { cards: [{ callId: "c", answers: { q1: { value: "x" }, q2: { value: "y" } }, note: { text: "mind the budget", attachments: ["a1"] } }] },
+    } as never;
+    const [m] = messagesFromEntries([assistant, toolEntry(2, "c", twoPages()), entry]);
+    expect(m!.tools![0]).toMatchObject({
+      closed: "answered",
+      answer: { q1: { value: "x" }, q2: { value: "y" } },
+      note: { text: "mind the budget", attachments: ["a1"] },
+    });
+  });
 });
 
 describe("paged ask card draft in the tracker", () => {
@@ -114,7 +143,10 @@ describe("ask_revise against the draft", () => {
     t.apply(toolEntry(3, "rev", revision(["n1", "n2"])));
     const p = t.pending();
     expect(p.map((x) => x.callId)).toEqual(["c"]); // the revise is not a card of its own
-    expect(p[0].card.steps).toEqual([{ title: "P1", fields: ["q1", "pick"] }, { title: "New", fields: ["n1", "n2"] }]);
+    expect(p[0].card.steps).toEqual([
+      { title: "P1", fields: ["q1", "pick"] },
+      { title: "New", fields: ["n1", "n2"] },
+    ]);
     expect(p[0].pageAnswers).toEqual({ q1: { value: "x" } });
     expect(p[0]).toMatchObject({ pageIndex: 1, reached: 1 }); // the answered page and the cursor survive the revise
   });
@@ -154,7 +186,16 @@ describe("the result text and the supersede note", () => {
       tool: "ask",
       paged: true,
       fields: [
-        { id: "mode", kind: "single", label: "Mode?", options: [{ label: "Yes", value: "yes" }, { label: "No", value: "no" }], allowOther: false },
+        {
+          id: "mode",
+          kind: "single",
+          label: "Mode?",
+          options: [
+            { label: "Yes", value: "yes" },
+            { label: "No", value: "no" },
+          ],
+          allowOther: false,
+        },
         { id: "why", kind: "free-text", label: "Why?", showIf: { field: "mode", equals: "yes" } },
       ],
       steps: [{ title: "P1", fields: ["mode", "why"] }],
@@ -165,7 +206,14 @@ describe("the result text and the supersede note", () => {
   });
 
   it("lists every page with its numbered questions, then the note and the go-ahead", () => {
-    const text = answerText([{ callId: "c", card: twoPages(), answers: { q1: { value: "x" }, pick: { value: "a" }, q2: { value: "y" } }, note: { text: "mind it", attachments: ["i1", "i2"] } }]);
+    const text = answerText([
+      {
+        callId: "c",
+        card: twoPages(),
+        answers: { q1: { value: "x" }, pick: { value: "a" }, q2: { value: "y" } },
+        note: { text: "mind it", attachments: ["i1", "i2"] },
+      },
+    ]);
     expect(text).toContain('Page 1 of 2 ("P1"):');
     expect(text).toContain("- Q1 q1: x");
     expect(text).toContain('Page 2 of 2 ("P2"):');
@@ -193,7 +241,11 @@ describe("askRecord", () => {
     const card = twoPages();
     const rec = askRecord(card, { q1: { value: "x" } }, 1, "superseded");
     expect(rec.state).toBe("superseded");
-    expect(rec.items.map((i) => [i.id, i.state, i.context])).toEqual([["q1", "answered", "ctx q1"], ["pick", "skipped", undefined], ["q2", "unanswered", "ctx q2"]]);
+    expect(rec.items.map((i) => [i.id, i.state, i.context])).toEqual([
+      ["q1", "answered", "ctx q1"],
+      ["pick", "skipped", undefined],
+      ["q2", "unanswered", "ctx q2"],
+    ]);
     expect(askRecord(card, { q1: { value: "x" }, q2: { value: "y" } }, 2).state).toBe("answered");
   });
 });

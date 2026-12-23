@@ -41,6 +41,8 @@ describe("hubd rebuild host", () => {
   });
 
   it("lets --host win over HUBD_HOST, and keeps a hostname as is", async () => {
-    expect(await run(["--host", "my-hub.example.ts.net", "--port", "3150"], { HUBD_HOST: "10.0.0.5" })).toBe("http://my-hub.example.ts.net:3150/v1/admin/kb/rebuild/plans");
+    expect(await run(["--host", "my-hub.example.ts.net", "--port", "3150"], { HUBD_HOST: "10.0.0.5" })).toBe(
+      "http://my-hub.example.ts.net:3150/v1/admin/kb/rebuild/plans",
+    );
   });
 });

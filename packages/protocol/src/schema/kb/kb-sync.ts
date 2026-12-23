@@ -2,7 +2,8 @@
 import { z } from "zod";
 
 /** Paths the hub versions and serves, relative to `kb/base/domains/<domain>/`. Wider than KB_COMMIT_PATH: also entry history. */
-export const KB_SYNC_PATH = /^(entries\/[A-Za-z0-9._~-]+\.md|versions\/(?!\.{1,2}\/)[A-Za-z0-9._~-]+\/[A-Za-z0-9._~-]+\.md|retired\/[A-Za-z0-9._~-]+\.md|_registry\.md|_digest\.json|INDEX\.md|RETIRED\.md)$/;
+export const KB_SYNC_PATH =
+  /^(entries\/[A-Za-z0-9._~-]+\.md|versions\/(?!\.{1,2}\/)[A-Za-z0-9._~-]+\/[A-Za-z0-9._~-]+\.md|retired\/[A-Za-z0-9._~-]+\.md|_registry\.md|_digest\.json|INDEX\.md|RETIRED\.md)$/;
 const hash = z.string().regex(/^sha256:[0-9a-f]{64}$/);
 const path = z.string().regex(KB_SYNC_PATH);
 
@@ -28,7 +29,13 @@ export const KbChangesResponseSchema = z.discriminatedUnion("status", [
 ]);
 export type KbChangesResponse = z.infer<typeof KbChangesResponseSchema>;
 
-export const KbManifestResponseSchema = z.object({ domain: z.string(), epoch: z.string(), revision: z.number().int(), floor: z.number().int(), files: z.record(path, hash) });
+export const KbManifestResponseSchema = z.object({
+  domain: z.string(),
+  epoch: z.string(),
+  revision: z.number().int(),
+  floor: z.number().int(),
+  files: z.record(path, hash),
+});
 export type KbManifestResponse = z.infer<typeof KbManifestResponseSchema>;
 
 export const KbManifestDiffRequestSchema = z.object({ files: z.record(z.string(), hash), maxBytes: z.number().int().positive().optional() }).strict();

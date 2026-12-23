@@ -74,7 +74,8 @@ export function createRequest(ctx: RelayCtx, deps: RequestDeps) {
 
   const handle = (req: IncomingMessage, res: ServerResponse, wolf: string, path: string, body?: Buffer) => start(req, res, wolf, path, false, body);
 
-  const handleThread = (req: IncomingMessage, res: ServerResponse, wolf: string, path: string, opts?: { stream?: boolean; body?: Buffer }) => start(req, res, wolf, path, !!opts?.stream, opts?.body);
+  const handleThread = (req: IncomingMessage, res: ServerResponse, wolf: string, path: string, opts?: { stream?: boolean; body?: Buffer }) =>
+    start(req, res, wolf, path, !!opts?.stream, opts?.body);
 
   async function start(req: IncomingMessage, res: ServerResponse, wolf: string, path: string, wantSse: boolean, preBody?: Buffer): Promise<void> {
     // Only origin-form paths cross the link (an absolute-form or `//host` target is never forwarded, whatever the worker does with it).
@@ -101,7 +102,10 @@ export function createRequest(ctx: RelayCtx, deps: RequestDeps) {
       req.resume();
       const state = hostId ? presence : "offline";
       const why = hostId ? `host ${hostId} is ${state}` : "it has no connected host";
-      return envelope(res, 503, "engine_error", `wolf ${wolf.slice(0, 64)} is ${state}: ${why}`, true, { presence: state, ...(hostId ? { host: hostId } : {}) });
+      return envelope(res, 503, "engine_error", `wolf ${wolf.slice(0, 64)} is ${state}: ${why}`, true, {
+        presence: state,
+        ...(hostId ? { host: hostId } : {}),
+      });
     }
     if ((perHost.get(hostId) ?? 0) >= LINK_RELAY_MAX_INFLIGHT) {
       req.resume();
@@ -111,7 +115,8 @@ export function createRequest(ctx: RelayCtx, deps: RequestDeps) {
     if (req.method === "POST" && UPLOAD_PATH.test(path)) {
       const declared = req.headers["content-length"] === undefined ? NaN : Number(req.headers["content-length"]);
       // Refused from the declared length before the machine hears of it.
-      if (Number.isFinite(declared) && declared > settings.attachmentMaxBytes) return refuseUpload(req, res, `attachment over the ${settings.attachmentMaxBytes} byte limit`);
+      if (Number.isFinite(declared) && declared > settings.attachmentMaxBytes)
+        return refuseUpload(req, res, `attachment over the ${settings.attachmentMaxBytes} byte limit`);
       if (o.link.relayBody(hostId)) {
         if (ctx.uploads >= settings.maxUploads) {
           req.resume();
@@ -122,7 +127,14 @@ export function createRequest(ctx: RelayCtx, deps: RequestDeps) {
       // An older machine cannot take a streamed body: only what fits the buffered relay path (<= LINK_RELAY_MAX_BODY) goes, whole.
       if (Number.isFinite(declared) && declared > LINK_RELAY_MAX_BODY) {
         req.resume();
-        return envelope(res, 503, "engine_error", `wolf ${wolf.slice(0, 64)}'s machine must be updated to take attachments over ${LINK_RELAY_MAX_BODY} bytes`, false, { host: hostId });
+        return envelope(
+          res,
+          503,
+          "engine_error",
+          `wolf ${wolf.slice(0, 64)}'s machine must be updated to take attachments over ${LINK_RELAY_MAX_BODY} bytes`,
+          false,
+          { host: hostId },
+        );
       }
     }
     const body = preBody ?? (await readBody(req));
@@ -147,7 +159,15 @@ export function createRequest(ctx: RelayCtx, deps: RequestDeps) {
       abort(id, p, () => envelope(res, 504, "machine_timeout", `wolf ${wolf.slice(0, 64)} did not answer in time`, true, { presence: "online", host: hostId }));
     }, headTimeoutMs);
     p.headTimer.unref();
-    const sent = o.link.sendToHost(hostId, { t: "req", id, method: req.method ?? "GET", path, headers, wolf, ...(body.length ? { body: body.toString("base64") } : {}) });
+    const sent = o.link.sendToHost(hostId, {
+      t: "req",
+      id,
+      method: req.method ?? "GET",
+      path,
+      headers,
+      wolf,
+      ...(body.length ? { body: body.toString("base64") } : {}),
+    });
     if (!sent) {
       finish(id, p);
       const state = o.link.presence(hostId);
@@ -214,7 +234,10 @@ export function createRequest(ctx: RelayCtx, deps: RequestDeps) {
     // rerr
     finish(f.id, p);
     if (p.err || p.held) return envelope(res, 502, "engine_error", `worker failed the request: ${f.code}`, true);
-    if (!p.started) return envelope(res, 502, "engine_error", `worker failed the request: ${f.code}${f.message ? `: ${f.message.slice(0, 200)}` : ""}`, true, { code: f.code.slice(0, 40) });
+    if (!p.started)
+      return envelope(res, 502, "engine_error", `worker failed the request: ${f.code}${f.message ? `: ${f.message.slice(0, 200)}` : ""}`, true, {
+        code: f.code.slice(0, 40),
+      });
     res.destroy();
   }
 

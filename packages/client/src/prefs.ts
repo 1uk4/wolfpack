@@ -7,7 +7,10 @@ import type { V1Api } from "./routes/client.js";
 /** The hub's per-key cap (packages/hubd/src/services/settings/prefs.ts MAX_PREF_BYTES), in serialized UTF-8 bytes. */
 export const MAX_PREF_BYTES = 32 * 1024;
 
-export interface CachedPref { value: unknown; /** ISO time the hub last confirmed this value. */ asOf: string }
+export interface CachedPref {
+  value: unknown;
+  /** ISO time the hub last confirmed this value. */ asOf: string;
+}
 
 /** Where the device keeps its copy. Async so an IndexedDB store can slot in (F16-7). */
 export interface PrefsCache {
@@ -15,10 +18,18 @@ export interface PrefsCache {
   set(key: string, entry: CachedPref): Promise<void>;
 }
 
-export interface PrefRead<T> { value: T | null; /** True when the hub was unreachable and this is the device copy. */ cached: boolean; /** ISO time the hub last confirmed this value. */ asOf: string }
+export interface PrefRead<T> {
+  value: T | null;
+  /** True when the hub was unreachable and this is the device copy. */ cached: boolean;
+  /** ISO time the hub last confirmed this value. */ asOf: string;
+}
 
 export class PrefTooLargeError extends Error {
-  constructor(readonly key: string, readonly bytes: number, readonly capBytes: number = MAX_PREF_BYTES) {
+  constructor(
+    readonly key: string,
+    readonly bytes: number,
+    readonly capBytes: number = MAX_PREF_BYTES,
+  ) {
     super(`pref "${key}" is too large (${bytes} bytes; the cap is ${capBytes} bytes per key)`);
     this.name = "PrefTooLargeError";
   }
@@ -43,7 +54,12 @@ const CACHE_PREFIX = "wolfpack.prefs.";
 
 export function memoryPrefsCache(): PrefsCache {
   const m = new Map<string, CachedPref>();
-  return { get: async (k) => m.get(k), set: async (k, e) => { m.set(k, e); } };
+  return {
+    get: async (k) => m.get(k),
+    set: async (k, e) => {
+      m.set(k, e);
+    },
+  };
 }
 
 export function storagePrefsCache(storage: StorageLike): PrefsCache {
@@ -54,16 +70,31 @@ export function storagePrefsCache(storage: StorageLike): PrefsCache {
         if (raw === null) return undefined;
         const p = JSON.parse(raw) as Partial<CachedPref>;
         return typeof p.asOf === "string" ? { value: p.value, asOf: p.asOf } : undefined;
-      } catch { return undefined; }
+      } catch {
+        return undefined;
+      }
     },
-    async set(key, entry) { try { storage.setItem(CACHE_PREFIX + key, JSON.stringify(entry)); } catch { /* quota: keep going uncached */ } },
+    async set(key, entry) {
+      try {
+        storage.setItem(CACHE_PREFIX + key, JSON.stringify(entry));
+      } catch {
+        /* quota: keep going uncached */
+      }
+    },
   };
 }
 
 /** localStorage when the page has one, otherwise memory. */
 export function defaultPrefsCache(): PrefsCache {
   const ls = (globalThis as { localStorage?: StorageLike }).localStorage;
-  if (ls) { try { ls.getItem(CACHE_PREFIX); return storagePrefsCache(ls); } catch { /* blocked */ } }
+  if (ls) {
+    try {
+      ls.getItem(CACHE_PREFIX);
+      return storagePrefsCache(ls);
+    } catch {
+      /* blocked */
+    }
+  }
   return memoryPrefsCache();
 }
 

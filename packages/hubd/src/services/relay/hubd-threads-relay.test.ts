@@ -7,7 +7,15 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { connect } from "node:net";
-import { findV1Route, LINK_PROTOCOL_VERSION, LINK_RELAY_MAX_BODY, LINK_RELAY_CHUNK_BYTES, parseLinkFrame, type LinkFrame, type ThreadRelaySettings } from "@wolfpack/protocol";
+import {
+  findV1Route,
+  LINK_PROTOCOL_VERSION,
+  LINK_RELAY_MAX_BODY,
+  LINK_RELAY_CHUNK_BYTES,
+  parseLinkFrame,
+  type LinkFrame,
+  type ThreadRelaySettings,
+} from "@wolfpack/protocol";
 import { createTokenStore } from "../auth/auth.js";
 import { createHubServer, type HubServer } from "../../server.js";
 import { OP, seedTokens } from "../../testing/tokens.js";
@@ -69,7 +77,15 @@ async function machine(hostId: string, wolves: string[], onReq: (m: Machine, r: 
     if (p.frame.t === "req") onReq(m, p.frame);
   });
   await new Promise<void>((res, rej) => (ws.once("open", () => res()), ws.once("error", rej)));
-  m.send({ t: "hello", v: LINK_PROTOCOL_VERSION, hostId, laptop: false, wolves: wolves.map((name) => ({ name, domains: [] })), kbRevisions: {}, ...helloExtra });
+  m.send({
+    t: "hello",
+    v: LINK_PROTOCOL_VERSION,
+    hostId,
+    laptop: false,
+    wolves: wolves.map((name) => ({ name, domains: [] })),
+    kbRevisions: {},
+    ...helloExtra,
+  });
   await eventually(() => frames.some((f) => f.t === "welcome"), "welcome");
   return m;
 }
@@ -418,7 +434,8 @@ describe("hub thread relay", () => {
   });
 
   it("relays a workspace's branch tree to the wolf that hosts it; an unhosted workspace is 404 and a worker token is refused", async () => {
-    const post = (path: string, body: unknown) => fetch(`${hub.url}${path}`, { method: "POST", headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const post = (path: string, body: unknown) =>
+      fetch(`${hub.url}${path}`, { method: "POST", headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify(body) });
     expect((await post("/v1/workspaces", { name: "ranger" })).status).toBe(201);
     expect((await post("/v1/workspaces", { name: "empty" })).status).toBe(201);
     expect((await packSeeder(hub.url, OP).wolf("alpha", { domains: ["ranger"] })).status).toBe(201);
@@ -434,7 +451,8 @@ describe("hub thread relay", () => {
   });
 
   it("branch tree prefers a connected wolf over an earlier offline one, and is 503 when none is connected", async () => {
-    const post = (path: string, body: unknown) => fetch(`${hub.url}${path}`, { method: "POST", headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const post = (path: string, body: unknown) =>
+      fetch(`${hub.url}${path}`, { method: "POST", headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify(body) });
     expect((await post("/v1/workspaces", { name: "ranger" })).status).toBe(201);
     expect((await packSeeder(hub.url, OP).wolf("alpha", { domains: ["ranger"] })).status).toBe(201);
     expect((await packSeeder(hub.url, OP).wolf("beta", { domains: ["ranger"] })).status).toBe(201);
@@ -452,7 +470,8 @@ describe("hub thread relay", () => {
   });
 
   it("branch tree moves past a wolf that does not serve the workspace to the one with the checkout; all 404 stays 404", async () => {
-    const post = (path: string, body: unknown) => fetch(`${hub.url}${path}`, { method: "POST", headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const post = (path: string, body: unknown) =>
+      fetch(`${hub.url}${path}`, { method: "POST", headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify(body) });
     expect((await post("/v1/workspaces", { name: "ranger" })).status).toBe(201);
     expect((await packSeeder(hub.url, OP).wolf("alpha", { domains: ["ranger"] })).status).toBe(201);
     expect((await packSeeder(hub.url, OP).wolf("beta", { domains: ["ranger"] })).status).toBe(201);
@@ -468,7 +487,8 @@ describe("hub thread relay", () => {
   });
 
   it("branch tree is 404 when every subscribed wolf answers not served", async () => {
-    const post = (path: string, body: unknown) => fetch(`${hub.url}${path}`, { method: "POST", headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const post = (path: string, body: unknown) =>
+      fetch(`${hub.url}${path}`, { method: "POST", headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify(body) });
     expect((await post("/v1/workspaces", { name: "ranger" })).status).toBe(201);
     expect((await packSeeder(hub.url, OP).wolf("alpha", { domains: ["ranger"] })).status).toBe(201);
     expect((await packSeeder(hub.url, OP).wolf("beta", { domains: ["ranger"] })).status).toBe(201);
@@ -552,7 +572,7 @@ describe("hub thread relay", () => {
   };
 
   it("sends the unavailable wolves as percent-encoded JSON: a newline and non-ASCII text in a message cannot break the header", async () => {
-    await machine("box", ["alpha"], garbled("{\"threads\": \nnaïve ünï}"));
+    await machine("box", ["alpha"], garbled('{"threads": \nnaïve ünï}'));
     const r = await get("/v1/threads");
     expect(r.status).toBe(200);
     const raw = r.headers.get("x-wolfpack-unavailable")!;
@@ -595,11 +615,20 @@ describe("hub thread relay", () => {
 
 describe("hub ask session relay", () => {
   const base = "/v1/threads/alpha%2Fhome/cards/call1";
-  const send = (path: string, body: unknown, method = "PUT") => fetch(`${hub.url}${path}`, { method, headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const send = (path: string, body: unknown, method = "PUT") =>
+    fetch(`${hub.url}${path}`, { method, headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
   it("keeps page drafts and the note on the machine, reads the ask session back and submits it", async () => {
     // A stand-in wolfd that holds the session the way wolfd does: per-page answers, a note, the page on screen and the furthest page reached.
-    const card = { callId: "call1", threadId: "alpha/home", card: { tool: "ask", fields: [{ id: "q1", kind: "free", label: "Name?" }] }, raisedAt: "2026-12-03T10:00:00.000Z", pageIndex: 0, reached: 0, pageAnswers: {} as Record<string, unknown> };
+    const card = {
+      callId: "call1",
+      threadId: "alpha/home",
+      card: { tool: "ask", fields: [{ id: "q1", kind: "free", label: "Name?" }] },
+      raisedAt: "2026-12-03T10:00:00.000Z",
+      pageIndex: 0,
+      reached: 0,
+      pageAnswers: {} as Record<string, unknown>,
+    };
     let note: unknown;
     const m = await machine("box", ["alpha"], (mm, r) => {
       const body = r.body ? JSON.parse(Buffer.from(r.body, "base64").toString()) : {};
@@ -624,14 +653,32 @@ describe("hub ask session relay", () => {
     expect(read.status).toBe(200);
     const session = await read.json();
     expect(findV1Route("GET", "/v1/threads/:id/cards/:callId")!.response!.safeParse(session).success).toBe(true);
-    expect(session).toMatchObject({ callId: "call1", pageIndex: 1, reached: 1, pageAnswers: { q1: { value: "a" }, q2: { value: "b" } }, note: { text: "see me" } });
+    expect(session).toMatchObject({
+      callId: "call1",
+      pageIndex: 1,
+      reached: 1,
+      pageAnswers: { q1: { value: "a" }, q2: { value: "b" } },
+      note: { text: "see me" },
+    });
     expect((await send(`${base}/submit`, { stepsKey: "k" }, "POST")).status).toBe(200);
-    expect(m.reqs().map((q) => `${q.method} ${q.path}`)).toEqual([`PUT ${base}/pages/0/draft`, `PUT ${base}/pages/1/draft`, `PUT ${base}/note`, `GET ${base}`, `POST ${base}/submit`]);
+    expect(m.reqs().map((q) => `${q.method} ${q.path}`)).toEqual([
+      `PUT ${base}/pages/0/draft`,
+      `PUT ${base}/pages/1/draft`,
+      `PUT ${base}/note`,
+      `GET ${base}`,
+      `POST ${base}/submit`,
+    ]);
   });
 
   it("answers 400 for a body with an unknown field, and the machine never sees the request", async () => {
     const m = await machine("box", ["alpha"], (mm, r) => json(mm, r, 200, { accepted: true }));
-    const bad: [string, unknown, string][] = [[`${base}/pages/0/draft`, { answers: {}, bogus: 1 }, "PUT"], [`${base}/note`, { text: "x", extra: true }, "PUT"], [`${base}/submit`, { nope: 1 }, "POST"], [`${base}/submit`, { note: { text: "x", extra: true } }, "POST"], [`${base}/questions/q1/text`, { text: "x", nope: 1 }, "POST"]];
+    const bad: [string, unknown, string][] = [
+      [`${base}/pages/0/draft`, { answers: {}, bogus: 1 }, "PUT"],
+      [`${base}/note`, { text: "x", extra: true }, "PUT"],
+      [`${base}/submit`, { nope: 1 }, "POST"],
+      [`${base}/submit`, { note: { text: "x", extra: true } }, "POST"],
+      [`${base}/questions/q1/text`, { text: "x", nope: 1 }, "POST"],
+    ];
     for (const [path, body, method] of bad) {
       const r = await send(path, body, method);
       expect(r.status).toBe(400);
@@ -681,7 +728,12 @@ describe("hub attachment streaming", () => {
     });
     return { m, sizes };
   }
-  const post = (body: Buffer, headers: Record<string, string> = {}) => fetch(hub.url + AT, { method: "POST", headers: { ...OP, "Content-Type": "image/png", "X-Attachment-Name": "a.png", ...headers }, body: new Uint8Array(body) });
+  const post = (body: Buffer, headers: Record<string, string> = {}) =>
+    fetch(hub.url + AT, {
+      method: "POST",
+      headers: { ...OP, "Content-Type": "image/png", "X-Attachment-Name": "a.png", ...headers },
+      body: new Uint8Array(body),
+    });
   const restart = async (t: Partial<ThreadRelaySettings>) => {
     await hub.close();
     rmSync(dir, { recursive: true, force: true });
@@ -701,7 +753,11 @@ describe("hub attachment streaming", () => {
     await restart({ attachmentMaxBytes: 1000 });
     const { m } = await sink();
     const status = await new Promise<number>((resolve, reject) => {
-      const rq = httpRequest(hub.url + AT, { method: "POST", headers: { ...OP, "Content-Type": "image/png", "Transfer-Encoding": "chunked" } }, (res) => (res.resume(), resolve(res.statusCode ?? 0)));
+      const rq = httpRequest(
+        hub.url + AT,
+        { method: "POST", headers: { ...OP, "Content-Type": "image/png", "Transfer-Encoding": "chunked" } },
+        (res) => (res.resume(), resolve(res.statusCode ?? 0)),
+      );
       rq.on("error", () => {});
       void (async () => {
         for (let i = 0; i < 20 && !rq.destroyed; i++) {
@@ -806,7 +862,8 @@ describe("hub attachment streaming", () => {
     const body = Buffer.alloc(3 * 1024 * 1024, 5);
     await machine("box", ["alpha"], (m, r) => {
       m.send({ t: "res", id: r.id, status: 200, headers: { "content-type": "image/png", "x-content-type-options": "nosniff" } });
-      for (let i = 0, s = 0; i < body.length; i += 256 * 1024) m.send({ t: "chunk", id: r.id, seq: s++, enc: "b64", data: body.subarray(i, i + 256 * 1024).toString("base64") });
+      for (let i = 0, s = 0; i < body.length; i += 256 * 1024)
+        m.send({ t: "chunk", id: r.id, seq: s++, enc: "b64", data: body.subarray(i, i + 256 * 1024).toString("base64") });
       m.send({ t: "end", id: r.id });
     });
     const r = await get(`${AT}/aaaaaaaaaaaaaaaa`);
@@ -817,7 +874,8 @@ describe("hub attachment streaming", () => {
 });
 
 describe("hub v1 writes relayed to a machine", () => {
-  const post = (path: string, body: unknown) => fetch(`${hub.url}${path}`, { method: "POST", headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const post = (path: string, body: unknown) =>
+    fetch(`${hub.url}${path}`, { method: "POST", headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
   it("submit takes the thread id from the encoded path, so the tracer body without `threadId` is accepted and relayed unchanged", async () => {
     const m = await machine("box", ["wolf2"], (mm, r) => json(mm, r, 200, { messageId: "m1", disposition: "started" }));
@@ -859,8 +917,25 @@ describe("hub v1 writes relayed to a machine", () => {
   });
 
   it("the memory tree reads reach the wolf's machine at their own paths, answer the wolf's shape, and refuse a worker token", async () => {
-    const tree = { features: [{ id: "work-wolfpack-F1", title: "F", stage: "building", own: { pending: 1, archived: 0 }, tasks: [{ id: "work-wolfpack-T1", title: "T", pending: 2, archived: 1 }] }], other: [], den: { pending: 3, archived: 4 } };
-    const node = { id: "work-wolfpack-T1", pending: [{ id: "o1", content: "c" }], archived: [{ id: "o2", content: "d", at: "2026-12-01T00:00:00.000Z", outcome: "promoted", target: "topic" }], truncated: false };
+    const tree = {
+      features: [
+        {
+          id: "work-wolfpack-F1",
+          title: "F",
+          stage: "building",
+          own: { pending: 1, archived: 0 },
+          tasks: [{ id: "work-wolfpack-T1", title: "T", pending: 2, archived: 1 }],
+        },
+      ],
+      other: [],
+      den: { pending: 3, archived: 4 },
+    };
+    const node = {
+      id: "work-wolfpack-T1",
+      pending: [{ id: "o1", content: "c" }],
+      archived: [{ id: "o2", content: "d", at: "2026-12-01T00:00:00.000Z", outcome: "promoted", target: "topic" }],
+      truncated: false,
+    };
     const m = await machine("box", ["alpha"], (mm, r) => json(mm, r, 200, r.path.startsWith("/v1/wolves/alpha/memory/tree/") ? node : tree));
     const t = await get("/v1/wolves/alpha/memory/tree");
     const n = await get(`/v1/wolves/alpha/memory/tree/${encodeURIComponent("work-wolfpack-T1")}?limit=5`);
@@ -878,20 +953,32 @@ describe("hub v1 writes relayed to a machine", () => {
   it("the memory settings view carries the pack's budget for the wolf (wolfd has no pack.yaml); mode none reads as no budget", async () => {
     const view = { etag: "abc", observe: { value: true }, budget: { value: null, source: "pack" } };
     const m = await machine("box", ["alpha"], (mm, r) => {
-      mm.send({ t: "res", id: r.id, status: 200, headers: { "content-type": "application/json", etag: "\"abc\"" } });
+      mm.send({ t: "res", id: r.id, status: 200, headers: { "content-type": "application/json", etag: '"abc"' } });
       mm.send({ t: "chunk", id: r.id, seq: 0, enc: "b64", data: enc(view) });
       mm.send({ t: "end", id: r.id });
     });
     const none = await get("/v1/wolves/alpha/memory/settings");
-    expect(none.headers.get("etag")).toBe("\"abc\""); // the If-Match source survives the overlay
+    expect(none.headers.get("etag")).toBe('"abc"'); // the If-Match source survives the overlay
     expect(((await none.json()) as { budget: unknown }).budget).toEqual({ value: null, source: "pack" });
     const etag = (await get("/v1/wolves/alpha")).headers.get("etag")!;
-    const set = await fetch(`${hub.url}/v1/wolves/alpha`, { method: "PATCH", headers: { ...OP, "Content-Type": "application/json", "If-Match": etag }, body: JSON.stringify({ budget: { mode: "soft", perDay: 5 } }) });
+    const set = await fetch(`${hub.url}/v1/wolves/alpha`, {
+      method: "PATCH",
+      headers: { ...OP, "Content-Type": "application/json", "If-Match": etag },
+      body: JSON.stringify({ budget: { mode: "soft", perDay: 5 } }),
+    });
     expect(set.status).toBe(200);
     const read = await get("/v1/wolves/alpha/memory/settings");
     expect(await read.json()).toEqual({ ...view, budget: { value: { mode: "soft", perDay: 5 }, source: "pack" } });
-    const patched = await fetch(`${hub.url}/v1/wolves/alpha/memory/settings`, { method: "PATCH", headers: { ...OP, "Content-Type": "application/json", "If-Match": "\"abc\"" }, body: JSON.stringify({ observe: false }) });
+    const patched = await fetch(`${hub.url}/v1/wolves/alpha/memory/settings`, {
+      method: "PATCH",
+      headers: { ...OP, "Content-Type": "application/json", "If-Match": '"abc"' },
+      body: JSON.stringify({ observe: false }),
+    });
     expect(((await patched.json()) as { budget: unknown }).budget).toEqual({ value: { mode: "soft", perDay: 5 }, source: "pack" });
-    expect(m.reqs().map((q) => `${q.method} ${q.path}`)).toEqual(["GET /v1/wolves/alpha/memory/settings", "GET /v1/wolves/alpha/memory/settings", "PATCH /v1/wolves/alpha/memory/settings"]);
+    expect(m.reqs().map((q) => `${q.method} ${q.path}`)).toEqual([
+      "GET /v1/wolves/alpha/memory/settings",
+      "GET /v1/wolves/alpha/memory/settings",
+      "PATCH /v1/wolves/alpha/memory/settings",
+    ]);
   });
 });

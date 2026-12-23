@@ -22,65 +22,107 @@ import { ViewerPanel, type ReaderProps } from "./viewer-panel";
 
 /** The viz toggle of the viewer header (TH-01.36): hidden for frames. */
 function VizToggle({ on, set }: { on: boolean; set: (v: boolean) => void }): ReactNode {
-	return (
-		<button type="button" aria-label={on ? "Leave visualization mode" : "Visualization mode"} aria-pressed={on} data-testid="viz-toggle" onClick={() => set(!on)} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground aria-pressed:bg-muted">
-			<Eye className="size-4" aria-hidden />
-		</button>
-	);
+  return (
+    <button
+      type="button"
+      aria-label={on ? "Leave visualization mode" : "Visualization mode"}
+      aria-pressed={on}
+      data-testid="viz-toggle"
+      onClick={() => set(!on)}
+      className="inline-flex min-h-11 min-w-11 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground aria-pressed:bg-muted"
+    >
+      <Eye className="size-4" aria-hidden />
+    </button>
+  );
 }
 
 /** Without an app runtime (a bare render) there are no panels. */
 export const PanelHost: ThreadMount = ({ ctx }) => (useContext(RuntimeContext)?.client?.prefs ? <PanelHostInner ctx={ctx} /> : null);
 
 const PanelHostInner: ThreadMount = ({ ctx }) => {
-	const rt = useContext(RuntimeContext)!;
-	const readerViews = useSlotViews(rt.client.prefs, "viewer.reader");
-	const readers = useMemo(() => {
-		const m: Record<string, ComponentType<ReaderProps>> = {};
-		for (const R of readerViews) for (const k of readerKindsOf(R)) m[k] = R as ComponentType<ReaderProps>;
-		return m;
-	}, [readerViews]);
-	const threadId = ctx.id;
-	const wolf = ctx.snapshot.thread?.wolf ?? "";
-	const { viz, choice, setChoice } = useViz(wolf, threadId, true);
-	useViewerUrl(wolf, threadId);
-	const [coverEl, setCoverEl] = useState<HTMLElement | null>(null);
-	// Outside viz mode the bar centres left of the viewer column; in viz mode the viewer IS the content area (TH-14.41).
-	useEffect(() => { registerCover(coverEl && !viz ? coverEl : null); return () => registerCover(null); }, [coverEl, viz]);
-	useEffect(() => registerPanelProvider({
-		available: (id) => id === "viewer" && wolf !== "",
-		open: (_id, props) => { const d = props as { kind?: unknown; id?: unknown; title?: unknown; rev?: unknown }; if (typeof d?.kind === "string" && typeof d.id === "string") openView(wolf, threadId, { kind: d.kind, id: d.id, ...(typeof d.title === "string" ? { title: d.title } : {}), ...(typeof d.rev === "number" ? { rev: d.rev } : {}), ...(d.kind === "frame" ? { wolf } : {}) }); },
-	}), [wolf, threadId]);
-	const wsOpen = useSyncExternalStore(subscribeWorkspacePanel, workspacePanelOpenFor, () => null) === threadId;
-	const WorkspaceView = useSlotViews(rt.client.prefs, "thread.workspace")[0];
-	const readFrame = useMemo(() => (ctx.api?.readFrame ? (path: string) => ctx.api!.readFrame!(wolf, path) : undefined), [ctx.api, wolf]);
-	const objects = useMemo(() => objectBlocks(ctx.snapshot.messages ?? []), [ctx.snapshot.messages]);
-	const vw = useViewer(wolf, threadId);
-	const topView = vw.open ? vw.stack[vw.stack.length - 1] : undefined;
-	// One right column at a time: a shown viewer replaces the panel; closing it brings the panel back.
-	if (topView) return <ViewerPanel wolf={wolf} threadId={threadId} readers={readers} objects={objects} {...(readFrame ? { readFrame } : {})} fill={viz} panelRef={setCoverEl} headerExtra={topView.kind === "frame" ? null : <VizToggle on={choice} set={setChoice} />} />;
-	if (!ctx.loaded || wolf === "") return null;
-	if (wsOpen && WorkspaceView) return <WorkspaceView wolf={wolf} threadId={threadId} onClose={() => setWorkspacePanel(null)} />;
-	return <ThreadPanel ctx={ctx} wolf={wolf} />;
+  const rt = useContext(RuntimeContext)!;
+  const readerViews = useSlotViews(rt.client.prefs, "viewer.reader");
+  const readers = useMemo(() => {
+    const m: Record<string, ComponentType<ReaderProps>> = {};
+    for (const R of readerViews) for (const k of readerKindsOf(R)) m[k] = R as ComponentType<ReaderProps>;
+    return m;
+  }, [readerViews]);
+  const threadId = ctx.id;
+  const wolf = ctx.snapshot.thread?.wolf ?? "";
+  const { viz, choice, setChoice } = useViz(wolf, threadId, true);
+  useViewerUrl(wolf, threadId);
+  const [coverEl, setCoverEl] = useState<HTMLElement | null>(null);
+  // Outside viz mode the bar centres left of the viewer column; in viz mode the viewer IS the content area (TH-14.41).
+  useEffect(() => {
+    registerCover(coverEl && !viz ? coverEl : null);
+    return () => registerCover(null);
+  }, [coverEl, viz]);
+  useEffect(
+    () =>
+      registerPanelProvider({
+        available: (id) => id === "viewer" && wolf !== "",
+        open: (_id, props) => {
+          const d = props as { kind?: unknown; id?: unknown; title?: unknown; rev?: unknown };
+          if (typeof d?.kind === "string" && typeof d.id === "string")
+            openView(wolf, threadId, {
+              kind: d.kind,
+              id: d.id,
+              ...(typeof d.title === "string" ? { title: d.title } : {}),
+              ...(typeof d.rev === "number" ? { rev: d.rev } : {}),
+              ...(d.kind === "frame" ? { wolf } : {}),
+            });
+        },
+      }),
+    [wolf, threadId],
+  );
+  const wsOpen = useSyncExternalStore(subscribeWorkspacePanel, workspacePanelOpenFor, () => null) === threadId;
+  const WorkspaceView = useSlotViews(rt.client.prefs, "thread.workspace")[0];
+  const readFrame = useMemo(() => (ctx.api?.readFrame ? (path: string) => ctx.api!.readFrame!(wolf, path) : undefined), [ctx.api, wolf]);
+  const objects = useMemo(() => objectBlocks(ctx.snapshot.messages ?? []), [ctx.snapshot.messages]);
+  const vw = useViewer(wolf, threadId);
+  const topView = vw.open ? vw.stack[vw.stack.length - 1] : undefined;
+  // One right column at a time: a shown viewer replaces the panel; closing it brings the panel back.
+  if (topView)
+    return (
+      <ViewerPanel
+        wolf={wolf}
+        threadId={threadId}
+        readers={readers}
+        objects={objects}
+        {...(readFrame ? { readFrame } : {})}
+        fill={viz}
+        panelRef={setCoverEl}
+        headerExtra={topView.kind === "frame" ? null : <VizToggle on={choice} set={setChoice} />}
+      />
+    );
+  if (!ctx.loaded || wolf === "") return null;
+  if (wsOpen && WorkspaceView) return <WorkspaceView wolf={wolf} threadId={threadId} onClose={() => setWorkspacePanel(null)} />;
+  return <ThreadPanel ctx={ctx} wolf={wolf} />;
 };
 
 /** Open state: desktop is open by default and remembered; a phone starts closed and opens the Sheet from the header button. */
 export function usePanelOpen(): [boolean, (open: boolean) => void] {
-	const wide = useIsWide();
-	const desktop = useSyncExternalStore(subscribePanelOpen, isPanelOpen, () => true);
-	const phone = useSyncExternalStore(subscribePhonePanelOpen, isPhonePanelOpen, () => false);
-	return wide ? [desktop, setPanelOpen] : [phone, setPhonePanelOpen];
+  const wide = useIsWide();
+  const desktop = useSyncExternalStore(subscribePanelOpen, isPanelOpen, () => true);
+  const phone = useSyncExternalStore(subscribePhonePanelOpen, isPhonePanelOpen, () => false);
+  return wide ? [desktop, setPanelOpen] : [phone, setPhonePanelOpen];
 }
 
 /** The 44px header button that opens (or closes) the panel. */
 export const PanelToggle: ThreadMount = ({ ctx }) => {
-	const [open, setOpen] = usePanelOpen();
-	if (!ctx.loaded) return null;
-	return (
-		<button type="button" aria-label={open ? "Close panel" : "Open panel"} aria-pressed={open} onClick={() => setOpen(!open)} className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground aria-pressed:bg-muted">
-			<PanelRight className="size-5" aria-hidden />
-		</button>
-	);
+  const [open, setOpen] = usePanelOpen();
+  if (!ctx.loaded) return null;
+  return (
+    <button
+      type="button"
+      aria-label={open ? "Close panel" : "Open panel"}
+      aria-pressed={open}
+      onClick={() => setOpen(!open)}
+      className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground aria-pressed:bg-muted"
+    >
+      <PanelRight className="size-5" aria-hidden />
+    </button>
+  );
 };
 
 /** Below this pane width (px) the panel is a sheet over the chat, not a docked column. */
@@ -88,45 +130,63 @@ const PANEL_DOCK_MIN = 900;
 
 /** The shared Activity / Memory / Knowledge panel scoped to this thread: the tabs and the tab content, nothing above them. */
 function ThreadPanel({ ctx, wolf }: { ctx: ThreadPageCtx; wolf: string }): ReactNode {
-	const rt = useContext(RuntimeContext)!;
-	const views = usePanelViews(rt.client.prefs, "knowledge");
-	const feature = ctx.snapshot.thread?.kind === "feature" ? ctx.id.split("/")[1] : undefined;
-	const p = useLocalPanelState({ wolf, ...(feature ? { feature } : {}) });
-	const [open, setOpen] = usePanelOpen();
-	const mark = useRef<HTMLSpanElement | null>(null);
-	const [narrow, setNarrow] = useState(false);
-	// The pane's own width, not the viewport's: a docked column in a narrow pane squeezes the chat to nothing.
-	useEffect(() => {
-		const el = mark.current?.closest<HTMLElement>("[data-pane]") ?? mark.current?.parentElement;
-		if (!el || typeof ResizeObserver === "undefined") return;
-		const ro = new ResizeObserver((e) => { const w = e[0]?.contentRect.width; if (typeof w === "number") setNarrow(w < PANEL_DOCK_MIN); });
-		ro.observe(el);
-		return () => ro.disconnect();
-	}, []);
-	return (
-		<>
-			<span ref={mark} hidden />
-			<SharedPanelHost title="Thread panel" views={views} open={open} onClose={() => setOpen(false)} {...p} tab={p.tab ?? "activity"} knowledgeLink overlay={narrow} />
-		</>
-	);
+  const rt = useContext(RuntimeContext)!;
+  const views = usePanelViews(rt.client.prefs, "knowledge");
+  const feature = ctx.snapshot.thread?.kind === "feature" ? ctx.id.split("/")[1] : undefined;
+  const p = useLocalPanelState({ wolf, ...(feature ? { feature } : {}) });
+  const [open, setOpen] = usePanelOpen();
+  const mark = useRef<HTMLSpanElement | null>(null);
+  const [narrow, setNarrow] = useState(false);
+  // The pane's own width, not the viewport's: a docked column in a narrow pane squeezes the chat to nothing.
+  useEffect(() => {
+    const el = mark.current?.closest<HTMLElement>("[data-pane]") ?? mark.current?.parentElement;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver((e) => {
+      const w = e[0]?.contentRect.width;
+      if (typeof w === "number") setNarrow(w < PANEL_DOCK_MIN);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return (
+    <>
+      <span ref={mark} hidden />
+      <SharedPanelHost
+        title="Thread panel"
+        views={views}
+        open={open}
+        onClose={() => setOpen(false)}
+        {...p}
+        tab={p.tab ?? "activity"}
+        knowledgeLink
+        overlay={narrow}
+      />
+    </>
+  );
 }
 
 const NO_PREFS = { read: async () => ({ value: null }) };
 /** The 44px header button for the Workspace panel: a docked column on desktop, a full-screen route on a phone. Hidden when the Workspaces system is off. */
 export const WorkspaceToggle: ThreadMount = ({ ctx }) => {
-	const rt = useContext(RuntimeContext);
-	const wide = useIsWide();
-	const views = useSlotViews(rt?.client?.prefs ?? NO_PREFS, "thread.workspace");
-	const open = useSyncExternalStore(subscribeWorkspacePanel, workspacePanelOpenFor, () => null) === ctx.id;
-	const wolf = ctx.snapshot.thread?.wolf ?? "";
-	if (!ctx.loaded || !wolf || views.length === 0) return null;
-	const toggle = () => {
-		if (wide) setWorkspacePanel(open ? null : ctx.id);
-		else window.location.hash = `#/workspace-changes?wolf=${encodeURIComponent(wolf)}&thread=${encodeURIComponent(ctx.id)}`;
-	};
-	return (
-		<button type="button" aria-label={open ? "Close workspace panel" : "Open workspace panel"} aria-pressed={open} onClick={toggle} className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground aria-pressed:bg-muted">
-			<FolderGit2 className="size-5" aria-hidden />
-		</button>
-	);
+  const rt = useContext(RuntimeContext);
+  const wide = useIsWide();
+  const views = useSlotViews(rt?.client?.prefs ?? NO_PREFS, "thread.workspace");
+  const open = useSyncExternalStore(subscribeWorkspacePanel, workspacePanelOpenFor, () => null) === ctx.id;
+  const wolf = ctx.snapshot.thread?.wolf ?? "";
+  if (!ctx.loaded || !wolf || views.length === 0) return null;
+  const toggle = () => {
+    if (wide) setWorkspacePanel(open ? null : ctx.id);
+    else window.location.hash = `#/workspace-changes?wolf=${encodeURIComponent(wolf)}&thread=${encodeURIComponent(ctx.id)}`;
+  };
+  return (
+    <button
+      type="button"
+      aria-label={open ? "Close workspace panel" : "Open workspace panel"}
+      aria-pressed={open}
+      onClick={toggle}
+      className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground aria-pressed:bg-muted"
+    >
+      <FolderGit2 className="size-5" aria-hidden />
+    </button>
+  );
 };

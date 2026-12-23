@@ -5,7 +5,16 @@
  * when the host's link drops. The request body (`sealed` key bytes) is passed through and never logged.
  */
 import { randomUUID } from "node:crypto";
-import { COMMAND_TIMEOUT_MS, type CommandKind, type CommandResponse, type CommandResultCode, type LinkCmd, type LinkCmdResult, type LinkFrame, type LinkPresence } from "@wolfpack/protocol";
+import {
+  COMMAND_TIMEOUT_MS,
+  type CommandKind,
+  type CommandResponse,
+  type CommandResultCode,
+  type LinkCmd,
+  type LinkCmdResult,
+  type LinkFrame,
+  type LinkPresence,
+} from "@wolfpack/protocol";
 
 export interface CommandHub {
   /** Run `kind` on `hostId`. `status` is the HTTP status the route answers with. */
@@ -56,7 +65,8 @@ const RESTART_OK_MESSAGE = "restarting; the machine will reconnect";
 export function createCommandHub(o: CommandHubOptions): CommandHub {
   const pending = new Map<string, Pending>();
   const log = o.log ?? ((m: string) => console.log(m));
-  const record = (hostId: string, kind: CommandKind, id: string, ok: boolean, code?: string) => log(`hubd: command host=${hostId} kind=${kind} id=${id} ok=${ok}${code ? ` code=${code}` : ""}`);
+  const record = (hostId: string, kind: CommandKind, id: string, ok: boolean, code?: string) =>
+    log(`hubd: command host=${hostId} kind=${kind} id=${id} ok=${ok}${code ? ` code=${code}` : ""}`);
   const fail = (id: string, hostId: string, kind: CommandKind, code: CommandResultCode, message: string) => {
     record(hostId, kind, id, false, code);
     return { status: statusFor(code), body: { id, ok: false, code, message } as CommandResponse };
@@ -83,12 +93,29 @@ export function createCommandHub(o: CommandHubOptions): CommandHub {
       const id = req.id ?? `c-${randomUUID()}`;
       // Refused WITHOUT a record: a record under this id would read as the in-flight command's outcome. Replay protection proper lives on
       // the machine (it remembers the ids it has seen); this check only keeps one id from being pending twice.
-      if (pending.has(id)) return Promise.resolve({ status: statusFor("replay"), body: { id, ok: false, code: "replay", message: "this command id is already in use" } as CommandResponse });
-      if (o.presence(hostId) !== "online" || o.epoch(hostId) === undefined) return Promise.resolve(fail(id, hostId, req.kind, "not_sent_offline", "the machine is not connected; nothing was sent"));
-      if (!o.advertised(hostId).includes(req.kind)) return Promise.resolve(fail(id, hostId, req.kind, "not_sent_unsupported", "the machine does not support this command (update its workerd); nothing was sent"));
+      if (pending.has(id))
+        return Promise.resolve({
+          status: statusFor("replay"),
+          body: { id, ok: false, code: "replay", message: "this command id is already in use" } as CommandResponse,
+        });
+      if (o.presence(hostId) !== "online" || o.epoch(hostId) === undefined)
+        return Promise.resolve(fail(id, hostId, req.kind, "not_sent_offline", "the machine is not connected; nothing was sent"));
+      if (!o.advertised(hostId).includes(req.kind))
+        return Promise.resolve(
+          fail(id, hostId, req.kind, "not_sent_unsupported", "the machine does not support this command (update its workerd); nothing was sent"),
+        );
       const epoch = o.epoch(hostId)!;
       return new Promise((resolve) => {
-        const timer = setTimeout(() => settle(id, req.kind === "workerd.restart" ? restartOk(id, hostId, req.kind) : fail(id, hostId, req.kind, "timeout", "no answer in time; the outcome is unknown")), o.timeoutMs ?? COMMAND_TIMEOUT_MS[req.kind]);
+        const timer = setTimeout(
+          () =>
+            settle(
+              id,
+              req.kind === "workerd.restart"
+                ? restartOk(id, hostId, req.kind)
+                : fail(id, hostId, req.kind, "timeout", "no answer in time; the outcome is unknown"),
+            ),
+          o.timeoutMs ?? COMMAND_TIMEOUT_MS[req.kind],
+        );
         pending.set(id, { hostId, epoch, kind: req.kind, timer, resolve });
         const frame: LinkCmd = { t: "cmd", id, kind: req.kind, args: req.args, ...(req.sealed !== undefined ? { sealed: req.sealed } : {}) };
         if (!o.send(hostId, frame)) settle(id, fail(id, hostId, req.kind, "not_sent_offline", "the machine is not connected; nothing was sent"));
@@ -99,10 +126,26 @@ export function createCommandHub(o: CommandHubOptions): CommandHub {
       if (!p || p.hostId !== hostId || p.epoch !== epoch) return; // unknown, late or foreign: ignore
       record(hostId, p.kind, f.id, f.ok, f.code);
       const code = f.code && HUB_ONLY.has(f.code) ? "internal" : f.code;
-      settle(f.id, { status: 200, body: { id: f.id, ok: f.ok, ...(code ? { code } : {}), ...(f.message ? { message: f.message } : {}), ...(f.data !== undefined ? { data: f.data } : {}) } });
+      settle(f.id, {
+        status: 200,
+        body: {
+          id: f.id,
+          ok: f.ok,
+          ...(code ? { code } : {}),
+          ...(f.message ? { message: f.message } : {}),
+          ...(f.data !== undefined ? { data: f.data } : {}),
+        },
+      });
     },
     onDown(hostId, epoch) {
-      for (const [id, p] of [...pending]) if (p.hostId === hostId && p.epoch === epoch) settle(id, p.kind === "workerd.restart" ? restartOk(id, hostId, p.kind) : fail(id, hostId, p.kind, "not_sent_offline", "the connection to the machine dropped; the command may not have run"));
+      for (const [id, p] of [...pending])
+        if (p.hostId === hostId && p.epoch === epoch)
+          settle(
+            id,
+            p.kind === "workerd.restart"
+              ? restartOk(id, hostId, p.kind)
+              : fail(id, hostId, p.kind, "not_sent_offline", "the connection to the machine dropped; the command may not have run"),
+          );
     },
     close() {
       for (const [id, p] of [...pending]) settle(id, fail(id, p.hostId, p.kind, "not_sent_offline", "the hub is shutting down"));

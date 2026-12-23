@@ -44,7 +44,27 @@ export interface LintInput {
  */
 export type SubmitInput = EmitDeltaInput &
   Pick<ContributionInput, "denTopicId" | "change" | "domainHint" | "summary"> &
-  Partial<Pick<ContributionInput, "session" | "submitted" | "sourceCreated" | "sourceUpdated" | "dateBasis" | "dateConfidence" | "currency" | "sourcePath" | "origin" | "anchor" | "verbatim" | "group" | "groupDate" | "target" | "source" | "host">>;
+  Partial<
+    Pick<
+      ContributionInput,
+      | "session"
+      | "submitted"
+      | "sourceCreated"
+      | "sourceUpdated"
+      | "dateBasis"
+      | "dateConfidence"
+      | "currency"
+      | "sourcePath"
+      | "origin"
+      | "anchor"
+      | "verbatim"
+      | "group"
+      | "groupDate"
+      | "target"
+      | "source"
+      | "host"
+    >
+  >;
 
 /** What a submit left behind (the contribution as filed). */
 export interface SubmitReceipt {

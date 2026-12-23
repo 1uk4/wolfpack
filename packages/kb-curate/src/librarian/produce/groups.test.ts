@@ -23,8 +23,22 @@ import type { KbRoots } from "@wolfpack/kb-store/shared";
 
 const sec = (id: string, memberCount: number, entryIds?: string[]): Section =>
   ({
-    id, domain: "wp", ...(entryIds ? { entryIds } : {}), parent: null, depth: 0, label: id, title: `Root ${id}`, centroid: [0.5, 0.5, 0], memberCount, childIds: [],
-    summary: "s", summaryHash: "h", dirty: false, memberCountAtLastLabel: memberCount, created: "2026-10-01", updated: "2026-10-01",
+    id,
+    domain: "wp",
+    ...(entryIds ? { entryIds } : {}),
+    parent: null,
+    depth: 0,
+    label: id,
+    title: `Root ${id}`,
+    centroid: [0.5, 0.5, 0],
+    memberCount,
+    childIds: [],
+    summary: "s",
+    summaryHash: "h",
+    dirty: false,
+    memberCountAtLastLabel: memberCount,
+    created: "2026-10-01",
+    updated: "2026-10-01",
   }) as unknown as Section;
 
 describe("entry groups", () => {
@@ -34,18 +48,33 @@ describe("entry groups", () => {
   const HOLDER = "kb-wp-HOLDER1";
   const KEY = "work-wp-INITI01";
 
-  const write = (id: string, o: { title?: string; section?: string; anchor?: string; group?: string; groupDate?: string; created?: string; body?: string } = {}) =>
+  const write = (
+    id: string,
+    o: { title?: string; section?: string; anchor?: string; group?: string; groupDate?: string; created?: string; body?: string } = {},
+  ) =>
     writeFileSync(
       join(dir(), `${id}.md`),
       [
-        "---", `id: ${id}`, `title: "${o.title ?? id}"`, "domain: wp",
+        "---",
+        `id: ${id}`,
+        `title: "${o.title ?? id}"`,
+        "domain: wp",
         o.anchor ? `anchor: ${o.anchor}` : null,
         o.group ? `group: ${o.group}` : null,
         o.groupDate ? `groupDate: ${o.groupDate}` : null,
         `section: ${o.section ?? "sec-wp-aaaaaa"}`,
-        `created: ${o.created ?? "2026-10-01"}`, "contentHash: sha256:old", "---", "",
-        `# ${o.title ?? id}`, "", `Summary of ${id}.`, "", o.body ?? "## How\n\nstuff\n\n## History\n\n- 2026-10-01: made.",
-      ].filter((l) => l !== null).join("\n") + "\n",
+        `created: ${o.created ?? "2026-10-01"}`,
+        "contentHash: sha256:old",
+        "---",
+        "",
+        `# ${o.title ?? id}`,
+        "",
+        `Summary of ${id}.`,
+        "",
+        o.body ?? "## How\n\nstuff\n\n## History\n\n- 2026-10-01: made.",
+      ]
+        .filter((l) => l !== null)
+        .join("\n") + "\n",
     );
   const read = (id: string) => readFileSync(join(dir(), `${id}.md`), "utf8");
 
@@ -75,7 +104,10 @@ describe("entry groups", () => {
 
   describe("syncDelivered", () => {
     it("rebuilds the holder's Delivered list in date order, keeping other bullets and links, and refreshes contentHash", () => {
-      write(HOLDER, { anchor: KEY, body: "## How\n\nstuff\n\n## Delivered\n\n- Period B: [[kb-wp-SUBJ001]]\n- Unrelated item\n\n## History\n\n- 2026-10-01: made." });
+      write(HOLDER, {
+        anchor: KEY,
+        body: "## How\n\nstuff\n\n## Delivered\n\n- Period B: [[kb-wp-SUBJ001]]\n- Unrelated item\n\n## History\n\n- 2026-10-01: made.",
+      });
       write("kb-wp-AAAAAAA", { title: "Period A", anchor: "fa", group: KEY, groupDate: "2026-10-14" });
       write("kb-wp-BBBBBBB", { title: "Period B", anchor: "fb", group: KEY, groupDate: "2026-10-20" });
       expect(syncDelivered(roots, "wp", KEY)).toBe(true);
@@ -141,7 +173,17 @@ describe("entry groups", () => {
     const hashFor = (o: { summary: string; detail: string; context?: string }) => {
       const entry = assembleEntry({
         opinion: { title: "Holder title", kind: { type: "fact" }, confidence: "high", facets: {}, properties: {}, proposedRelations: [], ...o } as any,
-        facts: { id: "kb-wp-HASHEDD", domain: "wp", created: "2026-10-01", updated: "2026-10-01", contentHash: "x", currency: "live", relations: [], section: "sec-wp-aaaaaa", placement: { basis: "routed", fit: 1 } } as any,
+        facts: {
+          id: "kb-wp-HASHEDD",
+          domain: "wp",
+          created: "2026-10-01",
+          updated: "2026-10-01",
+          contentHash: "x",
+          currency: "live",
+          relations: [],
+          section: "sec-wp-aaaaaa",
+          placement: { basis: "routed", fit: 1 },
+        } as any,
         resolve: () => null,
       });
       return import("@wolfpack/kb-core/hash").then(({ contentHash }) => {
@@ -177,7 +219,6 @@ describe("entry groups", () => {
   });
 
   describe("sections, vectors and counts", () => {
-
     it("repinGroups writes the holder's section onto its followers", () => {
       write(HOLDER, { anchor: KEY, section: "sec-wp-bbbbbb" });
       write("kb-wp-AAAAAAA", { anchor: "fa", group: KEY, groupDate: "2026-10-14", section: "sec-wp-aaaaaa" });
@@ -203,7 +244,10 @@ describe("entry groups", () => {
     });
 
     it("a reorg repins followers to the holder's section and counts only non-grouped entries", async () => {
-      vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ embedding: [0.5, 0.5, 0] }))));
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => new Response(JSON.stringify({ embedding: [0.5, 0.5, 0] }))),
+      );
       writeSections(roots, [sec("sec-wp-aaaaaa", 5), sec("sec-wp-bbbbbb", 5)]);
       write(HOLDER, { anchor: KEY, section: "sec-wp-bbbbbb" });
       write("kb-wp-PLAIN01", { section: "sec-wp-aaaaaa" });
@@ -226,7 +270,9 @@ describe("entry groups", () => {
       write("kb-wp-EARLY01", { title: "Alpha period", anchor: "f1", group: KEY, groupDate: "2026-10-14" });
       write("kb-wp-PLAIN01", { title: "Beta plain" });
       renderDomainIndex(roots, "wp");
-      const lines = readFileSync(join(roots.kbBase, "domains", "wp", "INDEX.md"), "utf8").split("\n").filter((l) => l.includes("[["));
+      const lines = readFileSync(join(roots.kbBase, "domains", "wp", "INDEX.md"), "utf8")
+        .split("\n")
+        .filter((l) => l.includes("[["));
       expect(lines.map((l) => l.replace(/ — .*/, ""))).toEqual([
         "- [[kb-wp-PLAIN01|Beta plain]]",
         "- [[kb-wp-HOLDER1|Initiative]]",
@@ -237,7 +283,23 @@ describe("entry groups", () => {
 
     it("the digest orders a section's entries holder first, then followers by group date", () => {
       writeSections(roots, [
-        { id: "sec-wp-aaaaaa", domain: "wp", parent: null, depth: 0, label: "a", title: "A", centroid: [1, 0, 0], memberCount: 4, childIds: [], summary: "s", summaryHash: "h", dirty: false, memberCountAtLastLabel: 4, created: "2026-10-01", updated: "2026-10-01" } as unknown as Section,
+        {
+          id: "sec-wp-aaaaaa",
+          domain: "wp",
+          parent: null,
+          depth: 0,
+          label: "a",
+          title: "A",
+          centroid: [1, 0, 0],
+          memberCount: 4,
+          childIds: [],
+          summary: "s",
+          summaryHash: "h",
+          dirty: false,
+          memberCountAtLastLabel: 4,
+          created: "2026-10-01",
+          updated: "2026-10-01",
+        } as unknown as Section,
       ]);
       write("kb-wp-LATER01", { anchor: "f2", group: KEY, groupDate: "2026-10-20" });
       write("kb-wp-EARLY01", { anchor: "f1", group: KEY, groupDate: "2026-10-14" });
@@ -264,8 +326,17 @@ describe("entry groups", () => {
   describe("the contribution round trip", () => {
     it("verbatim, group and group date survive emitDelta → inbox → drainInbox", () => {
       emitDelta({
-        roots, wolf: "w1", denTopicId: "work-wp-FEATA01", change: "merge", domainHint: "wp", summary: "A summary.", body: "# T\n\nbody",
-        anchor: "work-wp-FEATA01", verbatim: true, group: KEY, groupDate: "2026-10-14",
+        roots,
+        wolf: "w1",
+        denTopicId: "work-wp-FEATA01",
+        change: "merge",
+        domainHint: "wp",
+        summary: "A summary.",
+        body: "# T\n\nbody",
+        anchor: "work-wp-FEATA01",
+        verbatim: true,
+        group: KEY,
+        groupDate: "2026-10-14",
       });
       const [c] = drainInbox(roots);
       expect(c).toMatchObject({ anchor: "work-wp-FEATA01", verbatim: true, group: KEY, groupDate: "2026-10-14" });
@@ -277,16 +348,39 @@ describe("entry groups", () => {
       expect(c.verbatim).toBeUndefined();
       expect(c.group).toBeUndefined();
       expect(c.groupDate).toBeUndefined();
-      expect(() => emitDelta({ roots, wolf: "w1", denTopicId: "x", change: "create", domainHint: "wp", summary: "s", body: "b", group: "bad key!" })).toThrow(/invalid group/);
-      expect(() => emitDelta({ roots, wolf: "w1", denTopicId: "y", change: "create", domainHint: "wp", summary: "s", body: "b", group: KEY, groupDate: "14/10/2026" })).toThrow(/invalid groupDate/);
+      expect(() => emitDelta({ roots, wolf: "w1", denTopicId: "x", change: "create", domainHint: "wp", summary: "s", body: "b", group: "bad key!" })).toThrow(
+        /invalid group/,
+      );
+      expect(() =>
+        emitDelta({ roots, wolf: "w1", denTopicId: "y", change: "create", domainHint: "wp", summary: "s", body: "b", group: KEY, groupDate: "14/10/2026" }),
+      ).toThrow(/invalid groupDate/);
     });
 
     it("assembleEntry passes group and groupDate through", () => {
       const entry = assembleEntry({
-        opinion: { title: "Title", kind: { type: "fact" }, summary: "s", detail: "d", confidence: "high", facets: {}, properties: {}, proposedRelations: [] } as any,
+        opinion: {
+          title: "Title",
+          kind: { type: "fact" },
+          summary: "s",
+          detail: "d",
+          confidence: "high",
+          facets: {},
+          properties: {},
+          proposedRelations: [],
+        } as any,
         facts: {
-          id: "kb-wp-AAAAAAA", domain: "wp", created: "2026-10-01", updated: "2026-10-01", contentHash: "h", currency: "live",
-          anchor: "fa", group: KEY, groupDate: "2026-10-14", relations: [], section: "sec-wp-aaaaaa", placement: { basis: "routed", fit: 1 },
+          id: "kb-wp-AAAAAAA",
+          domain: "wp",
+          created: "2026-10-01",
+          updated: "2026-10-01",
+          contentHash: "h",
+          currency: "live",
+          anchor: "fa",
+          group: KEY,
+          groupDate: "2026-10-14",
+          relations: [],
+          section: "sec-wp-aaaaaa",
+          placement: { basis: "routed", fit: 1 },
         } as any,
         resolve: () => null,
       });

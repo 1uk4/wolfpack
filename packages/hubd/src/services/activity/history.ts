@@ -88,7 +88,17 @@ export function createActivityHistory(o: ActivityHistoryOptions, deps: { files?:
   const activityRows = (): ActivityHistoryRow[] =>
     o.store.readAll().map((r) => {
       const domain = r.domain ?? r.target?.domain ?? (r.target?.kind === "domain" ? r.target.id : undefined);
-      return { source: "activity", id: r.id, ts: r.ts, verb: r.verb, actor: r.actor, ...(r.target ? { target: r.target } : {}), ...(domain ? { domain } : {}), ...(r.workspace ? { workspace: r.workspace } : {}), ...(r.data ? { data: r.data } : {}) };
+      return {
+        source: "activity",
+        id: r.id,
+        ts: r.ts,
+        verb: r.verb,
+        actor: r.actor,
+        ...(r.target ? { target: r.target } : {}),
+        ...(domain ? { domain } : {}),
+        ...(r.workspace ? { workspace: r.workspace } : {}),
+        ...(r.data ? { data: r.data } : {}),
+      };
     });
 
   const defaultWorkRows = (): ActivityHistoryRow[] => {
@@ -98,9 +108,13 @@ export function createActivityHistory(o: ActivityHistoryOptions, deps: { files?:
         const domain = ("domain" in e ? e.domain : undefined) ?? o.workDomainOf?.(e.id);
         const by = e.by;
         return {
-          source: "work" as const, id: `work:${e.id}:${e.type}:${e.at}`, ts: Number.isNaN(ts) ? 0 : ts, verb: e.type,
+          source: "work" as const,
+          id: `work:${e.id}:${e.type}:${e.at}`,
+          ts: Number.isNaN(ts) ? 0 : ts,
+          verb: e.type,
           ...(by ? { actor: by === "owner" ? { kind: "owner" as const } : { kind: "wolf" as const, wolf: by } } : {}),
-          target: { kind: "work-item" as const, id: e.id, ...(domain ? { domain } : {}) }, ...(domain ? { domain } : {}),
+          target: { kind: "work-item" as const, id: e.id, ...(domain ? { domain } : {}) },
+          ...(domain ? { domain } : {}),
         };
       });
     } catch {
@@ -117,8 +131,13 @@ export function createActivityHistory(o: ActivityHistoryOptions, deps: { files?:
         const domain = e.t === "entry_managed" ? e.domain : o.entryDomainOf?.(e.entryId);
         const actor = e.t === "entry_written" ? undefined : e.actor ? { kind: "owner" as const } : undefined;
         out.push({
-          source: "kb", id: e.id, ts: Number.isNaN(ts) ? 0 : ts, verb: `kb.${e.t}`,
-          ...(actor ? { actor } : {}), target: { kind: "kb-entry", id: e.entryId, ...(domain ? { domain } : {}) }, ...(domain ? { domain } : {}),
+          source: "kb",
+          id: e.id,
+          ts: Number.isNaN(ts) ? 0 : ts,
+          verb: `kb.${e.t}`,
+          ...(actor ? { actor } : {}),
+          target: { kind: "kb-entry", id: e.entryId, ...(domain ? { domain } : {}) },
+          ...(domain ? { domain } : {}),
         });
       }
       return out;

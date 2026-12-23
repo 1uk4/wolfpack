@@ -5,10 +5,10 @@ import type { ReactNode } from "react";
 import { Button, type ButtonProps } from "./button";
 
 export function BusyButton({ busy, children, disabled, ...props }: ButtonProps & { busy: boolean }): ReactNode {
-	return (
-		<Button {...props} disabled={disabled || busy} aria-busy={busy || undefined}>
-			{busy ? <Loader2 data-testid="busy-spinner" className="animate-spin" /> : null}
-			{children}
-		</Button>
-	);
+  return (
+    <Button {...props} disabled={disabled || busy} aria-busy={busy || undefined}>
+      {busy ? <Loader2 data-testid="busy-spinner" className="animate-spin" /> : null}
+      {children}
+    </Button>
+  );
 }

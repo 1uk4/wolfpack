@@ -5,5 +5,5 @@ import type { SlotProps } from "../../../shared/manifest";
 import { ViewerPanel } from "./viewer-panel";
 
 export function ViewerPaneSlot({ wolf, threadId, pane, readers }: SlotProps["viewer.pane"]): ReactNode {
-	return <ViewerPanel wolf={wolf} threadId={threadId} readers={readers} pane={pane} />;
+  return <ViewerPanel wolf={wolf} threadId={threadId} readers={readers} pane={pane} />;
 }

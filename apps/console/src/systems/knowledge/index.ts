@@ -8,21 +8,21 @@ import { KbViewerReader } from "./views/viewer-reader";
 export * from "./model";
 
 export default defineSystem({
-	id: "knowledge",
-	label: "Knowledge",
-	required: false,
-	routes: [
-		// `/kb` is the Knowledge page (the graph with the docked panel, Graph system); the plain list stays here.
-		{ id: "knowledge", path: "/kb/list", title: "Knowledge", view: KnowledgePage, pane: WIDE },
-		{ id: "entry", path: "/kb/entry", title: "Entry", view: EntryPage, pane: WIDE },
-	],
-	links: {
-		index: () => hashRoute("/kb"),
-		entry: (id: string) => hashRoute("/kb/entry", { id }),
-	},
-	nav: [{ label: "Knowledge", icon: BookOpen, route: "knowledge", group: "knowledge" }],
-	palette: [{ id: "open-knowledge", label: "Open Knowledge", route: "knowledge" }],
-	topics: ["kb.changed"],
-	consumes: [],
-	slots: { "viewer.reader": KbViewerReader },
+  id: "knowledge",
+  label: "Knowledge",
+  required: false,
+  routes: [
+    // `/kb` is the Knowledge page (the graph with the docked panel, Graph system); the plain list stays here.
+    { id: "knowledge", path: "/kb/list", title: "Knowledge", view: KnowledgePage, pane: WIDE },
+    { id: "entry", path: "/kb/entry", title: "Entry", view: EntryPage, pane: WIDE },
+  ],
+  links: {
+    index: () => hashRoute("/kb"),
+    entry: (id: string) => hashRoute("/kb/entry", { id }),
+  },
+  nav: [{ label: "Knowledge", icon: BookOpen, route: "knowledge", group: "knowledge" }],
+  palette: [{ id: "open-knowledge", label: "Open Knowledge", route: "knowledge" }],
+  topics: ["kb.changed"],
+  consumes: [],
+  slots: { "viewer.reader": KbViewerReader },
 });

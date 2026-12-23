@@ -11,9 +11,7 @@ import { PackGraphNodeKindSchema } from "../graph/schema.js";
 const Id = z.string().min(1);
 
 /** Who caused the event. `system` is for hub-originated events (timers, curator). */
-export const EventActorSchema = z
-  .object({ kind: z.enum(["owner", "device", "wolf", "machine", "system"]), id: Id })
-  .strict();
+export const EventActorSchema = z.object({ kind: z.enum(["owner", "device", "wolf", "machine", "system"]), id: Id }).strict();
 export type EventActor = z.infer<typeof EventActorSchema>;
 
 /** type -> data schema. The single source: the group list, the type list and the union all derive from it. */
@@ -74,7 +72,9 @@ const DATA = {
   "kb.committed": z.object({ domain: Id, commit: Id }).strict(),
   "kb.curated": z.object({ domain: Id }).strict(),
   // An owner management action on one entry (09 §11): the same facts as the ledger's `entry_managed` line. `reason` stays in the ledger and the commit list.
-  "kb.entry-managed": z.object({ domain: Id, entryId: Id, action: z.enum(["retire", "move", "delete", "restore"]), actor: Id, revision: Id.optional() }).strict(),
+  "kb.entry-managed": z
+    .object({ domain: Id, entryId: Id, action: z.enum(["retire", "move", "delete", "restore"]), actor: Id, revision: Id.optional() })
+    .strict(),
   // update
   "update.state-changed": z.object({ state: Id }).strict(),
   // usage
@@ -90,9 +90,7 @@ const DATA = {
     })
     .strict(),
   // 10-usage §7: a daily summary was accepted by POST /v1/usage. Content-light: counts only, no rows or costs.
-  "usage.summary": z
-    .object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), machine: Id, wolf: Id.optional(), rows: z.number().int().nonnegative() })
-    .strict(),
+  "usage.summary": z.object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), machine: Id, wolf: Id.optional(), rows: z.number().int().nonnegative() }).strict(),
   // activity (F11, 12-activity). One persisted activity record was appended. Content-light: id and verb; read the row from GET /v1/activity/history.
   "activity.recorded": z.object({ recordId: Id, verb: Id, workspace: Id.optional() }).strict(),
   // graph (F11, 11-graph). Structure changed for these node kinds: refetch GET /v1/graph. Live fields travel on pack.activity and presence.
@@ -143,7 +141,12 @@ export const EventsQuerySchema = z
     types: z
       .string()
       .min(1)
-      .transform((s) => s.split(",").map((x) => x.trim()).filter(Boolean))
+      .transform((s) =>
+        s
+          .split(",")
+          .map((x) => x.trim())
+          .filter(Boolean),
+      )
       .pipe(
         z.array(
           z.string().refine((t) => (V1_EVENT_TYPES as string[]).includes(t) || (t.endsWith(".*") && V1_EVENT_GROUPS.includes(t.slice(0, -2))), {

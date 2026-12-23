@@ -9,8 +9,11 @@ const children = [
 
 describe("subagentReportTag", () => {
   it("a line narrating one subagent's report takes that subagent's task, with its feature when known", () => {
-    expect(subagentReportTag("worker-buffer-drain-3 reported the cap now retires first", children, (t) => (t === "work-wolfpack-oxYNd46" ? "work-wolfpack-81zcMyv" : undefined)))
-      .toEqual({ taskId: "work-wolfpack-oxYNd46", featureId: "work-wolfpack-81zcMyv" });
+    expect(
+      subagentReportTag("worker-buffer-drain-3 reported the cap now retires first", children, (t) =>
+        t === "work-wolfpack-oxYNd46" ? "work-wolfpack-81zcMyv" : undefined,
+      ),
+    ).toEqual({ taskId: "work-wolfpack-oxYNd46", featureId: "work-wolfpack-81zcMyv" });
   });
 
   it("no tag when the line names no subagent, names subagents of different tasks, or the one named has no task", () => {

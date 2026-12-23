@@ -8,20 +8,30 @@ import type { UpdatesView } from "../sdk";
 export const UPDATES_DEMO_KEY = "wolfpack.dev.updatesDemo";
 
 export function updatesDemoOn(): boolean {
-	if (process.env.NODE_ENV === "production") return false;
-	try {
-		return globalThis.localStorage?.getItem(UPDATES_DEMO_KEY) === "1";
-	} catch {
-		return false;
-	}
+  if (process.env.NODE_ENV === "production") return false;
+  try {
+    return globalThis.localStorage?.getItem(UPDATES_DEMO_KEY) === "1";
+  } catch {
+    return false;
+  }
 }
 
-const row = (name: string, machine: string, o: Partial<UpdatesView["components"][number]>): UpdatesView["components"][number] =>
-	({ name, machine, channel: "stable", current: "0.5.1", available: "0.5.2", notesUrl: null, state: null, online: true, commands: ["update.run"], ...o });
+const row = (name: string, machine: string, o: Partial<UpdatesView["components"][number]>): UpdatesView["components"][number] => ({
+  name,
+  machine,
+  channel: "stable",
+  current: "0.5.1",
+  available: "0.5.2",
+  notesUrl: null,
+  state: null,
+  online: true,
+  commands: ["update.run"],
+  ...o,
+});
 
 export const UPDATES_DEMO: UpdatesView = {
-	channel: "stable",
-	checkedAt: null,
-	outdated: true,
-	components: [row("console", "hub", {}), row("hubd", "hub", {}), row("wolfd", "mac", { state: "failed" }), row("workerd", "mac", { online: false })],
+  channel: "stable",
+  checkedAt: null,
+  outdated: true,
+  components: [row("console", "hub", {}), row("hubd", "hub", {}), row("wolfd", "mac", { state: "failed" }), row("workerd", "mac", { online: false })],
 } as UpdatesView;

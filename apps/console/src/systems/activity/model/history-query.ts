@@ -8,13 +8,13 @@ import { hashRoute } from "../../../shared/manifest";
 
 /** The target filter: a graph node id (work:, ent:, ...), a bare full work id (work-demo-Abc1234), or kind:id (thread:t9, work-item:work-demo-Abc1234). */
 function parseTargetFilter(raw: string): { kind: string; id: string } | null {
-	const node = packGraphIdToActivityTarget(raw);
-	if (node) return node;
-	if (/^work-[A-Za-z0-9_]+-[A-Za-z0-9_]+$/.test(raw)) return { kind: "work-item", id: raw };
-	const i = raw.indexOf(":");
-	const kind = raw.slice(0, i);
-	if (i > 0 && i < raw.length - 1 && (ACTIVITY_TARGET_KINDS as readonly string[]).includes(kind)) return { kind, id: raw.slice(i + 1) };
-	return null;
+  const node = packGraphIdToActivityTarget(raw);
+  if (node) return node;
+  if (/^work-[A-Za-z0-9_]+-[A-Za-z0-9_]+$/.test(raw)) return { kind: "work-item", id: raw };
+  const i = raw.indexOf(":");
+  const kind = raw.slice(0, i);
+  if (i > 0 && i < raw.length - 1 && (ACTIVITY_TARGET_KINDS as readonly string[]).includes(kind)) return { kind, id: raw.slice(i + 1) };
+  return null;
 }
 
 /** The filters the page shows, as query param names. */
@@ -23,28 +23,28 @@ const PASS_THROUGH = ["verb", "actor", "workspace", "since", "until", "limit", "
 
 /** Page query string -> hub query (string values; blank and unknown ones dropped; `target` expanded; an unmappable `target` is dropped). */
 export function historyQueryFromParams(params: { get(name: string): string | null }): Record<string, string> {
-	const out: Record<string, string> = {};
-	const target = params.get("target")?.trim();
-	if (target) {
-		const t = parseTargetFilter(target);
-		if (t) {
-			out.targetKind = t.kind;
-			out.targetId = t.id;
-		}
-	}
-	for (const k of PASS_THROUGH) {
-		const v = params.get(k)?.trim();
-		if (v) out[k] = v;
-	}
-	return out;
+  const out: Record<string, string> = {};
+  const target = params.get("target")?.trim();
+  if (target) {
+    const t = parseTargetFilter(target);
+    if (t) {
+      out.targetKind = t.kind;
+      out.targetId = t.id;
+    }
+  }
+  for (const k of PASS_THROUGH) {
+    const v = params.get(k)?.trim();
+    if (v) out[k] = v;
+  }
+  return out;
 }
 
 /** "History" link (a hash route) for a graph node, or null where the node has no activity target. */
 export function activityHrefForGraphId(nodeId: string): string | null {
-	return packGraphIdToActivityTarget(nodeId) ? hashRoute("/activity", { target: nodeId }) : null;
+  return packGraphIdToActivityTarget(nodeId) ? hashRoute("/activity", { target: nodeId }) : null;
 }
 
 /** A history row's target -> the graph node id the map draws it as, or null where the map has none. The page builds the link with the graph's `links.focus`. */
 export function graphNodeIdForTarget(target: Pick<ActivityTarget, "kind" | "id">): string | null {
-	return activityTargetToPackGraphId(target) ?? null;
+  return activityTargetToPackGraphId(target) ?? null;
 }

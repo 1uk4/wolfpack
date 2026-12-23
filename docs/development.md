@@ -1,5 +1,7 @@
 # Development
 
+Just want to run a pack? Start with the [quickstart](quickstart.md).
+
 ## Layout
 
 See the monorepo map in the [root README](../README.md). Workspaces are `packages/*` and `apps/*`. Design context: [architecture.md](architecture.md).
@@ -11,7 +13,7 @@ Run from the repo root (turbo):
 | Command | Does |
 |---|---|
 | `pnpm install` | Install all workspaces (`--frozen-lockfile` to match the lock exactly). |
-| `pnpm dev` | Console dev server on http://localhost:3000 (mock-backed). No Electron. |
+| `pnpm dev` | Console dev server on http://localhost:3000 (mock-backed unless `WOLFPACK_API_URL` is set). No Electron. |
 | `pnpm --filter @wolfpack/desktop dev` | Console on :3210, then Electron. Run in your own terminal. |
 | `pnpm verify` | `turbo run build typecheck lint test`, cached, all workspaces. Run before committing. |
 | `pnpm typecheck` | `turbo run typecheck`: parallel, cached, shared across worktrees. The local equivalent of the CI typecheck. |
@@ -20,7 +22,7 @@ Run from the repo root (turbo):
 | `pnpm exec vitest run` | Root vitest run for the packages. |
 | `wolfpack run test -- related <files>` | How agents run tests: queued per host, capped, cached. See [testing](testing.md#the-test-runner-wolfpack-test). |
 
-Packages have no linter yet (`lint` is a no-op echo). The console lints with eslint, including its import-law rules.
+oxlint lints the whole repo (`pnpm lint`) and oxfmt formats it (`pnpm format`, check with `pnpm format:check`); CI blocks on both. The console-specific rules (import law, a11y) live in `apps/console/eslint-rules/` and run as oxlint JS plugins.
 
 ## Package manager: pnpm for dev and CI, npm for the release
 

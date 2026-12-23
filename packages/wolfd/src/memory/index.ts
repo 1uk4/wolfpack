@@ -42,14 +42,7 @@ export {
   type PromoteOutcome,
   type PromoteStart,
 } from "./actions.js";
-export {
-  disposeMemoryEvents,
-  memoryEventsFor,
-  oneLine,
-  type MemoryEventBus,
-  type MemoryEventDraft,
-  type MemoryEventListener,
-} from "./events.js";
+export { disposeMemoryEvents, memoryEventsFor, oneLine, type MemoryEventBus, type MemoryEventDraft, type MemoryEventListener } from "./events.js";
 
 export { stripSupersededNotes, supersededNotes, type SupersededCard } from "@wolfpack/engine/notices/superseded-note.js";
 export { wolfToken, wolfWorkIdentity } from "@wolfpack/client/node";

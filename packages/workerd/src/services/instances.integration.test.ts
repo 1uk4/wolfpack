@@ -6,10 +6,19 @@ import { afterEach, expect, it } from "vitest";
 import { instancesOf } from "./instances.js";
 
 const dirs: string[] = [];
-afterEach(() => { while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true }); });
-const tmp = (name = "wd-inst-") => { const d = mkdtempSync(join(tmpdir(), name)); dirs.push(d); return d; };
+afterEach(() => {
+  while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true });
+});
+const tmp = (name = "wd-inst-") => {
+  const d = mkdtempSync(join(tmpdir(), name));
+  dirs.push(d);
+  return d;
+};
 const wolf = (name: string, root: string, domains: string[]) => ({ identity: { name, domains }, capability: { workspace: root } });
-const git = (cwd: string, ...a: string[]) => execFileSync("git", ["-c", "user.email=a@b.c", "-c", "user.name=t", ...a], { cwd }).toString().trim();
+const git = (cwd: string, ...a: string[]) =>
+  execFileSync("git", ["-c", "user.email=a@b.c", "-c", "user.name=t", ...a], { cwd })
+    .toString()
+    .trim();
 
 it("reports one row per wolf at its checkout: the manifest's name and a manifestRef that follows new commits; two wolves on one root share a lookup, and a folder without a manifest is named by its folder", async () => {
   const repo = tmp();
@@ -46,7 +55,9 @@ it("reads a worktree's HEAD from its gitdir and a packed branch ref from the com
   const path = process.env.PATH;
   process.env.PATH = "/nonexistent";
   try {
-    expect(await instancesOf([wolf("alpha", wt, [])])).toEqual([{ workspace: "wtspace", wolf: "alpha", path: wt, manifestRef: `.wolfpack/workspace.yaml@${sha}` }]);
+    expect(await instancesOf([wolf("alpha", wt, [])])).toEqual([
+      { workspace: "wtspace", wolf: "alpha", path: wt, manifestRef: `.wolfpack/workspace.yaml@${sha}` },
+    ]);
   } finally {
     process.env.PATH = path;
   }

@@ -197,7 +197,9 @@ describe("loading existing files", () => {
     const s = createTokenStore(dir, () => T0);
     expect(s.verify("legacy-secret")?.id).toBe("tok-old");
     expect(s.verify("other")).toBeUndefined();
-    expect(s.list()).toEqual([{ id: "tok-old", label: "old", kind: "worker", hostId: "box-1", owner: "owner", createdAt: "2025-01-01T00:00:00.000Z", futureField: 7, lastUsedAt: null }]);
+    expect(s.list()).toEqual([
+      { id: "tok-old", label: "old", kind: "worker", hostId: "box-1", owner: "owner", createdAt: "2025-01-01T00:00:00.000Z", futureField: 7, lastUsedAt: null },
+    ]);
   });
 
   it("a write on a legacy file normalises the format and keeps unknown fields", () => {

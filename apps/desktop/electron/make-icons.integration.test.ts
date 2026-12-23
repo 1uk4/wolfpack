@@ -11,7 +11,10 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "desktop-build-"));
 
 it("make-icons writes a 7-entry ico with correct directory and a 512px png", () => {
   const dir = tmp();
-  fs.writeFileSync(path.join(dir, "icon-flat.svg"), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#123456"/></svg>');
+  fs.writeFileSync(
+    path.join(dir, "icon-flat.svg"),
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#123456"/></svg>',
+  );
   execFileSync("node", [path.join(desktop, "scripts", "make-icons.mjs"), dir], { stdio: "pipe" });
   const ico = fs.readFileSync(path.join(dir, "icon.ico"));
   expect(ico.readUInt16LE(2)).toBe(1);

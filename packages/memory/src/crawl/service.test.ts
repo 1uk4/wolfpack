@@ -39,7 +39,10 @@ function fixture(folders = 1) {
 }
 /** Make the fixture's plan dir a finished run (topics + journey) so emitCrawl can render it. */
 function finish(f: ReturnType<typeof fixture>, dir = f.runDir) {
-  writeFileSync(join(dir, "topics.json"), JSON.stringify(f.plan.batches.map((b, i) => [b.topic, { title: `T${i}`, summary: "s", body: `body text ${i}`, events: [] }])));
+  writeFileSync(
+    join(dir, "topics.json"),
+    JSON.stringify(f.plan.batches.map((b, i) => [b.topic, { title: `T${i}`, summary: "s", body: `body text ${i}`, events: [] }])),
+  );
   writeFileSync(join(dir, "history.json"), JSON.stringify({ title: "H", summary: "s", body: "history body", events: [] }));
 }
 
@@ -67,7 +70,15 @@ const holdRunner = (opts: { sink?: boolean } = {}) => {
 };
 const ID = { host: "h1", boot: "b1" };
 const svcOf = (f: ReturnType<typeof fixture>, o: Partial<CrawlServiceOptions> = {}) =>
-  createCrawlService({ crawlHome: f.crawlHome, env: {}, kb: kbFor(undefined, hubTargetFromEnv((o.env ?? {}) as Record<string, string | undefined>)), runner: holdRunner().runner, identity: ID, heartbeatMs: 0, ...o });
+  createCrawlService({
+    crawlHome: f.crawlHome,
+    env: {},
+    kb: kbFor(undefined, hubTargetFromEnv((o.env ?? {}) as Record<string, string | undefined>)),
+    runner: holdRunner().runner,
+    identity: ID,
+    heartbeatMs: 0,
+    ...o,
+  });
 const emitStub = (extra: Partial<CrawlRunner> = {}): CrawlRunner => ({
   run: holdRunner().runner.run,
   emit: () => ({ emitted: 2, skipped: 0, dest: "inbox", dir: "", contributions: [], delta: [] }) as never,
@@ -82,7 +93,16 @@ describe("run records (run.json)", () => {
     const r = await svc.startRun({ planPath: f.planPath, concurrency: 3, wolf: "w" });
     const dir = r.runDir;
     expect(dir).toContain("run-1");
-    expect(readRunRecord(dir)).toMatchObject({ version: 1, state: "running", pid: process.pid, host: "h1", boot: "b1", concurrency: 3, wolf: "w", domain: "wolfpack" });
+    expect(readRunRecord(dir)).toMatchObject({
+      version: 1,
+      state: "running",
+      pid: process.pid,
+      host: "h1",
+      boot: "b1",
+      concurrency: 3,
+      wolf: "w",
+      domain: "wolfpack",
+    });
     expect(svc.listRuns()[0]).toMatchObject({ state: "running", live: true });
     gates[0]({ ok: true, dir });
     await svc.idle();
@@ -161,7 +181,10 @@ describe("run records (run.json)", () => {
         mkdirSync(dir, { recursive: true });
         copyFileSync(planFile, join(dir, "plan.yaml"));
         o.onSink?.(dir);
-        o.onProgress?.({ phase: "batch", batch: { topic: "docs0", index: 0, total: 1, files: 1, stage: "error", error: "401 Bearer zzz-secret-1 https://u:p@x.example/?token=qqq" } });
+        o.onProgress?.({
+          phase: "batch",
+          batch: { topic: "docs0", index: 0, total: 1, files: 1, stage: "error", error: "401 Bearer zzz-secret-1 https://u:p@x.example/?token=qqq" },
+        });
         return new Promise((_, rj) => (reject = rj));
       },
       emit: () => {
@@ -329,7 +352,13 @@ describe("release target + guards", () => {
     const f = fixture();
     const ops = tmp("ops");
     const ok = holdRunner();
-    const owner = svcOf(f, { runner: { ...emitStub(), run: ok.runner.run }, env: { KB_OPS: ops }, pid: 111, isAlive: () => true, localDomains: () => new Set(["wolfpack"]) });
+    const owner = svcOf(f, {
+      runner: { ...emitStub(), run: ok.runner.run },
+      env: { KB_OPS: ops },
+      pid: 111,
+      isAlive: () => true,
+      localDomains: () => new Set(["wolfpack"]),
+    });
     const dir = (await owner.startRun({ planPath: f.planPath, wolf: "w" })).runDir;
     writeFileSync(join(dir, "history.json"), "{}");
     const peer = svcOf(f, { runner: emitStub(), env: { KB_OPS: ops }, pid: 222, isAlive: () => true });
@@ -347,7 +376,11 @@ describe("release target + guards", () => {
     owner.shutdown();
     // recorded terminal states
     const base = readRunRecord(dir)!;
-    for (const [state, code] of [["failed", "run-not-done"], ["cancelled", "run-not-done"], ["gate-failed", "run-not-done"]] as const) {
+    for (const [state, code] of [
+      ["failed", "run-not-done"],
+      ["cancelled", "run-not-done"],
+      ["gate-failed", "run-not-done"],
+    ] as const) {
       writeFileSync(join(dir, "run.json"), JSON.stringify({ ...base, state }));
       await expect(tryRelease(dead)).rejects.toMatchObject({ code });
       await expect(tryPreview(dead)).rejects.toMatchObject({ code });
@@ -398,13 +431,20 @@ describe("release target + guards", () => {
     let emitted = 2;
     const env = { WOLFPACK_HUB_URL: "https://u:p@hub.example", WOLFPACK_HUB_TOKEN: "tok-secret", KB_OPS: tmp("ops") };
     vi.stubGlobal("fetch", async () => Response.json({ items: [{ id: "wolfpack", name: "wolfpack" }], next: null }));
-    const svc = svcOf(f, { runner: { ...runner, emit: () => ({ emitted, skipped: 1, dest: "https://hub.example/v1/contributions", dir: f.runDir, contributions: [], delta: [] }) as never }, env });
+    const svc = svcOf(f, {
+      runner: {
+        ...runner,
+        emit: () => ({ emitted, skipped: 1, dest: "https://hub.example/v1/contributions", dir: f.runDir, contributions: [], delta: [] }) as never,
+      },
+      env,
+    });
     const { runDir } = await svc.startRun({ planPath: f.planPath, wolf: "w" });
     gates[0]({ ok: true, dir: runDir });
     await svc.idle();
     writeFileSync(join(runDir, "history.json"), "{}");
     const r1 = await svc.release(runDir, { wolf: "w", confirmed: true });
-    expect(r1).toMatchObject({ via: "hub" }); expect(r1.warnings.join(" ")).toMatch(/NOT yet at the hub/);
+    expect(r1).toMatchObject({ via: "hub" });
+    expect(r1.warnings.join(" ")).toMatch(/NOT yet at the hub/);
     emitted = 0;
     await svc.release(runDir, { wolf: "w", confirmed: true });
     const rec = readRunRecord(runDir)!;
@@ -432,7 +472,18 @@ describe("a release where the hub refuses every entry", () => {
   it("does not count as released: no emitted.json, no run.json release, preview shows the refusal (refs only); a later good release clears it", async () => {
     const f = fixture();
     writeFileSync(join(f.runDir, "history.json"), "{}");
-    const refusedAll = emitStub({ emit: () => ({ emitted: 0, skipped: 0, dest: "http://hub/v1/contributions", dir: "", contributions: [], delta: [], rejected: [{ denTopicId: "crawl-wolfpack-secretish", message: "hub rejected the contribution (400): possible secret" }] }) as never });
+    const refusedAll = emitStub({
+      emit: () =>
+        ({
+          emitted: 0,
+          skipped: 0,
+          dest: "http://hub/v1/contributions",
+          dir: "",
+          contributions: [],
+          delta: [],
+          rejected: [{ denTopicId: "crawl-wolfpack-secretish", message: "hub rejected the contribution (400): possible secret" }],
+        }) as never,
+    });
     const svc = svcOf(f, { runner: refusedAll, env: { WOLFPACK_HUB_URL: "http://hub", KB_OPS: tmp("ops") } });
     const r = await svc.release(f.runDir, { wolf: "w", confirmed: true });
     expect(r.emitted).toBe(0);
@@ -460,7 +511,18 @@ describe("a release where the hub refuses every entry", () => {
     const mkItem = (id: string) => ({ denTopicId: id, status: "emit", kind: "topic", topic, title: "t", bodyChars: 1, contentHash: "h" });
     const items = [mkItem("crawl-wolfpack-live")];
     const refused = emitStub({
-      emit: ((_d: string, o: { dryRun?: boolean }) => (o.dryRun ? { emitted: 1, skipped: 0, dest: "x", dir: "", contributions: items, delta: [] } : { emitted: 0, skipped: 0, dest: "x", dir: "", contributions: items, delta: [], rejected: [{ denTopicId: "crawl-wolfpack-live", message: "m" }] })) as never,
+      emit: ((_d: string, o: { dryRun?: boolean }) =>
+        o.dryRun
+          ? { emitted: 1, skipped: 0, dest: "x", dir: "", contributions: items, delta: [] }
+          : {
+              emitted: 0,
+              skipped: 0,
+              dest: "x",
+              dir: "",
+              contributions: items,
+              delta: [],
+              rejected: [{ denTopicId: "crawl-wolfpack-live", message: "m" }],
+            }) as never,
     });
     const svc = svcOf(f, { runner: refused, env: { WOLFPACK_HUB_URL: "http://hub", KB_OPS: tmp("ops") } });
     await svc.release(f.runDir, { wolf: "w", confirmed: true });
@@ -476,7 +538,9 @@ describe("a release where the hub refuses every entry", () => {
   it("a partial release (some sent, some refused) is a release and records refused + refs on the record", async () => {
     const f = fixture();
     writeFileSync(join(f.runDir, "history.json"), "{}");
-    const partial = emitStub({ emit: () => ({ emitted: 1, skipped: 0, dest: "x", dir: "", contributions: [], delta: [], rejected: [{ denTopicId: "t1", message: "m" }] }) as never });
+    const partial = emitStub({
+      emit: () => ({ emitted: 1, skipped: 0, dest: "x", dir: "", contributions: [], delta: [], rejected: [{ denTopicId: "t1", message: "m" }] }) as never,
+    });
     const svc = svcOf(f, { runner: partial, env: { WOLFPACK_HUB_URL: "http://hub", KB_OPS: tmp("ops") } });
     await svc.release(f.runDir, { wolf: "w", confirmed: true });
     const em = JSON.parse(readFileSync(join(f.runDir, "emitted.json"), "utf-8"));
@@ -529,7 +593,21 @@ describe("hub seams, domains", () => {
     const f = fixture();
     const svc = svcOf(f, { env: hubEnv });
     expect(svc.declaredDomains()).toBeNull();
-    vi.stubGlobal("fetch", jsonFetch({ "/v1/workspaces": { status: 200, body: { items: [{ id: "wolfpack", name: "wolfpack" }, { id: "acme", name: "acme" }], next: null } } }));
+    vi.stubGlobal(
+      "fetch",
+      jsonFetch({
+        "/v1/workspaces": {
+          status: 200,
+          body: {
+            items: [
+              { id: "wolfpack", name: "wolfpack" },
+              { id: "acme", name: "acme" },
+            ],
+            next: null,
+          },
+        },
+      }),
+    );
     expect([...(await svc.refreshDomains())!].sort()).toEqual(["acme", "wolfpack"]);
     expect(svc.declaredDomains()!.has("acme")).toBe(true);
     const local = svcOf(f, { env: hubEnv, localDomains: () => new Set(["only-local"]) });
@@ -552,7 +630,10 @@ describe("hub seams, domains", () => {
     let t = 0;
     let calls = 0;
     let up = true;
-    vi.stubGlobal("fetch", async () => (calls++, up ? Response.json({ items: [{ id: "wolfpack", name: "wolfpack" }], next: null }) : Response.json({}, { status: 503 })));
+    vi.stubGlobal(
+      "fetch",
+      async () => (calls++, up ? Response.json({ items: [{ id: "wolfpack", name: "wolfpack" }], next: null }) : Response.json({}, { status: 503 })),
+    );
     const svc = svcOf(f, { env: hubEnv, now: () => t, domainsTtlMs: 1000 });
     await svc.refreshDomains();
     await svc.refreshDomains();
@@ -568,7 +649,13 @@ describe("hub seams, domains", () => {
     const none = kbFor(undefined, { baseUrl: "http://hub", fetch: jsonFetch({}) });
     expect(await none.receipts({ wolf: "w" })).toBeNull();
     expect((await none.check({ wolf: "w", items: [{ denTopicId: "t" }] })).unchanged).toBeUndefined();
-    const some = kbFor(undefined, { baseUrl: "http://hub", fetch: jsonFetch({ "/v1/contributions/receipts": { status: 200, body: { curated: ["crawl-wolfpack-docs"] } }, "/v1/contributions/check": { status: 200, body: { unchanged: ["t"] } } }) });
+    const some = kbFor(undefined, {
+      baseUrl: "http://hub",
+      fetch: jsonFetch({
+        "/v1/contributions/receipts": { status: 200, body: { curated: ["crawl-wolfpack-docs"] } },
+        "/v1/contributions/check": { status: 200, body: { unchanged: ["t"] } },
+      }),
+    });
     expect(await some.receipts({ wolf: "w" })).toMatchObject({ receipts: [], curated: ["crawl-wolfpack-docs"], source: "hub" });
     expect((await some.check({ wolf: "w", items: [{ denTopicId: "t", contentHash: "h" }] })).unchanged).toEqual(["t"]);
   });
@@ -576,7 +663,9 @@ describe("hub seams, domains", () => {
   it("preview with an unreachable hub reports hubState unknown (and ok when the hub answers); the registry being down does not block the preview", async () => {
     const f = fixture();
     writeFileSync(join(f.runDir, "history.json"), "{}");
-    const items = [{ kind: "topic", topic: "docs0", denTopicId: "crawl-wolfpack-docs0", title: "T", summary: "s", bodyChars: 5, currency: "current", status: "emit" }];
+    const items = [
+      { kind: "topic", topic: "docs0", denTopicId: "crawl-wolfpack-docs0", title: "T", summary: "s", bodyChars: 5, currency: "current", status: "emit" },
+    ];
     const runner = emitStub({ emit: () => ({ emitted: 0, skipped: 0, dest: "x", dir: f.runDir, contributions: items, delta: [] }) as never });
     const svc = svcOf(f, { runner, env: { ...hubEnv, KB_OPS: tmp("ops") } });
     vi.stubGlobal("fetch", jsonFetch({}));
@@ -650,7 +739,13 @@ describe("review round 2: reservation, cancel marker, resume vs release, domains
       calls++;
       return up ? Response.json({ items: [{ id: "wolfpack", name: "wolfpack" }], next: null }) : new Response("no", { status: 503 });
     });
-    const svc = svcOf(f, { env: { WOLFPACK_HUB_URL: "https://hub.example", WOLFPACK_HUB_TOKEN: "x" }, now: () => t, domainsTtlMs: 100, domainsRetryMs: 5_000, domainsMaxAgeMs: 60_000 });
+    const svc = svcOf(f, {
+      env: { WOLFPACK_HUB_URL: "https://hub.example", WOLFPACK_HUB_TOKEN: "x" },
+      now: () => t,
+      domainsTtlMs: 100,
+      domainsRetryMs: 5_000,
+      domainsMaxAgeMs: 60_000,
+    });
     expect([...(await svc.refreshDomains())!]).toEqual(["wolfpack"]);
     up = false;
     t += 200;
@@ -672,7 +767,10 @@ describe("review round 2: reservation, cancel marker, resume vs release, domains
         mkdirSync(dir, { recursive: true });
         copyFileSync(planFile, join(dir, "plan.yaml"));
         o.onSink?.(dir);
-        o.onProgress?.({ phase: "batch", batch: { topic: "docs0", index: 0, total: 1, files: 1, stage: "error", error: "401 Bearer live-secret-9 tok-live-abc" } });
+        o.onProgress?.({
+          phase: "batch",
+          batch: { topic: "docs0", index: 0, total: 1, files: 1, stage: "error", error: "401 Bearer live-secret-9 tok-live-abc" },
+        });
         return new Promise(() => {});
       },
       emit: () => {
@@ -713,7 +811,17 @@ describe("review round 3", () => {
         }),
     };
     const ops = tmp("ops");
-    const mk = (pid: number) => svcOf(f, { runner: slow, env: { KB_OPS: ops }, pid, isAlive: () => true, now: () => t, localDomains: () => new Set(["wolfpack"]), releaseLockMaxAgeMs: 1000, releaseRefreshMs: 10 });
+    const mk = (pid: number) =>
+      svcOf(f, {
+        runner: slow,
+        env: { KB_OPS: ops },
+        pid,
+        isAlive: () => true,
+        now: () => t,
+        localDomains: () => new Set(["wolfpack"]),
+        releaseLockMaxAgeMs: 1000,
+        releaseRefreshMs: 10,
+      });
     const a = mk(111);
     const p = a.release(f.runDir, { wolf: "w", confirmed: true });
     await inEmit;

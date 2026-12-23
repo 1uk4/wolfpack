@@ -24,7 +24,14 @@ describe("activity ingest: a failing disk then an outbox retry", () => {
       sizeBytes: () => 0,
     };
     const recorded: string[] = [];
-    const ingest = createActivityIngest({ bus, presence: createActorPresence(), store, pack: "p", wolfOnHost: () => true, onRecorded: (r) => void recorded.push(r.id) });
+    const ingest = createActivityIngest({
+      bus,
+      presence: createActorPresence(),
+      store,
+      pack: "p",
+      wolfOnHost: () => true,
+      onRecorded: (r) => void recorded.push(r.id),
+    });
     const body = { v: 1, events: [{ v: 1, id: "e1", pack: "", ts: 1_700_000_000_000, ttlMs: 60_000, actor: { kind: "wolf", wolf: "w1" }, verb: "shipped" }] };
     const who = { tokenId: "t", hostId: "h1", worker: true };
     ingest.ingest(who, body); // the disk write fails: shown live, not stored
@@ -45,8 +52,24 @@ describe("activity ingest: kb-read search tallies", () => {
     const seen: string[] = [];
     const ev: string[] = [];
     const presence = createActorPresence();
-    const ingest = createActivityIngest({ bus, presence, pack: "p", wolfOnHost: () => true, onEvent: (e) => void ev.push(e.id), onKbSearch: (e) => void seen.push(e.id) });
-    const mk = (id: string, detail: object) => ({ v: 1, id, pack: "", ts: 1_700_000_000_000, ttlMs: 60_000, actor: { kind: "wolf", wolf: "w1" }, verb: "kb-read", detail });
+    const ingest = createActivityIngest({
+      bus,
+      presence,
+      pack: "p",
+      wolfOnHost: () => true,
+      onEvent: (e) => void ev.push(e.id),
+      onKbSearch: (e) => void seen.push(e.id),
+    });
+    const mk = (id: string, detail: object) => ({
+      v: 1,
+      id,
+      pack: "",
+      ts: 1_700_000_000_000,
+      ttlMs: 60_000,
+      actor: { kind: "wolf", wolf: "w1" },
+      verb: "kb-read",
+      detail,
+    });
     ingest.ingest({ tokenId: "t", hostId: "h1", worker: true }, { v: 1, events: [mk("t1", { tool: "search", hits: ["kb-x-1"] }), mk("r1", { tool: "read" })] });
     expect(seen).toEqual(["t1"]);
     expect(ev).toEqual(["r1"]);

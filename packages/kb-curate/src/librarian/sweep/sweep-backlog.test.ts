@@ -42,19 +42,47 @@ describe("sweep settles the KB backlog by itself", () => {
     const names = [...new Set(members.map((m) => key(m.id)))].sort();
     return { categories: names.map((k) => ({ name: `Topic ${k}`, ids: members.filter((m) => key(m.id) === k).map((m) => m.id) })), doesntFit: [] };
   };
-  const keepWhole: Partitioner = async () => { calls++; return { categories: [], doesntFit: [] }; };
+  const keepWhole: Partitioner = async () => {
+    calls++;
+    return { categories: [], doesntFit: [] };
+  };
 
   const seed = (prefixes: string[], each: number | number[]) => {
     ids = [];
-    for (const [pi, p] of prefixes.entries()) for (let i = 0; i < (typeof each === "number" ? each : each[pi]); i++) {
-      const id = `${p}-${String(i).padStart(2, "0")}`;
-      ids.push(id);
-      writeFileSync(join(entriesDir(roots, "personal"), `${id}.md`), `---\nid: ${id}\ndomain: personal\ntitle: ${id}\nsection: ${ROOT}\n---\nbody ${id}\n`);
-    }
-    writeSections(roots, [{ id: ROOT, domain: "personal", parent: null, depth: 0, label: "personal", title: "Personal", centroid: [0.5, 0.5, 0.5, 0.1, 0.1, 0.1, 0.1], memberCount: ids.length, childIds: [], summary: "s", summaryHash: "h", dirty: false, memberCountAtLastLabel: ids.length, created: "2026-10-01", updated: "2026-10-01" } as unknown as Section]);
+    for (const [pi, p] of prefixes.entries())
+      for (let i = 0; i < (typeof each === "number" ? each : each[pi]); i++) {
+        const id = `${p}-${String(i).padStart(2, "0")}`;
+        ids.push(id);
+        writeFileSync(join(entriesDir(roots, "personal"), `${id}.md`), `---\nid: ${id}\ndomain: personal\ntitle: ${id}\nsection: ${ROOT}\n---\nbody ${id}\n`);
+      }
+    writeSections(roots, [
+      {
+        id: ROOT,
+        domain: "personal",
+        parent: null,
+        depth: 0,
+        label: "personal",
+        title: "Personal",
+        centroid: [0.5, 0.5, 0.5, 0.1, 0.1, 0.1, 0.1],
+        memberCount: ids.length,
+        childIds: [],
+        summary: "s",
+        summaryHash: "h",
+        dirty: false,
+        memberCountAtLastLabel: ids.length,
+        created: "2026-10-01",
+        updated: "2026-10-01",
+      } as unknown as Section,
+    ]);
   };
   const tick = (p: Partitioner, extra: Record<string, unknown> = {}) => {
-    const loadEntryVectors = async (): Promise<EntryVector[]> => { loads++; return [...ids.map((id) => ({ entryId: id, canonicalId: id, domain: "personal", vector: vecFor(id) })), ...workIds.map((id) => ({ entryId: id, canonicalId: id, domain: "work", vector: vecFor(id) }))]; };
+    const loadEntryVectors = async (): Promise<EntryVector[]> => {
+      loads++;
+      return [
+        ...ids.map((id) => ({ entryId: id, canonicalId: id, domain: "personal", vector: vecFor(id) })),
+        ...workIds.map((id) => ({ entryId: id, canonicalId: id, domain: "work", vector: vecFor(id) })),
+      ];
+    };
     return sweep({ engine, roots, loadEntryVectors, partitioner: p, namer, replaceDryRun: true, ...extra } as never);
   };
   const count = () => readSections(roots).length;
@@ -74,7 +102,10 @@ describe("sweep settles the KB backlog by itself", () => {
   it("empty-inbox ticks split an oversized root, then its oversized children, one split per tick, until nothing is due", async () => {
     seed(["a", "b", "c"], 12); // root holds 36 direct entries
     const seen: number[] = [];
-    for (let i = 0; i < 4; i++) { await tick(partitioner, {}); seen.push(count()); }
+    for (let i = 0; i < 4; i++) {
+      await tick(partitioner, {});
+      seen.push(count());
+    }
     expect(seen).toEqual([4, 7, 10, 13]); // root -> 3 children, then one child per tick -> 3 grandchildren each
     const before = calls;
     await tick(partitioner);
@@ -90,9 +121,13 @@ describe("sweep settles the KB backlog by itself", () => {
       if (calls === before) break; // nothing was judged: settled
     }
     expect(count()).toBe(16); // root + 3 children + 4 blocks under each child
-    const snapshot = () => [sectionsFile(roots), ...readdirSync(entriesDir(roots, "personal")).map((f) => join(entriesDir(roots, "personal"), f))].map((f) => readFileSync(f, "utf8"));
+    const snapshot = () =>
+      [sectionsFile(roots), ...readdirSync(entriesDir(roots, "personal")).map((f) => join(entriesDir(roots, "personal"), f))].map((f) =>
+        readFileSync(f, "utf8"),
+      );
     const files = snapshot();
-    const judged = calls, nameCalls = named;
+    const judged = calls,
+      nameCalls = named;
     await tick(partitioner);
     expect(calls).toBe(judged);
     expect(named).toBe(nameCalls);
@@ -103,13 +138,33 @@ describe("sweep settles the KB backlog by itself", () => {
     seed(["a"], 4); // personal is small: nothing due there
     const WORK = "sec-work-bbbbbb";
     mkdirSync(entriesDir(roots, "work"), { recursive: true });
-    for (const p of ["a", "b", "c"]) for (let i = 0; i < 4; i++) {
-      const id = `${p}-${String(i).padStart(2, "0")}`;
-      workIds.push(id);
-      writeFileSync(join(entriesDir(roots, "work"), `${id}.md`), `---\nid: ${id}\ndomain: work\ntitle: ${id}\nsection: ${WORK}\n---\nbody ${id}\n`);
-    }
+    for (const p of ["a", "b", "c"])
+      for (let i = 0; i < 4; i++) {
+        const id = `${p}-${String(i).padStart(2, "0")}`;
+        workIds.push(id);
+        writeFileSync(join(entriesDir(roots, "work"), `${id}.md`), `---\nid: ${id}\ndomain: work\ntitle: ${id}\nsection: ${WORK}\n---\nbody ${id}\n`);
+      }
     const personalRoot = readSections(roots);
-    writeSections(roots, [...personalRoot, { id: WORK, domain: "work", parent: null, depth: 0, label: "work", title: "Work", centroid: [0.5, 0.5, 0.5, 0.1, 0.1, 0.1, 0.1], memberCount: 12, childIds: [], summary: "s", summaryHash: "h", dirty: false, memberCountAtLastLabel: 12, created: "2026-10-01", updated: "2026-10-01" } as unknown as Section]);
+    writeSections(roots, [
+      ...personalRoot,
+      {
+        id: WORK,
+        domain: "work",
+        parent: null,
+        depth: 0,
+        label: "work",
+        title: "Work",
+        centroid: [0.5, 0.5, 0.5, 0.1, 0.1, 0.1, 0.1],
+        memberCount: 12,
+        childIds: [],
+        summary: "s",
+        summaryHash: "h",
+        dirty: false,
+        memberCountAtLastLabel: 12,
+        created: "2026-10-01",
+        updated: "2026-10-01",
+      } as unknown as Section,
+    ]);
     await tick(partitioner);
     const sections = readSections(roots);
     expect(sections.filter((s) => String(s.domain) === "work")).toHaveLength(4);
@@ -124,8 +179,20 @@ describe("sweep settles the KB backlog by itself", () => {
     expect(calls).toBe(0);
   });
   // A judgement that throws: the ledger append of the split fails (a failing partitioner falls back to k-means instead of throwing).
-  const down = { writer: { ...defaultSweepWriter, appendLedger: async () => { calls++; throw new Error("ledger down"); } } };
-  const noVectors = { loadEntryVectors: async (): Promise<EntryVector[]> => { throw new Error("embedder down"); } };
+  const down = {
+    writer: {
+      ...defaultSweepWriter,
+      appendLedger: async () => {
+        calls++;
+        throw new Error("ledger down");
+      },
+    },
+  };
+  const noVectors = {
+    loadEntryVectors: async (): Promise<EntryVector[]> => {
+      throw new Error("embedder down");
+    },
+  };
 
   it("failing to load the vectors is not blamed on a section: no rebuild-is-due alert however long it lasts", async () => {
     seed(["a", "b", "c"], 12);
@@ -150,7 +217,12 @@ describe("sweep settles the KB backlog by itself", () => {
     seed(["a", "b", "c"], 12);
     const notes: string[] = [];
     const hook: [string, { id: string; count: number }[]][] = [];
-    const run = () => tick(partitioner, { ...down, notify: (m: string) => notes.push(m), onSplitDue: (d: string, s: { id: string; count: number }[]) => void hook.push([d, s]) });
+    const run = () =>
+      tick(partitioner, {
+        ...down,
+        notify: (m: string) => notes.push(m),
+        onSplitDue: (d: string, s: { id: string; count: number }[]) => void hook.push([d, s]),
+      });
     for (let i = 0; i < BACKLOG_MAX_FAILURES - 1; i++) await run();
     expect(dueNotes(notes)).toHaveLength(0);
     for (let i = 0; i < 3; i++) await run();
@@ -182,8 +254,10 @@ describe("sweep settles the KB backlog by itself", () => {
     expect(after.filter((s) => s.parent === ROOT)).toHaveLength(3);
   });
 
-  const kid = (id: string, memberCount = 0) => ({ ...readSections(roots)[0], id, parent: ROOT, depth: 1, label: id, title: id, memberCount, childIds: [] }) as unknown as Section;
-  const entryFile = (id: string, section: string) => writeFileSync(join(entriesDir(roots, "personal"), `${id}.md`), `---\nid: ${id}\ndomain: personal\ntitle: ${id}\nsection: ${section}\n---\nbody ${id}\n`);
+  const kid = (id: string, memberCount = 0) =>
+    ({ ...readSections(roots)[0], id, parent: ROOT, depth: 1, label: id, title: id, memberCount, childIds: [] }) as unknown as Section;
+  const entryFile = (id: string, section: string) =>
+    writeFileSync(join(entriesDir(roots, "personal"), `${id}.md`), `---\nid: ${id}\ndomain: personal\ntitle: ${id}\nsection: ${section}\n---\nbody ${id}\n`);
 
   it("a child whose entry has no vector yet is kept, with its entry still pointing at it", async () => {
     seed(["a", "b", "c"], 12);
@@ -196,7 +270,10 @@ describe("sweep settles the KB backlog by itself", () => {
 
   it("a deliberately empty leaf next to a populated sibling survives a split of the parent", async () => {
     seed(["a", "b", "c"], 12);
-    for (let i = 0; i < 4; i++) { ids.push(`k-0${i}`); entryFile(`k-0${i}`, "sec-personal-kid001"); }
+    for (let i = 0; i < 4; i++) {
+      ids.push(`k-0${i}`);
+      entryFile(`k-0${i}`, "sec-personal-kid001");
+    }
     writeSections(roots, [readSections(roots)[0], kid("sec-personal-kid001", 4), kid("sec-personal-empty1")]);
     await tick(partitioner);
     const after = readSections(roots).map((s) => String(s.id));
@@ -218,8 +295,17 @@ describe("sweep settles the KB backlog by itself", () => {
     seed(["a", "b", "c"], 12);
     const landings = Array.from({ length: 6 }, (_, i) => ({ domain: "personal", sectionId: `sec-personal-small0${i}` }));
     const r = await settleBacklog({
-      roots, readSections: () => readSections(roots), landings,
-      makeDeps: async () => ({ roots, writer: defaultSweepWriter, vectors: ids.map((id) => ({ entryId: id, canonicalId: id, domain: "personal", vector: vecFor(id) })), namer, partitioner, cache: undefined as never }),
+      roots,
+      readSections: () => readSections(roots),
+      landings,
+      makeDeps: async () => ({
+        roots,
+        writer: defaultSweepWriter,
+        vectors: ids.map((id) => ({ entryId: id, canonicalId: id, domain: "personal", vector: vecFor(id) })),
+        namer,
+        partitioner,
+        cache: undefined as never,
+      }),
     });
     expect(r.splitDomain).toBe("personal");
     expect(readSections(roots)).toHaveLength(4);
@@ -229,6 +315,10 @@ describe("sweep settles the KB backlog by itself", () => {
 describe("mergeVectors", () => {
   it("lists an entry once, the extra (this tick's landing) vector winning over the cached one", () => {
     const v = (entryId: string, x: number): EntryVector => ({ entryId, canonicalId: entryId, domain: "personal", vector: [x] });
-    expect(mergeVectors([v("e1", 1), v("e2", 1)], [v("e2", 9), v("e3", 9)]).map((e) => [e.entryId, e.vector[0]])).toEqual([["e1", 1], ["e2", 9], ["e3", 9]]);
+    expect(mergeVectors([v("e1", 1), v("e2", 1)], [v("e2", 9), v("e3", 9)]).map((e) => [e.entryId, e.vector[0]])).toEqual([
+      ["e1", 1],
+      ["e2", 9],
+      ["e3", 9],
+    ]);
   });
 });

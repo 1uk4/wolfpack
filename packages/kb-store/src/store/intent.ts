@@ -29,7 +29,8 @@ export interface CommitIntent {
   written?: number;
 }
 
-export const intentWrittenCount = (log: KbEvent[], entryId: string): number => log.filter((e) => e.t === "entry_written" && (e as { entryId?: string }).entryId === entryId).length;
+export const intentWrittenCount = (log: KbEvent[], entryId: string): number =>
+  log.filter((e) => e.t === "entry_written" && (e as { entryId?: string }).entryId === entryId).length;
 
 export const intentDigest = (text: string): string => createHash("sha256").update(text).digest("hex");
 
@@ -52,16 +53,25 @@ export type ReplayResult = "none" | "recorded" | "discarded";
  */
 export async function replayIntent(
   roots: KbRoots,
-  opts: { append?: (events: KbEvent[]) => void | Promise<void>; notify?: (m: string) => void } = {}
+  opts: { append?: (events: KbEvent[]) => void | Promise<void>; notify?: (m: string) => void } = {},
 ): Promise<ReplayResult> {
   const file = intentFile(roots);
   if (!existsSync(file)) return "none";
   let intent: CommitIntent;
   try {
     const raw = JSON.parse(readFileSync(file, "utf-8"));
-    if (!raw || typeof raw.hash !== "string" || typeof raw.entryId !== "string" || typeof raw.domain !== "string" || !Array.isArray(raw.events)) throw new Error("bad shape");
+    if (!raw || typeof raw.hash !== "string" || typeof raw.entryId !== "string" || typeof raw.domain !== "string" || !Array.isArray(raw.events))
+      throw new Error("bad shape");
     const events = (raw.events as unknown[]).map((e) => KbEventSchema.parse(e)) as KbEvent[]; // an invalid event makes the whole intent corrupt
-    intent = { hash: raw.hash, entryId: raw.entryId, domain: raw.domain, events, ...(typeof raw.expect === "string" ? { expect: raw.expect } : {}), ...(typeof raw.prev === "string" ? { prev: raw.prev } : {}), ...(typeof raw.written === "number" ? { written: raw.written } : {}) };
+    intent = {
+      hash: raw.hash,
+      entryId: raw.entryId,
+      domain: raw.domain,
+      events,
+      ...(typeof raw.expect === "string" ? { expect: raw.expect } : {}),
+      ...(typeof raw.prev === "string" ? { prev: raw.prev } : {}),
+      ...(typeof raw.written === "number" ? { written: raw.written } : {}),
+    };
   } catch (err) {
     const aside = `${file}.corrupt-${Date.now()}`;
     try {

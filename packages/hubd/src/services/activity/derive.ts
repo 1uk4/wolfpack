@@ -81,8 +81,16 @@ export function createActivityDeriver(o: ActivityDeriverOptions) {
 
   const emit = (actor: ActivityActor, verb: ActivityVerb, target: ActivityEvent["target"], domain?: string, detail?: ActivityDetail, persist = false): void => {
     const ev: ActivityEvent = {
-      v: 1, id: randomUUID(), pack: o.pack, ts: now(), ttlMs: TTL_MS, actor, verb,
-      ...(target ? { target } : {}), ...(domain ? { domain } : {}), ...(detail ? { detail } : {}),
+      v: 1,
+      id: randomUUID(),
+      pack: o.pack,
+      ts: now(),
+      ttlMs: TTL_MS,
+      actor,
+      verb,
+      ...(target ? { target } : {}),
+      ...(domain ? { domain } : {}),
+      ...(detail ? { detail } : {}),
     };
     if (persist && o.store) {
       try {
@@ -126,7 +134,18 @@ export function createActivityDeriver(o: ActivityDeriverOptions) {
      * The curator's per-item events (hub bus drafts) -> curate-start (first sweep_progress of an item) and curate-done (sweep_item).
      * The sweep carries no contribution id, so `detail.ref` is the den topic id (what the wolf's memory-promote event carries in topicIds).
      */
-    onSweep(d: { type: string; from?: string; denTopicId?: string; startedAt?: number; outcome?: string; entryId?: string; domain?: string; section?: string; sectionPath?: string[]; sectionTitle?: string }): void {
+    onSweep(d: {
+      type: string;
+      from?: string;
+      denTopicId?: string;
+      startedAt?: number;
+      outcome?: string;
+      entryId?: string;
+      domain?: string;
+      section?: string;
+      sectionPath?: string[];
+      sectionTitle?: string;
+    }): void {
       try {
         if (d.type !== "sweep_progress" && d.type !== "sweep_item") return;
         if (!d.denTopicId || !d.from) return;
@@ -141,7 +160,8 @@ export function createActivityDeriver(o: ActivityDeriverOptions) {
         const startedAt = curating.get(key);
         curating.delete(key);
         const detail: ActivityDetail = {
-          ref: d.denTopicId, topicIds: [d.denTopicId],
+          ref: d.denTopicId,
+          topicIds: [d.denTopicId],
           ...(d.outcome ? { outcome: d.outcome } : {}),
           ...(d.section ? { section: d.section } : {}),
           ...(d.sectionPath?.length ? { sectionPath: d.sectionPath } : {}),
@@ -199,7 +219,12 @@ export function createActivityDeriver(o: ActivityDeriverOptions) {
     onGraduation(g: { workId: string; domain: string; wolf: string; denTopicIds: readonly string[] }): void {
       try {
         for (const id of g.denTopicIds.slice(0, 20)) {
-          emit({ kind: "hub", title: "graduation" }, "memory-promote", { kind: "domain", id: g.domain }, g.domain, { kind: "graduation", workItem: g.workId, ref: id, topicIds: [id] });
+          emit({ kind: "hub", title: "graduation" }, "memory-promote", { kind: "domain", id: g.domain }, g.domain, {
+            kind: "graduation",
+            workItem: g.workId,
+            ref: id,
+            topicIds: [id],
+          });
         }
       } catch (e) {
         console.error("hubd: activity derive (graduation) failed:", (e as Error)?.message);

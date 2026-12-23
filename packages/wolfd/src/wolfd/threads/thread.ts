@@ -45,7 +45,15 @@ import {
 import { applyEntry, messagesFromEntries } from "./messages.js";
 import { AttachmentError, attachmentsInText, inlineAttachments, recordSubmission } from "./attachments.js";
 import { fetchNotice, withTaskNotice, type PendingNotice } from "./task-notice.js";
-import { ATTACHMENT_MAX_PER_SUBMIT, type LedgerEntry, type LedgerKind, type LedgerParty, type CardNoteBody, type SaveCardPageBody, type SubmitCardBody } from "@wolfpack/protocol";
+import {
+  ATTACHMENT_MAX_PER_SUBMIT,
+  type LedgerEntry,
+  type LedgerKind,
+  type LedgerParty,
+  type CardNoteBody,
+  type SaveCardPageBody,
+  type SubmitCardBody,
+} from "@wolfpack/protocol";
 import { excludeFromFreeze, forgetContext } from "@wolfpack/engine/notices/context-notice.js";
 import { CardTracker, sourceOf, type ReadyAnswer, supersededNotes } from "../cards/cards.js";
 import { cardAnswersOf, ThreadCardOps, type AnswerState } from "../cards/thread-cards.js";
@@ -90,7 +98,12 @@ const TOOL_END_TOOLS = new Set(["thread_open", "thread_review", "kb_search"]);
 
 /** Who sent a message: see Thread.submit. */
 type SubmitOrigin = "owner" | "agent" | "system";
-export interface SubmitOpts { origin: SubmitOrigin; internal?: boolean; resubmit?: boolean; viaManager?: boolean }
+export interface SubmitOpts {
+  origin: SubmitOrigin;
+  internal?: boolean;
+  resubmit?: boolean;
+  viaManager?: boolean;
+}
 
 export class ThreadRuntime {
   readonly cards: CardTracker;
@@ -154,7 +167,18 @@ export class ThreadRuntime {
     this.replay = new ThreadReplay({ threadId: summary.id, running: () => this.running, detail: () => this.detail() });
     this.compaction = new ThreadCompaction(conv, summary.id);
     this.cards = new CardTracker(summary.id, (card) => sourceOf(card, this.summary));
-    this.held = new HeldQueue({ den: host.den, threadId: summary.id, pendingCards: () => this.cards.pending().length, deliver: (h) => this.deliver(h.text, h.whenBusy, h.refs, { origin: h.origin, ...(h.internal ? { internal: true } : {}), ...(h.viaManager ? { viaManager: true } : {}) }), onError: (e) => host.onError(e) });
+    this.held = new HeldQueue({
+      den: host.den,
+      threadId: summary.id,
+      pendingCards: () => this.cards.pending().length,
+      deliver: (h) =>
+        this.deliver(h.text, h.whenBusy, h.refs, {
+          origin: h.origin,
+          ...(h.internal ? { internal: true } : {}),
+          ...(h.viaManager ? { viaManager: true } : {}),
+        }),
+      onError: (e) => host.onError(e),
+    });
     this.cardOps = new ThreadCardOps({
       id: summary.id,
       host,
@@ -202,7 +226,14 @@ export class ThreadRuntime {
   private configuring?: Promise<void>;
   private async configureNow(tier: ThreadTier): Promise<void> {
     const p = this.host.applyTier?.(this.conv, tier) ?? Promise.resolve();
-    const settled = p.then(() => {}, () => {}).then(() => { if (this.configuring === settled) this.configuring = undefined; });
+    const settled = p
+      .then(
+        () => {},
+        () => {},
+      )
+      .then(() => {
+        if (this.configuring === settled) this.configuring = undefined;
+      });
     this.configuring = settled;
     await p;
   }
@@ -316,14 +347,22 @@ export class ThreadRuntime {
   private applyBatchInner(batch: readonly EngineEvent[]): void {
     // Activity = anything from the model, a tool or the run (incl. a retry's error record / new generation). Queued
     // submission records and snapshots are not: an owner typing into a hung turn must not keep it alive.
-    if (batch.some((e) => e.type !== "snapshot" && !(e.type === "submission" && (e as { record?: { status?: string } }).record?.status === "queued"))) this.lastActivity = Date.now();
+    if (batch.some((e) => e.type !== "snapshot" && !(e.type === "submission" && (e as { record?: { status?: string } }).record?.status === "queued")))
+      this.lastActivity = Date.now();
     for (const ev of batch) {
       if (ev.type === "tool_execution_start") {
         this.toolsInFlight.add(String((ev as { toolCallId?: unknown }).toolCallId));
         this.toolStarts.set(String((ev as { toolCallId?: unknown }).toolCallId), { name: String((ev as { toolName?: unknown }).toolName), at: Date.now() });
-        try { const s = ev as { toolName?: string; args?: unknown; parentToolCallId?: string }; if (!s.parentToolCallId) { this.host.toolStarted?.(this.summary.id, String(s.toolName), s.args); if (this.host.toolEnded && TOOL_END_TOOLS.has(String(s.toolName))) this.toolArgs.set(String((ev as { toolCallId?: unknown }).toolCallId), s.args); } } catch { /* observer only */ }
-      }
-      else if (ev.type === "tool_execution_end") {
+        try {
+          const s = ev as { toolName?: string; args?: unknown; parentToolCallId?: string };
+          if (!s.parentToolCallId) {
+            this.host.toolStarted?.(this.summary.id, String(s.toolName), s.args);
+            if (this.host.toolEnded && TOOL_END_TOOLS.has(String(s.toolName))) this.toolArgs.set(String((ev as { toolCallId?: unknown }).toolCallId), s.args);
+          }
+        } catch {
+          /* observer only */
+        }
+      } else if (ev.type === "tool_execution_end") {
         const callId = String((ev as { toolCallId?: unknown }).toolCallId);
         this.toolsInFlight.delete(callId);
         this.toolStarts.delete(callId);
@@ -333,15 +372,22 @@ export class ThreadRuntime {
           this.toolArgs.delete(callId);
           try {
             const m = (ev as { entry?: { model?: Array<{ content?: unknown; isError?: boolean } | undefined> } }).entry?.model?.[0];
-            const text = Array.isArray(m?.content) ? (m!.content as { type?: string; text?: string }[]).filter((c) => c?.type === "text").map((c) => c.text ?? "").join("") : "";
+            const text = Array.isArray(m?.content)
+              ? (m!.content as { type?: string; text?: string }[])
+                  .filter((c) => c?.type === "text")
+                  .map((c) => c.text ?? "")
+                  .join("")
+              : "";
             this.host.toolEnded?.(this.summary.id, String((ev as { toolName?: unknown }).toolName), args, text, m?.isError === true);
-          } catch { /* observer only */ }
+          } catch {
+            /* observer only */
+          }
         }
       }
       if (ev.type === "snapshot") this.resetMessages(ev.entries);
       else if (
-        ((ev.type === "message_end" || ev.type === "tool_execution_end" || (ev as { entry?: { kind?: string } }).entry?.kind === "pi.compaction") &&
-          (ev as Extract<typeof ev, { type: "message_end" }>).entry) &&
+        (ev.type === "message_end" || ev.type === "tool_execution_end" || (ev as { entry?: { kind?: string } }).entry?.kind === "pi.compaction") &&
+        (ev as Extract<typeof ev, { type: "message_end" }>).entry &&
         !this.seenEntries.has((ev as Extract<typeof ev, { type: "message_end" }>).entry.id)
       ) {
         // (a compaction entry may arrive on any entry-carrying event; it is applied once, like a message)
@@ -357,7 +403,9 @@ export class ThreadRuntime {
         const changedIds = this.cards.takeChanged();
         for (const id of changedIds) this.cardOps.announceHeld(id);
         for (const why of this.cards.takeLateRevise()) {
-          this.submit(`Note: your earlier ask_revise was NOT applied: ${why}`, "followUp", [], { origin: "system", internal: true }).catch((e) => this.host.onError(e));
+          this.submit(`Note: your earlier ask_revise was NOT applied: ${why}`, "followUp", [], { origin: "system", internal: true }).catch((e) =>
+            this.host.onError(e),
+          );
         }
         if (changedIds.length || [...closed.values()].some((c) => c !== "answered")) this.notify();
       }
@@ -402,7 +450,11 @@ export class ThreadRuntime {
           .catch((e) => {
             this.host.onError(e);
             const retry = (answerItem.tries ?? 0) < 1;
-            this.emit({ type: "error", ...(this.running ? { turnId: this.running.turnId } : {}), message: `Could not re-send your card answer after the abort${retry ? " (will retry once)" : ": the question is open again, please answer it again"}.` });
+            this.emit({
+              type: "error",
+              ...(this.running ? { turnId: this.running.turnId } : {}),
+              message: `Could not re-send your card answer after the abort${retry ? " (will retry once)" : ": the question is open again, please answer it again"}.`,
+            });
             if (retry) this.withdrawn.unshift({ ...answerItem, tries: (answerItem.tries ?? 0) + 1 });
             else {
               this.cards.reraise(cardAnswers);
@@ -451,7 +503,11 @@ export class ThreadRuntime {
         .catch((e) => {
           this.host.onError(e);
           const turnId = this.running?.turnId;
-          this.emit({ type: "error", ...(turnId ? { turnId } : {}), message: `Could not re-send your message after the abort${tries < 1 ? " (will retry once)" : ""}: ${JSON.stringify(text)}` });
+          this.emit({
+            type: "error",
+            ...(turnId ? { turnId } : {}),
+            message: `Could not re-send your message after the abort${tries < 1 ? " (will retry once)" : ""}: ${JSON.stringify(text)}`,
+          });
           if (tries < 1) this.withdrawn.unshift({ text, refs, tries: tries + 1, ...(single?.origId !== undefined ? { origId: single.origId } : {}) });
         })
         .finally(end);
@@ -564,8 +620,14 @@ export class ThreadRuntime {
       if (last !== undefined && now - last < LONG_TOOL_MS) continue;
       this.longToolReported.set(callId, now);
       const seconds = Math.round((now - t.at) / 1000);
-      if (last === undefined) { console.warn(`[thread ${this.summary.id}] tool ${t.name} (${callId}) running for ${seconds}s`); }
-      try { this.host.emitWolf({ type: "thread.tool-running", data: { threadId: this.summary.id, toolName: t.name, callId, seconds } }); } catch { /* observer only */ }
+      if (last === undefined) {
+        console.warn(`[thread ${this.summary.id}] tool ${t.name} (${callId}) running for ${seconds}s`);
+      }
+      try {
+        this.host.emitWolf({ type: "thread.tool-running", data: { threadId: this.summary.id, toolName: t.name, callId, seconds } });
+      } catch {
+        /* observer only */
+      }
     }
   }
 
@@ -574,11 +636,18 @@ export class ThreadRuntime {
     if (!turn || this.host.closing()) return;
     const limit = this.stallMs();
     // A tool task running (a long bash command) is not silence from the model: check again later.
-    if (this.toolsInFlight.size > 0) { this.reportLongTools(); return this.armWatchdog(limit); }
+    if (this.toolsInFlight.size > 0) {
+      this.reportLongTools();
+      return this.armWatchdog(limit);
+    }
     const idle = Date.now() - this.lastActivity;
     if (idle < limit) return this.armWatchdog(limit - idle);
     const follow = this.ownerQueued.size > 0 || this.withdrawn.length > 0;
-    this.emit({ type: "error", turnId: turn.turnId, message: `${STALL_ERROR_PREFIX}: no activity for ${Math.round(idle / 1000)}s. Aborting it.${follow ? " Queued messages and card answers will follow." : ""}` });
+    this.emit({
+      type: "error",
+      turnId: turn.turnId,
+      message: `${STALL_ERROR_PREFIX}: no activity for ${Math.round(idle / 1000)}s. Aborting it.${follow ? " Queued messages and card answers will follow." : ""}`,
+    });
     void this.abort()
       .catch((e) => this.host.onError(e))
       .finally(() => {
@@ -606,7 +675,9 @@ export class ThreadRuntime {
     }
     // A tool still executing in the snapshot (reattach / resync) must not look like model silence.
     this.toolArgs.clear();
-    const live = ((snap as unknown as { tools?: Array<{ callId: string; name?: string; toolName?: string; status?: string }> }).tools ?? []).filter((t) => t.status !== "done");
+    const live = ((snap as unknown as { tools?: Array<{ callId: string; name?: string; toolName?: string; status?: string }> }).tools ?? []).filter(
+      (t) => t.status !== "done",
+    );
     this.toolsInFlight = new Set(live.map((t) => t.callId));
     // The start time is unknown after a resync: count from now, keeping what we already knew.
     const known = this.toolStarts;
@@ -743,7 +814,11 @@ export class ThreadRuntime {
   status(): ThreadStatus {
     // While an answer is submitted the thread is busy (needs-you never blips through idle); the dot and the
     // list/baseline agree because both read pending().
-    return this.running || this.answer.count > 0 ? "busy" : !this.isChild && (this.cards.pendingAll().length > 0 || this.descendantCards().length > 0) ? "needs-you" : "idle";
+    return this.running || this.answer.count > 0
+      ? "busy"
+      : !this.isChild && (this.cards.pendingAll().length > 0 || this.descendantCards().length > 0)
+        ? "needs-you"
+        : "idle";
   }
 
   /** Pending cards of every thread below this one. */
@@ -760,7 +835,14 @@ export class ThreadRuntime {
   threadSummary(): AnyThreadSummary {
     const base = this.isChild ? (this.host.child?.summary() ?? this.summary) : this.summary;
     const closed = this.isChild ? this.host.child?.closed() : undefined;
-    return { ...base, ...closed, status: this.status(), ...this.turnStartedField(), ...this.boundItemField(), ...(this.isChild ? {} : { settings: resolveThreadSettings(this.settings) }) };
+    return {
+      ...base,
+      ...closed,
+      status: this.status(),
+      ...this.turnStartedField(),
+      ...this.boundItemField(),
+      ...(this.isChild ? {} : { settings: resolveThreadSettings(this.settings) }),
+    };
   }
 
   // --- feature progress: bound item ---
@@ -787,19 +869,35 @@ export class ThreadRuntime {
       return list.length ? { attachments: list } : {};
     };
     const ownCards = this.cards.pending();
-    const pendingCards = [...ownCards, ...this.descendantCards()].map((c, i) => ({ c, i }))
+    const pendingCards = [...ownCards, ...this.descendantCards()]
+      .map((c, i) => ({ c, i }))
       .sort((a, b) => Date.parse(a.c.raisedAt) - Date.parse(b.c.raisedAt) || a.i - b.i) // by instant (Z and +00:00 forms mix), stable on ties
       .map((x) => x.c);
     const page = pageRange(this.messages, { ...opts, requiredCallIds: ownCards.map((c) => c.callId) });
     const messages = this.messages.slice(page.start, page.end).map((m) => ({
       ...m,
       // The `{...c}` copy drops messages.ts's per-call WeakMap entries (uncapped args); fine, the copy is output-only.
-      ...(m.tools ? { tools: m.tools.map((c) => { if (c.answer && this.cardOps.superseded().delete(c.callId)) this.cardOps.persistSuperseded(); const pr = c.answer ? undefined : this.cardOps.superseded().get(c.callId); return { ...c, ...(pr?.pageAnswers ? { pageAnswers: pr.pageAnswers } : {}), ...(pr ? { pagesDone: pr.pagesDone } : {}) }; }) } : {}),
+      ...(m.tools
+        ? {
+            tools: m.tools.map((c) => {
+              if (c.answer && this.cardOps.superseded().delete(c.callId)) this.cardOps.persistSuperseded();
+              const pr = c.answer ? undefined : this.cardOps.superseded().get(c.callId);
+              return { ...c, ...(pr?.pageAnswers ? { pageAnswers: pr.pageAnswers } : {}), ...(pr ? { pagesDone: pr.pagesDone } : {}) };
+            }),
+          }
+        : {}),
       ...(m.objects ? { objects: m.objects.map((o) => ({ ...o })) } : {}),
       ...attachmentsOf(m),
     }));
     const paged = opts.limit !== undefined ? { hasMore: page.hasMore, ...(page.cursor ? { cursor: page.cursor } : {}) } : {};
-    return { ...this.threadSummary(), messages, busy: this.running !== null, lastEventId: this.replay.lastId, ...(pendingCards.length ? { pendingCards } : {}), ...paged };
+    return {
+      ...this.threadSummary(),
+      messages,
+      busy: this.running !== null,
+      lastEventId: this.replay.lastId,
+      ...(pendingCards.length ? { pendingCards } : {}),
+      ...paged,
+    };
   }
 
   /**
@@ -809,7 +907,14 @@ export class ThreadRuntime {
   private submitTurn(req: Parameters<EngineConversation["submit"]>[0]): ReturnType<EngineConversation["submit"]> {
     const s = this.summary;
     const f = this.host.focus.get(s.id);
-    return runInTurnContext({ threadId: s.id, ...(f ? { focus: { workspace: f.workspace, ...(f.itemId ? { itemId: f.itemId } : {}), since: f.since } } : {}), ...(s.kind === "subagent" ? { subagent: s.agent ?? s.title } : {}) }, () => this.conv.submit(req));
+    return runInTurnContext(
+      {
+        threadId: s.id,
+        ...(f ? { focus: { workspace: f.workspace, ...(f.itemId ? { itemId: f.itemId } : {}), since: f.since } } : {}),
+        ...(s.kind === "subagent" ? { subagent: s.agent ?? s.title } : {}),
+      },
+      () => this.conv.submit(req),
+    );
   }
 
   /**
@@ -830,7 +935,14 @@ export class ThreadRuntime {
     // A non-owner message never supersedes an open card: it is held (on disk too) and delivered, in order, once the cards settle.
     if (!fromOwner && !opts.resubmit && this.cards.pending().length > 0) {
       if (whenBusy === "reject") throw new HttpError("busy", `thread ${this.summary.id} has an open question`);
-      const id = this.held.add({ text, whenBusy, refs, origin: opts.origin as HeldOrigin, ...(opts.internal ? { internal: true } : {}), ...(opts.viaManager ? { viaManager: true } : {}) });
+      const id = this.held.add({
+        text,
+        whenBusy,
+        refs,
+        origin: opts.origin as HeldOrigin,
+        ...(opts.internal ? { internal: true } : {}),
+        ...(opts.viaManager ? { viaManager: true } : {}),
+      });
       return { messageId: id, disposition: "held" };
     }
     return this.deliver(text, whenBusy, refs, opts);
@@ -840,7 +952,13 @@ export class ThreadRuntime {
     const fromOwner = opts.origin === "owner";
     await this.configuring;
     const before = this.turnStarts;
-    if (!this.isChild && this.host.beforeTurn) { try { await this.host.beforeTurn(this.summary.id); } catch (e) { this.host.onError(e); } }
+    if (!this.isChild && this.host.beforeTurn) {
+      try {
+        await this.host.beforeTurn(this.summary.id);
+      } catch (e) {
+        this.host.onError(e);
+      }
+    }
     const textOnly = text;
     // At a turn boundary (nothing running) an operator/card message carries one coalesced notice of what changed on the
     // bound item. Machine submits (subagent deliveries) leave it for the next one. A slow Work API drops only the task part (the deadline is applied inside taskNotice).
@@ -851,7 +969,12 @@ export class ThreadRuntime {
     // (Only when idle, re-checked after the await: a turn may have started. A steer/followUp during a run finds nothing
     // pending, the run's first message superseded them, and carries no notice.)
     // A superseded questionnaire (paged ask) always says how far it got, even mid-turn: the owner's partial answers travel with the message.
-    const pagedNotes = supersededNotes(this.cards.pending().filter((p) => p.card.paged).map((p) => this.cardOps.supersededOf(p)));
+    const pagedNotes = supersededNotes(
+      this.cards
+        .pending()
+        .filter((p) => p.card.paged)
+        .map((p) => this.cardOps.supersededOf(p)),
+    );
     if (this.running) {
       notice = undefined;
       text = pagedNotes + text;
@@ -863,7 +986,11 @@ export class ThreadRuntime {
     // The questionnaires this message supersedes: their drafted images ride along (the note only says they are below).
     // The message's own images come first and are never repeated as drafts; together they stay within one turn's cap.
     const ownIds = new Set(refs.map((r) => r.id));
-    const draftParts = this.cardOps.draftImages(this.running ? this.cards.pending().filter((p) => p.card.paged) : this.cards.pending(), ownIds, ATTACHMENT_MAX_PER_SUBMIT - ownIds.size);
+    const draftParts = this.cardOps.draftImages(
+      this.running ? this.cards.pending().filter((p) => p.card.paged) : this.cards.pending(),
+      ownIds,
+      ATTACHMENT_MAX_PER_SUBMIT - ownIds.size,
+    );
     if (draftParts.length) input = [{ type: "text", text }, ...draftParts];
     if (refs.length > 0) {
       if (!this.host.den) throw new HttpError("invalid_request", "this wolf has no den to read attachments from");
@@ -887,7 +1014,11 @@ export class ThreadRuntime {
     // Only once the engine accepted it: a rejected submit must leave the cards answerable.
     if (fromOwner && !opts.resubmit && (r.disposition === "steered" || r.disposition === "queued")) this.cardOps.supersedePending();
     if (refs.length > 0 && this.host.den) {
-      try { recordSubmission(this.host.den, this.summary.id, r.messageId, refs); } catch { /* the sidecar is best-effort: history falls back to the text lines */ }
+      try {
+        recordSubmission(this.host.den, this.summary.id, r.messageId, refs);
+      } catch {
+        /* the sidecar is best-effort: history falls back to the text lines */
+      }
     }
     if (r.disposition === "started") await this.waitFor(() => this.turnStarts > before, "the submitted turn to start");
     return { messageId: r.messageId, disposition: r.disposition };
@@ -910,7 +1041,14 @@ export class ThreadRuntime {
     return this.cardOps.submitCard(callId, body);
   }
 
-  bindCardText(callId: string, qid: string, text: string, attachments: readonly string[] = [], multi?: { picked: string[]; others: string[] }, stepsKey?: string): void {
+  bindCardText(
+    callId: string,
+    qid: string,
+    text: string,
+    attachments: readonly string[] = [],
+    multi?: { picked: string[]; others: string[] },
+    stepsKey?: string,
+  ): void {
     this.cardOps.bindCardText(callId, qid, text, attachments, multi, stepsKey);
   }
 
@@ -934,7 +1072,12 @@ export class ThreadRuntime {
   /** The question text of this thread's pending cards (oldest first, joined), or undefined when none is open. A synchronous read of the card tracker. */
   askedQuestion(): string | undefined {
     const pending = this.cards.pending();
-    return pending.length > 0 ? pending.map((p) => cardQuestionText(p.card)).filter(Boolean).join("\n\n") : undefined;
+    return pending.length > 0
+      ? pending
+          .map((p) => cardQuestionText(p.card))
+          .filter(Boolean)
+          .join("\n\n")
+      : undefined;
   }
 
   answerCard(callId: string, rawAnswers: CardAnswers, tool?: string): Promise<SubmitAck> {

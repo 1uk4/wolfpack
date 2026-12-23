@@ -12,7 +12,9 @@ describe("drainInbox", () => {
   let roots: KbRoots;
   const inbox = (wolf = "w1") => join(roots.opsRoot, "inbox", wolf);
   const fm = (fields: Record<string, string>, body = "body") =>
-    `---\n${Object.entries(fields).map(([k, v]) => `${k}: ${v}`).join("\n")}\n---\n\n${body}\n`;
+    `---\n${Object.entries(fields)
+      .map(([k, v]) => `${k}: ${v}`)
+      .join("\n")}\n---\n\n${body}\n`;
   const valid = { from: "w1", den_topic_id: "topic-a", change: "create", content_hash: "abcdef0123456789", submitted: "2026-10-10T01:00:00Z" };
   const bad = (wolf = "w1") => join(inbox(wolf), "_bad");
 
@@ -47,8 +49,14 @@ describe("drainInbox", () => {
 
   it("ignores group/group_date unless the contribution is anchored and verbatim", () => {
     writeFileSync(join(inbox(), "a.md"), fm({ ...valid, group: "some-key", group_date: "2026-10-14" }));
-    writeFileSync(join(inbox(), "b.md"), fm({ ...valid, den_topic_id: "topic-b", content_hash: "abcdef0123456780", anchor: "k", verbatim: "true", group: "some-key", group_date: "2026-10-14" }));
-    writeFileSync(join(inbox(), "c.md"), fm({ ...valid, den_topic_id: "topic-c", content_hash: "abcdef0123456781", anchor: "k2", group: "some-key", group_date: "2026-10-14" }));
+    writeFileSync(
+      join(inbox(), "b.md"),
+      fm({ ...valid, den_topic_id: "topic-b", content_hash: "abcdef0123456780", anchor: "k", verbatim: "true", group: "some-key", group_date: "2026-10-14" }),
+    );
+    writeFileSync(
+      join(inbox(), "c.md"),
+      fm({ ...valid, den_topic_id: "topic-c", content_hash: "abcdef0123456781", anchor: "k2", group: "some-key", group_date: "2026-10-14" }),
+    );
     const by = Object.fromEntries(drainInbox(roots).map((c) => [c.denTopicId, c]));
     expect(by["topic-a"].group).toBeUndefined();
     expect(by["topic-a"].groupDate).toBeUndefined();
@@ -134,7 +142,7 @@ describe("path joins use the validated values", () => {
   it("emitDelta and writeReceipt work with a non-prefixed content hash", () => {
     const c = emitDelta({ roots, wolf: "w1", denTopicId: "t1", change: "create", body: "b", summary: "s", domainHint: "wp" })!;
     expect(c).not.toBeNull();
-    const bare = { ...c, contentHash: c.contentHash.slice(7), from: "w1", filePath: "x", } as never;
+    const bare = { ...c, contentHash: c.contentHash.slice(7), from: "w1", filePath: "x" } as never;
     writeReceipt(roots, "w1", bare, "ok", "detail");
     expect(readdirSync(join(roots.opsRoot, "receipts", "w1"))).toEqual([`t1-${c.contentHash.slice(7, 17)}.md`]);
   });

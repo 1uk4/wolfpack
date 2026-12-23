@@ -9,7 +9,18 @@ import { MemoryEventSchema, type MemoryEvent } from "@wolfpack/protocol";
 import { SweepManager } from "@wolfpack/kb-curate/sweep-runner/sweep-worker";
 import { memoryEventsFor } from "./memory/events.js";
 
-const emptyResult = (): SweepResult => ({ processed: 0, created: 0, merged: 0, rejected: 0, errors: 0, unclassified: 0, touchedDomains: [], failures: [], parked: [], remaining: 0 });
+const emptyResult = (): SweepResult => ({
+  processed: 0,
+  created: 0,
+  merged: 0,
+  rejected: 0,
+  errors: 0,
+  unclassified: 0,
+  touchedDomains: [],
+  failures: [],
+  parked: [],
+  remaining: 0,
+});
 
 describe("SweepManager events", () => {
   let base: string;
@@ -31,7 +42,9 @@ describe("SweepManager events", () => {
     vi.spyOn(console, "log").mockImplementation(() => {});
     vi.spyOn(console, "error").mockImplementation(() => {});
     mgr = new SweepManager({
-      kbBase: join(base, "kb"), kbOps: join(base, "ops"), denLocal: join(base, "den"),
+      kbBase: join(base, "kb"),
+      kbOps: join(base, "ops"),
+      denLocal: join(base, "den"),
       models: { tiers: {} } as unknown as ModelTable,
       emit: (d) => memoryEventsFor(base, "librarian").emit(d),
       sweepTick: (o) => next(o),
@@ -138,9 +151,13 @@ describe("SweepManager events", () => {
 
   it("a throwing emit never breaks the sweep run or its persistence", async () => {
     const m2 = new SweepManager({
-      kbBase: join(base, "kb"), kbOps: join(base, "ops"), denLocal: join(base, "den"),
+      kbBase: join(base, "kb"),
+      kbOps: join(base, "ops"),
+      denLocal: join(base, "den"),
       models: { tiers: {} } as unknown as ModelTable,
-      emit: () => { throw new Error("subscriber bug"); },
+      emit: () => {
+        throw new Error("subscriber bug");
+      },
       sweepTick: async (o) => {
         o.onEvent?.({ type: "started", pending: 1 });
         return { outcome: "ran", sweep: { ...emptyResult(), processed: 1, created: 1 } };
@@ -161,7 +178,9 @@ describe("SweepManager events", () => {
   });
 
   it("a throw before any work emits nothing", async () => {
-    next = async () => { throw new Error("no engine"); };
+    next = async () => {
+      throw new Error("no engine");
+    };
     await tick();
     expect(events).toEqual([]);
   });

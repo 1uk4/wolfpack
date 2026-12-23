@@ -22,15 +22,26 @@ const stored = (dir: string): { id: string; verb: string }[] => {
   const ledger = join(dir, "ledger");
   let names: string[] = [];
   try {
-    names = readdirSync(ledger).filter((n) => /^activity-\d{4}-\d{2}\.jsonl$/.test(n)).sort();
+    names = readdirSync(ledger)
+      .filter((n) => /^activity-\d{4}-\d{2}\.jsonl$/.test(n))
+      .sort();
   } catch {
     /* none yet */
   }
-  return names.flatMap((n) => readFileSync(join(ledger, n), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)));
+  return names.flatMap((n) =>
+    readFileSync(join(ledger, n), "utf8")
+      .split("\n")
+      .filter(Boolean)
+      .map((l) => JSON.parse(l)),
+  );
 };
 const ev = (id: string, verb: string) => ({ v: 1, id, pack: "", ts: 1_700_000_000_000, ttlMs: 60_000, actor: { kind: "wolf", wolf: "w1" }, verb });
 const post = (h: HubServer, headers: Record<string, string>, events: unknown[]) =>
-  fetch(h.url + "/v1/activity", { method: "POST", headers: { ...headers, "Content-Type": "application/json", "Idempotency-Key": "k" }, body: JSON.stringify({ v: 1, events }) });
+  fetch(h.url + "/v1/activity", {
+    method: "POST",
+    headers: { ...headers, "Content-Type": "application/json", "Idempotency-Key": "k" },
+    body: JSON.stringify({ v: 1, events }),
+  });
 
 async function boot(dir: string, extra: Partial<HubOptions> = {}) {
   const h = await createHubServer({ dataDir: dir, ...extra });
@@ -67,7 +78,12 @@ describe("POST /v1/activity persistence", () => {
 
   it("keeps the row on disk when fan-out fails right after the append", async () => {
     const real = createMemoryBus();
-    const crashing: ActivityBus = { subscribe: real.subscribe, publish: () => { throw new Error("crash before fan-out"); } };
+    const crashing: ActivityBus = {
+      subscribe: real.subscribe,
+      publish: () => {
+        throw new Error("crash before fan-out");
+      },
+    };
     const { dir, h, w1 } = await fresh({ activityBus: crashing });
     expect((await post(h, w1, [ev("e1", "shipped")])).status).toBe(202);
     expect(stored(dir).map((r) => r.id)).toEqual(["e1"]);

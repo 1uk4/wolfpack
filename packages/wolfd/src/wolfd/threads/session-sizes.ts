@@ -17,8 +17,13 @@ export function sessionSizesByType(den: string | undefined, ids: { homeConversat
   const db = new DatabaseSync(file, { readOnly: true });
   try {
     db.exec("PRAGMA busy_timeout = 1000");
-    const owned = new Set((db.prepare("SELECT id FROM conversations WHERE owner_conversation_id IS NOT NULL").all() as { id: number }[]).map((r) => String(r.id)));
-    const rows = db.prepare("SELECT conversation_id AS id, SUM(LENGTH(record)) AS bytes FROM entries GROUP BY conversation_id").all() as { id: number; bytes: number }[];
+    const owned = new Set(
+      (db.prepare("SELECT id FROM conversations WHERE owner_conversation_id IS NOT NULL").all() as { id: number }[]).map((r) => String(r.id)),
+    );
+    const rows = db.prepare("SELECT conversation_id AS id, SUM(LENGTH(record)) AS bytes FROM entries GROUP BY conversation_id").all() as {
+      id: number;
+      bytes: number;
+    }[];
     const features = new Set(ids.featureConversationIds);
     for (const r of rows) {
       const id = String(r.id);

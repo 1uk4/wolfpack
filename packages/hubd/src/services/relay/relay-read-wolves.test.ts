@@ -8,7 +8,12 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function setup(names: string[], headTimeoutMs = 60_000) {
   const sent: Array<Extract<LinkFrame, { t: "req" }>> = [];
-  const link = { presence: () => "online", epoch: () => 1, relayHeadTimeoutMs: headTimeoutMs, sendToHost: (_h: string, f: LinkFrame) => (f.t === "req" && sent.push(f), true) } as unknown as Link;
+  const link = {
+    presence: () => "online",
+    epoch: () => 1,
+    relayHeadTimeoutMs: headTimeoutMs,
+    sendToHost: (_h: string, f: LinkFrame) => (f.t === "req" && sent.push(f), true),
+  } as unknown as Link;
   const registry = { list: () => names.map((name) => ({ name, host: "h" })) } as never;
   const relay = createRelay({ link, registry, log: () => {} });
   const head = (id: string) => relay.onFrame("h", 1, { t: "res", id, status: 200, headers: {} });
@@ -25,7 +30,10 @@ describe("relay.readWolves", () => {
     const { relay, sent, head, body } = setup(["fast", "silent"]);
     const read = relay.readWolves(paths, { deadlineMs: 80 });
     await sleep(20);
-    for (const f of sent.filter((r) => r.wolf === "fast")) { head(f.id); body(f.id, { ok: true }); }
+    for (const f of sent.filter((r) => r.wolf === "fast")) {
+      head(f.id);
+      body(f.id, { ok: true });
+    }
     const out = await read;
     expect([...out.answers.keys()]).toEqual(["fast"]);
     expect(out.unavailable).toEqual(["silent"]);

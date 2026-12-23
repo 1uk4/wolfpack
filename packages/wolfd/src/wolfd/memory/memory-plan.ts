@@ -15,7 +15,19 @@ import { usage } from "../adapters/usage.js";
 import { HttpError } from "../http-error.js";
 import { type PoolObservation } from "@wolfpack/memory/consolidation";
 import { memory } from "../adapters/memory.js";
-const { parseOffsetCursor, buildDomainContext, indexLine, readConsolidateState, readTopics, refuseTagged, buildConsolidationPrompt, markerScope, durableSessionTopics, overflowAbove, readPool } = memory();
+const {
+  parseOffsetCursor,
+  buildDomainContext,
+  indexLine,
+  readConsolidateState,
+  readTopics,
+  refuseTagged,
+  buildConsolidationPrompt,
+  markerScope,
+  durableSessionTopics,
+  overflowAbove,
+  readPool,
+} = memory();
 
 const tokensOf = (s: string): number => Math.ceil(s.length / 4);
 const obsTokens = (o: PoolObservation): number => tokensOf(o.content);
@@ -91,7 +103,12 @@ export async function buildMemoryPlan(input: MemoryPlanInput): Promise<MemoryPla
   const topicsById = new Map(readTopics(join(sessionTopics.memoryRoot, sessionTopics.sessionId)).map((t) => [t.id, t]));
   const rows = [
     ...built.full.map((id) => ({ id, title: topicsById.get(id)?.title ?? "", mode: "full" as const, tokens: tokensOf(topicsById.get(id)?.body ?? "") })),
-    ...built.index.map((id) => ({ id, title: topicsById.get(id)?.title ?? "", mode: "index" as const, tokens: tokensOf(topicsById.has(id) ? indexLine(topicsById.get(id)!) : "") })),
+    ...built.index.map((id) => ({
+      id,
+      title: topicsById.get(id)?.title ?? "",
+      mode: "index" as const,
+      tokens: tokensOf(topicsById.has(id) ? indexLine(topicsById.get(id)!) : ""),
+    })),
   ].sort((a, b) => a.id.localeCompare(b.id));
   const fullTokens = rows.filter((r) => r.mode === "full").reduce((n, r) => n + r.tokens, 0);
   const indexTokens = built.tokens.index;
@@ -131,4 +148,3 @@ export async function buildMemoryPlan(input: MemoryPlanInput): Promise<MemoryPla
     extract: null,
   };
 }
-

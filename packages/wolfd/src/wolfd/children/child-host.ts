@@ -57,7 +57,10 @@ export function wireChildren(deps: SubagentHostDeps): Children | undefined {
         detachChild: async (id) => {
           const t = deps.threads.get(id);
           t?.closeAsChild(); // Only discard/close supersedes a child's cards (a stopped or failed child keeps them; answering resumes it).
-          void deps.classifier()?.drop(id).catch(() => undefined);
+          void deps
+            .classifier()
+            ?.drop(id)
+            .catch(() => undefined);
           deps.threads.delete(id);
           // A resumed child opens a fresh set; one it shared with its parent (same root) is the parent's to close.
           deps.ws.releaseSet(id);
@@ -69,10 +72,12 @@ export function wireChildren(deps: SubagentHostDeps): Children | undefined {
       },
       {
         ...sub,
-        workStage: sub.workStage ?? (async (id) => {
-          const r = await memory().fetchWorkItem(id, deps.opts.work ?? {});
-          return r.kind === "ok" ? r.item.stage : undefined;
-        }),
+        workStage:
+          sub.workStage ??
+          (async (id) => {
+            const r = await memory().fetchWorkItem(id, deps.opts.work ?? {});
+            return r.kind === "ok" ? r.item.stage : undefined;
+          }),
       },
     );
     if (bridge) {

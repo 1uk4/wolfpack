@@ -7,26 +7,26 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
  * The connection banner sits in the flow above the page inside main: its height is read from the section's offset and handed back through --banner-h.
  */
 export function GraphFrame({ children }: { children: ReactNode }) {
-	const ref = useRef<HTMLElement>(null);
-	const [banner, setBanner] = useState(0);
-	useEffect(() => {
-		const el = ref.current;
-		const host = el?.offsetParent;
-		if (!el || !host) return;
-		const measure = () => setBanner(el.offsetTop);
-		measure();
-		const ro = new ResizeObserver(measure);
-		ro.observe(host);
-		return () => ro.disconnect();
-	}, []);
-	return (
-		<section
-			ref={ref}
-			style={{ "--banner-h": `${banner}px` } as CSSProperties}
-			className="flex h-[calc(var(--viewport-h)-4rem-var(--safe-bottom)-var(--banner-h))] min-h-0 w-full flex-col overflow-hidden md:h-[calc(var(--viewport-h)-var(--banner-h))]"
-			aria-label="Graph"
-		>
-			{children}
-		</section>
-	);
+  const ref = useRef<HTMLElement>(null);
+  const [banner, setBanner] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    const host = el?.offsetParent;
+    if (!el || !host) return;
+    const measure = () => setBanner(el.offsetTop);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(host);
+    return () => ro.disconnect();
+  }, []);
+  return (
+    <section
+      ref={ref}
+      style={{ "--banner-h": `${banner}px` } as CSSProperties}
+      className="flex h-[calc(var(--viewport-h)-4rem-var(--safe-bottom)-var(--banner-h))] min-h-0 w-full flex-col overflow-hidden md:h-[calc(var(--viewport-h)-var(--banner-h))]"
+      aria-label="Graph"
+    >
+      {children}
+    </section>
+  );
 }

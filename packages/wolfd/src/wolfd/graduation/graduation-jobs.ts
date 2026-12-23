@@ -68,7 +68,13 @@ export class GraduationJobs {
    * Start `run` as the job of (wolf, id), or return the running job of the same kind. Throws `busy` (HttpError) when a job
    * of the other kind runs. Never rejects afterwards: a failure becomes the job's error.
    */
-  start(wolf: string, id: string, kind: GraduationJobKind, run: () => Promise<JobOutcome>, fail: (e: unknown) => { code: ErrorCode; message: string }): GraduationJob {
+  start(
+    wolf: string,
+    id: string,
+    kind: GraduationJobKind,
+    run: () => Promise<JobOutcome>,
+    fail: (e: unknown) => { code: ErrorCode; message: string },
+  ): GraduationJob {
     this.prune();
     const current = this.get(wolf, id);
     if (current?.state === "running") {
@@ -89,7 +95,13 @@ export class GraduationJobs {
     void (async () => {
       try {
         const out = await run();
-        this.put(wolf, id, out.kind === "preview" ? { state: "preview_ready", jobId: job.jobId, preview: out.preview } : { state: "graduated", jobId: job.jobId, result: out.result });
+        this.put(
+          wolf,
+          id,
+          out.kind === "preview"
+            ? { state: "preview_ready", jobId: job.jobId, preview: out.preview }
+            : { state: "graduated", jobId: job.jobId, result: out.result },
+        );
       } catch (e) {
         this.put(wolf, id, failed(e));
       }

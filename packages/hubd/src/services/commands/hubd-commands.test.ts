@@ -58,7 +58,11 @@ async function machine(hostId: string, extra: Record<string, unknown> = {}) {
   return { ws, frames, cmds: () => frames.filter((f) => f.t === "cmd") as Extract<LinkFrame, { t: "cmd" }>[] };
 }
 const post = (hostId: string, token: string, body: unknown) =>
-  fetch(`${hub.url}/v1/machines/${hostId}/commands`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  fetch(`${hub.url}/v1/machines/${hostId}/commands`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
 const LOGS = { kind: "logs.fetch", args: { service: "workerd", lines: 5 } };
 
 /** Opens /v1/events for update.* and returns the text received so far (after a short settle). */
@@ -74,7 +78,9 @@ async function updateEvents(token: string) {
         if (r.done) return;
         buf += new TextDecoder().decode(r.value);
       }
-    } catch { /* aborted */ }
+    } catch {
+      /* aborted */
+    }
   })();
   return { seen: async () => (await sleep(150), buf), close: () => ctl.abort() };
 }
@@ -219,7 +225,8 @@ describe("hubd command channel", () => {
 
   it("never logs sealed bytes, and logs only hostId, kind, id, ok and code", async () => {
     const lines: string[] = [];
-    for (const k of ["log", "error", "warn", "info"] as const) vi.spyOn(console, k).mockImplementation((...a: unknown[]) => void lines.push(a.map(String).join(" ")));
+    for (const k of ["log", "error", "warn", "info"] as const)
+      vi.spyOn(console, k).mockImplementation((...a: unknown[]) => void lines.push(a.map(String).join(" ")));
     const c = mint("console");
     const m = await machine("box", { commands: ["key.set"] });
     const pending = post("box", c.token, { kind: "key.set", args: { slot: "anthropic" }, sealed: "SEALEDSECRETBYTES" });

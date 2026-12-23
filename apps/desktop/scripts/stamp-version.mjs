@@ -20,7 +20,7 @@ const payload = process.argv[3] ? path.resolve(process.argv[3]) : undefined;
 const targets = [path.join(runtime, "VERSION"), path.join(runtime, "wolfd", "VERSION")];
 if (payload) targets.push(path.join(payload, "VERSION"));
 for (const t of targets) {
-	fs.mkdirSync(path.dirname(t), { recursive: true });
-	fs.writeFileSync(t, `${version}\n`);
-	console.log(`[stamp-version] ${t} = ${version}`);
+  fs.mkdirSync(path.dirname(t), { recursive: true });
+  fs.writeFileSync(t, `${version}\n`);
+  console.log(`[stamp-version] ${t} = ${version}`);
 }

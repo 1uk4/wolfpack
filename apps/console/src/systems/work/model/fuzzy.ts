@@ -9,21 +9,21 @@ const WHOLE_QUERY = 50;
 
 /** Higher is better; `null` when some word of the query is in no field. */
 export function fuzzyScore(query: string, ...fields: string[]): number | null {
-	const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-	if (words.length === 0) return 0;
-	const haystack = fields.map((f) => f.toLowerCase());
-	let score = 0;
-	for (const w of words) {
-		let best = -1;
-		for (const f of haystack) {
-			const at = f.indexOf(w);
-			if (at < 0) continue;
-			best = Math.max(best, f === w ? EXACT : at === 0 ? PREFIX : INSIDE);
-		}
-		if (best < 0) return null;
-		score += best;
-	}
-	const whole = words.join(" ");
-	if (words.length > 1 && haystack.some((f) => f.replace(/[^a-z0-9.]+/g, " ").includes(whole))) score += WHOLE_QUERY;
-	return score;
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return 0;
+  const haystack = fields.map((f) => f.toLowerCase());
+  let score = 0;
+  for (const w of words) {
+    let best = -1;
+    for (const f of haystack) {
+      const at = f.indexOf(w);
+      if (at < 0) continue;
+      best = Math.max(best, f === w ? EXACT : at === 0 ? PREFIX : INSIDE);
+    }
+    if (best < 0) return null;
+    score += best;
+  }
+  const whole = words.join(" ");
+  if (words.length > 1 && haystack.some((f) => f.replace(/[^a-z0-9.]+/g, " ").includes(whole))) score += WHOLE_QUERY;
+  return score;
 }

@@ -61,7 +61,10 @@ export async function placeUnplaced(deps: PlaceUnplacedDeps): Promise<Array<{ id
     }
     const domainSections = sections.filter((s) => String(s.domain) === domain);
     const decision = placeEntry(v.vector, {}, domainSections, computeCentroid(domainVectors.map((e) => e.vector)), members);
-    if (decision.sectionId === "_unplaced") { unroutable.set(key, now); continue; }
+    if (decision.sectionId === "_unplaced") {
+      unroutable.set(key, now);
+      continue;
+    }
     moves.push({ id, to: String(decision.sectionId) });
   }
   if (!moves.length) return [];
@@ -69,4 +72,3 @@ export async function placeUnplaced(deps: PlaceUnplacedDeps): Promise<Array<{ id
   deps.notify?.(`sweep: idle tick placed ${moves.length} unplaced entr${moves.length === 1 ? "y" : "ies"}`);
   return moves;
 }
-

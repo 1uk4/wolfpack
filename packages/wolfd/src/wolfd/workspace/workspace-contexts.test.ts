@@ -2,19 +2,34 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { HOME_THREAD_WORKSPACE, contextRoots, createContextCache, createWorkspaceNameCache, fileTree, loadContexts, resolveContext, threadWorkspace, watcherBudget, workspaceTreeOf } from "./workspace-contexts.js";
+import {
+  HOME_THREAD_WORKSPACE,
+  contextRoots,
+  createContextCache,
+  createWorkspaceNameCache,
+  fileTree,
+  loadContexts,
+  resolveContext,
+  threadWorkspace,
+  watcherBudget,
+  workspaceTreeOf,
+} from "./workspace-contexts.js";
 import type { BranchNode } from "@wolfpack/workspaces";
 
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), "wsctx-"));
-  for (const w of ["alpha", "beta"]) { mkdirSync(join(root, w), { recursive: true }); writeFileSync(join(root, w, "workspace.yaml"), `version: 1\nname: ${w}\nadapter:\n  kind: folder\n`); }
+  for (const w of ["alpha", "beta"]) {
+    mkdirSync(join(root, w), { recursive: true });
+    writeFileSync(join(root, w, "workspace.yaml"), `version: 1\nname: ${w}\nadapter:\n  kind: folder\n`);
+  }
   mkdirSync(join(root, "alpha", "one", ".git"), { recursive: true });
   mkdirSync(join(root, "alpha", "two", ".git"), { recursive: true });
   mkdirSync(join(root, "alpha", "notes"), { recursive: true });
   writeFileSync(join(root, "alpha", "notes", "a.md"), "x");
   return root;
 }
-const leaf = (dir: string): Promise<BranchNode> => Promise.resolve({ kind: "base", path: dir, stats: { files: 1, lines: 0, testLines: 0 }, health: {} as never, children: [], computedAt: 0 });
+const leaf = (dir: string): Promise<BranchNode> =>
+  Promise.resolve({ kind: "base", path: dir, stats: { files: 1, lines: 0, testLines: 0 }, health: {} as never, children: [], computedAt: 0 });
 
 describe("workspace contexts", () => {
   it("falls back to the default for an unknown name and allows a second workspace's repos as roots", () => {
@@ -40,7 +55,11 @@ describe("workspace contexts", () => {
     const ctxs = loadContexts(fixture());
     const t = await workspaceTreeOf(ctxs.get("alpha")!, leaf);
     expect(t.branch).toBe("alpha");
-    expect(t.children.map((c) => [c.kind, c.path.split("/").pop()])).toEqual([["folder", "notes"], ["base", "one"], ["base", "two"]]);
+    expect(t.children.map((c) => [c.kind, c.path.split("/").pop()])).toEqual([
+      ["folder", "notes"],
+      ["base", "one"],
+      ["base", "two"],
+    ]);
     const b = await workspaceTreeOf(ctxs.get("beta")!, leaf);
     expect(b.kind).toBe("workspace");
     expect(fileTree(join(ctxs.get("alpha")!.dir, "notes")).stats.files).toBe(1);
@@ -111,7 +130,15 @@ describe("context cache", () => {
     let scans = 0;
     let t = 0;
     const later: (() => void)[] = [];
-    const c = createContextCache({ ttlMs: 100, now: () => t, schedule: (f) => later.push(f), scan: () => { scans++; return { contexts: new Map(), roots: ["/r" + scans] }; } });
+    const c = createContextCache({
+      ttlMs: 100,
+      now: () => t,
+      schedule: (f) => later.push(f),
+      scan: () => {
+        scans++;
+        return { contexts: new Map(), roots: ["/r" + scans] };
+      },
+    });
     expect(c.roots()).toEqual(["/r1"]);
     expect(c.roots()).toEqual(["/r1"]);
     expect(scans).toBe(1);

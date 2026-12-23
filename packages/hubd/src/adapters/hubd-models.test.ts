@@ -12,8 +12,14 @@ let dir = "";
 let hub: HubServer;
 
 const pack = (): PackFile => ({
-  version: 1, revision: 0, pack: { id: "demo", name: "demo", owner: "owner" }, devices: [],
-  machines: { acme: { roles: ["worker"], channel: "stable" } }, keys: {}, plugins: {}, channels: {},
+  version: 1,
+  revision: 0,
+  pack: { id: "demo", name: "demo", owner: "owner" },
+  devices: [],
+  machines: { acme: { roles: ["worker"], channel: "stable" } },
+  keys: {},
+  plugins: {},
+  channels: {},
   wolves: { alpha: { machine: "acme", status: "active", budget: { mode: "none" }, plugins: [] } },
 });
 

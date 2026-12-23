@@ -35,7 +35,12 @@ export interface ConflictFiling {
   ifMatch?: string;
 }
 
-const buildConflictPayload = (roots: KbRoots, id: string, q: QueuedWrite, f: { key: string; scope: string; hash: string; ifMatch: string; machine: string; now?: Date }): ConflictPayload | undefined => {
+const buildConflictPayload = (
+  roots: KbRoots,
+  id: string,
+  q: QueuedWrite,
+  f: { key: string; scope: string; hash: string; ifMatch: string; machine: string; now?: Date },
+): ConflictPayload | undefined => {
   const cur = loadWorkState(roots).get(id as never);
   if (!cur) return undefined;
   const { etag, revision } = etagOfItem(roots, cur as never);
@@ -69,14 +74,23 @@ const buildConflictPayload = (roots: KbRoots, id: string, q: QueuedWrite, f: { k
  * `ctx.unstored` to the pending 409 (or 422 when the pending card belongs to another body) and returns true; the caller returns null and
  * applies nothing. Stale and live: the plain 412 `precondition_failed` rethrown.
  */
-export function fileStaleWrite(f: ConflictFiling, ctx: ConflictCtx, id: string, q: QueuedWrite, mismatch: { status: number; body: unknown }, ifMatch: string | undefined, index?: number): boolean {
+export function fileStaleWrite(
+  f: ConflictFiling,
+  ctx: ConflictCtx,
+  id: string,
+  q: QueuedWrite,
+  mismatch: { status: number; body: unknown },
+  ifMatch: string | undefined,
+  index?: number,
+): boolean {
   try {
     assertIfMatch(f.roots, id, ifMatch);
     return false;
   } catch (e) {
     if (!(e instanceof HubError) || e.code !== "precondition_failed") throw e;
     const batch: Record<string, string> = index === undefined ? {} : { index: String(index), id };
-    const plain = index === undefined ? e : new HubError("precondition_failed", `${e.message} (op ${index}); no op was applied`, { ...(e.details ?? {}), ...batch });
+    const plain =
+      index === undefined ? e : new HubError("precondition_failed", `${e.message} (op ${index}); no op was applied`, { ...(e.details ?? {}), ...batch });
     if (!f.replay || !ctx.scope || !ctx.hash || !f.key || !ifMatch || !f.fileConflict) throw plain;
     const payload = buildConflictPayload(f.roots, id, q, { key: f.key, scope: ctx.scope, hash: ctx.hash, ifMatch, machine: f.actorId });
     if (!payload) throw plain;
@@ -86,7 +100,12 @@ export function fileStaleWrite(f: ConflictFiling, ctx: ConflictCtx, id: string, 
       ctx.unstored = mismatch;
       return true;
     }
-    ctx.unstored = v1Error("conflict", `work item ${id} changed since this write was queued; the owner has been asked which version to keep`, { etag: payload.currentEtag, requestId: card.id, status: "pending", ...batch });
+    ctx.unstored = v1Error("conflict", `work item ${id} changed since this write was queued; the owner has been asked which version to keep`, {
+      etag: payload.currentEtag,
+      requestId: card.id,
+      status: "pending",
+      ...batch,
+    });
     return true;
   }
 }

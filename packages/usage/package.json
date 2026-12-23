@@ -1,5 +1,6 @@
 {
   "name": "@wolfpack/usage",
+  "description": "Token and cost accounting: log readers, price tables, aggregation, summaries and the poster that sends usage to the hub.",
   "license": "AGPL-3.0-only",
   "version": "0.1.0",
   "type": "module",

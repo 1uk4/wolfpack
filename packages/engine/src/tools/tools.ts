@@ -1,5 +1,14 @@
 /** Tool registry: wolf.yaml `tools:` names -> engine extensions + the tool names they provide. */
-import { createBashTool, createEditTool, type BashExecution, createReadTool, createWriteTool, type ImageLimits, type ImageProcessor, type PreparedImage } from "@earendil-works/pi-durable/tools";
+import {
+  createBashTool,
+  createEditTool,
+  type BashExecution,
+  createReadTool,
+  createWriteTool,
+  type ImageLimits,
+  type ImageProcessor,
+  type PreparedImage,
+} from "@earendil-works/pi-durable/tools";
 import { createNodePhotonImages } from "@earendil-works/pi-durable/images/node";
 import { defineExtension, type Extension } from "@earendil-works/pi-durable";
 import { mkdirSync } from "node:fs";
@@ -38,7 +47,7 @@ export function headerSize(b: Uint8Array, mime: string): { width: number; height
     }
     if (mime === "image/jpeg") {
       if (b.length < 4 || b[0] !== 0xff || b[1] !== 0xd8) return undefined;
-      for (let i = 2; i + 9 < b.length; ) {
+      for (let i = 2; i + 9 < b.length;) {
         if (b[i] !== 0xff) return undefined;
         const m = b[i + 1];
         if (m >= 0xc0 && m <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(m)) return size(v.getUint16(i + 7), v.getUint16(i + 5));
@@ -73,7 +82,9 @@ function passthrough(bytes: Uint8Array, mimeType: string, limits: ImageLimits, w
   if (size === undefined) throw new Error(`unsupported or unreadable image, and ${unavailable}`);
   const mib = (limits.maxBytes / 1048576).toFixed(1);
   if (size.width > limits.maxWidth || size.height > limits.maxHeight || Math.ceil(bytes.length / 3) * 4 > limits.maxBytes) {
-    throw new Error(`image too large to process here: it exceeds ${limits.maxWidth}x${limits.maxHeight} or ${mib} MiB and ${unavailable}; send a smaller image`);
+    throw new Error(
+      `image too large to process here: it exceeds ${limits.maxWidth}x${limits.maxHeight} or ${mib} MiB and ${unavailable}; send a smaller image`,
+    );
   }
   return { data: Buffer.from(bytes).toString("base64"), mimeType };
 }
@@ -81,7 +92,9 @@ function passthrough(bytes: Uint8Array, mimeType: string, limits: ImageLimits, w
 /** Failures no retry will fix: the environment cannot run Photon at all (e.g. no `import.meta.url` in a CJS bundle). */
 const structural = (e: unknown) => {
   const m = e instanceof Error ? e.message : String(e);
-  return /import\.meta|reading 'endsWith'|\bfilename\b.*(undefined|must be)|Cannot find (module|package)|ERR_MODULE_NOT_FOUND|MODULE_NOT_FOUND|ERR_UNKNOWN_FILE_EXTENSION|wasm/i.test(m);
+  return /import\.meta|reading 'endsWith'|\bfilename\b.*(undefined|must be)|Cannot find (module|package)|ERR_MODULE_NOT_FOUND|MODULE_NOT_FOUND|ERR_UNKNOWN_FILE_EXTENSION|wasm/i.test(
+    m,
+  );
 };
 
 /**
@@ -172,9 +185,11 @@ export function withDefaultBashTimeout<T extends { execute: (...a: any[]) => any
     description: `${(tool as { description?: string }).description ?? ""} Default timeout ${defaultSeconds} s; pass \`timeout\` (seconds) for longer commands such as builds, installs, deploys or full test runs.`,
     execute: async (args: { timeout?: number }, ...rest: unknown[]) => {
       const seconds = args?.timeout ?? defaultSeconds;
-      try { return await inner({ ...args, timeout: seconds }, ...rest); }
-      catch (e) {
-        if (e instanceof Error && /timed out after/i.test(e.message)) throw new Error(`Command timed out after ${seconds}s; scope the search (no find / or home-wide grep), or pass timeout`);
+      try {
+        return await inner({ ...args, timeout: seconds }, ...rest);
+      } catch (e) {
+        if (e instanceof Error && /timed out after/i.test(e.message))
+          throw new Error(`Command timed out after ${seconds}s; scope the search (no find / or home-wide grep), or pass timeout`);
         throw e;
       }
     },

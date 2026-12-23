@@ -71,7 +71,9 @@ describe("image attachments", () => {
   it("refuses non-images, mislabelled bytes, oversize files and unknown refs", async () => {
     tw = await startTestWolf({ script: [] });
     await expect(tw.client.uploadAttachment(tw.home, new TextEncoder().encode("hi"), { mimeType: "text/plain" })).rejects.toThrow(/images only/);
-    await expect(tw.client.uploadAttachment(tw.home, new TextEncoder().encode("not a png at all"), { mimeType: "image/png" })).rejects.toThrow(/not a valid image\/png/);
+    await expect(tw.client.uploadAttachment(tw.home, new TextEncoder().encode("not a png at all"), { mimeType: "image/png" })).rejects.toThrow(
+      /not a valid image\/png/,
+    );
     const big = new Uint8Array(ATTACHMENT_MAX_BYTES + 1);
     big.set(PNG);
     await expect(tw.client.uploadAttachment(tw.home, big, { mimeType: "image/png" })).rejects.toThrow(/too large/);
@@ -250,7 +252,11 @@ describe("attachment edge cases", () => {
   it("an over-cap Content-Length is refused up front with the error response", async () => {
     tw = await startTestWolf({ script: [] });
     const big = new Uint8Array(ATTACHMENT_MAX_BYTES + 1024);
-    const res = await fetch(`${tw.url}/v1/threads/${encodeURIComponent(tw.home)}/attachments`, { method: "POST", headers: { "Content-Type": "image/png" }, body: big });
+    const res = await fetch(`${tw.url}/v1/threads/${encodeURIComponent(tw.home)}/attachments`, {
+      method: "POST",
+      headers: { "Content-Type": "image/png" },
+      body: big,
+    });
     expect(res.status).toBe(400);
     expect(((await res.json()) as { error: { message: string } }).error.message).toMatch(/too large/);
   });

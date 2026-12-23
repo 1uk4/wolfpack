@@ -23,7 +23,16 @@ describe("withPoolLock", () => {
     );
     const lines = readFileSync(file, "utf-8").split("\n").filter(Boolean);
     expect(lines).toHaveLength(40);
-    expect(lines.every((l) => { try { JSON.parse(l); return true; } catch { return false; } })).toBe(true);
+    expect(
+      lines.every((l) => {
+        try {
+          JSON.parse(l);
+          return true;
+        } catch {
+          return false;
+        }
+      }),
+    ).toBe(true);
   });
 
   it("steals a lock older than the stale timeout", async () => {
@@ -45,12 +54,16 @@ describe("withPoolLock", () => {
     let maxHolders = 0;
     await Promise.all(
       Array.from({ length: 8 }, () =>
-        withPoolLock(d, async () => {
-          holders++;
-          maxHolders = Math.max(maxHolders, holders);
-          await new Promise((r) => setTimeout(r, 15));
-          holders--;
-        }, { staleMs: 30_000 }),
+        withPoolLock(
+          d,
+          async () => {
+            holders++;
+            maxHolders = Math.max(maxHolders, holders);
+            await new Promise((r) => setTimeout(r, 15));
+            holders--;
+          },
+          { staleMs: 30_000 },
+        ),
       ),
     );
     expect(maxHolders).toBe(1);
@@ -68,7 +81,13 @@ describe("withPoolLock", () => {
     const d = den();
     mkdirSync(join(d, ".memory", "pool"), { recursive: true });
     writeFileSync(lockFile(d), "999999");
-    setTimeout(() => { try { unlinkSync(lockFile(d)); } catch { /* gone */ } }, 150);
+    setTimeout(() => {
+      try {
+        unlinkSync(lockFile(d));
+      } catch {
+        /* gone */
+      }
+    }, 150);
     const t0 = Date.now();
     await withPoolLock(d, async () => {}, { staleMs: 30_000 });
     expect(Date.now() - t0).toBeGreaterThanOrEqual(100);
@@ -83,7 +102,11 @@ describe("withPoolLock", () => {
 
   it("releases the lock when the section throws", async () => {
     const d = den();
-    await expect(withPoolLock(d, async () => { throw new Error("boom"); })).rejects.toThrow("boom");
+    await expect(
+      withPoolLock(d, async () => {
+        throw new Error("boom");
+      }),
+    ).rejects.toThrow("boom");
     expect(existsSync(lockFile(d))).toBe(false);
     expect(await withPoolLock(d, async () => 1)).toBe(1);
   });

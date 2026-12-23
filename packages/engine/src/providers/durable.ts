@@ -1,6 +1,6 @@
 /**
  * Pi-Durable Adapter
- * 
+ *
  * Converts unified Extension interface to @earendil-works/pi-durable format.
  */
 import {
@@ -18,16 +18,7 @@ import type { AssistantMessage as PiAssistantMessage } from "@earendil-works/pi-
 import { freezeSection } from "../notices/context-notice.js";
 import { cardResult } from "../turn/cards.js";
 import { conversationReaderFor, onEngineCloseFor, onEngineReadyFor } from "../turn/conversation-reader.js";
-import type {
-  Extension,
-  Tool,
-  Section,
-  ToolContext,
-  ToolResult,
-  SectionContext,
-  HookContext,
-  ConversationReads,
-} from "../extension/index.js";
+import type { Extension, Tool, Section, ToolContext, ToolResult, SectionContext, HookContext, ConversationReads } from "../extension/index.js";
 
 /**
  * Unified tool result → pi-durable's result. pi-durable reads the model-facing
@@ -63,10 +54,7 @@ interface AdapterConfig {
 /**
  * Adapt a unified Extension to pi-durable format.
  */
-export function adaptToDurable(
-  ext: Extension,
-  config: AdapterConfig
-): PiDurableExtension {
+export function adaptToDurable(ext: Extension, config: AdapterConfig): PiDurableExtension {
   const { wolfDen, wolfName } = config;
 
   /** The `{ conversation }` slice of a hook/tool/section context: present once the engine's reader is registered. */
@@ -97,7 +85,7 @@ export function adaptToDurable(
         const context: ToolContext = { cwd: wolfDen, wolfDen, wolfName, conversationId, ...readsFor(conversationId) };
         return toDurableResult(await tool.execute(args, context));
       },
-    })
+    }),
   );
 
   // Adapt sections
@@ -109,8 +97,10 @@ export function adaptToDurable(
       const fresh = sec.render(context);
       if (!sec.frozen) return fresh;
       // Frozen: the conversation keeps the text it already shows; a change is announced by a notice (context-notice.ts).
-      return Promise.resolve(fresh).then((text) => freezeSection(wolfDen, conversationId, sec.name, text, input.shown[sec.name], () => (sec.peek ?? sec.render)(context)));
-    })
+      return Promise.resolve(fresh).then((text) =>
+        freezeSection(wolfDen, conversationId, sec.name, text, input.shown[sec.name], () => (sec.peek ?? sec.render)(context)),
+      );
+    }),
   );
 
   // Adapt hooks
@@ -130,7 +120,7 @@ export function adaptToDurable(
           }
           return undefined;
         },
-      })
+      }),
     );
   }
   if (ext.hooks?.afterResponse) {
@@ -159,7 +149,7 @@ export function adaptToDurable(
           };
           afterResponse(unifiedMessage, context);
         },
-      })
+      }),
     );
   }
 
@@ -168,7 +158,11 @@ export function adaptToDurable(
   const stop = ext.lifecycle?.stop;
   const ready = ext.onEngineReady;
   const cancelReady = ready ? onEngineReadyFor(wolfDen, (info) => ready.call(ext, info)) : undefined;
-  if (stop) onEngineCloseFor(wolfDen, () => { cancelReady?.(); void Promise.resolve(stop()).catch(() => {}); });
+  if (stop)
+    onEngineCloseFor(wolfDen, () => {
+      cancelReady?.();
+      void Promise.resolve(stop()).catch(() => {});
+    });
 
   return piDefineExtension({
     name: ext.name,

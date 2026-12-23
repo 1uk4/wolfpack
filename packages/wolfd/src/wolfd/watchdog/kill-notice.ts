@@ -28,10 +28,26 @@ function shortCommand(c: string): string {
   let hideNext = false;
   words.forEach((w, i) => {
     if (i === 0) return void out.push(w.slice(w.lastIndexOf("/") + 1));
-    if (hideNext) { hideNext = false; out.push("…"); return; }
-    if (/^bearer$/i.test(w)) { out.push(w); hideNext = true; return; }
-    if (w.startsWith("-") && !w.includes("=")) { out.push(w); hideNext = SECRET_FLAG.test(w); return; }
-    if (w.startsWith("-")) { const k = w.slice(0, w.indexOf("=")); out.push(SECRET_FLAG.test(k) ? `${k}=…` : redactToken(w)); return; }
+    if (hideNext) {
+      hideNext = false;
+      out.push("…");
+      return;
+    }
+    if (/^bearer$/i.test(w)) {
+      out.push(w);
+      hideNext = true;
+      return;
+    }
+    if (w.startsWith("-") && !w.includes("=")) {
+      out.push(w);
+      hideNext = SECRET_FLAG.test(w);
+      return;
+    }
+    if (w.startsWith("-")) {
+      const k = w.slice(0, w.indexOf("="));
+      out.push(SECRET_FLAG.test(k) ? `${k}=…` : redactToken(w));
+      return;
+    }
     out.push(redactToken(w));
   });
   const one = out.join(" ");

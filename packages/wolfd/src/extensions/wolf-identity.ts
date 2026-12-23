@@ -30,21 +30,16 @@ export function createWolfIdentityExtension(options: WolfIdentityOptions) {
     sections: [
       // Wolf identity section — dynamically generated from config
       section("wolf_identity", () => {
-        const lines = [
-          `# ${config.name}`,
-          "",
-          `**Role:** ${config.role ?? config.name}`,
-          `**Model:** ${model}`,
-        ];
-        
+        const lines = [`# ${config.name}`, "", `**Role:** ${config.role ?? config.name}`, `**Model:** ${model}`];
+
         if (config.specialty) {
           lines.push(`**Specialty:** ${config.specialty}`);
         }
-        
+
         // Capabilities from extensions
         const capabilities: string[] = [];
         const exts = config.extensions ?? [];
-        
+
         if (exts.includes("memory")) {
           capabilities.push("Memory (persistent across sessions)");
         }
@@ -54,15 +49,15 @@ export function createWolfIdentityExtension(options: WolfIdentityOptions) {
         if (config.telegram) {
           capabilities.push("Telegram (messages, buttons, reactions, files)");
         }
-        
+
         if (capabilities.length > 0) {
           lines.push("", "**Capabilities:** " + capabilities.join(", "));
         }
-        
+
         if (config.domains?.length) {
           lines.push(`**Domains:** ${config.domains.join(", ")}`);
         }
-        
+
         return lines.join("\n");
       }),
 
@@ -102,7 +97,9 @@ export function createWolfIdentityExtension(options: WolfIdentityOptions) {
             try {
               const content = await readFile(join(skillsDir, d.name, "SKILL.md"), "utf-8");
               parts.push(content);
-            } catch { continue; }
+            } catch {
+              continue;
+            }
           }
           if (parts.length === 0) return undefined;
           return parts.join("\n\n---\n\n");

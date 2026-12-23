@@ -20,7 +20,6 @@ import { createRequest, type RequestDeps } from "./request.js";
 import { createThreadStream } from "./thread-stream.js";
 import { createUpload } from "./upload.js";
 
-
 export interface Relay {
   /** `path` is pathname+search of the URL the caller routed on; it is what crosses the link. */
   handle(req: IncomingMessage, res: ServerResponse, wolf: string, path: string, body?: Buffer): Promise<void>;
@@ -28,14 +27,23 @@ export interface Relay {
    * The frame-aware path for /v1/threads routes: same placement and presence rules as `handle`; with `stream` a 200 SSE answer is split into
    * blocks and each is parsed as a thread frame before it reaches the client (a malformed one ends the stream).
    */
-  handleThread(req: IncomingMessage, res: ServerResponse, wolf: string, path: string, opts?: { stream?: boolean; /** A body the caller already read and validated; sent instead of reading `req`. */ body?: Buffer }): Promise<void>;
+  handleThread(
+    req: IncomingMessage,
+    res: ServerResponse,
+    wolf: string,
+    path: string,
+    opts?: { stream?: boolean; /** A body the caller already read and validated; sent instead of reading `req`. */ body?: Buffer },
+  ): Promise<void>;
   /** Cross-wolf GET /v1/threads: asks every wolf on an online host concurrently, merges, and reports the others from presence. */
   listThreads(res: ServerResponse, search: URLSearchParams): Promise<void>;
   /**
    * The same bounded fan-out for the hub's own reads (needs-you): GET each of `paths(wolf)` from every wolf on an online host. A wolf answers when all
    * its paths answer 200 with JSON; otherwise it is `unavailable`. `wolves` lists every non-retired wolf in the registry.
    */
-  readWolves(paths: (wolf: string) => string[], opts?: { deadlineMs?: number }): Promise<{ answers: Map<string, unknown[]>; unavailable: string[]; wolves: string[] }>;
+  readWolves(
+    paths: (wolf: string) => string[],
+    opts?: { deadlineMs?: number },
+  ): Promise<{ answers: Map<string, unknown[]>; unavailable: string[]; wolves: string[] }>;
   onFrame(hostId: string, epoch: number, f: LinkFrame): void;
   onDown(hostId: string, epoch: number, dead?: boolean): void;
   inflight(): number;
@@ -59,7 +67,12 @@ export function createRelay(o: RelayOptions): Relay {
   function onDown(hostId: string, epoch: number, dead = false): void {
     for (const up of [...ups.values()]) {
       if (up.hostId !== hostId || up.epoch !== epoch) continue;
-      failSubs(up, dead ? 504 : 503, dead ? "machine_timeout" : "engine_error", dead ? `host ${hostId} stopped answering (missed heartbeats)` : `the link to host ${hostId} dropped`);
+      failSubs(
+        up,
+        dead ? 504 : 503,
+        dead ? "machine_timeout" : "engine_error",
+        dead ? `host ${hostId} stopped answering (missed heartbeats)` : `the link to host ${hostId} dropped`,
+      );
     }
     for (const c of collectors.values()) {
       if (c.hostId !== hostId || c.epoch !== epoch) continue;
@@ -68,8 +81,16 @@ export function createRelay(o: RelayOptions): Relay {
     for (const [id, p] of [...pending]) {
       if (p.hostId !== hostId || p.epoch !== epoch) continue;
       finish(id, p);
-      if (dead && !p.started) envelope(p.res, 504, "machine_timeout", `host ${hostId} stopped answering (missed heartbeats)`, true, { presence: o.link.presence(hostId), host: hostId });
-      else envelope(p.res, 503, "engine_error", `the link to host ${hostId} dropped while the request was in flight`, true, { presence: o.link.presence(hostId), host: hostId });
+      if (dead && !p.started)
+        envelope(p.res, 504, "machine_timeout", `host ${hostId} stopped answering (missed heartbeats)`, true, {
+          presence: o.link.presence(hostId),
+          host: hostId,
+        });
+      else
+        envelope(p.res, 503, "engine_error", `the link to host ${hostId} dropped while the request was in flight`, true, {
+          presence: o.link.presence(hostId),
+          host: hostId,
+        });
     }
   }
 
@@ -86,5 +107,13 @@ export function createRelay(o: RelayOptions): Relay {
     return onPendingFrame(hostId, epoch, f);
   }
 
-  return { handle: request.handle, handleThread: request.handleThread, listThreads: collect.listThreads, readWolves: collect.readWolves, onFrame, onDown, inflight: () => pending.size + collectors.size + upById.size };
+  return {
+    handle: request.handle,
+    handleThread: request.handleThread,
+    listThreads: collect.listThreads,
+    readWolves: collect.readWolves,
+    onFrame,
+    onDown,
+    inflight: () => pending.size + collectors.size + upById.size,
+  };
 }

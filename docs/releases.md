@@ -1,5 +1,7 @@
 # Releases: the owner-merged PR flow
 
+> **Optional and advanced.** You do not need this for the [quickstart](quickstart.md). It describes running or releasing Wolfpack on your own hosts.
+
 Agents never merge a PR and never push `stable`. They open a PR that explains itself, and the owner merges it on GitHub. (`prepare` pushes only the `wolf/<wolf>` branch, without force.)
 
 ## The flow
@@ -40,7 +42,7 @@ A second channel for trying work before it reaches `stable`. Tags are `<componen
 - **Pack panel:** one card per service (console, hubd, wolfd, workerd) with Update and Roll back; an auto switch and, under Advanced, the channel picker. Update and Retry go through the hub's machine command channel: `POST /v1/machines/:id/commands` with `update.apply` (alias `update.run`) and optional `{component, clearFailed}`; the machine's workerd starts the matching unit (`wolfpack-auto-update-{now,retry}[@<component>].service`, `packages/workerd/src/router/commands.ts`). The old console server route `POST /api/health/update` is gone.
 - **Rules:** wolfd is never updated by a timer run (button only), including the no-settings-file `WOLFPACK_AUTO_UPDATE=1` path. A manual rollback holds the version rolled back from, so timer runs do not reinstall it; any manual Update (Update all, a card's button, `--now [--only]`) bypasses every hold, including one from a failed install, because the owner asked; a hold is cleared only by a successful install of that unit. The rollback unit records its hold after the swap (`ExecStartPost=-`): a refused rollback holds nothing, and a failed hold prints a WARNING to the journal but never fails the rollback. `WOLFPACK_SUBSCRIPTION_FILE` must keep its default, or be set identically for the updater and the console. `mode: off` blocks manual updates too. The stable planner skips commits already tagged `-main` (fine for merge commits). `wolfpack run release -- publish` dispatches `release-main.yml` from `--ref` (default `wolf/1uk4`), so it works before the workflow reaches stable; the workflow shares the `release-stable` concurrency group, so a second dispatch while one runs stays pending and a third replaces it. A failed health check does not switch channel back. The Mac checks out the exact `sha` of `main.json` (`runtime-update.mjs --sha`).
 
-**`releaseVersion` (one tag set).** `scripts/release-components.json` may carry a top-level `releaseVersion` (now `0.9.0`). On the stable path, every component without a `<component>/v<releaseVersion>` tag is tagged at that version, changed or not, so the release is one set. It must be above each component's last stable tag, or the tagger fails. Once a component has that tag, merges go back to patch bumps of changed components (0.9.1, ...). Desktop is versioned separately (next patch, computed in `release-stable.yml`).
+**`releaseVersion` (one tag set).** `scripts/release-components.json` may carry a top-level `releaseVersion` (now `0.2.0`). On the stable path, every component without a `<component>/v<releaseVersion>` tag is tagged at that version, changed or not, so the release is one set. It must be above each component's last stable tag, or the tagger fails. Once a component has that tag, merges go back to patch bumps of changed components (0.2.1, ...). Desktop is versioned separately (next patch, computed in `release-stable.yml`).
 
 ## Desktop feed and switch day (work-wolfpack-0OfXCfQ)
 The installed Mac app updates from the rolling GitHub release `desktop-latest` (`latest-mac.yml` for stable, `main-mac.yml` for main), refreshed by `desktop.yml`. The app carries its own console, so a new console reaches it only through a desktop release. Publish it BEFORE switch day:
@@ -84,3 +86,11 @@ A fix that belongs to no feature does not get its own PR. A standing `fixes` bra
 ## Before the repository goes public (owner checklist)
 - **Publish from a fresh history.** Cut the public repository as a single fresh commit so no earlier private values remain in history.
 - Run `packages/agents/src/repo-hygiene.integration.test.ts` on the rewritten history (`git log -p | grep` for the same fragments) before the first public push.
+
+## Launch: 0.2.0
+
+- The four release components (wolfd, workerd, hubd, console) share one version: `releaseVersion` 0.2.0 in `scripts/release-components.json`. The first stable merge tags all four `v0.2.0`; later merges bump the patch (`v0.2.1`). Main tags are `v0.2.0-main.N`.
+- The 0.9.0-main line is retired by `retiredVersions: ["0.9.0"]` in `scripts/release-components.json`: tags (either channel) whose core X.Y.Z is listed are ignored as previous tag and base when planning, and by both manifests. Later 0.2.x tags count normally. An explicit `--version` does not change this. The old tags stay in git.
+- `auto-update.mjs` is unchanged, so a host running `0.9.0-main.N` treats `0.2.0-main.1` as older and stays idle: no install, no failure, no retry loop. `--now` does not change that (it only bypasses holds and button mode). Move such a host once by hand by installing the manifest's versions directly: on Linux `deploy-release.sh <component> <version>` per unit (hubd, workerd `--unit wolves`, wolfd `--wolf <name>`, console), on the Mac `runtime-update.mjs --sha <main.json sha> --versions <…>` then `pnpm stack restart`. After that the normal comparison holds again.
+- The desktop app keeps its own 0.4.x line.
+

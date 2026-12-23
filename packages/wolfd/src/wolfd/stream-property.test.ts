@@ -85,7 +85,12 @@ function gen(seed: number): Case {
   const batches = [
     [ev({ type: "run_start", inputs: [1] }), ev({ type: "message_start", message: { role: "assistant", content: [] } })],
     ...updates.map((u) => [u]),
-    [ev({ type: "message_end", entry: { id: 7, kind: "pi.assistant", conversationId: 1, model: [{ role: "assistant", content: final, stopReason: "stop" }] } })],
+    [
+      ev({
+        type: "message_end",
+        entry: { id: 7, kind: "pi.assistant", conversationId: 1, model: [{ role: "assistant", content: final, stopReason: "stop" }] },
+      }),
+    ],
   ];
   return { batches, text: textOf(final), thinking: thinkingOf(final) };
 }
@@ -132,7 +137,26 @@ const reviewerCase = (): Case => ({
         ],
       }),
     ],
-    [ev({ type: "message_end", entry: { id: 7, kind: "pi.assistant", conversationId: 1, model: [{ role: "assistant", stopReason: "stop", content: [{ type: "thinking", thinking: "new" }, { type: "text", text: "HEAD-" }] }] } })],
+    [
+      ev({
+        type: "message_end",
+        entry: {
+          id: 7,
+          kind: "pi.assistant",
+          conversationId: 1,
+          model: [
+            {
+              role: "assistant",
+              stopReason: "stop",
+              content: [
+                { type: "thinking", thinking: "new" },
+                { type: "text", text: "HEAD-" },
+              ],
+            },
+          ],
+        },
+      }),
+    ],
   ],
   text: "HEAD-",
   thinking: "new",
@@ -144,7 +168,12 @@ const shrinkCase = (): Case => ({
     [ev({ type: "run_start", inputs: [1] }), ev({ type: "message_start", message: { role: "assistant", content: [] } })],
     [ev({ type: "message_update", changes: [{ type: "text_start", contentIndex: 0, block: { type: "text", text: "stale" } }] })],
     [ev({ type: "message_update", changes: [{ type: "block", contentIndex: 0, block: { type: "text", text: "" } }] })],
-    [ev({ type: "message_end", entry: { id: 7, kind: "pi.assistant", conversationId: 1, model: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: "" }] }] } })],
+    [
+      ev({
+        type: "message_end",
+        entry: { id: 7, kind: "pi.assistant", conversationId: 1, model: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: "" }] }] },
+      }),
+    ],
   ],
   text: "",
   thinking: "",

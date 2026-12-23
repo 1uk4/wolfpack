@@ -9,7 +9,10 @@ import { COMMANDS } from "./table.js";
 import { toExit } from "./errors.js";
 import { c } from "./style.js";
 
-export interface MainIo { out: (s: string) => void; err: (s: string) => void }
+export interface MainIo {
+  out: (s: string) => void;
+  err: (s: string) => void;
+}
 
 const realIo: MainIo = { out: (s) => void process.stdout.write(s), err: (s) => void process.stderr.write(s) };
 

@@ -20,10 +20,7 @@ import { join } from "node:path";
 import { SECTION_TREE } from "@wolfpack/engine";
 import { entriesDir, ev, type KbRoots } from "@wolfpack/kb-store/shared";
 import type { Section } from "@wolfpack/kb-core/knowledge";
-import {
-  currentTreeStart, labelNewSections, loadGrouped, loadRebuildEntries, repairPath,
-  type Namer, type RebuildEntry,
-} from "../rebuild/rebuild.js";
+import { currentTreeStart, labelNewSections, loadGrouped, loadRebuildEntries, repairPath, type Namer, type RebuildEntry } from "../rebuild/rebuild.js";
 import type { Partitioner, SplitCache } from "../tree/llm-split.js";
 import type { EntryVector } from "../tree/route.js";
 import { listEntryFiles, readEntryCached } from "@wolfpack/kb-store/store";
@@ -85,7 +82,9 @@ export async function directCounts(roots: KbRoots, domain: string): Promise<Map<
         if (!e || e.group()) continue;
         const sec = listedIdx.get(f.slice(0, -3)) || String(e.fields.section ?? "");
         if (sec) byId.set(sec, (byId.get(sec) ?? 0) + 1);
-      } catch { continue; }
+      } catch {
+        continue;
+      }
     }
   }
   counts.set(key, { mtime: m, at: Date.now(), byId });
@@ -151,8 +150,14 @@ export async function splitOneSection(deps: SplitOneDeps, domain: string, sectio
   const info = new Map(entries.map((e) => [e.id, { title: e.title, summary: e.summary }]));
   let kept = false;
   const created = await repairPath(start, sectionId, vec, domain, rules, {
-    partitioner: deps.partitioner, cache: deps.cache, info, notify, maxSplits: 1,
-    onKept: (id) => { if (id === sectionId) kept = true; },
+    partitioner: deps.partitioner,
+    cache: deps.cache,
+    info,
+    notify,
+    maxSplits: 1,
+    onKept: (id) => {
+      if (id === sectionId) kept = true;
+    },
   });
   for (const s of start.sections) s.entryIds ??= []; // the children repairPath just created
   let outcome: SplitOneResult["outcome"] = "split";
@@ -165,7 +170,10 @@ export async function splitOneSection(deps: SplitOneDeps, domain: string, sectio
   }
   const parent = start.sections.find((s) => String(s.id) === sectionId)!;
   if (!final.length) {
-    if (!kept && !created.length) { notify?.(`sweep: no split verdict for ${sectionId} (${direct})`); return skipped; } // the rule made no verdict (e.g. depth)
+    if (!kept && !created.length) {
+      notify?.(`sweep: no split verdict for ${sectionId} (${direct})`);
+      return skipped;
+    } // the rule made no verdict (e.g. depth)
     outcome = "kept"; // judged and kept whole, or every child folded back
     parent.keptDirectCount = direct;
   } else {
@@ -180,7 +188,10 @@ export async function splitOneSection(deps: SplitOneDeps, domain: string, sectio
 
   // membership changes: planned entries, and grouped entries that follow a holder that moved
   const target = new Map<string, string>(start.assignment);
-  for (const [g, holder] of grouped) { const s = start.assignment.get(holder); if (s) target.set(g, s); }
+  for (const [g, holder] of grouped) {
+    const s = start.assignment.get(holder);
+    if (s) target.set(g, s);
+  }
   const current = new Map(all.map((e) => [e.id, e.section]));
   const changed = [...target].filter(([id, s]) => current.get(id) !== s).sort(([a], [b]) => (a < b ? -1 : 1));
 

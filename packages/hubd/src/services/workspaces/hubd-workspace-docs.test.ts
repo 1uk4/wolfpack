@@ -81,9 +81,9 @@ async function until(cond: () => unknown, what: string) {
   }
 }
 
-
 const base = "/v1/workspaces/ranger/instructions";
-const put = (name: string, text: string, basedOnRevision: number, headers?: Record<string, string>) => call("PUT", `${base}/${name}`, { text, basedOnRevision }, headers);
+const put = (name: string, text: string, basedOnRevision: number, headers?: Record<string, string>) =>
+  call("PUT", `${base}/${name}`, { text, basedOnRevision }, headers);
 
 describe("workspace instructions", () => {
   beforeEach(async () => {
@@ -158,7 +158,12 @@ describe("workspace instructions", () => {
     await put("instructions", "x", 0);
     expect((await call("GET", base, undefined, w)).status).toBe(200);
     await until(() => frames.some((f) => f.type === "workspace.instructions-changed"), "instructions event");
-    expect(frames.find((f) => f.type === "workspace.instructions-changed").data).toEqual({ workspace: "ranger", name: "instructions", revision: 1, deleted: false });
+    expect(frames.find((f) => f.type === "workspace.instructions-changed").data).toEqual({
+      workspace: "ranger",
+      name: "instructions",
+      revision: 1,
+      deleted: false,
+    });
     await call("DELETE", `${base}/instructions?basedOnRevision=1`);
     await until(() => frames.some((f) => f.type === "workspace.instructions-changed" && f.data.deleted), "delete event");
   });

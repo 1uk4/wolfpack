@@ -7,10 +7,19 @@ export async function underRoot(root: string, abs: string): Promise<boolean> {
     const base = await realpath(root);
     let dir = dirname(abs);
     for (;;) {
-      try { dir = await realpath(dir); break; } catch { const up = dirname(dir); if (up === dir) return false; dir = up; }
+      try {
+        dir = await realpath(dir);
+        break;
+      } catch {
+        const up = dirname(dir);
+        if (up === dir) return false;
+        dir = up;
+      }
     }
     return dir === base || dir.startsWith(base + sep);
-  } catch { return false; }
+  } catch {
+    return false;
+  }
 }
 
 /** Files over 1 MB, or whose first 8000 bytes hold a NUL byte, count as binary: they get no text pre-image and no counts. */
@@ -27,7 +36,11 @@ export function isBinaryBuffer(buf: Buffer): boolean {
   return buf.length > MAX_TEXT_BYTES || buf.subarray(0, 8000).includes(0);
 }
 
-const exists = (p: string) => access(p).then(() => true, () => false);
+const exists = (p: string) =>
+  access(p).then(
+    () => true,
+    () => false,
+  );
 
 /** First-touch pre-images under <denDir>/changes/<threadId>/<setId>/{pre,absent,binary}/<rel>. */
 export function createSnapshots(denDir: string) {
@@ -53,17 +66,32 @@ export function createSnapshots(denDir: string) {
   }
 
   /** Snapshot a file once per set. Returns true when this call took the snapshot. */
-  async function take(threadId: string, setId: string, rel: string, abs: string, content?: Buffer | null, opts?: { root?: string; signal?: { aborted: boolean } }): Promise<boolean> {
+  async function take(
+    threadId: string,
+    setId: string,
+    rel: string,
+    abs: string,
+    content?: Buffer | null,
+    opts?: { root?: string; signal?: { aborted: boolean } },
+  ): Promise<boolean> {
     const gone = () => opts?.signal?.aborted === true;
     const key = `${threadId}/${setId}/${rel}`;
     while (inflight.has(key)) await inflight.get(key);
     if (gone()) return false;
     if (await read(threadId, setId, rel)) return false;
     let done!: () => void;
-    inflight.set(key, new Promise<void>((r) => { done = r; }));
+    inflight.set(
+      key,
+      new Promise<void>((r) => {
+        done = r;
+      }),
+    );
     try {
       if (opts?.root && !(await underRoot(opts.root, abs))) return false;
-      if (content !== undefined) { await write(threadId, setId, rel, content); return true; }
+      if (content !== undefined) {
+        await write(threadId, setId, rel, content);
+        return true;
+      }
       let buf: Buffer | null = null;
       try {
         const st = await lstat(abs);
@@ -78,7 +106,9 @@ export function createSnapshots(denDir: string) {
           }
           buf = await readFile(abs);
         }
-      } catch { buf = null; }
+      } catch {
+        buf = null;
+      }
       if (gone()) return false; // the write went ahead while we read: this may be post-write content
       await write(threadId, setId, rel, buf);
       return true;
@@ -89,7 +119,8 @@ export function createSnapshots(denDir: string) {
   }
 
   return {
-    read, take,
+    read,
+    take,
     /** Forget a snapshot so the next take re-reads it. */
     async drop(threadId: string, setId: string, rel: string) {
       const d = setDir(threadId, setId);

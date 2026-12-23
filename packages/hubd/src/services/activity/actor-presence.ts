@@ -10,12 +10,18 @@ const SWEEP_MS = 5000;
 
 /** State-bearing verbs each own a slot per actor (a later verb of the same slot replaces it); transient verbs share one slot. */
 const SLOT: Partial<Record<ActivityEvent["verb"], string>> = {
-  "thread-active": "activity", "thread-idle": "activity",
-  "needs-you": "needs", answered: "needs",
-  bound: "binding", unbound: "binding",
-  "subagent-spawned": "subagent", "subagent-finished": "subagent", "subagent-resumed": "subagent",
+  "thread-active": "activity",
+  "thread-idle": "activity",
+  "needs-you": "needs",
+  answered: "needs",
+  bound: "binding",
+  unbound: "binding",
+  "subagent-spawned": "subagent",
+  "subagent-finished": "subagent",
+  "subagent-resumed": "subagent",
   "owner-viewing": "viewing",
-  "wolf-online": "wolf", "wolf-offline": "wolf",
+  "wolf-online": "wolf",
+  "wolf-offline": "wolf",
   // the wolf's last memory pool reading: the console seeds its Memory tab bars from the snapshot, whatever transient events followed
   "memory-observe": "memory",
 };

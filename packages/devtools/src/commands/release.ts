@@ -31,7 +31,10 @@ function git(cwd: string, ...args: string[]): string {
 export async function releaseCmd(opts: ReleaseCmdOptions): Promise<void> {
   const root = git(opts.cwd ?? process.cwd(), "rev-parse", "--show-toplevel");
   const catalog = JSON.parse(readFileSync(path.join(root, "scripts/release-components.json"), "utf8")) as Record<string, unknown>;
-  const components = Object.keys(catalog).filter((k) => !k.startsWith("_") && k !== "releaseVersion");
+  // Components are the object entries; top-level scalars and lists (releaseVersion, retiredVersions) are settings.
+  const components = Object.keys(catalog).filter(
+    (k) => !k.startsWith("_") && typeof catalog[k] === "object" && catalog[k] !== null && !Array.isArray(catalog[k]),
+  );
   const aff = (await import(pathToFileURL(path.join(root, "scripts/affected.mjs")).href)) as {
     computeAffected(changed: string[] | null, ws: unknown): { components: string[] };
     changedFiles(base: string | null, head: string, cwd: string): string[] | null;
@@ -45,9 +48,15 @@ export async function releaseCmd(opts: ReleaseCmdOptions): Promise<void> {
     affected: (files) => aff.computeAffected(files, workspaces).components,
     headTags: () => git(root, "tag", "--points-at", head).split("\n").filter(Boolean),
     onSkip: (c, t) => console.log(`skipping ${c}: already tagged ${t} at HEAD`),
-    commits: (base) => git(root, "log", "--no-merges", "--format=%h %s", base ? `${base}..HEAD` : "HEAD").split("\n").filter(Boolean),
+    commits: (base) =>
+      git(root, "log", "--no-merges", "--format=%h %s", base ? `${base}..HEAD` : "HEAD")
+        .split("\n")
+        .filter(Boolean),
   };
-  const items = planRelease({ components, only: opts.only, bump: opts.bump, version: opts.version }, deps);
+  const items = planRelease(
+    { components, only: opts.only, bump: opts.bump, version: opts.version, retiredVersions: catalog.retiredVersions as string[] | undefined },
+    deps,
+  );
   console.log(`${c.bold("release plan")} at ${head.slice(0, 7)}${opts.dryRun ? " (dry run)" : ""}\n`);
   console.log(formatPlan(items));
   if (!items.length || opts.dryRun) return;
@@ -65,11 +74,18 @@ export async function releaseCmd(opts: ReleaseCmdOptions): Promise<void> {
   }
   for (const i of items) git(root, "tag", "-a", i.tag, "-m", `${i.component} ${i.version}`, head);
   // Only the tags, never a branch.
-  pushTagsAtomically((...a) => git(root, ...a), opts.remote ?? "origin", items.map((i) => i.tag));
+  pushTagsAtomically(
+    (...a) => git(root, ...a),
+    opts.remote ?? "origin",
+    items.map((i) => i.tag),
+  );
   for (const i of items) console.log(`pushed ${i.tag}`);
   // More than 3 tags in one push start no tag-triggered build: dispatch release.yml per tag.
   const gh = opts.gh ?? ((...a: string[]) => execFileSync("gh", a, { cwd: root, encoding: "utf8" }));
-  const res = dispatchTagBuilds(gh, items.map((i) => i.tag));
+  const res = dispatchTagBuilds(
+    gh,
+    items.map((i) => i.tag),
+  );
   for (const t of res.dispatched) console.log(`dispatched release.yml for ${t}`);
   if (res.failed.length) {
     console.log(c.yellow(`\ncould not dispatch ${res.failed.join(", ")}; the tags are pushed. Run:`));

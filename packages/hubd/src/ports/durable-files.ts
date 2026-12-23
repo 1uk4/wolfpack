@@ -1,6 +1,24 @@
 /** Durable file port: the synchronous disk primitives of the KB write path (kb-commits: durable writes, ledger rollback, the writer lock, plain reads) (work-wolfpack-Xh0dUUm). Steps, flags, modes and tmp names are the on-disk contract. No parsing, no error policy: callers decide what ENOENT means. */
 import { randomBytes } from "node:crypto";
-import { appendFileSync, closeSync, existsSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, statSync, truncateSync, writeFileSync, writeSync } from "node:fs";
+import {
+  appendFileSync,
+  closeSync,
+  existsSync,
+  fsyncSync,
+  linkSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  readSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+  truncateSync,
+  writeFileSync,
+  writeSync,
+} from "node:fs";
 import { dirname } from "node:path";
 
 export interface DurableFilesPort {

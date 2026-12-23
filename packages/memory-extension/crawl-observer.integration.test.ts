@@ -15,7 +15,13 @@ import { startHubdWorkServer } from "../../packages/wolfd/src/wolfd/hub/work-ser
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import { ENGINE_CONTEXT as ctx } from "@wolfpack/engine/turn";
 import { conversationReaderFor } from "@wolfpack/engine/turn/conversation-reader.js";
-import { createScriptedModel, fauxAssistantMessage, fauxText, fauxToolCall, type FauxResponseStep } from "../../packages/wolfd/src/wolfd/testing/scripted-model.js";
+import {
+  createScriptedModel,
+  fauxAssistantMessage,
+  fauxText,
+  fauxToolCall,
+  type FauxResponseStep,
+} from "../../packages/wolfd/src/wolfd/testing/scripted-model.js";
 import { Park, parkExtension, startTestWolf, type TestWolf } from "../../packages/wolfd/src/wolfd/testing/test-wolf.js";
 import createMemoryExtension from "./unified.js";
 import createCrawlExtension from "./unified-crawl.js";
@@ -50,15 +56,28 @@ function stubEngine(opts: { failClassifyCall?: number; gateFirstClassify?: Promi
         if (opts.failClassifyCall === ++classifyCalls) throw new Error("boom");
         if (classifyCalls === 1 && opts.gateFirstClassify) await opts.gateFirstClassify;
         prompts.push(args.prompt);
-        return schema.parse({ observations: [{ timestamp: `2026-10-25 10:${String(prompts.length).padStart(2, "0")}`, content: `Observation number ${prompts.length} about caching` }] });
+        return schema.parse({
+          observations: [
+            { timestamp: `2026-10-25 10:${String(prompts.length).padStart(2, "0")}`, content: `Observation number ${prompts.length} about caching` },
+          ],
+        });
       }
       if (step === "consolidate") {
         return schema.parse({
-          actions: [{ sessionTopicId: "x", action: "create", reasoning: "new", result: { id: "caching", title: "Caching", summary: "Session lookups are cached", body: "Cache session lookups for five minutes." } }],
+          actions: [
+            {
+              sessionTopicId: "x",
+              action: "create",
+              reasoning: "new",
+              result: { id: "caching", title: "Caching", summary: "Session lookups are cached", body: "Cache session lookups for five minutes." },
+            },
+          ],
         });
       }
       if (step === "distill") {
-        return schema.parse({ contributions: [{ slug: "main", title: "Caching", summary: "Session lookups are cached", body: "## Details\nCache session lookups." }] });
+        return schema.parse({
+          contributions: [{ slug: "main", title: "Caching", summary: "Session lookups are cached", body: "## Details\nCache session lookups." }],
+        });
       }
       throw new Error(`unexpected step ${step}`);
     },
@@ -92,7 +111,10 @@ function startObserverWolf(opts: { dev: string; script: FauxResponseStep[]; engi
           ),
           { wolfDen: den, wolfName: "testwolf" },
         ),
-        adaptToDurable(createCrawlExtension({}, { wolfDen: den, wolfName: "testwolf", domains: ["wolfpack"], wolfConfig: {}, env, capabilities: { askCards: true } }), { wolfDen: den, wolfName: "testwolf" }),
+        adaptToDurable(
+          createCrawlExtension({}, { wolfDen: den, wolfName: "testwolf", domains: ["wolfpack"], wolfConfig: {}, env, capabilities: { askCards: true } }),
+          { wolfDen: den, wolfName: "testwolf" },
+        ),
       ],
     },
   });
@@ -119,7 +141,6 @@ async function observed(t: TestWolf, cid = 1): Promise<void> {
 const quiet = () => new Promise((r) => setTimeout(r, 300));
 const count = (hay: string, needle: string) => hay.split(needle).length - 1;
 const watermarkFile = (den: string, cid: number) => join(den, ".memory", "watermarks", `${cid}.json`);
-
 
 describe("durable observer pauses during crawl planning", { timeout: 20_000 }, () => {
   it("skips the planning turns of the conversation and resumes (past them) after crawl_cancel", async () => {
@@ -161,7 +182,9 @@ describe("crawl re-seed on a lagging observer", { timeout: 20_000 }, () => {
   it("keeps the user turn that committed before the queued re-seed run executed", async () => {
     const dev = await devRoot();
     let release!: () => void;
-    const gate = new Promise<void>((r) => { release = r; });
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
     const stub = stubEngine({ gateFirstClassify: gate });
     const src = tmp("PLANSRC");
     writeFileSync(join(src, "note.md"), "# n\n");
@@ -197,7 +220,9 @@ describe("crawl re-seed on a lagging observer", { timeout: 20_000 }, () => {
   it("with identical assistant replies, re-seeds at its own reply: not an earlier or a later one", async () => {
     const dev = await devRoot();
     let release!: () => void;
-    const gate = new Promise<void>((r) => { release = r; });
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
     const stub = stubEngine({ gateFirstClassify: gate });
     const src = tmp("PLANSRC");
     writeFileSync(join(src, "note.md"), "# n\n");
@@ -243,7 +268,17 @@ describe("planning survives a restart", { timeout: 20_000 }, () => {
     async function generation(script: FauxResponseStep[], engine: Engine) {
       const scripted = createScriptedModel(script);
       const tier = { model: scripted.modelId, modelSource: "default", provider: scripted.provider, piModel: `${scripted.provider}/${scripted.modelId}` };
-      writeFileSync(join(root, "models.json"), JSON.stringify({ location: "local", transport: "api", transportSource: "default", tiers: { main: tier, smart: tier, fast: tier }, steps: {}, warnings: [] }));
+      writeFileSync(
+        join(root, "models.json"),
+        JSON.stringify({
+          location: "local",
+          transport: "api",
+          transportSource: "default",
+          tiers: { main: tier, smart: tier, fast: tier },
+          steps: {},
+          warnings: [],
+        }),
+      );
       writeFileSync(join(root, "wolf.yaml"), `name: testwolf\ncwd: ${join(root, "work")}\nsandbox:\n  root: ${dev}\n`);
       const wolf = await startWolf({
         configPath: join(root, "wolf.yaml"),
@@ -251,8 +286,17 @@ describe("planning survives a restart", { timeout: 20_000 }, () => {
         home: root,
         models: scripted.models,
         extraExtensions: ({ config, den, env }) => [
-          adaptToDurable(createMemoryExtension({ ...config.memory, engine }, { wolfDen: den, wolfName: "testwolf", domains: ["wolfpack"], wolfConfig: { sandbox: config.sandbox }, env }), { wolfDen: den, wolfName: "testwolf" }),
-          adaptToDurable(createCrawlExtension({}, { wolfDen: den, wolfName: "testwolf", domains: ["wolfpack"], wolfConfig: {}, env, capabilities: { askCards: true } }), { wolfDen: den, wolfName: "testwolf" }),
+          adaptToDurable(
+            createMemoryExtension(
+              { ...config.memory, engine },
+              { wolfDen: den, wolfName: "testwolf", domains: ["wolfpack"], wolfConfig: { sandbox: config.sandbox }, env },
+            ),
+            { wolfDen: den, wolfName: "testwolf" },
+          ),
+          adaptToDurable(
+            createCrawlExtension({}, { wolfDen: den, wolfName: "testwolf", domains: ["wolfpack"], wolfConfig: {}, env, capabilities: { askCards: true } }),
+            { wolfDen: den, wolfName: "testwolf" },
+          ),
         ],
       });
       const client = wolfApi(wolf.url);
@@ -283,7 +327,8 @@ describe("planning survives a restart", { timeout: 20_000 }, () => {
       await waitFor(() => second.text().includes("A_AFTER"));
       await quiet();
       const all = first.text() + second.text();
-      for (const planning of ["USER_CRAWL", "PLAN_CHATTER_1", "USER_RESTART", "CHATTER_2", "USER_CANCEL", "CANCELLED", "PLANSRC"]) expect(all).not.toContain(planning);
+      for (const planning of ["USER_CRAWL", "PLAN_CHATTER_1", "USER_RESTART", "CHATTER_2", "USER_CANCEL", "CANCELLED", "PLANSRC"])
+        expect(all).not.toContain(planning);
       expect(second.text()).toContain("USER_AFTER");
     } finally {
       await g2.wolf.close();

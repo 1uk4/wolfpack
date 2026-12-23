@@ -178,10 +178,13 @@ export function curatorEngineFactory(o: CuratorOptions): () => Engine {
 }
 /** The embedder the curator (and the rebuild) use: the test seam, else the KB's cached embedder on embedUrl / embedModel / the process defaults. */
 export function curatorEmbedderFactory(roots: KbRoots, o: CuratorOptions): () => CachedEmbedder {
-  return o.getEmbedder ?? (() => {
-    const env = resolveEmbedConfig();
-    return createEmbedder(roots, { ...env, baseUrl: o.embedUrl ?? env.baseUrl, model: o.embedModel ?? env.model });
-  });
+  return (
+    o.getEmbedder ??
+    (() => {
+      const env = resolveEmbedConfig();
+      return createEmbedder(roots, { ...env, baseUrl: o.embedUrl ?? env.baseUrl, model: o.embedModel ?? env.model });
+    })
+  );
 }
 
 /** The warm-up for the real engine: loads the SDK only when no engine is injected and the smart tier uses claude-agent-sdk. */
@@ -209,7 +212,11 @@ const err1 = (e: unknown) => (e instanceof Error ? e.message : String(e)).split(
  * an intent replayed at the next tick's start (kb/librarian/intent.ts) cannot rely on it; the intent compares the ledger's entry_written
  * count with the count it recorded (`written`) to tell whether commitKb already logged one for its commit.
  */
-export function createHubSweepWriter(d: Pick<CuratorDeps, "commit" | "exclusive"> & { closing?: () => boolean; runId?: () => string | undefined }, hooks: { afterEntryRead?: (id: string) => void } = {}, files: SyncFilePort = createSyncFilePort()): SweepWriter & { pending: Map<string, number> } {
+export function createHubSweepWriter(
+  d: Pick<CuratorDeps, "commit" | "exclusive"> & { closing?: () => boolean; runId?: () => string | undefined },
+  hooks: { afterEntryRead?: (id: string) => void } = {},
+  files: SyncFilePort = createSyncFilePort(),
+): SweepWriter & { pending: Map<string, number> } {
   const pending = new Map<string, number>();
   /** Run `fn` in the writer queue; the hub answers undefined only when it is shutting down (then the item fails and stays queued). */
   const excl = async <T>(fn: () => T): Promise<T> => {
@@ -251,7 +258,8 @@ export function createHubSweepWriter(d: Pick<CuratorDeps, "commit" | "exclusive"
       if (prev !== undefined) {
         if (prev !== next) await excl(() => snapshotIfChanged(roots, entry.domain, entry.id, prev, next)); // keep what is overwritten (versions/)
       }
-      if (await commitFiles(roots, [{ domain: entry.domain, path, content: next }], () => hooks.afterEntryRead?.(entry.id))) pending.set(entry.id, (pending.get(entry.id) ?? 0) + 1);
+      if (await commitFiles(roots, [{ domain: entry.domain, path, content: next }], () => hooks.afterEntryRead?.(entry.id)))
+        pending.set(entry.id, (pending.get(entry.id) ?? 0) + 1);
       // the entry has no section: line: list it in _sections.json under the writer lock right after its commit (until then it shows as Unplaced)
       if (entry.section) await excl(() => recordEntryMoves(roots, [{ id: entry.id, to: String(entry.section) }]));
     },
@@ -272,7 +280,10 @@ export function createHubSweepWriter(d: Pick<CuratorDeps, "commit" | "exclusive"
         return false;
       });
       if (rest.length > 0) await excl(() => appendLedger(roots, rest));
-      for (const [id, n] of left) n > 0 ? pending.set(id, n) : pending.delete(id); // consumed only once the append went through
+      for (const [id, n] of left) {
+        if (n > 0) pending.set(id, n);
+        else pending.delete(id);
+      } // consumed only once the append went through
     },
     async syncDelivered(roots, domain, key) {
       // Rewrites entries in place (holder + members) and may snapshot versions: inside the writer queue. The revision scan records them.
@@ -289,10 +300,13 @@ export function createHubSweepWriter(d: Pick<CuratorDeps, "commit" | "exclusive"
       await excl(() => writeDomainMerged(roots, domain, sections, opts)); // read of the other domains + write in one lock hold
     },
     async renderDomain(roots, domain) {
-      await commitFiles(roots, collect((sink) => {
-        renderDomainIndex(roots, domain, sink);
-        renderDomainDigest(roots, domain, sink);
-      }));
+      await commitFiles(
+        roots,
+        collect((sink) => {
+          renderDomainIndex(roots, domain, sink);
+          renderDomainDigest(roots, domain, sink);
+        }),
+      );
     },
     async renderRegistry(roots, reg) {
       try {
@@ -324,16 +338,19 @@ export function createHubSweepWriter(d: Pick<CuratorDeps, "commit" | "exclusive"
   let committed = false;
   const OPENS = new Set(["commitEntry", "patchEntry", "patchMaintenance", "quarantine", "writeReceipt", "markProcessed"]);
   const gated = Object.fromEntries(
-    Object.entries(w).map(([k, fn]) => [k, async (...args: unknown[]) => {
-      if (d.closing?.() && OPENS.has(k) && !(committed && k !== "quarantine")) throw new Error("the hub is shutting down");
-      const r = await (fn as (...a: unknown[]) => unknown)(...args);
-      if (k === "commitEntry" || k === "patchEntry") committed = true;
-      else if (k === "markProcessed") committed = false;
-      // The unchanged path commits no entry but its ledger append marks the contribution seen: from there the item must finish
-      // (its receipt), or the next boot retires the file as a duplicate without one.
-      else if (k === "appendLedger" && (args[1] as Array<{ t?: string }> | undefined)?.some((e) => e.t === "contribution")) committed = true;
-      return r;
-    }])
+    Object.entries(w).map(([k, fn]) => [
+      k,
+      async (...args: unknown[]) => {
+        if (d.closing?.() && OPENS.has(k) && !(committed && k !== "quarantine")) throw new Error("the hub is shutting down");
+        const r = await (fn as (...a: unknown[]) => unknown)(...args);
+        if (k === "commitEntry" || k === "patchEntry") committed = true;
+        else if (k === "markProcessed") committed = false;
+        // The unchanged path commits no entry but its ledger append marks the contribution seen: from there the item must finish
+        // (its receipt), or the next boot retires the file as a duplicate without one.
+        else if (k === "appendLedger" && (args[1] as Array<{ t?: string }> | undefined)?.some((e) => e.t === "contribution")) committed = true;
+        return r;
+      },
+    ]),
   ) as unknown as SweepWriter;
   return Object.assign(gated, { pending });
 }
@@ -359,7 +376,9 @@ export function createCurator(deps: CuratorDeps): Curator {
 
   if (enabled && o.embedModel && !isNomicModel(o.embedModel) && process.env.WOLFPACK_EMBED_MODEL !== o.embedModel) {
     // The task prefix (nomic only) is keyed on the process-wide model name, which sweep.ts reads itself; an option cannot reach it.
-    console.warn(`[curator] HUBD_EMBED_MODEL=${o.embedModel} is not a nomic model but WOLFPACK_EMBED_MODEL is not set to it: the embedding prefix logic still assumes ${resolveEmbedConfig().model}. Set WOLFPACK_EMBED_MODEL as well.`);
+    console.warn(
+      `[curator] HUBD_EMBED_MODEL=${o.embedModel} is not a nomic model but WOLFPACK_EMBED_MODEL is not set to it: the embedding prefix logic still assumes ${resolveEmbedConfig().model}. Set WOLFPACK_EMBED_MODEL as well.`,
+    );
   }
 
   if (enabled) {
@@ -368,10 +387,15 @@ export function createCurator(deps: CuratorDeps): Curator {
     const want = join(deps.roots.opsRoot, CONTRIBUTIONS_LANE);
     if (deps.inboxRoot !== want) throw new Error(`HUBD_CURATOR needs the hub's own contributions lane (${want}); HUBD_INBOX_ROOT is ${deps.inboxRoot}`);
     const wantReceipts = join(deps.roots.opsRoot, "receipts");
-    if (deps.receiptsRoot !== wantReceipts) throw new Error(`HUBD_CURATOR needs the hub's own receipts lane (${wantReceipts}); HUBD_RECEIPTS_ROOT is ${deps.receiptsRoot}`);
+    if (deps.receiptsRoot !== wantReceipts)
+      throw new Error(`HUBD_CURATOR needs the hub's own receipts lane (${wantReceipts}); HUBD_RECEIPTS_ROOT is ${deps.receiptsRoot}`);
     const wolf = freshLeaseIn(wolfLeaseDirs(deps.roots), "wolf");
-    if (wolf && o.implicitStart) console.warn(`[curator] a wolf-side sweep holds the sweep lease (pid ${wolf.pid} on ${wolf.host}); ticks are skipped while it does`);
-    else if (wolf) throw new Error(`HUBD_CURATOR: a wolf-side sweep holds the sweep lease (pid ${wolf.pid} on ${wolf.host}); stop it (the librarian's sweep timer / kb sweep) before turning the hub curator on`);
+    if (wolf && o.implicitStart)
+      console.warn(`[curator] a wolf-side sweep holds the sweep lease (pid ${wolf.pid} on ${wolf.host}); ticks are skipped while it does`);
+    else if (wolf)
+      throw new Error(
+        `HUBD_CURATOR: a wolf-side sweep holds the sweep lease (pid ${wolf.pid} on ${wolf.host}); stop it (the librarian's sweep timer / kb sweep) before turning the hub curator on`,
+      );
     const got = acquireLease([deps.inboxRoot], "hub");
     if (!got) throw new Error("HUBD_CURATOR: could not take the sweep lease (another sweeper holds it)");
     lease = got;
@@ -386,7 +410,8 @@ export function createCurator(deps: CuratorDeps): Curator {
       if (!o.createEngine) curatorEngineFactory(o)();
       if (!o.getEmbedder) {
         const env = resolveEmbedConfig();
-        if (env.provider === "onnx" && (!env.modelDir || !(deps.files ?? createSyncFilePort()).exists(env.modelDir))) throw new Error("WOLFPACK_EMBED_PROVIDER=onnx needs WOLFPACK_EMBED_MODEL_DIR to point at the model");
+        if (env.provider === "onnx" && (!env.modelDir || !(deps.files ?? createSyncFilePort()).exists(env.modelDir)))
+          throw new Error("WOLFPACK_EMBED_PROVIDER=onnx needs WOLFPACK_EMBED_MODEL_DIR to point at the model");
       }
       return undefined;
     } catch (e) {
@@ -430,9 +455,14 @@ export function createCurator(deps: CuratorDeps): Curator {
         pending = e.pending;
         emit({ type: "sweep_started", runId, pending: e.pending });
         // sweep_progress: the sweep rewrites sweep-current.json when an item starts and when its route is known; observe it from here.
-        stopProgress = watchSweepProgress(deps.roots.denLocal, (c) => {
-          if (!finished && !closing) emit({ type: "sweep_progress", from: c.from, denTopicId: c.denTopicId, startedAt: c.startedAt, ...(c.route ? { route: c.route } : {}) });
-        }, t0 - 1000);
+        stopProgress = watchSweepProgress(
+          deps.roots.denLocal,
+          (c) => {
+            if (!finished && !closing)
+              emit({ type: "sweep_progress", from: c.from, denTopicId: c.denTopicId, startedAt: c.startedAt, ...(c.route ? { route: c.route } : {}) });
+          },
+          t0 - 1000,
+        );
       } else {
         if (!started) return;
         tally.processed++;
@@ -442,9 +472,21 @@ export function createCurator(deps: CuratorDeps): Curator {
         else tally.parked++;
         const where = e.entryId && (e.outcome === "create" || e.outcome === "merge") ? resolveEntrySection(deps.roots, e.entryId) : undefined;
         emit({
-          type: "sweep_item", runId, from: e.from, denTopicId: e.denTopicId, outcome: e.outcome,
-          ...(e.entryId ? { entryId: e.entryId } : {}), ...(e.decision ? { decision: e.decision } : {}),
-          ...(where ? { domain: where.domain, ...(where.section ? { section: where.section } : {}), ...(where.sectionPath?.length ? { sectionPath: where.sectionPath } : {}), ...(where.sectionTitle ? { sectionTitle: where.sectionTitle } : {}) } : {}),
+          type: "sweep_item",
+          runId,
+          from: e.from,
+          denTopicId: e.denTopicId,
+          outcome: e.outcome,
+          ...(e.entryId ? { entryId: e.entryId } : {}),
+          ...(e.decision ? { decision: e.decision } : {}),
+          ...(where
+            ? {
+                domain: where.domain,
+                ...(where.section ? { section: where.section } : {}),
+                ...(where.sectionPath?.length ? { sectionPath: where.sectionPath } : {}),
+                ...(where.sectionTitle ? { sectionTitle: where.sectionTitle } : {}),
+              }
+            : {}),
         });
       }
     };
@@ -454,44 +496,68 @@ export function createCurator(deps: CuratorDeps): Curator {
       const calls = splitDue.splice(0);
       if (!cleanTick || closing) return;
       for (const [domain, list] of calls) {
-        void Promise.resolve().then(() => o.onSplitDue?.(domain, list)).catch((e) => console.warn(`[curator] onSplitDue ${domain} failed: ${err1(e)}`));
+        void Promise.resolve()
+          .then(() => o.onSplitDue?.(domain, list))
+          .catch((e) => console.warn(`[curator] onSplitDue ${domain} failed: ${err1(e)}`));
       }
     };
     const base = createHubSweepWriter({ ...deps, closing: () => closing, runId: () => tickRunId }, { afterEntryRead: o.afterEntryRead }, deps.files);
     const writer = o.wrapWriter ? o.wrapWriter(base) : base;
     try {
-      const tick = await stallTracker.wrap("curator:tick", () => runSweepTick({
-        track: stallTracker.begin,
-        roots: deps.roots,
-        lane: CONTRIBUTIONS_LANE,
-        writer,
-        createEngine: curatorEngineFactory(o),
-        leaseOwner: "none", // the hub lease is held by this curator for its whole life
-        declared: () => new Set(Object.keys(declaredWorkspaces(deps.dataDir))), // the gate is the pack's workspaces
-        idleBacklog: true, // only the hub spends LLM calls on the split backlog with nothing queued; wolves never do
-        ...(o.getEmbedder ? { getEmbedder: o.getEmbedder } : o.embedUrl || o.embedModel ? { getEmbedder: () => { const env = resolveEmbedConfig(); return createEmbedder(deps.roots, { ...env, baseUrl: o.embedUrl ?? env.baseUrl, model: o.embedModel ?? env.model }); } } : {}),
-        budgetMs: o.budgetMs,
-        outerBudgetMs: o.outerBudgetMs,
-        abortGraceMs: o.abortGraceMs,
-        abortRepeatMs: o.abortRepeatMs,
-        abortCapMs: o.abortCapMs,
-        onSweepStuck: (stuck) => { stuckSince = stuck ? (o.now ?? Date.now)() : undefined; },
-        notePoster: null, // work link-back notes stay queued; the hub owns the work ledger and has no Work API to post to
-        notify: (m) => console.log(`[curator] ${m}`),
-        alert: (m) => console.warn(`[curator] ${m}`),
-        onEvent,
-        ...(o.roleRefusal ? { contributeGate: (c) => o.roleRefusal!(c.from, c.domainHint) } : {}),
-        replaceDryRun: o.replaceDryRun !== false,
-        ...(settings ? { tuning: tuningOf(settings) } : {}),
-        ...(o.splitAbove !== undefined ? { splitAbove: o.splitAbove } : {}),
-        ...(o.onSplitDue ? { onSplitDue: (domain: string, list: { id: string; count: number }[]) => void splitDue.push([domain, list]) } : {}),
-      }));
+      const tick = await stallTracker.wrap("curator:tick", () =>
+        runSweepTick({
+          track: stallTracker.begin,
+          roots: deps.roots,
+          lane: CONTRIBUTIONS_LANE,
+          writer,
+          createEngine: curatorEngineFactory(o),
+          leaseOwner: "none", // the hub lease is held by this curator for its whole life
+          declared: () => new Set(Object.keys(declaredWorkspaces(deps.dataDir))), // the gate is the pack's workspaces
+          idleBacklog: true, // only the hub spends LLM calls on the split backlog with nothing queued; wolves never do
+          ...(o.getEmbedder
+            ? { getEmbedder: o.getEmbedder }
+            : o.embedUrl || o.embedModel
+              ? {
+                  getEmbedder: () => {
+                    const env = resolveEmbedConfig();
+                    return createEmbedder(deps.roots, { ...env, baseUrl: o.embedUrl ?? env.baseUrl, model: o.embedModel ?? env.model });
+                  },
+                }
+              : {}),
+          budgetMs: o.budgetMs,
+          outerBudgetMs: o.outerBudgetMs,
+          abortGraceMs: o.abortGraceMs,
+          abortRepeatMs: o.abortRepeatMs,
+          abortCapMs: o.abortCapMs,
+          onSweepStuck: (stuck) => {
+            stuckSince = stuck ? (o.now ?? Date.now)() : undefined;
+          },
+          notePoster: null, // work link-back notes stay queued; the hub owns the work ledger and has no Work API to post to
+          notify: (m) => console.log(`[curator] ${m}`),
+          alert: (m) => console.warn(`[curator] ${m}`),
+          onEvent,
+          ...(o.roleRefusal ? { contributeGate: (c) => o.roleRefusal!(c.from, c.domainHint) } : {}),
+          replaceDryRun: o.replaceDryRun !== false,
+          ...(settings ? { tuning: tuningOf(settings) } : {}),
+          ...(o.splitAbove !== undefined ? { splitAbove: o.splitAbove } : {}),
+          ...(o.onSplitDue ? { onSplitDue: (domain: string, list: { id: string; count: number }[]) => void splitDue.push([domain, list]) } : {}),
+        }),
+      );
       const r = tick.sweep;
       cleanTick = tick.outcome === "ran" && !r.paused && !r.errors;
       const error = r.errors > 0 ? (r.failures[0]?.reason ?? r.paused ?? "an item failed") : undefined;
       tally.remaining = r.remaining; // parked / processed are the per-item counts the events already carried
       finish(error);
-      return { outcome: tick.outcome, processed: r.processed, created: r.created, merged: r.merged, rejected: r.rejected, parked: r.parked.length, remaining: r.remaining, ...((error ?? r.paused) ? { error: error ?? r.paused } : {}) };
+      return {
+        outcome: tick.outcome,
+        processed: r.processed,
+        created: r.created,
+        merged: r.merged,
+        rejected: r.rejected,
+        parked: r.parked.length,
+        remaining: r.remaining,
+        ...((error ?? r.paused) ? { error: error ?? r.paused } : {}),
+      };
     } catch (e) {
       const msg = err1(e);
       console.error("[curator] sweep failed:", msg);
@@ -509,23 +575,80 @@ export function createCurator(deps: CuratorDeps): Curator {
     if (!enabled || closing) return Promise.resolve(undefined);
     const settings = o.getSettings?.(); // read once per tick and passed down
     if (settings && (!settings.knowledge.enabled || !settings.curator.enabled)) {
-      return Promise.resolve({ outcome: "skipped", processed: 0, created: 0, merged: 0, rejected: 0, parked: 0, remaining: 0, error: settings.knowledge.enabled ? "curator.enabled is off in the KB settings" : "knowledge.enabled is off" });
+      return Promise.resolve({
+        outcome: "skipped",
+        processed: 0,
+        created: 0,
+        merged: 0,
+        rejected: 0,
+        parked: 0,
+        remaining: 0,
+        error: settings.knowledge.enabled ? "curator.enabled is off in the KB settings" : "knowledge.enabled is off",
+      });
     }
     // A sweep the cap gave up on still holds the KB lock: a new tick would hit KbLockBusy, which sweep.ts turns into an empty "ran". Say so instead.
-    if (stuckSince !== undefined) return Promise.resolve({ outcome: "busy", processed: 0, created: 0, merged: 0, rejected: 0, parked: 0, remaining: 0, error: `the previous sweep is still running (stuck since ${new Date(stuckSince).toISOString()})` });
-    if (inflight) return Promise.resolve({ outcome: "busy", processed: 0, created: 0, merged: 0, rejected: 0, parked: 0, remaining: 0, error: "a tick is already running" });
-    if (pausedBy > 0) return Promise.resolve({ outcome: "skipped", processed: 0, created: 0, merged: 0, rejected: 0, parked: 0, remaining: 0, error: "paused for a KB rebuild" });
+    if (stuckSince !== undefined)
+      return Promise.resolve({
+        outcome: "busy",
+        processed: 0,
+        created: 0,
+        merged: 0,
+        rejected: 0,
+        parked: 0,
+        remaining: 0,
+        error: `the previous sweep is still running (stuck since ${new Date(stuckSince).toISOString()})`,
+      });
+    if (inflight)
+      return Promise.resolve({
+        outcome: "busy",
+        processed: 0,
+        created: 0,
+        merged: 0,
+        rejected: 0,
+        parked: 0,
+        remaining: 0,
+        error: "a tick is already running",
+      });
+    if (pausedBy > 0)
+      return Promise.resolve({
+        outcome: "skipped",
+        processed: 0,
+        created: 0,
+        merged: 0,
+        rejected: 0,
+        parked: 0,
+        remaining: 0,
+        error: "paused for a KB rebuild",
+      });
     if (freshLeaseIn(wolfLeaseDirs(deps.roots), "wolf")) {
       if (!warnedWolf) console.warn("[curator] skipped: a wolf-side sweep holds the sweep lease");
       warnedWolf = true;
-      return Promise.resolve({ outcome: "skipped", processed: 0, created: 0, merged: 0, rejected: 0, parked: 0, remaining: 0, error: "a wolf-side sweep holds the sweep lease" });
+      return Promise.resolve({
+        outcome: "skipped",
+        processed: 0,
+        created: 0,
+        merged: 0,
+        rejected: 0,
+        parked: 0,
+        remaining: 0,
+        error: "a wolf-side sweep holds the sweep lease",
+      });
     }
     warnedWolf = false;
     const unavailable = preflight();
     if (unavailable) {
       if (!warnedPreflight) console.warn(`[curator] skipped: ${unavailable}`);
       warnedPreflight = true;
-      return Promise.resolve({ outcome: "skipped", processed: 0, created: 0, merged: 0, rejected: 0, parked: 0, remaining: 0, error: `model or embedder unavailable: ${unavailable}` });
+      return Promise.resolve({
+        outcome: "skipped",
+        processed: 0,
+        created: 0,
+        merged: 0,
+        rejected: 0,
+        parked: 0,
+        remaining: 0,
+        error: `model or embedder unavailable: ${unavailable}`,
+      });
     }
     warnedPreflight = false;
     const p = runTick(settings).finally(() => {
@@ -543,19 +666,31 @@ export function createCurator(deps: CuratorDeps): Curator {
       // A manual runOnce is never delayed.
       timer = setInterval(() => {
         if (Date.now() < backoffUntil) return;
-        void runOnce().then((r) => {
-          const failed = r !== undefined && r.outcome === "ran" && r.processed === 0 && r.error !== undefined;
-          if (!failed) { failStreak = 0; backoffUntil = 0; return; }
-          failStreak++;
-          backoffUntil = Date.now() + Math.min(pollMs * 2 ** failStreak, MAX_BACKOFF_MS);
-        }, (e) => console.error("[curator] tick failed:", err1(e)));
+        void runOnce().then(
+          (r) => {
+            const failed = r !== undefined && r.outcome === "ran" && r.processed === 0 && r.error !== undefined;
+            if (!failed) {
+              failStreak = 0;
+              backoffUntil = 0;
+              return;
+            }
+            failStreak++;
+            backoffUntil = Date.now() + Math.min(pollMs * 2 ** failStreak, MAX_BACKOFF_MS);
+          },
+          (e) => console.error("[curator] tick failed:", err1(e)),
+        );
       }, pollMs);
       timer.unref();
-      try { // read-only look at the dual-write state (section lines vs entryIds); the first tick heals any disagreement
+      try {
+        // read-only look at the dual-write state (section lines vs entryIds); the first tick heals any disagreement
         const report = membershipReport(deps.roots);
         const bad = report.filter((r) => r.disagreements > 0);
-        console.log(`[curator] membership: ${report.reduce((n, r) => n + r.entries, 0)} entries in ${report.length} domain(s), ${bad.length ? `disagreements: ${bad.map((r) => `${r.domain}=${r.disagreements}`).join(", ")} (the first tick heals them)` : "entryIds agree with the section lines"}`);
-      } catch (e) { console.warn(`[curator] membership check failed: ${err1(e)}`); }
+        console.log(
+          `[curator] membership: ${report.reduce((n, r) => n + r.entries, 0)} entries in ${report.length} domain(s), ${bad.length ? `disagreements: ${bad.map((r) => `${r.domain}=${r.disagreements}`).join(", ")} (the first tick heals them)` : "entryIds agree with the section lines"}`,
+        );
+      } catch (e) {
+        console.warn(`[curator] membership check failed: ${err1(e)}`);
+      }
       const warm = o.warmSdk ?? defaultWarmSdk(o);
       if (warm) {
         warmTimer = setTimeout(() => {
@@ -573,24 +708,38 @@ export function createCurator(deps: CuratorDeps): Curator {
     },
     runOnce,
     async pause() {
-      if (stuckSince !== undefined) throw new HubError("busy", `the previous sweep is still running (stuck since ${new Date(stuckSince).toISOString()}); it holds the KB lock, retry after it ends`);
+      if (stuckSince !== undefined)
+        throw new HubError(
+          "busy",
+          `the previous sweep is still running (stuck since ${new Date(stuckSince).toISOString()}); it holds the KB lock, retry after it ends`,
+        );
       pausedBy++;
       const p = inflight;
       if (p) {
         let to: NodeJS.Timeout | undefined;
         await Promise.race([p.catch(() => undefined), new Promise<void>((r) => (to = setTimeout(r, o.closeWaitMs ?? DEFAULT_CLOSE_WAIT_MS)))]);
         if (to) clearTimeout(to);
-        if (inflight) { // still running after the bounded wait: it holds an old view and could commit later, so do not hand out the lock
+        if (inflight) {
+          // still running after the bounded wait: it holds an old view and could commit later, so do not hand out the lock
           pausedBy--;
           throw new HubError("busy", "a curator tick is still running; retry");
         }
-        if (stuckSince !== undefined) { // the hard cap fired during the wait: the old sweep is alive and holds the KB lock
+        if (stuckSince !== undefined) {
+          // the hard cap fired during the wait: the old sweep is alive and holds the KB lock
           pausedBy--;
-          throw new HubError("busy", `the previous sweep is still running (stuck since ${new Date(stuckSince).toISOString()}); it holds the KB lock, retry after it ends`);
+          throw new HubError(
+            "busy",
+            `the previous sweep is still running (stuck since ${new Date(stuckSince).toISOString()}); it holds the KB lock, retry after it ends`,
+          );
         }
       }
       let done = false;
-      return () => { if (!done) { done = true; pausedBy--; } };
+      return () => {
+        if (!done) {
+          done = true;
+          pausedBy--;
+        }
+      };
     },
     async close() {
       closing = true; // from here every writer call of a tick in flight is refused
@@ -613,7 +762,11 @@ export function createCurator(deps: CuratorDeps): Curator {
       lease = undefined;
       if (!l) return;
       // The lease stays while a tick is still running (it keeps heartbeating); it goes when that tick ends.
-      if (inflight) void inflight.then(() => l.release(), () => l.release());
+      if (inflight)
+        void inflight.then(
+          () => l.release(),
+          () => l.release(),
+        );
       else l.release();
     },
   };

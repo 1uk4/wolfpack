@@ -37,7 +37,8 @@ export function loadHubConfig(dir?: string): HubConfig | undefined {
     throw new Error(`cannot read ${hubConfigFile(dir)}: ${(e as Error).message}`);
   }
   const j = JSON.parse(raw) as Partial<HubConfig>;
-  if (typeof j.hubUrl !== "string" || typeof j.token !== "string" || typeof j.hostId !== "string") throw new Error(`${hubConfigFile(dir)} is invalid (need hubUrl, token, hostId)`);
+  if (typeof j.hubUrl !== "string" || typeof j.token !== "string" || typeof j.hostId !== "string")
+    throw new Error(`${hubConfigFile(dir)} is invalid (need hubUrl, token, hostId)`);
   return { hubUrl: j.hubUrl, token: j.token, hostId: j.hostId };
 }
 

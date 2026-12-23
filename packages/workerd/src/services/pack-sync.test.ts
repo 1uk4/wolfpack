@@ -12,7 +12,13 @@ afterEach(() => {
 });
 
 const packAt = (revision: number) =>
-  PackFileSchema.parse({ version: 1, revision, pack: { id: "demo", name: "Demo pack", owner: "owner" }, machines: { mac: { roles: ["worker"] } }, wolves: { alpha: { machine: "mac" } } });
+  PackFileSchema.parse({
+    version: 1,
+    revision,
+    pack: { id: "demo", name: "Demo pack", owner: "owner" },
+    machines: { mac: { roles: ["worker"] } },
+    wolves: { alpha: { machine: "mac" } },
+  });
 
 /** A hub stand-in that answers GET /v1/pack like hubd (ETag, 304 on a matching If-None-Match) and records the conditional headers it saw. */
 async function hub() {
@@ -24,7 +30,9 @@ async function hub() {
     res.setHeader("ETag", etag);
     if (none === etag) return void res.writeHead(304).end();
     state.bodies++;
-    res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ revision: state.revision, etag: etag.slice(1, -1), pack: packAt(state.revision) }));
+    res
+      .writeHead(200, { "content-type": "application/json" })
+      .end(JSON.stringify({ revision: state.revision, etag: etag.slice(1, -1), pack: packAt(state.revision) }));
   });
   await new Promise<void>((r) => s.listen(0, "127.0.0.1", () => r()));
   cleanup.push(() => s.close());

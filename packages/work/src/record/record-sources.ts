@@ -45,12 +45,18 @@ export function formatSources(refs: SourceRef[], batch: boolean, more = 0): stri
 
 /** The text without source comments (what the agent and the model see). */
 export function stripSources(text: string): string {
-  return text.split("\n").map((l) => l.replace(COMMENT, "")).join("\n");
+  return text
+    .split("\n")
+    .map((l) => l.replace(COMMENT, ""))
+    .join("\n");
 }
 
 /** Stable reference to a Record line: its group and text (not its position). */
 export const lineRef = (group: string, text: string): string =>
-  createHash("sha1").update(`${group}\u0000${text.replace(/\s+/g, " ").trim()}`).digest("hex").slice(0, 8);
+  createHash("sha1")
+    .update(`${group}\u0000${text.replace(/\s+/g, " ").trim()}`)
+    .digest("hex")
+    .slice(0, 8);
 
 export interface RecordLine {
   /** `Decisions`, `Changes`, `Findings`, `Problems & fixes` (the `###` heading). */
@@ -66,10 +72,13 @@ export interface RecordLine {
 }
 
 function parseRefs(s: string): SourceRef[] {
-  return s.split(/\s+/).filter((p) => p && !/^\+\d+more$/.test(p)).map((p) => {
-    const at = p.indexOf("@");
-    return at < 0 ? { id: p } : { id: p.slice(0, at), timestamp: p.slice(at + 1) };
-  });
+  return s
+    .split(/\s+/)
+    .filter((p) => p && !/^\+\d+more$/.test(p))
+    .map((p) => {
+      const at = p.indexOf("@");
+      return at < 0 ? { id: p } : { id: p.slice(0, at), timestamp: p.slice(at + 1) };
+    });
 }
 
 /** The bullets of a Record section (`## Record` text), in order. Never throws: a Record of any age parses. */
@@ -78,11 +87,21 @@ export function parseRecordLines(record: string): RecordLine[] {
   let group = "";
   for (const line of record.split("\n")) {
     const h = /^### (.+?)\s*$/.exec(line);
-    if (h) { group = h[1]; continue; }
+    if (h) {
+      group = h[1];
+      continue;
+    }
     if (!line.startsWith("- ")) continue;
     const m = COMMENT.exec(line);
     const text = (m ? line.slice(0, m.index) : line).slice(2).trim();
-    out.push({ group, text, ref: lineRef(group, text), sources: m ? parseRefs(m[2]) : [], batch: !!m?.[1], more: Number(/\+(\d+)more/.exec(m?.[2] ?? "")?.[1] ?? 0) });
+    out.push({
+      group,
+      text,
+      ref: lineRef(group, text),
+      sources: m ? parseRefs(m[2]) : [],
+      batch: !!m?.[1],
+      more: Number(/\+(\d+)more/.exec(m?.[2] ?? "")?.[1] ?? 0),
+    });
   }
   return out;
 }
@@ -90,5 +109,8 @@ export function parseRecordLines(record: string): RecordLine[] {
 /** The Record for the model: comments stripped, every bullet prefixed `[rN]` (N from 1, the order of parseRecordLines). */
 export function numberRecordLines(record: string): string {
   let n = 0;
-  return stripSources(record).split("\n").map((l) => (l.startsWith("- ") ? `- [r${++n}] ${l.slice(2)}` : l)).join("\n");
+  return stripSources(record)
+    .split("\n")
+    .map((l) => (l.startsWith("- ") ? `- [r${++n}] ${l.slice(2)}` : l))
+    .join("\n");
 }

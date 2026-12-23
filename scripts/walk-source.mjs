@@ -22,6 +22,12 @@ export function sourceFiles(root, { includeTests = false, dirs = ["packages"] } 
       else if (SOURCE.test(name) && !name.endsWith(".d.ts") && (includeTests || !TEST.test(r))) out.push(r);
     }
   };
-  for (const d of dirs) { try { walk(d); } catch { /* dir absent */ } }
+  for (const d of dirs) {
+    try {
+      walk(d);
+    } catch {
+      /* dir absent */
+    }
+  }
   return out;
 }

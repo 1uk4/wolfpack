@@ -3,9 +3,20 @@ import type { ParsedContribution } from "@wolfpack/kb-store/shared";
 import { BODY_CAP, maxMergeTargetCharsFor, mergeSizeLimit, notifyKeptOversize, shouldRoutePlacement } from "./sweep-size.js";
 
 const contrib = (denTopicId: string): ParsedContribution =>
-  ({ from: "w", denTopicId, filePath: "/tmp/x/" + denTopicId + ".md", body: "", summary: "s", contentHash: "sha256:a", change: "create", prevHash: null } as unknown as ParsedContribution);
+  ({
+    from: "w",
+    denTopicId,
+    filePath: "/tmp/x/" + denTopicId + ".md",
+    body: "",
+    summary: "s",
+    contentHash: "sha256:a",
+    change: "create",
+    prevHash: null,
+  }) as unknown as ParsedContribution;
 
-afterEach(() => { delete process.env.KB_MAX_MERGE_TARGET_CHARS; });
+afterEach(() => {
+  delete process.env.KB_MAX_MERGE_TARGET_CHARS;
+});
 
 describe("sweep-size", () => {
   it("merge limit is twice the body cap whatever the budget, and the env override wins", () => {

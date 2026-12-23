@@ -26,15 +26,10 @@ export function denContextIntro(wolfName: string, count: number | string, den: s
  * everything else is reachable through kb_access. Returns null when nothing is
  * pending, so the section is omitted. Without KB roots every topic is pending.
  */
-export function renderDenContext(
-  wolfDen: string,
-  wolfName: string,
-  kbRoots?: KbRoots,
-): string | null {
+export function renderDenContext(wolfDen: string, wolfName: string, kbRoots?: KbRoots): string | null {
   try {
     const pending = denTopicStates(wolfDen, kbRoots, wolfName).filter(
-      (s): s is DenTopicState & { status: Exclude<DenTopicStatus, { kind: "absorbed" }> } =>
-        s.status.kind !== "absorbed",
+      (s): s is DenTopicState & { status: Exclude<DenTopicStatus, { kind: "absorbed" }> } => s.status.kind !== "absorbed",
     );
     if (pending.length === 0) return null;
 
@@ -110,10 +105,7 @@ function renderSectionTree(secs: DigestNode[], depth: number): string {
  * @param kbBase - Path to knowledge base root
  * @param subscribedDomains - Domain names the wolf is subscribed to (empty = show all)
  */
-export function renderKbAccess(
-  kbBase: string | undefined,
-  subscribedDomains: string[],
-): string | null {
+export function renderKbAccess(kbBase: string | undefined, subscribedDomains: string[]): string | null {
   if (!kbBase) return null;
 
   try {
@@ -123,9 +115,7 @@ export function renderKbAccess(
     // Get domain names - filter by subscription if provided, otherwise show all
     let names: string[];
     if (subscribedDomains.length > 0) {
-      names = subscribedDomains
-        .filter((name) => existsSync(join(domainsRoot, name)))
-        .sort();
+      names = subscribedDomains.filter((name) => existsSync(join(domainsRoot, name))).sort();
     } else {
       names = readdirSync(domainsRoot, { withFileTypes: true })
         .filter((d) => d.isDirectory() && !d.name.startsWith("."))
@@ -145,7 +135,9 @@ export function renderKbAccess(
         if (existsSync(entriesDir)) {
           entries = readdirSync(entriesDir).filter((f) => f.endsWith(".md")).length;
         }
-      } catch { /* no entries dir */ }
+      } catch {
+        /* no entries dir */
+      }
 
       // Build section tree from digest for wolf navigation
       let sectionTree = "";
@@ -155,7 +147,9 @@ export function renderKbAccess(
           const digest = JSON.parse(readFileSync(digestPath, "utf-8"));
           sectionTree = renderSectionTree(digest.sections ?? [], 0);
         }
-      } catch { /* no digest */ }
+      } catch {
+        /* no digest */
+      }
 
       const sectionStr = sectionTree ? ":" + sectionTree : "";
       return `- ${name} (${entries} entries)${sectionStr}`;

@@ -37,19 +37,24 @@ const ZERO: TokenRange = { low: 0, high: 0 };
 
 export function estimate(e: EstimateInput): CostEstimate {
   const at = (end: "low" | "high") =>
-    priceEvent({
-      ts: "",
-      wolf: "",
-      source: "engine",
-      use: "estimate",
-      provider: e.provider,
-      billing: e.billing ?? "api",
-      model: e.model,
-      input: e.input[end],
-      output: e.output[end],
-      cacheRead: (e.cacheRead ?? ZERO)[end],
-      cacheWrite: (e.cacheWrite ?? ZERO)[end],
-    }, undefined, undefined, e.override);
+    priceEvent(
+      {
+        ts: "",
+        wolf: "",
+        source: "engine",
+        use: "estimate",
+        provider: e.provider,
+        billing: e.billing ?? "api",
+        model: e.model,
+        input: e.input[end],
+        output: e.output[end],
+        cacheRead: (e.cacheRead ?? ZERO)[end],
+        cacheWrite: (e.cacheWrite ?? ZERO)[end],
+      },
+      undefined,
+      undefined,
+      e.override,
+    );
   const low = at("low");
   const high = at("high");
   if (low.costUsd === undefined || high.costUsd === undefined) return { low: 0, high: 0, unpriced: true };

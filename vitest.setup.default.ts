@@ -4,7 +4,8 @@ import cp from "node:child_process";
 import module from "node:module";
 import wt from "node:worker_threads";
 
-const msg = "default-project tests may not start processes (read-only git via execFileSync/spawnSync is allowed); rename this file to *.integration.test.ts (docs/testing.md)";
+const msg =
+  "default-project tests may not start processes (read-only git via execFileSync/spawnSync is allowed); rename this file to *.integration.test.ts (docs/testing.md)";
 const deny = () => {
   throw new Error(msg);
 };

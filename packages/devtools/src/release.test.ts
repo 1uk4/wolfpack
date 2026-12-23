@@ -1,7 +1,18 @@
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain .mjs, no types
 import { computeAffected } from "../../../scripts/affected.mjs";
-import { bumpVersion, compareSemver, formatPlan, lastTag, parseTag, parseVersion, planRelease, dispatchTagBuilds, pushTagsAtomically, type ReleaseDeps } from "./release.js";
+import {
+  bumpVersion,
+  compareSemver,
+  formatPlan,
+  lastTag,
+  parseTag,
+  parseVersion,
+  planRelease,
+  dispatchTagBuilds,
+  pushTagsAtomically,
+  type ReleaseDeps,
+} from "./release.js";
 
 const COMPONENTS = ["wolfd", "workerd", "hubd"];
 function deps(tags: string[], affected: Record<string, string[]>): ReleaseDeps {
@@ -43,8 +54,11 @@ describe("planRelease", () => {
   });
   it("selects only components affected since their own last tag, suggests patch", () => {
     const tags = ["wolfd/v0.1.0", "workerd/v0.3.1", "hubd/v1.0.0"];
-    const plan = planRelease({ components: COMPONENTS }, deps(tags, { "workerd/v0.3.1": ["workerd"], "hubd/v1.0.0": [] , "wolfd/v0.1.0": ["wolfd", "hubd"] }));
-    expect(plan.map((p) => [p.tag, p.previousTag])).toEqual([["wolfd/v0.1.1", "wolfd/v0.1.0"], ["workerd/v0.3.2", "workerd/v0.3.1"]]);
+    const plan = planRelease({ components: COMPONENTS }, deps(tags, { "workerd/v0.3.1": ["workerd"], "hubd/v1.0.0": [], "wolfd/v0.1.0": ["wolfd", "hubd"] }));
+    expect(plan.map((p) => [p.tag, p.previousTag])).toEqual([
+      ["wolfd/v0.1.1", "wolfd/v0.1.0"],
+      ["workerd/v0.3.2", "workerd/v0.3.1"],
+    ]);
   });
   it("honours --minor/--major and explicit version, restricted by name", () => {
     const tags = ["wolfd/v0.1.0", "hubd/v1.0.0"];
@@ -109,7 +123,9 @@ describe("releaseVersion on the main channel", () => {
   const run = (tags: string[], channel: "main" | "stable", changed: Record<string, string[]> = {}) =>
     planRelease({ components: four, channel, releaseVersion: "0.9.0" }, deps(tags, changed)).map((i) => i.tag);
   it("fails loudly when releaseVersion is not above a component's last stable tag", () => {
-    expect(() => planRelease({ components: four, channel: "main", releaseVersion: "0.1.20" }, deps(old, {}))).toThrow(/releaseVersion 0.1.20 is not above wolfd\/v0.1.24/);
+    expect(() => planRelease({ components: four, channel: "main", releaseVersion: "0.1.20" }, deps(old, {}))).toThrow(
+      /releaseVersion 0.1.20 is not above wolfd\/v0.1.24/,
+    );
   });
   it("first publish is -main.1 for all four, then -main.2, then stable 0.9.0", () => {
     const first = run(old, "main");
@@ -170,13 +186,23 @@ describe("release filter: only files a component ships make a tag", () => {
     ).map((i) => i.component);
 
   it("PR #15 (workflows, auto-tag, cli) tags nothing", () => {
-    expect(tagsFor([
-      ".github/workflows/release-stable.yml", ".github/workflows/release.yml", "packages/cli/src/commands/release.ts", "packages/cli/src/release.test.ts",
-      "packages/cli/src/release.ts", "packages/cli/src/pr-prepare.ts", "packages/cli/src/pr-prepare.test.ts", "scripts/auto-tag.mjs",
-    ])).toEqual([]);
+    expect(
+      tagsFor([
+        ".github/workflows/release-stable.yml",
+        ".github/workflows/release.yml",
+        "packages/cli/src/commands/release.ts",
+        "packages/cli/src/release.test.ts",
+        "packages/cli/src/release.ts",
+        "packages/cli/src/pr-prepare.ts",
+        "packages/cli/src/pr-prepare.test.ts",
+        "scripts/auto-tag.mjs",
+      ]),
+    ).toEqual([]);
   });
   it("test-only and CI-only changes tag nothing", () => {
-    expect(tagsFor(["packages/hubd/src/store.test.ts", "packages/hubd/tests/a.ts", "vitest.config.ts", "turbo.json", "scripts/affected.mjs", "docs/x.md"])).toEqual([]);
+    expect(
+      tagsFor(["packages/hubd/src/store.test.ts", "packages/hubd/tests/a.ts", "vitest.config.ts", "turbo.json", "scripts/affected.mjs", "docs/x.md"]),
+    ).toEqual([]);
   });
   it("source of a workspace dep tags its dependents", () => {
     expect(tagsFor(["packages/protocol/src/a.ts"])).toEqual(["wolfd"]);
@@ -193,7 +219,8 @@ describe("release filter: only files a component ships make a tag", () => {
     expect(tagsFor(["deploy/unknown/x"])).toEqual([]);
   });
   it("lockfile, root package.json or release-build.sh tag everything", () => {
-    for (const f of ["pnpm-lock.yaml", "package.json", "scripts/release-build.sh", "scripts/release-components.json", "deploy/release/Dockerfile"]) expect(tagsFor([f]).sort()).toEqual([...all].sort());
+    for (const f of ["pnpm-lock.yaml", "package.json", "scripts/release-build.sh", "scripts/release-components.json", "deploy/release/Dockerfile"])
+      expect(tagsFor([f]).sort()).toEqual([...all].sort());
   });
 });
 
@@ -234,9 +261,35 @@ describe("pushing tags", () => {
     const calls: string[][] = [];
     const git = (...args: string[]) => {
       calls.push(args);
-      if (args[0] === "push") throw Object.assign(new Error("Command failed: git push"), { stderr: " ! [remote rejected] workerd/v0.3.1 -> workerd/v0.3.1 (deny)\nerror: failed to push some refs" });
+      if (args[0] === "push")
+        throw Object.assign(new Error("Command failed: git push"), {
+          stderr: " ! [remote rejected] workerd/v0.3.1 -> workerd/v0.3.1 (deny)\nerror: failed to push some refs",
+        });
     };
     expect(() => pushTagsAtomically(git, "origin", four)).toThrow(/workerd\/v0\.3\.1/);
     expect(calls.slice(1)).toEqual(four.map((t) => ["tag", "-d", t]));
+  });
+});
+
+describe("retiredVersions ignores the retired 0.9.0-main line", () => {
+  const four = ["wolfd", "workerd", "hubd", "console"];
+  const old = ["wolfd/v0.1.24", "workerd/v0.1.16", "hubd/v0.1.24", "console/v0.1.27", ...four.flatMap((c) => [`${c}/v0.9.0-main.1`, `${c}/v0.9.0-main.7`])];
+  const run = (tags: string[], channel: "main" | "stable", changed: Record<string, string[]> = {}) =>
+    planRelease({ components: four, channel, releaseVersion: "0.2.0", retiredVersions: ["0.9.0"] }, deps(tags, changed)).map((i) => i.tag);
+  const withStable = (v: string) => (tags: string[]) => [...tags, ...four.map((c) => `${c}/v${v}`)];
+  it("main starts at 0.2.0-main.1 although 0.9.0-main.N tags exist", () => {
+    expect(run(old, "main")).toEqual(four.map((c) => `${c}/v0.2.0-main.1`));
+  });
+  it("stable tags 0.2.0, then 0.2.1, then 0.2.2 (later releases are not dropped)", () => {
+    expect(run(old, "stable")).toEqual(four.map((c) => `${c}/v0.2.0`));
+    const t0 = withStable("0.2.0")(old);
+    expect(run(t0, "stable", { "hubd/v0.2.0": ["hubd"] })).toEqual(["hubd/v0.2.1"]);
+    const t1 = [...t0, "hubd/v0.2.1"];
+    expect(run(t1, "stable", { "hubd/v0.2.1": ["hubd"] })).toEqual(["hubd/v0.2.2"]);
+  });
+  it("main after stable 0.2.1 continues from it and never uses a 0.9.0 base", () => {
+    const tags = [...withStable("0.2.0")(old), "hubd/v0.2.1"];
+    const out = run(tags, "main", { "hubd/v0.2.1": ["hubd"], "wolfd/v0.2.0": ["wolfd"] });
+    expect(out).toEqual(["wolfd/v0.2.1-main.1", "hubd/v0.2.2-main.1"]);
   });
 });

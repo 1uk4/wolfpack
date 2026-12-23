@@ -55,7 +55,11 @@ export function createHubHttp(opts: HubOptions, d: WireHttpDeps): Server {
       tokenId = id.tokenId;
       identity = id;
       const holder = writerActor.getStore();
-      if (holder) holder.actor = { kind: id.scope.kind, id: id.scope.kind === "wolf" ? id.scope.wolf : id.scope.kind === "machine" ? id.scope.machine : (id.tokenId ?? id.owner) };
+      if (holder)
+        holder.actor = {
+          kind: id.scope.kind,
+          id: id.scope.kind === "wolf" ? id.scope.wolf : id.scope.kind === "machine" ? id.scope.machine : (id.tokenId ?? id.owner),
+        };
       let wolfId: string | undefined;
       if (id.kind === "worker") {
         // The wolf the TOKEN resolves to (X-Wolf is only a hint, validated against the host's active wolves); never the raw header.
@@ -71,26 +75,35 @@ export function createHubHttp(opts: HubOptions, d: WireHttpDeps): Server {
     }
     if (m === undefined) throw new HubError("not_found", `no route ${url.pathname}`);
     if (m === "method") throw new HubError("invalid_request", `method ${req.method} not allowed`);
-    const hdr = (n: string) => { const x = req.headers[n.toLowerCase()]; return typeof x === "string" ? x.trim() : undefined; };
+    const hdr = (n: string) => {
+      const x = req.headers[n.toLowerCase()];
+      return typeof x === "string" ? x.trim() : undefined;
+    };
     // The client header is only judged when a floor is set: without one a malformed header must not start failing on switch day.
-    const gate = checkVersionGate({ protocolVersion: hdr(PROTOCOL_VERSION_HEADER), ...(opts.minClientVersion ? { client: hdr(CLIENT_HEADER), minClientVersion: opts.minClientVersion } : {}) });
+    const gate = checkVersionGate({
+      protocolVersion: hdr(PROTOCOL_VERSION_HEADER),
+      ...(opts.minClientVersion ? { client: hdr(CLIENT_HEADER), minClientVersion: opts.minClientVersion } : {}),
+    });
     if (!gate.ok) throw new HubError(gate.code, gate.message, gate.details);
     if (identity) requireRouteScope(identity, m.name); // the one scope check (default deny); handlers keep their own finer checks
     const actor = readActor(req); // validated for every request; write routes call writeActor() and record the token identity on the ledger event
     const { params } = m;
-  return router.handle(m.name, ctx, { req, res, url, params, identity, tokenId, m, actor });
+    return router.handle(m.name, ctx, { req, res, url, params, identity, tokenId, m, actor });
   }
 
-
-const server = createServer((req, res) => {
-    derive.run(req.headers, () => writerActor.run({}, () => dispatch(req, res))).catch((e: unknown) => {
-      if (!(e instanceof HubError)) console.error(`hubd: ${req.method} ${req.url} failed:`, e); // detail stays server-side
-      const err = e instanceof HubError ? e : new HubError("engine_error", "internal hub error");
-      if (!res.headersSent) { const a = v1Error(err.code, err.message, err.details); send(res, a.status, a.body); }
-      else res.end();
-    });
+  const server = createServer((req, res) => {
+    derive
+      .run(req.headers, () => writerActor.run({}, () => dispatch(req, res)))
+      .catch((e: unknown) => {
+        if (!(e instanceof HubError)) console.error(`hubd: ${req.method} ${req.url} failed:`, e); // detail stays server-side
+        const err = e instanceof HubError ? e : new HubError("engine_error", "internal hub error");
+        if (!res.headersSent) {
+          const a = v1Error(err.code, err.message, err.details);
+          send(res, a.status, a.body);
+        } else res.end();
+      });
   });
-server.on("upgrade", (req, socket, head) => {
+  server.on("upgrade", (req, socket, head) => {
     if ((req.url ?? "").split("?")[0] === LINK_PATH) d.link().handleUpgrade(req, socket, head);
     else {
       socket.write("HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
@@ -104,7 +117,8 @@ server.on("upgrade", (req, socket, head) => {
 export async function listenHub(server: Server, opts: HubOptions, host: string): Promise<{ socketId?: SocketIdentity; port?: number }> {
   let socketId: SocketIdentity | undefined;
   await new Promise<void>((resolve, reject) => {
-    if (opts.socketPath !== undefined) listenOnSocket(server, opts.socketPath, opts.socketMode ?? DEFAULT_SOCKET_MODE).then((id) => ((socketId = id), resolve()), reject);
+    if (opts.socketPath !== undefined)
+      listenOnSocket(server, opts.socketPath, opts.socketMode ?? DEFAULT_SOCKET_MODE).then((id) => ((socketId = id), resolve()), reject);
     else {
       server.once("error", reject);
       server.listen(opts.port ?? 0, host, () => resolve());

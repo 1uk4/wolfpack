@@ -15,15 +15,41 @@ import { resolveWolfModel } from "../config/wolfconfig/tiers.js";
 import { buildModelRegistry, buildWolfModels, providersInUse, storedProviderIds } from "./registry.js";
 
 const fakeProvider = () => {
-  const base = createProvider({ id: "claude-stateless", auth: { check: async () => "test" } as any, models: [], api: { stream: () => { throw new Error("unused"); }, streamSimple: () => { throw new Error("unused"); } } } as any);
+  const base = createProvider({
+    id: "claude-stateless",
+    auth: { check: async () => "test" } as any,
+    models: [],
+    api: {
+      stream: () => {
+        throw new Error("unused");
+      },
+      streamSimple: () => {
+        throw new Error("unused");
+      },
+    },
+  } as any);
   return Object.assign(base, { shutdown: vi.fn(), release: vi.fn(() => 0), liveQueries: 0 }) as any;
 };
 
-const tier = (provider: string, model = "m") => ({ model, provider: provider === "claude-stateless" ? "claude-agent-sdk" : provider, piModel: `${provider}/${model}`, piProvider: provider });
-const table = (main: string, smart = main, fast = main, transport: "api" | "subscription" = "api") => ({ transport, tiers: { main: tier(main), smart: tier(smart), fast: tier(fast) } }) as never;
+const tier = (provider: string, model = "m") => ({
+  model,
+  provider: provider === "claude-stateless" ? "claude-agent-sdk" : provider,
+  piModel: `${provider}/${model}`,
+  piProvider: provider,
+});
+const table = (main: string, smart = main, fast = main, transport: "api" | "subscription" = "api") =>
+  ({ transport, tiers: { main: tier(main), smart: tier(smart), fast: tier(fast) } }) as never;
 /** Bridge seam: a fake provider factory, or the real bridge core with a fake SDK query. */
-const bridgeSeam = (createProvider: (o: any) => any) => ({ "claude-stateless": { createProvider: (o: any) => { const p = createProvider(o); return p?.provider ? p : { provider: p, forget: (id: string) => void p.release(id), dispose: () => p.shutdown() }; } } });
-const subModels = (env: NodeJS.ProcessEnv, createProvider: (o: any) => any) => buildWolfModels(table("claude-stateless"), { cwd: "/w", env, seams: bridgeSeam(createProvider) });
+const bridgeSeam = (createProvider: (o: any) => any) => ({
+  "claude-stateless": {
+    createProvider: (o: any) => {
+      const p = createProvider(o);
+      return p?.provider ? p : { provider: p, forget: (id: string) => void p.release(id), dispose: () => p.shutdown() };
+    },
+  },
+});
+const subModels = (env: NodeJS.ProcessEnv, createProvider: (o: any) => any) =>
+  buildWolfModels(table("claude-stateless"), { cwd: "/w", env, seams: bridgeSeam(createProvider) });
 
 const DEN_ROOT = mkdtempSync(join(tmpdir(), "models-test-"));
 process.env.WOLF_DEN = join(DEN_ROOT, "den"); // the claude-stateless factory refuses to start without it
@@ -35,7 +61,10 @@ describe("buildWolfModels", () => {
     const m = buildWolfModels(table("anthropic"), { cwd: "/w", seams: bridgeSeam(create) });
     expect(m.models).toBeUndefined();
     expect(create).not.toHaveBeenCalled();
-    expect(() => { m.forget("s"); m.dispose(); }).not.toThrow();
+    expect(() => {
+      m.forget("s");
+      m.dispose();
+    }).not.toThrow();
   });
 
   it("a stray ANTHROPIC_BASE_URL (Claude Code sets it) does not leave the anthropic-only shortcut; only WOLFPACK_ANTHROPIC_BASE_URL does", () => {
@@ -49,9 +78,15 @@ describe("buildWolfModels", () => {
   it("bridge-only tiers: registry holds claude-stateless only; dispose and forget reach its entry", () => {
     const provider = fakeProvider();
     const create = vi.fn(() => provider);
-    const m = buildWolfModels(table("claude-stateless", "claude-stateless", "claude-stateless", "subscription"), { cwd: "/w", env: { PATH: "/bin", WOLF_DEN: process.env.WOLF_DEN }, seams: bridgeSeam(create) });
+    const m = buildWolfModels(table("claude-stateless", "claude-stateless", "claude-stateless", "subscription"), {
+      cwd: "/w",
+      env: { PATH: "/bin", WOLF_DEN: process.env.WOLF_DEN },
+      seams: bridgeSeam(create),
+    });
     expect(create).toHaveBeenCalledOnce();
-    expect(create).toHaveBeenCalledWith(expect.objectContaining({ id: "claude-stateless", env: { PATH: "/bin", WOLF_DEN: process.env.WOLF_DEN, ENABLE_TOOL_SEARCH: "false" } }));
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "claude-stateless", env: { PATH: "/bin", WOLF_DEN: process.env.WOLF_DEN, ENABLE_TOOL_SEARCH: "false" } }),
+    );
     expect(m.models!.getProvider("claude-stateless")).toBe(provider);
     expect(m.models!.getProvider("anthropic")).toBeUndefined();
     m.forget("sess-1");
@@ -75,18 +110,35 @@ describe("buildWolfModels", () => {
 
   it("a tier config with no bridge never loads it, even with a bridge seam present", () => {
     const create = vi.fn();
-    const m = buildWolfModels(table("anthropic", "anthropic", "openrouter"), { cwd: "/w", seams: bridgeSeam(create), factories: { anthropic: () => ({ provider: fakeProvider() as never }), openrouter: () => ({ provider: Object.assign(fakeProvider(), { id: "openrouter" }) as never }) } });
+    const m = buildWolfModels(table("anthropic", "anthropic", "openrouter"), {
+      cwd: "/w",
+      seams: bridgeSeam(create),
+      factories: {
+        anthropic: () => ({ provider: fakeProvider() as never }),
+        openrouter: () => ({ provider: Object.assign(fakeProvider(), { id: "openrouter" }) as never }),
+      },
+    });
     expect(create).not.toHaveBeenCalled();
   });
 
   it("an unknown provider is refused naming the map; already-built providers are disposed", () => {
     const dispose = vi.fn();
-    expect(() => buildWolfModels(table("anthropic", "nope"), { cwd: "/w", factories: { anthropic: () => ({ provider: fakeProvider() as never, dispose }) } })).toThrow(/no model provider "nope"/);
+    expect(() =>
+      buildWolfModels(table("anthropic", "nope"), { cwd: "/w", factories: { anthropic: () => ({ provider: fakeProvider() as never, dispose }) } }),
+    ).toThrow(/no model provider "nope"/);
     expect(dispose).toHaveBeenCalledOnce();
   });
 
   it("legacy tables (transport only, no piProvider) resolve per transport", () => {
-    const legacy = (transport: "api" | "subscription", prefix?: string) => ({ transport, tiers: { main: { model: "m", piModel: prefix ? `${prefix}/m` : undefined }, smart: { model: "m", piModel: prefix ? `${prefix}/m` : undefined }, fast: { model: "m", piModel: prefix ? `${prefix}/m` : undefined } } }) as never;
+    const legacy = (transport: "api" | "subscription", prefix?: string) =>
+      ({
+        transport,
+        tiers: {
+          main: { model: "m", piModel: prefix ? `${prefix}/m` : undefined },
+          smart: { model: "m", piModel: prefix ? `${prefix}/m` : undefined },
+          fast: { model: "m", piModel: prefix ? `${prefix}/m` : undefined },
+        },
+      }) as never;
     expect(providersInUse(legacy("subscription", "claude-stateless"))).toEqual(["claude-stateless"]);
     expect(providersInUse(legacy("api", "anthropic"))).toEqual(["anthropic"]);
     expect(providersInUse(legacy("subscription"))).toEqual(["claude-stateless"]); // no piModel at all: the transport decides
@@ -95,7 +147,14 @@ describe("buildWolfModels", () => {
 });
 
 describe("resolveModelTable / resolveWolfModel: per-tier providers and legacy transport", () => {
-  const pack = (extra: object = {}) => ({ main: { model: "claude-opus-5-5" }, smart: { model: "claude-sonnet-5-5" }, fast: { model: "claude-haiku-5-5" }, transport: { local: "subscription", vps: "api" }, ...extra }) as never;
+  const pack = (extra: object = {}) =>
+    ({
+      main: { model: "claude-opus-5-5" },
+      smart: { model: "claude-sonnet-5-5" },
+      fast: { model: "claude-haiku-5-5" },
+      transport: { local: "subscription", vps: "api" },
+      ...extra,
+    }) as never;
   const cfg = { capability: {} } as never;
 
   it("legacy transport config maps to per-tier providers", () => {
@@ -116,7 +175,18 @@ describe("resolveModelTable / resolveWolfModel: per-tier providers and legacy tr
   });
 
   it("a table file written before per-tier providers (no piProvider) still resolves", () => {
-    const old = { location: "local", transport: "subscription", transportSource: "pack", warnings: [], steps: {}, tiers: { main: { model: "claude-opus-5-5", provider: "claude-agent-sdk", piModel: "claude-stateless/claude-opus-5-5" }, smart: { model: "s", provider: "claude-agent-sdk", piModel: "claude-stateless/s" }, fast: { model: "f", provider: "claude-agent-sdk", piModel: "claude-stateless/f" } } } as never;
+    const old = {
+      location: "local",
+      transport: "subscription",
+      transportSource: "pack",
+      warnings: [],
+      steps: {},
+      tiers: {
+        main: { model: "claude-opus-5-5", provider: "claude-agent-sdk", piModel: "claude-stateless/claude-opus-5-5" },
+        smart: { model: "s", provider: "claude-agent-sdk", piModel: "claude-stateless/s" },
+        fast: { model: "f", provider: "claude-agent-sdk", piModel: "claude-stateless/f" },
+      },
+    } as never;
     expect(resolveWolfModel(cfg, "main", old)).toMatchObject({ provider: "claude-stateless", piModel: "claude-stateless/claude-opus-5-5" });
   });
 });
@@ -132,7 +202,18 @@ describe("registry lifecycle", () => {
 });
 
 describe("stored provider ids resolve lookup-only", () => {
-  const entry = (id: string) => (model: string) => ({ id: model, name: model, api: id, provider: id, baseUrl: id, reasoning: false, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 1, maxTokens: 1 });
+  const entry = (id: string) => (model: string) => ({
+    id: model,
+    name: model,
+    api: id,
+    provider: id,
+    baseUrl: id,
+    reasoning: false,
+    input: ["text"],
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    contextWindow: 1,
+    maxTokens: 1,
+  });
   const lookups = { anthropic: () => [entry("anthropic")("m")], "claude-stateless": () => [entry("claude-stateless")("m")] } as never;
 
   it("a stored anthropic ref on a bridge-only tier resolves, and the stub refuses to serve", async () => {
@@ -144,7 +225,12 @@ describe("stored provider ids resolve lookup-only", () => {
 
   it("an in-use provider is never replaced by a stub; unknown stored ids are ignored; no stored extras keeps the default", () => {
     const provider = fakeProvider();
-    const r = buildModelRegistry(["claude-stateless"], { cwd: "/w", seams: bridgeSeam(() => provider), storedProviders: ["claude-stateless", "mystery"], lookups });
+    const r = buildModelRegistry(["claude-stateless"], {
+      cwd: "/w",
+      seams: bridgeSeam(() => provider),
+      storedProviders: ["claude-stateless", "mystery"],
+      lookups,
+    });
     expect(r.models.getProvider("claude-stateless")).toBe(provider);
     expect(r.models.getProvider("mystery")).toBeUndefined();
     expect(buildWolfModels(table("anthropic"), { cwd: "/w", storedProviders: ["anthropic"] }).models).toBeUndefined();
@@ -157,11 +243,17 @@ describe("stored provider ids resolve lookup-only", () => {
       expect(storedProviderIds(file)).toEqual([]);
       const reg = createModels();
       reg.setProvider(anthropicProvider());
-      const h = await Harness.open(await openNodeSqliteStorage(file), { models: reg, registry: createRegistry(), env: () => new NodeExecutionEnv({ cwd: dir }) } as never, BACKGROUND_CONTEXT);
+      const h = await Harness.open(
+        await openNodeSqliteStorage(file),
+        { models: reg, registry: createRegistry(), env: () => new NodeExecutionEnv({ cwd: dir }) } as never,
+        BACKGROUND_CONTEXT,
+      );
       await h.root(BACKGROUND_CONTEXT, { agent: { model: { provider: "anthropic", modelId: "claude-sonnet-5-5" }, cwd: dir } } as never);
       await h.close(BACKGROUND_CONTEXT);
       expect(storedProviderIds(file)).toContain("anthropic");
-    } finally { rmSync(dir, { recursive: true, force: true }); }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("the real model lookups list models without a query, auth probe or process", async () => {

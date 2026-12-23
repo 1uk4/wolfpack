@@ -35,7 +35,10 @@ it("fails a bundle that carries any plug-in package (plug-ins live in the user's
 it("fails a bundle that carries a package with a wolfpack plug-in manifest anywhere in the runtime", () => {
   const r = runOnFakeBundle({ ...process.env }, (runtime) => {
     fs.mkdirSync(path.join(runtime, "node_modules", "@scope", "example-provider"), { recursive: true });
-    fs.writeFileSync(path.join(runtime, "node_modules", "@scope", "example-provider", "package.json"), '{"name":"@scope/example-provider","wolfpack":{"entry":"x.js"}}');
+    fs.writeFileSync(
+      path.join(runtime, "node_modules", "@scope", "example-provider", "package.json"),
+      '{"name":"@scope/example-provider","wolfpack":{"entry":"x.js"}}',
+    );
   });
   expect(r.status).toBe(1);
   expect(r.stderr).toMatch(/FAIL runtime ships a plug-in package/);

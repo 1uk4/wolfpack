@@ -1,17 +1,42 @@
 import { randomUUID } from "node:crypto";
 /** Error answers and header rules of the relay: the v1 envelope, a worker's held error, the reshaped 2xx answer and the headers that never cross the link. */
 import type { ServerResponse } from "node:http";
-import {
-  V1_ERROR_STATUS,
-  GENERIC_CODE_BY_STATUS,
-  type V1ErrorCode,
-} from "@wolfpack/protocol";
+import { V1_ERROR_STATUS, GENERIC_CODE_BY_STATUS, type V1ErrorCode } from "@wolfpack/protocol";
 import { ERR_BODY_MAX } from "./context.js";
 import type { ThreadListEntry } from "./context.js";
 
 /** Request headers that never cross the link (credentials of the hub hop, hop-by-hop, framing). */
-export const DROP_REQ = new Set(["authorization", "x-api-key", "cookie", "host", "connection", "keep-alive", "transfer-encoding", "upgrade", "te", "trailer", "content-length", "proxy-authorization", "x-wolfpack-actor", "expect"]);
-export const DROP_RES = (k: string) => ["connection", "keep-alive", "transfer-encoding", "upgrade", "te", "trailer", "proxy-authenticate", "proxy-authorization", "content-length", "set-cookie", "set-cookie2", "host"].includes(k) || k.startsWith("access-control-");
+export const DROP_REQ = new Set([
+  "authorization",
+  "x-api-key",
+  "cookie",
+  "host",
+  "connection",
+  "keep-alive",
+  "transfer-encoding",
+  "upgrade",
+  "te",
+  "trailer",
+  "content-length",
+  "proxy-authorization",
+  "x-wolfpack-actor",
+  "expect",
+]);
+export const DROP_RES = (k: string) =>
+  [
+    "connection",
+    "keep-alive",
+    "transfer-encoding",
+    "upgrade",
+    "te",
+    "trailer",
+    "proxy-authenticate",
+    "proxy-authorization",
+    "content-length",
+    "set-cookie",
+    "set-cookie2",
+    "host",
+  ].includes(k) || k.startsWith("access-control-");
 
 /** The unavailable-wolves header: percent-encoded JSON, at most this many entries, each message cut to this many characters. */
 const UNAVAILABLE_MAX_ENTRIES = 50;
@@ -44,7 +69,14 @@ export function envelope(res: ServerResponse, status: number, code: V1ErrorCode,
 }
 
 /** The one writer of an error answer: the v1 envelope with its code's status. A relayed engine_error that was a 503 is a machine that is not reachable. */
-function sendV1Error(res: ServerResponse, code: V1ErrorCode, message: string, details?: Record<string, unknown>, headers: Record<string, string> = {}, relayedStatus?: number): void {
+function sendV1Error(
+  res: ServerResponse,
+  code: V1ErrorCode,
+  message: string,
+  details?: Record<string, unknown>,
+  headers: Record<string, string> = {},
+  relayedStatus?: number,
+): void {
   if (code === "engine_error" && relayedStatus === 503) code = "machine_offline";
   const body = JSON.stringify({ error: { code, message, ...(details ? { details } : {}), requestId: randomUUID() } });
   res.writeHead(V1_ERROR_STATUS[code], { ...headers, "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body) });
@@ -81,7 +113,11 @@ export function answerWorkerError(res: ServerResponse, err: { status: number; he
 }
 
 /** A held 2xx answer, parsed, reshaped to the v1 body and sent. An unreadable body is a 502, never passed through in the wrong shape. */
-export function answerReshaped(res: ServerResponse, held: { status: number; headers: Record<string, string>; chunks: Buffer[] }, fn: (body: unknown) => unknown): void {
+export function answerReshaped(
+  res: ServerResponse,
+  held: { status: number; headers: Record<string, string>; chunks: Buffer[] },
+  fn: (body: unknown) => unknown,
+): void {
   let out: string;
   try {
     out = JSON.stringify(fn(JSON.parse(Buffer.concat(held.chunks).toString("utf8"))));
@@ -91,4 +127,3 @@ export function answerReshaped(res: ServerResponse, held: { status: number; head
   res.writeHead(held.status, { ...held.headers, "Content-Type": "application/json", "Content-Length": Buffer.byteLength(out) });
   res.end(out);
 }
-

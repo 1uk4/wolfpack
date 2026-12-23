@@ -81,7 +81,11 @@ export async function probeHealth(url: string, opts: ProbeOptions = {}): Promise
   const now = opts.now ?? Date.now;
   const start = now();
   // One clock read for the end time, so responseMs and checkedAt agree.
-  const done = (r: Omit<ProbeResult, "responseMs" | "checkedAt">, end = now()): ProbeResult => ({ ...r, responseMs: end - start, checkedAt: new Date(end).toISOString() });
+  const done = (r: Omit<ProbeResult, "responseMs" | "checkedAt">, end = now()): ProbeResult => ({
+    ...r,
+    responseMs: end - start,
+    checkedAt: new Date(end).toISOString(),
+  });
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   try {

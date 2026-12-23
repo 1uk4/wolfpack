@@ -29,7 +29,11 @@ type S = { version: string; prompts: { id: string; group: string; label: string;
 
 describe("hub settings", () => {
   it("serves exactly the prompt ids protocol lists as the hub's", () => {
-    expect(hubPrompts().map((p) => p.id).sort()).toEqual([...HUB_PROMPT_IDS].sort());
+    expect(
+      hubPrompts()
+        .map((p) => p.id)
+        .sort(),
+    ).toEqual([...HUB_PROMPT_IDS].sort());
   });
   it("401 without a token", async () => {
     const hub = await setup();
@@ -67,9 +71,15 @@ describe("hub settings", () => {
     for (const f of ["produce/oracles.ts", "produce/produce.ts", "sweep/summarize.ts"]) {
       for (const m of readFileSync(join(kb, f), "utf8").matchAll(/system: ([A-Z_]+_SYSTEM)\b/g)) found.add(m[1]!);
     }
-    expect([...found].sort()).toEqual(
-      ["CONFIRM_SUBJECT_SYSTEM", "LABEL_SECTION_SYSTEM", "MATCH_SUBJECT_SYSTEM", "PRODUCE_SYSTEM", "SECTION_PICK_SYSTEM", "SECTION_SUMMARY_SYSTEM", "SPLIT_SECTION_SYSTEM"],
-    );
+    expect([...found].sort()).toEqual([
+      "CONFIRM_SUBJECT_SYSTEM",
+      "LABEL_SECTION_SYSTEM",
+      "MATCH_SUBJECT_SYSTEM",
+      "PRODUCE_SYSTEM",
+      "SECTION_PICK_SYSTEM",
+      "SECTION_SUMMARY_SYSTEM",
+      "SPLIT_SECTION_SYSTEM",
+    ]);
   });
 
   it("masks secrets in the config and never returns their value", async () => {

@@ -7,12 +7,28 @@ import type { UsageEvent } from "./message.js";
 import { createUsagePoster, type UsagePostApi, usagePosterConfig } from "./usage-poster.js";
 
 const temps: string[] = [];
-afterEach(() => { while (temps.length) rmSync(temps.pop()!, { recursive: true, force: true }); });
+afterEach(() => {
+  while (temps.length) rmSync(temps.pop()!, { recursive: true, force: true });
+});
 
-const ev = (o: Partial<UsageEvent>): UsageEvent => ({
-  id: "x", ts: "2026-12-01T10:00:00Z", wolf: "ranger", source: "engine", use: "main", provider: "anthropic", billing: "api", model: "m1",
-  input: 100, output: 50, cacheRead: 10, cacheWrite: 5, costUsd: 0.5, costSource: "reported", ...o,
-} as UsageEvent);
+const ev = (o: Partial<UsageEvent>): UsageEvent =>
+  ({
+    id: "x",
+    ts: "2026-12-01T10:00:00Z",
+    wolf: "ranger",
+    source: "engine",
+    use: "main",
+    provider: "anthropic",
+    billing: "api",
+    model: "m1",
+    input: 100,
+    output: 50,
+    cacheRead: 10,
+    cacheWrite: 5,
+    costUsd: 0.5,
+    costSource: "reported",
+    ...o,
+  }) as UsageEvent;
 
 function rig(opts: { pack?: unknown; packFails?: boolean; failFirst?: number } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "usage-poster-"));
@@ -31,16 +47,37 @@ function rig(opts: { pack?: unknown; packFails?: boolean; failFirst?: number } =
   } as unknown as UsagePostApi;
   const logs: string[] = [];
   let at = new Date("2026-12-03T08:00:00Z");
-  const poster = createUsagePoster({ ledgerDir, machine: "alpha", client, stateFile: join(dir, "workerd", "usage-posted.json"), log: (l) => logs.push(l), readPack: async () => { if (opts.packFails) throw new Error("hub unreachable"); return opts.pack; }, now: () => at });
-  return { ledgerDir, posts, logs, poster, setNow: (d: string) => { at = new Date(d); } };
+  const poster = createUsagePoster({
+    ledgerDir,
+    machine: "alpha",
+    client,
+    stateFile: join(dir, "workerd", "usage-posted.json"),
+    log: (l) => logs.push(l),
+    readPack: async () => {
+      if (opts.packFails) throw new Error("hub unreachable");
+      return opts.pack;
+    },
+    now: () => at,
+  });
+  return {
+    ledgerDir,
+    posts,
+    logs,
+    poster,
+    setNow: (d: string) => {
+      at = new Date(d);
+    },
+  };
 }
 
 describe("usage poster", () => {
   it("posts each machine day once for all wolves, re-posts today every tick, and re-posts a past day only when it changed", async () => {
     const r = rig();
     appendLedger(r.ledgerDir, [
-      ev({ id: "1", ts: "2026-12-01T10:00:00Z" }), ev({ id: "2", ts: "2026-12-01T11:00:00Z", wolf: "howler" }),
-      ev({ id: "3", ts: "2026-12-02T10:00:00Z" }), ev({ id: "4", ts: "2026-12-03T07:00:00Z" }),
+      ev({ id: "1", ts: "2026-12-01T10:00:00Z" }),
+      ev({ id: "2", ts: "2026-12-01T11:00:00Z", wolf: "howler" }),
+      ev({ id: "3", ts: "2026-12-02T10:00:00Z" }),
+      ev({ id: "4", ts: "2026-12-03T07:00:00Z" }),
       ev({ id: "5", ts: "2026-12-01T12:00:00Z", machine: "bravo" }), // another machine's row: not ours
     ]);
     expect(await r.poster.tick()).toEqual(["2026-12-01", "2026-12-02", "2026-12-03"]);
@@ -101,7 +138,15 @@ describe("usage poster against a hub that never answers", () => {
     appendLedger(ledgerDir, [ev({ id: "1" })]);
     const client = { usage: { record: () => new Promise(() => {}) } } as unknown as UsagePostApi;
     const logs: string[] = [];
-    const poster = createUsagePoster({ ledgerDir, machine: "alpha", client, stateFile: join(dir, "s.json"), log: (l) => logs.push(l), timeoutMs: 30, intervalMs: 3_600_000 });
+    const poster = createUsagePoster({
+      ledgerDir,
+      machine: "alpha",
+      client,
+      stateFile: join(dir, "s.json"),
+      log: (l) => logs.push(l),
+      timeoutMs: 30,
+      intervalMs: 3_600_000,
+    });
     poster.start();
     const t0 = Date.now();
     await poster.stop();
@@ -110,4 +155,3 @@ describe("usage poster against a hub that never answers", () => {
     expect(logs.join("\n")).toContain("timed out");
   });
 });
-

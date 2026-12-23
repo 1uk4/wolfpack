@@ -35,7 +35,13 @@ export function startOf(pid: number, cache?: Map<number, string | undefined>, fr
   else {
     try {
       // C locale and UTC: the same text whatever the user's locale or TZ, so a slot written by one wolfd compares equal in another.
-      v = execFileSync("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8", timeout: 2000, stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, LC_ALL: "C", TZ: "UTC" } }).trim() || undefined;
+      v =
+        execFileSync("ps", ["-o", "lstart=", "-p", String(pid)], {
+          encoding: "utf8",
+          timeout: 2000,
+          stdio: ["ignore", "pipe", "ignore"],
+          env: { ...process.env, LC_ALL: "C", TZ: "UTC" },
+        }).trim() || undefined;
     } catch {
       v = undefined;
     }

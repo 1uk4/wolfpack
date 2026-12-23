@@ -7,17 +7,17 @@
 import { Component, type ReactNode } from "react";
 
 export class LiveErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
-	state = { failed: false };
+  state = { failed: false };
 
-	static getDerivedStateFromError(): { failed: boolean } {
-		return { failed: true };
-	}
+  static getDerivedStateFromError(): { failed: boolean } {
+    return { failed: true };
+  }
 
-	componentDidCatch(error: unknown): void {
-		console.error("live graph layer disabled after an error", error);
-	}
+  componentDidCatch(error: unknown): void {
+    console.error("live graph layer disabled after an error", error);
+  }
 
-	render(): ReactNode {
-		return this.state.failed ? null : this.props.children;
-	}
+  render(): ReactNode {
+    return this.state.failed ? null : this.props.children;
+  }
 }

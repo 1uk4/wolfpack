@@ -25,17 +25,32 @@ export interface HealthFacts {
 export function assessHealth(f: HealthFacts): Health {
   const h: Health = { stale: false, unmerged: false, dirty: false, orphan: false, unknown: false, live: f.liveOwner, safeToDelete: false, reasons: [] };
   if (f.unknownReason) return { ...h, unknown: true, reasons: [f.unknownReason] };
-  if (f.dirty) { h.dirty = true; h.reasons.push("uncommitted changes"); }
+  if (f.dirty) {
+    h.dirty = true;
+    h.reasons.push("uncommitted changes");
+  }
   if (f.isBase) return h;
-  if (!f.hasOwner) { h.orphan = true; h.reasons.push("no thread or sub-agent owns this worktree"); }
-  if (f.merged !== true) { h.unmerged = true; h.reasons.push("not merged into its base"); }
+  if (!f.hasOwner) {
+    h.orphan = true;
+    h.reasons.push("no thread or sub-agent owns this worktree");
+  }
+  if (f.merged !== true) {
+    h.unmerged = true;
+    h.reasons.push("not merged into its base");
+  }
   if (f.liveOwner) h.reasons.push("a live thread works here");
   if (f.statusFresh === false) h.reasons.push("status not rechecked recently");
   const idleMs = f.lastActivity === undefined ? 0 : f.now - f.lastActivity;
   const graceMs = f.graceMs ?? 3_600_000;
   if (f.ignoredFiles) h.reasons.push("ignored files present");
   if (f.merged === true && idleMs < graceMs) h.reasons.push("too new to delete");
-  if (f.merged === true && !f.dirty && !f.liveOwner && f.statusFresh !== false && idleMs >= graceMs && !f.ignoredFiles) { h.safeToDelete = true; h.reasons.push("safe to delete: merged, clean, no live thread"); }
-  if (!f.liveOwner && !f.dirty && idleMs > f.staleDays * 86_400_000) { h.stale = true; h.reasons.push(`idle for more than ${f.staleDays} days with no live thread`); }
+  if (f.merged === true && !f.dirty && !f.liveOwner && f.statusFresh !== false && idleMs >= graceMs && !f.ignoredFiles) {
+    h.safeToDelete = true;
+    h.reasons.push("safe to delete: merged, clean, no live thread");
+  }
+  if (!f.liveOwner && !f.dirty && idleMs > f.staleDays * 86_400_000) {
+    h.stale = true;
+    h.reasons.push(`idle for more than ${f.staleDays} days with no live thread`);
+  }
   return h;
 }

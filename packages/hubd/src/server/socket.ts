@@ -40,7 +40,8 @@ export function assertSocketPath(p: string): void {
     throw new Error(`socket directory ${dir} does not exist`);
   }
   if (!st.isDirectory()) throw new Error(`socket directory ${dir} is not a directory`);
-  if (st.mode & 0o002 && !(st.mode & 0o1000)) throw new Error(`socket directory ${dir} is world-writable without the sticky bit; anyone could replace the socket. Use a private directory (0750)`);
+  if (st.mode & 0o002 && !(st.mode & 0o1000))
+    throw new Error(`socket directory ${dir} is world-writable without the sticky bit; anyone could replace the socket. Use a private directory (0750)`);
 }
 
 /** Remove a leftover socket file from a dead hubd. Refuses a non-socket file and a socket something still answers on. */

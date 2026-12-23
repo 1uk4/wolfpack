@@ -46,9 +46,7 @@ export type UsageSummaryInputRow = z.infer<typeof UsageSummaryInputRowSchema>;
 export const MAX_USAGE_POST_ROWS = 5000;
 
 /** POST /v1/usage. At most one summary per (machine, day) is kept: a re-post replaces it. */
-export const UsageSummaryBodySchema = z
-  .object({ machine: Name, day: Day, rows: z.array(UsageSummaryInputRowSchema).max(MAX_USAGE_POST_ROWS) })
-  .strict();
+export const UsageSummaryBodySchema = z.object({ machine: Name, day: Day, rows: z.array(UsageSummaryInputRowSchema).max(MAX_USAGE_POST_ROWS) }).strict();
 export type UsageSummaryBody = z.infer<typeof UsageSummaryBodySchema>;
 
 /** `replaced`: this (machine, day) already had a summary. */

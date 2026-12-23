@@ -25,17 +25,7 @@ export const DEFAULT_KIND_ROLES: Readonly<Record<WorkKind, Role>> = {
 };
 
 /** Default stages, in pipeline order. `archived` is no longer a stage (it becomes a flag). */
-export const STAGES = [
-  "idea",
-  "plan",
-  "feasibility",
-  "approved",
-  "in_build",
-  "blocked",
-  "shipped",
-  "live",
-  "cancelled",
-] as const;
+export const STAGES = ["idea", "plan", "feasibility", "approved", "in_build", "blocked", "shipped", "live", "cancelled"] as const;
 export type Stage = (typeof STAGES)[number];
 
 export const DEFAULT_STAGE_PHASES: Readonly<Record<Stage, Phase>> = {

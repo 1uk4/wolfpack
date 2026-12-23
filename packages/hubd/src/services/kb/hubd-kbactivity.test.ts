@@ -72,7 +72,9 @@ describe("GET /v1/kb/activity", () => {
     expect(body.domains?.map((x) => x.domain)).toEqual(["alpha", "empty"]);
     expect(body.domains![0]).toMatchObject({ entries: 1, waiting: 1, contributors: [{ wolf: "w1", count: 1 }], decided: 2 });
     expect(body.domains![0]!.recent).toHaveLength(2);
-    expect(body.domains![0]!.recent).toEqual(expect.arrayContaining([expect.objectContaining({ denTopicId: "r", outcome: "reject" }), expect.objectContaining({ denTopicId: "a", title: "One" })]));
+    expect(body.domains![0]!.recent).toEqual(
+      expect.arrayContaining([expect.objectContaining({ denTopicId: "r", outcome: "reject" }), expect.objectContaining({ denTopicId: "a", title: "One" })]),
+    );
     expect(body.attention).toEqual([expect.objectContaining({ wolf: "w2", reject: 1, parked: 0, unclassified: 0, bad: 1 })]);
     expect(body.domains![1]).toMatchObject({ entries: 0, waiting: 0, contributors: [] });
     expect(body.decisions.items.every((d) => d.domain === "alpha")).toBe(true);
@@ -84,7 +86,15 @@ describe("GET /v1/kb/activity", () => {
 
   it("reads the ledger and the lane; a torn line is skipped; params are validated", async () => {
     const { dir, get, roots } = await setup();
-    const d = (from: string, topic: string, outcome: "create" | "reject", entryId?: string) => ev.decision({ from, denTopicId: topic, hash: `h-${topic}`, outcome, ...(entryId ? { entryId } : {}), ...(outcome === "reject" ? { reason: "token=abcdefghijklmnop why" } : {}) });
+    const d = (from: string, topic: string, outcome: "create" | "reject", entryId?: string) =>
+      ev.decision({
+        from,
+        denTopicId: topic,
+        hash: `h-${topic}`,
+        outcome,
+        ...(entryId ? { entryId } : {}),
+        ...(outcome === "reject" ? { reason: "token=abcdefghijklmnop why" } : {}),
+      });
     mkdirSync(join(roots.kbBase, "domains", "alpha", "entries"), { recursive: true });
     writeFileSync(join(roots.kbBase, "domains", "alpha", "entries", "kb-1.md"), '---\nid: kb-1\ntitle: "One"\n---\nx\n');
     appendLedger(roots, [ev.entryWritten("kb-1", "kb-1", "create"), d("w1", "a", "create", "kb-1"), d("w2", "b", "reject")]);
@@ -97,7 +107,9 @@ describe("GET /v1/kb/activity", () => {
     expect(body.decisions.total).toBe(2);
     expect(body.decisions.counts).toMatchObject({ create: 1, reject: 1 });
     expect(body.decisions.items.find((i) => i.outcome === "reject")?.reason).toContain("[REDACTED]");
-    expect(body.changes.domains).toEqual([{ domain: "alpha", items: [expect.objectContaining({ entryId: "kb-1", title: "One", from: "w1", denTopicId: "a" })] }]);
+    expect(body.changes.domains).toEqual([
+      { domain: "alpha", items: [expect.objectContaining({ entryId: "kb-1", title: "One", from: "w1", denTopicId: "a" })] },
+    ]);
     expect(body.incoming).toMatchObject({ total: 1, wolves: [{ wolf: "w1", pending: 1, items: [{ denTopicId: "topic", hash: "0123456789" }] }] });
 
     const paged = await parse(await get("/v1/kb/activity?since=all&limit=1"));
@@ -172,14 +184,23 @@ describe("GET /v1/kb/activity", () => {
     expect(out).not.toContain("/home");
     expect(out).not.toContain("stack");
     expect(out).toContain("kb-1.md");
-    expect(safeError("failed at /var/lib/hubd/secret-dir/a/b/c/d/e/f/g/h/i/j/k/l/m/n/o/p/q/r/s/t/u/v/w/x/y/zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz")).toContain("<path>");
+    expect(
+      safeError(
+        "failed at /var/lib/hubd/secret-dir/a/b/c/d/e/f/g/h/i/j/k/l/m/n/o/p/q/r/s/t/u/v/w/x/y/zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+      ),
+    ).toContain("<path>");
   });
 
   it("generatedAt follows the injected clock", () => {
     const dir = mkdtempSync(join(tmpdir(), "hubd-kbactivity-now-"));
     tmp.push(dir);
     const roots = hubRoots(dir);
-    const act = createKbActivity({ roots, inboxRoot: join(roots.opsRoot, "contributions"), receiptsRoot: join(roots.opsRoot, "receipts"), now: () => Date.parse("2026-02-03T04:05:06Z") });
+    const act = createKbActivity({
+      roots,
+      inboxRoot: join(roots.opsRoot, "contributions"),
+      receiptsRoot: join(roots.opsRoot, "receipts"),
+      now: () => Date.parse("2026-02-03T04:05:06Z"),
+    });
     expect(act.read({}).generatedAt).toBe("2026-02-03T04:05:06.000Z");
   });
 });

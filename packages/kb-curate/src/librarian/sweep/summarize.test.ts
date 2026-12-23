@@ -6,14 +6,11 @@ import type { Engine } from "@wolfpack/engine";
 function mockEngine(summaryText = "Consolidated section summary"): Engine {
   // Mirror the real engine.call contract: output is parsed by the given schema.
   return {
-    call: vi.fn(async (_step: unknown, schema: { parse: (v: unknown) => unknown }) =>
-      schema.parse({ summary: summaryText })
-    ),
+    call: vi.fn(async (_step: unknown, schema: { parse: (v: unknown) => unknown }) => schema.parse({ summary: summaryText })),
   } as unknown as Engine;
 }
 
-const promptOf = (engine: Engine): string =>
-  (engine.call as ReturnType<typeof vi.fn>).mock.calls[0][2].prompt;
+const promptOf = (engine: Engine): string => (engine.call as ReturnType<typeof vi.fn>).mock.calls[0][2].prompt;
 
 describe("sectionSummary", () => {
   it("summarizes from member titles and summaries", async () => {
@@ -30,7 +27,7 @@ describe("sectionSummary", () => {
     expect(engine.call).toHaveBeenCalledWith(
       "sectionSummary",
       expect.anything(),
-      expect.objectContaining({ system: expect.any(String), prompt: expect.any(String) })
+      expect.objectContaining({ system: expect.any(String), prompt: expect.any(String) }),
     );
     const prompt = promptOf(engine);
     expect(prompt).toContain("1. OAuth2 authentication flow — Authorization-code flow with PKCE");
@@ -69,18 +66,14 @@ describe("sectionSummary", () => {
     // engine.call validates against the schema it is given, so malformed output
     // rejects (the confinement firewall).
     const badEngine = {
-      call: vi.fn(async (_step: unknown, schema: { parse: (v: unknown) => unknown }) =>
-        schema.parse({ wrongField: "test" })
-      ),
+      call: vi.fn(async (_step: unknown, schema: { parse: (v: unknown) => unknown }) => schema.parse({ wrongField: "test" })),
     } as unknown as Engine;
 
     await expect(sectionSummary(badEngine, [{ title: "test" }])).rejects.toThrow();
   });
 
   it("schema trims whitespace and passes short summaries through", () => {
-    expect(SectionSummarySchema.parse({ summary: "  Glicko-2 ratings  " }).summary).toBe(
-      "Glicko-2 ratings"
-    );
+    expect(SectionSummarySchema.parse({ summary: "  Glicko-2 ratings  " }).summary).toBe("Glicko-2 ratings");
   });
 });
 

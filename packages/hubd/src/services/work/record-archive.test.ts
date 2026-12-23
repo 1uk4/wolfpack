@@ -9,7 +9,9 @@ import { archiveFolded } from "./record-archive.js";
 import { appendRecordLines } from "./work-writes.js";
 
 const dirs: string[] = [];
-afterEach(() => { while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true }); });
+afterEach(() => {
+  while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true });
+});
 const rootsOf = (): KbRoots => {
   const dir = mkdtempSync(join(tmpdir(), "rec-arch-"));
   dirs.push(dir);

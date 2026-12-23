@@ -40,11 +40,7 @@ function lookup(table: PriceTable, provider: string, model: string): PriceRates 
 }
 
 /** The one resolver: rates (as a catalog-shaped model) and where they came from. */
-export function resolvePrice(
-  provider: string,
-  model: string,
-  override?: PriceTable,
-): { model: CatalogModel; via: Via } | undefined {
+export function resolvePrice(provider: string, model: string, override?: PriceTable): { model: CatalogModel; via: Via } | undefined {
   const wrap = (rates: PriceRates): CatalogModel => ({ cost: rates }) as unknown as CatalogModel;
   const o = override && lookup(override, provider, model);
   if (o) return { model: wrap(o), via: "override" };

@@ -65,7 +65,20 @@ const events: WorkEvent[] = [
 
 describe("foldWork incremental seed", () => {
   const created = (i: WorkId, extra: Record<string, unknown> = {}): WorkEvent =>
-    ({ type: "work.created", id: i, at: "2026-10-09 10:00", kind: "task", domain: dom("acme"), title: i, assignee: wolf("owner"), area: null, partOf: null, successCriteria: null, stage: "plan", ...extra }) as WorkEvent;
+    ({
+      type: "work.created",
+      id: i,
+      at: "2026-10-09 10:00",
+      kind: "task",
+      domain: dom("acme"),
+      title: i,
+      assignee: wolf("owner"),
+      area: null,
+      partOf: null,
+      successCriteria: null,
+      stage: "plan",
+      ...extra,
+    }) as WorkEvent;
   const inbox = id("work-acme-In00001");
   const log: WorkEvent[] = [
     created(id("work-acme-Tk00010")),
@@ -135,9 +148,7 @@ describe("foldWork", () => {
   });
 
   it("skips events for an unknown id instead of throwing", () => {
-    const orphan: WorkEvent[] = [
-      { type: "work.staged", id: id("work-acme-Zz99999"), at: "2026-10-09 09:00", to: "shipped" },
-    ];
+    const orphan: WorkEvent[] = [{ type: "work.staged", id: id("work-acme-Zz99999"), at: "2026-10-09 09:00", to: "shipped" }];
     expect(foldWork(orphan).size).toBe(0);
   });
 
@@ -162,7 +173,14 @@ describe("foldWork", () => {
   });
 
   it("folds a legacy staged-to-archived line to the flag, leaving the stage at the last one before it", () => {
-    const t = projectWork([...events, { type: "work.staged", id: task, at: "2026-11-22 09:00", to: "in_build" }, { type: "work.staged", id: task, at: "2026-11-23 09:00", to: "archived" }] as WorkEvent[], task)!;
+    const t = projectWork(
+      [
+        ...events,
+        { type: "work.staged", id: task, at: "2026-11-22 09:00", to: "in_build" },
+        { type: "work.staged", id: task, at: "2026-11-23 09:00", to: "archived" },
+      ] as WorkEvent[],
+      task,
+    )!;
     expect(t).toMatchObject({ stage: "in_build", archived: true });
   });
 
@@ -238,8 +256,15 @@ describe("isDoneStage", () => {
 
 describe("archived flag", () => {
   const base = {
-    id: "work-wp-aaaaaaa", nodeType: "work", kind: "task", domain: "wp", title: "T", stage: "in_build",
-    assignee: "wolf-a", created: "2026-01-01", updated: "2026-01-01",
+    id: "work-wp-aaaaaaa",
+    nodeType: "work",
+    kind: "task",
+    domain: "wp",
+    title: "T",
+    stage: "in_build",
+    assignee: "wolf-a",
+    created: "2026-01-01",
+    updated: "2026-01-01",
   };
   it("is hidden but not complete, and the archived stage no longer parses", () => {
     const flagged = WorkItemSchema.parse({ ...base, archived: true });
@@ -259,8 +284,7 @@ describe("archived flag", () => {
 });
 
 describe("placementError / isBindable", () => {
-  const p = (kind: string, domain = "wp", container = false) =>
-    ({ id: "work-wp-aaaaaaa", kind, domain, title: kind, container }) as any;
+  const p = (kind: string, domain = "wp", container = false) => ({ id: "work-wp-aaaaaaa", kind, domain, title: kind, container }) as any;
   const c = (kind: string, domain = "wp") => ({ kind, domain }) as any;
 
   it("encodes initiative → feature → task/issue/spike; ideas standalone", () => {
@@ -278,8 +302,14 @@ describe("placementError / isBindable", () => {
   });
 
   it("only tasks, issues and spikes are bindable", () => {
-    expect(["task", "issue", "spike", "feature", "initiative", "idea"].map((k) => isBindable({ kind: k } as any)))
-      .toEqual([true, true, true, false, false, false]);
+    expect(["task", "issue", "spike", "feature", "initiative", "idea"].map((k) => isBindable({ kind: k } as any))).toEqual([
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+    ]);
   });
 });
 

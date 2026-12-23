@@ -40,6 +40,7 @@ describe("scanContent", () => {
     expect(scanContent(Buffer.from("prefix sk-ant- is documented; ghp_ too; BEGIN PRIVATE"))).toEqual([]);
     expect(scanContent(Buffer.from('const h = "-----BEGIN ' + 'PRIVATE KEY-----"; // pem header literal in a parser'))).toEqual([]);
     expect(scanContent(Buffer.from("AKIA" + "IOSFODNN7EXAMPLE"))).toEqual([]);
+    expect(scanContent(Buffer.from("sk-ant-" + "si-" + "tengu_cobalt_plinth_willow_alder"))).toEqual([]);
   });
 });
 

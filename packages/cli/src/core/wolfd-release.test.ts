@@ -10,10 +10,10 @@ describe("buildWolfdSyncBody (runtime wolfd deploy body)", () => {
   fs.writeFileSync(tgz, "TARBALL-BYTES");
 
   it("ships the tarball base64 with runtime wolfd, models and env", () => {
-    const body = buildWolfdSyncBody(tgz, { modelsJson: "{\"a\":1}", env: { CLAUDE_CODE_OAUTH_TOKEN: "t" } });
+    const body = buildWolfdSyncBody(tgz, { modelsJson: '{"a":1}', env: { CLAUDE_CODE_OAUTH_TOKEN: "t" } });
     expect(body.runtime).toBe("wolfd");
     expect(Buffer.from(body.tarball, "base64").toString()).toBe("TARBALL-BYTES");
-    expect(Buffer.from(body.models!, "base64").toString()).toBe("{\"a\":1}");
+    expect(Buffer.from(body.models!, "base64").toString()).toBe('{"a":1}');
     expect(body.env).toEqual({ CLAUDE_CODE_OAUTH_TOKEN: "t" });
   });
   it("omits empty env/models", () => {

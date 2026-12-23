@@ -4,17 +4,9 @@
 import { z } from "zod";
 
 export const RawObservationSchema = z.object({
-  timestamp: z
-    .string()
-    .describe("YYYY-MM-DD HH:MM format, local time"),
-  content: z
-    .string()
-    .min(1)
-    .describe("Single-line plain prose — no markdown, no tags"),
-  domain: z
-    .string()
-    .optional()
-    .describe("The knowledge domain this observation belongs to"),
+  timestamp: z.string().describe("YYYY-MM-DD HH:MM format, local time"),
+  content: z.string().min(1).describe("Single-line plain prose — no markdown, no tags"),
+  domain: z.string().optional().describe("The knowledge domain this observation belongs to"),
 });
 
 /** Schema sent to the model when `memory.generalToDen` is on: adds the `general` flag. */

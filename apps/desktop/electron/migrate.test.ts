@@ -146,7 +146,15 @@ describe("runUpdate", () => {
   it("restores from the untouched backup after an interrupted update instead of backing up the half-migrated data", async () => {
     populate();
     seed("0.3.6");
-    await run("0.3.7", [{ version: "0.3.7", name: "boom", run: () => { throw new Error("x"); } }]); // leaves a good last/ from 0.3.6
+    await run("0.3.7", [
+      {
+        version: "0.3.7",
+        name: "boom",
+        run: () => {
+          throw new Error("x");
+        },
+      },
+    ]); // leaves a good last/ from 0.3.6
     const before = snapshot(join(backupDir, "last"));
     // The app died mid-migration: marker present, live data altered, version still old.
     put(join(backupDir, "in-progress.json"), marker("0.3.6", "0.3.7"));
@@ -164,7 +172,15 @@ describe("runUpdate", () => {
   it("refuses to restore a backup taken from a different version and leaves the data alone", async () => {
     populate();
     seed("0.3.6");
-    await run("0.3.7", [{ version: "0.3.7", name: "boom", run: () => { throw new Error("x"); } }]);
+    await run("0.3.7", [
+      {
+        version: "0.3.7",
+        name: "boom",
+        run: () => {
+          throw new Error("x");
+        },
+      },
+    ]);
     seed("0.3.5"); // data is at 0.3.5 but last/ was taken from 0.3.6
     put(join(backupDir, "in-progress.json"), marker("0.3.5", "0.3.7"));
     writeFileSync(join(wolvesDir, "luna", "den", "memory", "topic.md"), "live edit");
@@ -189,7 +205,15 @@ describe("runUpdate", () => {
   it("finishes a restore that crashed part way: version file still there, den partly missing", async () => {
     populate();
     seed("0.3.4");
-    await run("0.3.5", [{ version: "0.3.5", name: "boom", run: () => { throw new Error("x"); } }]); // good last/ from 0.3.4
+    await run("0.3.5", [
+      {
+        version: "0.3.5",
+        name: "boom",
+        run: () => {
+          throw new Error("x");
+        },
+      },
+    ]); // good last/ from 0.3.4
     rmSync(join(wolvesDir, "luna", "den", "memory"), { recursive: true });
     rmSync(join(stateDir, "hub"), { recursive: true });
     put(join(backupDir, "in-progress.json"), marker("0.3.4", "0.3.5"));
@@ -204,7 +228,15 @@ describe("runUpdate", () => {
   it("still honours an interrupted-update marker whose device number changed (reboot)", async () => {
     populate();
     seed("0.3.4");
-    await run("0.3.5", [{ version: "0.3.5", name: "boom", run: () => { throw new Error("x"); } }]);
+    await run("0.3.5", [
+      {
+        version: "0.3.5",
+        name: "boom",
+        run: () => {
+          throw new Error("x");
+        },
+      },
+    ]);
     writeFileSync(join(wolvesDir, "luna", "den", "memory", "topic.md"), "half migrated");
     const m = JSON.parse(marker("0.3.4", "0.3.5"));
     put(join(backupDir, "in-progress.json"), JSON.stringify({ ...m, stateDev: m.stateDev + 1 }));
@@ -249,7 +281,17 @@ describe("runUpdate", () => {
     populate();
     seed("0.3.6");
     put(join(backupDir, "next", "junk.txt"), "crashed earlier");
-    const r = await runUpdate({ stateDir, wolvesDir, version: "0.3.7", migrations: [], backupDir, trash: async (p: string) => { if (p.endsWith("next")) throw new Error("no trash"); await trash(p); } });
+    const r = await runUpdate({
+      stateDir,
+      wolvesDir,
+      version: "0.3.7",
+      migrations: [],
+      backupDir,
+      trash: async (p: string) => {
+        if (p.endsWith("next")) throw new Error("no trash");
+        await trash(p);
+      },
+    });
     expect(r).toMatchObject({ ok: true, backedUp: true });
     expect(readdirSync(backupDir).filter((n: string) => n.startsWith("next-stale-")).length).toBe(1);
     expect(existsSync(join(backupDir, "next"))).toBe(false);
@@ -261,7 +303,15 @@ describe("runUpdate", () => {
     put(join(stateDir, "Cookies"), "cookie jar");
     put(join(stateDir, "Local Storage", "leveldb", "000003.log"), "ls");
     put(join(stateDir, "SingletonLock"), "lock");
-    const r = await run("0.3.7", [{ version: "0.3.7", name: "boom", run: () => { throw new Error("x"); } }]);
+    const r = await run("0.3.7", [
+      {
+        version: "0.3.7",
+        name: "boom",
+        run: () => {
+          throw new Error("x");
+        },
+      },
+    ]);
     expect(r).toMatchObject({ ok: false, restored: true });
     for (const n of ["Cookies", "Local Storage", "SingletonLock"]) expect(existsSync(join(backupDir, "last", "state", n))).toBe(false);
     expect(read(join(stateDir, "Cookies"))).toBe("cookie jar");

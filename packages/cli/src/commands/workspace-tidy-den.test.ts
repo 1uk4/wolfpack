@@ -8,7 +8,10 @@ let den: string;
 afterEach(() => fs.rmSync(den, { recursive: true, force: true }));
 const mk = (threads?: unknown) => {
   den = fs.mkdtempSync(path.join(os.tmpdir(), "wp-den-"));
-  if (threads) { fs.mkdirSync(path.join(den, "wolfd")); fs.writeFileSync(path.join(den, "wolfd", "threads.json"), JSON.stringify({ threads })); }
+  if (threads) {
+    fs.mkdirSync(path.join(den, "wolfd"));
+    fs.writeFileSync(path.join(den, "wolfd", "threads.json"), JSON.stringify({ threads }));
+  }
   return den;
 };
 
@@ -19,12 +22,28 @@ describe("readRunning", () => {
   });
   it("also lists sub-agent worktrees recorded in child-threads.json", () => {
     mk([]);
-    fs.writeFileSync(path.join(den, "wolfd", "child-threads.json"), JSON.stringify({ threads: [{ id: "c", child: { workspace: { path: "/x/sub" } } }, { id: "d", child: {} }] }));
+    fs.writeFileSync(
+      path.join(den, "wolfd", "child-threads.json"),
+      JSON.stringify({
+        threads: [
+          { id: "c", child: { workspace: { path: "/x/sub" } } },
+          { id: "d", child: {} },
+        ],
+      }),
+    );
     expect(readRunning(den)).toEqual(["/x/sub"]);
   });
   it("with activeChildrenOnly a finished sub-agent no longer counts as in use, a running one does", () => {
     mk([]);
-    fs.writeFileSync(path.join(den, "wolfd", "child-threads.json"), JSON.stringify({ threads: [{ id: "c", summary: { state: "done" }, child: { workspace: { path: "/x/done" } } }, { id: "d", summary: { state: "running" }, child: { workspace: { path: "/x/live" } } }] }));
+    fs.writeFileSync(
+      path.join(den, "wolfd", "child-threads.json"),
+      JSON.stringify({
+        threads: [
+          { id: "c", summary: { state: "done" }, child: { workspace: { path: "/x/done" } } },
+          { id: "d", summary: { state: "running" }, child: { workspace: { path: "/x/live" } } },
+        ],
+      }),
+    );
     expect(readRunning(den, true)).toEqual(["/x/live"]);
     expect(readRunning(den)).toEqual(["/x/done", "/x/live"]);
   });

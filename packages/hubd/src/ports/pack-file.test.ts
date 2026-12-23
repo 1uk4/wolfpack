@@ -30,6 +30,8 @@ describe("a pack.yaml that still has `reads`", () => {
   });
 
   it("is refused when it arrives through the API path (parsePack does not migrate)", () => {
-    expect(() => parsePack({ version: 1, revision: 1, pack: { id: "demo", name: "demo", owner: "o" }, wolves: { alpha: { reads: ["acme"] } } })).toThrow(/reads/);
+    expect(() => parsePack({ version: 1, revision: 1, pack: { id: "demo", name: "demo", owner: "o" }, wolves: { alpha: { reads: ["acme"] } } })).toThrow(
+      /reads/,
+    );
   });
 });

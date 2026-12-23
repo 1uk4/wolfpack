@@ -18,7 +18,10 @@ const SECRET_PATTERNS: RegExp[] = [
 /** First non-empty line, secrets redacted, whitespace collapsed, capped. */
 export const oneLine = (s: string, max = 200): string => {
   let line = s.split("\n").find((l) => l.trim() !== "") ?? "";
-  for (const re of SECRET_PATTERNS) line = line.replace(re, (m, a, b) => (a !== undefined && typeof a === "string" && a.length < m.length ? `${a}[REDACTED]${typeof b === "string" ? b : ""}` : "[REDACTED]"));
+  for (const re of SECRET_PATTERNS)
+    line = line.replace(re, (m, a, b) =>
+      a !== undefined && typeof a === "string" && a.length < m.length ? `${a}[REDACTED]${typeof b === "string" ? b : ""}` : "[REDACTED]",
+    );
   line = line.replace(/\s+/g, " ").trim();
   return line.length > max ? `${line.slice(0, max - 1)}…` : line;
 };

@@ -18,8 +18,13 @@ export const ROUTE_FIELDS: Record<string, Record<string, [SourceName, string]>> 
   task_release: { id: ["params", "id"] },
   task_query: { id: ["params", "id"], stage: ["workQuery", "stage"] },
   task_create: {
-    kind: ["create", "kind"], assignee: ["create", "assignee"], domain: ["create", "domain"], title: ["create", "title"],
-    partOf: ["create", "partOf"], successCriteria: ["create", "successCriteria"], standing: ["create", "standing"],
+    kind: ["create", "kind"],
+    assignee: ["create", "assignee"],
+    domain: ["create", "domain"],
+    title: ["create", "title"],
+    partOf: ["create", "partOf"],
+    successCriteria: ["create", "successCriteria"],
+    standing: ["create", "standing"],
   },
   task_note: { text: ["record", "lines.[].text"], id: ["params", "id"] },
   task_update: { body: ["patchOp", "body"], id: ["params", "id"] },
@@ -45,6 +50,10 @@ function routeFieldSchema(source: SourceName, path: string): Record<string, unkn
 
 /** A tool argument typed by the protocol, with the tool's own description. */
 export function routeField(tool: string, arg: string, description: string) {
-  const [source, path] = ROUTE_FIELDS[tool]?.[arg] ?? (() => { throw new Error(`${tool}.${arg} is not a route field`); })();
+  const [source, path] =
+    ROUTE_FIELDS[tool]?.[arg] ??
+    (() => {
+      throw new Error(`${tool}.${arg} is not a route field`);
+    })();
   return Type.Unsafe<any>({ ...routeFieldSchema(source, path), description });
 }

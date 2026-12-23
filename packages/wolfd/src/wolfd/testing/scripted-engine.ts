@@ -326,10 +326,7 @@ export class ScriptedEngine implements EngineConversation {
       run.round = undefined;
       this.emit([ev({ type: "message_end", entry: this.entry("pi.assistant", message) })]);
     }
-    const record =
-      outcome === "done"
-        ? { type: "input", status: "done", id: subId }
-        : { type: "input", status: "unanswered", reason: "aborted", id: subId };
+    const record = outcome === "done" ? { type: "input", status: "done", id: subId } : { type: "input", status: "unanswered", reason: "aborted", id: subId };
     this.emit([ev({ type: "turn_end" }), ev({ type: "run_end", inputs: run.inputs }), ev({ type: "submission", record })]);
   }
 }

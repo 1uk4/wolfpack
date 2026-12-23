@@ -11,7 +11,11 @@ function globToRegex(glob: string): { re: RegExp; anchored: boolean } {
   for (let i = 0; i < g.length; i++) {
     const c = g[i]!;
     if (c === "*") {
-      if (g[i + 1] === "*") { out += ".*"; i++; if (g[i + 1] === "/") i++; } else out += "[^/]*";
+      if (g[i + 1] === "*") {
+        out += ".*";
+        i++;
+        if (g[i + 1] === "/") i++;
+      } else out += "[^/]*";
     } else if (c === "?") out += "[^/]";
     else out += c.replace(/[.+^${}()|[\]\\]/g, "\\$&");
   }
@@ -30,15 +34,17 @@ export function createIgnore(opts: IgnoreOptions): (absPath: string) => boolean 
   // Rules load on first use, so opening a set does no filesystem work.
   let rules: ReturnType<typeof globToRegex>[] | undefined;
   const load = () => {
-  const globs = [...DEFAULT_IGNORES];
-  try {
-    for (const line of readFileSync(join(opts.root, ".gitignore"), "utf8").split("\n")) {
-      const t = line.trim();
-      if (t && !t.startsWith("#") && !t.startsWith("!")) globs.push(t);
+    const globs = [...DEFAULT_IGNORES];
+    try {
+      for (const line of readFileSync(join(opts.root, ".gitignore"), "utf8").split("\n")) {
+        const t = line.trim();
+        if (t && !t.startsWith("#") && !t.startsWith("!")) globs.push(t);
+      }
+    } catch {
+      /* no .gitignore */
     }
-  } catch { /* no .gitignore */ }
-  globs.push(...(opts.extraGlobs ?? []));
-  return globs.map(globToRegex);
+    globs.push(...(opts.extraGlobs ?? []));
+    return globs.map(globToRegex);
   };
   return (absPath) => {
     rules ??= load();

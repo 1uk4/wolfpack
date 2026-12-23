@@ -39,13 +39,20 @@ function registryChildren(wolfDen: string): Child[] {
   const str = (v: unknown) => (typeof v === "string" ? v : undefined);
   const out: Child[] = [];
   try {
-    const reg = JSON.parse(readFileSync(join(wolfDen, "wolfd", "child-threads.json"), "utf8")) as { threads?: Array<{ conversationId?: unknown; summary?: Record<string, unknown> }> };
-    for (const t of reg.threads ?? []) out.push({ conversationId: String(t.conversationId), agent: str(t.summary?.agent), name: str(t.summary?.name), taskId: str(t.summary?.taskId) });
-  } catch { /* none */ }
+    const reg = JSON.parse(readFileSync(join(wolfDen, "wolfd", "child-threads.json"), "utf8")) as {
+      threads?: Array<{ conversationId?: unknown; summary?: Record<string, unknown> }>;
+    };
+    for (const t of reg.threads ?? [])
+      out.push({ conversationId: String(t.conversationId), agent: str(t.summary?.agent), name: str(t.summary?.name), taskId: str(t.summary?.taskId) });
+  } catch {
+    /* none */
+  }
   try {
     const reg = JSON.parse(readFileSync(join(wolfDen, "wolfd", "subagents.json"), "utf8")) as { children?: Array<Record<string, unknown>> };
     for (const c of reg.children ?? []) out.push({ conversationId: String(c.conversationId), agent: str(c.agent), name: str(c.name), taskId: str(c.taskId) });
-  } catch { /* none */ }
+  } catch {
+    /* none */
+  }
   return out;
 }
 

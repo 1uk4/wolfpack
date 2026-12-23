@@ -9,17 +9,25 @@ import { useSystems } from "../shell/systems-context";
 import { paneShowing, threadPaneRoute } from "./chat-bar-io";
 
 /** Pure-ish: the one decision (focus an existing pane or open beside), applied to a controller. */
-export function openThreadFromBar(layout: Layout, ctl: Pick<PaneController, "focus" | "openInOther">, systems: readonly SystemManifest[], threadId: string): void {
-	const at = paneShowing(layout, systems, threadId);
-	if (at >= 0) ctl.focus(at);
-	else ctl.openInOther(layout.focus, threadPaneRoute(threadId));
+export function openThreadFromBar(
+  layout: Layout,
+  ctl: Pick<PaneController, "focus" | "openInOther">,
+  systems: readonly SystemManifest[],
+  threadId: string,
+): void {
+  const at = paneShowing(layout, systems, threadId);
+  if (at >= 0) ctl.focus(at);
+  else ctl.openInOther(layout.focus, threadPaneRoute(threadId));
 }
 
 /** Opens a thread from the bar. A no-op without a pane provider (a standalone render). */
 export function useOpenThread(): (threadId: string) => void {
-	const value = useLayoutOptional();
-	const { systems } = useSystems();
-	return useCallback((threadId) => {
-		if (value) openThreadFromBar(value.layout, value.ctl, systems, threadId);
-	}, [value, systems]);
+  const value = useLayoutOptional();
+  const { systems } = useSystems();
+  return useCallback(
+    (threadId) => {
+      if (value) openThreadFromBar(value.layout, value.ctl, systems, threadId);
+    },
+    [value, systems],
+  );
 }

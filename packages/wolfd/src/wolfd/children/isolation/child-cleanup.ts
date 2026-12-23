@@ -10,7 +10,10 @@ const { gitOk, uncleanReason } = workspace();
 /** Run `fn` after every earlier worktree operation of this child (cleanup, recreate) has finished. */
 export function withWorktreeLock<T>(ctx: ChildCtx, id: string, fn: () => Promise<T>): Promise<T> {
   const next = (ctx.worktreeOps.get(id) ?? Promise.resolve()).then(fn);
-  const tail = next.then(() => undefined, () => undefined);
+  const tail = next.then(
+    () => undefined,
+    () => undefined,
+  );
   ctx.worktreeOps.set(id, tail);
   void tail.then(() => {
     if (ctx.worktreeOps.get(id) === tail) ctx.worktreeOps.delete(id);
@@ -72,9 +75,15 @@ export async function recreateWorktree(rec: ChildRecord, featureBranch: string |
   if (!from) throw new Error(`no parent branch or base commit is known to recreate ${ws.branch}`);
   if (existsSync(ws.path)) throw new Error(`${ws.path} already exists`);
   const main = ws.repo.mainDir;
-  const branchExists = await gitOk(main, ["rev-parse", "--verify", "-q", `refs/heads/${ws.branch}`]).then(() => true, () => false);
+  const branchExists = await gitOk(main, ["rev-parse", "--verify", "-q", `refs/heads/${ws.branch}`]).then(
+    () => true,
+    () => false,
+  );
   if (branchExists) {
-    const behind = await gitOk(main, ["merge-base", "--is-ancestor", ws.branch, from]).then(() => true, () => false);
+    const behind = await gitOk(main, ["merge-base", "--is-ancestor", ws.branch, from]).then(
+      () => true,
+      () => false,
+    );
     if (!behind) throw new Error(`branch ${ws.branch} exists and is not an ancestor of ${from}`);
     // Move the reused branch up to the parent tip (it is an ancestor, so nothing is lost); git refuses when it is checked out elsewhere.
     await gitOk(main, ["branch", "-f", ws.branch, from]);

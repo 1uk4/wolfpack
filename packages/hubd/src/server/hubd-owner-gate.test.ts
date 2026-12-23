@@ -6,12 +6,30 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createTokenStore } from "../services/auth/auth.js";
 import { createHubServer, type HubServer } from "../server.js";
 import { seedTokens } from "../testing/tokens.js";
+import { writePack } from "../ports/pack-file.js";
+import { loadOrCreateSigningKey } from "../adapters/signing-key.js";
+import type { PackFile } from "@wolfpack/protocol";
+
+const BASE_PACK: PackFile = {
+  version: 1,
+  revision: 0,
+  pack: { id: "demo", name: "demo", owner: "owner" },
+  devices: [],
+  machines: { acme: { roles: ["worker"], channel: "stable" } },
+  keys: {},
+  plugins: {},
+  channels: {},
+  workspaces: {},
+  wolves: {},
+};
 
 let dir = "";
 let hub: HubServer;
 beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), "hubd-ogate-"));
   seedTokens(dir, ["hA"]);
+  const k = loadOrCreateSigningKey(dir);
+  await writePack(dir, { ...BASE_PACK, signing: { alg: "ed25519", publicKey: k.publicKeyPem, kid: k.kid } }, { expectRevision: 0 });
   hub = await createHubServer({ dataDir: dir, port: 0, authPollMs: 30 });
 });
 afterEach(async () => {
@@ -76,14 +94,41 @@ describe("owner-only routes", () => {
     expect(((await r.json()) as { error: { code: string } }).error.details.reason).toBe("request_forbidden");
   });
 
-  it("pack writes accept an owner browser token, and still refuse a non-owner browser token and a worker token", async () => {
+  const addMachine = async (token: string, name: string) => {
+    const tag = (await call(token, "GET", "/v1/pack")).headers.get("etag")!;
+    return fetch(hub.url + "/v1/machines", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", "If-Match": tag },
+      body: JSON.stringify({ name }),
+    });
+  };
+  const machineNames = async (token: string) =>
+    ((await (await call(token, "GET", "/v1/machines")).json()) as { machines: { name: string }[] }).machines.map((m) => m.name);
+
+  it("an owner browser token can add a machine, and the machine shows in the list", async () => {
     const phone = browserToken(true);
+    expect((await addMachine(phone.token, "laptop")).status).toBe(201);
+    expect(await machineNames(phone.token)).toContain("laptop");
+  });
+
+  it("a non-owner browser token is refused a pack write with the hub's message, and nothing is added", async () => {
     const visitor = browserToken(false);
-    const patch = { patch: {} };
-    expect((await call(phone.token, "PATCH", "/v1/pack", patch)).status).not.toBe(403);
-    for (const token of [visitor.token, "test-worker-token-hA"]) {
-      const r = await call(token, "PATCH", "/v1/pack", patch);
-      expect(r.status).toBe(403);
-    }
+    const owner = browserToken(true);
+    const r = await addMachine(visitor.token, "intruder");
+    expect(r.status).toBe(403);
+    expect(await r.json()).toMatchObject({ error: { code: "forbidden" } });
+    expect(await machineNames(owner.token)).not.toContain("intruder");
+  });
+
+  it("a worker token is refused a pack write", async () => {
+    expect((await addMachine("test-worker-token-hA", "rogue")).status).toBe(403);
+  });
+
+  it("a revoked owner browser token is refused a pack write", async () => {
+    const phone = browserToken(true);
+    createTokenStore(dir).revoke(phone.tokenId);
+    expect((await addMachine(phone.token, "late")).status).toBe(401);
+    const owner = browserToken(true);
+    expect(await machineNames(owner.token)).not.toContain("late");
   });
 });

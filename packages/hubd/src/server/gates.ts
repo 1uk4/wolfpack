@@ -71,8 +71,7 @@ export function createGates(deps: GateDeps) {
     const wolves = deps.registry().list("wolves") as { name: string; host?: string; status?: string }[];
     // A wolf-scoped token acts as its own wolf and no other (06 section 5); a machine-scoped or legacy host token as any active wolf of its machine.
     const own = info.scope?.kind === "wolf" ? info.scope.wolf : undefined;
-    if (own !== undefined && named !== undefined && named !== own)
-      throw new HubError("forbidden", `this wolf token cannot act for wolf ${JSON.stringify(String(named)).slice(0, 60)}`);
+    if (own !== undefined && named !== undefined && named !== own) throw new HubError("forbidden", "this wolf token cannot act for that wolf");
     let wolf = named ?? own;
     if (wolf === undefined) {
       const mine = wolves.filter((w) => w.host === info.hostId && w.status === "active");
@@ -81,8 +80,7 @@ export function createGates(deps: GateDeps) {
       wolf = mine[0]!.name;
     }
     const w = wolves.find((x) => x.name === wolf);
-    if (!w || w.status !== "active" || w.host !== info.hostId)
-      throw new HubError("forbidden", `this worker host cannot act for wolf ${JSON.stringify(String(wolf)).slice(0, 60)}`);
+    if (!w || w.status !== "active" || w.host !== info.hostId) throw new HubError("forbidden", "this worker host cannot act for that wolf");
     const out: Actor = { id: wolf, kind: "wolf" };
     TOKEN_INFO.set(out, info);
     return out;

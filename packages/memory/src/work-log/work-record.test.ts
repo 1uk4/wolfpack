@@ -151,17 +151,17 @@ describe("renderWorkingDocument", () => {
     expect(out).not.toMatch(/earlier lines/);
   });
 
-  it.each([["paragraph Record", `## Record\n\n${"A sentence of prose. ".repeat(400)}`], ["single over-long line", `## Record\n\n- ${"x".repeat(5000)}`]])(
-    "clips a %s to the cap in both modes, never to an empty Record",
-    (_n, record) => {
-      for (const opts of [undefined, { tail: true }]) {
-        const out = renderWorkingDocument(`## Plan\n\nthe plan\n\n${record}`, DOCUMENT_CAP, opts);
-        expect(out.length).toBeLessThanOrEqual(DOCUMENT_CAP);
-        expect(out).toContain("the plan");
-        expect(out).toMatch(/## Record\n\n(A sentence|- x)/);
-      }
-    },
-  );
+  it.each([
+    ["paragraph Record", `## Record\n\n${"A sentence of prose. ".repeat(400)}`],
+    ["single over-long line", `## Record\n\n- ${"x".repeat(5000)}`],
+  ])("clips a %s to the cap in both modes, never to an empty Record", (_n, record) => {
+    for (const opts of [undefined, { tail: true }]) {
+      const out = renderWorkingDocument(`## Plan\n\nthe plan\n\n${record}`, DOCUMENT_CAP, opts);
+      expect(out.length).toBeLessThanOrEqual(DOCUMENT_CAP);
+      expect(out).toContain("the plan");
+      expect(out).toMatch(/## Record\n\n(A sentence|- x)/);
+    }
+  });
 });
 
 // ── consolidateWorkRecords ───────────────────────────────────────────────────
@@ -207,7 +207,13 @@ const obs = (work: string, ...contents: string[]) => contents.map((c, i) => ({ i
 
 describe("consolidateWorkRecords", () => {
   it("writes the Record from the plan + current Record + new observations, replacing only that section", async () => {
-    const { store, writes } = fakeStore({ "work-a": { title: "Fix cache", successCriteria: "no stale reads", body: `## Plan\n\nstep one\n\n## Record\n\n### Findings\n\n- old finding\n\n## Notes\n\nn` } });
+    const { store, writes } = fakeStore({
+      "work-a": {
+        title: "Fix cache",
+        successCriteria: "no stale reads",
+        body: `## Plan\n\nstep one\n\n## Record\n\n### Findings\n\n- old finding\n\n## Notes\n\nn`,
+      },
+    });
     const prompts: string[] = [];
     const engine = fakeEngine([rec({ decisions: [{ decision: "Use TTL", why: "simplest" }], findings: ["old finding"] })], prompts);
     const out = await consolidateWorkRecords({ engine, store, observations: obs("work-a", "chose a TTL cache because invalidation is hard") });
@@ -251,7 +257,12 @@ describe("consolidateWorkRecords", () => {
   it("archived and deleted items are discarded; having no store leaves them pending", async () => {
     const { store } = fakeStore({ arch: { archived: true } });
     const lines: string[] = [];
-    const out = await consolidateWorkRecords({ engine: fakeEngine([]), store, observations: [...obs("arch", "x"), ...obs("gone", "y")], onProgress: (m) => lines.push(m) });
+    const out = await consolidateWorkRecords({
+      engine: fakeEngine([]),
+      store,
+      observations: [...obs("arch", "x"), ...obs("gone", "y")],
+      onProgress: (m) => lines.push(m),
+    });
     expect(out).toEqual([
       { work: "arch", ids: ["arch-0"], status: "discarded", reason: "archived" },
       { work: "gone", ids: ["gone-0"], status: "discarded", reason: "deleted" },
@@ -277,8 +288,13 @@ describe("a refused write is its own cause", () => {
   const http = (patchStatus: number) =>
     new HttpWorkRecordStore("http://w", "t", (async (_u: unknown, init?: RequestInit) =>
       init?.method === "PATCH"
-        ? new Response(JSON.stringify({ error: { code: patchStatus === 403 ? "forbidden" : "server_error", message: `HTTP ${patchStatus}`, requestId: "r1" } }), { status: patchStatus })
-        : new Response(JSON.stringify({ item: { id: "a", title: "T", kind: "feature", stage: "in_build", domain: "wolfpack", assignee: "alpha" }, body: "" }), { status: 200 })) as typeof fetch);
+        ? new Response(
+            JSON.stringify({ error: { code: patchStatus === 403 ? "forbidden" : "server_error", message: `HTTP ${patchStatus}`, requestId: "r1" } }),
+            { status: patchStatus },
+          )
+        : new Response(JSON.stringify({ item: { id: "a", title: "T", kind: "feature", stage: "in_build", domain: "wolfpack", assignee: "alpha" }, body: "" }), {
+            status: 200,
+          })) as typeof fetch);
 
   it("a 403 on the Record write is cause forbidden, with the assignee; the backoff state records it", async () => {
     const state = new WorkPendingState(undefined);
@@ -302,7 +318,13 @@ describe("backoff", () => {
     const { store, writes } = fakeStore({ a: {} });
     const auto = await consolidateWorkRecords({ engine: fakeEngine([]), store, observations: obs("a", "x"), state });
     expect(auto[0]).toMatchObject({ status: "pending", reason: "backoff", retryAt: 1000 + 5 * 60_000 });
-    const manual = await consolidateWorkRecords({ engine: fakeEngine([rec({ findings: ["f"] })]), store, observations: obs("a", "x"), state, ignoreBackoff: true });
+    const manual = await consolidateWorkRecords({
+      engine: fakeEngine([rec({ findings: ["f"] })]),
+      store,
+      observations: obs("a", "x"),
+      state,
+      ignoreBackoff: true,
+    });
     expect(manual[0].status).toBe("written");
     expect(writes).toHaveLength(1);
     const { store: bad } = fakeStore({ a: {} }, { failSet: true });
@@ -351,7 +373,11 @@ describe("Record per feature", () => {
 
   it("pending lines with only `work` group on the item", async () => {
     const { store, writes } = fakeStore({ t1: {}, t2: {} });
-    const out = await consolidateWorkRecords({ engine: fakeEngine([rec({ findings: ["a"] }), rec({ findings: ["b"] })]), store, observations: [...obs("t1", "x"), ...obs("t2", "y")] });
+    const out = await consolidateWorkRecords({
+      engine: fakeEngine([rec({ findings: ["a"] }), rec({ findings: ["b"] })]),
+      store,
+      observations: [...obs("t1", "x"), ...obs("t2", "y")],
+    });
     expect(out.map((o) => o.work)).toEqual(["t1", "t2"]);
     expect(writes.map((w) => w.id)).toEqual(["t1", "t2"]);
   });
@@ -409,7 +435,11 @@ describe("the Record follows the item", () => {
   });
 
   it("the HTTP store carries the hub error code of a refusal", async () => {
-    const fetchImpl = (async () => new Response(JSON.stringify({ error: { code: "conflict", message: "item is archived; its Record is closed", details: { code: "record_closed" }, requestId: "r1" } }), { status: 409 })) as unknown as typeof fetch;
+    const fetchImpl = (async () =>
+      new Response(
+        JSON.stringify({ error: { code: "conflict", message: "item is archived; its Record is closed", details: { code: "record_closed" }, requestId: "r1" } }),
+        { status: 409 },
+      )) as unknown as typeof fetch;
     const store = new HttpWorkRecordStore("http://h", "tok", fetchImpl, "wa");
     await expect(store.setRecord("t", "### Findings\n\n- x")).rejects.toMatchObject({ status: 409, code: "record_closed" });
   });
@@ -452,7 +482,12 @@ describe("the Record follows the item", () => {
     const msg = "assigned to alpha; only alpha or the owner can change it";
     const { store } = fakeStore({ f: { kind: "feature" }, t: { partOf: "f" } }, { forbid: msg });
     const state = new WorkPendingState(undefined, () => 1000);
-    const out = await consolidateWorkRecords({ engine: fakeEngine([rec({ findings: ["x"] }), rec({ findings: ["x"] })]), store, state, observations: one("t") });
+    const out = await consolidateWorkRecords({
+      engine: fakeEngine([rec({ findings: ["x"] }), rec({ findings: ["x"] })]),
+      store,
+      state,
+      observations: one("t"),
+    });
     expect(out[0]).toMatchObject({ work: "f", status: "pending", cause: "forbidden", reason: msg });
     expect(state.entry("f")).toMatchObject({ cause: "forbidden", message: msg });
     expect(state.due("f")).toBe(true);
@@ -465,7 +500,12 @@ describe("the Record follows the item", () => {
     const calls: Array<{ method: string; body: unknown }> = [];
     const fetchImpl = (async (_u: string, init: { method: string; body?: string }) => {
       calls.push({ method: init.method, body: init.body ? JSON.parse(init.body) : undefined });
-      return new Response(init.method === "GET" ? JSON.stringify({ item: { id: "t", kind: "task", stage: "in_build", title: "T", domain: "wolfpack" }, body: "## Plan\n\nmine" }) : JSON.stringify({ item: { id: "t", kind: "task", stage: "in_build", title: "T", domain: "wolfpack" } }), { status: 200 });
+      return new Response(
+        init.method === "GET"
+          ? JSON.stringify({ item: { id: "t", kind: "task", stage: "in_build", title: "T", domain: "wolfpack" }, body: "## Plan\n\nmine" })
+          : JSON.stringify({ item: { id: "t", kind: "task", stage: "in_build", title: "T", domain: "wolfpack" } }),
+        { status: 200 },
+      );
     }) as unknown as typeof fetch;
     const store = new HttpWorkRecordStore("http://h", "tok", fetchImpl, "wa");
     await consolidateWorkRecords({ engine: fakeEngine([rec({ findings: ["x"] })]), store, observations: one("t") });
@@ -479,7 +519,12 @@ describe("the Record follows the item", () => {
     const calls: Array<{ method: string; headers: Record<string, string> }> = [];
     const fetchImpl = (async (_u: string, init: { method: string; headers: Record<string, string> }) => {
       calls.push({ method: init.method, headers: init.headers });
-      return new Response(init.method === "GET" ? JSON.stringify({ item: { id: "t", kind: "task", stage: "in_build", title: "T", domain: "wolfpack" }, body: "", etag: "abc123" }) : JSON.stringify({ item: { id: "t", kind: "task", stage: "in_build", title: "T", domain: "wolfpack" } }), { status: 200 });
+      return new Response(
+        init.method === "GET"
+          ? JSON.stringify({ item: { id: "t", kind: "task", stage: "in_build", title: "T", domain: "wolfpack" }, body: "", etag: "abc123" })
+          : JSON.stringify({ item: { id: "t", kind: "task", stage: "in_build", title: "T", domain: "wolfpack" } }),
+        { status: 200 },
+      );
     }) as unknown as typeof fetch;
     const store = new HttpWorkRecordStore("http://h", "tok", fetchImpl, "wa");
     expect((await store.get("t"))?.etag).toBe("abc123");
@@ -491,16 +536,28 @@ describe("the Record follows the item", () => {
   });
 
   it("the HTTP store reports a refused write as a WorkApiError with the status and the hub's message", async () => {
-    const fetchImpl = (async () => new Response(JSON.stringify({ error: { code: "forbidden", message: "assigned to alpha; only alpha or the owner can change it", requestId: "r1" } }), { status: 403 })) as unknown as typeof fetch;
+    const fetchImpl = (async () =>
+      new Response(JSON.stringify({ error: { code: "forbidden", message: "assigned to alpha; only alpha or the owner can change it", requestId: "r1" } }), {
+        status: 403,
+      })) as unknown as typeof fetch;
     const store = new HttpWorkRecordStore("http://h", "tok", fetchImpl, "wa");
-    await expect(store.setRecord("t", "## Record\n\n### Findings\n\n- x")).rejects.toMatchObject({ status: 403, message: "assigned to alpha; only alpha or the owner can change it" });
+    await expect(store.setRecord("t", "## Record\n\n### Findings\n\n- x")).rejects.toMatchObject({
+      status: 403,
+      message: "assigned to alpha; only alpha or the owner can change it",
+    });
   });
 });
 
 describe("renderFeatureView", () => {
   const logBody = (n: number, tag: string) =>
     `## Plan\n\np\n\n## Record\n\n${Array.from({ length: n }, (_, i) => `- 10:00 [w·note] ${tag} line ${i} some words here`).join("\n")}`;
-  const task = (i: number, stage = "in_build", body = logBody(30, `t${i}`), archived = false) => ({ id: `work-wolfpack-T${i}`, title: `Task ${i}`, stage, body, ...(archived ? { archived } : {}) });
+  const task = (i: number, stage = "in_build", body = logBody(30, `t${i}`), archived = false) => ({
+    id: `work-wolfpack-T${i}`,
+    title: `Task ${i}`,
+    stage,
+    body,
+    ...(archived ? { archived } : {}),
+  });
   const feature = { title: "Feat", body: `## Record\n\n${Array.from({ length: 300 }, (_, i) => `- feature fact ${i} with padding words`).join("\n")}` };
 
   it("stays within the caps with a large Record and 8 open tasks, and counts the rest", () => {
@@ -559,8 +616,14 @@ describe("renderFeatureRecord", () => {
 // ── sources: where each Record line came from ────────────────────────────────
 
 describe("Record line sources", () => {
-  const tsObs = (work: string, ...contents: string[]): Array<{ id: string; timestamp?: string; content: string; work: string }> => contents.map((c, i) => ({ id: `id${i + 1}`, timestamp: `2026-10-27T10:0${i}:00Z`, content: c, work }));
-  const run = async (answer: unknown, body = "", observations: Array<{ id: string; timestamp?: string; content: string; work: string }> = tsObs("work-a", "first", "second", "third"), prompts: string[] = []) => {
+  const tsObs = (work: string, ...contents: string[]): Array<{ id: string; timestamp?: string; content: string; work: string }> =>
+    contents.map((c, i) => ({ id: `id${i + 1}`, timestamp: `2026-10-27T10:0${i}:00Z`, content: c, work }));
+  const run = async (
+    answer: unknown,
+    body = "",
+    observations: Array<{ id: string; timestamp?: string; content: string; work: string }> = tsObs("work-a", "first", "second", "third"),
+    prompts: string[] = [],
+  ) => {
     const { store, writes } = fakeStore({ "work-a": { body } });
     const engine = fakeEngine([answer as WorkRecord], prompts);
     const out = await consolidateWorkRecords({ engine, store, observations });
@@ -579,7 +642,14 @@ describe("Record line sources", () => {
     expect(prompts[0]).toContain("- [o3] third");
     expect(lines.map((l) => [l.text, l.sources, l.batch])).toEqual([
       ["Use TTL — why: simple", [{ id: "id2", timestamp: "2026-10-27T10:01:00Z" }], false],
-      ["Added cache", [{ id: "id1", timestamp: "2026-10-27T10:00:00Z" }, { id: "id3", timestamp: "2026-10-27T10:02:00Z" }], false],
+      [
+        "Added cache",
+        [
+          { id: "id1", timestamp: "2026-10-27T10:00:00Z" },
+          { id: "id3", timestamp: "2026-10-27T10:02:00Z" },
+        ],
+        false,
+      ],
     ]);
     expect(body).toContain("- Added cache <!-- src: id1@2026-10-27T10:00:00Z id3@2026-10-27T10:02:00Z -->");
   });
@@ -623,16 +693,23 @@ describe("Record line sources", () => {
   });
 
   it("a reworded line with no rN keeps the sources of the line it replaced, plus the new batch (flagged)", async () => {
-    const first = await run({ decisions: [], changes: [], findings: [{ text: "The TTL cache expires entries after five minutes", from: ["o2"] }], problems: [] });
-    const second = await run(
-      { decisions: [], changes: [], findings: ["The TTL cache expires entries after ten minutes now"], problems: [] },
-      first.body,
-      [{ id: "n1", timestamp: "2026-10-28T09:00:00Z", content: "ttl raised", work: "work-a" }],
-    );
+    const first = await run({
+      decisions: [],
+      changes: [],
+      findings: [{ text: "The TTL cache expires entries after five minutes", from: ["o2"] }],
+      problems: [],
+    });
+    const second = await run({ decisions: [], changes: [], findings: ["The TTL cache expires entries after ten minutes now"], problems: [] }, first.body, [
+      { id: "n1", timestamp: "2026-10-28T09:00:00Z", content: "ttl raised", work: "work-a" },
+    ]);
     expect(second.lines[0].sources.map((s) => s.id)).toEqual(["id2", "n1"]);
     expect(second.lines[0].batch).toBe(true);
     // an unrelated new line gets only the batch
-    const third = await run({ decisions: [], changes: [], findings: ["Something unrelated entirely", "The TTL cache expires entries after five minutes"], problems: [] }, first.body, [{ id: "n2", content: "x", work: "work-a" }]);
+    const third = await run(
+      { decisions: [], changes: [], findings: ["Something unrelated entirely", "The TTL cache expires entries after five minutes"], problems: [] },
+      first.body,
+      [{ id: "n2", content: "x", work: "work-a" }],
+    );
     expect(third.lines.find((l) => l.text.startsWith("Something"))!.sources.map((s) => s.id)).toEqual(["n2"]);
     expect(third.lines.find((l) => l.text.startsWith("The TTL"))!.batch).toBe(false);
   });
@@ -643,7 +720,9 @@ describe("Record line sources", () => {
     expect(first.body).toMatch(/<!-- src\[batch\]: (id\d+@t\d+ ){23}id29@t29 \+6more -->/);
     expect(first.lines[0]).toMatchObject({ more: 6 });
     expect(first.lines[0].sources).toHaveLength(24);
-    const again = await run({ decisions: [], changes: [{ text: "A line", from: ["r1"] }], findings: [], problems: [] }, first.body, [{ id: "z", content: "z", work: "work-a" }]);
+    const again = await run({ decisions: [], changes: [{ text: "A line", from: ["r1"] }], findings: [], problems: [] }, first.body, [
+      { id: "z", content: "z", work: "work-a" },
+    ]);
     expect(again.lines[0].more).toBe(6);
   });
 
@@ -729,12 +808,37 @@ describe("appendRecord", () => {
   });
 
   it("maps 409 log_full, an archived item, a refusal and an outage to results without throwing", async () => {
-    expect(await capture(409, { error: { code: "conflict", message: "full", details: { code: "log_full" }, requestId: "r1" } }).store.appendRecord("t", [line("o1")])).toEqual({ ok: false, code: "log_full" });
-    expect(await capture(409, { error: { code: "conflict", message: "closed", details: { code: "record_closed" }, requestId: "r1" } }).store.appendRecord("t", [line("o1")])).toEqual({ ok: false, code: "archived", message: "closed" });
-    expect(await capture(403, { error: { code: "forbidden", message: "no", requestId: "r1" } }).store.appendRecord("t", [line("o1")])).toEqual({ ok: false, code: "forbidden", message: "no" });
-    expect(await capture(502, { error: { code: "server_error", message: "bad gateway", requestId: "r1" } }).store.appendRecord("t", [line("o1")])).toMatchObject({ ok: false, code: "error" });
-    expect(await capture(500, { error: { code: "server_error", message: "boom", requestId: "r1" } }).store.appendRecord("t", [line("o1")])).toEqual({ ok: false, code: "error", message: "boom" });
-    const down = new HttpWorkRecordStore("http://h", "tok", (async () => { throw new Error("ECONNREFUSED"); }) as unknown as typeof fetch, "wa");
+    expect(
+      await capture(409, { error: { code: "conflict", message: "full", details: { code: "log_full" }, requestId: "r1" } }).store.appendRecord("t", [
+        line("o1"),
+      ]),
+    ).toEqual({ ok: false, code: "log_full" });
+    expect(
+      await capture(409, { error: { code: "conflict", message: "closed", details: { code: "record_closed" }, requestId: "r1" } }).store.appendRecord("t", [
+        line("o1"),
+      ]),
+    ).toEqual({ ok: false, code: "archived", message: "closed" });
+    expect(await capture(403, { error: { code: "forbidden", message: "no", requestId: "r1" } }).store.appendRecord("t", [line("o1")])).toEqual({
+      ok: false,
+      code: "forbidden",
+      message: "no",
+    });
+    expect(
+      await capture(502, { error: { code: "server_error", message: "bad gateway", requestId: "r1" } }).store.appendRecord("t", [line("o1")]),
+    ).toMatchObject({ ok: false, code: "error" });
+    expect(await capture(500, { error: { code: "server_error", message: "boom", requestId: "r1" } }).store.appendRecord("t", [line("o1")])).toEqual({
+      ok: false,
+      code: "error",
+      message: "boom",
+    });
+    const down = new HttpWorkRecordStore(
+      "http://h",
+      "tok",
+      (async () => {
+        throw new Error("ECONNREFUSED");
+      }) as unknown as typeof fetch,
+      "wa",
+    );
     expect(await down.appendRecord("t", [line("o1")])).toEqual({ ok: false, code: "error", message: "ECONNREFUSED" });
   });
 
@@ -762,7 +866,12 @@ describe("appendRecord", () => {
     const bodyWith = (n: number) => `## Record\n\n- 10:00 [a\u00b7change] earlier lines compacted <!-- src:${ids(n).join(",")} -->\n`;
     const mk = (n: number) => new InMemoryWorkRecordStore({ f: { id: "f", title: "F", kind: "feature", stage: "in_build", body: bodyWith(n) } });
     expect(await mk(90).appendRecord("f", [line("n1", "new")])).toEqual({ ok: true });
-    expect(await mk(90).appendRecord("f", Array.from({ length: 20 }, (_, i) => line(`n${i}`, "x".repeat(230))))).toEqual({ ok: false, code: "log_full" });
+    expect(
+      await mk(90).appendRecord(
+        "f",
+        Array.from({ length: 20 }, (_, i) => line(`n${i}`, "x".repeat(230))),
+      ),
+    ).toEqual({ ok: false, code: "log_full" });
     expect(await mk(1000).appendRecord("f", [line("n1", "new")])).toEqual({ ok: false, code: "log_full" });
   });
 
@@ -771,7 +880,13 @@ describe("appendRecord", () => {
     await store.appendRecord("f", [line("o1")], { group: "Findings" });
     expect(JSON.parse(calls[0].init.body)).toMatchObject({ group: "Findings" });
     const mem = new InMemoryWorkRecordStore({
-      f: { id: "f", title: "F", kind: "feature", stage: "in_build", body: "## Record\n\n### Changes\n\n- 09:00 [x\u00b7Changes] old <!-- src:a -->\n\n### Findings\n\n- 09:01 [x\u00b7Findings] older <!-- src:b -->" },
+      f: {
+        id: "f",
+        title: "F",
+        kind: "feature",
+        stage: "in_build",
+        body: "## Record\n\n### Changes\n\n- 09:00 [x\u00b7Changes] old <!-- src:a -->\n\n### Findings\n\n- 09:01 [x\u00b7Findings] older <!-- src:b -->",
+      },
     });
     await mem.appendRecord("f", [line("o2", "new change")], { group: "Changes" });
     await mem.appendRecord("f", [line("o3", "new decision")], { group: "Decisions" });

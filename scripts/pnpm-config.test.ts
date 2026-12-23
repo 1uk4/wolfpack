@@ -20,9 +20,16 @@ describe("pnpm config", () => {
   });
 });
 
-/** Every package.json that takes part in an install: the root, each workspace package, and the extensions (installed via the root). */
+/** Every package.json that takes part in an install: the root, each workspace package, . */
 function manifests(): Array<{ file: string; json: Record<string, Record<string, string> | string> }> {
-  const dirs = [".", ...["packages", "apps", "extensions"].flatMap((d) => readdirSync(new URL(`${d}/`, root), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => `${d}/${e.name}`))];
+  const dirs = [
+    ".",
+    ...["packages", "apps"].flatMap((d) =>
+      readdirSync(new URL(`${d}/`, root), { withFileTypes: true })
+        .filter((e) => e.isDirectory())
+        .map((e) => `${d}/${e.name}`),
+    ),
+  ];
   return dirs
     .filter((d) => existsSync(new URL(`${d}/package.json`, root)))
     .map((d) => ({ file: `${d}/package.json`.replace("./", ""), json: JSON.parse(readFileSync(new URL(`${d}/package.json`, root), "utf8")) }));
@@ -34,9 +41,7 @@ describe("workspace siblings stay npm-readable", () => {
   // Anything else (a range, workspace:*) either reaches the registry under npm or is unreadable to npm.
   it('every dependency on a workspace package is "*"', () => {
     const all = manifests();
-    const names = new Set(
-      all.filter((m) => /^(packages|apps)\//.test(m.file)).map((m) => m.json.name as string),
-    );
+    const names = new Set(all.filter((m) => /^(packages|apps)\//.test(m.file)).map((m) => m.json.name as string));
     expect(names.size).toBeGreaterThan(5);
     const bad: string[] = [];
     for (const m of all) {

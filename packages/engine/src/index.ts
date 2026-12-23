@@ -11,14 +11,7 @@
 export { createEngine, type Engine } from "./models/engine.js";
 
 // Config
-export {
-  type EngineConfig,
-  type ModelConfig,
-  type StepConfigs,
-  type PipelineStep,
-  resolveModel,
-  DEFAULT_MAX_TOKENS,
-} from "./config/engine-config.js";
+export { type EngineConfig, type ModelConfig, type StepConfigs, type PipelineStep, resolveModel, DEFAULT_MAX_TOKENS } from "./config/engine-config.js";
 
 // Models — tiers, the resolver and the one loader every runtime calls
 export * from "./models/tiers.js";

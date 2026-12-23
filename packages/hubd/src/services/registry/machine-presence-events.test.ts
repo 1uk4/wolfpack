@@ -7,7 +7,10 @@ function setup() {
   let clock = 1_000_000;
   const out: { type: string; data: any }[] = [];
   let diff: () => void = () => {};
-  const store = createMachinePresence(() => clock, () => diff());
+  const store = createMachinePresence(
+    () => clock,
+    () => diff(),
+  );
   diff = createMachinePresenceEvents(store, { emitV1: (type: string, data: unknown) => void out.push({ type, data }) } as never);
   return { store, out, advance: (ms: number) => (clock += ms) };
 }

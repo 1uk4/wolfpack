@@ -18,10 +18,13 @@ describe("work-compact on disk", () => {
     tmp.push(dataDir);
     const roots = hubRoots(dataDir);
     const { id } = createWork(roots, { kind: "task", domain: "acme", title: "alpha", assignee: "ranger" });
-    appendFileSync(workLedgerFile(roots), [
-      JSON.stringify({ type: "work.bound", id, at: "2026-11-02 09:00", wolf: "ranger" }),
-      JSON.stringify({ type: "work.noted", id, at: "2026-11-02 09:05", text: "found the bug" }),
-    ].join("\n") + "\n");
+    appendFileSync(
+      workLedgerFile(roots),
+      [
+        JSON.stringify({ type: "work.bound", id, at: "2026-11-02 09:00", wolf: "ranger" }),
+        JSON.stringify({ type: "work.noted", id, at: "2026-11-02 09:05", text: "found the bug" }),
+      ].join("\n") + "\n",
+    );
     const original = readFileSync(workLedgerFile(roots), "utf8");
     const mdBefore = readFileSync(resolveWorkItem(roots, "acme", id)!.filePath!, "utf8");
     writeFileSync(join(roots.denLocal, "work-epoch"), "x");

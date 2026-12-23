@@ -1,6 +1,6 @@
 // Renders icon.ico and icon.png from icon-flat.svg.
 //   node scripts/make-icons.mjs [dir]
-// dir (default: ../build) holds icon-flat.svg (made by scripts/gen-wolf-icons.mjs at the repo root) and receives the outputs.
+// dir (default: ../build) holds icon-flat.svg (made by packages/devtools/src/gen/gen-wolf-icons.mjs at the repo root) and receives the outputs.
 import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -20,15 +20,15 @@ header.writeUInt16LE(1, 2); // type: icon
 header.writeUInt16LE(sizes.length, 4);
 let offset = header.length + 16 * sizes.length;
 const entries = sizes.map((size, i) => {
-	const e = Buffer.alloc(16);
-	e.writeUInt8(size === 256 ? 0 : size, 0);
-	e.writeUInt8(size === 256 ? 0 : size, 1);
-	e.writeUInt16LE(1, 4); // planes
-	e.writeUInt16LE(32, 6); // bits per pixel
-	e.writeUInt32LE(images[i].length, 8);
-	e.writeUInt32LE(offset, 12);
-	offset += images[i].length;
-	return e;
+  const e = Buffer.alloc(16);
+  e.writeUInt8(size === 256 ? 0 : size, 0);
+  e.writeUInt8(size === 256 ? 0 : size, 1);
+  e.writeUInt16LE(1, 4); // planes
+  e.writeUInt16LE(32, 6); // bits per pixel
+  e.writeUInt32LE(images[i].length, 8);
+  e.writeUInt32LE(offset, 12);
+  offset += images[i].length;
+  return e;
 });
 const ico = Buffer.concat([header, ...entries, ...images]);
 writeFileSync(path.join(dir, "icon.ico"), ico);

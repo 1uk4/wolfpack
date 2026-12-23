@@ -90,7 +90,9 @@ async function probeRoute(route: V1Route, o: Probe): Promise<RouteVerdict> {
   const body = await readJson(res);
   /** A deviation always fails in strict mode and when the answer is v1-shaped; a legacy-shaped answer is pending in transition. */
   const deviate = (why: string, v1Shaped: boolean): RouteVerdict =>
-    o.mode === "strict" || v1Shaped ? { route: id, status: "fail", reason: why } : { route: id, status: "pending", reason: `differs from v1 (pending cutover): ${why}` };
+    o.mode === "strict" || v1Shaped
+      ? { route: id, status: "fail", reason: why }
+      : { route: id, status: "pending", reason: `differs from v1 (pending cutover): ${why}` };
   const env = V1ErrorEnvelopeSchema.safeParse(body);
 
   if (res.status === 404 && !hasParams) {
@@ -117,7 +119,10 @@ async function probeRoute(route: V1Route, o: Probe): Promise<RouteVerdict> {
   if (write && route.body) return deviate(`unknown request field accepted (status ${res.status})`, v1Shaped);
   if (parsed && !parsed.success) {
     const first = parsed.error.issues[0];
-    return deviate(`response does not match the schema: ${first?.path.join(".") || "(root)"}: ${first?.message}`, claimsV1Shape(body, parsed.error.issues as never));
+    return deviate(
+      `response does not match the schema: ${first?.path.join(".") || "(root)"}: ${first?.message}`,
+      claimsV1Shape(body, parsed.error.issues as never),
+    );
   }
   return { route: id, status: "ok" };
 }
@@ -138,7 +143,11 @@ export async function runConformance(opts: ConformanceOptions): Promise<RouteVer
     const [method, path] = p.split(" ") as [string, string];
     const res = await o.f(o.baseUrl + path, { method, headers: o.headers });
     await res.text();
-    out.push(res.status === 404 ? { route: `undeclared ${p}`, status: "ok" } : { route: `undeclared ${p}`, status: "fail", reason: `undeclared route answered ${res.status}, want 404` });
+    out.push(
+      res.status === 404
+        ? { route: `undeclared ${p}`, status: "ok" }
+        : { route: `undeclared ${p}`, status: "fail", reason: `undeclared route answered ${res.status}, want 404` },
+    );
   }
   return out;
 }

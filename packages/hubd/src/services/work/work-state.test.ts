@@ -8,7 +8,9 @@ import { hubRoots } from "../../ports/layout.js";
 import { cachedWorkState } from "./work-state.js";
 
 let dir = "";
-beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "hubd-workstate-")); });
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "hubd-workstate-"));
+});
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("cachedWorkState", () => {

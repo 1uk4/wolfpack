@@ -6,32 +6,259 @@
  * Types come from the protocol schemas (`I<typeof XSchema>`); the few minimal-shape routes protocol does not export live in wire.ts.
  */
 import type {
-  AnswerCardRequestSchema, BindCardTextBodySchema, CardNoteBodySchema, PendingCardSchema, SaveCardPageBodySchema, SubmitCardBodySchema, BatchPatchRequestSchema, CompactAckSchema, CompactBodySchema, CreateThreadBodyVariantsSchema, DeviceSchema,
-  CreateWorkRequestSchema, DeleteWorkResponseSchema, DirectGraduateBodySchema, DirectGraduateResponseSchema, GraduationConfirmBodySchema, GraduationObservationsSchema, GraduationPreviewBodySchema, GraduationStartSchema, GraduationStatusSchema,
-  ListPromptsResponseSchema, ListSystemMapsResponseSchema, MachineKeyAckBodySchema, MintPairingCodeRequestSchema, MintPairingCodeResponseSchema, PageOf, PairRequestSchema,
-  PairResponseSchema, SinglePatchWorkOpSchema, RecordAppendBodySchema, RecordAppendResponseSchema, BatchPatchResponseSchema, PromptViewSchema, PutPromptBodySchema, PutWolfSettingsBodySchema, RemoveThreadResponseSchema,
-  RestartResponseSchema, RevokeDeviceResponseSchema, SkipCardRequestSchema, SubmitAckSchema, SubmitRequestSchema,
-  AnyThreadSummarySchema, LedgerResponseSchema, ThreadContextSchema, ThreadGitSchema, ThreadCostSchema, ThreadDetailSchema, ThreadModelSchema, ThreadPatchSchema, ThreadSummarySchema, WolfSettingsViewSchema, RevealBodySchema, RevealResponseSchema, WorkItemResponseSchema, WorkListItemSchema, WorkRecordResponseSchema,
-  PackGraph, MemoryTreeSchema, MemoryNodeObservationsSchema, ConsolidateAnswerSchema, KeepLocalBodySchema, KeepLocalResponseSchema, MemoryTopicSchema, HubEvent, HubSettingsSchema, KbActivityResponseSchema, KbEntryDetailSchema, KbGraphSchema, KbCurationPlanSchema, KbSettingsPatchSchema, KbSettingsViewSchema, KbManageResponseSchema, KbHistoryResponseSchema, KbRetireRequestSchema, KbMoveRequestSchema, KbDeleteRequestSchema, KbRestoreRequestSchema, MemoryObservationsSchema, MemoryPlanSchema, MemorySettingsPatchSchema, MemorySettingsUpdateSchema, MemorySettingsViewSchema,
-  MemoryStatusSchema, MemoryTopicsSchema, GraphPositionsAckSchema, GraphPositionsBodySchema, GraphPositionsResponseSchema, PrefBodySchema, PackHealthSchema, ModelCatalogSchema, ModelCatalogQuerySchema, NeedsYouSchema, UpdateNotesQuerySchema, UpdateNotesSchema, UpdatesViewSchema, PrefResponseSchema, PresenceResponseSchema, RegistryInstancesResponseSchema, PromoteBodySchema, PromoteResponseSchema,
-  RebuildPreviewRequestSchema, RebuildPreviewResponseSchema, V1Event, KbSearchBody, KbSearchResponse,
-  ThreadChangesResponseSchema, ThreadChangeSetResponseSchema, WorkspaceBaseDiffResponseSchema, WorkspaceDiffResponseSchema, WorkspaceEvent, WorkspaceFileResponseSchema, WorkspaceListingResponseSchema, WorkspaceTreeResponseSchema, WorkspaceCleanupPlanBody, WorkspaceCleanupPlanResponseSchema, WorkspaceCleanupApplyBody, WorkspaceCleanupApplyResponseSchema, WorkspaceRebuildPlanBody, WorkspaceRebuildPlanResponseSchema, WorkspaceRebuildBody, WorkspaceRebuildStartResponseSchema, WorkspaceRebuildJobSchema, WorkspaceRebuildAbortResponseSchema,
-  WorkspaceBranchesSchema, WorkspaceCreateBody, WorkspaceDeleteResponseSchema, WorkspaceDocPutBody, WorkspaceDocPutResponseSchema, WorkspaceDocRevisionsSchema, WorkspaceDocSchema, WorkspaceInstructionsManifestSchema, WorkspaceShapePutBody, WorkspaceShapePutResponseSchema, WorkspaceSummarySchema, WorkspaceUpdateBody, WorkspaceViewSchema,
-  FlushWorkObservationsResponseSchema, PostWorkObservationsBodySchema, PostWorkObservationsResponseSchema, WorkObservationsResponseSchema,
-  MaintenanceKbRetireBodySchema, MaintenanceKbRetireResponseSchema, MaintenanceRebuildBodySchema, MaintenanceRebuildResponseSchema,
-  ActivityBatch, ActivityHistoryPageSchema, ActivityHistoryQuery, ActivityIngestResponse, PresenceSnapshotSchema,
-  CommandResponseSchema, AbortResponseSchema, ApprovalListResponseSchema, DecideRequestsBodySchema, DecideRequestsResponseSchema, CreateApprovalRequestBodySchema, ApprovalResponseSchema, AttachmentSchema, ThreadEventSchema, WorkWriteItemSchema,
+  AnswerCardRequestSchema,
+  BindCardTextBodySchema,
+  CardNoteBodySchema,
+  PendingCardSchema,
+  SaveCardPageBodySchema,
+  SubmitCardBodySchema,
+  BatchPatchRequestSchema,
+  CompactAckSchema,
+  CompactBodySchema,
+  CreateThreadBodyVariantsSchema,
+  DeviceSchema,
+  CreateWorkRequestSchema,
+  DeleteWorkResponseSchema,
+  DirectGraduateBodySchema,
+  DirectGraduateResponseSchema,
+  GraduationConfirmBodySchema,
+  GraduationObservationsSchema,
+  GraduationPreviewBodySchema,
+  GraduationStartSchema,
+  GraduationStatusSchema,
+  ListPromptsResponseSchema,
+  ListSystemMapsResponseSchema,
+  MachineKeyAckBodySchema,
+  MintPairingCodeRequestSchema,
+  MintPairingCodeResponseSchema,
+  PageOf,
+  PairRequestSchema,
+  PairResponseSchema,
+  SinglePatchWorkOpSchema,
+  RecordAppendBodySchema,
+  RecordAppendResponseSchema,
+  BatchPatchResponseSchema,
+  PromptViewSchema,
+  PutPromptBodySchema,
+  PutWolfSettingsBodySchema,
+  RemoveThreadResponseSchema,
+  RestartResponseSchema,
+  RevokeDeviceResponseSchema,
+  SkipCardRequestSchema,
+  SubmitAckSchema,
+  SubmitRequestSchema,
+  AnyThreadSummarySchema,
+  LedgerResponseSchema,
+  ThreadContextSchema,
+  ThreadGitSchema,
+  ThreadCostSchema,
+  ThreadDetailSchema,
+  ThreadModelSchema,
+  ThreadPatchSchema,
+  ThreadSummarySchema,
+  WolfSettingsViewSchema,
+  RevealBodySchema,
+  RevealResponseSchema,
+  WorkItemResponseSchema,
+  WorkListItemSchema,
+  WorkRecordResponseSchema,
+  PackGraph,
+  MemoryTreeSchema,
+  MemoryNodeObservationsSchema,
+  ConsolidateAnswerSchema,
+  KeepLocalBodySchema,
+  KeepLocalResponseSchema,
+  MemoryTopicSchema,
+  HubEvent,
+  HubSettingsSchema,
+  KbActivityResponseSchema,
+  KbEntryDetailSchema,
+  KbGraphSchema,
+  KbCurationPlanSchema,
+  KbSettingsPatchSchema,
+  KbSettingsViewSchema,
+  KbManageResponseSchema,
+  KbHistoryResponseSchema,
+  KbRetireRequestSchema,
+  KbMoveRequestSchema,
+  KbDeleteRequestSchema,
+  KbRestoreRequestSchema,
+  MemoryObservationsSchema,
+  MemoryPlanSchema,
+  MemorySettingsPatchSchema,
+  MemorySettingsUpdateSchema,
+  MemorySettingsViewSchema,
+  MemoryStatusSchema,
+  MemoryTopicsSchema,
+  GraphPositionsAckSchema,
+  GraphPositionsBodySchema,
+  GraphPositionsResponseSchema,
+  PrefBodySchema,
+  PackHealthSchema,
+  ModelCatalogSchema,
+  ModelCatalogQuerySchema,
+  NeedsYouSchema,
+  UpdateNotesQuerySchema,
+  UpdateNotesSchema,
+  UpdatesViewSchema,
+  PrefResponseSchema,
+  PresenceResponseSchema,
+  RegistryInstancesResponseSchema,
+  PromoteBodySchema,
+  PromoteResponseSchema,
+  RebuildPreviewRequestSchema,
+  RebuildPreviewResponseSchema,
+  V1Event,
+  KbSearchBody,
+  KbSearchResponse,
+  ThreadChangesResponseSchema,
+  ThreadChangeSetResponseSchema,
+  WorkspaceBaseDiffResponseSchema,
+  WorkspaceDiffResponseSchema,
+  WorkspaceEvent,
+  WorkspaceFileResponseSchema,
+  WorkspaceListingResponseSchema,
+  WorkspaceTreeResponseSchema,
+  WorkspaceCleanupPlanBody,
+  WorkspaceCleanupPlanResponseSchema,
+  WorkspaceCleanupApplyBody,
+  WorkspaceCleanupApplyResponseSchema,
+  WorkspaceRebuildPlanBody,
+  WorkspaceRebuildPlanResponseSchema,
+  WorkspaceRebuildBody,
+  WorkspaceRebuildStartResponseSchema,
+  WorkspaceRebuildJobSchema,
+  WorkspaceRebuildAbortResponseSchema,
+  WorkspaceBranchesSchema,
+  WorkspaceCreateBody,
+  WorkspaceDeleteResponseSchema,
+  WorkspaceDocPutBody,
+  WorkspaceDocPutResponseSchema,
+  WorkspaceDocRevisionsSchema,
+  WorkspaceDocSchema,
+  WorkspaceInstructionsManifestSchema,
+  WorkspaceShapePutBody,
+  WorkspaceShapePutResponseSchema,
+  WorkspaceSummarySchema,
+  WorkspaceUpdateBody,
+  WorkspaceViewSchema,
+  FlushWorkObservationsResponseSchema,
+  PostWorkObservationsBodySchema,
+  PostWorkObservationsResponseSchema,
+  WorkObservationsResponseSchema,
+  MaintenanceKbRetireBodySchema,
+  MaintenanceKbRetireResponseSchema,
+  MaintenanceRebuildBodySchema,
+  MaintenanceRebuildResponseSchema,
+  ActivityBatch,
+  ActivityHistoryPageSchema,
+  ActivityHistoryQuery,
+  ActivityIngestResponse,
+  PresenceSnapshotSchema,
+  CommandResponseSchema,
+  AbortResponseSchema,
+  ApprovalListResponseSchema,
+  DecideRequestsBodySchema,
+  DecideRequestsResponseSchema,
+  CreateApprovalRequestBodySchema,
+  ApprovalResponseSchema,
+  AttachmentSchema,
+  ThreadEventSchema,
+  WorkWriteItemSchema,
 } from "@wolfpack/protocol";
-import type { ArchiveThreadResponse, GraduationJob, GraduationObservations, GraduationStatus, WorkRecordResponse, SubagentSummary, KbEntryDetail, KbGraph, MemoryEvent, PendingCard, SessionSizes, ThreadSettingsResponse, WolfEvent, WorkspaceStatus } from "@wolfpack/protocol";
-import type { AppendRecordBody, ConsolePresenceBody, ContributionBody, ContributionRef, EventsQueryIn, KbCommitRef, KbMatchBody, KbMatchResult, PackDoc, PackEntry, PackPatchBody, PackPutBody, PackRev, UsageFilterQuery, UsageRecordBody, UsageRow, UsageStats, Focus, Health, MachineCommandBody, MachineKeys, MachineCreateBody, MachineUpdateBody, NameRef, MachineView, WolfItem, RejectRequestBody, Rev, SetFocusBody, WolfCreateBody } from "./wire.js";
+import type {
+  ArchiveThreadResponse,
+  GraduationJob,
+  GraduationObservations,
+  GraduationStatus,
+  WorkRecordResponse,
+  SubagentSummary,
+  KbEntryDetail,
+  KbGraph,
+  MemoryEvent,
+  PendingCard,
+  SessionSizes,
+  ThreadSettingsResponse,
+  WolfEvent,
+  WorkspaceStatus,
+} from "@wolfpack/protocol";
+import type {
+  AppendRecordBody,
+  ConsolePresenceBody,
+  ContributionBody,
+  ContributionRef,
+  EventsQueryIn,
+  KbCommitRef,
+  KbMatchBody,
+  KbMatchResult,
+  PackDoc,
+  PackEntry,
+  PackPatchBody,
+  PackPutBody,
+  PackRev,
+  UsageFilterQuery,
+  UsageRecordBody,
+  UsageRow,
+  UsageStats,
+  Focus,
+  Health,
+  MachineCommandBody,
+  MachineKeys,
+  MachineCreateBody,
+  MachineUpdateBody,
+  NameRef,
+  MachineView,
+  WolfItem,
+  RejectRequestBody,
+  Rev,
+  SetFocusBody,
+  WolfCreateBody,
+} from "./wire.js";
 
 /** `K` keeps the literal kind so the client type can tell a stream (AsyncGenerator) from a JSON call (Promise). */
-export interface Op<A, R, K extends "json" | "sse" = "json" | "sse"> { readonly method: string; readonly path: string; readonly kind: K; readonly _a?: A; readonly _r?: R }
+export interface Op<A, R, K extends "json" | "sse" = "json" | "sse"> {
+  readonly method: string;
+  readonly path: string;
+  readonly kind: K;
+  readonly _a?: A;
+  readonly _r?: R;
+}
 /** GET /v1/kb/usage/:domain (hub only): per-entry read counters and section sums. 404 on a hub without the route, 503 `kb_unavailable` when counters are off. */
 export interface KbUsageView {
-  domain: string; map: number; search: number;
-  entries: { id: string; title: string; sectionId: string | null; reads: number; reads30d: number; hits: number; first: number | null; last: number | null; lastHit: number | null; wolves: Record<string, number>; kinds: Record<string, number>; created: string | null; promoted: string | null; graduated: string | null; graduatedFrom: string | null }[];
-  sections: { id: string; title: string; parentId: string | null; entries: number; reads: number; reads30d: number; hits: number; neverRead: number; neverReadShare: number; lastRead: number | null; lastPromoted: string | null; lastGraduated: string | null }[];
+  domain: string;
+  map: number;
+  search: number;
+  entries: {
+    id: string;
+    title: string;
+    sectionId: string | null;
+    reads: number;
+    reads30d: number;
+    hits: number;
+    first: number | null;
+    last: number | null;
+    lastHit: number | null;
+    wolves: Record<string, number>;
+    kinds: Record<string, number>;
+    created: string | null;
+    promoted: string | null;
+    graduated: string | null;
+    graduatedFrom: string | null;
+  }[];
+  sections: {
+    id: string;
+    title: string;
+    parentId: string | null;
+    entries: number;
+    reads: number;
+    reads30d: number;
+    hits: number;
+    neverRead: number;
+    neverReadShare: number;
+    lastRead: number | null;
+    lastPromoted: string | null;
+    lastGraduated: string | null;
+  }[];
 }
 const op = <A, R>(method: string, path: string): Op<A, R, "json"> => ({ method, path, kind: "json" });
 const sse = <A, R>(method: string, path: string): Op<A, R, "sse"> => ({ method, path, kind: "sse" });
@@ -75,17 +302,26 @@ export const ops = {
     /** Returns the PACK entry of the wolf (F5-4), not the wolf-host settings view (that is still GET /v1/wolves/:name/settings on the wolf host). */
     get: op<{ path: { name: string } }, PackEntry<"wolf">>("GET", "/v1/wolves/:name"),
     update: op<{ path: { name: string }; body: Record<string, unknown> }, PackEntry<"wolf">>("PATCH", "/v1/wolves/:name"),
-    retire: op<{ path: { name: string }; body?: { reassignTo?: string } }, PackEntry<"wolf"> & { reassigned: string[]; released: string[] }>("POST", "/v1/wolves/:name/retire"),
+    retire: op<{ path: { name: string }; body?: { reassignTo?: string } }, PackEntry<"wolf"> & { reassigned: string[]; released: string[] }>(
+      "POST",
+      "/v1/wolves/:name/retire",
+    ),
     restart: op<{ path: { name: string } }, I<typeof RestartResponseSchema>>("POST", "/v1/wolves/:name/settings/restart"),
     /** The wolf-host settings view; the How it works page reads tierModels and tierProviders from it. */
     settingsView: op<{ path: { name: string } }, I<typeof WolfSettingsViewSchema>>("GET", "/v1/wolves/:name/settings"),
     /** Edits wolf.yaml: pass the view's etag as `ifMatch`. The answer is the new view (`restartNeeded` true). */
-    updateSettings: op<{ path: { name: string }; body: I<typeof PutWolfSettingsBodySchema> }, I<typeof WolfSettingsViewSchema>>("PUT", "/v1/wolves/:name/settings"),
+    updateSettings: op<{ path: { name: string }; body: I<typeof PutWolfSettingsBodySchema> }, I<typeof WolfSettingsViewSchema>>(
+      "PUT",
+      "/v1/wolves/:name/settings",
+    ),
     revealSetting: op<{ path: { name: string }; body: I<typeof RevealBodySchema> }, I<typeof RevealResponseSchema>>("POST", "/v1/wolves/:name/settings/reveal"),
     systemMaps: op<{ path: { name: string } }, I<typeof ListSystemMapsResponseSchema>>("GET", "/v1/wolves/:name/system-maps"),
     listPrompts: op<{ path: { name: string } }, I<typeof ListPromptsResponseSchema>>("GET", "/v1/wolves/:name/prompts"),
     /** The wolf route wants the prompt's current etag as If-Match (409 conflict when it moved): pass it as `ifMatch`. */
-    putPrompts: op<{ path: { name: string; id: string }; body: I<typeof PutPromptBodySchema> }, I<typeof PromptViewSchema>>("PUT", "/v1/wolves/:name/prompts/:id"),
+    putPrompts: op<{ path: { name: string; id: string }; body: I<typeof PutPromptBodySchema> }, I<typeof PromptViewSchema>>(
+      "PUT",
+      "/v1/wolves/:name/prompts/:id",
+    ),
     /** Session store size per thread type (wolf host). */
     sessionSizes: op<{ path: { name: string } }, SessionSizes>("GET", "/v1/wolves/:name/session-sizes"),
     /** Every pending card of the wolf (wolf host). */
@@ -100,7 +336,10 @@ export const ops = {
     kbGraph: op<{ path: { name: string }; query?: { domain?: string; archivedWork?: "1"; denTopics?: "1" } }, KbGraph>("GET", "/v1/wolves/:name/kb/graph"),
     /** The wolf-host graduation job (the hub's `work.*Graduation` ops go to the hub's own route): start the preview, then poll `graduationStatus`. */
     graduationPreview: op<{ path: { name: string; id: string } }, GraduationJob>("POST", "/v1/wolves/:name/work/:id/graduate/preview"),
-    graduationConfirm: op<{ path: { name: string; id: string }; body: I<typeof GraduationConfirmBodySchema> }, GraduationJob>("POST", "/v1/wolves/:name/work/:id/graduate/confirm"),
+    graduationConfirm: op<{ path: { name: string; id: string }; body: I<typeof GraduationConfirmBodySchema> }, GraduationJob>(
+      "POST",
+      "/v1/wolves/:name/work/:id/graduate/confirm",
+    ),
     graduationStatus: op<{ path: { name: string; id: string } }, GraduationStatus>("GET", "/v1/wolves/:name/work/:id/graduate/status"),
     graduationObservations: op<{ path: { name: string; id: string } }, GraduationObservations>("GET", "/v1/wolves/:name/work/:id/graduate/observations"),
     /** A work item's Record as the wolf host holds it. */
@@ -124,30 +363,65 @@ export const ops = {
     /** Hub-held instructions and standards (0119). `name` is `instructions` or a lower-case standard name. Writes are owner only; a stale `basedOnRevision` is 409 `conflict`. */
     instructionsList: op<{ path: Id; query?: { text?: "1" } }, I<typeof WorkspaceInstructionsManifestSchema>>("GET", "/v1/workspaces/:id/instructions"),
     instructionsGet: op<{ path: Id & { name: string } }, I<typeof WorkspaceDocSchema>>("GET", "/v1/workspaces/:id/instructions/:name"),
-    instructionsPut: op<{ path: Id & { name: string }; body: WorkspaceDocPutBody }, I<typeof WorkspaceDocPutResponseSchema>>("PUT", "/v1/workspaces/:id/instructions/:name"),
-    instructionsDelete: op<{ path: Id & { name: string }; query: { basedOnRevision: number } }, I<typeof WorkspaceDocPutResponseSchema>>("DELETE", "/v1/workspaces/:id/instructions/:name"),
+    instructionsPut: op<{ path: Id & { name: string }; body: WorkspaceDocPutBody }, I<typeof WorkspaceDocPutResponseSchema>>(
+      "PUT",
+      "/v1/workspaces/:id/instructions/:name",
+    ),
+    instructionsDelete: op<{ path: Id & { name: string }; query: { basedOnRevision: number } }, I<typeof WorkspaceDocPutResponseSchema>>(
+      "DELETE",
+      "/v1/workspaces/:id/instructions/:name",
+    ),
     instructionsRevisions: op<{ path: Id & { name: string } }, I<typeof WorkspaceDocRevisionsSchema>>("GET", "/v1/workspaces/:id/instructions/:name/revisions"),
   },
   /** Workspace API (wolfd): live change sets, branch tree, file text and the event stream, relayed to the wolf. Read-only. */
   workspaceApi: {
-    tree: op<{ path: { name: string }; query: { root: string; fresh?: "1"; repo?: string; workspace?: string } }, I<typeof WorkspaceTreeResponseSchema>>("GET", "/v1/wolves/:name/workspace/tree"),
+    tree: op<{ path: { name: string }; query: { root: string; fresh?: "1"; repo?: string; workspace?: string } }, I<typeof WorkspaceTreeResponseSchema>>(
+      "GET",
+      "/v1/wolves/:name/workspace/tree",
+    ),
     changes: op<{ path: Id; query?: { workspace?: string } }, I<typeof ThreadChangesResponseSchema>>("GET", "/v1/threads/:id/changes"),
     changeSet: op<{ path: { id: string; setId: string } }, I<typeof ThreadChangeSetResponseSchema>>("GET", "/v1/threads/:id/changes/:setId"),
     diff: op<{ path: { name: string }; query: { set: string; path: string } }, I<typeof WorkspaceDiffResponseSchema>>("GET", "/v1/wolves/:name/workspace/diff"),
     baseDiff: op<{ path: { name: string }; query: { set: string } }, I<typeof WorkspaceBaseDiffResponseSchema>>("GET", "/v1/wolves/:name/workspace/base-diff"),
-    listing: op<{ path: { name: string }; query: { root: string; dir?: string } }, I<typeof WorkspaceListingResponseSchema>>("GET", "/v1/wolves/:name/workspace/listing"),
+    listing: op<{ path: { name: string }; query: { root: string; dir?: string } }, I<typeof WorkspaceListingResponseSchema>>(
+      "GET",
+      "/v1/wolves/:name/workspace/listing",
+    ),
     /** 403 `forbidden` with `details.reason: "denied"` for secret-like paths. */
-    file: op<{ path: { name: string }; query: { root: string; path: string; max?: string } }, I<typeof WorkspaceFileResponseSchema>>("GET", "/v1/wolves/:name/workspace/file"),
+    file: op<{ path: { name: string }; query: { root: string; path: string; max?: string } }, I<typeof WorkspaceFileResponseSchema>>(
+      "GET",
+      "/v1/wolves/:name/workspace/file",
+    ),
     events: sse<{ path: { name: string } }, WorkspaceEvent>("GET", "/v1/wolves/:name/workspace/events"),
-    cleanupPlan: op<{ path: { name: string }; query?: { repo?: string }; body: WorkspaceCleanupPlanBody }, I<typeof WorkspaceCleanupPlanResponseSchema>>("POST", "/v1/wolves/:name/workspace/cleanup/plan"),
-    cleanupApply: op<{ path: { name: string }; query?: { repo?: string }; body: WorkspaceCleanupApplyBody }, I<typeof WorkspaceCleanupApplyResponseSchema>>("POST", "/v1/wolves/:name/workspace/cleanup/apply"),
-    rebuildPlan: op<{ path: { name: string }; query?: { repo?: string }; body: WorkspaceRebuildPlanBody }, I<typeof WorkspaceRebuildPlanResponseSchema>>("POST", "/v1/wolves/:name/workspace/rebuild/plan"),
-    rebuild: op<{ path: { name: string }; query?: { repo?: string }; body: WorkspaceRebuildBody }, I<typeof WorkspaceRebuildStartResponseSchema>>("POST", "/v1/wolves/:name/workspace/rebuild"),
+    cleanupPlan: op<{ path: { name: string }; query?: { repo?: string }; body: WorkspaceCleanupPlanBody }, I<typeof WorkspaceCleanupPlanResponseSchema>>(
+      "POST",
+      "/v1/wolves/:name/workspace/cleanup/plan",
+    ),
+    cleanupApply: op<{ path: { name: string }; query?: { repo?: string }; body: WorkspaceCleanupApplyBody }, I<typeof WorkspaceCleanupApplyResponseSchema>>(
+      "POST",
+      "/v1/wolves/:name/workspace/cleanup/apply",
+    ),
+    rebuildPlan: op<{ path: { name: string }; query?: { repo?: string }; body: WorkspaceRebuildPlanBody }, I<typeof WorkspaceRebuildPlanResponseSchema>>(
+      "POST",
+      "/v1/wolves/:name/workspace/rebuild/plan",
+    ),
+    rebuild: op<{ path: { name: string }; query?: { repo?: string }; body: WorkspaceRebuildBody }, I<typeof WorkspaceRebuildStartResponseSchema>>(
+      "POST",
+      "/v1/wolves/:name/workspace/rebuild",
+    ),
     rebuildJob: op<{ path: { name: string; jobId: string } }, I<typeof WorkspaceRebuildJobSchema>>("GET", "/v1/wolves/:name/workspace/rebuild/:jobId"),
-    rebuildAbort: op<{ path: { name: string; jobId: string } }, I<typeof WorkspaceRebuildAbortResponseSchema>>("DELETE", "/v1/wolves/:name/workspace/rebuild/:jobId"),
+    rebuildAbort: op<{ path: { name: string; jobId: string } }, I<typeof WorkspaceRebuildAbortResponseSchema>>(
+      "DELETE",
+      "/v1/wolves/:name/workspace/rebuild/:jobId",
+    ),
   },
   work: {
-    list: op<{ query?: PQ & { workspace?: string; stage?: string; assignee?: string; partOf?: string; fields?: "summary"; archived?: "0" | "1"; ids?: string } } | void, Page<I<typeof WorkListItemSchema>>>("GET", "/v1/work"),
+    list: op<
+      {
+        query?: PQ & { workspace?: string; stage?: string; assignee?: string; partOf?: string; fields?: "summary"; archived?: "0" | "1"; ids?: string };
+      } | void,
+      Page<I<typeof WorkListItemSchema>>
+    >("GET", "/v1/work"),
     create: op<{ body: I<typeof CreateWorkRequestSchema> | I<typeof CreateWorkRequestSchema>[] }, I<typeof WorkItemResponseSchema>>("POST", "/v1/work"),
     patchBatch: op<{ body: I<typeof BatchPatchRequestSchema> }, I<typeof BatchPatchResponseSchema>>("PATCH", "/v1/work"),
     get: op<{ path: Id }, I<typeof WorkItemResponseSchema>>("GET", "/v1/work/:id"),
@@ -156,17 +430,26 @@ export const ops = {
     getRecord: op<{ path: Id; query?: PQ }, I<typeof WorkRecordResponseSchema>>("GET", "/v1/work/:id/record"),
     appendRecord: op<{ path: Id; body: I<typeof RecordAppendBodySchema> }, I<typeof RecordAppendResponseSchema>>("POST", "/v1/work/:id/record"),
     observations: op<{ path: Id }, I<typeof WorkObservationsResponseSchema>>("GET", "/v1/work/:id/observations"),
-    postObservations: op<{ path: Id; query?: { wolf?: string }; body: I<typeof PostWorkObservationsBodySchema> }, I<typeof PostWorkObservationsResponseSchema>>("POST", "/v1/work/:id/observations"),
+    postObservations: op<{ path: Id; query?: { wolf?: string }; body: I<typeof PostWorkObservationsBodySchema> }, I<typeof PostWorkObservationsResponseSchema>>(
+      "POST",
+      "/v1/work/:id/observations",
+    ),
     flushObservations: op<{ path: Id }, I<typeof FlushWorkObservationsResponseSchema>>("POST", "/v1/work/:id/observations/flush"),
     hold: op<{ path: Id }, I<typeof WorkItemResponseSchema>>("PUT", "/v1/work/:id/hold"),
     unhold: op<{ path: Id }, I<typeof WorkItemResponseSchema>>("DELETE", "/v1/work/:id/hold"),
     /** Owner only: graduate now with the stored preview (F7-9). */
     graduate: op<{ path: Id }, I<typeof GraduationStatusSchema>>("POST", "/v1/work/:id/graduation"),
     /** Start the graduation job: 202 with the job id; poll `graduationStatus`. */
-    previewGraduation: op<{ path: Id; body?: I<typeof GraduationPreviewBodySchema> }, I<typeof GraduationStartSchema>>("POST", "/v1/work/:id/graduation/preview"),
+    previewGraduation: op<{ path: Id; body?: I<typeof GraduationPreviewBodySchema> }, I<typeof GraduationStartSchema>>(
+      "POST",
+      "/v1/work/:id/graduation/preview",
+    ),
     graduationObservations: op<{ path: Id }, I<typeof GraduationObservationsSchema>>("GET", "/v1/work/:id/graduation/observations"),
     graduationStatus: op<{ path: Id }, I<typeof GraduationStatusSchema>>("GET", "/v1/work/:id/graduation"),
-    confirmGraduation: op<{ path: Id; body: I<typeof GraduationConfirmBodySchema> }, I<typeof GraduationStatusSchema>>("POST", "/v1/work/:id/graduation/confirm"),
+    confirmGraduation: op<{ path: Id; body: I<typeof GraduationConfirmBodySchema> }, I<typeof GraduationStatusSchema>>(
+      "POST",
+      "/v1/work/:id/graduation/confirm",
+    ),
     /** Owner only: send the set and archive at once (work-wolfpack-7RBM8p3); `via` records where the owner approved. */
     graduateDirect: op<{ path: Id; body: I<typeof DirectGraduateBodySchema> }, I<typeof DirectGraduateResponseSchema>>("POST", "/v1/work/:id/graduate-direct"),
     /** File an owner-approval request (archive, graduate, reassign): files only, never acts on the item. A repeat is 409 with `details.requestId`. */
@@ -190,21 +473,39 @@ export const ops = {
     clearFocus: op<{ path: Id }, Focus>("DELETE", "/v1/threads/:id/focus"),
     compact: op<{ path: Id; body: I<typeof CompactBodySchema> }, I<typeof CompactAckSchema>>("POST", "/v1/threads/:id/compact"),
     abort: op<{ path: Id; body?: Record<string, never> }, Ok>("POST", "/v1/threads/:id/abort"),
-    submit: op<{ path: Id; body: Omit<I<typeof SubmitRequestSchema>, "threadId"> & { threadId?: string } }, I<typeof SubmitAckSchema>>("POST", "/v1/threads/:id/submit"),
+    submit: op<{ path: Id; body: Omit<I<typeof SubmitRequestSchema>, "threadId"> & { threadId?: string } }, I<typeof SubmitAckSchema>>(
+      "POST",
+      "/v1/threads/:id/submit",
+    ),
     /** Withdraw a still-queued submission (the submit ack's messageId). 409 `conflict` once it was taken; 404 unknown. */
     withdrawSubmission: op<{ path: { id: string; messageId: string } }, Ok>("DELETE", "/v1/threads/:id/submissions/:messageId"),
-    answerCard: op<{ path: { id: string; callId: string }; body: Omit<I<typeof AnswerCardRequestSchema>, "threadId" | "callId"> }, I<typeof SubmitAckSchema>>("POST", "/v1/threads/:id/cards/:callId/answer"),
-    skipCard: op<{ path: { id: string; callId: string }; body?: Omit<I<typeof SkipCardRequestSchema>, "threadId" | "callId"> }, I<typeof SubmitAckSchema>>("POST", "/v1/threads/:id/cards/:callId/skip"),
+    answerCard: op<{ path: { id: string; callId: string }; body: Omit<I<typeof AnswerCardRequestSchema>, "threadId" | "callId"> }, I<typeof SubmitAckSchema>>(
+      "POST",
+      "/v1/threads/:id/cards/:callId/answer",
+    ),
+    skipCard: op<{ path: { id: string; callId: string }; body?: Omit<I<typeof SkipCardRequestSchema>, "threadId" | "callId"> }, I<typeof SubmitAckSchema>>(
+      "POST",
+      "/v1/threads/:id/cards/:callId/skip",
+    ),
     /** The ask session of a paged card: reached page, saved page answers, bound-text drafts and the note, kept on the wolf. */
     getCard: op<{ path: { id: string; callId: string } }, I<typeof PendingCardSchema>>("GET", "/v1/threads/:id/cards/:callId"),
     /** Save one page as a draft (Next / Back); nothing reaches the agent. 409 while a submit is in flight or the pages were revised (`stepsKey`). */
-    saveCardPage: op<{ path: { id: string; callId: string; page: string }; body: I<typeof SaveCardPageBodySchema> }, Accepted>("PUT", "/v1/threads/:id/cards/:callId/pages/:page/draft"),
+    saveCardPage: op<{ path: { id: string; callId: string; page: string }; body: I<typeof SaveCardPageBodySchema> }, Accepted>(
+      "PUT",
+      "/v1/threads/:id/cards/:callId/pages/:page/draft",
+    ),
     /** The owner's note on a paged card; an empty note clears it. */
     putCardNote: op<{ path: { id: string; callId: string }; body: I<typeof CardNoteBodySchema> }, Accepted>("PUT", "/v1/threads/:id/cards/:callId/note"),
     /** Submit every page's saved answers once; the ack is the next turn's. */
-    submitCard: op<{ path: { id: string; callId: string }; body?: I<typeof SubmitCardBodySchema> }, I<typeof SubmitAckSchema>>("POST", "/v1/threads/:id/cards/:callId/submit"),
+    submitCard: op<{ path: { id: string; callId: string }; body?: I<typeof SubmitCardBodySchema> }, I<typeof SubmitAckSchema>>(
+      "POST",
+      "/v1/threads/:id/cards/:callId/submit",
+    ),
     /** Hold typed text or images as the free-text / Other answer of one question. */
-    bindCardText: op<{ path: { id: string; callId: string; qid: string }; body: I<typeof BindCardTextBodySchema> }, Accepted>("POST", "/v1/threads/:id/cards/:callId/questions/:qid/text"),
+    bindCardText: op<{ path: { id: string; callId: string; qid: string }; body: I<typeof BindCardTextBodySchema> }, Accepted>(
+      "POST",
+      "/v1/threads/:id/cards/:callId/questions/:qid/text",
+    ),
     stream: sse<{ path: Id }, I<typeof ThreadEventSchema>>("GET", "/v1/threads/:id/stream"),
     children: op<{ path: Id; query?: PQ & { all?: "0" | "1" } }, Page<SubagentSummary>>("GET", "/v1/threads/:id/children"),
     /** A subagent thread's ledger: hand-offs between parent, child and operator, oldest first. 404 for a thread that is not a subagent. */
@@ -279,14 +580,26 @@ export const ops = {
     topics: op<{ path: { name: string }; query?: PQ }, I<typeof MemoryTopicsSchema>>("GET", "/v1/wolves/:name/memory/topics"),
     observations: op<{ path: { name: string }; query?: PQ }, I<typeof MemoryObservationsSchema>>("GET", "/v1/wolves/:name/memory/observations"),
     settings: op<{ path: { name: string } }, I<typeof MemorySettingsViewSchema>>("GET", "/v1/wolves/:name/memory/settings"),
-    updateSettings: op<{ path: { name: string }; body: I<typeof MemorySettingsPatchSchema> }, I<typeof MemorySettingsUpdateSchema>>("PATCH", "/v1/wolves/:name/memory/settings"),
+    updateSettings: op<{ path: { name: string }; body: I<typeof MemorySettingsPatchSchema> }, I<typeof MemorySettingsUpdateSchema>>(
+      "PATCH",
+      "/v1/wolves/:name/memory/settings",
+    ),
     plan: op<{ path: { name: string }; query?: PQ }, I<typeof MemoryPlanSchema>>("GET", "/v1/wolves/:name/memory/plan"),
     consolidate: op<{ path: { name: string } }, I<typeof ConsolidateAnswerSchema>>("POST", "/v1/wolves/:name/memory/consolidate"),
     promote: op<{ path: { name: string }; body: I<typeof PromoteBodySchema> }, I<typeof PromoteResponseSchema>>("POST", "/v1/wolves/:name/memory/promote"),
-    getTopic: op<{ path: { name: string; id: string }; query?: { scope?: "den" | "session" } }, I<typeof MemoryTopicSchema>>("GET", "/v1/wolves/:name/memory/topics/:id"),
-    keepLocal: op<{ path: { name: string; id: string }; body: I<typeof KeepLocalBodySchema> }, I<typeof KeepLocalResponseSchema>>("PUT", "/v1/wolves/:name/memory/topics/:id/keep-local"),
+    getTopic: op<{ path: { name: string; id: string }; query?: { scope?: "den" | "session" } }, I<typeof MemoryTopicSchema>>(
+      "GET",
+      "/v1/wolves/:name/memory/topics/:id",
+    ),
+    keepLocal: op<{ path: { name: string; id: string }; body: I<typeof KeepLocalBodySchema> }, I<typeof KeepLocalResponseSchema>>(
+      "PUT",
+      "/v1/wolves/:name/memory/topics/:id/keep-local",
+    ),
     tree: op<{ path: { name: string } }, I<typeof MemoryTreeSchema>>("GET", "/v1/wolves/:name/memory/tree"),
-    nodeObservations: op<{ path: { name: string; workId: string }; query?: { limit?: number } }, I<typeof MemoryNodeObservationsSchema>>("GET", "/v1/wolves/:name/memory/tree/:workId"),
+    nodeObservations: op<{ path: { name: string; workId: string }; query?: { limit?: number } }, I<typeof MemoryNodeObservationsSchema>>(
+      "GET",
+      "/v1/wolves/:name/memory/tree/:workId",
+    ),
   },
   usage: {
     list: op<{ query?: PQ & UsageFilterQuery } | void, Page<UsageRow>>("GET", "/v1/usage"),

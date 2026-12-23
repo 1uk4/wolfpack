@@ -5,8 +5,17 @@ import { placeEntry } from "../tree/section-tree.js";
 import type { EntryWithVector } from "../tree/hierarchy.js";
 import { judgeSplit, type Partitioner, type SplitCache, type SplitVerdict } from "../tree/llm-split.js";
 import {
-  DEFAULT_RULES, cosine, rulesAtDepth, coverageAtDepth, clearlyIncoherentAsync, splitCoverage, unit, meanVec, splitThresholdFor,
-  type TreeRules } from "../tree/tree-rules.js";
+  DEFAULT_RULES,
+  cosine,
+  rulesAtDepth,
+  coverageAtDepth,
+  clearlyIncoherentAsync,
+  splitCoverage,
+  unit,
+  meanVec,
+  splitThresholdFor,
+  type TreeRules,
+} from "../tree/tree-rules.js";
 import { RebuildState, RebuildEntry, Namer, RejectedSplit } from "./rebuild-types.js";
 import { Tree } from "./rebuild-tree.js";
 import { type LabelPlan, labelTree } from "./rebuild-label.js";
@@ -25,8 +34,12 @@ import { type LabelPlan, labelTree } from "./rebuild-label.js";
  * promote / collapse / branching cap on the path, and persistence.
  */
 export async function repairPath(
-  state: RebuildState, leafId: string, vec: Map<string, number[]>, domain: string,
-  rules: TreeRules = DEFAULT_RULES, ctx: RepairContext = {},
+  state: RebuildState,
+  leafId: string,
+  vec: Map<string, number[]>,
+  domain: string,
+  rules: TreeRules = DEFAULT_RULES,
+  ctx: RepairContext = {},
 ): Promise<string[]> {
   const t = new Tree(state, vec, domain);
   const created: string[] = [];
@@ -44,9 +57,14 @@ export async function repairPath(
     if (members.length <= run.splitAbove) continue;
     if (sec.depth + 1 >= SECTION_TREE.maxDepth) continue; // same depth rule as the planner
     const v = await judgeSplit(deps, {
-      domain, parentTitle: sec.title,
-      members: members.map((m) => ({ id: m, title: ctx.info?.get(m)?.title ?? m, summary: ctx.info?.get(m)?.summary, vector: vec.get(m)! })) });
-    if (!v.decision) { ctx.onKept?.(id, members.length); continue; }
+      domain,
+      parentTitle: sec.title,
+      members: members.map((m) => ({ id: m, title: ctx.info?.get(m)?.title ?? m, summary: ctx.info?.get(m)?.summary, vector: vec.get(m)! })),
+    });
+    if (!v.decision) {
+      ctx.onKept?.(id, members.length);
+      continue;
+    }
     splits++;
     const made = applySplit(t, state, sec, members, v.decision, vec);
     created.push(...made);
@@ -57,8 +75,12 @@ export async function repairPath(
 
 /** Turn a split decision into child sections of `sec` (members with label -1 stay). Returns the new section ids. */
 function applySplit(
-  t: Tree, state: RebuildState, sec: Section, members: string[],
-  d: { labels: number[]; k: number; names?: string[] }, vec: Map<string, number[]>,
+  t: Tree,
+  state: RebuildState,
+  sec: Section,
+  members: string[],
+  d: { labels: number[]; k: number; names?: string[] },
+  vec: Map<string, number[]>,
 ): string[] {
   const made: string[] = [];
   for (let g = 0; g < d.k; g++) {
@@ -88,8 +110,12 @@ function applySplit(
  * The embedder is never called: the vectors are in `vec`, and the work is bounded (one judgeSplit per judged ancestor, cached).
  */
 export async function repairAncestors(
-  state: RebuildState, leafId: string, vec: Map<string, number[]>, domain: string,
-  rules: TreeRules = DEFAULT_RULES, ctx: RepairContext = {},
+  state: RebuildState,
+  leafId: string,
+  vec: Map<string, number[]>,
+  domain: string,
+  rules: TreeRules = DEFAULT_RULES,
+  ctx: RepairContext = {},
 ): Promise<string[]> {
   const judged = ctx.judged;
   if (!judged) return [];
@@ -99,32 +125,50 @@ export async function repairAncestors(
   let calls = 0;
   const byId = new Map(state.sections.map((s) => [String(s.id), s]));
   const chain: Section[] = [];
-  for (let cur = byId.get(leafId)?.parent ? byId.get(String(byId.get(leafId)!.parent)) : undefined; cur; cur = cur.parent ? byId.get(String(cur.parent)) : undefined) chain.push(cur);
+  for (
+    let cur = byId.get(leafId)?.parent ? byId.get(String(byId.get(leafId)!.parent)) : undefined;
+    cur;
+    cur = cur.parent ? byId.get(String(cur.parent)) : undefined
+  )
+    chain.push(cur);
   for (const sec of chain) {
     const id = String(sec.id);
     const size = t.subtree(id).length;
     const was = judged.get(id);
-    if (was === undefined) { judged.set(id, size); continue; }
+    if (was === undefined) {
+      judged.set(id, size);
+      continue;
+    }
     if (size < was * (1 + base.ancestorGrowth)) continue;
     if (calls >= base.ancestorMaxJudges || ctx.signal?.aborted) break;
     if (ctx.judgeBudget && ctx.judgeBudget.left <= 0) break; // the per-sweep cap
     if (sec.depth + 1 >= SECTION_TREE.maxDepth) continue;
     const members = t.direct(id);
     // Few direct entries: nothing to judge, but the baseline moves so growth does not pile up and fire a judgement on every later insert.
-    if (members.length <= rulesAtDepth(base, sec.depth).splitAbove && members.length <= base.splitAbove) { judged.set(id, size); continue; }
+    if (members.length <= rulesAtDepth(base, sec.depth).splitAbove && members.length <= base.splitAbove) {
+      judged.set(id, size);
+      continue;
+    }
     const mv = members.map((m) => vec.get(m)!);
     await new Promise<void>((r) => setImmediate(r)); // the k-means guard is sync work: let the event loop breathe first
     // Note: this guard only helps a section already above the base splitAbove (the size gate above); a smaller one is never judged.
     const incoherent = await clearlyIncoherentAsync(mv, members, base);
     const weighted = incoherent ? base : rulesAtDepth(base, sec.depth);
-    if (members.length <= weighted.splitAbove) { judged.set(id, size); continue; } // too few direct entries for this depth: move the baseline
+    if (members.length <= weighted.splitAbove) {
+      judged.set(id, size);
+      continue;
+    } // too few direct entries for this depth: move the baseline
     calls++;
     if (ctx.judgeBudget) ctx.judgeBudget.left--;
     let v: SplitVerdict;
     try {
       v = await judgeSplit(
         { partitioner: ctx.partitioner, cache: ctx.cache, rules: weighted, notify: ctx.notify },
-        { domain, parentTitle: sec.title, members: members.map((m) => ({ id: m, title: ctx.info?.get(m)?.title ?? m, summary: ctx.info?.get(m)?.summary, vector: vec.get(m)! })) },
+        {
+          domain,
+          parentTitle: sec.title,
+          members: members.map((m) => ({ id: m, title: ctx.info?.get(m)?.title ?? m, summary: ctx.info?.get(m)?.summary, vector: vec.get(m)! })),
+        },
       );
     } catch (e) {
       ctx.notify?.(`ancestor ${id}: judgement failed, baseline kept (${e instanceof Error ? e.message : String(e)})`);
@@ -132,7 +176,10 @@ export async function repairAncestors(
     }
     judged.set(id, size);
     if (!v.decision) continue;
-    if (!incoherent && splitCoverage(v.decision.labels) < coverageAtDepth(base, sec.depth)) { ctx.notify?.(`ancestor ${id}: split below the depth-${sec.depth} coverage bar, kept`); continue; }
+    if (!incoherent && splitCoverage(v.decision.labels) < coverageAtDepth(base, sec.depth)) {
+      ctx.notify?.(`ancestor ${id}: split below the depth-${sec.depth} coverage bar, kept`);
+      continue;
+    }
     const made = applySplit(t, state, sec, members, v.decision, vec);
     created.push(...made);
     for (const c of made) created.push(...(await repairPath(state, c, vec, domain, rules, ctx)));
@@ -168,16 +215,29 @@ export interface RepairContext {
  * keeps its title. Folded-back children are removed from `state` and their entries return to the parent.
  */
 export async function labelNewSections(
-  state: RebuildState, vec: Map<string, number[]>, entries: Map<string, RebuildEntry>, domain: string,
-  parentId: string, newIds: string[], namer: Namer, rules: TreeRules = DEFAULT_RULES, notify?: (m: string) => void,
+  state: RebuildState,
+  vec: Map<string, number[]>,
+  entries: Map<string, RebuildEntry>,
+  domain: string,
+  parentId: string,
+  newIds: string[],
+  namer: Namer,
+  rules: TreeRules = DEFAULT_RULES,
+  notify?: (m: string) => void,
 ): Promise<{ rejected: RejectedSplit[]; unnamed: string[] }> {
   const fresh = new Set(newIds);
   const plan: LabelPlan = {
-    domain, state, rejected: [] as RejectedSplit[], leftovers: new Map<string, string[]>(),
-    splitChildren: new Map(newIds.map((c) => [c, parentId] as [string, string])), unnamed: [] as string[],
-    reused: new Set<string>(), noSubject: new Set<string>(),
+    domain,
+    state,
+    rejected: [] as RejectedSplit[],
+    leftovers: new Map<string, string[]>(),
+    splitChildren: new Map(newIds.map((c) => [c, parentId] as [string, string])),
+    unnamed: [] as string[],
+    reused: new Set<string>(),
+    noSubject: new Set<string>(),
     labelKept: new Set(state.sections.map((s) => String(s.id)).filter((id) => !fresh.has(id))),
-    initialTitles: new Map(state.sections.filter((s) => fresh.has(String(s.id)) && s.title).map((s) => [String(s.id), s.title] as [string, string])) };
+    initialTitles: new Map(state.sections.filter((s) => fresh.has(String(s.id)) && s.title).map((s) => [String(s.id), s.title] as [string, string])),
+  };
   const t = new Tree(state, vec, domain);
   await labelTree(plan, t, entries, namer, rules, notify);
   return { rejected: plan.rejected, unnamed: plan.unnamed };
@@ -188,7 +248,10 @@ function refreshPath(state: RebuildState, fromId: string, vec: Map<string, numbe
   const t = new Tree(state, vec, "");
   let cur: Section | undefined = state.sections.find((s) => String(s.id) === fromId);
   while (cur) {
-    const vs = t.subtree(String(cur.id)).map((e) => vec.get(e)!).filter(Boolean);
+    const vs = t
+      .subtree(String(cur.id))
+      .map((e) => vec.get(e)!)
+      .filter(Boolean);
     if (vs.length) cur.centroid = unit(meanVec(vs));
     cur.memberCount = t.direct(String(cur.id)).length;
     const pid: string | null = cur.parent ? String(cur.parent) : null;
@@ -204,8 +267,12 @@ function refreshPath(state: RebuildState, fromId: string, vec: Map<string, numbe
  * would otherwise open a new section for it.
  */
 export async function insertEntry(
-  state: RebuildState, entry: RebuildEntry, vec: Map<string, number[]>, domain: string,
-  rules: TreeRules = DEFAULT_RULES, ctx: RepairContext = {},
+  state: RebuildState,
+  entry: RebuildEntry,
+  vec: Map<string, number[]>,
+  domain: string,
+  rules: TreeRules = DEFAULT_RULES,
+  ctx: RepairContext = {},
 ): Promise<string> {
   vec.set(entry.id, entry.vector);
   ctx.info?.set(entry.id, { title: entry.title, summary: entry.summary });
@@ -223,7 +290,9 @@ export async function insertEntry(
       if (!members.has(sid)) members.set(sid, []);
       members.get(sid)!.push({ entryId: id, sectionId: sid as SectionId, vector: v });
     }
-    const placed = placeEntry(entry.vector, { kind: entry.kind ?? "fact", maturity: entry.maturity }, state.sections, entry.vector, members, undefined, { legacyStops: true });
+    const placed = placeEntry(entry.vector, { kind: entry.kind ?? "fact", maturity: entry.maturity }, state.sections, entry.vector, members, undefined, {
+      legacyStops: true,
+    });
     if (placed.sectionId === "_unplaced") {
       const rs = state.sections.filter((s) => s.parent === null);
       target = String(rs.reduce((b, r) => (cosine(entry.vector, r.centroid) > cosine(entry.vector, b.centroid) ? r : b)).id);
@@ -236,4 +305,3 @@ export async function insertEntry(
   refreshPath(state, target, vec);
   return target;
 }
-

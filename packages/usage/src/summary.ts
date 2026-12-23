@@ -1,5 +1,5 @@
 /**
- * Daily summaries of the ledger (docs/design/restructure/10-usage.md section 7): ledger events grouped into the rows
+ * Daily summaries of the ledger (docs/architecture/usage.md section 7): ledger events grouped into the rows
  * `POST /v1/usage` carries and `GET /v1/usage` returns. One pure summariser serves hubd (an all-local hub reading the
  * ledger) and the machine poster (workerd), so the two cannot disagree. Content-free: no session, thread or provider.
  */
@@ -45,7 +45,15 @@ export function summarizeEvents(events: UsageEvent[], localMachine: string): Sum
   for (const e of events) {
     const d = new Date(e.ts);
     if (Number.isNaN(d.getTime())) continue;
-    const key = { day: d.toISOString().slice(0, 10), machine: e.machine || localMachine, wolf: e.wolf, ...(e.workspace ? { workspace: e.workspace } : {}), step: stepOf(e), ...(e.item ? { item: e.item } : {}), ...(e.model ? { model: e.model } : {}) };
+    const key = {
+      day: d.toISOString().slice(0, 10),
+      machine: e.machine || localMachine,
+      wolf: e.wolf,
+      ...(e.workspace ? { workspace: e.workspace } : {}),
+      step: stepOf(e),
+      ...(e.item ? { item: e.item } : {}),
+      ...(e.model ? { model: e.model } : {}),
+    };
     const k = [key.day, key.machine, key.wolf, key.workspace ?? "", key.step, key.item ?? "", key.model ?? ""].join("\u0001");
     let row = groups.get(k);
     if (!row) groups.set(k, (row = { ...key, ...zero() }));

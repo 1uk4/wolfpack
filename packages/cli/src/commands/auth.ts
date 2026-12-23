@@ -41,7 +41,10 @@ export async function loginCmd(d: AuthDeps, o: { hub: string; code?: string; nam
 
 export function profileLs(d: AuthDeps, json: boolean): void {
   const rows = listProfiles(d.home);
-  emit({ json }, d.out, { data: rows, human: rows.map((r) => `${r.default ? "*" : " "} ${r.name}  ${r.hub}${r.workspace ? `  workspace=${r.workspace}` : ""}`).join("\n") });
+  emit({ json }, d.out, {
+    data: rows,
+    human: rows.map((r) => `${r.default ? "*" : " "} ${r.name}  ${r.hub}${r.workspace ? `  workspace=${r.workspace}` : ""}`).join("\n"),
+  });
 }
 
 export function profileUse(d: AuthDeps, name: string, json = false): void {
@@ -65,6 +68,11 @@ export function profileRm(d: AuthDeps, name: string, json = false): void {
 export async function whoamiCmd(d: AuthDeps, ctx: { hub?: string; profile?: string; token?: string }, json = false): Promise<void> {
   const r = resolveAuth(ctx, d);
   const view = { profile: r.profile.name ?? null, hub: r.hub, workspace: r.profile.workspace ?? null, token: r.tokenSource ?? "none" };
-  const human = [`profile: ${view.profile ?? "(--hub)"}`, `hub: ${view.hub}`, ...(view.workspace ? [`workspace: ${view.workspace}`] : []), `token: ${view.token}`].join("\n");
+  const human = [
+    `profile: ${view.profile ?? "(--hub)"}`,
+    `hub: ${view.hub}`,
+    ...(view.workspace ? [`workspace: ${view.workspace}`] : []),
+    `token: ${view.token}`,
+  ].join("\n");
   emit({ json }, d.out, { data: view, human });
 }

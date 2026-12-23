@@ -1,5 +1,7 @@
 # Self-hosting Wolfpack on a Linux host
 
+> **Optional and advanced.** You do not need this for the [quickstart](quickstart.md). It describes running or releasing Wolfpack on your own hosts.
+
 This guide sets up the server side of a pack on one Linux machine with systemd: the hub (`hubd`), the worker daemon (`workerd`), the web console, and optionally wolves running `wolfd`. Everything uses placeholders; replace them with your own values.
 
 | Placeholder | Meaning | Example |

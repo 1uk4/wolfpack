@@ -10,13 +10,36 @@ export const Popover = PopoverPrimitive.Root;
 export const PopoverAnchor = PopoverPrimitive.Anchor;
 
 export function PopoverTrigger(props: ComponentProps<typeof PopoverPrimitive.Trigger>): ReactNode {
-	return <PopoverPrimitive.Trigger data-slot="popover-trigger" {...props} />;
+  return <PopoverPrimitive.Trigger data-slot="popover-trigger" {...props} />;
 }
 
-export function PopoverContent({ className, sideOffset = 4, collisionPadding = 8, align = "start", onEscapeKeyDown, ...props }: ComponentProps<typeof PopoverPrimitive.Content>): ReactNode {
-	return (
-		<PopoverPrimitive.Portal>
-			<PopoverPrimitive.Content data-slot="popover-content" sideOffset={sideOffset} collisionPadding={collisionPadding} align={align} onEscapeKeyDown={(e) => { e.stopImmediatePropagation(); onEscapeKeyDown?.(e); }} style={{ maxHeight: "var(--radix-popover-content-available-height)" }} className={cn(zClass.popover, "w-[min(46rem,calc(100vw-1rem))] overflow-y-auto overscroll-contain rounded-md border border-border bg-popover text-popover-foreground shadow-md outline-none", className)} {...props} />
-		</PopoverPrimitive.Portal>
-	);
+export function PopoverContent({
+  className,
+  sideOffset = 4,
+  collisionPadding = 8,
+  align = "start",
+  onEscapeKeyDown,
+  ...props
+}: ComponentProps<typeof PopoverPrimitive.Content>): ReactNode {
+  return (
+    <PopoverPrimitive.Portal>
+      <PopoverPrimitive.Content
+        data-slot="popover-content"
+        sideOffset={sideOffset}
+        collisionPadding={collisionPadding}
+        align={align}
+        onEscapeKeyDown={(e) => {
+          e.stopImmediatePropagation();
+          onEscapeKeyDown?.(e);
+        }}
+        style={{ maxHeight: "var(--radix-popover-content-available-height)" }}
+        className={cn(
+          zClass.popover,
+          "w-[min(46rem,calc(100vw-1rem))] overflow-y-auto overscroll-contain rounded-md border border-border bg-popover text-popover-foreground shadow-md outline-none",
+          className,
+        )}
+        {...props}
+      />
+    </PopoverPrimitive.Portal>
+  );
 }

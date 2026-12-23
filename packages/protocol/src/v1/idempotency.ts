@@ -18,14 +18,16 @@ export const IDEMPOTENCY_HEADER = "Idempotency-Key";
 export const DEFAULT_IDEMPOTENCY_RETENTION_DAYS = 7;
 
 /** The header value: 1 to 255 visible ASCII characters, no spaces. */
-export const IdempotencyKeySchema = z.string().min(1).max(255).regex(/^[\x21-\x7e]+$/, "must be visible ASCII without spaces");
+export const IdempotencyKeySchema = z
+  .string()
+  .min(1)
+  .max(255)
+  .regex(/^[\x21-\x7e]+$/, "must be visible ASCII without spaces");
 
 export const BodyHashSchema = z.string().regex(/^sha256:[0-9a-f]{64}$/, "must be sha256:<64 hex digits>");
 
 /** Editable hub setting (06: "The period is an editable setting"). */
-export const IdempotencySettingsSchema = z
-  .object({ retentionDays: z.number().int().positive().default(DEFAULT_IDEMPOTENCY_RETENTION_DAYS) })
-  .strict();
+export const IdempotencySettingsSchema = z.object({ retentionDays: z.number().int().positive().default(DEFAULT_IDEMPOTENCY_RETENTION_DAYS) }).strict();
 export type IdempotencySettings = z.infer<typeof IdempotencySettingsSchema>;
 
 /** The first answer, kept so a replay can return it unchanged. */

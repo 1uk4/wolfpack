@@ -38,7 +38,8 @@ beforeEach(() => {
   env = { WOLFPACK_MODELS_FILE: join(root, "models.json") };
 });
 afterEach(async () => {
-  if (savedMarker === undefined) delete process.env.WOLFPACK_AGENT_RUN; else process.env.WOLFPACK_AGENT_RUN = savedMarker;
+  if (savedMarker === undefined) delete process.env.WOLFPACK_AGENT_RUN;
+  else process.env.WOLFPACK_AGENT_RUN = savedMarker;
   await Promise.all(running.splice(0).map((w) => w.close()));
   rmSync(root, { recursive: true, force: true });
 });
@@ -65,14 +66,24 @@ describe("startWolf", () => {
       // explicit env: wolf env carries the config den, process.env untouched
       env = { ...env, WOLF_DEN: "/stale/den", WOLF_NAME: "stale" };
       let seen: NodeJS.ProcessEnv | undefined;
-      const w2 = await startWolf({ configPath: join(root, "wolf.yaml"), env, home: root, extraExtensions: (c) => { seen = c.env; return []; } });
+      const w2 = await startWolf({
+        configPath: join(root, "wolf.yaml"),
+        env,
+        home: root,
+        extraExtensions: (c) => {
+          seen = c.env;
+          return [];
+        },
+      });
       running.push(w2);
       expect(seen?.WOLF_DEN).toBe(w2.config.den);
       expect(seen?.WOLF_NAME).toBe("bootwolf");
       expect(process.env.WOLF_DEN).toBe("/stale/den");
     } finally {
-      if (saved.den === undefined) delete process.env.WOLF_DEN; else process.env.WOLF_DEN = saved.den;
-      if (saved.name === undefined) delete process.env.WOLF_NAME; else process.env.WOLF_NAME = saved.name;
+      if (saved.den === undefined) delete process.env.WOLF_DEN;
+      else process.env.WOLF_DEN = saved.den;
+      if (saved.name === undefined) delete process.env.WOLF_NAME;
+      else process.env.WOLF_NAME = saved.name;
     }
   });
 
@@ -89,7 +100,8 @@ describe("startWolf", () => {
       await new Promise((r) => setTimeout(r, 200));
       expect(existsSync(plist)).toBe(true);
     } finally {
-      if (saved === undefined) delete process.env.HOME; else process.env.HOME = saved;
+      if (saved === undefined) delete process.env.HOME;
+      else process.env.HOME = saved;
     }
   });
 
@@ -118,11 +130,20 @@ describe("startWolf", () => {
       await w.close();
       expect(process.env.WOLF_DOMAINS).toBe("stale");
       let seen: NodeJS.ProcessEnv | undefined;
-      const w2 = await startWolf({ configPath: join(root, "wolf.yaml"), env: { ...env, WOLF_DOMAINS: "stale" }, home: root, extraExtensions: (c) => { seen = c.env; return []; } });
+      const w2 = await startWolf({
+        configPath: join(root, "wolf.yaml"),
+        env: { ...env, WOLF_DOMAINS: "stale" },
+        home: root,
+        extraExtensions: (c) => {
+          seen = c.env;
+          return [];
+        },
+      });
       running.push(w2);
       expect(seen?.WOLF_DOMAINS).toBe("personal,acme");
     } finally {
-      if (saved === undefined) delete process.env.WOLF_DOMAINS; else process.env.WOLF_DOMAINS = saved;
+      if (saved === undefined) delete process.env.WOLF_DOMAINS;
+      else process.env.WOLF_DOMAINS = saved;
     }
   });
 
@@ -182,14 +203,32 @@ describe("startWolf", () => {
 
   it("memory.model reaches the sweep's engine (smart steps only); the chat keeps its own model", async () => {
     const t = (model: string) => ({ model, modelSource: "default", provider: "anthropic", piModel: `anthropic/${model}` });
-    writeFileSync(join(root, "models.json"), JSON.stringify({ location: "local", transport: "api", transportSource: "default", tiers: { main: t("claude-haiku-5-5"), smart: t("claude-sonnet-5-5"), fast: t("claude-haiku-5-5") }, steps: {}, warnings: [] }));
-    writeFileSync(join(root, "wolf.yaml"), `name: bootwolf\ncwd: ${join(root, "work")}\nmemory:\n  librarian: true\n  sweepInterval: 1s\n  model: claude-opus-5-5\n`);
+    writeFileSync(
+      join(root, "models.json"),
+      JSON.stringify({
+        location: "local",
+        transport: "api",
+        transportSource: "default",
+        tiers: { main: t("claude-haiku-5-5"), smart: t("claude-sonnet-5-5"), fast: t("claude-haiku-5-5") },
+        steps: {},
+        warnings: [],
+      }),
+    );
+    writeFileSync(
+      join(root, "wolf.yaml"),
+      `name: bootwolf\ncwd: ${join(root, "work")}\nmemory:\n  librarian: true\n  sweepInterval: 1s\n  model: claude-opus-5-5\n`,
+    );
     mkdirSync(join(root, "kb"));
     env = { ...env, KB_BASE: join(root, "kb"), KB_OPS: join(root, "kb"), ANTHROPIC_API_KEY: "sk-ant-test-not-real-0000000000000000" };
     let engine: { config: { defaultModel?: string; steps?: Record<string, { model?: string }> } } | undefined;
     const w = await startWolf({
-      configPath: join(root, "wolf.yaml"), env, home: root,
-      sweepTick: (async (o: { createEngine: () => unknown }) => { engine = o.createEngine() as typeof engine; return { outcome: "idle", sweep: { processed: 0, created: 0, merged: 0, rejected: 0, parked: [], remaining: 0 } }; }) as never,
+      configPath: join(root, "wolf.yaml"),
+      env,
+      home: root,
+      sweepTick: (async (o: { createEngine: () => unknown }) => {
+        engine = o.createEngine() as typeof engine;
+        return { outcome: "idle", sweep: { processed: 0, created: 0, merged: 0, rejected: 0, parked: [], remaining: 0 } };
+      }) as never,
     });
     running.push(w);
     for (let i = 0; i < 40 && !engine; i++) await new Promise((r) => setTimeout(r, 100)); // the 1s sweep timer fires the tick
@@ -205,7 +244,14 @@ describe("startWolf", () => {
     const tier = { model: "claude-haiku-5-5", modelSource: "default", provider: "claude-agent-sdk", piModel: "claude-stateless/claude-haiku-5-5" };
     writeFileSync(
       join(root, "models.json"),
-      JSON.stringify({ location: "local", transport: "subscription", transportSource: "default", tiers: { main: tier, smart: tier, fast: tier }, steps: {}, warnings: [] }),
+      JSON.stringify({
+        location: "local",
+        transport: "subscription",
+        transportSource: "default",
+        tiers: { main: tier, smart: tier, fast: tier },
+        steps: {},
+        warnings: [],
+      }),
     );
     const registry = (stateless: string[]) => {
       const mk = (provider: string, texts: string[]) => {
@@ -244,7 +290,10 @@ describe("startWolf", () => {
     for await (const e of client.watchTurn("bootwolf/home")) events.push(e);
     expect(events.at(-1)).toMatchObject({ type: "turn-end", reason: "complete" });
     const detail = await client.getThread("bootwolf/home");
-    expect(detail.messages.map((m) => [m.role, m.text])).toEqual([["user", "ping"], ["assistant", "pong"]]);
+    expect(detail.messages.map((m) => [m.role, m.text])).toEqual([
+      ["user", "ping"],
+      ["assistant", "pong"],
+    ]);
     expect(reg.st.state.callCount).toBe(1);
     expect(reg.legacy.state.callCount).toBe(0);
   });

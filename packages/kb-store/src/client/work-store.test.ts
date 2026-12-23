@@ -14,6 +14,7 @@ import {
   readWorkRevisions,
   runWorkTransaction,
   flushWorkTransaction,
+  parseWorkRevision,
 } from "./work-store.js";
 import { WorkId, WolfId, type WorkItem, type WorkEvent } from "@wolfpack/kb-core/work";
 import { DomainId, Slug, IsoDate } from "@wolfpack/kb-core/knowledge";
@@ -70,7 +71,9 @@ const testItem: WorkItem = {
 
 describe("work-store", () => {
   let roots: KbRoots;
-  beforeEach(() => { roots = makeRoots(); });
+  beforeEach(() => {
+    roots = makeRoots();
+  });
 
   describe("commitWorkItem + resolveWorkItem", () => {
     it("round-trips a work item through markdown", () => {
@@ -167,7 +170,20 @@ describe("work-store", () => {
     it("a caller mutating a loaded item does not change what the next load returns", () => {
       const id = WorkId.parse("work-acme-Ft00001");
       appendWorkLedger(roots, [
-        { type: "work.created", id, at: "2026-10-09 10:00", kind: "feature", domain: DomainId.parse("acme"), title: "referral program", assignee: WolfId.parse("owner"), area: null, partOf: null, successCriteria: null, stage: "plan", container: false },
+        {
+          type: "work.created",
+          id,
+          at: "2026-10-09 10:00",
+          kind: "feature",
+          domain: DomainId.parse("acme"),
+          title: "referral program",
+          assignee: WolfId.parse("owner"),
+          area: null,
+          partOf: null,
+          successCriteria: null,
+          stage: "plan",
+          container: false,
+        },
         { type: "work.graduated", id, at: "2026-10-09 11:00" },
       ]);
       const first = loadWorkState(roots).get(id)!;
@@ -206,7 +222,21 @@ describe("work-store", () => {
     });
 
     describe("transaction fold memo", () => {
-      const created = (id: string): WorkEvent => ({ type: "work.created", id: WorkId.parse(id), at: "2026-10-09 10:00", kind: "task", domain: DomainId.parse("acme"), title: id, assignee: WolfId.parse("owner"), area: null, partOf: null, successCriteria: null, stage: "plan", container: false }) as WorkEvent;
+      const created = (id: string): WorkEvent =>
+        ({
+          type: "work.created",
+          id: WorkId.parse(id),
+          at: "2026-10-09 10:00",
+          kind: "task",
+          domain: DomainId.parse("acme"),
+          title: id,
+          assignee: WolfId.parse("owner"),
+          area: null,
+          partOf: null,
+          successCriteria: null,
+          stage: "plan",
+          container: false,
+        }) as WorkEvent;
       const keys = (): string[] => [...loadWorkState(roots).keys()].sort();
 
       it("a foreign append between the in-transaction fold and the flush is seen by the next read", () => {
@@ -255,7 +285,19 @@ describe("generated log section", () => {
     const id = item.id as WorkId;
     // two ledger writes: the first holds two events (one write), the second one event
     appendWorkLedger(roots, [
-      { type: "work.created", id, at: "2026-01-01 10:00", kind: "feature", domain: item.domain, title: "t", assignee: item.assignee, area: null, partOf: null, successCriteria: null, stage: "plan" },
+      {
+        type: "work.created",
+        id,
+        at: "2026-01-01 10:00",
+        kind: "feature",
+        domain: item.domain,
+        title: "t",
+        assignee: item.assignee,
+        area: null,
+        partOf: null,
+        successCriteria: null,
+        stage: "plan",
+      },
       { type: "work.staged", id, at: "2026-01-01 10:00", to: "approved" },
     ]);
     appendWorkLedger(roots, [{ type: "work.content", id, at: "2026-01-01 10:01", what: "record" }]);
@@ -299,19 +341,63 @@ describe("ledger attribution at append time", () => {
     });
     const after = readFileSync(file, "utf8");
     expect(after.startsWith(before)).toBe(true); // earlier bytes untouched: append only
-    const lines = after.slice(before.length).trim().split("\n").map((l) => JSON.parse(l));
+    const lines = after
+      .slice(before.length)
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l));
     expect(lines[0]).toMatchObject({ by: "host-a", tokenId: "tok1", hostId: "h1" });
     expect(lines[1]).toMatchObject({ by: "keeps-own", tokenId: "tok1", hostId: "h1" });
     expect(JSON.parse(before.trim())).not.toHaveProperty("by");
     // outside the scope nothing is stamped
     appendWorkLedger(roots, [{ type: "work.noted", id, at: "2026-01-04", text: "z" }]);
-    expect(readFileSync(file, "utf8").trim().split("\n").map((l) => JSON.parse(l)).at(-1)).not.toHaveProperty("by");
+    expect(
+      readFileSync(file, "utf8")
+        .trim()
+        .split("\n")
+        .map((l) => JSON.parse(l))
+        .at(-1),
+    ).not.toHaveProperty("by");
   });
 });
 
 describe("withLedgerAttribution is sync-only", () => {
   it("throws when fn returns a thenable", () => {
     expect(() => withLedgerAttribution({ by: "x" }, (() => Promise.resolve(1)) as () => unknown)).toThrow(/synchronous/);
+  });
+});
+
+describe("flushWorkTransaction rendered revision", () => {
+  const mk = (id: string): WorkEvent =>
+    ({
+      type: "work.created",
+      id: WorkId.parse(id),
+      at: "2026-10-09 10:00",
+      kind: "task",
+      domain: DomainId.parse("acme"),
+      title: id,
+      assignee: WolfId.parse("owner"),
+      area: null,
+      partOf: null,
+      successCriteria: null,
+      stage: "plan",
+      container: false,
+    }) as WorkEvent;
+  const staged = (id: string, to: string, w?: string): WorkEvent =>
+    ({ type: "work.staged", id: WorkId.parse(id), at: "2026-10-09 10:01", to, ...(w ? { w } : {}) }) as WorkEvent;
+  const rendered = (roots: KbRoots, id: string): number => parseWorkRevision(readFileSync(resolveWorkItem(roots, "acme", id)!.filePath, "utf8"));
+
+  it("equals the full ledger count: several events of one id, a new item, an item with caller-set write ids", () => {
+    const roots = makeRoots();
+    const a = "work-acme-Ft00001",
+      b = "work-acme-Ft00002";
+    appendWorkLedger(roots, [mk(a)]);
+    const flush = (fn: () => void): void => void flushWorkTransaction(runWorkTransaction(roots, fn).tx);
+    flush(() => appendWorkLedger(roots, [staged(a, "approved"), staged(a, "in_build"), staged(a, "blocked")])); // one write, three events
+    flush(() => appendWorkLedger(roots, [mk(b), staged(b, "approved")])); // new item
+    flush(() => appendWorkLedger(roots, [staged(a, "live", "w-one"), staged(a, "shipped", "w-two")])); // two caller-set writes
+    for (const id of [a, b]) expect(rendered(roots, id)).toBe(readWorkRevisions(roots).get(id));
+    expect([readWorkRevisions(roots).get(a), readWorkRevisions(roots).get(b)]).toEqual([4, 1]);
   });
 });
 
@@ -327,7 +413,7 @@ describe("frontmatter carried through a rewrite (work-wolfpack-J9FbhqR)", () => 
     commitWorkItem(r, item);
     return { r, path, out: readFileSync(path, "utf-8") };
   };
-  const head = "---\nid: work-acme-Ft00001\nnodeType: work\nkind: feature\ndomain: acme\ntitle: \"referral program\"\nstage: plan\nassignee: owner\n";
+  const head = '---\nid: work-acme-Ft00001\nnodeType: work\nkind: feature\ndomain: acme\ntitle: "referral program"\nstage: plan\nassignee: owner\n';
 
   it("keeps scheduledFor and durationMinutes across a rewrite", () => {
     const item = { ...testItem, scheduledFor: "2026-11-01T09:00", durationMinutes: 30 } as WorkItem;
@@ -340,9 +426,23 @@ describe("frontmatter carried through a rewrite (work-wolfpack-J9FbhqR)", () => 
   });
 
   it("emits exactly the keys RENDERED_KEYS lists for a fully populated item", () => {
-    const full = { ...testItem, summary: "s", dependsOn: ["work-acme-Ft00002"], blocks: ["work-acme-Ft00003"], partOf: "work-acme-Ft00004", graduated: "2026-10-10", standing: true, archived: true, scheduledFor: "2026-11-01T09:00", durationMinutes: 30 } as unknown as WorkItem;
+    const full = {
+      ...testItem,
+      summary: "s",
+      dependsOn: ["work-acme-Ft00002"],
+      blocks: ["work-acme-Ft00003"],
+      partOf: "work-acme-Ft00004",
+      graduated: "2026-10-10",
+      standing: true,
+      archived: true,
+      scheduledFor: "2026-11-01T09:00",
+      durationMinutes: 30,
+    } as unknown as WorkItem;
     const fm = /^---\n([\s\S]*?)\n---/.exec(renderWorkItem(full, "b", 3))![1]!;
-    const keys = fm.split("\n").map((l) => /^([A-Za-z_][\w-]*):/.exec(l)?.[1]).filter((k): k is string => !!k);
+    const keys = fm
+      .split("\n")
+      .map((l) => /^([A-Za-z_][\w-]*):/.exec(l)?.[1])
+      .filter((k): k is string => !!k);
     expect(new Set(keys)).toEqual(RENDERED_KEYS);
   });
 
@@ -353,7 +453,9 @@ describe("frontmatter carried through a rewrite (work-wolfpack-J9FbhqR)", () => 
     chmodSync(path, 0o000);
     try {
       expect(() => commitWorkItem(r, testItem)).toThrow(/EACCES/);
-    } finally { chmodSync(path, 0o644); }
+    } finally {
+      chmodSync(path, 0o644);
+    }
   });
 
   it("carries blank lines inside a kept block and quoted key names", () => {

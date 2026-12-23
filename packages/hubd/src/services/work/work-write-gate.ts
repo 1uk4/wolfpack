@@ -20,7 +20,8 @@ const isAppendOnly = (ops: readonly WorkOp[]): boolean => ops.every((o) => o.op 
 export function gateAssignee(item: { assignee?: unknown; archived?: unknown }, wolf: string, ops: readonly WorkOp[]): void {
   if (!isAppendOnly(ops)) {
     if (!item.assignee) throw new HubError("forbidden", NO_ASSIGNEE);
-    if (String(item.assignee) !== wolf) throw new HubError("forbidden", `assigned to ${String(item.assignee)}; only ${String(item.assignee)} or the owner can change it`);
+    if (String(item.assignee) !== wolf)
+      throw new HubError("forbidden", `assigned to ${String(item.assignee)}; only ${String(item.assignee)} or the owner can change it`);
   }
   // The Record of an archived item is closed to workers, held or not.
   if (item.archived && ops.some(isRecordWriteOp)) throw new HubError("conflict", "item is archived; its Record is closed", { code: RECORD_CLOSED });
@@ -30,5 +31,9 @@ export function gateAssignee(item: { assignee?: unknown; archived?: unknown }, w
 export function gateRole(roles: Record<string, WolfRole> | undefined, wolf: string, workspace: unknown, permission: WorkspacePermission): void {
   const ws = String(workspace);
   const role = roles && Object.hasOwn(roles, ws) ? roles[ws] : undefined;
-  if (role === undefined || !roleCan(role, permission)) throw new HubError("forbidden", `wolf ${JSON.stringify(wolf.slice(0, 40))} has ${role ? `the ${role} role` : "no role"} on workspace ${JSON.stringify(ws.slice(0, 60))}, which does not allow ${permission}`);
+  if (role === undefined || !roleCan(role, permission))
+    throw new HubError(
+      "forbidden",
+      `wolf ${JSON.stringify(wolf.slice(0, 40))} has ${role ? `the ${role} role` : "no role"} on workspace ${JSON.stringify(ws.slice(0, 60))}, which does not allow ${permission}`,
+    );
 }

@@ -1,7 +1,22 @@
 import { describe, it, expect } from "vitest";
 import {
-  rng, hashSeed, centre, kmeansPP, chooseSplit, isSplit, extractLeftovers, findMisplaced,
-  hashSectionId, restatesParent, ari, DEFAULT_RULES, joinLeftovers, validatePartition, isPartition, splitThresholdFor, type Vec,
+  rng,
+  hashSeed,
+  centre,
+  kmeansPP,
+  chooseSplit,
+  isSplit,
+  extractLeftovers,
+  findMisplaced,
+  hashSectionId,
+  restatesParent,
+  ari,
+  DEFAULT_RULES,
+  joinLeftovers,
+  validatePartition,
+  isPartition,
+  splitThresholdFor,
+  type Vec,
 } from "./tree-rules.js";
 
 const DIM = 24;
@@ -26,7 +41,8 @@ const ids = (n: number, p = "e") => Array.from({ length: n }, (_, i) => `${p}${i
 
 describe("rng / hashSeed", () => {
   it("is deterministic and in [0,1)", () => {
-    const a = rng(5), b = rng(5);
+    const a = rng(5),
+      b = rng(5);
     const xs = Array.from({ length: 50 }, () => a());
     expect(xs).toEqual(Array.from({ length: 50 }, () => b()));
     expect(xs.every((x) => x >= 0 && x < 1)).toBe(true);
@@ -45,7 +61,8 @@ describe("centre / kmeansPP", () => {
   });
   it("recovers well-separated clusters, identically across calls", () => {
     const X = centre(clustered([6, 6, 6]));
-    const a = kmeansPP(X, 3, 9), b = kmeansPP(X, 3, 9);
+    const a = kmeansPP(X, 3, 9),
+      b = kmeansPP(X, 3, 9);
     expect(a.labels).toEqual(b.labels);
     expect(ari(a.labels, [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2])).toBeCloseTo(1, 6);
   });
@@ -61,13 +78,28 @@ describe("splitThresholdFor", () => {
 describe("validatePartition gates", () => {
   it("rejects a partition with only two coherent groups", () => {
     const X = clustered([6, 6, 6]);
-    const d = validatePartition(X, { names: ["a", "b"], members: [[0, 1, 2, 3, 4, 5], [6, 7, 8, 9, 10, 11]], doesntFit: [12, 13, 14, 15, 16, 17] });
+    const d = validatePartition(X, {
+      names: ["a", "b"],
+      members: [
+        [0, 1, 2, 3, 4, 5],
+        [6, 7, 8, 9, 10, 11],
+      ],
+      doesntFit: [12, 13, 14, 15, 16, 17],
+    });
     expect(isPartition(d)).toBe(false);
     expect("reason" in d ? d.reason : undefined).toBe("fewer-than-three-groups");
   });
   it("accepts three coherent groups", () => {
     const X = clustered([6, 6, 6]);
-    const d = validatePartition(X, { names: ["a", "b", "c"], members: [[0, 1, 2, 3, 4, 5], [6, 7, 8, 9, 10, 11], [12, 13, 14, 15, 16, 17]], doesntFit: [] });
+    const d = validatePartition(X, {
+      names: ["a", "b", "c"],
+      members: [
+        [0, 1, 2, 3, 4, 5],
+        [6, 7, 8, 9, 10, 11],
+        [12, 13, 14, 15, 16, 17],
+      ],
+      doesntFit: [],
+    });
     expect(isPartition(d) ? d.k : -1).toBe(3);
   });
 });
@@ -100,9 +132,18 @@ describe("chooseSplit", () => {
     expect(chooseSplit(X, ids(20))).toEqual(d);
     // same partition whatever the order the members arrive in
     const perm = X.map((_, i) => (i * 7) % 20);
-    const d2 = chooseSplit(perm.map((i) => X[i]), perm.map((i) => `e${i}`));
+    const d2 = chooseSplit(
+      perm.map((i) => X[i]),
+      perm.map((i) => `e${i}`),
+    );
     expect(isSplit(d2)).toBe(true);
-    if (isSplit(d2)) expect(ari(perm.map((i) => d.labels[i]), d2.labels)).toBeCloseTo(1, 6);
+    if (isSplit(d2))
+      expect(
+        ari(
+          perm.map((i) => d.labels[i]),
+          d2.labels,
+        ),
+      ).toBeCloseTo(1, 6);
   });
   it("rejects structureless noise", () => {
     const r = rng(42);
@@ -167,12 +208,21 @@ describe("joinLeftovers (the join bar)", () => {
   /** A unit vector at `deg` degrees (2-D, already centred). */
   const at = (deg: number): Vec => [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
   // Group A: members at 0 and 30 degrees (bar = cos 30 = 0.866, centroid 15). Group B: 30 and 60 (centroid 45, bar 0.866).
-  const groups = (extra: number[]): { X: Vec[]; kept: number[][] } => ({ X: [at(0), at(30), at(30), at(60), ...extra.map(at)], kept: [[0, 1], [2, 3]] });
+  const groups = (extra: number[]): { X: Vec[]; kept: number[][] } => ({
+    X: [at(0), at(30), at(30), at(60), ...extra.map(at)],
+    kept: [
+      [0, 1],
+      [2, 3],
+    ],
+  });
 
   it("joins an entry that clears the bar and beats the runner-up by the margin", () => {
     const { X, kept } = groups([20]); // A: cos 5 = 0.996, B: cos 25 = 0.906
     const r = joinLeftovers(X, kept, [4]);
-    expect(r.sets).toEqual([[0, 1, 4], [2, 3]]);
+    expect(r.sets).toEqual([
+      [0, 1, 4],
+      [2, 3],
+    ]);
     expect(r.leftovers).toEqual([]);
     expect(r.joined).toBe(1);
   });
@@ -212,7 +262,10 @@ describe("joinLeftovers (the join bar)", () => {
     // Two single-member groups at 0 and 90 deg: no leave-one-out bar exists. 20 deg sits 20 from A and 70 from B; 80 deg the reverse.
     const X = [at(0), at(90), at(20), at(80)];
     const r = joinLeftovers(X, [[0], [1]], [2, 3]);
-    expect(r.sets).toEqual([[0, 2], [1, 3]]);
+    expect(r.sets).toEqual([
+      [0, 2],
+      [1, 3],
+    ]);
     expect(r.leftovers).toEqual([]);
   });
   it("changes nothing when joinLeftovers is false", () => {

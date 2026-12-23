@@ -4,12 +4,23 @@
  * observations. No den write and no claims: promoteSessionTopics later moves session topics to the den and emits distilled
  * contributions to the KB inbox.
  */
-export { readPool, getPoolStats,  type PoolObservation } from "./pool.js";
+export { readPool, getPoolStats, type PoolObservation } from "./pool.js";
 export { drainWorkObservations, type DrainWorkConfig } from "./work-step.js";
 export { durableSessionTopics, DURABLE_SESSION_ID, type SessionTopicsLocation } from "./session-fold.js";
 import { join } from "node:path";
 import { loadModelTable, type Engine, type ModelTable } from "@wolfpack/engine";
-import { buildDomainContext, consolidateSession, type ConsolidateResult, envDomains, type WorkRecordStore, refuseTagged, WorkPendingState, observationIds, shouldFlushWorkLog, type ArchiveOutcome } from "../index.js";
+import {
+  buildDomainContext,
+  consolidateSession,
+  type ConsolidateResult,
+  envDomains,
+  type WorkRecordStore,
+  refuseTagged,
+  WorkPendingState,
+  observationIds,
+  shouldFlushWorkLog,
+  type ArchiveOutcome,
+} from "../index.js";
 import { type KbRoots } from "@wolfpack/kb-core";
 import { kbPortFor } from "./kb-port.js";
 import { readPool, overflowAbove, settlePool, withPoolLock, safely, type PoolObservation, type Handled } from "./pool.js";
@@ -100,35 +111,32 @@ export interface ConsolidationResult {
 
 export async function consolidatePool(config: ConsolidationConfig): Promise<ConsolidationResult> {
   const ids = new Set<string>();
-  const result = await withPoolLock(config.wolfDen, () => consolidatePoolInner({
-    ...config,
-    onTopic: (t) => {
-      ids.add(t.id);
-      config.onTopic?.(t);
-    },
-  }));
+  const result = await withPoolLock(config.wolfDen, () =>
+    consolidatePoolInner({
+      ...config,
+      onTopic: (t) => {
+        ids.add(t.id);
+        config.onTopic?.(t);
+      },
+    }),
+  );
   return { ...result, topicIds: [...ids] };
 }
 
-async function consolidatePoolInner(
-  config0: ConsolidationConfig
-): Promise<ConsolidationResult> {
+async function consolidatePoolInner(config0: ConsolidationConfig): Promise<ConsolidationResult> {
   // Topic ids written this run: the target of the observations folded into them.
   const topics = new Set<string>();
-  const config: ConsolidationConfig = { ...config0, onTopic: (t) => { topics.add(t.id); config0.onTopic?.(t); } };
-  const {
-    wolfDen,
-    wolfName,
-    kbRoots,
-    minObservations = 5,
-    minTokens = 1000,
-    onProgress,
-  } = config;
+  const config: ConsolidationConfig = {
+    ...config0,
+    onTopic: (t) => {
+      topics.add(t.id);
+      config0.onTopic?.(t);
+    },
+  };
+  const { wolfDen, wolfName, kbRoots, minObservations = 5, minTokens = 1000, onProgress } = config;
 
   // Build domain context for consolidation prompt
-  const domainCtx = config.domains && config.domains.length > 1
-    ? buildDomainContext(config.domains, config.kbRoots?.kbBase)
-    : "";
+  const domainCtx = config.domains && config.domains.length > 1 ? buildDomainContext(config.domains, config.kbRoots?.kbBase) : "";
 
   // Read pool
   const pool = await readPool(wolfDen);
@@ -145,10 +153,7 @@ async function consolidatePoolInner(
   }
 
   // Estimate tokens
-  const totalTokens = observations.reduce(
-    (sum, o) => sum + Math.ceil(o.content.length / 4),
-    0
-  );
+  const totalTokens = observations.reduce((sum, o) => sum + Math.ceil(o.content.length / 4), 0);
 
   // Check minimum thresholds (skip if pool too small)
   // (Work-tagged observations bypass it: a Record rewrite is cheap and the den pass re-checks its own share.)
@@ -166,7 +171,10 @@ async function consolidatePoolInner(
   // pending (Work API or model unavailable) → stays in the pool for the next run.
   const handled: Handled[] = [];
   // The one den-bound set: nothing tagged (work or feature) gets in, whatever wrote the pool line.
-  const denObs = refuseTagged(observations.filter((o) => !isTagged(o)), onProgress);
+  const denObs = refuseTagged(
+    observations.filter((o) => !isTagged(o)),
+    onProgress,
+  );
   let discarded = 0;
   const denHandled = (outcome: ArchiveOutcome): Handled[] => denObs.map((obs) => ({ obs, outcome, target: [...topics].join(",") || "skipped" }));
   let recordsWritten = 0;
@@ -185,10 +193,15 @@ async function consolidatePoolInner(
       force: config.ignoreBackoff,
       src: wolfName,
       now: config.now,
-      obs: workObs.map((o) => ({ o, w: { id: poolIds.get(o)!, timestamp: o.timestamp, content: o.content, work: (o.work ?? o.feature)!, ...(o.feature ? { feature: o.feature } : {}) } })),
+      obs: workObs.map((o) => ({
+        o,
+        w: { id: poolIds.get(o)!, timestamp: o.timestamp, content: o.content, work: (o.work ?? o.feature)!, ...(o.feature ? { feature: o.feature } : {}) },
+      })),
       onProgress,
     });
-    for (const o of outcomes) if (o.status === "written") safely(() => config.onRecord?.({ work: o.target ?? o.work, observationCount: o.ids.length, ...(o.chars !== undefined ? { chars: o.chars } : {}) }));
+    for (const o of outcomes)
+      if (o.status === "written")
+        safely(() => config.onRecord?.({ work: o.target ?? o.work, observationCount: o.ids.length, ...(o.chars !== undefined ? { chars: o.chars } : {}) }));
     const status = new Map(outcomes.flatMap((o) => o.ids.map((id) => [id, o] as const)));
     for (const o of workObs) {
       const out = status.get(poolIds.get(o)!);
@@ -207,7 +220,16 @@ async function consolidatePoolInner(
   const denTokens = denObs.reduce((sum, o) => sum + Math.ceil(o.content.length / 4), 0);
   if (denObs.length === 0 || (workObs.length > 0 && denObs.length < minObservations && denTokens < minTokens)) {
     await settlePool(wolfDen, handled, onProgress, config.poolLock);
-    return { observationsProcessed: handled.length, topicsCreated: 0, topicsMerged: 0, topicsSkipped: 0, claimsSubmitted: 0, recordsWritten, observationsPending: pending, ...(retryAt ? { retryAt } : {}) };
+    return {
+      observationsProcessed: handled.length,
+      topicsCreated: 0,
+      topicsMerged: 0,
+      topicsSkipped: 0,
+      claimsSubmitted: 0,
+      recordsWritten,
+      observationsPending: pending,
+      ...(retryAt ? { retryAt } : {}),
+    };
   }
 
   const folded = await consolidateToSessionTopics(config, engine, denObs, domainCtx);
@@ -226,7 +248,6 @@ async function consolidatePoolInner(
     ...(retryAt ? { retryAt } : {}),
   };
 }
-
 
 export interface PromoteSessionConfig {
   wolfDen: string;
@@ -272,4 +293,3 @@ export function promoteSessionTopics(config: PromoteSessionConfig): Promise<Cons
     onArchive: config.onArchive,
   });
 }
-

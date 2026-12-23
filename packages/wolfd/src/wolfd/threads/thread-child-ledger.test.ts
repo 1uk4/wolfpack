@@ -9,17 +9,39 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const summary = (kind: string) => ({ id: "w/sub-1", wolf: "w", kind, title: "a", parentThreadId: "w/home", agent: "tester", state: "running", startedAt: "2026-01-01T00:00:00.000Z", tokens: 0 });
+const summary = (kind: string) => ({
+  id: "w/sub-1",
+  wolf: "w",
+  kind,
+  title: "a",
+  parentThreadId: "w/home",
+  agent: "tester",
+  state: "running",
+  startedAt: "2026-01-01T00:00:00.000Z",
+  tokens: 0,
+});
 const env = { wolf: "w", set: { get: () => undefined }, parentClosed: () => undefined } as never;
 const make = (kind: string, extra: object) => {
-  const host = { name: "w", focus: createFocusStore(undefined), settleMs: 10, closing: () => false, emitWolf() {}, onError() {}, stallTimeoutMs: 0, den: undefined, ...extra } as never;
+  const host = {
+    name: "w",
+    focus: createFocusStore(undefined),
+    settleMs: 10,
+    closing: () => false,
+    emitWolf() {},
+    onError() {},
+    stallTimeoutMs: 0,
+    den: undefined,
+    ...extra,
+  } as never;
   return new ThreadRuntime(summary(kind) as never, new ScriptedEngine({ delayMs: 1 }), host);
 };
 
 describe("ThreadRuntime ledger and usage for a child", () => {
   it("appends to the host's ledger under the child's id and reads it back", () => {
     const appended: unknown[][] = [];
-    const rt = make("subagent", { child: new ThreadChild("w/sub-1", env, { append: (...a: unknown[]) => appended.push(a), read: (id: string) => [{ id: 1, text: id }] } as never, () => {}) });
+    const rt = make("subagent", {
+      child: new ThreadChild("w/sub-1", env, { append: (...a: unknown[]) => appended.push(a), read: (id: string) => [{ id: 1, text: id }] } as never, () => {}),
+    });
     rt.appendLedger("parent", "child", "steer", "hi");
     expect(appended).toEqual([["w/sub-1", "parent", "child", "steer", "hi"]]);
     expect(rt.ledger()).toEqual([{ id: 1, text: "w/sub-1" }]);

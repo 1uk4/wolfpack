@@ -8,14 +8,14 @@ Top of the KB stack: `kb-core` <- `kb-store` <- `kb-read` <- `kb-curate` (`PACKA
 
 ## Entry points
 
-`.` and `./librarian` (the librarian), `./librarian/intake`, `./hub-client`, `./hub-kb`, `./sweep-runner/sweep-host`, `./sweep-runner/sweep-worker`. Binary: `wolfpack-kb` (`src/cli.ts`).
+`.` and `./librarian` (the librarian), `./librarian/intake`, `./hub-client`, `./hub-kb`, `./sweep-runner/sweep-host`, `./sweep-runner/sweep-worker`. Binary: `wolfpack-kb` (`src/cli.ts`, body in `src/cli-main.ts`).
 
 ## Topic folders
 
 - `src/librarian/`: `intake`, `sweep`, `tree`, `reorg`, `rebuild`, `produce`, `state`.
 - `src/sweep-runner/`: sweep host and worker processes, memory events.
 - top-level: `hub-client`, `hub-kb`, `cli`.
-- `test/fixtures/`, `scripts/kb-health.mjs`: fixtures and a health script.
+- `src/__fixtures__/`, `scripts/kb-health.mjs`: fixtures and a health script.
 
 ## Tests
 

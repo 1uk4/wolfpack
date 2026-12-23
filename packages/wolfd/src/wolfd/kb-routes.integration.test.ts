@@ -72,7 +72,10 @@ describe("kb routes", { timeout: 30_000 }, () => {
     const g = KbGraphSchema.parse(await res.json());
     expect(g.nodes.map((n) => n.kind)).toEqual(expect.arrayContaining(["domain", "section", "entry", "work"]));
     expect(g.nodes.some((n) => n.kind === "den-topic")).toBe(false);
-    expect(g.domains).toEqual([{ name: "alpha", label: "Alpha Land", color: "#ff8800" }, { name: "beta", label: "Beta" }]);
+    expect(g.domains).toEqual([
+      { name: "alpha", label: "Alpha Land", color: "#ff8800" },
+      { name: "beta", label: "Beta" },
+    ]);
 
     // each layer on its own, and the domain filter
     const all = KbGraphSchema.parse(await (await get(url, `/v1/wolves/${name}/kb/graph?archivedWork=true&denTopics=true&domain=alpha`)).json());
@@ -102,7 +105,12 @@ describe("kb routes", { timeout: 30_000 }, () => {
   it("denTopics on a wolf with no den reports the layer off, without error", async () => {
     const kb = makeFixtureKb();
     dirs.push(kb);
-    const server = new WolfServer({ name: "librarian", conversation: new ScriptedEngine(), librarian: true, kbRoots: { kbBase: kb, opsRoot: kb, denLocal: kb } });
+    const server = new WolfServer({
+      name: "librarian",
+      conversation: new ScriptedEngine(),
+      librarian: true,
+      kbRoots: { kbBase: kb, opsRoot: kb, denLocal: kb },
+    });
     servers.push(server);
     await server.attach();
     const g = KbGraphSchema.parse(await (await get(await server.listen(), "/v1/wolves/librarian/kb/graph?denTopics=true")).json());
@@ -115,7 +123,14 @@ describe("kb routes", { timeout: 30_000 }, () => {
     dirs.push(kb);
     const { url, name } = await boot({ librarian: true, kb });
     const e = KbEntryDetailSchema.parse(await (await get(url, `/v1/wolves/${name}/kb/entries/kb-alpha-BBB2222`)).json());
-    expect(e).toMatchObject({ id: "kb-alpha-BBB2222", domain: "alpha", backlinks: [{ id: "kb-alpha-AAA1111", via: "related", relation: "refines" }, { id: "kb-alpha-AAA1111", via: "wikilink" }] });
+    expect(e).toMatchObject({
+      id: "kb-alpha-BBB2222",
+      domain: "alpha",
+      backlinks: [
+        { id: "kb-alpha-AAA1111", via: "related", relation: "refines" },
+        { id: "kb-alpha-AAA1111", via: "wikilink" },
+      ],
+    });
 
     const missing = await get(url, `/v1/wolves/${name}/kb/entries/kb-alpha-nope`);
     expect(missing.status).toBe(404);

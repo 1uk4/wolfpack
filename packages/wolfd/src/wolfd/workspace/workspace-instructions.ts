@@ -15,7 +15,10 @@ interface DocLike {
 /** The one SDK call this needs: `client.workspaces.instructionsList({path:{id}, query:{text:"1"}})`. */
 export interface InstructionsClient {
   workspaces: {
-    instructionsList(args: { path: { id: string }; query: { text: "1" } }, opts?: { signal?: AbortSignal }): Promise<{ instructions: DocLike | null; standards: DocLike[] }>;
+    instructionsList(
+      args: { path: { id: string }; query: { text: "1" } },
+      opts?: { signal?: AbortSignal },
+    ): Promise<{ instructions: DocLike | null; standards: DocLike[] }>;
     /** Optional: the workspace view, read for its `instructionsSource`. */
     get?(args: { path: { id: string } }, opts?: { signal?: AbortSignal }): Promise<{ instructionsSource?: "hub" | "repo" }>;
   };
@@ -83,19 +86,31 @@ export class WorkspaceInstructions {
       const standards: Record<string, string> = {};
       for (const s of m.standards) if (!s.deleted && s.text !== undefined) standards[s.name.toLowerCase()] = s.text;
       const i = m.instructions;
-      next = { ...(i && !i.deleted && i.text !== undefined ? { instructions: { text: i.text, revision: i.revision } } : {}), standards, ...(src ? { instructionsSource: src } : {}), stale: false, source: "hub" };
+      next = {
+        ...(i && !i.deleted && i.text !== undefined ? { instructions: { text: i.text, revision: i.revision } } : {}),
+        standards,
+        ...(src ? { instructionsSource: src } : {}),
+        stale: false,
+        source: "hub",
+      };
       this.writeCache(ws, next);
       this.warned.delete(ws);
     } catch (err) {
       const gone = (err as { code?: string } | null)?.code === "not_found";
       if (gone) {
-        try { rmSync(this.file(ws), { force: true }); } catch { /* best effort */ }
+        try {
+          rmSync(this.file(ws), { force: true });
+        } catch {
+          /* best effort */
+        }
       }
       const cached = gone ? undefined : this.readCache(ws);
       if (gone) {
         next = { standards: {}, stale: false, source: "none" };
         // Every refresh, not once: the wolf is using an id the hub does not know, so its instructions will never load.
-        this.opts.log?.(`error: workspace ${ws}: the hub has no workspace with this id (404); no instructions or standards load. Name the workspace in workspace.yaml \`name:\` to match.`);
+        this.opts.log?.(
+          `error: workspace ${ws}: the hub has no workspace with this id (404); no instructions or standards load. Name the workspace in workspace.yaml \`name:\` to match.`,
+        );
       } else if (cached) next = { ...cached, stale: true, source: "cache" };
       else {
         next = this.state.get(ws) ?? { standards: {}, stale: false, source: "none" };
@@ -129,8 +144,18 @@ export class WorkspaceInstructions {
 
   private readCache(ws: string): WorkspaceInstructionsState | undefined {
     try {
-      const j = JSON.parse(readFileSync(this.file(ws), "utf8")) as { instructions?: { text: string; revision: number }; standards?: Record<string, string>; instructionsSource?: "hub" | "repo" };
-      return { ...(j.instructions ? { instructions: j.instructions } : {}), standards: j.standards ?? {}, ...(j.instructionsSource ? { instructionsSource: j.instructionsSource } : {}), stale: true, source: "cache" };
+      const j = JSON.parse(readFileSync(this.file(ws), "utf8")) as {
+        instructions?: { text: string; revision: number };
+        standards?: Record<string, string>;
+        instructionsSource?: "hub" | "repo";
+      };
+      return {
+        ...(j.instructions ? { instructions: j.instructions } : {}),
+        standards: j.standards ?? {},
+        ...(j.instructionsSource ? { instructionsSource: j.instructionsSource } : {}),
+        stale: true,
+        source: "cache",
+      };
     } catch {
       return undefined;
     }

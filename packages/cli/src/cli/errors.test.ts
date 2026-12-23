@@ -42,7 +42,10 @@ describe("exit layer", () => {
     const walk = (dir: string) => {
       for (const name of readdirSync(dir)) {
         const p = join(dir, name);
-        if (statSync(p).isDirectory()) { walk(p); continue; }
+        if (statSync(p).isDirectory()) {
+          walk(p);
+          continue;
+        }
         const rel = relative(root, p);
         if (!rel.endsWith(".ts") || rel.endsWith(".test.ts") || rel.startsWith("bin/")) continue;
         if (readFileSync(p, "utf8").includes("process.exit(")) hits.push(rel);

@@ -36,7 +36,7 @@ export function detectTransition(
     hasOpenQuestions: boolean;
     recentActivity: string[];
   },
-  shape: WorkspaceShape = KB_WORKSPACE
+  shape: WorkspaceShape = KB_WORKSPACE,
 ): TransitionSignal | null {
   const { bodyLength, hasSuccessCriteria, childCount, hasOpenQuestions, recentActivity } = context;
   const stage = String(item.stage);
@@ -142,14 +142,9 @@ export function detectTransition(
 /**
  * Extract context from work item body for transition detection
  */
-export function extractTransitionContext(
-  item: WorkItem,
-  body: string,
-  children: WorkItem[],
-  recentNotes: string[]
-): Parameters<typeof detectTransition>[1] {
+export function extractTransitionContext(item: WorkItem, body: string, children: WorkItem[], recentNotes: string[]): Parameters<typeof detectTransition>[1] {
   const safeChildren = children ?? [];
-  
+
   return {
     bodyLength: body.length,
     hasSuccessCriteria: !!item.successCriteria,
@@ -174,4 +169,3 @@ export interface BreakdownSuggestion {
   }>;
   prompt: string;
 }
-

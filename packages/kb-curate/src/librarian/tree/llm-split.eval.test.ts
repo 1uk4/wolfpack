@@ -1,7 +1,7 @@
 /**
  * Eval of the LLM-proposed, vector-validated split on the frozen real sections (see tree-rules.eval.test.ts for
  * the fixtures). The LLM is stubbed with the haiku partitions recorded in the split experiment
- * (fixtures/tree-eval/llm-partitions.json, ids resolved to full entry ids). For a SUBSET of a fixture section
+ * (__fixtures__/llm-partitions.json, ids resolved to full entry ids). For a SUBSET of a fixture section
  * (the insert path grows a leaf one entry at a time) the stub answers with the same categorisation restricted to
  * the members present; an entry it never categorised goes to "doesn't fit".
  *
@@ -26,13 +26,24 @@ import { ari, DEFAULT_RULES, type Vec } from "./tree-rules.js";
 /** The join bar off: these shapes were measured without it (it joins leftovers to their closest group; see tree-rules.test.ts). */
 const NO_JOIN = { ...DEFAULT_RULES, joinLeftovers: false };
 
-interface Fx { id: string; title: string; summary: string; vec: Vec }
-const F = JSON.parse(readFileSync(new URL("../../../test/fixtures/tree-eval/sections.json", import.meta.url), "utf-8")) as {
-  sections: Record<string, { title: string; entries: Fx[] }>; grabBag: Fx[];
+interface Fx {
+  id: string;
+  title: string;
+  summary: string;
+  vec: Vec;
+}
+const F = JSON.parse(readFileSync(new URL("./__fixtures__/sections.json", import.meta.url), "utf-8")) as {
+  sections: Record<string, { title: string; entries: Fx[] }>;
+  grabBag: Fx[];
 };
-const P = JSON.parse(readFileSync(new URL("../../../test/fixtures/tree-eval/llm-partitions.json", import.meta.url), "utf-8")) as
-  Record<string, { categories: Array<{ name: string; ids: string[] }>; doesntFit: string[] }>;
-const CONSOLE = "sec-kitchen-Xvhq6R", WORK = "sec-kitchen-RU4PVv", GRAD = "sec-kitchen-J8KiD9", GAME = "sec-orchard-gtT6T1";
+const P = JSON.parse(readFileSync(new URL("./__fixtures__/llm-partitions.json", import.meta.url), "utf-8")) as Record<
+  string,
+  { categories: Array<{ name: string; ids: string[] }>; doesntFit: string[] }
+>;
+const CONSOLE = "sec-kitchen-JBWiNf",
+  WORK = "sec-kitchen-Xnk95W",
+  GRAD = "sec-kitchen-m9HJn6",
+  GAME = "sec-orchard-uVLCqD";
 const set = (id: string) => F.sections[id].entries;
 
 /** id → category name, from the recorded partitions. */
@@ -47,7 +58,8 @@ const stub = (): Partitioner & { calls: string[][] } => {
     const dnf: string[] = [];
     for (const m of members) {
       const c = known.get(m.id);
-      if (!c) dnf.push(m.id); else byCat.set(c, [...(byCat.get(c) ?? []), m.id]);
+      if (!c) dnf.push(m.id);
+      else byCat.set(c, [...(byCat.get(c) ?? []), m.id]);
     }
     return { categories: [...byCat].sort().map(([c, ids]) => ({ name: c.split("/")[1], ids })), doesntFit: dnf };
   }) as Partitioner & { calls: string[][] };
@@ -65,13 +77,23 @@ describe("B: the validated LLM partition on the real sections (size gate off)", 
     expect(v.decision).toBeUndefined();
     expect(v.reason).toBe("low-coverage");
     expect(v.categories!.filter((c) => c.kept)).toHaveLength(4);
-    expect(v.categories!.filter((c) => !c.kept).map((c) => c.name).sort()).toEqual(["Kitchen equipment and tools"]);
+    expect(
+      v
+        .categories!.filter((c) => !c.kept)
+        .map((c) => c.name)
+        .sort(),
+    ).toEqual(["Kitchen equipment and tools"]);
   });
   it("Work Item Tracking: only two categories survive, so the split is rejected (fewer-than-three-groups)", async () => {
     const v = await judge(set(WORK));
     expect(v.decision).toBeUndefined();
     expect(v.reason).toBe("fewer-than-three-groups");
-    expect(v.categories!.filter((c) => c.kept).map((c) => c.name).sort()).toEqual(["Companion planting maps", "Composting, cleanup and seasonal turnover"]);
+    expect(
+      v
+        .categories!.filter((c) => c.kept)
+        .map((c) => c.name)
+        .sort(),
+    ).toEqual(["Companion planting maps", "Composting, cleanup and seasonal turnover"]);
   });
   it("Graduation: two groups, rejected (fewer-than-three-groups); Game Tracking: no coherent category", async () => {
     const g = await judge(set(GRAD));
@@ -87,7 +109,8 @@ describe("B: the validated LLM partition on the real sections (size gate off)", 
     expect(v.doesntFit).toHaveLength(14);
   });
   it("deterministic: the same verdict every time", async () => {
-    const a = await judge(set(CONSOLE)), b = await judge([...set(CONSOLE)].reverse());
+    const a = await judge(set(CONSOLE)),
+      b = await judge([...set(CONSOLE)].reverse());
     expect(b.decision).toEqual(a.decision);
   });
 });
@@ -117,8 +140,11 @@ describe("B: acceptance — one-by-one inserts vs rebuild", () => {
   const cases: Array<[string, Fx[], boolean]> = [
     // [name, entries, equivalent]. Measured ARI of inserts vs rebuild with the stay-in-parent placement rule:
     // Work Item Tracking .76 (was .36), Console Chat .32 (was .38), the rest 1.00.
-    ["Console Chat (30)", set(CONSOLE), true], ["Work Item Tracking (14)", set(WORK), true], ["Graduation (9)", set(GRAD), true],
-    ["Game Tracking (9)", set(GAME), true], ["grab bag (14)", F.grabBag, true],
+    ["Console Chat (30)", set(CONSOLE), true],
+    ["Work Item Tracking (14)", set(WORK), true],
+    ["Graduation (9)", set(GRAD), true],
+    ["Game Tracking (9)", set(GAME), true],
+    ["grab bag (14)", F.grabBag, true],
   ];
   async function run(fx: Fx[]) {
     const entries = toEntries(fx);
@@ -130,7 +156,14 @@ describe("B: acceptance — one-by-one inserts vs rebuild", () => {
     const st: RebuildState = { sections: [], assignment: new Map() };
     const vec = new Map<string, number[]>();
     for (const e of [...entries].sort((a, b) => (a.id < b.id ? -1 : 1))) await insertEntry(st, e, vec, "wp", NO_JOIN, { partitioner: spy, cache, info });
-    const lab = (s: RebuildState) => { const m = new Map<string, number>(); return ids.map((i) => { const x = s.assignment.get(i)!; if (!m.has(x)) m.set(x, m.size); return m.get(x)!; }); };
+    const lab = (s: RebuildState) => {
+      const m = new Map<string, number>();
+      return ids.map((i) => {
+        const x = s.assignment.get(i)!;
+        if (!m.has(x)) m.set(x, m.size);
+        return m.get(x)!;
+      });
+    };
     return { ari: ari(lab(reb.state), lab(st)), st, vec, spy, cache, info };
   }
 
@@ -140,17 +173,31 @@ describe("B: acceptance — one-by-one inserts vs rebuild", () => {
     // category has too few coherent members at that moment to survive, so its entries are absorbed by the neighbouring child
     // (17/5/8 instead of 16/5/4/5), and a child of 8 is never re-judged (<= splitAbove). Closing it needs re-judging a parent's
     // subtree as it grows (ancestor repair / depth-weighted stability), the deferred repairPath work. `it.fails` flags the day it passes.
-    (equivalent ? it : it.fails)(`${name}: inserts group like the rebuild (ARI >= .7)`, async () => {
-      expect((await run(fx)).ari, name).toBeGreaterThanOrEqual(0.7);
-    }, 300_000);
+    (equivalent ? it : it.fails)(
+      `${name}: inserts group like the rebuild (ARI >= .7)`,
+      async () => {
+        expect((await run(fx)).ari, name).toBeGreaterThanOrEqual(0.7);
+      },
+      300_000,
+    );
 
     it(`${name}: a second pass changes nothing, and the LLM is asked at most once per member set`, async () => {
       const { st, vec, spy, cache, info } = await run(fx);
-      const distinct = () => new Set(spy.mock.calls.map((c) => c[0].members.map((m) => m.id).sort().join(",")));
+      const distinct = () =>
+        new Set(
+          spy.mock.calls.map((c) =>
+            c[0].members
+              .map((m) => m.id)
+              .sort()
+              .join(","),
+          ),
+        );
       expect(distinct().size).toBe(spy.mock.calls.length);
       const snap = () => JSON.stringify({ s: st.sections.map((s) => [s.id, s.parent, s.memberCount]), a: [...st.assignment].sort() });
       const before = snap();
-      const pass = async () => { for (const s of [...st.sections]) expect(await repairPath(st, String(s.id), vec, "wp", NO_JOIN, { partitioner: spy, cache, info })).toEqual([]); };
+      const pass = async () => {
+        for (const s of [...st.sections]) expect(await repairPath(st, String(s.id), vec, "wp", NO_JOIN, { partitioner: spy, cache, info })).toEqual([]);
+      };
       // A section the inserts never landed in (a parent holding > splitAbove leftovers) is judged for the first time here,
       // which may ask once for its member set; after that, passes are free.
       await pass();

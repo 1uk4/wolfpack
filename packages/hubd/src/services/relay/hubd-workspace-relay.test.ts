@@ -45,7 +45,11 @@ const enc = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64");
 async function machine(hostId: string, wolf: string, onReq: (m: Machine, r: Req) => void) {
   const pack = await fetch(`${hub.url}/v1/pack`, { headers: OP });
   const ifMatch = pack.status === 404 ? {} : { "If-Match": pack.headers.get("etag") ?? "" };
-  const r = await fetch(`${hub.url}/v1/wolves`, { method: "POST", headers: { ...OP, ...ifMatch, "Content-Type": "application/json" }, body: JSON.stringify({ name: wolf }) });
+  const r = await fetch(`${hub.url}/v1/wolves`, {
+    method: "POST",
+    headers: { ...OP, ...ifMatch, "Content-Type": "application/json" },
+    body: JSON.stringify({ name: wolf }),
+  });
   if (!r.ok && r.status !== 409) throw new Error(`register: ${r.status}`);
   const ws = new WebSocket(hub.url.replace("http", "ws") + "/v1/link", { headers: { Authorization: `Bearer ${mintWorker(hostId)}` } });
   open.push(ws);
@@ -62,7 +66,12 @@ async function machine(hostId: string, wolf: string, onReq: (m: Machine, r: Req)
   await eventually(() => frames.some((f) => f.t === "welcome"), "welcome");
   return m;
 }
-interface Machine { ws: WebSocket; frames: LinkFrame[]; send: (f: unknown) => void; reqs: () => Req[] }
+interface Machine {
+  ws: WebSocket;
+  frames: LinkFrame[];
+  send: (f: unknown) => void;
+  reqs: () => Req[];
+}
 const json = (m: Machine, r: Req, status: number, body: unknown) => {
   m.send({ t: "res", id: r.id, status, headers: { "content-type": "application/json" } });
   m.send({ t: "chunk", id: r.id, seq: 0, enc: "b64", data: enc(body) });

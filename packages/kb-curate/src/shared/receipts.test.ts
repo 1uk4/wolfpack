@@ -18,23 +18,62 @@ const contribution = (denTopicId: string, hex: string, domainHint: string) =>
 
 describe("readReceiptPage", () => {
   it("one topic sent to two workspaces reads as two receipts, each naming its own workspace and decision", async () => {
-    writeReceipt(roots, "ranger", contribution("alpha", "aaaaaaaaaa", "demo"), "create", "kb-demo-a1b2c3d", { route: "new", candidates: [], target: "kb-demo-a1b2c3d" }, undefined, "demo");
+    writeReceipt(
+      roots,
+      "ranger",
+      contribution("alpha", "aaaaaaaaaa", "demo"),
+      "create",
+      "kb-demo-a1b2c3d",
+      { route: "new", candidates: [], target: "kb-demo-a1b2c3d" },
+      undefined,
+      "demo",
+    );
     writeReceipt(roots, "ranger", contribution("alpha", "bbbbbbbbbb", "acme"), "reject", "not knowledge for this workspace", undefined, undefined, "acme");
     const page = await readReceiptPage(dir);
     expect(page.receipts.map((r) => ContributionReceiptSchema.parse(r))).toEqual([
-      { id: "alpha-aaaaaaaaaa", denTopicId: "alpha", hashTag: "aaaaaaaaaa", workspace: "demo", decision: "create", targetId: "kb-demo-a1b2c3d", targets: ["kb-demo-a1b2c3d"], processed: expect.any(String) },
-      { id: "alpha-bbbbbbbbbb", denTopicId: "alpha", hashTag: "bbbbbbbbbb", workspace: "acme", decision: "reject", reason: "not knowledge for this workspace", processed: expect.any(String) },
+      {
+        id: "alpha-aaaaaaaaaa",
+        denTopicId: "alpha",
+        hashTag: "aaaaaaaaaa",
+        workspace: "demo",
+        decision: "create",
+        targetId: "kb-demo-a1b2c3d",
+        targets: ["kb-demo-a1b2c3d"],
+        processed: expect.any(String),
+      },
+      {
+        id: "alpha-bbbbbbbbbb",
+        denTopicId: "alpha",
+        hashTag: "bbbbbbbbbb",
+        workspace: "acme",
+        decision: "reject",
+        reason: "not knowledge for this workspace",
+        processed: expect.any(String),
+      },
     ]);
   });
 
   it("reads receipts written before decision and workspace existed (outcome only), taking the workspace from the handled contribution", async () => {
     mkdirSync(join(tmp, "lane", "_processed"), { recursive: true });
-    writeFileSync(join(dir, "old-cccccccccc.md"), "---\nfrom: ranger\nden_topic_id: old\noutcome: merge\nprocessed: 2026-10-01 09:00\nrouting: {\"route\":\"alias\",\"candidates\":[],\"target\":\"kb-demo-feed001\",\"targets\":[\"kb-demo-feed001\",\"kb-demo-feed002\"]}\n---\n\nkb-demo-feed001\n");
+    writeFileSync(
+      join(dir, "old-cccccccccc.md"),
+      '---\nfrom: ranger\nden_topic_id: old\noutcome: merge\nprocessed: 2026-10-01 09:00\nrouting: {"route":"alias","candidates":[],"target":"kb-demo-feed001","targets":["kb-demo-feed001","kb-demo-feed002"]}\n---\n\nkb-demo-feed001\n',
+    );
     writeFileSync(join(tmp, "lane", "_processed", "old-cccccccccc.md"), "---\nfrom: ranger\nden_topic_id: old\ndomain_hint: demo\n---\n\nbody\n");
-    writeFileSync(join(dir, "held-dddddddddd.md"), "---\nfrom: ranger\nden_topic_id: held\noutcome: unclassified\nprocessed: 2026-10-01 09:00\n---\n\npending domain: howler\n");
+    writeFileSync(
+      join(dir, "held-dddddddddd.md"),
+      "---\nfrom: ranger\nden_topic_id: held\noutcome: unclassified\nprocessed: 2026-10-01 09:00\n---\n\npending domain: howler\n",
+    );
     const all = (await readReceiptPage(dir, { handledDir: join(tmp, "lane", "_processed") })).receipts;
     expect(all.find((r) => r.id === "old-cccccccccc")).toEqual({
-      id: "old-cccccccccc", denTopicId: "old", hashTag: "cccccccccc", workspace: "demo", decision: "merge", targetId: "kb-demo-feed001", targets: ["kb-demo-feed001", "kb-demo-feed002"], processed: "2026-10-01 09:00",
+      id: "old-cccccccccc",
+      denTopicId: "old",
+      hashTag: "cccccccccc",
+      workspace: "demo",
+      decision: "merge",
+      targetId: "kb-demo-feed001",
+      targets: ["kb-demo-feed001", "kb-demo-feed002"],
+      processed: "2026-10-01 09:00",
     });
     expect(all.find((r) => r.id === "held-dddddddddd")).toMatchObject({ decision: "parked", workspace: "howler", reason: "pending domain: howler" });
   });
@@ -46,7 +85,7 @@ describe("readReceiptPage", () => {
     writeFileSync(join(d, "ranger-ffffffffff.md"), "no frontmatter");
     const got = (await readReceiptPage(d)).receipts;
     expect(got.map((r) => [r.id, r.decision, r.reason])).toEqual([
-      ["ranger-eeeeeeeeee", "parked", "unreadable receipt: unknown outcome \"bogus\""],
+      ["ranger-eeeeeeeeee", "parked", 'unreadable receipt: unknown outcome "bogus"'],
       ["ranger-ffffffffff", "parked", "unreadable receipt: no frontmatter"],
     ]);
   });

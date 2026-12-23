@@ -1,18 +1,18 @@
-// Shared by check-imports.mjs and check-sizes.mjs: lists non-test source files under packages/*.
+// Shared by check-imports.mjs and check-sizes.mjs: lists non-test source files under packages/* (check-sizes adds apps/ and scripts/).
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 const SOURCE = /\.(ts|tsx|mts|js|mjs|cjs)$/;
 const TEST = /\.(test|spec)\.[cm]?[jt]sx?$|(^|\/)__tests__\//;
-const SKIP = new Set(["dist", "node_modules", ".next", "fixtures"]);
+const SKIP = new Set(["dist", "node_modules", ".next", "__fixtures__"]);
 
 /** True for a test file or a file in a testing/ helper folder. */
 export function isTestOnly(path) {
   return TEST.test(path) || /(^|\/)testing\//.test(path);
 }
 
-/** Paths (relative to root, "/" separated) of source files under packages/; tests only with includeTests. */
-export function sourceFiles(root, { includeTests = false } = {}) {
+/** Paths (relative to root, "/" separated) of source files under the given top dirs (default packages/); tests only with includeTests. */
+export function sourceFiles(root, { includeTests = false, dirs = ["packages"] } = {}) {
   const out = [];
   const walk = (rel) => {
     for (const name of readdirSync(join(root, rel))) {
@@ -22,6 +22,12 @@ export function sourceFiles(root, { includeTests = false } = {}) {
       else if (SOURCE.test(name) && !name.endsWith(".d.ts") && (includeTests || !TEST.test(r))) out.push(r);
     }
   };
-  try { walk("packages"); } catch { /* no packages dir */ }
+  for (const d of dirs) {
+    try {
+      walk(d);
+    } catch {
+      /* dir absent */
+    }
+  }
   return out;
 }

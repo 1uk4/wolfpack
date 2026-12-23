@@ -42,18 +42,31 @@ export class MemoryHost {
       const unsubBus = this.bus.subscribe(memoryActivityListener(opts.activity, mem));
       // Report the pool size at startup and every few minutes, so the console has a bar for a wolf that is quiet.
       const stopBeat = startMemoryObserveBeat(opts.activity, mem);
-      this.unsubActivity = () => { unsubBus(); stopBeat(); };
+      this.unsubActivity = () => {
+        unsubBus();
+        stopBeat();
+      };
     }
   }
 
   actionsFor(): MemoryActions | undefined {
     return this.d.opts.den ? memoryActionsFor(this.d.opts.den) : undefined;
   }
-  consolidating(): { jobId: string } | null { return this.inFlight; }
-  setConsolidating(v: { jobId: string } | null): void { this.inFlight = v; }
-  lastConsolidate(): LastConsolidate | null { return this.last; }
-  setLastConsolidate(v: LastConsolidate | null): void { this.last = v; }
-  emit(ev: Parameters<MemoryEventBus["emit"]>[0]): void { this.bus?.emit(ev); }
+  consolidating(): { jobId: string } | null {
+    return this.inFlight;
+  }
+  setConsolidating(v: { jobId: string } | null): void {
+    this.inFlight = v;
+  }
+  lastConsolidate(): LastConsolidate | null {
+    return this.last;
+  }
+  setLastConsolidate(v: LastConsolidate | null): void {
+    this.last = v;
+  }
+  emit(ev: Parameters<MemoryEventBus["emit"]>[0]): void {
+    this.bus?.emit(ev);
+  }
 
   stop(): void {
     this.stopPendingRetry?.();
@@ -66,7 +79,7 @@ export class MemoryHost {
 
   /**
    * The KB roots for a KB route. The graph and entry routes are read-only and served by any wolf with KB roots (a
-   * non-librarian reads its Syncthing mirror); a wolf without them (no KB_BASE / KB_OPS) answers `kb_unavailable` (409).
+   * non-librarian reads its hub-synced mirror); a wolf without them (no KB_BASE / KB_OPS) answers `kb_unavailable` (409).
    * The pipeline route additionally requires the librarian (checked at the route).
    */
   kbRoots(): KbRoots {
@@ -77,14 +90,21 @@ export class MemoryHost {
   /** How the last promote on this den ended (the bus keeps it; in memory only, so null after a restart). */
   lastPromote(): LastPromote | null {
     const ev = this.bus?.lastPromoteEvent?.();
-    if (ev?.type === "promote_finished") return { jobId: ev.jobId, at: ev.timestamp, result: "finished", consolidated: ev.consolidated, contributions: ev.contributions };
+    if (ev?.type === "promote_finished")
+      return { jobId: ev.jobId, at: ev.timestamp, result: "finished", consolidated: ev.consolidated, contributions: ev.contributions };
     if (ev?.type === "promote_failed") return { jobId: ev.jobId, at: ev.timestamp, result: "failed", message: ev.message };
     return null;
   }
 
   planContext() {
     const c = this.d.opts.memoryConfig?.consolidation;
-    return { wolf: this.d.name, ...(c ? { running: { threshold: c.threshold, poolTarget: c.poolTarget, trigger: c.trigger } } : {}), ...(this.d.opts.wolfHome ? { wolfHome: this.d.opts.wolfHome } : {}), ...(this.d.opts.env ? { env: this.d.opts.env } : {}), ...(this.d.opts.modelTable ? { modelTable: this.d.opts.modelTable } : {}) };
+    return {
+      wolf: this.d.name,
+      ...(c ? { running: { threshold: c.threshold, poolTarget: c.poolTarget, trigger: c.trigger } } : {}),
+      ...(this.d.opts.wolfHome ? { wolfHome: this.d.opts.wolfHome } : {}),
+      ...(this.d.opts.env ? { env: this.d.opts.env } : {}),
+      ...(this.d.opts.modelTable ? { modelTable: this.d.opts.modelTable } : {}),
+    };
   }
 
   readInput() {
@@ -92,7 +112,15 @@ export class MemoryHost {
       den: this.d.opts.den,
       extensionInstalled: this.d.opts.memoryExtension,
       running: this.d.opts.den ? memoryActionsFor(this.d.opts.den) !== undefined : false,
-      config: this.d.opts.memoryConfig ?? { sandbox: false, consolidation: { threshold: DEFAULT_CONSOLIDATION.threshold, poolTarget: DEFAULT_CONSOLIDATION.poolTarget, trigger: DEFAULT_CONSOLIDATION.trigger, interval: DEFAULT_CONSOLIDATION.interval } },
+      config: this.d.opts.memoryConfig ?? {
+        sandbox: false,
+        consolidation: {
+          threshold: DEFAULT_CONSOLIDATION.threshold,
+          poolTarget: DEFAULT_CONSOLIDATION.poolTarget,
+          trigger: DEFAULT_CONSOLIDATION.trigger,
+          interval: DEFAULT_CONSOLIDATION.interval,
+        },
+      },
     };
   }
 
@@ -147,7 +175,10 @@ export class MemoryHost {
         if (r.kind === "error" || r.kind === "unconfigured") throw new Error("work api unavailable");
         return r.kind === "ok" && r.item.archived === true;
       },
-      retry: async () => { const a = memoryActionsFor(den); if (a) await a.consolidate(); },
+      retry: async () => {
+        const a = memoryActionsFor(den);
+        if (a) await a.consolidate();
+      },
       isBusy: () => memoryActionsFor(den)?.isBusy() ?? true,
       log: (l) => console.error(`[wolfd] ${l}`),
     });

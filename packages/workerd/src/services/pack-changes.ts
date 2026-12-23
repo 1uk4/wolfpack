@@ -44,7 +44,12 @@ export interface WolfChange {
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /** Per wolf (those in `wolves`, present in both revisions), which keys changed. A wolf absent from `prev` has no previous run to restart: it is not listed. */
-export function classifyPackChange(prev: PackFile, next: PackFile, wolves: readonly string[], rules: readonly ChangeRule[] = CHANGE_RULES): Map<string, WolfChange> {
+export function classifyPackChange(
+  prev: PackFile,
+  next: PackFile,
+  wolves: readonly string[],
+  rules: readonly ChangeRule[] = CHANGE_RULES,
+): Map<string, WolfChange> {
   const out = new Map<string, WolfChange>();
   for (const name of wolves) {
     const a = prev.wolves[name];

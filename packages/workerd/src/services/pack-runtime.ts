@@ -37,7 +37,13 @@ export interface PackRuntime {
 }
 
 export function createPackRuntime(o: PackRuntimeOptions): PackRuntime {
-  const sync: PackSync = createPackSync({ hubUrl: o.hubUrl, token: o.token, cacheFile: `${o.stateDir}/pack-cache.json`, ...(o.fetch ? { fetch: o.fetch } : {}), ...(o.log ? { log: o.log } : {}) });
+  const sync: PackSync = createPackSync({
+    hubUrl: o.hubUrl,
+    token: o.token,
+    cacheFile: `${o.stateDir}/pack-cache.json`,
+    ...(o.fetch ? { fetch: o.fetch } : {}),
+    ...(o.log ? { log: o.log } : {}),
+  });
   let pack = sync.cached();
   let timer: NodeJS.Timeout | undefined;
   let busy: Promise<void> | undefined;
@@ -56,7 +62,14 @@ export function createPackRuntime(o: PackRuntimeOptions): PackRuntime {
     const now = localText();
     if (now === localSeen) return;
     localSeen = now;
-    if (pack && !first) void (async () => { try { await o.onChange?.(pack!, pack); } catch (e) { o.log?.(`[workerd] local.yaml change failed: ${e instanceof Error ? e.message : String(e)}`); } })();
+    if (pack && !first)
+      void (async () => {
+        try {
+          await o.onChange?.(pack!, pack);
+        } catch (e) {
+          o.log?.(`[workerd] local.yaml change failed: ${e instanceof Error ? e.message : String(e)}`);
+        }
+      })();
   };
   const local = (): LocalState | undefined => {
     try {

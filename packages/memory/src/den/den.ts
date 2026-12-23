@@ -163,7 +163,9 @@ interface TopicFile {
 /** Parse every topic file in `dir`; `idFromStem` maps a filename stem to the id when the frontmatter has none. */
 function readTopicFiles(dir: string, idFromStem: (stem: string) => string = (stem) => stem): TopicFile[] {
   if (!existsSync(dir)) return [];
-  const files = readdirSync(dir).filter((f) => f.endsWith(".md")).sort();
+  const files = readdirSync(dir)
+    .filter((f) => f.endsWith(".md"))
+    .sort();
   return files.map((file) => {
     const filePath = join(dir, file);
     const { fields, body } = parseFrontmatter(readFileSync(filePath, "utf-8"));
@@ -213,14 +215,10 @@ export function writeDenTopic(
     /** Set false (with a reason) to keep the topic in the den but out of the KB. */
     promotable?: boolean;
     promotableReason?: string;
-    /** Hash of the session body consolidate wrote; a later mismatch means the file was edited by hand. */
-    sessionHash?: string;
   },
   /** The existing file to overwrite when its name differs from `<id>.md`. */
   existing?: {
     filePath: string;
-    /** The file is untouched by hand (its body hash matched): title and summary follow the new body too. */
-    refreshMeta?: boolean;
   },
   /** Focus layout: the place to file the topic in (folder and `place:` frontmatter). A copy of the id in another place is removed after the write. */
   place?: Place,
@@ -228,16 +226,20 @@ export function writeDenTopic(
   ensureDenDirs(denRoot);
   const existingPath = existing?.filePath;
   // The one default for a focus den: no place given means the existing file's place, else the inbox (never the invisible legacy folder).
-  const given = place ?? (denLayout(denRoot) === "focus"
-    ? listPlaces(denRoot).find((p) => existingPath !== undefined && placeDir(denRoot, p) === dirname(existingPath)) ?? ({ kind: "inbox" } as Place)
-    : undefined);
+  const given =
+    place ??
+    (denLayout(denRoot) === "focus"
+      ? (listPlaces(denRoot).find((p) => existingPath !== undefined && placeDir(denRoot, p) === dirname(existingPath)) ?? ({ kind: "inbox" } as Place))
+      : undefined);
   const placed = given && given.kind !== "legacy" ? given : undefined;
   const targetDir = placed ? placeDir(denRoot, placed) : undefined;
   if (targetDir) mkdirSync(targetDir, { recursive: true });
   const filePath = targetDir
-    ? existingPath && dirname(existingPath) === targetDir ? existingPath : join(targetDir, `${topic.id}.md`)
-    : existingPath ?? join(denTopicsDir(denRoot), `${topic.id}.md`);
-  writeTopicFile(topic, existingPath, existing?.refreshMeta, filePath, placed);
+    ? existingPath && dirname(existingPath) === targetDir
+      ? existingPath
+      : join(targetDir, `${topic.id}.md`)
+    : (existingPath ?? join(denTopicsDir(denRoot), `${topic.id}.md`));
+  writeTopicFile(topic, existingPath, filePath, placed);
   if (!placed) return;
   // Never filed twice: only now that the new copy is written, drop the old one(s).
   const stale = new Set<string>(existingPath ? [existingPath] : []);
@@ -245,32 +247,20 @@ export function writeDenTopic(
   for (const f of stale) if (f !== filePath && existsSync(f)) unlinkSync(f);
 }
 
-function writeTopicFile(
-  topic: Parameters<typeof writeDenTopic>[1],
-  existingPath: string | undefined,
-  refreshMeta: boolean | undefined,
-  filePath: string,
-  placed: Place | undefined,
-): void {
-  const existing = { refreshMeta };
-
+function writeTopicFile(topic: Parameters<typeof writeDenTopic>[1], existingPath: string | undefined, filePath: string, placed: Place | undefined): void {
   // Updating an existing file: keep its frontmatter (hand-set title, summary, promotable, related, work, feature, ...)
-  // and refresh only what the new body drives: updated, session_hash, and promotable when the gate holds the topic.
+  // and refresh only what the new body drives: updated, and promotable when the gate holds the topic.
   if (existingPath && existsSync(existingPath)) {
     const m = /^---\n([\s\S]*?)\n---\n?/.exec(readFileSync(existingPath, "utf-8"));
     if (m) {
-      const set: Record<string, string> = { updated: topic.updated };
-      if (existing?.refreshMeta) {
-        set.title = topic.title;
-        set.summary = topic.summary;
-      }
-      if (topic.sessionHash) set.session_hash = topic.sessionHash;
+      const set: Record<string, string> = { updated: topic.updated, title: topic.title, summary: topic.summary };
       if (topic.domain) set.domain = topic.domain;
       if (placed) set.place = placeKey(placed);
       const kept = m[1].split("\n");
       // A hold the gate set carries a promotable_reason; a hand-set flag has none. Once the gate passes, drop only the former.
       const gateHeld = kept.some((l) => /^promotable_reason:/.test(l));
-      const drop = new Set<string>(topic.promotable !== false && gateHeld ? ["promotable", "promotable_reason"] : []);
+      // session_hash is a retired stamp from old files: drop it on every rewrite.
+      const drop = new Set<string>(["session_hash", ...(topic.promotable !== false && gateHeld ? ["promotable", "promotable_reason"] : [])]);
       if (topic.promotable === false) {
         set.promotable = "false";
         set.promotable_reason = (topic.promotableReason ?? "").replace(/\s+/g, " ").trim();
@@ -281,7 +271,11 @@ function writeTopicFile(
         const key = /^([A-Za-z_][\w-]*):/.exec(line)?.[1];
         if (key && drop.has(key)) continue;
         if (key && key in set) {
-          if (key === "domain") { out.push(line); done.add(key); continue; } // a hand-set domain wins
+          if (key === "domain") {
+            out.push(line);
+            done.add(key);
+            continue;
+          } // a hand-set domain wins
           out.push(`${key}: ${set[key]}`);
           done.add(key);
         } else out.push(line);
@@ -301,10 +295,7 @@ function writeTopicFile(
     `updated: ${topic.updated}`,
     ...(topic.domain ? [`domain: ${topic.domain}`] : []),
     ...(placed ? [`place: ${placeKey(placed)}`] : []),
-    ...(topic.sessionHash ? [`session_hash: ${topic.sessionHash}`] : []),
-    ...(topic.promotable === false
-      ? ["promotable: false", `promotable_reason: ${(topic.promotableReason ?? "").replace(/\s+/g, " ").trim()}`]
-      : []),
+    ...(topic.promotable === false ? ["promotable: false", `promotable_reason: ${(topic.promotableReason ?? "").replace(/\s+/g, " ").trim()}`] : []),
   ];
 
   if (relatedArr.length > 0) {
@@ -326,14 +317,12 @@ export function bodyHash(body: string): string {
   return createHash("sha256").update(body.trim()).digest("hex").slice(0, 16);
 }
 
-/** What consolidate needs to know about an existing den topic file to decide whether a hand edit is in it. */
+/** What consolidate needs to know about an existing den topic file: where it is and its body. */
 export interface DenTopicState {
-  sessionHash: string | null;
   body: string;
   filePath: string;
   /** The `updated` frontmatter stamp (UTC, "YYYY-MM-DD HH:MM"). */
   updated: string;
-  mtimeMs: number;
   /** Focus layout only: the place the file lives in. */
   place?: Place;
 }
@@ -341,18 +330,15 @@ export interface DenTopicState {
 /** Every den topic file's state, keyed by the frontmatter id (the key readDenTopics uses), not the file name. A focus den reads every place. */
 export function readDenTopicStates(denRoot: string): Map<string, DenTopicState> {
   const out = new Map<string, DenTopicState>();
-  const dirs: Array<{ dir: string; place?: Place }> = denLayout(denRoot) === "focus"
-    ? listPlaces(denRoot).map((place) => ({ dir: placeDir(denRoot, place), place }))
-    : [{ dir: denTopicsDir(denRoot) }];
-  for (const { topic, fields, mtimeMs, place } of dirs.flatMap((d) => readTopicFiles(d.dir).map((f) => ({ ...f, place: d.place })))) {
+  const dirs: Array<{ dir: string; place?: Place }> =
+    denLayout(denRoot) === "focus" ? listPlaces(denRoot).map((place) => ({ dir: placeDir(denRoot, place), place })) : [{ dir: denTopicsDir(denRoot) }];
+  for (const { topic, place } of dirs.flatMap((d) => readTopicFiles(d.dir).map((f) => ({ ...f, place: d.place })))) {
     if (!preferCopy({ updated: topic.updated, place }, out.get(topic.id))) continue;
     out.set(topic.id, {
       ...(place ? { place } : {}),
-      sessionHash: fields.session_hash ? String(fields.session_hash) : null,
       body: topic.body,
       filePath: topic.filePath,
       updated: topic.updated,
-      mtimeMs,
     });
   }
   return out;
@@ -390,15 +376,9 @@ export function getConsolidatedSessions(denRoot: string): SessionRecord[] {
 /**
  * Mark a session as consolidated.
  */
-export function markSessionConsolidated(
-  denRoot: string,
-  sessionId: string,
-  topicsProcessed: number
-): void {
+export function markSessionConsolidated(denRoot: string, sessionId: string, topicsProcessed: number): void {
   ensureDenDirs(denRoot);
-  const records = getConsolidatedSessions(denRoot).filter(
-    (r) => r.sessionId !== sessionId
-  );
+  const records = getConsolidatedSessions(denRoot).filter((r) => r.sessionId !== sessionId);
   // Upsert: a session can be promoted many times as it grows; keep one record
   // per session (the latest), not a duplicate per promote.
   records.push({
@@ -406,10 +386,7 @@ export function markSessionConsolidated(
     consolidatedAt: new Date().toISOString(),
     topicsProcessed,
   });
-  atomicWrite(
-    join(denRoot, "memory", "sessions.json"),
-    JSON.stringify(records, null, 2) + "\n"
-  );
+  atomicWrite(join(denRoot, "memory", "sessions.json"), JSON.stringify(records, null, 2) + "\n");
 }
 
 /**

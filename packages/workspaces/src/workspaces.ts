@@ -61,12 +61,7 @@ export function branchSlug(branch: string): string {
 
 /** Throws unless the slug is safe to embed in a branch name and a path. */
 export function assertSlug(slug: string, what = "slug"): void {
-  if (
-    !/^[a-z0-9][a-z0-9._-]*$/i.test(slug) ||
-    slug.includes("..") ||
-    slug.includes("--") ||
-    slug.toLowerCase().endsWith(".lock")
-  ) {
+  if (!/^[a-z0-9][a-z0-9._-]*$/i.test(slug) || slug.includes("..") || slug.includes("--") || slug.toLowerCase().endsWith(".lock")) {
     throw new Error(`invalid ${what} ${JSON.stringify(slug)}: use letters, digits, ".", "_" and "-" (no "..", no "--", no trailing ".lock")`);
   }
 }
@@ -98,7 +93,13 @@ export function childBranch(featureSlug: string, childSlug: string): string {
  */
 export function workspacePath(root: string, repoName: string, branch: string, mainDir?: string): string {
   if (mainDir) {
-    const real = (p: string) => { try { return realpathSync.native(p); } catch { return resolve(p); } };
+    const real = (p: string) => {
+      try {
+        return realpathSync.native(p);
+      } catch {
+        return resolve(p);
+      }
+    };
     const rel = relative(real(root), real(mainDir));
     const first = rel.split(sep)[0];
     if (rel && first && first !== ".." && !isAbsolute(rel) && rel.includes(sep)) return join(root, first, branchSlug(branch));
@@ -147,7 +148,10 @@ async function worktreeOf(dir: string, branch: string): Promise<string | null> {
 }
 
 async function exists(p: string): Promise<boolean> {
-  return stat(p).then(() => true, () => false);
+  return stat(p).then(
+    () => true,
+    () => false,
+  );
 }
 
 async function ensureWorktree(repo: RepoInfo, branch: string, path: string, startPoint: string): Promise<Workspace> {
@@ -199,12 +203,7 @@ export async function ensureFeatureWorkspace(opts: {
 }
 
 /** Create feat/<slug>--<child> cut from the feature branch, plus its worktree (idempotent). */
-export async function createChildWorkspace(opts: {
-  root: string;
-  featureWs: Workspace;
-  featureSlug: string;
-  childSlug: string;
-}): Promise<Workspace> {
+export async function createChildWorkspace(opts: { root: string; featureWs: Workspace; featureSlug: string; childSlug: string }): Promise<Workspace> {
   const { featureWs } = opts;
   const branch = childBranch(opts.featureSlug, opts.childSlug);
   return ensureWorktree(featureWs.repo, branch, workspacePath(opts.root, featureWs.repo.name, branch, featureWs.repo.mainDir), featureWs.branch);
@@ -214,12 +213,7 @@ export async function createChildWorkspace(opts: {
  * A child with no feature: feat/home--<slug> cut from the current HEAD of `baseDir` (a checkout of `repo`), plus its
  * worktree (idempotent). Merging it back is left to the caller.
  */
-export async function createHomeChildWorkspace(opts: {
-  root: string;
-  repo: RepoInfo;
-  childSlug: string;
-  baseDir: string;
-}): Promise<Workspace> {
+export async function createHomeChildWorkspace(opts: { root: string; repo: RepoInfo; childSlug: string; baseDir: string }): Promise<Workspace> {
   const branch = childBranch("home", opts.childSlug);
   const head = await gitOk(opts.baseDir, ["rev-parse", "HEAD"]);
   return ensureWorktree(opts.repo, branch, workspacePath(opts.root, opts.repo.name, branch, opts.repo.mainDir), head);
@@ -238,7 +232,7 @@ async function removeWorkspace(ws: Workspace, force: boolean): Promise<void> {
 }
 
 async function assertOnBranch(ws: Workspace, role: string): Promise<void> {
-  const cur = (await gitOk(ws.path, ["branch", "--show-current"]));
+  const cur = await gitOk(ws.path, ["branch", "--show-current"]);
   if (cur !== ws.branch) {
     throw new Error(`${role} workspace ${ws.path} has ${cur === "" ? "a detached HEAD" : cur} checked out, expected ${ws.branch}`);
   }
@@ -252,7 +246,9 @@ function serialised<T>(key: string, fn: () => Promise<T>): Promise<T> {
   const run = prev.then(fn, fn);
   const tail = run.catch(() => undefined);
   mergeLocks.set(key, tail);
-  void tail.then(() => { if (mergeLocks.get(key) === tail) mergeLocks.delete(key); });
+  void tail.then(() => {
+    if (mergeLocks.get(key) === tail) mergeLocks.delete(key);
+  });
   return run;
 }
 
@@ -268,7 +264,9 @@ async function rebaseOnto(child: Workspace, featureWs: Workspace): Promise<Merge
   const rebase = await git(child.path, ["rebase", featureWs.branch]);
   if (rebase.code === 0) return null;
   const files = (await git(child.path, ["diff", "--name-only", "-z", "--diff-filter=U"])).stdout
-    .split("\0").map((s) => s.trim()).filter(Boolean);
+    .split("\0")
+    .map((s) => s.trim())
+    .filter(Boolean);
   const abort = await git(child.path, ["rebase", "--abort"]);
   if (abort.code !== 0) {
     throw new Error(`rebase of ${child.branch} failed and could not be aborted in ${child.path}: ${abort.stderr.trim()}`);
@@ -411,9 +409,10 @@ export function mergeChild(child: Workspace, featureWs: Workspace, hooks: MergeH
       const conflict = await rebaseOnto(child, featureWs);
       if (conflict) return { ...conflict, ...extra };
       await hooks.beforeFastForward?.(attempt);
-      const ff = opts.merge === "merge-commit"
-        ? await git(featureWs.path, ["merge", "--no-ff", "-m", `Merge ${child.branch} into ${featureWs.branch}`, child.branch])
-        : await git(featureWs.path, ["merge", "--ff-only", child.branch]);
+      const ff =
+        opts.merge === "merge-commit"
+          ? await git(featureWs.path, ["merge", "--no-ff", "-m", `Merge ${child.branch} into ${featureWs.branch}`, child.branch])
+          : await git(featureWs.path, ["merge", "--ff-only", child.branch]);
       if (ff.code === 0) {
         await removeWorkspace(child, true);
         await pruneBackups(featureWs.repo.mainDir, child.branch);

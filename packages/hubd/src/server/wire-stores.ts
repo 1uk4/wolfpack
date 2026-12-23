@@ -30,18 +30,32 @@ export async function wireStores(opts: HubOptions) {
   const stt = createStt(opts.stt);
   const prefs = createPrefsStore(opts.dataDir);
   const graphPositions = createGraphPositionsStore(opts.dataDir);
-  const usage = createUsageStore({ usageDir: opts.usageDir ?? join(opts.dataDir, "usage"), localLedgerDir: opts.localLedgerDir, localMachine: opts.localMachine });
+  const usage = createUsageStore({
+    usageDir: opts.usageDir ?? join(opts.dataDir, "usage"),
+    localLedgerDir: opts.localLedgerDir,
+    localMachine: opts.localMachine,
+  });
   const kbSettings = createKbSettingsStore(opts.dataDir, { modelsFile: opts.curator?.modelsFile });
   await kbSettings.load();
   /** knowledge.enabled off: contributions and graduation are refused (design 09 §11). Reads keep working. */
   const requireKnowledge = (what: string) => {
-    if (!kbSettings.effective().knowledge.enabled) throw new HubError("knowledge_disabled", `knowledge is off on this hub (knowledge.enabled): ${what} refused`);
+    if (!kbSettings.effective().knowledge.enabled)
+      throw new HubError("knowledge_disabled", `knowledge is off on this hub (knowledge.enabled): ${what} refused`);
   };
   return { updateManifests, releaseNotes, machineKeys, stt, prefs, graphPositions, usage, kbSettings, requireKnowledge };
 }
 
 /** The pack registry, with its write hook, signing key and wolf hand-off. */
-export function createHubRegistry(opts: HubOptions, d: { packId: string; bus: ReturnType<typeof createEventBus>; writerActor: AsyncLocalStorage<{ actor?: EventActor }>; writeWork: ReturnType<typeof createWorkWriter>["write"]; roots: KbRoots }) {
+export function createHubRegistry(
+  opts: HubOptions,
+  d: {
+    packId: string;
+    bus: ReturnType<typeof createEventBus>;
+    writerActor: AsyncLocalStorage<{ actor?: EventActor }>;
+    writeWork: ReturnType<typeof createWorkWriter>["write"];
+    roots: KbRoots;
+  },
+) {
   const { packId, bus, writerActor, writeWork, roots } = d;
   return createRegistry({
     dataDir: opts.dataDir,

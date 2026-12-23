@@ -21,7 +21,7 @@ import { sweep, emptyResult, type SweepContext, type SweepEvent, type SweepResul
 import { reorg, type ReorgResult } from "../reorg/reorg.js";
 import { countPending } from "../intake.js";
 import { readLedgerAsync, foldRegistry } from "@wolfpack/kb-store/store";
-import { createEmbedder, buildEntryVectors, currentEntryHashes, type CachedEmbedder } from "../state/embed.js";
+import { createEmbedder, buildEntryVectors, currentEntryHashesAsync, type CachedEmbedder } from "../state/embed.js";
 import { backoffRemainingMs, classifyError, noteInfraFailure, type Alert } from "../state/backoff.js";
 import { BudgetExceeded, SweepStuck } from "../state/park.js";
 import { noteDrainProgress, flushDrain } from "../state/drain.js";
@@ -184,7 +184,11 @@ async function runTick(opts: SweepTickOptions): Promise<SweepTickResult> {
       const failed = await withKbLock(roots, async () => tryRecoverAndRender(roots, opts.notify).failed);
       // outcome "backoff" is used on purpose WITHOUT touching the backoff state (backoff.json): it is the existing "did no work, retry next
       // run" outcome; setting real backoff state would delay the retry by minutes and raise outage alerts for a local file problem.
-      if (failed) return { outcome: "backoff", sweep: { ...emptyResult(), remaining: countPending(roots.opsRoot, { lane: opts.lane }).total, paused: failed, journalBad: badJournalNote(roots) } };
+      if (failed)
+        return {
+          outcome: "backoff",
+          sweep: { ...emptyResult(), remaining: countPending(roots.opsRoot, { lane: opts.lane }).total, paused: failed, journalBad: badJournalNote(roots) },
+        };
     } catch (err) {
       if (!(err instanceof KbLockBusy)) throw err;
     }
@@ -248,7 +252,13 @@ const ABORT_GRACE_MS = 60_000;
 const ABORT_REPEAT_MS = 5 * 60_000;
 const ABORT_CAP_MS = 5 * 60_000;
 
-interface AbortTiming { graceMs: number; repeatMs: number; capMs: number; warn: (m: string) => void; onStuck?: (stuck: boolean) => void }
+interface AbortTiming {
+  graceMs: number;
+  repeatMs: number;
+  capMs: number;
+  warn: (m: string) => void;
+  onStuck?: (stuck: boolean) => void;
+}
 
 /**
  * Run `run` under an outer budget. On expiry abort it and wait for it to really settle: warn after the grace and again every
@@ -259,7 +269,9 @@ async function sweepWithin<T>(ms: number, t: AbortTiming, run: (signal: AbortSig
   const controller = new AbortController();
   const real = run(controller.signal);
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const expired = new Promise<"expired">((r) => { timer = setTimeout(() => r("expired"), ms); });
+  const expired = new Promise<"expired">((r) => {
+    timer = setTimeout(() => r("expired"), ms);
+  });
   try {
     const first = await Promise.race([real, expired]);
     if (first !== "expired") return first;
@@ -279,18 +291,23 @@ async function sweepWithin<T>(ms: number, t: AbortTiming, run: (signal: AbortSig
   }, t.graceMs);
   graceTimer.unref();
   // Observe the real sweep to the end: it clears the stuck marker and the alerts whenever it settles, even after the tick gave up waiting.
-  const ended = real.then(
-    () => undefined,
-    (e) => {
-      if (e !== err) t.warn(`sweep: the aborted sweep ended with an error: ${e instanceof Error ? e.message : String(e)}`); // the abort reason itself is expected
-    },
-  ).finally(() => {
-    clearTimeout(graceTimer);
-    clearInterval(alertTimer);
-    t.onStuck?.(false);
-  });
+  const ended = real
+    .then(
+      () => undefined,
+      (e) => {
+        if (e !== err) t.warn(`sweep: the aborted sweep ended with an error: ${e instanceof Error ? e.message : String(e)}`); // the abort reason itself is expected
+      },
+    )
+    .finally(() => {
+      clearTimeout(graceTimer);
+      clearInterval(alertTimer);
+      t.onStuck?.(false);
+    });
   let capTimer: ReturnType<typeof setTimeout> | undefined;
-  const capped = new Promise<"cap">((r) => { capTimer = setTimeout(() => r("cap"), t.graceMs + t.capMs); capTimer.unref(); });
+  const capped = new Promise<"cap">((r) => {
+    capTimer = setTimeout(() => r("cap"), t.graceMs + t.capMs);
+    capTimer.unref();
+  });
   try {
     if ((await Promise.race([ended.then(() => "ended" as const), capped])) === "cap") throw new SweepStuck(ms, Math.round((t.graceMs + t.capMs) / 1000));
   } finally {
@@ -302,7 +319,14 @@ async function sweepWithin<T>(ms: number, t: AbortTiming, run: (signal: AbortSig
 /** An engine built on first use: the idle backlog step only needs one when a section is really due. */
 function lazyEngine(create: () => Engine): Engine {
   let e: Engine | undefined;
-  return new Proxy({} as Engine, { get: (_t, k) => { if (typeof k === "symbol" || k === "then" || k === "toJSON") return undefined; e ??= create(); const v = Reflect.get(e, k); return typeof v === "function" ? v.bind(e) : v; } });
+  return new Proxy({} as Engine, {
+    get: (_t, k) => {
+      if (typeof k === "symbol" || k === "then" || k === "toJSON") return undefined;
+      e ??= create();
+      const v = Reflect.get(e, k);
+      return typeof v === "function" ? v.bind(e) : v;
+    },
+  });
 }
 
 async function tick(opts: SweepTickOptions, idle = false): Promise<SweepTickResult> {
@@ -343,8 +367,38 @@ async function tick(opts: SweepTickOptions, idle = false): Promise<SweepTickResu
   };
 
   // Past the run budget plus slack the sweep is aborted (it stops at the next item boundary) and the tick waits for it to end.
-  const swept = await sweepWithin(opts.outerBudgetMs ?? SWEEP.runBudgetMs + SWEEP.embedTimeoutMs * 4, { graceMs: opts.abortGraceMs ?? ABORT_GRACE_MS, repeatMs: opts.abortRepeatMs ?? ABORT_REPEAT_MS, capMs: opts.abortCapMs ?? ABORT_CAP_MS, warn: (m) => void opts.alert?.(m), onStuck: opts.onSweepStuck }, (signal) =>
-    sweep({ engine, roots, declared, loadEntryVectors, getEmbedder, notify, alert: opts.alert, budgetMs: opts.budgetMs, onEvent: opts.onEvent, ...(opts.contributeGate ? { contributeGate: opts.contributeGate } : {}), onSplitDue: opts.onSplitDue, idleBacklog: opts.idleBacklog === true, ...(opts.tuning ? { tuning: opts.tuning } : {}), ...(opts.splitAbove !== undefined ? { splitRules: { ...DEFAULT_RULES, splitAbove: opts.splitAbove } } : {}), replaceDryRun: opts.replaceDryRun, lane: opts.lane, writer: opts.writer, timings, readLog, signal }),
+  const swept = await sweepWithin(
+    opts.outerBudgetMs ?? SWEEP.runBudgetMs + SWEEP.embedTimeoutMs * 4,
+    {
+      graceMs: opts.abortGraceMs ?? ABORT_GRACE_MS,
+      repeatMs: opts.abortRepeatMs ?? ABORT_REPEAT_MS,
+      capMs: opts.abortCapMs ?? ABORT_CAP_MS,
+      warn: (m) => void opts.alert?.(m),
+      onStuck: opts.onSweepStuck,
+    },
+    (signal) =>
+      sweep({
+        engine,
+        roots,
+        declared,
+        loadEntryVectors,
+        getEmbedder,
+        notify,
+        alert: opts.alert,
+        budgetMs: opts.budgetMs,
+        onEvent: opts.onEvent,
+        ...(opts.contributeGate ? { contributeGate: opts.contributeGate } : {}),
+        onSplitDue: opts.onSplitDue,
+        idleBacklog: opts.idleBacklog === true,
+        ...(opts.tuning ? { tuning: opts.tuning } : {}),
+        ...(opts.splitAbove !== undefined ? { splitRules: { ...DEFAULT_RULES, splitAbove: opts.splitAbove } } : {}),
+        replaceDryRun: opts.replaceDryRun,
+        lane: opts.lane,
+        writer: opts.writer,
+        timings,
+        readLog,
+        signal,
+      }),
   );
 
   // Idle (empty inbox): "ran" only when the backlog split something, so the host persists it; no reorg, compaction or timing line.
@@ -372,7 +426,8 @@ async function tick(opts: SweepTickOptions, idle = false): Promise<SweepTickResu
   if (embedder && swept.remaining === 0 && (reorged || embedder.shouldCompact(liveEntries))) {
     try {
       const live = embedder;
-      const keep = timings.time("compact-hashes", () => currentEntryHashes(roots));
+      const tHashes = performance.now();
+      const keep = await currentEntryHashesAsync(roots).finally(() => timings.add("compact-hashes", performance.now() - tHashes));
       const tCompact = performance.now();
       const dropped = await Promise.resolve(live.compact(keep)).finally(() => timings.add("compact", performance.now() - tCompact));
       if (dropped > 0) notify?.(`Vector cache compacted: dropped ${dropped} stale vector(s)`);

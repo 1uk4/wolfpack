@@ -22,7 +22,14 @@ const call = (id: string, name: string, ts = TS) => ({
   type: "message",
   id,
   timestamp: ts,
-  message: { role: "assistant", provider: "anthropic", model: "claude-opus-4-8", usage, timestamp: 1, content: [{ type: "toolCall", id, name, arguments: {} }] },
+  message: {
+    role: "assistant",
+    provider: "anthropic",
+    model: "claude-opus-4-8",
+    usage,
+    timestamp: 1,
+    content: [{ type: "toolCall", id, name, arguments: {} }],
+  },
 });
 const result = (id: string, tool: string, text: string, ts = TS) => ({
   type: "message",
@@ -62,10 +69,7 @@ function fixture(): string {
   write(bare, [sid("bare"), call("b1", "read"), result("b1", "read", "q".repeat(10))]);
   const run = path.join(sessions, "artifacts", "run1");
   fs.mkdirSync(path.join(run, "subagent-scripts"), { recursive: true });
-  fs.writeFileSync(
-    path.join(run, "subagent-registry.json"),
-    JSON.stringify({ a: { sessionFile: sub }, b: { sessionFile: bare } }),
-  );
+  fs.writeFileSync(path.join(run, "subagent-registry.json"), JSON.stringify({ a: { sessionFile: sub }, b: { sessionFile: bare } }));
   fs.writeFileSync(
     path.join(run, "subagent-scripts", "a-1.sh"),
     `#!/bin/bash\n# Session: ${sub}\ncd /x && PI_SUBAGENT_NAME='a' PI_SUBAGENT_AGENT='scout' pi\n`,

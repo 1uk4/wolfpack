@@ -8,7 +8,9 @@ describe("workspace shape wire schema", () => {
   });
 
   it("refuses a path, a branch name or any extra key", () => {
-    expect(WorkspaceShapeSchema.safeParse({ ...DEFAULT_WORKSPACE_SHAPE, adapter: { ...DEFAULT_WORKSPACE_SHAPE.adapter, config: { root: "/x" } } }).success).toBe(false);
+    expect(
+      WorkspaceShapeSchema.safeParse({ ...DEFAULT_WORKSPACE_SHAPE, adapter: { ...DEFAULT_WORKSPACE_SHAPE.adapter, config: { root: "/x" } } }).success,
+    ).toBe(false);
     expect(WorkspaceShapeSchema.safeParse({ ...DEFAULT_WORKSPACE_SHAPE, standards: {} }).success).toBe(false);
   });
 

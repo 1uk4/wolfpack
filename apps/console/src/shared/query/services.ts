@@ -10,12 +10,12 @@ import { threadEvents } from "../../systems/thread/service";
 import { workEvents } from "../../systems/work/service";
 
 export const SERVICE_EVENTS: readonly ServiceEvents[] = [
-	workEvents,
-	updatesEvents,
-	packEvents,
-	knowledgeEvents,
-	graphEvents,
-	needsYouEvents,
-	frameEvents,
-	threadEvents,
+  workEvents,
+  updatesEvents,
+  packEvents,
+  knowledgeEvents,
+  graphEvents,
+  needsYouEvents,
+  frameEvents,
+  threadEvents,
 ];

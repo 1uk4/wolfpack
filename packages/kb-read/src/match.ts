@@ -14,7 +14,13 @@ export const TEXT_THRESHOLDS: Thresholds = { duplicateScore: 0.9, duplicateBody:
 /** Kept for callers/tests that name the duplicate body bar (same value for both methods today). */
 export const DUPLICATE_BODY_SIMILARITY = EMBEDDING_THRESHOLDS.duplicateBody;
 
-export const tokens = (s: string): string[] => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim().split(" ").filter(Boolean);
+export const tokens = (s: string): string[] =>
+  s
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim()
+    .split(" ")
+    .filter(Boolean);
 
 /** 3-word shingles of the normalised (lowercased, punctuation-free) text; texts under 3 words use single words. */
 export function shingles(text: string): Set<string> {

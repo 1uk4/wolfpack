@@ -8,10 +8,20 @@ export const TURN_ASSEMBLY_MAP: SystemMap = {
   id: "turn-assembly",
   title: "Turn assembly",
   layout: "stack",
-  summary: "Start-up blocks (header, identity, orchestrator, workspace instructions, AGENTS.md, CLAUDE.md, skills, structured output, ending a turn) then the per-request sections (memory, KB access, tasks). Only the focus classifier appears as a model call here; the main reply is not one of these steps.",
+  summary:
+    "Start-up blocks (header, identity, orchestrator, workspace instructions, AGENTS.md, CLAUDE.md, skills, structured output, ending a turn) then the per-request sections (memory, KB access, tasks). Only the focus classifier appears as a model call here; the main reply is not one of these steps.",
   triggers: [{ id: "t-message", kind: "owner-action", label: "The owner sends a message", description: "any thread", codeRef: CTX }],
   actors: [{ id: "wolf", kind: "wolf", label: "Wolf thread" }],
-  modelCalls: [{ id: "focus-classify", label: "Focus classifier", step: "classify", tier: "fast", promptIds: [], codeRef: "packages/wolfd/src/wolfd/focus/classifier-model.ts:59" }],
+  modelCalls: [
+    {
+      id: "focus-classify",
+      label: "Focus classifier",
+      step: "classify",
+      tier: "fast",
+      promptIds: [],
+      codeRef: "packages/wolfd/src/wolfd/focus/classifier-model.ts:59",
+    },
+  ],
   codeSteps: [
     step("system.header", "Header (name, domains, workspace)", `${CTX}:227`),
     step("system.identity", "Identity", `${CTX}:228`),
@@ -24,8 +34,8 @@ export const TURN_ASSEMBLY_MAP: SystemMap = {
     step("system.ending-turn", "Ending a turn", `${CTX}:243`),
     step("request.wolf_memory", "Den memory context", "packages/memory/src/prompt-context.ts:29"),
     step("request.kb_access", "KB access", "packages/memory/src/prompt-context.ts:113"),
-    step("request.task_tools", "Task tools", "extensions/wolfpack-memory/unified-tasks.ts:1098"),
-    step("request.active_task", "Active task", "extensions/wolfpack-memory/unified-tasks.ts:1143"),
+    step("request.task_tools", "Task tools", "packages/memory-extension/unified-tasks.ts:1098"),
+    step("request.active_task", "Active task", "packages/memory-extension/unified-tasks.ts:1143"),
   ],
   stores: [{ id: "thread", kind: "thread", label: "Thread history" }],
   edges: [

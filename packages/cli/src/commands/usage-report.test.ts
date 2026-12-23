@@ -24,8 +24,29 @@ const ev = (o: Record<string, unknown>) =>
 const LEDGER =
   [
     ev({ id: "a1", ts: "2026-10-20T12:00:00Z", costUsd: 0.5 }),
-    ev({ id: "a2", ts: "2026-10-20T13:00:00Z", model: "m2", billing: "subscription", provider: "claude-stateless", use: "subagent", costUsd: 1.25, costSource: "notional", input: 2000, output: 3000 }),
-    ev({ id: "r1", ts: "2026-10-21T09:00:00Z", wolf: "ranger", source: "engine", use: "step:observe", billing: "openrouter", provider: "openrouter", costUsd: 0.1, costSource: "computed" }),
+    ev({
+      id: "a2",
+      ts: "2026-10-20T13:00:00Z",
+      model: "m2",
+      billing: "subscription",
+      provider: "claude-stateless",
+      use: "subagent",
+      costUsd: 1.25,
+      costSource: "notional",
+      input: 2000,
+      output: 3000,
+    }),
+    ev({
+      id: "r1",
+      ts: "2026-10-21T09:00:00Z",
+      wolf: "ranger",
+      source: "engine",
+      use: "step:observe",
+      billing: "openrouter",
+      provider: "openrouter",
+      costUsd: 0.1,
+      costSource: "computed",
+    }),
     ev({ id: "r2", ts: "2026-10-21T10:00:00Z", wolf: "ranger", model: "mystery", costSource: "unknown" }),
   ].join("\n") + "\n";
 
@@ -44,7 +65,7 @@ async function run(opts: Parameters<typeof usageCmd>[1]): Promise<string> {
   vi.spyOn(console, "log").mockImplementation((...a) => void (out += a.join(" ") + "\n"));
   vi.spyOn(process.stdout, "write").mockImplementation((s) => ((out += String(s)), true));
   await usageCmd(undefined, { since: "all", ledgerDir: dir, ...opts });
-  // eslint-disable-next-line no-control-regex
+  // oxlint-disable-next-line no-control-regex
   return out.replaceAll(dir, "<ledger>").replace(/\x1b\[[0-9;]*m/g, "");
 }
 

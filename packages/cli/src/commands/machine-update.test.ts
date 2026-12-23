@@ -17,20 +17,43 @@ function deps(over: { status?: () => Promise<unknown>; command?: (a: unknown) =>
     ...base,
     machines: {
       ...base.machines,
-      command: over.command ?? (async (a: unknown) => { calls.push(a); return { id: "c1", ok: true }; }),
+      command:
+        over.command ??
+        (async (a: unknown) => {
+          calls.push(a);
+          return { id: "c1", ok: true };
+        }),
     },
     pack: {
       get: async () => ({ revision: 3, etag: '"e1"', pack: { machines: { acme: { roles: ["hub"], channel: "stable" } } } }),
-      patch: async (a: unknown, extra: unknown) => { calls.push({ patch: a, extra }); return { revision: 4, etag: '"e2"', pack: {} }; },
+      patch: async (a: unknown, extra: unknown) => {
+        calls.push({ patch: a, extra });
+        return { revision: 4, etag: '"e2"', pack: {} };
+      },
     },
-    identity: { ...base.identity, mintPairingCode: over.mint ?? (async (a: unknown) => { mints.push(a); return { code: "ABCD-1234", expiresAt: "2026-12-02T10:00:00Z" }; }) },
+    identity: {
+      ...base.identity,
+      mintPairingCode:
+        over.mint ??
+        (async (a: unknown) => {
+          mints.push(a);
+          return { code: "ABCD-1234", expiresAt: "2026-12-02T10:00:00Z" };
+        }),
+    },
   } as unknown as V1Api;
   const ops = { status: over.status ?? (async () => ({ wolves: [] })) } as unknown as MachineOps;
   const d: SdkDeps = { client, ops, hub: { baseUrl: "https://hub.test", token: "SECRET-TOKEN" }, write: (s) => out.push(s), confirm: async () => true };
   return { d, out };
 }
 const io = { json: false, yes: false };
-const exitOf = async (p: Promise<unknown>) => { try { await p; return 0; } catch (e) { return toExit(e).exitCode; } };
+const exitOf = async (p: Promise<unknown>) => {
+  try {
+    await p;
+    return 0;
+  } catch (e) {
+    return toExit(e).exitCode;
+  }
+};
 
 describe("update apply", () => {
   it("sends update.apply to the machine and exits 0; --version is refused until pinned versions exist", async () => {
@@ -69,7 +92,14 @@ describe("machine add", () => {
   it("refuses a plain-http public hub URL, asks for --hub-url when the hub is loopback or a socket, accepts a private http URL, and rejects shell characters; the refusals touch nothing", async () => {
     const before = calls.length;
     const beforeMints = mints.length;
-    const at = (baseUrl: string, opts: { hubUrl?: string } = {}) => { const { d } = deps(); d.hub.baseUrl = baseUrl; return machineAdd(d, io, "ranger", opts).then(() => undefined, (e: unknown) => e); };
+    const at = (baseUrl: string, opts: { hubUrl?: string } = {}) => {
+      const { d } = deps();
+      d.hub.baseUrl = baseUrl;
+      return machineAdd(d, io, "ranger", opts).then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+    };
     expect(await at("http://hub.example.test")).toMatchObject({ message: expect.stringContaining("plain http") });
     expect(await at("http://127.0.0.1:3142")).toMatchObject({ message: expect.stringContaining("--hub-url") });
     expect(await at("http://localhost:3142")).toMatchObject({ message: expect.stringContaining("--hub-url") });
@@ -83,7 +113,10 @@ describe("machine add", () => {
   it("writes the machine into the pack with If-Match, defaults worker and stable, and honours --roles and --channel", async () => {
     const { d } = deps();
     await machineAdd(d, io, "ranger");
-    expect(calls.at(-1)).toEqual({ patch: { body: { patch: { machines: { ranger: { roles: ["worker"], channel: "stable" } } } } }, extra: { ifMatch: '"e1"' } });
+    expect(calls.at(-1)).toEqual({
+      patch: { body: { patch: { machines: { ranger: { roles: ["worker"], channel: "stable" } } } } },
+      extra: { ifMatch: '"e1"' },
+    });
     await machineAdd(d, io, "howler", { roles: ["worker", "console"], channel: "main" });
     expect(calls.at(-1)).toMatchObject({ patch: { body: { patch: { machines: { howler: { roles: ["worker", "console"], channel: "main" } } } } } });
   });
@@ -94,10 +127,16 @@ describe("machine add", () => {
     expect(calls.length).toBe(before);
   });
   it("when the pairing code fails after the machine was added, the error says it is unpaired and how to retry or remove it", async () => {
-    const { d } = deps({ mint: async () => { throw new V1ClientError("unavailable", "hub down"); } });
+    const { d } = deps({
+      mint: async () => {
+        throw new V1ClientError("unavailable", "hub down");
+      },
+    });
     const err = await machineAdd(d, io, "ranger").catch((e: unknown) => toExit(e));
     expect(err).toMatchObject({ code: "unavailable" });
-    expect((err as { message: string }).message).toMatch(/machine ranger was added to the pack but is not paired.*pack edit machines\.ranger=null.*unknown machine.*move or retire those wolves first/s);
+    expect((err as { message: string }).message).toMatch(
+      /machine ranger was added to the pack but is not paired.*pack edit machines\.ranger=null.*unknown machine.*move or retire those wolves first/s,
+    );
     expect((err as { message: string }).message).toContain("hub down");
   });
 });
@@ -105,10 +144,20 @@ describe("update status", () => {
   it("prints one row per component and machine, with - for a version the machine has not reported", async () => {
     const { d, out } = deps();
     const row = { channel: "stable", notesUrl: null, state: null, online: true, commands: [] };
-    d.client = { ...d.client, updates: { get: async () => ({ channel: "stable", checkedAt: null, outdated: true, components: [
-      { ...row, name: "hubd", machine: null, current: "0.3.0", available: null },
-      { ...row, name: "workerd", machine: "alpha", current: null, available: "0.2.0" },
-    ] }) } } as unknown as V1Api;
+    d.client = {
+      ...d.client,
+      updates: {
+        get: async () => ({
+          channel: "stable",
+          checkedAt: null,
+          outdated: true,
+          components: [
+            { ...row, name: "hubd", machine: null, current: "0.3.0", available: null },
+            { ...row, name: "workerd", machine: "alpha", current: null, available: "0.2.0" },
+          ],
+        }),
+      },
+    } as unknown as V1Api;
     await updateStatus(d, io);
     const lines = out.join("").split("\n");
     expect(lines.find((l) => l.startsWith("hubd"))).toMatch(/^hubd\s+-\s+0\.3\.0\s+-\s*$/);
@@ -118,7 +167,11 @@ describe("update status", () => {
 
 describe("machine status", () => {
   it("exits 8 when the machine is offline", async () => {
-    const { d } = deps({ status: async () => { throw new V1ClientError("machine_offline", "offline"); } });
+    const { d } = deps({
+      status: async () => {
+        throw new V1ClientError("machine_offline", "offline");
+      },
+    });
     expect(await exitOf(machineStatus(d, io, "alpha"))).toBe(8);
   });
 });
@@ -132,7 +185,10 @@ describe("no SSH in the CLI", () => {
     const walk = (dir: string) => {
       for (const name of readdirSync(dir)) {
         const p = join(dir, name);
-        if (statSync(p).isDirectory()) { walk(p); continue; }
+        if (statSync(p).isDirectory()) {
+          walk(p);
+          continue;
+        }
         const rel = relative(root, p);
         if (!rel.endsWith(".ts") || rel.endsWith(".test.ts") || legacyKb.has(rel) || roSetup.has(rel)) continue;
         if (/["'`](ssh|scp|rsync)["'`]|ssh-helper/.test(readFileSync(p, "utf8"))) hits.push(rel);

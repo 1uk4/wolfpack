@@ -122,7 +122,11 @@ describe("composeProjectContext", () => {
     it("a hub workspace without a doc loads no root AGENTS.md and warns; a repo workspace keeps today's behaviour", () => {
       put("ws/AGENTS.md", "repo root rules");
       const logs: string[] = [];
-      const none = composeProjectContext({ ...base(), log: (l) => logs.push(l), workspace: { id: "ranger", root: join(home, "ws"), source: "hub" } }).instructions;
+      const none = composeProjectContext({
+        ...base(),
+        log: (l) => logs.push(l),
+        workspace: { id: "ranger", root: join(home, "ws"), source: "hub" },
+      }).instructions;
       expect(none).not.toContain("repo root rules");
       expect(logs.join("\n")).toContain("ranger");
       const repo = composeProjectContext({ ...base(), workspace: { id: "ranger", root: join(home, "ws"), source: "repo" } }).instructions;
@@ -207,7 +211,7 @@ describe("composeProjectContext", () => {
 });
 
 describe("orchestrator rules in the system prompt", () => {
-  const golden = readFileSync(join(__dirname, "..", "testing", "fixtures", "orchestrator-rules-wolfd.golden.txt"), "utf8");
+  const golden = readFileSync(join(__dirname, "..", "testing", "__fixtures__", "orchestrator-rules-wolfd.golden.txt"), "utf8");
   const compose = () => {
     mkdirSync(join(home, "wolf", "agent"), { recursive: true });
     const ops = join(home, "ops.md");
@@ -244,7 +248,12 @@ describe("system prompt blocks", () => {
     expect(ending).toMatch(/Lay out the trade-off first, then the choice/);
     expect(ending).toContain("call ask");
     // the blocks this file owns never name the retired brief tool (the orchestrator rules live in packages/agents)
-    expect(ctx.blocks.filter((b) => b.id !== "orchestrator").map((b) => b.text).join("\n")).not.toMatch(/\bbrief\b/i);
+    expect(
+      ctx.blocks
+        .filter((b) => b.id !== "orchestrator")
+        .map((b) => b.text)
+        .join("\n"),
+    ).not.toMatch(/\bbrief\b/i);
     expect(ctx.blocks.map((b) => b.text).join("\n\n")).toBe(ctx.instructions);
     const src = Object.fromEntries(ctx.blocks.map((b) => [b.id, b.source]));
     expect(src.identity).toBe(join(home, "wolf/agent/AGENTS.md"));

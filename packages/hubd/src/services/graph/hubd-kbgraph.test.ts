@@ -22,7 +22,10 @@ async function setup() {
   tmp.push(dir);
   const base = join(dir, "kb", "base");
   mkdirSync(base, { recursive: true });
-  for (const [d, id] of [["alpha", "kb-alpha-aaaaaaa"], ["beta", "kb-beta-bbbbbbb"]] as const) {
+  for (const [d, id] of [
+    ["alpha", "kb-alpha-aaaaaaa"],
+    ["beta", "kb-beta-bbbbbbb"],
+  ] as const) {
     mkdirSync(join(base, "domains", d, "entries"), { recursive: true });
     writeFileSync(join(base, "domains", d, "entries", `${id}.md`), entry(d, id));
   }
@@ -45,14 +48,24 @@ describe("hub KB graph", () => {
     expect(owner.status).toBe(200);
     const og = (await owner.json()) as G;
     expect(og.domains.map((d) => d.name)).toEqual(["alpha", "beta"]);
-    expect(og.nodes.filter((n) => n.kind === "domain").map((n) => n.id).sort()).toEqual(["dom:alpha", "dom:beta"]);
+    expect(
+      og.nodes
+        .filter((n) => n.kind === "domain")
+        .map((n) => n.id)
+        .sort(),
+    ).toEqual(["dom:alpha", "dom:beta"]);
     expect(og.nodes.some((n) => n.id === "ent:kb-beta-bbbbbbb")).toBe(true);
 
     for (const d of ["alpha", "beta"]) expect((await packSeeder(hub.url, OP_HEADERS).workspace(d)).status).toBe(201);
     expect((await packSeeder(hub.url, OP_HEADERS).machine("h1")).status).toBe(201);
     expect((await packSeeder(hub.url, OP_HEADERS).wolf("w1", { host: "h1", domains: ["alpha"] })).status).toBe(201);
     const store = createTokenStore(dir);
-    const r = await call("POST", "/v1/pair", {}, { code: store.mintPairingCode({ kind: "worker", hostId: "h1" }).code, label: "t", kind: "worker", hostId: "h1" });
+    const r = await call(
+      "POST",
+      "/v1/pair",
+      {},
+      { code: store.mintPairingCode({ kind: "worker", hostId: "h1" }).code, label: "t", kind: "worker", hostId: "h1" },
+    );
     const w1 = { Authorization: `Bearer ${((await r.json()) as { token: string }).token}` };
 
     const wg = (await (await call("GET", "/v1/kb/graph", w1)).json()) as G;
@@ -69,7 +82,18 @@ describe("hub KB graph", () => {
     const { dir, hub, call } = await setup();
     await packSeeder(hub.url, OP_HEADERS).workspace("alpha");
     const mk = async (title: string, partOf?: string) =>
-      ((await (await call("POST", "/v1/work", OP_HEADERS, { kind: partOf ? "task" : "feature", domain: "alpha", title, assignee: "wa", body: "x", ...(partOf ? { partOf } : {}) })).json()) as { id: string }).id;
+      (
+        (await (
+          await call("POST", "/v1/work", OP_HEADERS, {
+            kind: partOf ? "task" : "feature",
+            domain: "alpha",
+            title,
+            assignee: "wa",
+            body: "x",
+            ...(partOf ? { partOf } : {}),
+          })
+        ).json()) as { id: string }
+      ).id;
     const live = await mk("Live");
     const arch = await mk("Archived");
     const archKid = await mk("ArchKid", arch);
@@ -83,9 +107,16 @@ describe("hub KB graph", () => {
     const wdir = join(dir, "kb", "base", "domains", "alpha", "work");
     mkdirSync(wdir, { recursive: true });
     for (const [id, partOf] of [[live], [arch], [archKid, arch], [grad], [gradKid, grad]] as [string, string?][]) {
-      writeFileSync(join(wdir, `${id}.md`), `---\nid: ${id}\nnodeType: work\ndomain: alpha\nkind: ${partOf ? "task" : "feature"}\ntitle: T ${id}\nstage: plan\nassignee: wa\ncreated: 2026-01-01\nupdated: 2026-01-01\n${partOf ? `partOf: ${partOf}\n` : ""}---\n\nBody.\n`);
+      writeFileSync(
+        join(wdir, `${id}.md`),
+        `---\nid: ${id}\nnodeType: work\ndomain: alpha\nkind: ${partOf ? "task" : "feature"}\ntitle: T ${id}\nstage: plan\nassignee: wa\ncreated: 2026-01-01\nupdated: 2026-01-01\n${partOf ? `partOf: ${partOf}\n` : ""}---\n\nBody.\n`,
+      );
     }
-    const work = async (q: string) => ((await (await call("GET", `/v1/kb/graph?domain=alpha${q}`, OP_HEADERS)).json()) as G).nodes.filter((n) => n.kind === "work").map((n) => n.id).sort();
+    const work = async (q: string) =>
+      ((await (await call("GET", `/v1/kb/graph?domain=alpha${q}`, OP_HEADERS)).json()) as G).nodes
+        .filter((n) => n.kind === "work")
+        .map((n) => n.id)
+        .sort();
     expect(await work("")).toEqual([`work:${live}`]);
     expect(await work("&archivedWork=true")).toEqual([live, arch, archKid, grad, gradKid].map((i) => `work:${i}`).sort());
   });
@@ -93,7 +124,10 @@ describe("hub KB graph", () => {
   it("GET /v1/kb/entries/:id: owner reads either domain; a worker gets 404 outside its grant; 401 without a token; traversal rejected", async () => {
     const { dir, hub, call } = await setup();
     expect((await call("GET", "/v1/kb/entries/kb-alpha-aaaaaaa", {})).status).toBe(401);
-    for (const [id, dom] of [["kb-alpha-aaaaaaa", "alpha"], ["kb-beta-bbbbbbb", "beta"]]) {
+    for (const [id, dom] of [
+      ["kb-alpha-aaaaaaa", "alpha"],
+      ["kb-beta-bbbbbbb", "beta"],
+    ]) {
       const r = await call("GET", `/v1/kb/entries/${id}`, OP_HEADERS);
       expect(r.status).toBe(200);
       const e = (await r.json()) as { id: string; domain: string; body: string };
@@ -103,7 +137,12 @@ describe("hub KB graph", () => {
     expect((await packSeeder(hub.url, OP_HEADERS).machine("h1")).status).toBe(201);
     expect((await packSeeder(hub.url, OP_HEADERS).wolf("w1", { host: "h1", domains: ["alpha"] })).status).toBe(201);
     const store = createTokenStore(dir);
-    const r = await call("POST", "/v1/pair", {}, { code: store.mintPairingCode({ kind: "worker", hostId: "h1" }).code, label: "t", kind: "worker", hostId: "h1" });
+    const r = await call(
+      "POST",
+      "/v1/pair",
+      {},
+      { code: store.mintPairingCode({ kind: "worker", hostId: "h1" }).code, label: "t", kind: "worker", hostId: "h1" },
+    );
     const w1 = { Authorization: `Bearer ${((await r.json()) as { token: string }).token}` };
     expect((await call("GET", "/v1/kb/entries/kb-alpha-aaaaaaa", w1)).status).toBe(200);
     const forbidden = await call("GET", "/v1/kb/entries/kb-beta-bbbbbbb", w1);
@@ -111,7 +150,8 @@ describe("hub KB graph", () => {
     expect([forbidden.status, missing.status]).toEqual([404, 404]);
     const noId = (t: string) => t.replace(/"requestId":"[^"]*"/g, "");
     expect(noId(await forbidden.text())).toBe(noId((await missing.text()).replace("kb-nope-zzzzzzz", "kb-beta-bbbbbbb"))); // same body: nothing to probe
-    for (const bad of ["..%2F..%2Fdomains.yaml", "%2e%2e", ".hidden", "a%2Fb"]) expect([400, 404], bad).toContain((await call("GET", `/v1/kb/entries/${bad}`, OP_HEADERS)).status);
+    for (const bad of ["..%2F..%2Fdomains.yaml", "%2e%2e", ".hidden", "a%2Fb"])
+      expect([400, 404], bad).toContain((await call("GET", `/v1/kb/entries/${bad}`, OP_HEADERS)).status);
     expect((await call("GET", "/v1/kb/entries/..%2F..%2Fdomains.yaml", OP_HEADERS)).status).not.toBe(200);
   });
 
@@ -125,7 +165,11 @@ describe("hub KB graph", () => {
     const f = await call("POST", "/v1/work", OP_HEADERS, { kind: "feature", domain: "alpha", title: "Fresh feature", assignee: "howler" });
     expect(f.status).toBe(201);
     const { id } = (await f.json()) as { id: string };
-    for (const q of variants) expect((JSON.parse(await get(q)) as W).nodes.map((n) => n.id), q).toContain(`work:${id}`);
+    for (const q of variants)
+      expect(
+        (JSON.parse(await get(q)) as W).nodes.map((n) => n.id),
+        q,
+      ).toContain(`work:${id}`);
     const after = await Promise.all(variants.map(get));
     expect(await Promise.all(variants.map(get))).toEqual(after); // cached again once the change is in
   });

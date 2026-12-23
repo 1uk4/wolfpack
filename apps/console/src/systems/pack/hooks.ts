@@ -5,48 +5,71 @@ import type { KeyMachine } from "./model/keys";
 import { useRuntime } from "../../shared/app/app";
 import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
 import type { UpdatesView } from "../../shared/sdk";
+import type { ActivityHistoryRowWire } from "@wolfpack/protocol";
 import type { DeviceRow, HealthView, MachinesData, WolvesData } from "./model";
-import { keyMutations, keyQueries, machineMutations, machineQueries, mutations, queries, wolfMutations, wolfQueries, type DocRevisions, type InstructionsData, type MachineKeyList, type PromptRow, type SubscriptionView, type WolfEntry, type WorkspaceRow } from "./service";
+import {
+  keyMutations,
+  keyQueries,
+  machineMutations,
+  machineQueries,
+  mutations,
+  queries,
+  wolfMutations,
+  wolfQueries,
+  type DocRevisions,
+  type InstructionsData,
+  type MachineKeyList,
+  type PromptRow,
+  type SubscriptionView,
+  type WolfEntry,
+  type WorkspaceRow,
+} from "./service";
 
 export type { MachineKeyList, PromptRow, WolfEntry, WorkspaceRow };
 
 function useApi() {
-	return useRuntime().client.api;
+  return useRuntime().client.api;
 }
 
 export function useMachines(): QueryShape<MachinesData> {
-	return useServiceQuery(queries.machines(useApi()));
+  return useServiceQuery(queries.machines(useApi()));
 }
 export function useWolves(): QueryShape<WolvesData> {
-	return useServiceQuery(queries.wolves(useApi()));
+  return useServiceQuery(queries.wolves(useApi()));
 }
 export function useHealth(): QueryShape<HealthView> {
-	return useServiceQuery(queries.health(useApi()));
+  return useServiceQuery(queries.health(useApi()));
+}
+/** The watchdog's recent kill records, refetched on the health cadence. Fetch errors are deliberately silent: no records show, and the Health section is unaffected. */
+export function useKillRecords(pollMs?: number): ActivityHistoryRowWire[] {
+  const q = useServiceQuery(queries.kills(useApi()));
+  useHealthRefresh(q, pollMs);
+  return q.data ?? [];
 }
 export function useDevices(): QueryShape<DeviceRow[]> {
-	return useServiceQuery(queries.devices(useApi()));
+  return useServiceQuery(queries.devices(useApi()));
 }
 /** The key names a machine has and whether each is set (never the values). `null`: no machine, nothing to ask. */
 export function useMachineKeys(machine: string | null): QueryShape<MachineKeyList> {
-	const api = useApi();
-	return useServiceQuery(machine ? queries.machineKeys(api, machine) : null);
+  const api = useApi();
+  return useServiceQuery(machine ? queries.machineKeys(api, machine) : null);
 }
 
 export function useWorkspaces(): QueryShape<WorkspaceRow[]> {
-	return useServiceQuery(queries.workspaces(useApi()));
+  return useServiceQuery(queries.workspaces(useApi()));
 }
 export function useCreateWorkspace() {
-	return useServiceMutation(mutations.createWorkspace(useApi()));
+  return useServiceMutation(mutations.createWorkspace(useApi()));
 }
 export function useUpdateWorkspace() {
-	return useServiceMutation(mutations.updateWorkspace(useApi()));
+  return useServiceMutation(mutations.updateWorkspace(useApi()));
 }
 export function useDeleteWorkspace() {
-	return useServiceMutation(mutations.deleteWorkspace(useApi()));
+  return useServiceMutation(mutations.deleteWorkspace(useApi()));
 }
 
 export function useRestartMachine() {
-	return useServiceMutation(mutations.restartMachine(useApi()));
+  return useServiceMutation(mutations.restartMachine(useApi()));
 }
 /** The update poll while an update runs (2 s) and otherwise (15 s). */
 export const UPDATE_POLL_MS = 15000;
@@ -54,43 +77,43 @@ export const UPDATE_POLL_RUNNING_MS = 2000;
 
 /** The hub's updates view (what each machine runs and the newer release). `refresh` asks the hub again, which re-reads the release manifest. */
 export function useUpdatesView(): QueryShape<UpdatesView> {
-	return useServiceQuery(queries.updates(useApi()));
+  return useServiceQuery(queries.updates(useApi()));
 }
 export function useRetryUpdate() {
-	return useServiceMutation(mutations.retryUpdate(useApi()));
+  return useServiceMutation(mutations.retryUpdate(useApi()));
 }
 export function useRunUpdate() {
-	return useServiceMutation(mutations.runUpdate(useApi()));
+  return useServiceMutation(mutations.runUpdate(useApi()));
 }
 export function useRestartWolf() {
-	return useServiceMutation(mutations.restartWolf(useApi()));
+  return useServiceMutation(mutations.restartWolf(useApi()));
 }
 export function useRetireWolf() {
-	return useServiceMutation(mutations.retireWolf(useApi()));
+  return useServiceMutation(mutations.retireWolf(useApi()));
 }
 export function useMintPairingCode(): MutationShape<Record<string, never>, { code: string; expiresAt: string }> {
-	return useServiceMutation(mutations.mintPairingCode(useApi()));
+  return useServiceMutation(mutations.mintPairingCode(useApi()));
 }
 export function useRevokeDevice() {
-	return useServiceMutation(mutations.revokeDevice(useApi()));
+  return useServiceMutation(mutations.revokeDevice(useApi()));
 }
 export function useSendKey() {
-	return useServiceMutation(mutations.sendKey(useApi()));
+  return useServiceMutation(mutations.sendKey(useApi()));
 }
 export function useAcknowledgeKey() {
-	return useServiceMutation(mutations.acknowledgeKey(useApi()));
+  return useServiceMutation(mutations.acknowledgeKey(useApi()));
 }
 
 // --- Keys section
 
 export function useKeyMachines(): QueryShape<KeyMachine[]> {
-	return useServiceQuery(keyQueries.keyMachines(useRuntime().client.api));
+  return useServiceQuery(keyQueries.keyMachines(useRuntime().client.api));
 }
 export function useSendKeyCommand() {
-	return useServiceMutation(keyMutations.sendKeyCommand(useRuntime().client.api));
+  return useServiceMutation(keyMutations.sendKeyCommand(useRuntime().client.api));
 }
 export function useAckKeyChange() {
-	return useServiceMutation(keyMutations.ackKeyChange(useRuntime().client.api));
+  return useServiceMutation(keyMutations.ackKeyChange(useRuntime().client.api));
 }
 
 // --- Machine cards
@@ -100,81 +123,86 @@ export const HEALTH_POLL_MS = 8000;
 export const HEALTH_POLL_MAX_MS = 60000;
 
 export function useHealthRefresh(q: Pick<QueryShape<unknown>, "refresh" | "error">, baseMs: number = HEALTH_POLL_MS): void {
-	const state = useRef({ refresh: q.refresh, failed: 0 });
-	state.current.refresh = q.refresh;
-	state.current.failed = q.error ? Math.max(state.current.failed, 1) : 0;
-	useEffect(() => {
-		let timer: ReturnType<typeof setTimeout> | undefined;
-		let stopped = false;
-		const next = () => {
-			const wait = Math.min(HEALTH_POLL_MAX_MS, baseMs * 2 ** Math.min(state.current.failed, 6));
-			timer = setTimeout(async () => {
-				if (stopped) return;
-				try { await state.current.refresh(); } catch { /* the query keeps the error */ }
-				if (state.current.failed > 0) state.current.failed++;
-				if (!stopped) next();
-			}, wait);
-		};
-		next();
-		return () => { stopped = true; if (timer) clearTimeout(timer); };
-	}, [baseMs]);
+  const state = useRef({ refresh: q.refresh, failed: 0 });
+  state.current.refresh = q.refresh;
+  state.current.failed = q.error ? Math.max(state.current.failed, 1) : 0;
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let stopped = false;
+    const next = () => {
+      const wait = Math.min(HEALTH_POLL_MAX_MS, baseMs * 2 ** Math.min(state.current.failed, 6));
+      timer = setTimeout(async () => {
+        if (stopped) return;
+        try {
+          await state.current.refresh();
+        } catch {
+          /* the query keeps the error */
+        }
+        if (state.current.failed > 0) state.current.failed++;
+        if (!stopped) next();
+      }, wait);
+    };
+    next();
+    return () => {
+      stopped = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [baseMs]);
 }
 
 /** A machine's update subscription; `null`: nothing to ask (offline, or the machine cannot answer). */
 export function useSubscription(machine: string | null): QueryShape<SubscriptionView> {
-	const api = useApi();
-	return useServiceQuery(machine ? machineQueries.subscription(api, machine) : null);
+  const api = useApi();
+  return useServiceQuery(machine ? machineQueries.subscription(api, machine) : null);
 }
 export function useSetSubscription() {
-	return useServiceMutation(machineMutations.setSubscription(useApi()));
+  return useServiceMutation(machineMutations.setSubscription(useApi()));
 }
 
 // --- Wolf page
 
-
-
 export function useWolf(name: string): QueryShape<WolfEntry> {
-	return useServiceQuery(wolfQueries.wolf(useApi(), name));
+  return useServiceQuery(wolfQueries.wolf(useApi(), name));
 }
 export function useWolfPrompts(name: string): QueryShape<PromptRow[]> {
-	return useServiceQuery(wolfQueries.prompts(useApi(), name));
+  return useServiceQuery(wolfQueries.prompts(useApi(), name));
 }
 export function usePutPrompt() {
-	return useServiceMutation(wolfMutations.putPrompt(useApi()));
+  return useServiceMutation(wolfMutations.putPrompt(useApi()));
 }
 export function useResetPrompt() {
-	return useServiceMutation(wolfMutations.resetPrompt(useApi()));
+  return useServiceMutation(wolfMutations.resetPrompt(useApi()));
 }
 export function useWolfSettings(name: string) {
-	return useServiceQuery(wolfQueries.settings(useApi(), name));
+  return useServiceQuery(wolfQueries.settings(useApi(), name));
 }
 export function usePutWolfSettings() {
-	return useServiceMutation(wolfMutations.putWolfSettings(useApi()));
+  return useServiceMutation(wolfMutations.putWolfSettings(useApi()));
 }
 export function useUpdateWolf() {
-	return useServiceMutation(wolfMutations.updateWolf(useApi()));
+  return useServiceMutation(wolfMutations.updateWolf(useApi()));
 }
 export function useRetireWolfTo() {
-	return useServiceMutation(wolfMutations.retireWolf(useApi()));
+  return useServiceMutation(wolfMutations.retireWolf(useApi()));
 }
 
 export function useInstructions(workspace: string): QueryShape<InstructionsData> {
-	return useServiceQuery(queries.instructions(useApi(), workspace));
+  return useServiceQuery(queries.instructions(useApi(), workspace));
 }
 /** `name` null: no document open, nothing to ask. */
 export function useDocRevisions(workspace: string, name: string | null): QueryShape<DocRevisions> {
-	const api = useApi();
-	return useServiceQuery(name ? queries.docRevisions(api, workspace, name) : null);
+  const api = useApi();
+  return useServiceQuery(name ? queries.docRevisions(api, workspace, name) : null);
 }
 export function usePutDoc() {
-	return useServiceMutation(mutations.putDoc(useApi()));
+  return useServiceMutation(mutations.putDoc(useApi()));
 }
 export function useReadDoc() {
-	return useServiceMutation(mutations.readDoc(useApi()));
+  return useServiceMutation(mutations.readDoc(useApi()));
 }
 export function useDeleteDoc() {
-	return useServiceMutation(mutations.deleteDoc(useApi()));
+  return useServiceMutation(mutations.deleteDoc(useApi()));
 }
 export function useSetInstructionsSource() {
-	return useServiceMutation(mutations.setInstructionsSource(useApi()));
+  return useServiceMutation(mutations.setInstructionsSource(useApi()));
 }

@@ -14,7 +14,7 @@ import { ANCHOR_BODY_CAP, exemptFromSizeGuard } from "./sweep-size.js";
 import { anchorOf } from "@wolfpack/kb-store/store";
 import { hideSourceProperties } from "../produce/source-props.js";
 import { Entry } from "@wolfpack/kb-core/knowledge";
-import { lintKnowledge } from "@wolfpack/kb-core/knowledgeLint";
+import { lintKnowledge } from "@wolfpack/kb-core/knowledge-lint";
 import { writeEntrySection } from "../reorg/reorg.js";
 import { readSections, writeSections, readSectionIndex } from "@wolfpack/kb-store/store";
 import { foldRegistry, readLedger } from "@wolfpack/kb-store/store";
@@ -40,8 +40,14 @@ describe("sweep: graduated work", () => {
       if (step === "classifyToSection") return schema.parse({ section: "NEW", confidence: "low" });
       if (step === "matchSubject") return schema.parse(subjectAnswer());
       return schema.parse({
-        title: "Topic", kind: { type: "fact" }, summary: "s", detail: produceDetail ?? "## How\n\nd\n\n## History\n\n- 2026-10-22: changed (work-wp-FEAT001).",
-        confidence: "high", facets: {}, properties: produceProps, proposedRelations: [],
+        title: "Topic",
+        kind: { type: "fact" },
+        summary: "s",
+        detail: produceDetail ?? "## How\n\nd\n\n## History\n\n- 2026-10-22: changed (work-wp-FEAT001).",
+        confidence: "high",
+        facets: {},
+        properties: produceProps,
+        proposedRelations: [],
       });
     }),
     usage: { summarize: () => ({}) },
@@ -50,14 +56,19 @@ describe("sweep: graduated work", () => {
   const entry = (id: string, extra = "") =>
     writeFileSync(
       join(entries(), `${id}.md`),
-      `---\nid: ${id}\ntitle: Title ${id}\nsummary: Summary of ${id}\nsection: sec-wp-aaaaaa\ncreated: 2025-01-02\n${extra}---\n\nbody\n`
+      `---\nid: ${id}\ntitle: Title ${id}\nsummary: Summary of ${id}\nsection: sec-wp-aaaaaa\ncreated: 2025-01-02\n${extra}---\n\nbody\n`,
     );
   let n = 0;
   const drop = (topic: string, title = "A title", anchor?: string) =>
-    writeFileSync(join(inbox(), `${topic.replace(/~/g, "_")}.md`), `---\nfrom: w1\nden_topic_id: ${topic}\ncontent_hash: c0de${(++n).toString(16)}\nprev_hash: null\ndomain_hint: wp\n${anchor ? `anchor: ${anchor}\n` : ""}---\n\n# ${title}\n\nbody ${n}\n`);
+    writeFileSync(
+      join(inbox(), `${topic.replace(/~/g, "_")}.md`),
+      `---\nfrom: w1\nden_topic_id: ${topic}\ncontent_hash: c0de${(++n).toString(16)}\nprev_hash: null\ndomain_hint: wp\n${anchor ? `anchor: ${anchor}\n` : ""}---\n\n# ${title}\n\nbody ${n}\n`,
+    );
   const run = (scores: Record<string, number>) =>
     sweep({
-      engine, roots, notify: (m) => notes.push(m),
+      engine,
+      roots,
+      notify: (m) => notes.push(m),
       getEmbedder: () => ({ embed: async () => [1, 0, 0] }),
       loadEntryVectors: async () => Object.entries(scores).map(([entryId, s]) => ({ entryId, domain: "wp", vector: at(s) })) as any,
     });
@@ -105,7 +116,9 @@ describe("sweep: graduated work", () => {
     produceDetail = `## A\n\n${"a".repeat(4000)}\n\n## Bsec\n\n${"b".repeat(4000)}\n`;
     drop("topic-big", "Big topic");
     await run({});
-    const parent = readdirSync(entries()).filter((f) => !f.startsWith("kb-wp-AAAAAAA") && !f.startsWith("kb-wp-BBBBBBB")).map((f) => readFileSync(join(entries(), f), "utf8"))[0];
+    const parent = readdirSync(entries())
+      .filter((f) => !f.startsWith("kb-wp-AAAAAAA") && !f.startsWith("kb-wp-BBBBBBB"))
+      .map((f) => readFileSync(join(entries(), f), "utf8"))[0];
     expect(parent).toContain("a".repeat(4000));
     expect(parent).not.toContain("b".repeat(100));
     expect(parent.split("\n---\n")[1].length).toBeLessThanOrEqual(6000);
@@ -121,7 +134,13 @@ describe("sweep: graduated work", () => {
     expect(sectionsBefore).toHaveLength(1); // the parent's own section
     produceDetail = undefined;
     // an embedding far from the parent's section: the router leaves the part unplaced
-    await sweep({ engine, roots, notify: (m) => notes.push(m), getEmbedder: () => ({ embed: async () => [0, 1, 0] }), loadEntryVectors: async () => [] } as any);
+    await sweep({
+      engine,
+      roots,
+      notify: (m) => notes.push(m),
+      getEmbedder: () => ({ embed: async () => [0, 1, 0] }),
+      loadEntryVectors: async () => [],
+    } as any);
     expect(readSections(roots).map((s) => String(s.id))).toEqual(sectionsBefore);
     const written = readdirSync(entries()).filter((f) => !f.startsWith("kb-wp-AAAAAAA") && !f.startsWith("kb-wp-BBBBBBB"));
     expect(written).toHaveLength(2); // the trimmed parent and its split part
@@ -132,16 +151,27 @@ describe("sweep: graduated work", () => {
     const dropSrc = (topic: string, src: string, f: { anchor?: string; verbatim?: boolean } = {}) =>
       writeFileSync(
         join(inbox(), `${topic.replace(/~/g, "_")}-${++n}.md`),
-        `---\nfrom: w1\nden_topic_id: ${topic}\ncontent_hash: c0de${n.toString(16)}\nprev_hash: null\ndomain_hint: wp\n${f.anchor ? `anchor: ${f.anchor}\n` : ""}${f.verbatim ? "verbatim: true\n" : ""}${src}---\n\n# A rule\n\nbody ${n}\n`
+        `---\nfrom: w1\nden_topic_id: ${topic}\ncontent_hash: c0de${n.toString(16)}\nprev_hash: null\ndomain_hint: wp\n${f.anchor ? `anchor: ${f.anchor}\n` : ""}${f.verbatim ? "verbatim: true\n" : ""}${src}---\n\n# A rule\n\nbody ${n}\n`,
       );
     const props = (md: string) => Object.fromEntries([...md.matchAll(/^  (source-[a-z-]+): "(.*)"$/gm)].map((m) => [m[1], m[2]]));
     // the entry the sweep wrote (the two seeded ones are older)
-    const only = () => readFileSync(join(entries(), readdirSync(entries()).find((f) => !f.startsWith("kb-wp-AAAAAAA") && !f.startsWith("kb-wp-BBBBBBB"))!), "utf8");
+    const only = () =>
+      readFileSync(
+        join(
+          entries(),
+          readdirSync(entries()).find((f) => !f.startsWith("kb-wp-AAAAAAA") && !f.startsWith("kb-wp-BBBBBBB"))!,
+        ),
+        "utf8",
+      );
 
     it("a produced entry carries source-feature / source-tasks / source-record-lines, and they pass the schema and the lint", async () => {
       dropSrc("work-wp-FEAT001", "source_feature: work-wp-FEAT001\nsource_tasks: work-wp-TASK001, work-wp-TASK002\nsource_record_lines: a1b2c3d4, 0a0b0c0d\n");
       await run({});
-      expect(props(only())).toEqual({ "source-feature": "work-wp-FEAT001", "source-tasks": "work-wp-TASK001, work-wp-TASK002", "source-record-lines": "a1b2c3d4, 0a0b0c0d" });
+      expect(props(only())).toEqual({
+        "source-feature": "work-wp-FEAT001",
+        "source-tasks": "work-wp-TASK001, work-wp-TASK002",
+        "source-record-lines": "a1b2c3d4, 0a0b0c0d",
+      });
       const properties = Object.fromEntries(Object.entries(props(only())));
       expect(Entry.shape.properties.parse(properties)).toEqual(properties);
       expect(lintKnowledge({ title: "t", summary: "s", body: "b", properties }).filter((f) => f.code === "forbidden-property")).toEqual([]);
@@ -149,7 +179,10 @@ describe("sweep: graduated work", () => {
 
     it("a verbatim anchored entry over the anchor cap gets its History folded into a written ~history child; the parent points at it", async () => {
       const big = `# A rule\n\n${"x".repeat(ANCHOR_BODY_CAP - 1000)}\n\n## History\n\n- 2026-10-22: changed (work-wp-FEAT001). ${"h".repeat(1500)}\n`;
-      writeFileSync(join(inbox(), "big.md"), `---\nfrom: w1\nden_topic_id: work-wp-FEAT001\ncontent_hash: c0de0b16\nprev_hash: null\ndomain_hint: wp\nanchor: work-wp-FEAT001\nverbatim: true\nsource_feature: work-wp-FEAT001\n---\n\n${big}`);
+      writeFileSync(
+        join(inbox(), "big.md"),
+        `---\nfrom: w1\nden_topic_id: work-wp-FEAT001\ncontent_hash: c0de0b16\nprev_hash: null\ndomain_hint: wp\nanchor: work-wp-FEAT001\nverbatim: true\nsource_feature: work-wp-FEAT001\n---\n\n${big}`,
+      );
       await run({});
       const files = readdirSync(entries()).filter((f) => !f.startsWith("kb-wp-AAAAAAA") && !f.startsWith("kb-wp-BBBBBBB"));
       const read = (f: string) => readFileSync(join(entries(), f), "utf8");
@@ -216,13 +249,20 @@ describe("sweep: graduated work", () => {
     });
 
     it("scope `record` is written", async () => {
-      dropSrc("work-wp-FEAT001", "source_feature: work-wp-FEAT001\nsource_record_lines: a1b2c3d4\nsource_record_lines_scope: record\n", { anchor: "work-wp-FEAT001", verbatim: true });
+      dropSrc("work-wp-FEAT001", "source_feature: work-wp-FEAT001\nsource_record_lines: a1b2c3d4\nsource_record_lines_scope: record\n", {
+        anchor: "work-wp-FEAT001",
+        verbatim: true,
+      });
       await run({});
       expect(props(only())["source-record-lines-scope"]).toBe("record");
     });
 
     it("an unchanged verbatim re-send still commits changed source-* values (and nothing else)", async () => {
-      const fixed = (src: string) => writeFileSync(join(inbox(), `fixed-${++n}.md`), `---\nfrom: w1\nden_topic_id: work-wp-FEAT001\ncontent_hash: c0de${n.toString(16)}\nprev_hash: null\ndomain_hint: wp\nanchor: work-wp-FEAT001\nverbatim: true\n${src}---\n\n# A rule\n\nsame body\n`);
+      const fixed = (src: string) =>
+        writeFileSync(
+          join(inbox(), `fixed-${++n}.md`),
+          `---\nfrom: w1\nden_topic_id: work-wp-FEAT001\ncontent_hash: c0de${n.toString(16)}\nprev_hash: null\ndomain_hint: wp\nanchor: work-wp-FEAT001\nverbatim: true\n${src}---\n\n# A rule\n\nsame body\n`,
+        );
       fixed("source_feature: work-wp-FEAT001\nsource_record_lines: a1b2c3d4\n");
       await run({});
       const id = readdirSync(entries()).find((f) => !f.startsWith("kb-wp-AAAAAAA") && !f.startsWith("kb-wp-BBBBBBB"))!;
@@ -243,7 +283,10 @@ describe("sweep: graduated work", () => {
 
   describe("anchored subjects", () => {
     const hubKey = "work-wp-INITI01";
-    const anchoredId = () => readdirSync(entries()).map((f) => f.slice(0, -3)).find((id) => /^anchor: /m.test(readFileSync(join(entries(), `${id}.md`), "utf8")))!;
+    const anchoredId = () =>
+      readdirSync(entries())
+        .map((f) => f.slice(0, -3))
+        .find((id) => /^anchor: /m.test(readFileSync(join(entries(), `${id}.md`), "utf8")))!;
 
     it("an anchored contribution with no entry creates one and records the anchor (no subject check, no similarity)", async () => {
       drop(hubKey, "Dockerize", hubKey);
@@ -346,16 +389,25 @@ describe("sweep: graduated work", () => {
 
   describe("standing features: verbatim, grouped entries", () => {
     const holderKey = "work-wp-INITI01";
-    const dropV = (topic: string, title: string, bodyText: string, f: { anchor?: string; verbatim?: boolean; group?: string; groupDate?: string; summary?: string } = {}) =>
+    const dropV = (
+      topic: string,
+      title: string,
+      bodyText: string,
+      f: { anchor?: string; verbatim?: boolean; group?: string; groupDate?: string; summary?: string } = {},
+    ) =>
       writeFileSync(
         join(inbox(), `${topic.replace(/~/g, "_")}-${++n}.md`),
         `---\nfrom: w1\nden_topic_id: ${topic}\ncontent_hash: c0de${n.toString(16)}\nprev_hash: null\ndomain_hint: wp\n` +
           `${f.anchor ? `anchor: ${f.anchor}\n` : ""}${f.verbatim ? "verbatim: true\n" : ""}${f.group ? `group: ${f.group}\n` : ""}${f.groupDate ? `group_date: ${f.groupDate}\n` : ""}` +
-          `summary: ${JSON.stringify(f.summary ?? "One paragraph about the period.")}\n---\n\n# ${title}\n\n${bodyText}\n`
+          `summary: ${JSON.stringify(f.summary ?? "One paragraph about the period.")}\n---\n\n# ${title}\n\n${bodyText}\n`,
       );
     const file = (id: string) => readFileSync(join(entries(), `${id}.md`), "utf8");
-    const byAnchor = (key: string) => readdirSync(entries()).map((x) => x.slice(0, -3)).find((id) => new RegExp(`^anchor: ${key}$`, "m").test(file(id)))!;
-    const BODY_A = "## Plan\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n### 2026-10-14 first day\n\nDone (work-wp-TASK001, commit abc1234).\n\n## Record\n\n- kept as written";
+    const byAnchor = (key: string) =>
+      readdirSync(entries())
+        .map((x) => x.slice(0, -3))
+        .find((id) => new RegExp(`^anchor: ${key}$`, "m").test(file(id)))!;
+    const BODY_A =
+      "## Plan\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n### 2026-10-14 first day\n\nDone (work-wp-TASK001, commit abc1234).\n\n## Record\n\n- kept as written";
 
     it("a verbatim anchored contribution is stored exactly as authored, with no model call", async () => {
       dropV("work-wp-FEATA01", "Period A", BODY_A, { anchor: "work-wp-FEATA01", verbatim: true });
@@ -363,7 +415,7 @@ describe("sweep: graduated work", () => {
       expect(produceCalls()).toHaveLength(0);
       expect(subjectCalls()).toHaveLength(0);
       const md = file(byAnchor("work-wp-FEATA01"));
-      expect(md).toContain("title: \"Period A\"");
+      expect(md).toContain('title: "Period A"');
       expect(md).toMatch(/^kind: fact$/m);
       expect(md).toContain("One paragraph about the period.");
       expect(md).toContain(BODY_A); // tables, dated headings, ids, hashes: untouched
@@ -442,7 +494,10 @@ describe("sweep: graduated work", () => {
       expect(md).toMatch(/^placement:\n  basis: routed\n  fit: 1.000$/m);
     });
 
-    const deliveredLines = (id: string) => file(id).split("\n").filter((l) => l.startsWith("- Period"));
+    const deliveredLines = (id: string) =>
+      file(id)
+        .split("\n")
+        .filter((l) => l.startsWith("- Period"));
 
     it("the holder's Delivered list follows its group in date order: members swept after the holder", async () => {
       dropV(holderKey, "The initiative", "body", { anchor: holderKey });
@@ -483,7 +538,10 @@ describe("sweep: graduated work", () => {
     drop("plain-topic", "Three");
     await run({});
     const links = pendingWorkLinks(roots);
-    expect(links.map((l) => [l.workId, l.action])).toEqual([["work-wp-FEAT003", "created"], ["work-wp-FEAT003", "created"]]);
+    expect(links.map((l) => [l.workId, l.action])).toEqual([
+      ["work-wp-FEAT003", "created"],
+      ["work-wp-FEAT003", "created"],
+    ]);
     expect(links[0].entryId).not.toBe(links[1].entryId);
   });
 });
@@ -502,8 +560,14 @@ describe("work links", () => {
     expect(workIdOfTopic("work-wolfpack-lpCuBt3")).toBe("work-wolfpack-lpCuBt3");
     expect(workIdOfTopic("work-wolfpack-lpCuBt3~sweep-pacing")).toBe("work-wolfpack-lpCuBt3");
     expect(workIdOfTopic("sweep-pacing")).toBeNull();
-    expect(parseKbNotes([{ text: "KB: created kb-wp-AAAAAAA" }, { text: "KB: updated kb-wp-BBBBBBB" }, { text: "KB: updated kb-wp-AAAAAAA" }, { text: "Archived on graduation." }]))
-      .toEqual({ created: ["kb-wp-AAAAAAA"], updated: ["kb-wp-BBBBBBB", "kb-wp-AAAAAAA"], all: ["kb-wp-AAAAAAA", "kb-wp-BBBBBBB"] });
+    expect(
+      parseKbNotes([
+        { text: "KB: created kb-wp-AAAAAAA" },
+        { text: "KB: updated kb-wp-BBBBBBB" },
+        { text: "KB: updated kb-wp-AAAAAAA" },
+        { text: "Archived on graduation." },
+      ]),
+    ).toEqual({ created: ["kb-wp-AAAAAAA"], updated: ["kb-wp-BBBBBBB", "kb-wp-AAAAAAA"], all: ["kb-wp-AAAAAAA", "kb-wp-BBBBBBB"] });
   });
 
   it("the hub note poster sends one note op through /v1/work with the bearer token and the wolf hint; a missing item is gone", async () => {

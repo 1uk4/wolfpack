@@ -24,7 +24,12 @@ beforeEach(async () => {
   hubClosed = false;
   process.env.WOLFPACK_MACHINE = "Hub-Box";
   seedTokens(dir);
-  hub = await createHubServer({ dataDir: dir, port: 0, authPollMs: 30, linkTimers: { heartbeatMs: 100, deadAfterMs: 1000, helloTimeoutMs: 400, asleepOfflineMs: 600 } });
+  hub = await createHubServer({
+    dataDir: dir,
+    port: 0,
+    authPollMs: 30,
+    linkTimers: { heartbeatMs: 100, deadAfterMs: 1000, helloTimeoutMs: 400, asleepOfflineMs: 600 },
+  });
   store = createTokenStore(dir);
 });
 afterEach(async () => {
@@ -80,7 +85,15 @@ async function connect(token: string): Promise<Conn> {
   await new Promise<void>((res, rej) => (ws.once("open", () => res()), ws.once("error", rej)));
   return new Conn(ws);
 }
-const hello = (hostId: string, extra: Record<string, unknown> = {}) => ({ t: "hello", v: LINK_PROTOCOL_VERSION, hostId, laptop: false, wolves: [], kbRevisions: {}, ...extra });
+const hello = (hostId: string, extra: Record<string, unknown> = {}) => ({
+  t: "hello",
+  v: LINK_PROTOCOL_VERSION,
+  hostId,
+  laptop: false,
+  wolves: [],
+  kbRevisions: {},
+  ...extra,
+});
 async function join_(token: string, hostId: string, extra: Record<string, unknown> = {}) {
   const c = await connect(token);
   c.send(hello(hostId, extra));
@@ -121,7 +134,9 @@ describe("hubd worker link: workspace instances", () => {
     await eventually(async () => (await rows()).instances.length === 3, "three rows");
     a.send({ t: "workspace.instances", instances: [inst("wolfpack", "/srv/x/wp2")] });
     await eventually(async () => (await rows()).instances.length === 2, "box replaced");
-    const got = (await rows()).instances.map(({ seenAt, ...r }) => (expect(typeof seenAt).toBe("string"), r)).sort((x: any, y: any) => x.host.length - y.host.length);
+    const got = (await rows()).instances
+      .map(({ seenAt, ...r }) => (expect(typeof seenAt).toBe("string"), r))
+      .sort((x: any, y: any) => x.host.length - y.host.length);
     expect(got).toEqual([
       { id: "box:alpha:wolfpack", host: "box", workspace: "wolfpack", wolf: "alpha", path: "/srv/x/wp2", presence: "online" },
       { id: "box2:alpha:wolfpack", host: "box2", workspace: "wolfpack", wolf: "alpha", path: "/srv/wp", presence: "online" },
@@ -130,7 +145,10 @@ describe("hubd worker link: workspace instances", () => {
 
   it("keeps repos on a row, and for a duplicate (wolf, workspace) in one frame the last row wins", async () => {
     const a = await join_((await mint("worker", "box")).token, "box");
-    const repos = [{ name: "repo-a", rel: "repo-a", kind: "git" }, { name: "docs", rel: "docs", kind: "folder" }];
+    const repos = [
+      { name: "repo-a", rel: "repo-a", kind: "git" },
+      { name: "docs", rel: "docs", kind: "folder" },
+    ];
     a.send({ t: "workspace.instances", instances: [inst("wp", "/p"), { ...inst("wp", "/q"), repos }, inst("other", "/o")] });
     await eventually(async () => (await rows()).instances.length === 2, "two rows");
     const got = (await rows()).instances.find((r: any) => r.workspace === "wp") as any;
@@ -175,7 +193,10 @@ describe("hubd worker link: workspace instances", () => {
     const h2 = await createHubServer({ dataDir: d2, port: 0, authPollMs: 30 });
     try {
       const got = (await (await fetch(`${h2.url}/v1/registry/instances`, { headers: OP })).json()) as { instances: any[] };
-      expect(got.instances.map((r) => [r.host, r.presence, r.stale])).toEqual([["gone", "offline", true], ["recent", "offline", undefined]]);
+      expect(got.instances.map((r) => [r.host, r.presence, r.stale])).toEqual([
+        ["gone", "offline", true],
+        ["recent", "offline", undefined],
+      ]);
     } finally {
       await h2.close();
       rmSync(d2, { recursive: true, force: true });
@@ -202,12 +223,23 @@ describe("hubd worker link: workspace instances", () => {
     const a = await join_((await mint("worker", "box")).token, "box", { wolves: [{ name: "alpha", domains: ["wp"] }] });
     const b = await join_((await mint("worker", "box2")).token, "box2", { wolves: [{ name: "beta", domains: ["sj"] }] });
     a.send({ t: "workspace.instances", instances: [{ ...inst("wp", "/srv/a/wp"), domain: "wp" }, { ...inst("sj", "/srv/a/claimsj") }] });
-    b.send({ t: "workspace.instances", instances: [{ workspace: "sj", wolf: "beta", path: "/srv/b/sj", domain: "sj" }, { workspace: "scratch", wolf: "beta", path: "/srv/b/x", domain: "sj" }, { workspace: "other", wolf: "beta", path: "/srv/b/o" }] });
+    b.send({
+      t: "workspace.instances",
+      instances: [
+        { workspace: "sj", wolf: "beta", path: "/srv/b/sj", domain: "sj" },
+        { workspace: "scratch", wolf: "beta", path: "/srv/b/x", domain: "sj" },
+        { workspace: "other", wolf: "beta", path: "/srv/b/o" },
+      ],
+    });
     await eventually(async () => (await rows()).instances.length === 5, "all rows");
     const workerToken = (await mint("worker", "box")).token;
-    const seen = (await (await fetch(`${hub.url}/v1/registry/instances`, { headers: { Authorization: `Bearer ${workerToken}` } })).json()) as { instances: any[] };
+    const seen = (await (await fetch(`${hub.url}/v1/registry/instances`, { headers: { Authorization: `Bearer ${workerToken}` } })).json()) as {
+      instances: any[];
+    };
     expect(seen.instances.map((r) => r.path)).toEqual(["/srv/a/wp"]);
-    const other = (await (await fetch(`${hub.url}/v1/registry/instances`, { headers: { Authorization: `Bearer ${(await mint("worker", "box2")).token}` } })).json()) as { instances: any[] };
+    const other = (await (
+      await fetch(`${hub.url}/v1/registry/instances`, { headers: { Authorization: `Bearer ${(await mint("worker", "box2")).token}` } })
+    ).json()) as { instances: any[] };
     expect(other.instances.map((r) => r.path).sort()).toEqual(["/srv/b/sj", "/srv/b/x"]); // visible by `domain` only: a host naming a workspace "sj" without the domain ("claimsj" on box) proves nothing
   });
 });
@@ -222,7 +254,9 @@ describe("hubd worker link: upgrade", () => {
 
   it("an upgrade on any other path is a 404", async () => {
     const status = await new Promise<number>((resolve, reject) => {
-      const req = request(`${hub.url}/v1/other`, { headers: { Connection: "Upgrade", Upgrade: "websocket", "Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==" } });
+      const req = request(`${hub.url}/v1/other`, {
+        headers: { Connection: "Upgrade", Upgrade: "websocket", "Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==" },
+      });
       req.on("response", (res) => (res.resume(), resolve(res.statusCode ?? 0)));
       req.on("upgrade", () => reject(new Error("upgraded")));
       req.on("error", reject);
@@ -249,9 +283,16 @@ describe("hubd worker link: hello and registration", () => {
     await register("librarian");
     await register("mirror");
     await register("plain");
-    const flags = async () => Object.fromEntries(((await (await fetch(`${hub.url}/v1/wolves`, { headers: OP })).json()) as any).wolves.map((w: any) => [w.name, [w.status, w.librarian, w.kbReadable]]));
+    const flags = async () =>
+      Object.fromEntries(
+        ((await (await fetch(`${hub.url}/v1/wolves`, { headers: OP })).json()) as any).wolves.map((w: any) => [w.name, [w.status, w.librarian, w.kbReadable]]),
+      );
     const c = await join_((await mint("worker", "box")).token, "box", {
-      wolves: [{ name: "librarian", domains: [], librarian: true }, { name: "mirror", domains: [], kbReadable: true }, { name: "plain", domains: [] }],
+      wolves: [
+        { name: "librarian", domains: [], librarian: true },
+        { name: "mirror", domains: [], kbReadable: true },
+        { name: "plain", domains: [] },
+      ],
     });
     expect(await flags()).toEqual({ librarian: ["online", true, true], mirror: ["online", false, true], plain: ["online", false, false] });
     c.send({ t: "wolf.add", wolf: { name: "plain", domains: [], kbReadable: true } }); // a later wolf.add updates the flags
@@ -267,16 +308,31 @@ describe("hubd worker link: hello and registration", () => {
     await register("pk");
     const tag = (await fetch(`${hub.url}/v1/pack`, { headers: OP })).headers.get("etag")!;
     const patch = await fetch(`${hub.url}/v1/pack`, {
-      method: "PATCH", headers: { ...OP, "If-Match": tag },
-      body: JSON.stringify({ patch: { machines: { box: { roles: ["worker"], channel: "stable" } }, wolves: { pk: { machine: "box", status: "active", persona: { color: "blue" }, tiers: { fast: { model: "haiku" } }, runtime: { subagents: 2 } } } } }),
+      method: "PATCH",
+      headers: { ...OP, "If-Match": tag },
+      body: JSON.stringify({
+        patch: {
+          machines: { box: { roles: ["worker"], channel: "stable" } },
+          wolves: { pk: { machine: "box", status: "active", persona: { color: "blue" }, tiers: { fast: { model: "haiku" } }, runtime: { subagents: 2 } } },
+        },
+      }),
     });
     expect(patch.status, await patch.clone().text()).toBe(200);
-    await join_((await mint("worker", "box")).token, "box", { wolves: [{ name: "blu", domains: [], color: "blue", librarian: true, kbReadable: true }, { name: "pk", domains: [] }] });
+    await join_((await mint("worker", "box")).token, "box", {
+      wolves: [
+        { name: "blu", domains: [], color: "blue", librarian: true, kbReadable: true },
+        { name: "pk", domains: [] },
+      ],
+    });
     const body = await (await fetch(`${hub.url}/v1/wolves`, { headers: OP })).json();
     const parsed = findV1Route("GET", "/v1/wolves")!.response!.safeParse(body);
     expect(parsed.success, JSON.stringify(parsed.error?.issues)).toBe(true);
     const items = (body as { items: { name: string; host: string; machine?: string; state: string }[] }).items;
-    expect(items.map((w) => [w.name, w.host, w.machine, w.state])).toEqual([["reg", "", undefined, "offline"], ["blu", "box", "box", "online"], ["pk", "box", "box", "online"]]);
+    expect(items.map((w) => [w.name, w.host, w.machine, w.state])).toEqual([
+      ["reg", "", undefined, "offline"],
+      ["blu", "box", "box", "online"],
+      ["pk", "box", "box", "online"],
+    ]);
   });
 
   it("GET /v1/wolves carries the color the worker reported; a wolf without one has none; a later wolf.add updates it; offline drops it", async () => {
@@ -284,7 +340,12 @@ describe("hubd worker link: hello and registration", () => {
     await register("nocolor");
     const list = async () => ((await (await fetch(`${hub.url}/v1/wolves`, { headers: OP })).json()) as any).wolves;
     const colors = async () => Object.fromEntries((await list()).map((w: any) => [w.name, w.color ?? null]));
-    const c = await join_((await mint("worker", "box")).token, "box", { wolves: [{ name: "blu", domains: [], color: "blue" }, { name: "nocolor", domains: [] }] });
+    const c = await join_((await mint("worker", "box")).token, "box", {
+      wolves: [
+        { name: "blu", domains: [], color: "blue" },
+        { name: "nocolor", domains: [] },
+      ],
+    });
     expect(await colors()).toEqual({ blu: "blue", nocolor: null });
     c.send({ t: "wolf.add", wolf: { name: "blu", domains: [], color: "green" } });
     await c.until(async () => (await colors()).blu === "green", "wolf.add color");
@@ -298,7 +359,12 @@ describe("hubd worker link: hello and registration", () => {
     await register("late");
     const list = async () => ((await (await fetch(`${hub.url}/v1/wolves`, { headers: OP })).json()) as any).wolves;
     const byName = async () => Object.fromEntries((await list()).map((w: any) => [w.name, w]));
-    const c = await join_((await mint("worker", "box")).token, "box", { wolves: [{ name: "junk", domains: [], color: "x".repeat(40) }, { name: "late", domains: [] }] });
+    const c = await join_((await mint("worker", "box")).token, "box", {
+      wolves: [
+        { name: "junk", domains: [], color: "x".repeat(40) },
+        { name: "late", domains: [] },
+      ],
+    });
     expect(c.frames.some((f) => f.t === "error")).toBe(false);
     expect((await byName()).junk.status).toBe("online");
     expect((await byName()).junk.color).toBeUndefined();
@@ -312,7 +378,12 @@ describe("hubd worker link: hello and registration", () => {
 
   it("an unknown wolf is not created (no name squatting): rejected in welcome, and on wolf.add", async () => {
     await register("alpha");
-    const c = await join_((await mint("worker", "box")).token, "box", { wolves: [{ name: "alpha", domains: [] }, { name: "squat", domains: [] }] });
+    const c = await join_((await mint("worker", "box")).token, "box", {
+      wolves: [
+        { name: "alpha", domains: [] },
+        { name: "squat", domains: [] },
+      ],
+    });
     expect(c.frame("welcome")?.rejected).toEqual(["squat"]);
     c.send({ t: "wolf.add", wolf: { name: "squat2", domains: [] } });
     await c.until(() => c.frames.some((f) => f.t === "error" && f.code === "rejected"), "wolf.add rejected");
@@ -329,9 +400,10 @@ describe("hubd worker link: hello and registration", () => {
     b.send({ t: "wolf.add", wolf: { name: "alpha", domains: [] } });
     await b.until(() => b.frames.some((f) => f.t === "error" && f.code === "rejected"), "refused");
     expect((await wolfOf("alpha")).host).toBe("box");
-    expect(hub.link.sendToWolf("alpha", { t: "ping", n: 1 })).toBe(true); // routed to box, not evil
-    await a.until(() => a.frames.some((f) => f.t === "ping" && f.n === 1), "ping reached box");
-    expect(b.frames.some((f) => f.t === "ping" && f.n === 1)).toBe(false);
+    // n is far above the hub's own heartbeat pings (1, 2, ...; every 100ms here), which reach every host and would match n: 1
+    expect(hub.link.sendToWolf("alpha", { t: "ping", n: 987654 })).toBe(true); // routed to box, not evil
+    await a.until(() => a.frames.some((f) => f.t === "ping" && f.n === 987654), "ping reached box");
+    expect(b.frames.some((f) => f.t === "ping" && f.n === 987654)).toBe(false);
   });
 
   it("the registry owns domains: a reported domain is not granted, an empty report does not wipe them, mismatches are listed", async () => {
@@ -339,7 +411,12 @@ describe("hubd worker link: hello and registration", () => {
     await domain("acme");
     await register("alpha", ["wolfpack"]);
     await register("beta", ["wolfpack"]);
-    const c = await join_((await mint("worker", "box")).token, "box", { wolves: [{ name: "alpha", domains: ["wolfpack", "acme"] }, { name: "beta", domains: [] }] });
+    const c = await join_((await mint("worker", "box")).token, "box", {
+      wolves: [
+        { name: "alpha", domains: ["wolfpack", "acme"] },
+        { name: "beta", domains: [] },
+      ],
+    });
     const mm = c.frame("welcome")!.domainMismatch;
     expect(mm).toEqual([
       { wolf: "alpha", reported: ["acme", "wolfpack"], granted: ["wolfpack"] },
@@ -461,7 +538,15 @@ describe("hubd /healthz pack summary", () => {
   it("lists every host with its presence, pairing label and non-retired wolves, sorted, without a token", async () => {
     for (const w of ["beta", "alpha", "old", "lappy"]) await register(w);
     const pair = (hostId: string, label: string) => store.redeem(store.mintPairingCode({ kind: "worker", hostId }).code, label, "worker", hostId).token;
-    const box = await join_(pair("sfo", "my-hub"), "sfo", { machine: "my-hub", commands: ["key.set", "wolves.restart", "workerd.restart", "key.remove", "logs.fetch", "update.run"], wolves: [{ name: "beta", domains: [] }, { name: "alpha", domains: [] }, { name: "old", domains: [] }] });
+    const box = await join_(pair("sfo", "my-hub"), "sfo", {
+      machine: "my-hub",
+      commands: ["key.set", "wolves.restart", "workerd.restart", "key.remove", "logs.fetch", "update.run"],
+      wolves: [
+        { name: "beta", domains: [] },
+        { name: "alpha", domains: [] },
+        { name: "old", domains: [] },
+      ],
+    });
     expect((await seed().retire("old")).status).toBe(200);
     const lap = await join_(pair("mac", "Alpha MBP"), "mac", { laptop: true, wolves: [{ name: "lappy", domains: [] }] });
     lap.send({ t: "sleep" });
@@ -470,12 +555,25 @@ describe("hubd /healthz pack summary", () => {
     const gone = await join_(pair("cron", "cron-box"), "cron");
     gone.ws.close(1000);
     await gone.until(() => hub.link.presence("cron") === "offline", "offline");
-    const body = (await (await fetch(hub.url + "/healthz")).json()) as { machine?: string; hosts: { id: string; label?: string; machine?: string; presence: string; since?: string; wolves: unknown[] }[] };
+    const body = (await (await fetch(hub.url + "/healthz")).json()) as {
+      machine?: string;
+      hosts: { id: string; label?: string; machine?: string; presence: string; since?: string; wolves: unknown[] }[];
+    };
     expect(body.machine).toBe("hub-box"); // the hub's own machine (WOLFPACK_MACHINE, normalised)
     expect(body.hosts.map(({ since: _s, ...h }) => h)).toEqual([
       { id: "cron", label: "cron-box", presence: "offline", wolves: [] },
       { id: "mac", presence: "asleep", wolves: [{ name: "lappy", status: "offline" }] },
-      { id: "sfo", label: "my-hub", machine: "my-hub", commands: ["wolves.restart", "workerd.restart", "logs.fetch", "update.run"], presence: "online", wolves: [{ name: "alpha", status: "online" }, { name: "beta", status: "online" }] },
+      {
+        id: "sfo",
+        label: "my-hub",
+        machine: "my-hub",
+        commands: ["wolves.restart", "workerd.restart", "logs.fetch", "update.run"],
+        presence: "online",
+        wolves: [
+          { name: "alpha", status: "online" },
+          { name: "beta", status: "online" },
+        ],
+      },
     ]);
     for (const h of body.hosts) expect(Number.isNaN(Date.parse(h.since ?? ""))).toBe(false); // each presence change is timestamped
     // Key kinds are advertised to the hub but never listed on the unauthenticated /healthz.
@@ -490,7 +588,13 @@ describe("hubd /healthz pack summary", () => {
     box.ws.terminate();
     await box.until(() => hub.link.presence("sfo") === "offline", "sfo offline");
     const after = (await (await fetch(hub.url + "/healthz")).json()) as typeof body;
-    expect(after.hosts.find((h) => h.id === "sfo")).toMatchObject({ presence: "offline", wolves: [{ name: "alpha", status: "offline" }, { name: "beta", status: "offline" }] }); // a change shows at once, not after the cache
+    expect(after.hosts.find((h) => h.id === "sfo")).toMatchObject({
+      presence: "offline",
+      wolves: [
+        { name: "alpha", status: "offline" },
+        { name: "beta", status: "offline" },
+      ],
+    }); // a change shows at once, not after the cache
   });
 });
 

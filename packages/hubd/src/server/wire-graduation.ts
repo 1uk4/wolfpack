@@ -38,21 +38,30 @@ export interface WireGraduationDeps {
 export function wireGraduation(opts: HubOptions, d: WireGraduationDeps) {
   const { roots, kbSettings, workObservations, approvals, bus, itemDomain, workRev } = d;
   type R = ReturnType<typeof createRegistry>;
-  const registry = { list: ((...a: Parameters<R["list"]>) => d.registry().list(...a)) as R["list"], rolesOf: ((...a: Parameters<R["rolesOf"]>) => d.registry().rolesOf(...a)) as R["rolesOf"] };
+  const registry = {
+    list: ((...a: Parameters<R["list"]>) => d.registry().list(...a)) as R["list"],
+    rolesOf: ((...a: Parameters<R["rolesOf"]>) => d.registry().rolesOf(...a)) as R["rolesOf"],
+  };
   /** F9d: the item graduated. Announce it, and note the promote its holder machine owes (delivered now if the machine is up, else when it reports in; decision 0088). Never delays or fails the approval. */
   const announceGraduated = (itemId: string, contributionIds: string[], domain: string | undefined): void => {
     bus.workGraduated({ itemId, contributionIds }, domain);
-    workRev.n++; bus.graphChanged(["work-item"]); // bust the graph cache (its key holds workRev.n) and tell consoles
+    workRev.n++;
+    bus.graphChanged(["work-item"]); // bust the graph cache (its key holds workRev.n) and tell consoles
     try {
       const assignee = (loadWorkState(roots).get(itemId as never) as { assignee?: string } | undefined)?.assignee;
       for (const h of graduationHolders(assignee, OWNER_ASSIGNEE, registry.list("wolves") as { name: string; host?: string }[])) {
         void d.pendingPromotes()?.record({ itemId, wolf: h.wolf, host: h.host, ...(domain ? { domain } : {}) });
       }
-    } catch (e) { console.error(`hubd: could not note the promote for ${itemId}: ${(e as Error).message}`); }
+    } catch (e) {
+      console.error(`hubd: could not note the promote for ${itemId}: ${(e as Error).message}`);
+    }
   };
   // Decision 0072: needs-you is built on read (fan-out over the relay collector, approvals store), with a 60 s last-good cache per wolf.
   /** A wolf's thread list: the v1 page {items,next}, or the legacy {threads} of an older wolfd. */
-  const threadList = (b: unknown): unknown[] => { const o = b as { items?: unknown; threads?: unknown } | null; return Array.isArray(o?.items) ? o.items : Array.isArray(o?.threads) ? o.threads : []; };
+  const threadList = (b: unknown): unknown[] => {
+    const o = b as { items?: unknown; threads?: unknown } | null;
+    return Array.isArray(o?.items) ? o.items : Array.isArray(o?.threads) ? o.threads : [];
+  };
   const needsYou = createNeedsYou({
     readWolves: async () => {
       const r = await d.relay().readWolves((w) => [`/v1/wolves/${encodeURIComponent(w)}/cards`, "/v1/threads"]);
@@ -62,11 +71,24 @@ export function wireGraduation(opts: HubOptions, d: WireGraduationDeps) {
     },
     pendingRequests: () => approvals.list({ status: "pending" }),
     existing: (ids) => {
-      try { const all = loadWorkState(roots); return new Set(ids.filter((id) => all.has(id as never))); } catch { return new Set(ids); }
+      try {
+        const all = loadWorkState(roots);
+        return new Set(ids.filter((id) => all.has(id as never)));
+      } catch {
+        return new Set(ids);
+      }
     },
     titleOf: (ids) => {
       const out = new Map<string, string>();
-      try { const all = loadWorkState(roots); for (const id of ids) { const t = (all.get(id as never) as { title?: unknown } | undefined)?.title; if (typeof t === "string" && t) out.set(id, t); } } catch { /* a missing title is shown as the id */ }
+      try {
+        const all = loadWorkState(roots);
+        for (const id of ids) {
+          const t = (all.get(id as never) as { title?: unknown } | undefined)?.title;
+          if (typeof t === "string" && t) out.set(id, t);
+        }
+      } catch {
+        /* a missing title is shown as the id */
+      }
       return out;
     },
     now: opts.now,
@@ -76,7 +98,11 @@ export function wireGraduation(opts: HubOptions, d: WireGraduationDeps) {
     const item = loadWorkState(roots).get(itemId as never) as { assignee?: string } | undefined;
     if (!item) throw new HubError("not_found", `no work item ${itemId}`);
     const before = await workObservations.read(itemId);
-    const warn = (code: FlushWarning["code"], message: string): FlushWorkObservationsResponse => ({ flushed: 0, stored: before.observations.length, warning: { code, message, pending: before.pending } });
+    const warn = (code: FlushWarning["code"], message: string): FlushWorkObservationsResponse => ({
+      flushed: 0,
+      stored: before.observations.length,
+      warning: { code, message, pending: before.pending },
+    });
     const wolf = item.assignee;
     if (!wolf || wolf === OWNER_ASSIGNEE) return warn("no_assignee", "the item has no wolf assignee to flush");
     const host = (registry.list("wolves") as { name: string; host?: string }[]).find((w) => w.name === wolf)?.host;
@@ -85,19 +111,33 @@ export function wireGraduation(opts: HubOptions, d: WireGraduationDeps) {
     const after = await workObservations.read(itemId);
     const done = (flushed: number): FlushWorkObservationsResponse => ({ flushed, stored: after.observations.length });
     if (out.body.ok) return done(Math.max(0, Number((out.body.data as { pushed?: unknown } | undefined)?.pushed) || 0));
-    const w = (code: FlushWarning["code"], message: string): FlushWorkObservationsResponse => ({ flushed: 0, stored: after.observations.length, warning: { code, message, pending: after.pending } });
+    const w = (code: FlushWarning["code"], message: string): FlushWorkObservationsResponse => ({
+      flushed: 0,
+      stored: after.observations.length,
+      warning: { code, message, pending: after.pending },
+    });
     switch (out.body.code) {
-      case "not_sent_offline": return w("wolf_offline", `the machine of wolf ${wolf} is offline; its pending observations stay with it`);
-      case "timeout": return w("flush_timeout", `the machine of wolf ${wolf} did not answer in time; the flush may still land`);
-      case "not_sent_unsupported": return w("flush_unsupported", `the machine of wolf ${wolf} cannot flush observations (update its workerd)`);
-      default: return w("flush_failed", out.body.message ?? "the flush failed");
+      case "not_sent_offline":
+        return w("wolf_offline", `the machine of wolf ${wolf} is offline; its pending observations stay with it`);
+      case "timeout":
+        return w("flush_timeout", `the machine of wolf ${wolf} did not answer in time; the flush may still land`);
+      case "not_sent_unsupported":
+        return w("flush_unsupported", `the machine of wolf ${wolf} cannot flush observations (update its workerd)`);
+      default:
+        return w("flush_failed", out.body.message ?? "the flush failed");
     }
   }
   /** F7-9: the graduation job. Busy detection asks the assignee's machine; anything but a clear yes is "not busy", with a warning on the status. */
   const graduationJobs = createGraduationJobs({
-    roots, dataDir: opts.dataDir, now: () => new Date(opts.now?.() ?? Date.now()), ttlMs: opts.graduationPreviewTtlMs, maxQueued: opts.graduationMaxQueued,
+    roots,
+    dataDir: opts.dataDir,
+    now: () => new Date(opts.now?.() ?? Date.now()),
+    ttlMs: opts.graduationPreviewTtlMs,
+    maxQueued: opts.graduationMaxQueued,
     onSettled: (itemId, status) => bus.graduationUpdated({ itemId, status }, itemDomain(itemId)),
-    clearObservations: async (ids) => { for (const i of ids) await workObservations.clear(i); },
+    clearObservations: async (ids) => {
+      for (const i of ids) await workObservations.clear(i);
+    },
     settings: () => kbSettings.effective().graduation,
     engine: (tier) => (opts.curator?.createEngine ? opts.curator.createEngine() : graduationEngine(tier, opts.curator?.modelsFile)),
     lane: async () => (d.curator() ? d.curator()!.pause() : () => undefined),
@@ -108,12 +148,19 @@ export function wireGraduation(opts: HubOptions, d: WireGraduationDeps) {
       const host = graduationHolders(wolf, OWNER_ASSIGNEE, registry.list("wolves") as { name: string; host?: string }[])[0]?.host;
       if (!host) return { busy: false, warning: `wolf ${wolf} is offline (no machine): its live thread was not checked` };
       const out = await d.commandHub().run(host, { kind: "graduation.busy", args: { workId: itemId, wolf } });
-      if (out.body.ok) { const r = out.body.data as { busy?: boolean; reason?: string } | undefined; return { busy: r?.busy === true, ...(r?.reason ? { reason: r.reason } : {}) }; }
+      if (out.body.ok) {
+        const r = out.body.data as { busy?: boolean; reason?: string } | undefined;
+        return { busy: r?.busy === true, ...(r?.reason ? { reason: r.reason } : {}) };
+      }
       switch (out.body.code) {
-        case "not_sent_offline": return { busy: false, warning: `the machine of wolf ${wolf} is offline: its live thread was not checked` };
-        case "timeout": return { busy: false, warning: `the machine of wolf ${wolf} did not answer the busy check in time` };
-        case "not_sent_unsupported": return { busy: false, warning: `the machine of wolf ${wolf} cannot report a busy thread (update its workerd)` };
-        default: return { busy: false, warning: `busy check failed: ${out.body.message ?? "unknown"}` };
+        case "not_sent_offline":
+          return { busy: false, warning: `the machine of wolf ${wolf} is offline: its live thread was not checked` };
+        case "timeout":
+          return { busy: false, warning: `the machine of wolf ${wolf} did not answer the busy check in time` };
+        case "not_sent_unsupported":
+          return { busy: false, warning: `the machine of wolf ${wolf} cannot report a busy thread (update its workerd)` };
+        default:
+          return { busy: false, warning: `busy check failed: ${out.body.message ?? "unknown"}` };
       }
     },
   });
@@ -139,10 +186,23 @@ export function wireGraduation(opts: HubOptions, d: WireGraduationDeps) {
   function readableKbDomains(id: AuthIdentity | undefined): string[] {
     const all = listDomainDirs(roots.kbBase);
     if (!id || id.kind !== "worker") return all;
-    return all.filter((d) => { try { requireKbDomain(id, d); return true; } catch { return false; } });
+    return all.filter((d) => {
+      try {
+        requireKbDomain(id, d);
+        return true;
+      } catch {
+        return false;
+      }
+    });
   }
   /** Decide one request (shared by the single and batch routes). Runs inside writeWork; throws HubError. */
-  function decideRequestOnce(rid: string, action: "approve" | "reject", by: { actor: string; device: string }, reason?: string) {
+  function decideRequestOnce(
+    rid: string,
+    action: "approve" | "reject",
+    by: { actor: string; device: string },
+    reason?: string,
+    staged?: Parameters<typeof approvals.approve>[2],
+  ) {
     if (action === "approve") {
       // A reassign lands only on a wolf that may write items on the workspace (owner-reserved `owner` excepted).
       const pending = approvals.get(rid);
@@ -150,10 +210,14 @@ export function wireGraduation(opts: HubOptions, d: WireGraduationDeps) {
       if (subject && pending.target && pending.target !== OWNER_ASSIGNEE) {
         const roles = registry.rolesOf(pending.target);
         const role = roles && Object.hasOwn(roles, String(subject.domain)) ? roles[String(subject.domain)] : undefined;
-        if (role === undefined || !roleCan(role, "write-items")) throw new HubError("invalid_request", `wolf ${JSON.stringify(pending.target).slice(0, 60)} has no role that writes items on workspace ${JSON.stringify(String(subject.domain)).slice(0, 60)}`);
+        if (role === undefined || !roleCan(role, "write-items"))
+          throw new HubError(
+            "invalid_request",
+            `wolf ${JSON.stringify(pending.target).slice(0, 60)} has no role that writes items on workspace ${JSON.stringify(String(subject.domain)).slice(0, 60)}`,
+          );
       }
     }
-    return action === "approve" ? approvals.approve(rid, by) : approvals.reject(rid, by, reason);
+    return action === "approve" ? approvals.approve(rid, by, staged) : approvals.reject(rid, by, reason);
   }
   /** Events after a decision: request changed, requestDecided, graduate-job clear and work-graduated. */
   async function announceRequestDecided(done: ReturnType<typeof decideRequestOnce>) {
@@ -161,8 +225,24 @@ export function wireGraduation(opts: HubOptions, d: WireGraduationDeps) {
     const doneDomain = itemDomain(done.workId);
     bus.requestDecided(done, doneDomain);
     if (done.kind === "graduate" && done.status === "approved") await graduationJobs.clear(done.workId).catch(() => undefined);
-    workRev.n++; bus.graphChanged(["work-item"]); // a decision changes the graph: bust the cache, tell consoles
-    if (done.kind === "graduate" && done.status === "approved") announceGraduated(done.workId, (done.preview?.contributions ?? []).map((c) => c.id), doneDomain);
+    workRev.n++;
+    bus.graphChanged(["work-item"]); // a decision changes the graph: bust the cache, tell consoles
+    if (done.kind === "graduate" && done.status === "approved")
+      announceGraduated(
+        done.workId,
+        (done.preview?.contributions ?? []).map((c) => c.id),
+        doneDomain,
+      );
   }
-  return { announceGraduated, needsYou, flushObservations, graduationJobs, readableDomains, requireKbDomain, readableKbDomains, decideRequestOnce, announceRequestDecided };
+  return {
+    announceGraduated,
+    needsYou,
+    flushObservations,
+    graduationJobs,
+    readableDomains,
+    requireKbDomain,
+    readableKbDomains,
+    decideRequestOnce,
+    announceRequestDecided,
+  };
 }

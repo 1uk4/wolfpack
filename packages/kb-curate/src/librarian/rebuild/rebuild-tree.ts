@@ -1,7 +1,6 @@
 // split from rebuild.ts: pure move, no logic change.
 import type { Section, SectionId, DomainId } from "@wolfpack/kb-core/knowledge";
-import {
-  hashSectionId, unit, meanVec } from "../tree/tree-rules.js";
+import { hashSectionId, unit, meanVec } from "../tree/tree-rules.js";
 import { RebuildState } from "./rebuild-types.js";
 
 // ── tree helpers (state only) ────────────────────────────────────────────────
@@ -10,7 +9,12 @@ const today = () => new Date().toISOString().split("T")[0];
 
 export class Tree {
   byId = new Map<string, Section>();
-  constructor(public st: RebuildState, public vec: Map<string, number[]>, public domain: string, public grouped: Set<string> = new Set()) {}
+  constructor(
+    public st: RebuildState,
+    public vec: Map<string, number[]>,
+    public domain: string,
+    public grouped: Set<string> = new Set(),
+  ) {}
 
   private counts(): Map<string, number> {
     const c = new Map<string, number>();
@@ -18,7 +22,9 @@ export class Tree {
     return c;
   }
 
-  kids(id: string): Section[] { return this.st.sections.filter((s) => String(s.parent) === id); }
+  kids(id: string): Section[] {
+    return this.st.sections.filter((s) => String(s.parent) === id);
+  }
   direct(id: string): string[] {
     const out: string[] = [];
     for (const [e, s] of this.st.assignment) if (s === id && !this.grouped.has(e)) out.push(e);
@@ -40,7 +46,9 @@ export class Tree {
     for (let g = 0; cur && cur.parent && g < 64; g++) cur = this.st.sections.find((s) => String(s.id) === String(cur!.parent));
     return cur ? String(cur.id) : id;
   }
-  remove(id: string): void { this.st.sections = this.st.sections.filter((s) => String(s.id) !== id); }
+  remove(id: string): void {
+    this.st.sections = this.st.sections.filter((s) => String(s.id) !== id);
+  }
 
   /** Re-derive childIds, depth, counts and centroids from parent pointers + assignment; drop empty leaves. */
   normalize(): void {
@@ -59,7 +67,10 @@ export class Tree {
     for (const s of this.st.sections) {
       const prev = s.childIds.map(String);
       const now = this.kids(String(s.id)).map((k) => String(k.id));
-      s.childIds = [...prev.filter((c) => now.includes(c)), ...now.filter((c) => !prev.includes(c)).sort((a, b) => (order.get(a)! - order.get(b)!))] as SectionId[];
+      s.childIds = [
+        ...prev.filter((c) => now.includes(c)),
+        ...now.filter((c) => !prev.includes(c)).sort((a, b) => order.get(a)! - order.get(b)!),
+      ] as SectionId[];
     }
     const setDepth = (id: string | null, d: number) => {
       for (const s of this.st.sections.filter((x) => (x.parent ? String(x.parent) : null) === id)) {
@@ -71,7 +82,9 @@ export class Tree {
     const counts = this.counts();
     for (const s of this.st.sections) {
       s.memberCount = counts.get(String(s.id)) ?? 0;
-      const vs = this.subtree(String(s.id)).map((e) => this.vec.get(e)).filter(Boolean) as number[][];
+      const vs = this.subtree(String(s.id))
+        .map((e) => this.vec.get(e))
+        .filter(Boolean) as number[][];
       if (vs.length) s.centroid = unit(meanVec(vs));
     }
   }
@@ -81,12 +94,23 @@ export class Tree {
     for (let i = 0; this.st.sections.some((s) => String(s.id) === id); i++) id = hashSectionId(this.domain, [...memberIds, `~${i}`]);
     const d = today();
     const sec = {
-      id: id as unknown as SectionId, domain: this.domain as unknown as DomainId,
-      parent: parent ? parent.id : null, depth: parent ? parent.depth + 1 : 0,
-      label: id.slice(-7), title: "", centroid: [], memberCount: 0, childIds: [],
-      summary: "", summaryHash: "", dirty: true, memberCountAtLastLabel: 0, created: d, updated: d } as unknown as Section;
+      id: id as unknown as SectionId,
+      domain: this.domain as unknown as DomainId,
+      parent: parent ? parent.id : null,
+      depth: parent ? parent.depth + 1 : 0,
+      label: id.slice(-7),
+      title: "",
+      centroid: [],
+      memberCount: 0,
+      childIds: [],
+      summary: "",
+      summaryHash: "",
+      dirty: true,
+      memberCountAtLastLabel: 0,
+      created: d,
+      updated: d,
+    } as unknown as Section;
     this.st.sections.push(sec);
     return sec;
   }
 }
-

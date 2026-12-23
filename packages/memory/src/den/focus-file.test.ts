@@ -2,11 +2,23 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { readFocus, readFocusOfConversation, unfocusCompleted, writeFocus, writeFocusOfConversation, takeEndedNotice, readFeatureClosed } from "./focus-file.js";
+import {
+  readFocus,
+  readFocusOfConversation,
+  unfocusCompleted,
+  writeFocus,
+  writeFocusOfConversation,
+  takeEndedNotice,
+  readFeatureClosed,
+} from "./focus-file.js";
 
 let den: string;
-beforeEach(() => { den = mkdtempSync(join(tmpdir(), "focus-")); });
-afterEach(() => { rmSync(den, { recursive: true, force: true }); });
+beforeEach(() => {
+  den = mkdtempSync(join(tmpdir(), "focus-"));
+});
+afterEach(() => {
+  rmSync(den, { recursive: true, force: true });
+});
 
 const f = (itemId: string, workspace = "acme") => ({ workspace, itemId, since: "2026-01-01T00:00:00.000Z" });
 

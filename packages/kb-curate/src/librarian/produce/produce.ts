@@ -4,7 +4,7 @@
  * call stays bounded and cheap (don't re-generate unchanged prose).
  */
 import type { ProduceEntryInput, ProduceEntryResult, ProduceOverflow } from "./produce-types.js";
-export type { ProduceEntryInput, ProduceEntryResult,  } from "./produce-types.js";
+export type { ProduceEntryInput, ProduceEntryResult } from "./produce-types.js";
 import { dropSourceProps, hideSourceProperties } from "./source-props.js";
 import type { Engine } from "@wolfpack/engine";
 import { KB_NO_NOISE, parseFrontmatter, PRODUCE_SYSTEM } from "@wolfpack/engine";
@@ -25,10 +25,17 @@ import {
 } from "@wolfpack/kb-core/knowledge";
 import { contentHash as hashContent } from "@wolfpack/kb-core/hash";
 import {
-  lintKnowledge, hardFindings, describeFindings, stripProperties, stripLedeRepeat, stripDetailHeading, stripBrokenLinks, splitHistory,
+  lintKnowledge,
+  hardFindings,
+  describeFindings,
+  stripProperties,
+  stripLedeRepeat,
+  stripDetailHeading,
+  stripBrokenLinks,
+  splitHistory,
   DEFAULT_BODY_CAP,
   type LintFinding,
-} from "@wolfpack/kb-core/knowledgeLint";
+} from "@wolfpack/kb-core/knowledge-lint";
 import { anchorOf, groupDateOf, groupOf } from "@wolfpack/kb-store/store";
 import { entryHashText } from "@wolfpack/kb-store/store";
 import { deliveredBullets, mapDeliveredLinks, mergeDelivered } from "@wolfpack/work";
@@ -66,7 +73,11 @@ export function deriveOriginDate(
     const m = ISO.exec(d ?? "");
     if (m) return m[0];
   }
-  const dates = `${c.summary ?? ""}\n${c.body ?? ""}`.split("\n").flatMap(ownDates).filter((d) => d <= today).sort();
+  const dates = `${c.summary ?? ""}\n${c.body ?? ""}`
+    .split("\n")
+    .flatMap(ownDates)
+    .filter((d) => d <= today)
+    .sort();
   return dates[dates.length - 1];
 }
 
@@ -78,7 +89,9 @@ function factsAsOfOf(markdown: string): string | undefined {
   const f = parseFrontmatter(markdown).fields;
   const own = ISO.exec(String(f.factsAsOf ?? ""))?.[0];
   if (own) return own;
-  const hist = historyLines(markdown).flatMap((l) => [...l.matchAll(/\d{4}-\d{2}-\d{2}/g)].map((m) => m[0])).sort();
+  const hist = historyLines(markdown)
+    .flatMap((l) => [...l.matchAll(/\d{4}-\d{2}-\d{2}/g)].map((m) => m[0]))
+    .sort();
   if (hist.length) return hist[hist.length - 1];
   return ISO.exec(String(f.updated ?? ""))?.[0];
 }
@@ -102,15 +115,22 @@ function bodyParts(markdown: string, fallbackSummary: string): { summary: string
 const sameText = (a: { summary: string; main: string }, b: { summary: string; main: string }): boolean =>
   squash(`${a.summary}\n${a.main}`) === squash(`${b.summary}\n${b.main}`);
 
-
 /**
  * Lint what the model wrote, ignoring lines the entry already carried (a merge
  * keeps old History lines verbatim, so their content is not the model's fault).
  */
 function lintOpinion(o: LlmOpinion, previous: string | undefined, liveIds?: ReadonlySet<string>): LintFinding[] {
-  const old = new Set((previous ?? "").split("\n").map((l) => l.trim()).filter(Boolean));
+  const old = new Set(
+    (previous ?? "")
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean),
+  );
   // The History heading stays: it tells the lint where History lines begin.
-  const body = o.detail.split("\n").filter((l) => !old.has(l.trim()) || /^## History[ \t]*$/.test(l)).join("\n");
+  const body = o.detail
+    .split("\n")
+    .filter((l) => !old.has(l.trim()) || /^## History[ \t]*$/.test(l))
+    .join("\n");
   // Content checks look at what is new; size counts the whole entry the reader gets.
   const fresh = lintKnowledge({ title: o.title, summary: o.summary, body, properties: dropSourceProps(o.properties), cap: Infinity, liveIds });
   const size = lintKnowledge({ body: o.detail, extraChars: o.summary.length }).filter((f) => f.code === "oversize");
@@ -127,10 +147,7 @@ function isDecisionMarkdown(markdown: string): boolean {
  * The LLM returns ONLY an LlmOpinion (prose + classification + relation hints).
  * Code builds DerivedFacts deterministically, resolves relations, and assembles.
  */
-export async function produceEntry(
-  engine: Engine,
-  input: ProduceEntryInput
-): Promise<ProduceEntryResult> {
+export async function produceEntry(engine: Engine, input: ProduceEntryInput): Promise<ProduceEntryResult> {
   const { contribution, domain, section, placement, entryId, existingMarkdown, existingCreated, resolve, overrides, liveIds } = input;
   const allowOverflow = input.allowOverflow !== false;
   const previous = existingMarkdown;
@@ -146,11 +163,20 @@ export async function produceEntry(
     `CONTRIBUTION (from ${contribution.from}):`,
     contribution.summary,
     "",
-    ...(contribution.change === "update" ? ["(This contribution is a unified diff of changes to the source this entry was written from: apply those changes to the entry and keep everything else as it is.)", ""] : []),
+    ...(contribution.change === "update"
+      ? [
+          "(This contribution is a unified diff of changes to the source this entry was written from: apply those changes to the entry and keep everything else as it is.)",
+          "",
+        ]
+      : []),
     contribution.body,
     existingMarkdown ? `\nEXISTING ENTRY (${entryId}):\n${hideSourceProperties(existingMarkdown)}` : "",
     `\nCONTRIBUTION DATE: ${originDate ?? contribution.sourceUpdated ?? now().slice(0, 10)}`,
-    ...(previous ? [`CONTEXT: ORIGIN DATE ${originDate ?? "unknown"}; ENTRY FACTS AS OF ${entryFactsAsOf ?? "unknown"}; CONTRIBUTION IS OLDER THAN THE ENTRY: ${contributionIsOlder ? "yes" : "no"}`] : []),
+    ...(previous
+      ? [
+          `CONTEXT: ORIGIN DATE ${originDate ?? "unknown"}; ENTRY FACTS AS OF ${entryFactsAsOf ?? "unknown"}; CONTRIBUTION IS OLDER THAN THE ENTRY: ${contributionIsOlder ? "yes" : "no"}`,
+        ]
+      : []),
     ...(input.updateInPlace ? ["UPDATE IN PLACE: yes (this contribution restates a claim the entry already holds, with new figures)"] : []),
     `ACTION: ${action}`,
     allowOverflow
@@ -170,7 +196,12 @@ export async function produceEntry(
     return LlmOpinion.parse({ ...o, ...foldIntro(o.summary, detail, previous) });
   };
   let opinion = shape(await engine.call("produce", LlmOpinion, { system: PRODUCE_SYSTEM, prompt }));
-  const oldLines = new Set((previous ?? "").split("\n").map((l) => l.trim()).filter(Boolean));
+  const oldLines = new Set(
+    (previous ?? "")
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean),
+  );
   const stripped: string[] = [];
   const keepHistory = new Set((previous ? historyLines(previous) : []).map((l) => l.replace(/\s+/g, " ").trim()));
   // Properties, the repeated lede and the detail wrapper heading go in code; so
@@ -203,7 +234,7 @@ export async function produceEntry(
       await engine.call("produce", LlmOpinion, {
         system: PRODUCE_SYSTEM,
         prompt: `${prompt}\n\nYOUR PREVIOUS ANSWER FAILED THESE CHECKS:\n${describeFindings(before)}\nWrite the entry again and fix every one. If the body is over the size cap${allowOverflow ? ", put material about a second subject in `overflow` (its own title, summary and detail) and otherwise" : ","} cut redundancy and anything off the entry's subject (never drop History lines). Never write ${KB_NO_NOISE}, or dated headings, in an entry; a work id appears only as the closing citation of a History line; History lines carry dates and reasons only. A [[link]] names a real entry id only: write anything else as plain words.`,
-      })
+      }),
     );
   }
   opinion = clean(opinion);
@@ -223,7 +254,7 @@ export async function produceEntry(
             ? `If the body covers TWO subjects (the second may already be in the existing entry), keep the subject the contribution belongs to (≤ ${DEFAULT_BODY_CAP} chars, History excluded) and return the other subject in \`overflow\` (title, summary, detail) instead of condensing it. If it is ONE subject, condense the body to ≤ ${DEFAULT_BODY_CAP} chars: cut redundancy and repetition.`
             : `Condense the body to ≤ ${DEFAULT_BODY_CAP} chars (History excluded): cut redundancy and repetition.`
         } Keep History exactly as it is; add nothing.`,
-      })
+      }),
     );
     // A second subject already split out stays split out, whatever the pass returns.
     opinion = clean(carried ? { ...opinion, overflow: carried } : opinion);
@@ -242,7 +273,8 @@ export async function produceEntry(
     if (!sameText(old, modelMain())) {
       // Only History lines the entry does not already carry; the incoming fact is the older one, so its "Until" is the date the entry's facts were last known true.
       const seenNew = new Set<string>();
-      const fresh = splitHistory(opinion.detail).history.split("\n")
+      const fresh = splitHistory(opinion.detail)
+        .history.split("\n")
         .filter((l) => l.trim().startsWith("- ") && !keepHistory.has(squash(l)))
         .map((l) => l.trim().replace(/^- Until \d{4}-\d{2}-\d{2}/, `- Until ${entryFactsAsOf}`))
         .filter((l) => !seenNew.has(squash(l)) && seenNew.add(squash(l)));
@@ -254,7 +286,9 @@ export async function produceEntry(
       // Lint what the guarded result carries, so the reported findings match what is committed.
       after = lintOpinion(opinion, previous, liveIds);
       olderGuard = { discarded: true, historyAdded: added };
-      console.warn(`produce: contribution ${originDate} is older than the entry's facts (${entryFactsAsOf}); the model changed the body, kept the old body and added ${added.length} History line(s)`);
+      console.warn(
+        `produce: contribution ${originDate} is older than the entry's facts (${entryFactsAsOf}); the model changed the body, kept the old body and added ${added.length} History line(s)`,
+      );
     }
   }
   // Update in place restates a claim with new figures: the entry must not grow.
@@ -272,12 +306,13 @@ export async function produceEntry(
   // A split ends with the entry under the cap; an overflow only the first
   // produce asked for leaves the entry as it is.
   const overflow: ProduceOverflow | undefined =
-    allowOverflow && opinion.overflow
-      ? { title: opinion.overflow.title, summary: opinion.overflow.summary, body: opinion.overflow.detail }
-      : undefined;
+    allowOverflow && opinion.overflow ? { title: opinion.overflow.title, summary: opinion.overflow.summary, body: opinion.overflow.detail } : undefined;
   const oversize = after.find((f) => f.code === "oversize");
   const lint = {
-    retried, sizePass, before, after,
+    retried,
+    sizePass,
+    before,
+    after,
     oversizeChars: oversize ? Number(/(\d+) chars/.exec(oversize.message)?.[1]) || undefined : undefined,
     strippedLinks: stripped.length ? [...new Set(stripped)] : undefined,
   };
@@ -291,9 +326,7 @@ export async function produceEntry(
   const id = EntryId.parse(mergeId ?? mkEntryId(domain));
   const timestamp = IsoDate.parse(now().slice(0, 10));
   // On merge the entry keeps its original creation date.
-  const kept = IsoDate.safeParse(
-    existingCreated ?? (previous ? String(parseFrontmatter(previous).fields.created ?? "") : "")
-  );
+  const kept = IsoDate.safeParse(existingCreated ?? (previous ? String(parseFrontmatter(previous).fields.created ?? "") : ""));
   const created = mergeId && kept.success ? kept.data : timestamp;
 
   // Code-side guard: History lines are never lost on an update.
@@ -307,8 +340,9 @@ export async function produceEntry(
   // An initiative's Delivered links (built in code from the features' link-back
   // notes) are never lost: the entry's own plus the contribution's are re-added.
   const resolveLinks = input.resolveLinks;
-  const delivered = [...(previous && mergeId ? deliveredBullets(previous) : []), ...deliveredBullets(contribution.body)]
-    .map((b) => (resolveLinks ? { ...b, links: resolveLinks(b.links) } : b));
+  const delivered = [...(previous && mergeId ? deliveredBullets(previous) : []), ...deliveredBullets(contribution.body)].map((b) =>
+    resolveLinks ? { ...b, links: resolveLinks(b.links) } : b,
+  );
   if (!(decisionTarget && !supersedes)) {
     let detail = delivered.length ? mergeDelivered(opinion.detail, delivered) : opinion.detail;
     // Links the model copied from the old entry may name retired entries too.
@@ -343,7 +377,10 @@ export async function produceEntry(
     // Facts last known true: advances only when the body outside History really changed and the guard did not discard it.
     factsAsOf: (() => {
       const prior = entryFactsAsOf;
-      const changed = !previous || !mergeId || !sameText(bodyParts(previous, rawSummary), { summary: opinion.summary, main: stripDetailHeading(splitHistory(opinion.detail).main).trim() });
+      const changed =
+        !previous ||
+        !mergeId ||
+        !sameText(bodyParts(previous, rawSummary), { summary: opinion.summary, main: stripDetailHeading(splitHistory(opinion.detail).main).trim() });
       const next = changed && !olderGuard ? (originDate ?? timestamp) : prior;
       const best = next && prior && prior > next ? prior : next;
       return best ? IsoDate.parse(best) : undefined;
@@ -366,13 +403,10 @@ export async function produceEntry(
   const entry = assembleEntry({ opinion, facts, overrides, resolve });
 
   if (decisionTarget) {
-    return supersedes
-      ? { entry: { ...entry, kind: { type: "decision" } }, action: "create", supersedes }
-      : { entry, action: "merge", unchanged: true };
+    return supersedes ? { entry: { ...entry, kind: { type: "decision" } }, action: "create", supersedes } : { entry, action: "merge", unchanged: true };
   }
   return { entry, action, historyRestored, lint, overflow, deduped, ...(olderGuard ? { olderGuard } : {}) };
 }
 
-
 // verbatim produce (no LLM) lives in produce-verbatim.ts
-export { produceVerbatim,  } from "./produce-verbatim.js";
+export { produceVerbatim } from "./produce-verbatim.js";

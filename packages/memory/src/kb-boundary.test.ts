@@ -19,7 +19,7 @@ import { describe, expect, it } from "vitest";
 const MEMORY_SRC = dirname(fileURLToPath(import.meta.url));
 const REPO = join(MEMORY_SRC, "..", "..", "..");
 
-const SKIP = new Set(["node_modules", "dist", ".next", ".git", "fixtures", "docs"]);
+const SKIP = new Set(["node_modules", "dist", ".next", ".git", "__fixtures__", "docs"]);
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((n) => {
     if (SKIP.has(n)) return [];
@@ -39,7 +39,19 @@ const code = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/
 /** The names a file imports from `@wolfpack/kb-*` (static or dynamic destructured). */
 function kbImports(text: string): string[] {
   const out: string[] = [];
-  for (const m of code(text).matchAll(/import\s+(?:type\s+)?\{([^}]*)\}\s+from\s+["']@wolfpack\/kb[^"']*["']/g)) out.push(...m[1]!.split(",").map((s) => s.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0]!).filter(Boolean));
+  for (const m of code(text).matchAll(/import\s+(?:type\s+)?\{([^}]*)\}\s+from\s+["']@wolfpack\/kb[^"']*["']/g))
+    out.push(
+      ...m[1]!
+        .split(",")
+        .map(
+          (s) =>
+            s
+              .trim()
+              .replace(/^type\s+/, "")
+              .split(/\s+as\s+/)[0]!,
+        )
+        .filter(Boolean),
+    );
   return out;
 }
 
@@ -48,13 +60,17 @@ describe("memory and the KB (the port boundary)", () => {
   const rel = (f: string) => relative(MEMORY_SRC, f);
 
   it("memory imports no delivery code from the KB package: filing is KbPort.submit, receipts and the hash check are port reads", () => {
-    const DELIVERY = ["emitDelta", "tryEmitDelta", "renderContribution", "contributionFileName", "readReceipts", "checkContributions", "postContribution"];
-    const bad = files.flatMap((f) => kbImports(readFileSync(f, "utf-8")).filter((n) => DELIVERY.includes(n)).map((n) => `${rel(f)}: ${n}`));
+    const DELIVERY = ["emit-delta", "tryEmitDelta", "renderContribution", "contributionFileName", "readReceipts", "checkContributions", "postContribution"];
+    const bad = files.flatMap((f) =>
+      kbImports(readFileSync(f, "utf-8"))
+        .filter((n) => DELIVERY.includes(n))
+        .map((n) => `${rel(f)}: ${n}`),
+    );
     expect(bad).toEqual([]);
   });
 
   it("a dynamic import of the KB package is held to the same rule: no delivery symbol in a file that loads it dynamically", () => {
-    const DELIVERY = ["emitDelta", "tryEmitDelta", "renderContribution", "contributionFileName", "readReceipts", "checkContributions", "postContribution"];
+    const DELIVERY = ["emit-delta", "tryEmitDelta", "renderContribution", "contributionFileName", "readReceipts", "checkContributions", "postContribution"];
     const bad = files.flatMap((f) => {
       const t = code(readFileSync(f, "utf-8"));
       if (!/import\(\s*["']@wolfpack\/kb(?![-\w])/.test(t)) return [];
@@ -64,28 +80,40 @@ describe("memory and the KB (the port boundary)", () => {
   });
 
   it("memory source names @wolfpack/kb-read (the port builder) only in the two standalone CLI entry files and the wolf runtime port (consolidation/kb-port.ts) (everything else comes from @wolfpack/kb-core)", () => {
-    const named = files.filter((f) => /@wolfpack\/kb-read/.test(code(readFileSync(f, "utf-8")))).map(rel).sort();
+    const named = files
+      .filter((f) => /@wolfpack\/kb-read/.test(code(readFileSync(f, "utf-8"))))
+      .map(rel)
+      .sort();
     expect(named).toEqual(["cli.ts", "consolidation/kb-port.ts"]);
   });
 
   it("a KbPort is built only by the standalone CLI entry files; library code takes the port it is given", () => {
-    const builders = files.filter((f) => /\bcreateKbPort\s*\(/.test(code(readFileSync(f, "utf-8")))).map(rel).sort();
+    const builders = files
+      .filter((f) => /\bcreateKbPort\s*\(/.test(code(readFileSync(f, "utf-8"))))
+      .map(rel)
+      .sort();
     expect(builders).toEqual(["cli.ts", "consolidation/kb-port.ts"]);
   });
 });
 
 describe("no second direct caller of /v1/contributions", () => {
   it("only the route table, the SDK, the hub and the two delivery transports name the route", () => {
-    const roots = ["packages", "apps", "extensions"].map((d) => join(REPO, d));
+    const roots = ["packages", "apps"].map((d) => join(REPO, d));
     // only checked-in sources: build output (e.g. the desktop runtime bundles CI builds before the tests) bundles the transports and is not a caller
     let tracked: Set<string> | null = null;
     try {
-      tracked = new Set(execFileSync("git", ["ls-files", "packages", "apps", "extensions"], { cwd: REPO, encoding: "utf-8" }).split("\n").filter(Boolean));
+      tracked = new Set(execFileSync("git", ["ls-files", "packages", "apps"], { cwd: REPO, encoding: "utf-8" }).split("\n").filter(Boolean));
     } catch {
       tracked = null; // no git: fall back to the walk
     }
     const named = roots
-      .flatMap((r) => { try { return sources(r); } catch { return []; } })
+      .flatMap((r) => {
+        try {
+          return sources(r);
+        } catch {
+          return [];
+        }
+      })
       .filter((f) => {
         const r = relative(REPO, f).split("\\").join("/");
         return tracked === null ? !r.startsWith("apps/desktop/runtime/") : tracked.has(r); // no git: skip the desktop runtime bundle

@@ -21,12 +21,7 @@
  */
 
 /** Object types this version knows. A new type adds its name here, a parser below and a schemas.ts entry. */
-export const OBJECT_TYPES = [
-  "decision",
-  "checklist",
-  "graph",
-  "view",
-] as const;
+export const OBJECT_TYPES = ["decision", "checklist", "graph", "view"] as const;
 export type KnownObjectType = (typeof OBJECT_TYPES)[number];
 
 /** Tool name -> the object type it shows. */

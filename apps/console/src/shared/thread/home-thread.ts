@@ -7,8 +7,8 @@ import { attachable, pickOwnerWolf, type AttachedRef, type ThreadsByWolf, type W
 import { threadSlug } from "./thread-adapter.ts";
 
 export function pickHomeThread(wolves: readonly WolfLite[], threads: ThreadsByWolf): AttachedRef | null {
-	const wolf = pickOwnerWolf(wolves);
-	if (!wolf) return null;
-	const home = threads[wolf]?.find((t) => t.kind === "home" && attachable(t));
-	return home ? { wolf, threadId: home.id, slug: threadSlug(wolf, home.id) } : null;
+  const wolf = pickOwnerWolf(wolves);
+  if (!wolf) return null;
+  const home = threads[wolf]?.find((t) => t.kind === "home" && attachable(t));
+  return home ? { wolf, threadId: home.id, slug: threadSlug(wolf, home.id) } : null;
 }

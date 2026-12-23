@@ -19,10 +19,7 @@ function kb(): string {
 
 describe("listSubscribedDomains", () => {
   it("lists mirrored domain folders with registry labels", () => {
-    expect(listSubscribedDomains(kb(), {})).toEqual([
-      { name: "alpha", label: "Alpha", description: "The A one" },
-      { name: "beta" },
-    ]);
+    expect(listSubscribedDomains(kb(), {})).toEqual([{ name: "alpha", label: "Alpha", description: "The A one" }, { name: "beta" }]);
   });
   it("WOLF_DOMAINS wins over folders", () => {
     const got = listSubscribedDomains(kb(), { WOLF_DOMAINS: "beta, gamma" });
@@ -40,7 +37,10 @@ describe("listSubscribedDomains", () => {
 describe("readDomainRegistry", () => {
   it("passes an optional color through, only when set", () => {
     const base = mkdtempSync(join(tmpdir(), "kb-dom-"));
-    ws(base, [{ name: "a", label: "A", color: "#123456" }, { name: "b", label: "B" }]);
+    ws(base, [
+      { name: "a", label: "A", color: "#123456" },
+      { name: "b", label: "B" },
+    ]);
     const r = readDomainRegistry(base);
     expect(r.a.color).toBe("#123456");
     expect("color" in r.b).toBe(false);

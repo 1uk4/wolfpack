@@ -41,4 +41,4 @@ What the hub knows today:
 
 ## Amendment: design docs changed
 
-This record adds hub routes the design docs do not list: `GET /v1/needs-you` with the `needs-you.changed` event, and `GET /v1/models`. [13. Console](../../design/restructure/13-console.md) describes needs-you only as a shell that fetches thread and pack routes, and says the model catalog moves to the hub Keys/settings side; [06. Contract](../../design/restructure/06-contract.md) lists neither route nor the event. The shapes here are the source until those docs are updated.
+This record adds hub routes the design docs do not list: `GET /v1/needs-you` with the `needs-you.changed` event, and `GET /v1/models`. 13. Console describes needs-you only as a shell that fetches thread and pack routes, and says the model catalog moves to the hub Keys/settings side; 06. Contract lists neither route nor the event. The shapes here are the source until those docs are updated.

@@ -18,7 +18,9 @@ const chunk: ConversationChunk = { id: "c", text: "chunk", tokenCount: 10, times
 
 describe("orchestrator workLog append mode", () => {
   let cwd: string;
-  beforeEach(() => { cwd = mkdtempSync(join(tmpdir(), "orch-log-")); });
+  beforeEach(() => {
+    cwd = mkdtempSync(join(tmpdir(), "orch-log-"));
+  });
   afterEach(() => rmSync(cwd, { recursive: true, force: true }));
 
   const obs = (n: number, from = 0): RawObs[] =>
@@ -46,14 +48,27 @@ describe("orchestrator workLog append mode", () => {
     let clock = Date.parse("2026-10-19T10:00:00Z");
     let bound: { taskId: string; featureId?: string } = { taskId: "work-t1", featureId: "work-f1" };
     const orch = createOrchestrator(engine, makeRuntime(cwd), {
-      consolidateAtPoolTokens: 1e9, denRoot: cwd, workLog: opts.mode ?? "append", now: () => clock,
-      getBoundWork: () => bound, workRecordStore: store,
+      consolidateAtPoolTokens: 1e9,
+      denRoot: cwd,
+      workLog: opts.mode ?? "append",
+      now: () => clock,
+      getBoundWork: () => bound,
+      workRecordStore: store,
     });
     return {
-      orch, calls, inner,
-      feed: async (o: RawObs[]) => { queue.push(o); await orch.processChunks([chunk]); },
-      advance: (ms: number) => { clock += ms; },
-      bind: (b: typeof bound) => { bound = b; },
+      orch,
+      calls,
+      inner,
+      feed: async (o: RawObs[]) => {
+        queue.push(o);
+        await orch.processChunks([chunk]);
+      },
+      advance: (ms: number) => {
+        clock += ms;
+      },
+      bind: (b: typeof bound) => {
+        bound = b;
+      },
     };
   }
 
@@ -108,7 +123,10 @@ describe("orchestrator workLog append mode", () => {
     const ok = setup();
     await ok.feed(obs(2));
     await ok.orch.flushWorkLog();
-    expect(readArchive(cwd).map((e) => [e.outcome, e.target])).toEqual([["written", "work-t1"], ["written", "work-t1"]]);
+    expect(readArchive(cwd).map((e) => [e.outcome, e.target])).toEqual([
+      ["written", "work-t1"],
+      ["written", "work-t1"],
+    ]);
 
     const full = setup({ appendResult: () => ({ ok: false, code: "log_full" }) });
     await full.feed(obs(2));
@@ -117,7 +135,11 @@ describe("orchestrator workLog append mode", () => {
   });
 
   it("processChunks resolves when the log store throws, and the observations stay pending", async () => {
-    const t = setup({ appendResult: () => { throw new Error("hub down"); } });
+    const t = setup({
+      appendResult: () => {
+        throw new Error("hub down");
+      },
+    });
     await expect(t.feed(obs(6))).resolves.toBeUndefined();
     expect(t.calls).toHaveLength(1); // the flush was attempted
     expect(t.orch.getActiveObservations()).toHaveLength(6);

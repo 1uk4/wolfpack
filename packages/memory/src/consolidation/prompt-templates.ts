@@ -12,14 +12,32 @@ const APPLIES = "on the wolf's next consolidation (the template is read from dis
 const USER = "memory consolidation (per wolf)";
 
 function def(id: string, label: string, file: string, defaultText: string): PromptDef & { defaultText: string } {
-  return { id, group: "memory", label, editable: true, placeholders: placeholdersIn(defaultText), user: USER, file, store: "prompts", name: id, applies: APPLIES, defaultText, checkPlaceholders: true };
+  return {
+    id,
+    group: "memory",
+    label,
+    editable: true,
+    placeholders: placeholdersIn(defaultText),
+    user: USER,
+    file,
+    store: "prompts",
+    name: id,
+    applies: APPLIES,
+    defaultText,
+    checkPlaceholders: true,
+  };
 }
 
 /** The memory prompts as editable defs (the text of each default is the constant the code ships). */
 export function memoryPromptDefs(): Array<PromptDef & { defaultText: string }> {
   return [
     def(MEMORY_PROMPT_IDS.system, "Consolidation system prompt", "packages/engine/src/prompts/memory.ts CONSOLIDATE_SYSTEM", CONSOLIDATE_SYSTEM),
-    def(MEMORY_PROMPT_IDS.user, "Consolidation user prompt (session topics)", "packages/memory/src/config/prompts/consolidations.ts SESSION_CONSOLIDATION_USER_PROMPT", SESSION_CONSOLIDATION_USER_PROMPT),
+    def(
+      MEMORY_PROMPT_IDS.user,
+      "Consolidation user prompt (session topics)",
+      "packages/memory/src/config/prompts/consolidations.ts SESSION_CONSOLIDATION_USER_PROMPT",
+      SESSION_CONSOLIDATION_USER_PROMPT,
+    ),
   ];
 }
 

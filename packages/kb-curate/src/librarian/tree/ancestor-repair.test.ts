@@ -12,26 +12,44 @@ const DIM = 24;
 function entries(sep: number, per = 5) {
   const r = rng(5);
   const out: Array<{ id: string; topic: number; vector: number[] }> = [];
-  for (let c = 0; c < 3; c++) for (let k = 0; k < per; k++) {
-    const v = Array.from({ length: DIM }, (_, d) => (d === 0 ? 3 : 0) + (d === c + 1 ? sep : 0) + (r() + r() + r() - 1.5) * 0.12);
-    const n = Math.hypot(...v);
-    out.push({ id: `e${c}-${k}`, topic: c, vector: v.map((x) => x / n) });
-  }
+  for (let c = 0; c < 3; c++)
+    for (let k = 0; k < per; k++) {
+      const v = Array.from({ length: DIM }, (_, d) => (d === 0 ? 3 : 0) + (d === c + 1 ? sep : 0) + (r() + r() + r() - 1.5) * 0.12);
+      const n = Math.hypot(...v);
+      out.push({ id: `e${c}-${k}`, topic: c, vector: v.map((x) => x / n) });
+    }
   return out;
 }
 
 /** A chain of sections down to `depth`; the section at `depth` holds all `es` directly, and has one small leaf child under it. */
 function stateAt(depth: number, es: ReturnType<typeof entries>) {
-  const mk = (id: string, parent: string | null, d: number) => ({
-    id, domain: "wp", parent, depth: d, label: id, title: `S ${id}`, centroid: [], memberCount: 0, childIds: [],
-    summary: "", summaryHash: "", dirty: true, memberCountAtLastLabel: 0, created: "x", updated: "x",
-  }) as any;
+  const mk = (id: string, parent: string | null, d: number) =>
+    ({
+      id,
+      domain: "wp",
+      parent,
+      depth: d,
+      label: id,
+      title: `S ${id}`,
+      centroid: [],
+      memberCount: 0,
+      childIds: [],
+      summary: "",
+      summaryHash: "",
+      dirty: true,
+      memberCountAtLastLabel: 0,
+      created: "x",
+      updated: "x",
+    }) as any;
   const sections = [];
   for (let d = 0; d <= depth; d++) sections.push(mk(`s${d}`, d ? `s${d - 1}` : null, d));
   sections.push(mk("leaf", `s${depth}`, depth + 1));
   const assignment = new Map(es.map((e) => [e.id, `s${depth}`] as [string, string]));
   const vec = new Map(es.map((e) => [e.id, e.vector]));
-  for (const id of ["l0", "l1", "l2"]) { assignment.set(id, "leaf"); vec.set(id, es[0].vector); }
+  for (const id of ["l0", "l1", "l2"]) {
+    assignment.set(id, "leaf");
+    vec.set(id, es[0].vector);
+  }
   return { state: { sections, assignment } as RebuildState, vec, id: `s${depth}` };
 }
 
@@ -67,8 +85,10 @@ describe("repairAncestors", () => {
 
   it("a deep section restructures on evidence a root-level one ignores", async () => {
     const es = entries(0.2); // overlapping topics: a real but weak signal, 15 direct entries
-    const deep = counting(es), root = counting(es);
-    const d = stateAt(2, es), r = stateAt(0, es);
+    const deep = counting(es),
+      root = counting(es);
+    const d = stateAt(2, es),
+      r = stateAt(0, es);
     const madeDeep = await repairAncestors(d.state, "leaf", d.vec, "wp", undefined, { partitioner: deep.part, judged: new Map([[d.id, 10]]) });
     const madeRoot = await repairAncestors(r.state, "leaf", r.vec, "wp", undefined, { partitioner: root.part, judged: new Map([[r.id, 10]]) });
     expect(madeDeep).toHaveLength(3); // depth 2 splits above 13 direct entries

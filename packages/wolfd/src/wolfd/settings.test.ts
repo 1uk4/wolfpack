@@ -30,7 +30,8 @@ function harness(den: string) {
       return e;
     },
     get: async (id: string) => engines.get(id),
-    setTier: async (conv: { configure(o: { model: { provider: string; modelId: string } }): Promise<void> }, tier: string) => conv.configure({ model: modelOf(tier) }),
+    setTier: async (conv: { configure(o: { model: { provider: string; modelId: string } }): Promise<void> }, tier: string) =>
+      conv.configure({ model: modelOf(tier) }),
   };
   const boot = async (homeEngine = home) => {
     const s = new WolfServer({ name: "w", den, conversation: homeEngine, conversations, tierModels: { main: "m-main", smart: "m-smart", fast: "m-fast" } });
@@ -46,7 +47,8 @@ const newDen = () => {
   dens.push(d);
   return d;
 };
-const feature = (url: string) => fetch(`${url}/v1/threads?wolf=w`, { method: "POST", body: JSON.stringify({ kind: "feature", workItemId: "work-wolfpack-feat0001" }) }).then((r) => r.json());
+const feature = (url: string) =>
+  fetch(`${url}/v1/threads?wolf=w`, { method: "POST", body: JSON.stringify({ kind: "feature", workItemId: "work-wolfpack-feat0001" }) }).then((r) => r.json());
 
 describe("thread color", () => {
   it("is saved through the settings route, read back, kept across a restart, and reset with null", async () => {
@@ -86,7 +88,13 @@ describe("thread settings", () => {
   it("defaults to main / auto-ship off, with the model each tier resolves to", async () => {
     const h = harness(newDen());
     const { url } = await h.boot();
-    expect(await (await get(url, "w/home")).json()).toEqual({ tier: "main", autonomy: "ask", autoShip: false, steer: true, models: { main: "m-main", smart: "m-smart", fast: "m-fast" } });
+    expect(await (await get(url, "w/home")).json()).toEqual({
+      tier: "main",
+      autonomy: "ask",
+      autoShip: false,
+      steer: true,
+      models: { main: "m-main", smart: "m-smart", fast: "m-fast" },
+    });
     expect((await (await fetch(`${url}/v1/threads/w%2Fhome`)).json()).settings).toEqual({ tier: "main", autonomy: "ask", autoShip: false, steer: true });
   });
 
@@ -102,7 +110,10 @@ describe("thread settings", () => {
     expect(h.engines.get("101")!.configured).toHaveLength(1);
     // the list and the detail carry the settings
     const list = await (await fetch(`${url}/v1/threads?wolf=w`)).json();
-    expect(list.items.map((t: { settings: unknown }) => t.settings)).toEqual([{ tier: "smart", autonomy: "ask", autoShip: false, steer: true }, { tier: "fast", autonomy: "ask", autoShip: false, steer: true }]);
+    expect(list.items.map((t: { settings: unknown }) => t.settings)).toEqual([
+      { tier: "smart", autonomy: "ask", autoShip: false, steer: true },
+      { tier: "fast", autonomy: "ask", autoShip: false, steer: true },
+    ]);
   });
 
   it("rejects bad bodies and unknown threads", async () => {
@@ -175,8 +186,14 @@ describe("thread settings on a real wolf", () => {
     const root = tw.root;
     const first = tw;
     const feat = await tw.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-feat0001" });
-    expect(await tw.client.v1.threads.update({ path: { id: feat.id }, body: { tier: "smart", autonomy: "auto-ship" } })).toMatchObject({ settings: { tier: "smart", autonomy: "auto-ship" } });
-    expect(await tw.client.v1.threads.settings({ path: { id: feat.id } })).toMatchObject({ tier: "smart", autonomy: "auto-ship", models: { main: expect.any(String), smart: "smart-model-x" } });
+    expect(await tw.client.v1.threads.update({ path: { id: feat.id }, body: { tier: "smart", autonomy: "auto-ship" } })).toMatchObject({
+      settings: { tier: "smart", autonomy: "auto-ship" },
+    });
+    expect(await tw.client.v1.threads.settings({ path: { id: feat.id } })).toMatchObject({
+      tier: "smart",
+      autonomy: "auto-ship",
+      models: { main: expect.any(String), smart: "smart-model-x" },
+    });
     await tw.client.v1.threads.update({ path: { id: tw.home }, body: { tier: "smart" } });
     const agentModel = async (conv: { watch(): Promise<{ snapshot: { agent: { model?: { modelId?: string } } }; stop(): Promise<void> }> }) => {
       const w = await conv.watch();

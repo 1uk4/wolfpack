@@ -45,7 +45,7 @@ export interface PrPrepareOptions {
 
 export class PrRefusal extends Error {}
 
-/** Files that build and dev tooling rewrite; they never make a tree dirty. One list for prepare and post-merge (scripts/runtime-update.mjs keeps its own copy, and a test checks they match). */
+/** Files that build and dev tooling rewrite; they never make a tree dirty. One list for prepare and post-merge (packages/devtools/src/preview/runtime-update.mjs keeps its own copy, and a test checks they match). */
 export const GENERATED_FILES = ["apps/console/next-env.d.ts"];
 
 /** Whether `git status --porcelain` output names a change that is not a generated file. Pass the output untrimmed: the first column can be a space. */
@@ -150,7 +150,8 @@ const LOGIN = /^[A-Za-z0-9-]+(\[bot\])?$/;
 function listMarked(gh: PrDeps["gh"], slug: string, pr: string): MarkedComment[] {
   const who = gh(["api", "user", "--jq", ".login"]);
   const me = who.out.trim();
-  if (who.code !== 0 || !LOGIN.test(me)) throw new PrRefusal(`could not read the authenticated GitHub login (got ${JSON.stringify(me.slice(0, 40))}): ${detail(who)}`);
+  if (who.code !== 0 || !LOGIN.test(me))
+    throw new PrRefusal(`could not read the authenticated GitHub login (got ${JSON.stringify(me.slice(0, 40))}): ${detail(who)}`);
   const r = gh(["api", "--paginate", `repos/${slug}/issues/${pr}/comments`, "--jq", ".[] | [.id, .user.login, (.body | .[0:64])] | @json"]);
   if (r.code !== 0) throw new PrRefusal(`could not list the comments of PR #${pr}: ${detail(r)}`);
   const found: MarkedComment[] = [];
@@ -184,9 +185,16 @@ interface CheckRun {
  */
 function ciProblem(gh: PrDeps["gh"], slug: string | undefined, sha: string): string | undefined {
   // Without a GitHub remote gh fills in {owner}/{repo} from its own repo detection.
-  const r = gh(["api", `repos/${slug ?? "{owner}/{repo}"}/commits/${sha}/check-runs?per_page=100`, "--paginate", "--jq", ".check_runs[] | [.name, .status, .conclusion, .html_url] | @json"]);
+  const r = gh([
+    "api",
+    `repos/${slug ?? "{owner}/{repo}"}/commits/${sha}/check-runs?per_page=100`,
+    "--paginate",
+    "--jq",
+    ".check_runs[] | [.name, .status, .conclusion, .html_url] | @json",
+  ]);
   // GitHub answers 422 "No commit found for SHA" for a commit it has not received: that is pending, never a failure.
-  if (r.code !== 0 && /No commit found for SHA|HTTP 422/.test(r.err + r.out)) return `${sha} is not on GitHub yet, so CI has not started: wait for CI to start and finish, then run prepare again.`;
+  if (r.code !== 0 && /No commit found for SHA|HTTP 422/.test(r.err + r.out))
+    return `${sha} is not on GitHub yet, so CI has not started: wait for CI to start and finish, then run prepare again.`;
   if (r.code !== 0) return `could not read the check runs of ${sha}: ${detail(r)}`;
   const runs: CheckRun[] = [];
   for (const line of r.out.split("\n")) {
@@ -252,7 +260,8 @@ export async function prPrepare(opts: PrPrepareOptions, deps: PrDeps): Promise<v
     else {
       const m = git(["merge", "--no-edit", "origin/stable"]);
       if (m.code !== 0) {
-        if (git(["rev-parse", "-q", "--verify", "MERGE_HEAD"]).code !== 0) throw new PrRefusal(`merging origin/stable into ${branch} failed (not a conflict):\n${detail(m)}`);
+        if (git(["rev-parse", "-q", "--verify", "MERGE_HEAD"]).code !== 0)
+          throw new PrRefusal(`merging origin/stable into ${branch} failed (not a conflict):\n${detail(m)}`);
         const abort = git(["merge", "--abort"]);
         if (abort.code !== 0) {
           throw new PrRefusal(
@@ -364,7 +373,13 @@ export async function prPrepare(opts: PrPrepareOptions, deps: PrDeps): Promise<v
       const parsed = parseFeatureDoc(w?.body);
       // Only tracked files are listed, so ignored files are never linked; a clean tree means none are merely untracked.
       const ls = git(["ls-files", "-z", "--", `docs/pr-assets/${id}/`]);
-      const files = ls.code === 0 ? ls.out.split("\0").filter((f) => IMAGE.test(f)).sort() : [];
+      const files =
+        ls.code === 0
+          ? ls.out
+              .split("\0")
+              .filter((f) => IMAGE.test(f))
+              .sort()
+          : [];
       const links = slug ? files.map((f) => `https://github.com/${slug}/blob/${head}/${f.split("/").map(encodeURIComponent).join("/")}?raw=true`) : [];
       features.push({
         id,
@@ -412,7 +427,9 @@ export async function prPrepare(opts: PrPrepareOptions, deps: PrDeps): Promise<v
     // anyway, here and before the push, because GitHub would otherwise reject the PR or a comment after the branch is pushed.
     const over = [["body", body], ...texts.map((t, k) => [`comment ${k + 1}`, t] as const)].filter(([, t]) => size(t!) > PR_BODY_LIMIT);
     if (over.length) {
-      throw new PrRefusal(`${over.map(([what, t]) => `the ${what} is ${size(t!)} bytes`).join(", ")}, over the ${PR_BODY_LIMIT}-byte limit GitHub accepts; nothing was pushed`);
+      throw new PrRefusal(
+        `${over.map(([what, t]) => `the ${what} is ${size(t!)} bytes`).join(", ")}, over the ${PR_BODY_LIMIT}-byte limit GitHub accepts; nothing was pushed`,
+      );
     }
 
     if (opts.dryRun) {
@@ -450,7 +467,9 @@ export async function prPrepare(opts: PrPrepareOptions, deps: PrDeps): Promise<v
     const byN = new Map(plan.edit.map((c) => [c.n, c.id]));
     for (let n = 1; n <= texts.length; n++) {
       const id = byN.get(n);
-      const args = id ? ["api", "-X", "PATCH", `repos/${slug}/issues/comments/${id}`, "--input", "-"] : ["api", "-X", "POST", `repos/${slug}/issues/${pr}/comments`, "--input", "-"];
+      const args = id
+        ? ["api", "-X", "PATCH", `repos/${slug}/issues/comments/${id}`, "--input", "-"]
+        : ["api", "-X", "POST", `repos/${slug}/issues/${pr}/comments`, "--input", "-"];
       must(gh(args, JSON.stringify({ body: texts[n - 1] })), "gh api");
     }
     for (const c of plan.remove) must(gh(["api", "-X", "DELETE", `repos/${slug}/issues/comments/${c.id}`]), "gh api");

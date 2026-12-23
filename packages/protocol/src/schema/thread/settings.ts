@@ -30,8 +30,24 @@ export const THREAD_COLORS = {
   copper: "#d08a5c",
 } as const;
 export const THREAD_COLOR_KEYS = [
-  "red", "orange", "yellow", "green", "teal", "blue", "purple", "pink",
-  "amber", "emerald", "cyan", "sky", "indigo", "violet", "fuchsia", "rose", "slate", "copper",
+  "red",
+  "orange",
+  "yellow",
+  "green",
+  "teal",
+  "blue",
+  "purple",
+  "pink",
+  "amber",
+  "emerald",
+  "cyan",
+  "sky",
+  "indigo",
+  "violet",
+  "fuchsia",
+  "rose",
+  "slate",
+  "copper",
 ] as const;
 export const ThreadColorSchema = z.enum(THREAD_COLOR_KEYS);
 export type ThreadColor = z.infer<typeof ThreadColorSchema>;
@@ -61,7 +77,8 @@ export type ThreadSettingsWire = z.infer<typeof ThreadSettingsSchema>;
 /** Settings with the level resolved. Use `resolveThreadSettings` to get one from a wire payload. */
 export type ThreadSettings = Omit<ThreadSettingsWire, "autonomy"> & { autonomy: ThreadAutonomy };
 /** The one place a level is read from a payload: `autonomy` when present, else the old boolean (true = auto-ship, otherwise ask). */
-export const autonomyOf = (s: { autonomy?: ThreadAutonomy | undefined; autoShip?: boolean | undefined } | undefined): ThreadAutonomy => s?.autonomy ?? autonomyOfLegacyAutoShip(s?.autoShip);
+export const autonomyOf = (s: { autonomy?: ThreadAutonomy | undefined; autoShip?: boolean | undefined } | undefined): ThreadAutonomy =>
+  s?.autonomy ?? autonomyOfLegacyAutoShip(s?.autoShip);
 /** A wire payload with the level resolved and `autoShip` set to match (so what wolfd sends works for an older console too). */
 export const resolveThreadSettings = (s: ThreadSettingsWire): ThreadSettings => {
   const autonomy = autonomyOf(s);
@@ -115,13 +132,19 @@ export type SessionSizes = z.infer<typeof SessionSizesSchema>;
 export const ThreadSettingsPatchSchema = ThreadSettingsSchema.omit({ color: true })
   .partial()
   .extend({ color: ThreadColorSchema.nullable().optional() })
-  .refine((p) => p.tier !== undefined || p.autonomy !== undefined || p.autoShip !== undefined || p.steer !== undefined || p.color !== undefined, { message: "tier, autonomy, autoShip or color is required" });
+  .refine((p) => p.tier !== undefined || p.autonomy !== undefined || p.autoShip !== undefined || p.steer !== undefined || p.color !== undefined, {
+    message: "tier, autonomy, autoShip or color is required",
+  });
 export type ThreadSettingsPatch = z.infer<typeof ThreadSettingsPatchSchema>;
 
 /** `PATCH /v1/threads/:id`: settings plus close (`closed: true`) or reopen (`closed: false`); the rest is kept. */
 export const ThreadPatchSchema = ThreadSettingsSchema.omit({ color: true })
   .partial()
   .extend({ color: ThreadColorSchema.nullable().optional(), closed: z.boolean().optional() })
-  .refine((p) => p.tier !== undefined || p.autonomy !== undefined || p.autoShip !== undefined || p.steer !== undefined || p.color !== undefined || p.closed !== undefined, { message: "tier, autonomy, autoShip, color or closed is required" });
+  .refine(
+    (p) =>
+      p.tier !== undefined || p.autonomy !== undefined || p.autoShip !== undefined || p.steer !== undefined || p.color !== undefined || p.closed !== undefined,
+    { message: "tier, autonomy, autoShip, color or closed is required" },
+  );
 export type ThreadPatch = z.infer<typeof ThreadPatchSchema>;
 // ---- /composer controls ---------------------------------------------------------------------------------------------

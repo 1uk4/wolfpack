@@ -19,7 +19,7 @@ export type UsageBilling = "api" | "subscription" | (string & {});
 /** Where `costUsd` came from. */
 export type CostSource = "reported" | "computed" | "notional" | "unknown";
 
-/** What kind of work a call was for (docs/design/restructure/10-usage.md section 2). The only values `step` may take. */
+/** What kind of work a call was for (docs/architecture/usage.md section 2). The only values `step` may take. */
 export const STEPS = ["chat", "subagent", "observe", "consolidate", "distill", "curate", "graduation", "tidy", "other"] as const;
 export type Step = (typeof STEPS)[number];
 
@@ -111,7 +111,10 @@ export function readUsageLog(den: string): UsageEvent[] {
   const dir = path.join(den, "usage");
   let files: string[];
   try {
-    files = fs.readdirSync(dir).filter((f) => f.endsWith(".jsonl")).sort();
+    files = fs
+      .readdirSync(dir)
+      .filter((f) => f.endsWith(".jsonl"))
+      .sort();
   } catch {
     return [];
   }

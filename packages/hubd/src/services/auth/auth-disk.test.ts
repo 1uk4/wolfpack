@@ -146,17 +146,14 @@ describe("tokens.json and last-used.json", () => {
     expect(existsSync(authDir())).toBe(false);
   });
 
-  it("a failed rename of last-used.json leaves its tmp file behind, named <file>.<pid>.<8 hex>.tmp", () => {
+  it("a failed rename of last-used.json logs the error and leaves no tmp file behind", () => {
     const s = paired();
     mkdirSync(join(authDir(), "last-used.json"));
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     s.touch("tok-0505050505");
     s.flush();
     expect(err).toHaveBeenCalled();
-    const tmps = files().filter((f) => f.endsWith(".tmp"));
-    expect(tmps).toHaveLength(1);
-    expect(tmps[0]).toMatch(new RegExp(`^last-used\\.json\\.${process.pid}\\.[0-9a-f]{8}\\.tmp$`));
-    expect(mode(join(authDir(), tmps[0]!))).toBe(0o600);
+    expect(files().filter((f) => f.endsWith(".tmp"))).toEqual([]);
   });
 });
 
@@ -200,7 +197,9 @@ describe("loading existing files", () => {
     const s = createTokenStore(dir, () => T0);
     expect(s.verify("legacy-secret")?.id).toBe("tok-old");
     expect(s.verify("other")).toBeUndefined();
-    expect(s.list()).toEqual([{ id: "tok-old", label: "old", kind: "worker", hostId: "box-1", owner: "owner", createdAt: "2025-01-01T00:00:00.000Z", futureField: 7, lastUsedAt: null }]);
+    expect(s.list()).toEqual([
+      { id: "tok-old", label: "old", kind: "worker", hostId: "box-1", owner: "owner", createdAt: "2025-01-01T00:00:00.000Z", futureField: 7, lastUsedAt: null },
+    ]);
   });
 
   it("a write on a legacy file normalises the format and keeps unknown fields", () => {

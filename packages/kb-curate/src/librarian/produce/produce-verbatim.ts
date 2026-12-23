@@ -14,7 +14,6 @@ import { ANCHOR_BODY_CAP } from "../sweep/sweep-size.js";
 import { foldHistory, historyChildIdOf, mergeHistoryFrom } from "@wolfpack/kb-store/store";
 import type { ProduceEntryInput, ProduceEntryResult } from "./produce-types.js";
 
-
 /** The entry's text split the way produce hashes it: title, summary, detail. */
 function verbatimParts(c: Pick<ParsedContribution, "body" | "summary" | "denTopicId">): { title: string; summary: string; detail: string } {
   const body = (c.body ?? "").trim();
@@ -66,8 +65,10 @@ export function produceVerbatim(input: ProduceEntryInput & { existingHistoryMark
   if (childId0 || detail.length > ANCHOR_BODY_CAP) {
     childId = childId0 ?? mkEntryId(domain);
     const folded = foldHistory(detail, { parentTitle: parts.title, childId, date: timestamp, force: !!childId0 });
-    if (folded.child) { detail = folded.detail; historyChild = { id: childId, ...folded.child }; }
-    else if (childId0) detail = folded.detail;
+    if (folded.child) {
+      detail = folded.detail;
+      historyChild = { id: childId, ...folded.child };
+    } else if (childId0) detail = folded.detail;
     else childId = undefined;
   }
   const oversizeChars = detail.length > ANCHOR_BODY_CAP ? detail.length : undefined;
@@ -78,9 +79,7 @@ export function produceVerbatim(input: ProduceEntryInput & { existingHistoryMark
     detail,
     confidence: "high",
   });
-  const kept = IsoDate.safeParse(
-    existingCreated ?? (previous ? String(parseFrontmatter(previous).fields.created ?? "") : "")
-  );
+  const kept = IsoDate.safeParse(existingCreated ?? (previous ? String(parseFrontmatter(previous).fields.created ?? "") : ""));
   const created = entryId && kept.success ? kept.data : timestamp;
   const prev = entryId ? previous : undefined;
 
@@ -104,7 +103,12 @@ export function produceVerbatim(input: ProduceEntryInput & { existingHistoryMark
   // Same text and same identity as the entry on disk: nothing to write.
   if (prev) {
     const f = parseFrontmatter(prev).fields;
-    if (String(f.contentHash ?? "") === entry.contentHash && facts.anchor === anchorOf(prev) && facts.group === groupOf(prev) && facts.groupDate === groupDateOf(prev)) {
+    if (
+      String(f.contentHash ?? "") === entry.contentHash &&
+      facts.anchor === anchorOf(prev) &&
+      facts.group === groupOf(prev) &&
+      facts.groupDate === groupDateOf(prev)
+    ) {
       return { entry, action, unchanged: true };
     }
   }

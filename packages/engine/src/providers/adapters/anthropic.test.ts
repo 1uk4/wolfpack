@@ -5,7 +5,22 @@ import { AnthropicAdapter } from "./anthropic.js";
 /** A server-sent-events body the way the Messages API streams a reply. */
 function sse(text: string, delayMs = 0, signal?: AbortSignal): Response {
   const events = [
-    ["message_start", { type: "message_start", message: { id: "m1", type: "message", role: "assistant", model: "m", content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 11, output_tokens: 0 } } }],
+    [
+      "message_start",
+      {
+        type: "message_start",
+        message: {
+          id: "m1",
+          type: "message",
+          role: "assistant",
+          model: "m",
+          content: [],
+          stop_reason: null,
+          stop_sequence: null,
+          usage: { input_tokens: 11, output_tokens: 0 },
+        },
+      },
+    ],
     ["content_block_start", { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } }],
     ...[...text].map((ch) => ["content_block_delta", { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: ch } }]),
     ["content_block_stop", { type: "content_block_stop", index: 0 }],
@@ -47,9 +62,7 @@ describe("AnthropicAdapter (streamed)", () => {
     const controller = new AbortController();
     setTimeout(() => controller.abort(new Error("budget")), 120);
     const started = Date.now();
-    await expect(
-      adapter.extract(schema, { system: "s", prompt: "p", model: "m", signal: controller.signal, maxRetries: 0 })
-    ).rejects.toThrow();
+    await expect(adapter.extract(schema, { system: "s", prompt: "p", model: "m", signal: controller.signal, maxRetries: 0 })).rejects.toThrow();
     expect(Date.now() - started).toBeLessThan(600); // stopped, not run to completion
   });
 });

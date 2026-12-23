@@ -22,7 +22,16 @@ describe("planPrune", () => {
 
 describe("buildManifest", () => {
   it("sorts files by path and carries the header fields", () => {
-    const m = buildManifest("d", "e1", 7, 2, new Map([["b.md", "h2"], ["a.md", "h1"]]));
+    const m = buildManifest(
+      "d",
+      "e1",
+      7,
+      2,
+      new Map([
+        ["b.md", "h2"],
+        ["a.md", "h1"],
+      ]),
+    );
     expect(m).toEqual({ domain: "d", epoch: "e1", revision: 7, floor: 2, files: { "a.md": "h1", "b.md": "h2" } });
     expect(Object.keys(m.files)).toEqual(["a.md", "b.md"]);
   });
@@ -33,7 +42,11 @@ describe("buildManifest", () => {
 
 describe("diffManifests", () => {
   it("reports adds and changes as want and removals as deletes, sorted", () => {
-    const hub = new Map([["entries/b.md", "h2"], ["entries/a.md", "h1"], ["entries/same.md", "s"]]);
+    const hub = new Map([
+      ["entries/b.md", "h2"],
+      ["entries/a.md", "h1"],
+      ["entries/same.md", "s"],
+    ]);
     const theirs = { "entries/a.md": "old", "entries/same.md": "s", "retired/z.md": "x", "entries/y.md": "x" };
     expect(diffManifests(hub, theirs)).toEqual({ want: ["entries/a.md", "entries/b.md"], deletes: [{ path: "entries/y.md" }, { path: "retired/z.md" }] });
   });

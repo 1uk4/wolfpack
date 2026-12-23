@@ -5,7 +5,14 @@
  * The pack graph snapshot (GET /v1/graph) and the merged Activity history (GET /v1/activity/history), read through the SDK only.
  * --watch / --follow subscribe to the hub events (`graph.changed`, `stream.resync`, `activity.recorded`) and stop on abort.
  */
-import { ACTIVITY_TARGET_KINDS, packGraphIdToActivityTarget, type ActivityHistoryPage, type ActivityHistoryQuery, type ActivityHistoryRowWire, type PackGraph } from "@wolfpack/protocol";
+import {
+  ACTIVITY_TARGET_KINDS,
+  packGraphIdToActivityTarget,
+  type ActivityHistoryPage,
+  type ActivityHistoryQuery,
+  type ActivityHistoryRowWire,
+  type PackGraph,
+} from "@wolfpack/protocol";
 import { UsageError } from "../cli/parse.js";
 
 /** What the two commands read from the hub; `realGraphActivityDeps` backs it with the V1 SDK. */
@@ -58,7 +65,9 @@ function renderGraph(g: PackGraph): string {
     const w = Math.max(...ns.map((n) => n.id.length));
     const lw = Math.max(...ns.map((n) => n.label.length));
     for (const n of ns) {
-      const counts = Object.entries(n.counts ?? {}).map(([a, b]) => `${a}=${b}`).join(" ");
+      const counts = Object.entries(n.counts ?? {})
+        .map(([a, b]) => `${a}=${b}`)
+        .join(" ");
       lines.push(`  ${[n.id.padEnd(w), n.label.padEnd(lw), (n.status ?? "").padEnd(9), counts].join("  ").trimEnd()}`);
     }
   }
@@ -79,14 +88,23 @@ export async function graphCmd(d: GraphActivityDeps, opts: { workspace?: string;
   }
 }
 
-const who = (r: ActivityHistoryRowWire): string => (r.actor ? `${r.actor.kind}${r.actor.wolf ? `:${r.actor.wolf}` : r.actor.subagent ? `:${r.actor.subagent}` : ""}` : "-");
+const who = (r: ActivityHistoryRowWire): string =>
+  r.actor ? `${r.actor.kind}${r.actor.wolf ? `:${r.actor.wolf}` : r.actor.subagent ? `:${r.actor.subagent}` : ""}` : "-";
 function renderRow(r: ActivityHistoryRowWire): string {
   return [new Date(r.ts).toISOString(), who(r), r.verb, r.target ? `${r.target.kind}:${r.target.id}` : "-", r.workspace ?? r.domain ?? "-"].join("  ");
 }
 
 export interface ActivityOptions {
-  verb?: string; actor?: string; target?: string; workspace?: string; since?: string; until?: string;
-  limit?: number; json?: boolean; follow?: boolean; signal?: AbortSignal;
+  verb?: string;
+  actor?: string;
+  target?: string;
+  workspace?: string;
+  since?: string;
+  until?: string;
+  limit?: number;
+  json?: boolean;
+  follow?: boolean;
+  signal?: AbortSignal;
 }
 
 export async function activityCmd(d: GraphActivityDeps, opts: ActivityOptions): Promise<void> {
@@ -110,7 +128,8 @@ export async function activityCmd(d: GraphActivityDeps, opts: ActivityOptions): 
     if (!cursor || page.items.length === 0) break;
   }
   const seen = new Set(rows.map((r) => r.id));
-  const print = (rs: ActivityHistoryRowWire[]) => d.write(opts.json ? rs.map((r) => `${JSON.stringify(r)}\n`).join("") : rs.map((r) => `${renderRow(r)}\n`).join(""));
+  const print = (rs: ActivityHistoryRowWire[]) =>
+    d.write(opts.json ? rs.map((r) => `${JSON.stringify(r)}\n`).join("") : rs.map((r) => `${renderRow(r)}\n`).join(""));
   if (opts.json && !opts.follow) d.write(`${JSON.stringify(rows, null, 2)}\n`);
   else print(rows);
   if (!opts.follow) return;

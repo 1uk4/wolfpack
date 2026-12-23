@@ -12,20 +12,25 @@ const subs = new Set<() => void>();
 
 /** A pane's thread page hands over its slot element (null on unmount). */
 export function setDockSlot(paneId: string, el: HTMLElement | null): void {
-	if ((slots.get(paneId) ?? null) === el) return;
-	if (el) slots.set(paneId, el);
-	else slots.delete(paneId);
-	for (const cb of subs) cb();
+  if ((slots.get(paneId) ?? null) === el) return;
+  if (el) slots.set(paneId, el);
+  else slots.delete(paneId);
+  for (const cb of subs) cb();
+}
+
+/** Takes back a slot only if it is still `el`: a hidden page leaving must not clear the one the shown page just set. */
+export function clearDockSlot(paneId: string, el: HTMLElement | null): void {
+  if (el && slots.get(paneId) === el) setDockSlot(paneId, null);
 }
 
 /** The slot of pane `paneId`, null when it has none (or `paneId` is null). */
 export function useDockSlot(paneId: string | null): HTMLElement | null {
-	return useSyncExternalStore(
-		(cb) => {
-			subs.add(cb);
-			return () => void subs.delete(cb);
-		},
-		() => (paneId ? (slots.get(paneId) ?? null) : null),
-		() => null,
-	);
+  return useSyncExternalStore(
+    (cb) => {
+      subs.add(cb);
+      return () => void subs.delete(cb);
+    },
+    () => (paneId ? (slots.get(paneId) ?? null) : null),
+    () => null,
+  );
 }

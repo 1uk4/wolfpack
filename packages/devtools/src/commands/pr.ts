@@ -38,7 +38,10 @@ function realDeps(root: string): PrDeps {
     async work(id) {
       if (!endpoint || !token) throw new PrRefusal("Work API not configured (set WORK_ENDPOINT and WORK_TOKEN)");
       // A network failure or a bad status throws a plain Error: prepare warns and files that commit under Other commits.
-      const res = await fetch(`${endpoint}/v1/work/${encodeURIComponent(id)}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15_000) });
+      const res = await fetch(`${endpoint}/v1/work/${encodeURIComponent(id)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(15_000),
+      });
       if (res.status === 404) return null;
       if (!res.ok) throw new Error(`GET /v1/work/${id} returned ${res.status}`);
       return (await res.json()) as { item: { id: string; kind: string; title: string; partOf?: string | null }; body: string | null };
@@ -75,7 +78,7 @@ export async function postMergeCmd(opts: PostMergeOptions & { cwd?: string }): P
   try {
     const r = await prPostMerge(opts, {
       git: (args, at) => sh("git", args, at ?? cwd),
-      // The same command as scripts/runtime-update.mjs. The root "build" script is plain tsc; turbo is what the runtime uses (a pnpm checkout installs first; an npm one is unchanged).
+      // The same command as packages/devtools/src/preview/runtime-update.mjs. The root "build" script is plain tsc; turbo is what the runtime uses (a pnpm checkout installs first; an npm one is unchanged).
       build: (at) => {
         let last: CmdResult = { code: 0, out: "", err: "" };
         for (const c of buildCommands(detectPm(at))) {

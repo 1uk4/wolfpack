@@ -4,7 +4,23 @@ import type { Section } from "@wolfpack/kb-core/knowledge";
 
 const V = [1, 0.1, 0, 0];
 const sec = (id: string, parent: string | null, depth: number): Section =>
-  ({ id, domain: "wp", parent, depth, label: id, title: id, centroid: V, memberCount: 1, childIds: [], summary: "", summaryHash: "", dirty: false, memberCountAtLastLabel: 0, created: "x", updated: "x" }) as unknown as Section;
+  ({
+    id,
+    domain: "wp",
+    parent,
+    depth,
+    label: id,
+    title: id,
+    centroid: V,
+    memberCount: 1,
+    childIds: [],
+    summary: "",
+    summaryHash: "",
+    dirty: false,
+    memberCountAtLastLabel: 0,
+    created: "x",
+    updated: "x",
+  }) as unknown as Section;
 
 describe("rebuild insertEntry keeps the legacy placement stops", () => {
   it("a general entry (architecture) stops at depth 1 by its abstraction score, where the sweep would descend to the depth-2 leaf", async () => {

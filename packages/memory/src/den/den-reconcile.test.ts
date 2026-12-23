@@ -61,12 +61,12 @@ describe("reconcileDen", () => {
   });
 
   it("records absorbed_into and absorbed_at on the archived file, keeping the original content", () => {
-    receipt("t", topic("t", "original body"), "merge", "kb-wolfpack-ZMeaEMA");
+    receipt("t", topic("t", "original body"), "merge", "kb-wolfpack-Tz00014");
     reconcileDen(den, roots, WOLF);
 
     const archived = readFileSync(join(archiveDir(), "t.md"), "utf-8");
     expect(archived).toMatch(/^---\nid: t\n/);
-    expect(archived).toContain("absorbed_into: kb-wolfpack-ZMeaEMA");
+    expect(archived).toContain("absorbed_into: kb-wolfpack-Tz00014");
     expect(archived).toContain("absorbed_at: 2026-10-19 20:20");
     expect(archived).toContain("original body");
   });
@@ -146,7 +146,15 @@ describe("renderDenContext", () => {
   });
 
   it("lists a promotable: false topic as held back with its reason, not as pending promote", () => {
-    writeDenTopic(den, { id: "loglike", title: "loglike", summary: "a log", updated: "2026-10-20 10:00", body: "did a then b", promotable: false, promotableReason: "reads as a session log" });
+    writeDenTopic(den, {
+      id: "loglike",
+      title: "loglike",
+      summary: "a log",
+      updated: "2026-10-20 10:00",
+      body: "did a then b",
+      promotable: false,
+      promotableReason: "reads as a session log",
+    });
 
     expect(denTopicStates(den, roots, WOLF)[0].status).toEqual({ kind: "held", reason: "reads as a session log" });
     expect(renderDenContext(den, WOLF, roots)!.split("\n")[1]).toBe("- loglike.md [held back (reads as a session log)] -- a log");
@@ -171,7 +179,10 @@ describe("denTopicStates receipt targets", () => {
     const dir = join(roots.opsRoot, "receipts", WOLF);
     mkdirSync(dir, { recursive: true });
     const write = (id: string, body: string, routing: string, detail: string) =>
-      writeFileSync(join(dir, `${id}-${hex10(body)}.md`), `---\nfrom: ${WOLF}\nden_topic_id: ${id}\noutcome: create\nprocessed: 2026-10-19 20:20\n${routing}---\n\n${detail}\n`);
+      writeFileSync(
+        join(dir, `${id}-${hex10(body)}.md`),
+        `---\nfrom: ${WOLF}\nden_topic_id: ${id}\noutcome: create\nprocessed: 2026-10-19 20:20\n${routing}---\n\n${detail}\n`,
+      );
     write("multi", topic("multi"), `routing: ${JSON.stringify({ target: "kb-w-A", targets: ["kb-w-A", "kb-w-B"] })}\n`, "kb-w-A");
     write("single", topic("single"), `routing: ${JSON.stringify({ target: "kb-w-C" })}\n`, "kb-w-C");
     write("old", topic("old"), "", "kb-w-D");

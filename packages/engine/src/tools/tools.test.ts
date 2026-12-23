@@ -31,7 +31,12 @@ function solidPng(w: number, h: number): Buffer {
   ihdr[9] = 2;
   const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(w * 3, 200)]);
   const idat = deflateSync(Buffer.concat(Array.from({ length: h }, () => row)));
-  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", idat), chunk("IEND", Buffer.alloc(0))]);
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", ihdr),
+    chunk("IDAT", idat),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
 }
 
 describe("lazyImageProcessor", () => {
@@ -62,14 +67,18 @@ describe("lazyImageProcessor", () => {
     it("an image within the limits still passes through unchanged", async () => {
       warn();
       const png = solidPng(64, 64);
-      const p = lazyImageProcessor(async () => { throw new Error("ENOENT photon_rs_bg.wasm"); });
+      const p = lazyImageProcessor(async () => {
+        throw new Error("ENOENT photon_rs_bg.wasm");
+      });
       const out = await p.prepare(png, "image/png", DEFAULT_IMAGE_LIMITS);
       expect(out).toEqual({ data: png.toString("base64"), mimeType: "image/png" });
     });
 
     it("an oversized image is refused with a clear message, not an opaque error", async () => {
       const spy = warn();
-      const p = lazyImageProcessor(async () => { throw new Error("ENOENT photon_rs_bg.wasm"); });
+      const p = lazyImageProcessor(async () => {
+        throw new Error("ENOENT photon_rs_bg.wasm");
+      });
       await expect(p.prepare(solidPng(2880, 1800), "image/png", DEFAULT_IMAGE_LIMITS)).rejects.toThrow(/image too large to process here.*ENOENT/);
       expect(spy).toHaveBeenCalled();
     });
@@ -86,13 +95,21 @@ describe("lazyImageProcessor", () => {
 
     it("a processor that loads but cannot start (Photon in a CJS bundle) degrades the same way", async () => {
       warn();
-      const p = lazyImageProcessor(async () => ({ prepare: async () => { throw new TypeError("Cannot read properties of undefined (reading 'endsWith')"); } }));
+      const p = lazyImageProcessor(async () => ({
+        prepare: async () => {
+          throw new TypeError("Cannot read properties of undefined (reading 'endsWith')");
+        },
+      }));
       await expect(p.prepare(solidPng(2880, 1800), "image/png", DEFAULT_IMAGE_LIMITS)).rejects.toThrow(/image too large to process here/);
       expect((await p.prepare(solidPng(8, 8), "image/png", DEFAULT_IMAGE_LIMITS))?.mimeType).toBe("image/png");
     });
 
     it("once it has worked, a failure on one image is surfaced and the processor kept", async () => {
-      const prepare = vi.fn().mockResolvedValueOnce({ data: "ok", mimeType: "image/png" }).mockRejectedValueOnce(new Error("bad pixels")).mockResolvedValue({ data: "ok", mimeType: "image/png" });
+      const prepare = vi
+        .fn()
+        .mockResolvedValueOnce({ data: "ok", mimeType: "image/png" })
+        .mockRejectedValueOnce(new Error("bad pixels"))
+        .mockResolvedValue({ data: "ok", mimeType: "image/png" });
       const load = vi.fn(async () => ({ prepare }));
       const p = lazyImageProcessor(load);
       await p.prepare(solidPng(8, 8), "image/png", DEFAULT_IMAGE_LIMITS);
@@ -108,13 +125,19 @@ describe("fallback messages and structural failures", () => {
 
   it("garbage that is not an image is 'unsupported or unreadable', not 'too large'", async () => {
     quiet();
-    const p = lazyImageProcessor(async () => { throw new Error("boom"); });
-    await expect(p.prepare(Buffer.from("not an image at all, just text bytes"), "image/png", DEFAULT_IMAGE_LIMITS)).rejects.toThrow(/unsupported or unreadable image, and the image processor is unavailable/);
+    const p = lazyImageProcessor(async () => {
+      throw new Error("boom");
+    });
+    await expect(p.prepare(Buffer.from("not an image at all, just text bytes"), "image/png", DEFAULT_IMAGE_LIMITS)).rejects.toThrow(
+      /unsupported or unreadable image, and the image processor is unavailable/,
+    );
   });
 
   it("a structural failure is warned about once and remembered: the loader is not called again", async () => {
     const spy = quiet();
-    const load = vi.fn(async () => { throw new TypeError("Cannot read properties of undefined (reading 'endsWith')"); });
+    const load = vi.fn(async () => {
+      throw new TypeError("Cannot read properties of undefined (reading 'endsWith')");
+    });
     const p = lazyImageProcessor(load);
     for (let i = 0; i < 3; i++) await p.prepare(solidPng(8, 8), "image/png", DEFAULT_IMAGE_LIMITS);
     expect(load).toHaveBeenCalledTimes(1);
@@ -124,7 +147,9 @@ describe("fallback messages and structural failures", () => {
 
   it("a transient failure keeps retrying", async () => {
     quiet();
-    const load = vi.fn(async () => { throw new Error("EAGAIN try again"); });
+    const load = vi.fn(async () => {
+      throw new Error("EAGAIN try again");
+    });
     const p = lazyImageProcessor(load);
     await p.prepare(solidPng(8, 8), "image/png", DEFAULT_IMAGE_LIMITS);
     await p.prepare(solidPng(8, 8), "image/png", DEFAULT_IMAGE_LIMITS);
@@ -135,7 +160,9 @@ describe("fallback messages and structural failures", () => {
 describe("headerSize", () => {
   const webp = (kind: string, len = 40) => {
     const b = Buffer.alloc(len);
-    b.write("RIFF", 0); b.write("WEBP", 8); b.write(kind, 12);
+    b.write("RIFF", 0);
+    b.write("WEBP", 8);
+    b.write(kind, 12);
     return b;
   };
   it("reads PNG and rejects a wrong signature or truncation", () => {
@@ -146,14 +173,17 @@ describe("headerSize", () => {
   });
   it("GIF needs its magic", () => {
     const gif = Buffer.alloc(16);
-    gif.write("GIF89a", 0); gif.writeUInt16LE(5, 6); gif.writeUInt16LE(7, 8);
+    gif.write("GIF89a", 0);
+    gif.writeUInt16LE(5, 6);
+    gif.writeUInt16LE(7, 8);
     expect(headerSize(gif, "image/gif")).toEqual({ width: 5, height: 7 });
     gif.write("JUNK89", 0);
     expect(headerSize(gif, "image/gif")).toBeUndefined();
   });
   it("WebP VP8X needs RIFF/WEBP and at least 30 bytes", () => {
     const x = webp("VP8X");
-    x[24] = 99; x[27] = 49; // width 100, height 50
+    x[24] = 99;
+    x[27] = 49; // width 100, height 50
     expect(headerSize(x, "image/webp")).toEqual({ width: 100, height: 50 });
     expect(headerSize(x.subarray(0, 29), "image/webp")).toBeUndefined();
     x.write("RIFX", 0);
@@ -169,7 +199,7 @@ describe("headerSize", () => {
 /** A `wolfpack` on PATH that supports `run` (a temp dir; the real PATH is never consulted). */
 beforeAll(() => {
   const dir = mkdtempSync(join(tmpdir(), "wolfpack-shim-"));
-  writeFileSync(join(dir, "wolfpack"), "#!/bin/sh\n[ \"$1 $2\" = \"run --help\" ] && exit 0\nexit 1\n", { mode: 0o755 });
+  writeFileSync(join(dir, "wolfpack"), '#!/bin/sh\n[ "$1 $2" = "run --help" ] && exit 0\nexit 1\n', { mode: 0o755 });
   process.env.PATH = `${dir}:${process.env.PATH}`;
 });
 
@@ -179,7 +209,7 @@ describe("coding bash env", () => {
     const execution = { command: "echo hi", cwd: "/tmp", env: { KEEP: "1" } as Record<string, string>, inheritEnv: true };
     const before = process.env.WOLFPACK_AGENT_RUN;
     prepareCodingBash(execution);
-    expect(execution.env).toEqual({ KEEP: "1", WOLFPACK_AGENT_RUN: "1" });
+    expect(execution.env).toEqual({ KEEP: "1", WOLFPACK_AGENT_RUN: "1", WOLFPACK_OWNER: "?/main", WOLFPACK_CMD: expect.stringMatching(/^[0-9a-f]{12}$/) });
     expect(process.env.WOLFPACK_AGENT_RUN).toBe(before);
   });
 
@@ -188,7 +218,8 @@ describe("coding bash env", () => {
     const { markSubagentConversation } = await import("./fence.js");
     const dir = mkdtempSync(join(tmpdir(), "ws-tests-"));
     const yaml = (extra: string) =>
-      "version: 1\nname: py\nadapter: { kind: git, config: {} }\nkinds: [{ name: task, role: unit }]\nstages: [{ name: open, phase: open }, { name: done, phase: done }, { name: gone, phase: closed }]\n" + extra;
+      "version: 1\nname: py\nadapter: { kind: git, config: {} }\nkinds: [{ name: task, role: unit }]\nstages: [{ name: open, phase: open }, { name: done, phase: done }, { name: gone, phase: closed }]\n" +
+      extra;
     writeFileSync(join(dir, "workspace.yaml"), yaml("tests:\n  run: make test FILES=<files>\n  direct: [pytest]\n"));
     const ex = (command: string, cwd = dir) => ({ command, cwd, env: {} as Record<string, string>, inheritEnv: true });
     markSubagentConversation(903);
@@ -204,7 +235,14 @@ describe("coding bash env", () => {
 
   const withGhEnv = async (fn: () => void | Promise<void>) => {
     const saved = { ...process.env };
-    Object.assign(process.env, { GH_TOKEN: "t1", GITHUB_TOKEN: "t2", GH_ENTERPRISE_TOKEN: "t3", GITHUB_PAT_X: "t4", SSH_AUTH_SOCK: "/tmp/agent.sock", KEEP_ME: "yes" });
+    Object.assign(process.env, {
+      GH_TOKEN: "t1",
+      GITHUB_TOKEN: "t2",
+      GH_ENTERPRISE_TOKEN: "t3",
+      GITHUB_PAT_X: "t4",
+      SSH_AUTH_SOCK: "/tmp/agent.sock",
+      KEEP_ME: "yes",
+    });
     try {
       await fn();
     } finally {

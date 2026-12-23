@@ -26,104 +26,104 @@ const REMOTE_NOTE = "This console is served by another machine, so its app updat
 const RETURN_NOTE = "You'll return to stable at the next stable release.";
 
 function parse(v) {
-	const m = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+.*)?$/.exec(String(v ?? "").trim());
-	if (!m) return null;
-	return { core: [Number(m[1]), Number(m[2]), Number(m[3])], pre: m[4] ? m[4].split(".") : [] };
+  const m = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+.*)?$/.exec(String(v ?? "").trim());
+  if (!m) return null;
+  return { core: [Number(m[1]), Number(m[2]), Number(m[3])], pre: m[4] ? m[4].split(".") : [] };
 }
 
 /** Semver order: -1, 0, 1. A pre-release is below its release; numeric parts compare as numbers (main.9 < main.10). null if unparsable. */
 function compareVersions(a, b) {
-	const x = parse(a);
-	const y = parse(b);
-	if (!x || !y) return null;
-	for (let i = 0; i < 3; i++) if (x.core[i] !== y.core[i]) return x.core[i] < y.core[i] ? -1 : 1;
-	if (!x.pre.length || !y.pre.length) return x.pre.length === y.pre.length ? 0 : x.pre.length ? -1 : 1;
-	for (let i = 0; i < Math.max(x.pre.length, y.pre.length); i++) {
-		const p = x.pre[i];
-		const q = y.pre[i];
-		if (p === undefined) return -1;
-		if (q === undefined) return 1;
-		if (p === q) continue;
-		const pn = /^\d+$/.test(p);
-		const qn = /^\d+$/.test(q);
-		if (pn && qn) return Number(p) < Number(q) ? -1 : 1;
-		if (pn !== qn) return pn ? -1 : 1;
-		return p < q ? -1 : 1;
-	}
-	return 0;
+  const x = parse(a);
+  const y = parse(b);
+  if (!x || !y) return null;
+  for (let i = 0; i < 3; i++) if (x.core[i] !== y.core[i]) return x.core[i] < y.core[i] ? -1 : 1;
+  if (!x.pre.length || !y.pre.length) return x.pre.length === y.pre.length ? 0 : x.pre.length ? -1 : 1;
+  for (let i = 0; i < Math.max(x.pre.length, y.pre.length); i++) {
+    const p = x.pre[i];
+    const q = y.pre[i];
+    if (p === undefined) return -1;
+    if (q === undefined) return 1;
+    if (p === q) continue;
+    const pn = /^\d+$/.test(p);
+    const qn = /^\d+$/.test(q);
+    if (pn && qn) return Number(p) < Number(q) ? -1 : 1;
+    if (pn !== qn) return pn ? -1 : 1;
+    return p < q ? -1 : 1;
+  }
+  return 0;
 }
 
 /** opts: { stateDir, updater (autoUpdater, or null in dev), version, remote, fetchImpl, log } */
 function createUpdateChannel(opts) {
-	const file = path.join(opts.stateDir, FILE);
-	const read = () => {
-		try {
-			const c = JSON.parse(fs.readFileSync(file, "utf8")).channel;
-			return CHANNELS.includes(c) ? c : "stable";
-		} catch {
-			return "stable";
-		}
-	};
+  const file = path.join(opts.stateDir, FILE);
+  const read = () => {
+    try {
+      const c = JSON.parse(fs.readFileSync(file, "utf8")).channel;
+      return CHANNELS.includes(c) ? c : "stable";
+    } catch {
+      return "stable";
+    }
+  };
 
-	function apply(channel) {
-		const u = opts.updater;
-		if (!u) return;
-		u.channel = channel === "main" ? "main" : "latest";
-		u.allowPrerelease = channel === "main";
-		u.allowDowngrade = false;
-	}
+  function apply(channel) {
+    const u = opts.updater;
+    if (!u) return;
+    u.channel = channel === "main" ? "main" : "latest";
+    u.allowPrerelease = channel === "main";
+    u.allowDowngrade = false;
+  }
 
-	/** Call once at startup, before the first update check. Remote mode never switches: it stays on stable. */
-	function init() {
-		if (!opts.remote) apply(read());
-	}
+  /** Call once at startup, before the first update check. Remote mode never switches: it stays on stable. */
+  function init() {
+    if (!opts.remote) apply(read());
+  }
 
-	function state() {
-		if (opts.remote) return { available: false, channel: "stable", note: REMOTE_NOTE };
-		const channel = read();
-		const out = { available: true, channel };
-		if (channel === "stable" && parse(opts.version)?.pre.length) out.returnNote = RETURN_NOTE;
-		return out;
-	}
+  function state() {
+    if (opts.remote) return { available: false, channel: "stable", note: REMOTE_NOTE };
+    const channel = read();
+    const out = { available: true, channel };
+    if (channel === "stable" && parse(opts.version)?.pre.length) out.returnNote = RETURN_NOTE;
+    return out;
+  }
 
-	function setChannel(c) {
-		if (opts.remote) return { ok: false, error: REMOTE_NOTE };
-		if (!CHANNELS.includes(c)) return { ok: false, error: "Unknown channel" };
-		try {
-			fs.mkdirSync(opts.stateDir, { recursive: true });
-			const tmp = `${file}.tmp`;
-			fs.writeFileSync(tmp, JSON.stringify({ channel: c }));
-			fs.renameSync(tmp, file);
-		} catch (err) {
-			opts.log?.(`update channel not saved: ${err?.message ?? err}`);
-			return { ok: false, error: "Couldn't save the choice." };
-		}
-		apply(c);
-		return { ok: true, ...state() };
-	}
+  function setChannel(c) {
+    if (opts.remote) return { ok: false, error: REMOTE_NOTE };
+    if (!CHANNELS.includes(c)) return { ok: false, error: "Unknown channel" };
+    try {
+      fs.mkdirSync(opts.stateDir, { recursive: true });
+      const tmp = `${file}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify({ channel: c }));
+      fs.renameSync(tmp, file);
+    } catch (err) {
+      opts.log?.(`update channel not saved: ${err?.message ?? err}`);
+      return { ok: false, error: "Couldn't save the choice." };
+    }
+    apply(c);
+    return { ok: true, ...state() };
+  }
 
-	async function checkMain() {
-		if (opts.remote) return { ahead: null, upToDate: false, error: REMOTE_NOTE };
-		try {
-			const res = await (opts.fetchImpl ?? fetch)(RELEASES_URL, { headers: { accept: "application/vnd.github+json" }, signal: AbortSignal.timeout(10000) });
-			if (!res.ok) return { ahead: null, upToDate: false, error: `GitHub answered ${res.status}` };
-			const releases = await res.json();
-			let best = null;
-			for (const r of Array.isArray(releases) ? releases : []) {
-				if (!r?.prerelease || r.draft) continue;
-				const v = String(r.tag_name ?? "").replace(/^v/, "");
-				if (!/-main\.\d+$/.test(v)) continue;
-				if (!best || compareVersions(v, best) === 1) best = v;
-			}
-			if (!best) return { ahead: null, upToDate: true };
-			const ahead = compareVersions(best, opts.version) === 1;
-			return ahead ? { ahead: best, upToDate: false } : { ahead: null, upToDate: true };
-		} catch (err) {
-			return { ahead: null, upToDate: false, error: String(err?.message ?? err) };
-		}
-	}
+  async function checkMain() {
+    if (opts.remote) return { ahead: null, upToDate: false, error: REMOTE_NOTE };
+    try {
+      const res = await (opts.fetchImpl ?? fetch)(RELEASES_URL, { headers: { accept: "application/vnd.github+json" }, signal: AbortSignal.timeout(10000) });
+      if (!res.ok) return { ahead: null, upToDate: false, error: `GitHub answered ${res.status}` };
+      const releases = await res.json();
+      let best = null;
+      for (const r of Array.isArray(releases) ? releases : []) {
+        if (!r?.prerelease || r.draft) continue;
+        const v = String(r.tag_name ?? "").replace(/^v/, "");
+        if (!/-main\.\d+$/.test(v)) continue;
+        if (!best || compareVersions(v, best) === 1) best = v;
+      }
+      if (!best) return { ahead: null, upToDate: true };
+      const ahead = compareVersions(best, opts.version) === 1;
+      return ahead ? { ahead: best, upToDate: false } : { ahead: null, upToDate: true };
+    } catch (err) {
+      return { ahead: null, upToDate: false, error: String(err?.message ?? err) };
+    }
+  }
 
-	return { init, state, setChannel, checkMain };
+  return { init, state, setChannel, checkMain };
 }
 
 module.exports = { createUpdateChannel, compareVersions };

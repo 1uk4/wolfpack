@@ -88,7 +88,15 @@ export interface HubCtx {
   readonly commandHub: CommandHub;
   /** Work-write plumbing, all references to the single definitions in createHubServer. */
   readonly roots: KbRoots;
-  readonly keyedWrite: (req: IncomingMessage, pathname: string, actor: Actor, status: number, raw: unknown, fn: (ctx: ConflictCtx) => unknown, gate?: () => Promise<void>) => Promise<{ status: number; body: unknown }>;
+  readonly keyedWrite: (
+    req: IncomingMessage,
+    pathname: string,
+    actor: Actor,
+    status: number,
+    raw: unknown,
+    fn: (ctx: ConflictCtx) => unknown,
+    gate?: () => Promise<void>,
+  ) => Promise<{ status: number; body: unknown }>;
   readonly writeWork: ReturnType<typeof createWorkWriter>["write"];
   readonly filingFor: (req: IncomingMessage, actor: Actor, worker: boolean) => any;
   readonly mismatchAnswer: { status: number; body: unknown };
@@ -106,7 +114,13 @@ export interface HubCtx {
   readonly graduationJobs: ReturnType<typeof createGraduationJobs>;
   readonly announceGraduated: (itemId: string, contributionIds: string[], domain: string | undefined) => void;
   readonly announceRequestDecided: (done: any) => Promise<void>;
-  readonly decideRequestOnce: (rid: string, action: "approve" | "reject", by: { actor: string; device: string }, reason?: string) => any;
+  readonly decideRequestOnce: (
+    rid: string,
+    action: "approve" | "reject",
+    by: { actor: string; device: string },
+    reason?: string,
+    staged?: import("../services/contributions/contributions.js").StagedContributions,
+  ) => any;
   readonly kbSettings: ReturnType<typeof createKbSettingsStore>;
   readonly opts: HubOptions;
   readonly kbManage: ReturnType<typeof createKbManage> | undefined;

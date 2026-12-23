@@ -23,8 +23,16 @@ async function rig(o: Parameters<typeof startLinkRig>[0] = {}): Promise<LinkRig>
   return r;
 }
 const make = (wolf: string, topic: string, body = "The body.", extra: Partial<Contribution> = {}): Contribution => ({
-  from: wolf, denTopicId: topic, change: "create", contentHash: contentHash(body), prevHash: null,
-  domainHint: "wolfpack", summary: "Summary line.", submitted: "2026-10-01 12:00", body, ...extra,
+  from: wolf,
+  denTopicId: topic,
+  change: "create",
+  contentHash: contentHash(body),
+  prevHash: null,
+  domainHint: "wolfpack",
+  summary: "Summary line.",
+  submitted: "2026-10-01 12:00",
+  body,
+  ...extra,
 });
 const lane = (r: LinkRig, wolf: string) => join(r.kbOps, "inbox", wolf);
 const emit = (r: LinkRig, c: Contribution): string => {
@@ -48,8 +56,20 @@ describe("feeding emitDelta files into the link", () => {
     const dir = mkdtempSync(join(tmpdir(), "feed-keys-"));
     cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
     const c = make("alpha", "topic-full", "Body text.", {
-      host: "box", session: "s1", sourceCreated: "2026-09-01", sourceUpdated: "2026-09-30", dateBasis: "git", dateConfidence: "high", currency: "archived",
-      sourcePath: "/src", origin: "crawl", anchor: "my-anchor", verbatim: true, group: "grp-1", groupDate: "2026-09-30", target: "kb-wolfpack-AbC1234",
+      host: "box",
+      session: "s1",
+      sourceCreated: "2026-09-01",
+      sourceUpdated: "2026-09-30",
+      dateBasis: "git",
+      dateConfidence: "high",
+      currency: "archived",
+      sourcePath: "/src",
+      origin: "crawl",
+      anchor: "my-anchor",
+      verbatim: true,
+      group: "grp-1",
+      groupDate: "2026-09-30",
+      target: "kb-wolfpack-AbC1234",
       source: { feature: "work-x-1", tasks: ["t1"] },
     });
     const file = join(dir, contributionFileName(c.denTopicId, c.contentHash));
@@ -61,7 +81,12 @@ describe("feeding emitDelta files into the link", () => {
 
   it("a file goes end to end into the hub inbox, byte identical, and the original moves to sent/", async () => {
     const r = await rig({ linkOptions: {} });
-    const c = make("alpha", "topic-a", "Body with\n\nparagraphs.", { anchor: "my-anchor", verbatim: true, host: "box", source: { feature: "work-x-1", tasks: ["t1", "t2"] } });
+    const c = make("alpha", "topic-a", "Body with\n\nparagraphs.", {
+      anchor: "my-anchor",
+      verbatim: true,
+      host: "box",
+      source: { feature: "work-x-1", tasks: ["t1", "t2"] },
+    });
     const name = emit(r, c);
     const text = readFileSync(join(lane(r, "alpha"), name), "utf8");
     await r.waitPresence("online");
@@ -102,7 +127,18 @@ describe("feeding emitDelta files into the link", () => {
     const file = join(lane(r, "alpha"), name);
     // pass 1 "crashes" after the enqueue and before the move: the item is queued under the id the feed uses, the file stays
     let id = "";
-    feedContributions(r.kbOps, ["alpha"], { contribute: (w, x, i) => { id = i; r.workerd.link!.contribute(w, x as never, i); throw new Error("crash before the move"); } }, () => {});
+    feedContributions(
+      r.kbOps,
+      ["alpha"],
+      {
+        contribute: (w, x, i) => {
+          id = i;
+          r.workerd.link!.contribute(w, x as never, i);
+          throw new Error("crash before the move");
+        },
+      },
+      () => {},
+    );
     expect(existsSync(file)).toBe(true);
     await r.eventually(() => hubInbox(r, "alpha").length === 1 && outboxIds(r).length === 0, "first delivery acked");
     // after the restart pass 2 finds the file again, enqueues the same id and the hub answers duplicate
@@ -112,7 +148,10 @@ describe("feeding emitDelta files into the link", () => {
     expect(top(r, "alpha")).toEqual([]);
     expect(existsSync(join(lane(r, "alpha"), "sent", name))).toBe(true);
     expect(hubInbox(r, "alpha")).toEqual([name]);
-    const ids = readFileSync(join(r.dataDir, "link", "contribution-ids.jsonl"), "utf8").trim().split("\n").filter((l) => l.includes(id));
+    const ids = readFileSync(join(r.dataDir, "link", "contribution-ids.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .filter((l) => l.includes(id));
     expect(ids).toHaveLength(1);
   });
 
@@ -187,18 +226,38 @@ describe("feeding emitDelta files into the link", () => {
     const r = await rig({ noHub: true });
     mkdirSync(lane(r, "alpha"), { recursive: true });
     const text = [
-      "---", "from: alpha", "den_topic_id: work-personal-86q5DKH", "change: create", `content_hash: ${contentHash("Week body")}`, "prev_hash: null",
-      "domain_hint: personal", "origin: wolf", "currency: live", "graduation: feature", "entry_id: kb-personal-86q5DKH", "part_of: kb-personal-i3bnKu1",
-      "preserve_body: true", 'summary: "Sessions 4"', "submitted: 2026-10-19T19:55:42.349Z", "---", "", "Week body", "",
+      "---",
+      "from: alpha",
+      "den_topic_id: work-personal-Fd00001",
+      "change: create",
+      `content_hash: ${contentHash("Week body")}`,
+      "prev_hash: null",
+      "domain_hint: personal",
+      "origin: wolf",
+      "currency: live",
+      "graduation: feature",
+      "entry_id: kb-personal-Fd00001",
+      "part_of: kb-personal-Fd00002",
+      "preserve_body: true",
+      'summary: "Sessions 4"',
+      "submitted: 2026-10-19T19:55:42.349Z",
+      "---",
+      "",
+      "Week body",
+      "",
     ].join("\n");
-    const f = join(lane(r, "alpha"), "grad-feature-work-personal-86q5DKH-1.md");
+    const f = join(lane(r, "alpha"), "grad-feature-work-personal-Fd00001-1.md");
     writeFileSync(f, text);
     const logs: string[] = [];
     const warned = new Set<string>();
-    const target = { contribute: () => { throw new Error("must not be queued"); } };
+    const target = {
+      contribute: () => {
+        throw new Error("must not be queued");
+      },
+    };
     for (let i = 0; i < 3; i++) expect(feedContributions(r.kbOps, ["alpha"], target, (m) => logs.push(m), warned).skipped).toBe(1);
     expect(logs).toHaveLength(1);
-    expect(logs[0]).toMatch(/1 contribution\(s\) left in place.*first: grad-feature-work-personal-86q5DKH-1\.md/);
+    expect(logs[0]).toMatch(/1 contribution\(s\) left in place.*first: grad-feature-work-personal-Fd00001-1\.md/);
     expect(readFileSync(f, "utf8")).toBe(text);
   });
 
@@ -240,7 +299,11 @@ describe("feeding emitDelta files into the link", () => {
     const name = emit(r, make("alpha", "big"));
     const logs: string[] = [];
     const warned = new Set<string>();
-    const target = { contribute: () => { throw new OutboxError("too_large", "contribution is 9 bytes; the limit is 1"); } };
+    const target = {
+      contribute: () => {
+        throw new OutboxError("too_large", "contribution is 9 bytes; the limit is 1");
+      },
+    };
     feedContributions(r.kbOps, ["alpha"], target, (m) => logs.push(m), warned);
     feedContributions(r.kbOps, ["alpha"], target, (m) => logs.push(m), warned);
     expect(top(r, "alpha")).toEqual([name]);
@@ -281,10 +344,27 @@ describe("feeding emitDelta files into the link", () => {
     expect(hubInbox(off, "alpha")).toEqual([]);
   });
 
-  it("round trip: parse then render reproduces emitDelta's file for optional fields", () => {
+  it("round trip: parse then render reproduces emit-delta's file for optional fields", () => {
     const cs = [
       make("alpha", "plain"),
-      make("alpha", "full", "Line1\n\nLine2", { prevHash: contentHash("old"), host: "h", session: "s1", sourceCreated: "2026-01-01", sourceUpdated: "2026-02-02", dateBasis: "source", dateConfidence: "high", currency: "current", sourcePath: "/a/b", origin: "crawl", anchor: "a-b", verbatim: true, group: "g-1", groupDate: "2026-03-03", target: "kb-abc", source: { feature: "work-f", tasks: ["t1"], recordLines: ["1", "2"], recordLinesScope: "record" } } as Partial<Contribution>),
+      make("alpha", "full", "Line1\n\nLine2", {
+        prevHash: contentHash("old"),
+        host: "h",
+        session: "s1",
+        sourceCreated: "2026-01-01",
+        sourceUpdated: "2026-02-02",
+        dateBasis: "source",
+        dateConfidence: "high",
+        currency: "current",
+        sourcePath: "/a/b",
+        origin: "crawl",
+        anchor: "a-b",
+        verbatim: true,
+        group: "g-1",
+        groupDate: "2026-03-03",
+        target: "kb-abc",
+        source: { feature: "work-f", tasks: ["t1"], recordLines: ["1", "2"], recordLinesScope: "record" },
+      } as Partial<Contribution>),
     ];
     const target = { contribute: (_w: string, c: Record<string, unknown>) => void got.push(c) };
     const got: Array<Record<string, unknown>> = [];
@@ -299,7 +379,11 @@ describe("feeding emitDelta files into the link", () => {
 });
 
 describe("emitDelta bodies with stray whitespace reach the hub", () => {
-  for (const [label, body] of [["a trailing newline", "Body text.\n"], ["two trailing newlines", "Body text.\n\n"], ["leading and trailing spaces", "  Body text.  "]] as const) {
+  for (const [label, body] of [
+    ["a trailing newline", "Body text.\n"],
+    ["two trailing newlines", "Body text.\n\n"],
+    ["leading and trailing spaces", "  Body text.  "],
+  ] as const) {
     it(`${label}: the feed and the hub accept the file`, async () => {
       const r = await rig({ linkOptions: {} });
       const base = mkdtempSync(join(tmpdir(), "emit-feed-"));
@@ -318,7 +402,11 @@ describe("emitDelta bodies with stray whitespace reach the hub", () => {
     const name = emit(r, make("alpha", "bad", "Body.", { contentHash: contentHash("Body.\n") }));
     const logs: string[] = [];
     const warned = new Set<string>();
-    const target = { contribute: () => { throw new Error("must not be queued"); } };
+    const target = {
+      contribute: () => {
+        throw new Error("must not be queued");
+      },
+    };
     feedContributions(r.kbOps, ["alpha"], target, (m) => logs.push(m), warned);
     feedContributions(r.kbOps, ["alpha"], target, (m) => logs.push(m), warned);
     expect(logs).toHaveLength(1);

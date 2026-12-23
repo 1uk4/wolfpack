@@ -21,7 +21,9 @@ export const StageDefSchema = z.object({ name: Name, phase: z.enum(PHASES) }).st
 
 export const GatesSchema = z.object({ graduate: z.enum(GATE_VALUES), archive: z.enum(GATE_VALUES), reassign: z.enum(GATE_VALUES) }).strict();
 
-export const CapabilitiesSchema = z.object(Object.fromEntries(CAPABILITIES.map((c) => [c, z.boolean()])) as Record<(typeof CAPABILITIES)[number], z.ZodBoolean>).strict();
+export const CapabilitiesSchema = z
+  .object(Object.fromEntries(CAPABILITIES.map((c) => [c, z.boolean()])) as Record<(typeof CAPABILITIES)[number], z.ZodBoolean>)
+  .strict();
 
 const Limit = z.number().int().min(1);
 const LimitsSchema = z.object({ lineMax: Limit.optional(), linesPerCall: Limit.optional(), totalMax: Limit.optional() }).strict();
@@ -48,7 +50,12 @@ function semantic(s: WorkspaceShape, ctx: z.RefinementCtx): void {
 
 /** The shape the hub holds and serves: carries the hub-owned revision and the derived roles map (wolf -> role). */
 export const WorkspaceShapeSchema = z
-  .object({ ...shapeFields, instructionsSource: InstructionsSourceSchema.optional(), revision: z.number().int().nonnegative(), roles: z.record(Name, z.enum(WOLF_ROLES)).default({}) })
+  .object({
+    ...shapeFields,
+    instructionsSource: InstructionsSourceSchema.optional(),
+    revision: z.number().int().nonnegative(),
+    roles: z.record(Name, z.enum(WOLF_ROLES)).default({}),
+  })
   .strict()
   .superRefine((s, ctx) => semantic(s as WorkspaceShape, ctx));
 
@@ -114,7 +121,14 @@ export type WorkspaceShapePush = z.infer<typeof WorkspaceShapePushSchema>;
 export const INSTRUCTIONS_MAX_BYTES = 65536;
 export const INSTRUCTIONS_MAX_REVISIONS = 20;
 /** `instructions` or a standard name (lower-case only). */
-export const InstructionsNameSchema = z.union([z.literal("instructions"), z.string().min(1).max(64).regex(/^[a-z0-9][a-z0-9_-]*$/)]);
+export const InstructionsNameSchema = z.union([
+  z.literal("instructions"),
+  z
+    .string()
+    .min(1)
+    .max(64)
+    .regex(/^[a-z0-9][a-z0-9_-]*$/),
+]);
 const Rev = z.number().int().nonnegative();
 export const WorkspaceDocMetaSchema = z
   .object({ name: InstructionsNameSchema, revision: Rev, updatedAt: z.string(), updatedBy: z.string(), deleted: z.boolean(), bytes: Rev })
@@ -123,7 +137,9 @@ export const WorkspaceDocSchema = WorkspaceDocMetaSchema.extend({ text: z.string
 const DocMaybeText = WorkspaceDocMetaSchema.extend({ text: z.string().optional() }).strict();
 /** `GET .../instructions`: a manifest; text only with `?text=1`. */
 export const WorkspaceInstructionsManifestSchema = z.object({ instructions: DocMaybeText.nullable(), standards: z.array(DocMaybeText) }).strict();
-const DocText = z.string().refine((t) => new TextEncoder().encode(t).length <= INSTRUCTIONS_MAX_BYTES, { message: `text over ${INSTRUCTIONS_MAX_BYTES} bytes` });
+const DocText = z
+  .string()
+  .refine((t) => new TextEncoder().encode(t).length <= INSTRUCTIONS_MAX_BYTES, { message: `text over ${INSTRUCTIONS_MAX_BYTES} bytes` });
 export const WorkspaceDocPutBodySchema = z.object({ text: DocText, basedOnRevision: Rev }).strict();
 export const WorkspaceDocDeleteQuerySchema = z.object({ basedOnRevision: z.coerce.number().int().nonnegative() }).strict();
 export const WorkspaceDocPutResponseSchema = z.object({ revision: Rev }).strict();

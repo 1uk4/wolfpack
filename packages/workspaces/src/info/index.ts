@@ -113,10 +113,24 @@ export class GitInfo {
         run(ws.path, ["status", "--porcelain=v1", "--untracked-files=normal"]),
         run(ws.path, ["log", "-1", "--format=%H%x1f%s"]),
       ]);
-      const [behind, ahead] = counts.code === 0 ? counts.stdout.trim().split(/\s+/).map((n) => Number(n) || 0) : [0, 0];
+      const [behind, ahead] =
+        counts.code === 0
+          ? counts.stdout
+              .trim()
+              .split(/\s+/)
+              .map((n) => Number(n) || 0)
+          : [0, 0];
       const changed = dirty.stdout.split("\n").filter((l) => l.length > 3).length;
       const [sha, subject = ""] = head.stdout.trim().split("\x1f");
-      return { branch: ws.branch, ...(ws.base ? { base: ws.base } : {}), ahead: ahead ?? 0, behind: behind ?? 0, dirty: changed > 0, changed, head: sha ? { sha, subject } : null };
+      return {
+        branch: ws.branch,
+        ...(ws.base ? { base: ws.base } : {}),
+        ahead: ahead ?? 0,
+        behind: behind ?? 0,
+        dirty: changed > 0,
+        changed,
+        head: sha ? { sha, subject } : null,
+      };
     });
   }
 
@@ -128,16 +142,29 @@ export class GitInfo {
         run(ws.path, ["status", "--porcelain=v1", "--untracked-files=normal"]),
         run(ws.path, ["log", `-${COMMITS}`, "--format=%H%x1f%s%x1f%cI"]),
       ]);
-      const [behind, ahead] = counts.code === 0 ? counts.stdout.trim().split(/\s+/).map((n) => Number(n) || 0) : [0, 0];
+      const [behind, ahead] =
+        counts.code === 0
+          ? counts.stdout
+              .trim()
+              .split(/\s+/)
+              .map((n) => Number(n) || 0)
+          : [0, 0];
       return {
         branch: ws.branch,
         ahead: ahead ?? 0,
         behind: behind ?? 0,
-        dirty: dirty.stdout.split("\n").filter((l) => l.length > 3).slice(0, MAX_DIRTY).map((l) => ({ status: l.slice(0, 2), path: l.slice(3) })),
-        commits: log.stdout.split("\n").filter(Boolean).map((l) => {
-          const [sha = "", subject = "", at = ""] = l.split("\x1f");
-          return { sha, subject, at };
-        }),
+        dirty: dirty.stdout
+          .split("\n")
+          .filter((l) => l.length > 3)
+          .slice(0, MAX_DIRTY)
+          .map((l) => ({ status: l.slice(0, 2), path: l.slice(3) })),
+        commits: log.stdout
+          .split("\n")
+          .filter(Boolean)
+          .map((l) => {
+            const [sha = "", subject = "", at = ""] = l.split("\x1f");
+            return { sha, subject, at };
+          }),
         children,
       };
     });
@@ -155,30 +182,48 @@ export class GitInfo {
         run(mainDir, ["branch", "--merged", home, "--format=%(refname:short)"]),
       ]);
       const paths = worktreePaths(trees.stdout);
-      const mergedSet = new Set(merged.stdout.split("\n").map((l) => l.trim()).filter(Boolean));
-      const all = refs.stdout.split("\n").filter(Boolean).map((l) => {
-        const [name = "", tip = "", subject = ""] = l.split("\0");
-        return { name, tip, subject };
-      });
+      const mergedSet = new Set(
+        merged.stdout
+          .split("\n")
+          .map((l) => l.trim())
+          .filter(Boolean),
+      );
+      const all = refs.stdout
+        .split("\n")
+        .filter(Boolean)
+        .map((l) => {
+          const [name = "", tip = "", subject = ""] = l.split("\0");
+          return { name, tip, subject };
+        });
       const names = new Set(all.map((r) => r.name));
       const rows = [...all.filter((r) => r.name === home), ...all.filter((r) => r.name !== home).slice(0, MAX_BRANCHES)];
-      const out: WorkspaceBranch[] = await pool(
-        rows,
-        6,
-        async (r) => {
-          const isHome = r.name === home;
-          const task = isHome ? null : TASK_BRANCH.exec(r.name);
-          const kind = isHome ? "home" : task ? "task" : "feature";
-          const parent = isHome ? null : task && names.has(task[1]!) ? task[1]! : home;
-          let ahead = 0;
-          let behind = 0;
-          if (!isHome) {
-            const c = await run(mainDir, ["rev-list", "--left-right", "--count", `${home}...${r.name}`]);
-            if (c.code === 0) [behind = 0, ahead = 0] = c.stdout.trim().split(/\s+/).map((n) => Number(n) || 0);
-          }
-          return { name: r.name, kind, parent, path: paths.get(r.name) ?? null, ahead, behind, merged: !isHome && mergedSet.has(r.name), tip: r.tip, ...(r.subject ? { subject: r.subject } : {}) } satisfies WorkspaceBranch;
-        },
-      );
+      const out: WorkspaceBranch[] = await pool(rows, 6, async (r) => {
+        const isHome = r.name === home;
+        const task = isHome ? null : TASK_BRANCH.exec(r.name);
+        const kind = isHome ? "home" : task ? "task" : "feature";
+        const parent = isHome ? null : task && names.has(task[1]!) ? task[1]! : home;
+        let ahead = 0;
+        let behind = 0;
+        if (!isHome) {
+          const c = await run(mainDir, ["rev-list", "--left-right", "--count", `${home}...${r.name}`]);
+          if (c.code === 0)
+            [behind = 0, ahead = 0] = c.stdout
+              .trim()
+              .split(/\s+/)
+              .map((n) => Number(n) || 0);
+        }
+        return {
+          name: r.name,
+          kind,
+          parent,
+          path: paths.get(r.name) ?? null,
+          ahead,
+          behind,
+          merged: !isHome && mergedSet.has(r.name),
+          tip: r.tip,
+          ...(r.subject ? { subject: r.subject } : {}),
+        } satisfies WorkspaceBranch;
+      });
       return { workspace, home, branches: out };
     });
   }

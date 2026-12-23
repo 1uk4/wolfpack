@@ -8,8 +8,6 @@ import { AttachmentRefSchema } from "../thread/detail.js";
 export const WhenBusySchema = z.enum(["steer", "followUp", "reject"]);
 export type WhenBusy = z.infer<typeof WhenBusySchema>;
 
-
-
 export { ATTACHMENT_IMAGE_TYPES, ATTACHMENT_MAX_BYTES, ATTACHMENT_MAX_PER_SUBMIT } from "../thread/attachments.js";
 
 /**
@@ -25,9 +23,9 @@ export const SubmitRequestSchema = z.object({
 export type SubmitRequest = z.infer<typeof SubmitRequestSchema>;
 
 export const SubmitAckSchema = z.object({
-  /** Id of the user message created by this submit. */
+  /** Id of the user message created by this submit. `held`: an agent or system message waiting behind an open question; it is delivered, in order, once the question settles. */
   messageId: z.string(),
-  disposition: z.enum(["started", "steered", "queued"]),
+  disposition: z.enum(["started", "steered", "queued", "held"]),
 });
 export type SubmitAck = z.infer<typeof SubmitAckSchema>;
 
@@ -39,10 +37,13 @@ export type ThreadFocus = z.infer<typeof ThreadFocusSchema>;
 // --- per-thread model (work-wolfpack-3RNYZis): the model a thread runs on, null = the wolf's default ---
 export const ThreadModelRefSchema = z.object({ provider: z.string().min(1), id: z.string().min(1) }).strict();
 /** `effective` (the model turns run on) and `fallback` (the stored pick could not run on the wolf's provider, so the tier's model runs) are answers only; both are absent when the wolf does not know its tier models. */
-export const ThreadModelSchema = z.object({ model: ThreadModelRefSchema.nullable(), effective: ThreadModelRefSchema.optional(), fallback: z.boolean().optional() }).strict();
+export const ThreadModelSchema = z
+  .object({ model: ThreadModelRefSchema.nullable(), effective: ThreadModelRefSchema.optional(), fallback: z.boolean().optional() })
+  .strict();
 export type ThreadModel = z.infer<typeof ThreadModelSchema>;
 /** Set the focus: a workspace, an item (its workspace is then the item's), or both. At least one. */
-export const PutThreadFocusBodySchema = z.object({ workspace: z.string().min(1).optional(), itemId: z.string().min(1).optional() })
+export const PutThreadFocusBodySchema = z
+  .object({ workspace: z.string().min(1).optional(), itemId: z.string().min(1).optional() })
   .refine((b) => b.workspace !== undefined || b.itemId !== undefined, { message: "workspace or itemId is required" });
 export type PutThreadFocusBody = z.infer<typeof PutThreadFocusBodySchema>;
 // --- end thread focus ---
@@ -127,7 +128,9 @@ export const BindCardTextBodySchema = z
     /** `stepsKey(card)` of the pages the client saw: a mismatch after an ask_revise is a 409. */
     stepsKey: z.string().optional(),
   })
-  .refine((b) => (b.text ?? "").trim() !== "" || (b.attachments?.length ?? 0) > 0 || b.others !== undefined, { message: "give non-blank text, at least one attachment or a list of custom answers" });
+  .refine((b) => (b.text ?? "").trim() !== "" || (b.attachments?.length ?? 0) > 0 || b.others !== undefined, {
+    message: "give non-blank text, at least one attachment or a list of custom answers",
+  });
 export type BindCardTextBody = z.infer<typeof BindCardTextBodySchema>;
 
 /** Ends the running turn; the stream finishes with turn-end (reason "aborted"). */

@@ -1,7 +1,7 @@
 /**
  * Golden snapshots of the engine-owned LLM prompts (work-wolfpack-rruLly7): a safety net for the prompt cleanup.
  * Every system prompt exported by prompts.ts, config/prompts/memory.ts and work-tidy.ts, plus the user-prompt builders of
- * the work-log steps (rendered from fixed inputs), is compared byte for byte with a fixture under fixtures/prompts/<system>/.
+ * the work-log steps (rendered from fixed inputs), is compared byte for byte with a fixture under __fixtures__/prompts/<system>/.
  *
  * Systems: B live memory, C work memory, D den-to-KB distill and graduation, E hub KB sweep and reorg.
  * (A, G and the memory/kb user prompts have their own golden tests; F, the crawl, is out of scope.)
@@ -18,7 +18,7 @@ import { describe, expect, it } from "vitest";
 import { expectGolden } from "./golden.js";
 import * as engine from "../index.js";
 
-const dir = join(__dirname, "fixtures", "prompts");
+const dir = join(__dirname, "__fixtures__", "prompts");
 
 /** constant name -> system folder. Dead prompts (no live call site) are marked in the fixture name only by this list. */
 const SYSTEM_PROMPTS: Record<string, "B-live-memory" | "C-work-memory" | "D-distill-graduation" | "E-hub-kb"> = {
@@ -60,12 +60,37 @@ describe("engine prompt snapshots", () => {
   it("C-work-memory user prompts render the same from fixed inputs", () => {
     const out = [
       "## buildWorkLogPrompt\n" +
-        engine.buildWorkLogPrompt({ title: "Fix  the login\nbug", observations: ["Decided to use sessions", "Found a race in refresh"], recentLines: ["Earlier line one", "Earlier line two"] }),
-      "## buildWorkCompactPrompt\n" + engine.buildWorkCompactPrompt({ targetChars: 1200, lines: [{ kind: "decision", text: "Use sessions" }, { kind: "problem", text: "Race in refresh" }] }),
+        engine.buildWorkLogPrompt({
+          title: "Fix  the login\nbug",
+          observations: ["Decided to use sessions", "Found a race in refresh"],
+          recentLines: ["Earlier line one", "Earlier line two"],
+        }),
+      "## buildWorkCompactPrompt\n" +
+        engine.buildWorkCompactPrompt({
+          targetChars: 1200,
+          lines: [
+            { kind: "decision", text: "Use sessions" },
+            { kind: "problem", text: "Race in refresh" },
+          ],
+        }),
       "## buildWorkDistillPrompt\n" +
-        engine.buildWorkDistillPrompt({ taskId: "work-d-T1", title: "Login fix", log: ["Used sessions"], outcomes: ["Login works"], recordHeadings: ["Decisions", "Changes"], recordBullets: ["b1", "b2"] }),
+        engine.buildWorkDistillPrompt({
+          taskId: "work-d-T1",
+          title: "Login fix",
+          log: ["Used sessions"],
+          outcomes: ["Login works"],
+          recordHeadings: ["Decisions", "Changes"],
+          recordBullets: ["b1", "b2"],
+        }),
       "## buildWorkTidyPrompt\n" +
-        engine.buildWorkTidyPrompt({ title: "Login feature", outcomes: ["Login works"], lines: [{ group: "Decisions", text: "Use sessions" }, { group: "Changes", text: "Added a cookie" }] }),
+        engine.buildWorkTidyPrompt({
+          title: "Login feature",
+          outcomes: ["Login works"],
+          lines: [
+            { group: "Decisions", text: "Use sessions" },
+            { group: "Changes", text: "Added a cookie" },
+          ],
+        }),
     ].join("\n\n");
     expectGolden(dir, "C-work-memory/user-prompt-builders.txt", out);
   });

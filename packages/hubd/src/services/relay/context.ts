@@ -1,13 +1,7 @@
 /** Shared relay state: constants, the shapes of in-flight work and the context every module receives. */
 import type { ServerResponse } from "node:http";
 import { StringDecoder } from "node:string_decoder";
-import {
-  THREAD_RELAY_DEFAULTS,
-  type ThreadRelaySettings,
-  LINK_RELAY_HARD_SLACK,
-  LINK_RELAY_HOST_BUFFERED,
-  LINK_RELAY_PAUSE_HIGH,
-} from "@wolfpack/protocol";
+import { THREAD_RELAY_DEFAULTS, type ThreadRelaySettings, LINK_RELAY_HARD_SLACK, LINK_RELAY_HOST_BUFFERED, LINK_RELAY_PAUSE_HIGH } from "@wolfpack/protocol";
 import { createThreadRing } from "./thread-ring.js";
 import type { Link } from "../registry/link.js";
 import type { Registry } from "../registry/registry.js";
@@ -88,7 +82,7 @@ export interface Upstream {
   started: boolean;
   done: boolean;
   headers?: Record<string, string>;
-  sse?: { buf: string; decoder: StringDecoder };
+  sse?: { split: { push(text: string): string[]; pending(): number }; decoder: StringDecoder };
   /** A non-200 or non-SSE answer: collected (bounded) and relayed to the waiting subscribers. */
   err?: { status: number; type: string; chunks: Buffer[]; size: number };
   headTimer?: NodeJS.Timeout;

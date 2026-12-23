@@ -21,7 +21,10 @@ const put = (ob: Outbox, type: OutboxItem["type"], id: string, extra: { ifMatch?
     case "work":
       return ob.enqueue({ type, wolf: "alpha", method: "PATCH", path: extra.path ?? `/v1/work/${id}`, body: { note: id }, ifMatch: extra.ifMatch ?? E }, id);
     case "record":
-      return ob.enqueue({ type, wolf: "alpha", method: "POST", path: `/v1/work/${id}/record`, body: { lines: [{ kind: "decision", text: id }] }, ifMatch: extra.ifMatch ?? E }, id);
+      return ob.enqueue(
+        { type, wolf: "alpha", method: "POST", path: `/v1/work/${id}/record`, body: { lines: [{ kind: "decision", text: id }] }, ifMatch: extra.ifMatch ?? E },
+        id,
+      );
     case "activity":
       return ob.enqueue({ type, wolf: "alpha", method: "POST", path: "/v1/activity", body: { id } }, id);
     case "contribution":
@@ -54,7 +57,10 @@ describe("machine outbox", () => {
   it("keeps the order past 999999 items in one millisecond", () => {
     const dir = tmp();
     const future = Date.now() + 10_000_000;
-    writeFileSync(join(dir, fileOf(future, 999_999, "x1")), JSON.stringify({ id: "x1", type: "activity", enqueuedAt: "2026-11-01T00:00:00.000Z", seq: 7, method: "POST", path: "/v1/activity", body: {} }));
+    writeFileSync(
+      join(dir, fileOf(future, 999_999, "x1")),
+      JSON.stringify({ id: "x1", type: "activity", enqueuedAt: "2026-11-01T00:00:00.000Z", seq: 7, method: "POST", path: "/v1/activity", body: {} }),
+    );
     const ob = new Outbox(dir);
     const next = put(ob, "activity", "x2");
     expect(next.seq).toBe(8);
@@ -97,7 +103,10 @@ describe("machine outbox", () => {
     await flushOutbox(ob, down, { now: () => t });
     t += 3_600_000;
     await flushOutbox(new Outbox(dir), down, { now: () => t });
-    expect(seen).toEqual([["w1", "abcd1234.7"], ["w1", "abcd1234.7"]]);
+    expect(seen).toEqual([
+      ["w1", "abcd1234.7"],
+      ["w1", "abcd1234.7"],
+    ]);
   });
 
   it("replays each type once, in enqueue order, to the route the hub serves today (outbox-routes.ts) with Idempotency-Key and If-Match; a lost ack and a second pass apply nothing twice", async () => {
@@ -144,7 +153,16 @@ describe("machine outbox", () => {
   it("leaves a file whose id differs from its file name untouched and does not queue it", () => {
     const dir = tmp();
     const name = fileOf(1_700_000_000_000, 0, "name-id");
-    const raw = JSON.stringify({ id: "other-id", type: "contribution", wolf: "alpha", enqueuedAt: "2026-11-01T00:00:00.000Z", seq: 0, method: "POST", path: "/v1/contributions", body: { denTopicId: "t" } });
+    const raw = JSON.stringify({
+      id: "other-id",
+      type: "contribution",
+      wolf: "alpha",
+      enqueuedAt: "2026-11-01T00:00:00.000Z",
+      seq: 0,
+      method: "POST",
+      path: "/v1/contributions",
+      body: { denTopicId: "t" },
+    });
     writeFileSync(join(dir, name), raw);
     const ob = new Outbox(dir);
     expect(ob.list()).toEqual([]);
@@ -173,7 +191,10 @@ describe("machine outbox", () => {
     expect(ob.list()).toEqual([]);
     const files = readdirSync(join(dir, "conflicts"));
     expect(files).toHaveLength(1);
-    expect(JSON.parse(readFileSync(join(dir, "conflicts", files[0]!), "utf8"))).toMatchObject({ id: "r1", response: { status: 412, body: { error: "precondition_failed" } } });
+    expect(JSON.parse(readFileSync(join(dir, "conflicts", files[0]!), "utf8"))).toMatchObject({
+      id: "r1",
+      response: { status: 412, body: { error: "precondition_failed" } },
+    });
   });
 
   it("moves a terminal 4xx item to rejected/ and keeps replaying the rest", async () => {
@@ -182,7 +203,9 @@ describe("machine outbox", () => {
     put(ob, "work", "w1");
     put(ob, "record", "r1");
     const rejected: string[] = [];
-    const r = await flushOutbox(ob, async (i) => (i.id === "w1" ? { status: 422, body: { error: "invalid" } } : { status: 200 }), { onRejected: (i, res) => rejected.push(`${i.id}:${res.status}`) });
+    const r = await flushOutbox(ob, async (i) => (i.id === "w1" ? { status: 422, body: { error: "invalid" } } : { status: 200 }), {
+      onRejected: (i, res) => rejected.push(`${i.id}:${res.status}`),
+    });
     expect(r).toEqual({ done: 2 });
     expect(rejected).toEqual(["w1:422"]);
     expect(ob.list()).toEqual([]);
@@ -265,7 +288,10 @@ describe("machine outbox", () => {
 });
 
 describe("held conflict items (work-wolfpack-QH2OaKS)", () => {
-  const pending = { status: 412, body: { error: { code: "precondition_failed", message: "stale", details: { requestId: "req-1", status: "pending" }, requestId: "r" } } };
+  const pending = {
+    status: 412,
+    body: { error: { code: "precondition_failed", message: "stale", details: { requestId: "req-1", status: "pending" }, requestId: "r" } },
+  };
   /** A write the hub answered with a pending card: set aside under conflicts/ at clock `t`. */
   const held = async (ob: Outbox, t: number) => {
     put(ob, "work", "w1", { ifMatch: "abcd1234.1" });
@@ -306,7 +332,11 @@ describe("held conflict items (work-wolfpack-QH2OaKS)", () => {
     const ob = new Outbox(tmp());
     let t = 1_700_000_000_000;
     put(ob, "work", "w1");
-    await flushOutbox(ob, async () => ({ status: 409, body: { error: { code: "conflict", message: "conflict", details: { etag: "abcd1234.2" }, requestId: "r" } } }), { now: () => t });
+    await flushOutbox(
+      ob,
+      async () => ({ status: 409, body: { error: { code: "conflict", message: "conflict", details: { etag: "abcd1234.2" }, requestId: "r" } } }),
+      { now: () => t },
+    );
     expect(readdirSync(join(ob.dir, "conflicts"))).toHaveLength(1);
     const sent: string[] = [];
     t += 600_000;

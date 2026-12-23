@@ -1,5 +1,6 @@
 {
   "name": "@wolfpack/protocol",
+  "description": "Versioned zod wire schemas for everything that crosses HTTP and SSE between wolfpack components.",
   "license": "AGPL-3.0-only",
   "version": "0.1.0",
   "type": "module",
@@ -27,5 +28,9 @@
     "@types/node": "^22.0.0",
     "typescript": "^5.7.0",
     "vitest": "^3.0.0"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22.18"
   }
 }

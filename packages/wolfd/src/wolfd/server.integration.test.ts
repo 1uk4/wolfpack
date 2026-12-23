@@ -32,7 +32,11 @@ async function readEvents(url: string, path: string, stopAfter?: number): Promis
     buf += dec.decode(value, { stream: true });
     let i: number;
     while ((i = buf.indexOf("\n\n")) >= 0) {
-      const data = buf.slice(0, i).split("\n").find((l) => l.startsWith("data: "))!.slice(6);
+      const data = buf
+        .slice(0, i)
+        .split("\n")
+        .find((l) => l.startsWith("data: "))!
+        .slice(6);
       buf = buf.slice(i + 2);
       if (data === "[DONE]") return out;
       const p = parseThreadEvent(JSON.parse(data));
@@ -87,7 +91,10 @@ describe("WolfServer", () => {
     expect(snaps[0].thread.messages.at(-1).text).toBe("the real answer");
     expect(snaps[0].inFlight.text).toBe("the real answer");
     expect(events.at(-1)?.type).toBe("turn-end");
-    const text = events.filter((e) => e.type === "text-delta").map((e: any) => e.text).join("");
+    const text = events
+      .filter((e) => e.type === "text-delta")
+      .map((e: any) => e.text)
+      .join("");
     expect(text).toBe("abandoned partial"); // live deltas are not retracted; the snapshot is the reset
   });
 
@@ -97,7 +104,10 @@ describe("WolfServer", () => {
     const { url } = await boot(engine);
     await post(url, SUBMIT, { input: "hi", whenBusy: "reject" });
     const events = await readEvents(url, STREAM);
-    const text = events.filter((e) => e.type === "text-delta").map((e: any) => e.text).join("");
+    const text = events
+      .filter((e) => e.type === "text-delta")
+      .map((e: any) => e.text)
+      .join("");
     expect(text).toBe("HEAD-MIDDLE-TAIL");
     expect(events.some((e) => e.type === "snapshot")).toBe(false);
   });
@@ -138,7 +148,12 @@ describe("live tool results", () => {
 });
 
 describe("object seq", () => {
-  const cl = (id: string, objectId: string) => ({ type: "toolCall", id, name: "show_checklist", arguments: { objectId, items: [{ id: "a", label: "A", state: "todo" }] } });
+  const cl = (id: string, objectId: string) => ({
+    type: "toolCall",
+    id,
+    name: "show_checklist",
+    arguments: { objectId, items: [{ id: "a", label: "A", state: "todo" }] },
+  });
   const assistant = (id: number, ts: number, ...calls: any[]) => entry(id, "pi.assistant", { role: "assistant", timestamp: ts, content: calls });
   const result = (id: number, callId: string, isError = false) =>
     entry(id, "pi.tool_result", { role: "toolResult", toolCallId: callId, isError, content: [{ type: "text", text: "ok" }] });
@@ -165,7 +180,15 @@ describe("tool call dedup by callId", () => {
 
   it("one tools entry per callId when the SAME round is delivered again under a different entry id", () => {
     const list: any[] = [];
-    for (const e of [assistant(3, 100, call("a"), call("b")), result(4, "a"), result(5, "b"), assistant(9, 100, call("a"), call("b")), result(10, "a"), result(11, "b")]) applyEntry(list, e);
+    for (const e of [
+      assistant(3, 100, call("a"), call("b")),
+      result(4, "a"),
+      result(5, "b"),
+      assistant(9, 100, call("a"), call("b")),
+      result(10, "a"),
+      result(11, "b"),
+    ])
+      applyEntry(list, e);
     expect(list).toHaveLength(1);
     expect(list[0].tools.map((t: any) => t.callId)).toEqual(["a", "b"]);
     expect(list[0].tools.every((t: any) => t.result === "out")).toBe(true);
@@ -189,7 +212,8 @@ describe("tool call dedup by callId", () => {
       result(6, "call_0", "second"),
       assistant(7, 300, call("call_0", "git status")),
       result(8, "call_0", "third"),
-    ]) applyEntry(list, e);
+    ])
+      applyEntry(list, e);
     const calls = list.flatMap((m) => m.tools ?? []);
     expect(calls.map((t: any) => t.result)).toEqual(["first", "second", "third"]);
   });
@@ -213,10 +237,14 @@ describe("messagesFromEntries", () => {
     expect(args.content).not.toMatch(/[\ud800-\udbff]…$/);
   });
   it("terminates on an ask-shaped call with hundreds of short strings, returning a truncated object", { timeout: 2000 }, () => {
-    const choices = (q: number) => [0, 1, 2].map((c) => ({ label: `choice label number ${q}-${c}`, value: `choice value number ${q}-${c}`, tradeoff: `choice tradeoff text ${q}-${c}` }));
+    const choices = (q: number) =>
+      [0, 1, 2].map((c) => ({ label: `choice label number ${q}-${c}`, value: `choice value number ${q}-${c}`, tradeoff: `choice tradeoff text ${q}-${c}` }));
     const questions = Array.from({ length: 20 }, (_, q) => ({ id: `question-id-${q}`, ask: `question text number ${q}`, choices: choices(q) }));
     const msgs = messagesFromEntries([
-      entry(1, "pi.assistant", { role: "assistant", content: [{ type: "toolCall", id: "c", name: "ask", arguments: { pages: [{ title: "a page title here", questions }] } }] }),
+      entry(1, "pi.assistant", {
+        role: "assistant",
+        content: [{ type: "toolCall", id: "c", name: "ask", arguments: { pages: [{ title: "a page title here", questions }] } }],
+      }),
     ]);
     const args: any = msgs[0].tools![0].args;
     expect(typeof args).toBe("object");
@@ -224,14 +252,18 @@ describe("messagesFromEntries", () => {
     expect(args.pages[0].questions[19].choices[2].tradeoff.length).toBe(17);
   });
   it("leaves 17-character strings alone, even when the total stays over the cap", { timeout: 2000 }, () => {
-    const lone = messagesFromEntries([entry(1, "pi.assistant", { role: "assistant", content: [{ type: "toolCall", id: "c", name: "r", arguments: { s: "x".repeat(17) } }] })]);
+    const lone = messagesFromEntries([
+      entry(1, "pi.assistant", { role: "assistant", content: [{ type: "toolCall", id: "c", name: "r", arguments: { s: "x".repeat(17) } }] }),
+    ]);
     expect(lone[0].tools![0].args).toEqual({ s: "x".repeat(17) });
     const many = Object.fromEntries(Array.from({ length: 400 }, (_, i) => [`k${i}`, "y".repeat(17)]));
     const msgs = messagesFromEntries([entry(2, "pi.assistant", { role: "assistant", content: [{ type: "toolCall", id: "d", name: "r", arguments: many }] })]);
     expect(msgs[0].tools![0].args).toEqual(many);
   });
   it("small args carry no _truncated", () => {
-    const msgs = messagesFromEntries([entry(1, "pi.assistant", { role: "assistant", content: [{ type: "toolCall", id: "c", name: "r", arguments: { path: "a" } }] })]);
+    const msgs = messagesFromEntries([
+      entry(1, "pi.assistant", { role: "assistant", content: [{ type: "toolCall", id: "c", name: "r", arguments: { path: "a" } }] }),
+    ]);
     expect(msgs[0].tools![0].args).toEqual({ path: "a" });
   });
   const entry = (id: number, kind: string, message: unknown): any => ({ id, kind, model: [message] });
@@ -242,7 +274,13 @@ describe("messagesFromEntries", () => {
       entry(3, "pi.assistant", { role: "assistant", content: [{ type: "toolCall", id: "c", name: "read" }] }),
       entry(4, "pi.tool_result", { role: "toolResult", content: [{ type: "text", text: "r" }] }),
       entry(5, "pi.assistant", { role: "assistant", content: [{ type: "text", text: "a" }] }),
-      entry(6, "pi.assistant", { role: "assistant", content: [{ type: "thinking", thinking: "t" }, { type: "text", text: "b" }] }),
+      entry(6, "pi.assistant", {
+        role: "assistant",
+        content: [
+          { type: "thinking", thinking: "t" },
+          { type: "text", text: "b" },
+        ],
+      }),
     ]);
     expect(msgs).toEqual([
       { id: "entry-1", role: "user", text: "q", at: new Date(1000).toISOString() },
@@ -259,7 +297,13 @@ describe("messagesFromEntries", () => {
     const big = "x".repeat(5000);
     const msgs = messagesFromEntries([
       entry(1, "pi.user", { role: "user", content: "q", timestamp: 1000 }),
-      entry(2, "pi.assistant", { role: "assistant", content: [{ type: "text", text: "hi" }, { type: "toolCall", id: "c1", name: "bash", arguments: { command: big } }] }),
+      entry(2, "pi.assistant", {
+        role: "assistant",
+        content: [
+          { type: "text", text: "hi" },
+          { type: "toolCall", id: "c1", name: "bash", arguments: { command: big } },
+        ],
+      }),
       entry(3, "pi.tool_result", { role: "toolResult", toolCallId: "c1", isError: true, content: [{ type: "text", text: big }] }),
       entry(4, "pi.assistant", { role: "assistant", content: [{ type: "toolCall", id: "c2", name: "read", arguments: { path: "a" } }] }),
       entry(5, "pi.tool_result", { role: "toolResult", toolCallId: "c2", isError: false, content: [{ type: "text", text: "ok" }] }),

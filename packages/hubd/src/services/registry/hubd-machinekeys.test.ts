@@ -55,7 +55,10 @@ async function machine(hostId: string, extra: Record<string, unknown> = {}) {
   }
   return { ws, frames };
 }
-const keys = async (token: string) => (await (await fetch(`${hub.url}/v1/machines/keys`, { headers: { Authorization: `Bearer ${token}` } })).json()) as { keys: Record<string, { pubkey: string; fingerprint: string; changed: boolean }> };
+const keys = async (token: string) =>
+  (await (await fetch(`${hub.url}/v1/machines/keys`, { headers: { Authorization: `Bearer ${token}` } })).json()) as {
+    keys: Record<string, { pubkey: string; fingerprint: string; changed: boolean }>;
+  };
 
 describe("machine keys", () => {
   it("records the fingerprint of a hello pubkey; the same key again is not a change", async () => {
@@ -75,7 +78,10 @@ describe("machine keys", () => {
     const as = (token: string, path: string) => fetch(`${hub.url}${path}`, { headers: { Authorization: `Bearer ${token}` } });
     const ok = await as(c.token, "/v1/machines/box/keys");
     expect(ok.status).toBe(200);
-    expect(await ok.json()).toEqual({ keys: [{ name: "pubkey", set: true }], machineKey: { publicKey: PK1, fingerprint: await keyFingerprint(PK1), changed: false } });
+    expect(await ok.json()).toEqual({
+      keys: [{ name: "pubkey", set: true }],
+      machineKey: { publicKey: PK1, fingerprint: await keyFingerprint(PK1), changed: false },
+    });
     expect((await as(c.token, "/v1/machines/ghost/keys")).status).toBe(404);
     expect(((await (await as(c.token, "/v1/kb/domains")).json()) as { next: unknown }).next).toBeNull();
     for (const path of ["/v1/machines/box/keys", "/v1/kb/domains", "/v1/kb/domains/wolfpack"]) expect((await as(w.token, path)).status).toBe(403);
@@ -89,7 +95,12 @@ describe("machine keys", () => {
     await sleep(50);
     await machine("box", { pubkey: PK2 });
     expect((await keys(c.token)).keys.box).toMatchObject({ pubkey: PK2, fingerprint: await keyFingerprint(PK2), changed: true });
-    const post = (fingerprint: string) => fetch(`${hub.url}/v1/machines/box/key/ack`, { method: "POST", headers: { Authorization: `Bearer ${c.token}`, "Content-Type": "application/json" }, body: JSON.stringify({ fingerprint }) });
+    const post = (fingerprint: string) =>
+      fetch(`${hub.url}/v1/machines/box/key/ack`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${c.token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ fingerprint }),
+      });
     // The ack names the fingerprint being accepted: one that is not the current key's is refused and the flag stays.
     expect((await post(await keyFingerprint(PK1))).status).toBe(409);
     expect((await keys(c.token)).keys.box!.changed).toBe(true);
@@ -100,10 +111,17 @@ describe("machine keys", () => {
 
   it("relays a sealed key intact, and it appears in no stored file, no log line and no answer", async () => {
     const logged: string[] = [];
-    for (const k of ["log", "info", "warn", "error", "debug"] as const) vi.spyOn(console, k).mockImplementation((...a: unknown[]) => { logged.push(a.map(String).join(" ")); });
+    for (const k of ["log", "info", "warn", "error", "debug"] as const)
+      vi.spyOn(console, k).mockImplementation((...a: unknown[]) => {
+        logged.push(a.map(String).join(" "));
+      });
     const c = mint("console");
     const m = await machine("box", { pubkey: PK1, commands: ["key.set"] });
-    const pending = fetch(`${hub.url}/v1/machines/box/commands`, { method: "POST", headers: { Authorization: `Bearer ${c.token}`, "Content-Type": "application/json" }, body: JSON.stringify({ kind: "key.set", args: { slot: "anthropic" }, sealed: "SEALED-NEEDLE-123" }) });
+    const pending = fetch(`${hub.url}/v1/machines/box/commands`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${c.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ kind: "key.set", args: { slot: "anthropic" }, sealed: "SEALED-NEEDLE-123" }),
+    });
     const end = Date.now() + 4000;
     while (!m.frames.some((f) => f.t === "cmd")) {
       if (Date.now() > end) throw new Error("no cmd");

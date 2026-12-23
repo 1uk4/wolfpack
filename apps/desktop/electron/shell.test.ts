@@ -36,14 +36,39 @@ function runPreload(argv: string[]) {
 }
 
 describe("preload bridge", () => {
-  const base = ["checkForUpdates", "expandWindow", "getUpdateState", "getZoom", "installUpdate", "notify", "onNavigate", "onUpdateStatus", "onZoom", "platform", "singleMac"];
+  const base = [
+    "checkForUpdates",
+    "expandWindow",
+    "getUpdateState",
+    "getZoom",
+    "installUpdate",
+    "notify",
+    "onNavigate",
+    "onUpdateStatus",
+    "onZoom",
+    "platform",
+    "singleMac",
+  ];
   it("exposes exactly the base keys and no app or setup in a plain window", () => {
     expect(Object.keys(runPreload([]).api).sort()).toEqual(base);
   });
   it("adds the local app settings only in single-mac mode", () => {
     const { api } = runPreload(["--wolfpack-single-mac"]);
     expect(api.singleMac).toBe(true);
-    expect(Object.keys(api.app).sort()).toEqual(["changeKey", "checkForUpdates", "copyDiagnostics", "folders", "getUpdateState", "installUpdate", "loginItem", "onUpdateStatus", "reset", "resetAppUi", "showFolder", "updateChannel"]);
+    expect(Object.keys(api.app).sort()).toEqual([
+      "changeKey",
+      "checkForUpdates",
+      "copyDiagnostics",
+      "folders",
+      "getUpdateState",
+      "installUpdate",
+      "loginItem",
+      "onUpdateStatus",
+      "reset",
+      "resetAppUi",
+      "showFolder",
+      "updateChannel",
+    ]);
   });
   it("gives a remote window only the update calls", () => {
     const { api } = runPreload(["--wolfpack-remote"]);
@@ -83,7 +108,8 @@ describe("preload bridge", () => {
 // ---------- window policy ----------
 
 describe("window policy", () => {
-  const opts = (platform: string, extra = {}) => consoleWindowOptions({ platform, title: "T", preload: "/p.cjs", hasSupervisor: false, remote: false, ...extra });
+  const opts = (platform: string, extra = {}) =>
+    consoleWindowOptions({ platform, title: "T", preload: "/p.cjs", hasSupervisor: false, remote: false, ...extra });
   it("uses inset traffic lights on macOS and a window-controls overlay without a height elsewhere", () => {
     const mac = opts("darwin");
     expect(mac.titleBarStyle).toBe("hiddenInset");
@@ -98,18 +124,31 @@ describe("window policy", () => {
   });
   it("keeps the renderer sandboxed and picks the preload argument by mode", () => {
     const o = opts("darwin", { hasSupervisor: true });
-    expect(o.webPreferences).toMatchObject({ contextIsolation: true, sandbox: true, nodeIntegration: false, preload: "/p.cjs", additionalArguments: ["--wolfpack-single-mac"] });
+    expect(o.webPreferences).toMatchObject({
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      preload: "/p.cjs",
+      additionalArguments: ["--wolfpack-single-mac"],
+    });
     expect(opts("darwin", { remote: true }).webPreferences.additionalArguments).toEqual(["--wolfpack-remote"]);
     expect(opts("darwin").webPreferences.additionalArguments).toEqual([]);
     expect([o.width, o.height, o.minWidth, o.minHeight, o.show]).toEqual([1440, 900, 640, 600, false]);
   });
   it("gives the setup wizard the same sandboxed prefs and the setup flag", () => {
     const w = wizardWindowOptions({ platform: "darwin", title: "T", preload: "/p.cjs" });
-    expect(w.webPreferences).toEqual({ contextIsolation: true, sandbox: true, nodeIntegration: false, preload: "/p.cjs", additionalArguments: ["--wolfpack-setup"] });
+    expect(w.webPreferences).toEqual({
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      preload: "/p.cjs",
+      additionalArguments: ["--wolfpack-setup"],
+    });
   });
   it("lets only http, https and mailto links leave the app", () => {
     for (const ok of ["https://a.test/x", "http://a.test", "mailto:a@b.test"]) expect(externalUrlAllowed(ok)).toBe(true);
-    for (const bad of ["file:///etc/passwd", "javascript:alert(1)", "ms-msdt:/id", "smb://host/share", "not a url", ""]) expect(externalUrlAllowed(bad)).toBe(false);
+    for (const bad of ["file:///etc/passwd", "javascript:alert(1)", "ms-msdt:/id", "smb://host/share", "not a url", ""])
+      expect(externalUrlAllowed(bad)).toBe(false);
   });
   it("grants only listed permissions to the app's own origin", () => {
     const app = "http://127.0.0.1:4000/";
@@ -136,7 +175,16 @@ const tmps: string[] = [];
 afterEach(() => tmps.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true })));
 
 type Sup = { calls: string[]; stop: () => Promise<void>; killAllSync: () => void; [k: string]: any };
-type MainOpts = { env?: Record<string, string>; packaged?: boolean; lock?: boolean; checkResult?: () => Promise<unknown>; runtime?: "ready" | "wizard"; updateFails?: boolean; installThrows?: boolean; stopGate?: Promise<void> };
+type MainOpts = {
+  env?: Record<string, string>;
+  packaged?: boolean;
+  lock?: boolean;
+  checkResult?: () => Promise<unknown>;
+  runtime?: "ready" | "wizard";
+  updateFails?: boolean;
+  installThrows?: boolean;
+  stopGate?: Promise<void>;
+};
 
 function runMain(o: MainOpts = {}) {
   const userData = mkdtempSync(join(tmpdir(), "wp-shell-"));
@@ -182,16 +230,37 @@ function runMain(o: MainOpts = {}) {
     loadURL() {}
     loadFile() {}
     isDestroyed = () => false;
-    getBounds() { return { ...this.bounds }; }
-    setBounds(b: any) { this.bounds = b; }
+    getBounds() {
+      return { ...this.bounds };
+    }
+    setBounds(b: any) {
+      this.bounds = b;
+    }
   }
   const updaterEvents = new Map<string, Fn>();
-  const autoUpdater: any = Object.assign({ handlers: {} as Record<string, Fn>, on() {}, checkForUpdates: o.checkResult ?? (() => Promise.resolve({ updateInfo: { version: "1.0.0" } })), setFeedURL() {}, quitAndInstall() { calls.push("quitAndInstall"); if (o.installThrows) throw new Error("nope"); } });
+  const autoUpdater: any = Object.assign({
+    handlers: {} as Record<string, Fn>,
+    on() {},
+    checkForUpdates: o.checkResult ?? (() => Promise.resolve({ updateInfo: { version: "1.0.0" } })),
+    setFeedURL() {},
+    quitAndInstall() {
+      calls.push("quitAndInstall");
+      if (o.installThrows) throw new Error("nope");
+    },
+  });
   const updaterOn = autoUpdater.on;
-  autoUpdater.on = (ev: string, f: Fn) => { updaterEvents.set(ev, f); updaterOn(); };
+  autoUpdater.on = (ev: string, f: Fn) => {
+    updaterEvents.set(ev, f);
+    updaterOn();
+  };
   const app = {
     isPackaged: o.packaged ?? false,
-    setName() {}, setPath() {}, on: (n: string, f: Fn) => void appHandlers.set(n, f), quit: () => void calls.push("app.quit"), getVersion: () => "1.0.0", dock: undefined,
+    setName() {},
+    setPath() {},
+    on: (n: string, f: Fn) => void appHandlers.set(n, f),
+    quit: () => void calls.push("app.quit"),
+    getVersion: () => "1.0.0",
+    dock: undefined,
     getPath: (n: string) => (n === "home" ? userData : join(userData, n)),
     requestSingleInstanceLock: () => o.lock ?? true,
     exit: (c: number) => void exits.push(c),
@@ -199,18 +268,47 @@ function runMain(o: MainOpts = {}) {
     getLoginItemSettings: () => ({ wasOpenedAtLogin: false }),
   };
   const electron = {
-    app, BrowserWindow, ipcMain, Notification: class {}, Tray: class {}, nativeImage: {}, clipboard: {},
+    app,
+    BrowserWindow,
+    ipcMain,
+    Notification: class {},
+    Tray: class {},
+    nativeImage: {},
+    clipboard: {},
     Menu: { buildFromTemplate: (t: unknown) => t, setApplicationMenu() {} },
     shell: { openExternal: (u: string) => void opened.push(u) },
-    dialog: { showMessageBox: (...a: unknown[]) => (dialogs.push(a), o.updateFails ? new Promise(() => {}) : Promise.resolve({ response: 0 })), showErrorBox() {} },
+    dialog: {
+      showMessageBox: (...a: unknown[]) => (dialogs.push(a), o.updateFails ? new Promise(() => {}) : Promise.resolve({ response: 0 })),
+      showErrorBox() {},
+    },
     powerMonitor: { on: (n: string, f: Fn) => void powerHandlers.set(n, f) },
   };
-  const fakeProcess = { env: { ...o.env }, platform: "darwin", pid: 1, execPath: "/electron", resourcesPath: userData, argv: [], on() {}, stdout: { on() {} }, getSystemVersion: () => "1" };
+  const fakeProcess = {
+    env: { ...o.env },
+    platform: "darwin",
+    pid: 1,
+    execPath: "/electron",
+    resourcesPath: userData,
+    argv: [],
+    on() {},
+    stdout: { on() {} },
+    getSystemVersion: () => "1",
+  };
   const file = join(here, "main.cjs");
   const fakeSupervisor = (): Sup => {
     const sup: Sup = {
-      calls, urls: { hubd: "http://127.0.0.1:4100", workerd: "http://127.0.0.1:4101" }, mintWindowCode: () => "c", status: () => ({ running: true }), onChange() {}, curate: async () => ({ skipped: "x" }),
-      start: async () => {}, stop: async () => { calls.push("stop"); await o.stopGate; }, killAllSync: () => void calls.push("killAllSync"),
+      calls,
+      urls: { hubd: "http://127.0.0.1:4100", workerd: "http://127.0.0.1:4101" },
+      mintWindowCode: () => "c",
+      status: () => ({ running: true }),
+      onChange() {},
+      curate: async () => ({ skipped: "x" }),
+      start: async () => {},
+      stop: async () => {
+        calls.push("stop");
+        await o.stopGate;
+      },
+      killAllSync: () => void calls.push("killAllSync"),
     };
     supervisors.push(sup);
     return sup;
@@ -219,7 +317,9 @@ function runMain(o: MainOpts = {}) {
   const stubs: Record<string, () => unknown> = o.runtime
     ? {
         "./supervisor.cjs": () => ({ createSupervisor: fakeSupervisor }),
-        "./migrate.cjs": () => ({ runUpdate: async () => (o.updateFails ? { ok: false, stage: "backup", error: "boom", restored: false, backupDir: "/x" } : { ok: true }) }),
+        "./migrate.cjs": () => ({
+          runUpdate: async () => (o.updateFails ? { ok: false, stage: "backup", error: "boom", restored: false, backupDir: "/x" } : { ok: true }),
+        }),
         "./tray.cjs": () => ({ ...nodeRequire("./tray.cjs"), createTray: () => ({ refresh() {}, destroy() {} }) }),
         "./setup.cjs": () => ({
           ...nodeRequire("./setup.cjs"),
@@ -231,7 +331,8 @@ function runMain(o: MainOpts = {}) {
         }),
       }
     : {};
-  const req = (m: string) => (stubs[m] ? stubs[m]() : m === "electron" ? electron : m === "electron-updater" ? { autoUpdater } : nodeRequire(m.startsWith(".") ? resolve(here, m) : m));
+  const req = (m: string) =>
+    stubs[m] ? stubs[m]() : m === "electron" ? electron : m === "electron-updater" ? { autoUpdater } : nodeRequire(m.startsWith(".") ? resolve(here, m) : m);
   const noTimer = () => ({ unref() {} });
   const src = readFileSync(file, "utf8");
   const ctx = { URL, Promise, setInterval: noTimer, clearInterval() {}, setTimeout: noTimer, console: { log() {} } };
@@ -241,7 +342,23 @@ function runMain(o: MainOpts = {}) {
     const frame = { url };
     return { sender: { mainFrame: frame }, senderFrame: frame };
   };
-  return { ipc, exits, windows, dialogs, opened, settle, fromPage, userData, app, calls, appHandlers, powerHandlers, supervisors, updaterEvents, setupRuns: () => setupRuns };
+  return {
+    ipc,
+    exits,
+    windows,
+    dialogs,
+    opened,
+    settle,
+    fromPage,
+    userData,
+    app,
+    calls,
+    appHandlers,
+    powerHandlers,
+    supervisors,
+    updaterEvents,
+    setupRuns: () => setupRuns,
+  };
 }
 
 describe("main shell", () => {
@@ -264,18 +381,33 @@ describe("main shell", () => {
     const granted: boolean[] = [];
     w.perm.request({}, "geolocation", (g: boolean) => granted.push(g), { requestingUrl: "http://localhost:3999/" });
     expect(granted).toEqual([false]);
-    const nav = { prevented: false, preventDefault() { this.prevented = true; } };
+    const nav = {
+      prevented: false,
+      preventDefault() {
+        this.prevented = true;
+      },
+    };
     w.handlers.get("will-navigate")(nav, "https://example.com/");
     expect(nav.prevented).toBe(true);
     expect(m.opened).toEqual(["https://example.com/"]);
     for (const bad of ["file:///etc/passwd", "ms-msdt:/id", "::bad::"]) {
-      const n = { prevented: false, preventDefault() { this.prevented = true; } };
+      const n = {
+        prevented: false,
+        preventDefault() {
+          this.prevented = true;
+        },
+      };
       w.handlers.get("will-navigate")(n, bad);
       expect(n.prevented).toBe(true);
     }
     expect(m.opened).toEqual(["https://example.com/"]);
     const key = (k: string, extra = {}) => {
-      const e = { prevented: false, preventDefault() { this.prevented = true; } };
+      const e = {
+        prevented: false,
+        preventDefault() {
+          this.prevented = true;
+        },
+      };
       w.handlers.get("before-input-event")(e, { type: "keyDown", meta: true, key: k, ...extra });
       return e.prevented;
     };
@@ -386,7 +518,12 @@ describe("main shell", () => {
       let release!: () => void;
       const m = await boot({ stopGate: new Promise<void>((r) => (release = r)) });
       const beforeQuit = m.appHandlers.get("before-quit")!;
-      const first = { prevented: false, preventDefault() { this.prevented = true; } };
+      const first = {
+        prevented: false,
+        preventDefault() {
+          this.prevented = true;
+        },
+      };
       beforeQuit(first);
       expect(first.prevented).toBe(true);
       await m.settle();
@@ -394,7 +531,12 @@ describe("main shell", () => {
       release();
       await m.settle();
       expect(m.calls.filter((c) => c === "app.quit")).toEqual(["app.quit"]);
-      const second = { prevented: false, preventDefault() { this.prevented = true; } };
+      const second = {
+        prevented: false,
+        preventDefault() {
+          this.prevented = true;
+        },
+      };
       beforeQuit(second);
       expect(second.prevented).toBe(false);
     });
@@ -403,7 +545,12 @@ describe("main shell", () => {
       const m = await boot();
       m.powerHandlers.get("shutdown")!();
       expect(m.calls).toContain("killAllSync");
-      const e = { prevented: false, preventDefault() { this.prevented = true; } };
+      const e = {
+        prevented: false,
+        preventDefault() {
+          this.prevented = true;
+        },
+      };
       m.appHandlers.get("before-quit")!(e);
       expect(e.prevented).toBe(false);
     });
@@ -411,7 +558,12 @@ describe("main shell", () => {
     it("just exits on quit while the failed-update dialog is open", async () => {
       const m = await boot({ updateFails: true });
       expect(m.dialogs.length).toBe(1);
-      const e = { prevented: false, preventDefault() { this.prevented = true; } };
+      const e = {
+        prevented: false,
+        preventDefault() {
+          this.prevented = true;
+        },
+      };
       m.appHandlers.get("before-quit")!(e);
       expect(e.prevented).toBe(false);
       expect(m.exits).toEqual([0]);

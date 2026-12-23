@@ -42,10 +42,7 @@ export async function observe(options: ObserveOptions): Promise<ObserveResult> {
     system += `\n\n## Domain Classification\n\nClassify each observation into exactly one domain. Set the "domain" field.\n\n${domainContext}`;
   }
 
-  const prompt =
-    mode === "document"
-      ? buildCrawlObserverPrompt(chunkText, sourceDate)
-      : buildObserverPrompt(chunkText);
+  const prompt = mode === "document" ? buildCrawlObserverPrompt(chunkText, sourceDate) : buildObserverPrompt(chunkText);
 
   const result = await engine.call("classify", withGeneral ? ObserverResultWithGeneralSchema : ObserverResultSchema, {
     system,
@@ -54,4 +51,3 @@ export async function observe(options: ObserveOptions): Promise<ObserveResult> {
 
   return { observations: result.observations };
 }
-

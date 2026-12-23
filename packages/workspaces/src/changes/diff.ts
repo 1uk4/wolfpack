@@ -21,14 +21,19 @@ export async function diffText(pre: string | null, cur: string | null, rel: stri
   const r = await run(process.cwd(), ["diff", "--no-index", "--", pre ?? devNull, cur ?? devNull]);
   const lines = r.stdout.toString("utf8").split("\n");
   let inHeader = true;
-  return lines.map((l) => {
-    if (!inHeader) return l;
-    if (l.startsWith("@@")) { inHeader = false; return l; }
-    if (l.startsWith("diff --git ")) return `diff --git a/${rel} b/${rel}`;
-    if (l.startsWith("--- ")) return l.endsWith(devNull) ? l : `--- a/${rel}`;
-    if (l.startsWith("+++ ")) return l.endsWith(devNull) ? l : `+++ b/${rel}`;
-    return l;
-  }).join("\n");
+  return lines
+    .map((l) => {
+      if (!inHeader) return l;
+      if (l.startsWith("@@")) {
+        inHeader = false;
+        return l;
+      }
+      if (l.startsWith("diff --git ")) return `diff --git a/${rel} b/${rel}`;
+      if (l.startsWith("--- ")) return l.endsWith(devNull) ? l : `--- a/${rel}`;
+      if (l.startsWith("+++ ")) return l.endsWith(devNull) ? l : `+++ b/${rel}`;
+      return l;
+    })
+    .join("\n");
 }
 
 /** Content of `ref:rel` in the repo at root; null when the path does not exist there; undefined when git failed for any other reason (unknown). */
@@ -73,6 +78,6 @@ export async function resolveBaseRef(root: string, baseRef: string): Promise<str
 
 /** The merge-base of HEAD and the freshest baseRef (see resolveBaseRef), or "" when root is not a repo or the ref is unknown. */
 export async function gitMergeBase(root: string, baseRef: string, resolved?: string): Promise<string> {
-  const ref = resolved ?? await resolveBaseRef(root, baseRef);
+  const ref = resolved ?? (await resolveBaseRef(root, baseRef));
   return (await run(root, ["merge-base", "HEAD", ref])).stdout.toString("utf8").trim();
 }

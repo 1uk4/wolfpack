@@ -51,7 +51,18 @@ export function workApiReader(work: { endpoint?: string; token?: string }): Task
     async get(id) {
       const r = await memory().fetchWorkItem(id, work);
       if (r.kind !== "ok") return undefined;
-      return { item: { id, stage: r.item.stage ?? "", kind: r.item.kind, domain: r.item.domain, partOf: r.item.partOf, container: r.item.container, ...(r.item.archived ? { archived: true } : {}) }, body: r.body };
+      return {
+        item: {
+          id,
+          stage: r.item.stage ?? "",
+          kind: r.item.kind,
+          domain: r.item.domain,
+          partOf: r.item.partOf,
+          container: r.item.container,
+          ...(r.item.archived ? { archived: true } : {}),
+        },
+        body: r.body,
+      };
     },
     async children(domain, featureId) {
       const hub = hubPort().work(work, 3000);
@@ -65,7 +76,8 @@ export function workApiReader(work: { endpoint?: string; token?: string }): Task
 const hash = (s: string): string => createHash("sha1").update(s).digest("hex").slice(0, 16);
 
 const focusedItem = (den: string, conversationId: string): string | undefined => createFocusStore(den).ofConversation(Number(conversationId))?.itemId;
-const statePath = (den: string, conversationId: string): string => join(den, "factory", "task-notice", `${conversationId.replace(/[^A-Za-z0-9._-]/g, "_")}.json`);
+const statePath = (den: string, conversationId: string): string =>
+  join(den, "factory", "task-notice", `${conversationId.replace(/[^A-Za-z0-9._-]/g, "_")}.json`);
 
 function readJson<T>(path: string): T | undefined {
   try {
@@ -85,11 +97,16 @@ async function takeSnapshot(den: string, conversationId: string, reader: TaskNot
   const got = await reader.get(workId);
   if (!got) return undefined;
   const { item, body } = got;
-  const featureHint = isDeliverable(item.kind) ? item.id : item.partOf ?? undefined;
+  const featureHint = isDeliverable(item.kind) ? item.id : (item.partOf ?? undefined);
   // The parent and the children are independent reads: run them together.
   const [parent, kids] = await Promise.all([
     !isDeliverable(item.kind) && item.partOf ? reader.get(item.partOf).catch(() => undefined) : Promise.resolve(undefined),
-    featureHint && item.domain ? reader.children(item.domain, featureHint).then((k) => k as WorkItemLite[] | undefined, () => undefined) : Promise.resolve(undefined),
+    featureHint && item.domain
+      ? reader.children(item.domain, featureHint).then(
+          (k) => k as WorkItemLite[] | undefined,
+          () => undefined,
+        )
+      : Promise.resolve(undefined),
   ]);
   let featureId: string | undefined;
   let featureBody = "";
@@ -103,7 +120,17 @@ async function takeSnapshot(den: string, conversationId: string, reader: TaskNot
   }
   const snap: TaskSnapshot = { workId, stage: item.stage, record: hash(`${body}\u0000${featureBody}`) };
   if (featureId) {
-    if (kids) snap.children = { total: kids.length, shipped: kids.filter((k) => isCompleteStage(k.stage)).length, stages: hash(kids.map((k) => `${k.id}:${k.stage}`).sort().join("\n")) };
+    if (kids)
+      snap.children = {
+        total: kids.length,
+        shipped: kids.filter((k) => isCompleteStage(k.stage)).length,
+        stages: hash(
+          kids
+            .map((k) => `${k.id}:${k.stage}`)
+            .sort()
+            .join("\n"),
+        ),
+      };
     else if (prev?.workId === workId && prev.children) snap.children = prev.children;
   }
   return snap;
@@ -139,7 +166,9 @@ export async function pendingTaskNotice(den: string, conversationId: string, rea
         writeFileSync(tmp, JSON.stringify(s));
         renameSync(tmp, path);
       }
-    } catch { /* best effort: the worst case is one repeated notice */ }
+    } catch {
+      /* best effort: the worst case is one repeated notice */
+    }
   };
   if (!next) {
     // Unbound (or unreadable binding file): forget the baseline so a later bind starts fresh. An unreadable API keeps it.
@@ -170,7 +199,9 @@ export async function pendingNotices(den: string, conversationId: string, reader
     try {
       task = await Promise.race([
         pendingTaskNotice(den, conversationId, reader).catch(() => none),
-        new Promise<PendingNotice>((r) => { timer = setTimeout(() => r(none), deadlineMs); }),
+        new Promise<PendingNotice>((r) => {
+          timer = setTimeout(() => r(none), deadlineMs);
+        }),
       ]);
     } finally {
       clearTimeout(timer);
@@ -186,3 +217,24 @@ export async function pendingNotices(den: string, conversationId: string, reader
 }
 
 export { withTaskNotice, stripTaskNotice } from "@wolfpack/engine/notices/superseded-note.js";
+
+/** Ask a host's taskNotice with a backstop timer (deadline + 500 ms) for a host that hangs; any failure means no notice. */
+export async function fetchNotice(
+  read: (conversationId: string, deadlineMs?: number) => Promise<PendingNotice>,
+  conversationId: string,
+  deadline: number,
+): Promise<PendingNotice | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      read(conversationId, deadline),
+      new Promise<undefined>((r) => {
+        timer = setTimeout(() => r(undefined), deadline + 500);
+      }),
+    ]);
+  } catch {
+    return undefined;
+  } finally {
+    clearTimeout(timer);
+  }
+}

@@ -42,7 +42,7 @@ function withoutSectionLine(input: string): string | null {
   const lines = text.slice(0, end + 1).split("\n"); // frontmatter lines (+ trailing "")
   const at = lines.map((l, i) => (/^section:/.test(l) ? i : -1)).filter((i) => i >= 0);
   if (at.length !== 1) return null;
-  if (/^[ \t]/.test(lines[at[0]!+1] ?? "")) return null; // continuation line: a multi-line value
+  if (/^[ \t]/.test(lines[at[0]! + 1] ?? "")) return null; // continuation line: a multi-line value
   lines.splice(at[0]!, 1);
   return bom + lines.join("\n") + text.slice(end + 1);
 }
@@ -65,7 +65,18 @@ function makeRunDir(roots: KbRoots, id: string): string {
   for (let n = 0; ; n++) {
     const dir = join(parent, n === 0 ? id : `${id}-${n}`);
     if (!mkdirExclusive(dir)) continue;
-    writeState(join(dir, STRIP_MARKER), JSON.stringify({ kind: "section-line-strip", createdAt: new Date().toISOString(), note: "originals of entry files before their section: line was removed (membership lives in _sections.json)" }, null, 2));
+    writeState(
+      join(dir, STRIP_MARKER),
+      JSON.stringify(
+        {
+          kind: "section-line-strip",
+          createdAt: new Date().toISOString(),
+          note: "originals of entry files before their section: line was removed (membership lives in _sections.json)",
+        },
+        null,
+        2,
+      ),
+    );
     return dir;
   }
 }
@@ -94,7 +105,10 @@ export async function stripSectionLines(deps: StripDeps): Promise<number> {
     const before = todo.length;
     let cut = false;
     for (const f of files) {
-      if (todo.length >= limit) { cut = true; break; }
+      if (todo.length >= limit) {
+        cut = true;
+        break;
+      }
       const path = join(dir, f);
       if (unstrippable.has(path)) continue;
       try {
@@ -106,7 +120,9 @@ export async function stripSectionLines(deps: StripDeps): Promise<number> {
           continue;
         }
         todo.push({ domain, id: f.slice(0, -3), path });
-      } catch { /* unreadable: skipped */ }
+      } catch {
+        /* unreadable: skipped */
+      }
     }
     if (!cut && todo.length === before) settled.set(dir, key); // nothing left to strip here (the rest are warned about)
   }
@@ -121,12 +137,16 @@ export async function stripSectionLines(deps: StripDeps): Promise<number> {
     try {
       await writer.patchEntry(roots, t.domain, t.id, expected);
     } catch (e) {
-      deps.notify?.(`sweep: strip stopped: ${t.domain}/${t.id} could not be written (${e instanceof Error ? e.message : String(e)}); its original is in ${backupDir}`);
+      deps.notify?.(
+        `sweep: strip stopped: ${t.domain}/${t.id} could not be written (${e instanceof Error ? e.message : String(e)}); its original is in ${backupDir}`,
+      );
       break;
     }
     if (readEntryFile(roots, t.domain, t.id) !== expected) {
       await writer.patchEntry(roots, t.domain, t.id, original);
-      deps.notify?.(`sweep: strip stopped: ${t.domain}/${t.id} did not equal its original minus the section: line; ${readEntryFile(roots, t.domain, t.id) === original ? "restored" : "RESTORE FAILED, copy it back"} from ${backupDir}`);
+      deps.notify?.(
+        `sweep: strip stopped: ${t.domain}/${t.id} did not equal its original minus the section: line; ${readEntryFile(roots, t.domain, t.id) === original ? "restored" : "RESTORE FAILED, copy it back"} from ${backupDir}`,
+      );
       break;
     }
     done++;

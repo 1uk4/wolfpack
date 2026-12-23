@@ -18,7 +18,10 @@ const b64 = (b: Buffer | string) => Buffer.from(b).toString("base64url");
 
 function keypair() {
   const { privateKey, publicKey } = generateKeyPairSync("ed25519");
-  const kid = createHash("sha256").update(publicKey.export({ type: "spki", format: "der" })).digest("hex").slice(0, 16);
+  const kid = createHash("sha256")
+    .update(publicKey.export({ type: "spki", format: "der" }))
+    .digest("hex")
+    .slice(0, 16);
   return { privateKey, kid, publicKeyPem: publicKey.export({ type: "spki", format: "pem" }) as string };
 }
 type Hub = ReturnType<typeof keypair>;
@@ -29,7 +32,8 @@ function mint(hub: Hub, o: { scope?: string; iat?: number; exp?: number; kid?: s
   const head = `wpt1.${b64(JSON.stringify(claims))}`;
   return `${head}.${b64(sign(null, Buffer.from(head), hub.privateKey as KeyObject))}`;
 }
-const packBody = (hub: Hub, iss = "demo-pack") => JSON.stringify({ pack: { pack: { id: iss }, signing: { alg: "ed25519", publicKey: hub.publicKeyPem, kid: hub.kid } } });
+const packBody = (hub: Hub, iss = "demo-pack") =>
+  JSON.stringify({ pack: { pack: { id: iss }, signing: { alg: "ed25519", publicKey: hub.publicKeyPem, kid: hub.kid } } });
 const okFetch = (body: string) => (async () => new Response(body)) as typeof fetch;
 
 describe("direct path with signed tokens and the KB mirror", () => {
@@ -65,7 +69,11 @@ describe("direct path with signed tokens and the KB mirror", () => {
       kbRead: { mirrorDir: mirror, localDomains: () => ["acme", "demo"] },
     });
     const url = await srv.listen();
-    closers.push(() => srv.close(), () => new Promise<void>((r) => wolf.close(() => r())), () => rmSync(cfg, { recursive: true, force: true }));
+    closers.push(
+      () => srv.close(),
+      () => new Promise<void>((r) => wolf.close(() => r())),
+      () => rmSync(cfg, { recursive: true, force: true }),
+    );
     return { url, hub, cfg, cached, seen, localToken: ensureDirectToken(cfg) };
   }
   const get = (url: string, token: string, method = "GET") => fetch(url, { method, headers: { authorization: `Bearer ${token}` } });
@@ -97,7 +105,11 @@ describe("direct path with signed tokens and the KB mirror", () => {
   });
 
   it("agrees with the shared protocol vector (same literal token, key and verdicts)", () => {
-    const key = { iss: "demo-pack", kid: "326374fb2a364555", publicKey: "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAaGMBthJX6I9OCJcNIZnLF14EdMOiUdYW8HEoKRI+NOo=\n-----END PUBLIC KEY-----\n" };
+    const key = {
+      iss: "demo-pack",
+      kid: "326374fb2a364555",
+      publicKey: "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAaGMBthJX6I9OCJcNIZnLF14EdMOiUdYW8HEoKRI+NOo=\n-----END PUBLIC KEY-----\n",
+    };
     const token =
       "wpt1.eyJpc3MiOiJkZW1vLXBhY2siLCJqdGkiOiJqMSIsInN1YiI6InRvazEiLCJzY29wZSI6ImRldmljZSIsImtpZCI6IjMyNjM3NGZiMmEzNjQ1NTUiLCJpYXQiOjE3MDAwMDAwMDAsImV4cCI6MTcwMDAwMzYwMH0.mbkl8JOBqzbvadZq6WG-EH1Xl5sS7JFK39-2HnRAMwL0j_XQpWuU0XZ4uOKaZIAaAPgInC6169LqlRZHIL-3DA";
     expect(verifySignedToken(key, token, 1700000010_000).ok).toBe(true);
@@ -127,11 +139,14 @@ describe("direct path with signed tokens and the KB mirror", () => {
     const r = await rig();
     const device = mint(r.hub, { scope: "device" });
     const owner = mint(r.hub, { scope: "owner" });
-    const send = (t: string, method: string, path: string) => fetch(`${r.url}/direct${path}`, { method, headers: { authorization: `Bearer ${t}`, "content-type": "application/json" }, body: "{}" });
+    const send = (t: string, method: string, path: string) =>
+      fetch(`${r.url}/direct${path}`, { method, headers: { authorization: `Bearer ${t}`, "content-type": "application/json" }, body: "{}" });
     const params: Record<string, string> = { name: "alpha", id: "alpha/t1", callId: "c1", page: "1", qid: "q1", rid: "r1", domain: "acme", key: "k" };
     const pathOf = (p: string) => p.replace(/:(\w+)/g, (_, k: string) => encodeURIComponent(params[k] ?? `p-${k}`));
     const slipped: string[] = [];
-    for (const x of V1_ROUTES) if (x.method !== "GET" && !DEVICE_WRITE_ROUTES.has(`${x.method} ${x.path}`) && (await send(device, x.method, pathOf(x.path))).status !== 403) slipped.push(`${x.method} ${x.path}`);
+    for (const x of V1_ROUTES)
+      if (x.method !== "GET" && !DEVICE_WRITE_ROUTES.has(`${x.method} ${x.path}`) && (await send(device, x.method, pathOf(x.path))).status !== 403)
+        slipped.push(`${x.method} ${x.path}`);
     expect(slipped).toEqual([]);
     expect((await send(device, "POST", pathOf("/v1/threads/:id/abort"))).status).not.toBe(403);
     expect((await send(owner, "PUT", pathOf("/v1/wolves/:name/settings"))).status).toBe(200);
@@ -142,7 +157,9 @@ describe("direct path with signed tokens and the KB mirror", () => {
     const r = await rig();
     const signed = mint(r.hub);
     expect((await fetch(`${r.url}/direct/v1/threads?wolf=alpha`, { headers: { [DIRECT_TOKEN_HEADER]: r.localToken } })).status).toBe(200);
-    expect((await fetch(`${r.url}/direct/v1/threads?wolf=alpha`, { headers: { [DIRECT_TOKEN_HEADER]: r.localToken, authorization: `Bearer ${signed}` } })).status).toBe(200);
+    expect(
+      (await fetch(`${r.url}/direct/v1/threads?wolf=alpha`, { headers: { [DIRECT_TOKEN_HEADER]: r.localToken, authorization: `Bearer ${signed}` } })).status,
+    ).toBe(200);
     expect((await get(`${r.url}/direct/v1/threads?wolf=alpha`, signed)).status).toBe(200);
     expect(r.seen).toHaveLength(3);
     for (const h of r.seen) expect(h.authorization).toBeUndefined();
@@ -153,7 +170,13 @@ describe("direct path with signed tokens and the KB mirror", () => {
     const t = mint(r.hub);
     const entry = await get(`${r.url}/direct/v1/kb/entries/kb-acme-a1?domain=acme`, t);
     expect(entry.status).toBe(200);
-    expect(await entry.json()).toMatchObject({ id: "kb-acme-a1", title: "Ranger notes", domain: "acme", body: "See [[kb-acme-a2]].\n", wikilinks: [{ target: "kb-acme-a2", exists: false }] });
+    expect(await entry.json()).toMatchObject({
+      id: "kb-acme-a1",
+      title: "Ranger notes",
+      domain: "acme",
+      body: "See [[kb-acme-a2]].\n",
+      wikilinks: [{ target: "kb-acme-a2", exists: false }],
+    });
     expect((await get(`${r.url}/direct/v1/kb/entries/kb-acme-a1`, t, "POST")).status).toBe(403);
     expect((await get(`${r.url}/direct/v1/kb/entries/kb-acme-a1`, t, "DELETE")).status).toBe(403);
     const opt = await get(`${r.url}/direct/v1/kb/entries/kb-acme-a1`, t, "OPTIONS");
@@ -183,7 +206,9 @@ describe("direct path with signed tokens and the KB mirror", () => {
       const other = keypair();
       const bad = JSON.stringify({ pack: { pack: { id: "demo-pack" }, signing: { alg: "ed25519", publicKey: "not a pem", kid: "x" } } });
       await refresh(holder, okFetch(bad));
-      const wrongKid = JSON.stringify({ pack: { pack: { id: "demo-pack" }, signing: { alg: "ed25519", publicKey: other.publicKeyPem, kid: "0000000000000000" } } });
+      const wrongKid = JSON.stringify({
+        pack: { pack: { id: "demo-pack" }, signing: { alg: "ed25519", publicKey: other.publicKeyPem, kid: "0000000000000000" } },
+      });
       await refresh(holder, okFetch(wrongKid));
       let called = false;
       await refresh(holder, (async () => ((called = true), new Response(packBody(other)))) as typeof fetch, "http://hub.example.test");

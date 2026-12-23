@@ -61,7 +61,8 @@ export class FeatureHandoff {
         item: async (id) => {
           if (!memory().isWorkId(id)) return { ok: false, message: "malformed work item id" };
           const r = await memory().fetchWorkItem(id, work());
-          if (r.kind === "ok") return { ok: true, title: r.item.title || id, ...(r.item.kind ? { kind: r.item.kind } : {}), domain: r.item.domain || domainOf(id) };
+          if (r.kind === "ok")
+            return { ok: true, title: r.item.title || id, ...(r.item.kind ? { kind: r.item.kind } : {}), domain: r.item.domain || domainOf(id) };
           if (r.kind === "not_found") return { ok: false, message: "no such work item" };
           if (r.kind === "error") return { ok: false, message: r.message };
           return { ok: true, title: id, domain: domainOf(id) };
@@ -78,14 +79,16 @@ export class FeatureHandoff {
         },
         featureThreads: () => {
           const saved = this.d.opts.den ? loadThreads(this.d.opts.den) : []; // once per call, not per row
-          return [...this.d.threads.values()].filter((t) => t.summary.kind === "feature").map((t) => ({ ...t.threadSummary(), ...this.baseRefOf(t.summary.id, saved) }));
+          return [...this.d.threads.values()]
+            .filter((t) => t.summary.kind === "feature")
+            .map((t) => ({ ...t.threadSummary(), ...this.baseRefOf(t.summary.id, saved) }));
         },
         // "steer": an idle thread starts a turn, a busy one has the text steered into the running turn (never interrupted).
         message: async (workId, text) => {
           const t = this.d.threads.get(featureThreadId(this.d.name, workId));
           if (!t) throw new HttpError("not_found", `${workId} has no feature thread; open one with thread_open first`);
           await this.d.grad.assertOpen(t);
-          return (await t.submit(withThreadMessageMarker(text, { from: "home", to: workId }), "steer", [])).disposition;
+          return (await t.submit(withThreadMessageMarker(text, { from: "home", to: workId }), "steer", [], { origin: "agent" })).disposition;
         },
         // To the opener's home thread (the home that handed the feature off), else the home thread; also a note on the feature.
         reportHome: async (fromConversationId, text) => {
@@ -96,13 +99,29 @@ export class FeatureHandoff {
           let target = from.summary.openerThreadId ? this.d.threads.get(from.summary.openerThreadId) : undefined;
           let fellBack = false;
           if (target) {
-            try { await this.d.grad.assertOpen(target); } catch { target = undefined; } // a closed opener cannot take a report
+            try {
+              await this.d.grad.assertOpen(target);
+            } catch {
+              target = undefined;
+            } // a closed opener cannot take a report
           }
-          if (!target) { target = home; fellBack = Boolean(from.summary.openerThreadId); }
+          if (!target) {
+            target = home;
+            fellBack = Boolean(from.summary.openerThreadId);
+          }
           if (!target) throw new HttpError("engine_error", "this wolf has no home thread to report to");
           await this.d.grad.assertOpen(target);
           const suffix = fellBack ? " (opener thread gone, delivered to home)" : "";
-          await target.submit(withThreadMessageMarker(`Report from ${workId}: ${text}${suffix}`, { from: workId, to: "home", ...(fellBack ? { fallback: "opener-gone" as const } : {}) }), "steer", []);
+          await target.submit(
+            withThreadMessageMarker(`Report from ${workId}: ${text}${suffix}`, {
+              from: workId,
+              to: "home",
+              ...(fellBack ? { fallback: "opener-gone" as const } : {}),
+            }),
+            "steer",
+            [],
+            { origin: "agent" },
+          );
           const noted = await this.noteOnFeature(workId, `Report home: ${text}`);
           return { to: target.summary.id, noted, fellBack };
         },
@@ -125,7 +144,14 @@ export class FeatureHandoff {
           if (!t) return undefined;
           const { lastReply, openAsks } = t.reviewView();
           const summary = await this.d.registry.withWorkspace(t.threadSummary());
-          const lastCommit = summary.workspace?.isWorktree ? (await gitOk(summary.workspace.path, ["log", "-1", "--format=%h %s"]).catch((e) => { this.d.opts.onError?.(e); return ""; })).trim() : "";
+          const lastCommit = summary.workspace?.isWorktree
+            ? (
+                await gitOk(summary.workspace.path, ["log", "-1", "--format=%h %s"]).catch((e) => {
+                  this.d.opts.onError?.(e);
+                  return "";
+                })
+              ).trim()
+            : "";
           const target = mergeTarget({ baseRef: this.baseRefOf(t.summary.id).baseRef, workspaceBase: (await this.d.registry.locate(t))?.base });
           return {
             ...(target ? { mergeTarget: target } : {}),
@@ -161,7 +187,14 @@ export class FeatureHandoff {
       const den = this.d.opts.den;
       const onError = (e: unknown) => this.d.opts.onError?.(e);
       const conv = await host.create();
-      const summary: AnyThreadSummary = { id, wolf: this.d.name, kind: "feature", title: info.title, boundWorkItem: workItemId, settings: { ...DEFAULT_THREAD_SETTINGS, autonomy: "hands-off" } };
+      const summary: AnyThreadSummary = {
+        id,
+        wolf: this.d.name,
+        kind: "feature",
+        title: info.title,
+        boundWorkItem: workItemId,
+        settings: { ...DEFAULT_THREAD_SETTINGS, autonomy: "hands-off" },
+      };
       // Registry first: a crash after this leaves a thread wolfd re-attaches, never a focus nobody owns.
       saveThread(den, { id, conversationId: conv.id, kind: "feature", workItemId, title: info.title, autonomy: "hands-off" }, onError);
       let t: ThreadRuntime | undefined;
@@ -173,8 +206,16 @@ export class FeatureHandoff {
       } catch (e) {
         this.d.threads.delete(id);
         await t?.close().catch(() => {});
-        try { this.d.focusStore.unbind(id); } catch { /* best effort */ }
-        try { removeThread(den, id, onError); } catch { /* best effort */ }
+        try {
+          this.d.focusStore.unbind(id);
+        } catch {
+          /* best effort */
+        }
+        try {
+          removeThread(den, id, onError);
+        } catch {
+          /* best effort */
+        }
         throw e;
       }
       this.d.emit({ type: "thread-status", threadId: id, status: t.status() });
@@ -191,7 +232,10 @@ export class FeatureHandoff {
    * started (or the steer was accepted), not when it ends. A failure before the brief leaves nothing half-open: a thread this
    * call created is discarded, so a retry starts clean.
    */
-  async handoff(open: { summary: AnyThreadSummary; created: boolean }, h: { firstPrompt?: string | undefined; openerThreadId?: string | undefined }): Promise<AnyThreadSummary> {
+  async handoff(
+    open: { summary: AnyThreadSummary; created: boolean },
+    h: { firstPrompt?: string | undefined; openerThreadId?: string | undefined },
+  ): Promise<AnyThreadSummary> {
     const id = open.summary.id;
     const t = this.d.registry.checkThread(id);
     await this.d.grad.assertOpen(t);
@@ -205,8 +249,16 @@ export class FeatureHandoff {
         await t.close().catch(() => {});
         const den = this.d.opts.den;
         if (den) {
-          try { this.d.focusStore.unbind(id); } catch { /* best effort */ }
-          try { removeThread(den, id, (err) => this.d.opts.onError?.(err)); } catch { /* best effort */ }
+          try {
+            this.d.focusStore.unbind(id);
+          } catch {
+            /* best effort */
+          }
+          try {
+            removeThread(den, id, (err) => this.d.opts.onError?.(err));
+          } catch {
+            /* best effort */
+          }
         }
         this.d.grad.forgetCloseCheck(id);
         // Same event as removeThread: the console already showed the thread when it was opened.
@@ -217,7 +269,7 @@ export class FeatureHandoff {
     if (h.firstPrompt) {
       // An existing thread that just moved into its worktree has to be told: its prompt still names the old cwd.
       const note = moved && !open.created ? cwdMoveNote(moved) : "";
-      await t.submit(note + h.firstPrompt, "steer", []);
+      await t.submit(note + h.firstPrompt, "steer", [], { origin: "system" });
     }
     this.d.emit({ type: "thread-updated", thread: t.threadSummary() });
     const summary = await this.d.registry.withWorkspace(t.threadSummary());
@@ -230,7 +282,13 @@ export class FeatureHandoff {
     if (!hub) return false;
     try {
       // A note is a Record line of kind change (02 section 3), appended under the wolf's Bearer token.
-      const line = { at: new Date().toISOString(), src: this.d.name, kind: "change" as const, text: note.replace(/\s+/g, " ").trim().slice(0, 240), ids: [`note-${randomUUID()}`] };
+      const line = {
+        at: new Date().toISOString(),
+        src: this.d.name,
+        kind: "change" as const,
+        text: note.replace(/\s+/g, " ").trim().slice(0, 240),
+        ids: [`note-${randomUUID()}`],
+      };
       await hub.work.appendRecord({ path: { id: workId }, body: { lines: [line] } });
       return true;
     } catch {
@@ -299,11 +357,16 @@ export class FeatureHandoff {
       const what = !branch ? "its own branch" : "the base branch";
       onError(new Error(`end of feature ${featureId}: ${what} of thread ${t.summary.id} could not be found; no pull request was started`));
       if (den) releaseEndOfFeature(den, t.summary.id, onError);
-      await t.submit(`Every task of ${featureId} has shipped, but wolfd could not find ${what} for this thread, so it did not start the pull request. Call report_home to say so; the owner will open it.`, "steer", []);
+      await t.submit(
+        `Every task of ${featureId} has shipped, but wolfd could not find ${what} for this thread, so it did not start the pull request. Call report_home to say so; the owner will open it.`,
+        "steer",
+        [],
+        { origin: "system" },
+      );
       return;
     }
     try {
-      await t.submit(endOfFeatureText(featureId, base, branch, t.settings.autonomy), "steer", []);
+      await t.submit(endOfFeatureText(featureId, base, branch, t.settings.autonomy), "steer", [], { origin: "system" });
     } catch (e) {
       if (den) releaseEndOfFeature(den, t.summary.id, onError);
       throw e;
@@ -322,7 +385,10 @@ export class FeatureHandoff {
    * just recorded. Returns the workspace when this call created it (the thread's cwd moved). If the opener cannot be recorded
    * after the worktree was made, the worktree, its branch and the saved workspace are removed again so a retry starts clean.
    */
-  async prepareHandoff(t: ThreadRuntime, h: { firstPrompt?: string | undefined; openerThreadId?: string | undefined }): Promise<{ moved: Workspace | undefined; notice?: string }> {
+  async prepareHandoff(
+    t: ThreadRuntime,
+    h: { firstPrompt?: string | undefined; openerThreadId?: string | undefined },
+  ): Promise<{ moved: Workspace | undefined; notice?: string }> {
     const den = this.d.opts.den;
     const onError = (e: unknown) => this.d.opts.onError?.(e);
     const id = t.summary.id;
@@ -341,7 +407,10 @@ export class FeatureHandoff {
         t.summary.openerThreadId = h.openerThreadId;
       }
     } catch (e) {
-      if (made?.created) { await this.d.subagents()?.undoFeatureThreadWorkspace(id, made.ws); this.d.ws.invalidateContexts(); }
+      if (made?.created) {
+        await this.d.subagents()?.undoFeatureThreadWorkspace(id, made.ws);
+        this.d.ws.invalidateContexts();
+      }
       throw e;
     }
     return { moved: made?.created ? made.ws : undefined, ...(base.notice ? { notice: base.notice } : {}) };

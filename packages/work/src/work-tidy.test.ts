@@ -12,14 +12,27 @@ describe("parseWorkTidyOutput", () => {
   it("returns nothing for garbage and drops unknown headings and over-long text", () => {
     expect(parseWorkTidyOutput("not json")).toEqual([]);
     expect(parseWorkTidyOutput('{"lines":"x"}')).toEqual([]);
-    const mixed = JSON.stringify({ lines: [{ group: "Misc", text: "a", from: [] }, { group: "Changes", text: "x".repeat(241) }, { group: "Findings", text: "ok" }] });
+    const mixed = JSON.stringify({
+      lines: [
+        { group: "Misc", text: "a", from: [] },
+        { group: "Changes", text: "x".repeat(241) },
+        { group: "Findings", text: "ok" },
+      ],
+    });
     expect(parseWorkTidyOutput(mixed)).toEqual([{ group: "Findings", text: "ok", from: [] }]);
   });
 });
 
 describe("workTidy prompt and tier", () => {
   it("numbers the Record lines l1… under their headings", () => {
-    const p = buildWorkTidyPrompt({ title: "Feat", outcomes: ["Shipped cache"], lines: [{ group: "Decisions", text: "a" }, { group: "Changes", text: "b" }] });
+    const p = buildWorkTidyPrompt({
+      title: "Feat",
+      outcomes: ["Shipped cache"],
+      lines: [
+        { group: "Decisions", text: "a" },
+        { group: "Changes", text: "b" },
+      ],
+    });
     expect(p).toContain("### Decisions\n[l1] a");
     expect(p).toContain("### Changes\n[l2] b");
   });

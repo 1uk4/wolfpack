@@ -2,7 +2,14 @@
  * POST /v1/activity core: per-token rate limit, actor ownership checks, pack stamping, then publish on the bus.
  * Never throws for bad input (it counts a drop) and never lets a bus/presence failure escape.
  */
-import { isPersistedActivityVerb, parseActivityBatch, parseActivityEvent, type ActivityEvent, type ActivityIngestResponse, type ActivityRecord } from "@wolfpack/protocol";
+import {
+  isPersistedActivityVerb,
+  parseActivityBatch,
+  parseActivityEvent,
+  type ActivityEvent,
+  type ActivityIngestResponse,
+  type ActivityRecord,
+} from "@wolfpack/protocol";
 import { HubError } from "../../server/errors.js";
 import type { ActivityBus } from "./bus.js";
 import type { ActorPresence } from "./actor-presence.js";
@@ -116,12 +123,22 @@ export function createActivityIngest(o: IngestOptions) {
       for (const [i, raw0] of parsed.events.entries()) {
         const ev = scrub(raw0, who);
         const name = ev.actor.wolf ?? (who.worker ? `host:${who.hostId ?? "?"}` : "owner");
-        if (i >= room) { stats?.add(name, "rateLimited"); continue; }
-        if (!allowed(ev, who)) { stats?.reject(name, "spoofed"); continue; }
+        if (i >= room) {
+          stats?.add(name, "rateLimited");
+          continue;
+        }
+        if (!allowed(ev, who)) {
+          stats?.reject(name, "spoofed");
+          continue;
+        }
         stats?.add(name, "accepted");
         // A kb-read with `hits` is a search-result tally for the kb counters only: not presence, not thread activity, never persisted or broadcast.
         if (ev.verb === "kb-read" && ev.detail?.hits) {
-          try { o.onKbSearch?.(ev); } catch { /* best effort */ }
+          try {
+            o.onKbSearch?.(ev);
+          } catch {
+            /* best effort */
+          }
           accepted++;
           continue;
         }

@@ -17,24 +17,39 @@ function setup(activeHours: number[] = []) {
   return { den, root };
 }
 const topic = (root: string, id: string, extra: Partial<Parameters<typeof writeTopic>[1]> = {}) =>
-  writeTopic(root, { id, title: id, summary: "s", updated: "2026-11-13 00:00", body: `body ${id}`, sources: ["thread:1"], lastNote: "2026-11-13T00:05:00.000Z", ...extra });
+  writeTopic(root, {
+    id,
+    title: id,
+    summary: "s",
+    updated: "2026-11-13 00:00",
+    body: `body ${id}`,
+    sources: ["thread:1"],
+    lastNote: "2026-11-13T00:05:00.000Z",
+    ...extra,
+  });
 
 /** Deps whose KB answers `outcomes[id]` after promote; records which topics were promoted. */
 function deps(outcomes: Record<string, TopicOutcome>, promoted: string[] = []): PassDeps {
   return {
-    promote: async (ts) => { promoted.push(...ts.map((t) => t.id)); },
+    promote: async (ts) => {
+      promoted.push(...ts.map((t) => t.id));
+    },
     outcomeOf: (t) => outcomes[t.id] ?? { kind: "pending" },
     resolveEntry: (id) => id,
     rewriteHeld: async () => false,
   };
 }
 const NOW = new Date("2026-11-13T23:30:00Z");
-const ids = (root: string) => readTopics(root).map((t) => t.id).sort();
+const ids = (root: string) =>
+  readTopics(root)
+    .map((t) => t.id)
+    .sort();
 
 describe("promote pass", () => {
   it("owner click promotes every topic except keep-local, and a confirmed topic stays local while still active", async () => {
     const { den, root } = setup([20]);
-    topic(root, "a"); topic(root, "b", { keepLocal: true });
+    topic(root, "a");
+    topic(root, "b", { keepLocal: true });
     const promoted: string[] = [];
     await runPromotePass({ den, root, trigger: { kind: "owner" }, now: NOW, ...deps({ a: { kind: "create", entryIds: ["kb-a"] } }, promoted) });
     expect(promoted).toEqual(["a"]);
@@ -64,7 +79,8 @@ describe("promote pass", () => {
 
   it("a graduation promotes only topics sourced from that feature", async () => {
     const { den, root } = setup([20]);
-    topic(root, "mine", { sources: ["work-wolfpack-F1"] }); topic(root, "other");
+    topic(root, "mine", { sources: ["work-wolfpack-F1"] });
+    topic(root, "other");
     const promoted: string[] = [];
     await runPromotePass({ den, root, trigger: { kind: "graduation", featureId: "work-wolfpack-F1" }, now: NOW, ...deps({}, promoted) });
     expect(promoted).toEqual(["mine"]);
@@ -135,7 +151,10 @@ describe("promote pass", () => {
     const d: PassDeps = {
       ...deps({}, promoted),
       outcomeOf: () => (answers++ === 0 ? { kind: "held", reason: "distill: log-like" } : { kind: "create", entryIds: ["kb-a"] }),
-      rewriteHeld: async (_t, reason) => { reasons.push(reason); return true; },
+      rewriteHeld: async (_t, reason) => {
+        reasons.push(reason);
+        return true;
+      },
     };
     const r = await runPromotePass({ den, root, trigger: { kind: "owner" }, now: NOW, ...d });
     expect(reasons).toEqual(["distill: log-like"]);
@@ -157,7 +176,13 @@ describe("promote pass", () => {
     const { den, root } = setup([20]);
     topic(root, "a");
     let rewrites = 0;
-    const d = { ...deps({ a: { kind: "held", reason: "distill: log-like" } }), rewriteHeld: async () => { rewrites++; return false; } };
+    const d = {
+      ...deps({ a: { kind: "held", reason: "distill: log-like" } }),
+      rewriteHeld: async () => {
+        rewrites++;
+        return false;
+      },
+    };
     await runPromotePass({ den, root, trigger: { kind: "owner" }, now: NOW, ...d });
     expect(ids(root)).toEqual(["a"]); // first pass: rewritten once, kept for the retry
     await runPromotePass({ den, root, trigger: { kind: "owner" }, now: NOW, ...d });
@@ -169,7 +194,13 @@ describe("promote pass", () => {
     const { den, root } = setup([20]);
     topic(root, "a");
     let rewrites = 0;
-    const d = { ...deps({ a: { kind: "held", reason: "distill: log-like" } }), rewriteHeld: async () => { rewrites++; return false; } };
+    const d = {
+      ...deps({ a: { kind: "held", reason: "distill: log-like" } }),
+      rewriteHeld: async () => {
+        rewrites++;
+        return false;
+      },
+    };
     await runPromotePass({ den, root, trigger: { kind: "owner" }, now: NOW, ...d });
     topic(root, "a", { body: "a rewritten body" });
     await runPromotePass({ den, root, trigger: { kind: "owner" }, now: NOW, ...d });
@@ -180,9 +211,19 @@ describe("promote pass", () => {
   it("a den-only topic's routing_hint reaches promote as its target, and a gone hint creates no session file for it", async () => {
     const { den, root } = setup([20]);
     mkdirSync(join(den, "memory", "topics"), { recursive: true });
-    for (const id of ["live", "gone"]) writeFileSync(join(den, "memory", "topics", `${id}.md`), `---\nid: ${id}\ntitle: ${id}\nsummary: s\nupdated: 2026-11-13 00:00\nrouting_hint: kb-${id}\n---\n\nbody ${id}\n`);
+    for (const id of ["live", "gone"])
+      writeFileSync(
+        join(den, "memory", "topics", `${id}.md`),
+        `---\nid: ${id}\ntitle: ${id}\nsummary: s\nupdated: 2026-11-13 00:00\nrouting_hint: kb-${id}\n---\n\nbody ${id}\n`,
+      );
     let targets: Record<string, string> = {};
-    const d: PassDeps = { ...deps({}), promote: async (_t, tg) => { targets = tg; }, resolveEntry: (id) => (id === "kb-live" ? id : null) };
+    const d: PassDeps = {
+      ...deps({}),
+      promote: async (_t, tg) => {
+        targets = tg;
+      },
+      resolveEntry: (id) => (id === "kb-live" ? id : null),
+    };
     await runPromotePass({ den, root, trigger: { kind: "owner" }, now: NOW, ...d });
     expect(targets).toEqual({ live: "kb-live" });
     expect(readTopics(root)).toEqual([]);
@@ -195,7 +236,8 @@ describe("promote pass", () => {
     topic(root, "new-confirmed", { body: big, updated: "2026-11-12 00:00" });
     topic(root, "old-plain", { body: big, updated: "2026-11-02 00:00" });
     topic(root, "pinned", { body: big, updated: "2026-10-01 00:00", keepLocal: true });
-    for (const id of ["old-confirmed", "new-confirmed"]) updateTopicState(den, id, { promotedAt: "2026-11-12T00:00:00.000Z", receipt: { outcome: "create", entryIds: ["kb-x"] } });
+    for (const id of ["old-confirmed", "new-confirmed"])
+      updateTopicState(den, id, { promotedAt: "2026-11-12T00:00:00.000Z", receipt: { outcome: "create", entryIds: ["kb-x"] } });
     const r = enforceByteCap({ den, root, maxBytes: 450, now: NOW });
     expect(r.retired).toEqual(["old-confirmed"]);
     expect(r.evicted).toEqual(["old-plain"]);
@@ -224,9 +266,14 @@ describe("promote pass", () => {
     topic(root, "c");
     let seen: Record<string, string> = {};
     await runPromotePass({
-      den, root, trigger: { kind: "owner" }, now: NOW,
+      den,
+      root,
+      trigger: { kind: "owner" },
+      now: NOW,
       ...deps({}),
-      promote: async (_ts, hints) => { seen = { ...hints }; },
+      promote: async (_ts, hints) => {
+        seen = { ...hints };
+      },
       resolveEntry: (id) => (id === "kb-old" ? "kb-new" : null),
     });
     expect(seen).toEqual({ a: "kb-new" });
@@ -241,7 +288,16 @@ describe("promote pass", () => {
     writeDenTopic(den, { id: "merge-x", title: "merge-x", summary: "s", updated: "2026-11-13 00:00", body: "den only" });
     const bodies: Record<string, string> = {};
     const d = deps({ "merge-x": { kind: "create", entryIds: ["kb-x"] } });
-    await runPromotePass({ den, root, trigger: { kind: "owner" }, now: NOW, ...d, promote: async (ts) => { for (const t of ts) bodies[t.id] = t.body; } });
+    await runPromotePass({
+      den,
+      root,
+      trigger: { kind: "owner" },
+      now: NOW,
+      ...d,
+      promote: async (ts) => {
+        for (const t of ts) bodies[t.id] = t.body;
+      },
+    });
     expect(bodies).toEqual({ a: "hand edited a", "merge-x": "den only" });
     expect(readPromoteState(den).topics["merge-x"].receipt).toEqual({ outcome: "create", entryIds: ["kb-x"] });
   });
@@ -276,8 +332,21 @@ describe("promote pass", () => {
     writeDenTopic(den, { id: "a", title: "a", summary: "s", updated: "2026-11-13 00:00", body: "log-like a" });
     const d = deps({ a: { kind: "held", reason: "log-like" } });
     const r = await runPromotePass({
-      den, root, trigger: { kind: "owner" }, now: NOW, ...d,
-      promote: async () => writeDenTopic(den, { id: "a", title: "a", summary: "s", updated: "2026-11-13 00:00", body: "log-like a", promotable: false, promotableReason: "log-like" }),
+      den,
+      root,
+      trigger: { kind: "owner" },
+      now: NOW,
+      ...d,
+      promote: async () =>
+        writeDenTopic(den, {
+          id: "a",
+          title: "a",
+          summary: "s",
+          updated: "2026-11-13 00:00",
+          body: "log-like a",
+          promotable: false,
+          promotableReason: "log-like",
+        }),
     });
     expect(r.held).toEqual(["a"]);
   });
@@ -286,7 +355,16 @@ describe("promote pass", () => {
     const { den, root } = setup([20]);
     writeDenTopic(den, { id: "new-s", title: "new-s", summary: "s", updated: "2026-11-13 00:00", body: "snap body", domain: "acme" });
     const domains: Record<string, string | undefined> = {};
-    await runPromotePass({ den, root, trigger: { kind: "owner" }, now: NOW, ...deps({}), promote: async (ts) => { for (const t of ts) domains[t.id] = t.domain; } });
+    await runPromotePass({
+      den,
+      root,
+      trigger: { kind: "owner" },
+      now: NOW,
+      ...deps({}),
+      promote: async (ts) => {
+        for (const t of ts) domains[t.id] = t.domain;
+      },
+    });
     expect(domains).toEqual({ "new-s": "acme" });
   });
 

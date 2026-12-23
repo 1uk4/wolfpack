@@ -13,7 +13,14 @@ import { defineConfig } from "vitest/config";
  *  - eval:    only `*.eval.test.*`  (`pnpm test:eval`; release PR only).
  *  - live:    only `*.live.test.*`  (`pnpm test:live`; this Mac only, before the release PR).
  */
-const include = ["packages/*/src/**/*.test.ts", "packages/plugins/*/src/**/*.test.ts", "extensions/wolfpack-memory/*.test.ts", "extensions/wolfpack-browser/*.test.ts", "scripts/*.test.ts", "apps/desktop/electron/*.test.ts"];
+const include = [
+  "packages/*/src/**/*.test.ts",
+  "packages/plugins/*/src/**/*.test.ts",
+  "packages/memory-extension/*.test.ts",
+  "packages/browser-extension/*.test.ts",
+  "scripts/*.test.ts",
+  "apps/desktop/electron/*.test.ts",
+];
 const base = ["**/node_modules/**", "**/dist/**"];
 const shared = {
   // Tests run from inside a wolf's shell; never let them log usage (or
@@ -28,7 +35,15 @@ const shared = {
 export default defineConfig({
   test: {
     projects: [
-      { test: { ...shared, setupFiles: ["./vitest.setup.default.ts", ...shared.setupFiles], name: "default", include, exclude: [...base, "**/*.integration.test.*", "**/*.live.test.*", "**/*.eval.test.*"] } },
+      {
+        test: {
+          ...shared,
+          setupFiles: ["./vitest.setup.default.ts", ...shared.setupFiles],
+          name: "default",
+          include,
+          exclude: [...base, "**/*.integration.test.*", "**/*.live.test.*", "**/*.eval.test.*"],
+        },
+      },
       { test: { ...shared, name: "slow", include: include.map((g) => g.replace(".test.ts", ".integration.test.ts")), exclude: base } },
       { test: { ...shared, name: "eval", include: include.map((g) => g.replace(".test.ts", ".eval.test.ts")), exclude: base } },
       { test: { ...shared, name: "live", include: include.map((g) => g.replace(".test.ts", ".live.test.ts")), exclude: base } },

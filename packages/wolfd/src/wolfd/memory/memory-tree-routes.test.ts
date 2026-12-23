@@ -18,15 +18,18 @@ beforeEach(() => {
   mkdirSync(join(den, ".memory", "pool"), { recursive: true });
   const row = { timestamp: "t", recordedAt: "2026-11-09T10:00:00Z", content: "tagged", work: "work-d-TASK", feature: "work-d-FEAT" };
   writeFileSync(join(den, ".memory", "pool", "observations.jsonl"), JSON.stringify(row) + "\n");
-  vi.stubGlobal("fetch", ((real) => async (url: string | URL, init?: RequestInit) => {
-    const u = String(url);
-    if (!u.includes("/v1/work?")) return real(url, init);
-    const items = [
-      { id: "work-d-FEAT", title: "Feature", kind: "feature", stage: "build", domain: "d", dependsOn: [] },
-      { id: "work-d-TASK", title: "Task", kind: "task", stage: "plan", domain: "d", dependsOn: [], partOf: "work-d-FEAT" },
-    ];
-    return new Response(JSON.stringify({ items }), { status: 200 });
-  })(globalThis.fetch));
+  vi.stubGlobal(
+    "fetch",
+    ((real) => async (url: string | URL, init?: RequestInit) => {
+      const u = String(url);
+      if (!u.includes("/v1/work?")) return real(url, init);
+      const items = [
+        { id: "work-d-FEAT", title: "Feature", kind: "feature", stage: "build", domain: "d", dependsOn: [] },
+        { id: "work-d-TASK", title: "Task", kind: "task", stage: "plan", domain: "d", dependsOn: [], partOf: "work-d-FEAT" },
+      ];
+      return new Response(JSON.stringify({ items }), { status: 200 });
+    })(globalThis.fetch),
+  );
 });
 afterEach(async () => {
   vi.unstubAllGlobals();
@@ -62,7 +65,9 @@ describe("memory status without a memoryConfig", () => {
     const s = new WolfServer({ name: "w", conversation: new ScriptedEngine({ delayMs: 1, id: "900" }), den, memoryExtension: true });
     servers.push(s);
     await s.attach();
-    const body = (await (await fetch(`${await s.listen()}/v1/wolves/w/memory`, { headers: H })).json()) as { pool: { consolidateAtTokens: number; poolTarget: number; trigger: string } };
+    const body = (await (await fetch(`${await s.listen()}/v1/wolves/w/memory`, { headers: H })).json()) as {
+      pool: { consolidateAtTokens: number; poolTarget: number; trigger: string };
+    };
     expect(body.pool).toMatchObject({ consolidateAtTokens: 20000, poolTarget: 10000, trigger: "hybrid" });
   });
 });

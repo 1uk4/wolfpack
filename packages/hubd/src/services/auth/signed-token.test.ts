@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { verifySignedToken } from "@wolfpack/client/node";
 import { generateHubKeyPair, signToken } from "./signed-token.js";
 
-const verifyToken = (k: { kid: string; publicKeyPem: string; iss: string }, token: string, now: number) => verifySignedToken({ iss: k.iss, kid: k.kid, publicKey: k.publicKeyPem }, token, now);
+const verifyToken = (k: { kid: string; publicKeyPem: string; iss: string }, token: string, now: number) =>
+  verifySignedToken({ iss: k.iss, kid: k.kid, publicKey: k.publicKeyPem }, token, now);
 
 const HOUR = 3_600_000;
 const T0 = Date.UTC(2026, 11, 1);

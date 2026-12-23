@@ -57,7 +57,9 @@ describe("readLedgerAsync", () => {
     expect(() => first.pop()).toThrow();
     expect(await readLedgerAsync(roots)).toHaveLength(3);
     const again = await readLedgerAsync(roots);
-    expect(() => { (again[0] as { t: string }).t = "x"; }).toThrow();
+    expect(() => {
+      (again[0] as { t: string }).t = "x";
+    }).toThrow();
   });
 
   it("parses a final line with no trailing newline when it is valid JSON, holds it while torn", async () => {
@@ -79,7 +81,12 @@ describe("readLedgerAsync", () => {
     appendLedger(roots, batch(0, 5));
     await readLedgerAsync(roots);
     const tmp = ledgerFile(roots) + ".new";
-    writeFileSync(tmp, batch(100, 8).map((e) => JSON.stringify(e)).join("\n") + "\n");
+    writeFileSync(
+      tmp,
+      batch(100, 8)
+        .map((e) => JSON.stringify(e))
+        .join("\n") + "\n",
+    );
     renameSync(tmp, ledgerFile(roots));
     const got = await readLedgerAsync(roots);
     expect(got).toEqual(readLedger(roots));
@@ -90,7 +97,12 @@ describe("readLedgerAsync", () => {
     appendLedger(roots, batch(0, 3));
     await readLedgerAsync(roots);
     const len = readFileSync(ledgerFile(roots)).length;
-    writeFileSync(ledgerFile(roots), batch(200, 10).map((e) => JSON.stringify(e)).join("\n") + "\n");
+    writeFileSync(
+      ledgerFile(roots),
+      batch(200, 10)
+        .map((e) => JSON.stringify(e))
+        .join("\n") + "\n",
+    );
     expect(readFileSync(ledgerFile(roots)).length).toBeGreaterThan(len);
     const got = await readLedgerAsync(roots);
     expect(got).toEqual(readLedger(roots));
@@ -110,7 +122,12 @@ describe("readLedgerAsync", () => {
     expect(await readLedgerAsync(roots)).toHaveLength(6);
 
     // compaction: the file is rewritten smaller
-    writeFileSync(ledgerFile(roots), batch(100, 2).map((e) => JSON.stringify(e)).join("\n") + "\n");
+    writeFileSync(
+      ledgerFile(roots),
+      batch(100, 2)
+        .map((e) => JSON.stringify(e))
+        .join("\n") + "\n",
+    );
     const after = await readLedgerAsync(roots);
     expect(after).toEqual(readLedger(roots));
     expect(after).toHaveLength(2);
@@ -175,7 +192,7 @@ describe("appendLedger", () => {
 
   it("skips garbage and torn lines with a warning naming the line, and reads the rest", () => {
     appendLedger(roots, [ev.entryWritten("kb-wp-AbC1234", "kb-wp-AbC1234", "create")]);
-    appendFileSync(ledgerFile(roots), "{not json\n{\"t\":\"entry_wri");
+    appendFileSync(ledgerFile(roots), '{not json\n{"t":"entry_wri');
     appendFileSync(ledgerFile(roots), "\n");
     appendLedger(roots, [ev.entryWritten("kb-wp-Def5678", "kb-wp-Def5678", "create")]);
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});

@@ -18,12 +18,30 @@ describe("kb sync workspaces.json refresh logging", () => {
     let healthy = false;
     const fetchImpl = (async (u: string) => {
       const path = new URL(u).pathname;
-      if (path === "/v1/workspaces") return healthy ? new Response(JSON.stringify({ items: [{ id: "alpha", name: "alpha", revision: null }], next: null }), { status: 200 }) : new Response(`boom ${++n}`, { status: 503 });
-      if (path.endsWith("/changes")) return new Response(JSON.stringify({ status: "ok", domain: "personal", epoch: "e1", since: 1, revision: 1, truncated: false, files: [], deletes: [] }), { status: 200 });
+      if (path === "/v1/workspaces")
+        return healthy
+          ? new Response(JSON.stringify({ items: [{ id: "alpha", name: "alpha", revision: null }], next: null }), { status: 200 })
+          : new Response(`boom ${++n}`, { status: 503 });
+      if (path.endsWith("/changes"))
+        return new Response(
+          JSON.stringify({ status: "ok", domain: "personal", epoch: "e1", since: 1, revision: 1, truncated: false, files: [], deletes: [] }),
+          { status: 200 },
+        );
       return new Response(JSON.stringify({ domain: "personal", epoch: "e1", revision: 1, files: [], deletes: [], pending: [] }), { status: 200 });
     }) as unknown as typeof fetch;
     const logs: string[] = [];
-    const s = new KbSync({ hubUrl: "http://hub.invalid", token: "t", mirrorDir, layout: "base", fetchImpl, pollMs: 0, baseMs: 10, capMs: 20, now: () => clock, log: (m) => logs.push(m) });
+    const s = new KbSync({
+      hubUrl: "http://hub.invalid",
+      token: "t",
+      mirrorDir,
+      layout: "base",
+      fetchImpl,
+      pollMs: 0,
+      baseMs: 10,
+      capMs: 20,
+      now: () => clock,
+      log: (m) => logs.push(m),
+    });
     const pass = async () => {
       s.syncAll();
       await s.idle();

@@ -8,8 +8,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createHubServer, createTokenStore, type HubServer } from "@wolfpack/hubd";
-import createTasksExtension from "../../../../extensions/wolfpack-memory/unified-tasks.js";
-import { WorkClient, WorkQueuedError } from "../../../../extensions/wolfpack-memory/work-client.js";
+import createTasksExtension from "../../../memory-extension/unified-tasks.js";
+import { WorkClient, WorkQueuedError } from "../../../memory-extension/work-client.js";
 import { ensureDirectToken } from "../router/direct-token.js";
 import { PackFileSchema, type PackFile } from "@wolfpack/protocol";
 import { createPackRuntime } from "../services/pack-runtime.js";
@@ -53,12 +53,17 @@ async function rig() {
   const worker = store.redeem(store.mintPairingCode({ kind: "worker", hostId: "ha" }).code, "w", "worker", "ha").token;
   const device = store.redeem(store.mintPairingCode({ kind: "console", signed: true }).code, "phone", "console").signedToken!;
   const call = (token: string, method: string, path: string, body?: unknown) =>
-    fetch(url + path, { method, headers: { Authorization: `Bearer ${token}`, "X-Wolf": "wa", ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    fetch(url + path, {
+      method,
+      headers: { Authorization: `Bearer ${token}`, "X-Wolf": "wa", ...(body ? { "Content-Type": "application/json" } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
   const seed = packSeeder(url, { Authorization: `Bearer ${op.token}` });
   await seed.must(seed.workspace("personal"), "workspace personal");
   await seed.must(seed.machine("ha"), "machine ha");
   await seed.must(seed.wolf("wa", { host: "ha", domains: ["personal"] }), "wolf wa");
-  const mk = async (title: string) => ((await (await call(op.token, "POST", "/v1/work", { kind: "feature", domain: "personal", title, assignee: "wa", body: "x" })).json()) as { id: string }).id;
+  const mk = async (title: string) =>
+    ((await (await call(op.token, "POST", "/v1/work", { kind: "feature", domain: "personal", title, assignee: "wa", body: "x" })).json()) as { id: string }).id;
   const a = await mk("Alpha plan");
   const b = await mk("Howler plan");
   const c = await mk("Ranger plan");
@@ -108,7 +113,9 @@ describe("offline acceptance: the hub is stopped, the wolf keeps working, the hu
     const den = tmp("offline-den-");
     const env = { WORK_ENDPOINT: r.url, WORK_TOKEN: r.worker } as never;
     const tasks = createTasksExtension({}, { wolfDen: den, wolfName: "wa", domains: ["personal"], wolfConfig: {}, env });
-    const query = await tasks.tools!.find((t) => t.name === "task_query")!.execute({ domain: "personal" }, { cwd: den, wolfDen: den, wolfName: "wa", conversationId: 1 } as never);
+    const query = await tasks
+      .tools!.find((t) => t.name === "task_query")!
+      .execute({ domain: "personal" }, { cwd: den, wolfDen: den, wolfName: "wa", conversationId: 1 } as never);
     const answer = query.content[0].text as string;
     expect(answer).toContain("Alpha plan");
     expect(answer).toMatch(/from local copy, 5 min old/);
@@ -121,7 +128,17 @@ describe("offline acceptance: the hub is stopped, the wolf keeps working, the hu
     const etagOf = (id: string) => readWorkCopy(r.copyDir)!.entries.find((e) => e.id === id)!.etag; // what a wolf reading the copy offline would send
     const outbox = new Outbox(tmp("offline-box-"));
     outbox.enqueue({ type: "work", wolf: "wa", method: "PATCH", path: `/v1/work/${r.b}`, body: { note: "one-note" }, ifMatch: etagOf(r.b) }, "w1");
-    outbox.enqueue({ type: "record", wolf: "wa", method: "POST", path: `/v1/work/${r.c}/record`, body: { lines: [{ kind: "decision", text: "rec-two" }] }, ifMatch: etagOf(r.c) }, "w2");
+    outbox.enqueue(
+      {
+        type: "record",
+        wolf: "wa",
+        method: "POST",
+        path: `/v1/work/${r.c}/record`,
+        body: { lines: [{ kind: "decision", text: "rec-two" }] },
+        ifMatch: etagOf(r.c),
+      },
+      "w2",
+    );
     const event = { v: 1, id: "ev-3", pack: "", ts: 1_700_000_000_000, ttlMs: 60_000, actor: { kind: "wolf", wolf: "wa" }, verb: "shipped" };
     outbox.enqueue({ type: "activity", wolf: "wa", method: "POST", path: "/v1/activity", body: { events: [event] } }, "ev-3");
     outbox.enqueue({ type: "contribution", wolf: "wa", method: "POST", path: "/v1/contributions", body: { denTopicId: "t" } }, "c4");
@@ -168,17 +185,32 @@ describe("offline acceptance: the hub is stopped, the wolf keeps working, the hu
 
   it("pack runtime: with the hub down it keeps the cached pack and restarts nothing; back with an unchanged ETag it writes nothing and restarts nothing", async () => {
     const dir = tmp("offline-pack-");
-    const pack = PackFileSchema.parse({ version: 1, revision: 1, pack: { id: "demo", name: "Demo pack", owner: "owner" }, machines: { howler: { roles: ["worker"] } }, wolves: { alpha: { machine: "howler" } } });
+    const pack = PackFileSchema.parse({
+      version: 1,
+      revision: 1,
+      pack: { id: "demo", name: "Demo pack", owner: "owner" },
+      machines: { howler: { roles: ["worker"] } },
+      wolves: { alpha: { machine: "howler" } },
+    });
     let hubUp = true;
     const sent: Array<string | undefined> = [];
     const fetchPack = (async (_u: unknown, init?: RequestInit) => {
       if (!hubUp) throw new TypeError("fetch failed");
       const none = (init?.headers as Record<string, string> | undefined)?.["if-none-match"];
       sent.push(none);
-      return none === '"e1.1"' ? new Response(null, { status: 304, headers: { etag: '"e1.1"' } }) : new Response(JSON.stringify({ pack }), { status: 200, headers: { etag: '"e1.1"' } });
+      return none === '"e1.1"'
+        ? new Response(null, { status: 304, headers: { etag: '"e1.1"' } })
+        : new Response(JSON.stringify({ pack }), { status: 200, headers: { etag: '"e1.1"' } });
     }) as typeof fetch;
     const calls: Array<PackFile | undefined> = [];
-    const rt = createPackRuntime({ hubUrl: "http://hub.invalid", token: "t", stateDir: dir, fetch: fetchPack, localPollMs: 3_600_000, onChange: (_p, prev) => void calls.push(prev) });
+    const rt = createPackRuntime({
+      hubUrl: "http://hub.invalid",
+      token: "t",
+      stateDir: dir,
+      fetch: fetchPack,
+      localPollMs: 3_600_000,
+      onChange: (_p, prev) => void calls.push(prev),
+    });
     await rt.syncNow();
     expect(calls).toEqual([undefined]); // the first apply: no previous pack, so nothing restarts
     const held = rt.pack();

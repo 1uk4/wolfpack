@@ -7,7 +7,10 @@ import { parseWorkspaceFile } from "./workspace-file.js";
 
 const tmp = () => mkdtempSync(join(tmpdir(), "ws-discover-"));
 const yaml = (name: string, extra = "") => `version: 1\nname: ${name}\n${extra}`;
-const put = (p: string, text: string) => { mkdirSync(join(p, ".."), { recursive: true }); writeFileSync(p, text); };
+const put = (p: string, text: string) => {
+  mkdirSync(join(p, ".."), { recursive: true });
+  writeFileSync(p, text);
+};
 
 describe("workspace.yaml domain", () => {
   it("defaults to name and can be set", () => {
@@ -41,7 +44,10 @@ describe("listRepos", () => {
   it("keeps a group folder and the repo inside it", () => {
     const dir = tmp();
     mkdirSync(join(dir, "group", "repo1", ".git"), { recursive: true });
-    expect(listRepos(dir)).toEqual([{ name: "group", rel: "group", kind: "folder" }, { name: "repo1", rel: "group/repo1", kind: "git" }]);
+    expect(listRepos(dir)).toEqual([
+      { name: "group", rel: "group", kind: "folder" },
+      { name: "repo1", rel: "group/repo1", kind: "git" },
+    ]);
   });
   it("marks git repos (.git or bare), other dirs as folders, and does not descend into repos", () => {
     const dir = tmp();
@@ -54,14 +60,16 @@ describe("listRepos", () => {
     mkdirSync(join(dir, "grp", "repo-c", ".git"), { recursive: true });
     writeFileSync(join(dir, "file.txt"), "x");
     const r = listRepos(dir);
-    expect(r).toEqual([
-      { name: "bare.git", rel: "bare.git", kind: "git" },
-      { name: "docs", rel: "docs", kind: "folder" },
-      { name: "grp", rel: "grp", kind: "folder" },
-      { name: "repo-c", rel: "grp/repo-c", kind: "git" },
-      { name: "repo-a", rel: "repo-a", kind: "git" },
-      { name: "repo-b", rel: "repo-b", kind: "git" },
-    ].sort((a, b) => (a.rel < b.rel ? -1 : 1)));
+    expect(r).toEqual(
+      [
+        { name: "bare.git", rel: "bare.git", kind: "git" },
+        { name: "docs", rel: "docs", kind: "folder" },
+        { name: "grp", rel: "grp", kind: "folder" },
+        { name: "repo-c", rel: "grp/repo-c", kind: "git" },
+        { name: "repo-a", rel: "repo-a", kind: "git" },
+        { name: "repo-b", rel: "repo-b", kind: "git" },
+      ].sort((a, b) => (a.rel < b.rel ? -1 : 1)),
+    );
   });
 });
 
@@ -80,7 +88,15 @@ describe("listRepos with the main repo outside the workspace", () => {
     put(join(ws, "feat-a", ".git"), `gitdir: ${root}/main/.git/worktrees/a\n`);
     put(join(ws, "feat-b", ".git"), `gitdir: ${root}/main/.git/worktrees/b\n`);
     put(join(root, "main/.git/worktrees/b/HEAD"), "ref: refs/heads/wolf/wren\n");
-    expect(listRepos(ws, "wren").filter((r) => r.kind === "git").map((r) => r.name)).toEqual(["feat-b"]);
-    expect(listRepos(ws).filter((r) => r.kind === "git").map((r) => r.name)).toEqual(["feat-a"]);
+    expect(
+      listRepos(ws, "wren")
+        .filter((r) => r.kind === "git")
+        .map((r) => r.name),
+    ).toEqual(["feat-b"]);
+    expect(
+      listRepos(ws)
+        .filter((r) => r.kind === "git")
+        .map((r) => r.name),
+    ).toEqual(["feat-a"]);
   });
 });

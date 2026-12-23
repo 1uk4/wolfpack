@@ -1,14 +1,24 @@
 {
   "name": "@wolfpack/hubd",
+  "description": "The pack hub: one HTTP server for the work ledger, knowledge base, activity, presence and device pairing, relaying to wolves on each machine.",
   "license": "AGPL-3.0-only",
   "version": "0.1.0",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
-  "bin": { "hubd": "dist/cli/cli.js" },
+  "bin": {
+    "hubd": "dist/cli/cli.js"
+  },
   "exports": {
-    ".": "./dist/index.js",
-    "./cli": "./dist/cli/cli.js"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./cli": {
+      "types": "./dist/cli/cli.d.ts",
+      "default": "./dist/cli/cli.js"
+    },
+    "./package.json": "./package.json"
   },
   "scripts": {
     "build": "tsc --build",
@@ -34,6 +44,11 @@
   "devDependencies": {
     "@types/node": "^22.0.0",
     "@types/ws": "^8.18.2",
+    "esbuild": "^0.28.0",
     "typescript": "^5.7.0"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22.18"
   }
 }

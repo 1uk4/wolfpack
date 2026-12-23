@@ -24,8 +24,14 @@ function eventFilter(ev: unknown, a: { query?: Record<string, unknown> }): unkno
   return matchesEventFilter(q.data, { type: String(e.type), ...(workspace !== undefined ? { workspace } : {}) }) ? ev : undefined;
 }
 
-export interface MockEventFrame { id: string; event?: Record<string, unknown> }
-export interface MockEventConn { frames: MockEventFrame[]; drop?: boolean }
+export interface MockEventFrame {
+  id: string;
+  event?: Record<string, unknown>;
+}
+export interface MockEventConn {
+  frames: MockEventFrame[];
+  drop?: boolean;
+}
 
 /** Levers a test pulls on the mock; not part of the v1 interface. */
 export interface MockControl {
@@ -41,7 +47,10 @@ export interface MockControl {
 export type MockV1Client = V1Api & { readonly mock: MockControl };
 
 type Impl = { [NS in keyof V1Api]?: Partial<V1Api[NS]> };
-interface Entry { item: Record<string, unknown>; rev: number }
+interface Entry {
+  item: Record<string, unknown>;
+  rev: number;
+}
 
 export function createMockV1Client(): MockV1Client {
   const work = new Map<string, Entry>();
@@ -67,19 +76,28 @@ export function createMockV1Client(): MockV1Client {
 
   const impl: Impl = {
     wolves: {
-      list: async (args) => paged(wolves.map((w) => ({ id: w, name: w, state: "online", status: "online" })), args?.query),
+      list: async (args) =>
+        paged(
+          wolves.map((w) => ({ id: w, name: w, state: "online", status: "online" })),
+          args?.query,
+        ),
     },
     work: {
       create: async ({ body }) => {
         if (Array.isArray(body)) throw new V1ClientError("invalid_local", "work.create takes one item against today's hub (no array form)");
         const id = `w${work.size + 1}`;
-        const entry: Entry = { item: { id, title: body.title, kind: body.kind, stage: body.stage ?? "todo", domain: body.domain, assignee: body.assignee }, rev: 1 };
+        const entry: Entry = {
+          item: { id, title: body.title, kind: body.kind, stage: body.stage ?? "todo", domain: body.domain, assignee: body.assignee },
+          rev: 1,
+        };
         work.set(id, entry);
         return { item: view(entry) as never };
       },
       list: async (args) => {
         const q = args?.query ?? {};
-        const all = [...work.values()].map((e) => e.item).filter((i) => i.domain === q.workspace && (q.stage === undefined || i.stage === q.stage) && (q.assignee === undefined || i.assignee === q.assignee));
+        const all = [...work.values()]
+          .map((e) => e.item)
+          .filter((i) => i.domain === q.workspace && (q.stage === undefined || i.stage === q.stage) && (q.assignee === undefined || i.assignee === q.assignee));
         return paged(all.map((i) => ({ ...i, dependsOn: [] })) as never[], q);
       },
       update: async ({ path, body }, extra) => {
@@ -149,7 +167,8 @@ export function createMockV1Client(): MockV1Client {
         check(route.params, args.path ?? {}, "path params");
         check(route.query, args.query ?? {}, "query");
         if (route.body) check(route.body, body, "body");
-        if (!handler) throw new V1ClientError("unavailable", `${o.method} ${o.path} has no handler in the mock client`, { owner: "mock", route: `${o.method} ${o.path}` });
+        if (!handler)
+          throw new V1ClientError("unavailable", `${o.method} ${o.path} has no handler in the mock client`, { owner: "mock", route: `${o.method} ${o.path}` });
         return { handler };
       };
       const isWrite = o.method === "POST" || (o.method === "PATCH" && o.path === "/v1/work");
@@ -186,9 +205,15 @@ export function createMockV1Client(): MockV1Client {
     }
   }
   const mock: MockControl = {
-    failNext: (f) => { failures.push(f); },
+    failNext: (f) => {
+      failures.push(f);
+    },
     calls: () => calls,
-    scriptEvents: (c) => { conns = c; opened = 0; cursors.length = 0; },
+    scriptEvents: (c) => {
+      conns = c;
+      opened = 0;
+      cursors.length = 0;
+    },
     resumeCursors: () => cursors,
   };
   return Object.assign(withNearest(api as never as { kb: { search(a: never): Promise<never> } }), { mock }) as unknown as MockV1Client;

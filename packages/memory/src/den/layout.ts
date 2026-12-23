@@ -15,11 +15,7 @@ import { writeFileAtomic } from "../pool/atomic-write.js";
 /** The legacy-layout topics directory: `<den>/memory/topics`. */
 export const denTopicsDir = (den: string): string => join(den, "memory", "topics");
 
-export type Place =
-  | { kind: "workspace"; workspace: string }
-  | { kind: "pack" }
-  | { kind: "inbox" }
-  | { kind: "legacy" };
+export type Place = { kind: "workspace"; workspace: string } | { kind: "pack" } | { kind: "inbox" } | { kind: "legacy" };
 
 export type DenLayout = "legacy" | "focus";
 
@@ -34,8 +30,24 @@ export const LAYOUT_FOCUS_V1 = "focus-v1";
  * conversations, sessions: engine per-conversation and session dirs; pack, inbox: the F9c places; archive: a den-level folder name kept free.
  */
 export const RESERVED_DIRS: readonly string[] = [
-  "memory", "wolfd", "factory", "conversations", "sessions", ".memory", "kb", "logs", "usage",
-  "extensions", "skills", "viz", "attachments", "tasks", "ledger", "pack", "inbox", "archive",
+  "memory",
+  "wolfd",
+  "factory",
+  "conversations",
+  "sessions",
+  ".memory",
+  "kb",
+  "logs",
+  "usage",
+  "extensions",
+  "skills",
+  "viz",
+  "attachments",
+  "tasks",
+  "ledger",
+  "pack",
+  "inbox",
+  "archive",
 ];
 
 /** A workspace name is one safe path segment that is not a reserved directory. */
@@ -62,16 +74,25 @@ export async function writeLayoutMarker(den: string, now: Date): Promise<void> {
 
 export function placeDir(den: string, place: Place): string {
   switch (place.kind) {
-    case "legacy": return denTopicsDir(den);
+    case "legacy":
+      return denTopicsDir(den);
     case "workspace":
       if (!isValidWorkspaceName(place.workspace)) throw new Error(`invalid workspace name: ${JSON.stringify(place.workspace)}`);
       return join(den, place.workspace, "topics");
-    case "pack": return join(den, "pack", "topics");
-    case "inbox": return join(den, "inbox");
+    case "pack":
+      return join(den, "pack", "topics");
+    case "inbox":
+      return join(den, "inbox");
   }
 }
 
-const isDir = (p: string): boolean => { try { return statSync(p).isDirectory(); } catch { return false; } };
+const isDir = (p: string): boolean => {
+  try {
+    return statSync(p).isDirectory();
+  } catch {
+    return false;
+  }
+};
 
 /** Places that exist in this den. Legacy layout: just legacy. Focus layout: pack, inbox, then workspaces by name. */
 export function listPlaces(den: string): Place[] {
@@ -80,7 +101,11 @@ export function listPlaces(den: string): Place[] {
   if (isDir(join(den, "pack", "topics"))) out.push({ kind: "pack" });
   if (isDir(join(den, "inbox"))) out.push({ kind: "inbox" });
   let names: string[] = [];
-  try { names = readdirSync(den).sort(); } catch { /* no den */ }
+  try {
+    names = readdirSync(den).sort();
+  } catch {
+    /* no den */
+  }
   for (const name of names) {
     if (!isValidWorkspaceName(name) || !isDir(join(den, name, "topics"))) continue;
     out.push({ kind: "workspace", workspace: name });

@@ -33,7 +33,9 @@ function makeRoots(): KbRoots {
 
 describe("work-ops", () => {
   let roots: KbRoots;
-  beforeEach(() => { roots = makeRoots(); });
+  beforeEach(() => {
+    roots = makeRoots();
+  });
 
   describe("archived flag (F6-11)", () => {
     const mk = (stage: "plan" | "shipped" = "shipped") => createWork(roots, { kind: "feature", domain: "acme", title: "alpha", assignee: "owner", stage }).item;
@@ -44,6 +46,14 @@ describe("work-ops", () => {
       expect(first.item).toMatchObject({ archived: true, stage: "shipped" });
       expect(first.event).toMatchObject({ type: "work.archived" });
       expect(archiveWork(roots, f.id).event).toBeNull();
+      // the returned item is the caller's own: mutating it must not leak into the shared fold (frozen items under test would throw)
+      first.item.title = "mutated";
+      first.item.dependsOn.push("work-acme-Zz00000" as never);
+      expect(loadWorkState(roots).get(f.id)!.title).toBe("alpha");
+      expect(loadWorkState(roots).get(f.id)!.dependsOn).toEqual([]);
+      const again = archiveWork(roots, f.id).item;
+      again.title = "mutated2";
+      expect(loadWorkState(roots).get(f.id)!.title).toBe("alpha");
       expect(readFileSync(resolveWorkItem(roots, "acme", f.id)!.filePath, "utf-8")).toContain("archived: true");
       expect(resolveWorkItem(roots, "acme", f.id)!.item.archived).toBe(true);
     });
@@ -59,7 +69,16 @@ describe("work-ops", () => {
       const b = mk("plan");
       const legacy = (o: object) => appendFileSync(workLedgerFile(roots), JSON.stringify(o) + "\n");
       legacy({ type: "work.staged", id: a.id, at: "2026-11-20 09:00", to: "archived" });
-      legacy({ type: "work.created", id: "work-acme-Zzzzzzz", at: "2026-11-20 09:00", kind: "task", domain: "acme", title: "ranger", assignee: "owner", stage: "archived" });
+      legacy({
+        type: "work.created",
+        id: "work-acme-Zzzzzzz",
+        at: "2026-11-20 09:00",
+        kind: "task",
+        domain: "acme",
+        title: "ranger",
+        assignee: "owner",
+        stage: "archived",
+      });
       const res = migrateArchivedStages(roots);
       expect(res.migrated.sort()).toEqual([a.id, "work-acme-Zzzzzzz"].sort());
       expect(readFileSync(workLedgerFile(roots), "utf-8")).not.toContain('"archived",');
@@ -123,12 +142,10 @@ describe("work-ops", () => {
   it("createWork rejects an invalid event without touching the ledger", () => {
     createWork(roots, { kind: "task", domain: "wolfpack", title: "ok", assignee: "owner" });
 
-    expect(() =>
-      createWork(roots, { kind: "task", domain: "wolfpack", title: "bad", assignee: "owner", partOf: "not-a-work-id" })
-    ).toThrow(/parent work item not-a-work-id not found/);
-    expect(() =>
-      createWork(roots, { kind: "task", domain: "wolfpack", title: "", assignee: "owner" })
-    ).toThrow(/title/);
+    expect(() => createWork(roots, { kind: "task", domain: "wolfpack", title: "bad", assignee: "owner", partOf: "not-a-work-id" })).toThrow(
+      /parent work item not-a-work-id not found/,
+    );
+    expect(() => createWork(roots, { kind: "task", domain: "wolfpack", title: "", assignee: "owner" })).toThrow(/title/);
 
     expect(readWorkLedger(roots)).toHaveLength(1); // only "ok"
   });
@@ -351,7 +368,13 @@ describe("work-ops", () => {
   it("regenerates the .md frontmatter from the ledger; a hand-edited file is never read back as input", () => {
     const { id, item } = createWork(roots, { kind: "task", domain: "acme", title: "alpha", assignee: "owner" });
     const file = resolveWorkItem(roots, "acme", id)!.filePath;
-    writeFileSync(file, readFileSync(file, "utf-8").replace('title: "alpha"', 'title: "tampered"').replace("stage: plan", "stage: shipped").replace("assignee: owner", "assignee: mallory"));
+    writeFileSync(
+      file,
+      readFileSync(file, "utf-8")
+        .replace('title: "alpha"', 'title: "tampered"')
+        .replace("stage: plan", "stage: shipped")
+        .replace("assignee: owner", "assignee: mallory"),
+    );
     expect(loadWorkState(roots).get(id)).toMatchObject({ title: "alpha", stage: item.stage, assignee: "owner" });
     assignWork(roots, id, "alpha");
     const text = readFileSync(file, "utf-8");
@@ -402,7 +425,11 @@ describe("work-ops", () => {
       const make = () => createWork(roots, { kind: "task", domain: "wolfpack", title: "late", assignee: "owner", partOf: feat.id });
       expect(make).toThrow(/has graduated \(\d{4}-\d{2}-\d{2}\); file this under an open feature or at the top level/);
       expect(make).toThrow(feat.id);
-      try { make(); } catch (e) { expect((e as { code?: string }).code).toBe("parent_closed"); }
+      try {
+        make();
+      } catch (e) {
+        expect((e as { code?: string }).code).toBe("parent_closed");
+      }
     });
 
     it("refuses to create under an archived feature", () => {
@@ -524,7 +551,8 @@ describe("work-ops", () => {
 
     it("the last task shipping moves the feature to shipped with one staged event and no noted event", () => {
       const f = feat();
-      const a = task(f.id), b = task(f.id);
+      const a = task(f.id),
+        b = task(f.id);
       stageWork(roots, a.id, "shipped");
       expect(stageOf(f.id)).toBe("in_build");
       stageWork(roots, b.id, "live");
@@ -550,12 +578,20 @@ describe("work-ops", () => {
       expect(stageOf(f.id)).toBe("shipped");
       stageWork(roots, a.id, "in_build");
       expect(stageOf(f.id)).toBe("in_build");
-      expect(readWorkLedger(roots).filter((e) => e.id === f.id).at(-1)).toMatchObject({ type: "work.staged", to: "in_build" });
+      expect(
+        readWorkLedger(roots)
+          .filter((e) => e.id === f.id)
+          .at(-1),
+      ).toMatchObject({ type: "work.staged", to: "in_build" });
       stageWork(roots, a.id, "shipped");
       expect(stageOf(f.id)).toBe("shipped");
       task(f.id);
       expect(stageOf(f.id)).toBe("in_build");
-      expect(stagedEvents(f.id).map((e) => (e as { to: string }).to).slice(-4)).toEqual(["shipped", "in_build", "shipped", "in_build"]);
+      expect(
+        stagedEvents(f.id)
+          .map((e) => (e as { to: string }).to)
+          .slice(-4),
+      ).toEqual(["shipped", "in_build", "shipped", "in_build"]);
     });
 
     it("leaves no-task, standing, graduated and archived features alone", () => {
@@ -577,8 +613,10 @@ describe("work-ops", () => {
     });
 
     it("moving a task out of or into a feature recomputes both", () => {
-      const a = feat(), b = feat();
-      const t1 = task(a.id, "shipped"), t2 = task(a.id);
+      const a = feat(),
+        b = feat();
+      const t1 = task(a.id, "shipped"),
+        t2 = task(a.id);
       const t3 = task(b.id, "shipped");
       expect(stageOf(a.id)).toBe("in_build");
       expect(stageOf(b.id)).toBe("shipped");
@@ -588,7 +626,8 @@ describe("work-ops", () => {
       moveWork(roots, t2.id, a.id);
       expect(stageOf(a.id)).toBe("in_build");
       expect(stageOf(b.id)).toBe("shipped");
-      void t1; void t3;
+      void t1;
+      void t3;
     });
   });
 });

@@ -3,10 +3,10 @@
 import type { ComponentType } from "react";
 import { parseToolView } from "../../model/tool-parse";
 import type { ViewPart } from "../../model/view-types";
-import { FindView } from "./FindView";
-import { GrepView } from "./GrepView";
-import { LsView } from "./LsView";
-import { ReadView } from "./ReadView";
+import { FindView } from "./find-view";
+import { GrepView } from "./grep-view";
+import { LsView } from "./ls-view";
+import { ReadView } from "./read-view";
 
 type ArtifactProps = { part: ViewPart };
 
@@ -14,19 +14,19 @@ const parseOf = (part: ViewPart) => parseToolView(part.type.slice("tool-".length
 
 /** One stable component, so a re-render of the thread keeps a card's "show more" state. */
 function RichToolView({ part }: ArtifactProps) {
-	const view = parseOf(part);
-	switch (view?.kind) {
-		case "read":
-			return <ReadView view={view} />;
-		case "ls":
-			return <LsView view={view} />;
-		case "find":
-			return <FindView view={view} />;
-		case "grep":
-			return <GrepView view={view} />;
-		default:
-			return null;
-	}
+  const view = parseOf(part);
+  switch (view?.kind) {
+    case "read":
+      return <ReadView view={view} />;
+    case "ls":
+      return <LsView view={view} />;
+    case "find":
+      return <FindView view={view} />;
+    case "grep":
+      return <GrepView view={view} />;
+    default:
+      return null;
+  }
 }
 
 /**
@@ -34,6 +34,6 @@ function RichToolView({ part }: ArtifactProps) {
  * undefined for anything else: the generic row then shows the raw output.
  */
 export function richArtifact(part: ViewPart): { Renderer: ComponentType<ArtifactProps>; part: ViewPart } | undefined {
-	if (part.state !== "output-available" || !parseOf(part)) return undefined;
-	return { Renderer: RichToolView, part };
+  if (part.state !== "output-available" || !parseOf(part)) return undefined;
+  return { Renderer: RichToolView, part };
 }

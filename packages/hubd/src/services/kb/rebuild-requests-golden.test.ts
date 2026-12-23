@@ -6,8 +6,14 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createRebuildRequester, planHash, rebuildRequestsFile } from "./rebuild-requests.js";
 
 const dirs: string[] = [];
-afterEach(() => { while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true }); });
-const mkdir = () => { const d = mkdtempSync(join(tmpdir(), "rebuild-golden-")); dirs.push(d); return d; };
+afterEach(() => {
+  while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true });
+});
+const mkdir = () => {
+  const d = mkdtempSync(join(tmpdir(), "rebuild-golden-"));
+  dirs.push(d);
+  return d;
+};
 const NOW = Date.parse("2026-11-21T00:00:00Z");
 const plan = { planId: "p1", domain: "wp", sectionIds: ["s1"], assignment: [["e1", "s1"]] as Array<[string, string]> };
 

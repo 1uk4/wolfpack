@@ -13,18 +13,22 @@ import { EMBED, SWEEP } from "@wolfpack/engine";
 import { performance } from "node:perf_hooks";
 import type { Timings } from "../sweep/timings.js";
 import { listEntryFiles, readEntryCached, listDomainDirs, hasEntriesDir } from "@wolfpack/kb-store/store";
-import { ensureDir, removeState, writeStateAtomic, readState, statState, appendStateAsync, writeStateAtomicAsync, readStateAsync, statStateAsync } from "./curator-state.js";
+import {
+  ensureDir,
+  removeState,
+  writeStateAtomic,
+  readState,
+  statState,
+  appendStateAsync,
+  writeStateAtomicAsync,
+  readStateAsync,
+  statStateAsync,
+} from "./curator-state.js";
 import { InfraError } from "./backoff.js";
 import { createOnnxEmbedFn } from "./embed-onnx.js";
 import { entrySummary } from "@wolfpack/kb-store/store";
 export { entrySummary };
-import {
-  type KbRoots,
-  type Registry,
-  contentHash,
-  vectorsDir,
-  now,
-} from "@wolfpack/kb-store/shared";
+import { type KbRoots, type Registry, contentHash, vectorsDir, now } from "@wolfpack/kb-store/shared";
 
 import type { Vector, Embedder } from "@wolfpack/kb-core/embedder";
 export type { Vector, Embedder };
@@ -98,12 +102,7 @@ export function isNomicModel(model: string): boolean {
  * get the matching `search_document: ` / `search_query: ` prefix (eval config
  * C3), for any other model no prefix. `model` defaults to the configured one.
  */
-export function embedInput(parts: {
-  title?: string;
-  summary?: string;
-  role: "document" | "query";
-  model?: string;
-}): string {
+export function embedInput(parts: { title?: string; summary?: string; role: "document" | "query"; model?: string }): string {
   const model = parts.model ?? resolveEmbedConfig().model;
   const prefix = isNomicModel(model) ? `search_${parts.role}: ` : "";
   const text = [parts.title, parts.summary]
@@ -112,7 +111,6 @@ export function embedInput(parts: {
     .join("\n");
   return (prefix + text).slice(0, EMBED.inputMaxChars);
 }
-
 
 interface CacheMeta {
   model: string;
@@ -164,10 +162,7 @@ const loadedCaches = new Map<string, LoadedCache>();
 
 const statCache = statState;
 
-export function createEmbedder(
-  roots: KbRoots,
-  config: EmbedConfig = resolveEmbedConfig()
-): CachedEmbedder {
+export function createEmbedder(roots: KbRoots, config: EmbedConfig = resolveEmbedConfig()): CachedEmbedder {
   const onnx = config.provider === "onnx";
   // ONNX vectors differ slightly from Ollama GGUF ones: never mix them in one cache.
   const cacheModel = onnx ? `${config.model}+onnx` : config.model;
@@ -191,12 +186,34 @@ export function createEmbedder(
   let state = loadedCaches.get(cachePath);
   // One state (and one write queue) per file. A different model means the file was just discarded above, so the shared state is reset in place rather than a second queue made on the same file.
   if (!state) {
-    state = { mtimeMs: 0, size: 0, model: cacheModel, vectors: new Map(), lines: 0, queue: Promise.resolve(), loaded: false, pending: new Set(), dirty: false, needsNewline: false };
+    state = {
+      mtimeMs: 0,
+      size: 0,
+      model: cacheModel,
+      vectors: new Map(),
+      lines: 0,
+      queue: Promise.resolve(),
+      loaded: false,
+      pending: new Set(),
+      dirty: false,
+      needsNewline: false,
+    };
     loadedCaches.set(cachePath, state);
   } else if (state.model !== cacheModel) {
     // The old embedder keeps its own (now stale) state and Map. The new state's queue starts after the old one drains, and a stale append is skipped, so no old-model vector reaches the new file.
     const old = state;
-    state = { mtimeMs: 0, size: 0, model: cacheModel, vectors: new Map(), lines: 0, queue: old.queue, loaded: false, pending: new Set(), dirty: false, needsNewline: false };
+    state = {
+      mtimeMs: 0,
+      size: 0,
+      model: cacheModel,
+      vectors: new Map(),
+      lines: 0,
+      queue: old.queue,
+      loaded: false,
+      pending: new Set(),
+      dirty: false,
+      needsNewline: false,
+    };
     loadedCaches.set(cachePath, state);
   }
   const st0 = state;
@@ -205,7 +222,10 @@ export function createEmbedder(
   /** Run `fn` after every earlier disk operation on this cache. */
   function enqueue<T>(fn: () => Promise<T>): Promise<T> {
     const run = st0.queue.then(fn);
-    st0.queue = run.then(() => undefined, () => undefined);
+    st0.queue = run.then(
+      () => undefined,
+      () => undefined,
+    );
     return run;
   }
 
@@ -283,9 +303,10 @@ export function createEmbedder(
         signal: AbortSignal.timeout(SWEEP.embedTimeoutMs),
       });
     } catch (err) {
-      const why = err instanceof Error && err.name === "TimeoutError"
-        ? `timed out after ${Math.round(SWEEP.embedTimeoutMs / 1000)}s`
-        : `unreachable (${err instanceof Error ? err.message : String(err)})`;
+      const why =
+        err instanceof Error && err.name === "TimeoutError"
+          ? `timed out after ${Math.round(SWEEP.embedTimeoutMs / 1000)}s`
+          : `unreachable (${err instanceof Error ? err.message : String(err)})`;
       throw new InfraError(`Ollama ${why}`, { cause: err });
     }
     if (!res.ok) {
@@ -314,13 +335,13 @@ export function createEmbedder(
       // Persist incrementally (append the vector) + keep meta current; disk work is queued behind any compact.
       try {
         await enqueue(async () => {
-        if (loadedCaches.get(cachePath) !== st0) return; // a newer embedder (other model) owns the file now
-        const prefix = st0.needsNewline ? "\n" : "";
-        await appendStateAsync(cachePath, prefix + JSON.stringify({ hash, vec }) + "\n");
-        st0.needsNewline = false;
-        st0.pending.delete(hash);
-        st0.lines++;
-        await refreshStamp();
+          if (loadedCaches.get(cachePath) !== st0) return; // a newer embedder (other model) owns the file now
+          const prefix = st0.needsNewline ? "\n" : "";
+          await appendStateAsync(cachePath, prefix + JSON.stringify({ hash, vec }) + "\n");
+          st0.needsNewline = false;
+          st0.pending.delete(hash);
+          st0.lines++;
+          await refreshStamp();
         });
       } catch (err) {
         // The vector never reached the file: forget it so a later embed retries and the line count stays true.
@@ -350,7 +371,12 @@ export function createEmbedder(
           if (dropped === 0 && st0.lines === cache.size - st0.pending.size && !st0.dirty) return 0;
           const chunks: string[] = [];
           for (let i = 0; i < kept.length; i += 100) {
-            chunks.push(kept.slice(i, i + 100).map(([h, v]) => JSON.stringify({ hash: h, vec: v }) + "\n").join(""));
+            chunks.push(
+              kept
+                .slice(i, i + 100)
+                .map(([h, v]) => JSON.stringify({ hash: h, vec: v }) + "\n")
+                .join(""),
+            );
             await yieldToLoop();
           }
           const now = await statStateAsync(cachePath);
@@ -434,6 +460,17 @@ function* scanEntries(roots: KbRoots, model: string): Generator<ScannedEntry> {
 /** Cache keys of the entries on disk now (no embedding): what a compaction keeps. */
 export function currentEntryHashes(roots: KbRoots, model: string = resolveEmbedConfig().model): Set<string> {
   return new Set([...scanEntries(roots, model)].map((e) => e.hash));
+}
+
+/** currentEntryHashes that yields to the event loop every YIELD_EVERY entries (the tick calls this one). */
+export async function currentEntryHashesAsync(roots: KbRoots, model: string = resolveEmbedConfig().model): Promise<Set<string>> {
+  const out = new Set<string>();
+  let n = 0;
+  for (const e of scanEntries(roots, model)) {
+    out.add(e.hash);
+    if (++n % YIELD_EVERY === 0) await yieldToLoop();
+  }
+  return out;
 }
 
 /**

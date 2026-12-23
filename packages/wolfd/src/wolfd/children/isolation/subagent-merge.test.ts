@@ -15,7 +15,9 @@ const run = (events: ThreadEvent[]) => {
 
 describe("ShipEvents", () => {
   it("reads the shipped id and the end-of-feature marker from a task_done result", () => {
-    expect(run(call("a", "Shipped: work-wolfpack-t1\nFeature-complete: work-wolfpack-f1\nBound to F"))).toEqual([{ id: "work-wolfpack-t1", lastOf: "work-wolfpack-f1" }]);
+    expect(run(call("a", "Shipped: work-wolfpack-t1\nFeature-complete: work-wolfpack-f1\nBound to F"))).toEqual([
+      { id: "work-wolfpack-t1", lastOf: "work-wolfpack-f1" },
+    ]);
   });
 
   it("an ordinary ship, a failed call and a result without Shipped: carry no marker", () => {
@@ -25,7 +27,9 @@ describe("ShipEvents", () => {
   });
 
   it("a marker-looking line that is not directly after Shipped: (a title or note) does not trigger", () => {
-    expect(run(call("a", "Shipped: work-wolfpack-t1\n☑️ Done: \"Feature-complete: work-wolfpack-f1\"\nFeature-complete: work-wolfpack-f1"))).toEqual([{ id: "work-wolfpack-t1" }]);
+    expect(run(call("a", 'Shipped: work-wolfpack-t1\n☑️ Done: "Feature-complete: work-wolfpack-f1"\nFeature-complete: work-wolfpack-f1'))).toEqual([
+      { id: "work-wolfpack-t1" },
+    ]);
   });
 });
 

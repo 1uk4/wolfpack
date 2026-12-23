@@ -48,11 +48,9 @@ export const OUTCOMES_HEADING = "## Outcomes";
 // ── Marker syntax ────────────────────────────────────────────────────────
 const CHILDREN_OPEN = "<!-- rollup:children -->";
 const CHILDREN_CLOSE = "<!-- /rollup:children -->";
-const TOTALS_OPEN_RE =
-  /<!--\s*rollup:totals\s+keys="([^"]+)"\s*-->/;
+const TOTALS_OPEN_RE = /<!--\s*rollup:totals\s+keys="([^"]+)"\s*-->/;
 const TOTALS_CLOSE = "<!-- /rollup:totals -->";
-const ITEM_OPEN_RE =
-  /<!--\s*rollup:item\s+id=([a-zA-Z0-9_-]+)\s+when=(\d{4}-\d{2}-\d{2})\s*-->/g;
+const ITEM_OPEN_RE = /<!--\s*rollup:item\s+id=([a-zA-Z0-9_-]+)\s+when=(\d{4}-\d{2}-\d{2})\s*-->/g;
 const ITEM_CLOSE = "<!-- /rollup:item -->";
 
 // ── Public: extract distilled content from a child task body ─────────────
@@ -156,11 +154,7 @@ export interface ChildMeta {
  * Returns the mutated parent body. If the parent body has no children zone,
  * returns it unchanged (opt-in via marker presence).
  */
-export function upsertRollupBlock(
-  parentBody: string,
-  child: ChildMeta,
-  distilled: string
-): string {
+export function upsertRollupBlock(parentBody: string, child: ChildMeta, distilled: string): string {
   const zone = findZone(parentBody, CHILDREN_OPEN, CHILDREN_CLOSE);
   if (!zone) return parentBody;
 
@@ -182,12 +176,13 @@ export function upsertRollupBlock(
   blocks.sort((a, b) => a.when.localeCompare(b.when));
 
   const rendered =
-    "\n" + blocks.map((b) => b.content).join("\n\n").trim() + "\n";
-  return (
-    parentBody.slice(0, zone.innerStart) +
-    rendered +
-    parentBody.slice(zone.innerEnd)
-  );
+    "\n" +
+    blocks
+      .map((b) => b.content)
+      .join("\n\n")
+      .trim() +
+    "\n";
+  return parentBody.slice(0, zone.innerStart) + rendered + parentBody.slice(zone.innerEnd);
 }
 
 interface Block {
@@ -198,11 +193,7 @@ interface Block {
 
 function renderBlock(child: ChildMeta, distilled: string): string {
   if (child.oneLine) {
-    return [
-      `<!-- rollup:item id=${child.taskId} when=${child.when} -->`,
-      `- ${child.title}, shipped ${child.when}`,
-      ITEM_CLOSE,
-    ].join("\n");
+    return [`<!-- rollup:item id=${child.taskId} when=${child.when} -->`, `- ${child.title}, shipped ${child.when}`, ITEM_CLOSE].join("\n");
   }
   return [
     `<!-- rollup:item id=${child.taskId} when=${child.when} -->`,
@@ -264,23 +255,12 @@ export function recomputeTotals(parentBody: string): string {
   if (!totals) return parentBody;
 
   const childrenZone = findZone(parentBody, CHILDREN_OPEN, CHILDREN_CLOSE);
-  const childrenInner = childrenZone
-    ? parentBody.slice(childrenZone.innerStart, childrenZone.innerEnd)
-    : "";
+  const childrenInner = childrenZone ? parentBody.slice(childrenZone.innerStart, childrenZone.innerEnd) : "";
 
   const sums = sumKeys(childrenInner, totals.keys);
-  const lines = [
-    "",
-    `- Sessions: **${countBlocks(childrenInner)}**`,
-    ...totals.keys.map((k) => `- ${k}: **${renderTotal(k, sums[k])}**`),
-    "",
-  ];
+  const lines = ["", `- Sessions: **${countBlocks(childrenInner)}**`, ...totals.keys.map((k) => `- ${k}: **${renderTotal(k, sums[k])}**`), ""];
   const rendered = lines.join("\n");
-  return (
-    parentBody.slice(0, totals.innerStart) +
-    rendered +
-    parentBody.slice(totals.innerEnd)
-  );
+  return parentBody.slice(0, totals.innerStart) + rendered + parentBody.slice(totals.innerEnd);
 }
 
 function countBlocks(zoneInner: string): number {
@@ -297,7 +277,7 @@ interface TotalsZone {
 function findTotalsZone(body: string): TotalsZone | null {
   const openMatch = body.match(TOTALS_OPEN_RE);
   if (!openMatch) return null;
-  const openStart = (openMatch.index ?? -1);
+  const openStart = openMatch.index ?? -1;
   if (openStart < 0) return null;
   const headerEnd = openStart + openMatch[0].length;
   const closeIdx = body.indexOf(TOTALS_CLOSE, headerEnd);
@@ -305,7 +285,10 @@ function findTotalsZone(body: string): TotalsZone | null {
   return {
     innerStart: headerEnd,
     innerEnd: closeIdx,
-    keys: openMatch[1].split(",").map((k) => k.trim()).filter(Boolean),
+    keys: openMatch[1]
+      .split(",")
+      .map((k) => k.trim())
+      .filter(Boolean),
   };
 }
 
@@ -327,10 +310,7 @@ export function parseKeyedValue(block: string, key: string): ParsedValue | null 
   // or end-of-string. Non-greedy to let the trailing bold-marker (``**``)
   // match outside the capture.
   const esc = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const re = new RegExp(
-    `\\b${esc}\\s*:\\s*\\*{0,2}([^|\\n]+?)\\*{0,2}(?=\\||\\n|$)`,
-    "i"
-  );
+  const re = new RegExp(`\\b${esc}\\s*:\\s*\\*{0,2}([^|\\n]+?)\\*{0,2}(?=\\||\\n|$)`, "i");
   const m = block.match(re);
   if (!m) return null;
   return parseValue(m[1].trim());
@@ -424,8 +404,7 @@ export function ensureOutcomesZone(body: string): { body: string; legacy: boolea
   }
   if (span) {
     const rest = body.slice(span.end);
-    const next =
-      body.slice(0, span.start) + body.slice(span.start, span.end).trimEnd() + `\n\n${CHILDREN_ZONE}` + (rest ? `\n\n${rest}` : "\n");
+    const next = body.slice(0, span.start) + body.slice(span.start, span.end).trimEnd() + `\n\n${CHILDREN_ZONE}` + (rest ? `\n\n${rest}` : "\n");
     return { body: next, legacy: false };
   }
   const gap = body.endsWith("\n\n") ? "" : body.endsWith("\n") ? "\n" : body ? "\n\n" : "";
@@ -442,7 +421,11 @@ export function outcomesText(body: string): string {
 export function totalsText(body: string): string {
   const t = findTotalsZone(body);
   if (!t) return "";
-  const lines = body.slice(t.innerStart, t.innerEnd).split("\n").map((l) => l.trim()).filter((l) => l.startsWith("- "));
+  const lines = body
+    .slice(t.innerStart, t.innerEnd)
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l.startsWith("- "));
   return totalsValues(body).length ? lines.join("\n") : "";
 }
 
@@ -476,22 +459,26 @@ export function withoutRollup(body: string): string {
     const start = out.search(TOTALS_OPEN_RE);
     out = out.slice(0, start) + out.slice(t.innerEnd + TOTALS_CLOSE.length);
   }
-  return dropEmptySections(out).replace(/\n{3,}/g, "\n\n").trim();
+  return dropEmptySections(out)
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
 // ── Orchestrator (I/O boundary) ──────────────────────────────────────────
 
 export interface RollupClient {
-  query(q: { ids?: string[] }): Promise<Array<{
-    id: string;
-    kind: string;
-    title: string;
-    partOf: string | null;
-    updated: string;
-    successCriteria?: string | null;
-    /** Holding container (the Inbox): no Outcomes. */
-    container?: boolean;
-  }>>;
+  query(q: { ids?: string[] }): Promise<
+    Array<{
+      id: string;
+      kind: string;
+      title: string;
+      partOf: string | null;
+      updated: string;
+      successCriteria?: string | null;
+      /** Holding container (the Inbox): no Outcomes. */
+      container?: boolean;
+    }>
+  >;
   getBody(id: string): Promise<string>;
   /** The body with the etag it was read at. Absent: the write is unconditional (no compare-and-set). */
   getBodyWithEtag?(id: string): Promise<{ body: string; etag?: string }>;
@@ -516,10 +503,7 @@ export class WorkConflictError extends Error {
  * block. Errors reject — callers log but should NOT block the ship on a
  * rollup failure.
  */
-export async function rollupToParent(
-  client: RollupClient,
-  taskId: string
-): Promise<"written" | "no-parent" | "no-content" | "conflict"> {
+export async function rollupToParent(client: RollupClient, taskId: string): Promise<"written" | "no-parent" | "no-content" | "conflict"> {
   const items = await client.query({ ids: [taskId] });
   const task = items[0];
   if (!task) return "no-parent";

@@ -10,7 +10,10 @@ function fakeEngine() {
   const queued = new Set<number>();
   const submitted: string[] = [];
   const gate: { hold?: Promise<void> } = {};
-  const push = (b: unknown[]) => { queue.push(b); wake?.(); };
+  const push = (b: unknown[]) => {
+    queue.push(b);
+    wake?.();
+  };
   const conv = {
     id: "1",
     async submit({ input }: { input: unknown; whenBusy: string }) {
@@ -30,14 +33,28 @@ function fakeEngine() {
       return id === 1 ? "taken" : "unknown";
     },
     async abort() {
-      const out: unknown[] = [{ type: "turn_end" }, { type: "run_end", inputs: [1] }, { type: "submission", record: { type: "input", status: "unanswered", reason: "aborted", id: 1 } }];
+      const out: unknown[] = [
+        { type: "turn_end" },
+        { type: "run_end", inputs: [1] },
+        { type: "submission", record: { type: "input", status: "unanswered", reason: "aborted", id: 1 } },
+      ];
       for (const q of queued) out.push({ type: "submission", record: { type: "input", status: "unanswered", reason: "aborted", id: q } });
       queued.clear();
       push(out);
     },
     async watch() {
       return {
-        snapshot: { type: "snapshot", run: { inputs: [1] }, entries: [], tools: [], nestedTools: [], compactions: [], inbox: [], agent: {}, usage: { models: {}, tools: {} } },
+        snapshot: {
+          type: "snapshot",
+          run: { inputs: [1] },
+          entries: [],
+          tools: [],
+          nestedTools: [],
+          compactions: [],
+          inbox: [],
+          agent: {},
+          usage: { models: {}, tools: {} },
+        },
         batches: (async function* () {
           while (true) {
             const n = queue.shift();
@@ -63,7 +80,7 @@ async function rig() {
 describe("withdraw a queued submission", () => {
   it("removes a queued follow-up so an abort afterwards does not resend it", async () => {
     const { eng, rt } = await rig();
-    const ack = await rt.submit("later", "followUp");
+    const ack = await rt.submit("later", "followUp", [], { origin: "owner" });
     expect(ack.disposition).toBe("queued");
     await rt.withdraw(ack.messageId);
     await rt.abort();
@@ -79,7 +96,7 @@ describe("withdraw a queued submission", () => {
 
   it("a × on the original id still withdraws the message an abort already re-sent under a new id", async () => {
     const { eng, rt } = await rig();
-    const ack = await rt.submit("later", "followUp"); // id 2
+    const ack = await rt.submit("later", "followUp", [], { origin: "owner" }); // id 2
     await rt.abort();
     await new Promise((r) => setTimeout(r, 100));
     expect(eng.submitted).toEqual(["later", "later"]); // the abort re-sent it as id 3
@@ -91,7 +108,7 @@ describe("withdraw a queued submission", () => {
 
   it("a × while the abort's resend is still in flight withdraws it once the engine acked", async () => {
     const { eng, rt } = await rig();
-    const ack = await rt.submit("later", "followUp"); // id 2
+    const ack = await rt.submit("later", "followUp", [], { origin: "owner" }); // id 2
     let release!: () => void;
     eng.gate.hold = new Promise<void>((r) => (release = r));
     await rt.abort();
@@ -107,8 +124,8 @@ describe("withdraw a queued submission", () => {
 
   it("a × on one message of a merged resend answers conflict instead of silently doing nothing", async () => {
     const { eng, rt } = await rig();
-    const a = await rt.submit("a", "followUp");
-    await rt.submit("b", "followUp");
+    const a = await rt.submit("a", "followUp", [], { origin: "owner" });
+    await rt.submit("b", "followUp", [], { origin: "owner" });
     await rt.abort();
     await new Promise((r) => setTimeout(r, 100));
     expect(eng.submitted).toEqual(["a", "b", "a\n\nb"]);
@@ -117,7 +134,7 @@ describe("withdraw a queued submission", () => {
 
   it("two concurrent × on one queued id: one wins, the other conflicts, and the message is not resent", async () => {
     const { eng, rt } = await rig();
-    const ack = await rt.submit("later", "followUp");
+    const ack = await rt.submit("later", "followUp", [], { origin: "owner" });
     const results = await Promise.allSettled([rt.withdraw(ack.messageId), rt.withdraw(ack.messageId)]);
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
     await rt.abort();

@@ -24,7 +24,7 @@ import { anchorOf } from "@wolfpack/kb-store/store";
 import { writeEntryFile, readEntryFile, listEntryIds, entryFileSize, listDomainDirs } from "@wolfpack/kb-store/store";
 import { appendLedger } from "@wolfpack/kb-store/store";
 import { withKbLock } from "@wolfpack/kb-store/store";
-import { BODY_CAP } from "@wolfpack/kb-core/knowledgeLint";
+import { BODY_CAP } from "@wolfpack/kb-core/knowledge-lint";
 import { ANCHOR_BODY_CAP } from "../sweep/sweep-size.js";
 import { foldHistory, historyChildIdOf, mergeHistoryFrom, writeHistoryChild } from "@wolfpack/kb-store/store";
 import { recordEntryMoves, readSectionIndex } from "@wolfpack/kb-store/store";
@@ -63,10 +63,7 @@ export interface SplitFatResult {
  * Enumerate oversized entries in one domain (or all under kbBase/domains if
  * `domain` is omitted). Pure read, no mutation.
  */
-export function scanFat(
-  roots: KbRoots,
-  opts: { domain?: string; threshold?: number } = {}
-): FatCandidate[] {
+export function scanFat(roots: KbRoots, opts: { domain?: string; threshold?: number } = {}): FatCandidate[] {
   const threshold = opts.threshold ?? SPLIT_FAT.oversizedThreshold;
   const domains = opts.domain ? [opts.domain] : listDomains(roots);
   const out: FatCandidate[] = [];
@@ -122,8 +119,11 @@ const ShardProposalSchema = z.object({
       z.object({
         title: z.string().min(1).max(200),
         summary: z.string().min(1).max(180),
-        body: z.string().min(1).max(SPLIT_FAT.targetShardMax * 2),
-      })
+        body: z
+          .string()
+          .min(1)
+          .max(SPLIT_FAT.targetShardMax * 2),
+      }),
     )
     .min(2)
     .max(SPLIT_FAT.maxShards),
@@ -145,12 +145,7 @@ RULES:
 Respond with JSON matching the schema.`;
 }
 
-async function proposeShards(
-  engine: Engine,
-  parentTitle: string,
-  parentBody: string,
-  nShards: number
-): Promise<ShardProposal> {
+async function proposeShards(engine: Engine, parentTitle: string, parentBody: string, nShards: number): Promise<ShardProposal> {
   const prompt = `Parent title: ${parentTitle}
 
 Parent body (${parentBody.length} chars):
@@ -200,7 +195,7 @@ function rewriteShardFrontmatter(
   shardTitle: string,
   shardSummary: string,
   bodyHash: string,
-  siblingIds: string[]
+  siblingIds: string[],
 ): string {
   const lines = parentYaml.split("\n");
   const out: string[] = [];
@@ -313,19 +308,26 @@ async function foldAnchorHistory(opts: SplitFatOptions, raw: string, yaml: strin
   if (opts.dryRun) return { entryId, parentSize: raw.length, shards, retired: false };
   const fm = parseFrontmatter(raw).fields;
   const parentSection = readSectionIndex(roots).get(entryId) || String(fm.section ?? "");
-  const placement = { basis: String(fm.placement && typeof fm.placement === "object" ? (fm.placement as Record<string, unknown>).basis ?? "routed" : "routed"), fit: 1 };
-  await withKbLock(roots, async () => {
-    const events = SectionId.safeParse(parentSection).success
-      ? writeHistoryChild(roots, { id: childId, parentId: entryId, domain, section: parentSection, placement, date: todayISO(), runId: opRunId, ...child })
-      : [];
-    if (events.length === 0) throw new Error(`${entryId} has no usable section: History not folded`);
-    const hash = createHash("sha256").update(folded.detail).digest("hex");
-    let parentYaml = yaml.replace(/^updated:.*$/m, `updated: ${todayISO()}`).replace(/^contentHash:.*$/m, `contentHash: sha256:${hash}`);
-    if (!existingId) parentYaml = parentYaml.replace(/^(id:.*)$/m, `$1\nhistoryChild: ${childId}`);
-    writeEntryFile(roots, domain, entryId, `---\n${parentYaml}\n---\n\n${folded.detail.replace(/\s+$/, "")}\n`);
-    appendLedger(roots, [...events, ev.entryWritten(entryId, entryId, "merge", opRunId)]);
-    recordEntryMoves(roots, [{ id: childId, to: parentSection }]); // the child sits in the parent's section
-  }, { waitMs: 15 * 60_000 });
+  const placement = {
+    basis: String(fm.placement && typeof fm.placement === "object" ? ((fm.placement as Record<string, unknown>).basis ?? "routed") : "routed"),
+    fit: 1,
+  };
+  await withKbLock(
+    roots,
+    async () => {
+      const events = SectionId.safeParse(parentSection).success
+        ? writeHistoryChild(roots, { id: childId, parentId: entryId, domain, section: parentSection, placement, date: todayISO(), runId: opRunId, ...child })
+        : [];
+      if (events.length === 0) throw new Error(`${entryId} has no usable section: History not folded`);
+      const hash = createHash("sha256").update(folded.detail).digest("hex");
+      let parentYaml = yaml.replace(/^updated:.*$/m, `updated: ${todayISO()}`).replace(/^contentHash:.*$/m, `contentHash: sha256:${hash}`);
+      if (!existingId) parentYaml = parentYaml.replace(/^(id:.*)$/m, `$1\nhistoryChild: ${childId}`);
+      writeEntryFile(roots, domain, entryId, `---\n${parentYaml}\n---\n\n${folded.detail.replace(/\s+$/, "")}\n`);
+      appendLedger(roots, [...events, ev.entryWritten(entryId, entryId, "merge", opRunId)]);
+      recordEntryMoves(roots, [{ id: childId, to: parentSection }]); // the child sits in the parent's section
+    },
+    { waitMs: 15 * 60_000 },
+  );
   notify?.(`[split-fat] ${entryId}: History folded into ${childId}`);
   return { entryId, parentSize: raw.length, shards, retired: false };
 }
@@ -372,40 +374,35 @@ export async function splitFatEntry(opts: SplitFatOptions): Promise<SplitFatResu
   // Hold the KB lock so a sweep can't interleave with the writes and the
   // retirement. Each shard's ledger events follow its file immediately, as in
   // the sweep, so a crash can't leave a live shard with no ledger record.
-  const retired = await withKbLock(roots, async () => {
-    for (let i = 0; i < shards.length; i++) {
-      const shard = shards[i];
-      const shardId = shardIds[i];
-      const siblings = shardIds.filter((_, j) => j !== i);
-      const bodyHash = createHash("sha256").update(shard.body).digest("hex");
-      const newYaml = rewriteShardFrontmatter(
-        yaml,
-        shardId,
-        shard.title,
-        shard.summary,
-        bodyHash,
-        siblings
-      );
-      const content = `---\n${newYaml}\n---\n\n${shard.body.replace(/\s+$/, "")}\n`;
-      writeEntryFile(roots, domain, shardId, content);
-      appendLedger(roots, [
-        ev.entryWritten(shardId, shardId, "create", opRunId),
-        ...(SectionId.safeParse(parentSection).success
-          ? [ev.entryPlaced({ entryId: shardId, sectionId: parentSection, basis: "routed", fit: 1 })]
-          : []),
-      ]);
-      written.push({ entryId: shardId, title: shard.title, size: shard.body.length });
-      notify?.(`[split-fat] ${entryId}: wrote ${shardId} (${shard.body.length} chars)`);
-    }
+  const retired = await withKbLock(
+    roots,
+    async () => {
+      for (let i = 0; i < shards.length; i++) {
+        const shard = shards[i];
+        const shardId = shardIds[i];
+        const siblings = shardIds.filter((_, j) => j !== i);
+        const bodyHash = createHash("sha256").update(shard.body).digest("hex");
+        const newYaml = rewriteShardFrontmatter(yaml, shardId, shard.title, shard.summary, bodyHash, siblings);
+        const content = `---\n${newYaml}\n---\n\n${shard.body.replace(/\s+$/, "")}\n`;
+        writeEntryFile(roots, domain, shardId, content);
+        appendLedger(roots, [
+          ev.entryWritten(shardId, shardId, "create", opRunId),
+          ...(SectionId.safeParse(parentSection).success ? [ev.entryPlaced({ entryId: shardId, sectionId: parentSection, basis: "routed", fit: 1 })] : []),
+        ]);
+        written.push({ entryId: shardId, title: shard.title, size: shard.body.length });
+        notify?.(`[split-fat] ${entryId}: wrote ${shardId} (${shard.body.length} chars)`);
+      }
 
-    const retire = retireEntries(roots, [entryId], {
-      reason: `split into ${shardIds.join(",")}`,
-      survivors: shardIds,
-    });
-    const ok = retire.retired.length > 0;
-    notify?.(`[split-fat] ${entryId}: ${ok ? "retired" : "retire failed"}`);
-    return ok;
-  }, { waitMs: 15 * 60_000 });
+      const retire = retireEntries(roots, [entryId], {
+        reason: `split into ${shardIds.join(",")}`,
+        survivors: shardIds,
+      });
+      const ok = retire.retired.length > 0;
+      notify?.(`[split-fat] ${entryId}: ${ok ? "retired" : "retire failed"}`);
+      return ok;
+    },
+    { waitMs: 15 * 60_000 },
+  );
 
   return { entryId, parentSize: raw.length, shards: written, retired };
 }

@@ -98,7 +98,19 @@ describe("resources", () => {
   });
   it("SubagentSummary carries the child-only fields and ThreadSummary no longer does", () => {
     const t = "2026-10-27T12:00:00.000Z";
-    const child = { ...summary, id: "alpha/sub-1a2b3c4d", kind: "subagent", parentThreadId: "alpha/home", agent: "worker", state: "running", startedAt: t, runStartedAt: t, step: "bash", tokens: 12, taskId: "work-acme-x1" };
+    const child = {
+      ...summary,
+      id: "alpha/sub-1a2b3c4d",
+      kind: "subagent",
+      parentThreadId: "alpha/home",
+      agent: "worker",
+      state: "running",
+      startedAt: t,
+      runStartedAt: t,
+      step: "bash",
+      tokens: 12,
+      taskId: "work-acme-x1",
+    };
     expect(SubagentSummarySchema.parse(child)).toEqual(child);
     expect(ListChildrenResponseSchema.parse({ threads: [child] }).threads?.[0]).toMatchObject({ state: "running", tokens: 12 });
     expect(SubagentSummarySchema.safeParse({ ...child, parentThreadId: undefined }).success).toBe(false);
@@ -113,7 +125,7 @@ describe("resources", () => {
     expect(ThreadSummarySchema.parse({ ...summary, turnStartedAt: t })).toMatchObject({ turnStartedAt: t });
     expect(ThreadSummarySchema.safeParse({ ...summary, kind: "group" }).success).toBe(false);
   });
-  it("ThreadMessage", () => {
+  it("thread-message", () => {
     expect(ThreadMessageSchema.parse(message)).toEqual(message);
     const withTools = { ...message, tools: [{ callId: "c1", name: "bash", args: { command: "ls" }, result: "a", isError: false, textOffset: 0 }] };
     expect(ThreadMessageSchema.parse(withTools)).toEqual(withTools);
@@ -215,7 +227,11 @@ describe("commands", () => {
   it("CreateThreadRequest allows home and feature (with a work item id); response is a ThreadSummary", () => {
     expect(CreateThreadRequestSchema.parse({ wolf: "howler", kind: "home" })).toEqual({ wolf: "howler", kind: "home" });
     expect(CreateThreadRequestSchema.safeParse({ wolf: "howler", kind: "feature" }).success).toBe(false);
-    expect(CreateThreadRequestSchema.parse({ wolf: "howler", kind: "feature", workItemId: "work-x-1" })).toEqual({ wolf: "howler", kind: "feature", workItemId: "work-x-1" });
+    expect(CreateThreadRequestSchema.parse({ wolf: "howler", kind: "feature", workItemId: "work-x-1" })).toEqual({
+      wolf: "howler",
+      kind: "feature",
+      workItemId: "work-x-1",
+    });
     expect(CreateThreadRequestSchema.safeParse({ wolf: "howler", kind: "subagent", workItemId: "w" }).success).toBe(false);
     expect(CreateThreadResponseSchema.parse(summary)).toEqual(summary);
   });
@@ -240,8 +256,33 @@ describe("MemoryEvent", () => {
     { ...base, domain: "kb", type: "sweep_started", target: { kind: "den" }, pending: 3 },
     { ...base, domain: "kb", type: "sweep_item", target: { kind: "den" }, from: "w", denTopicId: "caching", outcome: "create", entryId: "kb-caching-1" },
     { ...base, domain: "kb", type: "sweep_item", target: { kind: "den" }, from: "w", denTopicId: "noise", outcome: "reject" },
-    { ...base, domain: "kb", type: "sweep_finished", target: { kind: "den" }, processed: 1, created: 1, merged: 0, rejected: 0, parked: 0, remaining: 2, durationMs: 1500 },
-    { ...base, domain: "kb", type: "sweep_finished", target: { kind: "den" }, processed: 0, created: 0, merged: 0, rejected: 0, parked: 0, remaining: 1, durationMs: 10, error: "boom" },
+    {
+      ...base,
+      domain: "kb",
+      type: "sweep_finished",
+      target: { kind: "den" },
+      processed: 1,
+      created: 1,
+      merged: 0,
+      rejected: 0,
+      parked: 0,
+      remaining: 2,
+      durationMs: 1500,
+    },
+    {
+      ...base,
+      domain: "kb",
+      type: "sweep_finished",
+      target: { kind: "den" },
+      processed: 0,
+      created: 0,
+      merged: 0,
+      rejected: 0,
+      parked: 0,
+      remaining: 1,
+      durationMs: 10,
+      error: "boom",
+    },
   ];
 
   it("parses every variant (threadId optional)", () => {
@@ -303,7 +344,14 @@ it("memory_busy maps to 409", () => {
 });
 
 describe("structured objects", () => {
-  const decision = { options: [{ id: "a", label: "A" }, { id: "b", label: "B", detail: "d" }], chosen: "a", rationale: "r" };
+  const decision = {
+    options: [
+      { id: "a", label: "A" },
+      { id: "b", label: "B", detail: "d" },
+    ],
+    chosen: "a",
+    rationale: "r",
+  };
 
   it("ObjectUpsertEventSchema parses with and without textOffset, and rejects a bad rev / empty id", () => {
     const e = { ...env(9), type: "object-upsert", turnId: "t1", objectId: "o1", objectType: "decision", rev: 2, data: decision };
@@ -348,7 +396,11 @@ describe("structured objects", () => {
   it("show_view maps the public kinds to the console view kinds and rejects an empty id", () => {
     const spec = OBJECT_TOOL_PARAMS.show_view;
     expect(spec.type).toBe("view");
-    expect(parseObjectData("view", { kind: "work-item", id: "work-wolfpack-r6P99xx", title: "T" })).toEqual({ kind: "work", id: "work-wolfpack-r6P99xx", title: "T" });
+    expect(parseObjectData("view", { kind: "work-item", id: "work-wolfpack-r6P99xx", title: "T" })).toEqual({
+      kind: "work",
+      id: "work-wolfpack-r6P99xx",
+      title: "T",
+    });
     expect(parseObjectData("view", { kind: "kb-entry", id: "kb-wolfpack-abc" })).toEqual({ kind: "kb", id: "kb-wolfpack-abc" });
     // already-mapped data (history replay) is accepted unchanged
     expect(parseObjectData("view", { kind: "kb", id: "x" })).toEqual({ kind: "kb", id: "x" });
@@ -396,7 +448,14 @@ describe("structured objects", () => {
   });
 
   describe("checklist", () => {
-    const checklist = { title: "Ship", items: [{ id: "a", label: "A", state: "done" }, { id: "b", label: "B", state: "doing", note: "n" }, { id: "c", label: "C", state: "skipped" }] };
+    const checklist = {
+      title: "Ship",
+      items: [
+        { id: "a", label: "A", state: "done" },
+        { id: "b", label: "B", state: "doing", note: "n" },
+        { id: "c", label: "C", state: "skipped" },
+      ],
+    };
 
     it("parseObjectData accepts valid items and rejects empty, duplicate ids and unknown states", () => {
       expect(parseObjectData("checklist", checklist)).toEqual(checklist);
@@ -414,7 +473,8 @@ describe("structured objects", () => {
     });
 
     it("all done plus skipped reaches 100%; all skipped has total 0", () => {
-      const p = (states: string[]) => checklistProgress(parseObjectData("checklist", { items: states.map((state, i) => ({ id: `i${i}`, label: "x", state })) })!);
+      const p = (states: string[]) =>
+        checklistProgress(parseObjectData("checklist", { items: states.map((state, i) => ({ id: `i${i}`, label: "x", state })) })!);
       expect(p(["done", "done", "skipped"])).toEqual({ done: 2, total: 2, skipped: 1 });
       expect(p(["skipped", "skipped"])).toEqual({ done: 0, total: 0, skipped: 2 });
     });
@@ -448,10 +508,24 @@ describe("structured objects", () => {
 
 describe("graph object", () => {
   const node = (id: string, status = "todo") => ({ id, label: id.toUpperCase(), kind: "step", status });
-  const graph = { title: "Plan", nodes: [node("a", "done"), node("b", "doing"), node("c")], edges: [{ from: "b", to: "a" }, { from: "c", to: "b" }] };
+  const graph = {
+    title: "Plan",
+    nodes: [node("a", "done"), node("b", "doing"), node("c")],
+    edges: [
+      { from: "b", to: "a" },
+      { from: "c", to: "b" },
+    ],
+  };
 
   it("parseObjectData accepts a valid DAG (open kind, optional detail) and keeps edges", () => {
-    expect(parseObjectData("graph", graph)).toMatchObject({ title: "Plan", nodes: [{ id: "a" }, { id: "b" }, { id: "c" }], edges: [{ from: "b", to: "a" }, { from: "c", to: "b" }] });
+    expect(parseObjectData("graph", graph)).toMatchObject({
+      title: "Plan",
+      nodes: [{ id: "a" }, { id: "b" }, { id: "c" }],
+      edges: [
+        { from: "b", to: "a" },
+        { from: "c", to: "b" },
+      ],
+    });
     expect(parseObjectData("graph", { nodes: [{ ...node("a"), kind: "epic", detail: "d" }], edges: [] })).toBeDefined();
   });
 
@@ -459,7 +533,16 @@ describe("graph object", () => {
     expect(parseObjectData("graph", { ...graph, edges: [{ from: "b", to: "zzz" }] })).toBeUndefined();
     expect(parseObjectData("graph", { ...graph, edges: [{ from: "zzz", to: "a" }] })).toBeUndefined();
     expect(parseObjectData("graph", { ...graph, edges: [{ from: "a", to: "a" }] })).toBeUndefined();
-    expect(parseObjectData("graph", { ...graph, edges: [{ from: "a", to: "b" }, { from: "b", to: "c" }, { from: "c", to: "a" }] })).toBeUndefined();
+    expect(
+      parseObjectData("graph", {
+        ...graph,
+        edges: [
+          { from: "a", to: "b" },
+          { from: "b", to: "c" },
+          { from: "c", to: "a" },
+        ],
+      }),
+    ).toBeUndefined();
     expect(parseObjectData("graph", { ...graph, nodes: [node("a"), node("a")], edges: [] })).toBeUndefined();
     expect(parseObjectData("graph", { nodes: [], edges: [] })).toBeUndefined();
     expect(parseObjectData("graph", { ...graph, nodes: [node("a", "weird")], edges: [] })).toBeUndefined();
@@ -473,7 +556,14 @@ describe("graph object", () => {
     expect(JSON.stringify(dangling.error?.issues)).toMatch(/unknown node id/);
     const self = ShowGraphParamsSchema.safeParse({ ...graph, objectId: "g", edges: [{ from: "a", to: "a" }] });
     expect(JSON.stringify(self.error?.issues)).toMatch(/self-loop/);
-    const cycle = ShowGraphParamsSchema.safeParse({ ...graph, objectId: "g", edges: [{ from: "a", to: "b" }, { from: "b", to: "a" }] });
+    const cycle = ShowGraphParamsSchema.safeParse({
+      ...graph,
+      objectId: "g",
+      edges: [
+        { from: "a", to: "b" },
+        { from: "b", to: "a" },
+      ],
+    });
     expect(JSON.stringify(cycle.error?.issues)).toMatch(/cycle/);
   });
 
@@ -484,9 +574,30 @@ describe("graph object", () => {
     ["valid, no edges, open kind", { nodes: [n("a", { kind: "epic", detail: "d" })], edges: [] }, true],
     ["dangling", { ...graph, edges: [{ from: "b", to: "zzz" }] }, false],
     ["self-loop", { ...graph, edges: [{ from: "a", to: "a" }] }, false],
-    ["cycle", { ...graph, edges: [{ from: "a", to: "b" }, { from: "b", to: "c" }, { from: "c", to: "a" }] }, false],
+    [
+      "cycle",
+      {
+        ...graph,
+        edges: [
+          { from: "a", to: "b" },
+          { from: "b", to: "c" },
+          { from: "c", to: "a" },
+        ],
+      },
+      false,
+    ],
     ["duplicate id", { nodes: [n("a"), n("a")], edges: [] }, false],
-    ["duplicate edge", { ...graph, edges: [{ from: "b", to: "a" }, { from: "b", to: "a" }] }, false],
+    [
+      "duplicate edge",
+      {
+        ...graph,
+        edges: [
+          { from: "b", to: "a" },
+          { from: "b", to: "a" },
+        ],
+      },
+      false,
+    ],
     ["empty nodes", { nodes: [], edges: [] }, false],
     ["bad status", { nodes: [n("a", { status: "weird" })], edges: [] }, false],
     ["empty id", { nodes: [n("")], edges: [] }, false],
@@ -515,8 +626,24 @@ describe("graph object", () => {
 
   it("errors are specific: cycle lists the nodes, caps and duplicates are named", () => {
     const msg = (c: object) => JSON.stringify(ShowGraphParamsSchema.safeParse({ ...c, objectId: "g" }).error?.issues);
-    expect(msg({ nodes: [node("a"), node("b")], edges: [{ from: "a", to: "b" }, { from: "b", to: "a" }] })).toMatch(/cycle.*a, b|cycle.*b, a/);
-    expect(msg({ ...graph, edges: [{ from: "b", to: "a" }, { from: "b", to: "a" }] })).toMatch(/duplicate edge/);
+    expect(
+      msg({
+        nodes: [node("a"), node("b")],
+        edges: [
+          { from: "a", to: "b" },
+          { from: "b", to: "a" },
+        ],
+      }),
+    ).toMatch(/cycle.*a, b|cycle.*b, a/);
+    expect(
+      msg({
+        ...graph,
+        edges: [
+          { from: "b", to: "a" },
+          { from: "b", to: "a" },
+        ],
+      }),
+    ).toMatch(/duplicate edge/);
     expect(msg({ nodes: many(101), edges: [] })).toMatch(/100/);
   });
 });
@@ -547,7 +674,13 @@ describe("subagent threads", () => {
     const entry = { id: 1, at: "2026-10-27T10:00:00.000Z", from: "owner", to: "child", kind: "steer", text: "hi" };
     expect(LedgerEntrySchema.parse(entry)).toEqual(entry);
     expect(LedgerEntrySchema.safeParse({ ...entry, kind: "shout" }).success).toBe(false);
-    const ev = { type: "thread-updated", id: 3, wolf: "w", at: "2026-10-27T10:00:00.000Z", thread: { id: "w/sub-1", wolf: "w", kind: "subagent", title: "t", state: "running" } };
+    const ev = {
+      type: "thread-updated",
+      id: 3,
+      wolf: "w",
+      at: "2026-10-27T10:00:00.000Z",
+      thread: { id: "w/sub-1", wolf: "w", kind: "subagent", title: "t", state: "running" },
+    };
     expect(parseWolfEvent(ev).kind).toBe("event");
   });
 });
@@ -555,7 +688,11 @@ describe("subagent threads", () => {
 describe("thread focus wolf events", () => {
   const head = { id: 4, wolf: "alpha", at: "2026-11-27T10:00:00.000Z" };
   it("thread.focus-changed data parses, with a focus or a cleared one", () => {
-    const set = { ...head, type: "thread.focus-changed", data: { threadId: "alpha/home", focus: { workspace: "demo", itemId: "work-demo-abc1234", since: 1764237600000 }, previousItemId: null } };
+    const set = {
+      ...head,
+      type: "thread.focus-changed",
+      data: { threadId: "alpha/home", focus: { workspace: "demo", itemId: "work-demo-abc1234", since: 1764237600000 }, previousItemId: null },
+    };
     expect(parseWolfEvent(set).kind).toBe("event");
     expect(parseWolfEvent({ ...set, data: { threadId: "alpha/home", focus: null } }).kind).toBe("event");
     expect(parseWolfEvent({ ...set, data: { threadId: "alpha/home", focus: { workspace: "", since: 1 } } }).kind).toBe("invalid");
@@ -571,15 +708,48 @@ describe("KbActivityResponseSchema", () => {
   const full = {
     generatedAt: "2026-11-05T10:00:00.000Z",
     source: { lane: "hub", hasDecisions: true, curator: "on" },
-    incoming: { total: 2, wolves: [{ wolf: "fenrir", pending: 2, oldestAgeMs: 5000, bad: 1, items: [{ denTopicId: "caching", hash: "abc1234567", ageMs: 5000 }, { denTopicId: "x", ageMs: 10 }] }] },
+    incoming: {
+      total: 2,
+      wolves: [
+        {
+          wolf: "fenrir",
+          pending: 2,
+          oldestAgeMs: 5000,
+          bad: 1,
+          items: [
+            { denTopicId: "caching", hash: "abc1234567", ageMs: 5000 },
+            { denTopicId: "x", ageMs: 10 },
+          ],
+        },
+      ],
+    },
     decisions: {
-      items: [{ id: "e1", at: "2026-11-05T09:00:00.000Z", from: "fenrir", denTopicId: "caching", hash: "abc", outcome: "merge", entryId: "kb-1", reason: "r", superseded: 1,
-        routing: { route: "similarity", candidates: [{ id: "kb-1", score: 0.9 }], band: "merge" } }],
+      items: [
+        {
+          id: "e1",
+          at: "2026-11-05T09:00:00.000Z",
+          from: "fenrir",
+          denTopicId: "caching",
+          hash: "abc",
+          outcome: "merge",
+          entryId: "kb-1",
+          reason: "r",
+          superseded: 1,
+          routing: { route: "similarity", candidates: [{ id: "kb-1", score: 0.9 }], band: "merge" },
+        },
+      ],
       nextCursor: "c1",
       total: 1,
       counts: { create: 0, merge: 1, unchanged: 0, reject: 0, parked: 0, unclassified: 0 },
     },
-    changes: { domains: [{ domain: "wolfpack", items: [{ at: "2026-11-05T09:00:00.000Z", entryId: "kb-1", title: "T", action: "retire", from: "fenrir", denTopicId: "caching" }] }] },
+    changes: {
+      domains: [
+        {
+          domain: "wolfpack",
+          items: [{ at: "2026-11-05T09:00:00.000Z", entryId: "kb-1", title: "T", action: "retire", from: "fenrir", denTopicId: "caching" }],
+        },
+      ],
+    },
     sweep: { running: false, last: { finishedAt: "2026-11-05T09:30:00.000Z", processed: 3, error: "boom" } },
   };
   const empty = {
@@ -607,7 +777,10 @@ describe("KbActivityResponseSchema", () => {
 const compactionBase = { id: "entry-1", role: "assistant" as const, text: "", at: "2026-10-29T00:00:00.000Z" };
 describe("ThreadMessage.compaction", () => {
   it("accepts a marker with summary and optional reason; stays optional for older servers", () => {
-    expect(ThreadMessageSchema.parse({ ...compactionBase, compaction: { summary: "s", reason: "manual" } }).compaction).toEqual({ summary: "s", reason: "manual" });
+    expect(ThreadMessageSchema.parse({ ...compactionBase, compaction: { summary: "s", reason: "manual" } }).compaction).toEqual({
+      summary: "s",
+      reason: "manual",
+    });
     expect(ThreadMessageSchema.parse(compactionBase).compaction).toBeUndefined();
     expect(ThreadMessageSchema.safeParse({ ...compactionBase, compaction: {} }).success).toBe(false);
   });

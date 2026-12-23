@@ -38,7 +38,8 @@ const threadDir = (den: string, threadId: string) => join(den, "attachments", ..
 export function storeAttachment(den: string, threadId: string, bytes: Uint8Array, mimeType: string, name?: string): Attachment {
   const mime = mimeType.split(";")[0].trim().toLowerCase();
   if (!mime) throw new AttachmentError("missing Content-Type: send the image's mime type");
-  if (!(ATTACHMENT_IMAGE_TYPES as readonly string[]).includes(mime)) throw new AttachmentError(`unsupported attachment type ${mime}: images only (${ATTACHMENT_IMAGE_TYPES.join(", ")})`);
+  if (!(ATTACHMENT_IMAGE_TYPES as readonly string[]).includes(mime))
+    throw new AttachmentError(`unsupported attachment type ${mime}: images only (${ATTACHMENT_IMAGE_TYPES.join(", ")})`);
   if (bytes.length === 0) throw new AttachmentError("attachment is empty");
   if (bytes.length > ATTACHMENT_MAX_BYTES) throw new AttachmentError(`attachment too large (limit ${ATTACHMENT_MAX_BYTES} bytes)`);
   if (!sniff(mime, bytes)) throw new AttachmentError(`attachment content is not a valid ${mime}`);

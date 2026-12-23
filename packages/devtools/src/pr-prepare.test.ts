@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain .mjs script
-import { GENERATED as RUNTIME_UPDATE_GENERATED } from "../../../scripts/runtime-update.mjs";
-import { GENERATED_FILES, parsePrArgs, parseTotals, prPrepare, PrCommentsFailed, PrRefusal, type PrDeps, type PrPrepareOptions, type WorkItemInfo } from "./pr-prepare.js";
+import { GENERATED as RUNTIME_UPDATE_GENERATED } from "./preview/runtime-update.mjs";
+import {
+  GENERATED_FILES,
+  parsePrArgs,
+  parseTotals,
+  prPrepare,
+  PrCommentsFailed,
+  PrRefusal,
+  type PrDeps,
+  type PrPrepareOptions,
+  type WorkItemInfo,
+} from "./pr-prepare.js";
 
 const F1 = "work-wolfpack-feat0001";
 const F2 = "work-wolfpack-feat0002";
@@ -73,7 +83,8 @@ function fakes(over: Over = {}) {
       const key = args.join(" ");
       if (key === "rev-parse --abbrev-ref HEAD") return ok(over.branch ?? "wolf/howler");
       if (key === "status --porcelain") return ok(over.dirty ?? "");
-      if (key === "merge-base --is-ancestor origin/stable HEAD") return { code: over.ancestor ?? 0, out: "", err: over.ancestor && over.ancestor > 1 ? "fatal: Not a valid commit name origin/stable" : "" };
+      if (key === "merge-base --is-ancestor origin/stable HEAD")
+        return { code: over.ancestor ?? 0, out: "", err: over.ancestor && over.ancestor > 1 ? "fatal: Not a valid commit name origin/stable" : "" };
       if (key === "merge --no-edit origin/stable") return { code: over.merge ?? 0, out: "", err: "CONFLICT (content): Merge conflict in a.ts" };
       if (key === "rev-parse -q --verify MERGE_HEAD") return { code: over.mergeHead === false ? 1 : 0, out: "", err: "" };
       if (key === "merge --abort") return { code: over.abort ?? 0, out: "", err: "fatal: abort exploded" };
@@ -96,9 +107,14 @@ function fakes(over: Over = {}) {
         if (args[1] === "user") return ok(`${over.me ?? "wolfbot"}\n`);
         if (path.includes("/check-runs")) {
           calls.push("check-runs");
-          if (over.checks422UntilPushed && !calls.some((c) => c.startsWith("git push"))) return { code: 1, out: "", err: "gh: No commit found for SHA: headsha99 (HTTP 422)" };
+          if (over.checks422UntilPushed && !calls.some((c) => c.startsWith("git push")))
+            return { code: 1, out: "", err: "gh: No commit found for SHA: headsha99 (HTTP 422)" };
           const runs = over.checks ?? [{ name: "ci", status: "completed", conclusion: "success" }];
-          return ok(runs.map((c) => JSON.stringify([c.name, c.status, c.conclusion, c.url ?? `https://github.com/1uk4/wolfpack/actions/runs/1/job/${c.name}`])).join("\n"));
+          return ok(
+            runs
+              .map((c) => JSON.stringify([c.name, c.status, c.conclusion, c.url ?? `https://github.com/1uk4/wolfpack/actions/runs/1/job/${c.name}`]))
+              .join("\n"),
+          );
         }
         if (method === "GET") {
           // What gh prints for the two jq filters this code has used: one JSON array per comment, or tab-separated.
@@ -123,7 +139,11 @@ function fakes(over: Over = {}) {
     async verify(o) {
       verifyCalls++;
       if (over.verifyThrows) throw new Error("spawn npx ENOENT");
-      return { ok: over.verifyOk ?? true, summary: "build ok, typecheck ok, 312 tests passed", live: o.skipLive ? "skipped (--skip-live)" : "passed on this machine" };
+      return {
+        ok: over.verifyOk ?? true,
+        summary: "build ok, typecheck ok, 312 tests passed",
+        live: o.skipLive ? "skipped (--skip-live)" : "passed on this machine",
+      };
     },
     async work(id) {
       workCalls.push(id);
@@ -140,7 +160,11 @@ function fakes(over: Over = {}) {
 }
 type Fakes = ReturnType<typeof fakes>;
 const run = (o: PrPrepareOptions, f: Fakes) => prPrepare(o, f.deps);
-const failure = (p: Promise<unknown>) => p.then(() => undefined, (e: unknown) => e as Error);
+const failure = (p: Promise<unknown>) =>
+  p.then(
+    () => undefined,
+    (e: unknown) => e as Error,
+  );
 const cmds = (f: Fakes) => [...f.gitCalls.map((a) => `git ${a.join(" ")}`), ...f.ghCalls.map((c) => `gh ${c.args.join(" ")}`)];
 const writes = (f: Fakes) => cmds(f).filter((c) => /^git push|^gh pr (create|edit|merge)|^gh api -X (POST|PATCH|DELETE)/.test(c));
 /** About `kb` kilobytes of numbered lines. */
@@ -201,13 +225,16 @@ describe("wolfpack pr prepare: refusals", () => {
     }
   });
 
-  it("ignores the same generated files as scripts/runtime-update.mjs", () => {
+  it("ignores the same generated files as packages/devtools/src/preview/runtime-update.mjs", () => {
     expect([...GENERATED_FILES]).toEqual([...RUNTIME_UPDATE_GENERATED]);
   });
 
   it("refuses before any push when the existing-PR lookup fails or returns something that is not a PR number", async () => {
     // A failed command is refused even if it printed a number; a successful one is refused if it printed anything else.
-    for (const prList of [{ code: 1, out: "7" }, { code: 0, out: "oops, not a number" }]) {
+    for (const prList of [
+      { code: 1, out: "7" },
+      { code: 0, out: "oops, not a number" },
+    ]) {
       const f = fakes({ prList });
       const err = await failure(run({}, f));
       expect(err).toBeInstanceOf(PrRefusal);
@@ -313,7 +340,18 @@ describe("wolfpack pr prepare: opening the PR", () => {
     const c = cmds(f);
     expect(c.filter((x) => x.startsWith("git push"))).toEqual(["git push origin refs/heads/wolf/howler:refs/heads/wolf/howler"]);
     const create = f.ghCalls.find((g) => g.args[1] === "create")!;
-    expect(create.args).toEqual(["pr", "create", "--base", "stable", "--head", "wolf/howler", "--title", "Release howler 2026-11-06: 1 feature", "--body-file", "-"]);
+    expect(create.args).toEqual([
+      "pr",
+      "create",
+      "--base",
+      "stable",
+      "--head",
+      "wolf/howler",
+      "--title",
+      "Release howler 2026-11-06: 1 feature",
+      "--body-file",
+      "-",
+    ]);
     expect(create.input).toContain("### Git standards (work-wolfpack-feat0001)");
     expect(create.input).toContain("```mermaid\ngraph TD; A-->B\n```");
     expect(create.input).toContain("- bbb2222 chore(deps): bump");
@@ -363,7 +401,9 @@ describe("wolfpack pr prepare: opening the PR", () => {
     const f = fakes({ log: `aaa1111\tmissing (${gone})\nbbb2222\tdown (${down})\nccc3333\tloop (${cyc})\nddd4444\tgood (${T1})`, workThrows: [down] });
     await run({}, f);
     const b = body(f);
-    expect(b).toContain("## Other commits\n- aaa1111 missing (work-wolfpack-gone0001)\n- bbb2222 down (work-wolfpack-down0001)\n- ccc3333 loop (work-wolfpack-cyc00001)");
+    expect(b).toContain(
+      "## Other commits\n- aaa1111 missing (work-wolfpack-gone0001)\n- bbb2222 down (work-wolfpack-down0001)\n- ccc3333 loop (work-wolfpack-cyc00001)",
+    );
     expect(b).not.toContain("- ddd4444");
     // Only the unreachable item is called unreadable; an unknown one (404) and a loop are not.
     expect(b).toContain("- ⚠ 1 work item could not be read: work-wolfpack-down0001; their commits are under Other commits");
@@ -458,17 +498,26 @@ describe("wolfpack pr prepare: overflow comments", () => {
   it("adds the comments a longer overflow needs, editing the one it already has", async () => {
     const f = fakes({ f1Doc: rows(150), existingComments: [{ id: 101, body: marked(1) }], prList: { code: 0, out: "9" } });
     await run({}, f);
-    expect(f.apiWrites.map((w) => `${w.method} ${w.path.replace("repos/1uk4/wolfpack/issues/", "")}`)).toEqual(["PATCH comments/101", "POST 9/comments", "POST 9/comments"]);
+    expect(f.apiWrites.map((w) => `${w.method} ${w.path.replace("repos/1uk4/wolfpack/issues/", "")}`)).toEqual([
+      "PATCH comments/101",
+      "POST 9/comments",
+      "POST 9/comments",
+    ]);
     const markers = f.apiWrites.map((w) => /^<!-- wolfpack-release-part:(\d+) -->/.exec((JSON.parse(w.input!) as { body: string }).body)?.[1]);
     expect(markers).toEqual(["1", "2", "3"]);
   });
 
   it("removes comments left from an earlier run when everything now fits in the body", async () => {
-    const f = fakes({ prList: { code: 0, out: "7" }, existingComments: [{ id: 101, body: marked(1) }, { id: 104, body: "human" }] });
+    const f = fakes({
+      prList: { code: 0, out: "7" },
+      existingComments: [
+        { id: 101, body: marked(1) },
+        { id: 104, body: "human" },
+      ],
+    });
     await run({}, f);
     expect(f.apiWrites.map((w) => `${w.method} ${w.path}`)).toEqual(["DELETE repos/1uk4/wolfpack/issues/comments/101"]);
   });
-
 
   it("never edits or deletes a comment written by someone else, even one that starts with the marker", async () => {
     const f = fakes({
@@ -509,7 +558,10 @@ describe("wolfpack pr prepare: overflow comments", () => {
       f2Doc: rows(40),
       log: `aaa1111\tone (${T1})\nbbb2222\ttwo (${T2})`,
       prList: { code: 0, out: "7" },
-      existingComments: [{ id: "12/../../x", body: marked(5) }, { id: 101, body: marked(1) }],
+      existingComments: [
+        { id: "12/../../x", body: marked(5) },
+        { id: 101, body: marked(1) },
+      ],
     });
     await run({}, f);
     expect(f.apiWrites.map((w) => `${w.method} ${w.path}`)).toEqual(["PATCH repos/1uk4/wolfpack/issues/comments/101"]);
@@ -521,7 +573,11 @@ describe("wolfpack pr prepare: overflow comments", () => {
       f2Doc: rows(40),
       log: `aaa1111\tone (${T1})\nbbb2222\ttwo (${T2})`,
       prList: { code: 0, out: "7" },
-      existingComments: [{ id: 205, body: marked(1) }, { id: 101, body: marked(1) }, { id: 150, body: marked(1) }],
+      existingComments: [
+        { id: 205, body: marked(1) },
+        { id: 101, body: marked(1) },
+        { id: 150, body: marked(1) },
+      ],
     });
     await run({}, f);
     expect(f.apiWrites.map((w) => `${w.method} ${w.path}`)).toEqual([
@@ -537,10 +593,15 @@ describe("wolfpack pr prepare: overflow comments", () => {
       log: `aaa1111\tone (${T1})\nbbb2222\ttwo (${T2})`,
       prList: { code: 0, out: "7" },
       prRepo: "acme/other-repo.js",
-      existingComments: [{ id: 101, body: marked(1) }, { id: 102, body: marked(2) }],
+      existingComments: [
+        { id: 101, body: marked(1) },
+        { id: 102, body: marked(2) },
+      ],
     });
     await run({}, f);
-    expect(f.apiWrites.map((w) => `${w.method} ${w.path}`)).toEqual(["PATCH repos/acme/other-repo.js/issues/comments/101", "DELETE repos/acme/other-repo.js/issues/comments/102"].slice(0, f.apiWrites.length));
+    expect(f.apiWrites.map((w) => `${w.method} ${w.path}`)).toEqual(
+      ["PATCH repos/acme/other-repo.js/issues/comments/101", "DELETE repos/acme/other-repo.js/issues/comments/102"].slice(0, f.apiWrites.length),
+    );
     const apiPaths = f.ghCalls.filter((g) => g.args[0] === "api").flatMap((g) => g.args.filter((a) => a.startsWith("repos/")));
     expect(apiPaths.length).toBeGreaterThan(0);
     for (const path of apiPaths) expect(path.startsWith("repos/acme/other-repo.js/")).toBe(true);
@@ -573,11 +634,22 @@ describe("wolfpack pr prepare: overflow comments", () => {
     const f = fakes({ log: BOTH, f1Doc: rows(40), f2Doc: rows(40), commentFail: true });
     const err = await failure(run({}, f));
     expect(err).toBeInstanceOf(PrCommentsFailed);
-    expect(err!.message).toBe("PR https://github.com/1uk4/wolfpack/pull/9 opened/updated; overflow comments failed: gh api failed: HTTP 500: server error; re-run prepare");
+    expect(err!.message).toBe(
+      "PR https://github.com/1uk4/wolfpack/pull/9 opened/updated; overflow comments failed: gh api failed: HTTP 500: server error; re-run prepare",
+    );
   });
 
   it("dry run counts the comments it would create, edit and delete, with their sizes, and writes nothing", async () => {
-    const f = fakes({ log: BOTH, f1Doc: rows(40), f2Doc: rows(40), prList: { code: 0, out: "7" }, existingComments: [{ id: 101, body: marked(1) }, { id: 102, body: marked(2) }] });
+    const f = fakes({
+      log: BOTH,
+      f1Doc: rows(40),
+      f2Doc: rows(40),
+      prList: { code: 0, out: "7" },
+      existingComments: [
+        { id: 101, body: marked(1) },
+        { id: 102, body: marked(2) },
+      ],
+    });
     await run({ dryRun: true }, f);
     const text = f.out.join("\n");
     expect(text).toContain("overflow comments: would create 0, edit 1, delete 1");
@@ -627,7 +699,10 @@ describe("wolfpack pr prepare: CI gate", () => {
   it("refuses when one ci check is green and another (push vs pull_request run) is red, in either order", async () => {
     const green = { name: "ci", status: "completed", conclusion: "success", url: "https://github.com/1uk4/wolfpack/actions/runs/1/job/1" };
     const red = { name: "ci", status: "completed", conclusion: "failure", url: "https://github.com/1uk4/wolfpack/actions/runs/2/job/2" };
-    for (const checks of [[green, red], [red, green]]) {
+    for (const checks of [
+      [green, red],
+      [red, green],
+    ]) {
       const err = await failure(run({}, fakes({ checks })));
       expect(err!.message).toContain("CI failed on headsha99");
       expect(err!.message).toContain("runs/2/job/2");
@@ -702,7 +777,9 @@ describe("test totals", () => {
       "",
     ].join("\n");
     expect(parseTotals(summary)).toBe("Test Files 25 passed (25); Tests 195 passed (195)");
-    expect(parseTotals(" Test Files  1 failed | 24 passed (25)\n      Tests  2 failed | 193 passed (195)\n")).toBe("Test Files 1 failed | 24 passed (25); Tests 2 failed | 193 passed (195)");
+    expect(parseTotals(" Test Files  1 failed | 24 passed (25)\n      Tests  2 failed | 193 passed (195)\n")).toBe(
+      "Test Files 1 failed | 24 passed (25); Tests 2 failed | 193 passed (195)",
+    );
     expect(parseTotals("no summary here")).toBeUndefined();
   });
 });

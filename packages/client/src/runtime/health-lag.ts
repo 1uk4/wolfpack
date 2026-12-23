@@ -139,7 +139,7 @@ export function readMachineMode(env: Record<string, string | undefined> = proces
 }
 
 /**
- * The release version of a checkout built from a published commit (the Mac on the main channel): scripts/runtime-update.mjs writes
+ * The release version of a checkout built from a published commit (the Mac on the main channel): packages/devtools/src/preview/runtime-update.mjs writes
  * ~/.wolfpack/runtime-release.json `{sha, channel, versions:{console,hubd,workerd,wolfd}}` (or WOLFPACK_RUNTIME_RELEASE_FILE) when it checks out
  * the manifest's sha. It applies only while that sha is the checkout's HEAD; otherwise (or without the file) undefined and the caller keeps `-dev`.
  * `component` (the key into `versions`, passed by the caller: protocol knows no app names) is required for the lookup. It runs `git rev-parse` synchronously, so callers cache the result at startup and never call it per request.
@@ -151,7 +151,14 @@ function runtimeReleaseVersion(pkg: URL, o: { releaseFile?: string; head?: strin
     const component = o.component;
     const version = component ? rel.versions?.[component] : undefined;
     if (typeof rel.sha !== "string" || typeof version !== "string" || !version) return undefined;
-    const head = o.head ?? execFileSync("git", ["rev-parse", "HEAD"], { cwd: dirname(fileURLToPath(pkg)), encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 3000 }).trim();
+    const head =
+      o.head ??
+      execFileSync("git", ["rev-parse", "HEAD"], {
+        cwd: dirname(fileURLToPath(pkg)),
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+        timeout: 3000,
+      }).trim();
     return head === rel.sha ? version : undefined;
   } catch {
     return undefined;
@@ -187,5 +194,13 @@ export function normaliseMachine(raw: unknown): string | undefined {
 
 /** Standard fields of a /healthz body. `lag` covers the monitor's rolling window (see createLagMonitor); `host` is os.hostname(). */
 export function baseHealth(service: string, monitor: LagMonitor, version?: string): HealthBody {
-  return { ok: true, service, host: hostname(), machine: machineName(), ...(version ? { version } : {}), uptimeS: Math.round(process.uptime()), lag: monitor.sample() };
+  return {
+    ok: true,
+    service,
+    host: hostname(),
+    machine: machineName(),
+    ...(version ? { version } : {}),
+    uptimeS: Math.round(process.uptime()),
+    lag: monitor.sample(),
+  };
 }

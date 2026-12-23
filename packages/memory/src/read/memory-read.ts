@@ -6,7 +6,18 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { join } from "node:path";
-import type { MemoryTopicRow, MemoryTopics, BoundWork, LastPromote, MemoryObservation, MemoryObservations, MemoryState, MemoryStatus, MemoryTopic, MemoryTopicRef } from "@wolfpack/protocol";
+import type {
+  MemoryTopicRow,
+  MemoryTopics,
+  BoundWork,
+  LastPromote,
+  MemoryObservation,
+  MemoryObservations,
+  MemoryState,
+  MemoryStatus,
+  MemoryTopic,
+  MemoryTopicRef,
+} from "@wolfpack/protocol";
 import { DURABLE_SESSION_ID, getPoolStats, readPool } from "../consolidation/index.js";
 import { setKeepLocal } from "../consolidation/promote-pass.js";
 import { readDenTopics } from "../den/den.js";
@@ -49,28 +60,53 @@ export function parseOffsetCursor(cursor: string | null | undefined): number {
 export function readSessionTopics(den: string, page: { limit?: number; cursor?: string | null } = {}): MemoryTopics {
   const root = sessionTopicsRoot(den);
   const state = readPromoteState(den).topics;
-  const row = (dir: string, retired: boolean) => (t: ReturnType<typeof readTopics>[number]): MemoryTopicRow => {
-    const st = state[t.id];
-    let bytes = 0;
-    try { bytes = statSync(join(dir, t.filename)).size; } catch { /* vanished */ }
-    const confirmed = st?.receipt && st.receipt.outcome !== "reject";
-    const kind = retired ? "retired" : t.state === "parked" ? "parked" : confirmed ? "promoted" : st?.heldRewriteTried ? "held" : st?.promotedAt ? "promoted" : "active";
-    return {
-      id: t.id, title: t.title, bytes, updated: t.updated,
-      sources: t.sources ?? [], // a missing field is "unknown", not "legacy": only topics-migrate stamps that word
-      state: kind,
-      ...(kind === "held" ? { reason: "distill held it; one rewrite tried" } : {}),
-      keepLocal: t.keepLocal === true,
-      entryIds: confirmed ? st!.receipt!.entryIds : [],
+  const row =
+    (dir: string, retired: boolean) =>
+    (t: ReturnType<typeof readTopics>[number]): MemoryTopicRow => {
+      const st = state[t.id];
+      let bytes = 0;
+      try {
+        bytes = statSync(join(dir, t.filename)).size;
+      } catch {
+        /* vanished */
+      }
+      const confirmed = st?.receipt && st.receipt.outcome !== "reject";
+      const kind = retired
+        ? "retired"
+        : t.state === "parked"
+          ? "parked"
+          : confirmed
+            ? "promoted"
+            : st?.heldRewriteTried
+              ? "held"
+              : st?.promotedAt
+                ? "promoted"
+                : "active";
+      return {
+        id: t.id,
+        title: t.title,
+        bytes,
+        updated: t.updated,
+        sources: t.sources ?? [], // a missing field is "unknown", not "legacy": only topics-migrate stamps that word
+        state: kind,
+        ...(kind === "held" ? { reason: "distill held it; one rewrite tried" } : {}),
+        keepLocal: t.keepLocal === true,
+        entryIds: confirmed ? st!.receipt!.entryIds : [],
+      };
     };
-  };
   const topics = readTopics(root).map(row(root, false));
   const retiredDir = join(root, "retired");
   const start = parseOffsetCursor(page.cursor);
   const shown = page.limit === undefined && start === 0 ? topics : topics.slice(start, page.limit === undefined ? undefined : start + page.limit);
   const next = page.limit !== undefined && start + page.limit < topics.length ? String(start + page.limit) : undefined;
   // totalBytes is the whole store's, not the page's.
-  return { topics: shown, ...(next ? { next } : {}), totalBytes: topics.reduce((n, t) => n + t.bytes, 0), capBytes: TOPICS_CAP_BYTES, retired: readTopics(retiredDir).map(row(retiredDir, true)) };
+  return {
+    topics: shown,
+    ...(next ? { next } : {}),
+    totalBytes: topics.reduce((n, t) => n + t.bytes, 0),
+    capBytes: TOPICS_CAP_BYTES,
+    retired: readTopics(retiredDir).map(row(retiredDir, true)),
+  };
 }
 
 /** Set or clear keep-local on a live session topic; false when it does not exist. */
@@ -100,7 +136,8 @@ export interface MemoryStateInput {
 
 /** live | sandbox | inert | off, with one line saying why. */
 export function memoryState(i: MemoryStateInput): { state: MemoryState; reason: string } {
-  if (!i.den || i.extensionInstalled === false) return { state: "off", reason: "memory is off: the memory extension is not loaded (add `memory` to extensions in wolf.yaml)" };
+  if (!i.den || i.extensionInstalled === false)
+    return { state: "off", reason: "memory is off: the memory extension is not loaded (add `memory` to extensions in wolf.yaml)" };
   if (i.running) {
     return i.config.sandbox
       ? { state: "sandbox", reason: "running against the sandbox dev root (wolf.yaml sandbox)" }
@@ -113,7 +150,8 @@ export function memoryState(i: MemoryStateInput): { state: MemoryState; reason: 
 const PENDING_MESSAGE_MAX = 200;
 
 /** The work/feature keys the tagged observations in the pool are grouped under: a pending key outside this set is an orphan. */
-export const pooledKeys = (pool: Array<{ work?: string; feature?: string }>): Set<string> => new Set(pool.flatMap((o) => [o.work, o.feature].filter((k): k is string => !!k)));
+export const pooledKeys = (pool: Array<{ work?: string; feature?: string }>): Set<string> =>
+  new Set(pool.flatMap((o) => [o.work, o.feature].filter((k): k is string => !!k)));
 
 /** The compact stuck-saves summary the status route serves: group count, oldest wait, soonest retry, the first message (clipped). Undefined when nothing waits. */
 export function summarizePending(p: ReturnType<typeof readPendingSummary>, now: number): NonNullable<MemoryStatus["pending"]> | undefined {
@@ -123,10 +161,21 @@ export function summarizePending(p: ReturnType<typeof readPendingSummary>, now: 
   const message = keys.map((k) => p.messages[k]).find(Boolean);
   const oldest = p.oldestAgeMs ?? Math.max(...keys.map((k) => now - (p.firstPendingAt[k] ?? now)));
   const tries = Math.max(...keys.map((k) => p.tries?.[k] ?? 1));
-  return { stuck: keys.length, oldestAgeMs: Math.max(0, oldest), nextRetryInMs: Math.max(0, next - now), tries, ...(message ? { message: message.slice(0, PENDING_MESSAGE_MAX) } : {}) };
+  return {
+    stuck: keys.length,
+    oldestAgeMs: Math.max(0, oldest),
+    nextRetryInMs: Math.max(0, next - now),
+    tries,
+    ...(message ? { message: message.slice(0, PENDING_MESSAGE_MAX) } : {}),
+  };
 }
 
-export async function readMemoryStatus(i: MemoryStateInput, lastPromote: LastPromote | null, bound: BoundWork | null, promotingJobId: string | null = null): Promise<MemoryStatus> {
+export async function readMemoryStatus(
+  i: MemoryStateInput,
+  lastPromote: LastPromote | null,
+  bound: BoundWork | null,
+  promotingJobId: string | null = null,
+): Promise<MemoryStatus> {
   const { state, reason } = memoryState(i);
   const promoting = promotingJobId ? { promoting: { jobId: promotingJobId } } : {};
   if (!i.den || (state !== "live" && state !== "sandbox")) {
@@ -138,9 +187,20 @@ export async function readMemoryStatus(i: MemoryStateInput, lastPromote: LastPro
   return {
     state,
     reason,
-    pool: { count: stats.count, tokens: stats.tokens, consolidateAtTokens: c.threshold, poolTarget: c.poolTarget, trigger: c.trigger, ...(c.interval ? { interval: c.interval } : {}) },
-    sessionTopics: readTopics(sessionTopicsRoot(i.den)).map((t) => ref(t, t.domain)).sort(byUpdated),
-    denTopics: readDenTopics(i.den).map((t) => ref(t)).sort(byUpdated),
+    pool: {
+      count: stats.count,
+      tokens: stats.tokens,
+      consolidateAtTokens: c.threshold,
+      poolTarget: c.poolTarget,
+      trigger: c.trigger,
+      ...(c.interval ? { interval: c.interval } : {}),
+    },
+    sessionTopics: readTopics(sessionTopicsRoot(i.den))
+      .map((t) => ref(t, t.domain))
+      .sort(byUpdated),
+    denTopics: readDenTopics(i.den)
+      .map((t) => ref(t))
+      .sort(byUpdated),
     lastPromote,
     ...promoting,
     ...(pending ? { pending } : {}),
@@ -170,7 +230,13 @@ export const resetObservationProbeCache = (): void => probeCache.clear();
  * the later append. Ids hash the entry (an ordinal tells identical entries apart), so the same entry keeps its id
  * from read to read until consolidation archives it.
  */
-export async function readMemoryObservations(den: string, limit?: number, work?: { endpoint?: string; token?: string }, now: number = Date.now(), cursor?: string | null): Promise<MemoryObservations> {
+export async function readMemoryObservations(
+  den: string,
+  limit?: number,
+  work?: { endpoint?: string; token?: string },
+  now: number = Date.now(),
+  cursor?: string | null,
+): Promise<MemoryObservations> {
   const pool = await readPool(den);
   const tagged = pool.filter((o) => o.work || o.feature);
   // Same resolution as consolidation: the configured Work API, else WORK_ENDPOINT / WORK_TOKEN.
@@ -188,10 +254,23 @@ export async function readMemoryObservations(den: string, limit?: number, work?:
     const r = p.recordedAt ? Date.parse(p.recordedAt) : NaN;
     for (const k of [p.feature, p.work]) if (k) oldestRec.set(k, Math.min(oldestRec.get(k) ?? Infinity, Number.isNaN(r) ? -Infinity : r));
   }
-  const waitOf = (o: { work?: string; feature?: string; recordedAt?: string }): { cause: "work-api-unavailable" | "consolidation-failed" | "forbidden"; since: number; key?: string; assignee?: string; message?: string } | undefined => {
+  const waitOf = (o: {
+    work?: string;
+    feature?: string;
+    recordedAt?: string;
+  }):
+    | { cause: "work-api-unavailable" | "consolidation-failed" | "forbidden"; since: number; key?: string; assignee?: string; message?: string }
+    | undefined => {
     for (const k of [o.feature, o.work]) {
       const t = k ? waiting.firstPendingAt[k] : undefined;
-      if (k && t !== undefined && t >= (oldestRec.get(k) ?? -Infinity)) return { cause: waiting.keys[k]!, since: t, key: k, ...(waiting.assignees[k] ? { assignee: waiting.assignees[k] } : {}), ...(waiting.messages[k] ? { message: waiting.messages[k] } : {}) };
+      if (k && t !== undefined && t >= (oldestRec.get(k) ?? -Infinity))
+        return {
+          cause: waiting.keys[k]!,
+          since: t,
+          key: k,
+          ...(waiting.assignees[k] ? { assignee: waiting.assignees[k] } : {}),
+          ...(waiting.messages[k] ? { message: waiting.messages[k] } : {}),
+        };
     }
     // A failed Work API probe does not mark individual observations: they are simply not flushed yet. The response's
     // top-level `blocked` carries it, so the console shows one section-level warning.
@@ -213,7 +292,14 @@ export async function readMemoryObservations(den: string, limit?: number, work?:
       ...(o.domain ? { domain: o.domain } : {}),
       ...(o.work ? { work: o.work } : {}),
       ...(o.feature ? { feature: o.feature } : {}),
-      ...(w ? { blocked: w.cause, ...(w.key ? { blockedKey: w.key } : {}), ...(w.assignee ? { assignee: w.assignee } : {}), ...(w.message ? { blockedMessage: w.message } : {}) } : {}),
+      ...(w
+        ? {
+            blocked: w.cause,
+            ...(w.key ? { blockedKey: w.key } : {}),
+            ...(w.assignee ? { assignee: w.assignee } : {}),
+            ...(w.message ? { blockedMessage: w.message } : {}),
+          }
+        : {}),
       _i: i,
     };
   });
@@ -222,7 +308,13 @@ export async function readMemoryObservations(den: string, limit?: number, work?:
   const start = parseOffsetCursor(cursor);
   const kept = limit === undefined && start === 0 ? all : all.slice(start, limit === undefined ? undefined : start + limit);
   const next = limit !== undefined && start + limit < all.length ? String(start + limit) : undefined;
-  return { observations: kept.map(({ _i, ...o }) => o), ...(next ? { next } : {}), total: all.length, ...(blocked ? { blocked: "work-api-unavailable" as const } : {}), ...(pendingCount > 0 ? { pending: { count: pendingCount, ...(oldestWait !== undefined ? { oldestAgeMs: oldestWait } : {}) } } : {}) };
+  return {
+    observations: kept.map(({ _i, ...o }) => o),
+    ...(next ? { next } : {}),
+    total: all.length,
+    ...(blocked ? { blocked: "work-api-unavailable" as const } : {}),
+    ...(pendingCount > 0 ? { pending: { count: pendingCount, ...(oldestWait !== undefined ? { oldestAgeMs: oldestWait } : {}) } } : {}),
+  };
 }
 
 /** One topic by id. `scope` restricts the store; otherwise den first, then session. Undefined: no such topic. */

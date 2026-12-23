@@ -13,7 +13,11 @@ export const MultiFieldSchema = cardFieldBase.extend({
   max: z.number().int().min(1).optional(),
 });
 type Multi = z.infer<typeof MultiFieldSchema>;
-export const MultiFieldAnswerSchema = z.object({ value: z.array(z.string()), other: z.array(z.string()).optional(), attachments: z.array(z.string()).optional() });
+export const MultiFieldAnswerSchema = z.object({
+  value: z.array(z.string()),
+  other: z.array(z.string()).optional(),
+  attachments: z.array(z.string()).optional(),
+});
 export type MultiFieldAnswer = z.infer<typeof MultiFieldAnswerSchema>;
 
 export const multiKind: CardKind = {
@@ -26,7 +30,8 @@ export const multiKind: CardKind = {
     if (def !== undefined && !def.every((d) => m.options.some((o) => o.value === d))) return "a multi field's default must be a subset of its option values";
     if (new Set(def ?? []).size !== (def ?? []).length) return "a multi field's default must not repeat a value";
     if ((m.min ?? 0) > (m.max ?? Infinity)) return "a multi field's min must not exceed its max";
-    if (m.allowOther !== true && (m.min ?? 0) > m.options.length) return "a multi field's min exceeds its number of options (and allowOther is not set), so it can never be satisfied";
+    if (m.allowOther !== true && (m.min ?? 0) > m.options.length)
+      return "a multi field's min exceeds its number of options (and allowOther is not set), so it can never be satisfied";
     if (def !== undefined && !(def.length >= (m.min ?? 0) && def.length <= (m.max ?? Infinity))) return "a multi field's default must respect its min and max";
     return undefined;
   },

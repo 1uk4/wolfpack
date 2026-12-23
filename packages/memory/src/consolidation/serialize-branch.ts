@@ -12,9 +12,15 @@ const SUBAGENT_TRAILER = /\n\[delivery sub-[0-9a-f]+\.[0-9a-f]+\]\s*$/;
 
 function isSubagentReport(msg: any): boolean {
   if (msg.role !== "user") return false;
-  const text = typeof msg.content === "string"
-    ? msg.content
-    : Array.isArray(msg.content) ? msg.content.filter((b: any) => b?.type === "text").map((b: any) => b.text).join("\n") : "";
+  const text =
+    typeof msg.content === "string"
+      ? msg.content
+      : Array.isArray(msg.content)
+        ? msg.content
+            .filter((b: any) => b?.type === "text")
+            .map((b: any) => b.text)
+            .join("\n")
+        : "";
   return SUBAGENT_LEAD.test(text) || SUBAGENT_TRAILER.test(text);
 }
 
@@ -74,11 +80,16 @@ export function serializeBranchEntries(
       }
     } else if (role === "tool" || (withTools && role === "toolResult")) {
       // Tool result message
-      const content = typeof msg.content === "string"
-        ? msg.content.slice(0, 2000)
-        : Array.isArray(msg.content)
-          ? msg.content.filter((b: any) => b.type === "text").map((b: any) => b.text).join("\n").slice(0, 2000)
-          : JSON.stringify(msg.content).slice(0, 2000);
+      const content =
+        typeof msg.content === "string"
+          ? msg.content.slice(0, 2000)
+          : Array.isArray(msg.content)
+            ? msg.content
+                .filter((b: any) => b.type === "text")
+                .map((b: any) => b.text)
+                .join("\n")
+                .slice(0, 2000)
+            : JSON.stringify(msg.content).slice(0, 2000);
       text = `[Tool result: ${content}]`;
     }
 
@@ -93,7 +104,7 @@ export function serializeBranchEntries(
 /**
  * Group serialized entries into chunks of at most `tokenLimit` tokens (an oversized entry gets a chunk of its own).
  * A chunk's `id` is its LAST entry's id (the watermark a caller records once the chunk is observed). Pi's own
- * chunker in extensions/wolfpack-memory/index.ts instead ids a mid-stream chunk by its first entry; it keeps that.
+ * chunker in packages/memory-extension/index.ts instead ids a mid-stream chunk by its first entry; it keeps that.
  */
 export function chunkSerialized(
   serialized: Array<{ id: string; text: string; tokens: number }>,

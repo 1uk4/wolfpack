@@ -24,20 +24,31 @@ describe("machine ro-setup", () => {
   });
   it("refuses a target or alias starting with a dash before doing anything", async () => {
     const home = homeWithKey();
-    const run = async () => { throw new Error("must not run"); };
+    const run = async () => {
+      throw new Error("must not run");
+    };
     await expect(machineRoSetup("-oProxyCommand=x", { name: "hub", home, run })).rejects.toThrow(/must start/);
     await expect(machineRoSetup("root@h", { name: "-x", home, run })).rejects.toThrow(/--name/);
   });
   it("rejects a target with two @ or a host:port target", async () => {
     const home = homeWithKey();
-    const run = async () => { throw new Error("must not run"); };
+    const run = async () => {
+      throw new Error("must not run");
+    };
     await expect(machineRoSetup("a@b@c", { name: "hub", home, run })).rejects.toThrow(/more than one @/);
     await expect(machineRoSetup("root@h:2222", { name: "hub", home, run })).rejects.toThrow(/config/);
   });
   it("passes -- before the target and writes the config on success", async () => {
     const home = homeWithKey();
     let seen: string[] = [];
-    await machineRoSetup("root@10.0.0.9", { name: "hub", home, run: async (args) => { seen = args; return 0; } });
+    await machineRoSetup("root@10.0.0.9", {
+      name: "hub",
+      home,
+      run: async (args) => {
+        seen = args;
+        return 0;
+      },
+    });
     expect(seen.slice(-4)).toEqual(["--", "root@10.0.0.9", "sh", "-s"]);
     expect(readFileSync(cfg(home), "utf8")).toContain("Host hub-ro");
   });

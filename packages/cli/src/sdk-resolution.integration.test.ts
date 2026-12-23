@@ -20,12 +20,17 @@ describe("engine claude-agent-sdk resolution from a deployed bundle", () => {
   let bundle: string;
   beforeAll(async () => {
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sdk-res-"));
-    fs.mkdirSync(path.join(tmp, "den/extensions/wolfpack-memory"), { recursive: true });
+    fs.mkdirSync(path.join(tmp, "den/packages/memory-extension"), { recursive: true });
     bundle = path.join(tmp, "den/extensions/wolfpack-memory/index.js");
     // Same esbuild shape as the extension bundling in bundle.ts.
     await esbuild.build({
-      entryPoints: [engineAdapter], outfile: bundle, bundle: true, platform: "node",
-      format: "cjs", target: "node20", logLevel: "silent",
+      entryPoints: [engineAdapter],
+      outfile: bundle,
+      bundle: true,
+      platform: "node",
+      format: "cjs",
+      target: "node20",
+      logLevel: "silent",
     });
   });
   afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -34,14 +39,20 @@ describe("engine claude-agent-sdk resolution from a deployed bundle", () => {
   const run = (harnessDir: string) => {
     fs.mkdirSync(harnessDir, { recursive: true });
     const harness = path.join(harnessDir, "entry.cjs");
-    fs.writeFileSync(harness, `require(${JSON.stringify(bundle)}).loadQuery()
+    fs.writeFileSync(
+      harness,
+      `require(${JSON.stringify(bundle)}).loadQuery()
       .then((q) => console.log("RESULT:" + q.name))
-      .catch((e) => console.log("RESULT:ERR " + e.message));`);
+      .catch((e) => console.log("RESULT:ERR " + e.message));`,
+    );
     const cwd = path.join(tmp, "elsewhere");
     fs.mkdirSync(cwd, { recursive: true });
     const env = { ...process.env, NODE_PATH: "" };
     const out = execFileSync(process.execPath, [harness], { cwd, env, encoding: "utf8" });
-    return out.split("\n").find((l) => l.startsWith("RESULT:"))!.slice(7);
+    return out
+      .split("\n")
+      .find((l) => l.startsWith("RESULT:"))!
+      .slice(7);
   };
 
   it("resolves the SDK from the harness' node_modules, not the extension's location", () => {
@@ -106,12 +117,23 @@ describe("harness bundle with the bridge", () => {
       const entry = path.join(repoRoot, "packages/engine/src/providers/claude-stateless.ts");
       const file = path.join(out, "b.cjs");
       await esbuild.build({
-        entryPoints: [entry], outfile: file, bundle: true, platform: "node", format: "cjs", target: "node20",
-        external: ["@anthropic-ai/claude-agent-sdk"], plugins: [stubBridgeSdkPlugin()], logLevel: "silent",
+        entryPoints: [entry],
+        outfile: file,
+        bundle: true,
+        platform: "node",
+        format: "cjs",
+        target: "node20",
+        external: ["@anthropic-ai/claude-agent-sdk"],
+        plugins: [stubBridgeSdkPlugin()],
+        logLevel: "silent",
       });
       expect(fs.readFileSync(file, "utf8")).not.toMatch(/require\("@anthropic-ai\/claude-agent-sdk"\)/);
       // Loads from an empty dir with no NODE_PATH, i.e. without the SDK resolvable.
-      const res = execFileSync(process.execPath, ["-e", `const m=require(${JSON.stringify(file)});console.log("RESULT:"+typeof m.claudeStatelessFactory)`], { cwd: out, env: { ...process.env, NODE_PATH: "" }, encoding: "utf8" });
+      const res = execFileSync(process.execPath, ["-e", `const m=require(${JSON.stringify(file)});console.log("RESULT:"+typeof m.claudeStatelessFactory)`], {
+        cwd: out,
+        env: { ...process.env, NODE_PATH: "" },
+        encoding: "utf8",
+      });
       expect(res).toContain("RESULT:function");
     } finally {
       fs.rmSync(out, { recursive: true, force: true });
@@ -132,13 +154,24 @@ describe("harness bundle: pi-coding-agent stub for the bridge packages", () => {
       // npm/git layout, and pnpm's (the package lands under .pnpm/<name>@<url>/node_modules/pi-claude-bridge).
       for (const [i, dir] of ["pi-claude-bridge-stateless", ".pnpm/pi-claude-bridge@https+++codeload.github.com+x/node_modules/pi-claude-bridge"].entries()) {
         fs.mkdirSync(path.join(nm, dir, "dist"), { recursive: true });
-        fs.writeFileSync(path.join(nm, dir, "dist", "skills.js"), 'import { formatSkillsForPrompt } from "@earendil-works/pi-coding-agent"; export const f = formatSkillsForPrompt;');
+        fs.writeFileSync(
+          path.join(nm, dir, "dist", "skills.js"),
+          'import { formatSkillsForPrompt } from "@earendil-works/pi-coding-agent"; export const f = formatSkillsForPrompt;',
+        );
         const file = path.join(out, `bridge-${i}.cjs`);
         await esbuild.build({
-          entryPoints: [path.join(nm, dir, "dist", "skills.js")], outfile: file, bundle: true, platform: "node", format: "cjs", target: "node20",
-          plugins: [stubBridgeSdkPlugin()], logLevel: "silent",
+          entryPoints: [path.join(nm, dir, "dist", "skills.js")],
+          outfile: file,
+          bundle: true,
+          platform: "node",
+          format: "cjs",
+          target: "node20",
+          plugins: [stubBridgeSdkPlugin()],
+          logLevel: "silent",
         });
-        expect(execFileSync(process.execPath, ["-e", `console.log("RESULT:"+typeof require(${JSON.stringify(file)}).f)`], { cwd: out, encoding: "utf8" })).toContain("RESULT:function");
+        expect(
+          execFileSync(process.execPath, ["-e", `console.log("RESULT:"+typeof require(${JSON.stringify(file)}).f)`], { cwd: out, encoding: "utf8" }),
+        ).toContain("RESULT:function");
       }
     } finally {
       fs.rmSync(out, { recursive: true, force: true });

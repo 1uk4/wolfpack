@@ -30,7 +30,8 @@ export function resolveEntrySection(roots: KbRoots, entryId: string): EntrySecti
       const raw = readFileSync(file, "utf8");
       const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(raw.replace(/^\uFEFF/, ""));
       // _sections.json lists the entry; the `section:` line is the fallback for an entry no tree lists yet
-      const section = readSectionIndex(roots).get(entryId) ?? (fm ? (/^section:[ \t]*([^\r\n]*?)[ \t\r]*$/m.exec(fm[1]!)?.[1] ?? "").replace(/^(["'])(.*)\1$/, "$2") : "");
+      const section =
+        readSectionIndex(roots).get(entryId) ?? (fm ? (/^section:[ \t]*([^\r\n]*?)[ \t\r]*$/m.exec(fm[1]!)?.[1] ?? "").replace(/^(["'])(.*)\1$/, "$2") : "");
       if (!section) return { domain };
       let sectionTitle: string | undefined;
       let sectionPath: string[] | undefined;
@@ -42,12 +43,26 @@ export function resolveEntrySection(roots: KbRoots, entryId: string): EntrySecti
         if (typeof t === "string" && t) sectionTitle = t;
         const chain: string[] = [];
         const tchain: Array<{ id: string; title: string }> = [];
-        for (let cur = byId.get(section); cur && chain.length < 12 && !chain.includes(String(cur.id)); cur = cur.parent ? byId.get(String(cur.parent)) : undefined) { chain.unshift(String(cur.id)); tchain.unshift({ id: String(cur.id), title: typeof cur.title === "string" && cur.title ? cur.title : String(cur.id) }); }
-        if (chain.length) { sectionPath = chain; titled = tchain; }
-      } catch { /* the name and chain are optional */ }
+        for (
+          let cur = byId.get(section);
+          cur && chain.length < 12 && !chain.includes(String(cur.id));
+          cur = cur.parent ? byId.get(String(cur.parent)) : undefined
+        ) {
+          chain.unshift(String(cur.id));
+          tchain.unshift({ id: String(cur.id), title: typeof cur.title === "string" && cur.title ? cur.title : String(cur.id) });
+        }
+        if (chain.length) {
+          sectionPath = chain;
+          titled = tchain;
+        }
+      } catch {
+        /* the name and chain are optional */
+      }
       return { domain, section, ...(sectionPath ? { sectionPath } : {}), ...(sectionTitle ? { sectionTitle } : {}), ...(titled ? { chain: titled } : {}) };
     }
-  } catch { /* best effort */ }
+  } catch {
+    /* best effort */
+  }
   return undefined;
 }
 
@@ -70,9 +85,19 @@ export async function resolveEntrySectionAsync(roots: KbRoots, entryId: string, 
     const section = tree.index.get(entryId) ?? (fm ? (/^section:[ \t]*([^\r\n]*?)[ \t\r]*$/m.exec(fm[1]!)?.[1] ?? "").replace(/^(["'])(.*)\1$/, "$2") : "");
     if (!section) return { domain };
     const chain: Array<{ id: string; title: string }> = [];
-    for (let cur = tree.byId.get(section); cur && chain.length < 12 && !chain.some((c) => c.id === String(cur!.id)); cur = cur.parent ? tree.byId.get(String(cur.parent)) : undefined) chain.unshift({ id: String(cur.id), title: typeof cur.title === "string" && cur.title ? cur.title : String(cur.id) });
+    for (
+      let cur = tree.byId.get(section);
+      cur && chain.length < 12 && !chain.some((c) => c.id === String(cur!.id));
+      cur = cur.parent ? tree.byId.get(String(cur.parent)) : undefined
+    )
+      chain.unshift({ id: String(cur.id), title: typeof cur.title === "string" && cur.title ? cur.title : String(cur.id) });
     const t = tree.byId.get(section)?.title;
-    return { domain, section, ...(chain.length ? { sectionPath: chain.map((c) => c.id), chain } : {}), ...(typeof t === "string" && t ? { sectionTitle: t } : {}) };
+    return {
+      domain,
+      section,
+      ...(chain.length ? { sectionPath: chain.map((c) => c.id), chain } : {}),
+      ...(typeof t === "string" && t ? { sectionTitle: t } : {}),
+    };
   } catch {
     return undefined;
   }

@@ -1,0 +1,126 @@
+/** Seam: graph/model/kb-replay: batching of KB changes, opacity by age, path to graph node ids. */
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  sequentialEnabled,
+  replayDomains,
+  domainOfEntryId,
+  enrichChanges,
+  groupBatches,
+  type Change,
+  nodeIdsOf,
+  fireOrder,
+  replayWolfNames,
+} from "./kb-replay.ts";
+
+const NOW = Date.parse("2026-12-20T12:00:00Z");
+const ch = (at: string, entryId: string, extra: object = {}) => ({ at, entryId, action: "create" as const, ...extra });
+
+describe("kb-replay", () => {
+  it("reads every map domain only when the hub reports activityAsync, else wolfpack only", () => {
+    const doms = [{ domain: "wolfpack" }, { domain: "alpha" }, { domain: "beta" }];
+    assert.deepEqual(replayDomains({ source: { activityAsync: true }, domains: doms }), ["wolfpack", "alpha", "beta"]);
+    assert.deepEqual(replayDomains({ source: {}, domains: doms }), ["wolfpack"]);
+    assert.deepEqual(replayDomains(undefined), ["wolfpack"]);
+  });
+  it("chains changes under 10 minutes apart across domains with no span cap; a 10 minute gap splits; drops older than 24h; newest first", () => {
+    const stream = Array.from({ length: 12 }, (_, i) =>
+      ch(new Date(Date.parse("2026-12-20T10:00:00Z") + i * 9 * 60_000).toISOString(), `kb-${i % 2 ? "alpha" : "wolfpack"}-${i}`),
+    );
+    const b = groupBatches([...stream, ch("2026-12-20T11:50:00Z", "late"), ch("2026-12-19T11:00:00Z", "old")], NOW);
+    assert.deepEqual(
+      b.map((x) => x.changes.length),
+      [1, 12],
+    );
+    assert.equal(b[1]!.changes[0]!.entryId, "kb-alpha-11");
+  });
+  it("never splits a runId across batches (batches sharing one merge) and takes the runId as id only when exactly one", () => {
+    const b = groupBatches(
+      [
+        ch("2026-12-20T08:00:00Z", "a", { runId: "r1" }),
+        ch("2026-12-20T10:00:00Z", "b", { runId: "r1" }),
+        ch("2026-12-20T10:05:00Z", "c", { runId: "r2" }),
+        ch("2026-12-20T11:00:00Z", "d", { runId: "r3" }),
+      ],
+      NOW,
+    );
+    assert.deepEqual(
+      b.map((x) => [x.id, x.changes.map((c) => c.entryId)]),
+      [
+        ["r3", ["d"]],
+        ["solo::a@2026-12-20T08:00:00Z", ["c", "b", "a"]],
+      ],
+    );
+  });
+  it("maps a path to dom:, sec: and ent: node ids", () => {
+    assert.deepEqual(
+      nodeIdsOf({
+        entryId: "e1",
+        domain: "wolfpack",
+        path: [
+          { id: "wolfpack", title: "wolfpack" },
+          { id: "s1", title: "A" },
+          { id: "s2", title: "B" },
+        ],
+      }),
+      ["dom:wolfpack", "sec:s1", "sec:s2", "ent:e1"],
+    );
+  });
+  it("plays a batch's entries oldest first, all of them", () => {
+    const b = groupBatches(
+      Array.from({ length: 25 }, (_, i) => ch(new Date(Date.parse("2026-12-20T06:00:00Z") + i * 1000).toISOString(), `e${i}`)),
+      NOW,
+    );
+    const order = fireOrder(b[0]!).map((c) => c.entryId);
+    assert.equal(order.length, 25);
+    assert.deepEqual([order[0], order[24]], ["e0", "e24"]);
+  });
+  it("takes the domain from the entry id and the path from the map's hierarchy edges", () => {
+    assert.equal(domainOfEntryId("kb-wolfpack-ab12"), "wolfpack");
+    const nodes = [
+      { id: "dom:wolfpack", kind: "domain", label: "Wolfpack", depth: 0 },
+      { id: "sec:s1", kind: "section", label: "Top", depth: 1 },
+      { id: "sec:s2", kind: "section", label: "Sub", depth: 2 },
+      { id: "ent:kb-wolfpack-a", kind: "entry", label: "A", depth: 2, domain: "wolfpack" },
+    ];
+    const edges = [
+      { source: "dom:wolfpack", target: "sec:s1", kind: "hierarchy" },
+      { source: "sec:s1", target: "sec:s2", kind: "hierarchy" },
+      { source: "sec:s2", target: "ent:kb-wolfpack-a", kind: "hierarchy" },
+    ];
+    const [c, d] = enrichChanges<Change>(
+      [ch("2026-12-20T10:00:00Z", "kb-wolfpack-a"), ch("2026-12-20T10:00:00Z", "kb-wolfpack-z", { path: [{ id: "wolfpack", title: "w" }] })],
+      nodes,
+      edges,
+    );
+    assert.equal(c!.domain, "wolfpack");
+    assert.deepEqual(c!.path, [
+      { id: "wolfpack", title: "Wolfpack" },
+      { id: "s1", title: "Top" },
+      { id: "s2", title: "Sub" },
+    ]);
+    assert.deepEqual(nodeIdsOf(c!), ["dom:wolfpack", "sec:s1", "sec:s2", "ent:kb-wolfpack-a"]);
+    assert.deepEqual(d!.path, [{ id: "wolfpack", title: "w" }]);
+  });
+});
+
+describe("sequentialEnabled", () => {
+  const pending = { status: "pending", fetchStatus: "fetching" };
+  const idle = { status: "pending", fetchStatus: "idle" };
+  const ok = { status: "success", fetchStatus: "idle" };
+  const err = { status: "error", fetchStatus: "idle" };
+  const busy = { status: "success", fetchStatus: "fetching" };
+  it("enables only the next read once the previous settled, so one read is in flight", () => {
+    assert.deepEqual(sequentialEnabled([pending, undefined, undefined, undefined]), [true, false, false, false]);
+    assert.deepEqual(sequentialEnabled([ok, pending, undefined, undefined]), [true, true, false, false]);
+    assert.deepEqual(sequentialEnabled([ok, err, idle, undefined]), [true, true, true, false]);
+    assert.deepEqual(sequentialEnabled([ok, busy, undefined]), [true, true, false]);
+  });
+});
+
+describe("replayWolfNames", () => {
+  it("lists each known wolf named in a batch once, in order, and drops sources that are not wolves", () => {
+    const cs = [{ from: "alpha" }, { from: "promote" }, { from: "beta" }, { from: "alpha" }, {}];
+    assert.deepEqual(replayWolfNames(cs, new Set(["alpha", "beta"])), ["alpha", "beta"]);
+  });
+});

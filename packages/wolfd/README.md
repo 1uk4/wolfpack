@@ -13,7 +13,7 @@ Top group of daemons, with `hubd` and `workerd` as peers that never import each 
 
 ## Topic folders (`src/`)
 
-- `wolfd/` the daemon: `server.ts`, `routes/`, `threads/`, `children/` (subagents), `cards/`, `focus/`, `graduation/`, `context/`, `lifecycle/`, `activity/`, `hub/`, `memory/`, `workspace/`, `ports/`, `adapters/`, `testing/`.
+- `wolfd/` the daemon: `server.ts`, `routes/`, `threads/`, `children/` (subagents), `cards/`, `focus/`, `graduation/`, `context/`, `lifecycle/`, `activity/`, `watchdog/` (per-minute runaway watchdog and turn-end reap of tagged agent processes; scoped to its own wolfd by WOLFPACK_WOLFD; the CPU rule, cputime delta >= 90 % for 30 min, can kill a legitimate pinned process), `hub/`, `memory/`, `workspace/`, `ports/`, `adapters/`, `testing/`.
 - `memory/` memory actions, events and plan cost, exported as `./memory`.
 - `extensions/` wolf-side extensions (`ask`, wolf identity).
 - `bin/` the `wolfd` executable.

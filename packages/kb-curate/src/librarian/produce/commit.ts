@@ -6,15 +6,7 @@
 import { existsSync, mkdirSync, renameSync } from "node:fs";
 import { join, dirname, basename } from "node:path";
 import { atomicWrite } from "@wolfpack/engine";
-import {
-  type KbRoots,
-  type ParsedContribution,
-  receiptsDir,
-  unclassifiedDir,
-  safeSegment,
-  hashTag,
-  now,
-} from "@wolfpack/kb-store/shared";
+import { type KbRoots, type ParsedContribution, receiptsDir, unclassifiedDir, safeSegment, hashTag, now } from "@wolfpack/kb-store/shared";
 import { readEntryMarkdown } from "@wolfpack/kb-store/store";
 
 export { readEntryMarkdown };
@@ -28,7 +20,7 @@ export function writeReceipt(
   routing?: unknown,
   reason?: string,
   /** The workspace the contribution was placed in; default: the contribution's domain hint. */
-  workspace?: string
+  workspace?: string,
 ): void {
   // The decision (design 09 §6): create | merge | reject | parked, with the target entry id and a reason where relevant.
   // Optional extra fields: a reader of an older receipt just finds none.
@@ -72,11 +64,7 @@ export function markProcessed(c: ParsedContribution): void {
  * holds (committed immediately) but into a librarian-only holding area that is NEVER
  * mirrored — pending a human `wolfpack workspace new`. Records the suggested name.
  */
-export function quarantine(
-  roots: KbRoots,
-  c: ParsedContribution,
-  suggestedDomain: string,
-): void {
+export function quarantine(roots: KbRoots, c: ParsedContribution, suggestedDomain: string): void {
   const dir = unclassifiedDir(roots);
   mkdirSync(dir, { recursive: true });
   const body = [

@@ -9,7 +9,10 @@ import type { ApprovalRequest, NeedsYou, NeedsYouItem } from "@wolfpack/protocol
 import { HubError } from "../../server/errors.js";
 
 /** One wolf's raw answers: its pending cards and its thread list. Parsed loosely: a bad row is skipped, never thrown. */
-export interface WolfAnswer { cards: unknown[]; threads: unknown[] }
+export interface WolfAnswer {
+  cards: unknown[];
+  threads: unknown[];
+}
 export interface WolfRead {
   /** Wolves that answered. */
   answers: Map<string, WolfAnswer>;
@@ -34,11 +37,17 @@ const NEEDS_YOU_SHARE_MS = 1_500;
 const DEFAULT_LIMIT = 50;
 const MAX_PARENT_HOPS = 64;
 
-interface Cached { at: number; answer: WolfAnswer }
+interface Cached {
+  at: number;
+  answer: WolfAnswer;
+}
 type Row = Record<string, unknown>;
 const asRow = (v: unknown): Row | undefined => (typeof v === "object" && v !== null ? (v as Row) : undefined);
 const str = (v: unknown): string | undefined => (typeof v === "string" && v.length > 0 ? v : undefined);
-const ms = (iso: string): number => { const n = Date.parse(iso); return Number.isNaN(n) ? 0 : n; };
+const ms = (iso: string): number => {
+  const n = Date.parse(iso);
+  return Number.isNaN(n) ? 0 : n;
+};
 
 /** The card title, else the first field label, else "Question". */
 function cardHeadline(card: Row | undefined): string {
@@ -51,7 +60,15 @@ function cardHeadline(card: Row | undefined): string {
 /** `work-<domain>-<id>`: the domain is the second segment. */
 const domainOf = (workId: string): string => workId.split("-")[1] ?? "";
 
-export function createNeedsYou(deps: { readWolves: () => Promise<WolfRead>; pendingRequests: () => ApprovalRequest[]; /** Titles of work items by full id (ids it does not know are left out). Called once per read, sync and cheap. */ titleOf?: (ids: string[]) => Map<string, string>; /** Which of these work item ids exist. A request whose item is gone is left out. Absent: all exist. */ existing?: (ids: string[]) => Set<string>; now?: () => number }) {
+export function createNeedsYou(deps: {
+  readWolves: () => Promise<WolfRead>;
+  pendingRequests: () => ApprovalRequest[];
+  /** Titles of work items by full id (ids it does not know are left out). Called once per read, sync and cheap. */ titleOf?: (
+    ids: string[],
+  ) => Map<string, string>;
+  /** Which of these work item ids exist. A request whose item is gone is left out. Absent: all exist. */ existing?: (ids: string[]) => Set<string>;
+  now?: () => number;
+}) {
   const now = deps.now ?? Date.now;
   const cache = new Map<string, Cached>();
 
@@ -70,7 +87,11 @@ export function createNeedsYou(deps: { readWolves: () => Promise<WolfRead>; pend
 
   function cardItems(wolf: string, a: WolfAnswer): NeedsYouItem[] {
     const threads = new Map<string, Row>();
-    for (const t of a.threads) { const r = asRow(t); const id = str(r?.id); if (r && id) threads.set(id, r); }
+    for (const t of a.threads) {
+      const r = asRow(t);
+      const id = str(r?.id);
+      if (r && id) threads.set(id, r);
+    }
     const out: NeedsYouItem[] = [];
     for (const c of a.cards) {
       const r = asRow(c);
@@ -101,9 +122,28 @@ export function createNeedsYou(deps: { readWolves: () => Promise<WolfRead>; pend
   function requestItem(r: ApprovalRequest, title?: string): NeedsYouItem {
     if (r.kind === "conflict") {
       const c = r.conflict?.card;
-      return { key: `conflict:${r.id}`, kind: "conflict", raisedAt: r.requestedAt, headline: `Conflict: ${title ?? r.workId}`, ...(title ? { title } : {}), requestId: r.id, workId: r.workId, approvalKind: r.kind, ...(c ? { outboxId: c.outboxId, resolutions: [...c.resolutions] } : {}) };
+      return {
+        key: `conflict:${r.id}`,
+        kind: "conflict",
+        raisedAt: r.requestedAt,
+        headline: `Conflict: ${title ?? r.workId}`,
+        ...(title ? { title } : {}),
+        requestId: r.id,
+        workId: r.workId,
+        approvalKind: r.kind,
+        ...(c ? { outboxId: c.outboxId, resolutions: [...c.resolutions] } : {}),
+      };
     }
-    return { key: `approval:${r.id}`, kind: "approval", raisedAt: r.requestedAt, headline: `${r.kind} approval: ${title ?? r.workId}`, requestId: r.id, workId: r.workId, approvalKind: r.kind, ...(title ? { title } : {}) };
+    return {
+      key: `approval:${r.id}`,
+      kind: "approval",
+      raisedAt: r.requestedAt,
+      headline: `${r.kind} approval: ${title ?? r.workId}`,
+      requestId: r.id,
+      workId: r.workId,
+      approvalKind: r.kind,
+      ...(title ? { title } : {}),
+    };
   }
 
   const order = (a: NeedsYouItem, b: NeedsYouItem): number => ms(a.raisedAt) - ms(b.raisedAt) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
@@ -121,14 +161,19 @@ export function createNeedsYou(deps: { readWolves: () => Promise<WolfRead>; pend
   let shared: { at: number; got: WolfRead } | undefined;
   function sharedRead(): Promise<WolfRead> {
     if (shared && now() - shared.at < NEEDS_YOU_SHARE_MS) return Promise.resolve(shared.got);
-    inflight ??= deps.readWolves().then((got) => {
-      const t = now();
-      const known = new Set(got.wolves);
-      for (const name of [...cache.keys()]) if (!known.has(name)) cache.delete(name);
-      for (const [name, answer] of got.answers) cache.set(name, { at: t, answer });
-      shared = { at: t, got };
-      return got;
-    }).finally(() => { inflight = undefined; });
+    inflight ??= deps
+      .readWolves()
+      .then((got) => {
+        const t = now();
+        const known = new Set(got.wolves);
+        for (const name of [...cache.keys()]) if (!known.has(name)) cache.delete(name);
+        for (const [name, answer] of got.answers) cache.set(name, { at: t, answer });
+        shared = { at: t, got };
+        return got;
+      })
+      .finally(() => {
+        inflight = undefined;
+      });
     return inflight;
   }
 
@@ -152,11 +197,21 @@ export function createNeedsYou(deps: { readWolves: () => Promise<WolfRead>; pend
       const titles = visible.length ? deps.titleOf?.([...new Set(visible.map((r) => r.workId))]) : undefined;
       for (const r of visible) items.push(requestItem(r, titles?.get(r.workId)));
       items.sort(order);
-      const counts = { total: items.length, card: items.filter((i) => i.kind === "card").length, approval: items.filter((i) => i.kind === "approval").length, conflict: items.filter((i) => i.kind === "conflict").length };
+      const counts = {
+        total: items.length,
+        card: items.filter((i) => i.kind === "card").length,
+        approval: items.filter((i) => i.kind === "approval").length,
+        conflict: items.filter((i) => i.kind === "conflict").length,
+      };
       const rest = after ? items.filter(after) : items;
       const limit = q.limit ?? DEFAULT_LIMIT;
       const page = rest.slice(0, limit);
-      return { items: page, counts, stale: stale.filter((n) => caller.all || caller.wolf?.(n) === true), next: rest.length > limit ? cursorOf(page[page.length - 1]!) : null };
+      return {
+        items: page,
+        counts,
+        stale: stale.filter((n) => caller.all || caller.wolf?.(n) === true),
+        next: rest.length > limit ? cursorOf(page[page.length - 1]!) : null,
+      };
     },
   };
 }

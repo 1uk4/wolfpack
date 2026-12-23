@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { PreconditionFailedDetailsSchema, PreconditionFailedErrorSchema, RevisionSchema, formatEtag, ifMatchHolds, parseEtag, parseIfMatch, preconditionFailedDetails } from "./revision.js";
+import {
+  PreconditionFailedDetailsSchema,
+  PreconditionFailedErrorSchema,
+  RevisionSchema,
+  formatEtag,
+  ifMatchHolds,
+  parseEtag,
+  parseIfMatch,
+  preconditionFailedDetails,
+} from "./revision.js";
 
 const E = "3fa9c01b";
 

@@ -5,8 +5,33 @@
  * Primitives only, no parsing and no error policy: each service adapts the result to its own old behaviour (work-wolfpack-Xh0dUUm).
  * The four writes stay distinct on purpose: they differ in tmp name, mode and sequence, and so in the bytes and files left on disk.
  */
-import { accessSync, readSync, unlinkSync, appendFileSync, chmodSync, closeSync, constants, copyFileSync, fsyncSync, linkSync, openSync, realpathSync, writeSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, watch as fsWatch, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import {
+  accessSync,
+  readSync,
+  unlinkSync,
+  appendFileSync,
+  chmodSync,
+  closeSync,
+  constants,
+  copyFileSync,
+  fsyncSync,
+  linkSync,
+  openSync,
+  realpathSync,
+  writeSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  watch as fsWatch,
+  writeFileSync,
+} from "node:fs";
+import { open as openAsync, readdir as readdirAsync, stat as statAsync, unlink as unlinkAsync } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { atomicWrite } from "@wolfpack/engine";
 
 interface FileStat {
@@ -78,7 +103,9 @@ export interface SyncFilePort {
   /** Entries of `dir` with their own kind (links not followed). Throws when it cannot be read. */
   listEntries(dir: string): { name: string; kind: "file" | "dir" | "symlink" | "other" }[];
   /** ns-resolution lstat (links not followed); `undefined` only when it does not exist (ENOENT), every other error is rethrown. */
-  lstatNs(path: string): { kind: "file" | "dir" | "symlink" | "other"; mtimeMs: number; mtimeNs: bigint; ctimeNs: bigint; size: bigint; ino: bigint } | undefined;
+  lstatNs(
+    path: string,
+  ): { kind: "file" | "dir" | "symlink" | "other"; mtimeMs: number; mtimeNs: bigint; ctimeNs: bigint; size: bigint; ino: bigint } | undefined;
   /** Create a new file (flag `wx`, fails when present) with the default mode: no chmod, no tmp. */
   writeExclusive(path: string, text: string): void;
   /** `mkdir -p` the parent, write `<path>.tmp` with the default mode, rename over `path`. */
@@ -143,7 +170,11 @@ export function createSyncFilePort(): SyncFilePort {
       writeFileSync(tmp, text, { mode });
       chmodSync(tmp, mode); // writeFileSync's mode is masked by the umask and ignored for an existing tmp
       const fd = openSync(tmp, "r");
-      try { fsyncSync(fd); } finally { closeSync(fd); }
+      try {
+        fsyncSync(fd);
+      } finally {
+        closeSync(fd);
+      }
       renameSync(tmp, path);
     },
     isReadableDir(dir) {
@@ -214,7 +245,10 @@ export function createSyncFilePort(): SyncFilePort {
         closeSync(fd);
       }
     },
-    listDirs: (dir) => readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name),
+    listDirs: (dir) =>
+      readdirSync(dir, { withFileTypes: true })
+        .filter((d) => d.isDirectory())
+        .map((d) => d.name),
     writeWithMode(path, text, mode) {
       writeFileSync(path, text, { mode });
     },
@@ -226,11 +260,22 @@ export function createSyncFilePort(): SyncFilePort {
       mkdirSync(dir, { recursive: true });
       appendFileSync(file, text);
     },
-    listEntries: (dir) => readdirSync(dir, { withFileTypes: true }).map((e) => ({ name: e.name, kind: e.isSymbolicLink() ? "symlink" : e.isDirectory() ? "dir" : e.isFile() ? "file" : "other" })),
+    listEntries: (dir) =>
+      readdirSync(dir, { withFileTypes: true }).map((e) => ({
+        name: e.name,
+        kind: e.isSymbolicLink() ? "symlink" : e.isDirectory() ? "dir" : e.isFile() ? "file" : "other",
+      })),
     lstatNs(path) {
       const st = lstatSync(path, { bigint: true, throwIfNoEntry: false });
       if (!st) return undefined;
-      return { kind: st.isSymbolicLink() ? "symlink" : st.isDirectory() ? "dir" : st.isFile() ? "file" : "other", mtimeMs: Number(st.mtimeMs), mtimeNs: st.mtimeNs, ctimeNs: st.ctimeNs, size: st.size, ino: st.ino };
+      return {
+        kind: st.isSymbolicLink() ? "symlink" : st.isDirectory() ? "dir" : st.isFile() ? "file" : "other",
+        mtimeMs: Number(st.mtimeMs),
+        mtimeNs: st.mtimeNs,
+        ctimeNs: st.ctimeNs,
+        size: st.size,
+        ino: st.ino,
+      };
     },
     writeExclusive(path, text) {
       writeFileSync(path, text, { flag: "wx" });
@@ -260,4 +305,44 @@ export function createSyncFilePort(): SyncFilePort {
       }
     },
   };
+}
+
+/** fsync an existing file with fs.promises (off the event loop). */
+export async function fsyncFileAsync(path: string): Promise<void> {
+  const fh = await openAsync(path, "r+");
+  try {
+    await fh.sync();
+  } finally {
+    await fh.close();
+  }
+}
+
+/** Remove a file with fs.promises; a missing file is fine. */
+export async function removeFileAsync(path: string): Promise<void> {
+  await unlinkAsync(path).catch(() => undefined);
+}
+
+/** In each sub-directory of `root`, remove the files whose name matches `pattern` and whose mtime is older than `maxAgeMs` before `nowMs`. Best effort, never throws; returns how many were removed. */
+export async function removeStaleInSubdirs(root: string, pattern: RegExp, nowMs: number, maxAgeMs: number): Promise<number> {
+  let removed = 0;
+  try {
+    for (const sub of await readdirAsync(root, { withFileTypes: true })) {
+      if (!sub.isDirectory()) continue;
+      for (const name of await readdirAsync(join(root, sub.name)).catch(() => [] as string[])) {
+        if (!pattern.test(name)) continue;
+        const f = join(root, sub.name, name);
+        try {
+          if (nowMs - (await statAsync(f)).mtimeMs > maxAgeMs) {
+            await unlinkAsync(f);
+            removed++;
+          }
+        } catch {
+          /* raced with its owner: fine */
+        }
+      }
+    }
+  } catch {
+    /* no lanes yet */
+  }
+  return removed;
 }

@@ -19,7 +19,11 @@ function sources(dir: string): string[] {
 function runtimeImports(src: string): string[] {
   const out: string[] = [];
   for (const m of src.matchAll(/^(import|export)\s+(type\s+)?([^;]*?)\s+from\s+["']([^"']+)["']/gms)) {
-    const names = /^\{([^}]*)\}$/.exec(m[3]!.trim())?.[1]?.split(",").map((n) => n.trim()).filter(Boolean);
+    const names = /^\{([^}]*)\}$/
+      .exec(m[3]!.trim())?.[1]
+      ?.split(",")
+      .map((n) => n.trim())
+      .filter(Boolean);
     if (!m[2] && !(names && names.length > 0 && names.every((n) => n.startsWith("type ")))) out.push(m[4]!);
   }
   for (const m of src.matchAll(/^import\s+["']([^"']+)["']/gm)) out.push(m[1]!);
@@ -28,7 +32,11 @@ function runtimeImports(src: string): string[] {
 
 describe("wolfd services import ports only", () => {
   it("no runtime import of client, memory, workspaces, usage or kb-* outside adapters, testing, run.ts and bin", () => {
-    const bad = sources(root).flatMap((f) => runtimeImports(readFileSync(f, "utf8")).filter((s) => FORBIDDEN.test(s)).map((s) => `${relative(root, f)} -> ${s}`));
+    const bad = sources(root).flatMap((f) =>
+      runtimeImports(readFileSync(f, "utf8"))
+        .filter((s) => FORBIDDEN.test(s))
+        .map((s) => `${relative(root, f)} -> ${s}`),
+    );
     expect(bad).toEqual([]);
   });
 });

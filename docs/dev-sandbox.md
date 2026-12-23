@@ -1,5 +1,7 @@
 # Dev sandbox: a production-like pack on this Mac
 
+> **Optional and advanced.** You do not need this for the [quickstart](quickstart.md). It describes running or releasing Wolfpack on your own hosts.
+
 The snapshot sandbox (started by hand, see "Running it") runs workerd, which supervises every wolf in `~/wolves/dev`. Two
 durable wolves there run **exactly like production, fully sandboxed**:
 
@@ -101,7 +103,7 @@ old ledger and items go to `.replaced-<ts>/`. To rebuild everything (e.g. a newe
 
 ## Running it
 
-Run the sandbox with `pnpm dev:stack [--app console|none]` (`scripts/dev-stack.mjs`). It builds this checkout (turbo;
+Run the sandbox with `pnpm dev:stack [--app console|none]` (`packages/devtools/src/stack/dev-stack.mjs`). It builds this checkout (turbo;
 `DEV_STACK_SKIP_BUILD=1` skips it), then starts workerd (`DEV_WORKERD_PORT`, default 7151) and, unless `--app none`, the
 console (`DEV_CONSOLE_PORT`, default 3220) against the wolves folder `DEV_WOLVES_DIR` (default `~/wolves/dev-sandbox`).
 If that folder holds no wolf it scaffolds one minimal wolf ("sandbox"); wolves already there (e.g. a snapshot taken above)
@@ -123,7 +125,7 @@ To keep model usage low while testing, add `tiers: {main: {model: claude-haiku-5
 the wolves' `wolf.yaml`.
 
 **Extension bundles.** wolfd loads each wolf's extensions from the installed bundle in its den
-(`<sandbox>/dens/<wolf>/extensions/<ext>/index.js`), which nothing else rebuilds. Run `node scripts/dev-stack-extensions.mjs ~/wolves/dev` by hand before starting; it builds the
+(`<sandbox>/dens/<wolf>/extensions/<ext>/index.js`), which nothing else rebuilds. Run `node packages/devtools/src/preview/dev-stack-extensions.mjs ~/wolves/dev` by hand before starting; it builds the
 CLI from this checkout and runs `sandbox install-extensions` for each sandboxed wolf whose bundle is missing or older than
 its sources (one line per wolf: installed / up to date). Non-sandbox dens are only
 warned about, never written. Set `DEV_STACK_NO_EXT_INSTALL=1` to skip. Do not use a global `wolfpack` for this: the CLI
@@ -281,7 +283,7 @@ clear state. Both take `--dry-run` (print the plan, change nothing). It never pu
 Beyond the switch itself:
 
 - **Local console and the desktop app.** After a good switch the helper serves the preview build's static console shell
-  (`apps/console/static-shell/out`, built with `pnpm --filter @wolfpack/console build:static`; `scripts/runtime-preview-shell.mjs`) on `127.0.0.1:3230`
+  (`apps/console/static-shell/out`, built with `pnpm --filter @wolfpack/console build:static`; `packages/devtools/src/preview/runtime-preview-shell.mjs`) on `127.0.0.1:3230`
   (`PREVIEW_CONSOLE_PORT`), with `WOLFPACK_API_URL=http://127.0.0.1:7141`. It runs as its own launchd agent,
   `com.wolfpack.preview-console` (plist in `~/Library/LaunchAgents`), so it outlives the wolf session and the CLI, and survives a
   reboot; its log is `~/.wolfpack/preview/console.log`. Then, in `~/Library/Application Support/Wolfpack Console`, if it exists, `console.json` is backed up (`console.json.preview-backup`), its old `consoleUrl` (or its

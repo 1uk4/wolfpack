@@ -7,15 +7,35 @@ import { createKbUsage } from "./kb-usage.js";
 
 let n = 0;
 const domains = () => ["x"];
-const ev = (o: { id?: string; ts: number; wolf: string; kind: "kb-entry" | "domain"; tid: string; domain?: string; tool?: "read" | "map" | "search"; tk?: "home" | "feature" | "subagent" }): ActivityEvent => ({
-  v: 1, id: o.id ?? `e${++n}`, pack: "p", ts: o.ts, ttlMs: 1000, verb: "kb-read", actor: { kind: "thread", wolf: o.wolf },
-  target: { kind: o.kind, id: o.tid, ...(o.domain ? { domain: o.domain } : {}) },
-  detail: { ...(o.tool ? { tool: o.tool } : {}), ...(o.tk ? { threadKind: o.tk } : {}) },
-}) as ActivityEvent;
+const ev = (o: {
+  id?: string;
+  ts: number;
+  wolf: string;
+  kind: "kb-entry" | "domain";
+  tid: string;
+  domain?: string;
+  tool?: "read" | "map" | "search";
+  tk?: "home" | "feature" | "subagent";
+}): ActivityEvent =>
+  ({
+    v: 1,
+    id: o.id ?? `e${++n}`,
+    pack: "p",
+    ts: o.ts,
+    ttlMs: 1000,
+    verb: "kb-read",
+    actor: { kind: "thread", wolf: o.wolf },
+    target: { kind: o.kind, id: o.tid, ...(o.domain ? { domain: o.domain } : {}) },
+    detail: { ...(o.tool ? { tool: o.tool } : {}), ...(o.tk ? { threadKind: o.tk } : {}) },
+  }) as ActivityEvent;
 
 describe("kb usage counters", () => {
   let dir: string, file: string;
-  beforeEach(() => { vi.useFakeTimers(); dir = mkdtempSync(join(tmpdir(), "kbu-")); file = join(dir, "ledger", "kb-usage.json"); });
+  beforeEach(() => {
+    vi.useFakeTimers();
+    dir = mkdtempSync(join(tmpdir(), "kbu-"));
+    file = join(dir, "ledger", "kb-usage.json");
+  });
   afterEach(() => vi.useRealTimers());
 
   it("folds reads per entry: totals, first/last, per wolf and thread kind; map/search per domain", () => {
@@ -26,7 +46,11 @@ describe("kb usage counters", () => {
     u.record(ev({ ts: 1, wolf: "a", kind: "domain", tid: "x", domain: "x", tool: "map" }));
     u.record(ev({ ts: 1, wolf: "a", kind: "domain", tid: "x", domain: "x", tool: "search" }));
     u.record(ev({ ts: 1, wolf: "a", kind: "domain", tid: "x", domain: "x", tool: "search" }));
-    expect(u.getKbUsage("x")).toEqual({ v: 1, entries: { "kb-x-1": { domain: "x", reads: 3, first: 100, last: 300, wolves: { a: 2, b: 1 }, kinds: { home: 2, subagent: 1 } } }, domains: { x: { map: 1, search: 2 } } });
+    expect(u.getKbUsage("x")).toEqual({
+      v: 1,
+      entries: { "kb-x-1": { domain: "x", reads: 3, first: 100, last: 300, wolves: { a: 2, b: 1 }, kinds: { home: 2, subagent: 1 } } },
+      domains: { x: { map: 1, search: 2 } },
+    });
   });
 
   it("keeps reads per UTC day for 30 days and prunes older days on write and flush", async () => {
@@ -50,7 +74,17 @@ describe("kb usage counters", () => {
 
   it("a search-hits event adds per-entry hits and lastHit only: no reads, no domain search count", () => {
     const u = createKbUsage({ file, domains });
-    const hitsEv = (ts: number, hits: string[]): ActivityEvent => ({ v: 1, id: `h${ts}`, pack: "p", ts, ttlMs: 1000, verb: "kb-read", actor: { kind: "thread", wolf: "a" }, detail: { tool: "search", threadKind: "home", hits } }) as ActivityEvent;
+    const hitsEv = (ts: number, hits: string[]): ActivityEvent =>
+      ({
+        v: 1,
+        id: `h${ts}`,
+        pack: "p",
+        ts,
+        ttlMs: 1000,
+        verb: "kb-read",
+        actor: { kind: "thread", wolf: "a" },
+        detail: { tool: "search", threadKind: "home", hits },
+      }) as ActivityEvent;
     u.record(ev({ ts: 5, wolf: "a", kind: "kb-entry", tid: "kb-x-1", domain: "x" }));
     u.record(hitsEv(10, ["kb-x-1", "kb-x-2"]));
     u.record(hitsEv(20, ["kb-x-1"]));
@@ -63,7 +97,8 @@ describe("kb usage counters", () => {
   it("does not double count a replayed event id", () => {
     const u = createKbUsage({ file, domains });
     const e = ev({ id: "same", ts: 1, wolf: "a", kind: "kb-entry", tid: "kb-x-1", domain: "x" });
-    u.record(e); u.record(e);
+    u.record(e);
+    u.record(e);
     expect(u.getKbUsage("x").entries["kb-x-1"]!.reads).toBe(1);
   });
 
@@ -80,18 +115,23 @@ describe("kb usage counters", () => {
 
   it("starts empty when the file is missing or corrupt", () => {
     expect(createKbUsage({ file, domains }).getKbUsage("x")).toEqual({ v: 1, entries: {}, domains: {} });
-    writeFileSync(file = join(dir, "bad.json"), "{nope");
+    writeFileSync((file = join(dir, "bad.json")), "{nope");
     expect(createKbUsage({ file, domains }).getKbUsage("x")).toEqual({ v: 1, entries: {}, domains: {} });
   });
 
-  const hitsEv = (id: string, hits: string[]): ActivityEvent => ({ v: 1, id, pack: "p", ts: 9, ttlMs: 1000, verb: "kb-read", actor: { kind: "thread", wolf: "a" }, detail: { tool: "search", hits } }) as ActivityEvent;
+  const hitsEv = (id: string, hits: string[]): ActivityEvent =>
+    ({ v: 1, id, pack: "p", ts: 9, ttlMs: 1000, verb: "kb-read", actor: { kind: "thread", wolf: "a" }, detail: { tool: "search", hits } }) as ActivityEvent;
 
   it("ignores unsafe, oversized and unknown-domain ids (target and hits) and unknown domains", () => {
     const u = createKbUsage({ file, domains });
     for (const tid of ["kb-x-../a", "kb-x-" + "a".repeat(100), "kb-y-1", "x-1", "kb-x-"]) u.record(ev({ ts: 1, wolf: "a", kind: "kb-entry", tid }));
     u.record(ev({ ts: 1, wolf: "a", kind: "domain", tid: "nope", tool: "map" }));
     u.record(hitsEv("h1", ["kb-x-a/b", "kb-z-1", "kb-x-ok"]));
-    expect(u.getKbUsage("x")).toEqual({ v: 1, entries: { "kb-x-ok": { domain: "x", reads: 0, hits: 1, lastHit: 9, first: 9, last: 9, wolves: {}, kinds: {} } }, domains: {} });
+    expect(u.getKbUsage("x")).toEqual({
+      v: 1,
+      entries: { "kb-x-ok": { domain: "x", reads: 0, hits: 1, lastHit: 9, first: 9, last: 9, wolves: {}, kinds: {} } },
+      domains: {},
+    });
   });
 
   it("resolves hyphenated domains by longest prefix", () => {
@@ -112,7 +152,14 @@ describe("kb usage counters", () => {
 
   it("drops malformed entries from a loaded file and keeps counting", () => {
     mkdirSync(join(dir, "ledger"), { recursive: true });
-    writeFileSync(file, JSON.stringify({ v: 1, domains: {}, entries: { "kb-x-1": { domain: "x", reads: 1 }, "kb-x-2": { domain: "x", reads: 2, first: 1, last: 2, wolves: { a: 2 }, kinds: { home: 2 } } } }));
+    writeFileSync(
+      file,
+      JSON.stringify({
+        v: 1,
+        domains: {},
+        entries: { "kb-x-1": { domain: "x", reads: 1 }, "kb-x-2": { domain: "x", reads: 2, first: 1, last: 2, wolves: { a: 2 }, kinds: { home: 2 } } },
+      }),
+    );
     const u = createKbUsage({ file, domains });
     u.record(ev({ ts: 3, wolf: "a", kind: "kb-entry", tid: "kb-x-1", tk: "home" }));
     u.record(ev({ ts: 3, wolf: "a", kind: "kb-entry", tid: "kb-x-2", tk: "home" }));

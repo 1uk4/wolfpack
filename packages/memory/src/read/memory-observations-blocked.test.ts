@@ -42,8 +42,13 @@ describe("observations route: blocked on the Work API", () => {
   });
 
   it("a failed probe flags the pool only; an observation with a work-state entry keeps its own cause", async () => {
-    writeFileSync(join(den, ".memory", "pool", "work-state.json"), JSON.stringify({ "work-wolfpack-AAAAAAA": { firstPendingAt: T0 + 1_000, tries: 2, nextAttemptAt: 0, cause: "consolidation-failed" } }));
-    vi.stubGlobal("fetch", async () => { throw new Error("ECONNREFUSED"); });
+    writeFileSync(
+      join(den, ".memory", "pool", "work-state.json"),
+      JSON.stringify({ "work-wolfpack-AAAAAAA": { firstPendingAt: T0 + 1_000, tries: 2, nextAttemptAt: 0, cause: "consolidation-failed" } }),
+    );
+    vi.stubGlobal("fetch", async () => {
+      throw new Error("ECONNREFUSED");
+    });
     const r = await readMemoryObservations(den, undefined, { endpoint: "http://x", token: "t" }, T0 + 2_000);
     expect(r.blocked).toBe("work-api-unavailable");
     expect(r.observations.find((o) => o.work)?.blocked).toBe("consolidation-failed");
@@ -68,7 +73,10 @@ describe("observations route: blocked on the Work API", () => {
   });
 
   it("reports pending counts, the oldest wait, and a model failure as its own cause", async () => {
-    writeFileSync(join(den, ".memory", "pool", "work-state.json"), JSON.stringify({ "work-wolfpack-AAAAAAA": { firstPendingAt: T0 + 1_000, tries: 2, nextAttemptAt: 0, cause: "consolidation-failed" } }));
+    writeFileSync(
+      join(den, ".memory", "pool", "work-state.json"),
+      JSON.stringify({ "work-wolfpack-AAAAAAA": { firstPendingAt: T0 + 1_000, tries: 2, nextAttemptAt: 0, cause: "consolidation-failed" } }),
+    );
     vi.stubGlobal("fetch", async () => new Response('{"error":{"code":"not_found","message":"no","requestId":"r1"}}', { status: 404 }));
     const r = await readMemoryObservations(den, undefined, { endpoint: "http://x", token: "t" }, T0 + 1_000 + 25 * 3_600_000);
     expect(r.observations.find((o) => o.work)?.blocked).toBe("consolidation-failed");
@@ -81,7 +89,10 @@ describe("observations route: blocked on the Work API", () => {
   });
 
   it("ignores an orphan entry older than the observations: nothing blocked, no pending notice", async () => {
-    writeFileSync(join(den, ".memory", "pool", "work-state.json"), JSON.stringify({ "work-wolfpack-AAAAAAA": { firstPendingAt: T0 - 3_600_000, tries: 2, nextAttemptAt: 0, cause: "work-api-unavailable" } }));
+    writeFileSync(
+      join(den, ".memory", "pool", "work-state.json"),
+      JSON.stringify({ "work-wolfpack-AAAAAAA": { firstPendingAt: T0 - 3_600_000, tries: 2, nextAttemptAt: 0, cause: "work-api-unavailable" } }),
+    );
     vi.stubGlobal("fetch", async () => new Response('{"error":{"code":"not_found","message":"no","requestId":"r1"}}', { status: 404 }));
     const r = await readMemoryObservations(den, undefined, { endpoint: "http://x", token: "t" }, T0 + 6 * 24 * 3_600_000);
     expect(r.observations.every((o) => o.blocked === undefined)).toBe(true);
@@ -89,16 +100,28 @@ describe("observations route: blocked on the Work API", () => {
   });
 
   it("an entry under a key the observation is not grouped under does not block it", async () => {
-    writeFileSync(join(den, ".memory", "pool", "work-state.json"), JSON.stringify({ "work-wolfpack-ZZZZZZZ": { firstPendingAt: T0 + 1_000, tries: 1, nextAttemptAt: 0, cause: "work-api-unavailable" } }));
+    writeFileSync(
+      join(den, ".memory", "pool", "work-state.json"),
+      JSON.stringify({ "work-wolfpack-ZZZZZZZ": { firstPendingAt: T0 + 1_000, tries: 1, nextAttemptAt: 0, cause: "work-api-unavailable" } }),
+    );
     vi.stubGlobal("fetch", async () => new Response('{"error":{"code":"not_found","message":"no","requestId":"r1"}}', { status: 404 }));
     const r = await readMemoryObservations(den, undefined, { endpoint: "http://x", token: "t" }, T0 + 3_600_000);
     expect(r.pending).toBeUndefined();
   });
 
   it("blocks observations recorded after the key first went pending, naming the feature and who it is assigned to", async () => {
-    const rows = [0, 1, 2].map((i) => ({ timestamp: "t", recordedAt: new Date(T0 + i * 3_600_000).toISOString(), content: `o${i}`, work: `work-wolfpack-T${i}`, feature: "work-wolfpack-FFFFFFF" }));
+    const rows = [0, 1, 2].map((i) => ({
+      timestamp: "t",
+      recordedAt: new Date(T0 + i * 3_600_000).toISOString(),
+      content: `o${i}`,
+      work: `work-wolfpack-T${i}`,
+      feature: "work-wolfpack-FFFFFFF",
+    }));
     writeFileSync(join(den, ".memory", "pool", "observations.jsonl"), rows.map((r) => JSON.stringify(r) + "\n").join(""));
-    writeFileSync(join(den, ".memory", "pool", "work-state.json"), JSON.stringify({ "work-wolfpack-FFFFFFF": { firstPendingAt: T0 + 1_000, tries: 3, nextAttemptAt: 0, cause: "forbidden", assignee: "alpha" } }));
+    writeFileSync(
+      join(den, ".memory", "pool", "work-state.json"),
+      JSON.stringify({ "work-wolfpack-FFFFFFF": { firstPendingAt: T0 + 1_000, tries: 3, nextAttemptAt: 0, cause: "forbidden", assignee: "alpha" } }),
+    );
     vi.stubGlobal("fetch", async () => new Response('{"error":{"code":"not_found","message":"no","requestId":"r1"}}', { status: 404 }));
     const r = await readMemoryObservations(den, undefined, { endpoint: "http://x", token: "t" }, T0 + 5 * 3_600_000);
     expect(r.observations.map((o) => o.blocked)).toEqual(["forbidden", "forbidden", "forbidden"]);
@@ -107,8 +130,13 @@ describe("observations route: blocked on the Work API", () => {
   });
 
   it("a failed probe with only an orphan state entry leaves the observation plainly pending, with no pending notice", async () => {
-    writeFileSync(join(den, ".memory", "pool", "work-state.json"), JSON.stringify({ "work-wolfpack-AAAAAAA": { firstPendingAt: T0 - 5 * 24 * 3_600_000, tries: 2, nextAttemptAt: 0, cause: "work-api-unavailable" } }));
-    vi.stubGlobal("fetch", async () => { throw new Error("down"); });
+    writeFileSync(
+      join(den, ".memory", "pool", "work-state.json"),
+      JSON.stringify({ "work-wolfpack-AAAAAAA": { firstPendingAt: T0 - 5 * 24 * 3_600_000, tries: 2, nextAttemptAt: 0, cause: "work-api-unavailable" } }),
+    );
+    vi.stubGlobal("fetch", async () => {
+      throw new Error("down");
+    });
     const r = await readMemoryObservations(den, undefined, { endpoint: "http://x", token: "t" }, T0 + 2 * 3_600_000);
     expect(r.blocked).toBe("work-api-unavailable");
     expect(r.observations.find((o) => o.work)?.blocked).toBeUndefined();

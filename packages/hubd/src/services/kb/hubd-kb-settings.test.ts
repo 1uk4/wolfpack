@@ -37,7 +37,13 @@ describe("KB settings", () => {
   it("serves today's tuning values as the defaults, with the split rules", async () => {
     const { hub } = await start();
     const body = (await (await call(hub, OP, "GET", "/v1/kb/settings")).json()) as any;
-    const want = { curator: { enabled: true }, merge: { low: 0.69, high: 0.9, margin: 0.03, nearMiss: 0.8, candidates: 3, sizeLimit: 12000 }, rebuild: { auto: false }, knowledge: { enabled: true }, graduation: { tier: "smart", maxCostUsd: 2 } };
+    const want = {
+      curator: { enabled: true },
+      merge: { low: 0.69, high: 0.9, margin: 0.03, nearMiss: 0.8, candidates: 3, sizeLimit: 12000 },
+      rebuild: { auto: false },
+      knowledge: { enabled: true },
+      graduation: { tier: "smart", maxCostUsd: 2 },
+    };
     expect(body.settings).toEqual(want);
     expect(body.defaults).toEqual(want);
     expect(body.rules.splitAt).toEqual({ oversizedChars: 6000, shardDivisor: 7500, maxShards: 8 });
@@ -94,7 +100,18 @@ describe("knowledge.enabled", () => {
     const { hub, dir } = await start();
     const owner = consoleHeaders(dir, true);
     expect((await call(hub, owner, "PATCH", "/v1/kb/settings", { knowledge: { enabled: false } })).status).toBe(200);
-    const r = await call(hub, OP, "POST", "/v1/contributions", { from: "alpha", denTopicId: "t", change: "create", contentHash: "c", prevHash: null, summary: "s", submitted: "2026-10-01 12:00", body: "# T\n\nb", origin: "crawl", sourcePath: "/s" });
+    const r = await call(hub, OP, "POST", "/v1/contributions", {
+      from: "alpha",
+      denTopicId: "t",
+      change: "create",
+      contentHash: "c",
+      prevHash: null,
+      summary: "s",
+      submitted: "2026-10-01 12:00",
+      body: "# T\n\nb",
+      origin: "crawl",
+      sourcePath: "/s",
+    });
     expect(r.status).toBe(409);
     expect(((await r.json()) as { error: { code: string } }).error.code).toBe("knowledge_disabled");
     expect(await hub.runCuratorOnce()).toMatchObject({ outcome: "skipped", error: "knowledge.enabled is off" });
@@ -107,7 +124,10 @@ describe("knowledge.enabled", () => {
     const { hub, dir } = await start();
     const owner = consoleHeaders(dir, true);
     await call(hub, owner, "PATCH", "/v1/kb/settings", { knowledge: { enabled: false } });
-    for (const [path, body] of [["/v1/work/work-wolfpack-aaaaaaa/graduate", undefined], ["/v1/work/work-wolfpack-aaaaaaa/graduate-direct", {}]] as const) {
+    for (const [path, body] of [
+      ["/v1/work/work-wolfpack-aaaaaaa/graduate", undefined],
+      ["/v1/work/work-wolfpack-aaaaaaa/graduate-direct", {}],
+    ] as const) {
       const r = await call(hub, owner, "POST", path, body);
       expect(r.status).toBe(409);
       expect(((await r.json()) as { error: { code: string } }).error.code).toBe("knowledge_disabled");
@@ -119,7 +139,20 @@ describe("knowledge.enabled", () => {
     const owner = consoleHeaders(dir, true);
     const cast = await wolfCast(hub, ["alpha"]);
     const body = "# T\n\nb";
-    const contribute = () => call(hub, cast.wolves.alpha!, "POST", "/v1/contributions", { from: "alpha", denTopicId: "t", change: "create", contentHash: contentHash(body), prevHash: null, domainHint: "wolfpack", summary: "Summary line.", submitted: "2026-10-01 12:00", body, origin: "crawl", sourcePath: "/src" });
+    const contribute = () =>
+      call(hub, cast.wolves.alpha!, "POST", "/v1/contributions", {
+        from: "alpha",
+        denTopicId: "t",
+        change: "create",
+        contentHash: contentHash(body),
+        prevHash: null,
+        domainHint: "wolfpack",
+        summary: "Summary line.",
+        submitted: "2026-10-01 12:00",
+        body,
+        origin: "crawl",
+        sourcePath: "/src",
+      });
     await call(hub, owner, "PATCH", "/v1/kb/settings", { knowledge: { enabled: false } });
     expect((await contribute()).status).toBe(409);
     await call(hub, owner, "PATCH", "/v1/kb/settings", { knowledge: { enabled: true } });

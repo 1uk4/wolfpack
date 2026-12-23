@@ -174,7 +174,9 @@ describe("hubd serve env", () => {
   it("HUBD_SOCKET_MODE without a socket errors; HUBD_SOCKET with --port errors", async () => {
     const dataDir = tmp();
     await expect(main(["serve", "--data-dir", dataDir], { HUBD_SOCKET_MODE: "0660" } as NodeJS.ProcessEnv, () => {})).rejects.toThrow(/needs a unix socket/);
-    await expect(main(["serve", "--data-dir", dataDir, "--port", "4000"], { HUBD_SOCKET: "/tmp/x.sock" } as NodeJS.ProcessEnv, () => {})).rejects.toThrow(/pick TCP or a unix socket/);
+    await expect(main(["serve", "--data-dir", dataDir, "--port", "4000"], { HUBD_SOCKET: "/tmp/x.sock" } as NodeJS.ProcessEnv, () => {})).rejects.toThrow(
+      /pick TCP or a unix socket/,
+    );
   });
 });
 

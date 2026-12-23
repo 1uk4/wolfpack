@@ -53,7 +53,10 @@ describe("foldRecord", () => {
   });
 
   it("keeps the id bound after a fold: the Earlier line carries only the newest ids", () => {
-    const many = Array.from({ length: 40 }, (_, i) => `- 10:00 [hub·change] Item ${i} <!-- src:${Array.from({ length: 30 }, (_, k) => `id${i}-${k}-${"q".repeat(10)}`).join(",")} -->`).join("\n");
+    const many = Array.from(
+      { length: 40 },
+      (_, i) => `- 10:00 [hub·change] Item ${i} <!-- src:${Array.from({ length: 30 }, (_, k) => `id${i}-${k}-${"q".repeat(10)}`).join(",")} -->`,
+    ).join("\n");
     const r = foldRecord(many, "- 11:00 [hub·change] new <!-- src:n1 -->", 1000);
     const earlier = r.record.split("\n")[0]!;
     expect((earlier.match(/id\d+-\d+-/g) ?? []).length).toBeLessThanOrEqual(20);

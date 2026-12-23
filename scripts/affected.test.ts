@@ -4,12 +4,24 @@ import { describe, expect, it } from "vitest";
 import { computeAffected, summarize, loadWorkspaces, scriptsDistImports, ROOT_CONFIG } from "./affected.mjs";
 
 const ws = loadWorkspaces(new URL("..", import.meta.url).pathname);
-const run = (files: string[] | null) => computeAffected(files, ws) as { all: boolean; packages: string[]; components: string[]; tsProjects: string[]; consoleTests: boolean; tracer: boolean; release: boolean };
+const run = (files: string[] | null) =>
+  computeAffected(files, ws) as {
+    all: boolean;
+    packages: string[];
+    components: string[];
+    tsProjects: string[];
+    consoleTests: boolean;
+    tracer: boolean;
+    release: boolean;
+  };
 
 describe("affected", () => {
   it("a scripts/ change builds the packages the scripts import from dist, so the scripts suite can load them", () => {
-    // scripts/dev-stack-extensions.mjs loads packages/cli/dist and packages/engine/dist; CI ran scripts/ without building them
-    const r = computeAffected(["scripts/auto-update.test.ts"], ws, scriptsDistImports(new URL("..", import.meta.url).pathname)) as { tsProjects: string[]; scriptsTests: boolean };
+    // packages/devtools/src/preview/dev-stack-extensions.mjs loads packages/cli/dist and packages/engine/dist; CI ran scripts/ without building them
+    const r = computeAffected(["scripts/auto-update.test.ts"], ws, scriptsDistImports(new URL("..", import.meta.url).pathname)) as {
+      tsProjects: string[];
+      scriptsTests: boolean;
+    };
     expect(r.scriptsTests).toBe(true);
     for (const d of ["packages/cli", "packages/engine"]) expect(r.tsProjects).toContain(d);
     // no scripts suite, no extra builds
@@ -25,7 +37,8 @@ describe("affected", () => {
   });
   it("shared package change marks dependents transitively and their components", () => {
     const r = run(["packages/protocol/src/x.ts"]);
-    for (const p of ["@wolfpack/protocol", "@wolfpack/client", "@wolfpack/wolfd", "@wolfpack/hubd", "@wolfpack/workerd", "@wolfpack/console"]) expect(r.packages).toContain(p);
+    for (const p of ["@wolfpack/protocol", "@wolfpack/client", "@wolfpack/wolfd", "@wolfpack/hubd", "@wolfpack/workerd", "@wolfpack/console"])
+      expect(r.packages).toContain(p);
     // @wolfpack/kb depends on protocol and cli depends on kb, so cli is a transitive dependent
     expect(r.packages).toContain("@wolfpack/cli");
     expect(r.components.sort()).toEqual(["console", "hubd", "wolfd", "workerd"]);
@@ -34,8 +47,8 @@ describe("affected", () => {
   it("runtime flag: set for runtime packages, extensions and the tracer; not for a leaf package", () => {
     const rt = (f: string[]) => (computeAffected(f, ws) as { runtime: boolean }).runtime;
     expect(rt(["packages/kb-core/src/x.ts"])).toBe(true);
-    expect(rt(["extensions/foo/index.ts"])).toBe(true);
-    expect(rt([["infra", "tracer", "run-tracer.sh"].join("/")])).toBe(true); // the private tracer path, built so the public export carries no excluded path
+    expect(rt(["packages/foo-extension/index.ts"])).toBe(true);
+    expect(rt([["deploy", "proofs", "tracer", "run-tracer.sh"].join("/")])).toBe(true); // the private tracer path, built so the public export carries no excluded path
     expect(rt(["packages/devtools/src/x.ts"])).toBe(false);
   });
   it("lockfile change marks everything and triggers release smoke", () => {
@@ -99,10 +112,29 @@ describe("affected", () => {
   it("the inputs that rerun everything are exactly the ones docs/testing.md lists", () => {
     const doc = readFileSync(new URL("../docs/testing.md", import.meta.url), "utf8");
     const section = doc.split("## What makes CI rerun everything")[1]?.split("\n## ")[0] ?? "";
-    const listed = ["pnpm-lock.yaml", "pnpm-workspace.yaml", "package.json", "tsconfig*.json", "vitest.config", "turbo.json", ".github/workflows/**", "scripts/affected.*"];
+    const listed = [
+      "pnpm-lock.yaml",
+      "pnpm-workspace.yaml",
+      "package.json",
+      "tsconfig*.json",
+      "vitest.config",
+      "turbo.json",
+      ".github/workflows/**",
+      "scripts/affected.*",
+    ];
     expect(ROOT_CONFIG.length).toBe(listed.length);
     for (const f of listed) expect(section, f).toContain(f);
-    for (const f of ["pnpm-lock.yaml", "pnpm-workspace.yaml", "package.json", "tsconfig.base.json", "vitest.config.ts", "turbo.json", ".github/workflows/ci.yml", "scripts/affected.mjs"]) expect(run([f]).all, f).toBe(true);
+    for (const f of [
+      "pnpm-lock.yaml",
+      "pnpm-workspace.yaml",
+      "package.json",
+      "tsconfig.base.json",
+      "vitest.config.ts",
+      "turbo.json",
+      ".github/workflows/ci.yml",
+      "scripts/affected.mjs",
+    ])
+      expect(run([f]).all, f).toBe(true);
   });
   it("no console tests, no extra build projects", () => {
     expect(run(["packages/devtools/src/x.ts"]).tsProjects).toEqual(["packages/devtools"]);

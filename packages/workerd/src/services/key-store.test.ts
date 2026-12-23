@@ -46,7 +46,15 @@ describe("key store: set", () => {
   it("writes the key atomically with the configured mode and names the restarted wolves", async () => {
     const t = await setup({ mode: 0o640 });
     const r = await t.store.set({ slot: "anthropic", sealed: await t.sealFor("anthropic", ANT, "c-1"), hostId: "box", cmdId: "c-1" });
-    expect(r).toEqual({ ok: true, data: { restarted: [{ wolf: "alpha", wasActive: true, midReply: false }, { wolf: "librarian", wasActive: true, midReply: false }] } });
+    expect(r).toEqual({
+      ok: true,
+      data: {
+        restarted: [
+          { wolf: "alpha", wasActive: true, midReply: false },
+          { wolf: "librarian", wasActive: true, midReply: false },
+        ],
+      },
+    });
     expect(readFileSync(t.file, "utf8")).toBe(`ANTHROPIC_API_KEY=${ANT}\n`);
     expect(statSync(t.file).mode & 0o777).toBe(0o640);
     expect(readdirSync(t.dir).filter((n) => n.includes("tmp"))).toEqual([]);
@@ -103,7 +111,18 @@ describe("key store: set", () => {
 
   it("answers store_failed when the file cannot be written, and does not restart wolves", async () => {
     const t = await setup();
-    const store = createKeyStore({ file: join(t.dir, "no", "such", "dir", "keys.env"), seenFile: join(t.dir, "seen2.json"), privateKeyPkcs8: (await loadOrCreateMachineKey(t.dir)).privateKeyPkcs8, checker: { check: async () => ({ ok: true }) }, restartWolvesUsing: async () => { t.restarted.push("x"); return []; }, now: () => NOW, createDirs: false });
+    const store = createKeyStore({
+      file: join(t.dir, "no", "such", "dir", "keys.env"),
+      seenFile: join(t.dir, "seen2.json"),
+      privateKeyPkcs8: (await loadOrCreateMachineKey(t.dir)).privateKeyPkcs8,
+      checker: { check: async () => ({ ok: true }) },
+      restartWolvesUsing: async () => {
+        t.restarted.push("x");
+        return [];
+      },
+      now: () => NOW,
+      createDirs: false,
+    });
     const r = await store.set({ slot: "anthropic", sealed: await t.sealFor("anthropic", ANT, "c-9"), hostId: "box", cmdId: "c-9" });
     expect(r).toMatchObject({ ok: false, code: "store_failed" });
     expect(t.restarted).toEqual([]);

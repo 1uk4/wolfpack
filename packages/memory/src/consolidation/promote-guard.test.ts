@@ -7,7 +7,9 @@ import { consolidateSession } from "./consolidate.js";
 import { refuseTagged } from "../den/tag-guard.js";
 
 let root: string;
-beforeEach(() => { root = mkdtempSync(join(tmpdir(), "promote-guard-")); });
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), "promote-guard-"));
+});
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 function topic(id: string, extra = ""): void {
@@ -25,8 +27,18 @@ describe("promote guard", () => {
 
   it("promote never reads a tagged session topic", async () => {
     topic("tagged", "work: work-wolfpack-AAAAAAA\n");
-    const engine = { call: async () => { throw new Error("no LLM call expected"); } } as unknown as Engine;
-    const r = await consolidateSession({ engine, den: { denRoot: join(root, "den"), wolfName: "w" }, memoryRoot: join(root, ".memory"), sessionId: "sess-1", skipClaims: true });
+    const engine = {
+      call: async () => {
+        throw new Error("no LLM call expected");
+      },
+    } as unknown as Engine;
+    const r = await consolidateSession({
+      engine,
+      den: { denRoot: join(root, "den"), wolfName: "w" },
+      memoryRoot: join(root, ".memory"),
+      sessionId: "sess-1",
+      skipClaims: true,
+    });
     expect(r.topicsProcessed).toBe(0);
     expect(existsSync(join(root, "den", "memory", "topics", "tagged.md"))).toBe(false);
   });

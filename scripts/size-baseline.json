@@ -1,0 +1,90 @@
+{
+  "files": {
+    "packages/devtools/src/preview/runtime-preview.mjs": {
+      "lines": 1309,
+      "reason": "preview runtime launcher; split when next touched"
+    },
+    "packages/memory-extension/unified-tasks.ts": {
+      "lines": 2214,
+      "reason": "task tools in one extension file; split by tool family"
+    },
+    "packages/memory-extension/unified.ts": {
+      "lines": 1561,
+      "reason": "memory extension entry; split by tool family"
+    },
+    "packages/telegram-extension/index.ts": {
+      "lines": 1223,
+      "reason": "bridge in one file; split by bridge stage"
+    },
+    "apps/console/src/systems/graph/views/canvas/graph-canvas.ts": {
+      "lines": 1522,
+      "reason": "canvas renderer; split draw vs interaction"
+    },
+    "apps/console/src/systems/graph/views/canvas/live-overlay.ts": {
+      "lines": 2128,
+      "reason": "live overlay renderer; split by layer"
+    },
+    "apps/console/src/shared/chat-bar/chat-bar.tsx": {
+      "lines": 1341,
+      "reason": "over 1000 lines since the oxfmt reformat; split when next touched"
+    },
+    "packages/protocol/src/v1/routes.ts": {
+      "lines": 1206,
+      "reason": "over 1000 lines since the oxfmt reformat; split when next touched"
+    },
+    "packages/wolfd/src/wolfd/threads/thread.ts": {
+      "lines": 1125,
+      "reason": "over 1000 lines since the oxfmt reformat; split when next touched"
+    },
+    "packages/engine/src/guards/command-guard.ts": {
+      "lines": 1108,
+      "reason": "over 1000 lines since the oxfmt reformat; split when next touched"
+    },
+    "packages/memory/src/crawl/service.ts": {
+      "lines": 1094,
+      "reason": "over 1000 lines since the oxfmt reformat; split when next touched"
+    },
+    "packages/kb-curate/src/librarian/sweep/sweep.ts": {
+      "lines": 1086,
+      "reason": "over 1000 lines since the oxfmt reformat; split when next touched"
+    },
+    "packages/browser-extension/session.ts": {
+      "lines": 1079,
+      "reason": "over 1000 lines since the oxfmt reformat; split when next touched"
+    },
+    "packages/hubd/src/services/work/work-writes.ts": {
+      "lines": 1004,
+      "reason": "over 1000 lines since the oxfmt reformat; split when next touched"
+    }
+  },
+  "folders": {
+    "apps/console/src/shared/chat-bar": {
+      "files": 41,
+      "reason": "chat bar parts; group by topic when next touched"
+    },
+    "apps/console/src/shared/shell": {
+      "files": 34,
+      "reason": "shell parts; group by topic when next touched"
+    },
+    "apps/console/src/shared/ui": {
+      "files": 50,
+      "reason": "UI primitives; group by topic when next touched"
+    },
+    "apps/console/src/systems/graph/model": {
+      "files": 45,
+      "reason": "graph model; group by topic when next touched"
+    },
+    "apps/console/src/systems/thread/model": {
+      "files": 52,
+      "reason": "thread model; group by topic when next touched"
+    },
+    "apps/console/src/systems/thread/views": {
+      "files": 56,
+      "reason": "thread views; group by topic when next touched"
+    },
+    "scripts": {
+      "files": 29,
+      "reason": "flat scripts dir of checks and release scripts"
+    }
+  }
+}

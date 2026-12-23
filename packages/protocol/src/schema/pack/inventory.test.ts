@@ -31,7 +31,19 @@ describe("inventory link frames", () => {
   });
 
   it("a workerd entry keeps the host update state it reports, and drops nothing of it", () => {
-    const updateState = { target: "pack", host: "my-hub", component: "workerd", state: "failed", current: "0.1.9", latest: "0.1.10", progress: null, lastCheck: null, channel: "stable", auto: "on", error: { code: "checksum", message: "The download did not match.", retryable: true } };
+    const updateState = {
+      target: "pack",
+      host: "my-hub",
+      component: "workerd",
+      state: "failed",
+      current: "0.1.9",
+      latest: "0.1.10",
+      progress: null,
+      lastCheck: null,
+      channel: "stable",
+      auto: "on",
+      error: { code: "checksum", message: "The download did not match.", retryable: true },
+    };
     const r = InventoryEntrySchema.safeParse({ ...entry, updateState });
     expect(r.success && r.data.updateState).toEqual(updateState);
     expect(InventoryEntrySchema.safeParse({ ...entry, updateState: { ...updateState, state: "exploded" } }).success).toBe(false);

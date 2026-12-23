@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { section } from "../extension/index.js";
-import { excludeFromFreeze, forgetContext, pendingContextNotice , UNBOUND_CONTEXT } from "../notices/context-notice.js";
+import { excludeFromFreeze, forgetContext, pendingContextNotice, UNBOUND_CONTEXT } from "../notices/context-notice.js";
 import { adaptToDurable, toDurableResult } from "./durable.js";
 
 describe("toDurableResult", () => {
@@ -34,14 +34,22 @@ describe("frozen sections", () => {
   /** Frozen kb_access and active_task over a mutable text, plus a live section. Conversation ids are unique per test. */
   const setup = (text: { kb: string; task: string }, den = "/den") => {
     const ext = adaptToDurable(
-      { name: "t", sections: [section("kb_access", () => text.kb, { frozen: true }), section("active_task", () => text.task, { frozen: true }), section("live", () => text.kb)] } as never,
+      {
+        name: "t",
+        sections: [
+          section("kb_access", () => text.kb, { frozen: true }),
+          section("active_task", () => text.task, { frozen: true }),
+          section("live", () => text.kb),
+        ],
+      } as never,
       { wolfDen: den, wolfName: "w" },
     );
     const [kb, task, live] = ext.sections as unknown as Render[];
     return { kb: kb!, task: task!, live: live!, den };
   };
-  const bound = (id: string, title: string) => `## Active Task\n\n**Feature:** [${id}] ${title} (kind: feature)\n\nCall task_query {current: true} for the plan, notes and current stage.`;
-  // The real strings of extensions/wolfpack-memory/unified-tasks.ts: the unbound text, and the catch-branch error text.
+  const bound = (id: string, title: string) =>
+    `## Active Task\n\n**Feature:** [${id}] ${title} (kind: feature)\n\nCall task_query {current: true} for the plan, notes and current stage.`;
+  // The real strings of packages/memory-extension/unified-tasks.ts: the unbound text, and the catch-branch error text.
   const UNBOUND = `## Active Task\n\n${UNBOUND_CONTEXT}\nUse \`task_query\` to see available work.`;
   const ERROR = "## Active Task\n\nError: ENOENT: no such file or directory";
 
@@ -105,7 +113,9 @@ describe("frozen sections", () => {
     const first = await task.render({ conversationId: "21", shown: {} }, ctx);
     text.task = bound("work-acme-BBB2222", "Two");
     expect(await task.render({ conversationId: "21", shown: { active_task: tagged("active_task", first!) } }, ctx)).toBe(first);
-    expect((await pendingContextNotice(den, "21")).text).toBe('Context update: active_task changed (now work-acme-BBB2222 "Two"); call task_query {current: true}');
+    expect((await pendingContextNotice(den, "21")).text).toBe(
+      'Context update: active_task changed (now work-acme-BBB2222 "Two"); call task_query {current: true}',
+    );
   });
 
   it("shows the fresh text after a compaction (no shown entry) and announces nothing", async () => {
@@ -153,6 +163,9 @@ describe("frozen sections", () => {
 
 describe("toDurableResult endTurn", () => {
   it("terminates the round without a card", () => {
-    expect(toDurableResult({ content: [{ type: "text", text: "pending" }], endTurn: true })).toEqual({ output: [{ type: "text", text: "pending" }], control: { terminate: true } });
+    expect(toDurableResult({ content: [{ type: "text", text: "pending" }], endTurn: true })).toEqual({
+      output: [{ type: "text", text: "pending" }],
+      control: { terminate: true },
+    });
   });
 });

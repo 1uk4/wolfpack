@@ -7,5 +7,5 @@ export const PHONE_QUERY = "(max-width: 767px), (max-height: 500px) and (pointer
 
 /** The same rule as PHONE_QUERY, for tests and non-CSS callers. */
 export function isPhoneViewport(width: number, height: number, coarsePointer: boolean): boolean {
-	return width < 768 || (height <= 500 && coarsePointer);
+  return width < 768 || (height <= 500 && coarsePointer);
 }

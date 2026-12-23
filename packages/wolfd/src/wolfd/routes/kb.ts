@@ -22,7 +22,11 @@ export function kbRoutes(): RouteDef[] {
         const den = denTopics && svc.opts.den ? { wolf: svc.name, topics: svc.memory.readDenTopics(svc.opts.den) } : undefined;
         // Work items come from the Work API; unreachable or unconfigured, the builder falls back to the KB work files.
         // Scoped to the requested domain, or one read per domain the graph covers (never the whole list).
-        const work = await svc.memory.fetchWorkSources(svc.opts.work?.endpoint || process.env.WORK_ENDPOINT, svc.opts.work?.token || process.env.WORK_TOKEN, domain ? [domain] : svc.kb.listDomainDirs(roots.kbBase));
+        const work = await svc.memory.fetchWorkSources(
+          svc.opts.work?.endpoint || process.env.WORK_ENDPOINT,
+          svc.opts.work?.token || process.env.WORK_TOKEN,
+          domain ? [domain] : svc.kb.listDomainDirs(roots.kbBase),
+        );
         try {
           return c.json(200, svc.kb.buildKbGraph(roots, { domain, archivedWork: flag("archivedWork"), denTopics, den, work }));
         } catch (e) {

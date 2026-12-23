@@ -12,7 +12,7 @@ import { hasRealChanges, PrRefusal, type CmdResult } from "./pr-prepare.js";
 export interface PostMergeDeps {
   /** Runs git in `cwd` (default: the current worktree); never throws, reports the exit code. */
   git(args: string[], cwd?: string): CmdResult;
-  /** Install (pnpm checkouts) and `turbo run build` in a worktree: the commands scripts/runtime-update.mjs uses. */
+  /** Install (pnpm checkouts) and `turbo run build` in a worktree: the commands packages/devtools/src/preview/runtime-update.mjs uses. */
   build(cwd: string): CmdResult;
   /** The real path of a directory (symlinks resolved); the path itself if it cannot be resolved. */
   realpath(p: string): string;
@@ -140,7 +140,9 @@ export async function prPostMerge(opts: PostMergeOptions, deps: PostMergeDeps): 
     }
   }
   if (!currentWolf) {
-    log(`the wolf branch was not touched: this worktree is ${currentBranch ? `on ${currentBranch}, not on a wolf/<name> branch` : "not on a wolf/<name> branch (detached HEAD)"}; run this from your wolf/<name> worktree to fast-forward it`);
+    log(
+      `the wolf branch was not touched: this worktree is ${currentBranch ? `on ${currentBranch}, not on a wolf/<name> branch` : "not on a wolf/<name> branch (detached HEAD)"}; run this from your wolf/<name> worktree to fast-forward it`,
+    );
   }
 
   // 2. Feature branches that were merged into origin/stable: archive the tip, then remove the clean worktree and delete the branch.
@@ -156,7 +158,13 @@ export async function prPostMerge(opts: PostMergeOptions, deps: PostMergeDeps): 
   const provenMerged = (b: string, sha: string): boolean => {
     if (otherTips.has(sha)) return false; // it is where stable or a wolf branch is: nothing of its own
     const reflog = git(["reflog", "show", "--format=%H%x09%gs", `refs/heads/${b}`]);
-    const entries = reflog.code === 0 ? reflog.out.split("\n").map((x) => x.trim()).filter(Boolean) : [];
+    const entries =
+      reflog.code === 0
+        ? reflog.out
+            .split("\n")
+            .map((x) => x.trim())
+            .filter(Boolean)
+        : [];
     // A reflog that only shows movement (fast-forward, reset, merge) is not enough: the branch needs a commit of its own.
     // "commit", "commit (merge)", "commit (amend)" and "commit (initial)" all start with "commit".
     if (entries.length) return entries.some((e) => (e.split("\t")[1] ?? "").startsWith("commit"));
@@ -230,7 +238,7 @@ export async function prPostMerge(opts: PostMergeOptions, deps: PostMergeDeps): 
     }
   }
 
-  // 3. Rebuild what moved, with the same command as scripts/runtime-update.mjs.
+  // 3. Rebuild what moved, with the same command as packages/devtools/src/preview/runtime-update.mjs.
   if (!moved.length) log("nothing was fast-forwarded: no build");
   else if (!apply) log(`would build (turbo run build; pnpm install --frozen-lockfile first on a pnpm checkout) in: ${moved.join(", ")}`);
   else {

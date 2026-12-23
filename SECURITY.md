@@ -37,3 +37,5 @@ These are targets, not promises. Wolfpack is a small project.
 In scope: the code in this repo, including the Mac app, the console, the hub and the CLI.
 
 Out of scope: problems in third-party services or dependencies (report those upstream), and attacks that need an already-compromised machine.
+
+What Wolfpack stores, sends and logs: [docs/privacy.md](docs/privacy.md).

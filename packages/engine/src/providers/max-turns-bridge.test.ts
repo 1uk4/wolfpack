@@ -12,7 +12,16 @@ import { createStatelessStreams } from "pi-claude-bridge-stateless/stateless";
 import { withMaxTurnsAsTurnEnd } from "./max-turns.js";
 import { withDroppedCallNet } from "./dropped-call.js";
 
-const MODEL = { id: "sonnet", api: "x", provider: "p", name: "s", cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 1e5, maxTokens: 1e4, reasoning: false } as any;
+const MODEL = {
+  id: "sonnet",
+  api: "x",
+  provider: "p",
+  name: "s",
+  cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+  contextWindow: 1e5,
+  maxTokens: 1e4,
+  reasoning: false,
+} as any;
 const TOOLS = [{ name: "add", description: "add", parameters: { type: "object", properties: { a: { type: "number" } } } }];
 const PREFIX = "mcp__custom-tools__";
 const ev = (event: any) => ({ type: "stream_event", event });
@@ -30,20 +39,51 @@ const droppedShape = (json = '{"a":1}') => [
   ev({ type: "message_start", message: { id: "m1", usage: { input_tokens: 2 } } }),
   ev({ type: "message_delta", delta: { stop_reason: "tool_use" }, usage: { output_tokens: 9 } }),
   ev({ type: "message_stop" }),
-  { type: "assistant", message: { id: "m1", model: "sonnet", stop_reason: "tool_use", content: [{ type: "tool_use", id: "toolu_1", name: PREFIX + "add", input: JSON.parse(json) }] } },
+  {
+    type: "assistant",
+    message: {
+      id: "m1",
+      model: "sonnet",
+      stop_reason: "tool_use",
+      content: [{ type: "tool_use", id: "toolu_1", name: PREFIX + "add", input: JSON.parse(json) }],
+    },
+  },
 ];
-const MAX_TURNS = { type: "result", subtype: "error_max_turns", is_error: true, errors: ["Reached maximum number of turns (1)"], usage: { input_tokens: 2, output_tokens: 9 }, num_turns: 2, session_id: "s" };
-const fake = (msgs: any[], throwAfter?: string) => () => (async function* () { for (const m of msgs) yield m; if (throwAfter) throw new Error(throwAfter); })();
+const MAX_TURNS = {
+  type: "result",
+  subtype: "error_max_turns",
+  is_error: true,
+  errors: ["Reached maximum number of turns (1)"],
+  usage: { input_tokens: 2, output_tokens: 9 },
+  num_turns: 2,
+  session_id: "s",
+};
+const fake = (msgs: any[], throwAfter?: string) => () =>
+  (async function* () {
+    for (const m of msgs) yield m;
+    if (throwAfter) throw new Error(throwAfter);
+  })();
 
 let root: string;
 let seq = 0;
-beforeAll(() => { root = mkdtempSync(join(tmpdir(), "max-turns-bridge-")); });
+beforeAll(() => {
+  root = mkdtempSync(join(tmpdir(), "max-turns-bridge-"));
+});
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 async function round(queryFn: any, net?: (line: string) => void) {
   const streams = createStatelessStreams({ sessionDir: join(root, "cwd"), claudeDir: join(root, "claude"), queryFn } as any);
   const simple = net ? withDroppedCallNet((streams as any).streamSimple, net) : (streams as any).streamSimple;
-  const s = simple(MODEL, { messages: [{ role: "system", content: "x" }, { role: "user", content: "go", timestamp: 1 }] }, { tools: TOOLS, sessionId: `s${++seq}` });
+  const s = simple(
+    MODEL,
+    {
+      messages: [
+        { role: "system", content: "x" },
+        { role: "user", content: "go", timestamp: 1 },
+      ],
+    },
+    { tools: TOOLS, sessionId: `s${++seq}` },
+  );
   const types: string[] = [];
   for await (const e of s) types.push(e.type);
   return { types, msg: await s.result() };
@@ -63,7 +103,9 @@ describe("withMaxTurnsAsTurnEnd through the real claude-stateless bridge (work-w
 
   it("an unserved tool name now reaches pi as a tool call (bridge PR #2): toolUse, no fatal error, the net logs nothing", async () => {
     const lines: string[] = [];
-    const { msg } = await round(withMaxTurnsAsTurnEnd(fake([...toolBlock(PREFIX + "nope"), MAX_TURNS], "Reached maximum number of turns (1)"), vi.fn()), (l) => lines.push(l));
+    const { msg } = await round(withMaxTurnsAsTurnEnd(fake([...toolBlock(PREFIX + "nope"), MAX_TURNS], "Reached maximum number of turns (1)"), vi.fn()), (l) =>
+      lines.push(l),
+    );
     expect(lines).toEqual([]);
     expect(msg.stopReason).toBe("toolUse");
     expect(msg.errorMessage).toBeUndefined();
@@ -82,7 +124,9 @@ describe("withMaxTurnsAsTurnEnd through the real claude-stateless bridge (work-w
 
   it("a served tool_use with the wrapper still ends as toolUse, returns the call to the harness and the net logs nothing", async () => {
     const lines: string[] = [];
-    const { msg } = await round(withMaxTurnsAsTurnEnd(fake([...toolBlock(PREFIX + "add"), MAX_TURNS], "Reached maximum number of turns (1)"), vi.fn()), (l) => lines.push(l));
+    const { msg } = await round(withMaxTurnsAsTurnEnd(fake([...toolBlock(PREFIX + "add"), MAX_TURNS], "Reached maximum number of turns (1)"), vi.fn()), (l) =>
+      lines.push(l),
+    );
     expect(lines).toEqual([]);
     expect(msg.stopReason).toBe("toolUse");
     expect(msg.content.find((b: any) => b.type === "toolCall")).toMatchObject({ id: "toolu_1", name: "add", arguments: { a: 1 } });
@@ -90,7 +134,10 @@ describe("withMaxTurnsAsTurnEnd through the real claude-stateless bridge (work-w
 
   it("logs a secret-free summary of the dropped tool_use at the round end (work-wolfpack-7g4ZFMJ)", async () => {
     const lines: string[] = [];
-    const { msg } = await round(withMaxTurnsAsTurnEnd(fake([...droppedShape('{"a":"SECRET"}'), MAX_TURNS], "Reached maximum number of turns (1)"), vi.fn()), (l) => lines.push(l));
+    const { msg } = await round(
+      withMaxTurnsAsTurnEnd(fake([...droppedShape('{"a":"SECRET"}'), MAX_TURNS], "Reached maximum number of turns (1)"), vi.fn()),
+      (l) => lines.push(l),
+    );
     expect(msg.content.some((b: any) => b.type === "toolCall")).toBe(false);
     expect(lines.join("\n")).not.toContain("SECRET");
     expect(lines).toHaveLength(2); // the round and its one retry both dropped
@@ -100,7 +147,10 @@ describe("withMaxTurnsAsTurnEnd through the real claude-stateless bridge (work-w
 
   const dropRound = () => withMaxTurnsAsTurnEnd(fake([...droppedShape(), MAX_TURNS], "Reached maximum number of turns (1)"), vi.fn())({});
   const okRound = () => withMaxTurnsAsTurnEnd(fake([...toolBlock(PREFIX + "add"), MAX_TURNS], "Reached maximum number of turns (1)"), vi.fn())({});
-  const seqQuery = (...rounds: Array<() => any>) => { let i = 0; return vi.fn(() => rounds[Math.min(i++, rounds.length - 1)]()); };
+  const seqQuery = (...rounds: Array<() => any>) => {
+    let i = 0;
+    return vi.fn(() => rounds[Math.min(i++, rounds.length - 1)]());
+  };
 
   it("retries a dropped round once and returns the retry's tool call (work-wolfpack-7g4ZFMJ)", async () => {
     const q = seqQuery(dropRound, okRound);
@@ -119,7 +169,14 @@ describe("withMaxTurnsAsTurnEnd through the real claude-stateless bridge (work-w
   });
 
   it("leaves a legitimate empty end of turn (no rewrite) alone", async () => {
-    const q = vi.fn(fake([ev({ type: "message_start", message: { id: "m1" } }), ev({ type: "message_delta", delta: { stop_reason: "end_turn" } }), ev({ type: "message_stop" }), { type: "result", subtype: "success", is_error: false, result: "", usage: {}, session_id: "s" }]));
+    const q = vi.fn(
+      fake([
+        ev({ type: "message_start", message: { id: "m1" } }),
+        ev({ type: "message_delta", delta: { stop_reason: "end_turn" } }),
+        ev({ type: "message_stop" }),
+        { type: "result", subtype: "success", is_error: false, result: "", usage: {}, session_id: "s" },
+      ]),
+    );
     const { msg } = await round(withMaxTurnsAsTurnEnd(q, vi.fn()), vi.fn());
     expect(msg.stopReason).toBe("stop");
     expect(msg.errorMessage).toBeUndefined();

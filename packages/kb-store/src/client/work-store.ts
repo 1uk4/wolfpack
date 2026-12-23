@@ -15,14 +15,7 @@ import { randomBytes } from "node:crypto";
 import { now } from "../shared/ids.js";
 import { atomicWrite, parseFrontmatter } from "@wolfpack/engine";
 import { type KbRoots, workDir, workLedgerFile, assertNotHubMirror } from "../shared/index.js";
-import {
-  type WorkItem,
-  type WorkId,
-  WorkEvent,
-  parseWorkEvent,
-  doneStageName,
-  foldWork,
-} from "@wolfpack/kb-core/work";
+import { type WorkItem, type WorkId, WorkEvent, parseWorkEvent, doneStageName, foldWork } from "@wolfpack/kb-core/work";
 
 // ── frontmatter parsing (read) ──────────────────────────────────────────────
 
@@ -76,9 +69,9 @@ function parseWorkFrontmatter(raw: string, filePath: string): ResolvedWorkItem |
     durationMinutes:
       typeof fields.durationMinutes === "number"
         ? fields.durationMinutes
-        : (typeof fields.durationMinutes === "string" && fields.durationMinutes !== ""
-            ? Number(fields.durationMinutes)
-            : null),
+        : typeof fields.durationMinutes === "string" && fields.durationMinutes !== ""
+          ? Number(fields.durationMinutes)
+          : null,
     schedule: fields.scheduledFor ? { at: String(fields.scheduledFor), minutes: scheduleMinutes(fields.durationMinutes) } : null,
     created: fields.created as WorkItem["created"],
     updated: fields.updated as WorkItem["updated"],
@@ -103,11 +96,7 @@ export function parseWorkFile(raw: string, filePath = ""): ResolvedWorkItem | nu
 
 // ── read ────────────────────────────────────────────────────────────────────
 
-export function resolveWorkItem(
-  roots: KbRoots,
-  domain: string,
-  id: string,
-): ResolvedWorkItem | null {
+export function resolveWorkItem(roots: KbRoots, domain: string, id: string): ResolvedWorkItem | null {
   const dir = workDir(roots, domain);
   const path = join(dir, `${id}.md`);
   const pending = txFor(roots)?.bodies.get(id);
@@ -135,7 +124,29 @@ function yamlStr(s: string): string {
 }
 
 /** @internal Top-level keys renderWorkItem owns; a guard test keeps it in sync with the render. */
-export const RENDERED_KEYS = new Set(["id", "nodeType", "kind", "domain", "area", "title", "summary", "stage", "assignee", "successCriteria", "partOf", "standing", "archived", "dependsOn", "blocks", "graduated", "created", "updated", "revision", "scheduledFor", "durationMinutes"]);
+export const RENDERED_KEYS = new Set([
+  "id",
+  "nodeType",
+  "kind",
+  "domain",
+  "area",
+  "title",
+  "summary",
+  "stage",
+  "assignee",
+  "successCriteria",
+  "partOf",
+  "standing",
+  "archived",
+  "dependsOn",
+  "blocks",
+  "graduated",
+  "created",
+  "updated",
+  "revision",
+  "scheduledFor",
+  "durationMinutes",
+]);
 
 /** What a hand-written file holds that the render would lose: its `created` as written, and every top-level key the render does not own (with its continuation lines), in file order. */
 function carriedFrontmatter(raw: string): { created?: string; extra: string[] } {
@@ -263,27 +274,35 @@ export function recordWorkContent(roots: KbRoots, id: WorkId, what: "record" | "
 }
 
 /**
+ * The dirs already checked against the hub mirror during the render of ONE flush (undefined outside it). Module state is safe only because the render
+ * is synchronous end to end: it is set and cleared (try/finally) inside `flushWorkTransaction`'s render, with no await between, so no other caller can observe it.
+ */
+let mirrorChecked: Set<string> | undefined;
+
+/**
  * Writes the item's .md atomically. The `revision` frontmatter key is a rendered COPY of the ledger's count (F7-4): never read as input,
  * so a crash between the ledger append and this render leaves a stale copy that the next write or read overrides. `revision` is passed by
  * a caller that renders BEFORE its append (a content-only write); otherwise the ledger's count is used.
  */
-export function commitWorkItem(
-  roots: KbRoots,
-  item: WorkItem,
-  body: string = "",
-  revision?: number,
-): void {
+export function commitWorkItem(roots: KbRoots, item: WorkItem, body: string = "", revision?: number): void {
   const open = txFor(roots);
   if (open) {
     open.bodies.set(item.id as string, body);
     return;
   }
   const dir = workDir(roots, item.domain as string);
-  assertNotHubMirror(dir);
+  if (!mirrorChecked?.has(dir)) {
+    assertNotHubMirror(dir);
+    mirrorChecked?.add(dir);
+  } // once per dir within one flush
   mkdirSync(dir, { recursive: true });
   const path = join(dir, `${item.id}.md`);
   let carried: { created?: string; extra: string[] } = { extra: [] };
-  try { carried = carriedFrontmatter(readFileSync(path, "utf-8")); } catch (e) { if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e; /* no file yet: nothing to carry */ }
+  try {
+    carried = carriedFrontmatter(readFileSync(path, "utf-8"));
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e; /* no file yet: nothing to carry */
+  }
   atomicWrite(path, renderWorkItem(item, body, revision ?? readWorkRevisions(roots).get(item.id as string) ?? 1, carried));
 }
 
@@ -344,7 +363,7 @@ export function readWorkLedger(roots: KbRoots): WorkEvent[] {
   return open ? [...readWorkLedgerFile(roots), ...open.events] : readWorkLedgerFile(roots);
 }
 
-function readWorkLedgerFile(roots: KbRoots): WorkEvent[] {
+function readWorkLedgerFile(roots: KbRoots, copy = true): WorkEvent[] {
   const file = workLedgerFile(roots);
   const sig = ledgerSig(file);
   if (sig === undefined) {
@@ -352,13 +371,13 @@ function readWorkLedgerFile(roots: KbRoots): WorkEvent[] {
     return [];
   }
   const hit = ledgerCacheOn ? ledgerCache.get(file) : undefined;
-  if (hit && hit.sig === sig) return hit.events.slice();
+  if (hit && hit.sig === sig) return copy ? hit.events.slice() : hit.events;
   const events = parseLedgerFile(file);
   if (ledgerCacheOn) {
     if (ledgerCache.size > 64) ledgerCache.clear();
     ledgerCache.set(file, { sig, events });
   }
-  return events.slice();
+  return copy ? events.slice() : events;
 }
 
 function parseLedgerFile(file: string): WorkEvent[] {
@@ -433,6 +452,8 @@ export function appendWorkLedger(roots: KbRoots, events: WorkEvent[]): void {
   const payload = lines.join("\n") + "\n";
   appendFileSync(file, payload);
   // Our own append must not invalidate the parse cache: when it was current just before, extend it with the lines we wrote.
+  // No ledger lock is held here (hubd's writer lock is the only cross-process guard, and other processes may append): the stat/append/stat sequence is NOT atomic,
+  // so the guard below is the post-append size check (it grew by exactly our bytes), and the cached fold is extended only when that holds.
   if (before && preSig === before.sig) {
     const postSig = ledgerSig(file);
     // Only when nobody else wrote in between (size grew by exactly our bytes) and our lines start on a fresh line; else re-parse next read.
@@ -445,7 +466,9 @@ export function appendWorkLedger(roots: KbRoots, events: WorkEvent[]): void {
       const p = parseWorkEvent(JSON.parse(l));
       if (p) added.push(p);
     }
-    if (postSig) ledgerCache.set(file, { sig: postSig, events: before.events.concat(added) });
+    // The fold of the file before our lines plus these lines is the fold after: keep it warm instead of a full refold on the next read.
+    if (postSig)
+      ledgerCache.set(file, { sig: postSig, events: before.events.concat(added), ...(before.folded ? { folded: foldIncremental(added, before.folded) } : {}) });
     else ledgerCache.delete(file);
   }
 }
@@ -494,7 +517,8 @@ function appendAndAdoptFold(tx: WorkTransaction, events: WorkEvent[]): void {
   appendWorkLedger(tx.roots, events);
   const memo = txFolds.get(tx);
   const entry = ledgerCacheOn ? ledgerCache.get(file) : undefined;
-  if (base && memo && entry && memo.base === base && memo.n === tx.events.length && entry.events.length === base.length + events.length) entry.folded = memo.state;
+  if (base && memo && entry && memo.base === base && memo.n === tx.events.length && entry.events.length === base.length + events.length)
+    entry.folded = memo.state;
 }
 
 /**
@@ -507,14 +531,34 @@ export function flushWorkTransaction(tx: WorkTransaction, hooks: { afterAppend?:
   const w = randomBytes(8).toString("hex");
   const events = tx.events.map((e) => (e.w ? e : { ...e, w }));
   // The revision each touched item will have once the events land: a pure count over the ledger plus this write.
-  const projected = countWorkRevisions([...readWorkLedgerFile(tx.roots), ...events]);
+  // Counted from the cached revisions of the file plus this one write (each touched item gains exactly one), not a recount of the whole ledger.
+  const base = readWorkRevisions(tx.roots);
+  const createdNow = new Set(events.filter((e) => e.type === "work.created").map((e) => e.id as string));
+  const projected = new Map<string, number>();
+  // Each distinct write id of an item counts once (events may carry their own `w`), exactly as countWorkRevisions does.
+  const writesOf = new Map<string, Set<string>>();
+  for (const e of events) {
+    const id = e.id as string;
+    let set = writesOf.get(id);
+    if (!set) writesOf.set(id, (set = new Set()));
+    set.add(e.w as string);
+  }
+  for (const [id, set] of writesOf) {
+    const prev = base.get(id);
+    projected.set(id, prev !== undefined ? prev + set.size : set.size + (createdNow.has(id) ? 0 : 1));
+  }
   const render = (): void => {
-    const state = loadWorkState(tx.roots);
-    for (const id of touched) {
-      const item = state.get(id as WorkId);
-      if (!item) continue;
-      const body = tx.bodies.get(id) ?? resolveWorkItem(tx.roots, item.domain as string, id)?.body ?? "";
-      commitWorkItem(tx.roots, item, body, projected.get(id) ?? readWorkRevisions(tx.roots).get(id) ?? 1);
+    const state = peekWorkState(tx.roots);
+    mirrorChecked = new Set();
+    try {
+      for (const id of touched) {
+        const item = state.get(id as WorkId);
+        if (!item) continue;
+        const body = tx.bodies.get(id) ?? resolveWorkItem(tx.roots, item.domain as string, id)?.body ?? "";
+        commitWorkItem(tx.roots, item, body, projected.get(id) ?? readWorkRevisions(tx.roots).get(id) ?? 1);
+      }
+    } finally {
+      mirrorChecked = undefined;
     }
   };
   // A write of content only (Record lines, body, a section) renders FIRST: the content is the payload, the ledger line only counts it, so a crash
@@ -536,44 +580,74 @@ export function flushWorkTransaction(tx: WorkTransaction, hooks: { afterAppend?:
   return { touched: [...touched], ...(renderError !== undefined ? { renderError } : {}) };
 }
 
-/** Tests only: memoised items are shared, so freeze them to make a mutating caller throw. */
-/** Callers get their own mutable copy of each item (shallow, arrays copied): the memo holds the shared originals and is never handed out. */
-function copyState(state: Map<WorkId, WorkItem>): Map<WorkId, WorkItem> {
+/** An item the caller may mutate: a shallow copy with its arrays copied (the memo's shared original is never handed out). */
+export function copyWorkItem(item: WorkItem): WorkItem {
+  const c: Record<string, unknown> = { ...item };
+  for (const k of Object.keys(c)) if (Array.isArray(c[k])) c[k] = [...(c[k] as unknown[])];
+  return c as unknown as WorkItem;
+}
+
+function copyState(state: ReadonlyMap<WorkId, WorkItem>): Map<WorkId, WorkItem> {
   const out = new Map<WorkId, WorkItem>();
-  for (const [id, item] of state) {
-    const c: Record<string, unknown> = { ...item };
-    for (const k of Object.keys(c)) if (Array.isArray(c[k])) c[k] = [...(c[k] as unknown[])];
-    out.set(id, c as unknown as WorkItem);
-  }
+  for (const [id, item] of state) out.set(id, copyWorkItem(item));
   return out;
 }
 
+/** Tests only: memoised items are shared, so freeze them to make a mutating caller throw. */
 function freezeItem(item: WorkItem): void {
   for (const v of Object.values(item)) if (Array.isArray(v)) Object.freeze(v);
   Object.freeze(item);
+}
+
+/** An incremental fold: freeze (tests only) the items it created or replaced; the seed's items are already frozen. */
+function foldIncremental(events: WorkEvent[], seed: ReadonlyMap<WorkId, WorkItem>): Map<WorkId, WorkItem> {
+  const state = foldWork(events, seed);
+  if (process.env.NODE_ENV === "test") for (const [id, item] of state) if (seed.get(id) !== item) freezeItem(item);
+  return state;
 }
 
 /** Inside an open transaction the fold covers the file events plus the pending ones: memoised per transaction, valid while neither changed. */
 const txFolds = new WeakMap<object, { n: number; base: WorkEvent[]; state: Map<WorkId, WorkItem> }>();
 
 export function loadWorkState(roots: KbRoots): Map<WorkId, WorkItem> {
-  const events = readWorkLedger(roots);
+  return copyState(peekWorkState(roots));
+}
+
+/**
+ * The same fold as loadWorkState WITHOUT the per-caller copy: the Map and its items are shared and MUST NOT be mutated or kept across a write.
+ * For a caller that only looks an item up (a write op's guards, the feature-stage sync): a copy of every item per lookup is the cost of a large store.
+ */
+export function peekWorkState(roots: KbRoots): ReadonlyMap<WorkId, WorkItem> {
   const open = txFor(roots);
-  const entry = ledgerCacheOn ? ledgerCache.get(workLedgerFile(roots)) : undefined;
-  // Several reads between two appends (a batch of ops each re-reading the state) share one fold; the Map is a copy, the items are shared and read-only.
   if (open) {
+    // Inside a transaction: the fold of the file events is memoised once; each op's appended events fold on top of it (never a full refold per op).
+    const fileEvents = readWorkLedgerFile(roots, false);
+    const entry = ledgerCacheOn ? ledgerCache.get(workLedgerFile(roots)) : undefined;
     const memo = txFolds.get(open);
-    if (memo && entry && memo.base === entry.events && memo.n === open.events.length) return copyState(memo.state);
-    if (open.events.length === 0 && entry?.folded) return copyState(entry.folded);
-  } else if (entry?.folded) return copyState(entry.folded);
-  foldCount++;
-  const state = foldWork(events);
-  if (process.env.NODE_ENV === "test") for (const item of state.values()) freezeItem(item);
-  if (open) {
+    if (memo && entry && memo.base === entry.events) {
+      if (memo.n === open.events.length) return memo.state;
+      if (memo.n < open.events.length) {
+        const state = foldIncremental(open.events.slice(memo.n), memo.state);
+        txFolds.set(open, { n: open.events.length, base: entry.events, state });
+        return state;
+      }
+    }
+    if (open.events.length === 0 && entry?.folded) return entry.folded;
+    foldCount++;
+    const state = foldWork([...fileEvents, ...open.events]);
+    if (process.env.NODE_ENV === "test") for (const item of state.values()) freezeItem(item);
     if (entry) {
       txFolds.set(open, { n: open.events.length, base: entry.events, state });
       if (open.events.length === 0) entry.folded = state;
     }
-  } else if (entry) entry.folded = state;
-  return copyState(state);
+    return state;
+  }
+  const events = readWorkLedger(roots);
+  const entry = ledgerCacheOn ? ledgerCache.get(workLedgerFile(roots)) : undefined;
+  if (entry?.folded) return entry.folded;
+  foldCount++;
+  const state = foldWork(events);
+  if (process.env.NODE_ENV === "test") for (const item of state.values()) freezeItem(item);
+  if (entry) entry.folded = state;
+  return state;
 }

@@ -152,13 +152,20 @@ export function planRelease(opts: ReleaseOptions, deps: ReleaseDeps): ReleaseIte
     }
     const main = opts.channel === "main";
     const prev = lastTag(component, tags, !main) ?? null; // stable diffs against the last stable tag, main against the newest tag of either channel
-    const rv = !main && !explicit && opts.releaseVersion && !tags.includes(`${component}/v${opts.releaseVersion}`) ? parseVersion(opts.releaseVersion) : undefined;
-    if (rv && prev && compareSemver(rv, parseTag(prev)!.version) <= 0) throw new Error(`${component}: releaseVersion ${opts.releaseVersion} is not above ${prev}`);
-    const mains = tags.map((t) => parseTag(t)).filter((p) => p?.component === component && p.version.main !== undefined).map((p) => p!.version);
+    const rv =
+      !main && !explicit && opts.releaseVersion && !tags.includes(`${component}/v${opts.releaseVersion}`) ? parseVersion(opts.releaseVersion) : undefined;
+    if (rv && prev && compareSemver(rv, parseTag(prev)!.version) <= 0)
+      throw new Error(`${component}: releaseVersion ${opts.releaseVersion} is not above ${prev}`);
+    const mains = tags
+      .map((t) => parseTag(t))
+      .filter((p) => p?.component === component && p.version.main !== undefined)
+      .map((p) => p!.version);
     // Main channel: releaseVersion above the last stable tag is the base of every -main.N, and the first one tags all components.
     const lastStable = lastTag(component, tags, true);
-    const mrv = main && !explicit && opts.releaseVersion && !tags.includes(`${component}/v${opts.releaseVersion}`) ? parseVersion(opts.releaseVersion) : undefined;
-    if (mrv && lastStable && compareSemver(mrv, parseTag(lastStable)!.version) <= 0) throw new Error(`${component}: releaseVersion ${opts.releaseVersion} is not above ${lastStable}`);
+    const mrv =
+      main && !explicit && opts.releaseVersion && !tags.includes(`${component}/v${opts.releaseVersion}`) ? parseVersion(opts.releaseVersion) : undefined;
+    if (mrv && lastStable && compareSemver(mrv, parseTag(lastStable)!.version) <= 0)
+      throw new Error(`${component}: releaseVersion ${opts.releaseVersion} is not above ${lastStable}`);
     const mainBase = mrv && (!lastStable || compareSemver(mrv, parseTag(lastStable)!.version) > 0) ? mrv : undefined;
     const firstOfBase = !!mainBase && !mains.some((v) => v.major === mainBase.major && v.minor === mainBase.minor && v.patch === mainBase.patch);
     // No tag yet counts as changed.
@@ -176,8 +183,12 @@ export function planRelease(opts: ReleaseOptions, deps: ReleaseDeps): ReleaseIte
       next = { major: core.major, minor: core.minor, patch: core.patch, main: Math.max(0, ...used) + 1 };
     } else {
       // Stable takes the core of the newest main prerelease above the last stable tag, else bumps.
-      const pre = mains.filter((v) => !prevV || compareSemver({ ...v, main: undefined }, prevV) > 0).sort(compareSemver).pop();
-      next = explicit ?? rv ?? (pre ? { major: pre.major, minor: pre.minor, patch: pre.patch } : prevV ? bumpVersion(prevV, opts.bump ?? "patch") : FIRST_VERSION);
+      const pre = mains
+        .filter((v) => !prevV || compareSemver({ ...v, main: undefined }, prevV) > 0)
+        .sort(compareSemver)
+        .pop();
+      next =
+        explicit ?? rv ?? (pre ? { major: pre.major, minor: pre.minor, patch: pre.patch } : prevV ? bumpVersion(prevV, opts.bump ?? "patch") : FIRST_VERSION);
     }
     if (prevV && compareSemver(next, prevV) <= 0) throw new Error(`${component}: version ${formatVersion(next)} is not above ${prev}`);
     const version = formatVersion(next);
@@ -206,7 +217,11 @@ export function pushTagsAtomically(git: (...args: string[]) => unknown, remote: 
       }
     }
     const out = String((err as { stderr?: unknown }).stderr ?? (err as Error).message);
-    const rejected = out.split("\n").filter((l) => /rejected|\[remote|failed/i.test(l) || l.includes("!")).join("; ").trim();
+    const rejected = out
+      .split("\n")
+      .filter((l) => /rejected|\[remote|failed/i.test(l) || l.includes("!"))
+      .join("; ")
+      .trim();
     throw new Error(`atomic tag push to ${remote} failed, local tags removed (${tags.join(", ")}): ${rejected || out.trim()}`);
   }
 }

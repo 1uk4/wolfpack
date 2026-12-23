@@ -137,8 +137,6 @@ export function aggregate(events: UsageEvent[], by: GroupBy, f: Filter = {}): Us
     add(row, e);
     add(total, e);
   }
-  const rows = [...groups.values()].sort((a, b) =>
-    by === "day" ? a.key.localeCompare(b.key) : b.totalTokens - a.totalTokens || a.key.localeCompare(b.key),
-  );
+  const rows = [...groups.values()].sort((a, b) => (by === "day" ? a.key.localeCompare(b.key) : b.totalTokens - a.totalTokens || a.key.localeCompare(b.key)));
   return { by, since: f.since?.toISOString(), rows, total };
 }

@@ -31,7 +31,11 @@ export function verifyChanges(
 ): VerifyResult {
   const steps: ({ name: string } & Cmd)[] = [];
   if (a.tsProjects.length) steps.push({ name: "build+typecheck", ...toolCommand(pm, "tsc", ["--build", ...a.tsProjects]) });
-  const paths = [...a.vitestPaths, ...(a.extensionsTests ? ["extensions/"] : []), ...(a.scriptsTests ? ["scripts/"] : [])];
+  const paths = [
+    ...a.vitestPaths,
+    ...(a.extensionsTests ? ["packages/memory-extension/", "packages/browser-extension/"] : []),
+    ...(a.scriptsTests ? ["scripts/"] : []),
+  ];
   if (a.all) steps.push({ name: "vitest (all)", ...vitestCommand([], bin) });
   else if (paths.length) steps.push({ name: "vitest (affected)", ...vitestCommand(paths, bin) });
   if (a.consoleTests) steps.push({ name: "console tests", ...consoleTestCommand(pm) });
@@ -41,7 +45,12 @@ export function verifyChanges(
   const lines: string[] = [];
   for (const s of steps) {
     const r = run(s.cmd, s.args);
-    if (r.code !== 0) return { ok: false, live: s.name === "live tests" ? "failed" : "not run", summary: `${s.name} FAILED\n${(r.out + r.err).trim().split("\n").slice(-15).join("\n")}` };
+    if (r.code !== 0)
+      return {
+        ok: false,
+        live: s.name === "live tests" ? "failed" : "not run",
+        summary: `${s.name} FAILED\n${(r.out + r.err).trim().split("\n").slice(-15).join("\n")}`,
+      };
     const totals = parseTotals(r.out);
     lines.push(`${s.name}: ok${totals ? ` (${totals})` : ""}`);
   }

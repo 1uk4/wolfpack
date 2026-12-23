@@ -7,13 +7,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { Engine } from "@wolfpack/engine";
 import { CRAWL } from "@wolfpack/engine";
-import {
-  mergeRunningDigest,
-  buildCrawlConsolidatePrompt,
-  createRunningDigest,
-  consolidateTopic,
-  CrawlTopicSchema,
-} from "./consolidate.js";
+import { mergeRunningDigest, buildCrawlConsolidatePrompt, createRunningDigest, consolidateTopic, CrawlTopicSchema } from "./consolidate.js";
 import { createSink } from "./sink.js";
 import type { CrawlPlan, DatedFile } from "./schemas.js";
 import type { ContextDigest, DigestSection } from "@wolfpack/kb-core";
@@ -65,13 +59,13 @@ describe("mergeRunningDigest", () => {
 
     expect(result.domain).toBe("test-domain");
     expect(result.sections).toHaveLength(3);
-    
+
     // Produced sections should come first
     expect(result.sections[0].sectionId).toBe("prod-1");
-    
+
     // Published sections that don't overlap should be included
-    expect(result.sections.some(s => s.sectionId === "pub-1")).toBe(true);
-    expect(result.sections.some(s => s.sectionId === "pub-2")).toBe(true);
+    expect(result.sections.some((s) => s.sectionId === "pub-1")).toBe(true);
+    expect(result.sections.some((s) => s.sectionId === "pub-2")).toBe(true);
   });
 
   it("should give precedence to produced sections (produced wins)", () => {
@@ -151,8 +145,8 @@ describe("mergeRunningDigest", () => {
     const result = mergeRunningDigest(published, produced);
 
     // Both parent and child should be in the flattened result
-    expect(result.sections.some(s => s.sectionId === "parent")).toBe(true);
-    expect(result.sections.some(s => s.sectionId === "child")).toBe(true);
+    expect(result.sections.some((s) => s.sectionId === "parent")).toBe(true);
+    expect(result.sections.some((s) => s.sectionId === "child")).toBe(true);
   });
 
   it("should avoid duplicates when entries overlap", () => {
@@ -215,11 +209,7 @@ describe("buildCrawlConsolidatePrompt", () => {
   ];
 
   it("should build prompt without digest", () => {
-    const prompt = buildCrawlConsolidatePrompt(
-      "test-topic",
-      "snapshot",
-      observations
-    );
+    const prompt = buildCrawlConsolidatePrompt("test-topic", "snapshot", observations);
 
     expect(prompt).toContain("TOPIC: test-topic");
     expect(prompt).toContain("CURRENCY: snapshot");
@@ -241,13 +231,7 @@ describe("buildCrawlConsolidatePrompt", () => {
       },
     ];
 
-    const prompt = buildCrawlConsolidatePrompt(
-      "test-topic",
-      "snapshot",
-      observations,
-      undefined,
-      digest
-    );
+    const prompt = buildCrawlConsolidatePrompt("test-topic", "snapshot", observations, undefined, digest);
 
     expect(prompt).toContain("PACK ALREADY KNOWS");
     expect(prompt).toContain("kb-1");
@@ -258,12 +242,7 @@ describe("buildCrawlConsolidatePrompt", () => {
   it("should include existing entry when provided", () => {
     const existing = "# Existing Entry\nSome existing content";
 
-    const prompt = buildCrawlConsolidatePrompt(
-      "test-topic",
-      "snapshot",
-      observations,
-      existing
-    );
+    const prompt = buildCrawlConsolidatePrompt("test-topic", "snapshot", observations, existing);
 
     expect(prompt).toContain("EXISTING ENTRY");
     expect(prompt).toContain("Existing Entry");
@@ -292,13 +271,7 @@ describe("buildCrawlConsolidatePrompt", () => {
       gaps: [],
     };
 
-    const prompt = buildCrawlConsolidatePrompt(
-      "test-topic",
-      "snapshot",
-      observations,
-      undefined,
-      runningDigest
-    );
+    const prompt = buildCrawlConsolidatePrompt("test-topic", "snapshot", observations, undefined, runningDigest);
 
     expect(prompt).toContain("PACK ALREADY KNOWS");
     expect(prompt).toContain("kb-1");
@@ -314,31 +287,19 @@ describe("buildCrawlConsolidatePrompt", () => {
       children: [],
     }));
 
-    const prompt = buildCrawlConsolidatePrompt(
-      "test-topic",
-      "snapshot",
-      observations,
-      undefined,
-      sections
-    );
+    const prompt = buildCrawlConsolidatePrompt("test-topic", "snapshot", observations, undefined, sections);
 
     // Should include first 8 sections
     expect(prompt).toContain("kb-0");
     expect(prompt).toContain("kb-7");
-    
+
     // Should NOT include section 8 and beyond
     expect(prompt).not.toContain("kb-8");
     expect(prompt).not.toContain("kb-19");
   });
 
   it("should not add PACK ALREADY KNOWS block when digest is empty", () => {
-    const prompt = buildCrawlConsolidatePrompt(
-      "test-topic",
-      "snapshot",
-      observations,
-      undefined,
-      []
-    );
+    const prompt = buildCrawlConsolidatePrompt("test-topic", "snapshot", observations, undefined, []);
 
     expect(prompt).not.toContain("PACK ALREADY KNOWS");
   });
@@ -350,7 +311,7 @@ describe("buildCrawlConsolidatePrompt", () => {
       observations,
       undefined,
       undefined,
-      "DOMAIN: wolfpack\nScope: multi-agent system\nExisting top sections: Memory, KB"
+      "DOMAIN: wolfpack\nScope: multi-agent system\nExisting top sections: Memory, KB",
     );
 
     expect(prompt).toContain("DOMAIN: wolfpack");
@@ -361,11 +322,7 @@ describe("buildCrawlConsolidatePrompt", () => {
   });
 
   it("omits the domain block cleanly when not provided", () => {
-    const prompt = buildCrawlConsolidatePrompt(
-      "test-topic",
-      "snapshot",
-      observations
-    );
+    const prompt = buildCrawlConsolidatePrompt("test-topic", "snapshot", observations);
 
     expect(prompt).not.toContain("DOMAIN:");
     expect(prompt.startsWith("TOPIC: test-topic")).toBe(true);

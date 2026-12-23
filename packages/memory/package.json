@@ -1,5 +1,6 @@
 {
   "name": "@wolfpack/memory",
+  "description": "The wolf memory pipeline: observing, consolidating into den topics, promoting contributions to the KB, work-item memory and the history crawl.",
   "license": "AGPL-3.0-only",
   "version": "0.1.0",
   "type": "module",
@@ -36,5 +37,9 @@
       "types": "./dist/consolidation/index.d.ts",
       "default": "./dist/consolidation/index.js"
     }
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22.18"
   }
 }

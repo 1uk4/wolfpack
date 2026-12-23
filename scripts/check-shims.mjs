@@ -7,12 +7,20 @@ import { fileURLToPath } from "node:url";
 import { sourceFiles } from "./walk-source.mjs";
 
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "");
-const stem = (p) => p.replace(/^\.\//, "").replace(/^dist\//, "src/").replace(/\.(d\.ts|[cm]?[jt]sx?)$/, "");
+const stem = (p) =>
+  p
+    .replace(/^\.\//, "")
+    .replace(/^dist\//, "src/")
+    .replace(/\.(d\.ts|[cm]?[jt]sx?)$/, "");
 
 function entryStems(root, pkg) {
   const out = new Set();
   let json = {};
-  try { json = JSON.parse(readFileSync(`${root}/packages/${pkg}/package.json`, "utf8")); } catch { return out; }
+  try {
+    json = JSON.parse(readFileSync(`${root}/packages/${pkg}/package.json`, "utf8"));
+  } catch {
+    return out;
+  }
   const visit = (v) => {
     if (typeof v === "string") out.add(stem(v));
     else if (v && typeof v === "object") Object.values(v).forEach(visit);
@@ -26,7 +34,10 @@ function entryStems(root, pkg) {
 export function isOnlyReExports(text) {
   const body = strip(text).trim();
   if (!body) return false;
-  const stmts = body.split(/;\s*(?:\n|$)|\n(?=\s*export\b)/).map((s) => s.trim()).filter(Boolean);
+  const stmts = body
+    .split(/;\s*(?:\n|$)|\n(?=\s*export\b)/)
+    .map((s) => s.trim())
+    .filter(Boolean);
   return stmts.length > 0 && stmts.every((s) => /^export\s+(?:type\s+)?(?:\*(?:\s+as\s+\w+)?|\{[^}]*\})\s+from\s+["'][^"']+["']$/.test(s.replace(/\s+/g, " ")));
 }
 

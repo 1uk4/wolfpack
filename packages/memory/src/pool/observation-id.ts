@@ -15,7 +15,10 @@ export interface ObservationIdFields {
 
 /** The base id (no ordinal): 16 hex of sha1 over recordedAt, timestamp and content. */
 export function observationHash(o: ObservationIdFields): string {
-  return createHash("sha1").update(`${o.recordedAt ?? ""}\u0000${o.timestamp ?? ""}\u0000${o.content}`).digest("hex").slice(0, 16);
+  return createHash("sha1")
+    .update(`${o.recordedAt ?? ""}\u0000${o.timestamp ?? ""}\u0000${o.content}`)
+    .digest("hex")
+    .slice(0, 16);
 }
 
 /** Ids for a pool in order, aligned with `pool`: identical entries get `-1`, `-2`, … */

@@ -5,7 +5,7 @@
  */
 import { dirname, join } from "node:path";
 import type { ParsedContribution } from "@wolfpack/kb-store/shared";
-import { BODY_CAP, splitHistory } from "@wolfpack/kb-core/knowledgeLint";
+import { BODY_CAP, splitHistory } from "@wolfpack/kb-core/knowledge-lint";
 import { contentHash } from "@wolfpack/kb-core/hash";
 
 export { BODY_CAP };
@@ -34,10 +34,7 @@ export function exemptFromSizeGuard(c: Pick<ParsedContribution, "anchor" | "verb
  * an anchored entry, or an entry with nothing to cut at, yields none and is kept with the "kept oversize" note.
  * `keep` is the detail the entry should be trimmed to.
  */
-function oversizeSplits(
-  c: ParsedContribution,
-  entry: { detail: string },
-): { parts: ParsedContribution[]; keep: string } {
+function oversizeSplits(c: ParsedContribution, entry: { detail: string }): { parts: ParsedContribution[]; keep: string } {
   if (c.anchor || c.denTopicId.includes("~split-")) return { parts: [], keep: entry.detail };
   const { main, history } = splitHistory(entry.detail);
   if (main.length <= BODY_CAP) return { parts: [], keep: entry.detail };
@@ -51,7 +48,12 @@ function oversizeSplits(
   if (rest.length === 0) return { parts: [], keep: entry.detail };
   const parts = rest.map((s, i) => {
     const title = (/^##[ \t]+(.+)$/m.exec(s)?.[1] ?? "Overflow").trim();
-    const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "overflow";
+    const slug =
+      title
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 40) || "overflow";
     const body = `# ${title}\n\n${s.replace(/^##[ \t]+.+\n/, "").trim()}`.trim();
     const denTopicId = `${c.denTopicId}~split-${i + 1}-${slug}`;
     return {

@@ -15,7 +15,8 @@ export const MACHINE_DEFAULTS = { roles: ["worker"], channel: "stable" } as cons
 
 const SAFE_URL = /^[A-Za-z0-9._:/-]+$/;
 const isLoopback = (h: string) => h === "localhost" || h === "[::1]" || /^127\./.test(h);
-const isPrivate = (h: string) => /^(10\.|192\.168\.|169\.254\.)/.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h) || /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h) || h.endsWith(".local");
+const isPrivate = (h: string) =>
+  /^(10\.|192\.168\.|169\.254\.)/.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h) || /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h) || h.endsWith(".local");
 
 /**
  * The URL a NEW machine uses to reach the hub, printed in the install line. A loopback or socket hub cannot be reached from another machine,
@@ -26,11 +27,20 @@ export function installHubUrl(raw: string, explicit: boolean): string {
   const url = raw.replace(/\/+$/, "");
   if (!SAFE_URL.test(url)) throw new UsageError("the hub URL has characters outside A-Z a-z 0-9 . _ : / -; pass a plain URL with --hub-url");
   let u: URL;
-  try { u = new URL(url); } catch { throw new UsageError(`not a valid hub URL: ${url}`); }
+  try {
+    u = new URL(url);
+  } catch {
+    throw new UsageError(`not a valid hub URL: ${url}`);
+  }
   const where = explicit ? "--hub-url" : "the hub this CLI talks to";
-  if (u.protocol !== "http:" && u.protocol !== "https:") throw new UsageError(`${where} is not an http(s) URL; pass the URL other machines use with --hub-url (or WOLFPACK_PUBLIC_HUB_URL)`);
-  if (isLoopback(u.hostname)) throw new UsageError(`${where} is a loopback address that another machine cannot reach; pass the URL other machines use with --hub-url (or WOLFPACK_PUBLIC_HUB_URL)`);
-  if (u.protocol === "http:" && !isPrivate(u.hostname)) throw new UsageError(`${where} is plain http on a public address; the pairing code would cross the network unencrypted. Use an https URL with --hub-url`);
+  if (u.protocol !== "http:" && u.protocol !== "https:")
+    throw new UsageError(`${where} is not an http(s) URL; pass the URL other machines use with --hub-url (or WOLFPACK_PUBLIC_HUB_URL)`);
+  if (isLoopback(u.hostname))
+    throw new UsageError(
+      `${where} is a loopback address that another machine cannot reach; pass the URL other machines use with --hub-url (or WOLFPACK_PUBLIC_HUB_URL)`,
+    );
+  if (u.protocol === "http:" && !isPrivate(u.hostname))
+    throw new UsageError(`${where} is plain http on a public address; the pairing code would cross the network unencrypted. Use an https URL with --hub-url`);
   return url;
 }
 
@@ -49,7 +59,8 @@ export async function machineAdd(d: SdkDeps, io: Io, name: string, opts: { roles
   const roles = opts.roles?.length ? opts.roles : [...MACHINE_DEFAULTS.roles];
   const machine = await guarded("pack", async () => {
     const cur = await d.client.pack.get();
-    if (Object.hasOwn((cur.pack.machines ?? {}) as object, name)) throw new CliError("conflict", `machine ${name} is already in the pack (see: wolfpack machine ls)`);
+    if (Object.hasOwn((cur.pack.machines ?? {}) as object, name))
+      throw new CliError("conflict", `machine ${name} is already in the pack (see: wolfpack machine ls)`);
     return d.client.pack.patch({ body: { patch: { machines: { [name]: { roles, channel } } } } }, { ifMatch: cur.etag });
   });
   let pairing: Awaited<ReturnType<typeof d.client.identity.mintPairingCode>>;
@@ -63,7 +74,12 @@ export async function machineAdd(d: SdkDeps, io: Io, name: string, opts: { roles
       `machine ${name} was added to the pack but is not paired: ${e instanceof Error ? e.message : String(e)}. Retry with \`wolfpack device pair\`, or remove it from the pack: wolfpack pack edit machines.${name}=null (that fails with "unknown machine" while a wolf still uses it: move or retire those wolves first)`,
     );
   }
-  const data = { machine: { name, roles, channel, revision: machine.revision }, code: pairing.code, expiresAt: pairing.expiresAt, install: oneLiner(pairing.code) };
+  const data = {
+    machine: { name, roles, channel, revision: machine.revision },
+    code: pairing.code,
+    expiresAt: pairing.expiresAt,
+    install: oneLiner(pairing.code),
+  };
   emit(io, d.write, {
     data,
     human: [
@@ -77,13 +93,25 @@ export async function machineAdd(d: SdkDeps, io: Io, name: string, opts: { roles
 
 export async function machineStatus(d: SdkDeps, io: Io, machine: string): Promise<void> {
   const data = await d.ops.status({ machine });
-  emit(io, d.write, { data, human: data.wolves.length ? table(["WOLF", "STATE"], data.wolves.map((w) => [w.name, w.state])) : `${machine}: no wolves` });
+  emit(io, d.write, {
+    data,
+    human: data.wolves.length
+      ? table(
+          ["WOLF", "STATE"],
+          data.wolves.map((w) => [w.name, w.state]),
+        )
+      : `${machine}: no wolves`,
+  });
 }
 
 async function machineCommand(d: SdkDeps, io: Io, machine: string, kind: CommandKind, args: Record<string, unknown> | undefined, done: string): Promise<void> {
   const data = await d.client.machines.command({ path: { id: machine }, body: { kind, ...(args ? { args } : {}) } });
   // The hub waits for the machine: a not-sent (offline, unsupported), a timeout or a refusal comes back as ok:false, never as a queued command.
-  if (!data.ok) throw new CliError(data.code === "not_sent_offline" ? "machine_offline" : "failed", `${machine}: ${data.message ?? data.code ?? "the machine did not run the command"}`);
+  if (!data.ok)
+    throw new CliError(
+      data.code === "not_sent_offline" ? "machine_offline" : "failed",
+      `${machine}: ${data.message ?? data.code ?? "the machine did not run the command"}`,
+    );
   emit(io, d.write, { data, human: c.green(`✓ ${done} (command ${data.id})`) });
 }
 
@@ -100,5 +128,11 @@ export const updateRollback = (d: SdkDeps, io: Io, machine: string) =>
 
 export async function updateStatus(d: SdkDeps, io: Io): Promise<void> {
   const data = await d.client.updates.get();
-  emit(io, d.write, { data, human: `channel ${data.channel}\n${table(["COMPONENT", "MACHINE", "CURRENT", "AVAILABLE"], data.components.map((x) => [x.name, x.machine ?? "-", x.current ?? "-", x.available ?? "-"]))}` });
+  emit(io, d.write, {
+    data,
+    human: `channel ${data.channel}\n${table(
+      ["COMPONENT", "MACHINE", "CURRENT", "AVAILABLE"],
+      data.components.map((x) => [x.name, x.machine ?? "-", x.current ?? "-", x.available ?? "-"]),
+    )}`,
+  });
 }

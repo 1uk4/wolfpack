@@ -6,12 +6,31 @@ import { SECTION_TREE } from "@wolfpack/engine";
 import { rng } from "./tree-rules.js";
 
 const DIM = 12;
-const unitv = (v: number[]) => { const n = Math.hypot(...v); return v.map((x) => x / n); };
+const unitv = (v: number[]) => {
+  const n = Math.hypot(...v);
+  return v.map((x) => x / n);
+};
 const r = rng(11);
 const vecOf = (axis: number | null, spread = 0.08) =>
   unitv(Array.from({ length: DIM }, (_, d) => (d === 0 ? 2 : 0) + (axis !== null && d === axis ? 1.4 : 0) + (r() + r() - 1) * spread));
 const sec = (id: string, parent: string | null, centroid: number[], depth = 0): Section =>
-  ({ id, domain: "wp", parent, depth, label: id, title: id, centroid, memberCount: 0, childIds: [], summary: "", summaryHash: "", dirty: false, memberCountAtLastLabel: 0, created: "x", updated: "x" }) as unknown as Section;
+  ({
+    id,
+    domain: "wp",
+    parent,
+    depth,
+    label: id,
+    title: id,
+    centroid,
+    memberCount: 0,
+    childIds: [],
+    summary: "",
+    summaryHash: "",
+    dirty: false,
+    memberCountAtLastLabel: 0,
+    created: "x",
+    updated: "x",
+  }) as unknown as Section;
 const ent = (id: string, sectionId: string, vector: number[]): EntryWithVector => ({ entryId: id, sectionId: sectionId as never, vector });
 
 // root with two children (axes 1 and 2) and its own direct entries around axis 5 (the leftover group)
@@ -19,12 +38,12 @@ const kidA = Array.from({ length: 5 }, (_, i) => ent(`a${i}`, "kidA", vecOf(1)))
 const kidB = Array.from({ length: 5 }, (_, i) => ent(`b${i}`, "kidB", vecOf(2)));
 const left = Array.from({ length: 5 }, (_, i) => ent(`l${i}`, "root", vecOf(5)));
 const centroid = (es: EntryWithVector[]) => unitv(es[0].vector.map((_, d) => es.reduce((s, e) => s + e.vector[d], 0)));
-const sections = [
-  sec("root", null, centroid([...kidA, ...kidB, ...left])),
-  sec("kidA", "root", centroid(kidA), 1),
-  sec("kidB", "root", centroid(kidB), 1),
-];
-const members = new Map<string, EntryWithVector[]>([["root", left], ["kidA", kidA], ["kidB", kidB]]);
+const sections = [sec("root", null, centroid([...kidA, ...kidB, ...left])), sec("kidA", "root", centroid(kidA), 1), sec("kidB", "root", centroid(kidB), 1)];
+const members = new Map<string, EntryWithVector[]>([
+  ["root", left],
+  ["kidA", kidA],
+  ["kidB", kidB],
+]);
 const place = (v: number[], m = members, kind = "fact") => placeEntry(v, { kind }, sections, v, m);
 
 describe("placeEntry: stay in the parent unless coherent with a child", () => {
@@ -41,7 +60,8 @@ describe("placeEntry: stay in the parent unless coherent with a child", () => {
     expect(place(stray).sectionId).toBe("root");
   });
   it("without direct entries (a pure wrapper) the old behaviour holds: descend to the nearest child", () => {
-    const m = new Map(members); m.delete("root");
+    const m = new Map(members);
+    m.delete("root");
     expect(chooseChild(vecOf(5), sections[0], [sections[1], sections[2]], sections, m)).toBeNull();
     expect(["kidA", "kidB"]).toContain(place(vecOf(5), m).sectionId);
   });
@@ -65,7 +85,8 @@ describe("placeEntry: stay in the parent unless coherent with a child", () => {
   });
 
   it("fewer than minGroup direct entries do not form a competing group: old behaviour (null)", () => {
-    const m = new Map(members); m.set("root", left.slice(0, 2));
+    const m = new Map(members);
+    m.set("root", left.slice(0, 2));
     expect(chooseChild(vecOf(5), sections[0], [sections[1], sections[2]], sections, m)).toBeNull();
   });
 
@@ -77,7 +98,8 @@ describe("placeEntry: stay in the parent unless coherent with a child", () => {
     const v = vecOf(1);
     for (const nDirect of [0, 1, 2]) {
       const m = new Map(members);
-      if (nDirect === 0) m.delete("root"); else m.set("root", left.slice(0, nDirect));
+      if (nDirect === 0) m.delete("root");
+      else m.set("root", left.slice(0, nDirect));
       expect(chooseChild(v, secs[0], [secs[1], secs[2]], secs, m), `${nDirect} direct`).toBeNull(); // rule not applicable
       const r = placeEntry(v, { kind: "fact" }, secs, v, m);
       expect(r.sectionId, `${nDirect} direct`).toBe("root");
@@ -97,7 +119,8 @@ describe("placeEntry: stay in the parent unless coherent with a child", () => {
     // leftover = child A's vectors pulled slightly toward axis 5: A is closer, but only barely
     const nearTwin = kidA.map((e, i) => ent(`n${i}`, "root", unitv(e.vector.map((x, d) => x + (d === 5 ? 0.05 : 0)))));
     const kids = [sections[1], sections[2]];
-    const m1 = new Map(members); m1.set("root", nearTwin);
+    const m1 = new Map(members);
+    m1.set("root", nearTwin);
     expect(chooseChild(vecOf(1), sections[0], kids, sections, m1)).toBe("parent");
     expect(chooseChild(vecOf(1), sections[0], kids, sections, members)).toBe(sections[1]);
   });
@@ -105,7 +128,8 @@ describe("placeEntry: stay in the parent unless coherent with a child", () => {
   it("a tie between the best child and the leftover group stays in the parent", () => {
     // the parent's direct entries are the same vectors as child A's: identical centroids, so no child is strictly closer
     const twin = kidA.map((e, i) => ent(`t${i}`, "root", e.vector));
-    const m = new Map(members); m.set("root", twin);
+    const m = new Map(members);
+    m.set("root", twin);
     const v = vecOf(1);
     expect(chooseChild(v, sections[0], [sections[1], sections[2]], sections, m)).toBe("parent");
   });

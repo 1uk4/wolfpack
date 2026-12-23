@@ -52,9 +52,7 @@ export function sessionMemoryRoot(cwd: string, sessionId: string): string {
 export function readTopics(root: string): TopicFile[] {
   if (!existsSync(root)) return [];
 
-  const files = readdirSync(root).filter(
-    (f) => f.endsWith(".md") && !SKIP_FILES.has(f) && !f.startsWith(".")
-  );
+  const files = readdirSync(root).filter((f) => f.endsWith(".md") && !SKIP_FILES.has(f) && !f.startsWith("."));
 
   return files.map((filename) => {
     const raw = readFileSync(join(root, filename), "utf-8");
@@ -101,7 +99,11 @@ export function evictOldTopics(root: string, max: number = DEFAULT_MAX_TOPICS): 
     const s = t.updated.trim().replace(" ", "T");
     const parsed = s ? Date.parse(/(Z|[+-]\d\d:?\d\d)$/.test(s) ? s : `${s}Z`) : NaN;
     if (!Number.isNaN(parsed)) return parsed;
-    try { return statSync(join(root, t.filename)).mtimeMs; } catch { return 0; } // file vanished: sorts as oldest
+    try {
+      return statSync(join(root, t.filename)).mtimeMs;
+    } catch {
+      return 0;
+    } // file vanished: sorts as oldest
   };
   const oldest = topics
     .map((t) => ({ t, at: stamp(t) }))
@@ -179,7 +181,7 @@ export function writeTopic(
     state?: "parked";
     routingHint?: string;
     place?: string;
-  }
+  },
 ): void {
   mkdirSync(root, { recursive: true });
   const lines = [
@@ -208,14 +210,7 @@ export function writeTopic(
  */
 export function renderIndex(root: string): void {
   const topics = readTopics(root);
-  const lines = [
-    "# Memory",
-    "",
-    `${topics.length} topic${topics.length !== 1 ? "s" : ""}`,
-    "",
-    ...topics.map((t) => `- **${t.id}** — ${t.summary}`),
-    "",
-  ];
+  const lines = ["# Memory", "", `${topics.length} topic${topics.length !== 1 ? "s" : ""}`, "", ...topics.map((t) => `- **${t.id}** — ${t.summary}`), ""];
   atomicWrite(join(root, "INDEX.md"), lines.join("\n"));
 }
 
@@ -225,7 +220,5 @@ export function renderIndex(root: string): void {
 export function listSessionIds(cwd: string): string[] {
   const memoryDir = join(cwd, ".memory");
   if (!existsSync(memoryDir)) return [];
-  return readdirSync(memoryDir).filter(
-    (entry) => !entry.startsWith(".") && existsSync(join(memoryDir, entry))
-  );
+  return readdirSync(memoryDir).filter((entry) => !entry.startsWith(".") && existsSync(join(memoryDir, entry)));
 }

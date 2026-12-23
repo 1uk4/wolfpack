@@ -5,19 +5,19 @@
 import type { ComponentType, ReactNode } from "react";
 import type { SubagentSummary } from "@wolfpack/protocol";
 import type { ThreadApi } from "../api";
-import { PanelHost, PanelToggle, WorkspaceToggle } from "./PanelHost";
+import { PanelHost, PanelToggle, WorkspaceToggle } from "./panel-host";
 import { DiagramOverlayMount } from "./cards/mermaid-overlay";
 import type { ThreadSession, SessionSnapshot } from "../model/session";
 
 /** What a mounted component gets: the page's thread and its live session. */
 export interface ThreadPageCtx {
-	api: ThreadApi;
-	id: string;
-	session: ThreadSession;
-	snapshot: SessionSnapshot;
-	loaded: boolean;
-	/** The thread's sub-agent children, read once by the page. */
-	children: readonly SubagentSummary[];
+  api: ThreadApi;
+  id: string;
+  session: ThreadSession;
+  snapshot: SessionSnapshot;
+  loaded: boolean;
+  /** The thread's sub-agent children, read once by the page. */
+  children: readonly SubagentSummary[];
 }
 export type ThreadMount = ComponentType<{ ctx: ThreadPageCtx }>;
 
@@ -27,7 +27,13 @@ export const aside: ThreadMount[] = [PanelHost];
 export const overlay: ThreadMount[] = [DiagramOverlayMount];
 
 function Mounts({ list, ctx }: { list: readonly ThreadMount[]; ctx: ThreadPageCtx }): ReactNode {
-	return <>{list.map((M, i) => <M key={i} ctx={ctx} />)}</>;
+  return (
+    <>
+      {list.map((M, i) => (
+        <M key={i} ctx={ctx} />
+      ))}
+    </>
+  );
 }
 export const HeaderExtras = ({ ctx }: { ctx: ThreadPageCtx }): ReactNode => <Mounts list={headerExtras} ctx={ctx} />;
 export const DockStack = ({ ctx }: { ctx: ThreadPageCtx }): ReactNode => <Mounts list={dockStack} ctx={ctx} />;

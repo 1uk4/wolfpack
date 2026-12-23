@@ -42,12 +42,7 @@ export interface ResolvedAlias {
 }
 
 /** Resolve the entry an alias names to an existing file, or null. */
-export function resolveAliasedEntry(
-  roots: KbRoots,
-  log: KbEvent[],
-  aliased: string,
-  fallbackDomain: string
-): ResolvedAlias | null {
+export function resolveAliasedEntry(roots: KbRoots, log: KbEvent[], aliased: string, fallbackDomain: string): ResolvedAlias | null {
   let id = aliased;
   for (let hops = 0; hops < 5 && id; hops++) {
     const domain = entryDomain(id) ?? fallbackDomain;

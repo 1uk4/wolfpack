@@ -28,10 +28,7 @@ function receipt(id: string, body: string, outcome: string, detail: string): voi
 function sessionTopic(id: string, title = id, summary = `${id} summary`, body = `${id} body`): void {
   const dir = join(memoryRoot, "sess-1");
   mkdirSync(dir, { recursive: true });
-  writeFileSync(
-    join(dir, `${id}.md`),
-    `---\nid: ${id}\ntitle: ${title}\nsummary: ${summary}\nupdated: 2026-10-20 10:00\n---\n\n${body}\n`,
-  );
+  writeFileSync(join(dir, `${id}.md`), `---\nid: ${id}\ntitle: ${title}\nsummary: ${summary}\nupdated: 2026-10-20 10:00\n---\n\n${body}\n`);
 }
 
 /** Only the distill step runs at promote: it echoes the topic as one clean contribution. */
@@ -66,7 +63,8 @@ describe("consolidateSession reconcile", () => {
       den: denConfig,
       memoryRoot,
       sessionId: "sess-1",
-      kbRoots: roots, kb: kbFor(roots),
+      kbRoots: roots,
+      kb: kbFor(roots),
       skipClaims: true,
     });
 
@@ -90,7 +88,8 @@ describe("consolidateSession reconcile", () => {
       den: denConfig,
       memoryRoot,
       sessionId: "sess-1",
-      kbRoots: roots, kb: kbFor(roots),
+      kbRoots: roots,
+      kb: kbFor(roots),
       skipClaims: true,
       onProgress: (msg) => progress.push(msg),
     });
@@ -128,7 +127,8 @@ describe("consolidateSession reconcile", () => {
       den: denConfig,
       memoryRoot,
       sessionId: "sess-1",
-      kbRoots: roots, kb: kbFor(roots),
+      kbRoots: roots,
+      kb: kbFor(roots),
       skipClaims: true,
       onProgress: (msg) => progress.push(msg),
     });
@@ -155,7 +155,8 @@ describe("consolidateSession reconcile", () => {
       den: { denRoot: den, wolfName: WOLF },
       memoryRoot,
       sessionId: "sess-1",
-      kbRoots: roots, kb: kbFor(roots),
+      kbRoots: roots,
+      kb: kbFor(roots),
       skipClaims: true,
       onProgress: (m) => progress.push(m),
     });
@@ -165,7 +166,15 @@ describe("consolidateSession reconcile", () => {
     expect(result.topicsSkipped).toBe(1);
     expect(progress).toContain("  unchanged and already in the KB: 1 skipped");
     // A second promote archives nothing new: the absorbed topic was never staged.
-    await consolidateSession({ engine: stubEngine, den: { denRoot: den, wolfName: WOLF }, memoryRoot, sessionId: "sess-1", kbRoots: roots, kb: kbFor(roots), skipClaims: true });
+    await consolidateSession({
+      engine: stubEngine,
+      den: { denRoot: den, wolfName: WOLF },
+      memoryRoot,
+      sessionId: "sess-1",
+      kbRoots: roots,
+      kb: kbFor(roots),
+      skipClaims: true,
+    });
     expect(existsSync(join(den, "memory", "archive"))).toBe(false);
   });
 
@@ -177,7 +186,8 @@ describe("consolidateSession reconcile", () => {
       den: { denRoot: den, wolfName: WOLF },
       memoryRoot,
       sessionId: "sess-1",
-      kbRoots: roots, kb: kbFor(roots),
+      kbRoots: roots,
+      kb: kbFor(roots),
       skipClaims: true,
       onlyIds: ["chosen"],
     });
@@ -197,7 +207,8 @@ describe("consolidateSession reconcile", () => {
       den: { denRoot: den, wolfName: WOLF },
       memoryRoot,
       sessionId: "sess-1",
-      kbRoots: roots, kb: kbFor(roots),
+      kbRoots: roots,
+      kb: kbFor(roots),
       onProgress: (msg) => progress.push(msg),
     });
 
@@ -219,7 +230,8 @@ describe("consolidateSession durability gate", () => {
       den: denConfig(),
       memoryRoot,
       sessionId: "sess-1",
-      kbRoots: roots, kb: kbFor(roots),
+      kbRoots: roots,
+      kb: kbFor(roots),
       onProgress: (m) => progress.push(m),
     });
   const inbox = () => {

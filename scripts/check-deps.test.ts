@@ -7,13 +7,25 @@ import { checkDeps } from "./check-deps.mjs";
 
 type Missing = { pkg: string; name: string; files: string[] };
 const dirs: string[] = [];
-afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
+afterEach(() => {
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
 
 /** Builds a repo in a temp dir: root package.json plus one workspace package "pkg" at packages/a. */
-function repo(opts: { deps?: Record<string, string>; devDeps?: Record<string, string>; rootDev?: Record<string, string>; files: Record<string, string>; rootFiles?: Record<string, string>; pkgJson?: Record<string, unknown> }) {
+function repo(opts: {
+  deps?: Record<string, string>;
+  devDeps?: Record<string, string>;
+  rootDev?: Record<string, string>;
+  files: Record<string, string>;
+  rootFiles?: Record<string, string>;
+  pkgJson?: Record<string, unknown>;
+}) {
   const root = mkdtempSync(join(tmpdir(), "check-deps-"));
   dirs.push(root);
-  const put = (p: string, c: string) => { mkdirSync(dirname(join(root, p)), { recursive: true }); writeFileSync(join(root, p), c); };
+  const put = (p: string, c: string) => {
+    mkdirSync(dirname(join(root, p)), { recursive: true });
+    writeFileSync(join(root, p), c);
+  };
   put("package.json", JSON.stringify({ name: "root", workspaces: ["packages/*"], devDependencies: opts.rootDev ?? {} }));
   put("packages/a/package.json", JSON.stringify({ name: "@x/a", dependencies: opts.deps ?? {}, devDependencies: opts.devDeps ?? {}, ...opts.pkgJson }));
   for (const [p, c] of Object.entries(opts.rootFiles ?? {})) put(p, c);
@@ -30,23 +42,37 @@ describe("check-deps", () => {
 
   it("reports every import form: export-from, dynamic import, require, side-effect import", () => {
     const src = `export * from "one";\nconst m = await import("two");\nconst r = require("three");\nimport "four";\n`;
-    const names = run(repo({ files: { "src/a.ts": src } })).map((m) => m.name).sort();
+    const names = run(repo({ files: { "src/a.ts": src } }))
+      .map((m) => m.name)
+      .sort();
     expect(names).toEqual(["four", "one", "three", "two"]);
   });
 
   it("accepts declared packages from any dependency field, builtins, node:, relative paths and tsconfig aliases", () => {
     const src = [
-      `import a from "dep-a";`, `import b from "dev-b";`, `import fs from "node:fs";`, `import path from "path";`,
-      `import fsp from "fs/promises";`, `import c from "./c.js";`, `import d from "../d.js";`, `import e from "@/lib/e";`,
+      `import a from "dep-a";`,
+      `import b from "dev-b";`,
+      `import fs from "node:fs";`,
+      `import path from "path";`,
+      `import fsp from "fs/promises";`,
+      `import c from "./c.js";`,
+      `import d from "../d.js";`,
+      `import e from "@/lib/e";`,
     ].join("\n");
-    const root = repo({ deps: { "dep-a": "1" }, devDeps: { "dev-b": "1" }, files: { "src/a.ts": src, "tsconfig.json": `{ "compilerOptions": { "paths": { "@/*": ["./*"] } }, "include": ["**/*.ts"] }` } });
+    const root = repo({
+      deps: { "dep-a": "1" },
+      devDeps: { "dev-b": "1" },
+      files: { "src/a.ts": src, "tsconfig.json": `{ "compilerOptions": { "paths": { "@/*": ["./*"] } }, "include": ["**/*.ts"] }` },
+    });
     expect(run(root)).toEqual([]);
   });
 
   it("strips subpaths and keeps scopes: '@s/p/sub' needs '@s/p', 'lodash/fp' needs 'lodash'", () => {
     const src = `import a from "@s/p/sub/deep";\nimport b from "lodash/fp";\n`;
     expect(run(repo({ deps: { "@s/p": "1", lodash: "1" }, files: { "src/a.ts": src } }))).toEqual([]);
-    const names = run(repo({ files: { "src/a.ts": src } })).map((m) => m.name).sort();
+    const names = run(repo({ files: { "src/a.ts": src } }))
+      .map((m) => m.name)
+      .sort();
     expect(names).toEqual(["@s/p", "lodash"]);
   });
 
@@ -61,7 +87,7 @@ describe("check-deps", () => {
   });
 
   it("ignores require()/import() text inside quoted strings (test fixtures)", () => {
-    const src = "const b = 'require(\"in-string\")';\nconst c = \"import(\\\"in-dq\\\")\";\n";
+    const src = 'const b = \'require("in-string")\';\nconst c = "import(\\"in-dq\\")";\n';
     expect(run(repo({ files: { "src/a.ts": src } }))).toEqual([]);
   });
 
@@ -73,8 +99,8 @@ describe("check-deps", () => {
     expect(run(root)).toEqual([{ pkg: "@x/a", name: "vitest", files: ["packages/a/src/b.ts"] }]);
   });
 
-  it("skips dist, node_modules, .next and fixtures", () => {
-    const f = Object.fromEntries(["dist", "node_modules/q", ".next", "src/fixtures"].map((d) => [`${d}/x.js`, `import "ghost";\n`]));
+  it("skips dist, node_modules, .next and __fixtures__", () => {
+    const f = Object.fromEntries(["dist", "node_modules/q", ".next", "src/__fixtures__"].map((d) => [`${d}/x.js`, `import "ghost";\n`]));
     expect(run(repo({ files: f }))).toEqual([]);
   });
 
@@ -93,7 +119,10 @@ describe("check-deps", () => {
   it("scans the repo root against the root package.json, and leaves packages/ to their own package.json", () => {
     const root = repo({
       rootDev: { turbo: "2" },
-      rootFiles: { "scripts/tool.mjs": `import t from "turbo";\nimport g from "glob";\n`, "vitest.config.ts": `import { defineConfig } from "vitest/config";\n` },
+      rootFiles: {
+        "scripts/tool.mjs": `import t from "turbo";\nimport g from "glob";\n`,
+        "vitest.config.ts": `import { defineConfig } from "vitest/config";\n`,
+      },
       files: { "src/a.ts": `import t from "turbo";\n` },
     });
     expect(run(root)).toEqual([
@@ -113,7 +142,9 @@ describe("check-deps", () => {
       `vi.doMock("r6");`,
       `const e = await vi.importActual("r7");`,
     ].join("\n");
-    const names = run(repo({ files: { "src/a.ts": src } })).map((m) => m.name).sort();
+    const names = run(repo({ files: { "src/a.ts": src } }))
+      .map((m) => m.name)
+      .sort();
     expect(names).toEqual(["r1", "r2", "r3", "r4", "r5", "r6", "r7"]);
   });
 
@@ -124,12 +155,14 @@ describe("check-deps", () => {
 
   it("reads multi-line imports and `export { a } from`", () => {
     const src = `import {\n  one,\n  two,\n} from "multi-line";\nexport { a, b } from "re-export";\n`;
-    const names = run(repo({ files: { "src/a.ts": src } })).map((m) => m.name).sort();
+    const names = run(repo({ files: { "src/a.ts": src } }))
+      .map((m) => m.name)
+      .sort();
     expect(names).toEqual(["multi-line", "re-export"]);
   });
 
   it("counts a line-leading import inside a template literal (deliberate limit: fixture source must live in a fixtures dir)", () => {
-    const src = "const code = `\n  import x from \"in-template\";\n`;\n";
+    const src = 'const code = `\n  import x from "in-template";\n`;\n';
     expect(run(repo({ files: { "src/a.ts": src } })).map((m) => m.name)).toEqual(["in-template"]);
   });
 
@@ -163,7 +196,7 @@ describe("check-deps", () => {
   });
 
   it("ignores a lookup that sits inside a quoted string earlier on the same line", () => {
-    const src = "const a = [`const x = require.resolve(\"in-tpl\");`, 'vi.mock(\"in-sq\")'];\nconst b = \"it's\"; const c = require(\"real\");\n";
+    const src = 'const a = [`const x = require.resolve("in-tpl");`, \'vi.mock("in-sq")\'];\nconst b = "it\'s"; const c = require("real");\n';
     expect(run(repo({ files: { "src/a.ts": src } })).map((m) => m.name)).toEqual(["real"]);
   });
 });

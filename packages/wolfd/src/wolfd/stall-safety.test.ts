@@ -17,12 +17,18 @@ function fakeEngine(snapshotExtra: Record<string, unknown> = {}) {
   const queued: number[] = [];
   const submitted: Array<{ input: unknown; whenBusy: string }> = [];
   const state = { runId: null as number | null, failSubmits: 0, attempts: 0, gate: undefined as Promise<void> | undefined, stopped: false };
-  const push = (b: unknown[]) => { queue.push(b); wake?.(); };
+  const push = (b: unknown[]) => {
+    queue.push(b);
+    wake?.();
+  };
   const conv = {
     id: "1",
     async submit({ input, whenBusy }: { input: unknown; whenBusy: string }) {
       state.attempts++;
-      if (state.failSubmits > 0) { state.failSubmits--; throw new Error("engine down"); }
+      if (state.failSubmits > 0) {
+        state.failSubmits--;
+        throw new Error("engine down");
+      }
       submitted.push({ input, whenBusy });
       const id = nextId++;
       if (state.runId === null) {
@@ -38,14 +44,28 @@ function fakeEngine(snapshotExtra: Record<string, unknown> = {}) {
     async abort() {
       const id = state.runId;
       state.runId = null;
-      const out: unknown[] = [{ type: "turn_end" }, { type: "run_end", inputs: [id] }, { type: "submission", record: { type: "input", status: "unanswered", reason: "aborted", id } }];
+      const out: unknown[] = [
+        { type: "turn_end" },
+        { type: "run_end", inputs: [id] },
+        { type: "submission", record: { type: "input", status: "unanswered", reason: "aborted", id } },
+      ];
       for (const q of queued.splice(0)) out.push({ type: "submission", record: { type: "input", status: "unanswered", reason: "aborted", id: q } });
       push(out);
     },
     async watch() {
       if (snapshotExtra.run) state.runId = 1;
       return {
-        snapshot: { type: "snapshot", entries: [], tools: [], nestedTools: [], compactions: [], inbox: [], agent: {}, usage: { models: {}, tools: {} }, ...snapshotExtra },
+        snapshot: {
+          type: "snapshot",
+          entries: [],
+          tools: [],
+          nestedTools: [],
+          compactions: [],
+          inbox: [],
+          agent: {},
+          usage: { models: {}, tools: {} },
+          ...snapshotExtra,
+        },
         batches: (async function* () {
           while (true) {
             const n = queue.shift();
@@ -54,7 +74,10 @@ function fakeEngine(snapshotExtra: Record<string, unknown> = {}) {
             else await new Promise<void>((r) => (wake = r));
           }
         })(),
-        stop: async () => { state.stopped = true; wake?.(); },
+        stop: async () => {
+          state.stopped = true;
+          wake?.();
+        },
       };
     },
   };
@@ -66,7 +89,18 @@ async function rig(stallTimeoutMs?: number, snapshotExtra: Record<string, unknow
   const events: ThreadEvent[] = [];
   const errors: unknown[] = [];
   const wolfEvents: Array<{ type: string; data?: { threadId: string; toolName: string; callId: string; seconds: number } }> = [];
-  const host = { name: "w", den, focus: createFocusStore(den), settleMs: 200, closing: () => false, emitWolf: (e: { type: string }) => { wolfEvents.push(e as never); }, onError: (e: unknown) => errors.push(e), ...(stallTimeoutMs !== undefined ? { stallTimeoutMs } : {}) } as never;
+  const host = {
+    name: "w",
+    den,
+    focus: createFocusStore(den),
+    settleMs: 200,
+    closing: () => false,
+    emitWolf: (e: { type: string }) => {
+      wolfEvents.push(e as never);
+    },
+    onError: (e: unknown) => errors.push(e),
+    ...(stallTimeoutMs !== undefined ? { stallTimeoutMs } : {}),
+  } as never;
   const rt = new ThreadRuntime({ id: "w/home" } as never, eng.conv as never, host);
   rt.observe((e) => events.push(e));
   await rt.attach();
@@ -77,15 +111,19 @@ const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const toolStart = (id: string) => ({ type: "tool_execution_start", toolCallId: id, toolName: "bash", args: {} });
 const toolEnd = (id: string) => ({ type: "tool_execution_end", toolCallId: id, toolName: "bash" });
 
-beforeEach(() => { vi.useFakeTimers(); });
-afterEach(() => { vi.useRealTimers(); });
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("owner messages survive an abort", () => {
   it("re-submits queued steers (never placed) as one next message, in order", async () => {
     const { eng, rt } = await rig(0);
-    await rt.submit("start", "steer");
-    await rt.submit("first", "steer");
-    await rt.submit("second", "steer");
+    await rt.submit("start", "steer", [], { origin: "owner" });
+    await rt.submit("first", "steer", [], { origin: "owner" });
+    await rt.submit("second", "steer", [], { origin: "owner" });
     await rt.abort();
     await tick(10);
     expect(eng.submitted.length).toBe(4);
@@ -94,9 +132,9 @@ describe("owner messages survive an abort", () => {
 
   it("does not re-deliver a steer placed before the abort, nor internal submits", async () => {
     const { eng, rt } = await rig(0);
-    await rt.submit("start", "steer");
-    await rt.submit("placed one", "steer");
-    await rt.submit("held result", "steer", [], { internal: true });
+    await rt.submit("start", "steer", [], { origin: "owner" });
+    await rt.submit("placed one", "steer", [], { origin: "owner" });
+    await rt.submit("held result", "steer", [], { origin: "system", internal: true });
     eng.push([{ type: "submission", record: { type: "input", status: "placed", id: 2 } }]);
     await tick(20);
     await rt.abort();
@@ -106,10 +144,10 @@ describe("owner messages survive an abort", () => {
 
   it("keeps a message whose withdrawal is pumped before submit() returns", async () => {
     const { eng, rt } = await rig(0);
-    await rt.submit("start", "steer");
+    await rt.submit("start", "steer", [], { origin: "owner" });
     let release!: () => void;
     eng.state.gate = new Promise<void>((r) => (release = r));
-    const pending = rt.submit("raced", "steer");
+    const pending = rt.submit("raced", "steer", [], { origin: "owner" });
     await tick(1);
     await rt.abort(); // withdrawal record is pumped while submit is still awaiting the engine
     await tick(1);
@@ -123,8 +161,8 @@ describe("owner messages survive an abort", () => {
 
   it("a failing re-send emits an error quoting the text, retries once, then stops", async () => {
     const { eng, rt, events } = await rig(0);
-    await rt.submit("start", "steer");
-    await rt.submit("precious", "steer");
+    await rt.submit("start", "steer", [], { origin: "owner" });
+    await rt.submit("precious", "steer", [], { origin: "owner" });
     eng.state.failSubmits = 2;
     const base = eng.state.attempts;
     await rt.abort();
@@ -142,9 +180,9 @@ describe("owner messages survive an abort", () => {
     const a = storeAttachment(den, "w/home", png, "image/png", "shot.png");
     const b = storeAttachment(den, "w/home", new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0, 9, 9, 9, 9]), "image/png", "shot.png");
     const { eng, rt } = await rig(0, {}, den);
-    await rt.submit("start", "steer");
-    await rt.submit("one", "steer", [{ id: a.id }]);
-    await rt.submit("two", "steer", [{ id: b.id }, { id: a.id }]);
+    await rt.submit("start", "steer", [], { origin: "owner" });
+    await rt.submit("one", "steer", [{ id: a.id }], { origin: "owner" });
+    await rt.submit("two", "steer", [{ id: b.id }, { id: a.id }], { origin: "owner" });
     await rt.abort();
     await tick(10);
     const input = eng.submitted.at(-1)!.input as Array<{ type: string; text?: string }>;
@@ -156,8 +194,8 @@ describe("owner messages survive an abort", () => {
 describe("stall watchdog", () => {
   it("emits a stall error and aborts a silent turn; queued messages follow", async () => {
     const { eng, rt, events } = await rig(100);
-    await rt.submit("start", "steer");
-    await rt.submit("while hung", "steer");
+    await rt.submit("start", "steer", [], { origin: "owner" });
+    await rt.submit("while hung", "steer", [], { origin: "owner" });
     await tick(150);
     const [ev] = stalled(events);
     expect(ev).toBeDefined();
@@ -169,25 +207,25 @@ describe("stall watchdog", () => {
 
   it("does not promise queued messages when there are none", async () => {
     const { rt, events } = await rig(100);
-    await rt.submit("start", "steer");
+    await rt.submit("start", "steer", [], { origin: "owner" });
     await tick(150);
     expect((stalled(events)[0] as { message: string }).message).not.toContain("Queued");
   });
 
   it("steers arriving during a silent turn do not keep it alive", async () => {
     const { rt, events } = await rig(100);
-    await rt.submit("start", "steer");
+    await rt.submit("start", "steer", [], { origin: "owner" });
     await tick(60);
-    await rt.submit("typing 1", "steer");
+    await rt.submit("typing 1", "steer", [], { origin: "owner" });
     await tick(30);
-    await rt.submit("typing 2", "steer");
+    await rt.submit("typing 2", "steer", [], { origin: "owner" });
     await tick(30);
     expect(stalled(events).length).toBe(1);
   });
 
   it("does not trip while a tool runs; two parallel tools, one ending, still hold it", async () => {
     const { eng, rt, events } = await rig(100);
-    await rt.submit("start", "steer");
+    await rt.submit("start", "steer", [], { origin: "owner" });
     eng.push([toolStart("t1"), toolStart("t2")]);
     await tick(300);
     eng.push([toolEnd("t1")]);
@@ -201,9 +239,12 @@ describe("stall watchdog", () => {
 
   it("an error + retry at ~90 s does not trip a 120 s watchdog", async () => {
     const { eng, rt, events } = await rig(120_000);
-    await rt.submit("start", "steer");
+    await rt.submit("start", "steer", [], { origin: "owner" });
     await tick(90_000);
-    eng.push([{ type: "message_start", message: { role: "assistant", content: [] } }, { type: "run_start", inputs: [1] }]);
+    eng.push([
+      { type: "message_start", message: { role: "assistant", content: [] } },
+      { type: "run_start", inputs: [1] },
+    ]);
     await tick(100_000);
     expect(stalled(events).length).toBe(0);
     await tick(30_000);
@@ -228,7 +269,7 @@ describe("stall watchdog", () => {
 
   it("close() clears the timer", async () => {
     const { rt, events } = await rig(100);
-    await rt.submit("start", "steer");
+    await rt.submit("start", "steer", [], { origin: "owner" });
     await rt.close();
     await tick(500);
     expect(stalled(events).length).toBe(0);
@@ -236,7 +277,7 @@ describe("stall watchdog", () => {
 
   it("stallTimeoutMs 0 disables it", async () => {
     const { rt, events } = await rig(0);
-    await rt.submit("start", "steer");
+    await rt.submit("start", "steer", [], { origin: "owner" });
     await tick(100_000);
     expect(events.some((e) => e.type === "error")).toBe(false);
     expect(rt.isRunning).toBe(true);
@@ -251,7 +292,9 @@ afterEach(async () => {
 });
 
 describe("stalled parent turn and a finished subagent", () => {
-  beforeEach(() => { vi.useRealTimers(); });
+  beforeEach(() => {
+    vi.useRealTimers();
+  });
   it("the watchdog ends the hung turn and the held result is delivered", async () => {
     let open!: () => void;
     const gate = new Promise<void>((r) => (open = r));
@@ -262,7 +305,8 @@ describe("stalled parent turn and a finished subagent", () => {
       const text = typeof last.content === "string" ? last.content : (last.content as Array<{ type: string; text?: string }>).map((b) => b.text ?? "").join("");
       if (!child) {
         if (last.role === "toolResult") return fauxAssistantMessage("ok");
-        if (text.startsWith("spawn:")) return fauxAssistantMessage(fauxToolCall("subagent", { agent: "tester", task: "SLOW work", name: "tester" }), { stopReason: "toolUse" });
+        if (text.startsWith("spawn:"))
+          return fauxAssistantMessage(fauxToolCall("subagent", { agent: "tester", task: "SLOW work", name: "tester" }), { stopReason: "toolUse" });
         if (text.startsWith("hang:")) {
           open();
           await new Promise<void>((r) => options?.signal?.addEventListener("abort", () => r()));
@@ -276,33 +320,44 @@ describe("stalled parent turn and a finished subagent", () => {
     tw = await startTestWolf({ script: Array.from({ length: 40 }, () => step), env: { WOLFPACK_STALL_TIMEOUT_MS: "600" } });
     const dir = join(tw.root, "agent", "agents");
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, "tester.md"), "---\nname: tester\ndescription: A scripted test agent\nmodel: fast\ntools: read, grep\n---\n\nYou are a test agent.\n");
+    writeFileSync(
+      join(dir, "tester.md"),
+      "---\nname: tester\ndescription: A scripted test agent\nmodel: fast\ntools: read, grep\n---\n\nYou are a test agent.\n",
+    );
     await tw.client.submit(tw.home, "spawn: x", { whenBusy: "reject" });
     for await (const _ of tw.client.watchTurn(tw.home));
     await tw.client.submit(tw.home, "hang: now", { whenBusy: "reject" });
     const types: string[] = [];
     for await (const ev of tw.client.watchTurn(tw.home)) types.push(ev.type === "error" ? `error:${ev.message}` : ev.type);
     expect(types.some((t) => t.startsWith("error:Turn stalled"))).toBe(true);
-    await vi.waitFor(async () => {
-      const d = await tw!.client.getThread(tw!.home);
-      expect(JSON.stringify(d.messages)).toContain("[delivery");
-    }, { timeout: 8000 });
+    await vi.waitFor(
+      async () => {
+        const d = await tw!.client.getThread(tw!.home);
+        expect(JSON.stringify(d.messages)).toContain("[delivery");
+      },
+      { timeout: 8000 },
+    );
   });
 });
 
 describe("thread stream keepalive", () => {
   it("writes a ': ka' comment every 15s on an idle stream and stops when the client closes", async () => {
     const { rt } = await rig(0);
-    await rt.submit("start", "steer");
+    await rt.submit("start", "steer", [], { origin: "owner" });
     const writes: string[] = [];
     let onClose: (() => void) | undefined;
     const res = {
       destroyed: false,
       writableEnded: false,
       writeHead() {},
-      write: (s: string) => { writes.push(s); return true; },
+      write: (s: string) => {
+        writes.push(s);
+        return true;
+      },
       end() {},
-      on: (ev: string, fn: () => void) => { if (ev === "close") onClose = fn; },
+      on: (ev: string, fn: () => void) => {
+        if (ev === "close") onClose = fn;
+      },
     };
     rt.stream({ headers: {} } as never, res as never, new URL("http://t/stream"), "ab12");
     writes.length = 0;
@@ -318,12 +373,13 @@ describe("thread stream keepalive", () => {
 });
 
 describe("long tool visibility (work-wolfpack-mtoN31X)", () => {
-  const running = (w: Array<{ type: string }>) => w.filter((e) => e.type === "thread.tool-running") as unknown as Array<{ data: { threadId: string; toolName: string; callId: string; seconds: number } }>;
+  const running = (w: Array<{ type: string }>) =>
+    w.filter((e) => e.type === "thread.tool-running") as unknown as Array<{ data: { threadId: string; toolName: string; callId: string; seconds: number } }>;
   const MIN = 60_000;
 
   it("emits thread.tool-running once a tool has run 5 min, repeats at most every 5 min whatever stallMs is, and never aborts the tool", async () => {
     const { eng, rt, events, wolfEvents } = await rig(30_000);
-    await rt.submit("go", "steer");
+    await rt.submit("go", "steer", [], { origin: "owner" });
     eng.push([toolStart("t1")]);
     await tick(4 * MIN);
     expect(running(wolfEvents)).toEqual([]);
@@ -340,14 +396,14 @@ describe("long tool visibility (work-wolfpack-mtoN31X)", () => {
 
   it("stops reporting once the tool ends, and after an abort forgets it (no report for a tool that is gone)", async () => {
     const { eng, rt, wolfEvents } = await rig(30_000);
-    await rt.submit("go", "steer");
+    await rt.submit("go", "steer", [], { origin: "owner" });
     eng.push([toolStart("t1")]);
     await tick(6 * MIN);
     expect(running(wolfEvents)).toHaveLength(1);
     await rt.abort();
     await tick(20 * MIN);
     expect(running(wolfEvents)).toHaveLength(1);
-    await rt.submit("again", "steer");
+    await rt.submit("again", "steer", [], { origin: "owner" });
     await tick(20 * MIN);
     expect(running(wolfEvents)).toHaveLength(1);
   });

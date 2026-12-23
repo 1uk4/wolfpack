@@ -1,5 +1,7 @@
 # Development
 
+Just want to run a pack? Start with the [quickstart](quickstart.md).
+
 ## Layout
 
 See the monorepo map in the [root README](../README.md). Workspaces are `packages/*` and `apps/*`. Design context: [architecture.md](architecture.md).
@@ -11,7 +13,7 @@ Run from the repo root (turbo):
 | Command | Does |
 |---|---|
 | `pnpm install` | Install all workspaces (`--frozen-lockfile` to match the lock exactly). |
-| `pnpm dev` | Console dev server on http://localhost:3000 (mock-backed). No Electron. |
+| `pnpm dev` | Console dev server on http://localhost:3000 (mock-backed unless `WOLFPACK_API_URL` is set). No Electron. |
 | `pnpm --filter @wolfpack/desktop dev` | Console on :3210, then Electron. Run in your own terminal. |
 | `pnpm verify` | `turbo run build typecheck lint test`, cached, all workspaces. Run before committing. |
 | `pnpm typecheck` | `turbo run typecheck`: parallel, cached, shared across worktrees. The local equivalent of the CI typecheck. |
@@ -20,7 +22,7 @@ Run from the repo root (turbo):
 | `pnpm exec vitest run` | Root vitest run for the packages. |
 | `wolfpack run test -- related <files>` | How agents run tests: queued per host, capped, cached. See [testing](testing.md#the-test-runner-wolfpack-test). |
 
-Packages have no linter yet (`lint` is a no-op echo). The console lints with eslint, including its import-law rules.
+oxlint lints the whole repo (`pnpm lint`) and oxfmt formats it (`pnpm format`, check with `pnpm format:check`); CI blocks on both. The console-specific rules (import law, a11y) live in `apps/console/eslint-rules/` and run as oxlint JS plugins.
 
 ## Package manager: pnpm for dev and CI, npm for the release
 
@@ -58,7 +60,7 @@ Live proof (this Mac only, never in CI): `pnpm run test:live` runs one chat turn
 
 ## Test seams
 
-- **Console suite:** `apps/console/scripts/test.sh` runs `tsx --test` over `tests/*.test.{ts,tsx}`. Deterministic, no LLM, no network. It excludes known-failing files (TODO in the script).
+- **Console suite:** `apps/console/scripts/test.sh` runs `tsx --test` over the `*.test.{ts,tsx}` files next to the sources in `src/` and `scripts/`. Deterministic, no LLM, no network. It excludes known-failing files (TODO in the script).
 - **Packages:** vitest (`packages/*/src/**/*.test.ts`).
 - **The ConsoleClient mock seam:** `packages/client` owns the `ConsoleClient` interface and `MockConsoleClient` with a fixed fixture (one wolf, one home thread, one scripted turn with a tool call). View-model tests (thread-adapter, session-core) and the thread API handlers (`src/server/thread/thread-api.ts`) are tested against the mock. Test behaviour through this seam, not component internals. The mock is a permanent fixture, not throwaway data.
 - No browser e2e yet; Electron has a smoke script under `apps/desktop/scripts`.
@@ -67,7 +69,7 @@ Live proof (this Mac only, never in CI): `pnpm run test:live` runs one chat turn
 
 1. **Docs move with the code.** A change that alters documented behaviour updates the docs in the same commit.
 2. **Feature-ship includes a docs pass.** Before a feature is marked shipped: move its items from *Planned* to *Built* in `architecture.md`, and update `vision.md` if the plan changed.
-3. **ADRs are append-only; `architecture.md` is current state only.** Decisions go in `docs/decisions/` (see its README) and are never rewritten. `architecture.md` describes what exists now, with unbuilt work clearly marked *Planned*.
+3. **ADRs are append-only; `architecture.md` is current state only.** Decisions go in `docs/architecture/decisions/` and are never rewritten. `architecture.md` describes what exists now, with unbuilt work clearly marked *Planned*.
 
 `docs/vision.md` is a living summary; the work-item system holds the full history.
 

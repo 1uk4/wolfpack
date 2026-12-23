@@ -1,12 +1,29 @@
 import { existsSync } from "node:fs";
-import { WorkspaceCleanupApplyBodySchema, WorkspaceCleanupPlanBodySchema, WorkspaceRebuildBodySchema, WorkspaceRebuildPlanBodySchema } from "@wolfpack/protocol";
+import {
+  WorkspaceCleanupApplyBodySchema,
+  WorkspaceCleanupPlanBodySchema,
+  WorkspaceRebuildBodySchema,
+  WorkspaceRebuildPlanBodySchema,
+} from "@wolfpack/protocol";
 import { HttpError } from "../http-error.js";
 import type { RouteCtx, RouteDef } from "./router.js";
-import { resolveRepoParam, threadChangeList, threadChangeSet, viewValidated, workspaceBaseDiff, workspaceDiff, workspaceFile, workspaceTree } from "../workspace/workspace-api.js";
+import {
+  resolveRepoParam,
+  threadChangeList,
+  threadChangeSet,
+  viewValidated,
+  workspaceBaseDiff,
+  workspaceDiff,
+  workspaceFile,
+  workspaceTree,
+} from "../workspace/workspace-api.js";
 import { resolveContext } from "../workspace/workspace-contexts.js";
 import { workspaceListing } from "../workspace/workspace-listing.js";
 
-function parseOpsBody<T>(schema: { safeParse(v: unknown): { success: true; data: T } | { success: false; error: { issues: { message?: string }[] } } }, raw: unknown): T {
+function parseOpsBody<T>(
+  schema: { safeParse(v: unknown): { success: true; data: T } | { success: false; error: { issues: { message?: string }[] } } },
+  raw: unknown,
+): T {
   const r = schema.safeParse(raw);
   if (!r.success) throw new HttpError("invalid_request", `invalid body: ${r.error.issues[0]?.message ?? "see the route schema"}`);
   return r.data;
@@ -119,8 +136,16 @@ export function workspaceRoutes(): RouteDef[] {
         return c.json(200, threadChangeSet(c.svc.ws.api(), c.params.id, c.params.setId));
       },
     },
-    { key: "GET /v1/wolves/:name/workspace/diff", wolfScoped: true, handler: async (c) => c.json(200, await workspaceDiff(c.svc.ws.api(), q(c, "set"), q(c, "path"))) },
-    { key: "GET /v1/wolves/:name/workspace/base-diff", wolfScoped: true, handler: async (c) => c.json(200, await workspaceBaseDiff(c.svc.ws.api(), q(c, "set"))) },
+    {
+      key: "GET /v1/wolves/:name/workspace/diff",
+      wolfScoped: true,
+      handler: async (c) => c.json(200, await workspaceDiff(c.svc.ws.api(), q(c, "set"), q(c, "path"))),
+    },
+    {
+      key: "GET /v1/wolves/:name/workspace/base-diff",
+      wolfScoped: true,
+      handler: async (c) => c.json(200, await workspaceBaseDiff(c.svc.ws.api(), q(c, "set"))),
+    },
     {
       key: "GET /v1/wolves/:name/workspace/listing",
       wolfScoped: true,
@@ -129,6 +154,10 @@ export function workspaceRoutes(): RouteDef[] {
         return c.json(200, await workspaceListing(c.svc.ws.api(), q(c, "root"), q(c, "dir")));
       },
     },
-    { key: "GET /v1/wolves/:name/workspace/file", wolfScoped: true, handler: async (c) => c.json(200, await workspaceFile(c.svc.ws.api(), q(c, "root"), q(c, "path"), q(c, "max"))) },
+    {
+      key: "GET /v1/wolves/:name/workspace/file",
+      wolfScoped: true,
+      handler: async (c) => c.json(200, await workspaceFile(c.svc.ws.api(), q(c, "root"), q(c, "path"), q(c, "max"))),
+    },
   ];
 }

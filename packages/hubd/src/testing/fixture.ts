@@ -11,8 +11,22 @@ export function seedFixture(dataDir: string): { feature: { id: string; title: st
   const roots = hubRoots(dataDir);
   const f = createWork(roots, { kind: "feature", domain: FIXTURE_DOMAIN, title: "Hub fixture feature", assignee: "howler" });
   const t1 = createWork(roots, { kind: "task", domain: FIXTURE_DOMAIN, title: "First task", assignee: "howler", partOf: f.id, successCriteria: "it works" });
-  const t2 = createWork(roots, { kind: "task", domain: FIXTURE_DOMAIN, title: "Second task", assignee: "howler", partOf: f.id, successCriteria: "it also works" });
-  const t3 = createWork(roots, { kind: "task", domain: FIXTURE_DOMAIN, title: "Graduated task", assignee: "howler", partOf: f.id, successCriteria: "done long ago" });
+  const t2 = createWork(roots, {
+    kind: "task",
+    domain: FIXTURE_DOMAIN,
+    title: "Second task",
+    assignee: "howler",
+    partOf: f.id,
+    successCriteria: "it also works",
+  });
+  const t3 = createWork(roots, {
+    kind: "task",
+    domain: FIXTURE_DOMAIN,
+    title: "Graduated task",
+    assignee: "howler",
+    partOf: f.id,
+    successCriteria: "done long ago",
+  });
   appendWorkLedger(roots, [{ type: "work.graduated", id: t3.id, at: "2026-09-30T10:00:00.000Z" }]);
   const item = loadWorkState(roots).get(f.id)!;
   commitWorkItem(roots, item, "## Plan\n\nBuild it.\n\n## Record\n\nDecided things.\n");
@@ -25,7 +39,9 @@ export function seedFixture(dataDir: string): { feature: { id: string; title: st
  */
 export function writeTestPack(dataDir: string, workspaces: Record<string, { label?: string; description?: string; color?: string; created?: string }>): void {
   const file = packFile(dataDir);
-  const cur = existsSync(file) ? (parse(readFileSync(file, "utf8")) as Record<string, unknown>) : { version: 1, revision: 0, pack: { id: "test", name: "test", owner: "owner" } };
+  const cur = existsSync(file)
+    ? (parse(readFileSync(file, "utf8")) as Record<string, unknown>)
+    : { version: 1, revision: 0, pack: { id: "test", name: "test", owner: "owner" } };
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, stringify({ ...cur, workspaces }));
 }

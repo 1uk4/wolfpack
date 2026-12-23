@@ -29,8 +29,7 @@ const PACK: PackModels = {
   transport: { local: "subscription", vps: "api" },
 };
 
-const local = (wolf?: Parameters<typeof resolveModelTable>[0]["wolf"], pack: PackModels = PACK) =>
-  resolveModelTable({ pack, wolf, location: "local" });
+const local = (wolf?: Parameters<typeof resolveModelTable>[0]["wolf"], pack: PackModels = PACK) => resolveModelTable({ pack, wolf, location: "local" });
 
 describe("resolveModelTable — layers and sources", () => {
   it("uses the pack for every tier when the wolf sets nothing", () => {
@@ -48,10 +47,7 @@ describe("resolveModelTable — layers and sources", () => {
   });
 
   it("model and thinking layer separately", () => {
-    const t = local(
-      { models: { main: { thinking: "high" } } },
-      { ...PACK, main: { model: "claude-opus-5-5", thinking: "low" } },
-    );
+    const t = local({ models: { main: { thinking: "high" } } }, { ...PACK, main: { model: "claude-opus-5-5", thinking: "low" } });
     expect(t.tiers.main).toMatchObject({
       model: "claude-opus-5-5",
       modelSource: "pack",
@@ -67,11 +63,7 @@ describe("resolveModelTable — layers and sources", () => {
     process.env.WOLFPACK_MAIN_MODEL = "claude-opus-4-8";
     try {
       const t = local();
-      expect(TIERS.map((tier) => t.tiers[tier].model)).toEqual([
-        "claude-opus-5-5",
-        "claude-sonnet-5-5",
-        "claude-haiku-5-5",
-      ]);
+      expect(TIERS.map((tier) => t.tiers[tier].model)).toEqual(["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]);
     } finally {
       process.env = saved;
     }
@@ -124,10 +116,7 @@ describe("resolveModelTable — thinking", () => {
   });
 
   it("an unknown level warns and is ignored (falling back to the pack's level)", () => {
-    const t = local(
-      { models: { fast: { thinking: "turbo" } } },
-      { ...PACK, fast: { model: "claude-haiku-5-5", thinking: "low" } },
-    );
+    const t = local({ models: { fast: { thinking: "turbo" } } }, { ...PACK, fast: { model: "claude-haiku-5-5", thinking: "low" } });
     expect(t.tiers.fast).toMatchObject({ thinking: "low", thinkingSource: "pack" });
     expect(t.warnings.join("\n")).toMatch(/thinking level "turbo"/);
   });
@@ -154,9 +143,7 @@ describe("resolveModelTable — errors and warnings", () => {
   });
 
   it("throws when the location's transport default is missing", () => {
-    expect(() => resolveModelTable({ pack: { ...PACK, transport: { local: "subscription" } }, location: "vps" })).toThrow(
-      /transport\.vps/,
-    );
+    expect(() => resolveModelTable({ pack: { ...PACK, transport: { local: "subscription" } }, location: "vps" })).toThrow(/transport\.vps/);
   });
 
   it("an unknown model ID warns but still resolves", () => {
@@ -210,13 +197,21 @@ describe("tier coverage", () => {
 
   it("every agent file in the repo names a tier and sets no thinking", () => {
     const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
-    const extDir = path.join(repo, "extensions");
+    const pkgsDir = path.join(repo, "packages");
     const files = [
-      ...fs.readdirSync(extDir).map((ext) => path.join(extDir, ext, "agents")),
+      ...fs
+        .readdirSync(pkgsDir)
+        .filter((n) => n.endsWith("-extension"))
+        .map((ext) => path.join(pkgsDir, ext, "agents")),
       path.join(repo, "packages", "agents", "agents"),
     ]
       .filter((dir) => fs.existsSync(dir))
-      .flatMap((dir) => fs.readdirSync(dir).filter((f) => f.endsWith(".md")).map((f) => path.join(dir, f)));
+      .flatMap((dir) =>
+        fs
+          .readdirSync(dir)
+          .filter((f) => f.endsWith(".md"))
+          .map((f) => path.join(dir, f)),
+      );
     expect(files.length).toBeGreaterThan(0);
     for (const file of files) {
       const front = fs.readFileSync(file, "utf8").split(/^---$/m)[1] ?? "";
@@ -289,9 +284,7 @@ describe("modelTableFingerprint", () => {
   });
 
   it("changes when a model changes", () => {
-    expect(modelTableFingerprint(local({ models: { fast: { model: "claude-sonnet-5-5" } } }))).not.toBe(
-      modelTableFingerprint(local()),
-    );
+    expect(modelTableFingerprint(local({ models: { fast: { model: "claude-sonnet-5-5" } } }))).not.toBe(modelTableFingerprint(local()));
   });
 });
 
@@ -308,17 +301,28 @@ describe("resolveModel — output cap", () => {
 });
 
 describe("per-tier providers and engine-step tiers", () => {
-  const pack = (extra: object) => ({ main: { model: "claude-opus-5-5" }, smart: { model: "claude-sonnet-5-5" }, fast: { model: "claude-haiku-5-5" }, transport: { local: "subscription", vps: "api" }, ...extra }) as never;
+  const pack = (extra: object) =>
+    ({
+      main: { model: "claude-opus-5-5" },
+      smart: { model: "claude-sonnet-5-5" },
+      fast: { model: "claude-haiku-5-5" },
+      transport: { local: "subscription", vps: "api" },
+      ...extra,
+    }) as never;
   it("an engine-step tier on a provider with no adapter is refused with a clear error", () => {
     for (const tier of ["smart", "fast"]) {
-      expect(() => resolveModelTable({ pack: pack({ [tier]: { model: "x", provider: "openrouter" } }), location: "local" })).toThrow(/models\.(smart|fast)\.provider "openrouter" has no engine adapter/);
+      expect(() => resolveModelTable({ pack: pack({ [tier]: { model: "x", provider: "openrouter" } }), location: "local" })).toThrow(
+        /models\.(smart|fast)\.provider "openrouter" has no engine adapter/,
+      );
     }
   });
   it("an engine-step tier naming a registered plug-in adapter passes; a typo'd provider still fails and mentions plug-ins", () => {
     registerAdapter("fixture-plugin", () => ({}) as never);
     const t = resolveModelTable({ pack: pack({ smart: { model: "x", provider: "fixture-plugin" } }), location: "local" });
     expect(t.tiers.smart).toMatchObject({ provider: "fixture-plugin", piProvider: "fixture-plugin" });
-    expect(() => resolveModelTable({ pack: pack({ smart: { model: "x", provider: "fixture-plugni" } }), location: "local" })).toThrow('models.smart.provider "fixture-plugni" has no engine adapter; engine steps (memory, consolidation, KB sweep) need anthropic|claude-agent-sdk or the plug-in that provides it enabled (wolf.yaml plugins:) for the smart tier');
+    expect(() => resolveModelTable({ pack: pack({ smart: { model: "x", provider: "fixture-plugni" } }), location: "local" })).toThrow(
+      'models.smart.provider "fixture-plugni" has no engine adapter; engine steps (memory, consolidation, KB sweep) need anthropic|claude-agent-sdk or the plug-in that provides it enabled (wolf.yaml plugins:) for the smart tier',
+    );
   });
   it("claude-stateless on an engine-step tier maps to the claude-agent-sdk adapter", () => {
     const t = resolveModelTable({ pack: pack({ smart: { model: "claude-sonnet-5-5", provider: "claude-stateless" } }), location: "local" });
@@ -342,10 +346,15 @@ describe("per-tier providers and engine-step tiers", () => {
       expect(t.tiers.main).toMatchObject({ piProvider: "claude-bridge", piModel: "claude-bridge/claude-opus-5-5" });
       const file = path.join(dir, "models.json");
       const old = resolveModelTable({ pack: pack({}), location: "local" });
-      for (const tier of Object.values(old.tiers)) Object.assign(tier, { provider: "claude-bridge", piProvider: "claude-bridge", piModel: `claude-bridge/${tier.model}` });
+      for (const tier of Object.values(old.tiers))
+        Object.assign(tier, { provider: "claude-bridge", piProvider: "claude-bridge", piModel: `claude-bridge/${tier.model}` });
       fs.writeFileSync(file, JSON.stringify(old));
-      for (const tier of Object.values(readModelTable(file).tiers)) expect(tier).toMatchObject({ provider: "claude-bridge", piProvider: "claude-bridge", piModel: `claude-bridge/${tier.model}` });
+      for (const tier of Object.values(readModelTable(file).tiers))
+        expect(tier).toMatchObject({ provider: "claude-bridge", piProvider: "claude-bridge", piModel: `claude-bridge/${tier.model}` });
       expect(warn).not.toHaveBeenCalled();
-    } finally { warn.mockRestore(); fs.rmSync(dir, { recursive: true, force: true }); }
+    } finally {
+      warn.mockRestore();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

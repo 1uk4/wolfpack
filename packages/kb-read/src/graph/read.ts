@@ -1,6 +1,6 @@
 /** Tolerant readers for the KB's markdown + yaml files: a bad file is skipped, never fatal. */
 import { parse as yamlParse } from "yaml";
-import { readMarkdownFilesIn, readDigestFile } from "@wolfpack/kb-store/store";
+import { readParsedMarkdownIn, warmParsedMarkdownIn, readDigestFile } from "@wolfpack/kb-store/store";
 
 export interface Parsed {
   meta: Record<string, unknown>;
@@ -24,8 +24,11 @@ export const strList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x
 
 /** `*.md` files of a directory as parsed markdown, sorted by filename; unreadable files are skipped. */
 export function readMarkdownDir(dir: string): Array<Parsed & { file: string }> {
-  return readMarkdownFilesIn(dir).map(({ file, text }) => ({ ...parseMarkdown(text), file }));
+  return readParsedMarkdownIn(dir, parseMarkdown).map(({ file, value }) => ({ ...value, file }));
 }
+
+/** Warms the parse cache for a directory without blocking the event loop (see warmParsedMarkdownIn); a later readMarkdownDir is then cheap. */
+export const warmMarkdownDir = (dir: string): Promise<void> => warmParsedMarkdownIn(dir, parseMarkdown);
 
 export interface DigestSection {
   sectionId: string;
@@ -69,7 +72,10 @@ export interface RawRelation {
 /** Typed relations from `relations: [{kind,target}]` (current) or the older `related: [{rel,target}]` / bare ids. */
 export function readRelations(meta: Record<string, unknown>): RawRelation[] {
   const out: RawRelation[] = [];
-  for (const [key, fallback] of [["relations", "see_also"], ["related", "see_also"]] as const) {
+  for (const [key, fallback] of [
+    ["relations", "see_also"],
+    ["related", "see_also"],
+  ] as const) {
     const v = meta[key];
     if (!Array.isArray(v)) continue;
     for (const r of v) {

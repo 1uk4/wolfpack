@@ -7,14 +7,7 @@ import { readFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parse as yamlParse, stringify as yamlStringify } from "yaml";
 import { atomicWrite } from "@wolfpack/engine";
-import {
-  CrawlPlanSchema,
-  type CrawlPlan,
-  type SourceFile,
-  type DatedFile,
-  type Strategy,
-  type Currency,
-} from "./schemas.js";
+import { CrawlPlanSchema, type CrawlPlan, type SourceFile, type DatedFile, type Strategy, type Currency } from "./schemas.js";
 import { globToRegExp, matchesAny, discoverSources, type DiscoverOptions } from "./discover.js";
 import { resolveDates, isGitRepo } from "./dates.js";
 import { buildPlan } from "./group.js";
@@ -31,10 +24,7 @@ export function readPlan(path: string): CrawlPlan {
 }
 
 /** Resolve a batch's globs against the discovered files (relative paths). */
-export function resolveBatchFiles(
-  batchGlobs: string[],
-  files: SourceFile[]
-): SourceFile[] {
+export function resolveBatchFiles(batchGlobs: string[], files: SourceFile[]): SourceFile[] {
   const res = batchGlobs.map(globToRegExp);
   return files.filter((f) => matchesAny(f.relPath, res));
 }
@@ -56,23 +46,17 @@ export function gatePlan(plan: CrawlPlan, ctx: GateContext): string[] {
   const fail: string[] = [];
 
   if (!ctx.sourceExists) fail.push(`source is not a directory: ${plan.source}`);
-  if (plan.status !== "ready")
-    fail.push(`status is "${plan.status}" — must be "ready" to run`);
-  if (ctx.declared !== null && !ctx.declared.has(plan.domain))
-    fail.push(`domain "${plan.domain}" is not declared in the pack`);
+  if (plan.status !== "ready") fail.push(`status is "${plan.status}" — must be "ready" to run`);
+  if (ctx.declared !== null && !ctx.declared.has(plan.domain)) fail.push(`domain "${plan.domain}" is not declared in the pack`);
 
   // Every batch resolves to >=1 file; no file claimed by two batches.
   const seen = new Map<string, string>();
   for (const b of plan.batches) {
     const matched = resolveBatchFiles(b.files, ctx.files);
-    if (matched.length === 0)
-      fail.push(`batch "${b.topic}" matches no files`);
+    if (matched.length === 0) fail.push(`batch "${b.topic}" matches no files`);
     for (const f of matched) {
       const prior = seen.get(f.relPath);
-      if (prior && prior !== b.topic)
-        fail.push(
-          `file ${f.relPath} claimed by two batches ("${prior}" and "${b.topic}")`
-        );
+      if (prior && prior !== b.topic) fail.push(`file ${f.relPath} claimed by two batches ("${prior}" and "${b.topic}")`);
       seen.set(f.relPath, b.topic);
     }
   }
@@ -84,9 +68,7 @@ export function gatePlan(plan: CrawlPlan, ctx: GateContext): string[] {
 export function renderPlanSummary(plan: CrawlPlan, files: SourceFile[]): string {
   const lines: string[] = [];
   let matched = 0;
-  lines.push(
-    `domain=${plan.domain} currency=${plan.currency} status=${plan.status}`
-  );
+  lines.push(`domain=${plan.domain} currency=${plan.currency} status=${plan.status}`);
   lines.push(`source=${plan.source}`);
   lines.push(`batches=${plan.batches.length} discovered=${files.length}`);
   lines.push("");
@@ -150,8 +132,8 @@ export function planCrawl(opts: PlanCrawlOptions): PlanCrawlResult {
     JSON.stringify(
       dated.map((f) => ({ relPath: f.relPath, ...f.dateInfo })),
       null,
-      2
-    )
+      2,
+    ),
   );
 
   // Date-basis histogram for a quick confidence read.

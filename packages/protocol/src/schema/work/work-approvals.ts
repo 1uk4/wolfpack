@@ -10,13 +10,15 @@ export type ApprovalKind = z.infer<typeof ApprovalKindSchema>;
 export const ApprovalStatusSchema = z.enum(["pending", "approved", "rejected"]);
 
 /** The set a graduate approval sends: the distilled contributions the owner saw in the preview. */
-export const ApprovalPreviewSchema = z.object({
-  contributions: z.array(GraduationContributionSchema),
-  /** 1-2 line summary of what the set puts in the KB (absent on older requests). */
-  summary: z.string().optional(),
-  /** Hub-set only (F9d, decision 0085): the tidied Record the preview held, applied at the owner's approval when the Record still hashes to `recordHash`. The hub drops it from a request a wolf files. */
-  tidy: z.object({ recordHash: z.string(), record: z.string() }).optional(),
-}).passthrough();
+export const ApprovalPreviewSchema = z
+  .object({
+    contributions: z.array(GraduationContributionSchema),
+    /** 1-2 line summary of what the set puts in the KB (absent on older requests). */
+    summary: z.string().optional(),
+    /** Hub-set only (F9d, decision 0085): the tidied Record the preview held, applied at the owner's approval when the Record still hashes to `recordHash`. The hub drops it from a request a wolf files. */
+    tidy: z.object({ recordHash: z.string(), record: z.string() }).optional(),
+  })
+  .passthrough();
 
 /**
  * A `conflict` request: a machine's replayed write carried a stale If-Match. The hub applied nothing and holds both versions for the owner.
@@ -139,13 +141,18 @@ export type DirectGraduateResponse = z.infer<typeof DirectGraduateResponseSchema
 export const ApprovalResponseSchema = z.object({ request: ApprovalRequestSchema });
 /** Batch decide (Needs you): one entry per id, each decided on its own; one failure never aborts the rest. */
 export const DecideRequestsBodySchema = z.object({
-  decisions: z.array(z.object({ id: z.string().min(1), action: z.enum(["approve", "reject"]), reason: z.string().optional() })).min(1).max(100),
+  decisions: z
+    .array(z.object({ id: z.string().min(1), action: z.enum(["approve", "reject"]), reason: z.string().optional() }))
+    .min(1)
+    .max(100),
 });
 export const DecideRequestsResponseSchema = z.object({
-  results: z.array(z.union([
-    z.object({ id: z.string(), ok: z.literal(true), request: ApprovalRequestSchema }),
-    z.object({ id: z.string(), ok: z.literal(false), error: z.object({ code: z.string(), message: z.string() }) }),
-  ])),
+  results: z.array(
+    z.union([
+      z.object({ id: z.string(), ok: z.literal(true), request: ApprovalRequestSchema }),
+      z.object({ id: z.string(), ok: z.literal(false), error: z.object({ code: z.string(), message: z.string() }) }),
+    ]),
+  ),
 });
 export const ApprovalListResponseSchema = z.object({ requests: z.array(ApprovalRequestSchema) });
 

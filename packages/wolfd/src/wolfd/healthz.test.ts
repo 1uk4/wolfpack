@@ -21,7 +21,9 @@ it("wolfd answers GET /healthz without a token, with service, version, uptime an
   const b = (await res.json()) as { wolf: string; postStartRejections: number };
   expect(b.postStartRejections).toBe(0);
   expect(b).not.toHaveProperty("threads"); // activity lane off: no thread presence is offered
-  expect(healthShapeProblems(b, "wolfd", `${(JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string }).version}-dev`)).toEqual([]); // unstamped checkout: <package.json>-dev
+  expect(
+    healthShapeProblems(b, "wolfd", `${(JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string }).version}-dev`),
+  ).toEqual([]); // unstamped checkout: <package.json>-dev
   expect(b.wolf).toBe("w");
 });
 
@@ -32,8 +34,12 @@ it("healthz lists an idle thread's focus for presence, with since in ms", async 
   servers.push(s);
   await s.attach();
   const url = await s.listen();
-  expect((await fetch(`${url}/v1/threads/${encodeURIComponent("w/home")}/focus`, { method: "PUT", body: JSON.stringify({ workspace: "demo" }) })).status).toBe(200);
-  const b = (await (await fetch(`${url}/healthz`)).json()) as { threads: { id: string; focus?: { workspace: string; itemId: string | null; since: number } }[] };
+  expect((await fetch(`${url}/v1/threads/${encodeURIComponent("w/home")}/focus`, { method: "PUT", body: JSON.stringify({ workspace: "demo" }) })).status).toBe(
+    200,
+  );
+  const b = (await (await fetch(`${url}/healthz`)).json()) as {
+    threads: { id: string; focus?: { workspace: string; itemId: string | null; since: number } }[];
+  };
   const home = b.threads.find((t) => t.id === "w/home");
   expect(home?.focus).toMatchObject({ workspace: "demo", itemId: null });
   expect(home?.focus?.since).toBeGreaterThan(1_700_000_000_000);

@@ -28,17 +28,31 @@ afterEach(async () => {
   while (tmp.length) rmSync(tmp.pop()!, { recursive: true, force: true });
 });
 
-const wolf = (machine: string, status: "active" | "retired" = "active") => ({ machine, status, budget: { mode: "none" as const }, plugins: [] as string[], roles: { wolfpack: "contributor" as const } });
+const wolf = (machine: string, status: "active" | "retired" = "active") => ({
+  machine,
+  status,
+  budget: { mode: "none" as const },
+  plugins: [] as string[],
+  roles: { wolfpack: "contributor" as const },
+});
 const basePack = (): PackFile => ({
-  version: 1, revision: 0, pack: { id: "demo", name: "demo", owner: "owner" }, devices: [],
+  version: 1,
+  revision: 0,
+  pack: { id: "demo", name: "demo", owner: "owner" },
+  devices: [],
   machines: { "demo-mac": { roles: ["worker"], channel: "stable" }, "other-mac": { roles: ["worker"], channel: "stable" } },
-  keys: {}, plugins: {}, channels: {},
+  keys: {},
+  plugins: {},
+  channels: {},
   wolves: { alpha: wolf("demo-mac"), ranger: wolf("other-mac"), howler: wolf("demo-mac", "retired") },
 });
 const BROWSER = { Authorization: "Bearer test-browser-token" };
 
 /** Every V1_ROUTES entry the hub names, keyed by handler name. */
-const NAMED = V1_ROUTES.flatMap((route) => { const n = HUB_ROUTE_NAMES[`${route.method} ${route.path}`]; return n ? [{ name: n.name, hub: n.hub, public: n.public, route }] : []; });
+const NAMED = V1_ROUTES.flatMap((route) => {
+  const n = HUB_ROUTE_NAMES[`${route.method} ${route.path}`];
+  return n ? [{ name: n.name, hub: n.hub, public: n.public, route }] : [];
+});
 const BY_NAME = Object.fromEntries(NAMED.map((n) => [n.name, n.route]));
 
 const clock = { t: Date.now() };
@@ -52,7 +66,14 @@ async function start(existing?: string) {
     seedTokens(dir, ["demo-mac"]);
     const file = tokensFile(dir);
     const store = JSON.parse(readFileSync(file, "utf8")) as { tokens: unknown[] };
-    store.tokens.push({ id: "tok-test-browser", hash: createHash("sha256").update("test-browser-token").digest("hex"), label: "b", kind: "browser", owner: "owner", createdAt: new Date().toISOString() });
+    store.tokens.push({
+      id: "tok-test-browser",
+      hash: createHash("sha256").update("test-browser-token").digest("hex"),
+      label: "b",
+      kind: "browser",
+      owner: "owner",
+      createdAt: new Date().toISOString(),
+    });
     writeFileSync(file, JSON.stringify(store));
   }
   const hub = await createHubServer({ dataDir: dir, packId: "demo", now: () => clock.t });
@@ -80,7 +101,8 @@ describe("scoped tokens", () => {
 
   it("refuses a scope for a wolf on another machine, an unknown wolf, a retired wolf and an unknown machine", async () => {
     const s = await start();
-    for (const scope of ["wolf:alpha@other-mac", "wolf:ghost@demo-mac", "wolf:howler@demo-mac", "machine:nowhere"]) expect((await s.issue(scope)).status, scope).toBe(400);
+    for (const scope of ["wolf:alpha@other-mac", "wolf:ghost@demo-mac", "wolf:howler@demo-mac", "machine:nowhere"])
+      expect((await s.issue(scope)).status, scope).toBe(400);
   });
 
   it("a pairing code bound to a scope is checked again at redeem", async () => {
@@ -153,7 +175,11 @@ describe("scoped tokens", () => {
   it("a wolf token acts only as its own wolf; a machine token only for its machine's wolves; a legacy worker token as before", async () => {
     const s = await start();
     const roots = hubRoots(s.dir);
-    const mk = () => { const id = createWork(roots, { kind: "task", domain: FIXTURE_DOMAIN, title: "t", assignee: "alpha", successCriteria: "ok" } as never).id as string; stageWork(roots, id, "approved"); return id; };
+    const mk = () => {
+      const id = createWork(roots, { kind: "task", domain: FIXTURE_DOMAIN, title: "t", assignee: "alpha", successCriteria: "ok" } as never).id as string;
+      stageWork(roots, id, "approved");
+      return id;
+    };
     const claim = (id: string, h: Record<string, string>, w?: string) => s.call("PUT", `/v1/work/${id}/hold`, h, w ? { wolf: w } : undefined);
     const wolfTok = await s.issue("wolf:alpha@demo-mac");
     expect((await claim(mk(), s.as(wolfTok), "ranger")).status).toBe(403);
@@ -303,7 +329,12 @@ describe("scoped tokens", () => {
     const after = (await readPack(s.dir))!;
     expect(after.signing).toEqual(before.signing);
     const tag2 = (await s.call("GET", "/v1/pack", OP)).headers.get("etag")!;
-    const bogus = await s.call("PUT", "/v1/pack", { ...OP, "If-Match": tag2 }, { pack: { ...rest, revision: after.revision, signing: { alg: "ed25519", publicKey: "nope", kid: "x" } } });
+    const bogus = await s.call(
+      "PUT",
+      "/v1/pack",
+      { ...OP, "If-Match": tag2 },
+      { pack: { ...rest, revision: after.revision, signing: { alg: "ed25519", publicKey: "nope", kid: "x" } } },
+    );
     expect(bogus.status).toBe(400);
     expect((await readPack(s.dir))!.signing).toEqual(before.signing);
   });
@@ -318,7 +349,13 @@ describe("scoped tokens", () => {
     const tag = (await s.call("GET", "/v1/pack", OP)).headers.get("etag")!;
     expect((await s.call("POST", "/v1/wolves/alpha/retire", { ...OP, "If-Match": tag })).status).toBe(200);
     const ended = await Promise.race([
-      (async () => { try { for (;;) if ((await reader.read()).done) return true; } catch { return true; } })(),
+      (async () => {
+        try {
+          for (;;) if ((await reader.read()).done) return true;
+        } catch {
+          return true;
+        }
+      })(),
       new Promise<boolean>((r) => setTimeout(() => r(false), 3000)),
     ]);
     expect(ended).toBe(true);
@@ -362,15 +399,41 @@ describe("scoped tokens", () => {
   // Console/browser-only routes. CLASSIFIED ones are refused by the dispatch scope check itself; HANDLER_REFUSED ones keep their own error codes and
   // messages (request_forbidden, the owner-device wording, per-domain grants for the KB sync), so only the 403 is pinned for them.
   const CLASSIFIED = [
-    "hubKbRemoveSection", "hubKbRebuildPreview", "hubKbRebuildApply", "hubKbRebuildRestore", "hubKbRebuildList",
-    "hubMachineKeys", "hubSettings", "hubGetPref", "hubPutPref", "hubGetGraphPositions", "hubPutGraphPositions", "hubSttToken", "hubListDevices", "hubRevokeDevice", "hubMintPairingCode",
+    "hubKbRemoveSection",
+    "hubKbRebuildPreview",
+    "hubKbRebuildApply",
+    "hubKbRebuildRestore",
+    "hubKbRebuildList",
+    "hubMachineKeys",
+    "hubSettings",
+    "hubGetPref",
+    "hubPutPref",
+    "hubGetGraphPositions",
+    "hubPutGraphPositions",
+    "hubSttToken",
+    "hubListDevices",
+    "hubRevokeDevice",
+    "hubMintPairingCode",
     "hubActivityPresence",
     // the pack routes that replaced /v1/registry/* (hosts, wolves, subscriptions as wolf roles, domains as workspaces)
-    "hubCreateMachine", "hubDeleteMachine", "hubCreateWolf", "hubPatchWolf", "hubDeleteWolf", "hubRetireWolf",
-    "hubCreateWorkspace", "hubPatchWorkspace", "hubDeleteWorkspace",
+    "hubCreateMachine",
+    "hubDeleteMachine",
+    "hubCreateWolf",
+    "hubPatchWolf",
+    "hubDeleteWolf",
+    "hubRetireWolf",
+    "hubCreateWorkspace",
+    "hubPatchWorkspace",
+    "hubDeleteWorkspace",
   ];
   const HANDLER_REFUSED = [
-    "hubKbCommit", "hubMachineCommand", "hubMachineKeyAck", "hubListApprovals", "hubApproveApproval", "hubRejectApproval", "hubGraduateDirect",
+    "hubKbCommit",
+    "hubMachineCommand",
+    "hubMachineKeyAck",
+    "hubListApprovals",
+    "hubApproveApproval",
+    "hubRejectApproval",
+    "hubGraduateDirect",
   ];
 
   it("a wolf token and a machine token are refused on every console-only route (the scope check itself for the classified ones)", async () => {
@@ -380,10 +443,14 @@ describe("scoped tokens", () => {
     for (const name of [...CLASSIFIED, ...HANDLER_REFUSED]) {
       const r = BY_NAME[name]!;
       const path = r.path.replace(/:\w+/g, "x");
-      for (const [who, t] of [["wolf", wolfT], ["machine", machT]] as const) {
+      for (const [who, t] of [
+        ["wolf", wolfT],
+        ["machine", machT],
+      ] as const) {
         const res = await s.call(r.method, path, s.as(t), r.method === "GET" || r.method === "DELETE" ? undefined : {});
         expect(res.status, `${name} as ${who}`).toBe(403);
-        if (CLASSIFIED.includes(name)) expect(((await res.json()) as { error?: { message?: string } }).error?.message, `${name} as ${who}`).toMatch(/-scoped token cannot do this/);
+        if (CLASSIFIED.includes(name))
+          expect(((await res.json()) as { error?: { message?: string } }).error?.message, `${name} as ${who}`).toMatch(/-scoped token cannot do this/);
       }
     }
   });
@@ -395,12 +462,27 @@ describe("scoped tokens", () => {
     expect((await s.call("GET", "/v1/machines/keys", s.as(wolfT))).status).toBe(403);
     expect(ROUTE_SCOPES.hubMachineKeys).toEqual(["owner", "device"]);
     // file text and diffs can carry secrets: console/browser only; the metadata routes stay readable by a wolf
-    expect([ROUTE_SCOPES.getWorkspaceFile, ROUTE_SCOPES.getWorkspaceDiff, ROUTE_SCOPES.getWorkspaceListing]).toEqual([["owner", "device"], ["owner", "device"], ["owner", "device"]]);
+    expect([ROUTE_SCOPES.getWorkspaceFile, ROUTE_SCOPES.getWorkspaceDiff, ROUTE_SCOPES.getWorkspaceListing]).toEqual([
+      ["owner", "device"],
+      ["owner", "device"],
+      ["owner", "device"],
+    ]);
     // cleanup and rebuild run commands and delete worktrees: owner devices only, a wolf token never
-    for (const n of ["workspaceCleanupPlan", "workspaceCleanupApply", "workspaceRebuildPlan", "workspaceRebuildStart", "getWorkspaceRebuild", "abortWorkspaceRebuild"]) {
+    for (const n of [
+      "workspaceCleanupPlan",
+      "workspaceCleanupApply",
+      "workspaceRebuildPlan",
+      "workspaceRebuildStart",
+      "getWorkspaceRebuild",
+      "abortWorkspaceRebuild",
+    ]) {
       expect(ROUTE_SCOPES[n], n).toEqual(["owner", "device"]);
     }
-    expect([ROUTE_SCOPES.getWorkspaceTree, ROUTE_SCOPES.getWorkspaceBaseDiff, ROUTE_SCOPES.streamWorkspaceEvents]).toEqual([["owner", "device", "wolf"], ["owner", "device", "wolf"], ["owner", "device", "wolf"]]);
+    expect([ROUTE_SCOPES.getWorkspaceTree, ROUTE_SCOPES.getWorkspaceBaseDiff, ROUTE_SCOPES.streamWorkspaceEvents]).toEqual([
+      ["owner", "device", "wolf"],
+      ["owner", "device", "wolf"],
+      ["owner", "device", "wolf"],
+    ]);
   });
 
   it("setting keep-local on a session topic is for owner and device tokens; a wolf token is refused", () => {

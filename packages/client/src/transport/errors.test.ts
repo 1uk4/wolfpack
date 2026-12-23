@@ -2,25 +2,51 @@ import { describe, expect, it } from "vitest";
 import { PreconditionFailedError, V1ClientError, VersionMismatchError, createV1Client, isV1Error } from "../index.js";
 
 // Plain stand-ins for Response (browser-safety runs without Node globals).
-interface Sent { url: string; method: string; headers: Record<string, string>; body?: string }
+interface Sent {
+  url: string;
+  method: string;
+  headers: Record<string, string>;
+  body?: string;
+}
 type Answer = [number, unknown, Record<string, string>?];
 function answers(...a: Answer[]): { fetch: typeof fetch; sent: Sent[] } {
   const sent: Sent[] = [];
   const f = (async (input: unknown, init?: RequestInit) => {
     const [status, body, headers = {}] = a[Math.min(sent.length, a.length - 1)]!;
-    sent.push({ url: String(input), method: init?.method ?? "GET", headers: init?.headers as Record<string, string>, ...(init?.body ? { body: String(init.body) } : {}) });
+    sent.push({
+      url: String(input),
+      method: init?.method ?? "GET",
+      headers: init?.headers as Record<string, string>,
+      ...(init?.body ? { body: String(init.body) } : {}),
+    });
     return { ok: status < 300, status, headers: { get: (k: string) => headers[k.toLowerCase()] ?? null }, json: async () => body } as unknown as Response;
   }) as unknown as typeof fetch;
   return { fetch: f, sent };
 }
 const mk = (s: { fetch: typeof fetch }) => createV1Client({ baseUrl: "http://hub", token: "t", fetch: s.fetch });
 const env = (code: string, details?: Record<string, unknown>) => ({ error: { code, message: `m-${code}`, requestId: "r-9", ...(details ? { details } : {}) } });
-const fail = (p: Promise<unknown>) => p.then(() => { throw new Error("did not reject"); }, (e: unknown) => e as V1ClientError);
+const fail = (p: Promise<unknown>) =>
+  p.then(
+    () => {
+      throw new Error("did not reject");
+    },
+    (e: unknown) => e as V1ClientError,
+  );
 const getWolf = (...a: Answer[]) => fail(mk(answers(...a)).wolves.get({ path: { name: "ranger" } }));
 
 describe("typed errors", () => {
   it("every v1 code family keeps code, message, details, requestId and status", async () => {
-    for (const [status, code] of [[400, "invalid_request"], [401, "unauthenticated"], [403, "gate_required"], [404, "not_found"], [409, "assignee_busy"], [422, "not_ready"], [429, "rate_limited"], [503, "machine_offline"], [504, "machine_timeout"]] as const) {
+    for (const [status, code] of [
+      [400, "invalid_request"],
+      [401, "unauthenticated"],
+      [403, "gate_required"],
+      [404, "not_found"],
+      [409, "assignee_busy"],
+      [422, "not_ready"],
+      [429, "rate_limited"],
+      [503, "machine_offline"],
+      [504, "machine_timeout"],
+    ] as const) {
       const e = await getWolf([status, env(code, { x: 1 })]);
       expect(e).toBeInstanceOf(V1ClientError);
       expect(e).toMatchObject({ code, message: `m-${code}`, details: { x: 1 }, requestId: "r-9", status });
@@ -28,7 +54,12 @@ describe("typed errors", () => {
   });
 
   it("a body that is not the v1 envelope is a generic server_error with the status; requestId comes from X-Request-Id or is undefined", async () => {
-    expect(await getWolf([401, { code: "unauthorized", message: "no" }])).toMatchObject({ code: "server_error", message: "HTTP 401", status: 401, requestId: undefined });
+    expect(await getWolf([401, { code: "unauthorized", message: "no" }])).toMatchObject({
+      code: "server_error",
+      message: "HTTP 401",
+      status: 401,
+      requestId: undefined,
+    });
     expect(await getWolf([409, { code: "not_ready", message: "n" }, { "x-request-id": "hdr-1" }])).toMatchObject({ code: "server_error", requestId: "hdr-1" });
   });
 
@@ -59,7 +90,8 @@ describe("typed errors", () => {
     expect((await getWolf([504, env("machine_timeout")])).retryable).toBe(true);
     expect((await getWolf([404, env("not_found")])).retryable).toBe(false);
     expect((await getWolf([412, env("precondition_failed")])).retryable).toBe(false);
-    const f = ((_: unknown, init?: RequestInit) => new Promise((_r, rej) => init?.signal?.addEventListener("abort", () => rej(new Error("a"))))) as unknown as typeof fetch;
+    const f = ((_: unknown, init?: RequestInit) =>
+      new Promise((_r, rej) => init?.signal?.addEventListener("abort", () => rej(new Error("a"))))) as unknown as typeof fetch;
     const t = await fail(createV1Client({ baseUrl: "http://hub", fetch: f, requestTimeoutMs: 5 }).wolves.get({ path: { name: "ranger" } }));
     expect(t).toMatchObject({ code: "timeout", retryable: true });
   });
@@ -72,7 +104,9 @@ describe("writes: Idempotency-Key and If-Match", () => {
     await mk(s).threads.abort({ path: { id: "t1" } });
     expect(s.sent[0]!.headers["Idempotency-Key"]).toMatch(/^[0-9a-f-]{20,}$/);
     const g = answers([200, {}]);
-    await mk(g).wolves.get({ path: { name: "ranger" } }).catch(() => undefined);
+    await mk(g)
+      .wolves.get({ path: { name: "ranger" } })
+      .catch(() => undefined);
     expect(g.sent[0]!.headers["Idempotency-Key"]).toBeUndefined();
   });
 
@@ -88,11 +122,15 @@ describe("writes: Idempotency-Key and If-Match", () => {
 
   it("ifMatch is sent as If-Match on a write", async () => {
     const s = answers([200, {}]);
-    await mk(s).work.update({ path: { id: "w1" }, body: { note: "x" } }, { ifMatch: "W/5" }).catch(() => undefined);
+    await mk(s)
+      .work.update({ path: { id: "w1" }, body: { note: "x" } }, { ifMatch: "W/5" })
+      .catch(() => undefined);
     expect(s.sent[0]).toMatchObject({ method: "PATCH" });
     expect(s.sent[0]!.headers["If-Match"]).toBe("W/5");
     const n = answers([200, {}]);
-    await mk(n).work.update({ path: { id: "w1" }, body: { note: "x" } }).catch(() => undefined);
+    await mk(n)
+      .work.update({ path: { id: "w1" }, body: { note: "x" } })
+      .catch(() => undefined);
     expect(n.sent[0]!.headers["If-Match"]).toBeUndefined();
   });
 });

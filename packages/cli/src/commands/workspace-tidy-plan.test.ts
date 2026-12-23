@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { minimalWorkspaceYaml, planTidy, planWorkspaceDirs, type TidyRepo } from "./workspace-tidy-plan.js";
 
-const wt = (path: string, o: Partial<{ main: boolean; dirty: boolean; locked: boolean; midOp: boolean }> = {}) => ({ path, main: false, dirty: false, locked: false, midOp: false, ...o });
+const wt = (path: string, o: Partial<{ main: boolean; dirty: boolean; locked: boolean; midOp: boolean }> = {}) => ({
+  path,
+  main: false,
+  dirty: false,
+  locked: false,
+  midOp: false,
+  ...o,
+});
 const base = (repos: TidyRepo[], extra = {}) => ({ root: "/r", wolf: "w", repos, running: [] as string[] | null, exists: () => false, ...extra });
 const repo = (...worktrees: ReturnType<typeof wt>[]): TidyRepo => ({ commonDir: "/c", worktrees });
 
@@ -28,7 +35,10 @@ describe("planTidy", () => {
   });
   it("sends a repo sitting at the workspace level to <ws>/<wolf>, with its worktrees beside it", () => {
     const rows = planTidy(base([repo(wt("/r/lib", { main: true }), wt("/r/other/fix-y"))]));
-    expect(rows.map((r) => [r.from, r.to, r.action])).toEqual([["/r/lib", "/r/lib/w", "move"], ["/r/other/fix-y", "/r/lib/w/fix-y", "move"]]);
+    expect(rows.map((r) => [r.from, r.to, r.action])).toEqual([
+      ["/r/lib", "/r/lib/w", "move"],
+      ["/r/other/fix-y", "/r/lib/w/fix-y", "move"],
+    ]);
   });
   it("skips running, dirty, locked, mid-operation and occupied targets, and everything when running state is unknown", () => {
     const m = wt("/r/a/app", { main: true });
@@ -67,7 +77,10 @@ describe("planWorkspaceDirs", () => {
   it("uses git for one repo and folder for several", () => {
     const repos = [mainOf("/r/a/p"), mainOf("/r/b/p"), mainOf("/r/b/q")];
     const out = run(repos, { "/r/a": ["/r/a/p"], "/r/b": ["/r/b/p", "/r/b/q"] }, []);
-    expect(out.map((o) => [o.dir, o.yaml])).toEqual([["/r/a", expect.stringContaining("kind: git")], ["/r/b", expect.stringContaining("kind: folder")]]);
+    expect(out.map((o) => [o.dir, o.yaml])).toEqual([
+      ["/r/a", expect.stringContaining("kind: git")],
+      ["/r/b", expect.stringContaining("kind: folder")],
+    ]);
   });
   it("offers removal, not a workspace.yaml, for a dir holding only worktrees that all move out", () => {
     const repos = [mainOf("/r/a/p")];

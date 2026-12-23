@@ -12,8 +12,7 @@ const NOENV: NodeJS.ProcessEnv = { WORKERD_CONFIG_DIR: "/nonexistent-wp-cfg" };
 describe("kbBaseDir override", () => {
   it("falls back to the legacy knowledge/base when no hub mirror exists", () => expect(kbBaseDir(cfg(), NOENV)).toBe(def));
   it("config kbBase overrides", () => expect(kbBaseDir(cfg({ kbBase: "/hub/mirror" }), NOENV)).toBe("/hub/mirror"));
-  it("WOLFPACK_KB_BASE beats config", () =>
-    expect(kbBaseDir(cfg({ kbBase: "/hub/mirror" }), { WOLFPACK_KB_BASE: "/env/m" })).toBe("/env/m"));
+  it("WOLFPACK_KB_BASE beats config", () => expect(kbBaseDir(cfg({ kbBase: "/hub/mirror" }), { WOLFPACK_KB_BASE: "/env/m" })).toBe("/env/m"));
 });
 
 describe("kbWriteBaseDir", () => {
@@ -45,8 +44,14 @@ describe("kbBaseDir / kbReadBaseDir default order", () => {
   const root = { wolvesRoot: "/tmp/wp-legacy-root", hosts: {} } as CliConfig;
   const legacy = "/tmp/wp-legacy-root/knowledge/base";
   const dirs: string[] = [];
-  afterEach(() => { for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true }); });
-  const tmp = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), "wp-kbdef-")); dirs.push(d); return d; };
+  afterEach(() => {
+    for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true });
+  });
+  const tmp = () => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), "wp-kbdef-"));
+    dirs.push(d);
+    return d;
+  };
 
   it("legacy when no mirror, an empty mirror is ignored, a mirror with domains/ wins", () => {
     const dir = tmp();

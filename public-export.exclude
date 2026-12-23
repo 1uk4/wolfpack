@@ -6,7 +6,11 @@
 # (scripts/public-export.integration.test.ts enforces it); docs/self-hosting.md replaces them for readers.
 
 # Owner's hosts: Ansible, tracer, wolf units, proofs, the private release docs and proofs.
-infra/
+deploy/proofs/
+deploy/wolves/
+deploy/owner-config.md
+.github/privacy-denylist.txt
+.github/known-flakes.txt
 # Tailscale serve routes for the owner's host (generic steps live in docs/self-hosting.md).
 deploy/tailscale/
 # Wrapper that runs the private tracer.

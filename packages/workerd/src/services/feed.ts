@@ -1,8 +1,8 @@
 /**
  * Feeds contribution files into the hub link. The memory extension's `emitDelta` keeps writing `<kbOps>/inbox/<wolf>/<topic>-<hash10>.md`
- * exactly as before (Syncthing still works); when a hub link is configured workerd scans those lanes for the wolves it hosts and
+ * exactly as before; when a hub link is configured workerd scans those lanes for the wolves it hosts and
  * queues each file in the durable outbox. ONLY a file that was actually queued leaves the lane (moved to `<lane>/sent/`, never
- * overwriting an existing file there). Anything else stays untouched in the lane so the Syncthing path keeps working during shadow mode:
+ * overwriting an existing file there). Anything else stays untouched in the lane so a later scan can retry:
  * a file that fails parse, round-trip, hash or size checks is logged once per path (in memory) and left alone; an I/O error is logged
  * and retried on the next scan. There is deliberately no `_bad/` quarantine in the feed.
  *
@@ -102,7 +102,7 @@ export function feedContributions(
       continue; // no lane yet
     }
     for (const name of names) {
-      // dotfiles (incl. dot temp names), emitDelta's `<file>.tmp-<pid>-<ms>` temp (not .md), _processed, _bad, sent, anything else
+      // dotfiles (incl. dot temp names), emit-delta's `<file>.tmp-<pid>-<ms>` temp (not .md), _processed, _bad, sent, anything else
       if (name.startsWith(".") || !name.endsWith(".md") || /\.tmp-/.test(name)) continue;
       const file = join(lane, name);
       let text: string;
@@ -131,7 +131,8 @@ export function feedContributions(
         // The kb parser returns summary + body together as `body` (the file is `summary \n\n body`); the link carries them apart.
         if (c.body.startsWith(`${c.summary}\n\n`)) c.body = c.body.slice(c.summary.length + 2);
         // Trailing whitespace is not content (the parser trims the body), so only that difference is tolerated.
-        if (renderContribution(c).trimEnd() !== text.trimEnd()) throw new Error("round-trip check failed: file does not round-trip through parse and render (it would arrive changed)");
+        if (renderContribution(c).trimEnd() !== text.trimEnd())
+          throw new Error("round-trip check failed: file does not round-trip through parse and render (it would arrive changed)");
         if (contentHash(c.body) !== c.contentHash) throw new Error("hash check failed: content_hash does not match the body (the hub would refuse it)");
         id = feedId(wolf, parsed.denTopicId, parsed.contentHash);
         contribution = c as unknown as Record<string, unknown>;
@@ -162,7 +163,12 @@ export function feedContributions(
       }
     }
     if (fresh.length) {
-      log(`[workerd] feed: ${fresh.length} contribution(s) left in place in ${lane} (not sent; first: ${basename(fresh[0]!)}; reasons: ${[...new Set(freshWhy)].slice(0, 3).map((w) => w.slice(0, 200)).join(" | ")})`);
+      log(
+        `[workerd] feed: ${fresh.length} contribution(s) left in place in ${lane} (not sent; first: ${basename(fresh[0]!)}; reasons: ${[...new Set(freshWhy)]
+          .slice(0, 3)
+          .map((w) => w.slice(0, 200))
+          .join(" | ")})`,
+      );
     }
   }
   return res;

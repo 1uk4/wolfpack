@@ -16,12 +16,24 @@ const topic = (root: string, id: string, body: string, updated = "2026-10-10 10:
 function archive(den: string, id: string, absorbedInto: string, absorbedAt: string) {
   const dir = join(den, "memory", "archive");
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, `${id}.md`), `---\nid: ${id}\ntitle: ${id}\nsummary: s\nupdated: 2026-10-01 10:00\nabsorbed_into: ${absorbedInto}\nabsorbed_at: ${absorbedAt}\n---\n\nold body\n`);
+  writeFileSync(
+    join(dir, `${id}.md`),
+    `---\nid: ${id}\ntitle: ${id}\nsummary: s\nupdated: 2026-10-01 10:00\nabsorbed_into: ${absorbedInto}\nabsorbed_at: ${absorbedAt}\n---\n\nold body\n`,
+  );
 }
 function distillRecord(den: string, id: string, body: string, target: string) {
   const dir = join(den, "kb", "distill");
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, `${id}.json`), JSON.stringify({ rawHash: contentHash(body), rawBody: body, at: "2026-10-12T00:00:00.000Z", slugs: [], outputs: [{ id: "x", slug: "x", title: "t", summary: "s", body: "b", target }] }));
+  writeFileSync(
+    join(dir, `${id}.json`),
+    JSON.stringify({
+      rawHash: contentHash(body),
+      rawBody: body,
+      at: "2026-10-12T00:00:00.000Z",
+      slugs: [],
+      outputs: [{ id: "x", slug: "x", title: "t", summary: "s", body: "b", target }],
+    }),
+  );
 }
 
 describe("reconcileAbsorbed", () => {

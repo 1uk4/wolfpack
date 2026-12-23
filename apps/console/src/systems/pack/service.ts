@@ -4,6 +4,7 @@
 // service only sends what the view hands over.
 import { demoSubscription, saveDemoSubscription, subscriptionDemoOn } from "../../shared/app/subscription-demo";
 import { markPendingUpdate } from "./pending-update";
+import type { ActivityHistoryQuery, ActivityHistoryRowWire } from "@wolfpack/protocol";
 import type { QueryKey } from "@tanstack/react-query";
 import type { ServiceEvents } from "../../shared/query/event-bridge";
 import type { MutationDef, QueryDef } from "../../shared/query/hooks";
@@ -17,167 +18,220 @@ export type MachineKeyList = { keys: { name: string; set: boolean }[]; machineKe
 type Command = Parameters<Api["machines"]["command"]>[0]["body"];
 
 export const keys = {
-	all: ["pack"] as const,
-	machines: (): QueryKey => ["pack", "machines"],
-	wolves: (): QueryKey => ["pack", "wolves"],
-	health: (): QueryKey => ["pack", "health"],
-	devices: (): QueryKey => ["pack", "devices"],
-	workspaces: (): QueryKey => ["pack", "workspaces"],
-	updates: (): QueryKey => ["pack", "updates"],
-	machineKeys: (machine: string): QueryKey => ["pack", "keys", machine],
-	subscription: (machine: string): QueryKey => ["pack", "subscription", machine],
-	instructions: (workspace: string): QueryKey => ["pack", "instructions", workspace],
-	docRevisions: (workspace: string, name: string): QueryKey => ["pack", "instructions", workspace, "revisions", name],
+  all: ["pack"] as const,
+  machines: (): QueryKey => ["pack", "machines"],
+  wolves: (): QueryKey => ["pack", "wolves"],
+  health: (): QueryKey => ["pack", "health"],
+  kills: (): QueryKey => ["pack", "kills"],
+  devices: (): QueryKey => ["pack", "devices"],
+  workspaces: (): QueryKey => ["pack", "workspaces"],
+  updates: (): QueryKey => ["pack", "updates"],
+  machineKeys: (machine: string): QueryKey => ["pack", "keys", machine],
+  subscription: (machine: string): QueryKey => ["pack", "subscription", machine],
+  instructions: (workspace: string): QueryKey => ["pack", "instructions", workspace],
+  docRevisions: (workspace: string, name: string): QueryKey => ["pack", "instructions", workspace, "revisions", name],
 };
 
 type Wsp = Api["workspaces"];
 export type InstructionsManifest = Awaited<ReturnType<Wsp["instructionsList"]>>;
 export type DocRevisions = Awaited<ReturnType<Wsp["instructionsRevisions"]>>;
 /** The manifest (with text) and the effective source of a workspace's instructions. */
-export interface InstructionsData { manifest: InstructionsManifest; source: "hub" | "repo" | null }
+export interface InstructionsData {
+  manifest: InstructionsManifest;
+  source: "hub" | "repo" | null;
+}
 
-export interface WorkspaceRow { id: string; name: string; label?: string; description?: string }
+export interface WorkspaceRow {
+  id: string;
+  name: string;
+  label?: string;
+  description?: string;
+}
 
 export const queries = {
-	/** Instructions and standards of one workspace, with text, and its `instructionsSource` (hub or repo). */
-	instructions: (api: Api, workspace: string): QueryDef<InstructionsData> => ({
-		queryKey: keys.instructions(workspace),
-		queryFn: async ({ signal }) => {
-			const [manifest, ws] = await Promise.all([api.workspaces.instructionsList({ path: { id: workspace }, query: { text: "1" } }, { signal }), api.workspaces.get({ path: { id: workspace } }, { signal })]);
-			return { manifest, source: ws.instructionsSource ?? null };
-		},
-	}),
-	/** Past revisions of one document (the hub keeps the last 20). */
-	docRevisions: (api: Api, workspace: string, name: string): QueryDef<DocRevisions> => ({
-		queryKey: keys.docRevisions(workspace, name),
-		queryFn: ({ signal }) => api.workspaces.instructionsRevisions({ path: { id: workspace, name } }, { signal }),
-	}),
-	/** The hub's updates view: what each machine runs, the newer release and the host updater stage. Reading it again makes the hub re-read the release manifest. */
-	updates: (api: Api): QueryDef<UpdatesView> => ({ queryKey: keys.updates(), queryFn: ({ signal }) => api.updates.get(undefined, { signal }) }),
-	/** The hub's workspaces (the old domains). */
-	workspaces: (api: Api): QueryDef<WorkspaceRow[]> => ({
-		queryKey: keys.workspaces(),
-		queryFn: async ({ signal }) => (await api.workspaces.list(undefined, { signal })).items.map((w) => ({ id: w.id, name: w.name, ...(w.label ? { label: w.label } : {}), ...(w.description ? { description: w.description } : {}) })),
-	}),
-	/** Machines with their live link, and presence for the workerd version (presence is secondary: a hub without it still lists machines). */
-	machines: (api: Api): QueryDef<MachinesData> => ({
-		queryKey: keys.machines(),
-		queryFn: async ({ signal }) => {
-			const [machines, presence] = await Promise.all([api.machines.list(undefined, { signal }), api.presence.get(undefined, { signal }).catch((e: unknown) => { if (signal.aborted) throw e; return null; })]);
-			return { machines: machineRows(machines.machines, presence) };
-		},
-		meta: { persist: true },
-	}),
-	/** Wolves, with the pack etag (from the machine list) that retire sends as If-Match. */
-	wolves: (api: Api): QueryDef<WolvesData> => ({
-		queryKey: keys.wolves(),
-		queryFn: async ({ signal }) => {
-			const [wolves, machines] = await Promise.all([api.wolves.list(undefined, { signal }), api.machines.list(undefined, { signal })]);
-			return { etag: machines.etag, wolves: wolfRows(wolves.items) };
-		},
-		meta: { persist: true },
-	}),
-	health: (api: Api): QueryDef<HealthView> => ({ queryKey: keys.health(), queryFn: ({ signal }) => api.pack.health(undefined, { signal }), meta: { persist: true } }),
-	/** Paired devices (the hub decides what a caller sees). Never kept on the device. */
-	devices: (api: Api): QueryDef<DeviceRow[]> => ({
-		queryKey: keys.devices(),
-		queryFn: async ({ signal }) => {
-			const page = await api.identity.listTokens(undefined, { signal });
-			return page.items.map((d) => ({ id: d.id, label: d.label, kind: d.kind, self: d.self, lastUsedAt: d.lastUsedAt ?? null }));
-		},
-	}),
-	/** The key names of one machine and whether each is set. Never kept on the device. */
-	machineKeys: (api: Api, machine: string): QueryDef<MachineKeyList> => ({
-		queryKey: keys.machineKeys(machine),
-		queryFn: async ({ signal }) => {
-			const r = await api.machines.keys({ path: { id: machine } }, { signal });
-			return { keys: r.keys, ...(r.machineKey ? { machineKey: r.machineKey } : {}) };
-		},
-	}),
+  /** Instructions and standards of one workspace, with text, and its `instructionsSource` (hub or repo). */
+  instructions: (api: Api, workspace: string): QueryDef<InstructionsData> => ({
+    queryKey: keys.instructions(workspace),
+    queryFn: async ({ signal }) => {
+      const [manifest, ws] = await Promise.all([
+        api.workspaces.instructionsList({ path: { id: workspace }, query: { text: "1" } }, { signal }),
+        api.workspaces.get({ path: { id: workspace } }, { signal }),
+      ]);
+      return { manifest, source: ws.instructionsSource ?? null };
+    },
+  }),
+  /** Past revisions of one document (the hub keeps the last 20). */
+  docRevisions: (api: Api, workspace: string, name: string): QueryDef<DocRevisions> => ({
+    queryKey: keys.docRevisions(workspace, name),
+    queryFn: ({ signal }) => api.workspaces.instructionsRevisions({ path: { id: workspace, name } }, { signal }),
+  }),
+  /** The hub's updates view: what each machine runs, the newer release and the host updater stage. Reading it again makes the hub re-read the release manifest. */
+  updates: (api: Api): QueryDef<UpdatesView> => ({ queryKey: keys.updates(), queryFn: ({ signal }) => api.updates.get(undefined, { signal }) }),
+  /** The hub's workspaces (the old domains). */
+  workspaces: (api: Api): QueryDef<WorkspaceRow[]> => ({
+    queryKey: keys.workspaces(),
+    queryFn: async ({ signal }) =>
+      (await api.workspaces.list(undefined, { signal })).items.map((w) => ({
+        id: w.id,
+        name: w.name,
+        ...(w.label ? { label: w.label } : {}),
+        ...(w.description ? { description: w.description } : {}),
+      })),
+  }),
+  /** Machines with their live link, and presence for the workerd version (presence is secondary: a hub without it still lists machines). */
+  machines: (api: Api): QueryDef<MachinesData> => ({
+    queryKey: keys.machines(),
+    queryFn: async ({ signal }) => {
+      const [machines, presence] = await Promise.all([
+        api.machines.list(undefined, { signal }),
+        api.presence.get(undefined, { signal }).catch((e: unknown) => {
+          if (signal.aborted) throw e;
+          return null;
+        }),
+      ]);
+      return { machines: machineRows(machines.machines, presence) };
+    },
+    meta: { persist: true },
+  }),
+  /** Wolves, with the pack etag (from the machine list) that retire sends as If-Match. */
+  wolves: (api: Api): QueryDef<WolvesData> => ({
+    queryKey: keys.wolves(),
+    queryFn: async ({ signal }) => {
+      const [wolves, machines] = await Promise.all([api.wolves.list(undefined, { signal }), api.machines.list(undefined, { signal })]);
+      return { etag: machines.etag, wolves: wolfRows(wolves.items) };
+    },
+    meta: { persist: true },
+  }),
+  /** The watchdog's recent kill records (the activity history, verb runaway-killed, last 24 h). */
+  kills: (api: Api): QueryDef<ActivityHistoryRowWire[]> => ({
+    queryKey: keys.kills(),
+    queryFn: async ({ signal }) => {
+      const query: ActivityHistoryQuery = { verb: "runaway-killed", since: Date.now() - 24 * 3600_000, limit: 50 };
+      // The SDK types the history answer loosely; the wire shape is `{ items, next }` (see activity/service.ts).
+      return ((await api.activity.history({ query }, { signal })) as unknown as { items: ActivityHistoryRowWire[] }).items;
+    },
+  }),
+  health: (api: Api): QueryDef<HealthView> => ({
+    queryKey: keys.health(),
+    queryFn: ({ signal }) => api.pack.health(undefined, { signal }),
+    meta: { persist: true },
+  }),
+  /** Paired devices (the hub decides what a caller sees). Never kept on the device. */
+  devices: (api: Api): QueryDef<DeviceRow[]> => ({
+    queryKey: keys.devices(),
+    queryFn: async ({ signal }) => {
+      const page = await api.identity.listTokens(undefined, { signal });
+      return page.items.map((d) => ({ id: d.id, label: d.label, kind: d.kind, self: d.self, lastUsedAt: d.lastUsedAt ?? null }));
+    },
+  }),
+  /** The key names of one machine and whether each is set. Never kept on the device. */
+  machineKeys: (api: Api, machine: string): QueryDef<MachineKeyList> => ({
+    queryKey: keys.machineKeys(machine),
+    queryFn: async ({ signal }) => {
+      const r = await api.machines.keys({ path: { id: machine } }, { signal });
+      return { keys: r.keys, ...(r.machineKey ? { machineKey: r.machineKey } : {}) };
+    },
+  }),
 };
 
 export const mutations = {
-	/** Read one document now (the text the hub holds), for the "changed elsewhere" view after a 409. Nothing to refresh. */
-	readDoc: (api: Api): MutationDef<{ workspace: string; name: string }, { revision: number; text: string; updatedBy: string }> => ({
-		mutationFn: (v) => api.workspaces.instructionsGet({ path: { id: v.workspace, name: v.name } }),
-	}),
-	/** Save a document on the revision it was read at; a stale base is a 409 the view turns into "changed elsewhere". */
-	putDoc: (api: Api): MutationDef<{ workspace: string; name: string; text: string; basedOnRevision: number }, { revision: number }> => ({
-		mutationFn: (v) => api.workspaces.instructionsPut({ path: { id: v.workspace, name: v.name }, body: { text: v.text, basedOnRevision: v.basedOnRevision } }),
-		invalidate: (v) => [keys.instructions(v.workspace)],
-	}),
-	deleteDoc: (api: Api): MutationDef<{ workspace: string; name: string; basedOnRevision: number }, { revision: number }> => ({
-		mutationFn: (v) => api.workspaces.instructionsDelete({ path: { id: v.workspace, name: v.name }, query: { basedOnRevision: v.basedOnRevision } }),
-		invalidate: (v) => [keys.instructions(v.workspace)],
-		invalidateOnError: (v, e) => (e.code === "conflict" ? [keys.instructions(v.workspace)] : []),
-	}),
-	setInstructionsSource: (api: Api): MutationDef<{ workspace: string; source: "hub" | "repo" }, unknown> => ({
-		mutationFn: (v) => api.workspaces.update({ path: { id: v.workspace }, body: { settings: { instructionsSource: v.source } } }),
-		invalidate: (v) => [keys.instructions(v.workspace)],
-	}),
-	createWorkspace: (api: Api): MutationDef<{ name: string; label?: string; description?: string }, unknown> => ({
-		mutationFn: (v) => api.workspaces.create({ body: v }),
-		invalidate: () => [keys.workspaces()],
-	}),
-	updateWorkspace: (api: Api): MutationDef<{ id: string; label?: string; description?: string }, unknown> => ({
-		mutationFn: (v) => api.workspaces.update({ path: { id: v.id }, body: { settings: { ...(v.label !== undefined ? { label: v.label } : {}), ...(v.description !== undefined ? { description: v.description } : {}) } } }),
-		invalidate: () => [keys.workspaces()],
-	}),
-	/** 409 while a wolf subscribes: the hub's message reaches the owner as it is. */
-	deleteWorkspace: (api: Api): MutationDef<{ id: string }, unknown> => ({
-		mutationFn: (v) => api.workspaces.delete({ path: { id: v.id } }),
-		invalidate: () => [keys.workspaces()],
-	}),
-	/** Restart workerd on a machine. A machine that did not run the command throws in plain words (`ranCommand`). */
-	restartMachine: (api: Api): MutationDef<{ machine: string }, unknown> => ({
-		mutationFn: (v) => ranCommand(api.machines.command({ path: { id: v.machine }, body: { kind: "workerd.restart" } })),
-		invalidate: () => [keys.machines(), keys.health(), keys.updates()],
-	}),
-	/** Starts an update of one component (`update.run`) on a machine. The hub's answer for a machine that did not run it throws in plain words. */
-	runUpdate: (api: Api): MutationDef<{ machine: string; component?: string }, unknown> => ({
-		mutationFn: async (v) => { const r = await ranUpdate(api.machines.command({ path: { id: v.machine }, body: { kind: "update.run", args: v.component ? { component: v.component } : {} } as Command })); markPendingUpdate(v.machine); return r; },
-		invalidate: () => [keys.machines(), keys.health(), keys.updates()],
-	}),
-	/** Retry a failed update: `update.run` with `clearFailed`, which clears the held failure on the machine and tries again. */
-	retryUpdate: (api: Api): MutationDef<{ machine: string; component: string }, unknown> => ({
-		mutationFn: async (v) => { const r = await ranUpdate(api.machines.command({ path: { id: v.machine }, body: { kind: "update.run", args: { component: v.component, clearFailed: true } } as Command })); markPendingUpdate(v.machine); return r; },
-		invalidate: () => [keys.machines(), keys.health(), keys.updates()],
-	}),
-	restartWolf: (api: Api): MutationDef<{ name: string }, unknown> => ({
-		mutationFn: (v) => api.wolves.restart({ path: { name: v.name } }),
-		invalidate: () => [keys.wolves(), keys.health()],
-	}),
-	/** Retire a wolf; `etag` is the pack etag the list loaded. A retire changes the pack revision, so the machines are read again too. */
-	retireWolf: (api: Api): MutationDef<{ name: string; etag: string }, unknown> => ({
-		mutationFn: (v) => api.wolves.retire({ path: { name: v.name } }, { ifMatch: v.etag }),
-		invalidate: () => [keys.wolves(), keys.machines(), keys.health()],
-		invalidateOnError: (_v, e) => (e.code === "precondition_failed" || e.code === "conflict" ? [keys.wolves(), keys.machines()] : []),
-	}),
-	mintPairingCode: (api: Api): MutationDef<Record<string, never>, { code: string; expiresAt: string }> => ({
-		mutationFn: () => api.identity.mintPairingCode({ body: {} }),
-	}),
-	revokeDevice: (api: Api): MutationDef<{ id: string }, unknown> => ({
-		mutationFn: (v) => api.identity.revokeToken({ path: { id: v.id } }),
-		invalidate: () => [keys.devices()],
-	}),
-	/** Sends a key to a machine. `build` makes the sealed command at send time, so the key is never held in a hook or a cache; a failure of the seal is a failure like any other. */
-	sendKey: (api: Api): MutationDef<{ machine: string; build: () => Promise<Command> }, unknown> => ({
-		mutationFn: async (v) => ranCommand(api.machines.command({ path: { id: v.machine }, body: await v.build() })),
-		invalidate: (v) => [keys.machineKeys(v.machine)],
-	}),
-	acknowledgeKey: (api: Api): MutationDef<{ machine: string; fingerprint: string }, unknown> => ({
-		mutationFn: (v) => api.machines.ackKey({ path: { id: v.machine }, body: { fingerprint: v.fingerprint } }),
-		invalidate: (v) => [keys.machineKeys(v.machine)],
-	}),
+  /** Read one document now (the text the hub holds), for the "changed elsewhere" view after a 409. Nothing to refresh. */
+  readDoc: (api: Api): MutationDef<{ workspace: string; name: string }, { revision: number; text: string; updatedBy: string }> => ({
+    mutationFn: (v) => api.workspaces.instructionsGet({ path: { id: v.workspace, name: v.name } }),
+  }),
+  /** Save a document on the revision it was read at; a stale base is a 409 the view turns into "changed elsewhere". */
+  putDoc: (api: Api): MutationDef<{ workspace: string; name: string; text: string; basedOnRevision: number }, { revision: number }> => ({
+    mutationFn: (v) => api.workspaces.instructionsPut({ path: { id: v.workspace, name: v.name }, body: { text: v.text, basedOnRevision: v.basedOnRevision } }),
+    invalidate: (v) => [keys.instructions(v.workspace)],
+  }),
+  deleteDoc: (api: Api): MutationDef<{ workspace: string; name: string; basedOnRevision: number }, { revision: number }> => ({
+    mutationFn: (v) => api.workspaces.instructionsDelete({ path: { id: v.workspace, name: v.name }, query: { basedOnRevision: v.basedOnRevision } }),
+    invalidate: (v) => [keys.instructions(v.workspace)],
+    invalidateOnError: (v, e) => (e.code === "conflict" ? [keys.instructions(v.workspace)] : []),
+  }),
+  setInstructionsSource: (api: Api): MutationDef<{ workspace: string; source: "hub" | "repo" }, unknown> => ({
+    mutationFn: (v) => api.workspaces.update({ path: { id: v.workspace }, body: { settings: { instructionsSource: v.source } } }),
+    invalidate: (v) => [keys.instructions(v.workspace)],
+  }),
+  createWorkspace: (api: Api): MutationDef<{ name: string; label?: string; description?: string }, unknown> => ({
+    mutationFn: (v) => api.workspaces.create({ body: v }),
+    invalidate: () => [keys.workspaces()],
+  }),
+  updateWorkspace: (api: Api): MutationDef<{ id: string; label?: string; description?: string }, unknown> => ({
+    mutationFn: (v) =>
+      api.workspaces.update({
+        path: { id: v.id },
+        body: { settings: { ...(v.label !== undefined ? { label: v.label } : {}), ...(v.description !== undefined ? { description: v.description } : {}) } },
+      }),
+    invalidate: () => [keys.workspaces()],
+  }),
+  /** 409 while a wolf subscribes: the hub's message reaches the owner as it is. */
+  deleteWorkspace: (api: Api): MutationDef<{ id: string }, unknown> => ({
+    mutationFn: (v) => api.workspaces.delete({ path: { id: v.id } }),
+    invalidate: () => [keys.workspaces()],
+  }),
+  /** Restart workerd on a machine. A machine that did not run the command throws in plain words (`ranCommand`). */
+  restartMachine: (api: Api): MutationDef<{ machine: string }, unknown> => ({
+    mutationFn: (v) => ranCommand(api.machines.command({ path: { id: v.machine }, body: { kind: "workerd.restart" } })),
+    invalidate: () => [keys.machines(), keys.health(), keys.updates()],
+  }),
+  /** Starts an update of one component (`update.run`) on a machine. The hub's answer for a machine that did not run it throws in plain words. */
+  runUpdate: (api: Api): MutationDef<{ machine: string; component?: string }, unknown> => ({
+    mutationFn: async (v) => {
+      const r = await ranUpdate(
+        api.machines.command({ path: { id: v.machine }, body: { kind: "update.run", args: v.component ? { component: v.component } : {} } as Command }),
+      );
+      markPendingUpdate(v.machine);
+      return r;
+    },
+    invalidate: () => [keys.machines(), keys.health(), keys.updates()],
+  }),
+  /** Retry a failed update: `update.run` with `clearFailed`, which clears the held failure on the machine and tries again. */
+  retryUpdate: (api: Api): MutationDef<{ machine: string; component: string }, unknown> => ({
+    mutationFn: async (v) => {
+      const r = await ranUpdate(
+        api.machines.command({ path: { id: v.machine }, body: { kind: "update.run", args: { component: v.component, clearFailed: true } } as Command }),
+      );
+      markPendingUpdate(v.machine);
+      return r;
+    },
+    invalidate: () => [keys.machines(), keys.health(), keys.updates()],
+  }),
+  restartWolf: (api: Api): MutationDef<{ name: string }, unknown> => ({
+    mutationFn: (v) => api.wolves.restart({ path: { name: v.name } }),
+    invalidate: () => [keys.wolves(), keys.health()],
+  }),
+  /** Retire a wolf; `etag` is the pack etag the list loaded. A retire changes the pack revision, so the machines are read again too. */
+  retireWolf: (api: Api): MutationDef<{ name: string; etag: string }, unknown> => ({
+    mutationFn: (v) => api.wolves.retire({ path: { name: v.name } }, { ifMatch: v.etag }),
+    invalidate: () => [keys.wolves(), keys.machines(), keys.health()],
+    invalidateOnError: (_v, e) => (e.code === "precondition_failed" || e.code === "conflict" ? [keys.wolves(), keys.machines()] : []),
+  }),
+  mintPairingCode: (api: Api): MutationDef<Record<string, never>, { code: string; expiresAt: string }> => ({
+    mutationFn: () => api.identity.mintPairingCode({ body: {} }),
+  }),
+  revokeDevice: (api: Api): MutationDef<{ id: string }, unknown> => ({
+    mutationFn: (v) => api.identity.revokeToken({ path: { id: v.id } }),
+    invalidate: () => [keys.devices()],
+  }),
+  /** Sends a key to a machine. `build` makes the sealed command at send time, so the key is never held in a hook or a cache; a failure of the seal is a failure like any other. */
+  sendKey: (api: Api): MutationDef<{ machine: string; build: () => Promise<Command> }, unknown> => ({
+    mutationFn: async (v) => ranCommand(api.machines.command({ path: { id: v.machine }, body: await v.build() })),
+    invalidate: (v) => [keys.machineKeys(v.machine)],
+  }),
+  acknowledgeKey: (api: Api): MutationDef<{ machine: string; fingerprint: string }, unknown> => ({
+    mutationFn: (v) => api.machines.ackKey({ path: { id: v.machine }, body: { fingerprint: v.fingerprint } }),
+    invalidate: (v) => [keys.machineKeys(v.machine)],
+  }),
 };
 
 /** `pack.machines` (the hub emits it when a machine, a wolf or the pack changes) reads the three lists again. Devices and key names change only by the owner's own writes. */
 export const events: ServiceEvents = {
-	topics: {
-		"pack.machines": { keys: () => [keys.machines(), keys.wolves(), keys.health()] },
-		// Any instructions change (or a resync) re-reads the manifests and revision lists that are open; closed ones are not loaded, so this is cheap.
-		"workspace.instructions": { keys: () => [["pack", "instructions"]] },
-	},
+  topics: {
+    "pack.machines": { keys: () => [keys.machines(), keys.wolves(), keys.health()] },
+    // Any instructions change (or a resync) re-reads the manifests and revision lists that are open; closed ones are not loaded, so this is cheap.
+    "workspace.instructions": { keys: () => [["pack", "instructions"]] },
+  },
 };
 export const packEvents = events;
 
@@ -186,66 +240,114 @@ export const packEvents = events;
 export const keyGridKey = (): QueryKey => ["pack", "key-grid"];
 
 export const keyQueries = {
-	/** Every machine with its key names. A machine whose keys cannot be read is listed as one that cannot take keys. Never kept on the device. */
-	keyMachines: (api: Api): QueryDef<KeyMachine[]> => ({
-		queryKey: keyGridKey(),
-		queryFn: async ({ signal }) => {
-			const [list, presence] = await Promise.all([api.machines.list(undefined, { signal }), api.presence.get(undefined, { signal }).catch((e: unknown) => { if (signal.aborted) throw e; return null; })]);
-			return Promise.all(list.machines.map(async (m) => {
-				const answer = await api.machines.keys({ path: { id: m.name } }, { signal }).catch((e: unknown) => { if (signal.aborted) throw e; return null; });
-				return keyMachineOf({ id: m.name, link: m.link, roles: m.roles }, answer, presence);
-			}));
-		},
-	}),
+  /** Every machine with its key names. A machine whose keys cannot be read is listed as one that cannot take keys. Never kept on the device. */
+  keyMachines: (api: Api): QueryDef<KeyMachine[]> => ({
+    queryKey: keyGridKey(),
+    queryFn: async ({ signal }) => {
+      const [list, presence] = await Promise.all([
+        api.machines.list(undefined, { signal }),
+        api.presence.get(undefined, { signal }).catch((e: unknown) => {
+          if (signal.aborted) throw e;
+          return null;
+        }),
+      ]);
+      return Promise.all(
+        list.machines.map(async (m) => {
+          const answer = await api.machines.keys({ path: { id: m.name } }, { signal }).catch((e: unknown) => {
+            if (signal.aborted) throw e;
+            return null;
+          });
+          return keyMachineOf({ id: m.name, link: m.link, roles: m.roles }, answer, presence);
+        }),
+      );
+    },
+  }),
 };
 
 export const keyMutations = {
-	/** `set`: `build` makes the sealed key.set command; `remove`: key.remove for the slot. */
-	sendKeyCommand: (api: Api): MutationDef<{ machine: string; build: () => Promise<Command> }, CommandResult> => ({
-		mutationFn: async (v) => (await api.machines.command({ path: { id: v.machine }, body: await v.build() })) as CommandResult,
-		invalidate: (_v, r) => (r.ok ? [keyGridKey()] : []),
-	}),
-	ackKeyChange: (api: Api): MutationDef<{ machine: string; fingerprint: string }, unknown> => ({
-		mutationFn: (v) => api.machines.ackKey({ path: { id: v.machine }, body: { fingerprint: v.fingerprint } }),
-		invalidate: () => [keyGridKey()],
-	}),
+  /** `set`: `build` makes the sealed key.set command; `remove`: key.remove for the slot. */
+  sendKeyCommand: (api: Api): MutationDef<{ machine: string; build: () => Promise<Command> }, CommandResult> => ({
+    mutationFn: async (v) => (await api.machines.command({ path: { id: v.machine }, body: await v.build() })) as CommandResult,
+    invalidate: (_v, r) => (r.ok ? [keyGridKey()] : []),
+  }),
+  ackKeyChange: (api: Api): MutationDef<{ machine: string; fingerprint: string }, unknown> => ({
+    mutationFn: (v) => api.machines.ackKey({ path: { id: v.machine }, body: { fingerprint: v.fingerprint } }),
+    invalidate: () => [keyGridKey()],
+  }),
 };
 
 // --- Machine cards
 
 /** A machine's update subscription (work-wolfpack-j5cXJoQ): the channel and mode its updater reads. `managed: false`: the machine has no updater. */
-export type SubscriptionView = { managed: false } | { managed: true; channel: "stable" | "main"; mode: "off" | "button" | "auto"; /** Absent: an older worker on that machine that does not know per-component modes. */ components?: Record<string, "off" | "button" | "auto">; exists: boolean };
-type SubscriptionData = { channel: "stable" | "main"; mode: "off" | "button" | "auto"; components?: Record<string, "off" | "button" | "auto">; exists?: boolean };
+export type SubscriptionView =
+  | { managed: false }
+  | {
+      managed: true;
+      channel: "stable" | "main";
+      mode: "off" | "button" | "auto";
+      /** Absent: an older worker on that machine that does not know per-component modes. */ components?: Record<string, "off" | "button" | "auto">;
+      exists: boolean;
+    };
+type SubscriptionData = {
+  channel: "stable" | "main";
+  mode: "off" | "button" | "auto";
+  components?: Record<string, "off" | "button" | "auto">;
+  exists?: boolean;
+};
 
 export const machineQueries = {
-	/** Read over the command channel (subscription.get); never kept on the device: it is the machine's own file. */
-	subscription: (api: Api, machine: string): QueryDef<SubscriptionView> => ({
-		queryKey: keys.subscription(machine),
-		queryFn: async () => {
-			if (subscriptionDemoOn()) return { managed: true, exists: true, ...demoSubscription(machine) };
-			const r = (await api.machines.command({ path: { id: machine }, body: { kind: "subscription.get", args: {} } as Command })) as CommandResult & { data?: SubscriptionData };
-			if (!r.ok && r.code === "not_managed") return { managed: false };
-			const d = (await ranCommand(Promise.resolve(r))) as CommandResult & { data?: SubscriptionData };
-			return { managed: true, channel: d.data?.channel === "main" ? "main" : "stable", mode: d.data?.mode ?? "button", components: d.data?.components, exists: d.data?.exists !== false };
-		},
-	}),
+  /** Read over the command channel (subscription.get); never kept on the device: it is the machine's own file. */
+  subscription: (api: Api, machine: string): QueryDef<SubscriptionView> => ({
+    queryKey: keys.subscription(machine),
+    queryFn: async () => {
+      if (subscriptionDemoOn()) return { managed: true, exists: true, ...demoSubscription(machine) };
+      const r = (await api.machines.command({ path: { id: machine }, body: { kind: "subscription.get", args: {} } as Command })) as CommandResult & {
+        data?: SubscriptionData;
+      };
+      if (!r.ok && r.code === "not_managed") return { managed: false };
+      const d = (await ranCommand(Promise.resolve(r))) as CommandResult & { data?: SubscriptionData };
+      return {
+        managed: true,
+        channel: d.data?.channel === "main" ? "main" : "stable",
+        mode: d.data?.mode ?? "button",
+        components: d.data?.components,
+        exists: d.data?.exists !== false,
+      };
+    },
+  }),
 };
 
 export const machineMutations = {
-	/** Saves channel and mode together (subscription.set): the machine writes the file its updater reads. Answers what was saved. */
-	setSubscription: (api: Api): MutationDef<{ machine: string; channel: "stable" | "main"; mode: "off" | "button" | "auto"; components?: Record<string, "off" | "button" | "auto"> }, SubscriptionData> => ({
-		mutationFn: async (v) => {
-			if (subscriptionDemoOn()) return saveDemoSubscription(v.machine, v);
-			const r = (await ranCommand(api.machines.command({ path: { id: v.machine }, body: { kind: "subscription.set", args: { channel: v.channel, mode: v.mode, ...(v.components && Object.keys(v.components).length ? { components: v.components } : {}) } } as Command }))) as CommandResult & { data?: SubscriptionData };
-			return { channel: r.data?.channel ?? v.channel, mode: r.data?.mode ?? v.mode, components: r.data?.components ?? v.components };
-		},
-		invalidate: () => [keys.updates()],
-	}),
+  /** Saves channel and mode together (subscription.set): the machine writes the file its updater reads. Answers what was saved. */
+  setSubscription: (
+    api: Api,
+  ): MutationDef<
+    { machine: string; channel: "stable" | "main"; mode: "off" | "button" | "auto"; components?: Record<string, "off" | "button" | "auto"> },
+    SubscriptionData
+  > => ({
+    mutationFn: async (v) => {
+      if (subscriptionDemoOn()) return saveDemoSubscription(v.machine, v);
+      const r = (await ranCommand(
+        api.machines.command({
+          path: { id: v.machine },
+          body: {
+            kind: "subscription.set",
+            args: { channel: v.channel, mode: v.mode, ...(v.components && Object.keys(v.components).length ? { components: v.components } : {}) },
+          } as Command,
+        }),
+      )) as CommandResult & { data?: SubscriptionData };
+      return { channel: r.data?.channel ?? v.channel, mode: r.data?.mode ?? v.mode, components: r.data?.components ?? v.components };
+    },
+    invalidate: () => [keys.updates()],
+  }),
 };
 
 // --- Wolf page
 
-export interface WolfEntry { etag: string; wolf: Record<string, unknown> }
+export interface WolfEntry {
+  etag: string;
+  wolf: Record<string, unknown>;
+}
 export type PromptRow = Awaited<ReturnType<Api["wolves"]["listPrompts"]>>["prompts"][number];
 
 /** What the wolf-host settings save says (kept for when the settings op is wired; the wording is the one the owner sees today). */
@@ -256,44 +358,47 @@ const wolfKey = (name: string) => ["pack", "wolf", name] as const;
 const promptsKey = (name: string) => ["pack", "wolf", name, "prompts"] as const;
 
 export const wolfQueries = {
-	settings: (api: Api, name: string): QueryDef<Awaited<ReturnType<Api["wolves"]["settingsView"]>>> => ({ queryKey: [...wolfKey(name), "settings"], queryFn: ({ signal }) => api.wolves.settingsView({ path: { name } }, { signal }) }),
-	wolf: (api: Api, name: string): QueryDef<WolfEntry> => ({
-		queryKey: [...wolfKey(name)],
-		queryFn: async ({ signal }) => {
-			const r = await api.wolves.get({ path: { name } }, { signal });
-			return { etag: r.etag, wolf: r.wolf };
-		},
-	}),
-	prompts: (api: Api, name: string): QueryDef<PromptRow[]> => ({
-		queryKey: [...promptsKey(name)],
-		queryFn: async ({ signal }) => (await api.wolves.listPrompts({ path: { name } }, { signal })).prompts,
-	}),
+  settings: (api: Api, name: string): QueryDef<Awaited<ReturnType<Api["wolves"]["settingsView"]>>> => ({
+    queryKey: [...wolfKey(name), "settings"],
+    queryFn: ({ signal }) => api.wolves.settingsView({ path: { name } }, { signal }),
+  }),
+  wolf: (api: Api, name: string): QueryDef<WolfEntry> => ({
+    queryKey: [...wolfKey(name)],
+    queryFn: async ({ signal }) => {
+      const r = await api.wolves.get({ path: { name } }, { signal });
+      return { etag: r.etag, wolf: r.wolf };
+    },
+  }),
+  prompts: (api: Api, name: string): QueryDef<PromptRow[]> => ({
+    queryKey: [...promptsKey(name)],
+    queryFn: async ({ signal }) => (await api.wolves.listPrompts({ path: { name } }, { signal })).prompts,
+  }),
 };
 
 export const wolfMutations = {
-	putPrompt: (api: Api): MutationDef<{ name: string; id: string; text: string; etag: string }, unknown> => ({
-		mutationFn: (v) => api.wolves.putPrompts({ path: { name: v.name, id: v.id }, body: { text: v.text } }, { ifMatch: v.etag }),
-		invalidate: (v) => [[...promptsKey(v.name)]],
-		invalidateOnError: (v, e) => (e.code === "precondition_failed" || e.code === "conflict" ? [[...promptsKey(v.name)]] : []),
-	}),
-	resetPrompt: (api: Api): MutationDef<{ name: string; id: string; etag: string }, unknown> => ({
-		mutationFn: (v) => api.wolves.resetPrompt({ path: { name: v.name, id: v.id } }, { ifMatch: v.etag }),
-		invalidate: (v) => [[...promptsKey(v.name)]],
-		invalidateOnError: (v, e) => (e.code === "precondition_failed" || e.code === "conflict" ? [[...promptsKey(v.name)]] : []),
-	}),
-	updateWolf: (api: Api): MutationDef<{ name: string; body: Record<string, unknown>; etag: string }, unknown> => ({
-		mutationFn: (v) => api.wolves.update({ path: { name: v.name }, body: v.body }, { ifMatch: v.etag }),
-		invalidate: (v) => [[...wolfKey(v.name)], keys.wolves(), keys.machines()],
-		invalidateOnError: (v, e) => (e.code === "precondition_failed" || e.code === "conflict" ? [[...wolfKey(v.name)]] : []),
-	}),
-	putWolfSettings: (api: Api): MutationDef<{ name: string; etag: string; set: Record<string, unknown> }, unknown> => ({
-		mutationFn: (v) => api.wolves.updateSettings({ path: { name: v.name }, body: { set: v.set } }, { ifMatch: v.etag }),
-		invalidate: (v) => [[...wolfKey(v.name)], ["settings"]],
-		invalidateOnError: (v, e) => (e.code === "precondition_failed" || e.code === "conflict" ? [["settings"]] : []),
-	}),
-	retireWolf: (api: Api): MutationDef<{ name: string; etag: string; reassignTo?: string }, unknown> => ({
-		mutationFn: (v) => api.wolves.retire({ path: { name: v.name }, ...(v.reassignTo ? { body: { reassignTo: v.reassignTo } } : {}) }, { ifMatch: v.etag }),
-		invalidate: (v) => [[...wolfKey(v.name)], keys.wolves(), keys.machines(), keys.health()],
-		invalidateOnError: (v, e) => (e.code === "precondition_failed" || e.code === "conflict" ? [[...wolfKey(v.name)], keys.wolves()] : []),
-	}),
+  putPrompt: (api: Api): MutationDef<{ name: string; id: string; text: string; etag: string }, unknown> => ({
+    mutationFn: (v) => api.wolves.putPrompts({ path: { name: v.name, id: v.id }, body: { text: v.text } }, { ifMatch: v.etag }),
+    invalidate: (v) => [[...promptsKey(v.name)]],
+    invalidateOnError: (v, e) => (e.code === "precondition_failed" || e.code === "conflict" ? [[...promptsKey(v.name)]] : []),
+  }),
+  resetPrompt: (api: Api): MutationDef<{ name: string; id: string; etag: string }, unknown> => ({
+    mutationFn: (v) => api.wolves.resetPrompt({ path: { name: v.name, id: v.id } }, { ifMatch: v.etag }),
+    invalidate: (v) => [[...promptsKey(v.name)]],
+    invalidateOnError: (v, e) => (e.code === "precondition_failed" || e.code === "conflict" ? [[...promptsKey(v.name)]] : []),
+  }),
+  updateWolf: (api: Api): MutationDef<{ name: string; body: Record<string, unknown>; etag: string }, unknown> => ({
+    mutationFn: (v) => api.wolves.update({ path: { name: v.name }, body: v.body }, { ifMatch: v.etag }),
+    invalidate: (v) => [[...wolfKey(v.name)], keys.wolves(), keys.machines()],
+    invalidateOnError: (v, e) => (e.code === "precondition_failed" || e.code === "conflict" ? [[...wolfKey(v.name)]] : []),
+  }),
+  putWolfSettings: (api: Api): MutationDef<{ name: string; etag: string; set: Record<string, unknown> }, unknown> => ({
+    mutationFn: (v) => api.wolves.updateSettings({ path: { name: v.name }, body: { set: v.set } }, { ifMatch: v.etag }),
+    invalidate: (v) => [[...wolfKey(v.name)], ["settings"]],
+    invalidateOnError: (v, e) => (e.code === "precondition_failed" || e.code === "conflict" ? [["settings"]] : []),
+  }),
+  retireWolf: (api: Api): MutationDef<{ name: string; etag: string; reassignTo?: string }, unknown> => ({
+    mutationFn: (v) => api.wolves.retire({ path: { name: v.name }, ...(v.reassignTo ? { body: { reassignTo: v.reassignTo } } : {}) }, { ifMatch: v.etag }),
+    invalidate: (v) => [[...wolfKey(v.name)], keys.wolves(), keys.machines(), keys.health()],
+    invalidateOnError: (v, e) => (e.code === "precondition_failed" || e.code === "conflict" ? [[...wolfKey(v.name)], keys.wolves()] : []),
+  }),
 };

@@ -39,7 +39,13 @@ export const BACKLOG_FAILURE_TTL_MS = 60 * 60 * 1000;
 /** Candidates tried per tick; only the first that reaches the partitioner is judged, the rest are cheap "not due" skips. */
 const MAX_TRIES = 5;
 
-interface State { sig?: string; settled: boolean; depsFailures: number; alerted?: string; failures: Map<string, { n: number; at: number }> }
+interface State {
+  sig?: string;
+  settled: boolean;
+  depsFailures: number;
+  alerted?: string;
+  failures: Map<string, { n: number; at: number }>;
+}
 const states = new Map<string, State>();
 const stateOf = (roots: KbRoots): State => {
   let s = states.get(roots.kbBase);
@@ -70,7 +76,10 @@ export interface BacklogContext {
   now?: () => number;
 }
 
-export interface BacklogResult { sections?: Section[]; splitDomain?: string }
+export interface BacklogResult {
+  sections?: Section[];
+  splitDomain?: string;
+}
 
 export async function settleBacklog(ctx: BacklogContext): Promise<BacklogResult> {
   const { roots, notify } = ctx;
@@ -78,7 +87,11 @@ export async function settleBacklog(ctx: BacklogContext): Promise<BacklogResult>
   const now = (ctx.now ?? Date.now)();
   const st = stateOf(roots);
   let expired = false;
-  for (const [k, f] of st.failures) if (now - f.at >= BACKLOG_FAILURE_TTL_MS) { st.failures.delete(k); expired = true; }
+  for (const [k, f] of st.failures)
+    if (now - f.at >= BACKLOG_FAILURE_TTL_MS) {
+      st.failures.delete(k);
+      expired = true;
+    }
   const domains = listDomainDirs(roots).filter((d) => !d.startsWith(".") && hasEntriesDir(roots, d));
   const landings = ctx.landings ?? [];
   if (!ctx.sections && !landings.length && st.settled && !expired && st.failures.size === 0 && st.sig === signature(roots, domains)) return {}; // idle
@@ -108,11 +121,17 @@ export async function settleBacklog(ctx: BacklogContext): Promise<BacklogResult>
   const seen = new Set<string>();
   for (const l of landings) {
     const k = keyOf(l.domain, l.sectionId);
-    if (dueKeys.has(k) && !seen.has(k)) { seen.add(k); order.push({ domain: l.domain, id: l.sectionId }); }
+    if (dueKeys.has(k) && !seen.has(k)) {
+      seen.add(k);
+      order.push({ domain: l.domain, id: l.sectionId });
+    }
   }
   for (const c of backlog) {
     const k = keyOf(c.domain, String(c.sec.id));
-    if (!seen.has(k)) { seen.add(k); order.push({ domain: c.domain, id: String(c.sec.id) }); }
+    if (!seen.has(k)) {
+      seen.add(k);
+      order.push({ domain: c.domain, id: String(c.sec.id) });
+    }
   }
   const fail = (domain: string, id: string, why: string) => {
     const k = keyOf(domain, id);
@@ -133,7 +152,16 @@ export async function settleBacklog(ctx: BacklogContext): Promise<BacklogResult>
         try {
           const d = await ctx.makeDeps();
           const inner: Partitioner | undefined = d.partitioner;
-          deps = { ...d, vectors: mergeVectors(d.vectors, ctx.extraVectors ?? []), partitioner: inner && (async (a) => { judgements++; return inner(a); }) };
+          deps = {
+            ...d,
+            vectors: mergeVectors(d.vectors, ctx.extraVectors ?? []),
+            partitioner:
+              inner &&
+              (async (a) => {
+                judgements++;
+                return inner(a);
+              }),
+          };
         } catch (err) {
           if (classifyError(err) === "infra") throw err; // an outage (embedder, disk, network) is the host's to back off on, not a failure of anything here
           st.depsFailures++;
@@ -150,7 +178,10 @@ export async function settleBacklog(ctx: BacklogContext): Promise<BacklogResult>
           out = { sections: current, splitDomain: c.domain };
           break;
         }
-        if (r.outcome === "kept") { out = { sections: current }; break; }
+        if (r.outcome === "kept") {
+          out = { sections: current };
+          break;
+        }
         // "skipped": it was due by the files but nothing could be judged (e.g. its entries are not embedded). Counted like a failure
         // so it ends up in the fallback alert instead of staying oversized silently.
         fail(c.domain, c.id, "nothing to judge");

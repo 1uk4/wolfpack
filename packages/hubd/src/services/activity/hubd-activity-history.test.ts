@@ -15,7 +15,16 @@ afterEach(async () => {
   while (tmp.length) rmSync(tmp.pop()!, { recursive: true, force: true });
 });
 
-const ev = (id: string, verb: string, wolf: string, domain: string, ts: number) => ({ v: 1, id, pack: "", ts, ttlMs: 60_000, actor: { kind: "wolf", wolf }, verb, domain });
+const ev = (id: string, verb: string, wolf: string, domain: string, ts: number) => ({
+  v: 1,
+  id,
+  pack: "",
+  ts,
+  ttlMs: 60_000,
+  actor: { kind: "wolf", wolf },
+  verb,
+  domain,
+});
 const post = (h: HubServer, headers: Record<string, string>, events: unknown[]) =>
   fetch(h.url + "/v1/activity", { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ v: 1, events }) });
 
@@ -37,7 +46,10 @@ async function setup() {
   return { h, wa, wb, get };
 }
 // The fixture hub also has work-ledger rows; these tests look at the activity-store rows only.
-const ids = async (r: Response) => ((await r.json()) as { items: { id: string; source: string; workspace?: string }[] }).items.filter((x) => x.source === "activity").map((x) => `${x.id}@${x.workspace}`);
+const ids = async (r: Response) =>
+  ((await r.json()) as { items: { id: string; source: string; workspace?: string }[] }).items
+    .filter((x) => x.source === "activity")
+    .map((x) => `${x.id}@${x.workspace}`);
 
 describe("GET /v1/activity/history", () => {
   it("owner sees every workspace newest first; a worker token only its subscribed workspace", async () => {

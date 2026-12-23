@@ -7,7 +7,7 @@ The control plane for wolfpack agents: a Next.js app that is built as a static e
 - `src/shared`: transport, query layer, thread and chat state, UI primitives, keyboard registry.
 - `src/systems`: feature areas (chat, memory, knowledge, work, settings, graph and others). A system imports only itself and `src/shared`.
 - `static-shell/`: the Next app that mounts the systems and produces `static-shell/out`.
-- `eslint-rules/`, `scripts/`: local lint rules, test runner, UI guard, 390px smoke check.
+- `eslint-rules/`, `scripts/`: local oxlint rules (JS plugins), test runner, UI guard, 390px smoke check.
 
 ## Develop
 
@@ -15,12 +15,12 @@ The control plane for wolfpack agents: a Next.js app that is built as a static e
 pnpm dev          # next dev static-shell, http://localhost:3000
 pnpm build        # next build static-shell
 pnpm build:static # build the workspace packages, then the static export
-pnpm lint
+pnpm lint         # oxlint, whole repo (run from any folder)
 pnpm typecheck
 pnpm test         # whole suite (CI); agents use `wolfpack run test`
 ```
 
-Agents run console tests only as `wolfpack run test -- run apps/console/tests/<file>`. More docs: the repo-root [`docs/`](../../docs), [`docs/keyboard.md`](docs/keyboard.md) for shortcuts, [`docs/desktop-release.md`](docs/desktop-release.md) for desktop builds.
+Agents run console tests only as `wolfpack run test -- run apps/console/src/<file>`. More docs: the repo-root [`docs/`](../../docs), [`docs/keyboard.md`](docs/keyboard.md) for shortcuts, [`docs/desktop-release.md`](docs/desktop-release.md) for desktop builds.
 
 ## Hub relay mode (default with a hub)
 

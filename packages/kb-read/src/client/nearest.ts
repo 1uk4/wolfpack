@@ -17,7 +17,9 @@ export interface NearestEntry {
 }
 
 const STOP = new Set(
-  "the and for are was were with that this from into over under what when which who how why not but can has have had its our their they them then than also use used using only one two all any more most per via each other about after before between both should would could will may might onto out off".split(" ")
+  "the and for are was were with that this from into over under what when which who how why not but can has have had its our their they them then than also use used using only one two all any more most per via each other about after before between both should would could will may might onto out off".split(
+    " ",
+  ),
 );
 
 /** Lowercase word stems of 3+ letters, minus stop words. */

@@ -10,7 +10,16 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ACTIVITY_BATCH_MAX, ACTIVITY_TTL_MAX_MS, sanitizeActivityTitle, type ActivityActor, type ActivityDetail, type ActivityEvent, type ActivityTarget, type ActivityVerb } from "@wolfpack/protocol";
+import {
+  ACTIVITY_BATCH_MAX,
+  ACTIVITY_TTL_MAX_MS,
+  sanitizeActivityTitle,
+  type ActivityActor,
+  type ActivityDetail,
+  type ActivityEvent,
+  type ActivityTarget,
+  type ActivityVerb,
+} from "@wolfpack/protocol";
 import { hub as hubPort } from "../adapters/hub.js";
 import type { HubTarget as HubEventsTarget } from "../ports/hub.js";
 
@@ -28,6 +37,7 @@ const ACTIVITY_DEFAULT_TTL_MS: Record<string, number> = {
   "memory-observe": 20 * 60_000, // 4x the 5 min pool beat; the hub keeps the last one per wolf for the console's bars
   "needs-you": 60 * 60_000,
   answered: 60_000,
+  "runaway-killed": 24 * 60 * 60_000, // an owner-facing alarm; the live-feed TTL is capped at ACTIVITY_TTL_MAX_MS (1 h). The persisted record (history) is what the Pack banner reads
 };
 const FALLBACK_TTL_MS = 60_000;
 /** Live-only verbs: stale after an outage, so they never go through the outbox lane. Everything else is durable. */
@@ -80,17 +90,29 @@ export class ActivityPublisher {
   private stopped = false;
   private loggedUnsupported = false;
   private loggedFail = false;
-  private readonly o: Required<Omit<ActivityPublisherOptions, "target" | "wolf" | "log" | "fetchImpl" | "lane">> & Pick<ActivityPublisherOptions, "target" | "wolf" | "log" | "fetchImpl" | "lane">;
+  private readonly o: Required<Omit<ActivityPublisherOptions, "target" | "wolf" | "log" | "fetchImpl" | "lane">> &
+    Pick<ActivityPublisherOptions, "target" | "wolf" | "log" | "fetchImpl" | "lane">;
 
   constructor(opts: ActivityPublisherOptions) {
     this.o = {
-      queueMax: 500, flushMs: 1000, flushAt: 50, timeoutMs: 3000, breakerAfter: 5, breakerCooldownMs: 60_000,
-      notSupportedBackoffMs: 10 * 60_000, random: Math.random, ...opts,
+      queueMax: 500,
+      flushMs: 1000,
+      flushAt: 50,
+      timeoutMs: 3000,
+      breakerAfter: 5,
+      breakerCooldownMs: 60_000,
+      notSupportedBackoffMs: 10 * 60_000,
+      random: Math.random,
+      ...opts,
     };
   }
 
-  get droppedCount(): number { return this.dropped; }
-  get queued(): number { return this.queue.length; }
+  get droppedCount(): number {
+    return this.dropped;
+  }
+  get queued(): number {
+    return this.queue.length;
+  }
 
   /** Queue an event. Sync, never throws. */
   emit(d: ActivityDraft): void {
@@ -117,7 +139,9 @@ export class ActivityPublisher {
       }
       this.queue.push(ev);
       this.schedule(this.queue.length >= this.o.flushAt ? 0 : this.o.flushMs);
-    } catch { /* never fail a caller */ }
+    } catch {
+      /* never fail a caller */
+    }
   }
 
   /** Hand a durable event to workerd: temp file, then rename, so workerd never reads half a file. False when it could not be written (the direct path takes over). */
@@ -141,7 +165,10 @@ export class ActivityPublisher {
       clearTimeout(this.timer);
     }
     const wait = Math.max(ms, this.blockedUntil - Date.now());
-    this.timer = setTimeout(() => { this.timer = undefined; void this.flush(); }, wait);
+    this.timer = setTimeout(() => {
+      this.timer = undefined;
+      void this.flush();
+    }, wait);
     this.timer.unref?.();
   }
 
@@ -157,7 +184,10 @@ export class ActivityPublisher {
       try {
         ({ ok, status } = await hubPort().publishActivity(this.o.target, batch, { timeoutMs, ...(this.o.fetchImpl ? { fetch: this.o.fetchImpl } : {}) }));
       } catch (e) {
-        if (!this.loggedFail) { this.loggedFail = true; this.o.log?.(`activity publish: ${e instanceof Error ? e.message.slice(0, 120) : "failed"}`); }
+        if (!this.loggedFail) {
+          this.loggedFail = true;
+          this.o.log?.(`activity publish: ${e instanceof Error ? e.message.slice(0, 120) : "failed"}`);
+        }
       }
       this.inflight = false;
       if (ok) {
@@ -168,17 +198,20 @@ export class ActivityPublisher {
         const why = status === 404 ? "hub does not support /v1/activity" : `hub refused the activity token (${status})`;
         this.queue = [];
         this.blockedUntil = Date.now() + this.o.notSupportedBackoffMs;
-        if (!this.loggedUnsupported) { this.loggedUnsupported = true; this.o.log?.(`activity publish: ${why}; pausing 10 min`); }
+        if (!this.loggedUnsupported) {
+          this.loggedUnsupported = true;
+          this.o.log?.(`activity publish: ${why}; pausing 10 min`);
+        }
       } else {
         // the batch is lost (activity is ephemeral); back off, and open the breaker after repeated failures
         this.fails++;
-        const backoff = this.fails >= this.o.breakerAfter
-          ? this.o.breakerCooldownMs
-          : Math.min(1000 * 2 ** this.fails, 30_000) * (0.5 + this.o.random() / 2);
+        const backoff = this.fails >= this.o.breakerAfter ? this.o.breakerCooldownMs : Math.min(1000 * 2 ** this.fails, 30_000) * (0.5 + this.o.random() / 2);
         this.blockedUntil = Date.now() + backoff;
       }
       if (this.queue.length > 0) this.schedule(this.queue.length >= this.o.flushAt ? 0 : this.o.flushMs);
-    } catch { this.inflight = false; }
+    } catch {
+      this.inflight = false;
+    }
   }
 
   /** Best-effort final flush with a short timeout; later emits are ignored. */
@@ -186,7 +219,11 @@ export class ActivityPublisher {
     if (this.timer) clearTimeout(this.timer);
     this.timer = undefined;
     this.blockedUntil = 0;
-    try { await this.flush(500); } catch { /* ignore */ }
+    try {
+      await this.flush(500);
+    } catch {
+      /* ignore */
+    }
     this.stopped = true;
   }
 }

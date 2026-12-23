@@ -26,8 +26,8 @@ const FIRST_IN_TEXT = new RegExp(`(?<![\\w/.:@#-])${ID_SOURCE}(?![\\w-])`);
 
 /** The first full `work-<domain>-<id>` in `text` (a commit subject), or null. */
 export function findWorkId(text: string): string | null {
-	const m = FIRST_IN_TEXT.exec(text)?.[0] ?? null;
-	return m && looksRandom(m) ? m : null;
+  const m = FIRST_IN_TEXT.exec(text)?.[0] ?? null;
+  return m && looksRandom(m) ? m : null;
 }
 
 /** Marker origin of a rewritten id link. */
@@ -38,75 +38,75 @@ const looksRandom = (id: string): boolean => !/^[a-z]{7}$/.test(id.slice(id.leng
 
 /** The full id behind a rewritten link href, or null (also for a malformed escape). */
 export function workIdFromHref(href: string | undefined): string | null {
-	if (!href?.startsWith(WORK_LINK_PREFIX)) return null;
-	let id: string;
-	try {
-		id = decodeURIComponent(href.slice(WORK_LINK_PREFIX.length));
-	} catch {
-		return null;
-	}
-	return isFullWorkId(id) ? id : null;
+  if (!href?.startsWith(WORK_LINK_PREFIX)) return null;
+  let id: string;
+  try {
+    id = decodeURIComponent(href.slice(WORK_LINK_PREFIX.length));
+  } catch {
+    return null;
+  }
+  return isFullWorkId(id) ? id : null;
 }
 
 // Spans never rewritten, in priority order: inline code, link/image syntax, autolinks, bare URLs.
 const SKIP = /(`+)[\s\S]*?\1|!?\[[^\]\n]*\](?:\([^)\n]*\)|\[[^\]\n]*\])?|<[^>\n]+>|https?:\/\/[^\s<>)]+/g;
 
 function linkifyText(text: string): string {
-	let out = "";
-	let last = 0;
-	const rewrite = (s: string) => s.replace(IN_TEXT, (id) => (looksRandom(id) ? `[${shortWorkId(id)}](${WORK_LINK_PREFIX}${encodeURIComponent(id)})` : id));
-	for (const m of text.matchAll(SKIP)) {
-		out += rewrite(text.slice(last, m.index)) + m[0];
-		last = m.index! + m[0].length;
-	}
-	return out + rewrite(text.slice(last));
+  let out = "";
+  let last = 0;
+  const rewrite = (s: string) => s.replace(IN_TEXT, (id) => (looksRandom(id) ? `[${shortWorkId(id)}](${WORK_LINK_PREFIX}${encodeURIComponent(id)})` : id));
+  for (const m of text.matchAll(SKIP)) {
+    out += rewrite(text.slice(last, m.index)) + m[0];
+    last = m.index! + m[0].length;
+  }
+  return out + rewrite(text.slice(last));
 }
 
 const LIST_ITEM = /^[ \t]{0,3}(?:[-*+]|\d+[.)])[ \t]/;
 const INDENTED = /^(?: {4}|\t)/;
 
 export function linkifyWorkIds(markdown: string): string {
-	if (!markdown.includes("work-")) return markdown;
-	const out: string[] = [];
-	const inFence = fenceTracker();
-	let buf: string[] = [];
-	const flush = () => {
-		if (buf.length) out.push(linkifyText(buf.join("\n")));
-		buf = [];
-	};
-	let prevBlank = true;
-	let inList = false;
-	let indentedCode = false;
-	for (const line of markdown.split("\n")) {
-		const blank = line.trim() === "";
-		if (inFence(line)) {
-			flush();
-			out.push(line);
-			prevBlank = false;
-			indentedCode = false;
-			continue;
-		}
-		// Indented code: 4+ spaces after a blank line (or the start), outside a list; blank lines inside it stay code.
-		if (!blank && INDENTED.test(line) && !inList && (prevBlank || indentedCode)) {
-			flush();
-			out.push(line);
-			indentedCode = true;
-			prevBlank = false;
-			continue;
-		}
-		if (blank && indentedCode) {
-			flush();
-			out.push(line);
-			prevBlank = true;
-			continue;
-		}
-		indentedCode = false;
-		if (!blank && !INDENTED.test(line)) inList = LIST_ITEM.test(line) || (inList && /^[ \t]/.test(line));
-		if (blank) {
-			prevBlank = true;
-		} else prevBlank = false;
-		buf.push(line);
-	}
-	flush();
-	return out.join("\n");
+  if (!markdown.includes("work-")) return markdown;
+  const out: string[] = [];
+  const inFence = fenceTracker();
+  let buf: string[] = [];
+  const flush = () => {
+    if (buf.length) out.push(linkifyText(buf.join("\n")));
+    buf = [];
+  };
+  let prevBlank = true;
+  let inList = false;
+  let indentedCode = false;
+  for (const line of markdown.split("\n")) {
+    const blank = line.trim() === "";
+    if (inFence(line)) {
+      flush();
+      out.push(line);
+      prevBlank = false;
+      indentedCode = false;
+      continue;
+    }
+    // Indented code: 4+ spaces after a blank line (or the start), outside a list; blank lines inside it stay code.
+    if (!blank && INDENTED.test(line) && !inList && (prevBlank || indentedCode)) {
+      flush();
+      out.push(line);
+      indentedCode = true;
+      prevBlank = false;
+      continue;
+    }
+    if (blank && indentedCode) {
+      flush();
+      out.push(line);
+      prevBlank = true;
+      continue;
+    }
+    indentedCode = false;
+    if (!blank && !INDENTED.test(line)) inList = LIST_ITEM.test(line) || (inList && /^[ \t]/.test(line));
+    if (blank) {
+      prevBlank = true;
+    } else prevBlank = false;
+    buf.push(line);
+  }
+  flush();
+  return out.join("\n");
 }

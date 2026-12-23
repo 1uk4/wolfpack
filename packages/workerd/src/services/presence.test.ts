@@ -20,9 +20,28 @@ function stub(listen: number | string): Promise<Server> {
   cleanup.push(() => s.close());
   return new Promise((r) => s.listen(listen as never, () => r(s)));
 }
-const child = (name: string, url: string | null) => ({ name, state: "online" as const, pid: 1, url, adopted: false, restarts: 0, failures: 0, nextRestartInMs: null, logFile: "" });
+const child = (name: string, url: string | null) => ({
+  name,
+  state: "online" as const,
+  pid: 1,
+  url,
+  adopted: false,
+  restarts: 0,
+  failures: 0,
+  nextRestartInMs: null,
+  logFile: "",
+});
 
-function reporter(children: ReturnType<typeof child>[], over: { enabled?: boolean; keys?: () => InventoryEntry["keys"]; busy?: (name: string) => Promise<boolean>; transport?: (name: string) => "api" | "subscription"; updateState?: () => UpdateState | undefined } = {}) {
+function reporter(
+  children: ReturnType<typeof child>[],
+  over: {
+    enabled?: boolean;
+    keys?: () => InventoryEntry["keys"];
+    busy?: (name: string) => Promise<boolean>;
+    transport?: (name: string) => "api" | "subscription";
+    updateState?: () => UpdateState | undefined;
+  } = {},
+) {
   const sent: InventoryEntry[][] = [];
   const r = createPresenceReporter({
     hostId: "my-hub-wolves",
@@ -50,7 +69,12 @@ describe("workerd presence reporter", () => {
     cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
     await stub(join(dir, "serve.sock"));
     const port = (tcp.address() as { port: number }).port;
-    const { r, sent } = reporter([child("tcpwolf", `http://127.0.0.1:${port}`), child("sockwolf", `unix:${join(dir, "serve.sock")}`), child("deadwolf", "http://127.0.0.1:1"), child("nourl", null)]);
+    const { r, sent } = reporter([
+      child("tcpwolf", `http://127.0.0.1:${port}`),
+      child("sockwolf", `unix:${join(dir, "serve.sock")}`),
+      child("deadwolf", "http://127.0.0.1:1"),
+      child("nourl", null),
+    ]);
     await r.report();
     const e = sent.at(-1)!;
     expect(e[0]).toEqual({ machine: "my-hub", kind: "workerd", id: "my-hub-wolves", version: "0.1.5", channel: "main", uptimeS: expect.any(Number) });
@@ -66,7 +90,10 @@ describe("workerd presence reporter", () => {
   });
 
   it("reports per-slot key presence on the workerd entry only, and the entry schema accepts it", async () => {
-    const keys = [{ slot: "anthropic", present: true, masked: "••••abcd", source: "pack" as const, shadowsEnv: true }, { slot: "deepgram", present: false }];
+    const keys = [
+      { slot: "anthropic", present: true, masked: "••••abcd", source: "pack" as const, shadowsEnv: true },
+      { slot: "deepgram", present: false },
+    ];
     const { r, sent } = reporter([child("nourl", null)], { keys: () => keys });
     await r.report();
     const e = sent.at(-1)!;
@@ -106,7 +133,11 @@ describe("workerd presence reporter", () => {
     cleanup.push(() => big.close());
     await new Promise<void>((r) => big.listen(0, () => r()));
     const p = (s: Server) => (s.address() as { port: number }).port;
-    const { r, sent } = reporter([child("drip", `http://127.0.0.1:${p(drip)}`), child("big", `http://127.0.0.1:${p(big)}`), child("ftp", "ftp://127.0.0.1:21")]);
+    const { r, sent } = reporter([
+      child("drip", `http://127.0.0.1:${p(drip)}`),
+      child("big", `http://127.0.0.1:${p(big)}`),
+      child("ftp", "ftp://127.0.0.1:21"),
+    ]);
     const t0 = Date.now();
     await r.report();
     expect(Date.now() - t0).toBeLessThan(1_500);
@@ -115,7 +146,19 @@ describe("workerd presence reporter", () => {
   });
 
   it("puts the host's failed or installing update state on its own workerd entry only", async () => {
-    const failed: UpdateState = { target: "pack", host: "my-hub", component: "workerd", state: "failed", current: "0.1.9", latest: "0.1.10", progress: null, lastCheck: null, channel: "stable", auto: "on", error: { code: "checksum", message: "The download did not match.", retryable: true } };
+    const failed: UpdateState = {
+      target: "pack",
+      host: "my-hub",
+      component: "workerd",
+      state: "failed",
+      current: "0.1.9",
+      latest: "0.1.10",
+      progress: null,
+      lastCheck: null,
+      channel: "stable",
+      auto: "on",
+      error: { code: "checksum", message: "The download did not match.", retryable: true },
+    };
     const { r, sent } = reporter([child("alpha", null)], { updateState: () => failed });
     await r.report();
     expect(sent[0]!.find((e) => e.kind === "workerd")!.updateState).toEqual(failed);
@@ -180,17 +223,23 @@ describe("workerd presence wolves[]", () => {
       { id: "t2", waiting: -3 },
       { id: "t3", waiting: 0, step: "running" },
     ];
-    const s = createServer((_req, res) => res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ ok: true, service: "wolfd", version: "0.1.15", threads })));
+    const s = createServer((_req, res) =>
+      res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ ok: true, service: "wolfd", version: "0.1.15", threads })),
+    );
     cleanup.push(() => (s.closeAllConnections(), s.close()));
     await new Promise<void>((r) => s.listen(0, () => r()));
     const url = `http://127.0.0.1:${(s.address() as { port: number }).port}`;
     const { r, sent } = presenceReporter([child("alpha", url)]);
     await r.report();
     expect(sent.at(-1)).toEqual([
-      { name: "alpha", state: "online", threads: [
-        { id: "t1", waiting: 2, step: "tool", task: "work-demo-abc", focus: { workspace: "acme", itemId: null, since: 5 } },
-        { id: "t3", waiting: 0, step: "running" },
-      ] },
+      {
+        name: "alpha",
+        state: "online",
+        threads: [
+          { id: "t1", waiting: 2, step: "tool", task: "work-demo-abc", focus: { workspace: "acme", itemId: null, since: 5 } },
+          { id: "t3", waiting: 0, step: "running" },
+        ],
+      },
     ]);
   });
 

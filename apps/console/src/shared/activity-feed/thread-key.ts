@@ -4,5 +4,5 @@
  * Both give `howler/feature-x`. Idempotent. An id prefixed with ANOTHER wolf (`alpha/x` under `howler`) is treated as a slug: `howler/alpha/x`.
  */
 export function threadKey(wolf: string, threadId: string): string {
-	return threadId.startsWith(`${wolf}/`) ? threadId : `${wolf}/${threadId}`;
+  return threadId.startsWith(`${wolf}/`) ? threadId : `${wolf}/${threadId}`;
 }

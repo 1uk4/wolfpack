@@ -152,8 +152,6 @@ export type Maturity = z.infer<typeof Maturity>;
 export const Currency = z.enum(["live", "snapshot", "archived"]);
 export type Currency = z.infer<typeof Currency>;
 
-
-
 /** Typed, directional relationships. Replaces the flat, LLM-authored `related[]`
  *  that produced invented slugs. (NEW — see analysis note.)
  *  - see_also/similar  : DERIVED from embedding k-NN (deterministic)
@@ -254,10 +252,7 @@ export function coerceProperties(raw: unknown): Record<string, string> {
 
 /** Kind: a known kind, OR `other` which MUST carry a staging tag. You cannot
  *  construct an `other` kind without a tag — the compiler forbids it. */
-export const Kind = z.discriminatedUnion("type", [
-  z.object({ type: z.enum(ENTRY_KINDS) }),
-  z.object({ type: z.literal("other"), tag: Slug }),
-]);
+export const Kind = z.discriminatedUnion("type", [z.object({ type: z.enum(ENTRY_KINDS) }), z.object({ type: z.literal("other"), tag: Slug })]);
 export type Kind = z.infer<typeof Kind>;
 
 /** Models sometimes return `kind: "architecture"` instead of `{type: "architecture"}`. Known kind strings are lifted; others still fail validation. */
@@ -298,22 +293,16 @@ export const LlmOpinion = z.object({
   supersedesDecision: z.boolean().optional(),
   /** Material about a SECOND subject, returned when the prompt allows it: the
    *  sweep routes it like a new contribution instead of growing this entry. */
-  overflow: z
-    .object({ title: z.string().min(3).max(140), summary: z.string().min(1), detail: z.string().min(1) })
-    .optional(),
+  overflow: z.object({ title: z.string().min(3).max(140), summary: z.string().min(1), detail: z.string().min(1) }).optional(),
   confidence: Confidence,
   /** Controlled facet values the model is confident about. Unknown keys and
    *  non-slug values are stripped (coerceFacets) rather than failing the parse,
    *  so a bad facet never strands the entry. */
-  facets: z
-    .preprocess(coerceFacets, z.partialRecord(z.enum(FACET_KEYS), Slug))
-    .default({}),
+  facets: z.preprocess(coerceFacets, z.partialRecord(z.enum(FACET_KEYS), Slug)).default({}),
   /** Open structured attributes from the source that are NOT classification
    *  axes (host, region, test-count, …). Keys normalized, values stringified,
    *  bag bounded; junk is dropped rather than failing the parse. */
-  properties: z
-    .preprocess(coerceProperties, z.record(z.string(), z.string()))
-    .default({}),
+  properties: z.preprocess(coerceProperties, z.record(z.string(), z.string())).default({}),
   /** Candidate semantic relations as (kind, free-text target hint). Code resolves
    *  the hint to a real EntryId via embeddings; unresolved hints are DROPPED. */
   proposedRelations: z
@@ -423,7 +412,7 @@ export const Entry = Object.assign(
     const r = raw as Record<string, unknown>;
     return { ...r, workspace: r.workspace ?? r.domain, domain: r.domain ?? r.workspace };
   }, EntryObject),
-  { shape: EntryObject.shape }
+  { shape: EntryObject.shape },
 );
 export type Entry = z.infer<typeof EntryObject>;
 
@@ -433,22 +422,14 @@ export type Entry = z.infer<typeof EntryObject>;
 
 /** Resolve an LLM relation hint to a real id. Injected so the resolver (embedding
  *  nearest-neighbor + id lookup) stays in the engine and this file stays pure. */
-export type RelationResolver = (
-  hint: string,
-  kind: RelationKind
-) => { target: EntryId; weight?: number } | null;
+export type RelationResolver = (hint: string, kind: RelationKind) => { target: EntryId; weight?: number } | null;
 
 /**
  * Compose the final Entry. Deterministic: given the same inputs it always yields
  * the same Entry. Illegal opinion is already impossible (parsed by LlmOpinion);
  * here we additionally guarantee referential integrity and derive lifecycle.
  */
-export function assembleEntry(input: {
-  opinion: LlmOpinion;
-  facts: DerivedFacts;
-  overrides?: CuratorOverrides;
-  resolve: RelationResolver;
-}): Entry {
+export function assembleEntry(input: { opinion: LlmOpinion; facts: DerivedFacts; overrides?: CuratorOverrides; resolve: RelationResolver }): Entry {
   const { opinion, facts, overrides = {}, resolve } = input;
 
   // Resolve LLM-proposed edges to real ids; drop the unresolvable (no invented
@@ -456,30 +437,20 @@ export function assembleEntry(input: {
   const resolved: Relation[] = [];
   for (const p of opinion.proposedRelations) {
     const hit = resolve(p.targetHint, p.kind);
-    if (hit && hit.target !== facts.id)
-      resolved.push({ kind: p.kind, target: hit.target, source: "llm", weight: hit.weight });
+    if (hit && hit.target !== facts.id) resolved.push({ kind: p.kind, target: hit.target, source: "llm", weight: hit.weight });
   }
   const seen = new Set<string>();
-  const relations = [...facts.relations, ...resolved, ...(overrides.pinnedRelations ?? [])]
-    .filter((r) => {
-      const k = `${r.kind}:${r.target}`;
-      return r.target !== facts.id && !seen.has(k) && seen.add(k);
-    });
+  const relations = [...facts.relations, ...resolved, ...(overrides.pinnedRelations ?? [])].filter((r) => {
+    const k = `${r.kind}:${r.target}`;
+    return r.target !== facts.id && !seen.has(k) && seen.add(k);
+  });
 
   // Maturity: curator wins; else derive from confidence + relations.
-  const maturity: Maturity =
-    overrides.maturity ??
-    (relations.length === 0
-      ? "stub"
-      : opinion.confidence === "low"
-        ? "draft"
-        : "active");
+  const maturity: Maturity = overrides.maturity ?? (relations.length === 0 ? "stub" : opinion.confidence === "low" ? "draft" : "active");
 
   // Section: curator pin wins, else use routed section.
   const section = overrides.pinnedSection ?? facts.section;
-  const placement: Placement = overrides.pinnedSection
-    ? { basis: "curator-pinned", fit: 1.0 }
-    : facts.placement;
+  const placement: Placement = overrides.pinnedSection ? { basis: "curator-pinned", fit: 1.0 } : facts.placement;
 
   return Entry.parse({
     id: facts.id,

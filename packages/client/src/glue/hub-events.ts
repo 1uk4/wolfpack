@@ -56,7 +56,12 @@ export function watchApprovals(
           rejected = false;
           const f = frame as { type?: string; workspace?: string; data?: Record<string, unknown> };
           if (f.type === "workspace.instructions-changed" && typeof f.data?.workspace === "string") {
-            opts.onInstructionsChanged?.({ workspace: f.data.workspace, name: String(f.data.name), revision: Number(f.data.revision), deleted: f.data.deleted === true });
+            opts.onInstructionsChanged?.({
+              workspace: f.data.workspace,
+              name: String(f.data.name),
+              revision: Number(f.data.revision),
+              deleted: f.data.deleted === true,
+            });
             continue;
           }
           let ev: Partial<ApprovedRequest> & { type?: string };
@@ -66,14 +71,34 @@ export function watchApprovals(
           } else if (f.type === "work.archived" && typeof f.data?.itemId === "string") {
             // Typed (F6: archived is a flag): the item was archived, by an approved request or directly. No request id; the key dedupes it against `request.decided`.
             ev = { itemId: f.data.itemId, kind: "archive", status: "approved", ...(f.workspace ? { domain: f.workspace } : {}) };
-          } else if (f.type === "request.decided" && f.data?.decision === "approved" && typeof f.data.itemId === "string" && (f.data.kind === "archive" || f.data.kind === "reassign")) {
-            ev = { requestId: String(f.data.requestId), itemId: f.data.itemId, kind: f.data.kind, status: "approved", ...(f.workspace ? { domain: f.workspace } : {}) };
+          } else if (
+            f.type === "request.decided" &&
+            f.data?.decision === "approved" &&
+            typeof f.data.itemId === "string" &&
+            (f.data.kind === "archive" || f.data.kind === "reassign")
+          ) {
+            ev = {
+              requestId: String(f.data.requestId),
+              itemId: f.data.itemId,
+              kind: f.data.kind,
+              status: "approved",
+              ...(f.workspace ? { domain: f.workspace } : {}),
+            };
           } else continue;
-          const key = ev.kind === "graduate" ? `graduate:${ev.itemId}` : ev.kind === "archive" && !ev.requestId ? `archive:${ev.itemId}` : `request:${ev.requestId ?? `${ev.kind}:${ev.itemId}`}`;
+          const key =
+            ev.kind === "graduate"
+              ? `graduate:${ev.itemId}`
+              : ev.kind === "archive" && !ev.requestId
+                ? `archive:${ev.itemId}`
+                : `request:${ev.requestId ?? `${ev.kind}:${ev.itemId}`}`;
           if (handled.has(key)) continue;
           handled.add(key);
           if (handled.size > 500) handled.delete(handled.values().next().value as string);
-          try { await onApproved(ev as ApprovedRequest); } catch (e) { log(`approval ${ev.requestId ?? ev.itemId}: ${e instanceof Error ? e.message : String(e)}`); }
+          try {
+            await onApproved(ev as ApprovedRequest);
+          } catch (e) {
+            log(`approval ${ev.requestId ?? ev.itemId}: ${e instanceof Error ? e.message : String(e)}`);
+          }
         }
       } catch (e) {
         if (ctl.signal.aborted) return;
@@ -84,7 +109,14 @@ export function watchApprovals(
       await new Promise((r) => {
         const t = setTimeout(r, rejected ? 60_000 : Math.min(retryMs * 2 ** Math.min(fails, 5), 60_000));
         t.unref();
-        ctl.signal.addEventListener("abort", () => { clearTimeout(t); r(undefined); }, { once: true });
+        ctl.signal.addEventListener(
+          "abort",
+          () => {
+            clearTimeout(t);
+            r(undefined);
+          },
+          { once: true },
+        );
       });
     }
   })();

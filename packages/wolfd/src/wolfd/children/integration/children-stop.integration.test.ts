@@ -78,7 +78,8 @@ async function bootToolChild(env?: Record<string, string>): Promise<{ w: TestWol
     const text = typeof last.content === "string" ? last.content : (last.content as Array<{ type: string; text?: string }>).map((b) => b.text ?? "").join("");
     if (!child) {
       if (last.role === "toolResult") return fauxAssistantMessage("spawned");
-      if (text.startsWith("spawn:")) return fauxAssistantMessage(fauxToolCall("subagent", { agent: "tester", task: "SLOW work", name: "tester" }), { stopReason: "toolUse" });
+      if (text.startsWith("spawn:"))
+        return fauxAssistantMessage(fauxToolCall("subagent", { agent: "tester", task: "SLOW work", name: "tester" }), { stopReason: "toolUse" });
       return fauxAssistantMessage("parent ack");
     }
     if (last.role === "user") return fauxAssistantMessage(fauxToolCall("grep", { pattern: "x", path: "." }), { stopReason: "toolUse" });
@@ -149,7 +150,9 @@ describe("what counts as a stop", () => {
     const { w, childId, open } = await bootToolChild();
     await new Promise((r) => setTimeout(r, 150));
     await idleKill(w, childId);
-    await vi.waitFor(async () => expect((await w.client.getLedger!(childId)).some((e) => e.kind === "steer" || e.kind === "resume")).toBe(true), { timeout: 5000 });
+    await vi.waitFor(async () => expect((await w.client.getLedger!(childId)).some((e) => e.kind === "steer" || e.kind === "resume")).toBe(true), {
+      timeout: 5000,
+    });
     open();
     await vi.waitFor(async () => expect((await w.client.listChildren!(w.home))[0]!.state).toBe("done"), { timeout: 5000 });
     const ledger = await w.client.getLedger!(childId);
@@ -160,7 +163,8 @@ describe("what counts as a stop", () => {
     expect(steer).toMatch(/do not repeat a commit, push or merge that already happened/);
   });
 
-  const resumeTexts = async (w: TestWolf, id: string) => (await w.client.getLedger!(id)).filter((e) => e.kind === "steer" || e.kind === "resume").map((e) => e.text ?? "");
+  const resumeTexts = async (w: TestWolf, id: string) =>
+    (await w.client.getLedger!(id)).filter((e) => e.kind === "steer" || e.kind === "resume").map((e) => e.text ?? "");
   const errorTexts = async (w: TestWolf, id: string) => (await w.client.getLedger!(id)).filter((e) => e.kind === "error").map((e) => e.text ?? "");
 
   it("a real stall-watchdog abort is resumed once with a neutral nudge and named as a stall, not as the 90 s idle timeout", async () => {
@@ -219,7 +223,9 @@ describe("what counts as a stop", () => {
     const { w, childId } = await bootToolChild();
     await new Promise((r) => setTimeout(r, 150));
     await idleKill(w, childId);
-    await vi.waitFor(async () => expect((await w.client.getLedger!(childId)).some((e) => e.kind === "steer" || e.kind === "resume")).toBe(true), { timeout: 5000 });
+    await vi.waitFor(async () => expect((await w.client.getLedger!(childId)).some((e) => e.kind === "steer" || e.kind === "resume")).toBe(true), {
+      timeout: 5000,
+    });
     await idleKill(w, childId);
     await vi.waitFor(async () => expect((await w.client.listChildren!(w.home))[0]!.state).toBe("failed"), { timeout: 5000 });
     const texts = (await w.client.getLedger!(childId)).map((e) => e.text ?? "");

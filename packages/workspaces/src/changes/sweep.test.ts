@@ -14,7 +14,9 @@ describe("change snapshot sweep", () => {
       expect(existsSync(join(den, "changes", "live-1"))).toBe(true);
       expect(existsSync(join(den, "changes", "dead-1"))).toBe(false);
       expect(await sweepChangeSnapshots(join(den, "nope"), [])).toEqual([]);
-    } finally { rmSync(den, { recursive: true, force: true }); }
+    } finally {
+      rmSync(den, { recursive: true, force: true });
+    }
   });
 
   it("keeps a live thread whose id contains a slash and removes a dead one", async () => {
@@ -29,6 +31,9 @@ describe("change snapshot sweep", () => {
       expect(await sweepChangeSnapshots(den, ["ada/home"])).toEqual(["ada/dead"]);
       expect(existsSync(join(den, "changes", "ada%2Fhome"))).toBe(true);
       expect(existsSync(join(den, "changes", "ada%2Fdead"))).toBe(false);
-    } finally { rmSync(den, { recursive: true, force: true }); rmSync(root, { recursive: true, force: true }); }
+    } finally {
+      rmSync(den, { recursive: true, force: true });
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

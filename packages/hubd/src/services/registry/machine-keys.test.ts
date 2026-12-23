@@ -6,7 +6,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createMachineKeys } from "./machine-keys.js";
 
 let dir = "";
-beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "hubd-mkfile-")); });
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "hubd-mkfile-"));
+});
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 const PK = "A".repeat(43);
 

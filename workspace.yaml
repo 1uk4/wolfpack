@@ -10,7 +10,7 @@ adapter:
   config:
     homeBranch: wolf/1uk4
     releaseBranch: stable
-    merge: rebase-ff       # a task branch is rebased, then fast-forwarded onto its feature branch
+    merge: rebase-ff # a task branch is rebased, then fast-forwarded onto its feature branch
     worktrees: ./workspaces # relative to the wolf home, like wolf.yaml workspaces.root
     autosquash: false
 standards:

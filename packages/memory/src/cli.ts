@@ -109,7 +109,7 @@ async function main(): Promise<void> {
     const emitted = stats.emitted;
     console.log(`  distill: ${stats.distilled} distilled, ${stats.split} split, ${stats.held} held, ${stats.pending} pending`);
     console.log(
-      `emit-den: ${emitted} deltas from ${topics.length} topics (${archived.length} archived, ${pending.length} pending) \u2192 ${kbRoots.opsRoot}/inbox/${wolfName}`
+      `emit-den: ${emitted} deltas from ${topics.length} topics (${archived.length} archived, ${pending.length} pending) \u2192 ${kbRoots.opsRoot}/inbox/${wolfName}`,
     );
     return;
   }
@@ -121,16 +121,12 @@ async function main(): Promise<void> {
     sessionIds = [flags.session];
   } else if (flags.all) {
     const allSessions = listSessionIds(resolvedMemory);
-    const done = new Set(
-      getConsolidatedSessions(resolvedDen).map((s) => s.sessionId)
-    );
+    const done = new Set(getConsolidatedSessions(resolvedDen).map((s) => s.sessionId));
     sessionIds = allSessions.filter((s) => !done.has(s));
   } else {
     // Default: show available sessions
     const allSessions = listSessionIds(resolvedMemory);
-    const done = new Set(
-      getConsolidatedSessions(resolvedDen).map((s) => s.sessionId)
-    );
+    const done = new Set(getConsolidatedSessions(resolvedDen).map((s) => s.sessionId));
     const pending = allSessions.filter((s) => !done.has(s));
 
     console.log(`Wolf: ${wolfName}`);
@@ -177,8 +173,7 @@ async function main(): Promise<void> {
     });
 
     console.log(
-      `  Topics: ${result.topicsProcessed} processed ` +
-        `(${result.topicsMerged} merged, ${result.topicsCreated} created, ${result.topicsSkipped} skipped)`
+      `  Topics: ${result.topicsProcessed} processed ` + `(${result.topicsMerged} merged, ${result.topicsCreated} created, ${result.topicsSkipped} skipped)`,
     );
     if (result.claimsSubmitted > 0) {
       console.log(`  Claims: ${result.claimsSubmitted} submitted`);

@@ -8,7 +8,7 @@
  * *briefs the researcher before they write*, on BOTH ingestion paths.
  *
  *   The librarian sweep ──(regenerates per domain, like INDEX)──▶ domains/<d>/_digest.json
- *          │                                                      │  hub-link mirror 
+ *          │                                                      │  hub-link mirror
  *          ▼                                                      ▼
  *   canonical topics + summaries + vocab + gaps + journey   consumed by both paths
  *
@@ -71,7 +71,7 @@ export const DigestSectionSchema: z.ZodType<DigestSection> = z.lazy(() =>
     currency: z.enum(["live", "snapshot", "archived"]),
     entryIds: z.array(z.string()),
     children: z.array(DigestSectionSchema),
-  })
+  }),
 );
 
 /** A structural-hole / gap the pack wants filled (from the health report, later).

@@ -10,8 +10,23 @@ import { ACTIVITY_VERSION, ACTIVITY_BATCH_MAX, ActivityActorSchema, ActivityDeta
  * / `wolf-offline` (flips and presence), `kb-read` / `kb-write` (the KB ledger covers writes; reads are never kept) and `work-touch` (work ledger).
  */
 export const ACTIVITY_PERSISTED_VERBS = [
-  "bound", "unbound", "subagent-spawned", "subagent-finished", "subagent-resumed", "contribution", "shipped", "needs-you", "answered",
-  "work-handoff", "work-reviewed", "memory-observe", "memory-consolidate", "memory-promote", "curate-start", "curate-done",
+  "bound",
+  "unbound",
+  "subagent-spawned",
+  "subagent-finished",
+  "subagent-resumed",
+  "contribution",
+  "shipped",
+  "needs-you",
+  "answered",
+  "work-handoff",
+  "work-reviewed",
+  "memory-observe",
+  "memory-consolidate",
+  "memory-promote",
+  "curate-start",
+  "curate-done",
+  "runaway-killed",
 ] as const satisfies readonly ActivityVerb[];
 export type ActivityPersistedVerb = (typeof ACTIVITY_PERSISTED_VERBS)[number];
 export function isPersistedActivityVerb(verb: string): verb is ActivityPersistedVerb {
@@ -88,9 +103,9 @@ export const ActivityAnsweredSchema = z.object({ verb: z.literal("answered"), da
 export type ActivityAnswered = z.infer<typeof ActivityAnsweredSchema>;
 
 /** Keep the valid records, count the rest. An unknown verb (a newer machine, an older hub) drops that record only. */
-export function parseActivityRecordBatch(xs: unknown):
-  | { ok: true; records: ActivityRecord[]; dropped: number }
-  | { ok: false; reason: "not-array" | "too-large" } {
+export function parseActivityRecordBatch(
+  xs: unknown,
+): { ok: true; records: ActivityRecord[]; dropped: number } | { ok: false; reason: "not-array" | "too-large" } {
   if (!Array.isArray(xs)) return { ok: false, reason: "not-array" };
   if (xs.length > ACTIVITY_BATCH_MAX) return { ok: false, reason: "too-large" };
   const records: ActivityRecord[] = [];

@@ -14,8 +14,33 @@ import { LINK_RELAY_CHUNK_BYTES, LINK_RELAY_MAX_BODY, LINK_RELAY_MAX_INFLIGHT, t
 type Req = Extract<LinkFrame, { t: "req" }>;
 /** Never copied from the worker's response (hop-by-hop, framing, cookies and CORS belong to the worker's origin, not the hub's). */
 const SKIP_RES = (k: string) => HOP.has(k) || k === "set-cookie" || k === "set-cookie2" || k.startsWith("access-control-");
-const HOP = new Set(["connection", "keep-alive", "transfer-encoding", "upgrade", "te", "trailer", "proxy-authenticate", "proxy-authorization", "content-length", "host"]);
-const SKIP_REQ = new Set(["x-wolfpack-direct-token", "authorization", "cookie", "connection", "keep-alive", "transfer-encoding", "upgrade", "te", "trailer", "proxy-authorization", "content-length", "host", "expect"]);
+const HOP = new Set([
+  "connection",
+  "keep-alive",
+  "transfer-encoding",
+  "upgrade",
+  "te",
+  "trailer",
+  "proxy-authenticate",
+  "proxy-authorization",
+  "content-length",
+  "host",
+]);
+const SKIP_REQ = new Set([
+  "x-wolfpack-direct-token",
+  "authorization",
+  "cookie",
+  "connection",
+  "keep-alive",
+  "transfer-encoding",
+  "upgrade",
+  "te",
+  "trailer",
+  "proxy-authorization",
+  "content-length",
+  "host",
+  "expect",
+]);
 /**
  * The direct console path (/direct/*, work-wolfpack-Fy45EOA) is for a console on this machine only. The relay connects to workerd on
  * loopback, so a hub-supplied /direct path would pass workerd's loopback check: refuse it here, after normalising dots, percent-encoding
@@ -50,7 +75,10 @@ export interface WorkerRelayOptions {
 }
 
 export class WorkerRelay {
-  private readonly live = new Map<string, { abort: () => void; hubPause: (on: boolean) => void; body?: (f: Extract<LinkFrame, { t: "chunk" | "end" }>) => void }>();
+  private readonly live = new Map<
+    string,
+    { abort: () => void; hubPause: (on: boolean) => void; body?: (f: Extract<LinkFrame, { t: "chunk" | "end" }>) => void }
+  >();
   private queued = 0;
   private readonly paused = new Set<() => void>();
   constructor(private readonly o: WorkerRelayOptions) {}
@@ -79,7 +107,11 @@ export class WorkerRelay {
     this.queued += bytes;
     const ok = this.o.send(f, () => {
       this.queued = Math.max(0, this.queued - bytes);
-      if (this.queued <= LOW_WATER) for (const resume of [...this.paused]) (this.paused.delete(resume), resume());
+      if (this.queued <= LOW_WATER)
+        for (const resume of [...this.paused]) {
+          this.paused.delete(resume);
+          resume();
+        }
     });
     if (!ok) this.queued = Math.max(0, this.queued - bytes);
   }
@@ -163,7 +195,8 @@ export class WorkerRelay {
       if (fr.data.length > Math.ceil((LINK_RELAY_CHUNK_BYTES * 4) / 3) + 4) return fail("bad_request", "request body chunk too large");
       const buf = Buffer.from(fr.data, "base64");
       bodySent += buf.length;
-      if (buf.length > LINK_RELAY_CHUNK_BYTES || (f.contentLength !== undefined && bodySent > f.contentLength)) return fail("bad_request", "request body chunk too large");
+      if (buf.length > LINK_RELAY_CHUNK_BYTES || (f.contentLength !== undefined && bodySent > f.contentLength))
+        return fail("bad_request", "request body chunk too large");
       if (!up.write(buf) && !askedPause) {
         askedPause = true; // the local server is not reading: hold the hub's sending until it drains
         this.o.send({ t: "pause", id });

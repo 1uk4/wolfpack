@@ -43,7 +43,7 @@ import {
   type ThreadEventDraft,
 } from "@wolfpack/engine/turn";
 import { applyEntry, messagesFromEntries } from "./messages.js";
-import { ownerSteer } from "./thread-interrupt.js";
+import { OwnerCutFlag, ownerSteer } from "./thread-interrupt.js";
 import { textOf } from "./thread-text.js";
 import { AttachmentError, attachmentsInText, inlineAttachments, recordSubmission } from "./attachments.js";
 import { fetchNotice, withTaskNotice, type PendingNotice } from "./task-notice.js";
@@ -119,6 +119,8 @@ export class ThreadRuntime {
   private readonly ownerQueued = new Map<number, QueuedOwner>();
   /** Submission ids the engine has placed (or finished): a submit that returns late must not track these. */
   private readonly settledIds = new Map<number, { status: string; reason?: string }>();
+  private readonly cutFlag = new OwnerCutFlag();
+  ownerInterrupting = (): boolean => this.cutFlag.on;
   /** Owner messages withdrawn by an abort, waiting to be re-submitted as the next turn (original order). */
   private withdrawn: Array<QueuedOwner & { tries?: number }> = [];
   /** Original submission id -> the engine id its abort-resend got (single-message resends only), so a late × still finds it. */
@@ -758,6 +760,7 @@ export class ThreadRuntime {
       draft = { ...draft, startedAt };
       this.running = { turnId: draft.turnId, startedAt };
       this.turnStarts++;
+      this.cutFlag.on = false;
       this.lastActivity = Date.now();
       this.toolsInFlight.clear();
       this.toolStarts.clear();
@@ -1006,7 +1009,7 @@ export class ThreadRuntime {
     }
     let r;
     try {
-      r = await this.submitTurn({ input, whenBusy, ...ownerSteer(whenBusy, opts) });
+      r = await this.cutFlag.around(ownerSteer(whenBusy, opts), (cut) => this.submitTurn({ input, whenBusy, ...cut }));
     } catch (e) {
       if (e instanceof EngineBusyError) throw new HttpError("busy", `thread ${this.summary.id} is busy`);
       throw new HttpError("engine_error", e instanceof Error ? e.message : "submit failed");

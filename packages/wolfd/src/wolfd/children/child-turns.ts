@@ -70,6 +70,8 @@ function finishTurn(ctx: ChildCtx, rec: ChildRecord, thread: ThreadRuntime, reas
     delete rec.stopping;
     return;
   }
+  // An owner steer cut a running tool: that abort was requested and the steer's own turn follows, so this one ends nothing.
+  if (reason === "aborted" && thread.ownerInterrupting()) return;
   const name = rec.name;
   const followUp = `\n\nFollow up with subagent_message({ name: "${name}", message: "…" })`;
   const elapsed = formatElapsed(Math.max(0, Math.floor((Date.now() - Date.parse(rec.runStartedAt)) / 1000)));

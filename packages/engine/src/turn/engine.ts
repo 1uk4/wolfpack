@@ -350,6 +350,7 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
       },
 
       async submit({ input, whenBusy, cardAnswers, interrupt }) {
+        const inStopFinal = stopFinal !== undefined;
         await endStopFinal(); // tools back on before any owner input starts a turn
         const send = async (busy: WhenBusy) => {
           let sub;
@@ -363,7 +364,8 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
           const disposition = status === "queued" ? (busy === "steer" ? "steered" : "queued") : "started";
           return { messageId: String(sub.id), disposition } as const;
         };
-        if (whenBusy !== "steer" || !interrupt) return send(whenBusy);
+        // Interrupt only when it cuts a running tool (or the Stop final step): a model step in flight is not thrown away, the steer is placed at the next boundary.
+        if (whenBusy !== "steer" || !interrupt || (!inStopFinal && cutLog.running(String(conv.id)).length === 0)) return send(whenBusy);
         // Steer interrupts at once: cut the running tools, then deliver as the next turn's input (the abort withdraws queued inputs, so after it).
         let cut: CutRun = { note: undefined };
         const run = steerChain.then(() =>

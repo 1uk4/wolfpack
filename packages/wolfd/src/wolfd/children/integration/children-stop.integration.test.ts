@@ -241,3 +241,39 @@ describe("what counts as a stop", () => {
     expect(await entries(w, childId)).toContain("owner:stop");
   });
 });
+
+describe("an owner steer that cuts a child's running tool", () => {
+  it("is a requested interrupt: the child ends done, with no stop or error entry", async () => {
+    let seen = 0;
+    const step: FauxResponseStep = async (ctx) => {
+      const child = JSON.stringify(ctx.messages.filter((m) => m.role === "system")).includes("You are the sub-agent");
+      const last = ctx.messages[ctx.messages.length - 1]!;
+      const text = typeof last.content === "string" ? last.content : (last.content as Array<{ type: string; text?: string }>).map((b) => b.text ?? "").join("");
+      if (!child) {
+        if (last.role === "toolResult") return fauxAssistantMessage("spawned");
+        if (text.startsWith("spawn:"))
+          return fauxAssistantMessage(fauxToolCall("subagent", { agent: "runner", task: "SLEEP work", name: "runner" }), { stopReason: "toolUse" });
+        return fauxAssistantMessage("parent ack");
+      }
+      if (last.role === "user" && text.includes("SLEEP") && seen++ === 0)
+        return fauxAssistantMessage(fauxToolCall("bash", { command: "sleep 30" }), { stopReason: "toolUse" });
+      return fauxAssistantMessage("CHILD_DONE");
+    };
+    const w = await startTestWolf({ script: Array.from({ length: 40 }, () => step) });
+    tw = w;
+    const dir = join(w.root, "agent", "agents");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "runner.md"), PROFILE.replace("name: tester", "name: runner").replace("tools: read, grep", "tools: read, grep, bash"));
+    await w.client.submit(w.home, "spawn: x", { whenBusy: "reject" });
+    for await (const _ of w.client.watchTurn(w.home));
+    const [child] = await w.client.listChildren!(w.home);
+    await new Promise((r) => setTimeout(r, 800)); // the child is inside its sleep
+    const t0 = Date.now();
+    await w.client.submit(child!.id, "Change of plan", { whenBusy: "steer" });
+    await vi.waitFor(async () => expect((await w.client.listChildren!(w.home))[0]!.state).toBe("done"), { timeout: 8000 });
+    expect(Date.now() - t0).toBeLessThan(8000);
+    await new Promise((r) => setTimeout(r, 400));
+    expect((await w.client.listChildren!(w.home))[0]!.state).toBe("done");
+    expect((await entries(w, child!.id)).filter((e) => e.endsWith(":stop") || e.endsWith(":error"))).toEqual([]);
+  }, 30_000);
+});

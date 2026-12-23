@@ -220,4 +220,21 @@ describe("owner interrupts cut the running tool at once", () => {
     await vi.waitFor(async () => expect(await transcript(tw)).toContain("tools were on"), { timeout: 15_000 });
     expect(readFileSync(marker, "utf8").trim()).toBe("ok");
   }, 40_000);
+
+  it("an owner steer while the model is generating (no tool running) aborts nothing and is delivered once", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const seen: string[] = [];
+    const tw = await startTestWolf({ script: [slow(gate, "first answer"), reply("second answer", seen)] });
+    wolves.push(tw);
+    await tw.client.submit(tw.home, "go", { whenBusy: "reject" });
+    const ack = await tw.client.submit(tw.home, "mid-generation", { whenBusy: "steer" });
+    expect(ack.disposition).toBe("steered"); // not cut: placed at the next boundary
+    release();
+    await vi.waitFor(async () => expect(await transcript(tw)).toContain("second answer"), { timeout: 10_000 });
+    const t = await transcript(tw);
+    expect(t).toContain("first answer"); // the step in flight was not thrown away
+    expect(t.match(/mid-generation/g)).toHaveLength(1);
+    expect(seen[0]).not.toContain("interrupted by owner");
+  }, 30_000);
 });

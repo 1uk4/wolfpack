@@ -42,6 +42,7 @@ function reporter(
     transport?: (name: string) => "api" | "subscription";
     updateState?: () => UpdateState | undefined;
     load?: Parameters<typeof createPresenceReporter>[0]["load"];
+    tokens?: Parameters<typeof createPresenceReporter>[0]["tokens"];
   } = {},
 ) {
   const sent: InventoryEntry[][] = [];
@@ -58,6 +59,7 @@ function reporter(
     ...(over.updateState ? { updateState: over.updateState } : {}),
     ...(over.transport ? { transport: over.transport } : {}),
     ...(over.load ? { load: over.load } : {}),
+    ...(over.tokens ? { tokens: over.tokens } : {}),
     probeTimeoutMs: 300,
     intervalMs: 3_600_000,
   });
@@ -130,6 +132,24 @@ describe("workerd presence reporter", () => {
     const e = sent.at(-1)!;
     expect(e[0]!.load).toBeUndefined();
     expect(e[1]!.rssMb).toBeUndefined();
+  });
+
+  it("reports each wolf's last-24 h tokens on its wolfd entry; a wolf with none, or a failing ledger read, carries no tokens24h", async () => {
+    const { r, sent } = reporter([child("busy", null), child("quiet", null)], { tokens: () => new Map([["busy", { input: 1200, output: 300, usd: 0.42 }]]) });
+    await r.report();
+    const e = sent.at(-1)!;
+    expect(e.find((x) => x.id === "busy")!.tokens24h).toEqual({ input: 1200, output: 300, usd: 0.42 });
+    expect(e.find((x) => x.id === "quiet")!.tokens24h).toBeUndefined();
+    expect(e[0]!.tokens24h).toBeUndefined();
+    expect(InventoryEntrySchema.safeParse(e.find((x) => x.id === "busy")).success).toBe(true);
+
+    const failing = reporter([child("busy", null)], {
+      tokens: () => {
+        throw new Error("ledger gone");
+      },
+    });
+    await failing.r.report();
+    expect(failing.sent.at(-1)![1]!.tokens24h).toBeUndefined();
   });
 
   it("reports per-slot key presence on the workerd entry only, and the entry schema accepts it", async () => {

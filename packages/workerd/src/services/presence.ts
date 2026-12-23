@@ -140,6 +140,8 @@ export interface PresenceReporterOptions {
   transport?: (name: string) => "api" | "subscription";
   /** Machine load and each wolf's process-tree memory and CPU (machine-load.ts), given each online wolf's process id. Absent = not reported. */
   load?: (roots: { name: string; pid: number }[]) => Promise<LoadSample>;
+  /** Each wolf's tokens over the last 24 h (wolf-tokens.ts). Absent = not reported. */
+  tokens?: () => Map<string, NonNullable<InventoryEntry["tokens24h"]>>;
   intervalMs?: number;
   probeTimeoutMs?: number;
   /** How often wolfds are probed between reports; a wolf whose state changed triggers a report at once. Default 1 s (a wolf that finishes starting after the welcome shows online within a second). */
@@ -174,6 +176,12 @@ export function createPresenceReporter(o: PresenceReporterOptions): PresenceRepo
       return c.state === "online" && pid ? [{ name: c.name, pid }] : [];
     });
     const load = o.load ? await o.load(roots).catch(() => undefined) : undefined;
+    let tokens: Map<string, NonNullable<InventoryEntry["tokens24h"]>> | undefined;
+    try {
+      tokens = o.tokens?.();
+    } catch {
+      tokens = undefined;
+    }
     const entries: InventoryEntry[] = [
       {
         ...base,
@@ -192,6 +200,7 @@ export function createPresenceReporter(o: PresenceReporterOptions): PresenceRepo
         parent: o.hostId,
         ...entryFields(probed[i]),
         ...load?.wolves.get(c.name),
+        ...(tokens?.has(c.name) ? { tokens24h: tokens.get(c.name) } : {}),
         ...(busy[i] ? { busy: true } : {}),
         ...(o.transport ? { transport: o.transport(c.name) } : {}),
       })),

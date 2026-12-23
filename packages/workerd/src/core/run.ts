@@ -5,6 +5,7 @@ import type { SharedWorkServer, StartWorkServer } from "../ports/work-server.js"
 import { WorkerdServer, VERSION as WORKERD_VERSION } from "../router/proxy.js";
 import { createPresenceReporter, type PresenceReporter } from "../services/presence.js";
 import { createLoadSampler } from "../services/machine-load.js";
+import { createWolfTokens } from "../services/wolf-tokens.js";
 import { keyUsesFileFor, machineName, readMachineChannel, subscriptionFile } from "@wolfpack/client/node";
 import { HubLink, type LinkStatus } from "../adapters/link.js";
 import { createMacUpdate } from "../services/mac-update.js";
@@ -362,6 +363,8 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
     // Presence (work-wolfpack-wW99nxl): ONE report frame per machine, sent only when the hub welcome advertised it, so an old hub never sees an unknown frame.
     let presenceOn = false;
     const loadSampler = createLoadSampler();
+    // The same ledger the usage poster reads, and only when it runs: a test that injects a hub never reads the real ledger.
+    const wolfTokens = usageOpts ? createWolfTokens({ ledgerDir: usageOpts.ledgerDir ?? defaultLedgerDir() }) : undefined;
     presence = createPresenceReporter({
       hostId: hubCfg.hostId,
       machine: machineName(),
@@ -373,6 +376,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       ...(opts.presenceEveryMs ? { intervalMs: opts.presenceEveryMs } : {}),
       busy: (n) => supervisor.wolfBusy(n),
       load: (roots) => loadSampler.sample(roots),
+      ...(wolfTokens ? { tokens: () => wolfTokens.totals() } : {}),
       transport: (n) => {
         const c = supervisor.configs().find((x) => x.identity.name === n);
         return c ? wolfTransport(c, opts.env ?? process.env) : "subscription";

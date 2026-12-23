@@ -76,6 +76,8 @@ export const InventoryEntrySchema = z.object({
   rssMb: z.number().int().nonnegative().optional(),
   /** A wolfd entry only: CPU of the wolf's process tree over the last report interval, % of one core (can pass 100 on several cores). */
   cpuPct: z.number().nonnegative().max(409_600).optional(),
+  /** A wolfd entry only: the wolf's tokens over the last 24 hours (rolling) from its machine's usage ledger; usd = the calls that carry a cost (API spend, or the API equivalent on a subscription). Absent = no calls in the window, or not reported. */
+  tokens24h: z.object({ input: z.number().int().nonnegative(), output: z.number().int().nonnegative(), usd: z.number().nonnegative().optional() }).optional(),
   /** A workerd entry only: this machine's updater is failed or installing (scripts/auto-update.mjs status file). Absent = neither, or not reported (older workerd). */
   updateState: InventoryUpdateStateSchema.optional(),
   /** Key presence per slot (workerd entries only, work-wolfpack-6EmU8pu). Never the value: only a mask. */

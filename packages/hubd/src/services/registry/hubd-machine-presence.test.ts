@@ -207,20 +207,20 @@ describe("hubd presence", () => {
     await until(async () => (await presence()).machines[0]?.link === "offline", "offline on disconnect");
   });
 
-  it("GET /v1/presence serves the latest machine load and each wolf's memory and CPU as reported; the next report replaces them", async () => {
+  it("GET /v1/presence serves the latest machine load and each wolf's memory, CPU and last-24 h tokens as reported; the next report replaces them", async () => {
     const w = await worker("acme", "acme");
     const load = (cpuPct: number) => ({ cores: 8, cpuPct, memPct: 50, memUsedMb: 8_000, memTotalMb: 16_000, diskPct: 40, diskUsedGb: 200, diskTotalGb: 500 });
     w.report(
       [
         { ...workerdEntry, load: load(12) },
-        { machine: "acme", kind: "wolfd", id: "alpha", parent: "acme", rssMb: 420, cpuPct: 3.5 },
+        { machine: "acme", kind: "wolfd", id: "alpha", parent: "acme", rssMb: 420, cpuPct: 3.5, tokens24h: { input: 1200, output: 300, usd: 0.42 } },
       ],
       [wolfEntry("online")],
     );
     await until(async () => (await presence()).machines[0]?.entries.length === 2, "report listed");
     const entries = (await presence()).machines[0].entries;
     expect(entries[0].load).toEqual(load(12));
-    expect(entries[1]).toMatchObject({ kind: "wolfd", id: "alpha", rssMb: 420, cpuPct: 3.5 });
+    expect(entries[1]).toMatchObject({ kind: "wolfd", id: "alpha", rssMb: 420, cpuPct: 3.5, tokens24h: { input: 1200, output: 300, usd: 0.42 } });
     expect(PresenceResponseSchema.safeParse(await presence()).success).toBe(true);
 
     w.report(

@@ -32,7 +32,13 @@ export function PromptsSection(): ReactNode {
   const names = useWolfNames();
   const list = { load: loadOf(names), reload: names.refresh };
   if (list.load.status === "error")
-    return <StateBlock kind="error" text={friendlyLoadError(names.error ?? list.load.message, "the wolves")} onRetry={() => void list.reload()} />;
+    return (
+      <StateBlock
+        kind="error"
+        text={friendlyLoadError(names.error ?? { code: list.load.code, message: list.load.message }, "the wolves")}
+        onRetry={() => void list.reload()}
+      />
+    );
   if (list.load.status !== "ready") return <StateBlock kind="loading" text="Loading wolves…" />;
   const wolves = list.load.data.wolves;
   if (wolves === null) return <StateBlock kind="empty" text="Only the owner can change prompts." />;

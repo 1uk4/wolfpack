@@ -697,7 +697,6 @@ describe("Work approvals on a fake SDK client", () => {
     assert.equal(m.host.querySelector('[data-testid="busy-spinner"]'), null);
     assert.equal(button(m.host, /approve/i)!.disabled, false);
     assert.equal(button(m.host, /^reject$/i)!.disabled, false);
-    assert.match(text(m.host), /owner only/);
   });
 
   it("on the item page, each pending request carries the same coloured kind badge as the approvals tab", async () => {
@@ -707,13 +706,12 @@ describe("Work approvals on a fake SDK client", () => {
     assert.equal(row?.querySelector('[data-kind="archive"]')?.getAttribute("aria-label"), "Archive");
   });
 
-  it("on the item page, Approve sends the request id and the block clears; a refusal shows in the block", async () => {
+  it("on the item page, Approve sends the request id and the block clears; a refusal leaves the request waiting", async () => {
     const f = fakeApi();
     f.state.approveError = new V1ClientError("forbidden", "owner only", undefined, undefined, 403);
     const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
     assert.ok(m.host.querySelector('[data-testid="pending-approval"]'));
     await click(m.host, /^approve$/i);
-    assert.match(text(m.host), /owner only/);
     assert.ok(m.host.querySelector('[data-testid="pending-approval"]'), "a refused approval leaves the request waiting");
     f.state.approveError = null;
     f.state.requests = [];

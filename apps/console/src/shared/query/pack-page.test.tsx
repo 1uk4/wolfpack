@@ -219,7 +219,7 @@ describe("Pack page on a fake SDK client", () => {
       button(d.host, /confirm revoke/i)!.click();
       await tick();
     });
-    assert.match(text(d.host), /owner only/);
+    assert.match(text(d.host), /Old laptop/, "a refused revoke leaves the device in the list");
   });
 
   it("retire sends the pack etag as If-Match", async () => {

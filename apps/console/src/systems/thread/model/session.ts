@@ -735,6 +735,8 @@ function boundTo(session: ThreadSession, token: object): ThreadSession {
   const view = Object.create(session) as ThreadSession;
   view.send = (input) => session.send({ ...input, origin: token });
   view.steer = (text, attachments) => session.steer(text, attachments, token);
+  // Without this the setter writes `steerOn` on the view and the shared session keeps its default (steer on).
+  view.setSteer = (on) => session.setSteer(on);
   return view;
 }
 

@@ -214,6 +214,43 @@ describe("ThreadSession queued echoes", () => {
   });
 });
 
+describe("ThreadSession pending follow-ups", () => {
+  const busy = () => {
+    const f = fake();
+    const s = session(f);
+    s.applyEvent(ev(5, { type: "snapshot", upToId: 5, thread: detail([msg("entry-1", "user", "go")], { busy: true }) }));
+    return { f, s };
+  };
+  const users = (s: ReturnType<typeof session>) => texts(s).filter((t) => t.startsWith("user:"));
+  const rows = (s: ReturnType<typeof session>) => s.getSnapshot().queuedRows.map((q) => q.text);
+  it("keeps a queued follow-up pending across another turn-start of the running turn, until its own turn starts", async () => {
+    const { f, s } = busy();
+    f.submit = async () => ({ messageId: "42", disposition: "queued" });
+    await s.steer("later");
+    s.applyEvent(ev(6, { type: "turn-start", turnId: "turn-40" }));
+    assert.deepEqual(users(s), ["user:go"]);
+    assert.deepEqual(rows(s), ["later"]);
+    s.applyEvent(ev(7, { type: "turn-start", turnId: "turn-42" }));
+    assert.deepEqual(rows(s), []);
+    assert.deepEqual(users(s), ["user:go", "user:later"]);
+  });
+  it("keeps a held message pending", async () => {
+    const { f, s } = busy();
+    f.submit = async () => ({ messageId: "h-1", disposition: "held" });
+    await s.steer("held one");
+    s.applyEvent(ev(6, { type: "turn-start", turnId: "turn-50" }));
+    assert.deepEqual(users(s), ["user:go"]);
+    assert.deepEqual(rows(s), ["held one"]);
+  });
+  it("shows a steered message in the transcript at once", async () => {
+    const { f, s } = busy();
+    f.submit = async () => ({ messageId: "43", disposition: "steered" });
+    await s.steer("now");
+    assert.deepEqual(users(s), ["user:go", "user:now"]);
+    assert.deepEqual(rows(s), []);
+  });
+});
+
 describe("ThreadSession queued rows", () => {
   it("lists a message the wolf has not taken as a queued row (not a transcript bubble) until its turn starts", async () => {
     const f = fake();

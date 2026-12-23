@@ -88,7 +88,7 @@ export interface Upstream {
   started: boolean;
   done: boolean;
   headers?: Record<string, string>;
-  sse?: { buf: string; decoder: StringDecoder };
+  sse?: { split: { push(text: string): string[]; pending(): number }; decoder: StringDecoder };
   /** A non-200 or non-SSE answer: collected (bounded) and relayed to the waiting subscribers. */
   err?: { status: number; type: string; chunks: Buffer[]; size: number };
   headTimer?: NodeJS.Timeout;

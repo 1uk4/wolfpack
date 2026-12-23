@@ -1,7 +1,7 @@
 /**
  * Eval of the LLM-proposed, vector-validated split on the frozen real sections (see tree-rules.eval.test.ts for
  * the fixtures). The LLM is stubbed with the haiku partitions recorded in the split experiment
- * (fixtures/tree-eval/llm-partitions.json, ids resolved to full entry ids). For a SUBSET of a fixture section
+ * (__fixtures__/llm-partitions.json, ids resolved to full entry ids). For a SUBSET of a fixture section
  * (the insert path grows a leaf one entry at a time) the stub answers with the same categorisation restricted to
  * the members present; an entry it never categorised goes to "doesn't fit".
  *
@@ -27,10 +27,10 @@ import { ari, DEFAULT_RULES, type Vec } from "./tree-rules.js";
 const NO_JOIN = { ...DEFAULT_RULES, joinLeftovers: false };
 
 interface Fx { id: string; title: string; summary: string; vec: Vec }
-const F = JSON.parse(readFileSync(new URL("../../../test/fixtures/tree-eval/sections.json", import.meta.url), "utf-8")) as {
+const F = JSON.parse(readFileSync(new URL("./__fixtures__/sections.json", import.meta.url), "utf-8")) as {
   sections: Record<string, { title: string; entries: Fx[] }>; grabBag: Fx[];
 };
-const P = JSON.parse(readFileSync(new URL("../../../test/fixtures/tree-eval/llm-partitions.json", import.meta.url), "utf-8")) as
+const P = JSON.parse(readFileSync(new URL("./__fixtures__/llm-partitions.json", import.meta.url), "utf-8")) as
   Record<string, { categories: Array<{ name: string; ids: string[] }>; doesntFit: string[] }>;
 const CONSOLE = "sec-kitchen-JBWiNf", WORK = "sec-kitchen-Xnk95W", GRAD = "sec-kitchen-m9HJn6", GAME = "sec-orchard-uVLCqD";
 const set = (id: string) => F.sections[id].entries;

@@ -43,6 +43,8 @@ export function scriptsDistImports(root) {
   const found = new Set();
   for (const e of readdirSync(join(root, "scripts"), { withFileTypes: true }))
     if (e.isFile() && /\.[cm]?js$/.test(e.name)) for (const m of readFileSync(join(root, "scripts", e.name), "utf8").matchAll(/packages\/([\w-]+)\/dist\b/g)) found.add(`packages/${m[1]}`);
+  const ext = join(root, "packages/devtools/src/preview/dev-stack-extensions.mjs"); // moved out of scripts/; still loads packages from dist
+  if (existsSync(ext)) for (const m of readFileSync(ext, "utf8").matchAll(/packages\/([\w-]+)\/dist\b/g)) found.add(`packages/${m[1]}`);
   return [...found].sort();
 }
 
@@ -94,7 +96,7 @@ export function computeAffected(changed, workspaces, scriptsDist = []) {
   // ...plus packages imported from dist by relative path (e.g. packages/wolfd/dist/wolfd/testing/scripted-model.js), derived by scanning console sources
   const con = byName.get("@wolfpack/console");
   const consoleDeps = !all && consoleTests ? [...(con?.deps ?? []).map((n) => byName.get(n)?.dir), ...(con?.distImports ?? [])].filter((d) => workspaces.some((w) => w.dir === d && w.inTsRoot)) : [];
-  const scriptsTests = has(/^scripts\/[^/]*\.test\.ts$|^scripts\/(runtime-update|dev-stack-extensions)\./);
+  const scriptsTests = has(/^scripts\/[^/]*\.test\.ts$|^packages\/devtools\/src\/preview\/(runtime-update|dev-stack-extensions)\./);
   // the scripts suite loads these packages from dist, so build them too when it runs
   const scriptsDeps = !all && scriptsTests ? scriptsDist.filter((d) => workspaces.some((w) => w.dir === d && w.inTsRoot)) : [];
   const tsProjects = all ? ["."] : [...new Set([...dirs((w) => w.inTsRoot), ...consoleDeps, ...scriptsDeps])];
@@ -109,15 +111,15 @@ export function computeAffected(changed, workspaces, scriptsDist = []) {
     /** vitest path filters for affected packages (all => whole suite). */
     vitestPaths: all ? [] : dirs((w) => w.inTsRoot).map((d) => `${d}/src`),
     /** root-level vitest suites outside packages/ */
-    extensionsTests: has(/^extensions\//) || packages.includes("@wolfpack/wolfd") || packages.includes("@wolfpack/memory"),
+    extensionsTests: has(/^packages\/[a-z]+-extension\//) || packages.includes("@wolfpack/wolfd") || packages.includes("@wolfpack/memory"),
     scriptsTests,
     consoleTests,
     /** PR-into-home-branch gate: the runtime packages, extensions and the tracer, whose breakage only the slow project or the stub tracer catches */
-    runtime: ["@wolfpack/wolfd", "@wolfpack/hubd", "@wolfpack/workerd", "@wolfpack/kb-store", "@wolfpack/kb-curate", "@wolfpack/kb-core", "@wolfpack/kb-read", "@wolfpack/memory"].some((p) => hit.has(p)) || has(/^extensions\//) || has(/^infra\/tracer\//),
-    tracer: tracerPk.some((p) => hit.has(p)) || has(/^infra\/tracer\//),
+    runtime: ["@wolfpack/wolfd", "@wolfpack/hubd", "@wolfpack/workerd", "@wolfpack/kb-store", "@wolfpack/kb-curate", "@wolfpack/kb-core", "@wolfpack/kb-read", "@wolfpack/memory"].some((p) => hit.has(p)) || has(/^packages\/[a-z]+-extension\//) || has(/^deploy\/proofs\/tracer\//),
+    tracer: tracerPk.some((p) => hit.has(p)) || has(/^deploy\/proofs\/tracer\//),
     /** the app supervisor test runs real hubd/workerd/wolfd bundles (apps/desktop/electron); it needs the runtime build step */
     desktopTests: has(/^apps\/desktop\//) || tracerPk.some((p) => hit.has(p)) || hit.has("@wolfpack/memory") || hit.has("@wolfpack/protocol"),
-    release: has(/^infra\/release\//) || has(/^deploy\/release\//) || packages.includes("@wolfpack/wolfd") || has(/^scripts\/[^/]*release[^/]*$/) || has(/^pnpm-lock\.yaml$/),
+    release: has(/^deploy\/proofs\/release\//) || has(/^deploy\/release\//) || packages.includes("@wolfpack/wolfd") || has(/^scripts\/[^/]*release[^/]*$/) || has(/^pnpm-lock\.yaml$/),
   };
 }
 

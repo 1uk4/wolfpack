@@ -22,8 +22,10 @@ export interface WolfExtension {
   label: string;
   /** One-line description */
   description: string;
-  /** Directory name under the repo `extensions/` folder holding the package */
+  /** Directory name of the bundle under `<den>/extensions/` (runtime layout; not the source location) */
   dir: string;
+  /** Directory name under the repo `packages/` folder holding the extension source */
+  srcDir: string;
   /** Needs a TelegramConfig (token env + owner id) to function */
   requiresTelegram?: boolean;
   /** Supported runtimes (defaults to all if not specified) */
@@ -40,9 +42,9 @@ export function repoRoot(): string {
   return path.resolve(here, "..", "..", "..", "..");
 }
 
-/** Absolute path to the repo `extensions/` directory. */
+/** Absolute path to the repo `packages/` directory, where the extension sources live (`<name>-extension`). */
 export function extensionsDir(): string {
-  return path.join(repoRoot(), "extensions");
+  return path.join(repoRoot(), "packages");
 }
 
 /** All extensions the CLI knows how to attach to a wolf. */
@@ -52,6 +54,7 @@ export const AVAILABLE_EXTENSIONS: WolfExtension[] = [
     label: "Memory",
     description: "Observer + consolidator + den management (wolfpack-memory)",
     dir: "wolfpack-memory",
+    srcDir: "memory-extension",
     runtimes: ["pi-durable"],
   },
   {
@@ -59,6 +62,7 @@ export const AVAILABLE_EXTENSIONS: WolfExtension[] = [
     label: "Telegram",
     description: "Reach the wolf via a Telegram bot (per-wolf token, owner-gated)",
     dir: "wolfpack-telegram",
+    srcDir: "telegram-extension",
     requiresTelegram: true,
     runtimes: ["pi-durable"],
   },
@@ -67,6 +71,7 @@ export const AVAILABLE_EXTENSIONS: WolfExtension[] = [
     label: "Browser",
     description: "Guarded headless Chromium (Playwright) tools; off unless wolf.yaml `browser: { enabled: true }` (wolfpack-browser)",
     dir: "wolfpack-browser",
+    srcDir: "browser-extension",
     runtimes: ["pi-durable"],
   },
 ];
@@ -165,7 +170,7 @@ export function resolveExtensionDirs(keys: string[]): {
   for (const key of keys) {
     const ext = getExtension(key);
     if (!ext) continue;
-    const dir = path.join(base, ext.dir);
+    const dir = path.join(base, ext.srcDir);
     if (fs.existsSync(dir)) dirs.push(dir);
     else missing.push(key);
   }

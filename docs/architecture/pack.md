@@ -2,11 +2,7 @@
 
 Status: stub, opened by F5 (`work-wolfpack-xCLLW91`). F5's tasks fill it in as they land; F6 and F12 update it.
 
-This page will describe, as built, how the pack is written down and served: `pack.yaml`, `local.yaml` and the generated `wolf.yaml`; the pack, machine, wolf and presence routes; link frames; and identity (pairing, signed tokens and their scopes). The design lives in the restructure docs, which are frozen:
-
-- [03. Pack, wolves, machines](../design/restructure/03-pack.md): config files (section 1), where the pack lives and how it syncs (2), roles and presence (3), routes (4), CLI (5), decisions (7).
-- [06. The API contract](../design/restructure/06-contract.md): token scopes and conventions (section 1), the resource map (3), event groups and the envelope (4), distributed and all-local machines (5).
-- [04. Thread](../design/restructure/04-thread.md): thread focus, which presence carries.
+This page will describe, as built, how the pack is written down and served: `pack.yaml`, `local.yaml` and the generated `wolf.yaml`; the pack, machine, wolf and presence routes; link frames; and identity (pairing, signed tokens and their scopes).
 
 Related as-built pages: [contract.md](contract.md) (routes, errors, events), [reliability.md](reliability.md) (revisions, ETags, idempotency), [sdk.md](sdk.md).
 
@@ -49,8 +45,19 @@ Related as-built pages: [contract.md](contract.md) (routes, errors, events), [re
 - `machine.*`, `wolf.state-changed` and `presence.changed` are diffs of the presence store (`presence-events.ts`), so a repeated report emits nothing. Wolf state is online or offline only; `unknown` is in the schema but not emitted yet. Consoles are `presence.changed` subjects of kind `device`.
 - Scope: a worker token with an explicit `machine:<id>` scope reads the stream as the `machine` scope; every other worker token (explicit `wolf:<name>@<machine>` or a legacy host token) stays `wolf` until F18. The machine row has no `work` group and no `presence` group. That is accepted: nothing consumes approvals with an explicit machine token yet (workerd uses legacy tokens until F12).
 
-Where the code deviates from those docs, the reason is recorded in `docs/architecture/decisions/NNNN-short-title.md`.
+Where the code deviates from the design decisions, the reason is a decision record in `docs/architecture/decisions/`.
 
 ## Static console hosting
 
 - With `HUBD_STATIC_DIR` set, hubd serves the console export at `/` with no token: a public exemption for GET/HEAD paths no protocol route owns and outside `/v1` (`isStaticPublicPath` in `scope-policy.ts`). Headers come from the hub: CSP `frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'`, `X-Frame-Options: DENY`, `nosniff`; `no-cache` for html, `/sw.js`, `/sw-rules.js` and `/manifest.webmanifest`. The `index.html` fallback serves navigations only (`Accept` has `text/html`); other misses are 404. Off when unset. See decision 0064.
+
+## Design decisions
+
+These are the design decisions as built. Where a decision record in [decisions](decisions/) says otherwise, the record wins.
+
+### Pack
+
+- `pack.yaml` is hub-owned, `local.yaml` is per machine, `wolf.yaml` is generated from both.
+- Budget is `{mode: none|soft|hard, perDay}` per wolf. Default `none`.
+- Retiring a wolf reassigns its open items to the owner in the same write.
+- A plugin is installed once per pack and enabled per wolf.

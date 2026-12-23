@@ -42,4 +42,4 @@ The helper imports of decision 0080 remain (F9b-6, work-wolfpack-5m3Iw1E), inclu
 
 ## Amendment: design docs changed
 
-This record amends [08. Memory](../../design/restructure/08-memory.md) section 2: `KbPort` gains `check({wolf, items})`, the hash check (which topics the hub already holds with the same hash). With `receipts` ([0082](0082-receipts-per-contribution-and-a-port-method.md)) the port is `nearest, lint, submit, receipts, check`; the doc lists the first three.
+This record amends 08. Memory section 2: `KbPort` gains `check({wolf, items})`, the hash check (which topics the hub already holds with the same hash). With `receipts` ([0082](0082-receipts-per-contribution-and-a-port-method.md)) the port is `nearest, lint, submit, receipts, check`; the doc lists the first three.

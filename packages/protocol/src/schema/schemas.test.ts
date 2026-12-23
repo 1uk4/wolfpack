@@ -113,7 +113,7 @@ describe("resources", () => {
     expect(ThreadSummarySchema.parse({ ...summary, turnStartedAt: t })).toMatchObject({ turnStartedAt: t });
     expect(ThreadSummarySchema.safeParse({ ...summary, kind: "group" }).success).toBe(false);
   });
-  it("ThreadMessage", () => {
+  it("thread-message", () => {
     expect(ThreadMessageSchema.parse(message)).toEqual(message);
     const withTools = { ...message, tools: [{ callId: "c1", name: "bash", args: { command: "ls" }, result: "a", isError: false, textOffset: 0 }] };
     expect(ThreadMessageSchema.parse(withTools)).toEqual(withTools);

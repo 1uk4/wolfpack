@@ -1,5 +1,5 @@
 /**
- * Session size per thread type, for the settings report (docs/design/restructure/04-thread.md §2). Read-only: opens
+ * Session size per thread type, for the settings report (docs/architecture/thread.md §2). Read-only: opens
  * `<den>/session.sqlite` and sums `LENGTH(record)` of the `entries` rows per conversation. Nothing is deleted
  * (pi-durable has no delete). Conversations that are no home, feature or subagent thread (process threads) have no bucket.
  */

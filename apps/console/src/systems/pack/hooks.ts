@@ -5,6 +5,7 @@ import type { KeyMachine } from "./model/keys";
 import { useRuntime } from "../../shared/app/app";
 import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
 import type { UpdatesView } from "../../shared/sdk";
+import type { ActivityHistoryRowWire } from "@wolfpack/protocol";
 import type { DeviceRow, HealthView, MachinesData, WolvesData } from "./model";
 import { keyMutations, keyQueries, machineMutations, machineQueries, mutations, queries, wolfMutations, wolfQueries, type DocRevisions, type InstructionsData, type MachineKeyList, type PromptRow, type SubscriptionView, type WolfEntry, type WorkspaceRow } from "./service";
 
@@ -22,6 +23,12 @@ export function useWolves(): QueryShape<WolvesData> {
 }
 export function useHealth(): QueryShape<HealthView> {
 	return useServiceQuery(queries.health(useApi()));
+}
+/** The watchdog's recent kill records, refetched on the health cadence. Fetch errors are deliberately silent: no records show, and the Health section is unaffected. */
+export function useKillRecords(pollMs?: number): ActivityHistoryRowWire[] {
+	const q = useServiceQuery(queries.kills(useApi()));
+	useHealthRefresh(q, pollMs);
+	return q.data ?? [];
 }
 export function useDevices(): QueryShape<DeviceRow[]> {
 	return useServiceQuery(queries.devices(useApi()));

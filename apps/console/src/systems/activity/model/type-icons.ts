@@ -1,4 +1,4 @@
-import { Activity, BookPlus, SquarePen, BookOpen, BookMarked, CircleHelp, Eye, GitBranch, GitMerge, HandHelping, Hand, Link2, Link2Off, MessageCircleReply, PackageCheck, Play, Power, PowerOff, RotateCcw, SquareCheckBig, Layers, UserRoundCheck, Moon, NotebookPen, PenLine, Users, type LucideIcon } from "lucide-react";
+import { Activity, BookPlus, SquarePen, BookOpen, BookMarked, CircleHelp, Eye, GitBranch, GitMerge, HandHelping, Hand, Link2, Link2Off, MessageCircleReply, PackageCheck, Play, Power, PowerOff, RotateCcw, SquareCheckBig, Layers, UserRoundCheck, Moon, NotebookPen, PenLine, Users, OctagonX, type LucideIcon } from "lucide-react";
 import type { ActivityVerb } from "@wolfpack/protocol";
 
 /** One icon per activity type (the protocol verbs; the history list persists a subset). Unknown types fall back to CircleHelp. */
@@ -27,13 +27,14 @@ export const ICON_FOR_VERB: Record<ActivityVerb, LucideIcon> = {
 	"memory-promote": BookPlus,
 	"curate-start": Play,
 	"curate-done": BookMarked,
+	"runaway-killed": OctagonX,
 };
 
 export const FALLBACK_ICON: LucideIcon = CircleHelp;
 export const iconForVerb = (verb: string): LucideIcon => (ICON_FOR_VERB as Record<string, LucideIcon | undefined>)[verb] ?? FALLBACK_ICON;
 
 /** Display names where the protocol verb reads badly; everything else shows the verb. */
-const LABELS: Record<string, string> = { contribution: "work item edited", "subagent-resumed": "subagent resumed" };
+const LABELS: Record<string, string> = { contribution: "work item edited", "runaway-killed": "runaway killed", "subagent-resumed": "subagent resumed" };
 export const labelForVerb = (verb: string): string => LABELS[verb] ?? verb;
 
 /** One plain sentence per activity type, for the icon's tooltip. */
@@ -62,6 +63,7 @@ export const DESCRIPTION_FOR_VERB: Record<ActivityVerb, string> = {
 	"memory-promote": "Promoted to the knowledge base: a memory topic was sent to the shared knowledge base.",
 	"curate-start": "Curation started: the knowledge base began a tidy-up pass.",
 	"curate-done": "Curation done: the knowledge base tidy-up pass finished.",
+	"runaway-killed": "Runaway processes killed: the watchdog stopped agent processes that were orphaned or hogging the CPU.",
 };
 export const describeVerb = (verb: string): string => (DESCRIPTION_FOR_VERB as Record<string, string | undefined>)[verb] ?? "";
 

@@ -97,5 +97,9 @@
       "types": "./dist/*.d.ts",
       "default": "./dist/*.js"
     }
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22.18"
   }
 }

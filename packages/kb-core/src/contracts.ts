@@ -8,7 +8,7 @@ import type { ContributionReceiptPage } from "@wolfpack/protocol";
 import type { Contribution } from "./schemas/contribution.js";
 import type { KbRoots } from "./paths.js";
 import { safeSegment } from "./safe-path.js";
-import { isTrivialChange } from "./topicQuality.js";
+import { isTrivialChange } from "./topic-quality.js";
 
 export interface CheckQuery {
   wolf: string;

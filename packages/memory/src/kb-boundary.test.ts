@@ -19,7 +19,7 @@ import { describe, expect, it } from "vitest";
 const MEMORY_SRC = dirname(fileURLToPath(import.meta.url));
 const REPO = join(MEMORY_SRC, "..", "..", "..");
 
-const SKIP = new Set(["node_modules", "dist", ".next", ".git", "fixtures", "docs"]);
+const SKIP = new Set(["node_modules", "dist", ".next", ".git", "__fixtures__", "docs"]);
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((n) => {
     if (SKIP.has(n)) return [];
@@ -48,13 +48,13 @@ describe("memory and the KB (the port boundary)", () => {
   const rel = (f: string) => relative(MEMORY_SRC, f);
 
   it("memory imports no delivery code from the KB package: filing is KbPort.submit, receipts and the hash check are port reads", () => {
-    const DELIVERY = ["emitDelta", "tryEmitDelta", "renderContribution", "contributionFileName", "readReceipts", "checkContributions", "postContribution"];
+    const DELIVERY = ["emit-delta", "tryEmitDelta", "renderContribution", "contributionFileName", "readReceipts", "checkContributions", "postContribution"];
     const bad = files.flatMap((f) => kbImports(readFileSync(f, "utf-8")).filter((n) => DELIVERY.includes(n)).map((n) => `${rel(f)}: ${n}`));
     expect(bad).toEqual([]);
   });
 
   it("a dynamic import of the KB package is held to the same rule: no delivery symbol in a file that loads it dynamically", () => {
-    const DELIVERY = ["emitDelta", "tryEmitDelta", "renderContribution", "contributionFileName", "readReceipts", "checkContributions", "postContribution"];
+    const DELIVERY = ["emit-delta", "tryEmitDelta", "renderContribution", "contributionFileName", "readReceipts", "checkContributions", "postContribution"];
     const bad = files.flatMap((f) => {
       const t = code(readFileSync(f, "utf-8"));
       if (!/import\(\s*["']@wolfpack\/kb(?![-\w])/.test(t)) return [];
@@ -76,11 +76,11 @@ describe("memory and the KB (the port boundary)", () => {
 
 describe("no second direct caller of /v1/contributions", () => {
   it("only the route table, the SDK, the hub and the two delivery transports name the route", () => {
-    const roots = ["packages", "apps", "extensions"].map((d) => join(REPO, d));
+    const roots = ["packages", "apps"].map((d) => join(REPO, d));
     // only checked-in sources: build output (e.g. the desktop runtime bundles CI builds before the tests) bundles the transports and is not a caller
     let tracked: Set<string> | null = null;
     try {
-      tracked = new Set(execFileSync("git", ["ls-files", "packages", "apps", "extensions"], { cwd: REPO, encoding: "utf-8" }).split("\n").filter(Boolean));
+      tracked = new Set(execFileSync("git", ["ls-files", "packages", "apps"], { cwd: REPO, encoding: "utf-8" }).split("\n").filter(Boolean));
     } catch {
       tracked = null; // no git: fall back to the walk
     }

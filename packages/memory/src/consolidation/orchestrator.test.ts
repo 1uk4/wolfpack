@@ -7,7 +7,7 @@ import { createOrchestrator as createOrchestratorDefault } from "./orchestrator.
 // `workLog` now defaults to append; these tests cover the fold path, so they set it explicitly.
 const createOrchestrator = (e: Parameters<typeof createOrchestratorDefault>[0], r: Parameters<typeof createOrchestratorDefault>[1], c: Parameters<typeof createOrchestratorDefault>[2] = {}) => createOrchestratorDefault(e, r, { workLog: "fold", ...c });
 import type { AgentRuntime, ConversationChunk, LedgerEntry } from "../pool/runtime.js";
-import { readTopics } from "../session/memory.js";
+import { readTopics, writeTopic } from "../session/memory.js";
 import { stripSources } from "@wolfpack/work/node";
 import { replaceRecordSection } from "../work-log/work-record.js";
 import { readArchive } from "../work-log/work-pending.js";
@@ -261,6 +261,27 @@ describe("orchestrator work tagging and Records", () => {
     const off = await run(false, gen);
     expect(off).toMatchObject({ work: "work-t1", feature: "work-f1" });
     expect(off.origin).toBeUndefined();
+  });
+
+  it("a den topic folded from a general observation carries the origin work and feature ids as sources", async () => {
+    const gen = { timestamp: "2026-10-19 10:00", content: "owner wants squash merges only", general: true } as RawObs;
+    const { engine } = engineWithRecord([[gen]]);
+    const orch = createOrchestrator(engine, makeRuntime(cwd), { consolidateAtPoolTokens: 1e9, getBoundWork: () => ({ taskId: "work-t1", featureId: "work-f1" }), generalToDen: true });
+    await orch.processChunks([chunk("c1")]);
+    await orch.consolidateNow();
+    const topic = readTopics(orch.getMemoryRoot()).find((t) => t.id === "den-topic");
+    expect(topic?.sources).toEqual(["work-t1", "work-f1"]);
+  });
+
+  it("updating a den topic keeps its earlier sources, including a legacy stamp, and adds the run's", async () => {
+    const gen = { timestamp: "2026-10-19 10:00", content: "owner wants squash merges only", general: true } as RawObs;
+    const { engine } = engineWithRecord([[gen]]);
+    const orch = createOrchestrator(engine, makeRuntime(cwd), { consolidateAtPoolTokens: 1e9, getBoundWork: () => ({ taskId: "work-t1", featureId: "work-f1" }), generalToDen: true });
+    writeTopic(orch.getMemoryRoot(), { id: "den-topic", title: "t", summary: "s", updated: "2026-10-01 00:00", body: "old", sources: ["legacy", "work-old"] });
+    await orch.processChunks([chunk("c1")]);
+    await orch.consolidateNow();
+    const topic = readTopics(orch.getMemoryRoot()).find((t) => t.id === "den-topic");
+    expect(topic?.sources).toEqual(["legacy", "work-old", "work-t1", "work-f1"]);
   });
 
   it("den consolidation skips tagged observations; the Record gets them", async () => {

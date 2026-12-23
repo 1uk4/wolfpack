@@ -1,6 +1,6 @@
 /**
  * Tree-rules eval: frozen real entries (The librarian's mirrored nomic vectors, 2026-10-29)
- * from packages/kb-curate/test/fixtures/tree-eval/sections.json — the sections the
+ * from packages/kb-curate/src/librarian/tree/__fixtures__/sections.json — the sections the
  * split experiment studied (wolfpack Console Chat 30, Work Item Tracking 14,
  * Graduation 9, orchard Game Tracking 9) plus a grab-bag negative control
  * (14 entries, each from a different section). This is where the tree rules are
@@ -27,7 +27,7 @@ import {
 import { planRebuild, insertEntry, repairPath, type RebuildEntry, type RebuildState } from "../rebuild/rebuild.js";
 
 interface Fx { id: string; title: string; summary: string; vec: Vec }
-const F = JSON.parse(readFileSync(new URL("../../../test/fixtures/tree-eval/sections.json", import.meta.url), "utf-8")) as {
+const F = JSON.parse(readFileSync(new URL("./__fixtures__/sections.json", import.meta.url), "utf-8")) as {
   sections: Record<string, { title: string; entries: Fx[] }>;
   grabBag: Fx[];
 };

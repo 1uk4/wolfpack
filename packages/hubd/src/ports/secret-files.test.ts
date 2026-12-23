@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -23,6 +23,13 @@ describe("secret files port", () => {
     expect(readFileSync(f, "utf8")).toBe("two\n");
     expect(mode(f)).toBe(0o600);
     expect(readdirSync(join(dir, "a"))).toEqual(["b.json"]);
+  });
+
+  it("writeAtomic throws when the rename fails and leaves no tmp file behind", () => {
+    const target = join(dir, "occupied");
+    mkdirSync(target);
+    expect(() => p.writeAtomic(target, "x\n")).toThrow();
+    expect(readdirSync(dir)).toEqual(["occupied"]);
   });
 
   it("read throws ENOENT for a missing file", () => {

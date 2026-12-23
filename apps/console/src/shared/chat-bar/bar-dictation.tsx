@@ -10,7 +10,7 @@ import { Loader2Icon, MicIcon, SquareIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { METER_CELLS, METER_TICK_MS, pushLevel, type DictationEnv, type DictationPhase } from "../../systems/thread/model/dictation";
-import { useDictation, type DictationState } from "../../systems/thread/views/useDictation";
+import { useDictation, type DictationState } from "../../systems/thread/views/use-dictation";
 import { useSpaceDictation } from "./space-dictation";
 import { linkFromFocused } from "../panes/pane-context";
 import { cn } from "../ui/cn";

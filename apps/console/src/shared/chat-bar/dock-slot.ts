@@ -18,6 +18,11 @@ export function setDockSlot(paneId: string, el: HTMLElement | null): void {
 	for (const cb of subs) cb();
 }
 
+/** Takes back a slot only if it is still `el`: a hidden page leaving must not clear the one the shown page just set. */
+export function clearDockSlot(paneId: string, el: HTMLElement | null): void {
+	if (el && slots.get(paneId) === el) setDockSlot(paneId, null);
+}
+
 /** The slot of pane `paneId`, null when it has none (or `paneId` is null). */
 export function useDockSlot(paneId: string | null): HTMLElement | null {
 	return useSyncExternalStore(

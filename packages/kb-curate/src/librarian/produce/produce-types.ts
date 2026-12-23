@@ -1,7 +1,7 @@
 /** produce-types — the input and result shapes of produceEntry / produceVerbatim. */
 import type { ParsedContribution } from "@wolfpack/kb-store/shared";
 import type { Entry, SectionId, Placement, RelationResolver, CuratorOverrides } from "@wolfpack/kb-core/knowledge";
-import type { LintFinding } from "@wolfpack/kb-core/knowledgeLint";
+import type { LintFinding } from "@wolfpack/kb-core/knowledge-lint";
 
 export interface ProduceEntryInput {
   /** Contribution to process */

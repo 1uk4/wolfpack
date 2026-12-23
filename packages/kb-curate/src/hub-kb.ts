@@ -1,9 +1,9 @@
 /**
- * Hub-backed KB for a wolf that has no Syncthing and no readable workerd mirror (a VPS wolf under workerd-wolves: wolfd runs as
+ * Hub-backed KB for a wolf that has no readable workerd mirror (a VPS wolf under workerd-wolves: wolfd runs as
  * wolf-<name>, sees only its own home, and workerd cannot read that home).
  *
  * Opt-in: env WOLFPACK_HUB_KB=1 plus WOLFPACK_HUB_URL and WOLFPACK_HUB_TOKEN (a hubd WORKER token of the wolf's host, from the wolf's 600 `.env`).
- * Anything else = nothing here runs and the wolf behaves exactly as before (Syncthing wolves unchanged).
+ * Anything else = nothing here runs and the wolf behaves exactly as before.
  *
  *  READ   a KbSync (the same class workerd uses) mirrors the wolf's domains (wolf.yaml `domains`, which the hub registry must also list) from
  *         the hub into `<home>/kb-mirror` (layout "base": `domains/<d>/…`), and KB_BASE points there (unless set).

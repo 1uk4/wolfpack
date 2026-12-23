@@ -88,3 +88,12 @@ describe("hub-derived curator events", () => {
     expect(stored(dir).map((r) => r.verb)).toEqual(["curate-start", "curate-done"]);
   });
 });
+
+describe("runaway-killed activity", () => {
+  it("is persisted with its detail", async () => {
+    const { dir, h, w1 } = await fresh();
+    const r = await post(h, w1, [{ ...ev("rk1", "runaway-killed"), detail: { count: 30, summary: "Killed 30" } }]);
+    expect(r.status).toBe(202);
+    expect(stored(dir)).toMatchObject([{ id: "rk1", verb: "runaway-killed", data: { count: 30, summary: "Killed 30" } }]);
+  });
+});

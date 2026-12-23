@@ -24,7 +24,7 @@ import { anchorOf } from "@wolfpack/kb-store/store";
 import { writeEntryFile, readEntryFile, listEntryIds, entryFileSize, listDomainDirs } from "@wolfpack/kb-store/store";
 import { appendLedger } from "@wolfpack/kb-store/store";
 import { withKbLock } from "@wolfpack/kb-store/store";
-import { BODY_CAP } from "@wolfpack/kb-core/knowledgeLint";
+import { BODY_CAP } from "@wolfpack/kb-core/knowledge-lint";
 import { ANCHOR_BODY_CAP } from "../sweep/sweep-size.js";
 import { foldHistory, historyChildIdOf, mergeHistoryFrom, writeHistoryChild } from "@wolfpack/kb-store/store";
 import { recordEntryMoves, readSectionIndex } from "@wolfpack/kb-store/store";

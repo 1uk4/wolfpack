@@ -105,6 +105,8 @@ jobs:
   # Worker install bundle (work-wolfpack-wUaTZft): the tarball GET /v1/install on a hub downloads (CLI + workerd + wolfd, prebuilt JS).
   # Fixed asset URL: https://github.com/<repo>/releases/download/install-bundle-main/wolfpack-bundle.tar.gz (plus a versioned copy).
   install-bundle:
+    permissions:
+      contents: write
     needs: [tag, build]
     if: ${{ always() && needs.tag.result == 'success' && needs.build.result != 'failure' && needs.build.result != 'cancelled' }}
     runs-on: ubuntu-24.04
@@ -124,10 +126,12 @@ jobs:
       - run: pnpm build:packages
       - name: build the install bundle
         run: node scripts/build-install-bundle.mjs --out "$RUNNER_TEMP/bundle" --version "$(git describe --tags --always)"
+      - name: prove the bundle runs from an empty dir (no node_modules, no repo)
+        run: node scripts/check-install-bundle.mjs "$RUNNER_TEMP/bundle/wolfpack-bundle.tar.gz"
       - name: publish to the install-bundle-main release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view install-bundle-main >/dev/null 2>&1 || gh release create install-bundle-main --target "$GITHUB_SHA" --latest=false --prerelease \
             --title "install bundle (main)" --notes "Worker install bundle for GET /v1/install. Rewritten by release-main.yml."
-          gh release upload install-bundle-main "$RUNNER_TEMP"/bundle/*.tar.gz --clobber
+          gh release upload install-bundle-main "$RUNNER_TEMP/bundle/wolfpack-bundle.tar.gz" "$RUNNER_TEMP/bundle/wolfpack-bundle.tar.gz.sha256" --clobber

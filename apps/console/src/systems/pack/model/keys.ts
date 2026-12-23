@@ -115,7 +115,7 @@ export const cellText = (c: Cell): string =>
   c.state === "unknown"
     ? "—"
     : c.state === "subscription"
-      ? "Claude subscription"
+      ? "via plug-in"
       : c.state === "none"
         ? c.missing
           ? "Needs a key"

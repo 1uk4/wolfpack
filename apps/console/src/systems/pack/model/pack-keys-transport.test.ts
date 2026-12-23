@@ -12,7 +12,7 @@ const chat = (p: ReturnType<typeof presence>) => cellText(cellOf(keyMachineOf(m,
 const memory = (p: ReturnType<typeof presence>) => cellText(cellOf(keyMachineOf(m, answer, p), "anthropic", true, "memory"));
 
 describe("Keys grid joins wolf transports from presence", () => {
-  it("shows Claude subscription when every wolf is on the subscription", () => {
+  it("shows via plug-in when every wolf is on the subscription", () => {
     const p = presence(
       [
         { kind: "wolfd", id: "a", transport: "subscription" },
@@ -20,8 +20,8 @@ describe("Keys grid joins wolf transports from presence", () => {
       ],
       "subscription",
     );
-    assert.equal(chat(p), "Claude subscription");
-    assert.equal(memory(p), "Claude subscription");
+    assert.equal(chat(p), "via plug-in");
+    assert.equal(memory(p), "via plug-in");
   });
   it("asks for a key when a wolf uses the API and none is set", () => {
     assert.equal(chat(presence([{ kind: "wolfd", id: "a", transport: "api" }])), "Needs a key");

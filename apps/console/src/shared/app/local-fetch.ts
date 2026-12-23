@@ -1,5 +1,5 @@
 // A pack started by `wolfpack up` has wolfd only: the hub's routes do not exist there. This answers them 404 without a request, so nothing polls them.
-const HUB_ONLY = /^\/v1\/(pack\/health|presence|needs-you|machines|prefs|models)(\/|\?|$)/;
+const HUB_ONLY = /^\/v1\/(pack\/health|presence|needs-you|machines|prefs|models|updates|activity|events)(\/|\?|$)/;
 
 /** `fetch` that never sends a hub-only route to wolfd; every other request goes through unchanged. */
 export function localFetch(next: typeof fetch): typeof fetch {

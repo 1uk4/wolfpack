@@ -10,7 +10,17 @@ describe("localFetch", () => {
       sent.push(String(u));
       return new Response("{}");
     }) as typeof fetch);
-    for (const p of ["/v1/presence", "/v1/pack/health", "/v1/needs-you", "/v1/machines", "/v1/prefs/console.sidebar", "/v1/models?wolf=scout"]) {
+    for (const p of [
+      "/v1/presence",
+      "/v1/pack/health",
+      "/v1/needs-you",
+      "/v1/machines",
+      "/v1/prefs/console.sidebar",
+      "/v1/models?wolf=scout",
+      "/v1/updates",
+      "/v1/activity/history?actor=scout&limit=200",
+      "/v1/events?types=work.*&activity=1",
+    ]) {
       assert.equal((await f(`http://127.0.0.1:3952${p}`)).status, 404, p);
     }
     assert.equal(

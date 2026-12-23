@@ -28,7 +28,12 @@ async function boot() {
   registered.push([den, actions]);
   const root = join(den, ".memory", "sessions", "durable");
   mkdirSync(root, { recursive: true });
-  const s = new WolfServer({ name: "w", den, conversation: new ScriptedEngine({ delayMs: 1, id: "900" }), conversations: { create: async () => new ScriptedEngine({ delayMs: 1, id: "101" }), get: async () => undefined } as never });
+  const s = new WolfServer({
+    name: "w",
+    den,
+    conversation: new ScriptedEngine({ delayMs: 1, id: "900" }),
+    conversations: { create: async () => new ScriptedEngine({ delayMs: 1, id: "101" }), get: async () => undefined } as never,
+  });
   servers.push(s);
   await s.attach();
   return { den, root, url: await s.listen() };
@@ -42,7 +47,11 @@ describe("memory session topics route", () => {
     writeTopic(root, { ...base, id: "sent", title: "Sent", sources: ["work-wolfpack-F1"] });
     writeTopic(root, { ...base, id: "stuck", title: "Stuck", state: "parked", keepLocal: true });
     updateTopicState(den, "sent", { promotedAt: "2026-11-13T09:00:00.000Z", receipt: { outcome: "create", entryIds: ["kb-a"] } });
-    updateTopicState(den, "gone", { promotedAt: "2026-11-12T09:00:00.000Z", retiredAt: "2026-11-13T00:00:00.000Z", receipt: { outcome: "merge", entryIds: ["kb-b"] } });
+    updateTopicState(den, "gone", {
+      promotedAt: "2026-11-12T09:00:00.000Z",
+      retiredAt: "2026-11-13T00:00:00.000Z",
+      receipt: { outcome: "merge", entryIds: ["kb-b"] },
+    });
     writeTopic(join(root, "retired"), { ...base, id: "gone", title: "Gone", sources: ["thread:2"] });
 
     const res = await fetch(`${url}/v1/wolves/w/memory/session-topics`, { headers: H });
@@ -75,7 +84,8 @@ describe("memory session topics route", () => {
   it("sets and clears keep-local on a topic; an unknown topic is 404", async () => {
     const { root, url } = await boot();
     writeTopic(root, { id: "t", title: "T", summary: "s", updated: "2026-11-13 09:00", body: "b", sources: ["thread:1"] });
-    const put = (id: string, keepLocal: boolean) => fetch(`${url}/v1/wolves/w/memory/topics/${id}/keep-local`, { method: "PUT", headers: H, body: JSON.stringify({ keepLocal }) });
+    const put = (id: string, keepLocal: boolean) =>
+      fetch(`${url}/v1/wolves/w/memory/topics/${id}/keep-local`, { method: "PUT", headers: H, body: JSON.stringify({ keepLocal }) });
     const on = await put("t", true);
     expect(on.status, JSON.stringify(await on.clone().json())).toBe(200);
     expect(await on.json()).toEqual({ id: "t", keepLocal: true });

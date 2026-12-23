@@ -214,21 +214,32 @@ const GATE_TTL_MS = 5 * 60 * 1000;
 
 const HOST_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
-export function createTokenStore(dataDir: string, now: () => number = Date.now, lockOpts: LockOptions = {}, packId = "default", files: SecretFilesPort = DEFAULT_FILES) {
+export function createTokenStore(
+  dataDir: string,
+  now: () => number = Date.now,
+  lockOpts: LockOptions = {},
+  packId = "default",
+  files: SecretFilesPort = DEFAULT_FILES,
+) {
   let scopeCheck: (scope: string) => void = () => {};
   const issuer = packId || "default"; // the `iss` of every signed token; an empty one would fail the claims schema
   const file = tokensFile(dataDir);
   const lastUsedFile = join(dirname(file), "last-used.json");
   const mutate = <T>(fn: (s: StoreFile) => T): T =>
-    withLock(file, () => {
-      const s = load(file, files); // fresh, inside the lock
-      const before = JSON.stringify(s);
-      try {
-        return fn(s);
-      } finally {
-        if (JSON.stringify(s) !== before) save(files, file, s); // also persists a prune when the op then throws
-      }
-    }, lockOpts, files);
+    withLock(
+      file,
+      () => {
+        const s = load(file, files); // fresh, inside the lock
+        const before = JSON.stringify(s);
+        try {
+          return fn(s);
+        } finally {
+          if (JSON.stringify(s) !== before) save(files, file, s); // also persists a prune when the op then throws
+        }
+      },
+      lockOpts,
+      files,
+    );
 
   // verify(): parsed file cached by stamp.
   let cache: { stamp: string; tokens: TokenRecord[]; ok: boolean } | undefined;
@@ -331,10 +342,14 @@ export function createTokenStore(dataDir: string, now: () => number = Date.now, 
       return withLock(file, fn, lockOpts, files);
     },
     /** Mint a single-use pairing code (valid PAIRING_TTL_MS). Expired codes are pruned. */
-    mintPairingCode(given: { kind?: TokenKind; hostId?: string; label?: string; mintedBy?: string; isOwner?: boolean; signed?: boolean; scope?: string }): { code: string; expiresAt: string } {
+    mintPairingCode(given: { kind?: TokenKind; hostId?: string; label?: string; mintedBy?: string; isOwner?: boolean; signed?: boolean; scope?: string }): {
+      code: string;
+      expiresAt: string;
+    } {
       if (given.scope !== undefined) scopeCheck(given.scope); // a wolf or machine scope must match the pack
       const derived = given.scope !== undefined ? bindOfScope(given.scope) : undefined;
-      if (derived && ((given.kind !== undefined && given.kind !== derived.kind) || (given.hostId !== undefined && given.hostId !== derived.hostId))) throw new HubError("invalid_request", "kind or host does not match the scope");
+      if (derived && ((given.kind !== undefined && given.kind !== derived.kind) || (given.hostId !== undefined && given.hostId !== derived.hostId)))
+        throw new HubError("invalid_request", "kind or host does not match the scope");
       const bind = { ...given, ...(derived ?? {}), kind: (derived?.kind ?? given.kind) as TokenKind, ...(derived ? { signed: true } : {}) };
       if (!bind.kind) throw new HubError("invalid_request", "a pairing code needs a kind or a scope");
       if (bind.kind === "worker" && !bind.hostId) throw new HubError("invalid_request", "a worker pairing code needs a hostId");
@@ -345,7 +360,18 @@ export function createTokenStore(dataDir: string, now: () => number = Date.now, 
       const expiresAt = new Date(now() + PAIRING_TTL_MS).toISOString();
       mutate((s) => {
         s.pairings = s.pairings.filter((p) => Date.parse(p.expiresAt) > now());
-        s.pairings.push({ hash: sha256(code), kind: bind.kind, ...(bind.hostId ? { hostId: bind.hostId } : {}), ...(label ? { label } : {}), ...(bind.mintedBy ? { mintedBy: bind.mintedBy } : {}), ...(bind.isOwner && bind.kind !== "worker" ? { isOwner: true } : {}), ...(bind.signed ? { signed: true } : {}), ...(given.scope !== undefined ? { scope: given.scope } : {}), createdAt: new Date(now()).toISOString(), expiresAt });
+        s.pairings.push({
+          hash: sha256(code),
+          kind: bind.kind,
+          ...(bind.hostId ? { hostId: bind.hostId } : {}),
+          ...(label ? { label } : {}),
+          ...(bind.mintedBy ? { mintedBy: bind.mintedBy } : {}),
+          ...(bind.isOwner && bind.kind !== "worker" ? { isOwner: true } : {}),
+          ...(bind.signed ? { signed: true } : {}),
+          ...(given.scope !== undefined ? { scope: given.scope } : {}),
+          createdAt: new Date(now()).toISOString(),
+          expiresAt,
+        });
       });
       return { code, expiresAt };
     },
@@ -354,7 +380,12 @@ export function createTokenStore(dataDir: string, now: () => number = Date.now, 
      * CODE; `kind` / `hostId` in the request are optional and must match it. 401 for unknown/used/expired/mismatched (a mismatch
      * does not consume the code).
      */
-    redeem(code: string, label: string, kind?: TokenKind, hostId?: string): { token: string; tokenId: string; kind: TokenKind; label: string; hostId?: string; signedToken?: string; scope?: string; kid?: string } {
+    redeem(
+      code: string,
+      label: string,
+      kind?: TokenKind,
+      hostId?: string,
+    ): { token: string; tokenId: string; kind: TokenKind; label: string; hostId?: string; signedToken?: string; scope?: string; kid?: string } {
       const token = randomBytes(32).toString("base64url");
       const tokenId = `tok-${randomBytes(5).toString("hex")}`;
       const h = sha256(code);
@@ -375,11 +406,37 @@ export function createTokenStore(dataDir: string, now: () => number = Date.now, 
           }
         }
         s.pairings = live.filter((p) => p !== hit);
-        s.tokens.push({ id: tokenId, hash: sha256(token), label: hit.label ?? label, kind: hit.kind, ...(hit.hostId ? { hostId: hit.hostId } : {}), owner: OWNER, createdAt: new Date(now()).toISOString(), ...(hit.mintedBy ? { mintedBy: hit.mintedBy } : {}), ...(hit.isOwner ? { isOwner: true } : {}), ...(hit.scope !== undefined ? { scope: hit.scope } : {}) });
+        s.tokens.push({
+          id: tokenId,
+          hash: sha256(token),
+          label: hit.label ?? label,
+          kind: hit.kind,
+          ...(hit.hostId ? { hostId: hit.hostId } : {}),
+          owner: OWNER,
+          createdAt: new Date(now()).toISOString(),
+          ...(hit.mintedBy ? { mintedBy: hit.mintedBy } : {}),
+          ...(hit.isOwner ? { isOwner: true } : {}),
+          ...(hit.scope !== undefined ? { scope: hit.scope } : {}),
+        });
         return {
-          token, tokenId, kind: hit.kind, label: hit.label ?? label, ...(hit.hostId ? { hostId: hit.hostId } : {}), ...(hit.scope !== undefined ? { scope: hit.scope, kid: hubKey().kid } : {}),
+          token,
+          tokenId,
+          kind: hit.kind,
+          label: hit.label ?? label,
+          ...(hit.hostId ? { hostId: hit.hostId } : {}),
+          ...(hit.scope !== undefined ? { scope: hit.scope, kid: hubKey().kid } : {}),
           // opt-in: a 72h hub-signed token for the same device, alongside the opaque one
-          ...(hit.signed ? { signedToken: signToken(hubKey(), { iss: issuer, sub: tokenId, scope: hit.scope ?? scopeOfKind(hit.kind, hit.hostId), jti: randomBytes(8).toString("hex"), now: now() }).token } : {}),
+          ...(hit.signed
+            ? {
+                signedToken: signToken(hubKey(), {
+                  iss: issuer,
+                  sub: tokenId,
+                  scope: hit.scope ?? scopeOfKind(hit.kind, hit.hostId),
+                  jti: randomBytes(8).toString("hex"),
+                  now: now(),
+                }).token,
+              }
+            : {}),
         };
       });
     },
@@ -394,18 +451,38 @@ export function createTokenStore(dataDir: string, now: () => number = Date.now, 
       scopeCheck = fn;
     },
     /** Issue a token for `scope` directly (mint a code and redeem it in one step). Returns the opaque token and the signed one. */
-    issue(scope: string, label: string, mintedBy?: string): { token: string; tokenId: string; scope: string; signedToken: string; kid: string; publicKey: string; expiresAt: string } {
+    issue(
+      scope: string,
+      label: string,
+      mintedBy?: string,
+    ): { token: string; tokenId: string; scope: string; signedToken: string; kid: string; publicKey: string; expiresAt: string } {
       const { code } = this.mintPairingCode({ scope, label, ...(mintedBy ? { mintedBy } : {}) });
       const r = this.redeem(code, label);
       const k = hubKey();
-      return { token: r.token, tokenId: r.tokenId, scope, signedToken: r.signedToken!, kid: k.kid, publicKey: k.publicKeyPem, expiresAt: new Date(now() + SIGNED_TOKEN_TTL_MS).toISOString() };
+      return {
+        token: r.token,
+        tokenId: r.tokenId,
+        scope,
+        signedToken: r.signedToken!,
+        kid: k.kid,
+        publicKey: k.publicKeyPem,
+        expiresAt: new Date(now() + SIGNED_TOKEN_TTL_MS).toISOString(),
+      };
     },
     /** A 5-minute device token carrying the gate marker, for the device token `id`. Only a device-scoped token can be upgraded. */
     issueGate(id: string): { signedToken: string; expiresAt: string } {
       const rec = readTokens().find((t) => t.id === id);
       if (!rec) throw new HubError("not_found", `no token ${id}`);
       if (scopeOfRecord(rec) !== "device") throw new HubError("invalid_request", "only a device token can be upgraded for gate actions");
-      const { token } = signToken(hubKey(), { iss: issuer, sub: id, scope: "device", jti: randomBytes(8).toString("hex"), gate: true, now: now(), ttlMs: GATE_TTL_MS });
+      const { token } = signToken(hubKey(), {
+        iss: issuer,
+        sub: id,
+        scope: "device",
+        jti: randomBytes(8).toString("hex"),
+        gate: true,
+        now: now(),
+        ttlMs: GATE_TTL_MS,
+      });
       return { signedToken: token, expiresAt: new Date(now() + GATE_TTL_MS).toISOString() };
     },
     /** Revoke every token whose record matches `pred` (the pack hook: retired wolves, removed machines). Cheap when nothing matches. Returns the revoked ids. */
@@ -435,7 +512,7 @@ export function createTokenStore(dataDir: string, now: () => number = Date.now, 
       return load(file, files).tokens.map(({ hash: _h, ...rest }) => {
         const a = lastUsed.get(rest.id);
         const b = disk[rest.id];
-        return { ...rest, lastUsedAt: a && (!b || a > b) ? a : b ?? null };
+        return { ...rest, lastUsedAt: a && (!b || a > b) ? a : (b ?? null) };
       });
     },
     revoke(id: string): boolean {
@@ -477,18 +554,26 @@ export function createTokenStore(dataDir: string, now: () => number = Date.now, 
         const root = s.tokens.find((t) => t.id === id);
         if (!root) return [];
         const doomed = new Set([id]);
-        if (cascade) for (let grew = true; grew; ) {
-          grew = false;
-          for (const t of s.tokens) if (t.mintedBy && doomed.has(t.mintedBy) && !doomed.has(t.id) && t.kind !== "worker") {
-            doomed.add(t.id);
-            grew = true;
+        if (cascade)
+          for (let grew = true; grew;) {
+            grew = false;
+            for (const t of s.tokens)
+              if (t.mintedBy && doomed.has(t.mintedBy) && !doomed.has(t.id) && t.kind !== "worker") {
+                doomed.add(t.id);
+                grew = true;
+              }
           }
-        }
         const gone = s.tokens.filter((t) => doomed.has(t.id));
         if (gone.some((t) => t.kind === "console") && !s.tokens.some((t) => t.kind === "console" && !doomed.has(t.id)))
-          throw new HubError("conflict", "refusing to revoke the last console token: the console would lose its hub access and only the host CLI could recover it. Pair another console token first.");
+          throw new HubError(
+            "conflict",
+            "refusing to revoke the last console token: the console would lose its hub access and only the host CLI could recover it. Pair another console token first.",
+          );
         if (gone.some((t) => t.isOwner) && !s.tokens.some((t) => t.isOwner && !doomed.has(t.id)))
-          throw new HubError("conflict", "refusing to revoke the last owner token: nothing could revoke other devices afterwards. Mark another token as owner on the host first (hubd tokens owner <id>).");
+          throw new HubError(
+            "conflict",
+            "refusing to revoke the last owner token: nothing could revoke other devices afterwards. Mark another token as owner on the host first (hubd tokens owner <id>).",
+          );
         s.tokens = s.tokens.filter((t) => !doomed.has(t.id));
         return gone;
       });

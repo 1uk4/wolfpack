@@ -16,7 +16,22 @@ afterEach(() => {
 });
 
 const line = (id: string, thread: string, input: number) =>
-  JSON.stringify({ id, ts: "2026-12-01T00:00:00.000Z", wolf: "w", source: "engine", use: "main", provider: "anthropic", billing: "api", model: "m", input, output: 0, cacheRead: 0, cacheWrite: 0, costSource: "unknown", thread }) + "\n";
+  JSON.stringify({
+    id,
+    ts: "2026-12-01T00:00:00.000Z",
+    wolf: "w",
+    source: "engine",
+    use: "main",
+    provider: "anthropic",
+    billing: "api",
+    model: "m",
+    input,
+    output: 0,
+    cacheRead: 0,
+    cacheWrite: 0,
+    costSource: "unknown",
+    thread,
+  }) + "\n";
 
 describe("ThreadCosts file replacement", () => {
   it("re-reads a ledger replaced by a file of the same size", async () => {

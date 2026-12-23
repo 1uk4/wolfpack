@@ -21,12 +21,22 @@ export const KbSearchBodySchema = z.object({
 });
 export type KbSearchBody = z.input<typeof KbSearchBodySchema>;
 
-export const KbSearchHitSchema = z.object({ id: z.string(), workspace: z.string(), title: z.string(), summary: z.string(), score: z.number(), /** Only present (as "retired") on a retired entry's hit; a live hit has no status. */ status: z.literal("retired").optional() });
+export const KbSearchHitSchema = z.object({
+  id: z.string(),
+  workspace: z.string(),
+  title: z.string(),
+  summary: z.string(),
+  score: z.number(),
+  /** Only present (as "retired") on a retired entry's hit; a live hit has no status. */ status: z.literal("retired").optional(),
+});
 export type KbSearchHit = z.infer<typeof KbSearchHitSchema>;
 export const KbSearchResponseSchema = z.object({ hits: z.array(KbSearchHitSchema), source: z.literal("hub") });
 export type KbSearchResponse = z.infer<typeof KbSearchResponseSchema>;
 /** What a caller gets: `hub` hits are vector ranked, `mirror` hits are the offline lexical fallback (the two may rank differently). */
-export interface KbSearchResult { hits: KbSearchHit[]; source: "hub" | "mirror" }
+export interface KbSearchResult {
+  hits: KbSearchHit[];
+  source: "hub" | "mirror";
+}
 
 /**
  * True when the hub could not be reached: no HTTP answer (connection refused, DNS, reset), a timeout, or a 5xx/gateway answer.

@@ -36,7 +36,12 @@ export function readKbEntry(roots: Pick<KbRoots, "kbBase">, id: string, opts: { 
 }
 
 /** Same answer as readKbEntry, without holding the event loop: the parse cache is warmed in slices, then the backlink scan yields between slices. */
-export async function readKbEntryAsync(roots: Pick<KbRoots, "kbBase">, id: string, opts: { onlyDomains?: readonly string[] } = {}, sliceMs = 20): Promise<KbEntryDetail | null> {
+export async function readKbEntryAsync(
+  roots: Pick<KbRoots, "kbBase">,
+  id: string,
+  opts: { onlyDomains?: readonly string[] } = {},
+  sliceMs = 20,
+): Promise<KbEntryDetail | null> {
   if (!isSafeSegment(id)) return null;
   const allow = opts.onlyDomains ? new Set(opts.onlyDomains) : undefined;
   for (const domain of listDomainDirs(roots.kbBase).filter((d) => !allow || allow.has(d))) {

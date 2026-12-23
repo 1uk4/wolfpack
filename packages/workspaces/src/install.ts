@@ -70,7 +70,10 @@ export function createInstallLimiter(max: number): InstallLimiter {
         return Promise.resolve(release);
       }
       return new Promise((resolve, reject) => {
-        const go = () => { signal?.removeEventListener("abort", onAbort); resolve(release); };
+        const go = () => {
+          signal?.removeEventListener("abort", onAbort);
+          resolve(release);
+        };
         const onAbort = () => {
           const i = waiting.indexOf(go);
           if (i >= 0) waiting.splice(i, 1);
@@ -96,7 +99,12 @@ export interface InstallOptions {
 }
 
 function executable(p: string): boolean {
-  try { accessSync(p, constants.X_OK); return statSync(p).isFile(); } catch { return false; }
+  try {
+    accessSync(p, constants.X_OK);
+    return statSync(p).isFile();
+  } catch {
+    return false;
+  }
 }
 
 /** pnpm from PATH, then the usual install dirs, then `corepack pnpm` next to node. Null when none. */
@@ -116,7 +124,8 @@ export function locatePnpm(o: { path?: string; home?: string; systemDirs?: strin
   return executable(corepack) ? { command: corepack, args: ["pnpm"] } : null;
 }
 
-const SECRET_NAME = /TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|PRIVATE_KEY|API_KEY|APIKEY|ACCESS_KEY|_KEY$|^(?:ANTHROPIC|OPENAI)_|^(?:DATABASE_URL|SSH_AUTH_SOCK)$/i;
+const SECRET_NAME =
+  /TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|PRIVATE_KEY|API_KEY|APIKEY|ACCESS_KEY|_KEY$|^(?:ANTHROPIC|OPENAI)_|^(?:DATABASE_URL|SSH_AUTH_SOCK)$/i;
 const KEPT_NAME = /^(?:NPM_TOKEN|NPM_CONFIG_.*)$/i; // (the registry login a private install may need)
 
 /** process.env without WOLFPACK_* keys and anything that looks like a credential (a package script must not see them), plus CI=true. NPM_TOKEN and NPM_CONFIG_* stay. */
@@ -135,24 +144,51 @@ export function runInstallProcess(run: InstallRun): Promise<InstallExit> {
     try {
       mkdirSync(dirname(run.logPath), { recursive: true });
       fd = openSync(run.logPath, "w");
-    } catch { /* run without a log */ }
+    } catch {
+      /* run without a log */
+    }
     let timedOut = false;
     let aborted = false;
     let settled = false;
-    const child = spawn(run.command, run.args, { cwd: run.cwd, env: run.env as NodeJS.ProcessEnv, shell: false, stdio: ["ignore", fd ?? "ignore", fd ?? "ignore"], detached: true });
+    const child = spawn(run.command, run.args, {
+      cwd: run.cwd,
+      env: run.env as NodeJS.ProcessEnv,
+      shell: false,
+      stdio: ["ignore", fd ?? "ignore", fd ?? "ignore"],
+      detached: true,
+    });
     const kill = () => {
-      if (child.pid) { try { process.kill(-child.pid, "SIGKILL"); return; } catch { /* fall through */ } }
+      if (child.pid) {
+        try {
+          process.kill(-child.pid, "SIGKILL");
+          return;
+        } catch {
+          /* fall through */
+        }
+      }
       child.kill("SIGKILL");
     };
-    const onAbort = () => { aborted = true; kill(); };
-    const timer = setTimeout(() => { timedOut = true; kill(); }, run.timeoutMs);
+    const onAbort = () => {
+      aborted = true;
+      kill();
+    };
+    const timer = setTimeout(() => {
+      timedOut = true;
+      kill();
+    }, run.timeoutMs);
     run.signal?.addEventListener("abort", onAbort, { once: true });
     const done = (code: number | null) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       run.signal?.removeEventListener("abort", onAbort);
-      if (fd !== undefined) { try { closeSync(fd); } catch { /* ignore */ } }
+      if (fd !== undefined) {
+        try {
+          closeSync(fd);
+        } catch {
+          /* ignore */
+        }
+      }
       resolve({ code, timedOut, ...(aborted ? { aborted } : {}) });
     };
     child.once("error", () => done(127));
@@ -162,15 +198,17 @@ export function runInstallProcess(run: InstallRun): Promise<InstallExit> {
 
 /** Mask secret-looking values in text that is about to be shown to an agent. */
 export function redactSecrets(text: string): string {
-  return text
-    // key=value, key: value, "key": "value" (quoted keys and values, values with spaces) for names that look like credentials
-    .replace(/(["']?[A-Za-z0-9_.-]*(?:key|token|secret|passw(?:or)?d|credential)[A-Za-z0-9_.-]*["']?\s*[=:]\s*)("[^"]*"|'[^']*'|[^\s,}]+)/gi, "$1[redacted]")
-    .replace(/\bBearer\s+[A-Za-z0-9._~+\/=-]{8,}/gi, "Bearer [redacted]")
-    .replace(/\/\/[^/\s:@]+:[^/\s@]+@/g, "//[redacted]@") // user:pass@
-    .replace(/\/\/[^/\s:@]+@/g, "//[redacted]@") // token@
-    .replace(/\bAKIA[0-9A-Z]{16}\b/g, "[redacted]")
-    .replace(/\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}/g, "[redacted]") // JWT
-    .replace(/\b(?:sk|pk|ghp|gho|ghs|ghu|github_pat|npm|xox[abp])[-_][A-Za-z0-9_-]{16,}/g, "[redacted]");
+  return (
+    text
+      // key=value, key: value, "key": "value" (quoted keys and values, values with spaces) for names that look like credentials
+      .replace(/(["']?[A-Za-z0-9_.-]*(?:key|token|secret|passw(?:or)?d|credential)[A-Za-z0-9_.-]*["']?\s*[=:]\s*)("[^"]*"|'[^']*'|[^\s,}]+)/gi, "$1[redacted]")
+      .replace(/\bBearer\s+[A-Za-z0-9._~+\/=-]{8,}/gi, "Bearer [redacted]")
+      .replace(/\/\/[^/\s:@]+:[^/\s@]+@/g, "//[redacted]@") // user:pass@
+      .replace(/\/\/[^/\s:@]+@/g, "//[redacted]@") // token@
+      .replace(/\bAKIA[0-9A-Z]{16}\b/g, "[redacted]")
+      .replace(/\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}/g, "[redacted]") // JWT
+      .replace(/\b(?:sk|pk|ghp|gho|ghs|ghu|github_pat|npm|xox[abp])[-_][A-Za-z0-9_-]{16,}/g, "[redacted]")
+  );
 }
 
 function logTail(path: string): string | undefined {
@@ -178,7 +216,9 @@ function logTail(path: string): string | undefined {
     const lines = readFileSync(path, "utf8").split("\n");
     while (lines.length > 0 && lines[lines.length - 1]!.trim() === "") lines.pop();
     return lines.length > 0 ? redactSecrets(lines.slice(-TAIL_LINES).join("\n")) : undefined;
-  } catch { return undefined; }
+  } catch {
+    return undefined;
+  }
 }
 
 /** Whether a worktree wants an install at all (it has a pnpm-lock.yaml). */
@@ -196,7 +236,11 @@ export async function installDependencies(wsPath: string, opts: InstallOptions =
   const aborted = (logPath?: string): InstallResult => ({ status: "failed", cause: "aborted", reason: "aborted", ms: ms(), ...(logPath ? { logPath } : {}) });
   if (!wantsInstall(wsPath)) return { status: "skipped", reason: "no pnpm-lock.yaml: skipped install", ms: ms() };
   let pnpm: PnpmCommand | null;
-  try { pnpm = (opts.findPnpm ?? (() => locatePnpm()))(); } catch { pnpm = null; }
+  try {
+    pnpm = (opts.findPnpm ?? (() => locatePnpm()))();
+  } catch {
+    pnpm = null;
+  }
   if (!pnpm) return { status: "failed", cause: "pnpm-missing", reason: "pnpm not found; dependencies not installed", ms: ms() };
   let logPath: string | undefined;
   let release: (() => void) | undefined;
@@ -210,12 +254,26 @@ export async function installDependencies(wsPath: string, opts: InstallOptions =
     logPath = join(g.code === 0 && g.stdout.trim() ? g.stdout.trim() : join(wsPath, ".git"), "pnpm-install.log");
     const timeoutMs = opts.timeoutMs ?? INSTALL_TIMEOUT_MS;
     const exit = await (opts.runner ?? runInstallProcess)({
-      cwd: wsPath, command: pnpm.command, args: [...pnpm.args, ...INSTALL_ARGS], timeoutMs, logPath, env: installEnv(opts.env), ...(opts.signal ? { signal: opts.signal } : {}),
+      cwd: wsPath,
+      command: pnpm.command,
+      args: [...pnpm.args, ...INSTALL_ARGS],
+      timeoutMs,
+      logPath,
+      env: installEnv(opts.env),
+      ...(opts.signal ? { signal: opts.signal } : {}),
     });
     if (exit.aborted || opts.signal?.aborted) return aborted(logPath);
     const tail = logTail(logPath);
     const viaCorepack = basename(pnpm.command) === "corepack";
-    const fail = (cause: InstallCause, reason: string): InstallResult => ({ status: "failed", cause, reason, ms: ms(), logPath: logPath!, ...(tail ? { tail } : {}), ...(viaCorepack ? { viaCorepack: true as const } : {}) });
+    const fail = (cause: InstallCause, reason: string): InstallResult => ({
+      status: "failed",
+      cause,
+      reason,
+      ms: ms(),
+      logPath: logPath!,
+      ...(tail ? { tail } : {}),
+      ...(viaCorepack ? { viaCorepack: true as const } : {}),
+    });
     if (exit.timedOut) return fail("timeout", `timed out after ${Math.round(timeoutMs / 1000)} s`);
     if (exit.code !== 0) return fail(/ERR_PNPM_OUTDATED_LOCKFILE/.test(tail ?? "") ? "lockfile" : "exit", `exit ${exit.code}`);
     return { status: "installed", reason: "", ms: ms(), logPath };

@@ -5,19 +5,19 @@ import { appendTranscript } from "../../systems/thread/model/dictation";
 import type { Drafts } from "../../systems/thread/model/drafts";
 
 export interface TranscriptRoute {
-	composer: ((t: string) => void) | null;
-	pageNote: ((t: string) => void) | null;
-	/** The focused pane is the attached thread's own page. */
-	onOwn: boolean;
-	attached: AttachedRef | null;
-	drafts: Drafts;
+  composer: ((t: string) => void) | null;
+  pageNote: ((t: string) => void) | null;
+  /** The focused pane is the attached thread's own page. */
+  onOwn: boolean;
+  attached: AttachedRef | null;
+  drafts: Drafts;
 }
 
 export async function routeTranscript(text: string, r: TranscriptRoute): Promise<void> {
-	if (r.composer) return r.composer(text);
-	if (r.pageNote && r.onOwn) return r.pageNote(text);
-	if (!r.attached) return;
-	const id = r.attached.threadId;
-	r.drafts.set(id, appendTranscript(await r.drafts.load(id), text));
-	await r.drafts.flush();
+  if (r.composer) return r.composer(text);
+  if (r.pageNote && r.onOwn) return r.pageNote(text);
+  if (!r.attached) return;
+  const id = r.attached.threadId;
+  r.drafts.set(id, appendTranscript(await r.drafts.load(id), text));
+  await r.drafts.flush();
 }

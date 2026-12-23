@@ -17,11 +17,7 @@
  * only actually calling `extract()` requires it.
  */
 import type { z } from "zod";
-import type {
-  KnowledgeAdapter,
-  ExtractOptions,
-  UsageRecord,
-} from "./adapter.js";
+import type { KnowledgeAdapter, ExtractOptions, UsageRecord } from "./adapter.js";
 import { buildSystemWithSchema, extractJSON } from "./json-extract.js";
 import { createRequire } from "node:module";
 import { realpathSync } from "node:fs";
@@ -136,7 +132,7 @@ async function loadQueryUncached(): Promise<QueryFn> {
       throw new Error(
         `claude-agent-sdk provider selected but ${specifier} ` +
           `could not be loaded (${msg}). Tried: ${sdkAnchors().join(", ")}. ` +
-          `Install it (npm i -g ${specifier}) or use transport: api.`
+          `Install it (npm i -g ${specifier}) or use transport: api.`,
       );
     }
     console.warn(`[claude-agent-sdk] plain import failed; loading SDK from ${found}`);
@@ -148,15 +144,13 @@ async function loadQueryUncached(): Promise<QueryFn> {
       throw new Error(
         `claude-agent-sdk provider selected but ${specifier} ` +
           `was found at ${found} and failed to load (${second}); ` +
-          `plain import had failed with (${first}).`
+          `plain import had failed with (${first}).`,
       );
     }
   }
   const query = mod.query ?? mod.default?.query;
   if (typeof query !== "function") {
-    throw new Error(
-      "@anthropic-ai/claude-agent-sdk loaded but did not export query()."
-    );
+    throw new Error("@anthropic-ai/claude-agent-sdk loaded but did not export query().");
   }
   return query as QueryFn;
 }
@@ -181,10 +175,16 @@ export interface SdkAnchorSources {
  */
 export function sdkAnchors(src: SdkAnchorSources = {}): string[] {
   const out: string[] = [];
-  const add = (d: string | undefined) => { if (d && !out.includes(d)) out.push(d); };
+  const add = (d: string | undefined) => {
+    if (d && !out.includes(d)) out.push(d);
+  };
   const entry = "argv1" in src ? src.argv1 : process.argv[1];
   if (entry) {
-    try { add(path.dirname(realpathSync(entry))); } catch { add(path.dirname(entry)); }
+    try {
+      add(path.dirname(realpathSync(entry)));
+    } catch {
+      add(path.dirname(entry));
+    }
   }
   for (const d of (src.nodePath ?? process.env.NODE_PATH ?? "").split(path.delimiter)) {
     // NODE_PATH entries are node_modules dirs; anchor one level up.
@@ -219,10 +219,7 @@ export class ClaudeAgentSdkAdapter implements KnowledgeAdapter {
     this.executable = options.executable;
   }
 
-  async extract<T>(
-    schema: z.ZodType<T>,
-    options: ExtractOptions
-  ): Promise<{ data: T; usage: UsageRecord }> {
+  async extract<T>(schema: z.ZodType<T>, options: ExtractOptions): Promise<{ data: T; usage: UsageRecord }> {
     const query = this.injectedQuery ?? (await loadQuery());
     const maxRetries = options.maxRetries ?? 2;
     const systemWithSchema = buildSystemWithSchema(options.system, schema);
@@ -249,10 +246,12 @@ export class ClaudeAgentSdkAdapter implements KnowledgeAdapter {
               "Please try again. Respond with valid JSON only.",
             ].join("\n");
 
-      const {
-        text, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, costUsd,
-        resultError, infraFailure, truncated,
-      } = await this.runQuery(query, systemWithSchema, prompt, options);
+      const { text, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, costUsd, resultError, infraFailure, truncated } = await this.runQuery(
+        query,
+        systemWithSchema,
+        prompt,
+        options,
+      );
 
       totalInput += inputTokens;
       totalOutput += outputTokens;
@@ -277,9 +276,7 @@ export class ClaudeAgentSdkAdapter implements KnowledgeAdapter {
 
       const json = extractJSON(text);
       if (json === null) {
-        lastError = new Error(
-          `Could not extract JSON from response: ${text.slice(0, 200)}`
-        );
+        lastError = new Error(`Could not extract JSON from response: ${text.slice(0, 200)}`);
         continue;
       }
 
@@ -300,24 +297,17 @@ export class ClaudeAgentSdkAdapter implements KnowledgeAdapter {
         };
       }
 
-      lastError = new Error(
-        result.error.issues
-          .map((i) => `${i.path.join(".")}: ${i.message}`)
-          .join("; ")
-      );
+      lastError = new Error(result.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "));
     }
 
-    throw new Error(
-      `Failed to extract valid output after ${maxRetries + 1} attempts. ` +
-        `Last error: ${lastError?.message}`
-    );
+    throw new Error(`Failed to extract valid output after ${maxRetries + 1} attempts. ` + `Last error: ${lastError?.message}`);
   }
 
   private async runQuery(
     query: QueryFn,
     systemPrompt: string,
     prompt: string,
-    options: ExtractOptions
+    options: ExtractOptions,
   ): Promise<{
     text: string;
     inputTokens: number;
@@ -354,9 +344,7 @@ export class ClaudeAgentSdkAdapter implements KnowledgeAdapter {
         persistSession: false,
         settingSources: [],
         settings: { autoMemoryEnabled: false, claudeMdExcludes: CLAUDE_MD_EXCLUDES },
-        ...(this.pathToClaudeCodeExecutable
-          ? { pathToClaudeCodeExecutable: this.pathToClaudeCodeExecutable }
-          : {}),
+        ...(this.pathToClaudeCodeExecutable ? { pathToClaudeCodeExecutable: this.pathToClaudeCodeExecutable } : {}),
         ...(this.executable ? { executable: this.executable } : {}),
       },
     });
@@ -374,45 +362,40 @@ export class ClaudeAgentSdkAdapter implements KnowledgeAdapter {
     let truncated = false;
 
     try {
-    for await (const message of sdkQuery) {
-      if (message.type === "assistant") {
-        if (typeof message.error === "string") assistantError = message.error;
-        if (message.error === "max_output_tokens" || message.message?.stop_reason === "max_tokens") truncated = true;
-        for (const block of message.message?.content ?? []) {
-          if (block.type === "text" && typeof block.text === "string") {
-            assistantText += block.text;
+      for await (const message of sdkQuery) {
+        if (message.type === "assistant") {
+          if (typeof message.error === "string") assistantError = message.error;
+          if (message.error === "max_output_tokens" || message.message?.stop_reason === "max_tokens") truncated = true;
+          for (const block of message.message?.content ?? []) {
+            if (block.type === "text" && typeof block.text === "string") {
+              assistantText += block.text;
+            }
+          }
+        } else if (message.type === "result") {
+          const usage = message.usage ?? {};
+          inputTokens = usage.input_tokens ?? 0;
+          outputTokens = usage.output_tokens ?? 0;
+          cacheReadTokens = usage.cache_read_input_tokens ?? 0;
+          cacheWriteTokens = usage.cache_creation_input_tokens ?? 0;
+          // API-equivalent cost Claude Code computes (notional on a subscription).
+          costUsd = typeof message.total_cost_usd === "number" ? message.total_cost_usd : 0;
+          if (message.stop_reason === "max_tokens") truncated = true;
+          apiStatus = message.api_error_status;
+          // The CLI reports API failures (usage limit, 401, overload) as is_error
+          // results, often with subtype "success" and the error text as `result`.
+          if (message.subtype === "success" && !message.is_error) {
+            finalText = message.result || assistantText;
+          } else {
+            const errs = Array.isArray(message.errors) ? message.errors.join("; ") : message.errors;
+            resultError = message.result || errs || `claude-agent-sdk query failed (${message.subtype ?? "unknown"})`;
           }
         }
-      } else if (message.type === "result") {
-        const usage = message.usage ?? {};
-        inputTokens = usage.input_tokens ?? 0;
-        outputTokens = usage.output_tokens ?? 0;
-        cacheReadTokens = usage.cache_read_input_tokens ?? 0;
-        cacheWriteTokens = usage.cache_creation_input_tokens ?? 0;
-        // API-equivalent cost Claude Code computes (notional on a subscription).
-        costUsd = typeof message.total_cost_usd === "number" ? message.total_cost_usd : 0;
-        if (message.stop_reason === "max_tokens") truncated = true;
-        apiStatus = message.api_error_status;
-        // The CLI reports API failures (usage limit, 401, overload) as is_error
-        // results, often with subtype "success" and the error text as `result`.
-        if (message.subtype === "success" && !message.is_error) {
-          finalText = message.result || assistantText;
-        } else {
-          const errs = Array.isArray(message.errors) ? message.errors.join("; ") : message.errors;
-          resultError =
-            message.result ||
-            errs ||
-            `claude-agent-sdk query failed (${message.subtype ?? "unknown"})`;
-        }
       }
-    }
     } catch (err) {
       // Aborts propagate untouched; anything else from the child (spawn failure,
       // exit code, broken pipe) is the transport failing.
       if (options.signal?.aborted) throw err;
-      throw err instanceof LlmInfraError
-        ? err
-        : new LlmInfraError(`claude-agent-sdk: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+      throw err instanceof LlmInfraError ? err : new LlmInfraError(`claude-agent-sdk: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
     } finally {
       options.signal?.removeEventListener("abort", onAbort);
     }
@@ -427,9 +410,7 @@ export class ClaudeAgentSdkAdapter implements KnowledgeAdapter {
       costUsd,
       resultError,
       truncated,
-      infraFailure: resultError
-        ? isSdkInfraFailure({ assistantError, apiStatus, text: String(resultError) })
-        : undefined,
+      infraFailure: resultError ? isSdkInfraFailure({ assistantError, apiStatus, text: String(resultError) }) : undefined,
     };
   }
 }
@@ -440,4 +421,3 @@ export function sdkThinkingOptions(level: ExtractOptions["thinking"]): Record<st
   if (level === "off") return { thinking: { type: "disabled" } };
   return { thinking: { type: "adaptive" }, effort: effortFor(level) };
 }
-

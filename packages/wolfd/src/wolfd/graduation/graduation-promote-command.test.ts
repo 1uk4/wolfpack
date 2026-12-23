@@ -13,13 +13,23 @@ afterEach(async () => {
   while (stops.length) await stops.pop()!();
   for (const s of streams) s.end();
   streams.clear();
-  for (const s of [hub, work]) if (s) await new Promise<void>((r) => { s.closeAllConnections(); s.close(() => r()); });
+  for (const s of [hub, work])
+    if (s)
+      await new Promise<void>((r) => {
+        s.closeAllConnections();
+        s.close(() => r());
+      });
   hub = work = undefined;
 });
 
-async function boot(withHook = true): Promise<{ w: TestWolf; calls: string[]; archivedSeen: string[][]; fail: { on: boolean }; off: () => void; register: () => void }> {
+async function boot(
+  withHook = true,
+): Promise<{ w: TestWolf; calls: string[]; archivedSeen: string[][]; fail: { on: boolean }; off: () => void; register: () => void }> {
   hub = createServer((req, res) => {
-    if (!(req.url ?? "").startsWith("/v1/events")) { res.statusCode = 404; return void res.end(); }
+    if (!(req.url ?? "").startsWith("/v1/events")) {
+      res.statusCode = 404;
+      return void res.end();
+    }
     res.writeHead(200, { "content-type": "text/event-stream" });
     res.write(": open\n\n");
     streams.add(res);
@@ -30,7 +40,14 @@ async function boot(withHook = true): Promise<{ w: TestWolf; calls: string[]; ar
     // The children read (partOf=<feature>): one archived child under prom0004.
     if ((req.url ?? "").includes("partOf=")) {
       const parent = new URL(req.url!, "http://x").searchParams.get("partOf");
-      return void res.end(JSON.stringify({ items: parent === "work-wolfpack-prom0004" ? [{ id: "work-wolfpack-arch0001", title: "A", kind: "task", domain: "wolfpack", dependsOn: [], stage: "done", partOf: parent, archived: true }] : [] }));
+      return void res.end(
+        JSON.stringify({
+          items:
+            parent === "work-wolfpack-prom0004"
+              ? [{ id: "work-wolfpack-arch0001", title: "A", kind: "task", domain: "wolfpack", dependsOn: [], stage: "done", partOf: parent, archived: true }]
+              : [],
+        }),
+      );
     }
     res.end(JSON.stringify({ item: { id, stage: "build", kind: "feature", domain: "wolfpack", dependsOn: [], title: "T", graduated: null }, body: "" }));
   });
@@ -50,8 +67,15 @@ async function boot(withHook = true): Promise<{ w: TestWolf; calls: string[]; ar
   const archivedSeen: string[][] = [];
   const fail = { on: false };
   const actions = {
-    promoteEnabled: true, isBusy: () => false, consolidate: async () => ({}), promote: () => ({ status: "already_running", jobId: "x" }),
-    onGraduationApproved: async (id: string, archived: string[]) => { calls.push(id); archivedSeen.push(archived); if (fail.on) throw new Error("promote exploded"); },
+    promoteEnabled: true,
+    isBusy: () => false,
+    consolidate: async () => ({}),
+    promote: () => ({ status: "already_running", jobId: "x" }),
+    onGraduationApproved: async (id: string, archived: string[]) => {
+      calls.push(id);
+      archivedSeen.push(archived);
+      if (fail.on) throw new Error("promote exploded");
+    },
   } as unknown as MemoryActions;
   const register = () => registerMemoryActions(w.wolf.config.den, actions);
   if (withHook) register();
@@ -59,7 +83,11 @@ async function boot(withHook = true): Promise<{ w: TestWolf; calls: string[]; ar
 }
 
 const promote = async (w: TestWolf, workId: string) => {
-  const r = await fetch(`${w.url}/v1/wolves/testwolf/work/graduation/promote`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ workId }) });
+  const r = await fetch(`${w.url}/v1/wolves/testwolf/work/graduation/promote`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ workId }),
+  });
   return { status: r.status, body: (await r.json()) as { status?: string } };
 };
 
@@ -79,7 +107,10 @@ describe("graduation.promote on the wolf", () => {
   it("does not run again for an item the live work.graduated event already handled", async () => {
     const { w, calls, off } = await boot();
     await vi.waitFor(() => expect(streams.size).toBe(1), { timeout: 5000 });
-    for (const s of streams) s.write(`id: 1\ndata: ${JSON.stringify({ id: "ab12cd34:1", type: "work.graduated", at: "2026-12-01T10:00:00.000Z", workspace: "wolfpack", actor: { kind: "owner", id: "dev1" }, data: { itemId: "work-wolfpack-prom0003", date: "2026-12-01", contributionIds: [] } })}\n\n`);
+    for (const s of streams)
+      s.write(
+        `id: 1\ndata: ${JSON.stringify({ id: "ab12cd34:1", type: "work.graduated", at: "2026-12-01T10:00:00.000Z", workspace: "wolfpack", actor: { kind: "owner", id: "dev1" }, data: { itemId: "work-wolfpack-prom0003", date: "2026-12-01", contributionIds: [] } })}\n\n`,
+      );
     await vi.waitFor(() => expect(calls).toEqual(["work-wolfpack-prom0003"]), { timeout: 5000 });
     expect((await promote(w, "work-wolfpack-prom0003")).body.status).toBe("already");
     expect(calls).toHaveLength(1);

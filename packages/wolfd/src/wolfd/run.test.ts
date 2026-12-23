@@ -26,7 +26,8 @@ describe("wolfd usage ingest", () => {
       await settle(500);
       expect(fs.existsSync(join(fakeHome, ".wolfpack"))).toBe(false);
     } finally {
-      if (saved.home === undefined) delete process.env.HOME; else process.env.HOME = saved.home;
+      if (saved.home === undefined) delete process.env.HOME;
+      else process.env.HOME = saved.home;
       if (saved.dir !== undefined) process.env.WOLFPACK_USAGE_DIR = saved.dir;
       fs.rmSync(fakeHome, { recursive: true, force: true });
     }

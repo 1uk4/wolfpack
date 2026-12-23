@@ -69,15 +69,21 @@ export async function kbCmd(argv: string[]): Promise<number> {
       remoteCmd = `${envSetup} && node ${kbCli} status`;
       break;
     case "reorg":
-      if (!domain) { throw new CliError("usage", "Usage: wolfpack kb reorg <domain> [--dry-run] [--resummarize-all]"); }
+      if (!domain) {
+        throw new CliError("usage", "Usage: wolfpack kb reorg <domain> [--dry-run] [--resummarize-all]");
+      }
       remoteCmd = `${envSetup} && node ${kbCli} reorg ${domain} ${extraFlags}`.trim();
       break;
     case "rebuild":
-      if (!domain) { throw new CliError("usage", "Usage: wolfpack kb rebuild <domain>"); }
+      if (!domain) {
+        throw new CliError("usage", "Usage: wolfpack kb rebuild <domain>");
+      }
       remoteCmd = `${envSetup} && node ${kbCli} rebuild ${domain} ${extraFlags}`.trim();
       break;
     case "sweep":
-      if (!domain) { throw new CliError("usage", "Usage: wolfpack kb sweep <domain>"); }
+      if (!domain) {
+        throw new CliError("usage", "Usage: wolfpack kb sweep <domain>");
+      }
       remoteCmd = `${envSetup} && node ${kbCli} sweep ${domain} ${extraFlags}`.trim();
       break;
     default:
@@ -92,11 +98,7 @@ export async function kbCmd(argv: string[]): Promise<number> {
   const asWolf = asLibrarianUser(config, lib.id ?? "", remoteCmd);
   const sshKey = host.ssh?.key;
   const sshUser = host.ssh?.user ?? "root";
-  const sshArgs = [
-    ...(sshKey ? sshKeyArgs(sshKey) : []),
-    `${sshUser}@${host.address}`,
-    asWolf,
-  ];
+  const sshArgs = [...(sshKey ? sshKeyArgs(sshKey) : []), `${sshUser}@${host.address}`, asWolf];
 
   const child = spawn("ssh", sshArgs, { stdio: "inherit" });
   return new Promise<number>((resolve) => child.on("exit", (code, signal) => resolve(remoteExitCode(code, signal))));

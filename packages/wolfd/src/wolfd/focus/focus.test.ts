@@ -12,11 +12,51 @@ import { WolfServer } from "../server.js";
 
 const ITEMS: Record<string, Record<string, unknown>> = {
   "work-wolfpack-feat0001": { id: "work-wolfpack-feat0001", kind: "feature", title: "Feat", stage: "in_build", domain: "wolfpack", dependsOn: [] },
-  "work-wolfpack-task0001": { id: "work-wolfpack-task0001", kind: "task", title: "T1", stage: "plan", domain: "wolfpack", dependsOn: [], partOf: "work-wolfpack-feat0001" },
-  "work-wolfpack-task0002": { id: "work-wolfpack-task0002", kind: "task", title: "T2", stage: "plan", domain: "wolfpack", dependsOn: [], partOf: "work-wolfpack-feat0001" },
-  "work-wolfpack-stray001": { id: "work-wolfpack-stray001", kind: "task", title: "Stray", stage: "plan", domain: "wolfpack", dependsOn: [], partOf: "work-wolfpack-feat0009" },
-  "work-wolfpack-feat0003": { id: "work-wolfpack-feat0003", kind: "feature", title: "Old", stage: "shipped", archived: true, domain: "wolfpack", dependsOn: [] },
-  "work-wolfpack-task0003": { id: "work-wolfpack-task0003", kind: "task", title: "T3", stage: "plan", domain: "wolfpack", dependsOn: [], partOf: "work-wolfpack-feat0003" },
+  "work-wolfpack-task0001": {
+    id: "work-wolfpack-task0001",
+    kind: "task",
+    title: "T1",
+    stage: "plan",
+    domain: "wolfpack",
+    dependsOn: [],
+    partOf: "work-wolfpack-feat0001",
+  },
+  "work-wolfpack-task0002": {
+    id: "work-wolfpack-task0002",
+    kind: "task",
+    title: "T2",
+    stage: "plan",
+    domain: "wolfpack",
+    dependsOn: [],
+    partOf: "work-wolfpack-feat0001",
+  },
+  "work-wolfpack-stray001": {
+    id: "work-wolfpack-stray001",
+    kind: "task",
+    title: "Stray",
+    stage: "plan",
+    domain: "wolfpack",
+    dependsOn: [],
+    partOf: "work-wolfpack-feat0009",
+  },
+  "work-wolfpack-feat0003": {
+    id: "work-wolfpack-feat0003",
+    kind: "feature",
+    title: "Old",
+    stage: "shipped",
+    archived: true,
+    domain: "wolfpack",
+    dependsOn: [],
+  },
+  "work-wolfpack-task0003": {
+    id: "work-wolfpack-task0003",
+    kind: "task",
+    title: "T3",
+    stage: "plan",
+    domain: "wolfpack",
+    dependsOn: [],
+    partOf: "work-wolfpack-feat0003",
+  },
 };
 
 let workApi: Server | undefined;
@@ -32,7 +72,10 @@ afterEach(async () => {
 async function boot(): Promise<{ url: string; den: string }> {
   workApi = createServer((req, res) => {
     const item = ITEMS[decodeURIComponent((req.url ?? "").replace(/^\/v1\/work\//, ""))];
-    if (!item) return void res.writeHead(404, { "content-type": "application/json" }).end(JSON.stringify({ error: { code: "not_found", message: "no", requestId: "r1" } }));
+    if (!item)
+      return void res
+        .writeHead(404, { "content-type": "application/json" })
+        .end(JSON.stringify({ error: { code: "not_found", message: "no", requestId: "r1" } }));
     res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ item, body: "" }));
   });
   await new Promise<void>((r) => workApi!.listen(0, "127.0.0.1", r));
@@ -52,8 +95,10 @@ async function boot(): Promise<{ url: string; den: string }> {
   await server.attach();
   return { url: await server.listen(), den };
 }
-const feature = (url: string, workItemId: string) => fetch(`${url}/v1/threads?wolf=w`, { method: "POST", body: JSON.stringify({ kind: "feature", workItemId }) }).then((r) => r.json());
-const bind = (url: string, threadId: string, itemId: string) => fetch(`${url}/v1/threads/${encodeURIComponent(threadId)}/focus`, { method: "PUT", body: JSON.stringify({ itemId }) });
+const feature = (url: string, workItemId: string) =>
+  fetch(`${url}/v1/threads?wolf=w`, { method: "POST", body: JSON.stringify({ kind: "feature", workItemId }) }).then((r) => r.json());
+const bind = (url: string, threadId: string, itemId: string) =>
+  fetch(`${url}/v1/threads/${encodeURIComponent(threadId)}/focus`, { method: "PUT", body: JSON.stringify({ itemId }) });
 
 const focusOf = (url: string, threadId: string) => fetch(`${url}/v1/threads/${encodeURIComponent(threadId)}/focus`).then((r) => r.json());
 
@@ -118,7 +163,11 @@ describe("thread focus", () => {
     const dec = new TextDecoder();
     let text = "";
     const until = async (needle: string) => {
-      while (!text.includes(needle)) { const r = await reader.read(); if (r.done) throw new Error("stream ended: " + text); text += dec.decode(r.value); }
+      while (!text.includes(needle)) {
+        const r = await reader.read();
+        if (r.done) throw new Error("stream ended: " + text);
+        text += dec.decode(r.value);
+      }
     };
     await until("connected");
     await bind(url, t.id, "work-wolfpack-task0001");
@@ -126,7 +175,10 @@ describe("thread focus", () => {
     await fetch(`${url}/v1/threads/${encodeURIComponent(t.id)}`, { method: "PATCH", body: JSON.stringify({ closed: true }) });
     await until("thread.closed");
     ac.abort();
-    const events = text.split("\n").filter((l) => l.startsWith("data: ")).map((l) => JSON.parse(l.slice(6)) as { type: string; data?: Record<string, unknown> });
+    const events = text
+      .split("\n")
+      .filter((l) => l.startsWith("data: "))
+      .map((l) => JSON.parse(l.slice(6)) as { type: string; data?: Record<string, unknown> });
     // Every wolf event this wolfd emitted here (status, updated, focus-changed, closed, ...) validates against its protocol schema.
     for (const e of events) expect(parseWolfEvent(e).kind, JSON.stringify(e)).toBe("event");
     const mine = events.filter((e) => e.type.startsWith("thread."));
@@ -145,7 +197,11 @@ describe("thread focus", () => {
     const dec = new TextDecoder();
     let text = "";
     const until = async (needle: string) => {
-      while (!text.includes(needle)) { const r = await reader.read(); if (r.done) throw new Error("stream ended: " + text); text += dec.decode(r.value); }
+      while (!text.includes(needle)) {
+        const r = await reader.read();
+        if (r.done) throw new Error("stream ended: " + text);
+        text += dec.decode(r.value);
+      }
     };
     await until("connected");
     const del = () => fetch(`${url}/v1/threads/${encodeURIComponent(t.id)}/focus`, { method: "DELETE" });
@@ -158,7 +214,10 @@ describe("thread focus", () => {
     await fetch(`${url}/v1/threads/${encodeURIComponent(t.id)}`, { method: "PATCH", body: JSON.stringify({ closed: true }) });
     await until("thread.closed");
     ac.abort();
-    const events = text.split("\n").filter((l) => l.startsWith("data: ")).map((l) => JSON.parse(l.slice(6)) as { type: string });
+    const events = text
+      .split("\n")
+      .filter((l) => l.startsWith("data: "))
+      .map((l) => JSON.parse(l.slice(6)) as { type: string });
     // PUT and the first DELETE each announce once; the second DELETE announces nothing.
     expect(events.filter((e) => e.type === "thread.focus-changed")).toHaveLength(2);
   });

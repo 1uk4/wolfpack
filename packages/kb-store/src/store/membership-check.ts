@@ -3,14 +3,20 @@
  * Pure: the caller supplies the entries (id + section line) and the sections. During the dual-write phase both
  * records must agree; a disagreement is a writer that updated one and not the other.
  */
-export interface MembershipEntry { id: string; section: string }
-export interface MembershipSection { id: string; entryIds?: string[] }
+export interface MembershipEntry {
+  id: string;
+  section: string;
+}
+export interface MembershipSection {
+  id: string;
+  entryIds?: string[];
+}
 
 export type Disagreement =
-  | { kind: "missing"; entryId: string; section: string }                    // section line names it, entryIds does not list it
+  | { kind: "missing"; entryId: string; section: string } // section line names it, entryIds does not list it
   | { kind: "wrong-section"; entryId: string; section: string; listedIn: string } // listed under another section only
-  | { kind: "duplicate"; entryId: string; sections: string[] }               // listed in two or more sections
-  | { kind: "dangling"; entryId: string; section: string };                  // listed, but no such entry exists
+  | { kind: "duplicate"; entryId: string; sections: string[] } // listed in two or more sections
+  | { kind: "dangling"; entryId: string; section: string }; // listed, but no such entry exists
 
 export function checkMembership(entries: MembershipEntry[], sections: MembershipSection[]): Disagreement[] {
   const out: Disagreement[] = [];

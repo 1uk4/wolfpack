@@ -17,7 +17,14 @@ function start(dir: string) {
   const line = new Promise<Record<string, any>>((ok, bad) => {
     let buf = "";
     const t = setTimeout(() => bad(new Error("no stdout line")), 25_000);
-    child.stdout!.on("data", (d: Buffer) => { buf += String(d); const i = buf.indexOf("\n"); if (i >= 0) { clearTimeout(t); ok(JSON.parse(buf.slice(0, i))); } });
+    child.stdout!.on("data", (d: Buffer) => {
+      buf += String(d);
+      const i = buf.indexOf("\n");
+      if (i >= 0) {
+        clearTimeout(t);
+        ok(JSON.parse(buf.slice(0, i)));
+      }
+    });
   });
   return { child, line, exited };
 }

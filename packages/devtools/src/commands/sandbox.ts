@@ -43,7 +43,17 @@
 import { parseArgs } from "node:util";
 import fs from "node:fs";
 import path from "node:path";
-import { assertNotProtected, crossCheckWork, dryRunRemote, loadWolfConfig, remotePlan, seedLibrarianState, takeSnapshot, wolfDenDir, type SnapshotSource } from "@wolfpack/engine";
+import {
+  assertNotProtected,
+  crossCheckWork,
+  dryRunRemote,
+  loadWolfConfig,
+  remotePlan,
+  seedLibrarianState,
+  takeSnapshot,
+  wolfDenDir,
+  type SnapshotSource,
+} from "@wolfpack/engine";
 import { installDevExtensions } from "@wolfpack/cli/bundle";
 import { getExtension } from "@wolfpack/cli/extensions";
 import { loadConfig, getHost, kbReadBaseDir, type CliConfig } from "@wolfpack/cli/config";
@@ -81,7 +91,14 @@ export function localSnapshotSource(from: string): SnapshotSource {
 
 /** Extension keys: explicit list, else the source wolf's `extensions:` (when its wolf.yaml is known), else memory. */
 export function resolveExtensionKeys(explicit: string | undefined, wolfYaml: string | undefined): { keys: string[]; from: string } {
-  if (explicit) return { keys: explicit.split(",").map((k) => k.trim()).filter(Boolean), from: "--extensions" };
+  if (explicit)
+    return {
+      keys: explicit
+        .split(",")
+        .map((k) => k.trim())
+        .filter(Boolean),
+      from: "--extensions",
+    };
   if (wolfYaml && fs.existsSync(wolfYaml)) {
     try {
       const keys = loadWolfConfig(wolfYaml).config.extensions;
@@ -119,15 +136,31 @@ export function protectedRoots(config: Pick<CliConfig, "wolvesRoot">): string[] 
  * (the only remote part, filtered to exactly those) or a local dir; den, KB copy and ops are always local.
  */
 export function mixedSnapshotSource(v: {
-  den?: string; kbBase?: string; ops?: string; opsLane?: string; workFrom?: string; workMdFrom?: string; ledgerRemote?: { at: string; kbRoot: string };
+  den?: string;
+  kbBase?: string;
+  ops?: string;
+  opsLane?: string;
+  workFrom?: string;
+  workMdFrom?: string;
+  ledgerRemote?: { at: string; kbRoot: string };
 }): SnapshotSource {
   const workPart: Pick<SnapshotSource, "workDir" | "workBaseDir"> = v.ledgerRemote
     ? { workDir: `${v.ledgerRemote.at}:${v.ledgerRemote.kbRoot}/work`, workBaseDir: v.workMdFrom! }
-    : { workDir: v.workFrom!, ...(v.workMdFrom ? { workBaseDir: v.workMdFrom } : hasWorkItems(path.join(v.workFrom!, "base")) ? { workBaseDir: path.join(v.workFrom!, "base") } : {}) };
+    : {
+        workDir: v.workFrom!,
+        ...(v.workMdFrom ? { workBaseDir: v.workMdFrom } : hasWorkItems(path.join(v.workFrom!, "base")) ? { workBaseDir: path.join(v.workFrom!, "base") } : {}),
+      };
   return {
     ...workPart,
     ...(v.ops ? { opsDir: v.ops } : {}),
-    ...(v.ops && v.opsLane ? { opsLanes: v.opsLane.split(",").map((l) => l.trim()).filter(Boolean) } : {}),
+    ...(v.ops && v.opsLane
+      ? {
+          opsLanes: v.opsLane
+            .split(",")
+            .map((l) => l.trim())
+            .filter(Boolean),
+        }
+      : {}),
     denDir: v.den!,
     ...(v.kbBase ? { kbBaseDir: v.kbBase } : {}),
   };
@@ -135,7 +168,9 @@ export function mixedSnapshotSource(v: {
 
 async function install(devRoot: string, keys: string[], denExtensionsDir?: string, wolf?: string): Promise<string[]> {
   const r = await installDevExtensions(devRoot, keys, denExtensionsDir, wolf);
-  console.log(`  extensions installed into ${path.join(wolf ? wolfDenDir(devRoot, wolf) : path.join(devRoot, "den"), "extensions")}: ${r.included.join(", ") || "none"}`);
+  console.log(
+    `  extensions installed into ${path.join(wolf ? wolfDenDir(devRoot, wolf) : path.join(devRoot, "den"), "extensions")}: ${r.included.join(", ") || "none"}`,
+  );
   if (r.missing.length) throw new Error(`could not build extension(s): ${r.missing.join(", ")}`);
   return r.included.map((k) => getExtension(k)?.dir ?? k);
 }
@@ -197,7 +232,9 @@ export async function sandboxCmd(argv: string[]): Promise<void> {
     const devRoot = path.resolve(root);
     if (!fs.existsSync(path.join(devRoot, "snapshot.json"))) return fail(`${devRoot} is not a snapshot (no snapshot.json)`);
     if (fs.existsSync(path.join(devRoot, "den")) && !fs.existsSync(path.join(devRoot, "dens"))) {
-      return fail(`${devRoot} is a single-wolf sandbox (den/ exists, no dens/): add-wolf needs a shared root. Re-snapshot with --shared (--force keeps the old parts under .replaced-*).`);
+      return fail(
+        `${devRoot} is a single-wolf sandbox (den/ exists, no dens/): add-wolf needs a shared root. Re-snapshot with --shared (--force keeps the old parts under .replaced-*).`,
+      );
     }
     try {
       const den = wolfDenDir(devRoot, name);
@@ -217,7 +254,8 @@ export async function sandboxCmd(argv: string[]): Promise<void> {
   const mixed = !!values.den || !!values["work-from"] || !!values["ledger-from-host"];
   const refresh = !!values["refresh-work"];
   if (sub !== "snapshot" || !wolf || !values["dev-root"] || (mixed ? !!values.from || !!values.host : !!values.from === !!values.host)) fail(USAGE);
-  if (mixed && (!!values["work-from"] === !!values["ledger-from-host"] || (!values.den && !refresh))) return fail(`Mixed snapshot needs --den and exactly one of --work-from / --ledger-from-host.\n${USAGE}`);
+  if (mixed && (!!values["work-from"] === !!values["ledger-from-host"] || (!values.den && !refresh)))
+    return fail(`Mixed snapshot needs --den and exactly one of --work-from / --ledger-from-host.\n${USAGE}`);
 
   const devRoot = path.resolve(values["dev-root"]!);
   let source: SnapshotSource;
@@ -233,7 +271,15 @@ export async function sandboxCmd(argv: string[]): Promise<void> {
       sshIdentity = host.ssh.key;
     }
     const abs = (p?: string) => (p ? path.resolve(p) : undefined);
-    source = mixedSnapshotSource({ den: abs(values.den) ?? "", kbBase: abs(values["kb-base"]), ops: abs(values.ops), opsLane: values["ops-lane"], workFrom: abs(values["work-from"]), workMdFrom: abs(values["work-md-from"]) ?? (ledgerRemote ? kbReadBaseDir(config) : undefined), ledgerRemote });
+    source = mixedSnapshotSource({
+      den: abs(values.den) ?? "",
+      kbBase: abs(values["kb-base"]),
+      ops: abs(values.ops),
+      opsLane: values["ops-lane"],
+      workFrom: abs(values["work-from"]),
+      workMdFrom: abs(values["work-md-from"]) ?? (ledgerRemote ? kbReadBaseDir(config) : undefined),
+      ledgerRemote,
+    });
     if (values["print-plan"]) {
       for (const step of remotePlan(source, sshIdentity)) console.log(`${step.label}:\n  ${step.command}`);
       return;
@@ -250,7 +296,10 @@ export async function sandboxCmd(argv: string[]): Promise<void> {
       }
       return;
     }
-    if (ledgerRemote && !values.yes) return fail(`The ledger is read from ${values["ledger-from-host"]} over ssh (read-only, filtered, hashed before and after). Re-run with --yes to proceed.`);
+    if (ledgerRemote && !values.yes)
+      return fail(
+        `The ledger is read from ${values["ledger-from-host"]} over ssh (read-only, filtered, hashed before and after). Re-run with --yes to proceed.`,
+      );
   } else if (values.from) {
     source = localSnapshotSource(path.resolve(values.from));
   } else {
@@ -274,14 +323,21 @@ export async function sandboxCmd(argv: string[]): Promise<void> {
   try {
     const forbiddenRoots = protectedRoots(loadConfig());
     const m = takeSnapshot({
-      source, devRoot, force: values.force, includeSessions: values["include-sessions"], sshIdentity, forbiddenRoots,
+      source,
+      devRoot,
+      force: values.force,
+      includeSessions: values["include-sessions"],
+      sshIdentity,
+      forbiddenRoots,
       ...(mixed && values.shared ? { denName: wolf } : {}),
       ...(refresh ? { workOnly: true } : {}),
       ...(values.recover ? { recover: true } : {}),
       ...(mixed ? { requireWorkItems: true } : {}),
     });
     console.log(c.bold(`${refresh ? "Refreshed work of" : "Snapshot of"} ${wolf} -> ${devRoot}`));
-    console.log(`  ledger events ${m.counts.ledgerEvents}, work items ${m.counts.workItems}, ops files ${m.counts.opsFiles}, den files ${m.counts.denFiles} (${m.den}), kb-base files ${m.counts.kbBaseFiles}`);
+    console.log(
+      `  ledger events ${m.counts.ledgerEvents}, work items ${m.counts.workItems}, ops files ${m.counts.opsFiles}, den files ${m.counts.denFiles} (${m.den}), kb-base files ${m.counts.kbBaseFiles}`,
+    );
     if (m.ledgerSha256) console.log(`  ledger sha256 ${m.ledgerSha256}`);
     if (mixed) {
       const x = crossCheckWork(path.join(devRoot, "ledger", "work-events.jsonl"), path.join(devRoot, "base"));
@@ -292,7 +348,9 @@ export async function sandboxCmd(argv: string[]): Promise<void> {
     }
     if (refresh) return;
     if (m.counts.ledgerEvents > 0 && m.counts.workItems === 0) {
-      console.warn(c.yellow("warning: the ledger has events but 0 work item .md files were copied (check where the item files live: <from>/base or <from>/work/base)"));
+      console.warn(
+        c.yellow("warning: the ledger has events but 0 work item .md files were copied (check where the item files live: <from>/base or <from>/work/base)"),
+      );
     }
   } catch (err) {
     return fail(`Snapshot failed: ${err instanceof Error ? err.message : String(err)}`);
@@ -307,9 +365,14 @@ export async function sandboxCmd(argv: string[]): Promise<void> {
       console.log(`  extension keys from ${keysFrom}: ${keys.join(", ")}`);
       const srcExt = denSrc;
       const dropped = srcExt && fs.existsSync(srcExt) ? fs.readdirSync(srcExt).filter((d) => !dirs.includes(d)) : [];
-      if (dropped.length) console.warn(c.yellow(`warning: den extension(s) in the source were not copied and not reinstalled: ${dropped.join(", ")} (add them to --extensions to install)`));
+      if (dropped.length)
+        console.warn(
+          c.yellow(`warning: den extension(s) in the source were not copied and not reinstalled: ${dropped.join(", ")} (add them to --extensions to install)`),
+        );
     } catch (err) {
-      return fail(`snapshot OK; extension install failed: ${err instanceof Error ? err.message : String(err)}\nrun \`wolfpack run sandbox -- install-extensions ${devRoot}\``);
+      return fail(
+        `snapshot OK; extension install failed: ${err instanceof Error ? err.message : String(err)}\nrun \`wolfpack run sandbox -- install-extensions ${devRoot}\``,
+      );
     }
   }
   console.log(`Use it: add to ${wolf}'s wolf.yaml\n  sandbox:\n    root: ${devRoot}`);

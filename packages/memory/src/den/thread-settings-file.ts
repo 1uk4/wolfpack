@@ -49,7 +49,11 @@ export function writeThreadAutonomy(den: string, cid: number, autonomy: Autonomy
     writeFileSync(tmp, JSON.stringify({ autonomy, autoShip: autonomy !== "ask" }));
     renameSync(tmp, file);
   } catch (err) {
-    try { unlinkSync(tmp); } catch { /* already gone */ }
+    try {
+      unlinkSync(tmp);
+    } catch {
+      /* already gone */
+    }
     throw err;
   }
 }

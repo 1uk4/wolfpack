@@ -4,7 +4,18 @@
  * Consolidation never calls this; the triggers do (owner click, graduation, the daily pass).
  */
 import { join } from "node:path";
-import { ConsolidationResultSchema, kbOutcome, readTopics, runPromotePass, writeTopic, type ConsolidateResult, type PassResult, type PassTrigger, type TopicFile, type TopicOutcome } from "../index.js";
+import {
+  ConsolidationResultSchema,
+  kbOutcome,
+  readTopics,
+  runPromotePass,
+  writeTopic,
+  type ConsolidateResult,
+  type PassResult,
+  type PassTrigger,
+  type TopicFile,
+  type TopicOutcome,
+} from "../index.js";
 import { CONSOLIDATE_SYSTEM, type Engine } from "@wolfpack/engine";
 import type { KbRoots } from "@wolfpack/kb-core";
 import { durableSessionTopics, promoteSessionTopics } from "./consolidation.js";
@@ -42,7 +53,17 @@ export async function rewriteHeldTopic(engine: Engine, root: string, topic: Topi
     const r = res.actions.find((a) => a.action !== "skip" && a.result?.id === topic.id)?.result;
     if (!r || !r.body.trim()) return false;
     const updated = new Date().toISOString().replace("T", " ").slice(0, 16);
-    writeTopic(root, { id: topic.id, title: r.title, summary: r.summary, updated, body: r.body, domain: topic.domain, sources: topic.sources, lastNote: topic.lastNote, keepLocal: topic.keepLocal });
+    writeTopic(root, {
+      id: topic.id,
+      title: r.title,
+      summary: r.summary,
+      updated,
+      body: r.body,
+      domain: topic.domain,
+      sources: topic.sources,
+      lastNote: topic.lastNote,
+      keepLocal: topic.keepLocal,
+    });
     return readTopics(root).some((t) => t.id === topic.id);
   } catch {
     return false;
@@ -56,7 +77,13 @@ export async function runSessionPromotePass(c: PromoteRunConfig): Promise<Sessio
   const outcomeOf = (topic: { id: string; body?: string }): TopicOutcome => {
     // Consolidate's skip rule compares the session copy's body; the pass lists the den body. Either one counts.
     const session = readTopics(root).find((x) => x.id === topic.id)?.body;
-    return kbOutcome(c.wolfDen, c.kbRoots, c.wolfName, topic, [topic.body, session].filter((x): x is string => typeof x === "string"));
+    return kbOutcome(
+      c.wolfDen,
+      c.kbRoots,
+      c.wolfName,
+      topic,
+      [topic.body, session].filter((x): x is string => typeof x === "string"),
+    );
   };
   const pass = await runPromotePass({
     den: c.wolfDen,
@@ -65,9 +92,18 @@ export async function runSessionPromotePass(c: PromoteRunConfig): Promise<Sessio
     now: c.now,
     promote: async (topics, targets) => {
       promoteResult = await promoteSessionTopics({
-        wolfDen: c.wolfDen, wolfName: c.wolfName, engine: c.engine, kbRoots: c.kbRoots,
-        defaultDomain: c.defaultDomain, domains: c.domains, env: c.env,
-        onlyIds: topics.map((t) => t.id), targets, onProgress: c.onProgress, onEmit: c.onEmit, onArchive: c.onArchive,
+        wolfDen: c.wolfDen,
+        wolfName: c.wolfName,
+        engine: c.engine,
+        kbRoots: c.kbRoots,
+        defaultDomain: c.defaultDomain,
+        domains: c.domains,
+        env: c.env,
+        onlyIds: topics.map((t) => t.id),
+        targets,
+        onProgress: c.onProgress,
+        onEmit: c.onEmit,
+        onArchive: c.onArchive,
       });
     },
     outcomeOf,

@@ -7,7 +7,15 @@ import type { OverlapPair, Stray } from "./overlap.js";
 import { applyPass, needsScan, readOverlapReport, writeOverlapReport, overlapReportFile } from "./overlap-report.js";
 
 const stray = (id: string, to = "B"): Stray => ({
-  key: `stray|${id}`, entryId: id, domain: "d", from: "A", to, toDomain: "d", crossDomain: false, fromScore: 0.1, toScore: 0.9,
+  key: `stray|${id}`,
+  entryId: id,
+  domain: "d",
+  from: "A",
+  to,
+  toDomain: "d",
+  crossDomain: false,
+  fromScore: 0.1,
+  toScore: 0.9,
 });
 const pair: OverlapPair = { key: "overlap|P|Q", domain: "d", a: "P", b: "Q", centroidCos: 0.9, aToB: 0, bToA: 0 };
 const pass = (...ids: string[]) => ({ strays: ids.map((i) => stray(i)), overlaps: [], scannedAt: "t" });
@@ -96,7 +104,11 @@ describe("overlap report scan state", () => {
 describe("overlap report file", () => {
   const withRoots = (fn: (roots: KbRoots) => void) => {
     const base = mkdtempSync(join(tmpdir(), "overlap-report-"));
-    try { fn({ denLocal: base } as unknown as KbRoots); } finally { rmSync(base, { recursive: true, force: true }); }
+    try {
+      fn({ denLocal: base } as unknown as KbRoots);
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
   };
 
   it("reads an absent file as empty and round-trips a written report, stamping generatedAt", () => {

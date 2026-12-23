@@ -20,16 +20,31 @@ describe("sweep onEvent", () => {
   const engine = {
     call: vi.fn(async (step: string, schema: { parse: (v: unknown) => unknown }) => {
       if (step === "classifyToSection") return schema.parse({ section: "NEW", confidence: "low" });
-      return schema.parse({ title: "Topic", kind: { type: "fact" }, summary: "s", detail: "d", confidence: "high", facets: {}, properties: {}, proposedRelations: [] });
+      return schema.parse({
+        title: "Topic",
+        kind: { type: "fact" },
+        summary: "s",
+        detail: "d",
+        confidence: "high",
+        facets: {},
+        properties: {},
+        proposedRelations: [],
+      });
     }),
     usage: { summarize: () => ({}) },
   } as unknown as Engine;
 
   const drop = (topic: string, extra = "", domain: string | null = "wp") =>
-    writeFileSync(join(inbox(), `${topic}.md`), `---\nfrom: w1\nden_topic_id: ${topic}\ncontent_hash: c0de${(++n).toString(16)}\nprev_hash: null\n${domain ? `domain_hint: ${domain}\n` : ""}${extra}---\n\n# ${topic}\n\nbody ${n}\n`);
+    writeFileSync(
+      join(inbox(), `${topic}.md`),
+      `---\nfrom: w1\nden_topic_id: ${topic}\ncontent_hash: c0de${(++n).toString(16)}\nprev_hash: null\n${domain ? `domain_hint: ${domain}\n` : ""}${extra}---\n\n# ${topic}\n\nbody ${n}\n`,
+    );
   const run = (scores: Record<string, number> = {}) =>
     sweep({
-      engine, roots, notify: () => {}, onEvent: (e) => events.push(e),
+      engine,
+      roots,
+      notify: () => {},
+      onEvent: (e) => events.push(e),
       getEmbedder: () => ({ embed: async () => [1, 0, 0] }),
       loadEntryVectors: async () => Object.entries(scores).map(([entryId, s]) => ({ entryId, domain: "wp", vector: at(s) })) as never,
     });
@@ -41,7 +56,10 @@ describe("sweep onEvent", () => {
     roots = { kbBase: join(base, "base"), opsRoot: join(base, "ops"), denLocal: join(base, "den") };
     mkdirSync(inbox(), { recursive: true });
     mkdirSync(entries(), { recursive: true });
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ embedding: [1, 0, 0] }))));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ embedding: [1, 0, 0] }))),
+    );
   });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -54,7 +72,14 @@ describe("sweep onEvent", () => {
     await run();
     expect(events).toEqual([
       { type: "started", pending: 2 },
-      { type: "item", from: "w1", denTopicId: "alpha", outcome: "create", entryId: expect.stringMatching(/^kb-wp-/), decision: expect.objectContaining({ outcome: "create" }) },
+      {
+        type: "item",
+        from: "w1",
+        denTopicId: "alpha",
+        outcome: "create",
+        entryId: expect.stringMatching(/^kb-wp-/),
+        decision: expect.objectContaining({ outcome: "create" }),
+      },
     ]);
   });
 
@@ -67,12 +92,22 @@ describe("sweep onEvent", () => {
     await run({ [created.entryId!]: 0.9 });
     expect(events).toEqual([
       { type: "started", pending: 1 },
-      { type: "item", from: "w1", denTopicId: "alpha", outcome: "merge", entryId: created.entryId, decision: expect.objectContaining({ outcome: "merge", entryId: created.entryId }) },
+      {
+        type: "item",
+        from: "w1",
+        denTopicId: "alpha",
+        outcome: "merge",
+        entryId: created.entryId,
+        decision: expect.objectContaining({ outcome: "merge", entryId: created.entryId }),
+      },
     ]);
   });
 
   it("reject: an archived contribution older than the live entry", async () => {
-    writeFileSync(join(entries(), "kb-wp-AAAAAAA.md"), "---\nid: kb-wp-AAAAAAA\ntitle: T\nsummary: S\nsection: sec-wp-aaaaaa\ncreated: 2025-01-02\nupdated: 2026-10-01\n---\n\nbody\n");
+    writeFileSync(
+      join(entries(), "kb-wp-AAAAAAA.md"),
+      "---\nid: kb-wp-AAAAAAA\ntitle: T\nsummary: S\nsection: sec-wp-aaaaaa\ncreated: 2025-01-02\nupdated: 2026-10-01\n---\n\nbody\n",
+    );
     drop("old", "currency: archived\nsource_updated: 2025-01-01\n");
     await run({ "kb-wp-AAAAAAA": 0.97 });
     expect(events).toEqual([
@@ -86,7 +121,13 @@ describe("sweep onEvent", () => {
     await run();
     expect(events).toEqual([
       { type: "started", pending: 1 },
-      { type: "item", from: "w1", denTopicId: "nodomain", outcome: "parked", decision: expect.objectContaining({ outcome: "parked", reason: "unclassified: no domain" }) },
+      {
+        type: "item",
+        from: "w1",
+        denTopicId: "nodomain",
+        outcome: "parked",
+        decision: expect.objectContaining({ outcome: "parked", reason: "unclassified: no domain" }),
+      },
     ]);
   });
 
@@ -103,13 +144,16 @@ describe("sweep onEvent", () => {
     drop("alpha");
     const seen: boolean[] = [];
     await sweep({
-      engine, roots, notify: () => {},
+      engine,
+      roots,
+      notify: () => {},
       onEvent: (e) => {
         if (e.type !== "item") return;
         const ledger = join(roots.denLocal, "ledger", "events.jsonl");
         seen.push(existsSync(ledger) && readFileSync(ledger, "utf8").includes(e.entryId!) && existsSync(join(entries(), `${e.entryId}.md`)));
       },
-      getEmbedder: () => ({ embed: async () => [1, 0, 0] }), loadEntryVectors: async () => [],
+      getEmbedder: () => ({ embed: async () => [1, 0, 0] }),
+      loadEntryVectors: async () => [],
     });
     expect(seen).toEqual([true]);
   });
@@ -122,8 +166,14 @@ describe("sweep onEvent", () => {
   it("a throwing callback never breaks the sweep", async () => {
     drop("alpha");
     const r = await sweep({
-      engine, roots, notify: () => {}, onEvent: () => { throw new Error("subscriber bug"); },
-      getEmbedder: () => ({ embed: async () => [1, 0, 0] }), loadEntryVectors: async () => [],
+      engine,
+      roots,
+      notify: () => {},
+      onEvent: () => {
+        throw new Error("subscriber bug");
+      },
+      getEmbedder: () => ({ embed: async () => [1, 0, 0] }),
+      loadEntryVectors: async () => [],
     });
     expect(r.created).toBe(1);
   });

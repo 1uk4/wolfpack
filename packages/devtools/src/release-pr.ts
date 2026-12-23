@@ -91,7 +91,12 @@ export function parseFeatureDoc(markdown: string | null | undefined): ParsedFeat
     }
   }
 
-  const diagram = block ? lines.slice(block.start + 1, block.end).join("\n").trim() || undefined : undefined;
+  const diagram = block
+    ? lines
+        .slice(block.start + 1, block.end)
+        .join("\n")
+        .trim() || undefined
+    : undefined;
   let kept = block ? [...lines.slice(0, block.start), ...lines.slice(block.end + 1)] : lines;
   if (block && kept[block.start]?.trim() === "") kept = [...kept.slice(0, block.start), ...kept.slice(block.start + 1)];
   const document = kept.join("\n").trim() || undefined;
@@ -135,7 +140,12 @@ function riskLines(i: ReleaseInput): string[] {
 
 function checkLines(i: ReleaseInput): string[] {
   return i.features.length
-    ? ["- **Manual checks:**", ...i.features.flatMap((f) => (f.manualChecks?.length ? [`  - ${label(f)}:`, ...f.manualChecks.map((c) => `    - ${c}`)] : [`  - ${label(f)}: ${NOT_PROVIDED}`]))]
+    ? [
+        "- **Manual checks:**",
+        ...i.features.flatMap((f) =>
+          f.manualChecks?.length ? [`  - ${label(f)}:`, ...f.manualChecks.map((c) => `    - ${c}`)] : [`  - ${label(f)}: ${NOT_PROVIDED}`],
+        ),
+      ]
     : ["- **Manual checks:** no features"];
 }
 

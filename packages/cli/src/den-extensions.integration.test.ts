@@ -7,7 +7,9 @@ import { buildDenExtension, findDenExtension } from "./core/den-extensions.js";
 
 describe("den extensions", () => {
   let root: string;
-  beforeEach(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), "cli-den-ext-")); });
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "cli-den-ext-"));
+  });
   afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
   const put = (name: string, file: string, body: string) => {
@@ -26,10 +28,14 @@ describe("den extensions", () => {
   });
 
   it("builds index.ts into a loadable CJS file, bundling @wolfpack imports", async () => {
-    put("p", "index.ts", `
+    put(
+      "p",
+      "index.ts",
+      `
       import { defineExtension } from "@wolfpack/engine/extension";
       export default () => defineExtension({ name: "p", lifecycle: { start() {} } });
-    `);
+    `,
+    );
     const out = path.join(root, "out", "p", "index.js");
     await buildDenExtension(findDenExtension(root, "p")!, out);
     const mod = createRequire(import.meta.url)(out);

@@ -26,7 +26,10 @@ function script(gate: Promise<void>): FauxResponseStep {
     if (!child) {
       if (last.role === "toolResult") return fauxAssistantMessage("spawned");
       const m = /^spawn (\w+)/.exec(text);
-      if (m) return fauxAssistantMessage(fauxToolCall("subagent", { agent: "tester", task: m[1] === "slow" ? "SLOW work" : "quick work", name: m[1]! }), { stopReason: "toolUse" });
+      if (m)
+        return fauxAssistantMessage(fauxToolCall("subagent", { agent: "tester", task: m[1] === "slow" ? "SLOW work" : "quick work", name: m[1]! }), {
+          stopReason: "toolUse",
+        });
       return fauxAssistantMessage("ack");
     }
     if (text.includes("SLOW")) await Promise.race([gate, new Promise<void>((r) => options?.signal?.addEventListener("abort", () => r()))]);
@@ -134,7 +137,6 @@ describe("graduation closes the feature's sub-agent threads", () => {
     recs.find((r) => r.id === quickId)!.parentThreadId = feature.id;
     open();
   });
-
 });
 
 /** Closing is announced once per thread, from the one place every close path uses. */
@@ -154,7 +156,21 @@ describe("a closed thread is announced as thread-updated, once", () => {
       workServer = createServer((req, res) => {
         const id = decodeURIComponent((req.url ?? "").split("/").pop() ?? "");
         res.setHeader("content-type", "application/json");
-        res.end(JSON.stringify({ item: { id, title: "T", kind: "feature", domain: "wolfpack", dependsOn: [], stage: stage.get(id) === "archived" ? "shipped" : (stage.get(id) ?? "build"), ...(stage.get(id) === "archived" ? { archived: true } : {}), graduated: null }, body: "" }));
+        res.end(
+          JSON.stringify({
+            item: {
+              id,
+              title: "T",
+              kind: "feature",
+              domain: "wolfpack",
+              dependsOn: [],
+              stage: stage.get(id) === "archived" ? "shipped" : (stage.get(id) ?? "build"),
+              ...(stage.get(id) === "archived" ? { archived: true } : {}),
+              graduated: null,
+            },
+            body: "",
+          }),
+        );
       });
       await new Promise<void>((r) => workServer!.listen(0, "127.0.0.1", r));
       endpoint = `http://127.0.0.1:${(workServer.address() as AddressInfo).port}`;
@@ -183,7 +199,10 @@ describe("a closed thread is announced as thread-updated, once", () => {
     const threadEvents: Array<{ id: string; closed: boolean }> = []; // thread-updated, in order
     let failure: unknown;
     const done = (async () => {
-      for await (const e of w.client.v1.wolves.activity({ path: { name: "testwolf" } }, { signal: ac.signal, ...(from !== undefined ? { lastEventId: from } : {}) })) {
+      for await (const e of w.client.v1.wolves.activity(
+        { path: { name: "testwolf" } },
+        { signal: ac.signal, ...(from !== undefined ? { lastEventId: from } : {}) },
+      )) {
         updated.push(e.type);
         if (e.type === "thread-updated") threadEvents.push({ id: e.thread.id, closed: !!e.thread.closed });
         if (e.type === "thread-updated" && e.thread.closed) closed.push(e.thread.id);
@@ -196,10 +215,13 @@ describe("a closed thread is announced as thread-updated, once", () => {
       updated,
       threadEvents,
       async until(pred: () => boolean) {
-        await vi.waitFor(() => {
-          if (failure) throw failure;
-          expect(pred()).toBe(true);
-        }, { timeout: 5000 });
+        await vi.waitFor(
+          () => {
+            if (failure) throw failure;
+            expect(pred()).toBe(true);
+          },
+          { timeout: 5000 },
+        );
       },
       async stop() {
         ac.abort();
@@ -268,7 +290,10 @@ describe("a closed thread is announced as thread-updated, once", () => {
       const fresh = await second.w.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-grad0008" });
       await closeAsApproved(second.w, "work-wolfpack-grad0008"); // closes it live: a thread-updated, so the stream has been read
       await replay.until(() => replay.threadEvents.some((e) => e.id === fresh.id));
-      const before = replay.threadEvents.slice(0, replay.threadEvents.findIndex((e) => e.id === fresh.id));
+      const before = replay.threadEvents.slice(
+        0,
+        replay.threadEvents.findIndex((e) => e.id === fresh.id),
+      );
       expect(before.filter((e) => e.id === feature.id && e.closed)).toEqual([]);
       expect(replay.closed).toEqual([fresh.id]);
     } finally {
@@ -286,18 +311,36 @@ describe("an approved hub request closes the feature thread live", () => {
   afterEach(async () => {
     for (const s of streams) s.end();
     streams.clear();
-    for (const s of [hub, work]) if (s) await new Promise<void>((r) => { s.closeAllConnections(); s.close(() => r()); });
+    for (const s of [hub, work])
+      if (s)
+        await new Promise<void>((r) => {
+          s.closeAllConnections();
+          s.close(() => r());
+        });
     hub = work = undefined;
   });
-  const push = (ev: object) => { for (const s of streams) s.write(`id: 1\ndata: ${JSON.stringify(ev)}\n\n`); };
+  const push = (ev: object) => {
+    for (const s of streams) s.write(`id: 1\ndata: ${JSON.stringify(ev)}\n\n`);
+  };
   /** Typed v1 frames as the hub sends them: an approved archive/reassign is `request.decided`, any graduation is `work.graduated`. */
-  const frame = (n: number, type: string, data: object) => ({ id: `ab12cd34:${n}`, type, at: "2026-12-01T10:00:00.000Z", workspace: "wolfpack", actor: { kind: "owner", id: "dev1" }, data });
-  const decided = (requestId: string, itemId: string, kind: string, n: number) => frame(n, "request.decided", { requestId, itemId, kind, decision: "approved" });
+  const frame = (n: number, type: string, data: object) => ({
+    id: `ab12cd34:${n}`,
+    type,
+    at: "2026-12-01T10:00:00.000Z",
+    workspace: "wolfpack",
+    actor: { kind: "owner", id: "dev1" },
+    data,
+  });
+  const decided = (requestId: string, itemId: string, kind: string, n: number) =>
+    frame(n, "request.decided", { requestId, itemId, kind, decision: "approved" });
   const graduated = (itemId: string, n: number) => frame(n, "work.graduated", { itemId, date: "2026-12-01", contributionIds: [] });
 
   it("closes on an approved graduate or archive, unbinds other holders, and leaves an approved reassign open", async () => {
     hub = createServer((req, res) => {
-      if (!(req.url ?? "").startsWith("/v1/events")) { res.statusCode = 404; return void res.end(); }
+      if (!(req.url ?? "").startsWith("/v1/events")) {
+        res.statusCode = 404;
+        return void res.end();
+      }
       res.writeHead(200, { "content-type": "text/event-stream" });
       res.write(": open\n\n");
       streams.add(res);
@@ -337,7 +380,10 @@ describe("an approved hub request closes the feature thread live", () => {
 
   it("closes the feature thread on a typed work.archived and announces thread.closed once", async () => {
     hub = createServer((req, res) => {
-      if (!(req.url ?? "").startsWith("/v1/events")) { res.statusCode = 404; return void res.end(); }
+      if (!(req.url ?? "").startsWith("/v1/events")) {
+        res.statusCode = 404;
+        return void res.end();
+      }
       res.writeHead(200, { "content-type": "text/event-stream" });
       res.write(": open\n\n");
       streams.add(res);
@@ -362,14 +408,22 @@ describe("an approved hub request closes the feature thread live", () => {
     const reader = live.body!.getReader();
     let text = "";
     const until = async (needle: string) => {
-      while (!text.includes(needle)) { const r = await reader.read(); if (r.done) throw new Error("stream ended"); text += new TextDecoder().decode(r.value); }
+      while (!text.includes(needle)) {
+        const r = await reader.read();
+        if (r.done) throw new Error("stream ended");
+        text += new TextDecoder().decode(r.value);
+      }
     };
     await until("connected");
 
     push(frame(1, "work.archived", { itemId: "work-wolfpack-arch0001" }));
     await until("thread.closed");
     ac.abort();
-    const closedEvents = text.split("\n").filter((l) => l.startsWith("data: ")).map((l) => JSON.parse(l.slice(6)) as { type: string; data?: { threadId: string; reason: string; itemId?: string } }).filter((e) => e.type === "thread.closed");
+    const closedEvents = text
+      .split("\n")
+      .filter((l) => l.startsWith("data: "))
+      .map((l) => JSON.parse(l.slice(6)) as { type: string; data?: { threadId: string; reason: string; itemId?: string } })
+      .filter((e) => e.type === "thread.closed");
     expect(closedEvents).toHaveLength(1);
     expect(closedEvents[0]!.data).toMatchObject({ threadId: a.id, itemId: "work-wolfpack-arch0001" });
     expect(closedEvents[0]!.data!.reason).toMatch(/archived/);
@@ -378,7 +432,10 @@ describe("an approved hub request closes the feature thread live", () => {
 
   it("tells the memory extension once per approval (replays ignored), and a throwing hook doesn't stop the close", async () => {
     hub = createServer((req, res) => {
-      if (!(req.url ?? "").startsWith("/v1/events")) { res.statusCode = 404; return void res.end(); }
+      if (!(req.url ?? "").startsWith("/v1/events")) {
+        res.statusCode = 404;
+        return void res.end();
+      }
       res.writeHead(200, { "content-type": "text/event-stream" });
       res.write(": open\n\n");
       streams.add(res);
@@ -398,8 +455,14 @@ describe("an approved hub request closes the feature thread live", () => {
     });
     const calls: Array<[string, string[]]> = [];
     const actions = {
-      promoteEnabled: true, isBusy: () => false, consolidate: async () => ({}), promote: () => ({ status: "already_running", jobId: "x" }),
-      onGraduationApproved: async (id: string, archived: string[]) => { calls.push([id, archived]); throw new Error("promote exploded"); },
+      promoteEnabled: true,
+      isBusy: () => false,
+      consolidate: async () => ({}),
+      promote: () => ({ status: "already_running", jobId: "x" }),
+      onGraduationApproved: async (id: string, archived: string[]) => {
+        calls.push([id, archived]);
+        throw new Error("promote exploded");
+      },
     } as unknown as MemoryActions;
     registerMemoryActions(w.wolf.config.den, actions);
     const b = await w.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-appr0002" });
@@ -409,7 +472,10 @@ describe("an approved hub request closes the feature thread live", () => {
     push(graduated("work-wolfpack-appr0002", 2));
     push(graduated("work-wolfpack-appr0009", 3));
     await vi.waitFor(() => expect(calls.length).toBe(2), { timeout: 5000 });
-    expect(calls).toEqual([["work-wolfpack-appr0002", []], ["work-wolfpack-appr0009", []]]);
+    expect(calls).toEqual([
+      ["work-wolfpack-appr0002", []],
+      ["work-wolfpack-appr0009", []],
+    ]);
     unregisterMemoryActions(w.wolf.config.den, actions);
   });
 });

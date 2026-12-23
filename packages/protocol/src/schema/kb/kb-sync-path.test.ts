@@ -12,7 +12,8 @@ describe("KB_SYNC_PATH", () => {
     }
   });
   it("rejects dot segments", () => {
-    for (const p of ["versions/../INDEX.md", "versions/./x.md", "entries/../x.md", "../INDEX.md", "versions/..//x.md"]) expect(KB_SYNC_PATH.test(p)).toBe(false);
+    for (const p of ["versions/../INDEX.md", "versions/./x.md", "entries/../x.md", "../INDEX.md", "versions/..//x.md"])
+      expect(KB_SYNC_PATH.test(p)).toBe(false);
   });
 });
 

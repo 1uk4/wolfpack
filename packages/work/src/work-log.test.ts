@@ -93,7 +93,13 @@ describe("parseWorkCompactOutput", () => {
 
 describe("buildWorkCompactPrompt", () => {
   it("numbers the lines l1… and states the target size", () => {
-    const p = buildWorkCompactPrompt({ lines: [{ kind: "change", text: "a" }, { kind: "finding", text: "b" }], targetChars: 2000 });
+    const p = buildWorkCompactPrompt({
+      lines: [
+        { kind: "change", text: "a" },
+        { kind: "finding", text: "b" },
+      ],
+      targetChars: 2000,
+    });
     expect(p).toContain("[l1] (change) a");
     expect(p).toContain("[l2] (finding) b");
     expect(p).toContain("2000");

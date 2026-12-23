@@ -34,7 +34,16 @@ const clean = { slug: "main", title: "Owner merges pull requests", summary: "Onl
 const engine = { call: async (_s: string, schema: { parse: (v: unknown) => unknown }) => schema.parse({ contributions: [clean] }) } as unknown as Engine;
 const inbox = () => (existsSync(join(roots.opsRoot, "inbox", WOLF)) ? readdirSync(join(roots.opsRoot, "inbox", WOLF)) : []);
 const promote = (onlyIds: string[]) =>
-  consolidateSession({ engine, den: { denRoot: den, wolfName: WOLF }, memoryRoot, sessionId: "durable", kbRoots: roots, kb: kbFor(roots), defaultDomain: "wolfpack", onlyIds });
+  consolidateSession({
+    engine,
+    den: { denRoot: den, wolfName: WOLF },
+    memoryRoot,
+    sessionId: "durable",
+    kbRoots: roots,
+    kb: kbFor(roots),
+    defaultDomain: "wolfpack",
+    onlyIds,
+  });
 
 describe("promote of a den-only topic (no session copy)", () => {
   it("emits the chosen topic to the KB inbox, and it is recorded once a receipt appears", async () => {
@@ -90,7 +99,15 @@ describe("promote of a den-only topic (no session copy)", () => {
   });
 
   it("does not emit a den topic held with promotable: false", async () => {
-    writeDenTopic(den, { id: "held", title: "Held", summary: "s", updated: "2026-11-01 00:00", body: "log body", promotable: false, promotableReason: "reads as a log" });
+    writeDenTopic(den, {
+      id: "held",
+      title: "Held",
+      summary: "s",
+      updated: "2026-11-01 00:00",
+      body: "log body",
+      promotable: false,
+      promotableReason: "reads as a log",
+    });
     const r = await promote(["held"]);
     expect(r.claimsSubmitted).toBe(0);
     expect(inbox()).toHaveLength(0);

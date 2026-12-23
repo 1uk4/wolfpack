@@ -8,10 +8,20 @@ export const TURN_ASSEMBLY_MAP: SystemMap = {
   id: "turn-assembly",
   title: "Turn assembly",
   layout: "stack",
-  summary: "Start-up blocks (header, identity, orchestrator, workspace instructions, AGENTS.md, CLAUDE.md, skills, structured output, ending a turn) then the per-request sections (memory, KB access, tasks). Only the focus classifier appears as a model call here; the main reply is not one of these steps.",
+  summary:
+    "Start-up blocks (header, identity, orchestrator, workspace instructions, AGENTS.md, CLAUDE.md, skills, structured output, ending a turn) then the per-request sections (memory, KB access, tasks). Only the focus classifier appears as a model call here; the main reply is not one of these steps.",
   triggers: [{ id: "t-message", kind: "owner-action", label: "The owner sends a message", description: "any thread", codeRef: CTX }],
   actors: [{ id: "wolf", kind: "wolf", label: "Wolf thread" }],
-  modelCalls: [{ id: "focus-classify", label: "Focus classifier", step: "classify", tier: "fast", promptIds: [], codeRef: "packages/wolfd/src/wolfd/focus/classifier-model.ts:59" }],
+  modelCalls: [
+    {
+      id: "focus-classify",
+      label: "Focus classifier",
+      step: "classify",
+      tier: "fast",
+      promptIds: [],
+      codeRef: "packages/wolfd/src/wolfd/focus/classifier-model.ts:59",
+    },
+  ],
   codeSteps: [
     step("system.header", "Header (name, domains, workspace)", `${CTX}:227`),
     step("system.identity", "Identity", `${CTX}:228`),

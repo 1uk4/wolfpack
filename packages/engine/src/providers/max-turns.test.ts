@@ -2,9 +2,21 @@ import { describe, expect, it, vi } from "vitest";
 import { withMaxTurnsAsTurnEnd } from "./max-turns.js";
 
 describe("withMaxTurnsAsTurnEnd (work-wolfpack-beKfWkW)", () => {
-  const fake = (msgs: any[]) => () => ({ async *[Symbol.asyncIterator]() { yield* msgs; }, close: vi.fn() });
-  const collect = async (q: any) => { const out: any[] = []; for await (const m of q) out.push(m); return out; };
-  const toolStart = { type: "stream_event", event: { type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "t1", name: "mcp__custom-tools__bash" } } };
+  const fake = (msgs: any[]) => () => ({
+    async *[Symbol.asyncIterator]() {
+      yield* msgs;
+    },
+    close: vi.fn(),
+  });
+  const collect = async (q: any) => {
+    const out: any[] = [];
+    for await (const m of q) out.push(m);
+    return out;
+  };
+  const toolStart = {
+    type: "stream_event",
+    event: { type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "t1", name: "mcp__custom-tools__bash" } },
+  };
   const maxTurns = { type: "result", subtype: "error_max_turns", is_error: true, errors: ["Reached maximum number of turns (1)"] };
 
   it("turns error_max_turns after a tool_use into a normal success result", async () => {
@@ -15,7 +27,12 @@ describe("withMaxTurnsAsTurnEnd (work-wolfpack-beKfWkW)", () => {
   });
   it("logs one line with the sdkStopReason when it rewrites", async () => {
     const log = vi.fn();
-    await collect(withMaxTurnsAsTurnEnd(fake([toolStart, { type: "stream_event", event: { type: "message_delta", delta: { stop_reason: "tool_use" } } }, maxTurns]), log)({}));
+    await collect(
+      withMaxTurnsAsTurnEnd(
+        fake([toolStart, { type: "stream_event", event: { type: "message_delta", delta: { stop_reason: "tool_use" } } }, maxTurns]),
+        log,
+      )({}),
+    );
     const rewrote = log.mock.calls.map((c) => c[0] as string).filter((l) => l.includes("rewrote error_max_turns"));
     expect(rewrote).toHaveLength(1);
     expect(rewrote[0]).toContain("sdkStopReason=tool_use");
@@ -24,7 +41,9 @@ describe("withMaxTurnsAsTurnEnd (work-wolfpack-beKfWkW)", () => {
     expect(quiet).not.toHaveBeenCalled();
   });
   it("also recognises stop_reason tool_use and assistant tool_use blocks", async () => {
-    const a = await collect(withMaxTurnsAsTurnEnd(fake([{ type: "stream_event", event: { type: "message_delta", delta: { stop_reason: "tool_use" } } }, maxTurns]))({}));
+    const a = await collect(
+      withMaxTurnsAsTurnEnd(fake([{ type: "stream_event", event: { type: "message_delta", delta: { stop_reason: "tool_use" } } }, maxTurns]))({}),
+    );
     const b = await collect(withMaxTurnsAsTurnEnd(fake([{ type: "assistant", message: { content: [{ type: "tool_use" }] } }, maxTurns]))({}));
     expect(a.at(-1).subtype).toBe("success");
     expect(b.at(-1).subtype).toBe("success");
@@ -53,7 +72,17 @@ describe("withMaxTurnsAsTurnEnd (work-wolfpack-beKfWkW)", () => {
   });
   it("an early break reaches the inner iterator", async () => {
     let finished = false;
-    const inner = () => ({ async *[Symbol.asyncIterator]() { try { yield toolStart; yield maxTurns; } finally { finished = true; } }, close: vi.fn() });
+    const inner = () => ({
+      async *[Symbol.asyncIterator]() {
+        try {
+          yield toolStart;
+          yield maxTurns;
+        } finally {
+          finished = true;
+        }
+      },
+      close: vi.fn(),
+    });
     for await (const _ of withMaxTurnsAsTurnEnd(inner, vi.fn())({}) as any) break;
     expect(finished).toBe(true);
   });
@@ -75,6 +104,8 @@ describe("withMaxTurnsAsTurnEnd (work-wolfpack-beKfWkW)", () => {
     try {
       await collect(withMaxTurnsAsTurnEnd(fake([toolStart, maxTurns]))({}));
       expect(warn).toHaveBeenCalledWith(expect.stringContaining("rewrote error_max_turns"));
-    } finally { warn.mockRestore(); }
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

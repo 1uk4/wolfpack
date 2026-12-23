@@ -4,7 +4,16 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createChangeTracker } from "@wolfpack/workspaces";
 import { HttpError } from "../http-error.js";
-import { createWorkspaceApiState, threadChangeList, threadChangeSet, workspaceBaseDiff, workspaceDiff, workspaceFile, workspaceTree, type WorkspaceApiDeps } from "./workspace-api.js";
+import {
+  createWorkspaceApiState,
+  threadChangeList,
+  threadChangeSet,
+  workspaceBaseDiff,
+  workspaceDiff,
+  workspaceFile,
+  workspaceTree,
+  type WorkspaceApiDeps,
+} from "./workspace-api.js";
 
 let base: string;
 let root: string;
@@ -16,12 +25,26 @@ beforeEach(() => {
   den = join(base, "den");
   mkdirSync(root);
   mkdirSync(den);
-  deps = { changes: createChangeTracker({ denDir: den }), branches: undefined, roots: () => [root], ownsThread: (id) => id === "w/home", state: createWorkspaceApiState() };
+  deps = {
+    changes: createChangeTracker({ denDir: den }),
+    branches: undefined,
+    roots: () => [root],
+    ownsThread: (id) => id === "w/home",
+    state: createWorkspaceApiState(),
+  };
 });
 afterEach(() => rmSync(base, { recursive: true, force: true }));
 
-const reason = async (p: Promise<unknown>) => p.then(() => "ok", (e) => (e instanceof HttpError ? `${e.code}:${e.details?.reason ?? ""}` : String(e)));
-const code = async (p: Promise<unknown>) => p.then(() => "ok", (e) => (e instanceof HttpError ? e.code : String(e)));
+const reason = async (p: Promise<unknown>) =>
+  p.then(
+    () => "ok",
+    (e) => (e instanceof HttpError ? `${e.code}:${e.details?.reason ?? ""}` : String(e)),
+  );
+const code = async (p: Promise<unknown>) =>
+  p.then(
+    () => "ok",
+    (e) => (e instanceof HttpError ? e.code : String(e)),
+  );
 
 describe("workspace file route", () => {
   it("returns text content and size for a file under a registered root", async () => {
@@ -31,7 +54,8 @@ describe("workspace file route", () => {
   });
   it("rejects .., absolute and NUL paths with invalid_request", async () => {
     writeFileSync(join(base, "secret"), "s");
-    for (const p of ["../../secret", "a/../../secret", join(base, "secret"), "a\0b"]) expect(await code(workspaceFile(deps, root, p, null))).toBe("invalid_request");
+    for (const p of ["../../secret", "a/../../secret", join(base, "secret"), "a\0b"])
+      expect(await code(workspaceFile(deps, root, p, null))).toBe("invalid_request");
   });
   it("refuses a sibling whose name starts with the root's name", async () => {
     mkdirSync(join(base, "root-evil"));
@@ -46,8 +70,26 @@ describe("workspace file route", () => {
     mkdirSync(join(root, "den"));
     mkdirSync(join(root, "a"));
     mkdirSync(join(root, ".wolfpack/keys"), { recursive: true });
-    const names = [".Git/config", ".ENV", ".git/config", ".env", ".env.local", "a/b.pem", "k.key", "c.p12", "c.pfx", "id_rsa", "id_ed25519.pub", "id_ecdsa", ".npmrc", ".netrc", "den/session.sqlite", "den/session.sqlite-wal", ".wolfpack/keys/x.txt"];
-    for (const n of names) writeFileSync(join(root, n), "secret") ;
+    const names = [
+      ".Git/config",
+      ".ENV",
+      ".git/config",
+      ".env",
+      ".env.local",
+      "a/b.pem",
+      "k.key",
+      "c.p12",
+      "c.pfx",
+      "id_rsa",
+      "id_ed25519.pub",
+      "id_ecdsa",
+      ".npmrc",
+      ".netrc",
+      "den/session.sqlite",
+      "den/session.sqlite-wal",
+      ".wolfpack/keys/x.txt",
+    ];
+    for (const n of names) writeFileSync(join(root, n), "secret");
     for (const n of names) expect([n, await reason(workspaceFile(deps, root, n, null))]).toEqual([n, "forbidden:denied"]);
     symlinkSync(join(root, ".env"), join(root, "innocent.txt"));
     expect(await reason(workspaceFile(deps, root, "innocent.txt", null))).toBe("forbidden:denied");
@@ -56,9 +98,9 @@ describe("workspace file route", () => {
   });
   it("does not cut a multibyte character at the cap", async () => {
     writeFileSync(join(root, "u.txt"), "aé€b"); // a(1) é(2) €(3) b(1)
-    expect((await workspaceFile(deps, root, "u.txt", "2"))).toMatchObject({ truncated: true, content: "a" });
-    expect((await workspaceFile(deps, root, "u.txt", "5"))).toMatchObject({ truncated: true, content: "aé" });
-    expect((await workspaceFile(deps, root, "u.txt", "6"))).toMatchObject({ truncated: true, content: "aé€" });
+    expect(await workspaceFile(deps, root, "u.txt", "2")).toMatchObject({ truncated: true, content: "a" });
+    expect(await workspaceFile(deps, root, "u.txt", "5")).toMatchObject({ truncated: true, content: "aé" });
+    expect(await workspaceFile(deps, root, "u.txt", "6")).toMatchObject({ truncated: true, content: "aé€" });
   });
   it("refuses a symlink that escapes the tree with forbidden", async () => {
     writeFileSync(join(base, "secret"), "s");
@@ -99,7 +141,12 @@ describe("workspace tree route", () => {
     const calls: unknown[] = [];
     let clock = 1000;
     deps.now = () => clock;
-    deps.branches = { tree: async (_r: string, o?: unknown) => { calls.push(o); return { kind: "home", path: root, children: [] }; } } as unknown as WorkspaceApiDeps["branches"];
+    deps.branches = {
+      tree: async (_r: string, o?: unknown) => {
+        calls.push(o);
+        return { kind: "home", path: root, children: [] };
+      },
+    } as unknown as WorkspaceApiDeps["branches"];
     await workspaceTree(deps, root, true);
     clock += 500;
     await workspaceTree(deps, root, true);
@@ -109,7 +156,11 @@ describe("workspace tree route", () => {
   });
   it("refuses an unregistered root before touching git", async () => {
     expect(await code(workspaceTree(deps, base, false))).toBe("not_found"); // no branch index on this wolf
-    deps.branches = { tree: async () => { throw new Error("must not be called"); } } as unknown as WorkspaceApiDeps["branches"];
+    deps.branches = {
+      tree: async () => {
+        throw new Error("must not be called");
+      },
+    } as unknown as WorkspaceApiDeps["branches"];
     expect(await code(workspaceTree(deps, base, false))).toBe("forbidden");
   });
 });

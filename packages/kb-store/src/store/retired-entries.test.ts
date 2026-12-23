@@ -19,7 +19,16 @@ describe("retired entries store", () => {
   it("restore moves a retired entry back as a live entry and drops it from RETIRED.md", () => {
     writeFileSync(d("entries", "kb-fit-aaaaaaa.md"), "---\ntitle: Pizza\nsummary: dough\n---\nbody");
     retireEntryFile(roots, "fit", "kb-fit-aaaaaaa", { reason: "merged into kb-fit-bbbbbbb", at: "2026-12-01T10:00:00.000Z" });
-    expect(listRetired(roots, "fit")).toEqual([{ id: "kb-fit-aaaaaaa", title: "Pizza", summary: "dough", retiredAt: "2026-12-01T10:00:00.000Z", reason: "merged into kb-fit-bbbbbbb", retiredInto: "kb-fit-bbbbbbb" }]);
+    expect(listRetired(roots, "fit")).toEqual([
+      {
+        id: "kb-fit-aaaaaaa",
+        title: "Pizza",
+        summary: "dough",
+        retiredAt: "2026-12-01T10:00:00.000Z",
+        reason: "merged into kb-fit-bbbbbbb",
+        retiredInto: "kb-fit-bbbbbbb",
+      },
+    ]);
     expect(existsSync(d("entries", "kb-fit-aaaaaaa.md"))).toBe(false);
 
     expect(restoreRetired(roots, "fit", "kb-fit-aaaaaaa")).toBe(true);
@@ -33,16 +42,30 @@ describe("retired entries store", () => {
 
   it("migration indexes entries retired into versions/ before retired/ existed; a dry run writes nothing and a second run changes nothing", () => {
     mkdirSync(d("versions", "kb-fit-aaaaaaa"), { recursive: true });
-    writeFileSync(d("versions", "kb-fit-aaaaaaa", "2026-10-22T17-01-31.042Z-retired.md"), '---\nretired: "merged into kb-fit-bbbbbbb"\nretiredInto: kb-fit-bbbbbbb\ntitle: Old\nsummary: was here\n---\nbody');
+    writeFileSync(
+      d("versions", "kb-fit-aaaaaaa", "2026-10-22T17-01-31.042Z-retired.md"),
+      '---\nretired: "merged into kb-fit-bbbbbbb"\nretiredInto: kb-fit-bbbbbbb\ntitle: Old\nsummary: was here\n---\nbody',
+    );
     writeFileSync(d("versions", "kb-fit-aaaaaaa", "2026-10-01T00-00-00.000Z.md"), "---\ntitle: Old\n---\nolder");
     mkdirSync(d("versions", "kb-fit-ccccccc"), { recursive: true });
     writeFileSync(d("versions", "kb-fit-ccccccc", "2026-10-01T00-00-00.000Z.md"), "---\ntitle: edited, never retired\n---\nx");
 
-    expect(migrateRetiredFromVersions(roots, "fit", { dryRun: true })).toEqual([{ domain: "fit", entryId: "kb-fit-aaaaaaa", from: "versions/kb-fit-aaaaaaa/2026-10-22T17-01-31.042Z-retired.md", written: false }]);
+    expect(migrateRetiredFromVersions(roots, "fit", { dryRun: true })).toEqual([
+      { domain: "fit", entryId: "kb-fit-aaaaaaa", from: "versions/kb-fit-aaaaaaa/2026-10-22T17-01-31.042Z-retired.md", written: false },
+    ]);
     expect(existsSync(d("retired"))).toBe(false);
 
     expect(migrateRetiredFromVersions(roots, "fit")).toHaveLength(1);
-    expect(listRetired(roots, "fit")).toEqual([{ id: "kb-fit-aaaaaaa", title: "Old", summary: "was here", retiredAt: "2026-10-22T17:01:31.042Z", reason: "merged into kb-fit-bbbbbbb", retiredInto: "kb-fit-bbbbbbb" }]);
+    expect(listRetired(roots, "fit")).toEqual([
+      {
+        id: "kb-fit-aaaaaaa",
+        title: "Old",
+        summary: "was here",
+        retiredAt: "2026-10-22T17:01:31.042Z",
+        reason: "merged into kb-fit-bbbbbbb",
+        retiredInto: "kb-fit-bbbbbbb",
+      },
+    ]);
     const first = readFileSync(d("retired", "kb-fit-aaaaaaa.md"), "utf-8");
     expect(first.match(/^status: retired$/gm)).toHaveLength(1);
 
@@ -111,7 +134,15 @@ describe("retired entries store", () => {
     mkdirSync(d("versions", "kb-fit-aaaaaaa"), { recursive: true });
     writeFileSync(d("versions", "kb-fit-aaaaaaa", "2026-10-22T17-01-31.042Z-retired.md"), "---\ntitle: Old\nanchor: work-fit-AbC1234\n---\nbody");
     writeFileSync(d("entries", "kb-fit-bbbbbbb.md"), "---\ntitle: New\nanchor: work-fit-AbC1234\n---\nbody");
-    expect(migrateRetiredFromVersions(roots, "fit")).toEqual([{ domain: "fit", entryId: "kb-fit-aaaaaaa", from: "versions/kb-fit-aaaaaaa/2026-10-22T17-01-31.042Z-retired.md", written: false, skipped: "anchor work-fit-AbC1234 is held by kb-fit-bbbbbbb" }]);
+    expect(migrateRetiredFromVersions(roots, "fit")).toEqual([
+      {
+        domain: "fit",
+        entryId: "kb-fit-aaaaaaa",
+        from: "versions/kb-fit-aaaaaaa/2026-10-22T17-01-31.042Z-retired.md",
+        written: false,
+        skipped: "anchor work-fit-AbC1234 is held by kb-fit-bbbbbbb",
+      },
+    ]);
     expect(existsSync(d("retired"))).toBe(false);
   });
 });

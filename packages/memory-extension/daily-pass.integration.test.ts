@@ -51,17 +51,34 @@ async function until(fn: () => boolean, ms = 6000): Promise<void> {
 }
 async function stays(fn: () => boolean, ms = 300): Promise<void> {
   const end = performance.now() + ms;
-  while (performance.now() < end) { expect(fn()).toBe(true); await sleep(20); }
+  while (performance.now() < end) {
+    expect(fn()).toBe(true);
+    await sleep(20);
+  }
 }
 
-const stubEngine = (): Engine => ({
-  call: async (step: string, schema: { parse: (v: unknown) => unknown }) => {
-    if (step === "classify") return schema.parse({ observations: [{ timestamp: "2026-11-10 10:00", content: "Sessions are cached for five minutes because the profile endpoint is the hot path." }] });
-    if (step === "consolidate") return schema.parse({ actions: [{ sessionTopicId: "x", action: "create", reasoning: "new", result: { id: "caching", title: "Caching", summary: "Session lookups are cached", body: "Cache session lookups for five minutes." } }] });
-    if (step === "distill") return schema.parse({ contributions: [] });
-    throw new Error(`unexpected step ${step}`);
-  },
-}) as unknown as Engine;
+const stubEngine = (): Engine =>
+  ({
+    call: async (step: string, schema: { parse: (v: unknown) => unknown }) => {
+      if (step === "classify")
+        return schema.parse({
+          observations: [{ timestamp: "2026-11-10 10:00", content: "Sessions are cached for five minutes because the profile endpoint is the hot path." }],
+        });
+      if (step === "consolidate")
+        return schema.parse({
+          actions: [
+            {
+              sessionTopicId: "x",
+              action: "create",
+              reasoning: "new",
+              result: { id: "caching", title: "Caching", summary: "Session lookups are cached", body: "Cache session lookups for five minutes." },
+            },
+          ],
+        });
+      if (step === "distill") return schema.parse({ contributions: [] });
+      throw new Error(`unexpected step ${step}`);
+    },
+  }) as unknown as Engine;
 
 /** A wolf whose owner was active on both days, with KB roots so the daily pass is available. */
 async function startWolf(consolidation: Record<string, unknown>): Promise<TestWolf> {
@@ -69,13 +86,26 @@ async function startWolf(consolidation: Record<string, unknown>): Promise<TestWo
   dirs.push(kb);
   writeFileSync(join(kb, "workspaces.json"), JSON.stringify({ workspaces: [{ name: "wolfpack" }] }));
   tw = await startTestWolf({
-    script: Array.from({ length: 4 }, () => fauxAssistantMessage("We decided to cache the session lookups for five minutes because the profile endpoint was the hot path.")),
+    script: Array.from({ length: 4 }, () =>
+      fauxAssistantMessage("We decided to cache the session lookups for five minutes because the profile endpoint was the hot path."),
+    ),
     yaml: "",
     hooks: {
       extensions: ({ den, env }) => {
         mkdirSync(join(den, "memory"), { recursive: true });
         writeFileSync(join(den, "memory", "active-hours.json"), JSON.stringify({ version: 1, hours: [`${DAY1}T00`, `${DAY2}T00`] }));
-        return [adaptToDurable(createMemoryExtension({ live: true, engine: stubEngine(), consolidation, intervalMs: 50 } as never, { wolfDen: den, wolfName: "testwolf", domains: ["wolfpack"], wolfConfig: {}, env: { ...env, KB_BASE: kb, KB_OPS: kb } }), { wolfDen: den, wolfName: "testwolf" })];
+        return [
+          adaptToDurable(
+            createMemoryExtension({ live: true, engine: stubEngine(), consolidation, intervalMs: 50 } as never, {
+              wolfDen: den,
+              wolfName: "testwolf",
+              domains: ["wolfpack"],
+              wolfConfig: {},
+              env: { ...env, KB_BASE: kb, KB_OPS: kb },
+            }),
+            { wolfDen: den, wolfName: "testwolf" },
+          ),
+        ];
       },
     },
   });
@@ -85,7 +115,11 @@ const poolFile = (t: TestWolf) => join(t.wolf.config.den, ".memory", "pool", "ob
 /** A new pool line (what the observer adds) so the timer sees something unsaved. */
 function addObservation(t: TestWolf, n: number): void {
   mkdirSync(join(t.wolf.config.den, ".memory", "pool"), { recursive: true });
-  appendFileSync(poolFile(t), JSON.stringify({ timestamp: "2026-11-10T10:00:00", content: `Observation: fact number ${n}`, recordedAt: new Date().toISOString(), domain: "wolfpack" }) + "\n");
+  appendFileSync(
+    poolFile(t),
+    JSON.stringify({ timestamp: "2026-11-10T10:00:00", content: `Observation: fact number ${n}`, recordedAt: new Date().toISOString(), domain: "wolfpack" }) +
+      "\n",
+  );
 }
 
 describe("daily promote pass", () => {

@@ -43,12 +43,23 @@ function stubEngine(opts: { failDistill?: boolean } = {}): Engine {
       if (step === "classify") return schema.parse({ observations: [{ timestamp: "2026-10-25 10:00", content: OBS }] });
       if (step === "consolidate") {
         return schema.parse({
-          actions: [{ sessionTopicId: "x", action: "create", reasoning: "new", result: { id: "caching", title: "Caching", summary: "Session lookups are cached", body: "Cache session lookups for five minutes." } }],
+          actions: [
+            {
+              sessionTopicId: "x",
+              action: "create",
+              reasoning: "new",
+              result: { id: "caching", title: "Caching", summary: "Session lookups are cached", body: "Cache session lookups for five minutes." },
+            },
+          ],
         });
       }
-      if (step === "workRecord") return schema.parse({ decisions: [{ decision: "Cache five minutes", why: "hot path" }], changes: [], findings: [], problems: [] });
+      if (step === "workRecord")
+        return schema.parse({ decisions: [{ decision: "Cache five minutes", why: "hot path" }], changes: [], findings: [], problems: [] });
       if (step === "distill" && opts.failDistill) throw new Error("distill down");
-      if (step === "distill") return schema.parse({ contributions: [{ slug: "main", title: "Caching", summary: "Session lookups are cached", body: "## Details\nCache session lookups." }] });
+      if (step === "distill")
+        return schema.parse({
+          contributions: [{ slug: "main", title: "Caching", summary: "Session lookups are cached", body: "## Details\nCache session lookups." }],
+        });
       throw new Error(`unexpected step ${step}`);
     },
   } as unknown as Engine;
@@ -75,7 +86,10 @@ async function startWolf(memoryYaml: string, opts: { failDistill?: boolean } = {
     hooks: {
       extensions: ({ config, den, env }) => [
         adaptToDurable(
-          createMemoryExtension({ ...config.memory, workLog: "fold", engine: stubEngine(opts) }, { wolfDen: den, wolfName: "testwolf", domains: ["wolfpack"], wolfConfig: { sandbox: config.sandbox }, env: { ...env, KB_BASE: kbBase } }),
+          createMemoryExtension(
+            { ...config.memory, workLog: "fold", engine: stubEngine(opts) },
+            { wolfDen: den, wolfName: "testwolf", domains: ["wolfpack"], wolfConfig: { sandbox: config.sandbox }, env: { ...env, KB_BASE: kbBase } },
+          ),
           { wolfDen: den, wolfName: "testwolf" },
         ),
       ],
@@ -114,7 +128,13 @@ describe("MemoryEvents on the wolf stream", { timeout: 30_000 }, () => {
     await waitFor(() => types(events).includes("topic_consolidated"));
     expect(types(events).slice(0, 2)).toEqual(["observation_captured", "topic_consolidated"]);
     expect(events[0]).toMatchObject({ type: "observation_captured", wolf: "testwolf", threadId: "testwolf/home", count: 1, target: { kind: "den" } });
-    expect(events[1]).toMatchObject({ type: "topic_consolidated", topicId: "caching", change: "create", observationCount: 1, target: { kind: "session", topicId: "caching" } });
+    expect(events[1]).toMatchObject({
+      type: "topic_consolidated",
+      topicId: "caching",
+      change: "create",
+      observationCount: 1,
+      target: { kind: "session", topicId: "caching" },
+    });
 
     const den = t.wolf.config.den;
     const actions = memoryActionsFor(den)!;
@@ -145,12 +165,20 @@ describe("MemoryEvents on the wolf stream", { timeout: 30_000 }, () => {
 
   it("a bound conversation's observation_captured targets the work item (+ feature)", async () => {
     const t = await startWolf("");
-    createFocusStore(t.wolf.config.den).setForConversation(1, { itemId: "work-wolfpack-AAAAAAA", workspace: "wolfpack", since: new Date().toISOString(), featureId: "work-wolfpack-FFFFFFF" });
+    createFocusStore(t.wolf.config.den).setForConversation(1, {
+      itemId: "work-wolfpack-AAAAAAA",
+      workspace: "wolfpack",
+      since: new Date().toISOString(),
+      featureId: "work-wolfpack-FFFFFFF",
+    });
     const { events } = collect(t);
     await new Promise((r) => setTimeout(r, 100));
     await t.submit("hello");
     await waitFor(() => types(events).includes("observation_captured"));
-    expect(events[0]).toMatchObject({ target: { kind: "work", workId: "work-wolfpack-AAAAAAA", featureId: "work-wolfpack-FFFFFFF" }, threadId: "testwolf/home" });
+    expect(events[0]).toMatchObject({
+      target: { kind: "work", workId: "work-wolfpack-AAAAAAA", featureId: "work-wolfpack-FFFFFFF" },
+      threadId: "testwolf/home",
+    });
   });
 
   it("a promote with nothing to do still pairs promote_started with promote_finished", async () => {
@@ -183,10 +211,21 @@ describe("MemoryEvents on the wolf stream", { timeout: 30_000 }, () => {
     const t = await startWolf("memory:\n  consolidation:\n    threshold: 20\n    poolTarget: 1\n");
     const sb = t.wolf.sandbox!;
     const http = async (body: unknown) =>
-      (await (await fetch(`${sb.resolved.workEndpoint}/v1/work`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${sb.env.WORK_TOKEN}` }, body: JSON.stringify(body) })).json()) as { id: string };
+      (await (
+        await fetch(`${sb.resolved.workEndpoint}/v1/work`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${sb.env.WORK_TOKEN}` },
+          body: JSON.stringify(body),
+        })
+      ).json()) as { id: string };
     const feature = await http({ kind: "feature", domain: "wolfpack", title: "rec feature", assignee: "owner" });
     const task = await http({ kind: "task", domain: "wolfpack", title: "rec task", assignee: "testwolf", successCriteria: "ok", partOf: feature.id });
-    createFocusStore(t.wolf.config.den).setForConversation(1, { itemId: task.id, workspace: "wolfpack", since: new Date().toISOString(), featureId: feature.id });
+    createFocusStore(t.wolf.config.den).setForConversation(1, {
+      itemId: task.id,
+      workspace: "wolfpack",
+      since: new Date().toISOString(),
+      featureId: feature.id,
+    });
     const { events } = collect(t);
     await new Promise((r) => setTimeout(r, 100));
 
@@ -216,14 +255,22 @@ describe("MemoryEvents on the wolf stream", { timeout: 30_000 }, () => {
     const ops = t.wolf.sandbox!.resolved.kbOps;
     const file = readdirSync(join(ops, "inbox", "testwolf")).find((f) => f.endsWith(".md"))!;
     mkdirSync(join(ops, "receipts", "testwolf"), { recursive: true });
-    writeFileSync(join(ops, "receipts", "testwolf", file), `---\nfrom: testwolf\nden_topic_id: caching\noutcome: create\nprocessed: 2026-10-25T11:00:00.000Z\n---\n\nkb-wolfpack-AAAAAAA\n`);
+    writeFileSync(
+      join(ops, "receipts", "testwolf", file),
+      `---\nfrom: testwolf\nden_topic_id: caching\noutcome: create\nprocessed: 2026-10-25T11:00:00.000Z\n---\n\nkb-wolfpack-AAAAAAA\n`,
+    );
 
     const second = actions.promote();
     if (second.status !== "started") throw new Error("not started");
     await second.done;
     await waitFor(() => types(events).includes("topic_archived"));
     const arch = events.find((e) => e.type === "topic_archived")!;
-    expect(arch).toMatchObject({ type: "topic_archived", topicId: "caching", absorbedInto: "kb-wolfpack-AAAAAAA", target: { kind: "den", topicId: "caching" } });
+    expect(arch).toMatchObject({
+      type: "topic_archived",
+      topicId: "caching",
+      absorbedInto: "kb-wolfpack-AAAAAAA",
+      target: { kind: "den", topicId: "caching" },
+    });
     expect(MemoryEventSchema.safeParse(arch).success).toBe(true);
   });
 

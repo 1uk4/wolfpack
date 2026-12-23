@@ -24,12 +24,12 @@
 name: desktop
 on:
   pull_request:
-    paths: ['apps/desktop/**', '.github/workflows/desktop.yml', 'scripts/fetch-embed-model.mjs']
-  workflow_call:   # release-stable.yml, after the component tags are pushed (channel is always stable there)
+    paths: ["apps/desktop/**", ".github/workflows/desktop.yml", "scripts/fetch-embed-model.mjs"]
+  workflow_call: # release-stable.yml, after the component tags are pushed (channel is always stable there)
   workflow_dispatch:
     inputs:
       channel:
-        description: 'Channel of the signed release job: stable (published X.Y.Z+1, from stable) or main (auto pre-release X.Y.Z-main.N, from stable or wolf/1uk4)'
+        description: "Channel of the signed release job: stable (published X.Y.Z+1, from stable) or main (auto pre-release X.Y.Z-main.N, from stable or wolf/1uk4)"
         type: choice
         options: [stable, main]
         default: stable
@@ -65,7 +65,7 @@ jobs:
           node-version: 22
           package-manager-cache: false
       - run: pnpm install --frozen-lockfile
-      - uses: actions/cache@v4   # the 547 MB model, pinned and SHA-256 checked by scripts/fetch-embed-model.mjs
+      - uses: actions/cache@v4 # the 547 MB model, pinned and SHA-256 checked by scripts/fetch-embed-model.mjs
         with:
           path: ${{ runner.temp }}/embed-model
           key: embed-model-${{ hashFiles('scripts/fetch-embed-model.mjs') }}
@@ -95,7 +95,7 @@ jobs:
     concurrency:
       group: desktop-feed
       cancel-in-progress: false
-    runs-on: macos-26   # same as build: actool needs Xcode 26 on macOS 26 to compile build/icon.icon
+    runs-on: macos-26 # same as build: actool needs Xcode 26 on macOS 26 to compile build/icon.icon
     timeout-minutes: 90
     environment: desktop-release
     permissions:
@@ -104,7 +104,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-          fetch-depth: 0   # full history and all tags: the version and the notes read the component and desktop tags
+          fetch-depth: 0 # full history and all tags: the version and the notes read the component and desktop tags
           fetch-tags: true
       - name: select Xcode 26 (actool >= 26 compiles build/icon.icon)
         run: |

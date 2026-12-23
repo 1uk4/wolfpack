@@ -7,7 +7,14 @@ import { PromptReader } from "../../../shared/ui/prompt-reader";
 import { useResetPrompt, useSavePrompt } from "../hooks";
 
 export function SettingsPromptReader({ p, wolf, canEdit }: { p: PromptView; wolf: string; canEdit: boolean }): ReactNode {
-	const save = useSavePrompt();
-	const reset = useResetPrompt();
-	return <PromptReader p={p} canEdit={canEdit} onSave={(text) => unwrap(save.run({ name: wolf, id: p.id, text, etag: p.etag }))} onReset={() => unwrap(reset.run({ name: wolf, id: p.id, etag: p.etag }))} />;
+  const save = useSavePrompt();
+  const reset = useResetPrompt();
+  return (
+    <PromptReader
+      p={p}
+      canEdit={canEdit}
+      onSave={(text) => unwrap(save.run({ name: wolf, id: p.id, text, etag: p.etag }))}
+      onReset={() => unwrap(reset.run({ name: wolf, id: p.id, etag: p.etag }))}
+    />
+  );
 }

@@ -9,10 +9,17 @@ import type { HubTarget as HubEventsTarget } from "../ports/hub.js";
 import { memory } from "../adapters/memory.js";
 const { observationIds, readPool } = memory();
 
-export async function flushWorkObservations(o: { den: string; workId: string; wolf: string; target: HubEventsTarget }): Promise<{ pushed: number; pending: number }> {
+export async function flushWorkObservations(o: {
+  den: string;
+  workId: string;
+  wolf: string;
+  target: HubEventsTarget;
+}): Promise<{ pushed: number; pending: number }> {
   const pool = await readPool(o.den);
   const ids = observationIds(pool);
-  const mine = pool.flatMap((p, i) => (p.work === o.workId ? [{ id: ids[i]!, content: p.content, timestamp: p.timestamp, work: o.workId, ...(p.feature ? { feature: p.feature } : {}) }] : []));
+  const mine = pool.flatMap((p, i) =>
+    p.work === o.workId ? [{ id: ids[i]!, content: p.content, timestamp: p.timestamp, work: o.workId, ...(p.feature ? { feature: p.feature } : {}) }] : [],
+  );
   if (!mine.length) return { pushed: 0, pending: 0 };
   await hubPort().postObservations(o.target, o.workId, o.wolf, mine);
   return { pushed: mine.length, pending: 0 };

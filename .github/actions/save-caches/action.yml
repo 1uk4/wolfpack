@@ -3,10 +3,10 @@
 name: save-caches
 description: save node_modules + tsc caches on push to wolf/1uk4 when setup missed
 inputs:
-  nm-key: {description: key from setup, required: true}
-  nm-hit: {description: cache-hit from setup, required: true}
-  tsc-key: {description: key from setup, required: true}
-  tsc-hit: {description: cache-hit from setup, required: true}
+  nm-key: { description: key from setup, required: true }
+  nm-hit: { description: cache-hit from setup, required: true }
+  tsc-key: { description: key from setup, required: true }
+  tsc-hit: { description: cache-hit from setup, required: true }
 runs:
   using: composite
   steps:

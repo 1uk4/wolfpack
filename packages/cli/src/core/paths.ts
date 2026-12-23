@@ -55,10 +55,7 @@ export function binDirs(config: Pick<CliConfig, "binDirs"> = loadConfig()): stri
  * Find an executable: inherited PATH first, then configured binDirs.
  * Returns an absolute path, or undefined.
  */
-export function resolveBin(
-  name: string,
-  opts: { pathEnv?: string; dirs?: string[] } = {},
-): string | undefined {
+export function resolveBin(name: string, opts: { pathEnv?: string; dirs?: string[] } = {}): string | undefined {
   const dirs = [...(opts.pathEnv ?? process.env.PATH ?? "").split(path.delimiter), ...(opts.dirs ?? binDirs())];
   for (const d of dirs) {
     if (!d) continue;

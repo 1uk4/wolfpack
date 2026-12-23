@@ -122,7 +122,9 @@ export function discoverAgents(opts: DiscoverOptions): ListedAgentDefinition[] {
   const agents = new Map<string, ListedAgentDefinition>();
   for (const { path: dir, source } of sources(opts)) {
     if (!existsSync(dir)) continue;
-    for (const file of readdirSync(dir).sort().filter((entry) => entry.endsWith(".md"))) {
+    for (const file of readdirSync(dir)
+      .sort()
+      .filter((entry) => entry.endsWith(".md"))) {
       const parsed = parseAgentDefinition(readFileSync(join(dir, file), "utf8"), file.replace(/\.md$/, ""));
       if (!parsed) continue;
       try {

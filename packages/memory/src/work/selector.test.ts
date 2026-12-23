@@ -1,6 +1,19 @@
 import { describe, it, expect } from "vitest";
 import type { WorkItem } from "@wolfpack/kb-core";
-import { initialState, reduce, leftRows, isIdeasFolder, ideaCount, rightRows, rightTree, dependencyTree, relatedTo, firstTask, progress, type SelectorState } from "./selector.js";
+import {
+  initialState,
+  reduce,
+  leftRows,
+  isIdeasFolder,
+  ideaCount,
+  rightRows,
+  rightTree,
+  dependencyTree,
+  relatedTo,
+  firstTask,
+  progress,
+  type SelectorState,
+} from "./selector.js";
 
 let n = 0;
 const w = (kind: string, stage: string, partOf: string | null = null, extra: Partial<WorkItem> = {}) =>
@@ -33,14 +46,24 @@ describe("selector rows", () => {
   it("left: Ideas folder (collapsed), initiatives, standalone features", () => {
     expect(leftRows(all, []).map((r) => r.item.id)).toEqual([folderId, "ideas:acme", init.id, fc.id]);
     expect(leftRows(all, [init.id]).map((r) => [r.item.id, r.depth])).toEqual([
-      [folderId, 0], ["ideas:acme", 0], [init.id, 0], [fa.id, 1], [fb.id, 1], [fc.id, 0],
+      [folderId, 0],
+      ["ideas:acme", 0],
+      [init.id, 0],
+      [fa.id, 1],
+      [fb.id, 1],
+      [fc.id, 0],
     ]);
   });
 
   it("Ideas folder: groups by kind, expands to depth-1 ideas, counts, never a real item", () => {
     const rows = leftRows(all, [folderId]);
     expect(rows.map((r) => [r.item.id, r.depth])).toEqual([
-      [folderId, 0], [planIdea.id, 1], [idea.id, 1], ["ideas:acme", 0], [init.id, 0], [fc.id, 0],
+      [folderId, 0],
+      [planIdea.id, 1],
+      [idea.id, 1],
+      ["ideas:acme", 0],
+      [init.id, 0],
+      [fc.id, 0],
     ]);
     const folder = rows[0].item;
     expect(isIdeasFolder(folder)).toBe(true);
@@ -148,7 +171,10 @@ describe("dependency tree", () => {
 
   it("nests each task under its first in-list prerequisite, shipped last", () => {
     expect(rightTree(set, f.id).map((r) => [r.item.id, r.chain, r.extra])).toEqual([
-      [a.id, 0, 0], [b.id, 1, 0], [c.id, 2, 1], [d.id, 0, 0],
+      [a.id, 0, 0],
+      [b.id, 1, 0],
+      [c.id, 2, 1],
+      [d.id, 0, 0],
     ]);
     expect(rightRows(set, f.id).map((t) => t.id)).toEqual([a.id, b.id, c.id, d.id]);
   });
@@ -162,14 +188,22 @@ describe("dependency tree", () => {
     const f1 = w("feature", "plan", i.id);
     const f2 = w("feature", "plan", i.id, { dependsOn: [f1.id] });
     const rows = leftRows([i, f2, f1], [i.id]);
-    expect(rows.map((r) => [r.item.id, r.depth, r.chain])).toEqual([[i.id, 0, 0], [f1.id, 1, 0], [f2.id, 1, 1]]);
+    expect(rows.map((r) => [r.item.id, r.depth, r.chain])).toEqual([
+      [i.id, 0, 0],
+      [f1.id, 1, 0],
+      [f2.id, 1, 1],
+    ]);
   });
 
   it("survives a cycle in bad data", () => {
     const x = w("task", "plan", f.id);
     const y = w("task", "plan", f.id, { dependsOn: [x.id] });
     (x as any).dependsOn = [y.id];
-    expect(dependencyTree([x, y]).map((r) => r.item.id).sort()).toEqual([x.id, y.id].sort());
+    expect(
+      dependencyTree([x, y])
+        .map((r) => r.item.id)
+        .sort(),
+    ).toEqual([x.id, y.id].sort());
   });
 
   it("relatedTo marks prerequisites and dependents of the focused item", () => {

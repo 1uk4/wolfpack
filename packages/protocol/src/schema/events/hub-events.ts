@@ -12,18 +12,39 @@ import { EventIdSchema } from "./thread-events.js";
  */
 const hubBase = z.object({ id: EventIdSchema, at: IsoSchema });
 /** `domain`: the item's domain when the hub could fold it (absent for a deleted item). */
-export const HubWorkChangedEventSchema = hubBase.extend({ type: z.literal("work.changed"), itemId: z.string(), event: z.string(), domain: z.string().optional() });
+export const HubWorkChangedEventSchema = hubBase.extend({
+  type: z.literal("work.changed"),
+  itemId: z.string(),
+  event: z.string(),
+  domain: z.string().optional(),
+});
 /** An approval request was filed, approved or rejected (`status` is the new state). */
-export const HubWorkRequestChangedEventSchema = hubBase.extend({ type: z.literal("work-request-changed"), requestId: z.string(), itemId: z.string(), kind: z.enum(["graduate", "archive", "reassign", "conflict"]), status: z.enum(["pending", "approved", "rejected"]), domain: z.string().optional() });
+export const HubWorkRequestChangedEventSchema = hubBase.extend({
+  type: z.literal("work-request-changed"),
+  requestId: z.string(),
+  itemId: z.string(),
+  kind: z.enum(["graduate", "archive", "reassign", "conflict"]),
+  status: z.enum(["pending", "approved", "rejected"]),
+  domain: z.string().optional(),
+});
 /**
  * An item was graduated straight by the owner (`POST /v1/work/:id/graduate-direct`: a card pick, the Graduate button). There is no
  * approval request, so this is NOT a `work-request-changed`. wolfd follows it to close the feature threads and unbind the item;
  * `domain` is the item's domain, `via` where the owner approved. Also emitted when a retry resumed a half-finished archive.
  */
-export const HubWorkGraduatedEventSchema = hubBase.extend({ type: z.literal("work-graduated"), itemId: z.string(), domain: z.string(), via: z.enum(["card", "work", "graph"]) });
+export const HubWorkGraduatedEventSchema = hubBase.extend({
+  type: z.literal("work-graduated"),
+  itemId: z.string(),
+  domain: z.string(),
+  via: z.enum(["card", "work", "graph"]),
+});
 export const HubKbChangedEventSchema = hubBase.extend({ type: z.literal("kb.changed"), entryIds: z.array(z.string()), domain: z.string().optional() });
 /** The hub curator's sweep (KB curation in hubd): started once real work begins, one item per contribution, finished always follows a started (also on a throw: `error`). */
-export const HubSweepStartedEventSchema = hubBase.extend({ type: z.literal("sweep_started"), pending: z.number().int().nonnegative(), runId: z.string().optional() });
+export const HubSweepStartedEventSchema = hubBase.extend({
+  type: z.literal("sweep_started"),
+  pending: z.number().int().nonnegative(),
+  runId: z.string().optional(),
+});
 /**
  * The curator's decision for one contribution (the same summary the KB ledger `decision` event carries; optional: older hubs omit it).
  * Must stay in step with DecisionSummarySchema in packages/kb-core/src/schemas/events.ts (hubd's decision-drift test checks it).
@@ -131,7 +152,14 @@ export type KbActivityChange = z.infer<typeof KbActivityChangeSchema>;
 export const KbActivityResponseSchema = z.object({
   generatedAt: z.string(),
   /** No absolute host paths. `hasDecisions`: the ledger holds any `decision` event (older ledgers have none). */
-  source: z.object({ lane: z.enum(["hub", "custom"]), hasDecisions: z.boolean(), curator: z.enum(["on", "off", "unknown"]), /** Capability: the hub answers non-blocking (readAsync), so a client may read every domain. Absent on an older hub. */ activityAsync: z.boolean().optional() }),
+  source: z.object({
+    lane: z.enum(["hub", "custom"]),
+    hasDecisions: z.boolean(),
+    curator: z.enum(["on", "off", "unknown"]),
+    /** Capability: the hub answers non-blocking (readAsync), so a client may read every domain. Absent on an older hub. */ activityAsync: z
+      .boolean()
+      .optional(),
+  }),
   incoming: z.object({
     total: z.number().int().nonnegative(),
     wolves: z.array(
@@ -146,7 +174,16 @@ export const KbActivityResponseSchema = z.object({
     ),
     /** Quarantined (`_bad/`) contributions with their reason, newest first, capped. */
     bad: z
-      .array(z.object({ id: z.string().optional(), wolf: z.string(), denTopicId: z.string().optional(), domainHint: z.string().optional(), reason: z.string(), at: z.string() }))
+      .array(
+        z.object({
+          id: z.string().optional(),
+          wolf: z.string(),
+          denTopicId: z.string().optional(),
+          domainHint: z.string().optional(),
+          reason: z.string(),
+          at: z.string(),
+        }),
+      )
       .optional(),
   }),
   /** One summary per domain under the KB (every domain, even with no activity). `contributors`: wolves with decisions in range. */
@@ -167,7 +204,16 @@ export const KbActivityResponseSchema = z.object({
     .optional(),
   /** Per wolf, over the whole range: contributions that were rejected / parked / unclassified, with the latest few (see `incoming.bad` for quarantined). */
   attention: z
-    .array(z.object({ wolf: z.string(), reject: z.number().int().nonnegative(), parked: z.number().int().nonnegative(), unclassified: z.number().int().nonnegative(), bad: z.number().int().nonnegative(), items: z.array(KbDecisionSchema) }))
+    .array(
+      z.object({
+        wolf: z.string(),
+        reject: z.number().int().nonnegative(),
+        parked: z.number().int().nonnegative(),
+        unclassified: z.number().int().nonnegative(),
+        bad: z.number().int().nonnegative(),
+        items: z.array(KbDecisionSchema),
+      }),
+    )
     .optional(),
   decisions: z.object({
     items: z.array(KbDecisionSchema),
@@ -197,14 +243,33 @@ export const KbActivityResponseSchema = z.object({
 });
 export type KbActivityResponse = z.infer<typeof KbActivityResponseSchema>;
 /** A daily usage summary was accepted by POST /v1/usage (v1 `usage.summary`). Counts only. */
-export const HubUsageSummaryEventSchema = hubBase.extend({ type: z.literal("usage.summary"), day: z.string(), machine: z.string(), wolf: z.string().optional(), rows: z.number().int().nonnegative() });
+export const HubUsageSummaryEventSchema = hubBase.extend({
+  type: z.literal("usage.summary"),
+  day: z.string(),
+  machine: z.string(),
+  wolf: z.string().optional(),
+  rows: z.number().int().nonnegative(),
+});
 /**
  * The cursor cannot be replayed (too old, another hub boot, ahead of the hub) or the hub missed a ledger append: refetch.
  * Not a sequenced event: its `id` is the hub's CURRENT sequence (0 on a hub that has emitted nothing), so a client that stores
  * it as Last-Event-ID resumes with exactly the events after it.
  */
 export const HubResyncEventSchema = hubBase.extend({ type: z.literal("resync"), id: z.number().int().nonnegative() });
-export const HubEventSchema = z.discriminatedUnion("type", [HubWorkChangedEventSchema, HubWorkRequestChangedEventSchema, HubWorkGraduatedEventSchema, HubKbChangedEventSchema, HubSweepStartedEventSchema, HubSweepItemEventSchema, HubSweepProgressEventSchema, HubSweepFinishedEventSchema, HubUsageSummaryEventSchema, HubResyncEventSchema, V1_EVENT_SCHEMAS["graph.changed"], V1_EVENT_SCHEMAS["activity.recorded"]]);
+export const HubEventSchema = z.discriminatedUnion("type", [
+  HubWorkChangedEventSchema,
+  HubWorkRequestChangedEventSchema,
+  HubWorkGraduatedEventSchema,
+  HubKbChangedEventSchema,
+  HubSweepStartedEventSchema,
+  HubSweepItemEventSchema,
+  HubSweepProgressEventSchema,
+  HubSweepFinishedEventSchema,
+  HubUsageSummaryEventSchema,
+  HubResyncEventSchema,
+  V1_EVENT_SCHEMAS["graph.changed"],
+  V1_EVENT_SCHEMAS["activity.recorded"],
+]);
 export type HubEvent = z.infer<typeof HubEventSchema>;
 const HUB_EVENT_TYPES: ReadonlySet<string> = new Set(HubEventSchema.options.map((o) => o.shape.type.value));
 export type ParsedHubEvent = { kind: "event"; event: HubEvent } | { kind: "unknown" } | { kind: "invalid"; error: z.ZodError };

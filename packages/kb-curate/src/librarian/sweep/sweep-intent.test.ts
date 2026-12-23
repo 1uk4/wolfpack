@@ -10,21 +10,34 @@ import { intentFile, writeIntent, replayIntent, intentDigest, intentWrittenCount
 import { appendLedger } from "@wolfpack/kb-store/store";
 import { ev, entriesDir, type KbRoots } from "@wolfpack/kb-store/shared";
 
-const opinion = (title: string, extra: object = {}) => ({ title, kind: { type: "fact" }, summary: `${title} summary`, detail: `${title} detail`, confidence: "high", facets: {}, properties: {}, proposedRelations: [], ...extra });
+const opinion = (title: string, extra: object = {}) => ({
+  title,
+  kind: { type: "fact" },
+  summary: `${title} summary`,
+  detail: `${title} detail`,
+  confidence: "high",
+  facets: {},
+  properties: {},
+  proposedRelations: [],
+  ...extra,
+});
 /** Fake engine: with `split` the first subject carries a second one as overflow. */
 const mkEngine = (split: boolean) =>
   ({
     call: async (step: string, schema: { parse: (v: unknown) => unknown }, o?: { prompt?: string }) => {
       if (step === "classifyToSection") return schema.parse({ section: "NEW", confidence: "low" });
       if (step === "matchSubject") return schema.parse({ match: "new", reason: "different" });
-      if (split && (o?.prompt ?? "").includes("OVERFLOW: allowed")) return schema.parse(opinion("Main topic", { overflow: { title: "Second topic", summary: "Another subject.", detail: "second detail" } }));
+      if (split && (o?.prompt ?? "").includes("OVERFLOW: allowed"))
+        return schema.parse(opinion("Main topic", { overflow: { title: "Second topic", summary: "Another subject.", detail: "second detail" } }));
       return schema.parse(opinion("Main topic"));
     },
     usage: { summarize: () => ({}) },
   }) as unknown as Engine;
 
 const dirs: string[] = [];
-afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
+afterEach(() => {
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
 
 function setup(): KbRoots {
   const base = mkdtempSync(join(tmpdir(), "kb-intent-"));
@@ -32,7 +45,10 @@ function setup(): KbRoots {
   const roots = { kbBase: join(base, "base"), opsRoot: join(base, "ops"), denLocal: join(base, "den") };
   mkdirSync(join(roots.opsRoot, "inbox", "w1"), { recursive: true });
   mkdirSync(join(roots.opsRoot, "ledger"), { recursive: true });
-  writeFileSync(join(roots.opsRoot, "inbox", "w1", "t.md"), `---\nfrom: w1\nden_topic_id: t\ncontent_hash: c0de\nprev_hash: null\ndomain_hint: sj\n---\n\n# A title\n\nbody\n`);
+  writeFileSync(
+    join(roots.opsRoot, "inbox", "w1", "t.md"),
+    `---\nfrom: w1\nden_topic_id: t\ncontent_hash: c0de\nprev_hash: null\ndomain_hint: sj\n---\n\n# A title\n\nbody\n`,
+  );
   return roots;
 }
 const run = (roots: KbRoots, split: boolean, writer?: SweepWriter) =>
@@ -40,9 +56,16 @@ const run = (roots: KbRoots, split: boolean, writer?: SweepWriter) =>
 /** A writer whose appendLedger throws on the calls `failOn` accepts (1-based). */
 const flaky = (failOn: (n: number) => boolean): SweepWriter => {
   let n = 0;
-  return { ...defaultSweepWriter, appendLedger: (r, e) => { if (failOn(++n)) throw new Error("append crashed"); return defaultSweepWriter.appendLedger(r, e); } };
+  return {
+    ...defaultSweepWriter,
+    appendLedger: (r, e) => {
+      if (failOn(++n)) throw new Error("append crashed");
+      return defaultSweepWriter.appendLedger(r, e);
+    },
+  };
 };
-const entries = (r: KbRoots) => (existsSync(join(r.kbBase, "domains", "sj", "entries")) ? readdirSync(join(r.kbBase, "domains", "sj", "entries")).filter((f) => f.endsWith(".md")) : []);
+const entries = (r: KbRoots) =>
+  existsSync(join(r.kbBase, "domains", "sj", "entries")) ? readdirSync(join(r.kbBase, "domains", "sj", "entries")).filter((f) => f.endsWith(".md")) : [];
 const inboxMd = (r: KbRoots) => readdirSync(join(r.opsRoot, "inbox", "w1")).filter((f) => f.endsWith(".md"));
 const processed = (r: KbRoots) => (existsSync(join(r.opsRoot, "inbox", "w1", "_processed")) ? readdirSync(join(r.opsRoot, "inbox", "w1", "_processed")) : []);
 const count = (r: KbRoots, t: string) => readLedger(r).filter((e) => (e as { t: string }).t === t).length;
@@ -50,7 +73,11 @@ const count = (r: KbRoots, t: string) => readLedger(r).filter((e) => (e as { t: 
 describe("sweep commit intent", () => {
   it("crash after the commit, before the append: the next tick records it, no second entry", async () => {
     const roots = setup();
-    await run(roots, false, flaky(() => true)).catch(() => undefined);
+    await run(
+      roots,
+      false,
+      flaky(() => true),
+    ).catch(() => undefined);
     expect(entries(roots)).toHaveLength(1);
     expect(seenHashes(readLedger(roots)).has("c0de")).toBe(false);
     expect(existsSync(intentFile(roots))).toBe(true);
@@ -66,7 +93,13 @@ describe("sweep commit intent", () => {
   it("crash after the append, before the clear: the REAL intent replays as a no-op and clears", async () => {
     const roots = setup();
     let saved = "";
-    const spy: SweepWriter = { ...defaultSweepWriter, commitEntry: (r, e) => { saved = readFileSync(intentFile(r), "utf-8"); return defaultSweepWriter.commitEntry(r, e); } };
+    const spy: SweepWriter = {
+      ...defaultSweepWriter,
+      commitEntry: (r, e) => {
+        saved = readFileSync(intentFile(r), "utf-8");
+        return defaultSweepWriter.commitEntry(r, e);
+      },
+    };
     await run(roots, false, spy);
     const before = readLedger(roots);
     expect(JSON.parse(saved).written).toBe(0); // a real value, taken from the ledger at write time
@@ -78,7 +111,11 @@ describe("sweep commit intent", () => {
 
   it("overflow append fails once: not requeued, no leaked batch, one set of overflow events", async () => {
     const roots = setup();
-    const r = await run(roots, true, flaky((n) => n === 2));
+    const r = await run(
+      roots,
+      true,
+      flaky((n) => n === 2),
+    );
     expect(r.created).toBeGreaterThanOrEqual(1);
     expect(entries(roots)).toHaveLength(2);
     expect(inboxMd(roots)).toEqual([]); // no ~split requeue
@@ -90,7 +127,11 @@ describe("sweep commit intent", () => {
 
   it("overflow append fails persistently: requeued, PERSIST does not throw, no duplicate afterwards", async () => {
     const roots = setup();
-    await run(roots, true, flaky((n) => n >= 2));
+    await run(
+      roots,
+      true,
+      flaky((n) => n >= 2),
+    );
     expect(entries(roots)).toHaveLength(2);
     expect(inboxMd(roots).some((f) => f.includes("~split-"))).toBe(true);
     expect(count(roots, "contribution")).toBe(1);
@@ -106,7 +147,13 @@ describe("sweep commit intent", () => {
     const roots = setup();
     writeFileSync(intentFile(roots), "{not json");
     const msgs: string[] = [];
-    const r = await sweep({ engine: mkEngine(false), roots, notify: (m: string) => msgs.push(m), getEmbedder: () => ({ embed: async () => [1, 0, 0] }), loadEntryVectors: async () => [] } as any);
+    const r = await sweep({
+      engine: mkEngine(false),
+      roots,
+      notify: (m: string) => msgs.push(m),
+      getEmbedder: () => ({ embed: async () => [1, 0, 0] }),
+      loadEntryVectors: async () => [],
+    } as any);
     expect(r.created).toBe(1);
     expect(readdirSync(roots.opsRoot).some((f) => f.startsWith("pending-commit.json.corrupt-"))).toBe(true);
     expect(msgs.join("\n")).toMatch(/corrupt commit intent/);
@@ -144,7 +191,12 @@ describe("sweep commit intent", () => {
       },
       usage: { summarize: () => ({}) },
     } as unknown as Engine;
-    await sweep({ engine: eng, roots, getEmbedder: () => ({ embed: async (t: string) => (String(t).includes("Second topic") ? [0, 1, 0] : [1, 0, 0]) }), loadEntryVectors: async () => [] } as any);
+    await sweep({
+      engine: eng,
+      roots,
+      getEmbedder: () => ({ embed: async (t: string) => (String(t).includes("Second topic") ? [0, 1, 0] : [1, 0, 0]) }),
+      loadEntryVectors: async () => [],
+    } as any);
     expect(entries(roots)).toHaveLength(1);
     expect(inboxMd(roots).some((f) => f.includes("~split-"))).toBe(true);
     expect(count(roots, "section_created")).toBe(2); // the main section's and the overflow's: none lost
@@ -153,7 +205,9 @@ describe("sweep commit intent", () => {
 
   it("the overflow append went through and something later threw: not requeued", async () => {
     const roots = setup();
-    const notify = (m: string) => { if (m.includes("→ split:")) throw new Error("notify blew up"); };
+    const notify = (m: string) => {
+      if (m.includes("→ split:")) throw new Error("notify blew up");
+    };
     await sweep({ engine: mkEngine(true), roots, notify, getEmbedder: () => ({ embed: async () => [1, 0, 0] }), loadEntryVectors: async () => [] } as any);
     expect(entries(roots)).toHaveLength(2);
     expect(inboxMd(roots)).toEqual([]);
@@ -225,7 +279,10 @@ describe("sweep commit intent", () => {
     it("an unchanged commit (no expect): the file only has to exist; written does not grow, all events append", async () => {
       const roots = setup();
       seed(roots, "as is");
-      writeIntent(roots, intent({ events: [...events(), ev.decision({ from: "w1", denTopicId: "t", hash: "h1", outcome: "unchanged", entryId: "e1" } as any)], written: 0 }));
+      writeIntent(
+        roots,
+        intent({ events: [...events(), ev.decision({ from: "w1", denTopicId: "t", hash: "h1", outcome: "unchanged", entryId: "e1" } as any)], written: 0 }),
+      );
       expect(await replayIntent(roots, { notify: () => {} })).toBe("recorded");
       expect(count(roots, "contribution")).toBe(1);
       expect(count(roots, "decision")).toBe(1);
@@ -244,9 +301,22 @@ describe("sweep commit intent", () => {
 
   it("a replay append that throws at tick start keeps the intent, notifies, and blocks the tick", async () => {
     const roots = setup();
-    await run(roots, false, flaky(() => true)).catch(() => undefined); // leaves a live entry + intent
+    await run(
+      roots,
+      false,
+      flaky(() => true),
+    ).catch(() => undefined); // leaves a live entry + intent
     const notes: string[] = [];
-    await expect(sweep({ engine: mkEngine(false), roots, notify: (m: string) => void notes.push(m), writer: flaky(() => true), getEmbedder: () => ({ embed: async () => [1, 0, 0] }), loadEntryVectors: async () => [] } as any)).rejects.toThrow(/append crashed/);
+    await expect(
+      sweep({
+        engine: mkEngine(false),
+        roots,
+        notify: (m: string) => void notes.push(m),
+        writer: flaky(() => true),
+        getEmbedder: () => ({ embed: async () => [1, 0, 0] }),
+        loadEntryVectors: async () => [],
+      } as any),
+    ).rejects.toThrow(/append crashed/);
     expect(existsSync(intentFile(roots))).toBe(true);
     expect(notes.join("\n")).toMatch(/BLOCKED.*pending-commit\.json is kept/);
     expect(inboxMd(roots)).toEqual(["t.md"]); // nothing drained

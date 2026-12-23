@@ -19,7 +19,11 @@ import { syncDelivered } from "../produce/groups.js";
 
 type Maybe<T> = T | Promise<T>;
 
-interface DomainWriteOpts { reconcile: boolean; moves?: Array<{ id: string; to: string | null }>; fallbackOthers?: Section[] }
+interface DomainWriteOpts {
+  reconcile: boolean;
+  moves?: Array<{ id: string; to: string | null }>;
+  fallbackOthers?: Section[];
+}
 
 export interface SweepWriter {
   /** Write a produced entry (new or updated). */

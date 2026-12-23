@@ -17,15 +17,11 @@ export const MAX_TOKEN_LIFETIME_SECONDS = 72 * 60 * 60;
  * charset for scopes. A name made only of dots (`.`, `..`) is rejected, so a scope never reads as a path segment.
  */
 const NAME = String.raw`(?!\.+(?:@|$))[A-Za-z0-9._-]+`;
-export const TOKEN_SCOPE_PATTERN = new RegExp('^(owner|device|wolf:' + NAME + '@' + NAME + '|machine:' + NAME + ')$');
+export const TOKEN_SCOPE_PATTERN = new RegExp("^(owner|device|wolf:" + NAME + "@" + NAME + "|machine:" + NAME + ")$");
 export const TokenScopeSchema = z.string().regex(TOKEN_SCOPE_PATTERN, "scope must be owner, device, wolf:<name>@<machine> or machine:<id>");
 export type TokenScope = z.infer<typeof TokenScopeSchema>;
 
-export type ParsedTokenScope =
-  | { kind: "owner" }
-  | { kind: "device" }
-  | { kind: "wolf"; wolf: string; machine: string }
-  | { kind: "machine"; machine: string };
+export type ParsedTokenScope = { kind: "owner" } | { kind: "device" } | { kind: "wolf"; wolf: string; machine: string } | { kind: "machine"; machine: string };
 
 /** Split a scope string; undefined when it is not one of the four forms. */
 export function parseTokenScope(scope: string): ParsedTokenScope | undefined {

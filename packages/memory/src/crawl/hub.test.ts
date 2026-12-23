@@ -28,7 +28,10 @@ function runDirFixture(folders = 1, bodies: string[] = []): string {
   const runDir = tmp("run");
   const plan = readPlan(join(sink.dir, "plan.yaml"));
   writeFileSync(join(runDir, "plan.yaml"), readFileSync(join(sink.dir, "plan.yaml")));
-  writeFileSync(join(runDir, "topics.json"), JSON.stringify(plan.batches.map((b, i) => [b.topic, { title: `T${i}`, summary: "s", body: bodies[i] ?? `body text ${i}`, events: [] }])));
+  writeFileSync(
+    join(runDir, "topics.json"),
+    JSON.stringify(plan.batches.map((b, i) => [b.topic, { title: `T${i}`, summary: "s", body: bodies[i] ?? `body text ${i}`, events: [] }])),
+  );
   return runDir;
 }
 

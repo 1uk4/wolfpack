@@ -80,7 +80,9 @@ export function createThreadTools(bridge: ThreadBridge, config: { domains: strin
         "Hand a groomed feature to its own thread (home thread only). The feature's plan on the work item is the brief: the thread's first message is only a short pointer to it, so groom the plan first. " +
         "Asks the owner to confirm with a card (Hand off / Cancel); nothing opens without their yes. After a yes, call the same tool again with the same workId to open it. " +
         "The thread gets its own worktree and branch, cut from the home branch unless the feature's working document (or its initiative's) has a line `branch-base: <ref>`, then from origin/<ref>; reusing an open one just sends the pointer again. Fire-and-forget: returns when the thread has taken the pointer; do not wait for it or poll.",
-      parameters: Type.Object({ workId: Type.String({ description: "The full feature work id, e.g. work-wolfpack-abc1234. Must be a feature in this wolf's domains." }) }),
+      parameters: Type.Object({
+        workId: Type.String({ description: "The full feature work id, e.g. work-wolfpack-abc1234. Must be a feature in this wolf's domains." }),
+      }),
       execute: async (args, ctx: ToolContext) => {
         const workId = String((args as { workId: string }).workId).trim();
         const host = bridge.require();
@@ -88,22 +90,39 @@ export function createThreadTools(bridge: ThreadBridge, config: { domains: strin
         if (me?.kind !== "home") return refuse("thread_open works from the home thread only. A feature thread does not hand work off.");
         const info = await host.item(workId);
         if (!info.ok) return refuse(`Cannot hand off ${workId}: ${info.message}`);
-        if (info.kind === undefined) return refuse(`Cannot hand off ${workId}: its kind is unknown (the Work API is not reachable), so it cannot be checked to be a feature.`);
+        if (info.kind === undefined)
+          return refuse(`Cannot hand off ${workId}: its kind is unknown (the Work API is not reachable), so it cannot be checked to be a feature.`);
         if (info.kind !== "feature") return refuse(`Cannot hand off ${workId}: it is a ${info.kind}, only a feature gets its own thread.`);
-        if (config.domains.length > 0 && !config.domains.includes(info.domain)) return refuse(`Cannot hand off ${workId}: domain ${info.domain || "(unknown)"} is not one of this wolf's domains (${config.domains.join(", ")}).`);
+        if (config.domains.length > 0 && !config.domains.includes(info.domain))
+          return refuse(`Cannot hand off ${workId}: domain ${info.domain || "(unknown)"} is not one of this wolf's domains (${config.domains.join(", ")}).`);
         if (!ctx.conversation?.latestCard) return refuse(`Not handed off: nobody can confirm here.`);
         const label = `Hand off ${workId} ${info.title} to its thread?`;
         const preview = await host.handoffPreview(workId);
         const found = await ctx.conversation.latestCard("thread_open", (c) => c.fields.length === 1 && c.fields[0].label === label);
-        if (found?.status === "pending") return text(`The user was already asked to hand off ${workId}; their answer is pending. Do not ask again: your turn ends here.`, { endTurn: true });
+        if (found?.status === "pending")
+          return text(`The user was already asked to hand off ${workId}; their answer is pending. Do not ask again: your turn ends here.`, { endTurn: true });
         const yes = found?.status === "answered" && (found.answers?.confirm as { value?: unknown } | undefined)?.value === true;
         const spent = found?.laterResults.some((m) => firstLine(m).startsWith(`Handed off ${workId}`)) ?? false;
         // The cases: an unspent yes: go. Anything else (no card, a spent yes, an explicit Cancel, a superseded/dismissed card): ask a fresh card.
         // A call is the trigger (the owner asked again); the "don't ask again unless they bring it up" rule lives in the reply text, not as a block.
         const ask = () =>
-          text(`Asked the user to hand off ${workId}. Your turn ends here. If they answer yes, call thread_open again with the same workId; if no, do not ask again unless they bring it up.`, {
-            card: pagedCard(confirmCard({ tool: "thread_open", question: label, title: "Hand off", description: `Opens its own thread and worktree and sends it a short pointer to the plan.\n${handoffFacts(preview).map((f) => `- ${f}`).join("\n")}${preview.notice ? `\n- ${preview.notice}` : ""}`, confirmLabel: "Hand off", rejectLabel: "Cancel" })),
-          });
+          text(
+            `Asked the user to hand off ${workId}. Your turn ends here. If they answer yes, call thread_open again with the same workId; if no, do not ask again unless they bring it up.`,
+            {
+              card: pagedCard(
+                confirmCard({
+                  tool: "thread_open",
+                  question: label,
+                  title: "Hand off",
+                  description: `Opens its own thread and worktree and sends it a short pointer to the plan.\n${handoffFacts(preview)
+                    .map((f) => `- ${f}`)
+                    .join("\n")}${preview.notice ? `\n- ${preview.notice}` : ""}`,
+                  confirmLabel: "Hand off",
+                  rejectLabel: "Cancel",
+                }),
+              ),
+            },
+          );
         if (!yes || spent) return ask();
         try {
           const r = await host.open(workId, handoffPointer(workId, preview), me.id);
@@ -153,7 +172,9 @@ export function createThreadTools(bridge: ThreadBridge, config: { domains: strin
         if (!msg.trim()) return refuse("report_home needs a non-empty text.");
         try {
           const r = await host.reportHome(String(ctx.conversationId), msg);
-          return text(`Reported to ${r.to}${r.fellBack ? " (the opener thread is gone or closed; delivered to home)" : ""}${r.noted ? " and noted on the feature" : " (the note on the feature could not be saved)"}.`);
+          return text(
+            `Reported to ${r.to}${r.fellBack ? " (the opener thread is gone or closed; delivered to home)" : ""}${r.noted ? " and noted on the feature" : " (the note on the feature could not be saved)"}.`,
+          );
         } catch (e) {
           return refuse(`Not reported: ${e instanceof Error ? e.message : String(e)}`);
         }
@@ -161,7 +182,8 @@ export function createThreadTools(bridge: ThreadBridge, config: { domains: strin
     }),
     defineTool({
       name: "threads_list",
-      description: "List this wolf's feature threads: work id and title, state (working, waiting on you, idle, done), branch and who opened it. Marks the ones this home handed off.",
+      description:
+        "List this wolf's feature threads: work id and title, state (working, waiting on you, idle, done), branch and who opened it. Marks the ones this home handed off.",
       parameters: Type.Object({}),
       execute: async (_args, ctx: ToolContext) => {
         const host = bridge.require();
@@ -177,6 +199,9 @@ export function createThreadTools(bridge: ThreadBridge, config: { domains: strin
   ];
 }
 
-export function createThreadToolsExtension(bridge: ThreadBridge, config: { wolfDen: string; wolfName: string; domains: string[]; onCardTool?: (name: string) => void }): Extension {
+export function createThreadToolsExtension(
+  bridge: ThreadBridge,
+  config: { wolfDen: string; wolfName: string; domains: string[]; onCardTool?: (name: string) => void },
+): Extension {
   return adaptToDurable(defineExtension({ name: "wolfd-threads", tools: createThreadTools(bridge, config) }), config);
 }

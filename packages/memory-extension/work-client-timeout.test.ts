@@ -6,10 +6,17 @@ afterEach(() => vi.unstubAllGlobals());
 
 /** A hub that answers after `ms`, and gives up like a real fetch when the caller's signal aborts first. */
 const slowHub = (ms: number) =>
-  vi.stubGlobal("fetch", (_url: string, init: RequestInit) => new Promise<Response>((resolve, reject) => {
-    const timer = setTimeout(() => resolve(new Response(JSON.stringify({ items: [] }), { status: 200 })), ms);
-    init.signal?.addEventListener("abort", () => { clearTimeout(timer); reject(init.signal!.reason); });
-  }));
+  vi.stubGlobal(
+    "fetch",
+    (_url: string, init: RequestInit) =>
+      new Promise<Response>((resolve, reject) => {
+        const timer = setTimeout(() => resolve(new Response(JSON.stringify({ items: [] }), { status: 200 })), ms);
+        init.signal?.addEventListener("abort", () => {
+          clearTimeout(timer);
+          reject(init.signal!.reason);
+        });
+      }),
+  );
 
 describe("WorkClient timeout", () => {
   it("a slow hub answer aborts under the default limit and succeeds under a longer one", async () => {

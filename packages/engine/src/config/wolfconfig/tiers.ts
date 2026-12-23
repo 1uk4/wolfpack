@@ -29,20 +29,14 @@ export interface ResolvedWolfModel {
  * `tiers:` overrides. Both transports resolve (subscription → the claude-stateless
  * provider); a tier missing from the table falls back to `main`.
  */
-export function resolveWolfModel(
-  config: Pick<WolfConfig, "capability">,
-  tier: string,
-  modelsFile: string | ModelTable,
-): ResolvedWolfModel {
+export function resolveWolfModel(config: Pick<WolfConfig, "capability">, tier: string, modelsFile: string | ModelTable): ResolvedWolfModel {
   if (!isTier(tier)) {
     throw new TierResolutionError(`Unknown tier "${tier}" — use main|smart|fast`);
   }
   const table = typeof modelsFile === "string" ? readModelTable(modelsFile) : modelsFile;
 
   if (table.transport !== undefined && table.transport !== "api" && table.transport !== "subscription") {
-    throw new TierResolutionError(
-      `Models file has unknown transport "${String(table.transport)}" — expected api|subscription`,
-    );
+    throw new TierResolutionError(`Models file has unknown transport "${String(table.transport)}" — expected api|subscription`);
   }
 
   let used: Tier = tier;
@@ -111,7 +105,11 @@ const ANTHROPIC_PI = new Set(["anthropic", "claude-stateless"]);
  * same; the main tier, which is the chat, is untouched. A smart tier on a non-Anthropic provider is left as it is and one line is logged
  * (wolf name and model id, never a key). Pure apart from that line: returns a new table; no `memory.model`: the same one.
  */
-export function applyWolfMemoryModel(table: ModelTable, config: Pick<WolfConfig, "memory" | "identity">, log: (line: string) => void = console.warn): ModelTable {
+export function applyWolfMemoryModel(
+  table: ModelTable,
+  config: Pick<WolfConfig, "memory" | "identity">,
+  log: (line: string) => void = console.warn,
+): ModelTable {
   const model = config.memory.model;
   if (!model) return table;
   const t = table.tiers.smart;

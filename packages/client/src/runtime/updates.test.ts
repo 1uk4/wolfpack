@@ -19,7 +19,12 @@ async function serve(handler: (n: number, res: import("node:http").ServerRespons
   await new Promise<void>((r) => s.listen(0, "127.0.0.1", () => r()));
   return { url: `http://127.0.0.1:${(s.address() as AddressInfo).port}/stable.json`, hits: () => n };
 }
-const body = (version: string) => JSON.stringify({ schema: 1, generatedAt: "2026-11-09T00:00:00Z", components: { console: { version, tag: `console/v${version}`, sha: "x", publishedAt: "2026-11-09T00:00:00Z", notesUrl: `https://n/${version}` } } });
+const body = (version: string) =>
+  JSON.stringify({
+    schema: 1,
+    generatedAt: "2026-11-09T00:00:00Z",
+    components: { console: { version, tag: `console/v${version}`, sha: "x", publishedAt: "2026-11-09T00:00:00Z", notesUrl: `https://n/${version}` } },
+  });
 
 describe("compareVersions", () => {
   it("orders release versions numerically, not as strings", () => {
@@ -55,9 +60,27 @@ describe("checkUpdates", () => {
     schema: 1,
     generatedAt: "2026-11-09T00:00:00.000Z",
     components: {
-      console: { version: "0.1.18", tag: "console/v0.1.18", sha: "bfb4b5c3", publishedAt: "2026-11-09T00:00:00Z", notesUrl: "https://github.com/1uk4/wolfpack/releases/tag/console/v0.1.18" },
-      hubd: { version: "0.1.14", tag: "hubd/v0.1.14", sha: "bfb4b5c3", publishedAt: "2026-11-09T00:00:00Z", notesUrl: "https://github.com/1uk4/wolfpack/releases/tag/hubd/v0.1.14" },
-      wolfd: { version: "0.1.14", tag: "wolfd/v0.1.14", sha: "bfb4b5c3", publishedAt: "2026-11-09T00:00:00Z", notesUrl: "https://github.com/1uk4/wolfpack/releases/tag/wolfd/v0.1.14" },
+      console: {
+        version: "0.1.18",
+        tag: "console/v0.1.18",
+        sha: "bfb4b5c3",
+        publishedAt: "2026-11-09T00:00:00Z",
+        notesUrl: "https://github.com/1uk4/wolfpack/releases/tag/console/v0.1.18",
+      },
+      hubd: {
+        version: "0.1.14",
+        tag: "hubd/v0.1.14",
+        sha: "bfb4b5c3",
+        publishedAt: "2026-11-09T00:00:00Z",
+        notesUrl: "https://github.com/1uk4/wolfpack/releases/tag/hubd/v0.1.14",
+      },
+      wolfd: {
+        version: "0.1.14",
+        tag: "wolfd/v0.1.14",
+        sha: "bfb4b5c3",
+        publishedAt: "2026-11-09T00:00:00Z",
+        notesUrl: "https://github.com/1uk4/wolfpack/releases/tag/wolfd/v0.1.14",
+      },
     },
   };
 
@@ -69,7 +92,13 @@ describe("checkUpdates", () => {
       ["hubd", null],
     ]);
     expect(rows).toEqual([
-      { component: "console", running: "0.1.17+abc1234", latest: "0.1.18", outdated: true, notesUrl: "https://github.com/1uk4/wolfpack/releases/tag/console/v0.1.18" },
+      {
+        component: "console",
+        running: "0.1.17+abc1234",
+        latest: "0.1.18",
+        outdated: true,
+        notesUrl: "https://github.com/1uk4/wolfpack/releases/tag/console/v0.1.18",
+      },
       { component: "hubd", running: "0.1.15", latest: "0.1.14", outdated: false, notesUrl: "https://github.com/1uk4/wolfpack/releases/tag/hubd/v0.1.14" },
       { component: "workerd", running: "0.1.5", latest: null, outdated: null, notesUrl: null },
       { component: "wolfd", running: "bfb4b5c", latest: "0.1.14", outdated: null, notesUrl: "https://github.com/1uk4/wolfpack/releases/tag/wolfd/v0.1.14" },

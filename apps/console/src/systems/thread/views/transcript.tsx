@@ -32,42 +32,47 @@ import { restoreTop, takeNote, type ScrollNote } from "./scroll-note";
 export type ToolRenderItem = Extract<RenderItem, { kind: "tool" | "group" }>;
 
 export interface TranscriptProps {
-	messages: ViewMessage[];
-	hasMore: boolean;
-	loadingEarlier: boolean;
-	earlierCount: number;
-	loadEarlier(): Promise<number>;
-	renderTool(message: ViewMessage, item: ToolRenderItem): ReactNode;
-	/** Reads the bytes of a sent image this page did not upload (after a reload); absent: such images show as file chips. */
-	readAttachment?: ((id: string) => Promise<Blob>) | undefined;
-	/** The thread shown: a show_view card taps through to its page when no viewer panel is mounted. */
-	threadId?: string | undefined;
-	/** Keys (`<messageId>:r<partIndex>`) of reasoning blocks find opened. */
-	revealed?: ReadonlySet<string> | undefined;
-	/** The message an opened link points at: shown with a brief highlight. */
-	flashId?: string | null | undefined;
-	/** The parent's children: a sub-agent delivery names its child from these, and its title opens it through `onOpenChild`. */
-	subagents?: readonly ChildThread[] | undefined;
-	onOpenChild?: ((id: string) => void) | undefined;
-	/** Extra classes for a message block (the read-only child transcript tints user messages by sender). */
-	messageClass?: ((m: ViewMessage) => string | undefined) | undefined;
-	/** Who wrote an owner-role message, when it is not the owner (the child transcript names the parent's brief): its label and colour classes. Default "You". */
-	userBlock?: ((m: ViewMessage) => { label: string; className?: string } | undefined) | undefined;
-	/** Call ids drawn as their own transcript item (a settled ask's record), never folded into a tool group. */
-	standalone?: ReadonlySet<string> | undefined;
-	/** False while the page is kept hidden; the scroll position is restored when it turns true again. Default true. */
-	active?: boolean | undefined;
-	/** Below the messages: notes, errors, cards. */
-	children?: ReactNode;
+  messages: ViewMessage[];
+  hasMore: boolean;
+  loadingEarlier: boolean;
+  earlierCount: number;
+  loadEarlier(): Promise<number>;
+  renderTool(message: ViewMessage, item: ToolRenderItem): ReactNode;
+  /** Reads the bytes of a sent image this page did not upload (after a reload); absent: such images show as file chips. */
+  readAttachment?: ((id: string) => Promise<Blob>) | undefined;
+  /** The thread shown: a show_view card taps through to its page when no viewer panel is mounted. */
+  threadId?: string | undefined;
+  /** Keys (`<messageId>:r<partIndex>`) of reasoning blocks find opened. */
+  revealed?: ReadonlySet<string> | undefined;
+  /** The message an opened link points at: shown with a brief highlight. */
+  flashId?: string | null | undefined;
+  /** The parent's children: a sub-agent delivery names its child from these, and its title opens it through `onOpenChild`. */
+  subagents?: readonly ChildThread[] | undefined;
+  onOpenChild?: ((id: string) => void) | undefined;
+  /** Extra classes for a message block (the read-only child transcript tints user messages by sender). */
+  messageClass?: ((m: ViewMessage) => string | undefined) | undefined;
+  /** Who wrote an owner-role message, when it is not the owner (the child transcript names the parent's brief): its label and colour classes. Default "You". */
+  userBlock?: ((m: ViewMessage) => { label: string; className?: string } | undefined) | undefined;
+  /** Call ids drawn as their own transcript item (a settled ask's record), never folded into a tool group. */
+  standalone?: ReadonlySet<string> | undefined;
+  /** False while the page is kept hidden; the scroll position is restored when it turns true again. Default true. */
+  active?: boolean | undefined;
+  /** Below the messages: notes, errors, cards. */
+  children?: ReactNode;
 }
 
 /** Wires the scroll element of the conversation to the earlier-load rules. Renders nothing. */
-function EarlierTop({ hasMore, loadingEarlier, earlierCount, loadEarlier }: Pick<TranscriptProps, "hasMore" | "loadingEarlier" | "earlierCount" | "loadEarlier">): null {
-	const { scrollRef } = useStickToBottomContext();
-	const [el, setEl] = useState<HTMLElement | null>(null);
-	useEffect(() => setEl(scrollRef.current), [scrollRef]);
-	useEarlierScroll(el, { hasMore, loading: loadingEarlier, earlierCount, load: loadEarlier });
-	return null;
+function EarlierTop({
+  hasMore,
+  loadingEarlier,
+  earlierCount,
+  loadEarlier,
+}: Pick<TranscriptProps, "hasMore" | "loadingEarlier" | "earlierCount" | "loadEarlier">): null {
+  const { scrollRef } = useStickToBottomContext();
+  const [el, setEl] = useState<HTMLElement | null>(null);
+  useEffect(() => setEl(scrollRef.current), [scrollRef]);
+  useEarlierScroll(el, { hasMore, loading: loadingEarlier, earlierCount, load: loadEarlier });
+  return null;
 }
 
 /**
@@ -77,140 +82,226 @@ function EarlierTop({ hasMore, loadingEarlier, earlierCount, loadEarlier }: Pick
  * at the bottom, else stopScroll (the library's escaped state) and the saved offset. All before the first paint.
  */
 function ScrollKeeper({ active }: { active: boolean }): null {
-	const { scrollRef, scrollToBottom, stopScroll } = useStickToBottomContext();
-	const saved = useRef<ScrollNote | null>(null);
-	// Held in refs so a re-render (new callback identities) never re-runs the restore over a reader's scroll.
-	const toBottom = useRef(scrollToBottom);
-	const stop = useRef(stopScroll);
-	toBottom.current = scrollToBottom;
-	stop.current = stopScroll;
-	// Frozen from the moment of hide until the restore has run: scroll events from the box dropping or regrowing never reach the note.
-	const frozen = useRef(false);
-	const measure = (el: HTMLElement) => { saved.current = takeNote(saved.current, el, frozen.current); };
-	// A hidden Activity detaches refs, and on reveal this keeper's layout effect runs before the scroller's ref is back; the DOM node itself survives, so keep our own handle.
-	const box = useRef<HTMLElement | null>(null);
-	useEffect(() => {
-		const el = scrollRef.current;
-		if (!el) return;
-		box.current = el;
-		const note = () => measure(el);
-		el.addEventListener("scroll", note, { passive: true });
-		return () => el.removeEventListener("scroll", note);
-	}, [scrollRef]);
-	useLayoutEffect(() => {
-		const el = scrollRef.current ?? box.current;
-		if (!active || !el) return;
-		const s = saved.current;
-		if (s) {
-			// Set directly and now: the library scrolls in an animation frame, after the first paint (it showed the top first).
-			el.scrollTop = restoreTop(s, el);
-			if (s.bottom) void toBottom.current({ animation: "instant" }); // re-syncs its stuck state and follows later growth
-			else stop.current(); // its resize observer would otherwise pull a scrolled-up view to the bottom
-		} else measure(el); // seeds the note even if no scroll event ever fires
-		frozen.current = false;
-		return () => { measure(el); frozen.current = true; }; // hide: note once more, then freeze
-	}, [active, scrollRef]);
-	return null;
+  const { scrollRef, scrollToBottom, stopScroll } = useStickToBottomContext();
+  const saved = useRef<ScrollNote | null>(null);
+  // Held in refs so a re-render (new callback identities) never re-runs the restore over a reader's scroll.
+  const toBottom = useRef(scrollToBottom);
+  const stop = useRef(stopScroll);
+  toBottom.current = scrollToBottom;
+  stop.current = stopScroll;
+  // Frozen from the moment of hide until the restore has run: scroll events from the box dropping or regrowing never reach the note.
+  const frozen = useRef(false);
+  const measure = (el: HTMLElement) => {
+    saved.current = takeNote(saved.current, el, frozen.current);
+  };
+  // A hidden Activity detaches refs, and on reveal this keeper's layout effect runs before the scroller's ref is back; the DOM node itself survives, so keep our own handle.
+  const box = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    box.current = el;
+    const note = () => measure(el);
+    el.addEventListener("scroll", note, { passive: true });
+    return () => el.removeEventListener("scroll", note);
+  }, [scrollRef]);
+  useLayoutEffect(() => {
+    const el = scrollRef.current ?? box.current;
+    if (!active || !el) return;
+    const s = saved.current;
+    if (s) {
+      // Set directly and now: the library scrolls in an animation frame, after the first paint (it showed the top first).
+      el.scrollTop = restoreTop(s, el);
+      if (s.bottom) void toBottom.current({ animation: "instant" }); // re-syncs its stuck state and follows later growth
+      else stop.current(); // its resize observer would otherwise pull a scrolled-up view to the bottom
+    } else measure(el); // seeds the note even if no scroll event ever fires
+    frozen.current = false;
+    return () => {
+      measure(el);
+      frozen.current = true;
+    }; // hide: note once more, then freeze
+  }, [active, scrollRef]);
+  return null;
 }
 
 /** The owner's own words: a user message that is not a delivery (sub-agent or thread) card. Its text, or null for a card. */
 const ownerText = (m: ViewMessage): string | null => {
-	if (m.role !== "user") return null;
-	const texts = m.parts.filter((p) => p.type === "text").map((p) => p.text ?? "");
-	if (texts.some((t) => parseSubagentMessage(t) || parseThreadMessage(t))) return null;
-	return texts.join("\n");
+  if (m.role !== "user") return null;
+  const texts = m.parts.filter((p) => p.type === "text").map((p) => p.text ?? "");
+  if (texts.some((t) => parseSubagentMessage(t) || parseThreadMessage(t))) return null;
+  return texts.join("\n");
 };
 
 /** The old console's owner block (thread-chat.tsx user-message): full width, a left bar, "You" over the text, the sent images beneath. */
 const USER_BLOCK = MESSAGE_BLOCK;
 
 const sentAttachments = (m: ViewMessage): Attachment[] | null => {
-	const data = m.parts.find((p) => p.type === ATTACHMENTS_PART)?.data;
-	return Array.isArray(data) && data.length > 0 ? (data as Attachment[]) : null;
+  const data = m.parts.find((p) => p.type === ATTACHMENTS_PART)?.data;
+  return Array.isArray(data) && data.length > 0 ? (data as Attachment[]) : null;
 };
 
-function MessageBody({ message, renderTool, revealed, subagents, onOpenChild, standalone, threadId }: { message: ViewMessage; threadId?: string | undefined; standalone?: ReadonlySet<string> | undefined; renderTool: TranscriptProps["renderTool"]; revealed?: ReadonlySet<string> | undefined; subagents?: readonly ChildThread[] | undefined; onOpenChild?: ((id: string) => void) | undefined }): ReactNode {
-	return renderItems(message.parts, message.id.startsWith("live-"), standalone).map((item) => {
-		if (item.kind === "text" && message.role === "user") {
-			const text = item.part.text ?? "";
-			const sub = parseSubagentMessage(text);
-			if (sub) return <SubagentMessage key={`t${item.index}`} origin={sub} onOpenChild={onOpenChild}>{subagents}</SubagentMessage>;
-			const thread = parseThreadMessage(text);
-			if (thread) return <ThreadMessage key={`t${item.index}`} origin={thread} />;
-		}
-		if (item.kind === "text") return <MessageResponse key={`t${item.index}`} components={TRANSCRIPT_COMPONENTS}>{item.part.text ?? ""}</MessageResponse>;
-		if (item.kind === "reasoning") {
-			return (
-				// Find opens a block by remounting it open: the block keeps its own open state otherwise.
-				<Reasoning key={`r${item.index}${revealed?.has(`${message.id}:r${item.index}`) ? "-found" : ""}`} isStreaming={item.part.streaming === true} defaultOpen={revealed?.has(`${message.id}:r${item.index}`) === true}>
-					<ReasoningTrigger />
-					<ReasoningContent>{item.part.text ?? ""}</ReasoningContent>
-				</Reasoning>
-			);
-		}
-		if (item.kind === "tool" || item.kind === "group") return renderTool(message, item);
-		if (item.kind === "object" && item.part.objectType === "view") return <ViewCard key={`o${item.index}`} data={item.part.data} {...(threadId ? { threadId } : {})} />;
-		if (item.kind === "object") {
-			const p = item.part;
-			return <ObjectCard key={`o${item.index}`} objectId={String(p.objectId ?? p.id ?? item.index)} objectType={String(p.objectType ?? "")} rev={typeof p.rev === "number" ? p.rev : 1} data={p.data} />;
-		}
-		return null;
-	});
+function MessageBody({
+  message,
+  renderTool,
+  revealed,
+  subagents,
+  onOpenChild,
+  standalone,
+  threadId,
+}: {
+  message: ViewMessage;
+  threadId?: string | undefined;
+  standalone?: ReadonlySet<string> | undefined;
+  renderTool: TranscriptProps["renderTool"];
+  revealed?: ReadonlySet<string> | undefined;
+  subagents?: readonly ChildThread[] | undefined;
+  onOpenChild?: ((id: string) => void) | undefined;
+}): ReactNode {
+  return renderItems(message.parts, message.id.startsWith("live-"), standalone).map((item) => {
+    if (item.kind === "text" && message.role === "user") {
+      const text = item.part.text ?? "";
+      const sub = parseSubagentMessage(text);
+      if (sub)
+        return (
+          <SubagentMessage key={`t${item.index}`} origin={sub} onOpenChild={onOpenChild}>
+            {subagents}
+          </SubagentMessage>
+        );
+      const thread = parseThreadMessage(text);
+      if (thread) return <ThreadMessage key={`t${item.index}`} origin={thread} />;
+    }
+    if (item.kind === "text")
+      return (
+        <MessageResponse key={`t${item.index}`} components={TRANSCRIPT_COMPONENTS}>
+          {item.part.text ?? ""}
+        </MessageResponse>
+      );
+    if (item.kind === "reasoning") {
+      return (
+        // Find opens a block by remounting it open: the block keeps its own open state otherwise.
+        <Reasoning
+          key={`r${item.index}${revealed?.has(`${message.id}:r${item.index}`) ? "-found" : ""}`}
+          isStreaming={item.part.streaming === true}
+          defaultOpen={revealed?.has(`${message.id}:r${item.index}`) === true}
+        >
+          <ReasoningTrigger />
+          <ReasoningContent>{item.part.text ?? ""}</ReasoningContent>
+        </Reasoning>
+      );
+    }
+    if (item.kind === "tool" || item.kind === "group") return renderTool(message, item);
+    if (item.kind === "object" && item.part.objectType === "view")
+      return <ViewCard key={`o${item.index}`} data={item.part.data} {...(threadId ? { threadId } : {})} />;
+    if (item.kind === "object") {
+      const p = item.part;
+      return (
+        <ObjectCard
+          key={`o${item.index}`}
+          objectId={String(p.objectId ?? p.id ?? item.index)}
+          objectType={String(p.objectType ?? "")}
+          rev={typeof p.rev === "number" ? p.rev : 1}
+          data={p.data}
+        />
+      );
+    }
+    return null;
+  });
 }
 
 /** The messages of a thread with their paging: a "Show earlier" control at the top, a divider where history was summarised. */
-export function Transcript({ messages, hasMore, loadingEarlier, earlierCount, loadEarlier, renderTool, readAttachment, revealed, flashId, subagents, onOpenChild, messageClass, userBlock, standalone, threadId, active = true, children }: TranscriptProps): ReactNode {
-	return (
-		<Conversation className="min-h-0 flex-1">
-			<ScrollKeeper active={active} />
-			<EarlierTop hasMore={hasMore} loadingEarlier={loadingEarlier} earlierCount={earlierCount} loadEarlier={loadEarlier} />
-			<ConversationContent data-testid="transcript-column" className="w-full px-4 pb-10 pt-[calc(1rem+var(--status-offset,0px))] md:px-6">
-				{(hasMore || loadingEarlier) && (
-					<button
-						type="button"
-						data-testid="load-earlier"
-						disabled={loadingEarlier}
-						onClick={() => void loadEarlier()}
-						className="mx-auto flex min-h-11 items-center gap-2 rounded-md px-4 text-xs text-muted-foreground hover:text-foreground disabled:opacity-60"
-					>
-						{loadingEarlier && <Loader2 className="size-4 animate-spin" />}
-						{loadingEarlier ? "Loading earlier messages…" : "Show earlier messages"}
-					</button>
-				)}
-				{messages.length === 0 && <ConversationEmptyState />}
-				{messages.map((m) => {
-					const compaction = m.parts.find((p) => p.type === THREAD_COMPACTION_PART);
-					if (compaction) {
-						const data = compaction.data as { summary?: string; reason?: string } | undefined;
-						return <CompactionDivider key={m.id} summary={data?.summary ?? ""} {...(data?.reason ? { reason: data.reason } : {})} />;
-					}
-					const own = ownerText(m);
-					if (own !== null) {
-						const who = userBlock?.(m);
-						const sent = sentAttachments(m);
-						return (
-							<Message key={m.id} from={m.role} id={messageAnchorId(m.id)} {...{ [FIND_ROOT_ATTR]: "" }} data-flash={flashId === m.id || undefined} className={`scroll-mt-4 rounded-md transition-colors duration-700 data-flash:bg-accent ${messageClass?.(m) ?? ""}`}>
-								<div data-testid="user-message" className={cn(USER_BLOCK, who?.className)}>
-									<div className="font-medium uppercase tracking-wide text-muted-foreground">{who?.label ?? "You"}</div>
-									<div data-testid="user-message-text" className="wp-prose whitespace-pre-wrap text-foreground">{own}</div>
-									{sent && <SentAttachments items={sent} read={readAttachment} />}
-								</div>
-							</Message>
-						);
-					}
-					// Deliveries are blocks, not the owner's bubble: drawn as a speaker other than the owner so no right-aligned user styling applies.
-					return (
-						<Message key={m.id} from={m.role === "user" ? "assistant" : m.role} id={messageAnchorId(m.id)} {...{ [FIND_ROOT_ATTR]: "" }} data-flash={flashId === m.id || undefined} className={`scroll-mt-4 rounded-md transition-colors duration-700 data-flash:bg-accent ${messageClass?.(m) ?? ""}`}>
-							<MessageContent>
-								<MessageBody message={m} renderTool={renderTool} revealed={revealed} subagents={subagents} onOpenChild={onOpenChild} standalone={standalone} threadId={threadId} />
-								{sentAttachments(m) && <SentAttachments items={sentAttachments(m)!} read={readAttachment} />}
-							</MessageContent>
-						</Message>
-					);
-				})}
-				{children}
-			</ConversationContent>
-			<ConversationScrollButton />
-		</Conversation>
-	);
+export function Transcript({
+  messages,
+  hasMore,
+  loadingEarlier,
+  earlierCount,
+  loadEarlier,
+  renderTool,
+  readAttachment,
+  revealed,
+  flashId,
+  subagents,
+  onOpenChild,
+  messageClass,
+  userBlock,
+  standalone,
+  threadId,
+  active = true,
+  children,
+}: TranscriptProps): ReactNode {
+  return (
+    <Conversation className="min-h-0 flex-1">
+      <ScrollKeeper active={active} />
+      <EarlierTop hasMore={hasMore} loadingEarlier={loadingEarlier} earlierCount={earlierCount} loadEarlier={loadEarlier} />
+      <ConversationContent data-testid="transcript-column" className="w-full px-4 pb-10 pt-[calc(1rem+var(--status-offset,0px))] md:px-6">
+        {(hasMore || loadingEarlier) && (
+          <button
+            type="button"
+            data-testid="load-earlier"
+            disabled={loadingEarlier}
+            onClick={() => void loadEarlier()}
+            className="mx-auto flex min-h-11 items-center gap-2 rounded-md px-4 text-xs text-muted-foreground hover:text-foreground disabled:opacity-60"
+          >
+            {loadingEarlier && <Loader2 className="size-4 animate-spin" />}
+            {loadingEarlier ? "Loading earlier messages…" : "Show earlier messages"}
+          </button>
+        )}
+        {messages.length === 0 && <ConversationEmptyState />}
+        {messages.map((m) => {
+          const compaction = m.parts.find((p) => p.type === THREAD_COMPACTION_PART);
+          if (compaction) {
+            const data = compaction.data as { summary?: string; reason?: string } | undefined;
+            return <CompactionDivider key={m.id} summary={data?.summary ?? ""} {...(data?.reason ? { reason: data.reason } : {})} />;
+          }
+          const own = ownerText(m);
+          if (own !== null) {
+            const who = userBlock?.(m);
+            const sent = sentAttachments(m);
+            return (
+              <Message
+                key={m.id}
+                from={m.role}
+                id={messageAnchorId(m.id)}
+                {...{ [FIND_ROOT_ATTR]: "" }}
+                data-flash={flashId === m.id || undefined}
+                className={`scroll-mt-4 rounded-md transition-colors duration-700 data-flash:bg-accent ${messageClass?.(m) ?? ""}`}
+              >
+                <div data-testid="user-message" className={cn(USER_BLOCK, who?.className)}>
+                  <div className="font-medium uppercase tracking-wide text-muted-foreground">{who?.label ?? "You"}</div>
+                  <div data-testid="user-message-text" className="wp-prose whitespace-pre-wrap text-foreground">
+                    {own}
+                  </div>
+                  {sent && <SentAttachments items={sent} read={readAttachment} />}
+                </div>
+              </Message>
+            );
+          }
+          // Deliveries are blocks, not the owner's bubble: drawn as a speaker other than the owner so no right-aligned user styling applies.
+          return (
+            <Message
+              key={m.id}
+              from={m.role === "user" ? "assistant" : m.role}
+              id={messageAnchorId(m.id)}
+              {...{ [FIND_ROOT_ATTR]: "" }}
+              data-flash={flashId === m.id || undefined}
+              className={`scroll-mt-4 rounded-md transition-colors duration-700 data-flash:bg-accent ${messageClass?.(m) ?? ""}`}
+            >
+              <MessageContent>
+                <MessageBody
+                  message={m}
+                  renderTool={renderTool}
+                  revealed={revealed}
+                  subagents={subagents}
+                  onOpenChild={onOpenChild}
+                  standalone={standalone}
+                  threadId={threadId}
+                />
+                {sentAttachments(m) && <SentAttachments items={sentAttachments(m)!} read={readAttachment} />}
+              </MessageContent>
+            </Message>
+          );
+        })}
+        {children}
+      </ConversationContent>
+      <ConversationScrollButton />
+    </Conversation>
+  );
 }

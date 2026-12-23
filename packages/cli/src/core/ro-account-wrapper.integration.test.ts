@@ -14,7 +14,10 @@ beforeEach(() => {
   calls = join(dir, "calls.log");
   for (const name of ["systemctl", "journalctl", "cat", "uptime", "df", "free", "ps"]) {
     const extra = name === "ps" ? "printf 'hubd node\\nroot sshd\\nwolf-lu node\\n'\n" : "";
-    writeFileSync(join(dir, name), `#!/bin/sh\nprintf '%s' ${name} >> "$CALLS"\nfor a in "$@"; do printf '|%s' "$a" >> "$CALLS"; done\necho >> "$CALLS"\n${extra}`);
+    writeFileSync(
+      join(dir, name),
+      `#!/bin/sh\nprintf '%s' ${name} >> "$CALLS"\nfor a in "$@"; do printf '|%s' "$a" >> "$CALLS"; done\necho >> "$CALLS"\n${extra}`,
+    );
     chmodSync(join(dir, name), 0o755);
   }
   writeFileSync(join(dir, "wrapper.sh"), roWrapperScript(`${dir}:/usr/bin:/bin`));
@@ -33,12 +36,16 @@ describe("wolfpack-ro forced command", () => {
   });
   it("status lists the wolfpack units and shows one matching unit", () => {
     expect(run("status").calls).toEqual(["systemctl|--no-pager|list-units|wolfd@*|workerd*|hubd*|wolfpack-*"]);
-    expect(run("status workerd@lu.timer").calls[1]).toBe("systemctl|--no-pager|show|-p|Id,ActiveState,SubState,MainPID,ExecMainStartTimestamp,NRestarts|workerd@lu.timer");
+    expect(run("status workerd@lu.timer").calls[1]).toBe(
+      "systemctl|--no-pager|show|-p|Id,ActiveState,SubState,MainPID,ExecMainStartTimestamp,NRestarts|workerd@lu.timer",
+    );
   });
   it("versions reads only the hardcoded version files", () => {
     expect(run("versions").calls).toEqual([
-      "cat|/var/lib/wolfpack-auto-update/status.json", "cat|/opt/wolfpack-hubd/current/VERSION",
-      "cat|/opt/wolfpack-workerd-wolves/current/VERSION", "cat|/opt/wolfpack-console/current/VERSION",
+      "cat|/var/lib/wolfpack-auto-update/status.json",
+      "cat|/opt/wolfpack-hubd/current/VERSION",
+      "cat|/opt/wolfpack-workerd-wolves/current/VERSION",
+      "cat|/opt/wolfpack-console/current/VERSION",
     ]);
     expect(run("versions").calls).not.toContain("cat|/opt/wolfpack-workerd/current/VERSION");
   });
@@ -49,12 +56,27 @@ describe("wolfpack-ro forced command", () => {
     expect(r.out).toContain("wolf-lu node");
     expect(r.out).not.toContain("sshd");
   });
-  it.each(["logs 'x; id'", "cat /etc/shadow", "logs ../x", "status $(id)", "logs `id`", "logs hubd 5001", "logs hubd -1", "logs hubd 5 6", "", "versions /etc/shadow", "logs -f", "logs --help", "logs 'wolf*'", "logs 'wolfd@*'", "status -a", "status --all", "logs hubd 0x10"])(
-    "refuses %j with exit 2 and runs nothing",
-    (cmd) => {
-      const r = run(cmd);
-      expect(r.code).toBe(2);
-      expect(r.calls).toEqual([]);
-    },
-  );
+  it.each([
+    "logs 'x; id'",
+    "cat /etc/shadow",
+    "logs ../x",
+    "status $(id)",
+    "logs `id`",
+    "logs hubd 5001",
+    "logs hubd -1",
+    "logs hubd 5 6",
+    "",
+    "versions /etc/shadow",
+    "logs -f",
+    "logs --help",
+    "logs 'wolf*'",
+    "logs 'wolfd@*'",
+    "status -a",
+    "status --all",
+    "logs hubd 0x10",
+  ])("refuses %j with exit 2 and runs nothing", (cmd) => {
+    const r = run(cmd);
+    expect(r.code).toBe(2);
+    expect(r.calls).toEqual([]);
+  });
 });

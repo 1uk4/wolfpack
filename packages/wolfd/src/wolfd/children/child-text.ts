@@ -14,7 +14,12 @@ export function formatTokens(n: number): string {
 
 /** A branch-safe slug: lowercase letters, digits, "." "_" "-"; never empty. */
 export function slugify(text: string, max = 40): string {
-  const s = text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, max).replace(/-+$/g, "");
+  const s = text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, max)
+    .replace(/-+$/g, "");
   return s || "x";
 }
 
@@ -58,4 +63,5 @@ export type SilenceCause = "idle" | "stall";
 export const CAUSE_TEXT: Record<SilenceCause, string> = { idle: "the 90 s idle timeout", stall: "the stall watchdog" };
 
 /** Sent to a child whose turn was cut off after a silent stretch (bridge idle kill or stall watchdog). The killed turn may have done part of its work, so it must look first. */
-export const IDLE_RESUME_TEXT = "Your previous turn was cut off after a silent stretch (no output). Check the current state (git status, git log, the files) before repeating any step, and do not repeat a commit, push or merge that already happened. Then continue where you left off.";
+export const IDLE_RESUME_TEXT =
+  "Your previous turn was cut off after a silent stretch (no output). Check the current state (git status, git log, the files) before repeating any step, and do not repeat a commit, push or merge that already happened. Then continue where you left off.";

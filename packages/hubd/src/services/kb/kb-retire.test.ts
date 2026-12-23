@@ -24,10 +24,27 @@ const put = (f: string, s: string) => {
   writeFileSync(f, s);
 };
 const sec = (id: string, domain: string, memberCount = 0) => ({
-  id, domain, parent: null, depth: 0, label: id, title: id, centroid: [1, 0], memberCount, childIds: [], summary: "", summaryHash: "", dirty: false, memberCountAtLastLabel: 0, created: "2026-10-01T00:00:00.000Z", updated: "2026-10-01T00:00:00.000Z",
+  id,
+  domain,
+  parent: null,
+  depth: 0,
+  label: id,
+  title: id,
+  centroid: [1, 0],
+  memberCount,
+  childIds: [],
+  summary: "",
+  summaryHash: "",
+  dirty: false,
+  memberCountAtLastLabel: 0,
+  created: "2026-10-01T00:00:00.000Z",
+  updated: "2026-10-01T00:00:00.000Z",
 });
 const entry = (id: string, section: string, extra = "") => `---\nid: ${id}\ntitle: T ${id}\ndomain: wolfpack\nsection: ${section}\n${extra}---\nbody ${id}\n`;
-const A = "kb-wolfpack-AAAAAAA", B = "kb-wolfpack-BBBBBBB", C = "kb-wolfpack-CCCCCCC", P = "kb-wolfpack-PPPPPPP";
+const A = "kb-wolfpack-AAAAAAA",
+  B = "kb-wolfpack-BBBBBBB",
+  C = "kb-wolfpack-CCCCCCC",
+  P = "kb-wolfpack-PPPPPPP";
 
 function fixture() {
   const dataDir = mkdtempSync(join(tmpdir(), "kb-retire-"));

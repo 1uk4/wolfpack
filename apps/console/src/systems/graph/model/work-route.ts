@@ -82,16 +82,22 @@ export interface WorkRoute {
 
 const isDoneStage = (stage: string) => stage === "shipped" || stage === "live" || stage === "archived";
 
-export function computeWorkRoute(
-  nodes: readonly WorkNode[], targetId: string, opts: RouteOptions = {},
-): WorkRoute {
+export function computeWorkRoute(nodes: readonly WorkNode[], targetId: string, opts: RouteOptions = {}): WorkRoute {
   const mode = opts.parentMode ?? ROUTE_PARENT_MODE;
   const viaParent = mode === "entry";
   const exitMode = mode === "exit";
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const empty = (): WorkRoute => ({
-    target: targetId, root: ROUTE_ROOT, steps: [], edges: [], parallelGroups: [],
-    done: {}, blocked: {}, firstUnfinished: null, warnings: [], collapsed: {},
+    target: targetId,
+    root: ROUTE_ROOT,
+    steps: [],
+    edges: [],
+    parallelGroups: [],
+    done: {},
+    blocked: {},
+    firstUnfinished: null,
+    warnings: [],
+    collapsed: {},
   });
   const target = byId.get(targetId);
   if (!target) return empty();
@@ -165,12 +171,15 @@ export function computeWorkRoute(
   if (exitMode) {
     for (const n of nodes) {
       if (!isFeatureWithTasks(n.id)) continue;
-      for (const t of terminals(n.id)) { addEdge(t, n.id, false); exitKeys.add(`${t}\0${n.id}`); }
+      for (const t of terminals(n.id)) {
+        addEdge(t, n.id, false);
+        exitKeys.add(`${t}\0${n.id}`);
+      }
     }
   }
   // A selected task's tail goes straight to its feature, not via the feature's other terminals.
-  const tailFeature = exitMode && target.kind !== "feature" && target.kind !== "initiative" && target.parent && isFeatureWithTasks(target.parent)
-    ? target.parent : null;
+  const tailFeature =
+    exitMode && target.kind !== "feature" && target.kind !== "initiative" && target.parent && isFeatureWithTasks(target.parent) ? target.parent : null;
   if (tailFeature) {
     for (const key of [...edgeMap.keys()]) if (key.endsWith(`\0${tailFeature}`) && !key.startsWith(`${targetId}\0`)) edgeMap.delete(key);
     addEdge(targetId, tailFeature, false);
@@ -187,13 +196,20 @@ export function computeWorkRoute(
   let seeds = targetIsFeatureNode ? [targetId] : exits(targetId);
   // An initiative is the natural end of all its features' paths.
   if (exitMode && target.kind === "initiative") {
-    seeds = nodes.filter((n) => n.kind === "feature" && n.parent === targetId).map((n) => n.id).sort();
+    seeds = nodes
+      .filter((n) => n.kind === "feature" && n.parent === targetId)
+      .map((n) => n.id)
+      .sort();
   }
   const inRoute = new Set<string>(seeds);
   const stack = [...seeds];
   while (stack.length) {
     const cur = stack.pop()!;
-    for (const p of preds.get(cur) ?? []) if (!inRoute.has(p)) { inRoute.add(p); stack.push(p); }
+    for (const p of preds.get(cur) ?? [])
+      if (!inRoute.has(p)) {
+        inRoute.add(p);
+        stack.push(p);
+      }
   }
   // A feature-with-tasks target pulls in all its tasks (and their prerequisites) via its terminals.
   if (!targetIsFeatureNode && target.kind === "feature") for (const s of seeds) inRoute.add(s);
@@ -202,7 +218,12 @@ export function computeWorkRoute(
       if (inRoute.has(t)) continue;
       inRoute.add(t);
       const st = [t];
-      while (st.length) for (const p of preds.get(st.pop()!) ?? []) if (!inRoute.has(p)) { inRoute.add(p); st.push(p); }
+      while (st.length)
+        for (const p of preds.get(st.pop()!) ?? [])
+          if (!inRoute.has(p)) {
+            inRoute.add(p);
+            st.push(p);
+          }
     }
   }
 
@@ -269,7 +290,10 @@ export function computeWorkRoute(
       if (parent && parent === targetId && targetIsFeatureNode) parent = byId.get(parent)?.parent ?? null;
       if (!parent || !byId.has(parent)) continue;
       edges.push({ from: parent, to: id, implicit: false, root: false, entry: true });
-      if (!inRoute.has(parent)) { inRoute.add(parent); ancestorOnly.add(parent); }
+      if (!inRoute.has(parent)) {
+        inRoute.add(parent);
+        ancestorOnly.add(parent);
+      }
       queue.push(parent);
     }
   }
@@ -357,13 +381,19 @@ export function computeWorkRoute(
   for (const id of inRoute) blocked[id] = blockers.get(id)!.some((p) => !done[p]);
 
   // Exit mode: feature (with tasks) and initiative nodes are containers, not work to do.
-  const container = (id: string) =>
-    exitMode && (byId.get(id)?.kind === "initiative" || (isFeatureWithTasks(id) && !(id in collapsed)));
+  const container = (id: string) => exitMode && (byId.get(id)?.kind === "initiative" || (isFeatureWithTasks(id) && !(id in collapsed)));
   const first = steps.findIndex((s) => s.nodes.some((id) => !done[id] && !ancestorOnly.has(id) && !container(id)));
   return {
-    target: targetId, root: ROUTE_ROOT, steps, edges: routeEdges,
+    target: targetId,
+    root: ROUTE_ROOT,
+    steps,
+    edges: routeEdges,
     parallelGroups: steps.filter((s) => s.parallel).map((s) => s.nodes),
-    done, blocked, firstUnfinished: first < 0 ? null : first, warnings, collapsed,
+    done,
+    blocked,
+    firstUnfinished: first < 0 ? null : first,
+    warnings,
+    collapsed,
   };
 }
 

@@ -51,7 +51,9 @@ const gitOut = (root: string, args: string[]) =>
 
 const fileHash = (root: string, rel: string) => {
   try {
-    return createHash("sha256").update(readFileSync(join(root, rel))).digest("hex");
+    return createHash("sha256")
+      .update(readFileSync(join(root, rel)))
+      .digest("hex");
   } catch {
     return "gone";
   }
@@ -113,7 +115,9 @@ function bridgeStamp(root: string): string {
   const h = createHash("sha256");
   h.update(fileHash(root, "node_modules/pi-claude-bridge-stateless/package.json"));
   try {
-    const installed = JSON.parse(readFileSync(join(root, "node_modules", ".package-lock.json"), "utf8")) as { packages?: Record<string, { version?: string; resolved?: string }> };
+    const installed = JSON.parse(readFileSync(join(root, "node_modules", ".package-lock.json"), "utf8")) as {
+      packages?: Record<string, { version?: string; resolved?: string }>;
+    };
     const e = installed.packages?.["node_modules/pi-claude-bridge-stateless"];
     h.update(`${e?.version ?? ""} ${e?.resolved ?? ""}`);
   } catch {
@@ -136,7 +140,9 @@ function configHash(configDir: string): string {
   const h = createHash("sha256");
   for (const f of HOME_CONFIG_FILES) {
     try {
-      h.update(`${f}\0`).update(readFileSync(join(configDir, f))).update("\0");
+      h.update(`${f}\0`)
+        .update(readFileSync(join(configDir, f)))
+        .update("\0");
     } catch {
       h.update(`${f}:absent\0`);
     }
@@ -148,7 +154,10 @@ function configHash(configDir: string): string {
 function normaliseArgs(args: string[]): string[] {
   if (args[0] !== "related") return args;
   const flags = args.slice(1).filter((a) => a.startsWith("-"));
-  const files = args.slice(1).filter((a) => !a.startsWith("-")).sort();
+  const files = args
+    .slice(1)
+    .filter((a) => !a.startsWith("-"))
+    .sort();
   return ["related", ...flags, ...files];
 }
 
@@ -176,10 +185,20 @@ export interface KeyInfo {
 
 const NO_CACHE_MARKER = /^[ \t]*\/\/ wolfpack-test: no-cache[ \t]*$/m;
 
-
 const TEST_FILE = /\.test\.[cm]?[jt]sx?$/;
 const CODE_FILE = /\.[cm]?[jt]sx?$/;
-const CONFIG_FILES = ["vitest.config.ts", "vitest.setup.ts", "vitest.config.mts", "vitest.workspace.ts", "tsconfig.json", "tsconfig.base.json", "tsconfig.extensions.json", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"];
+const CONFIG_FILES = [
+  "vitest.config.ts",
+  "vitest.setup.ts",
+  "vitest.config.mts",
+  "vitest.workspace.ts",
+  "tsconfig.json",
+  "tsconfig.base.json",
+  "tsconfig.extensions.json",
+  "package.json",
+  "pnpm-lock.yaml",
+  "pnpm-workspace.yaml",
+];
 
 /**
  * The test files a run selects and the files they depend on, or the reason that cannot be known.
@@ -196,7 +215,9 @@ function selection(root: string, args: string[], r: Resolver): { files: string[]
   let tests: string[];
   let c: Closure;
   if (args[0] === "related") {
-    const cand = rest.every((f) => f.startsWith("apps/console/")) ? consoleTestFiles(root) : listFiles(root, TEST_FILE).filter((f) => !/\.(?:live|eval)\.test\./.test(f) && !f.startsWith("apps/console/"));
+    const cand = rest.every((f) => f.startsWith("apps/console/"))
+      ? consoleTestFiles(root)
+      : listFiles(root, TEST_FILE).filter((f) => !/\.(?:live|eval)\.test\./.test(f) && !f.startsWith("apps/console/"));
     tests = relatedTests(root, rest, cand, r).tests;
     if (!tests.length) return "no test file imports these files; vitest decides what is related";
     c = r.closure([...rest.filter((f) => CODE_FILE.test(f) && existsSync(join(root, f))), ...tests]);
@@ -264,7 +285,11 @@ export function cacheKeyInfo(i: KeyInput): KeyInfo {
       return false;
     }
   });
-  return { tests: sel.tests, ...(uncacheable ? { uncacheable } : {}), key: sha("content", sel.tests.join("\n"), hashFiles(root, all), built.digest("hex"), ...common) };
+  return {
+    tests: sel.tests,
+    ...(uncacheable ? { uncacheable } : {}),
+    key: sha("content", sel.tests.join("\n"), hashFiles(root, all), built.digest("hex"), ...common),
+  };
 }
 
 export function cacheKey(i: KeyInput): string {
@@ -328,7 +353,10 @@ export function openCache(o: { dir?: string; now?: () => number; maxEntries?: nu
       mkdirSync(dir, { recursive: true });
       // temp file + rename: a reader never sees a half-written entry
       const tmp = join(dir, `.${key}.${process.pid}.tmp`);
-      writeFileSync(tmp, JSON.stringify({ at: now(), status: run.status, args: run.args, files: run.files, ...(run.summary !== undefined ? { summary: run.summary } : {}) }));
+      writeFileSync(
+        tmp,
+        JSON.stringify({ at: now(), status: run.status, args: run.args, files: run.files, ...(run.summary !== undefined ? { summary: run.summary } : {}) }),
+      );
       renameSync(tmp, join(dir, `${key}.json`));
       evict();
       return true;

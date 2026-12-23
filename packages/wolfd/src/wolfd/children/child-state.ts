@@ -7,7 +7,10 @@ export class ChildSet {
   /** The records (the manager reassigns it when it removes one). */
   records: ChildRecord[];
 
-  constructor(private readonly store: ChildStore, private readonly onError: (e: unknown) => void) {
+  constructor(
+    private readonly store: ChildStore,
+    private readonly onError: (e: unknown) => void,
+  ) {
     this.records = store.load(onError);
   }
 

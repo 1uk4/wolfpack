@@ -14,9 +14,20 @@ function fixture(): string {
   entry("alpha", "kb-alpha-a2", "Rollout notes", "Misc", "deploy deploy deploy");
   entry("alpha", "kb-alpha-a3", "Loose entry", "Not in a section", "nothing");
   entry("beta", "kb-beta-b1", "Deploy secrets", "Secret deploy", "hidden");
-  writeFileSync(join(root, "alpha", "_digest.json"), JSON.stringify({ sections: [
-    { sectionId: "sec-alpha-top", title: "Ops", summary: "Operations", entryIds: [], children: [{ sectionId: "sec-alpha-kid", title: "Releases", summary: "Release docs", entryIds: ["kb-alpha-a1", "kb-alpha-a2"], children: [] }] },
-  ] }));
+  writeFileSync(
+    join(root, "alpha", "_digest.json"),
+    JSON.stringify({
+      sections: [
+        {
+          sectionId: "sec-alpha-top",
+          title: "Ops",
+          summary: "Operations",
+          entryIds: [],
+          children: [{ sectionId: "sec-alpha-kid", title: "Releases", summary: "Release docs", entryIds: ["kb-alpha-a1", "kb-alpha-a2"], children: [] }],
+        },
+      ],
+    }),
+  );
   writeFileSync(join(root, "beta", "_digest.json"), JSON.stringify({ sections: [] }));
   return root;
 }
@@ -50,11 +61,15 @@ describe("KbMirror", () => {
     expect((await m.search("deploy", "alpha")).length).toBe(2);
   });
   it("rejects traversal and malformed ids", async () => {
-    for (const id of ["../x", "kb-alpha-../..", "kb-alpha-a/b", "/etc/passwd", "kb-alpha-a1/../../beta/entries/kb-beta-b1", "", "kb-alpha-" + "x".repeat(100)]) expect(await m.read(id)).toBeUndefined();
+    for (const id of ["../x", "kb-alpha-../..", "kb-alpha-a/b", "/etc/passwd", "kb-alpha-a1/../../beta/entries/kb-beta-b1", "", "kb-alpha-" + "x".repeat(100)])
+      expect(await m.read(id)).toBeUndefined();
   });
   it("resolves overlapping domain names to the longest prefix that has the entry", async () => {
     const root = mkdtempSync(join(tmpdir(), "kbo-"));
-    for (const [d, id] of [["a", "kb-a-one"], ["a-b", "kb-a-b-x"]] as const) {
+    for (const [d, id] of [
+      ["a", "kb-a-one"],
+      ["a-b", "kb-a-b-x"],
+    ] as const) {
       mkdirSync(join(root, d, "entries"), { recursive: true });
       writeFileSync(join(root, d, "entries", `${id}.md`), `---\ntitle: ${d}\n---\nbody`);
     }
@@ -86,7 +101,10 @@ describe("KbMirror", () => {
 
 describe("kb_search result text", () => {
   it("parseKbSearchHits returns the ids formatKbSearchLines wrote, even when titles hold pipes; no match gives none", () => {
-    const r = [{ id: "kb-wolfpack-Ab12", title: "A | B", summary: "x | y" }, { id: "kb-personal-Z9", title: "T", summary: "S" }];
+    const r = [
+      { id: "kb-wolfpack-Ab12", title: "A | B", summary: "x | y" },
+      { id: "kb-personal-Z9", title: "T", summary: "S" },
+    ];
     expect(parseKbSearchHits(formatKbSearchLines(r))).toEqual(["kb-wolfpack-Ab12", "kb-personal-Z9"]);
     expect(parseKbSearchHits(formatKbSearchLines([]))).toEqual([]);
   });

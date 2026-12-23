@@ -87,7 +87,8 @@ export function graduationRoutes(): RouteDef[] {
         // No job in memory (wolfd restarted), or a failed confirm: a preview whose token file is still fresh is ready to confirm.
         const preview = await actions.pendingPreview(params.id).catch(() => undefined);
         if (!preview && known) return reply(known);
-        if (preview && known?.state === "error") return reply({ state: "preview_ready", preview, lastError: { kind: known.kind, code: known.code, message: known.message } });
+        if (preview && known?.state === "error")
+          return reply({ state: "preview_ready", preview, lastError: { kind: known.kind, code: known.code, message: known.message } });
         return reply(preview ? { state: "preview_ready", preview } : { state: "none" });
       },
     },

@@ -42,7 +42,9 @@ export async function withPoolLock<T>(den: string, fn: () => Promise<T> | T, opt
           if (Date.now() - (await stat(stolen)).mtimeMs <= staleMs) await link(stolen, lock).catch(() => {});
           await unlink(stolen).catch(() => {});
         }
-      } catch { /* released or stolen meanwhile */ }
+      } catch {
+        /* released or stolen meanwhile */
+      }
       if (Date.now() > deadline) throw new Error(`pool lock busy: ${lock}`);
       await new Promise((r) => setTimeout(r, 10 + Math.random() * 20));
     }
@@ -52,6 +54,8 @@ export async function withPoolLock<T>(den: string, fn: () => Promise<T> | T, opt
   } finally {
     try {
       if ((await readFile(lock, "utf-8")) === token) await unlink(lock);
-    } catch { /* already gone */ }
+    } catch {
+      /* already gone */
+    }
   }
 }

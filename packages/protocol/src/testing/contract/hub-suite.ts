@@ -127,7 +127,8 @@ export function runHubSuite(baseUrl: () => string, options: HubSuiteOptions): vo
         expect(res.status).toBe(201);
         return v1Schema("POST", "/v1/work").parse(await res.json()) as { id: string; item: { title: string } };
       };
-      const record = async (id: string) => (await (await call(v1Path("GET /v1/work/:id/record", { id }))).json()) as { stage: string; title: string; plan: string; log?: string[] };
+      const record = async (id: string) =>
+        (await (await call(v1Path("GET /v1/work/:id/record", { id }))).json()) as { stage: string; title: string; plan: string; log?: string[] };
 
       it("POST /v1/work creates an item that reads back", async () => {
         const c = await create();
@@ -156,7 +157,8 @@ export function runHubSuite(baseUrl: () => string, options: HubSuiteOptions): vo
         const recordText = async () => ((await record(id)) as unknown as { record: string }).record;
         const before = await etagOf();
         expect(typeof before).toBe("string");
-        const patch = (body: unknown, ifMatch?: string) => send("PATCH", v1Path("PATCH /v1/work/:id", { id }), body, ifMatch === undefined ? op : { ...op, "If-Match": ifMatch });
+        const patch = (body: unknown, ifMatch?: string) =>
+          send("PATCH", v1Path("PATCH /v1/work/:id", { id }), body, ifMatch === undefined ? op : { ...op, "If-Match": ifMatch });
         // Another writer changes the Record first: the etag moves.
         expect((await patch({ section: { name: "Record", text: "first writer" } })).status).toBe(200);
         const current = await etagOf();
@@ -170,7 +172,16 @@ export function runHubSuite(baseUrl: () => string, options: HubSuiteOptions): vo
       });
 
       it("a placement violation is rejected (invalid_request) and an unadvanceable stage is not_ready", async () => {
-        await expectError(await send("POST", v1Path("POST /v1/work"), { kind: "initiative", domain: options.domain, title: "x", assignee: "howler", partOf: options.record().id }), "invalid_request");
+        await expectError(
+          await send("POST", v1Path("POST /v1/work"), {
+            kind: "initiative",
+            domain: options.domain,
+            title: "x",
+            assignee: "howler",
+            partOf: options.record().id,
+          }),
+          "invalid_request",
+        );
         const c = await create(); // no success criteria
         await expectError(await send("PATCH", v1Path("PATCH /v1/work/:id", { id: c.id }), { stage: "in_build" }), "not_ready");
         await expectError(await send("PATCH", v1Path("PATCH /v1/work/:id", { id: "work-nope-zzzzzzz" }), { note: "x" }), "not_found");
@@ -227,7 +238,11 @@ export function runHubSuite(baseUrl: () => string, options: HubSuiteOptions): vo
       const wolf = options.wolf;
       const sha = (t: string) => "sha256:" + createHash("sha256").update(t, "utf-8").digest("hex");
       const post = (body: unknown, actor: Record<string, string> | undefined = op) =>
-        fetch(baseUrl() + v1Path("POST /v1/kb/commits"), { method: "POST", headers: { "Content-Type": "application/json", ...actor }, body: JSON.stringify(body) });
+        fetch(baseUrl() + v1Path("POST /v1/kb/commits"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...actor },
+          body: JSON.stringify(body),
+        });
       const entryId = () => `kb-${options.domain}-${randomBytes(4).toString("hex").slice(0, 7)}`;
       const entry = (id: string, title: string) => `---\nid: ${id}\ntitle: "${title}"\ndomain: ${options.domain}\n---\n\n# ${title}\n\nBody.\n`;
 
@@ -246,7 +261,8 @@ export function runHubSuite(baseUrl: () => string, options: HubSuiteOptions): vo
 
       it("rejects an invalid entry, an undeclared domain and an escaping path (400)", async () => {
         const id = entryId();
-        const bad = (c: Record<string, unknown>) => post({ changes: [{ op: "create", domain: options.domain, path: `entries/${id}.md`, prevHash: null, ...c }] });
+        const bad = (c: Record<string, unknown>) =>
+          post({ changes: [{ op: "create", domain: options.domain, path: `entries/${id}.md`, prevHash: null, ...c }] });
         const text = "no frontmatter";
         await expectError(await bad({ content: text, contentHash: sha(text) }), "invalid_request");
         const ok = entry(id, "X");
@@ -338,12 +354,20 @@ export function runHubSuite(baseUrl: () => string, options: HubSuiteOptions): vo
       const wolf = options.wolf;
       const send = async (method: string, path: string, body?: unknown, actor: Record<string, string> = op, packWrite = false) => {
         const tag = packWrite ? (await call(v1Path("GET /v1/pack"))).headers.get("etag") : null;
-        return fetch(baseUrl() + path, { method, headers: { "Content-Type": "application/json", ...actor, ...(tag ? { "If-Match": tag } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+        return fetch(baseUrl() + path, {
+          method,
+          headers: { "Content-Type": "application/json", ...actor, ...(tag ? { "If-Match": tag } : {}) },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        });
       };
       const write = (method: string, path: string, body?: unknown) => send(method, path, body, op, true);
 
       it("reads are open to any actor; writes need an owner (403 forbidden)", async () => {
-        for (const [r, key] of [["GET /v1/machines", "machines"], ["GET /v1/wolves", "wolves"], ["GET /v1/workspaces", "items"]] as const) {
+        for (const [r, key] of [
+          ["GET /v1/machines", "machines"],
+          ["GET /v1/wolves", "wolves"],
+          ["GET /v1/workspaces", "items"],
+        ] as const) {
           const res = await call(v1Path(r));
           expect(res.status).toBe(200);
           expect(Array.isArray(((await res.json()) as Record<string, unknown>)[key])).toBe(true);
@@ -356,7 +380,9 @@ export function runHubSuite(baseUrl: () => string, options: HubSuiteOptions): vo
 
       it("CRUD over machine, workspace, wolf and its subscription (role); retire marks the wolf retired", async () => {
         const id = randomBytes(3).toString("hex");
-        const host = `h-${id}`, dom = `d${id}`, w = `w-${id}`;
+        const host = `h-${id}`,
+          dom = `d${id}`,
+          w = `w-${id}`;
         expect((await write("POST", v1Path("POST /v1/machines"), { name: host, address: "10.0.0.1" })).status).toBe(201);
         expect((await send("POST", v1Path("POST /v1/workspaces"), { name: dom, label: "Suite" })).status).toBe(201);
         const cw = await write("POST", v1Path("POST /v1/wolves"), { name: w, machine: host, roles: { [dom]: "contributor" } });
@@ -396,11 +422,33 @@ export function runHubSuite(baseUrl: () => string, options: HubSuiteOptions): vo
 
       it("a forged X-Wolfpack-Actor with a valid token is ignored: the token's identity wins", async () => {
         const forged = { "X-Wolfpack-Actor": JSON.stringify({ id: "howler", kind: "operator" }) };
-        const body = { changes: [{ op: "create", domain: options.domain, path: "INDEX.md", content: "x", contentHash: "sha256:" + createHash("sha256").update("x").digest("hex"), prevHash: null }] };
-        const res = await fetch(baseUrl() + v1Path("POST /v1/kb/commits"), { method: "POST", headers: { "Content-Type": "application/json", ...options.wolf, ...forged }, body: JSON.stringify(body) });
+        const body = {
+          changes: [
+            {
+              op: "create",
+              domain: options.domain,
+              path: "INDEX.md",
+              content: "x",
+              contentHash: "sha256:" + createHash("sha256").update("x").digest("hex"),
+              prevHash: null,
+            },
+          ],
+        };
+        const res = await fetch(baseUrl() + v1Path("POST /v1/kb/commits"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...options.wolf, ...forged },
+          body: JSON.stringify(body),
+        });
         await expectError(res, "forbidden"); // still the wolf, not the operator it claims to be
         // a workspace write is owner-only: a wolf token with a forged operator header is still refused
-        await expectError(await fetch(baseUrl() + v1Path("POST /v1/workspaces"), { method: "POST", headers: { "Content-Type": "application/json", ...options.wolf, ...forged }, body: JSON.stringify({ name: "forged-dom" }) }), "forbidden");
+        await expectError(
+          await fetch(baseUrl() + v1Path("POST /v1/workspaces"), {
+            method: "POST",
+            headers: { "Content-Type": "application/json", ...options.wolf, ...forged },
+            body: JSON.stringify({ name: "forged-dom" }),
+          }),
+          "forbidden",
+        );
       });
     });
   });

@@ -23,7 +23,12 @@ const engine = {} as unknown as Engine; // no KB roots: promote never calls the 
 const session = (id: string, extra: { place?: string; work?: string } = {}) =>
   writeTopic(join(memoryRoot, "durable"), { id, title: id, summary: "s", updated: "2026-12-01 10:00", body: `body of ${id}`, ...extra });
 const promote = () => consolidateSession({ engine, den: { denRoot: den, wolfName: "w1" }, memoryRoot, sessionId: "durable", skipClaims: true });
-const files = (dir: string) => (existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".md")).sort() : []);
+const files = (dir: string) =>
+  existsSync(dir)
+    ? readdirSync(dir)
+        .filter((f) => f.endsWith(".md"))
+        .sort()
+    : [];
 
 describe("promote into a focus den", () => {
   it("files each session topic into the place it was stamped with, and writes the place into the file", async () => {
@@ -43,7 +48,10 @@ describe("promote into a focus den", () => {
   it("never files a topic twice: an inbox topic that gains a workspace moves, and an existing workspace is not moved", async () => {
     await writeLayoutMarker(den, new Date());
     writeDenTopic(den, { id: "grows", title: "grows", summary: "s", updated: "2026-11-01 00:00", body: "body of grows" }, undefined, { kind: "inbox" });
-    writeDenTopic(den, { id: "stays", title: "stays", summary: "s", updated: "2026-11-01 00:00", body: "body of stays" }, undefined, { kind: "workspace", workspace: "B" });
+    writeDenTopic(den, { id: "stays", title: "stays", summary: "s", updated: "2026-11-01 00:00", body: "body of stays" }, undefined, {
+      kind: "workspace",
+      workspace: "B",
+    });
     session("grows", { place: "workspace:A" });
     session("stays", { place: "workspace:A" });
     await promote();
@@ -63,9 +71,20 @@ describe("promote into a focus den", () => {
   it("refuses a work-tagged topic that sits in a workspace place", async () => {
     await writeLayoutMarker(den, new Date());
     mkdirSync(join(den, "A", "topics"), { recursive: true });
-    writeFileSync(join(den, "A", "topics", "tagged.md"), "---\nid: tagged\ntitle: t\nsummary: s\nupdated: 2026-12-01 10:00\nwork: work-wolfpack-X\nrelated: []\n---\n\nbody\n");
+    writeFileSync(
+      join(den, "A", "topics", "tagged.md"),
+      "---\nid: tagged\ntitle: t\nsummary: s\nupdated: 2026-12-01 10:00\nwork: work-wolfpack-X\nrelated: []\n---\n\nbody\n",
+    );
     const msgs: string[] = [];
-    const r = await consolidateSession({ engine, den: { denRoot: den, wolfName: "w1" }, memoryRoot, sessionId: "durable", skipClaims: true, onlyIds: ["tagged"], onProgress: (m) => msgs.push(m) });
+    const r = await consolidateSession({
+      engine,
+      den: { denRoot: den, wolfName: "w1" },
+      memoryRoot,
+      sessionId: "durable",
+      skipClaims: true,
+      onlyIds: ["tagged"],
+      onProgress: (m) => msgs.push(m),
+    });
     expect(r.topicsProcessed).toBe(0);
     expect(files(join(den, "A", "topics"))).toEqual(["tagged.md"]);
   });

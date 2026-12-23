@@ -37,7 +37,14 @@ export function cardKinds(): CardKind[] {
 }
 
 /** A field of a kind this build does not know: the shared props plus whatever else it carried. */
-const unknownFieldSchema = z.looseObject({ id: z.string().min(1), kind: z.string(), label: z.string(), description: z.string().optional(), optional: z.boolean().optional(), showIf: FieldShowIfSchema.optional() });
+const unknownFieldSchema = z.looseObject({
+  id: z.string().min(1),
+  kind: z.string(),
+  label: z.string(),
+  description: z.string().optional(),
+  optional: z.boolean().optional(),
+  showIf: FieldShowIfSchema.optional(),
+});
 
 /** Parse one field through its kind's schema (unknown kinds fall back to the loose shared shape). */
 export function parseField(raw: unknown, ctx: z.RefinementCtx, path: (string | number)[] = []): unknown {

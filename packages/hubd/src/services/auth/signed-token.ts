@@ -29,11 +29,19 @@ export interface HubKeyPair {
 }
 
 /** Key id = first 16 hex chars of sha256 over the SPKI DER of the public key. */
-const kidOf = (pub: KeyObject): string => createHash("sha256").update(pub.export({ type: "spki", format: "der" })).digest("hex").slice(0, 16);
+const kidOf = (pub: KeyObject): string =>
+  createHash("sha256")
+    .update(pub.export({ type: "spki", format: "der" }))
+    .digest("hex")
+    .slice(0, 16);
 
 export function generateHubKeyPair(): HubKeyPair {
   const { privateKey, publicKey } = generateKeyPairSync("ed25519");
-  return { kid: kidOf(publicKey), privateKeyPem: privateKey.export({ type: "pkcs8", format: "pem" }) as string, publicKeyPem: publicKey.export({ type: "spki", format: "pem" }) as string };
+  return {
+    kid: kidOf(publicKey),
+    privateKeyPem: privateKey.export({ type: "pkcs8", format: "pem" }) as string,
+    publicKeyPem: publicKey.export({ type: "spki", format: "pem" }) as string,
+  };
 }
 
 const b64 = (b: Buffer | string) => Buffer.from(b).toString("base64url");
@@ -48,7 +56,10 @@ const cachedPrivateKey = (pem: string): KeyObject => {
   return k;
 };
 
-export function signToken(key: Pick<HubKeyPair, "kid" | "privateKeyPem">, c: Omit<SignedTokenClaims, "kid" | "iat" | "exp"> & { now?: number; ttlMs?: number }): { token: string; claims: SignedTokenClaims } {
+export function signToken(
+  key: Pick<HubKeyPair, "kid" | "privateKeyPem">,
+  c: Omit<SignedTokenClaims, "kid" | "iat" | "exp"> & { now?: number; ttlMs?: number },
+): { token: string; claims: SignedTokenClaims } {
   const { now = Date.now(), ttlMs = SIGNED_TOKEN_TTL_MS, ...rest } = c;
   // Parsed here too: a scope that would not verify (a host id outside the scope charset) is a bug at issue time, not a silent 401 later.
   const claims = TokenClaimsSchema.parse({ ...rest, kid: key.kid, iat: Math.floor(now / 1000), exp: Math.floor((now + ttlMs) / 1000) });

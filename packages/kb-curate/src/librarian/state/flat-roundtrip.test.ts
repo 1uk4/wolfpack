@@ -22,14 +22,22 @@ const vec = (axis: number, k: number) => Array.from({ length: 8 }, (_, d) => (d 
 
 describe("flat KB: move, rebuild, restore", () => {
   it("no entry disappears from membershipOf or the digest, and every entry is listed exactly once", async () => {
-    buildFlatKb(roots, { domain: "fit", sections: [{ id: "s1", entries: ["a1", "a2", "a3"] }, { id: "s2", entries: ["b1", "b2", "b3"] }] });
+    buildFlatKb(roots, {
+      domain: "fit",
+      sections: [
+        { id: "s1", entries: ["a1", "a2", "a3"] },
+        { id: "s2", entries: ["b1", "b2", "b3"] },
+      ],
+    });
     recordEntryMoves(roots, [{ id: "a1", to: "s2" }]); // the move
     const entries: RebuildEntry[] = IDS.map((id, i) => ({ id, title: id, summary: "s", vector: vec(id.startsWith("a") ? 1 : 2, i) }));
     const plan = await planRebuild({ domain: "fit", entries, namer: async () => ({ title: "Topic", summary: "t" }) });
     commitRebuild(roots, plan);
     restoreRebuild(roots, listRebuildBackups(roots)[0]);
 
-    const listedOnce = readSections(roots).flatMap((s) => s.entryIds ?? []).sort();
+    const listedOnce = readSections(roots)
+      .flatMap((s) => s.entryIds ?? [])
+      .sort();
     expect(listedOnce).toEqual(IDS); // each id exactly once, none lost, none doubled
     const m = membershipOf(roots, "fit");
     expect(m.unplaced).toEqual([]);

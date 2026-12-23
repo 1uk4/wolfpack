@@ -1,7 +1,24 @@
 import { describe, expect, it } from "vitest";
 import { CHILDREN_CAP, LOG_TAIL, logTail, shapeWorkList, shapeWorkRecord, toWorkChild, withoutLog } from "./work-shape.js";
 
-const doc = ["## Plan", "", "Do it.", "", "```", "## Log", "- not a log line", "```", "", "## Record", "", "Kept.", "", "## Log", "", ...Array.from({ length: 12 }, (_, i) => `- **d${i}** — e${i}`)].join("\n");
+const doc = [
+  "## Plan",
+  "",
+  "Do it.",
+  "",
+  "```",
+  "## Log",
+  "- not a log line",
+  "```",
+  "",
+  "## Record",
+  "",
+  "Kept.",
+  "",
+  "## Log",
+  "",
+  ...Array.from({ length: 12 }, (_, i) => `- **d${i}** — e${i}`),
+].join("\n");
 
 describe("work-shape", () => {
   it("withoutLog drops the generated Log section but not a fenced '## Log'", () => {

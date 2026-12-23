@@ -10,15 +10,7 @@ import { existsSync, readFileSync, mkdirSync, appendFileSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { dirname } from "node:path";
 import { performance } from "node:perf_hooks";
-import {
-  KbEventSchema,
-  type KbEvent,
-  type KbRoots,
-  type Registry,
-  type RegistryTopic,
-  ledgerFile,
-  now,
-} from "../shared/index.js";
+import { KbEventSchema, type KbEvent, type KbRoots, type Registry, type RegistryTopic, ledgerFile, now } from "../shared/index.js";
 
 // ── persistence ──────────────────────────────────────────────────────────────
 
@@ -268,9 +260,7 @@ export function foldRegistry(events: KbEvent[]): Registry {
           other.aliases = other.aliases.filter((a) => !(a.wolf === e.wolf && a.denTopicId === e.denTopicId));
         }
         const t = ensure(e.canonicalId);
-        const existing = t.aliases.find(
-          (a) => a.wolf === e.wolf && a.denTopicId === e.denTopicId
-        );
+        const existing = t.aliases.find((a) => a.wolf === e.wolf && a.denTopicId === e.denTopicId);
         if (existing) {
           existing.lastHash = e.hash;
           existing.lastSeen = e.at;
@@ -318,4 +308,3 @@ export function foldRegistry(events: KbEvent[]): Registry {
   }
   return reg;
 }
-

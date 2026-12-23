@@ -30,17 +30,33 @@ let n = 0;
 const w = (kind: string, title: string, partOf: string | null, extra: Record<string, unknown> = {}) =>
   ({
     id: `work-wp-${kind.slice(0, 3)}${String(++n).padStart(4, "0")}`.slice(0, 7 + 8),
-    kind, title, partOf, domain: "wp", stage: "shipped", successCriteria: null,
-    log: [], dependsOn: [], graduated: null, container: false, ...extra,
+    kind,
+    title,
+    partOf,
+    domain: "wp",
+    stage: "shipped",
+    successCriteria: null,
+    log: [],
+    dependsOn: [],
+    graduated: null,
+    container: false,
+    ...extra,
   }) as unknown as WorkItem;
 
 const PLAN = "# F\n\n## Plan\n\nUse two panes. See work-wp-zzz9999.\n\n";
 const RECORD = "## Record\n\n### Decisions\n\n- Cache in the client — why: round trips dominate.\n";
-const OUTCOMES = "## Outcomes\n\n<!-- rollup:children -->\n<!-- rollup:item id=t1 when=2026-10-15 -->\n- Add cache, shipped 2026-10-15\n<!-- /rollup:item -->\n<!-- /rollup:children -->\n";
+const OUTCOMES =
+  "## Outcomes\n\n<!-- rollup:children -->\n<!-- rollup:item id=t1 when=2026-10-15 -->\n- Add cache, shipped 2026-10-15\n<!-- /rollup:item -->\n<!-- /rollup:children -->\n";
 
 describe("buildGraduationInput", () => {
   const init = w("initiative", "Dockerize", null, { successCriteria: "Everything runs in containers" });
-  const earlier = w("feature", "Base image", init.id, { graduated: "2026-10-01", log: [{ at: "x", text: "KB: created kb-wp-AAAAAAA" }, { at: "x", text: "KB: updated kb-wp-BBBBBBB" }] });
+  const earlier = w("feature", "Base image", init.id, {
+    graduated: "2026-10-01",
+    log: [
+      { at: "x", text: "KB: created kb-wp-AAAAAAA" },
+      { at: "x", text: "KB: updated kb-wp-BBBBBBB" },
+    ],
+  });
   const f = w("feature", "Compose", init.id, { successCriteria: "compose up works" });
   const t1 = w("task", "Write compose file", f.id, { successCriteria: "file exists" });
   const all = [init, earlier, f, t1];
@@ -69,9 +85,14 @@ describe("buildGraduationInput", () => {
   });
 
   it("Totals values are listed for the check; a loose Inbox task has no initiative", () => {
-    const body = '# F\n\n## Totals\n<!-- rollup:totals keys="Sets,Volume" -->\n- Sessions: **2**\n- Sets: **44**\n- Volume: **34,843 lb**\n<!-- /rollup:totals -->\n';
+    const body =
+      '# F\n\n## Totals\n<!-- rollup:totals keys="Sets,Volume" -->\n- Sessions: **2**\n- Sets: **44**\n- Volume: **34,843 lb**\n<!-- /rollup:totals -->\n';
     const r = buildGraduationInput({ item: f, all, body });
-    expect(r.totals).toEqual([{ key: "Sessions", value: "2" }, { key: "Sets", value: "44" }, { key: "Volume", value: "34,843 lb" }]);
+    expect(r.totals).toEqual([
+      { key: "Sessions", value: "2" },
+      { key: "Sets", value: "44" },
+      { key: "Volume", value: "34,843 lb" },
+    ]);
     expect(r.text).toContain("- Volume: 34,843 lb");
     const inbox = w("feature", "Inbox", null, {});
     const stray = w("task", "Fix typo", inbox.id);
@@ -97,17 +118,41 @@ function fakeClient(items: WorkItem[], bodies: Record<string, string>) {
   const client: DirectGraduationClient = {
     query: async () => items,
     getWithBody: async (id) => ({ item: items.find((i) => i.id === id)!, body: bodies[id] ?? null }),
-    graduate: async (id) => { calls.push(`graduate ${id}`); const it = items.find((i) => i.id === id)!; (it as any).graduated = "2026-10-22"; return it; },
-    stage: async (id, to) => { calls.push(`stage ${id} ${to}`); const it = items.find((i) => i.id === id)!; (it as any).stage = to; return it; },
-    note: async (id, text) => { calls.push(`note ${id} ${text}`); return items.find((i) => i.id === id)!; },
+    graduate: async (id) => {
+      calls.push(`graduate ${id}`);
+      const it = items.find((i) => i.id === id)!;
+      (it as any).graduated = "2026-10-22";
+      return it;
+    },
+    stage: async (id, to) => {
+      calls.push(`stage ${id} ${to}`);
+      const it = items.find((i) => i.id === id)!;
+      (it as any).stage = to;
+      return it;
+    },
+    note: async (id, text) => {
+      calls.push(`note ${id} ${text}`);
+      return items.find((i) => i.id === id)!;
+    },
   };
   return { client, calls };
 }
 
 const answer = (workId: string, over: Record<string, unknown>[] = []) => ({
   contributions: [
-    { slug: "compose-stack", title: "Compose stack", summary: "The stack runs with compose up.", body: `## How\n\nOne compose file.\n\n## History\n\n- 2026-10-22: moved the stack to compose, because one command is easier (${workId})` },
-    { slug: "initiative", initiative: true, title: "Dockerize", summary: "Everything runs in containers.", body: `## Scope\n\nContainers.\n\n## History\n\n- 2026-10-22: compose stack delivered` },
+    {
+      slug: "compose-stack",
+      title: "Compose stack",
+      summary: "The stack runs with compose up.",
+      body: `## How\n\nOne compose file.\n\n## History\n\n- 2026-10-22: moved the stack to compose, because one command is easier (${workId})`,
+    },
+    {
+      slug: "initiative",
+      initiative: true,
+      title: "Dockerize",
+      summary: "Everything runs in containers.",
+      body: `## Scope\n\nContainers.\n\n## History\n\n- 2026-10-22: compose stack delivered`,
+    },
     ...over,
   ],
 });
@@ -122,7 +167,8 @@ describe("graduation: preview then confirm", () => {
   let dir: string;
   let roots: KbRoots;
   const inbox = () => join(roots.opsRoot, "inbox", "owner");
-  const sentTopics = () => (existsSync(inbox()) ? readdirSync(inbox()) : []).map((f) => /den_topic_id: (\S+)/.exec(readFileSync(join(inbox(), f), "utf8"))![1]).sort();
+  const sentTopics = () =>
+    (existsSync(inbox()) ? readdirSync(inbox()) : []).map((f) => /den_topic_id: (\S+)/.exec(readFileSync(join(inbox(), f), "utf8"))![1]).sort();
   let init: WorkItem, f: WorkItem, t1: WorkItem, t2: WorkItem;
 
   beforeEach(() => {
@@ -190,7 +236,13 @@ describe("graduation: preview then confirm", () => {
   it("a summary over the cap is cut at a word boundary to 160 characters; the fallback is cut the same way", async () => {
     const long = "The KB gains " + "a thorough description of the compose stack ".repeat(8).trim() + ".";
     const { client } = fakeClient([init, f, t1, t2], { [f.id]: PLAN + RECORD });
-    const own = await previewGraduation({ kb: kbFor(), client, engine: engineOf({ ...answer(f.id), summary: long }).engine, id: f.id as string, today: "2026-10-22" });
+    const own = await previewGraduation({
+      kb: kbFor(),
+      client,
+      engine: engineOf({ ...answer(f.id), summary: long }).engine,
+      id: f.id as string,
+      today: "2026-10-22",
+    });
     expect(own.summary!.length).toBeLessThanOrEqual(160);
     expect(own.summary!.endsWith("…")).toBe(true);
     expect(long.startsWith(own.summary!.slice(0, -1))).toBe(true);
@@ -226,14 +278,20 @@ describe("graduation: preview then confirm", () => {
 
   it("a failing drain stops the preview and the confirm with nothing distilled, sent or archived", async () => {
     const { client, calls } = fakeClient([init, f, t1, t2], { [f.id]: PLAN + RECORD });
-    const bad = async () => { throw new Error("Work API 502"); };
+    const bad = async () => {
+      throw new Error("Work API 502");
+    };
     const { engine, call } = engineOf(answer(f.id));
-    await expect(previewGraduation({ kb: kbFor(), client, engine, id: f.id as string, today: "2026-10-22", drain: bad })).rejects.toThrow(/nothing archived.*Work API 502/);
+    await expect(previewGraduation({ kb: kbFor(), client, engine, id: f.id as string, today: "2026-10-22", drain: bad })).rejects.toThrow(
+      /nothing archived.*Work API 502/,
+    );
     expect(call).not.toHaveBeenCalled();
 
     const p = await previewGraduation({ kb: kbFor(), client, engine, id: f.id as string, today: "2026-10-22" });
     const ship = vi.fn(async () => {});
-    await expect(confirmGraduation({ kb: kbFor(roots), client, roots, wolf: "owner", preview: p, ship, drain: bad })).rejects.toThrow(/nothing archived.*Work API 502/);
+    await expect(confirmGraduation({ kb: kbFor(roots), client, roots, wolf: "owner", preview: p, ship, drain: bad })).rejects.toThrow(
+      /nothing archived.*Work API 502/,
+    );
     expect(ship).not.toHaveBeenCalled();
     expect(calls).toEqual([]);
     expect(sentTopics()).toEqual([]);
@@ -255,7 +313,9 @@ describe("graduation: preview then confirm", () => {
     const { client, calls } = fakeClient([init, f, t1, t2], { [f.id]: PLAN + RECORD });
     const hang = () => new Promise<{ folded: number }>(() => {});
     const { engine, call } = engineOf(answer(f.id));
-    await expect(previewGraduation({ kb: kbFor(), client, engine, id: f.id as string, today: "2026-10-22", drain: hang, drainTimeoutMs: 20 })).rejects.toThrow(/nothing archived.*timed out.*Try again/);
+    await expect(previewGraduation({ kb: kbFor(), client, engine, id: f.id as string, today: "2026-10-22", drain: hang, drainTimeoutMs: 20 })).rejects.toThrow(
+      /nothing archived.*timed out.*Try again/,
+    );
     expect(call).not.toHaveBeenCalled();
     expect(calls).toEqual([]);
   });
@@ -265,25 +325,57 @@ describe("graduation: preview then confirm", () => {
     const { client } = fakeClient([init, f, t1, t2], bodies);
     const first = engineOf(answer(f.id));
     const p = await previewGraduation({ kb: kbFor(), client, engine: first.engine, id: f.id as string, today: "2026-10-22" });
-    const drain = vi.fn(async () => { bodies[f.id as string] = PLAN + RECORD + "\n- Late finding\n"; return { folded: 2 }; });
-    const redo = { contributions: [{ slug: "redo", title: "Redone", summary: "Includes the late finding.", body: `## How\n\nLate finding included.\n\n## History\n\n- 2026-10-22: redone (${f.id})` }] };
+    const drain = vi.fn(async () => {
+      bodies[f.id as string] = PLAN + RECORD + "\n- Late finding\n";
+      return { folded: 2 };
+    });
+    const redo = {
+      contributions: [
+        {
+          slug: "redo",
+          title: "Redone",
+          summary: "Includes the late finding.",
+          body: `## How\n\nLate finding included.\n\n## History\n\n- 2026-10-22: redone (${f.id})`,
+        },
+      ],
+    };
     const second = engineOf(redo);
-    const done = await confirmGraduation({ kb: kbFor(roots), client, roots, wolf: "owner", preview: p, ship: async () => {}, drain, engine: second.engine, today: "2026-10-22" });
+    const done = await confirmGraduation({
+      kb: kbFor(roots),
+      client,
+      roots,
+      wolf: "owner",
+      preview: p,
+      ship: async () => {},
+      drain,
+      engine: second.engine,
+      today: "2026-10-22",
+    });
     expect((second.call.mock.calls[0] as any)[2].prompt).toContain("Late finding");
     expect(done.lateFolded).toBe(2);
     expect(sentTopics()).toEqual([f.id]); // the new distill, not the approved one (which also had the initiative's entry)
   });
 
   it("runs the final feature pass once across preview then confirm, after the drain and before the distill", async () => {
-    const rec = "## Record\n\n### Decisions\n\n- 09:00 [x·Decisions] aaaa bbbb cccc dddd <!-- src:distilled:t1 -->\n- 09:01 [x·Decisions] aaaa bbbb cccc dddd eeee <!-- src:distilled:t2 -->";
+    const rec =
+      "## Record\n\n### Decisions\n\n- 09:00 [x·Decisions] aaaa bbbb cccc dddd <!-- src:distilled:t1 -->\n- 09:01 [x·Decisions] aaaa bbbb cccc dddd eeee <!-- src:distilled:t2 -->";
     const store = new InMemoryWorkRecordStore({ [f.id as string]: { id: f.id as string, title: "Compose", kind: "feature", stage: "shipped", body: rec } });
     const order: string[] = [];
-    const tidy = vi.fn(async () => { order.push("tidy"); return { lines: [{ group: "Decisions", text: "aaaa bbbb cccc dddd eeee", from: ["l1", "l2"] }] }; });
+    const tidy = vi.fn(async () => {
+      order.push("tidy");
+      return { lines: [{ group: "Decisions", text: "aaaa bbbb cccc dddd eeee", from: ["l1", "l2"] }] };
+    });
     const finalPass = (id: string) => finalFeaturePass({ store, engine: { call: tidy } as never, featureId: id, src: "owner" });
-    const drain = vi.fn(async () => { order.push("drain"); return { folded: 0 }; });
+    const drain = vi.fn(async () => {
+      order.push("drain");
+      return { folded: 0 };
+    });
     const { client } = fakeClient([init, f, t1, t2], { [f.id]: PLAN + RECORD });
     const { engine, call } = engineOf(answer(f.id));
-    call.mockImplementation(async (_s: string, schema: { parse: (v: unknown) => unknown }) => { order.push("distill"); return schema.parse(answer(f.id)); });
+    call.mockImplementation(async (_s: string, schema: { parse: (v: unknown) => unknown }) => {
+      order.push("distill");
+      return schema.parse(answer(f.id));
+    });
     const p = await previewGraduation({ kb: kbFor(), client, engine, id: f.id as string, today: "2026-10-22", drain, finalPass });
     await confirmGraduation({ kb: kbFor(roots), client, roots, wolf: "owner", preview: p, ship: async () => {}, drain, finalPass, today: "2026-10-22" });
     expect(tidy).toHaveBeenCalledTimes(1);
@@ -293,14 +385,21 @@ describe("graduation: preview then confirm", () => {
   it("a late fold at confirm without a model stops with nothing archived", async () => {
     const { client, calls } = fakeClient([init, f, t1, t2], { [f.id]: PLAN + RECORD });
     const p = await previewGraduation({ kb: kbFor(), client, engine: engineOf(answer(f.id)).engine, id: f.id as string, today: "2026-10-22" });
-    await expect(confirmGraduation({ kb: kbFor(roots), client, roots, wolf: "owner", preview: p, ship: async () => {}, drain: async () => ({ folded: 1 }) })).rejects.toThrow(/nothing archived/);
+    await expect(
+      confirmGraduation({ kb: kbFor(roots), client, roots, wolf: "owner", preview: p, ship: async () => {}, drain: async () => ({ folded: 1 }) }),
+    ).rejects.toThrow(/nothing archived/);
     expect(calls).toEqual([]);
   });
 
   it("confirm writes the contributions under work-<d>-<id>, the initiative's topic and splits, then graduates and archives", async () => {
     const items = [init, f, t1, t2];
     const { client, calls } = fakeClient(items, { [f.id]: PLAN + RECORD });
-    const extra = { slug: "Compose Healthchecks", title: "Healthcheck policy", summary: "Every service has one.", body: `## Rule\n\nAlways.\n\n## History\n\n- 2026-10-22: added (${f.id})` };
+    const extra = {
+      slug: "Compose Healthchecks",
+      title: "Healthcheck policy",
+      summary: "Every service has one.",
+      body: `## Rule\n\nAlways.\n\n## History\n\n- 2026-10-22: added (${f.id})`,
+    };
     const p = await previewGraduation({ kb: kbFor(), client, engine: engineOf(answer(f.id, [extra])).engine, id: f.id as string, today: "2026-10-22" });
     const ship = vi.fn(async () => {});
     const done = await confirmGraduation({ kb: kbFor(roots), client, roots, wolf: "owner", preview: p, ship });
@@ -311,11 +410,20 @@ describe("graduation: preview then confirm", () => {
     expect(calls.some((c) => c.startsWith(`note ${f.id} Archived on graduation with 2 item(s)`))).toBe(true);
     expect(ship).toHaveBeenCalledWith(f.id); // the feature itself was still in_build: shipped on confirm
     // only the initiative's contribution is anchored, to its work id (the stable subject key)
-    const fileOf = (topic: string) => readFileSync(join(inbox(), readdirSync(inbox()).find((x) => new RegExp(`^${topic}-[0-9a-f]+\\.md$`).test(x))!), "utf8");
+    const fileOf = (topic: string) =>
+      readFileSync(
+        join(
+          inbox(),
+          readdirSync(inbox()).find((x) => new RegExp(`^${topic}-[0-9a-f]+\\.md$`).test(x))!,
+        ),
+        "utf8",
+      );
     expect(fileOf(init.id as string)).toMatch(new RegExp(`^anchor: ${init.id}$`, "m"));
     expect(fileOf(f.id as string)).not.toMatch(/^anchor:/m);
     // the files carry no frontmatter graduation markers: ordinary contributions
-    const file = readdirSync(inbox()).map((x) => readFileSync(join(inbox(), x), "utf8")).join("\n");
+    const file = readdirSync(inbox())
+      .map((x) => readFileSync(join(inbox(), x), "utf8"))
+      .join("\n");
     expect(file).not.toMatch(/graduation:|entry_id:|preserve_body:|part_of:/);
   });
 
@@ -324,7 +432,12 @@ describe("graduation: preview then confirm", () => {
     const fd = { ...f, ...dated } as WorkItem;
     const initd = { ...init, ...dated } as WorkItem;
     const { client } = fakeClient([initd, fd, t1, t2], { [f.id]: PLAN + RECORD });
-    const extra = { slug: "compose-healthchecks", title: "Healthcheck policy", summary: "Every service has one.", body: "## Rule\n\nAlways.\n\n## History\n\n- 2026-10-22: added" };
+    const extra = {
+      slug: "compose-healthchecks",
+      title: "Healthcheck policy",
+      summary: "Every service has one.",
+      body: "## Rule\n\nAlways.\n\n## History\n\n- 2026-10-22: added",
+    };
     const p = await previewGraduation({ kb: kbFor(), client, engine: engineOf(answer(f.id, [extra])).engine, id: f.id as string, today: "2026-11-21" });
     await confirmGraduation({ kb: kbFor(roots), client, roots, wolf: "owner", preview: p, ship: async () => {} });
     const files = readdirSync(inbox()).map((x) => readFileSync(join(inbox(), x), "utf8"));
@@ -350,7 +463,10 @@ describe("graduation: preview then confirm", () => {
     const noFlag = answer(f.id);
     delete (noFlag.contributions[1] as any).initiative; // slug "initiative" stays
     const p1 = await previewGraduation({ kb: kbFor(), client, engine: engineOf(noFlag).engine, id: f.id as string, today: "2026-10-22" });
-    expect(p1.contributions.map((c) => [c.id, c.initiative])).toEqual([[f.id, false], [init.id, true]]);
+    expect(p1.contributions.map((c) => [c.id, c.initiative])).toEqual([
+      [f.id, false],
+      [init.id, true],
+    ]);
 
     const byTitle = answer(f.id);
     Object.assign(byTitle.contributions[1], { slug: "overview", title: "Dockerize" });
@@ -413,7 +529,17 @@ describe("graduation: preview then confirm", () => {
   });
 
   it("the initiative's contribution gets a Delivered list built in code from the link-back notes", async () => {
-    const g = { ...f, id: "work-wp-GGGGGGG", title: "Base image", graduated: "2026-10-05", archived: true, log: [{ at: "x", text: "KB: created kb-wp-CCCCCCC" }, { at: "x", text: "KB: updated kb-wp-DDDDDDD" }] } as unknown as WorkItem;
+    const g = {
+      ...f,
+      id: "work-wp-GGGGGGG",
+      title: "Base image",
+      graduated: "2026-10-05",
+      archived: true,
+      log: [
+        { at: "x", text: "KB: created kb-wp-CCCCCCC" },
+        { at: "x", text: "KB: updated kb-wp-DDDDDDD" },
+      ],
+    } as unknown as WorkItem;
     const { client } = fakeClient([init, g, f, t1, t2], { [f.id]: PLAN + RECORD });
     const p = await previewGraduation({ kb: kbFor(), client, engine: engineOf(answer(f.id)).engine, id: f.id as string, today: "2026-10-22" });
     const ini = p.contributions.find((c) => c.initiative)!;
@@ -425,8 +551,25 @@ describe("graduation: preview then confirm", () => {
   });
 
   it("a model-written Delivered section is merged, not duplicated", async () => {
-    const g = { ...f, id: "work-wp-GGGGGGG", title: "Base image", graduated: "2026-10-05", archived: true, log: [{ at: "x", text: "KB: created kb-wp-CCCCCCC" }] } as unknown as WorkItem;
-    const own = { contributions: [{ slug: "initiative", initiative: true, title: "Dockerize", summary: "Containers.", body: "## Scope\n\nContainers.\n\n## Delivered\n\n- Base image: [[kb-wp-EEEEEEE]]\n\n## History\n\n- 2026-10-22: done" }] };
+    const g = {
+      ...f,
+      id: "work-wp-GGGGGGG",
+      title: "Base image",
+      graduated: "2026-10-05",
+      archived: true,
+      log: [{ at: "x", text: "KB: created kb-wp-CCCCCCC" }],
+    } as unknown as WorkItem;
+    const own = {
+      contributions: [
+        {
+          slug: "initiative",
+          initiative: true,
+          title: "Dockerize",
+          summary: "Containers.",
+          body: "## Scope\n\nContainers.\n\n## Delivered\n\n- Base image: [[kb-wp-EEEEEEE]]\n\n## History\n\n- 2026-10-22: done",
+        },
+      ],
+    };
     const { client } = fakeClient([init, g], { [init.id]: "# Dockerize\n\n## Plan\n\nContainerise.\n" });
     const p = await previewGraduation({ kb: kbFor(), client, engine: engineOf(own).engine, id: init.id as string, today: "2026-10-22" });
     const body = p.contributions[0].body;
@@ -462,15 +605,28 @@ describe("graduation: preview then confirm", () => {
 
 describe("Totals check", () => {
   let dir: string;
-  beforeEach(() => { n = 0; dir = mkdtempSync(join(tmpdir(), "grad-t-")); });
+  beforeEach(() => {
+    n = 0;
+    dir = mkdtempSync(join(tmpdir(), "grad-t-"));
+  });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
-  const body = '# W\n\n## Totals\n<!-- rollup:totals keys="Sets,Volume" -->\n- Sessions: **2**\n- Sets: **44**\n- Volume: **34,843 lb**\n<!-- /rollup:totals -->\n';
+  const body =
+    '# W\n\n## Totals\n<!-- rollup:totals keys="Sets,Volume" -->\n- Sessions: **2**\n- Sets: **44**\n- Volume: **34,843 lb**\n<!-- /rollup:totals -->\n';
   const setup = () => {
     const f = w("feature", "Week 42", null, { stage: "in_build" });
     const t = w("task", "Lower A", f.id);
     return { f, ...fakeClient([f, t], { [f.id]: body }) };
   };
-  const out = (text: string, id: string) => ({ contributions: [{ slug: "week", title: "Week 42 training", summary: "Training week.", body: `## Outcomes\n\n${text}\n\n## History\n\n- 2026-10-22: week 42 done (${id})` }] });
+  const out = (text: string, id: string) => ({
+    contributions: [
+      {
+        slug: "week",
+        title: "Week 42 training",
+        summary: "Training week.",
+        body: `## Outcomes\n\n${text}\n\n## History\n\n- 2026-10-22: week 42 done (${id})`,
+      },
+    ],
+  });
 
   it("a missing value triggers one retry listing it; present after the retry → no warning", async () => {
     const { f, client } = setup();
@@ -527,12 +683,23 @@ describe("Delivered follows retired entries (the Tz00013 case)", () => {
     for (const id of ["kb-wp-Tz00011", "kb-wp-Tz00012"]) writeFileSync(join(d, "entries", `${id}.md`), `---\nid: ${id}\n---\nb`);
     mkdirSync(join(d, "versions", "kb-wp-Tz00010"), { recursive: true });
     writeFileSync(join(d, "versions", "kb-wp-Tz00010", "2026-10-23T17-39-14.001Z-retired.md"), "---\nid: kb-wp-Tz00010\n---\nold");
-    writeFileSync(join(d, "_registry.md"), "## kb-wp-Tz00011\n\n- entries: kb-wp-Tz00011\n- aliases:\n  - howler:work-wp-Tz00013 (2026-10-23 17:39)\n\n## kb-wp-Tz00012\n\n- entries: kb-wp-Tz00012\n- aliases:\n  - howler:work-wp-Tz00013~local-first-pack-topology (2026-10-23 01:24)\n");
+    writeFileSync(
+      join(d, "_registry.md"),
+      "## kb-wp-Tz00011\n\n- entries: kb-wp-Tz00011\n- aliases:\n  - howler:work-wp-Tz00013 (2026-10-23 17:39)\n\n## kb-wp-Tz00012\n\n- entries: kb-wp-Tz00012\n- aliases:\n  - howler:work-wp-Tz00013~local-first-pack-topology (2026-10-23 01:24)\n",
+    );
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
   const init = w("initiative", "Open-source readiness", null);
-  const ss47 = { ...w("feature", "Local-first pack", init.id), id: "work-wp-Tz00013", graduated: "2026-10-23", log: [{ at: "x", text: "KB: created kb-wp-Tz00010" }, { at: "y", text: "KB: created kb-wp-Tz00012" }] } as unknown as WorkItem;
+  const ss47 = {
+    ...w("feature", "Local-first pack", init.id),
+    id: "work-wp-Tz00013",
+    graduated: "2026-10-23",
+    log: [
+      { at: "x", text: "KB: created kb-wp-Tz00010" },
+      { at: "y", text: "KB: created kb-wp-Tz00012" },
+    ],
+  } as unknown as WorkItem;
 
   it("without the mirror the notes are taken as they are (the retired id leaks in)", () => {
     expect(deliveredFor(init, ss47, [init, ss47])[0].links).toEqual(["kb-wp-Tz00010", "kb-wp-Tz00012"]);

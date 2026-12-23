@@ -1,7 +1,15 @@
 import type { ConsolidationConfig } from "./consolidation.js";
 import { defaultWorkStore } from "./session-fold.js";
 import { DEFAULT_CONSOLIDATION, type Engine } from "@wolfpack/engine";
-import { consolidateWorkRecords, appendWorkLog, type WorkRecordOutcome, type WorkRecordStore, WorkPendingState, observationIds, shouldFlushWorkLog } from "../index.js";
+import {
+  consolidateWorkRecords,
+  appendWorkLog,
+  type WorkRecordOutcome,
+  type WorkRecordStore,
+  WorkPendingState,
+  observationIds,
+  shouldFlushWorkLog,
+} from "../index.js";
 import { withPoolLock, settlePool, readPool, safely, type PoolObservation, type Handled, poolKey } from "./pool.js";
 
 /** Append mode batches per target by the memory package's one rule (`shouldFlushWorkLog`): the oldest pending observation decides the age. */
@@ -44,7 +52,16 @@ export async function runWorkStep(a: {
     const key = x.o.work || x.o.feature!;
     groups.set(key, [...(groups.get(key) ?? []), x]);
   }
-  const due = [...groups.values()].filter((g) => a.force || dueToFlush(g.map((x) => x.o), now)).flat();
+  const due = [...groups.values()]
+    .filter(
+      (g) =>
+        a.force ||
+        dueToFlush(
+          g.map((x) => x.o),
+          now,
+        ),
+    )
+    .flat();
   if (due.length === 0 || !a.store) {
     if (due.length > 0) throw new Error("no Work API configured");
     return [];
@@ -56,7 +73,13 @@ export async function runWorkStep(a: {
     ...(a.onProgress ? { onProgress: a.onProgress } : {}),
     now: a.now,
     src: a.src,
-    observations: due.map((x) => ({ id: x.w.id, timestamp: x.w.timestamp, content: x.w.content, ...(x.o.work ? { work: x.o.work } : {}), ...(x.o.feature ? { feature: x.o.feature } : {}) })),
+    observations: due.map((x) => ({
+      id: x.w.id,
+      timestamp: x.w.timestamp,
+      content: x.w.content,
+      ...(x.o.work ? { work: x.o.work } : {}),
+      ...(x.o.feature ? { feature: x.o.feature } : {}),
+    })),
   });
 }
 
@@ -91,7 +114,12 @@ export async function drainWorkObservations(config: DrainWorkConfig): Promise<{ 
     // A hung model or Work API must not hold the lock: after the timeout the late result is ignored.
     let timedOut = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => { timedOut = true; reject(new Error(`timed out after ${Math.round(ms / 1000)}s`)); }, ms); });
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        timedOut = true;
+        reject(new Error(`timed out after ${Math.round(ms / 1000)}s`));
+      }, ms);
+    });
     return Promise.race([drainInner(() => timedOut), timeout]).finally(() => clearTimeout(timer));
   });
   async function drainInner(cancelled: () => boolean): Promise<{ folded: number; discarded: number }> {
@@ -108,10 +136,15 @@ export async function drainWorkObservations(config: DrainWorkConfig): Promise<{ 
       engine,
       store: config.workStore ?? defaultWorkStore(),
       src: config.wolfName ?? "wolf",
-      obs: mine.map((o) => ({ o, w: { id: idOf.get(o)!, timestamp: o.timestamp, content: o.content, work: (o.work ?? o.feature)!, ...(o.feature ? { feature: o.feature } : {}) } })),
+      obs: mine.map((o) => ({
+        o,
+        w: { id: idOf.get(o)!, timestamp: o.timestamp, content: o.content, work: (o.work ?? o.feature)!, ...(o.feature ? { feature: o.feature } : {}) },
+      })),
       onProgress,
     });
-    for (const o of outcomes) if (o.status === "written") safely(() => config.onRecord?.({ work: o.target ?? o.work, observationCount: o.ids.length, ...(o.chars !== undefined ? { chars: o.chars } : {}) }));
+    for (const o of outcomes)
+      if (o.status === "written")
+        safely(() => config.onRecord?.({ work: o.target ?? o.work, observationCount: o.ids.length, ...(o.chars !== undefined ? { chars: o.chars } : {}) }));
     const status = new Map(outcomes.flatMap((o) => o.ids.map((id) => [id, o] as const)));
     const handled: Handled[] = [];
     let discarded = 0;
@@ -131,4 +164,3 @@ export async function drainWorkObservations(config: DrainWorkConfig): Promise<{ 
     return { folded: handled.length - discarded, discarded };
   }
 }
-

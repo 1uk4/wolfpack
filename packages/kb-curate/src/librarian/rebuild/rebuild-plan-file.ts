@@ -15,8 +15,19 @@ import { z } from "zod";
 import type { KbRoots } from "@wolfpack/kb-store/shared";
 import type { Section } from "@wolfpack/kb-core/knowledge";
 import {
-  planRebuild, renderProposal, loadGrouped, listEntryIds, currentTreeStart, commitRebuild, listRebuildBackups,
-  type Namer, type RebuildEntry, type RebuildFold, type RebuildMove, type RebuildPlan, type CommitHooks,
+  planRebuild,
+  renderProposal,
+  loadGrouped,
+  listEntryIds,
+  currentTreeStart,
+  commitRebuild,
+  listRebuildBackups,
+  type Namer,
+  type RebuildEntry,
+  type RebuildFold,
+  type RebuildMove,
+  type RebuildPlan,
+  type CommitHooks,
 } from "./rebuild.js";
 import { unit, meanVec } from "../tree/tree-rules.js";
 import { readSections, readEntryFile, copyDomainBackup } from "@wolfpack/kb-store/store";
@@ -68,17 +79,30 @@ export interface PlanFile {
 
 /** sha256 over the sorted `id:contentHash` of the domain's entry files (content, not section lines: a rebuild's own writes do not change it). */
 function entrySetFingerprint(roots: KbRoots, domain: string): string {
-  const lines = listEntryIds(join(roots.kbBase, "domains"), domain).map((id) => `${id}:${entryHashOf(readEntryFile(roots, domain, id) ?? (() => { throw new Error(`ENOENT: entry ${domain}/${id} vanished while fingerprinting`); })())}`);
+  const lines = listEntryIds(join(roots.kbBase, "domains"), domain).map(
+    (id) =>
+      `${id}:${entryHashOf(
+        readEntryFile(roots, domain, id) ??
+          (() => {
+            throw new Error(`ENOENT: entry ${domain}/${id} vanished while fingerprinting`);
+          })(),
+      )}`,
+  );
   return createHash("sha256").update(lines.sort().join("\n")).digest("hex");
 }
 
 /** The domain's own sections as stored now (centroids excluded). */
 function baseSectionsHash(roots: KbRoots, domain: string): string {
-  const mine = readSections(roots).filter((s) => String(s.domain) === domain).map(({ centroid: _c, ...rest }) => rest);
+  const mine = readSections(roots)
+    .filter((s) => String(s.domain) === domain)
+    .map(({ centroid: _c, ...rest }) => rest);
   return createHash("sha256").update(JSON.stringify(mine)).digest("hex");
 }
 
-function serializePlan(plan: RebuildPlan, meta: { partitionerUsed?: boolean; flags: PlanFlags; roots: KbRoots; codeVersion: string; createdAt?: string }): PlanFile {
+function serializePlan(
+  plan: RebuildPlan,
+  meta: { partitionerUsed?: boolean; flags: PlanFlags; roots: KbRoots; codeVersion: string; createdAt?: string },
+): PlanFile {
   return {
     version: PLAN_FILE_VERSION,
     domain: plan.domain,
@@ -91,7 +115,8 @@ function serializePlan(plan: RebuildPlan, meta: { partitionerUsed?: boolean; fla
     grouped: [...plan.grouped].sort(),
     moves: plan.moves,
     crossMoves: plan.crossMoves,
-    dissolved: plan.dissolved, folds: plan.folds,
+    dissolved: plan.dissolved,
+    folds: plan.folds,
     oldSectionCount: plan.oldSectionCount ?? 0,
     fileIds: plan.fileIds ?? [],
     entrySetHash: entrySetFingerprint(meta.roots, plan.domain),
@@ -106,7 +131,11 @@ function serializePlan(plan: RebuildPlan, meta: { partitionerUsed?: boolean; fla
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const FlagsSchema = z.object({
-  from: z.enum(["current", "scratch"]), applyCrossMoves: z.boolean(), approvedCrossMoves: z.array(z.string()), allowCollapse: z.boolean(), allowKmeansFallback: z.boolean(),
+  from: z.enum(["current", "scratch"]),
+  applyCrossMoves: z.boolean(),
+  approvedCrossMoves: z.array(z.string()),
+  allowCollapse: z.boolean(),
+  allowKmeansFallback: z.boolean(),
 });
 const MoveSchema = z.object({}).loose();
 const PlanSchema = z.object({
@@ -122,15 +151,27 @@ const PlanSchema = z.object({
   moves: z.array(MoveSchema),
   crossMoves: z.array(MoveSchema),
   dissolved: z.array(z.string()).default([]),
-  folds: z.array(z.object({
-    id: z.string(), title: z.string(), into: z.string(), intoTitle: z.string(),
-    intoPath: z.array(z.string()).optional(), cos: z.number(),
-  })).default([]),
+  folds: z
+    .array(
+      z.object({
+        id: z.string(),
+        title: z.string(),
+        into: z.string(),
+        intoTitle: z.string(),
+        intoPath: z.array(z.string()).optional(),
+        cos: z.number(),
+      }),
+    )
+    .default([]),
   oldSectionCount: z.number(),
   fileIds: z.array(z.string()),
   entrySetHash: z.string(),
   baseSectionsHash: z.string(),
-  engine: z.object({ partitionerUsed: z.boolean(), partitionerFallbacks: z.array(z.object({ id: z.string(), reason: z.string() })), namerFallbacks: z.array(z.string()) }),
+  engine: z.object({
+    partitionerUsed: z.boolean(),
+    partitionerFallbacks: z.array(z.object({ id: z.string(), reason: z.string() })),
+    namerFallbacks: z.array(z.string()),
+  }),
 });
 
 /** Read and validate a plan file: version, shape, a safe domain name, and every assigned section present in the tree. Throws before anything is touched. */
@@ -138,9 +179,16 @@ export function loadPlanFile(path: string): PlanFile {
   const text = readState(path);
   if (text === null) throw new Error(`ENOENT: no such rebuild plan ${path}`);
   const raw = JSON.parse(text) as { version?: unknown };
-  if (raw.version !== PLAN_FILE_VERSION) throw new Error(`rebuild plan ${path}: unsupported version ${String(raw.version)} (this code reads ${PLAN_FILE_VERSION})`);
+  if (raw.version !== PLAN_FILE_VERSION)
+    throw new Error(`rebuild plan ${path}: unsupported version ${String(raw.version)} (this code reads ${PLAN_FILE_VERSION})`);
   const r = PlanSchema.safeParse(raw);
-  if (!r.success) throw new PlanRefusedError(`invalid rebuild plan ${path}: ${r.error.issues.slice(0, 3).map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
+  if (!r.success)
+    throw new PlanRefusedError(
+      `invalid rebuild plan ${path}: ${r.error.issues
+        .slice(0, 3)
+        .map((i) => `${i.path.join(".")}: ${i.message}`)
+        .join("; ")}`,
+    );
   const p = r.data as unknown as PlanFile;
   const ids = new Set(p.tree.map((s) => String(s.id)));
   const unknown = p.assignment.find(([, sec]) => !ids.has(sec));
@@ -151,12 +199,28 @@ export function loadPlanFile(path: string): PlanFile {
 /** Rehydrate the maps and sets commitRebuild reads. Centroids are empty: derived data, recomputed by the next bootstrap/reorg. */
 function toRebuildPlan(p: PlanFile): RebuildPlan {
   return {
-    domain: p.domain, entries: [], dissolved: p.dissolved ?? [], folds: p.folds ?? [],
+    domain: p.domain,
+    entries: [],
+    dissolved: p.dissolved ?? [],
+    folds: p.folds ?? [],
     state: { sections: p.tree.map((s) => ({ ...s, centroid: [] }) as Section), assignment: new Map(p.assignment) },
-    moves: p.moves, crossMoves: p.crossMoves, unmatchedApprovals: [], blockedApprovals: [], rejected: [],
-    leftovers: new Map(), splitChildren: new Map(), unnamed: [], grouped: new Map(p.grouped),
-    reused: new Set(), labelKept: new Set(), noSubject: new Set(), judged: [], initialTitles: new Map(),
-    from: p.flags.from, oldSectionCount: p.oldSectionCount, fileIds: p.fileIds,
+    moves: p.moves,
+    crossMoves: p.crossMoves,
+    unmatchedApprovals: [],
+    blockedApprovals: [],
+    rejected: [],
+    leftovers: new Map(),
+    splitChildren: new Map(),
+    unnamed: [],
+    grouped: new Map(p.grouped),
+    reused: new Set(),
+    labelKept: new Set(),
+    noSubject: new Set(),
+    judged: [],
+    initialTitles: new Map(),
+    from: p.flags.from,
+    oldSectionCount: p.oldSectionCount,
+    fileIds: p.fileIds,
   };
 }
 
@@ -164,9 +228,18 @@ function toRebuildPlan(p: PlanFile): RebuildPlan {
 function setCentroids(plan: RebuildPlan, vectors: EntryVector[]): void {
   const vec = new Map(vectors.filter((v) => v.domain === plan.domain).map((v) => [v.entryId, v.vector]));
   const direct = new Map<string, number[][]>();
-  for (const [e, sec] of plan.state.assignment) { const v = vec.get(e); if (v) direct.set(sec, [...(direct.get(sec) ?? []), v]); }
-  const sub = (id: string): number[][] => [...(direct.get(id) ?? []), ...plan.state.sections.filter((c) => String(c.parent) === id).flatMap((c) => sub(String(c.id)))];
-  for (const s of plan.state.sections) { const vs = sub(String(s.id)); if (vs.length) s.centroid = unit(meanVec(vs)); }
+  for (const [e, sec] of plan.state.assignment) {
+    const v = vec.get(e);
+    if (v) direct.set(sec, [...(direct.get(sec) ?? []), v]);
+  }
+  const sub = (id: string): number[][] => [
+    ...(direct.get(id) ?? []),
+    ...plan.state.sections.filter((c) => String(c.parent) === id).flatMap((c) => sub(String(c.id))),
+  ];
+  for (const s of plan.state.sections) {
+    const vs = sub(String(s.id));
+    if (vs.length) s.centroid = unit(meanVec(vs));
+  }
 }
 
 export interface PreviewOptions {
@@ -189,28 +262,49 @@ export async function previewToFile(o: PreviewOptions): Promise<{ planId: string
   const oldSections = readSections(o.roots).filter((s) => String(s.domain) === o.domain);
   const start = o.flags.from === "current" ? currentTreeStart(oldSections, o.entries, o.domain) : undefined;
   const plan = await planRebuild({
-    domain: o.domain, entries: o.entries, namer: o.namer, notify: o.notify, start,
-    applyCrossMoves: o.flags.applyCrossMoves, approvedCrossMoves: o.flags.approvedCrossMoves,
-    partitioner: o.partitioner, splitCache: o.splitCache, diagnostics: true,
-    grouped: loadGrouped(domainsRoot, o.domain), oldSections,
+    domain: o.domain,
+    entries: o.entries,
+    namer: o.namer,
+    notify: o.notify,
+    start,
+    applyCrossMoves: o.flags.applyCrossMoves,
+    approvedCrossMoves: o.flags.approvedCrossMoves,
+    partitioner: o.partitioner,
+    splitCache: o.splitCache,
+    diagnostics: true,
+    grouped: loadGrouped(domainsRoot, o.domain),
+    oldSections,
   });
   plan.fileIds = fileIds;
   plan.oldSectionCount = oldSections.length;
   const fell = plan.judged.filter((j) => j.fallbackReason);
   if (fell.length && !o.flags.allowKmeansFallback) {
-    throw new Error(`rebuild preview: ${fell.length} section(s) fell back to k-means because the LLM split proposal failed (${fell.map((j) => `${j.id}: ${j.fallbackReason}`).join("; ")}); no plan written. Re-run, or allow the k-means fallback`);
+    throw new Error(
+      `rebuild preview: ${fell.length} section(s) fell back to k-means because the LLM split proposal failed (${fell.map((j) => `${j.id}: ${j.fallbackReason}`).join("; ")}); no plan written. Re-run, or allow the k-means fallback`,
+    );
   }
   if (plan.unnamed.length && !o.flags.allowKmeansFallback) {
-    throw new Error(`rebuild preview: ${plan.unnamed.length} section(s) were auto-titled because the namer call failed (${plan.unnamed.join(", ")}); no plan written. Re-run, or allow the fallback`);
+    throw new Error(
+      `rebuild preview: ${plan.unnamed.length} section(s) were auto-titled because the namer call failed (${plan.unnamed.join(", ")}); no plan written. Re-run, or allow the fallback`,
+    );
   }
   const file0 = serializePlan(plan, { partitionerUsed: !!o.partitioner, flags: o.flags, roots: o.roots, codeVersion: o.codeVersion });
   const planId = `${o.domain}-${backupStamp(new Date(file0.createdAt))}`;
   ensureDir(o.outDir);
-  const file = join(o.outDir, `${planId}.json`), mdFile = join(o.outDir, `${planId}.md`);
+  const file = join(o.outDir, `${planId}.json`),
+    mdFile = join(o.outDir, `${planId}.md`);
   writeState(file, JSON.stringify(file0, null, 1));
   const warn = [
-    ...(file0.engine.namerFallbacks.length ? [`WARNING: ${file0.engine.namerFallbacks.length} section${file0.engine.namerFallbacks.length === 1 ? "" : "s"} auto-titled, the model was unreachable (${file0.engine.namerFallbacks.join(", ")})`] : []),
-    ...(file0.engine.partitionerFallbacks.length ? [`WARNING: ${file0.engine.partitionerFallbacks.length} section${file0.engine.partitionerFallbacks.length === 1 ? "" : "s"} split by k-means fallback, the LLM proposal failed (${file0.engine.partitionerFallbacks.map((f) => f.id).join(", ")})`] : []),
+    ...(file0.engine.namerFallbacks.length
+      ? [
+          `WARNING: ${file0.engine.namerFallbacks.length} section${file0.engine.namerFallbacks.length === 1 ? "" : "s"} auto-titled, the model was unreachable (${file0.engine.namerFallbacks.join(", ")})`,
+        ]
+      : []),
+    ...(file0.engine.partitionerFallbacks.length
+      ? [
+          `WARNING: ${file0.engine.partitionerFallbacks.length} section${file0.engine.partitionerFallbacks.length === 1 ? "" : "s"} split by k-means fallback, the LLM proposal failed (${file0.engine.partitionerFallbacks.map((f) => f.id).join(", ")})`,
+        ]
+      : []),
     `Engine: partitioner ${file0.engine.partitionerUsed ? "LLM" : "k-means only"}; namer ${file0.engine.namerFallbacks.length ? "LLM with auto-title fallbacks" : "LLM"}`,
   ];
   writeState(mdFile, `${warn.join("\n")}\n\n${renderProposal(plan)}`);
@@ -230,23 +324,40 @@ export interface ApplyOptions extends Pick<CommitHooks, "vectorOf" | "notify" | 
   now?: () => Date;
 }
 
-export function applyPlanFile(roots: KbRoots, planPath: string, o: ApplyOptions): { stamp: string; entriesWritten: number; orphansPlaced: string[]; backupDir: string } {
+export function applyPlanFile(
+  roots: KbRoots,
+  planPath: string,
+  o: ApplyOptions,
+): { stamp: string; entriesWritten: number; orphansPlaced: string[]; backupDir: string } {
   const p = loadPlanFile(planPath);
   if (o.expectFlags && !same(o.expectFlags, p.flags)) {
-    throw new PlanRefusedError(`rebuild apply: the flags differ from the plan's (plan: ${JSON.stringify(p.flags)}; expected: ${JSON.stringify(o.expectFlags)}); nothing was written`);
+    throw new PlanRefusedError(
+      `rebuild apply: the flags differ from the plan's (plan: ${JSON.stringify(p.flags)}; expected: ${JSON.stringify(o.expectFlags)}); nothing was written`,
+    );
   }
   if (entrySetFingerprint(roots, p.domain) !== p.entrySetHash) {
-    throw new PlanRefusedError("rebuild apply: the entry set changed since the plan was made (an entry was added, removed or edited); nothing was written. Preview again");
+    throw new PlanRefusedError(
+      "rebuild apply: the entry set changed since the plan was made (an entry was added, removed or edited); nothing was written. Preview again",
+    );
   }
   if (baseSectionsHash(roots, p.domain) !== p.baseSectionsHash) {
-    throw new PlanRefusedError("rebuild apply: the domain's sections changed since the plan was made (a reorg or another rebuild); nothing was written. Preview again");
+    throw new PlanRefusedError(
+      "rebuild apply: the domain's sections changed since the plan was made (a reorg or another rebuild); nothing was written. Preview again",
+    );
   }
   const stamp = backupStamp(o.now?.()); // read once: the copy dir, the restore point and the returned stamp share it
   const copy = join(o.backupDir, stamp);
   copyDomainBackup(roots, p.domain, copy);
   const plan = toRebuildPlan(p);
   if (o.vectors) setCentroids(plan, o.vectors);
-  const r = commitRebuild(roots, plan, { allowCollapse: p.flags.allowCollapse, vectorOf: o.vectorOf, notify: o.notify, writeFile: o.writeFile, rename: o.rename, stamp });
+  const r = commitRebuild(roots, plan, {
+    allowCollapse: p.flags.allowCollapse,
+    vectorOf: o.vectorOf,
+    notify: o.notify,
+    writeFile: o.writeFile,
+    rename: o.rename,
+    stamp,
+  });
   if (!listRebuildBackups(roots).includes(stamp)) throw new Error("rebuild apply: committed, but no restore point was recorded");
   return { stamp, ...r, backupDir: copy };
 }

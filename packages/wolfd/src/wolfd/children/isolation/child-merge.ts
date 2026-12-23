@@ -74,7 +74,11 @@ export async function mergeIfShipped(ctx: ChildCtx, rec: ChildRecord, attempt = 
 function retryStageLater(ctx: ChildCtx, rec: ChildRecord, attempt: number): void {
   const key = `stage:${rec.id}`;
   if (ctx.closed || ctx.retries.has(key)) return;
-  ctx.retries.after(key, Math.min(30_000, (ctx.opts.retryBaseMs ?? 500) * 2 ** (attempt - 1)), () => void mergeIfShipped(ctx, rec, attempt).catch((e) => ctx.port.onError(e)));
+  ctx.retries.after(
+    key,
+    Math.min(30_000, (ctx.opts.retryBaseMs ?? 500) * 2 ** (attempt - 1)),
+    () => void mergeIfShipped(ctx, rec, attempt).catch((e) => ctx.port.onError(e)),
+  );
 }
 
 /** Why `rec`'s worktree cannot be changed right now (a conflict worker holds it), or undefined. */
@@ -121,14 +125,22 @@ export async function mergeRec(ctx: ChildCtx, rec: ChildRecord, notify = true): 
       tried();
       return say(homeText(rec, ws));
     }
-    if (isActive(rec)) return say(`Not merged yet: sub-agent "${rec.name}" is still ${rec.state}. Its branch is merged when it finishes (the task has shipped); or stop it and call subagent_merge({ name: "${rec.name}", action: "retry" }).`);
+    if (isActive(rec))
+      return say(
+        `Not merged yet: sub-agent "${rec.name}" is still ${rec.state}. Its branch is merged when it finishes (the task has shipped); or stop it and call subagent_merge({ name: "${rec.name}", action: "retry" }).`,
+      );
     const held = heldBy(ctx, rec);
     if (held) return say(`Not merged: ${held}. When it finishes the branch is merged again.`);
     let n = 0;
     let notes: string[] | undefined;
     try {
       n = Number(await gitOk(feature.path, ["rev-list", "--count", `${feature.branch}..${ws.branch}`]));
-      const res = await mergeChild(ws, feature, {}, { autosquash: ctx.opts.autosquash === true, ...(ctx.opts.mergeStyle ? { merge: ctx.opts.mergeStyle } : {}) });
+      const res = await mergeChild(
+        ws,
+        feature,
+        {},
+        { autosquash: ctx.opts.autosquash === true, ...(ctx.opts.mergeStyle ? { merge: ctx.opts.mergeStyle } : {}) },
+      );
       if (!res.ok) {
         ctx.log.append(rec.id, "system", "parent", "error", `merge conflict: ${res.files.join(", ")}`);
         ctx.port.onError(new Error(`subagent ${rec.id} not merged: merge conflict: ${res.files.join(", ")}`));
@@ -166,7 +178,8 @@ export async function cleanupFinished(ctx: ChildCtx, rec: ChildRecord): Promise<
   const removed = await withWorktreeLock(ctx, rec.id, async (): Promise<boolean> => {
     const ws = rec.workspace;
     if (!ws || ctx.closed) return false;
-    const busy = (): boolean => isActive(rec) || ctx.starting.has(rec.id) || ctx.merging.has(rec.id) || (ctx.resumeIntent.get(rec.id) ?? 0) > 0 || heldBy(ctx, rec) !== undefined;
+    const busy = (): boolean =>
+      isActive(rec) || ctx.starting.has(rec.id) || ctx.merging.has(rec.id) || (ctx.resumeIntent.get(rec.id) ?? 0) > 0 || heldBy(ctx, rec) !== undefined;
     const keep = (why: string): false => (ctx.log.append(rec.id, "system", "parent", "error", `worktree ${ws.path} kept: ${why}`), false);
     if (busy()) return false;
     const feature = featureWsOf(ctx, rec);
@@ -196,12 +209,21 @@ export async function cleanupFinished(ctx: ChildCtx, rec: ChildRecord): Promise<
 }
 
 /** What the tool's gate needs to know before an abandon: the branch and its unmerged commits (undefined count: could not be counted, so ask). Undefined when there is nothing to abandon. */
-export async function abandonInfo(ctx: ChildCtx, callerConversationId: string, name: string): Promise<{ branch: string; unmerged: number | undefined; dirty: number | undefined; refusal?: string } | undefined> {
+export async function abandonInfo(
+  ctx: ChildCtx,
+  callerConversationId: string,
+  name: string,
+): Promise<{ branch: string; unmerged: number | undefined; dirty: number | undefined; refusal?: string } | undefined> {
   const parent = ctx.port.threadOfConversation(callerConversationId);
   const rec = parent && name?.trim() ? byName(ctx.records, parent.summary.id, name.trim()) : undefined;
   if (!rec?.workspace) return undefined;
   const held = heldBy(ctx, rec);
-  return { branch: rec.workspace.branch, unmerged: await unmergedCount(rec, featureWsOf(ctx, rec)?.branch), dirty: await dirtyCount(rec), ...(held ? { refusal: `Not abandoned: ${held}. Stop it first, or wait for it to finish.` } : {}) };
+  return {
+    branch: rec.workspace.branch,
+    unmerged: await unmergedCount(rec, featureWsOf(ctx, rec)?.branch),
+    dirty: await dirtyCount(rec),
+    ...(held ? { refusal: `Not abandoned: ${held}. Stop it first, or wait for it to finish.` } : {}),
+  };
 }
 
 /** Why an abandon must not go ahead (unconfirmed unmerged work, a conflict worker in the worktree), or undefined. */
@@ -209,7 +231,8 @@ export async function abandonRefusal(ctx: ChildCtx, rec: ChildRecord, confirmed:
   if (!rec.workspace) return undefined;
   const held = heldBy(ctx, rec);
   if (held) return `Not abandoned: ${held}. Stop it first, or wait for it to finish.`;
-  if (!confirmed && ((await unmergedCount(rec, featureWsOf(ctx, rec)?.branch)) !== 0 || (await dirtyCount(rec)) !== 0)) return `Not abandoned: ${rec.workspace.branch} has unmerged commits or uncommitted files and the owner has not confirmed.`;
+  if (!confirmed && ((await unmergedCount(rec, featureWsOf(ctx, rec)?.branch)) !== 0 || (await dirtyCount(rec)) !== 0))
+    return `Not abandoned: ${rec.workspace.branch} has unmerged commits or uncommitted files and the owner has not confirmed.`;
   return undefined;
 }
 
@@ -255,11 +278,25 @@ export async function mergeByName(ctx: ChildCtx, callerConversationId: string, n
     case "resolve": {
       if (!feature) return fail(`"${rec.name}" is a home child with no feature branch to rebase onto.`);
       const active = activeResolver(ctx.records, rec);
-      if (active) return fail(`A conflict worker ("${active.name}", ${active.state}) is already resolving ${rec.workspace.branch}. Wait for it, or stop it first.`);
+      if (active)
+        return fail(`A conflict worker ("${active.name}", ${active.state}) is already resolving ${rec.workspace.branch}. Wait for it, or stop it first.`);
       const taken = ctx.records.filter((r) => r.parentThreadId === parent.summary.id).some((r) => r.name === `${rec.name}-resolve`);
-      const out = await spawn(ctx, callerConversationId, { agent: "worker", task: conflictBrief(rec.workspace, feature), name: taken ? `${rec.name}-resolve-${randomUUID().slice(0, 4)}` : `${rec.name}-resolve`, cwd: rec.workspace.path, isolation: "none" }, { resolves: rec.id });
+      const out = await spawn(
+        ctx,
+        callerConversationId,
+        {
+          agent: "worker",
+          task: conflictBrief(rec.workspace, feature),
+          name: taken ? `${rec.name}-resolve-${randomUUID().slice(0, 4)}` : `${rec.name}-resolve`,
+          cwd: rec.workspace.path,
+          isolation: "none",
+        },
+        { resolves: rec.id },
+      );
       if (out.isError) return out;
-      return { text: `A worker is resolving the conflict in ${rec.workspace.path}; when it finishes, ${rec.workspace.branch} is merged again and you are told the outcome.` };
+      return {
+        text: `A worker is resolving the conflict in ${rec.workspace.path}; when it finishes, ${rec.workspace.branch} is merged again and you are told the outcome.`,
+      };
     }
     default:
       return fail(`action must be "retry", "resolve", "manual" or "abandon", got ${JSON.stringify(action)}`);

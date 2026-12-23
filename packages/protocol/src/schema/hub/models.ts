@@ -5,30 +5,32 @@ import { z } from "zod";
  * Readers are tolerant: console, desktop and hub deploy separately. An older hub sends no `kind` or `codingChat`, so `kind` defaults to "chat" (the only kind
  * it ever listed) and `codingChat` to `kind === "chat"`; unknown keys from a newer hub are stripped, never refused; a kind this reader does not know becomes "other" and the catalog drops that row (never offered in a picker). The hub still emits every field.
  */
-export const ModelRowSchema = z.object({
-  provider: z.string().min(1),
-  id: z.string().min(1),
-  /** The name to show. */
-  label: z.string().min(1),
-  /** Tokens. Absent when unknown. */
-  contextWindow: z.number().int().positive().optional(),
-  /** True when the model costs nothing to call. */
-  free: z.boolean().optional(),
-  /** What the model does. Only "chat" models can run a thread. */
-  kind: z.enum(["chat", "speech", "embedding", "other"]).default("chat").catch("other"),
-  /** True for a chat model that can drive a coding thread. Never true for speech or embedding. */
-  codingChat: z.boolean().optional(),
-  /** Whether the machine asked about (`?wolf=` or `?machine=`) can call it now: a key or a subscription transport. Absent when no machine was asked about. */
-  reachable: z.boolean().optional(),
-  /** Why `reachable` is false: no key on the machine, the engine cannot run this provider yet, or the machine is not known to the hub. */
-  reason: z.enum(["no-key", "not-supported", "machine-unknown"]).optional(),
-  /** A few words on what the model is for (shown in the picker). Absent when the hub has none. */
-  hint: z.string().optional(),
-  /** USD per million tokens (input, output), from the hub's default price table. Absent when the table has no rate for the model. */
-  price: z.object({ input: z.number(), output: z.number() }).optional(),
-  /** The model new wolves and threads start on. Exactly one row has it. */
-  default: z.boolean().optional(),
-}).transform((r) => ({ ...r, codingChat: r.kind === "chat" && (r.codingChat ?? true) }));
+export const ModelRowSchema = z
+  .object({
+    provider: z.string().min(1),
+    id: z.string().min(1),
+    /** The name to show. */
+    label: z.string().min(1),
+    /** Tokens. Absent when unknown. */
+    contextWindow: z.number().int().positive().optional(),
+    /** True when the model costs nothing to call. */
+    free: z.boolean().optional(),
+    /** What the model does. Only "chat" models can run a thread. */
+    kind: z.enum(["chat", "speech", "embedding", "other"]).default("chat").catch("other"),
+    /** True for a chat model that can drive a coding thread. Never true for speech or embedding. */
+    codingChat: z.boolean().optional(),
+    /** Whether the machine asked about (`?wolf=` or `?machine=`) can call it now: a key or a subscription transport. Absent when no machine was asked about. */
+    reachable: z.boolean().optional(),
+    /** Why `reachable` is false: no key on the machine, the engine cannot run this provider yet, or the machine is not known to the hub. */
+    reason: z.enum(["no-key", "not-supported", "machine-unknown"]).optional(),
+    /** A few words on what the model is for (shown in the picker). Absent when the hub has none. */
+    hint: z.string().optional(),
+    /** USD per million tokens (input, output), from the hub's default price table. Absent when the table has no rate for the model. */
+    price: z.object({ input: z.number(), output: z.number() }).optional(),
+    /** The model new wolves and threads start on. Exactly one row has it. */
+    default: z.boolean().optional(),
+  })
+  .transform((r) => ({ ...r, codingChat: r.kind === "chat" && (r.codingChat ?? true) }));
 export type ModelRow = z.infer<typeof ModelRowSchema>;
 
 /** GET /v1/models: the hub's model catalog (work-wolfpack-H1bKCYW). `source` says where the list came from; today it is always the hub's built-in list. */

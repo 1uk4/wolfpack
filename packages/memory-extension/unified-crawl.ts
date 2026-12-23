@@ -119,7 +119,13 @@ export default function createCrawlExtension(config: CrawlConfig, context: Exten
           if (args.depth !== undefined) hints.push(`depth=${args.depth}`);
           const declared = declaredDomains();
           return text(
-            buildCrawlDirective({ src: args.path, ...(context.workspace ? { cwd: context.workspace } : {}), domains: declared ? [...declared] : null, defaultDomain, hints }),
+            buildCrawlDirective({
+              src: args.path,
+              ...(context.workspace ? { cwd: context.workspace } : {}),
+              domains: declared ? [...declared] : null,
+              defaultDomain,
+              hints,
+            }),
           );
         },
       }),
@@ -129,7 +135,10 @@ export default function createCrawlExtension(config: CrawlConfig, context: Exten
         ...docs.plan,
         async execute(args: DraftOptions, ctx: ToolContext) {
           await service.refreshDomains();
-          { const refused = domainsRefusal(); if (refused) return refused; }
+          {
+            const refused = domainsRefusal();
+            if (refused) return refused;
+          }
           if (!core.isDir(args.path)) return fail(`source is not a directory: ${args.path}`);
           begin(ctx);
           try {
@@ -160,7 +169,10 @@ export default function createCrawlExtension(config: CrawlConfig, context: Exten
         ...docs.validate,
         async execute(args: { planPath?: string }) {
           await service.refreshDomains();
-          { const refused = domainsRefusal(); if (refused) return refused; }
+          {
+            const refused = domainsRefusal();
+            if (refused) return refused;
+          }
           try {
             const r = core.validate(args.planPath);
             return text(r.ok ? "GATE PASSES — plan is ready to run." : `GATE FAILS:\n  ${r.failures.join("\n  ")}`, { details: r });
@@ -175,7 +187,10 @@ export default function createCrawlExtension(config: CrawlConfig, context: Exten
         ...docs.finalize,
         async execute(args: { planPath?: string }, ctx: ToolContext) {
           await service.refreshDomains();
-          { const refused = domainsRefusal(); if (refused) return refused; }
+          {
+            const refused = domainsRefusal();
+            if (refused) return refused;
+          }
           try {
             const r = core.finalize(args.planPath);
             if (!r.ok) return text(`CANNOT FINALIZE — fix these first:\n  ${r.failures.join("\n  ")}`, { details: r });

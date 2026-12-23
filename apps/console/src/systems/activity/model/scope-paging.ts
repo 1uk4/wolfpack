@@ -3,5 +3,5 @@ export const MIN_SCOPED_ROWS = 10;
 export const MAX_EXTRA_PAGES = 5;
 
 export function wantMorePages(s: { scoped: boolean; matches: number; nextCursor: string | undefined; extraPages: number }): boolean {
-	return s.scoped && !!s.nextCursor && s.matches < MIN_SCOPED_ROWS && s.extraPages < MAX_EXTRA_PAGES;
+  return s.scoped && !!s.nextCursor && s.matches < MIN_SCOPED_ROWS && s.extraPages < MAX_EXTRA_PAGES;
 }

@@ -9,7 +9,16 @@
 import WebSocket from "ws";
 import { detectLaptop } from "./laptop.js";
 import { machineName } from "@wolfpack/client/node";
-import { LINK_PATH, LINK_PROTOCOL_VERSION, encodeLinkFrame, parseLinkFrame, type LinkFrame, type LinkReceipt, type LinkWelcome, type LinkWolf } from "@wolfpack/protocol";
+import {
+  LINK_PATH,
+  LINK_PROTOCOL_VERSION,
+  encodeLinkFrame,
+  parseLinkFrame,
+  type LinkFrame,
+  type LinkReceipt,
+  type LinkWelcome,
+  type LinkWolf,
+} from "@wolfpack/protocol";
 import type { CommandKind, ContributionQueuedBody, LinkCmd, LinkCmdResult, ReportedInstance } from "@wolfpack/protocol";
 import type { ContributionOutbox } from "../ports/outbox.js";
 
@@ -160,7 +169,13 @@ export class HubLink {
   }
 
   status(): LinkStatus {
-    return { state: this.st, ...(this.detail ? { detail: this.detail } : {}), attempts: this.failures, nextRetryInMs: this.retryAt === null ? null : Math.max(0, this.retryAt - Date.now()), parked: this.parked.size };
+    return {
+      state: this.st,
+      ...(this.detail ? { detail: this.detail } : {}),
+      attempts: this.failures,
+      nextRetryInMs: this.retryAt === null ? null : Math.max(0, this.retryAt - Date.now()),
+      parked: this.parked.size,
+    };
   }
   private log(m: string) {
     (this.o.log ?? (() => {}))(`[workerd] hub link: ${m}`);
@@ -339,7 +354,9 @@ export class HubLink {
     this.retry.set(id, r);
     if (!foreign && r.tries >= (this.o.maxItemRetries ?? MAX_ITEM_RETRIES)) {
       this.parked.add(id);
-      this.log(`contribution ${JSON.stringify(id.slice(0, 64))} parked after ${r.tries} failed attempts; it stays in the outbox and is retried once after the next reconnect (${this.parked.size} parked)`);
+      this.log(
+        `contribution ${JSON.stringify(id.slice(0, 64))} parked after ${r.tries} failed attempts; it stays in the outbox and is retried once after the next reconnect (${this.parked.size} parked)`,
+      );
     }
     return r.foreign;
   }
@@ -411,7 +428,10 @@ export class HubLink {
       res.resume();
       if (code === 401 || code === 403) {
         this.st = "unauthorized";
-        this.detail = code === 401 ? "token rejected or revoked; re-pair with `workerd pair`" : "hub refused this token (not a worker token for this host); re-pair with `workerd pair`";
+        this.detail =
+          code === 401
+            ? "token rejected or revoked; re-pair with `workerd pair`"
+            : "hub refused this token (not a worker token for this host); re-pair with `workerd pair`";
         this.log(this.detail);
       } else this.detail = `hub answered HTTP ${code}`;
       ws.terminate(); // with an 'unexpected-response' listener ws leaves the socket open; the close handler schedules the retry
@@ -422,7 +442,20 @@ export class HubLink {
       const advertised = (this.o.commands?.() ?? []).filter((k) => !(this.legacyHub && k === "update.run"));
       this.helloSentUpdateRun = advertised.includes("update.run");
       this.sentWolves = new Map(wolves.map((w) => [w.name, wolfKey(w)]));
-      ws.send(encodeLinkFrame({ t: "hello", v: LINK_PROTOCOL_VERSION, hostId: this.o.hostId, laptop: this.laptop, ...(machineName() ? { machine: machineName() } : {}), wolves, kbRevisions: this.o.kbRevisions?.() ?? {}, relayBody: true, ...(advertised.length ? { commands: advertised } : {}), ...(this.o.pubkey?.() ? { pubkey: this.o.pubkey!() } : {}) }));
+      ws.send(
+        encodeLinkFrame({
+          t: "hello",
+          v: LINK_PROTOCOL_VERSION,
+          hostId: this.o.hostId,
+          laptop: this.laptop,
+          ...(machineName() ? { machine: machineName() } : {}),
+          wolves,
+          kbRevisions: this.o.kbRevisions?.() ?? {},
+          relayBody: true,
+          ...(advertised.length ? { commands: advertised } : {}),
+          ...(this.o.pubkey?.() ? { pubkey: this.o.pubkey!() } : {}),
+        }),
+      );
       this.welcomeTimer = setTimeout(() => {
         if (this.ws !== ws) return;
         this.log("no welcome from the hub in time; reconnecting");
@@ -443,7 +476,9 @@ export class HubLink {
       if (code === 4001) {
         this.st = "incompatible";
         this.detail = "hub incompatible";
-        this.log(`hub incompatible (link protocol major mismatch); next attempt in ${Math.round((this.o.incompatibleRetryMs ?? INCOMPATIBLE_RETRY_MS) / 60_000)} min (update workerd or the hub)`);
+        this.log(
+          `hub incompatible (link protocol major mismatch); next attempt in ${Math.round((this.o.incompatibleRetryMs ?? INCOMPATIBLE_RETRY_MS) / 60_000)} min (update workerd or the hub)`,
+        );
       } else if (code === 4401) {
         this.st = "unauthorized";
         this.detail = "token rejected or revoked; re-pair with `workerd pair`";
@@ -479,7 +514,10 @@ export class HubLink {
         this.o.onRejected?.(f.rejected);
       }
       if (f.domainMismatch.length) {
-        for (const m of f.domainMismatch) this.log(`wolf ${JSON.stringify(m.wolf.slice(0, 64))}: wolf.yaml domains [${m.reported.join(", ")}] differ from the hub's [${m.granted.join(", ")}]; the hub decides`);
+        for (const m of f.domainMismatch)
+          this.log(
+            `wolf ${JSON.stringify(m.wolf.slice(0, 64))}: wolf.yaml domains [${m.reported.join(", ")}] differ from the hub's [${m.granted.join(", ")}]; the hub decides`,
+          );
         this.o.onDomainMismatch?.(f.domainMismatch);
       }
       this.syncDiff();
@@ -516,14 +554,18 @@ export class HubLink {
           this.retry.set(f.id, { tries: 0, foreign: 0, notBefore: Date.now() + (this.o.noRoleRetryMs ?? NO_ROLE_RETRY_MS) });
           if (!this.noRoleLogged) {
             this.noRoleLogged = true;
-            this.log(`hub says this wolf has no contribute role on the workspace (${(f.message ?? "").slice(0, 120)}); contributions stay in the outbox and are retried every ${Math.round((this.o.noRoleRetryMs ?? NO_ROLE_RETRY_MS) / 60_000)} min`);
+            this.log(
+              `hub says this wolf has no contribute role on the workspace (${(f.message ?? "").slice(0, 120)}); contributions stay in the outbox and are retried every ${Math.round((this.o.noRoleRetryMs ?? NO_ROLE_RETRY_MS) / 60_000)} min`,
+            );
           }
         } else if (f.code === "knowledge_off") {
           // Parked, not terminal: the item stays in the outbox, no try counted, retried on a long fixed interval.
           this.retry.set(f.id, { tries: 0, foreign: 0, notBefore: Date.now() + (this.o.knowledgeOffRetryMs ?? KNOWLEDGE_OFF_RETRY_MS) });
           if (!this.knowledgeOffLogged) {
             this.knowledgeOffLogged = true;
-            this.log(`hub has knowledge off (knowledge.enabled); contributions stay in the outbox and are retried every ${Math.round((this.o.knowledgeOffRetryMs ?? KNOWLEDGE_OFF_RETRY_MS) / 60_000)} min`);
+            this.log(
+              `hub has knowledge off (knowledge.enabled); contributions stay in the outbox and are retried every ${Math.round((this.o.knowledgeOffRetryMs ?? KNOWLEDGE_OFF_RETRY_MS) / 60_000)} min`,
+            );
           }
         } else if (f.code === "invalid" || f.code === "too_large") {
           this.terminal(f.id, f.code, f.message);
@@ -545,7 +587,9 @@ export class HubLink {
         if (this.o.onReceipt) this.send({ t: "receipt.ack", id: f.id });
       } catch (e) {
         const permanent = (e as { permanent?: boolean }).permanent === true;
-        this.log(`could not write receipt ${JSON.stringify(f.name.slice(0, 80))} for ${JSON.stringify(f.wolf.slice(0, 64))}: ${(e as Error).message}${permanent ? " (permanent; acked and dropped)" : ""}`);
+        this.log(
+          `could not write receipt ${JSON.stringify(f.name.slice(0, 80))} for ${JSON.stringify(f.wolf.slice(0, 64))}: ${(e as Error).message}${permanent ? " (permanent; acked and dropped)" : ""}`,
+        );
         // transient: no ack, the hub resends. Permanent (bad name): ack so the hub records it delivered and stops resending (else it loops forever).
         if (permanent) this.send({ t: "receipt.ack", id: f.id });
       }
@@ -617,7 +661,9 @@ export class HubLink {
       // and a short-lived replacer (dev run, sleeping laptop) does not strand this one until a restart. kick() does not bypass this.
       const delay = Math.round((this.o.replacedRetryMs ?? REPLACED_RETRY_MS) * (0.8 + 0.4 * this.rand()));
       this.retryAt = Date.now() + delay;
-      this.log(`replaced by another connection from this host id; next attempt at ${new Date(this.retryAt).toISOString()} (in ${Math.round(delay / 60_000)} min)`);
+      this.log(
+        `replaced by another connection from this host id; next attempt at ${new Date(this.retryAt).toISOString()} (in ${Math.round(delay / 60_000)} min)`,
+      );
       this.timer = setTimeout(() => {
         this.timer = null;
         this.retryAt = null;
@@ -629,7 +675,12 @@ export class HubLink {
     const cap = this.o.capMs ?? 60_000;
     // Sticky reasons retry at the cap; the failure count keeps growing across them.
     // incompatible: the protocol will not fix itself, so wait long; unauthorized keeps retrying at the cap (a re-pair fixes it without a restart).
-    const delay = this.st === "incompatible" ? (this.o.incompatibleRetryMs ?? INCOMPATIBLE_RETRY_MS) : this.sticky() ? linkBackoff(Number.MAX_SAFE_INTEGER, this.rand, this.o.baseMs, cap) : linkBackoff(this.failures, this.rand, this.o.baseMs, cap);
+    const delay =
+      this.st === "incompatible"
+        ? (this.o.incompatibleRetryMs ?? INCOMPATIBLE_RETRY_MS)
+        : this.sticky()
+          ? linkBackoff(Number.MAX_SAFE_INTEGER, this.rand, this.o.baseMs, cap)
+          : linkBackoff(this.failures, this.rand, this.o.baseMs, cap);
     if (!this.sticky()) this.st = "backoff";
     this.retryAt = Date.now() + delay;
     this.timer = setTimeout(() => {

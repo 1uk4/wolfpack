@@ -15,7 +15,13 @@ afterEach(async () => {
   while (tmp.length) rmSync(tmp.pop()!, { recursive: true, force: true });
 });
 
-interface Rig { hub: HubServer; dir: string; t1: string; t2: string; feature: string }
+interface Rig {
+  hub: HubServer;
+  dir: string;
+  t1: string;
+  t2: string;
+  feature: string;
+}
 async function rig(): Promise<Rig> {
   const dir = mkdtempSync(join(tmpdir(), "hubd-workhub-"));
   tmp.push(dir);
@@ -26,9 +32,16 @@ async function rig(): Promise<Rig> {
   return { hub, dir, t1: seeded.tasks[0]!, t2: seeded.tasks[1]!, feature: seeded.feature.id };
 }
 const call = (r: Rig, method: string, path: string, body?: unknown, headers: Record<string, string> = {}) =>
-  fetch(r.hub.url + path, { method, headers: { "Content-Type": "application/json", ...OP, ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
+  fetch(r.hub.url + path, {
+    method,
+    headers: { "Content-Type": "application/json", ...OP, ...headers },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
 const ledgerPath = (r: Rig) => join(r.dir, "ledger", "work-events.jsonl");
-const ledgerHash = (r: Rig) => createHash("sha256").update(readFileSync(ledgerPath(r))).digest("hex");
+const ledgerHash = (r: Rig) =>
+  createHash("sha256")
+    .update(readFileSync(ledgerPath(r)))
+    .digest("hex");
 const ledgerLines = (r: Rig) => readFileSync(ledgerPath(r), "utf8").split("\n").filter(Boolean).length;
 const etagOf = async (r: Rig, id: string) => ((await (await call(r, "GET", `/v1/work/${id}/record`)).json()) as { etag: string }).etag;
 const revOf = (etag: string) => Number(etag.split(".")[1]);
@@ -40,7 +53,12 @@ describe("PATCH /v1/work (batch)", () => {
     const r = await rig();
     const [e1, e2] = [await etagOf(r, r.t1), await etagOf(r, r.t2)];
     const before = ledgerLines(r);
-    const res = await call(r, "PATCH", "/v1/work", { ops: [{ id: r.t1, if_match: e1, title: "Renamed first" }, { id: r.t2, if_match: e2, title: "Renamed second" }] });
+    const res = await call(r, "PATCH", "/v1/work", {
+      ops: [
+        { id: r.t1, if_match: e1, title: "Renamed first" },
+        { id: r.t2, if_match: e2, title: "Renamed second" },
+      ],
+    });
     expect(res.status).toBe(200);
     expect(ledgerLines(r)).toBe(before + 2);
     const body = (await res.json()) as { results: { id: string; etag: string }[] };
@@ -56,7 +74,12 @@ describe("PATCH /v1/work (batch)", () => {
     const [e1, e2] = [await etagOf(r, r.t1), await etagOf(r, r.t2)];
     const hash = ledgerHash(r);
     const md = mdSnapshot(r);
-    const res = await call(r, "PATCH", "/v1/work", { ops: [{ id: r.t1, if_match: e1, title: "Fine" }, { id: r.t2, if_match: e2, stage: "nonsense" }] });
+    const res = await call(r, "PATCH", "/v1/work", {
+      ops: [
+        { id: r.t1, if_match: e1, title: "Fine" },
+        { id: r.t2, if_match: e2, stage: "nonsense" },
+      ],
+    });
     expect(res.status).toBe(400);
     expect(ledgerHash(r)).toBe(hash);
     expect(mdSnapshot(r)).toEqual(md);
@@ -71,7 +94,12 @@ describe("PATCH /v1/work (batch)", () => {
     const e2 = await etagOf(r, r.t2);
     expect((await call(r, "PATCH", `/v1/work/${r.t2}`, { note: "moves the revision" })).status).toBe(200);
     const hash = ledgerHash(r);
-    const res = await call(r, "PATCH", "/v1/work", { ops: [{ id: r.t1, if_match: e1, note: "x" }, { id: r.t2, if_match: e2, note: "y" }] });
+    const res = await call(r, "PATCH", "/v1/work", {
+      ops: [
+        { id: r.t1, if_match: e1, note: "x" },
+        { id: r.t2, if_match: e2, note: "y" },
+      ],
+    });
     expect(res.status).toBe(412);
     expect(await res.json()).toMatchObject({ error: { code: "precondition_failed", details: { index: "1", id: r.t2, etag: await etagOf(r, r.t2) } } });
     expect(ledgerHash(r)).toBe(hash);
@@ -81,7 +109,12 @@ describe("PATCH /v1/work (batch)", () => {
     const r = await rig();
     const [e1, e2] = [await etagOf(r, r.t1), await etagOf(r, r.t2)];
     const hash = ledgerHash(r);
-    const res = await call(r, "PATCH", "/v1/work", { ops: [{ id: r.t1, if_match: e1, note: "x" }, { id: r.t2, if_match: e2, section: { name: "plan", text: "P" } }] });
+    const res = await call(r, "PATCH", "/v1/work", {
+      ops: [
+        { id: r.t1, if_match: e1, note: "x" },
+        { id: r.t2, if_match: e2, section: { name: "plan", text: "P" } },
+      ],
+    });
     expect(res.status).toBe(400);
     expect(ledgerHash(r)).toBe(hash);
     // control: the content ops alone are one batch that applies
@@ -100,7 +133,10 @@ describe("POST /v1/work with an array", () => {
     const first = (await (await call(r, "GET", `/v1/work?workspace=${FIXTURE_DOMAIN}&limit=1`)).json()) as { items: { id: string }[]; next: string | null };
     expect(first.items).toHaveLength(1);
     expect(first.next).not.toBeNull();
-    const second = (await (await call(r, "GET", `/v1/work?workspace=${FIXTURE_DOMAIN}&limit=500&cursor=${first.next}`)).json()) as { items: { id: string }[]; next: string | null };
+    const second = (await (await call(r, "GET", `/v1/work?workspace=${FIXTURE_DOMAIN}&limit=500&cursor=${first.next}`)).json()) as {
+      items: { id: string }[];
+      next: string | null;
+    };
     expect(second.items.map((i) => i.id)).not.toContain(first.items[0]!.id);
     expect(second.next).toBeNull();
   });
@@ -108,12 +144,22 @@ describe("POST /v1/work with an array", () => {
 
 describe("POST /v1/work array limits and the workspace filter alias", () => {
   const mk = (title: string, extra: Record<string, unknown> = {}) => ({ kind: "task", domain: FIXTURE_DOMAIN, title, assignee: "h1", ...extra });
-  const count = async (r: Rig) => ((await (await call(r, "GET", `/v1/work?workspace=${FIXTURE_DOMAIN}&limit=500`)).json()) as { items: unknown[] }).items.length;
+  const count = async (r: Rig) =>
+    ((await (await call(r, "GET", `/v1/work?workspace=${FIXTURE_DOMAIN}&limit=500`)).json()) as { items: unknown[] }).items.length;
 
   it("refuses more than 50 items, and a batch with one bad item creates none of them", async () => {
     const r = await rig();
     const before = await count(r);
-    expect((await call(r, "POST", "/v1/work", Array.from({ length: 51 }, (_, i) => mk(`T${i}`)))).status).toBe(400);
+    expect(
+      (
+        await call(
+          r,
+          "POST",
+          "/v1/work",
+          Array.from({ length: 51 }, (_, i) => mk(`T${i}`)),
+        )
+      ).status,
+    ).toBe(400);
     expect((await call(r, "POST", "/v1/work", [mk("Good"), mk("Bad", { bogusField: 1 })])).status).toBe(400); // schema failure
     expect((await call(r, "POST", "/v1/work", [mk("Good"), mk("Orphan", { partOf: "work-nowhere-0000000" })])).status).toBeGreaterThanOrEqual(400); // a failure while creating
     expect(await count(r)).toBe(before);
@@ -137,7 +183,7 @@ describe("revision and ETag", () => {
     expect(got.status).toBe(200);
     const tag = got.headers.get("etag")!;
     expect(tag).toMatch(/^"[0-9a-f]{8}\.\d+"$/);
-    expect((await got.json() as { item: { id: string } }).item.id).toBe(r.t1);
+    expect(((await got.json()) as { item: { id: string } }).item.id).toBe(r.t1);
     expect((await call(r, "GET", `/v1/work/${r.t1}`, undefined, { "If-None-Match": tag })).status).toBe(304);
     const patched = await call(r, "PATCH", `/v1/work/${r.t1}`, { note: "n" }, { "If-Match": tag });
     expect(patched.status).toBe(200);
@@ -208,7 +254,9 @@ describe("PATCH /v1/work/:id assignee rules", () => {
     const r = await rig();
     await registerWolfOnHost(r.hub, OP, "ranger", "h1");
     await registerWolfOnHost(r.hub, OP, "howler", "h1");
-    const other = (await (await call(r, "POST", "/v1/work", { kind: "feature", domain: FIXTURE_DOMAIN, title: "Ranger's feature", assignee: "ranger", body: "x" })).json()) as { item: { id: string } };
+    const other = (await (
+      await call(r, "POST", "/v1/work", { kind: "feature", domain: FIXTURE_DOMAIN, title: "Ranger's feature", assignee: "ranger", body: "x" })
+    ).json()) as { item: { id: string } };
     const moved = await call(r, "PATCH", `/v1/work/${r.t1}`, { moveTo: other.item.id });
     expect(moved.status).toBe(200);
     expect(await moved.json()).toMatchObject({ item: { partOf: other.item.id, assignee: "ranger" }, reassigned: [{ id: r.t1, from: "howler", to: "ranger" }] });
@@ -232,7 +280,8 @@ describe("GET /v1/work reads and the ETag across writes and a restart", () => {
     expect(first.items.length).toBeGreaterThan(0);
     expect(first.items.every((i) => !("successCriteria" in i))).toBe(true);
     expect((await call(r, "PATCH", `/v1/work/${r.t2}`, { stage: "archived" })).status).toBe(200);
-    const ids = async (q: string) => ((await (await call(r, "GET", `/v1/work?domain=${FIXTURE_DOMAIN}${q}`)).json()) as { items: { id: string }[] }).items.map((i) => i.id);
+    const ids = async (q: string) =>
+      ((await (await call(r, "GET", `/v1/work?domain=${FIXTURE_DOMAIN}${q}`)).json()) as { items: { id: string }[] }).items.map((i) => i.id);
     expect(await ids("&archived=0")).not.toContain(r.t2);
     expect(await ids("&archived=1")).toContain(r.t2);
   });
@@ -248,7 +297,10 @@ describe("GET /v1/work reads and the ETag across writes and a restart", () => {
     };
     await bump("field", await call(r, "PATCH", `/v1/work/${r.t1}`, { title: "Renamed" }));
     await bump("note", await call(r, "PATCH", `/v1/work/${r.t1}`, { note: "hello" }));
-    await bump("record", await call(r, "POST", `/v1/work/${r.t1}/record`, { lines: [{ at: "2026-12-01T10:00:00Z", src: "howler", kind: "change", text: "x", ids: ["n1"] }] }));
+    await bump(
+      "record",
+      await call(r, "POST", `/v1/work/${r.t1}/record`, { lines: [{ at: "2026-12-01T10:00:00Z", src: "howler", kind: "change", text: "x", ids: ["n1"] }] }),
+    );
     const keyed = await call(r, "PATCH", `/v1/work/${r.t1}`, { title: "Keyed" }, { "Idempotency-Key": "k-restart" });
     const keyedBody = await keyed.text();
     tag = await etagOf(r, r.t1);
@@ -275,9 +327,18 @@ describe("GET /v1/work reads and the ETag across writes and a restart", () => {
 
   it("creating or moving under an archived feature is 409 parent_closed", async () => {
     const r = await rig();
-    const feat = (await (await call(r, "POST", "/v1/work", { kind: "feature", domain: FIXTURE_DOMAIN, title: "Closed one", assignee: "howler", body: "x" })).json()) as { item: { id: string } };
+    const feat = (await (
+      await call(r, "POST", "/v1/work", { kind: "feature", domain: FIXTURE_DOMAIN, title: "Closed one", assignee: "howler", body: "x" })
+    ).json()) as { item: { id: string } };
     expect((await call(r, "PATCH", `/v1/work/${feat.item.id}`, { stage: "archived" })).status).toBe(200);
-    const create = await call(r, "POST", "/v1/work", { kind: "task", domain: FIXTURE_DOMAIN, title: "Late", assignee: "howler", partOf: feat.item.id, successCriteria: "ok" });
+    const create = await call(r, "POST", "/v1/work", {
+      kind: "task",
+      domain: FIXTURE_DOMAIN,
+      title: "Late",
+      assignee: "howler",
+      partOf: feat.item.id,
+      successCriteria: "ok",
+    });
     expect(create.status).toBe(409);
     expect(await create.json()).toMatchObject({ error: { details: { code: "parent_closed" } } });
     const move = await call(r, "PATCH", `/v1/work/${r.t1}`, { moveTo: feat.item.id });

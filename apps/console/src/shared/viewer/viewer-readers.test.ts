@@ -9,9 +9,9 @@ const settings = (await import("../../systems/settings/index.ts")).default;
 const kindsOf = (m: { slots?: Record<string, unknown> }) => readerKindsOf(m.slots?.["viewer.reader"]);
 
 describe("viewer readers", () => {
-	it("Work reads work and graduation, Knowledge reads kb, Settings reads prompt", () => {
-		assert.deepEqual(kindsOf(work as never), ["work", "graduation"]);
-		assert.deepEqual(kindsOf(kb as never), ["kb"]);
-		assert.deepEqual(kindsOf(settings as never), ["prompt"]);
-	});
+  it("Work reads work and graduation, Knowledge reads kb, Settings reads prompt", () => {
+    assert.deepEqual(kindsOf(work as never), ["work", "graduation"]);
+    assert.deepEqual(kindsOf(kb as never), ["kb"]);
+    assert.deepEqual(kindsOf(settings as never), ["prompt"]);
+  });
 });

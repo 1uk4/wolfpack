@@ -32,9 +32,21 @@ describe("sweep: a new entry is only placed in its own domain's sections", () =>
 
   const root = (id: string, domain: string): Section =>
     ({
-      id, domain, parent: null, depth: 0, label: id, title: `Root ${id}`, centroid: VEC,
-      memberCount: 1, childIds: [], summary: "s", summaryHash: "h", dirty: false,
-      memberCountAtLastLabel: 1, created: "2026-10-01", updated: "2026-10-01",
+      id,
+      domain,
+      parent: null,
+      depth: 0,
+      label: id,
+      title: `Root ${id}`,
+      centroid: VEC,
+      memberCount: 1,
+      childIds: [],
+      summary: "s",
+      summaryHash: "h",
+      dirty: false,
+      memberCountAtLastLabel: 1,
+      created: "2026-10-01",
+      updated: "2026-10-01",
     }) as unknown as Section;
 
   beforeEach(() => {
@@ -42,7 +54,10 @@ describe("sweep: a new entry is only placed in its own domain's sections", () =>
     roots = { kbBase: join(base, "base"), opsRoot: join(base, "ops"), denLocal: join(base, "den") };
     mkdirSync(join(roots.opsRoot, "inbox", "w1"), { recursive: true });
     mkdirSync(join(roots.kbBase, "domains", "personal", "entries"), { recursive: true });
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ embedding: VEC }))));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ embedding: VEC }))),
+    );
   });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -54,9 +69,20 @@ describe("sweep: a new entry is only placed in its own domain's sections", () =>
     writeSections(roots, [root("sec-acme-aaaaaa", "acme"), root("sec-personal-bbbbbb", "personal")]);
     writeFileSync(
       join(roots.opsRoot, "inbox", "w1", "job-app-abc.md"),
-      ["---", "from: w1", "den_topic_id: job-app", "change: create", "content_hash: sha256:abc",
-       "prev_hash: null", "domain_hint: personal", "submitted: 2026-10-20T01:00:00Z", "---", "",
-       "Applied to a poker platform", ""].join("\n"),
+      [
+        "---",
+        "from: w1",
+        "den_topic_id: job-app",
+        "change: create",
+        "content_hash: sha256:abc",
+        "prev_hash: null",
+        "domain_hint: personal",
+        "submitted: 2026-10-20T01:00:00Z",
+        "---",
+        "",
+        "Applied to a poker platform",
+        "",
+      ].join("\n"),
     );
 
     const result = await sweep({ engine, roots, loadEntryVectors: async () => [] });
@@ -78,7 +104,16 @@ describe("sweep: never opens a section from a generic label (work-wolfpack-YFm2D
   const engine = {
     call: vi.fn(async (step: string, schema: { parse: (v: unknown) => unknown }) => {
       if (step === "classifyToSection") return schema.parse({ section: "NEW", confidence: "low" });
-      return schema.parse({ title: "Shipped work log", kind: { type: "fact" }, summary: "Delivered", detail: "D", confidence: "high", facets: {}, properties: {}, proposedRelations: [] });
+      return schema.parse({
+        title: "Shipped work log",
+        kind: { type: "fact" },
+        summary: "Delivered",
+        detail: "D",
+        confidence: "high",
+        facets: {},
+        properties: {},
+        proposedRelations: [],
+      });
     }),
     usage: { summarize: () => ({}) },
   } as unknown as Engine;
@@ -87,13 +122,34 @@ describe("sweep: never opens a section from a generic label (work-wolfpack-YFm2D
     roots = { kbBase: join(base, "base"), opsRoot: join(base, "ops"), denLocal: join(base, "den") };
     mkdirSync(join(roots.opsRoot, "inbox", "w1"), { recursive: true });
     mkdirSync(join(roots.kbBase, "domains", "personal", "entries"), { recursive: true });
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ embedding: VEC }))));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ embedding: VEC }))),
+    );
   });
-  afterEach(() => { vi.unstubAllGlobals(); rmSync(base, { recursive: true, force: true }); });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    rmSync(base, { recursive: true, force: true });
+  });
 
   it("does not create a top-level section titled Delivered from a cluster summary of 'Delivered'", async () => {
-    writeFileSync(join(roots.opsRoot, "inbox", "w1", "x-abc.md"),
-      ["---", "from: w1", "den_topic_id: work-wolfpack-Lu9c0ij", "change: create", "content_hash: sha256:abc", "prev_hash: null", "domain_hint: personal", "submitted: 2026-10-20T01:00:00Z", "---", "", "Delivered", ""].join("\n"));
+    writeFileSync(
+      join(roots.opsRoot, "inbox", "w1", "x-abc.md"),
+      [
+        "---",
+        "from: w1",
+        "den_topic_id: work-wolfpack-Lu9c0ij",
+        "change: create",
+        "content_hash: sha256:abc",
+        "prev_hash: null",
+        "domain_hint: personal",
+        "submitted: 2026-10-20T01:00:00Z",
+        "---",
+        "",
+        "Delivered",
+        "",
+      ].join("\n"),
+    );
     const result = await sweep({ engine, roots, loadEntryVectors: async () => [] });
     expect(result.errors).toBe(0);
     const sections = readSections(roots);

@@ -25,8 +25,8 @@ export const BINDING_RULES = [
 export const GRADUATION_RULES = [
   "Graduation:",
   "- Never graduate on your own. There is no auto-graduate: the owner decides, on a card.",
-  "- When the owner asks (\"anything to graduate?\"), find the finished features and initiatives with task_query and offer them in ONE task_graduate ids card. Include items they passed on before.",
-  "- When a feature's last task ships, make ONE light offer, expecting \"no\": there is often more to do in the feature. Do not repeat it.",
+  '- When the owner asks ("anything to graduate?"), find the finished features and initiatives with task_query and offer them in ONE task_graduate ids card. Include items they passed on before.',
+  '- When a feature\'s last task ships, make ONE light offer, expecting "no": there is often more to do in the feature. Do not repeat it.',
   "- Graduation is for features and initiatives. A loose task graduates only when the owner names it: list it in task_graduate's named.",
 ].join("\n");
 

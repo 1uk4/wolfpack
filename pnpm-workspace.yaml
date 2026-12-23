@@ -6,8 +6,8 @@ linkWorkspacePackages: true
 packageImportMethod: clone-or-copy
 hoist: false
 publicHoistPattern:
-  - '@types/react'
-  - '@types/react-dom'
+  - "@types/react"
+  - "@types/react-dom"
 overrides:
   katex: 0.18.2
   "@anthropic-ai/claude-agent-sdk": 0.3.354

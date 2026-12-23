@@ -19,11 +19,17 @@ function fakeEngine(entries: unknown[], idle = false) {
   const submitted: Array<{ input: unknown; whenBusy: string; cardAnswers?: unknown }> = [];
   const queued: number[] = [];
   const state = { gate: undefined as Promise<void> | undefined, stopped: false, failSubmits: 0 };
-  const push = (b: unknown[]) => { queue.push(b); wake?.(); };
+  const push = (b: unknown[]) => {
+    queue.push(b);
+    wake?.();
+  };
   const conv = {
     id: "1",
     async submit({ input, whenBusy, cardAnswers }: { input: unknown; whenBusy: string; cardAnswers?: unknown }) {
-      if (state.failSubmits > 0) { state.failSubmits--; throw new Error("engine down"); }
+      if (state.failSubmits > 0) {
+        state.failSubmits--;
+        throw new Error("engine down");
+      }
       submitted.push({ input, whenBusy, cardAnswers });
       const id = nextId++;
       queued.push(id);
@@ -32,11 +38,25 @@ function fakeEngine(entries: unknown[], idle = false) {
       return { messageId: String(id), disposition: "steered" };
     },
     async abort() {
-      push([{ type: "turn_end" }, { type: "run_end", inputs: [1] }, ...queued.splice(0).map((id) => ({ type: "submission", record: { type: "input", status: "unanswered", reason: "aborted", id } }))]);
+      push([
+        { type: "turn_end" },
+        { type: "run_end", inputs: [1] },
+        ...queued.splice(0).map((id) => ({ type: "submission", record: { type: "input", status: "unanswered", reason: "aborted", id } })),
+      ]);
     },
     async watch() {
       return {
-        snapshot: { type: "snapshot", ...(idle ? {} : { run: { inputs: [1] } }), entries, tools: [], nestedTools: [], compactions: [], inbox: [], agent: {}, usage: { models: {}, tools: {} } },
+        snapshot: {
+          type: "snapshot",
+          ...(idle ? {} : { run: { inputs: [1] } }),
+          entries,
+          tools: [],
+          nestedTools: [],
+          compactions: [],
+          inbox: [],
+          agent: {},
+          usage: { models: {}, tools: {} },
+        },
         batches: (async function* () {
           while (true) {
             const n = queue.shift();
@@ -45,7 +65,10 @@ function fakeEngine(entries: unknown[], idle = false) {
             else await new Promise<void>((r) => (wake = r));
           }
         })(),
-        stop: async () => { state.stopped = true; wake?.(); },
+        stop: async () => {
+          state.stopped = true;
+          wake?.();
+        },
       };
     },
   };
@@ -53,27 +76,55 @@ function fakeEngine(entries: unknown[], idle = false) {
 }
 
 const q = (id: string, extra: object = {}) => ({ id, ask: id.toUpperCase(), kind: "free" as const, ...extra });
-const card: Card = askCard({ pages: [{ title: "P1", questions: [q("a", { required: true }), q("b")] }, { title: "P2", questions: [q("c", { required: true })] }] });
+const card: Card = askCard({
+  pages: [
+    { title: "P1", questions: [q("a", { required: true }), q("b")] },
+    { title: "P2", questions: [q("c", { required: true })] },
+  ],
+});
 const toolEntry = (callId: string, c: Card) =>
-  ({ id: 10, kind: "pi.tool_result", model: [{ role: "toolResult", toolCallId: callId, toolName: "ask", content: [], timestamp: 1, details: { [CARD_DETAILS_KEY]: c } }] }) as never;
+  ({
+    id: 10,
+    kind: "pi.tool_result",
+    model: [{ role: "toolResult", toolCallId: callId, toolName: "ask", content: [], timestamp: 1, details: { [CARD_DETAILS_KEY]: c } }],
+  }) as never;
 
 async function rig(c: Card = card, den?: string, entries: unknown[] = [toolEntry("k", c)], failSubmits = 0) {
   const eng = fakeEngine(entries);
   eng.state.failSubmits = failSubmits;
   const events: ThreadEvent[] = [];
-  const host = { name: "w", focus: createFocusStore(undefined), settleMs: 200, closing: () => false, emitWolf() {}, onError() {}, stallTimeoutMs: 0, den } as never;
+  const host = {
+    name: "w",
+    focus: createFocusStore(undefined),
+    settleMs: 200,
+    closing: () => false,
+    emitWolf() {},
+    onError() {},
+    stallTimeoutMs: 0,
+    den,
+  } as never;
   const rt = new ThreadRuntime({ id: "w/home" } as never, eng.conv as never, host);
   rt.observe((e) => events.push(e));
   await rt.attach();
   return { eng, rt, events };
 }
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
-const code = (p: Promise<unknown> | (() => unknown)) => Promise.resolve().then(typeof p === "function" ? p : () => p).then(() => "ok", (e: { code?: string }) => e.code);
+const code = (p: Promise<unknown> | (() => unknown)) =>
+  Promise.resolve()
+    .then(typeof p === "function" ? p : () => p)
+    .then(
+      () => "ok",
+      (e: { code?: string }) => e.code,
+    );
 /** What was submitted since `from`, each without the superseded-question note the engine input may carry in front. */
 const sent = (eng: { submitted: Array<{ input: unknown }> }, from: number) => eng.submitted.slice(from).map((x) => String(x.input).split("\n\n").pop());
 const lastPending = (events: ThreadEvent[]) => [...events].reverse().find((e) => e.type === "card-pending") as { card: PendingCard } | undefined;
-beforeEach(() => { vi.useFakeTimers(); });
-afterEach(() => { vi.useRealTimers(); });
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("questionnaire save, note and submit", () => {
   it("a submit naming another tool than the one that raised the card is a 400 and the card stays pending", async () => {
@@ -154,7 +205,20 @@ describe("questionnaire save, note and submit", () => {
     const real = eng.conv.submit;
     eng.conv.submit = async (r: never) => {
       const ack = await real(r);
-      if (String((r as { input: unknown }).input) === "one") eng.push([{ type: "snapshot", run: { inputs: [1] }, entries: [toolEntry("k2", card)], tools: [], nestedTools: [], compactions: [], inbox: [], agent: {}, usage: { models: {}, tools: {} } }]);
+      if (String((r as { input: unknown }).input) === "one")
+        eng.push([
+          {
+            type: "snapshot",
+            run: { inputs: [1] },
+            entries: [toolEntry("k2", card)],
+            tools: [],
+            nestedTools: [],
+            compactions: [],
+            inbox: [],
+            agent: {},
+            usage: { models: {}, tools: {} },
+          },
+        ]);
       if (String((r as { input: unknown }).input) === "one") await new Promise((res) => setTimeout(res, 5)); // the pump sees the card before the ack returns
       return ack;
     };
@@ -222,7 +286,8 @@ describe("questionnaire save, note and submit", () => {
     eng.state.gate = new Promise<void>((r) => (release = r));
     await tick(10); // the drain's delivery is now in flight (held copy still queued)
     await rt.submit(text, "steer", [], { origin: "agent", internal: true });
-    eng.state.gate = undefined; release();
+    eng.state.gate = undefined;
+    release();
     await tick(10);
     expect(eng.submitted.filter((x) => String(x.input).includes("[delivery d1]"))).toHaveLength(1);
   });
@@ -239,8 +304,33 @@ describe("questionnaire save, note and submit", () => {
 
   it("a parent agent's message into a child does not supersede the child's open question; the operator's does", async () => {
     const eng = fakeEngine([toolEntry("k", card)]);
-    const host = { name: "w", focus: createFocusStore(undefined), settleMs: 200, closing: () => false, emitWolf() {}, onError() {}, stallTimeoutMs: 0, den: undefined, childOwner: { submit: async () => { throw new Error("must not route"); }, abort: async () => {} } } as never;
-    const child = { id: "w/sub-1", wolf: "w", kind: "subagent", title: "a", parentThreadId: "w/home", agent: "tester", state: "running", startedAt: "2026-01-01T00:00:00.000Z", tokens: 0 };
+    const host = {
+      name: "w",
+      focus: createFocusStore(undefined),
+      settleMs: 200,
+      closing: () => false,
+      emitWolf() {},
+      onError() {},
+      stallTimeoutMs: 0,
+      den: undefined,
+      childOwner: {
+        submit: async () => {
+          throw new Error("must not route");
+        },
+        abort: async () => {},
+      },
+    } as never;
+    const child = {
+      id: "w/sub-1",
+      wolf: "w",
+      kind: "subagent",
+      title: "a",
+      parentThreadId: "w/home",
+      agent: "tester",
+      state: "running",
+      startedAt: "2026-01-01T00:00:00.000Z",
+      tokens: 0,
+    };
     const rt = new ThreadRuntime(child as never, eng.conv as never, host);
     await rt.attach();
     const ack = await rt.submit("from the parent agent", "steer", [], { origin: "agent", viaManager: true });
@@ -254,31 +344,52 @@ describe("questionnaire save, note and submit", () => {
     const { rt, events } = await rig();
     rt.saveCardPage("k", 0, { answers: { a: { value: "x" } } });
     await rt.submit("never mind", "steer", [], { origin: "owner" });
-    expect(events.find((e) => e.type === "card-settled" && e.callId === "k")).toMatchObject({ closed: "superseded", pageAnswers: { a: { value: "x" } }, pagesDone: 1 });
+    expect(events.find((e) => e.type === "card-settled" && e.callId === "k")).toMatchObject({
+      closed: "superseded",
+      pageAnswers: { a: { value: "x" } },
+      pagesDone: 1,
+    });
   });
 
   it("a refetched transcript shows the pages a superseded paged card had answered", async () => {
-    const callEntry = { id: 9, kind: "pi.assistant", model: [{ role: "assistant", timestamp: 1, content: [{ type: "toolCall", id: "k", name: "ask", arguments: {} }] }] } as never;
+    const callEntry = {
+      id: 9,
+      kind: "pi.assistant",
+      model: [{ role: "assistant", timestamp: 1, content: [{ type: "toolCall", id: "k", name: "ask", arguments: {} }] }],
+    } as never;
     const { rt } = await rig(card, undefined, [callEntry, toolEntry("k", card)]);
     rt.saveCardPage("k", 0, { answers: { a: { value: "x" } } });
     await rt.submit("never mind", "steer", [], { origin: "owner" });
-    const call = rt.detail().messages.flatMap((m) => m.tools ?? []).find((t) => t.callId === "k");
+    const call = rt
+      .detail()
+      .messages.flatMap((m) => m.tools ?? [])
+      .find((t) => t.callId === "k");
     expect(call).toMatchObject({ pageAnswers: { a: { value: "x" } }, pagesDone: 1 });
   });
 
   it("a superseded paged card still shows its answered pages after the thread is rebuilt from disk", async () => {
-    const callEntry = { id: 9, kind: "pi.assistant", model: [{ role: "assistant", timestamp: 1, content: [{ type: "toolCall", id: "k", name: "ask", arguments: {} }] }] } as never;
+    const callEntry = {
+      id: 9,
+      kind: "pi.assistant",
+      model: [{ role: "assistant", timestamp: 1, content: [{ type: "toolCall", id: "k", name: "ask", arguments: {} }] }],
+    } as never;
     const den = mkdtempSync(join(tmpdir(), "wolfd-sup-"));
     const first = await rig(card, den, [callEntry, toolEntry("k", card)]);
     first.rt.saveCardPage("k", 0, { answers: { a: { value: "x" } } });
     await first.rt.submit("never mind", "steer", [], { origin: "owner" });
     const second = await rig(card, den, [callEntry, toolEntry("k", card)]);
-    const call = second.rt.detail().messages.flatMap((m) => m.tools ?? []).find((t) => t.callId === "k");
+    const call = second.rt
+      .detail()
+      .messages.flatMap((m) => m.tools ?? [])
+      .find((t) => t.callId === "k");
     expect(call).toMatchObject({ pageAnswers: { a: { value: "x" } }, pagesDone: 1 });
   });
 
   it("a paged submit drops the answer of a showIf-hidden question: it is neither delivered nor shown to the agent", async () => {
-    const opts = [{ label: "Yes", value: "yes" }, { label: "No", value: "no" }];
+    const opts = [
+      { label: "Yes", value: "yes" },
+      { label: "No", value: "no" },
+    ];
     const gated: Card = {
       tool: "ask",
       paged: true,
@@ -350,26 +461,47 @@ async function family(opts: { parentCard?: boolean; grandchild?: boolean } = {})
   const rel = (id: string, up: boolean): ThreadRuntime[] => {
     if (up) {
       const out: ThreadRuntime[] = [];
-      for (let p = threads.get(id)?.summary.parentThreadId; p && threads.get(p); p = threads.get(p)?.summary.parentThreadId) out.push(threads.get(p) as ThreadRuntime);
+      for (let p = threads.get(id)?.summary.parentThreadId; p && threads.get(p); p = threads.get(p)?.summary.parentThreadId)
+        out.push(threads.get(p) as ThreadRuntime);
       return out;
     }
     const kids = [...threads.values()].filter((t) => t.summary.parentThreadId === id);
     return [...kids, ...kids.flatMap((k) => rel(k.summary.id, false))];
   };
   const host = {
-    name: "w", focus: createFocusStore(undefined), settleMs: 200, closing: () => false, emitWolf: (e: never) => void wolfEvents.push(e), onError() {}, stallTimeoutMs: 0, den: undefined,
+    name: "w",
+    focus: createFocusStore(undefined),
+    settleMs: 200,
+    closing: () => false,
+    emitWolf: (e: never) => void wolfEvents.push(e),
+    onError() {},
+    stallTimeoutMs: 0,
+    den: undefined,
     ancestorsOf: (id: string) => rel(id, true),
     descendantsOf: (id: string) => rel(id, false),
   } as never;
-  const askEntry = (callId: string, ts: number) => ({ id: 10, kind: "pi.tool_result", model: [{ role: "toolResult", toolCallId: callId, toolName: "ask", content: [], timestamp: ts, details: { [CARD_DETAILS_KEY]: card } }] }) as never;
+  const askEntry = (callId: string, ts: number) =>
+    ({
+      id: 10,
+      kind: "pi.tool_result",
+      model: [{ role: "toolResult", toolCallId: callId, toolName: "ask", content: [], timestamp: ts, details: { [CARD_DETAILS_KEY]: card } }],
+    }) as never;
   const parentEng = fakeEngine(opts.parentCard ? [askEntry("pk", 3000)] : [], true);
   const parent = new ThreadRuntime({ id: "w/home", kind: "home", title: "home" } as never, parentEng.conv as never, host);
   threads.set("w/home", parent);
   const kidEng = fakeEngine([], true);
-  const kid = new ThreadRuntime({ id: "w/kid", kind: "subagent", title: "ask-sheet", agent: "worker", parentThreadId: "w/home" } as never, kidEng.conv as never, host);
+  const kid = new ThreadRuntime(
+    { id: "w/kid", kind: "subagent", title: "ask-sheet", agent: "worker", parentThreadId: "w/home" } as never,
+    kidEng.conv as never,
+    host,
+  );
   threads.set("w/kid", kid);
   const grandEng = fakeEngine([], true);
-  const grand = new ThreadRuntime({ id: "w/grand", kind: "subagent", title: "deep", agent: "worker", parentThreadId: "w/kid" } as never, grandEng.conv as never, host);
+  const grand = new ThreadRuntime(
+    { id: "w/grand", kind: "subagent", title: "deep", agent: "worker", parentThreadId: "w/kid" } as never,
+    grandEng.conv as never,
+    host,
+  );
   if (opts.grandchild) threads.set("w/grand", grand);
   const parentEvents: ThreadEvent[] = [];
   parent.observe((e) => parentEvents.push(e));
@@ -451,7 +583,25 @@ describe("a subagent's questionnaire queues in the parent's sheet", () => {
 
   it("stamps a tool confirmation with the tool's name as its source", async () => {
     const f = await family();
-    f.kidEng.push([{ type: "message_end", entry: { id: 11, kind: "pi.tool_result", model: [{ role: "toolResult", toolCallId: "tc", toolName: "crawl_run", content: [], timestamp: 2000, details: { [CARD_DETAILS_KEY]: { ...card, tool: "crawl_run" } } }] } as never }]);
+    f.kidEng.push([
+      {
+        type: "message_end",
+        entry: {
+          id: 11,
+          kind: "pi.tool_result",
+          model: [
+            {
+              role: "toolResult",
+              toolCallId: "tc",
+              toolName: "crawl_run",
+              content: [],
+              timestamp: 2000,
+              details: { [CARD_DETAILS_KEY]: { ...card, tool: "crawl_run" } },
+            },
+          ],
+        } as never,
+      },
+    ]);
     await tick(10);
     expect(f.parent.detail().pendingCards?.[0]).toMatchObject({ callId: "tc", source: { kind: "tool", label: "crawl_run" } });
   });

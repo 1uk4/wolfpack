@@ -119,15 +119,7 @@
 import { ENTRY_KINDS } from "../config/vocab.js";
 import { KB_TITLE_MAX } from "@wolfpack/kb-core";
 export { KB_TITLE_MAX };
-export {
-  OBSERVER_SYSTEM,
-  OBSERVER_GENERAL_FLAG,
-  CONSOLIDATE_SYSTEM,
-  CRAWL_OBSERVER_SYSTEM,
-  CRAWL_CONSOLIDATE_SYSTEM,
-  CRAWL_JOURNEY_SYSTEM,
-} from "./memory.js";
-
+export { OBSERVER_SYSTEM, OBSERVER_GENERAL_FLAG, CONSOLIDATE_SYSTEM, CRAWL_OBSERVER_SYSTEM, CRAWL_CONSOLIDATE_SYSTEM, CRAWL_JOURNEY_SYSTEM } from "./memory.js";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // LIVE MEMORY: OBSERVER

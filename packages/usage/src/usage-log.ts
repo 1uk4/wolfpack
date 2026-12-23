@@ -111,7 +111,10 @@ export function readUsageLog(den: string): UsageEvent[] {
   const dir = path.join(den, "usage");
   let files: string[];
   try {
-    files = fs.readdirSync(dir).filter((f) => f.endsWith(".jsonl")).sort();
+    files = fs
+      .readdirSync(dir)
+      .filter((f) => f.endsWith(".jsonl"))
+      .sort();
   } catch {
     return [];
   }

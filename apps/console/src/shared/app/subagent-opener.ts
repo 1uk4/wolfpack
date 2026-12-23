@@ -7,9 +7,9 @@ import { createContext, useContext } from "react";
 import type { SubagentSummary } from "@wolfpack/protocol";
 
 export interface SubagentOpener {
-	/** Open the subagent modal over the current page for this child. */
-	openSubagent: (child: SubagentSummary) => void;
-	closeSubagent: () => void;
+  /** Open the subagent modal over the current page for this child. */
+  openSubagent: (child: SubagentSummary) => void;
+  closeSubagent: () => void;
 }
 export const OpenerContext = createContext<SubagentOpener | null>(null);
 const NOOP: SubagentOpener = { openSubagent: () => {}, closeSubagent: () => {} };

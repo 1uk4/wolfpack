@@ -1,7 +1,5 @@
 import type { ServerResponse } from "node:http";
-import {
-  type LinkFrame,
-} from "@wolfpack/protocol";
+import { type LinkFrame } from "@wolfpack/protocol";
 import { FANOUT_CONCURRENCY, COLLECT_MAX_BYTES } from "./context.js";
 import type { Collector, CollectResult, ThreadListEntry, RelayCtx } from "./context.js";
 import { encodeUnavailable } from "./errors.js";
@@ -34,13 +32,19 @@ export function createCollect(ctx: RelayCtx) {
       c.chunks.push(buf);
       return;
     }
-    if (f.t === "end") return c.settle(c.status === undefined ? { ok: false, code: "error", message: "ended without a response" } : { ok: true, status: c.status, body: Buffer.concat(c.chunks) });
+    if (f.t === "end")
+      return c.settle(
+        c.status === undefined
+          ? { ok: false, code: "error", message: "ended without a response" }
+          : { ok: true, status: c.status, body: Buffer.concat(c.chunks) },
+      );
     c.settle({ ok: false, code: "error", message: `failed: ${f.code}` });
   }
 
   function call(hostId: string, wolf: string, path: string): Promise<CollectResult> {
     const epoch = o.link.epoch(hostId);
-    if (epoch === undefined || o.link.presence(hostId) !== "online") return Promise.resolve({ ok: false, code: "offline", message: `host ${hostId} is ${o.link.presence(hostId)}` });
+    if (epoch === undefined || o.link.presence(hostId) !== "online")
+      return Promise.resolve({ ok: false, code: "offline", message: `host ${hostId} is ${o.link.presence(hostId)}` });
     return new Promise((resolve) => {
       const id = `h-${ctx.nextId()}`;
       const c: Collector = {
@@ -62,7 +66,8 @@ export function createCollect(ctx: RelayCtx) {
         c.settle({ ok: false, code: "machine_timeout", message: `wolf ${wolf} did not answer in time` });
       }, headTimeoutMs);
       c.timer.unref();
-      if (!o.link.sendToHost(hostId, { t: "req", id, method: "GET", path, headers: { accept: "application/json" }, wolf })) c.settle({ ok: false, code: "offline", message: `host ${hostId} is ${o.link.presence(hostId)}` });
+      if (!o.link.sendToHost(hostId, { t: "req", id, method: "GET", path, headers: { accept: "application/json" }, wolf }))
+        c.settle({ ok: false, code: "offline", message: `host ${hostId} is ${o.link.presence(hostId)}` });
     });
   }
 
@@ -104,11 +109,18 @@ export function createCollect(ctx: RelayCtx) {
     await Promise.all(Array.from({ length: Math.min(FANOUT_CONCURRENCY, todo.length) }, worker));
     unavailable.sort((a, b) => a.wolf.localeCompare(b.wolf));
     const body = JSON.stringify({ items: answers.flat(), next: null }); // a v1 page; the wolves it could not ask ride in the header
-    res.writeHead(200, { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body), ...(unavailable.length ? { "X-Wolfpack-Unavailable": encodeUnavailable(unavailable) } : {}) });
+    res.writeHead(200, {
+      "Content-Type": "application/json",
+      "Content-Length": Buffer.byteLength(body),
+      ...(unavailable.length ? { "X-Wolfpack-Unavailable": encodeUnavailable(unavailable) } : {}),
+    });
     res.end(body);
   }
 
-  async function readWolves(paths: (wolf: string) => string[], opts: { deadlineMs?: number } = {}): Promise<{ answers: Map<string, unknown[]>; unavailable: string[]; wolves: string[] }> {
+  async function readWolves(
+    paths: (wolf: string) => string[],
+    opts: { deadlineMs?: number } = {},
+  ): Promise<{ answers: Map<string, unknown[]>; unavailable: string[]; wolves: string[] }> {
     const wolves = (o.registry.list("wolves") as Array<{ name: string; host?: string; status?: string }>).filter((w) => w.status !== "retired");
     const unavailable: string[] = [];
     const answers = new Map<string, unknown[]>();
@@ -138,7 +150,10 @@ export function createCollect(ctx: RelayCtx) {
     // Route-level deadline: whatever has not answered by then is unavailable (the caller serves it from its last good answer). Reads still in
     // flight finish or time out on their own timers and are dropped.
     let timer: NodeJS.Timeout | undefined;
-    const deadline = new Promise<void>((resolve) => { timer = setTimeout(resolve, opts.deadlineMs ?? 5_000); timer.unref(); });
+    const deadline = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, opts.deadlineMs ?? 5_000);
+      timer.unref();
+    });
     await Promise.race([Promise.all(Array.from({ length: Math.min(FANOUT_CONCURRENCY, todo.length) }, worker)), deadline]);
     clearTimeout(timer);
     over = true;

@@ -34,29 +34,57 @@ async function rig() {
   await seed.wolf("wb", { host: "hA", domains: ["personal"] });
   const W = workerTokenFor("hA");
   const api = (key: string, method: string, path: string, body?: unknown) =>
-    fetch(`${hub.url}${path}`, { method, headers: { Authorization: `Bearer ${key}`, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    fetch(`${hub.url}${path}`, {
+      method,
+      headers: { Authorization: `Bearer ${key}`, ...(body ? { "Content-Type": "application/json" } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
   const work = (key: string, method: string, path: string, body?: unknown) =>
-    fetch(`${hub.url}/v1/work${path}`, { method, headers: { Authorization: `Bearer ${key}`, "X-Wolf": "wa", ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
-  const id = ((await (await work(OP_TOKEN, "POST", "", { kind: "feature", domain: "personal", title: "F", assignee: "wa", body: "x" })).json()) as { item: { id: string } }).item.id;
-  const record = async () => ((await (await api(OP_TOKEN, "GET", `/v1/work/${id}/record`)).json()) as { record?: string; body?: string }) ;
+    fetch(`${hub.url}/v1/work${path}`, {
+      method,
+      headers: { Authorization: `Bearer ${key}`, "X-Wolf": "wa", ...(body ? { "Content-Type": "application/json" } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  const id = (
+    (await (await work(OP_TOKEN, "POST", "", { kind: "feature", domain: "personal", title: "F", assignee: "wa", body: "x" })).json()) as {
+      item: { id: string };
+    }
+  ).item.id;
+  const record = async () => (await (await api(OP_TOKEN, "GET", `/v1/work/${id}/record`)).json()) as { record?: string; body?: string };
   const item = async () => ((await (await work(OP_TOKEN, "GET", `/${id}`)).json()) as { item: { stage: string; assignee: string; graduated?: string } }).item;
   const file = (body: unknown) => api(W, "POST", `/v1/work/${id}/requests`, { wolf: "wa", ...(body as object) });
   return { dataDir, hub, api, work, W, id, record, item, file };
 }
 type Req = { request: { id: string; status: string; kind: string; requestedBy: { wolf: string } } };
-const preview = { contributions: [{ id: "t1", title: "T", summary: "s", body: "Body one", initiative: false, history: [] }, { id: "t2", title: "U", summary: "s2", body: "Body two", initiative: false, history: [] }] };
+const preview = {
+  contributions: [
+    { id: "t1", title: "T", summary: "s", body: "Body one", initiative: false, history: [] },
+    { id: "t2", title: "U", summary: "s2", body: "Body two", initiative: false, history: [] },
+  ],
+};
 
 describe("owner approvals", () => {
   it("batch decide answers per id: [ok, error, ok], one already decided, and the good two are decided", async () => {
     const r = await rig();
-    const mk = async (title: string) => ((await (await r.work(OP_TOKEN, "POST", "", { kind: "feature", domain: "personal", title, assignee: "wa", body: "x" })).json()) as { item: { id: string } }).item.id;
+    const mk = async (title: string) =>
+      (
+        (await (await r.work(OP_TOKEN, "POST", "", { kind: "feature", domain: "personal", title, assignee: "wa", body: "x" })).json()) as {
+          item: { id: string };
+        }
+      ).item.id;
     const ids = [r.id, await mk("G"), await mk("H")];
     const reqs: string[] = [];
     for (const id of ids) reqs.push(((await (await r.api(r.W, "POST", `/v1/work/${id}/requests`, { wolf: "wa", kind: "archive" })).json()) as Req).request.id);
     const rejected = await r.api(OP_TOKEN, "POST", `/v1/work/requests/${reqs[1]}/reject`, { reason: "not this one" });
     expect(rejected.status).toBe(200);
     expect(((await rejected.json()) as { request: { status: string; reason?: string } }).request).toMatchObject({ status: "rejected", reason: "not this one" }); // the single reject keeps its reason
-    const res = await r.api(OP_TOKEN, "POST", "/v1/work/requests/decide", { decisions: [{ id: reqs[0], action: "approve" }, { id: reqs[1], action: "approve" }, { id: reqs[2], action: "reject" }] });
+    const res = await r.api(OP_TOKEN, "POST", "/v1/work/requests/decide", {
+      decisions: [
+        { id: reqs[0], action: "approve" },
+        { id: reqs[1], action: "approve" },
+        { id: reqs[2], action: "reject" },
+      ],
+    });
     expect(res.status).toBe(200);
     const { results } = (await res.json()) as { results: { id: string; ok: boolean; request?: { status: string } }[] };
     expect(results.map((x) => x.ok)).toEqual([true, false, true]);
@@ -68,10 +96,22 @@ describe("owner approvals", () => {
 
   it("a batch names a repeated id once: the first decides, the repeat answers 'duplicate in batch', the rest still decide", async () => {
     const r = await rig();
-    const mk = async (title: string) => ((await (await r.work(OP_TOKEN, "POST", "", { kind: "feature", domain: "personal", title, assignee: "wa", body: "x" })).json()) as { item: { id: string } }).item.id;
+    const mk = async (title: string) =>
+      (
+        (await (await r.work(OP_TOKEN, "POST", "", { kind: "feature", domain: "personal", title, assignee: "wa", body: "x" })).json()) as {
+          item: { id: string };
+        }
+      ).item.id;
     const reqs: string[] = [];
-    for (const id of [r.id, await mk("D")]) reqs.push(((await (await r.api(r.W, "POST", `/v1/work/${id}/requests`, { wolf: "wa", kind: "archive" })).json()) as Req).request.id);
-    const res = await r.api(OP_TOKEN, "POST", "/v1/work/requests/decide", { decisions: [{ id: reqs[0], action: "approve" }, { id: reqs[0], action: "reject" }, { id: reqs[1], action: "reject", reason: "not now" }] });
+    for (const id of [r.id, await mk("D")])
+      reqs.push(((await (await r.api(r.W, "POST", `/v1/work/${id}/requests`, { wolf: "wa", kind: "archive" })).json()) as Req).request.id);
+    const res = await r.api(OP_TOKEN, "POST", "/v1/work/requests/decide", {
+      decisions: [
+        { id: reqs[0], action: "approve" },
+        { id: reqs[0], action: "reject" },
+        { id: reqs[1], action: "reject", reason: "not now" },
+      ],
+    });
     const { results } = (await res.json()) as { results: { ok: boolean; error?: { message: string }; request?: { status: string; reason?: string } }[] };
     expect(results.map((x) => x.ok)).toEqual([true, false, true]);
     expect(results[0]!.request!.status).toBe("approved");
@@ -81,7 +121,11 @@ describe("owner approvals", () => {
 
   it("a wolf direct graduate, archive and reassign are refused with request_forbidden", async () => {
     const r = await rig();
-    for (const [m, p, b] of [["POST", `/${r.id}/graduation`, undefined], ["PATCH", `/${r.id}`, { stage: "archived" }], ["PATCH", `/${r.id}`, { assignee: "wb" }]] as const) {
+    for (const [m, p, b] of [
+      ["POST", `/${r.id}/graduation`, undefined],
+      ["PATCH", `/${r.id}`, { stage: "archived" }],
+      ["PATCH", `/${r.id}`, { assignee: "wb" }],
+    ] as const) {
       const x = await r.work(r.W, m, p, b);
       expect(x.status, `${m} ${p}`).toBe(403);
       const e = ((await x.json()) as { error: { code: string; details?: { reason?: string } } }).error;
@@ -131,7 +175,10 @@ describe("owner approvals", () => {
     const q = ((await (await r.file({ kind: "archive" })).json()) as Req).request;
     expect((await r.api(OP_TOKEN, "POST", `/v1/work/requests/${q.id}/approve`)).status).toBe(200);
     expect((await r.item()).archived).toBe(true);
-    const events = readFileSync(join(r.dataDir, "ledger", "work-events.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l) as { type: string; id: string });
+    const events = readFileSync(join(r.dataDir, "ledger", "work-events.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l) as { type: string; id: string });
     expect(events.filter((e) => e.type === "work.archived" && e.id === r.id)).toHaveLength(1);
   });
 
@@ -154,7 +201,10 @@ describe("owner approvals", () => {
       const r = await rig();
       let full = false; // (the hub folds at the cap, so "full" is the first fold: an Earlier line in the Record)
       for (let i = 0; i < 60 && !full; i++) {
-        const res = await r.work(OP_TOKEN, "PATCH", `/${r.id}`, { op: "recordAppend", lines: [{ at: "2026-11-01T10:00:00Z", src: "wa", kind: "finding", text: `filler ${i} ${"x".repeat(200)}`, ids: [`f${i}`] }] });
+        const res = await r.work(OP_TOKEN, "PATCH", `/${r.id}`, {
+          op: "recordAppend",
+          lines: [{ at: "2026-11-01T10:00:00Z", src: "wa", kind: "finding", text: `filler ${i} ${"x".repeat(200)}`, ids: [`f${i}`] }],
+        });
         if (res.status !== 200) throw new Error(`append ${res.status} ${await res.text()}`);
         full = JSON.stringify(await r.record()).includes("Earlier:");
       }
@@ -182,7 +232,11 @@ describe("owner approvals", () => {
     return existsSync(inbox) ? readdirSync(inbox).filter((f) => !f.startsWith(".")).length : 0;
   };
   /** Every event frame seen on the hub stream while `trigger` runs (and for a moment after). */
-  async function eventsDuring(r: Awaited<ReturnType<typeof rig>>, trigger: () => Promise<unknown>, key: string = OP_TOKEN): Promise<Array<Record<string, unknown>>> {
+  async function eventsDuring(
+    r: Awaited<ReturnType<typeof rig>>,
+    trigger: () => Promise<unknown>,
+    key: string = OP_TOKEN,
+  ): Promise<Array<Record<string, unknown>>> {
     const ac = new AbortController();
     const res = await fetch(`${r.hub.url}/v1/events`, { headers: { Accept: "text/event-stream", Authorization: `Bearer ${key}` }, signal: ac.signal });
     const reader = res.body!.getReader();
@@ -206,7 +260,11 @@ describe("owner approvals", () => {
     const r = await rig();
     const w = await direct(r, r.W, { contributions: preview.contributions, via: "work" });
     expect(w.status).toBe(403);
-    expect(((await w.json()) as any).error).toMatchObject({ code: "forbidden", message: "only the owner can graduate a work item directly", details: { reason: "request_forbidden" } });
+    expect(((await w.json()) as any).error).toMatchObject({
+      code: "forbidden",
+      message: "only the owner can graduate a work item directly",
+      details: { reason: "request_forbidden" },
+    });
     expect(sentCount(r)).toBe(0);
     expect((await r.item()).graduated).toBeFalsy();
   });
@@ -248,7 +306,9 @@ describe("owner approvals", () => {
   it("direct graduate emits a work-graduated event with item, domain and via, and no work-request-changed event", async () => {
     const r = await rig();
     const evs = await eventsDuring(r, () => direct(r, OP_TOKEN, { contributions: preview.contributions, via: "graph" }));
-    expect(evs.filter((e) => e.type === "work-graduated")).toEqual([expect.objectContaining({ type: "work-graduated", itemId: r.id, domain: "personal", via: "graph" })]);
+    expect(evs.filter((e) => e.type === "work-graduated")).toEqual([
+      expect.objectContaining({ type: "work-graduated", itemId: r.id, domain: "personal", via: "graph" }),
+    ]);
     expect(evs.some((e) => e.type === "work-request-changed")).toBe(false);
   });
 
@@ -264,7 +324,9 @@ describe("owner approvals", () => {
     const r = await rig();
     const q = ((await (await r.file({ kind: "graduate", preview })).json()) as Req).request;
     const evs = await eventsDuring(r, () => direct(r, OP_TOKEN, { contributions: preview.contributions, via: "card" }));
-    expect(evs.filter((e) => e.type === "work-request-changed")).toEqual([expect.objectContaining({ requestId: q.id, itemId: r.id, kind: "graduate", status: "rejected" })]);
+    expect(evs.filter((e) => e.type === "work-request-changed")).toEqual([
+      expect.objectContaining({ requestId: q.id, itemId: r.id, kind: "graduate", status: "rejected" }),
+    ]);
     expect(((await (await r.api(OP_TOKEN, "GET", "/v1/work/requests")).json()) as { requests: unknown[] }).requests).toEqual([]);
     const got = ((await (await r.api(OP_TOKEN, "GET", `/v1/work/requests/${q.id}`)).json()) as { request: { status: string; reason?: string } }).request;
     expect(got).toMatchObject({ status: "rejected", reason: expect.stringContaining("superseded") });
@@ -321,14 +383,27 @@ describe("owner approvals", () => {
   it("approving a graduate archives the feature and its not-yet-archived tasks, leaves archived ones, and counts them in the audit line", async () => {
     const r = await rig();
     const mk = async (stage: string) => {
-      const t = ((await (await r.work(OP_TOKEN, "POST", "", { kind: "task", domain: "personal", title: `T-${stage}`, assignee: "wa", partOf: r.id, successCriteria: "ok", body: "x" })).json()) as { item: { id: string } }).item.id;
+      const t = (
+        (await (
+          await r.work(OP_TOKEN, "POST", "", {
+            kind: "task",
+            domain: "personal",
+            title: `T-${stage}`,
+            assignee: "wa",
+            partOf: r.id,
+            successCriteria: "ok",
+            body: "x",
+          })
+        ).json()) as { item: { id: string } }
+      ).item.id;
       expect((await r.work(OP_TOKEN, "PATCH", `/${t}`, { stage })).status).toBe(200);
       return t;
     };
     const shipped = await mk("shipped");
     const building = await mk("in_build");
     const gone = await mk("archived");
-    const isArchived = async (i: string) => ((await (await r.work(OP_TOKEN, "GET", `/${i}`)).json()) as { item: { archived?: boolean } }).item.archived === true;
+    const isArchived = async (i: string) =>
+      ((await (await r.work(OP_TOKEN, "GET", `/${i}`)).json()) as { item: { archived?: boolean } }).item.archived === true;
     const q = ((await (await r.file({ kind: "graduate", preview })).json()) as Req).request;
     expect((await r.api(OP_TOKEN, "POST", `/v1/work/requests/${q.id}/approve`)).status).toBe(200);
     expect((await r.item()).graduated).toBeTruthy();
@@ -366,7 +441,11 @@ describe("owner approvals", () => {
 
   it("a read-only work store refuses to file a request", async () => {
     const r = await rig();
-    restores.push(setWorkStoreProbe(() => { throw Object.assign(new Error("EROFS: injected"), { code: "EROFS" }); }));
+    restores.push(
+      setWorkStoreProbe(() => {
+        throw Object.assign(new Error("EROFS: injected"), { code: "EROFS" });
+      }),
+    );
     const x = await r.file({ kind: "archive" });
     expect(x.status).toBeGreaterThanOrEqual(500);
     restores.pop()!();
@@ -375,14 +454,24 @@ describe("owner approvals", () => {
 });
 
 describe("requests whose work item is gone", () => {
-  const orphan = { id: "req-0rphan1", workId: "work-personal-Gone001", kind: "archive", requestedBy: { wolf: "wa" }, requestedAt: "2026-11-27T10:00:00.000Z", preview: null, target: null, status: "pending" };
+  const orphan = {
+    id: "req-0rphan1",
+    workId: "work-personal-Gone001",
+    kind: "archive",
+    requestedBy: { wolf: "wa" },
+    requestedAt: "2026-11-27T10:00:00.000Z",
+    preview: null,
+    target: null,
+    status: "pending",
+  };
   const plant = (dataDir: string) => {
     mkdirSync(join(dataDir, "link"), { recursive: true });
     const f = join(dataDir, "link", "work-approvals.json");
     const have = existsSync(f) ? (JSON.parse(readFileSync(f, "utf8")) as { requests: unknown[] }).requests : [];
     writeFileSync(f, JSON.stringify({ requests: [...have, orphan] }));
   };
-  const listAll = async (r: Awaited<ReturnType<typeof rig>>) => ((await (await r.api(OP_TOKEN, "GET", "/v1/work/requests?status=rejected")).json()) as { requests: { id: string; reason?: string }[] }).requests;
+  const listAll = async (r: Awaited<ReturnType<typeof rig>>) =>
+    ((await (await r.api(OP_TOKEN, "GET", "/v1/work/requests?status=rejected")).json()) as { requests: { id: string; reason?: string }[] }).requests;
 
   it("needs-you leaves out an approval whose item does not exist and keeps the live one", async () => {
     const r = await rig();
@@ -407,7 +496,9 @@ describe("requests whose work item is gone", () => {
     plant(dataDir);
     const hub = await startHub(dataDir);
     const res = await fetch(`${hub.url}/v1/work/requests?status=rejected`, { headers: OP });
-    expect(((await res.json()) as { requests: { id: string; reason?: string }[] }).requests).toEqual([expect.objectContaining({ id: orphan.id, reason: expect.stringContaining("target gone") })]);
+    expect(((await res.json()) as { requests: { id: string; reason?: string }[] }).requests).toEqual([
+      expect.objectContaining({ id: orphan.id, reason: expect.stringContaining("target gone") }),
+    ]);
   });
 
   it("approving a request whose item is gone answers 404 with a clear message and closes it", async () => {

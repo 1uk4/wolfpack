@@ -44,7 +44,15 @@ export function readSubscriptionFile(file: string): SubscriptionResult {
   if (!managed(file)) return NOT_MANAGED;
   try {
     const s = JSON.parse(readFileSync(file, "utf8")) as Partial<SubscriptionData> | null;
-    return { ok: true, data: { exists: true, channel: SUBSCRIPTION_CHANNELS.find((c) => c === s?.channel) ?? "stable", mode: SUBSCRIPTION_MODES.find((m) => m === s?.mode) ?? "button", components: cleanComponents(s?.components) ?? {} } };
+    return {
+      ok: true,
+      data: {
+        exists: true,
+        channel: SUBSCRIPTION_CHANNELS.find((c) => c === s?.channel) ?? "stable",
+        mode: SUBSCRIPTION_MODES.find((m) => m === s?.mode) ?? "button",
+        components: cleanComponents(s?.components) ?? {},
+      },
+    };
   } catch {
     return { ok: true, data: { exists: false, channel: "stable", mode: "button", components: {} } };
   }
@@ -55,7 +63,13 @@ export function writeSubscriptionFile(file: string, body: unknown): Subscription
   const b = body as Partial<SubscriptionData> | null;
   const channel = SUBSCRIPTION_CHANNELS.find((c) => c === b?.channel);
   const mode = SUBSCRIPTION_MODES.find((m) => m === b?.mode);
-  if (b?.components !== undefined && (typeof b.components !== "object" || b.components === null || Object.entries(b.components).some(([k, v]) => !UPDATE_COMPONENTS.some((c) => c === k) || !SUBSCRIPTION_MODES.some((m) => m === v)))) return { ok: false, code: "invalid_args", message: "components must map console|hubd|wolfd|workerd to off|button|auto" };
+  if (
+    b?.components !== undefined &&
+    (typeof b.components !== "object" ||
+      b.components === null ||
+      Object.entries(b.components).some(([k, v]) => !UPDATE_COMPONENTS.some((c) => c === k) || !SUBSCRIPTION_MODES.some((m) => m === v)))
+  )
+    return { ok: false, code: "invalid_args", message: "components must map console|hubd|wolfd|workerd to off|button|auto" };
   // Omitted `components` keeps what is saved (a channel-only save must not wipe the overrides); `{}` clears them.
   const saved = b?.components === undefined && managed(file) ? currentComponents(file) : undefined;
   const components = b?.components === undefined ? saved : cleanComponents(b.components);

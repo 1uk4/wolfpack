@@ -52,7 +52,17 @@ const requestLog: string[] = [];
 beforeEach(async () => {
   requestLog.length = 0;
   items.clear();
-  items.set(FEATURE, { id: FEATURE, kind: "feature", title: "Feat", stage: "in_build", log: [], container: false, dependsOn: [], domain: "wolfpack", partOf: null });
+  items.set(FEATURE, {
+    id: FEATURE,
+    kind: "feature",
+    title: "Feat",
+    stage: "in_build",
+    log: [],
+    container: false,
+    dependsOn: [],
+    domain: "wolfpack",
+    partOf: null,
+  });
   items.set(TASK, { id: TASK, kind: "task", title: "Task", stage: "approved", log: [], container: false, dependsOn: [], domain: "wolfpack", partOf: FEATURE });
   toolResults = [];
   server = createServer((req, res) => {
@@ -98,7 +108,8 @@ afterEach(async () => {
   for (const c of cleanups.splice(0)) c();
 });
 
-const textOf = (c: unknown): string => (typeof c === "string" ? c : (c as Array<{ type: string; text?: string }>).map((b) => (b.type === "text" ? (b.text ?? "") : "")).join(""));
+const textOf = (c: unknown): string =>
+  typeof c === "string" ? c : (c as Array<{ type: string; text?: string }>).map((b) => (b.type === "text" ? (b.text ?? "") : "")).join("");
 
 /**
  * One scripted model. Parent: `spawn <agent> name=n: <brief>`, `ship <id>`, `merge <n> <action>`, `stop <n> abandon`; a
@@ -124,11 +135,15 @@ function scripted(): FauxResponseStep {
       const rebase = /`git rebase ([^`]+)`/.exec(brief);
       if (rebase && resolverGate) await held(resolverGate);
       if (brief.includes("WAIT") && childGate) await held(childGate);
-      if (rebase) return tool("bash", { command: `git rebase ${rebase[1]}; printf resolved > README.md; git add README.md; GIT_EDITOR=true git rebase --continue` });
+      if (rebase)
+        return tool("bash", { command: `git rebase ${rebase[1]}; printf resolved > README.md; git add README.md; GIT_EDITOR=true git rebase --continue` });
       const touch = /^TOUCH (\S+)/.exec(brief);
       if (touch) return tool("bash", { command: `echo x > ${touch[1]}` });
       const edit = /^EDIT (\S+) (\S+)( DIRTY)?/.exec(brief);
-      if (edit) return tool("bash", { command: `printf ${edit[2]} > ${edit[1]} && git add ${edit[1]} && git commit -qm child-edit${edit[3] ? " && echo junk > junk.txt" : ""}` });
+      if (edit)
+        return tool("bash", {
+          command: `printf ${edit[2]} > ${edit[1]} && git add ${edit[1]} && git commit -qm child-edit${edit[3] ? " && echo junk > junk.txt" : ""}`,
+        });
       return fauxAssistantMessage("CHILD_NOOP");
     }
     const spawn = /^spawn (\w+) name=(\S+): (.*)$/s.exec(lastText);
@@ -142,7 +157,10 @@ function scripted(): FauxResponseStep {
     const plainStop = /^stop (\S+)$/.exec(lastText);
     if (plainStop) return tool("subagent_stop", { name: plainStop[1] });
     const confirm = /your (subagent_merge|subagent_stop) confirmation/.exec(lastText);
-    if (confirm) return lastText.includes(": yes") ? tool(confirm[1], confirm[1] === "subagent_merge" ? { name: lastName, action: "abandon" } : { name: lastName, abandon: true }) : fauxAssistantMessage("kept");
+    if (confirm)
+      return lastText.includes(": yes")
+        ? tool(confirm[1], confirm[1] === "subagent_merge" ? { name: lastName, action: "abandon" } : { name: lastName, abandon: true })
+        : fauxAssistantMessage("kept");
     if (lastText.includes("submitted your ask questionnaire")) {
       const action = lastText.includes("Resolve with a worker") ? "resolve" : lastText.includes("I'll do it") ? "manual" : "abandon";
       return tool("subagent_merge", { name: conflictName, action });
@@ -151,7 +169,9 @@ function scripted(): FauxResponseStep {
       conflictName = /subagent_merge\(\{ name: "([^"]+)"/.exec(lastText)![1];
       const question = /(Merge conflict merging [^\n]*?)\. The merge stopped/m.exec(lastText)![1];
       const options = JSON.parse(/choices` are (\[.*\]) \(each choice/.exec(lastText)![1]);
-      return tool("ask", { pages: [{ title: "Merge conflict", questions: [{ id: "action", ask: question, kind: "single", required: true, choices: options }] }] });
+      return tool("ask", {
+        pages: [{ title: "Merge conflict", questions: [{ id: "action", ask: question, kind: "single", required: true, choices: options }] }],
+      });
     }
     return fauxAssistantMessage(`parent: ${lastText.slice(0, 40)}`);
   };
@@ -179,7 +199,14 @@ async function start() {
     hooks: {
       extensions: (rt) => [
         adaptToDurable(
-          createTasksExtension({ autoShip: true }, { wolfDen: rt.den, wolfName: "howler", domains: ["wolfpack"], wolfConfig: {}, capabilities: { askCards: true }, env: { ...rt.env, WORK_ENDPOINT: endpoint, WORK_TOKEN: "t" } } as never),
+          createTasksExtension({ autoShip: true }, {
+            wolfDen: rt.den,
+            wolfName: "howler",
+            domains: ["wolfpack"],
+            wolfConfig: {},
+            capabilities: { askCards: true },
+            env: { ...rt.env, WORK_ENDPOINT: endpoint, WORK_TOKEN: "t" },
+          } as never),
           { wolfDen: rt.den, wolfName: "howler", onCardTool: rt.onCardTool },
         ),
       ],
@@ -210,24 +237,39 @@ const regOf = (w: TestWolf): { children: Array<Record<string, any>> } => ({ chil
 const wsOf = (rec: Record<string, any>): { path: string; branch: string } => rec.workspace ?? rec.workspaceCleaned;
 const threadsOf = (w: TestWolf): Array<Record<string, any>> => JSON.parse(readFileSync(join(w.wolf.config.den, "wolfd", "threads.json"), "utf8")).threads;
 const doneKids = (w: TestWolf, parent: string, n: number) =>
-  vi.waitFor(async () => {
-    const k = await w.client.listChildren!(parent);
-    expect(k).toHaveLength(n);
-    expect(k.every((c) => c.state === "done")).toBe(true);
-  }, { timeout: 8000 });
+  vi.waitFor(
+    async () => {
+      const k = await w.client.listChildren!(parent);
+      expect(k).toHaveLength(n);
+      expect(k.every((c) => c.state === "done")).toBe(true);
+    },
+    { timeout: 8000 },
+  );
 const parentSaid = async (w: TestWolf, parent: string, needle: string) => {
   try {
     await vi.waitFor(async () => expect((await w.client.getThread(parent)).messages.map((m) => m.text).join("\n")).toContain(needle), { timeout: 8000 });
   } catch (e) {
     const kids = regOf(w).children.map((c) => `${c.id} state=${c.state} mergeTried=${c.mergeTried} workspace=${c.workspace ? "yes" : "no"}`);
-    const sh = (cwd: string, args: string[]) => { try { return execFileSync("git", args, { cwd, encoding: "utf8" }).trim() || "(clean)"; } catch (err) { return `git failed: ${err instanceof Error ? err.message : err}`; } };
+    const sh = (cwd: string, args: string[]) => {
+      try {
+        return execFileSync("git", args, { cwd, encoding: "utf8" }).trim() || "(clean)";
+      } catch (err) {
+        return `git failed: ${err instanceof Error ? err.message : err}`;
+      }
+    };
     const detail = regOf(w).children.map((c) => {
       const ledger = join(w.wolf.config.den, "wolfd", "ledgers", `${c.id}.jsonl`);
-      const lines = existsSync(ledger) ? readFileSync(ledger, "utf8").split("\n").filter((l) => /merge|error/i.test(l)) : [];
+      const lines = existsSync(ledger)
+        ? readFileSync(ledger, "utf8")
+            .split("\n")
+            .filter((l) => /merge|error/i.test(l))
+        : [];
       const feat = threadsOf(w).find((t) => t.id === parent)?.workspace as { path: string } | undefined;
       return `${c.id} outbox=${JSON.stringify(c.outbox ?? c.deliveries ?? null)}\n ledger: ${lines.join("\n ") || "(none)"}\n child status: ${c.workspace ? sh(c.workspace.path, ["status", "--porcelain"]) : "(no workspace)"}\n feature status: ${feat ? sh(feat.path, ["status", "--porcelain"]) : "(none)"}`;
     });
-    throw new Error(`${e instanceof Error ? e.message : e}\n--- children\n${kids.join("\n")}\n--- merge detail\n${detail.join("\n")}\n--- wolfd log\n${logLines.slice(-20).join("\n")}\n--- work API requests (${new Date().toISOString()} now)\n${requestLog.join("\n")}`);
+    throw new Error(
+      `${e instanceof Error ? e.message : e}\n--- children\n${kids.join("\n")}\n--- merge detail\n${detail.join("\n")}\n--- wolfd log\n${logLines.slice(-20).join("\n")}\n--- work API requests (${new Date().toISOString()} now)\n${requestLog.join("\n")}`,
+    );
   }
 };
 const branches = (r: TempRepo) => r.git(["branch", "--format=%(refname:short)"]).split("\n").sort();
@@ -260,7 +302,17 @@ describe("merge on ship", () => {
 
   it("a ship of some other task leaves the child alone", async () => {
     const { w, feature, rec } = await withChild("EDIT a.txt one");
-    items.set("work-wolfpack-other001", { id: "work-wolfpack-other001", kind: "task", title: "O", stage: "approved", log: [], container: false, dependsOn: [], domain: "wolfpack", partOf: FEATURE });
+    items.set("work-wolfpack-other001", {
+      id: "work-wolfpack-other001",
+      kind: "task",
+      title: "O",
+      stage: "approved",
+      log: [],
+      container: false,
+      dependsOn: [],
+      domain: "wolfpack",
+      partOf: FEATURE,
+    });
     await say(w, "ship work-wolfpack-other001", feature);
     await new Promise((r) => setTimeout(r, 300));
     expect(existsSync(wsOf(rec).path)).toBe(true);
@@ -298,12 +350,21 @@ describe("merge on ship", () => {
   /** The one pending card of a thread, answered with the confirm field. */
   const pendingConfirm = async (w: TestWolf, feature: string) => {
     let pending: Awaited<ReturnType<TestWolf["client"]["getThread"]>>["pendingCards"];
-    await vi.waitFor(async () => {
-      pending = (await w.client.getThread(feature)).pendingCards;
-      expect(pending).toHaveLength(1);
-    }, { timeout: 8000 });
+    await vi.waitFor(
+      async () => {
+        pending = (await w.client.getThread(feature)).pendingCards;
+        expect(pending).toHaveLength(1);
+      },
+      { timeout: 8000 },
+    );
     const p = pending![0];
-    return { p, answer: async (yes: boolean) => { await answerPaged(w.client, feature, p.callId, { confirm: { value: yes } }); for await (const _ of w.client.watchTurn(feature)); } };
+    return {
+      p,
+      answer: async (yes: boolean) => {
+        await answerPaged(w.client, feature, p.callId, { confirm: { value: yes } });
+        for await (const _ of w.client.watchTurn(feature));
+      },
+    };
   };
 
   it("abandon with unmerged commits raises a card and does nothing without a yes; no keeps the branch", async () => {
@@ -342,7 +403,9 @@ describe("merge on ship", () => {
     expect(branches(repo!)).not.toContain(wsOf(rec).branch);
     expect(repo!.git(["rev-parse", "main"])).toBe(main);
     expect(repo!.git(["rev-parse", featureWs.branch])).toBe(featureHead);
-    await expect(w.client.submit((await w.client.listChildren!(feature))[0].id, "hello", { whenBusy: "reject" })).rejects.toMatchObject({ code: "invalid_request" });
+    await expect(w.client.submit((await w.client.listChildren!(feature))[0].id, "hello", { whenBusy: "reject" })).rejects.toMatchObject({
+      code: "invalid_request",
+    });
     // the yes is spent: a second call neither abandons again nor asks again
     await say(w, "stop kid abandon", feature);
     expect((await w.client.getThread(feature)).pendingCards ?? []).toHaveLength(0);
@@ -496,14 +559,21 @@ describe("conflict card", () => {
     await say(t.w, `ship ${TASK}`, t.feature);
     await parentSaid(t.w, t.feature, title);
     let pending: Awaited<ReturnType<TestWolf["client"]["getThread"]>>["pendingCards"];
-    await vi.waitFor(async () => {
-      pending = (await t.w.client.getThread(t.feature)).pendingCards;
-      expect(pending).toHaveLength(1);
-    }, { timeout: 8000 });
+    await vi.waitFor(
+      async () => {
+        pending = (await t.w.client.getThread(t.feature)).pendingCards;
+        expect(pending).toHaveLength(1);
+      },
+      { timeout: 8000 },
+    );
     const p = pending![0];
     expect(p.card.tool).toBe("ask");
     expect(p.card.fields[0]).toMatchObject({ kind: "single", label: title });
-    expect((p.card.fields[0] as { options: Array<{ label: string }> }).options.map((o) => o.label)).toEqual(["Resolve with a worker", "I'll do it", "Abandon branch"]);
+    expect((p.card.fields[0] as { options: Array<{ label: string }> }).options.map((o) => o.label)).toEqual([
+      "Resolve with a worker",
+      "I'll do it",
+      "Abandon branch",
+    ]);
     // the merge stopped with both trees clean
     expect(repo!.git(["status", "--porcelain"], wsOf(t.rec).path)).toBe("");
     expect(repo!.git(["status", "--porcelain"], t.featureWs.path)).toBe("");
@@ -531,7 +601,12 @@ describe("conflict card", () => {
     await new Promise((r) => setTimeout(r, 500)); // room for a (wrong) end-of-feature turn to arrive
     const th = await t.w.client.getThread(t.feature);
     expect(th.pendingCards).toHaveLength(1);
-    expect(th.messages.filter((m) => m.role === "user").map((m) => m.text).filter((x) => x.includes("has shipped"))).toEqual([]);
+    expect(
+      th.messages
+        .filter((m) => m.role === "user")
+        .map((m) => m.text)
+        .filter((x) => x.includes("has shipped")),
+    ).toEqual([]);
   });
 
   it("I'll do it: worktree and branch stay, the owner gets the path and commands", async () => {
@@ -562,7 +637,10 @@ describe("conflict card", () => {
     resolverGate = g.promise;
     const t = await conflicted();
     await t.answer("resolve");
-    await vi.waitFor(async () => expect((await t.w.client.listChildren!(t.feature)).some((c) => c.title === "kid-resolve" && c.state === "running")).toBe(true), { timeout: 8000 });
+    await vi.waitFor(
+      async () => expect((await t.w.client.listChildren!(t.feature)).some((c) => c.title === "kid-resolve" && c.state === "running")).toBe(true),
+      { timeout: 8000 },
+    );
     await say(t.w, "merge kid abandon", t.feature);
     expect(toolResults.at(-1)).toContain("conflict worker");
     expect((await t.w.client.getThread(t.feature)).pendingCards ?? []).toHaveLength(0);

@@ -27,12 +27,25 @@ afterAll(async () => {
 
 /** operator + one worker token per registered wolf (each on its own host); an unregistered name falls back to the operator token. */
 let creds: Record<string, Record<string, string>> = {};
-const as = (id: string, kind: "wolf" | "operator" = "wolf") => (kind === "operator" ? creds.operator : creds[id] ?? creds.operator);
+const as = (id: string, kind: "wolf" | "operator" = "wolf") => (kind === "operator" ? creds.operator : (creds[id] ?? creds.operator));
 const post = (body: unknown, headers: Record<string, string>) =>
-  fetch(`${hub.url}/v1/contributions`, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: typeof body === "string" ? body : JSON.stringify(body) });
+  fetch(`${hub.url}/v1/contributions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...headers },
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  });
 const contribution = (from: string, topic: string, body = "The body.") => ({
-  from, denTopicId: topic, change: "create", contentHash: contentHash(body), prevHash: null,
-  domainHint: "wolfpack", summary: "Summary line.", submitted: "2026-10-01 12:00", body, origin: "crawl", sourcePath: "/src",
+  from,
+  denTopicId: topic,
+  change: "create",
+  contentHash: contentHash(body),
+  prevHash: null,
+  domainHint: "wolfpack",
+  summary: "Summary line.",
+  submitted: "2026-10-01 12:00",
+  body,
+  origin: "crawl",
+  sourcePath: "/src",
 });
 
 describe("contributions on disk", () => {
@@ -52,7 +65,14 @@ describe("contributions on disk", () => {
     const roots = hubRoots(dataDir);
     const mine = drainInbox(roots, { lane: CONTRIBUTIONS_LANE }).filter((p) => p.denTopicId === "topic-a");
     expect(mine).toHaveLength(1);
-    expect(mine[0]).toMatchObject({ from: "fenrir", denTopicId: "topic-a", origin: "crawl", sourcePath: "/src", contentHash: contentHash("The body."), summary: "Summary line." });
+    expect(mine[0]).toMatchObject({
+      from: "fenrir",
+      denTopicId: "topic-a",
+      origin: "crawl",
+      sourcePath: "/src",
+      contentHash: contentHash("The body."),
+      summary: "Summary line.",
+    });
     expect(countPending(roots.opsRoot, { lane: CONTRIBUTIONS_LANE }).wolves.some((w) => w.startsWith("fenrir("))).toBe(true);
     // The default lane (my-hub's inbox/) sees nothing of the hub.
     expect(drainInbox(roots)).toEqual([]);
@@ -137,7 +157,9 @@ describe("contributions on disk", () => {
   it("refuses a value the file format cannot carry faithfully (read-back check) instead of storing it altered", async () => {
     const res = await post({ ...contribution("inj", "topic-pad"), host: "  padded  " }, as("inj"));
     expect(res.status).toBe(400);
-    const reasons = rawFiles("inj").map((f) => readFileSync(join(badDir("inj"), `${f}.reason.txt`), "utf-8")).join("\n");
+    const reasons = rawFiles("inj")
+      .map((f) => readFileSync(join(badDir("inj"), `${f}.reason.txt`), "utf-8"))
+      .join("\n");
     expect(reasons).toMatch(/host does not survive/);
     expect(readdirSync(contributionsDir(dataDir, "inj")).some((f) => f.startsWith("topic-pad"))).toBe(false);
   });
@@ -220,12 +242,25 @@ describe("lane names", () => {
 describe("update contributions", () => {
   it("stores a diff body under the hash of the full new body, with its base hash and targets, readable by the intake", async () => {
     const full = "The whole new body.\nSecond line.";
-    const c = { ...contribution("fenrir", "topic-upd", "@@ -1,2 +1,2 @@\n-old\n+The whole new body."), change: "update", contentHash: contentHash(full), baseHash: contentHash("old full"), targets: ["kb-wolfpack-AAAAAAA", "kb-wolfpack-BBBBBBB"], origin: undefined, sourcePath: undefined };
+    const c = {
+      ...contribution("fenrir", "topic-upd", "@@ -1,2 +1,2 @@\n-old\n+The whole new body."),
+      change: "update",
+      contentHash: contentHash(full),
+      baseHash: contentHash("old full"),
+      targets: ["kb-wolfpack-AAAAAAA", "kb-wolfpack-BBBBBBB"],
+      origin: undefined,
+      sourcePath: undefined,
+    };
     const res = await post(c, as("fenrir"));
     expect(res.status).toBe(201);
     const mine = drainInbox(hubRoots(dataDir), { lane: CONTRIBUTIONS_LANE }).filter((p) => p.denTopicId === "topic-upd");
     expect(mine).toHaveLength(1);
-    expect(mine[0]).toMatchObject({ change: "update", contentHash: contentHash(full), baseHash: contentHash("old full"), targets: ["kb-wolfpack-AAAAAAA", "kb-wolfpack-BBBBBBB"] });
+    expect(mine[0]).toMatchObject({
+      change: "update",
+      contentHash: contentHash(full),
+      baseHash: contentHash("old full"),
+      targets: ["kb-wolfpack-AAAAAAA", "kb-wolfpack-BBBBBBB"],
+    });
     expect(mine[0].body).toContain("+The whole new body.");
   });
 });

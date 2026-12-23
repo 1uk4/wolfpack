@@ -39,11 +39,22 @@ let fake: Server;
 let fakeUrl: string;
 
 function answer(system: string, prompt: string): unknown {
-  if (system.includes('"observations"')) return { observations: [{ timestamp: "2026-10-26 10:00", content: `Obs ${prompt.includes("MARK_WOLFD") ? "MARK_WOLFD" : "none"}` }] };
+  if (system.includes('"observations"'))
+    return { observations: [{ timestamp: "2026-10-26 10:00", content: `Obs ${prompt.includes("MARK_WOLFD") ? "MARK_WOLFD" : "none"}` }] };
   if (system.includes('"actions"')) {
-    return { actions: [{ sessionTopicId: "x", action: "create", reasoning: "new", result: { id: "caching", title: "Caching", summary: "Session lookups are cached", body: "Cache session lookups." } }] };
+    return {
+      actions: [
+        {
+          sessionTopicId: "x",
+          action: "create",
+          reasoning: "new",
+          result: { id: "caching", title: "Caching", summary: "Session lookups are cached", body: "Cache session lookups." },
+        },
+      ],
+    };
   }
-  if (system.includes('"contributions"')) return { contributions: [{ slug: "main", title: "Caching", summary: "Session lookups are cached", body: "## Details\nCache session lookups." }] };
+  if (system.includes('"contributions"'))
+    return { contributions: [{ slug: "main", title: "Caching", summary: "Session lookups are cached", body: "## Details\nCache session lookups." }] };
   throw new Error(`fake anthropic: unexpected prompt ${system.slice(0, 80)}`);
 }
 
@@ -59,8 +70,12 @@ beforeAll(async () => {
         body = JSON.parse(raw);
       } catch (e) {
         // Name the sender in the CI log: the empty-body request at teardown is still unpinned (work-wolfpack-lHpyp3n).
-        console.warn(`fake Anthropic: unparseable body (${raw.length} bytes, content-length ${req.headers["content-length"] ?? "none"}) ${req.method} ${req.url} ua=${req.headers["user-agent"] ?? "none"} test=${expect.getState().currentTestName ?? "(after tests)"}`);
-        res.writeHead(400, { "content-type": "application/json" }).end(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: `Request body is not valid JSON: ${(e as Error).message}` } }));
+        console.warn(
+          `fake Anthropic: unparseable body (${raw.length} bytes, content-length ${req.headers["content-length"] ?? "none"}) ${req.method} ${req.url} ua=${req.headers["user-agent"] ?? "none"} test=${expect.getState().currentTestName ?? "(after tests)"}`,
+        );
+        res
+          .writeHead(400, { "content-type": "application/json" })
+          .end(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: `Request body is not valid JSON: ${(e as Error).message}` } }));
         return;
       }
       const system = typeof body.system === "string" ? body.system : body.system.map((b) => b.text).join("\n");
@@ -70,7 +85,18 @@ beforeAll(async () => {
       const ev = (type: string, data: object) => `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`;
       res.writeHead(200, { "content-type": "text/event-stream" });
       res.end(
-        ev("message_start", { message: { id: "msg_1", type: "message", role: "assistant", model: body.model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 1 } } }) +
+        ev("message_start", {
+          message: {
+            id: "msg_1",
+            type: "message",
+            role: "assistant",
+            model: body.model,
+            content: [],
+            stop_reason: null,
+            stop_sequence: null,
+            usage: { input_tokens: 10, output_tokens: 1 },
+          },
+        }) +
           ev("content_block_start", { index: 0, content_block: { type: "text", text: "" } }) +
           ev("content_block_delta", { index: 0, delta: { type: "text_delta", text } }) +
           ev("content_block_stop", { index: 0 }) +
@@ -82,7 +108,13 @@ beforeAll(async () => {
   await new Promise<void>((r) => fake.listen(0, "127.0.0.1", r));
   fakeUrl = `http://127.0.0.1:${(fake.address() as AddressInfo).port}`;
 });
-afterAll(() => new Promise<void>((r) => { fake.closeAllConnections(); fake.close(() => r()); }));
+afterAll(
+  () =>
+    new Promise<void>((r) => {
+      fake.closeAllConnections();
+      fake.close(() => r());
+    }),
+);
 
 let wolf: RunningWolf | undefined;
 afterEach(async () => {
@@ -112,7 +144,13 @@ async function sandboxRoot(): Promise<{ dev: string; kb: string }> {
   const root = tmp("live");
   const work = join(root, "work");
   const srv = await startHubdWorkServer({ ledgerDir: work }); // the hubd work-server child stands in for the live one
-  await (await fetch(`${srv.url}/v1/work`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${srv.token}` }, body: JSON.stringify({ kind: "feature", domain: "wolfpack", title: "f", assignee: "owner" }) })).json();
+  await (
+    await fetch(`${srv.url}/v1/work`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${srv.token}` },
+      body: JSON.stringify({ kind: "feature", domain: "wolfpack", title: "f", assignee: "owner" }),
+    })
+  ).json();
   await srv.close();
   mkdirSync(join(root, "ops", "inbox", "boot"), { recursive: true });
   mkdirSync(join(root, "den"), { recursive: true });
@@ -147,7 +185,17 @@ function writeModels(root: string, scriptedTier: { model: string; provider: stri
   const tier = (model: string, provider: string) => ({ model, modelSource: "default", provider, piModel: `${provider}/${model}` });
   const file = join(root, "models.json");
   const realTier = tier(real, "anthropic");
-  writeFileSync(file, JSON.stringify({ location: "local", transport: "api", transportSource: "default", tiers: { main: tier(scriptedTier.model, scriptedTier.provider), smart: realTier, fast: realTier }, steps: {}, warnings: [] }));
+  writeFileSync(
+    file,
+    JSON.stringify({
+      location: "local",
+      transport: "api",
+      transportSource: "default",
+      tiers: { main: tier(scriptedTier.model, scriptedTier.provider), smart: realTier, fast: realTier },
+      steps: {},
+      warnings: [],
+    }),
+  );
   return file;
 }
 
@@ -159,7 +207,10 @@ describe("wolfd loads configured extensions", { timeout: 60_000 }, () => {
     const root = tmp("wolf");
     const scripted = createScriptedModel([fauxAssistantMessage(say("MARK_WOLFD"))]);
     const models = writeModels(root, { model: scripted.modelId, provider: scripted.provider });
-    writeFileSync(join(root, "wolf.yaml"), wolfYaml(root, `sandbox:\n  root: ${dev}\nmemory:\n  consolidation:\n    trigger: manual\n    threshold: 20\n    poolTarget: 1\n`));
+    writeFileSync(
+      join(root, "wolf.yaml"),
+      wolfYaml(root, `sandbox:\n  root: ${dev}\nmemory:\n  consolidation:\n    trigger: manual\n    threshold: 20\n    poolTarget: 1\n`),
+    );
     const logs: string[] = [];
     wolf = await startWolf({
       configPath: join(root, "wolf.yaml"),
@@ -232,7 +283,13 @@ describe("wolfd loads configured extensions", { timeout: 60_000 }, () => {
     const models = writeModels(root, { model: scripted.modelId, provider: scripted.provider });
     writeFileSync(join(root, "wolf.yaml"), wolfYaml(root, ""));
     const logs: string[] = [];
-    wolf = await startWolf({ configPath: join(root, "wolf.yaml"), env: { WOLFPACK_MODELS_FILE: models }, home: root, models: scripted.models, log: (l) => logs.push(l) });
+    wolf = await startWolf({
+      configPath: join(root, "wolf.yaml"),
+      env: { WOLFPACK_MODELS_FILE: models },
+      home: root,
+      models: scripted.models,
+      log: (l) => logs.push(l),
+    });
     expect(logs.join("\n")).toMatch(/warning: Extension wolfpack-memory: Not found/);
   });
 
@@ -243,8 +300,19 @@ describe("wolfd loads configured extensions", { timeout: 60_000 }, () => {
     const root = tmp("wolf");
     const scripted = createScriptedModel([fauxAssistantMessage(say("MARK_WOLFD"))]);
     const models = writeModels(root, { model: scripted.modelId, provider: scripted.provider }); // file: haiku on smart and fast
-    writeFileSync(join(root, "wolf.yaml"), wolfYaml(root, `tiers:\n  fast: { model: claude-fast-override }\n  smart: { model: claude-smart-override }\nsandbox:\n  root: ${dev}\nmemory:\n  consolidation:\n    trigger: manual\n    threshold: 20\n    poolTarget: 1\n`));
-    wolf = await startWolf({ configPath: join(root, "wolf.yaml"), env: { WOLFPACK_MODELS_FILE: models, ANTHROPIC_API_KEY: "test-key", KB_BASE: kb }, home: root, models: scripted.models });
+    writeFileSync(
+      join(root, "wolf.yaml"),
+      wolfYaml(
+        root,
+        `tiers:\n  fast: { model: claude-fast-override }\n  smart: { model: claude-smart-override }\nsandbox:\n  root: ${dev}\nmemory:\n  consolidation:\n    trigger: manual\n    threshold: 20\n    poolTarget: 1\n`,
+      ),
+    );
+    wolf = await startWolf({
+      configPath: join(root, "wolf.yaml"),
+      env: { WOLFPACK_MODELS_FILE: models, ANTHROPIC_API_KEY: "test-key", KB_BASE: kb },
+      home: root,
+      models: scripted.models,
+    });
     const client = wolfApi(wolf.url);
     await client.submit("boot/home", say("MARK_WOLFD user words"), { whenBusy: "reject" });
     for await (const _ of client.watchTurn("boot/home")) void _;
@@ -261,7 +329,10 @@ describe("wolfd loads configured extensions", { timeout: 60_000 }, () => {
     const scripted = createScriptedModel([]);
     const models = writeModels(root, { model: scripted.modelId, provider: scripted.provider });
     mkdirSync(join(dev, "den", "extensions", "wolfpack-memory"), { recursive: true });
-    writeFileSync(join(dev, "den", "extensions", "wolfpack-memory", "index.js"), `module.exports = { default: () => { throw new Error("gate refused: boom"); } };`);
+    writeFileSync(
+      join(dev, "den", "extensions", "wolfpack-memory", "index.js"),
+      `module.exports = { default: () => { throw new Error("gate refused: boom"); } };`,
+    );
     writeFileSync(join(root, "wolf.yaml"), wolfYaml(root, `sandbox:\n  root: ${dev}\n`));
     vi.stubEnv("WOLFPACK_MODELS_FILE", models); // no opts.env: startWolf patches process.env and must restore it
     const denBefore = process.env.WOLF_DEN;
@@ -269,13 +340,27 @@ describe("wolfd loads configured extensions", { timeout: 60_000 }, () => {
     let closed = 0;
     const startWorkServer: StartWorkServer = async (o) => {
       const real = await startHubdWorkServer(o);
-      return { ...real, close: async () => { closed++; await real.close(); } };
+      return {
+        ...real,
+        close: async () => {
+          closed++;
+          await real.close();
+        },
+      };
     };
-    await expect(startWolf({ configPath: join(root, "wolf.yaml"), home: root, models: scripted.models, startWorkServer })).rejects.toThrow(/wolfpack-memory: gate refused: boom/);
+    await expect(startWolf({ configPath: join(root, "wolf.yaml"), home: root, models: scripted.models, startWorkServer })).rejects.toThrow(
+      /wolfpack-memory: gate refused: boom/,
+    );
     expect(closed).toBe(1);
     expect(process.env.WOLF_DEN).toBe(denBefore);
     expect(process.env.WORK_ENDPOINT).toBe(workBefore);
     // the one-sandbox-per-process slot is free again
-    wolf = await startWolf({ configPath: join(root, "wolf.yaml"), home: root, models: scripted.models, extraExtensions: [adaptToDurable(defineExtension({ name: "wolfpack-memory", runtimes: ["pi-durable"] }), { wolfDen: "-", wolfName: "boot" })], startWorkServer });
+    wolf = await startWolf({
+      configPath: join(root, "wolf.yaml"),
+      home: root,
+      models: scripted.models,
+      extraExtensions: [adaptToDurable(defineExtension({ name: "wolfpack-memory", runtimes: ["pi-durable"] }), { wolfDen: "-", wolfName: "boot" })],
+      startWorkServer,
+    });
   });
 });

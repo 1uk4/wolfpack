@@ -17,12 +17,23 @@ const saved: Record<string, string | undefined> = {};
 const ENV = ["HOME", "NO_COLOR", "WOLFPACK_TOKEN", "WOLFPACK_TOKEN_FILE", "WOLFPACK_AGENT_RUN", "XDG_STATE_HOME", "CREDENTIALS_DIRECTORY"];
 
 const run = async (...argv: string[]) => {
-  out = ""; err = "";
-  const code = await main(argv, { out: (s) => { out += s; }, err: (s) => { err += s; } });
+  out = "";
+  err = "";
+  const code = await main(argv, {
+    out: (s) => {
+      out += s;
+    },
+    err: (s) => {
+      err += s;
+    },
+  });
   return code;
 };
 const hubReplies = (status: number, body: unknown) =>
-  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })),
+  );
 const envelope = (code: string, message: string) => ({ error: { code, message, retryable: false } });
 const hub = ["--hub", "http://127.0.0.1:9", "--token", "t"];
 
@@ -38,7 +49,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   process.chdir(cwd0);
-  for (const k of ENV) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
+  for (const k of ENV) {
+    if (saved[k] === undefined) delete process.env[k];
+    else process.env[k] = saved[k];
+  }
   rmSync(home, { recursive: true, force: true });
 });
 
@@ -79,14 +93,23 @@ describe("exit code table, end to end", () => {
     expect(err).toBe("error: not_found: no such workspace\n");
   });
   it("conflict (5), machine_offline (8) and internal (1) from the hub's error body", async () => {
-    for (const [code, exit] of [["conflict", 5], ["machine_offline", 8], ["weird_thing", 1]] as const) {
+    for (const [code, exit] of [
+      ["conflict", 5],
+      ["machine_offline", 8],
+      ["weird_thing", 1],
+    ] as const) {
       hubReplies(409, { code, message: `m-${code}` });
       expect(await run("hub", "rebuild", "ls", ...hub)).toBe(exit);
       expect(err).toBe(`error: ${code}: m-${code}\n`);
     }
   });
   it("unavailable (1): an unreachable hub", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("socket exploded"); }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new Error("socket exploded");
+      }),
+    );
     expect(await run("hub", "rebuild", "ls", ...hub)).toBe(1);
     expect(err).toBe("error: unavailable: cannot reach the hub at http://127.0.0.1:9: socket exploded\n");
   });
@@ -95,14 +118,17 @@ describe("exit code table, end to end", () => {
     try {
       mkdirSync(join(repo, ".git"));
       mkdirSync(join(repo, ".wolfpack"));
-      writeFileSync(join(repo, ".wolfpack", "commands.yaml"), "commands:\n  hello:\n    description: hi\n    run: [node, -e, \"1\"]\n");
+      writeFileSync(join(repo, ".wolfpack", "commands.yaml"), 'commands:\n  hello:\n    description: hi\n    run: [node, -e, "1"]\n');
       process.chdir(repo);
       process.env.WOLFPACK_AGENT_RUN = "1";
       process.env.XDG_STATE_HOME = join(home, "state");
       vi.spyOn(console, "error").mockImplementation(() => undefined);
       expect(await run("run", "hello")).toBe(7);
       expect(err).toContain("error: gate_required:");
-    } finally { process.chdir(cwd0); rmSync(repo, { recursive: true, force: true }); }
+    } finally {
+      process.chdir(cwd0);
+      rmSync(repo, { recursive: true, force: true });
+    }
   });
 });
 
@@ -123,7 +149,9 @@ describe("--json errors", () => {
 
 describe("colour", () => {
   const tty = (on: boolean) => Object.defineProperty(process.stdout, "isTTY", { value: on, configurable: true });
-  afterEach(() => { delete (process.stdout as { isTTY?: boolean }).isTTY; });
+  afterEach(() => {
+    delete (process.stdout as { isTTY?: boolean }).isTTY;
+  });
 
   it("is off under NO_COLOR and when stdout is not a terminal", async () => {
     tty(true);
@@ -148,7 +176,10 @@ describe("colour", () => {
 describe("--help", () => {
   it("lists only the verbs the group declares", async () => {
     expect(await run("profile", "--help")).toBe(0);
-    const verbs = out.split("\n").filter((l) => l.startsWith("  profile ")).map((l) => l.split(/\s+/)[2]);
+    const verbs = out
+      .split("\n")
+      .filter((l) => l.startsWith("  profile "))
+      .map((l) => l.split(/\s+/)[2]);
     expect(verbs).toEqual(["ls", "use", "rm"]);
     expect(out).not.toContain("wolf ls");
   });

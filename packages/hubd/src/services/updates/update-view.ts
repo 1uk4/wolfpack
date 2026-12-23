@@ -24,12 +24,32 @@ export function buildUpdatesView({ presence, manifests, commands }: UpdateViewIn
   const hubEntry = presence.hub.entry;
   const hubChannel: Channel = hubEntry.channel ?? "stable";
   const hubCurrent = hubEntry.version ?? null;
-  const rows: Row[] = [{ name: "hubd", machine: null, channel: hubChannel, current: hubCurrent, ...behind("hubd", hubChannel, hubCurrent), state: null, online: true, commands: [] }];
+  const rows: Row[] = [
+    {
+      name: "hubd",
+      machine: null,
+      channel: hubChannel,
+      current: hubCurrent,
+      ...behind("hubd", hubChannel, hubCurrent),
+      state: null,
+      online: true,
+      commands: [],
+    },
+  ];
   for (const m of presence.machines) {
     const entry = m.entries.find((e) => e.kind === "workerd");
     const channel: Channel = entry?.channel ?? "stable";
     const current = m.versions.workerd ?? entry?.version ?? null;
-    rows.push({ name: "workerd", machine: m.id, channel, current, ...behind("workerd", channel, current), state: entry?.updateState?.state ?? null, online: m.link === "online", commands: [...commands(m.id)] });
+    rows.push({
+      name: "workerd",
+      machine: m.id,
+      channel,
+      current,
+      ...behind("workerd", channel, current),
+      state: entry?.updateState?.state ?? null,
+      online: m.link === "online",
+      commands: [...commands(m.id)],
+    });
   }
   const used = [...new Set(rows.map((r) => r.channel))].map((c) => manifests[c]).filter((r): r is ManifestResult => r !== undefined);
   const times = used.flatMap((r) => (r.fetchedAt ? [r.fetchedAt] : [])).sort();

@@ -84,10 +84,7 @@ export type WolfId = z.infer<typeof WolfId>;
 // ════════════════════════════════════════════════════════════════════════════
 
 /** A stored schedule instant: ISO 8601 with a zone offset (new), or the legacy local "YYYY-MM-DD HH:MM" with no zone (still read until F18). */
-export const ScheduledForSchema = z.union([
-  z.string().regex(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/),
-  z.string().datetime({ offset: true }),
-]);
+export const ScheduledForSchema = z.union([z.string().regex(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/), z.string().datetime({ offset: true })]);
 
 export const WorkItem = z.object({
   id: WorkId,
@@ -150,7 +147,15 @@ export const WORK_LINK_RELS = ["depends_on", "blocks"] as const;
 export type LinkRel = z.infer<typeof LinkRel>;
 
 /** Optional attribution stamped by the hub on its writes: who (actor id), and for token-authenticated writes the token and host. */
-const ATTR = { by: z.string().max(128).optional(), tokenId: z.string().max(128).optional(), hostId: z.string().max(64).optional(), /** Write id: every event of one write carries the same one; the item revision counts distinct write ids (see `countWorkRevisions`). Absent on lines written before F7-4: each counts as its own write. */ w: z.string().max(40).optional() };
+const ATTR = {
+  by: z.string().max(128).optional(),
+  tokenId: z.string().max(128).optional(),
+  hostId: z.string().max(64).optional(),
+  /** Write id: every event of one write carries the same one; the item revision counts distinct write ids (see `countWorkRevisions`). Absent on lines written before F7-4: each counts as its own write. */ w: z
+    .string()
+    .max(40)
+    .optional(),
+};
 
 export const WorkEvent = z.discriminatedUnion("type", [
   z.object({
@@ -246,7 +251,10 @@ export function foldWork(events: WorkEvent[], seed?: ReadonlyMap<WorkId, WorkIte
 
   for (const e of events) {
     if (e.type === "work.created") {
-      if (e.container) { legacyInboxes.add(e.id); continue; } // the old Inbox container no longer exists
+      if (e.container) {
+        legacyInboxes.add(e.id);
+        continue;
+      } // the old Inbox container no longer exists
       items.set(
         e.id,
         WorkItem.parse({
@@ -268,7 +276,7 @@ export function foldWork(events: WorkEvent[], seed?: ReadonlyMap<WorkId, WorkIte
           created: dateOf(e.at),
           updated: dateOf(e.at),
           ...(e.stage === doneStageName() ? { shipped: dateOf(e.at) } : {}),
-        })
+        }),
       );
       continue;
     }
@@ -487,8 +495,10 @@ export function stageNameOfPhase(phase: Phase, kind: string | undefined, shape: 
 }
 
 /** The active-phase stage an ancestor moves to when work below it starts, or null when it is not before that phase. */
-export const followsIntoActiveStage = (item: Pick<WorkItem, "id" | "kind" | "stage"> & { container?: boolean }, shape: WorkspaceShape = KB_WORKSPACE): string | null =>
-  followsIntoActive(shape, item as unknown as RuleItem);
+export const followsIntoActiveStage = (
+  item: Pick<WorkItem, "id" | "kind" | "stage"> & { container?: boolean },
+  shape: WorkspaceShape = KB_WORKSPACE,
+): string | null => followsIntoActive(shape, item as unknown as RuleItem);
 
 /** Ready to graduate (never automatic): the ship and graduation rules of @wolfpack/work. */
 export const isReadyToGraduate = (item: WorkItem | undefined, all: readonly WorkItem[], shape: WorkspaceShape = KB_WORKSPACE): boolean =>
@@ -498,5 +508,10 @@ export const isReadyToGraduate = (item: WorkItem | undefined, all: readonly Work
 export const isGraduatable = (item: WorkItem, shape: WorkspaceShape = KB_WORKSPACE): boolean => rulesCanGraduate(shape, item as unknown as RuleItem);
 
 /** Starting an item (claim): placement, phase, transition and the reassign gate, with no hold on the item (see startPlan in @wolfpack/work). */
-export const planStart = (item: WorkItem, parent: WorkItem | null, wolf: string, lookup?: (id: string) => WorkItem | undefined, shape: WorkspaceShape = KB_WORKSPACE): StartPlan =>
-  rulesStartPlan(shape, item as unknown as RuleItem, parent as unknown as RuleItem | null, wolf, lookup as never);
+export const planStart = (
+  item: WorkItem,
+  parent: WorkItem | null,
+  wolf: string,
+  lookup?: (id: string) => WorkItem | undefined,
+  shape: WorkspaceShape = KB_WORKSPACE,
+): StartPlan => rulesStartPlan(shape, item as unknown as RuleItem, parent as unknown as RuleItem | null, wolf, lookup as never);

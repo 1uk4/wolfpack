@@ -2,8 +2,14 @@ import { describe, expect, it } from "vitest";
 import { detectLaptop, type LaptopFs } from "./laptop.js";
 
 const fsOf = (files: Record<string, string>, dirs: Record<string, string[]> = {}): LaptopFs => ({
-  readFile: (p) => { if (p in files) return files[p]!; throw new Error("ENOENT"); },
-  readDir: (p) => { if (p in dirs) return dirs[p]!; throw new Error("ENOENT"); },
+  readFile: (p) => {
+    if (p in files) return files[p]!;
+    throw new Error("ENOENT");
+  },
+  readDir: (p) => {
+    if (p in dirs) return dirs[p]!;
+    throw new Error("ENOENT");
+  },
 });
 const PS = "/sys/class/power_supply";
 const CH = "/sys/class/dmi/id/chassis_type";

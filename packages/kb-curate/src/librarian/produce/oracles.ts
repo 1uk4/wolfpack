@@ -7,32 +7,22 @@ import type { Engine } from "@wolfpack/engine";
 import { classifyError } from "../state/backoff.js";
 import { BudgetExceeded } from "../state/park.js";
 import { SECTION_PICK_SYSTEM, MATCH_SUBJECT_SYSTEM, CONFIRM_SUBJECT_SYSTEM } from "@wolfpack/engine";
-import {
-  SectionPickSchema,
-  type SectionPick,
-  MatchSubjectSchema,
-  ConfirmSubjectSchema,
-} from "@wolfpack/kb-store/shared";
+import { SectionPickSchema, type SectionPick, MatchSubjectSchema, ConfirmSubjectSchema } from "@wolfpack/kb-store/shared";
 
 export function createOracles(engine: Engine) {
   return {
     /**
      * classifyToSection — route a contribution to a section from a closed set.
-     * 
+     *
      * Input: contribution text + candidate sections (array of {sectionId, title, summary}).
      * Output: {section: sectionId | "NEW", confidence}.
-     * 
+     *
      * CONFINEMENT: validates that the returned section is either "NEW" or one of the
      * provided sectionIds. If the model returns an id not in the set, coerces to "NEW".
      */
-    async classifyToSection(
-      contributionText: string,
-      sections: Array<{ sectionId: string; title: string; summary: string }>
-    ): Promise<SectionPick> {
+    async classifyToSection(contributionText: string, sections: Array<{ sectionId: string; title: string; summary: string }>): Promise<SectionPick> {
       // Build the section enum for the prompt
-      const sectionList = sections
-        .map((s) => `- ${s.sectionId}: ${s.title}\n  ${s.summary}`)
-        .join("\n\n");
+      const sectionList = sections.map((s) => `- ${s.sectionId}: ${s.title}\n  ${s.summary}`).join("\n\n");
 
       const prompt = `CONTRIBUTION:\n${contributionText}\n\nSECTIONS (pick one id or return "NEW"):\n${sectionList}`;
 
@@ -64,14 +54,10 @@ export function createOracles(engine: Engine) {
      */
     async matchSubject(
       contribution: { title: string; summary: string },
-      candidates: Array<{ id: string; title: string; summary: string }>
+      candidates: Array<{ id: string; title: string; summary: string }>,
     ): Promise<{ match: string; valid: boolean; reason?: string }> {
-      const list = candidates
-        .map((c) => `- ${c.id}: ${c.title}\n  ${c.summary}`)
-        .join("\n\n");
-      const prompt =
-        `CONTRIBUTION:\n${contribution.title}\n${contribution.summary}\n\n` +
-        `CANDIDATE ENTRIES (answer one id or "new"):\n${list}`;
+      const list = candidates.map((c) => `- ${c.id}: ${c.title}\n  ${c.summary}`).join("\n\n");
+      const prompt = `CONTRIBUTION:\n${contribution.title}\n${contribution.summary}\n\n` + `CANDIDATE ENTRIES (answer one id or "new"):\n${list}`;
       let result;
       try {
         result = await engine.call("matchSubject", MatchSubjectSchema, {
@@ -104,7 +90,7 @@ export function createOracles(engine: Engine) {
      */
     async confirmSubject(
       contribution: { title: string; summary: string; body: string },
-      candidate: { id: string; markdown: string }
+      candidate: { id: string; markdown: string },
     ): Promise<{ merge: boolean; valid: boolean; reason?: string }> {
       const prompt =
         `CONTRIBUTION:\n${contribution.title}\n${contribution.summary}\n\n${contribution.body}\n\n` +

@@ -15,67 +15,137 @@ import { featureThreadRunning } from "../model/threads";
 import { workLinks } from "../links";
 import { useGraduationPoll } from "./graduation-poll";
 
-const PILL = "inline-flex min-h-11 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-emerald-500/50 px-2 text-[11px] text-emerald-500 hover:bg-emerald-500/10 disabled:opacity-50 md:min-h-8";
+const PILL =
+  "inline-flex min-h-11 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-emerald-500/50 px-2 text-[11px] text-emerald-500 hover:bg-emerald-500/10 disabled:opacity-50 md:min-h-8";
 
 export function GraduateButton({ id, testid, onDone }: { id: string; testid: string; onDone?: () => void }): ReactNode {
-	const writes = useWritesEnabled();
-	const q = useGraduation(id);
-	const g = loadOf(q).status === "ready" ? loadOf(q) : null;
-	const data = g && g.status === "ready" ? g.data : null;
-	const previewM = useNoticed(usePreviewGraduation(), explainWorkError);
-	const confirmM = useNoticed(useConfirmGraduation(), explainWorkError);
-	// WK-11.20: a feature whose thread is still running is not graduated under it.
-	const threads = useFeatureThreads();
-	const running = featureThreadRunning(threads.data ?? [], id);
-	const [open, setOpen] = useState(false);
-	const [error, setError] = useState<string | null>(null);
-	const box = useRef<HTMLSpanElement>(null);
-	useGraduationPoll(data?.state === "running", q.refresh);
-	// The popover opens by itself when a preview this click started turns ready (the owner still confirms).
-	const wanted = useRef(false);
-	const phase = data?.state ?? "none";
-	useEffect(() => {
-		if (phase === "preview_ready" && wanted.current) { wanted.current = false; setOpen(true); }
-	}, [phase]);
-		const state = data?.state ?? "none";
-	const busy = previewM.busy || confirmM.busy;
-	const label = state === "running" || busy ? "Preparing…" : state === "preview_ready" ? "Review" : state === "error" ? "Retry" : state === "graduated" ? "Graduated" : "Graduate";
-	const click = (): void => {
-		if (state === "preview_ready") { setOpen((o) => !o); return; }
-		setError(null);
-		wanted.current = true;
-		void previewM.run({ id }, "Preview started.").then((ok) => { if (!ok) wanted.current = false; });
-	};
-	const confirm = (token: string): void => {
-		setError(null);
-		void confirmM.run({ id, token }, "Graduated.").then((ok) => {
-			if (ok) { setOpen(false); onDone?.(); }
-		});
-	};
-	const failure = confirmM.notice && !confirmM.notice.ok ? confirmM.notice.text : error;
-	const preview = data?.state === "preview_ready" ? data.preview : null;
-	return (
-		<span ref={box} className="inline-flex shrink-0">
-			<Popover open={open && preview !== null} onOpenChange={setOpen}>
-			<PopoverAnchor asChild>
-			<button type="button" data-testid={testid} data-phase={state} aria-haspopup="dialog" aria-expanded={open} disabled={!writes || state === "running" || busy || state === "graduated" || running} title={running ? "A thread on this feature is still running" : undefined} onClick={click} className={PILL}>
-				{state === "running" || busy ? <Hourglass aria-hidden="true" className="size-3" /> : null}
-				{label}
-			</button>
-			</PopoverAnchor>
-			{preview ? (
-				<PopoverContent role="dialog" aria-label="Graduate" data-testid="graduate-popover" align="end" onInteractOutside={(e) => { if (box.current?.contains(e.target as Node)) e.preventDefault(); }} className="flex w-72 flex-col gap-2 p-3 text-left text-xs">
-					<p>{preview.summary ?? `${preview.contributions.length} KB ${preview.contributions.length === 1 ? "entry" : "entries"} will be written; ${preview.archive.length} ${preview.archive.length === 1 ? "item" : "items"} archived.`}</p>
-					{preview.blocked ? <p role="alert" className="text-destructive">{preview.blocked}</p> : null}
-					<a href={workLinks.item(id)} className="inline-flex min-h-11 items-center underline">More details</a>
-					{failure ? <p role="alert" className="text-destructive">{failure}</p> : null}
-					<div className="flex gap-2">
-						<button type="button" onClick={() => { setError(null); setOpen(false); }} className="inline-flex min-h-11 flex-1 items-center justify-center rounded-md border border-border/70 px-2">Cancel</button>
-						<button type="button" data-confirm="" disabled={busy || Boolean(preview.blocked)} onClick={() => confirm(preview.token)} className="inline-flex min-h-11 flex-1 items-center justify-center rounded-md border border-emerald-500/50 px-2 text-emerald-500 disabled:opacity-50">{confirmM.busy ? "Graduating…" : "Confirm"}</button>
-					</div>
-				</PopoverContent>
-			) : null}
-			</Popover>
-		</span>
-	);
+  const writes = useWritesEnabled();
+  const q = useGraduation(id);
+  const g = loadOf(q).status === "ready" ? loadOf(q) : null;
+  const data = g && g.status === "ready" ? g.data : null;
+  const previewM = useNoticed(usePreviewGraduation(), explainWorkError);
+  const confirmM = useNoticed(useConfirmGraduation(), explainWorkError);
+  // WK-11.20: a feature whose thread is still running is not graduated under it.
+  const threads = useFeatureThreads();
+  const running = featureThreadRunning(threads.data ?? [], id);
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const box = useRef<HTMLSpanElement>(null);
+  useGraduationPoll(data?.state === "running", q.refresh);
+  // The popover opens by itself when a preview this click started turns ready (the owner still confirms).
+  const wanted = useRef(false);
+  const phase = data?.state ?? "none";
+  useEffect(() => {
+    if (phase === "preview_ready" && wanted.current) {
+      wanted.current = false;
+      setOpen(true);
+    }
+  }, [phase]);
+  const state = data?.state ?? "none";
+  const busy = previewM.busy || confirmM.busy;
+  const label =
+    state === "running" || busy
+      ? "Preparing…"
+      : state === "preview_ready"
+        ? "Review"
+        : state === "error"
+          ? "Retry"
+          : state === "graduated"
+            ? "Graduated"
+            : "Graduate";
+  const click = (): void => {
+    if (state === "preview_ready") {
+      setOpen((o) => !o);
+      return;
+    }
+    setError(null);
+    wanted.current = true;
+    void previewM.run({ id }, "Preview started.").then((ok) => {
+      if (!ok) wanted.current = false;
+    });
+  };
+  const confirm = (token: string): void => {
+    setError(null);
+    void confirmM.run({ id, token }, "Graduated.").then((ok) => {
+      if (ok) {
+        setOpen(false);
+        onDone?.();
+      }
+    });
+  };
+  const failure = confirmM.notice && !confirmM.notice.ok ? confirmM.notice.text : error;
+  const preview = data?.state === "preview_ready" ? data.preview : null;
+  return (
+    <span ref={box} className="inline-flex shrink-0">
+      <Popover open={open && preview !== null} onOpenChange={setOpen}>
+        <PopoverAnchor asChild>
+          <button
+            type="button"
+            data-testid={testid}
+            data-phase={state}
+            aria-haspopup="dialog"
+            aria-expanded={open}
+            disabled={!writes || state === "running" || busy || state === "graduated" || running}
+            title={running ? "A thread on this feature is still running" : undefined}
+            onClick={click}
+            className={PILL}
+          >
+            {state === "running" || busy ? <Hourglass aria-hidden="true" className="size-3" /> : null}
+            {label}
+          </button>
+        </PopoverAnchor>
+        {preview ? (
+          <PopoverContent
+            role="dialog"
+            aria-label="Graduate"
+            data-testid="graduate-popover"
+            align="end"
+            onInteractOutside={(e) => {
+              if (box.current?.contains(e.target as Node)) e.preventDefault();
+            }}
+            className="flex w-72 flex-col gap-2 p-3 text-left text-xs"
+          >
+            <p>
+              {preview.summary ??
+                `${preview.contributions.length} KB ${preview.contributions.length === 1 ? "entry" : "entries"} will be written; ${preview.archive.length} ${preview.archive.length === 1 ? "item" : "items"} archived.`}
+            </p>
+            {preview.blocked ? (
+              <p role="alert" className="text-destructive">
+                {preview.blocked}
+              </p>
+            ) : null}
+            <a href={workLinks.item(id)} className="inline-flex min-h-11 items-center underline">
+              More details
+            </a>
+            {failure ? (
+              <p role="alert" className="text-destructive">
+                {failure}
+              </p>
+            ) : null}
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setError(null);
+                  setOpen(false);
+                }}
+                className="inline-flex min-h-11 flex-1 items-center justify-center rounded-md border border-border/70 px-2"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                data-confirm=""
+                disabled={busy || Boolean(preview.blocked)}
+                onClick={() => confirm(preview.token)}
+                className="inline-flex min-h-11 flex-1 items-center justify-center rounded-md border border-emerald-500/50 px-2 text-emerald-500 disabled:opacity-50"
+              >
+                {confirmM.busy ? "Graduating…" : "Confirm"}
+              </button>
+            </div>
+          </PopoverContent>
+        ) : null}
+      </Popover>
+    </span>
+  );
 }

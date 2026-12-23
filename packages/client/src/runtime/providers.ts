@@ -14,9 +14,7 @@ export type SlotId = (typeof PROVIDERS)[number]["slots"][number]["id"];
 
 export type FetchLike = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal }) => Promise<Response>;
 
-export type CheckResult =
-  | { ok: true }
-  | { ok: false; kind: "rejected" | "network" | "unexpected"; reason: string };
+export type CheckResult = { ok: true } | { ok: false; kind: "rejected" | "network" | "unexpected"; reason: string };
 
 /** Plain data, so the console can receive it as JSON. */
 export interface KeyShape {
@@ -158,9 +156,14 @@ function combine(signals: AbortSignal[]): { signal: AbortSignal; dispose: () => 
   if (any) return { signal: any.call(AbortSignal, signals), dispose: () => {} };
   const ac = new AbortController();
   const listeners: [AbortSignal, () => void][] = [];
-  const dispose = () => { for (const [s, l] of listeners) s.removeEventListener("abort", l); };
+  const dispose = () => {
+    for (const [s, l] of listeners) s.removeEventListener("abort", l);
+  };
   for (const s of signals) {
-    if (s.aborted) { ac.abort(s.reason); break; }
+    if (s.aborted) {
+      ac.abort(s.reason);
+      break;
+    }
     const l = () => ac.abort(s.reason);
     s.addEventListener("abort", l, { once: true });
     listeners.push([s, l]);
@@ -203,9 +206,13 @@ export class KeyChecker {
     const code = res.status;
     if (code === 401 || code === 403) {
       let msg: string | undefined;
-      try { msg = clean(probe.messageOf(await res.json()), key); } catch { /* body not JSON */ }
+      try {
+        msg = clean(probe.messageOf(await res.json()), key);
+      } catch {
+        /* body not JSON */
+      }
       await res.body?.cancel().catch(() => {});
-      const reason = code === 403 && probe.forbidden ? probe.forbidden : msg ?? `rejected (HTTP ${code})`;
+      const reason = code === 403 && probe.forbidden ? probe.forbidden : (msg ?? `rejected (HTTP ${code})`);
       return { ok: false, kind: "rejected", reason };
     }
     await res.body?.cancel().catch(() => {});

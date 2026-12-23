@@ -48,10 +48,19 @@ export async function readWolfStatus(w: Pick<WolfControl, "names" | "status">, n
  * Read each wolf's status, then restart the named wolves (all when none named) right away. Failures are reported per wolf; the rest still restart.
  * The status snapshot is taken once, before the parallel restarts begin, so `midReply` and `wasActive` describe the state at the start, not at the moment each wolf was cut off.
  */
-export async function restartWolves(w: WolfControl, names?: string[]): Promise<{ ok: true; data: RestartData; message?: string } | { ok: false; code: "restart_failed" | "not_found"; message: string; data: RestartData }> {
+export async function restartWolves(
+  w: WolfControl,
+  names?: string[],
+): Promise<{ ok: true; data: RestartData; message?: string } | { ok: false; code: "restart_failed" | "not_found"; message: string; data: RestartData }> {
   const known = new Set(w.names());
   const unknown = (names ?? []).filter((n) => !known.has(n));
-  if (unknown.length) return { ok: false, code: "not_found", message: `no such wolf on this machine: ${unknown.map((n) => JSON.stringify(n.slice(0, 40))).join(", ")}`, data: { restarted: [] } };
+  if (unknown.length)
+    return {
+      ok: false,
+      code: "not_found",
+      message: `no such wolf on this machine: ${unknown.map((n) => JSON.stringify(n.slice(0, 40))).join(", ")}`,
+      data: { restarted: [] },
+    };
   const before = await readWolfStatus(w, names);
   const restarted: RestartedWolf[] = [];
   const failed: string[] = [];
@@ -62,10 +71,11 @@ export async function restartWolves(w: WolfControl, names?: string[]): Promise<{
     if (o.status === "fulfilled") {
       restarted.push(before[i]!);
       if (o.value && o.value.unconfirmed) unconfirmed = true;
-    }
-    else failed.push(`${before[i]!.wolf}: ${String((o.reason as Error)?.message ?? o.reason).split("\n")[0]}`);
+    } else failed.push(`${before[i]!.wolf}: ${String((o.reason as Error)?.message ?? o.reason).split("\n")[0]}`);
   });
-  return failed.length ? { ok: false, code: "restart_failed", message: `could not restart ${failed.join("; ")}`.slice(0, 1000), data: { restarted } } : { ok: true, data: { restarted }, ...(unconfirmed ? { message: "restarted, but could not confirm" } : {}) };
+  return failed.length
+    ? { ok: false, code: "restart_failed", message: `could not restart ${failed.join("; ")}`.slice(0, 1000), data: { restarted } }
+    : { ok: true, data: { restarted }, ...(unconfirmed ? { message: "restarted, but could not confirm" } : {}) };
 }
 
 /**
@@ -86,7 +96,10 @@ export interface CommandRunnerOptions {
   /** Present only when workerd can be respawned (see canRestartSelf): enables workerd.restart. `stop` is workerd's normal shutdown; `exit` ends the process after it (or after `fallbackMs`, default 10 s, if stop hangs). */
   restartSelf?: { stop: () => Promise<void>; exit: (code: number) => void; fallbackMs?: number };
   /** Enables update.run: runs `systemctl` with this argv (no shell). Present only on a systemd host that has the wolfpack-auto-update units. */
-  update?: { systemctl: (argv: string[]) => Promise<{ code: number; stdout: string; stderr?: string }>; /** Per-read limit for the busy check (default 2000 ms; the hub gives a command 8 s to ack). */ showTimeoutMs?: number };
+  update?: {
+    systemctl: (argv: string[]) => Promise<{ code: number; stdout: string; stderr?: string }>;
+    /** Per-read limit for the busy check (default 2000 ms; the hub gives a command 8 s to ack). */ showTimeoutMs?: number;
+  };
   /** Enables update.run on a Mac (decision 0071): starts the launchd updater agent. Only one of `update` and `macUpdate` is set per machine. */
   macUpdate?: MacUpdate;
   /** Enables observations.flush (F7-8): ask the named wolf's wolfd to push its pooled observations for `workId` to the hub. Rejects when the wolf cannot. */
@@ -126,7 +139,13 @@ const fail = (id: string, code: CommandResultCode, message: string): LinkCmdResu
 /** `systemctl` with this argv, no shell (update.run). A failure to run it at all is a non-zero code. */
 export function execSystemctl(argv: string[]): Promise<{ code: number; stdout: string; stderr?: string }> {
   return new Promise((resolve) => {
-    execFile("systemctl", argv, { timeout: 10_000, windowsHide: true }, (err, stdout, stderr) => resolve({ code: err ? (typeof (err as { code?: unknown }).code === "number" ? ((err as { code: number }).code) : 1) : 0, stdout: String(stdout ?? ""), stderr: String(stderr ?? "") }));
+    execFile("systemctl", argv, { timeout: 10_000, windowsHide: true }, (err, stdout, stderr) =>
+      resolve({
+        code: err ? (typeof (err as { code?: unknown }).code === "number" ? (err as { code: number }).code : 1) : 0,
+        stdout: String(stdout ?? ""),
+        stderr: String(stderr ?? ""),
+      }),
+    );
   });
 }
 
@@ -197,8 +216,15 @@ export function createCommandRunner(o: CommandRunnerOptions = {}): CommandRunner
       warnedShadow.add(args.service);
       log(`logs.fetch: ignoring a wolf log source named ${args.service}; it would shadow the machine's ${args.service} unit`);
     }
-    const src: LogSource | undefined = isDefault ? (platform === "linux" ? { unit: DEFAULT_LOG_UNITS[args.service] } : undefined) : Object.hasOwn(extra, args.service) ? extra[args.service] : undefined;
-    if (!src || (!src.file && !(platform === "linux" && src.unit))) return fail(id, "unknown_service", `no log for ${args.service.slice(0, 40)} on this machine`);
+    const src: LogSource | undefined = isDefault
+      ? platform === "linux"
+        ? { unit: DEFAULT_LOG_UNITS[args.service] }
+        : undefined
+      : Object.hasOwn(extra, args.service)
+        ? extra[args.service]
+        : undefined;
+    if (!src || (!src.file && !(platform === "linux" && src.unit)))
+      return fail(id, "unknown_service", `no log for ${args.service.slice(0, 40)} on this machine`);
     if (src.unit && platform === "linux") {
       const run = o.runJournal ?? execJournal;
       const read = (n: number) => run(["-u", src.unit!, "-n", String(n), "--no-pager"]);
@@ -247,7 +273,11 @@ export function createCommandRunner(o: CommandRunnerOptions = {}): CommandRunner
   }
 
   /** Starts the host's Update now / Retry units (deploy/auto-update/; polkit allows exactly these starts). Fixed names only: nothing from the request is a shell string. */
-  async function runUpdate(id: string, args: { component?: unknown; clearFailed?: boolean }, upd: NonNullable<CommandRunnerOptions["update"]>): Promise<LinkCmdResult> {
+  async function runUpdate(
+    id: string,
+    args: { component?: unknown; clearFailed?: boolean },
+    upd: NonNullable<CommandRunnerOptions["update"]>,
+  ): Promise<LinkCmdResult> {
     const { systemctl } = upd;
     const { component } = args;
     if (component !== undefined && !(UPDATE_COMPONENTS as readonly unknown[]).includes(component)) return fail(id, "internal", "unknown component");
@@ -270,14 +300,26 @@ export function createCommandRunner(o: CommandRunnerOptions = {}): CommandRunner
       if (states.some((s) => s && s.code === 0 && s.stdout.trim() === "activating")) return fail(id, "update_busy", "an update is already running");
       const r = await systemctl(["--no-ask-password", "--no-block", "start", unit]);
       log(`update.run: ${unit} ${r.code === 0 ? "started" : `FAILED (exit ${r.code})`}`);
-      return r.code === 0 ? ok(id, { unit }) : fail(id, "update_failed", `systemctl exited ${r.code}${r.stderr?.trim() ? `: ${r.stderr.trim().slice(0, 300)}` : ""}`);
+      return r.code === 0
+        ? ok(id, { unit })
+        : fail(id, "update_failed", `systemctl exited ${r.code}${r.stderr?.trim() ? `: ${r.stderr.trim().slice(0, 300)}` : ""}`);
     } finally {
       updateStarting = false;
     }
   }
 
   return {
-    supported: () => ["logs.fetch", ...(o.wolves ? (["wolves.restart"] as const) : []), ...(o.restartSelf ? (["workerd.restart"] as const) : []), ...(o.keys && o.hostId ? (["key.set", "key.remove"] as const) : []), ...(o.update ? (["update.run", "update.apply"] as const) : o.macUpdate ? (["update.run"] as const) : []), ...(o.observations ? (["observations.flush"] as const) : []), ...(o.graduation ? (["graduation.busy"] as const) : []), ...(o.graduation?.promote ? (["graduation.promote"] as const) : []), ...(o.subscription ? (["subscription.get", "subscription.set"] as const) : [])],
+    supported: () => [
+      "logs.fetch",
+      ...(o.wolves ? (["wolves.restart"] as const) : []),
+      ...(o.restartSelf ? (["workerd.restart"] as const) : []),
+      ...(o.keys && o.hostId ? (["key.set", "key.remove"] as const) : []),
+      ...(o.update ? (["update.run", "update.apply"] as const) : o.macUpdate ? (["update.run"] as const) : []),
+      ...(o.observations ? (["observations.flush"] as const) : []),
+      ...(o.graduation ? (["graduation.busy"] as const) : []),
+      ...(o.graduation?.promote ? (["graduation.promote"] as const) : []),
+      ...(o.subscription ? (["subscription.get", "subscription.set"] as const) : []),
+    ],
     afterSend(cmd, result) {
       if (cmd.kind === "workerd.restart" && result.ok && o.restartSelf) {
         const { stop, exit, fallbackMs = 10_000 } = o.restartSelf;
@@ -292,7 +334,9 @@ export function createCommandRunner(o: CommandRunnerOptions = {}): CommandRunner
           exit(WORKERD_RESTART_EXIT_CODE);
         };
         const timer = setTimeout(finish, fallbackMs); // stop hung: leave anyway
-        stop().catch(() => {}).then(finish);
+        stop()
+          .catch(() => {})
+          .then(finish);
       }
     },
     async handle(cmd) {
@@ -343,12 +387,14 @@ export function createCommandRunner(o: CommandRunnerOptions = {}): CommandRunner
           }
         }
         if ((cmd.kind === "subscription.get" || cmd.kind === "subscription.set") && o.subscription) {
-          const r: SubscriptionResult = cmd.kind === "subscription.get" ? readSubscriptionFile(o.subscription.file) : writeSubscriptionFile(o.subscription.file, cmd.args);
+          const r: SubscriptionResult =
+            cmd.kind === "subscription.get" ? readSubscriptionFile(o.subscription.file) : writeSubscriptionFile(o.subscription.file, cmd.args);
           if (r.ok && cmd.kind === "subscription.set") log(`subscription.set: ${r.data.channel}/${r.data.mode}`);
           return r.ok ? ok(cmd.id, r.data) : fail(cmd.id, r.code, r.message);
         }
         if (cmd.kind === "update.run" && o.macUpdate && !o.update) return await runMacUpdate(cmd.id, o.macUpdate);
-        if ((cmd.kind === "update.run" || cmd.kind === "update.apply") && o.update) return await runUpdate(cmd.id, cmd.args as { component?: unknown; clearFailed?: boolean }, o.update);
+        if ((cmd.kind === "update.run" || cmd.kind === "update.apply") && o.update)
+          return await runUpdate(cmd.id, cmd.args as { component?: unknown; clearFailed?: boolean }, o.update);
         if (cmd.kind === "rotate" || cmd.kind === "update.rollback") return fail(cmd.id, "unsupported", `${cmd.kind} is not implemented on this machine`);
         return fail(cmd.id, "internal", "command not supported on this machine");
       } catch (e) {

@@ -3,5 +3,5 @@ export const GRAPH_COLOR_TOKENS = { node: "--primary", edge: "--ring", label: "-
 
 /** Edge stroke in world units: the setting is screen px, divided by zoom. No hairline floor, as in the old console. */
 export function edgeStrokeWidth(edgeWidth: number, k: number): number {
-	return edgeWidth / k;
+  return edgeWidth / k;
 }

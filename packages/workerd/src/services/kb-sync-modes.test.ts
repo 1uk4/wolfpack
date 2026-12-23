@@ -1,5 +1,18 @@
 import { createHash } from "node:crypto";
-import { chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync, fchownSync, openSync } from "node:fs";
+import {
+  chmodSync,
+  closeSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+  fchownSync,
+  openSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,8 +30,22 @@ vi.mock("node:fs", async (orig) => {
       if (failLstat.match && String(p).includes(failLstat.match)) throw Object.assign(new Error("EACCES: permission denied (simulated)"), { code: "EACCES" });
       return (m.lstatSync as (...a: unknown[]) => unknown)(p, ...r);
     }) as typeof m.lstatSync,
-    chmodSync: (p: string, mode: number) => (chmodModes.push(Number(mode)), failChmod.on ? (() => { throw eperm(); })() : m.chmodSync(p, mode)),
-    fchmodSync: (fd: number, mode: number) => (chmodModes.push(Number(mode)), failChmod.on ? (() => { throw eperm(); })() : m.fchmodSync(fd, mode)),
+    chmodSync: (p: string, mode: number) => (
+      chmodModes.push(Number(mode)),
+      failChmod.on
+        ? (() => {
+            throw eperm();
+          })()
+        : m.chmodSync(p, mode)
+    ),
+    fchmodSync: (fd: number, mode: number) => (
+      chmodModes.push(Number(mode)),
+      failChmod.on
+        ? (() => {
+            throw eperm();
+          })()
+        : m.fchmodSync(fd, mode)
+    ),
   };
 });
 
@@ -51,7 +78,17 @@ const otherGroup = (): number | undefined => (process.getgroups?.() ?? []).find(
 
 /** A fake hub: every manifest-diff returns the whole file set, nothing pending. */
 const fakeFetch = (async () =>
-  new Response(JSON.stringify({ domain: "personal", epoch: "e1", revision: 1, files: FILES.map((path) => ({ path, contentHash: hashOf(path), encoding: "utf8", content: path })), deletes: [], pending: [] }), { status: 200 })) as unknown as typeof fetch;
+  new Response(
+    JSON.stringify({
+      domain: "personal",
+      epoch: "e1",
+      revision: 1,
+      files: FILES.map((path) => ({ path, contentHash: hashOf(path), encoding: "utf8", content: path })),
+      deletes: [],
+      pending: [],
+    }),
+    { status: 200 },
+  )) as unknown as typeof fetch;
 
 const mk = (mirrorDir: string, groupRead?: boolean, log?: (m: string) => void) =>
   new KbSync({ hubUrl: "http://hub.invalid", token: "t", mirrorDir, layout: "base", groupRead, fetchImpl: fakeFetch, pollMs: 0, baseMs: 10, capMs: 20, log });
@@ -63,7 +100,13 @@ async function syncInto(mirrorDir: string, groupRead?: boolean, log?: (m: string
   for (let i = 0; i < 100 && !s.status().personal?.rev; i++) await new Promise((r) => setTimeout(r, 20));
   s.stop();
 }
-const everyDirAndFile = (dom: string): string[] => [dom, join(dom, "entries"), join(dom, "versions"), join(dom, "versions", "kb-p-aaaaaaa"), ...FILES.map((f) => join(dom, f))];
+const everyDirAndFile = (dom: string): string[] => [
+  dom,
+  join(dom, "entries"),
+  join(dom, "versions"),
+  join(dom, "versions", "kb-p-aaaaaaa"),
+  ...FILES.map((f) => join(dom, f)),
+];
 
 describe("kb mirror modes under umask 077", () => {
   it("groupRead on: files 0640, dirs 0750, root's gid, no special bit ever requested; .sync and root untouched; nothing in configDir", async () => {
@@ -73,7 +116,8 @@ describe("kb mirror modes under umask 077", () => {
     const dom = join(root, "domains", "personal");
     await syncInto(root, true);
     for (const f of FILES) expect(mode(join(dom, f))).toBe(0o640);
-    for (const d of [join(root, "domains"), dom, join(dom, "entries"), join(dom, "versions"), join(dom, "versions", "kb-p-aaaaaaa")]) expect(mode(d)).toBe(0o750);
+    for (const d of [join(root, "domains"), dom, join(dom, "entries"), join(dom, "versions"), join(dom, "versions", "kb-p-aaaaaaa")])
+      expect(mode(d)).toBe(0o750);
     for (const p of [join(root, "domains"), ...everyDirAndFile(dom)]) expect(gidOf(p)).toBe(gidOf(root));
     expect(chmodModes.length).toBeGreaterThan(0);
     for (const m of chmodModes) expect(m & 0o7000).toBe(0);
@@ -253,7 +297,10 @@ describe("kb mirror modes under umask 077", () => {
 describe("run.ts env + guard", () => {
   it("envKbMirror: dir trimmed/empty=unset; group-read only for exactly 1", () => {
     expect(envKbMirror({})).toEqual({ dir: undefined, groupRead: false });
-    expect(envKbMirror({ WORKERD_KB_MIRROR_DIR: " /var/lib/workerd-kb ", WORKERD_KB_MIRROR_GROUP_READ: "1" })).toEqual({ dir: "/var/lib/workerd-kb", groupRead: true });
+    expect(envKbMirror({ WORKERD_KB_MIRROR_DIR: " /var/lib/workerd-kb ", WORKERD_KB_MIRROR_GROUP_READ: "1" })).toEqual({
+      dir: "/var/lib/workerd-kb",
+      groupRead: true,
+    });
     expect(envKbMirror({ WORKERD_KB_MIRROR_DIR: "  " }).dir).toBeUndefined();
     for (const v of ["true", "yes", "on", "0", "", "2"]) expect(envKbMirror({ WORKERD_KB_MIRROR_GROUP_READ: v }).groupRead).toBe(false);
     expect(badGroupReadValue({})).toBeUndefined();

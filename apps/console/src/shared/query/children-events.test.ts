@@ -8,71 +8,79 @@ const thread = await import("../../systems/thread/service.ts");
 
 type Ev = { type: string; [k: string]: unknown };
 function fakeHub() {
-	const subs: { handler: (e: Ev) => void; onResync?: () => void }[] = [];
-	return {
-		subscribe: (_t: string, handler: (e: Ev) => void, opts?: { onResync?: () => void }) => { subs.push({ handler, ...(opts?.onResync ? { onResync: opts.onResync } : {}) }); return () => undefined; },
-		emit: (e: Ev) => subs.forEach((s) => s.handler(e)),
-		resync: () => subs.forEach((s) => s.onResync?.()),
-	};
+  const subs: { handler: (e: Ev) => void; onResync?: () => void }[] = [];
+  return {
+    subscribe: (_t: string, handler: (e: Ev) => void, opts?: { onResync?: () => void }) => {
+      subs.push({ handler, ...(opts?.onResync ? { onResync: opts.onResync } : {}) });
+      return () => undefined;
+    },
+    emit: (e: Ev) => subs.forEach((s) => s.handler(e)),
+    resync: () => subs.forEach((s) => s.onResync?.()),
+  };
 }
 const seeded = () => {
-	const c = new QueryClient();
-	c.setQueryData(thread.keys.children("t1"), []);
-	c.setQueryData(thread.keys.children("t2"), []);
-	return c;
+  const c = new QueryClient();
+  c.setQueryData(thread.keys.children("t1"), []);
+  c.setQueryData(thread.keys.children("t2"), []);
+  return c;
 };
 const stale = (c: QueryClient) => ["t1", "t2"].filter((id) => c.getQueryState(thread.keys.children(id))?.isInvalidated);
 
 describe("thread children refresh", () => {
-	it("a child-updated event invalidates only that thread's children", () => {
-		const c = seeded();
-		const hub = fakeHub();
-		startEventBridge(hub, c, [thread.events], { debounceMs: 0 });
-		hub.emit({ type: "thread.child-updated", data: { threadId: "t1", childId: "c1", change: "spawned" } });
-		assert.deepEqual(stale(c), ["t1"]);
-	});
+  it("a child-updated event invalidates only that thread's children", () => {
+    const c = seeded();
+    const hub = fakeHub();
+    startEventBridge(hub, c, [thread.events], { debounceMs: 0 });
+    hub.emit({ type: "thread.child-updated", data: { threadId: "t1", childId: "c1", change: "spawned" } });
+    assert.deepEqual(stale(c), ["t1"]);
+  });
 
-	it("a thread.changed event refreshes that thread's detail, children, git row and cost, and no other thread's", () => {
-		const c = new QueryClient();
-		for (const id of ["t1", "t2"]) for (const k of [thread.keys.detail(id), thread.keys.children(id), thread.keys.git(id), thread.keys.cost(id)]) c.setQueryData(k, null);
-		const hub = fakeHub();
-		startEventBridge(hub, c, [thread.events], { debounceMs: 0 });
-		hub.emit({ type: "thread.changed", data: { wolf: "w", threadId: "t1", kind: "turn" } });
-		const hit = (id: string) => [thread.keys.detail(id), thread.keys.children(id), thread.keys.git(id), thread.keys.cost(id)].map((k) => c.getQueryState(k)?.isInvalidated);
-		assert.deepEqual(hit("t1"), [true, true, true, true]);
-		assert.deepEqual(hit("t2"), [false, false, false, false]);
-	});
+  it("a thread.changed event refreshes that thread's detail, children, git row and cost, and no other thread's", () => {
+    const c = new QueryClient();
+    for (const id of ["t1", "t2"])
+      for (const k of [thread.keys.detail(id), thread.keys.children(id), thread.keys.git(id), thread.keys.cost(id)]) c.setQueryData(k, null);
+    const hub = fakeHub();
+    startEventBridge(hub, c, [thread.events], { debounceMs: 0 });
+    hub.emit({ type: "thread.changed", data: { wolf: "w", threadId: "t1", kind: "turn" } });
+    const hit = (id: string) =>
+      [thread.keys.detail(id), thread.keys.children(id), thread.keys.git(id), thread.keys.cost(id)].map((k) => c.getQueryState(k)?.isInvalidated);
+    assert.deepEqual(hit("t1"), [true, true, true, true]);
+    assert.deepEqual(hit("t2"), [false, false, false, false]);
+  });
 
-	it("a stream reconnect (resync) invalidates every thread's children", () => {
-		const c = seeded();
-		const hub = fakeHub();
-		startEventBridge(hub, c, [thread.events], { debounceMs: 0 });
-		hub.resync();
-		assert.deepEqual(stale(c), ["t1", "t2"]);
-	});
+  it("a stream reconnect (resync) invalidates every thread's children", () => {
+    const c = seeded();
+    const hub = fakeHub();
+    startEventBridge(hub, c, [thread.events], { debounceMs: 0 });
+    hub.resync();
+    assert.deepEqual(stale(c), ["t1", "t2"]);
+  });
 
-	it("the children query reads through the given reader for that thread", async () => {
-		const seen: string[] = [];
-		const def = thread.queries.children(async (id) => { seen.push(id); return [{ id: "c1" }] as never; }, "t1");
-		assert.deepEqual(def.queryKey, thread.keys.children("t1"));
-		assert.deepEqual(await def.queryFn({ signal: new AbortController().signal }), [{ id: "c1" }]);
-		assert.deepEqual(seen, ["t1"]);
-	});
+  it("the children query reads through the given reader for that thread", async () => {
+    const seen: string[] = [];
+    const def = thread.queries.children(async (id) => {
+      seen.push(id);
+      return [{ id: "c1" }] as never;
+    }, "t1");
+    assert.deepEqual(def.queryKey, thread.keys.children("t1"));
+    assert.deepEqual(await def.queryFn({ signal: new AbortController().signal }), [{ id: "c1" }]);
+    assert.deepEqual(seen, ["t1"]);
+  });
 });
 
 describe("thread work-record refresh", () => {
-	it("work.changed and a work.items resync invalidate every cached work record by key prefix", () => {
-		const c = new QueryClient();
-		c.setQueryData(thread.keys.workRecord("w1"), null);
-		c.setQueryData(thread.keys.workRecord("w2"), null);
-		const hub = fakeHub();
-		startEventBridge(hub, c, [thread.events], { debounceMs: 0 });
-		const invalid = () => ["w1", "w2"].filter((id) => c.getQueryState(thread.keys.workRecord(id))?.isInvalidated);
-		hub.emit({ type: "work.changed", itemId: "w1", event: "updated" });
-		assert.deepEqual(invalid(), ["w1", "w2"]);
-		c.setQueryData(thread.keys.workRecord("w1"), null);
-		c.setQueryData(thread.keys.workRecord("w2"), null);
-		hub.resync();
-		assert.deepEqual(invalid(), ["w1", "w2"]);
-	});
+  it("work.changed and a work.items resync invalidate every cached work record by key prefix", () => {
+    const c = new QueryClient();
+    c.setQueryData(thread.keys.workRecord("w1"), null);
+    c.setQueryData(thread.keys.workRecord("w2"), null);
+    const hub = fakeHub();
+    startEventBridge(hub, c, [thread.events], { debounceMs: 0 });
+    const invalid = () => ["w1", "w2"].filter((id) => c.getQueryState(thread.keys.workRecord(id))?.isInvalidated);
+    hub.emit({ type: "work.changed", itemId: "w1", event: "updated" });
+    assert.deepEqual(invalid(), ["w1", "w2"]);
+    c.setQueryData(thread.keys.workRecord("w1"), null);
+    c.setQueryData(thread.keys.workRecord("w2"), null);
+    hub.resync();
+    assert.deepEqual(invalid(), ["w1", "w2"]);
+  });
 });

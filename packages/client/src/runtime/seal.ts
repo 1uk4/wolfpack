@@ -71,7 +71,9 @@ export async function keyFingerprint(publicKey: string): Promise<string> {
 async function aesKey(secret: ArrayBuffer, usage: "encrypt" | "decrypt"): Promise<CryptoKey> {
   const s = globalThis.crypto.subtle;
   const base = await s.importKey("raw", secret, "HKDF", false, ["deriveKey"]);
-  return s.deriveKey({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(0), info: te.encode(SEAL_INFO) }, base, { name: "AES-GCM", length: 256 }, false, [usage]);
+  return s.deriveKey({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(0), info: te.encode(SEAL_INFO) }, base, { name: "AES-GCM", length: 256 }, false, [
+    usage,
+  ]);
 }
 
 export async function seal(machinePublicKey: string, a: SealContext & { key: string; issuedAt: number }): Promise<string> {
@@ -95,7 +97,11 @@ export async function unseal(privateKeyPkcs8: Uint8Array, sealed: string, c: Sea
   const priv = await s.importKey("pkcs8", privateKeyPkcs8 as BufferSource, "X25519", false, ["deriveBits"]);
   const eph = await s.importKey("raw", b64uDecode(body.e) as BufferSource, "X25519", false, []);
   const secret = await s.deriveBits({ name: "X25519", public: eph }, priv, 256);
-  const plain = await s.decrypt({ name: "AES-GCM", iv: b64uDecode(body.n) as BufferSource, additionalData: aad(c) as BufferSource }, await aesKey(secret, "decrypt"), b64uDecode(body.c) as BufferSource);
+  const plain = await s.decrypt(
+    { name: "AES-GCM", iv: b64uDecode(body.n) as BufferSource, additionalData: aad(c) as BufferSource },
+    await aesKey(secret, "decrypt"),
+    b64uDecode(body.c) as BufferSource,
+  );
   const out = JSON.parse(td.decode(plain)) as { key?: unknown; issuedAt?: unknown };
   if (typeof out.key !== "string" || typeof out.issuedAt !== "number") throw new Error("bad seal");
   return { key: out.key, issuedAt: out.issuedAt };

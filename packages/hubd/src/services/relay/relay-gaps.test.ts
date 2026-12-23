@@ -14,7 +14,14 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 function setup(names = ["w"]) {
   const sent: LinkFrame[] = [];
   const state = { buffered: 0 };
-  const link = { presence: () => "online", epoch: () => 1, relayHeadTimeoutMs: 61_234, relayBody: () => true, buffered: () => state.buffered, sendToHost: (_h: string, f: LinkFrame) => (sent.push(f), true) } as unknown as Link;
+  const link = {
+    presence: () => "online",
+    epoch: () => 1,
+    relayHeadTimeoutMs: 61_234,
+    relayBody: () => true,
+    buffered: () => state.buffered,
+    sendToHost: (_h: string, f: LinkFrame) => (sent.push(f), true),
+  } as unknown as Link;
   const registry = { get: () => ({ host: "h" }), list: () => names.map((name) => ({ name, host: "h" })) } as never;
   const relay = createRelay({ link, registry, log: () => {} });
   const server: Server = createServer((req, res) => {

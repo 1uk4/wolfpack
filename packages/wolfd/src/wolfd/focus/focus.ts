@@ -45,9 +45,11 @@ export async function focusThread(i: FocusInput): Promise<{ focus: Focus; previo
   if (r.kind === "error") throw new HttpError("engine_error", r.message);
   const item = r.item;
   const own = i.threadFeature === i.itemId;
-  if (!own && !FOCUSABLE.includes(item.kind ?? "")) throw new HttpError("invalid_request", `${i.itemId} is ${item.kind ? `a ${item.kind}, a workspace` : "not focusable"}: focus one of its tasks`);
+  if (!own && !FOCUSABLE.includes(item.kind ?? ""))
+    throw new HttpError("invalid_request", `${i.itemId} is ${item.kind ? `a ${item.kind}, a workspace` : "not focusable"}: focus one of its tasks`);
   if (item.archived || item.graduated) throw new HttpError("invalid_request", `${i.itemId} is archived or graduated and cannot be focused`);
-  if (i.threadFeature && !own && item.partOf !== i.threadFeature) throw new HttpError("invalid_request", `${i.itemId} is not a task of this thread's feature (${i.threadFeature})`);
+  if (i.threadFeature && !own && item.partOf !== i.threadFeature)
+    throw new HttpError("invalid_request", `${i.itemId} is not a task of this thread's feature (${i.threadFeature})`);
   const workspace = item.domain ?? "";
   if (i.workspace && i.workspace !== workspace) throw new HttpError("invalid_request", `${i.itemId} is in workspace ${workspace}, not ${i.workspace}`);
 

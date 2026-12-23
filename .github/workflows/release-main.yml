@@ -13,7 +13,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: release-stable   # shared with release-stable.yml: never tag two channels at once
+  group: release-stable # shared with release-stable.yml: never tag two channels at once
   cancel-in-progress: false
 
 jobs:

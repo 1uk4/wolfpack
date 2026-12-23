@@ -40,7 +40,12 @@ async function dispatch(name: string | undefined, rest: string[]): Promise<numbe
         await postMergeCmd((await import("./pr-post-merge.js")).parsePostMergeArgs(argv));
         return 0;
       }
-      if (rest[0] !== "prepare") throw new CliError("usage", "Usage: wolfpack run pr -- prepare [--full] [--dry-run] [--base stable] | wolfpack run pr -- post-merge [--dry-run] [--apply]", { exitCode: 2 });
+      if (rest[0] !== "prepare")
+        throw new CliError(
+          "usage",
+          "Usage: wolfpack run pr -- prepare [--full] [--dry-run] [--base stable] | wolfpack run pr -- post-merge [--dry-run] [--apply]",
+          { exitCode: 2 },
+        );
       await prCmd((await import("./pr-prepare.js")).parsePrArgs(argv));
       return 0;
     }

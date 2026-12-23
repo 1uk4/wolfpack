@@ -6,9 +6,25 @@ import type { ProduceEntryInput } from "./produce.js";
 
 const WID = "work-wolfpack-AbCdEf1";
 const CHILD = "kb-wolfpack-CCCCCCC";
-const input = (body: string, entryId?: string, existingMarkdown?: string, existingHistoryMarkdown?: string): ProduceEntryInput & { existingHistoryMarkdown?: string } =>
+const input = (
+  body: string,
+  entryId?: string,
+  existingMarkdown?: string,
+  existingHistoryMarkdown?: string,
+): ProduceEntryInput & { existingHistoryMarkdown?: string } =>
   ({
-    contribution: { from: "w", denTopicId: "t", body, summary: "sum", anchor: WID, verbatim: true, contentHash: "sha256:a", change: "create", prevHash: null, filePath: "/tmp/t.md" } as unknown as ParsedContribution,
+    contribution: {
+      from: "w",
+      denTopicId: "t",
+      body,
+      summary: "sum",
+      anchor: WID,
+      verbatim: true,
+      contentHash: "sha256:a",
+      change: "create",
+      prevHash: null,
+      filePath: "/tmp/t.md",
+    } as unknown as ParsedContribution,
     domain: "wolfpack",
     section: "sec-wolfpack-abc123",
     placement: { basis: "routed", fit: 1 },
@@ -30,7 +46,9 @@ describe("produceVerbatim History and size", () => {
     const r1 = produceVerbatim(input(body, "kb-wolfpack-AAAAAAA", prev));
     expect(r1.entry.detail).toContain("- 2026-01-02 older line");
     expect(r1.entry.detail).toContain("work-wolfpack-ZzZzZz9");
-    const r2 = produceVerbatim(input(body, "kb-wolfpack-AAAAAAA", `---\nid: kb-wolfpack-AAAAAAA\nanchor: ${WID}\n---\n\n# T\n\n${r1.entry.summary}\n\n${r1.entry.detail}\n`));
+    const r2 = produceVerbatim(
+      input(body, "kb-wolfpack-AAAAAAA", `---\nid: kb-wolfpack-AAAAAAA\nanchor: ${WID}\n---\n\n# T\n\n${r1.entry.summary}\n\n${r1.entry.detail}\n`),
+    );
     expect(r2.entry.detail.split("work-wolfpack-ZzZzZz9").length).toBe(2);
   });
 

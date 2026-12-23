@@ -112,10 +112,9 @@ export class IdSet {
         try {
           const o = JSON.parse(l) as { k?: string; at?: number };
           if (typeof o.k === "string" && typeof o.at === "number") {
-      this.m.set(o.k, o.at);
-      this.lines++;
-    }
-          else dirty = true;
+            this.m.set(o.k, o.at);
+            this.lines++;
+          } else dirty = true;
         } catch {
           dirty = true; // torn or garbage line: drop it by rewriting the file
         }
@@ -163,7 +162,8 @@ export interface LinkContributions {
   stop(): void;
 }
 
-const receiptId = (wolf: string, name: string, content: string): string => createHash("sha256").update(`${wolf}\0${name}\0${content}`).digest("hex").slice(0, 32);
+const receiptId = (wolf: string, name: string, content: string): string =>
+  createHash("sha256").update(`${wolf}\0${name}\0${content}`).digest("hex").slice(0, 32);
 
 export function createLinkContributions(o: LinkContributionsOptions): LinkContributions {
   const log = o.log ?? ((m: string) => console.log(m));
@@ -191,7 +191,13 @@ export function createLinkContributions(o: LinkContributionsOptions): LinkContri
   const ackTimeout = o.receiptAckTimeoutMs ?? 10_000;
   const q = (v: unknown) => JSON.stringify(String(v).slice(0, 64));
 
-  const reject = (id: string, code: NonNullable<LinkContributeAck["code"]>, message: string): LinkContributeAck => ({ t: "contribute.ack", id, status: "rejected", code, message });
+  const reject = (id: string, code: NonNullable<LinkContributeAck["code"]>, message: string): LinkContributeAck => ({
+    t: "contribute.ack",
+    id,
+    status: "rejected",
+    code,
+    message,
+  });
 
   function onContribute(hostId: string, f: LinkContribute): LinkContributeAck {
     const owner = o.hostOf(f.wolf);
@@ -202,7 +208,8 @@ export function createLinkContributions(o: LinkContributionsOptions): LinkContri
     const key = `${hostId}\t${f.id}`;
     if (seen.has(key)) return { t: "contribute.ack", id: f.id, status: "duplicate" };
     // After the duplicate check: an item the hub already took is still acked, so the worker can drop it.
-    if (o.knowledgeEnabled && !o.knowledgeEnabled()) return reject(f.id, "knowledge_off", "knowledge is off on this hub (knowledge.enabled); the contribution stays on the machine");
+    if (o.knowledgeEnabled && !o.knowledgeEnabled())
+      return reject(f.id, "knowledge_off", "knowledge is off on this hub (knowledge.enabled); the contribution stays on the machine");
     const text = JSON.stringify(f.contribution);
     const bytes = Buffer.byteLength(text);
     if (bytes > maxItem) return reject(f.id, "too_large", `contribution is ${bytes} bytes; the limit is ${maxItem}`);

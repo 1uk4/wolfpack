@@ -11,7 +11,7 @@ permissions:
   contents: write
 concurrency:
   group: release-stable
-  cancel-in-progress: false   # queue, never cancel a half-tagged run
+  cancel-in-progress: false # queue, never cancel a half-tagged run
 
 jobs:
   tag:
@@ -22,11 +22,11 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          fetch-depth: 0   # full history and all tags
+          fetch-depth: 0 # full history and all tags
           fetch-tags: true
       - uses: actions/setup-node@v6
         with:
-          node-version: 22   # >= 22.18: runs the planner's .ts directly
+          node-version: 22 # >= 22.18: runs the planner's .ts directly
           package-manager-cache: false
       - name: configure git identity
         run: |
@@ -69,9 +69,9 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          fetch-depth: 0   # all tags, including the ones the tag job just pushed
+          fetch-depth: 0 # all tags, including the ones the tag job just pushed
           fetch-tags: true
-          persist-credentials: false   # gh uses GH_TOKEN
+          persist-credentials: false # gh uses GH_TOKEN
       - uses: actions/setup-node@v6
         with:
           node-version: 22

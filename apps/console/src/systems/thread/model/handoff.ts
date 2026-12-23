@@ -6,21 +6,21 @@
 import type { ToolEntry } from "./tool-rows.ts";
 
 export interface HandoffResult {
-	workId: string;
-	threadId: string;
-	/** Absent when the result says `(none)`. */
-	branch?: string;
-	created: boolean;
-	/** False when the result says `pointer not accepted`: the thread exists but the brief was not delivered. */
-	pointerAccepted: boolean;
+  workId: string;
+  threadId: string;
+  /** Absent when the result says `(none)`. */
+  branch?: string;
+  created: boolean;
+  /** False when the result says `pointer not accepted`: the thread exists but the brief was not delivered. */
+  pointerAccepted: boolean;
 }
 
 const HANDED_OFF = /^Handed off (work-[\w-]+): thread (\S+?), branch (.+?), (created|reused), pointer (accepted|not accepted)/;
 
 export function parseHandoffResult(entry: Pick<ToolEntry, "name" | "status" | "result">): HandoffResult | null {
-	if (entry.name !== "thread_open" || entry.status !== "done" || !entry.result) return null;
-	const m = HANDED_OFF.exec(entry.result.trimStart());
-	if (!m) return null;
-	const branch = m[3]!;
-	return { workId: m[1]!, threadId: m[2]!, ...(branch === "(none)" ? {} : { branch }), created: m[4] === "created", pointerAccepted: m[5] === "accepted" };
+  if (entry.name !== "thread_open" || entry.status !== "done" || !entry.result) return null;
+  const m = HANDED_OFF.exec(entry.result.trimStart());
+  if (!m) return null;
+  const branch = m[3]!;
+  return { workId: m[1]!, threadId: m[2]!, ...(branch === "(none)" ? {} : { branch }), created: m[4] === "created", pointerAccepted: m[5] === "accepted" };
 }

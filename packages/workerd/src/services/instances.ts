@@ -96,7 +96,8 @@ const repoCache = new Map<string, { at: number; repos: ReturnType<typeof listRep
 const refMemo = new Map<string, { at: number; ref: string | undefined }>();
 /** Discovery, repo listing and manifest refs are re-read at most every 30 s per wolf/dir: the report runs often. */
 async function discovered(root: string, wolf: string) {
-  const k = `${root}\0${wolf}`, hit = discCache.get(k);
+  const k = `${root}\0${wolf}`,
+    hit = discCache.get(k);
   if (hit && Date.now() - hit.at < FRESH_MS && hit.found.every((d) => existsSync(d.dir))) return hit; // a removed folder drops on the next report
   const e = { at: Date.now(), found: discoverWorkspaces(root, wolf) };
   discCache.set(k, e);
@@ -122,19 +123,44 @@ async function cachedRef(root: string) {
  * root wolfd registers for /workspace/tree). `workspace` is that checkout's name; `domain` is set when the wolf has a KB domain of the same name.
  * A row the hub would refuse (a name it cannot hold) is dropped here, so one odd folder never costs the whole report.
  */
-export async function instancesOf(wolves: { identity: { name: string; domains: string[] }; capability: { workspace: string }; /** The wolf's workspaces root: every workspace found under it is reported. */ workspacesRoot?: string }[], log: (m: string) => void = () => {}): Promise<ReportedInstance[]> {
+export async function instancesOf(
+  wolves: {
+    identity: { name: string; domains: string[] };
+    capability: { workspace: string };
+    /** The wolf's workspaces root: every workspace found under it is reported. */ workspacesRoot?: string;
+  }[],
+  log: (m: string) => void = () => {},
+): Promise<ReportedInstance[]> {
   const out: ReportedInstance[] = [];
   const refs = new Map<string, Promise<string | undefined>>(); // one lookup per root, however many wolves share it
   const index = new Map<string, number>(); // (wolf, workspace) -> position in `out`: the last row wins, as at the hub
-  const push = (key: string, r: ReportedInstance) => { const at = index.get(key); if (at === undefined) { index.set(key, out.length); out.push(r); } else out[at] = r; };
+  const push = (key: string, r: ReportedInstance) => {
+    const at = index.get(key);
+    if (at === undefined) {
+      index.set(key, out.length);
+      out.push(r);
+    } else out[at] = r;
+  };
   for (const w of wolves) {
     const found = w.workspacesRoot ? (await discovered(w.workspacesRoot, w.identity.name)).found : [];
     if (found.length) {
       for (const d of found) {
         const key = `${w.identity.name}:${d.name}`;
         const ref = await cachedRef(d.homeCheckout ?? d.dir);
-        const row = ReportedInstanceSchema.safeParse({ workspace: d.name, wolf: w.identity.name, path: d.dir, domain: d.domain, repos: await reposOf(d.dir, w.identity.name), ...(ref ? { manifestRef: ref } : {}) });
-        if (!row.success) { log(`[workerd] workspace ${JSON.stringify(d.name).slice(0, 80)} of wolf ${JSON.stringify(w.identity.name).slice(0, 80)} not reported: ${row.error.issues[0]?.message ?? "invalid"}`); continue; }
+        const row = ReportedInstanceSchema.safeParse({
+          workspace: d.name,
+          wolf: w.identity.name,
+          path: d.dir,
+          domain: d.domain,
+          repos: await reposOf(d.dir, w.identity.name),
+          ...(ref ? { manifestRef: ref } : {}),
+        });
+        if (!row.success) {
+          log(
+            `[workerd] workspace ${JSON.stringify(d.name).slice(0, 80)} of wolf ${JSON.stringify(w.identity.name).slice(0, 80)} not reported: ${row.error.issues[0]?.message ?? "invalid"}`,
+          );
+          continue;
+        }
         push(key, row.data);
       }
       continue;
@@ -143,10 +169,18 @@ export async function instancesOf(wolves: { identity: { name: string; domains: s
     if (!refs.has(root)) refs.set(root, manifestRefOf(root));
     const manifestRef = await refs.get(root);
     const workspace = workspaceNameOf(root);
-    const row = ReportedInstanceSchema.safeParse({ workspace, wolf: w.identity.name, path: root, ...(manifestRef ? { manifestRef } : {}), ...(w.identity.domains.includes(workspace) ? { domain: workspace } : {}) });
+    const row = ReportedInstanceSchema.safeParse({
+      workspace,
+      wolf: w.identity.name,
+      path: root,
+      ...(manifestRef ? { manifestRef } : {}),
+      ...(w.identity.domains.includes(workspace) ? { domain: workspace } : {}),
+    });
     const key = `${w.identity.name}:${workspace}`;
     if (!row.success) {
-      log(`[workerd] workspace instance of wolf ${JSON.stringify(w.identity.name).slice(0, 80)} at ${JSON.stringify(root).slice(0, 200)} not reported: ${row.error.issues[0]?.path.join(".") ?? ""} ${row.error.issues[0]?.message ?? "invalid"}`);
+      log(
+        `[workerd] workspace instance of wolf ${JSON.stringify(w.identity.name).slice(0, 80)} at ${JSON.stringify(root).slice(0, 200)} not reported: ${row.error.issues[0]?.path.join(".") ?? ""} ${row.error.issues[0]?.message ?? "invalid"}`,
+      );
       continue;
     }
     push(key, row.data);

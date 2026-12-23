@@ -24,10 +24,21 @@ export interface WorkspaceRepo {
 
 const subdirs = (dir: string): string[] => {
   try {
-    return readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()) /* symlinks are skipped: a link must not pull a foreign dir into a workspace */.map((e) => e.name).sort();
-  } catch { return []; }
+    return readdirSync(dir, { withFileTypes: true })
+      .filter((e) => e.isDirectory()) /* symlinks are skipped: a link must not pull a foreign dir into a workspace */
+      .map((e) => e.name)
+      .sort();
+  } catch {
+    return [];
+  }
 };
-const isDir = (p: string) => { try { return statSync(p).isDirectory(); } catch { return false; } };
+const isDir = (p: string) => {
+  try {
+    return statSync(p).isDirectory();
+  } catch {
+    return false;
+  }
+};
 
 /** Scan the direct children of `root` for a workspace.yaml (at the child, else in a checkout one level down). Unreadable yaml is skipped. */
 export function discoverWorkspaces(root: string, wolfName?: string): DiscoveredWorkspace[] {
@@ -46,7 +57,9 @@ export function discoverWorkspaces(root: string, wolfName?: string): DiscoveredW
     try {
       const f = readWorkspaceFile(yamlPath);
       out.push({ name: f.name, domain: f.domain, dir, adapterKind: f.adapter.kind, yamlPath, ...(homeCheckout ? { homeCheckout } : {}) });
-    } catch { /* not a usable workspace file */ }
+    } catch {
+      /* not a usable workspace file */
+    }
   }
   return out;
 }
@@ -63,16 +76,28 @@ const linkedInfo = (p: string): { gitdir: string; main: string } | undefined => 
     const gitdir = m[1]!.trim();
     const common = gitdir.replace(/[\\/]worktrees[\\/][^\\/]+$/, "");
     return { gitdir, main: dirname(common) };
-  } catch { return undefined; }
+  } catch {
+    return undefined;
+  }
 };
 const branchOf = (gitdir: string): string | undefined => {
-  try { return /^ref:\s*refs\/heads\/(.+?)\s*$/m.exec(readFileSync(join(gitdir, "HEAD"), "utf8"))?.[1]; } catch { return undefined; }
+  try {
+    return /^ref:\s*refs\/heads\/(.+?)\s*$/m.exec(readFileSync(join(gitdir, "HEAD"), "utf8"))?.[1];
+  } catch {
+    return undefined;
+  }
 };
 
 /** Repos and plain folders in a workspace, at most 2 levels deep, without running git. Repos are not descended into. A linked worktree is skipped when its main repo is listed in the workspace; when the main repo is outside, the worktrees of one main repo yield a single entry (the one named `wolfName`, else on branch `wolf/<wolfName>`, else without a `feat-` prefix, else the first by name). Sorted by `rel`. */
 export function listRepos(dir: string, wolfName?: string): WorkspaceRepo[] {
   const out: WorkspaceRepo[] = [];
-  const real = (() => { try { return realpathSync(dir); } catch { return dir; } })().replace(/\/$/, "");
+  const real = (() => {
+    try {
+      return realpathSync(dir);
+    } catch {
+      return dir;
+    }
+  })().replace(/\/$/, "");
   const groups = new Map<string, { name: string; rel: string; gitdir: string }[]>();
   const walk = (base: string, rel: string, depth: number): boolean => {
     let found = false;
@@ -83,10 +108,19 @@ export function listRepos(dir: string, wolfName?: string): WorkspaceRepo[] {
       const lw = linkedInfo(p);
       if (lw) {
         const inside = lw.main === real || lw.main.startsWith(real + "/");
-        if (!inside) { const l = groups.get(lw.main) ?? []; l.push({ name, rel: r, gitdir: lw.gitdir }); groups.set(lw.main, l); found = true; }
+        if (!inside) {
+          const l = groups.get(lw.main) ?? [];
+          l.push({ name, rel: r, gitdir: lw.gitdir });
+          groups.set(lw.main, l);
+          found = true;
+        }
         continue;
       }
-      if (isGitRepo(p)) { out.push({ name, rel: r, kind: "git" }); found = true; continue; }
+      if (isGitRepo(p)) {
+        out.push({ name, rel: r, kind: "git" });
+        found = true;
+        continue;
+      }
       const at = out.length;
       const below = depth < 2 ? walk(p, r, depth + 1) : false;
       if (depth === 1 || below) out.splice(at, 0, { name, rel: r, kind: "folder" });
@@ -96,7 +130,11 @@ export function listRepos(dir: string, wolfName?: string): WorkspaceRepo[] {
   };
   walk(dir, "", 1);
   for (const l of groups.values()) {
-    const pick = (wolfName && l.find((x) => x.name === wolfName)) || (wolfName && l.find((x) => branchOf(x.gitdir) === `wolf/${wolfName}`)) || l.find((x) => !x.name.startsWith("feat-")) || l[0]!;
+    const pick =
+      (wolfName && l.find((x) => x.name === wolfName)) ||
+      (wolfName && l.find((x) => branchOf(x.gitdir) === `wolf/${wolfName}`)) ||
+      l.find((x) => !x.name.startsWith("feat-")) ||
+      l[0]!;
     out.push({ name: pick.name, rel: pick.rel, kind: "git" });
   }
   return out.sort((a, b) => (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0));

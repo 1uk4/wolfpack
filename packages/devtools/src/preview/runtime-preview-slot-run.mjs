@@ -16,37 +16,71 @@ const idleMs = Number(idle) || 20 * 60_000;
 // PREVIEW_SLOT_STATIC=1: the UI is the static shell (`next dev static-shell` on a free internal port); this process fronts it on the slot port
 // and sends /v1 and /healthz to the hub (WOLFPACK_HUB_URL, token WOLFPACK_HUB_TOKEN when set).
 const staticMode = process.env.PREVIEW_SLOT_STATIC === "1";
-const freePort = () => new Promise((ok) => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => ok(p)); }); });
+const freePort = () =>
+  new Promise((ok) => {
+    const s = net.createServer();
+    s.listen(0, "127.0.0.1", () => {
+      const p = s.address().port;
+      s.close(() => ok(p));
+    });
+  });
 const inner = staticMode ? await freePort() : Number(port);
-const child = spawn(process.execPath, [next, "dev", ...(staticMode ? ["static-shell"] : []), "--hostname", "127.0.0.1", "--port", String(inner)], { cwd: app, stdio: "inherit", env: process.env });
+const child = spawn(process.execPath, [next, "dev", ...(staticMode ? ["static-shell"] : []), "--hostname", "127.0.0.1", "--port", String(inner)], {
+  cwd: app,
+  stdio: "inherit",
+  env: process.env,
+});
 // The slot port answers only once next itself accepts connections: a next that dies at start must never look like a ready slot.
-const waitInner = async () => { for (;;) { if (await new Promise((ok) => { const c = net.connect(inner, "127.0.0.1", () => { c.destroy(); ok(true); }); c.on("error", () => ok(false)); })) return; await new Promise((r) => setTimeout(r, 200)); } };
-if (staticMode) { await waitInner(); createSlotProxy({ ui: { host: "127.0.0.1", port: inner }, hub: { url: process.env.WOLFPACK_HUB_URL || `http://127.0.0.1:${process.env.STACK_PORT || 7141}`, token: process.env.WOLFPACK_HUB_TOKEN } }).listen(Number(port), "127.0.0.1"); }
+const waitInner = async () => {
+  for (;;) {
+    if (
+      await new Promise((ok) => {
+        const c = net.connect(inner, "127.0.0.1", () => {
+          c.destroy();
+          ok(true);
+        });
+        c.on("error", () => ok(false));
+      })
+    )
+      return;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+};
+if (staticMode) {
+  await waitInner();
+  createSlotProxy({
+    ui: { host: "127.0.0.1", port: inner },
+    hub: { url: process.env.WOLFPACK_HUB_URL || `http://127.0.0.1:${process.env.STACK_PORT || 7141}`, token: process.env.WOLFPACK_HUB_TOKEN },
+  }).listen(Number(port), "127.0.0.1");
+}
 let stopping = false;
 const signalGroup = (sig) => {
-	try {
-		process.kill(-process.pid, sig); // our group: next, its workers, and this process
-	} catch {}
+  try {
+    process.kill(-process.pid, sig); // our group: next, its workers, and this process
+  } catch {}
 };
 const stop = () => {
-	if (stopping) return;
-	stopping = true;
-	signalGroup("SIGTERM");
-	setTimeout(() => signalGroup("SIGKILL"), 3000).unref();
+  if (stopping) return;
+  stopping = true;
+  signalGroup("SIGTERM");
+  setTimeout(() => signalGroup("SIGKILL"), 3000).unref();
 };
 child.on("exit", () => {
-	signalGroup("SIGTERM"); // workers next left behind
-	setTimeout(() => signalGroup("SIGKILL"), 1000).unref();
-	setTimeout(() => process.exit(0), 1500).unref();
+  signalGroup("SIGTERM"); // workers next left behind
+  setTimeout(() => signalGroup("SIGKILL"), 1000).unref();
+  setTimeout(() => process.exit(0), 1500).unref();
 });
 process.on("SIGTERM", stop);
-setInterval(() => {
-	try {
-		const mine = (JSON.parse(fs.readFileSync(file, "utf8")).slots ?? []).find((s) => String(s.port) === port && s.pid === process.pid);
-		if (mine && Date.now() - mine.lastUsed <= idleMs) return;
-	} catch (e) {
-		if (e.code !== "ENOENT") return; // unreadable now (mid-write): look again next time
-		// the file (or the whole home) is gone: nobody can release or touch this slot any more
-	}
-	stop();
-}, Number(process.env.PREVIEW_SLOT_TICK_MS) || 30_000);
+setInterval(
+  () => {
+    try {
+      const mine = (JSON.parse(fs.readFileSync(file, "utf8")).slots ?? []).find((s) => String(s.port) === port && s.pid === process.pid);
+      if (mine && Date.now() - mine.lastUsed <= idleMs) return;
+    } catch (e) {
+      if (e.code !== "ENOENT") return; // unreadable now (mid-write): look again next time
+      // the file (or the whole home) is gone: nobody can release or touch this slot any more
+    }
+    stop();
+  },
+  Number(process.env.PREVIEW_SLOT_TICK_MS) || 30_000,
+);

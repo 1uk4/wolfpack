@@ -23,7 +23,18 @@ import { fenceRoot, safeReadRoots } from "@wolfpack/engine/tools/fence.js";
 import { frameProblem, frameWriteProblem, framesRoot } from "./context/frames.js";
 import type { Models } from "@earendil-works/pi-ai/models";
 import type { Extension } from "@earendil-works/pi-durable";
-import { effectiveConsolidationInterval, applyWolfMemoryModel, applyWolfTierOverrides, assertSandboxed, loadModelTable, regenerateWolfModelsFile, type ModelTable, loadWolfConfig, resolveWolfModel, type WolfConfig } from "@wolfpack/engine";
+import {
+  effectiveConsolidationInterval,
+  applyWolfMemoryModel,
+  applyWolfTierOverrides,
+  assertSandboxed,
+  loadModelTable,
+  regenerateWolfModelsFile,
+  type ModelTable,
+  loadWolfConfig,
+  resolveWolfModel,
+  type WolfConfig,
+} from "@wolfpack/engine";
 import {
   createObjectsExtension,
   openWolfEngine,
@@ -159,7 +170,11 @@ export async function startWolf(opts: StartWolfOptions): Promise<RunningWolf> {
   let sandbox: RunningSandbox | undefined;
   let config = loaded.config;
   if (config.sandbox) {
-    sandbox = await startSandbox(config.sandbox.root, { ...(opts.startWorkServer ? { startWorkServer: opts.startWorkServer } : {}), librarian: config.memory.librarian, wolf: config.identity.name });
+    sandbox = await startSandbox(config.sandbox.root, {
+      ...(opts.startWorkServer ? { startWorkServer: opts.startWorkServer } : {}),
+      librarian: config.memory.librarian,
+      wolf: config.identity.name,
+    });
     config = { ...config, den: sandbox.resolved.den };
     log(`sandbox: den=${config.den} KB_OPS=${sandbox.resolved.kbOps} WORK_ENDPOINT=${sandbox.resolved.workEndpoint}`);
   }
@@ -190,7 +205,14 @@ export async function startWolf(opts: StartWolfOptions): Promise<RunningWolf> {
       throw e;
     }
     const close = running.close;
-    return { ...running, hubKb: hub, close: async () => { hub.stop(); await close(); } };
+    return {
+      ...running,
+      hubKb: hub,
+      close: async () => {
+        hub.stop();
+        await close();
+      },
+    };
   } catch (e) {
     restoreEnv();
     await sandbox?.close().catch(() => {});
@@ -206,7 +228,13 @@ async function startConfigured(
   sandbox: RunningSandbox | undefined,
   restoreEnv: () => void,
 ): Promise<RunningWolf> {
-  if (config.sandbox) assertSandboxed(config.sandbox.root, { den: config.den, ...(sandbox ? { kbOps: sandbox.resolved.kbOps, kbDenLocal: sandbox.resolved.kbDenLocal, kbBase: env.KB_BASE, workEndpoint: sandbox.resolved.workEndpoint } : {}) });
+  if (config.sandbox)
+    assertSandboxed(config.sandbox.root, {
+      den: config.den,
+      ...(sandbox
+        ? { kbOps: sandbox.resolved.kbOps, kbDenLocal: sandbox.resolved.kbDenLocal, kbBase: env.KB_BASE, workEndpoint: sandbox.resolved.workEndpoint }
+        : {}),
+    });
 
   // Provider plug-ins (wolf.yaml `plugins:`) register before the model table is resolved, so a plug-in provider is a valid tier choice. A failing one stops startup.
   if (config.plugins?.length) log(`plugins: loaded ${(await loadPlugins({ enabled: config.plugins, env })).join(", ")}`);
@@ -228,7 +256,10 @@ async function startConfigured(
   const model = resolveWolfModel(config, "main", table);
   const { extensions: toolExtensions, tools } = resolveToolNames(config.capability.tools);
   const cardGuard = createCardGuardExtension();
-  const extra = typeof opts.extraExtensions === "function" ? opts.extraExtensions({ config, den: config.den, env, onCardTool: cardGuard.register, ...(sandbox ? { sandbox } : {}) }) : (opts.extraExtensions ?? []);
+  const extra =
+    typeof opts.extraExtensions === "function"
+      ? opts.extraExtensions({ config, den: config.den, env, onCardTool: cardGuard.register, ...(sandbox ? { sandbox } : {}) })
+      : (opts.extraExtensions ?? []);
   // The wolf's configured extensions, through the same loader the extension host uses. This runs AFTER the sandbox
   // redirect (config.den and env are the sandbox's) and the assertSandboxed gate above, so the extensions' own
   // fail-closed gates (memoryGate) see the effective den/env.
@@ -247,10 +278,16 @@ async function startConfigured(
   const unreadable = [dirname(config.file), homedir(), join(homedir(), ".wolfpack"), ...(opts.home ? [opts.home, join(opts.home, ".wolfpack")] : [])];
   fenceRoot(framesRoot(dirname(config.file)), [], {
     rule: frameWriteProblem,
-    readRoots: safeReadRoots([config.capability.workspace, kbDomains], unreadable, (r) => log(`warning: visualizer read root ${r} not allowed (it would include the wolf home or $HOME)`)),
+    readRoots: safeReadRoots([config.capability.workspace, kbDomains], unreadable, (r) =>
+      log(`warning: visualizer read root ${r} not allowed (it would include the wolf home or $HOME)`),
+    ),
   });
   const askBridge = new AskBridge();
-  const ask = adaptToDurable(createAskExtension(askBridge, { diagramCheck: (id) => diagramProblem(config.den, id, env) }), { wolfDen: config.den, wolfName: config.identity.name, onCardTool: cardGuard.register });
+  const ask = adaptToDurable(createAskExtension(askBridge, { diagramCheck: (id) => diagramProblem(config.den, id, env) }), {
+    wolfDen: config.den,
+    wolfName: config.identity.name,
+    onCardTool: cardGuard.register,
+  });
   // The card guard ends a whole round that contains a card-raising call (see engine/cards.ts). Tools adapted through
   // adaptToDurable register themselves via onCardTool; native pi-durable extensions that bypass the adapter must pass
   // their card tools explicitly (createCardGuardExtension([...names]) / cardGuard.register).
@@ -258,22 +295,56 @@ async function startConfigured(
   // a child's conversation is configured with an explicit tool list that leaves them out.
   const subagentBridge = new SubagentBridge();
   const threadBridge = new ThreadBridge();
-  const threadExtension = createThreadToolsExtension(threadBridge, { wolfDen: config.den, wolfName: config.identity.name, domains: config.identity.domains, onCardTool: cardGuard.register });
+  const threadExtension = createThreadToolsExtension(threadBridge, {
+    wolfDen: config.den,
+    wolfName: config.identity.name,
+    domains: config.identity.domains,
+    onCardTool: cardGuard.register,
+  });
   const slotRunDir = opts.home ? join(opts.home, ".wolfpack", "run") : runDir(env);
   const subagentExtensions = createSubagentExtension(subagentBridge, { wolfDen: config.den, wolfName: config.identity.name, onCardTool: cardGuard.register });
   const threadReviewBridge = new ThreadReviewBridge();
-  const threadReviewExt = createThreadReviewExtension(threadReviewBridge, { wolfDen: config.den, wolfName: config.identity.name, onCardTool: cardGuard.register, work: () => ({ endpoint: env.WORK_ENDPOINT, token: wolfToken(env)?.token, perWolf: wolfToken(env)?.perWolf }) });
+  const threadReviewExt = createThreadReviewExtension(threadReviewBridge, {
+    wolfDen: config.den,
+    wolfName: config.identity.name,
+    onCardTool: cardGuard.register,
+    work: () => ({ endpoint: env.WORK_ENDPOINT, token: wolfToken(env)?.token, perWolf: wolfToken(env)?.perWolf }),
+  });
   // ls/grep/find/guarded_bash are always installed so subagent profiles can list them; the home and feature threads
   // only get them when wolf.yaml `tools:` names "readonly" (the terminal pi does not enable them by default either).
   // A tool another extension already defines keeps that definition.
   const readonlyOptIn = config.capability.tools.includes("readonly");
-  const others = [...toolExtensions.filter((e) => e !== ReadOnlyTools), createObjectsExtension(config.den, { wolf: config.identity.name, check: (p) => frameProblem(dirname(config.file), p), taskBound: (cid) => Boolean(createFocusStore(config.den).ofConversation(cid)?.itemId) }), ask, cardGuard.extension, createKbToolsExtension(kbDomains ?? join(homedir(), ".wolfpack", "workerd", "kb-mirror", "domains"), { wolfDen: config.den, wolfName: config.identity.name, domains: config.identity.domains, onCardTool: cardGuard.register }), ...subagentExtensions, threadExtension, threadReviewExt, ...loaded, ...extra];
+  const others = [
+    ...toolExtensions.filter((e) => e !== ReadOnlyTools),
+    createObjectsExtension(config.den, {
+      wolf: config.identity.name,
+      check: (p) => frameProblem(dirname(config.file), p),
+      taskBound: (cid) => Boolean(createFocusStore(config.den).ofConversation(cid)?.itemId),
+    }),
+    ask,
+    cardGuard.extension,
+    createKbToolsExtension(kbDomains ?? join(homedir(), ".wolfpack", "workerd", "kb-mirror", "domains"), {
+      wolfDen: config.den,
+      wolfName: config.identity.name,
+      domains: config.identity.domains,
+      onCardTool: cardGuard.register,
+    }),
+    ...subagentExtensions,
+    threadExtension,
+    threadReviewExt,
+    ...loaded,
+    ...extra,
+  ];
   const taken = new Set(others.flatMap((e) => (e.tools ?? []).map((t) => t.name)));
   const readonlyExt = readOnlyToolsExcluding(taken, (m) => log(`warning: ${m}`));
   const ownReadonly = new Set((readonlyExt?.tools ?? []).map((t) => t.name));
   const extensions = [...(readonlyExt ? [readonlyExt] : []), ...others];
   // workspace.yaml (adapter.config, adapter kind) with the wolf.yaml fallback; read once, so each warning is logged once per load.
-  const wsSettings = loadWorkspaceSettings({ workspaceDir: config.capability.workspace, wolfHome: dirname(config.file), wolfConfig: readWorkspacesConfig(config.file) });
+  const wsSettings = loadWorkspaceSettings({
+    workspaceDir: config.capability.workspace,
+    wolfHome: dirname(config.file),
+    wolfConfig: readWorkspacesConfig(config.file),
+  });
   // A folder workspace (ADR 0119 §5) works in its own folder under the wolf root, created here on first use.
   const folderId = wsSettings.cwd ? basename(wsSettings.cwd) : undefined;
   const cwd = wsSettings.cwd && folderId ? ensureFolderWorkspace(dirname(config.file), folderId).path : config.capability.workspace;
@@ -284,9 +355,13 @@ async function startConfigured(
   const wsId = wsSettings.file?.name ?? folderId ?? basename(config.capability.workspace);
   log(`workspace id ${wsId} (${wsSettings.file?.name ? "workspace.yaml name" : folderId ? "folder id" : "directory name"})`);
   const wi = hubTarget
-    ? new WorkspaceInstructions({ client: createV1Client({ baseUrl: hubTarget.url.replace(/\/$/, ""), token: hubTarget.token, client: "wolfd/1.0.0" }) as never, cacheDir: join(config.den, "cache", "instructions"), log })
+    ? new WorkspaceInstructions({
+        client: createV1Client({ baseUrl: hubTarget.url.replace(/\/$/, ""), token: hubTarget.token, client: "wolfd/1.0.0" }) as never,
+        cacheDir: join(config.den, "cache", "instructions"),
+        log,
+      })
     : undefined;
-  const withTimeout = <T,>(p: Promise<T>, ms: number): Promise<T | undefined> => Promise.race([p, new Promise<undefined>((r) => setTimeout(r, ms))]);
+  const withTimeout = <T>(p: Promise<T>, ms: number): Promise<T | undefined> => Promise.race([p, new Promise<undefined>((r) => setTimeout(r, ms))]);
   if (wi) await withTimeout(wi.refresh(wsId), 3000);
   /** Last refresh time: a thread turn refreshes when the hub event marked the workspace dirty or this is older than a minute (a cheap revision check that also covers a missed event). */
   let lastRefresh = Date.now();
@@ -303,16 +378,39 @@ async function startConfigured(
     if (hit !== undefined) return hit;
     let root = at;
     // Outside a git checkout no git runs: the path itself is the root.
-    if (workspace().insideGitCheckout(at)) try { root = workspace().gitSync(at, ["rev-parse", "--show-toplevel"]) || at; } catch { /* not a git dir: the path itself */ }
+    if (workspace().insideGitCheckout(at))
+      try {
+        root = workspace().gitSync(at, ["rev-parse", "--show-toplevel"]) || at;
+      } catch {
+        /* not a git dir: the path itself */
+      }
     rootCache.set(at, root);
     return root;
   };
   const workspaceFor = (at: string) => {
     const snap = wi?.snapshot(wsId);
     // Where the instructions live: what the hub says; else a folder workspace is hub-held and a git workspace may use repo files.
-    return { id: wsId, root: rootFor(at), source: (snap?.instructionsSource ?? (folderId ? "hub" : "repo")) as "hub" | "repo", ...(snap?.instructions ? { instructions: snap.instructions } : {}), ...(snap?.stale ? { stale: true } : {}) };
+    return {
+      id: wsId,
+      root: rootFor(at),
+      source: (snap?.instructionsSource ?? (folderId ? "hub" : "repo")) as "hub" | "repo",
+      ...(snap?.instructions ? { instructions: snap.instructions } : {}),
+      ...(snap?.stale ? { stale: true } : {}),
+    };
   };
-  const contextFor = (at: string) => composeProjectContext({ workspace: workspaceFor(at), name: config.identity.name, domains: config.identity.domains, cwd: at, den: config.den, home: opts.home, wolfHome: dirname(config.file), ...(config.identity.file ? { identityFile: config.identity.file } : {}), log, ...(config.prompts?.structuredOutput !== undefined ? { structuredOutput: config.prompts?.structuredOutput } : {}) });
+  const contextFor = (at: string) =>
+    composeProjectContext({
+      workspace: workspaceFor(at),
+      name: config.identity.name,
+      domains: config.identity.domains,
+      cwd: at,
+      den: config.den,
+      home: opts.home,
+      wolfHome: dirname(config.file),
+      ...(config.identity.file ? { identityFile: config.identity.file } : {}),
+      log,
+      ...(config.prompts?.structuredOutput !== undefined ? { structuredOutput: config.prompts?.structuredOutput } : {}),
+    });
   const context = contextFor(cwd);
   for (const w of wsSettings.warnings) log(`warning: ${w}`);
 
@@ -320,7 +418,9 @@ async function startConfigured(
   if (opts.socket) await prepareSocketPath(opts.socket);
 
   mkdirSync(config.den, { recursive: true });
-  const wolfModels = opts.models ? { models: opts.models, dispose: () => {}, forget: () => {} } : buildWolfModels(table, { cwd, env, storedProviders: storedProviderIds(join(config.den, "session.sqlite")) });
+  const wolfModels = opts.models
+    ? { models: opts.models, dispose: () => {}, forget: () => {} }
+    : buildWolfModels(table, { cwd, env, storedProviders: storedProviderIds(join(config.den, "session.sqlite")) });
   const engine = await openWolfEngine(join(config.den, "session.sqlite"), {
     ...(wolfModels.models ? { models: wolfModels.models } : {}),
     extensions,
@@ -346,18 +446,22 @@ async function startConfigured(
     };
     // The tier's model, or the thread's stored pick when it can run on the wolf's provider (effectiveThreadModel; else the tier's).
     const loggedFallbacks = new Set<string>();
-    const modelForThread = (tier: ThreadTier, stored: { provider: string; id: string } | null | undefined): Pick<ConfigureOptions, "model" | "thinkingLevel"> => {
+    const modelForThread = (
+      tier: ThreadTier,
+      stored: { provider: string; id: string } | null | undefined,
+    ): Pick<ConfigureOptions, "model" | "thinkingLevel"> => {
       const m = resolveWolfModel(config, tier, table);
       const r = effectiveThreadModel({ stored, tier: { provider: m.provider, modelId: m.modelId, thinking: m.thinking } });
       const key = `${tier}|${stored?.provider}/${stored?.id}`;
       if (r.fallback && !loggedFallbacks.has(key)) {
-      log(`thread model ${stored?.provider}/${stored?.id} cannot run on ${m.provider}; using the ${tier} tier's ${m.modelId}`);
-      loggedFallbacks.add(key);
-    }
+        log(`thread model ${stored?.provider}/${stored?.id} cannot run on ${m.provider}; using the ${tier} tier's ${m.modelId}`);
+        loggedFallbacks.add(key);
+      }
       if (!r.fallback) loggedFallbacks.delete(key);
       return { model: r.model, thinkingLevel: r.thinkingLevel as ThinkingLevel | null };
     };
-    const withTier = (base: ConfigureOptions, tier: ThreadTier, stored?: { provider: string; id: string } | null): ConfigureOptions => (tier === "main" && !stored ? base : { ...base, ...modelForThread(tier, stored) });
+    const withTier = (base: ConfigureOptions, tier: ThreadTier, stored?: { provider: string; id: string } | null): ConfigureOptions =>
+      tier === "main" && !stored ? base : { ...base, ...modelForThread(tier, stored) };
     const homeSettings = loadHomeSettings(config.den);
     const homeTier = homeSettings.tier;
     const homeStored = loadThreadModel(config.den, "", true);
@@ -461,7 +565,14 @@ async function startConfigured(
         wolfHome: dirname(config.file),
         workspace: cwd,
         instructionsFor: (at) => contextFor(at).instructions,
-        ...(wi ? { hubStandards: () => wi.snapshot(wsId).standards, beforeSpawn: async () => { if (wi.isDirty(wsId) || Date.now() - lastRefresh > 60_000) await refreshNow(1500); } } : {}),
+        ...(wi
+          ? {
+              hubStandards: () => wi.snapshot(wsId).standards,
+              beforeSpawn: async () => {
+                if (wi.isDirty(wsId) || Date.now() - lastRefresh > 60_000) await refreshNow(1500);
+              },
+            }
+          : {}),
         workspacesRoot: wsSettings.root,
         mergeStyle: wsSettings.merge,
         capabilities: wsSettings.capabilities,
@@ -492,13 +603,20 @@ async function startConfigured(
       memoryConfig: {
         sandbox: !!config.sandbox,
         disabled: config.extensionConfig.memory?.enabled === false,
-        consolidation: { threshold: config.memory.consolidation.threshold, poolTarget: config.memory.consolidation.poolTarget, trigger: config.memory.consolidation.trigger, interval: effectiveConsolidationInterval(config.memory.consolidation.interval) },
+        consolidation: {
+          threshold: config.memory.consolidation.threshold,
+          poolTarget: config.memory.consolidation.poolTarget,
+          trigger: config.memory.consolidation.trigger,
+          interval: effectiveConsolidationInterval(config.memory.consolidation.interval),
+        },
       },
       work: { endpoint: env.WORK_ENDPOINT, token: wolfToken(env)?.token, perWolf: wolfToken(env)?.perWolf },
       ...hubEventsOpt(env),
       ...(wi
         ? {
-            onInstructionsChanged: (ev: { workspace: string; name: string; revision: number; deleted: boolean }) => { if (ev.workspace === wsId) wi.onChanged(ev); },
+            onInstructionsChanged: (ev: { workspace: string; name: string; revision: number; deleted: boolean }) => {
+              if (ev.workspace === wsId) wi.onChanged(ev);
+            },
             beforeSubmit: async (threadId: string) => {
               if (!wi.isDirty(wsId) && Date.now() - lastRefresh < 60_000) return;
               const snap = await refreshNow(2000);
@@ -507,7 +625,12 @@ async function startConfigured(
               desired.instructions = next;
               log(`workspace ${wsId}: instructions now r${snap.instructions?.revision ?? "none"}; applied to the next turn`);
               // Read the home thread's tier and model now, not as of boot: a pick made since must survive the instructions change.
-              if (threadId === conversation.id) await reconcile(conversation, withTier(desired, loadHomeSettings(config.den).tier, loadThreadModel(config.den, "", true)), dropProviderSession(conversation));
+              if (threadId === conversation.id)
+                await reconcile(
+                  conversation,
+                  withTier(desired, loadHomeSettings(config.den).tier, loadThreadModel(config.den, "", true)),
+                  dropProviderSession(conversation),
+                );
               else await convs.get(threadId);
             },
           }
@@ -568,7 +691,15 @@ async function startConfigured(
  * A missing extension is a warning (as before); one that is present but fails to build (a gate refusing
  * a misconfigured sandbox, a broken bundle) refuses to start the wolf rather than booting quietly without it.
  */
-async function loadConfiguredExtensions(config: WolfConfig, env: NodeJS.ProcessEnv, modelTable: ModelTable, extra: readonly Extension[], log: (line: string) => void, sweep?: SweepManager, onCardTool?: (name: string) => void): Promise<Extension[]> {
+async function loadConfiguredExtensions(
+  config: WolfConfig,
+  env: NodeJS.ProcessEnv,
+  modelTable: ModelTable,
+  extra: readonly Extension[],
+  log: (line: string) => void,
+  sweep?: SweepManager,
+  onCardTool?: (name: string) => void,
+): Promise<Extension[]> {
   const names = withoutProvided(config.extensions, extra);
   if (names.length === 0) return [];
   const blocks: Record<string, unknown> = { ...config.extensionConfig };
@@ -599,8 +730,15 @@ function kbRootsFor(config: WolfConfig, env: NodeJS.ProcessEnv): KbRoots | undef
   return { kbBase: env.KB_BASE, opsRoot: env.KB_OPS, denLocal: env.KB_DEN_LOCAL ?? join(config.den, "kb") };
 }
 
-function librarianSweepFor(config: WolfConfig, env: NodeJS.ProcessEnv, table: ModelTable, log: (line: string) => void, sweepTick?: SweepWorkerConfig["sweepTick"]): SweepManager {
-  if (!env.KB_BASE || !env.KB_OPS) throw new Error(`${config.identity.name}: memory.librarian needs KB_BASE and KB_OPS (a sandbox with a KB copy provides them)`);
+function librarianSweepFor(
+  config: WolfConfig,
+  env: NodeJS.ProcessEnv,
+  table: ModelTable,
+  log: (line: string) => void,
+  sweepTick?: SweepWorkerConfig["sweepTick"],
+): SweepManager {
+  if (!env.KB_BASE || !env.KB_OPS)
+    throw new Error(`${config.identity.name}: memory.librarian needs KB_BASE and KB_OPS (a sandbox with a KB copy provides them)`);
   const roots: KbRoots = { kbBase: env.KB_BASE, opsRoot: env.KB_OPS, denLocal: join(config.den, "kb") };
   return startLibrarianSweep({ roots, table, env, log, events: { den: config.den, wolf: config.identity.name }, ...(sweepTick ? { sweepTick } : {}) });
 }
@@ -650,7 +788,8 @@ async function reconcile(conv: EngineConversation, want: ConfigureOptions, onIns
   const have = w.snapshot.agent;
   await w.stop();
   const haveTools = Array.isArray(have.tools) ? have.tools : undefined;
-  const sameTools = haveTools !== undefined && want.tools !== undefined && haveTools.length === want.tools.length && want.tools.every((t, i) => haveTools[i] === t);
+  const sameTools =
+    haveTools !== undefined && want.tools !== undefined && haveTools.length === want.tools.length && want.tools.every((t, i) => haveTools[i] === t);
   const same =
     have.model?.provider === want.model?.provider &&
     have.model?.modelId === want.model?.modelId &&
@@ -686,7 +825,9 @@ function readRebuildConfig(file: string): { pnpmPath?: string; storeDir?: string
     const doc = parseYaml(readFileSync(file, "utf8")) as { worktree?: Record<string, unknown>; workspaces?: unknown } | null;
     const w = doc?.worktree && typeof doc.worktree === "object" ? doc.worktree : undefined;
     return { ...(typeof w?.pnpmPath === "string" ? { pnpmPath: w.pnpmPath } : {}), ...(typeof w?.storeDir === "string" ? { storeDir: w.storeDir } : {}) };
-  } catch { return {}; }
+  } catch {
+    return {};
+  }
 }
 
 /** wolfd's wolf home is <wolvesRoot>/local/<wolf>; the mirrored hosts are the other directories of wolvesRoot. Undefined when the home is elsewhere. */

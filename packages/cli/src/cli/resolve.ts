@@ -5,7 +5,12 @@ import type { Ctx } from "./table.js";
 import { resolveProfile, defaultHome, type ResolvedProfile } from "./profiles.js";
 import { lookupToken, realExec, type TokenDeps, type TokenSource } from "./tokens.js";
 
-export interface ResolveDeps { home: string; tokens: TokenDeps; fetch?: typeof fetch; /** Warnings go to stderr by default. */ warn?: (message: string) => void }
+export interface ResolveDeps {
+  home: string;
+  tokens: TokenDeps;
+  fetch?: typeof fetch;
+  /** Warnings go to stderr by default. */ warn?: (message: string) => void;
+}
 
 export const realDeps = (): ResolveDeps => ({
   home: defaultHome(),

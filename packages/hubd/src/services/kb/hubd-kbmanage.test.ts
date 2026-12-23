@@ -25,7 +25,24 @@ const C = "kb-alpha-ccccccc";
 const entry = (id: string, extra = "", domain = "alpha") => `---\nid: ${id}\ntitle: "T ${id}"\ndomain: ${domain}\n${extra}---\n\n# T ${id}\n\nBody of ${id}.\n`;
 const S1 = "sec-alpha-111111";
 const S2 = "sec-alpha-222222";
-const sec = (id: string, entryIds: string[]) => ({ id, domain: "alpha", parent: null, depth: 0, label: id, title: id, centroid: [1, 0], memberCount: entryIds.length, childIds: [], summary: "", summaryHash: "", dirty: false, memberCountAtLastLabel: 0, created: "2026-10-01T00:00:00.000Z", updated: "2026-10-01T00:00:00.000Z", entryIds });
+const sec = (id: string, entryIds: string[]) => ({
+  id,
+  domain: "alpha",
+  parent: null,
+  depth: 0,
+  label: id,
+  title: id,
+  centroid: [1, 0],
+  memberCount: entryIds.length,
+  childIds: [],
+  summary: "",
+  summaryHash: "",
+  dirty: false,
+  memberCountAtLastLabel: 0,
+  created: "2026-10-01T00:00:00.000Z",
+  updated: "2026-10-01T00:00:00.000Z",
+  entryIds,
+});
 
 async function start() {
   const dir = mkdtempSync(join(tmpdir(), "hubd-kbmanage-"));
@@ -37,7 +54,18 @@ async function start() {
   writeFileSync(join(dom, "entries", `${B}.md`), entry(B, "anchor: subject-x\n"));
   seedTokens(dir);
   let armed = false;
-  const hub = await createHubServer({ dataDir: dir, port: 0, kbPollMs: 0, kbSettleMs: -1, kbFaults: { at: (s) => { if (armed && s === "ledger") throw new Error("boom"); }, crash: true } });
+  const hub = await createHubServer({
+    dataDir: dir,
+    port: 0,
+    kbPollMs: 0,
+    kbSettleMs: -1,
+    kbFaults: {
+      at: (s) => {
+        if (armed && s === "ledger") throw new Error("boom");
+      },
+      crash: true,
+    },
+  });
   hubs.push(hub);
   const s = createTokenStore(dir);
   const mk = (owner: boolean) => {
@@ -57,15 +85,20 @@ async function start() {
     return post(`/v1/kb/entries/${verb}`, owner, { ...body, confirm: true, expect: expectMap });
   };
   const ledger = () => (existsSync(ledgerFile(hub.roots)) ? readFileSync(ledgerFile(hub.roots), "utf8") : "");
-  const managed = () => ledger().split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.t === "entry_managed");
+  const managed = () =>
+    ledger()
+      .split("\n")
+      .filter(Boolean)
+      .map((l) => JSON.parse(l))
+      .filter((e) => e.t === "entry_managed");
   const walkAll = (root: string) => {
     const out: Record<string, string> = {};
     const walk = (d: string) => {
       if (!existsSync(d)) return;
       for (const e of readdirSync(d, { withFileTypes: true })) {
-    if (e.isDirectory()) walk(join(d, e.name));
-    else out[join(d, e.name)] = readFileSync(join(d, e.name), "utf8");
-  }
+        if (e.isDirectory()) walk(join(d, e.name));
+        else out[join(d, e.name)] = readFileSync(join(d, e.name), "utf8");
+      }
     };
     walk(root);
     return out;
@@ -79,7 +112,9 @@ describe("owner KB management", () => {
   it("refuses a non-owner token on every route, before the body is parsed", async () => {
     const t = await start();
     for (const verb of ["retire", "move", "delete", "restore"]) {
-      expect((await t.post(`/v1/kb/entries/${verb}`, t.guest, { ids: [A], id: A, from: "retired", reason: "r", confirm: true, expect: {} })).status, verb).toBe(403);
+      expect((await t.post(`/v1/kb/entries/${verb}`, t.guest, { ids: [A], id: A, from: "retired", reason: "r", confirm: true, expect: {} })).status, verb).toBe(
+        403,
+      );
       expect((await t.post(`/v1/kb/entries/${verb}`, t.guest, { nonsense: true })).status, `${verb} invalid body`).toBe(403);
     }
     expect((await fetch(`${t.hub.url}/v1/kb/entries/${A}/history`, { headers: t.guest })).status).toBe(403);
@@ -203,7 +238,10 @@ describe("owner KB management", () => {
     expect(existsSync(t.ep(A))).toBe(false);
     expect(readFileSync(t.ep(NEW, "beta"), "utf8")).toContain(`id: ${NEW}\ntitle: "T ${A}"\ndomain: beta\n`);
     const lines = t.managed().filter((e) => e.action === "move");
-    expect(lines.map((e) => ({ entryId: e.entryId, to: e.to, from: e.from }))).toEqual([{ entryId: A, to: NEW, from: undefined }, { entryId: NEW, to: undefined, from: A }]);
+    expect(lines.map((e) => ({ entryId: e.entryId, to: e.to, from: e.from }))).toEqual([
+      { entryId: A, to: NEW, from: undefined },
+      { entryId: NEW, to: undefined, from: A },
+    ]);
     const hist = (await (await fetch(`${t.hub.url}/v1/kb/entries/${NEW}/history`, { headers: t.owner })).json()) as any;
     expect(hist.events.filter((e: any) => e.t === "entry_managed")).toHaveLength(2); // follows the mapping back to the old id
 

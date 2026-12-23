@@ -40,7 +40,7 @@ interface SplitResult {
 
 /**
  * Recursive descent placement for a single new entry.
- * 
+ *
  * Algorithm:
  * 1. Compute abstraction score from entry metadata
  * 2. Find root sections for the domain
@@ -62,11 +62,14 @@ export function placeEntry(
   sectionMembers: Map<string, EntryWithVector[]>,
   config = SECTION_TREE,
   /** legacyStops: the pre-sweep rules (abstraction-score stop, no child margin, no maxDepth stop) kept for rebuild and reorg; the sweep omits it. */
-  opts: { legacyStops?: boolean } = {}
+  opts: { legacyStops?: boolean } = {},
 ): PlacementResult {
   const legacy = opts.legacyStops === true;
   const maxTreeDepth = Math.max(...sections.map((s) => s.depth), 1);
-  const abstractionScore = Math.max(0, Math.min(1, (config.abstractionByKind[entryMeta.kind ?? ""] ?? config.defaultAbstraction) * (config.maturityMultiplier[entryMeta.maturity ?? ""] ?? 1.0)));
+  const abstractionScore = Math.max(
+    0,
+    Math.min(1, (config.abstractionByKind[entryMeta.kind ?? ""] ?? config.defaultAbstraction) * (config.maturityMultiplier[entryMeta.maturity ?? ""] ?? 1.0)),
+  );
   // Callers pass ONE domain's sections; the domain is read from the first.
   if (sections.length === 0) {
     return { sectionId: "_unplaced", fit: 0, depth: 0 };
@@ -74,7 +77,7 @@ export function placeEntry(
 
   const domain = sections[0].domain;
   const roots = sections.filter((s) => s.parent === null && s.domain === domain);
-  
+
   if (roots.length === 0) {
     return { sectionId: "_unplaced", fit: 0, depth: 0 };
   }
@@ -104,7 +107,7 @@ export function placeEntry(
 
     // Get children of best section
     const children = sections.filter((s) => s.parent === bestSection!.id);
-    
+
     if (children.length === 0) {
       // Leaf section - place here
       return { sectionId: bestSection.id, fit: bestSim, depth: currentDepth };
@@ -148,7 +151,7 @@ export function chooseChild(
   children: Section[],
   sections: Section[],
   sectionMembers: Map<string, EntryWithVector[]>,
-  margin = CHILD_MARGIN
+  margin = CHILD_MARGIN,
 ): Section | "parent" | null {
   const direct = (sectionMembers.get(String(parent.id)) ?? []).map((m) => m.vector);
   // The direct entries are a competing group only when there are enough of them to have a meaningful centroid (minGroup,
@@ -166,10 +169,14 @@ export function chooseChild(
   const centroidOf = (vs: Vector[]) => unitVec(meanVec(vs.map(centred)));
   const x = centred(entryVector);
   const leftSim = trueCosine(centroidOf(direct), x);
-  let best: Section | null = null, bestSim = -Infinity;
+  let best: Section | null = null,
+    bestSim = -Infinity;
   for (const g of groups) {
     const s = trueCosine(centroidOf(g.vecs), x);
-    if (s > bestSim) { bestSim = s; best = g.child; }
+    if (s > bestSim) {
+      bestSim = s;
+      best = g.child;
+    }
   }
   // NaN case: a zero vector (entry equal to the section mean after centring) gives cosine 0, never NaN (tree-rules.cosine
   // guards zero norms), so `bestSim > leftSim` is a plain comparison; a tie stays in the parent.
@@ -182,7 +189,7 @@ export function chooseChild(
 
 /**
  * Split an oversized section into parent + child (NOT two siblings).
- * 
+ *
  * Algorithm:
  * 1. k-means with k=2 on member vectors
  * 2. Compute centroids for both clusters
@@ -196,7 +203,7 @@ export function splitAsParentChild(
   members: EntryWithVector[],
   domainCentroid: Vector,
   sections: Section[],
-  config = SECTION_TREE
+  config = SECTION_TREE,
 ): SplitResult {
   if (members.length < 2) {
     throw new Error("Cannot split section with fewer than 2 members");
@@ -244,9 +251,13 @@ export function splitAsParentChild(
   }
 
   // Create child section
-  const childId = mkSectionId(section.domain, childMembers.map((m) => m.entryId), new Set(sections.map((x) => String(x.id))));
+  const childId = mkSectionId(
+    section.domain,
+    childMembers.map((m) => m.entryId),
+    new Set(sections.map((x) => String(x.id))),
+  );
   const today = new Date().toISOString().split("T")[0];
-  
+
   const childSection: Section = {
     id: childId,
     domain: section.domain,
@@ -259,7 +270,8 @@ export function splitAsParentChild(
     childIds: [],
     summary: "",
     summaryHash: "",
-    dirty: true, memberCountAtLastLabel: 0,
+    dirty: true,
+    memberCountAtLastLabel: 0,
     created: today as any,
     updated: today as any,
   };
@@ -284,7 +296,7 @@ export function splitAsParentChild(
 
 /**
  * Post-mutation health check. Returns a list of violations with suggested fixes.
- * 
+ *
  * Checks:
  * 1. Weight inversion: parent must have >= child's total entries
  * 2. Singleton roots: root sections below minRootRatio of domain entries
@@ -295,7 +307,7 @@ export function checkInvariants(
   domain: string,
   sectionMembers: Map<string, EntryWithVector[]>,
   totalDomainEntries: number,
-  config = SECTION_TREE
+  config = SECTION_TREE,
 ): Violation[] {
   const violations: Violation[] = [];
 
@@ -309,7 +321,7 @@ export function checkInvariants(
   function getTotalEntries(sectionId: SectionId): number {
     const section = sectionMap.get(sectionId);
     if (!section) return 0;
-    
+
     let total = sectionMembers.get(sectionId)?.length ?? 0;
     for (const childId of section.childIds) {
       total += getTotalEntries(childId);
@@ -343,7 +355,7 @@ export function checkInvariants(
       // Find nearest neighbor among other roots
       let nearestNeighbor: SectionId | null = null;
       let bestSim = -1;
-      
+
       for (const other of roots) {
         if (other.id !== root.id) {
           const sim = cosine(root.centroid, other.centroid);
@@ -392,7 +404,10 @@ function mkSectionId(domain: DomainId, memberIds: string[], taken: Set<string>):
 }
 
 /** Simple k-means with k=2. */
-function kMeans2(vectors: Vector[], maxIter: number = 10): {
+function kMeans2(
+  vectors: Vector[],
+  maxIter: number = 10,
+): {
   clusters: [Vector, Vector];
   assignment: number[];
 } {

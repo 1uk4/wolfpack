@@ -6,14 +6,21 @@ import { XIcon } from "lucide-react";
 import { setAskDockSlot } from "../../../../shared/chat-bar/ask-note";
 
 export function AskDockSlot({ threadId, callId, label, onClose }: { threadId: string; callId: string; label: string; onClose(): void }): ReactNode {
-	const ref = useCallback((el: HTMLElement | null) => setAskDockSlot(threadId, callId, el), [threadId, callId]);
-	return (
-		<div data-testid="ask-dock" className="overflow-hidden rounded-xl bg-background/60">
-			<div className="flex items-center justify-between gap-2 px-3 pt-1.5 font-ui text-xs text-muted-foreground">
-				<span className="min-w-0 truncate">Replying to: {label}</span>
-				<button type="button" aria-label="Close the answer box" onClick={onClose} className="flex size-6 shrink-0 items-center justify-center rounded-md hover:bg-accent max-md:size-11"><XIcon aria-hidden className="size-3.5" /></button>
-			</div>
-			<div data-testid="ask-dock-slot" ref={ref} />
-		</div>
-	);
+  const ref = useCallback((el: HTMLElement | null) => setAskDockSlot(threadId, callId, el), [threadId, callId]);
+  return (
+    <div data-testid="ask-dock" className="overflow-hidden rounded-xl bg-background/60">
+      <div className="flex items-center justify-between gap-2 px-3 pt-1.5 font-ui text-xs text-muted-foreground">
+        <span className="min-w-0 truncate">Replying to: {label}</span>
+        <button
+          type="button"
+          aria-label="Close the answer box"
+          onClick={onClose}
+          className="flex size-6 shrink-0 items-center justify-center rounded-md hover:bg-accent max-md:size-11"
+        >
+          <XIcon aria-hidden className="size-3.5" />
+        </button>
+      </div>
+      <div data-testid="ask-dock-slot" ref={ref} />
+    </div>
+  );
 }

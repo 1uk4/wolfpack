@@ -77,7 +77,11 @@ function fakes(over: Over = {}) {
         const b = args[args.length - 1]!.replace("refs/heads/", "");
         // Entries are "sha" or "sha|subject"; a bare sha is a commit, except the last one, which is the creation.
         const raw = o.reflogs?.[b] ?? [tips[b] ?? "", "base0"];
-        return ok(raw.map((e, i) => (e.includes("|") ? e.replace("|", "\t") : `${e}\t${i === raw.length - 1 ? "branch: Created from HEAD" : "commit: work"}`)).join("\n") + "\n");
+        return ok(
+          raw
+            .map((e, i) => (e.includes("|") ? e.replace("|", "\t") : `${e}\t${i === raw.length - 1 ? "branch: Created from HEAD" : "commit: work"}`))
+            .join("\n") + "\n",
+        );
       }
       if (key === "rev-list --merges --parents refs/remotes/origin/stable") return ok((o.merges ?? []).join("\n") + "\n");
       if (args[0] === "fetch") return o.fetchFails ? no(1, "fatal: unable to access") : ok();
@@ -88,13 +92,25 @@ function fakes(over: Over = {}) {
       }
       if (key === "worktree list --porcelain") {
         return ok(
-          o.worktrees!
-            .map((w) => [`worktree ${w.path}`, `HEAD ${w.branch ? sha(w.branch) : "m0"}`, w.branch ? `branch refs/heads/${w.branch}` : "detached", ...(w.locked ? ["locked"] : [])].join("\n"))
+          o
+            .worktrees!.map((w) =>
+              [
+                `worktree ${w.path}`,
+                `HEAD ${w.branch ? sha(w.branch) : "m0"}`,
+                w.branch ? `branch refs/heads/${w.branch}` : "detached",
+                ...(w.locked ? ["locked"] : []),
+              ].join("\n"),
+            )
             .join("\n\n") + "\n",
         );
       }
       if (args[0] === "for-each-ref") {
-        return ok(Object.entries(tips).filter(([n]) => n !== "origin/stable").map(([n, s]) => `${n}\t${s}`).join("\n") + "\n");
+        return ok(
+          Object.entries(tips)
+            .filter(([n]) => n !== "origin/stable")
+            .map(([n, s]) => `${n}\t${s}`)
+            .join("\n") + "\n",
+        );
       }
       if (args[0] === "status") return ok((o.worktrees!.find((w) => w.path === cwd)?.status ?? []).join("\n"));
       if (args[0] === "merge-base" && args[1] === "--is-ancestor") {
@@ -186,14 +202,22 @@ describe("wolfpack pr post-merge: --apply", () => {
   });
 
   it("finds the worktrees from git worktree list, not from assumed paths", async () => {
-    const f = fakes({ worktrees: [{ path: MAIN }, { path: "/elsewhere/odd place/s", branch: "stable" }, { path: "/x/w", branch: "wolf/howler" }], current: "/x/w" });
+    const f = fakes({
+      worktrees: [{ path: MAIN }, { path: "/elsewhere/odd place/s", branch: "stable" }, { path: "/x/w", branch: "wolf/howler" }],
+      current: "/x/w",
+    });
     await prPostMerge({ apply: true }, f.deps);
     expect(f.calls.filter((c) => c.args[0] === "merge").map((c) => c.cwd)).toEqual(["/elsewhere/odd place/s", "/x/w"]);
   });
 
   it("skips a dirty worktree and one that has diverged, reports why, and builds only what moved", async () => {
     const f = fakes({
-      worktrees: [{ path: MAIN }, { path: STABLE, branch: "stable", status: [" M README.md"] }, { path: WOLF, branch: "wolf/howler" }, { path: FEAT, branch: "feat/a" }],
+      worktrees: [
+        { path: MAIN },
+        { path: STABLE, branch: "stable", status: [" M README.md"] },
+        { path: WOLF, branch: "wolf/howler" },
+        { path: FEAT, branch: "feat/a" },
+      ],
       tips: { stable: "s1", "wolf/howler": "w9", "feat/a": "f1", "origin/stable": "s2" },
       ancestors: ["s1>s2", "f1>s2"],
     });
@@ -233,7 +257,16 @@ describe("wolfpack pr post-merge: --apply", () => {
   });
 
   it("never touches a feature branch that is not fully in origin/stable", async () => {
-    const f = fakes({ tips: { stable: "s1", "wolf/howler": "s1", "feat/a": "f1", "feat/b": "f7", "origin/stable": "s2" } , worktrees: [{ path: MAIN }, { path: STABLE, branch: "stable" }, { path: WOLF, branch: "wolf/howler" }, { path: FEAT, branch: "feat/a" }, { path: "/repo/feat-b", branch: "feat/b" }] });
+    const f = fakes({
+      tips: { stable: "s1", "wolf/howler": "s1", "feat/a": "f1", "feat/b": "f7", "origin/stable": "s2" },
+      worktrees: [
+        { path: MAIN },
+        { path: STABLE, branch: "stable" },
+        { path: WOLF, branch: "wolf/howler" },
+        { path: FEAT, branch: "feat/a" },
+        { path: "/repo/feat-b", branch: "feat/b" },
+      ],
+    });
     await prPostMerge({ apply: true }, f.deps);
     expect(f.archives["feat/b"]).toBeUndefined();
     expect(f.removed).not.toContain("/repo/feat-b");
@@ -259,7 +292,14 @@ describe("wolfpack pr post-merge: --apply", () => {
   });
 
   it("keeps a dirty feature worktree and its branch, but still archives the tip", async () => {
-    const f = fakes({ worktrees: [{ path: MAIN }, { path: STABLE, branch: "stable" }, { path: WOLF, branch: "wolf/howler" }, { path: FEAT, branch: "feat/a", status: ["?? scratch.txt"] }] });
+    const f = fakes({
+      worktrees: [
+        { path: MAIN },
+        { path: STABLE, branch: "stable" },
+        { path: WOLF, branch: "wolf/howler" },
+        { path: FEAT, branch: "feat/a", status: ["?? scratch.txt"] },
+      ],
+    });
     await prPostMerge({ apply: true }, f.deps);
     expect(f.archives["feat/a"]).toBe("f1");
     expect(f.removed).toEqual([]);
@@ -269,7 +309,11 @@ describe("wolfpack pr post-merge: --apply", () => {
 
   it("never removes the current worktree or the main checkout, even when their branch is merged", async () => {
     const f = fakes({
-      worktrees: [{ path: MAIN, branch: "feat/m" }, { path: STABLE, branch: "stable" }, { path: FEAT, branch: "feat/a" }],
+      worktrees: [
+        { path: MAIN, branch: "feat/m" },
+        { path: STABLE, branch: "stable" },
+        { path: FEAT, branch: "feat/a" },
+      ],
       tips: { stable: "s1", "feat/a": "f1", "feat/m": "m1", "origin/stable": "s2" },
       ancestors: ["s1>s2", "f1>s2", "m1>s2"],
       current: FEAT,
@@ -284,7 +328,13 @@ describe("wolfpack pr post-merge: --apply", () => {
   it("fast-forwards only stable and the current wolf's branch: another wolf's worktree is left alone and not built", async () => {
     const OTHER = "/repo/other-wolf";
     const f = fakes({
-      worktrees: [{ path: MAIN }, { path: STABLE, branch: "stable" }, { path: WOLF, branch: "wolf/howler" }, { path: OTHER, branch: "wolf/other" }, { path: FEAT, branch: "feat/a" }],
+      worktrees: [
+        { path: MAIN },
+        { path: STABLE, branch: "stable" },
+        { path: WOLF, branch: "wolf/howler" },
+        { path: OTHER, branch: "wolf/other" },
+        { path: FEAT, branch: "feat/a" },
+      ],
       tips: { stable: "s1", "wolf/howler": "s1", "wolf/other": "o1", "feat/a": "f1", "origin/stable": "s2" },
       ancestors: ["s1>s2", "o1>s2", "f1>s2", "f1>s1"],
     });
@@ -327,7 +377,11 @@ describe("wolfpack pr post-merge: --apply", () => {
 
   it("knows the main checkout by real path: it is listed under a symlinked path and is still never removed", async () => {
     const f = fakes({
-      worktrees: [{ path: "/links/main", branch: "feat/m" }, { path: STABLE, branch: "stable" }, { path: WOLF, branch: "wolf/howler" }],
+      worktrees: [
+        { path: "/links/main", branch: "feat/m" },
+        { path: STABLE, branch: "stable" },
+        { path: WOLF, branch: "wolf/howler" },
+      ],
       tips: { stable: "s1", "wolf/howler": "s1", "feat/m": "m1", "origin/stable": "s2" },
       ancestors: ["s1>s2", "m1>s2", "m1>s1"],
       links: { "/links/main": "/repo/real-main" },
@@ -369,18 +423,24 @@ describe("wolfpack pr post-merge: --apply", () => {
   });
 
   it("leaves a branch alone when its reflog shows it only moved (fast-forward, reset, merge) and never had a commit", async () => {
-    const f = fakes({ reflogs: { "feat/a": ["f1|merge wolf/t: Fast-forward", "x1|reset: moving to x1", "s0|branch: Created from HEAD"] }, merges: ["s2 s1 f1"] });
+    const f = fakes({
+      reflogs: { "feat/a": ["f1|merge wolf/t: Fast-forward", "x1|reset: moving to x1", "s0|branch: Created from HEAD"] },
+      merges: ["s2 s1 f1"],
+    });
     await prPostMerge({ apply: true }, f.deps);
     expect(f.deleted).toEqual([]);
     expect(f.archives["feat/a"]).toBeUndefined();
     expect(f.out.join("\n")).toContain("feat/a: can't prove it was merged; left alone");
   });
 
-  it.each(["commit: work", "commit (merge): Merge branch 'x'", "commit (amend): work", "commit (initial): first"])("accepts a reflog entry that starts with 'commit' as proof: %s", async (subject) => {
-    const f = fakes({ reflogs: { "feat/a": [`f1|${subject}`, "s0|branch: Created from HEAD"] } });
-    await prPostMerge({ apply: true }, f.deps);
-    expect(f.deleted).toEqual(["feat/a"]);
-  });
+  it.each(["commit: work", "commit (merge): Merge branch 'x'", "commit (amend): work", "commit (initial): first"])(
+    "accepts a reflog entry that starts with 'commit' as proof: %s",
+    async (subject) => {
+      const f = fakes({ reflogs: { "feat/a": [`f1|${subject}`, "s0|branch: Created from HEAD"] } });
+      await prPostMerge({ apply: true }, f.deps);
+      expect(f.deleted).toEqual(["feat/a"]);
+    },
+  );
 
   it("creates no archive for the branch of the current worktree, in the plan or with --apply", async () => {
     for (const apply of [false, true]) {
@@ -394,7 +454,12 @@ describe("wolfpack pr post-merge: --apply", () => {
 
   it("creates no archive for the main checkout's branch, nor for the branch of the current HEAD at an unmatched path", async () => {
     const f = fakes({
-      worktrees: [{ path: MAIN, branch: "feat/m" }, { path: STABLE, branch: "stable" }, { path: WOLF, branch: "wolf/howler" }, { path: FEAT, branch: "feat/a" }],
+      worktrees: [
+        { path: MAIN, branch: "feat/m" },
+        { path: STABLE, branch: "stable" },
+        { path: WOLF, branch: "wolf/howler" },
+        { path: FEAT, branch: "feat/a" },
+      ],
       tips: { stable: "s1", "wolf/howler": "s1", "feat/a": "f1", "feat/m": "m1", "origin/stable": "s2" },
       ancestors: ["s1>s2", "f1>s2", "m1>s2", "f1>s1", "m1>s1"],
       current: "/somewhere/else",
@@ -487,7 +552,11 @@ describe("wolfpack pr post-merge: real git", () => {
     const main = path.join(tmp, "main");
     g(tmp, "init", "-q", "--bare", "-b", "stable", origin);
     g(tmp, "init", "-q", "-b", "stable", main);
-    for (const [k, v] of [["user.email", "t@t"], ["user.name", "t"]]) g(main, "config", k, v!);
+    for (const [k, v] of [
+      ["user.email", "t@t"],
+      ["user.name", "t"],
+    ])
+      g(main, "config", k, v!);
     g(main, "remote", "add", "origin", origin);
     commit(main, "base.txt");
     g(main, "push", "-q", "origin", "stable");
@@ -504,7 +573,11 @@ describe("wolfpack pr post-merge: real git", () => {
     const ownerMerges = () => {
       const clone = path.join(tmp, "clone");
       g(tmp, "clone", "-q", "-b", "stable", origin, clone);
-      for (const [k, v] of [["user.email", "t@t"], ["user.name", "t"]]) g(clone, "config", k, v!);
+      for (const [k, v] of [
+        ["user.email", "t@t"],
+        ["user.name", "t"],
+      ])
+        g(clone, "config", k, v!);
       g(wolfWt, "push", "-q", "origin", "wolf/t");
       g(clone, "fetch", "-q", "origin", "wolf/t");
       g(clone, "merge", "-q", "--no-ff", "-m", "release", "origin/wolf/t");

@@ -104,28 +104,57 @@ export const V1_RETRYABLE: ReadonlySet<string> = new Set(["busy", "engine_error"
 
 /** The generic v1 code for a status the hub got with a code it does not know. A status not listed: 4xx invalid_request, anything else engine_error. */
 export const GENERIC_CODE_BY_STATUS: Readonly<Record<number, V1ErrorCode>> = {
-  400: "invalid_request", 401: "unauthenticated", 403: "forbidden", 404: "not_found", 408: "request_timeout", 409: "conflict", 412: "precondition_failed",
-  413: "too_large", 422: "invalid_request", 428: "precondition_required", 429: "rate_limited", 500: "engine_error", 502: "engine_error", 503: "machine_offline", 504: "machine_timeout",
+  400: "invalid_request",
+  401: "unauthenticated",
+  403: "forbidden",
+  404: "not_found",
+  408: "request_timeout",
+  409: "conflict",
+  412: "precondition_failed",
+  413: "too_large",
+  422: "invalid_request",
+  428: "precondition_required",
+  429: "rate_limited",
+  500: "engine_error",
+  502: "engine_error",
+  503: "machine_offline",
+  504: "machine_timeout",
 };
 
 /** A v1 error envelope and the status its code carries. `requestId` is fresh per answer. */
-export function v1ErrorEnvelope(code: V1ErrorCode, message: string, requestId: string, details?: Record<string, unknown>): { status: number; body: V1ErrorEnvelope } {
+export function v1ErrorEnvelope(
+  code: V1ErrorCode,
+  message: string,
+  requestId: string,
+  details?: Record<string, unknown>,
+): { status: number; body: V1ErrorEnvelope } {
   return { status: V1_ERROR_STATUS[code], body: { error: { code, message, ...(details ? { details } : {}), requestId } } };
 }
 
 /** The v1 code (and the legacy name kept in `details.reason`) for a code the daemons' `HttpError` still carries. Same name when v1 has it. */
 export function v1CodeOfErrorCode(code: string): { code: V1ErrorCode; reason?: string } {
   switch (code) {
-    case "unauthorized": return { code: "unauthenticated" };
-    case "request_forbidden": return { code: "forbidden", reason: code };
-    case "memory_busy": case "thread_running": return { code: "busy", reason: code };
-    case "request_pending": return { code: "conflict", reason: code };
-    default: return { code: code as V1ErrorCode };
+    case "unauthorized":
+      return { code: "unauthenticated" };
+    case "request_forbidden":
+      return { code: "forbidden", reason: code };
+    case "memory_busy":
+    case "thread_running":
+      return { code: "busy", reason: code };
+    case "request_pending":
+      return { code: "conflict", reason: code };
+    default:
+      return { code: code as V1ErrorCode };
   }
 }
 
 /** The v1 envelope for a daemon `HttpError` code: maps the code, keeps the legacy name in `details.reason`. */
-export function v1ErrorEnvelopeOf(code: string, message: string, requestId: string, details?: Record<string, unknown>): { status: number; body: V1ErrorEnvelope } {
+export function v1ErrorEnvelopeOf(
+  code: string,
+  message: string,
+  requestId: string,
+  details?: Record<string, unknown>,
+): { status: number; body: V1ErrorEnvelope } {
   const m = v1CodeOfErrorCode(code);
   return v1ErrorEnvelope(m.code, message, requestId, m.reason ? { ...details, reason: m.reason } : details);
 }

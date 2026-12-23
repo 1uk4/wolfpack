@@ -11,7 +11,10 @@ afterEach(() => rmSync(den, { recursive: true, force: true }));
 
 const file = (dir: string, id: string) => {
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, `${id}.md`), `---\nid: ${id}\ntitle: T ${id}\nsummary: s\nupdated: 2026-11-02 10:00\npromotable: true\nrelated: []\n---\n\nbody of ${id}\n`);
+  writeFileSync(
+    join(dir, `${id}.md`),
+    `---\nid: ${id}\ntitle: T ${id}\nsummary: s\nupdated: 2026-11-02 10:00\npromotable: true\nrelated: []\n---\n\nbody of ${id}\n`,
+  );
 };
 
 describe("readMemoryTopic", () => {

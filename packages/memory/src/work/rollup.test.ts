@@ -91,7 +91,7 @@ whatever`;
       "# H1": "# Title\n\ntext",
       "tilde fence": "~~~\n## x\n~~~\n\n## Record",
       "longer fence with an inner shorter fence": "````md\n```\n## x\n```\n````\n\n## Record",
-      "setext": "Record\n------\n\n- a\n\nChanges\n=======",
+      setext: "Record\n------\n\n- a\n\nChanges\n=======",
       "quote prefix": "> ## Record\n\n- ## Record",
       "unclosed fence": "## Record\n\n```md\n## x\n",
     };
@@ -191,10 +191,8 @@ describe("sumKeys / recomputeTotals", () => {
 
   it("sums declared keys across all child blocks", () => {
     let body = buildParent("");
-    body = upsertRollupBlock(body, { taskId: "a", when: "2026-10-15", title: "Lower A" },
-      "**Sets: 20 | Volume: 21,300 lb | Duration: 1:44**");
-    body = upsertRollupBlock(body, { taskId: "b", when: "2026-10-16", title: "Upper Pull" },
-      "**Sets: 24 | Volume: 13,543 lb | Duration: 2:18**");
+    body = upsertRollupBlock(body, { taskId: "a", when: "2026-10-15", title: "Lower A" }, "**Sets: 20 | Volume: 21,300 lb | Duration: 1:44**");
+    body = upsertRollupBlock(body, { taskId: "b", when: "2026-10-16", title: "Upper Pull" }, "**Sets: 24 | Volume: 13,543 lb | Duration: 2:18**");
     body = recomputeTotals(body);
 
     expect(body).toContain("- Sessions: **2**");
@@ -205,8 +203,7 @@ describe("sumKeys / recomputeTotals", () => {
 
   it("renders '—' when a declared key has no data", () => {
     let body = buildParent("", "Sets,Volume");
-    body = upsertRollupBlock(body, { taskId: "a", when: "2026-10-15", title: "T" },
-      "no keyed data here");
+    body = upsertRollupBlock(body, { taskId: "a", when: "2026-10-15", title: "T" }, "no keyed data here");
     body = recomputeTotals(body);
     expect(body).toContain("- Sets: **—**");
   });
@@ -226,7 +223,10 @@ describe("sumKeys / recomputeTotals", () => {
 });
 
 describe("rollupToParent (orchestrator)", () => {
-  function makeClient(items: any[], bodies: Record<string, string>): RollupClient & {
+  function makeClient(
+    items: any[],
+    bodies: Record<string, string>,
+  ): RollupClient & {
     writes: Record<string, string>;
   } {
     const writes: Record<string, string> = {};
@@ -253,7 +253,7 @@ describe("rollupToParent (orchestrator)", () => {
       {
         "task-1": "# Upper Pull\n\n### Summary\nSets: 24 | Volume: 13,543 lb | Duration: 2:18\n",
         "feat-1": `# Week 42\n\n## Sessions\n<!-- rollup:children -->\n<!-- /rollup:children -->\n\n## Totals\n<!-- rollup:totals keys="Sets,Volume,Duration" -->-<!-- /rollup:totals -->\n`,
-      }
+      },
     );
     const r = await rollupToParent(client, "task-1");
     expect(r).toBe("written");
@@ -300,13 +300,21 @@ describe("rollupToParent (orchestrator)", () => {
           { id: "feat-1", kind: "feature", title: "W", partOf: null, updated: "2026-10-15" },
         ].filter((i) => (ids ?? []).includes(i.id));
       },
-      async getBody(id) { return id === "task-1" ? "# T\n" : store.body; },
-      async getBodyWithEtag(id) { return { body: id === "task-1" ? "# T\n" : store.body, etag: String(store.rev) }; },
+      async getBody(id) {
+        return id === "task-1" ? "# T\n" : store.body;
+      },
+      async getBodyWithEtag(id) {
+        return { body: id === "task-1" ? "# T\n" : store.body, etag: String(store.rev) };
+      },
       async updateBody(_id, body, opts) {
         writes.push(opts?.ifMatch);
-        if (writes.length <= conflicts) { store.body += "- 10:00 [alpha·Changes] appended mid-rollup <!-- src:b -->\n"; store.rev++; }
+        if (writes.length <= conflicts) {
+          store.body += "- 10:00 [alpha·Changes] appended mid-rollup <!-- src:b -->\n";
+          store.rev++;
+        }
         if (opts?.ifMatch !== undefined && opts.ifMatch !== String(store.rev)) throw new WorkConflictError();
-        store.body = body; store.rev++;
+        store.body = body;
+        store.rev++;
       },
     });
     expect(await rollupToParent(mk(1), "task-1")).toBe("written");
@@ -314,7 +322,8 @@ describe("rollupToParent (orchestrator)", () => {
     expect(store.body).toContain("appended mid-rollup");
     expect(store.body).toContain("## Outcomes");
     // a second conflict gives up without throwing
-    store.body = "# W\n\n## Record\n\n- x\n"; writes.length = 0;
+    store.body = "# W\n\n## Record\n\n- x\n";
+    writes.length = 0;
     expect(await rollupToParent(mk(2), "task-1")).toBe("conflict");
     expect(writes).toHaveLength(2);
   });
@@ -326,7 +335,7 @@ describe("rollupToParent (orchestrator)", () => {
         { id: "task-1", kind: "task", title: "Add X", partOf: "feat-1", updated: "2026-10-16T10:00:00Z" },
         { id: "feat-1", kind: "feature", title: "W", partOf: null, updated: "2026-10-15" },
       ],
-      { "task-1": "# Add X\n\nlots of notes that are not an outcome", "feat-1": doc }
+      { "task-1": "# Add X\n\nlots of notes that are not an outcome", "feat-1": doc },
     );
     expect(await rollupToParent(client, "task-1")).toBe("written");
     const out = client.writes["feat-1"];
@@ -355,8 +364,12 @@ describe("rollupToParent (orchestrator)", () => {
           { id: "f1", kind: "feature", title: "W", partOf: null, updated: "2026-10-15" },
         ].filter((i) => (ids ?? []).includes(i.id));
       },
-      async getBody(id) { return writes[id] ?? bodies[id]; },
-      async updateBody(id, body) { writes[id] = body; },
+      async getBody(id) {
+        return writes[id] ?? bodies[id];
+      },
+      async updateBody(id, body) {
+        writes[id] = body;
+      },
     };
     await rollupToParent(client, "t1");
     await rollupToParent(client, "t2");
@@ -366,7 +379,9 @@ describe("rollupToParent (orchestrator)", () => {
     expect(out).toContain("- Volume: **34,843 lb**");
     expect(out.startsWith("# W\n\n## Totals\n")).toBe(true); // totals stay where the feature put them
     expect(totalsValues(out)).toEqual([
-      { key: "Sessions", value: "2" }, { key: "Sets", value: "44" }, { key: "Volume", value: "34,843 lb" },
+      { key: "Sessions", value: "2" },
+      { key: "Sets", value: "44" },
+      { key: "Volume", value: "34,843 lb" },
     ]);
     expect(outcomesText(out)).toContain("### Thu 10/15 — A");
     expect(withoutRollup(out)).toBe(""); // nothing but machinery was left
@@ -385,7 +400,7 @@ describe("rollupToParent (orchestrator)", () => {
         { id: "task-1", kind: "task", title: "T", partOf: "inbox", updated: "2026-10-16" },
         { id: "inbox", kind: "feature", title: "Inbox", container: true, partOf: null, updated: "2026-10-15" },
       ],
-      { "task-1": "# T", inbox: "# Inbox" }
+      { "task-1": "# T", inbox: "# Inbox" },
     );
     expect(await rollupToParent(client, "task-1")).toBe("no-parent");
     expect(client.writes).toEqual({});
@@ -398,7 +413,7 @@ describe("rollupToParent (orchestrator)", () => {
         { id: "task-1", kind: "task", title: "T", partOf: "feat-1", updated: "2026-10-16" },
         { id: "feat-1", kind: "feature", title: "W", partOf: null, updated: "2026-10-15" },
       ],
-      { "task-1": "# T\n\n### Summary\nSets: 3", "feat-1": doc }
+      { "task-1": "# T\n\n### Summary\nSets: 3", "feat-1": doc },
     );
     expect(await rollupToParent(client, "task-1")).toBe("written");
     expect(client.writes["feat-1"]).toContain("### Summary\nSets: 3");
@@ -406,10 +421,7 @@ describe("rollupToParent (orchestrator)", () => {
   });
 
   it("no-ops when the task has no parent feature", async () => {
-    const client = makeClient(
-      [{ id: "task-1", kind: "task", title: "T", partOf: null, updated: "2026-10-16" }],
-      { "task-1": "# T" }
-    );
+    const client = makeClient([{ id: "task-1", kind: "task", title: "T", partOf: null, updated: "2026-10-16" }], { "task-1": "# T" });
     const r = await rollupToParent(client, "task-1");
     expect(r).toBe("no-parent");
   });
@@ -423,7 +435,7 @@ describe("rollupToParent (orchestrator)", () => {
       {
         "task-1": "# T\nbody",
         "init-1": `# I\n<!-- rollup:children --><!-- /rollup:children -->`,
-      }
+      },
     );
     const r = await rollupToParent(client, "task-1");
     expect(r).toBe("no-parent");
@@ -437,7 +449,8 @@ describe("graduation helpers", () => {
   });
 
   it("stripRollupMarkers removes marker lines and keeps their content", () => {
-    const body = "## S\n<!-- rollup:children -->\n<!-- rollup:item id=t1 when=2026-10-15 -->\n### Wed — A\nx\n<!-- /rollup:item -->\n<!-- /rollup:children -->\n";
+    const body =
+      "## S\n<!-- rollup:children -->\n<!-- rollup:item id=t1 when=2026-10-15 -->\n### Wed — A\nx\n<!-- /rollup:item -->\n<!-- /rollup:children -->\n";
     const out = stripRollupMarkers(body);
     expect(out).not.toContain("rollup:");
     expect(out).toContain("### Wed — A\nx");
@@ -446,7 +459,8 @@ describe("graduation helpers", () => {
   });
 
   it("totalsSummary flattens a populated totals block and skips empty keys", () => {
-    const body = '<!-- rollup:totals keys="Sets,Volume,Duration" -->\n- Sessions: **4**\n- Sets: **74**\n- Volume: **—**\n- Duration: **6:32**\n<!-- /rollup:totals -->';
+    const body =
+      '<!-- rollup:totals keys="Sets,Volume,Duration" -->\n- Sessions: **4**\n- Sets: **74**\n- Volume: **—**\n- Duration: **6:32**\n<!-- /rollup:totals -->';
     expect(totalsSummary(body)).toBe("Sessions 4 · Sets 74 · Duration 6:32");
     expect(totalsSummary("# no totals")).toBeNull();
   });
@@ -463,7 +477,9 @@ describe("graduation helpers", () => {
       async getBody(id) {
         return writes[id] ?? (id === "t1" ? "# Add X\n\n## Plan\n\n## Notes\n" : "# F\n\n## Delivered\n<!-- rollup:children -->\n<!-- /rollup:children -->\n");
       },
-      async updateBody(id, body) { writes[id] = body; },
+      async updateBody(id, body) {
+        writes[id] = body;
+      },
     };
     expect(await rollupToParent(client, "t1")).toBe("written");
     expect(writes.f1).toContain("Delivered: X works end to end");

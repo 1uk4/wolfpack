@@ -20,7 +20,12 @@ describe("newObserverChunks", () => {
     expect(first.next).toMatchObject({ lastEntryId: 5, tailAfter: 5 });
     expect(first.chunks.at(-1)!.id).toBe("5:current");
     expect(chunkEntryId("5:current")).toBe(5);
-    const next = newObserverChunks([m(6, "assistant", "the reply"), m(7, "user", "again")], { content: [{ type: "text", text: "second" }] }, { ...first.next, lastEntryId: 5 }, true)!;
+    const next = newObserverChunks(
+      [m(6, "assistant", "the reply"), m(7, "user", "again")],
+      { content: [{ type: "text", text: "second" }] },
+      { ...first.next, lastEntryId: 5 },
+      true,
+    )!;
     expect(textOf(next)).toBe("[user] again\n\n[assistant] second");
   });
 
@@ -43,7 +48,12 @@ describe("newObserverChunks focus split", () => {
   const A = { workspace: "acme", itemId: "work-acme-AAAAAAA" };
   const B = { workspace: "acme", itemId: "work-acme-BBBBBBB" };
   const msgs = [m(5, "user", "about A"), m(6, "assistant", "the reply"), m(7, "user", "about B"), m(8, "assistant", "reply b")];
-  const stamps = new Map<number, typeof A | null>([[5, A], [6, A], [7, B], [8, B]]);
+  const stamps = new Map<number, typeof A | null>([
+    [5, A],
+    [6, A],
+    [7, B],
+    [8, B],
+  ]);
   const cur = { content: [{ type: "text" as const, text: "reply b" }] };
 
   it("splits a chunk spanning a focus change into one chunk per focus, each carrying its stamp", () => {
@@ -75,10 +85,30 @@ describe("seedWatermark", () => {
   });
 
   it("crawl run/status/stop/release calls and results stay out of the chunks; other tools and text remain", () => {
-    const call = (name: string) => ({ entryId: 6, message: { role: "assistant", content: [{ type: "text", text: "the reply" }, { type: "toolCall", id: "t", name, arguments: {} }] } });
-    const res = (id: number, toolName: string, text: string) => ({ entryId: id, message: { role: "toolResult", toolName, toolCallId: "t", content: [{ type: "text", text }] } });
+    const call = (name: string) => ({
+      entryId: 6,
+      message: {
+        role: "assistant",
+        content: [
+          { type: "text", text: "the reply" },
+          { type: "toolCall", id: "t", name, arguments: {} },
+        ],
+      },
+    });
+    const res = (id: number, toolName: string, text: string) => ({
+      entryId: id,
+      message: { role: "toolResult", toolName, toolCallId: "t", content: [{ type: "text", text }] },
+    });
     const out = newObserverChunks(
-      [m(5, "user", "run it"), call("crawl_run"), res(7, "crawl_run", "RUNNING run-1 docs [extract]"), res(8, "crawl_status", "batches: 1/2"), res(9, "crawl_release", "preview"), res(10, "crawl_stop", "Stopping"), res(11, "read", "file contents")],
+      [
+        m(5, "user", "run it"),
+        call("crawl_run"),
+        res(7, "crawl_run", "RUNNING run-1 docs [extract]"),
+        res(8, "crawl_status", "batches: 1/2"),
+        res(9, "crawl_release", "preview"),
+        res(10, "crawl_stop", "Stopping"),
+        res(11, "read", "file contents"),
+      ],
       current,
       { lastEntryId: 4 },
       true,
@@ -89,13 +119,28 @@ describe("seedWatermark", () => {
     expect(text).toContain("file contents");
     expect(out.next.lastEntryId).toBe(11); // the watermark still advances past the filtered entries
     // a call-only assistant message disappears entirely
-    const only = newObserverChunks([m(5, "user", "q"), { entryId: 6, message: { role: "assistant", content: [{ type: "toolCall", id: "t", name: "crawl_status", arguments: {} }] } }], { content: [] }, { lastEntryId: 4 }, true)!;
+    const only = newObserverChunks(
+      [m(5, "user", "q"), { entryId: 6, message: { role: "assistant", content: [{ type: "toolCall", id: "t", name: "crawl_status", arguments: {} }] } }],
+      { content: [] },
+      { lastEntryId: 4 },
+      true,
+    )!;
     expect(textOf(only)).toBe("[user] q");
   });
 
   it("the unsettled current message and crawl_run/crawl_release card answers are filtered too", () => {
-    const cur = { content: [{ type: "toolCall" as const, name: "crawl_status", arguments: {} }, { type: "text" as const, text: "checking" }] };
-    const out = newObserverChunks([m(5, "user", "The user answered your crawl_run question (call c):\n- How many batches to run at once?: 8"), m(6, "user", "hello")], cur, { lastEntryId: 4 }, true)!;
+    const cur = {
+      content: [
+        { type: "toolCall" as const, name: "crawl_status", arguments: {} },
+        { type: "text" as const, text: "checking" },
+      ],
+    };
+    const out = newObserverChunks(
+      [m(5, "user", "The user answered your crawl_run question (call c):\n- How many batches to run at once?: 8"), m(6, "user", "hello")],
+      cur,
+      { lastEntryId: 4 },
+      true,
+    )!;
     const text = textOf(out)!;
     expect(text).toContain("checking");
     expect(text).toContain("hello");

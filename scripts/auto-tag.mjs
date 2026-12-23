@@ -13,9 +13,15 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const git = (...a) => execFileSync("git", a, { cwd: root, encoding: "utf8", maxBuffer: 1 << 26 }).trim();
 const lines = (s) => s.split("\n").filter(Boolean);
 const dryRun = process.argv.includes("--dry-run");
-const arg = (name) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : undefined; };
+const arg = (name) => {
+  const i = process.argv.indexOf(name);
+  return i > 0 ? process.argv[i + 1] : undefined;
+};
 const channel = arg("--channel") ?? "stable";
-if (channel !== "stable" && channel !== "main") { console.error(`--channel must be stable or main, got ${channel}`); process.exit(2); }
+if (channel !== "stable" && channel !== "main") {
+  console.error(`--channel must be stable or main, got ${channel}`);
+  process.exit(2);
+}
 
 const { planRelease, pushTagsAtomically } = await import(pathToFileURL(path.join(root, "packages/devtools/src/release.ts")).href);
 const aff = await import(pathToFileURL(path.join(root, "scripts/affected.mjs")).href);

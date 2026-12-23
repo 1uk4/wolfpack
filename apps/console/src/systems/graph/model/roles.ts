@@ -31,10 +31,10 @@ const PHASE_RANK: readonly Phase[] = ["active", "done", "ready", "open", "waitin
  * then waiting and closed. An unknown stage ranks last.
  */
 export function stageRank(stage: string): number {
-	const phase = phaseOf(stage);
-	if (!phase) return 1000;
-	const names = SHAPE.stages.map((s) => s.name);
-	const index = names.indexOf(stage);
-	const within = index === -1 ? names.length : phase === "ready" || phase === "open" ? names.length - index : index;
-	return PHASE_RANK.indexOf(phase) * 100 + within;
+  const phase = phaseOf(stage);
+  if (!phase) return 1000;
+  const names = SHAPE.stages.map((s) => s.name);
+  const index = names.indexOf(stage);
+  const within = index === -1 ? names.length : phase === "ready" || phase === "open" ? names.length - index : index;
+  return PHASE_RANK.indexOf(phase) * 100 + within;
 }

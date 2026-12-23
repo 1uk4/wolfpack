@@ -16,19 +16,35 @@ describe("intake role re-check and receipts", () => {
   let events: SweepEvent[];
   let n = 0;
   const inbox = () => join(roots.opsRoot, "inbox", "w1");
-  const receipt = (topic: string, k: number) => readFileSync(join(roots.opsRoot, "receipts", "w1", `${topic}-c0de${k.toString(16).padStart(6, "0")}.md`), "utf-8");
+  const receipt = (topic: string, k: number) =>
+    readFileSync(join(roots.opsRoot, "receipts", "w1", `${topic}-c0de${k.toString(16).padStart(6, "0")}.md`), "utf-8");
   const engine = {
     call: vi.fn(async (step: string, schema: { parse: (v: unknown) => unknown }) => {
       if (step === "classifyToSection") return schema.parse({ section: "NEW", confidence: "low" });
-      return schema.parse({ title: "Topic", kind: { type: "fact" }, summary: "s", detail: "d", confidence: "high", facets: {}, properties: {}, proposedRelations: [] });
+      return schema.parse({
+        title: "Topic",
+        kind: { type: "fact" },
+        summary: "s",
+        detail: "d",
+        confidence: "high",
+        facets: {},
+        properties: {},
+        proposedRelations: [],
+      });
     }),
     usage: { summarize: () => ({}) },
   } as unknown as Engine;
   const drop = (topic: string, body = `body ${n + 1}`, extra = "") =>
-    writeFileSync(join(inbox(), `${topic}-${++n}.md`), `---\nfrom: w1\nden_topic_id: ${topic}\ncontent_hash: sha256:c0de${n.toString(16).padStart(6, "0")}\nprev_hash: null\ndomain_hint: wp\n${extra}---\n\n# ${topic}\n\n${body}\n`);
+    writeFileSync(
+      join(inbox(), `${topic}-${++n}.md`),
+      `---\nfrom: w1\nden_topic_id: ${topic}\ncontent_hash: sha256:c0de${n.toString(16).padStart(6, "0")}\nprev_hash: null\ndomain_hint: wp\n${extra}---\n\n# ${topic}\n\n${body}\n`,
+    );
   const run = (extra: Record<string, unknown> = {}, scores: Record<string, number> = {}) =>
     sweep({
-      engine, roots, notify: () => {}, onEvent: (e) => events.push(e),
+      engine,
+      roots,
+      notify: () => {},
+      onEvent: (e) => events.push(e),
       getEmbedder: () => ({ embed: async () => [1, 0, 0] }),
       loadEntryVectors: async () => Object.entries(scores).map(([entryId, s]) => ({ entryId, domain: "wp", vector: at(s) })) as never,
       ...extra,
@@ -42,7 +58,10 @@ describe("intake role re-check and receipts", () => {
     roots = { kbBase: join(base, "base"), opsRoot: join(base, "ops"), denLocal: join(base, "den") };
     mkdirSync(inbox(), { recursive: true });
     mkdirSync(join(roots.kbBase, "domains", "wp", "entries"), { recursive: true });
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ embedding: [1, 0, 0] }))));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ embedding: [1, 0, 0] }))),
+    );
   });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -70,7 +89,9 @@ describe("intake role re-check and receipts", () => {
   });
 
   it("a reject receipt carries decision: reject and the reason", async () => {
-    writeFileSync(join(inbox(), "upd-1.md"), `---
+    writeFileSync(
+      join(inbox(), "upd-1.md"),
+      `---
 from: w1
 den_topic_id: upd
 change: update
@@ -82,7 +103,8 @@ domain_hint: wp
 ---
 
 @@ diff @@
-`);
+`,
+    );
     await run();
     expect(item()[0]).toMatchObject({ outcome: "reject" });
     expect(receipt("upd", 1)).toMatch(/^decision: reject$/m);

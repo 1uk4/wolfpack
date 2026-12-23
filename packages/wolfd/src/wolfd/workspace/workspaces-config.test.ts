@@ -6,7 +6,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { readWorkspacesConfig } from "../run.js";
 
 const dirs: string[] = [];
-afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
+afterEach(() => {
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
 
 function yaml(text: string): string {
   const d = mkdtempSync(join(tmpdir(), "wolf-cfg-"));
@@ -23,7 +25,9 @@ describe("readWorkspacesConfig", () => {
     expect(both).toEqual({ workspaces: { root: "/x", autosquash: true } });
   });
   it("reads a top-level `worktree:` block next to a `workspaces:` reads list", () => {
-    expect(readWorkspacesConfig(yaml("workspaces: [personal]\nworktree:\n  root: /x\n  autosquash: true\n"))).toEqual({ workspaces: { root: "/x", autosquash: true } });
+    expect(readWorkspacesConfig(yaml("workspaces: [personal]\nworktree:\n  root: /x\n  autosquash: true\n"))).toEqual({
+      workspaces: { root: "/x", autosquash: true },
+    });
   });
   it("reads no worktree config from `workspaces:`, list or legacy mapping", () => {
     expect(readWorkspacesConfig(yaml("workspaces: [personal, wolfpack]\n"))).toBeNull();
@@ -40,6 +44,6 @@ describe("readWorkspacesConfig", () => {
   });
   it("defaults autosquash to off when absent or not true", () => {
     expect(resolveAutosquash(readWorkspacesConfig(yaml("worktree:\n  root: /x\n")))).toBe(false);
-    expect(resolveAutosquash(readWorkspacesConfig(yaml("worktree:\n  autosquash: \"yes\"\n")))).toBe(false);
+    expect(resolveAutosquash(readWorkspacesConfig(yaml('worktree:\n  autosquash: "yes"\n')))).toBe(false);
   });
 });

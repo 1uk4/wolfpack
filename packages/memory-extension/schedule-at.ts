@@ -10,7 +10,14 @@ function machineZone(): string {
 /** Offset (minutes east of UTC) of `zone` at the instant `ms`. */
 function offsetMinutes(zone: string, ms: number): number {
   const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit",
+    timeZone: zone,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
   }).formatToParts(new Date(ms));
   const p = (t: string) => Number(parts.find((x) => x.type === t)!.value);
   return Math.round((Date.UTC(p("year"), p("month") - 1, p("day"), p("hour"), p("minute"), p("second")) - ms) / 60_000);
@@ -41,7 +48,9 @@ export function scheduledForToAt(input: string): { at: string } | { error: strin
     at = input;
   }
   if (!ScheduleSchema.shape.at.safeParse(at).success) {
-    return { error: `scheduledFor must be 'YYYY-MM-DD HH:MM' (local time) or an ISO 8601 time with a zone offset such as 2026-11-01T09:00:00+02:00; a time with no zone is refused. Got '${input}'.` };
+    return {
+      error: `scheduledFor must be 'YYYY-MM-DD HH:MM' (local time) or an ISO 8601 time with a zone offset such as 2026-11-01T09:00:00+02:00; a time with no zone is refused. Got '${input}'.`,
+    };
   }
   return { at };
 }

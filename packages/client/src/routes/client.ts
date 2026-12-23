@@ -2,7 +2,11 @@ import { V1Core, type CallArgs, type CallOptions, type V1ClientOptions } from ".
 import { ATTACHMENT_NAME_HEADER, commandResultOf, kbSearchHubFirst, type Attachment, type KbSearchBody, type KbSearchResult } from "@wolfpack/protocol";
 import { ops, type Op } from "./ops.js";
 
-type Rest<A> = [A] extends [void] ? [args?: void, opts?: CallOptions] : void extends A ? [args?: Exclude<A, void>, opts?: CallOptions] : [args: A, opts?: CallOptions];
+type Rest<A> = [A] extends [void]
+  ? [args?: void, opts?: CallOptions]
+  : void extends A
+    ? [args?: Exclude<A, void>, opts?: CallOptions]
+    : [args: A, opts?: CallOptions];
 type Bound<O> = O extends Op<infer A, infer R> ? (O extends { kind: "sse" } ? never : (...a: Rest<A>) => Promise<R>) : never;
 type Streamed<O> = O extends Op<infer A, infer R> ? (...a: Rest<A>) => AsyncGenerator<R> : never;
 
@@ -22,7 +26,11 @@ type FrameBytes = {
 };
 /** `diagrams.bytes`: a diagram the agent drew into a thread (GET /v1/threads/:id/diagrams/:diagramId) as a Blob. */
 type DiagramBytes = { bytes(args: { path: { id: string; diagramId: string } }, opts?: CallOptions): Promise<Blob> };
-export type V1Api = Omit<Api<typeof ops>, "attachments"> & { attachments: Api<typeof ops>["attachments"] & AttachmentBytes; frames: FrameBytes; diagrams: DiagramBytes } & KbNearest;
+export type V1Api = Omit<Api<typeof ops>, "attachments"> & {
+  attachments: Api<typeof ops>["attachments"] & AttachmentBytes;
+  frames: FrameBytes;
+  diagrams: DiagramBytes;
+} & KbNearest;
 
 /**
  * `kb.nearest`: `kb.search` on the hub, and when the hub cannot be reached (no answer, timeout, 5xx; never a 4xx) the `mirror` search the
@@ -30,10 +38,16 @@ export type V1Api = Omit<Api<typeof ops>, "attachments"> & { attachments: Api<ty
  * Without a `mirror` there is no fallback and the hub's failure is thrown. The rule itself is `kbSearchHubFirst` in @wolfpack/protocol.
  */
 const withAnchorless = (a: { body: KbSearchBody }) => ({ body: { ...a.body, excludeAnchored: true } });
-export function withNearest<T extends { kb: { search(args: { body: KbSearchBody }, opts?: CallOptions): Promise<{ hits: KbSearchResult["hits"] }> } }>(api: T, mirror?: V1ClientOptions["mirror"]): T & KbNearest {
+export function withNearest<T extends { kb: { search(args: { body: KbSearchBody }, opts?: CallOptions): Promise<{ hits: KbSearchResult["hits"] }> } }>(
+  api: T,
+  mirror?: V1ClientOptions["mirror"],
+): T & KbNearest {
   const nearest = (args: { body: KbSearchBody }, o?: CallOptions): Promise<KbSearchResult> =>
     mirror
-      ? kbSearchHubFirst(() => api.kb.search(withAnchorless(args), o) as never, () => mirror(withAnchorless(args).body))
+      ? kbSearchHubFirst(
+          () => api.kb.search(withAnchorless(args), o) as never,
+          () => mirror(withAnchorless(args).body),
+        )
       : api.kb.search(args, o).then((r) => ({ hits: r.hits, source: "hub" as const }));
   Object.assign(api.kb, { nearest });
   return api as T & KbNearest;
@@ -46,9 +60,10 @@ export function createV1Client(opts: V1ClientOptions): V1Api {
   for (const [ns, group] of Object.entries(ops)) {
     api[ns] = {};
     for (const [name, o] of Object.entries(group as Record<string, Op<unknown, unknown>>)) {
-      api[ns]![name] = o.kind === "sse"
-        ? (args?: CallArgs, extra?: CallOptions) => core.stream(o.method, o.path, { ...args, ...extra })
-        : (args?: CallArgs, extra?: CallOptions) => core.call(o.method, o.path, { ...args, ...extra });
+      api[ns]![name] =
+        o.kind === "sse"
+          ? (args?: CallArgs, extra?: CallOptions) => core.stream(o.method, o.path, { ...args, ...extra })
+          : (args?: CallArgs, extra?: CallOptions) => core.call(o.method, o.path, { ...args, ...extra });
     }
   }
   // A machine command the hub could not deliver (409 not_sent_*) or that got no answer (504 timeout) is a result the caller shows, not an
@@ -59,7 +74,12 @@ export function createV1Client(opts: V1ClientOptions): V1Api {
     bytes: (args: { path: { id: string; attachmentId: string } }, o?: CallOptions) =>
       core.bytes(`/v1/threads/${encodeURIComponent(args.path.id)}/attachments/${encodeURIComponent(args.path.attachmentId)}`, o),
     uploadToThread: (args: { path: { id: string }; body: Blob | Uint8Array; name: string; mime: string }, o?: CallOptions) =>
-      core.upload(`/v1/threads/${encodeURIComponent(args.path.id)}/attachments`, args.body, { "Content-Type": args.mime, ...(args.name ? { [ATTACHMENT_NAME_HEADER]: encodeURIComponent(args.name) } : {}) }, o),
+      core.upload(
+        `/v1/threads/${encodeURIComponent(args.path.id)}/attachments`,
+        args.body,
+        { "Content-Type": args.mime, ...(args.name ? { [ATTACHMENT_NAME_HEADER]: encodeURIComponent(args.name) } : {}) },
+        o,
+      ),
   });
   api.diagrams = {
     bytes: (args: { path: { id: string; diagramId: string } }, o?: CallOptions) =>

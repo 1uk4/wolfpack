@@ -4,7 +4,8 @@ import { COMMANDS, GLOBAL_FLAGS, type ArgSpec, type Command, type FlagSpec } fro
 
 const name = (c: Command) => (c.verb ? `${c.group} ${c.verb}` : c.group);
 const argText = (a: ArgSpec) => (a.required ? `<${a.name}>` : `[${a.name}]`) + (a.variadic ? "..." : "");
-const flagText = (f: FlagSpec) => `${f.short ? `-${f.short}, ` : ""}--${f.name}${f.type === "boolean" ? "" : f.type === "list" ? " <k=v>..." : ` <${f.type === "number" ? "n" : "value"}>`}`;
+const flagText = (f: FlagSpec) =>
+  `${f.short ? `-${f.short}, ` : ""}--${f.name}${f.type === "boolean" ? "" : f.type === "list" ? " <k=v>..." : ` <${f.type === "number" ? "n" : "value"}>`}`;
 const usageLine = (c: Command) => [name(c), ...c.args.map(argText), c.passthrough ? "[args...]" : ""].filter(Boolean).join(" ");
 
 function flagLines(flags: FlagSpec[]): string[] {

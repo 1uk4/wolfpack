@@ -1,6 +1,6 @@
 /**
  * Wolfpack Telegram Extension — Unified Implementation (Pi-Durable Only)
- * 
+ *
  * Provides Telegram tools: buttons, keyboard, attach, react.
  * Uses shared state from context for coordination with harness telegram client.
  */
@@ -39,25 +39,89 @@ function createFallbackState(): TelegramSharedState {
     queuedReactions: new Map(),
     queuedAttachments: new Map(),
     validReactions: new Set([
-      "❤", "👍", "👎", "🔥", "🥰", "👏", "😁", "🤔", "🤯", "😱", "🤬", "😢", "🎉", "🤩",
-      "🤮", "💩", "🙏", "👌", "🕊", "🤡", "🥱", "🥴", "😍", "🐳", "❤‍🔥", "🌚", "🌭",
-      "💯", "🤣", "⚡", "🍌", "🏆", "💔", "🤨", "😐", "🍓", "🍾", "💋", "🖕", "😈",
-      "😴", "😭", "🤓", "👻", "👨‍💻", "👀", "🎃", "🙈", "😇", "😨", "🤝", "✍", "🤗",
-      "🫡", "🎅", "🎄", "☃", "💅", "🤪", "🗿", "🆒", "💘", "🙉", "🦄", "😘", "💊",
-      "🙊", "😎", "👾", "🤷‍♂", "🤷", "🤷‍♀", "😡"
+      "❤",
+      "👍",
+      "👎",
+      "🔥",
+      "🥰",
+      "👏",
+      "😁",
+      "🤔",
+      "🤯",
+      "😱",
+      "🤬",
+      "😢",
+      "🎉",
+      "🤩",
+      "🤮",
+      "💩",
+      "🙏",
+      "👌",
+      "🕊",
+      "🤡",
+      "🥱",
+      "🥴",
+      "😍",
+      "🐳",
+      "❤‍🔥",
+      "🌚",
+      "🌭",
+      "💯",
+      "🤣",
+      "⚡",
+      "🍌",
+      "🏆",
+      "💔",
+      "🤨",
+      "😐",
+      "🍓",
+      "🍾",
+      "💋",
+      "🖕",
+      "😈",
+      "😴",
+      "😭",
+      "🤓",
+      "👻",
+      "👨‍💻",
+      "👀",
+      "🎃",
+      "🙈",
+      "😇",
+      "😨",
+      "🤝",
+      "✍",
+      "🤗",
+      "🫡",
+      "🎅",
+      "🎄",
+      "☃",
+      "💅",
+      "🤪",
+      "🗿",
+      "🆒",
+      "💘",
+      "🙉",
+      "🦄",
+      "😘",
+      "💊",
+      "🙊",
+      "😎",
+      "👾",
+      "🤷‍♂",
+      "🤷",
+      "🤷‍♀",
+      "😡",
     ]),
   };
 }
 
 // ─── Extension Factory ─────────────────────────────────────────────────────
 
-export default function createTelegramExtension(
-  config: TelegramConfig,
-  context: ExtensionContext
-): ReturnType<typeof defineExtension> {
+export default function createTelegramExtension(config: TelegramConfig, context: ExtensionContext): ReturnType<typeof defineExtension> {
   // Use injected state from harness, or create fallback
   const state: TelegramSharedState = context.telegram ?? createFallbackState();
-  
+
   return defineExtension({
     name: "wolfpack-telegram",
     runtimes: ["pi-durable"],
@@ -106,10 +170,7 @@ Never ask a multiple-choice question without first calling telegram_buttons.
         name: "telegram_attach",
         description: "Queue one or more local files to be sent with the next Telegram reply.",
         parameters: Type.Object({
-          paths: Type.Array(
-            Type.String({ description: "Local file path to attach" }),
-            { minItems: 1, maxItems: MAX_ATTACHMENTS_PER_TURN }
-          ),
+          paths: Type.Array(Type.String({ description: "Local file path to attach" }), { minItems: 1, maxItems: MAX_ATTACHMENTS_PER_TURN }),
         }),
         async execute(params: { paths: string[] }, ctx: ToolContext) {
           const convId = String(ctx.conversationId);
@@ -148,18 +209,18 @@ Never ask a multiple-choice question without first calling telegram_buttons.
                 text: Type.String({ description: "Button label shown to user" }),
                 callback_data: Type.String({ description: "Data sent when button is clicked (max 64 chars)" }),
               }),
-              { description: "Row of buttons" }
+              { description: "Row of buttons" },
             ),
-            { description: "Rows of buttons", minItems: 1, maxItems: 5 }
+            { description: "Rows of buttons", minItems: 1, maxItems: 5 },
           ),
         }),
         async execute(params: { buttons: Array<Array<{ text: string; callback_data: string }>> }, ctx: ToolContext) {
           const convId = String(ctx.conversationId);
-          const rows: TelegramButton[][] = params.buttons.map(row =>
-            row.map(btn => ({
+          const rows: TelegramButton[][] = params.buttons.map((row) =>
+            row.map((btn) => ({
               text: btn.text,
               callbackData: btn.callback_data.slice(0, 64),
-            }))
+            })),
           );
           state.queuedButtons.set(convId, rows);
           return {
@@ -172,13 +233,11 @@ Never ask a multiple-choice question without first calling telegram_buttons.
         name: "telegram_keyboard",
         description: "Add a large reply keyboard below the input box. Button text is sent as the next user message.",
         parameters: Type.Object({
-          buttons: Type.Array(
-            Type.Array(
-              Type.String({ description: "Button text" }),
-              { description: "Row of buttons" }
-            ),
-            { description: "Rows of buttons", minItems: 1, maxItems: 6 }
-          ),
+          buttons: Type.Array(Type.Array(Type.String({ description: "Button text" }), { description: "Row of buttons" }), {
+            description: "Rows of buttons",
+            minItems: 1,
+            maxItems: 6,
+          }),
           one_time: Type.Optional(Type.Boolean({ description: "Hide keyboard after use (default: true)" })),
           placeholder: Type.Optional(Type.String({ description: "Input placeholder text" })),
         }),
@@ -199,7 +258,8 @@ Never ask a multiple-choice question without first calling telegram_buttons.
 
       defineTool({
         name: "telegram_send",
-        description: "Send a standalone message separate from your reply. Use for a summary card or any message that must be its own message (e.g. to pin independently).",
+        description:
+          "Send a standalone message separate from your reply. Use for a summary card or any message that must be its own message (e.g. to pin independently).",
         parameters: Type.Object({
           text: Type.String({ description: "Message text" }),
           parse_mode: Type.Optional(Type.String({ description: "Parse mode: MarkdownV2 or HTML (optional)" })),
@@ -295,14 +355,14 @@ Never ask a multiple-choice question without first calling telegram_buttons.
         async execute(params: { emoji: string }, ctx: ToolContext) {
           const convId = String(ctx.conversationId);
           const emoji = params.emoji.trim();
-          
+
           if (!state.validReactions.has(emoji)) {
             return {
               content: [{ type: "text" as const, text: `Invalid reaction emoji: ${emoji}` }],
               isError: true,
             };
           }
-          
+
           state.queuedReactions.set(convId, emoji);
           return {
             content: [{ type: "text" as const, text: `Queued reaction: ${emoji}` }],

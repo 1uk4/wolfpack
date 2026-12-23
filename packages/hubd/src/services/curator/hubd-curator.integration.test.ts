@@ -7,7 +7,16 @@ import WebSocket from "ws";
 import type { Engine } from "@wolfpack/engine";
 import { LINK_PROTOCOL_VERSION, parseLinkFrame, type LinkFrame } from "@wolfpack/protocol";
 import { contentHash } from "@wolfpack/kb-store/shared";
-import { readLedger, membershipOf, recordEntryMoves, leaseFile, writeSections, readSections, foldSections, ancestorJudgedFile } from "@wolfpack/kb-curate/librarian";
+import {
+  readLedger,
+  membershipOf,
+  recordEntryMoves,
+  leaseFile,
+  writeSections,
+  readSections,
+  foldSections,
+  ancestorJudgedFile,
+} from "@wolfpack/kb-curate/librarian";
 import { hostname } from "node:os";
 import { utimesSync } from "node:fs";
 import { createHubSweepWriter, SYSTEM_ACTOR } from "./curator.js";
@@ -31,7 +40,16 @@ const engine = {
   call: async (step: string, schema: { parse: (v: unknown) => unknown }) => {
     if (step === "classifyToSection") return schema.parse({ section: "NEW", confidence: "low" });
     if (step === "matchSubject") return schema.parse({ match: "new", reason: "different" });
-    return schema.parse({ title: "Topic", kind: { type: "fact" }, summary: "s", detail: "d", confidence: "high", facets: {}, properties: {}, proposedRelations: [] });
+    return schema.parse({
+      title: "Topic",
+      kind: { type: "fact" },
+      summary: "s",
+      detail: "d",
+      confidence: "high",
+      facets: {},
+      properties: {},
+      proposedRelations: [],
+    });
   },
   usage: { summarize: () => ({}) },
 } as unknown as Engine;
@@ -50,7 +68,19 @@ async function start(extra: Partial<HubOptions> = {}, dir = mkdtempSync(join(tmp
   return { hub, dir };
 }
 
-const contribution = (n = 1) => ({ from: "alpha", denTopicId: `topic-${n}`, change: "create", contentHash: contentHash(`# Title ${n}\n\nbody ${n}`), prevHash: null, domainHint: "wp", summary: "A summary", submitted: "2026-10-01 12:00", body: `# Title ${n}\n\nbody ${n}`, origin: "crawl", sourcePath: "/s" });
+const contribution = (n = 1) => ({
+  from: "alpha",
+  denTopicId: `topic-${n}`,
+  change: "create",
+  contentHash: contentHash(`# Title ${n}\n\nbody ${n}`),
+  prevHash: null,
+  domainHint: "wp",
+  summary: "A summary",
+  submitted: "2026-10-01 12:00",
+  body: `# Title ${n}\n\nbody ${n}`,
+  origin: "crawl",
+  sourcePath: "/s",
+});
 
 class Conn {
   frames: LinkFrame[] = [];
@@ -89,15 +119,17 @@ async function connect(hub: HubServer, dir: string): Promise<Conn> {
 function followEvents(hub: HubServer) {
   let buf = "";
   const ctl = new AbortController();
-  void fetch(hub.url + "/v1/events", { headers: OP, signal: ctl.signal }).then(async (r) => {
-    const reader = r.body!.getReader();
-    const dec = new TextDecoder();
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) return;
-      buf += dec.decode(value);
-    }
-  }).catch(() => undefined);
+  void fetch(hub.url + "/v1/events", { headers: OP, signal: ctl.signal })
+    .then(async (r) => {
+      const reader = r.body!.getReader();
+      const dec = new TextDecoder();
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) return;
+        buf += dec.decode(value);
+      }
+    })
+    .catch(() => undefined);
   afterEachStops.push(() => ctl.abort());
   return { text: () => buf, types: () => [...buf.matchAll(/"type":"([a-z._]+)"/g)].map((m) => m[1]) };
 }
@@ -186,7 +218,10 @@ describe("hub curator", () => {
 
   it("auto rebuild preview is off and misfit re-placement is a dry run unless the env switches say otherwise", () => {
     expect(curatorFromEnv({ HUBD_CURATOR: "1" })).toMatchObject({ autoRebuildPreview: false, replaceDryRun: true });
-    expect(curatorFromEnv({ HUBD_CURATOR: "1", WOLFPACK_KB_AUTO_REBUILD_PREVIEW: "1", WOLFPACK_KB_REPLACE_MISFITS: "1" })).toMatchObject({ autoRebuildPreview: true, replaceDryRun: false });
+    expect(curatorFromEnv({ HUBD_CURATOR: "1", WOLFPACK_KB_AUTO_REBUILD_PREVIEW: "1", WOLFPACK_KB_REPLACE_MISFITS: "1" })).toMatchObject({
+      autoRebuildPreview: true,
+      replaceDryRun: false,
+    });
   });
 
   it("holds the hub lease while on and releases it on close", async () => {
@@ -202,7 +237,10 @@ describe("hub curator", () => {
     tmp.push(dir);
     seedTokens(dir);
     mkdirSync(join(dir, "kb", "ops", "inbox"), { recursive: true });
-    writeFileSync(join(dir, "kb", "ops", "inbox", ".sweep-lease"), JSON.stringify({ owner: "wolf", pid: process.pid, host: require("node:os").hostname(), at: new Date().toISOString() }));
+    writeFileSync(
+      join(dir, "kb", "ops", "inbox", ".sweep-lease"),
+      JSON.stringify({ owner: "wolf", pid: process.pid, host: require("node:os").hostname(), at: new Date().toISOString() }),
+    );
     await expect(createHubServer({ dataDir: dir, port: 0, curator: curatorOpts() })).rejects.toThrow(/wolf-side sweep holds the sweep lease/);
     // the failed start released the KB writer lock: a plain hub starts on the same dir
     const ok = await createHubServer({ dataDir: dir, port: 0 });
@@ -212,8 +250,12 @@ describe("hub curator", () => {
     const dir2 = mkdtempSync(join(tmpdir(), "hubd-curator-"));
     tmp.push(dir2);
     seedTokens(dir2);
-    await expect(createHubServer({ dataDir: dir2, port: 0, inboxRoot: join(dir2, "elsewhere"), curator: curatorOpts() })).rejects.toThrow(/own contributions lane/);
-    await expect(createHubServer({ dataDir: dir2, port: 0, receiptsRoot: join(dir2, "elsewhere"), curator: curatorOpts() })).rejects.toThrow(/own receipts lane/);
+    await expect(createHubServer({ dataDir: dir2, port: 0, inboxRoot: join(dir2, "elsewhere"), curator: curatorOpts() })).rejects.toThrow(
+      /own contributions lane/,
+    );
+    await expect(createHubServer({ dataDir: dir2, port: 0, receiptsRoot: join(dir2, "elsewhere"), curator: curatorOpts() })).rejects.toThrow(
+      /own receipts lane/,
+    );
   });
 
   it("a racing commit is a conflict: the item stays in the lane, no receipt, sweep_finished carries the error", async () => {
@@ -233,7 +275,10 @@ describe("hub curator", () => {
     await new Promise((r) => setTimeout(r, 100));
     mkdirSync(lane(dir), { recursive: true });
     const c = contribution(2);
-    writeFileSync(join(lane(dir), "topic-2-aaaaaaaaaa.md"), `---\nfrom: alpha\nden_topic_id: ${c.denTopicId}\ncontent_hash: ${c.contentHash}\nprev_hash: null\ndomain_hint: wp\n---\n\n${c.body}\n`);
+    writeFileSync(
+      join(lane(dir), "topic-2-aaaaaaaaaa.md"),
+      `---\nfrom: alpha\nden_topic_id: ${c.denTopicId}\ncontent_hash: ${c.contentHash}\nprev_hash: null\ndomain_hint: wp\n---\n\n${c.body}\n`,
+    );
     const run = await hub.runCuratorOnce();
     expect(run!.error).toMatch(/stale write|conflict/);
     expect(readdirSync(lane(dir)).filter((f) => f.endsWith(".md"))).toHaveLength(1);
@@ -249,14 +294,25 @@ describe("hub curator", () => {
 const drop = (dir: string, n: number) => {
   mkdirSync(lane(dir), { recursive: true });
   const c = contribution(n);
-  writeFileSync(join(lane(dir), `topic-${n}-aaaaaaaaa${n}.md`), `---\nfrom: alpha\nden_topic_id: ${c.denTopicId}\ncontent_hash: ${c.contentHash}\nprev_hash: null\ndomain_hint: wp\n---\n\n${c.body}\n`);
+  writeFileSync(
+    join(lane(dir), `topic-${n}-aaaaaaaaa${n}.md`),
+    `---\nfrom: alpha\nden_topic_id: ${c.denTopicId}\ncontent_hash: ${c.contentHash}\nprev_hash: null\ndomain_hint: wp\n---\n\n${c.body}\n`,
+  );
 };
 const ledgerCount = (hub: HubServer, t: string) => readLedger(hub.roots).filter((e) => (e as { t: string }).t === t).length;
 const wolfLease = (dir: string, o: object = {}) => {
   mkdirSync(join(dir, "kb", "ops", "inbox"), { recursive: true });
-  writeFileSync(join(dir, "kb", "ops", "inbox", ".sweep-lease"), JSON.stringify({ owner: "wolf", pid: process.pid, host: hostname(), at: new Date().toISOString(), ...o }));
+  writeFileSync(
+    join(dir, "kb", "ops", "inbox", ".sweep-lease"),
+    JSON.stringify({ owner: "wolf", pid: process.pid, host: hostname(), at: new Date().toISOString(), ...o }),
+  );
 };
-const freshDir = () => { const d = mkdtempSync(join(tmpdir(), "hubd-curator-")); tmp.push(d); seedTokens(d); return d; };
+const freshDir = () => {
+  const d = mkdtempSync(join(tmpdir(), "hubd-curator-"));
+  tmp.push(d);
+  seedTokens(d);
+  return d;
+};
 
 describe("hub curator: default-on exceptions, preflight and the settings", () => {
   it("an implicit default stays off on a library hub (custom lanes) and never refuses to start; an explicit true still refuses", async () => {
@@ -269,7 +325,9 @@ describe("hub curator: default-on exceptions, preflight and the settings", () =>
     servers.push(b);
     expect(await b.runCuratorOnce()).toBeUndefined();
     const dir3 = freshDir();
-    await expect(createHubServer({ dataDir: dir3, port: 0, inboxRoot: join(dir3, "elsewhere"), curator: curatorOpts() })).rejects.toThrow(/own contributions lane/);
+    await expect(createHubServer({ dataDir: dir3, port: 0, inboxRoot: join(dir3, "elsewhere"), curator: curatorOpts() })).rejects.toThrow(
+      /own contributions lane/,
+    );
   });
 
   it("an implicit default starts on a fresh wolf lease and skips ticks while it lasts; the choice is not frozen at startup", async () => {
@@ -299,7 +357,8 @@ describe("hub curator: default-on exceptions, preflight and the settings", () =>
       expect(warns.filter((w) => w.includes("[curator] skipped"))).toHaveLength(1);
     } finally {
       console.warn = warn;
-      if (prevProvider === undefined) delete process.env.WOLFPACK_EMBED_PROVIDER; else process.env.WOLFPACK_EMBED_PROVIDER = prevProvider;
+      if (prevProvider === undefined) delete process.env.WOLFPACK_EMBED_PROVIDER;
+      else process.env.WOLFPACK_EMBED_PROVIDER = prevProvider;
       if (prevDir !== undefined) process.env.WOLFPACK_EMBED_MODEL_DIR = prevDir;
     }
   });
@@ -307,9 +366,19 @@ describe("hub curator: default-on exceptions, preflight and the settings", () =>
   it("the running curator picks up a changed merge.high: a 0.95 match merges with no subject check at the default 0.90, and asks the model once high is 0.99", async () => {
     const run = async (high?: number) => {
       const calls: string[] = [];
-      const counting = { call: (step: string, ...rest: unknown[]) => { calls.push(step); return (engine as any).call(step, ...rest); }, usage: (engine as any).usage } as unknown as Engine;
+      const counting = {
+        call: (step: string, ...rest: unknown[]) => {
+          calls.push(step);
+          return (engine as any).call(step, ...rest);
+        },
+        usage: (engine as any).usage,
+      } as unknown as Engine;
       // the first entry embeds to [1,0,0]; contribution 2 scores 0.95 against it
-      const emb = { embed: async (t: string) => (t.includes("Title 2") ? [0.95, Math.sqrt(1 - 0.95 * 0.95), 0] : [1, 0, 0]), shouldCompact: () => false, compact: () => 0 } as any;
+      const emb = {
+        embed: async (t: string) => (t.includes("Title 2") ? [0.95, Math.sqrt(1 - 0.95 * 0.95), 0] : [1, 0, 0]),
+        shouldCompact: () => false,
+        compact: () => 0,
+      } as any;
       const { hub, dir } = await start({ curator: { pollMs: 0, createEngine: () => counting, getEmbedder: () => emb } });
       drop(dir, 1);
       await hub.runCuratorOnce();
@@ -317,7 +386,11 @@ describe("hub curator: default-on exceptions, preflight and the settings", () =>
         const s = createTokenStore(dir);
         const r = s.redeem(s.mintPairingCode({ kind: "console" }).code, "boss", "console");
         s.setOwner(r.tokenId, true);
-        const p = await fetch(hub.url + "/v1/kb/settings", { method: "PATCH", headers: { Authorization: `Bearer ${r.token}`, "Content-Type": "application/json" }, body: JSON.stringify({ merge: { high } }) });
+        const p = await fetch(hub.url + "/v1/kb/settings", {
+          method: "PATCH",
+          headers: { Authorization: `Bearer ${r.token}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ merge: { high } }),
+        });
         expect(p.status).toBe(200);
       }
       calls.length = 0;
@@ -362,10 +435,22 @@ describe("hub curator: wolf lease refusals", () => {
 });
 
 describe("hub curator: failures", () => {
-  const pairs = (events: ReturnType<typeof followEvents>) => ({ s: events.types().filter((t) => t === "sweep_started").length, f: events.types().filter((t) => t === "sweep_finished").length });
+  const pairs = (events: ReturnType<typeof followEvents>) => ({
+    s: events.types().filter((t) => t === "sweep_started").length,
+    f: events.types().filter((t) => t === "sweep_finished").length,
+  });
 
   it("a writeReceipt failure after the commit: the entry stays, the item stays queued, started/finished are paired", async () => {
-    const { hub, dir } = await start({ curator: curatorOpts({ wrapWriter: (w: any) => ({ ...w, writeReceipt: () => { throw new Error("disk full"); } }) }) });
+    const { hub, dir } = await start({
+      curator: curatorOpts({
+        wrapWriter: (w: any) => ({
+          ...w,
+          writeReceipt: () => {
+            throw new Error("disk full");
+          },
+        }),
+      }),
+    });
     const events = followEvents(hub);
     await new Promise((r) => setTimeout(r, 100));
     drop(dir, 1);
@@ -378,7 +463,16 @@ describe("hub curator: failures", () => {
   }, 30_000);
 
   it("a markProcessed failure after the commit and the receipt: same", async () => {
-    const { hub, dir } = await start({ curator: curatorOpts({ wrapWriter: (w: any) => ({ ...w, markProcessed: () => { throw new Error("EROFS"); } }) }) });
+    const { hub, dir } = await start({
+      curator: curatorOpts({
+        wrapWriter: (w: any) => ({
+          ...w,
+          markProcessed: () => {
+            throw new Error("EROFS");
+          },
+        }),
+      }),
+    });
     const events = followEvents(hub);
     await new Promise((r) => setTimeout(r, 100));
     drop(dir, 1);
@@ -391,7 +485,16 @@ describe("hub curator: failures", () => {
   }, 30_000);
 
   it("a throw mid-tick (outside any item) still pairs sweep_started with sweep_finished", async () => {
-    const { hub, dir } = await start({ curator: curatorOpts({ wrapWriter: (w: any) => ({ ...w, renderDomain: () => { throw new Error("render blew up"); } }) }) });
+    const { hub, dir } = await start({
+      curator: curatorOpts({
+        wrapWriter: (w: any) => ({
+          ...w,
+          renderDomain: () => {
+            throw new Error("render blew up");
+          },
+        }),
+      }),
+    });
     const events = followEvents(hub);
     await new Promise((r) => setTimeout(r, 100));
     drop(dir, 1);
@@ -404,17 +507,50 @@ describe("hub curator: failures", () => {
 
   // A parent section (with a child) holding 11 direct entries: over the split threshold, so the sweep reports it.
   const seedOversize = (dir: string) => {
-    const sec = (id: string, parent: string | null, childIds: string[]) => ({ id, domain: "wp", parent, depth: parent ? 1 : 0, label: id, title: id, centroid: [1, 0, 0], memberCount: 11, childIds, summary: "s", summaryHash: "h", dirty: false, memberCountAtLastLabel: 11, created: "2026-10-01", updated: "2026-10-01" });
+    const sec = (id: string, parent: string | null, childIds: string[]) => ({
+      id,
+      domain: "wp",
+      parent,
+      depth: parent ? 1 : 0,
+      label: id,
+      title: id,
+      centroid: [1, 0, 0],
+      memberCount: 11,
+      childIds,
+      summary: "s",
+      summaryHash: "h",
+      dirty: false,
+      memberCountAtLastLabel: 11,
+      created: "2026-10-01",
+      updated: "2026-10-01",
+    });
     writeSections(hubRoots(dir), [sec("sec-wp-aaaaaa", null, ["sec-wp-bbbbbb"]), sec("sec-wp-bbbbbb", "sec-wp-aaaaaa", [])] as never);
     const eDir = join(dir, "kb", "base", "domains", "wp", "entries");
     mkdirSync(eDir, { recursive: true });
     // splitThresholdFor(13 entries) = 12: 13 direct entries under sec-wp-aaaaaa is over the domain-scaled threshold
-    for (let i = 0; i < 13; i++) writeFileSync(join(eDir, `kb-wp-seed${String(i).padStart(3, "0")}.md`), `---\nid: kb-wp-seed${String(i).padStart(3, "0")}\ndomain: wp\nsection: sec-wp-aaaaaa\n---\nseed\n`);
+    for (let i = 0; i < 13; i++)
+      writeFileSync(
+        join(eDir, `kb-wp-seed${String(i).padStart(3, "0")}.md`),
+        `---\nid: kb-wp-seed${String(i).padStart(3, "0")}\ndomain: wp\nsection: sec-wp-aaaaaa\n---\nseed\n`,
+      );
   };
 
   it("onSplitDue is NOT fired when the tick throws mid-sweep", async () => {
     const calls: string[] = [];
-    const { hub, dir } = await start({ curator: curatorOpts({ onSplitDue: (d: string) => void calls.push(d), wrapWriter: (w: any) => ({ ...w, renderDomain: () => { throw new Error("render blew up"); }, appendLedger: () => { throw new Error("ledger blew up"); } }) }) });
+    const { hub, dir } = await start({
+      curator: curatorOpts({
+        onSplitDue: (d: string) => void calls.push(d),
+        wrapWriter: (w: any) => ({
+          ...w,
+          renderDomain: () => {
+            throw new Error("render blew up");
+          },
+          appendLedger: () => {
+            throw new Error("ledger blew up");
+          },
+        }),
+      }),
+    });
     seedOversize(dir);
     drop(dir, 1);
     await hub.runCuratorOnce();
@@ -426,10 +562,19 @@ describe("hub curator: failures", () => {
     // The sweep splits an oversize section itself; "a rebuild is due" is only the fallback for one it cannot settle. The verdict write
     // (the only writeSections that carries keptDirectCount) throws, so each tick counts one failure for the section.
     const calls: string[] = [];
-    const wrapWriter = (w: any) => ({ ...w, writeDomainSections: (r: any, d: string, s: any[], o: any) => { if (s.some((x) => x.keptDirectCount !== undefined)) throw new Error("disk full"); return w.writeDomainSections(r, d, s, o); } });
+    const wrapWriter = (w: any) => ({
+      ...w,
+      writeDomainSections: (r: any, d: string, s: any[], o: any) => {
+        if (s.some((x) => x.keptDirectCount !== undefined)) throw new Error("disk full");
+        return w.writeDomainSections(r, d, s, o);
+      },
+    });
     const { hub, dir } = await start({ curator: curatorOpts({ onSplitDue: (d: string) => void calls.push(d), wrapWriter }) });
     seedOversize(dir);
-    for (let i = 1; i <= 2; i++) { drop(dir, i); await hub.runCuratorOnce(); }
+    for (let i = 1; i <= 2; i++) {
+      drop(dir, i);
+      await hub.runCuratorOnce();
+    }
     await new Promise((r) => setTimeout(r, 100));
     expect(calls).toEqual([]);
     drop(dir, 3);
@@ -460,14 +605,36 @@ describe("hub curator: failures", () => {
     const probe = async (n: number) => {
       const content = `---\nid: kb-wp-probe0${n}\n---\nprobe`;
       const r = await Promise.race([
-        hubRef!.commitKb({ id: "operator", kind: "operator" } as any, { changes: [{ op: "create", domain: "wp", path: `entries/kb-wp-probe0${n}.md`, content, contentHash: contentHash(content), prevHash: null }] } as any).then(() => "done", () => "done"),
+        hubRef!
+          .commitKb(
+            { id: "operator", kind: "operator" } as any,
+            {
+              changes: [{ op: "create", domain: "wp", path: `entries/kb-wp-probe0${n}.md`, content, contentHash: contentHash(content), prevHash: null }],
+            } as any,
+          )
+          .then(
+            () => "done",
+            () => "done",
+          ),
         new Promise((res) => setTimeout(() => res("held"), 1500)),
       ]);
       return r;
     };
     const results: unknown[] = [];
-    const slowEngine = { ...engine, call: async (...a: [string, any]) => { if (inCall++ === 0) results.push(await probe(1)); return (engine as any).call(...a); } };
-    const slowEmbedder = { ...embedder, embed: async () => { if (inEmbed++ === 0) results.push(await probe(2)); return [1, 0, 0]; } };
+    const slowEngine = {
+      ...engine,
+      call: async (...a: [string, any]) => {
+        if (inCall++ === 0) results.push(await probe(1));
+        return (engine as any).call(...a);
+      },
+    };
+    const slowEmbedder = {
+      ...embedder,
+      embed: async () => {
+        if (inEmbed++ === 0) results.push(await probe(2));
+        return [1, 0, 0];
+      },
+    };
     const { hub, dir } = await start({ curator: curatorOpts({ createEngine: () => slowEngine, getEmbedder: () => slowEmbedder }) });
     hubRef = hub;
     drop(dir, 1);
@@ -481,13 +648,23 @@ describe("hub curator: failures", () => {
     const gate = new Promise<void>((r) => (release = r));
     let entered!: () => void;
     const inCall = new Promise<void>((r) => (entered = r));
-    const gated = { ...engine, call: async (...a: [string, any]) => { entered(); await gate; return (engine as any).call(...a); } };
+    const gated = {
+      ...engine,
+      call: async (...a: [string, any]) => {
+        entered();
+        await gate;
+        return (engine as any).call(...a);
+      },
+    };
     const { hub, dir } = await start({ curator: curatorOpts({ createEngine: () => gated }) });
     drop(dir, 1);
     const tick = hub.runCuratorOnce();
     await inCall;
     let paused = false;
-    const pausing = hub.pauseCurator().then((resume) => { paused = true; return resume; });
+    const pausing = hub.pauseCurator().then((resume) => {
+      paused = true;
+      return resume;
+    });
     await new Promise((r) => setTimeout(r, 100));
     expect(paused).toBe(false); // the tick is still in flight
     release();
@@ -504,7 +681,14 @@ describe("hub curator: failures", () => {
     const gate = new Promise<void>((r) => (release = r));
     let entered!: () => void;
     const inCall = new Promise<void>((r) => (entered = r));
-    const gated = { ...engine, call: async (...a: [string, any]) => { entered(); await gate; return (engine as any).call(...a); } };
+    const gated = {
+      ...engine,
+      call: async (...a: [string, any]) => {
+        entered();
+        await gate;
+        return (engine as any).call(...a);
+      },
+    };
     const { hub, dir } = await start({ curator: curatorOpts({ createEngine: () => gated, closeWaitMs: 50 }) });
     drop(dir, 1);
     const tick = hub.runCuratorOnce();
@@ -522,7 +706,15 @@ describe("hub curator: failures", () => {
     let entered!: () => void;
     const inCall = new Promise<void>((r) => (entered = r));
     let calls = 0;
-    const gated = { ...engine, call: async (...a: [string, any]) => { calls++; entered(); await gate; return (engine as any).call(...a); } };
+    const gated = {
+      ...engine,
+      call: async (...a: [string, any]) => {
+        calls++;
+        entered();
+        await gate;
+        return (engine as any).call(...a);
+      },
+    };
     const { hub, dir } = await start({ curator: curatorOpts({ createEngine: () => gated, closeWaitMs: 50, outerBudgetMs: 60 }) });
     drop(dir, 1);
     const tick = hub.runCuratorOnce();
@@ -544,7 +736,15 @@ describe("hub curator: failures", () => {
     let entered!: () => void;
     const inCall = new Promise<void>((r) => (entered = r));
     let calls = 0;
-    const gated = { ...engine, call: async (...a: [string, any]) => { calls++; entered(); await gate; return (engine as any).call(...a); } };
+    const gated = {
+      ...engine,
+      call: async (...a: [string, any]) => {
+        calls++;
+        entered();
+        await gate;
+        return (engine as any).call(...a);
+      },
+    };
     const { hub, dir } = await start({ curator: curatorOpts({ createEngine: () => gated, outerBudgetMs: 60, abortGraceMs: 30, abortCapMs: 100 }) });
     drop(dir, 1);
     const activity = async () => (await (await fetch(hub.url + "/v1/kb/activity", { headers: OP })).json()) as { sweep?: { stuckSince?: string } };
@@ -569,8 +769,17 @@ describe("hub curator: failures", () => {
     const gate = new Promise<void>((r) => (release = r));
     let entered!: () => void;
     const inCall = new Promise<void>((r) => (entered = r));
-    const gated = { ...engine, call: async (...a: [string, any]) => { entered(); await gate; return (engine as any).call(...a); } };
-    const { hub, dir } = await start({ curator: curatorOpts({ createEngine: () => gated, outerBudgetMs: 60, abortGraceMs: 30, abortCapMs: 100, closeWaitMs: 5000 }) });
+    const gated = {
+      ...engine,
+      call: async (...a: [string, any]) => {
+        entered();
+        await gate;
+        return (engine as any).call(...a);
+      },
+    };
+    const { hub, dir } = await start({
+      curator: curatorOpts({ createEngine: () => gated, outerBudgetMs: 60, abortGraceMs: 30, abortCapMs: 100, closeWaitMs: 5000 }),
+    });
     drop(dir, 1);
     const tick = hub.runCuratorOnce();
     await inCall;
@@ -587,7 +796,14 @@ describe("hub curator: failures", () => {
     const gate = new Promise<void>((r) => (release = r));
     let entered!: () => void;
     const inCall = new Promise<void>((r) => (entered = r));
-    const gated = { ...engine, call: async (...a: [string, any]) => { entered(); await gate; return (engine as any).call(...a); } };
+    const gated = {
+      ...engine,
+      call: async (...a: [string, any]) => {
+        entered();
+        await gate;
+        return (engine as any).call(...a);
+      },
+    };
     const { hub, dir } = await start({ curator: curatorOpts({ createEngine: () => gated, closeWaitMs: 50 }) });
     drop(dir, 1);
     const tick = hub.runCuratorOnce();
@@ -611,7 +827,21 @@ describe("hub curator: failures", () => {
     let go!: () => void;
     const gate = new Promise<void>((r) => (go = r));
     let first = true;
-    const { hub, dir } = await start({ curator: curatorOpts({ wrapWriter: (w: any) => ({ ...w, appendLedger: async (...a: unknown[]) => { if (first) { first = false; reached(); await gate; } return w.appendLedger(...a); } }) }) });
+    const { hub, dir } = await start({
+      curator: curatorOpts({
+        wrapWriter: (w: any) => ({
+          ...w,
+          appendLedger: async (...a: unknown[]) => {
+            if (first) {
+              first = false;
+              reached();
+              await gate;
+            }
+            return w.appendLedger(...a);
+          },
+        }),
+      }),
+    });
     drop(dir, 1);
     const tick = hub.runCuratorOnce();
     await atLedger; // the entry is committed, the contribution is not yet marked seen
@@ -640,12 +870,30 @@ describe("hub curator: failures", () => {
     let go!: () => void;
     const gate = new Promise<void>((r) => (go = r));
     let armed = false;
-    const { hub, dir } = await start({ curator: curatorOpts({ wrapWriter: (w: any) => ({ ...w, appendLedger: async (...a: unknown[]) => { const r = await w.appendLedger(...a); if (armed) { armed = false; reached(); await gate; } return r; } }) }) });
+    const { hub, dir } = await start({
+      curator: curatorOpts({
+        wrapWriter: (w: any) => ({
+          ...w,
+          appendLedger: async (...a: unknown[]) => {
+            const r = await w.appendLedger(...a);
+            if (armed) {
+              armed = false;
+              reached();
+              await gate;
+            }
+            return r;
+          },
+        }),
+      }),
+    });
     // An anchored verbatim contribution, sent twice with identical text and source (only the hash differs): the second one is
     // "unchanged": nothing to commit, but its ledger append still marks the contribution seen.
     const anchored = (n: number) => {
       mkdirSync(lane(dir), { recursive: true });
-      writeFileSync(join(lane(dir), `rule-${n}-aaaaaaaaaa.md`), `---\nfrom: alpha\nden_topic_id: work-wp-FEAT001\ncontent_hash: sha256:c0de${n}\nprev_hash: null\ndomain_hint: wp\nanchor: work-wp-FEAT001\nverbatim: true\n---\n\n# A rule\n\nsame body\n`);
+      writeFileSync(
+        join(lane(dir), `rule-${n}-aaaaaaaaaa.md`),
+        `---\nfrom: alpha\nden_topic_id: work-wp-FEAT001\ncontent_hash: sha256:c0de${n}\nprev_hash: null\ndomain_hint: wp\nanchor: work-wp-FEAT001\nverbatim: true\n---\n\n# A rule\n\nsame body\n`,
+      );
     };
     anchored(1);
     await hub.runCuratorOnce(); // creates the entry
@@ -670,7 +918,18 @@ describe("hub curator: failures", () => {
 
   it("no lease leaks when start() or a later startup step throws", async () => {
     const dir = freshDir();
-    await expect(createHubServer({ dataDir: dir, port: 0, curator: curatorOpts({ pollMs: 1000, afterStart: () => { throw new Error("startup step failed"); } }) })).rejects.toThrow(/startup step failed/);
+    await expect(
+      createHubServer({
+        dataDir: dir,
+        port: 0,
+        curator: curatorOpts({
+          pollMs: 1000,
+          afterStart: () => {
+            throw new Error("startup step failed");
+          },
+        }),
+      }),
+    ).rejects.toThrow(/startup step failed/);
     expect(existsSync(leaseFile(contributionsRoot(dir)))).toBe(false);
     const again = await createHubServer({ dataDir: dir, port: 0, curator: curatorOpts() }); // and a retry can take it
     servers.push(again);
@@ -678,7 +937,11 @@ describe("hub curator: failures", () => {
 });
 
 describe("hub curator: entry_written dedupe is per commit", () => {
-  const roots = () => { const b = mkdtempSync(join(tmpdir(), "hubd-dedupe-")); tmp.push(b); return { kbBase: join(b, "base"), opsRoot: join(b, "ops"), denLocal: join(b, "den") } as any; };
+  const roots = () => {
+    const b = mkdtempSync(join(tmpdir(), "hubd-dedupe-"));
+    tmp.push(b);
+    return { kbBase: join(b, "base"), opsRoot: join(b, "ops"), denLocal: join(b, "den") } as any;
+  };
   const ew = (id: string) => ({ id: "x", at: "t", t: "entry_written", entryId: id, canonicalId: id, action: "create" }) as any;
 
   it("drops one sweep entry_written per committed entry, keeps the others, and a patch adds none", async () => {
@@ -728,7 +991,12 @@ describe("hub curator: entry_written dedupe is per commit", () => {
 
   it("a failed ledger append consumes nothing (the owed drops survive a retry)", async () => {
     const r = roots();
-    const w = createHubSweepWriter({ commit: async () => ({}) as any, exclusive: async () => { throw new Error("append failed"); } });
+    const w = createHubSweepWriter({
+      commit: async () => ({}) as any,
+      exclusive: async () => {
+        throw new Error("append failed");
+      },
+    });
     w.pending.set("kb-wp-aaaaaaa", 1);
     await expect(w.appendLedger(r, [ew("kb-wp-aaaaaaa"), ew("kb-wp-bbbbbbb")])).rejects.toThrow(/append failed/);
     expect(w.pending.get("kb-wp-aaaaaaa")).toBe(1);
@@ -738,7 +1006,20 @@ describe("hub curator: entry_written dedupe is per commit", () => {
 describe("hub curator: commit intent closes the commit→append window", () => {
   it("appendLedger failing after commitEntry leaves a live entry with the contribution unseen; the outcome of the next tick is pinned here", async () => {
     let failed = false;
-    const { hub, dir } = await start({ curator: curatorOpts({ wrapWriter: (w: any) => ({ ...w, appendLedger: async (...a: unknown[]) => { if (!failed) { failed = true; throw new Error("ledger down"); } return w.appendLedger(...a); } }) }) });
+    const { hub, dir } = await start({
+      curator: curatorOpts({
+        wrapWriter: (w: any) => ({
+          ...w,
+          appendLedger: async (...a: unknown[]) => {
+            if (!failed) {
+              failed = true;
+              throw new Error("ledger down");
+            }
+            return w.appendLedger(...a);
+          },
+        }),
+      }),
+    });
     drop(dir, 1);
     const first = await hub.runCuratorOnce();
     expect(first!.error).toMatch(/ledger down/);
@@ -757,7 +1038,16 @@ describe("hub curator: commit intent closes the commit→append window", () => {
   }, 30_000);
 
   it("a restart between commitEntry and appendLedger: the intent is replayed, no second entry, one entry_written, the item is retired", async () => {
-    const { hub, dir } = await start({ curator: curatorOpts({ wrapWriter: (w: any) => ({ ...w, appendLedger: async () => { throw new Error("process died"); } }) }) });
+    const { hub, dir } = await start({
+      curator: curatorOpts({
+        wrapWriter: (w: any) => ({
+          ...w,
+          appendLedger: async () => {
+            throw new Error("process died");
+          },
+        }),
+      }),
+    });
     drop(dir, 1);
     const first = await hub.runCuratorOnce();
     expect(first!.error).toBeDefined();
@@ -784,30 +1074,64 @@ describe("hub curator: ancestor repair", () => {
   const topicVec = (t: string) => (t.includes("alpha") ? [1, 0, 0] : t.includes("beta") ? [0, 1, 0] : [0, 0, 1]);
   let splitCalls = 0;
   const hooks: { onSplit?: () => void | Promise<void> } = {};
-  beforeEach(() => { splitCalls = 0; hooks.onSplit = undefined; });
+  beforeEach(() => {
+    splitCalls = 0;
+    hooks.onSplit = undefined;
+  });
   const splitEngine = {
     call: async (step: string, schema: { parse: (v: unknown) => unknown }, args: { prompt?: string }) => {
       if (step === "splitSection") {
         splitCalls++;
         await hooks.onSplit?.();
         const ids = (JSON.parse(String(args.prompt).split("Entries:\n")[1]) as Array<{ id: string }>).map((m) => m.id);
-        return schema.parse({ categories: ["alpha", "beta", "gamma"].map((n) => ({ name: `Topic ${n}`, ids: ids.filter((i) => i.includes(n)) })), doesnt_fit: [] });
+        return schema.parse({
+          categories: ["alpha", "beta", "gamma"].map((n) => ({ name: `Topic ${n}`, ids: ids.filter((i) => i.includes(n)) })),
+          doesnt_fit: [],
+        });
       }
       if (step === "classifyToSection") return schema.parse({ section: "sec-wp-bbbbbb", confidence: "high" });
       if (step === "matchSubject") return schema.parse({ match: "new", reason: "different" });
-      return schema.parse({ title: "Alpha note", kind: { type: "fact" }, summary: "A note about alpha.", detail: "Longer body text with more words about alpha.", confidence: "high", facets: {}, properties: {}, proposedRelations: [] });
+      return schema.parse({
+        title: "Alpha note",
+        kind: { type: "fact" },
+        summary: "A note about alpha.",
+        detail: "Longer body text with more words about alpha.",
+        confidence: "high",
+        facets: {},
+        properties: {},
+        proposedRelations: [],
+      });
     },
     usage: { summarize: () => ({}) },
   } as unknown as Engine;
   const topicEmbedder = { embed: async (t: string) => topicVec(t), shouldCompact: () => false, compact: () => 0 } as any;
   const seedId = (w: string, i: number) => `kb-wp-${w}${"0".repeat(6 - w.length)}${i}`; // 7 alphanumerics, the word kept so the stubs can group by it
   const seed = (dir: string) => {
-    const sec = (id: string, parent: string | null, childIds: string[], depth: number, n: number) => ({ id, domain: "wp", parent, depth, label: id, title: id, centroid: [1, 0, 0], memberCount: n, childIds, summary: "s", summaryHash: "h", dirty: false, memberCountAtLastLabel: n, created: "2026-10-01", updated: "2026-10-01" });
+    const sec = (id: string, parent: string | null, childIds: string[], depth: number, n: number) => ({
+      id,
+      domain: "wp",
+      parent,
+      depth,
+      label: id,
+      title: id,
+      centroid: [1, 0, 0],
+      memberCount: n,
+      childIds,
+      summary: "s",
+      summaryHash: "h",
+      dirty: false,
+      memberCountAtLastLabel: n,
+      created: "2026-10-01",
+      updated: "2026-10-01",
+    });
     writeSections(hubRoots(dir), [sec("sec-wp-aaaaaa", null, ["sec-wp-bbbbbb"], 0, 24), sec("sec-wp-bbbbbb", "sec-wp-aaaaaa", [], 1, 3)] as never);
     const eDir = join(dir, "kb", "base", "domains", "wp", "entries");
     mkdirSync(eDir, { recursive: true });
     const listed = new Map<string, string[]>();
-    const put = (id: string, sec: string, word: string) => (listed.set(sec, [...(listed.get(sec) ?? []), id]), writeFileSync(join(eDir, `${id}.md`), `---\nid: ${id}\ndomain: wp\ntitle: ${id}\n---\n${word} ${id}\n`));
+    const put = (id: string, sec: string, word: string) => (
+      listed.set(sec, [...(listed.get(sec) ?? []), id]),
+      writeFileSync(join(eDir, `${id}.md`), `---\nid: ${id}\ndomain: wp\ntitle: ${id}\n---\n${word} ${id}\n`)
+    );
     for (const w of ["alpha", "beta", "gamma"]) for (let i = 0; i < 8; i++) put(seedId(w, i), "sec-wp-aaaaaa", w);
     for (let i = 0; i < 3; i++) put(`kb-wp-leaf00${i}`, "sec-wp-bbbbbb", "alpha");
     const tree = readSections(hubRoots(dir)).map((s) => ({ ...s, entryIds: listed.get(String(s.id)) ?? [] }));
@@ -816,7 +1140,10 @@ describe("hub curator: ancestor repair", () => {
   const dropAlpha = (dir: string, n = 9) => {
     const body = n === 9 ? "# Alpha note\n\nalpha" : `# Alpha note ${n}\n\nalpha ${n}`;
     mkdirSync(lane(dir), { recursive: true });
-    writeFileSync(join(lane(dir), `topic-${n}-aaaaaaaaa${n}.md`), `---\nfrom: alpha\nden_topic_id: topic-${n}\ncontent_hash: ${contentHash(body)}\nprev_hash: null\ndomain_hint: wp\n---\n\n${body}\n`);
+    writeFileSync(
+      join(lane(dir), `topic-${n}-aaaaaaaaa${n}.md`),
+      `---\nfrom: alpha\nden_topic_id: topic-${n}\ncontent_hash: ${contentHash(body)}\nprev_hash: null\ndomain_hint: wp\n---\n\n${body}\n`,
+    );
   };
   const sectionOf = (dir: string, id: string) => membershipOf(servers[servers.length - 1]!.roots, "wp").map.get(id);
 
@@ -868,7 +1195,8 @@ describe("hub curator: ancestor repair", () => {
     mkdirSync(dirname(ancestorJudgedFile(hub.roots)), { recursive: true });
     writeFileSync(ancestorJudgedFile(hub.roots), JSON.stringify({ "sec-wp-aaaaaa": 10 }));
     const eDir = join(dir, "kb", "base", "domains", "wp", "entries");
-    hooks.onSplit = () => { // what kb-retire and a racing commit would do during the LLM call
+    hooks.onSplit = () => {
+      // what kb-retire and a racing commit would do during the LLM call
       rmSync(join(eDir, `${seedId("beta", 0)}.md`));
       recordEntryMoves(hub.roots, [{ id: seedId("gamma", 0), to: "sec-wp-bbbbbb" }]);
     };
@@ -905,14 +1233,20 @@ describe("hub curator: ancestor repair", () => {
     let first = true;
     let eDir = "";
     const hubRoots = () => servers[servers.length - 1]!.roots;
-    const wrapWriter = (w: any) => ({ ...w, appendLedger: async (...args: unknown[]) => {
-      if (first) { // the first move is being written: a racing commit re-sections a later entry now
-        first = false;
-        recordEntryMoves(hubRoots(), [{ id: seedId("beta", 0), to: "sec-wp-bbbbbb" }]);
-      }
-      return w.appendLedger(...args);
-    } });
-    const { hub, dir } = await start({ curator: curatorOpts({ createEngine: () => splitEngine, getEmbedder: () => topicEmbedder, splitAbove: 40, wrapWriter }) });
+    const wrapWriter = (w: any) => ({
+      ...w,
+      appendLedger: async (...args: unknown[]) => {
+        if (first) {
+          // the first move is being written: a racing commit re-sections a later entry now
+          first = false;
+          recordEntryMoves(hubRoots(), [{ id: seedId("beta", 0), to: "sec-wp-bbbbbb" }]);
+        }
+        return w.appendLedger(...args);
+      },
+    });
+    const { hub, dir } = await start({
+      curator: curatorOpts({ createEngine: () => splitEngine, getEmbedder: () => topicEmbedder, splitAbove: 40, wrapWriter }),
+    });
     eDir = join(dir, "kb", "base", "domains", "wp", "entries");
     seed(dir);
     mkdirSync(dirname(ancestorJudgedFile(hub.roots)), { recursive: true });
@@ -928,28 +1262,49 @@ describe("hub curator: ancestor repair", () => {
     const { hub, dir } = await start({ curator: curatorOpts({ createEngine: () => splitEngine, getEmbedder: () => topicEmbedder, splitAbove: 40 }) });
     seed(dir);
     const secs = readSections(hub.roots);
-    writeSections(hub.roots, [...secs.map((s) => (s.id === "sec-wp-aaaaaa" ? { ...s, childIds: [...s.childIds, "sec-wp-cccccc"] } : s)), { ...secs[1], id: "sec-wp-cccccc", label: "sec-wp-cccccc", title: "sec-wp-cccccc", parent: "sec-wp-aaaaaa", childIds: [], entryIds: [], memberCount: 0 }] as never);
+    writeSections(hub.roots, [
+      ...secs.map((s) => (s.id === "sec-wp-aaaaaa" ? { ...s, childIds: [...s.childIds, "sec-wp-cccccc"] } : s)),
+      { ...secs[1], id: "sec-wp-cccccc", label: "sec-wp-cccccc", title: "sec-wp-cccccc", parent: "sec-wp-aaaaaa", childIds: [], entryIds: [], memberCount: 0 },
+    ] as never);
     writeFileSync(join(dirname(ancestorJudgedFile(hub.roots)), "_ancestor-created.json"), JSON.stringify(["sec-wp-cccccc"]));
     dropAlpha(dir);
     await hub.runCuratorOnce();
-    expect(readSections(hub.roots).map((s) => String(s.id)).sort()).toEqual(["sec-wp-aaaaaa", "sec-wp-bbbbbb"]);
-    expect(readLedger(hub.roots).filter((e) => e.t === "section_removed").map((e) => (e as { sectionId: string }).sectionId)).toEqual(["sec-wp-cccccc"]); // a fold must not bring it back
+    expect(
+      readSections(hub.roots)
+        .map((s) => String(s.id))
+        .sort(),
+    ).toEqual(["sec-wp-aaaaaa", "sec-wp-bbbbbb"]);
+    expect(
+      readLedger(hub.roots)
+        .filter((e) => e.t === "section_removed")
+        .map((e) => (e as { sectionId: string }).sectionId),
+    ).toEqual(["sec-wp-cccccc"]); // a fold must not bring it back
   }, 30_000);
 
   it("a ledger append that fails mid-split leaves the disk tree and the ledger fold in agreement", async () => {
     let placed = 0;
-    const wrapWriter = (w: any) => ({ ...w, appendLedger: async (roots: unknown, events: Array<{ t: string }>) => {
-      if (events.some((e) => e.t === "entry_placed") && ++placed === 2) throw new Error("ledger down");
-      return w.appendLedger(roots, events);
-    } });
-    const { hub, dir } = await start({ curator: curatorOpts({ createEngine: () => splitEngine, getEmbedder: () => topicEmbedder, splitAbove: 40, wrapWriter }) });
+    const wrapWriter = (w: any) => ({
+      ...w,
+      appendLedger: async (roots: unknown, events: Array<{ t: string }>) => {
+        if (events.some((e) => e.t === "entry_placed") && ++placed === 2) throw new Error("ledger down");
+        return w.appendLedger(roots, events);
+      },
+    });
+    const { hub, dir } = await start({
+      curator: curatorOpts({ createEngine: () => splitEngine, getEmbedder: () => topicEmbedder, splitAbove: 40, wrapWriter }),
+    });
     seed(dir);
     mkdirSync(dirname(ancestorJudgedFile(hub.roots)), { recursive: true });
     writeFileSync(ancestorJudgedFile(hub.roots), JSON.stringify({ "sec-wp-aaaaaa": 10 }));
     dropAlpha(dir);
     await hub.runCuratorOnce();
-    const disk = readSections(hub.roots).map((s) => String(s.id)).sort();
-    const folded = foldSections(readLedger(hub.roots)).filter((s) => String(s.domain) === "wp").map((s) => String(s.id)).sort();
+    const disk = readSections(hub.roots)
+      .map((s) => String(s.id))
+      .sort();
+    const folded = foldSections(readLedger(hub.roots))
+      .filter((s) => String(s.domain) === "wp")
+      .map((s) => String(s.id))
+      .sort();
     expect(folded).toEqual(disk);
   }, 30_000);
 
@@ -981,7 +1336,10 @@ describe("hub curator: ancestor repair", () => {
     expect(readSections(hub.roots).filter((s) => s.parent === "sec-wp-aaaaaa" && s.id !== "sec-wp-bbbbbb")).toHaveLength(3); // the sweep's own split
     expect(JSON.parse(readFileSync(judgedFile, "utf-8"))["sec-wp-aaaaaa"]).toBe(10); // ancestor repair did not run
     const body = "# Alpha two\n\nalpha two";
-    writeFileSync(join(lane(dir), "topic-8-aaaaaaaaa8.md"), `---\nfrom: alpha\nden_topic_id: topic-8\ncontent_hash: ${contentHash(body)}\nprev_hash: null\ndomain_hint: wp\n---\n\n${body}\n`);
+    writeFileSync(
+      join(lane(dir), "topic-8-aaaaaaaaa8.md"),
+      `---\nfrom: alpha\nden_topic_id: topic-8\ncontent_hash: ${contentHash(body)}\nprev_hash: null\ndomain_hint: wp\n---\n\n${body}\n`,
+    );
     await hub.runCuratorOnce();
     expect(JSON.parse(readFileSync(judgedFile, "utf-8"))["sec-wp-aaaaaa"]).toBeGreaterThan(10); // now it ran and recorded the new size
   }, 30_000);

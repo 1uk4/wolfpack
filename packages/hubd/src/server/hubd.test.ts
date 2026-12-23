@@ -44,7 +44,7 @@ describe("hubd work reads", () => {
   it("graduated=true includes graduated items, with their date", async () => {
     const l = (await (await get(`/v1/work?domain=${FIXTURE_DOMAIN}&graduated=true`)).json()) as { items: Row[] };
     expect(l.items.find((i) => i.id === seeded.graduated)?.graduated).toBe("2026-09-30");
-    expect(l.items.length).toBeGreaterThan((await (await get(`/v1/work?domain=${FIXTURE_DOMAIN}`)).json() as { items: Row[] }).items.length);
+    expect(l.items.length).toBeGreaterThan(((await (await get(`/v1/work?domain=${FIXTURE_DOMAIN}`)).json()) as { items: Row[] }).items.length);
   });
 });
 
@@ -82,7 +82,13 @@ describe("hubd /healthz", () => {
   it("answers without a token with service, version, uptime and event-loop lag", async () => {
     const res = await fetch(hub.url + "/healthz");
     expect(res.status).toBe(200);
-    expect(healthShapeProblems(await res.json(), "hubd", `${(JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string }).version}-dev`)).toEqual([]); // unstamped checkout: <package.json>-dev
+    expect(
+      healthShapeProblems(
+        await res.json(),
+        "hubd",
+        `${(JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string }).version}-dev`,
+      ),
+    ).toEqual([]); // unstamped checkout: <package.json>-dev
   });
 
   it("a frozen event loop shows as lag on every probe in the window, graded degraded", async () => {

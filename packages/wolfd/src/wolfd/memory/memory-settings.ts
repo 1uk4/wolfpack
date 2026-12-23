@@ -38,7 +38,11 @@ function readPackBudget(): Record<string, unknown> | null {
 
 const s = <T>(r: ResolvedSetting<T>, live: Live) => ({ value: r.value, default: r.default, source: r.source, live });
 
-export async function readMemorySettingsView(store: WolfSettingsStore, den: string | undefined, ctx: PlanContext = { wolf: "wolf" }): Promise<MemorySettingsView> {
+export async function readMemorySettingsView(
+  store: WolfSettingsStore,
+  den: string | undefined,
+  ctx: PlanContext = { wolf: "wolf" },
+): Promise<MemorySettingsView> {
   const { doc, etag } = store.rawDoc();
   const r = resolveMemorySettings(doc);
   const pool = den ? await getPoolStats(den) : { count: 0, tokens: 0 };
@@ -74,7 +78,9 @@ function memoryPatchToSet(raw: unknown): Record<string, unknown> {
   }
   const p = parsed.data;
   const set: Record<string, unknown> = {};
-  const put = (key: string, v: unknown) => { if (v !== undefined) set[key] = v; };
+  const put = (key: string, v: unknown) => {
+    if (v !== undefined) set[key] = v;
+  };
   put("memory.observe", p.observe);
   for (const k of ["trigger", "threshold", "interval", "poolTarget", "maxTopics"] as const) put(`memory.consolidation.${k}`, p.consolidate?.[k]);
   put("memory.record.mode", p.record?.mode);
@@ -83,7 +89,13 @@ function memoryPatchToSet(raw: unknown): Record<string, unknown> {
   return set;
 }
 
-export async function patchMemorySettings(store: WolfSettingsStore, den: string | undefined, raw: unknown, ifMatch: string | undefined, ctx?: PlanContext): Promise<MemorySettingsUpdate> {
+export async function patchMemorySettings(
+  store: WolfSettingsStore,
+  den: string | undefined,
+  raw: unknown,
+  ifMatch: string | undefined,
+  ctx?: PlanContext,
+): Promise<MemorySettingsUpdate> {
   const set = memoryPatchToSet(raw);
   try {
     // As PUT /settings: the etag from the GET (the wolf.yaml hash) is required; missing is invalid_request, stale is conflict.

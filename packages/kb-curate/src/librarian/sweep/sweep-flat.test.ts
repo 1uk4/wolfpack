@@ -21,7 +21,16 @@ describe("sweep on a flat KB", () => {
     call: vi.fn(async (step: string, schema: { parse: (v: unknown) => unknown }) => {
       if (step === "classifyToSection") return schema.parse({ section: "sec-wp-aaaaaa", confidence: "high" });
       if (step === "matchSubject") return schema.parse({ match: "new", reason: "different" });
-      return schema.parse({ title: "New thing", kind: { type: "fact" }, summary: "s", detail: "d", confidence: "high", facets: {}, properties: {}, proposedRelations: [] });
+      return schema.parse({
+        title: "New thing",
+        kind: { type: "fact" },
+        summary: "s",
+        detail: "d",
+        confidence: "high",
+        facets: {},
+        properties: {},
+        proposedRelations: [],
+      });
     }),
     usage: { summarize: () => ({}) },
   } as unknown as Engine;
@@ -37,21 +46,32 @@ describe("sweep on a flat KB", () => {
 
   const drop = (extra = "") => {
     const name = `c${++seq}`;
-    writeFileSync(join(roots.opsRoot, "inbox", "w1", `${name}.md`), `---\nfrom: w1\nden_topic_id: ${name}\n${extra || "change: create\n"}content_hash: sha256:abc${seq}\nprev_hash: null\ndomain_hint: wp\nsubmitted: 2026-10-20T01:00:00Z\n---\n\nSomething ${seq}\n`);
+    writeFileSync(
+      join(roots.opsRoot, "inbox", "w1", `${name}.md`),
+      `---\nfrom: w1\nden_topic_id: ${name}\n${extra || "change: create\n"}content_hash: sha256:abc${seq}\nprev_hash: null\ndomain_hint: wp\nsubmitted: 2026-10-20T01:00:00Z\n---\n\nSomething ${seq}\n`,
+    );
   };
   const tick = () =>
     sweep({
-      engine, roots, namer, partitioner, replaceDryRun: true,
+      engine,
+      roots,
+      namer,
+      partitioner,
+      replaceDryRun: true,
       getEmbedder: () => ({ embed: async () => [1, 0.09, 0, 0] }),
       loadEntryVectors: async (): Promise<EntryVector[]> =>
-        readdirSync(entriesDir(roots, "wp")).filter((f) => f.endsWith(".md")).map((f) => f.slice(0, -3))
+        readdirSync(entriesDir(roots, "wp"))
+          .filter((f) => f.endsWith(".md"))
+          .map((f) => f.slice(0, -3))
           .map((id) => ({ entryId: id, canonicalId: id, domain: "wp", vector: known.get(id) ?? [1, 0.09, 0, 0] })),
     } as never);
   // no entry file has a section: line, and every entry file is listed in exactly one section
   const expectFlat = () => {
     const files = readdirSync(entriesDir(roots, "wp")).filter((f) => f.endsWith(".md"));
     for (const f of files) expect(readFileSync(join(entriesDir(roots, "wp"), f), "utf8")).not.toMatch(/^section:/m);
-    const listed = readSections(roots).flatMap((s) => s.entryIds ?? []).sort();
+    const listed = readSections(roots)
+      .flatMap((s) => s.entryIds ?? [])
+      .sort();
     expect(listed).toEqual(files.map((f) => f.slice(0, -3)).sort());
   };
   const seed = (ids: string[]) => {
@@ -64,7 +84,10 @@ describe("sweep on a flat KB", () => {
     roots = { kbBase: join(base, "base"), opsRoot: join(base, "ops"), denLocal: join(base, "den") };
     mkdirSync(join(roots.opsRoot, "inbox", "w1"), { recursive: true });
     known = new Map();
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ embedding: [1, 0.09, 0, 0] }))));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ embedding: [1, 0.09, 0, 0] }))),
+    );
   });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -93,7 +116,12 @@ describe("sweep on a flat KB", () => {
     drop();
     await tick();
     const secs = readSections(roots);
-    expect(secs.filter((s) => s.parent === "sec-wp-aaaaaa").map((s) => s.title).sort()).toEqual(["Alpha topic", "Beta topic", "Gamma topic"]);
+    expect(
+      secs
+        .filter((s) => s.parent === "sec-wp-aaaaaa")
+        .map((s) => s.title)
+        .sort(),
+    ).toEqual(["Alpha topic", "Beta topic", "Gamma topic"]);
     expectFlat();
   });
 });

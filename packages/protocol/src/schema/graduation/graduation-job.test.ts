@@ -39,13 +39,21 @@ describe("graduation job schemas", () => {
 
   it("a preview round-trips with and without the Record before/after and the cost (old previews have neither)", () => {
     expect(GraduationStatusSchema.parse({ state: "preview_ready", preview })).toEqual({ state: "preview_ready", preview });
-    const rich = { ...preview, record: { before: "- a\n- a", after: "- a", status: "tidied" }, cost: { tidyUsd: 0.01, totalUsd: 0.03, capUsd: 1, tokens: { tidy: 120, total: 370 } } };
+    const rich = {
+      ...preview,
+      record: { before: "- a\n- a", after: "- a", status: "tidied" },
+      cost: { tidyUsd: 0.01, totalUsd: 0.03, capUsd: 1, tokens: { tidy: 120, total: 370 } },
+    };
     expect(GraduationStatusSchema.parse({ state: "preview_ready", preview: rich })).toEqual({ state: "preview_ready", preview: rich });
-    expect(GraduationStatusSchema.safeParse({ state: "preview_ready", preview: { ...preview, record: { before: "a", after: "a", status: "odd" } } }).success).toBe(false);
+    expect(
+      GraduationStatusSchema.safeParse({ state: "preview_ready", preview: { ...preview, record: { before: "a", after: "a", status: "odd" } } }).success,
+    ).toBe(false);
   });
 
   it("a preview_ready lastError needs a kind, a known code and a message", () => {
-    expect(GraduationStatusSchema.safeParse({ state: "preview_ready", preview, lastError: { kind: "confirm", code: "weird", message: "m" } }).success).toBe(false);
+    expect(GraduationStatusSchema.safeParse({ state: "preview_ready", preview, lastError: { kind: "confirm", code: "weird", message: "m" } }).success).toBe(
+      false,
+    );
     expect(GraduationStatusSchema.safeParse({ state: "preview_ready", preview, lastError: { kind: "confirm" } }).success).toBe(false);
   });
 
@@ -56,7 +64,13 @@ describe("graduation job schemas", () => {
   });
 
   it("the observation count carries a total and a per-work split", () => {
-    const c = { total: 3, byWork: [{ id: "a", title: "A", count: 2 }, { id: "b", count: 1 }] };
+    const c = {
+      total: 3,
+      byWork: [
+        { id: "a", title: "A", count: 2 },
+        { id: "b", count: 1 },
+      ],
+    };
     expect(GraduationObservationsSchema.parse(c)).toEqual(c);
     expect(GraduationObservationsSchema.safeParse({ total: 1 }).success).toBe(false);
   });

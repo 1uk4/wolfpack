@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { resolveHubdEntry } from "./work-server.js";
 
-const has = (...present: string[]) => (p: string) => present.includes(p);
+const has =
+  (...present: string[]) =>
+  (p: string) =>
+    present.includes(p);
 const base = { env: {}, here: "/rt/wolfd", argv1: "/rt/wolfd/wolfd.mjs" };
 
 describe("wolfd resolveHubdEntry", () => {
@@ -11,8 +14,12 @@ describe("wolfd resolveHubdEntry", () => {
     expect(resolveHubdEntry({ ...base, env: { WOLFD_HUBD_ENTRY: "/e/h.mjs" }, exists: all })).toBe("/e/h.mjs");
     expect(resolveHubdEntry({ ...base, exists: all })).toBe("/rt/wolfd/hubd.mjs");
     expect(resolveHubdEntry({ ...base, exists: has("/rt/hubd.mjs", "/opt/wolfpack-hubd/current/hubd.mjs") })).toBe("/rt/hubd.mjs");
-    expect(resolveHubdEntry({ ...base, exists: has("/opt/wolfpack-hubd/current/hubd.mjs", "/repo/packages/hubd/dist/cli/cli.js") })).toBe("/opt/wolfpack-hubd/current/hubd.mjs");
-    expect(resolveHubdEntry({ env: {}, here: repoHere, argv1: "/x/y", exists: has("/repo/packages/hubd/dist/cli/cli.js") })).toBe("/repo/packages/hubd/dist/cli/cli.js");
+    expect(resolveHubdEntry({ ...base, exists: has("/opt/wolfpack-hubd/current/hubd.mjs", "/repo/packages/hubd/dist/cli/cli.js") })).toBe(
+      "/opt/wolfpack-hubd/current/hubd.mjs",
+    );
+    expect(resolveHubdEntry({ env: {}, here: repoHere, argv1: "/x/y", exists: has("/repo/packages/hubd/dist/cli/cli.js") })).toBe(
+      "/repo/packages/hubd/dist/cli/cli.js",
+    );
   });
 
   it("ignores WORKERD_HUBD_ENTRY", () => {

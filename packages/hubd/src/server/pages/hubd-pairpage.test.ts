@@ -60,13 +60,21 @@ describe("pairing page", () => {
   it("the page's request shape pairs a browser token that works on a hub route", async () => {
     hub = await createHubServer({ dataDir: dir, port: 0 });
     const { code } = createTokenStore(dir).mintPairingCode({ kind: "browser" });
-    const r = await fetch(`${hub.url}/v1/pair`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, label: "Browser: test", kind: "browser" }) });
+    const r = await fetch(`${hub.url}/v1/pair`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code, label: "Browser: test", kind: "browser" }),
+    });
     expect(r.status).toBe(200);
     const { token } = (await r.json()) as { token: string };
     expect((await fetch(`${hub.url}/v1/work?domain=${FIXTURE_DOMAIN}`, { headers: { Authorization: `Bearer ${token}` } })).status).toBe(200);
     expect((await fetch(`${hub.url}/v1/work?domain=${FIXTURE_DOMAIN}`)).status).toBe(401);
     // single use, and the page can show why
-    const again = await fetch(`${hub.url}/v1/pair`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, label: "x", kind: "browser" }) });
+    const again = await fetch(`${hub.url}/v1/pair`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code, label: "x", kind: "browser" }),
+    });
     expect(again.status).toBe(401);
   });
 });
@@ -100,10 +108,19 @@ describe("pairing label and expiry", () => {
     let t = Date.now();
     hub = await createHubServer({ dataDir: dir, port: 0, now: () => t });
     const store = createTokenStore(dir, () => t);
-    const exchange = (code: string) => fetch(`${hub.url}/v1/pair`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, label: "page-label", kind: "browser" }) });
+    const exchange = (code: string) =>
+      fetch(`${hub.url}/v1/pair`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code, label: "page-label", kind: "browser" }),
+      });
     const { code } = store.mintPairingCode({ kind: "browser", label: "Alice's phone" });
     expect((await exchange(code)).status).toBe(200);
-    expect(createTokenStore(dir).list().map((x) => [x.kind, x.label])).toEqual([["browser", "Alice's phone"]]);
+    expect(
+      createTokenStore(dir)
+        .list()
+        .map((x) => [x.kind, x.label]),
+    ).toEqual([["browser", "Alice's phone"]]);
     expect((await exchange(code)).status).toBe(401);
     const { code: c2 } = store.mintPairingCode({ kind: "browser" });
     t += 11 * 60_000;
@@ -125,7 +142,12 @@ describe("pairing concurrency and logging", () => {
     console.log = (...a: unknown[]) => void logs.push(a.join(" "));
     try {
       const { code } = createTokenStore(dir).mintPairingCode({ kind: "browser", label: "Stored label" });
-      const post = () => fetch(`${hub.url}/v1/pair`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, label: "Client label", kind: "browser" }) });
+      const post = () =>
+        fetch(`${hub.url}/v1/pair`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code, label: "Client label", kind: "browser" }),
+        });
       const rs = await Promise.all([post(), post()]);
       const ok = rs.filter((r) => r.status === 200);
       expect(ok).toHaveLength(1);

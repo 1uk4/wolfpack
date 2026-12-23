@@ -15,10 +15,7 @@ let memoryRoot: string;
 function sessionTopic(id: string, body: string, title = id, summary = `${id} summary`): void {
   const dir = join(memoryRoot, "sess-1");
   mkdirSync(dir, { recursive: true });
-  writeFileSync(
-    join(dir, `${id}.md`),
-    `---\nid: ${id}\ntitle: ${title}\nsummary: ${summary}\nupdated: 2026-10-20 10:00\n---\n\n${body}\n`,
-  );
+  writeFileSync(join(dir, `${id}.md`), `---\nid: ${id}\ntitle: ${title}\nsummary: ${summary}\nupdated: 2026-10-20 10:00\n---\n\n${body}\n`);
 }
 
 /** A body the durability gate holds back (a session log), and one it passes. */
@@ -132,13 +129,21 @@ describe("consolidate writes the session store into the den topic file", () => {
     renameSync(join(dir, "t1.md"), join(dir, "other.md"));
     sessionTopic("t1", "session v2");
     await consolidate();
-    expect(readDenTopics(den).filter((x) => x.id === "t1").map((x) => x.body)).toEqual(["session v2"]);
+    expect(
+      readDenTopics(den)
+        .filter((x) => x.id === "t1")
+        .map((x) => x.body),
+    ).toEqual(["session v2"]);
     expect(existsSync(join(dir, "t1.md"))).toBe(false);
 
     writeFileSync(join(dir, "other.md"), readFileSync(join(dir, "other.md"), "utf-8").replace("session v2", "stray edit"));
     sessionTopic("t1", "session v3");
     await consolidate();
-    expect(readDenTopics(den).filter((x) => x.id === "t1").map((x) => x.body)).toEqual(["session v3"]);
+    expect(
+      readDenTopics(den)
+        .filter((x) => x.id === "t1")
+        .map((x) => x.body),
+    ).toEqual(["session v3"]);
     expect(existsSync(join(dir, "t1.md"))).toBe(false);
   });
 
@@ -149,11 +154,27 @@ describe("consolidate writes the session store into the den topic file", () => {
     renameSync(join(dir, "t1.md"), join(dir, "other.md"));
     writeFileSync(join(dir, "other.md"), readFileSync(join(dir, "other.md"), "utf-8").replace("related: []", "related: []\nwork: work-wolfpack-X1"));
     sessionTopic("t1", "session v2");
-    const junk = { call: async (_s: string, schema: { parse: (v: unknown) => unknown }) => schema.parse({ contributions: [{ slug: "main", title: "Sweep performance", summary: "How the sweep budgets its time.", body: "## Design\nAll 120 tests pass on a real inbox item." }] }) } as unknown as Engine;
+    const junk = {
+      call: async (_s: string, schema: { parse: (v: unknown) => unknown }) =>
+        schema.parse({
+          contributions: [
+            {
+              slug: "main",
+              title: "Sweep performance",
+              summary: "How the sweep budgets its time.",
+              body: "## Design\nAll 120 tests pass on a real inbox item.",
+            },
+          ],
+        }),
+    } as unknown as Engine;
     const kbRoots = { kbBase: join(root, "kb"), opsRoot: join(root, "ops"), denLocal: join(den, "kb") };
     await consolidateSession({
-      engine: junk, den: { denRoot: den, wolfName: WOLF }, memoryRoot, sessionId: "sess-1",
-      kbRoots: kbRoots, kb: kbFor(kbRoots),
+      engine: junk,
+      den: { denRoot: den, wolfName: WOLF },
+      memoryRoot,
+      sessionId: "sess-1",
+      kbRoots: kbRoots,
+      kb: kbFor(kbRoots),
     });
     const all = readDenTopics(den).filter((x) => x.id === "t1");
     expect(all.map((x) => [x.promotable, x.work])).toEqual([[false, "work-wolfpack-X1"]]);

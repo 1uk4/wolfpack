@@ -15,12 +15,15 @@ beforeEach(() => {
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 const file = () => join(dir, "auto-update", "run-now");
-const exec = (loaded: boolean, kick = 0) => async (argv: string[]) => {
-  calls.push(argv);
-  return { code: argv[0] === "print" ? (loaded ? 0 : 113) : kick, stdout: "" };
-};
+const exec =
+  (loaded: boolean, kick = 0) =>
+  async (argv: string[]) => {
+    calls.push(argv);
+    return { code: argv[0] === "print" ? (loaded ? 0 : 113) : kick, stdout: "" };
+  };
 const statusFile = () => join(dir, "auto-update", "status.json");
-const mk = (e: ReturnType<typeof exec>, now = 1_000_000) => createMacUpdate({ platform: "darwin", uid: 501, exec: e, runNowFile: file(), statusFile: statusFile(), now: () => now });
+const mk = (e: ReturnType<typeof exec>, now = 1_000_000) =>
+  createMacUpdate({ platform: "darwin", uid: 501, exec: e, runNowFile: file(), statusFile: statusFile(), now: () => now });
 
 describe("Mac update.run", () => {
   it("is not offered off darwin or without a user id", () => {
@@ -53,12 +56,22 @@ describe("Mac update.run", () => {
     const r = await mk(exec(true)).start();
     expect(r).toEqual({ ok: true });
     expect(readFileSync(file(), "utf8").trim()).toBe("1000000");
-    expect(calls).toEqual([["print", "gui/501/com.wolfpack.auto-update"], ["kickstart", "gui/501/com.wolfpack.auto-update"]]);
+    expect(calls).toEqual([
+      ["print", "gui/501/com.wolfpack.auto-update"],
+      ["kickstart", "gui/501/com.wolfpack.auto-update"],
+    ]);
   });
 
   it("reads the domain error from stderr too: no desktop session, even with a fallback available", async () => {
     const noGui = async (argv: string[]) => ({ code: argv[0] === "print" ? 113 : 0, stdout: "", stderr: "Could not find domain for gui/501" });
-    const r = await createMacUpdate({ platform: "darwin", uid: 501, exec: noGui, runNowFile: file(), statusFile: statusFile(), spawnDetached: () => true })!.start();
+    const r = await createMacUpdate({
+      platform: "darwin",
+      uid: 501,
+      exec: noGui,
+      runNowFile: file(),
+      statusFile: statusFile(),
+      spawnDetached: () => true,
+    })!.start();
     expect((r as { message: string }).message).toMatch(/signed in|desktop session/);
   });
 
@@ -71,7 +84,8 @@ describe("Mac update.run", () => {
   it("kicks the launchd agent when installed, and otherwise starts a detached run; never both", async () => {
     let spawned = 0;
     const spawnDetached = () => (spawned++, true);
-    const mkd = (e: ReturnType<typeof exec>) => createMacUpdate({ platform: "darwin", uid: 501, exec: e, runNowFile: file(), statusFile: statusFile(), now: () => 1_000_000, spawnDetached });
+    const mkd = (e: ReturnType<typeof exec>) =>
+      createMacUpdate({ platform: "darwin", uid: 501, exec: e, runNowFile: file(), statusFile: statusFile(), now: () => 1_000_000, spawnDetached });
     expect(await mkd(exec(true)).start()).toEqual({ ok: true });
     expect(spawned).toBe(0);
     calls = [];
@@ -93,7 +107,10 @@ describe("Mac update.run", () => {
   it("is a command a Mac workerd advertises, and an overlapping second click is update_busy", async () => {
     let release: () => void = () => {};
     const gate = new Promise<void>((r) => (release = r));
-    const slow = async (argv: string[]) => { if (argv[0] === "kickstart") await gate; return { code: 0, stdout: "" }; };
+    const slow = async (argv: string[]) => {
+      if (argv[0] === "kickstart") await gate;
+      return { code: 0, stdout: "" };
+    };
     const runner = createCommandRunner({ macUpdate: mk(slow) });
     expect(runner.supported()).toContain("update.run");
     const cmd = { t: "cmd", id: "c-1", kind: "update.run", args: { component: "workerd" } } as LinkCmd;

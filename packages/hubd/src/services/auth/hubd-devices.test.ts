@@ -35,7 +35,11 @@ const list = (t: string) => fetch(`${hub.url}/v1/tokens`, { headers: auth(t) });
 
 describe("device management routes", () => {
   it("401 without a valid token on all three routes", async () => {
-    for (const [m, p] of [["GET", "/v1/tokens"], ["DELETE", "/v1/tokens/tok-x"], ["POST", "/v1/tokens/pairing-codes"]] as const) {
+    for (const [m, p] of [
+      ["GET", "/v1/tokens"],
+      ["DELETE", "/v1/tokens/tok-x"],
+      ["POST", "/v1/tokens/pairing-codes"],
+    ] as const) {
       expect((await fetch(`${hub.url}${p}`, { method: m })).status, p).toBe(401);
       expect((await fetch(`${hub.url}${p}`, { method: m, headers: auth("nope") })).status, p).toBe(401);
     }
@@ -98,7 +102,12 @@ describe("device management routes", () => {
     const reader = ev.body!.getReader();
     await fetch(`${hub.url}/v1/tokens/${b.tokenId}`, { method: "DELETE", headers: auth(a.token) });
     const end = await Promise.race([
-      (async () => { for (;;) { const { done } = await reader.read().catch(() => ({ done: true })); if (done) return "closed"; } })(),
+      (async () => {
+        for (;;) {
+          const { done } = await reader.read().catch(() => ({ done: true }));
+          if (done) return "closed";
+        }
+      })(),
       new Promise((res) => setTimeout(() => res("open"), 3000)),
     ]);
     ac.abort();
@@ -107,13 +116,24 @@ describe("device management routes", () => {
 
   it("mints a single-use browser pairing code that redeems into a listed device", async () => {
     const a = await device("browser", "A");
-    const r = await fetch(`${hub.url}/v1/tokens/pairing-codes`, { method: "POST", headers: { ...auth(a.token), "Content-Type": "application/json" }, body: JSON.stringify({ label: "Tablet" }) });
+    const r = await fetch(`${hub.url}/v1/tokens/pairing-codes`, {
+      method: "POST",
+      headers: { ...auth(a.token), "Content-Type": "application/json" },
+      body: JSON.stringify({ label: "Tablet" }),
+    });
     expect(r.status).toBe(200);
     const { code, expiresAt } = (await r.json()) as { code: string; expiresAt: string };
     expect(Date.parse(expiresAt)).toBeGreaterThan(clock);
-    const p = await fetch(`${hub.url}/v1/pair`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, label: "ignored" }) });
+    const p = await fetch(`${hub.url}/v1/pair`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code, label: "ignored" }),
+    });
     expect(p.status).toBe(200);
-    expect((await fetch(`${hub.url}/v1/pair`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, label: "x" }) })).status).toBe(401);
+    expect(
+      (await fetch(`${hub.url}/v1/pair`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, label: "x" }) }))
+        .status,
+    ).toBe(401);
     const { items: devices } = (await (await list(a.token)).json()) as { items: { label: string }[] };
     expect(devices.map((d) => d.label)).toContain("Tablet");
     // no body at all also works
@@ -130,15 +150,21 @@ describe("device management routes", () => {
     expect((await fetch(`${hub.url}/v1/tokens/pairing-codes`, { method: "POST", headers: auth(a.token) })).status).toBe(200);
   });
 
-  const mint = (t: string, body: unknown = {}) => fetch(`${hub.url}/v1/tokens/pairing-codes`, { method: "POST", headers: { ...auth(t), "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  const redeem = async (code: string, label: string) => ((await (await fetch(`${hub.url}/v1/pair`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, label }) })).json()) as { token: string; tokenId: string });
+  const mint = (t: string, body: unknown = {}) =>
+    fetch(`${hub.url}/v1/tokens/pairing-codes`, { method: "POST", headers: { ...auth(t), "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const redeem = async (code: string, label: string) =>
+    (await (
+      await fetch(`${hub.url}/v1/pair`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, label }) })
+    ).json()) as { token: string; tokenId: string };
   const del = (t: string, id: string, q = "") => fetch(`${hub.url}/v1/tokens/${id}${q}`, { method: "DELETE", headers: auth(t) });
-  const devs = async (t: string) => ((await (await list(t)).json()) as { items: { id: string; label: string; addedBy: string | null; addedById: string | null }[] }).items;
+  const devs = async (t: string) =>
+    ((await (await list(t)).json()) as { items: { id: string; label: string; addedBy: string | null; addedById: string | null }[] }).items;
 
   it("a mint body naming kind or hostId (or anything else) is rejected 400, nothing minted", async () => {
     const a = await device("browser", "A");
-    for (const body of [{ kind: "worker" }, { kind: "console" }, { hostId: "vps-1" }, { label: "x", extra: 1 }]) expect((await mint(a.token, body)).status, JSON.stringify(body)).toBe(400);
-        expect(store.list().length).toBe(1);
+    for (const body of [{ kind: "worker" }, { kind: "console" }, { hostId: "vps-1" }, { label: "x", extra: 1 }])
+      expect((await mint(a.token, body)).status, JSON.stringify(body)).toBe(400);
+    expect(store.list().length).toBe(1);
   });
 
   it("records provenance: addedBy is the minting device's label; CLI-minted and pre-provenance tokens show null and keep working", async () => {
@@ -199,8 +225,13 @@ describe("device management routes", () => {
     expect((await list(c2.token)).status).toBe(200);
   });
 
-  const owner = async (label: string) => { const d = await device("browser", label); store.setOwner(d.tokenId, true); return d; };
-  const child = async (parent: { token: string }, label: string) => redeem(((await (await mint(parent.token, { label })).json()) as { code: string }).code, "x");
+  const owner = async (label: string) => {
+    const d = await device("browser", label);
+    store.setOwner(d.tokenId, true);
+    return d;
+  };
+  const child = async (parent: { token: string }, label: string) =>
+    redeem(((await (await mint(parent.token, { label })).json()) as { code: string }).code, "x");
 
   it("a minter revokes its child and grandchild; a token that is neither is refused 403 and nothing is revoked", async () => {
     const root = await device("browser", "Root");

@@ -1,9 +1,9 @@
-import { clsx, type ClassValue } from "clsx"
-import { extendTailwindMerge } from "tailwind-merge"
+import { clsx, type ClassValue } from "clsx";
+import { extendTailwindMerge } from "tailwind-merge";
 
 // The phone shell primitives (top of app/globals.css) are custom utilities twMerge does not know:
 // register them in the height / padding groups so a later h-full or pt-4 still overrides them.
-const isVpPercent = (v: string) => /^\d+$/.test(v)
+const isVpPercent = (v: string) => /^\d+$/.test(v);
 const twMerge = extendTailwindMerge({
   extend: {
     classGroups: {
@@ -14,8 +14,8 @@ const twMerge = extendTailwindMerge({
       pb: [{ pb: ["safe"] }],
     },
   },
-})
+});
 
 export function cn(...inputs: ClassValue[]) {
-  return twMerge(clsx(inputs))
+  return twMerge(clsx(inputs));
 }

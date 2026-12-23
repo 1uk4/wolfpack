@@ -32,8 +32,22 @@ describe("usage ops through the SDK", () => {
   it("a machine posts its own day, a re-post replaces it, and the owner reads rows (since/until, paging) and stats", async () => {
     const r = await rig();
     const row = { wolf: "ranger", step: "chat", ...M } as const;
-    expect(await r.machine.usage.record({ body: { machine: "alpha", day: "2026-12-01", rows: [row, { ...row, step: "tidy" }] } })).toEqual({ rows: 2, replaced: false });
-    expect(await r.machine.usage.record({ body: { machine: "alpha", day: "2026-12-01", rows: [{ ...row, calls: 7 }, { ...row, step: "tidy" }] } })).toEqual({ rows: 2, replaced: true });
+    expect(await r.machine.usage.record({ body: { machine: "alpha", day: "2026-12-01", rows: [row, { ...row, step: "tidy" }] } })).toEqual({
+      rows: 2,
+      replaced: false,
+    });
+    expect(
+      await r.machine.usage.record({
+        body: {
+          machine: "alpha",
+          day: "2026-12-01",
+          rows: [
+            { ...row, calls: 7 },
+            { ...row, step: "tidy" },
+          ],
+        },
+      }),
+    ).toEqual({ rows: 2, replaced: true });
     await r.machine.usage.record({ body: { machine: "alpha", day: "2026-12-02", rows: [row] } });
 
     const first = await r.owner.usage.list({ query: { since: "2026-12-01", until: "2026-12-02", limit: 2 } });

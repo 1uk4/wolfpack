@@ -37,13 +37,17 @@ d("browser extension (live)", () => {
         return res.end('{"ok":true}');
       }
       res.writeHead(200, { "content-type": "text/html" });
-      res.end(`<title>hello</title><h1 id=h>Hi</h1><input id=i><script>console.log("from-page");fetch("/api",{headers:{authorization:"Bearer TOPSECRET"}})</script>`);
+      res.end(
+        `<title>hello</title><h1 id=h>Hi</h1><input id=i><script>console.log("from-page");fetch("/api",{headers:{authorization:"Bearer TOPSECRET"}})</script>`,
+      );
     });
     // Minimal RFC 6455 handshake: enough for the page to see onopen. Records every upgrade that reaches it.
     server.on("upgrade", (req, socket) => {
       wsHits.push(String(req.headers.host));
       const key = String(req.headers["sec-websocket-key"]);
-      const accept = createHash("sha1").update(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest("base64");
+      const accept = createHash("sha1")
+        .update(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")
+        .digest("base64");
       socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
     });
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
@@ -84,7 +88,8 @@ d("browser extension (live)", () => {
 
   it("sizes only the calling thread's tab with width, reports it, and resets after browser_close", async () => {
     const ext = createBrowserExtension({ enabled: true, allowHosts: ["127.0.0.1"] }, { wolfDen: den, wolfName: "w", domains: [], wolfConfig: {} });
-    const call = (name: string, args: any, id: number) => ext.tools!.find((t) => t.name === name)!.execute(args, { cwd: "/", wolfDen: den, wolfName: "w", conversationId: id });
+    const call = (name: string, args: any, id: number) =>
+      ext.tools!.find((t) => t.name === name)!.execute(args, { cwd: "/", wolfDen: den, wolfName: "w", conversationId: id });
     const size = async (id: number) => (await call("browser_eval", { expression: "innerWidth + 'x' + innerHeight" }, id)).content[0].text;
     const phone = await call("browser_goto", { url: base + "/", width: 390 }, 1);
     expect(phone.content[0].text).toMatch(/Viewport: 390x844/);
@@ -105,14 +110,20 @@ d("browser extension (live): WebSockets", () => {
   it("blocks a ws:// to an internal host from a page; an allowlisted one is not blocked", async () => {
     const den = mkdtempSync(join(tmpdir(), "wolf-browser-den-"));
     const hits: string[] = [];
-    const srv = createServer((_q, res) => { res.writeHead(200, { "content-type": "text/html" }); res.end("<title>p</title>"); });
+    const srv = createServer((_q, res) => {
+      res.writeHead(200, { "content-type": "text/html" });
+      res.end("<title>p</title>");
+    });
     const wss = new WebSocketServer({ server: srv });
-    wss.on("connection", (_sock, req) => { hits.push(String(req.headers.host)); });
+    wss.on("connection", (_sock, req) => {
+      hits.push(String(req.headers.host));
+    });
     await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
     const port = (srv.address() as AddressInfo).port;
     // The page host (localhost) is allowlisted; the ws target 127.0.0.1 is NOT: it must be refused.
     const s = new BrowserSession(den, { allowHosts: ["localhost"], timeoutMs: 15000 });
-    const probe = (u: string) => `new Promise(r => { const w = new WebSocket(${JSON.stringify(u)}); w.onopen = () => r("open"); w.onclose = () => r("closed"); w.onerror = () => r("error"); setTimeout(() => r("timeout"), 5000); })`;
+    const probe = (u: string) =>
+      `new Promise(r => { const w = new WebSocket(${JSON.stringify(u)}); w.onopen = () => r("open"); w.onclose = () => r("closed"); w.onerror = () => r("error"); setTimeout(() => r("timeout"), 5000); })`;
     try {
       await s.thread().run(() => s.thread().goto(`http://localhost:${port}/`));
       const blocked = await s.thread().run(() => s.thread().evaluate(probe(`ws://127.0.0.1:${port}/`)));
@@ -185,7 +196,10 @@ d("browser extension (live): resilience and fetch path", () => {
   }, 60000);
 
   it("a busy loop times out, the queue moves on, and browser_close still works", async () => {
-    const ext = createBrowserExtension({ enabled: true, allowHosts: ["127.0.0.1"], timeoutMs: 2000 }, { wolfDen: den, wolfName: "w", domains: [], wolfConfig: {} });
+    const ext = createBrowserExtension(
+      { enabled: true, allowHosts: ["127.0.0.1"], timeoutMs: 2000 },
+      { wolfDen: den, wolfName: "w", domains: [], wolfConfig: {} },
+    );
     const tool = (n: string) => ext.tools!.find((t) => t.name === n)!;
     const tctx = { cwd: "/", wolfDen: den, wolfName: "w", conversationId: 1 };
     try {
@@ -256,8 +270,10 @@ d("browser extension (live): allowlisted hosts use the browser's own network", (
     await new Promise((r) => srv.close(r));
     rmSync(den, { recursive: true, force: true });
   });
-  const sse = (u: string) => `new Promise(r => { const e = new EventSource(${JSON.stringify(u)}); e.onmessage = (m) => { e.close(); r(m.data); }; e.onerror = () => { e.close(); r("error"); }; setTimeout(() => r("timeout"), 5000); })`;
-  const ws = (u: string) => `new Promise(r => { const w = new WebSocket(${JSON.stringify(u)}); w.onopen = () => w.send("hi"); w.onmessage = (m) => { w.close(); r(m.data); }; w.onclose = () => r("closed"); w.onerror = () => r("error"); setTimeout(() => r("timeout"), 5000); })`;
+  const sse = (u: string) =>
+    `new Promise(r => { const e = new EventSource(${JSON.stringify(u)}); e.onmessage = (m) => { e.close(); r(m.data); }; e.onerror = () => { e.close(); r("error"); }; setTimeout(() => r("timeout"), 5000); })`;
+  const ws = (u: string) =>
+    `new Promise(r => { const w = new WebSocket(${JSON.stringify(u)}); w.onopen = () => w.send("hi"); w.onmessage = (m) => { w.close(); r(m.data); }; w.onclose = () => r("closed"); w.onerror = () => r("error"); setTimeout(() => r("timeout"), 5000); })`;
 
   it("delivers server-sent events and echoes WebSocket messages on an allowlisted host", async () => {
     const s = new BrowserSession(den, { allowHosts: ["127.0.0.1"], timeoutMs: 15000 });
@@ -291,7 +307,9 @@ d("browser extension (live): allowlisted hosts use the browser's own network", (
     const s = new BrowserSession(den, { allowHosts: ["127.0.0.1"], timeoutMs: 15000 });
     try {
       await s.thread().run(() => s.thread().goto(`http://127.0.0.1:${port}/`));
-      const r = await s.thread().run(() => s.thread().evaluate(`fetch("/events", { headers: { accept: "text/event-stream" } }).then(() => "ok").catch(() => "failed")`));
+      const r = await s
+        .thread()
+        .run(() => s.thread().evaluate(`fetch("/events", { headers: { accept: "text/event-stream" } }).then(() => "ok").catch(() => "failed")`));
       expect(r).toBe("failed");
       expect(s.thread().blockedRequests().join("\n")).toMatch(/event-stream/);
     } finally {
@@ -338,7 +356,10 @@ d("browser extension (live): per-thread tabs", () => {
     srv = createServer((req, res) => {
       const name = (req.url ?? "/").replace(/^\//, "").split("?")[0] || "root";
       if (name === "slow") {
-        return setTimeout(() => { res.writeHead(200, { "content-type": "text/html" }); res.end("<title>slow</title>"); }, 1500);
+        return setTimeout(() => {
+          res.writeHead(200, { "content-type": "text/html" });
+          res.end("<title>slow</title>");
+        }, 1500);
       }
       res.writeHead(200, { "content-type": "text/html" });
       if (name === "blocker") return res.end(`<title>blocker</title><script>fetch("http://169.254.169.254/latest").catch(() => {})</script>`);
@@ -385,7 +406,14 @@ d("browser extension (live): per-thread tabs", () => {
       await slow;
       expect(order).toEqual(["fast", "slow"]);
       const seq: number[] = [];
-      await Promise.all([1, 2, 3].map((n) => a.run(async () => { await new Promise((r) => setTimeout(r, 50 * (4 - n))); seq.push(n); })));
+      await Promise.all(
+        [1, 2, 3].map((n) =>
+          a.run(async () => {
+            await new Promise((r) => setTimeout(r, 50 * (4 - n)));
+            seq.push(n);
+          }),
+        ),
+      );
       expect(seq).toEqual([1, 2, 3]);
     } finally {
       await s.close();
@@ -484,7 +512,13 @@ d("browser extension (live): per-thread tabs", () => {
       const a = s.thread("1");
       await a.run(() => a.goto(base + "/alpha"));
       let started = false;
-      const slow = a.run(() => new Promise((r) => { started = true; setTimeout(r, 300); }));
+      const slow = a.run(
+        () =>
+          new Promise((r) => {
+            started = true;
+            setTimeout(r, 300);
+          }),
+      );
       while (!started) await new Promise((r) => setTimeout(r, 5));
       const queued = a.run(() => a.goto(base + "/beta"));
       const settled = expect(queued).rejects.toThrow(/tab closed/i);
@@ -519,7 +553,13 @@ d("browser extension (live): per-thread tabs", () => {
       const a = s.thread("1");
       await a.run(() => a.goto(base + "/alpha"));
       let started = false;
-      const slow = a.run(() => new Promise((r) => { started = true; setTimeout(r, 300); }));
+      const slow = a.run(
+        () =>
+          new Promise((r) => {
+            started = true;
+            setTimeout(r, 300);
+          }),
+      );
       while (!started) await new Promise((r) => setTimeout(r, 5));
       const queued = a.run(() => a.goto(base + "/beta"));
       const settled = expect(queued).rejects.toThrow(/tab closed/i);
@@ -553,7 +593,9 @@ d("browser extension (live): per-thread tabs", () => {
     const s = mk({ maxTabs: 2 });
     try {
       let peak = 0;
-      const poll = setInterval(() => { peak = Math.max(peak, s.pageCount()); }, 5);
+      const poll = setInterval(() => {
+        peak = Math.max(peak, s.pageCount());
+      }, 5);
       const threads = ["1", "2", "3", "4"].map((id) => s.thread(id));
       await Promise.allSettled(threads.map((t) => t.run(() => t.goto(base + "/c"))));
       clearInterval(poll);
@@ -580,7 +622,10 @@ d("browser extension (live): per-thread tabs", () => {
   }, 60000);
 
   it("tools use the calling thread's conversationId, and browser_close closes only that thread", async () => {
-    const ext = createBrowserExtension({ enabled: true, allowHosts: ["127.0.0.1"], timeoutMs: 15000 }, { wolfDen: den, wolfName: "w", domains: [], wolfConfig: {} });
+    const ext = createBrowserExtension(
+      { enabled: true, allowHosts: ["127.0.0.1"], timeoutMs: 15000 },
+      { wolfDen: den, wolfName: "w", domains: [], wolfConfig: {} },
+    );
     const tool = (n: string) => ext.tools!.find((t) => t.name === n)!;
     const t1 = { cwd: "/", wolfDen: den, wolfName: "w", conversationId: 1 };
     const t2 = { ...t1, conversationId: 2 };
@@ -593,7 +638,9 @@ d("browser extension (live): per-thread tabs", () => {
       expect((await tool("browser_eval").execute({ expression: "document.title" }, t2)).content[0].text).toBe("beta");
       // a conversationId that is not a finite number falls back to the "default" tab
       await tool("browser_goto").execute({ url: base + "/gamma" }, { ...t1, conversationId: NaN });
-      expect((await tool("browser_eval").execute({ expression: "document.title" }, { cwd: "/", wolfDen: den, wolfName: "w" } as any)).content[0].text).toBe("gamma");
+      expect((await tool("browser_eval").execute({ expression: "document.title" }, { cwd: "/", wolfDen: den, wolfName: "w" } as any)).content[0].text).toBe(
+        "gamma",
+      );
     } finally {
       await ext.lifecycle?.stop?.();
     }
@@ -617,7 +664,9 @@ d("browser extension (live): tab guard", () => {
       res.end("<title>p</title>");
     });
     wss = new WebSocketServer({ server: srv });
-    wss.on("connection", (_sock, req) => { wsHits.push(String(req.headers.host)); });
+    wss.on("connection", (_sock, req) => {
+      wsHits.push(String(req.headers.host));
+    });
     await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
     port = (srv.address() as AddressInfo).port;
   });
@@ -629,7 +678,8 @@ d("browser extension (live): tab guard", () => {
   });
   // page host localhost is allowlisted; the ws target 127.0.0.1 is NOT
   const mk = (extra: object = {}) => new BrowserSession(mkdtempSync(join(den, "s-")), { allowHosts: ["localhost"], timeoutMs: 15000, ...extra });
-  const probe = (u: string) => `new Promise(r => { const w = new WebSocket(${JSON.stringify(u)}); w.onopen = () => r("open"); w.onclose = () => r("closed"); w.onerror = () => r("error"); setTimeout(() => r("timeout"), 3000); })`;
+  const probe = (u: string) =>
+    `new Promise(r => { const w = new WebSocket(${JSON.stringify(u)}); w.onopen = () => r("open"); w.onclose = () => r("closed"); w.onerror = () => r("error"); setTimeout(() => r("timeout"), 3000); })`;
 
   it("blocks a WebSocket to a non-allowlisted host from a second tab and from a popup", async () => {
     const s = mk();
@@ -674,20 +724,26 @@ d("browser extension (live): tab guard", () => {
       const clicks: Record<string, number> = { b1: 0, b2: 0 };
       let lastClick = Date.now();
       const stats = () => `clicks b1=${clicks.b1} b2=${clicks.b2}, last click ${Date.now() - lastClick} ms ago`;
-      const phase = <T,>(name: string, ms: number, p: Promise<T>): Promise<T> => {
+      const phase = <T>(name: string, ms: number, p: Promise<T>): Promise<T> => {
         let timer: NodeJS.Timeout | undefined;
-        const limit = new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new Error(`phase "${name}" still running after ${ms} ms (${s.pageCount()} pages, ${stats()})`)), ms); });
+        const limit = new Promise<never>((_, rej) => {
+          timer = setTimeout(() => rej(new Error(`phase "${name}" still running after ${ms} ms (${s.pageCount()} pages, ${stats()})`)), ms);
+        });
         return Promise.race([p, limit]).finally(() => clearTimeout(timer));
       };
       const url = `http://localhost:${port}/`;
       const openers = [s.thread("b1"), s.thread("b2")];
-      await phase("set up the two opener tabs", 15000, (async () => {
-        for (const o of openers) {
-          await o.run(() => o.goto(url));
-          // a click is a user gesture, so Chromium lets the popup open (a bare window.open() would be blocked)
-          await o.run(() => o.evaluate(`(document.body.innerHTML = '<a id=l target=_blank rel=noopener href="/">x</a>', 1)`));
-        }
-      })());
+      await phase(
+        "set up the two opener tabs",
+        15000,
+        (async () => {
+          for (const o of openers) {
+            await o.run(() => o.goto(url));
+            // a click is a user gesture, so Chromium lets the popup open (a bare window.open() would be blocked)
+            await o.run(() => o.evaluate(`(document.body.innerHTML = '<a id=l target=_blank rel=noopener href="/">x</a>', 1)`));
+          }
+        })(),
+      );
       // Each opener keeps clicking (one popup per click) for as long as the four tabs are opening, and at least 3 times,
       // so popups really arrive while tabs open. The work follows the opens instead of being a fixed count.
       let opensDone = false;
@@ -702,10 +758,18 @@ d("browser extension (live): tab guard", () => {
       storm.forEach((p) => p.catch(() => undefined));
       await new Promise((r) => setTimeout(r, 100));
       const opening = [s.thread("a1"), s.thread("a2"), s.thread("a3"), s.thread("a4")];
-      await phase("open four tabs during the popup storm", 20000, Promise.race([
-        (async () => { for (const t of opening) await t.run(() => t.goto(url)); })(),
-        Promise.all(storm).then(() => { throw new Error("popup storm ended before the tabs finished opening"); }),
-      ]));
+      await phase(
+        "open four tabs during the popup storm",
+        20000,
+        Promise.race([
+          (async () => {
+            for (const t of opening) await t.run(() => t.goto(url));
+          })(),
+          Promise.all(storm).then(() => {
+            throw new Error("popup storm ended before the tabs finished opening");
+          }),
+        ]),
+      );
       opensDone = true;
       await phase("finish the popup storm", 20000, Promise.all(storm));
       const deadline = Date.now() + 5000;
@@ -744,7 +808,10 @@ d("browser extension (live): preview slot sign-in", () => {
   let den = "";
   beforeAll(async () => {
     den = mkdtempSync(join(tmpdir(), "wolf-browser-den-"));
-    other = createServer((_q, res) => { res.writeHead(200, { "content-type": "text/html" }); res.end("<title>pair</title>"); });
+    other = createServer((_q, res) => {
+      res.writeHead(200, { "content-type": "text/html" });
+      res.end("<title>pair</title>");
+    });
     await new Promise<void>((r) => other.listen(0, "127.0.0.1", r));
     otherPort = (other.address() as AddressInfo).port;
     srv = createServer((req, res) => {
@@ -752,7 +819,9 @@ d("browser extension (live): preview slot sign-in", () => {
       if (req.url === "/away") return res.end(`<title>away</title><script>location.replace("http://127.0.0.1:${otherPort}/pair")</script>`);
       if (req.url?.startsWith("/pair")) {
         // like the console's /pair page: store the fragment token, strip it, go home (and, badly, log it)
-        return res.end(`<title>pair</title><script>const t=new URLSearchParams(location.hash.slice(1)).get("token");if(t){localStorage.setItem("wolfpack.hub.token",t);console.log("paired with "+t);history.replaceState(null,"","/pair");location.replace("/")}</script>`);
+        return res.end(
+          `<title>pair</title><script>const t=new URLSearchParams(location.hash.slice(1)).get("token");if(t){localStorage.setItem("wolfpack.hub.token",t);console.log("paired with "+t);history.replaceState(null,"","/pair");location.replace("/")}</script>`,
+        );
       }
       if (req.url === "/plain") return res.end("<title>plain</title>");
       res.end(`<title>console</title><script>if(!localStorage.getItem("wolfpack.hub.token"))location.replace("/pair")</script>`);
@@ -771,7 +840,10 @@ d("browser extension (live): preview slot sign-in", () => {
 
   it("signs the browser in on a slot port and the token never reaches any output", async () => {
     const calls: number[] = [];
-    const s = mk(async (p) => { calls.push(p); return { ok: true, url: `http://127.0.0.1:${p}/pair#token=${TOKEN}` }; });
+    const s = mk(async (p) => {
+      calls.push(p);
+      return { ok: true, url: `http://127.0.0.1:${p}/pair#token=${TOKEN}` };
+    });
     try {
       const a = s.thread("1");
       const out = [await a.run(() => a.goto(`http://127.0.0.1:${port}/`))];
@@ -796,7 +868,10 @@ d("browser extension (live): preview slot sign-in", () => {
 
   it("reports 'slot sign-in failed' once, leaves the page on /pair, and does not retry", async () => {
     const calls: number[] = [];
-    const s = mk(async (p) => { calls.push(p); return { ok: false, error: `no hub token (see #token=${TOKEN})\nsecond line` }; });
+    const s = mk(async (p) => {
+      calls.push(p);
+      return { ok: false, error: `no hub token (see #token=${TOKEN})\nsecond line` };
+    });
     try {
       const a = s.thread("1");
       const res = await a.run(() => a.goto(`http://127.0.0.1:${port}/`));
@@ -813,7 +888,10 @@ d("browser extension (live): preview slot sign-in", () => {
 
   it("does not mint a token when the page does not land on /pair", async () => {
     const calls: number[] = [];
-    const s = mk(async (p) => { calls.push(p); return { ok: true, url: `http://127.0.0.1:${p}/pair#token=${TOKEN}` }; });
+    const s = mk(async (p) => {
+      calls.push(p);
+      return { ok: true, url: `http://127.0.0.1:${p}/pair#token=${TOKEN}` };
+    });
     try {
       const a = s.thread("1");
       // empty storage but the page stays where it is: nothing to sign in to, so no token is minted
@@ -842,7 +920,10 @@ d("browser extension (live): preview slot sign-in", () => {
 
   it("does not pair when the page lands on a /pair of another origin", async () => {
     const calls: number[] = [];
-    const s = mk(async (p) => { calls.push(p); return { ok: true, url: `http://127.0.0.1:${p}/pair#token=${TOKEN}` }; });
+    const s = mk(async (p) => {
+      calls.push(p);
+      return { ok: true, url: `http://127.0.0.1:${p}/pair#token=${TOKEN}` };
+    });
     try {
       const a = s.thread("1");
       const res = await a.run(() => a.goto(`http://127.0.0.1:${port}/away`));
@@ -874,7 +955,10 @@ d("browser extension (live): preview slot sign-in", () => {
   }, 60000);
 
   it("tool errors are scrubbed at the single exit point (a thrown eval message carrying a token fragment)", async () => {
-    const ext = createBrowserExtension({ enabled: true, allowHosts: ["127.0.0.1"], timeoutMs: 15000 }, { wolfDen: mkdtempSync(join(den, "e-")), wolfName: "w", domains: [], wolfConfig: {} });
+    const ext = createBrowserExtension(
+      { enabled: true, allowHosts: ["127.0.0.1"], timeoutMs: 15000 },
+      { wolfDen: mkdtempSync(join(den, "e-")), wolfName: "w", domains: [], wolfConfig: {} },
+    );
     const tool = (n: string) => ext.tools!.find((x) => x.name === n)!;
     const tc = { cwd: "/", wolfDen: den, wolfName: "w", conversationId: 1 };
     try {
@@ -902,7 +986,10 @@ d("browser extension (live): preview slot sign-in", () => {
       else process.env.HOME = prev;
       rmSync(home, { recursive: true, force: true });
     });
-    const script = (body: string) => { mkdirSync(bin, { recursive: true }); writeFileSync(join(bin, "runtime-preview.mjs"), body); };
+    const script = (body: string) => {
+      mkdirSync(bin, { recursive: true });
+      writeFileSync(join(bin, "runtime-preview.mjs"), body);
+    };
 
     it("runs exactly `slot pair <port> --print-url` and takes the URL from the last non-empty stdout line", async () => {
       script(`const a = process.argv.slice(2); if (a.join(" ") !== "slot pair " + a[2] + " --print-url" || a.length !== 4) { console.error("bad argv " + a.join(" ")); process.exit(2); }
@@ -925,7 +1012,16 @@ console.log("note: minted"); console.log("http://127.0.0.1:" + a[2] + "/pair#tok
 describe("browser extension (no browser needed)", () => {
   it("isSlotUrl accepts only http(s) loopback hosts on ports 3231-3234", () => {
     const yes = ["http://127.0.0.1:3231/", "http://127.0.0.1:3234/x?y=1", "http://localhost:3232/", "https://localhost:3233/"];
-    const no = ["http://127.0.0.1:3230/", "http://127.0.0.1:3235/", "http://127.0.0.1.evil.com:3231/", "http://10.0.0.1:3231/", "http://127.0.0.1/", "http://127.0.0.1:/", "file:///x", "not a url"];
+    const no = [
+      "http://127.0.0.1:3230/",
+      "http://127.0.0.1:3235/",
+      "http://127.0.0.1.evil.com:3231/",
+      "http://10.0.0.1:3231/",
+      "http://127.0.0.1/",
+      "http://127.0.0.1:/",
+      "file:///x",
+      "not a url",
+    ];
     expect(yes.map((u) => isSlotUrl(u))).toEqual([true, true, true, true]);
     expect(no.map((u) => isSlotUrl(u))).toEqual(no.map(() => false));
   });
@@ -943,7 +1039,14 @@ describe("browser extension (no browser needed)", () => {
     expect(createBrowserExtension({ enabled: false }, ctx).tools ?? []).toHaveLength(0);
     const on = createBrowserExtension({ enabled: true }, ctx);
     expect(on.tools?.map((t) => t.name)).toEqual([
-      "browser_goto", "browser_click", "browser_fill", "browser_eval", "browser_screenshot", "browser_console", "browser_network", "browser_close",
+      "browser_goto",
+      "browser_click",
+      "browser_fill",
+      "browser_eval",
+      "browser_screenshot",
+      "browser_console",
+      "browser_network",
+      "browser_close",
     ]);
     expect(on.runtimes).toEqual(["pi-durable"]);
   });
@@ -952,7 +1055,12 @@ describe("browser extension (no browser needed)", () => {
     const ctx = { wolfDen: "/nonexistent", wolfName: "w", domains: [], wolfConfig: {} };
     const ext = createBrowserExtension({ enabled: true, executablePath: "/nope/chrome" }, ctx);
     const tc = { cwd: "/", wolfDen: "/nonexistent", wolfName: "w", conversationId: 1 };
-    const cases: Array<[string, any]> = [["browser_goto", { url: "https://example.com", width: 100 }], ["browser_screenshot", { width: 5000 }], ["browser_screenshot", { width: 390, height: 99 }], ["browser_goto", { url: "https://example.com", width: 390.5 }]];
+    const cases: Array<[string, any]> = [
+      ["browser_goto", { url: "https://example.com", width: 100 }],
+      ["browser_screenshot", { width: 5000 }],
+      ["browser_screenshot", { width: 390, height: 99 }],
+      ["browser_goto", { url: "https://example.com", width: 390.5 }],
+    ];
     for (const [name, args] of cases) {
       const res = await ext.tools!.find((t) => t.name === name)!.execute(args, tc);
       expect(res.isError).toBe(true);

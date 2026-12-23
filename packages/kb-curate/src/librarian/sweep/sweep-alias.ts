@@ -26,10 +26,7 @@ export function claimHashes(body: string): { bodyHash: string; bodyShapeHash: st
  */
 export type AliasClaim = "skip" | "update-in-place" | "merge";
 
-export function aliasClaim(
-  reg: ReturnType<typeof foldRegistry>,
-  c: Pick<ParsedContribution, "from" | "denTopicId" | "body">,
-): AliasClaim {
+export function aliasClaim(reg: ReturnType<typeof foldRegistry>, c: Pick<ParsedContribution, "from" | "denTopicId" | "body">): AliasClaim {
   for (const topic of reg.values()) {
     const alias = topic.aliases.find((a) => a.wolf === c.from && a.denTopicId === c.denTopicId);
     if (!alias) continue;

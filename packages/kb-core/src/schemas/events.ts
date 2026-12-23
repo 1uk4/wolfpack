@@ -27,9 +27,7 @@ export const DecisionRoutingSchema = z.object({
   candidates: z.array(z.object({ id: z.string(), score: z.number() })),
   band: z.string().optional(),
   subject: z.object({ match: z.string(), valid: z.boolean(), reason: z.string().optional() }).optional(),
-  confirm: z
-    .object({ candidate: z.string(), score: z.number(), merge: z.boolean(), valid: z.boolean(), reason: z.string().optional() })
-    .optional(),
+  confirm: z.object({ candidate: z.string(), score: z.number(), merge: z.boolean(), valid: z.boolean(), reason: z.string().optional() }).optional(),
   /** The entry written. */
   target: z.string().optional(),
   warning: z.string().optional(),

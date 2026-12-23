@@ -6,7 +6,7 @@ export type UsageFilters = UsageFilterQuery;
 
 /** Drops empty filter values so they never reach the query string. */
 export function cleanFilters(f: UsageFilters): UsageFilters {
-	const out: Record<string, string> = {};
-	for (const [k, v] of Object.entries(f)) if (typeof v === "string" && v.trim() !== "") out[k] = v.trim();
-	return out as UsageFilters;
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(f)) if (typeof v === "string" && v.trim() !== "") out[k] = v.trim();
+  return out as UsageFilters;
 }

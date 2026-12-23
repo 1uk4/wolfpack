@@ -120,12 +120,7 @@ async function send(alert: Alert | undefined, msg: string): Promise<void> {
 }
 
 /** Record an infra failure: extend the backoff; alert once when entering it. */
-export async function noteInfraFailure(
-  roots: KbRoots,
-  err: unknown,
-  alert?: Alert,
-  nowMs = Date.now()
-): Promise<BackoffState> {
+export async function noteInfraFailure(roots: KbRoots, err: unknown, alert?: Alert, nowMs = Date.now()): Promise<BackoffState> {
   const prev = readBackoff(roots);
   const reason = (err instanceof Error ? err.message : String(err)).split("\n")[0].slice(0, 160);
   const consecutive = (prev?.consecutive ?? 0) + 1;

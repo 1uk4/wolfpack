@@ -35,7 +35,11 @@ export const PromptViewSchema = z.object({
   /** When the text is sent. */
   sentWhen: z.string().optional(),
   /** Typed parts located in `text` by marker strings or headings. Absent when the text has no markers. */
-  parts: z.array(z.object({ kind: z.enum(["role", "task", "inputs", "rules", "examples", "output", "body"]), marker: z.string(), start: z.number(), end: z.number() })).optional(),
+  parts: z
+    .array(
+      z.object({ kind: z.enum(["role", "task", "inputs", "rules", "examples", "output", "body"]), marker: z.string(), start: z.number(), end: z.number() }),
+    )
+    .optional(),
   /** What each {{placeholder}} stands for. */
   placeholderNotes: z.record(z.string(), z.string()).optional(),
   /** Editable prompts: where the override lives (`prompts`, `agents` for helper profiles, `standards`) and the file name in it. */

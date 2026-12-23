@@ -13,9 +13,7 @@ import type { TreeRules } from "../tree/tree-rules.js";
 import { type Namer } from "../rebuild/rebuild.js";
 import { type Partitioner, type SplitCache } from "../tree/llm-split.js";
 import { type Alert } from "../state/backoff.js";
-import {
-  SectionId,
-  type Section } from "@wolfpack/kb-core/knowledge";
+import { SectionId, type Section } from "@wolfpack/kb-core/knowledge";
 import type { Engine } from "@wolfpack/engine";
 import type { Timings } from "./timings.js";
 
@@ -26,7 +24,6 @@ export function domainSectionsByFit(sections: Section[], domain: string, vec: nu
     .sort((a, b) => cosine(vec, b.centroid as number[]) - cosine(vec, a.centroid as number[]));
 }
 import { type KbRoots, type DecisionSummary, type DecisionRouting } from "@wolfpack/kb-store/shared";
-;
 
 /** Structured sweep progress for hosts that surface it (wolfd's event stream). Metadata only. */
 export type SweepEvent =
@@ -130,11 +127,7 @@ export function cleanError(err: unknown): string {
   const issuesOf = (v: unknown): string | null => {
     const arr = (v as { issues?: unknown })?.issues ?? v;
     if (!Array.isArray(arr)) return null;
-    return arr
-      .map((i: { path?: unknown[]; message?: string }) =>
-        `${(i.path ?? []).join(".") || "(root)"}: ${i.message ?? "invalid"}`
-      )
-      .join("; ");
+    return arr.map((i: { path?: unknown[]; message?: string }) => `${(i.path ?? []).join(".") || "(root)"}: ${i.message ?? "invalid"}`).join("; ");
   };
   // ZodError instance, or an Error whose .message is a JSON issues array.
   const direct = issuesOf(err);
@@ -167,10 +160,7 @@ export function contributionTitle(c: Pick<ParsedContribution, "body" | "denTopic
 }
 
 /** What to do with a contribution that has no alias: from the top-3 scores. */
-export type MergeBand =
-  | { kind: "create" }
-  | { kind: "merge"; id: string }
-  | { kind: "ask" };
+export type MergeBand = { kind: "create" } | { kind: "merge"; id: string } | { kind: "ask" };
 
 /**
  * The score band (SWEEP.mergeLow/mergeHigh/mergeMargin): clearly different →
@@ -227,7 +217,8 @@ export function routingSummary(r: RoutingRecord, target?: string): DecisionRouti
     ...(r.subject ? { subject: r.subject } : {}),
     ...(r.confirm ? { confirm: r.confirm } : {}),
     ...(t ? { target: t } : {}),
-    ...(r.warning ? { warning: r.warning } : {}) };
+    ...(r.warning ? { warning: r.warning } : {}),
+  };
 }
 
 /** Ids of every live entry in every domain (a directory listing). */
@@ -248,12 +239,13 @@ export function liveSurvivor(log: KbEvent[], live: ReadonlySet<string>, id: stri
 }
 
 /** The contribution for a second subject split out of `c` (its own den topic id: the alias of `c` stays on the main entry). */
-export function overflowContribution(
-  c: ParsedContribution,
-  o: { title: string; summary: string; body: string },
-  domain: string
-): ParsedContribution {
-  const slug = o.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "overflow";
+export function overflowContribution(c: ParsedContribution, o: { title: string; summary: string; body: string }, domain: string): ParsedContribution {
+  const slug =
+    o.title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 40) || "overflow";
   const body = `# ${o.title}\n\n${o.summary}\n\n${o.body}`.trim();
   return {
     ...c,
@@ -266,9 +258,9 @@ export function overflowContribution(
     body,
     anchor: undefined,
     target: undefined,
-    filePath: join(dirname(c.filePath), `${c.denTopicId}~split-${slug}.md`) };
+    filePath: join(dirname(c.filePath), `${c.denTopicId}~split-${slug}.md`),
+  };
 }
-
 
 /** Clamp a routing score into the Placement.fit [0,1] range. Guards against a
  *  cosine FP overshoot (>1) or a reused _unplaced score (<0) hard-failing the
@@ -279,6 +271,15 @@ export function clampFit(x: number): number {
 
 export function emptyResult(): SweepResult {
   return {
-    processed: 0, created: 0, merged: 0, rejected: 0, errors: 0,
-    unclassified: 0, touchedDomains: [], failures: [], parked: [], remaining: 0 };
+    processed: 0,
+    created: 0,
+    merged: 0,
+    rejected: 0,
+    errors: 0,
+    unclassified: 0,
+    touchedDomains: [],
+    failures: [],
+    parked: [],
+    remaining: 0,
+  };
 }

@@ -22,20 +22,36 @@ beforeEach(() => {
 afterEach(() => rmSync(base, { recursive: true, force: true }));
 
 const sec = (id: string, domain: string, parent: string | null, memberCount: number, centroid: number[], depth = 0): any => ({
-  id, domain, parent, depth, label: id, title: id, centroid, memberCount,
-  childIds: [], summary: "", summaryHash: "", dirty: false, memberCountAtLastLabel: 0,
-  created: "2026-10-19", updated: "2026-10-19",
+  id,
+  domain,
+  parent,
+  depth,
+  label: id,
+  title: id,
+  centroid,
+  memberCount,
+  childIds: [],
+  summary: "",
+  summaryHash: "",
+  dirty: false,
+  memberCountAtLastLabel: 0,
+  created: "2026-10-19",
+  updated: "2026-10-19",
 });
 
 describe("withKbLock", () => {
   it("runs parallel callers in this process one after another", async () => {
     const order: string[] = [];
     const job = (name: string) =>
-      withKbLock(roots, async () => {
-        order.push(`${name}:start`);
-        await new Promise((r) => setTimeout(r, 50));
-        order.push(`${name}:end`);
-      }, { waitMs: 5000 });
+      withKbLock(
+        roots,
+        async () => {
+          order.push(`${name}:start`);
+          await new Promise((r) => setTimeout(r, 50));
+          order.push(`${name}:end`);
+        },
+        { waitMs: 5000 },
+      );
     await Promise.all([job("a"), job("b")]);
     expect(order).toEqual(["a:start", "a:end", "b:start", "b:end"]);
     expect(existsSync(kbLockFile(roots))).toBe(false);
@@ -69,9 +85,7 @@ describe("withKbLock", () => {
 
   it("a sweep that finds the KB busy skips this run", async () => {
     const notes: string[] = [];
-    const r = await withKbLock(roots, () =>
-      sweep({ engine: {} as any, roots, loadEntryVectors: async () => [], notify: (m: string) => notes.push(m) } as any)
-    );
+    const r = await withKbLock(roots, () => sweep({ engine: {} as any, roots, loadEntryVectors: async () => [], notify: (m: string) => notes.push(m) } as any));
     expect(r.processed).toBe(0);
     expect(notes.join("\n")).toContain("skipped, the KB is busy");
   });
@@ -84,7 +98,11 @@ describe("persistDomains", () => {
     // A rebuild of x that loaded y's tree before y was rebuilt.
     const inMemory = [sec("sec-x-bbbbbb", "x", null, 3, [1, 0]), sec("sec-y-old999", "y", null, 9, [0, 1])];
     persistDomains(roots, inMemory, ["x"]);
-    expect(readSections(roots).map((s) => s.id).sort()).toEqual(["sec-x-bbbbbb", "sec-y-new111"]);
+    expect(
+      readSections(roots)
+        .map((s) => s.id)
+        .sort(),
+    ).toEqual(["sec-x-bbbbbb", "sec-y-new111"]);
   });
 
   it("keeps an entry a commit listed after the run read the tree (the file is the base, not the run's copy)", () => {

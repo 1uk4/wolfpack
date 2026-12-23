@@ -17,10 +17,12 @@ async function rig(o: Parameters<typeof startLinkRig>[0] = {}) {
   }
   const console_ = r.store.redeem(r.store.mintPairingCode({ kind: "console" }).code, "c", "console");
   const hubUrl = r.hub.url;
-  const get = (path: string, token = console_.token, init: RequestInit = {}) => fetch(hubUrl + path, { ...init, headers: { Authorization: `Bearer ${token}`, ...(init.headers as object) } });
+  const get = (path: string, token = console_.token, init: RequestInit = {}) =>
+    fetch(hubUrl + path, { ...init, headers: { Authorization: `Bearer ${token}`, ...(init.headers as object) } });
   return { r, token: console_.token, get, hubUrl };
 }
-const openStreams = async (r: LinkRig, wolf = "alpha") => ((await (await fetch(`${r.workerd.url}/v1/wolves/${wolf}/memory?openStreams`)).json()) as { openStreams: number }).openStreams;
+const openStreams = async (r: LinkRig, wolf = "alpha") =>
+  ((await (await fetch(`${r.workerd.url}/v1/wolves/${wolf}/memory?openStreams`)).json()) as { openStreams: number }).openStreams;
 
 describe("console relay through the hub", () => {
   it("plain request/response, POST body round trip, errors pass through; hub credentials are not forwarded", async () => {
@@ -30,7 +32,11 @@ describe("console relay through the hub", () => {
     expect(((await ok.json()) as any).items[0].id).toBe("alpha/home");
     // POST /v1/threads is checked against its strict body; the hub takes `wolf` out of the body and relays the rest.
     const rest = { kind: "feature", workItemId: "w1", firstPrompt: "héllo" + "x".repeat(300_000) };
-    const post = await get("/v1/threads", undefined, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...rest, wolf: "alpha" }) });
+    const post = await get("/v1/threads", undefined, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...rest, wolf: "alpha" }),
+    });
     expect(post.status).toBe(201);
     const j = (await post.json()) as any;
     expect(j.echo).toBe(JSON.stringify(rest));
@@ -43,9 +49,19 @@ describe("console relay through the hub", () => {
   it("prompt PUT and DELETE cross the hub and the worker link with body and If-Match; a stale etag comes back as a conflict", async () => {
     const { r, token } = await rig();
     const c = createV1Client({ baseUrl: r.hub.url, token });
-    expect(await c.wolves.putPrompts({ path: { name: "alpha", id: "orchestrator-rules" }, body: { text: "mine" } }, { ifMatch: "e1" })).toMatchObject({ text: "mine", source: "override", etag: "PUT:e1" });
-    expect(await c.wolves.resetPrompt({ path: { name: "alpha", id: "orchestrator-rules" } }, { ifMatch: "e2" })).toMatchObject({ text: "default", source: "default", etag: "DELETE:e2" });
-    await expect(c.wolves.putPrompts({ path: { name: "alpha", id: "orchestrator-rules" }, body: { text: "x" } }, { ifMatch: "stale" })).rejects.toMatchObject({ code: "conflict" });
+    expect(await c.wolves.putPrompts({ path: { name: "alpha", id: "orchestrator-rules" }, body: { text: "mine" } }, { ifMatch: "e1" })).toMatchObject({
+      text: "mine",
+      source: "override",
+      etag: "PUT:e1",
+    });
+    expect(await c.wolves.resetPrompt({ path: { name: "alpha", id: "orchestrator-rules" } }, { ifMatch: "e2" })).toMatchObject({
+      text: "default",
+      source: "default",
+      etag: "DELETE:e2",
+    });
+    await expect(c.wolves.putPrompts({ path: { name: "alpha", id: "orchestrator-rules" }, body: { text: "x" } }, { ifMatch: "stale" })).rejects.toMatchObject({
+      code: "conflict",
+    });
   });
 
   it("wolf settings and the secret reveal cross the hub and the worker link", async () => {
@@ -53,7 +69,10 @@ describe("console relay through the hub", () => {
     const c = createV1Client({ baseUrl: r.hub.url, token });
     const v = await c.wolves.settingsView({ path: { name: "alpha" } });
     expect(v).toMatchObject({ etag: "e0", config: { memory: { hubToken: { set: true } } }, env: [{ name: "WORK_TOKEN", set: true, secret: true }] });
-    expect(await c.wolves.revealSetting({ path: { name: "alpha" }, body: { source: "env", name: "WORK_TOKEN" } })).toEqual({ name: "WORK_TOKEN", value: "revealed" });
+    expect(await c.wolves.revealSetting({ path: { name: "alpha" }, body: { source: "env", name: "WORK_TOKEN" } })).toEqual({
+      name: "WORK_TOKEN",
+      value: "revealed",
+    });
   });
 
   it("a large response is split into bounded chunk frames and arrives intact", async () => {
@@ -66,7 +85,7 @@ describe("console relay through the hub", () => {
     expect(buf.length).toBe(3_500_000);
     expect(buf.every((b) => b === 97)).toBe(true);
     expect(sizes.length).toBeGreaterThanOrEqual(13);
-    expect(Math.max(...sizes)).toBeLessThan(8 * 1024 * 1024 / 4);
+    expect(Math.max(...sizes)).toBeLessThan((8 * 1024 * 1024) / 4);
   });
 
   it("streams SSE through the hub unbuffered and ends", async () => {
@@ -129,7 +148,14 @@ describe("console relay through the hub", () => {
       got.push([e.type, e.id]);
       if (e.type === "turn-end") break; // v1's stream ends on [DONE] only; the old watch stopped at the turn end
     }
-    expect(got).toEqual([["turn-start", 1], ["text-delta", 2], ["text-delta", 3], ["text-delta", 4], ["text-delta", 5], ["turn-end", 6]]);
+    expect(got).toEqual([
+      ["turn-start", 1],
+      ["text-delta", 2],
+      ["text-delta", 3],
+      ["text-delta", 4],
+      ["text-delta", 5],
+      ["turn-end", 6],
+    ]);
     expect(sent[0]).toBeNull();
     expect(sent[1]).toMatch(/^b1:[1-5]$/);
   });
@@ -193,7 +219,9 @@ describe("console relay through the hub", () => {
   });
 
   it("no head within the timeout: 504 and the worker is cancelled", async () => {
-    const r0 = await startLinkRig({ hubTimers: { heartbeatMs: 100, deadAfterMs: 1000, helloTimeoutMs: 500, asleepOfflineMs: 60_000, relayHeadTimeoutMs: 300 } as any });
+    const r0 = await startLinkRig({
+      hubTimers: { heartbeatMs: 100, deadAfterMs: 1000, helloTimeoutMs: 500, asleepOfflineMs: 60_000, relayHeadTimeoutMs: 300 } as any,
+    });
     cleanup.push(() => r0.close());
     await r0.waitPresence("online");
     await r0.workerd.supervisor.whenSettled();
@@ -237,7 +265,10 @@ describe("console relay through the hub", () => {
     r.hub.link.sendToHost = (h, f) => (sentFrames.push(f.t), origSend(h, f));
     const raw = (target: string) =>
       new Promise<number>((resolve, reject) => {
-        const q = request({ hostname: u.hostname, port: u.port, path: target, method: "GET", headers: { Authorization: `Bearer ${token}` } }, (x) => (x.resume(), resolve(x.statusCode ?? 0)));
+        const q = request(
+          { hostname: u.hostname, port: u.port, path: target, method: "GET", headers: { Authorization: `Bearer ${token}` } },
+          (x) => (x.resume(), resolve(x.statusCode ?? 0)),
+        );
         q.on("error", reject);
         q.end();
       });
@@ -265,7 +296,6 @@ describe("console relay through the hub", () => {
     expect(res.headers.get("access-control-allow-origin")).toBeNull();
     expect(res.headers.get("x-keep")).toBe("1");
   });
-
 });
 
 // ---- flow control (pause / resume) ----------------------------------------------------------------------------------------------

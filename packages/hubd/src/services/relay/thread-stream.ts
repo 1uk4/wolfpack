@@ -1,13 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { StringDecoder } from "node:string_decoder";
-import {
-  parseThreadFrame,
-  type LinkThreadFrame,
-  LINK_RELAY_CHUNK_BYTES,
-  PROTOCOL_VERSION_HEADER,
-  type V1ErrorCode,
-  type LinkFrame,
-} from "@wolfpack/protocol";
+import { parseThreadFrame, type LinkThreadFrame, LINK_RELAY_CHUNK_BYTES, PROTOCOL_VERSION_HEADER, type V1ErrorCode, type LinkFrame } from "@wolfpack/protocol";
 import { createSseSplitter } from "./sse-splitter.js";
 import { createThreadRing, parseCursor } from "./thread-ring.js";
 import { SSE_BLOCK_MAX, ERR_BODY_MAX } from "./context.js";
@@ -46,7 +39,20 @@ export function createThreadStream(ctx: RelayCtx) {
         if (DROP_REQ.has(l) || l === "last-event-id" || v === undefined) continue;
         headers[l] = Array.isArray(v) ? v.join(", ") : v;
       }
-      up = { key, id: "", hostId, epoch, wolf, path: upPath, reqHeaders: headers, startCursor: cursor, subs: new Set(), ring: createThreadRing(settings.ringFrames), started: false, done: false };
+      up = {
+        key,
+        id: "",
+        hostId,
+        epoch,
+        wolf,
+        path: upPath,
+        reqHeaders: headers,
+        startCursor: cursor,
+        subs: new Set(),
+        ring: createThreadRing(settings.ringFrames),
+        started: false,
+        done: false,
+      };
       ups.set(key, up);
       bump(hostId, 1);
       if (!sendUpstream(up, cursor)) return void failSubsOne(up, sub);
@@ -89,7 +95,11 @@ export function createThreadStream(ctx: RelayCtx) {
     target.subs.add(sub);
     if (target.started && target.sse) {
       sendHead(target, sub);
-      replaySub(target, sub, replay.map((raw) => `${raw}\n\n`));
+      replaySub(
+        target,
+        sub,
+        replay.map((raw) => `${raw}\n\n`),
+      );
     }
   }
 
@@ -303,7 +313,8 @@ export function createThreadStream(ctx: RelayCtx) {
     // end
     if (up.err) {
       // An error body past the cap would be cut into invalid JSON: answer a plain 502 instead.
-      if (up.err.size > ERR_BODY_MAX) return failSubs(up, 502, "engine_error", `worker answered ${up.err.status} with an error body over ${ERR_BODY_MAX} bytes`);
+      if (up.err.size > ERR_BODY_MAX)
+        return failSubs(up, 502, "engine_error", `worker answered ${up.err.status} with an error body over ${ERR_BODY_MAX} bytes`);
       const errBody = Buffer.concat(up.err.chunks);
       const { status } = up.err;
       const subs = [...up.subs];
@@ -352,7 +363,13 @@ export function createThreadStream(ctx: RelayCtx) {
       if (!parsed.ok) return rejectUpstream(up, `malformed thread frame (${parsed.reason})`);
       if (parsed.frame.kind !== "done" && o.onThreadEvent) {
         const d = (parsed.frame as { data?: { type?: unknown; threadId?: unknown } }).data;
-        if (d && typeof d.type === "string" && typeof d.threadId === "string") { try { o.onThreadEvent(up.wolf, d.threadId, d.type); } catch { /* observer only */ } }
+        if (d && typeof d.type === "string" && typeof d.threadId === "string") {
+          try {
+            o.onThreadEvent(up.wolf, d.threadId, d.type);
+          } catch {
+            /* observer only */
+          }
+        }
       }
       fanOut(up, parsed.frame, block);
       if (up.done) return;

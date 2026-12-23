@@ -32,11 +32,18 @@ export interface GraphRouteSettings {
 export function loadGraphWorkItems(items: readonly WorkListItem[], now: number, touchedDays = 0): NonNullable<GraphInput["workItems"]> {
   const since = now - touchedDays * 86_400_000;
   return items
-    .filter((i) => i.container !== true && (!isCompleteStage(i.stage) || (touchedDays > 0 && i.updated !== undefined && Date.parse(i.updated) + 86_400_000 > since)))
+    .filter(
+      (i) => i.container !== true && (!isCompleteStage(i.stage) || (touchedDays > 0 && i.updated !== undefined && Date.parse(i.updated) + 86_400_000 > since)),
+    )
     .map((i) => ({ id: i.id, domain: i.domain, title: i.title, open: true, partOf: i.partOf ?? null, dependsOn: [...i.dependsOn] }));
 }
 
-export interface GraphKbEntry { id: string; domain: string; title: string; updated?: string }
+export interface GraphKbEntry {
+  id: string;
+  domain: string;
+  title: string;
+  updated?: string;
+}
 
 /** The newest `max` entries as graph inputs, all drawn as open (the hub keeps no per-entry touch state). */
 export function graphKbEntries(entries: readonly GraphKbEntry[], max: number): GraphInput["kbEntries"] {

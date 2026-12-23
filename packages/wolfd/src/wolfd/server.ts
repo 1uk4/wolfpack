@@ -42,7 +42,11 @@ const { InvalidCursorError } = memory();
 const { baseHealth, stampedVersion } = hubPort();
 
 /** Release version: VERSION next to the bundle (the desktop app's <runtime>/wolfd/VERSION), else packages/wolfd/VERSION (`pnpm runtime:update` stamp), else the release tarball root VERSION (src/wolfd and dist/wolfd sit four levels below it), else <package.json>-dev. */
-export const WOLFD_VERSION_STAMPS = [new URL("./VERSION", import.meta.url), new URL("../../VERSION", import.meta.url), new URL("../../../../VERSION", import.meta.url)];
+export const WOLFD_VERSION_STAMPS = [
+  new URL("./VERSION", import.meta.url),
+  new URL("../../VERSION", import.meta.url),
+  new URL("../../../../VERSION", import.meta.url),
+];
 const WOLFD_VERSION = stampedVersion(WOLFD_VERSION_STAMPS, new URL("../../package.json", import.meta.url), { component: "wolfd" });
 
 export class WolfServer {
@@ -62,30 +66,97 @@ export class WolfServer {
     const threads = new Map<string, ThreadRuntime>();
     const settleMs = opts.settleTimeoutMs ?? 5000;
     const focusStore = createFocusStore(opts.den);
-    const tap = opts.activity ? new ActivityTap(opts.activity, (id) => threads.get(id)?.threadSummary(), undefined, (id) => threads.get(id)?.waitingCount ?? 0, (id) => focusStore.get(id)?.workspace || undefined) : undefined;
+    const tap = opts.activity
+      ? new ActivityTap(
+          opts.activity,
+          (id) => threads.get(id)?.threadSummary(),
+          undefined,
+          (id) => threads.get(id)?.waitingCount ?? 0,
+          (id) => focusStore.get(id)?.workspace || undefined,
+        )
+      : undefined;
     tap?.startWolfBeat(name);
     const events = new WolfEvents({ name, threads, tap });
     const emit = (d: WolfEventDraft) => events.emit(d);
     const mem = new MemoryHost({ name, opts });
-    const ws = new WorkspaceWiring({ name, opts, threads, boot: events.boot, subagents: () => this.subagents, recordOf: (id) => registry.recordOf(id), locate: (t) => registry.locate(t) });
+    const ws = new WorkspaceWiring({
+      name,
+      opts,
+      threads,
+      boot: events.boot,
+      subagents: () => this.subagents,
+      recordOf: (id) => registry.recordOf(id),
+      locate: (t) => registry.locate(t),
+    });
     const gitInfo = new (workspace().GitInfo)(opts.gitCacheMs ?? 5000);
-    const registry: ThreadRegistry = new ThreadRegistry({ name, opts, threads, homeId, settleMs, closing: () => life.isClosing(), emit, tap, focusStore, subagents: () => this.subagents, classifier: () => cls.classifier, classifyAfterTurn: (t) => cls.classifyAfterTurn(t), gitInfo, ws });
+    const registry: ThreadRegistry = new ThreadRegistry({
+      name,
+      opts,
+      threads,
+      homeId,
+      settleMs,
+      closing: () => life.isClosing(),
+      emit,
+      tap,
+      focusStore,
+      subagents: () => this.subagents,
+      classifier: () => cls.classifier,
+      classifyAfterTurn: (t) => cls.classifyAfterTurn(t),
+      gitInfo,
+      ws,
+    });
     const focus = new FocusOps({ name, opts, threads, emit, focusStore });
     const settings = new SettingsOps({ name, opts });
-    const grad = new GraduationHost({ name, opts, focusStore, threads, emit, subagents: () => this.subagents, closeChildrenOf: (id) => registry.closeChildrenOf(id), classifier: () => cls.classifier, dropChangeSets: (ids) => ws.dropChangeSets(ids) });
+    const grad = new GraduationHost({
+      name,
+      opts,
+      focusStore,
+      threads,
+      emit,
+      subagents: () => this.subagents,
+      closeChildrenOf: (id) => registry.closeChildrenOf(id),
+      classifier: () => cls.classifier,
+      dropChangeSets: (ids) => ws.dropChangeSets(ids),
+    });
     const handoff = new FeatureHandoff({ name, opts, threads, homeId, emit, focusStore, subagents: () => this.subagents, registry, grad, focus, settings, ws });
     const cls: ClassifierOps = new ClassifierOps({ opts, threads, focus, handoff, focusStore });
     this.subagents = wireChildren({ name, opts, settleMs, focusStore, threads, emit, registry, classifier: () => cls.classifier, ws, handoff });
     handoff.installBridges();
-    registry.makeThread({ id: homeId, wolf: name, kind: "home", title: "Home", ...(opts.den ? { settings: loadHomeSettings(opts.den) } : {}) }, opts.conversation);
+    registry.makeThread(
+      { id: homeId, wolf: name, kind: "home", title: "Home", ...(opts.den ? { settings: loadHomeSettings(opts.den) } : {}) },
+      opts.conversation,
+    );
     const checkWolf = (n: string): void => {
       if (n !== name) throw new HttpError("not_found", `wolf ${n}`);
     };
     const router = new Router({
       defs: allRouteDefs(),
-      svc: buildContext({ focusStore, settings, name, host: opts.host ?? "local", opts, threads, subagents: this.subagents, gitInfo, events, registry, focus, grad, handoff, cls, mem, ws, checkWolf }),
+      svc: buildContext({
+        focusStore,
+        settings,
+        name,
+        host: opts.host ?? "local",
+        opts,
+        threads,
+        subagents: this.subagents,
+        gitInfo,
+        events,
+        registry,
+        focus,
+        grad,
+        handoff,
+        cls,
+        mem,
+        ws,
+        checkWolf,
+      }),
       checkWolf,
-      health: () => ({ ...baseHealth("wolfd", life.lagMonitor(), WOLFD_VERSION), wolf: name, postStartRejections: postStartRejectionCount(), ...(tap ? { threads: focus.presenceThreads(tap) } : {}) }),
+      health: () => ({
+        ...baseHealth("wolfd", life.lagMonitor(), WOLFD_VERSION),
+        wolf: name,
+        postStartRejections: postStartRejectionCount(),
+        ...(tap ? { threads: focus.presenceThreads(tap) } : {}),
+      }),
       mapError: (e) => (e instanceof InvalidCursorError ? new HttpError("invalid_request", e.message) : undefined),
     });
     const http = createServer((req, res) => router.serve(req, res));
@@ -93,7 +164,23 @@ export class WolfServer {
     http.headersTimeout = 30_000;
     http.requestTimeout = 120_000;
     // life is built after the router: health() and closing() read it lazily, at request time.
-    const life = new Lifecycle({ focusStore, settings, name, opts, threads, homeId, http, tap, registry, focus, grad, mem, ws, subagents: () => this.subagents, recoverChildren: async () => void (await this.subagents?.recover()) });
+    const life = new Lifecycle({
+      focusStore,
+      settings,
+      name,
+      opts,
+      threads,
+      homeId,
+      http,
+      tap,
+      registry,
+      focus,
+      grad,
+      mem,
+      ws,
+      subagents: () => this.subagents,
+      recoverChildren: async () => void (await this.subagents?.recover()),
+    });
     // Construction order: registry (owns ChildSet, ChildLedger) -> manager (createChildren, so makeThread's watchShips thunk sees it) ->
     // home thread -> life. Boot then attaches the parents, and only then calls recoverChildren.
     this.threads = threads;

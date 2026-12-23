@@ -42,10 +42,15 @@ export class ClassifierOps {
         if (r.kind === "not_found") return { state: "done" };
         if (r.kind !== "ok") return { state: "unknown" };
         const it = r.item as { archived?: boolean; graduated?: boolean; stage?: string; title?: string };
-        return it.archived || it.graduated || it.stage === "shipped" || it.stage === "live" || it.stage === "cancelled" ? { state: "done", ...(it.title ? { title: it.title } : {}) } : { state: "live" };
+        return it.archived || it.graduated || it.stage === "shipped" || it.stage === "live" || it.stage === "cancelled"
+          ? { state: "done", ...(it.title ? { title: it.title } : {}) }
+          : { state: "live" };
       },
       ...(this.d.opts.classifierModel ? { model: this.d.opts.classifierModel } : {}),
-      holdStamps: async (threadId, on) => void (await memoryActionsFor(den)?.holdStamps?.(threadId, on).catch(() => undefined)),
+      holdStamps: async (threadId, on) =>
+        void (await memoryActionsFor(den)
+          ?.holdStamps?.(threadId, on)
+          .catch(() => undefined)),
       switchFocus: async (threadId, itemId) => {
         const t = this.d.threads.get(threadId);
         if (t) await this.d.focus.moveFocus(t, { itemId });
@@ -72,7 +77,8 @@ export class ClassifierOps {
   async answerClassifierCard(t: ThreadRuntime, callId: string, answers: CardAnswers | undefined, tool?: string): Promise<SubmitAck> {
     const pending = t.cards.pendingAll().find((p) => p.callId === callId);
     if (!pending || !this.classifier) throw new HttpError("not_found", `card ${callId}`);
-    if (tool !== undefined && tool !== pending.card.tool) throw new HttpError("invalid_request", `card ${callId} was raised by "${pending.card.tool}", not "${tool}"; the card is still pending`);
+    if (tool !== undefined && tool !== pending.card.tool)
+      throw new HttpError("invalid_request", `card ${callId} was raised by "${pending.card.tool}", not "${tool}"; the card is still pending`);
     if (answers) {
       const bad = validateAnswers(pending.card, answers);
       if (bad) throw new HttpError("invalid_request", bad);

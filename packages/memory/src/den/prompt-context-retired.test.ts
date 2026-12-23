@@ -6,8 +6,14 @@ import { renderRetiredContext } from "./prompt-context.js";
 import { updateTopicState } from "../pool/promote-state.js";
 
 const dens: string[] = [];
-afterEach(() => { for (const d of dens.splice(0)) rmSync(d, { recursive: true, force: true }); });
-const den = () => { const d = mkdtempSync(join(tmpdir(), "retired-ctx-")); dens.push(d); return d; };
+afterEach(() => {
+  for (const d of dens.splice(0)) rmSync(d, { recursive: true, force: true });
+});
+const den = () => {
+  const d = mkdtempSync(join(tmpdir(), "retired-ctx-"));
+  dens.push(d);
+  return d;
+};
 
 describe("renderRetiredContext", () => {
   it("lists the KB entries of retired topics, following aliases, dropping dead ones and duplicates", () => {

@@ -26,7 +26,12 @@ const finalAssistantText = (bs: EngineEvent[][]) =>
   bs
     .flat()
     .filter((e): e is Extract<EngineEvent, { type: "message_end" }> => e.type === "message_end" && e.entry.kind === "pi.assistant")
-    .map((e) => (e.entry.model![0] as any).content.filter((c: any) => c.type === "text").map((c: any) => c.text).join(""));
+    .map((e) =>
+      (e.entry.model![0] as any).content
+        .filter((c: any) => c.type === "text")
+        .map((c: any) => c.text)
+        .join(""),
+    );
 
 describe("plain streamed turn (1-submit)", () => {
   const bs = batchesOf(load("1-submit.json").root.rec);
@@ -84,8 +89,18 @@ describe("steer (3-steer)", () => {
   });
   it("delivers the steered answer after the tool round, in the same turn; queued follow-up is its own turn", () => {
     expect(types(evs)).toEqual([
-      "turn-start", "tool-start", "tool-update", "tool-update", "tool-update", "tool-update", "tool-end", "text-delta", "turn-end",
-      "turn-start", "text-delta", "turn-end",
+      "turn-start",
+      "tool-start",
+      "tool-update",
+      "tool-update",
+      "tool-update",
+      "tool-update",
+      "tool-end",
+      "text-delta",
+      "turn-end",
+      "turn-start",
+      "text-delta",
+      "turn-end",
     ]);
     expect(text(firstTurn(evs))).toBe("PINEAPPLE");
     expect(evs.filter((e) => e.type === "turn-start").map((e: any) => e.turnId)).toEqual(["turn-8", "turn-14"]);

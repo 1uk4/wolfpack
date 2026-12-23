@@ -47,7 +47,7 @@ export class HubHttpError extends Error {
   constructor(
     message: string,
     readonly status: number,
-    readonly details?: { reason?: unknown }
+    readonly details?: { reason?: unknown },
   ) {
     super(message);
     this.name = "HubHttpError";
@@ -60,7 +60,7 @@ export class HubRejectedError extends HubHttpError {
     message: string,
     status: number,
     details?: { reason?: unknown },
-    readonly denTopicId: string = "?"
+    readonly denTopicId: string = "?",
   ) {
     super(message, status, details);
     this.name = "HubRejectedError";
@@ -68,7 +68,10 @@ export class HubRejectedError extends HubHttpError {
 }
 
 /** POST one contribution as the wolf (30 s timeout). Throws, with credentials scrubbed from the text, on a transport error, a non-2xx, or a 2xx without an id. */
-export async function postContribution(hub: { baseUrl: string; token?: string; fetch?: typeof fetch }, contribution: { denTopicId?: unknown }): Promise<{ id: string; duplicate: boolean }> {
+export async function postContribution(
+  hub: { baseUrl: string; token?: string; fetch?: typeof fetch },
+  contribution: { denTopicId?: unknown },
+): Promise<{ id: string; duplicate: boolean }> {
   const where = redactUrl(hub.baseUrl);
   let res: Response;
   try {
@@ -88,7 +91,8 @@ export async function postContribution(hub: { baseUrl: string; token?: string; f
   if (!res.ok) {
     const text = scrub(`hub rejected the contribution (${res.status}): ${typeof body.message === "string" ? body.message : "no detail"}`, hub);
     const details = body.details && typeof body.details === "object" ? body.details : undefined;
-    if (res.status === 400 && details?.reason === SECRET_REFUSAL_REASON) throw new HubRejectedError(text, res.status, details, String(contribution.denTopicId ?? "?"));
+    if (res.status === 400 && details?.reason === SECRET_REFUSAL_REASON)
+      throw new HubRejectedError(text, res.status, details, String(contribution.denTopicId ?? "?"));
     throw new HubHttpError(text, res.status, details);
   }
   if (typeof body.id !== "string" || !body.id) throw new Error(`hub at ${where} answered ${res.status} without a stored id`);
@@ -164,7 +168,7 @@ export async function feedInboxToHub(
   wolf: string,
   hub: { baseUrl: string; token: string; fetch?: typeof fetch },
   log: (l: string) => void,
-  opts: { state?: FeedState; now?: () => number } = {}
+  opts: { state?: FeedState; now?: () => number } = {},
 ): Promise<FeedPass> {
   const res: FeedPass = { sent: 0, failed: 0, rejected: 0, deferred: 0 };
   const state = opts.state ?? newFeedState();
@@ -303,10 +307,14 @@ export async function feedInboxToHub(
           state.auth = { fails, nextAt: now() + authWait };
           const left = eligible.length - i - 1;
           res.deferred += left;
-          log(`hub-kb: ERROR hub refused ${name} (${status}): check WOLFPACK_HUB_URL and WOLFPACK_HUB_TOKEN, or the wolf is not granted this domain; ${eligible.length - i} file(s) kept, retry in ${Math.round(authWait / 1000)}s: ${msg}`);
+          log(
+            `hub-kb: ERROR hub refused ${name} (${status}): check WOLFPACK_HUB_URL and WOLFPACK_HUB_TOKEN, or the wolf is not granted this domain; ${eligible.length - i} file(s) kept, retry in ${Math.round(authWait / 1000)}s: ${msg}`,
+          );
           return res;
         }
-        log(`hub-kb: ERROR hub refused ${name} (${status}): check WOLFPACK_HUB_URL and WOLFPACK_HUB_TOKEN, or the wolf is not granted this domain; file kept, retry in ${Math.round(wait / 1000)}s: ${msg}`);
+        log(
+          `hub-kb: ERROR hub refused ${name} (${status}): check WOLFPACK_HUB_URL and WOLFPACK_HUB_TOKEN, or the wolf is not granted this domain; file kept, retry in ${Math.round(wait / 1000)}s: ${msg}`,
+        );
       } else {
         const wait = retryLater(name);
         log(`hub-kb: contribution ${name} not sent (will retry in ${Math.round(wait / 1000)}s): ${msg}`);
@@ -344,7 +352,9 @@ export function startHubKb(cfg: HubKbEnv, config: HubKbWolf, env: NodeJS.Process
   };
   const timer = setInterval(() => feedNow().catch((e) => log(`hub-kb: feed pass failed: ${e instanceof Error ? e.message.slice(0, 200) : String(e)}`)), feedMs);
   timer.unref();
-  log(`hub-kb: mirror ${cfg.mirrorDir} (domains: ${config.identity.domains.join(", ") || "none"}), contributions ${cfg.kbOps}/inbox/${config.identity.name} -> hub`);
+  log(
+    `hub-kb: mirror ${cfg.mirrorDir} (domains: ${config.identity.domains.join(", ") || "none"}), contributions ${cfg.kbOps}/inbox/${config.identity.name} -> hub`,
+  );
   return {
     sync,
     feedNow,

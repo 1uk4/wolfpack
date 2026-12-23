@@ -56,6 +56,11 @@ export function loadPriceOverride(source?: unknown): PriceTable | undefined {
 
 /** Short stable id of an override's content, for the priceTable stamp. */
 export function overrideHash(o: PriceTable): string {
-  const sorted = Object.keys(o.models).sort().map((k) => [k, o.models[k]]);
-  return createHash("sha256").update(JSON.stringify([o.version, sorted])).digest("hex").slice(0, 6);
+  const sorted = Object.keys(o.models)
+    .sort()
+    .map((k) => [k, o.models[k]]);
+  return createHash("sha256")
+    .update(JSON.stringify([o.version, sorted]))
+    .digest("hex")
+    .slice(0, 6);
 }

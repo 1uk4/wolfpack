@@ -5,7 +5,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { resolveAuth, resolveClient, type ResolveDeps } from "./resolve.js";
 
 let home: string;
-beforeEach(() => { home = mkdtempSync(join(tmpdir(), "wp-res-")); });
+beforeEach(() => {
+  home = mkdtempSync(join(tmpdir(), "wp-res-"));
+});
 afterEach(() => rmSync(home, { recursive: true, force: true }));
 
 const deps = (warnings: string[]): ResolveDeps => ({

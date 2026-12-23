@@ -47,7 +47,9 @@ export async function frameProblem(wolfHome: string, rel: string): Promise<strin
     return undefined;
   } catch (e) {
     if (!(e instanceof HttpError)) throw e;
-    return e.code === "not_found" ? `No frame file "${rel}" in your frames dir (${framesRoot(wolfHome)}). Have the visualizer write it first.` : `Cannot show frame "${rel}": ${e.message}.`;
+    return e.code === "not_found"
+      ? `No frame file "${rel}" in your frames dir (${framesRoot(wolfHome)}). Have the visualizer write it first.`
+      : `Cannot show frame "${rel}": ${e.message}.`;
   }
 }
 
@@ -70,7 +72,9 @@ export async function statFrame(wolfHome: string, rel: string | null): Promise<F
     real = await realpath(join(realRoot, ...segments));
   } catch (e) {
     // Missing (or a dangling symlink): nothing to show. Anything else (EACCES, ELOOP) is a refusal.
-    throw errno(e) === "ENOENT" || errno(e) === "ENOTDIR" ? new HttpError("not_found", "no such frame file") : new HttpError("forbidden", "frame file cannot be resolved");
+    throw errno(e) === "ENOENT" || errno(e) === "ENOTDIR"
+      ? new HttpError("not_found", "no such frame file")
+      : new HttpError("forbidden", "frame file cannot be resolved");
   }
   if (real !== realRoot && !real.startsWith(realRoot + sep)) throw new HttpError("forbidden", "path leaves the frames directory");
   let st: Awaited<ReturnType<typeof stat>>;

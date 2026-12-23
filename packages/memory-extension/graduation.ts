@@ -22,7 +22,16 @@ import {
   type GraduationClient,
   type GraduationPreview,
 } from "@wolfpack/memory";
-import { THREAD_RUNNING_MESSAGE, GRADUATION_PREVIEW_TTL_MS, GraduationError, type ThreadRunningCheck, readPool, type GraduationConfirmResult, type GraduationObservationCount, type GraduationPreviewResult } from "./memory-actions.js";
+import {
+  THREAD_RUNNING_MESSAGE,
+  GRADUATION_PREVIEW_TTL_MS,
+  GraduationError,
+  type ThreadRunningCheck,
+  readPool,
+  type GraduationConfirmResult,
+  type GraduationObservationCount,
+  type GraduationPreviewResult,
+} from "./memory-actions.js";
 
 /** A graduation preview waits this long for the owner's answer. */
 const PREVIEW_TTL_MS = GRADUATION_PREVIEW_TTL_MS;
@@ -45,7 +54,10 @@ export interface GraduationDeps {
    * Files an owner-approval request on the hub (never acts on the item): resolves with the request id and whether one was
    * already pending; throws when the hub does not hold the request. A wolf's worker token cannot graduate, so the hub does it on approval.
    */
-  fileRequest: (id: string, body: { kind: "graduate"; preview: { contributions: GraduationPreview["contributions"]; summary?: string } }) => Promise<{ requestId: string; existing: boolean }>;
+  fileRequest: (
+    id: string,
+    body: { kind: "graduate"; preview: { contributions: GraduationPreview["contributions"]; summary?: string } },
+  ) => Promise<{ requestId: string; existing: boolean }>;
   /** Called with every item that graduated (cache invalidation). */
   forget?: (id: string) => void;
   /** Called once a graduation has happened (after the unbind), with the graduated item: the promote pass for its topics. Never breaks the graduation. */
@@ -95,7 +107,16 @@ export function createGraduation(deps: GraduationDeps) {
     try {
       const scope = await assertReady(id, callerConversation);
       const roots = needRoots();
-      const p = await previewGraduation({ client, engine: deps.engine(), kb: kbPortFor(roots), id, roots, drain: deps.drain, finalPass: deps.finalPass, scope });
+      const p = await previewGraduation({
+        client,
+        engine: deps.engine(),
+        kb: kbPortFor(roots),
+        id,
+        roots,
+        drain: deps.drain,
+        finalPass: deps.finalPass,
+        scope,
+      });
       await mkdir(previewDir(), { recursive: true });
       await writeFile(previewFile(p.token), JSON.stringify(p));
       return p;
@@ -122,16 +143,35 @@ export function createGraduation(deps: GraduationDeps) {
    * here: the hub delivers and graduates on the owner's approval. The token is used up only once the hub holds the request,
    * so a failed filing can be confirmed again.
    */
-  async function confirm(id: string, token: string, callerConversation?: number): Promise<{ preview: GraduationPreview; requestId: string; existing: boolean; lateFolded: number }> {
+  async function confirm(
+    id: string,
+    token: string,
+    callerConversation?: number,
+  ): Promise<{ preview: GraduationPreview; requestId: string; existing: boolean; lateFolded: number }> {
     try {
       assertIdle(id, callerConversation);
       const roots = needRoots();
       const p = await loadPreview(id, token);
       // The thread can become busy while the drain and distill run: check again right before the ship and again before filing.
-      const prepared = await prepareGraduation({ client, kb: kbPortFor(roots), roots, preview: p, ship: deps.ship, drain: deps.drain, finalPass: deps.finalPass, engine: deps.engine(), beforeCommit: () => assertIdle(id, callerConversation) });
+      const prepared = await prepareGraduation({
+        client,
+        kb: kbPortFor(roots),
+        roots,
+        preview: p,
+        ship: deps.ship,
+        drain: deps.drain,
+        finalPass: deps.finalPass,
+        engine: deps.engine(),
+        beforeCommit: () => assertIdle(id, callerConversation),
+      });
       assertIdle(id, callerConversation);
-      const { requestId, existing } = await deps.fileRequest(id, { kind: "graduate", preview: { contributions: prepared.preview.contributions, ...(prepared.preview.summary ? { summary: prepared.preview.summary } : {}) } });
-      await unlink(previewFile(token)).catch(() => { /* used once */ });
+      const { requestId, existing } = await deps.fileRequest(id, {
+        kind: "graduate",
+        preview: { contributions: prepared.preview.contributions, ...(prepared.preview.summary ? { summary: prepared.preview.summary } : {}) },
+      });
+      await unlink(previewFile(token)).catch(() => {
+        /* used once */
+      });
       return { preview: prepared.preview, requestId, existing, lateFolded: prepared.lateFolded };
     } catch (err) {
       throw asFailure(err);
@@ -180,7 +220,9 @@ export function createGraduation(deps: GraduationDeps) {
         const file = join(previewDir(), n);
         const p = JSON.parse(await readFile(file, "utf-8")) as GraduationPreview;
         if (Date.now() - Date.parse(p.createdAt) > PREVIEW_TTL_MS) {
-          await unlink(file).catch(() => { /* already gone */ });
+          await unlink(file).catch(() => {
+            /* already gone */
+          });
           continue;
         }
         if (p.itemId !== id) continue;
@@ -224,7 +266,14 @@ export function createGraduation(deps: GraduationDeps) {
     },
     async confirm(id: string, token: string, callerConversation?: number): Promise<GraduationConfirmResult> {
       const r = await confirm(id, token, callerConversation);
-      return { requestId: r.requestId, status: r.existing ? "pending" : "filed", entries: r.preview.contributions.map((c) => c.id), archived: [], lateFolded: r.lateFolded, unbound: 0 };
+      return {
+        requestId: r.requestId,
+        status: r.existing ? "pending" : "filed",
+        entries: r.preview.contributions.map((c) => c.id),
+        archived: [],
+        lateFolded: r.lateFolded,
+        unbound: 0,
+      };
     },
     pendingPreview,
     observations,

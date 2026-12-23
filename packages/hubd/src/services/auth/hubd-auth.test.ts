@@ -34,8 +34,10 @@ afterEach(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-const pairVia = async (body: Record<string, unknown>, code = store.mintPairingCode({ kind: (body.kind as "console") ?? "console", hostId: body.hostId as string | undefined }).code) =>
-  fetch(`${hub.url}/v1/pair`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, ...body }) });
+const pairVia = async (
+  body: Record<string, unknown>,
+  code = store.mintPairingCode({ kind: (body.kind as "console") ?? "console", hostId: body.hostId as string | undefined }).code,
+) => fetch(`${hub.url}/v1/pair`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, ...body }) });
 async function mint(kind: "console" | "worker" | "browser", extra: Record<string, unknown> = {}) {
   const r = await pairVia({ label: "dev", kind, ...extra });
   expect(r.status).toBe(200);
@@ -43,7 +45,11 @@ async function mint(kind: "console" | "worker" | "browser", extra: Record<string
 }
 const bearer = (t: string, extra: Record<string, string> = {}) => ({ Authorization: `Bearer ${t}`, ...extra });
 const createWork = (headers: Record<string, string>) =>
-  fetch(`${hub.url}/v1/work`, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify({ kind: "task", domain: FIXTURE_DOMAIN, title: "t", assignee: "howler", partOf: featureId, successCriteria: "ok" }) });
+  fetch(`${hub.url}/v1/work`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...headers },
+    body: JSON.stringify({ kind: "task", domain: FIXTURE_DOMAIN, title: "t", assignee: "howler", partOf: featureId, successCriteria: "ok" }),
+  });
 
 describe("hubd token auth", () => {
   it("401 for a missing, malformed or unknown token on every route (pair excepted)", async () => {
@@ -101,7 +107,12 @@ describe("hubd token auth", () => {
     const other = createTokenStore(dir, () => clock);
     const codes = Array.from({ length: 6 }, (_, i) => (i % 2 ? store : other).mintPairingCode(CON).code);
     const ids = codes.map((c, i) => (i % 2 ? other : store).redeem(c, "d", "console").tokenId);
-    expect(store.list().map((t) => t.id).sort()).toEqual([...ids].sort());
+    expect(
+      store
+        .list()
+        .map((t) => t.id)
+        .sort(),
+    ).toEqual([...ids].sort());
     other.revoke(ids[0]!);
     store.redeem(store.mintPairingCode(CON).code, "d", "console");
     expect(store.list().map((t) => t.id)).not.toContain(ids[0]);
@@ -122,7 +133,11 @@ describe("hubd token auth", () => {
     store.touch(b.tokenId);
     store.flush();
     expect(readFileSync(store.lastUsedFile, "utf8")).toContain(b.tokenId);
-    expect(createTokenStore(dir).list().find((t) => t.id === b.tokenId)?.lastUsedAt).not.toBeNull();
+    expect(
+      createTokenStore(dir)
+        .list()
+        .find((t) => t.id === b.tokenId)?.lastUsedAt,
+    ).not.toBeNull();
   });
 
   it("50 requests with one token write last-used.json nothing until the flush, then once", async () => {
@@ -151,7 +166,7 @@ describe("hubd token auth", () => {
     expect(statSync(store.file).mtimeMs).toBe(mtime);
     const limited = await pairVia({ label: "x", kind: "console" }, "bad-again");
     expect(limited.status).toBe(429);
-    expect((limited.status)).toBeGreaterThanOrEqual(400);
+    expect(limited.status).toBeGreaterThanOrEqual(400);
     // a valid code is refused too while limited, and works after the window
     clock += 61_000;
     expect((await pairVia({ label: "x", kind: "console" })).status).toBe(200);
@@ -177,7 +192,12 @@ describe("hubd token auth", () => {
     expect((await fetch(`${hub.url}/v1/events`, { method: "POST" })).status).toBe(401);
   });
 
-  const lastLedgerEvent = () => readFileSync(join(dir, "ledger", "work-events.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l)).at(-1);
+  const lastLedgerEvent = () =>
+    readFileSync(join(dir, "ledger", "work-events.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l))
+      .at(-1);
   it("a token-authenticated work write is attributed on the ledger event itself (by/tokenId), with no side log", async () => {
     const con = await mint("console");
     const r = await createWork(bearer(con.token));
@@ -198,10 +218,18 @@ describe("hubd token auth", () => {
   it("identity comes from the token: a forged X-Wolfpack-Actor is ignored", async () => {
     const worker = await mint("worker", { hostId: "my-hub" });
     // a worker token asserting operator is still a wolf: pack machine writes are owner-only
-    const forged = await fetch(`${hub.url}/v1/machines`, { method: "POST", headers: { "Content-Type": "application/json", ...bearer(worker.token, { [ACTOR_HEADER]: asOp }) }, body: JSON.stringify({ name: "forged" }) });
+    const forged = await fetch(`${hub.url}/v1/machines`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...bearer(worker.token, { [ACTOR_HEADER]: asOp }) },
+      body: JSON.stringify({ name: "forged" }),
+    });
     expect(forged.status).toBe(403);
     // and kb commits (operator only) too
-    const kb = await fetch(`${hub.url}/v1/kb/commits`, { method: "POST", headers: { "Content-Type": "application/json", ...bearer(worker.token, { [ACTOR_HEADER]: asOp }) }, body: JSON.stringify({ changes: [] }) });
+    const kb = await fetch(`${hub.url}/v1/kb/commits`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...bearer(worker.token, { [ACTOR_HEADER]: asOp }) },
+      body: JSON.stringify({ changes: [] }),
+    });
     expect(kb.status).toBe(403);
     // a console token needs no actor header at all, and a malformed one is ignored
     const con = await mint("console");
@@ -249,7 +277,15 @@ describe("hubd token auth", () => {
     for (const h of [{ "X-API-Key": OLD_KEY }, { "X-API-Key": OLD_KEY, ...forged }, forged]) {
       expect((await createWork(h)).status).toBe(401);
       expect((await fetch(`${hub.url}/v1/work?domain=${FIXTURE_DOMAIN}`, { headers: h })).status).toBe(401);
-      expect((await fetch(`${hub.url}/v1/machines`, { method: "POST", headers: { "Content-Type": "application/json", ...h }, body: JSON.stringify({ name: "forged" }) })).status).toBe(401);
+      expect(
+        (
+          await fetch(`${hub.url}/v1/machines`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", ...h },
+            body: JSON.stringify({ name: "forged" }),
+          })
+        ).status,
+      ).toBe(401);
     }
     expect(hub.authenticate({ headers: { "x-api-key": OLD_KEY } } as never)).toBeNull();
     expect(hub.authenticate({ headers: {} } as never)).toBeNull();
@@ -317,7 +353,7 @@ describe("hubd token auth", () => {
       writeFileSync(lockPath(), "someone-else");
       const r = await pairVia({ label: "x", kind: "console" }, code);
       expect(r.status).toBe(409);
-      expect((r.status)).toBeGreaterThanOrEqual(400);
+      expect(r.status).toBeGreaterThanOrEqual(400);
       rmSync(lockPath());
       expect((await pairVia({ label: "x", kind: "console" }, code)).status).toBe(200); // the code survived
     });
@@ -377,7 +413,11 @@ describe("hubd token auth", () => {
   });
 
   it("CLI: pair --owner and tokens owner set, clear and list the owner flag; a worker token is refused", async () => {
-    const lines = async (args: string[]) => { const o: string[] = []; await main([...args, "--data-dir", dir], {}, (m) => o.push(m)); return o.join("\n"); };
+    const lines = async (args: string[]) => {
+      const o: string[] = [];
+      await main([...args, "--data-dir", dir], {}, (m) => o.push(m));
+      return o.join("\n");
+    };
     const code = /pairing code: (\S+)/.exec(await lines(["pair", "--kind", "console", "--owner"]))![1]!;
     const a = await (await pairVia({ label: "boss", kind: "console" }, code)).json();
     const b = await mint("browser");
@@ -393,12 +433,20 @@ describe("hubd token auth", () => {
   });
 
   it("CLI: tokens owner --token-file promotes the token whose secret is in the file, by hash and not by label; unknown, worker and unreadable files fail", async () => {
-    const lines = async (args: string[]) => { const o: string[] = []; await main([...args, "--data-dir", dir], {}, (m) => o.push(m)); return o.join("\n"); };
+    const lines = async (args: string[]) => {
+      const o: string[] = [];
+      await main([...args, "--data-dir", dir], {}, (m) => o.push(m));
+      return o.join("\n");
+    };
     const mineRes = await pairVia({ label: "wolf", kind: "console" });
     const mine = (await mineRes.json()) as { token: string; tokenId: string };
     const twin = await mint("console", { label: "wolf" }); // same label, different secret
     const w = await mint("worker", { hostId: "vps-1" });
-    const file = (secret: string) => { const p = join(dir, `secret-${secret.slice(0, 6)}.json`); writeFileSync(p, JSON.stringify({ token: secret })); return p; };
+    const file = (secret: string) => {
+      const p = join(dir, `secret-${secret.slice(0, 6)}.json`);
+      writeFileSync(p, JSON.stringify({ token: secret }));
+      return p;
+    };
     const row = async (id: string) => (await lines(["tokens", "list"])).split("\n").find((l) => l.startsWith(id))!;
     expect(await lines(["tokens", "owner", "--token-file", file(mine.token)])).toContain("promoted");
     expect(await row(mine.tokenId)).toContain("isOwner=true");
@@ -417,7 +465,12 @@ describe("hub-signed device tokens (work-wolfpack-ZDgJeBQ)", () => {
   const list = (t: string) => fetch(`${hub.url}/v1/tokens`, { headers: bearer(t) });
   const pairSigned = async () => {
     const { code } = store.mintPairingCode({ kind: "console", signed: true });
-    return (await (await pairVia({ label: "signed-dev", kind: "console" }, code)).json()) as { token: string; tokenId: string; signedToken: string; publicKey: { kid: string; publicKeyPem: string } };
+    return (await (await pairVia({ label: "signed-dev", kind: "console" }, code)).json()) as {
+      token: string;
+      tokenId: string;
+      signedToken: string;
+      publicKey: { kid: string; publicKeyPem: string };
+    };
   };
 
   it("a signed pairing returns a signed token next to the opaque one; both authenticate; revoking the device kills both; an unflagged pairing stays opaque-only", async () => {
@@ -454,12 +507,16 @@ describe("hub-signed device tokens (work-wolfpack-ZDgJeBQ)", () => {
     expect((await list(ghost)).status).toBe(401);
   });
 
-  it("an empty pack id falls back to \"default\": a signed pairing still succeeds and its token authenticates", async () => {
+  it('an empty pack id falls back to "default": a signed pairing still succeeds and its token authenticates', async () => {
     const dir2 = mkdtempSync(join(tmpdir(), "hubd-auth-emptypack-"));
     const hub2 = await createHubServer({ dataDir: dir2, port: 0, authPollMs: 50, now: () => clock, packId: "" });
     try {
       const { code } = createTokenStore(dir2, () => clock).mintPairingCode({ kind: "console", signed: true });
-      const r = await fetch(`${hub2.url}/v1/pair`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, label: "d", kind: "console" }) });
+      const r = await fetch(`${hub2.url}/v1/pair`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code, label: "d", kind: "console" }),
+      });
       expect(r.status).toBe(200);
       const { signedToken } = (await r.json()) as { signedToken: string };
       expect((await fetch(`${hub2.url}/v1/tokens`, { headers: bearer(signedToken) })).status).toBe(200);
@@ -477,7 +534,12 @@ describe("hub-signed device tokens (work-wolfpack-ZDgJeBQ)", () => {
     const hub3 = await createHubServer({ dataDir: dir3, port: 0, authPollMs: 50, now: () => clock });
     try {
       const store3 = createTokenStore(dir3, () => clock);
-      const via = (code: string) => fetch(`${hub3.url}/v1/pair`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, label: "d", kind: "console" }) });
+      const via = (code: string) =>
+        fetch(`${hub3.url}/v1/pair`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code, label: "d", kind: "console" }),
+        });
       expect((await fetch(`${hub3.url}/v1/tokens`, { headers: bearer("wpt1.e30.AAAA") })).status).toBe(401);
       const { code } = store3.mintPairingCode({ kind: "console", signed: true });
       expect((await via(code)).status).not.toBe(200);

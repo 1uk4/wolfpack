@@ -12,15 +12,21 @@ export const HARD = 1000;
 export const SOFT = 500;
 export const MAX_FOLDER = 25;
 
-const lines = (p) => { const t = readFileSync(p, "utf8"); return t === "" ? 0 : t.split("\n").length - (t.endsWith("\n") ? 1 : 0); };
+const lines = (p) => {
+  const t = readFileSync(p, "utf8");
+  return t === "" ? 0 : t.split("\n").length - (t.endsWith("\n") ? 1 : 0);
+};
 
 export function checkSizes(root, baseline = {}) {
   const files = sourceFiles(root, { dirs: ["packages", "apps", "scripts"] });
-  const errors = [], warnings = [], count = new Map();
+  const errors = [],
+    warnings = [],
+    count = new Map();
   for (const f of files) {
     const n = lines(`${root}/${f}`);
-    if (n > HARD) { if (n > (baseline.files?.[f]?.lines ?? 0)) errors.push({ file: f, lines: n }); }
-    else if (n > SOFT) warnings.push({ file: f, lines: n });
+    if (n > HARD) {
+      if (n > (baseline.files?.[f]?.lines ?? 0)) errors.push({ file: f, lines: n });
+    } else if (n > SOFT) warnings.push({ file: f, lines: n });
     count.set(dirname(f), (count.get(dirname(f)) ?? 0) + 1);
   }
   const folders = [...count].filter(([dir, n]) => n > MAX_FOLDER && n > (baseline.folders?.[dir]?.files ?? 0)).map(([dir, files]) => ({ dir, files }));
@@ -37,5 +43,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   for (const w of r.warnings) console.log(`warning: ${w.file} has ${w.lines} lines (soft limit ${SOFT})`);
   for (const f of r.folders) console.log(`folder: ${f.dir} has ${f.files} source files (limit ${MAX_FOLDER})`);
   console.log(`${r.errors.length} file(s) over ${HARD}, ${r.warnings.length} over ${SOFT}, ${r.folders.length} folder(s) over ${MAX_FOLDER}`);
-  process.exit((r.errors.length || r.folders.length) ? 1 : 0);
+  process.exit(r.errors.length || r.folders.length ? 1 : 0);
 }

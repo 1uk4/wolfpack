@@ -13,22 +13,29 @@ import { notifyFresh } from "./needs-you-model";
  * "Needs you" and the wolf's name: a card's own words stay off the lock screen.
  */
 function useOsNotifications(items: readonly NeedsYouItem[] | null, stale: readonly string[]): void {
-	const seen = useRef<Set<string> | null>(null);
-	useEffect(() => {
-		if (!items) return;
-		const { fresh, seen: next } = notifyFresh(seen.current, { items, stale });
-		seen.current = next;
-		if (typeof Notification === "undefined" || Notification.permission !== "granted" || document.visibilityState !== "hidden") return;
-		for (const c of fresh) {
-			const n = new Notification("Needs you", { body: c.wolf ?? "", tag: c.key });
-			n.onclick = () => { window.focus(); const t = c.hostThreadId ?? c.threadId; if (t) { const route = `/threads?id=${encodeURIComponent(t)}`; if (!linkFromFocused(route)) window.location.hash = `#${route}`; } };
-		}
-	}, [items, stale]);
+  const seen = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!items) return;
+    const { fresh, seen: next } = notifyFresh(seen.current, { items, stale });
+    seen.current = next;
+    if (typeof Notification === "undefined" || Notification.permission !== "granted" || document.visibilityState !== "hidden") return;
+    for (const c of fresh) {
+      const n = new Notification("Needs you", { body: c.wolf ?? "", tag: c.key });
+      n.onclick = () => {
+        window.focus();
+        const t = c.hostThreadId ?? c.threadId;
+        if (t) {
+          const route = `/threads?id=${encodeURIComponent(t)}`;
+          if (!linkFromFocused(route)) window.location.hash = `#${route}`;
+        }
+      };
+    }
+  }, [items, stale]);
 }
 
 export function NeedsYouNotify(): ReactNode {
-	const { load } = useFrameNeedsYou();
-	const data = load.status === "ready" ? load.data : null;
-	useOsNotifications(data && load.status === "ready" && load.asOf === null ? data.items : null, data?.stale ?? []);
-	return null;
+  const { load } = useFrameNeedsYou();
+  const data = load.status === "ready" ? load.data : null;
+  useOsNotifications(data && load.status === "ready" && load.asOf === null ? data.items : null, data?.stale ?? []);
+  return null;
 }

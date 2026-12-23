@@ -11,14 +11,7 @@
  * round that contains a card-raising call terminate as a whole, so a card is never left pending while the run goes on.
  */
 import type { JsonValue } from "@earendil-works/chord";
-import {
-  defineExtension,
-  hook,
-  LiveDoc,
-  ToolTask,
-  type Extension,
-  type ToolExecutionResult,
-} from "@earendil-works/pi-durable";
+import { defineExtension, hook, LiveDoc, ToolTask, type Extension, type ToolExecutionResult } from "@earendil-works/pi-durable";
 import type { Card, CardAnswers } from "@wolfpack/protocol";
 import { CardSchema } from "@wolfpack/protocol";
 
@@ -41,7 +34,10 @@ export interface CardAnswerData {
 }
 
 /** What a tool returns to raise a card: model-facing placeholder text, the card in details, and terminate. */
-export function cardResult(card: Card, text = "The operator was asked. Your turn ends here; their answer arrives with the next turn."): Omit<ToolExecutionResult, "output"> & { output: { type: "text"; text: string }[] } {
+export function cardResult(
+  card: Card,
+  text = "The operator was asked. Your turn ends here; their answer arrives with the next turn.",
+): Omit<ToolExecutionResult, "output"> & { output: { type: "text"; text: string }[] } {
   // Round-trip through JSON: zod output types carry `undefined`-able optionals, details must be plain JSON.
   const details: JsonValue = JSON.parse(JSON.stringify({ [CARD_DETAILS_KEY]: card }));
   return { output: [{ type: "text", text }], details, control: { terminate: true } };

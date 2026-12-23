@@ -62,9 +62,7 @@ function piSession(id: string, messages: object[]): string {
 
 function durableStore(file: string, records: object[]): void {
   const db = new DatabaseSync(file);
-  db.exec(
-    "CREATE TABLE entries (id INTEGER PRIMARY KEY, conversation_id INTEGER NOT NULL, head INTEGER, commit_seq INTEGER NOT NULL, record TEXT NOT NULL)",
-  );
+  db.exec("CREATE TABLE entries (id INTEGER PRIMARY KEY, conversation_id INTEGER NOT NULL, head INTEGER, commit_seq INTEGER NOT NULL, record TEXT NOT NULL)");
   const ins = db.prepare("INSERT INTO entries (conversation_id, head, commit_seq, record) VALUES (?, ?, ?, ?)");
   records.forEach((r, i) => ins.run(1, null, i, JSON.stringify(r)));
   db.close();
@@ -73,7 +71,19 @@ function durableStore(file: string, records: object[]): void {
 describe("pricing", () => {
   it("keeps a reported cost", () => {
     const e = priceEvent(
-      { ts: "x", wolf: "w", source: "pi", use: "main", provider: "anthropic", billing: "api", model: "claude-opus-4-8", input: 1, output: 1, cacheRead: 0, cacheWrite: 0 },
+      {
+        ts: "x",
+        wolf: "w",
+        source: "pi",
+        use: "main",
+        provider: "anthropic",
+        billing: "api",
+        model: "claude-opus-4-8",
+        input: 1,
+        output: 1,
+        cacheRead: 0,
+        cacheWrite: 0,
+      },
       0.5,
     );
     expect(e).toMatchObject({ costUsd: 0.5, costSource: "reported" });
@@ -81,7 +91,22 @@ describe("pricing", () => {
 
   it("prices subscription calls at the anthropic API rate (notional)", () => {
     const m = catalogModel("anthropic", "claude-sonnet-4-5")!;
-    const e = priceEvent({ ts: "x", wolf: "w", source: "pi", use: "main", provider: "claude-bridge", billing: "subscription", model: "claude-sonnet-4-5", input: 1_000_000, output: 0, cacheRead: 0, cacheWrite: 0 }, 0);
+    const e = priceEvent(
+      {
+        ts: "x",
+        wolf: "w",
+        source: "pi",
+        use: "main",
+        provider: "claude-bridge",
+        billing: "subscription",
+        model: "claude-sonnet-4-5",
+        input: 1_000_000,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+      },
+      0,
+    );
     expect(e.costSource).toBe("notional");
     expect(e.costUsd).toBeCloseTo(m.cost.input, 6);
   });
@@ -95,7 +120,20 @@ describe("pricing", () => {
   });
 
   it("fills engine events that arrive unpriced, keeps priced ones", () => {
-    const base: UsageEvent = { ts: "x", wolf: "w", source: "engine", use: "step:x", provider: "claude-agent-sdk", billing: "subscription", model: "claude-sonnet-4-5", input: 100, output: 100, cacheRead: 0, cacheWrite: 0, costSource: "unknown" };
+    const base: UsageEvent = {
+      ts: "x",
+      wolf: "w",
+      source: "engine",
+      use: "step:x",
+      provider: "claude-agent-sdk",
+      billing: "subscription",
+      model: "claude-sonnet-4-5",
+      input: 100,
+      output: 100,
+      cacheRead: 0,
+      cacheWrite: 0,
+      costSource: "unknown",
+    };
     expect(priceLoggedEvent(base).costSource).toBe("notional");
     expect(priceLoggedEvent({ ...base, costUsd: 1, costSource: "notional" }).costUsd).toBe(1);
   });
@@ -162,7 +200,21 @@ describe("durable store reader", () => {
   });
 });
 
-const engineEvent: UsageEvent = { ts: new Date(T2).toISOString(), wolf: "me", source: "engine", use: "step:consolidate", provider: "anthropic", billing: "api", model: "claude-haiku-4-5", input: 5, output: 5, cacheRead: 0, cacheWrite: 0, costUsd: 0.01, costSource: "reported" };
+const engineEvent: UsageEvent = {
+  ts: new Date(T2).toISOString(),
+  wolf: "me",
+  source: "engine",
+  use: "step:consolidate",
+  provider: "anthropic",
+  billing: "api",
+  model: "claude-haiku-4-5",
+  input: 5,
+  output: 5,
+  cacheRead: 0,
+  cacheWrite: 0,
+  costUsd: 0.01,
+  costSource: "reported",
+};
 
 /** <tmp>/wolves: local wolf `me` (one pi session, one engine log), VPS wolf vps1/alpha (a store). */
 function wolvesTree(): string {
@@ -192,7 +244,10 @@ describe("engine log reader", () => {
 });
 
 describe("ingest", () => {
-  const ids = (dir: string) => readLedger(dir).map((e) => e.id).sort();
+  const ids = (dir: string) =>
+    readLedger(dir)
+      .map((e) => e.id)
+      .sort();
 
   it("is idempotent and skips unchanged files", async () => {
     const root = wolvesTree();
@@ -232,7 +287,11 @@ describe("ingest", () => {
     fs.rmSync(path.join(root, "vps1", "alpha", "den", "session.sqlite"));
     const r = await ingestUsage(opts);
     expect(r.added).toEqual({ pi: 0, durable: 0, engine: 0 });
-    expect(readLedger(ledgerDir).map((e) => e.source).sort()).toEqual(["durable", "engine", "pi"]);
+    expect(
+      readLedger(ledgerDir)
+        .map((e) => e.source)
+        .sort(),
+    ).toEqual(["durable", "engine", "pi"]);
     expect(Object.keys(readState(ledgerDir).files)).toHaveLength(1); // only the engine log is left
   });
 });
@@ -244,9 +303,7 @@ describe("collectUsage", () => {
     const { events, sources } = await collectUsage({ wolvesRoot: root, hosts: ["vps1", "vps2"] });
     expect(events.map((e) => `${e.wolf}:${e.source}`).sort()).toEqual(["alpha:durable", "me:engine", "me:pi"]);
     expect(sources).toEqual({ pi: { me: 1 }, durable: ["alpha"], engineDens: ["local/me"], skipped: ["no mirror for host vps2"] });
-    expect(events.find((e) => e.source === "engine")!.id).toBe(
-      engineEventId("me", JSON.stringify(engineEvent)),
-    );
+    expect(events.find((e) => e.source === "engine")!.id).toBe(engineEventId("me", JSON.stringify(engineEvent)));
 
     const only = await collectUsage({ wolvesRoot: root, hosts: ["vps1"], wolf: "alpha" });
     expect(only.events.map((e) => e.wolf)).toEqual(["alpha"]);

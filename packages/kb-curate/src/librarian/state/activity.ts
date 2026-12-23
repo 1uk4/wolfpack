@@ -194,13 +194,21 @@ function cleanRouting(r: Decision["routing"]): Decision["routing"] {
     ...(r.band !== undefined ? { band: short(r.band) } : {}),
     ...(r.target !== undefined ? { target: short(r.target) } : {}),
     ...(r.warning !== undefined ? { warning: clean(r.warning) } : {}),
-    ...(r.subject ? { subject: { ...r.subject, match: short(r.subject.match), ...(r.subject.reason !== undefined ? { reason: clean(r.subject.reason) } : {}) } } : {}),
-    ...(r.confirm ? { confirm: { ...r.confirm, candidate: short(r.confirm.candidate), ...(r.confirm.reason !== undefined ? { reason: clean(r.confirm.reason) } : {}) } } : {}),
+    ...(r.subject
+      ? { subject: { ...r.subject, match: short(r.subject.match), ...(r.subject.reason !== undefined ? { reason: clean(r.subject.reason) } : {}) } }
+      : {}),
+    ...(r.confirm
+      ? { confirm: { ...r.confirm, candidate: short(r.confirm.candidate), ...(r.confirm.reason !== undefined ? { reason: clean(r.confirm.reason) } : {}) } }
+      : {}),
   } as Decision["routing"];
 }
 
 /** Which decision outcomes can have produced an entry_written of this action. */
-const ACCEPTS: Record<"create" | "merge" | "supersede", ActivityOutcome[]> = { create: ["create"], merge: ["merge", "unchanged"], supersede: ["merge", "create"] };
+const ACCEPTS: Record<"create" | "merge" | "supersede", ActivityOutcome[]> = {
+  create: ["create"],
+  merge: ["merge", "unchanged"],
+  supersede: ["merge", "create"],
+};
 
 /**
  * The ledger side of the model: everything that does not depend on the entry files. Rebuild it only when the ledger changes;
@@ -208,7 +216,10 @@ const ACCEPTS: Record<"create" | "merge" | "supersede", ActivityOutcome[]> = { c
  */
 export function buildActivityIndex(events: KbEvent[]): ActivityIndex {
   const g = buildSteps(events);
-  for (;;) { const r = g.next(); if (r.done) return r.value; }
+  for (;;) {
+    const r = g.next();
+    if (r.done) return r.value;
+  }
 }
 
 /** Events folded between event-loop yields in `buildActivityIndexAsync` (the 50k fold is ~25ms, so a yield every 10k keeps each stretch to a few ms). */
@@ -364,7 +375,14 @@ function* buildSteps(events: KbEvent[]): Generator<void, ActivityIndex> {
     if (e.t !== "entry_written" && e.t !== "entry_retired") continue;
     if (dropped.has(idx)) continue;
     const dec = e.t === "entry_written" ? attribute(e.entryId, idx, e.action) : undefined;
-    changes.push({ id: e.id, at: e.at, entryId: e.entryId, action: e.t === "entry_retired" ? "retire" : e.action, ...(dec ? { from: dec.from, denTopicId: dec.denTopicId } : {}), ...(e.runId ? { runId: e.runId } : {}) });
+    changes.push({
+      id: e.id,
+      at: e.at,
+      entryId: e.entryId,
+      action: e.t === "entry_retired" ? "retire" : e.action,
+      ...(dec ? { from: dec.from, denTopicId: dec.denTopicId } : {}),
+      ...(e.runId ? { runId: e.runId } : {}),
+    });
   }
   changes.sort(newer);
   return { hasDecisions, decisions, changes, sectionDomain, placedSection, hints };
@@ -458,7 +476,9 @@ export function pageActivity(index: ActivityIndex, q: ActivityQuery = {}, entrie
     .sort()
     .map((domain) => ({
       domain,
-      contributors: [...(contrib.get(domain) ?? [])].map(([wolf, count]) => ({ wolf, count })).sort((a, b) => b.count - a.count || a.wolf.localeCompare(b.wolf)),
+      contributors: [...(contrib.get(domain) ?? [])]
+        .map(([wolf, count]) => ({ wolf, count }))
+        .sort((a, b) => b.count - a.count || a.wolf.localeCompare(b.wolf)),
       ...(lastChange.has(domain) ? { lastChangeAt: lastChange.get(domain)! } : {}),
       decided: decidedBy.get(domain) ?? 0,
       recent: recent.get(domain) ?? [],
@@ -472,7 +492,10 @@ export function pageActivity(index: ActivityIndex, q: ActivityQuery = {}, entrie
   };
 }
 
-export function foldKbActivity(events: KbEvent[], opts: ActivityQuery & { entryInfo?: Map<string, EntryInfo> | ((id: string) => EntryInfo | undefined) | EntryResolver } = {}): ActivityPage {
+export function foldKbActivity(
+  events: KbEvent[],
+  opts: ActivityQuery & { entryInfo?: Map<string, EntryInfo> | ((id: string) => EntryInfo | undefined) | EntryResolver } = {},
+): ActivityPage {
   return pageActivity(buildActivityIndex(events), opts, asResolver(opts.entryInfo));
 }
 
@@ -501,7 +524,12 @@ const HEAD_BYTES = 4096;
 const DOMAIN_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
 /** The item the sweep is working on right now (`<denLocal>/sweep-current.json`), read as a regular non-symlink file; absent on any problem. */
-export interface SweepCurrent { from: string; denTopicId: string; startedAt: number; route?: string }
+export interface SweepCurrent {
+  from: string;
+  denTopicId: string;
+  startedAt: number;
+  route?: string;
+}
 export function readSweepCurrent(denLocal: string): SweepCurrent | undefined {
   const raw = readStateHead(join(denLocal, "sweep-current.json"), 4096);
   if (raw === undefined) return undefined;
@@ -568,7 +596,8 @@ function readBadInfo(file: string, name: string, mtime: number): Omit<BadContrib
         } catch {
           /* truncated body: pick the fields by pattern */
         }
-        const pick = (k: string): string | undefined => (typeof j?.[k] === "string" ? (j[k] as string) : new RegExp(`"${k}"\\s*:\\s*"([^"\\n]{0,200})"`).exec(head)?.[1]);
+        const pick = (k: string): string | undefined =>
+          typeof j?.[k] === "string" ? (j[k] as string) : new RegExp(`"${k}"\\s*:\\s*"([^"\\n]{0,200})"`).exec(head)?.[1];
         denTopicId = pick("denTopicId");
         domainHint = pick("domainHint");
       }
@@ -619,12 +648,26 @@ export function readIncoming(inboxRoot: string, now: number = Date.now(), known?
   let total = 0;
   const keptHint = new Set<string>();
   const keptBad = new Set<string>();
-  const names = safeDir(() => readStateDirents(inboxRoot).filter((d) => d.isDirectory() && !d.name.startsWith("_") && !d.name.startsWith(".")).map((d) => d.name).sort(), [] as string[]);
+  const names = safeDir(
+    () =>
+      readStateDirents(inboxRoot)
+        .filter((d) => d.isDirectory() && !d.name.startsWith("_") && !d.name.startsWith("."))
+        .map((d) => d.name)
+        .sort(),
+    [] as string[],
+  );
   const okHint = (h: string): boolean => h !== "" && DOMAIN_RE.test(h) && (known ? known.has(h) : true);
   for (const wolf of names) {
     const dir = join(inboxRoot, wolf);
     if (!isRealDirState(dir)) continue;
-    const listed = safeDir(() => readStateDirents(dir).filter((e) => e.isFile() && !e.name.startsWith(".") && e.name.endsWith(".md")).map((e) => e.name).sort(), [] as string[]);
+    const listed = safeDir(
+      () =>
+        readStateDirents(dir)
+          .filter((e) => e.isFile() && !e.name.startsWith(".") && e.name.endsWith(".md"))
+          .map((e) => e.name)
+          .sort(),
+      [] as string[],
+    );
     const sampled: Array<{ f: string; mtime: number }> = [];
     for (const f of listed.slice(0, INCOMING_STAT_CAP)) {
       const st = regularFileStat(join(dir, f));
@@ -632,7 +675,15 @@ export function readIncoming(inboxRoot: string, now: number = Date.now(), known?
     }
     sampled.sort((a, b) => a.mtime - b.mtime || a.f.localeCompare(b.f));
     const badDir = join(dir, "_bad");
-    const badFiles = !isRealDirState(badDir) ? undefined : safeDir(() => readStateNames(badDir).filter((f) => !f.startsWith(".") && !f.endsWith(".reason.txt")).sort(), undefined as string[] | undefined);
+    const badFiles = !isRealDirState(badDir)
+      ? undefined
+      : safeDir(
+          () =>
+            readStateNames(badDir)
+              .filter((f) => !f.startsWith(".") && !f.endsWith(".reason.txt"))
+              .sort(),
+          undefined as string[] | undefined,
+        );
     if (badFiles) {
       for (const name of badFiles.slice(0, INCOMING_STAT_CAP)) {
         const st = regularFileStat(join(badDir, name));
@@ -661,7 +712,12 @@ export function readIncoming(inboxRoot: string, now: number = Date.now(), known?
       items: sampled.slice(0, INCOMING_ITEMS_PER_WOLF).map(({ f, mtime }) => {
         const m = FILE_RE.exec(f);
         const domain = hintOf.get(f);
-        return { denTopicId: m ? m[1] : f.slice(0, -3), ...(m ? { hash: m[2] } : {}), ageMs: Math.max(0, Math.round(now - mtime)), ...(domain ? { domain: short(domain) } : {}) };
+        return {
+          denTopicId: m ? m[1] : f.slice(0, -3),
+          ...(m ? { hash: m[2] } : {}),
+          ageMs: Math.max(0, Math.round(now - mtime)),
+          ...(domain ? { domain: short(domain) } : {}),
+        };
       }),
     });
   }

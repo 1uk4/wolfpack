@@ -64,7 +64,13 @@ async function observed(t: TestWolf, cid: number): Promise<void> {
 }
 const pool = (den: string): Array<{ content: string; work?: string; feature?: string }> => {
   const f = join(den, ".memory", "pool", "observations.jsonl");
-  return existsSync(f) ? readFileSync(f, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
+  return existsSync(f)
+    ? readFileSync(f, "utf8")
+        .trim()
+        .split("\n")
+        .filter(Boolean)
+        .map((l) => JSON.parse(l))
+    : [];
 };
 const drain = async (id: string) => {
   for await (const _ of tw!.client.watchTurn(id));
@@ -111,7 +117,10 @@ async function newFeature(t: TestWolf): Promise<string> {
 function toolCtx(den: string, cid: number): ToolContext {
   const reader = conversationReaderFor(den)!;
   return {
-    cwd: den, wolfDen: den, wolfName: "testwolf", conversationId: cid,
+    cwd: den,
+    wolfDen: den,
+    wolfName: "testwolf",
+    conversationId: cid,
     conversation: { classify: () => reader.classify(cid), classifyOther: (id) => reader.classify(id), messagesSince: (a) => reader.messagesSince(cid, a) },
   };
 }
@@ -144,7 +153,11 @@ describe("unbound talk that names exactly one work item", { timeout: 20_000 }, (
   it("is tagged with that item (task: work + its feature; feature: feature alone); two items sharing a feature get that feature; zero or unknown ids stay untagged", async () => {
     const dev = await devRoot();
     const notes = (...ids: string[]) => `NOTE: we agreed to cache the lookups for five minutes because the endpoint is hot ${ids.join(" and ")} ok`;
-    tw = await boot(dev, [1, 2, 3, 4, 5].map((n) => fauxAssistantMessage(say(`A_N${n}`))), noteEngine());
+    tw = await boot(
+      dev,
+      [1, 2, 3, 4, 5].map((n) => fauxAssistantMessage(say(`A_N${n}`))),
+      noteEngine(),
+    );
     const featureId = await newItem(tw, { kind: "feature", title: "named feature" });
     const taskId = await newItem(tw, { kind: "task", title: "named task", successCriteria: "ok", partOf: featureId });
     const den = tw.wolf.config.den;
@@ -190,13 +203,19 @@ describe("unbound talk naming a work item: which ids count", { timeout: 20_000 }
     await t.client.submit(t.home, `${note(text)}\n${say(`MARK_C${n}`)}`, { whenBusy: "reject" });
     await drain(t.home);
     await observed(t, 1);
-    const o = pool(t.wolf.config.den).filter((x) => x.content.includes(text)).at(-1)!; // the same id may recur: take the latest
+    const o = pool(t.wolf.config.den)
+      .filter((x) => x.content.includes(text))
+      .at(-1)!; // the same id may recur: take the latest
     return { work: o.work, feature: o.feature };
   }
 
   it("leaves an archived item, and ids in code, URLs, paths or with a suffix, untagged", async () => {
     const dev = await devRoot();
-    tw = await boot(dev, Array.from({ length: 6 }, (_, n) => fauxAssistantMessage(say(`A_C${n}`))), noteEngine());
+    tw = await boot(
+      dev,
+      Array.from({ length: 6 }, (_, n) => fauxAssistantMessage(say(`A_C${n}`))),
+      noteEngine(),
+    );
     const open = await newItem(tw, { kind: "task", title: "open task", successCriteria: "ok" });
     const old = await newItem(tw, { kind: "task", title: "archived task", successCriteria: "ok" });
     await patchItem(tw, old, { stage: "archived" });
@@ -218,7 +237,11 @@ describe("unbound talk naming a work item: which ids count", { timeout: 20_000 }
 
   it("leaves the observation untagged when the lookup hangs, and does not look again within 30 s", async () => {
     const dev = await devRoot();
-    tw = await boot(dev, [1, 2].map((n) => fauxAssistantMessage(say(`A_H${n}`))), noteEngine());
+    tw = await boot(
+      dev,
+      [1, 2].map((n) => fauxAssistantMessage(say(`A_H${n}`))),
+      noteEngine(),
+    );
     const item = await newItem(tw, { kind: "task", title: "slow lookup", successCriteria: "ok" });
     const real = globalThis.fetch;
     let lookups = 0;
@@ -237,7 +260,11 @@ describe("unbound talk naming a work item: which ids count", { timeout: 20_000 }
 
   it("re-reads partOf once a cached hit is older than five minutes", async () => {
     const dev = await devRoot();
-    tw = await boot(dev, [1, 2, 3].map((n) => fauxAssistantMessage(say(`A_T${n}`))), noteEngine());
+    tw = await boot(
+      dev,
+      [1, 2, 3].map((n) => fauxAssistantMessage(say(`A_T${n}`))),
+      noteEngine(),
+    );
     const f1 = await newItem(tw, { kind: "feature", title: "first feature" });
     const f2 = await newItem(tw, { kind: "feature", title: "second feature" });
     const task = await newItem(tw, { kind: "task", title: "moving task", successCriteria: "ok", partOf: f1 });
@@ -261,7 +288,9 @@ describe("unbound talk naming a work item: which ids count", { timeout: 20_000 }
     void (async () => {
       try {
         for await (const e of tw!.client.v1.wolves.memoryEvents({ path: { name: "testwolf" } }, { signal: ctl.signal })) events.push(e as Record<string, any>);
-      } catch { /* aborted */ }
+      } catch {
+        /* aborted */
+      }
     })();
     await talkOnce(tw, task, 1);
     await waitFor(() => events.some((e) => e.type === "observation_captured"));
@@ -332,7 +361,12 @@ describe("feature threads", { timeout: 20_000 }, () => {
     // wolfd moves a malformed registry aside when it next reads it, so corrupt it just as the observer classifies.
     let corrupt = (): void => {};
     const inner = stubEngine();
-    const engine = { call: async (...a: Parameters<Engine["call"]>) => { corrupt(); return inner.call(...a); } } as unknown as Engine;
+    const engine = {
+      call: async (...a: Parameters<Engine["call"]>) => {
+        corrupt();
+        return inner.call(...a);
+      },
+    } as unknown as Engine;
     tw = await boot(dev, [fauxAssistantMessage(say("A_BAD"))], engine);
     const den = tw.wolf.config.den;
     corrupt = () => writeFileSync(join(den, "wolfd", "threads.json"), "{not json");
@@ -361,7 +395,10 @@ describe("feature threads", { timeout: 20_000 }, () => {
     tw = undefined;
 
     tw = await boot(dev, [fauxAssistantMessage(say("A_AFTER"))]);
-    expect((await tw.client.listThreads("testwolf")).map((t) => [t.kind, t.id])).toEqual([["home", tw.home], ["feature", thread.id]]);
+    expect((await tw.client.listThreads("testwolf")).map((t) => [t.kind, t.id])).toEqual([
+      ["home", tw.home],
+      ["feature", thread.id],
+    ]);
     expect(readFocusOfConversation(den, cid)).toMatchObject({ itemId: featureId });
     await tw.client.submit(thread.id, say("MARK_AFTER"), { whenBusy: "reject" });
     await drain(thread.id);

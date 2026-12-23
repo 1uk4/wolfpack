@@ -21,7 +21,8 @@ export type V1RouteMatcher<E> = (method: string, pathname: string) => V1RouteMat
 /** A literal segment beats a `:param` at the same position (`/v1/machines/keys` before `/v1/machines/:id`). */
 const bySpecificity = (a: { segments: string[] }, b: { segments: string[] }): number => {
   for (let i = 0; i < Math.min(a.segments.length, b.segments.length); i++) {
-    const pa = a.segments[i]!.startsWith(":"), pb = b.segments[i]!.startsWith(":");
+    const pa = a.segments[i]!.startsWith(":"),
+      pb = b.segments[i]!.startsWith(":");
     if (pa !== pb) return pa ? 1 : -1;
   }
   return 0;
@@ -46,12 +47,19 @@ export function createV1RouteMatcher<E extends string | { name: string }>(table:
       for (let i = 0; i < parts.length && ok; i++) {
         const seg = c.segments[i]!;
         if (seg.startsWith(":")) {
-          try { params[seg.slice(1)] = decodeURIComponent(parts[i]!); } catch { ok = false; }
+          try {
+            params[seg.slice(1)] = decodeURIComponent(parts[i]!);
+          } catch {
+            ok = false;
+          }
         } else ok = seg === parts[i];
       }
       if (!ok) continue;
       pathHit = true;
-      if (c.route.method === method && (!best || bySpecificity(c, best) < 0)) { best = c; bestParams = params; }
+      if (c.route.method === method && (!best || bySpecificity(c, best) < 0)) {
+        best = c;
+        bestParams = params;
+      }
     }
     if (best) return { name: best.name, route: best.route, entry: best.entry, params: bestParams };
     return pathHit ? "method" : undefined;

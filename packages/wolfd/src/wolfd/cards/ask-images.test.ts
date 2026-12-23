@@ -65,7 +65,9 @@ describe("ask answers with images", () => {
     await toPageTwo(w, callId);
     const [a, b, c] = [await upload(w, 1), await upload(w, 2), await upload(w, 3)];
     await expect(w.client.cards.bindText(w.home, callId, "why", "  ")).rejects.toMatchObject({ code: "invalid_request" });
-    await expect(w.client.cards.bindText(w.home, callId, "why", "", ["00000000-0000-4000-8000-000000000000"])).rejects.toMatchObject({ code: "invalid_request" });
+    await expect(w.client.cards.bindText(w.home, callId, "why", "", ["00000000-0000-4000-8000-000000000000"])).rejects.toMatchObject({
+      code: "invalid_request",
+    });
     await w.client.cards.bindText(w.home, callId, "why", "", [a.id]);
     await w.client.cards.bindText(w.home, callId, "tags", "", [b.id]);
     await w.client.cards.bindText(w.home, callId, "pick", "", [c.id]);
@@ -83,8 +85,11 @@ describe("ask answers with images", () => {
     const { w, callId } = await askWolf([fauxAssistantMessage("one")]);
     await toPageTwo(w, callId);
     const a = await upload(w);
-    for (const qid of ["size", "ok", "strict"]) await expect(w.client.cards.bindText(w.home, callId, qid, "", [a.id])).rejects.toMatchObject({ code: "invalid_request" });
-    await expect(w.client.cards.save(w.home, callId, 1, { why: { value: "x", attachments: [a.id] } } as never)).rejects.toMatchObject({ code: "invalid_request" });
+    for (const qid of ["size", "ok", "strict"])
+      await expect(w.client.cards.bindText(w.home, callId, qid, "", [a.id])).rejects.toMatchObject({ code: "invalid_request" });
+    await expect(w.client.cards.save(w.home, callId, 1, { why: { value: "x", attachments: [a.id] } } as never)).rejects.toMatchObject({
+      code: "invalid_request",
+    });
     expect(await draftOf(w)).toBeUndefined();
   });
 
@@ -101,7 +106,9 @@ describe("ask answers with images", () => {
     await toPageTwo(w, callId);
     const ids: string[] = [];
     for (let i = 0; i < 8; i++) ids.push((await upload(w, i + 1)).id);
-    await expect(w.client.cards.bindText(w.home, callId, "why", "", [...ids, "00000000-0000-4000-8000-000000000000"])).rejects.toMatchObject({ code: "invalid_request" });
+    await expect(w.client.cards.bindText(w.home, callId, "why", "", [...ids, "00000000-0000-4000-8000-000000000000"])).rejects.toMatchObject({
+      code: "invalid_request",
+    });
     await w.client.cards.bindText(w.home, callId, "why", "", ids.slice(0, 5));
     await expect(w.client.cards.bindText(w.home, callId, "pick", "", ids.slice(4, 8))).rejects.toThrow(/at most 8 images/);
     await w.client.cards.bindText(w.home, callId, "pick", "", ids.slice(5, 8));

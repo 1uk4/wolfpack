@@ -48,14 +48,14 @@ function copyScripts(binDir) {
 		if (f !== "runtime-preview.mjs" && !fs.existsSync(from)) continue; // optional; only this script itself is required
 		fs.copyFileSync(from, path.join(binDir, f));
 	}
-	const prompts = path.join(SCRIPT_DIR, "..", "packages", "cli", "dist", "prompts.js"); // self-contained: lets the bin copy draw the arrow-key picker
+	const prompts = path.join(SCRIPT_DIR, "..", "..", "..", "cli", "dist", "prompts.js"); // self-contained: lets the bin copy draw the arrow-key picker
 	if (fs.existsSync(prompts)) fs.copyFileSync(prompts, path.join(binDir, "prompts.js"));
 }
 
 /** The CLI's prompts (select, confirm): from the checkout this script is in, the bin copy next to it, or ~/.wolfpack/preview/bin. Null when none is found. */
 async function loadPrompts() {
 	const home = process.env.HOME || os.homedir();
-	for (const f of [path.join(SCRIPT_DIR, "..", "packages", "cli", "dist", "prompts.js"), path.join(SCRIPT_DIR, "prompts.js"), path.join(home, ".wolfpack", "preview", "bin", "prompts.js")]) {
+	for (const f of [path.join(SCRIPT_DIR, "..", "..", "..", "cli", "dist", "prompts.js"), path.join(SCRIPT_DIR, "prompts.js"), path.join(home, ".wolfpack", "preview", "bin", "prompts.js")]) {
 		if (!fs.existsSync(f)) continue;
 		try {
 			const m = await import(pathToFileURL(f).href);
@@ -194,7 +194,7 @@ const defaultSteps = {
 		return undefined;
 	},
 	/** The checkout this script runs from (null when it runs from the bin copy): the fallback source of the global cli. */
-	cliFallbackDir: () => (path.basename(SCRIPT_DIR) === "scripts" ? path.dirname(SCRIPT_DIR) : null),
+	cliFallbackDir: () => (path.basename(SCRIPT_DIR) === "preview" && path.basename(path.resolve(SCRIPT_DIR, "..", "..", "..")) === "devtools" ? path.resolve(SCRIPT_DIR, "..", "..", "..", "..", "..") : null),
 	build: (wt, { logFile } = {}) => {
 		const { pm } = choosePm(wt, { pnpmFound: probePnpm });
 		let fd;
@@ -590,7 +590,7 @@ export async function runPreview({ argv = [], env = {}, cwd = process.cwd(), ste
 					return false;
 				}
 			};
-			const wolfpack = known.some((d) => commonDir(d) === mine) || hasRuntimeBranch() || fs.existsSync(path.join(git(cwd, "rev-parse", "--show-toplevel"), "scripts", "runtime-preview.mjs"));
+			const wolfpack = known.some((d) => commonDir(d) === mine) || hasRuntimeBranch() || fs.existsSync(path.join(git(cwd, "rev-parse", "--show-toplevel"), "packages", "devtools", "src", "preview", "runtime-preview.mjs"));
 			if (wolfpack) return cwd;
 		}
 		return known[0] ?? cwd;

@@ -1,9 +1,9 @@
-// Pure parts of the wolf-head icon generator (scripts/gen-wolf-icons.mjs): the one source SVG, the target list, and the SVG composer.
+// Pure parts of the wolf-head icon generator (packages/devtools/src/gen/gen-wolf-icons.mjs): the one source SVG, the target list, and the SVG composer.
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+export const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../../..");
 /** Path data of brand/wolf-head.svg (viewBox 0 0 64 64, evenodd): the single source of every generated icon. */
 const WOLF_PATH = /<path d="([^"]+)"/.exec(readFileSync(join(ROOT, "brand", "wolf-head.svg"), "utf8"))[1];
 

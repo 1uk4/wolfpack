@@ -270,7 +270,7 @@ describe("runtime-preview", () => {
 		const h = harness();
 		const stableSha = g(rtWt, "rev-parse", "HEAD");
 		await h.run(["feat/x"]);
-		expect(fs.existsSync(path.join(rtWt, "scripts", "runtime-preview.mjs"))).toBe(false); // the previewed tree predates the command
+		expect(fs.existsSync(path.join(rtWt, "packages", "devtools", "src", "preview", "runtime-preview.mjs"))).toBe(false); // the previewed tree predates the command
 		const copy = path.join(home, ".wolfpack", "preview", "bin", "runtime-preview.mjs");
 		const mod = await import(`${copy}?copy`);
 		const r = await mod.runPreview({ argv: ["off"], env: { HOME: home }, cwd: rtWt, steps: h.steps, log: () => {}, warn: () => {} });

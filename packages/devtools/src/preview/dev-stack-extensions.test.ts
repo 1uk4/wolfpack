@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 // @ts-expect-error plain .mjs script
 import { bundleState, main, planExtensionInstalls, runPlans } from "./dev-stack-extensions.mjs";
 
-const REPO_REAL = path.resolve(__dirname, "..");
+const REPO_REAL = path.resolve(__dirname, "../../../..");
 const engine = await import(pathToFileURL(path.join(REPO_REAL, "packages/engine/dist/index.js")).href);
 const extensions = [{ key: "memory", dir: "wolfpack-memory" }];
 

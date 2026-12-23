@@ -29,8 +29,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { ageText, STALE_AFTER_MS } from "./auto-update.mjs";
-import { liveWolvesDir, packHome } from "./live-paths.mjs";
+import { ageText, STALE_AFTER_MS } from "../../../../scripts/auto-update.mjs";
+import { liveWolvesDir, packHome } from "../../../../scripts/live-paths.mjs";
 
 export const COMMANDS = ["install", "start", "stop", "restart", "status", "logs", "uninstall"];
 

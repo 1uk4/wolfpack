@@ -42,7 +42,7 @@ Goal: each thread checks its own worktree in its own browser tab, and never dist
 - Kill next or node processes by name.
 - Release or reuse another thread's slot.
 - Switch 3230 to your worktree unless the owner explicitly asks to see something there.
-- Run `scripts/runtime-preview*.test.ts`, or any test that touches real processes, while the owner's preview runs, unless the test file stubs process lookup and kill.
+- Run `packages/devtools/src/preview/runtime-preview*.test.ts`, or any test that touches real processes, while the owner's preview runs, unless the test file stubs process lookup and kill.
 
 ## 7. Pre-ship UI checklist
 `task_done` points you here when the work touched `apps/console`, or when a task title names the console. In your report, say in one line each that you checked it (or why you skipped it):

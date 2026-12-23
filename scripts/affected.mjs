@@ -43,6 +43,8 @@ export function scriptsDistImports(root) {
   const found = new Set();
   for (const e of readdirSync(join(root, "scripts"), { withFileTypes: true }))
     if (e.isFile() && /\.[cm]?js$/.test(e.name)) for (const m of readFileSync(join(root, "scripts", e.name), "utf8").matchAll(/packages\/([\w-]+)\/dist\b/g)) found.add(`packages/${m[1]}`);
+  const ext = join(root, "packages/devtools/src/preview/dev-stack-extensions.mjs"); // moved out of scripts/; still loads packages from dist
+  if (existsSync(ext)) for (const m of readFileSync(ext, "utf8").matchAll(/packages\/([\w-]+)\/dist\b/g)) found.add(`packages/${m[1]}`);
   return [...found].sort();
 }
 
@@ -94,7 +96,7 @@ export function computeAffected(changed, workspaces, scriptsDist = []) {
   // ...plus packages imported from dist by relative path (e.g. packages/wolfd/dist/wolfd/testing/scripted-model.js), derived by scanning console sources
   const con = byName.get("@wolfpack/console");
   const consoleDeps = !all && consoleTests ? [...(con?.deps ?? []).map((n) => byName.get(n)?.dir), ...(con?.distImports ?? [])].filter((d) => workspaces.some((w) => w.dir === d && w.inTsRoot)) : [];
-  const scriptsTests = has(/^scripts\/[^/]*\.test\.ts$|^scripts\/(runtime-update|dev-stack-extensions)\./);
+  const scriptsTests = has(/^scripts\/[^/]*\.test\.ts$|^packages\/devtools\/src\/preview\/(runtime-update|dev-stack-extensions)\./);
   // the scripts suite loads these packages from dist, so build them too when it runs
   const scriptsDeps = !all && scriptsTests ? scriptsDist.filter((d) => workspaces.some((w) => w.dir === d && w.inTsRoot)) : [];
   const tsProjects = all ? ["."] : [...new Set([...dirs((w) => w.inTsRoot), ...consoleDeps, ...scriptsDeps])];

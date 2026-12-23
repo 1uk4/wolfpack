@@ -1,5 +1,5 @@
 // Regenerates every wolf-head icon from brand/wolf-head.svg. Committed outputs; rerun only when the mark or colours change:
-//   node scripts/gen-wolf-icons.mjs
+//   node packages/devtools/src/gen/gen-wolf-icons.mjs
 // Needs: @resvg/resvg-js (apps/desktop dependency) and macOS `iconutil` for the .icns (exits before writing anything without it).
 // Writes: console PWA icons + app/icon.png (favicon), desktop build/icon-flat.svg, icon.png, icon.ico (via apps/desktop/scripts/make-icons.mjs),
 // icon.icns, and the Icon Composer layer (build/icon.icon). The dmg background has no logo (just an arrow), so it is untouched.

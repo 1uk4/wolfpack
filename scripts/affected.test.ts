@@ -8,7 +8,7 @@ const run = (files: string[] | null) => computeAffected(files, ws) as { all: boo
 
 describe("affected", () => {
   it("a scripts/ change builds the packages the scripts import from dist, so the scripts suite can load them", () => {
-    // scripts/dev-stack-extensions.mjs loads packages/cli/dist and packages/engine/dist; CI ran scripts/ without building them
+    // packages/devtools/src/preview/dev-stack-extensions.mjs loads packages/cli/dist and packages/engine/dist; CI ran scripts/ without building them
     const r = computeAffected(["scripts/auto-update.test.ts"], ws, scriptsDistImports(new URL("..", import.meta.url).pathname)) as { tsProjects: string[]; scriptsTests: boolean };
     expect(r.scriptsTests).toBe(true);
     for (const d of ["packages/cli", "packages/engine"]) expect(r.tsProjects).toContain(d);

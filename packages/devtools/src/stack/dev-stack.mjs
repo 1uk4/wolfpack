@@ -17,7 +17,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
-import { liveWolvesDir, packHome } from "./live-paths.mjs";
+import { liveWolvesDir, packHome } from "../../../../scripts/live-paths.mjs";
 
 export const APPS = ["console", "none"];
 /** Live ports: workerd 7141, the desktop dev console 3210, the `wolfpack run preview` console 3230 and the agent preview slots 3231-3234. */
@@ -253,7 +253,7 @@ export function main(argv, env = process.env) {
 		const r = control(action, cfg, { app }, realControlDeps(env));
 		return (action === "start" && !r.running) || (action === "stop" && r.running) ? 1 : 0;
 	}
-	const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+	const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
 	const made = scaffold(cfg, env.WOLFPACK_MODELS_FILE || findModelsSource(cfg.home, env));
 	if (made) console.log(`dev-stack: scaffolded ${made}`);
 	const wolfDirs = fs.readdirSync(cfg.wolves).map((n) => path.join(cfg.wolves, n)).filter((d) => fs.existsSync(path.join(d, "wolf.yaml")));
@@ -290,7 +290,7 @@ export function main(argv, env = process.env) {
 	process.on("SIGHUP", () => stop(0));
 
 	run("workerd", process.execPath, [path.join(root, "packages/workerd/dist/bin/workerd.js"), "--wolves", cfg.wolves, "--port", String(cfg.workerdPort)]);
-	if (app === "console") run("console", process.execPath, [path.join(root, "scripts/runtime-preview-shell.mjs"), "dev", String(cfg.consolePort), path.join(root, "apps/console"), path.join(root, "apps/console/node_modules/next/dist/bin/next")], { WOLFPACK_API_URL: `http://127.0.0.1:${cfg.workerdPort}` });
+	if (app === "console") run("console", process.execPath, [path.join(root, "packages/devtools/src/preview/runtime-preview-shell.mjs"), "dev", String(cfg.consolePort), path.join(root, "apps/console"), path.join(root, "apps/console/node_modules/next/dist/bin/next")], { WOLFPACK_API_URL: `http://127.0.0.1:${cfg.workerdPort}` });
 	console.log("dev-stack: Ctrl-C stops everything");
 	return 0;
 }

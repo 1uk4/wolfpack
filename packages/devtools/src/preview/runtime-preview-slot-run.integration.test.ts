@@ -206,7 +206,7 @@ describe("slot runner (real processes)", () => {
 		fs.writeFileSync(path.join(home, ".wolfpack", "preview", "hub-token"), "FILE-SECRET\n", { mode: 0o600 });
 		const s = slots({ WOLFPACK_HUB_TOKEN: "" });
 		const a = await s.get(worktree("a"));
-		expect(pidsOf(path.join(home, "a")).token).toBe("FILE-SECRET");
+		expect((pidsOf(path.join(home, "a")) as unknown as { token?: string }).token).toBe("FILE-SECRET");
 		const cmd = spawnSync("ps", ["-ww", "-o", "command=", "-p", String(a.pid)], { encoding: "utf8" }).stdout;
 		expect(cmd).not.toContain("FILE-SECRET");
 		expect(fs.readFileSync(slotsFile(), "utf8")).not.toContain("FILE-SECRET");

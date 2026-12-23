@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { PresenceView } from "../../../shared/sdk";
-import { compactMb, heatOf, packLoad } from "./pack-load.ts";
+import { compactMb, heatOf, maxTokens, packLoad } from "./pack-load.ts";
 
 const load = (cpuPct: number, memPct: number, diskPct?: number) => ({
   cores: 8,
@@ -72,6 +72,15 @@ describe("pack load rows", () => {
   });
 
   it("formats memory compactly", () => {
-    assert.deepEqual([420, 1536].map(compactMb), ["420 MB", "1.5 GB"]);
+    assert.deepEqual([420, 1536].map(compactMb), ["420M", "1.5G"]);
+  });
+});
+
+describe("maxTokens", () => {
+  it("is the largest wolf token count across all machines, 0 with none", () => {
+    const m = (wolves: { tokens?: number }[]) =>
+      ({ id: "x", name: "x", online: true, heat: "ok", diskHeat: "ok", wolves: wolves.map((w, i) => ({ name: `w${i}`, online: true, ...w })) }) as never;
+    assert.equal(maxTokens([m([{ tokens: 500 }, {}]), m([{ tokens: 9000 }])]), 9000);
+    assert.equal(maxTokens([m([{}])]), 0);
   });
 });

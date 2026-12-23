@@ -89,5 +89,10 @@ export function packLoad(p: PresenceView): LoadMachine[] {
 
 /** 420 -> "420 MB", 1536 -> "1.5 GB". */
 export function compactMb(mb: number): string {
-  return mb < 1024 ? `${Math.round(mb)} MB` : `${(mb / 1024).toFixed(1)} GB`;
+  return mb < 1024 ? `${Math.round(mb)}M` : `${(mb / 1024).toFixed(1)}G`;
+}
+
+/** The largest 24 h token count among all wolves in the panel: the full width of every token bar. 0 when none reported. */
+export function maxTokens(machines: LoadMachine[]): number {
+  return Math.max(0, ...machines.flatMap((m) => m.wolves.map((w) => w.tokens ?? 0)));
 }

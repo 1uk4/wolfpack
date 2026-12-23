@@ -70,9 +70,12 @@ describe("sidebar Pack panel", () => {
       rows.map((r) => r.getAttribute("data-heat")),
       ["warm", "ok"],
     );
-    assert.match(rows[0]!.textContent ?? "", /laptop.*CPU 35% · RAM 72%.*Disk 91%/);
-    assert.doesNotMatch(rows[1]!.textContent ?? "", /Disk/);
-    assert.match(text(q(host, '[data-testid="pack-wolf"]')[0]!), /bear.*1\.6 GB · 1\.2k tok 24h/);
+    const meters = (r: Element) => q(r, '[role="meter"]').map((e) => e.getAttribute("aria-label"));
+    assert.deepEqual(meters(rows[0]!), ["laptop CPU 35%", "laptop RAM 72%", "laptop disk 91%"]);
+    assert.deepEqual(meters(rows[1]!), ["vps CPU 10%", "vps RAM 20%"]);
+    const wolf = q(host, '[data-testid="pack-wolf"]')[0]!;
+    assert.match(text(wolf), /bear.*1\.6G · 1\.2k/);
+    assert.deepEqual(meters(wolf), ["bear memory, share of the machine", "bear: 1234 tokens in the last 24 h"]);
   });
 
   it("shows no figures for an online machine that reports no load", async () => {

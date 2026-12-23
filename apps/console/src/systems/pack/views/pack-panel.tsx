@@ -1,6 +1,5 @@
 "use client";
-// The sidebar's Pack panel (work-wolfpack-5wm3L66), above Settings: each machine with a load meter (the higher of CPU and RAM; amber
-// from 70%, red from 90%) and, under it, its wolves with a bar for their share of the machine's RAM and their tokens over the last 24 h.
+// The sidebar's Pack panel (work-wolfpack-5wm3L66), above Settings: each machine with CPU and RAM rings (amber from 70%, red from 90%) and, under it, its wolves with a bar for their share of the machine's RAM and their tokens over the last 24 h.
 // Read-only (owner, 23 Dec): rows do nothing on click; the header folds the panel, kept per browser. Data loads only while it is open.
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -8,11 +7,10 @@ import { cn } from "../../../shared/ui/cn";
 import { formatTokens } from "../../../shared/ui/format-tokens";
 import { treeIndentClass } from "../../../shared/ui/layout";
 import { usePackLoad } from "../hooks";
-import { compactMb, type Heat, type LoadMachine, type LoadWolf } from "../model/pack-load";
+import { MeterRing } from "./meter-ring";
+import { compactMb, heatOf, maxTokens, type LoadMachine, type LoadWolf } from "../model/pack-load";
 
 const OPEN_KEY = "wolfpack:sidebar-pack-open";
-const FILL: Record<Heat, string> = { ok: "bg-primary", warm: "bg-status-attention", hot: "bg-status-error" };
-const INK: Record<Heat, string> = { ok: "text-muted-foreground", warm: "text-status-attention", hot: "text-status-error" };
 
 function readOpen(): boolean {
   try {
@@ -22,7 +20,8 @@ function readOpen(): boolean {
   }
 }
 
-function Bar({ pct, heat, label, thin }: { pct: number; heat: Heat; label: string; thin?: boolean }): ReactNode {
+/** A teal share bar (memory, tokens): informational, never an alert colour. */
+function Bar({ pct, label }: { pct: number; label: string }): ReactNode {
   return (
     <span
       role="meter"
@@ -30,45 +29,50 @@ function Bar({ pct, heat, label, thin }: { pct: number; heat: Heat; label: strin
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(pct)}
-      className={cn("block w-full overflow-hidden rounded-full bg-accent", thin ? "h-1" : "h-1.5")}
+      className="block h-[3px] min-w-0 w-full overflow-hidden rounded-full bg-accent"
     >
-      <span className={cn("block h-full rounded-full", FILL[heat])} style={{ width: `${Math.max(2, Math.min(100, pct))}%` }} />
+      <span className="block h-full rounded-full bg-primary" style={{ width: `${Math.max(2, Math.min(100, pct))}%` }} />
     </span>
   );
 }
 
 function MachineRow({ m }: { m: LoadMachine }): ReactNode {
-  const pct = (n: number | undefined) => `${Math.round(n ?? 0)}%`;
   return (
-    <div data-testid="pack-machine" data-heat={m.heat} className={cn("px-3 py-1", !m.online && "opacity-50")}>
-      <div className="flex items-center gap-2 text-sm">
-        <span className="min-w-0 grow truncate">{m.name}</span>
-        {!m.online ? (
-          <span className="shrink-0 text-xs text-muted-foreground">offline</span>
-        ) : m.loadPct !== undefined ? (
-          <span className={cn("shrink-0 text-xs tabular-nums", INK[m.heat])}>
-            CPU {pct(m.cpuPct)} · RAM {pct(m.memPct)}
-            {m.diskHeat !== "ok" ? <span className={INK[m.diskHeat]}> · Disk {pct(m.diskPct)}</span> : null}
-          </span>
-        ) : null}
-      </div>
-      {m.loadPct !== undefined ? <Bar pct={m.loadPct} heat={m.heat} label={`${m.name} load`} /> : null}
+    <div data-testid="pack-machine" data-heat={m.heat} className={cn("flex items-center gap-2 px-3 py-1 min-h-9", !m.online && "opacity-50")}>
+      <span className="min-w-0 grow truncate text-sm">{m.name}</span>
+      {!m.online ? (
+        <span className="shrink-0 text-xs text-muted-foreground">offline</span>
+      ) : m.loadPct !== undefined ? (
+        <span className="flex shrink-0 items-center gap-1.5">
+          <MeterRing pct={m.cpuPct ?? 0} heat={heatOf(m.cpuPct)} label={`${m.name} CPU ${Math.round(m.cpuPct ?? 0)}%`} />
+          <MeterRing pct={m.memPct ?? 0} heat={heatOf(m.memPct)} label={`${m.name} RAM ${Math.round(m.memPct ?? 0)}%`} />
+          {m.diskHeat !== "ok" ? <MeterRing pct={m.diskPct ?? 0} heat={m.diskHeat} label={`${m.name} disk ${Math.round(m.diskPct ?? 0)}%`} /> : null}
+        </span>
+      ) : null}
     </div>
   );
 }
 
-function WolfRow({ w }: { w: LoadWolf }): ReactNode {
-  const tokens = w.tokens !== undefined ? `${formatTokens(w.tokens)} tok 24h` : null;
+function WolfRow({ w, maxTok }: { w: LoadWolf; maxTok: number }): ReactNode {
   const usd = w.usd !== undefined ? ` ($${w.usd.toFixed(2)})` : "";
+  const exact = w.tokens !== undefined ? `${w.name}: ${w.tokens} tokens in the last 24 h${usd}` : "";
+  const label = !w.online
+    ? "offline"
+    : [w.rssMb !== undefined ? compactMb(w.rssMb) : "", w.tokens !== undefined ? formatTokens(w.tokens) : ""].filter(Boolean).join(" · ");
   return (
-    <div data-testid="pack-wolf" className={cn("py-0.5 pl-3 pr-3", treeIndentClass(1), !w.online && "opacity-50")}>
-      <div className="flex items-center gap-2 text-xs">
-        <span className="min-w-0 grow truncate text-foreground">{w.name}</span>
-        <span className="shrink-0 tabular-nums text-muted-foreground" title={tokens ? `${w.tokens} tokens in the last 24 h${usd}` : undefined}>
-          {w.online ? [w.rssMb !== undefined ? compactMb(w.rssMb) : null, tokens].filter(Boolean).join(" · ") || "online" : "offline"}
-        </span>
-      </div>
-      {w.memShare !== undefined ? <Bar pct={w.memShare} heat="ok" thin label={`${w.name} memory, share of the machine`} /> : null}
+    <div data-testid="pack-wolf" className={cn("flex min-h-7 items-center gap-2 py-0.5 pl-3 pr-3 text-xs", treeIndentClass(1), !w.online && "opacity-50")}>
+      <span className="w-14 shrink-0 truncate text-foreground" title={w.name}>
+        {w.name}
+      </span>
+      <span className="flex min-w-0 grow flex-col gap-0.5">
+        {w.online && w.memShare !== undefined ? <Bar pct={w.memShare} label={`${w.name} memory, share of the machine`} /> : null}
+        {w.online && w.tokens !== undefined ? (
+          <span title={exact} className="block">
+            <Bar pct={maxTok > 0 ? (w.tokens / maxTok) * 100 : 0} label={exact} />
+          </span>
+        ) : null}
+      </span>
+      <span className="shrink-0 whitespace-nowrap text-right tabular-nums text-muted-foreground">{label}</span>
     </div>
   );
 }
@@ -79,7 +83,7 @@ function PackBody(): ReactNode {
     return (
       <div role="alert" className="flex items-center gap-2 px-3 py-1 text-xs text-destructive">
         <span className="grow">Could not load the pack.</span>
-        <button type="button" onClick={() => void q.refresh()} className="hit-area min-h-6 rounded-md px-2 underline hover:bg-accent">
+        <button type="button" onClick={() => void q.refresh()} className="hit-area min-h-11 rounded-md px-2 underline hover:bg-accent">
           Retry
         </button>
       </div>
@@ -87,13 +91,22 @@ function PackBody(): ReactNode {
   }
   if (q.data === undefined) return <p className="px-3 py-1 text-xs text-muted-foreground">Loading…</p>;
   if (q.data.length === 0) return <p className="px-3 py-1 text-xs text-muted-foreground">No machines reporting.</p>;
+  const maxTok = maxTokens(q.data);
   return (
-    <div data-testid="pack-panel-body" className="flex max-h-vp-40 flex-col gap-1 overflow-y-auto pb-1">
+    <div data-testid="pack-panel-body" className="flex max-h-vp-40 flex-col gap-1 overflow-y-auto overflow-x-hidden pb-1">
+      {q.error ? (
+        <div role="alert" className="flex items-center gap-2 px-3 text-xs text-muted-foreground">
+          <span className="grow">Couldn't refresh</span>
+          <button type="button" onClick={() => void q.refresh()} className="hit-area min-h-11 rounded-md px-2 underline hover:bg-accent">
+            Retry
+          </button>
+        </div>
+      ) : null}
       {q.data.map((m) => (
         <div key={m.id}>
           <MachineRow m={m} />
           {m.wolves.map((w) => (
-            <WolfRow key={w.name} w={w} />
+            <WolfRow key={w.name} w={w} maxTok={maxTok} />
           ))}
         </div>
       ))}
@@ -122,7 +135,8 @@ export function PackPanel(): ReactNode {
         className="flex min-h-11 w-full items-center gap-1.5 rounded-md px-2 text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
       >
         {open ? <ChevronDown className="size-3" aria-hidden="true" /> : <ChevronRight className="size-3" aria-hidden="true" />}
-        Pack
+        <span className="grow text-left">Pack</span>
+        <span className="normal-case tracking-normal">mem · tok 24h</span>
       </button>
       {open ? <PackBody /> : null}
     </section>

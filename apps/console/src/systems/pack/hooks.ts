@@ -45,14 +45,14 @@ export function useMachines(): QueryShape<MachinesData> {
 export function useWolves(): QueryShape<WolvesData> {
   return useServiceQuery(queries.wolves(useApi()));
 }
+/** workerd reports load every 30 s; reading faster shows nothing new. */
+const PACK_LOAD_POLL_MS = 30_000;
 /** The sidebar Pack panel's rows, re-read through the health poll's helper at the workerd report cadence. Mounted only while the panel is open. */
 export function usePackLoad(): QueryShape<LoadMachine[]> {
   const q = useServiceQuery(queries.load(useApi()));
   useHealthRefresh(q, PACK_LOAD_POLL_MS);
   return q;
 }
-/** workerd reports load every 30 s; reading faster shows nothing new. */
-const PACK_LOAD_POLL_MS = 30_000;
 export function useHealth(): QueryShape<HealthView> {
   return useServiceQuery(queries.health(useApi()));
 }

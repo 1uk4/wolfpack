@@ -9,7 +9,8 @@ import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const TOKEN_PATTERNS = [
-  ["anthropic key", /sk-ant-[A-Za-z0-9_-]{16,}/],
+  // `sk-ant-si-` is a word-list marker inside the vendored Claude binary (agent SDK 0.3.354+), not a key
+  ["anthropic key", /sk-ant-(?!si-)[A-Za-z0-9_-]{16,}/],
   ["github token", /\bgh[pousr]_[A-Za-z0-9]{30,}/],
   ["github fine-grained pat", /github_pat_[A-Za-z0-9_]{30,}/],
   // a real PEM has a base64 body right after the header; bare header literals (parsers, vendored binaries) do not count

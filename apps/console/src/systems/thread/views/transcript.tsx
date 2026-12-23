@@ -145,11 +145,12 @@ function ToggleAnchor(): null {
       if (!shouldFollow({ wasAtBottom: true, userToggle: true })) stop.current();
       const fix = () => {
         if (!header.isConnected) return;
-        el.scrollTop = keepHeaderTop(before, header.getBoundingClientRect().top - el.getBoundingClientRect().top);
+        el.scrollTop = keepHeaderTop(before, header.getBoundingClientRect().top - el.getBoundingClientRect().top, el.scrollTop);
       };
-      requestAnimationFrame(() => {
+      const frame = typeof requestAnimationFrame === "function" ? requestAnimationFrame : (cb: () => void) => setTimeout(cb, 16);
+      frame(() => {
         fix();
-        requestAnimationFrame(fix);
+        frame(fix);
       });
     };
     el.addEventListener("click", onClick, true);

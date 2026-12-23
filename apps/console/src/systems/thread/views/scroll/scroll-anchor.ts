@@ -4,9 +4,12 @@ export interface HeaderAnchor {
   headerTop: number;
 }
 
-/** The scrollTop that puts the header back at its old offset after the layout changed (its offset is now `headerTopAfter`). */
-export function keepHeaderTop(before: HeaderAnchor, headerTopAfter: number): number {
-  return before.scrollTop + (headerTopAfter - before.headerTop);
+/**
+ * The scrollTop that puts the header back at its old offset after the layout changed. `headerTopAfter` is its offset read at
+ * `scrollTopNow`, the view's current scrollTop (it may have moved since the click, e.g. a smooth follow already under way).
+ */
+export function keepHeaderTop(before: HeaderAnchor, headerTopAfter: number, scrollTopNow: number = before.scrollTop): number {
+  return scrollTopNow + (headerTopAfter - before.headerTop);
 }
 
 /** Follow new content to the bottom only if the reader was at the bottom before it arrived, and the growth is not the reader's own toggle. */

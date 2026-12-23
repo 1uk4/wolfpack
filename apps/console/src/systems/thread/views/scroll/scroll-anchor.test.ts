@@ -20,6 +20,13 @@ test("a toggle mid-transcript keeps the header offset when layout above it shift
   assert.equal(next, 1100);
 });
 
+test("the header returns to its old offset even when the view scrolled between the click and the fix", () => {
+  // header at 300px; the view was moved 45px down (a smooth follow already under way), so the header now reads 255px
+  const now = 2245;
+  const next = keepHeaderTop({ scrollTop: 2200, headerTop: 300 }, headerAt(now), now);
+  assert.equal(headerAt(next), 300);
+});
+
 test("new content follows only when the reader was at the bottom", () => {
   assert.equal(shouldFollow({ wasAtBottom: true, userToggle: false }), true);
   assert.equal(shouldFollow({ wasAtBottom: false, userToggle: false }), false);

@@ -188,6 +188,87 @@ jobs:
         if: env.CONSOLE == 'true'
         run: pnpm --filter @wolfpack/console test
 
+  install-e2e:
+    # The laptop path of the worker installer on Linux (dash as /bin/sh): build the bundle, prove it runs from an empty dir, run the real install.sh with no node on PATH
+    # (it downloads Node and checks the pinned sha256), then `wolfpack join` against an unreachable hub and a fake hub. Runs only when the installer, bundle or join code changed.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: changed?
+        id: changed
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if git diff --name-only "$BASE" "$HEAD" | grep -Eq '^(packages/|pnpm-lock\.yaml$|scripts/install/|\.github/workflows/ci\.yml$)'; then echo run=true >> "$GITHUB_OUTPUT"; else echo run=false >> "$GITHUB_OUTPUT"; fi
+      - if: steps.changed.outputs.run == 'true'
+        uses: ./.github/actions/setup
+      - name: build the bundle and prove it runs from an empty dir
+        if: steps.changed.outputs.run == 'true'
+        run: |
+          pnpm build:packages
+          node scripts/install/build-install-bundle.mjs --out "$RUNNER_TEMP/bundle" --version ci-e2e
+          node scripts/install/check-install-bundle.mjs "$RUNNER_TEMP/bundle/wolfpack-bundle.tar.gz"
+      - name: install.sh under dash with no node on PATH (downloads node, verifies the pinned sha256)
+        if: steps.changed.outputs.run == 'true'
+        run: |
+          set -eu
+          T="$RUNNER_TEMP/tools"; mkdir -p "$T"
+          for t in sh dash curl tar cut head mktemp uname rm mv cp mkdir cat chmod sed grep printf sha256sum gzip ls id sleep systemctl loginctl; do p="$(command -v $t || true)"; if [ -n "$p" ]; then ln -sf "$p" "$T/$t"; fi; done
+          ! PATH="$T" command -v node
+          export H="$RUNNER_TEMP/home"; mkdir -p "$H"
+          SHA="$(cut -d' ' -f1 "$RUNNER_TEMP/bundle/wolfpack-bundle.tar.gz.sha256")"
+          node --input-type=module -e 'import { INSTALL_SCRIPT } from "./packages/hubd/dist/server/pages/install-script.js"; process.stdout.write(INSTALL_SCRIPT)' > "$RUNNER_TEMP/install.sh"
+          env -i PATH="$T" HOME="$H" dash "$RUNNER_TEMP/install.sh" --no-join --bundle-file "$RUNNER_TEMP/bundle/wolfpack-bundle.tar.gz" --bundle-sha256 "$SHA"
+          env -i PATH="$T" HOME="$H" "$H/.local/bin/wolfpack" --help | head -3
+          # a wrong bundle sha256 must die and leave the install untouched
+          if env -i PATH="$T" HOME="$H" dash "$RUNNER_TEMP/install.sh" --no-join --bundle-file "$RUNNER_TEMP/bundle/wolfpack-bundle.tar.gz" --bundle-sha256 0000; then echo 'bad sha accepted'; exit 1; fi
+      - name: wolfpack join (unreachable hub, then a fake hub with --no-start)
+        if: steps.changed.outputs.run == 'true'
+        run: |
+          set -eu
+          T="$RUNNER_TEMP/tools"; H="$RUNNER_TEMP/home"
+          W() { env -i PATH="$T" HOME="$H" "$H/.local/bin/wolfpack" "$@"; }
+          out="$(W join http://127.0.0.1:9 --code X 2>&1 || true)"; echo "$out"
+          echo "$out" | grep -q 'tailscale up'
+          cat > "$RUNNER_TEMP/fakehub.mjs" <<'JS'
+          import http from "node:http";
+          http.createServer((req, res) => {
+            res.setHeader("content-type", "application/json");
+            if (req.url === "/v1/pair") { req.resume(); return req.on("end", () => res.end(JSON.stringify({ token: "t", tokenId: "i", hostId: "h1" }))); }
+            res.end("{}");
+          }).on("upgrade", (req, sock) => sock.destroy()).listen(7199, "127.0.0.1");
+          JS
+          node "$RUNNER_TEMP/fakehub.mjs" & HUB=$!
+          trap 'kill $HUB 2>/dev/null || true' EXIT
+          sleep 1
+          W join http://127.0.0.1:7199 --code X --no-start
+          test "$(stat -c %a "$H/.wolfpack/workerd/keys.env")" = 600
+          test "$(stat -c %a "$H/.wolfpack/workerd/hub.json")" = 600
+          U="$H/.config/systemd/user/wolfpack-workerd.service"
+          grep -q -- '--key-file' "$U" && grep -q 'Restart=on-failure' "$U"
+          # a second run keeps the pairing
+          W join http://127.0.0.1:7199 --code X --no-start | grep -q 'already paired'
+      - name: systemd --user start (skipped when the runner has no user session)
+        if: steps.changed.outputs.run == 'true'
+        run: |
+          set -u
+          sudo loginctl enable-linger "$USER" 2>/dev/null || true
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          if ! systemctl --user show-environment >/dev/null 2>&1; then echo "::notice::no systemd --user session on this runner: start step skipped"; exit 0; fi
+          T="$RUNNER_TEMP/tools"; H="$RUNNER_TEMP/home"
+          node "$RUNNER_TEMP/fakehub.mjs" & HUB=$!
+          trap 'systemctl --user disable --now wolfpack-workerd.service 2>/dev/null || true; rm -f "$HOME/.config/systemd/user/wolfpack-workerd.service"; kill $HUB 2>/dev/null || true' EXIT
+          sleep 1
+          env -i PATH="$T:/usr/bin:/bin" HOME="$HOME" XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" "$H/.local/bin/wolfpack" join http://127.0.0.1:7199 --code X
+          ok=0
+          for i in $(seq 1 20); do if systemctl --user is-active --quiet wolfpack-workerd.service; then ok=1; break; fi; sleep 1; done
+          if [ "$ok" != 1 ]; then journalctl --user -u wolfpack-workerd --no-pager | tail -20 || true; echo "worker service never became active"; exit 1; fi
+
   stable:
     # PR into stable only: the full slow stream (slow project, tracer, console-smoke, release-smoke, eval). Skipped elsewhere; a skipped job counts as passing in `ci`.
     if: github.base_ref == 'stable'
@@ -209,7 +290,7 @@ jobs:
   ci:
     # the one required check: fails if any gate job failed or was cancelled
     if: always()
-    needs: [checks, typecheck, vitest, console-tests, stable, runtime]
+    needs: [checks, typecheck, vitest, console-tests, install-e2e, stable, runtime]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

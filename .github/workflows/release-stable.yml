@@ -89,3 +89,36 @@ jobs:
           gh release view stable-manifest >/dev/null 2>&1 || gh release create stable-manifest --target "$GITHUB_SHA" --latest=false \
             --title "stable manifest" --notes "Machine-readable latest stable version per component (stable.json). Rewritten by release-stable.yml on every stable release."
           gh release upload stable-manifest "$RUNNER_TEMP/stable.json" --clobber
+
+  # Worker install bundle (work-wolfpack-wUaTZft): the tarball GET /v1/install on a hub downloads (CLI + workerd + wolfd, prebuilt JS).
+  # Fixed asset URL: https://github.com/<repo>/releases/download/install-bundle-stable/wolfpack-bundle.tar.gz (plus a versioned copy).
+  install-bundle:
+    permissions:
+      contents: write
+    needs: [tag, build]
+    if: ${{ always() && needs.tag.result == 'success' && needs.build.result != 'failure' && needs.build.result != 'cancelled' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:packages
+      - name: build the install bundle
+        run: node scripts/install/build-install-bundle.mjs --out "$RUNNER_TEMP/bundle" --version "$(git describe --tags --always)"
+      - name: prove the bundle runs from an empty dir (no node_modules, no repo)
+        run: node scripts/install/check-install-bundle.mjs "$RUNNER_TEMP/bundle/wolfpack-bundle.tar.gz"
+      - name: publish to the install-bundle-stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view install-bundle-stable >/dev/null 2>&1 || gh release create install-bundle-stable --target "$GITHUB_SHA" --latest=false \
+            --title "install bundle (stable)" --notes "Worker install bundle for GET /v1/install. Rewritten by release-stable.yml."
+          gh release upload install-bundle-stable "$RUNNER_TEMP/bundle/wolfpack-bundle.tar.gz" "$RUNNER_TEMP/bundle/wolfpack-bundle.tar.gz.sha256" --clobber

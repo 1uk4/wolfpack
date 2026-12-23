@@ -1,10 +1,11 @@
 "use client";
 // The Pack Keys section (work-wolfpack-6HekjhV, PK-07): a grid of providers by machine, an add-a-provider picker and an editor that seals the pasted key in the
 // browser to each machine's public key. The console never sees a key; only `checkKeyShape` runs here, the provider check runs on the machine.
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { checkKeyShape } from "@wolfpack/client/browser";
 import { seal, supportsX25519 } from "@wolfpack/client/browser";
 import { useWritesEnabled } from "../../../shared/app/app";
+import { useHashQuery } from "../../../shared/shell/route-seam";
 import { loadOf } from "../../../shared/query/hooks";
 import { QueryView } from "../../../shared/query/query-view";
 import { SettingsGroup } from "../../../shared/ui/settings-rows";
@@ -54,6 +55,30 @@ function KeysView({ machines }: { machines: KeyMachine[] }): ReactNode {
   const [editing, setEditing] = useState<Editing | null>(null);
   const [picker, setPicker] = useState(false);
   const grid = buildGrid(machines);
+  // Deep link `&machine=<name>`: that machine's column is marked and scrolled into view.
+  const focusName = useHashQuery().get("machine");
+  const focused = focusName ? machines.find((m) => m.machine === focusName || m.hostId === focusName)?.hostId : undefined;
+  const root = useRef<HTMLDivElement>(null);
+  const wantsKeys = useHashQuery().get("section") === "keys";
+  // KeysView mounts only after the machines load, so this runs once the grid exists. Only scroller elements move (never window or the layout).
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const scrolls = (n: HTMLElement, axis: "x" | "y"): boolean => {
+      const o = axis === "y" ? getComputedStyle(n).overflowY : getComputedStyle(n).overflowX;
+      return o === "auto" || o === "scroll";
+    };
+    let pane: HTMLElement | null = el.parentElement;
+    while (pane && !scrolls(pane, "y")) pane = pane.parentElement;
+    if (wantsKeys && pane) pane.scrollTop += el.getBoundingClientRect().top - pane.getBoundingClientRect().top - 8;
+    // The desktop header and the phone row both carry the marker: take the one that is on screen.
+    const cols = focused ? [...el.querySelectorAll<HTMLElement>(`[data-focus-machine="${typeof CSS === "undefined" ? focused : CSS.escape(focused)}"]`)] : [];
+    const col = cols.find((c) => c.offsetParent !== null && c.getBoundingClientRect().width > 0) ?? cols[0] ?? null;
+    let box: HTMLElement | null = col?.parentElement ?? null;
+    while (box && box !== pane && !scrolls(box, "x")) box = box.parentElement;
+    if (col && box && box !== pane) box.scrollLeft += col.getBoundingClientRect().left - box.getBoundingClientRect().left - 8;
+  }, [wantsKeys, focused]);
+  const mark = (hostId: string): string => (hostId === focused ? "bg-primary/15 ring-1 ring-inset ring-primary" : "");
   const options = pickerOptions(grid);
   const acknowledge = async (m: KeyMachine) => {
     setAckError(null);
@@ -61,7 +86,11 @@ function KeysView({ machines }: { machines: KeyMachine[] }): ReactNode {
     if (!r.ok) setAckError(r.error.message || "Not saved.");
   };
   return (
-    <div data-testid="pack-keys" className="flex flex-col gap-6 text-sm">
+    <div ref={root} data-testid="pack-keys" className="flex flex-col gap-6 text-sm">
+      <div>
+        <h3 className="text-base font-semibold">Keys</h3>
+        <p className="text-muted-foreground">API keys each machine&apos;s wolves use; sealed to the machine.</p>
+      </div>
       {ackError ? (
         <p data-testid="keys-ack-error" role="alert" className="text-destructive">
           {oneLine(ackError)}
@@ -128,7 +157,7 @@ function KeysView({ machines }: { machines: KeyMachine[] }): ReactNode {
                         </>
                       );
                       return (
-                        <li key={c.hostId}>
+                        <li key={c.hostId} {...(c.hostId === focused ? { "data-focus-machine": c.hostId } : {})} className={mark(c.hostId)}>
                           {why === null ? (
                             <button
                               type="button"
@@ -162,7 +191,11 @@ function KeysView({ machines }: { machines: KeyMachine[] }): ReactNode {
                   <span className="sr-only">Key</span>
                 </th>
                 {machines.map((m) => (
-                  <th key={m.hostId} className="px-3.5 py-2 text-left font-medium">
+                  <th
+                    key={m.hostId}
+                    data-focus-machine={m.hostId === focused ? m.hostId : undefined}
+                    className={`px-3.5 py-2 text-left font-medium ${mark(m.hostId)}`}
+                  >
                     {m.machine}
                   </th>
                 ))}
@@ -183,7 +216,12 @@ function KeysView({ machines }: { machines: KeyMachine[] }): ReactNode {
                       </button>
                     </td>
                     {r.cells.map((c) => (
-                      <td key={c.hostId} data-testid={`keys-cell-${g.capability}-${r.slot}-${c.hostId}`} title={c.note} className={`px-3.5 py-2 ${tone(c)}`}>
+                      <td
+                        key={c.hostId}
+                        data-testid={`keys-cell-${g.capability}-${r.slot}-${c.hostId}`}
+                        title={c.note}
+                        className={`px-3.5 py-2 ${tone(c)} ${mark(c.hostId)}`}
+                      >
                         {cellText(c)}
                       </td>
                     ))}
@@ -287,6 +325,7 @@ function KeyEditor({ editing, machines, onClose }: { editing: Editing; machines:
         className="min-h-9 w-full rounded-md border border-border bg-transparent px-2 font-mono text-base"
         value={value}
         onChange={(e) => setValue(e.target.value)}
+        // The test DOM (linkedom) does not run React onChange; onInput is what its input events reach.
         onInput={(e) => setValue((e.target as HTMLInputElement).value)}
         placeholder="Paste the key"
       />

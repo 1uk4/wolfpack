@@ -96,6 +96,7 @@ export function SettingsPage(): ReactNode {
                 <GoRow href={hrefOf({ page: "pack", sub: "health" })}>Health</GoRow>
                 <GoRow href={hrefOf({ page: "pack", sub: "this-device" })}>This device</GoRow>
                 <GoRow href={hrefOf({ page: "pack", sub: "hub" })}>Hub</GoRow>
+                <GoRow href={hrefOf({ page: "connections" })}>Keys</GoRow>
               </Group>
               <div data-slot="pack-machine-cards" />
               {embed("pack")}
@@ -191,7 +192,7 @@ export function SettingsPage(): ReactNode {
         {extraRows}
         {filtered.length === 0 ? <p className="px-3 text-sm text-muted-foreground">No match.</p> : null}
       </nav>
-      <div className={`${phoneOnList ? "hidden md:flex" : "flex"} min-w-0 flex-1 flex-col`}>
+      <div className={`${phoneOnList ? "hidden md:flex" : "flex"} min-h-0 min-w-0 flex-1 flex-col`}>
         <header className="h-[54px] shrink-0 border-b border-border px-4 md:px-7">
           <div className={`${"mx-auto flex h-full w-full items-center gap-2.5"} ${"max-w-[720px]"}`}>
             <a href={r.back ?? "#/settings"} aria-label="Back" className={`${r.back ? "" : "md:hidden"} inline-flex size-11 items-center justify-center`}>

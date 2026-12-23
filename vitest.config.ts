@@ -44,7 +44,7 @@ export default defineConfig({
           exclude: [...base, "**/*.integration.test.*", "**/*.live.test.*", "**/*.eval.test.*"],
         },
       },
-      { test: { ...shared, name: "slow", include: include.map((g) => g.replace(".test.ts", ".integration.test.ts")), exclude: base } },
+      { test: { ...shared, testTimeout: 30_000, name: "slow", include: include.map((g) => g.replace(".test.ts", ".integration.test.ts")), exclude: base } },
       { test: { ...shared, name: "eval", include: include.map((g) => g.replace(".test.ts", ".eval.test.ts")), exclude: base } },
       { test: { ...shared, name: "live", include: include.map((g) => g.replace(".test.ts", ".live.test.ts")), exclude: base } },
     ],

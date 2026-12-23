@@ -157,6 +157,18 @@ Create the read-only wolfpack-ro ssh account on a host over admin ssh, with its 
 - `--dry-run`: Print the script and config changes without connecting
 - `--key <value>`: Admin ssh key file
 
+## join
+
+### `join <hub>`
+
+Join this machine to an existing hub as a worker: pair with the code, install a user service (systemd --user or launchd) with a key file, start it
+
+- `--code <value>`: Pairing code from `machine add` (not needed when already paired with this hub)
+- `--wolves-dir <value>`: Wolves directory (default ~/wolves/local)
+- `--port <n>`: Local workerd port (default 7142)
+- `--workerd <value>`: Path to workerd.mjs (default: beside this CLI in the install bundle)
+- `--no-start`: Write the service file but do not start it
+
 ## presence
 
 ### `presence`

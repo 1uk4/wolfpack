@@ -143,7 +143,7 @@ describe("scoped tokens", () => {
     expect((await s.call("POST", "/v1/pair", {}, { code: other, label: "box", kind: "worker", hostId: "demo-mac" })).status).toBe(200); // a mismatch did not consume it
   });
 
-  it("GET /v1/install is public; the script it serves rejects missing arguments with a usage message, and pairs through workerd with the given hub and code", async () => {
+  it("GET /v1/install is public; the script it serves rejects missing arguments with a usage message", async () => {
     const s = await start();
     const r = await s.call("GET", "/v1/install", {});
     expect(r.status).toBe(200);
@@ -152,18 +152,12 @@ describe("scoped tokens", () => {
     tmp.push(dir);
     const script = join(dir, "install.sh");
     writeFileSync(script, await r.text());
-    mkdirSync(join(dir, "bin"));
-    writeFileSync(join(dir, "bin", "workerd"), `#!/bin/sh\necho "$@" > "${dir}/args"\n`, { mode: 0o755 });
-    const sh = (...a: string[]) => spawnSync("/bin/sh", [script, ...a], { encoding: "utf8", env: { PATH: `${join(dir, "bin")}:/usr/bin:/bin` } });
+    const sh = (...a: string[]) => spawnSync("/bin/sh", [script, ...a], { encoding: "utf8", env: { PATH: "/usr/bin:/bin", HOME: dir } });
     for (const a of [[], ["--hub"], ["--hub", "https://hub.test"], ["--code", "abc"]]) {
       const bad = sh(...a);
       expect(bad.status, a.join(" ")).toBe(2);
       expect(bad.stderr).toContain("usage:");
     }
-    const good = sh("--hub", "https://hub.test", "--code", "abc");
-    expect(good.status).toBe(0);
-    expect(readFileSync(join(dir, "args"), "utf8").trim()).toBe("pair https://hub.test abc");
-    expect(spawnSync("/bin/sh", [script, "--hub", "h", "--code", "c"], { encoding: "utf8", env: { PATH: "/usr/bin:/bin" } }).status).toBe(3); // no workerd on PATH
   });
 
   it("POST /v1/tokens is owner-only", async () => {

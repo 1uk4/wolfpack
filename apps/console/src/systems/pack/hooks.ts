@@ -5,7 +5,8 @@ import type { KeyMachine } from "./model/keys";
 import { useRuntime } from "../../shared/app/app";
 import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
 import type { UpdatesView } from "../../shared/sdk";
-import type { ActivityHistoryRowWire } from "@wolfpack/protocol";
+import type { ActivityHistoryRowWire, ModelRow } from "@wolfpack/protocol";
+import { queries as frameQueries } from "../../shared/query/frame-service";
 import type { DeviceRow, HealthView, MachinesData, WolvesData } from "./model";
 import {
   keyMutations,
@@ -93,6 +94,15 @@ export function useRetireWolf() {
 }
 export function useMintPairingCode(): MutationShape<Record<string, never>, { code: string; expiresAt: string }> {
   return useServiceMutation(mutations.mintPairingCode(useApi()));
+}
+export function useAddMachine(): MutationShape<{ name: string }, { code: string; expiresAt: string }> {
+  return useServiceMutation(mutations.addMachine(useApi()));
+}
+export function useCreateWolf() {
+  return useServiceMutation(mutations.createWolf(useApi()));
+}
+export function useModels(): QueryShape<ModelRow[]> {
+  return useServiceQuery(frameQueries.models(useApi()));
 }
 export function useRevokeDevice() {
   return useServiceMutation(mutations.revokeDevice(useApi()));

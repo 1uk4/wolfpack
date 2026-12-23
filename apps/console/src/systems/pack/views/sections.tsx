@@ -6,6 +6,7 @@ import { useWritesEnabled } from "../../../shared/app/app";
 import { loadOf, useNoticed } from "../../../shared/query/hooks";
 import { QueryView } from "../../../shared/query/query-view";
 import { Button, Chip, ConfirmButton, Filters, List, Row, StateBlock } from "../../../shared/ui/page";
+import { NewWolfForm } from "./new-wolf";
 import { SettingsGoRow, SettingsGroup } from "../../../shared/ui/settings-rows";
 import { WolfpackMark } from "../../../shared/ui/wolfpack-mark";
 import { wolfColorOf, wolfColorStyle } from "../../../shared/wolf-color";
@@ -25,6 +26,7 @@ import {
   useUpdatesView,
   useHealth,
   useMachineKeys,
+  useAddMachine,
   useMachines,
   useMintPairingCode,
   useRestartMachine,
@@ -39,14 +41,141 @@ import {
 import { InstructionsPanel } from "./instructions";
 import { MachineCards } from "./machines";
 import { Notice } from "./notice";
-import { healthTone, linkTone, pairingLink, type MachineRow, type WolfRowView } from "../model";
+import { refusalText } from "../../../shared/app/refusal";
+import { healthTone, guessHubAddress, installHubUrl, installLine, linkTone, pairingLink, type MachineRow, type WolfRowView } from "../model";
 
 export function MachinesSection({ updatePollMs }: { updatePollMs?: number } = {}): ReactNode {
   const q = useMachines();
   return (
-    <QueryView load={loadOf(q)} loadingText="Loading machines…" onRetry={q.refresh}>
-      {(d) => <MachineList machines={d.machines} updatePollMs={updatePollMs} />}
-    </QueryView>
+    <>
+      <AddMachine />
+      <QueryView load={loadOf(q)} loadingText="Loading machines…" onRetry={q.refresh}>
+        {(d) => <MachineList machines={d.machines} updatePollMs={updatePollMs} />}
+      </QueryView>
+    </>
+  );
+}
+
+/** A plain failure line: a response that does not match the schema is the hub and console disagreeing, not something to read out in full. */
+function addFailure(e: unknown): string {
+  const raw = refusalText(e);
+  const short = /schema|does not match|zod/i.test(raw) ? "the hub answered in a form this console does not understand" : raw.replace(/\s+/g, " ").slice(0, 140);
+  return `Couldn't add the machine: ${short}`;
+}
+
+/** localStorage can throw (private mode, blocked storage): a failure means nothing is remembered. */
+function store<T>(fn: () => T): T | undefined {
+  try {
+    return fn();
+  } catch {
+    return undefined;
+  }
+}
+
+const HUB_ADDRESS_KEY = "wolfpack:install-hub-address";
+
+function AddMachine(): ReactNode {
+  const writes = useWritesEnabled();
+  const add = useNoticed(useAddMachine(), addFailure);
+  const [name, setName] = useState("");
+  const [code, setCode] = useState<string | null>(null);
+  const [copyFailed, setCopyFailed] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [address, setAddress] = useState("");
+  const hub = installHubUrl(address);
+  const line = code && "url" in hub ? installLine(hub.url, code) : null;
+  const edit = (v: string) => {
+    setAddress(v);
+    const r = installHubUrl(v.trim());
+    if ("url" in r) store(() => window.localStorage?.setItem(HUB_ADDRESS_KEY, r.url));
+  };
+  const valid = /^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$/.test(name);
+  const submit = () => {
+    setCode(null);
+    setCopied(false);
+    setCopyFailed(false);
+    void add.run({ name }, `Machine ${name} added. It shows offline until it pairs.`, (r) => {
+      setAddress(guessHubAddress(store(() => window.localStorage?.getItem(HUB_ADDRESS_KEY)) ?? null, window.location.origin));
+      setCode(r.code);
+    });
+  };
+  const copy = (text: string) => {
+    setCopyFailed(false);
+    Promise.resolve()
+      .then(() => navigator.clipboard.writeText(text))
+      .then(() => setCopied(true))
+      .catch(() => setCopyFailed(true));
+  };
+  return (
+    <div data-testid="add-machine" className="mb-4 flex flex-col gap-2">
+      <form
+        className="flex flex-wrap items-center gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (valid && !add.busy) submit();
+        }}
+      >
+        <input
+          aria-label="Machine name"
+          placeholder="Machine name"
+          value={name}
+          onChange={(e) => setName(e.target.value.trim())}
+          onInput={(e) => setName((e.target as HTMLInputElement).value.trim())}
+          className="min-h-11 min-w-0 flex-1 rounded-md border border-border bg-background px-3 text-sm"
+        />
+        <Button type="submit" disabled={!writes || add.busy || !valid}>
+          <Plus aria-hidden="true" className="size-4" /> Add machine
+        </Button>
+      </form>
+      <Notice notice={add.notice} />
+      {code ? (
+        <div className="flex flex-col gap-2 rounded-md border border-border p-3 text-sm">
+          <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+            Hub address
+            <input
+              aria-label="Hub address"
+              placeholder="https://hub.example.com"
+              value={address}
+              onChange={(e) => edit(e.target.value)}
+              onInput={(e) => edit((e.target as HTMLInputElement).value)}
+              className="min-h-11 rounded-md border border-border bg-background px-3 text-sm text-foreground"
+            />
+          </label>
+          {line ? (
+            <>
+              <code className="block break-all rounded-md bg-muted px-3 py-2 font-mono text-xs">{line}</code>
+              <div className="flex gap-2">
+                <Button onClick={() => copy(line)}>
+                  <Copy aria-hidden="true" className="size-4" /> {copied ? "Copied" : "Copy command"}
+                </Button>
+                <Button onClick={() => setCode(null)}>Done</Button>
+              </div>
+              {copyFailed ? (
+                <p role="alert" className="text-xs text-destructive">
+                  Could not copy. Select the command and copy it by hand.
+                </p>
+              ) : null}
+              <p className="text-xs text-muted-foreground">
+                Run this on the new machine. If it can&apos;t reach the hub, put the machine on your Tailscale network first.
+              </p>
+            </>
+          ) : (
+            <>
+              {address.trim() === "" ? (
+                <p className="text-xs text-muted-foreground">Enter the address the new machine reaches the hub at.</p>
+              ) : (
+                <p role="alert" className="text-xs text-destructive">
+                  {"problem" in hub ? hub.problem : ""}
+                </p>
+              )}
+              <div>
+                <Button onClick={() => setCode(null)}>Done</Button>
+              </div>
+            </>
+          )}
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -108,6 +237,7 @@ function SettingsWolfList({ wolves }: { wolves: WolfRowView[] }): ReactNode {
   const shown = wolves.filter((w) => (showRetired || !w.retired) && (machine === "" || w.machine === machine));
   return (
     <>
+      <NewWolfForm />
       <div className="mb-5 flex flex-wrap items-center gap-x-4 text-sm">
         <label className="flex min-h-11 items-center gap-2">
           <input type="checkbox" className="size-4" checked={showRetired} onChange={(e) => setShowRetired(e.target.checked)} />

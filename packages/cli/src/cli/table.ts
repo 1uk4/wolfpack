@@ -151,12 +151,13 @@ export const COMMANDS: Command[] = [
   {
     group: "wolf",
     verb: "add",
-    summary: "Create a wolf on a machine (wolves.create)",
-    args: [
-      { name: "name", required: true },
-      { name: "machine", required: true },
+    summary: "Create a wolf (API-key transport) on a machine; default: this machine (wolves.create)",
+    args: [{ name: "name", required: true }, { name: "machine" }],
+    flags: [
+      { name: "machine", type: "string", summary: "Machine to run on (default: this machine, from the paired workerd)" },
+      { name: "domain", type: "string", summary: "Domain (workspace) the wolf works in" },
+      { name: "model", type: "string", summary: "Main model id, e.g. claude-sonnet-5-5" },
     ],
-    flags: [],
     run: async ({ ctx, flags, args }) => {
       // `--profile` is the global CLI profile; the old wolf-kind values are not accepted there.
       if (ctx.profile === "worker" || ctx.profile === "assistant") {
@@ -164,7 +165,13 @@ export const COMMANDS: Command[] = [
         throw new UsageError("--profile is the CLI profile, not the wolf kind");
       }
       const g = await sdk();
-      await g.wolfAdd(g.deps(ctx), io(ctx, flags), args[0]!, args[1]);
+      const { readLocalMachine } = await import("../commands/local-machine.js");
+      const localMachine = await readLocalMachine(undefined, (m) => process.stderr.write(m + "\n"));
+      await g.wolfAdd(g.deps(ctx), io(ctx, flags), args[0]!, s(flags.machine) ?? args[1] /* positional: deprecated alias of --machine */, {
+        domain: s(flags.domain),
+        model: s(flags.model),
+        localMachine,
+      });
     },
   },
   {
@@ -337,6 +344,33 @@ export const COMMANDS: Command[] = [
     run: async ({ ctx, flags, args }) => {
       const g = await mu();
       await g.machineAdd(await realDeps(ctx), io(ctx, flags), args[0]!, { roles: csv(flags.roles), channel: s(flags.channel), hubUrl: s(flags["hub-url"]) });
+    },
+  },
+  {
+    group: "join",
+    summary:
+      "Join this machine to an existing hub as a worker: pair with the code, install a user service (systemd --user or launchd) with a key file, start it",
+    args: [{ name: "hub", required: true }],
+    flags: [
+      { name: "code", type: "string", summary: "Pairing code from `machine add` (not needed when already paired with this hub)" },
+      { name: "wolves-dir", type: "string", summary: "Wolves directory (default ~/wolves/local)" },
+      { name: "port", type: "number", summary: "Local workerd port (default 7142)" },
+      { name: "workerd", type: "string", summary: "Path to workerd.mjs (default: beside this CLI in the install bundle)" },
+      { name: "no-start", type: "boolean", summary: "Write the service file but do not start it" },
+    ],
+    run: async ({ flags, args }) => {
+      const m = await import("../commands/join.js");
+      await m.join(
+        {
+          hub: args[0]!,
+          code: s(flags.code),
+          wolvesDir: s(flags["wolves-dir"]),
+          port: typeof flags.port === "number" ? flags.port : undefined,
+          workerd: s(flags.workerd),
+          noStart: flags["no-start"] === true,
+        },
+        m.realJoinDeps(),
+      );
     },
   },
   {

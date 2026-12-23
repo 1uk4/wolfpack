@@ -11,7 +11,7 @@ import { normalizeConsoleUrl } from "../server/pages/pair-page.js";
 import { hubdPort } from "@wolfpack/client/node";
 import { createHubServer } from "../server.js";
 import { parseRebuildArgs, runRebuildCli, type RebuildCliArgs } from "./rebuild-cli.js";
-import { DEFAULT_CURATOR_POLL_MS, type CuratorOptions } from "../services/curator/curator.js";
+import { DEFAULT_CURATOR_POLL_MS, loadCuratorPlugins, type CuratorOptions } from "../services/curator/curator.js";
 import { assertSocketPath, parseSocketMode } from "../server/socket.js";
 import { startSdNotify } from "../adapters/sd-notify.js";
 import { assertNotLiveMirror, assertSafeDevDataDir, defaultDevDataDir, snapshotState, takeSnapshot } from "./snapshot.js";
@@ -98,7 +98,7 @@ const USAGE = `usage:
 env: HUBD_IDEMPOTENCY_KEEP_DAYS (how long Idempotency-Keys are remembered; default 7)
      HUBD_REFUSE_LEGACY_TOKENS=1 (refuse host-scoped worker tokens with a re-pair message; default off)
      HUBD_MIN_CLIENT_VERSION (semver floor for X-Wolfpack-Client; older = 426; default none)
-     HUBD_CURATOR=0 turns the hub KB sweep off (default on; a hub with custom HUBD_INBOX_ROOT/HUBD_RECEIPTS_ROOT stays off unless set to 1) / HUBD_CURATOR_POLL_MS (default 60000) / HUBD_CURATOR_MODELS (models.json path) / HUBD_EMBED_URL / HUBD_EMBED_MODEL
+     HUBD_CURATOR=0 turns the hub KB sweep off (default on; a hub with custom HUBD_INBOX_ROOT/HUBD_RECEIPTS_ROOT stays off unless set to 1) / HUBD_CURATOR_POLL_MS (default 60000) / HUBD_CURATOR_MODELS (models.json path) / HUBD_PLUGINS (comma list of plug-in folders to load for the curator's models) / HUBD_EMBED_URL / HUBD_EMBED_MODEL
      HUBD_STATIC_DIR (serve the console's static export at / with no token; unset = nothing hosted)
      HUBD_SOCKET / HUBD_SOCKET_MODE (serve over a unix socket instead of TCP; not together with --port/--host)
      HUBD_INBOX_ROOT / HUBD_RECEIPTS_ROOT (librarian inbox + receipts roots, e.g. /home/wolf/librarian/inbox; default <data-dir>/kb/ops/contributions and /receipts)
@@ -414,6 +414,7 @@ export async function main(argv: string[], env = process.env, log: (m: string) =
   const curator = args.command === "dev" && !env.HUBD_CURATOR?.trim() ? { enabled: false } : curatorFromEnv(env); // dev: a snapshot never sweeps unless asked (and asking is refused below)
   const windowMax = curatorWindowMax(env); // parsed before the port is bound: a bad value must fail the start
   if (curator.enabled && args.command === "dev") throw new Error("HUBD_CURATOR is not allowed in dev mode (a snapshot must never run the sweep)");
+  if (curator.plugins?.length) log(`plugins: loaded ${(await loadCuratorPlugins(curator, env)).join(", ")}`);
   const hub = await createHubServer({
     dataDir,
     ...listen,
@@ -516,7 +517,7 @@ export async function runCuratorWindow(tick: () => Promise<WindowTick>, max: num
 }
 
 /**
- * The hub curator's options from env (see curator.ts): HUBD_CURATOR (unset = ON since F8; 0/false/off/no = off), HUBD_CURATOR_POLL_MS (default 60000,
+ * The hub curator's options from env (see curator.ts): HUBD_CURATOR (unset = ON since F8; 0/false/off/no = off), HUBD_PLUGINS (comma list of plug-in folders loaded before the model table), HUBD_CURATOR_POLL_MS (default 60000,
  * 0 = no timer), HUBD_CURATOR_MODELS (path of a models.json), HUBD_EMBED_URL / HUBD_EMBED_MODEL (the embedding service, passed as options; the
  * process environment is never changed).
  */
@@ -531,6 +532,7 @@ export function curatorFromEnv(env: NodeJS.ProcessEnv): CuratorOptions {
   return {
     ...(enabled === undefined ? {} : { enabled }),
     pollMs,
+    ...(env.HUBD_PLUGINS?.trim() ? { plugins: env.HUBD_PLUGINS.split(",").map((x) => x.trim()).filter(Boolean) } : {}),
     ...(env.HUBD_CURATOR_MODELS?.trim() ? { modelsFile: env.HUBD_CURATOR_MODELS.trim() } : {}),
     ...(env.HUBD_EMBED_URL?.trim() ? { embedUrl: env.HUBD_EMBED_URL.trim() } : {}),
     ...(env.HUBD_EMBED_MODEL?.trim() ? { embedModel: env.HUBD_EMBED_MODEL.trim() } : {}),

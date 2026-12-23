@@ -44,6 +44,7 @@
  */
 import { join, resolve, dirname } from "node:path";
 import { rmSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { loadWolfPlugins } from "@wolfpack/engine/plugins";
 import { loadModelTable, type Engine } from "@wolfpack/engine";
 import { parseLedgerTime } from "@wolfpack/protocol/ledger-time";
 import { wolvesRoot } from "@wolfpack/client/node";
@@ -674,6 +675,7 @@ export async function main(): Promise<void> {
     console.error(USAGE);
     process.exit(cmd ? 0 : 2);
   }
+  await loadWolfPlugins(); // wolf.yaml plugins: register their providers before any model table is resolved
   const drain = argv.includes("--drain") || argv.includes("--all");
   switch (cmd) {
     case "sweep":

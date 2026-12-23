@@ -56,7 +56,7 @@ import { loadExtensions, reportLoad, withoutProvided } from "../loader.js";
 import { composeProjectContext } from "./context/context.js";
 import { WorkspaceInstructions } from "./workspace/workspace-instructions.js";
 import { createV1Client } from "@wolfpack/client";
-import { loadPlugins } from "../plugins.js";
+import { loadPlugins } from "@wolfpack/engine/plugins";
 import { createFocusStore } from "./adapters/focus-store.js";
 import { buildWolfModels, storedProviderIds } from "@wolfpack/engine/models/registry.js";
 import { WolfServer } from "./server.js";

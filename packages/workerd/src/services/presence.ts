@@ -1,6 +1,6 @@
 import { request, type ClientRequest, type RequestOptions } from "node:http";
 import { performance } from "node:perf_hooks";
-import { WORKERD_REPORT_EVERY_MS, PresenceThreadSchema, type InventoryEntry, type PresenceThread, type PresenceWolfReport } from "@wolfpack/protocol";
+import { WORKERD_REPORT_EVERY_MS, PluginCatalogProviderSchema, PresenceThreadSchema, type InventoryEntry, type PluginCatalogProvider, type PresenceThread, type PresenceWolfReport } from "@wolfpack/protocol";
 import type { ChildStatus } from "./supervisor.js";
 import { socketOf } from "../adapters/socket.js";
 
@@ -11,6 +11,8 @@ interface Probed {
   /** Valid thread presence the wolfd listed (F11): only id, focus, waiting, step, task survive; never part of the inventory entry. */
   threads?: PresenceThread[];
   version?: string;
+  /** Plug-in providers the wolfd listed (invalid rows dropped). */
+  providers?: PluginCatalogProvider[];
   uptimeS?: number;
   lagMs?: number;
   responseMs: number;
@@ -57,6 +59,7 @@ function probeWolfd(url: string, timeoutMs: number): Promise<Probed | undefined>
             ...(typeof b.version === "string" && b.version ? { version: b.version.slice(0, 64) } : {}),
             ...(typeof b.uptimeS === "number" && b.uptimeS >= 0 ? { uptimeS: Math.round(b.uptimeS) } : {}),
             ...(typeof b.lag?.p99Ms === "number" && b.lag.p99Ms >= 0 ? { lagMs: Math.round(b.lag.p99Ms) } : {}),
+            ...providersOf((b as { providers?: unknown }).providers),
             threads: threadsOf((b as { threads?: unknown }).threads),
           });
         } catch {
@@ -69,6 +72,16 @@ function probeWolfd(url: string, timeoutMs: number): Promise<Probed | undefined>
     req.on("error", () => finish(undefined));
     req.end();
   });
+}
+
+/** The `providers` of a /healthz body: each parsed on its own, invalid ones dropped, at most 8; nothing when none survive. */
+function providersOf(raw: unknown): { providers?: PluginCatalogProvider[] } {
+  if (!Array.isArray(raw)) return {};
+  const out = raw.slice(0, 8).flatMap((p) => {
+    const r = PluginCatalogProviderSchema.safeParse(p);
+    return r.success ? [r.data] : [];
+  });
+  return out.length ? { providers: out } : {};
 }
 
 /** The thread rows of a /healthz body: each parsed on its own, unknown keys stripped, invalid ones dropped; anything else is []. */

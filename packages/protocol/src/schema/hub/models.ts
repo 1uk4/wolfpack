@@ -33,6 +33,27 @@ export const ModelRowSchema = z
   .transform((r) => ({ ...r, codingChat: r.kind === "chat" && (r.codingChat ?? true) }));
 export type ModelRow = z.infer<typeof ModelRowSchema>;
 
+/**
+ * One model a plug-in lists for a provider it registers (plug-in `catalog()` export). Field names and meaning follow ModelRow: `price` is USD per
+ * million tokens (input, output); `contextWindow` is tokens. Caps keep a plug-in's list small enough to ride a presence report.
+ */
+export const PluginModelRowSchema = z.object({
+  id: z.string().min(1).max(128),
+  label: z.string().min(1).max(96),
+  hint: z.string().max(200).optional(),
+  contextWindow: z.number().int().positive().optional(),
+  price: z.object({ input: z.number().nonnegative(), output: z.number().nonnegative() }).optional(),
+});
+export type PluginModelRow = z.infer<typeof PluginModelRowSchema>;
+
+/** A provider a plug-in registers, as it wants it listed in the model picker. `provider` is one of the plug-in's manifest `providers`. */
+export const PluginCatalogProviderSchema = z.object({
+  provider: z.string().min(1).max(64),
+  label: z.string().min(1).max(64),
+  models: z.array(PluginModelRowSchema).max(64),
+});
+export type PluginCatalogProvider = z.infer<typeof PluginCatalogProviderSchema>;
+
 /** GET /v1/models: the hub's model catalog (work-wolfpack-H1bKCYW). `source` says where the list came from; today it is always the hub's built-in list. */
 export const ModelCatalogSchema = z.object({
   models: z.array(ModelRowSchema).transform((rows) => rows.filter((r) => r.kind !== "other")),

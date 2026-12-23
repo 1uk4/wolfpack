@@ -38,7 +38,7 @@ export type { KnowledgeAdapter, ExtractOptions, UsageRecord } from "./providers/
 export { AnthropicAdapter } from "./providers/adapters/anthropic.js";
 export { loadQuery, warmClaudeAgentSdk, ClaudeAgentSdkAdapter, type ClaudeAgentSdkAdapterOptions } from "./providers/adapters/claude-agent-sdk.js";
 export { LlmInfraError, OutputTruncatedError } from "./providers/adapters/errors.js";
-export { createAdapter, registerAdapter, type AdapterFactory } from "./providers/adapters/index.js";
+export { createAdapter, registerAdapter, registerWarm, warmFor, type AdapterFactory, type WarmFn } from "./providers/adapters/index.js";
 
 // Usage tracking
 export { UsageTracker, type UsageSummary } from "./models/usage.js";

@@ -20,3 +20,13 @@ export function registerBuiltInAdapter(id: string, factory: AdapterFactory): voi
 export const adapterFactory = (id: string): AdapterFactory | undefined => registry.get(id);
 export const adapterIds = (): string[] => [...registry.keys()];
 export const hasAdapter = (id: string): boolean => registry.has(id);
+
+// Optional warm-up per provider id: loads what the first call would otherwise load (an SDK, a model). Same sharing as the adapters.
+export type WarmFn = () => Promise<void>;
+const WARM_KEY = Symbol.for("wolfpack.engine.warmRegistry");
+const warmers = ((globalThis as any)[WARM_KEY] ??= new Map<string, WarmFn>()) as Map<string, WarmFn>;
+export function registerWarm(id: string, fn: WarmFn): void {
+  warmers.set(id, fn);
+}
+/** The warm-up of the provider `id`, or undefined when it has none. */
+export const warmFor = (id: string): WarmFn | undefined => warmers.get(id);

@@ -8,10 +8,11 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import { registerAdapter, type AdapterFactory } from "@wolfpack/engine";
+import { PluginCatalogProviderSchema, type PluginCatalogProvider } from "@wolfpack/protocol";
+import { registerAdapter, registerWarm, type AdapterFactory } from "../providers/adapters/index.js";
 import { packStateDir } from "@wolfpack/client/node";
-import { hasProviderFactory, LOOKUP_MODELS, registerProviderFactory } from "@wolfpack/engine/providers/index.js";
-import type { ProviderContext, ProviderFactory } from "@wolfpack/engine/providers/types.js";
+import { hasProviderFactory, LOOKUP_MODELS, registerProviderFactory } from "../providers/index.js";
+import type { ProviderContext, ProviderFactory } from "../providers/types.js";
 
 const PLUGIN_API_VERSION = 1;
 
@@ -25,16 +26,41 @@ export interface PluginModule {
   createEngineAdapter?(ctx: { env: Record<string, string>; config: Parameters<AdapterFactory>[0] }): ReturnType<AdapterFactory>;
   /** The provider's model list without starting it (stored refs to it resolve lookup-only). */
   models?(ctx: PluginContext): readonly any[];
+  /** Optional warm-up (load an SDK, open a connection) a host may call ahead of the first call to any provider this plug-in registers. */
+  /** Optional: how each provider this plug-in registers is listed in the model picker. Every `provider` must be in the manifest's `providers`. */
+  catalog?(ctx: PluginContext): readonly PluginCatalogProvider[];
+  warm?(ctx: { env: Record<string, string> }): Promise<void>;
 }
 
 interface Manifest {
   apiVersion?: unknown;
   entry?: unknown;
+  label?: unknown;
   requiredEnv?: unknown;
   optionalEnv?: unknown;
   providers?: unknown;
   engineProviders?: unknown;
 }
+
+export interface LoadedPlugin {
+  id: string;
+  /** The manifest `label` (shown to the owner); the plug-in id when it has none. */
+  label: string;
+  providers: string[];
+  engineProviders: string[];
+  catalog: PluginCatalogProvider[];
+}
+// On globalThis like the adapter registry: wolfd's bundles each carry their own copy of this module.
+const loaded = ((globalThis as any)[Symbol.for("wolfpack.engine.loadedPluginInfo")] ??= new Map<string, LoadedPlugin>()) as Map<string, LoadedPlugin>;
+/** The plug-ins loaded in this process. */
+export const loadedPlugins = (): LoadedPlugin[] => [...loaded.values()];
+/** The label of the plug-in that registered `provider` (a pi provider or engine adapter id), or undefined for a built-in. */
+export const pluginLabel = (provider: string): string | undefined =>
+  loadedPlugins().find((p) => p.providers.includes(provider) || p.engineProviders.includes(provider))?.label;
+/** The model-picker listings of every loaded plug-in's `catalog()`. */
+export const pluginCatalog = (): PluginCatalogProvider[] => loadedPlugins().flatMap((p) => p.catalog);
+
+const loadedKeys = ((globalThis as any)[Symbol.for("wolfpack.engine.loadedPlugins")] ??= new Set<string>()) as Set<string>;
 
 const ID_RE = /^[a-z0-9][a-z0-9._-]*$/;
 
@@ -59,7 +85,13 @@ export interface LoadPluginsOptions {
 export async function loadPlugins(opts: LoadPluginsOptions): Promise<string[]> {
   const env = opts.env ?? process.env;
   const dir = opts.dir ?? pluginsDir(env);
-  for (const id of opts.enabled) await loadOne(id, dir, env);
+  for (const id of opts.enabled) {
+    // A host (and a test) may reach this twice for one plug-in; it registers once per process.
+    const key = join(dir, String(id));
+    if (loadedKeys.has(key)) continue;
+    await loadOne(id, dir, env);
+    loadedKeys.add(key);
+  }
   return [...opts.enabled];
 }
 
@@ -82,6 +114,8 @@ async function loadOne(id: string, dir: string, env: NodeJS.ProcessEnv): Promise
   const optional = stringList(id, "optionalEnv", manifest.optionalEnv);
   const providers = stringList(id, "providers", manifest.providers);
   const engineProviders = stringList(id, "engineProviders", manifest.engineProviders);
+  if (manifest.label !== undefined && (typeof manifest.label !== "string" || !manifest.label.trim() || manifest.label.length > 64))
+    throw new Error(`Plug-in ${id}: "label" in its wolfpack manifest must be a non-empty string of at most 64 characters.`);
   if (manifest.entry !== undefined && typeof manifest.entry !== "string") throw new Error(`Plug-in ${id}: "entry" in its wolfpack manifest must be a string.`);
   const pluginEnv: Record<string, string> = {};
   for (const name of required) {
@@ -115,9 +149,20 @@ async function loadOne(id: string, dir: string, env: NodeJS.ProcessEnv): Promise
 
   if (providers.length && !mod.createProvider) throw new Error(`Plug-in ${id} declares providers but its entry has no createProvider.`);
   if (engineProviders.length && !mod.createEngineAdapter) throw new Error(`Plug-in ${id} declares engineProviders but its entry has no createEngineAdapter.`);
+  let catalog: PluginCatalogProvider[] = [];
+  if (mod.catalog) {
+    const parsed = PluginCatalogProviderSchema.array().safeParse(mod.catalog({ cwd: process.cwd(), env: pluginEnv }));
+    if (!parsed.success) throw new Error(`Plug-in ${id}: its catalog is not valid (${parsed.error.issues[0]?.path.join(".") || "catalog"}: ${parsed.error.issues[0]?.message}).`);
+    for (const c of parsed.data)
+      if (!providers.includes(c.provider)) throw new Error(`Plug-in ${id}: its catalog lists provider "${c.provider}", which its manifest does not declare under providers.`);
+    catalog = parsed.data;
+  }
   const withEnv = (ctx: ProviderContext): PluginContext => ({ ...ctx, env: pluginEnv });
   for (const p of providers) {
     registerProviderFactory(p, (ctx) => mod.createProvider!(withEnv(ctx)), mod.models ? (ctx) => mod.models!(withEnv(ctx)) : undefined);
+  }
+  if (mod.warm) {
+    for (const p of [...providers, ...engineProviders]) registerWarm(p, () => mod.warm!({ env: pluginEnv }));
   }
   // The engine config carries the API key; only a plug-in that declared ANTHROPIC_API_KEY gets it.
   const adapterConfig = (config: Parameters<AdapterFactory>[0]) => {
@@ -132,4 +177,5 @@ async function loadOne(id: string, dir: string, env: NodeJS.ProcessEnv): Promise
       throw new Error(`Plug-in ${id}: ${(e as Error).message}; rename the engine provider.`);
     }
   }
+  loaded.set(id, { id, label: (manifest.label as string | undefined)?.trim() || id, providers, engineProviders, catalog });
 }

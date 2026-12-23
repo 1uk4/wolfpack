@@ -47,6 +47,6 @@ describe("New wolf write", () => {
   it("success note names the wolf and machine and links to Keys", async () => {
     const m = await mountView(<DoneNote name="w1" machine="acme" />, { hash: "#/pack", api: {} });
     assert.match(text(m.host), /w1 is starting on acme\. It replies once an Anthropic key is set for that machine in Keys\./);
-    assert.match(m.host.querySelector("a")!.getAttribute("href") ?? "", /section=keys/);
+    assert.match(m.host.querySelector("a")!.getAttribute("href") ?? "", /tab=pack&section=keys&machine=acme/);
   });
 });

@@ -4,7 +4,7 @@ import { useServiceQuery } from "../../../shared/query/hooks";
 import { useRuntime, useWritesEnabled } from "../../../shared/app/app";
 import { queries as frameQueries } from "../../../shared/query/frame-service";
 import { hashRoute } from "../../../shared/manifest";
-import { Button } from "../../../shared/ui/page";
+import { Button } from "../../../shared/ui/button";
 import { useMachines, useWorkspaces } from "../hooks";
 import { defaultModelId, mapNewWolfError, useCreateWolf, validateNewWolf, type NewWolfErrors } from "../new-wolf";
 
@@ -51,7 +51,7 @@ export function NewWolfForm(): ReactNode {
   if (!open)
     return (
       <div className="mb-5">
-        <Button onClick={() => setOpen(true)} disabled={!writes}>
+        <Button variant="secondary" onClick={() => setOpen(true)} disabled={!writes}>
           New wolf
         </Button>
         {done ? <DoneNote {...done} /> : null}
@@ -65,6 +65,7 @@ export function NewWolfForm(): ReactNode {
         void submit();
       }}
     >
+      <h3 className="text-sm font-medium">New wolf</h3>
       <label className="text-sm">
         Name
         <input aria-label="Name" className={input} value={name} onChange={(e) => setName(e.target.value.trim())} autoCapitalize="none" />
@@ -113,10 +114,12 @@ export function NewWolfForm(): ReactNode {
       ) : null}
       {done ? <DoneNote {...done} /> : null}
       <div className="flex gap-2">
-        <Button type="submit" disabled={create.busy || !writes}>
+        <Button type="submit" variant="default" disabled={create.busy || !writes}>
           {create.busy ? "Creating…" : "Create wolf"}
         </Button>
-        <Button onClick={() => setOpen(false)}>Close</Button>
+        <Button variant="secondary" onClick={() => setOpen(false)}>
+          Close
+        </Button>
       </div>
     </form>
   );
@@ -126,7 +129,7 @@ export function DoneNote({ name, machine }: { name: string; machine: string }): 
   return (
     <p role="status" className="mt-2 text-sm">
       {name} is starting on {machine}. It replies once an Anthropic key is set for that machine in{" "}
-      <a className="underline" href={hashRoute("/pack", { section: "keys", machine })}>
+      <a className="underline" href={hashRoute("/settings", { tab: "pack", section: "keys", machine })}>
         Keys
       </a>
       .

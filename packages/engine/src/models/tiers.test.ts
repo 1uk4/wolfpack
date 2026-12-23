@@ -81,7 +81,7 @@ describe("resolveModelTable — transport and provider forms", () => {
     expect(t).toMatchObject({ transport: "plugin", transportSource: "wolf" });
   });
 
-  it("a stored transport \"subscription\" reads as plugin", () => {
+  it('a stored transport "subscription" reads as plugin', () => {
     expect(local({ transport: "subscription" }).transport).toBe("plugin");
   });
 

@@ -81,9 +81,7 @@ describe("buildWolfModels", () => {
       factories: withPlugin(create),
     });
     expect(create).toHaveBeenCalledOnce();
-    expect(create).toHaveBeenCalledWith(
-      expect.objectContaining({ id: "fixture-plugin", env: { PATH: "/bin" } }),
-    );
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ id: "fixture-plugin", env: { PATH: "/bin" } }));
     expect(m.models!.getProvider("fixture-plugin")).toBe(provider);
     expect(m.models!.getProvider("anthropic")).toBeUndefined();
     m.forget("sess-1");
@@ -244,5 +242,4 @@ describe("stored provider ids resolve lookup-only", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
-
 });

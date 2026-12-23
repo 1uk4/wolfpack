@@ -3,13 +3,7 @@
 // Reachability is computed per request from the presence reports (workerd's key presence, each wolfd's transport): no new report, no probe.
 // OpenAI chat rows are deliberately absent: the engine cannot run OpenAI and the provider registry has no OpenAI key slot, so a row could never be reachable.
 import { DEFAULT_PRICES } from "@wolfpack/usage";
-import {
-  PluginCatalogProviderSchema,
-  type InventoryEntry,
-  type ModelCatalog,
-  type ModelCatalogQuery,
-  type ModelRow,
-} from "@wolfpack/protocol";
+import { PluginCatalogProviderSchema, type InventoryEntry, type ModelCatalog, type ModelCatalogQuery, type ModelRow } from "@wolfpack/protocol";
 import { providerForSlot } from "@wolfpack/client/runtime";
 
 const ONE_M = 1_000_000;

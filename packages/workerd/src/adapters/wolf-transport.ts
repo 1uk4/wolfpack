@@ -45,6 +45,9 @@ export function wolfTransport(config: Pick<WolfConfig, "file"> & { plugins?: rea
 }
 
 /** Names of the wolves that run on an API key: the only ones that receive or are restarted for the Anthropic key. */
-export function apiWolfNames(configs: (Pick<WolfConfig, "file" | "identity"> & { plugins?: readonly string[] })[], env: NodeJS.ProcessEnv = process.env): string[] {
+export function apiWolfNames(
+  configs: (Pick<WolfConfig, "file" | "identity"> & { plugins?: readonly string[] })[],
+  env: NodeJS.ProcessEnv = process.env,
+): string[] {
   return configs.filter((c) => wolfTransport(c, env) === "api").map((c) => c.identity.name);
 }

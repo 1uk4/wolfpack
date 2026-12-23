@@ -218,7 +218,12 @@ describe("resolveWolfModel", () => {
   it("resolves the default transport to the anthropic provider, and reads a stored subscription transport as plugin", () => {
     const t = resolveModelTable({ pack: STARTER_PACK_MODELS, location: "local" });
     expect(t.transport).toBe("api");
-    expect(resolveWolfModel(cfg(), "main", t)).toMatchObject({ transport: "api", provider: "anthropic", piModel: "anthropic/claude-opus-5-5", overridden: false });
+    expect(resolveWolfModel(cfg(), "main", t)).toMatchObject({
+      transport: "api",
+      provider: "anthropic",
+      piModel: "anthropic/claude-opus-5-5",
+      overridden: false,
+    });
     const old = { ...t, transport: "api" } as unknown as ModelTable;
     expect(resolveWolfModel(cfg(), "main", old).provider).toBe("anthropic");
     const over = resolveWolfModel(cfg({ main: { model: "claude-haiku-5-5" } }), "main", t);

@@ -9,7 +9,7 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { PluginCatalogProviderSchema, type PluginCatalogProvider } from "@wolfpack/protocol";
-import "../providers/adapters/index.js"; // built-ins register first, so the collision checks below see them 
+import "../providers/adapters/index.js"; // built-ins register first, so the collision checks below see them
 import { hasAdapter, registerAdapter, registerWarm, unregisterAdapter, unregisterWarm, warmFor, type AdapterFactory } from "../providers/adapters/registry.js";
 import { packStateDir } from "@wolfpack/client/node";
 import { hasProviderFactory, LOOKUP_MODELS, PROVIDER_FACTORIES, registerProviderFactory, unregisterProviderFactory } from "../providers/index.js";

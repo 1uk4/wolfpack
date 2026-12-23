@@ -1,4 +1,4 @@
-import { discoverWolves, loadWolfConfig } from "@wolfpack/engine";
+import { discoverWolves, loadWolfConfig, packConfigPath, readPackModels } from "@wolfpack/engine";
 import { kbOpsDir, wolvesDir as defaultWolvesDir, workerdPort } from "@wolfpack/client/node";
 import { startSharedWorkServer } from "../adapters/work-server.js";
 import type { SharedWorkServer, StartWorkServer } from "../ports/work-server.js";
@@ -12,7 +12,7 @@ import type { KeyHandler } from "../ports/key-handler.js";
 import { autoUpdateStatusFile, readHostUpdateState } from "../services/host-update.js";
 import { createKeyStore, readKeyPresence } from "../services/key-store.js";
 import { KeyChecker, type FetchLike } from "@wolfpack/client/runtime";
-import { insecureHubWarning, loadHubConfig, withMachineId, withUsagePrices, workerdConfigDir, type HubConfig } from "../adapters/hub-config.js";
+import { insecureHubWarning, loadHubConfig, withHubEnv, withMachineId, withUsagePrices, workerdConfigDir, type HubConfig } from "../adapters/hub-config.js";
 import { feedActivity } from "../services/activity-feed.js";
 import { feedContributions, feedDisabledReason } from "../services/feed.js";
 import { Outbox, httpOutboxSender, writeReceiptFile } from "../services/outbox.js";
@@ -21,6 +21,8 @@ import { existsSync, realpathSync, statSync } from "node:fs";
 import { resolveWorkspacesRoot } from "@wolfpack/workspaces";
 import { readWorkspacesConfig } from "../adapters/workspaces-config.js";
 import { dirname, join, relative, resolve, isAbsolute, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { syncPackModels } from "../services/pack-models.js";
 import { startWakeMonitor, type WakeOptions } from "../services/wake.js";
 import { toLinkWolf } from "../adapters/link-wolf.js";
 import type { LinkWolf } from "@wolfpack/protocol";
@@ -131,6 +133,11 @@ export const envKbMirror = (env: NodeJS.ProcessEnv = process.env): { dir?: strin
  * Why group-read mirror modes must NOT be used for this mirror dir, or undefined when fine. Refuses when the mirror equals, contains or sits
  * inside the private config dir (hub.json), equals/contains/sits inside the outbox, or when hub.json / outbox/ exist inside the mirror.
  */
+/** Where the pack's config.yaml lives: the engine's path by default; beside the state dir (`<dirname(configDir)>/config.yaml`) only for an explicit configDir (tests). */
+export function packConfigFileFor(configDir?: string): string {
+  return configDir ? join(dirname(configDir), "config.yaml") : packConfigPath();
+}
+
 export function groupReadConflict(mirrorDir: string, configDir: string, outboxDir: string): string | undefined {
   // Symlinks are resolved where the path exists, so a mirror dir that is a symlink into the config dir is caught.
   const real = (p: string): string => {
@@ -238,7 +245,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
   // Link-only never spawns; a placeholder command also keeps the Supervisor from resolving @wolfpack/wolfd (absent in the single-file bundle).
   const hubCfg = opts.hub === false ? undefined : (opts.hub ?? loadHubConfig(opts.configDir));
   // The pack's usage.prices reaches each wolfd through its env (wolfd has no hub access). Best effort: an unreachable hub means no override.
-  let spawnEnv = withMachineId(opts.env ?? process.env, hubCfg);
+  let spawnEnv = withHubEnv(withMachineId(opts.env ?? process.env, hubCfg), hubCfg);
   if (hubCfg && usagePosterConfig(opts)) {
     try {
       const doc = await Promise.race([
@@ -342,21 +349,40 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
     // Link-only supervises nothing, so there is no wolf.yaml to generate and nothing to restart: no pack runtime.
     // A wolf the pack newly puts on this machine (wolf add / the console's New wolf) is created and supervised here.
     const addPackWolf = (file: string) => supervisor.addWolf(loadWolfConfig(file).config);
+    // The pack config.yaml: the engine path (honours its env override); beside an explicit test configDir, so a test never touches the real one.
+    const packConfigFile = packConfigFileFor(opts.configDir);
+    const generateWolfYaml = opts.generateWolfYaml ?? /^(1|true|yes|on)$/i.test(env.WORKERD_GENERATE_WOLF_YAML ?? "");
+    // The install bundle's prebuilt extensions sit beside workerd.mjs; from a source checkout there are none (override: WORKERD_EXTENSIONS_DIR).
+    const bundleExtensions = [env.WORKERD_EXTENSIONS_DIR?.trim(), join(dirname(fileURLToPath(import.meta.url)), "extensions")].find((d) => d && existsSync(d));
     if (!linkOnly)
       packRuntime = createPackRuntime({
         hubUrl: hubCfg.hubUrl,
         token: hubCfg.token,
         stateDir: opts.configDir ?? workerdConfigDir(),
         log,
-        onChange: async (pack, prev) =>
-          void (await supervisor.applyPack({
-            stateDir: opts.configDir ?? workerdConfigDir(),
+        onChange: async (pack, prev) => {
+          const stateDir = opts.configDir ?? workerdConfigDir();
+          // The hub pack's models: reach this machine's config.yaml first, so a wolf created or regenerated below resolves them (pack-models.ts).
+          try {
+            syncPackModels({ pack, configFile: packConfigFile, stateDir, fresh: generateWolfYaml, log });
+          } catch (e) {
+            log(`[workerd] pack models not copied: ${e instanceof Error ? e.message : String(e)}`);
+          }
+          await supervisor.applyPack({
+            stateDir,
             pack,
             prev,
-            generate: opts.generateWolfYaml ?? /^(1|true|yes|on)$/i.test(env.WORKERD_GENERATE_WOLF_YAML ?? ""),
-            provision: { wolvesDir: root, defaultMachine: hubCfg.hostId, add: addPackWolf },
+            generate: generateWolfYaml,
+            provision: {
+              wolvesDir: root,
+              defaultMachine: hubCfg.hostId,
+              add: addPackWolf,
+              ...(bundleExtensions ? { extensionsDir: bundleExtensions } : {}),
+              machineModels: () => readPackModels(packConfigFile),
+            },
             log,
-          })),
+          });
+        },
       });
     // Presence (work-wolfpack-wW99nxl): ONE report frame per machine, sent only when the hub welcome advertised it, so an old hub never sees an unknown frame.
     let presenceOn = false;

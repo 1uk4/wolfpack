@@ -165,6 +165,54 @@ describe("applyPack", () => {
     expect(existsSync(join(wolvesDir, "howler", "workspace"))).toBe(true);
   });
 
+  it("a new wolf gets a full api model table from the pack's models, the bundled memory extension and a starter AGENTS.md", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "apply-full-"));
+    dirs.push(dir);
+    const exts = join(dir, "bundle-extensions");
+    mkdirSync(join(exts, "wolfpack-memory"), { recursive: true });
+    writeFileSync(join(exts, "wolfpack-memory", "index.js"), "module.exports = {};\n");
+    const pack = packWith((p) => {
+      (p as Record<string, unknown>).models = { main: { model: "claude-opus-4-5" }, smart: { model: "claude-sonnet-4-5" }, fast: { model: "claude-haiku-4-5" } };
+      (p.wolves as Record<string, unknown>) = { howler: { machine: "mac", roles: { acme: "contributor" } } };
+    });
+    const wolvesDir = join(dir, "wolves");
+    const host = { wolves: () => [], restart: async () => {} };
+    const r = await applyPack({
+      host,
+      stateDir: dir,
+      pack,
+      prev: undefined,
+      provision: { wolvesDir, defaultMachine: "mac", add: () => {}, extensionsDir: exts, machineModels: () => ({ main: { model: "claude-haiku-4-5" } }) },
+    });
+    expect(r.created).toEqual(["howler"]);
+    const home = join(wolvesDir, "howler");
+    const table = JSON.parse(readFileSync(join(home, "models.json"), "utf8"));
+    // the hub pack wins over the machine's config.yaml; a full table, so wolfd's loader takes it as is
+    expect(table).toMatchObject({ transport: "api", tiers: { main: { model: "claude-opus-4-5", provider: "anthropic" } } });
+    expect(table.steps).toBeDefined();
+    expect(existsSync(join(home, "den", "extensions", "wolfpack-memory", "index.js"))).toBe(true);
+    expect(parseYaml(readFileSync(join(home, "wolf.yaml"), "utf8")).extensions).toEqual(["memory"]);
+    expect(readFileSync(join(home, "agent", "AGENTS.md"), "utf8")).toContain("# howler");
+    expect(loadWolfConfig(join(home, "wolf.yaml")).config.identity.name).toBe("howler");
+  });
+
+  it("without bundled extensions or any models config a new wolf still starts: starter tiers, no extensions key, a log line", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "apply-bare-"));
+    dirs.push(dir);
+    const pack = packWith((p) => {
+      (p.wolves as Record<string, unknown>) = { howler: { machine: "mac", roles: { acme: "contributor" } } };
+    });
+    const lines: string[] = [];
+    const host = { wolves: () => [], restart: async () => {} };
+    const wolvesDir = join(dir, "wolves");
+    await applyPack({ host, stateDir: dir, pack, prev: undefined, log: (l) => void lines.push(l), provision: { wolvesDir, defaultMachine: "mac", add: () => {} } });
+    const table = JSON.parse(readFileSync(join(wolvesDir, "howler", "models.json"), "utf8"));
+    expect(table.transport).toBe("api");
+    expect(table.tiers.main.model).toBeTruthy();
+    expect(parseYaml(readFileSync(join(wolvesDir, "howler", "wolf.yaml"), "utf8")).extensions).toBeUndefined();
+    expect(lines.some((l) => l.includes("extension memory not available"))).toBe(true);
+  });
+
   const provisionSetup = (mutate: (p: any) => void = () => {}) => {
     const dir = mkdtempSync(join(tmpdir(), "apply-prov-"));
     dirs.push(dir);

@@ -150,4 +150,31 @@ describe("static shell boot", () => {
       localStorage.removeItem("wolfpack.hub-token");
     }
   });
+  it("in StrictMode with a paired browser and the hub answering, opens the app: neither the splash nor the page stays", async () => {
+    const realFetch = globalThis.fetch;
+    localStorage.setItem("wolfpack.hub-token", "hub-token");
+    globalThis.fetch = (async () => new Response("{}", { status: 200, headers: { "content-type": "application/json" } })) as typeof fetch;
+    const host = document.createElement("div");
+    Object.assign(window, { location: { pathname: "/", search: "", hash: "#/" }, history: { replaceState: () => undefined } });
+    try {
+      const create = ((systems, config) =>
+        createRuntime(systems, { ...config, desktopBundle: true, directOrigin: "http://hub.test", probeIntervalMs: 60_000 })) as typeof createRuntime;
+      root = createRoot(host);
+      await act(async () => {
+        root!.render(
+          <React.StrictMode>
+            <App systems={[]} create={create} />
+          </React.StrictMode>,
+        );
+        await tick();
+        await tick();
+        await tick();
+      });
+      assert.equal(host.querySelector('[aria-label="Connecting"]'), null, host.innerHTML.slice(0, 200));
+      assert.doesNotMatch(host.textContent ?? "", /reach your pack/);
+    } finally {
+      globalThis.fetch = realFetch;
+      localStorage.removeItem("wolfpack.hub-token");
+    }
+  });
 });

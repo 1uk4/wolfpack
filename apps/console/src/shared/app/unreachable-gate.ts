@@ -59,19 +59,31 @@ export function createUnreachableGate(o: {
       for (const f of [...subs]) f();
     }
   };
-  const off = o.connection.subscribe(sync);
+  // Listen to the connection only while someone listens to the gate: StrictMode (and any remount) disposes and resubscribes, and a gate
+  // that detached for good at dispose would stay on "pending" forever.
+  let off: (() => void) | undefined = o.connection.subscribe(sync);
+  const detach = (): void => {
+    off?.();
+    off = undefined;
+    if (timer !== undefined) clearTimeout(timer);
+    timer = undefined;
+  };
   sync();
   return {
     get: () => phase,
     subscribe(fn) {
       subs.add(fn);
+      if (off === undefined) {
+        off = o.connection.subscribe(sync);
+        sync();
+      }
       return () => {
         subs.delete(fn);
+        if (subs.size === 0) detach();
       };
     },
     dispose() {
-      off();
-      if (timer !== undefined) clearTimeout(timer);
+      detach();
     },
   };
 }

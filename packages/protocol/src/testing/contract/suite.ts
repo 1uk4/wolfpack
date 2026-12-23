@@ -77,7 +77,7 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
     expect(await errCode(res.json())).toBe(code);
   }
 
-  async function readStream(path: string, headers: Record<string, string> = {}, stopAfter?: number): Promise<StreamResult> {
+  async function readStream(path: string, headers: Record<string, string> = {}, stopAfter?: number, idleMs?: number): Promise<StreamResult> {
     const res = await call(path, { headers });
     if (res.status !== 200) return { status: res.status, frames: [], events: [], done: false };
     expect(res.headers.get("content-type")).toContain("text/event-stream");
@@ -88,7 +88,10 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
     let buf = "";
     let done = false;
     outer: for (;;) {
-      const { value, done: end } = await reader.read();
+      // idleMs: a stream may be held open for the next turn; give up after this long with no bytes and close the client.
+      const next = await (idleMs === undefined ? reader.read() : Promise.race([reader.read(), new Promise<null>((r) => setTimeout(() => r(null), idleMs))]));
+      if (next === null) break;
+      const { value, done: end } = next;
       if (end) break;
       buf += dec.decode(value, { stream: true });
       let i: number;
@@ -422,9 +425,8 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
       expect(viaHeader.done).toBe(true);
       const viaQuery = await readStream(`${streamPath(threadId)}?from=${cursor}`);
       expect(viaQuery.events).toEqual(expected);
-      const atEnd = await readStream(streamPath(threadId), { "Last-Event-ID": String(events.at(-1)!.id) });
+      const atEnd = await readStream(streamPath(threadId), { "Last-Event-ID": String(events.at(-1)!.id) }, undefined, 400);
       expect(atEnd.events).toEqual([]);
-      expect(atEnd.done).toBe(true);
     });
 
     itW("resumes mid-turn: replay then live, no gaps or duplicates", async () => {

@@ -78,7 +78,10 @@ export function scaffoldWolf(o: Pick<UpOptions, "home" | "wolf" | "subscription"
     if (!fs.existsSync(f)) fs.writeFileSync(f, text);
   };
   const q = JSON.stringify;
-  keep("wolf.yaml", `name: ${q(o.wolf)}\nidentity: ${q(path.join(dir, "agent/AGENTS.md"))}\ncwd: ${q(path.join(dir, "workspace"))}\nextensions: []\nworkspaces: []\n`);
+  keep(
+    "wolf.yaml",
+    `name: ${q(o.wolf)}\nidentity: ${q(path.join(dir, "agent/AGENTS.md"))}\ncwd: ${q(path.join(dir, "workspace"))}\nextensions: []\nworkspaces: []\n`,
+  );
   keep("agent/AGENTS.md", `# ${o.wolf}\n\nYou are ${o.wolf}, a helpful assistant running in a local Wolfpack. Be brief and clear.\n`);
   fs.writeFileSync(path.join(dir, "models.json"), defaultModels(o.subscription));
   return { dir, created };
@@ -109,7 +112,10 @@ async function waitHttp(url: string, ms: number, dead: () => boolean): Promise<b
 const repoRoot = () => findRepoRoot(path.dirname(new URL(import.meta.url).pathname));
 
 function pipe(name: string, c: ChildProcess): void {
-  for (const [stream, out] of [[c.stdout, process.stdout], [c.stderr, process.stderr]] as const) {
+  for (const [stream, out] of [
+    [c.stdout, process.stdout],
+    [c.stderr, process.stderr],
+  ] as const) {
     let buf = "";
     stream?.on("data", (d: Buffer) => {
       buf += d.toString();
@@ -125,18 +131,23 @@ export async function upCmd(flags: Flags, env: NodeJS.ProcessEnv = process.env):
   const root = repoRoot();
   const wolfdBin = path.join(root, "packages/wolfd/dist/bin/wolfd.js");
   const nextBin = path.join(root, "apps/console/node_modules/next/dist/bin/next");
-  if (!fs.existsSync(wolfdBin) || !fs.existsSync(nextBin)) throw new CliError("not_ready", "this checkout is not built: run ./install.sh (or pnpm install && pnpm build) first");
+  if (!fs.existsSync(wolfdBin) || !fs.existsSync(nextBin))
+    throw new CliError("not_ready", "this checkout is not built: run ./install.sh (or pnpm install && pnpm build) first");
 
   const envFile = path.join(o.home, ".env");
   const fileText = fs.existsSync(envFile) ? fs.readFileSync(envFile, "utf8") : "";
   let key = env.ANTHROPIC_API_KEY || readEnvKey(fileText, "ANTHROPIC_API_KEY");
   if (!key && !o.subscription) {
-    if (!process.stdin.isTTY) throw new CliError("usage", `no ANTHROPIC_API_KEY: export it, put it in ${envFile}, or pass --subscription to use your Claude login`);
+    if (!process.stdin.isTTY)
+      throw new CliError("usage", `no ANTHROPIC_API_KEY: export it, put it in ${envFile}, or pass --subscription to use your Claude login`);
     key = await promptSecret("Anthropic API key (from console.anthropic.com, saved to " + envFile + ")");
     if (!key) throw new CliError("usage", "no API key given");
     writeEnvKey(envFile, "ANTHROPIC_API_KEY", key);
   }
-  for (const [what, port] of [["wolfd", o.wolfdPort], ["console", o.consolePort]] as const) {
+  for (const [what, port] of [
+    ["wolfd", o.wolfdPort],
+    ["console", o.consolePort],
+  ] as const) {
     if (!(await portFree(port))) throw new CliError("conflict", `port ${port} (${what}) is busy: pick another with --${what}-port <n>`);
   }
   const { dir, created } = scaffoldWolf(o);
@@ -151,32 +162,75 @@ export async function upCmd(flags: Flags, env: NodeJS.ProcessEnv = process.env):
     const c = spawn(process.execPath, args, { cwd, detached: true, stdio: ["ignore", "pipe", "pipe"], env: { ...base, ...extra } });
     pipe(name, c);
     kids.push(c);
-    c.on("error", (e) => { console.error(`${name} failed to start: ${e.message}`); if (!stopping) { exitCode = 1; stop(); } });
+    c.on("error", (e) => {
+      console.error(`${name} failed to start: ${e.message}`);
+      if (!stopping) {
+        exitCode = 1;
+        stop();
+      }
+    });
     c.on("exit", (code) => {
-      if (!stopping) { console.error(`${name} exited (${code}); stopping`); exitCode = 1; stop(); }
+      if (!stopping) {
+        console.error(`${name} exited (${code}); stopping`);
+        exitCode = 1;
+        stop();
+      }
     });
     return c;
   };
-  const killAll = (sig: NodeJS.Signals) => kids.forEach((c) => { try { process.kill(-c.pid!, sig); } catch { /* gone */ } });
+  const killAll = (sig: NodeJS.Signals) =>
+    kids.forEach((c) => {
+      try {
+        process.kill(-c.pid!, sig);
+      } catch {
+        /* gone */
+      }
+    });
   let done!: () => void;
   const finished = new Promise<void>((r) => (done = r));
   function stop() {
     if (stopping) return;
     stopping = true;
     killAll("SIGTERM");
-    const t = setTimeout(() => { killAll("SIGKILL"); done(); }, 8000);
+    const t = setTimeout(() => {
+      killAll("SIGKILL");
+      done();
+    }, 8000);
     let left = kids.filter((c) => c.exitCode === null && c.signalCode === null).length;
-    if (!left) { clearTimeout(t); done(); }
-    kids.forEach((c) => c.on("exit", () => { if (--left <= 0) { clearTimeout(t); done(); } }));
+    if (!left) {
+      clearTimeout(t);
+      done();
+    }
+    kids.forEach((c) =>
+      c.on("exit", () => {
+        if (--left <= 0) {
+          clearTimeout(t);
+          done();
+        }
+      }),
+    );
   }
   for (const sg of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(sg, stop);
 
-  start("wolfd", [wolfdBin, "--config", path.join(dir, "wolf.yaml"), "--port", String(o.wolfdPort)], { WOLFPACK_MODELS_FILE: path.join(dir, "models.json") }, dir);
-  if (!(await waitHttp(`${api}/v1/wolves`, 60_000, () => stopping))) { stop(); await finished; throw new CliError("not_ready", `wolfd did not answer on ${api} (see the [wolfd] log above)`); }
+  start(
+    "wolfd",
+    [wolfdBin, "--config", path.join(dir, "wolf.yaml"), "--port", String(o.wolfdPort)],
+    { WOLFPACK_MODELS_FILE: path.join(dir, "models.json") },
+    dir,
+  );
+  if (!(await waitHttp(`${api}/v1/wolves`, 60_000, () => stopping))) {
+    stop();
+    await finished;
+    throw new CliError("not_ready", `wolfd did not answer on ${api} (see the [wolfd] log above)`);
+  }
   // The shell serves the console UI and sends /v1 to wolfd; plain `next dev` would not proxy the API.
   const shell = path.join(root, "packages/devtools/src/preview/runtime-preview-shell.mjs");
   start("console", [shell, "dev", String(o.consolePort), path.join(root, "apps/console"), nextBin], { WOLFPACK_API_URL: api }, path.join(root, "apps/console"));
-  if (!(await waitHttp(`http://127.0.0.1:${o.consolePort}/`, 120_000, () => stopping))) { stop(); await finished; throw new CliError("not_ready", "the console did not start (see the [console] log above)"); }
+  if (!(await waitHttp(`http://127.0.0.1:${o.consolePort}/`, 120_000, () => stopping))) {
+    stop();
+    await finished;
+    throw new CliError("not_ready", "the console did not start (see the [console] log above)");
+  }
   console.log(`\nWolfpack is up. Open http://127.0.0.1:${o.consolePort} and talk to ${o.wolf}. Ctrl-C stops it.`);
   await finished;
   return exitCode;

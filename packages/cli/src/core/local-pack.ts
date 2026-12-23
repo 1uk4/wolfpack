@@ -16,7 +16,10 @@ export function parsePort(name: string, v: unknown, dflt: number): number {
 
 /** The ports `up` binds when no flag is given: defaults, or WOLFPACK_UP_WOLFD_PORT / WOLFPACK_UP_CONSOLE_PORT. Throws on a bad value. */
 export function localPackPorts(env: Record<string, string | undefined>): { wolfd: number; console: number } {
-  return { wolfd: parsePort("WOLFPACK_UP_WOLFD_PORT", env.WOLFPACK_UP_WOLFD_PORT, DEFAULT_WOLFD_PORT), console: parsePort("WOLFPACK_UP_CONSOLE_PORT", env.WOLFPACK_UP_CONSOLE_PORT, DEFAULT_CONSOLE_PORT) };
+  return {
+    wolfd: parsePort("WOLFPACK_UP_WOLFD_PORT", env.WOLFPACK_UP_WOLFD_PORT, DEFAULT_WOLFD_PORT),
+    console: parsePort("WOLFPACK_UP_CONSOLE_PORT", env.WOLFPACK_UP_CONSOLE_PORT, DEFAULT_CONSOLE_PORT),
+  };
 }
 
 /** The checkout root: the nearest parent of `from` holding pnpm-workspace.yaml (works from dist/ and src/). */

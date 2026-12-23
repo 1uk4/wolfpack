@@ -21,7 +21,11 @@ describe("local pack helpers", () => {
     const s = net.createServer();
     await new Promise<void>((r) => s.listen(0, r));
     const port = (s.address() as net.AddressInfo).port;
-    try { expect(await portFree(port)).toBe(false); } finally { await new Promise((r) => s.close(r)); }
+    try {
+      expect(await portFree(port)).toBe(false);
+    } finally {
+      await new Promise((r) => s.close(r));
+    }
     expect(await portFree(port)).toBe(true);
   });
 });

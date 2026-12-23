@@ -2,9 +2,20 @@ import { describe, expect, it } from "vitest";
 import { doctorCmd, doctorExit, formatDoctor, runDoctor, type DoctorDeps } from "./doctor.js";
 
 const good = (over: Partial<DoctorDeps> = {}): DoctorDeps => ({
-  platform: "darwin", nodeVersion: "22.18.0", env: { ANTHROPIC_API_KEY: "sk-x" }, home: "/h/.wolfpack", userHome: "/h", repoRoot: "/r",
-  run: async () => ({ code: 0, out: "1.0" }), exists: () => true, readFile: () => undefined, homeWritable: () => true,
-  portFree: async () => true, reach: async () => true, ports: { console: 3300, wolfd: 3141 }, ...over,
+  platform: "darwin",
+  nodeVersion: "22.18.0",
+  env: { ANTHROPIC_API_KEY: "sk-x" },
+  home: "/h/.wolfpack",
+  userHome: "/h",
+  repoRoot: "/r",
+  run: async () => ({ code: 0, out: "1.0" }),
+  exists: () => true,
+  readFile: () => undefined,
+  homeWritable: () => true,
+  portFree: async () => true,
+  reach: async () => true,
+  ports: { console: 3300, wolfd: 3141 },
+  ...over,
 });
 const by = async (d: DoctorDeps) => Object.fromEntries((await runDoctor(d)).map((r) => [r.id, r]));
 
@@ -36,7 +47,10 @@ describe("wolfpack doctor", () => {
     expect(r.built!.fix).toBe("pnpm build");
   });
   it("accepts the key from <home>/.env but not an empty one", async () => {
-    const e = (readFile: DoctorDeps["readFile"]) => by(good({ env: {}, exists: (p) => !p.includes(".claude"), run: async (c) => (c === "security" ? { code: 44, out: "" } : { code: 0, out: "" }), readFile }));
+    const e = (readFile: DoctorDeps["readFile"]) =>
+      by(
+        good({ env: {}, exists: (p) => !p.includes(".claude"), run: async (c) => (c === "security" ? { code: 44, out: "" } : { code: 0, out: "" }), readFile }),
+      );
     expect((await e(() => "ANTHROPIC_API_KEY=sk-1\n")).credential!.status).toBe("pass");
     const empty = (await e(() => "ANTHROPIC_API_KEY=\n")).credential!;
     expect(empty.status).toBe("fail");
@@ -71,7 +85,7 @@ describe("wolfpack doctor", () => {
     expect(doctorExit(r)).toBe(0);
   });
   it("prints one line per check with an indented fix under failures", async () => {
-    const txt = formatDoctor(await runDoctor(good({ exists: () => false, env: {} , readFile: () => undefined })));
+    const txt = formatDoctor(await runDoctor(good({ exists: () => false, env: {}, readFile: () => undefined })));
     expect(txt).toContain("✗ not built: packages/cli/dist/bin/wolfpack.js, packages/wolfd/dist/bin/wolfd.js\n    fix: pnpm build");
     expect(txt).toContain("✓ Node 22.18.0");
   });
@@ -81,6 +95,11 @@ describe("wolfpack doctor", () => {
     expect(code).toBe(1);
     const j = JSON.parse(out[0]!);
     expect(j.ok).toBe(false);
-    expect(j.checks[0]).toEqual({ id: "node", status: "fail", message: "Node 20.0.0 is too old (need >= 22.18)", fix: "install Node 22.18 or newer: https://nodejs.org (or nvm install 22)" });
+    expect(j.checks[0]).toEqual({
+      id: "node",
+      status: "fail",
+      message: "Node 20.0.0 is too old (need >= 22.18)",
+      fix: "install Node 22.18 or newer: https://nodejs.org (or nvm install 22)",
+    });
   });
 });

@@ -8,7 +8,12 @@ import { findRepoRoot, localPackPorts, portFree, readEnvKey } from "../core/loca
 const MIN_NODE = [22, 18] as const;
 
 type CheckStatus = "pass" | "fail" | "warn";
-export interface CheckResult { id: string; status: CheckStatus; message: string; fix?: string }
+export interface CheckResult {
+  id: string;
+  status: CheckStatus;
+  message: string;
+  fix?: string;
+}
 
 export interface DoctorDeps {
   platform: string;
@@ -53,9 +58,11 @@ async function hasSubscriptionLogin(d: DoctorDeps): Promise<boolean> {
 export async function runDoctor(d: DoctorDeps): Promise<CheckResult[]> {
   const out: CheckResult[] = [];
   const [maj = 0, min = 0] = d.nodeVersion.replace(/^v/, "").split(".").map(Number);
-  out.push(maj > MIN_NODE[0] || (maj === MIN_NODE[0] && min >= MIN_NODE[1])
-    ? ok("node", `Node ${d.nodeVersion}`)
-    : bad("node", `Node ${d.nodeVersion} is too old (need >= ${MIN_NODE.join(".")})`, "install Node 22.18 or newer: https://nodejs.org (or nvm install 22)"));
+  out.push(
+    maj > MIN_NODE[0] || (maj === MIN_NODE[0] && min >= MIN_NODE[1])
+      ? ok("node", `Node ${d.nodeVersion}`)
+      : bad("node", `Node ${d.nodeVersion} is too old (need >= ${MIN_NODE.join(".")})`, "install Node 22.18 or newer: https://nodejs.org (or nvm install 22)"),
+  );
 
   const pnpm = await d.run("pnpm", ["--version"]);
   out.push(pnpm?.code === 0 ? ok("pnpm", `pnpm ${pnpm.out}`) : bad("pnpm", "pnpm not found on PATH", "corepack enable (or npm i -g pnpm)"));
@@ -65,7 +72,9 @@ export async function runDoctor(d: DoctorDeps): Promise<CheckResult[]> {
 
   if (d.platform === "darwin") {
     const xc = await d.run("xcode-select", ["-p"]);
-    out.push(xc?.code === 0 ? ok("xcode-clt", "Xcode Command Line Tools installed") : bad("xcode-clt", "Xcode Command Line Tools missing", "xcode-select --install"));
+    out.push(
+      xc?.code === 0 ? ok("xcode-clt", "Xcode Command Line Tools installed") : bad("xcode-clt", "Xcode Command Line Tools missing", "xcode-select --install"),
+    );
   }
 
   const dists = ["packages/cli/dist/bin/wolfpack.js", "packages/wolfd/dist/bin/wolfd.js"];
@@ -73,26 +82,47 @@ export async function runDoctor(d: DoctorDeps): Promise<CheckResult[]> {
   out.push(missing.length === 0 ? ok("built", "cli and wolfd are built") : bad("built", `not built: ${missing.join(", ")}`, "pnpm build"));
   // `up` starts the console with next from apps/console/node_modules.
   const next = "apps/console/node_modules/next/dist/bin/next";
-  out.push(d.exists(join(d.repoRoot, next)) ? ok("console", "console dependencies installed") : bad("console", `console not installed: ${next} is missing`, "pnpm install"));
+  out.push(
+    d.exists(join(d.repoRoot, next))
+      ? ok("console", "console dependencies installed")
+      : bad("console", `console not installed: ${next} is missing`, "pnpm install"),
+  );
 
   const envFile = d.readFile(join(d.home, ".env")) ?? "";
   const fileKey = readEnvKey(envFile, "ANTHROPIC_API_KEY");
   if (d.env.ANTHROPIC_API_KEY?.trim() || fileKey) out.push(ok("credential", "ANTHROPIC_API_KEY set"));
   else if (await hasSubscriptionLogin(d)) {
-    out.push(bad("credential", "no API key; using Claude subscription (run `wolfpack up --subscription`)", `or add ANTHROPIC_API_KEY=... to ${join(d.home, ".env")}`, "warn"));
+    out.push(
+      bad(
+        "credential",
+        "no API key; using Claude subscription (run `wolfpack up --subscription`)",
+        `or add ANTHROPIC_API_KEY=... to ${join(d.home, ".env")}`,
+        "warn",
+      ),
+    );
   } else out.push(bad("credential", "no ANTHROPIC_API_KEY", `add ANTHROPIC_API_KEY=... to ${join(d.home, ".env")}`));
 
-  out.push(d.homeWritable(d.home) ? ok("home", `${d.home} is writable`) : bad("home", `${d.home} is not writable`, `fix permissions, or set WOLFPACK_HOME to a writable directory`));
+  out.push(
+    d.homeWritable(d.home)
+      ? ok("home", `${d.home} is writable`)
+      : bad("home", `${d.home} is not writable`, `fix permissions, or set WOLFPACK_HOME to a writable directory`),
+  );
 
   if (d.portsError) out.push(bad("ports", d.portsError, "unset WOLFPACK_UP_WOLFD_PORT / WOLFPACK_UP_CONSOLE_PORT, or set a port from 1 to 65535"));
-  else for (const [name, port] of Object.entries(d.ports)) {
-    out.push(await d.portFree(port) ? ok(`port-${name}`, `port ${port} free (${name})`)
-      : bad(`port-${name}`, `port ${port} is in use (${name})`, `stop what uses it: lsof -nP -iTCP:${port} -sTCP:LISTEN`));
-  }
+  else
+    for (const [name, port] of Object.entries(d.ports)) {
+      out.push(
+        (await d.portFree(port))
+          ? ok(`port-${name}`, `port ${port} free (${name})`)
+          : bad(`port-${name}`, `port ${port} is in use (${name})`, `stop what uses it: lsof -nP -iTCP:${port} -sTCP:LISTEN`),
+      );
+    }
 
-  out.push(await d.reach("https://api.anthropic.com")
-    ? ok("network", "api.anthropic.com reachable")
-    : bad("network", "api.anthropic.com not reachable", "check your network, VPN or proxy; wolves need it to call models", "warn"));
+  out.push(
+    (await d.reach("https://api.anthropic.com"))
+      ? ok("network", "api.anthropic.com reachable")
+      : bad("network", "api.anthropic.com not reachable", "check your network, VPN or proxy; wolves need it to call models", "warn"),
+  );
   return out;
 }
 
@@ -114,19 +144,51 @@ async function realDeps(): Promise<DoctorDeps> {
   const env = process.env;
   const home = c.packStateDir(env);
   let ports: Pick<DoctorDeps, "ports" | "portsError">;
-  try { ports = { ports: localPackPorts(env) }; } catch (e) { ports = { ports: { console: 0, wolfd: 0 }, portsError: (e as Error).message }; }
+  try {
+    ports = { ports: localPackPorts(env) };
+  } catch (e) {
+    ports = { ports: { console: 0, wolfd: 0 }, portsError: (e as Error).message };
+  }
   return {
-    platform: process.platform, nodeVersion: process.versions.node, env, home, userHome: env.HOME ?? "",
+    platform: process.platform,
+    nodeVersion: process.versions.node,
+    env,
+    home,
+    userHome: env.HOME ?? "",
     repoRoot: findRepoRoot(dirname(fileURLToPath(import.meta.url))),
-    run: (cmd, args) => new Promise((res) => execFile(cmd, args, { timeout: 5000 }, (e, so) => {
-      if (e && (e as NodeJS.ErrnoException).code === "ENOENT") return res(null);
-      res({ code: e ? 1 : 0, out: String(so).split("\n")[0]!.trim() });
-    })),
+    run: (cmd, args) =>
+      new Promise((res) =>
+        execFile(cmd, args, { timeout: 5000 }, (e, so) => {
+          if (e && (e as NodeJS.ErrnoException).code === "ENOENT") return res(null);
+          res({ code: e ? 1 : 0, out: String(so).split("\n")[0]!.trim() });
+        }),
+      ),
     exists: existsSync,
-    readFile: (p) => { try { return readFileSync(p, "utf8"); } catch { return undefined; } },
-    homeWritable: (dir) => { try { mkdirSync(dir, { recursive: true }); accessSync(dir, constants.W_OK); return true; } catch { return false; } },
+    readFile: (p) => {
+      try {
+        return readFileSync(p, "utf8");
+      } catch {
+        return undefined;
+      }
+    },
+    homeWritable: (dir) => {
+      try {
+        mkdirSync(dir, { recursive: true });
+        accessSync(dir, constants.W_OK);
+        return true;
+      } catch {
+        return false;
+      }
+    },
     portFree,
-    reach: async (url) => { try { await fetch(url, { method: "HEAD", signal: AbortSignal.timeout(3000) }); return true; } catch { return false; } },
+    reach: async (url) => {
+      try {
+        await fetch(url, { method: "HEAD", signal: AbortSignal.timeout(3000) });
+        return true;
+      } catch {
+        return false;
+      }
+    },
     ...ports,
   };
 }

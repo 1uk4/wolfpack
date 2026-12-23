@@ -27,7 +27,9 @@ export async function promptSecret(question: string): Promise<string> {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
   const w = rl as unknown as { _writeToOutput: (s: string) => void };
   const orig = w._writeToOutput.bind(rl);
-  w._writeToOutput = (s: string) => { if (s.includes(question)) orig(s); };
+  w._writeToOutput = (s: string) => {
+    if (s.includes(question)) orig(s);
+  };
   return new Promise((resolve) => {
     rl.question(`${question}: `, (answer) => {
       rl.close();

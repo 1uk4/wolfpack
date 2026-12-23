@@ -4,7 +4,7 @@ import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultSocketPath, defaultWolvesRoot, discoverWolves, loadWolfConfig, WolfConfigError } from "./load.js";
 import { applyWolfMemoryModel, applyWolfTierOverrides, resolveWolfModel, TierResolutionError } from "./tiers.js";
-import { registerAdapter } from "../../providers/adapters/registry.js";
+import { registerAdapter, unregisterAdapter } from "../../providers/adapters/registry.js";
 import { STARTER_PACK_MODELS, detectWolfLocation, engineSteps, regenerateWolfModelsFile, resolveModelTable, type ModelTable } from "../../models/tiers.js";
 
 let tmp: string;
@@ -12,6 +12,7 @@ beforeEach(() => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "wolfconfig-"));
 });
 afterEach(() => {
+  unregisterAdapter("fixture-plugin");
   vi.unstubAllEnvs();
   fs.rmSync(tmp, { recursive: true, force: true });
 });
@@ -396,6 +397,7 @@ describe("wolf.yaml models:", () => {
     expect(t.tiers.main).toMatchObject({ provider: "fixture-plugin", piProvider: "fixture-plugin", piModel: "fixture-plugin/m-main" });
     expect(t.tiers.smart).toMatchObject({ provider: "fixture-plugin", piProvider: "fixture-plugin", piModel: "fixture-plugin/m-smart" });
     expect(t.tiers.fast).toMatchObject({ provider: "fixture-plugin", piProvider: "fixture-plugin", piModel: "fixture-plugin/m-fast" });
+    expect(t.warnings).toContain("no pack models: block; tiers resolved from wolf.yaml alone");
   });
 
   it("leaves a VPS wolf's models.json alone without a models: block", () => {

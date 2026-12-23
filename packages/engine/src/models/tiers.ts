@@ -204,7 +204,7 @@ export interface ModelTable {
   warnings: string[];
 }
 
-const DEFAULT_TRANSPORT: Record<WolfLocation, Transport> = { local: "subscription", vps: "api" };
+const DEFAULT_TRANSPORT = STARTER_PACK_MODELS.transport as Record<WolfLocation, Transport>;
 
 export interface ResolveInput {
   pack: PackModels | undefined;
@@ -306,6 +306,8 @@ export function resolveModelTable(input: ResolveInput): ModelTable {
     }
     tiers[tier] = resolved;
   }
+
+  if (!pack) warnings.push("no pack models: block; tiers resolved from wolf.yaml alone");
 
   const steps = {} as Record<EngineStep, { tier: Tier }>;
   for (const step of ENGINE_STEPS) steps[step] = { tier: STEP_TIERS[step] };

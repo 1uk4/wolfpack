@@ -39,10 +39,15 @@ Packages import only downward. `scripts/check-imports.mjs` enforces the order, a
 1. Base: `work`, `usage`, `agents`.
 2. `protocol`.
 3. `kb-core`, `client`, `workspaces`.
-4. `engine`, then `kb-store`, `kb-read`, `kb-curate`.
-5. `memory`, `prompts`.
-6. Daemons: `hubd`, `workerd`, `wolfd`. They never import each other.
-7. `cli`, then `devtools`.
+4. `engine`.
+5. `kb-store`.
+6. `kb-read`.
+7. `kb-curate`.
+8. `memory`.
+9. `prompts`.
+10. Daemons: `hubd`, `wolfd`, `workerd`. One peer layer; they never import each other.
+11. `cli`.
+12. `devtools`.
 
 Extensions (`memory-extension`, `telegram-extension`, `browser-extension`) plug into wolfd and are bundled by the CLI. Apps depend on packages; packages never import from `apps/*`.
 
@@ -55,4 +60,11 @@ Extensions (`memory-extension`, `telegram-extension`, `browser-extension`) plug 
 
 ## Deeper reading
 
-[workspaces.md](workspaces.md), [kb-design.md](kb-design.md), [architecture/memory.md](architecture/memory.md), [architecture/workerd.md](architecture/workerd.md), [architecture/thread.md](architecture/thread.md), [architecture/hub-relay.md](architecture/hub-relay.md), [architecture/sdk.md](architecture/sdk.md), [architecture/console.md](architecture/console.md).
+- [workspaces.md](workspaces.md)
+- [kb-design.md](kb-design.md)
+- [architecture/memory.md](architecture/memory.md)
+- [architecture/workerd.md](architecture/workerd.md)
+- [architecture/thread.md](architecture/thread.md)
+- [architecture/hub-relay.md](architecture/hub-relay.md)
+- [architecture/sdk.md](architecture/sdk.md)
+- [architecture/console.md](architecture/console.md)

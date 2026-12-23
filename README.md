@@ -12,7 +12,7 @@ Wolfpack gives you a **pack**: one or more long-lived AI agents called **wolves*
 
 - **Wolves** – each one has a name, a job and its own workspace. You start with one, the alpha, and add more when you need them.
 - **Memory** – a wolf watches what you talk about, writes down what matters, and folds it into topics it reads again next time. You see every note and can tidy them yourself.
-- **Shared knowledge base** – what a wolf learns is curated into a knowledge base the whole pack reads, organised by domain (your projects, your life, your company). Nothing leaves your machine unless you add another machine to the pack.
+- **Shared knowledge base** – what a wolf learns is curated into a knowledge base the whole pack reads, organised by domain (your projects, your life, your company). Memory and the knowledge base stay on your machine; model calls go to your provider (Anthropic by default). Another machine sees them only if you add it to the pack.
 - **Work items** – wolves work from a board of features, tasks and issues, so you can see what each one is doing and where it got stuck.
 - **Console** – one app for all of it: chat with any wolf, read its memory, browse the knowledge base, check the pack's health.
 
@@ -43,7 +43,7 @@ Apps:
 
 Core:
 - `packages/protocol`, `packages/client`: wire schemas and the typed SDK for `/v1`.
-- `packages/work`, `packages/usage`, `packages/agents`: work vocabulary, usage accounting, agent profiles and standards.
+- `packages/work`, `packages/usage`, `packages/agents`: work-item types and rules, usage accounting, agent profiles and standards.
 - `packages/engine`, `packages/prompts`: the turn engine and the prompt catalog.
 
 Daemons:

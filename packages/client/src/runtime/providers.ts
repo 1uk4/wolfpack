@@ -12,6 +12,31 @@ export type Capability = (typeof CAPABILITIES)[number];
 export type ProviderId = (typeof PROVIDERS)[number]["id"];
 export type SlotId = (typeof PROVIDERS)[number]["slots"][number]["id"];
 
+/** Which uses of a provider's key are on. Only an explicit `false` is off; absent = on, so existing packs are unchanged. */
+export type Uses = Partial<Record<Capability, boolean>>;
+/** Per provider id, pack-wide. */
+export type UsesByProvider = Record<string, Uses>;
+
+/** The uses of `provider` in `all`, keeping only known capabilities with boolean values. */
+export function usesOf(all: UsesByProvider | undefined, provider: string): Uses {
+  const raw = all?.[provider];
+  const out: Uses = {};
+  if (raw && typeof raw === "object")
+    for (const c of CAPABILITIES) if (typeof raw[c] === "boolean") out[c] = raw[c];
+  return out;
+}
+
+export function isUseOn(all: UsesByProvider | undefined, provider: string, cap: Capability): boolean {
+  return usesOf(all, provider)[cap] !== false;
+}
+
+/** The named refusal shown when a use is off. */
+export function useOffMessage(provider: string, cap: Capability): string {
+  const name = PROVIDERS.find((p) => p.id === provider)?.name ?? provider;
+  const label = { chat: "Chat", memory: "Memory", dictation: "Dictation" }[cap];
+  return `${label} is off for the ${name} key. Turn it on in Settings → Connections.`;
+}
+
 export type FetchLike = (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal }) => Promise<Response>;
 
 export type CheckResult = { ok: true } | { ok: false; kind: "rejected" | "network" | "unexpected"; reason: string };

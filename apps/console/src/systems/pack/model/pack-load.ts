@@ -24,6 +24,8 @@ export interface LoadMachine {
   id: string;
   name: string;
   online: boolean;
+  /** When workerd made this report (ms); the same value means the same report. */
+  at?: number;
   cpuPct?: number;
   memPct?: number;
   memTotalMb?: number;
@@ -69,6 +71,7 @@ export function packLoad(p: PresenceView): LoadMachine[] {
           id: m.id,
           name: m.machine ?? m.id,
           online,
+          at: m.at,
           ...(live
             ? {
                 cpuPct: live.cpuPct,

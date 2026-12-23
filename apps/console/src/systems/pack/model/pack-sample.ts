@@ -44,3 +44,16 @@ export const PACK_SAMPLE: LoadMachine[] = [
     wolves: [w("owl", 3000, 37, 300_000, 0.8)],
   },
 ];
+
+/** A made-up 30-minute load line per sample machine (60 points), so review shots show the sparkline. */
+export function sampleHistory(): Record<string, { at: number; pct: number }[]> {
+  const base: Record<string, number> = { a: 50, b: 45, c: 88 };
+  const out: Record<string, { at: number; pct: number }[]> = {};
+  for (const [id, b] of Object.entries(base)) {
+    out[id] = Array.from({ length: 60 }, (_, i) => ({
+      at: i * 30_000,
+      pct: Math.max(5, Math.min(99, Math.round(b + Math.sin(i * 0.5 + b) * 10 + Math.cos(i * 0.21) * 6))),
+    }));
+  }
+  return out;
+}

@@ -6,8 +6,9 @@ import { useEffect, useState, type ReactNode } from "react";
 import { cn } from "../../../shared/ui/cn";
 import { formatTokens } from "../../../shared/ui/format-tokens";
 import { treeIndentClass } from "../../../shared/ui/layout";
-import { usePackLoad } from "../hooks";
+import { usePackHistory, usePackLoad } from "../hooks";
 import { MeterRing } from "./meter-ring";
+import type { LoadPoint } from "../model/load-history";
 import { compactMb, heatOf, maxTokens, type LoadMachine, type LoadWolf } from "../model/pack-load";
 
 const OPEN_KEY = "wolfpack:sidebar-pack-open";
@@ -36,19 +37,38 @@ function Bar({ pct, label }: { pct: number; label: string }): ReactNode {
   );
 }
 
-function MachineRow({ m }: { m: LoadMachine }): ReactNode {
+const SPARK = { ok: "var(--primary)", warm: "var(--status-attention)", hot: "var(--status-error)" } as const;
+
+/** The machine's load over the last 30 min: a thin line with a faint fill, in its heat colour. Decorative; nothing under 2 points. */
+function Spark({ points, heat }: { points: LoadPoint[] | undefined; heat: LoadMachine["heat"] }): ReactNode {
+  if (!points || points.length < 2) return null;
+  const x = (i: number) => ((i / (points.length - 1)) * 100).toFixed(1);
+  const y = (p: number) => (16 - (Math.min(100, Math.max(0, p)) / 100) * 14).toFixed(1);
+  const line = points.map((p, i) => `${i ? "L" : "M"}${x(i)} ${y(p.pct)}`).join("");
   return (
-    <div data-testid="pack-machine" data-heat={m.heat} className={cn("flex items-center gap-2 px-3 py-1 min-h-9", !m.online && "opacity-50")}>
-      <span className="min-w-0 grow truncate text-sm">{m.name}</span>
-      {!m.online ? (
-        <span className="shrink-0 text-xs text-muted-foreground">offline</span>
-      ) : m.loadPct !== undefined ? (
-        <span className="flex shrink-0 items-center gap-1.5">
-          <MeterRing pct={m.cpuPct ?? 0} heat={heatOf(m.cpuPct)} label={`${m.name} CPU ${Math.round(m.cpuPct ?? 0)}%`} />
-          <MeterRing pct={m.memPct ?? 0} heat={heatOf(m.memPct)} label={`${m.name} RAM ${Math.round(m.memPct ?? 0)}%`} />
-          {m.diskHeat !== "ok" ? <MeterRing pct={m.diskPct ?? 0} heat={m.diskHeat} label={`${m.name} disk ${Math.round(m.diskPct ?? 0)}%`} /> : null}
-        </span>
-      ) : null}
+    <svg aria-hidden="true" data-testid="pack-spark" viewBox="0 0 100 18" preserveAspectRatio="none" className="mt-1 block h-4 w-full">
+      <path d={`${line}L100 18L0 18Z`} fill={SPARK[heat]} fillOpacity={0.12} />
+      <path d={line} fill="none" stroke={SPARK[heat]} strokeWidth={1.2} vectorEffect="non-scaling-stroke" />
+    </svg>
+  );
+}
+
+function MachineRow({ m, history }: { m: LoadMachine; history?: LoadPoint[] }): ReactNode {
+  return (
+    <div data-testid="pack-machine" data-heat={m.heat} className={cn("px-3 py-1", !m.online && "opacity-50")}>
+      <div className="flex min-h-9 items-center gap-2">
+        <span className="min-w-0 grow truncate text-sm">{m.name}</span>
+        {!m.online ? (
+          <span className="shrink-0 text-xs text-muted-foreground">offline</span>
+        ) : m.loadPct !== undefined ? (
+          <span className="flex shrink-0 items-center gap-1.5">
+            <MeterRing pct={m.cpuPct ?? 0} heat={heatOf(m.cpuPct)} label={`${m.name} CPU ${Math.round(m.cpuPct ?? 0)}%`} />
+            <MeterRing pct={m.memPct ?? 0} heat={heatOf(m.memPct)} label={`${m.name} RAM ${Math.round(m.memPct ?? 0)}%`} />
+            {m.diskHeat !== "ok" ? <MeterRing pct={m.diskPct ?? 0} heat={m.diskHeat} label={`${m.name} disk ${Math.round(m.diskPct ?? 0)}%`} /> : null}
+          </span>
+        ) : null}
+      </div>
+      {m.online ? <Spark points={history} heat={m.heat} /> : null}
     </div>
   );
 }
@@ -79,6 +99,7 @@ function WolfRow({ w, maxTok }: { w: LoadWolf; maxTok: number }): ReactNode {
 
 function PackBody(): ReactNode {
   const q = usePackLoad();
+  const history = usePackHistory(q.data);
   if (q.data === undefined && q.error) {
     return (
       <div role="alert" className="flex items-center gap-2 px-3 py-1 text-xs text-destructive">
@@ -104,7 +125,7 @@ function PackBody(): ReactNode {
       ) : null}
       {q.data.map((m) => (
         <div key={m.id}>
-          <MachineRow m={m} />
+          <MachineRow m={m} history={history[m.id]} />
           {m.wolves.map((w) => (
             <WolfRow key={w.name} w={w} maxTok={maxTok} />
           ))}

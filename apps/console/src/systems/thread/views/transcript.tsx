@@ -22,12 +22,12 @@ import { SubagentMessage } from "./cards/subagent-message";
 import { ThreadMessage } from "./cards/thread-message";
 import { parseSubagentMessage, type ChildThread } from "../model/subagent-message";
 import { parseThreadMessage } from "../model/thread-message";
-import { keepHeaderTop, shouldFollow, type HeaderAnchor } from "./scroll-anchor";
+import { keepHeaderTop, shouldFollow, type HeaderAnchor } from "./scroll/scroll-anchor";
 import { CompactionDivider } from "./compaction-divider";
-import { useEarlierScroll } from "./earlier-scroll";
+import { useEarlierScroll } from "./scroll/earlier-scroll";
 import { cn } from "../../../shared/ui/cn";
 import { MESSAGE_BLOCK } from "./message-block";
-import { restoreTop, takeNote, type ScrollNote } from "./scroll-note";
+import { restoreTop, takeNote, type ScrollNote } from "./scroll/scroll-note";
 
 /** A tool row or a group of them: the page draws these (it owns their expand state). */
 export type ToolRenderItem = Extract<RenderItem, { kind: "tool" | "group" }>;

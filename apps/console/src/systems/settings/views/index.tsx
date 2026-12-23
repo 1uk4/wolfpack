@@ -96,6 +96,7 @@ export function SettingsPage(): ReactNode {
                 <GoRow href={hrefOf({ page: "pack", sub: "health" })}>Health</GoRow>
                 <GoRow href={hrefOf({ page: "pack", sub: "this-device" })}>This device</GoRow>
                 <GoRow href={hrefOf({ page: "pack", sub: "hub" })}>Hub</GoRow>
+                <GoRow href={hrefOf({ page: "connections" })}>Keys</GoRow>
               </Group>
               <div data-slot="pack-machine-cards" />
               {embed("pack")}

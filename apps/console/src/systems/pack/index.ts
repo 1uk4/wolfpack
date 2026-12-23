@@ -2,6 +2,7 @@ import { Server } from "lucide-react";
 import { defineSystem, hashRoute } from "../../shared/manifest";
 import { WIDE } from "../../shared/panes/width";
 import { PackPage, WorkspaceTab, SectionTabs } from "./views";
+import { FirstRunGate } from "./views/first-run-key";
 import { PendingBadge, UpdateEverything } from "./views/update-all";
 
 export default defineSystem({
@@ -29,4 +30,5 @@ export default defineSystem({
   palette: [{ id: "open-pack", label: "Open Pack", route: "pack" }],
   topics: ["pack.activity", "pack.machines", "workspace.instructions"],
   consumes: [],
+  host: FirstRunGate,
 });

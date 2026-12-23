@@ -30,13 +30,12 @@ async function waitFor<T>(get: () => T | null | undefined | false, what: string 
     });
   }
 }
-const row = (host: Element) => host.querySelector("[data-testid=keys-row-chat-anthropic-acme]");
-/** The phone row is a button only when the machine can take keys; it opens the editor with only that machine picked. */
-const openEditor = async (host: Element) => {
-  await click(await waitFor(() => (row(host)?.tagName === "BUTTON" ? row(host) : null), "the acme row as a button"));
-  return waitFor(() => host.querySelector("input[type=password]") as HTMLInputElement | null, "the key field");
-};
-const sendBtn = (host: Element) => btn(host, /send sealed to/i);
+const field = (host: Element, name: string) => host.querySelector(`input[aria-label='${name} key']`) as HTMLInputElement;
+const saveBtn = (host: Element, card: string) => btn(host.querySelector(`[data-testid=provider-card-${card}]`)!, /^save$|checking/i);
+const tickBox = (host: Element, card: string, label: RegExp) =>
+  [...host.querySelectorAll(`[data-testid=provider-card-${card}] label`)]
+    .find((l) => label.test(l.textContent ?? ""))!
+    .querySelector("input") as HTMLInputElement;
 const waitText = (host: Element, re: RegExp) => waitFor(() => re.test(text(host)), `text ${re}`);
 /** The key box is controlled: set it through the native setter so React sees the input event. */
 const type = (el: HTMLInputElement, value: string) =>
@@ -47,22 +46,60 @@ const type = (el: HTMLInputElement, value: string) =>
     el.dispatchEvent(new window.Event("input", { bubbles: true }));
   });
 
-async function fakeApi(over: { changed?: boolean; noKey?: boolean; commandOk?: boolean; set?: boolean } = {}) {
+async function fakeApi(
+  over: {
+    changed?: boolean;
+    noKey?: boolean;
+    commandOk?: boolean;
+    set?: boolean;
+  } = {},
+) {
   const pair = await generateMachineKeyPair();
   const calls = {
     ack: [] as { path: { id: string }; body: { fingerprint: string } }[],
-    command: [] as { path: { id: string }; body: { kind: string; args?: { slot: string }; sealed?: string; id?: string } }[],
+    command: [] as {
+      path: { id: string };
+      body: {
+        kind: string;
+        args?: { slot: string };
+        sealed?: string;
+        id?: string;
+      };
+    }[],
   };
   const api = {
     machines: {
-      list: async () => ({ revision: 1, etag: "e.1", machines: [{ name: "acme", link: "online", channel: "stable", roles: ["worker"] }] }),
+      list: async () => ({
+        revision: 1,
+        etag: "e.1",
+        machines: [
+          {
+            name: "acme",
+            link: "online",
+            channel: "stable",
+            roles: ["worker"],
+          },
+        ],
+      }),
       keys: async () => ({
         keys: [{ name: "anthropic", set: over.set === true }],
-        ...(over.noKey ? {} : { machineKey: { publicKey: pair.publicKey, fingerprint: await keyFingerprint(pair.publicKey), changed: over.changed === true } }),
+        ...(over.noKey
+          ? {}
+          : {
+              machineKey: {
+                publicKey: pair.publicKey,
+                fingerprint: await keyFingerprint(pair.publicKey),
+                changed: over.changed === true,
+              },
+            }),
       }),
       command: async (a: (typeof calls.command)[number]) => {
         calls.command.push(a);
-        return { id: a.body.id ?? "c", ok: over.commandOk !== false, ...(over.commandOk === false ? { code: "timeout" } : {}) };
+        return {
+          id: a.body.id ?? "c",
+          ok: over.commandOk !== false,
+          ...(over.commandOk === false ? { code: "timeout" } : {}),
+        };
       },
       ackKey: async (a: (typeof calls.ack)[number]) => {
         calls.ack.push(a);
@@ -71,7 +108,17 @@ async function fakeApi(over: { changed?: boolean; noKey?: boolean; commandOk?: b
     },
     presence: {
       get: async () => ({
-        machines: [{ id: "acme", machine: "acme", link: "online", at: 1, ageS: 4, versions: {}, entries: [] }],
+        machines: [
+          {
+            id: "acme",
+            machine: "acme",
+            link: "online",
+            at: 1,
+            ageS: 4,
+            versions: {},
+            entries: [],
+          },
+        ],
         wolves: [],
         consoles: [],
         hub: {},
@@ -81,17 +128,70 @@ async function fakeApi(over: { changed?: boolean; noKey?: boolean; commandOk?: b
   return { api, calls, pair };
 }
 
-describe("Pack keys: the grid and the sealed editor", () => {
+const { FirstRunGate } = await import("./first-run-key.tsx");
+
+const localRow = (over: { set?: boolean; needed?: boolean } = {}) => ({
+  slot: "anthropic",
+  provider: "anthropic",
+  name: "Anthropic",
+  capabilities: ["chat", "memory"],
+  keyUrl: "https://console.anthropic.com/settings/keys",
+  hint: "",
+  set: over.set === true,
+  source: over.set ? ("file" as const) : ("none" as const),
+  needed: over.needed !== false,
+});
+function localApi(over: { set?: boolean; reject?: string } = {}) {
+  const calls = {
+    set: [] as { path: { slot: string }; body: { key: string } }[],
+  };
+  let set = over.set === true;
+  const api = {
+    localKeys: {
+      list: async () => ({ local: true, keys: [localRow({ set })] }),
+      set: async (a: (typeof calls.set)[number]) => {
+        calls.set.push(a);
+        if (over.reject) return { ok: false, kind: "rejected", reason: over.reject };
+        set = true;
+        return { ok: true, slot: a.path.slot, set: true };
+      },
+      remove: async () => ({ ok: true, slot: "anthropic", set: false }),
+    },
+  };
+  return { api, calls };
+}
+const typeAndSave = async (host: Element, card: string, name: string) => {
+  await type(field(host, name), SECRET);
+  await waitFor(() => !saveBtn(host, card).disabled, "Save to enable");
+  await click(saveBtn(host, card));
+};
+
+describe("Pack keys: provider cards on a hub", () => {
+  it("shows one card per registry provider with every use ticked, and unticking a use sticks", async () => {
+    const m = await mountView(<PackPage />, {
+      hash: "#/pack?section=keys",
+      api: (await fakeApi()).api,
+    });
+    await waitFor(() => m.host.querySelector("[data-testid=provider-card-anthropic]"), "the Anthropic card");
+    assert.ok(m.host.querySelector("[data-testid=provider-card-deepgram]"));
+    assert.equal(tickBox(m.host, "anthropic", /chat/i).checked, true);
+    assert.equal(tickBox(m.host, "anthropic", /memory/i).checked, true);
+    assert.ok(m.host.querySelector("[data-testid=keys-target-acme]"), "the machines list is shown on a hub");
+    const memory = tickBox(m.host, "anthropic", /memory/i);
+    memory.checked = false; // the DOM here does not flip a box on click
+    await click(memory);
+    assert.equal(tickBox(m.host, "anthropic", /memory/i).checked, false);
+    assert.equal(tickBox(m.host, "anthropic", /chat/i).checked, true);
+  });
+
   it("seals the key to the machine's public key, sends only the sealed text with the command id the seal binds to, and clears the field", async () => {
     const f = await fakeApi();
-    const m = await mountView(<PackPage />, { hash: "#/pack?section=keys", api: f.api });
-    const input = await openEditor(m.host);
-    await type(input, SECRET);
-    await waitFor(
-      () => !sendBtn(m.host).disabled,
-      () => text(m.host).slice(-400),
-    );
-    await click(sendBtn(m.host));
+    const m = await mountView(<PackPage />, {
+      hash: "#/pack?section=keys",
+      api: f.api,
+    });
+    await waitFor(() => field(m.host, "Anthropic"), "the key field");
+    await typeAndSave(m.host, "anthropic", "Anthropic");
     await waitFor(() => f.calls.command.length === 1, `the command to be sent: ${text(m.host)}`);
     await waitText(m.host, /Saved\./);
     const { path, body } = f.calls.command[0]!;
@@ -100,52 +200,143 @@ describe("Pack keys: the grid and the sealed editor", () => {
     assert.deepEqual(body.args, { slot: "anthropic" });
     assert.match(body.id ?? "", /^c-/);
     assert.ok(!JSON.stringify(f.calls.command).includes(SECRET), "the key value is not in the request");
-    const opened = await unseal(f.pair.privateKeyPkcs8, body.sealed ?? "", { hostId: "acme", cmdId: body.id ?? "", slot: "anthropic" });
+    const opened = await unseal(f.pair.privateKeyPkcs8, body.sealed ?? "", {
+      hostId: "acme",
+      cmdId: body.id ?? "",
+      slot: "anthropic",
+    });
     assert.equal(opened.key, SECRET);
-    assert.equal((m.host.querySelector("input[type=password]") as HTMLInputElement).value, "", "the field is cleared after saving");
+    assert.equal(field(m.host, "Anthropic").value, "", "the field is cleared after saving");
     assert.ok(!text(m.host).includes(SECRET));
   });
 
-  it("shows a cell per machine and says why a machine without a public key cannot take a key", async () => {
-    const m = await mountView(<PackPage />, { hash: "#/pack?section=keys", api: (await fakeApi({ noKey: true })).api });
+  it("says why a machine without a public key cannot take a key, and disables it", async () => {
+    const m = await mountView(<PackPage />, {
+      hash: "#/pack?section=keys",
+      api: (await fakeApi({ noKey: true })).api,
+    });
     await waitText(m.host, /can't take keys \(update its workerd\)/);
-    assert.equal(row(m.host)?.tagName, "DIV", "a machine that cannot take keys is a plain row");
-    unmountView();
-    const ok = await mountView(<PackPage />, { hash: "#/pack?section=keys", api: (await fakeApi()).api });
-    await waitFor(() => ok.host.querySelector("[data-testid=keys-cell-chat-anthropic-acme]")?.textContent === "Needs a key", "the Needs a key cell");
+    assert.equal((m.host.querySelector("[data-testid=provider-card-anthropic] [data-testid=keys-target-acme] input") as HTMLInputElement).disabled, true);
   });
 
-  it("never seals to a machine whose new key is not acknowledged, and acknowledges it after a confirm-free click, then reloads", async () => {
+  it("never seals to a machine whose new key is not acknowledged, and acknowledges it after a confirm-free click", async () => {
     const f = await fakeApi({ changed: true });
-    const m = await mountView(<PackPage />, { hash: "#/pack?section=keys", api: f.api });
+    const m = await mountView(<PackPage />, {
+      hash: "#/pack?section=keys",
+      api: f.api,
+    });
     await waitText(m.host, new RegExp(await keyFingerprint(f.pair.publicKey)));
-    assert.equal(row(m.host)?.tagName, "DIV");
+    await waitText(m.host, /its key changed/);
     await click(await waitFor(() => btn(m.host, /it's expected/i), "the It's expected button"));
     await waitFor(() => f.calls.ack.length === 1, "the acknowledgement");
-    assert.deepEqual(f.calls.ack, [{ path: { id: "acme" }, body: { fingerprint: await keyFingerprint(f.pair.publicKey) } }]);
+    assert.deepEqual(f.calls.ack, [
+      {
+        path: { id: "acme" },
+        body: { fingerprint: await keyFingerprint(f.pair.publicKey) },
+      },
+    ]);
   });
 
-  it("words a timed-out send as unknown, keeps the value for a retry and offers Remove only for a Pack key", async () => {
+  it("words a timed-out send as unknown and offers Remove only for a Pack key", async () => {
     const f = await fakeApi({ commandOk: false });
-    const m = await mountView(<PackPage />, { hash: "#/pack?section=keys", api: f.api });
-    await type(await openEditor(m.host), SECRET);
-    await waitFor(() => !sendBtn(m.host).disabled, "the Send button to enable");
-    await click(sendBtn(m.host));
+    const m = await mountView(<PackPage />, {
+      hash: "#/pack?section=keys",
+      api: f.api,
+    });
+    await waitFor(() => field(m.host, "Anthropic"), "the key field");
+    await typeAndSave(m.host, "anthropic", "Anthropic");
     await waitText(m.host, /No answer in time\. The key may or may not have been saved\./);
-    assert.ok(btn(m.host, /^retry$/i), "a timeout offers Retry");
     assert.equal(btn(m.host, /remove from acme/i), undefined);
     unmountView();
-    const set = await mountView(<PackPage />, { hash: "#/pack?section=keys", api: (await fakeApi({ set: true })).api });
-    await openEditor(set.host);
+    const set = await mountView(<PackPage />, {
+      hash: "#/pack?section=keys",
+      api: (await fakeApi({ set: true })).api,
+    });
     await waitFor(() => btn(set.host, /remove from acme/i), "Remove from acme");
   });
 
-  it("is off while the hub is down", async () => {
+  it("turns Save off while the hub is down", async () => {
     const connection = createConnectionStore();
-    const m = await mountView(<PackPage />, { hash: "#/pack?section=keys", api: (await fakeApi()).api, connection });
-    await type(await openEditor(m.host), SECRET);
-    await waitFor(() => !sendBtn(m.host).disabled, "the Send button to enable");
+    const m = await mountView(<PackPage />, {
+      hash: "#/pack?section=keys",
+      api: (await fakeApi()).api,
+      connection,
+    });
+    await waitFor(() => field(m.host, "Anthropic"), "the key field");
+    await type(field(m.host, "Anthropic"), SECRET);
+    await waitFor(() => !saveBtn(m.host, "anthropic").disabled, "Save to enable");
     connection.report("fail");
-    await waitFor(() => sendBtn(m.host).disabled, "the Send button to disable");
+    await waitFor(() => saveBtn(m.host, "anthropic").disabled, "Save to disable");
+  });
+
+  it("section=devices opens the same keys and devices view", async () => {
+    const m = await mountView(<PackPage />, {
+      hash: "#/pack?section=devices",
+      api: (await fakeApi()).api,
+    });
+    await waitFor(() => m.host.querySelector("[data-testid=provider-card-anthropic]"), "the Anthropic card");
+    assert.ok(m.host.querySelector("[data-testid=pack-devices]"));
+  });
+});
+
+describe("Pack keys: a local pack (no hub)", () => {
+  it("shows cards without a machine list, saves through the local route and clears the field", async () => {
+    const f = localApi();
+    const m = await mountView(<PackPage />, {
+      hash: "#/pack?section=keys",
+      api: f.api,
+    });
+    await waitFor(() => field(m.host, "Anthropic"), "the key field");
+    assert.equal(m.host.querySelector("[data-testid=keys-target-acme]"), null);
+    assert.match(text(m.host), /Saved on this computer only/);
+    assert.match(text(m.host.querySelector("[data-testid=provider-status-anthropic]")!), /Not set/);
+    await typeAndSave(m.host, "anthropic", "Anthropic");
+    await waitFor(() => f.calls.set.length === 1, "the local save");
+    assert.deepEqual(f.calls.set[0], {
+      path: { slot: "anthropic" },
+      body: { key: SECRET },
+    });
+    await waitFor(() => /Set/.test(text(m.host.querySelector("[data-testid=provider-status-anthropic]")!)), "the Set badge");
+    assert.equal(field(m.host, "Anthropic").value, "");
+    assert.ok(!text(m.host).includes(SECRET));
+  });
+
+  it("shows the provider's reason when it rejects the key, and keeps the key out of the page", async () => {
+    const m = await mountView(<PackPage />, {
+      hash: "#/pack?section=keys",
+      api: localApi({ reject: "invalid x-api-key" }).api,
+    });
+    await waitFor(() => field(m.host, "Anthropic"), "the key field");
+    await typeAndSave(m.host, "anthropic", "Anthropic");
+    await waitText(m.host, /Anthropic rejected this key: invalid x-api-key\. Not saved\./);
+    assert.ok(!text(m.host).includes(SECRET));
+  });
+});
+
+describe("First-run key page", () => {
+  it("shows only while a needed key slot is unset, then goes to the app", async () => {
+    const f = localApi();
+    const m = await mountView(<FirstRunGate>app body</FirstRunGate>, {
+      hash: "#/",
+      api: f.api,
+    });
+    await waitText(m.host, /Paste your API key to start/);
+    assert.equal(m.host.querySelector("[data-testid=keys-target-acme]"), null);
+    assert.match(text(m.host), /Manage all keys/);
+    await typeAndSave(m.host, "anthropic", "Anthropic");
+    await waitText(m.host, /app body/);
+    assert.ok(!/Paste your API key/.test(text(m.host)));
+    unmountView();
+    const set = await mountView(<FirstRunGate>app body</FirstRunGate>, {
+      hash: "#/",
+      api: localApi({ set: true }).api,
+    });
+    await waitText(set.host, /app body/);
+    unmountView();
+    const hub = await mountView(<FirstRunGate>app body</FirstRunGate>, {
+      hash: "#/",
+      api: (await fakeApi()).api,
+    });
+    await waitText(hub.host, /app body/);
   });
 });

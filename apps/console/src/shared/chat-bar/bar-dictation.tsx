@@ -21,9 +21,9 @@ export type { DictationPhase };
 /** The keyless line: the surface says the short truth instead of the token route's raw message. A click on it opens Pack → Keys. */
 export const DICTATION_KEYLESS = "Dictation needs a Deepgram key";
 
-/** Opens the Pack at its Keys section, where the speech-to-text key is added. */
+/** Opens Settings → Connections, where the speech-to-text key is added. */
 export function openDeepgramKeyInPack(): void {
-  linkFromFocused("/pack?section=keys");
+  linkFromFocused("/settings?page=connections");
 }
 
 export interface BarDictation extends DictationState {

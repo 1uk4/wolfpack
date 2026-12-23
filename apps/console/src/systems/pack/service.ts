@@ -264,6 +264,35 @@ export const keyQueries = {
   }),
 };
 
+export type LocalKeys = Awaited<ReturnType<Api["localKeys"]["list"]>>["keys"];
+export type LocalSetResult = Awaited<ReturnType<Api["localKeys"]["set"]>>;
+export const localKeysKey = (): QueryKey => ["pack", "local-keys"];
+
+export const localKeyQueries = {
+  /** The key slots of a pack started by `wolfpack up` (no hub). `null`: this is not a local pack (the route is absent, 404) or nothing answered. */
+  localKeys: (api: Api): QueryDef<LocalKeys | null> => ({
+    queryKey: localKeysKey(),
+    queryFn: async () => {
+      try {
+        return (await api.localKeys.list()).keys;
+      } catch {
+        return null;
+      }
+    },
+  }),
+};
+
+export const localKeyMutations = {
+  setLocalKey: (api: Api): MutationDef<{ slot: string; key: string }, LocalSetResult> => ({
+    mutationFn: (v) => api.localKeys.set({ path: { slot: v.slot }, body: { key: v.key } }),
+    invalidate: (_v, r) => (r.ok ? [localKeysKey()] : []),
+  }),
+  removeLocalKey: (api: Api): MutationDef<{ slot: string }, unknown> => ({
+    mutationFn: (v) => api.localKeys.remove({ path: { slot: v.slot } }),
+    invalidate: () => [localKeysKey()],
+  }),
+};
+
 export const keyMutations = {
   /** `set`: `build` makes the sealed key.set command; `remove`: key.remove for the slot. */
   sendKeyCommand: (api: Api): MutationDef<{ machine: string; build: () => Promise<Command> }, CommandResult> => ({

@@ -1,6 +1,7 @@
 "use client";
 // Pack's hooks: the only thing the Pack page's sections call for data. Each section loads only its own data (the Devices tab never fetches the pack).
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { Capability } from "@wolfpack/client/browser";
 import type { KeyMachine } from "./model/keys";
 import { useRuntime } from "../../shared/app/app";
 import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
@@ -10,6 +11,9 @@ import type { DeviceRow, HealthView, MachinesData, WolvesData } from "./model";
 import {
   keyMutations,
   keyQueries,
+  localKeyMutations,
+  localKeyQueries,
+  type LocalKeys,
   machineMutations,
   machineQueries,
   mutations,
@@ -114,6 +118,32 @@ export function useSendKeyCommand() {
 }
 export function useAckKeyChange() {
   return useServiceMutation(keyMutations.ackKeyChange(useRuntime().client.api));
+}
+
+/** The local pack's key slots, or `null` on a hub (no local keys route). */
+export function useLocalKeys(): QueryShape<LocalKeys | null> {
+  return useServiceQuery(localKeyQueries.localKeys(useRuntime().client.api));
+}
+export function useSetLocalKey() {
+  return useServiceMutation(localKeyMutations.setLocalKey(useApi()));
+}
+export function useRemoveLocalKey() {
+  return useServiceMutation(localKeyMutations.removeLocalKey(useApi()));
+}
+
+/**
+ * What a provider's key is used for. `from` is the saved list (absent: every use is on). Today the change is kept here;
+ * the wire (local: PUT /v1/keys/:slot { uses }; hub: a pack-wide route) is added inside `set`.
+ */
+export function useSetKeyUses(
+  provider: string,
+  all: readonly Capability[],
+  from?: readonly Capability[],
+): { uses: Capability[]; set: (cap: Capability, on: boolean) => void } {
+  const [uses, setUses] = useState<Capability[]>(() => [...(from ?? all)]);
+  void provider;
+  const set = (cap: Capability, on: boolean) => setUses((u) => (on ? (u.includes(cap) ? u : [...u, cap]) : u.filter((c) => c !== cap)));
+  return { uses, set };
 }
 
 // --- Machine cards

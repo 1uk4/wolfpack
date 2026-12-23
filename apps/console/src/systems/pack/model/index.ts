@@ -5,8 +5,7 @@ import type { Tone } from "../../../shared/ui/types";
 export const SECTIONS = [
   { id: "machines", label: "Machines" },
   { id: "wolves", label: "Wolves" },
-  { id: "devices", label: "Devices" },
-  { id: "keys", label: "Keys" },
+  { id: "keys", label: "Keys & devices" },
   { id: "domains", label: "Domains" },
   { id: "this-device", label: "This device" },
   { id: "health", label: "Health" },
@@ -15,7 +14,8 @@ export type SectionId = (typeof SECTIONS)[number]["id"];
 
 /** `?section=` of the hash address. An unknown or missing one is Machines (old links for domains and this-device land there too). */
 export function sectionOf(query: URLSearchParams): SectionId {
-  const s = query.get("section");
+  const raw = query.get("section");
+  const s = raw === "devices" ? "keys" : raw; // Keys and devices are one view; old links to either land on it
   return SECTIONS.find((x) => x.id === s)?.id ?? "machines";
 }
 

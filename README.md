@@ -29,7 +29,7 @@ wolfpack doctor   # checks prerequisites and tells you how to fix each one
 wolfpack up       # starts a local pack
 ```
 
-An Anthropic API key is the default. A Claude subscription is optional. Full steps: [docs/quickstart.md](docs/quickstart.md). If something fails: [docs/troubleshooting.md](docs/troubleshooting.md).
+Run `wolfpack up`, open the console and paste your API key there. An Anthropic API key is the default. A Claude subscription is optional. Full steps: [docs/quickstart.md](docs/quickstart.md). If something fails: [docs/troubleshooting.md](docs/troubleshooting.md).
 
 ## Mac app
 

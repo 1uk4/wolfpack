@@ -32,8 +32,15 @@ export function PackPage({ embedded = false, section: forced }: { embedded?: boo
   const body = (): ReactNode => {
     if (section === "wolves" && query.get("wolf")) return <WolfPage name={query.get("wolf")!} embedded={embedded} />;
     if (section === "wolves") return <WolvesSection embedded={embedded} />;
-    if (section === "devices") return <DevicesSection />;
-    if (section === "keys") return <KeysSection />;
+    if (forced === "devices") return <DevicesSection />;
+    if (forced === "keys") return <KeysSection />;
+    if (section === "keys")
+      return (
+        <>
+          <KeysSection />
+          <DevicesSection />
+        </>
+      );
     if (section === "domains") return <DomainsSection />;
     if (section === "this-device") return <ThisDeviceSection />;
     if (section === "health") return <HealthSection />;

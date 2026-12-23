@@ -199,7 +199,7 @@ describe("Pack page on a fake SDK client", () => {
 
   it("devices: mints a pairing code, shows the #/pair?code= link, and does not fetch the pack", async () => {
     const f = fakeApi();
-    const d = await mountView(<PackPage />, { hash: "#/pack?section=devices", api: f.api });
+    const d = await mountView(<PackPage embedded section="devices" />, { hash: "#/pack?section=devices", api: f.api });
     await act(async () => {
       button(d.host, /pair a new device/i)!.click();
       await tick();
@@ -385,10 +385,10 @@ describe("Pack sub-tabs under Settings", () => {
   it("leaves out Domains and Updates when embedded, and keeps them standalone", async () => {
     const f = fakeApi();
     const embedded = await mountView(<PackPage embedded />, { hash: "#/settings?tab=pack", api: f.api });
-    assert.deepEqual(tabNames(embedded.host), ["Machines", "Wolves", "Devices", "Keys", "This device", "Health"]);
+    assert.deepEqual(tabNames(embedded.host), ["Machines", "Wolves", "Keys & devices", "This device", "Health"]);
     unmountView();
     const alone = await mountView(<PackPage />, { hash: "#/pack", api: f.api });
-    assert.deepEqual(tabNames(alone.host), ["Machines", "Wolves", "Devices", "Keys", "Domains", "This device", "Health", "Updates"]);
+    assert.deepEqual(tabNames(alone.host), ["Machines", "Wolves", "Keys & devices", "Domains", "This device", "Health", "Updates"]);
   });
 
   it("sends an embedded ?section=domains or updates to its own Settings tab", async () => {

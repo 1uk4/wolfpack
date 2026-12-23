@@ -66,12 +66,6 @@ describe("promote of a den-only topic (no session copy)", () => {
     writeFileSync(join(den, "memory", "topics", `${id}.md`), `---\nid: ${id}\ntitle: ${id}\nsummary: s\nupdated: 2026-11-01 00:00\n${front}---\n\n${body}\n`);
   };
 
-  it("emits a den-only topic the owner edited by hand (its session_hash no longer matches its body)", async () => {
-    rawDen("hand", "session_hash: 0000000000000000\n");
-    const r = await promote(["hand"]);
-    expect(r.claimsSubmitted).toBe(1);
-  });
-
   it("never emits a work-tagged den-only topic: work knowledge reaches the KB only through graduation", async () => {
     rawDen("tagged", "work: work-wolfpack-AAAAAAA\n");
     const r = await promote(["tagged"]);

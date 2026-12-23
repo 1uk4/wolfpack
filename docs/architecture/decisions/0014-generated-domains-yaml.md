@@ -22,5 +22,5 @@ Status: accepted (owner decision, work-wolfpack-t7rDE3p, feature F5). Amends 03.
 ## Consequences
 
 - An invalid `pack.yaml` at start is logged; hubd keeps serving the registry state it can read, leaves the generated file alone, and refuses registry writes until the pack is fixed.
-- `hubd export` carries `pack/pack.yaml` and `pack/wolf-cwd.json` (and `registry/registry.json` while it exists).
+- `hubd export` carries `pack/pack.yaml` and `pack/wolf-cwd.json`.
 - `pack.yaml` holds only the signing PUBLIC key. Doc 03 says "no secrets" and doc 06 says the key is "held in pack.yaml"; the two are reconciled in F5-6, which records that part of the decision.

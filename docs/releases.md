@@ -84,3 +84,11 @@ A fix that belongs to no feature does not get its own PR. A standing `fixes` bra
 ## Before the repository goes public (owner checklist)
 - **Rewrite history once** for the personal values that were scrubbed from the tree but remain in earlier commits: the owner's Telegram user id in the private host inventory (now `${OWNER_TELEGRAM_ID}`, work-wolfpack-hO2A5br), the tailnet IP and hostname, and `/Users/<owner>` paths. Do it in one coordinated window together with any other scrub: it force-pushes every branch and invalidates every clone (my-hub deploys, every wolf worktree). Decided 2026-11-20: not before release prep.
 - Run `packages/agents/src/repo-hygiene.integration.test.ts` on the rewritten history (`git log -p | grep` for the same fragments) before the first public push.
+
+## Launch: 0.2.0
+
+- The four release components (wolfd, workerd, hubd, console) share one version: `releaseVersion` 0.2.0 in `scripts/release-components.json`. The first stable merge tags all four `v0.2.0`; later merges bump the patch (`v0.2.1`). Main tags are `v0.2.0-main.N`.
+- The 0.9.0-main line is retired by a cap: tags whose core version is above `releaseVersion` are ignored when planning tags and when building the main manifest. The old tags stay in git.
+- `auto-update.mjs` is unchanged. Main hosts are moved by a manual `node scripts/auto-update.mjs --now` on launch day.
+- The desktop app keeps its own 0.4.x line.
+

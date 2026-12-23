@@ -52,8 +52,6 @@ const KB_LEDGER = "ledger/events.jsonl";
 const KB_USAGE = "ledger/kb-usage.json";
 const IDEMPOTENCY = "link/work-idempotency.jsonl";
 const INCLUDE_FILES = [WORK_LEDGER, KB_LEDGER, KB_USAGE, "pack/pack.yaml", "pack/wolf-cwd.json", IDEMPOTENCY];
-/** Older archives carried the retired registry.json; import still accepts it (verified, then dropped: hubd reads pack.yaml only). */
-const IMPORT_ONLY_FILES = ["registry/registry.json"];
 const INCLUDE_TREES = ["kb/base", "kb/ops/contributions", "kb-rev"];
 
 export interface ManifestFile {
@@ -184,7 +182,7 @@ export function exportHub(opts: { dataDir: string; out: string; now?: () => Date
   }
 }
 
-const allowedPath = (p: string): boolean => INCLUDE_FILES.includes(p) || IMPORT_ONLY_FILES.includes(p) || INCLUDE_TREES.some((t) => p === t || p.startsWith(t + "/"));
+const allowedPath = (p: string): boolean => INCLUDE_FILES.includes(p) || INCLUDE_TREES.some((t) => p === t || p.startsWith(t + "/"));
 const dirAllowed = (p: string): boolean => allowedPath(p) || ["kb", "kb/ops", "ledger", "registry", "pack", "link"].includes(p);
 
 function safePath(p: string): string {
@@ -268,7 +266,6 @@ export function importHub(opts: { dataDir: string; in: string; files?: SyncFileP
       fs.chmod(join(tmp, d), DIR_MODE);
     }
     for (const [p, b0] of data) {
-      if (IMPORT_ONLY_FILES.includes(p)) continue;
       let b = b0;
       // An imported hub is a new lineage (the source may keep running, or be restored again): give every KB revision log a NEW epoch,
       // so no worker cursor from the source is taken for a cursor of this hub. Revisions and floor are kept.

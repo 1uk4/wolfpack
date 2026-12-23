@@ -10,6 +10,14 @@ const at = "2026-11-09T12:00:00.000Z";
 const t = (tag: string, sha: string, date: string) => ({ tag, sha, date });
 
 describe("buildManifest", () => {
+	it("main ignores -main.N tags above releaseVersion and picks the highest at or below it", () => {
+		const m = buildManifest(
+			[t("hubd/v0.1.27", "a1", "2026-11-01T00:00:00Z"), t("hubd/v0.2.0-main.1", "a2", "2026-12-01T00:00:00Z"), t("hubd/v0.2.0-main.3", "a3", "2026-12-02T00:00:00Z"), t("hubd/v0.9.0-main.7", "a4", "2026-11-20T00:00:00Z")],
+			{ repo: REPO, components: ["hubd"], now: at, channel: "main", ref: "r", sha: "s", releaseVersion: "0.2.0" },
+		);
+		expect(m.components.hubd).toMatchObject({ version: "0.2.0-main.3", sha: "a3" });
+	});
+
 	it("takes each component's highest tag by semver, not by string or date order, and ignores tags that are not <component>/vX.Y.Z", () => {
 		const m = buildManifest(
 			[

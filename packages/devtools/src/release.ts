@@ -136,9 +136,22 @@ function releaseFiles(changed: string[] | null): string[] | null {
   return changed.filter((f) => !NOT_SHIPPED.some((r) => r.test(f))).map((f) => f.replace(SHIPPED_ASSETS, "$1/package.json"));
 }
 
+/**
+ * "Above" = core X.Y.Z (prerelease ignored) greater than releaseVersion. Such tags are dropped when finding the previous tag: the
+ * 0.9.0-main line is retired for the 0.2.0 launch, so releaseVersion 0.2.0 starts a fresh line. The tags stay in git, never deleted.
+ */
+function capTags(tags: string[], releaseVersion: string | undefined): string[] {
+  if (!releaseVersion) return tags;
+  const cap = parseVersion(releaseVersion);
+  return tags.filter((t) => {
+    const p = parseTag(t);
+    return !p || compareSemver({ ...p.version, main: undefined }, cap) <= 0;
+  });
+}
+
 /** Changed components with their commits and the suggested next tag. Unchanged components are omitted. */
 export function planRelease(opts: ReleaseOptions, deps: ReleaseDeps): ReleaseItem[] {
-  const tags = deps.tags();
+  const tags = capTags(deps.tags(), opts.releaseVersion);
   const explicit = opts.version ? parseVersion(opts.version) : undefined;
   for (const o of opts.only ?? []) if (!opts.components.includes(o)) throw new Error(`unknown component "${o}" (releasable: ${opts.components.join(", ")})`);
   const headTags = deps.headTags?.() ?? [];

@@ -1,5 +1,4 @@
 /** exportHub / importHub: the exact archive members and manifest bytes, the modes they set, tmp leftovers, and a legacy archive (registry.json, no idempotency file). */
-import { createHash } from "node:crypto";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -80,28 +79,6 @@ describe("export / import disk bytes", () => {
     expect({ ...st, epoch: undefined }).toEqual({ revision: 3, floor: 1 });
     expect(st.epoch).toMatch(/^[0-9a-f]{16}$/);
     expect(readdirSync(parent)).toEqual(["hub"]);
-  });
-
-  it("imports a legacy archive (registry/registry.json, no idempotency file) into an existing empty dir, dropping the registry and keeping the dir's mode", () => {
-    const manifest = { formatVersion: 1, createdAt: "2026-01-01T00:00:00.000Z", lastEventSequence: 0, kbLedgerLines: 0, files: [{ path: "pack/pack.yaml", size: 11, sha256: "" }, { path: "registry/registry.json", size: 2, sha256: "" }], dirs: ["pack", "registry"] };
-    const sha = (s: string) => createHash("sha256").update(s).digest("hex");
-    manifest.files[0]!.sha256 = sha("version: 1\n");
-    manifest.files[1]!.sha256 = sha("{}");
-    const tar = join(mk(), "old.tar");
-    writeFileSync(tar, writeTar([
-      { path: "manifest.json", type: "file", data: Buffer.from(JSON.stringify(manifest)) },
-      { path: "pack", type: "dir", data: Buffer.alloc(0) },
-      { path: "registry", type: "dir", data: Buffer.alloc(0) },
-      { path: "pack/pack.yaml", type: "file", data: Buffer.from("version: 1\n") },
-      { path: "registry/registry.json", type: "file", data: Buffer.from("{}") },
-    ]));
-    const target = mk();
-    chmodSync(target, 0o750);
-    importHub({ dataDir: target, in: tar });
-    expect(mode(target)).toBe(0o750);
-    expect(readFileSync(join(target, "pack/pack.yaml"), "utf8")).toBe("version: 1\n");
-    expect(readdirSync(target).sort()).toEqual(["pack", "registry"]);
-    expect(readdirSync(join(target, "registry"))).toEqual([]);
   });
 
   it("a refused import into a non-empty dir leaves it as it was and no .import- dir beside it", () => {

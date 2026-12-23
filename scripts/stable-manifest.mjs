@@ -29,12 +29,15 @@ const TAG_RE = /^([a-z0-9]+)\/v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-main\
  * release. Per component the tags are tried highest semver first and the first released one wins, so `isReleased` is called only
  * until a hit. Components with no (released) tag are left out.
  */
-export function buildManifest(tags, { repo, components, now = new Date().toISOString(), isReleased, channel = "stable", ref, sha } = {}) {
+export function buildManifest(tags, { repo, components, now = new Date().toISOString(), isReleased, channel = "stable", ref, sha, releaseVersion } = {}) {
+	const cap = releaseVersion?.split(".").map(Number);
 	const byComp = {};
 	for (const t of tags) {
 		const m = TAG_RE.exec(t.tag);
 		if (!m || !components.includes(m[1])) continue;
 		if (m[5] && channel !== "main") continue; // stable ignores -main.N prereleases
+		// Main ignores candidates whose core version is above releaseVersion (the retired 0.9.0-main line; tags kept).
+		if (cap && channel === "main" && (+m[2] - cap[0] || +m[3] - cap[1] || +m[4] - cap[2]) > 0) continue;
 		// A prerelease ranks below its release: its sort key is the last element (Infinity for a release).
 		(byComp[m[1]] ??= []).push({ v: [+m[2], +m[3], +m[4]], pre: m[5] ? +m[5] : Infinity, t });
 	}
@@ -93,11 +96,11 @@ export function ghReleased(repo, tag, { gh = runGh, sleep = sleepSync } = {}) {
  * Builds the manifest from `tags` (see gitTags) and writes it to `out` (when given); returns the manifest. With `checkReleases`
  * each candidate tag is checked through `gh` (see runGh).
  */
-export function writeManifest({ repo, tags, components, checkReleases = false, out, now, gh = runGh, sleep, channel, ref, sha, headTags = [] } = {}) {
+export function writeManifest({ repo, tags, components, checkReleases = false, out, now, gh = runGh, sleep, channel, ref, sha, headTags = [], releaseVersion } = {}) {
 	const isReleased = checkReleases ? (tag) => ghReleased(repo, tag, { gh, sleep }) : undefined;
 	// A tag at the released commit with no published release is an orphan (its push or build failed): fail loudly, never skip it quietly.
 	if (checkReleases) for (const tag of headTags) if (components.includes(tag.split("/")[0]) && !isReleased(tag)) throw new Error(`tag ${tag} is at HEAD but has no published release (orphan tag from a failed release? delete it or rerun the build)`);
-	const manifest = buildManifest(tags, { repo, components, now, isReleased, channel, ref, sha });
+	const manifest = buildManifest(tags, { repo, components, now, isReleased, channel, ref, sha, releaseVersion });
 	if (out) fs.writeFileSync(out, `${JSON.stringify(manifest, null, 2)}\n`);
 	return manifest;
 }
@@ -122,6 +125,6 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import
 	const components = Object.keys(catalog).filter((k) => !k.startsWith("_") && k !== "releaseVersion");
 	const out = arg("--out");
 	// A gh failure throws here, before anything is written: node exits non-zero, the step fails and the upload step never runs.
-	const manifest = writeManifest({ repo, tags: gitTags(root), components, checkReleases: process.argv.includes("--check-releases"), headTags: execFileSync("git", ["tag", "--points-at", "HEAD"], { cwd: root, encoding: "utf8" }).split("\n").filter(Boolean), out, channel, ref: arg("--ref"), sha: channel === "main" ? execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim() : undefined });
+	const manifest = writeManifest({ repo, tags: gitTags(root), components, checkReleases: process.argv.includes("--check-releases"), headTags: execFileSync("git", ["tag", "--points-at", "HEAD"], { cwd: root, encoding: "utf8" }).split("\n").filter(Boolean), out, channel, releaseVersion: catalog.releaseVersion, ref: arg("--ref"), sha: channel === "main" ? execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim() : undefined });
 	if (!out) process.stdout.write(`${JSON.stringify(manifest, null, 2)}\n`);
 }

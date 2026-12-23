@@ -240,3 +240,18 @@ describe("pushing tags", () => {
     expect(calls.slice(1)).toEqual(four.map((t) => ["tag", "-d", t]));
   });
 });
+
+describe("releaseVersion caps the retired 0.9.0-main line", () => {
+  const four = ["wolfd", "workerd", "hubd", "console"];
+  const old = ["wolfd/v0.1.24", "workerd/v0.1.16", "hubd/v0.1.24", "console/v0.1.27", ...four.flatMap((c) => [`${c}/v0.9.0-main.1`, `${c}/v0.9.0-main.7`])];
+  const run = (tags: string[], channel: "main" | "stable", changed: Record<string, string[]> = {}) =>
+    planRelease({ components: four, channel, releaseVersion: "0.2.0" }, deps(tags, changed)).map((i) => i.tag);
+  it("main starts at 0.2.0-main.1 although 0.9.0-main.N tags exist", () => {
+    expect(run(old, "main")).toEqual(four.map((c) => `${c}/v0.2.0-main.1`));
+  });
+  it("stable tags 0.2.0, then 0.2.1 for a changed component", () => {
+    expect(run(old, "stable")).toEqual(four.map((c) => `${c}/v0.2.0`));
+    const tags = [...old, ...four.map((c) => `${c}/v0.2.0`)];
+    expect(run(tags, "stable", { "hubd/v0.2.0": ["hubd"] })).toEqual(["hubd/v0.2.1"]);
+  });
+});

@@ -54,5 +54,7 @@ const SECTION_LANDING: Record<string, Landing> = {
 
 /** Where an old `?tab=` or `?section=` address lands in the new shell, or null when it names nothing known. */
 export function landingFor(tab: string | null, section: string | null): Landing | null {
+  // Keys and Devices live on the Connections page; `?tab=pack&section=keys` (the New wolf link) must not stop at the Pack page.
+  if (tab === "pack" && (section === "keys" || section === "devices")) return { page: "connections" };
   return (tab ? TAB_LANDING[tab] : undefined) ?? (section ? SECTION_LANDING[section] : undefined) ?? null;
 }

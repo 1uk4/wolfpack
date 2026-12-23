@@ -1,9 +1,15 @@
 {
-  "name": "wolfpack-browser",
+  "name": "@wolfpack/browser-extension",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "description": "pi-durable extension: a guarded headless Chromium (Playwright) for wolves. Written from scratch; OFF unless wolf.yaml `browser: { enabled: true }`.",
+  "exports": {
+    ".": "./durable.ts"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
   "keywords": [
     "wolfpack",
     "browser"

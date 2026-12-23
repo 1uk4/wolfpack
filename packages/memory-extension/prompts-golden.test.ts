@@ -1,6 +1,6 @@
 /**
  * Golden snapshot of the memory and task tools as the model sees them (name, description, every parameter's description),
- * work-wolfpack-rruLly7. Fixture: fixtures/prompts/A-main-wolf/memory-task-tools.txt. The rest of the wolfd tool set is in
+ * work-wolfpack-rruLly7. Fixture: __fixtures__/prompts/A-main-wolf/memory-task-tools.txt. The rest of the wolfd tool set is in
  * packages/wolfd/src/wolfd/tool-descriptions-golden.test.ts (descriptions only: the catalog carries no parameters).
  *
  * A failure means a tool description changed. If deliberate, rewrite the fixture and commit it:
@@ -54,7 +54,7 @@ it("per-request sections of the main wolf: den topics, retired notes and the KB 
     `## wolf_memory_retired\n${pin(renderRetiredContext(den, { resolveEntry: (id) => id, readEntry: (id) => ({ title: `Title ${id}`, summary: `About ${id}` }) }))}`,
     `## kb_access\n${pin(renderKbAccess(join(root, "kb"), ["wolfpack", "acme"]))}`,
   ].join("\n\n");
-  expectGolden(join(__dirname, "fixtures", "prompts", "A-main-wolf"), "request-sections.txt", out);
+  expectGolden(join(__dirname, "__fixtures__", "prompts", "A-main-wolf"), "request-sections.txt", out);
 });
 
 it("memory and task tools: name, description and parameter descriptions", () => {
@@ -73,5 +73,5 @@ it("memory and task tools: name, description and parameter descriptions", () => 
       return `===== ${t.name} (${ext}) =====\n${t.description}\n${params.length ? `parameters:\n${params.join("\n")}` : "parameters: none described"}`;
     })
     .join("\n\n");
-  expectGolden(join(__dirname, "fixtures", "prompts", "A-main-wolf"), "memory-task-tools.txt", out);
+  expectGolden(join(__dirname, "__fixtures__", "prompts", "A-main-wolf"), "memory-task-tools.txt", out);
 });

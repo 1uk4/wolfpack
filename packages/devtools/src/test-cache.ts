@@ -30,9 +30,9 @@ const ENV_ALLOW_LIST = ["CI", "TZ", "LANG", "LC_ALL", "NODE_OPTIONS", "FORCE_COL
  */
 const HOME_CONFIG_TESTS = [
   // measured
-  "extensions/wolfpack-memory/consolidation-trigger.integration.test.ts",
-  "extensions/wolfpack-memory/session-topics.integration.test.ts",
-  "extensions/wolfpack-memory/unbind-on-complete.test.ts",
+  "packages/memory-extension/consolidation-trigger.integration.test.ts",
+  "packages/memory-extension/session-topics.integration.test.ts",
+  "packages/memory-extension/unbind-on-complete.test.ts",
   // read by hand: real homedir() / HOME
   "packages/wolfd/src/wolfd/children/integration/children-containment.integration.test.ts",
   "packages/devtools/src/sandbox-cmd.integration.test.ts",

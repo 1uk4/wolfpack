@@ -109,11 +109,11 @@ export function computeAffected(changed, workspaces, scriptsDist = []) {
     /** vitest path filters for affected packages (all => whole suite). */
     vitestPaths: all ? [] : dirs((w) => w.inTsRoot).map((d) => `${d}/src`),
     /** root-level vitest suites outside packages/ */
-    extensionsTests: has(/^extensions\//) || packages.includes("@wolfpack/wolfd") || packages.includes("@wolfpack/memory"),
+    extensionsTests: has(/^packages\/[a-z]+-extension\//) || packages.includes("@wolfpack/wolfd") || packages.includes("@wolfpack/memory"),
     scriptsTests,
     consoleTests,
     /** PR-into-home-branch gate: the runtime packages, extensions and the tracer, whose breakage only the slow project or the stub tracer catches */
-    runtime: ["@wolfpack/wolfd", "@wolfpack/hubd", "@wolfpack/workerd", "@wolfpack/kb-store", "@wolfpack/kb-curate", "@wolfpack/kb-core", "@wolfpack/kb-read", "@wolfpack/memory"].some((p) => hit.has(p)) || has(/^extensions\//) || has(/^infra\/tracer\//),
+    runtime: ["@wolfpack/wolfd", "@wolfpack/hubd", "@wolfpack/workerd", "@wolfpack/kb-store", "@wolfpack/kb-curate", "@wolfpack/kb-core", "@wolfpack/kb-read", "@wolfpack/memory"].some((p) => hit.has(p)) || has(/^packages\/[a-z]+-extension\//) || has(/^infra\/tracer\//),
     tracer: tracerPk.some((p) => hit.has(p)) || has(/^infra\/tracer\//),
     /** the app supervisor test runs real hubd/workerd/wolfd bundles (apps/desktop/electron); it needs the runtime build step */
     desktopTests: has(/^apps\/desktop\//) || tracerPk.some((p) => hit.has(p)) || hit.has("@wolfpack/memory") || hit.has("@wolfpack/protocol"),

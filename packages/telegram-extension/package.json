@@ -1,13 +1,26 @@
 {
-  "name": "wolfpack-telegram",
+  "name": "@wolfpack/telegram-extension",
+  "license": "MIT",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "description": "Headless-first Telegram bridge for wolfpack wolves (auto-connects from env). Based on badlogic/pi-telegram (MIT).",
-  "keywords": ["pi-package", "pi", "telegram", "wolfpack"],
-  "license": "MIT",
+  "exports": {
+    ".": "./unified.ts"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "keywords": [
+    "pi-package",
+    "pi",
+    "telegram",
+    "wolfpack"
+  ],
   "pi-durable": {
-    "extensions": ["./unified.ts"]
+    "extensions": [
+      "./unified.ts"
+    ]
   },
   "peerDependencies": {
     "@earendil-works/pi-ai": "*",

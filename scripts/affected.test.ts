@@ -34,7 +34,7 @@ describe("affected", () => {
   it("runtime flag: set for runtime packages, extensions and the tracer; not for a leaf package", () => {
     const rt = (f: string[]) => (computeAffected(f, ws) as { runtime: boolean }).runtime;
     expect(rt(["packages/kb-core/src/x.ts"])).toBe(true);
-    expect(rt(["extensions/foo/index.ts"])).toBe(true);
+    expect(rt(["packages/foo-extension/index.ts"])).toBe(true);
     expect(rt([["infra", "tracer", "run-tracer.sh"].join("/")])).toBe(true); // the private tracer path, built so the public export carries no excluded path
     expect(rt(["packages/devtools/src/x.ts"])).toBe(false);
   });

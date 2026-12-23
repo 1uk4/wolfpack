@@ -18,8 +18,8 @@ beforeEach(() => {
 	repo = path.join(tmp, "repo");
 	home = path.join(tmp, "home");
 	fs.mkdirSync(home);
-	touch(path.join(repo, "extensions/wolfpack-memory/index.ts"), 1_000_000);
-	touch(path.join(repo, "extensions/wolfpack-memory/index.test.ts"), 9_000_000); // tests never invalidate
+	touch(path.join(repo, "packages/memory-extension/index.ts"), 1_000_000);
+	touch(path.join(repo, "packages/memory-extension/index.test.ts"), 9_000_000); // tests never invalidate
 	touch(path.join(repo, "packages/engine/src/a.ts"), 1_000_000);
 });
 afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -41,7 +41,7 @@ const only = (name: string) => plan().find((p: { wolf: string }) => p.wolf === n
 
 describe("bundleState", () => {
 	it("missing / stale / fresh by mtime against the source roots", () => {
-		const roots = [path.join(repo, "extensions/wolfpack-memory"), path.join(repo, "packages/engine/src")];
+		const roots = [path.join(repo, "packages/memory-extension"), path.join(repo, "packages/engine/src")];
 		const b = path.join(tmp, "b/index.js");
 		expect(bundleState(b, roots)).toBe("missing");
 		touch(b, 500_000);

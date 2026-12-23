@@ -314,7 +314,7 @@ describe("classify", () => {
 		expect(classify(["docs/x.md"]).action).toBe("none");
 	});
 	it("restart for runtime packages, extensions, refreshed bundles", () => {
-		for (const f of ["packages/wolfd/src/a.ts", "packages/workerd/src/a.ts", "packages/protocol/src/a.ts", "packages/client/src/a.ts", "packages/engine/src/a.ts", "packages/memory/src/a.ts", "packages/kb/src/a.ts", "extensions/wolfpack-memory/index.ts"])
+		for (const f of ["packages/wolfd/src/a.ts", "packages/workerd/src/a.ts", "packages/protocol/src/a.ts", "packages/client/src/a.ts", "packages/engine/src/a.ts", "packages/memory/src/a.ts", "packages/kb/src/a.ts", "packages/memory-extension/index.ts"])
 			expect(classify(["apps/console/a.tsx", f]).lines[0]).toContain("restart the stack");
 		expect(classify([], ["howler"]).action).toBe("restart");
 	});

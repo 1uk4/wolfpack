@@ -42,7 +42,7 @@ function newestMtime(dir, cache = new Map()) {
 
 /** Source roots whose change invalidates a bundle: the extension's own dir plus every package's src (bundled in, incl. cli/src/bundle.ts). */
 export function sourceRoots(repo, extDir) {
-	const roots = [path.join(repo, "extensions", extDir)];
+	const roots = [path.join(repo, "packages", `${extDir.replace(/^wolfpack-/, "")}-extension`)];
 	const pkgs = path.join(repo, "packages");
 	if (fs.existsSync(pkgs)) for (const p of fs.readdirSync(pkgs)) roots.push(path.join(pkgs, p, "src"));
 	return roots;

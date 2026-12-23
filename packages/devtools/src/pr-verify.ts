@@ -31,7 +31,7 @@ export function verifyChanges(
 ): VerifyResult {
   const steps: ({ name: string } & Cmd)[] = [];
   if (a.tsProjects.length) steps.push({ name: "build+typecheck", ...toolCommand(pm, "tsc", ["--build", ...a.tsProjects]) });
-  const paths = [...a.vitestPaths, ...(a.extensionsTests ? ["extensions/"] : []), ...(a.scriptsTests ? ["scripts/"] : [])];
+  const paths = [...a.vitestPaths, ...(a.extensionsTests ? ["packages/memory-extension/", "packages/browser-extension/"] : []), ...(a.scriptsTests ? ["scripts/"] : [])];
   if (a.all) steps.push({ name: "vitest (all)", ...vitestCommand([], bin) });
   else if (paths.length) steps.push({ name: "vitest (affected)", ...vitestCommand(paths, bin) });
   if (a.consoleTests) steps.push({ name: "console tests", ...consoleTestCommand(pm) });

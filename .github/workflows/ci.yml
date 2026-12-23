@@ -211,8 +211,8 @@ jobs:
         if: steps.changed.outputs.run == 'true'
         run: |
           pnpm build:packages
-          node scripts/build-install-bundle.mjs --out "$RUNNER_TEMP/bundle" --version ci-e2e
-          node scripts/check-install-bundle.mjs "$RUNNER_TEMP/bundle/wolfpack-bundle.tar.gz"
+          node scripts/install/build-install-bundle.mjs --out "$RUNNER_TEMP/bundle" --version ci-e2e
+          node scripts/install/check-install-bundle.mjs "$RUNNER_TEMP/bundle/wolfpack-bundle.tar.gz"
       - name: install.sh under dash with no node on PATH (downloads node, verifies the pinned sha256)
         if: steps.changed.outputs.run == 'true'
         run: |
@@ -262,9 +262,9 @@ jobs:
           if ! systemctl --user show-environment >/dev/null 2>&1; then echo "::notice::no systemd --user session on this runner: start step skipped"; exit 0; fi
           T="$RUNNER_TEMP/tools"; H="$RUNNER_TEMP/home"
           node "$RUNNER_TEMP/fakehub.mjs" & HUB=$!
-          trap 'systemctl --user disable --now wolfpack-workerd.service 2>/dev/null || true; kill $HUB 2>/dev/null || true' EXIT
+          trap 'systemctl --user disable --now wolfpack-workerd.service 2>/dev/null || true; rm -f "$HOME/.config/systemd/user/wolfpack-workerd.service"; kill $HUB 2>/dev/null || true' EXIT
           sleep 1
-          env -i PATH="$T:/usr/bin:/bin" HOME="$H" XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" "$H/.local/bin/wolfpack" join http://127.0.0.1:7199 --code X
+          env -i PATH="$T:/usr/bin:/bin" HOME="$HOME" XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" "$H/.local/bin/wolfpack" join http://127.0.0.1:7199 --code X
           ok=0
           for i in $(seq 1 20); do if systemctl --user is-active --quiet wolfpack-workerd.service; then ok=1; break; fi; sleep 1; done
           if [ "$ok" != 1 ]; then journalctl --user -u wolfpack-workerd --no-pager | tail -20 || true; echo "worker service never became active"; exit 1; fi

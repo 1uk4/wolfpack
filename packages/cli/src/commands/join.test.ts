@@ -59,6 +59,8 @@ describe("wolfpack join", () => {
     await join({ hub: "https://hub.ts.net/", code: "machine:abc" }, s.deps);
     expect(s.calls[0]).toMatch(/^\/n\/node .*workerd\.mjs pair https:\/\/hub\.ts\.net machine:abc$/);
     expect(s.calls).toContain("systemctl --user enable --now wolfpack-workerd.service");
+    expect(s.calls.indexOf("systemctl --user daemon-reload")).toBeGreaterThan(-1);
+    expect(s.calls.indexOf("systemctl --user daemon-reload")).toBeLessThan(s.calls.indexOf("systemctl --user enable --now wolfpack-workerd.service"));
     expect(s.calls).toContain("loginctl enable-linger me");
     const unit = fs.readFileSync(path.join(s.home, UNIT), "utf8");
     expect(unit).toContain(`"--key-file" "${s.cfg}/keys.env"`);

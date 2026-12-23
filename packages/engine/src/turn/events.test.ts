@@ -462,3 +462,22 @@ describe("object-upsert (show_decision)", () => {
     expect(upserts(m.push([toolStart("c2", dec("b")), toolEnd("c2")])).map((u) => u.rev)).toEqual([2]);
   });
 });
+
+describe("tool call writing", () => {
+  it("emits one tool-writing with the tool name at toolcall_start and nothing for its deltas", () => {
+    const upd = (...changes: object[]) => ev({ type: "message_update", changes });
+    const out = map(
+      start(),
+      asstStart([]),
+      upd({ type: "toolcall_start", contentIndex: 1, block: { type: "toolCall", id: "c1", name: "bash", arguments: {} } }),
+      upd({ type: "toolcall_delta", contentIndex: 1, path: ["command"], delta: "ls" }),
+      upd({ type: "toolcall_delta", contentIndex: 1, path: ["command"], delta: " -la" }),
+      asstEnd([{ type: "toolCall", id: "c1", name: "bash", arguments: { command: "ls -la" } }]),
+      end(),
+      sub(1, "done"),
+    );
+    const writing = out.filter((e) => e.type === "tool-writing");
+    expect(writing).toHaveLength(1);
+    expect(writing[0]).toMatchObject({ type: "tool-writing", callId: "c1", contentIndex: 1, name: "bash" });
+  });
+});

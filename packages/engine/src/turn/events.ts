@@ -96,6 +96,8 @@ interface MapperState {
   tools: Map<string, string>;
   /** Object-tool calls in flight: callId -> name + args. */
   objectCalls: Map<string, { name: string; args: unknown }>;
+  /** Content indexes whose tool-writing was already emitted for the message in flight. */
+  writing: Set<number>;
   /** Revs issued so far per objectId. */
   objectRevs: Map<string, number>;
   /** Explicit pin actions issued so far per objectId (a pinned on a show call, or a pin call): the pinRev. */
@@ -148,6 +150,7 @@ export function createEventMapper(seed?: EngineSnapshot): EventMapper {
     blocks: new Map(),
     tools: new Map(),
     objectCalls: new Map(),
+    writing: new Set<number>(),
     objectRevs: new Map(),
     pinRevs: new Map(),
     turnTextLen: undefined,
@@ -157,6 +160,7 @@ export function createEventMapper(seed?: EngineSnapshot): EventMapper {
   /** Re-seed the block map from a (partial) message's content. */
   const seedBlocks = (message: unknown) => {
     s.blocks = new Map();
+    s.writing = new Set();
     const content = (message as { content?: unknown })?.content;
     if (!Array.isArray(content)) {
       const { text } = blocksOf(message);
@@ -349,8 +353,17 @@ export function createEventMapper(seed?: EngineSnapshot): EventMapper {
             case "message":
               seedBlocks(c.message);
               break;
+            case "toolcall_start": {
+              // The model began writing a call: say so once (the name is known), so the status has no gap before tool_execution_start.
+              const b = c.block as { id?: string; name?: string };
+              if (!s.writing.has(c.contentIndex) && typeof b.name === "string" && b.name !== "") {
+                s.writing.add(c.contentIndex);
+                out.push({ type: "tool-writing", turnId: s.turnId, ...(b.id ? { callId: b.id } : {}), contentIndex: c.contentIndex, name: b.name });
+              }
+              break;
+            }
             default:
-              break; // toolcall_start / toolcall_delta: tool calls surface via tool_execution_*
+              break; // toolcall_delta: arguments stream silently; the call surfaces via tool_execution_*
           }
         }
         syncStreamed(out);
@@ -366,6 +379,7 @@ export function createEventMapper(seed?: EngineSnapshot): EventMapper {
         s.text = "";
         s.thinking = "";
         s.blocks = new Map();
+        s.writing = new Set();
         if (msg?.stopReason === "aborted") s.hint = "aborted";
         else if (msg?.stopReason === "error") {
           s.hint = "error";

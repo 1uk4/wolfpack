@@ -10,6 +10,8 @@ export interface LiveTurn {
   text: string;
   thinking: string;
   tools: ToolCall[];
+  /** Name of the tool call the model is writing now (its arguments still stream); cleared by tool-start, text and turn-end. */
+  writing?: string;
 }
 
 export interface ThreadView {
@@ -71,11 +73,13 @@ export function reduceThread(state: ThreadView, event: ThreadEvent): ThreadView 
     case "turn-start":
       return { ...s, busy: true, error: null, live: { turnId: event.turnId, text: "", thinking: "", tools: [] } };
     case "text-delta":
-      return withLive(s, event.turnId, (l) => ({ ...l, text: l.text + event.text }));
+      return withLive(s, event.turnId, ({ writing: _w, ...l }) => ({ ...l, text: l.text + event.text }));
+    case "tool-writing":
+      return withLive(s, event.turnId, (l) => ({ ...l, writing: event.name }));
     case "thinking-delta":
       return withLive(s, event.turnId, (l) => ({ ...l, thinking: l.thinking + event.text }));
     case "tool-start":
-      return withLive(s, event.turnId, (l) => ({
+      return withLive(s, event.turnId, ({ writing: _w, ...l }) => ({
         ...l,
         tools: upsertTool(l.tools, event.callId, (t) => ({
           ...t,
@@ -125,4 +129,19 @@ export function reduceThread(state: ThreadView, event: ThreadEvent): ThreadView 
       // object-upsert and object-pin: structured objects are rendered with the turn work (task 10).
       return s;
   }
+}
+
+/**
+ * What the thread is doing now, for the status line. Never empty during a turn: Writing <tool>… while a call's arguments
+ * stream, Running <tool>… while a tool runs, Thinking… before the first output or while thinking, otherwise Working….
+ * Null when no turn is in flight.
+ */
+export function activityLabel(view: Pick<ThreadView, "live" | "busy">): string | null {
+  const l = view.live;
+  if (!l) return view.busy ? "Working…" : null;
+  if (l.writing) return `Writing ${l.writing}…`;
+  const running = [...l.tools].reverse().find((t) => !t.ended && t.name);
+  if (running) return `Running ${running.name}…`;
+  if (l.text === "" && l.tools.length === 0) return "Thinking…";
+  return "Working…";
 }

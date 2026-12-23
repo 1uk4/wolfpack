@@ -89,16 +89,30 @@ describe("Pack keys: the grid and the sealed editor", () => {
     unmountView();
   });
 
-  it("scrolls the Keys section and the linked machine's column into view once loaded", async () => {
-    const proto = (globalThis.window as unknown as { Element: { prototype: { scrollIntoView?: unknown } } }).Element.prototype;
-    const seen: string[] = [];
-    proto.scrollIntoView = function (this: Element) {
-      seen.push(this.getAttribute("data-testid") ?? (this.hasAttribute("data-focus-machine") ? "machine" : "other"));
+  it("scrolls the content pane so the Keys section sits at its top, once loaded", async () => {
+    const proto = (globalThis.window as unknown as { Element: { prototype: { getBoundingClientRect: () => object } } }).Element.prototype;
+    const orig = proto.getBoundingClientRect;
+    proto.getBoundingClientRect = function (this: Element) {
+      const top = this.getAttribute("data-testid") === "pack-keys" ? 400 : this.getAttribute("data-testid") === "pane" ? 100 : 0;
+      return { top, left: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: top };
     };
+    // linkedom has no layout or computed style: stub the pane as the one vertical scroller.
+    const g = globalThis as unknown as { getComputedStyle: unknown };
+    const origStyle = g.getComputedStyle;
+    g.getComputedStyle = (n: Element) => ({ overflowY: n.getAttribute("data-testid") === "pane" ? "auto" : "visible", overflowX: "visible" });
     const f = await fakeApi();
-    const m = await mountView(<PackPage />, { hash: "#/pack?section=keys&machine=acme", api: f.api });
-    await waitFor(() => seen.includes("pack-keys") && seen.includes("machine"), () => `scrolled: ${seen.join(",")}`);
-    delete proto.scrollIntoView;
+    const m = await mountView(
+      <div data-testid="pane" ref={(el) => {
+          if (el && !("scrollTop" in el)) Object.defineProperty(el, "scrollTop", { value: 0, writable: true });
+        }}>
+        <PackPage />
+      </div>,
+      { hash: "#/pack?section=keys&machine=acme", api: f.api },
+    );
+    const pane = m.host.querySelector("[data-testid=pane]") as HTMLElement;
+    await waitFor(() => pane.scrollTop === 292, () => `scrollTop ${pane.scrollTop}`);
+    proto.getBoundingClientRect = orig;
+    g.getComputedStyle = origStyle;
     unmountView();
   });
 

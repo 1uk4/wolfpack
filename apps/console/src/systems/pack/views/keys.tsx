@@ -60,10 +60,21 @@ function KeysView({ machines }: { machines: KeyMachine[] }): ReactNode {
   const focused = focusName ? machines.find((m) => m.machine === focusName || m.hostId === focusName)?.hostId : undefined;
   const root = useRef<HTMLDivElement>(null);
   const wantsKeys = useHashQuery().get("section") === "keys";
-  // KeysView mounts only after the machines load, so this runs once the grid exists. scrollIntoView moves the nearest scroller (Settings' inner pane), not the window.
+  // KeysView mounts only after the machines load, so this runs once the grid exists. Only scroller elements move (never window or the layout).
   useEffect(() => {
-    if (wantsKeys) root.current?.scrollIntoView?.({ block: "start" });
-    if (focused) document.querySelector(`[data-focus-machine="${focused}"]`)?.scrollIntoView?.({ block: "nearest", inline: "center" });
+    const el = root.current;
+    if (!el) return;
+    const scrolls = (n: HTMLElement, axis: "x" | "y"): boolean => {
+      const o = axis === "y" ? getComputedStyle(n).overflowY : getComputedStyle(n).overflowX;
+      return o === "auto" || o === "scroll";
+    };
+    let pane: HTMLElement | null = el.parentElement;
+    while (pane && !scrolls(pane, "y")) pane = pane.parentElement;
+    if (wantsKeys && pane) pane.scrollTop += el.getBoundingClientRect().top - pane.getBoundingClientRect().top - 8;
+    const col = focused ? el.querySelector<HTMLElement>(`[data-focus-machine="${focused}"]`) : null;
+    let box: HTMLElement | null = col?.parentElement ?? null;
+    while (box && box !== pane && !scrolls(box, "x")) box = box.parentElement;
+    if (col && box && box !== pane) box.scrollLeft += col.getBoundingClientRect().left - box.getBoundingClientRect().left - 8;
   }, [wantsKeys, focused]);
   const mark = (hostId: string): string => (hostId === focused ? "bg-accent/60" : "");
   const options = pickerOptions(grid);

@@ -56,19 +56,9 @@ describe("wolfpack doctor", () => {
     expect(empty.status).toBe("fail");
     expect(empty.fix).toBe("add ANTHROPIC_API_KEY=... to /h/.wolfpack/.env");
   });
-  it("warns, not passes, when only a Claude subscription login exists (credentials file, keychain, or token env)", async () => {
-    const nokey = { env: {} as Record<string, string>, run: async (c: string) => (c === "security" ? { code: 44, out: "" } : { code: 0, out: "" }) };
-    const file = (await by(good({ ...nokey, exists: (p) => p === "/h/.claude/.credentials.json" }))).credential!;
-    expect(file.status).toBe("warn");
-    expect(file.message).toBe("no API key; using Claude subscription (run `wolfpack up --subscription`)");
-    const none = (await by(good({ ...nokey, exists: (p) => !p.includes(".claude") }))).credential!;
-    expect(none.status).toBe("fail");
-    const keychain = good({ env: {}, exists: (p) => !p.includes(".claude"), run: async () => ({ code: 0, out: "" }) });
-    expect((await by(keychain)).credential!.status).toBe("warn");
-    const linux = { ...keychain, platform: "linux" };
-    expect((await by(linux)).credential!.status).toBe("fail");
-    const token = good({ ...nokey, env: { CLAUDE_CODE_OAUTH_TOKEN: "t" }, exists: (p) => !p.includes(".claude") });
-    expect((await by(token)).credential!.status).toBe("warn");
+  it("fails the credential check when only CLAUDE_CODE_OAUTH_TOKEN is set", async () => {
+    const r = await by(good({ env: { CLAUDE_CODE_OAUTH_TOKEN: "t" }, exists: (p) => !p.includes(".claude"), readFile: () => undefined }));
+    expect(r.credential!.status).toBe("fail");
   });
   it("fails when the home is not writable", async () => {
     expect((await by(good({ homeWritable: () => false }))).home!.status).toBe("fail");

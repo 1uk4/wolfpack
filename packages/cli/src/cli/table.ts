@@ -490,14 +490,12 @@ export const COMMANDS: Command[] = [
   },
   {
     group: "up",
-    summary:
-      "Run a local pack of one in the foreground: scaffold a wolf, start wolfd and the console, print the URL (needs an Anthropic API key, or --subscription)",
+    summary: "Run a local pack of one in the foreground: scaffold a wolf, start wolfd and the console, print the URL (needs an Anthropic API key)",
     args: [],
     flags: [
       { name: "wolf", type: "string", summary: "Wolf name (default scout)" },
       { name: "wolfd-port", type: "number", summary: "wolfd port (default 3141)" },
       { name: "console-port", type: "number", summary: "Console port (default 3300)" },
-      { name: "subscription", type: "boolean", summary: "Use your Claude login instead of an API key" },
     ],
     run: async ({ flags }) => code(await (await import("../commands/up.js")).upCmd(flags)),
   },

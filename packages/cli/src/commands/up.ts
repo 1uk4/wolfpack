@@ -1,7 +1,7 @@
 /**
  * `wolfpack up`: a pack of one in the foreground (work-wolfpack-oi44X7Z). Scaffolds one wolf under the pack home,
  * starts wolfd for it and the console against it, prints the console URL, and stops both on Ctrl-C.
- * Needs Node, pnpm and one Anthropic API key (or `--subscription`). No hub, Docker, VPS, Tailscale or launchd.
+ * Needs Node, pnpm and one Anthropic API key. No hub, Docker, VPS, Tailscale or launchd.
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
@@ -21,7 +21,6 @@ export interface UpOptions {
   wolf: string;
   wolfdPort: number;
   consolePort: number;
-  subscription: boolean;
 }
 
 /** Flags beat env beat defaults. The pack home is $WOLFPACK_HOME or ~/.wolfpack. */
@@ -34,7 +33,6 @@ export function resolveUpOptions(flags: Flags, env: NodeJS.ProcessEnv, homedir =
     wolf,
     wolfdPort: parsePort("--wolfd-port", flags["wolfd-port"] ?? env.WOLFPACK_UP_WOLFD_PORT, DEFAULT_WOLFD_PORT),
     consolePort: parsePort("--console-port", flags["console-port"] ?? env.WOLFPACK_UP_CONSOLE_PORT, DEFAULT_CONSOLE_PORT),
-    subscription: flags.subscription === true,
   };
   if (opts.wolfdPort === opts.consolePort) throw new CliError("usage", "the wolfd and console ports must differ");
   return opts;
@@ -58,18 +56,18 @@ export function writeEnvKey(file: string, key: string, value: string): void {
   fs.chmodSync(file, 0o600);
 }
 
-/** The generated models.json: the starter tiers on the chosen transport. */
-export function defaultModels(subscription: boolean): string {
+/** The generated models.json: the starter tiers on the API transport. */
+export function defaultModels(): string {
   const table = resolveModelTable({
     pack: STARTER_PACK_MODELS,
-    wolf: { transport: subscription ? "subscription" : "api" },
+    wolf: { transport: "api" },
     location: "local",
   });
   return `${JSON.stringify(table, null, 2)}\n`;
 }
 
-/** Create <home>/wolves/<wolf> with wolf.yaml, AGENTS.md and models.json. Existing files are never overwritten, except models.json follows the transport. */
-export function scaffoldWolf(o: Pick<UpOptions, "home" | "wolf" | "subscription">): { dir: string; created: boolean } {
+/** Create <home>/wolves/<wolf> with wolf.yaml, AGENTS.md and models.json. Existing files are never overwritten, except models.json, which is rewritten on every start. */
+export function scaffoldWolf(o: Pick<UpOptions, "home" | "wolf">): { dir: string; created: boolean } {
   const dir = path.join(o.home, "wolves", o.wolf);
   const created = !fs.existsSync(path.join(dir, "wolf.yaml"));
   for (const sub of ["agent", "workspace", "den"]) fs.mkdirSync(path.join(dir, sub), { recursive: true });
@@ -83,7 +81,7 @@ export function scaffoldWolf(o: Pick<UpOptions, "home" | "wolf" | "subscription"
     `name: ${q(o.wolf)}\nidentity: ${q(path.join(dir, "agent/AGENTS.md"))}\ncwd: ${q(path.join(dir, "workspace"))}\nextensions: []\nworkspaces: []\n`,
   );
   keep("agent/AGENTS.md", `# ${o.wolf}\n\nYou are ${o.wolf}, a helpful assistant running in a local Wolfpack. Be brief and clear.\n`);
-  fs.writeFileSync(path.join(dir, "models.json"), defaultModels(o.subscription));
+  fs.writeFileSync(path.join(dir, "models.json"), defaultModels());
   return { dir, created };
 }
 
@@ -137,9 +135,8 @@ export async function upCmd(flags: Flags, env: NodeJS.ProcessEnv = process.env):
   const envFile = path.join(o.home, ".env");
   const fileText = fs.existsSync(envFile) ? fs.readFileSync(envFile, "utf8") : "";
   let key = env.ANTHROPIC_API_KEY || readEnvKey(fileText, "ANTHROPIC_API_KEY");
-  if (!key && !o.subscription) {
-    if (!process.stdin.isTTY)
-      throw new CliError("usage", `no ANTHROPIC_API_KEY: export it, put it in ${envFile}, or pass --subscription to use your Claude login`);
+  if (!key) {
+    if (!process.stdin.isTTY) throw new CliError("usage", `no ANTHROPIC_API_KEY: export it, put it in ${envFile}`);
     key = await promptSecret("Anthropic API key (from console.anthropic.com, saved to " + envFile + ")");
     if (!key) throw new CliError("usage", "no API key given");
     writeEnvKey(envFile, "ANTHROPIC_API_KEY", key);
@@ -153,7 +150,7 @@ export async function upCmd(flags: Flags, env: NodeJS.ProcessEnv = process.env):
   const { dir, created } = scaffoldWolf(o);
   console.log(`${created ? "created" : "using"} wolf "${o.wolf}" in ${dir}`);
 
-  const base = { ...localChildEnv(env), ...(key && !o.subscription ? { ANTHROPIC_API_KEY: key } : {}), WOLFPACK_HOME: o.home };
+  const base = { ...localChildEnv(env), ...(key ? { ANTHROPIC_API_KEY: key } : {}), WOLFPACK_HOME: o.home };
   const api = `http://127.0.0.1:${o.wolfdPort}`;
   const kids: ChildProcess[] = [];
   let stopping = false;

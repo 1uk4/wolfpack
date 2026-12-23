@@ -62,7 +62,7 @@ const CAPABILITY_LABEL: Record<Capability, string> = { chat: "Chat", dictation: 
 /** Names of the machine's wolves that run on an API key: the only ones the Anthropic key reaches or restarts. */
 export const apiWolves = (m: KeyMachine): string[] => (m.wolves ?? []).filter((w) => w.transport === "api").map((w) => w.name);
 
-/** Every wolf on the machine is on the Claude subscription: its Chat row needs no Anthropic key. */
+/** Every wolf on the machine runs on a provider plug-in (not an API key): its Chat row needs no Anthropic key. */
 const allSubscription = (m: KeyMachine): boolean => !!m.wolves && m.wolves.length > 0 && m.wolves.every((w) => w.transport === "subscription");
 
 export function cellOf(m: KeyMachine, slot: string, needed: boolean, capability?: Capability): Cell {

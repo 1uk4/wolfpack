@@ -4,18 +4,8 @@
  * on every turn, so the next turn uses it with no restart. Never log, echo or return a key.
  */
 import type { IncomingMessage } from "node:http";
-import {
-  CAPABILITIES,
-  PROVIDERS,
-  KeyChecker,
-  normalizeKey,
-  providerForSlot,
-  usesOf,
-  type FetchLike,
-  type Uses,
-  type UsesByProvider,
-} from "@wolfpack/client/runtime";
-import { keyUsesFileFor, readKeyUses, writeKeyUses } from "@wolfpack/client/node";
+import { keys } from "../adapters/keys.js";
+import type { FetchLike, Uses, UsesByProvider } from "../ports/keys.js";
 import { HttpError } from "../http-error.js";
 import { SLOT_ENV, readKeyFile, writeKeyFile } from "../lifecycle/key-file.js";
 import type { RouteCtx, RouteDef } from "./router.js";
@@ -46,6 +36,7 @@ function assertLocal(req: IncomingMessage): void {
 }
 
 export function keysRoutes(o: KeysRouteOptions): RouteDef[] {
+  const { CAPABILITIES, PROVIDERS, KeyChecker, normalizeKey, providerForSlot, usesOf, keyUsesFileFor, readKeyUses, writeKeyUses } = keys();
   const checker = new KeyChecker({
     fetch: o.fetch ?? ((url, init) => fetch(url, init)),
   });

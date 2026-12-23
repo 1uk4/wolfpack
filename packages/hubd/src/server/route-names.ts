@@ -134,6 +134,10 @@ export const HUB_ROUTE_NAMES: V1RouteNameTable<{ name: string; hub: boolean; pub
   "GET /v1/needs-you": { name: "hubNeedsYou", hub: true },
   "GET /v1/models": { name: "hubModels", hub: true },
   "POST /v1/machines/:id/commands": { name: "hubMachineCommand", hub: true },
+  // Local keys: served only by a wolfd started by `wolfpack up` (no hub); on a hub they relay to the wolf host, which answers 404.
+  "GET /v1/keys": { name: "localKeys", hub: false },
+  "PUT /v1/keys/:slot": { name: "putLocalKey", hub: false },
+  "DELETE /v1/keys/:slot": { name: "deleteLocalKey", hub: false },
   "GET /v1/machines/keys": { name: "hubMachineKeys", hub: true },
   "GET /v1/machines/:id/keys": { name: "hubMachineKeysOf", hub: true },
   "GET /v1/kb/domains": { name: "hubKbDomains", hub: true },

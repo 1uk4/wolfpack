@@ -3,8 +3,7 @@
  */
 import { type AnyThreadSummary, type ThreadWorkspace } from "@wolfpack/protocol";
 import { type EngineConversation } from "@wolfpack/engine/turn";
-import { isUseOn, offMessage } from "@wolfpack/client/runtime";
-import { keyUsesFileFor, readKeyUses } from "@wolfpack/client/node";
+import { keys as keysPort } from "../adapters/keys.js";
 import { FocusClassifier } from "../focus/classifier.js";
 import { pendingNotices, workApiReader } from "./task-notice.js";
 import { HttpError } from "../http-error.js";
@@ -189,6 +188,7 @@ export class ThreadRegistry {
       onError: (e) => this.d.opts.onError?.(e),
       ...(this.d.opts.beforeSubmit ? { beforeTurn: (id: string) => this.d.opts.beforeSubmit?.(id) } : {}),
       chatBlock: (tier) => {
+        const { isUseOn, offMessage, keyUsesFileFor, readKeyUses } = keysPort();
         const provider = this.d.opts.tierProviders?.[tier];
         const env = this.d.opts.env ?? process.env;
         const keys = env.WOLFPACK_LOCAL_KEYS_FILE?.trim();

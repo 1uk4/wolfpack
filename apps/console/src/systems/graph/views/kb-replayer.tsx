@@ -4,11 +4,11 @@ import { ChevronDown, ChevronRight, Pause, Play } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { EmptyState, ErrorState, LoadingState } from "../../../shared/ui/states";
 import { useGraph, useKbChanges } from "../hooks";
-import { enrichChanges, fireOrder, FIRE_GAP_MS, batchesHeader, lastBatches, nodeIdsOf, replayWolfNames, type Batch } from "../model/kb-replay";
+import { batchTimeLabel, enrichChanges, fireOrder, FIRE_GAP_MS, batchesHeader, lastBatches, nodeIdsOf, replayWolfNames, type Batch } from "../model/kb-replay";
 import { openGraphItem } from "../model/open-graph-item";
 import { replayBus } from "../model/replay-bus";
 
-const hhmm = (t: number): string => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const hhmm = (t: number): string => batchTimeLabel(t, Date.now());
 const countText = (c: Record<string, number>): string =>
   Object.entries(c)
     .map(([k, n]) => `${n} ${k}`)

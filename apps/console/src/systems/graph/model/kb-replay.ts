@@ -208,3 +208,16 @@ export function batchesHeader(batches: readonly Batch[]): string | undefined {
   const head = batches.length === 1 ? "Last batch" : `Last ${batches.length} batches`;
   return `${head} · ${n} ${n === 1 ? "change" : "changes"}`;
 }
+
+/** A batch's time label: time only for today, weekday and time within the last 7 days, otherwise day, month and time. Calendar days in local time. */
+export function batchTimeLabel(ts: number, now: number, locale?: string): string {
+  const d = new Date(ts);
+  const dayStart = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const days = Math.round((dayStart(new Date(now)) - dayStart(d)) / 86_400_000);
+  const time = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(d);
+  if (days <= 0) return time;
+  if (days < 7) return `${new Intl.DateTimeFormat(locale, { weekday: "short" }).format(d)} ${time}`;
+  const day = new Intl.DateTimeFormat(locale, { day: "numeric" }).format(d);
+  const month = new Intl.DateTimeFormat(locale, { month: "short" }).format(d);
+  return `${day} ${month}, ${time}`;
+}

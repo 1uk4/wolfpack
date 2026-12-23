@@ -13,6 +13,7 @@ import {
   nodeIdsOf,
   fireOrder,
   replayWolfNames,
+  batchTimeLabel,
 } from "./kb-replay.ts";
 
 const NOW = Date.parse("2026-12-20T12:00:00Z");
@@ -150,5 +151,31 @@ describe("replayWolfNames", () => {
   it("lists each known wolf named in a batch once, in order, and drops sources that are not wolves", () => {
     const cs = [{ from: "alpha" }, { from: "promote" }, { from: "beta" }, { from: "alpha" }, {}];
     assert.deepEqual(replayWolfNames(cs, new Set(["alpha", "beta"])), ["alpha", "beta"]);
+  });
+
+  describe("batchTimeLabel", () => {
+    // Local time; Wed 23 Dec 2026 is "today".
+    const now = new Date(2026, 11, 23, 12, 0).getTime();
+    const at = (y: number, m: number, d: number, h: number, min: number) => new Date(y, m, d, h, min).getTime();
+
+    it("shows only the time for a batch from today", () => {
+      assert.equal(batchTimeLabel(at(2026, 11, 23, 20, 11), now, "en-US"), "08:11 PM");
+    });
+
+    it("shows the weekday and time for a batch from the last 7 days, not today", () => {
+      assert.equal(batchTimeLabel(at(2026, 11, 20, 20, 11), now, "en-US"), "Sun 08:11 PM");
+    });
+
+    it("shows the day, month and time for an older batch", () => {
+      assert.equal(batchTimeLabel(at(2026, 11, 10, 20, 11), now, "en-US"), "10 Dec, 08:11 PM");
+    });
+
+    it("shows a weekday for yesterday at 23:59, the last minute before the day changes", () => {
+      assert.equal(batchTimeLabel(at(2026, 11, 22, 23, 59), now, "en-US"), "Tue 11:59 PM");
+    });
+
+    it("shows the date for exactly 7 days ago", () => {
+      assert.equal(batchTimeLabel(at(2026, 11, 16, 12, 0), now, "en-US"), "16 Dec, 12:00 PM");
+    });
   });
 });

@@ -1,10 +1,11 @@
 "use client";
 // The owner's left sidebar in the new frame (F17e-4): section links from the manifests, the thread list grouped by wolf
 // (home row with the wolf's mark and presence, features indented under it, sub-agents compact beneath their thread), pinned wolves and the
-// Den, search that the arrow keys walk, per-thread actions, and a footer with the update notice, notify toggle and Settings. It is a flex
+// Den, search that the arrow keys walk, per-thread actions, and a footer with the update notice, notify toggle, the Pack panel and Settings. It is a flex
 // sibling of the pane host, so opening it narrows the panes; collapsed it is zero wide and a floating button opens it again. A click
 // navigates the FOCUSED pane through the pane controller. Data comes only from ./frame-data.
 import { PackHealthBadge } from "../../systems/pack/views/health-badge";
+import { PackPanel } from "../../systems/pack/views/pack-panel";
 import { ChevronDown, ChevronLeft, ChevronRight, Moon, PanelLeftClose, PanelLeftOpen, Search, Settings } from "lucide-react";
 import { treeIndentClass } from "../ui/layout";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -764,6 +765,7 @@ export function Sidebar({
         <div className="shrink-0 px-3 pb-3 pt-2">
           <UpdateNotice />
           <NotifyToggle />
+          <PackPanel />
           {settings && !phone ? (
             <Hint label="Settings" side="right" block>
               <a

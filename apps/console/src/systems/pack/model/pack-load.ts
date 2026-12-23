@@ -1,0 +1,93 @@
+// The sidebar Pack panel's rows (work-wolfpack-5wm3L66): each machine with its load and heat, and its wolves with their share of the
+// machine's RAM and their last-24 h tokens, from GET /v1/presence. Pure; the view draws what this returns.
+import type { PresenceView } from "../../../shared/sdk";
+
+/** Owner thresholds (23 Dec): amber at 70%, red at 90%. */
+export type Heat = "ok" | "warm" | "hot";
+export const heatOf = (pct: number | undefined): Heat => (pct === undefined ? "ok" : pct >= 90 ? "hot" : pct >= 70 ? "warm" : "ok");
+const worst = (...hs: Heat[]): Heat => (hs.includes("hot") ? "hot" : hs.includes("warm") ? "warm" : "ok");
+
+export interface LoadWolf {
+  name: string;
+  online: boolean;
+  /** Resident memory of the wolf's process tree, MB. */
+  rssMb?: number;
+  /** rssMb as a share of the machine's RAM, 0-100 (the memory bar). */
+  memShare?: number;
+  cpuPct?: number;
+  /** input + output tokens over the last 24 h. */
+  tokens?: number;
+  usd?: number;
+}
+
+export interface LoadMachine {
+  id: string;
+  name: string;
+  online: boolean;
+  cpuPct?: number;
+  memPct?: number;
+  memTotalMb?: number;
+  diskPct?: number;
+  /** The meter's figure: the higher of CPU and RAM. */
+  loadPct?: number;
+  /** CPU and RAM heat. */
+  heat: Heat;
+  /** Disk shows only when it is warm or hot (owner, 23 Dec). */
+  diskHeat: Heat;
+  wolves: LoadWolf[];
+}
+
+/** One row per reporting machine (online first, then by name), each with the wolves its last report listed (by name). */
+export function packLoad(p: PresenceView): LoadMachine[] {
+  return p.machines
+    .flatMap((m): LoadMachine[] => {
+      const host = m.entries.find((e) => e.kind === "workerd");
+      if (!host) return [];
+      const load = host.load;
+      const online = m.link === "online";
+      const wolves = p.wolves
+        .filter((w) => w.machine === m.id)
+        .map((w): LoadWolf => {
+          const e = m.entries.find((x) => x.kind === "wolfd" && x.id === w.name);
+          const up = online && w.state === "online";
+          const share = up && e?.rssMb !== undefined && load?.memTotalMb ? Math.min(100, (e.rssMb / load.memTotalMb) * 100) : undefined;
+          const t = e?.tokens24h;
+          return {
+            name: w.name,
+            online: up,
+            ...(up && e?.rssMb !== undefined ? { rssMb: e.rssMb } : {}),
+            ...(share !== undefined ? { memShare: share } : {}),
+            ...(up && e?.cpuPct !== undefined ? { cpuPct: e.cpuPct } : {}),
+            ...(t ? { tokens: t.input + t.output, ...(t.usd !== undefined ? { usd: t.usd } : {}) } : {}),
+          };
+        })
+        .sort((a, b) => a.name.localeCompare(b.name));
+      const live = online ? load : undefined;
+      const loadPct = live ? Math.max(live.cpuPct, live.memPct) : undefined;
+      return [
+        {
+          id: m.id,
+          name: m.machine ?? m.id,
+          online,
+          ...(live
+            ? {
+                cpuPct: live.cpuPct,
+                memPct: live.memPct,
+                memTotalMb: live.memTotalMb,
+                loadPct,
+                ...(live.diskPct !== undefined ? { diskPct: live.diskPct } : {}),
+              }
+            : {}),
+          heat: worst(heatOf(live?.cpuPct), heatOf(live?.memPct)),
+          diskHeat: heatOf(live?.diskPct),
+          wolves,
+        },
+      ];
+    })
+    .sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name));
+}
+
+/** 420 -> "420 MB", 1536 -> "1.5 GB". */
+export function compactMb(mb: number): string {
+  return mb < 1024 ? `${Math.round(mb)} MB` : `${(mb / 1024).toFixed(1)} GB`;
+}

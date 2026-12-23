@@ -81,7 +81,7 @@ export function normaliseError(status: number, data: unknown, requestId: string 
       ...h,
     };
   }
-  return { code: "server_error", message: `HTTP ${status}`, ...(requestId ? { requestId } : {}), ...h };
+  return { code: "server_error", message: `The server answered HTTP ${status} without saying why. Reload the page and try again.`, ...(requestId ? { requestId } : {}), ...h };
 }
 
 /**

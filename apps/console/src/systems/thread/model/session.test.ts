@@ -474,6 +474,13 @@ describe("ThreadSession provider error", () => {
     s.applyEvent(ev(6, { type: "error", turnId: "t1", message: '401 {"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}' }));
     assert.equal(s.getSnapshot().error?.message, "The provider refused the request (401): invalid x-api-key.");
   });
+
+  it("does not end the line with two periods when the provider's message already has one", () => {
+    const s = session(fake());
+    s.applyEvent(ev(5, { type: "snapshot", upToId: 5, thread: detail([]) }));
+    s.applyEvent(ev(6, { type: "error", turnId: "t1", message: '401 {"error":{"message":"Your credit balance is too low."}}' }));
+    assert.equal(s.getSnapshot().error?.message, "The provider refused the request (401): Your credit balance is too low.");
+  });
 });
 
 describe("ThreadSession busy fallback", () => {

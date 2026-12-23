@@ -32,6 +32,7 @@ export interface Runtime {
   dispose(): void;
 }
 
+const LOCAL_RETRY_MS = 2000;
 const hubDown = (status: number) => status === 502 || status === 503 || status === 504;
 
 /** The hub itself answered a relayed request: it says a machine is offline or slow (503/504 whose v1 envelope has `error.details.presence` or a machine_* code). The hub is up. */
@@ -65,29 +66,48 @@ export async function createRuntime(systems: readonly SystemManifest[], config: 
   };
   const client = createBrowserClient({ mode, prefsCache: snapshotPrefsCache(snapshots), fetch: reporting, client: consoleClientId() });
 
-  // A pack started by `wolfpack up` has no hub and no pairing: its wolfd answers the key list without a token. One cheap probe at start; a hub says 401/404.
-  // The probe does not hold the console back (a hub that never answers must not blank the page): the console starts as a hub console and flips once the probe says local.
+  // A pack started by `wolfpack up` has no hub and no pairing: its wolfd answers the key list without a token (a hub says 401/404).
+  // The probe never holds the console back (a hub that never answers must not blank the page): the console starts as a hub console and flips
+  // once a probe says local. A failed probe (wolfd not up yet) is retried every LOCAL_RETRY_MS until one answers or the console is paired.
   let local = false;
+  let everPaired = client.isPaired();
   let auth: AuthState = { paired: client.isPaired(), repair: false };
   const authSubs = new Set<() => void>();
   const setAuth = (a: AuthState) => {
     auth = a;
     for (const f of [...authSubs]) f();
   };
+  let probing = false;
+  let localTimer: ReturnType<typeof setInterval> | undefined;
+  const stopLocalRetry = () => {
+    if (localTimer !== undefined) clearInterval(localTimer);
+    localTimer = undefined;
+  };
+  const probeLocal = async (): Promise<void> => {
+    if (local || probing || client.isPaired()) return;
+    probing = true;
+    try {
+      const r = await client.api.localKeys.list();
+      if (r.local !== true || local || client.isPaired()) return;
+      local = true;
+      isLocal = true;
+      stopLocalRetry();
+      setAuth({ paired: true, repair: false, local: true });
+      // Nothing hub-only runs on a local pack: localFetch answers those routes 404 without a request, and no event topics are asked.
+      hub.setAllowedTopics(new Set());
+    } catch {
+      /* wolfd not up yet (or a hub that says 401/404): the retry timer asks again */
+    } finally {
+      probing = false;
+    }
+  };
   if (!client.isPaired()) {
-    void client.api.localKeys.list().then(
-      (r) => {
-        if (r.local !== true) return;
-        local = true;
-        isLocal = true;
-        setAuth({ paired: true, repair: false, local: true });
-        void refresh();
-      },
-      () => undefined,
-    );
+    void probeLocal();
+    localTimer = setInterval(() => void probeLocal(), config.retryProbeMs ?? LOCAL_RETRY_MS);
   }
+  // A 401 on a console that never held a token is just "not paired yet" (the pairing screen or the local probe decides), never "repair".
   client.onRepair(() => {
-    if (!local) setAuth({ paired: false, repair: true });
+    if (!local && everPaired) setAuth({ paired: false, repair: true });
   });
   client.onOfflineRepair(() => setAuth({ paired: auth.paired, repair: false, offlineRepair: true }));
 
@@ -105,7 +125,8 @@ export async function createRuntime(systems: readonly SystemManifest[], config: 
   });
 
   async function refresh(): Promise<void> {
-    if (!client.isPaired() && !local) return;
+    if (local) return; // a local pack has no prefs and no events: nothing to refresh
+    if (!client.isPaired()) return void (await probeLocal());
     try {
       const r = await client.prefs.read<SystemId[]>(PREF_KEYS.hiddenSystems);
       hub.setAllowedTopics(new Set([...enabledTopics(systems, Array.isArray(r.value) ? r.value : []), ...SHELL_TOPICS]));
@@ -148,6 +169,8 @@ export async function createRuntime(systems: readonly SystemManifest[], config: 
       },
       paired: () => {
         renewPairingId();
+        everPaired = true;
+        stopLocalRetry();
         setAuth({ paired: true, repair: false });
         hub.resume();
       },
@@ -155,6 +178,7 @@ export async function createRuntime(systems: readonly SystemManifest[], config: 
     refresh,
     dispose() {
       stopProbe();
+      stopLocalRetry();
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
       hub.close();

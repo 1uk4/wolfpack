@@ -68,6 +68,35 @@ describe("a pack started by `wolfpack up` (no hub)", () => {
   });
 });
 
+describe("a console that loads before wolfd is up", () => {
+  it("becomes local once wolfd answers, with no repair prompt and no hub-only request after the flip", async () => {
+    let up = false;
+    const seen: string[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/healthz")) return new Response("ok");
+      seen.push(url);
+      if (!up) throw new TypeError("Failed to fetch");
+      return url.includes("/v1/keys") ? json(200, { local: true, keys: [] }) : json(401, { error: { code: "unauthenticated", message: "no" } });
+    }) as typeof fetch;
+    const rt = await createRuntime([], { desktopBundle: false, probeIntervalMs: 60_000, retryProbeMs: 20 });
+    await wait(60);
+    assert.equal(rt.auth.get().local, undefined);
+    assert.equal(rt.auth.get().repair, false);
+    up = true;
+    await new Promise<void>((resolve) => {
+      if (rt.auth.get().local) resolve();
+      else rt.auth.subscribe(() => rt.auth.get().local && resolve());
+    });
+    seen.length = 0;
+    await rt.refresh();
+    await wait(80);
+    assert.deepEqual(seen, []);
+    assert.equal(rt.auth.get().repair, false);
+    rt.dispose();
+  });
+});
+
 describe("a refused signed token in direct mode", () => {
   it("sets offlineRepair without a Reconnecting state, and paired() clears it and resumes the event hub", async () => {
     const rt = await directRuntime();

@@ -134,7 +134,7 @@ function readableError(text: string | null): string | null {
   if (!m) return text;
   try {
     const inner = (JSON.parse(m[2]!) as { error?: { message?: unknown } }).error?.message;
-    return typeof inner === "string" && inner !== "" ? `The provider refused the request (${m[1]}): ${inner}.` : text;
+    return typeof inner === "string" && inner !== "" ? `The provider refused the request (${m[1]}): ${inner.replace(/[.\s]+$/, "")}.` : text;
   } catch {
     return text;
   }
@@ -616,6 +616,7 @@ export class ThreadSession {
     this.localError = null;
     this.note = null;
     const echo = this.addEcho(t, attachments);
+    const fromError = this.status === "error";
     this.status = "submitted";
     this.change();
     try {
@@ -629,6 +630,11 @@ export class ThreadSession {
         ack = await this.api.submit(this.id, { ...body, whenBusy: this.steerOn ? "steer" : "followUp" });
       }
       ackEcho(echo, ack.messageId, ack.disposition);
+      // Sent from the error state with the stream still down: no turn event will come to move the status, so read the record instead.
+      if (fromError && this.connection !== "live" && this.status === "submitted") {
+        this.status = "ready";
+        this.scheduleRefetch();
+      }
       this.change();
     } catch (e) {
       const f = failureOf(e);

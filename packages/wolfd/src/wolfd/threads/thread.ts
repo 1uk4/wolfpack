@@ -43,6 +43,7 @@ import {
   type ThreadEventDraft,
 } from "@wolfpack/engine/turn";
 import { applyEntry, messagesFromEntries } from "./messages.js";
+import { ownerSteer } from "./thread-interrupt.js";
 import { textOf } from "./thread-text.js";
 import { AttachmentError, attachmentsInText, inlineAttachments, recordSubmission } from "./attachments.js";
 import { fetchNotice, withTaskNotice, type PendingNotice } from "./task-notice.js";
@@ -278,11 +279,11 @@ export class ThreadRuntime {
     return this.compaction.compact(instructions, onDone);
   }
 
-  /** Abort the running turn and wait until the pump has seen it end. */
+  /** Abort the running turn and wait until the pump has seen it end (bounded by settleMs, which warns). */
   async abort(opts: { fromOwner?: boolean } = {}): Promise<void> {
     if (opts.fromOwner && this.isChild && this.host.childOwner) return this.host.childOwner.abort(this.summary.id);
     const was = this.running !== null;
-    await this.conv.abort();
+    await this.conv.abort(opts.fromOwner ? { stop: true } : undefined); // owner Stop: also the short "stopped while…" reply
     if (was) await this.waitFor(() => this.running === null, "the running turn to end");
   }
 
@@ -1005,7 +1006,7 @@ export class ThreadRuntime {
     }
     let r;
     try {
-      r = await this.submitTurn({ input, whenBusy });
+      r = await this.submitTurn({ input, whenBusy, ...ownerSteer(whenBusy, opts) });
     } catch (e) {
       if (e instanceof EngineBusyError) throw new HttpError("busy", `thread ${this.summary.id} is busy`);
       throw new HttpError("engine_error", e instanceof Error ? e.message : "submit failed");

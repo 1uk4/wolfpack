@@ -335,8 +335,8 @@ describe("ask card (tool-raised, two-turn)", () => {
   it("a chat message mid-turn supersedes the card at once; a later answer is 404", async () => {
     const g = await gatedAsk([fauxAssistantMessage("done")]);
     const settled: string[] = [];
-    await tw!.client.submit(tw!.home, "actually do this", { whenBusy: "steer" });
-    // Immediately, while the gated tool is still running and the engine has not placed the steer.
+    await tw!.client.submit(tw!.home, "actually do this", { whenBusy: "followUp" });
+    // Immediately, while the gated tool is still running and the engine has not placed the message (an owner Steer now cuts the tool instead; a queued follow-up holds this window).
     const d = await tw!.client.getThread(tw!.home);
     expect(d.busy).toBe(true);
     expect(d.pendingCards).toBeUndefined();

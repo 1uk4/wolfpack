@@ -218,7 +218,7 @@ function MessageBody({
           isStreaming={item.part.streaming === true}
           defaultOpen={revealed?.has(`${message.id}:r${item.index}`) === true}
         >
-          <ReasoningTrigger />
+          <ReasoningTrigger {...(typeof item.part.label === "string" ? { streamingLabel: item.part.label } : {})} />
           <ReasoningContent>{item.part.text ?? ""}</ReasoningContent>
         </Reasoning>
       );

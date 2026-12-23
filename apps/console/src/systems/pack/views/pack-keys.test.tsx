@@ -89,6 +89,19 @@ describe("Pack keys: the grid and the sealed editor", () => {
     unmountView();
   });
 
+  it("scrolls the Keys section and the linked machine's column into view once loaded", async () => {
+    const proto = (globalThis.window as unknown as { Element: { prototype: { scrollIntoView?: unknown } } }).Element.prototype;
+    const seen: string[] = [];
+    proto.scrollIntoView = function (this: Element) {
+      seen.push(this.getAttribute("data-testid") ?? (this.hasAttribute("data-focus-machine") ? "machine" : "other"));
+    };
+    const f = await fakeApi();
+    const m = await mountView(<PackPage />, { hash: "#/pack?section=keys&machine=acme", api: f.api });
+    await waitFor(() => seen.includes("pack-keys") && seen.includes("machine"), () => `scrolled: ${seen.join(",")}`);
+    delete proto.scrollIntoView;
+    unmountView();
+  });
+
   it("seals the key to the machine's public key, sends only the sealed text with the command id the seal binds to, and clears the field", async () => {
     const f = await fakeApi();
     const m = await mountView(<PackPage />, { hash: "#/pack?section=keys", api: f.api });

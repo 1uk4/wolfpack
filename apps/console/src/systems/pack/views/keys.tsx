@@ -1,7 +1,7 @@
 "use client";
 // The Pack Keys section (work-wolfpack-6HekjhV, PK-07): a grid of providers by machine, an add-a-provider picker and an editor that seals the pasted key in the
 // browser to each machine's public key. The console never sees a key; only `checkKeyShape` runs here, the provider check runs on the machine.
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { checkKeyShape } from "@wolfpack/client/browser";
 import { seal, supportsX25519 } from "@wolfpack/client/browser";
 import { useWritesEnabled } from "../../../shared/app/app";
@@ -58,9 +58,13 @@ function KeysView({ machines }: { machines: KeyMachine[] }): ReactNode {
   // Deep link `&machine=<name>`: that machine's column is marked and scrolled into view.
   const focusName = useHashQuery().get("machine");
   const focused = focusName ? machines.find((m) => m.machine === focusName || m.hostId === focusName)?.hostId : undefined;
+  const root = useRef<HTMLDivElement>(null);
+  const wantsKeys = useHashQuery().get("section") === "keys";
+  // KeysView mounts only after the machines load, so this runs once the grid exists. scrollIntoView moves the nearest scroller (Settings' inner pane), not the window.
   useEffect(() => {
-    if (focused) document.querySelector(`[data-focus-machine="${focused}"]`)?.scrollIntoView?.({ block: "center" });
-  }, [focused]);
+    if (wantsKeys) root.current?.scrollIntoView?.({ block: "start" });
+    if (focused) document.querySelector(`[data-focus-machine="${focused}"]`)?.scrollIntoView?.({ block: "nearest", inline: "center" });
+  }, [wantsKeys, focused]);
   const mark = (hostId: string): string => (hostId === focused ? "bg-accent/60" : "");
   const options = pickerOptions(grid);
   const acknowledge = async (m: KeyMachine) => {
@@ -69,7 +73,7 @@ function KeysView({ machines }: { machines: KeyMachine[] }): ReactNode {
     if (!r.ok) setAckError(r.error.message || "Not saved.");
   };
   return (
-    <div data-testid="pack-keys" className="flex flex-col gap-6 text-sm">
+    <div ref={root} data-testid="pack-keys" className="flex flex-col gap-6 text-sm">
       {ackError ? (
         <p data-testid="keys-ack-error" role="alert" className="text-destructive">
           {oneLine(ackError)}

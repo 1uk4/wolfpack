@@ -267,6 +267,23 @@ describe("ThreadSession pending follow-ups", () => {
     await s.reload();
     assert.deepEqual(texts(s), ["user:go", "assistant:slept", "user:x", "assistant:done"]);
   });
+  it("keeps a delivered queued message after the previous turn's output while the turn-end refetch is still pending", async () => {
+    const { f, s } = busy();
+    s.setSteer(false);
+    f.submit = async () => ({ messageId: "42", disposition: "queued" });
+    s.applyEvent(ev(6, { type: "turn-start", turnId: "turn-40" }));
+    s.applyEvent(ev(7, { type: "tool-start", turnId: "turn-40", callId: "c1", name: "bash", args: { command: "sleep 40" } }));
+    s.applyEvent(ev(8, { type: "text-delta", turnId: "turn-40", text: "slept" }));
+    await s.steer("x");
+    let release: (v: unknown) => void = () => {};
+    (f.api as { getThread: unknown }).getThread = () => new Promise((r) => (release = r)); // the settle refetch has not returned
+    s.applyEvent(ev(9, { type: "turn-end", turnId: "turn-40", reason: "complete" }));
+    s.applyEvent(ev(10, { type: "turn-start", turnId: "turn-42" }));
+    assert.deepEqual(texts(s).slice(0, 4), ["user:go", "assistant:slept", "user:x", "assistant:"]);
+    release(detail([msg("entry-1", "user", "go"), msg("entry-2", "assistant", "slept"), msg("entry-3", "user", "x")]));
+    await flush();
+    assert.deepEqual(texts(s).slice(0, 3), ["user:go", "assistant:slept", "user:x"]);
+  });
   it("keeps a held message pending", async () => {
     const { f, s } = busy();
     f.submit = async () => ({ messageId: "h-1", disposition: "held" });

@@ -4,51 +4,51 @@
   "name": "ask",
   "args": {},
   "textOffset": 426,
-  "result": "Subagent and thread messages start collapsed (work-wolfpack-lI3f5C1), \"Subagent panel header: indented, robot icon before the name (work-wolfpack-i28XE9n)\", \"Subagent and thread messages use the \\\"You\\\" block look (work-wolfpack-iAw7cOV)\", More room under the last message (work-wolfpack-DFZu77o), Clicking the subagent badge opens its panel (work-wolfpack-sDDOPbi), One dragged screenshot gives one chip (work-wolfpack-lfUJkDV), \"Sending while home shows \\\"Working\u2026\\\" steers the turn (work-wolfpack-muPMos3)\"",
+  "result": "Example task A (work-wolfpack-Ex00001), \"Example task B (work-wolfpack-Ex00002)\", \"Example task C (work-wolfpack-Ex00003)\", Example task D (work-wolfpack-Ex00004), Example task E (work-wolfpack-Ex00005), Example task F (work-wolfpack-Ex00006), \"Example task G (work-wolfpack-Ex00007)\"",
   "isError": false,
   "card": {
    "tool": "ask",
    "fields": [
     {
      "id": "ship_ok",
-     "label": "Which of these work for you in v122?",
+     "label": "Which of these work for you in this build?",
      "description": "I'll ship each one you tick. Anything left unticked stays open; tell me what's wrong with it in the note.",
      "optional": true,
      "kind": "multi",
      "options": [
       {
-       "label": "Subagent and thread messages start collapsed",
-       "value": "work-wolfpack-lI3f5C1",
-       "tradeoff": "Home checked it at both widths."
+       "label": "Example task A",
+       "value": "work-wolfpack-Ex00001",
+       "tradeoff": "Checked at both widths."
       },
       {
-       "label": "Subagent panel header: indented, robot icon before the name",
-       "value": "work-wolfpack-i28XE9n",
-       "tradeoff": "Home checked it at both widths."
+       "label": "Example task B",
+       "value": "work-wolfpack-Ex00002",
+       "tradeoff": "Checked at both widths."
       },
       {
-       "label": "Subagent and thread messages use the \"You\" block look",
-       "value": "work-wolfpack-iAw7cOV",
-       "tradeoff": "Home checked it at both widths."
+       "label": "Example task C",
+       "value": "work-wolfpack-Ex00003",
+       "tradeoff": "Checked at both widths."
       },
       {
-       "label": "More room under the last message",
-       "value": "work-wolfpack-DFZu77o",
+       "label": "Example task D",
+       "value": "work-wolfpack-Ex00004",
        "tradeoff": "Leave it unticked if it should sit higher still."
       },
       {
-       "label": "Clicking the subagent badge opens its panel",
-       "value": "work-wolfpack-sDDOPbi",
+       "label": "Example task E",
+       "value": "work-wolfpack-Ex00005",
        "tradeoff": "Tick it only if you've tried it."
       },
       {
-       "label": "One dragged screenshot gives one chip",
-       "value": "work-wolfpack-lfUJkDV",
+       "label": "Example task F",
+       "value": "work-wolfpack-Ex00006",
        "tradeoff": "Tick it only if you've tried it."
       },
       {
-       "label": "Sending while home shows \"Working\u2026\" steers the turn",
-       "value": "work-wolfpack-muPMos3",
+       "label": "Example task G",
+       "value": "work-wolfpack-Ex00007",
        "tradeoff": "Tick it only if you've tried it."
       }
      ],
@@ -68,13 +68,13 @@
   "answer": {
    "ship_ok": {
     "value": [
-     "work-wolfpack-lI3f5C1",
-     "work-wolfpack-i28XE9n",
-     "work-wolfpack-iAw7cOV",
-     "work-wolfpack-DFZu77o",
-     "work-wolfpack-sDDOPbi",
-     "work-wolfpack-lfUJkDV",
-     "work-wolfpack-muPMos3"
+     "work-wolfpack-Ex00001",
+     "work-wolfpack-Ex00002",
+     "work-wolfpack-Ex00003",
+     "work-wolfpack-Ex00004",
+     "work-wolfpack-Ex00005",
+     "work-wolfpack-Ex00006",
+     "work-wolfpack-Ex00007"
     ]
    }
   },
@@ -134,7 +134,7 @@
   "name": "ask",
   "args": {},
   "textOffset": 0,
-  "result": "Before the cutover (before); Honestly, the font size is just too big. This feature is just too big, and it's it's... Yeah. Also, the memory feature is turned off. Or it's not working for some reason. Yeah. And it just doesn't look consolidated enough.; For the header, the it should be the the back arrow and then it should be the title. But in this case, for home, it should just have my my wolf icon. And then the the title of the... So then my net... You know, the wolf's name. The reconnecting is fine, but... And the workings or idle needs to be next to the title. The git the git stuff, that's... We can remove that for now. It's not necessary.; other: \"Well, I just realized the actual main thing that I need to complete is the thread. I need to fix that because that's not really usable right now. The questionnaire is not how my current version does it. My current version is very good. Where my answer... It expands my floating chat. And it asks my floating chat. And then it expands that. The the whole experience of my floating chat right now with the with the questionnaire is exactly... Almost exactly how I want it.\"",
+  "result": "Before the cutover (before); The font is too large and the panel looks cluttered.; Show a back arrow and then the title. Put the status next to the title.; other: \"Well, I want to finish the thread view first. The questionnaire should expand the chat bar and ask inside it.\"",
   "isError": false,
   "card": {
    "tool": "ask",
@@ -174,7 +174,7 @@
     {
      "id": "thread_header",
      "label": "What should the thread page header show, and in what order?",
-     "description": "Today it uses 'home' for the main wolf. Say what you want, or skip this and I'll propose a layout from the old console's header.",
+     "description": "Today it uses 'home' for the main wolf. Say what you want, or skip this and I'll propose a layout from the previous console's header.",
      "optional": true,
      "kind": "free-text"
     },
@@ -186,12 +186,12 @@
      "kind": "single",
      "options": [
       {
-       "label": "Use 3391 for real work now",
+       "label": "Use 3000 for real work now",
        "value": "use_now",
-       "tradeoff": "You find the real problems fastest, but 3391 is a preview and you may hit rough edges mid-task."
+       "tradeoff": "You find the real problems fastest, but 3000 is a preview and you may hit rough edges mid-task."
       },
       {
-       "label": "Fix items 1\u20134 first, then use it",
+       "label": "Fix items 1–4 first, then use it",
        "value": "fix_first",
        "tradeoff": "It's smoother when you start, but you find the remaining problems later."
       },
@@ -237,13 +237,13 @@
     "value": "before"
    },
    "status_panel": {
-    "value": "Honestly, the font size is just too big. This feature is just too big, and it's it's... Yeah. Also, the memory feature is turned off. Or it's not working for some reason. Yeah. And it just doesn't look consolidated enough."
+    "value": "The font is too large and the panel looks cluttered."
    },
    "thread_header": {
-    "value": "For the header, the it should be the the back arrow and then it should be the title. But in this case, for home, it should just have my my wolf icon. And then the the title of the... So then my net... You know, the wolf's name. The reconnecting is fine, but... And the workings or idle needs to be next to the title. The git the git stuff, that's... We can remove that for now. It's not necessary."
+    "value": "Show a back arrow and then the title. Put the status next to the title."
    },
    "usability_pass": {
-    "value": "Well, I just realized the actual main thing that I need to complete is the thread. I need to fix that because that's not really usable right now. The questionnaire is not how my current version does it. My current version is very good. Where my answer... It expands my floating chat. And it asks my floating chat. And then it expands that. The the whole experience of my floating chat right now with the with the questionnaire is exactly... Almost exactly how I want it.",
+    "value": "Well, I want to finish the thread view first. The questionnaire should expand the chat bar and ask inside it.",
     "other": true
    }
   },
@@ -254,7 +254,7 @@
   "name": "ask",
   "args": {},
   "textOffset": 2461,
-  "result": "Ship all 8 and graduate the feature (ship_all); Build Q\u2192A before the switch (build); yes (Yes); \"Ship the 8, archive the preview task, graduate (ship)\"",
+  "result": "Ship all 8 and graduate the feature (ship_all); Build Q→A before the switch (build); yes (Yes); \"Ship the 8, archive the preview task, graduate (ship)\"",
   "isError": false,
   "card": {
    "tool": "ask",
@@ -274,30 +274,30 @@
       {
        "label": "Ship 5; move the 3 to a post-switch check",
        "value": "split",
-       "tradeoff": "Honest about what's unseen; the feature graduates now, and the 3 live under F18 until checked."
+       "tradeoff": "Honest about what's unseen; the feature graduates now, and the 3 live under feature X until checked."
       }
      ],
      "allowOther": true
     },
     {
      "id": "chat_close",
-     "label": "What about the unbuilt Q\u2192A record and the phone questionnaire?",
-     "description": "Q\u2192A means questionnaire answers shown in the thread, as in the old console. The desktop questionnaire is done.",
+     "label": "What about the unbuilt Q→A record and the phone questionnaire?",
+     "description": "Q→A means questionnaire answers shown in the thread, as in the previous console. The desktop questionnaire is done.",
      "optional": true,
      "kind": "single",
      "options": [
       {
-       "label": "Build Q\u2192A before the switch",
+       "label": "Build Q→A before the switch",
        "value": "build",
-       "tradeoff": "Same as the old console on day one; delays the switch about half a day."
+       "tradeoff": "Same as the previous console on day one; delays the switch about half a day."
       },
       {
-       "label": "Ship the questionnaire task; move Q\u2192A and phone to after launch",
+       "label": "Ship the questionnaire task; move Q→A and phone to after launch",
        "value": "later",
        "tradeoff": "Switch sooner; for a while, answers don't show in the thread and the phone keeps the popup."
       },
       {
-       "label": "Drop Q\u2192A",
+       "label": "Drop Q→A",
        "value": "drop",
        "tradeoff": "Less work; you lose that record for good."
       }
@@ -306,7 +306,7 @@
     },
     {
      "id": "soft_close",
-     "label": "Archive the /tmp-move task and graduate soft cutover?",
+     "label": "Archive the file-move task and graduate soft cutover?",
      "description": "You dropped the move. The proxy keeps running until the switch, then gets retired.",
      "optional": true,
      "kind": "confirm"
@@ -314,7 +314,7 @@
     {
      "id": "polish_close",
      "label": "How do I close the 9 open console polish tasks?",
-     "description": "8 have commits and are on 3391; the read-only preview (ICr2gPn) was replaced by 3391.",
+     "description": "8 have commits and are on 3000; the read-only preview (Ex00008) was replaced by 3000.",
      "optional": true,
      "kind": "single",
      "options": [

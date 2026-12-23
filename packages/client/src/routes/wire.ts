@@ -88,5 +88,5 @@ type LocalKeyRow = {
 /** `GET /v1/keys`: what each key slot has on this machine. Never a value or a mask. */
 export type LocalKeysList = { local: true; keys: LocalKeyRow[] };
 /** `PUT /v1/keys/:slot`: a checked key is saved, a refused one answers `ok: false` (still HTTP 200). */
-export type LocalKeySetResult = { ok: true; slot: string; set: true } | { ok: false; kind: "rejected" | "network" | "unexpected"; reason: string };
+export type LocalKeySetResult = { ok: true; slot: string; set: boolean } | { ok: false; kind: "rejected" | "network" | "unexpected"; reason: string };
 export type LocalKeyRemoveResult = { ok: true; slot: string; set: false } | { ok: false; kind: "env"; reason: string };

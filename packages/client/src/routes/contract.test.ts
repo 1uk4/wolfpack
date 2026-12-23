@@ -57,6 +57,7 @@ describe("placeholder wire types stay in step with the route schemas", () => {
         },
       ],
     });
+    accepts<LocalKeySetResult>("PUT /v1/keys/:slot", "response", { ok: true, slot: "anthropic", set: false }); // a uses-only save on a pack with no key
     accepts<LocalKeySetResult>("PUT /v1/keys/:slot", "response", { ok: false, kind: "rejected", reason: "r" });
     accepts<{ name: string; machine: string }>("POST /v1/wolves", "body", { name: "w", machine: "m" });
     accepts<{ lines: { kind: "decision" | "change" | "finding" | "problem"; text: string }[] }>("POST /v1/work/:id/record", "body", {

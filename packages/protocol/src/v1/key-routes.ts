@@ -44,7 +44,7 @@ export const keyRoutes = (r: RouteBuilder): V1Route[] => [
   r("PUT", "/v1/keys/:slot", {
     body: obj({ key: z.string().min(1).max(1000).optional(), uses: z.record(z.string(), z.boolean()).optional() }),
     response: z.union([
-      obj({ ok: z.literal(true), slot: Id, set: z.literal(true) }),
+      obj({ ok: z.literal(true), slot: Id, set: z.boolean() }),
       obj({ ok: z.literal(false), kind: z.enum(["rejected", "network", "unexpected"]), reason: z.string() }),
     ]),
     minimal: true,

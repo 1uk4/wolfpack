@@ -22,6 +22,8 @@ const EXPECTED = [
   "GET /v1/keys",
   "PUT /v1/keys/:slot",
   "DELETE /v1/keys/:slot",
+  "GET /v1/pack/key-uses",
+  "PUT /v1/pack/key-uses",
   // Wolves
   "GET /v1/wolves",
   "POST /v1/wolves",

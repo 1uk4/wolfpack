@@ -176,7 +176,7 @@ function localApi(over: { set?: boolean; reject?: string; failUses?: boolean; of
         calls.set.push(a);
         if (a.body.uses && over.failUses) throw new Error("wolfd says no");
         if (a.body.uses) uses = { ...uses, ...a.body.uses };
-        if (a.body.uses) return { ok: true, slot: a.path.slot, set: true };
+        if (a.body.uses) return { ok: true, slot: a.path.slot, set };
         if (over.reject) return { ok: false, kind: "rejected", reason: over.reject };
         set = true;
         return { ok: true, slot: a.path.slot, set: true };
@@ -356,6 +356,7 @@ describe("Pack keys: a local pack (no hub)", () => {
     await untick(m2.host, /memory/i);
     await waitFor(() => f.calls.set.length === 1, "the use change");
     assert.deepEqual(f.calls.set[0], { path: { slot: "anthropic" }, body: { uses: { memory: false } } });
+    assert.ok(!/Not saved/.test(text(m2.host)), "a uses-only save on a pack with no key (set: false) shows no error");
     unmountView();
     const bad = localApi({ failUses: true });
     const m3 = await mountView(<PackPage />, { hash: "#/pack?section=keys", api: bad.api });

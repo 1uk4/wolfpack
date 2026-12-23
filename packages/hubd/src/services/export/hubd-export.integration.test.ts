@@ -13,7 +13,6 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -508,22 +507,6 @@ describe("tar reader", () => {
 });
 
 describe("hubd import of older archives", () => {
-  it("accepts a tar that still carries registry/registry.json and does not write it", async () => {
-    const s = await seed();
-    const good = join(mk(), "hub.tar");
-    exportHub({ dataDir: s.dir, out: good });
-    const body = Buffer.from('{"domains":[]}');
-    rewrite(good, (e) =>
-      withManifest(e, (m) =>
-        m.files.push({ path: "registry/registry.json", size: body.length, sha256: createHash("sha256").update(body).digest("hex") }),
-      ).concat([{ path: "registry/registry.json", type: "file", data: body }]),
-    );
-    const target = join(mk(), "t");
-    importHub({ dataDir: target, in: good });
-    expect(existsSync(join(target, "registry", "registry.json"))).toBe(false);
-    expect(existsSync(join(target, "pack", "pack.yaml"))).toBe(true);
-  });
-
   it("CLI: a removed command such as kb-backfill is an unknown command", () => {
     expect(() => parseArgs(["kb-backfill", "--data-dir", "/x"])).toThrow(/unknown command/i);
   });

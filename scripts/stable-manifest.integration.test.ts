@@ -10,6 +10,28 @@ const at = "2026-11-09T12:00:00.000Z";
 const t = (tag: string, sha: string, date: string) => ({ tag, sha, date });
 
 describe("buildManifest", () => {
+  it("ignores retired versions and still follows later 0.2.x tags", () => {
+    const retiredVersions = ["0.9.0"];
+    const main = buildManifest(
+      [
+        t("hubd/v0.9.0-main.7", "a4", "2026-11-20T00:00:00Z"),
+        t("hubd/v0.2.0-main.3", "a3", "2026-12-02T00:00:00Z"),
+        t("hubd/v0.2.1-main.1", "a5", "2026-12-10T00:00:00Z"),
+      ],
+      { repo: REPO, components: ["hubd"], now: at, channel: "main", ref: "r", sha: "s", retiredVersions },
+    );
+    expect(main.components.hubd).toMatchObject({ version: "0.2.1-main.1", sha: "a5" });
+    const stable = buildManifest(
+      [t("hubd/v0.2.0", "b1", "2026-12-03T00:00:00Z"), t("hubd/v0.2.1", "b2", "2026-12-11T00:00:00Z"), t("hubd/v0.9.0", "b3", "2026-11-01T00:00:00Z")],
+      { repo: REPO, components: ["hubd"], now: at, retiredVersions },
+    );
+    expect(stable.components.hubd).toMatchObject({ version: "0.2.1", sha: "b2" });
+  });
+
+  it("refuses a retiredVersions entry that is not X.Y.Z, so a typo cannot silently retire nothing", () => {
+    expect(() => buildManifest([], { repo: REPO, components: ["hubd"], retiredVersions: ["v0.9"] })).toThrow(/not X\.Y\.Z/);
+  });
+
   it("takes each component's highest tag by semver, not by string or date order, and ignores tags that are not <component>/vX.Y.Z", () => {
     const m = buildManifest(
       [

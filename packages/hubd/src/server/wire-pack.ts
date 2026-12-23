@@ -2,7 +2,7 @@
 import { join } from "node:path";
 import { INVENTORY_MAX_ENTRIES, parseTokenScope, type ParsedTokenScope } from "@wolfpack/protocol";
 import { readKeyUses } from "@wolfpack/client/node";
-import { hubKeyUsesFile } from "./routes/pack.js";
+import { hubKeyUsesFile } from "./key-uses-file.js";
 import { HubError } from "./errors.js";
 import { createKbUsage } from "../services/kb/kb-usage.js";
 import { createActivityIngest } from "../services/activity/ingest.js";

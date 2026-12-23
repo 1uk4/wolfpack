@@ -1,4 +1,5 @@
 /** Stores wiring: update manifests, machine keys, prefs, usage, KB settings, and the pack registry (moved verbatim out of createHubServer). */
+import { hubKeyUsesFile } from "./key-uses-file.js";
 import { join } from "node:path";
 import type { AsyncLocalStorage } from "node:async_hooks";
 import { type EventActor } from "@wolfpack/protocol";
@@ -27,7 +28,7 @@ export async function wireStores(opts: HubOptions) {
   };
   const releaseNotes = createReleaseNotes({ fetch: opts.updatesFetch });
   const machineKeys: MachineKeys = createMachineKeys(opts.dataDir);
-  const stt = createStt({ usesFile: `${opts.dataDir}/keys.uses.json`, ...opts.stt });
+  const stt = createStt({ ...opts.stt, usesFile: opts.stt?.usesFile ?? hubKeyUsesFile(opts.dataDir) });
   const prefs = createPrefsStore(opts.dataDir);
   const graphPositions = createGraphPositionsStore(opts.dataDir);
   const usage = createUsageStore({

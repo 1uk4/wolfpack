@@ -1,3 +1,4 @@
+import { hubKeyUsesFile } from "../key-uses-file.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { HubError } from "../errors.js";
 import {
@@ -8,7 +9,7 @@ import {
   PackWolfSchema,
   PRESENCE_CONSOLE_BODY_MAX_BYTES,
 } from "@wolfpack/protocol";
-import { keyUsesFileFor, readKeyUses, writeKeyUses } from "@wolfpack/client/node";
+import { readKeyUses, writeKeyUses } from "@wolfpack/client/node";
 import { CAPABILITIES, providerForSlot, usesOf } from "@wolfpack/client/runtime";
 import { gradePackHealth } from "../../services/health/pack-health.js";
 import { noLocal, type PackReply } from "./pack-routes.js";
@@ -214,9 +215,6 @@ const putConsolePresence: Handler = async (ctx, { req, res, params, identity }) 
   if (r === "full") throw new HubError("busy", "too many console entries");
   return send(res, 200, { ok: true });
 };
-
-/** The pack-wide ticks live next to the hub's own data (hubd's stt reads the same file per mint). */
-export const hubKeyUsesFile = (dataDir: string): string => keyUsesFileFor(`${dataDir}/keys`);
 
 const getKeyUses: Handler = async (ctx, { res, identity }) => {
   ctx.gates.deviceCaller(identity);

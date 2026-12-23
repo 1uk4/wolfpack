@@ -24,7 +24,7 @@ describe("wolfpack up", () => {
     const b = scaffoldWolf({ home, wolf: "scout", subscription: false });
     expect(b.created).toBe(false);
     expect(fs.readFileSync(path.join(a.dir, "agent/AGENTS.md"), "utf8")).toBe("mine");
-    expect(fs.readFileSync(path.join(a.dir, "wolf.yaml"), "utf8")).toContain("name: scout\n");
+    expect(fs.readFileSync(path.join(a.dir, "wolf.yaml"), "utf8")).toContain('name: "scout"\n');
   });
 
   it("drops inherited hub settings so a local wolfd does no hub lookups", () => {

@@ -13,9 +13,10 @@ describe("local pack helpers", () => {
     expect(readEnvKey("export ANTHROPIC_API_KEY=\n", k)).toBeUndefined();
     expect(readEnvKey("OTHER=x\n", k)).toBeUndefined();
   });
-  it("honours the up port env overrides and ignores bad ones", () => {
+  it("honours the up port env overrides and rejects bad ones", () => {
     expect(localPackPorts({})).toEqual({ wolfd: 3141, console: 3300 });
-    expect(localPackPorts({ WOLFPACK_UP_WOLFD_PORT: "3941", WOLFPACK_UP_CONSOLE_PORT: "x" })).toEqual({ wolfd: 3941, console: 3300 });
+    expect(localPackPorts({ WOLFPACK_UP_WOLFD_PORT: "3941" })).toEqual({ wolfd: 3941, console: 3300 });
+    expect(() => localPackPorts({ WOLFPACK_UP_CONSOLE_PORT: "x" })).toThrow('WOLFPACK_UP_CONSOLE_PORT: "x" is not a port (1-65535)');
   });
   it("sees a wildcard listener as busy", async () => {
     const s = net.createServer();

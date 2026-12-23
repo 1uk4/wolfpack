@@ -13,6 +13,7 @@ import type { CSSProperties, MouseEvent, ReactNode } from "react";
 import type { AnyThreadSummary } from "@wolfpack/protocol";
 import type { NavEntry, NavGroup, SystemManifest } from "../manifest";
 import { useLayout } from "../panes/pane-context";
+import { useIsWide } from "../ui/use-media";
 import { cn } from "../ui/cn";
 import { Hint } from "../ui/hint";
 import { WolfpackMark } from "../ui/wolfpack-mark";
@@ -299,6 +300,8 @@ export function Sidebar({
   const phone = variant === "phone";
   /** `page`: only the session list (search, wolf groups, Den), full width, for the Threads page. */
   const page = variant === "page";
+  /** The page copy of the Pack panel shows on the phone only: at md+ the side sidebar already has one. */
+  const wide = useIsWide();
   const { layout, ctl } = useLayout();
   const [open, setOpen] = useState(() => readSidebarOpen(storage()));
   const [collapsed, setCollapsed] = useState<string[]>(() => readCollapsedWolves(storage()));
@@ -726,6 +729,11 @@ export function Sidebar({
                 {denHeaders.map(header)}
               </div>
             ) : null}
+          </div>
+        ) : null}
+        {page && !wide ? (
+          <div className="mt-2 pb-24">
+            <PackPanel />
           </div>
         ) : null}
       </div>

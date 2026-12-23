@@ -368,6 +368,11 @@ describe("sidebar: search, instant turn state, old pins, phone list", () => {
     assert.deepEqual((store.get("console.sidebar") as { wolfPrefs: unknown }).wolfPrefs, { pinned: [], hidden: [] });
   });
 
+  it("the side sidebar shows the Pack panel once", async () => {
+    const m = await mountView(view, { hash: "#/work", api, prefs });
+    assert.equal(m.host.querySelectorAll("[data-testid=pack-panel]").length, 1);
+  });
+
   it("the phone list opens a thread in the focused pane and then closes itself", async () => {
     let closed = 0;
     const phoneView = (
@@ -389,6 +394,7 @@ describe("sidebar: search, instant turn state, old pins, phone list", () => {
       row.click();
       await tick();
     });
+    assert.equal(m.host.querySelectorAll("[data-testid=pack-panel]").length, 1, "the phone list carries one Pack panel");
     assert.equal(focusRoute(m.host), "/threads?id=t2");
     assert.equal(closed, 1);
   });

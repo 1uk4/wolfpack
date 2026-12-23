@@ -66,8 +66,10 @@ function Ready({ runtime, systems, link }: { runtime: Runtime; systems: readonly
   );
   useEffect(() => () => gate.dispose(), [gate]);
   const gatePhase = useSyncExternalStore(gate.subscribe, gate.get, gate.get);
-  const unreachable = gatePhase === "page" && auth.paired;
-  const pending = gatePhase === "pending" && auth.paired;
+  // The pair route and an in-flight pairing link always win over the gate: pairing must work even with a token and an unreachable hub.
+  const pairing = path.startsWith("/pair") || !link.settled;
+  const unreachable = gatePhase === "page" && auth.paired && !pairing;
+  const pending = gatePhase === "pending" && auth.paired && !pairing;
   useEffect(() => {
     const to = routeGate({ paired: auth.paired, path, offlineRepair: auth.offlineRepair === true, linkPending: !link.settled });
     if (to !== null) window.location.hash = `#${to}`;

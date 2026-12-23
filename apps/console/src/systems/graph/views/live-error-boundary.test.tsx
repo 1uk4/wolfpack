@@ -7,11 +7,11 @@ import { parseHTML } from "linkedom";
 
 const dom = parseHTML("<html><body></body></html>");
 Object.assign(globalThis, { window: dom.window, document: dom.document, Element: dom.window.Element, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
-const { LiveErrorBoundary } = await import("./LiveErrorBoundary.tsx");
+const { LiveErrorBoundary } = await import("./live-error-boundary.tsx");
 
 function Boom(): never { throw new Error("live layer bug"); }
 
-describe("LiveErrorBoundary", () => {
+describe("live-error-boundary", () => {
 	it("renders nothing and logs once when a live child throws, leaving siblings alone", async () => {
 		const host = document.createElement("div");
 		document.body.appendChild(host);

@@ -1,5 +1,5 @@
 /** Seam: src/shared/ui/layout.tsx rendered to markup. Misses real layout (browser check). */
-import "../../helpers/dom.ts";
+import "../../testing/dom";
 import React from "react";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

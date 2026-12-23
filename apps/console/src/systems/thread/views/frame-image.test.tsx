@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { createRoot } from "react-dom/client";
 
-const { FrameReader } = await import("./FrameReader.tsx");
+const { FrameReader } = await import("./frame-reader.tsx");
 const PNG = "data:image/png;base64,AAAA";
 
 const roots: Array<ReturnType<typeof createRoot>> = [];

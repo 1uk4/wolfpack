@@ -6,7 +6,7 @@ export * from "./rules.js";
 export * from "./work-log.js";
 export * from "./work-tidy.js";
 export * from "./record/clip.js";
-export * from "./links/workLinks.js";
+export * from "./links/work-links.js";
 export * from "./ship/file-observation.js";
 export * from "./ship/graduation-holders.js";
 export * from "./work-id.js";

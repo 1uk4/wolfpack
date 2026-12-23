@@ -8,7 +8,7 @@ import React from "react";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { GraphChrome } from "./GraphChrome.tsx";
+import { GraphChrome } from "./graph-chrome.tsx";
 import { firstTokenHex, toHex, tokenHex } from "./token-hex.ts";
 import { DEFAULT_RENDER_SETTINGS } from "../model/render-settings.ts";
 

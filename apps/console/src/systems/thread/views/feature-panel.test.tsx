@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
-const { FeatureProgressPanel } = await import("./FeatureProgress.tsx");
+const { FeatureProgressPanel } = await import("./feature-progress.tsx");
 const { featureGraphOf } = await import("../model/feature-progress.ts");
 
 const kid = (id: string, stage: string, dependsOn: string[] = []) => ({ id, title: `Task ${id}`, kind: "task", stage, dependsOn });

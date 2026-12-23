@@ -1,12 +1,12 @@
 /** A row shows an icon named by its type (title and aria-label), the wolf mark, a ×N count, and fills the width. */
-import "../../helpers/dom.ts";
+import "../../../testing/dom";
 import React, { act } from "react";
 (globalThis as Record<string, unknown>).React = React;
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { createRoot, type Root } from "react-dom/client";
 
-const { ActivityHistoryView } = await import("./ActivityHistoryView.tsx");
+const { ActivityHistoryView } = await import("./activity-history-view.tsx");
 let root: Root | null = null;
 afterEach(async () => { if (root) await act(async () => root!.unmount()); root = null; document.body.innerHTML = ""; });
 

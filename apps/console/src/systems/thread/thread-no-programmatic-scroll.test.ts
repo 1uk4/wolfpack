@@ -13,6 +13,6 @@ test("focusing the docked composer never scrolls the page columns (XJRxsbs)", ()
 
 test("thread columns that must never scroll use overflow-clip, not overflow-hidden", () => {
 	assert.match(src("shared/shell/shell.tsx"), /h-app flex-col overflow-clip/);
-	assert.match(src("systems/thread/views/ThreadPage.tsx"), /flex-1 flex-col overflow-clip" style=\{statusPanel/);
-	assert.match(src("systems/thread/views/ask/AskMounts.tsx"), /flex-col overflow-clip bg-card/);
+	assert.match(src("systems/thread/views/thread-page.tsx"), /flex-1 flex-col overflow-clip" style=\{statusPanel/);
+	assert.match(src("systems/thread/views/ask/ask-mounts.tsx"), /flex-col overflow-clip bg-card/);
 });

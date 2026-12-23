@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { mountView, text, unmountView } from "../../../testing/mount-view.tsx";
 
-const { ContextChip } = await import("./ContextChip.tsx");
+const { ContextChip } = await import("./context-chip.tsx");
 const { isPanelOpen } = await import("../model/panel-host.ts");
 afterEach(() => unmountView());
 

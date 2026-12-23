@@ -1,5 +1,5 @@
 /** Seam: src/shared/ui/tabs.tsx in a linkedom document. Misses visuals and overflow scrolling. */
-import "../../helpers/dom.ts";
+import "../../testing/dom";
 import React, { act } from "react";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

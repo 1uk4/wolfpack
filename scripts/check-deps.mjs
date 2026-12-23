@@ -22,7 +22,7 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SOURCE = /\.(ts|tsx|mts|js|mjs|cjs)$/;
-const SKIP_DIRS = new Set(["dist", "node_modules", ".next", "fixtures"]);
+const SKIP_DIRS = new Set(["dist", "node_modules", ".next", "fixtures", "__fixtures__"]);
 const FIELDS = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"];
 const BUILTINS = new Set(builtinModules.map((m) => m.split("/")[0]));
 const IMPORT_RES = [

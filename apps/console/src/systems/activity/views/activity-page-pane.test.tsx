@@ -15,7 +15,7 @@ win.location = { hash: "#/~p=%2Fthreads%3Fverb%3Dwrong~%2Factivity%3Fverb%3Dship
 win.history = { state: null, pushState() {}, replaceState() {} };
 Object.assign(globalThis, { window: dom.window, document: dom.document, Element: dom.window.Element, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
 
-const { ActivityPage } = await import("./ActivityPage.tsx");
+const { ActivityPage } = await import("./activity-page.tsx");
 const { RuntimeContext } = await import("../../../shared/app/app.tsx");
 const { PaneProvider, PaneScope } = await import("../../../shared/panes/pane-context.tsx");
 const { QueryClientProvider } = await import("@tanstack/react-query");

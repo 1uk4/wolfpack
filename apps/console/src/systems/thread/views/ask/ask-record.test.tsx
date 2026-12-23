@@ -12,7 +12,7 @@ Object.assign(globalThis, { window: dom.window, document: dom.document, IS_REACT
 for (const k of ["KeyboardEvent", "Event", "HTMLElement", "Node"] as const) (globalThis as Record<string, unknown>)[k] = (dom.window as unknown as Record<string, unknown>)[k];
 
 const { createRoot } = await import("react-dom/client");
-const { AskRecord } = await import("./AskRecord.tsx");
+const { AskRecord } = await import("./ask-record.tsx");
 
 let root: Root | null = null;
 afterEach(() => {
@@ -38,7 +38,7 @@ const show = (props: Record<string, unknown>): HTMLElement => {
 	return host;
 };
 
-describe("AskRecord", () => {
+describe("ask-record", () => {
 	it("shows one Q → A line per question under an 'answered' header", () => {
 		const host = show({ closed: "answered", answer: { b: { value: true } }, pageAnswers: { a: { value: "Ada" } } });
 		const lines = [...host.querySelectorAll("[data-testid=ask-record-line]")].map((l) => l.textContent);

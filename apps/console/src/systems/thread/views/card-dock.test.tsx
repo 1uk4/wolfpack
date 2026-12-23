@@ -14,7 +14,7 @@ Object.assign(globalThis, { matchMedia: () => ({ matches: true, addEventListener
 (dom.window as unknown as Record<string, unknown>).matchMedia = (globalThis as Record<string, unknown>).matchMedia;
 
 const { createRoot } = await import("react-dom/client");
-const { CardDock } = await import("./CardDock.tsx");
+const { CardDock } = await import("./card-dock.tsx");
 
 let root: Root | null = null;
 afterEach(() => { if (root) act(() => root!.unmount()); root = null; document.body.innerHTML = ""; });
@@ -29,7 +29,7 @@ const mount = (onAnswer: () => Promise<void>) => {
 };
 const answerBtn = (host: HTMLElement) => [...host.querySelectorAll("button")].find((b) => /^Answer/.test(b.textContent ?? ""))!;
 
-describe("CardDock", () => {
+describe("card-dock", () => {
 	it("sends one answer when Answer is pressed twice before the hub replies, then frees the card on failure", async () => {
 		let calls = 0;
 		let fail: (e: Error) => void = () => {};

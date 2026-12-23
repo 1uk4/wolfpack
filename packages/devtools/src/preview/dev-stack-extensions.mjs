@@ -15,7 +15,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const SKIP_DIRS = new Set(["node_modules", "dist", "fixtures", ".turbo"]);
+const SKIP_DIRS = new Set(["node_modules", "dist", "fixtures", "__fixtures__", ".turbo"]);
 const isTest = (f) => /\.test\.[cm]?[tj]sx?$/.test(f);
 
 /** Newest mtime (ms) of the non-test files under `dir`; 0 when it has none. Memoized per call via `cache`. */

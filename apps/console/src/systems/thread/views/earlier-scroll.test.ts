@@ -1,7 +1,7 @@
 /** Seam: src/systems/thread/views/EarlierScroll (pure rules): when the top trigger fires and where the scroll lands after a page loads. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { armedAfter, restoredScrollTop, shouldLoadEarlier } from "./EarlierScroll.ts";
+import { armedAfter, restoredScrollTop, shouldLoadEarlier } from "./earlier-scroll.ts";
 
 describe("earlier-scroll rules", () => {
 	it("arms only once the list has been within 48px of the bottom", () => {

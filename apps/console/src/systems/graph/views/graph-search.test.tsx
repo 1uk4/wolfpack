@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { GraphSearch, buildSearchResults } from "./GraphSearch.tsx";
+import { GraphSearch, buildSearchResults } from "./graph-search.tsx";
 import type { KbGraphNode } from "../model/kb-types.ts";
 
 const n = (o: Partial<KbGraphNode> & Pick<KbGraphNode, "id" | "kind" | "label">): KbGraphNode => ({ depth: 2, domain: "wolfpack", ...o }) as KbGraphNode;
@@ -53,7 +53,7 @@ describe("buildSearchResults", () => {
 	});
 });
 
-describe("GraphSearch", () => {
+describe("graph-search", () => {
 	it("renders the box with the approved placeholder and no list until it has focus", () => {
 		const html = renderToStaticMarkup(
 			createElement(GraphSearch, { query: "graph", onQuery() {}, nodes: [n({ id: "ent:e1", kind: "entry", label: "Graph" })], onPick() {}, inputRef: { current: null }, narrow: false }),

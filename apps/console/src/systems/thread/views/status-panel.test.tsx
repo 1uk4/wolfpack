@@ -13,14 +13,14 @@ Object.assign(globalThis, { window: dom.window, document: dom.document, IS_REACT
 const mem = new Map<string, string>();
 (globalThis as Record<string, unknown>).localStorage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) };
 
-const { StatusPanel } = await import("./StatusPanel.tsx");
+const { StatusPanel } = await import("./status-panel.tsx");
 const store = await import("../model/pin-store.ts");
 
 let root: Root | null = null;
 beforeEach(() => { mem.clear(); store.resetPinStore(); });
 afterEach(() => { if (root) act(() => root!.unmount()); root = null; document.body.innerHTML = ""; });
 
-describe("StatusPanel", () => {
+describe("status-panel", () => {
 	it("is collapsed by default, expands on tap and unpins a pin", async () => {
 		store.pin("t", { kind: "kb", id: "e1", title: "Lamp notes", pinnedBy: "owner" });
 		const host = document.createElement("div");

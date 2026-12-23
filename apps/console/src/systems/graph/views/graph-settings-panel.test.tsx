@@ -5,7 +5,7 @@ import React from "react";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { GraphSettingsPanel } from "./GraphSettingsPanel.tsx";
+import { GraphSettingsPanel } from "./graph-settings-panel.tsx";
 import { DEFAULT_RENDER_SETTINGS } from "../model/render-settings.ts";
 
 const render = (live: boolean) =>
@@ -13,7 +13,7 @@ const render = (live: boolean) =>
 		<GraphSettingsPanel settings={{ ...DEFAULT_RENDER_SETTINGS, live: { ...DEFAULT_RENDER_SETTINGS.live, enabled: live } }} changeSettings={() => {}} domains={[{ name: "acme", label: "Acme" }]} />,
 	);
 
-describe("GraphSettingsPanel", () => {
+describe("graph-settings-panel", () => {
 	it("shows Show, Layout and Advanced, and the Live activity card only while Live is on", () => {
 		const on = render(true);
 		for (const t of ["Spread", "Region softness", "Work items", "Labels", "Live activity", "Advanced", "Motion"]) assert.ok(on.includes(t), t);

@@ -10,7 +10,7 @@ import { parseHTML } from "linkedom";
 const dom = parseHTML("<html><body></body></html>");
 Object.assign(globalThis, { window: dom.window, document: dom.document, Element: dom.window.Element, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
 
-const { ActivityHistoryView } = await import("./ActivityHistoryView.tsx");
+const { ActivityHistoryView } = await import("./activity-history-view.tsx");
 const { OpenerContext } = await import("../../../shared/app/subagent-opener.ts");
 const { default: graph } = await import("../../graph/index.ts");
 const { default: activity } = await import("../index.ts");

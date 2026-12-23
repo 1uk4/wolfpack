@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
-const { ComposerControls } = await import("./ComposerControls.tsx");
+const { ComposerControls } = await import("./composer-controls.tsx");
 const { createThreadSettings } = await import("../model/thread-settings.ts");
 
 describe("ComposerControls tier picker", () => {

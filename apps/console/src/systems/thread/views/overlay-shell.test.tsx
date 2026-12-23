@@ -10,7 +10,7 @@ import { parseHTML } from "linkedom";
 const dom = parseHTML("<html><body></body></html>");
 Object.assign(globalThis, { window: dom.window, document: dom.document, IS_REACT_ACT_ENVIRONMENT: true, getComputedStyle: () => ({ getPropertyValue: () => "" }) });
 
-const { OverlayShell } = await import("./OverlayShell.tsx");
+const { OverlayShell } = await import("./overlay-shell.tsx");
 
 let root: Root | null = null;
 afterEach(() => {
@@ -32,7 +32,7 @@ function Stack(): React.ReactNode {
 	) : null;
 }
 
-describe("OverlayShell", () => {
+describe("overlay-shell", () => {
 	it("closes the innermost overlay on each Esc and the close button closes its own", async () => {
 		const host = document.createElement("div");
 		document.body.appendChild(host);

@@ -53,7 +53,7 @@ async function show(api: Api, wait = true): Promise<HTMLElement> {
 	return host;
 }
 
-describe("ThreadPage", () => {
+describe("thread-page", () => {
 	it("publishes a pending paged ask to the bar while the page is open and withdraws it on leaving (TH-01.10)", async () => {
 		const paged = { callId: "c1", threadId: "howler/f1", raisedAt: "2026-12-03T09:00:00.000Z", card: { tool: "ask", paged: true, steps: [{ fields: ["q"] }], fields: [{ id: "q", kind: "free-text", label: "Why?" }] } };
 		await show(apiWith(async () => ({ ...detail, pendingCards: [paged] }) as never));

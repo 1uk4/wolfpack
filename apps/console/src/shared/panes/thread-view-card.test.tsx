@@ -17,7 +17,7 @@ Object.assign(dom.window, { localStorage, location: loc, history: hist });
 
 const { PaneHost } = await import("./pane-host.tsx");
 const { PaneProvider } = await import("./pane-context.tsx");
-const { ViewCard } = await import("../../systems/thread/views/ViewCard.tsx");
+const { ViewCard } = await import("../../systems/thread/views/view-card.tsx");
 type Systems = Parameters<typeof PaneHost>[0]["systems"];
 
 const WorkCard = () => <ViewCard data={{ kind: "work", id: "work-wolfpack-AbC1234", title: "Fix the bar" }} />;

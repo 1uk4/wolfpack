@@ -179,7 +179,7 @@ describe("Knowledge heading jumps", () => {
 	});
 });
 
-const { KnowledgeDock } = await import("../../graph/views/KnowledgeDock.tsx");
+const { KnowledgeDock } = await import("../../graph/views/knowledge-dock.tsx");
 const PANELS = ["kb", "memory", "activity"].map((id) => ({ id, label: id.toUpperCase(), view: () => <p data-body={id}>{id} body</p> }));
 const tabsOf = (h: Element) => [...h.querySelectorAll("[role=tab]")].map((t) => `${t.textContent}:${t.getAttribute("aria-selected")}`);
 

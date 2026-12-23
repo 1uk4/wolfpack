@@ -10,7 +10,7 @@ const api = { wolves: { list: async () => ({ items: [{ name: "howler", status: "
 const views = [{ id: "activity", label: "Activity", view: () => <p>a</p> }, { id: "memory", label: "Memory", view: () => <p>m</p> }];
 const props = { views, open: true, onClose: () => {}, onTabChange: () => {}, layout: "side" as const };
 
-describe("PanelHost", () => {
+describe("panel-host", () => {
 	it("Open in Knowledge links to #/kb with the current tab and the scope's node selected", async () => {
 		const m = await mountView(<PanelHost {...props} tab="memory" scope={{ wolf: "howler", feature: "f1" }} knowledgeLink />, { hash: "#/", api });
 		assert.equal(m.host.querySelector("a[aria-label='Open in Knowledge']")?.getAttribute("href"), "#/kb?tab=memory&focus=thr%3Ahowler%2Ff1");

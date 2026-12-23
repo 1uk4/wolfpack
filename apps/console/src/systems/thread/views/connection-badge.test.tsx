@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { createRoot } from "react-dom/client";
 
-const { ConnectionBadge } = await import("./ConnectionBadge.tsx");
+const { ConnectionBadge } = await import("./connection-badge.tsx");
 
 it("shows no visible text and names each state in aria-label and title", async () => {
 	const host = dom.document.createElement("div");

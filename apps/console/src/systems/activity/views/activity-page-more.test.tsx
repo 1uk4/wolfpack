@@ -12,7 +12,7 @@ const win = dom.window as unknown as Record<string, unknown>;
 win.location = { hash: "" };
 Object.assign(globalThis, { window: dom.window, document: dom.document, Element: dom.window.Element, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
 
-const { ActivityPage } = await import("./ActivityPage.tsx");
+const { ActivityPage } = await import("./activity-page.tsx");
 const { QueryClientProvider } = await import("@tanstack/react-query");
 const { createQueryClient } = await import("../../../shared/query/query-client.ts");
 const { RuntimeContext } = await import("../../../shared/app/app.tsx");

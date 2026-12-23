@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const files = execFileSync("git", ["ls-files", "src/systems/thread"], { cwd: root, encoding: "utf8" })
 	.split("\n")
-	.filter((f) => /\.(ts|tsx)$/.test(f));
+	.filter((f) => /\.(ts|tsx)$/.test(f) && !/\.test\.tsx?$|\/(testing|__fixtures__)\//.test(f));
 
 describe("src/systems/thread", () => {
 	it("tracks source files to check", () => {

@@ -1,5 +1,5 @@
 /** Seam: src/shared/ui/controls.tsx (Switch, Slider) in a linkedom document. Misses pointer drags and visuals. */
-import "../../helpers/dom.ts";
+import "../../testing/dom";
 import React, { act } from "react";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

@@ -8,7 +8,7 @@ import React from "react";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ToolGroup, ToolRow, truncateResult } from "../views/ToolRow.tsx";
+import { ToolGroup, ToolRow, truncateResult } from "../views/tool-row.tsx";
 import { renderItems, runOpen, stripCd, summarizeArgs, summarizeGroup, toolEntryOf } from "./tool-rows.ts";
 import { cardsOfThread, foldCardEvent } from "./thread-cards.ts";
 import { projectMessages } from "./project.ts";
@@ -96,7 +96,7 @@ describe("tool rows: summaries and statuses", () => {
 	});
 });
 
-describe("ToolRow", () => {
+describe("tool-row", () => {
 	it("is a collapsed one-liner with name, summary and status; the result is truncated", () => {
 		const entry = { callId: "c1", name: "bash", summary: "ls -la", status: "done" as const, result: LONG };
 		const html = renderToStaticMarkup(<ToolRow entry={entry} />);

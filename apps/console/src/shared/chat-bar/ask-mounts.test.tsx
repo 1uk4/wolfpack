@@ -13,7 +13,7 @@ Object.assign(globalThis, { window: dom.window, document: dom.document, IS_REACT
 for (const k of ["KeyboardEvent", "Event", "HTMLElement", "Node", "HTMLInputElement", "HTMLTextAreaElement"] as const) (globalThis as Record<string, unknown>)[k] = (dom.window as unknown as Record<string, unknown>)[k];
 
 const { createRoot } = await import("react-dom/client");
-const { Sheet } = await import("../../systems/thread/views/ask/AskMounts.tsx");
+const { Sheet } = await import("../../systems/thread/views/ask/ask-mounts.tsx");
 const { QueryClientProvider } = await import("@tanstack/react-query");
 const { createQueryClient } = await import("../query/query-client.ts");
 const { RuntimeContext } = await import("../app/app.tsx");

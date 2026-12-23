@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { mountView, text, unmountView } from "../../../testing/mount-view.tsx";
 
-const { TurnTimer } = await import("./HeaderItems.tsx");
+const { TurnTimer } = await import("./header-items.tsx");
 afterEach(() => unmountView());
 
 const ctxOf = (thread: object, status = "ready") => ({ snapshot: { thread, status } }) as never;

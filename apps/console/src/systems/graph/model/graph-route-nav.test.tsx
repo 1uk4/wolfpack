@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { computeWorkRoute, cursorNext, startCursor } from "./work-route.ts";
-import { RouteNav } from "../views/GraphRouteNav.tsx";
+import { RouteNav } from "../views/graph-route-nav.tsx";
 
 // Two tasks both needed by a feature: a parallel step, then the feature.
 const nodes = [

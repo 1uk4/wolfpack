@@ -5,7 +5,7 @@ import React from "react";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ToolRow } from "./ToolRow.tsx";
+import { ToolRow } from "./tool-row.tsx";
 
 const draw = (result: string): string => renderToStaticMarkup(<ToolRow entry={{ callId: "c1", name: "thread_open", summary: "x", status: "done", result }} />);
 

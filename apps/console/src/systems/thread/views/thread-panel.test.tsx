@@ -8,7 +8,7 @@ let wide = true;
 (globalThis as Record<string, unknown>).localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
 (globalThis.window as unknown as Record<string, unknown>).matchMedia = () => ({ matches: wide, addEventListener() {}, removeEventListener() {} });
 
-const { PanelHost, PanelToggle } = await import("./PanelHost.tsx");
+const { PanelHost, PanelToggle } = await import("./panel-host.tsx");
 const { SystemsContext } = await import("../../../shared/slots.tsx");
 const { setPanelOpen } = await import("../model/panel-host.ts");
 afterEach(unmountView);

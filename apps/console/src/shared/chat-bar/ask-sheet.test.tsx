@@ -15,7 +15,7 @@ for (const k of ["KeyboardEvent", "Event", "HTMLElement", "Node", "HTMLInputElem
 
 const { createRoot } = await import("react-dom/client");
 const { V1ClientError } = await import("@wolfpack/client");
-const { AskSheet } = await import("../../systems/thread/views/ask/AskSheet.tsx");
+const { AskSheet } = await import("../../systems/thread/views/ask/ask-sheet.tsx");
 const { QueryClientProvider } = await import("@tanstack/react-query");
 const { createQueryClient } = await import("../query/query-client.ts");
 const { RuntimeContext } = await import("../app/app.tsx");
@@ -80,7 +80,7 @@ const answer = async (host: HTMLElement, text: string) => {
 const shownQid = (host: HTMLElement) => host.querySelector("[data-testid=ask-question]")!.getAttribute("data-qid");
 const press = (host: HTMLElement, name: RegExp) => act(async () => { button(host, name).click(); });
 
-describe("AskSheet", () => {
+describe("ask-sheet", () => {
 	it("Submit on the last page posts once even when pressed twice, with the page's answers", async () => {
 		let release: () => void = () => {};
 		const { host, calls } = await show({ submit: () => new Promise((r) => { release = () => r({}); }) });

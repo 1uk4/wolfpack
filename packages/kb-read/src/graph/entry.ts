@@ -1,7 +1,7 @@
 /** One KB entry for the reader: body, frontmatter, outgoing wikilinks (with existence) and backlinks. */
 import { join } from "node:path";
 import { isSafeSegment } from "@wolfpack/kb-core/safe-path";
-import { wikilinkTargets } from "@wolfpack/kb-core/knowledgeLint";
+import { wikilinkTargets } from "@wolfpack/kb-core/knowledge-lint";
 import type { KbRoots } from "@wolfpack/kb-core/paths";
 import { listDomainDirs } from "./build.js";
 import { readDigestSections, readMarkdownDir, readRelations, str, type DigestSection } from "./read.js";

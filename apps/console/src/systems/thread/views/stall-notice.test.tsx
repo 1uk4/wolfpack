@@ -10,7 +10,7 @@ import { parseHTML } from "linkedom";
 const dom = parseHTML("<html><body></body></html>");
 Object.assign(globalThis, { window: dom.window, document: dom.document, IS_REACT_ACT_ENVIRONMENT: true });
 
-const { StallNotice } = await import("./StallNotice.tsx");
+const { StallNotice } = await import("./stall-notice.tsx");
 
 let root: Root | null = null;
 afterEach(() => { if (root) act(() => root!.unmount()); root = null; document.body.innerHTML = ""; mock.timers.reset(); });
@@ -19,7 +19,7 @@ const snap = (parts: unknown[], connection = "live") => ({ status: "streaming", 
 const text = { type: "text", text: "hi" };
 const bash = { type: "tool-bash", toolName: "bash", toolCallId: "c1", state: "input-available" };
 
-describe("StallNotice", () => {
+describe("stall-notice", () => {
 	it("shows on a page opened mid-turn: thread busy, snapshot status ready, tool part open", async () => {
 		mock.timers.enable({ apis: ["setInterval", "Date"], now: 2_000_000 });
 		const host = document.createElement("div");

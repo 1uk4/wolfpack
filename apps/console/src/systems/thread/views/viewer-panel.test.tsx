@@ -14,7 +14,7 @@ Object.assign(globalThis, { window: dom.window, document: dom.document, IS_REACT
 (dom.window as unknown as Record<string, unknown>).localStorage = localStorage;
 (dom.window as unknown as Record<string, unknown>).matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });
 
-const { ViewerPanel } = await import("./ViewerPanel.tsx");
+const { ViewerPanel } = await import("./viewer-panel.tsx");
 const vs = await import("../../../shared/viewer/viewer-store.ts");
 const pins = await import("../model/pin-store.ts");
 
@@ -37,9 +37,9 @@ async function show(objects?: unknown[]): Promise<HTMLElement> {
 const q = (h: HTMLElement, id: string) => h.querySelector(`[data-testid='${id}']`) as HTMLElement | null;
 const click = (el: Element | null) => act(async () => { (el as HTMLElement).click(); });
 
-describe("ViewerPanel", () => {
+describe("viewer-panel", () => {
 	it("a show_view card opens its object in the viewer through the panel host (TH-08.4)", async () => {
-		const { ViewCard } = await import("./ViewCard.tsx");
+		const { ViewCard } = await import("./view-card.tsx");
 		const { registerPanelProvider } = await import("../model/panel-host.ts");
 		const opened: unknown[] = [];
 		const off = registerPanelProvider({ available: (id) => id === "viewer", open: (id, props) => void opened.push([id, props]) });

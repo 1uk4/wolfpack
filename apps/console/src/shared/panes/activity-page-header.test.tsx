@@ -14,7 +14,7 @@ Object.assign(dom.window, { localStorage: { getItem: (k: string) => mem.get(k) ?
 
 const { PaneHost } = await import("./pane-host.tsx");
 const { PaneProvider } = await import("./pane-context.tsx");
-const { ActivityPage } = await import("../../systems/activity/views/ActivityPage.tsx");
+const { ActivityPage } = await import("../../systems/activity/views/activity-page.tsx");
 const { RuntimeContext } = await import("../app/app.tsx");
 const { QueryClientProvider } = await import("@tanstack/react-query");
 const { createQueryClient } = await import("../query/query-client.ts");

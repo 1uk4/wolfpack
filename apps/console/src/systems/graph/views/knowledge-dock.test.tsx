@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { act } from "react";
 
-const { KnowledgeDock } = await import("./KnowledgeDock.tsx");
+const { KnowledgeDock } = await import("./knowledge-dock.tsx");
 
 afterEach(unmountView);
 

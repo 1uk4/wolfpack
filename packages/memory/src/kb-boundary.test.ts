@@ -48,13 +48,13 @@ describe("memory and the KB (the port boundary)", () => {
   const rel = (f: string) => relative(MEMORY_SRC, f);
 
   it("memory imports no delivery code from the KB package: filing is KbPort.submit, receipts and the hash check are port reads", () => {
-    const DELIVERY = ["emitDelta", "tryEmitDelta", "renderContribution", "contributionFileName", "readReceipts", "checkContributions", "postContribution"];
+    const DELIVERY = ["emit-delta", "tryEmitDelta", "renderContribution", "contributionFileName", "readReceipts", "checkContributions", "postContribution"];
     const bad = files.flatMap((f) => kbImports(readFileSync(f, "utf-8")).filter((n) => DELIVERY.includes(n)).map((n) => `${rel(f)}: ${n}`));
     expect(bad).toEqual([]);
   });
 
   it("a dynamic import of the KB package is held to the same rule: no delivery symbol in a file that loads it dynamically", () => {
-    const DELIVERY = ["emitDelta", "tryEmitDelta", "renderContribution", "contributionFileName", "readReceipts", "checkContributions", "postContribution"];
+    const DELIVERY = ["emit-delta", "tryEmitDelta", "renderContribution", "contributionFileName", "readReceipts", "checkContributions", "postContribution"];
     const bad = files.flatMap((f) => {
       const t = code(readFileSync(f, "utf-8"));
       if (!/import\(\s*["']@wolfpack\/kb(?![-\w])/.test(t)) return [];

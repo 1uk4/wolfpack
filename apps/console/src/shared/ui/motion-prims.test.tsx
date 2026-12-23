@@ -1,5 +1,5 @@
 /** Seam: shared/ui motion.ts, progress-ring, page-loader, working-shimmer rendered to markup. Misses the actual animation. */
-import "../../helpers/dom.ts";
+import "../../testing/dom";
 import React from "react";
 import assert from "node:assert/strict";
 import { describe, it, afterEach } from "node:test";

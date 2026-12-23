@@ -1,5 +1,5 @@
 /** Seam: src/shared/ui/dismiss.ts: layered Esc stack and scrim dismissal. Misses real pointer physics. */
-import "../../helpers/dom.ts";
+import "../../testing/dom";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { backdropDismiss, pushEscLayer } from "./dismiss.ts";

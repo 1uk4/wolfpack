@@ -13,7 +13,7 @@ Object.assign(globalThis, { window: dom.window, document: dom.document, IS_REACT
 for (const k of ["KeyboardEvent", "Event", "HTMLElement", "Node", "HTMLInputElement"] as const) (globalThis as Record<string, unknown>)[k] = (dom.window as unknown as Record<string, unknown>)[k];
 
 const { createRoot } = await import("react-dom/client");
-const { CardView } = await import("./CardRegistry.tsx");
+const { CardView } = await import("./card-registry.tsx");
 
 let root: Root | null = null;
 afterEach(() => {

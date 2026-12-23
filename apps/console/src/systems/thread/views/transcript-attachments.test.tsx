@@ -20,7 +20,7 @@ Object.assign(URL, { createObjectURL: () => { const u = `blob:t${made.length}`; 
 
 const { createRoot } = await import("react-dom/client");
 const { createAttachments } = await import("../model/attachments.ts");
-const { Transcript } = await import("./Transcript.tsx");
+const { Transcript } = await import("./transcript.tsx");
 
 const tick = () => new Promise((r) => setTimeout(r, 15));
 let root: Root | null = null;
@@ -52,7 +52,7 @@ describe("Transcript attachments", () => {
 describe("SentAttachments lazy bytes", () => {
 	const att = (id: string, mimeType = "image/png") => ({ id, name: `${id}.png`, mimeType, size: 10 });
 	async function render(items: Array<{ id: string; name: string; mimeType: string; size: number }>, read: (id: string) => Promise<Blob>) {
-		const { SentAttachments } = await import("./AttachmentChips.tsx");
+		const { SentAttachments } = await import("./attachment-chips.tsx");
 		const host = document.createElement("div");
 		document.body.appendChild(host);
 		const r = createRoot(host);

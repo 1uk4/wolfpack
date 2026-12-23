@@ -1,5 +1,5 @@
 /** Seam: src/shared/theme: the token stylesheet and applyThemePreference. Misses how the browser paints them. */
-import "../helpers/dom.ts";
+import "../../testing/dom";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";

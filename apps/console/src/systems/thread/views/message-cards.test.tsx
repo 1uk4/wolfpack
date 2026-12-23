@@ -14,7 +14,7 @@ Object.assign(globalThis, { window: dom.window, document: dom.document, IS_REACT
 for (const k of ["KeyboardEvent", "Event", "HTMLElement", "Node"] as const) (globalThis as Record<string, unknown>)[k] = (dom.window as unknown as Record<string, unknown>)[k];
 
 const { createRoot } = await import("react-dom/client");
-const { Transcript } = await import("./Transcript.tsx");
+const { Transcript } = await import("./transcript.tsx");
 
 const tick = () => new Promise((r) => setTimeout(r, 15));
 let root: Root | null = null;

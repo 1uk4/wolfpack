@@ -11,7 +11,7 @@ const dom = parseHTML("<html><body></body></html>");
 Object.assign(globalThis, { window: dom.window, document: dom.document, IS_REACT_ACT_ENVIRONMENT: true });
 for (const k of ["KeyboardEvent", "Event", "HTMLElement", "Node"] as const) (globalThis as Record<string, unknown>)[k] = (dom.window as unknown as Record<string, unknown>)[k];
 const { createRoot } = await import("react-dom/client");
-const { SettledAsk } = await import("./SettledAsk.tsx");
+const { SettledAsk } = await import("./settled-ask.tsx");
 const { ThreadSession } = await import("../../model/session.ts");
 
 const calls = JSON.parse(readFileSync(new URL("./__fixtures__/live-ask-calls.json", import.meta.url), "utf8")) as { callId: string }[];

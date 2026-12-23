@@ -8,7 +8,7 @@ import { mountView, unmountView } from "../../../testing/mount-view.tsx";
 import { featureThreadRunning, graduateState } from "../../graph/model/graduate.ts";
 import { graduateState as workGraduateState } from "./graduate.ts";
 import { featureThreadRunning as workThreadRunning } from "./threads.ts";
-import { GraduateButton } from "../../graph/views/GraduateButton.tsx";
+import { GraduateButton } from "../../graph/views/graduate-button.tsx";
 
 afterEach(unmountView);
 
@@ -72,7 +72,7 @@ describe("thread guard", () => {
 	});
 });
 
-describe("GraduateButton", () => {
+describe("graduate-button", () => {
 	const mount = (threads: () => Promise<unknown>, calls: unknown[] = []) => mountView(<GraduateButton id="work-x-F" />, {
 		hash: "#/graph",
 		api: { threads: { list: threads }, work: { graduationStatus: async () => ({ state: "none" }), previewGraduation: async (a: unknown) => { calls.push(a); return {}; } } },

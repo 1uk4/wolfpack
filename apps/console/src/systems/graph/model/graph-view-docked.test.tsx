@@ -3,7 +3,7 @@ import React from "react";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { GraphView } from "../views/GraphView.tsx";
+import { GraphView } from "../views/graph-view.tsx";
 import { DEFAULT_RENDER_SETTINGS } from "./render-settings.ts";
 import { EMPTY_GROUPS } from "./groups.ts";
 

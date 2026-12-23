@@ -1,5 +1,5 @@
 /** Seam: src/shared/ui/form.tsx rendered to markup and clicked in a linkedom document. Misses real focus and iOS zoom (browser check). */
-import "../../helpers/dom.ts";
+import "../../testing/dom";
 import React, { act } from "react";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

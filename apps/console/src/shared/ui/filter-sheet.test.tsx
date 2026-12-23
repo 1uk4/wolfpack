@@ -1,5 +1,5 @@
 /** Seam: src/shared/ui/filter-sheet.tsx: draft/apply on phone, inline live fields at md+, active-filter count. Misses layout paint (browser check). */
-import "../../helpers/dom.ts";
+import "../../testing/dom";
 import React, { act } from "react";
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";

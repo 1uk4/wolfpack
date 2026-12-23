@@ -43,7 +43,7 @@ Object.assign(globalThis, {
 	getComputedStyle: () => ({ getPropertyValue: () => "#336699", fontFamily: "sans-serif" }),
 });
 
-const { GraphView } = await import("./GraphView.tsx");
+const { GraphView } = await import("./graph-view.tsx");
 const { DEFAULT_RENDER_SETTINGS } = await import("../model/render-settings.ts");
 const { EMPTY_GROUPS } = await import("../model/groups.ts");
 type Props = React.ComponentProps<typeof GraphView>;
@@ -90,7 +90,7 @@ describe("GraphView over the renderer", () => {
 
 	it("the settings panel's dependency-arrow switch reaches the renderer", async () => {
 		laidOut = 1;
-		const { GraphSettingsPanel } = await import("./GraphSettingsPanel.tsx");
+		const { GraphSettingsPanel } = await import("./graph-settings-panel.tsx");
 		const fed: boolean[] = [];
 		const spy = (r: { setSettings(s: { depArrows: boolean }): void } | null) => {
 			if (!r) return;

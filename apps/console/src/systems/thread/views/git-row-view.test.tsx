@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it, mock } from "node:test";
 import { mountView, tick, text, unmountView } from "../../../testing/mount-view.tsx";
 
-const { ThreadGitRow } = await import("./ThreadGitRow.tsx");
+const { ThreadGitRow } = await import("./thread-git-row.tsx");
 afterEach(() => { mock.timers.reset(); unmountView(); });
 
 const GIT = { branch: "feat/alpha-lamp", base: "wolf/wolf2", ahead: 2, behind: 1, dirty: true, changed: 3, head: { sha: "abc1234", subject: "Fix the lamp" } };
@@ -12,7 +12,7 @@ const ctx = { id: "alpha/t1" } as never;
 const row = (git: unknown) => ({ threads: { git: async () => git } });
 const q = (_host: Element, id: string) => document.body.querySelector(`[data-testid=${id}]`);
 
-describe("ThreadGitRow", () => {
+describe("thread-git-row", () => {
 	it("shows base → branch, worktree badge and the counts in a 28px row", async () => {
 		const m = await mountView(<ThreadGitRow ctx={ctx} />, { hash: "#/", api: row(GIT) });
 		const r = q(m.host, "thread-git-row");

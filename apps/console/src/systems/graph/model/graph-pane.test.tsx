@@ -10,7 +10,7 @@ import { describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PaneCache, clampPaneWidth, paneWork, parsePaneWidth, stripComments } from "./graph-pane.ts";
 import { queries } from "../service.ts";
-import { GraphPane } from "../views/GraphPane.tsx";
+import { GraphPane } from "../views/graph-pane.tsx";
 import type { NodeCard } from "./kb-graph-model.ts";
 
 describe("pane width", () => {
@@ -72,7 +72,7 @@ describe("pane reads", () => {
 const card = (over: Partial<NodeCard>): NodeCard => ({ id: "dom:wolfpack", kind: "domain", title: "Wolfpack", parent: null, dependencies: [], counts: { entry: 7 }, ...over });
 const html = (over: Partial<Parameters<typeof GraphPane>[0]> = {}) => renderToStaticMarkup(<GraphPane card={card({})} onClose={() => {}} onFocus={() => {}} onSelectNode={() => {}} onOpen={() => {}} {...over} />);
 
-describe("GraphPane", () => {
+describe("graph-pane", () => {
 	it("shows the node's facts at once with a close button and a resize handle", () => {
 		const out = html();
 		assert.ok(out.includes("Wolfpack") && out.includes("Domain") && out.includes(">7<"));

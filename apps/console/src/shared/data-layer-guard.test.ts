@@ -16,7 +16,8 @@ const NOT_YET_MIGRATED: readonly string[] = [];
 const files = (dir: string): string[] =>
 	readdirSync(dir).flatMap((n) => {
 		const p = join(dir, n);
-		return statSync(p).isDirectory() ? files(p) : /\.(ts|tsx)$/.test(n) ? [p] : [];
+		if (n === "testing" || n === "__fixtures__") return [];
+		return statSync(p).isDirectory() ? files(p) : /\.test\.tsx?$/.test(n) ? [] : /\.(ts|tsx)$/.test(n) ? [p] : [];
 	});
 const ALL = files(SRC).map((p) => ({ path: relative(SRC, p), text: readFileSync(p, "utf8") }));
 const SYSTEMS = readdirSync(join(SRC, "systems")).filter((n) => statSync(join(SRC, "systems", n)).isDirectory());

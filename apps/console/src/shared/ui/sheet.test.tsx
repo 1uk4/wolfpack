@@ -1,5 +1,5 @@
 /** Seam: src/shared/ui/sheet.tsx in a linkedom document: dialog semantics, Esc, scrim rules, focus return, phone vs desktop layout. Misses real focus trapping and safe-area paint (browser check). */
-import "../../helpers/dom.ts";
+import "../../testing/dom";
 import React, { act } from "react";
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";

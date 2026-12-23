@@ -14,7 +14,7 @@ import type { UpdatesView } from "../sdk";
 import { createSettingsWriter, sharedThreadApi, type ThreadApi } from "../../systems/thread/api";
 import { createBrowserEnv } from "../../systems/thread/model/dictation";
 import { createWarmMinter } from "../../systems/thread/model/warm-minter";
-import type { ComposerDeps } from "../../systems/thread/views/ThreadPage";
+import type { ComposerDeps } from "../../systems/thread/views/thread-page";
 import { useThreadGit } from "../../systems/thread/hooks";
 import { gitLabel } from "../../systems/thread/model/thread-meta";
 import { createPrefCell, type PrefCell } from "../../systems/graph/api/prefs";

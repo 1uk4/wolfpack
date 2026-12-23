@@ -1,5 +1,5 @@
 /** Seam: src/shared/ui/states.tsx rendered to markup: roles and wording of the three states. Misses visual styling. */
-import "../../helpers/dom.ts";
+import "../../testing/dom";
 import React, { act } from "react";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

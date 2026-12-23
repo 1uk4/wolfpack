@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { mountView, text, unmountView } from "../../../testing/mount-view.tsx";
 
-const { ContextChip } = await import("./ContextChip.tsx");
+const { ContextChip } = await import("./context-chip.tsx");
 const { turnState } = await import("../model/thread-context.ts");
 afterEach(() => unmountView());
 
@@ -22,7 +22,7 @@ describe("turnState", () => {
 	});
 });
 
-describe("ContextChip", () => {
+describe("context-chip", () => {
 	it("fills the bar to the percent of the window and shows the bare token count", async () => {
 		const h = await chip(ctx());
 		assert.equal(q(h, "[role=progressbar]")!.getAttribute("aria-valuenow"), "19");

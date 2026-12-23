@@ -38,7 +38,7 @@ Object.assign(globalThis, {
 	getComputedStyle: () => ({ getPropertyValue: () => "#336699", fontFamily: "sans-serif" }),
 });
 
-const { GraphPage } = await import("../../systems/graph/views/GraphPage.tsx");
+const { GraphPage } = await import("../../systems/graph/views/graph-page.tsx");
 const { QueryClientProvider } = await import("@tanstack/react-query");
 const { createQueryClient } = await import("../query/query-client.ts");
 const { RuntimeContext } = await import("../app/app.tsx");

@@ -90,7 +90,7 @@ Built (`work-wolfpack-qzIQfSc`; `server.ts` case `hubActivityHistory`, `routes.t
 
 ## As built: console Activity history page (task 10)
 
-Built (`work-wolfpack-vIPcNeB`; then in the old Next console. In the static shell: `apps/console/src/systems/activity/views/ActivityPage.tsx`, `model/history-query.ts`, and `service.ts`, which reads `GET /v1/activity/history` directly; the old `app/api/activity/history` proxy was deleted in F18).
+Built (`work-wolfpack-vIPcNeB`; then in the old Next console. In the static shell: `apps/console/src/systems/activity/views/activity-page.tsx`, `model/history-query.ts`, and `service.ts`, which reads `GET /v1/activity/history` directly; the old `app/api/activity/history` proxy was deleted in F18).
 
 - **Page.** `/activity`, reached by URL and from the "History" button on a graph pane card (the new navigation is F16's).
 - **URL contract.** Filters live in the query string: `verb`, `actor`, `workspace`, `target`, `since`, `until` (the form takes dates; `until` runs to the end of that UTC day). `target` accepts a graph node id (`work:`, `ent:`, `mach:`, `ws:`), a bare full work id (`work-demo-Abc1234`) or `kind:id` (`thread:t9`); the console maps it to the hub's `targetKind` and `targetId` with the shared protocol mapping, and drops a value that maps to nothing.

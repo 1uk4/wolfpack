@@ -8,7 +8,7 @@ import React from "react";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { GraphFrame } from "./GraphFrame.tsx";
+import { GraphFrame } from "./graph-frame.tsx";
 
 describe("graph frame", () => {
 	it("subtracts the banner height from the phone height, and takes the viewport minus the banner beside the desktop sidebar", () => {

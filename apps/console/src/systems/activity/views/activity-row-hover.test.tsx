@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { createRoot, type Root } from "react-dom/client";
 
-const { ActivityHistoryView } = await import("./ActivityHistoryView.tsx");
+const { ActivityHistoryView } = await import("./activity-history-view.tsx");
 const { getKbHover } = await import("../../../shared/kb-hover.ts");
 
 let root: Root | null = null;

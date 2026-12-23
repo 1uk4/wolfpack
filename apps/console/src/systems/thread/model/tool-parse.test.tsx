@@ -10,7 +10,7 @@ import { describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { parseToolView } from "./tool-parse.ts";
 import { toolLabel, renderItems } from "./tool-rows.ts";
-import { ToolRow } from "../views/ToolRow.tsx";
+import { ToolRow } from "../views/tool-row.tsx";
 import { richArtifact } from "../views/tool-views/index.tsx";
 
 describe("parseToolView", () => {

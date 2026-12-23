@@ -27,7 +27,7 @@ import { createAttachments, PICKER_ACCEPT } from "../../systems/thread/model/att
 import { keyAction, mergeEdit, mergeRestore, replaceHint } from "../../systems/thread/model/composer-rules";
 import type { Drafts } from "../../systems/thread/model/drafts";
 import type { ThreadSession } from "../../systems/thread/model/session";
-import { AttachmentChips } from "../../systems/thread/views/AttachmentChips";
+import { AttachmentChips } from "../../systems/thread/views/attachment-chips";
 import { cn } from "../ui/cn";
 import { useAttachedThread } from "./attached-thread";
 import type { AskAction, AskDock } from "./ask-note";

@@ -1,5 +1,5 @@
 /** Seam: src/shared/ui/button.tsx, busy-button.tsx, use-busy-action.ts in a linkedom document. Misses visuals. */
-import "../../helpers/dom.ts";
+import "../../testing/dom";
 import React, { act } from "react";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

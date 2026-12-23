@@ -20,6 +20,12 @@ export function registerProviderFactory(id: string, factory: ProviderFactory, lo
   if (lookupModels) LOOKUP_MODELS[id] = lookupModels;
 }
 
+/** Undo a registerProviderFactory (a refused plug-in's rollback). */
+export function unregisterProviderFactory(id: string): void {
+  delete PROVIDER_FACTORIES[id];
+  delete LOOKUP_MODELS[id];
+}
+
 export const hasProviderFactory = (id: string): boolean => Object.hasOwn(PROVIDER_FACTORIES, id);
 
 /** Providers that run on the host's Agent SDK `query` (not bundleable): id → the seams to hand their factory. */

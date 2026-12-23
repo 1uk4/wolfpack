@@ -58,6 +58,10 @@
       "types": "./dist/tools/*.d.ts",
       "default": "./dist/tools/*.js"
     },
+    "./plugins": {
+      "types": "./dist/plugins/index.d.ts",
+      "default": "./dist/plugins/index.js"
+    },
     "./providers": {
       "types": "./dist/providers/index.d.ts",
       "default": "./dist/providers/index.js"

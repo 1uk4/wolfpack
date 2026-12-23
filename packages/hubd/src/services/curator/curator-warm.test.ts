@@ -2,8 +2,10 @@
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createCurator, type Curator, type CuratorOptions } from "./curator.js";
+import { resolveModelTable, writeModelTable } from "@wolfpack/engine";
+import { createCurator, loadCuratorPlugins, type Curator, type CuratorOptions } from "./curator.js";
 
 const tmp: string[] = [];
 const curators: Curator[] = [];
@@ -76,5 +78,27 @@ describe("curator SDK warm-up", () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("[curator] sdk warm-up failed: no sdk here"));
     expect(c.status().enabled).toBe(true);
     warn.mockRestore();
+  });
+});
+
+describe("curator plug-ins", () => {
+  it("loads the plug-ins it is configured with and warms the plug-in that serves the smart tier", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "curator-plugin-"));
+    tmp.push(dir);
+    const env = { WOLFPACK_PLUGINS_DIR: fileURLToPath(new URL("../../../../engine/src/plugins/__fixtures__", import.meta.url)) };
+    const options: CuratorOptions = { enabled: true, plugins: ["test-plugin"] };
+    expect(await loadCuratorPlugins(options, env)).toEqual(["test-plugin"]);
+    const modelsFile = join(dir, "models.json");
+    const tier = { provider: "fixture-engine" };
+    writeModelTable(
+      modelsFile,
+      resolveModelTable({
+        pack: { transport: { local: "api" }, main: { model: "a" }, smart: { model: "b", ...tier }, fast: { model: "c", ...tier } },
+        location: "local",
+      } as any),
+    );
+    make({ ...options, modelsFile }).start();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect((globalThis as any).__fixtureWarmed).toBe(1);
   });
 });

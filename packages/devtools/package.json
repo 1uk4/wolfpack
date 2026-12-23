@@ -19,6 +19,7 @@
     "@wolfpack/engine": "*"
   },
   "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
     "@types/node": "^22.0.0",
     "typescript": "^5.7.0"
   },

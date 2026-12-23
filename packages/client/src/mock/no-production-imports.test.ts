@@ -19,12 +19,12 @@ function walk(dir: string, out: string[]): void {
 
 function sourceRoots(): string[] {
   const roots: string[] = [];
-  for (const group of ["packages", "apps", "extensions"]) {
+  for (const group of ["packages", "apps"]) {
     const g = join(root, group);
     for (const name of readdirSync(g)) {
       const p = join(g, name);
       if (!statSync(p).isDirectory()) continue;
-      roots.push(group === "extensions" ? p : join(p, "src"));
+      roots.push(name.endsWith("-extension") ? p : join(p, "src"));
     }
   }
   return roots;

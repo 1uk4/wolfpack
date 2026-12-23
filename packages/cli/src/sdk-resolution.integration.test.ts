@@ -20,7 +20,7 @@ describe("engine claude-agent-sdk resolution from a deployed bundle", () => {
   let bundle: string;
   beforeAll(async () => {
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sdk-res-"));
-    fs.mkdirSync(path.join(tmp, "den/extensions/wolfpack-memory"), { recursive: true });
+    fs.mkdirSync(path.join(tmp, "den/packages/memory-extension"), { recursive: true });
     bundle = path.join(tmp, "den/extensions/wolfpack-memory/index.js");
     // Same esbuild shape as the extension bundling in bundle.ts.
     await esbuild.build({

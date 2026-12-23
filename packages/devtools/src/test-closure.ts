@@ -574,8 +574,8 @@ export function listFiles(root: string, re: RegExp): string[] {
   return [...new Set(out.split("\n").filter((f) => f && re.test(f) && existsSync(join(root, f))))].sort();
 }
 
-/** The console's test files (apps/console/tests, run with tsx --test). */
-export const consoleTestFiles = (root: string) => listFiles(root, /^apps\/console\/tests\/[^/]+\.test\.[cm]?[jt]sx?$/);
+/** The console's test files (apps/console/src and apps/console/scripts, next to their sources; run with tsx --test). */
+export const consoleTestFiles = (root: string) => listFiles(root, /^apps\/console\/(src|scripts)\/.+\.test\.[cm]?[jt]sx?$/);
 
 /** The test files (among `candidates`) whose closure holds one of `files`, with the union of their closures. */
 export function relatedTests(root: string, files: string[], candidates: string[], r: Resolver = openResolver(root)): { tests: string[]; closure: Closure } {

@@ -56,7 +56,7 @@ Note: threads use the wolf thread transport (`/api/threads/<URL-encoded thread i
 
 ### Legacy (on `main`, to be retired at cutover)
 
-pi TUI, Telegram bridge (`extensions/wolfpack-telegram`), the vis-network dashboard, the legacy file-sync mesh, and `packages/cli` host management. They still exist in the tree and are unchanged by the rewrite so far. The old agent server (`packages/agent`) was deleted in F18.
+pi TUI, Telegram bridge (`packages/telegram-extension`), the vis-network dashboard, the legacy file-sync mesh, and `packages/cli` host management. They still exist in the tree and are unchanged by the rewrite so far. The old agent server (`packages/agent`) was deleted in F18.
 
 ## Planned
 

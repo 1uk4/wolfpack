@@ -8,7 +8,6 @@ WORKDIR /src
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.json ./
 COPY packages ./packages
 COPY apps ./apps
-COPY extensions ./extensions
 ENV ONNXRUNTIME_NODE_INSTALL=skip
 RUN corepack enable
 RUN pnpm install --frozen-lockfile && pnpm exec tsc --build

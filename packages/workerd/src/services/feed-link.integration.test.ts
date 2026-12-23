@@ -281,7 +281,7 @@ describe("feeding emitDelta files into the link", () => {
     expect(hubInbox(off, "alpha")).toEqual([]);
   });
 
-  it("round trip: parse then render reproduces emitDelta's file for optional fields", () => {
+  it("round trip: parse then render reproduces emit-delta's file for optional fields", () => {
     const cs = [
       make("alpha", "plain"),
       make("alpha", "full", "Line1\n\nLine2", { prevHash: contentHash("old"), host: "h", session: "s1", sourceCreated: "2026-01-01", sourceUpdated: "2026-02-02", dateBasis: "source", dateConfidence: "high", currency: "current", sourcePath: "/a/b", origin: "crawl", anchor: "a-b", verbatim: true, group: "g-1", groupDate: "2026-03-03", target: "kb-abc", source: { feature: "work-f", tasks: ["t1"], recordLines: ["1", "2"], recordLinesScope: "record" } } as Partial<Contribution>),

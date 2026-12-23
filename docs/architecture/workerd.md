@@ -71,7 +71,7 @@ Built (F12 task 6, `activity-feed.ts`; decision 0032, "Activity lane"). Off by d
 
 ### Local work copy
 
-Built (F12 task 7): `packages/work/src/copy/work-copy.ts`; wolf side `extensions/wolfpack-memory/work-copy.ts`.
+Built (F12 task 7): `packages/work/src/copy/work-copy.ts`; wolf side `packages/memory-extension/work-copy.ts`.
 
 - **Sync.** OFF by default: `workCopy.enabled` or `WORKERD_WORK_COPY=1`. workerd polls the Work API reads the hub already serves to its machine token (`GET /v1/workapi/work`, then each item with `If-None-Match`; a 304 writes nothing). Scope is whatever the hub returns for that token. Interval `WORKERD_WORK_COPY_EVERY_MS` (default 60 s). The hub has no work stream yet, so it polls.
 - **On disk.** `<configDir>/work-copy` (or `WORKERD_WORK_COPY_DIR`): `index.json` (`syncedAt`, id to etag) and `items/<id>.json`. Atomic writes; `syncedAt` moves only after a whole pass, and a failed pass keeps the old copy and its time.

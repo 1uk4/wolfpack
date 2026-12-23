@@ -28,7 +28,7 @@ Each setting carries `live: {tokens, costUsd, costState}`. The consolidate rows 
 
 ### The daily promote pass
 
-The promote pass runs once per UTC day, only after an auto-consolidate (threshold or timer). It is pinned by `extensions/wolfpack-memory/daily-pass.integration.test.ts` (`work-wolfpack-5E9GeUV`). `promote.auto` does not control it. Finding: the manual HTTP `POST .../memory/consolidate` does not run the daily pass; only the auto triggers do.
+The promote pass runs once per UTC day, only after an auto-consolidate (threshold or timer). It is pinned by `packages/memory-extension/daily-pass.integration.test.ts` (`work-wolfpack-5E9GeUV`). `promote.auto` does not control it. Finding: the manual HTTP `POST .../memory/consolidate` does not run the daily pass; only the auto triggers do.
 
 ## Index-line consolidation
 

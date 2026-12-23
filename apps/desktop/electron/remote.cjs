@@ -2,7 +2,7 @@
  * Remote-console mode (work-wolfpack-G85VZR0): point the shell at a console
  * served elsewhere (e.g. https://my-hub.example.ts.net) instead of the
  * bundled local server. Pure helpers, no Electron — unit-tested from
- * apps/console/tests/desktop-remote.test.ts.
+ * apps/console/src/shared/app/desktop-remote.test.ts.
  *
  * Config: env WOLFPACK_CONSOLE_URL wins over `consoleUrl` in <userData>/console.json
  * (macOS: ~/Library/Application Support/Wolfpack Console/console.json).

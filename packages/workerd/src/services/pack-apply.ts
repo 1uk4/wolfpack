@@ -8,7 +8,8 @@
  * (once; local.yaml wins afterwards) and the file is kept beside it as `wolf.yaml.hand-written` (never overwritten). Comments in a
  * rewritten file are not kept (the backup has them). The result is deterministic: an identical second generation rewrites nothing.
  */
-import { copyFileSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import type { PackFile } from "@wolfpack/protocol";
 import { classifyPackChange } from "./pack-changes.js";
 import { parse, stringify } from "yaml";
@@ -33,9 +34,17 @@ export interface ApplyOptions {
   /** Write wolf.yaml files. Default false. */
   generate?: boolean;
   log?: (line: string) => void;
+  /**
+   * Wolves the pack puts on this machine that have no directory yet are created here (dir, wolf.yaml, models.json with the api transport,
+   * a workspace dir) and handed to `add`, which starts them. Always on (not gated by `generate`): a new wolf has no hand-written file to protect.
+   * `defaultMachine` (the hub host id) names this machine when there is no local.yaml.
+   */
+  provision?: { wolvesDir: string; defaultMachine?: string; add(wolfYaml: string): void | Promise<void> };
 }
 
 export interface ApplyReport {
+  /** Wolves newly created on this machine from the pack. */
+  created?: string[];
   written: string[];
   restarted: string[];
   /** Wolves with only restart-free changes (devices, budget, channels, roles). */
@@ -53,9 +62,32 @@ export async function applyPack(o: ApplyOptions): Promise<ApplyReport> {
     log(`[workerd] ${e instanceof Error ? e.message : String(e)}; no wolf config applied`);
     return report;
   }
+  if (!state && o.provision?.defaultMachine) state = { local: { version: 1 as const, machine: o.provision.defaultMachine }, worktree: {} };
   if (!state) {
     log(`[workerd] no ${lfile}: wolf config not applied (create it with \`version: 1\` and \`machine: <this machine's name in the pack>\`)`);
     return report;
+  }
+  if (o.provision) {
+    const have = new Set(o.host.wolves().map((w) => w.name));
+    for (const [name, w] of Object.entries(o.pack.wolves)) {
+      if (have.has(name) || w.status === "retired" || w.machine !== state.local.machine) continue;
+      if (existsSync(join(o.provision.wolvesDir, name, "wolf.yaml"))) continue; // on disk but not supervised (a broken file): not ours to overwrite
+      try {
+        const dir = join(o.provision.wolvesDir, name);
+        const workspace = join(dir, "workspace");
+        const gen = generateWolfYaml(o.pack, { ...state.local, cwd: { ...state.local.cwd, [name]: workspace } }, name);
+        mkdirSync(workspace, { recursive: true });
+        // API-key transport only: wolfTransport() reads this file, and only api wolves receive the Pack's Anthropic key.
+        writeFileSync(join(dir, "models.json"), JSON.stringify({ transport: "api" }, null, 2) + "\n");
+        const file = join(dir, "wolf.yaml");
+        writeFileSync(file, GENERATED_HEADER + gen.yaml);
+        await o.provision.add(file);
+        (report.created ??= []).push(name);
+        log(`[workerd] ${name}: created from the pack and started`);
+      } catch (e) {
+        log(`[workerd] ${name}: not created: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
   }
   const mine = o.host.wolves().filter((w) => o.pack.wolves[w.name]?.machine === state!.local.machine);
   const changes = o.prev

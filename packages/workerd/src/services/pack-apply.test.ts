@@ -136,4 +136,35 @@ describe("applyPack", () => {
     expect(m.restarts).toEqual([]);
     expect(readFileSync(m.files.alpha, "utf8")).toBe(before);
   });
+
+  it("materialises a wolf new to the pack on this machine: dir, wolf.yaml, api transport, workspace, then starts it", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "apply-new-"));
+    dirs.push(dir);
+    const added: string[] = [];
+    const pack = packWith((p) => {
+      (p.wolves as Record<string, unknown>).howler = {
+        machine: "mac",
+        roles: { acme: "contributor" },
+        tiers: { main: { provider: "anthropic", model: "claude-sonnet-4-5" } },
+      };
+    });
+    const wolvesDir = join(dir, "wolves");
+    const host = { wolves: () => [], restart: async () => {} };
+    // no local.yaml: the machine is the hub host id
+    const r = await applyPack({ host, stateDir: dir, pack, prev: undefined, provision: { wolvesDir, defaultMachine: "mac", add: (f) => void added.push(f) } });
+    expect(r.created.sort()).toEqual(["alpha", "howler", "ranger"]);
+    const file = join(wolvesDir, "howler", "wolf.yaml");
+    expect(added).toContain(file);
+    expect(parseYaml(readFileSync(file, "utf8"))).toMatchObject({
+      name: "howler",
+      workspaces: ["acme"],
+      tiers: { main: { model: "claude-sonnet-4-5" } },
+      cwd: join(wolvesDir, "howler", "workspace"),
+    });
+    expect(JSON.parse(readFileSync(join(wolvesDir, "howler", "models.json"), "utf8")).transport).toBe("api");
+    expect(existsSync(join(wolvesDir, "howler", "workspace"))).toBe(true);
+    // a second revision creates nothing: the wolf now exists on disk
+    const again = await applyPack({ host: { ...host, wolves: () => [{ name: "howler", file }] }, stateDir: dir, pack, prev: pack, provision: { wolvesDir, defaultMachine: "mac", add: () => {} } });
+    expect(again.created ?? []).not.toContain("howler");
+  });
 });

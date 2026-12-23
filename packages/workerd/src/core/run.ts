@@ -1,4 +1,4 @@
-import { discoverWolves } from "@wolfpack/engine";
+import { discoverWolves, loadWolfConfig } from "@wolfpack/engine";
 import { kbOpsDir, wolvesDir as defaultWolvesDir, workerdPort } from "@wolfpack/client/node";
 import { startSharedWorkServer } from "../adapters/work-server.js";
 import type { SharedWorkServer, StartWorkServer } from "../ports/work-server.js";
@@ -352,6 +352,8 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
             pack,
             prev,
             generate: opts.generateWolfYaml ?? /^(1|true|yes|on)$/i.test(env.WORKERD_GENERATE_WOLF_YAML ?? ""),
+            // A wolf the pack newly puts on this machine (wolf add / the console's New wolf) is created and supervised here.
+            provision: { wolvesDir: root, defaultMachine: hubCfg.hostId, add: (file) => supervisor.addWolf(loadWolfConfig(file).config) },
             log,
           })),
       });

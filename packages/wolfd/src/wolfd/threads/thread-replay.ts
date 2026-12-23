@@ -154,8 +154,12 @@ export class ThreadReplay {
       frame(ev);
       if (ev.type === "turn-end") return done();
     }
-    if (!this.view.running()) return done();
+    // A resume with nothing left to replay on an idle thread is held open for the next turn (the client would only reopen it);
+    // a first open or a stale cursor got a snapshot above and ends as before.
+    const held = from !== undefined && !snapshot && replay.length === 0;
+    if (!this.view.running() && !held) return done();
 
+    res.flushHeaders(); // nothing written yet on a held stream: send the headers so the client sees it open
     const sub: Sub = (ev) => {
       frame(ev);
       if (ev.type === "turn-end") {

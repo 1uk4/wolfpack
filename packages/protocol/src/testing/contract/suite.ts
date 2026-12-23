@@ -53,7 +53,18 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
   const wolfRuntime = options.wolfRuntime !== false;
   const itW = wolfRuntime ? it : it.skip;
   const call = (path: string, init: RequestInit = {}) =>
-    fetch(baseUrl() + path, options.headers ? { ...init, headers: { ...options.headers, ...(init.headers as Record<string, string> | undefined) } } : init);
+    fetch(
+      baseUrl() + path,
+      options.headers
+        ? {
+            ...init,
+            headers: {
+              ...options.headers,
+              ...(init.headers as Record<string, string> | undefined),
+            },
+          }
+        : init,
+    );
   const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
     call(path, {
       method: "POST",
@@ -77,7 +88,7 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
     expect(await errCode(res.json())).toBe(code);
   }
 
-  async function readStream(path: string, headers: Record<string, string> = {}, stopAfter?: number): Promise<StreamResult> {
+  async function readStream(path: string, headers: Record<string, string> = {}, stopAfter?: number, idleMs?: number): Promise<StreamResult> {
     const res = await call(path, { headers });
     if (res.status !== 200) return { status: res.status, frames: [], events: [], done: false };
     expect(res.headers.get("content-type")).toContain("text/event-stream");
@@ -88,7 +99,10 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
     let buf = "";
     let done = false;
     outer: for (;;) {
-      const { value, done: end } = await reader.read();
+      // idleMs: a stream may be held open for the next turn; give up after this long with no bytes and close the client.
+      const next = await (idleMs === undefined ? reader.read() : Promise.race([reader.read(), new Promise<null>((r) => setTimeout(() => r(null), idleMs))]));
+      if (next === null) break;
+      const { value, done: end } = next;
       if (end) break;
       buf += dec.decode(value, { stream: true });
       let i: number;
@@ -137,7 +151,11 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
     await waitIdle(id);
     // The v1 submit body repeats the path's thread id.
     const ack = await expectJson(
-      await post(v1Path("POST /v1/threads/:id/submit", { id }), { threadId: id, input, whenBusy: "reject" }),
+      await post(v1Path("POST /v1/threads/:id/submit", { id }), {
+        threadId: id,
+        input,
+        whenBusy: "reject",
+      }),
       v1Schema("POST", "/v1/threads/:id/submit"),
     );
     expect(ack.disposition).toBe("started");
@@ -172,7 +190,13 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
       // The v1 body names the wolf (the query is the fallback).
       const byBody = await expectJson(await post(v1Path("POST /v1/threads"), { kind: "home", wolf }), v1Schema("POST", "/v1/threads"), [200]);
       expect(byBody).toEqual(first);
-      await expectError(await post(v1Path("POST /v1/threads"), { kind: "home", wolf: "no-such-wolf" }), "not_found");
+      await expectError(
+        await post(v1Path("POST /v1/threads"), {
+          kind: "home",
+          wolf: "no-such-wolf",
+        }),
+        "not_found",
+      );
       threadId = first.id;
       const list = await expectJson(await call(v1Path("GET /v1/threads") + "?wolf=" + encodeURIComponent(wolf)), v1Schema("GET", "/v1/threads"));
       expect(list.items.filter((t: any) => t.kind === "home")).toHaveLength(1);
@@ -181,13 +205,34 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
 
     itW("POST threads {feature, workItemId} opens a feature thread, idempotently, listed beside home", async () => {
       const path = v1Path("POST /v1/threads") + "?wolf=" + encodeURIComponent(wolf);
-      const first = await expectJson(await post(path, { kind: "feature", workItemId: "work-contract-feat1" }), v1Schema("POST", "/v1/threads"), [201]);
+      const first = await expectJson(
+        await post(path, {
+          kind: "feature",
+          workItemId: "work-contract-feat1",
+        }),
+        v1Schema("POST", "/v1/threads"),
+        [201],
+      );
       expect(first.kind).toBe("feature");
       expect(first.boundWorkItem).toBe("work-contract-feat1");
       expect(first.id).not.toBe(threadId);
-      const again = await expectJson(await post(path, { kind: "feature", workItemId: "work-contract-feat1" }), v1Schema("POST", "/v1/threads"), [200]);
+      const again = await expectJson(
+        await post(path, {
+          kind: "feature",
+          workItemId: "work-contract-feat1",
+        }),
+        v1Schema("POST", "/v1/threads"),
+        [200],
+      );
       expect(again.id).toBe(first.id);
-      const other = await expectJson(await post(path, { kind: "feature", workItemId: "work-contract-feat2" }), v1Schema("POST", "/v1/threads"), [201]);
+      const other = await expectJson(
+        await post(path, {
+          kind: "feature",
+          workItemId: "work-contract-feat2",
+        }),
+        v1Schema("POST", "/v1/threads"),
+        [201],
+      );
       expect(other.id).not.toBe(first.id);
       const list = await expectJson(await call(v1Path("GET /v1/threads") + "?wolf=" + encodeURIComponent(wolf)), v1Schema("GET", "/v1/threads"));
       expect(list.items.filter((t: any) => t.kind === "home")).toHaveLength(1);
@@ -238,7 +283,12 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
 
     itW("the old /v1/wolves/:name/threads routes are gone: 404 not_found", async () => {
       await expectError(await call(`/v1/wolves/${encodeURIComponent(wolf)}/threads`), "not_found");
-      await expectError(await post(`/v1/wolves/${encodeURIComponent(wolf)}/threads`, { kind: "home" }), "not_found");
+      await expectError(
+        await post(`/v1/wolves/${encodeURIComponent(wolf)}/threads`, {
+          kind: "home",
+        }),
+        "not_found",
+      );
     });
 
     itW("archive: an unknown thread is not_found; an archived thread leaves the default list, shows with ?archived=1 flagged, and still reads", async () => {
@@ -260,7 +310,14 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
 
     itW("session sizes: one bucket each for home, feature and subagent; an unknown wolf is not_found", async () => {
       await expectJson(await call(v1Path("GET /v1/wolves/:name/session-sizes", { name: wolf })), v1Schema("GET", "/v1/wolves/:name/session-sizes"));
-      await expectError(await call(v1Path("GET /v1/wolves/:name/session-sizes", { name: "no-such-wolf" })), "not_found");
+      await expectError(
+        await call(
+          v1Path("GET /v1/wolves/:name/session-sizes", {
+            name: "no-such-wolf",
+          }),
+        ),
+        "not_found",
+      );
     });
 
     itW("children and ledger: a thread with no subagents lists none; a non-subagent has no ledger; unknown threads are not_found", async () => {
@@ -316,7 +373,12 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
       await expectError(await submit(threadId, "hi"), "invalid_request");
       await expectError(await submit(threadId, "hi", "bogus"), "invalid_request");
       await expectError(await post(v1Path("POST /v1/threads/:id/submit", { id: threadId }), "not json"), "invalid_request");
-      await expectError(await post(v1Path("POST /v1/threads/:id/submit", { id: threadId }), { whenBusy: "reject" }), "invalid_request");
+      await expectError(
+        await post(v1Path("POST /v1/threads/:id/submit", { id: threadId }), {
+          whenBusy: "reject",
+        }),
+        "invalid_request",
+      );
       expect((await getThread(threadId)).busy).toBe(false);
     });
 
@@ -325,16 +387,27 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
       const upload = (id: string, type: string | undefined, body: Uint8Array | string, name?: string) =>
         call(v1Path("POST /v1/threads/:id/attachments", { id }), {
           method: "POST",
-          headers: { ...(type ? { "Content-Type": type } : {}), ...(name ? { [ATTACHMENT_NAME_HEADER]: encodeURIComponent(name) } : {}) },
+          headers: {
+            ...(type ? { "Content-Type": type } : {}),
+            ...(name ? { [ATTACHMENT_NAME_HEADER]: encodeURIComponent(name) } : {}),
+          },
           body: body as BodyInit,
         });
       const send = (refs: unknown, input = "look") =>
-        post(v1Path("POST /v1/threads/:id/submit", { id: threadId }), { input, whenBusy: "reject", attachments: refs });
+        post(v1Path("POST /v1/threads/:id/submit", { id: threadId }), {
+          input,
+          whenBusy: "reject",
+          attachments: refs,
+        });
 
       it("uploads an image, then submits with its ref (image-only input allowed)", async () => {
         await waitIdle(threadId);
         const att = await expectJson(await upload(threadId, "image/png", PNG, "shot.png"), v1Schema("POST", "/v1/threads/:id/attachments"), [201]);
-        expect(att).toMatchObject({ mimeType: "image/png", size: PNG.length, name: "shot.png" });
+        expect(att).toMatchObject({
+          mimeType: "image/png",
+          size: PNG.length,
+          name: "shot.png",
+        });
         await expectJson(await send([{ id: att.id }], ""), v1Schema("POST", "/v1/threads/:id/submit"));
         expect((await readStream(streamPath(threadId))).done).toBe(true);
         await waitIdle(threadId);
@@ -343,7 +416,12 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
       it("serves an upload's bytes back (stored mime, nosniff) and lists it on the user message", async () => {
         await waitIdle(threadId);
         const att = await expectJson(await upload(threadId, "image/png", PNG, "again.png"), v1Schema("POST", "/v1/threads/:id/attachments"), [201]);
-        const got = await call(v1Path("GET /v1/threads/:id/attachments/:attachmentId", { id: threadId, attachmentId: att.id }));
+        const got = await call(
+          v1Path("GET /v1/threads/:id/attachments/:attachmentId", {
+            id: threadId,
+            attachmentId: att.id,
+          }),
+        );
         expect(got.status).toBe(200);
         expect(got.headers.get("content-type")).toBe("image/png");
         expect(got.headers.get("x-content-type-options")).toBe("nosniff");
@@ -352,15 +430,35 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
         await readStream(streamPath(threadId));
         await waitIdle(threadId);
         const msg = (await getThread(threadId)).messages.find((m: any) => m.role === "user" && m.attachments?.some((a: any) => a.id === att.id));
-        expect(msg?.attachments?.[0]).toMatchObject({ id: att.id, mimeType: "image/png", size: PNG.length });
+        expect(msg?.attachments?.[0]).toMatchObject({
+          id: att.id,
+          mimeType: "image/png",
+          size: PNG.length,
+        });
       });
 
       it("refuses an unknown, malformed or traversal attachment id, and an unknown thread, as not_found", async () => {
         await waitIdle(threadId);
         for (const attachmentId of ["nope", "../../etc/passwd", "..\\..\\x", "%2e%2e", "00000000-0000-0000-0000-000000000000"]) {
-          await expectError(await call(v1Path("GET /v1/threads/:id/attachments/:attachmentId", { id: threadId, attachmentId })), "not_found");
+          await expectError(
+            await call(
+              v1Path("GET /v1/threads/:id/attachments/:attachmentId", {
+                id: threadId,
+                attachmentId,
+              }),
+            ),
+            "not_found",
+          );
         }
-        await expectError(await call(v1Path("GET /v1/threads/:id/attachments/:attachmentId", { id: "nope/nope", attachmentId: "x" })), "not_found");
+        await expectError(
+          await call(
+            v1Path("GET /v1/threads/:id/attachments/:attachmentId", {
+              id: "nope/nope",
+              attachmentId: "x",
+            }),
+          ),
+          "not_found",
+        );
       });
 
       it("refuses non-images, a missing content type, unknown refs and too many refs", async () => {
@@ -417,14 +515,17 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
       const events = await runTurn(threadId);
       const cursor = events[2].id;
       const expected = events.filter((e) => e.id > cursor);
-      const viaHeader = await readStream(streamPath(threadId), { "Last-Event-ID": String(cursor) });
+      const viaHeader = await readStream(streamPath(threadId), {
+        "Last-Event-ID": String(cursor),
+      });
       expect(viaHeader.events).toEqual(expected);
       expect(viaHeader.done).toBe(true);
       const viaQuery = await readStream(`${streamPath(threadId)}?from=${cursor}`);
       expect(viaQuery.events).toEqual(expected);
-      const atEnd = await readStream(streamPath(threadId), { "Last-Event-ID": String(events.at(-1)!.id) });
+      const atEnd = await readStream(streamPath(threadId), { "Last-Event-ID": String(events.at(-1)!.id) }, undefined, 400);
+      // A cursor at the end of an idle thread holds the stream open until the next turn ends (or ends it with [DONE], an older server):
+      // either way no events arrive. Close the client after a short idle window.
       expect(atEnd.events).toEqual([]);
-      expect(atEnd.done).toBe(true);
     });
 
     itW("resumes mid-turn: replay then live, no gaps or duplicates", async () => {
@@ -432,7 +533,9 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
       await submit(threadId, "resume", "reject");
       const head = await readStream(streamPath(threadId), {}, 2);
       expect(head.events).toHaveLength(2);
-      const tail = await readStream(streamPath(threadId), { "Last-Event-ID": String(head.events[1].id) });
+      const tail = await readStream(streamPath(threadId), {
+        "Last-Event-ID": String(head.events[1].id),
+      });
       expect(tail.done).toBe(true);
       const all = [...head.events, ...tail.events];
       expect(all.at(-1)?.type).toBe("turn-end");
@@ -447,7 +550,9 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
       const first = await runTurn(threadId, "one");
       const second = await runTurn(threadId, "two");
       expect(second[0].id).toBeGreaterThan(first[1].id + 1);
-      const s = await readStream(streamPath(threadId), { "Last-Event-ID": String(first[1].id) });
+      const s = await readStream(streamPath(threadId), {
+        "Last-Event-ID": String(first[1].id),
+      });
       expect(s.done).toBe(true);
       expect(s.events).toHaveLength(1);
       const snap = s.events[0];
@@ -464,7 +569,9 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
     itW("snapshot then live when the stale cursor arrives mid-turn", async () => {
       const prev = await runTurn(threadId, "prev");
       await submit(threadId, "live", "reject");
-      const s = await readStream(streamPath(threadId), { "Last-Event-ID": String(prev[1].id) });
+      const s = await readStream(streamPath(threadId), {
+        "Last-Event-ID": String(prev[1].id),
+      });
       expect(s.done).toBe(true);
       const snap = s.events[0];
       expect(snap.type).toBe("snapshot");
@@ -518,7 +625,14 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
       }
       const queued = await expectJson(await submit(threadId, "withdraw me", "followUp"), v1Schema("POST", "/v1/threads/:id/submit"));
       expect(queued.disposition).toBe("queued");
-      const withdraw = (messageId: string) => call(v1Path("DELETE /v1/threads/:id/submissions/:messageId", { id: threadId, messageId }), { method: "DELETE" });
+      const withdraw = (messageId: string) =>
+        call(
+          v1Path("DELETE /v1/threads/:id/submissions/:messageId", {
+            id: threadId,
+            messageId,
+          }),
+          { method: "DELETE" },
+        );
       await expectJson(await withdraw(queued.messageId), v1Schema("DELETE", "/v1/threads/:id/submissions/:messageId"));
       await waitIdle(threadId);
       // It never ran: only the first turn answered.
@@ -544,7 +658,10 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
       await expectJson(res, v1Schema("POST", "/v1/threads/:id/abort"));
       const s = await readStream(streamPath(threadId));
       expect(s.done).toBe(true);
-      expect(s.events.at(-1)).toMatchObject({ type: "turn-end", reason: "aborted" });
+      expect(s.events.at(-1)).toMatchObject({
+        type: "turn-end",
+        reason: "aborted",
+      });
       await waitIdle(threadId);
     });
 
@@ -559,8 +676,24 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
     });
 
     itW("memory actions: unknown wolf is not_found; otherwise a valid result or a memory_unavailable envelope", async () => {
-      await expectError(await post(v1Path("POST /v1/wolves/:name/memory/consolidate", { name: "no-such-wolf" }), {}), "not_found");
-      await expectError(await post(v1Path("POST /v1/wolves/:name/memory/promote", { name: "no-such-wolf" }), {}), "not_found");
+      await expectError(
+        await post(
+          v1Path("POST /v1/wolves/:name/memory/consolidate", {
+            name: "no-such-wolf",
+          }),
+          {},
+        ),
+        "not_found",
+      );
+      await expectError(
+        await post(
+          v1Path("POST /v1/wolves/:name/memory/promote", {
+            name: "no-such-wolf",
+          }),
+          {},
+        ),
+        "not_found",
+      );
       // A server may or may not run memory for this wolf: both outcomes are legal, nothing else is.
       const c = await post(v1Path("POST /v1/wolves/:name/memory/consolidate", { name: wolf }), {});
       if (c.status === 200 || c.status === 202) v1Schema("POST", "/v1/wolves/:name/memory/consolidate").parse(await c.json());
@@ -576,16 +709,29 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
     itW("memory read routes: unknown wolf is not_found; otherwise a valid status (any state), topic envelope or work error", async () => {
       for (const path of [
         v1Path("GET /v1/wolves/:name/memory", { name: "no-such-wolf" }),
-        v1Path("GET /v1/wolves/:name/memory/topics/:id", { name: "no-such-wolf", id: "x" }),
-        v1Path("GET /v1/wolves/:name/memory/observations", { name: "no-such-wolf" }),
-        v1Path("GET /v1/wolves/:name/work/:id/record", { name: "no-such-wolf", id: "work-x-1234567" }),
+        v1Path("GET /v1/wolves/:name/memory/topics/:id", {
+          name: "no-such-wolf",
+          id: "x",
+        }),
+        v1Path("GET /v1/wolves/:name/memory/observations", {
+          name: "no-such-wolf",
+        }),
+        v1Path("GET /v1/wolves/:name/work/:id/record", {
+          name: "no-such-wolf",
+          id: "work-x-1234567",
+        }),
       ]) {
         await expectError(await call(path), "not_found");
       }
       const s = await call(v1Path("GET /v1/wolves/:name/memory", { name: wolf }));
       expect(s.status).toBe(200);
       v1Schema("GET", "/v1/wolves/:name/memory").parse(await s.json());
-      const t = await call(v1Path("GET /v1/wolves/:name/memory/topics/:id", { name: wolf, id: "no-such-topic" }));
+      const t = await call(
+        v1Path("GET /v1/wolves/:name/memory/topics/:id", {
+          name: wolf,
+          id: "no-such-topic",
+        }),
+      );
       expect(t.status).toBeGreaterThanOrEqual(400);
       expect(["not_found", "memory_unavailable"]).toContain(await errCode(t.json()));
       const o = await call(v1Path("GET /v1/wolves/:name/memory/observations", { name: wolf }));
@@ -602,7 +748,12 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
       const l = await call(`${v1Path("GET /v1/wolves/:name/work", { name: wolf })}?domain=wolfpack`);
       if (l.status === 200) v1Schema("GET", "/v1/wolves/:name/work").parse(await l.json());
       else expect(await errCode(l.json())).toBe("memory_unavailable");
-      const w = await call(v1Path("GET /v1/wolves/:name/work/:id/record", { name: wolf, id: "work-x-1234567" }));
+      const w = await call(
+        v1Path("GET /v1/wolves/:name/work/:id/record", {
+          name: wolf,
+          id: "work-x-1234567",
+        }),
+      );
       expect(w.status).toBeGreaterThanOrEqual(400);
       expect(["not_found", "memory_unavailable"]).toContain(await errCode(w.json()));
     });
@@ -610,10 +761,36 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
     itW(
       "graduation: unknown wolf is not_found, a bad id or confirm body is invalid_request, a start answers a job or a refusal, status and count answer their schemas",
       async () => {
-        const preview = (name: string, id: string) => post(v1Path("POST /v1/wolves/:name/work/:id/graduate/preview", { name, id }), {});
-        const confirm = (name: string, id: string, body: unknown) => post(v1Path("POST /v1/wolves/:name/work/:id/graduate/confirm", { name, id }), body);
-        const status = (name: string, id: string) => call(v1Path("GET /v1/wolves/:name/work/:id/graduate/status", { name, id }));
-        const count = (name: string, id: string) => call(v1Path("GET /v1/wolves/:name/work/:id/graduate/observations", { name, id }));
+        const preview = (name: string, id: string) =>
+          post(
+            v1Path("POST /v1/wolves/:name/work/:id/graduate/preview", {
+              name,
+              id,
+            }),
+            {},
+          );
+        const confirm = (name: string, id: string, body: unknown) =>
+          post(
+            v1Path("POST /v1/wolves/:name/work/:id/graduate/confirm", {
+              name,
+              id,
+            }),
+            body,
+          );
+        const status = (name: string, id: string) =>
+          call(
+            v1Path("GET /v1/wolves/:name/work/:id/graduate/status", {
+              name,
+              id,
+            }),
+          );
+        const count = (name: string, id: string) =>
+          call(
+            v1Path("GET /v1/wolves/:name/work/:id/graduate/observations", {
+              name,
+              id,
+            }),
+          );
         await expectError(await preview("no-such-wolf", "work-x-1234567"), "not_found");
         await expectError(await confirm("no-such-wolf", "work-x-1234567", { token: "abc" }), "not_found");
         await expectError(await status("no-such-wolf", "work-x-1234567"), "not_found");
@@ -641,11 +818,25 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
       const list = await call(v1Path("GET /v1/wolves/:name/cards", { name: wolf }));
       expect(list.status).toBe(200);
       v1Schema("GET", "/v1/wolves/:name/cards").parse(await list.json());
-      const answer = (id: string, body: unknown) => post(v1Path("POST /v1/threads/:id/cards/:callId/answer", { id, callId: "call-x" }), body);
+      const answer = (id: string, body: unknown) =>
+        post(
+          v1Path("POST /v1/threads/:id/cards/:callId/answer", {
+            id,
+            callId: "call-x",
+          }),
+          body,
+        );
       await expectError(await answer("nope/nope", { answers: {} }), "not_found");
       await expectError(await answer(threadId, { nope: 1 }), "invalid_request");
       await expectError(await answer(threadId, { answers: { a: { value: "x" } } }), "not_found");
-      const skip = (id: string) => post(v1Path("POST /v1/threads/:id/cards/:callId/skip", { id, callId: "call-x" }), {});
+      const skip = (id: string) =>
+        post(
+          v1Path("POST /v1/threads/:id/cards/:callId/skip", {
+            id,
+            callId: "call-x",
+          }),
+          {},
+        );
       await expectError(await skip("nope/nope"), "not_found");
       await expectError(await skip(threadId), "not_found");
     });
@@ -654,45 +845,91 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
       await waitIdle(threadId);
       const answered = await options.raiseCard!(threadId);
       const ack = await expectJson(
-        await post(v1Path("POST /v1/threads/:id/cards/:callId/answer", { id: threadId, callId: answered }), { answers: { answer: { value: "main" } } }),
+        await post(
+          v1Path("POST /v1/threads/:id/cards/:callId/answer", {
+            id: threadId,
+            callId: answered,
+          }),
+          { answers: { answer: { value: "main" } } },
+        ),
         v1Schema("POST", "/v1/threads/:id/cards/:callId/answer"),
       );
       expect(["started", "steered", "queued"]).toContain(ack.disposition);
       await expectError(
-        await post(v1Path("POST /v1/threads/:id/cards/:callId/answer", { id: threadId, callId: answered }), { answers: { answer: { value: "again" } } }),
+        await post(
+          v1Path("POST /v1/threads/:id/cards/:callId/answer", {
+            id: threadId,
+            callId: answered,
+          }),
+          { answers: { answer: { value: "again" } } },
+        ),
         "not_found",
       );
       await readStream(streamPath(threadId));
       await waitIdle(threadId);
       const skipped = await options.raiseCard!(threadId);
       const skipAck = await expectJson(
-        await post(v1Path("POST /v1/threads/:id/cards/:callId/skip", { id: threadId, callId: skipped }), {}),
+        await post(
+          v1Path("POST /v1/threads/:id/cards/:callId/skip", {
+            id: threadId,
+            callId: skipped,
+          }),
+          {},
+        ),
         v1Schema("POST", "/v1/threads/:id/cards/:callId/skip"),
       );
       expect(["started", "steered", "queued"]).toContain(skipAck.disposition);
-      await expectError(await post(v1Path("POST /v1/threads/:id/cards/:callId/skip", { id: threadId, callId: skipped }), {}), "not_found");
+      await expectError(
+        await post(
+          v1Path("POST /v1/threads/:id/cards/:callId/skip", {
+            id: threadId,
+            callId: skipped,
+          }),
+          {},
+        ),
+        "not_found",
+      );
       await readStream(streamPath(threadId));
       await waitIdle(threadId);
     });
 
     itW("settings: defaults, PATCH merges and persists, bad bodies are invalid_request, unknown thread is not_found", async () => {
       const put = (id: string, body: unknown) =>
-        call(v1Path("PATCH /v1/threads/:id", { id }), { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        call(v1Path("PATCH /v1/threads/:id", { id }), {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
       await expectError(await call(v1Path("GET /v1/threads/:id/settings", { id: "nope/nope" })), "not_found");
       await expectError(await put("nope/nope", { tier: "fast" }), "not_found");
       const before = await expectJson(await call(v1Path("GET /v1/threads/:id/settings", { id: threadId })), v1Schema("GET", "/v1/threads/:id/settings"));
-      expect(before).toMatchObject({ tier: "main", autonomy: "ask", steer: true });
+      expect(before).toMatchObject({
+        tier: "main",
+        autonomy: "ask",
+        steer: true,
+      });
       await expectError(await put(threadId, {}), "invalid_request");
       await expectError(await put(threadId, { tier: "huge" }), "invalid_request");
       await expectError(await put(threadId, { autonomy: "yes" }), "invalid_request");
       const one = await expectJson(await put(threadId, { autonomy: "auto-ship" }), v1Schema("PATCH", "/v1/threads/:id"));
-      expect(one.settings).toMatchObject({ tier: "main", autonomy: "auto-ship" });
+      expect(one.settings).toMatchObject({
+        tier: "main",
+        autonomy: "auto-ship",
+      });
       const two = await expectJson(await put(threadId, { tier: "fast" }), v1Schema("PATCH", "/v1/threads/:id"));
-      expect(two.settings).toMatchObject({ tier: "fast", autonomy: "auto-ship" });
+      expect(two.settings).toMatchObject({
+        tier: "fast",
+        autonomy: "auto-ship",
+      });
       const read = await expectJson(await call(v1Path("GET /v1/threads/:id/settings", { id: threadId })), v1Schema("GET", "/v1/threads/:id/settings"));
       expect(read).toMatchObject({ tier: "fast", autonomy: "auto-ship" });
       const detail = await expectJson(await call(v1Path("GET /v1/threads/:id", { id: threadId })), v1Schema("GET", "/v1/threads/:id"));
-      expect(detail.settings).toEqual({ tier: "fast", autonomy: "auto-ship", autoShip: true, steer: true });
+      expect(detail.settings).toEqual({
+        tier: "fast",
+        autonomy: "auto-ship",
+        autoShip: true,
+        steer: true,
+      });
       const off = await expectJson(await put(threadId, { steer: false }), v1Schema("PATCH", "/v1/threads/:id"));
       expect(off.settings).toMatchObject({ steer: false });
       expect(await expectJson(await call(v1Path("GET /v1/threads/:id/settings", { id: threadId })), v1Schema("GET", "/v1/threads/:id/settings"))).toMatchObject(
@@ -717,7 +954,11 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
 
     itW("focus: unknown thread is not_found, a bad body or malformed id is invalid_request, a valid focus reads back, delete clears it", async () => {
       const put = (id: string, body: unknown) =>
-        call(v1Path("PUT /v1/threads/:id/focus", { id }), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        call(v1Path("PUT /v1/threads/:id/focus", { id }), {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
       await expectError(await call(v1Path("GET /v1/threads/:id/focus", { id: "nope/nope" })), "not_found");
       await expectError(await put("nope/nope", { itemId: "work-x-1234567" }), "not_found");
       await expectError(await put(threadId, {}), "invalid_request");
@@ -730,7 +971,9 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
         expect(read.itemId).toBe("work-contract-task1");
       } else expect(await errCode(ok.json())).toMatch(/^(not_found|memory_unavailable|invalid_request)$/);
       const cleared = await expectJson(
-        await call(v1Path("DELETE /v1/threads/:id/focus", { id: threadId }), { method: "DELETE" }),
+        await call(v1Path("DELETE /v1/threads/:id/focus", { id: threadId }), {
+          method: "DELETE",
+        }),
         v1Schema("DELETE", "/v1/threads/:id/focus"),
       );
       expect(cleared).toEqual({ workspace: null, itemId: null });
@@ -738,7 +981,11 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
 
     itW("model: unknown thread is not_found, a bad body is invalid_request, a null model clears and reads back", async () => {
       const put = (id: string, body: unknown) =>
-        call(v1Path("PUT /v1/threads/:id/model", { id }), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        call(v1Path("PUT /v1/threads/:id/model", { id }), {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
       await expectError(await call(v1Path("GET /v1/threads/:id/model", { id: "nope/nope" })), "not_found");
       await expectError(await put("nope/nope", { model: null }), "not_found");
       await expectError(await put(threadId, {}), "invalid_request");
@@ -752,7 +999,10 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
     itW("kb routes: unknown wolf is not_found; otherwise a valid graph / entry, or kb_unavailable when not the librarian", async () => {
       for (const path of [
         v1Path("GET /v1/wolves/:name/kb/graph", { name: "no-such-wolf" }),
-        v1Path("GET /v1/wolves/:name/kb/entries/:id", { name: "no-such-wolf", id: "kb-x-1234567" }),
+        v1Path("GET /v1/wolves/:name/kb/entries/:id", {
+          name: "no-such-wolf",
+          id: "kb-x-1234567",
+        }),
       ]) {
         await expectError(await call(path), "not_found");
       }
@@ -762,19 +1012,33 @@ export function runContractSuite(baseUrl: () => string, options: ContractOptions
         expect(g.status).toBe(409);
         expect(await errCode(g.json())).toBe("kb_unavailable");
       }
-      const e = await call(v1Path("GET /v1/wolves/:name/kb/entries/:id", { name: wolf, id: "no-such-entry" }));
+      const e = await call(
+        v1Path("GET /v1/wolves/:name/kb/entries/:id", {
+          name: wolf,
+          id: "no-such-entry",
+        }),
+      );
       expect(e.status).toBeGreaterThanOrEqual(400);
       expect(["not_found", "kb_unavailable"]).toContain(await errCode(e.json()));
     });
 
     it("protocol version: matching or absent is accepted, mismatch is 426 version_mismatch", async () => {
-      const ok = await call(v1Path("GET /v1/wolves"), { headers: { [PROTOCOL_VERSION_HEADER]: String(PROTOCOL_VERSION) } });
+      const ok = await call(v1Path("GET /v1/wolves"), {
+        headers: { [PROTOCOL_VERSION_HEADER]: String(PROTOCOL_VERSION) },
+      });
       expect(ok.status).toBe(200);
       await ok.arrayBuffer();
-      const bad = await call(v1Path("GET /v1/wolves"), { headers: { [PROTOCOL_VERSION_HEADER]: String(PROTOCOL_VERSION + 1) } });
+      const bad = await call(v1Path("GET /v1/wolves"), {
+        headers: { [PROTOCOL_VERSION_HEADER]: String(PROTOCOL_VERSION + 1) },
+      });
       expect(bad.status).toBe(426);
       await expectError(bad, "version_mismatch");
-      await expectError(await call(v1Path("GET /v1/wolves"), { headers: { [PROTOCOL_VERSION_HEADER]: "abc" } }), "invalid_request");
+      await expectError(
+        await call(v1Path("GET /v1/wolves"), {
+          headers: { [PROTOCOL_VERSION_HEADER]: "abc" },
+        }),
+        "invalid_request",
+      );
     });
   });
 }

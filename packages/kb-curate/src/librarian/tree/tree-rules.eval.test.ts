@@ -31,7 +31,7 @@ const F = JSON.parse(readFileSync(new URL("../../../test/fixtures/tree-eval/sect
   sections: Record<string, { title: string; entries: Fx[] }>;
   grabBag: Fx[];
 };
-const CONSOLE = "sec-kitchen-Xvhq6R", WORK = "sec-kitchen-RU4PVv", GRAD = "sec-kitchen-J8KiD9", GAME = "sec-orchard-gtT6T1";
+const CONSOLE = "sec-kitchen-JBWiNf", WORK = "sec-kitchen-Xnk95W", GRAD = "sec-kitchen-m9HJn6", GAME = "sec-orchard-uVLCqD";
 const set = (id: string) => F.sections[id].entries;
 const run = (es: Fx[], seed: number) => chooseSplit(es.map((e) => e.vec), es.map((e) => e.id), { ...DEFAULT_RULES, seed }, { ignoreSize: true });
 const accepted = (r: SplitDecision | SplitRejected): r is SplitDecision => isSplit(r);

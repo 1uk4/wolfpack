@@ -7,32 +7,32 @@ import { emitDelta, isTrivialRepromote } from "@wolfpack/kb-store/client";
 import type { KbRoots } from "@wolfpack/kb-store/shared";
 
 const workoutLog = {
-  title: "Workout Log — Monday Upper Push (Oct 21, 2026)",
-  summary: "Mon Oct 21 Upper Push completed: abs, full lifts",
-  body: `## Session: mon-upper-push-oct21
+  title: "Session Log — Monday Example Run (Oct 21, 2026)",
+  summary: "Mon Oct 21 example run completed",
+  body: `## Session: mon-example-run-oct21
 
 **Date:** 2026-10-21
-**Type:** Upper Push
+**Type:** Example run
 **Started:** ~8:04 PM
 
 ### Lifts
-- DB flat press: 4×6-8 at 70 lb/hand
-- Assisted pull-up: 4×6-10 at 120 lb resistance
+- Step one: 4×6-8 at level 70
+- Step two: 4×6-10 at level 120
 
 ### Notes
 - Session had an earlier incomplete attempt that was abandoned`,
 };
 
 const weekPlanning = {
-  title: "Week 43 Planning",
-  summary: "Reading goal, job application, daily planning feature rename",
-  body: `# Week 43 Planning
+  title: "Week 99 Planning",
+  summary: "Goal, application, planning rename",
+  body: `# Week 99 Planning
 
-## Reading Goal
-**Goal**: Complete chapters 3-9 by Sunday Oct 25
+## Goal
+**Goal**: Finish items 3-9 by Sunday Oct 25
 
-## Week 43 — Monday Oct 20
-Started chapter 3.`,
+## Week 99 — Monday Oct 20
+Started item 3.`,
 };
 
 const diary = {
@@ -51,7 +51,7 @@ const actionLog = {
   summary: "cleanup",
   body: [
     "- Removed dead code in a1b2c3d",
-    "- Fixed the build in 5de1684",
+    "- Fixed the build in 7e8f9a0",
     "- Added tests for the sweep",
     "- Updated docs",
     "- Deployed to my-hub",
@@ -78,26 +78,26 @@ GET /api/kb reads the registry and returns sections, entries and relations.
 
 ## Decisions
 - vis-network physics graph, because the hierarchy layout collapsed large domains.
-- Introduced in commit 5de1684 (Oct 16 reorg); see also 9f3a2b1.`,
+- Introduced in commit 1a2b3c4 (Oct 16 reorg); see also 9f3a2b1.`,
 };
 
 const trainingProgram = {
-  title: "4-Day Hybrid Athlete Training Split",
-  summary: "Upper A, Lower A, Upper B, Lower B",
-  body: `# Training split
+  title: "Four-Day Rotation Schedule",
+  summary: "Task A, Task B, Task C, Task D",
+  body: `# Rotation schedule
 
-- Upper A: strength, 4×6-8
-- Lower A: quad-heavy
-- Upper B: hypertrophy
-- Lower B: posterior chain
+- Task A: planning, 4 blocks
+- Task B: review-heavy
+- Task C: drafting
+- Task D: cleanup
 
-Deload every fourth week. Progress when all sets hit the top of the rep range.`,
+Rest every fourth week. Advance when every block is finished.`,
 };
 
 const mentionsDeadline = {
-  title: "Pure job application",
+  title: "Example job application",
   summary: "Deadline Oct 25",
-  body: "Applying for Software Engineer at Pure (NYC, on-site). Deadline: 2026-10-25. Link kept in the work item.",
+  body: "Applying for an engineering role at Example Corp (on-site). Deadline: 2026-10-25. Link kept in the work item.",
 };
 
 describe("assessTopic — session logs fail", () => {

@@ -1,5 +1,6 @@
 {
   "name": "@wolfpack/engine",
+  "description": "The turn engine: runs one model turn for a wolf with its tools, guards, providers and sandbox. Driven by wolfd.",
   "license": "AGPL-3.0-only",
   "version": "0.1.0",
   "type": "module",

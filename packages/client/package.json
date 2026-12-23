@@ -1,5 +1,6 @@
 {
   "name": "@wolfpack/client",
+  "description": "Typed SDK for the /v1 routes: one method per route, headers, typed errors and a mock with the same interface.",
   "license": "AGPL-3.0-only",
   "version": "0.1.0",
   "type": "module",

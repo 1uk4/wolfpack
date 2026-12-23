@@ -1,5 +1,6 @@
 {
   "name": "@wolfpack/hubd",
+  "description": "The pack hub: one HTTP server for the work ledger, knowledge base, activity, presence and device pairing, relaying to wolves on each machine.",
   "license": "AGPL-3.0-only",
   "version": "0.1.0",
   "type": "module",

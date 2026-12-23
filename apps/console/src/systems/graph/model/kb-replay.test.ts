@@ -7,6 +7,8 @@ import {
   domainOfEntryId,
   enrichChanges,
   groupBatches,
+  lastBatches,
+  batchesHeader,
   type Change,
   nodeIdsOf,
   fireOrder,
@@ -23,16 +25,30 @@ describe("kb-replay", () => {
     assert.deepEqual(replayDomains({ source: {}, domains: doms }), ["wolfpack"]);
     assert.deepEqual(replayDomains(undefined), ["wolfpack"]);
   });
-  it("chains changes under 10 minutes apart across domains with no span cap; a 10 minute gap splits; drops older than 24h; newest first", () => {
+  it("chains changes under 10 minutes apart across domains with no span cap; a 10 minute gap splits; keeps any age; newest first", () => {
     const stream = Array.from({ length: 12 }, (_, i) =>
       ch(new Date(Date.parse("2026-12-20T10:00:00Z") + i * 9 * 60_000).toISOString(), `kb-${i % 2 ? "alpha" : "wolfpack"}-${i}`),
     );
     const b = groupBatches([...stream, ch("2026-12-20T11:50:00Z", "late"), ch("2026-12-19T11:00:00Z", "old")], NOW);
     assert.deepEqual(
       b.map((x) => x.changes.length),
-      [1, 12],
+      [1, 12, 1],
     );
     assert.equal(b[1]!.changes[0]!.entryId, "kb-alpha-11");
+  });
+  it("lists the newest 10 batches whatever their age, with header copy for 10, 3, 1 and 0", () => {
+    const day = 86_400_000;
+    const all = Array.from({ length: 12 }, (_, i) => ch(new Date(NOW - (i + 1) * 3 * day).toISOString(), `e${i}`));
+    const ten = lastBatches(all, NOW);
+    assert.equal(ten.length, 10);
+    assert.equal(ten[0]!.changes[0]!.entryId, "e0");
+    assert.equal(ten[9]!.changes[0]!.entryId, "e9");
+    assert.equal(batchesHeader(ten), "Last 10 batches · 10 changes");
+    const three = lastBatches([...all.slice(0, 2), ch(all[1]!.at, "x")].slice(0, 3), NOW);
+    assert.equal(batchesHeader(lastBatches(all.slice(0, 3), NOW)), "Last 3 batches · 3 changes");
+    assert.equal(batchesHeader(three), "Last 2 batches · 3 changes");
+    assert.equal(batchesHeader(lastBatches(all.slice(0, 1), NOW)), "Last batch · 1 change");
+    assert.equal(batchesHeader([]), undefined);
   });
   it("never splits a runId across batches (batches sharing one merge) and takes the runId as id only when exactly one", () => {
     const b = groupBatches(

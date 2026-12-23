@@ -160,6 +160,29 @@ describe("memory use switched off", () => {
       { WOLFPACK_KEY_USES_FILE: usesFile },
     );
   });
+
+  it("promote with memory off is skipped with a plain result and the same single notice, not a failure", async () => {
+    const usesFile = join(mkdtempSync(join(tmpdir(), "uses-")), "keys.uses.json");
+    dirs.push(join(usesFile, ".."));
+    writeFileSync(usesFile, JSON.stringify({ anthropic: { memory: false } }));
+    const events: string[] = [];
+    await withWolf(
+      { trigger: "manual", threshold: 1, poolTarget: 0 },
+      async ({ den }) => {
+        const unsub = memoryEventsFor(den, "w").subscribe((e) => events.push(e.type === "memory_notice" ? `notice:${e.message}` : e.type));
+        const job = memoryActionsFor(den)!.promote();
+        if (job.status !== "started") throw new Error("promote did not start");
+        const out = await job.done;
+        expect(out.skipped).toBe("skipped: Memory is off for the Anthropic key. Turn it on in Settings → Connections.");
+        expect(out.consolidated).toBe(0);
+        expect(events).toContain("notice:Memory is off for the Anthropic key. Turn it on in Settings → Connections.");
+        expect(events).not.toContain("promote_failed");
+        unsub();
+      },
+      undefined,
+      { WOLFPACK_KEY_USES_FILE: usesFile },
+    );
+  });
 });
 
 describe("memory.consolidation.trigger", () => {

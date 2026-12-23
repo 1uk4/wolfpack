@@ -11,6 +11,8 @@ export interface PromoteOutcome {
   consolidated: number;
   /** The session → den → inbox result (counts, per-topic details). */
   promoted: ConsolidateResult;
+  /** Set when the promote did not run (memory is off for the provider key): the plain reason to show the owner. */
+  skipped?: string;
 }
 
 export type PromoteStart =

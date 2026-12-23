@@ -216,7 +216,7 @@ const putConsolePresence: Handler = async (ctx, { req, res, params, identity }) 
 };
 
 /** The pack-wide ticks live next to the hub's own data (hubd's stt reads the same file per mint). */
-const hubKeyUsesFile = (dataDir: string): string => keyUsesFileFor(`${dataDir}/keys`);
+export const hubKeyUsesFile = (dataDir: string): string => keyUsesFileFor(`${dataDir}/keys`);
 
 const getKeyUses: Handler = async (ctx, { res, identity }) => {
   ctx.gates.deviceCaller(identity);

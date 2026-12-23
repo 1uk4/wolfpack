@@ -1227,6 +1227,31 @@ export default function createMemoryExtension(config: MemoryConfig, context: Ext
       mem.promoteStarted(jobId);
       const done = (async (): Promise<PromoteOutcome> => {
         try {
+          const off = memoryOff();
+          if (off) {
+            // Memory is off for the key: not a failure. Same notice as consolidation (once per switch-off), a plain "skipped" outcome.
+            if (!useOffNoticed) {
+              useOffNoticed = true;
+              mem.useOff(off);
+            }
+            const skipped: PromoteOutcome = {
+              consolidated: 0,
+              promoted: {
+                sessionId: "durable",
+                topicsProcessed: 0,
+                topicsMerged: 0,
+                topicsCreated: 0,
+                topicsSkipped: 0,
+                claimsSubmitted: 0,
+                topicsHeld: 0,
+                trivialSkipped: 0,
+                details: [],
+              },
+              skipped: `skipped: ${off}`,
+            };
+            mem.promoteFinished(jobId, skipped);
+            return skipped;
+          }
           if (!kbRoots) throw new Error("promote needs KB_BASE and KB_OPS (no KB roots configured); nothing was changed");
           // One queue slot: nothing interleaves between consolidate and promote. reconcileDen runs at promote start
           // inside promoteSessionTopics, as in pi.

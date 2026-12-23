@@ -588,6 +588,18 @@ describe("key.uses", () => {
   });
 });
 
+describe("key.uses without a key file yet", () => {
+  it("creates the key home (0700) and stores the ticks there", async () => {
+    const file = join(tmp(), "fresh-home", "keys.uses.json");
+    const r = createCommandRunner({ keyUses: { file } });
+    expect(await r.handle({ t: "cmd", id: "c-60", kind: "key.uses", args: { provider: "anthropic", uses: { memory: false } } } as LinkCmd)).toMatchObject({
+      ok: true,
+    });
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ anthropic: { memory: false } });
+    expect(statSync(join(file, "..")).mode & 0o777).toBe(0o700);
+  });
+});
+
 describe("subscription.get / subscription.set (work-wolfpack-j5cXJoQ)", () => {
   const set = (args: unknown): LinkCmd => ({ t: "cmd", id: "c-40", kind: "subscription.set", args }) as LinkCmd;
   const get: LinkCmd = { t: "cmd", id: "c-41", kind: "subscription.get", args: {} };

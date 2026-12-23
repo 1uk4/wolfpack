@@ -6,10 +6,10 @@
 name: setup
 description: pnpm + node + restored node_modules + restored tsc outputs
 outputs:
-  nm-key: {description: node_modules cache key, value: "${{ steps.nm.outputs.cache-primary-key }}"}
-  nm-hit: {description: exact node_modules hit, value: "${{ steps.nm.outputs.cache-hit }}"}
-  tsc-key: {description: tsc cache key, value: "${{ steps.tsc.outputs.cache-primary-key }}"}
-  tsc-hit: {description: exact tsc hit, value: "${{ steps.tsc.outputs.cache-hit }}"}
+  nm-key: { description: node_modules cache key, value: "${{ steps.nm.outputs.cache-primary-key }}" }
+  nm-hit: { description: exact node_modules hit, value: "${{ steps.nm.outputs.cache-hit }}" }
+  tsc-key: { description: tsc cache key, value: "${{ steps.tsc.outputs.cache-primary-key }}" }
+  tsc-hit: { description: exact tsc hit, value: "${{ steps.tsc.outputs.cache-hit }}" }
 runs:
   using: composite
   steps:
@@ -17,7 +17,7 @@ runs:
     - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
       with:
         node-version: 22
-        package-manager-cache: false   # no automatic pnpm store cache
+        package-manager-cache: false # no automatic pnpm store cache
     - id: nm
       name: restore node_modules
       # Exact key only, no restore-keys: a partial node_modules is worse than none.

@@ -277,33 +277,46 @@ describe("time budgets", () => {
 // Fork PRs run untrusted code on our CI, so the workflows must not hand it secrets, write tokens, or a self-hosted machine.
 // wolfpack-test: no-cache
 describe("workflows are safe for public fork PRs", () => {
-	const dir = new URL("../.github/", import.meta.url);
-	const wfs = readdirSync(new URL("workflows/", dir)).filter((f) => /\.ya?ml$/.test(f)).map((f) => `workflows/${f}`);
-	const acts = readdirSync(new URL("actions/", dir)).flatMap((d) => [`actions/${d}/action.yml`, `actions/${d}/action.yaml`]).filter((f) => existsSync(new URL(f, dir)));
-	const usesOf = (f: string) => [...code(load(f)).matchAll(/^\s*(?:-\s+)?uses:\s*(\S+)/gm)].map((m) => m[1]);
-	const labels = (r: unknown): string[] => (typeof r === "string" ? [r] : Array.isArray(r) ? r.map(String) : r && typeof r === "object" ? labels((r as { labels?: unknown }).labels) : []);
+  const dir = new URL("../.github/", import.meta.url);
+  const wfs = readdirSync(new URL("workflows/", dir))
+    .filter((f) => /\.ya?ml$/.test(f))
+    .map((f) => `workflows/${f}`);
+  const acts = readdirSync(new URL("actions/", dir))
+    .flatMap((d) => [`actions/${d}/action.yml`, `actions/${d}/action.yaml`])
+    .filter((f) => existsSync(new URL(f, dir)));
+  const usesOf = (f: string) => [...code(load(f)).matchAll(/^\s*(?:-\s+)?uses:\s*(\S+)/gm)].map((m) => m[1]);
+  const labels = (r: unknown): string[] =>
+    typeof r === "string" ? [r] : Array.isArray(r) ? r.map(String) : r && typeof r === "object" ? labels((r as { labels?: unknown }).labels) : [];
 
-	it("pins every third-party action to a full commit SHA (a moved tag cannot swap in new code)", () => {
-		expect(wfs.length).toBeGreaterThan(0);
-		expect(acts.length).toBeGreaterThan(0);
-		const loose = [...wfs, ...acts].flatMap((f) => usesOf(f).filter((u) => !u.startsWith("./") && !/@[0-9a-f]{40}$/.test(u)).map((u) => `${f}: ${u}`));
-		expect(loose).toEqual([]);
-	});
+  it("pins every third-party action to a full commit SHA (a moved tag cannot swap in new code)", () => {
+    expect(wfs.length).toBeGreaterThan(0);
+    expect(acts.length).toBeGreaterThan(0);
+    const loose = [...wfs, ...acts].flatMap((f) =>
+      usesOf(f)
+        .filter((u) => !u.startsWith("./") && !/@[0-9a-f]{40}$/.test(u))
+        .map((u) => `${f}: ${u}`),
+    );
+    expect(loose).toEqual([]);
+  });
 
-	it("never triggers on pull_request_target (it runs with secrets and a write token)", () => {
-		for (const f of wfs) {
-			const on = (parse(load(f)) as { on?: unknown }).on;
-			const events = typeof on === "string" ? [on] : Array.isArray(on) ? on : Object.keys(on ?? {});
-			expect(events, f).not.toContain("pull_request_target");
-		}
-	});
+  it("never triggers on pull_request_target (it runs with secrets and a write token)", () => {
+    for (const f of wfs) {
+      const on = (parse(load(f)) as { on?: unknown }).on;
+      const events = typeof on === "string" ? [on] : Array.isArray(on) ? on : Object.keys(on ?? {});
+      expect(events, f).not.toContain("pull_request_target");
+    }
+  });
 
-	it("never runs a job on a self-hosted runner", () => {
-		const selfHosted = wfs.flatMap((f) => Object.entries((parse(load(f)) as { jobs?: Record<string, { "runs-on"?: unknown }> }).jobs ?? {}).filter(([, j]) => labels(j["runs-on"]).includes("self-hosted")).map(([n]) => `${f}: ${n}`));
-		expect(selfHosted).toEqual([]);
-	});
+  it("never runs a job on a self-hosted runner", () => {
+    const selfHosted = wfs.flatMap((f) =>
+      Object.entries((parse(load(f)) as { jobs?: Record<string, { "runs-on"?: unknown }> }).jobs ?? {})
+        .filter(([, j]) => labels(j["runs-on"]).includes("self-hosted"))
+        .map(([n]) => `${f}: ${n}`),
+    );
+    expect(selfHosted).toEqual([]);
+  });
 
-	it("sets top-level permissions in every workflow", () => {
-		for (const f of wfs) expect(parse(load(f)) as { permissions?: unknown }, f).toHaveProperty("permissions");
-	});
+  it("sets top-level permissions in every workflow", () => {
+    for (const f of wfs) expect(parse(load(f)) as { permissions?: unknown }, f).toHaveProperty("permissions");
+  });
 });

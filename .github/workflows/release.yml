@@ -4,14 +4,14 @@
 name: release
 on:
   push:
-    tags: ["*/v[0-9]*.[0-9]*.[0-9]*"]
-  workflow_call: # release-stable.yml builds each auto-created tag here (GITHUB_TOKEN tag pushes trigger no workflows)
+    tags: ['*/v[0-9]*.[0-9]*.[0-9]*']
+  workflow_call:   # release-stable.yml builds each auto-created tag here (GITHUB_TOKEN tag pushes trigger no workflows)
     inputs:
       tag:
         description: existing tag <component>/vX.Y.Z to build
         type: string
         required: true
-  workflow_dispatch: # manually rebuild a tag whose build failed
+  workflow_dispatch:   # manually rebuild a tag whose build failed
     inputs:
       tag:
         description: existing tag <component>/vX.Y.Z to build
@@ -25,23 +25,23 @@ concurrency:
 
 jobs:
   release:
-    runs-on: ubuntu-24.04 # native x64
+    runs-on: ubuntu-24.04   # native x64
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }} # input tag when called/dispatched, else the pushed tag
-          fetch-depth: 0 # release notes need the history and the previous tags
-          persist-credentials: false # nothing in this job pushes; gh uses GH_TOKEN, not the checkout credential
-      - uses: pnpm/action-setup@v4 # no `version:`: reads packageManager from package.json, as ci does; release-build.sh console runs `pnpm --filter`
-      - uses: actions/setup-node@v6
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}   # input tag when called/dispatched, else the pushed tag
+          fetch-depth: 0   # release notes need the history and the previous tags
+          persist-credentials: false   # nothing in this job pushes; gh uses GH_TOKEN, not the checkout credential
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0   # no `version:`: reads packageManager from package.json, as ci does; release-build.sh console runs `pnpm --filter`
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22
-          package-manager-cache: false # release builds never restore a shared cache (setup-node v6 would enable npm caching automatically)
+          package-manager-cache: false   # release builds never restore a shared cache (setup-node v6 would enable npm caching automatically)
       - name: parse tag
         id: tag
         env:
-          INPUT_TAG: ${{ inputs.tag }} # empty on a tag push
+          INPUT_TAG: ${{ inputs.tag }}   # empty on a tag push
         run: |
           TAG="${INPUT_TAG:-$GITHUB_REF_NAME}"
           if [[ ! "$TAG" =~ ^([a-z0-9]+)/v([0-9]+\.[0-9]+\.[0-9]+(-main\.[1-9][0-9]*)?)$ ]]; then echo "::error::tag '$TAG' is not <component>/vX.Y.Z or <component>/vX.Y.Z-main.N"; exit 1; fi

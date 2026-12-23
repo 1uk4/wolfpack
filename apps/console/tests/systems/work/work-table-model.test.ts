@@ -7,7 +7,7 @@ const item = (id: string, kind: string, over: Partial<WorkListItem> = {}): WorkL
 
 const items: WorkListItem[] = [
 	item("i1", "initiative", { title: "Phase 1", created: "2026-10-01" }),
-	item("f1", "feature", { partOf: "i1", stage: "in_build", created: "2026-10-05", assignee: "luka", title: "Work view" }),
+	item("f1", "feature", { partOf: "i1", stage: "in_build", created: "2026-10-05", assignee: "alice", title: "Work view" }),
 	item("t1", "task", { partOf: "f1", stage: "shipped", created: "2026-10-05" }),
 	item("t2", "task", { partOf: "f1", stage: "in_build", dependsOn: ["t1"], created: "2026-10-06" }),
 	item("t3", "task", { partOf: "f1", stage: "plan", dependsOn: ["t1", "t2"], created: "2026-10-07" }),
@@ -67,7 +67,7 @@ describe("buildWorkTable: progress, stage label, columns", () => {
 	});
 	it("carries assignee and created", () => {
 		const f1 = buildWorkTable(items).groups[0]!.children.find((r) => r.id === "f1")!;
-		assert.deepEqual([f1.assignee, f1.created], ["luka", "2026-10-05"]);
+		assert.deepEqual([f1.assignee, f1.created], ["alice", "2026-10-05"]);
 	});
 });
 

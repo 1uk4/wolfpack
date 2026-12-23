@@ -174,3 +174,23 @@ describe("local key routes", () => {
     expect((await fetch(`${url}/v1/keys`)).status).toBe(404);
   });
 });
+
+describe("local key routes: loopback Host only", () => {
+  it("refuses every route under a foreign Host header (DNS rebinding)", async () => {
+    const { url } = await boot();
+    const { request } = await import("node:http");
+    const call = (method: string, path: string) =>
+      new Promise<number>((resolve, reject) => {
+        const u = new URL(url);
+        const r = request({ host: u.hostname, port: u.port, method, path, headers: { Host: "evil.example:80", "Content-Type": "application/json" } }, (res) => {
+          res.resume();
+          resolve(res.statusCode ?? 0);
+        });
+        r.on("error", reject);
+        r.end(method === "PUT" ? JSON.stringify({ uses: { chat: false } }) : undefined);
+      });
+    expect(await call("GET", "/v1/keys")).toBe(403);
+    expect(await call("PUT", "/v1/keys/anthropic")).toBe(403);
+    expect(await call("DELETE", "/v1/keys/anthropic")).toBe(403);
+  });
+});

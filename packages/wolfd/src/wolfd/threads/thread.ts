@@ -911,6 +911,9 @@ export class ThreadRuntime {
    * tools of this turn carry x-wolfpack-thread-id / x-wolfpack-subagent. Reaches tools that run in this process's async chain.
    */
   private submitTurn(req: Parameters<EngineConversation["submit"]>[0]): ReturnType<EngineConversation["submit"]> {
+    // The one choke point for every model turn of this thread (owner, wakeup, hand-off, resubmit, card answer, subagent, feature child):
+    // chat off for the provider means an error event naming the use and a use_off refusal, never a turn.
+    assertChatOn(this.host, this.settings.tier, (message) => this.emit({ type: "error", message }));
     const s = this.summary;
     const f = this.host.focus.get(s.id);
     return runInTurnContext(
@@ -1007,11 +1010,11 @@ export class ThreadRuntime {
         throw e;
       }
     }
-    assertChatOn(this.host, this.settings.tier, (message) => this.emit({ type: "error", message }));
     let r;
     try {
       r = await this.cutFlag.around(ownerSteer(whenBusy, opts), (cut) => this.submitTurn({ input, whenBusy, ...cut }));
     } catch (e) {
+      if (e instanceof HttpError) throw e; // use_off from the chat gate in submitTurn
       if (e instanceof EngineBusyError) throw new HttpError("busy", `thread ${this.summary.id} is busy`);
       throw new HttpError("engine_error", e instanceof Error ? e.message : "submit failed");
     }

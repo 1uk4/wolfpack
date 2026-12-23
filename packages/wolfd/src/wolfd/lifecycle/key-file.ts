@@ -5,12 +5,11 @@
  */
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { keys } from "../adapters/keys.js";
 
-/** Environment variable each key slot is stored under: the one table. */
-export const SLOT_ENV: Readonly<Record<string, string>> = {
-  anthropic: "ANTHROPIC_API_KEY",
-  deepgram: "DEEPGRAM_API_KEY",
-};
+/** Environment variable a key slot is stored under, derived from the PROVIDERS table (`<SLOT>_API_KEY`); undefined for an unknown slot. */
+export const slotEnv = (slot: string): string | undefined =>
+  keys().providerForSlot(slot) ? `${slot.toUpperCase().replace(/[^A-Z0-9]/g, "_")}_API_KEY` : undefined;
 
 const ASSIGN = /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/;
 

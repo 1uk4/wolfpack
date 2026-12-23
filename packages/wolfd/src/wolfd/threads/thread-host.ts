@@ -24,9 +24,9 @@ export interface ThreadHost {
   /** Runs before a home or feature thread starts a turn (any submit path): wolfd refreshes the workspace instructions. Must not throw. */
   beforeTurn?(threadId: string): void | Promise<void>;
   onError(error: unknown): void;
-  /** Switch a conversation to a model tier (engine configure). Unset: tiers are not switchable on this wolf. */
   /** The named refusal when chat is switched off for the provider of this model tier (Settings → Connections), else undefined. Read per turn. */
   chatBlock?(tier: ThreadTier): string | undefined;
+  /** Switch a conversation to a model tier (engine configure). Unset: tiers are not switchable on this wolf. */
   applyTier?(conv: EngineConversation, tier: ThreadTier): Promise<void>;
   /** The task-update notice due for a conversation (bound item changed since the last one). Unset: no notices. */
   taskNotice?(conversationId: string, deadlineMs?: number): Promise<PendingNotice>;

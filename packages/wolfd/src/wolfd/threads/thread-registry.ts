@@ -3,7 +3,7 @@
  */
 import { type AnyThreadSummary, type ThreadWorkspace } from "@wolfpack/protocol";
 import { type EngineConversation } from "@wolfpack/engine/turn";
-import { keys as keysPort } from "../adapters/keys.js";
+import { chatBlockFor } from "./chat-block.js";
 import { FocusClassifier } from "../focus/classifier.js";
 import { pendingNotices, workApiReader } from "./task-notice.js";
 import { HttpError } from "../http-error.js";
@@ -187,15 +187,7 @@ export class ThreadRegistry {
       },
       onError: (e) => this.d.opts.onError?.(e),
       ...(this.d.opts.beforeSubmit ? { beforeTurn: (id: string) => this.d.opts.beforeSubmit?.(id) } : {}),
-      chatBlock: (tier) => {
-        const { isUseOn, offMessage, keyUsesFileFor, readKeyUses } = keysPort();
-        const provider = this.d.opts.tierProviders?.[tier];
-        const env = this.d.opts.env ?? process.env;
-        const keys = env.WOLFPACK_LOCAL_KEYS_FILE?.trim();
-        const file = env.WOLFPACK_KEY_USES_FILE?.trim() || (keys ? keyUsesFileFor(keys) : undefined);
-        if (!provider || !file) return undefined;
-        return isUseOn(readKeyUses(file), provider, "chat") ? undefined : offMessage(provider, "chat");
-      },
+      chatBlock: (tier) => chatBlockFor(this.d.opts, tier),
       applyTier: (c, tier) =>
         this.d.opts.conversations?.setTier
           ? this.d.opts.conversations.setTier(

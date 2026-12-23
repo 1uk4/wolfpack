@@ -7,7 +7,7 @@ import type { IncomingMessage } from "node:http";
 import { keys } from "../adapters/keys.js";
 import type { FetchLike, Uses, UsesByProvider } from "../ports/keys.js";
 import { HttpError } from "../http-error.js";
-import { SLOT_ENV, readKeyFile, writeKeyFile } from "../lifecycle/key-file.js";
+import { readKeyFile, slotEnv, writeKeyFile } from "../lifecycle/key-file.js";
 import type { RouteCtx, RouteDef } from "./router.js";
 
 export interface KeysRouteOptions {
@@ -18,8 +18,12 @@ export interface KeysRouteOptions {
 
 const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
 
-/** A mutating call must come from this machine, from a page on loopback (or no page at all). */
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/** Every call must come from this machine, from a page on loopback (or no page at all), under a loopback Host name (a DNS-rebinding page has its own). */
 function assertLocal(req: IncomingMessage): void {
+  const host = (req.headers.host ?? "").toLowerCase().replace(/:\d+$/, "");
+  if (!LOCAL_HOSTS.has(host)) throw new HttpError("forbidden", "keys can only be reached as localhost");
   const addr = req.socket.remoteAddress;
   if (addr !== undefined && !LOOPBACK.has(addr)) throw new HttpError("forbidden", "keys can only be set from this machine");
   const origin = req.headers.origin;
@@ -42,7 +46,7 @@ export function keysRoutes(o: KeysRouteOptions): RouteDef[] {
   });
   const slotOf = (c: RouteCtx): { slot: string; name: string } => {
     const slot = c.params.slot!;
-    const name = SLOT_ENV[slot];
+    const name = slotEnv(slot);
     if (!name || !providerForSlot(slot)) throw new HttpError("not_found", `key slot ${slot}`);
     return { slot, name };
   };
@@ -53,10 +57,11 @@ export function keysRoutes(o: KeysRouteOptions): RouteDef[] {
     {
       key: "GET /v1/keys",
       handler(c) {
+        assertLocal(c.req);
         const used = new Set(Object.values(c.svc.opts.tierProviders ?? {}));
         const keys = PROVIDERS.flatMap((p) =>
           p.slots.map((s) => {
-            const name = SLOT_ENV[s.id]!;
+            const name = slotEnv(s.id)!;
             const source = fileHas(name) ? "file" : process.env[name]?.trim() ? "env" : "none";
             return {
               slot: s.id,
@@ -129,17 +134,18 @@ export function keysRoutes(o: KeysRouteOptions): RouteDef[] {
             kind: checked.kind,
             reason: checked.reason,
           });
+        // Uses first: once the key has changed the answer must be ok.
+        if (!saveUses()) return c.json(200, { ok: false, kind: "unexpected", reason: "could not save the uses; the key was not changed" });
         try {
           writeKeyFile(o.file, name, key);
         } catch {
           return c.json(200, {
             ok: false,
             kind: "unexpected",
-            reason: "could not write the key file",
+            reason: "could not write the key file (the uses were saved)",
           });
         }
         process.env[name] = key; // the engine reads this on every turn
-        if (!saveUses()) return c.json(200, { ok: false, kind: "unexpected", reason: "the key was saved but the uses could not be" });
         c.json(200, { ok: true, slot, set: true });
       },
     },

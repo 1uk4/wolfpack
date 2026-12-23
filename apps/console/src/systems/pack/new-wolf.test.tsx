@@ -17,7 +17,11 @@ describe("new wolf rules", () => {
     assert.deepEqual(mapNewWolfError({ message: "boom" }), { message: "boom" });
   });
   it("defaults to the catalog default among Anthropic models", () => {
-    const m = [{ provider: "openai", id: "g", default: true }, { provider: "anthropic", id: "a" }, { provider: "anthropic", id: "b", default: true }] as never;
+    const m = [
+      { provider: "openai", id: "g", default: true },
+      { provider: "anthropic", id: "a" },
+      { provider: "anthropic", id: "b", default: true },
+    ] as never;
     assert.equal(defaultModelId(m), "b");
   });
 });

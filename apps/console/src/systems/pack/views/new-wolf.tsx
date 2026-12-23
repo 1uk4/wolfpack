@@ -28,7 +28,12 @@ export function NewWolfForm(): ReactNode {
   const [done, setDone] = useState<{ name: string; machine: string } | null>(null);
   const sorted = [...machines].sort((a, b) => Number(b.link === "online") - Number(a.link === "online"));
   const modelValue = model || defaultModelId(models);
-  const field = (k: keyof NewWolfErrors): ReactNode => (errors[k] ? <p role="alert" className="mt-1 text-xs text-destructive">{errors[k]}</p> : null);
+  const field = (k: keyof NewWolfErrors): ReactNode =>
+    errors[k] ? (
+      <p role="alert" className="mt-1 text-xs text-destructive">
+        {errors[k]}
+      </p>
+    ) : null;
 
   async function submit(): Promise<void> {
     setGeneral("");

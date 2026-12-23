@@ -109,7 +109,8 @@ export function installHubUrl(origin: string): { url: string } | { problem: stri
     return { problem: "The hub address is not a valid URL." };
   }
   if (isLoopback(u.hostname)) return { problem: "This address only works on this computer. Use the hub's Tailscale address." };
-  if (!/^[A-Za-z0-9._:/-]+$/.test(url) || (u.protocol !== "http:" && u.protocol !== "https:")) return { problem: "The hub address has characters the install line cannot carry." };
+  if (!/^[A-Za-z0-9._:/-]+$/.test(url) || (u.protocol !== "http:" && u.protocol !== "https:"))
+    return { problem: "The hub address has characters the install line cannot carry." };
   return { url };
 }
 

@@ -125,7 +125,7 @@ function AddMachine(): ReactNode {
             Hub address
             <input
               aria-label="Hub address"
-              placeholder="https://your-hub.tailnet.ts.net"
+              placeholder="https://hub.example.com"
               value={address}
               onChange={(e) => edit(e.target.value)}
               onInput={(e) => edit((e.target as HTMLInputElement).value)}
@@ -146,7 +146,9 @@ function AddMachine(): ReactNode {
                   Could not copy. Select the command and copy it by hand.
                 </p>
               ) : null}
-              <p className="text-xs text-muted-foreground">Run this on the new machine. If it can&apos;t reach the hub, put the machine on your Tailscale network first.</p>
+              <p className="text-xs text-muted-foreground">
+                Run this on the new machine. If it can&apos;t reach the hub, put the machine on your Tailscale network first.
+              </p>
             </>
           ) : (
             <>

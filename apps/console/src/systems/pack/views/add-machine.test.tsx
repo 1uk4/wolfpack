@@ -68,7 +68,10 @@ describe("Add machine", () => {
     const f = fakeApi();
     const m = await mountView(<MachinesSection />, { hash: "#/pack", api: f.api });
     await add(m.host, "box1");
-    assert.deepEqual(f.calls.filter((c) => c !== "list"), ["create box1 e1", "mint box1 machine:box1"]);
+    assert.deepEqual(
+      f.calls.filter((c) => c !== "list"),
+      ["create box1 e1", "mint box1 machine:box1"],
+    );
     assert.match(text(m.host), /curl -fsSL 'https:\/\/hub\.example\/v1\/install' \| sh -s -- --hub 'https:\/\/hub\.example' --code 'ABCD-1234'/);
     assert.match(text(m.host), /Tailscale/);
     assert.ok(button(m.host, /copy command/i));

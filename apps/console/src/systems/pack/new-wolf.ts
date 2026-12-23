@@ -45,7 +45,12 @@ export const newWolfMutation = (api: Api): MutationDef<NewWolfInput, unknown> =>
     const cur = await api.pack.get();
     return api.wolves.create({ body: { name: v.name, machine: v.machine, domain: v.domain, model: v.model } }, { ifMatch: cur.etag });
   },
-  invalidate: () => [["pack", "wolves"], ["pack", "machines"], ["pack", "health"]] as QueryKey[],
+  invalidate: () =>
+    [
+      ["pack", "wolves"],
+      ["pack", "machines"],
+      ["pack", "health"],
+    ] as QueryKey[],
 });
 
 export function useCreateWolf() {

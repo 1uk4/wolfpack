@@ -189,7 +189,11 @@ function KeysView({ machines }: { machines: KeyMachine[] }): ReactNode {
                   <span className="sr-only">Key</span>
                 </th>
                 {machines.map((m) => (
-                  <th key={m.hostId} data-focus-machine={m.hostId === focused ? m.hostId : undefined} className={`px-3.5 py-2 text-left font-medium ${mark(m.hostId)}`}>
+                  <th
+                    key={m.hostId}
+                    data-focus-machine={m.hostId === focused ? m.hostId : undefined}
+                    className={`px-3.5 py-2 text-left font-medium ${mark(m.hostId)}`}
+                  >
                     {m.machine}
                   </th>
                 ))}
@@ -210,7 +214,12 @@ function KeysView({ machines }: { machines: KeyMachine[] }): ReactNode {
                       </button>
                     </td>
                     {r.cells.map((c) => (
-                      <td key={c.hostId} data-testid={`keys-cell-${g.capability}-${r.slot}-${c.hostId}`} title={c.note} className={`px-3.5 py-2 ${tone(c)} ${mark(c.hostId)}`}>
+                      <td
+                        key={c.hostId}
+                        data-testid={`keys-cell-${g.capability}-${r.slot}-${c.hostId}`}
+                        title={c.note}
+                        className={`px-3.5 py-2 ${tone(c)} ${mark(c.hostId)}`}
+                      >
                         {cellText(c)}
                       </td>
                     ))}

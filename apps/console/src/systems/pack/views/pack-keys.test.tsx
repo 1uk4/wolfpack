@@ -102,15 +102,21 @@ describe("Pack keys: the grid and the sealed editor", () => {
     g.getComputedStyle = (n: Element) => ({ overflowY: n.getAttribute("data-testid") === "pane" ? "auto" : "visible", overflowX: "visible" });
     const f = await fakeApi();
     const m = await mountView(
-      <div data-testid="pane" ref={(el) => {
+      <div
+        data-testid="pane"
+        ref={(el) => {
           if (el && !("scrollTop" in el)) Object.defineProperty(el, "scrollTop", { value: 0, writable: true });
-        }}>
+        }}
+      >
         <PackPage />
       </div>,
       { hash: "#/pack?section=keys&machine=acme", api: f.api },
     );
     const pane = m.host.querySelector("[data-testid=pane]") as HTMLElement;
-    await waitFor(() => pane.scrollTop === 292, () => `scrollTop ${pane.scrollTop}`);
+    await waitFor(
+      () => pane.scrollTop === 292,
+      () => `scrollTop ${pane.scrollTop}`,
+    );
     proto.getBoundingClientRect = orig;
     g.getComputedStyle = origStyle;
     unmountView();

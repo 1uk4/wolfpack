@@ -60,7 +60,13 @@ function WolfPrompts({ name }: { name: string }): ReactNode {
   const q = useWolfPrompts(name);
   const load = loadOf(q);
   if (load.status === "error")
-    return <StateBlock kind="error" text={friendlyLoadError(q.error ?? load.message, "prompt texts")} onRetry={() => void q.refresh()} />;
+    return (
+      <StateBlock
+        kind="error"
+        text={friendlyLoadError(q.error ?? { code: load.code, message: load.message }, "prompt texts")}
+        onRetry={() => void q.refresh()}
+      />
+    );
   if (load.status !== "ready") return <StateBlock kind="loading" text="Loading prompts…" />;
   return <PromptGraphs name={name} prompts={load.data.prompts as PromptRow[]} />;
 }

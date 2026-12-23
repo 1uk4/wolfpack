@@ -30,7 +30,7 @@ export function AppearanceSection(): ReactNode {
   }, [load]);
 
   if (load.status === "loading" || load.status === "idle") return <StateBlock kind="loading" text="Loading appearance…" />;
-  if (load.status === "error") return <StateBlock kind="error" text={friendlyLoadError(load.message, "this page")} />;
+  if (load.status === "error") return <StateBlock kind="error" text={friendlyLoadError({ code: load.code, message: load.message }, "this page")} />;
 
   const a = readAppearance(latest ?? load.data);
   const off = !writes;

@@ -71,7 +71,9 @@ function KeysView({ machines }: { machines: KeyMachine[] }): ReactNode {
     let pane: HTMLElement | null = el.parentElement;
     while (pane && !scrolls(pane, "y")) pane = pane.parentElement;
     if (wantsKeys && pane) pane.scrollTop += el.getBoundingClientRect().top - pane.getBoundingClientRect().top - 8;
-    const col = focused ? el.querySelector<HTMLElement>(`[data-focus-machine="${focused}"]`) : null;
+    // The desktop header and the phone row both carry the marker: take the one that is on screen.
+    const cols = focused ? [...el.querySelectorAll<HTMLElement>(`[data-focus-machine="${typeof CSS === "undefined" ? focused : CSS.escape(focused)}"]`)] : [];
+    const col = cols.find((c) => c.offsetParent !== null && c.getBoundingClientRect().width > 0) ?? cols[0] ?? null;
     let box: HTMLElement | null = col?.parentElement ?? null;
     while (box && box !== pane && !scrolls(box, "x")) box = box.parentElement;
     if (col && box && box !== pane) box.scrollLeft += col.getBoundingClientRect().left - box.getBoundingClientRect().left - 8;
@@ -323,6 +325,7 @@ function KeyEditor({ editing, machines, onClose }: { editing: Editing; machines:
         className="min-h-9 w-full rounded-md border border-border bg-transparent px-2 font-mono text-base"
         value={value}
         onChange={(e) => setValue(e.target.value)}
+        // The test DOM (linkedom) does not run React onChange; onInput is what its input events reach.
         onInput={(e) => setValue((e.target as HTMLInputElement).value)}
         placeholder="Paste the key"
       />

@@ -18,10 +18,10 @@ describe("wolfpack up", () => {
 
   it("scaffolds one wolf once and never overwrites its identity", () => {
     const home = tmp();
-    const a = scaffoldWolf({ home, wolf: "scout", subscription: false });
+    const a = scaffoldWolf({ home, wolf: "scout" });
     expect(a.created).toBe(true);
     fs.writeFileSync(path.join(a.dir, "agent/AGENTS.md"), "mine");
-    const b = scaffoldWolf({ home, wolf: "scout", subscription: false });
+    const b = scaffoldWolf({ home, wolf: "scout" });
     expect(b.created).toBe(false);
     expect(fs.readFileSync(path.join(a.dir, "agent/AGENTS.md"), "utf8")).toBe("mine");
     expect(fs.readFileSync(path.join(a.dir, "wolf.yaml"), "utf8")).toContain('name: "scout"\n');
@@ -32,9 +32,8 @@ describe("wolfpack up", () => {
     expect(out).toEqual({ ANTHROPIC_API_KEY: "k", PATH: "/bin" });
   });
 
-  it("generates an api table by default and a subscription table on request", () => {
-    expect(JSON.parse(defaultModels(false)).transport).toBe("api");
-    expect(JSON.parse(defaultModels(true)).transport).toBe("subscription");
+  it("generates an api transport table", () => {
+    expect(JSON.parse(defaultModels()).transport).toBe("api");
   });
 
   it("resolves ports from flags over env and rejects bad or equal ports", () => {

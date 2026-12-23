@@ -201,12 +201,11 @@ Run a workspace command from .wolfpack/commands.yaml (put the command's own flag
 
 ### `up`
 
-Run a local pack of one in the foreground: scaffold a wolf, start wolfd and the console, print the URL (needs an Anthropic API key, or --subscription)
+Run a local pack of one in the foreground: scaffold a wolf, start wolfd and the console, print the URL (needs an Anthropic API key)
 
 - `--wolf <value>`: Wolf name (default scout)
 - `--wolfd-port <n>`: wolfd port (default 3141)
 - `--console-port <n>`: Console port (default 3300)
-- `--subscription`: Use your Claude login instead of an API key
 
 ## whoami
 

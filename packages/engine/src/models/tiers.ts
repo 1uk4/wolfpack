@@ -95,6 +95,8 @@ export type WolfLocation = "local" | "vps";
  * still resolves, so a brand-new model works before this list is updated.
  */
 export const KNOWN_MODELS: readonly string[] = [
+  "claude-opus-5-6",
+  "claude-sonnet-5-6",
   "claude-opus-5-5",
   "claude-sonnet-5-5",
   "claude-haiku-5-5",

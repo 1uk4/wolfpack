@@ -135,10 +135,15 @@ describe("buildActivityIndex cost", () => {
       buildActivityIndex(e);
       return performance.now() - s;
     };
-    const a = Math.min(time(small), time(small));
-    const b = Math.min(time(big), time(big));
+    // Interleave the sizes and take each one's best of 5: a loaded runner only ever adds time, so the minimum is the
+    // least-disturbed run. A quadratic scan would give ~4x; the 3x bound separates it from linear. No absolute ms bound
+    // (wall-clock on a shared runner says nothing about the algorithm).
+    let a = Infinity, b = Infinity;
+    for (let i = 0; i < 5; i++) {
+      a = Math.min(a, time(small));
+      b = Math.min(b, time(big));
+    }
     console.log(`buildActivityIndex 25k: ${a.toFixed(0)}ms, 50k: ${b.toFixed(0)}ms`);
     expect(b).toBeLessThan(a * 3);
-    expect(b).toBeLessThan(1000);
   });
 });

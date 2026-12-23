@@ -329,9 +329,10 @@ describe("hubd worker link: hello and registration", () => {
     b.send({ t: "wolf.add", wolf: { name: "alpha", domains: [] } });
     await b.until(() => b.frames.some((f) => f.t === "error" && f.code === "rejected"), "refused");
     expect((await wolfOf("alpha")).host).toBe("box");
-    expect(hub.link.sendToWolf("alpha", { t: "ping", n: 1 })).toBe(true); // routed to box, not evil
-    await a.until(() => a.frames.some((f) => f.t === "ping" && f.n === 1), "ping reached box");
-    expect(b.frames.some((f) => f.t === "ping" && f.n === 1)).toBe(false);
+    // n is far above the hub's own heartbeat pings (1, 2, ...; every 100ms here), which reach every host and would match n: 1
+    expect(hub.link.sendToWolf("alpha", { t: "ping", n: 987654 })).toBe(true); // routed to box, not evil
+    await a.until(() => a.frames.some((f) => f.t === "ping" && f.n === 987654), "ping reached box");
+    expect(b.frames.some((f) => f.t === "ping" && f.n === 987654)).toBe(false);
   });
 
   it("the registry owns domains: a reported domain is not granted, an empty report does not wipe them, mismatches are listed", async () => {

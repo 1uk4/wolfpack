@@ -101,9 +101,9 @@ describe("pairing label and expiry", () => {
     hub = await createHubServer({ dataDir: dir, port: 0, now: () => t });
     const store = createTokenStore(dir, () => t);
     const exchange = (code: string) => fetch(`${hub.url}/v1/pair`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, label: "page-label", kind: "browser" }) });
-    const { code } = store.mintPairingCode({ kind: "browser", label: "Luka's phone" });
+    const { code } = store.mintPairingCode({ kind: "browser", label: "Alice's phone" });
     expect((await exchange(code)).status).toBe(200);
-    expect(createTokenStore(dir).list().map((x) => [x.kind, x.label])).toEqual([["browser", "Luka's phone"]]);
+    expect(createTokenStore(dir).list().map((x) => [x.kind, x.label])).toEqual([["browser", "Alice's phone"]]);
     expect((await exchange(code)).status).toBe(401);
     const { code: c2 } = store.mintPairingCode({ kind: "browser" });
     t += 11 * 60_000;

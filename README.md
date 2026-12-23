@@ -78,3 +78,5 @@ Licensed under the [GNU AGPL v3](LICENSE). See `NOTICE` for third-party material
 ## Contributing
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/development.md](docs/development.md). `pnpm install && pnpm verify` builds and tests everything. To run the server side on a Linux host (optional): [docs/self-hosting.md](docs/self-hosting.md).
+
+What Wolfpack stores and sends, and what leaves your machine: [docs/privacy.md](docs/privacy.md).

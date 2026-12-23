@@ -140,8 +140,8 @@ describe("section levels on the real /v1/kb/graph shape", () => {
 	};
 	it("nests sections by their hierarchy edges although the hub reports depth 1 for all", () => {
 		const t = buildLabelTree(g.nodes.map((n) => n.id), g.edges.map((e) => ({ from: e.source, to: e.target })), new Map(g.nodes.map((n) => [n.id, n.depth])));
-		assert.equal(t.get("sec:sec-acme-VUxI4E")!.sectionLevel, 1);
-		assert.equal(t.get("sec:sec-acme-9gb05W")!.sectionLevel, 2);
-		assert.equal(t.get("sec:sec-acme-7v3VCu")!.sectionLevel, 3);
+		assert.equal(t.get("sec:sec-acme-SecCc03")!.sectionLevel, 1);
+		assert.equal(t.get("sec:sec-acme-SecBb02")!.sectionLevel, 2);
+		assert.equal(t.get("sec:sec-acme-SecAa01")!.sectionLevel, 3);
 	});
 });

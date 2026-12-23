@@ -7,6 +7,7 @@
  * incompatible every 15 min, replaced every 30 min +-20%) until a welcome arrives.
  */
 import WebSocket from "ws";
+import { detectLaptop } from "./laptop.js";
 import { machineName } from "@wolfpack/client/node";
 import { LINK_PATH, LINK_PROTOCOL_VERSION, encodeLinkFrame, parseLinkFrame, type LinkFrame, type LinkReceipt, type LinkWelcome, type LinkWolf } from "@wolfpack/protocol";
 import type { CommandKind, ContributionQueuedBody, LinkCmd, LinkCmdResult, ReportedInstance } from "@wolfpack/protocol";
@@ -22,7 +23,7 @@ export interface HubLinkOptions {
   hubUrl: string;
   token: string;
   hostId: string;
-  /** Default `process.platform === "darwin"`. A clean close of a laptop shows as "asleep" at the hub. */
+  /** Default: detectLaptop() (macOS, or Linux with a battery or portable chassis). A clean close of a laptop shows as "asleep" at the hub. */
   laptop?: boolean;
   wolves: () => LinkWolf[];
   /** Per-domain KB cursors to report in hello. */
@@ -154,7 +155,7 @@ export class HubLink {
   private readonly rand: () => number;
 
   constructor(private readonly o: HubLinkOptions) {
-    this.laptop = o.laptop ?? process.platform === "darwin";
+    this.laptop = o.laptop ?? detectLaptop();
     this.rand = o.rand ?? Math.random;
   }
 

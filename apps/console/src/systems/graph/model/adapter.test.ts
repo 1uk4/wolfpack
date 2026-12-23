@@ -11,7 +11,7 @@ import knowledgeSystem from "../../knowledge/index.ts";
 const kb = {
 	nodes: [
 		{ id: "dom:wolfpack", kind: "domain", label: "wolfpack", depth: 0, domain: "wolfpack" },
-		{ id: "ent:kb-wolfpack-ea5bM7T", kind: "entry", label: "Keys", depth: 2, domain: "wolfpack" },
+		{ id: "ent:kb-wolfpack-Tz00004", kind: "entry", label: "Keys", depth: 2, domain: "wolfpack" },
 		{ id: "work:P6KUdPl", kind: "work", label: "graph port", depth: 3, domain: "wolfpack", stage: "doing" },
 	],
 	edges: [], layers: { archivedWork: false, denTopics: false }, domain: null, domains: [], generated: "2026-12-03T00:00:00Z",
@@ -41,7 +41,7 @@ describe("graph adapter", () => {
 	it("maps a pack work node id (full id) to the map's work:<id> node, and drops one the map does not have", () => {
 		const has = (id: string) => kb.nodes.some((n) => n.id === id);
 		assert.equal(mapNodeId("work:work-wolfpack-P6KUdPl", has), "work:P6KUdPl");
-		assert.equal(mapNodeId("ent:kb-wolfpack-ea5bM7T", has), "ent:kb-wolfpack-ea5bM7T");
+		assert.equal(mapNodeId("ent:kb-wolfpack-Tz00004", has), "ent:kb-wolfpack-Tz00004");
 		assert.equal(mapNodeId("work:work-wolfpack-Zzzzzzz", has), null);
 	});
 
@@ -64,11 +64,11 @@ describe("graph adapter", () => {
 describe("node links", () => {
 	it("a work node opens its work item and an entry node its entry, at the work and knowledge systems' routes", () => {
 		assert.equal(nodeHref(kb.nodes[2]!), "#/work?id=work-wolfpack-P6KUdPl");
-		assert.equal(nodeHref(kb.nodes[1]!), "#/kb/entry?id=kb-wolfpack-ea5bM7T");
+		assert.equal(nodeHref(kb.nodes[1]!), "#/kb/entry?id=kb-wolfpack-Tz00004");
 		assert.equal(nodeHref(kb.nodes[0]!), null);
 	});
 	it("those hrefs are what the two systems' own link helpers build", () => {
 		assert.equal(nodeHref(kb.nodes[2]!), workSystem.links.item("work-wolfpack-P6KUdPl"));
-		assert.equal(nodeHref(kb.nodes[1]!), knowledgeSystem.links.entry("kb-wolfpack-ea5bM7T"));
+		assert.equal(nodeHref(kb.nodes[1]!), knowledgeSystem.links.entry("kb-wolfpack-Tz00004"));
 	});
 });

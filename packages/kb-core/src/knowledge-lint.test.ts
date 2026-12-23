@@ -25,19 +25,19 @@ describe("lintKnowledge: positives (text from real den topics)", () => {
     expect(codes("## History\n\n- Until 2026-10-21: timer was 15 minutes. Now it is 1 minute (2a47c99).")).toContain("commit-hash");
   });
   it("task and work ids", () => {
-    expect(codes("Tracked in work-wolfpack-ggNO3Sv.")).toContain("work-id");
+    expect(codes("Tracked in work-wolfpack-Tz00003.")).toContain("work-id");
     expect(codes("Finished task AbC1234 yesterday.")).toContain("work-id");
   });
   it("a work id is allowed in History lines only", () => {
-    const hist = "## Design\nOne item per run.\n\n## History\n\n- 2026-10-22: sweep takes one item per run (work-wolfpack-ggNO3Sv).";
+    const hist = "## Design\nOne item per run.\n\n## History\n\n- 2026-10-22: sweep takes one item per run (work-wolfpack-Tz00003).";
     expect(codes(hist)).not.toContain("work-id");
     expect(codes(hist, { workIds: "none" })).toContain("work-id");
-    expect(codes("## Design\nOne item per run (work-wolfpack-ggNO3Sv).\n\n## History\n\n- x")).toContain("work-id");
-    expect(codes("x", { title: "Sweep work-wolfpack-ggNO3Sv" })).toContain("work-id");
-    expect(codes("x", { summary: "See work-wolfpack-ggNO3Sv." })).toContain("work-id");
-    expect(codes("x", { properties: { origin: "work-wolfpack-ggNO3Sv" } })).toContain("work-id");
+    expect(codes("## Design\nOne item per run (work-wolfpack-Tz00003).\n\n## History\n\n- x")).toContain("work-id");
+    expect(codes("x", { title: "Sweep work-wolfpack-Tz00003" })).toContain("work-id");
+    expect(codes("x", { summary: "See work-wolfpack-Tz00003." })).toContain("work-id");
+    expect(codes("x", { properties: { origin: "work-wolfpack-Tz00003" } })).toContain("work-id");
     // a task id, hash or test count in History is still noise
-    expect(codes("## History\n\n- 2026-10-22: done in commit ee17088 (work-wolfpack-ggNO3Sv).")).toContain("commit-hash");
+    expect(codes("## History\n\n- 2026-10-22: done in commit ee17088 (work-wolfpack-Tz00003).")).toContain("commit-hash");
     expect(codes("## History\n\n- 2026-10-22: Finished task AbC1234.")).toContain("work-id");
   });
   it("test counts and suite status", () => {
@@ -85,7 +85,7 @@ describe("lintKnowledge: negatives", () => {
     expect(codes(body)).toEqual([]);
   });
   it("ids, env names, paths and entry ids are not hashes", () => {
-    expect(codes("See kb-wolfpack-is2MGai and packages/kb/src/librarian/sweep.ts. Set KB_SWEEP_BATCH=1; 0.6*600000/15 ms.")).toEqual([]);
+    expect(codes("See kb-wolfpack-Tz00009 and packages/kb/src/librarian/sweep.ts. Set KB_SWEEP_BATCH=1; 0.6*600000/15 ms.")).toEqual([]);
     expect(codes("The mirror is at ~/wolves/knowledge/base. The id is deadbeef-0000 and the number 1234567890 is a size.")).toEqual([]);
     expect(codes("Entry ids look like kb-wolfpack-ab12cd3 and den ids like <topicId>~<slug>.")).toEqual([]);
   });

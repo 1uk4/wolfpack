@@ -46,7 +46,7 @@ test("a consolidate then a promote in the old hub's shape fly an orb out of the 
 
 
 test("a real consolidation (5 work-record promotes then a consolidate, no curate-done) flies orbs to the work node, leaves none waiting at Home, and keeps the topic dots", () => {
-	const frames = JSON.parse(readFileSync(new URL("../__fixtures__/real-consolidation-frames.json", import.meta.url), "utf8")) as unknown[];
+	const frames = JSON.parse(readFileSync(new URL("../__fixtures__/consolidation-frames.json", import.meta.url), "utf8")) as unknown[];
 	let overlay: LiveOverlay | null = null;
 	let push: (e: unknown) => void = () => {};
 	const hub = { subscribe: (t: string, cb: (e: unknown) => void) => { if (t === "pack.activity") push = cb; return () => {}; } };
@@ -55,7 +55,7 @@ test("a real consolidation (5 work-record promotes then a consolidate, no curate
 	const o = overlay as unknown as LiveOverlay;
 	const realNow = Date.now;
 	try {
-		const host: OverlayHost = { nodePos: (id) => (id === "work:sDDOPbi" ? { x: 900, y: 100 } : null), hasNode: (id) => id === "work:sDDOPbi", nodeColor: () => undefined, center: () => ({ x: 500, y: 400 }), extentRadius: () => 1000, colors: { node: "#888888", edge: "#444444", label: "#cccccc", hoverText: "#ffffff" }, fontFamily: "sans-serif" };
+		const host: OverlayHost = { nodePos: (id) => (id === "work:Zq00001" ? { x: 900, y: 100 } : null), hasNode: (id) => id === "work:Zq00001", nodeColor: () => undefined, center: () => ({ x: 500, y: 400 }), extentRadius: () => 1000, colors: { node: "#888888", edge: "#444444", label: "#cccccc", hoverText: "#ffffff" }, fontFamily: "sans-serif" };
 		const base = realNow();
 		const paint = (ms: number) => {
 			Date.now = () => base + ms;

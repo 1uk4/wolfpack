@@ -28,7 +28,7 @@ beforeEach(async () => {
 	packRev = 1;
 	minted = 0;
 	wolfDir = mkdtempSync(join(tmpdir(), "work-access-"));
-	writeFileSync(join(wolfDir, "wolf.yaml"), "id: luka\nworkspaces: [personal]\nmemory:\n  live: true\n");
+	writeFileSync(join(wolfDir, "wolf.yaml"), "id: alice\nworkspaces: [personal]\nmemory:\n  live: true\n");
 	hub = createServer((req, res) => {
 		let body = "";
 		req.on("data", (c) => (body += c));
@@ -51,12 +51,12 @@ beforeEach(async () => {
 				if (b.machine !== undefined) return json(400, { error: "the desktop does not name a machine" });
 				return (wolfRoles = b.roles), packRev++, packed(201, { wolf: b });
 			}
-			if (u.pathname === "/v1/wolves/luka") {
+			if (u.pathname === "/v1/wolves/alice") {
 				if (req.method === "PATCH") {
 					if (!precondition()) return;
 					return (wolfRoles = { ...wolfRoles, ...JSON.parse(body).roles }), packRev++, packed(200, {});
 				}
-				return wolfRoles ? packed(200, { wolf: { name: "luka", roles: wolfRoles } }) : json(404, { error: "nf" });
+				return wolfRoles ? packed(200, { wolf: { name: "alice", roles: wolfRoles } }) : json(404, { error: "nf" });
 			}
 			json(404, { error: "nf" });
 		});
@@ -67,16 +67,16 @@ beforeEach(async () => {
 afterEach(() => new Promise((r) => hub.close(r)));
 
 const run = () =>
-	ensureWorkAccess({ wolfDir, wolfId: "luka", hubUrl, hubToken: "hub-token", mintToken: async () => (minted++, validTokens.add("fresh-token"), "fresh-token") });
+	ensureWorkAccess({ wolfDir, wolfId: "alice", hubUrl, hubToken: "hub-token", mintToken: async () => (minted++, validTokens.add("fresh-token"), "fresh-token") });
 
 describe("work access for the app's wolf", () => {
 	it("first launch: mints a token, writes WORK_* to a 0600 .env, creates the wolf-named domain and subscribes the wolf", async () => {
 		await run();
 		expect(readFileSync(join(wolfDir, ".env"), "utf8")).toBe(`WORK_ENDPOINT=${hubUrl}\nWORK_TOKEN=fresh-token\n`);
 		expect(statSync(join(wolfDir, ".env")).mode & 0o777).toBe(0o600);
-		expect(domains.has("luka")).toBe(true);
-		expect(wolfRoles).toEqual({ personal: "contributor", luka: "contributor" });
-		expect(readFileSync(join(wolfDir, "wolf.yaml"), "utf8")).toContain("workspaces: [personal, luka]");
+		expect(domains.has("alice")).toBe(true);
+		expect(wolfRoles).toEqual({ personal: "contributor", alice: "contributor" });
+		expect(readFileSync(join(wolfDir, "wolf.yaml"), "utf8")).toContain("workspaces: [personal, alice]");
 	});
 
 	it("upgrade: an existing .env without WORK_* gets them added and its other lines stay", async () => {
@@ -92,7 +92,7 @@ describe("work access for the app's wolf", () => {
 		await run();
 		expect(minted).toBe(0);
 		expect(readFileSync(join(wolfDir, ".env"), "utf8")).toBe(`WORK_TOKEN=good-token\nWORK_ENDPOINT=${hubUrl}\n`);
-		expect(wolfRoles).toEqual({ personal: "contributor", luka: "contributor" });
+		expect(wolfRoles).toEqual({ personal: "contributor", alice: "contributor" });
 	});
 
 	it("re-mints when hubd rejects the stored token, replacing it in place (a new port updates the endpoint too)", async () => {
@@ -104,26 +104,26 @@ describe("work access for the app's wolf", () => {
 
 	it("upgrade: a wolf.yaml exactly as 0.4.0 setup wrote it has its legacy keys renamed once at start, then gets the domain, other lines kept", async () => {
 		const file = join(wolfDir, "wolf.yaml");
-		writeFileSync(file, `id: luka\nname: luka\ndomains: [personal, recipes]\nworkspace: /home/dev/Wolves/luka/workspace\nextensions: [memory]\nmemory:\n  live: true\n  defaultDomain: personal\n`);
+		writeFileSync(file, `id: alice\nname: alice\ndomains: [personal, recipes]\nworkspace: /home/dev/Wolves/alice/workspace\nextensions: [memory]\nmemory:\n  live: true\n  defaultDomain: personal\n`);
 		expect(renameLegacyWolfYamlKeys(file)).toBe(true);
 		expect(renameLegacyWolfYamlKeys(file)).toBe(false); // nothing left to rename: the file is not touched again
 		await run();
-		expect(readFileSync(file, "utf8")).toBe(`id: luka\nname: luka\nworkspaces: [personal, recipes, luka]\ncwd: /home/dev/Wolves/luka/workspace\nextensions: [memory]\nmemory:\n  live: true\n  defaultDomain: personal\n`);
+		expect(readFileSync(file, "utf8")).toBe(`id: alice\nname: alice\nworkspaces: [personal, recipes, alice]\ncwd: /home/dev/Wolves/alice/workspace\nextensions: [memory]\nmemory:\n  live: true\n  defaultDomain: personal\n`);
 		expect(renameLegacyWolfYamlKeys(join(wolfDir, "missing.yaml"))).toBe(false);
 	});
 
 	it("a block-style workspaces list gets a new item; an unreadable shape is left alone", async () => {
-		writeFileSync(join(wolfDir, "wolf.yaml"), "id: luka\nworkspaces:\n  - personal\n  - recipes\nmemory:\n  live: true\n");
+		writeFileSync(join(wolfDir, "wolf.yaml"), "id: alice\nworkspaces:\n  - personal\n  - recipes\nmemory:\n  live: true\n");
 		await run();
-		expect(readFileSync(join(wolfDir, "wolf.yaml"), "utf8")).toBe("id: luka\nworkspaces:\n  - personal\n  - recipes\n  - luka\nmemory:\n  live: true\n");
-		writeFileSync(join(wolfDir, "wolf.yaml"), "id: luka\nworkspaces: *shared\n");
+		expect(readFileSync(join(wolfDir, "wolf.yaml"), "utf8")).toBe("id: alice\nworkspaces:\n  - personal\n  - recipes\n  - alice\nmemory:\n  live: true\n");
+		writeFileSync(join(wolfDir, "wolf.yaml"), "id: alice\nworkspaces: *shared\n");
 		await run();
-		expect(readFileSync(join(wolfDir, "wolf.yaml"), "utf8")).toBe("id: luka\nworkspaces: *shared\n");
+		expect(readFileSync(join(wolfDir, "wolf.yaml"), "utf8")).toBe("id: alice\nworkspaces: *shared\n");
 	});
 
 	it("registers the wolf with the default domain when the hub has no entry for it", async () => {
 		wolfRoles = null;
 		await run();
-		expect(wolfRoles).toEqual({ personal: "contributor", luka: "contributor" });
+		expect(wolfRoles).toEqual({ personal: "contributor", alice: "contributor" });
 	});
 });

@@ -302,23 +302,23 @@ describe("searchNodes (ranked graph search)", () => {
 	const nodes = [
 		n({ id: "ent:a", kind: "entry", label: "KB sweep reads the graph cache", domain: "wolfpack" }),
 		n({ id: "ent:c", kind: "entry", label: "Reading list", summary: "mentions graph cache invalidation", domain: "wolfpack" }),
-		n({ id: "work:KNMBskd", kind: "work", label: "Graph cache: ETag", domain: "wolfpack", stage: "in_build", workKind: "task", assignee: "howler" }),
+		n({ id: "work:Tz00005", kind: "work", label: "Graph cache: ETag", domain: "wolfpack", stage: "in_build", workKind: "task", assignee: "howler" }),
 	];
 
 	it("requires every word in any order and ranks title matches above other fields, prefix first", () => {
-		assert.deepEqual(searchNodes(nodes, "graph cache").map((h) => h.node.id), ["work:KNMBskd", "ent:a", "ent:c"]);
-		assert.deepEqual(searchNodes(nodes, "cache GRAPH").map((h) => h.node.id), ["work:KNMBskd", "ent:a", "ent:c"]);
+		assert.deepEqual(searchNodes(nodes, "graph cache").map((h) => h.node.id), ["work:Tz00005", "ent:a", "ent:c"]);
+		assert.deepEqual(searchNodes(nodes, "cache GRAPH").map((h) => h.node.id), ["work:Tz00005", "ent:a", "ent:c"]);
 		assert.equal(searchNodes(nodes, "graph cache zzz").length, 0);
 	});
 
 	it("finds work by its full work-<domain>-<id> and by stage or assignee", () => {
-		assert.equal(workFullId(nodes[2]!), "work-wolfpack-KNMBskd");
+		assert.equal(workFullId(nodes[2]!), "work-wolfpack-Tz00005");
 		assert.equal(workFullId(nodes[0]!), null);
 		// a node whose raw id is already the full id (archived fetch) is not prefixed twice
 		assert.equal(workFullId(n({ id: "work:work-wolfpack-3PFPTab", kind: "work", label: "x", domain: "wolfpack" })), "work-wolfpack-3PFPTab");
 		assert.deepEqual(searchNodes([n({ id: "work:work-wolfpack-3PFPTab", kind: "work", label: "Reassign", domain: "wolfpack" })], "work-wolfpack-3pfptab").length, 1);
-		assert.deepEqual(searchNodes(nodes, "work-wolfpack-knmbskd").map((h) => h.node.id), ["work:KNMBskd"]);
-		assert.deepEqual(searchNodes(nodes, "in_build howler").map((h) => h.node.id), ["work:KNMBskd"]);
+		assert.deepEqual(searchNodes(nodes, "work-wolfpack-tz00005").map((h) => h.node.id), ["work:Tz00005"]);
+		assert.deepEqual(searchNodes(nodes, "in_build howler").map((h) => h.node.id), ["work:Tz00005"]);
 	});
 
 	it("an empty query has no hits", () => {

@@ -102,3 +102,20 @@ export const defaultDetail = (thread: ThreadModel | undefined, rows: readonly Mo
   thread && !thread.model && thread.effective
     ? (rows?.find((r) => r.provider === thread.effective!.provider && r.id === thread.effective!.id)?.label ?? thread.effective.id)
     : null;
+
+/** The picker's current pick for a tier: the tier's own provider when the catalog lists that provider with this id (the same id can be listed under two providers), else the first catalog row with that id, else `fallback`. */
+export function tierPick(
+  rows: readonly { provider: string; id: string }[],
+  id: string,
+  tierProvider?: string,
+  fallback = "",
+): { provider: string; id: string } {
+  const row = (tierProvider && rows.find((r) => r.provider === tierProvider && r.id === id)) || rows.find((r) => r.id === id);
+  return { provider: row?.provider ?? fallback, id };
+}
+
+/** The label of a tier's model: the row tierPick lands on, else the id. */
+export function tierLabel(rows: readonly { provider: string; id: string; label: string }[], id: string, tierProvider?: string): string {
+  const p = tierPick(rows, id, tierProvider);
+  return rows.find((m) => m.id === id && m.provider === p.provider)?.label ?? id;
+}

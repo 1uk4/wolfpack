@@ -82,6 +82,13 @@ async function fakeApi(over: { changed?: boolean; noKey?: boolean; commandOk?: b
 }
 
 describe("Pack keys: the grid and the sealed editor", () => {
+  it("marks the machine named in the link's machine parameter", async () => {
+    const f = await fakeApi();
+    const m = await mountView(<PackPage />, { hash: "#/pack?section=keys&machine=acme", api: f.api });
+    await waitFor(() => m.host.querySelector("[data-focus-machine=acme]"), "the marked acme column");
+    unmountView();
+  });
+
   it("seals the key to the machine's public key, sends only the sealed text with the command id the seal binds to, and clears the field", async () => {
     const f = await fakeApi();
     const m = await mountView(<PackPage />, { hash: "#/pack?section=keys", api: f.api });

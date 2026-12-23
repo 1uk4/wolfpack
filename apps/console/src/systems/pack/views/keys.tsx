@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { checkKeyShape } from "@wolfpack/client/browser";
 import { seal, supportsX25519 } from "@wolfpack/client/browser";
 import { useWritesEnabled } from "../../../shared/app/app";
+import { useHashQuery } from "../../../shared/shell/route-seam";
 import { loadOf } from "../../../shared/query/hooks";
 import { QueryView } from "../../../shared/query/query-view";
 import { SettingsGroup } from "../../../shared/ui/settings-rows";
@@ -54,6 +55,13 @@ function KeysView({ machines }: { machines: KeyMachine[] }): ReactNode {
   const [editing, setEditing] = useState<Editing | null>(null);
   const [picker, setPicker] = useState(false);
   const grid = buildGrid(machines);
+  // Deep link `&machine=<name>`: that machine's column is marked and scrolled into view.
+  const focusName = useHashQuery().get("machine");
+  const focused = focusName ? machines.find((m) => m.machine === focusName || m.hostId === focusName)?.hostId : undefined;
+  useEffect(() => {
+    if (focused) document.querySelector(`[data-focus-machine="${focused}"]`)?.scrollIntoView?.({ block: "center" });
+  }, [focused]);
+  const mark = (hostId: string): string => (hostId === focused ? "bg-accent/60" : "");
   const options = pickerOptions(grid);
   const acknowledge = async (m: KeyMachine) => {
     setAckError(null);
@@ -128,7 +136,7 @@ function KeysView({ machines }: { machines: KeyMachine[] }): ReactNode {
                         </>
                       );
                       return (
-                        <li key={c.hostId}>
+                        <li key={c.hostId} {...(c.hostId === focused ? { "data-focus-machine": c.hostId } : {})} className={mark(c.hostId)}>
                           {why === null ? (
                             <button
                               type="button"
@@ -162,7 +170,7 @@ function KeysView({ machines }: { machines: KeyMachine[] }): ReactNode {
                   <span className="sr-only">Key</span>
                 </th>
                 {machines.map((m) => (
-                  <th key={m.hostId} className="px-3.5 py-2 text-left font-medium">
+                  <th key={m.hostId} data-focus-machine={m.hostId === focused ? m.hostId : undefined} className={`px-3.5 py-2 text-left font-medium ${mark(m.hostId)}`}>
                     {m.machine}
                   </th>
                 ))}
@@ -183,7 +191,7 @@ function KeysView({ machines }: { machines: KeyMachine[] }): ReactNode {
                       </button>
                     </td>
                     {r.cells.map((c) => (
-                      <td key={c.hostId} data-testid={`keys-cell-${g.capability}-${r.slot}-${c.hostId}`} title={c.note} className={`px-3.5 py-2 ${tone(c)}`}>
+                      <td key={c.hostId} data-testid={`keys-cell-${g.capability}-${r.slot}-${c.hostId}`} title={c.note} className={`px-3.5 py-2 ${tone(c)} ${mark(c.hostId)}`}>
                         {cellText(c)}
                       </td>
                     ))}

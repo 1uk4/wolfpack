@@ -105,10 +105,13 @@ describe("ci.yml is the fast PR gate", () => {
     ).toBe(true);
     expect(runsOf(ci).some((r) => r.job === "typecheck" && /tsc --build/.test(r.run))).toBe(true);
     const steps = ci.jobs.checks.steps!;
-    const lint = steps.find((s) => s.run && /pnpm --filter @wolfpack\/console lint\b/.test(s.run))!;
+    const lint = steps.find((s) => s.run && /^pnpm lint$/.test(s.run))!;
     const fail = steps.find((s) => s.name === "fail if any check failed")!;
     expect(fail.env?.LINT).toBe(`\${{ steps.${lint.id}.outcome }}`);
+    const fmt = steps.find((s) => s.run === "pnpm format:check")!;
+    expect(fail.env?.FMT).toBe(`\${{ steps.${fmt.id}.outcome }}`);
     expect(fail.run).toMatch(/\$LINT" != success/);
+    expect(fail.run).toMatch(/\$FMT" != success/);
   });
 
   it("console tests are split over 5 shards", () => {

@@ -440,7 +440,7 @@ describe("Supervisor (Pack key file)", { timeout: 20_000 }, () => {
   });
 
   it("names each wolf's activity lane in its env only when an activity lane root is given", async () => {
-    const m = makeWolves("alpha", "ranger");
+    const m = makeWolves("alpha");
     root = m.root;
     const dumpOf = (n: string) => join(root, `lane-${n}.txt`);
     const run = async (activityLaneRoot: string | undefined) => {
@@ -463,8 +463,8 @@ describe("Supervisor (Pack key file)", { timeout: 20_000 }, () => {
     await run(undefined);
     expect(readFileSync(dumpOf("off"), "utf8")).toBe("<unset>");
     await run(join(root, "ops", "activity"));
-    // the fake dumps the last-spawned wolf; each wolf's lane is <root>/<wolf>
-    expect(readFileSync(dumpOf("on"), "utf8")).toMatch(/ops[\\/]activity[\\/](alpha|ranger)$/);
+    // one wolf: the fake writes the shared dump file, so two wolves would race on it; the lane is <root>/<wolf>
+    expect(readFileSync(dumpOf("on"), "utf8")).toMatch(/ops[\\/]activity[\\/]alpha$/);
   });
 
   it("never hands the Pack's Anthropic key to a subscription wolf, nor to one whose transport is unknown", async () => {

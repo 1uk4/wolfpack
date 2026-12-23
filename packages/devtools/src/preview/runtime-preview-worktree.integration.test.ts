@@ -1033,7 +1033,7 @@ describe("default steps", () => {
     const src = fs.readFileSync(path.join(__dirname, "runtime-preview.mjs"), "utf8");
     const used = new Set([...src.matchAll(/\bst\.(\w+)\(/g)].map((m) => m[1]));
     const block = src.slice(src.indexOf("const defaultSteps = {"), src.indexOf("export async function runPreview"));
-    const defined = new Set([...block.matchAll(/^\t(\w+)(?::|,| \()/gm)].map((m) => m[1]));
+    const defined = new Set([...block.matchAll(/^\s+(\w+)(?::|,| \()/gm)].map((m) => m[1]));
     expect([...used].filter((u) => !defined.has(u))).toEqual([]);
   });
 });

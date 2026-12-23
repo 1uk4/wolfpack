@@ -63,8 +63,14 @@ jobs:
         continue-on-error: true
         run: node scripts/check-private-terms.mjs --denylist .github/privacy-denylist.txt
       - name: lint (oxlint, blocking)
+        if: env.ANY == 'true'
+        id: lint
+        continue-on-error: true
         run: pnpm lint
       - name: format (oxfmt, blocking)
+        if: env.ANY == 'true'
+        id: fmt
+        continue-on-error: true
         run: pnpm format:check
       - name: UI guard (console, warn only)
         # ADR 0116: never fails CI; new offenders beyond apps/console/scripts/check-ui.allow.json print as warnings
@@ -76,9 +82,11 @@ jobs:
         env:
           DEPS: ${{ steps.deps.outcome }}
           PRIV: ${{ steps.priv.outcome }}
+          LINT: ${{ steps.lint.outcome }}
+          FMT: ${{ steps.fmt.outcome }}
         run: |
-          echo "dependency guard: $DEPS; private terms: $PRIV"
-          if [ "$DEPS" != success ] || [ "$PRIV" != success ]; then exit 1; fi
+          echo "dependency guard: $DEPS; private terms: $PRIV; lint: $LINT; format: $FMT"
+          if [ "$DEPS" != success ] || [ "$PRIV" != success ] || [ "$LINT" != success ] || [ "$FMT" != success ]; then exit 1; fi
 
   typecheck:
     # tsc --build of the affected projects, plus memory's test typecheck. Its own job so it runs parallel to the tests.

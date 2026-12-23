@@ -1,3 +1,16 @@
+import { pluginCatalog } from "@wolfpack/engine/plugins";
+import { getModels } from "@earendil-works/pi-ai/compat";
+
+/** True when this wolf's engine has the provider: a loaded plug-in registers it, or pi lists models for it. */
+export const providerRegistered = (provider: string): boolean => {
+  if (pluginCatalog().some((c) => c.provider === provider)) return true;
+  try {
+    return (getModels(provider as never) as unknown[]).length > 0;
+  } catch {
+    return false;
+  }
+};
+
 /**
  * The model a thread's turns run on (work-wolfpack-PvM7TYz): the thread's stored pick when it can run on the wolf's own
  * provider, else the tier's model. Pure; wolfd calls it on boot/resume, on a tier change and after a model PUT.
@@ -14,19 +27,19 @@ export interface EffectiveThreadModel {
   fallback: boolean;
 }
 
-// Catalog providers and the wolf's engine providers that reach the same models (Claude subscription or API key).
-const FAMILY: Record<string, string> = {
-  anthropic: "anthropic",
-  "claude-stateless": "anthropic",
-  "claude-agent-sdk": "anthropic",
-  "pi-claude-bridge": "anthropic",
-};
-const family = (p: string): string => FAMILY[p] ?? p;
-
-export function effectiveThreadModel(input: { stored: { provider: string; id: string } | null | undefined; tier: TierTarget }): EffectiveThreadModel {
-  const { stored, tier } = input;
+/**
+ * A stored pick is honoured when its provider is the tier's own or is registered on this wolf (`registered`); the model then runs on the picked
+ * provider. Otherwise the tier's model runs and `fallback` is set. The same model id under two providers stays distinct. A pick stored before the
+ * provider was part of the choice, or under a built-in engine provider id, resolves by the same rule: its provider is the tier's own or registered.
+ */
+export function effectiveThreadModel(input: {
+  stored: { provider: string; id: string } | null | undefined;
+  tier: TierTarget;
+  registered: (provider: string) => boolean;
+}): EffectiveThreadModel {
+  const { stored, tier, registered } = input;
   const base = { model: { provider: tier.provider, modelId: tier.modelId }, thinkingLevel: tier.thinking ?? null };
   if (!stored) return { ...base, fallback: false };
-  if (family(stored.provider) !== family(tier.provider)) return { ...base, fallback: true };
-  return { ...base, model: { provider: tier.provider, modelId: stored.id }, fallback: false };
+  if (stored.provider !== tier.provider && !registered(stored.provider)) return { ...base, fallback: true };
+  return { ...base, model: { provider: stored.provider, modelId: stored.id }, fallback: false };
 }

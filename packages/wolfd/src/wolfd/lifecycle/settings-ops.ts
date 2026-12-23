@@ -6,7 +6,7 @@ import { memory } from "../adapters/memory.js";
 import { hub as hubPort } from "../adapters/hub.js";
 import { HttpError } from "../http-error.js";
 import { ThreadRuntime } from "../threads/thread.js";
-import { effectiveThreadModel } from "../threads/thread-model-resolve.js";
+import { effectiveThreadModel, providerRegistered } from "../threads/thread-model-resolve.js";
 import { saveHomeSettings, setThreadSettings } from "../threads/threads.js";
 import type { WolfServerOptions } from "./options.js";
 const { writeThreadAutonomy } = memory();
@@ -48,7 +48,7 @@ export class SettingsOps {
     const modelId = this.d.opts.tierModels?.[tier];
     const provider = this.d.opts.tierProviders?.[tier];
     if (!modelId || !provider) return {};
-    const r = effectiveThreadModel({ stored, tier: { provider, modelId } });
+    const r = effectiveThreadModel({ stored, tier: { provider, modelId }, registered: providerRegistered });
     return { effective: { provider: r.model.provider, id: r.model.modelId }, fallback: r.fallback };
   }
 

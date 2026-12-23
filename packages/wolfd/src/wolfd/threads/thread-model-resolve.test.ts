@@ -2,21 +2,29 @@ import { describe, expect, it } from "vitest";
 import { effectiveThreadModel } from "./thread-model-resolve.js";
 
 const tier = { provider: "claude-stateless", modelId: "claude-opus-4-7", thinking: "high" };
+const registered = (p: string) => p === "anthropic" || p === "acme";
 
 describe("effectiveThreadModel", () => {
-  it("runs a stored model of the same provider family on the wolf's own provider", () => {
-    const r = effectiveThreadModel({ stored: { provider: "anthropic", id: "claude-fable-5" }, tier });
-    expect(r).toEqual({ model: { provider: "claude-stateless", modelId: "claude-fable-5" }, thinkingLevel: "high", fallback: false });
-  });
-  it("uses the tier's model when nothing is stored", () => {
-    expect(effectiveThreadModel({ stored: null, tier })).toEqual({
-      model: { provider: "claude-stateless", modelId: "claude-opus-4-7" },
+  it("runs a stored model on its own provider when the wolf has that provider registered", () => {
+    expect(effectiveThreadModel({ stored: { provider: "acme", id: "m1" }, tier, registered })).toEqual({
+      model: { provider: "acme", modelId: "m1" },
       thinkingLevel: "high",
       fallback: false,
     });
   });
-  it("falls back to the tier's model, flagged, when the stored provider is not the wolf's", () => {
-    const r = effectiveThreadModel({ stored: { provider: "openai", id: "gpt-x" }, tier });
+  it("keeps the same model id distinct per provider", () => {
+    const r = effectiveThreadModel({ stored: { provider: "anthropic", id: "claude-fable-5" }, tier, registered });
+    expect(r.model).toEqual({ provider: "anthropic", modelId: "claude-fable-5" });
+  });
+  it("still resolves an old stored pick under the wolf's own engine provider id (migration)", () => {
+    const r = effectiveThreadModel({ stored: { provider: "claude-stateless", id: "claude-fable-5" }, tier, registered: () => false });
+    expect(r).toEqual({ model: { provider: "claude-stateless", modelId: "claude-fable-5" }, thinkingLevel: "high", fallback: false });
+  });
+  it("uses the tier's model when nothing is stored", () => {
+    expect(effectiveThreadModel({ stored: null, tier, registered })).toMatchObject({ model: { provider: "claude-stateless", modelId: "claude-opus-4-7" }, fallback: false });
+  });
+  it("falls back, flagged, when the stored provider is not registered on the wolf", () => {
+    const r = effectiveThreadModel({ stored: { provider: "openai", id: "gpt-x" }, tier, registered });
     expect(r).toMatchObject({ model: { provider: "claude-stateless", modelId: "claude-opus-4-7" }, fallback: true });
   });
 });

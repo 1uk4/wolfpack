@@ -105,9 +105,10 @@ describe("wolf model rules", () => {
     assert.equal(checkMemoryModel("gpt-9", catalog), "Memory can only use an Anthropic model from the catalog");
   });
 
-  it("requires a tier's model to belong to its provider, counting claude-stateless and claude-bridge as Anthropic", () => {
-    assert.equal(checkTierModel("claude-stateless", "claude-sonnet-5-5", catalog), null);
-    assert.equal(checkTierModel("claude-bridge", "claude-sonnet-5-5", catalog), null);
+  it("requires a tier's model to belong to its provider; a provider id is never folded into another", () => {
+    assert.equal(checkTierModel("anthropic", "claude-sonnet-5-5", catalog), null);
+    assert.notEqual(checkTierModel("claude-stateless", "claude-sonnet-5-5", catalog), null);
+    assert.notEqual(checkTierModel("claude-bridge", "claude-sonnet-5-5", catalog), null);
     assert.equal(checkTierModel("openai", "gpt-9", catalog), null);
     assert.notEqual(checkTierModel("openai", "claude-sonnet-5-5", catalog), null);
     assert.notEqual(checkTierModel("mystery", "x", catalog), null);

@@ -82,3 +82,23 @@ describe("model catalog ids", () => {
     expect(ids.filter((id) => !KNOWN_MODELS.includes(id))).toEqual([]);
   });
 });
+
+describe("model catalog plug-in providers", () => {
+  const plug = (id: string, providers: unknown): InventoryEntry => ({ machine: "m", kind: "wolfd", id, providers }) as unknown as InventoryEntry;
+  const acme = [{ provider: "acme", label: "Acme", models: [{ id: "a-1", label: "Acme One", hint: "Quick", price: { input: 1, output: 2 } }] }];
+  const machines = [mach("m1", "box", [plug("alpha", acme)]), mach("m2", "other", [wolfd("beta")])];
+
+  it("lists a plug-in model for the reporting machine only, reachable, with its group label", () => {
+    const own = modelCatalog({ machine: "m1" }, machines);
+    expect(row(own, "a-1")).toMatchObject({ provider: "acme", providerLabel: "Acme", source: "plugin", kind: "chat", reachable: true, price: { input: 1, output: 2 } });
+    expect(modelCatalog({ machine: "m2" }, machines).models.some((m) => m.id === "a-1")).toBe(false);
+    expect(row(own, "claude-sonnet-5-5")).toMatchObject({ source: "builtin", providerLabel: "Anthropic" });
+  });
+
+  it("with no machine named, includes plug-in rows of live machines only, and drops invalid or built-in-clashing providers", () => {
+    const bad = [{ provider: "", label: "x", models: [] }, { provider: "anthropic", label: "Evil", models: [{ id: "z", label: "Z" }] }];
+    const c = modelCatalog({}, [...machines, mach("m3", "off", [plug("g", [{ ...acme[0], provider: "gone", models: [{ id: "g-1", label: "G" }] }])], { link: "offline" }), mach("m4", "bad", [plug("d", bad)])]);
+    expect(c.models.some((m) => m.id === "a-1")).toBe(true);
+    expect(c.models.some((m) => m.id === "g-1" || m.id === "z")).toBe(false);
+  });
+});

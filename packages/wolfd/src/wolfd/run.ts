@@ -83,7 +83,7 @@ import { startWatchdog, type WatchdogHandle } from "./watchdog/index.js";
 import { makeKillNotifier } from "./watchdog/kill-notice.js";
 import { threadIdOfConversation } from "@wolfpack/engine/tools/fence.js";
 import { ThreadCosts } from "./threads/thread-cost.js";
-import { effectiveThreadModel } from "./threads/thread-model-resolve.js";
+import { effectiveThreadModel, providerRegistered } from "./threads/thread-model-resolve.js";
 import { loadHomeSettings, loadThreadModel, loadThreads, setThreadWorkspace, settingsOfSaved } from "./threads/threads.js";
 
 export interface StartWolfOptions {
@@ -451,7 +451,7 @@ async function startConfigured(
       stored: { provider: string; id: string } | null | undefined,
     ): Pick<ConfigureOptions, "model" | "thinkingLevel"> => {
       const m = resolveWolfModel(config, tier, table);
-      const r = effectiveThreadModel({ stored, tier: { provider: m.provider, modelId: m.modelId, thinking: m.thinking } });
+      const r = effectiveThreadModel({ stored, tier: { provider: m.provider, modelId: m.modelId, thinking: m.thinking }, registered: providerRegistered });
       const key = `${tier}|${stored?.provider}/${stored?.id}`;
       if (r.fallback && !loggedFallbacks.has(key)) {
         log(`thread model ${stored?.provider}/${stored?.id} cannot run on ${m.provider}; using the ${tier} tier's ${m.modelId}`);

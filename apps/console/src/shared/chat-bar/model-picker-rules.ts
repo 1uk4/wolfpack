@@ -24,6 +24,7 @@ export interface PickerProvider {
   dim: boolean;
 }
 
+/** Fallback name for a row the hub sent without `providerLabel` (older hub), and the prefix compactLabel drops. */
 const PROVIDER_LABELS: Record<string, string> = { anthropic: "Claude", openai: "OpenAI" };
 export const providerLabel = (p: string): string => PROVIDER_LABELS[p] ?? p.charAt(0).toUpperCase() + p.slice(1);
 
@@ -42,7 +43,7 @@ export interface PickerOptions {
 export function pickerProviders(rows: readonly ModelRow[], opts: PickerOptions = {}): PickerProvider[] {
   const out: PickerProvider[] = [];
   const cur = opts.current;
-  const all: readonly Pick<ModelRow, "provider" | "id" | "label" | "hint" | "price" | "reachable" | "reason" | "codingChat" | "kind">[] =
+  const all: readonly Pick<ModelRow, "provider" | "id" | "label" | "hint" | "price" | "reachable" | "reason" | "codingChat" | "kind" | "providerLabel">[] =
     cur && cur.provider && !rows.some((r) => r.provider === cur.provider && r.id === cur.id)
       ? [...rows, { provider: cur.provider, id: cur.id, label: cur.id, codingChat: true, kind: "chat" as const }]
       : rows;
@@ -50,7 +51,7 @@ export function pickerProviders(rows: readonly ModelRow[], opts: PickerOptions =
     if (opts.includeAll ? (r.kind ?? "chat") !== "chat" : !r.codingChat) continue;
     if (opts.providers && !opts.providers.includes(r.provider)) continue;
     let group = out.find((g) => g.provider === r.provider);
-    if (!group) out.push((group = { provider: r.provider, label: providerLabel(r.provider), models: [], dim: false }));
+    if (!group) out.push((group = { provider: r.provider, label: r.providerLabel ?? providerLabel(r.provider), models: [], dim: false }));
     const disabled = r.reachable === false;
     group.models.push({
       provider: r.provider,

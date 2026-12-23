@@ -33,6 +33,8 @@ export interface ActivityHistoryViewProps {
   /** The feature's child list hit its page cap: the filter may miss rows. */
   childrenTruncated?: boolean;
   message?: string;
+  /** A pack started by `wolfpack up`: no hub keeps a history, so the page says so instead of loading. */
+  local?: boolean;
   onMore: (cursor: string) => void;
   onRetry: () => void;
   loadingMore?: boolean;
@@ -280,6 +282,7 @@ export function ActivityHistoryView({
   scoped,
   childrenTruncated,
   message,
+  local,
   onMore,
   onRetry,
   loadingMore,
@@ -315,17 +318,18 @@ export function ActivityHistoryView({
       data-testid="activity-history"
     >
       {inPane || docked || onFocusNode ? null : <h1 className="text-base font-semibold max-md:pl-12">Activity</h1>}
-      {status === "loading" && <LoadingState label="Loading activity…" />}
-      {status === "error" && <ErrorState message={message ?? "Could not load activity."} onRetry={onRetry} />}
-      {status === "ready" && childrenTruncated && (
+      {local && <EmptyState title="No activity here yet." hint="Activity appears when this computer joins a hub." />}
+      {!local && status === "loading" && <LoadingState label="Loading activity…" />}
+      {!local && status === "error" && <ErrorState message={message ?? "Could not load activity."} onRetry={onRetry} />}
+      {!local && status === "ready" && childrenTruncated && (
         <p className="text-xs text-muted-foreground">Showing activity for the first part of this feature's items only.</p>
       )}
-      {status === "ready" && rows.length === 0 && scoped && nextCursor && (
+      {!local && status === "ready" && rows.length === 0 && scoped && nextCursor && (
         <p className="text-sm text-muted-foreground" data-testid="activity-none-on-page">
           No matching activity on this page
         </p>
       )}
-      {status === "ready" && rows.length === 0 && !(scoped && nextCursor) && <EmptyState title="No activity yet." />}
+      {!local && status === "ready" && rows.length === 0 && !(scoped && nextCursor) && <EmptyState title="No activity yet." />}
       {rows.length > 0 && (
         <ul className="flex flex-col" data-testid="activity-list">
           {mergeRuns(hideHeartbeats(rows)).map((r) => (

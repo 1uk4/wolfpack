@@ -150,3 +150,12 @@ describe("activity page", () => {
     assert.equal(activity.links.target("ent:abc"), "#/activity?target=ent%3Aabc");
   });
 });
+
+describe("activity page on a local pack", () => {
+  it("says activity needs a hub instead of an error with Retry", async () => {
+    await mount({ local: true, status: "ready", rows: [] });
+    const text = document.body.textContent ?? "";
+    assert.match(text, /Activity appears when this computer joins a hub\./);
+    assert.doesNotMatch(text, /Could not load activity|Retry/);
+  });
+});

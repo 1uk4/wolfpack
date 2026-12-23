@@ -58,6 +58,8 @@ beforeAll(async () => {
       try {
         body = JSON.parse(raw);
       } catch (e) {
+        // Name the sender in the CI log: the empty-body request at teardown is still unpinned (work-wolfpack-lHpyp3n).
+        console.warn(`fake Anthropic: unparseable body (${raw.length} bytes, content-length ${req.headers["content-length"] ?? "none"}) ${req.method} ${req.url} ua=${req.headers["user-agent"] ?? "none"} test=${expect.getState().currentTestName ?? "(after tests)"}`);
         res.writeHead(400, { "content-type": "application/json" }).end(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: `Request body is not valid JSON: ${(e as Error).message}` } }));
         return;
       }

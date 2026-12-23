@@ -12,18 +12,19 @@ import { PluginCatalogProviderSchema, type PluginCatalogProvider } from "@wolfpa
 import { hasAdapter, registerAdapter, registerWarm, unregisterAdapter, unregisterWarm, warmFor, type AdapterFactory } from "../providers/adapters/registry.js";
 import { packStateDir } from "@wolfpack/client/node";
 import { hasProviderFactory, LOOKUP_MODELS, PROVIDER_FACTORIES, registerProviderFactory } from "../providers/index.js";
+import { pluginKit, type PluginKit } from "./kit.js";
 import type { ProviderContext, ProviderFactory } from "../providers/types.js";
 
 const PLUGIN_API_VERSION = 1;
 
 /** What a plug-in's factories are handed: the environment narrowed to the manifest's `requiredEnv`, plus the usual context. */
-export type PluginContext = Omit<ProviderContext, "env"> & { env: Record<string, string> };
+export type PluginContext = Omit<ProviderContext, "env"> & { env: Record<string, string>; kit: PluginKit };
 
 /** The default export of a plug-in's entry file. */
 export interface PluginModule {
   apiVersion: 1;
   createProvider?(ctx: PluginContext): ReturnType<ProviderFactory>;
-  createEngineAdapter?(ctx: { env: Record<string, string>; config: Parameters<AdapterFactory>[0] }): ReturnType<AdapterFactory>;
+  createEngineAdapter?(ctx: { env: Record<string, string>; kit: PluginKit; config: Parameters<AdapterFactory>[0] }): ReturnType<AdapterFactory>;
   /** The provider's model list without starting it (stored refs to it resolve lookup-only). */
   models?(ctx: PluginContext): readonly any[];
   /** Optional: how each provider this plug-in registers is listed in the model picker. Every `provider` must be in the manifest's `providers`. */
@@ -151,7 +152,7 @@ async function loadOne(id: string, dir: string, env: NodeJS.ProcessEnv): Promise
   if (engineProviders.length && !mod.createEngineAdapter) throw new Error(`Plug-in ${id} declares engineProviders but its entry has no createEngineAdapter.`);
   let catalog: PluginCatalogProvider[] = [];
   if (mod.catalog) {
-    const parsed = PluginCatalogProviderSchema.array().safeParse(mod.catalog({ cwd: process.cwd(), env: pluginEnv }));
+    const parsed = PluginCatalogProviderSchema.array().safeParse(mod.catalog({ cwd: process.cwd(), env: pluginEnv, kit: pluginKit }));
     if (!parsed.success) throw new Error(`Plug-in ${id}: its catalog is not valid (${parsed.error.issues[0]?.path.join(".") || "catalog"}: ${parsed.error.issues[0]?.message}).`);
     for (const c of parsed.data)
       if (!providers.includes(c.provider)) throw new Error(`Plug-in ${id}: its catalog lists provider "${c.provider}", which its manifest does not declare under providers.`);
@@ -161,7 +162,7 @@ async function loadOne(id: string, dir: string, env: NodeJS.ProcessEnv): Promise
   for (const p of engineProviders) if (hasAdapter(p)) throw new Error(`Plug-in ${id}: engine adapter "${p}" is already registered; rename the engine provider.`);
   const warmIds = mod.warm ? [...new Set([...providers, ...engineProviders])] : [];
   for (const p of warmIds) if (warmFor(p)) throw new Error(`Plug-in ${id}: a warm-up for "${p}" is already registered; rename the provider.`);
-  const withEnv = (ctx: ProviderContext): PluginContext => ({ ...ctx, env: pluginEnv });
+  const withEnv = (ctx: ProviderContext): PluginContext => ({ ...ctx, env: pluginEnv, kit: pluginKit });
   // The engine config carries the API key; only a plug-in that declared ANTHROPIC_API_KEY gets it.
   const adapterConfig = (config: Parameters<AdapterFactory>[0]) => {
     if (required.includes("ANTHROPIC_API_KEY")) return config;
@@ -178,7 +179,7 @@ async function loadOne(id: string, dir: string, env: NodeJS.ProcessEnv): Promise
       });
     }
     for (const p of engineProviders) {
-      registerAdapter(p, (config) => mod.createEngineAdapter!({ env: pluginEnv, config: adapterConfig(config) }));
+      registerAdapter(p, (config) => mod.createEngineAdapter!({ env: pluginEnv, kit: pluginKit, config: adapterConfig(config) }));
       done.push(() => unregisterAdapter(p));
     }
     for (const p of warmIds) {

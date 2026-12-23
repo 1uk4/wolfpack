@@ -4,6 +4,7 @@ import { parse as parseYaml } from "yaml";
 import { loadPlugins } from "./load.js";
 
 export { loadPlugins, loadedPlugins, pluginCatalog, pluginLabel, pluginsDir, type LoadedPlugin, type PluginModule, type PluginContext, type LoadPluginsOptions } from "./load.js";
+export type { PluginKit } from "./kit.js";
 
 /**
  * For a standalone process that calls models (cli, consolidate, kb-curate): load the plug-ins the wolf's wolf.yaml `plugins:` names.

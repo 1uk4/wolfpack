@@ -5,6 +5,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { createAdapter, registerWarm, warmFor } from "../providers/adapters/index.js";
 import { loadPlugins, loadWolfPlugins, pluginCatalog, pluginLabel } from "./index.js";
 import { PROVIDER_FACTORIES } from "../providers/index.js";
+import { LlmInfraError, OutputTruncatedError } from "../providers/adapters/errors.js";
 
 const dir = mkdtempSync(join(tmpdir(), "plugins-test-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -66,9 +67,19 @@ describe("loadPlugins", () => {
     const env = { FIXTURE_TOKEN: "tok", ANTHROPIC_API_KEY: "sk-secret", OTHER: "x" };
     await loadPlugins({ enabled: ["fixture-nokey", "fixture-key"], dir, env });
     const a = createAdapter({ provider: "fixture-nokey", apiKey: "sk-secret", defaultModel: "m" } as any) as any;
-    expect(a.seen).toEqual({ env: { FIXTURE_TOKEN: "tok" }, config: { provider: "fixture-nokey", defaultModel: "m" } });
+    expect(a.seen).toMatchObject({ env: { FIXTURE_TOKEN: "tok" }, config: { provider: "fixture-nokey", defaultModel: "m" } });
+    expect(Object.keys(a.seen).sort()).toEqual(["config", "env", "kit"]);
     const b = createAdapter({ provider: "fixture-key", apiKey: "sk-secret", defaultModel: "m" } as any) as any;
     expect(b.seen.config.apiKey).toBe("sk-secret");
+  });
+
+  it("hands a plug-in the engine's own error classes, so the sweep's instanceof checks recognise what it throws", async () => {
+    plugin("fixture-kit", { apiVersion: 1, engineProviders: ["fixture-kit"] }, `export default { apiVersion: 1, createEngineAdapter: (c) => ({ kit: c.kit }) };`);
+    await loadPlugins({ enabled: ["fixture-kit"], dir, env: {} });
+    const { kit } = createAdapter({ provider: "fixture-kit", defaultModel: "m" } as any) as any;
+    expect(kit.errors.LlmInfraError).toBe(LlmInfraError);
+    expect(kit.errors.OutputTruncatedError).toBe(OutputTruncatedError);
+    expect(typeof kit.guardStreams).toBe("function");
   });
 
   it("rejects an engine adapter id that clashes with a built-in, and a provider id that is already registered", async () => {

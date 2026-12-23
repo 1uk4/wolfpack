@@ -5,7 +5,6 @@
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
-import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,9 +13,9 @@ import { CliError } from "../cli/errors.js";
 import type { Flags } from "../cli/table.js";
 import { prompt } from "../core/prompts.js";
 
+import { DEFAULT_CONSOLE_PORT, DEFAULT_WOLFD_PORT, portFree, readEnvKey } from "../core/local-pack.js";
+
 export const DEFAULT_WOLF = "scout";
-export const DEFAULT_WOLFD_PORT = 3141;
-export const DEFAULT_CONSOLE_PORT = 3300;
 
 export interface UpOptions {
   home: string;
@@ -66,15 +65,6 @@ export function writeEnvKey(file: string, key: string, value: string): void {
   fs.chmodSync(file, 0o600);
 }
 
-/** The value of KEY in .env text, or undefined when absent or empty. */
-export function readEnvKey(content: string, key: string): string | undefined {
-  for (const l of content.split("\n")) {
-    const m = new RegExp(`^\\s*(?:export\\s+)?${key}\\s*=\\s*(.*?)\\s*$`).exec(l);
-    if (m) return m[1]!.replace(/^(['"])(.*)\1$/, "$2") || undefined;
-  }
-  return undefined;
-}
-
 /** The generated models.json: the starter tiers on the chosen transport. */
 export function defaultModels(subscription: boolean): string {
   const table = resolveModelTable({
@@ -99,13 +89,6 @@ export function scaffoldWolf(o: Pick<UpOptions, "home" | "wolf" | "subscription"
   fs.writeFileSync(path.join(dir, "models.json"), defaultModels(o.subscription));
   return { dir, created };
 }
-
-const portFree = (port: number): Promise<boolean> =>
-  new Promise((resolve) => {
-    const s = net.createServer();
-    s.once("error", () => resolve(false));
-    s.listen(port, "127.0.0.1", () => s.close(() => resolve(true)));
-  });
 
 async function waitHttp(url: string, ms: number, dead: () => boolean): Promise<boolean> {
   const end = Date.now() + ms;

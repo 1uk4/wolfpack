@@ -4,7 +4,7 @@ import { doctorCmd, doctorExit, formatDoctor, runDoctor, type DoctorDeps } from 
 const good = (over: Partial<DoctorDeps> = {}): DoctorDeps => ({
   platform: "darwin", nodeVersion: "22.18.0", env: { ANTHROPIC_API_KEY: "sk-x" }, home: "/h/.wolfpack", userHome: "/h", repoRoot: "/r",
   run: async () => ({ code: 0, out: "1.0" }), exists: () => true, readFile: () => undefined, homeWritable: () => true,
-  portFree: async () => true, reach: async () => true, ports: { console: 3230, hub: 3142, wolfd: 7141 }, ...over,
+  portFree: async () => true, reach: async () => true, ports: { console: 3300, wolfd: 3141 }, ...over,
 });
 const by = async (d: DoctorDeps) => Object.fromEntries((await runDoctor(d)).map((r) => [r.id, r]));
 
@@ -20,12 +20,16 @@ describe("wolfpack doctor", () => {
   });
   it("names the fix for missing pnpm, git and Xcode tools", async () => {
     const r = await by(good({ run: async () => null }));
-    expect(r.pnpm!.fix).toBe("corepack enable");
+    expect(r.pnpm!.fix).toBe("corepack enable (or npm i -g pnpm)");
     expect(r.git!.fix).toBe("xcode-select --install");
     expect(r["xcode-clt"]!.fix).toBe("xcode-select --install");
   });
   it("skips the Xcode check off macOS", async () => {
     expect((await by(good({ platform: "linux" })))["xcode-clt"]).toBeUndefined();
+  });
+  it("fails when the console's next is not installed, with pnpm install", async () => {
+    const r = await by(good({ exists: (p) => !p.includes("apps/console") }));
+    expect(r.console!.fix).toBe("pnpm install");
   });
   it("fails the built check and says pnpm build", async () => {
     const r = await by(good({ exists: () => false }));
@@ -38,18 +42,27 @@ describe("wolfpack doctor", () => {
     expect(empty.status).toBe("fail");
     expect(empty.fix).toBe("add ANTHROPIC_API_KEY=... to /h/.wolfpack/.env");
   });
-  it("passes with a note when only a Claude subscription login exists", async () => {
-    const c = (await by(good({ env: {}, exists: (p) => p === "/h/.claude/.credentials.json" }))).credential!;
-    expect(c.status).toBe("pass");
-    expect(c.message).toContain("using Claude subscription");
+  it("warns, not passes, when only a Claude subscription login exists (credentials file, keychain, or token env)", async () => {
+    const nokey = { env: {} as Record<string, string>, run: async (c: string) => (c === "security" ? { code: 44, out: "" } : { code: 0, out: "" }) };
+    const file = (await by(good({ ...nokey, exists: (p) => p === "/h/.claude/.credentials.json" }))).credential!;
+    expect(file.status).toBe("warn");
+    expect(file.message).toBe("no API key; using Claude subscription (run `wolfpack up --subscription`)");
+    const none = (await by(good({ ...nokey, exists: (p) => !p.includes(".claude") }))).credential!;
+    expect(none.status).toBe("fail");
+    const keychain = good({ env: {}, exists: (p) => !p.includes(".claude"), run: async () => ({ code: 0, out: "" }) });
+    expect((await by(keychain)).credential!.status).toBe("warn");
+    const linux = { ...keychain, platform: "linux" };
+    expect((await by(linux)).credential!.status).toBe("fail");
+    const token = good({ ...nokey, env: { CLAUDE_CODE_OAUTH_TOKEN: "t" }, exists: (p) => !p.includes(".claude") });
+    expect((await by(token)).credential!.status).toBe("warn");
   });
   it("fails when the home is not writable", async () => {
     expect((await by(good({ homeWritable: () => false }))).home!.status).toBe("fail");
   });
   it("fails for a busy port, naming it", async () => {
-    const r = await by(good({ portFree: async (p) => p !== 3142 }));
-    expect(r["port-hub"]!.message).toContain("3142");
-    expect(r["port-hub"]!.status).toBe("fail");
+    const r = await by(good({ portFree: async (p) => p !== 3141 }));
+    expect(r["port-wolfd"]!.message).toContain("3141");
+    expect(r["port-wolfd"]!.status).toBe("fail");
     expect(r["port-console"]!.status).toBe("pass");
   });
   it("only warns when the network is down, exit stays 0", async () => {

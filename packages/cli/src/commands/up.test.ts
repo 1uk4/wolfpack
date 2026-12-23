@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { defaultModels, mergeEnvLine, readEnvKey, resolveUpOptions, scaffoldWolf, writeEnvKey } from "./up.js";
+import { defaultModels, mergeEnvLine, resolveUpOptions, scaffoldWolf, writeEnvKey } from "./up.js";
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "up-"));
 
@@ -13,7 +13,6 @@ describe("wolfpack up", () => {
     writeEnvKey(f, "ANTHROPIC_API_KEY", "sk-new");
     expect(fs.readFileSync(f, "utf8")).toBe("FOO=1\nANTHROPIC_API_KEY=sk-new\nBAR=2\n");
     expect(fs.statSync(f).mode & 0o777).toBe(0o600);
-    expect(readEnvKey("export ANTHROPIC_API_KEY='sk-x'\n", "ANTHROPIC_API_KEY")).toBe("sk-x");
     expect(mergeEnvLine("", "A", "b")).toBe("A=b\n");
   });
 

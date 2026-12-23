@@ -3,15 +3,34 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createSdkThreadApi, runThreadWatch, type ThreadApi, type WatchState } from "./index.ts";
 
-const ev = (id: number, rest: Record<string, unknown>) => ({ id, threadId: "t1", at: "2026-12-03T10:00:00.000Z", actor: { kind: "wolf" }, ...rest });
-const detail = { id: "t1", wolf: "howler", kind: "home", title: "T", messages: [], busy: false, lastEventId: 2 };
+const ev = (id: number, rest: Record<string, unknown>) => ({
+  id,
+  threadId: "t1",
+  at: "2026-12-03T10:00:00.000Z",
+  actor: { kind: "wolf" },
+  ...rest,
+});
+const detail = {
+  id: "t1",
+  wolf: "howler",
+  kind: "home",
+  title: "T",
+  messages: [],
+  busy: false,
+  lastEventId: 2,
+};
 
 interface Call {
   args: Record<string, unknown>;
   opts: Record<string, unknown>;
 }
 /** A fake V1 threads client with the real method names: each stream call plays the next script (frames with their ids, then end or throw). */
-function fakeV1(scripts: { frames: { id: string; event: unknown }[]; then: "end" | "throw" }[]) {
+function fakeV1(
+  scripts: {
+    frames: { id: string; event: unknown }[];
+    then: "end" | "throw";
+  }[],
+) {
   const calls: Call[] = [];
   let n = 0;
   return {
@@ -48,8 +67,14 @@ describe("watchThread on the SDK", () => {
   it("opens the stream with a cursor and never a numeric from", async () => {
     const v1 = fakeV1([{ frames: [], then: "end" }]);
     const ctl = new AbortController();
-    const api = createSdkThreadApi(v1 as never, { sleep: async () => ctl.abort() });
-    for await (const _ of api.watchThread("t1", { cursor: "boot1:7", signal: ctl.signal })) void _;
+    const api = createSdkThreadApi(v1 as never, {
+      sleep: async () => ctl.abort(),
+    });
+    for await (const _ of api.watchThread("t1", {
+      cursor: "boot1:7",
+      signal: ctl.signal,
+    }))
+      void _;
     const first = v1.calls[0]!;
     assert.equal(first.opts.lastEventId, "boot1:7");
     assert.equal("from" in first.args, false);
@@ -57,38 +82,101 @@ describe("watchThread on the SDK", () => {
   });
 
   it("reports an undefined cursor when the server answers a resume with a resync", async () => {
-    const v1 = fakeV1([{ frames: [{ id: "boot2:1", event: { type: "resync" } }], then: "end" }]);
+    const v1 = fakeV1([
+      { frames: [{ id: "boot2:1", event: { type: "resync" } }], then: "end" },
+      { frames: [], then: "end" },
+    ]);
     const ctl = new AbortController();
-    const api = createSdkThreadApi(v1 as never, { sleep: async () => ctl.abort() });
+    const api = createSdkThreadApi(v1 as never, {
+      sleep: async () => ctl.abort(),
+    });
     const cursors: Array<string | undefined> = [];
-    for await (const _ of api.watchThread("t1", { cursor: "boot1:7", signal: ctl.signal, onCursor: (c) => cursors.push(c) })) void _;
+    for await (const _ of api.watchThread("t1", {
+      cursor: "boot1:7",
+      signal: ctl.signal,
+      onCursor: (c) => cursors.push(c),
+    }))
+      void _;
     assert.equal(cursors[cursors.length - 1], undefined);
   });
 
-  it("reopens from the last cursor after a clean close, and the delay resets once a frame arrives", async () => {
+  it("reopens at once after a close that delivered frames, so a turn that starts next is live with no delay", async () => {
     const v1 = fakeV1([
-      { frames: [{ id: "boot1:8", event: ev(8, { type: "turn-start", turnId: "a" }) }], then: "end" },
+      {
+        frames: [
+          {
+            id: "boot1:8",
+            event: ev(8, { type: "turn-end", turnId: "a", reason: "complete" }),
+          },
+        ],
+        then: "end",
+      },
+      {
+        frames: [{ id: "boot1:9", event: ev(9, { type: "turn-start", turnId: "b" }) }],
+        then: "end",
+      },
       { frames: [], then: "end" },
-      { frames: [], then: "end" },
-      { frames: [{ id: "boot1:9", event: ev(9, { type: "turn-end", turnId: "a", reason: "complete" }) }], then: "end" },
     ]);
     const ctl = new AbortController();
     const rs = recordedSleep();
     const api = createSdkThreadApi(v1 as never, {
       sleep: async (ms) => {
         await rs.sleep(ms);
-        if (rs.delays.length === 4) ctl.abort();
+        ctl.abort();
       },
     });
     const seen: number[] = [];
-    for await (const e of api.watchThread("t1", { cursor: "boot1:7", signal: ctl.signal })) seen.push((e as { id: number }).id);
+    for await (const e of api.watchThread("t1", {
+      cursor: "boot1:7",
+      signal: ctl.signal,
+    }))
+      seen.push((e as { id: number }).id);
+    assert.deepEqual(seen, [8, 9]);
+    // Only the empty third close waits; the two closes with frames reopened without any sleep.
+    assert.deepEqual(rs.delays, [1000]);
+    assert.equal(v1.calls.length, 3);
+  });
+
+  it("reopens from the last cursor after a clean close, and only empty closes back off", async () => {
+    const v1 = fakeV1([
+      {
+        frames: [{ id: "boot1:8", event: ev(8, { type: "turn-start", turnId: "a" }) }],
+        then: "end",
+      },
+      { frames: [], then: "end" },
+      { frames: [], then: "end" },
+      {
+        frames: [
+          {
+            id: "boot1:9",
+            event: ev(9, { type: "turn-end", turnId: "a", reason: "complete" }),
+          },
+        ],
+        then: "end",
+      },
+      { frames: [], then: "end" },
+    ]);
+    const ctl = new AbortController();
+    const rs = recordedSleep();
+    const api = createSdkThreadApi(v1 as never, {
+      sleep: async (ms) => {
+        await rs.sleep(ms);
+        if (rs.delays.length === 3) ctl.abort();
+      },
+    });
+    const seen: number[] = [];
+    for await (const e of api.watchThread("t1", {
+      cursor: "boot1:7",
+      signal: ctl.signal,
+    }))
+      seen.push((e as { id: number }).id);
     assert.deepEqual(seen, [8, 9]);
     assert.deepEqual(
       v1.calls.map((c) => c.opts.lastEventId),
-      ["boot1:7", "boot1:8", "boot1:8", "boot1:8"],
+      ["boot1:7", "boot1:8", "boot1:8", "boot1:8", "boot1:9"],
     );
-    // frame seen: 1 s; then two empty closes: 1 s, 2 s (an idle close backs off instead of polling); then a frame resets to 1 s.
-    assert.deepEqual(rs.delays, [1000, 1000, 2000, 1000]);
+    // A close with frames reopens at once; two empty closes back off 1 s, 2 s (an older wolfd's immediate [DONE] never hot-loops); a frame resets to 1 s.
+    assert.deepEqual(rs.delays, [1000, 2000, 1000]);
   });
 
   it("caps the idle backoff at 30 s", async () => {
@@ -129,12 +217,29 @@ describe("watchThread on the SDK", () => {
   });
 
   it("reports connecting data as live on the first frame and reconnecting while it waits to reopen", async () => {
-    const v1 = fakeV1([{ frames: [{ id: "boot1:1", event: ev(1, { type: "turn-end", turnId: "a", reason: "complete" }) }], then: "end" }]);
+    const v1 = fakeV1([
+      {
+        frames: [
+          {
+            id: "boot1:1",
+            event: ev(1, { type: "turn-end", turnId: "a", reason: "complete" }),
+          },
+        ],
+        then: "end",
+      },
+      { frames: [], then: "end" },
+    ]);
     const ctl = new AbortController();
     const states: string[] = [];
-    const api = createSdkThreadApi(v1 as never, { sleep: async () => ctl.abort() });
-    for await (const _ of api.watchThread("t1", { signal: ctl.signal, onState: (s) => states.push(s) })) void _;
-    assert.deepEqual(states, ["live", "reconnecting"]);
+    const api = createSdkThreadApi(v1 as never, {
+      sleep: async () => ctl.abort(),
+    });
+    for await (const _ of api.watchThread("t1", {
+      signal: ctl.signal,
+      onState: (s) => states.push(s),
+    }))
+      void _;
+    assert.deepEqual(states, ["live", "reconnecting", "reconnecting"]);
   });
 });
 
@@ -321,7 +426,13 @@ describe("runThreadWatch", () => {
   });
 
   it("opens on 25 messages, then reaches back to the newest compaction before it shows the page (TH-10.1/.4)", async () => {
-    const m = (id: string, extra: Record<string, unknown> = {}) => ({ id, role: "user", text: id, at: "2026-12-03T10:00:00.000Z", ...extra });
+    const m = (id: string, extra: Record<string, unknown> = {}) => ({
+      id,
+      role: "user",
+      text: id,
+      at: "2026-12-03T10:00:00.000Z",
+      ...extra,
+    });
     const asked: { limit?: number; before?: string }[] = [];
     let shown: string[] = [];
     await runThreadWatch({
@@ -330,7 +441,10 @@ describe("runThreadWatch", () => {
           asked.push({ ...o });
           const page =
             o?.before === "m3"
-              ? { messages: [m("m1"), m("m2", { compaction: { summary: "s" } })], hasMore: true }
+              ? {
+                  messages: [m("m1"), m("m2", { compaction: { summary: "s" } })],
+                  hasMore: true,
+                }
               : { messages: [m("m3"), m("m4")], hasMore: true };
           return { ...detail, ...page } as never;
         },
@@ -417,7 +531,12 @@ describe("runThreadWatch", () => {
 describe("uploadAttachment on the SDK", () => {
   it("sends the file as raw bytes to its thread through attachments.uploadToThread", async () => {
     const sent: Array<Record<string, unknown>> = [];
-    const stored = { id: "a1", name: "pic.png", mimeType: "image/png", size: 3 };
+    const stored = {
+      id: "a1",
+      name: "pic.png",
+      mimeType: "image/png",
+      size: 3,
+    };
     const client = {
       ...fakeV1([]),
       attachments: {
@@ -428,7 +547,9 @@ describe("uploadAttachment on the SDK", () => {
       },
     };
     const api = createSdkThreadApi(client as never);
-    const file = new File([new Uint8Array([1, 2, 3])], "pic.png", { type: "image/png" });
+    const file = new File([new Uint8Array([1, 2, 3])], "pic.png", {
+      type: "image/png",
+    });
     assert.deepEqual(await api.uploadAttachment!("t1", file), stored);
     assert.equal(sent[0]!.body, file);
     assert.deepEqual({ path: sent[0]!.path, name: sent[0]!.name, mime: sent[0]!.mime }, { path: { id: "t1" }, name: "pic.png", mime: "image/png" });

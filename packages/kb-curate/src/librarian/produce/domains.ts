@@ -14,14 +14,7 @@ import { atomicWrite } from "@wolfpack/engine";
 import { createHash } from "node:crypto";
 import { ENTRY_KINDS, FACET_KEYS, RELATION_KINDS } from "@wolfpack/engine";
 import { DIGEST } from "@wolfpack/engine";
-import {
-  type KbRoots,
-  domainIndex,
-  domainDigest,
-  entriesDir,
-  type ContextDigest,
-  type DigestSection,
-} from "@wolfpack/kb-store/shared";
+import { type KbRoots, domainIndex, domainDigest, entriesDir, type ContextDigest, type DigestSection } from "@wolfpack/kb-store/shared";
 import { readWorkspacesFile, resolveDomainsFile } from "@wolfpack/kb-core/domain-registry";
 import { listEntryFiles, readEntryCached } from "@wolfpack/kb-store/store";
 import { readSections, getRoots, buildParentIndex, membershipOf } from "@wolfpack/kb-store/store";
@@ -127,12 +120,7 @@ export function renderDomainIndex(roots: KbRoots, domain: string, sink?: (file: 
     "",
     // `[[id]]` wikilinks so the catalog is navigable in Obsidian. Filenames
     // equal ids, so each link resolves directly to the entry.
-    ...ordered.map(
-      (r) =>
-        `${followers.has(r.id) ? "  " : ""}- [[${r.id}|${r.title}]]${r.sub ? ` _(${r.sub})_` : ""}${
-          r.summary ? ` — ${r.summary}` : ""
-        }`,
-    ),
+    ...ordered.map((r) => `${followers.has(r.id) ? "  " : ""}- [[${r.id}|${r.title}]]${r.sub ? ` _(${r.sub})_` : ""}${r.summary ? ` — ${r.summary}` : ""}`),
     "",
   ];
   if (sink) return sink(domainIndex(roots, domain), lines.join("\n"));
@@ -247,8 +235,7 @@ export function renderDomainDigest(roots: KbRoots, domain: string, sink?: (file:
     };
     const NOTE_TITLES = 3;
     const absorbed = new Map<DigestSection, string[]>();
-    const maxDepth = (s: DigestSection): number =>
-      1 + s.children.reduce((m, c) => Math.max(m, maxDepth(c)), 0);
+    const maxDepth = (s: DigestSection): number => 1 + s.children.reduce((m, c) => Math.max(m, maxDepth(c)), 0);
     for (let depth = digestSections.reduce((m, s) => Math.max(m, maxDepth(s)), 0) - 1; depth >= 1 && excess > 0; depth--) {
       // Collect parents whose children sit at `depth`, in reverse document order.
       const parents: DigestSection[] = [];
@@ -293,7 +280,10 @@ export function renderDomainDigest(roots: KbRoots, domain: string, sink?: (file:
         title: "Other topics",
         summary: `Folded sections (${titles.length}): ${shown}`,
         currency: maxCurrency(rest.map((r) => r.currency)),
-        entryIds: mergeIds([], rest.flatMap((r) => r.entryIds)),
+        entryIds: mergeIds(
+          [],
+          rest.flatMap((r) => r.entryIds),
+        ),
         children: [],
       });
       digestSections = keep;
@@ -302,18 +292,24 @@ export function renderDomainDigest(roots: KbRoots, domain: string, sink?: (file:
 
   // Never lose an entry: anything no section of this domain's tree shows (no list, no line, or a line naming a section that is gone) goes here.
   const shown = new Set<string>();
-  const collectIds = (n: DigestSection): void => { n.entryIds.forEach((id) => shown.add(id)); n.children.forEach(collectIds); };
+  const collectIds = (n: DigestSection): void => {
+    n.entryIds.forEach((id) => shown.add(id));
+    n.children.forEach(collectIds);
+  };
   digestSections.forEach(collectIds);
   const unplacedIds = orderGroups(groupInfo.filter((g) => !shown.has(g.id))).ordered.map((g) => g.id);
   if (unplacedIds.length) {
-    digestSections = [...digestSections, {
-      sectionId: `sec-${domain}-unplaced` as any,
-      title: "Unplaced entries",
-      summary: "Entries no section lists yet; the next sweep places them.",
-      currency: maxCurrency(unplacedIds.map((id) => entryMap.get(id)?.currency ?? "live")),
-      entryIds: unplacedIds,
-      children: [],
-    }];
+    digestSections = [
+      ...digestSections,
+      {
+        sectionId: `sec-${domain}-unplaced` as any,
+        title: "Unplaced entries",
+        summary: "Entries no section lists yet; the next sweep places them.",
+        currency: maxCurrency(unplacedIds.map((id) => entryMap.get(id)?.currency ?? "live")),
+        entryIds: unplacedIds,
+        children: [],
+      },
+    ];
   }
 
   // Build the digest
@@ -331,9 +327,7 @@ export function renderDomainDigest(roots: KbRoots, domain: string, sink?: (file:
 
   // Hash-guard: compute content hash excluding the generated timestamp
   const digestForHashing = { ...digest, generated: "STABLE" };
-  const contentHash = createHash("sha256")
-    .update(JSON.stringify(digestForHashing), "utf-8")
-    .digest("hex");
+  const contentHash = createHash("sha256").update(JSON.stringify(digestForHashing), "utf-8").digest("hex");
 
   // Check if we need to write (compare hash with existing file)
   const digestPath = domainDigest(roots, domain);
@@ -342,9 +336,7 @@ export function renderDomainDigest(roots: KbRoots, domain: string, sink?: (file:
     try {
       const existing = JSON.parse(readFileSync(digestPath, "utf-8")) as ContextDigest;
       const existingForHashing = { ...existing, generated: "STABLE" };
-      const existingHash = createHash("sha256")
-        .update(JSON.stringify(existingForHashing), "utf-8")
-        .digest("hex");
+      const existingHash = createHash("sha256").update(JSON.stringify(existingForHashing), "utf-8").digest("hex");
       shouldWrite = contentHash !== existingHash;
     } catch {
       // If we can't read the existing file, write it

@@ -22,7 +22,11 @@ const GROUPS = ["Decisions", "Changes", "Findings", "Problems & fixes"];
 /** The label after `·` is always a protocol kind; the `###` heading keeps the group. */
 const GROUP_KIND: Record<string, string> = { Decisions: "decision", Changes: "change", Findings: "finding", "Problems & fixes": "problem" };
 
-interface ParsedRecordLine { group: string; text: string; ids: string[] }
+interface ParsedRecordLine {
+  group: string;
+  text: string;
+  ids: string[];
+}
 
 function parseRecord(body: string): ParsedRecordLine[] {
   const rec = (extractRecord(body) ?? "").slice(RECORD_HEADING.length);
@@ -30,11 +34,23 @@ function parseRecord(body: string): ParsedRecordLine[] {
   let group = "Changes";
   for (const raw of rec.split("\n")) {
     const l = raw.trim();
-    if (l.startsWith("### ")) { group = l.slice(4).trim(); continue; }
+    if (l.startsWith("### ")) {
+      group = l.slice(4).trim();
+      continue;
+    }
     if (!l.startsWith("- ")) continue;
     const m = /<!--\s*src:([^>]*?)\s*-->/.exec(l);
-    const ids = m ? m[1]!.split(",").map((s) => s.trim()).filter(Boolean) : [];
-    const text = l.slice(2).replace(/<!--.*?-->/g, "").replace(/^\d\d:\d\d\s+\[[^\]]*\]\s*/, "").trim();
+    const ids = m
+      ? m[1]!
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : [];
+    const text = l
+      .slice(2)
+      .replace(/<!--.*?-->/g, "")
+      .replace(/^\d\d:\d\d\s+\[[^\]]*\]\s*/, "")
+      .trim();
     if (text || ids.length) out.push({ group, text, ids });
   }
   return out;
@@ -65,7 +81,10 @@ export async function tidyRecord(opts: {
   try {
     const prompt = buildWorkTidyPrompt({
       title: opts.title,
-      outcomes: outcomesText(opts.body).split("\n").map((l) => l.trim()).filter(Boolean),
+      outcomes: outcomesText(opts.body)
+        .split("\n")
+        .map((l) => l.trim())
+        .filter(Boolean),
       lines: input.map((l) => ({ group: l.group, text: l.text })),
     });
     const raw = await opts.engine.call("workTidy", z.object({ lines: z.array(z.unknown()) }), { system: WORK_TIDY_SYSTEM, prompt });
@@ -94,7 +113,10 @@ export async function tidyRecord(opts: {
     for (const id of l.ids) {
       if (!id.startsWith("distilled:") || have.has(id)) continue;
       const target = lines.find((x) => x.group === l.group);
-      if (target) { target.ids.push(id); have.add(id); }
+      if (target) {
+        target.ids.push(id);
+        have.add(id);
+      }
     }
   }
   for (const l of input) for (const id of l.ids) if (!have.has(id)) return { status: "unchanged", reason: "lost-id", before };
@@ -102,7 +124,10 @@ export async function tidyRecord(opts: {
   const hhmm = /T(\d\d:\d\d)/.exec((opts.now?.() ?? new Date()).toISOString())?.[1] ?? "00:00";
   const parts = GROUPS.map((g) => [g, lines.filter((l) => l.group === g)] as const)
     .filter(([, ls]) => ls.length)
-    .map(([g, ls]) => `### ${g}\n\n${ls.map((l) => `- ${hhmm} [${opts.src}\u00b7${GROUP_KIND[g] ?? "change"}] ${l.text}${l.ids.length ? ` <!-- src:${l.ids.join(",")} -->` : ""}`).join("\n")}`);
+    .map(
+      ([g, ls]) =>
+        `### ${g}\n\n${ls.map((l) => `- ${hhmm} [${opts.src}\u00b7${GROUP_KIND[g] ?? "change"}] ${l.text}${l.ids.length ? ` <!-- src:${l.ids.join(",")} -->` : ""}`).join("\n")}`,
+    );
   const record = [RECORD_HEADING, ...parts].join("\n\n");
   if (recordOverCap(record, "feature")) return { status: "unchanged", reason: "too-long", before };
   return { status: "tidied", record, before, after };

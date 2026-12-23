@@ -39,7 +39,14 @@ function seedAllTokens(dir: string): void {
   seedTokens(dir, ["h-acme"]);
   const file = tokensFile(dir);
   const store = JSON.parse(readFileSync(file, "utf8")) as { tokens: unknown[] };
-  store.tokens.push({ id: "tok-test-browser", hash: createHash("sha256").update("test-browser-token").digest("hex"), label: "test-browser", kind: "browser", owner: "owner", createdAt: new Date().toISOString() });
+  store.tokens.push({
+    id: "tok-test-browser",
+    hash: createHash("sha256").update("test-browser-token").digest("hex"),
+    label: "test-browser",
+    kind: "browser",
+    owner: "owner",
+    createdAt: new Date().toISOString(),
+  });
   writeFileSync(file, JSON.stringify(store));
 }
 
@@ -47,12 +54,19 @@ async function start(seed: PackFile | null = basePack(), existingDir?: string) {
   const dir = existingDir ?? mkdtempSync(join(tmpdir(), "hubd-pack-routes-"));
   if (!existingDir) tmp.push(dir);
   // test-change: hubd publishes its signing key into pack.yaml at startup (one revision); seed it already published so these revision-counting tests stay about the routes.
-  if (seed) { const k = loadOrCreateSigningKey(dir); await writePack(dir, { ...seed, signing: { alg: "ed25519", publicKey: k.publicKeyPem, kid: k.kid } }, { expectRevision: 0 }); }
+  if (seed) {
+    const k = loadOrCreateSigningKey(dir);
+    await writePack(dir, { ...seed, signing: { alg: "ed25519", publicKey: k.publicKeyPem, kid: k.kid } }, { expectRevision: 0 });
+  }
   seedAllTokens(dir);
   const hub = await createRawHubServer({ dataDir: dir });
   servers.push(hub);
   const call = (method: string, path: string, body?: unknown, headers: Record<string, string> = {}, actor = OP) =>
-    fetch(hub.url + path, { method, headers: { "Content-Type": "application/json", ...actor, ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
+    fetch(hub.url + path, {
+      method,
+      headers: { "Content-Type": "application/json", ...actor, ...headers },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
   const etag = async () => (await call("GET", "/v1/pack")).headers.get("etag")!;
   return { hub, dir, call, etag };
 }
@@ -129,7 +143,20 @@ describe("pack routes", () => {
     const { call } = await start();
     const body = await json(await call("GET", "/v1/wolves"));
     expect(body.next).toBeNull();
-    expect(body.items).toEqual([{ id: "alpha", name: "alpha", machine: "acme", host: "acme", state: "offline", status: "offline", budget: { mode: "none" }, plugins: [], librarian: false, kbReadable: false }]);
+    expect(body.items).toEqual([
+      {
+        id: "alpha",
+        name: "alpha",
+        machine: "acme",
+        host: "acme",
+        state: "offline",
+        status: "offline",
+        budget: { mode: "none" },
+        plugins: [],
+        librarian: false,
+        kbReadable: false,
+      },
+    ]);
     expect(body.wolves.map((w: any) => [w.name, w.host, w.status])).toEqual(body.items.map((w: any) => [w.name, w.host, w.status]));
   });
 
@@ -147,7 +174,12 @@ describe("pack routes", () => {
 
   it("PATCH is a merge patch: null deletes a key, one revision per call, and revision is not patchable", async () => {
     const { call, etag } = await start();
-    const r = await call("PATCH", "/v1/pack", { patch: { machines: { acme: { notes: "rack 1" }, beta: { roles: [], channel: "main" } }, wolves: { alpha: { roles: { demo: "reader" } } } } }, { "If-Match": await etag() });
+    const r = await call(
+      "PATCH",
+      "/v1/pack",
+      { patch: { machines: { acme: { notes: "rack 1" }, beta: { roles: [], channel: "main" } }, wolves: { alpha: { roles: { demo: "reader" } } } } },
+      { "If-Match": await etag() },
+    );
     expect(r.status).toBe(200);
     const body = await json(r);
     expect(body.revision).toBe(2);
@@ -163,7 +195,12 @@ describe("pack routes", () => {
   it("PATCH keeps the usage keys: pack-level prices and a machine's hubSummaries survive a GET, and a bad price is 400", async () => {
     const { call, etag } = await start();
     const prices = { version: "mine", models: { "anthropic/claude-sonnet-4-5": { input: 1, output: 2, cacheRead: 0.1, cacheWrite: 1.25 } } };
-    const r = await call("PATCH", "/v1/pack", { patch: { usage: { prices }, machines: { acme: { usage: { hubSummaries: false } } } } }, { "If-Match": await etag() });
+    const r = await call(
+      "PATCH",
+      "/v1/pack",
+      { patch: { usage: { prices }, machines: { acme: { usage: { hubSummaries: false } } } } },
+      { "If-Match": await etag() },
+    );
     expect(r.status).toBe(200);
     const got = (await json(await call("GET", "/v1/pack"))).pack;
     expect(got.usage).toEqual({ prices });
@@ -206,14 +243,32 @@ describe("pack routes", () => {
   it("a patch with __proto__, constructor or prototype at any depth is 400, and nested null deletes while an array replaces", async () => {
     const { hub, call, etag } = await start();
     const tag = await etag();
-    for (const bad of [{ pack: { constructor: 1 } }, { wolves: { alpha: { prototype: {} } } }, { wolves: { alpha: { roles: { demo: { constructor: 1 } } } } }]) {
+    for (const bad of [
+      { pack: { constructor: 1 } },
+      { wolves: { alpha: { prototype: {} } } },
+      { wolves: { alpha: { roles: { demo: { constructor: 1 } } } } },
+    ]) {
       expect((await call("PATCH", "/v1/pack", { patch: bad }, { "If-Match": tag })).status).toBe(400);
     }
-    const raw = await fetch(hub.url + "/v1/pack", { method: "PATCH", headers: { "Content-Type": "application/json", ...OP, "If-Match": tag }, body: '{"patch":{"__proto__":{"polluted":1}}}' });
+    const raw = await fetch(hub.url + "/v1/pack", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", ...OP, "If-Match": tag },
+      body: '{"patch":{"__proto__":{"polluted":1}}}',
+    });
     expect(raw.status).toBe(400);
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
-    const first = await call("PATCH", "/v1/pack", { patch: { wolves: { alpha: { roles: { a: "reader", b: "reader" }, budget: { mode: "none" } } } } }, { "If-Match": tag });
-    const second = await call("PATCH", "/v1/pack", { patch: { wolves: { alpha: { roles: { b: null, c: "contributor" } } }, machines: { acme: { notes: "n" } } } }, { "If-Match": first.headers.get("etag")! });
+    const first = await call(
+      "PATCH",
+      "/v1/pack",
+      { patch: { wolves: { alpha: { roles: { a: "reader", b: "reader" }, budget: { mode: "none" } } } } },
+      { "If-Match": tag },
+    );
+    const second = await call(
+      "PATCH",
+      "/v1/pack",
+      { patch: { wolves: { alpha: { roles: { b: null, c: "contributor" } } }, machines: { acme: { notes: "n" } } } },
+      { "If-Match": first.headers.get("etag")! },
+    );
     const third = await call("PATCH", "/v1/pack", { patch: { machines: { acme: { notes: null } } } }, { "If-Match": second.headers.get("etag")! });
     const pack = (await json(third)).pack;
     expect(pack.wolves.alpha.roles).toEqual({ a: "reader", c: "contributor" });
@@ -296,7 +351,12 @@ describe("machine and wolf routes", () => {
   it("two concurrent first creates on a pack-less hub never lose a machine: each 201 is in the pack, a loser gets 428 or 412", async () => {
     const { call } = await start(null);
     const [a, b] = await Promise.all([call("POST", "/v1/machines", { name: "m-a" }), call("POST", "/v1/machines", { name: "m-b" })]);
-    const won = [["m-a", a.status], ["m-b", b.status]].filter(([, st]) => st === 201).map(([n]) => n as string);
+    const won = [
+      ["m-a", a.status],
+      ["m-b", b.status],
+    ]
+      .filter(([, st]) => st === 201)
+      .map(([n]) => n as string);
     expect(won.length).toBeGreaterThanOrEqual(1);
     for (const st of [a.status, b.status]) expect([201, 412, 428]).toContain(st);
     const machines = Object.keys((await json(await call("GET", "/v1/pack"))).pack.machines).sort();
@@ -381,7 +441,10 @@ describe("retire", () => {
   const withItems = async (writeGate?: () => void) => {
     const dir = mkdtempSync(join(tmpdir(), "hubd-pack-routes-"));
     tmp.push(dir);
-    { const k = loadOrCreateSigningKey(dir); await writePack(dir, { ...basePack(), signing: { alg: "ed25519", publicKey: k.publicKeyPem, kid: k.kid } }, { expectRevision: 0 }); } // published already: see start()
+    {
+      const k = loadOrCreateSigningKey(dir);
+      await writePack(dir, { ...basePack(), signing: { alg: "ed25519", publicKey: k.publicKeyPem, kid: k.kid } }, { expectRevision: 0 });
+    } // published already: see start()
     const roots = hubRoots(dir);
     const a = createWork(roots, { kind: "feature", domain: "demo", title: "First", assignee: "alpha" });
     const b = createWork(roots, { kind: "feature", domain: "demo", title: "Second", assignee: "alpha" });
@@ -389,7 +452,11 @@ describe("retire", () => {
     const hub = await createRawHubServer({ dataDir: dir, writeGate });
     servers.push(hub);
     const call = (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) =>
-      fetch(hub.url + path, { method, headers: { "Content-Type": "application/json", ...OP, ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
+      fetch(hub.url + path, {
+        method,
+        headers: { "Content-Type": "application/json", ...OP, ...headers },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
     const etag = async () => (await call("GET", "/v1/pack")).headers.get("etag")!;
     return { dir, hub, roots, ids: [a.id, b.id], call, etag };
   };
@@ -442,10 +509,14 @@ describe("retire", () => {
     const { hub, ids, roots, etag } = await withItems();
     const tag = await etag();
     const status = await new Promise<number>((resolve, reject) => {
-      const req = httpRequest(hub.url + "/v1/wolves/alpha/retire", { method: "POST", headers: { ...OP, "If-Match": tag, "Transfer-Encoding": "chunked", "Content-Type": "application/json" } }, (res) => {
-        res.resume();
-        resolve(res.statusCode ?? 0);
-      });
+      const req = httpRequest(
+        hub.url + "/v1/wolves/alpha/retire",
+        { method: "POST", headers: { ...OP, "If-Match": tag, "Transfer-Encoding": "chunked", "Content-Type": "application/json" } },
+        (res) => {
+          res.resume();
+          resolve(res.statusCode ?? 0);
+        },
+      );
       req.on("error", reject);
       req.end();
     });
@@ -453,4 +524,3 @@ describe("retire", () => {
     for (const id of ids) expect(loadWorkState(roots).get(id as never)?.assignee).toBe("owner");
   });
 });
-

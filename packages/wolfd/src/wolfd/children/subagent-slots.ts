@@ -108,7 +108,10 @@ export class SlotPool {
 
   private write(child: string): void {
     mkdirSync(this.dir, { recursive: true });
-    writeFileSync(this.file(child), JSON.stringify({ pid: process.pid, ...(OWN_START ? { start: OWN_START } : {}), pool: this.id, wolf: this.wolf, child } satisfies Slot));
+    writeFileSync(
+      this.file(child),
+      JSON.stringify({ pid: process.pid, ...(OWN_START ? { start: OWN_START } : {}), pool: this.id, wolf: this.wolf, child } satisfies Slot),
+    );
   }
 
   /** Take a slot for `child` unless the host is full, the lock is busy, or the directory fails (reported): then false. */

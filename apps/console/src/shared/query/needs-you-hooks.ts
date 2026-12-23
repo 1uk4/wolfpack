@@ -8,10 +8,10 @@ export type { NeedsYouList };
 
 /** What waits for the owner, kept fresh by the `needs-you` topic. */
 export function useNeedsYou(): QueryShape<NeedsYouList> {
-	return useServiceQuery(queries.list(useRuntime().client.api));
+  return useServiceQuery(queries.list(useRuntime().client.api));
 }
 
 /** Approve or reject one approval row; `run({ rid, decision, reason }, "Approved")` shows the note on success and the hub's refusal on failure. */
 export function useNeedsYouDecision() {
-	return useNoticed(useServiceMutation(mutations.decide(useRuntime().client.api)));
+  return useNoticed(useServiceMutation(mutations.decide(useRuntime().client.api)));
 }

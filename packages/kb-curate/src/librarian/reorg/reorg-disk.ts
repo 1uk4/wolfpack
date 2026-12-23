@@ -16,12 +16,21 @@ import { anchorIndex, groupOf, listEntryIdsIn, readEntryFileIn } from "@wolfpack
 let listedFallback: Map<string, string> = new Map();
 /** Moves made in this run, id to section: the in-memory tree is the working store, a move never rewrites an entry file. */
 let movedNow: Map<string, string> = new Map();
-export function primeListed(roots: KbRoots): void { listedFallback = new Map(readSectionIndex(roots)); movedNow = new Map(); }
-export function resetRunState(): void { listedFallback = new Map(); movedNow = new Map(); }
+export function primeListed(roots: KbRoots): void {
+  listedFallback = new Map(readSectionIndex(roots));
+  movedNow = new Map();
+}
+export function resetRunState(): void {
+  listedFallback = new Map();
+  movedNow = new Map();
+}
 export const secOf = (id: string, fields: Record<string, unknown>): string => movedNow.get(id) || listedFallback.get(id) || String(fields.section ?? "");
 /** Write this run's moves to _sections.json (for callers outside a persistDomains run) and forget them. */
 function flushEntryMoves(roots: KbRoots): void {
-  recordEntryMoves(roots, [...movedNow].map(([id, to]) => ({ id, to })));
+  recordEntryMoves(
+    roots,
+    [...movedNow].map(([id, to]) => ({ id, to })),
+  );
   movedNow = new Map();
 }
 
@@ -36,12 +45,7 @@ export function mkSectionId(domain: string): SectionId {
  * Move an entry to a section IN MEMORY (movedNow). No entry file is written: membership lives in _sections.json, which persistDomains
  * (or flushEntryMoves) writes from these moves. No-op if the file is missing or if `dryRun` is set.
  */
-export function writeEntrySection(
-  eDir: string,
-  entryId: string,
-  sectionId: SectionId | string,
-  dryRun?: boolean,
-): boolean {
+export function writeEntrySection(eDir: string, entryId: string, sectionId: SectionId | string, dryRun?: boolean): boolean {
   if (dryRun) return false;
   if (readEntryFileIn(eDir, entryId) === null) return false;
   movedNow.set(entryId, String(sectionId));
@@ -127,11 +131,7 @@ export function readSectionCounts(eDir: string): Map<string, number> {
  * Set every domain section's memberCount to the actual count on disk. Used
  * after mutations so section.memberCount matches entry.frontmatter.section.
  */
-function reconcileMemberCounts(
-  sections: Section[],
-  domain: string,
-  eDir: string,
-): void {
+function reconcileMemberCounts(sections: Section[], domain: string, eDir: string): void {
   const counts = readSectionCounts(eDir);
   for (const sec of sections.filter((s) => s.domain === domain)) {
     sec.memberCount = counts.get(sec.id as string) ?? 0;
@@ -183,7 +183,8 @@ export function mkChildSection(args: {
     dirty: true,
     memberCountAtLastLabel: 0,
     created: today as any,
-    updated: today as any } as Section;
+    updated: today as any,
+  } as Section;
 }
 
 /**
@@ -200,12 +201,7 @@ export function rerenderRegistry(roots: KbRoots, dryRun?: boolean): void {
  * `dryRun`. Called from both rebuild (early return) and incremental (bottom).
  */
 /** Exported for tests. */
-export function persistDomains(
-  roots: KbRoots,
-  sections: Section[],
-  domains: string[],
-  dryRun?: boolean,
-): void {
+export function persistDomains(roots: KbRoots, sections: Section[], domains: string[], dryRun?: boolean): void {
   if (dryRun) return;
   // The snapshot holds every domain. Replace only the domains this run
   // worked on, so a stale in-memory copy of another domain never overwrites
@@ -225,4 +221,3 @@ export function persistDomains(
     renderDomainIndex(roots, domain);
   }
 }
-

@@ -1,7 +1,11 @@
 import type { ChildProcess } from "node:child_process";
 import { gitRaw } from "../git.js";
 
-export interface Run { code: number; stdout: Buffer; stderr: string }
+export interface Run {
+  code: number;
+  stdout: Buffer;
+  stderr: string;
+}
 /** Runs git with argv in cwd; `input` goes to stdin. Inject a counting wrapper in tests. */
 export type Exec = (cwd: string, args: string[], input?: string) => Promise<Run>;
 
@@ -10,11 +14,26 @@ const GIT_TIMEOUT_MS = 15_000;
 /** A git runner that kills a command after `timeoutMs` (code 124) and can kill whatever is still running (`kill`). */
 export function createExec(timeoutMs = GIT_TIMEOUT_MS): { exec: Exec; kill: () => void } {
   const running = new Set<ChildProcess>();
-  const exec: Exec = (cwd, args, input) => gitRaw(cwd, args, {
-    maxBuffer: 64 * 1024 * 1024, timeoutMs, killSignal: "SIGKILL", quotePathOff: true, noOptionalLocks: true, lcAll: true, input: input ?? "",
-    onChild: (child, done) => { running.add(child); void done.then(() => running.delete(child)); },
-  });
-  return { exec, kill: () => { for (const c of running) c.kill("SIGKILL"); } };
+  const exec: Exec = (cwd, args, input) =>
+    gitRaw(cwd, args, {
+      maxBuffer: 64 * 1024 * 1024,
+      timeoutMs,
+      killSignal: "SIGKILL",
+      quotePathOff: true,
+      noOptionalLocks: true,
+      lcAll: true,
+      input: input ?? "",
+      onChild: (child, done) => {
+        running.add(child);
+        void done.then(() => running.delete(child));
+      },
+    });
+  return {
+    exec,
+    kill: () => {
+      for (const c of running) c.kill("SIGKILL");
+    },
+  };
 }
 
 export const defaultExec: Exec = createExec().exec;
@@ -25,15 +44,23 @@ async function ok(exec: Exec, cwd: string, args: string[]): Promise<Buffer> {
   return r.stdout;
 }
 
-export interface Worktree { path: string; head: string; branch?: string; detached: boolean; bare: boolean }
+export interface Worktree {
+  path: string;
+  head: string;
+  branch?: string;
+  detached: boolean;
+  bare: boolean;
+}
 
 export async function listWorktrees(exec: Exec, cwd: string): Promise<Worktree[]> {
   const out = (await ok(exec, cwd, ["worktree", "list", "--porcelain", "-z"])).toString("utf8");
   const list: Worktree[] = [];
   let cur: Worktree | undefined;
   for (const f of out.split("\0")) {
-    if (f.startsWith("worktree ")) { cur = { path: f.slice(9), head: "", detached: false, bare: false }; list.push(cur); }
-    else if (!cur) continue;
+    if (f.startsWith("worktree ")) {
+      cur = { path: f.slice(9), head: "", detached: false, bare: false };
+      list.push(cur);
+    } else if (!cur) continue;
     else if (f.startsWith("HEAD ")) cur.head = f.slice(5);
     else if (f.startsWith("branch ")) cur.branch = f.slice(7).replace(/^refs\/heads\//, "");
     else if (f === "detached") cur.detached = true;
@@ -42,7 +69,10 @@ export async function listWorktrees(exec: Exec, cwd: string): Promise<Worktree[]
   return list.filter((w) => !w.bare);
 }
 
-export interface IndexEntry { path: string; sha: string }
+export interface IndexEntry {
+  path: string;
+  sha: string;
+}
 export async function lsFilesWithShas(exec: Exec, cwd: string): Promise<IndexEntry[]> {
   const out = (await ok(exec, cwd, ["ls-files", "-z", "-s"])).toString("utf8");
   const seen = new Map<string, IndexEntry>();
@@ -53,23 +83,39 @@ export async function lsFilesWithShas(exec: Exec, cwd: string): Promise<IndexEnt
   return [...seen.values()];
 }
 
-export interface StatusEntry { path: string; untracked: boolean; deleted: boolean }
+export interface StatusEntry {
+  path: string;
+  untracked: boolean;
+  deleted: boolean;
+}
 export async function status(exec: Exec, cwd: string): Promise<StatusEntry[]> {
   const toks = (await ok(exec, cwd, ["status", "--porcelain=v2", "-z", "--untracked-files=all"])).toString("utf8").split("\0");
   const res: StatusEntry[] = [];
-  const nth = (s: string, n: number) => { let i = 0; for (let k = 0; k < n; k++) i = s.indexOf(" ", i) + 1; return s.slice(i); };
+  const nth = (s: string, n: number) => {
+    let i = 0;
+    for (let k = 0; k < n; k++) i = s.indexOf(" ", i) + 1;
+    return s.slice(i);
+  };
   for (let i = 0; i < toks.length; i++) {
     const t = toks[i];
     if (t.startsWith("1 ")) res.push({ path: nth(t, 8), untracked: false, deleted: t[3] === "D" || t[2] === "D" });
-    else if (t.startsWith("2 ")) { res.push({ path: nth(t, 9), untracked: false, deleted: t[3] === "D" }); i++; }
-    else if (t.startsWith("u ")) res.push({ path: nth(t, 10), untracked: false, deleted: t[3] === "D" });
+    else if (t.startsWith("2 ")) {
+      res.push({ path: nth(t, 9), untracked: false, deleted: t[3] === "D" });
+      i++;
+    } else if (t.startsWith("u ")) res.push({ path: nth(t, 10), untracked: false, deleted: t[3] === "D" });
     else if (t.startsWith("? ")) res.push({ path: t.slice(2), untracked: true, deleted: false });
   }
   return res;
 }
 
 /** Line counts of blobs, one `cat-file --batch-check` and chunked `--batch` streams for blobs up to maxBytes. */
-export async function blobLines(exec: Exec, cwd: string, shas: string[], maxBytes: number, onChunk?: () => Promise<void>): Promise<Map<string, { lines: number; binary: boolean }>> {
+export async function blobLines(
+  exec: Exec,
+  cwd: string,
+  shas: string[],
+  maxBytes: number,
+  onChunk?: () => Promise<void>,
+): Promise<Map<string, { lines: number; binary: boolean }>> {
   const res = new Map<string, { lines: number; binary: boolean }>();
   if (!shas.length) return res;
   const check = (await ok2(exec, cwd, ["cat-file", "--batch-check"], shas.join("\n") + "\n")).toString("utf8").split("\n");
@@ -79,9 +125,13 @@ export async function blobLines(exec: Exec, cwd: string, shas: string[], maxByte
     const m = /^[0-9a-f]+ blob (\d+)$/.exec(l);
     if (!m) return; // missing or unreadable: leave unset so it is never cached as binary
     if (Number(m[1]) > maxBytes) res.set(shas[i], { lines: 0, binary: true });
-    else { small.push(shas[i]); sizes.set(shas[i], Number(m[1])); }
+    else {
+      small.push(shas[i]);
+      sizes.set(shas[i], Number(m[1]));
+    }
   });
-  let chunk: string[] = [], bytes = 0;
+  let chunk: string[] = [],
+    bytes = 0;
   const flush = async () => {
     if (!chunk.length) return;
     const buf = await ok2(exec, cwd, ["cat-file", "--batch"], chunk.join("\n") + "\n");
@@ -93,11 +143,13 @@ export async function blobLines(exec: Exec, cwd: string, shas: string[], maxByte
       res.set(sha, countText(body));
       pos = nl + 1 + size + 1;
     }
-    chunk = []; bytes = 0;
+    chunk = [];
+    bytes = 0;
     if (onChunk) await onChunk();
   };
   for (const s of small) {
-    chunk.push(s); bytes += sizes.get(s)!;
+    chunk.push(s);
+    bytes += sizes.get(s)!;
     if (bytes > 8 * 1024 * 1024) await flush();
   }
   await flush();
@@ -119,12 +171,17 @@ export function countText(buf: Buffer): { lines: number; binary: boolean } {
 
 export async function numstatAgainst(exec: Exec, cwd: string, base: string, head: string): Promise<{ files: number; added: number; removed: number }> {
   const out = (await ok(exec, cwd, ["diff", "--numstat", "--no-renames", "-z", `${base}...${head}`])).toString("utf8");
-  let files = 0, added = 0, removed = 0;
+  let files = 0,
+    added = 0,
+    removed = 0;
   for (const e of out.split("\0")) {
     const m = /^(\d+|-)\t(\d+|-)\t/.exec(e);
     if (!m) continue;
     files++;
-    if (m[1] !== "-") { added += Number(m[1]); removed += Number(m[2]); }
+    if (m[1] !== "-") {
+      added += Number(m[1]);
+      removed += Number(m[2]);
+    }
   }
   return { files, added, removed };
 }

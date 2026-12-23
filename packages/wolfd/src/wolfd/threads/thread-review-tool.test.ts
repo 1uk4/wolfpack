@@ -24,10 +24,21 @@ beforeEach(async () => {
   body = BODY;
   api = createServer((req, res) => {
     res.setHeader("content-type", "application/json");
-    if (req.url?.startsWith(`/v1/work/${FEATURE}`)) res.end(JSON.stringify({ item: { id: FEATURE, title: "Home opens feature threads", kind: "feature", stage: "doing", domain: "wolfpack" }, body }));
+    if (req.url?.startsWith(`/v1/work/${FEATURE}`))
+      res.end(JSON.stringify({ item: { id: FEATURE, title: "Home opens feature threads", kind: "feature", stage: "doing", domain: "wolfpack" }, body }));
     else if (req.url?.startsWith("/v1/work?")) {
-      res.end(JSON.stringify({ items: [{ id: "work-wolfpack-UFxyjXL", title: "Home tools", kind: "task", stage: "review", domain: "wolfpack", dependsOn: [] }, { id: "work-wolfpack-llye73t", title: "thread_review", kind: "task", stage: "doing", domain: "wolfpack", dependsOn: [] }] }));
-    } else { res.statusCode = 404; res.end(JSON.stringify({ error: { code: "not_found", message: "no", requestId: "r1" } })); }
+      res.end(
+        JSON.stringify({
+          items: [
+            { id: "work-wolfpack-UFxyjXL", title: "Home tools", kind: "task", stage: "review", domain: "wolfpack", dependsOn: [] },
+            { id: "work-wolfpack-llye73t", title: "thread_review", kind: "task", stage: "doing", domain: "wolfpack", dependsOn: [] },
+          ],
+        }),
+      );
+    } else {
+      res.statusCode = 404;
+      res.end(JSON.stringify({ error: { code: "not_found", message: "no", requestId: "r1" } }));
+    }
   });
   await new Promise<void>((r) => api.listen(0, "127.0.0.1", r));
   work = { endpoint: `http://127.0.0.1:${(api.address() as AddressInfo).port}`, token: "t" };
@@ -42,7 +53,12 @@ const bridgeWith = (facts: Partial<ThreadReviewFacts> | undefined): ThreadReview
 
 describe("thread_review digest", () => {
   it("shows the feature, its tasks, notes, Record, thread state, branch, opener, last reply and open asks", async () => {
-    const r = await reviewDigest(FEATURE, "1", bridgeWith({ status: "needs-you", branch: "feat/vUz5Zuy-x", lastReply: "Step 2 is done; tests pass.", openAsks: ["Open a thread for the next step?"] }), work);
+    const r = await reviewDigest(
+      FEATURE,
+      "1",
+      bridgeWith({ status: "needs-you", branch: "feat/vUz5Zuy-x", lastReply: "Step 2 is done; tests pass.", openAsks: ["Open a thread for the next step?"] }),
+      work,
+    );
     expect(r.isError).toBeUndefined();
     expect(r.text).toContain("# Review: work-wolfpack-vUz5Zuy Home opens feature threads");
     expect(r.text).toContain("Stage: doing");
@@ -100,12 +116,25 @@ describe("thread_review digest", () => {
   });
 
   it("on a busy feature keeps the reply tail and the asks, and shrinks tasks and notes with an 'and N more' line", async () => {
-    const many = Array.from({ length: 30 }, (_, i) => ({ id: `work-wolfpack-t${String(i).padStart(7, "0")}`, title: `task ${i} ${"y".repeat(80)}`, kind: "task", stage: "doing", domain: "wolfpack", dependsOn: [] }));
+    const many = Array.from({ length: 30 }, (_, i) => ({
+      id: `work-wolfpack-t${String(i).padStart(7, "0")}`,
+      title: `task ${i} ${"y".repeat(80)}`,
+      kind: "task",
+      stage: "doing",
+      domain: "wolfpack",
+      dependsOn: [],
+    }));
     const notes = Array.from({ length: 10 }, (_, i) => `- **2026-11-${10 + i}** — ${"n".repeat(300)}`).join("\n");
     api.removeAllListeners("request");
     api.on("request", (req, res) => {
       res.setHeader("content-type", "application/json");
-      if (req.url?.startsWith(`/v1/work/${FEATURE}`)) res.end(JSON.stringify({ item: { id: FEATURE, title: "Big", kind: "feature", stage: "doing", domain: "wolfpack" }, body: `## Record\n${notes}\n\n## Log\n${notes}` }));
+      if (req.url?.startsWith(`/v1/work/${FEATURE}`))
+        res.end(
+          JSON.stringify({
+            item: { id: FEATURE, title: "Big", kind: "feature", stage: "doing", domain: "wolfpack" },
+            body: `## Record\n${notes}\n\n## Log\n${notes}`,
+          }),
+        );
       else res.end(JSON.stringify({ items: many }));
     });
     const r = await reviewDigest(FEATURE, "1", bridgeWith({ lastReply: `${"z".repeat(5000)} THE CONCLUSION`, openAsks: ["Ship it?"] }), work);
@@ -124,7 +153,10 @@ describe("thread_review digest", () => {
 
   it("refuses a work item that is not a feature", async () => {
     api.removeAllListeners("request");
-    api.on("request", (_req, res) => { res.setHeader("content-type", "application/json"); res.end(JSON.stringify({ item: { id: FEATURE, title: "T", kind: "task", stage: "doing", domain: "wolfpack" }, body: "" })); });
+    api.on("request", (_req, res) => {
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify({ item: { id: FEATURE, title: "T", kind: "task", stage: "doing", domain: "wolfpack" }, body: "" }));
+    });
     const r = await reviewDigest(FEATURE, "1", bridgeWith({}), work);
     expect(r.isError).toBe(true);
     expect(r.text).toContain("not a feature");

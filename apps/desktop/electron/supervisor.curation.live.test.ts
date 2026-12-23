@@ -25,7 +25,19 @@ function nodeBin(): string {
   return join(electronDir, "dist", readFileSync(pathTxt, "utf8"));
 }
 
-const CURATED = { section: "NEW", match: "new", reason: "different", title: "Tea tin", kind: { type: "fact" }, summary: "A fake summary.", detail: "Fake detail.", confidence: "high", facets: {}, properties: {}, proposedRelations: [] };
+const CURATED = {
+  section: "NEW",
+  match: "new",
+  reason: "different",
+  title: "Tea tin",
+  kind: { type: "fact" },
+  summary: "A fake summary.",
+  detail: "Fake detail.",
+  confidence: "high",
+  facets: {},
+  properties: {},
+  proposedRelations: [],
+};
 const seenModels: string[] = [];
 let fake: Server;
 let fakeUrl: string;
@@ -37,7 +49,16 @@ beforeAll(async () => {
     req.on("end", () => {
       const parsed = JSON.parse(body || "{}");
       seenModels.push(String(parsed.model));
-      const msg = { id: "msg_fake", type: "message", role: "assistant", model: String(parsed.model), content: [{ type: "text", text: JSON.stringify(CURATED) }], stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 5, output_tokens: 3 } };
+      const msg = {
+        id: "msg_fake",
+        type: "message",
+        role: "assistant",
+        model: String(parsed.model),
+        content: [{ type: "text", text: JSON.stringify(CURATED) }],
+        stop_reason: "end_turn",
+        stop_sequence: null,
+        usage: { input_tokens: 5, output_tokens: 3 },
+      };
       if (parsed.stream !== true) {
         res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(msg));
         return;
@@ -63,7 +84,8 @@ afterAll(async () => {
 describe("KB curation window on one Mac", () => {
   it("curates a contribution into the app's own KB with Haiku and local ONNX, never Ollama", async () => {
     const modelDir = process.env.WOLFPACK_APP_EMBED_MODEL_DIR;
-    if (!modelDir || !existsSync(join(modelDir, "model.onnx"))) throw new Error("Set WOLFPACK_APP_EMBED_MODEL_DIR to a folder holding the embedding model (model.onnx); see scripts/fetch-embed-model.mjs");
+    if (!modelDir || !existsSync(join(modelDir, "model.onnx")))
+      throw new Error("Set WOLFPACK_APP_EMBED_MODEL_DIR to a folder holding the embedding model (model.onnx); see scripts/fetch-embed-model.mjs");
     // The bundles keep onnxruntime-node and @huggingface/tokenizers external (the packaged app ships them in <runtime>/node_modules): link the workspace copies, remove only the links made here.
     const kbModules = join(here, "..", "..", "..", "packages", "kb", "node_modules");
     const made: string[] = [];
@@ -73,15 +95,26 @@ describe("KB curation window on one Mac", () => {
       for (const pkg of ["onnxruntime-node", "@huggingface/tokenizers"]) {
         const dest = join(runtimeDir, "node_modules", pkg);
         let exists = true;
-        try { lstatSync(dest); } catch { exists = false; }
+        try {
+          lstatSync(dest);
+        } catch {
+          exists = false;
+        }
         if (exists) continue;
         mkdirSync(dirname(dest), { recursive: true });
         symlinkSync(join(kbModules, pkg), dest);
         made.push(dest);
       }
       sup = createSupervisor({
-        stateDir: join(dir, "state"), wolvesDir: join(dir, "Wolves"), runtimeDir, nodeBin: nodeBin(), apiKey: "sk-test-fake-key", modelBaseUrl: fakeUrl,
-        embedModelDir: modelDir, embedThreads: 2, curateWindowMax: 2,
+        stateDir: join(dir, "state"),
+        wolvesDir: join(dir, "Wolves"),
+        runtimeDir,
+        nodeBin: nodeBin(),
+        apiKey: "sk-test-fake-key",
+        modelBaseUrl: fakeUrl,
+        embedModelDir: modelDir,
+        embedThreads: 2,
+        curateWindowMax: 2,
         extraEnv: { WOLFPACK_EMBED_URL: "http://127.0.0.1:9", HUBD_OLLAMA_URL: "http://127.0.0.1:9" }, // a dead port: any Ollama call would fail the sweep
       });
       await sup.start();
@@ -89,14 +122,29 @@ describe("KB curation window on one Mac", () => {
       expect(statSync(tokenFile).mode & 0o777).toBe(0o600);
       const token = JSON.parse(readFileSync(tokenFile, "utf8")).token;
       const auth = { authorization: `Bearer ${token}` };
-      const graphNodes = async () => (((await (await fetch(`${sup!.urls.hubd}/v1/kb/graph?domain=personal`, { headers: auth })).json()).nodes ?? []) as Array<{ id: string }>).filter((n) => n.id.startsWith("ent:")); // entry nodes (the graph also has domain nodes)
+      const graphNodes = async () =>
+        (((await (await fetch(`${sup!.urls.hubd}/v1/kb/graph?domain=personal`, { headers: auth })).json()).nodes ?? []) as Array<{ id: string }>).filter((n) =>
+          n.id.startsWith("ent:"),
+        ); // entry nodes (the graph also has domain nodes)
       expect(await graphNodes()).toHaveLength(0); // nothing curated yet
 
       const body = "# Tea tin\n\nThe user keeps their tea in the blue tin.";
       const sub = await fetch(`${sup.urls.hubd}/v1/contributions`, {
         method: "POST",
         headers: { ...auth, "content-type": "application/json" },
-        body: JSON.stringify({ from: "wolf", denTopicId: "tea-tin", change: "create", contentHash: `sha256:${createHash("sha256").update(body).digest("hex")}`, prevHash: null, domainHint: "personal", summary: "Where the tea lives", submitted: "2026-11-11 10:00", body, origin: "crawl", sourcePath: "/s" }),
+        body: JSON.stringify({
+          from: "wolf",
+          denTopicId: "tea-tin",
+          change: "create",
+          contentHash: `sha256:${createHash("sha256").update(body).digest("hex")}`,
+          prevHash: null,
+          domainHint: "personal",
+          summary: "Where the tea lives",
+          submitted: "2026-11-11 10:00",
+          body,
+          origin: "crawl",
+          sourcePath: "/s",
+        }),
       });
       expect(sub.status).toBe(201);
       seenModels.length = 0;

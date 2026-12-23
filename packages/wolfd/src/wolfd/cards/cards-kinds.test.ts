@@ -27,7 +27,11 @@ const lastUserText = (context: { messages: { role: string; content: unknown }[] 
   return typeof u?.content === "string" ? u.content : JSON.stringify(u?.content);
 };
 
-const OPTS = [{ label: "Alpha", value: "a" }, { label: "Beta", value: "b" }, { label: "Gamma", value: "c" }];
+const OPTS = [
+  { label: "Alpha", value: "a" },
+  { label: "Beta", value: "b" },
+  { label: "Gamma", value: "c" },
+];
 const MULTI: Card = { tool: "raise", fields: [{ id: "m", kind: "multi", label: "Pick some", options: OPTS, min: 1, max: 2, default: ["a"] }] };
 const MULTI_OTHER: Card = { tool: "raise", fields: [{ id: "m", kind: "multi", label: "Pick some", options: OPTS, allowOther: true }] };
 const CONFIRM: Card = confirmCard({ tool: "raise", question: "Ship it?", confirmLabel: "Ship", rejectLabel: "Hold", default: true });
@@ -49,7 +53,8 @@ const raiser = (cards: Record<string, Card>) =>
   });
 
 const raise = (key: string) => fauxToolCall("raise", { key });
-const wolfWith = (cards: Record<string, Card>, script: Parameters<typeof startTestWolf>[0]["script"]) => startTestWolf({ script, hooks: { extensions: [raiser(cards)] } });
+const wolfWith = (cards: Record<string, Card>, script: Parameters<typeof startTestWolf>[0]["script"]) =>
+  startTestWolf({ script, hooks: { extensions: [raiser(cards)] } });
 
 describe("card field kind validation (pure)", () => {
   const ok = (card: Card, answers: CardAnswers) => expect(validateAnswers(card, answers)).toBeUndefined();
@@ -113,7 +118,19 @@ describe("card field kind validation (pure)", () => {
   it("answerValue for multi: labels with values, custom entries marked, commas and quotes inside entries are quoted", () => {
     const card: Card = {
       tool: "t",
-      fields: [{ id: "m", kind: "multi", label: "Colours", allowOther: true, options: [{ label: "Red", value: "red" }, { label: "Same", value: "Same" }, { label: "Red, dark", value: "dark" }] }],
+      fields: [
+        {
+          id: "m",
+          kind: "multi",
+          label: "Colours",
+          allowOther: true,
+          options: [
+            { label: "Red", value: "red" },
+            { label: "Same", value: "Same" },
+            { label: "Red, dark", value: "dark" },
+          ],
+        },
+      ],
     };
     expect(answerValue(card.fields[0], { value: ["red"] })).toBe("Red (red)");
     expect(answerValue(card.fields[0], { value: ["red", "Same", "dark", "teal, ish", 'say "hi"'], other: ["teal, ish", 'say "hi"'] })).toBe(
@@ -314,7 +331,16 @@ describe("multi / confirm cards over /v1", () => {
 describe("confirmCard through different raising paths (ticket 5 shape)", () => {
   const plain = defineExtension({
     name: "plain",
-    tools: [defineTool({ name: "plain", description: "p", parameters: { type: "object" as const, properties: {}, required: [] }, async execute() { return { output: [{ type: "text" as const, text: "p" }] }; } })],
+    tools: [
+      defineTool({
+        name: "plain",
+        description: "p",
+        parameters: { type: "object" as const, properties: {}, required: [] },
+        async execute() {
+          return { output: [{ type: "text" as const, text: "p" }] };
+        },
+      }),
+    ],
   });
 
   it("a raisesCard adapted tool (not ask) returning confirmCard: the guard ends a round with a sibling tool; the answer resumes", async () => {
@@ -330,7 +356,10 @@ describe("confirmCard through different raising paths (ticket 5 shape)", () => {
               raisesCard: true,
               parameters: Type.Object({}),
               async execute() {
-                return { content: [{ type: "text", text: "asked" }], card: confirmCard({ tool: "ship_gate", question: "Ship it?", confirmLabel: "Ship", rejectLabel: "Not yet" }) };
+                return {
+                  content: [{ type: "text", text: "asked" }],
+                  card: confirmCard({ tool: "ship_gate", question: "Ship it?", confirmLabel: "Ship", rejectLabel: "Not yet" }),
+                };
               },
             },
           ],

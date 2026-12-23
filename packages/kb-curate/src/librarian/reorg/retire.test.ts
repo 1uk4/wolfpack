@@ -10,7 +10,24 @@ import { ev, resolveRetiredIds, type KbRoots } from "@wolfpack/kb-store/shared";
 describe("removeEmptySection (live operator removal)", () => {
   let testRoot: string;
   let roots: KbRoots;
-  const mk = (id: string) => ({ id, domain: "fit", parent: null, depth: 0, label: id, title: id, centroid: [], memberCount: 0, childIds: [], summary: "s", summaryHash: "", dirty: false, memberCountAtLastLabel: 0, created: "2026-11-01", updated: "2026-11-01" }) as never;
+  const mk = (id: string) =>
+    ({
+      id,
+      domain: "fit",
+      parent: null,
+      depth: 0,
+      label: id,
+      title: id,
+      centroid: [],
+      memberCount: 0,
+      childIds: [],
+      summary: "s",
+      summaryHash: "",
+      dirty: false,
+      memberCountAtLastLabel: 0,
+      created: "2026-11-01",
+      updated: "2026-11-01",
+    }) as never;
   beforeEach(() => {
     testRoot = join(tmpdir(), `kb-rmsec-${Date.now()}-${Math.random().toString(36).slice(2)}`);
     roots = { kbBase: join(testRoot, "base"), opsRoot: join(testRoot, "ops"), denLocal: join(testRoot, "den") };
@@ -89,7 +106,25 @@ describe("retireEntries", () => {
   it("moves the entry to retired/ as status retired, indexes it in RETIRED.md, and keeps it out of INDEX.md and sections", () => {
     seed({ "kb-fit-aaaaaaa": ["kb-fit-aaaaaaa"], "kb-fit-bbbbbbb": ["kb-fit-bbbbbbb"] });
     writeFileSync(d("entries", "kb-fit-aaaaaaa.md"), "---\ntitle: Pizza dough\nsummary: hydration of dough\nsection: sec-fit-aaaaaa\n---\nbody");
-    writeSections(roots, [{ id: "sec-fit-aaaaaa", domain: "fit", parent: null, depth: 0, label: "x", title: "x", centroid: [], memberCount: 1, childIds: [], summary: "s", summaryHash: "", dirty: false, memberCountAtLastLabel: 1, created: "2026-11-01", updated: "2026-11-01" } as never]);
+    writeSections(roots, [
+      {
+        id: "sec-fit-aaaaaa",
+        domain: "fit",
+        parent: null,
+        depth: 0,
+        label: "x",
+        title: "x",
+        centroid: [],
+        memberCount: 1,
+        childIds: [],
+        summary: "s",
+        summaryHash: "",
+        dirty: false,
+        memberCountAtLastLabel: 1,
+        created: "2026-11-01",
+        updated: "2026-11-01",
+      } as never,
+    ]);
 
     retireEntries(roots, ["kb-fit-aaaaaaa"], { reason: "user deleted" });
 
@@ -121,7 +156,24 @@ describe("retireEntries", () => {
     seed({ "kb-fit-aaaaaaa": ["kb-fit-aaaaaaa"], "kb-fit-bbbbbbb": ["kb-fit-bbbbbbb"] });
     writeFileSync(d("entries", "kb-fit-aaaaaaa.md"), "---\ntitle: a\nsummary: s\nsection: sec-fit-aaaaaa\n---\nbody");
     writeFileSync(d("entries", "kb-fit-bbbbbbb.md"), "---\ntitle: b\nsummary: s\nsection: sec-fit-bbbbbb\n---\nbody");
-    const mk = (id: string) => ({ id, domain: "fit", parent: null, depth: 0, label: id, title: id, centroid: [], memberCount: 1, childIds: [], summary: "s", summaryHash: "", dirty: false, memberCountAtLastLabel: 1, created: "2026-11-01", updated: "2026-11-01" }) as never;
+    const mk = (id: string) =>
+      ({
+        id,
+        domain: "fit",
+        parent: null,
+        depth: 0,
+        label: id,
+        title: id,
+        centroid: [],
+        memberCount: 1,
+        childIds: [],
+        summary: "s",
+        summaryHash: "",
+        dirty: false,
+        memberCountAtLastLabel: 1,
+        created: "2026-11-01",
+        updated: "2026-11-01",
+      }) as never;
     writeSections(roots, [mk("sec-fit-aaaaaa"), mk("sec-fit-bbbbbb")]);
 
     retireEntries(roots, ["kb-fit-aaaaaaa"], { reason: "user deleted" });
@@ -133,13 +185,35 @@ describe("retireEntries", () => {
   it("cascades: retiring the last entry of a child also removes the parent section left with nothing", () => {
     seed({ "kb-fit-aaaaaaa": ["kb-fit-aaaaaaa"] });
     writeFileSync(d("entries", "kb-fit-aaaaaaa.md"), "---\ntitle: a\nsummary: s\nsection: sec-fit-child1\n---\nbody");
-    const mk = (id: string, parent: string | null, childIds: string[]) => ({ id, domain: "fit", parent, depth: parent ? 1 : 0, label: id, title: id, centroid: [], memberCount: 0, childIds, summary: "s", summaryHash: "", dirty: false, memberCountAtLastLabel: 0, created: "2026-11-01", updated: "2026-11-01" }) as never;
+    const mk = (id: string, parent: string | null, childIds: string[]) =>
+      ({
+        id,
+        domain: "fit",
+        parent,
+        depth: parent ? 1 : 0,
+        label: id,
+        title: id,
+        centroid: [],
+        memberCount: 0,
+        childIds,
+        summary: "s",
+        summaryHash: "",
+        dirty: false,
+        memberCountAtLastLabel: 0,
+        created: "2026-11-01",
+        updated: "2026-11-01",
+      }) as never;
     writeSections(roots, [mk("sec-fit-parent", null, ["sec-fit-child1"]), mk("sec-fit-child1", "sec-fit-parent", [])]);
 
     retireEntries(roots, ["kb-fit-aaaaaaa"], { reason: "user deleted" });
 
     expect(readSections(roots)).toEqual([]);
-    expect(readLedger(roots).filter((e) => e.t === "section_removed").map((e) => (e as { sectionId: string }).sectionId).sort()).toEqual(["sec-fit-child1", "sec-fit-parent"]);
+    expect(
+      readLedger(roots)
+        .filter((e) => e.t === "section_removed")
+        .map((e) => (e as { sectionId: string }).sectionId)
+        .sort(),
+    ).toEqual(["sec-fit-child1", "sec-fit-parent"]);
   });
 
   it("records survivors: explicit ones win, a 'merged into' reason names one, no replacement is an explicit empty list", () => {
@@ -159,14 +233,22 @@ describe("retireEntries", () => {
     seed({ "kb-fit-aaaaaaa": ["kb-fit-aaaaaaa"] });
     retireEntries(roots, ["kb-fit-aaaaaaa"], { reason: "split into parts", survivors: ["kb-fit-sss1111", "kb-fit-sss2222"] });
     const dir = d("versions", "kb-fit-aaaaaaa");
-    const copy = readFileSync(join(dir, readdirSync(dir).find((f) => f.endsWith("-retired.md"))!), "utf-8");
+    const copy = readFileSync(
+      join(
+        dir,
+        readdirSync(dir).find((f) => f.endsWith("-retired.md"))!,
+      ),
+      "utf-8",
+    );
     expect(copy).toContain("retiredInto: kb-fit-sss1111");
   });
 
   it("refuses an anchored entry unless forced, names the ids, and retires nothing", () => {
     seed({ "kb-fit-aaaaaaa": ["kb-fit-aaaaaaa"], "kb-fit-bbbbbbb": ["kb-fit-bbbbbbb"] });
     writeFileSync(d("entries", "kb-fit-aaaaaaa.md"), `---\ntitle: a\nanchor: work-fit-FEAT001\nsummary: s\n---\nbody`);
-    expect(() => retireEntries(roots, ["kb-fit-bbbbbbb", "kb-fit-aaaaaaa"], { reason: "cleanup" })).toThrow(/kb-fit-aaaaaaa \(anchor work-fit-FEAT001\).*--force/);
+    expect(() => retireEntries(roots, ["kb-fit-bbbbbbb", "kb-fit-aaaaaaa"], { reason: "cleanup" })).toThrow(
+      /kb-fit-aaaaaaa \(anchor work-fit-FEAT001\).*--force/,
+    );
     // all or nothing: the unanchored one stayed too
     expect(existsSync(d("entries", "kb-fit-bbbbbbb.md"))).toBe(true);
     expect(existsSync(d("entries", "kb-fit-aaaaaaa.md"))).toBe(true);

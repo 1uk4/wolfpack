@@ -21,7 +21,11 @@ function rig() {
   appendFileSync(workLedgerFile(roots), legacy.map((e) => JSON.stringify(e)).join("\n") + "\n");
   return { dataDir, roots, id };
 }
-const lines = (roots: ReturnType<typeof hubRoots>) => readFileSync(workLedgerFile(roots), "utf-8").trim().split("\n").map((l) => JSON.parse(l) as { type: string });
+const lines = (roots: ReturnType<typeof hubRoots>) =>
+  readFileSync(workLedgerFile(roots), "utf-8")
+    .trim()
+    .split("\n")
+    .map((l) => JSON.parse(l) as { type: string });
 
 describe("hubd work-compact", () => {
   it("rewrites old notes as Record lines, drops note/bound/unbound lines, and a second run changes nothing", () => {

@@ -20,8 +20,7 @@
  */
 import { createHash } from "node:crypto";
 /** Added to the context when nothing is bound. (@wolfpack/memory re-exports it.) */
-export const UNBOUND_CONTEXT =
-  "No work item bound: what you learn now goes to den topics, not to a work item. Bind the item you're working on (task_bind).";
+export const UNBOUND_CONTEXT = "No work item bound: what you learn now goes to den topics, not to a work item. Bind the item you're working on (task_bind).";
 
 /** A section's digest: what is compared and described, instead of the whole text. */
 interface Digest {
@@ -165,7 +164,9 @@ export async function pendingContextNotice(den: string, conversationId: string |
     try {
       const text = await s.refresh();
       if (text !== undefined && !isTransient(name, text)) s.fresh = digest(name, text);
-    } catch { /* keep the last render */ }
+    } catch {
+      /* keep the last render */
+    }
   }
   const due = [...sections].filter(([, s]) => s.announced.hash !== s.fresh.hash);
   if (due.length === 0) return { text: "", commit() {} };

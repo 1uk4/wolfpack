@@ -34,7 +34,10 @@ function direct(r: LinkRig, domains: string[], o: Partial<KbSyncOptions> = {}, m
     baseMs: 10,
     capMs: 40,
     pollMs: 0,
-    fetchImpl: (async (u: string, init?: RequestInit) => (urls.push(`${init?.method ?? "GET"} ${new URL(u).pathname}${new URL(u).search}`), fetch(u, init))) as typeof fetch,
+    fetchImpl: (async (u: string, init?: RequestInit) => (
+      urls.push(`${init?.method ?? "GET"} ${new URL(u).pathname}${new URL(u).search}`),
+      fetch(u, init)
+    )) as typeof fetch,
     ...o,
   });
   const start = sync.start.bind(sync);
@@ -46,8 +49,10 @@ const online = async (r: LinkRig) => {
   await r.waitPresence("online");
   await r.eventually(async () => (await r.registry("wolves")).every((w) => w.host === "box"), "wolves attached");
 };
-const settle = async (r: LinkRig, s: KbSync, d: string, rev?: number) => r.eventually(() => (s.status()[d]?.rev ?? 0) >= (rev ?? 1) && !s.status()[d]!.syncing, `${d} synced`);
-const stateOf = (dir: string, d: string) => JSON.parse(readFileSync(join(dir, ".sync", `${d}.json`), "utf8")) as { epoch: string; rev: number; active: boolean };
+const settle = async (r: LinkRig, s: KbSync, d: string, rev?: number) =>
+  r.eventually(() => (s.status()[d]?.rev ?? 0) >= (rev ?? 1) && !s.status()[d]!.syncing, `${d} synced`);
+const stateOf = (dir: string, d: string) =>
+  JSON.parse(readFileSync(join(dir, ".sync", `${d}.json`), "utf8")) as { epoch: string; rev: number; active: boolean };
 
 describe("worker KB sync (hubd + workerd rig)", () => {
   it("fresh sync pulls whole files, versions/ included, into the mirror", async () => {
@@ -91,7 +96,11 @@ describe("worker KB sync (hubd + workerd rig)", () => {
   it("writes the hub's workspaces to <mirror>/workspaces.json on a sync, and keeps the last good file when the hub is unreachable", async () => {
     const r = await rig({ kbDomains: ["alpha", "beta"], grants: { alpha: ["alpha"] } });
     const tag = (await fetch(`${r.hub.url}/v1/pack`, { headers: r.operator })).headers.get("etag")!;
-    const patched = await fetch(`${r.hub.url}/v1/pack`, { method: "PATCH", headers: { ...r.operator, "Content-Type": "application/json", "If-Match": tag }, body: JSON.stringify({ patch: { workspaces: { beta: { label: "Beta", description: "The beta one", color: "#336699" } } } }) });
+    const patched = await fetch(`${r.hub.url}/v1/pack`, {
+      method: "PATCH",
+      headers: { ...r.operator, "Content-Type": "application/json", "If-Match": tag },
+      body: JSON.stringify({ patch: { workspaces: { beta: { label: "Beta", description: "The beta one", color: "#336699" } } } }),
+    });
     expect(patched.status).toBe(200);
     await r.kbWrite("alpha", `entries/${E1}.md`, entry(E1));
     await online(r);
@@ -99,7 +108,10 @@ describe("worker KB sync (hubd + workerd rig)", () => {
     sync.start();
     const file = join(mirrorDir, "workspaces.json");
     await r.eventually(() => existsSync(file), "workspaces.json written");
-    const doc = JSON.parse(readFileSync(file, "utf8")) as { generatedAt: string; workspaces: { name: string; label?: string; description?: string; color?: string }[] };
+    const doc = JSON.parse(readFileSync(file, "utf8")) as {
+      generatedAt: string;
+      workspaces: { name: string; label?: string; description?: string; color?: string }[];
+    };
     expect(doc.workspaces.map((w) => w.name).sort()).toEqual(["alpha", "beta", "wolfpack"]); // the rig also declares the default workspace
     expect(doc.workspaces.find((w) => w.name === "beta")).toEqual({ name: "beta", label: "Beta", description: "The beta one", color: "#336699" });
     expect(Number.isNaN(Date.parse(doc.generatedAt))).toBe(false);
@@ -107,11 +119,17 @@ describe("worker KB sync (hubd + workerd rig)", () => {
 
     const before = readFileSync(file, "utf8");
     const logs: string[] = [];
-    const down = direct(r, ["alpha"], {
-      layout: "base",
-      log: (m) => logs.push(m),
-      fetchImpl: (async (u: string, init?: RequestInit) => (new URL(u).pathname === "/v1/workspaces" ? new Response("no", { status: 503 }) : fetch(u, init))) as typeof fetch,
-    }, mirrorDir);
+    const down = direct(
+      r,
+      ["alpha"],
+      {
+        layout: "base",
+        log: (m) => logs.push(m),
+        fetchImpl: (async (u: string, init?: RequestInit) =>
+          new URL(u).pathname === "/v1/workspaces" ? new Response("no", { status: 503 }) : fetch(u, init)) as typeof fetch,
+      },
+      mirrorDir,
+    );
     down.sync.start();
     await r.eventually(() => logs.some((m) => m.includes("workspaces.json")), "the workspaces refresh has failed");
     expect(readFileSync(file, "utf8")).toBe(before);
@@ -165,12 +183,20 @@ describe("worker KB sync (hubd + workerd rig)", () => {
     a.sync.stop();
     await r.kbWrite("alpha", `entries/${E2}.md`, entry(E2));
     const st = stateOf(a.mirrorDir, "alpha");
-    const b = direct(r, ["alpha"], {
-      fetchImpl: (async (u: string, init?: RequestInit) => {
-        if (u.includes("/changes?")) return new Response(JSON.stringify({ status: "reset", domain: "alpha", epoch: st.epoch, reason: "below_floor", floor: 99, revision: 2 }), { status: 200 });
-        return fetch(u, init);
-      }) as typeof fetch,
-    }, a.mirrorDir);
+    const b = direct(
+      r,
+      ["alpha"],
+      {
+        fetchImpl: (async (u: string, init?: RequestInit) => {
+          if (u.includes("/changes?"))
+            return new Response(JSON.stringify({ status: "reset", domain: "alpha", epoch: st.epoch, reason: "below_floor", floor: 99, revision: 2 }), {
+              status: 200,
+            });
+          return fetch(u, init);
+        }) as typeof fetch,
+      },
+      a.mirrorDir,
+    );
     b.sync.start();
     await settle(r, b.sync, "alpha", 2);
     expect(readFileSync(join(a.mirrorDir, "alpha", "entries", `${E2}.md`), "utf8")).toBe(entry(E2));
@@ -197,13 +223,20 @@ describe("worker KB sync (hubd + workerd rig)", () => {
     mkdirSync(join(dir, "alpha", "entries"), { recursive: true });
     mkdirSync(join(dir, ".sync"), { recursive: true });
     writeFileSync(join(dir, "alpha", "entries", `${E2}.md`), "kept while the hub says 404");
-    const m = await (await fetch(`${r.hub.url}/v1/kb/domains/alpha/manifest`, { headers: { Authorization: `Bearer ${r.token}` } })).json() as { epoch: string };
+    const m = (await (await fetch(`${r.hub.url}/v1/kb/domains/alpha/manifest`, { headers: { Authorization: `Bearer ${r.token}` } })).json()) as {
+      epoch: string;
+    };
     writeFileSync(join(dir, ".sync", "alpha.json"), JSON.stringify({ v: 1, epoch: m.epoch, rev: 1, active: true }));
     let fails = 2;
     await online(r);
-    const a = direct(r, ["alpha"], {
-      fetchImpl: (async (u: string, init?: RequestInit) => (fails-- > 0 ? new Response("{}", { status: 404 }) : fetch(u, init))) as typeof fetch,
-    }, dir);
+    const a = direct(
+      r,
+      ["alpha"],
+      {
+        fetchImpl: (async (u: string, init?: RequestInit) => (fails-- > 0 ? new Response("{}", { status: 404 }) : fetch(u, init))) as typeof fetch,
+      },
+      dir,
+    );
     a.sync.start();
     await r.eventually(() => (a.sync.status().alpha?.failures ?? 0) >= 1, "first failure");
     expect(readFileSync(join(dir, "alpha", "entries", `${E2}.md`), "utf8")).toBe("kept while the hub says 404");
@@ -218,14 +251,19 @@ describe("worker KB sync (hubd + workerd rig)", () => {
     const seq = [500, 403, "net"] as const;
     let i = 0;
     await online(r);
-    const a = direct(r, ["alpha"], {
-      fetchImpl: (async (u: string, init?: RequestInit) => {
-        const s = seq[i++];
-        if (s === "net") throw new Error("boom");
-        if (s) return new Response("no", { status: s });
-        return fetch(u, init);
-      }) as typeof fetch,
-    }, dir);
+    const a = direct(
+      r,
+      ["alpha"],
+      {
+        fetchImpl: (async (u: string, init?: RequestInit) => {
+          const s = seq[i++];
+          if (s === "net") throw new Error("boom");
+          if (s) return new Response("no", { status: s });
+          return fetch(u, init);
+        }) as typeof fetch,
+      },
+      dir,
+    );
     a.sync.start();
     await r.eventually(() => existsSync(join(dir, "alpha", "entries", `${E1}.md`)), "eventually synced");
     expect(i).toBeGreaterThanOrEqual(4);
@@ -304,7 +342,9 @@ describe("worker KB sync (hubd + workerd rig)", () => {
     const emptyFetch = (async (u: string, init?: RequestInit) => {
       if (!u.includes("manifest-diff")) return fetch(u, init);
       const have = Object.keys((JSON.parse(String(init!.body)) as { files: object }).files);
-      return new Response(JSON.stringify({ domain: "alpha", epoch: st.epoch, revision: 0, files: [], deletes: have.map((path) => ({ path })), pending: [] }), { status: 200 });
+      return new Response(JSON.stringify({ domain: "alpha", epoch: st.epoch, revision: 0, files: [], deletes: have.map((path) => ({ path })), pending: [] }), {
+        status: 200,
+      });
     }) as typeof fetch;
     return { r, a, st, emptyFetch };
   };
@@ -337,7 +377,10 @@ describe("worker KB sync (hubd + workerd rig)", () => {
     writeFileSync(join(a.mirrorDir, ".sync", "alpha.allow-mass-delete"), "");
     const c = direct(r, ["alpha"], { fetchImpl: emptyFetch }, a.mirrorDir);
     c.sync.start();
-    await r.eventually(() => readdirSync(join(a.mirrorDir, "alpha", "entries")).length === 0 && !existsSync(join(a.mirrorDir, ".sync", "alpha.allow-mass-delete")), "flag consumed, deleted");
+    await r.eventually(
+      () => readdirSync(join(a.mirrorDir, "alpha", "entries")).length === 0 && !existsSync(join(a.mirrorDir, ".sync", "alpha.allow-mass-delete")),
+      "flag consumed, deleted",
+    );
   });
 
   it("a refused verify diff with saved state is non-fatal: incremental updates continue", async () => {
@@ -382,9 +425,17 @@ describe("worker KB sync (hubd + workerd rig)", () => {
       if (!u.includes("manifest-diff")) return fetch(u, init);
       round++;
       const have = Object.keys((JSON.parse(String(init!.body)) as { files: object }).files);
-      const body = round === 1
-        ? { domain: "alpha", epoch: st.epoch, revision: 7, files: [{ path: `entries/${N}.md`, contentHash: hash(content), encoding: "utf8", content }], deletes: have.slice(0, 2).map((path) => ({ path })), pending: ["entries/kb-alpha-zzzzzzz.md"] }
-        : { domain: "alpha", epoch: st.epoch, revision: 7, files: [], deletes: have.map((path) => ({ path })), pending: [] };
+      const body =
+        round === 1
+          ? {
+              domain: "alpha",
+              epoch: st.epoch,
+              revision: 7,
+              files: [{ path: `entries/${N}.md`, contentHash: hash(content), encoding: "utf8", content }],
+              deletes: have.slice(0, 2).map((path) => ({ path })),
+              pending: ["entries/kb-alpha-zzzzzzz.md"],
+            }
+          : { domain: "alpha", epoch: st.epoch, revision: 7, files: [], deletes: have.map((path) => ({ path })), pending: [] };
       return new Response(JSON.stringify(body), { status: 200 });
     }) as typeof fetch;
     const b = direct(r, ["alpha"], { fetchImpl: fake }, a.mirrorDir);
@@ -534,7 +585,11 @@ describe("worker KB sync (hubd + workerd rig)", () => {
     writeFileSync(join(a.mirrorDir, "alpha", "entries", `${E2}.md`), "corrupt");
     const b = direct(r, ["alpha"], {}, a.mirrorDir);
     b.sync.start();
-    await r.eventually(() => readFileSync(join(a.mirrorDir, "alpha", "entries", `${E2}.md`), "utf8") === entry(E2) && existsSync(join(a.mirrorDir, "alpha", "entries", `${E1}.md`)), "repaired");
+    await r.eventually(
+      () =>
+        readFileSync(join(a.mirrorDir, "alpha", "entries", `${E2}.md`), "utf8") === entry(E2) && existsSync(join(a.mirrorDir, "alpha", "entries", `${E1}.md`)),
+      "repaired",
+    );
     expect(b.urls.some((u) => u.includes("manifest-diff"))).toBe(true);
   });
 
@@ -577,16 +632,21 @@ describe("worker KB sync (hubd + workerd rig)", () => {
     let release!: () => void;
     const gate = new Promise<void>((res) => (release = res));
     let changes = 0;
-    const b = direct(r, ["alpha"], {
-      verifyOnStart: false,
-      fetchImpl: (async (u: string, init?: RequestInit) => {
-        if (u.includes("/changes?")) {
-          changes++;
-          await gate;
-        }
-        return fetch(u, init);
-      }) as typeof fetch,
-    }, a.mirrorDir);
+    const b = direct(
+      r,
+      ["alpha"],
+      {
+        verifyOnStart: false,
+        fetchImpl: (async (u: string, init?: RequestInit) => {
+          if (u.includes("/changes?")) {
+            changes++;
+            await gate;
+          }
+          return fetch(u, init);
+        }) as typeof fetch,
+      },
+      a.mirrorDir,
+    );
     b.sync.start();
     await r.eventually(() => changes === 1, "first pull in flight");
     for (let i = 0; i < 6; i++) b.sync.notify("alpha", i, "e");
@@ -614,7 +674,13 @@ describe("worker KB sync (hubd + workerd rig)", () => {
     const delays: number[] = [];
     for (const rand of [0, 1]) {
       const logs: string[] = [];
-      const a = direct(r, ["alpha"], { baseMs: 1000, capMs: 60_000, rand: () => rand, log: (m) => logs.push(m), fetchImpl: (async () => new Response("no", { status: 403 })) as typeof fetch });
+      const a = direct(r, ["alpha"], {
+        baseMs: 1000,
+        capMs: 60_000,
+        rand: () => rand,
+        log: (m) => logs.push(m),
+        fetchImpl: (async () => new Response("no", { status: 403 })) as typeof fetch,
+      });
       a.sync.start();
       await r.eventually(() => logs.some((l) => l.includes("retry in")), "first failure logged");
       delays.push(Number(/retry in (\d+)ms/.exec(logs.find((l) => l.includes("retry in"))!)![1]));
@@ -654,7 +720,12 @@ describe("worker KB sync (hubd + workerd rig)", () => {
     let release2!: () => void;
     const gate2 = new Promise<void>((res) => (release2 = res));
     let waiting2 = 0;
-    const c = direct(r, ["alpha"], { verifyOnStart: false, fetchImpl: (async (u: string, init?: RequestInit) => (waiting2++, await gate2, fetch(u, init))) as typeof fetch }, a.mirrorDir);
+    const c = direct(
+      r,
+      ["alpha"],
+      { verifyOnStart: false, fetchImpl: (async (u: string, init?: RequestInit) => (waiting2++, await gate2, fetch(u, init))) as typeof fetch },
+      a.mirrorDir,
+    );
     c.sync.start();
     await r.eventually(() => waiting2 === 1, "in flight 2");
     c.sync.stop();

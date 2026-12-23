@@ -25,7 +25,9 @@ async function fetchImpl(url: string | URL, init: RequestInit = {}) {
   if (rec) {
     const t = items.get(rec[1]!);
     if (!t) return json({ error: { code: "not_found", message: "not found" } }, 404);
-    const rows = (body.lines as Array<{ at: string; src: string; kind: string; text: string; ids: string[] }>).map((l) => `- 10:00 [${l.src}\u00b7${l.kind}] ${l.text} <!-- src:${l.ids.join(",")} -->`);
+    const rows = (body.lines as Array<{ at: string; src: string; kind: string; text: string; ids: string[] }>).map(
+      (l) => `- 10:00 [${l.src}\u00b7${l.kind}] ${l.text} <!-- src:${l.ids.join(",")} -->`,
+    );
     const head = body.group ? `\n\n### ${body.group}\n\n` : "\n";
     t.body = `${t.body ?? "## Record\n"}${head}${rows.join("\n")}`;
     return json({ ok: true, etag: "1.1", added: rows.length });
@@ -54,7 +56,13 @@ const engine = {
 } as unknown as Engine;
 
 const make = (workLog: "fold" | "append" = "fold") =>
-  createTasksExtension({ engine: () => engine, workLog }, { wolfDen: den, wolfName: "howler", domains: ["wolfpack"], wolfConfig: {}, capabilities: {} } as never);
+  createTasksExtension({ engine: () => engine, workLog }, {
+    wolfDen: den,
+    wolfName: "howler",
+    domains: ["wolfpack"],
+    wolfConfig: {},
+    capabilities: {},
+  } as never);
 const stage = (ext: ReturnType<typeof make>, id: string, to: string) =>
   ext.tools!.find((t) => t.name === "task_stage")!.execute({ id, to }, { cwd: den, wolfDen: den, wolfName: "howler", conversationId: 1 } as never);
 
@@ -63,10 +71,36 @@ beforeEach(() => {
   steps = [];
   urls = [];
   items = new Map();
-  items.set("work-w-F", { id: "work-w-F", kind: "feature", title: "F", stage: "in_build", domain: "w", container: false, dependsOn: [], log: [], body: "## Record\n", partOf: null });
-  items.set("work-w-T", { id: "work-w-T", kind: "task", title: "T", stage: "in_build", domain: "w", container: false, dependsOn: [], log: [], body: "## Record\n", partOf: "work-w-F" });
+  items.set("work-w-F", {
+    id: "work-w-F",
+    kind: "feature",
+    title: "F",
+    stage: "in_build",
+    domain: "w",
+    container: false,
+    dependsOn: [],
+    log: [],
+    body: "## Record\n",
+    partOf: null,
+  });
+  items.set("work-w-T", {
+    id: "work-w-T",
+    kind: "task",
+    title: "T",
+    stage: "in_build",
+    domain: "w",
+    container: false,
+    dependsOn: [],
+    log: [],
+    body: "## Record\n",
+    partOf: "work-w-F",
+  });
   mkdirSync(join(den, ".memory", "pool"), { recursive: true });
-  writeFileSync(join(den, ".memory", "pool", "observations.jsonl"), JSON.stringify({ timestamp: "2026-11-09T10:00:00Z", recordedAt: "2026-11-09T10:00:00Z", content: "did the thing", work: "work-w-T", feature: "work-w-F" }) + "\n");
+  writeFileSync(
+    join(den, ".memory", "pool", "observations.jsonl"),
+    JSON.stringify({ timestamp: "2026-11-09T10:00:00Z", recordedAt: "2026-11-09T10:00:00Z", content: "did the thing", work: "work-w-T", feature: "work-w-F" }) +
+      "\n",
+  );
   vi.stubEnv("PI_SUBAGENT_AGENT", "");
   vi.stubEnv("WORK_ENDPOINT", "http://127.0.0.1:1");
   vi.stubEnv("WORK_TOKEN", "t");
@@ -82,9 +116,22 @@ describe("bound-task context (task_query current)", () => {
   const current = async (ext: ReturnType<typeof make>) => {
     createFocusStore(den).setForConversation(1, { itemId: "work-w-T", workspace: "w", since: "now", featureId: "work-w-F" });
     items.get("work-w-F")!.body = "## Record\n\n### Changes\n\n- 09:00 [x\u00b7change] feature line";
-    items.set("work-w-S", { id: "work-w-S", kind: "task", title: "Sibling", stage: "in_build", domain: "w", container: false, dependsOn: [], log: [], body: "## Record\n\n- 09:30 [x\u00b7change] sibling line", partOf: "work-w-F" });
+    items.set("work-w-S", {
+      id: "work-w-S",
+      kind: "task",
+      title: "Sibling",
+      stage: "in_build",
+      domain: "w",
+      container: false,
+      dependsOn: [],
+      log: [],
+      body: "## Record\n\n- 09:30 [x\u00b7change] sibling line",
+      partOf: "work-w-F",
+    });
     urls.length = 0;
-    const r = (await ext.tools!.find((t) => t.name === "task_query")!.execute({ current: true }, { cwd: den, wolfDen: den, wolfName: "howler", conversationId: 1 } as never)) as { content: Array<{ text: string }> };
+    const r = (await ext
+      .tools!.find((t) => t.name === "task_query")!
+      .execute({ current: true }, { cwd: den, wolfDen: den, wolfName: "howler", conversationId: 1 } as never)) as { content: Array<{ text: string }> };
     return r.content[0]!.text;
   };
 
@@ -120,7 +167,8 @@ describe("durable memory.workLog: append hooks", () => {
 
   it("shipping a feature runs the final pass once (append mode)", async () => {
     items.get("work-w-T")!.stage = "shipped";
-    items.get("work-w-F")!.body = "## Record\n\n### Changes\n\n- 09:00 [x\u00b7change] wired the cache in a long and wordy way <!-- src:distilled:work-w-T -->\n- 09:10 [x\u00b7change] wired the cache again, same thing <!-- src:o2 -->";
+    items.get("work-w-F")!.body =
+      "## Record\n\n### Changes\n\n- 09:00 [x\u00b7change] wired the cache in a long and wordy way <!-- src:distilled:work-w-T -->\n- 09:10 [x\u00b7change] wired the cache again, same thing <!-- src:o2 -->";
     await stage(make("append"), "work-w-F", "shipped");
     expect(items.get("work-w-F")!.stage).toBe("shipped");
     expect(steps.filter((s) => s === "workTidy")).toHaveLength(1);

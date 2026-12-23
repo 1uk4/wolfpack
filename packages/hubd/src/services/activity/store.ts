@@ -22,7 +22,16 @@ const DEFAULT_ACTIVITY_TAIL_ROWS = 5_000;
 /** The stored form of a live event: no pack, no ttl; `detail` becomes `data`; `domain` is the event's, else its target's. The verb is not checked here (the store does). */
 export function eventToRecord(e: ActivityEvent): ActivityRecord {
   const domain = e.domain ?? e.target?.domain;
-  return { v: 1, id: e.id, ts: e.ts, verb: e.verb as ActivityRecord["verb"], actor: e.actor, ...(e.target ? { target: e.target } : {}), ...(domain ? { domain } : {}), ...(e.detail ? { data: e.detail } : {}) };
+  return {
+    v: 1,
+    id: e.id,
+    ts: e.ts,
+    verb: e.verb as ActivityRecord["verb"],
+    actor: e.actor,
+    ...(e.target ? { target: e.target } : {}),
+    ...(domain ? { domain } : {}),
+    ...(e.detail ? { data: e.detail } : {}),
+  };
 }
 
 export interface ActivityStoreOptions {
@@ -104,7 +113,10 @@ export function createActivityStore(o: ActivityStoreOptions, deps: { files?: Syn
     readAll() {
       let names: string[];
       try {
-        names = files.list(activityLedgerDir(roots)).filter((n) => FILE_RE.test(n)).sort();
+        names = files
+          .list(activityLedgerDir(roots))
+          .filter((n) => FILE_RE.test(n))
+          .sort();
       } catch {
         return [];
       }
@@ -112,7 +124,10 @@ export function createActivityStore(o: ActivityStoreOptions, deps: { files?: Syn
     },
     sizeBytes() {
       try {
-        return files.list(activityLedgerDir(roots)).filter((n) => FILE_RE.test(n)).reduce((s, n) => s + sizeOf(join(activityLedgerDir(roots), n)), 0);
+        return files
+          .list(activityLedgerDir(roots))
+          .filter((n) => FILE_RE.test(n))
+          .reduce((s, n) => s + sizeOf(join(activityLedgerDir(roots), n)), 0);
       } catch {
         return 0;
       }

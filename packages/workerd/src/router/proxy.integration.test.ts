@@ -34,7 +34,11 @@ afterAll(async () => {
 describe("workerd proxy", () => {
   it("aggregates /v1/wolves", async () => {
     const body = await (await fetch(`${base}/v1/wolves`)).json();
-    expect(body.wolves.map((w: { name: string; status: string }) => [w.name, w.status])).toEqual([["alpha", "online"], ["beta", "online"], ["gamma", "online"]]);
+    expect(body.wolves.map((w: { name: string; status: string }) => [w.name, w.status])).toEqual([
+      ["alpha", "online"],
+      ["beta", "online"],
+      ["gamma", "online"],
+    ]);
   });
 
   it("routes wolves/:name/* by path and threads/:id by id prefix", async () => {
@@ -57,18 +61,33 @@ describe("workerd proxy", () => {
 
   it("passes the librarian flag through the aggregate (omitted when the wolf does not report it)", async () => {
     const body = await (await fetch(`${base}/v1/wolves`)).json();
-    expect(body.wolves.map((w: { name: string; librarian?: boolean }) => [w.name, w.librarian])).toEqual([["alpha", false], ["beta", true], ["gamma", false]]);
+    expect(body.wolves.map((w: { name: string; librarian?: boolean }) => [w.name, w.librarian])).toEqual([
+      ["alpha", false],
+      ["beta", true],
+      ["gamma", false],
+    ]);
   });
 
   it("passes kbReadable through the aggregate (omitted when the wolf does not report it)", async () => {
     const body = await (await fetch(`${base}/v1/wolves`)).json();
-    expect(body.wolves.map((w: { name: string; kbReadable?: boolean }) => [w.name, w.kbReadable])).toEqual([["alpha", true], ["beta", undefined], ["gamma", undefined]]);
+    expect(body.wolves.map((w: { name: string; kbReadable?: boolean }) => [w.name, w.kbReadable])).toEqual([
+      ["alpha", true],
+      ["beta", undefined],
+      ["gamma", undefined],
+    ]);
   });
 
   it("forwards the memory status, topic and work record routes unchanged (path params and query)", async () => {
     for (const n of ["alpha", "beta"]) {
-      expect(await (await fetch(`${base}/v1/wolves/${n}/memory?thread=${encodeURIComponent(`${n}/home`)}`)).json()).toEqual({ served_by: n, query: `?thread=${encodeURIComponent(`${n}/home`)}` });
-      expect(await (await fetch(`${base}/v1/wolves/${n}/memory/topics/caching?scope=den`)).json()).toEqual({ served_by: n, topic: "caching", query: "?scope=den" });
+      expect(await (await fetch(`${base}/v1/wolves/${n}/memory?thread=${encodeURIComponent(`${n}/home`)}`)).json()).toEqual({
+        served_by: n,
+        query: `?thread=${encodeURIComponent(`${n}/home`)}`,
+      });
+      expect(await (await fetch(`${base}/v1/wolves/${n}/memory/topics/caching?scope=den`)).json()).toEqual({
+        served_by: n,
+        topic: "caching",
+        query: "?scope=den",
+      });
       expect(await (await fetch(`${base}/v1/wolves/${n}/work/work-wolfpack-abcdefg/record`)).json()).toEqual({ served_by: n, work: "work-wolfpack-abcdefg" });
     }
     for (const p of ["/v1/wolves/nope/memory", "/v1/wolves/nope/memory/topics/x", "/v1/wolves/nope/work/work-wolfpack-abcdefg/record"]) {
@@ -110,8 +129,18 @@ describe("workerd proxy", () => {
 
   it("/healthz lists children with restart counts", async () => {
     const h = await (await fetch(`${base}/healthz`)).json();
-    expect(h.wolves.map((w: { name: string; restarts: number }) => [w.name, w.restarts])).toEqual([["alpha", 0], ["beta", 0], ["gamma", 0]]);
-    expect(healthShapeProblems(h, "workerd", `${(JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string }).version}-dev`)).toEqual([]); // pack-health fields ride along, old fields kept
+    expect(h.wolves.map((w: { name: string; restarts: number }) => [w.name, w.restarts])).toEqual([
+      ["alpha", 0],
+      ["beta", 0],
+      ["gamma", 0],
+    ]);
+    expect(
+      healthShapeProblems(
+        h,
+        "workerd",
+        `${(JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string }).version}-dev`,
+      ),
+    ).toEqual([]); // pack-health fields ride along, old fields kept
     for (const w of h.wolves) expect(Object.keys(w).filter((k) => k === "url" || k === "logFile")).toEqual([]); // unauthenticated: no socket or log paths
   });
 
@@ -158,9 +187,17 @@ describe("direct console path (/direct/v1)", () => {
     const dir = mkdtempSync(join(tmpdir(), "workerd-direct-"));
     if (o.tokenFile !== undefined) writeFileSync(join(dir, "direct-token"), o.tokenFile, { mode: 0o600 });
     const token = ensureDirectToken(dir);
-    const srv = new WorkerdServer({ registry: staticRegistry({ alpha: `http://127.0.0.1:${(wolf.address() as AddressInfo).port}` }), directToken: () => ensureDirectToken(dir), ...(o.isLoopback ? { isLoopback: o.isLoopback } : {}) });
+    const srv = new WorkerdServer({
+      registry: staticRegistry({ alpha: `http://127.0.0.1:${(wolf.address() as AddressInfo).port}` }),
+      directToken: () => ensureDirectToken(dir),
+      ...(o.isLoopback ? { isLoopback: o.isLoopback } : {}),
+    });
     const url = await srv.listen();
-    closers.push(() => srv.close(), () => new Promise<void>((r) => wolf.close(() => r())), () => rmSync(dir, { recursive: true, force: true }));
+    closers.push(
+      () => srv.close(),
+      () => new Promise<void>((r) => wolf.close(() => r())),
+      () => rmSync(dir, { recursive: true, force: true }),
+    );
     return { url, token, seen, dir };
   }
 
@@ -207,7 +244,12 @@ describe("direct console path (/direct/v1)", () => {
 
   it("a request that came through a proxy (forwarding headers) is 403, even on loopback with the right token", async () => {
     const r = await rig();
-    for (const h of [{ "x-forwarded-for": "203.0.113.9" }, { "x-forwarded-host": "mac.example.ts.net" }, { forwarded: "for=203.0.113.9" }, { via: "1.1 tailscale" }]) {
+    for (const h of [
+      { "x-forwarded-for": "203.0.113.9" },
+      { "x-forwarded-host": "mac.example.ts.net" },
+      { forwarded: "for=203.0.113.9" },
+      { via: "1.1 tailscale" },
+    ]) {
       const res = await fetch(`${r.url}/direct/v1/threads?wolf=alpha`, { headers: { [DIRECT_TOKEN_HEADER]: r.token, ...h } });
       expect([Object.keys(h)[0], res.status]).toEqual([Object.keys(h)[0], 403]);
     }
@@ -215,7 +257,15 @@ describe("direct console path (/direct/v1)", () => {
   });
 
   it("the default loopback check accepts IPv4, IPv6 and IPv4-mapped loopback only", () => {
-    expect(["127.0.0.1", "::1", "::ffff:127.0.0.1", "192.168.1.5", "::ffff:192.168.1.5", "fe80::1", undefined].map((a) => isLoopbackPeer(a))).toEqual([true, true, true, false, false, false, false]);
+    expect(["127.0.0.1", "::1", "::ffff:127.0.0.1", "192.168.1.5", "::ffff:192.168.1.5", "fe80::1", undefined].map((a) => isLoopbackPeer(a))).toEqual([
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+    ]);
   });
 });
 
@@ -276,7 +326,10 @@ describe("workerd proxy: settings-save announce", () => {
     });
     await new Promise<void>((r) => wolf.listen(0, "127.0.0.1", r));
     const saved: string[] = [];
-    const srv = new WorkerdServer({ registry: staticRegistry({ alpha: `http://127.0.0.1:${(wolf.address() as AddressInfo).port}` }), onWolfSettingsSaved: (n) => saved.push(n) });
+    const srv = new WorkerdServer({
+      registry: staticRegistry({ alpha: `http://127.0.0.1:${(wolf.address() as AddressInfo).port}` }),
+      onWolfSettingsSaved: (n) => saved.push(n),
+    });
     const url = await srv.listen();
     try {
       const put = async (path: string) => {

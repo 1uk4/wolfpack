@@ -5,16 +5,7 @@ import { describe, it, expect } from "vitest";
 import { mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import {
-  readSections,
-  writeSections,
-  sectionsFile,
-  foldSections,
-  findSection,
-  getChildren,
-  getRoots,
-  buildParentIndex,
-} from "./sections.js";
+import { readSections, writeSections, sectionsFile, foldSections, findSection, getChildren, getRoots, buildParentIndex } from "./sections.js";
 import type { KbEvent } from "../shared/index.js";
 import type { Section, SectionId, DomainId } from "@wolfpack/kb-core/knowledge";
 
@@ -108,7 +99,7 @@ describe("sections — fold events into tree", () => {
         entryId: "kb-wolfpack-def5678",
         sectionId: "sec-wp-000001",
         basis: "routed",
-        fit: 0.90,
+        fit: 0.9,
       },
     ];
 
@@ -167,19 +158,12 @@ describe("sections — fold events into tree", () => {
 
     const sections = foldSections(events);
     const section = sections.find((s) => s.id === "sec-wp-000001");
-    expect(section!.childIds).toEqual([
-      "sec-wp-000002" as SectionId,
-      "sec-wp-000003" as SectionId,
-    ]);
+    expect(section!.childIds).toEqual(["sec-wp-000002" as SectionId, "sec-wp-000003" as SectionId]);
   });
 });
 
 describe("sections — helpers", () => {
-  const mkSection = (
-    id: string,
-    domain: string,
-    parent: string | null
-  ): Section => ({
+  const mkSection = (id: string, domain: string, parent: string | null): Section => ({
     id: id as SectionId,
     domain: domain as DomainId,
     parent: parent as SectionId | null,
@@ -191,16 +175,14 @@ describe("sections — helpers", () => {
     childIds: [],
     summary: "test",
     summaryHash: "",
-    dirty: false, memberCountAtLastLabel: 0,
+    dirty: false,
+    memberCountAtLastLabel: 0,
     created: "2024-01-01" as any,
     updated: "2024-01-01" as any,
   });
 
   it("finds section by id", () => {
-    const sections = [
-      mkSection("sec-wp-000001", "wolfpack", null),
-      mkSection("sec-wp-000002", "wolfpack", "sec-wp-000001"),
-    ];
+    const sections = [mkSection("sec-wp-000001", "wolfpack", null), mkSection("sec-wp-000002", "wolfpack", "sec-wp-000001")];
 
     const found = findSection(sections, "sec-wp-000002" as SectionId);
     expect(found!.id).toBe("sec-wp-000002" as SectionId);
@@ -244,11 +226,11 @@ describe("sections — helpers", () => {
     ];
 
     const index = buildParentIndex(sections);
-    
+
     // Roots
     const roots = index.get(null);
     expect(roots!.map((s) => s.id)).toEqual(["sec-wp-000001" as SectionId]);
-    
+
     // Children of sec-wp-000001
     const children = index.get("sec-wp-000001" as SectionId);
     expect(children!.length).toBe(2);
@@ -276,7 +258,8 @@ describe("sections — snapshot read cache", () => {
 describe("sections — section_removed (work-wolfpack-BfcVF3Z)", () => {
   const created = (n: number, sectionId: string, parent: string | null): KbEvent =>
     ({ id: `evt-${n}`, at: "2024-01-01T00:00:00.000Z", t: "section_created", sectionId, domain: "fit", parent, label: sectionId }) as KbEvent;
-  const removed = (n: number, sectionId: string): KbEvent => ({ id: `evt-r${n}`, at: "2024-01-02T00:00:00.000Z", t: "section_removed", sectionId, domain: "fit" }) as KbEvent;
+  const removed = (n: number, sectionId: string): KbEvent =>
+    ({ id: `evt-r${n}`, at: "2024-01-02T00:00:00.000Z", t: "section_removed", sectionId, domain: "fit" }) as KbEvent;
   const tree = [created(1, "sec-fit-parent", null), created(2, "sec-fit-child", "sec-fit-parent")];
 
   it("removes the section and its id from the parent's children", () => {

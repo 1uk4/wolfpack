@@ -93,7 +93,9 @@ export function defaultWolfdCommand(deps: EntryResolveDeps = {}): string[] {
 
 function execSystemctl(args: string[]): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile("systemctl", args, { timeout: 30_000, windowsHide: true }, (err, stdout) => (err ? reject(new Error(`systemctl ${args[0]} failed`)) : resolve(stdout)));
+    execFile("systemctl", args, { timeout: 30_000, windowsHide: true }, (err, stdout) =>
+      err ? reject(new Error(`systemctl ${args[0]} failed`)) : resolve(stdout),
+    );
   });
 }
 
@@ -349,7 +351,12 @@ export class Supervisor implements WolfRegistry {
   private launch(c: Child, listenArgs: string[]): void {
     const [cmd, ...lead] = this.command;
     const proc = spawn(cmd, [...lead, "--config", c.config.file, ...listenArgs], {
-      env: { ...(this.opts.env ?? process.env), ...(this.opts.keyFile ? this.packKeysFor(c.config) : {}), ...(this.opts.activityLaneRoot ? { WOLFPACK_ACTIVITY_LANE: join(this.opts.activityLaneRoot, c.config.identity.name) } : {}), WOLFPACK_SUPERVISED: "workerd" },
+      env: {
+        ...(this.opts.env ?? process.env),
+        ...(this.opts.keyFile ? this.packKeysFor(c.config) : {}),
+        ...(this.opts.activityLaneRoot ? { WOLFPACK_ACTIVITY_LANE: join(this.opts.activityLaneRoot, c.config.identity.name) } : {}),
+        WOLFPACK_SUPERVISED: "workerd",
+      },
       stdio: ["ignore", "pipe", "pipe"],
     });
     c.proc = proc;
@@ -402,7 +409,8 @@ export class Supervisor implements WolfRegistry {
     const c = this.children.get(name);
     if (!c) throw new Error(`no such wolf ${name}`);
     if (this.stopping) throw new Error("workerd is shutting down");
-    if (c.adopted && !this.wolfdUnits) throw new Error("this wolfd was adopted from a previous workerd and has no process handle; restart it from its own unit");
+    if (c.adopted && !this.wolfdUnits)
+      throw new Error("this wolfd was adopted from a previous workerd and has no process handle; restart it from its own unit");
     await this.stopChild(c);
     c.failures = 0;
     if (!this.wolfdUnits) {
@@ -442,7 +450,10 @@ export class Supervisor implements WolfRegistry {
    * whose restart-class keys changed, through restartWolf. See pack-apply.ts and pack-changes.ts.
    */
   applyPack(o: Omit<ApplyOptions, "host">): Promise<ApplyReport> {
-    return applyPack({ ...o, host: { wolves: () => this.configs().map((c) => ({ name: c.identity.name, file: c.file })), restart: (n) => this.restartWolf(n) } });
+    return applyPack({
+      ...o,
+      host: { wolves: () => this.configs().map((c) => ({ name: c.identity.name, file: c.file })), restart: (n) => this.restartWolf(n) },
+    });
   }
 
   /** Whether a turn is running in this wolf's wolfd (its /v1/wolves status is busy). False when it cannot be read. */
@@ -461,7 +472,10 @@ export class Supervisor implements WolfRegistry {
   async flushObservations(name: string, workId: string): Promise<{ pushed: number; pending: number }> {
     const url = this.children.get(name)?.url;
     if (!url) throw new Error(`wolf ${name} is not online`);
-    const r = (await postJson(url, `/v1/wolves/${encodeURIComponent(name)}/work/observations/flush`, { workId }, 25_000)) as { pushed?: number; pending?: number };
+    const r = (await postJson(url, `/v1/wolves/${encodeURIComponent(name)}/work/observations/flush`, { workId }, 25_000)) as {
+      pushed?: number;
+      pending?: number;
+    };
     return { pushed: Number(r.pushed) || 0, pending: Number(r.pending) || 0 };
   }
 
@@ -477,7 +491,10 @@ export class Supervisor implements WolfRegistry {
   async graduationPromote(name: string, workId: string): Promise<{ status: "started" | "already" | "failed"; error?: string }> {
     const url = this.children.get(name)?.url;
     if (!url) throw new Error(`wolf ${name} is not online`);
-    const r = (await postJson(url, `/v1/wolves/${encodeURIComponent(name)}/work/graduation/promote`, { workId }, 10_000)) as { status?: string; error?: string };
+    const r = (await postJson(url, `/v1/wolves/${encodeURIComponent(name)}/work/graduation/promote`, { workId }, 10_000)) as {
+      status?: string;
+      error?: string;
+    };
     // An answer we do not know is not a started promote: report it as failed (the hub clears the marker; the wolf logs its own failures).
     const status = r.status === "already" || r.status === "started" ? r.status : "failed";
     return { status, ...(r.error ? { error: r.error } : {}) };

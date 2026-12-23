@@ -13,17 +13,17 @@ const { KbMarkdown } = await import("./markdown.tsx");
 const render = (md: string) => renderToStaticMarkup(<KbMarkdown text={md} />);
 
 describe("Knowledge body markdown", () => {
-	it("gives each heading the slug id that [[x#Heading]] links use, and none to a punctuation-only heading", () => {
-		const html = render("## Where It Goes\n\n### API (v2)\n\n## ???\n\ntext");
-		assert.match(html, /<h2[^>]* id="where-it-goes"/);
-		assert.match(html, /<h3[^>]* id="api-v2"/);
-		assert.doesNotMatch(html, /<h2[^>]* id=""/);
-		assert.equal((html.match(/<h2[ >]/g) ?? []).length, 2);
-	});
+  it("gives each heading the slug id that [[x#Heading]] links use, and none to a punctuation-only heading", () => {
+    const html = render("## Where It Goes\n\n### API (v2)\n\n## ???\n\ntext");
+    assert.match(html, /<h2[^>]* id="where-it-goes"/);
+    assert.match(html, /<h3[^>]* id="api-v2"/);
+    assert.doesNotMatch(html, /<h2[^>]* id=""/);
+    assert.equal((html.match(/<h2[ >]/g) ?? []).length, 2);
+  });
 
-	it("renders lists with markers and tables, which the plain paragraph stand-in could not", () => {
-		const html = render("- one\n- two\n\n| a | b |\n|---|---|\n| 1 | 2 |");
-		assert.match(html, /<ul[^>]*>\s*<li[^>]*>one/);
-		assert.match(html, /<table/);
-	});
+  it("renders lists with markers and tables, which the plain paragraph stand-in could not", () => {
+    const html = render("- one\n- two\n\n| a | b |\n|---|---|\n| 1 | 2 |");
+    assert.match(html, /<ul[^>]*>\s*<li[^>]*>one/);
+    assert.match(html, /<table/);
+  });
 });

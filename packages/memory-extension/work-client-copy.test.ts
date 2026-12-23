@@ -30,12 +30,18 @@ function copyDir(syncedAt: number): string {
   return dir;
 }
 
-const hubDown = () => vi.stubGlobal("fetch", async () => { throw new TypeError("fetch failed"); });
+const hubDown = () =>
+  vi.stubGlobal("fetch", async () => {
+    throw new TypeError("fetch failed");
+  });
 
 async function taskQuery(args: Record<string, unknown>) {
   const den = tmp("work-copy-den-");
   vi.stubEnv("PI_SUBAGENT_AGENT", "");
-  const ext = createTasksExtension({}, { wolfDen: den, wolfName: "ranger", domains: ["personal"], wolfConfig: {}, env: { WORK_ENDPOINT: "http://hub/w", WORK_TOKEN: "tok" } as never });
+  const ext = createTasksExtension(
+    {},
+    { wolfDen: den, wolfName: "ranger", domains: ["personal"], wolfConfig: {}, env: { WORK_ENDPOINT: "http://hub/w", WORK_TOKEN: "tok" } as never },
+  );
   const tool = ext.tools!.find((t) => t.name === "task_query")!;
   return tool.execute(args, { cwd: den, wolfDen: den, wolfName: "ranger", conversationId: 1 } as never);
 }

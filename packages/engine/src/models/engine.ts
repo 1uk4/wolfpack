@@ -19,11 +19,7 @@
 import type { z } from "zod";
 import type { KnowledgeAdapter, UsageRecord } from "../providers/adapters/adapter.js";
 import { createAdapter } from "../providers/adapters/index.js";
-import {
-  type EngineConfig,
-  type PipelineStep,
-  resolveModel,
-} from "../config/engine-config.js";
+import { type EngineConfig, type PipelineStep, resolveModel } from "../config/engine-config.js";
 import { UsageTracker } from "./usage.js";
 import * as path from "node:path";
 import { appendUsageEvent, billingFor, machineId, type Step, type UsageEvent } from "@wolfpack/usage";
@@ -41,11 +37,7 @@ export interface Engine {
    * Resolves model config from step overrides, validates with Zod,
    * retries on failure, and tracks usage.
    */
-  call<T>(
-    step: PipelineStep,
-    schema: z.ZodType<T>,
-    options: { system: string; prompt: string; signal?: AbortSignal; maxRetries?: number }
-  ): Promise<T>;
+  call<T>(step: PipelineStep, schema: z.ZodType<T>, options: { system: string; prompt: string; signal?: AbortSignal; maxRetries?: number }): Promise<T>;
 }
 
 /**
@@ -59,7 +51,7 @@ export function createEngine(config: EngineConfig): Engine {
   async function call<T>(
     step: PipelineStep,
     schema: z.ZodType<T>,
-    options: { system: string; prompt: string; signal?: AbortSignal; maxRetries?: number }
+    options: { system: string; prompt: string; signal?: AbortSignal; maxRetries?: number },
   ): Promise<T> {
     const modelConfig = resolveModel(config, step);
 
@@ -145,4 +137,3 @@ function usageEvent(r: UsageRecord, provider: string, wolf: string): UsageEvent 
     costSource: reported ? (billing === "subscription" ? "notional" : "reported") : "unknown",
   };
 }
-

@@ -48,15 +48,26 @@ function realish(p: string, depth = 0): string {
   const rest: string[] = [];
   for (;;) {
     let st;
-    try { st = lstatSync(cur); } catch { st = undefined; }
+    try {
+      st = lstatSync(cur);
+    } catch {
+      st = undefined;
+    }
     if (st) {
       if (st.isSymbolicLink()) {
-        try { cur = realpathSync.native(cur); break; } catch {
+        try {
+          cur = realpathSync.native(cur);
+          break;
+        } catch {
           // dangling: follow the link text by hand
           return realish(join(resolve(dirname(cur), readlinkSync(cur)), ...rest), depth + 1);
         }
       }
-      try { cur = realpathSync.native(cur); } catch { /* keep */ }
+      try {
+        cur = realpathSync.native(cur);
+      } catch {
+        /* keep */
+      }
       break;
     }
     const up = dirname(cur);
@@ -69,19 +80,26 @@ function realish(p: string, depth = 0): string {
 
 const fold = (s: string): string => (process.platform === "darwin" ? s.toLowerCase() : s);
 const within = (child: string, parent: string): boolean => {
-  const c = fold(child), p = fold(parent);
+  const c = fold(child),
+    p = fold(parent);
   return c === p || c.startsWith(p.endsWith(sep) ? p : p + sep);
 };
 
 /** True when `dir/.sync/` holds workerd sync state (`{epoch: string, rev: number}`). */
 function hasWorkerdState(dir: string): boolean {
   let names: string[];
-  try { names = readdirSync(join(dir, ".sync")); } catch { return false; }
+  try {
+    names = readdirSync(join(dir, ".sync"));
+  } catch {
+    return false;
+  }
   for (const n of names.filter((x) => x.endsWith(".json")).slice(0, 20)) {
     try {
       const j = JSON.parse(readFileSync(join(dir, ".sync", n), "utf8")) as { epoch?: unknown; rev?: unknown };
       if (typeof j.epoch === "string" && typeof j.rev === "number" && j.rev >= 0) return true;
-    } catch { /* not workerd state */ }
+    } catch {
+      /* not workerd state */
+    }
   }
   return false;
 }

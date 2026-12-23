@@ -15,25 +15,48 @@ export const ACTIVITY_TTL_MAX_MS = 60 * 60 * 1000;
 export const ACTIVITY_BATCH_MAX = 100;
 
 export const ACTIVITY_VERBS = [
-  "thread-active", "thread-idle", "bound", "unbound", "subagent-spawned", "subagent-finished", "subagent-resumed",
-  "kb-read", "kb-write", "contribution", "shipped", "needs-you", "answered", "owner-viewing",
+  "thread-active",
+  "thread-idle",
+  "bound",
+  "unbound",
+  "subagent-spawned",
+  "subagent-finished",
+  "subagent-resumed",
+  "kb-read",
+  "kb-write",
+  "contribution",
+  "shipped",
+  "needs-you",
+  "answered",
+  "owner-viewing",
   // wolf-level presence (idle or busy): a heartbeat every ~60 s, and a best-effort wolf-offline on clean shutdown. Added later: an older hub drops them per event.
-  "wolf-online", "wolf-offline",
+  "wolf-online",
+  "wolf-offline",
   // a work-item tool call (note, stage, done, ...) by any thread or subagent: the actor touched that work item. Added later: an older hub drops it per event.
   "work-touch",
   // home handed a feature off to its own thread (thread_open), or reviewed it (thread_review): target is the feature. Added later: an older hub drops them per event.
-  "work-handoff", "work-reviewed",
+  "work-handoff",
+  "work-reviewed",
   // memory pipeline stages (wolf: observe/consolidate/promote; hub: curator start/done). Added later: an older hub drops them per event.
-  "memory-observe", "memory-consolidate", "memory-promote", "curate-start", "curate-done",
+  "memory-observe",
+  "memory-consolidate",
+  "memory-promote",
+  "curate-start",
+  "curate-done",
   // the runaway watchdog killed agent processes (one event per tick). Added later: an older hub drops it per event.
   "runaway-killed",
 ] as const;
 export type ActivityVerb = (typeof ACTIVITY_VERBS)[number];
 export const ACTIVITY_ACTOR_KINDS = ["wolf", "thread", "subagent", "owner", "hub"] as const;
 export const ACTIVITY_TARGET_KINDS = [
-  "kb-entry", "kb-section", "work-item", "thread", "domain",
+  "kb-entry",
+  "kb-section",
+  "work-item",
+  "thread",
+  "domain",
   // F11: the graph's machine and workspace nodes. Added later: an older hub drops events with these targets per event.
-  "machine", "workspace",
+  "machine",
+  "workspace",
 ] as const;
 
 /** Trim and cut a display title to ACTIVITY_TITLE_MAX chars (over-long titles are trimmed, not rejected). */
@@ -70,11 +93,17 @@ export const ActivityDetailSchema = z.object({
   outcome: cut(24).optional(),
   section: cut(80).optional(),
   /** Section ids from the domain's top section down to the entry's section (curate-done), so a pulse can walk every hop. Old events lack it. */
-  sectionPath: z.array(cut(80)).transform((a) => a.slice(0, 12)).optional(),
+  sectionPath: z
+    .array(cut(80))
+    .transform((a) => a.slice(0, 12))
+    .optional(),
   sectionTitle: cut(ACTIVITY_TITLE_MAX).optional(),
   tokens: z.number().int().nonnegative().optional(),
   ms: z.number().int().nonnegative().optional(),
-  topicIds: z.array(z.string().min(1)).transform((a) => a.slice(0, 20)).optional(),
+  topicIds: z
+    .array(z.string().min(1))
+    .transform((a) => a.slice(0, 20))
+    .optional(),
   ref: cut(80).optional(),
   /** memory-promote only: `work` = a work-record save (flies to `workItem`'s node, never to the curator), `graduation` = a finished item's entries (fly from `workItem`'s node to Home). Absent = a plain den promote. */
   kind: z.enum(["work", "graduation"]).optional().catch(undefined),
@@ -91,7 +120,11 @@ export const ActivityDetailSchema = z.object({
   killReason: z.enum(["orphan", "cpu", "turn-end"]).optional().catch(undefined),
   load: z.number().nonnegative().optional().catch(undefined),
   /** kb-read only, one event per kb_search at tool end: the entry ids it returned (at most 10, ids only). Such an event has no target and is not a read. */
-  hits: z.array(cut(96)).transform((a) => a.slice(0, 10)).optional().catch(undefined),
+  hits: z
+    .array(cut(96))
+    .transform((a) => a.slice(0, 10))
+    .optional()
+    .catch(undefined),
 });
 export type ActivityDetail = z.infer<typeof ActivityDetailSchema>;
 
@@ -118,9 +151,7 @@ export const ActivityBatchSchema = z.object({
 });
 export type ActivityBatch = { v: 1; events: ActivityEvent[] };
 
-export type ParseActivityResult =
-  | { ok: true; event: ActivityEvent }
-  | { ok: false; reason: "unsupported-version" | "invalid" };
+export type ParseActivityResult = { ok: true; event: ActivityEvent } | { ok: false; reason: "unsupported-version" | "invalid" };
 
 export function parseActivityEvent(x: unknown): ParseActivityResult {
   if (x && typeof x === "object" && typeof (x as { v?: unknown }).v === "number" && (x as { v: number }).v > ACTIVITY_VERSION) {
@@ -131,9 +162,7 @@ export function parseActivityEvent(x: unknown): ParseActivityResult {
 }
 
 /** Keep the valid events, count the rest. Over ACTIVITY_BATCH_MAX entries, or a non-array, is rejected whole. */
-export function parseActivityBatch(xs: unknown):
-  | { ok: true; events: ActivityEvent[]; dropped: number }
-  | { ok: false; reason: "not-array" | "too-large" } {
+export function parseActivityBatch(xs: unknown): { ok: true; events: ActivityEvent[]; dropped: number } | { ok: false; reason: "not-array" | "too-large" } {
   if (!Array.isArray(xs)) return { ok: false, reason: "not-array" };
   if (xs.length > ACTIVITY_BATCH_MAX) return { ok: false, reason: "too-large" };
   const events: ActivityEvent[] = [];
@@ -171,13 +200,16 @@ export const ActivityStatsSchema = z.object({
   at: z.number().int().nonnegative(),
   /** Size on disk of the persisted activity ledger (all monthly files), for Pack health. Absent from an older hub. */
   ledgerBytes: z.number().int().nonnegative().optional(),
-  wolves: z.record(z.string(), z.object({
-    accepted: z.number().int().nonnegative(),
-    rejected: z.record(z.string(), z.number().int().nonnegative()),
-    rateLimited: z.number().int().nonnegative(),
-    derivedPublished: z.number().int().nonnegative(),
-    queueDropped: z.number().int().nonnegative(),
-  })),
+  wolves: z.record(
+    z.string(),
+    z.object({
+      accepted: z.number().int().nonnegative(),
+      rejected: z.record(z.string(), z.number().int().nonnegative()),
+      rateLimited: z.number().int().nonnegative(),
+      derivedPublished: z.number().int().nonnegative(),
+      queueDropped: z.number().int().nonnegative(),
+    }),
+  ),
 });
 export type ActivityStats = z.infer<typeof ActivityStatsSchema>;
 

@@ -17,19 +17,23 @@ const root = path.resolve(here, "../..");
 const out = path.resolve(process.argv[2] ?? path.join(here, "out"));
 mkdirSync(out, { recursive: true });
 await esbuild.build({
-	entryPoints: [path.join(root, "packages/hubd/src/cli/cli.ts")],
-	outfile: path.join(out, "hubd.mjs"),
-	bundle: true,
-	platform: "node",
-	format: "esm",
-	target: "node22",
-	// CJS deps (ws, yaml, qrcode-terminal) need require() inside an ESM bundle.
-	banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
-	external: ["bufferutil", "utf-8-validate", "onnxruntime-node", "@huggingface/tokenizers"], // optional: ws native addons (ws falls back to plain JS) and the ONNX embedder packages (loaded at runtime only if installed)
-	logLevel: "info",
+  entryPoints: [path.join(root, "packages/hubd/src/cli/cli.ts")],
+  outfile: path.join(out, "hubd.mjs"),
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  target: "node22",
+  // CJS deps (ws, yaml, qrcode-terminal) need require() inside an ESM bundle.
+  banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
+  external: ["bufferutil", "utf-8-validate", "onnxruntime-node", "@huggingface/tokenizers"], // optional: ws native addons (ws falls back to plain JS) and the ONNX embedder packages (loaded at runtime only if installed)
+  logLevel: "info",
 });
 copyFileSync(path.join(here, "RUNBOOK.md"), path.join(out, "RUNBOOK.md"));
 const sha = execFileSync("git", ["rev-parse", "--short", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
 const version = resolveVersion("hubd", root) ?? `${JSON.parse(readFileSync(path.join(root, "packages/hubd/package.json"), "utf8")).version}-dev+${sha}`;
 writeFileSync(path.join(out, "VERSION"), `${version}\n`);
-console.log(`hubd bundle ${version} sha256 ${createHash("sha256").update(readFileSync(path.join(out, "hubd.mjs"))).digest("hex")}`);
+console.log(
+  `hubd bundle ${version} sha256 ${createHash("sha256")
+    .update(readFileSync(path.join(out, "hubd.mjs")))
+    .digest("hex")}`,
+);

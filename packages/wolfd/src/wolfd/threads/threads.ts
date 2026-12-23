@@ -4,7 +4,17 @@
  */
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { DEFAULT_THREAD_SETTINGS, resolveThreadSettings, shipsWithoutCard, ThreadAutonomySchema, autonomyOfLegacyAutoShip, ThreadModelRefSchema, ThreadSettingsSchema, ThreadColorSchema, type ThreadSettings } from "@wolfpack/protocol";
+import {
+  DEFAULT_THREAD_SETTINGS,
+  resolveThreadSettings,
+  shipsWithoutCard,
+  ThreadAutonomySchema,
+  autonomyOfLegacyAutoShip,
+  ThreadModelRefSchema,
+  ThreadSettingsSchema,
+  ThreadColorSchema,
+  type ThreadSettings,
+} from "@wolfpack/protocol";
 import type { Workspace } from "@wolfpack/workspaces";
 import { memory } from "../adapters/memory.js";
 import { removeHeld } from "./held-store.js";
@@ -60,8 +70,20 @@ const homeSettingsFile = (den: string) => join(den, "wolfd", "home-settings.json
 
 export function loadHomeSettings(den: string): ThreadSettings {
   try {
-    const raw = JSON.parse(readFileSync(homeSettingsFile(den), "utf8")) as { tier?: unknown; autoShip?: unknown; autonomy?: unknown; steer?: unknown; color?: unknown } | null;
-    return settingsOfSaved({ tier: raw?.tier as ThreadSettings["tier"], autoShip: raw?.autoShip === true, autonomy: raw?.autonomy as ThreadSettings["autonomy"], steer: raw?.steer !== false, color: raw?.color });
+    const raw = JSON.parse(readFileSync(homeSettingsFile(den), "utf8")) as {
+      tier?: unknown;
+      autoShip?: unknown;
+      autonomy?: unknown;
+      steer?: unknown;
+      color?: unknown;
+    } | null;
+    return settingsOfSaved({
+      tier: raw?.tier as ThreadSettings["tier"],
+      autoShip: raw?.autoShip === true,
+      autonomy: raw?.autonomy as ThreadSettings["autonomy"],
+      steer: raw?.steer !== false,
+      color: raw?.color,
+    });
   } catch {
     return { ...DEFAULT_THREAD_SETTINGS };
   }
@@ -118,11 +140,14 @@ export function saveThreadModel(den: string, id: string, home: boolean, model: T
   }
   const threads = loadThreads(den, onError);
   if (!threads.some((t) => t.id === id)) return false;
-  writeThreads(den, threads.map((t) => {
-    if (t.id !== id) return t;
-    const { model: _old, ...rest } = t;
-    return model ? { ...rest, model } : rest;
-  }));
+  writeThreads(
+    den,
+    threads.map((t) => {
+      if (t.id !== id) return t;
+      const { model: _old, ...rest } = t;
+      return model ? { ...rest, model } : rest;
+    }),
+  );
   return true;
 }
 
@@ -130,11 +155,21 @@ export function saveThreadModel(den: string, id: string, home: boolean, model: T
 export function setThreadSettings(den: string, id: string, settings: ThreadSettings, onError?: (e: unknown) => void): boolean {
   const threads = loadThreads(den, onError);
   if (!threads.some((t) => t.id === id)) return false;
-  writeThreads(den, threads.map((t) => {
-    if (t.id !== id) return t;
-    const { color: _old, ...rest } = t;
-    return { ...rest, tier: settings.tier, autonomy: settings.autonomy, autoShip: shipsWithoutCard(settings.autonomy), steer: settings.steer ?? t.steer ?? true, ...(settings.color ? { color: settings.color } : {}) };
-  }));
+  writeThreads(
+    den,
+    threads.map((t) => {
+      if (t.id !== id) return t;
+      const { color: _old, ...rest } = t;
+      return {
+        ...rest,
+        tier: settings.tier,
+        autonomy: settings.autonomy,
+        autoShip: shipsWithoutCard(settings.autonomy),
+        steer: settings.steer ?? t.steer ?? true,
+        ...(settings.color ? { color: settings.color } : {}),
+      };
+    }),
+  );
   return true;
 }
 
@@ -159,7 +194,9 @@ export function loadThreads(den: string, onError?: (e: unknown) => void): SavedT
   try {
     const parsed = JSON.parse(raw) as { threads?: SavedThread[] };
     if (!parsed || !Array.isArray(parsed.threads)) throw new Error("threads.json has no threads array");
-    return parsed.threads.filter((t) => t && t.kind === "feature" && typeof t.id === "string" && typeof t.conversationId === "string" && typeof t.workItemId === "string");
+    return parsed.threads.filter(
+      (t) => t && t.kind === "feature" && typeof t.id === "string" && typeof t.conversationId === "string" && typeof t.workItemId === "string",
+    );
   } catch (e) {
     quarantine(file, e, onError);
     return [];
@@ -189,14 +226,24 @@ export function saveThread(den: string, thread: SavedThread, onError?: (e: unkno
 }
 
 /** Record (or, with undefined, drop) the feature workspace of a saved thread (no-op when the thread is not saved). */
-export function setThreadWorkspace(den: string, id: string, workspace: Workspace | undefined, onError?: (e: unknown) => void, base?: string, baseRef?: string): void {
+export function setThreadWorkspace(
+  den: string,
+  id: string,
+  workspace: Workspace | undefined,
+  onError?: (e: unknown) => void,
+  base?: string,
+  baseRef?: string,
+): void {
   const threads = loadThreads(den, onError);
   if (!threads.some((t) => t.id === id)) return;
-  writeThreads(den, threads.map((t) => {
-    if (t.id !== id) return t;
-    const { workspace: _drop, workspaceBase: _dropBase, baseRef: _dropRef, ...rest } = t;
-    return workspace ? { ...rest, workspace, ...(base ? { workspaceBase: base } : {}), ...(baseRef ? { baseRef } : {}) } : rest;
-  }));
+  writeThreads(
+    den,
+    threads.map((t) => {
+      if (t.id !== id) return t;
+      const { workspace: _drop, workspaceBase: _dropBase, baseRef: _dropRef, ...rest } = t;
+      return workspace ? { ...rest, workspace, ...(base ? { workspaceBase: base } : {}), ...(baseRef ? { baseRef } : {}) } : rest;
+    }),
+  );
 }
 
 /** Mark the end-of-feature turn as sent. Returns false when it already was (or the thread is not saved): the caller skips. */
@@ -204,35 +251,55 @@ export function claimEndOfFeature(den: string, id: string, onError?: (e: unknown
   const threads = loadThreads(den, onError);
   const cur = threads.find((t) => t.id === id);
   if (!cur || cur.endOfFeatureAt) return false;
-  writeThreads(den, threads.map((t) => (t.id === id ? { ...t, endOfFeatureAt: new Date().toISOString() } : t)));
+  writeThreads(
+    den,
+    threads.map((t) => (t.id === id ? { ...t, endOfFeatureAt: new Date().toISOString() } : t)),
+  );
   return true;
 }
 
 /** Undo claimEndOfFeature (the turn could not be sent). */
 export function releaseEndOfFeature(den: string, id: string, onError?: (e: unknown) => void): void {
-  writeThreads(den, loadThreads(den, onError).map((t) => {
-    if (t.id !== id) return t;
-    const { endOfFeatureAt: _drop, ...rest } = t;
-    return rest;
-  }));
+  writeThreads(
+    den,
+    loadThreads(den, onError).map((t) => {
+      if (t.id !== id) return t;
+      const { endOfFeatureAt: _drop, ...rest } = t;
+      return rest;
+    }),
+  );
 }
 
 export function removeThread(den: string, id: string, onError?: (e: unknown) => void): void {
-  writeThreads(den, loadThreads(den, onError).filter((t) => t.id !== id));
+  writeThreads(
+    den,
+    loadThreads(den, onError).filter((t) => t.id !== id),
+  );
   // The thread never loads again (deleted or discarded), so its held messages have nowhere to go. close() keeps them.
-  try { removeHeld(den, id); } catch (e) { onError?.(e); }
-  try { removeSuperseded(den, id); } catch (e) { onError?.(e); }
+  try {
+    removeHeld(den, id);
+  } catch (e) {
+    onError?.(e);
+  }
+  try {
+    removeSuperseded(den, id);
+  } catch (e) {
+    onError?.(e);
+  }
 }
 
 /** Mark a saved thread archived (or not). False when the registry has no such thread. */
 export function setThreadArchived(den: string, id: string, archived: boolean, onError?: (e: unknown) => void): boolean {
   const threads = loadThreads(den, onError);
   if (!threads.some((t) => t.id === id)) return false;
-  writeThreads(den, threads.map((t) => {
-    if (t.id !== id) return t;
-    const { archived: _old, ...rest } = t;
-    return archived ? { ...rest, archived: true } : rest;
-  }));
+  writeThreads(
+    den,
+    threads.map((t) => {
+      if (t.id !== id) return t;
+      const { archived: _old, ...rest } = t;
+      return archived ? { ...rest, archived: true } : rest;
+    }),
+  );
   return true;
 }
 

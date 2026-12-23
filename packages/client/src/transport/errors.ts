@@ -27,7 +27,9 @@ export class V1ClientError extends Error {
     this.name = "V1ClientError";
   }
   /** True when the same call may succeed later: 429, machine_offline (503), machine_timeout (504), local timeout. */
-  get retryable(): boolean { return RETRYABLE.has(this.code); }
+  get retryable(): boolean {
+    return RETRYABLE.has(this.code);
+  }
   /** `Retry-After` in seconds when the hub sent a numeric one. */
   get retryAfterSeconds(): number | undefined {
     const v = this.headers?.["retry-after"];
@@ -57,7 +59,13 @@ export function isV1Error(e: unknown, code?: V1ClientErrorCode): e is V1ClientEr
   return e instanceof V1ClientError && (code === undefined || e.code === code);
 }
 
-export interface ErrorBody { code: string; message: string; details?: Record<string, unknown>; requestId?: string; headers?: Record<string, string> }
+export interface ErrorBody {
+  code: string;
+  message: string;
+  details?: Record<string, unknown>;
+  requestId?: string;
+  headers?: Record<string, string>;
+}
 
 /** Turn what the server sent into a v1 error body. Only the v1 envelope is read; any other shape is a generic `server_error` with the status. */
 export function normaliseError(status: number, data: unknown, requestId: string | null, headers: Record<string, string> = {}): ErrorBody {
@@ -65,7 +73,13 @@ export function normaliseError(status: number, data: unknown, requestId: string 
   const env = (o.error && typeof o.error === "object" ? o.error : null) as Record<string, unknown> | null;
   const h = Object.keys(headers).length ? { headers } : {};
   if (env && typeof env.code === "string") {
-    return { code: env.code, message: String(env.message ?? ""), ...(env.details ? { details: env.details as Record<string, unknown> } : {}), requestId: String(env.requestId ?? requestId ?? ""), ...h };
+    return {
+      code: env.code,
+      message: String(env.message ?? ""),
+      ...(env.details ? { details: env.details as Record<string, unknown> } : {}),
+      requestId: String(env.requestId ?? requestId ?? ""),
+      ...h,
+    };
   }
   return { code: "server_error", message: `HTTP ${status}`, ...(requestId ? { requestId } : {}), ...h };
 }

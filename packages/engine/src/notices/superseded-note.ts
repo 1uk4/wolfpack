@@ -38,7 +38,13 @@ const ANY_NOTE_HEAD = /^(?:\(Your pending [^\n]*? question \(call [^\n]*?\) was 
 export function stripSupersededNotes(text: string, cards?: readonly SupersededCard[]): string {
   if (!cards) return stripTaskNotice(text.replace(ANY_NOTE_HEAD, ""));
   const esc = (v: string) => v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const mine = cards.map((c) => (c.paged ? new RegExp(`^\\(Your pending ${esc(c.tool)} question \\(call ${esc(c.callId)}(?:; state when replaced: [^\\n]*)?\\) was superseded by this message\\.\\)$`) : c));
+  const mine = cards.map((c) =>
+    c.paged
+      ? new RegExp(
+          `^\\(Your pending ${esc(c.tool)} question \\(call ${esc(c.callId)}(?:; state when replaced: [^\\n]*)?\\) was superseded by this message\\.\\)$`,
+        )
+      : c,
+  );
   const lines = text.split("\n");
   let n = 0;
   while (n < lines.length) {

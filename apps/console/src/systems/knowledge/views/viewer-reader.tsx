@@ -5,7 +5,7 @@ import type { SlotProps } from "../../../shared/manifest";
 import { EntryView } from "./entry";
 
 export function KbViewerReader({ id, onTitle, onOpen }: SlotProps["viewer.reader"]): ReactNode {
-	useEffect(() => onTitle(id), [id, onTitle]);
-	return <EntryView id={id} embedded onOpen={onOpen} />;
+  useEffect(() => onTitle(id), [id, onTitle]);
+  return <EntryView id={id} embedded onOpen={onOpen} />;
 }
 KbViewerReader.readerKinds = ["kb"] as const;

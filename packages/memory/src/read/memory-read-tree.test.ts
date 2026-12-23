@@ -12,12 +12,24 @@ const ITEMS: Record<string, object> = {
   "work-d-KIDS": { id: "work-d-KIDS", title: "Kid", kind: "task", stage: "plan", partOf: "work-d-FEAT" },
 };
 /** The hub's list answer: the SDK parses a real Response whose items carry domain and dependsOn. */
-const reply = (items: object[]) => new Response(JSON.stringify({ items: items.map((i) => ({ domain: /^work-(.+)-[^-]+$/.exec((i as { id: string }).id)?.[1] ?? "d", dependsOn: [], ...i })) }), { status: 200 });
+const reply = (items: object[]) =>
+  new Response(JSON.stringify({ items: items.map((i) => ({ domain: /^work-(.+)-[^-]+$/.exec((i as { id: string }).id)?.[1] ?? "d", dependsOn: [], ...i })) }), {
+    status: 200,
+  });
 const fail = (status: number) => new Response(JSON.stringify({ error: { code: "server_error", message: "no", requestId: "r1" } }), { status });
 let den: string;
 const jl = (xs: object[]) => xs.map((x) => JSON.stringify(x)).join("\n") + "\n";
 const obs = (content: string, tags: object = {}) => ({ timestamp: "t", recordedAt: "2026-11-09T10:00:00Z", content, ...tags });
-const arch = (content: string, at: string, tags: object = {}) => ({ id: content, timestamp: "t", recordedAt: at, content, outcome: "written", target: "work-d-TASK", at, ...tags });
+const arch = (content: string, at: string, tags: object = {}) => ({
+  id: content,
+  timestamp: "t",
+  recordedAt: at,
+  content,
+  outcome: "written",
+  target: "work-d-TASK",
+  at,
+  ...tags,
+});
 
 beforeEach(() => {
   resetWorkLookupCache();
@@ -46,13 +58,18 @@ describe("readMemoryTree", () => {
     const t = await readMemoryTree(den, work, NOW);
     expect(t.den).toEqual({ pending: 1, archived: 0 });
     expect(t.other).toEqual([{ id: "work-d-GONE", pending: 1, archived: 0 }]);
-    expect(t.features).toEqual([{
-      id: "work-d-FEAT", title: "Feature", stage: "build", own: { pending: 2, archived: 0 },
-      tasks: [
-        { id: "work-d-TASK", title: "Task", stage: "plan", pending: 1, archived: 0 },
-        { id: "work-d-KIDS", title: "Kid", stage: "plan", pending: 1, archived: 0 },
-      ],
-    }]);
+    expect(t.features).toEqual([
+      {
+        id: "work-d-FEAT",
+        title: "Feature",
+        stage: "build",
+        own: { pending: 2, archived: 0 },
+        tasks: [
+          { id: "work-d-TASK", title: "Task", stage: "plan", pending: 1, archived: 0 },
+          { id: "work-d-KIDS", title: "Kid", stage: "plan", pending: 1, archived: 0 },
+        ],
+      },
+    ]);
   });
 
   it("counts archived lines inside the 7-day window only, across rotated files", async () => {
@@ -131,7 +148,10 @@ describe("work lookups cost at most one Work API request per domain (work-wolfpa
     expect(idsOf(urls[0]!)).toEqual(Array.from({ length: 20 }, (_, i) => tid("a", i)));
     expect(idsOf(urls[2]!)).toEqual(["work-a-FEAT"]);
     expect(idsOf(urls[3]!)).toEqual(["work-b-FEAT"]);
-    expect(t.features.map((f) => [f.id, f.title, f.tasks.length]).sort()).toEqual([["work-a-FEAT", "Feature a", 20], ["work-b-FEAT", "Feature b", 20]]);
+    expect(t.features.map((f) => [f.id, f.title, f.tasks.length]).sort()).toEqual([
+      ["work-a-FEAT", "Feature a", 20],
+      ["work-b-FEAT", "Feature b", 20],
+    ]);
     expect(t.features.find((f) => f.id === "work-a-FEAT")!.tasks[3]).toEqual({ id: "work-a-T003", title: "Task a3", stage: "plan", pending: 1, archived: 0 });
     await readMemoryTree(den, work, NOW + 1000); // everything cached: no request
     expect(urls.length).toBe(4);
@@ -142,7 +162,15 @@ describe("work lookups cost at most one Work API request per domain (work-wolfpa
     pool([obs("a", { work: tid("a", 3) })]);
     const t = await readMemoryTree(den, work, NOW);
     expect(urls.length).toBe(1);
-    expect(t.features).toEqual([{ id: "work-a-FEAT", title: "Feature a", stage: "build", own: { pending: 0, archived: 0 }, tasks: [{ id: "work-a-T003", title: "Task a3", stage: "plan", pending: 1, archived: 0 }] }]);
+    expect(t.features).toEqual([
+      {
+        id: "work-a-FEAT",
+        title: "Feature a",
+        stage: "build",
+        own: { pending: 0, archived: 0 },
+        tasks: [{ id: "work-a-T003", title: "Task a3", stage: "plan", pending: 1, archived: 0 }],
+      },
+    ]);
   });
 
   it("splits more than 100 ids of a domain into requests of at most 100, and sends no id the hub would reject", async () => {
@@ -162,7 +190,10 @@ describe("work lookups cost at most one Work API request per domain (work-wolfpa
     beforeEach(() => vi.useFakeTimers({ toFake: ["Date"] }));
     afterEach(() => vi.useRealTimers());
     /** Read the tree `ms` after NOW (the cache stamps entries with the real clock, faked here). */
-    const readAt = (ms: number) => { vi.setSystemTime(NOW + ms); return readMemoryTree(den, work, Date.now()); };
+    const readAt = (ms: number) => {
+      vi.setSystemTime(NOW + ms);
+      return readMemoryTree(den, work, Date.now());
+    };
 
     it("asks a failing hub once for reads up to 15 s apart, shows the ids unresolved, and asks again after 16 s", async () => {
       const urls = hub({ fail: true });

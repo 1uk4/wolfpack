@@ -55,10 +55,23 @@ async function openHost(
   registry.install(parkExtension);
   const reasons: string[] = [];
   registry.install(adaptToDurable({ name: "reason-spy", hooks: { beforeCompact: (c) => void reasons.push(c.reason) } }, { wolfDen: dir, wolfName: "w" }));
-  registry.install(adaptToDurable(createMemoryExtension({ live: true, engine: stub.engine, ...opts.memory }, { wolfDen: dir, wolfName: "w", domains: ["wolfpack"], wolfConfig: {}, env: {} }), { wolfDen: dir, wolfName: "w" }));
+  registry.install(
+    adaptToDurable(
+      createMemoryExtension(
+        { live: true, engine: stub.engine, ...opts.memory },
+        { wolfDen: dir, wolfName: "w", domains: ["wolfpack"], wolfConfig: {}, env: {} },
+      ),
+      { wolfDen: dir, wolfName: "w" },
+    ),
+  );
   const harness = await Harness.open(
     await openNodeSqliteStorage(join(dir, "session.sqlite")),
-    { models: sm.models, registry, settings: { compaction: { keepRecentTokens: 1, ...opts.compaction } }, env: ({ cwd }) => new NodeExecutionEnv({ cwd: cwd ?? dir }) },
+    {
+      models: sm.models,
+      registry,
+      settings: { compaction: { keepRecentTokens: 1, ...opts.compaction } },
+      env: ({ cwd }) => new NodeExecutionEnv({ cwd: cwd ?? dir }),
+    },
     ctx,
   );
   const detach = attachConversationReader(harness, dir, { hostConsolidationTimer: true });
@@ -124,7 +137,10 @@ describe("pre-compaction capture", () => {
 
     // after the compaction a new turn observes only itself
     const calls = stub.prompts.length;
-    await root.submit({ type: "input", content: "NEWUSER after the compaction, a decision long enough to pass the observer's minimum text length.", whenBusy: "reject" }, ctx);
+    await root.submit(
+      { type: "input", content: "NEWUSER after the compaction, a decision long enough to pass the observer's minimum text length.", whenBusy: "reject" },
+      ctx,
+    );
     await root.waitForIdle(ctx);
     await waitFor(() => stub.prompts.length > calls);
     const added = stub.prompts.slice(calls).join("\n");
@@ -171,7 +187,10 @@ describe("pre-compaction capture", () => {
   });
 
   it("a hung engine holds the compaction only until the deadline", async () => {
-    const { dir, stub, harness, agent } = await openHost(["R1", "R2", "R3", "SUMMARY"].map((t) => fauxAssistantMessage(t)), { memory: { compactFlushTimeoutMs: 200 } });
+    const { dir, stub, harness, agent } = await openHost(
+      ["R1", "R2", "R3", "SUMMARY"].map((t) => fauxAssistantMessage(t)),
+      { memory: { compactFlushTimeoutMs: 200 } },
+    );
     const root = await harness.root(ctx, { agent });
     harness.resume();
     await turns(root, "U", 3, dir);

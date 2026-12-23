@@ -48,7 +48,9 @@ describe("export / import disk bytes", () => {
         f("kb/base/domains/alpha/entries/kb-alpha-aaaaaaa.md", 53, "54f278b20ff9d967aed1f83b16c806f0a1567f126a8219127f683967c23d8f78"),
         f("link/work-idempotency.jsonl", 21, "648d47709e90a5e25b0ec1d67bdd66ac423a4fe457c54ab75e36358206a3dca5"),
         f("pack/pack.yaml", 11, "09bfcc6a14b83e2192b8673677725c84883ee9cd0c70e45c9ec09daa8f2b2847"),
-      ].join(",\n")}\n  ],\n  "dirs": [\n    "kb-rev",\n    "kb-rev/alpha",\n    "kb/base",\n    "kb/base/domains",\n    "kb/base/domains/alpha",\n    "kb/base/domains/alpha/entries"\n  ]\n}\n`,
+      ].join(
+        ",\n",
+      )}\n  ],\n  "dirs": [\n    "kb-rev",\n    "kb-rev/alpha",\n    "kb/base",\n    "kb/base/domains",\n    "kb/base/domains/alpha",\n    "kb/base/domains/alpha/entries"\n  ]\n}\n`,
     );
     expect(entries.slice(1).map((e) => [e.path, e.type, e.data.toString("utf8")])).toEqual([
       ["kb-rev", "dir", ""],
@@ -70,7 +72,9 @@ describe("export / import disk bytes", () => {
     const parent = mk();
     const target = join(parent, "hub");
     importHub({ dataDir: target, in: out });
-    expect(readFileSync(join(target, "kb/base/domains/alpha/entries/kb-alpha-aaaaaaa.md"), "utf8")).toBe("---\nid: kb-alpha-aaaaaaa\n---\nLegacy, no final newline");
+    expect(readFileSync(join(target, "kb/base/domains/alpha/entries/kb-alpha-aaaaaaa.md"), "utf8")).toBe(
+      "---\nid: kb-alpha-aaaaaaa\n---\nLegacy, no final newline",
+    );
     expect(readFileSync(join(target, "link/work-idempotency.jsonl"), "utf8")).toBe('{"k":"t1:a","s":201}\n');
     expect(mode(join(target, "link/work-idempotency.jsonl"))).toBe(0o600);
     expect(mode(join(target, "pack/pack.yaml"))).toBe(0o644);
@@ -83,18 +87,31 @@ describe("export / import disk bytes", () => {
   });
 
   it("imports a legacy archive (registry/registry.json, no idempotency file) into an existing empty dir, dropping the registry and keeping the dir's mode", () => {
-    const manifest = { formatVersion: 1, createdAt: "2026-01-01T00:00:00.000Z", lastEventSequence: 0, kbLedgerLines: 0, files: [{ path: "pack/pack.yaml", size: 11, sha256: "" }, { path: "registry/registry.json", size: 2, sha256: "" }], dirs: ["pack", "registry"] };
+    const manifest = {
+      formatVersion: 1,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      lastEventSequence: 0,
+      kbLedgerLines: 0,
+      files: [
+        { path: "pack/pack.yaml", size: 11, sha256: "" },
+        { path: "registry/registry.json", size: 2, sha256: "" },
+      ],
+      dirs: ["pack", "registry"],
+    };
     const sha = (s: string) => createHash("sha256").update(s).digest("hex");
     manifest.files[0]!.sha256 = sha("version: 1\n");
     manifest.files[1]!.sha256 = sha("{}");
     const tar = join(mk(), "old.tar");
-    writeFileSync(tar, writeTar([
-      { path: "manifest.json", type: "file", data: Buffer.from(JSON.stringify(manifest)) },
-      { path: "pack", type: "dir", data: Buffer.alloc(0) },
-      { path: "registry", type: "dir", data: Buffer.alloc(0) },
-      { path: "pack/pack.yaml", type: "file", data: Buffer.from("version: 1\n") },
-      { path: "registry/registry.json", type: "file", data: Buffer.from("{}") },
-    ]));
+    writeFileSync(
+      tar,
+      writeTar([
+        { path: "manifest.json", type: "file", data: Buffer.from(JSON.stringify(manifest)) },
+        { path: "pack", type: "dir", data: Buffer.alloc(0) },
+        { path: "registry", type: "dir", data: Buffer.alloc(0) },
+        { path: "pack/pack.yaml", type: "file", data: Buffer.from("version: 1\n") },
+        { path: "registry/registry.json", type: "file", data: Buffer.from("{}") },
+      ]),
+    );
     const target = mk();
     chmodSync(target, 0o750);
     importHub({ dataDir: target, in: tar });

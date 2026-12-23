@@ -7,7 +7,9 @@ import { readFileSync as read } from "node:fs";
 import { WOLF_YAML_FALLBACK_WARNING, loadWorkspaceSettings, parseWorkspaceFile, WorkspaceFileError } from "./index.js";
 
 const dirs: string[] = [];
-afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
+afterEach(() => {
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
 
 const KINDS = `kinds:
   - { name: epic, role: deliverable }
@@ -61,7 +63,14 @@ describe("parseWorkspaceFile", () => {
     expect(() => parseWorkspaceFile(file("adapter: { kind: folder }", "record: { totalMax: 0 }\n"))).toThrow(/record.totalMax/);
   });
   it("refuses a roles block, an unknown key and a shape without a done stage", () => {
-    const bad = (text: string) => { try { parseWorkspaceFile(text); } catch (e) { return (e as WorkspaceFileError).issues.join("|"); } return "ok"; };
+    const bad = (text: string) => {
+      try {
+        parseWorkspaceFile(text);
+      } catch (e) {
+        return (e as WorkspaceFileError).issues.join("|");
+      }
+      return "ok";
+    };
     expect(bad(file("adapter: { kind: folder }", "roles: { ranger: owner }\n"))).toMatch(/roles are derived from pack.yaml/);
     expect(bad(file("adapter: { kind: folder }", "colour: red\n"))).toMatch(/unknown key "colour"/);
     expect(bad(file("adapter: { kind: folder }").replace("  - { name: finished, phase: done }\n", ""))).toMatch(/done phase/);

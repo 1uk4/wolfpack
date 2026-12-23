@@ -35,11 +35,18 @@ async function setup(opts: { cap?: number; maxItems?: number; commandTimeoutMs?:
   seedFixture(dir);
   const roots = hubRoots(dir);
   const id = createWork(roots, { kind: "task", domain: FIXTURE_DOMAIN, title: "task x", assignee: "alpha", successCriteria: "ok" } as never).id as string;
-  const hub = await createHubServer({ dataDir: dir, authPollMs: 30, ...(opts.cap ? { workObservationsCap: opts.cap } : {}), ...(opts.maxItems ? { workObservationsMaxItems: opts.maxItems } : {}), ...(opts.commandTimeoutMs ? { commandTimeoutMs: opts.commandTimeoutMs } : {}) });
+  const hub = await createHubServer({
+    dataDir: dir,
+    authPollMs: 30,
+    ...(opts.cap ? { workObservationsCap: opts.cap } : {}),
+    ...(opts.maxItems ? { workObservationsMaxItems: opts.maxItems } : {}),
+    ...(opts.commandTimeoutMs ? { commandTimeoutMs: opts.commandTimeoutMs } : {}),
+  });
   servers.push(hub);
   const cast = await wolfCast(hub, ["alpha", "ranger"], FIXTURE_DOMAIN);
   const json = { "Content-Type": "application/json" };
-  const post = (who: Record<string, string>, body: unknown, path = "") => fetch(`${hub.url}/v1/work/${id}/observations${path}`, { method: "POST", headers: { ...json, ...who }, body: JSON.stringify(body) });
+  const post = (who: Record<string, string>, body: unknown, path = "") =>
+    fetch(`${hub.url}/v1/work/${id}/observations${path}`, { method: "POST", headers: { ...json, ...who }, body: JSON.stringify(body) });
   const get = () => fetch(`${hub.url}/v1/work/${id}/observations`, { headers: cast.operator });
   /** A fake workerd on alpha's host (h-alpha): connects with alpha's worker token and collects the frames it receives. */
   async function machine() {
@@ -51,7 +58,17 @@ async function setup(opts: { cap?: number; maxItems?: number; commandTimeoutMs?:
       if (p.ok) frames.push(p.frame);
     });
     await new Promise<void>((res, rej) => (ws.once("open", () => res()), ws.once("error", rej)));
-    ws.send(JSON.stringify({ t: "hello", v: LINK_PROTOCOL_VERSION, hostId: "h-alpha", laptop: false, wolves: [{ name: "alpha", domains: [FIXTURE_DOMAIN] }], kbRevisions: {}, commands: ["observations.flush"] }));
+    ws.send(
+      JSON.stringify({
+        t: "hello",
+        v: LINK_PROTOCOL_VERSION,
+        hostId: "h-alpha",
+        laptop: false,
+        wolves: [{ name: "alpha", domains: [FIXTURE_DOMAIN] }],
+        kbRevisions: {},
+        commands: ["observations.flush"],
+      }),
+    );
     await eventually(() => frames.some((f) => f.t === "welcome"), "welcome");
     return { ws, cmds: () => frames.filter((f) => f.t === "cmd") as Extract<LinkFrame, { t: "cmd" }>[] };
   }
@@ -65,7 +82,9 @@ describe("work observations on the hub", () => {
     const first = await s.post(s.cast.wolves.alpha!, { observations: obs(2, s.id), pending: 4 });
     expect(first.status).toBe(200);
     expect(await first.json()).toEqual({ accepted: 2, duplicates: 0, dropped: 0, stored: 2 });
-    const again = await s.post(s.cast.wolves.alpha!, { observations: [...obs(2, s.id), { id: "o2", content: "seen 2", work: s.id }, { id: "o3", content: "seen 3", work: s.id }] });
+    const again = await s.post(s.cast.wolves.alpha!, {
+      observations: [...obs(2, s.id), { id: "o2", content: "seen 2", work: s.id }, { id: "o3", content: "seen 3", work: s.id }],
+    });
     expect(await again.json()).toEqual({ accepted: 2, duplicates: 2, dropped: 1, stored: 3 });
     const read = (await (await s.get()).json()) as { observations: { id: string }[]; pending: number | null };
     expect(read.observations.map((o) => o.id)).toEqual(["o1", "o2", "o3"]);
@@ -74,9 +93,14 @@ describe("work observations on the hub", () => {
 
   it("refuses a pool for a new item past the total cap with 413 too_large, while an item that has a pool keeps taking pushes", async () => {
     const s = await setup({ maxItems: 1 });
-    const other = createWork(s.roots, { kind: "task", domain: FIXTURE_DOMAIN, title: "task y", assignee: "alpha", successCriteria: "ok" } as never).id as string;
+    const other = createWork(s.roots, { kind: "task", domain: FIXTURE_DOMAIN, title: "task y", assignee: "alpha", successCriteria: "ok" } as never)
+      .id as string;
     expect((await s.post(s.cast.wolves.alpha!, { observations: obs(1, s.id) })).status).toBe(200);
-    const res = await fetch(`${s.hub.url}/v1/work/${other}/observations`, { method: "POST", headers: { "Content-Type": "application/json", ...s.cast.wolves.alpha! }, body: JSON.stringify({ observations: obs(1, other) }) });
+    const res = await fetch(`${s.hub.url}/v1/work/${other}/observations`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...s.cast.wolves.alpha! },
+      body: JSON.stringify({ observations: obs(1, other) }),
+    });
     expect(res.status).toBe(413);
     expect(await res.json()).toMatchObject({ error: { code: "too_large" } });
     expect((await s.post(s.cast.wolves.alpha!, { observations: [{ id: "more", content: "x", work: s.id }] })).status).toBe(200);
@@ -92,7 +116,12 @@ describe("work observations on the hub", () => {
 
   it("refuses an untagged observation with a typed 400 and stores nothing from that post", async () => {
     const s = await setup();
-    const res = await s.post(s.cast.wolves.alpha!, { observations: [{ id: "a", content: "tagged", work: s.id }, { id: "b", content: "no tag" }] });
+    const res = await s.post(s.cast.wolves.alpha!, {
+      observations: [
+        { id: "a", content: "tagged", work: s.id },
+        { id: "b", content: "no tag" },
+      ],
+    });
     expect(res.status).toBe(400);
     const body = (await res.json()) as { error: { code: string; details?: { code?: string; ids?: string } } };
     expect(body.error.code).toBe("invalid_request");

@@ -12,7 +12,10 @@ const conflictCard = (tool: string): Card =>
         id: "q1",
         kind: "single",
         label: `Merge conflict merging ${BRANCH} into feat/home: README.md`,
-        options: [{ label: "Abandon branch", value: "abandon" }, { label: "I'll do it", value: "manual" }],
+        options: [
+          { label: "Abandon branch", value: "abandon" },
+          { label: "I'll do it", value: "manual" },
+        ],
       },
     ],
   }) as unknown as Card;

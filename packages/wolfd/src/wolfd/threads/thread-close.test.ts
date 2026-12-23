@@ -10,7 +10,15 @@ import { WolfServer } from "../server.js";
 
 const ITEMS: Record<string, Record<string, unknown>> = {
   "work-wolfpack-feat0001": { id: "work-wolfpack-feat0001", kind: "feature", title: "Feat", stage: "in_build", domain: "wolfpack", dependsOn: [] },
-  "work-wolfpack-feat0003": { id: "work-wolfpack-feat0003", kind: "feature", title: "Old", stage: "shipped", archived: true, domain: "wolfpack", dependsOn: [] },
+  "work-wolfpack-feat0003": {
+    id: "work-wolfpack-feat0003",
+    kind: "feature",
+    title: "Old",
+    stage: "shipped",
+    archived: true,
+    domain: "wolfpack",
+    dependsOn: [],
+  },
 };
 
 let workApi: Server | undefined;
@@ -29,7 +37,10 @@ async function boot(): Promise<string> {
   workApi = createServer((req, res) => {
     if (req.method !== "GET") workHits += 1000; // any write to the Work API would show here
     const item = ITEMS[decodeURIComponent((req.url ?? "").replace(/^\/v1\/work\//, ""))];
-    if (!item) return void res.writeHead(404, { "content-type": "application/json" }).end(JSON.stringify({ error: { code: "not_found", message: "no", requestId: "r1" } }));
+    if (!item)
+      return void res
+        .writeHead(404, { "content-type": "application/json" })
+        .end(JSON.stringify({ error: { code: "not_found", message: "no", requestId: "r1" } }));
     res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ item, body: "" }));
   });
   await new Promise<void>((r) => workApi!.listen(0, "127.0.0.1", r));
@@ -49,8 +60,10 @@ async function boot(): Promise<string> {
   await server.attach();
   return await server.listen();
 }
-const feature = (url: string, workItemId: string) => fetch(`${url}/v1/threads?wolf=w`, { method: "POST", body: JSON.stringify({ kind: "feature", workItemId }) }).then((r) => r.json());
-const act = (url: string, id: string, what: "close" | "reopen") => fetch(`${url}/v1/threads/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ closed: what === "close" }) });
+const feature = (url: string, workItemId: string) =>
+  fetch(`${url}/v1/threads?wolf=w`, { method: "POST", body: JSON.stringify({ kind: "feature", workItemId }) }).then((r) => r.json());
+const act = (url: string, id: string, what: "close" | "reopen") =>
+  fetch(`${url}/v1/threads/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ closed: what === "close" }) });
 const remove = (url: string, id: string) => fetch(`${url}/v1/threads/${encodeURIComponent(id)}`, { method: "DELETE" });
 const get = (url: string, id: string) => fetch(`${url}/v1/threads/${encodeURIComponent(id)}`);
 const send = (url: string, id: string) => fetch(`${url}/v1/threads/${encodeURIComponent(id)}/submit`, { method: "POST", body: JSON.stringify({ text: "hi" }) });

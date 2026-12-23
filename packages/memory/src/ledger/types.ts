@@ -52,7 +52,4 @@ export interface CostRecord {
   runId: string;
 }
 
-export type LedgerEvent =
-  | ObservationsRecorded
-  | ObservationsDropped
-  | CostRecord;
+export type LedgerEvent = ObservationsRecorded | ObservationsDropped | CostRecord;

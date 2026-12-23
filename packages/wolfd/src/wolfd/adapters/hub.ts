@@ -14,4 +14,6 @@ const hubAdapter: HubPort = {
   publishActivity,
 };
 
-export function hub(): HubPort { return hubAdapter; }
+export function hub(): HubPort {
+  return hubAdapter;
+}

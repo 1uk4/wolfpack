@@ -45,7 +45,10 @@ describe("memory settings route", () => {
 
   it("refuses an unknown field and `send` by name, writing nothing", async () => {
     const { url, configFile } = await boot("name: w\n");
-    for (const [body, field] of [[{ nope: 1 }, "nope"], [{ consolidate: { send: "all" } }, "send"]] as const) {
+    for (const [body, field] of [
+      [{ nope: 1 }, "nope"],
+      [{ consolidate: { send: "all" } }, "send"],
+    ] as const) {
       const r = await patch(url, body);
       expect(r.status).toBe(400);
       expect(JSON.stringify(await r.json())).toContain(field);
@@ -76,7 +79,7 @@ describe("memory settings route", () => {
     const missing = await patch(url, { observe: false }, null);
     expect(missing.status).toBe(400);
     expect((await missing.json()).error.code).toBe("invalid_request");
-    const stale = await patch(url, { observe: false }, "\"0000000000000000\"");
+    const stale = await patch(url, { observe: false }, '"0000000000000000"');
     expect(stale.status).toBe(412);
     expect((await stale.json()).error.code).toBe("precondition_failed");
     expect(readFileSync(configFile, "utf8")).toBe("name: w\n");
@@ -92,7 +95,7 @@ describe("memory settings route", () => {
   it("checks the etag on an empty patch too, and accepts a weak etag a proxy made of it", async () => {
     const { url, configFile } = await boot("name: w\n");
     const etag = (await fetch(url)).headers.get("etag")!;
-    const stale = await patch(url, {}, "\"0000000000000000\"");
+    const stale = await patch(url, {}, '"0000000000000000"');
     expect(stale.status).toBe(412);
     expect((await stale.json()).error.code).toBe("precondition_failed");
     expect((await patch(url, {}, etag)).status).toBe(200);

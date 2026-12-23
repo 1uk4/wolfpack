@@ -8,13 +8,7 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { atomicWrite } from "@wolfpack/engine";
-import {
-  type KbRoots,
-  type Registry,
-  type RegistryTopic,
-  domainRegistryFile,
-  now,
-} from "../shared/index.js";
+import { type KbRoots, type Registry, type RegistryTopic, domainRegistryFile, now } from "../shared/index.js";
 import { anchorOf } from "./anchors.js";
 import { readEntryMarkdown } from "./entry-read.js";
 
@@ -73,12 +67,7 @@ export function renderRegistry(roots: KbRoots, reg: Registry, alsoDomains: strin
 
   for (const [domain, topics] of byDomain) {
     topics.sort((a, b) => a.canonicalId.localeCompare(b.canonicalId));
-    const lines: string[] = [
-      `# ${domain} — topic registry`,
-      "",
-      `_Updated: ${now()}_`,
-      "",
-    ];
+    const lines: string[] = [`# ${domain} — topic registry`, "", `_Updated: ${now()}_`, ""];
     for (const t of topics) lines.push(...renderTopic(roots, t));
     const file = domainRegistryFile(roots, domain);
     if (sink) {

@@ -7,7 +7,10 @@ describe("serializeBranchEntries", () => {
   it("reads user / assistant / tool messages", () => {
     const out = serializeBranchEntries([
       msg("1", "user", "hello"),
-      msg("2", "assistant", [{ type: "text", text: "hi" }, { type: "tool_use", name: "bash", input: { c: "ls" } }]),
+      msg("2", "assistant", [
+        { type: "text", text: "hi" },
+        { type: "tool_use", name: "bash", input: { c: "ls" } },
+      ]),
       msg("3", "tool", "output"),
     ]);
     expect(out.map((o) => o.id)).toEqual(["1", "2", "3"]);
@@ -28,11 +31,18 @@ describe("pi-durable message shapes (opt-in tools)", () => {
   ];
   it("default output (pi's path) ignores toolCall blocks and toolResult messages, byte-identical to before", () => {
     expect(serializeBranchEntries(durable)).toEqual([]);
-    expect(serializeBranchEntries([msg("1", "assistant", [{ type: "text", text: "hi" }, { type: "tool_use", name: "bash", input: { c: "ls" } }]), msg("2", "tool", "out")]))
-      .toEqual([
-        { id: "1", text: '[assistant] hi\n[Tool call: bash({"c":"ls"})]', tokens: Math.ceil('hi\n[Tool call: bash({"c":"ls"})]'.length / 4) },
-        { id: "2", text: "[tool] [Tool result: out]", tokens: Math.ceil("[Tool result: out]".length / 4) },
-      ]);
+    expect(
+      serializeBranchEntries([
+        msg("1", "assistant", [
+          { type: "text", text: "hi" },
+          { type: "tool_use", name: "bash", input: { c: "ls" } },
+        ]),
+        msg("2", "tool", "out"),
+      ]),
+    ).toEqual([
+      { id: "1", text: '[assistant] hi\n[Tool call: bash({"c":"ls"})]', tokens: Math.ceil('hi\n[Tool call: bash({"c":"ls"})]'.length / 4) },
+      { id: "2", text: "[tool] [Tool result: out]", tokens: Math.ceil("[Tool result: out]".length / 4) },
+    ]);
   });
   it("reads toolCall blocks and toolResult messages with { tools: true }", () => {
     const out = serializeBranchEntries(durable, { tools: true });
@@ -44,10 +54,21 @@ describe("pi-durable message shapes (opt-in tools)", () => {
 describe("excludeSubagentTraffic", () => {
   // Shapes captured from wolf howler's durable session store (shortened): a delivered subagent result lands as a
   // plain `user` message; no customType or details survive, only its text identifies it.
-  const result = msg("r", "user", 'Sub-agent "task-log-plan" completed (48s).\n\nI\'ll find the classify step first.\n\n# Addendum\n\nFollow up with subagent_message({ name: "task-log-plan", message: "…" })\n\n[delivery sub-a858a5ef.228c6390]');
+  const result = msg(
+    "r",
+    "user",
+    'Sub-agent "task-log-plan" completed (48s).\n\nI\'ll find the classify step first.\n\n# Addendum\n\nFollow up with subagent_message({ name: "task-log-plan", message: "…" })\n\n[delivery sub-a858a5ef.228c6390]',
+  );
   const merge = msg("m", "user", 'Sub-agent "work-reads-scoped" merge: Not merged: conflicts\n\n[delivery sub-0e5b1c22.9a3f4d10]');
-  const brief = msg("b", "assistant", [{ type: "toolCall", id: "t1", name: "subagent", arguments: { name: "x", task: "do the thing" } }, { type: "toolCall", id: "t2", name: "bash", arguments: { command: "ls" } }]);
-  const subResult = { id: "s", type: "message", message: { role: "toolResult", toolCallId: "t1", toolName: "subagent", content: [{ type: "text", text: "started x" }] } };
+  const brief = msg("b", "assistant", [
+    { type: "toolCall", id: "t1", name: "subagent", arguments: { name: "x", task: "do the thing" } },
+    { type: "toolCall", id: "t2", name: "bash", arguments: { command: "ls" } },
+  ]);
+  const subResult = {
+    id: "s",
+    type: "message",
+    message: { role: "toolResult", toolCallId: "t1", toolName: "subagent", content: [{ type: "text", text: "started x" }] },
+  };
   const bashResult = { id: "k", type: "message", message: { role: "toolResult", toolCallId: "t2", content: [{ type: "text", text: "a.txt" }] } };
   const opts = { tools: true, excludeSubagentTraffic: true };
 
@@ -77,7 +98,10 @@ describe("excludeSubagentTraffic", () => {
 describe("chunkSerialized", () => {
   it("splits on the token limit and ids a chunk by its last entry", () => {
     const e = (id: string, tokens: number) => ({ id, text: id, tokens });
-    expect(chunkSerialized([e("a", 3), e("b", 3), e("c", 3)], 6).map((c) => [c.id, c.tokenCount])).toEqual([["b", 6], ["c", 3]]);
+    expect(chunkSerialized([e("a", 3), e("b", 3), e("c", 3)], 6).map((c) => [c.id, c.tokenCount])).toEqual([
+      ["b", 6],
+      ["c", 3],
+    ]);
     expect(chunkSerialized([])).toEqual([]);
   });
 });

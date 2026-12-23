@@ -31,7 +31,7 @@ export interface TreeRouteDecision {
 
 /**
  * Route a contribution by descending the section tree. Pure code, no LLM.
- * 
+ *
  * Algorithm:
  *  1. Start at root sections for the domain
  *  2. At each level, pick the child section with max cosine(vec, child.centroid)
@@ -40,15 +40,10 @@ export interface TreeRouteDecision {
  *  5. At a leaf section (no children), find nearest entry within the section
  *  6. Cap descent at HIERARCHY.maxDepth
  */
-export function routeByTree(
-  vec: Vector,
-  domain: string,
-  sections: Section[],
-  entryVectors: EntryVector[]
-): TreeRouteDecision {
+export function routeByTree(vec: Vector, domain: string, sections: Section[], entryVectors: EntryVector[]): TreeRouteDecision {
   // Find root sections for this domain
   const roots = sections.filter((s) => s.parent === null && s.domain === domain);
-  
+
   if (roots.length === 0) {
     // No section tree yet → unplaced
     return { section: "_unplaced", basis: "unplaced", fit: 0 };
@@ -80,7 +75,7 @@ export function routeByTree(
 
     // Get children for next level
     const children = sections.filter((s) => s.parent === bestSection!.id);
-    
+
     if (children.length === 0) {
       // Reached a leaf section - check fitThreshold here
       if (bestFit < HIERARCHY.fitThreshold) {

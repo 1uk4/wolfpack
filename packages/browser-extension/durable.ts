@@ -45,12 +45,19 @@ export default function createBrowserExtension(config: BrowserConfig | undefined
     tools: [
       defineTool({
         name: "browser_goto",
-        description: "Open an http(s) URL in the wolf's own headless browser (dedicated profile). Loopback, private, tailnet hosts are blocked unless allowlisted.",
+        description:
+          "Open an http(s) URL in the wolf's own headless browser (dedicated profile). Loopback, private, tailnet hosts are blocked unless allowlisted.",
         parameters: Type.Object({
           url: Type.String(),
           waitUntil: Type.Optional(Type.Union([Type.Literal("load"), Type.Literal("domcontentloaded"), Type.Literal("networkidle"), Type.Literal("commit")])),
           timeoutMs: Type.Optional(Type.Number()),
-          width: Type.Optional(Type.Integer({ minimum: 320, maximum: 3840, description: "Viewport width in px for this thread's tab, e.g. 390 for a phone. Stays until changed or browser_close." })),
+          width: Type.Optional(
+            Type.Integer({
+              minimum: 320,
+              maximum: 3840,
+              description: "Viewport width in px for this thread's tab, e.g. 390 for a phone. Stays until changed or browser_close.",
+            }),
+          ),
           height: Type.Optional(Type.Integer({ minimum: 320, maximum: 2160, description: "Viewport height in px (default 844 when width < 768, else 800)." })),
         }),
         execute: guarded(async (tab, a) => {
@@ -82,7 +89,9 @@ export default function createBrowserExtension(config: BrowserConfig | undefined
         description: "Take a PNG screenshot of the page. Returns the file path (deleted when the browser closes); read it with an image-capable tool.",
         parameters: Type.Object({
           fullPage: Type.Optional(Type.Boolean()),
-          width: Type.Optional(Type.Integer({ minimum: 320, maximum: 3840, description: "Resize this thread's tab first (e.g. 390 for a phone); it stays resized." })),
+          width: Type.Optional(
+            Type.Integer({ minimum: 320, maximum: 3840, description: "Resize this thread's tab first (e.g. 390 for a phone); it stays resized." }),
+          ),
           height: Type.Optional(Type.Integer({ minimum: 320, maximum: 2160 })),
         }),
         execute: guarded(async (tab, a) => {
@@ -109,7 +118,8 @@ export default function createBrowserExtension(config: BrowserConfig | undefined
       }),
       defineTool({
         name: "browser_close",
-        description: "Close this thread's browser tab and delete its screenshots (other threads' tabs stay open; the browser exits with its last tab). The next browser_* call opens a fresh tab.",
+        description:
+          "Close this thread's browser tab and delete its screenshots (other threads' tabs stay open; the browser exits with its last tab). The next browser_* call opens a fresh tab.",
         parameters: Type.Object({}),
         // Not queued: it must work even when an earlier call is stuck.
         execute: async (_args: unknown, tc?: { conversationId?: number }) => {

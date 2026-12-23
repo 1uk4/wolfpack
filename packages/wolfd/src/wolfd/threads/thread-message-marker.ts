@@ -17,8 +17,7 @@ export type ThreadMessageMarker = { from: string; to: string; fallback?: "opener
 
 const THREAD_MESSAGE_MARKER_RE = /\n\n\[thread-message from=([^\s\]]+) to=([^\s\]]+)( fallback=opener-gone)?\]\s*$/;
 
-const threadMessageMarker = (m: ThreadMessageMarker): string =>
-  `[thread-message from=${m.from} to=${m.to}${m.fallback ? ` fallback=${m.fallback}` : ""}]`;
+const threadMessageMarker = (m: ThreadMessageMarker): string => `[thread-message from=${m.from} to=${m.to}${m.fallback ? ` fallback=${m.fallback}` : ""}]`;
 
 /** `body` + blank line + marker. */
 export const withThreadMessageMarker = (body: string, m: ThreadMessageMarker): string => `${body}\n\n${threadMessageMarker(m)}`;

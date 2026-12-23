@@ -7,7 +7,10 @@ import type { WolfdContext } from "../wolfd-context.js";
 
 const svc = {} as WolfdContext;
 let server: Server | undefined;
-afterEach(() => { server?.close(); server = undefined; });
+afterEach(() => {
+  server?.close();
+  server = undefined;
+});
 
 async function boot(defs: RouteDef[], checkWolf: (n: string) => void = () => {}) {
   const router = new Router({ defs, svc, checkWolf, health: () => ({ ok: true }) });
@@ -48,13 +51,22 @@ describe("wolfd router", () => {
   });
 
   it("runs checkWolf for wolfScoped routes before the handler", async () => {
-    const call = await boot([echo], (n) => { if (n !== "mine") throw new HttpError("not_found", `wolf ${n}`); });
+    const call = await boot([echo], (n) => {
+      if (n !== "mine") throw new HttpError("not_found", `wolf ${n}`);
+    });
     expect((await call("GET", "/v1/wolves/other/prompts/x")).status).toBe(404);
     expect((await call("GET", "/v1/wolves/mine/prompts/x")).status).toBe(200);
   });
 
   it("maps an HttpError to the v1 envelope with Retry-After", async () => {
-    const call = await boot([{ key: "GET /v1/wolves", handler: () => { throw new HttpError("rate_limited", "slow down", undefined, { retryAfterSeconds: 7 }); } }]);
+    const call = await boot([
+      {
+        key: "GET /v1/wolves",
+        handler: () => {
+          throw new HttpError("rate_limited", "slow down", undefined, { retryAfterSeconds: 7 });
+        },
+      },
+    ]);
     const r = await call("GET", "/v1/wolves");
     expect(r.status).toBe(429);
     expect(r.headers.get("retry-after")).toBe("7");
@@ -62,12 +74,23 @@ describe("wolfd router", () => {
   });
 
   it("throws at construction on a duplicate key", () => {
-    expect(() => new Router({ defs: [echo, echo], svc, checkWolf: () => {}, health: () => ({}) })).toThrow("duplicate route def GET /v1/wolves/:name/prompts/:id");
+    expect(() => new Router({ defs: [echo, echo], svc, checkWolf: () => {}, health: () => ({}) })).toThrow(
+      "duplicate route def GET /v1/wolves/:name/prompts/:id",
+    );
   });
 
   it("checks the wolf before the body: a wrong wolf with a malformed body gets the wrong-wolf error", async () => {
-    const put: RouteDef = { key: "PUT /v1/wolves/:name/settings", wolfScoped: true, handler: async (c) => { if ((await c.body()) === undefined) throw new HttpError("invalid_request", "bad body"); c.json(200, {}); } };
-    await boot([put], (n) => { if (n !== "mine") throw new HttpError("not_found", `wolf ${n}`); });
+    const put: RouteDef = {
+      key: "PUT /v1/wolves/:name/settings",
+      wolfScoped: true,
+      handler: async (c) => {
+        if ((await c.body()) === undefined) throw new HttpError("invalid_request", "bad body");
+        c.json(200, {});
+      },
+    };
+    await boot([put], (n) => {
+      if (n !== "mine") throw new HttpError("not_found", `wolf ${n}`);
+    });
     const url = `http://127.0.0.1:${(server!.address() as AddressInfo).port}/v1/wolves/other/settings`;
     const r = await fetch(url, { method: "PUT", headers: { "Content-Type": "application/json" }, body: "{not json" });
     expect(r.status).toBe(404);

@@ -3,11 +3,20 @@
  * display of the "locked output contract" of a pipeline prompt: not used to validate anything.
  */
 type Def = { type?: string; [k: string]: any };
-type ZodLike = { def: Def; description?: string; minLength?: number | null; maxLength?: number | null; minValue?: number | null; maxValue?: number | null; isInt?: boolean };
+type ZodLike = {
+  def: Def;
+  description?: string;
+  minLength?: number | null;
+  maxLength?: number | null;
+  minValue?: number | null;
+  maxValue?: number | null;
+  isInt?: boolean;
+};
 
 const SAFE = Number.MAX_SAFE_INTEGER;
 /** zod 4 gives `.int()` safe-integer bounds; they are not a limit the author wrote. */
-const bound = (n: number | null | undefined): number | undefined => (n === null || n === undefined || !Number.isFinite(n) || Math.abs(n) === SAFE ? undefined : n);
+const bound = (n: number | null | undefined): number | undefined =>
+  n === null || n === undefined || !Number.isFinite(n) || Math.abs(n) === SAFE ? undefined : n;
 const set = (o: Record<string, unknown>, k: string, v: unknown) => {
   if (v !== undefined) o[k] = v;
 };

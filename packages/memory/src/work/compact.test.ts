@@ -22,7 +22,12 @@ const rec = async (s: InMemoryWorkRecordStore) => extractRecord((await s.get("i"
 describe("compactRecord", () => {
   it("merges cited lines into one whose ids are the union of theirs, under the target size", async () => {
     const body = ["## Record", "", L(1, "change", "a,b"), L(2, "change", "c"), L(3, "finding", "d")].join("\n");
-    const { store, run } = setup(body, "task", { lines: [{ kind: "change", text: "merged one and two", from: ["l1", "l2"] }, { kind: "finding", text: "three", from: ["l3"] }] });
+    const { store, run } = setup(body, "task", {
+      lines: [
+        { kind: "change", text: "merged one and two", from: ["l1", "l2"] },
+        { kind: "finding", text: "three", from: ["l3"] },
+      ],
+    });
     const r = await run(1000);
     expect(r).toMatchObject({ ok: true });
     const out = await rec(store);
@@ -33,15 +38,33 @@ describe("compactRecord", () => {
   });
 
   it("keeps a distilled marker whose line the model did not cite", async () => {
-    const body = ["## Record", "", "### Changes", "", L(1, "Changes", "distilled:t1,distilled:t1:1"), L(2, "Changes", "x"), "", "### Findings", "", L(3, "Findings", "y")].join("\n");
-    const { store, run } = setup(body, "feature", { lines: [{ kind: "change", text: "only x", from: ["l2"] }, { kind: "finding", text: "only y", from: ["l3"] }] });
+    const body = [
+      "## Record",
+      "",
+      "### Changes",
+      "",
+      L(1, "Changes", "distilled:t1,distilled:t1:1"),
+      L(2, "Changes", "x"),
+      "",
+      "### Findings",
+      "",
+      L(3, "Findings", "y"),
+    ].join("\n");
+    const { store, run } = setup(body, "feature", {
+      lines: [
+        { kind: "change", text: "only x", from: ["l2"] },
+        { kind: "finding", text: "only y", from: ["l3"] },
+      ],
+    });
     expect((await run()).ok).toBe(true);
     const out = await rec(store);
     expect(out).toMatch(/### Changes[\s\S]*only x <!-- src:x,distilled:t1,distilled:t1:1 -->[\s\S]*### Findings[\s\S]*only y <!-- src:y -->/);
   });
 
   it("keeps a marker-only line when its whole group is dropped, and keeps feature groups", async () => {
-    const body = ["## Record", "", "### Decisions", "", L(1, "Decisions", "distilled:t2,distilled:t2:1"), "", "### Findings", "", L(2, "Findings", "y")].join("\n");
+    const body = ["## Record", "", "### Decisions", "", L(1, "Decisions", "distilled:t2,distilled:t2:1"), "", "### Findings", "", L(2, "Findings", "y")].join(
+      "\n",
+    );
     const { store, run } = setup(body, "feature", { lines: [{ kind: "finding", text: "only y", from: ["l2"] }] });
     await run();
     const out = await rec(store);
@@ -74,7 +97,11 @@ describe("compactRecord", () => {
       if (writes.length === 1) store.items.i!.body += "\n- 11:00 [alpha\u00b7change] late arrival <!-- src:z -->"; // lands after compact's re-read
       return realSet(id, text, opts);
     };
-    const engine = { call: async () => { throw new Error("model down"); } } as never;
+    const engine = {
+      call: async () => {
+        throw new Error("model down");
+      },
+    } as never;
     const r = await compactRecord({ store, engine, id: "i", cap: 1000, src: "alpha" });
     expect(r).toMatchObject({ ok: true });
     expect(writes).toHaveLength(2);
@@ -90,7 +117,11 @@ describe("compactRecord", () => {
       store.items.i!.body += `\n- 11:0${++n} [alpha\u00b7change] racer ${n} <!-- src:r${n} -->`;
       return realSet(id, text, opts);
     };
-    const engine = { call: async () => { throw new Error("model down"); } } as never;
+    const engine = {
+      call: async () => {
+        throw new Error("model down");
+      },
+    } as never;
     expect(await compactRecord({ store, engine, id: "i", cap: 1000, src: "alpha" })).toEqual({ ok: false, reason: "conflict" });
     expect(await rec(store)).toContain("racer 2");
   });
@@ -107,7 +138,12 @@ describe("compactRecord", () => {
   });
 
   it("when the trim must drop marker lines too, all distilled ids end up on one 'earlier lines compacted' line", async () => {
-    const lines = [L(1, "change", "distilled:t4,distilled:t4:1"), L(2, "change", "distilled:t5,distilled:t5:1"), L(3, "change", "distilled:t6,distilled:t6:1"), L(4, "change", "d")];
+    const lines = [
+      L(1, "change", "distilled:t4,distilled:t4:1"),
+      L(2, "change", "distilled:t5,distilled:t5:1"),
+      L(3, "change", "distilled:t6,distilled:t6:1"),
+      L(4, "change", "d"),
+    ];
     const { store, run } = setup(["## Record", "", ...lines].join("\n"), "task", new Error("model down"));
     expect(await run(200)).toMatchObject({ ok: true });
     const out = await rec(store);
@@ -129,14 +165,26 @@ describe("compactRecord", () => {
 
   it("falls back to the trim when the model output is not shorter", async () => {
     const lines = [L(1, "change", "a"), L(2, "change", "b"), L(3, "change", "c")];
-    const { store, run } = setup(["## Record", "", ...lines].join("\n"), "task", { lines: [{ kind: "change", text: "y".repeat(200), from: ["l1"] }, { kind: "change", text: "z".repeat(200), from: ["l2", "l3"] }] });
+    const { store, run } = setup(["## Record", "", ...lines].join("\n"), "task", {
+      lines: [
+        { kind: "change", text: "y".repeat(200), from: ["l1"] },
+        { kind: "change", text: "z".repeat(200), from: ["l2", "l3"] },
+      ],
+    });
     expect((await run(300)).ok).toBe(true);
     expect((await rec(store)).length).toBeLessThanOrEqual(180);
   });
 });
 
 describe("appendCompacting with a batch bigger than the room", () => {
-  const mk = (n: number, len = 200) => Array.from({ length: n }, (_, i) => ({ at: "2026-01-01T10:00:00Z", src: "alpha", kind: "change" as const, text: `obs ${i} `.padEnd(len, "y"), ids: [`o${i}`] }));
+  const mk = (n: number, len = 200) =>
+    Array.from({ length: n }, (_, i) => ({
+      at: "2026-01-01T10:00:00Z",
+      src: "alpha",
+      kind: "change" as const,
+      text: `obs ${i} `.padEnd(len, "y"),
+      ids: [`o${i}`],
+    }));
   // Stand-in hub: refuses an append that would push the visible Record past the cap, like the real one.
   const setupFull = (kind: "task" | "feature", n: number) => {
     const body = ["## Record", "", ...Array.from({ length: n }, (_, i) => L(i % 10, "change", `old${i}`, "z".repeat(150)))].join("\n");
@@ -148,10 +196,17 @@ describe("appendCompacting with a batch bigger than the room", () => {
       const cap = kind === "feature" ? 4000 : 6000;
       const before = store.items.i!.body;
       const r = await real(id, lines, o);
-      if (r.ok && recordVisibleLength(extractRecord(store.items.i!.body)!) > cap) { store.items.i!.body = before; return { ok: false, code: "log_full" }; }
+      if (r.ok && recordVisibleLength(extractRecord(store.items.i!.body)!) > cap) {
+        store.items.i!.body = before;
+        return { ok: false, code: "log_full" };
+      }
       return r;
     };
-    const engine = { call: async () => { throw new Error("model down"); } } as never;
+    const engine = {
+      call: async () => {
+        throw new Error("model down");
+      },
+    } as never;
     return { store, engine, appends: () => appends };
   };
 

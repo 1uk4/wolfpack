@@ -34,7 +34,11 @@ describe("ActivityTap", () => {
   it("thread busy sends thread-active with its work item, heartbeats every 30 s, and idle stops it", () => {
     const { tap, emitted } = setup();
     tap.onWolfEvent({ type: "thread-status", threadId: "t1", status: "busy" });
-    expect(emitted[0]).toMatchObject({ verb: "thread-active", actor: { kind: "thread", threadId: "t1", title: "Fix the thing" }, target: { kind: "work-item", id: "work-wolfpack-abc" } });
+    expect(emitted[0]).toMatchObject({
+      verb: "thread-active",
+      actor: { kind: "thread", threadId: "t1", title: "Fix the thing" },
+      target: { kind: "work-item", id: "work-wolfpack-abc" },
+    });
     vi.advanceTimersByTime(60_000);
     expect(emitted.map((e) => e.verb)).toEqual(["thread-active", "thread-active", "thread-active"]);
     tap.onWolfEvent({ type: "thread-status", threadId: "t1", status: "idle" });
@@ -89,7 +93,10 @@ describe("ActivityTap", () => {
     tap.onWolfEvent({ type: "thread-updated", thread: { id: "t2", kind: "home", title: "Home", boundWorkItem: "work-x-1" } });
     tap.onWolfEvent({ type: "thread-updated", thread: { id: "t2", kind: "home", title: "Home", boundWorkItem: "work-x-1" } });
     tap.onWolfEvent({ type: "thread-updated", thread: { id: "t2", kind: "home", title: "Home" } });
-    expect(emitted.map((e) => [e.verb, e.target?.id])).toEqual([["bound", "work-x-1"], ["unbound", "work-x-1"]]);
+    expect(emitted.map((e) => [e.verb, e.target?.id])).toEqual([
+      ["bound", "work-x-1"],
+      ["unbound", "work-x-1"],
+    ]);
   });
 
   it("a subagent spawn and finish carry the subagent actor and the parent thread as target", () => {
@@ -110,16 +117,29 @@ describe("ActivityTap", () => {
     tap.onWolfEvent({ type: "thread-updated", thread: { ...c, state: "running" } });
     tap.onWolfEvent({ type: "thread-updated", thread: { ...c, state: "done" } });
     expect(emitted.map((e) => [e.verb, (e as { domain?: string }).domain])).toEqual([
-      ["subagent-spawned", "acme"], ["subagent-finished", "acme"], ["subagent-resumed", "acme"], ["subagent-finished", "acme"],
+      ["subagent-spawned", "acme"],
+      ["subagent-finished", "acme"],
+      ["subagent-resumed", "acme"],
+      ["subagent-finished", "acme"],
     ]);
     expect(emitted[2]).toMatchObject({ actor: { kind: "subagent", subagent: "wolfd-Abc" }, target: { kind: "thread", id: "t1" } });
   });
 
   it("subagent spawn, finish and resume carry the parent thread's workspace", () => {
     const emitted: { verb: string; workspace?: string }[] = [];
-    const tap = new ActivityTap({ emit: (d) => void emitted.push(d as never) }, (id) => threads[id], 30_000, () => 0, (id) => (id === "t1" ? "acme" : undefined));
+    const tap = new ActivityTap(
+      { emit: (d) => void emitted.push(d as never) },
+      (id) => threads[id],
+      30_000,
+      () => 0,
+      (id) => (id === "t1" ? "acme" : undefined),
+    );
     for (const state of ["running", "done", "running"]) tap.onWolfEvent({ type: "thread-updated", thread: { ...threads.c1, state } });
-    expect(emitted.map((e) => [e.verb, e.workspace])).toEqual([["subagent-spawned", "acme"], ["subagent-finished", "acme"], ["subagent-resumed", "acme"]]);
+    expect(emitted.map((e) => [e.verb, e.workspace])).toEqual([
+      ["subagent-spawned", "acme"],
+      ["subagent-finished", "acme"],
+      ["subagent-resumed", "acme"],
+    ]);
   });
 
   it("a subagent without a work item emits no domain", () => {
@@ -138,7 +158,10 @@ describe("ActivityTap", () => {
     const { tap, emitted } = setup();
     tap.onWolfEvent({ type: "card-pending", card: { callId: "k", threadId: "t1" } });
     tap.onWolfEvent({ type: "card-settled", threadId: "t1", callId: "k", outcome: "answered" });
-    expect(emitted.map((e) => [e.verb, e.actor.threadId])).toEqual([["needs-you", "t1"], ["answered", "t1"]]);
+    expect(emitted.map((e) => [e.verb, e.actor.threadId])).toEqual([
+      ["needs-you", "t1"],
+      ["answered", "t1"],
+    ]);
   });
 
   it("each KB tool shape maps to its target: entry read, INDEX/_digest read and bash grep/cat give entry or domain; kb_* args name entry, section or domain", () => {
@@ -167,7 +190,11 @@ describe("ActivityTap", () => {
     tap.onToolStart("t1", "kb_read", { id: "kb-wolfpack-Ab12" });
     tap.onToolStart("t1", "kb_map", { domain: "wolfpack" });
     tap.onToolStart("c1", "kb_search", { domain: "wolfpack", query: "secret words" });
-    expect(emitted.map((e) => e.detail)).toEqual([{ tool: "read", threadKind: "feature" }, { tool: "map", threadKind: "feature" }, { tool: "search", threadKind: "subagent" }]);
+    expect(emitted.map((e) => e.detail)).toEqual([
+      { tool: "read", threadKind: "feature" },
+      { tool: "map", threadKind: "feature" },
+      { tool: "search", threadKind: "subagent" },
+    ]);
   });
 
   it("a finished kb_search sends one target-less kb-read carrying at most 10 hit ids, unthrottled; a failed or empty search sends none", () => {
@@ -177,7 +204,18 @@ describe("ActivityTap", () => {
     tap.onToolEnd("t1", "kb_search", { query: "x" }, lines(2), false); // same thread, same moment: still sent
     tap.onToolEnd("t1", "kb_search", { query: "x" }, "No matching entries.", false);
     tap.onToolEnd("t1", "kb_search", { query: "x" }, lines(2), true);
-    expect(emitted.map((e) => [e.verb, e.target, (e.detail as { hits: string[]; tool: string; threadKind: string }).hits.length, e.detail!.tool, e.detail!.threadKind])).toEqual([["kb-read", undefined, 10, "search", "feature"], ["kb-read", undefined, 2, "search", "feature"]]);
+    expect(
+      emitted.map((e) => [
+        e.verb,
+        e.target,
+        (e.detail as { hits: string[]; tool: string; threadKind: string }).hits.length,
+        e.detail!.tool,
+        e.detail!.threadKind,
+      ]),
+    ).toEqual([
+      ["kb-read", undefined, 10, "search", "feature"],
+      ["kb-read", undefined, 2, "search", "feature"],
+    ]);
   });
 
   it("non-KB paths and commands emit nothing, and a bash command with no read verb or that redirects into the KB is ignored", () => {
@@ -233,7 +271,13 @@ describe("ActivityTap", () => {
 
   it("a successful hand-off sends work-handoff and a thread_review digest sends work-reviewed, both on the feature; refusals, errors and a pending ask send nothing", () => {
     const { tap, emitted } = setup();
-    tap.onToolEnd("t1", "thread_open", { workId: "work-wolfpack-F1" }, "Handed off work-wolfpack-F1: thread feature-work-wolfpack-F1, branch b, created, pointer accepted. It works on its own; do not poll.", false);
+    tap.onToolEnd(
+      "t1",
+      "thread_open",
+      { workId: "work-wolfpack-F1" },
+      "Handed off work-wolfpack-F1: thread feature-work-wolfpack-F1, branch b, created, pointer accepted. It works on its own; do not poll.",
+      false,
+    );
     tap.onToolEnd("t1", "thread_review", { workId: "work-wolfpack-F1" }, "# Review: work-wolfpack-F1 Title", false);
     tap.onToolEnd("t1", "thread_open", { workId: "work-wolfpack-F2" }, "Cannot hand off work-wolfpack-F2: it is a task.", true);
     tap.onToolEnd("t1", "thread_open", { workId: "work-wolfpack-F3" }, "Asked the user to hand off work-wolfpack-F3. Your turn ends here.", false);
@@ -281,7 +325,12 @@ describe("ActivityTap", () => {
 
   it("presence lists each live thread's waiting count, step label and bound item, never content", () => {
     const waiting: Record<string, number> = { t1: 0 };
-    const tap = new ActivityTap({ emit: () => {} }, (id) => threads[id], 30_000, (id) => waiting[id] ?? 0);
+    const tap = new ActivityTap(
+      { emit: () => {} },
+      (id) => threads[id],
+      30_000,
+      (id) => waiting[id] ?? 0,
+    );
     expect(tap.presenceThreads()).toEqual([]);
     tap.onWolfEvent({ type: "thread-status", threadId: "t1", status: "busy" });
     waiting.t1 = 2;

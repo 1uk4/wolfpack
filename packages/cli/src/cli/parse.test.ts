@@ -5,7 +5,18 @@ import { COMMANDS, type Command } from "./table.js";
 
 const noop = async () => {};
 const fixture: Command[] = [
-  { group: "alpha", verb: "go", summary: "go", args: [{ name: "name", required: true }], flags: [{ name: "dry-run", type: "boolean" }, { name: "since", type: "string" }, { name: "set", type: "list" }], run: noop },
+  {
+    group: "alpha",
+    verb: "go",
+    summary: "go",
+    args: [{ name: "name", required: true }],
+    flags: [
+      { name: "dry-run", type: "boolean" },
+      { name: "since", type: "string" },
+      { name: "set", type: "list" },
+    ],
+    run: noop,
+  },
   { group: "demo", summary: "legacy", args: [], flags: [], passthrough: true, legacy: "own parser", run: noop },
 ];
 
@@ -22,7 +33,14 @@ const usageError = (argv: string[], table = fixture) => {
 describe("cli parser", () => {
   it("rejects an empty --flag= value, and an unknown verb's list has no 'undefined'", () => {
     expect(usageError(["alpha", "go", "x", "--since="])).toContain("--since needs a value");
-    const msg = usageError(["demo2", "nope"], [...fixture, { group: "demo2", verb: "a", summary: "a", args: [], flags: [], run: noop }, { group: "demo2", summary: "bare", args: [], flags: [], run: noop }]);
+    const msg = usageError(
+      ["demo2", "nope"],
+      [
+        ...fixture,
+        { group: "demo2", verb: "a", summary: "a", args: [], flags: [], run: noop },
+        { group: "demo2", summary: "bare", args: [], flags: [], run: noop },
+      ],
+    );
     expect(msg).not.toContain("undefined");
   });
   it("rejects an unknown flag instead of dropping it", () => {
@@ -64,7 +82,11 @@ describe("cli parser", () => {
     const exitOf = async (argv: string[]) => {
       const r = parse(argv, COMMANDS);
       if (r.kind !== "run") throw new Error("expected run");
-      try { await r.command.run({ ctx: buildCtx(r.flags), args: r.args, flags: r.flags, rest: r.rest }); } catch (e) { return toExit(e); }
+      try {
+        await r.command.run({ ctx: buildCtx(r.flags), args: r.args, flags: r.flags, rest: r.rest });
+      } catch (e) {
+        return toExit(e);
+      }
       throw new Error("expected a throw");
     };
     expect(await exitOf(["kb", "search", "foo"])).toMatchObject({ code: "not_ready", exitCode: 6, message: "kb search needs the hub kb routes (F8)" });
@@ -113,12 +135,48 @@ describe("cli parser", () => {
   });
 
   it("global flags reach the Ctx", () => {
-    const r = parse(["wolf", "ls", "--hub", "http://x", "--wolf", "alpha", "--workspace", "acme", "--profile", "remote", "--token", "t", "--idempotency-key", "k1", "--json", "-y"], COMMANDS);
+    const r = parse(
+      [
+        "wolf",
+        "ls",
+        "--hub",
+        "http://x",
+        "--wolf",
+        "alpha",
+        "--workspace",
+        "acme",
+        "--profile",
+        "remote",
+        "--token",
+        "t",
+        "--idempotency-key",
+        "k1",
+        "--json",
+        "-y",
+      ],
+      COMMANDS,
+    );
     if (r.kind !== "run") throw new Error("expected run");
     expect(buildCtx(r.flags)).toEqual({
-      hub: "http://x", wolf: "alpha", workspace: "acme", profile: "remote", token: "t", idempotencyKey: "k1", json: true, yes: true,
+      hub: "http://x",
+      wolf: "alpha",
+      workspace: "acme",
+      profile: "remote",
+      token: "t",
+      idempotencyKey: "k1",
+      json: true,
+      yes: true,
     });
-    expect(buildCtx({}, {})).toEqual({ json: false, yes: false, hub: undefined, token: undefined, workspace: undefined, wolf: undefined, profile: undefined, idempotencyKey: undefined });
+    expect(buildCtx({}, {})).toEqual({
+      json: false,
+      yes: false,
+      hub: undefined,
+      token: undefined,
+      workspace: undefined,
+      wolf: undefined,
+      profile: undefined,
+      idempotencyKey: undefined,
+    });
     // --workspace defaults to the spawning thread (wolfd sets WOLFPACK_THREAD_ID in an agent's shell); a flag wins; no thread means none
     expect(buildCtx({}, { WOLFPACK_THREAD_ID: "alpha/home" }).workspace).toBe("alpha/home");
     expect(buildCtx({ workspace: "acme" }, { WOLFPACK_THREAD_ID: "alpha/home" }).workspace).toBe("acme");

@@ -7,18 +7,19 @@ import { useServiceQuery, type QueryShape } from "./hooks";
 
 /** One wolf's threads (every wolf's when `wolf` is omitted), each with its `status`; refreshed on thread events. */
 export function useWolfThreads(wolf?: string): QueryShape<AnyThreadSummary[]> {
-	return useServiceQuery(queries.wolfThreads(useRuntime().client.api, wolf));
+  return useServiceQuery(queries.wolfThreads(useRuntime().client.api, wolf));
 }
 
 /** The ids of a feature's child work items; empty until loaded or with no feature. */
 export function useFeatureChildIds(feature?: string): FeatureChildren {
-	const q = useServiceQuery(feature ? queries.featureChildIds(useRuntime().client.api, feature) : null);
-	return q.data ?? NONE;
+  const api = useRuntime().client.api;
+  const q = useServiceQuery(feature ? queries.featureChildIds(api, feature) : null);
+  return q.data ?? NONE;
 }
 const NONE: FeatureChildren = { ids: [], truncated: false };
 
 /** The one model catalog hook every picker uses (GET /v1/models); undefined until read. With `wolf`, rows carry `reachable` for that wolf's machine. */
 export function useModelCatalog(wolf?: string): QueryShape<ModelRow[]> {
-	const api = useRuntime().client.api;
-	return useServiceQuery(wolf ? queries.wolfModels(api, wolf) : queries.models(api));
+  const api = useRuntime().client.api;
+  return useServiceQuery(wolf ? queries.wolfModels(api, wolf) : queries.models(api));
 }

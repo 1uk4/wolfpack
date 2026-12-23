@@ -14,8 +14,20 @@ beforeEach(() => {
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 const row = (session: string, extra: Partial<UsageEvent> = {}): UsageEvent => ({
-  ts: "2026-12-01T10:00:00.000Z", wolf: "alpha", source: "durable", session, use: "main", provider: "anthropic", billing: "api",
-  model: "m", input: 10, output: 5, cacheRead: 0, cacheWrite: 0, costSource: "unknown", ...extra,
+  ts: "2026-12-01T10:00:00.000Z",
+  wolf: "alpha",
+  source: "durable",
+  session,
+  use: "main",
+  provider: "anthropic",
+  billing: "api",
+  model: "m",
+  input: 10,
+  output: 5,
+  cacheRead: 0,
+  cacheWrite: 0,
+  costSource: "unknown",
+  ...extra,
 });
 
 describe("conversation -> thread lookup for usage", () => {
@@ -35,7 +47,10 @@ describe("conversation -> thread lookup for usage", () => {
 
   it("keeps the map across a restart and drops the conversations of removed threads when it is replaced", () => {
     const f = convThreadsFile(path.join(dir, "den"));
-    createConvThreadMap({ file: f }).replaceAll([{ cid: "1", threadId: "alpha/home" }, { cid: "3", threadId: "alpha/feature-AAAAAAA" }]);
+    createConvThreadMap({ file: f }).replaceAll([
+      { cid: "1", threadId: "alpha/home" },
+      { cid: "3", threadId: "alpha/feature-AAAAAAA" },
+    ]);
     const reopened = createConvThreadMap({ file: f });
     expect(reopened.resolve("conv-3")).toBe("alpha/feature-AAAAAAA");
     reopened.replaceAll([{ cid: "1", threadId: "alpha/home" }]);
@@ -50,8 +65,17 @@ describe("conversation -> thread lookup for usage", () => {
   });
 
   it("groups and filters by thread; a row that already has a thread keeps it", () => {
-    const events = [row("conv-3", { thread: "alpha/feature-AAAAAAA" }), row("conv-3", { thread: "alpha/feature-AAAAAAA" }), row("conv-1", { thread: "alpha/home" }), row("conv-7")];
-    expect(aggregate(events, "thread").rows.map((r) => [r.key, r.calls])).toEqual([["alpha/feature-AAAAAAA", 2], ["(none)", 1], ["alpha/home", 1]]);
+    const events = [
+      row("conv-3", { thread: "alpha/feature-AAAAAAA" }),
+      row("conv-3", { thread: "alpha/feature-AAAAAAA" }),
+      row("conv-1", { thread: "alpha/home" }),
+      row("conv-7"),
+    ];
+    expect(aggregate(events, "thread").rows.map((r) => [r.key, r.calls])).toEqual([
+      ["alpha/feature-AAAAAAA", 2],
+      ["(none)", 1],
+      ["alpha/home", 1],
+    ]);
     expect(aggregate(events, "model", { thread: "alpha/home" }).total.calls).toBe(1);
     const map = createConvThreadMap({ file: convThreadsFile(path.join(dir, "den")) });
     map.record("3", "alpha/other");

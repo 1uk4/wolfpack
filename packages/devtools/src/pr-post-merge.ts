@@ -140,7 +140,9 @@ export async function prPostMerge(opts: PostMergeOptions, deps: PostMergeDeps): 
     }
   }
   if (!currentWolf) {
-    log(`the wolf branch was not touched: this worktree is ${currentBranch ? `on ${currentBranch}, not on a wolf/<name> branch` : "not on a wolf/<name> branch (detached HEAD)"}; run this from your wolf/<name> worktree to fast-forward it`);
+    log(
+      `the wolf branch was not touched: this worktree is ${currentBranch ? `on ${currentBranch}, not on a wolf/<name> branch` : "not on a wolf/<name> branch (detached HEAD)"}; run this from your wolf/<name> worktree to fast-forward it`,
+    );
   }
 
   // 2. Feature branches that were merged into origin/stable: archive the tip, then remove the clean worktree and delete the branch.
@@ -156,7 +158,13 @@ export async function prPostMerge(opts: PostMergeOptions, deps: PostMergeDeps): 
   const provenMerged = (b: string, sha: string): boolean => {
     if (otherTips.has(sha)) return false; // it is where stable or a wolf branch is: nothing of its own
     const reflog = git(["reflog", "show", "--format=%H%x09%gs", `refs/heads/${b}`]);
-    const entries = reflog.code === 0 ? reflog.out.split("\n").map((x) => x.trim()).filter(Boolean) : [];
+    const entries =
+      reflog.code === 0
+        ? reflog.out
+            .split("\n")
+            .map((x) => x.trim())
+            .filter(Boolean)
+        : [];
     // A reflog that only shows movement (fast-forward, reset, merge) is not enough: the branch needs a commit of its own.
     // "commit", "commit (merge)", "commit (amend)" and "commit (initial)" all start with "commit".
     if (entries.length) return entries.some((e) => (e.split("\t")[1] ?? "").startsWith("commit"));

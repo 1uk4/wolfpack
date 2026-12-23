@@ -17,19 +17,34 @@ describe("watcher", () => {
       onFlush: (paths) => flushes.push([...paths].sort()),
       clock: {
         now: () => t,
-        setTimeout: (fn, ms) => { const h = { at: t + ms, fn }; timers.push(h); return h; },
-        clearTimeout: (h) => { timers.splice(timers.indexOf(h as never), 1); },
+        setTimeout: (fn, ms) => {
+          const h = { at: t + ms, fn };
+          timers.push(h);
+          return h;
+        },
+        clearTimeout: (h) => {
+          timers.splice(timers.indexOf(h as never), 1);
+        },
       },
-      watch: (_root, cb) => { fire = (p) => cb(p); return { close() {} }; },
+      watch: (_root, cb) => {
+        fire = (p) => cb(p);
+        return { close() {} };
+      },
     });
     const advance = (to: number) => {
       while (timers.length && Math.min(...timers.map((x) => x.at)) <= to) {
         timers.sort((a, b) => a.at - b.at);
-        const n = timers.shift()!; t = n.at; n.fn();
+        const n = timers.shift()!;
+        t = n.at;
+        n.fn();
       }
       t = to;
     };
-    for (let i = 0; i < 100; i++) { fire(`f${i}.txt`); fire("node_modules/x.js"); advance(i * 10); }
+    for (let i = 0; i < 100; i++) {
+      fire(`f${i}.txt`);
+      fire("node_modules/x.js");
+      advance(i * 10);
+    }
     advance(1000);
     expect(flushes.length).toBeLessThanOrEqual(4);
     expect(flushes.flat().length).toBe(100);
@@ -47,7 +62,10 @@ describe("watcher", () => {
       writeFileSync(join(root, "w.txt"), "x\n");
       await new Promise<void>((resolve, reject) => {
         const to = setTimeout(() => reject(new Error("no change event")), 4000);
-        tracker.on("change", () => { clearTimeout(to); resolve(); });
+        tracker.on("change", () => {
+          clearTimeout(to);
+          resolve();
+        });
       });
       expect(tracker.getSet(set.id)!.files).toEqual([{ path: "w.txt", status: "M", added: 0, removed: 0, binary: false, source: "watcher" }]);
       await tracker.closeThread("t");
@@ -68,7 +86,16 @@ describe("watcher on linux (per-directory watches)", () => {
   it("puts no watch on ignored directories", async () => {
     const root = mk();
     const watched: string[] = [];
-    const w = createWatcher({ root, platform: "linux", isIgnored, onFlush: () => {}, watchDir: (d) => { watched.push(d.slice(root.length)); return { close() {} }; } });
+    const w = createWatcher({
+      root,
+      platform: "linux",
+      isIgnored,
+      onFlush: () => {},
+      watchDir: (d) => {
+        watched.push(d.slice(root.length));
+        return { close() {} };
+      },
+    });
     await settle();
     expect(watched.sort()).toEqual(["", "/src", "/src/deep"]);
     expect(w.mode()).toBe("dirs");
@@ -81,10 +108,23 @@ describe("watcher on linux (per-directory watches)", () => {
     const logs: string[] = [];
     const flushes: string[][] = [];
     const timers: (() => void)[] = [];
-    const clock = { now: () => 0, setTimeout: (fn: () => void) => { timers.push(fn); return fn; }, clearTimeout: () => {} };
+    const clock = {
+      now: () => 0,
+      setTimeout: (fn: () => void) => {
+        timers.push(fn);
+        return fn;
+      },
+      clearTimeout: () => {},
+    };
     const w = createWatcher({
-      root, platform: "linux", isIgnored, budget: 2, clock, log: (m) => logs.push(m),
-      pollPaths: () => [join(root, "src/a.ts")], onFlush: (p) => flushes.push([...p]),
+      root,
+      platform: "linux",
+      isIgnored,
+      budget: 2,
+      clock,
+      log: (m) => logs.push(m),
+      pollPaths: () => [join(root, "src/a.ts")],
+      onFlush: (p) => flushes.push([...p]),
       watchDir: () => ({ close() {} }),
     });
     await settle();
@@ -95,7 +135,16 @@ describe("watcher on linux (per-directory watches)", () => {
     expect(flushes).toEqual([[join(root, "src/a.ts")]]);
     w.close();
 
-    const full = createWatcher({ root, platform: "linux", isIgnored, onFlush: () => {}, log: () => {}, watchDir: () => { throw Object.assign(new Error("full"), { code: "ENOSPC" }); } });
+    const full = createWatcher({
+      root,
+      platform: "linux",
+      isIgnored,
+      onFlush: () => {},
+      log: () => {},
+      watchDir: () => {
+        throw Object.assign(new Error("full"), { code: "ENOSPC" });
+      },
+    });
     await settle();
     expect(full.mode()).toBe("poll");
     full.close();

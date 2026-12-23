@@ -28,7 +28,8 @@ const ISO_TIMESTAMP = new RegExp(`${ISO_DATE}[ T]\\d{2}:\\d{2}`, "g");
 const SESSION_WORDS = /\b(?:today|yesterday|tonight|this (?:session|morning|afternoon|evening)|earlier today|just now|just (?:fixed|added|shipped))\b/gi;
 const COMMIT_HASH = /\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b/g;
 const DATE_LABEL_LINE = /^\W*(?:date|started|ended|finished|session|time)\W*:/i;
-const PAST_BULLET = /^\s*[-*]\s+(?:\*\*)?(?:fixed|added|removed|implemented|created|updated|deployed|merged|ran|completed|renamed|moved|changed|refactored|wrote|built|tested|committed|pushed|installed|configured|deleted|investigated|debugged|discovered|found)\b/i;
+const PAST_BULLET =
+  /^\s*[-*]\s+(?:\*\*)?(?:fixed|added|removed|implemented|created|updated|deployed|merged|ran|completed|renamed|moved|changed|refactored|wrote|built|tested|committed|pushed|installed|configured|deleted|investigated|debugged|discovered|found)\b/i;
 const BULLET = /^\s*[-*]\s+\S/;
 
 /** Score a topic. Title and summary are checked too: a dated title is the clearest tell. */
@@ -45,7 +46,10 @@ export function assessTopic(topic: { title?: string; summary?: string; body: str
   let inFence = false;
   const prose: string[] = [];
   for (const l of lines) {
-    if (/^\s*```/.test(l)) { inFence = !inFence; continue; }
+    if (/^\s*```/.test(l)) {
+      inFence = !inFence;
+      continue;
+    }
     if (!inFence) prose.push(l);
   }
   const text = prose.join("\n");
@@ -82,7 +86,12 @@ export function assessTopic(topic: { title?: string; summary?: string; body: str
 
 /** Whitespace/punctuation/case-insensitive form of a body. */
 export function normalizeBody(body: string): string {
-  return body.toLowerCase().replace(/[^\p{L}\p{N}\n]+/gu, " ").replace(/ *\n */g, "\n").replace(/\n+/g, "\n").trim();
+  return body
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\n]+/gu, " ")
+    .replace(/ *\n */g, "\n")
+    .replace(/\n+/g, "\n")
+    .trim();
 }
 
 /** Share of changed lines at or below which a re-promote is not worth emitting. */
@@ -105,7 +114,10 @@ export function isTrivialChange(prev: string, next: string): boolean {
   let common = 0;
   for (const l of bl) {
     const n = counts.get(l) ?? 0;
-    if (n > 0) { common++; counts.set(l, n - 1); }
+    if (n > 0) {
+      common++;
+      counts.set(l, n - 1);
+    }
   }
   return (total - common) / total <= TRIVIAL_CHANGE_RATIO;
 }

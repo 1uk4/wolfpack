@@ -42,7 +42,8 @@ export function memoryRoutes(): RouteDef[] {
         const { svc } = c;
         const actions = svc.memoryOps.actions();
         // Consolidate shares the promote queue: refuse now rather than hold the request behind a long job.
-        if (actions.isBusy() || actions.isConsolidating?.() || svc.memoryOps.consolidating()) throw new HttpError("memory_busy", "a promote or consolidation is running; retry when it finishes");
+        if (actions.isBusy() || actions.isConsolidating?.() || svc.memoryOps.consolidating())
+          throw new HttpError("memory_busy", "a promote or consolidation is running; retry when it finishes");
         // A consolidation takes minutes: start it, answer at once, report the outcome as consolidate_finished.
         const jobId = `consolidate-${randomUUID().slice(0, 8)}`;
         svc.memoryOps.setConsolidating({ jobId });
@@ -73,7 +74,7 @@ export function memoryRoutes(): RouteDef[] {
             svc.memoryOps.emit({ type: "consolidate_finished", domain: "memory", target: { kind: "session" }, jobId, error: message });
           });
         const body: ConsolidateStartedResponse = { jobId };
-        return c.json( 202, body);
+        return c.json(202, body);
       },
     },
     {
@@ -81,10 +82,10 @@ export function memoryRoutes(): RouteDef[] {
       wolfScoped: true,
       handler: async (c) => {
         const { svc } = c;
-                const { state, reason } = svc.memory.memoryState(svc.memoryOps.readInput());
+        const { state, reason } = svc.memory.memoryState(svc.memoryOps.readInput());
         if (state === "inert" || state === "off") throw new HttpError("memory_unavailable", reason);
         const doc = svc.opts.configFile ? svc.settingsStore()!.rawDoc().doc : {};
-        return c.json( 200, await buildMemoryPlan({ ...svc.memoryOps.planContext(), doc, den: svc.opts.den!, query: Object.fromEntries(c.url.searchParams) }));
+        return c.json(200, await buildMemoryPlan({ ...svc.memoryOps.planContext(), doc, den: svc.opts.den!, query: Object.fromEntries(c.url.searchParams) }));
       },
     },
     {
@@ -92,13 +93,18 @@ export function memoryRoutes(): RouteDef[] {
       wolfScoped: true,
       handler: async (c) => {
         const { svc } = c;
-                const thread = c.url.searchParams.get("thread");
+        const thread = c.url.searchParams.get("thread");
         // The binding is per conversation: the asked thread's, else home's.
         const t = thread !== null ? svc.checkThread(thread) : svc.threads.home();
         const bound = svc.opts.den ? await svc.memory.readBound(svc.opts.den, t.conv.id, svc.opts.work ?? {}) : null;
-        const status = await svc.memory.readMemoryStatus(svc.memoryOps.readInput(), svc.memoryOps.lastPromote(), bound, (svc.opts.den ? svc.memoryOps.actionsFor()?.promotingJob?.() : null) ?? null);
+        const status = await svc.memory.readMemoryStatus(
+          svc.memoryOps.readInput(),
+          svc.memoryOps.lastPromote(),
+          bound,
+          (svc.opts.den ? svc.memoryOps.actionsFor()?.promotingJob?.() : null) ?? null,
+        );
         const consolidating = svc.memoryOps.consolidating() ?? (svc.opts.den && svc.memoryOps.actionsFor()?.isConsolidating?.() ? { jobId: "auto" } : null);
-        return c.json( 200, { ...status, ...(consolidating ? { consolidating } : {}), lastConsolidate: svc.memoryOps.lastConsolidate() });
+        return c.json(200, { ...status, ...(consolidating ? { consolidating } : {}), lastConsolidate: svc.memoryOps.lastConsolidate() });
       },
     },
     {
@@ -106,7 +112,7 @@ export function memoryRoutes(): RouteDef[] {
       wolfScoped: true,
       handler: async (c) => {
         const { svc } = c;
-                if (!svc.opts.wolfHome) throw new HttpError("not_found", "this wolf has no home to keep frames in");
+        if (!svc.opts.wolfHome) throw new HttpError("not_found", "this wolf has no home to keep frames in");
         const framePath = c.url.searchParams.get("path");
         // A cheap version for pollers: the file's mtime and size. A matching If-None-Match is a 304 without reading the file.
         const st = await statFrame(svc.opts.wolfHome, framePath);
@@ -136,14 +142,14 @@ export function memoryRoutes(): RouteDef[] {
       wolfScoped: true,
       handler: async (c) => {
         const { svc } = c;
-                if (!svc.memory.isTopicId(c.params.id)) throw new HttpError("invalid_request", "malformed topic id");
+        if (!svc.memory.isTopicId(c.params.id)) throw new HttpError("invalid_request", "malformed topic id");
         const scope = c.url.searchParams.get("scope");
         if (scope !== null && scope !== "den" && scope !== "session") throw new HttpError("invalid_request", "scope must be den or session");
         const { state, reason } = svc.memory.memoryState(svc.memoryOps.readInput());
         if (state === "inert" || state === "off") throw new HttpError("memory_unavailable", reason);
         const topic = svc.memory.readMemoryTopic(svc.opts.den!, c.params.id, scope ?? undefined);
         if (!topic) throw new HttpError("not_found", `topic ${c.params.id}`);
-        return c.json( 200, topic);
+        return c.json(200, topic);
       },
     },
     {
@@ -151,11 +157,20 @@ export function memoryRoutes(): RouteDef[] {
       wolfScoped: true,
       handler: async (c) => {
         const { svc } = c;
-                const rawLimit = c.url.searchParams.get("limit");
+        const rawLimit = c.url.searchParams.get("limit");
         if (rawLimit !== null && !/^[1-9]\d{0,6}$/.test(rawLimit)) throw new HttpError("invalid_request", "limit must be a positive integer");
         const { state, reason } = svc.memory.memoryState(svc.memoryOps.readInput());
         if (state === "inert" || state === "off") throw new HttpError("memory_unavailable", reason);
-        return c.json( 200, await svc.memory.readMemoryObservations(svc.opts.den!, rawLimit === null ? undefined : Number(rawLimit), svc.opts.work ?? {}, Date.now(), c.url.searchParams.get("cursor")));
+        return c.json(
+          200,
+          await svc.memory.readMemoryObservations(
+            svc.opts.den!,
+            rawLimit === null ? undefined : Number(rawLimit),
+            svc.opts.work ?? {},
+            Date.now(),
+            c.url.searchParams.get("cursor"),
+          ),
+        );
       },
     },
     {
@@ -163,11 +178,17 @@ export function memoryRoutes(): RouteDef[] {
       wolfScoped: true,
       handler: async (c) => {
         const { svc } = c;
-                const { state, reason } = svc.memory.memoryState(svc.memoryOps.readInput());
+        const { state, reason } = svc.memory.memoryState(svc.memoryOps.readInput());
         if (state === "inert" || state === "off") throw new HttpError("memory_unavailable", reason);
         const rawTopicLimit = c.url.searchParams.get("limit");
         if (rawTopicLimit !== null && !/^[1-9]\d{0,6}$/.test(rawTopicLimit)) throw new HttpError("invalid_request", "limit must be a positive integer");
-        return c.json( 200, svc.memory.readSessionTopics(svc.opts.den!, { ...(rawTopicLimit === null ? {} : { limit: Number(rawTopicLimit) }), cursor: c.url.searchParams.get("cursor") }));
+        return c.json(
+          200,
+          svc.memory.readSessionTopics(svc.opts.den!, {
+            ...(rawTopicLimit === null ? {} : { limit: Number(rawTopicLimit) }),
+            cursor: c.url.searchParams.get("cursor"),
+          }),
+        );
       },
     },
     {
@@ -175,13 +196,13 @@ export function memoryRoutes(): RouteDef[] {
       wolfScoped: true,
       handler: async (c) => {
         const { svc } = c;
-                if (!svc.memory.isTopicId(c.params.id)) throw new HttpError("invalid_request", "malformed topic id");
+        if (!svc.memory.isTopicId(c.params.id)) throw new HttpError("invalid_request", "malformed topic id");
         const body = KeepLocalBodySchema.safeParse(await c.body());
         if (!body.success) throw new HttpError("invalid_request", "body must be {keepLocal: boolean}");
         const { state, reason } = svc.memory.memoryState(svc.memoryOps.readInput());
         if (state === "inert" || state === "off") throw new HttpError("memory_unavailable", reason);
         if (!svc.memory.setTopicKeepLocal(svc.opts.den!, c.params.id, body.data.keepLocal)) throw new HttpError("not_found", `topic ${c.params.id}`);
-        return c.json( 200, { id: c.params.id, keepLocal: body.data.keepLocal });
+        return c.json(200, { id: c.params.id, keepLocal: body.data.keepLocal });
       },
     },
     {
@@ -189,9 +210,9 @@ export function memoryRoutes(): RouteDef[] {
       wolfScoped: true,
       handler: async (c) => {
         const { svc } = c;
-                const { state, reason } = svc.memory.memoryState(svc.memoryOps.readInput());
+        const { state, reason } = svc.memory.memoryState(svc.memoryOps.readInput());
         if (state === "inert" || state === "off") throw new HttpError("memory_unavailable", reason);
-        return c.json( 200, await svc.memory.readMemoryTree(svc.opts.den!, svc.opts.work ?? {}));
+        return c.json(200, await svc.memory.readMemoryTree(svc.opts.den!, svc.opts.work ?? {}));
       },
     },
     {
@@ -199,12 +220,15 @@ export function memoryRoutes(): RouteDef[] {
       wolfScoped: true,
       handler: async (c) => {
         const { svc } = c;
-                if (c.params.workId !== "den" && !svc.memory.isWorkId(c.params.workId)) throw new HttpError("invalid_request", "malformed work id");
+        if (c.params.workId !== "den" && !svc.memory.isWorkId(c.params.workId)) throw new HttpError("invalid_request", "malformed work id");
         const rawLimit = c.url.searchParams.get("limit");
         if (rawLimit !== null && !/^[1-9]\d{0,6}$/.test(rawLimit)) throw new HttpError("invalid_request", "limit must be a positive integer");
         const { state, reason } = svc.memory.memoryState(svc.memoryOps.readInput());
         if (state === "inert" || state === "off") throw new HttpError("memory_unavailable", reason);
-        return c.json( 200, await svc.memory.readMemoryNode(svc.opts.den!, c.params.workId, svc.opts.work ?? {}, rawLimit === null ? undefined : Number(rawLimit)));
+        return c.json(
+          200,
+          await svc.memory.readMemoryNode(svc.opts.den!, c.params.workId, svc.opts.work ?? {}, rawLimit === null ? undefined : Number(rawLimit)),
+        );
       },
     },
     {
@@ -222,7 +246,7 @@ export function memoryRoutes(): RouteDef[] {
         // is not an unhandled rejection.
         if (start.status === "started") start.done.catch(() => {});
         const body: PromoteResponse = { jobId: start.jobId, status: start.status };
-        return c.json( 202, body);
+        return c.json(202, body);
       },
     },
   ];

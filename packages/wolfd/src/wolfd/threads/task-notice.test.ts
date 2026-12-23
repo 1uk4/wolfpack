@@ -10,13 +10,22 @@ import { pendingNotices, pendingTaskNotice, stripTaskNotice, withTaskNotice, typ
 let den: string;
 let items: Map<string, { item: WorkItemLite; body: string }>;
 const reader: TaskNoticeReader = {
-  async get(id) { return items.get(id); },
-  async children(_d, featureId) { return [...items.values()].map((v) => v.item).filter((i) => i.partOf === featureId); },
+  async get(id) {
+    return items.get(id);
+  },
+  async children(_d, featureId) {
+    return [...items.values()].map((v) => v.item).filter((i) => i.partOf === featureId);
+  },
 };
 const put = (id: string, o: Partial<WorkItemLite>, body = "") => items.set(id, { item: { id, stage: "plan", domain: "wolfpack", ...o }, body });
-const bind = (cid: string, workId: string | null) => createFocusStore(den).setForConversation(Number(cid), workId ? { workspace: "wolfpack", itemId: workId, since: "2026-12-01T09:00:00Z" } : null);
+const bind = (cid: string, workId: string | null) =>
+  createFocusStore(den).setForConversation(Number(cid), workId ? { workspace: "wolfpack", itemId: workId, since: "2026-12-01T09:00:00Z" } : null);
 /** One boundary: the notice text, committed as a delivered message would. */
-const boundary = async (cid = "1") => { const n = await pendingTaskNotice(den, cid, reader); n.commit(); return n.text; };
+const boundary = async (cid = "1") => {
+  const n = await pendingTaskNotice(den, cid, reader);
+  n.commit();
+  return n.text;
+};
 
 beforeEach(() => {
   den = mkdtempSync(join(tmpdir(), "tn-"));
@@ -97,15 +106,31 @@ describe("task-update notice", () => {
 
   it("a failed parent read keeps the baseline (no false Record update); a failed children read keeps the old counts", async () => {
     await boundary();
-    const failing: TaskNoticeReader = { ...reader, async get(id) { if (id === "F") throw new Error("boom"); return items.get(id); } };
+    const failing: TaskNoticeReader = {
+      ...reader,
+      async get(id) {
+        if (id === "F") throw new Error("boom");
+        return items.get(id);
+      },
+    };
     const n = await pendingTaskNotice(den, "1", failing);
     expect(n.text).toBe("");
-    const partial: TaskNoticeReader = { ...reader, async children() { throw new Error("boom"); } };
+    const partial: TaskNoticeReader = {
+      ...reader,
+      async children() {
+        throw new Error("boom");
+      },
+    };
     expect((await pendingTaskNotice(den, "1", partial)).text).toBe("");
     items.get("T2")!.item.stage = "shipped";
     expect(await boundary()).toBe("Task update: 1/3 tasks shipped");
     items.get("F")!.body = "feature record";
-    const down: TaskNoticeReader = { ...reader, async get(id) { return id === "F" ? undefined : items.get(id); } };
+    const down: TaskNoticeReader = {
+      ...reader,
+      async get(id) {
+        return id === "F" ? undefined : items.get(id);
+      },
+    };
     expect((await pendingTaskNotice(den, "1", down)).text).toBe("");
     expect(await boundary()).toBe("Task update: Record updated");
   });
@@ -139,7 +164,9 @@ describe("context update line", () => {
     memory.v = "- a.md [x] -- one\n- b.md [x] -- two";
     await render(cid, first);
   };
-  beforeEach(() => { memory.v = "- a.md [x] -- one"; });
+  beforeEach(() => {
+    memory.v = "- a.md [x] -- one";
+  });
 
   it("rides after the task update, one commit marks both delivered, and the history strips both", async () => {
     await boundary(); // baseline for the bound task

@@ -12,8 +12,16 @@ afterAll(() => rmSync(root, { recursive: true, force: true }));
 const make = (topic: string, hint?: string) => {
   const body = `Body of ${topic}.`;
   const json: Record<string, unknown> = {
-    from: "my-host-2", denTopicId: topic, change: "create", contentHash: contentHash(body), prevHash: null,
-    summary: "Summary line.", submitted: "2026-10-01 12:00", body, origin: "crawl", sourcePath: "/src",
+    from: "my-host-2",
+    denTopicId: topic,
+    change: "create",
+    contentHash: contentHash(body),
+    prevHash: null,
+    summary: "Summary line.",
+    submitted: "2026-10-01 12:00",
+    body,
+    origin: "crawl",
+    sourcePath: "/src",
     domainHint: hint ?? "personal",
   };
   return { text: JSON.stringify(json), json };

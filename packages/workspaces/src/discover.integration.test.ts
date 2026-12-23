@@ -4,7 +4,10 @@ import { listRepos } from "./discover.js";
 import { makeTempRepo, type TempRepo } from "./temp-repo.js";
 
 let repo: TempRepo | undefined;
-afterEach(() => { repo?.cleanup(); repo = undefined; });
+afterEach(() => {
+  repo?.cleanup();
+  repo = undefined;
+});
 
 describe("listRepos with linked worktrees", () => {
   it("reports the main repo once and skips its linked worktrees", () => {
@@ -19,7 +22,12 @@ describe("listRepos with linked worktrees", () => {
     const other = makeTempRepo("elsewhere");
     try {
       other.git(["worktree", "add", "-q", "-b", "feat-x", join(repo.base, "feat-x")]);
-      expect(listRepos(repo.base)).toEqual([{ name: "feat-x", rel: "feat-x", kind: "git" }, { name: "home", rel: "home", kind: "git" }]);
-    } finally { other.cleanup(); }
+      expect(listRepos(repo.base)).toEqual([
+        { name: "feat-x", rel: "feat-x", kind: "git" },
+        { name: "home", rel: "home", kind: "git" },
+      ]);
+    } finally {
+      other.cleanup();
+    }
   });
 });

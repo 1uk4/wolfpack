@@ -53,11 +53,20 @@ export interface CardsPort {
 }
 
 export const cardAnswersOf = (ready: readonly ReadyAnswer[]) => ({
-  cards: ready.map(({ callId: id, answers: a, skipped, note }) => ({ callId: id, answers: a, ...(skipped ? { skipped } : {}), ...(note && (note.text || note.attachments?.length) ? { note } : {}) })),
+  cards: ready.map(({ callId: id, answers: a, skipped, note }) => ({
+    callId: id,
+    answers: a,
+    ...(skipped ? { skipped } : {}),
+    ...(note && (note.text || note.attachments?.length) ? { note } : {}),
+  })),
 });
 
 /** What a superseded paged card had reached: rides on its card-settled event. */
-export interface SettledProgress { pageAnswers?: CardAnswers; pagesDone: number; draft?: CardAnswers }
+export interface SettledProgress {
+  pageAnswers?: CardAnswers;
+  pagesDone: number;
+  draft?: CardAnswers;
+}
 
 export class ThreadCardOps {
   private readonly cards: CardTracker;
@@ -119,11 +128,15 @@ export class ThreadCardOps {
     // The partial answers AND the text typed for the current page (draft) travel with the note: a draft is not "unanswered".
     if (!p.card.paged) return base;
     // Only images that will actually travel with the message are mentioned in the note.
-    const draft = p.draft && Object.fromEntries(Object.entries(p.draft).map(([id, a]) => {
-      const { attachments: _drop, ...rest } = a as { attachments?: string[] };
-      const live = this.liveAttachments(attachmentIds(a));
-      return [id, live.length ? { ...rest, attachments: live } : rest];
-    })) as CardAnswers | undefined;
+    const draft =
+      p.draft &&
+      (Object.fromEntries(
+        Object.entries(p.draft).map(([id, a]) => {
+          const { attachments: _drop, ...rest } = a as { attachments?: string[] };
+          const live = this.liveAttachments(attachmentIds(a));
+          return [id, live.length ? { ...rest, attachments: live } : rest];
+        }),
+      ) as CardAnswers | undefined);
     return { ...base, paged: true, detail: askSupersedeDetail(p.card, p.pageAnswers, p.reached ?? 0, draft) };
   }
 
@@ -143,12 +156,14 @@ export class ThreadCardOps {
     }
     if (!pending.card.paged) throw new HttpError("invalid_request", `card ${callId} is not a paged questionnaire`);
     const n = pending.card.steps?.length ?? 1;
-    if (page !== undefined && (!Number.isInteger(page) || page < 0 || page >= n)) throw new HttpError("invalid_request", `page ${page} is out of range (0-${n - 1})`);
+    if (page !== undefined && (!Number.isInteger(page) || page < 0 || page >= n))
+      throw new HttpError("invalid_request", `page ${page} is out of range (0-${n - 1})`);
     return pending;
   }
 
   private checkStepsKey(pending: PendingCard, key: string | undefined): void {
-    if (key !== undefined && key !== stepsKey(pending.card)) throw new HttpError("conflict", `the pages of card ${pending.callId} changed (ask_revise); reload the questionnaire`);
+    if (key !== undefined && key !== stepsKey(pending.card))
+      throw new HttpError("conflict", `the pages of card ${pending.callId} changed (ask_revise); reload the questionnaire`);
   }
 
   /** The draft changed: tell every client (card-pending with the full card) and wake waiters. */
@@ -196,7 +211,9 @@ export class ThreadCardOps {
     this.pagedCard(callId);
     const ids = [...new Set(body.attachments ?? [])];
     if (ids.length > 0 && !this.host.den) throw new HttpError("invalid_request", "this wolf has no den to read attachments from");
-    const problem = this.cards.setNote(callId, { ...(body.text ? { text: body.text } : {}), ...(ids.length ? { attachments: ids } : {}) }, (id) => attachmentExists(this.host.den!, this.id, id));
+    const problem = this.cards.setNote(callId, { ...(body.text ? { text: body.text } : {}), ...(ids.length ? { attachments: ids } : {}) }, (id) =>
+      attachmentExists(this.host.den!, this.id, id),
+    );
     if (problem === "not_found") throw new HttpError("not_found", `card ${callId}`);
     if (problem) throw new HttpError("invalid_request", problem);
     this.draftChanged(callId);
@@ -218,13 +235,21 @@ export class ThreadCardOps {
     const shown = new Set(visibleFields(card, merged).map((f) => f.id));
     const answers = Object.fromEntries(Object.entries(merged).filter(([id]) => shown.has(id)));
     const missing = card.fields.filter((f) => shown.has(f.id) && !f.optional && answers[f.id] === undefined);
-    if (missing.length) throw new HttpError("invalid_request", `required question${missing.length === 1 ? "" : "s"} not answered: ${missing.map((f) => `Q${nums.get(f.id)} "${f.label}"`).join(", ")}`);
+    if (missing.length)
+      throw new HttpError(
+        "invalid_request",
+        `required question${missing.length === 1 ? "" : "s"} not answered: ${missing.map((f) => `Q${nums.get(f.id)} "${f.label}"`).join(", ")}`,
+      );
     const bad = validateAnswers(card, answers);
     if (bad) throw new HttpError("invalid_request", bad);
     const noteIds = [...new Set(body.note?.attachments ?? [])];
     if (body.note) {
       if (noteIds.length > 0 && !this.host.den) throw new HttpError("invalid_request", "this wolf has no den to read attachments from");
-      const problem = this.cards.setNote(callId, { ...(body.note.text ? { text: body.note.text } : {}), ...(noteIds.length ? { attachments: noteIds } : {}) }, (id) => attachmentExists(this.host.den!, this.id, id));
+      const problem = this.cards.setNote(
+        callId,
+        { ...(body.note.text ? { text: body.note.text } : {}), ...(noteIds.length ? { attachments: noteIds } : {}) },
+        (id) => attachmentExists(this.host.den!, this.id, id),
+      );
       if (problem && problem !== "not_found") throw new HttpError("invalid_request", problem);
     }
     // Synchronous from here to the claim: a concurrent submit finds the card claimed (409).
@@ -311,15 +336,27 @@ export class ThreadCardOps {
         omitted += fresh.length - ids.length;
         left -= ids.length;
         for (const id of ids) seen.add(id);
-        if (ids.length) parts.push(...this.imagesFor(`Images the user attached to the unsubmitted answer of "${f.label}" (call ${p.callId}, question ${f.id}):`, ids));
+        if (ids.length)
+          parts.push(...this.imagesFor(`Images the user attached to the unsubmitted answer of "${f.label}" (call ${p.callId}, question ${f.id}):`, ids));
       }
     }
-    if (omitted > 0) parts.push({ type: "text" as const, text: `${omitted} more image${omitted === 1 ? " was" : "s were"} not sent (the limit is ${ATTACHMENT_MAX_PER_SUBMIT} per message).` });
+    if (omitted > 0)
+      parts.push({
+        type: "text" as const,
+        text: `${omitted} more image${omitted === 1 ? " was" : "s were"} not sent (the limit is ${ATTACHMENT_MAX_PER_SUBMIT} per message).`,
+      });
     return parts;
   }
 
   /** "Answering Qn": hold typed text and/or uploaded images as that question's answer (not a chat message, supersedes nothing). */
-  bindCardText(callId: string, qid: string, text: string, attachments: readonly string[] = [], multi?: { picked: string[]; others: string[] }, stepsKey?: string): void {
+  bindCardText(
+    callId: string,
+    qid: string,
+    text: string,
+    attachments: readonly string[] = [],
+    multi?: { picked: string[]; others: string[] },
+    stepsKey?: string,
+  ): void {
     // Same answers as save and note: 409 while the submit is in flight, 409 for other pages than the client saw.
     this.checkStepsKey(this.pagedCard(callId), stepsKey);
     const ids = [...new Set(attachments)];
@@ -346,7 +383,11 @@ export class ThreadCardOps {
 
   persistSuperseded(): void {
     if (!this.host.den) return;
-    try { saveSuperseded(this.host.den, this.id, this.supersededProgress); } catch (e) { this.host.onError(e); }
+    try {
+      saveSuperseded(this.host.den, this.id, this.supersededProgress);
+    } catch (e) {
+      this.host.onError(e);
+    }
   }
 
   private closeSuperseded(ids: readonly string[], progress: ReadonlyMap<string, SettledProgress> = new Map()): void {
@@ -376,7 +417,11 @@ export class ThreadCardOps {
     if (ids.length === 0) return;
     if (heldDiscarded.length > 0) {
       const turnId = this.port.running()?.turnId;
-      this.port.emit({ type: "error", ...(turnId ? { turnId } : {}), message: `Your message replaced ${ids.length === 1 ? "the pending question" : "the pending questions"}; the saved answer${heldDiscarded.length === 1 ? "" : "s"} (call ${heldDiscarded.join(", ")}) ${heldDiscarded.length === 1 ? "was" : "were"} discarded.` });
+      this.port.emit({
+        type: "error",
+        ...(turnId ? { turnId } : {}),
+        message: `Your message replaced ${ids.length === 1 ? "the pending question" : "the pending questions"}; the saved answer${heldDiscarded.length === 1 ? "" : "s"} (call ${heldDiscarded.join(", ")}) ${heldDiscarded.length === 1 ? "was" : "were"} discarded.`,
+      });
     }
     this.superseded();
     for (const [id, pr] of progress) this.supersededProgress.set(id, pr);
@@ -394,7 +439,11 @@ export class ThreadCardOps {
     const pending = this.cards.get(callId);
     if (!pending) throw new HttpError("not_found", `card ${callId}`);
     this.checkCardTool(pending, tool);
-    if (pending.card.paged) throw new HttpError("invalid_request", `card ${callId} is a paged questionnaire: save its pages as drafts (saveCardPage) and send them once (submitCard)`);
+    if (pending.card.paged)
+      throw new HttpError(
+        "invalid_request",
+        `card ${callId} is a paged questionnaire: save its pages as drafts (saveCardPage) and send them once (submitCard)`,
+      );
     const bad = validateAnswers(pending.card, rawAnswers);
     if (bad) throw new HttpError("invalid_request", bad);
     const answers = dropHiddenAnswers(pending.card, rawAnswers);

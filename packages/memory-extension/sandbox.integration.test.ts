@@ -39,7 +39,8 @@ function stubEngine(): { engine: Engine; calls: string[] } {
     call: async (step: string, schema: { parse: (v: unknown) => unknown }) => {
       calls.push(step);
       if (step === "classify") return schema.parse({ observations: [{ timestamp: "2026-10-25 10:00", content: "Cache session lookups for five minutes" }] });
-      if (step === "workRecord") return schema.parse({ decisions: [{ decision: "Cache five minutes", why: "hot path" }], changes: [], findings: [], problems: [] });
+      if (step === "workRecord")
+        return schema.parse({ decisions: [{ decision: "Cache five minutes", why: "hot path" }], changes: [], findings: [], problems: [] });
       throw new Error(`unexpected step ${step}`);
     },
   } as unknown as Engine;
@@ -182,7 +183,11 @@ describe("sandbox over a snapshot", { timeout: 20_000 }, () => {
     const dev = join(tmp("dev"), "snap");
     takeSnapshot({ source: live.source, devRoot: dev });
     const ctx = (env: NodeJS.ProcessEnv, den = join(dev, "den")) => ({
-      wolfDen: den, wolfName: "testwolf", domains: [], wolfConfig: { sandbox: { root: dev } }, env,
+      wolfDen: den,
+      wolfName: "testwolf",
+      domains: [],
+      wolfConfig: { sandbox: { root: dev } },
+      env,
     });
     const goodEnv = { KB_OPS: join(dev, "ops"), WORK_ENDPOINT: "http://127.0.0.1:1" };
     expect(() => createMemoryExtension({}, ctx(goodEnv))).not.toThrow();
@@ -211,7 +216,10 @@ describe("sandbox: KB_BASE and task tools", { timeout: 20_000 }, () => {
         yaml: `sandbox:\n  root: ${dev}\n`,
         hooks: {
           extensions: ({ config, den, env }) => {
-            mem = createMemoryExtension({ engine, workLog: "fold" }, { wolfDen: den, wolfName: "testwolf", domains: ["wolfpack"], wolfConfig: { sandbox: config.sandbox }, env });
+            mem = createMemoryExtension(
+              { engine, workLog: "fold" },
+              { wolfDen: den, wolfName: "testwolf", domains: ["wolfpack"], wolfConfig: { sandbox: config.sandbox }, env },
+            );
             return [];
           },
         },
@@ -219,23 +227,32 @@ describe("sandbox: KB_BASE and task tools", { timeout: 20_000 }, () => {
       const sb = tw.wolf.sandbox!;
       // Process env now carries the sandbox patch; make the ambient one wrong again to prove context.env is used.
       process.env.WORK_ENDPOINT = "http://127.0.0.1:9";
-      const created = await (await fetch(`${sb.resolved.workEndpoint}/v1/work`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${sb.env.WORK_TOKEN}` },
-        body: JSON.stringify({ kind: "feature", domain: "wolfpack", title: "rec feature", assignee: "owner" }),
-      })).json() as { id: string };
+      const created = (await (
+        await fetch(`${sb.resolved.workEndpoint}/v1/work`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${sb.env.WORK_TOKEN}` },
+          body: JSON.stringify({ kind: "feature", domain: "wolfpack", title: "rec feature", assignee: "owner" }),
+        })
+      ).json()) as { id: string };
       const pool = join(tw.wolf.config.den, ".memory", "pool");
       mkdirSync(pool, { recursive: true });
-      writeFileSync(join(pool, "observations.jsonl"), JSON.stringify({ timestamp: "2026-10-25 10:00", content: "Cache session lookups", work: created.id, recordedAt: "2026-10-25T10:00:00Z" }) + "\n");
+      writeFileSync(
+        join(pool, "observations.jsonl"),
+        JSON.stringify({ timestamp: "2026-10-25 10:00", content: "Cache session lookups", work: created.id, recordedAt: "2026-10-25T10:00:00Z" }) + "\n",
+      );
       const tool = mem!.tools!.find((t) => t.name === "memory_consolidate")!;
       const res = await tool.execute({}, { cwd: dev, wolfDen: tw.wolf.config.den, wolfName: "testwolf", conversationId: 1 });
       expect(res.isError).toBeFalsy();
-      const body = await (await fetch(`${sb.resolved.workEndpoint}/v1/work/${created.id}`, { headers: { Authorization: `Bearer ${sb.env.WORK_TOKEN}` } })).json() as { body?: string; item?: { body?: string } };
+      const body = (await (
+        await fetch(`${sb.resolved.workEndpoint}/v1/work/${created.id}`, { headers: { Authorization: `Bearer ${sb.env.WORK_TOKEN}` } })
+      ).json()) as { body?: string; item?: { body?: string } };
       expect(JSON.stringify(body)).toContain("Cache five minutes");
       expect(hashTree(live.root)).toEqual(before);
     } finally {
-      if (ambient.e === undefined) delete process.env.WORK_ENDPOINT; else process.env.WORK_ENDPOINT = ambient.e;
-      if (ambient.t === undefined) delete process.env.WORK_TOKEN; else process.env.WORK_TOKEN = ambient.t;
+      if (ambient.e === undefined) delete process.env.WORK_ENDPOINT;
+      else process.env.WORK_ENDPOINT = ambient.e;
+      if (ambient.t === undefined) delete process.env.WORK_TOKEN;
+      else process.env.WORK_TOKEN = ambient.t;
     }
   });
 
@@ -261,7 +278,13 @@ describe("sandbox: KB_BASE and task tools", { timeout: 20_000 }, () => {
 
     const dev = join(tmp("dev"), "snap");
     takeSnapshot({ source: { ...live.source, kbBaseDir: kbLive }, devRoot: dev });
-    const ctx = (env: Record<string, string | undefined>, den = join(dev, "den")) => ({ wolfDen: den, wolfName: "librarian-dev", domains: ["wolfpack"], wolfConfig: { sandbox: { root: dev } }, env });
+    const ctx = (env: Record<string, string | undefined>, den = join(dev, "den")) => ({
+      wolfDen: den,
+      wolfName: "librarian-dev",
+      domains: ["wolfpack"],
+      wolfConfig: { sandbox: { root: dev } },
+      env,
+    });
     const good = { KB_BASE: join(dev, "kb-base"), KB_OPS: join(dev, "ops"), WORK_ENDPOINT: "http://127.0.0.1:1" };
     expect(() => createMemoryExtension({ librarian: true }, ctx(good))).not.toThrow();
     // a librarian wolf offers the KB read tools and none of the removed direct-write tools

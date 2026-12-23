@@ -6,13 +6,13 @@ import { resolvePaneRoute } from "../panes/resolve";
 
 /** Full-height screens (the graph canvas, a thread page) run under the bar; every other page scrolls, so the open bar reserves room under its content. */
 export function fullHeightRoute(route: string, systems: readonly SystemManifest[]): boolean {
-	const r = resolvePaneRoute(route, systems);
-	return (r.kind === "route" && r.system === "graph") || threadRouteOf(route, systems) !== null;
+  const r = resolvePaneRoute(route, systems);
+  return (r.kind === "route" && r.system === "graph") || threadRouteOf(route, systems) !== null;
 }
 
 export interface HRect {
-	left: number;
-	width: number;
+  left: number;
+  width: number;
 }
 
 /**
@@ -20,5 +20,5 @@ export interface HRect {
  * scrolls. On a phone (not wide) the dock reserves whatever pane shows, as the old bar did.
  */
 export function reservedPanes(bar: HRect, panes: readonly (HRect & { index: number; scrolls: boolean })[], wide: boolean): number[] {
-	return panes.filter((p) => bar.left < p.left + p.width && bar.left + bar.width > p.left && (p.scrolls || !wide)).map((p) => p.index);
+  return panes.filter((p) => bar.left < p.left + p.width && bar.left + bar.width > p.left && (p.scrolls || !wide)).map((p) => p.index);
 }

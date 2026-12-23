@@ -6,9 +6,23 @@ type WolvesListener = (names: string[] | null) => void;
 const wolfListeners = new Set<WolvesListener>();
 
 export const replayBus = {
-	/** The wolves a playing batch names (null: replay stopped). */
-	wolves(names: string[] | null): void { for (const l of [...wolfListeners]) l(names); },
-	subscribeWolves(l: WolvesListener): () => void { wolfListeners.add(l); return () => { wolfListeners.delete(l); }; },
-	fire(ids: string[], wolf?: string): void { for (const l of [...listeners]) l(ids, wolf); },
-	subscribe(l: Listener): () => void { listeners.add(l); return () => { listeners.delete(l); }; },
+  /** The wolves a playing batch names (null: replay stopped). */
+  wolves(names: string[] | null): void {
+    for (const l of [...wolfListeners]) l(names);
+  },
+  subscribeWolves(l: WolvesListener): () => void {
+    wolfListeners.add(l);
+    return () => {
+      wolfListeners.delete(l);
+    };
+  },
+  fire(ids: string[], wolf?: string): void {
+    for (const l of [...listeners]) l(ids, wolf);
+  },
+  subscribe(l: Listener): () => void {
+    listeners.add(l);
+    return () => {
+      listeners.delete(l);
+    };
+  },
 };

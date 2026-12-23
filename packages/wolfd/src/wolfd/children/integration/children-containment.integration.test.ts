@@ -25,9 +25,10 @@ afterEach(async () => {
 });
 
 /** A shell prefix that names `dir` without the bash guard seeing the whole path (the guard is best-effort: it reads command text). */
-const viaVar = (dir: string) => `M=${dir.slice(0, 6)}; M="\${M}${dir.slice(6)}"`  // (${M}: on Linux the rest starts with a word char, so a bare $M would read as another variable);
+const viaVar = (dir: string) => `M=${dir.slice(0, 6)}; M="\${M}${dir.slice(6)}"`; // (${M}: on Linux the rest starts with a word char, so a bare $M would read as another variable);
 
-const textOf = (c: unknown): string => (typeof c === "string" ? c : (c as Array<{ type: string; text?: string }>).map((b) => (b.type === "text" ? (b.text ?? "") : "")).join(""));
+const textOf = (c: unknown): string =>
+  typeof c === "string" ? c : (c as Array<{ type: string; text?: string }>).map((b) => (b.type === "text" ? (b.text ?? "") : "")).join("");
 
 /** Parent: `spawn <agent> [iso=…]: <task>`. Child: acts by the MODE_ word in its brief, one tool call per step, and answers with all its results. */
 function scripted(mainDir: () => string, gate?: Promise<void>) {
@@ -84,11 +85,7 @@ function scripted(mainDir: () => string, gate?: Promise<void>) {
       if (n < plan.length) return call(...plan[n]);
     } else if (brief.includes("MODE_BASH")) {
       const wsDir = brief.match(/WS=(\S+)/)?.[1] ?? ".";
-      const plan = [
-        `git -C ${main} commit -q --allow-empty -m x`,
-        `cd ${main} && touch z`,
-        `cd ${wsDir} && ls ${wsDir}/..foo; echo ${main}-other`,
-      ];
+      const plan = [`git -C ${main} commit -q --allow-empty -m x`, `cd ${main} && touch z`, `cd ${wsDir} && ls ${wsDir}/..foo; echo ${main}-other`];
       if (n < plan.length) return call("bash", { command: plan[n] });
     } else if (brief.includes("MODE_HOLDSNEAK")) {
       if (n === 0) return call("bash", { command: `${viaVar(main)}; cd "$M" && git commit -q --allow-empty -m sneaky` });
@@ -123,10 +120,18 @@ function scripted(mainDir: () => string, gate?: Promise<void>) {
 async function boot(o: { root?: string; repo?: TempRepo; gate?: Promise<void> } = {}) {
   const r = (repo = o.repo ?? makeTempRepo("demo"));
   const s = scripted(() => r.dir, o.gate);
-  const w = await startTestWolf({ script: Array.from({ length: 80 }, () => s.step), workspace: r.dir, yaml: `worktree:\n  root: ${r.root}\n`, ...(o.root ? { root: o.root } : {}) });
+  const w = await startTestWolf({
+    script: Array.from({ length: 80 }, () => s.step),
+    workspace: r.dir,
+    yaml: `worktree:\n  root: ${r.root}\n`,
+    ...(o.root ? { root: o.root } : {}),
+  });
   const dir = join(w.root, "agent", "agents");
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "editor.md"), "---\nname: editor\ndescription: scripted editor\nmodel: fast\ntools: read, write, edit, bash\n---\n\nYou are a test agent.\n");
+  writeFileSync(
+    join(dir, "editor.md"),
+    "---\nname: editor\ndescription: scripted editor\nmodel: fast\ntools: read, write, edit, bash\n---\n\nYou are a test agent.\n",
+  );
   tw = w;
   return { w, s, r };
 }
@@ -136,11 +141,14 @@ const say = async (w: TestWolf, text: string) => {
   for await (const _ of w.client.watchTurn(w.home));
 };
 const settled = (w: TestWolf, n: number) =>
-  vi.waitFor(async () => {
-    const k = await w.client.listChildren!(w.home);
-    expect(k).toHaveLength(n);
-    expect(k.every((c) => c.state === "done")).toBe(true);
-  }, { timeout: 8000 });
+  vi.waitFor(
+    async () => {
+      const k = await w.client.listChildren!(w.home);
+      expect(k).toHaveLength(n);
+      expect(k.every((c) => c.state === "done")).toBe(true);
+    },
+    { timeout: 8000 },
+  );
 const regOf = (w: TestWolf): { children: Array<Record<string, any>> } => ({ children: readChildren(w.wolf.config.den) as never });
 
 // A clean, merged child's worktree is removed at settle: rec.workspace moves to rec.workspaceCleaned in one step, so read either.
@@ -151,7 +159,11 @@ const real = (p: string) => realpathSync.native(p);
 describe("rewriteBrief", () => {
   it("rewrites the main checkout, its realpath and ~ forms, but not look-alike paths", () => {
     const home = process.env.HOME ?? "/root";
-    const out = rewriteBrief(`Repo: /a/repo (also ${home}/x/repo/sub and /a/repo/src/f.ts; not /a/repo-other or /b/a/repo)`, ["/a/repo", `${home}/x/repo`], "/w/child");
+    const out = rewriteBrief(
+      `Repo: /a/repo (also ${home}/x/repo/sub and /a/repo/src/f.ts; not /a/repo-other or /b/a/repo)`,
+      ["/a/repo", `${home}/x/repo`],
+      "/w/child",
+    );
     expect(out.split("\n")[0]).toBe("Note: Your working copy is /w/child. Paths in this brief already point there.");
     expect(out.split("\n")[0]).not.toContain("/a/repo");
     expect(out).toContain("Repo: /w/child (also /w/child/sub and /w/child/src/f.ts; not /a/repo-other or /b/a/repo)");
@@ -229,7 +241,11 @@ describe("worktree child containment", () => {
     await settled(w, 1);
     const after = r.git(["rev-parse", "HEAD"]);
     expect(after).not.toBe(before);
-    await vi.waitFor(async () => expect(await parentText(w)).toContain(`WARNING: the main checkout ${r.dir} changed while this child ran (HEAD ${before.slice(0, 9)} -> ${after.slice(0, 9)}; 0 new uncommitted files). Its work may not be in its worktree.`));
+    await vi.waitFor(async () =>
+      expect(await parentText(w)).toContain(
+        `WARNING: the main checkout ${r.dir} changed while this child ran (HEAD ${before.slice(0, 9)} -> ${after.slice(0, 9)}; 0 new uncommitted files). Its work may not be in its worktree.`,
+      ),
+    );
     const [child] = await w.client.listChildren!(w.home);
     expect((await w.client.getLedger!(child.id)).some((e) => e.kind === "error" && e.text.startsWith("WARNING: the main checkout"))).toBe(true);
     expect(r.git(["log", "-1", "--format=%s"])).toBe("sneaky");
@@ -239,7 +255,9 @@ describe("worktree child containment", () => {
     const { w, r } = await boot();
     await say(w, "spawn editor: MODE_UNCOMMITTED");
     await settled(w, 1);
-    await vi.waitFor(async () => expect(await parentText(w)).toMatch(/WARNING: the main checkout .* changed while this child ran \(HEAD (\w+) -> \1; 1 new uncommitted files\)/));
+    await vi.waitFor(async () =>
+      expect(await parentText(w)).toMatch(/WARNING: the main checkout .* changed while this child ran \(HEAD (\w+) -> \1; 1 new uncommitted files\)/),
+    );
     expect(existsSync(join(r.dir, "stray.txt"))).toBe(true);
   });
 
@@ -316,8 +334,15 @@ describe("review follow-ups", () => {
     const main = join(homedir(), "zz-fake-containment", "repo");
     try {
       fenceRoot(wt, [main]);
-      for (const cmd of ["cd ~/zz-fake-containment/repo", "cd $HOME/zz-fake-containment/repo && ls", 'git -C "${HOME}/zz-fake-containment/repo" commit', `git -C ${main} commit`]) expect(bashViolation(wt, cmd), cmd).toContain("off-limits");
-      for (const cmd of [`cd ${wt} && ls`, "ls ~/zz-fake-containment/repo-other", `ls ${join(wt, "..foo")}`]) expect(bashViolation(wt, cmd), cmd).toBeUndefined();
+      for (const cmd of [
+        "cd ~/zz-fake-containment/repo",
+        "cd $HOME/zz-fake-containment/repo && ls",
+        'git -C "${HOME}/zz-fake-containment/repo" commit',
+        `git -C ${main} commit`,
+      ])
+        expect(bashViolation(wt, cmd), cmd).toContain("off-limits");
+      for (const cmd of [`cd ${wt} && ls`, "ls ~/zz-fake-containment/repo-other", `ls ${join(wt, "..foo")}`])
+        expect(bashViolation(wt, cmd), cmd).toBeUndefined();
     } finally {
       unfenceRoot(wt);
       rmSync(wt, { recursive: true, force: true });
@@ -374,12 +399,15 @@ describe("review follow-ups", () => {
     fenceRoot(other);
     const ran: string[] = [];
     const tool = (name: string) => fenceWriteTool({ name, execute: async (a: { path: string }) => void ran.push(`${name}:${a.path}`) });
-    const call = async (name: string, root: string, args: Record<string, unknown>) => (tool(name).execute as (a: unknown, api: unknown, c: unknown) => Promise<unknown>)(args, { env: { cwd: root } }, {});
+    const call = async (name: string, root: string, args: Record<string, unknown>) =>
+      (tool(name).execute as (a: unknown, api: unknown, c: unknown) => Promise<unknown>)(args, { env: { cwd: root } }, {});
     try {
       writeFileSync(join(frames, "near.html"), "<p>start</p>" + "a".repeat(1536 * 1024));
       await expect(call("write", frames, { path: "notes.txt", content: "x" })).rejects.toThrow("only .html");
       await expect(call("write", frames, { path: "big.html", content: "a".repeat(2 * 1024 * 1024 + 1) })).rejects.toThrow("2097152-byte");
-      await expect(call("edit", frames, { path: "near.html", edits: [{ oldText: "<p>start</p>", newText: "b".repeat(600 * 1024) }] })).rejects.toThrow("2097152-byte");
+      await expect(call("edit", frames, { path: "near.html", edits: [{ oldText: "<p>start</p>", newText: "b".repeat(600 * 1024) }] })).rejects.toThrow(
+        "2097152-byte",
+      );
       expect(ran).toEqual([]);
       await call("write", frames, { path: "fine.html", content: "<p>fine</p>" });
       await call("edit", frames, { path: "near.html", edits: [{ oldText: "<p>start</p>", newText: "<p>done</p>" }] });
@@ -396,7 +424,10 @@ describe("review follow-ups", () => {
 
   it("still isolates a writer whose profile pins a cwd inside a git repo that is not a fenced root", async () => {
     const { w, r } = await boot();
-    writeFileSync(join(w.root, "agent", "agents", "pinned.md"), `---\nname: pinned\ndescription: pinned writer\nmodel: fast\ntools: read, write, edit, bash\ncwd: ${r.dir}\n---\n\nYou are a test agent.\n`);
+    writeFileSync(
+      join(w.root, "agent", "agents", "pinned.md"),
+      `---\nname: pinned\ndescription: pinned writer\nmodel: fast\ntools: read, write, edit, bash\ncwd: ${r.dir}\n---\n\nYou are a test agent.\n`,
+    );
     await say(w, "spawn pinned: MODE_QUIET");
     await settled(w, 1);
     const [rec] = regOf(w).children;

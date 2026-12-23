@@ -1,10 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { ACTIVITY_TARGET_KINDS, parseActivityEvent } from "../schema/activity/activity.js";
 import {
-  ACTIVITY_PERSISTED_VERBS, ACTIVITY_PERSIST_CAPABILITY, ActivityAnsweredSchema, ActivityRecordSchema, isPersistedActivityVerb, parseActivityRecordBatch,
+  ACTIVITY_PERSISTED_VERBS,
+  ACTIVITY_PERSIST_CAPABILITY,
+  ActivityAnsweredSchema,
+  ActivityRecordSchema,
+  isPersistedActivityVerb,
+  parseActivityRecordBatch,
 } from "../schema/activity/activity-record.js";
 import {
-  PACK_GRAPH_NODE_STATUSES, PACK_GRAPH_REFETCH_ONLY_KINDS, PackGraphSchema, activityTargetToPackGraphId, packGraphIdToActivityTarget,
+  PACK_GRAPH_NODE_STATUSES,
+  PACK_GRAPH_REFETCH_ONLY_KINDS,
+  PackGraphSchema,
+  activityTargetToPackGraphId,
+  packGraphIdToActivityTarget,
 } from "./schema.js";
 import { parseHubEvent } from "../schema/index.js";
 import { PresenceWolfReportSchema } from "../schema/activity/presence.js";
@@ -29,7 +38,11 @@ describe("F11 contract", () => {
   });
 
   it("parses thread presence with waiting, step and task, and still parses an older wolf without them", () => {
-    const withFields = PresenceWolfReportSchema.parse({ name: "howler", state: "online", threads: [{ id: "t1", waiting: 2, step: "tool", task: "work-demo-AbC1234" }] });
+    const withFields = PresenceWolfReportSchema.parse({
+      name: "howler",
+      state: "online",
+      threads: [{ id: "t1", waiting: 2, step: "tool", task: "work-demo-AbC1234" }],
+    });
     expect(withFields.threads[0]).toEqual({ id: "t1", waiting: 2, step: "tool", task: "work-demo-AbC1234" });
     expect(PresenceWolfReportSchema.parse({ name: "howler", state: "online", threads: [{ id: "t1" }] }).threads).toEqual([{ id: "t1" }]);
     expect(PresenceWolfReportSchema.safeParse({ name: "howler", state: "online", threads: [{ id: "t1", waiting: -1 }] }).success).toBe(false);
@@ -37,19 +50,52 @@ describe("F11 contract", () => {
 
   it("accepts machine and workspace activity targets", () => {
     expect(ACTIVITY_TARGET_KINDS).toEqual(["kb-entry", "kb-section", "work-item", "thread", "domain", "machine", "workspace"]);
-    const r = parseActivityEvent({ v: 1, id: "e1", pack: "demo", ts: 1, ttlMs: 1000, verb: "shipped", actor: { kind: "wolf", wolf: "howler" }, target: { kind: "machine", id: "alpha" } });
+    const r = parseActivityEvent({
+      v: 1,
+      id: "e1",
+      pack: "demo",
+      ts: 1,
+      ttlMs: 1000,
+      verb: "shipped",
+      actor: { kind: "wolf", wolf: "howler" },
+      target: { kind: "machine", id: "alpha" },
+    });
     expect(r.ok && r.event.target).toEqual({ kind: "machine", id: "alpha" });
   });
 
   it("keeps the workspace on a subagent event", () => {
-    const r = parseActivityEvent({ v: 1, id: "e2", pack: "demo", ts: 1, ttlMs: 1000, verb: "subagent-spawned", actor: { kind: "subagent", subagent: "s1" }, workspace: "acme" });
+    const r = parseActivityEvent({
+      v: 1,
+      id: "e2",
+      pack: "demo",
+      ts: 1,
+      ttlMs: 1000,
+      verb: "subagent-spawned",
+      actor: { kind: "subagent", subagent: "s1" },
+      workspace: "acme",
+    });
     expect(r.ok && r.event.workspace).toBe("acme");
   });
 
   it("persists state changes only", () => {
     expect([...ACTIVITY_PERSISTED_VERBS]).toEqual([
-      "bound", "unbound", "subagent-spawned", "subagent-finished", "subagent-resumed", "contribution", "shipped", "needs-you", "answered",
-      "work-handoff", "work-reviewed", "memory-observe", "memory-consolidate", "memory-promote", "curate-start", "curate-done", "runaway-killed",
+      "bound",
+      "unbound",
+      "subagent-spawned",
+      "subagent-finished",
+      "subagent-resumed",
+      "contribution",
+      "shipped",
+      "needs-you",
+      "answered",
+      "work-handoff",
+      "work-reviewed",
+      "memory-observe",
+      "memory-consolidate",
+      "memory-promote",
+      "curate-start",
+      "curate-done",
+      "runaway-killed",
     ]);
     for (const v of ["thread-active", "thread-idle", "kb-read", "owner-viewing"]) expect(isPersistedActivityVerb(v)).toBe(false);
     expect(ACTIVITY_PERSIST_CAPABILITY).toBe("activity.persist.v1");
@@ -69,7 +115,10 @@ describe("F11 contract", () => {
   });
 
   it("defines the answered event and rejects stray content", () => {
-    expect(ActivityAnsweredSchema.parse({ verb: "answered", data: { threadId: "t1", cardId: "c1" } })).toEqual({ verb: "answered", data: { threadId: "t1", cardId: "c1" } });
+    expect(ActivityAnsweredSchema.parse({ verb: "answered", data: { threadId: "t1", cardId: "c1" } })).toEqual({
+      verb: "answered",
+      data: { threadId: "t1", cardId: "c1" },
+    });
     expect(ActivityAnsweredSchema.safeParse({ verb: "answered", data: { threadId: "t1", cardId: "c1", text: "hi" } }).success).toBe(false);
   });
 
@@ -92,7 +141,13 @@ describe("F11 contract", () => {
   });
 
   it("parses a PackGraph and rejects an unknown status", () => {
-    const g = { v: 1, pack: "demo", at: 1, nodes: [{ id: "mach:alpha", kind: "machine", label: "alpha", status: "offline" }], edges: [{ from: "mach:alpha", to: "ws:acme", kind: "hosts" }] };
+    const g = {
+      v: 1,
+      pack: "demo",
+      at: 1,
+      nodes: [{ id: "mach:alpha", kind: "machine", label: "alpha", status: "offline" }],
+      edges: [{ from: "mach:alpha", to: "ws:acme", kind: "hosts" }],
+    };
     expect(PackGraphSchema.parse(g)).toEqual(g);
     expect(PackGraphSchema.safeParse({ ...g, nodes: [{ id: "x", kind: "wolf", label: "x", status: "running" }] }).success).toBe(false);
   });

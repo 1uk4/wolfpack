@@ -76,10 +76,7 @@ export const DEFAULT_MAX_TOKENS = 16_000;
  * Resolve the model config for a specific pipeline step.
  * Falls back to engine defaults if the step has no override.
  */
-export function resolveModel(
-  config: EngineConfig,
-  step: PipelineStep
-): { model: string; thinking?: ThinkingLevel; temperature?: number; maxTokens: number } {
+export function resolveModel(config: EngineConfig, step: PipelineStep): { model: string; thinking?: ThinkingLevel; temperature?: number; maxTokens: number } {
   const stepConfig = config.steps?.[step];
   return {
     model: stepConfig?.model ?? config.defaultModel,

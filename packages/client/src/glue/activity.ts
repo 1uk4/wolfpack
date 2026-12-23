@@ -3,8 +3,17 @@ import type { ActivityEvent } from "@wolfpack/protocol";
 import { createV1Client, isV1Error } from "../index.js";
 import type { HubEventsTarget } from "./hub-events.js";
 
-export async function publishActivity(target: HubEventsTarget, events: ActivityEvent[], o: { timeoutMs: number; fetch?: typeof fetch }): Promise<{ ok: boolean; status: number }> {
-  const hub = createV1Client({ baseUrl: target.url.replace(/\/$/, ""), ...(target.token ? { token: target.token } : {}), ...(o.fetch ? { fetch: o.fetch } : {}), requestTimeoutMs: o.timeoutMs });
+export async function publishActivity(
+  target: HubEventsTarget,
+  events: ActivityEvent[],
+  o: { timeoutMs: number; fetch?: typeof fetch },
+): Promise<{ ok: boolean; status: number }> {
+  const hub = createV1Client({
+    baseUrl: target.url.replace(/\/$/, ""),
+    ...(target.token ? { token: target.token } : {}),
+    ...(o.fetch ? { fetch: o.fetch } : {}),
+    requestTimeoutMs: o.timeoutMs,
+  });
   try {
     await hub.activity.publish({ body: { v: 1, events } });
     return { ok: true, status: 0 };

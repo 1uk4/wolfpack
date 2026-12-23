@@ -24,7 +24,10 @@ export function normalizeConsoleUrl(raw: string): string {
 
 /** `consoleUrl` is operator config (flag/env), embedded as a JSON string literal with `<`, U+2028 and U+2029 escaped (it cannot close the script tag or break the literal). */
 export function pairPageHtml(consoleUrl?: string): string {
-  const cfg = JSON.stringify({ consoleUrl: consoleUrl ?? null }).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+  const cfg = JSON.stringify({ consoleUrl: consoleUrl ?? null })
+    .replace(/</g, "\\u003c")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Pair this browser</title>

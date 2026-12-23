@@ -42,12 +42,11 @@ const SpawnParams = Type.Object({
         "Has no effect on which agent runs — use `agent` for that.",
     }),
   ),
-  model: Type.Optional(
-    Type.String({ description: "Model tier override: main | smart | fast. Default: the agent's own tier (shown in subagents_list)." }),
-  ),
+  model: Type.Optional(Type.String({ description: "Model tier override: main | smart | fast. Default: the agent's own tier (shown in subagents_list)." })),
   cwd: Type.Optional(
     Type.String({
-      description: "Working directory for the sub-agent (absolute, or relative to the wolf's workspace). From the home thread this (or a focused thread) is required; a feature thread defaults to its worktree.",
+      description:
+        "Working directory for the sub-agent (absolute, or relative to the wolf's workspace). From the home thread this (or a focused thread) is required; a feature thread defaults to its worktree.",
     }),
   ),
   isolation: Type.Optional(
@@ -79,7 +78,8 @@ export async function abandonGate(bridge: SubagentBridge, tool: string, ctx: Too
   if (info.refusal) return { content: [{ type: "text", text: info.refusal }], isError: true };
   if (info.unmerged === 0 && info.dirty === 0) return undefined;
   const text = (t: string, extra: Partial<ToolResult> = {}): ToolResult => ({ content: [{ type: "text", text: t }], ...extra });
-  if (!ctx.conversation?.latestCard) return text(`Not abandoned: ${info.branch} has unmerged or uncommitted work and nobody can confirm here.`, { isError: true });
+  if (!ctx.conversation?.latestCard)
+    return text(`Not abandoned: ${info.branch} has unmerged or uncommitted work and nobody can confirm here.`, { isError: true });
   const parts = [
     info.unmerged === undefined ? "unknown unmerged commits" : info.unmerged > 0 ? `${info.unmerged} unmerged commit${info.unmerged === 1 ? "" : "s"}` : "",
     info.dirty === undefined ? "unknown uncommitted files" : info.dirty > 0 ? `${info.dirty} uncommitted file${info.dirty === 1 ? "" : "s"}` : "",
@@ -87,27 +87,51 @@ export async function abandonGate(bridge: SubagentBridge, tool: string, ctx: Too
   const n = parts.join(", ");
   const label = `Abandon ${info.branch} (${n})?`;
   const found = await ctx.conversation.latestCard(tool, (c) => c.fields.length === 1 && c.fields[0].label === label);
-  if (found?.status === "pending") return text(`The user was already asked whether to abandon ${info.branch}; their answer is pending. Do not ask again: your turn ends here.`, { endTurn: true });
+  if (found?.status === "pending")
+    return text(`The user was already asked whether to abandon ${info.branch}; their answer is pending. Do not ask again: your turn ends here.`, {
+      endTurn: true,
+    });
   const yes = found?.status === "answered" && (found.answers?.confirm as { value?: unknown } | undefined)?.value === true;
   const spent = found?.laterResults.some((m) => firstLine(m).startsWith(`Abandoned ${info.branch}`)) ?? false;
   if (yes && !spent) return undefined;
   // The conflict card's own "Abandon branch" answer (this branch, matched by label and value).
   const isConflictCard = (c: Card) => {
     const f = c.fields[0];
-    return c.fields.length === 1 && f.kind === "single" && f.label.startsWith(`Merge conflict merging ${info.branch} into `) && f.options.some((o) => o.value === "abandon" && o.label === "Abandon branch");
+    return (
+      c.fields.length === 1 &&
+      f.kind === "single" &&
+      f.label.startsWith(`Merge conflict merging ${info.branch} into `) &&
+      f.options.some((o) => o.value === "abandon" && o.label === "Abandon branch")
+    );
   };
   const conflict = await ctx.conversation.latestCard("ask", isConflictCard);
   if (conflict?.status === "answered") {
     const f = conflict.card.fields[0];
     if ((conflict.answers?.[f.id] as { value?: unknown } | undefined)?.value === "abandon") return undefined;
   }
-  if (found?.status === "skipped" || found?.status === "answered") return text(`Not abandoned: the user said no. ${info.branch} stays. Do not ask again unless they bring it up.`);
-  return text(`Asked the user to confirm abandoning ${info.branch}, which has ${n}. Your turn ends here. If they answer yes, call the same tool again to abandon it; if no, do not.`, {
-    card: pagedCard(confirmCard({ tool, question: label, title: "Abandon branch?", description: `${info.branch} has ${n}. Its worktree and branch are deleted and the unmerged work is lost.`, confirmLabel: "Abandon", rejectLabel: "Keep" })),
-  });
+  if (found?.status === "skipped" || found?.status === "answered")
+    return text(`Not abandoned: the user said no. ${info.branch} stays. Do not ask again unless they bring it up.`);
+  return text(
+    `Asked the user to confirm abandoning ${info.branch}, which has ${n}. Your turn ends here. If they answer yes, call the same tool again to abandon it; if no, do not.`,
+    {
+      card: pagedCard(
+        confirmCard({
+          tool,
+          question: label,
+          title: "Abandon branch?",
+          description: `${info.branch} has ${n}. Its worktree and branch are deleted and the unmerged work is lost.`,
+          confirmLabel: "Abandon",
+          rejectLabel: "Keep",
+        }),
+      ),
+    },
+  );
 }
 
-export function createSubagentExtension(bridge: SubagentBridge, config: { wolfDen: string; wolfName: string; onCardTool?: (name: string) => void }): Extension[] {
+export function createSubagentExtension(
+  bridge: SubagentBridge,
+  config: { wolfDen: string; wolfName: string; onCardTool?: (name: string) => void },
+): Extension[] {
   const tools: Tool[] = [
     defineTool({
       name: "subagent",
@@ -121,7 +145,16 @@ export function createSubagentExtension(bridge: SubagentBridge, config: { wolfDe
       execute: async (args, ctx) => {
         const a = args as { agent: string; task: string; name?: string; model?: string; cwd?: string; isolation?: string };
         // (picked field by field: a model-supplied extra such as `resolves` never reaches the manager)
-        return out(await bridge.require().spawn(String(ctx.conversationId), { agent: a.agent, task: a.task, ...(a.name !== undefined ? { name: a.name } : {}), ...(a.model !== undefined ? { model: a.model } : {}), ...(a.cwd !== undefined ? { cwd: a.cwd } : {}), ...(a.isolation !== undefined ? { isolation: a.isolation } : {}) }));
+        return out(
+          await bridge.require().spawn(String(ctx.conversationId), {
+            agent: a.agent,
+            task: a.task,
+            ...(a.name !== undefined ? { name: a.name } : {}),
+            ...(a.model !== undefined ? { model: a.model } : {}),
+            ...(a.cwd !== undefined ? { cwd: a.cwd } : {}),
+            ...(a.isolation !== undefined ? { isolation: a.isolation } : {}),
+          }),
+        );
       },
     }),
     defineTool({
@@ -138,7 +171,10 @@ export function createSubagentExtension(bridge: SubagentBridge, config: { wolfDe
         "resumes it with your message. Fire-and-forget; the result arrives as a steer message. Don't poll.",
       parameters: Type.Object({
         name: Type.String({ description: "Exact name of the subagent. Steers it if it is still running; resumes it if it has finished." }),
-        message: Type.String({ description: "The message to deliver: a follow-up instruction for a running subagent, the next task for a resumed one, or the answer to its question." }),
+        message: Type.String({
+          description:
+            "The message to deliver: a follow-up instruction for a running subagent, the next task for a resumed one, or the answer to its question.",
+        }),
       }),
       execute: async (args, ctx) => {
         const a = args as { name: string; message: string };
@@ -153,7 +189,11 @@ export function createSubagentExtension(bridge: SubagentBridge, config: { wolfDe
         "With abandon: true it also discards the sub-agent's worktree and branch (it can no longer be resumed); a branch with unmerged commits first asks the user to confirm with a card.",
       parameters: Type.Object({
         name: Type.String({ description: "Exact name of the subagent to stop." }),
-        abandon: Type.Optional(Type.Boolean({ description: "Also discard the sub-agent's worktree and branch (unmerged commits need the user's confirmation card; it can no longer be resumed)." })),
+        abandon: Type.Optional(
+          Type.Boolean({
+            description: "Also discard the sub-agent's worktree and branch (unmerged commits need the user's confirmation card; it can no longer be resumed).",
+          }),
+        ),
       }),
       execute: async (args, ctx) => {
         const a = args as { name: string; abandon?: boolean };
@@ -198,4 +238,3 @@ export function createSubagentExtension(bridge: SubagentBridge, config: { wolfDe
   });
   return [toolsExt, usage as Extension];
 }
-

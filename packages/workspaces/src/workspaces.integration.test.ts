@@ -3,12 +3,26 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  abandonChild, assertSlug, createChildWorkspace, createHomeChildWorkspace, defaultIsolation, ensureFeatureWorkspace, isWriter, makeTempRepo,
-  mergeChild, repoOf, resolveWorkspacesRoot, WriterGuard, type RepoInfo, type TempRepo,
+  abandonChild,
+  assertSlug,
+  createChildWorkspace,
+  createHomeChildWorkspace,
+  defaultIsolation,
+  ensureFeatureWorkspace,
+  isWriter,
+  makeTempRepo,
+  mergeChild,
+  repoOf,
+  resolveWorkspacesRoot,
+  WriterGuard,
+  type RepoInfo,
+  type TempRepo,
 } from "./index.js";
 
 let t: TempRepo;
-beforeEach(() => { t = makeTempRepo("demo"); });
+beforeEach(() => {
+  t = makeTempRepo("demo");
+});
 afterEach(() => t.cleanup());
 
 async function setup() {
@@ -275,7 +289,10 @@ describe("mergeChild robustness", () => {
     t.commitFile("c.txt", "c", "child", child.path);
     let calls = 0;
     const r = await mergeChild(child, feat, {
-      beforeFastForward: async (n) => { calls++; if (n === 0) t.commitFile("late.txt", "l", "late", feat.path); },
+      beforeFastForward: async (n) => {
+        calls++;
+        if (n === 0) t.commitFile("late.txt", "l", "late", feat.path);
+      },
     });
     expect(r).toEqual({ ok: true });
     expect(calls).toBe(2);
@@ -285,9 +302,13 @@ describe("mergeChild robustness", () => {
     const { feat } = await setup();
     const child = await createChildWorkspace({ root: t.root, featureWs: feat, featureSlug: "f1", childSlug: "c1" });
     t.commitFile("c.txt", "c", "child", child.path);
-    await expect(mergeChild(child, feat, {
-      beforeFastForward: async (n) => { t.commitFile(`late${n}.txt`, "l", "late", feat.path); },
-    })).rejects.toThrow(/after a retry/);
+    await expect(
+      mergeChild(child, feat, {
+        beforeFastForward: async (n) => {
+          t.commitFile(`late${n}.txt`, "l", "late", feat.path);
+        },
+      }),
+    ).rejects.toThrow(/after a retry/);
     expect(existsSync(child.path)).toBe(true);
   });
   it("serialises two concurrent merges into one feature", async () => {
@@ -329,7 +350,9 @@ describe("worktrees", () => {
   it("guard releaseAll frees every dir for an owner", () => {
     const g = new WriterGuard();
     mkdirSync(join(t.base, "other"));
-    g.acquire(t.dir, "a"); g.acquire(join(t.base, "other"), "a"); g.acquire(t.base, "b");
+    g.acquire(t.dir, "a");
+    g.acquire(join(t.base, "other"), "a");
+    g.acquire(t.base, "b");
     expect(g.releaseAll("a")).toBe(2);
     expect(g.holder(t.base)).toBe("b");
   });
@@ -394,21 +417,38 @@ describe("mergeChild fixup fold (workspaces.autosquash)", () => {
   });
   it("restores the branch when the folded tree differs from the unfolded tree", async () => {
     const { feat, child } = await withFixup();
-    const r = await mergeChild(child, feat, { afterFold: async () => { t.commitFile("extra.txt", "x", "sneaky", child.path); } }, on);
-    expect(r).toEqual({ ok: true, notes: ["fixup! commits not folded: the folded tree differs from the unfolded tree; the branch was restored and merged unfolded."] });
+    const r = await mergeChild(
+      child,
+      feat,
+      {
+        afterFold: async () => {
+          t.commitFile("extra.txt", "x", "sneaky", child.path);
+        },
+      },
+      on,
+    );
+    expect(r).toEqual({
+      ok: true,
+      notes: ["fixup! commits not folded: the folded tree differs from the unfolded tree; the branch was restored and merged unfolded."],
+    });
     expect(subjects(feat.path, 4)).toEqual(["fixup! add a", "add b", "add a", "initial"]);
     expect(existsSync(join(feat.path, "extra.txt"))).toBe(false);
   });
   it("does not re-run the fold on the fast-forward retry", async () => {
     const { feat, child } = await withFixup();
-    const r = await mergeChild(child, feat, {
-      beforeFastForward: async (n) => {
-        if (n === 0) {
-          t.commitFile("late.txt", "l", "late", feat.path);
-          t.commitFile("b.txt", "b2\n", "fixup! add b", child.path);
-        }
+    const r = await mergeChild(
+      child,
+      feat,
+      {
+        beforeFastForward: async (n) => {
+          if (n === 0) {
+            t.commitFile("late.txt", "l", "late", feat.path);
+            t.commitFile("b.txt", "b2\n", "fixup! add b", child.path);
+          }
+        },
       },
-    }, on);
+      on,
+    );
     expect(r).toEqual({ ok: true });
     expect(subjects(feat.path, 5)).toEqual(["fixup! add b", "add b", "add a", "late", "initial"]);
   });
@@ -436,14 +476,27 @@ describe("mergeChild fixup fold (workspaces.autosquash)", () => {
     const sha = t.commitFile("a.txt", "1\n", "add a", child.path);
     t.commitFile("a.txt", "2\n", `fixup! ${sha.slice(0, 8)}`, child.path);
     const r = await mergeChild(child, feat, {}, on);
-    expect(r).toEqual({ ok: true, notes: [`fixup! commits not folded: "fixup! ${sha.slice(0, 8)}" targets a sha or ref, not a commit subject of this task; merged unfolded.`] });
+    expect(r).toEqual({
+      ok: true,
+      notes: [`fixup! commits not folded: "fixup! ${sha.slice(0, 8)}" targets a sha or ref, not a commit subject of this task; merged unfolded.`],
+    });
   });
   it("restores the branch when a fixup!, squash! or amend! commit remains after the fold", async () => {
     const { feat, child } = await withFixup();
-    const r = await mergeChild(child, feat, {
-      afterFold: async () => { t.git(["commit", "--allow-empty", "-m", "fixup! nothing"], child.path); },
-    }, on);
-    expect(r).toEqual({ ok: true, notes: ["fixup! commits not folded: a fixup!, squash! or amend! commit remained after the fold; the branch was restored and merged unfolded."] });
+    const r = await mergeChild(
+      child,
+      feat,
+      {
+        afterFold: async () => {
+          t.git(["commit", "--allow-empty", "-m", "fixup! nothing"], child.path);
+        },
+      },
+      on,
+    );
+    expect(r).toEqual({
+      ok: true,
+      notes: ["fixup! commits not folded: a fixup!, squash! or amend! commit remained after the fold; the branch was restored and merged unfolded."],
+    });
     expect(subjects(feat.path, 4)).toEqual(["fixup! add a", "add b", "add a", "initial"]);
   });
   it("merges unfolded, with a note, when the fold rebase cannot start (pre-rebase hook rejects it)", async () => {
@@ -466,7 +519,9 @@ describe("mergeChild fixup fold (workspaces.autosquash)", () => {
     t.commitFile("a.txt", "feature\n", "feature a", feat.path);
     const r = await mergeChild(child, feat, {}, on);
     expect(r).toEqual({
-      ok: false, conflict: true, files: ["a.txt"],
+      ok: false,
+      conflict: true,
+      files: ["a.txt"],
       notes: ["fixup! commits not folded: the fold hit a conflict; the branch was restored and merged unfolded."],
     });
   });

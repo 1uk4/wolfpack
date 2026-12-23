@@ -8,7 +8,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 const setup = path.join(import.meta.dirname, "..", "deploy", "console", "setup.sh");
 const smoke = path.join(import.meta.dirname, "..", "scripts", "smoke-console-release.sh");
 let tmp: string;
-beforeEach(() => { tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "console-release-"))); });
+beforeEach(() => {
+  tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "console-release-")));
+});
 afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
 function bundle(name: string, version: string, withIndex = true): string {

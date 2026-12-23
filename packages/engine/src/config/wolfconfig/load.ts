@@ -103,11 +103,7 @@ export function loadWolfConfig(file: string, opts: { home?: string } = {}): Load
   const warnings: string[] = [];
   for (const key of Object.keys(doc)) {
     if (!KNOWN_TOP_LEVEL_KEYS.includes(key)) {
-      warnings.push(
-        key === "runtime"
-          ? `${abs}: "runtime" is ignored in wolf.yaml v2 (durable is the engine)`
-          : `${abs}: unknown field "${key}" ignored`,
-      );
+      warnings.push(key === "runtime" ? `${abs}: "runtime" is ignored in wolf.yaml v2 (durable is the engine)` : `${abs}: unknown field "${key}" ignored`);
     }
   }
 
@@ -146,7 +142,7 @@ export function loadWolfConfig(file: string, opts: { home?: string } = {}): Load
       ...(v.memory.generalToDen === true ? { generalToDen: true } : {}),
       ...(v.memory.observe !== undefined ? { observe: v.memory.observe } : {}),
       ...(v.memory.subagentMemory ? { subagentMemory: v.memory.subagentMemory } : {}),
-      ...(v.memory.record?.mode ?? v.memory.workLog ? { workLog: (v.memory.record?.mode ?? v.memory.workLog)! } : {}),
+      ...((v.memory.record?.mode ?? v.memory.workLog) ? { workLog: (v.memory.record?.mode ?? v.memory.workLog)! } : {}),
       ...(v.memory.defaultDomain ? { defaultDomain: v.memory.defaultDomain } : {}),
       ...(v.memory.model ? { model: v.memory.model } : {}),
       ...(v.memory.sweepInterval ? { sweepInterval: v.memory.sweepInterval } : {}),

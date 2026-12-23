@@ -49,8 +49,18 @@ async function finalPassOnce(opts: PassOpts): Promise<FinalPassResult | "conflic
     const at = (opts.now?.() ?? new Date()).toISOString();
     const markerOnly = async (before: number): Promise<FinalPassResult> => {
       // On log_full, compact first (appendCompacting), so the pass is marked and does not re-run its model call on every graduation.
-      const r = await appendCompacting({ store, engine, id: featureId, kind: feature.kind, src: opts.src, group: "Changes", lines: [{ at, src: opts.src, kind: "change", text: "final pass: nothing to tidy", ids: [finalPassId(featureId)] }] });
-      return r.ok ? { ok: true, status: "marker-only", before, after: before } : { ok: false, reason: `append failed: ${r.code === "log_full" ? r.code : `${r.code}${r.message ? `: ${clip(r.message)}` : ""}`}` };
+      const r = await appendCompacting({
+        store,
+        engine,
+        id: featureId,
+        kind: feature.kind,
+        src: opts.src,
+        group: "Changes",
+        lines: [{ at, src: opts.src, kind: "change", text: "final pass: nothing to tidy", ids: [finalPassId(featureId)] }],
+      });
+      return r.ok
+        ? { ok: true, status: "marker-only", before, after: before }
+        : { ok: false, reason: `append failed: ${r.code === "log_full" ? r.code : `${r.code}${r.message ? `: ${clip(r.message)}` : ""}`}` };
     };
     const t = await tidyRecord({ itemId: featureId, title: feature.title, body: snapshot, engine, src: opts.src, now: () => new Date(at) });
     if (t.status === "skipped" || t.status === "already") return { ok: true, status: t.status, before: 0, after: 0 };
@@ -69,7 +79,13 @@ async function finalPassOnce(opts: PassOpts): Promise<FinalPassResult | "conflic
 }
 
 /** The hook both runtimes call: distil every shipped task of the feature that is still pending, then run the pass. Never throws. */
-export async function runFinalPass(opts: { client: SweepClient; store: WorkRecordStore; engine: Pick<Engine, "call">; featureId: string; src: string }): Promise<FinalPassResult> {
+export async function runFinalPass(opts: {
+  client: SweepClient;
+  store: WorkRecordStore;
+  engine: Pick<Engine, "call">;
+  featureId: string;
+  src: string;
+}): Promise<FinalPassResult> {
   await sweepPendingDistills({ client: opts.client, store: opts.store, engine: opts.engine, featureId: opts.featureId, src: opts.src, limit: 20 });
   return finalFeaturePass(opts);
 }

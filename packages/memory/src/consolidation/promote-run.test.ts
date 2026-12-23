@@ -7,7 +7,9 @@ import { readTopics, writeTopic } from "../index.js";
 import { rewriteHeldTopic } from "./promote-run.js";
 
 const dirs: string[] = [];
-afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
+afterEach(() => {
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
 
 function setup() {
   const root = mkdtempSync(join(tmpdir(), "held-"));
@@ -16,13 +18,25 @@ function setup() {
   return root;
 }
 const engineReplying = (reply: unknown, prompts: string[]) =>
-  ({ call: async (_s: string, schema: { parse: (v: unknown) => unknown }, p: { prompt: string }) => { prompts.push(p.prompt); return schema.parse(reply); } }) as unknown as Engine;
+  ({
+    call: async (_s: string, schema: { parse: (v: unknown) => unknown }, p: { prompt: string }) => {
+      prompts.push(p.prompt);
+      return schema.parse(reply);
+    },
+  }) as unknown as Engine;
 
 describe("rewriteHeldTopic", () => {
   it("rewrites the held topic with the distill findings in the prompt, keeping its id and sources", async () => {
     const root = setup();
     const prompts: string[] = [];
-    const engine = engineReplying({ actions: [{ sessionTopicId: "log", action: "merge", reasoning: "r", result: { id: "log", title: "Log", summary: "s", body: "Decision: use X because Y." } }] }, prompts);
+    const engine = engineReplying(
+      {
+        actions: [
+          { sessionTopicId: "log", action: "merge", reasoning: "r", result: { id: "log", title: "Log", summary: "s", body: "Decision: use X because Y." } },
+        ],
+      },
+      prompts,
+    );
     const topic = readTopics(root)[0];
     expect(await rewriteHeldTopic(engine, root, topic, "distill: log-like")).toBe(true);
     expect(prompts[0]).toContain("distill: log-like");
@@ -34,7 +48,11 @@ describe("rewriteHeldTopic", () => {
 
   it("returns false and leaves the topic when the model fails or answers with another id", async () => {
     const root = setup();
-    const failing = { call: async () => { throw new Error("down"); } } as unknown as Engine;
+    const failing = {
+      call: async () => {
+        throw new Error("down");
+      },
+    } as unknown as Engine;
     expect(await rewriteHeldTopic(failing, root, readTopics(root)[0], "why")).toBe(false);
     expect(readTopics(root)[0].body).toBe("did a, then b, then c");
   });

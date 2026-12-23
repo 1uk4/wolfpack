@@ -10,7 +10,10 @@ function fakeEngine() {
   const queued = new Set<number>();
   const submitted: string[] = [];
   const gate: { hold?: Promise<void> } = {};
-  const push = (b: unknown[]) => { queue.push(b); wake?.(); };
+  const push = (b: unknown[]) => {
+    queue.push(b);
+    wake?.();
+  };
   const conv = {
     id: "1",
     async submit({ input }: { input: unknown; whenBusy: string }) {
@@ -30,14 +33,28 @@ function fakeEngine() {
       return id === 1 ? "taken" : "unknown";
     },
     async abort() {
-      const out: unknown[] = [{ type: "turn_end" }, { type: "run_end", inputs: [1] }, { type: "submission", record: { type: "input", status: "unanswered", reason: "aborted", id: 1 } }];
+      const out: unknown[] = [
+        { type: "turn_end" },
+        { type: "run_end", inputs: [1] },
+        { type: "submission", record: { type: "input", status: "unanswered", reason: "aborted", id: 1 } },
+      ];
       for (const q of queued) out.push({ type: "submission", record: { type: "input", status: "unanswered", reason: "aborted", id: q } });
       queued.clear();
       push(out);
     },
     async watch() {
       return {
-        snapshot: { type: "snapshot", run: { inputs: [1] }, entries: [], tools: [], nestedTools: [], compactions: [], inbox: [], agent: {}, usage: { models: {}, tools: {} } },
+        snapshot: {
+          type: "snapshot",
+          run: { inputs: [1] },
+          entries: [],
+          tools: [],
+          nestedTools: [],
+          compactions: [],
+          inbox: [],
+          agent: {},
+          usage: { models: {}, tools: {} },
+        },
         batches: (async function* () {
           while (true) {
             const n = queue.shift();

@@ -53,10 +53,7 @@ export async function readPool(wolfDen: string): Promise<PoolObservation[]> {
  */
 export async function getPoolStats(wolfDen: string): Promise<{ count: number; tokens: number }> {
   const observations = await readPool(wolfDen);
-  const tokens = observations.reduce(
-    (sum, o) => sum + Math.ceil(o.content.length / 4),
-    0
-  );
+  const tokens = observations.reduce((sum, o) => sum + Math.ceil(o.content.length / 4), 0);
   return { count: observations.length, tokens };
 }
 
@@ -102,7 +99,13 @@ async function settlePoolLocked(wolfDen: string, handled: Handled[], onError?: (
 
   const done = new Map(handled.map((h) => [poolKey(h.obs), h] as const));
   const lines = (await readFile(poolFile, "utf-8")).split("\n").filter((l) => l.trim());
-  const parsed = lines.map((line) => { try { return JSON.parse(line) as PoolObservation; } catch { return null; } });
+  const parsed = lines.map((line) => {
+    try {
+      return JSON.parse(line) as PoolObservation;
+    } catch {
+      return null;
+    }
+  });
   // Ids over the whole pool in order: the same ones the route shows and the Records cite.
   const ids = observationIds(parsed.map((o) => o ?? { content: "" }));
   const archived: string[] = [];
@@ -131,6 +134,8 @@ export function withPoolLock<T>(wolfDen: string, op: () => Promise<T>): Promise<
   const run = (poolLocks.get(wolfDen) ?? Promise.resolve()).then(op, op);
   const tail = run.catch(() => {});
   poolLocks.set(wolfDen, tail);
-  void tail.then(() => { if (poolLocks.get(wolfDen) === tail) poolLocks.delete(wolfDen); });
+  void tail.then(() => {
+    if (poolLocks.get(wolfDen) === tail) poolLocks.delete(wolfDen);
+  });
   return run;
 }

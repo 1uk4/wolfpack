@@ -41,7 +41,15 @@ export function createUpload(ctx: RelayCtx, fns: Pick<RequestFns, "finish" | "ab
    * or the hub is held on the machine's socket backlog, and never while the machine's `pause` is outstanding (504 is for the machine alone).
    * Over the limit mid-stream (no/false Content-Length): `cancel` to the machine, 413 to the client, reading stops.
    */
-  function streamUpload(req: IncomingMessage, res: ServerResponse, hostId: string, epoch: number, wolf: string, path: string, declared: number | undefined): void {
+  function streamUpload(
+    req: IncomingMessage,
+    res: ServerResponse,
+    hostId: string,
+    epoch: number,
+    wolf: string,
+    path: string,
+    declared: number | undefined,
+  ): void {
     const headers: Record<string, string> = {};
     for (const [k, v] of Object.entries(req.headers)) {
       if (DROP_REQ.has(k.toLowerCase()) || v === undefined) continue;
@@ -64,7 +72,9 @@ export function createUpload(ctx: RelayCtx, fns: Pick<RequestFns, "finish" | "ab
       if (p.started || p.done || machinePaused || !(complete || heldOnBacklog)) return;
       p.headTimer = setTimeout(() => {
         log(`hubd: relay ${id} to ${hostId}: no progress in ${headTimeoutMs}ms; cancelling`);
-        abort(id, p, () => envelope(res, 504, "machine_timeout", `wolf ${wolf.slice(0, 64)} did not answer in time`, true, { presence: "online", host: hostId }));
+        abort(id, p, () =>
+          envelope(res, 504, "machine_timeout", `wolf ${wolf.slice(0, 64)} did not answer in time`, true, { presence: "online", host: hostId }),
+        );
       }, headTimeoutMs);
       p.headTimer.unref();
     };
@@ -98,10 +108,12 @@ export function createUpload(ctx: RelayCtx, fns: Pick<RequestFns, "finish" | "ab
     const onData = (c: Buffer) => {
       if (p.done) return;
       total += c.length;
-      if (total > settings.attachmentMaxBytes) return abort(id, p, () => refuseUpload(req, res, `attachment over the ${settings.attachmentMaxBytes} byte limit`));
+      if (total > settings.attachmentMaxBytes)
+        return abort(id, p, () => refuseUpload(req, res, `attachment over the ${settings.attachmentMaxBytes} byte limit`));
       for (let i = 0; i < c.length; i += LINK_RELAY_CHUNK_BYTES) {
         const part = c.subarray(i, i + LINK_RELAY_CHUNK_BYTES);
-        if (!o.link.sendToHost(hostId, { t: "chunk", id, seq: seq++, enc: "b64", data: part.toString("base64") }, flushed)) return abort(id, p, () => envelope(res, 503, "engine_error", `host ${hostId} went away`, true));
+        if (!o.link.sendToHost(hostId, { t: "chunk", id, seq: seq++, enc: "b64", data: part.toString("base64") }, flushed))
+          return abort(id, p, () => envelope(res, 503, "engine_error", `host ${hostId} went away`, true));
       }
       pump();
       armHead();
@@ -110,7 +122,8 @@ export function createUpload(ctx: RelayCtx, fns: Pick<RequestFns, "finish" | "ab
       if (p.done) return;
       complete = true;
       clearTimeout(idleTimer);
-      if (declared !== undefined && total !== declared) return abort(id, p, () => envelope(res, 400, "invalid_request", "request body shorter than its Content-Length", false));
+      if (declared !== undefined && total !== declared)
+        return abort(id, p, () => envelope(res, 400, "invalid_request", "request body shorter than its Content-Length", false));
       o.link.sendToHost(hostId, { t: "end", id });
       armHead();
     };
@@ -141,7 +154,16 @@ export function createUpload(ctx: RelayCtx, fns: Pick<RequestFns, "finish" | "ab
     };
     res.once("close", () => abort(id, p));
     armIdle();
-    const sent = o.link.sendToHost(hostId, { t: "req", id, method: "POST", path, headers, wolf, streamBody: true, ...(declared !== undefined ? { contentLength: declared } : {}) });
+    const sent = o.link.sendToHost(hostId, {
+      t: "req",
+      id,
+      method: "POST",
+      path,
+      headers,
+      wolf,
+      streamBody: true,
+      ...(declared !== undefined ? { contentLength: declared } : {}),
+    });
     if (!sent) {
       finish(id, p);
       return envelope(res, 503, "engine_error", `wolf ${wolf.slice(0, 64)} is ${o.link.presence(hostId)}`, true, { host: hostId });

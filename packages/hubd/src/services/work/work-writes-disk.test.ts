@@ -5,7 +5,19 @@
  * Ids and the per-transaction `w` token are random: the helper `norm` swaps ids for F/A/B and `w` for W1, W2, ... in order of
  * first appearance (interpolation approach; node:crypto is not mocked). The clock is faked (Date only), so `at` is fixed.
  */
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -25,7 +37,11 @@ afterEach(() => {
   vi.useRealTimers();
   while (tmp.length) {
     const p = tmp.pop()!;
-    try { chmodSync(join(p, "kb", "base", "domains", "acme", "work"), 0o755); } catch { /* not there */ }
+    try {
+      chmodSync(join(p, "kb", "base", "domains", "acme", "work"), 0o755);
+    } catch {
+      /* not there */
+    }
     rmSync(p, { recursive: true, force: true });
   }
 });
@@ -79,7 +95,12 @@ describe("work-writes disk bytes", () => {
 
   it("a title, criteria, stage and note batch rewrites the .md in place and appends one transaction to the ledger", () => {
     const w = world();
-    applyOps(w.roots, w.A, [{ op: "note", text: "hello" }, { op: "title", title: "A2" }, { op: "successCriteria", text: "works" }, { op: "stage", to: "approved" }] as never);
+    applyOps(w.roots, w.A, [
+      { op: "note", text: "hello" },
+      { op: "title", title: "A2" },
+      { op: "successCriteria", text: "works" },
+      { op: "stage", to: "approved" },
+    ] as never);
     expect(readdirSync(w.workDir)).toHaveLength(3);
     expect(w.md(w.A)).toBe(
       '---\nid: ID_A\nnodeType: work\nkind: task\ndomain: acme\ntitle: "A2"\nstage: approved\nassignee: ranger\nsuccessCriteria: "works"\npartOf: ID_F\ncreated: 2026-01-02\nupdated: 2026-01-02\nrevision: 2\n---\n\n# A2\n\n## Plan\n\n## Notes\n\n## Record\n\n- 03:04 [hub·note] hello\n\n',
@@ -97,7 +118,10 @@ describe("work-writes disk bytes", () => {
 
   it("link, schedule and section write the dependent's .md and ledger; the schedule is in the ledger and rendered in the .md", () => {
     const w = world();
-    applyOps(w.roots, w.A, [{ op: "link", rel: "blocks", target: w.B }, { op: "schedule", scheduledFor: "2026-02-01T10:00:00+00:00", durationMinutes: 30 }] as never);
+    applyOps(w.roots, w.A, [
+      { op: "link", rel: "blocks", target: w.B },
+      { op: "schedule", scheduledFor: "2026-02-01T10:00:00+00:00", durationMinutes: 30 },
+    ] as never);
     applyOps(w.roots, w.A, [{ op: "section", name: "plan", text: "do it" }] as never);
     expect(w.md(w.B)).toBe(
       '---\nid: ID_B\nnodeType: work\nkind: task\ndomain: acme\ntitle: "B"\nstage: plan\nassignee: ranger\npartOf: ID_F\ndependsOn:\n  - ID_A\ncreated: 2026-01-02\nupdated: 2026-01-02\nrevision: 2\n---\n\n# B\n\n## Plan\n\n## Notes\n',
@@ -143,7 +167,10 @@ describe("work-writes disk bytes", () => {
   it("a hand-written .md keeps its title, body text, unknown frontmatter keys (in order) and its own created across a write (work-wolfpack-J9FbhqR)", () => {
     const w = world();
     const file = join(w.workDir, `${w.A}.md`);
-    writeFileSync(file, `---\nid: ${w.A}\nnodeType: work\nkind: task\ndomain: acme\ntitle: "A"\nstage: plan\nassignee: ranger\nx-custom: keep me\ntags: [a, b]\ncreated: 2025-12-01\nupdated: 2025-12-01\nrevision: 1\n---\n\n# A\n\nfree text\n\n## Plan\n\nold plan\n`);
+    writeFileSync(
+      file,
+      `---\nid: ${w.A}\nnodeType: work\nkind: task\ndomain: acme\ntitle: "A"\nstage: plan\nassignee: ranger\nx-custom: keep me\ntags: [a, b]\ncreated: 2025-12-01\nupdated: 2025-12-01\nrevision: 1\n---\n\n# A\n\nfree text\n\n## Plan\n\nold plan\n`,
+    );
     applyOps(w.roots, w.A, [{ op: "note", text: "n1" }] as never);
     expect(w.md(w.A)).toBe(
       '---\nid: ID_A\nnodeType: work\nkind: task\ndomain: acme\ntitle: "A"\nstage: plan\nassignee: ranger\npartOf: ID_F\nx-custom: keep me\ntags: [a, b]\ncreated: 2025-12-01\nupdated: 2026-01-02\nrevision: 2\n---\n\n# A\n\nfree text\n\n## Plan\n\nold plan\n\n## Record\n\n- 03:04 [hub·note] n1\n\n',
@@ -152,7 +179,10 @@ describe("work-writes disk bytes", () => {
 
   it("keeps a legacy-format created as written and fills a missing updated from the write (work-wolfpack-J9FbhqR)", () => {
     const w = world();
-    writeFileSync(join(w.workDir, `${w.A}.md`), `---\nid: ${w.A}\nnodeType: work\nkind: task\ndomain: acme\ntitle: "A"\nstage: plan\nassignee: ranger\nowner-note:\n  - first\n  - second\ncreated: Dec 1, 2025\n---\n\n# A\n\ntext\n`);
+    writeFileSync(
+      join(w.workDir, `${w.A}.md`),
+      `---\nid: ${w.A}\nnodeType: work\nkind: task\ndomain: acme\ntitle: "A"\nstage: plan\nassignee: ranger\nowner-note:\n  - first\n  - second\ncreated: Dec 1, 2025\n---\n\n# A\n\ntext\n`,
+    );
     applyOps(w.roots, w.A, [{ op: "note", text: "n1" }] as never);
     const md = w.md(w.A);
     expect(md).toContain("owner-note:\n  - first\n  - second\ncreated: Dec 1, 2025\nupdated: 2026-01-02\n");
@@ -234,7 +264,11 @@ describe("work-writes probe file", () => {
     writeFileSync(join(elsewhere, ".probe-ffff"), "");
     symlinkSync(elsewhere, join(other, "work"));
     expect(sweepProbeFiles(w.roots)).toBe(1);
-    expect(readdirSync(w.workDir).filter((f) => !f.endsWith(`.md`) || f === "keep.md").sort()).toEqual([".probe-DEADBEEF", ".probe-xyz", "keep.md"]);
+    expect(
+      readdirSync(w.workDir)
+        .filter((f) => !f.endsWith(`.md`) || f === "keep.md")
+        .sort(),
+    ).toEqual([".probe-DEADBEEF", ".probe-xyz", "keep.md"]);
     expect(existsSync(join(elsewhere, ".probe-ffff"))).toBe(true);
     expect(resolveWorkItem(w.roots, "acme", w.A)).toBeTruthy();
   });

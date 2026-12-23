@@ -41,7 +41,14 @@ function reply(type: string, body: { json?: unknown; bytes?: Uint8Array; frames?
     json: async () => body.json,
     arrayBuffer: async () => body.bytes!.buffer.slice(0),
     blob: async () => new Blob([body.bytes!], { type }),
-    body: body.frames && new ReadableStream({ start(c) { for (const f of body.frames!) c.enqueue(new TextEncoder().encode(f)); c.close(); } }),
+    body:
+      body.frames &&
+      new ReadableStream({
+        start(c) {
+          for (const f of body.frames!) c.enqueue(new TextEncoder().encode(f));
+          c.close();
+        },
+      }),
   } as unknown as Response;
 }
 
@@ -71,8 +78,19 @@ function reachable(entry: string): string[] {
 describe("browser safety", () => {
   it("runs JSON, stream and byte requests and the mock with Node's globals removed", async () => {
     const replies: Response[] = [
-      reply("application/json", { json: { items: [{ id: "w", name: "w", host: "h", status: "online", state: "online" }], next: null, wolves: [{ id: "w", name: "w", host: "h", status: "online" }] } }),
-      reply("text/event-stream", { frames: ['data: {"type":"turn-end","id":1,"threadId":"w/home","at":"2026-01-01T00:00:00Z","actor":{"id":"w","kind":"wolf"},"turnId":"t","reason":"complete"}\n\n', "data: [DONE]\n\n"] }),
+      reply("application/json", {
+        json: {
+          items: [{ id: "w", name: "w", host: "h", status: "online", state: "online" }],
+          next: null,
+          wolves: [{ id: "w", name: "w", host: "h", status: "online" }],
+        },
+      }),
+      reply("text/event-stream", {
+        frames: [
+          'data: {"type":"turn-end","id":1,"threadId":"w/home","at":"2026-01-01T00:00:00Z","actor":{"id":"w","kind":"wolf"},"turnId":"t","reason":"complete"}\n\n',
+          "data: [DONE]\n\n",
+        ],
+      }),
       reply("image/png", { bytes: new Uint8Array([1, 2, 3]) }),
     ];
     const result = await withoutNodeGlobals(async () => {
@@ -98,8 +116,15 @@ describe("browser safety", () => {
     expect(files.length).toBeGreaterThan(20); // the walk really reached the protocol
     const offenders: string[] = [];
     for (const f of files) {
-      const code = readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
-      if (/["']node:|from\s+["'](fs|path|os|crypto|http|https|net|child_process|url|util|stream|buffer)["']|\bprocess\.(env|cwd|platform|argv|uptime|version)|\bBuffer\b|\brequire\(|\b__dirname\b|\b__filename\b|\bglobal\./.test(code)) offenders.push(f.slice(here.length - 3));
+      const code = readFileSync(f, "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/^\s*\/\/.*$/gm, "");
+      if (
+        /["']node:|from\s+["'](fs|path|os|crypto|http|https|net|child_process|url|util|stream|buffer)["']|\bprocess\.(env|cwd|platform|argv|uptime|version)|\bBuffer\b|\brequire\(|\b__dirname\b|\b__filename\b|\bglobal\./.test(
+          code,
+        )
+      )
+        offenders.push(f.slice(here.length - 3));
     }
     expect(offenders).toEqual([]);
   });

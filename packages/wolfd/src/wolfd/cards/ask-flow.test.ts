@@ -26,7 +26,13 @@ const threePages = (extra: Record<string, unknown> = {}): any => ({
   pages: [
     { title: "One", questions: [{ id: "name", ask: "Name?", kind: "free", required: true, context: "ctx name", ...extra }] },
     { title: "Two", questions: [{ id: "pick", ask: "Pick", kind: "single", noOther: true, choices: [{ label: "A", value: "a", tradeoff: "fast" }] }] },
-    { title: "Three", questions: [{ id: "size", ask: "Size", kind: "slider", min: 0, max: 10, step: 1 }, { id: "why", ask: "Why", kind: "free" }] },
+    {
+      title: "Three",
+      questions: [
+        { id: "size", ask: "Size", kind: "slider", min: 0, max: 10, step: 1 },
+        { id: "why", ask: "Why", kind: "free" },
+      ],
+    },
   ],
 });
 
@@ -37,14 +43,20 @@ async function askWolf(rest: TestWolfOptions["script"], args: any = threePages()
   const detail = await tw.client.getThread(tw.home);
   return { w: tw, callId: detail.pendingCards![0].callId };
 }
-const toolResults = async (w: TestWolf, name: string) => (await w.client.getThread(w.home)).messages.flatMap((m) => m.tools ?? []).filter((t) => t.name === name);
+const toolResults = async (w: TestWolf, name: string) =>
+  (await w.client.getThread(w.home)).messages.flatMap((m) => m.tools ?? []).filter((t) => t.name === name);
 
 describe("ask questionnaire over /v1", () => {
   const a0 = { name: { value: "Ada" } };
 
   it("saving a page delivers nothing to the model; submit delivers one result with every page and the note", async () => {
     let seen = "";
-    const { w, callId } = await askWolf([(context) => { seen = lastUserText(context as never); return fauxAssistantMessage("done"); }]);
+    const { w, callId } = await askWolf([
+      (context) => {
+        seen = lastUserText(context as never);
+        return fauxAssistantMessage("done");
+      },
+    ]);
     await w.client.cards.save(w.home, callId, 0, a0);
     await w.client.cards.save(w.home, callId, 1, { pick: { value: "a" } });
     await w.client.cards.note(w.home, callId, { text: "mind the budget" });
@@ -93,7 +105,19 @@ describe("ask questionnaire over /v1", () => {
 
   it("a plain message supersedes the set and tells the agent the partials of every page and the typed draft", async () => {
     let seen = "";
-    const args: any = { pages: [threePages().pages[0], { title: "Two", questions: [{ id: "why", ask: "Why", kind: "free" }, { id: "other", ask: "Other", kind: "free" }] }, { title: "Three", questions: [{ id: "last", ask: "Last", kind: "free" }] }] };
+    const args: any = {
+      pages: [
+        threePages().pages[0],
+        {
+          title: "Two",
+          questions: [
+            { id: "why", ask: "Why", kind: "free" },
+            { id: "other", ask: "Other", kind: "free" },
+          ],
+        },
+        { title: "Three", questions: [{ id: "last", ask: "Last", kind: "free" }] },
+      ],
+    };
     const { w, callId } = await askWolf(
       [
         (context) => {
@@ -108,7 +132,9 @@ describe("ask questionnaire over /v1", () => {
     await w.client.cards.bindText(w.home, callId, "why", "because");
     await w.client.submit(w.home, "forget the form", { whenBusy: "reject" });
     await drain(w);
-    expect(seen).toContain("Page 1 of 4 (One): Name? => Ada | Page 2 of 4 (Two): Why => because (typed, not submitted) | Page 3 of 4 (Two): Other => unanswered | Page 4 of 4 (Three): Last => unanswered");
+    expect(seen).toContain(
+      "Page 1 of 4 (One): Name? => Ada | Page 2 of 4 (Two): Why => because (typed, not submitted) | Page 3 of 4 (Two): Other => unanswered | Page 4 of 4 (Three): Last => unanswered",
+    );
     expect((await toolResults(w, "write"))[0].isError).toBe(false);
     const user = (await w.client.getThread(w.home)).messages.filter((m) => m.role === "user").at(-1)!;
     expect(user.text).toBe("forget the form"); // the note is stripped from what the owner sees
@@ -132,7 +158,15 @@ describe("ask multi custom answers", () => {
   it("holds a list of custom answers for a multi question, replaced as a whole, and reports all of them when superseded", async () => {
     let seen = "";
     const args = { pages: [{ title: "One", questions: [{ id: "tags", ask: "Tags", kind: "multi", choices: [{ label: "A", value: "a", tradeoff: "t" }] }] }] };
-    const { w, callId } = await askWolf([(context) => { seen = lastUserText(context as never); return fauxAssistantMessage("ok"); }], args);
+    const { w, callId } = await askWolf(
+      [
+        (context) => {
+          seen = lastUserText(context as never);
+          return fauxAssistantMessage("ok");
+        },
+      ],
+      args,
+    );
     const bind = (picked: string[], others: string[]) => w.client.cards.bindText(w.home, callId, "tags", "", undefined, { picked, others });
     await bind(["a"], ["red"]);
     await bind(["a"], ["red", "blue"]);

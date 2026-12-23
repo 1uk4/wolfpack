@@ -92,8 +92,12 @@ describe("runWorkerd link-only", () => {
   });
 
   it("rejects only/command in link-only", async () => {
-    await expect(runWorkerd({ linkOnly: true, announce: ["alpha"], only: ["alpha"], port: 0, hub: { hubUrl: "http://127.0.0.1:1", token: "t", hostId: "h" } })).rejects.toThrow(/only/);
-    await expect(runWorkerd({ linkOnly: true, announce: ["alpha"], command: ["x"], port: 0, hub: { hubUrl: "http://127.0.0.1:1", token: "t", hostId: "h" } })).rejects.toThrow(/command/);
+    await expect(
+      runWorkerd({ linkOnly: true, announce: ["alpha"], only: ["alpha"], port: 0, hub: { hubUrl: "http://127.0.0.1:1", token: "t", hostId: "h" } }),
+    ).rejects.toThrow(/only/);
+    await expect(
+      runWorkerd({ linkOnly: true, announce: ["alpha"], command: ["x"], port: 0, hub: { hubUrl: "http://127.0.0.1:1", token: "t", hostId: "h" } }),
+    ).rejects.toThrow(/command/);
   });
 });
 
@@ -120,11 +124,14 @@ describe("workerd CLI args", () => {
   it("link-only refuses a non-loopback host (flag or WORKERD_HOST); loopback forms pass", () => {
     expect(parseServeArgs(["--link-only", "--port", "1", "--host", "0.0.0.0"], {})).toHaveProperty("error");
     expect(parseServeArgs(["--link-only", "--port", "1"], { WORKERD_HOST: "100.64.0.1" })).toHaveProperty("error");
-    for (const h of ["127.0.0.1", "::1", "localhost"]) expect(parseServeArgs(["--link-only", "--port", "1", "--host", h], {})).toMatchObject({ opts: { host: h } });
+    for (const h of ["127.0.0.1", "::1", "localhost"])
+      expect(parseServeArgs(["--link-only", "--port", "1", "--host", h], {})).toMatchObject({ opts: { host: h } });
     expect(parseServeArgs(["--port", "1", "--host", "0.0.0.0"], {})).toMatchObject({ opts: { host: "0.0.0.0" } }); // default mode unchanged
   });
   it("runWorkerd link-only throws on a non-loopback host", async () => {
-    await expect(runWorkerd({ linkOnly: true, announce: ["alpha"], host: "0.0.0.0", port: 0, hub: { hubUrl: "http://127.0.0.1:1", token: "t", hostId: "h" } })).rejects.toThrow(/loopback/);
+    await expect(
+      runWorkerd({ linkOnly: true, announce: ["alpha"], host: "0.0.0.0", port: 0, hub: { hubUrl: "http://127.0.0.1:1", token: "t", hostId: "h" } }),
+    ).rejects.toThrow(/loopback/);
   });
   it("has no key file unless --key-file or WORKERD_KEY_FILE names one (no silent default location)", () => {
     expect((parseServeArgs([], {}) as { opts: { keyFile?: string } }).opts.keyFile).toBeUndefined();
@@ -168,7 +175,17 @@ describe("link-only defaults from env", () => {
       if (env === undefined) vi.stubEnv("WORKERD_FEED", "");
       else vi.stubEnv("WORKERD_FEED", env);
       const lines: string[] = [];
-      const w = await runWorkerd({ linkOnly: true, announce: ["alpha"], port: 0, hub: { hubUrl: r.hub.url, token: r.token, hostId: r.hostId }, kbMirrorDir: join(tmp, "m" + env), kbOps: join(tmp, "ops"), outboxDir: join(tmp, "o" + env), wake: { intervalMs: 3_600_000, netPollMs: 3_600_000 }, log: (l) => void lines.push(l) });
+      const w = await runWorkerd({
+        linkOnly: true,
+        announce: ["alpha"],
+        port: 0,
+        hub: { hubUrl: r.hub.url, token: r.token, hostId: r.hostId },
+        kbMirrorDir: join(tmp, "m" + env),
+        kbOps: join(tmp, "ops"),
+        outboxDir: join(tmp, "o" + env),
+        wake: { intervalMs: 3_600_000, netPollMs: 3_600_000 },
+        log: (l) => void lines.push(l),
+      });
       cleanup.push(() => w.close());
       return lines;
     };

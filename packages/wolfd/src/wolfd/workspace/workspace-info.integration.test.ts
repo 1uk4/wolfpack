@@ -19,7 +19,8 @@ afterEach(async () => {
   repo = undefined;
 });
 
-const textOf = (c: unknown): string => (typeof c === "string" ? c : (c as Array<{ type: string; text?: string }>).map((b) => (b.type === "text" ? (b.text ?? "") : "")).join(""));
+const textOf = (c: unknown): string =>
+  typeof c === "string" ? c : (c as Array<{ type: string; text?: string }>).map((b) => (b.type === "text" ? (b.text ?? "") : "")).join("");
 const real = (p: string) => realpathSync.native(p);
 
 /** Parent: `spawn writer: <task>`. Child: `SLOW` waits for the gate, else answers at once. */
@@ -52,7 +53,10 @@ async function boot(withRepo: boolean, gate: Promise<void> = Promise.resolve(), 
   });
   const dir = join(w.root, "agent", "agents");
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "writer.md"), "---\nname: writer\ndescription: scripted writer\nmodel: fast\ntools: read, write, bash\n---\n\nYou are a test agent.\n");
+  writeFileSync(
+    join(dir, "writer.md"),
+    "---\nname: writer\ndescription: scripted writer\nmodel: fast\ntools: read, write, bash\n---\n\nYou are a test agent.\n",
+  );
   tw = w;
   return w;
 }
@@ -98,7 +102,12 @@ describe("workspace on summaries", () => {
     writeFileSync(join(fws.path, "new.txt"), "x\n");
     const st = await w.client.v1.threads.workspaceStatus({ path: { id: feature } });
     expect(st).toMatchObject({ branch, ahead: 1, behind: 0 });
-    expect(st.dirty).toEqual(expect.arrayContaining([{ path: "README.md", status: " M" }, { path: "new.txt", status: "??" }]));
+    expect(st.dirty).toEqual(
+      expect.arrayContaining([
+        { path: "README.md", status: " M" },
+        { path: "new.txt", status: "??" },
+      ]),
+    );
     expect(st.commits.map((c) => c.subject)).toEqual(["add a", "initial"]);
     expect(st.commits[0]!.sha).toMatch(/^[0-9a-f]{40}$/);
     expect(st.children).toEqual([{ threadId: kid.id, name: kid.title, branch: kid.workspace!.branch, path: kid.workspace!.path }]);
@@ -134,14 +143,23 @@ describe("branch tree", () => {
     const task = tree.branches.find((b) => b.kind === "task")!;
     expect(task).toMatchObject({ parent: fbranch, ahead: 0, behind: 1 });
     expect(task.name).toMatch(/^feat\/eat0001-work-wolfpack-feat0001--writer/);
-    expect(by["feat/Merged1-done"]).toMatchObject({ kind: "feature", parent: "main", ahead: 0, behind: 1, merged: true, path: null, workId: `work-${id}-Merged1` });
+    expect(by["feat/Merged1-done"]).toMatchObject({
+      kind: "feature",
+      parent: "main",
+      ahead: 0,
+      behind: 1,
+      merged: true,
+      path: null,
+      workId: `work-${id}-Merged1`,
+    });
     expect(by["feat/Ahead01-more"]).toMatchObject({ ahead: 1, merged: false, workId: `work-${id}-Ahead01` });
     open();
   });
 });
 
 describe("branch tree: parent and stale threads", () => {
-  const branches = async (w: TestWolf) => Object.fromEntries((await w.client.v1.workspaces.branches({ path: { id: basename(repo!.dir) } })).branches.map((b) => [b.name, b]));
+  const branches = async (w: TestWolf) =>
+    Object.fromEntries((await w.client.v1.workspaces.branches({ path: { id: basename(repo!.dir) } })).branches.map((b) => [b.name, b]));
   const rebase = (w: TestWolf, id: string, workspaceBase: string) => {
     const den = join(w.root, "den");
     saveThread(den, { ...loadThreads(den).find((s) => s.id === id)!, workspaceBase });
@@ -149,8 +167,10 @@ describe("branch tree: parent and stale threads", () => {
 
   it("a feature row's parent is the thread's base when that is a known branch, else the home branch", async () => {
     const w = await boot(true);
-    const a = (await w.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-feat0001", firstPrompt: "go", openerThreadId: w.home })).id;
-    const b = (await w.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-feat0002", firstPrompt: "go", openerThreadId: w.home })).id;
+    const a = (await w.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-feat0001", firstPrompt: "go", openerThreadId: w.home }))
+      .id;
+    const b = (await w.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-feat0002", firstPrompt: "go", openerThreadId: w.home }))
+      .id;
     for await (const _ of w.client.watchTurn(a));
     for await (const _ of w.client.watchTurn(b));
     const abranch = (await w.client.getThread(a)).workspace!.branch;
@@ -163,8 +183,10 @@ describe("branch tree: parent and stale threads", () => {
 
   it("a row loses its thread when the thread is archived or its worktree is gone, and keeps the branch", async () => {
     const w = await boot(true);
-    const a = (await w.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-feat0001", firstPrompt: "go", openerThreadId: w.home })).id;
-    const b = (await w.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-feat0002", firstPrompt: "go", openerThreadId: w.home })).id;
+    const a = (await w.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-feat0001", firstPrompt: "go", openerThreadId: w.home }))
+      .id;
+    const b = (await w.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-feat0002", firstPrompt: "go", openerThreadId: w.home }))
+      .id;
     for await (const _ of w.client.watchTurn(a));
     for await (const _ of w.client.watchTurn(b));
     const wa = (await w.client.getThread(a)).workspace!;
@@ -199,7 +221,11 @@ describe("branch tree of a wolf on a feature-line checkout", () => {
 
 describe("no git", () => {
   it("a folder-adapter workspace.yaml hides the git state even inside a repo", async () => {
-    const w = await boot(true, undefined, "version: 1\nname: alpha\nadapter: { kind: folder }\nkinds:\n  - { name: chore, role: unit }\nstages:\n  - { name: todo, phase: open }\n  - { name: finished, phase: done }\n  - { name: dropped, phase: closed }\n");
+    const w = await boot(
+      true,
+      undefined,
+      "version: 1\nname: alpha\nadapter: { kind: folder }\nkinds:\n  - { name: chore, role: unit }\nstages:\n  - { name: todo, phase: open }\n  - { name: finished, phase: done }\n  - { name: dropped, phase: closed }\n",
+    );
     expect((await w.client.getThread(w.home)).workspace).toBeUndefined();
     await expect(w.client.v1.threads.workspaceStatus({ path: { id: w.home } })).rejects.toMatchObject({ code: "not_found" });
     await expect(w.client.v1.workspaces.branches({ path: { id: "alpha" } })).rejects.toMatchObject({ code: "not_found" });

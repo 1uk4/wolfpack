@@ -26,9 +26,32 @@ export interface PruneDeps {
 }
 
 const git = (cwd: string, args: string[]): string => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-const ok = (cwd: string, args: string[]): boolean => { try { git(cwd, args); return true; } catch { return false; } };
-const isDir = (p: string) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
-const kids = (d: string) => { try { return fs.readdirSync(d).filter((n) => !n.startsWith(".")).map((n) => path.join(d, n)).filter(isDir); } catch { return []; } };
+const ok = (cwd: string, args: string[]): boolean => {
+  try {
+    git(cwd, args);
+    return true;
+  } catch {
+    return false;
+  }
+};
+const isDir = (p: string) => {
+  try {
+    return fs.statSync(p).isDirectory();
+  } catch {
+    return false;
+  }
+};
+const kids = (d: string) => {
+  try {
+    return fs
+      .readdirSync(d)
+      .filter((n) => !n.startsWith("."))
+      .map((n) => path.join(d, n))
+      .filter(isDir);
+  } catch {
+    return [];
+  }
+};
 
 /** Main checkouts (a `.git` directory) at depth 1 or 2 under root. */
 function mainDirs(root: string): string[] {
@@ -38,15 +61,34 @@ function mainDirs(root: string): string[] {
 }
 
 function rowsOf(main: string, running: string[] | null): PruneRow[] {
-  const blocks = git(main, ["worktree", "list", "--porcelain"]).split("\n\n").map((b) => b.split("\n"));
+  const blocks = git(main, ["worktree", "list", "--porcelain"])
+    .split("\n\n")
+    .map((b) => b.split("\n"));
   const base = git(main, ["branch", "--show-current"]).trim();
-  const gone = new Set(git(main, ["for-each-ref", "--format=%(refname:short) %(upstream:track)", "refs/heads"]).split("\n").filter((l) => l.endsWith("[gone]")).map((l) => l.split(" ")[0]));
-  const live = new Set((running ?? []).map((p) => { try { return fs.realpathSync(p); } catch { return p; } }));
+  const gone = new Set(
+    git(main, ["for-each-ref", "--format=%(refname:short) %(upstream:track)", "refs/heads"])
+      .split("\n")
+      .filter((l) => l.endsWith("[gone]"))
+      .map((l) => l.split(" ")[0]),
+  );
+  const live = new Set(
+    (running ?? []).map((p) => {
+      try {
+        return fs.realpathSync(p);
+      } catch {
+        return p;
+      }
+    }),
+  );
   const rows: PruneRow[] = [];
   blocks.slice(1).forEach((lines) => {
     const raw = lines.find((l) => l.startsWith("worktree "))?.slice(9);
     if (!raw) return;
-    const branch = lines.find((l) => l.startsWith("branch "))?.slice(7).replace(/^refs\/heads\//, "") ?? "";
+    const branch =
+      lines
+        .find((l) => l.startsWith("branch "))
+        ?.slice(7)
+        .replace(/^refs\/heads\//, "") ?? "";
     const wt = isDir(raw) ? fs.realpathSync(raw) : raw;
     const row = (action: PruneRow["action"], reason: string): number => rows.push({ path: wt, branch, action, reason, main });
     if (!isDir(raw)) return void row("keep", "folder is missing (run git worktree prune)");
@@ -61,7 +103,11 @@ function rowsOf(main: string, running: string[] | null): PruneRow[] {
     if (ok(main, ["merge-base", "--is-ancestor", branch, base])) return void row("remove", `merged into ${base}`);
     // The remote-tracking refs are as old as the last fetch: a branch deleted or rewritten on the remote since shows up as still there.
     let onRemote = false;
-    try { onRemote = git(main, ["branch", "-r", "--contains", branch]).trim() !== ""; } catch { /* unreadable: treated as not on a remote */ }
+    try {
+      onRemote = git(main, ["branch", "-r", "--contains", branch]).trim() !== "";
+    } catch {
+      /* unreadable: treated as not on a remote */
+    }
     if (onRemote) return void row("remove", "commits on a remote branch");
     row("keep", gone.has(branch) ? "unmerged commits, upstream gone" : "unmerged commits");
   });
@@ -79,11 +125,18 @@ export async function pruneCmd(d: PruneDeps): Promise<PruneRow[]> {
   for (const r of removable) {
     try {
       git(r.main, ["worktree", "remove", r.path]);
-    } catch (e) { r.action = "keep"; r.reason = (e as Error).message.split("\n").find((l) => l.trim()) ?? "git refused"; d.out(`kept ${r.path}: ${r.reason}`); continue; }
+    } catch (e) {
+      r.action = "keep";
+      r.reason = (e as Error).message.split("\n").find((l) => l.trim()) ?? "git refused";
+      d.out(`kept ${r.path}: ${r.reason}`);
+      continue;
+    }
     try {
       git(r.main, ["branch", "-d", r.branch]);
       d.out(`removed ${r.path} and branch ${r.branch}`);
-    } catch (e) { d.out(`worktree removed, branch kept: ${(e as Error).message.split("\n").find((l) => l.trim()) ?? "git branch -d refused"}`); }
+    } catch (e) {
+      d.out(`worktree removed, branch kept: ${(e as Error).message.split("\n").find((l) => l.trim()) ?? "git branch -d refused"}`);
+    }
   }
   return rows;
 }

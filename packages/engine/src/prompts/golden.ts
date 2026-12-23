@@ -29,5 +29,7 @@ export function expectGolden(dir: string, name: string, actual: string): void {
   const b = text.split("\n");
   let i = 0;
   while (i < a.length && i < b.length && a[i] === b[i]) i++;
-  throw new Error(`golden mismatch: ${file}\nfirst difference at line ${i + 1}:\n  fixture: ${JSON.stringify(a[i] ?? "(end)")}\n  actual:  ${JSON.stringify(b[i] ?? "(end)")}\n${hint}`);
+  throw new Error(
+    `golden mismatch: ${file}\nfirst difference at line ${i + 1}:\n  fixture: ${JSON.stringify(a[i] ?? "(end)")}\n  actual:  ${JSON.stringify(b[i] ?? "(end)")}\n${hint}`,
+  );
 }

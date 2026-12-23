@@ -78,13 +78,7 @@ export function snapshotEntry(roots: KbRoots, domain: string, entryId: string, p
 }
 
 /** Snapshot `previous` only if `next` differs from it in content, not just placement. */
-export function snapshotIfChanged(
-  roots: KbRoots,
-  domain: string,
-  entryId: string,
-  previous: string,
-  next: string,
-): string | null {
+export function snapshotIfChanged(roots: KbRoots, domain: string, entryId: string, previous: string, next: string): string | null {
   return meaningfulContent(previous) === meaningfulContent(next) ? null : snapshotEntry(roots, domain, entryId, previous);
 }
 
@@ -133,7 +127,11 @@ export function listVersions(roots: KbRoots, domain: string, entryId: string): E
       timestamp,
       retired: timestamp.endsWith("-retired"),
       size: statSync(file).size,
-      firstLine: body.split("\n").find((l) => l.trim())?.trim() ?? "",
+      firstLine:
+        body
+          .split("\n")
+          .find((l) => l.trim())
+          ?.trim() ?? "",
     };
   });
 }

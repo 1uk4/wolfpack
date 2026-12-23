@@ -7,17 +7,7 @@
 import { existsSync, readFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { atomicWrite } from "@wolfpack/engine";
-import {
-  ANCHOR_RE,
-  type Contribution,
-  contentHash,
-  inboxDir,
-  receiptsDir,
-  now,
-  safeSegment,
-  hashTag,
-  type KbRoots,
-} from "../shared/index.js";
+import { ANCHOR_RE, type Contribution, contentHash, inboxDir, receiptsDir, now, safeSegment, hashTag, type KbRoots } from "../shared/index.js";
 import { emittedBodyPath, type EmitDeltaInput } from "@wolfpack/kb-core/contracts";
 export { isTrivialRepromote, type EmitDeltaInput } from "@wolfpack/kb-core/contracts";
 

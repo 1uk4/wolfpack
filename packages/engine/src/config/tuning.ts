@@ -50,7 +50,7 @@ export const SWEEP = {
   nearMissScore: 0.8,
   /** Candidates (best first) shown to the LLM subject check. */
   mergeCandidates: 3,
-    /** Failed attempts (across ticks) before a contribution is parked. */
+  /** Failed attempts (across ticks) before a contribution is parked. */
   maxAttempts: 3,
   /** Time budget for a tick's one contribution: past it the item is retried
    *  once, then parked, so a tick always ends (and writes its ledger).
@@ -119,7 +119,6 @@ export const HIERARCHY = {
  *     contributes 50x more to the parent's name than a 1-entry child
  */
 export const SECTION_TREE = {
-
   /**
    * Kill switch for ancestor repair in the live sweep (work-wolfpack-JuiR9G5): default on. Turn it off without a deploy with the
    * env var KB_ANCESTOR_REPAIR=off (or 0/false) on the hub process; the code default stays true.
@@ -139,22 +138,22 @@ export const SECTION_TREE = {
    */
   abstractionByKind: {
     architecture: 0.15,
-    overview: 0.20,
+    overview: 0.2,
     reference: 0.25,
-    decision: 0.40,
-    process: 0.50,
-    product: 0.50,
+    decision: 0.4,
+    process: 0.5,
+    product: 0.5,
     policy: 0.55,
-    changelog: 0.70,
-    incident: 0.80,
-    fact: 0.90,
+    changelog: 0.7,
+    incident: 0.8,
+    fact: 0.9,
   } as Record<string, number>,
 
   /**
    * Default abstraction score when entry kind is not in the map.
    * 0.5 = middle of the tree.
    */
-  defaultAbstraction: 0.50,
+  defaultAbstraction: 0.5,
 
   /**
    * Maturity adjustment. Multiplied against abstraction score.
@@ -266,7 +265,7 @@ export const SECTION_TREE = {
    * and its children promoted to the wrapper's parent. Prevents redundant
    * "wrapper named after its dominant child" chains.
    */
-  dominantChildThreshold: 0.80,
+  dominantChildThreshold: 0.8,
 
   // ── Centroid recalculation (drift detection) ──────────────────────────
 
@@ -279,7 +278,7 @@ export const SECTION_TREE = {
    * At 600 entries: triggers after 60 mutations.
    * Prevents stale centroids from accumulating placement errors.
    */
-  driftRecalcThreshold: 0.10,
+  driftRecalcThreshold: 0.1,
 
   // ── Naming ────────────────────────────────────────────────────────────
 
@@ -335,7 +334,7 @@ export const SECTION_TREE = {
     /** A move needs the best other section to beat the own (leave-one-out) one by this much. */
     misplacedMargin: 0.05,
     /** Rebuild refinement proposes a move only when the best other section beats the own one by this much (the sweep keeps misplacedMargin). */
-    moveMargin: 0.10,
+    moveMargin: 0.1,
     /** Rebuild shape: a lone domain root with section children is dissolved; its children become roots and its direct entries move to the nearest of them. Applies only when the domain has exactly one root. */
     dissolveEmptyRoot: true,
     /** Rebuild shape: a top-level section with fewer entries than this (subtree) folds under the nearest big top-level section... */
@@ -388,7 +387,6 @@ export const SECTION_TREE = {
     /** Fixed base seed (combined with a hash of the member ids). */
     seed: 1337,
   },
-
 } as const;
 
 /**
@@ -420,4 +418,3 @@ export const DIGEST = {
   /** Include the gap list once the health loop lands. */
   includeGaps: false,
 } as const;
-

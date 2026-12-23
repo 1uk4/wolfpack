@@ -27,83 +27,140 @@ export const RuntimeContext = createContext<Runtime | null>(null);
 
 /** Gives views a runtime. The app uses it; a test mounts a view with a fake runtime through it. */
 export function RuntimeProvider({ runtime, children }: { runtime: Runtime; children: ReactNode }): ReactNode {
-	return <RuntimeContext.Provider value={runtime}>{children}</RuntimeContext.Provider>;
+  return <RuntimeContext.Provider value={runtime}>{children}</RuntimeContext.Provider>;
 }
 
 /** The app runtime for views: client, hub, connection and drafts. */
 export function useRuntime(): Runtime {
-	const r = useContext(RuntimeContext);
-	if (!r) throw new Error("useRuntime outside <App>");
-	return r;
+  const r = useContext(RuntimeContext);
+  if (!r) throw new Error("useRuntime outside <App>");
+  return r;
 }
 
 /** False while the hub is not answering: views disable their write controls and show saved data as read-only. */
 export function useWritesEnabled(): boolean {
-	const rt = useRuntime();
-	const s = useSyncExternalStore(rt.connection.subscribe, () => rt.connection.get(), () => rt.connection.get());
-	return s.status === "connected" || s.status === "connecting";
+  const rt = useRuntime();
+  const s = useSyncExternalStore(
+    rt.connection.subscribe,
+    () => rt.connection.get(),
+    () => rt.connection.get(),
+  );
+  return s.status === "connected" || s.status === "connecting";
 }
 
 function Ready({ runtime, systems, link }: { runtime: Runtime; systems: readonly SystemManifest[]; link: PairLink }): ReactNode {
-	const conn = useSyncExternalStore(runtime.connection.subscribe, runtime.connection.get, runtime.connection.get);
-	const auth = useSyncExternalStore(runtime.auth.subscribe, runtime.auth.get, runtime.auth.get);
-	const path = useHashPath();
-	useEffect(() => {
-		const to = routeGate({ paired: auth.paired, path, offlineRepair: auth.offlineRepair === true, linkPending: !link.settled });
-		if (to !== null) window.location.hash = `#${to}`;
-	}, [auth.paired, auth.offlineRepair, path, link]); // `link` is one stable object whose `settled` PairView flips; the effect reads it fresh on each run
-	useEffect(() => { void runtime.refresh(); }, [runtime, auth.paired]);
-	// The systems switched off on this device, for views that list per-system things (the Settings sections). Re-read when the route moves.
-	const [hidden, setHidden] = useState<SystemId[]>([]);
-	useEffect(() => {
-		if (!auth.paired) return;
-		let live = true;
-		runtime.client.prefs.read<SystemId[]>(PREF_KEYS.hiddenSystems).then((r) => { if (live) setHidden(Array.isArray(r.value) ? r.value : []); }, () => {});
-		return () => { live = false; };
-	}, [runtime, auth.paired, path]);
-	return (
-		<RuntimeProvider runtime={runtime}>
-			<EventHubProvider hub={runtime.hub}>
-			<DataProvider hub={runtime.hub} {...dataScope(runtime)} paired={auth.paired}>
-				<SystemsContext.Provider value={systems}>
-				<SystemsProvider systems={systems} hidden={hidden}>
-					<AppWorkChips systems={systems}>
-						{auth.paired ? <ConsolePresence /> : null}
-						{auth.paired ? <AppearanceApplier /> : null}
-						<Shell systems={systems} notify={auth.paired} banner={<><ConnectionBanner state={conn} paired={auth.paired} offlineRepair={auth.offlineRepair === true} />{auth.paired ? <><UpdateBanner /><DesktopUpdateBanner /></> : null}</>} pair={<PairView link={link} runtime={runtime} repair={auth.repair} offlineRepair={auth.offlineRepair === true} />} />
-					</AppWorkChips>
-				</SystemsProvider>
-				</SystemsContext.Provider>
-			</DataProvider>
-			</EventHubProvider>
-		</RuntimeProvider>
-	);
+  const conn = useSyncExternalStore(runtime.connection.subscribe, runtime.connection.get, runtime.connection.get);
+  const auth = useSyncExternalStore(runtime.auth.subscribe, runtime.auth.get, runtime.auth.get);
+  const path = useHashPath();
+  useEffect(() => {
+    const to = routeGate({ paired: auth.paired, path, offlineRepair: auth.offlineRepair === true, linkPending: !link.settled });
+    if (to !== null) window.location.hash = `#${to}`;
+  }, [auth.paired, auth.offlineRepair, path, link]); // `link` is one stable object whose `settled` PairView flips; the effect reads it fresh on each run
+  useEffect(() => {
+    void runtime.refresh();
+  }, [runtime, auth.paired]);
+  // The systems switched off on this device, for views that list per-system things (the Settings sections). Re-read when the route moves.
+  const [hidden, setHidden] = useState<SystemId[]>([]);
+  useEffect(() => {
+    if (!auth.paired) return;
+    let live = true;
+    runtime.client.prefs.read<SystemId[]>(PREF_KEYS.hiddenSystems).then(
+      (r) => {
+        if (live) setHidden(Array.isArray(r.value) ? r.value : []);
+      },
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [runtime, auth.paired, path]);
+  return (
+    <RuntimeProvider runtime={runtime}>
+      <EventHubProvider hub={runtime.hub}>
+        <DataProvider hub={runtime.hub} {...dataScope(runtime)} paired={auth.paired}>
+          <SystemsContext.Provider value={systems}>
+            <SystemsProvider systems={systems} hidden={hidden}>
+              <AppWorkChips systems={systems}>
+                {auth.paired ? <ConsolePresence /> : null}
+                {auth.paired ? <AppearanceApplier /> : null}
+                <Shell
+                  systems={systems}
+                  notify={auth.paired}
+                  banner={
+                    <>
+                      <ConnectionBanner state={conn} paired={auth.paired} offlineRepair={auth.offlineRepair === true} />
+                      {auth.paired ? (
+                        <>
+                          <UpdateBanner />
+                          <DesktopUpdateBanner />
+                        </>
+                      ) : null}
+                    </>
+                  }
+                  pair={<PairView link={link} runtime={runtime} repair={auth.repair} offlineRepair={auth.offlineRepair === true} />}
+                />
+              </AppWorkChips>
+            </SystemsProvider>
+          </SystemsContext.Provider>
+        </DataProvider>
+      </EventHubProvider>
+    </RuntimeProvider>
+  );
 }
 
 /** The static console: creates the runtime once in the browser, registers the service worker, and mounts the shell. */
-export function App({ systems, create = createRuntime }: { systems: readonly SystemManifest[]; /** Test seam: the runtime factory. */ create?: typeof createRuntime }): ReactNode {
-	const [runtime, setRuntime] = useState<Runtime | null>(null);
-	const [failure, setFailure] = useState<{ error: unknown } | null>(null);
-	const [attempt, setAttempt] = useState(0);
-	// The pairing link, read before anything else can move the URL.
-	const [link] = useState(() => (typeof window === "undefined" || !window.location ? { code: "", tried: false, settled: true } : readPairLink(window.location.search, window.location.hash)));
-	useEffect(() => {
-		let made: Runtime | undefined;
-		let gone = false;
-		const fail = (error: unknown) => { if (!gone) setFailure({ error }); };
-		try {
-			const config = readRuntimeConfig();
-			registerServiceWorker(config.serviceWorker);
-			create(systems, config).then((r) => {
-				if (gone) r.dispose();
-				else { made = r; setRuntime(r); }
-			}, fail);
-		} catch (e) {
-			fail(e);
-		}
-		return () => { gone = true; made?.dispose(); };
-	}, [systems, create, attempt]);
-	if (failure) return <BootError error={failure.error} onRetry={() => { setFailure(null); setAttempt((n) => n + 1); }} />;
-	if (!runtime) return <EmptyPage title="Wolfpack Console" note="Loading." />;
-	return <BootBoundary><Ready runtime={runtime} systems={systems} link={link} /></BootBoundary>;
+export function App({
+  systems,
+  create = createRuntime,
+}: {
+  systems: readonly SystemManifest[];
+  /** Test seam: the runtime factory. */ create?: typeof createRuntime;
+}): ReactNode {
+  const [runtime, setRuntime] = useState<Runtime | null>(null);
+  const [failure, setFailure] = useState<{ error: unknown } | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  // The pairing link, read before anything else can move the URL.
+  const [link] = useState(() =>
+    typeof window === "undefined" || !window.location ? { code: "", tried: false, settled: true } : readPairLink(window.location.search, window.location.hash),
+  );
+  useEffect(() => {
+    let made: Runtime | undefined;
+    let gone = false;
+    const fail = (error: unknown) => {
+      if (!gone) setFailure({ error });
+    };
+    try {
+      const config = readRuntimeConfig();
+      registerServiceWorker(config.serviceWorker);
+      create(systems, config).then((r) => {
+        if (gone) r.dispose();
+        else {
+          made = r;
+          setRuntime(r);
+        }
+      }, fail);
+    } catch (e) {
+      fail(e);
+    }
+    return () => {
+      gone = true;
+      made?.dispose();
+    };
+  }, [systems, create, attempt]);
+  if (failure)
+    return (
+      <BootError
+        error={failure.error}
+        onRetry={() => {
+          setFailure(null);
+          setAttempt((n) => n + 1);
+        }}
+      />
+    );
+  if (!runtime) return <EmptyPage title="Wolfpack Console" note="Loading." />;
+  return (
+    <BootBoundary>
+      <Ready runtime={runtime} systems={systems} link={link} />
+    </BootBoundary>
+  );
 }

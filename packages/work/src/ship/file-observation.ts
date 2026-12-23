@@ -1,6 +1,6 @@
 /**
  * file-observation.ts — Track files affected during work sessions
- * 
+ *
  * Observes what files were touched while working on a task.
  * Used to generate tight summaries of what was completed.
  */
@@ -49,17 +49,12 @@ export function stopFileTracking(workId: string): WorkFileSession | null {
 /**
  * Record a file change for the active work item
  */
-export function recordFileChange(
-  workId: string,
-  path: string,
-  action: FileChange["action"],
-  summary?: string
-): void {
+export function recordFileChange(workId: string, path: string, action: FileChange["action"], summary?: string): void {
   const session = fileSessions.get(workId);
   if (!session) return;
 
   // Dedupe: if same file already tracked, update it
-  const existing = session.files.find(f => f.path === path);
+  const existing = session.files.find((f) => f.path === path);
   if (existing) {
     existing.action = action;
     existing.at = new Date().toISOString();
@@ -94,20 +89,20 @@ export function summarizeFileChanges(session: WorkFileSession): string {
     return "No files tracked during this session.";
   }
 
-  const created = files.filter(f => f.action === "created");
-  const modified = files.filter(f => f.action === "modified");
-  const deleted = files.filter(f => f.action === "deleted");
+  const created = files.filter((f) => f.action === "created");
+  const modified = files.filter((f) => f.action === "modified");
+  const deleted = files.filter((f) => f.action === "deleted");
 
   const parts: string[] = [];
 
   if (created.length > 0) {
-    parts.push(`Created: ${created.map(f => f.path).join(", ")}`);
+    parts.push(`Created: ${created.map((f) => f.path).join(", ")}`);
   }
   if (modified.length > 0) {
-    parts.push(`Modified: ${modified.map(f => f.path).join(", ")}`);
+    parts.push(`Modified: ${modified.map((f) => f.path).join(", ")}`);
   }
   if (deleted.length > 0) {
-    parts.push(`Deleted: ${deleted.map(f => f.path).join(", ")}`);
+    parts.push(`Deleted: ${deleted.map((f) => f.path).join(", ")}`);
   }
 
   return parts.join("\n");
@@ -148,12 +143,10 @@ export interface WorkPattern {
  */
 export function detectPatterns(session: WorkFileSession): WorkPattern[] {
   const patterns: WorkPattern[] = [];
-  const files = session.files.map(f => f.path);
+  const files = session.files.map((f) => f.path);
 
   // Schema changes often involve schema file + types + tests
-  const schemaFiles = files.filter(f => 
-    f.includes("schema") || f.includes("types") || f.endsWith(".schema.ts")
-  );
+  const schemaFiles = files.filter((f) => f.includes("schema") || f.includes("types") || f.endsWith(".schema.ts"));
   if (schemaFiles.length > 0) {
     patterns.push({
       type: "schema-change",
@@ -163,9 +156,7 @@ export function detectPatterns(session: WorkFileSession): WorkPattern[] {
   }
 
   // API endpoints: route + handler + test
-  const apiFiles = files.filter(f => 
-    f.includes("api") || f.includes("route") || f.includes("endpoint")
-  );
+  const apiFiles = files.filter((f) => f.includes("api") || f.includes("route") || f.includes("endpoint"));
   if (apiFiles.length > 0) {
     patterns.push({
       type: "api-endpoint",
@@ -175,10 +166,7 @@ export function detectPatterns(session: WorkFileSession): WorkPattern[] {
   }
 
   // UI components
-  const uiFiles = files.filter(f => 
-    f.endsWith(".tsx") || f.endsWith(".vue") || f.endsWith(".svelte") ||
-    f.includes("component") || f.includes("pages")
-  );
+  const uiFiles = files.filter((f) => f.endsWith(".tsx") || f.endsWith(".vue") || f.endsWith(".svelte") || f.includes("component") || f.includes("pages"));
   if (uiFiles.length > 0) {
     patterns.push({
       type: "ui-component",
@@ -188,9 +176,7 @@ export function detectPatterns(session: WorkFileSession): WorkPattern[] {
   }
 
   // Tests
-  const testFiles = files.filter(f => 
-    f.includes(".test.") || f.includes(".spec.") || f.includes("__tests__")
-  );
+  const testFiles = files.filter((f) => f.includes(".test.") || f.includes(".spec.") || f.includes("__tests__"));
   if (testFiles.length > 0) {
     patterns.push({
       type: "test",
@@ -200,10 +186,7 @@ export function detectPatterns(session: WorkFileSession): WorkPattern[] {
   }
 
   // Config changes
-  const configFiles = files.filter(f => 
-    f.includes("config") || f.endsWith(".json") || f.endsWith(".yaml") ||
-    f.endsWith(".yml") || f.includes("env")
-  );
+  const configFiles = files.filter((f) => f.includes("config") || f.endsWith(".json") || f.endsWith(".yaml") || f.endsWith(".yml") || f.includes("env"));
   if (configFiles.length > 0) {
     patterns.push({
       type: "config",

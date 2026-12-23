@@ -56,7 +56,10 @@ export interface KbRetireReport {
 
 /** The commit went through but a later step failed: carries what was retired so the CLI can still print it. */
 export class KbRetirePartialError extends Error {
-  constructor(message: string, readonly report: KbRetireReport) {
+  constructor(
+    message: string,
+    readonly report: KbRetireReport,
+  ) {
     super(message);
     this.name = "KbRetirePartialError";
   }
@@ -87,10 +90,17 @@ function plan(opts: KbRetireOptions): KbRetireReport {
       const key = anchorOf(texts.get(id)!);
       return key ? [`${id} (anchor ${key})`] : [];
     });
-    if (anchored.length) throw new Error(`kb-retire: refusing to retire anchored entr${anchored.length === 1 ? "y" : "ies"}: ${anchored.join(", ")}. Anchored entries are pinned records; pass --force to retire them anyway. Nothing written`);
+    if (anchored.length)
+      throw new Error(
+        `kb-retire: refusing to retire anchored entr${anchored.length === 1 ? "y" : "ies"}: ${anchored.join(", ")}. Anchored entries are pinned records; pass --force to retire them anyway. Nothing written`,
+      );
   }
   const listedAll = readSectionIndex(roots);
-  const retired = ids.map((entryId) => ({ entryId, domain: ENTRY_ID.exec(entryId)![1]!, section: sectionOfText(texts.get(entryId)!) || listedAll.get(entryId) || "" }));
+  const retired = ids.map((entryId) => ({
+    entryId,
+    domain: ENTRY_ID.exec(entryId)![1]!,
+    section: sectionOfText(texts.get(entryId)!) || listedAll.get(entryId) || "",
+  }));
   const sectionsRemoved: string[] = [];
   for (const domain of new Set(retired.map((r) => r.domain))) {
     const mine = retired.filter((r) => r.domain === domain);
@@ -116,7 +126,11 @@ export async function kbRetire(opts: KbRetireOptions): Promise<KbRetireReport> {
       recoverKbCommit(roots, opts.dataDir);
       // Re-plan under the lock: nothing can change between this check and the write.
       const locked = plan(opts);
-      retireEntries(roots, locked.retired.map((r) => r.entryId), { reason: REASON, force: opts.force });
+      retireEntries(
+        roots,
+        locked.retired.map((r) => r.entryId),
+        { reason: REASON, force: opts.force },
+      );
       return { ...locked, mode: "offline" };
     } finally {
       lock.release();
@@ -125,8 +139,17 @@ export async function kbRetire(opts: KbRetireOptions): Promise<KbRetireReport> {
 
   const store = createTokenStore(opts.dataDir);
   const { token, tokenId } = store.redeem(store.mintPairingCode({ kind: "console", isOwner: true }).code, "hubd kb-retire (temporary)", "console");
-  const revoke = () => { try { store.revoke(tokenId); } catch { /* best effort */ } };
-  const onSignal = () => { revoke(); process.exit(130); };
+  const revoke = () => {
+    try {
+      store.revoke(tokenId);
+    } catch {
+      /* best effort */
+    }
+  };
+  const onSignal = () => {
+    revoke();
+    process.exit(130);
+  };
   process.once("SIGINT", onSignal);
   process.once("SIGTERM", onSignal);
   const rawHost = opts.host ?? "127.0.0.1";
@@ -135,11 +158,18 @@ export async function kbRetire(opts: KbRetireOptions): Promise<KbRetireReport> {
     for (let attempt = 0; ; attempt++) {
       let res: Response;
       try {
-        res = await fetch(base + path, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        res = await fetch(base + path, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
       } catch (e) {
         throw new Error(`cannot reach hubd at ${base} (${e instanceof Error ? e.message : e}); is --port/--host right?`);
       }
-      if (res.status === 401 && attempt < 10) { await new Promise((r) => setTimeout(r, 500)); continue; } // the hub picks up the new token within a moment
+      if (res.status === 401 && attempt < 10) {
+        await new Promise((r) => setTimeout(r, 500));
+        continue;
+      } // the hub picks up the new token within a moment
       if (!res.ok) throw new Error(`hubd answered ${res.status} on ${path}: ${(await res.text()).slice(0, 300)}`);
       return res.json();
     }
@@ -148,15 +178,25 @@ export async function kbRetire(opts: KbRetireOptions): Promise<KbRetireReport> {
     // One owner route, one queue batch: versions/ snapshot, retired/, RETIRED.md, delete, sections, ledger line with actor and reason.
     const body = { ids: rep.retired.map((r) => r.entryId), reason: opts.reason ?? REASON, ...(opts.force ? { force: true } : {}) };
     const pv = await call("/v1/kb/entries/retire", body); // preview: the hash of each entry, sent back so a change in between is refused
-    await call("/v1/kb/entries/retire", { ...body, confirm: true, expect: Object.fromEntries((pv.entries as Array<{ id: string; hash: string }>).map((e) => [e.id, e.hash])) });
+    await call("/v1/kb/entries/retire", {
+      ...body,
+      confirm: true,
+      expect: Object.fromEntries((pv.entries as Array<{ id: string; hash: string }>).map((e) => [e.id, e.hash])),
+    });
     const out: KbRetireReport = { ...rep, mode: "hub" };
     try {
       // readSections answers [] on a missing or unparsable file, which would read as every section removed: parse it here instead.
-      const left = new Set((JSON.parse(readRequired(opts.files ?? createSyncFilePort(), sectionsFile(roots))) as Array<{ id: unknown }>).map((s) => String(s.id)));
+      const left = new Set(
+        (JSON.parse(readRequired(opts.files ?? createSyncFilePort(), sectionsFile(roots))) as Array<{ id: unknown }>).map((s) => String(s.id)),
+      );
       out.sectionsRemoved = rep.sectionsRemoved.filter((id) => !left.has(id));
       out.sectionsKept = rep.sectionsRemoved.filter((id) => left.has(id));
     } catch (e) {
-      throw new KbRetirePartialError(`kb-retire: the hub retired the entries, but the sections could not be checked: ${e instanceof Error ? e.message : e}`, { ...out, sectionsRemoved: [], sectionsKept: [] });
+      throw new KbRetirePartialError(`kb-retire: the hub retired the entries, but the sections could not be checked: ${e instanceof Error ? e.message : e}`, {
+        ...out,
+        sectionsRemoved: [],
+        sectionsKept: [],
+      });
     }
     return out;
   } finally {

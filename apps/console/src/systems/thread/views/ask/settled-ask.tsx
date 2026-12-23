@@ -7,12 +7,24 @@ import { AnsweredCard } from "./answered-card";
 import { AskRecord } from "./ask-record";
 
 export function SettledAsk({ call, diagramUrl }: { call: CardCall; diagramUrl?(diagramId: string): string }): ReactNode {
-	const closed = closedOf(call);
-	if (call.card.paged || call.card.steps) {
-		return (
-			<AskRecord callId="" card={call.card} {...(closed ? { closed } : {})} {...(call.dismissed ? { dismissed: true } : {})} {...(call.answer ? { answer: call.answer } : {})} {...(call.pageAnswers ? { pageAnswers: call.pageAnswers } : {})} {...(call.pagesDone !== undefined ? { pagesDone: call.pagesDone } : {})} {...(call.note ? { note: call.note } : {})} {...(call.draft ? { draft: call.draft } : {})} pending={false} diagramUrl={diagramUrl ?? (() => "")} />
-		);
-	}
-	const record = call.answer ? answerRecordFromCard(call.card, call.answer) : dismissedAnswer(call.card.title ?? call.card.fields[0]?.label ?? "");
-	return <AnsweredCard answer={record} />;
+  const closed = closedOf(call);
+  if (call.card.paged || call.card.steps) {
+    return (
+      <AskRecord
+        callId=""
+        card={call.card}
+        {...(closed ? { closed } : {})}
+        {...(call.dismissed ? { dismissed: true } : {})}
+        {...(call.answer ? { answer: call.answer } : {})}
+        {...(call.pageAnswers ? { pageAnswers: call.pageAnswers } : {})}
+        {...(call.pagesDone !== undefined ? { pagesDone: call.pagesDone } : {})}
+        {...(call.note ? { note: call.note } : {})}
+        {...(call.draft ? { draft: call.draft } : {})}
+        pending={false}
+        diagramUrl={diagramUrl ?? (() => "")}
+      />
+    );
+  }
+  const record = call.answer ? answerRecordFromCard(call.card, call.answer) : dismissedAnswer(call.card.title ?? call.card.fields[0]?.label ?? "");
+  return <AnsweredCard answer={record} />;
 }

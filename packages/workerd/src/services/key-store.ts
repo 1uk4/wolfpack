@@ -7,7 +7,21 @@
  * key.set: unseal -> freshness (5 min) -> replay (seen cmdIds: 1000 in memory, newest 100 persisted) -> provider check -> atomic write
  * -> restart the wolves that use the slot. A rejected check keeps the old key. Never log or return a key.
  */
-import { chmodSync, chownSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeSync } from "node:fs";
+import {
+  chmodSync,
+  chownSync,
+  closeSync,
+  existsSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { type RestartedWolf } from "@wolfpack/protocol";
 import { PROVIDERS, maskKey, normalizeKey, providerForSlot, unseal, type CheckResult } from "@wolfpack/client/runtime";
@@ -25,7 +39,11 @@ function declaredPluginEnv(env: Record<string, string | undefined>): string[] {
   if (!dir) return [];
   const names = new Set<string>();
   let ids: string[];
-  try { ids = readdirSync(dir); } catch { return []; }
+  try {
+    ids = readdirSync(dir);
+  } catch {
+    return [];
+  }
   for (const id of ids) {
     try {
       const m = JSON.parse(readFileSync(join(dir, id, "package.json"), "utf8"))?.wolfpack;
@@ -33,7 +51,9 @@ function declaredPluginEnv(env: Record<string, string | undefined>): string[] {
         const list = m?.[key];
         if (Array.isArray(list)) for (const n of list) if (typeof n === "string" && /^[A-Za-z_][A-Za-z0-9_]*$/.test(n)) names.add(n);
       }
-    } catch { /* unreadable manifest: nothing extra */ }
+    } catch {
+      /* unreadable manifest: nothing extra */
+    }
   }
   return [...names];
 }
@@ -110,7 +130,9 @@ export function readKeyPresence(file: string, env: Record<string, string | undef
   });
 }
 
-export function createKeyStore(o: KeyStoreOptions): KeyHandler & { set(a: { slot: string; sealed: string; hostId: string; cmdId: string }): Promise<KeyResult> } {
+export function createKeyStore(
+  o: KeyStoreOptions,
+): KeyHandler & { set(a: { slot: string; sealed: string; hostId: string; cmdId: string }): Promise<KeyResult> } {
   const now = o.now ?? Date.now;
   let seen: string[] | undefined;
   const loadSeen = (): string[] => {
@@ -208,12 +230,14 @@ export function createKeyStore(o: KeyStoreOptions): KeyHandler & { set(a: { slot
       } catch {
         return { ok: false, code: "bad_seal", message: "the sealed key could not be opened (wrong machine, host, command or slot)" };
       }
-      if (Math.abs(now() - opened.issuedAt) > SEAL_MAX_AGE_MS) return { ok: false, code: "replay", message: "the sealed key is too old or from the future: check your clock (and this machine's)" };
+      if (Math.abs(now() - opened.issuedAt) > SEAL_MAX_AGE_MS)
+        return { ok: false, code: "replay", message: "the sealed key is too old or from the future: check your clock (and this machine's)" };
       if (loadSeen().includes(cmdId)) return { ok: false, code: "replay", message: "this command was already used" };
       remember(cmdId);
       const key = normalizeKey(opened.key);
       // Whatever the provider check says: the value goes into an env file a service reads, so nothing it would interpret (or any newline) may pass.
-      if (!/^[\x21-\x7e]+$/.test(key) || /["'\\$#]/.test(key)) return { ok: false, code: "rejected_key", message: "the key contains characters that are not allowed in a key" };
+      if (!/^[\x21-\x7e]+$/.test(key) || /["'\\$#]/.test(key))
+        return { ok: false, code: "rejected_key", message: "the key contains characters that are not allowed in a key" };
       const checked = await o.checker.check(slot, key);
       if (!checked.ok) {
         if (checked.kind === "rejected") return { ok: false, code: "rejected_key", message: checked.reason };

@@ -4,7 +4,19 @@ import { deleteDoc, getDoc, listDocRevisions, listDocs, putDoc } from "../../ser
 import { parseBody, send } from "../http.js";
 import type { Handler } from "../router.js";
 
-export const WORKSPACES_ROUTE_NAMES = ["hubListWorkspaces", "hubGetWorkspace", "hubCreateWorkspace", "hubPatchWorkspace", "hubDeleteWorkspace", "hubPutWorkspaceShape", "hubGetWorkspaceInstructions", "hubGetWorkspaceDoc", "hubListWorkspaceDocRevisions", "hubPutWorkspaceDoc", "hubDeleteWorkspaceDoc"] as const;
+export const WORKSPACES_ROUTE_NAMES = [
+  "hubListWorkspaces",
+  "hubGetWorkspace",
+  "hubCreateWorkspace",
+  "hubPatchWorkspace",
+  "hubDeleteWorkspace",
+  "hubPutWorkspaceShape",
+  "hubGetWorkspaceInstructions",
+  "hubGetWorkspaceDoc",
+  "hubListWorkspaceDocRevisions",
+  "hubPutWorkspaceDoc",
+  "hubDeleteWorkspaceDoc",
+] as const;
 type Name = (typeof WORKSPACES_ROUTE_NAMES)[number];
 
 const putOrDeleteDoc: Handler = async (ctx, { req, res, url, params, identity, m }) => {
@@ -17,8 +29,19 @@ const putOrDeleteDoc: Handler = async (ctx, { req, res, url, params, identity, m
           const b = parseBody(WorkspaceDocPutBodySchema, await ctx.readBody(req));
           return putDoc(ctx.dataDir, params.id!, params.name!, b.text, b.basedOnRevision, by);
         })()
-      : await deleteDoc(ctx.dataDir, params.id!, params.name!, parseBody(WorkspaceDocDeleteQuerySchema, Object.fromEntries(url.searchParams)).basedOnRevision, by);
-  ctx.bus.emitV1("workspace.instructions-changed", { workspace: params.id!, name: doc.name, revision: doc.revision, deleted: doc.deleted }, ctx.writerActor.getStore()?.actor ?? { kind: "system", id: "hub" }, params.id!);
+      : await deleteDoc(
+          ctx.dataDir,
+          params.id!,
+          params.name!,
+          parseBody(WorkspaceDocDeleteQuerySchema, Object.fromEntries(url.searchParams)).basedOnRevision,
+          by,
+        );
+  ctx.bus.emitV1(
+    "workspace.instructions-changed",
+    { workspace: params.id!, name: doc.name, revision: doc.revision, deleted: doc.deleted },
+    ctx.writerActor.getStore()?.actor ?? { kind: "system", id: "hub" },
+    params.id!,
+  );
   return send(res, 200, { revision: doc.revision });
 };
 

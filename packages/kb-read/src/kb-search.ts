@@ -47,11 +47,26 @@ export async function searchKb(
   cache: EmbeddingCache,
 ): Promise<KbSearchResponse> {
   // With excludeAnchored, over-fetch so dropping anchored pages still leaves `limit` hits.
-  const r = await matchKb(roots, [{ title: body.query, body: body.query, ...(body.workspace ? { domain: body.workspace } : {}) }], ollama, readable, cache, body.excludeAnchored ? Number.MAX_SAFE_INTEGER : body.limit, body.includeRetired === true);
+  const r = await matchKb(
+    roots,
+    [{ title: body.query, body: body.query, ...(body.workspace ? { domain: body.workspace } : {}) }],
+    ollama,
+    readable,
+    cache,
+    body.excludeAnchored ? Number.MAX_SAFE_INTEGER : body.limit,
+    body.includeRetired === true,
+  );
   const all = r.results[0]?.matches ?? [];
   const matches = (body.excludeAnchored ? all.filter((m) => !isAnchored(roots, m.domain, m.id)) : all).slice(0, body.limit);
   return {
     source: "hub",
-    hits: matches.map((m) => ({ id: m.id, workspace: m.domain, title: m.title, summary: summaryOf(roots, m.domain, m.id), score: m.score, ...(body.includeRetired && isRetired(roots, m.domain, m.id) ? { status: "retired" as const } : {}) })),
+    hits: matches.map((m) => ({
+      id: m.id,
+      workspace: m.domain,
+      title: m.title,
+      summary: summaryOf(roots, m.domain, m.id),
+      score: m.score,
+      ...(body.includeRetired && isRetired(roots, m.domain, m.id) ? { status: "retired" as const } : {}),
+    })),
   };
 }

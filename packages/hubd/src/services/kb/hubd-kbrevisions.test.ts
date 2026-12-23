@@ -21,9 +21,29 @@ afterEach(async () => {
 const entry = (domain: string, id: string, title = "T") => `---\nid: ${id}\ntitle: "${title}"\ndomain: ${domain}\n---\n\n# ${title}\n\nBody text.\n`;
 const A1 = "kb-alpha-aaaaaaa";
 const A2 = "kb-alpha-bbbbbbb";
-const create = (domain: string, id: string, content = entry(domain, id)): KbChange => ({ op: "create", domain, path: `entries/${id}.md`, content, contentHash: contentHash(content), prevHash: null });
-const update = (domain: string, id: string, prev: string, content: string): KbChange => ({ op: "update", domain, path: `entries/${id}.md`, content, contentHash: contentHash(content), prevHash: contentHash(prev) });
-const del = (domain: string, id: string, prev: string): KbChange => ({ op: "delete", domain, path: `entries/${id}.md`, contentHash: null, prevHash: contentHash(prev) });
+const create = (domain: string, id: string, content = entry(domain, id)): KbChange => ({
+  op: "create",
+  domain,
+  path: `entries/${id}.md`,
+  content,
+  contentHash: contentHash(content),
+  prevHash: null,
+});
+const update = (domain: string, id: string, prev: string, content: string): KbChange => ({
+  op: "update",
+  domain,
+  path: `entries/${id}.md`,
+  content,
+  contentHash: contentHash(content),
+  prevHash: contentHash(prev),
+});
+const del = (domain: string, id: string, prev: string): KbChange => ({
+  op: "delete",
+  domain,
+  path: `entries/${id}.md`,
+  contentHash: null,
+  prevHash: contentHash(prev),
+});
 const long = Date.now() - 3_600_000;
 let bump = 0; // every direct write gets a distinct old mtime, like a real clock would
 
@@ -66,7 +86,8 @@ async function setup(over: Partial<HubOptions> = {}, existing?: string) {
     get: (path: string, headers: Record<string, string> = OP_HEADERS) => fetch(hub.url + path, { headers }),
     async changes(d: string, q = "") {
       // since > 0 needs an epoch: add the hub's current one unless the test passes its own
-      if (/since=[1-9]/.test(q) && !q.includes("epoch=")) q += `&epoch=${((await (await fetch(`${hub.url}/v1/kb/domains/${d}/manifest`, { headers: OP_HEADERS })).json()) as { epoch: string }).epoch}`;
+      if (/since=[1-9]/.test(q) && !q.includes("epoch="))
+        q += `&epoch=${((await (await fetch(`${hub.url}/v1/kb/domains/${d}/manifest`, { headers: OP_HEADERS })).json()) as { epoch: string }).epoch}`;
       const r = await fetch(`${hub.url}/v1/kb/domains/${d}/changes${q}`, { headers: OP_HEADERS });
       expect(r.status).toBe(200);
       return (await r.json()) as KbChangesResponse;
@@ -75,7 +96,11 @@ async function setup(over: Partial<HubOptions> = {}, existing?: string) {
       return ((await (await fetch(`${hub.url}/v1/kb/domains/${d}/manifest`, { headers: OP_HEADERS })).json()) as { revision: number }).revision;
     },
     async diff(d: string, files: Record<string, string>, maxBytes?: number) {
-      const r = await fetch(`${hub.url}/v1/kb/domains/${d}/manifest-diff`, { method: "POST", headers: { ...OP_HEADERS, "Content-Type": "application/json" }, body: JSON.stringify({ files, maxBytes }) });
+      const r = await fetch(`${hub.url}/v1/kb/domains/${d}/manifest-diff`, {
+        method: "POST",
+        headers: { ...OP_HEADERS, "Content-Type": "application/json" },
+        body: JSON.stringify({ files, maxBytes }),
+      });
       expect(r.status).toBe(200);
       return (await r.json()) as KbManifestDiffResponse;
     },
@@ -218,8 +243,15 @@ describe("KB revisions", () => {
     expect(after.epoch).toBe(before.epoch);
     expect(after.revision).toBe(3);
     expect(after.files.map((f) => f.path).sort()).toEqual([`entries/${A1}.md`, `entries/${A2}.md`]);
-    const rows = readFileSync(join(s.dir, "kb-rev", "alpha", "changes.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
-    expect(rows.map((r) => [r.rev, r.op])).toEqual([[1, "create"], [2, "update"], [3, "create"]]);
+    const rows = readFileSync(join(s.dir, "kb-rev", "alpha", "changes.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l));
+    expect(rows.map((r) => [r.rev, r.op])).toEqual([
+      [1, "create"],
+      [2, "update"],
+      [3, "create"],
+    ]);
     expect(JSON.parse(readFileSync(join(s.dir, "kb-rev", "alpha", "state.json"), "utf8"))).toMatchObject({ v: 1, rev: 3, floor: 0 });
   });
 
@@ -238,7 +270,12 @@ describe("KB revisions", () => {
     servers = servers.filter((x) => x !== s.hub);
     writeFileSync(join(s.dir, "kb-rev", "alpha", "manifest.json"), "{not json");
     await s.restart();
-    const m = (await (await s.get("/v1/kb/domains/alpha/manifest")).json()) as { revision: number; floor: number; epoch: string; files: Record<string, string> };
+    const m = (await (await s.get("/v1/kb/domains/alpha/manifest")).json()) as {
+      revision: number;
+      floor: number;
+      epoch: string;
+      files: Record<string, string>;
+    };
     expect(m).toMatchObject({ revision: 3, floor: 3, epoch }); // rebuilt: one synthetic revision
     expect(Object.keys(m.files)).toHaveLength(2);
     expect((await s.changes("alpha", "?since=0")).status).toBe("reset"); // rebuilt manifest: older cursors resync
@@ -246,7 +283,13 @@ describe("KB revisions", () => {
 
   it("a crash between the journal drop and the revision record is caught by the next start", async () => {
     let armed = true;
-    const s = await setup({ kbFaults: { at: (st) => { if (st === "committed" && armed) throw new Error("boom"); } } });
+    const s = await setup({
+      kbFaults: {
+        at: (st) => {
+          if (st === "committed" && armed) throw new Error("boom");
+        },
+      },
+    });
     const r = await s.commit(create("alpha", A1));
     expect(r.status).toBeGreaterThanOrEqual(500);
     expect(existsSync(s.file("alpha", `entries/${A1}.md`))).toBe(true); // the file landed
@@ -345,7 +388,11 @@ describe("KB revisions", () => {
   it("worker tokens read subscribed domains only; console tokens read all; kb/commits stays closed to workers", async () => {
     const s = await setup();
     const call = (method: string, path: string, headers: Record<string, string>, body?: unknown) =>
-      fetch(s.hub.url + path, { method, headers: { "Content-Type": "application/json", ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
+      fetch(s.hub.url + path, {
+        method,
+        headers: { "Content-Type": "application/json", ...headers },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
     const adm = OP_HEADERS;
     expect((await packSeeder(s.hub.url, adm).machine("h1")).status).toBe(201);
     expect((await packSeeder(s.hub.url, adm).machine("h2")).status).toBe(201);
@@ -364,7 +411,12 @@ describe("KB revisions", () => {
     expect((await call("GET", "/v1/kb/domains/alpha/changes", w1)).status).toBe(200);
     expect((await call("GET", "/v1/kb/domains/alpha/manifest", w1)).status).toBe(200);
     expect((await call("POST", "/v1/kb/domains/alpha/manifest-diff", w1, { files: {} })).status).toBe(200);
-    for (const [m, p, b] of [["GET", "/v1/kb/domains/beta/changes"], ["GET", "/v1/kb/domains/beta/manifest"], ["POST", "/v1/kb/domains/beta/manifest-diff", { files: {} }], ["GET", "/v1/kb/domains/zzz/changes"]] as const) {
+    for (const [m, p, b] of [
+      ["GET", "/v1/kb/domains/beta/changes"],
+      ["GET", "/v1/kb/domains/beta/manifest"],
+      ["POST", "/v1/kb/domains/beta/manifest-diff", { files: {} }],
+      ["GET", "/v1/kb/domains/zzz/changes"],
+    ] as const) {
       const r = await call(m, p, w1, b);
       expect(r.status, p).toBe(403);
       expect(((await r.json()) as { error: { code: string } }).error.code).toBe("forbidden");
@@ -396,7 +448,11 @@ describe("KB revisions", () => {
     expect(await s.rev("alpha")).toBe(1);
     expect((await s.commit(create("alpha", A2))).status).toBe(200);
     expect(await s.rev("alpha")).toBe(2);
-    expect(ok(await s.changes("alpha")).files.map((x) => x.path).sort()).toEqual([`entries/${A1}.md`, `entries/${A2}.md`]);
+    expect(
+      ok(await s.changes("alpha"))
+        .files.map((x) => x.path)
+        .sort(),
+    ).toEqual([`entries/${A1}.md`, `entries/${A2}.md`]);
     // the target goes away (unmounted): nothing is deleted, nothing is raised
     renameSync(real, `${real}.off`);
     await s.hub.scanKb();
@@ -483,7 +539,16 @@ describe("KB revisions", () => {
     const librarian = entry("alpha", A1, "librarian");
     let hit = false;
     let writeIt = () => {};
-    const s = await setup({ kbFaults: { at: (st) => { if (st === "committed") { hit = true; writeIt(); } } } });
+    const s = await setup({
+      kbFaults: {
+        at: (st) => {
+          if (st === "committed") {
+            hit = true;
+            writeIt();
+          }
+        },
+      },
+    });
     writeIt = () => writeFileSync(s.file("alpha", `entries/${A1}.md`), librarian);
     expect((await s.commit(create("alpha", A1))).status).toBe(200);
     expect(hit).toBe(true);

@@ -21,11 +21,7 @@ import { readPlan } from "./plan.js";
 import { entryRef } from "./hub.js";
 import { discoverSources } from "./discover.js";
 import { resolveDates, isGitRepo } from "./dates.js";
-import {
-  computeTemporal,
-  renderDecisions,
-  type CrawlTopic,
-} from "./consolidate.js";
+import { computeTemporal, renderDecisions, type CrawlTopic } from "./consolidate.js";
 import type { JourneyResult } from "./journey.js";
 import { createSink } from "./sink.js";
 import type { DatedFile } from "./schemas.js";
@@ -91,10 +87,7 @@ export interface EmitCrawlResult {
 /** What filing one contribution did: sent, left out as already sent, or refused (a possible secret). */
 type Filed = { kind: "filed"; receipt: SubmitReceipt } | { kind: "unchanged" } | { kind: "refused" };
 
-export function emitCrawl(
-  runDir: string,
-  opts: EmitCrawlOptions
-): EmitCrawlResult {
+export function emitCrawl(runDir: string, opts: EmitCrawlOptions): EmitCrawlResult {
   const wolf = opts.wolf ?? process.env.WOLF_NAME ?? "scribe";
   const plan = readPlan(join(runDir, "plan.yaml"));
   const sink = createSink(`emit-${Date.now()}`, opts.sinkBase, opts.quiet);
@@ -104,17 +97,13 @@ export function emitCrawl(
   // the exact contribution files; a real emit requires KB_OPS.
   const opsRoot = opts.dryRun ? sink.dir : (opts.roots?.opsRoot ?? process.env.KB_OPS);
   if (!opsRoot) {
-    throw new Error(
-      "KB_OPS is required to emit to the real inbox (or use --dry-run)."
-    );
+    throw new Error("KB_OPS is required to emit to the real inbox (or use --dry-run).");
   }
   // Dry-run must NOT mutate the real den's emitted.json hash tracker, or the
   // subsequent real emit would see every contribution as "unchanged" and skip
   // it. Point denLocal at the sink too so the dry-run's hash writes are
   // throwaway.
-  const denLocal = opts.dryRun
-    ? join(sink.dir, "den-kb")
-    : (opts.roots?.denLocal ?? join(process.env.WOLF_DEN ?? join(wolvesRoot(), "den"), "kb"));
+  const denLocal = opts.dryRun ? join(sink.dir, "den-kb") : (opts.roots?.denLocal ?? join(process.env.WOLF_DEN ?? join(wolvesRoot(), "den"), "kb"));
   const roots: KbRoots = {
     kbBase: opts.roots?.kbBase ?? process.env.KB_BASE ?? "",
     opsRoot,
@@ -122,9 +111,7 @@ export function emitCrawl(
   };
 
   // Load the staged topics + history produced by run/resume.
-  const topicEntries = JSON.parse(
-    readFileSync(join(runDir, "topics.json"), "utf-8")
-  ) as [string, CrawlTopic][];
+  const topicEntries = JSON.parse(readFileSync(join(runDir, "topics.json"), "utf-8")) as [string, CrawlTopic][];
   const topics = new Map(topicEntries);
 
   // Temporal is recomputed deterministically from the source files.
@@ -146,8 +133,14 @@ export function emitCrawl(
     const { roots: _r, update: _u, allowedDomains: _a, ...fields } = input;
     const found = secretFindings(fields);
     if (found.length) {
-      const list = found.map((f) => `${f.field} (${f.pattern})`).join(", ").slice(0, 300);
-      rejected.push({ denTopicId: input.denTopicId, message: `contribution rejected: possible secret in ${list}. Edit the entry or leave it out of the release.` });
+      const list = found
+        .map((f) => `${f.field} (${f.pattern})`)
+        .join(", ")
+        .slice(0, 300);
+      rejected.push({
+        denTopicId: input.denTopicId,
+        message: `contribution rejected: possible secret in ${list}. Edit the entry or leave it out of the release.`,
+      });
       console.error(`crawl: entry ${entryRef(input.denTopicId)} not submitted: possible secret in ${list}`);
       return { kind: "refused" };
     }
@@ -161,9 +154,7 @@ export function emitCrawl(
   for (const b of plan.batches) {
     const topic = topics.get(b.topic);
     if (!topic) continue;
-    const batchFiles = b.files
-      .map((rel) => byPath.get(rel))
-      .filter((f): f is DatedFile => !!f);
+    const batchFiles = b.files.map((rel) => byPath.get(rel)).filter((f): f is DatedFile => !!f);
     const temporal = computeTemporal(batchFiles);
     const currency = b.currency ?? plan.currency;
     const body = `${topic.body}${renderDecisions(topic.events ?? [])}`;
@@ -198,10 +189,7 @@ export function emitCrawl(
       contentHash: result.kind === "filed" ? result.receipt.contentHash : undefined,
     });
     if (body.length > CRAWL.bodyTargetChars) {
-      sink.log(
-        `emit: ${b.topic} body ${body.length} chars > target ${CRAWL.bodyTargetChars} ` +
-          `(cap ${CRAWL.bodyMaxChars}) — consider splitting this batch`
-      );
+      sink.log(`emit: ${b.topic} body ${body.length} chars > target ${CRAWL.bodyTargetChars} ` + `(cap ${CRAWL.bodyMaxChars}) — consider splitting this batch`);
     }
     if (result.kind === "filed") {
       delta.push(result.receipt);
@@ -215,9 +203,7 @@ export function emitCrawl(
 
   // The per-domain history entry (append-not-supersede; marked archived).
   try {
-    const jr = JSON.parse(
-      readFileSync(join(runDir, "history.json"), "utf-8")
-    ) as JourneyResult;
+    const jr = JSON.parse(readFileSync(join(runDir, "history.json"), "utf-8")) as JourneyResult;
     if (jr.journey && jr.journey.trim()) {
       const result = file({
         roots,
@@ -263,10 +249,7 @@ export function emitCrawl(
   const dest = `${opsRoot}/inbox/${wolf}`;
   sink.log(`emit done: ${emitted} emitted, ${skipped} unchanged → ${dest}`);
   if (!opts.quiet) {
-    console.log(
-      `\n${emitted} contribution(s) ${opts.dryRun ? "rendered (dry-run)" : "emitted"} → ${dest}` +
-        `\nLog: ${sink.dir}`
-    );
+    console.log(`\n${emitted} contribution(s) ${opts.dryRun ? "rendered (dry-run)" : "emitted"} → ${dest}` + `\nLog: ${sink.dir}`);
   }
   return { emitted, skipped, dest, dir: sink.dir, contributions, delta, ...(rejected.length ? { rejected } : {}) };
 }

@@ -48,7 +48,8 @@ export async function answerPaged(client: PagedClient, threadId: string, callId:
   if (!card?.paged) return client.v1.threads.answerCard({ path: { id: threadId, callId }, body: { answers } }); // a plain (non-paged) card, or an unknown call
   const steps = card.steps ?? [{ fields: Object.keys(answers) }];
   const forStep = (fields: readonly string[]) => Object.fromEntries(Object.entries(answers).filter(([id]) => fields.includes(id)));
-  for (let i = 0; i < steps.length - 1; i++) await client.v1.threads.saveCardPage({ path: { id: threadId, callId, page: String(i) }, body: { answers: forStep(steps[i].fields), goto: i + 1 } });
+  for (let i = 0; i < steps.length - 1; i++)
+    await client.v1.threads.saveCardPage({ path: { id: threadId, callId, page: String(i) }, body: { answers: forStep(steps[i].fields), goto: i + 1 } });
   return client.v1.threads.submitCard({ path: { id: threadId, callId }, body: { answers: forStep(steps[steps.length - 1].fields) } });
 }
 
@@ -73,9 +74,11 @@ export const plainCardExtension = (rt: ExtensionRuntime) =>
             const base = { id, label: a.question, ...(a.details ? { description: a.details } : {}) };
             const options = (a.options ?? []).map((o) => ({ label: o.label, value: o.value ?? o.label }));
             const field =
-              a.kind === "confirm" ? { ...base, kind: "confirm" as const }
-              : a.options ? { ...base, kind: a.multiSelect ? ("multi" as const) : ("single" as const), options, allowOther: !a.multiSelect }
-              : { ...base, kind: "free-text" as const };
+              a.kind === "confirm"
+                ? { ...base, kind: "confirm" as const }
+                : a.options
+                  ? { ...base, kind: a.multiSelect ? ("multi" as const) : ("single" as const), options, allowOther: !a.multiSelect }
+                  : { ...base, kind: "free-text" as const };
             return { content: [{ type: "text" as const, text: "asked" }], card: { tool: "plain_card", fields: [field] } as Card };
           },
         },

@@ -20,10 +20,25 @@ async function stubHub(welcomeInstances: boolean) {
     ws.on("message", (d) => {
       const f = JSON.parse(d.toString());
       got.push(f);
-      if (f.t === "hello") ws.send(JSON.stringify({ t: "welcome", v: LINK_PROTOCOL_VERSION, heartbeatMs: 60_000, deadAfterMs: 120_000, ...(welcomeInstances ? { instances: true } : {}) }));
+      if (f.t === "hello")
+        ws.send(
+          JSON.stringify({
+            t: "welcome",
+            v: LINK_PROTOCOL_VERSION,
+            heartbeatMs: 60_000,
+            deadAfterMs: 120_000,
+            ...(welcomeInstances ? { instances: true } : {}),
+          }),
+        );
     });
   });
-  cleanup.push(() => new Promise<void>((r) => { for (const c of wss.clients) c.terminate(); wss.close(() => r()); }));
+  cleanup.push(
+    () =>
+      new Promise<void>((r) => {
+        for (const c of wss.clients) c.terminate();
+        wss.close(() => r());
+      }),
+  );
   const port = (wss.address() as { port: number }).port;
   const frames = () => got.filter((f) => f.t === "workspace.instances").map((f) => f.instances);
   return { url: `http://127.0.0.1:${port}`, got, frames };
@@ -49,7 +64,10 @@ it("reports once after the debounce for a burst of changes, and the newest compu
   let n = 0;
   const l = await link(hub.url, async () => {
     const call = ++n; // call 1 is the welcome report
-    if (call === 2) { await sleep(80); return [row("old")]; }
+    if (call === 2) {
+      await sleep(80);
+      return [row("old")];
+    }
     return call === 1 ? [] : [row("new")];
   });
   await until(() => hub.frames().length === 1, 5000, "welcome report");

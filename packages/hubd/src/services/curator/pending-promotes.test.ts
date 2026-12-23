@@ -6,7 +6,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createPendingPromotes } from "./pending-promotes.js";
 
 const tmp: string[] = [];
-afterEach(() => { while (tmp.length) rmSync(tmp.pop()!, { recursive: true, force: true }); });
+afterEach(() => {
+  while (tmp.length) rmSync(tmp.pop()!, { recursive: true, force: true });
+});
 
 describe("pending promotes drain", () => {
   it("resolves only after an un-awaited record has written its file and finished delivering", async () => {
@@ -16,7 +18,10 @@ describe("pending promotes drain", () => {
     const p = createPendingPromotes({
       dataDir: dir,
       now: () => new Date("2026-12-03T10:00:00Z"),
-      run: async () => { runs++; return { status: 409, body: { id: "c-1", ok: false, code: "not_sent_offline" } }; },
+      run: async () => {
+        runs++;
+        return { status: 409, body: { id: "c-1", ok: false, code: "not_sent_offline" } };
+      },
     });
     void p.record({ itemId: "work-x-1", wolf: "alpha", host: "acme" });
     await p.drain();
@@ -38,7 +43,9 @@ describe("pending promotes drain", () => {
       });
       void p.record({ itemId: "work-x-1", wolf: "alpha", host: "acme" });
       let done = false;
-      void p.drain().then(() => { done = true; });
+      void p.drain().then(() => {
+        done = true;
+      });
       await vi.advanceTimersByTimeAsync(4_900);
       expect(done).toBe(false);
       await vi.advanceTimersByTimeAsync(200);
@@ -78,9 +85,19 @@ function setup(o: { wolvesOf?: (host: string) => string[] } = {}) {
     ...(o.wolvesOf ? { wolvesOf: o.wolvesOf } : {}),
     log: (m) => logs.push(m),
     // The machine is away: every send answers not_sent_offline.
-    run: async (_h, r) => { sent.push(r.args.workId); return { status: 200, body: { id: "c", ok: false, code: "not_sent_offline", message: "offline" } as never }; },
+    run: async (_h, r) => {
+      sent.push(r.args.workId);
+      return { status: 200, body: { id: "c", ok: false, code: "not_sent_offline", message: "offline" } as never };
+    },
   });
-  return { p, sent, logs, advance: (ms: number) => { t += ms; } };
+  return {
+    p,
+    sent,
+    logs,
+    advance: (ms: number) => {
+      t += ms;
+    },
+  };
 }
 
 describe("pending promotes", () => {
@@ -132,7 +149,11 @@ describe("pending promotes", () => {
       dataDir: mkdtempSync(join(tmpdir(), "pp-")),
       now: () => new Date("2026-12-01T10:00:00Z"),
       wolvesOf: () => ["alpha"],
-      run: async () => { runs++; await new Promise((r) => setTimeout(r, 5)); return { status: 200, body: (away ? { id: "c", ok: false, code: "not_sent_offline" } : { id: "c", ok: true, data: { status: "started" } }) as never }; },
+      run: async () => {
+        runs++;
+        await new Promise((r) => setTimeout(r, 5));
+        return { status: 200, body: (away ? { id: "c", ok: false, code: "not_sent_offline" } : { id: "c", ok: true, data: { status: "started" } }) as never };
+      },
     });
     await p.record({ itemId: "work-wolfpack-race0001", wolf: "alpha", host: "h1" }); // machine away: marker stays
     away = false;
@@ -143,10 +164,16 @@ describe("pending promotes", () => {
 });
 
 describe("pending promotes file", () => {
-  const mk = (dir: string) => createPendingPromotes({ dataDir: dir, now: () => new Date("2026-12-03T10:00:00Z"), run: async () => ({ status: 409, body: { id: "c", ok: false, code: "not_sent_offline" } }) });
+  const mk = (dir: string) =>
+    createPendingPromotes({
+      dataDir: dir,
+      now: () => new Date("2026-12-03T10:00:00Z"),
+      run: async () => ({ status: 409, body: { id: "c", ok: false, code: "not_sent_offline" } }),
+    });
 
   it("writes compact JSON with no trailing newline", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "hubd-pending-")); tmp.push(dir);
+    const dir = mkdtempSync(join(tmpdir(), "hubd-pending-"));
+    tmp.push(dir);
     const p = mk(dir);
     await p.record({ itemId: "work-x-1", wolf: "alpha", host: "acme" });
     const raw = readFileSync(join(dir, "pending-promotes.json"), "utf8");
@@ -156,7 +183,8 @@ describe("pending promotes file", () => {
   });
 
   it("loads a hand-written file, keeps only valid markers, and starts empty on a missing or corrupt file", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "hubd-pending-")); tmp.push(dir);
+    const dir = mkdtempSync(join(tmpdir(), "hubd-pending-"));
+    tmp.push(dir);
     const p = mk(dir);
     await p.load();
     expect(p.list()).toEqual([]);
@@ -171,9 +199,16 @@ describe("pending promotes file", () => {
 
 describe("pending promotes exact bytes", () => {
   it("writes one marker as exactly these bytes", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "hubd-pending-")); tmp.push(dir);
-    const p = createPendingPromotes({ dataDir: dir, now: () => new Date("2026-12-03T10:00:00Z"), run: async () => ({ status: 409, body: { id: "c", ok: false, code: "not_sent_offline" } }) });
+    const dir = mkdtempSync(join(tmpdir(), "hubd-pending-"));
+    tmp.push(dir);
+    const p = createPendingPromotes({
+      dataDir: dir,
+      now: () => new Date("2026-12-03T10:00:00Z"),
+      run: async () => ({ status: 409, body: { id: "c", ok: false, code: "not_sent_offline" } }),
+    });
     await p.record({ itemId: "work-x-1", wolf: "alpha", host: "acme" });
-    expect(readFileSync(join(dir, "pending-promotes.json"), "utf8")).toBe("{\"v\":1,\"items\":[{\"itemId\":\"work-x-1\",\"wolf\":\"alpha\",\"host\":\"acme\",\"graduatedAt\":\"2026-12-03T10:00:00.000Z\"}]}");
+    expect(readFileSync(join(dir, "pending-promotes.json"), "utf8")).toBe(
+      '{"v":1,"items":[{"itemId":"work-x-1","wolf":"alpha","host":"acme","graduatedAt":"2026-12-03T10:00:00.000Z"}]}',
+    );
   });
 });

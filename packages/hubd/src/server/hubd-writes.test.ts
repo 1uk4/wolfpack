@@ -41,7 +41,12 @@ function normalise(text: string): string[] {
     .split("\n")
     .filter(Boolean)
     .filter((l) => !l.includes('"type":"work.content"')) // the hub's trace of a Record/body/section write; direct work-ops on a copy have the same content write
-    .map((l) => l.replace(/,"(by|tokenId|hostId|w)":"[^"]*"/g, "") /* the hub stamps attribution; work-ops do not */.replace(/"at":"[^"]*"/g, '"at":"<at>"').replace(/work-[a-z0-9-]+-[a-z0-9]{4,}/gi, (m) => idOf(m)));
+    .map((l) =>
+      l
+        .replace(/,"(by|tokenId|hostId|w)":"[^"]*"/g, "") /* the hub stamps attribution; work-ops do not */
+        .replace(/"at":"[^"]*"/g, '"at":"<at>"')
+        .replace(/work-[a-z0-9-]+-[a-z0-9]{4,}/gi, (m) => idOf(m)),
+    );
 }
 
 describe("ledger byte compatibility", () => {
@@ -57,7 +62,16 @@ describe("ledger byte compatibility", () => {
 
     // A: through hubd HTTP
     const hub = await start(a);
-    const created = (await (await req(hub, "POST", "/v1/work", { kind: "task", domain: FIXTURE_DOMAIN, title: "New task", assignee: "howler", partOf: seeded.feature.id, successCriteria: "ok" })).json()) as { id: string };
+    const created = (await (
+      await req(hub, "POST", "/v1/work", {
+        kind: "task",
+        domain: FIXTURE_DOMAIN,
+        title: "New task",
+        assignee: "howler",
+        partOf: seeded.feature.id,
+        successCriteria: "ok",
+      })
+    ).json()) as { id: string };
     expect((await req(hub, "PATCH", `/v1/work/${created.id}`, { stage: "in_build" })).status).toBe(200);
     expect((await req(hub, "PATCH", `/v1/work/${t1}`, { note: "a note" })).status).toBe(200);
     expect((await req(hub, "PATCH", `/v1/work/${t1}`, { moveTo: null })).status).toBe(200);
@@ -83,7 +97,8 @@ describe("ledger byte compatibility", () => {
     expect(appendedA.length).toBeGreaterThan(5);
     expect(appendedA).toEqual(appendedB);
     // Every appended `at` has the same shape as the ones kb writes (and the pre-existing lines).
-    for (const line of la.slice(before.length).split("\n").filter(Boolean)) expect((JSON.parse(line) as { at: string }).at).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d$/);
+    for (const line of la.slice(before.length).split("\n").filter(Boolean))
+      expect((JSON.parse(line) as { at: string }).at).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d$/);
     for (const line of la.slice(before.length).split("\n").filter(Boolean)) JSON.parse(line);
   });
 });
@@ -95,7 +110,11 @@ describe("serialised concurrent writers", () => {
     const hub = await start(dir);
     const N = 25;
     const created = await Promise.all(
-      Array.from({ length: N }, (_, i) => req(hub, "POST", "/v1/work", { kind: "task", domain: FIXTURE_DOMAIN, title: `c${i}`, assignee: "howler", partOf: seeded.feature.id }).then((r) => r.json() as Promise<{ id: string }>)),
+      Array.from({ length: N }, (_, i) =>
+        req(hub, "POST", "/v1/work", { kind: "task", domain: FIXTURE_DOMAIN, title: `c${i}`, assignee: "howler", partOf: seeded.feature.id }).then(
+          (r) => r.json() as Promise<{ id: string }>,
+        ),
+      ),
     );
     expect(new Set(created.map((c) => c.id)).size).toBe(N);
     const patches = await Promise.all(
@@ -212,7 +231,11 @@ describe("batch atomicity and sections (staged)", () => {
     fetch(h.url + `/v1/work/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) });
   const mdFiles = (dir: string) => {
     const root = join(dir, "kb", "base", "domains", FIXTURE_DOMAIN, "work");
-    return Object.fromEntries(readdirSync(root).filter((f) => f.endsWith(".md")).map((f) => [f, readFileSync(join(root, f), "utf8")]));
+    return Object.fromEntries(
+      readdirSync(root)
+        .filter((f) => f.endsWith(".md"))
+        .map((f) => [f, readFileSync(join(root, f), "utf8")]),
+    );
   };
 
   it("a failed batch that WOULD auto-ship the parent leaves the ledger and every .md (feature included) byte-identical", async () => {
@@ -246,7 +269,11 @@ describe("batch atomicity and sections (staged)", () => {
     const featBefore = mdFiles(dir)[`${seeded.feature.id}.md`];
     expect(featBefore).not.toMatch(/^stage: shipped$/m);
     expect((await patch(hub, t1, { ops: [{ stage: "shipped" }, { note: "x" }] })).status).toBe(200);
-    const added = ledger(dir).slice(before.length).split("\n").filter(Boolean).map((l) => JSON.parse(l) as { type: string; id: string; to?: string });
+    const added = ledger(dir)
+      .slice(before.length)
+      .split("\n")
+      .filter(Boolean)
+      .map((l) => JSON.parse(l) as { type: string; id: string; to?: string });
     expect(added.some((e) => e.type === "work.staged" && e.id === seeded.feature.id && e.to === "shipped")).toBe(true);
     const featAfter = mdFiles(dir)[`${seeded.feature.id}.md`];
     expect(featAfter).toMatch(/^stage: shipped$/m);
@@ -260,7 +287,11 @@ describe("batch atomicity and sections (staged)", () => {
     const r = await patch(hub, t, { ops: [{ title: "n1" }, { title: "n2" }] });
     expect(r.status).toBe(200);
     expect((await patch(hub, t, { section: { name: "plan", text: "P" } })).status).toBe(200);
-    expect(ledger(dir).split("\n").filter((l) => l.includes('"n1"') || l.includes('"n2"')).length).toBe(2);
+    expect(
+      ledger(dir)
+        .split("\n")
+        .filter((l) => l.includes('"n1"') || l.includes('"n2"')).length,
+    ).toBe(2);
     expect(mdFiles(dir)[`${t}.md`]).toContain("## Plan\n\nP");
   });
 
@@ -280,14 +311,27 @@ describe("batch atomicity and sections (staged)", () => {
     const dir = mk();
     const t = seedFixture(dir).tasks[0];
     const roots = hubRoots(dir);
-    const ops = [{ op: "title", title: "a" }, { op: "title", title: "b" }] as const;
+    const ops = [
+      { op: "title", title: "a" },
+      { op: "title", title: "b" },
+    ] as const;
     const before = ledger(dir);
     const mdBefore = mdFiles(dir);
-    expect(() => applyOps(roots, t, [...ops], { afterStaged: () => { throw new Error("boom"); } })).toThrow("boom");
+    expect(() =>
+      applyOps(roots, t, [...ops], {
+        afterStaged: () => {
+          throw new Error("boom");
+        },
+      }),
+    ).toThrow("boom");
     expect(ledger(dir)).toBe(before);
     expect(mdFiles(dir)).toEqual(mdBefore);
     // A render failure AFTER the single append: the batch is committed, the call succeeds, the .md is merely stale.
-    const item = applyOps(roots, t, [...ops], { afterAppend: () => { throw new Error("disk"); } });
+    const item = applyOps(roots, t, [...ops], {
+      afterAppend: () => {
+        throw new Error("disk");
+      },
+    });
     expect(item.id).toBe(t);
     const added = ledger(dir).slice(before.length).split("\n").filter(Boolean);
     expect(added.length).toBe(2);
@@ -327,7 +371,8 @@ describe("section text and replaceSection", () => {
     bad("```\nopen but never closed\n## x");
   });
   it("allows headings inside fences, thematic breaks after a blank line, deep indent and plain text", () => {
-    for (const t of ["```\n## Log\n```", "~~~md\n# h\n~~~", "para\n\n---\n\nmore", "    ## code", "####### seven", "#hashtag", "a ## b"]) expect(() => assertSectionText(t)).not.toThrow();
+    for (const t of ["```\n## Log\n```", "~~~md\n# h\n~~~", "para\n\n---\n\nmore", "    ## code", "####### seven", "#hashtag", "a ## b"])
+      expect(() => assertSectionText(t)).not.toThrow();
   });
   it("replaces a section up to the next heading, ignoring fenced '##'", () => {
     const body = "## Plan\n\n```\n## not a heading\n```\nold\n\n## Notes\n\nkeep\n";
@@ -357,7 +402,10 @@ describe("mixed batches, orphan sweep, setext and fences", () => {
     const t = seedFixture(dir).tasks[0];
     const hub = await start(dir);
     const before = ledger(dir);
-    for (const ops of [[{ note: "n" }, { section: { name: "plan", text: "p" } }], [{ body: "## Plan\n\nx" }, { note: "n" }]]) {
+    for (const ops of [
+      [{ note: "n" }, { section: { name: "plan", text: "p" } }],
+      [{ body: "## Plan\n\nx" }, { note: "n" }],
+    ]) {
       const r = await patch(hub, t, { ops });
       expect(r.status).toBe(400);
       const e = (await r.json()) as { error: { code: string; message: string } };
@@ -368,8 +416,15 @@ describe("mixed batches, orphan sweep, setext and fences", () => {
     const ok = await patch(hub, t, { ops: [{ section: { name: "plan", text: "P" } }, { section: { name: "notes", text: "N" } }] });
     expect(ok.status).toBe(200);
     // the content is in the .md; the ledger only gets its trace, one write (one write id) per batch, nothing else
-    const traced = ledger(dir).slice(before.length).split("\n").filter(Boolean).map((l) => JSON.parse(l) as { type: string; id: string; w: string });
-    expect(traced.map((e) => [e.type, e.id])).toEqual([["work.content", t], ["work.content", t]]);
+    const traced = ledger(dir)
+      .slice(before.length)
+      .split("\n")
+      .filter(Boolean)
+      .map((l) => JSON.parse(l) as { type: string; id: string; w: string });
+    expect(traced.map((e) => [e.type, e.id])).toEqual([
+      ["work.content", t],
+      ["work.content", t],
+    ]);
     expect(traced[0]!.w).toBe(traced[1]!.w);
     const md = readFileSync(join(dir, "kb", "base", "domains", FIXTURE_DOMAIN, "work", `${t}.md`), "utf8");
     expect(md).toContain("## Plan\n\nP");
@@ -385,9 +440,25 @@ describe("mixed batches, orphan sweep, setext and fences", () => {
     const dir = mk();
     const t = seedFixture(dir).tasks[0];
     const roots = hubRoots(dir);
-    const item = applyOps(roots, t, [{ op: "title", title: "a" }, { op: "title", title: "b" }], { beforeResult: () => { throw new Error("fold"); } });
+    const item = applyOps(
+      roots,
+      t,
+      [
+        { op: "title", title: "a" },
+        { op: "title", title: "b" },
+      ],
+      {
+        beforeResult: () => {
+          throw new Error("fold");
+        },
+      },
+    );
     expect(item.id).toBe(t);
-    expect(ledger(dir).split("\n").filter((l) => l.includes('"a"') || l.includes('"b"')).length).toBe(2);
+    expect(
+      ledger(dir)
+        .split("\n")
+        .filter((l) => l.includes('"a"') || l.includes('"b"')).length,
+    ).toBe(2);
     expect(readdirSync(dir)).not.toContain("tmp");
   });
 
@@ -422,7 +493,13 @@ describe("appendRecordLines cap measures visible text, not id comments", () => {
     expect(appendRecordLines(body, "feature", [line("new", "n1")]).added).toBe(1);
   });
   it("still answers log_full when visible text passes the cap", () => {
-    expect(() => appendRecordLines(bodyWith(90), "feature", Array.from({ length: 20 }, (_, i) => line("x".repeat(230), `n${i}`)))).toThrow(/full/);
+    expect(() =>
+      appendRecordLines(
+        bodyWith(90),
+        "feature",
+        Array.from({ length: 20 }, (_, i) => line("x".repeat(230), `n${i}`)),
+      ),
+    ).toThrow(/full/);
   });
   it("folds the id-comment bloat instead of answering log_full when the ids pass 10x the cap", () => {
     const r = appendRecordLines(bodyWith(1000), "feature", [line("new", "n1")]);

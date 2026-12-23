@@ -25,7 +25,8 @@ export function readJson(req: IncomingMessage, o: { maxBytes: number; timeoutMs:
       reject(e);
     };
     const timer = setTimeout(() => fail(new HubError("invalid_request", "timed out reading the request body"), false), o.timeoutMs);
-    if (Number.isFinite(declared) && declared > o.maxBytes) return fail(new HubError("invalid_request", `request body too large (limit ${o.maxBytes} bytes)`), true);
+    if (Number.isFinite(declared) && declared > o.maxBytes)
+      return fail(new HubError("invalid_request", `request body too large (limit ${o.maxBytes} bytes)`), true);
     const chunks: Buffer[] = [];
     let n = 0;
     req.on("data", (c: Buffer) => {
@@ -46,7 +47,10 @@ export function readJson(req: IncomingMessage, o: { maxBytes: number; timeoutMs:
     });
   });
 }
-export function parseBody<T>(schema: { safeParse(v: unknown): { success: true; data: T } | { success: false; error: { issues: { path: PropertyKey[]; message: string }[] } } }, raw: unknown): T {
+export function parseBody<T>(
+  schema: { safeParse(v: unknown): { success: true; data: T } | { success: false; error: { issues: { path: PropertyKey[]; message: string }[] } } },
+  raw: unknown,
+): T {
   const r = schema.safeParse(raw);
   if (r.success) return r.data;
   throw new HubError("invalid_request", r.error.issues.map((i) => `${i.path.map(String).join(".") || "body"}: ${i.message}`).join("; "));
@@ -76,13 +80,24 @@ export function sendWork(res: ServerResponse, status: number, body: unknown): vo
   body = stamped(status, body);
   const etag = (body as { etag?: unknown } | null)?.etag;
   const text = JSON.stringify(body);
-  res.writeHead(status, { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(text), ...(typeof etag === "string" ? { ETag: `"${etag}"` } : {}) });
+  res.writeHead(status, {
+    "Content-Type": "application/json",
+    "Content-Length": Buffer.byteLength(text),
+    ...(typeof etag === "string" ? { ETag: `"${etag}"` } : {}),
+  });
   res.end(text);
 }
 
 /** A machine command's answer: 200 is the result itself; a 409 (not_sent_*) or 504 (timeout) is an envelope with the command result under `error.details` (decision 0106). */
 export function sendResult(res: ServerResponse, status: number, body: unknown): void {
-  if (status >= 400) body = { error: { code: GENERIC_CODE_BY_STATUS[status] ?? (status >= 500 ? "engine_error" : "invalid_request"), message: typeof (body as { message?: unknown } | null)?.message === "string" ? (body as { message: string }).message : `HTTP ${status}`, details: body } };
+  if (status >= 400)
+    body = {
+      error: {
+        code: GENERIC_CODE_BY_STATUS[status] ?? (status >= 500 ? "engine_error" : "invalid_request"),
+        message: typeof (body as { message?: unknown } | null)?.message === "string" ? (body as { message: string }).message : `HTTP ${status}`,
+        details: body,
+      },
+    };
   body = stamped(status, body);
   const text = JSON.stringify(body);
   res.writeHead(status, { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(text) });

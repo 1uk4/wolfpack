@@ -6,7 +6,9 @@ import { hubRoots } from "../../ports/layout.js";
 import { workEpoch } from "./work-reads.js";
 
 const tmp: string[] = [];
-afterEach(() => { while (tmp.length) rmSync(tmp.pop()!, { recursive: true, force: true }); });
+afterEach(() => {
+  while (tmp.length) rmSync(tmp.pop()!, { recursive: true, force: true });
+});
 const rig = () => {
   const dir = mkdtempSync(join(tmpdir(), "hubd-epoch-"));
   tmp.push(dir);

@@ -63,7 +63,15 @@ function ancestors(pid: number, procs: TaggedProc[]): Set<number> {
 export function realKill(procs: TaggedProc[], snapshot: TaggedProc[]): void {
   const pids = new Set(procs.map((p) => p.pid));
   let first = true;
-  killTagged((p) => pids.has(p.pid), { list: () => { if (first) { first = false; return snapshot; } return listTagged(); } });
+  killTagged((p) => pids.has(p.pid), {
+    list: () => {
+      if (first) {
+        first = false;
+        return snapshot;
+      }
+      return listTagged();
+    },
+  });
 }
 
 export class RunawayWatchdog {
@@ -74,7 +82,10 @@ export class RunawayWatchdog {
   private readonly hot = new Map<string, number>();
   private readonly cpuSeen = new Map<string, { t: number; at: number }>();
 
-  constructor(private readonly d: WatchdogDeps, private readonly cfg: WatchdogConfig) {}
+  constructor(
+    private readonly d: WatchdogDeps,
+    private readonly cfg: WatchdogConfig,
+  ) {}
 
   state(): WatchdogState {
     return { kills: [...this.log], load: this.load, lastTickAt: this.lastTickAt };
@@ -112,18 +123,29 @@ export class RunawayWatchdog {
         const pct = ((p.cpuTimeS - prev.t) / ((now - prev.at) / 1000)) * 100;
         this.hot.set(key, pct >= this.cfg.cpuPct ? (this.hot.get(key) ?? 0) + 1 : 0);
       }
-      if ((this.hot.get(key) ?? 0) >= needed) { picked.set(p.pid, "cpu"); continue; }
+      if ((this.hot.get(key) ?? 0) >= needed) {
+        picked.set(p.pid, "cpu");
+        continue;
+      }
       const thread = splitOwner(p.owner).thread;
       // an own process with no thread ("?") is exempt from the orphan rule while this wolfd lives
       const owned = own && (live.has(p.cmdId ?? "") || thread === "?" || this.d.threadAlive(thread));
       const orphan = !p.keep && !owned;
-      if (!orphan) { this.orphanSince.delete(key); continue; }
+      if (!orphan) {
+        this.orphanSince.delete(key);
+        continue;
+      }
       const since = this.orphanSince.get(key) ?? now;
       this.orphanSince.set(key, since);
       if (now - since >= this.cfg.orphanGraceS * 1000) picked.set(p.pid, "orphan");
     }
     for (const m of [this.orphanSince, this.hot, this.cpuSeen]) for (const k of m.keys()) if (!seen.has(k)) m.delete(k);
-    return this.kill(procs.filter((p) => picked.has(p.pid)), (p) => picked.get(p.pid)!, procs, now);
+    return this.kill(
+      procs.filter((p) => picked.has(p.pid)),
+      (p) => picked.get(p.pid)!,
+      procs,
+      now,
+    );
   }
 
   /** A thread's turn ended: kill what its finished commands left behind (not still-running commands, not keep-marked). */
@@ -132,7 +154,9 @@ export class RunawayWatchdog {
     const procs = this.d.list();
     const safe = this.safeSet(procs);
     const live = this.d.liveCmds();
-    const hit = procs.filter((p) => !safe.has(p.pid) && !p.keep && parseWolfd(p.wolfd)?.id === this.d.ownWolfd && splitOwner(p.owner).thread === thread && !live.has(p.cmdId ?? ""));
+    const hit = procs.filter(
+      (p) => !safe.has(p.pid) && !p.keep && parseWolfd(p.wolfd)?.id === this.d.ownWolfd && splitOwner(p.owner).thread === thread && !live.has(p.cmdId ?? ""),
+    );
     return this.kill(hit, () => "turn-end", procs, now);
   }
 
@@ -147,11 +171,24 @@ export class RunawayWatchdog {
     this.d.kill(hit, snapshot);
     const batch = hit.map((p): KillRecord => {
       const o = splitOwner(p.owner);
-      return { at, thread: o.thread, agent: o.agent, command: p.command.slice(0, 200), runtimeS: p.elapsedS, cpu: Math.round(p.cpu), reason: reason(p), action: "killed" };
+      return {
+        at,
+        thread: o.thread,
+        agent: o.agent,
+        command: p.command.slice(0, 200),
+        runtimeS: p.elapsedS,
+        cpu: Math.round(p.cpu),
+        reason: reason(p),
+        action: "killed",
+      };
     });
     this.log.push(...batch);
     if (this.log.length > MAX_LOG) this.log.splice(0, this.log.length - MAX_LOG);
-    try { this.d.onKills?.(batch); } catch { /* a listener never stops the watchdog */ }
+    try {
+      this.d.onKills?.(batch);
+    } catch {
+      /* a listener never stops the watchdog */
+    }
     return batch;
   }
 }

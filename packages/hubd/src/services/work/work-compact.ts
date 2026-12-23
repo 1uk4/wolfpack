@@ -34,12 +34,20 @@ export interface WorkCompaction {
   backup?: string;
 }
 
-interface Note { id: string; at: string; text: string; lineNo: number }
+interface Note {
+  id: string;
+  at: string;
+  text: string;
+  lineNo: number;
+}
 
 const noteId = (n: Note): string => `noted:${createHash("sha1").update(`${n.id}\n${n.at}\n${n.lineNo}\n${n.text}`).digest("hex").slice(0, 12)}`;
 
 function recordLineOf(n: Note, lineMax: number): RecordLine {
-  const text = n.text.replace(/<!--|-->/g, " ").replace(/\s+/g, " ").trim();
+  const text = n.text
+    .replace(/<!--|-->/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
   const clipped = text.length > lineMax ? `${text.slice(0, lineMax - 1)}\u2026` : text;
   const m = /^(\d{4}-\d{2}-\d{2})(?: (\d{2}):(\d{2}))?/.exec(n.at);
   const at = m ? `${m[1]}T${m[2] ?? "00"}:${m[3] ?? "00"}:00.000Z` : "1970-01-01T00:00:00.000Z";
@@ -64,9 +72,15 @@ export function workCompact(o: { dataDir: string; dryRun?: boolean; now?: () => 
     const file = workLedgerFile(roots);
     const result: WorkCompaction = { notes: 0, appended: 0, dropped: 0, kept: [] };
     if (!files.exists(file)) return result;
-    const raw = readLedger(file).split("\n").filter((l) => l.trim());
+    const raw = readLedger(file)
+      .split("\n")
+      .filter((l) => l.trim());
     const parsed = raw.map((line) => {
-      try { return JSON.parse(line) as Record<string, unknown>; } catch { return undefined; }
+      try {
+        return JSON.parse(line) as Record<string, unknown>;
+      } catch {
+        return undefined;
+      }
     });
     const notes = new Map<string, Note[]>();
     parsed.forEach((ev, lineNo) => {
@@ -90,7 +104,13 @@ export function workCompact(o: { dataDir: string; dryRun?: boolean; now?: () => 
       for (let i = 0; i < ns.length; i += limits.linesPerCall) {
         const chunk = ns.slice(i, i + limits.linesPerCall);
         try {
-          const r = appendRecordLines(body, String(item.kind), chunk.map((n) => recordLineOf(n, limits.lineMax)), undefined, limits);
+          const r = appendRecordLines(
+            body,
+            String(item.kind),
+            chunk.map((n) => recordLineOf(n, limits.lineMax)),
+            undefined,
+            limits,
+          );
           body = r.body;
           added += r.added;
         } catch (e) {

@@ -12,9 +12,15 @@ import { PreconditionFailedError, V1ClientError, VersionMismatchError } from "..
 import type { V1Api } from "../routes/client.js";
 
 /** One frame of a scripted event connection: an id with an event, or an id alone (a keepalive that only moves the cursor). */
-interface Frame { id: string; event?: Record<string, unknown> }
+interface Frame {
+  id: string;
+  event?: Record<string, unknown>;
+}
 /** One connection of an event stream: its frames, then a dropped connection or a clean close. */
-export interface EventConn { frames: Frame[]; drop?: boolean }
+export interface EventConn {
+  frames: Frame[];
+  drop?: boolean;
+}
 
 export interface Harness {
   client: V1Api;
@@ -31,7 +37,10 @@ export interface Harness {
 }
 
 const WORK = { kind: "task", domain: "wolfpack", assignee: "ranger" } as const;
-const wc = (n: number, extra: Record<string, unknown> = {}): Frame => ({ id: `b:${n}`, event: { type: "work.changed", id: n, at: "t", itemId: "i", event: "e", ...extra } });
+const wc = (n: number, extra: Record<string, unknown> = {}): Frame => ({
+  id: `b:${n}`,
+  event: { type: "work.changed", id: n, at: "t", itemId: "i", event: "e", ...extra },
+});
 
 export function conformance(name: string, make: () => Harness): void {
   describe(`v1 client conformance: ${name}`, () => {
@@ -39,7 +48,13 @@ export function conformance(name: string, make: () => Harness): void {
       const h = make();
       for (const title of ["a", "b", "c"]) await h.client.work.create({ body: { ...WORK, title } });
       const wolves = await h.client.wolves.list();
-      expect([wolves.items.map((w) => [w.name, w.state]), wolves.next]).toEqual([[["ranger", "online"], ["lu", "online"]], null]);
+      expect([wolves.items.map((w) => [w.name, w.state]), wolves.next]).toEqual([
+        [
+          ["ranger", "online"],
+          ["lu", "online"],
+        ],
+        null,
+      ]);
       const first = await h.client.work.list({ query: { workspace: "wolfpack", limit: 2 } });
       if (!h.cursors) {
         expect(first.items.map((i) => i.title)).toEqual(["a", "b", "c"]);
@@ -121,10 +136,7 @@ export function conformance(name: string, make: () => Harness): void {
 
     it("events resume after a drop with the last cursor; an id-only keepalive moves the cursor and is not yielded", async () => {
       const h = make();
-      h.scriptEvents([
-        { frames: [wc(1), { id: "b:7" }], drop: true },
-        { frames: [wc(8)] },
-      ]);
+      h.scriptEvents([{ frames: [wc(1), { id: "b:7" }], drop: true }, { frames: [wc(8)] }]);
       const ctl = new AbortController();
       const got: unknown[] = [];
       for await (const e of h.client.events.stream(undefined, { signal: ctl.signal })) {
@@ -137,11 +149,16 @@ export function conformance(name: string, make: () => Harness): void {
 
     it("events apply the types and workspace filters but always surface resync", async () => {
       const h = make();
-      h.scriptEvents([{ frames: [
-        wc(1, { domain: "a" }), wc(2, { domain: "b" }),
-        { id: "b:3", event: { type: "kb.changed", id: 3, at: "t", domain: "a" } },
-        { id: "b:9", event: { type: "resync", id: 9, at: "t" } },
-      ] }]);
+      h.scriptEvents([
+        {
+          frames: [
+            wc(1, { domain: "a" }),
+            wc(2, { domain: "b" }),
+            { id: "b:3", event: { type: "kb.changed", id: 3, at: "t", domain: "a" } },
+            { id: "b:9", event: { type: "resync", id: 9, at: "t" } },
+          ],
+        },
+      ]);
       const ctl = new AbortController();
       const types: string[] = [];
       for await (const e of h.client.events.stream({ query: { types: "work.*", workspace: "a" } }, { signal: ctl.signal })) {

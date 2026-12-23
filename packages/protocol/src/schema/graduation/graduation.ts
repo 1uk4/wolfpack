@@ -63,20 +63,24 @@ export const GraduationPreviewSchema = z.object({
    * The item's Record before and after the duplicate-removal tidy (F9d). Optional: absent on previews from older hubs and wolves, and on previews of
    * an item with no Record. `after` equals `before` unless `status` is `tidied`; `reason` says why a tidy was not applied. Nothing is written until the owner confirms.
    */
-  record: z.object({
-    before: z.string(),
-    after: z.string(),
-    status: z.enum(["tidied", "unchanged", "skipped", "already"]),
-    reason: z.string().optional(),
-  }).optional(),
+  record: z
+    .object({
+      before: z.string(),
+      after: z.string(),
+      status: z.enum(["tidied", "unchanged", "skipped", "already"]),
+      reason: z.string().optional(),
+    })
+    .optional(),
   /** What the preview's model calls (tidy and distill) cost, against the per-graduation cap: shown before the owner confirms. */
-  cost: z.object({
-    tidyUsd: z.number(),
-    totalUsd: z.number(),
-    capUsd: z.number(),
-    /** Input plus output tokens the tidy and the whole preview used (cache tokens not counted). Absent on older previews. */
-    tokens: z.object({ tidy: z.number().int().nonnegative(), total: z.number().int().nonnegative() }).optional(),
-  }).optional(),
+  cost: z
+    .object({
+      tidyUsd: z.number(),
+      totalUsd: z.number(),
+      capUsd: z.number(),
+      /** Input plus output tokens the tidy and the whole preview used (cache tokens not counted). Absent on older previews. */
+      tokens: z.object({ tidy: z.number().int().nonnegative(), total: z.number().int().nonnegative() }).optional(),
+    })
+    .optional(),
 });
 export type GraduationPreview = z.infer<typeof GraduationPreviewSchema>;
 

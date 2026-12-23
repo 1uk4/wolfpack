@@ -23,7 +23,12 @@ const outbox = () => {
   return join(d, "work-outbox");
 };
 
-interface Req { method: string; path: string; body: unknown; key: string | undefined }
+interface Req {
+  method: string;
+  path: string;
+  body: unknown;
+  key: string | undefined;
+}
 /**
  * A hub that is down (connection refused) until `up` is set. Every request that reaches it is recorded in `sent`, with no
  * dedup. `answer` decides the reply (default 200); `hang` makes it record the request and then never answer (an answer lost
@@ -49,7 +54,9 @@ function hub() {
       return await new Promise<Response>((_, reject) => init.signal!.addEventListener("abort", () => reject(init.signal!.reason)));
     }
     const a = state.answer(r);
-    return new Response(JSON.stringify(a.body ?? { item: { id: "work-personal-abcd123", title: "t", kind: "task", stage: "idea", domain: "personal" }}), { status: a.status });
+    return new Response(JSON.stringify(a.body ?? { item: { id: "work-personal-abcd123", title: "t", kind: "task", stage: "idea", domain: "personal" } }), {
+      status: a.status,
+    });
   });
   return state;
 }
@@ -163,7 +170,8 @@ describe("WorkClient outbox", () => {
     await expect(c.retitle("work-personal-abcd123", "doomed")).rejects.toBeInstanceOf(WorkQueuedError);
     await expect(c.retitle("work-personal-abcd123", "fine")).rejects.toBeInstanceOf(WorkQueuedError);
     h.up = true;
-    h.answer = (r) => ((r.body as { title?: string }).title === "doomed" ? { status: 404, body: { error: { code: "not_found", message: "no such item" } } } : { status: 200 });
+    h.answer = (r) =>
+      (r.body as { title?: string }).title === "doomed" ? { status: 404, body: { error: { code: "not_found", message: "no such item" } } } : { status: 200 };
     vi.spyOn(console, "warn").mockImplementation(() => {});
     await c.flush();
     expect(notes(h)).toEqual(["doomed", "fine"]);
@@ -218,7 +226,11 @@ describe("WorkClient outbox", () => {
     writeFileSync(lock, "2147483646\nstale-token\n"); // its holder died
     let b: (() => void) | undefined;
     // A inspects the stale lock; before A acts, B inspects it too, takes it over and holds a fresh lock.
-    const a = tryOutboxLock(dir, { beforeTakeover: () => { b = tryOutboxLock(dir); } });
+    const a = tryOutboxLock(dir, {
+      beforeTakeover: () => {
+        b = tryOutboxLock(dir);
+      },
+    });
     expect([a === undefined, b === undefined]).toEqual([true, false]);
     const held = readFileSync(lock, "utf8");
     expect(tryOutboxLock(dir)).toBeUndefined(); // B's live lock still stands
@@ -240,7 +252,8 @@ describe("WorkClient outbox", () => {
     h.answer = () => ({ status: 503 });
     for (let i = 0; i < 30; i++) await client(dir).flush();
     expect(client(dir).queued).toBe(2);
-    h.answer = (r) => ((r.body as { title?: string }).title === "poison" ? { status: 500, body: { error: { code: "internal", message: "boom" } } } : { status: 200 });
+    h.answer = (r) =>
+      (r.body as { title?: string }).title === "poison" ? { status: 500, body: { error: { code: "internal", message: "boom" } } } : { status: 200 };
     for (let i = 0; i < 25; i++) {
       await client(dir).flush(); // 25 failures within 30 s count as one
       now += 1000;
@@ -280,9 +293,17 @@ describe("WorkClient outbox", () => {
     const den = mkdtempSync(join(tmpdir(), "work-outbox-den-"));
     dirs.push(den);
     vi.stubEnv("PI_SUBAGENT_AGENT", "");
-    const ext = createTasksExtension({}, { wolfDen: den, wolfName: "howler", domains: ["personal"], wolfConfig: {}, env: { WORK_ENDPOINT: "http://hub/w", WORK_TOKEN: "tok" } as never });
+    const ext = createTasksExtension(
+      {},
+      { wolfDen: den, wolfName: "howler", domains: ["personal"], wolfConfig: {}, env: { WORK_ENDPOINT: "http://hub/w", WORK_TOKEN: "tok" } as never },
+    );
     const note = ext.tools!.find((t) => t.name === "task_note")!;
-    const r = await note.execute({ id: "work-personal-abcd123", text: "while down" }, { cwd: den, wolfDen: den, wolfName: "howler", conversationId: 1 } as never);
+    const r = await note.execute({ id: "work-personal-abcd123", text: "while down" }, {
+      cwd: den,
+      wolfDen: den,
+      wolfName: "howler",
+      conversationId: 1,
+    } as never);
     expect(r.isError).toBeUndefined();
     expect(r.content[0].text).toMatch(/^Queued, hub unreachable/);
   });
@@ -317,4 +338,3 @@ describe("WorkClient outbox: a queued write the SDK has no op for", () => {
     expect(notes(h)).toEqual(["after"]);
   });
 });
-

@@ -3,7 +3,8 @@ import { z } from "zod";
 import { PageQuerySchema, pageSchema } from "../../v1/pagination.js";
 
 /** Path of a committable file, relative to `kb/base/domains/<domain>/`. Nothing else is accepted. */
-export const KB_COMMIT_PATH = /^(entries\/[A-Za-z0-9._~-]+\.md|versions\/(?!\.{1,2}\/)[A-Za-z0-9._~-]+\/[A-Za-z0-9._~-]+\.md|retired\/[A-Za-z0-9._~-]+\.md|_registry\.md|_digest\.json|INDEX\.md|RETIRED\.md)$/;
+export const KB_COMMIT_PATH =
+  /^(entries\/[A-Za-z0-9._~-]+\.md|versions\/(?!\.{1,2}\/)[A-Za-z0-9._~-]+\/[A-Za-z0-9._~-]+\.md|retired\/[A-Za-z0-9._~-]+\.md|_registry\.md|_digest\.json|INDEX\.md|RETIRED\.md)$/;
 /** Reserved pseudo-domain for the hub's den-local KB files (they live in `<dataDir>`, not in a domain folder). Never synced to wolves. */
 export const KB_DEN_DOMAIN = "_den";
 /** Den-local committable files, relative to `<dataDir>`: the sections snapshot and the KB ledger. Only with domain `_den`. */
@@ -16,7 +17,8 @@ export const KB_COMMIT_BODY_LIMIT = 8 * 1024 * 1024;
 
 /** Domain and path belong together: den files only under `_den`, domain files never under it. Enforced here so every parser of a change gets it. */
 const pathOk = (c: { domain: string; path: string }) => (c.domain === KB_DEN_DOMAIN ? KB_DEN_PATH.test(c.path) : KB_COMMIT_PATH.test(c.path));
-const PATH_MSG = "path not allowed for this domain (entries/<id>.md, versions/<id>/<name>.md, retired/<id>.md, _registry.md, _digest.json, INDEX.md, RETIRED.md; only domain _den takes sections/_sections.json and ledger/events.jsonl)";
+const PATH_MSG =
+  "path not allowed for this domain (entries/<id>.md, versions/<id>/<name>.md, retired/<id>.md, _registry.md, _digest.json, INDEX.md, RETIRED.md; only domain _den takes sections/_sections.json and ledger/events.jsonl)";
 const utf8 = new TextEncoder();
 const common = { domain: z.string().min(1), path: z.string() };
 const hash = z.string().regex(KB_HASH);
@@ -30,21 +32,42 @@ export const KB_APPEND_MAX_BYTES = 1024 * 1024;
  * append: only domain `_den`, path `ledger/events.jsonl` (the ledger is append-only: whole-file ops on it are rejected). Each
  * line is one JSON ledger event without a newline; they are added to the end of the ledger inside the batch. No prevHash.
  */
-export const KbChangeSchema = z.discriminatedUnion("op", [
-  z.object({ op: z.literal("create"), ...common, content: z.string(), contentHash: hash, prevHash: z.null() }).strict(),
-  z.object({ op: z.literal("update"), ...common, content: z.string(), contentHash: hash, prevHash: hash }).strict(),
-  z.object({ op: z.literal("delete"), ...common, contentHash: z.null(), prevHash: hash }).strict(),
-  z.object({ op: z.literal("append"), domain: z.literal(KB_DEN_DOMAIN), path: z.literal(KB_LEDGER_PATH), lines: z.array(z.string().min(1).regex(/^[^\r\n]*$/, "a line has no newline")).min(1).max(KB_APPEND_MAX_LINES) })
-    .strict()
-    .refine((c) => c.lines.reduce((n, l) => n + utf8.encode(l).length + 1, 0) <= KB_APPEND_MAX_BYTES, "append is over the size cap"),
-]).superRefine((c, ctx) => {
-  if (c.op === "append") return;
-  if (!pathOk(c)) ctx.addIssue({ code: "custom", path: ["path"], message: PATH_MSG });
-  else if (c.path === KB_LEDGER_PATH) ctx.addIssue({ code: "custom", path: ["path"], message: "the ledger is append-only: use op append" });
-});
+export const KbChangeSchema = z
+  .discriminatedUnion("op", [
+    z.object({ op: z.literal("create"), ...common, content: z.string(), contentHash: hash, prevHash: z.null() }).strict(),
+    z.object({ op: z.literal("update"), ...common, content: z.string(), contentHash: hash, prevHash: hash }).strict(),
+    z.object({ op: z.literal("delete"), ...common, contentHash: z.null(), prevHash: hash }).strict(),
+    z
+      .object({
+        op: z.literal("append"),
+        domain: z.literal(KB_DEN_DOMAIN),
+        path: z.literal(KB_LEDGER_PATH),
+        lines: z
+          .array(
+            z
+              .string()
+              .min(1)
+              .regex(/^[^\r\n]*$/, "a line has no newline"),
+          )
+          .min(1)
+          .max(KB_APPEND_MAX_LINES),
+      })
+      .strict()
+      .refine((c) => c.lines.reduce((n, l) => n + utf8.encode(l).length + 1, 0) <= KB_APPEND_MAX_BYTES, "append is over the size cap"),
+  ])
+  .superRefine((c, ctx) => {
+    if (c.op === "append") return;
+    if (!pathOk(c)) ctx.addIssue({ code: "custom", path: ["path"], message: PATH_MSG });
+    else if (c.path === KB_LEDGER_PATH) ctx.addIssue({ code: "custom", path: ["path"], message: "the ledger is append-only: use op append" });
+  });
 export type KbChange = z.infer<typeof KbChangeSchema>;
 
-export const KbCommitRequestSchema = z.object({ changes: z.array(KbChangeSchema).min(1).max(500), /** Batch id stamped on the entry_written / entry_retired events; the hub makes one per call when absent. */ runId: z.string().min(1).max(64).optional() }).strict();
+export const KbCommitRequestSchema = z
+  .object({
+    changes: z.array(KbChangeSchema).min(1).max(500),
+    /** Batch id stamped on the entry_written / entry_retired events; the hub makes one per call when absent. */ runId: z.string().min(1).max(64).optional(),
+  })
+  .strict();
 export type KbCommitRequest = z.infer<typeof KbCommitRequestSchema>;
 
 export const KbCommitResponseSchema = z.object({

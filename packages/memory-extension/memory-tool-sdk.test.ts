@@ -9,7 +9,9 @@ import { V1ClientError } from "@wolfpack/client";
 import createMemoryExtension from "./unified.js";
 
 const cleanup: (() => void)[] = [];
-afterEach(() => { for (const c of cleanup.splice(0)) c(); });
+afterEach(() => {
+  for (const c of cleanup.splice(0)) c();
+});
 
 function seed(workId?: string) {
   const den = mkdtempSync(join(tmpdir(), "memtool-"));
@@ -22,7 +24,10 @@ function seed(workId?: string) {
 }
 
 function consolidateTool(den: string, engine: Engine, env: Record<string, string>) {
-  const mem = createMemoryExtension({ live: true, engine, workLog: "fold" } as never, { wolfDen: den, wolfName: "alpha", domains: ["demo"], wolfConfig: {}, env } as never);
+  const mem = createMemoryExtension(
+    { live: true, engine, workLog: "fold" } as never,
+    { wolfDen: den, wolfName: "alpha", domains: ["demo"], wolfConfig: {}, env } as never,
+  );
   const tool = mem.tools!.find((t) => t.name === "memory_consolidate")!;
   return () => tool.execute({}, { cwd: den, wolfDen: den, wolfName: "alpha", conversationId: 1 } as never);
 }
@@ -32,7 +37,12 @@ const quietEngine = { call: async (_s: string, schema: { parse: (v: unknown) => 
 describe("memory_consolidate on the SDK", () => {
   async function seenWith(envFor: (port: number, creds: string) => Record<string, string>): Promise<Record<string, string | string[] | undefined>[]> {
     const seen: Record<string, string | string[] | undefined>[] = [];
-    const server: Server = createServer((req, res) => { seen.push(req.headers); res.statusCode = 404; res.setHeader("content-type", "application/json"); res.end(JSON.stringify({ error: { code: "not_found", message: "no" } })); });
+    const server: Server = createServer((req, res) => {
+      seen.push(req.headers);
+      res.statusCode = 404;
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify({ error: { code: "not_found", message: "no" } }));
+    });
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
     cleanup.push(() => server.close());
     const creds = mkdtempSync(join(tmpdir(), "memcred-"));
@@ -61,7 +71,11 @@ describe("memory_consolidate on the SDK", () => {
   });
 
   it("names the owner feature when the SDK route is unavailable", async () => {
-    const engine = { call: async () => { throw new V1ClientError("unavailable", "POST /v1/kb/contributions is not served by today's hub; it lands with F9", { owner: "F9" }); } } as unknown as Engine;
+    const engine = {
+      call: async () => {
+        throw new V1ClientError("unavailable", "POST /v1/kb/contributions is not served by today's hub; it lands with F9", { owner: "F9" });
+      },
+    } as unknown as Engine;
     const run = consolidateTool(seed(), engine, {});
     const res = await run();
     expect(res.isError).toBe(true);

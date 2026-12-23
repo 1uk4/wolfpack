@@ -7,8 +7,15 @@ function fake(platform: NodeJS.Platform, execStatus = 0, execStdout = "") {
   const calls: string[][] = [];
   const dirs = new Set<string>();
   const deps: ServiceDeps = {
-    platform, home: "/home/u", uid: 501, nodePath: "/opt/node/bin/node", binPath: "/opt/wolfpack/dist/bin/wolfpack.js",
-    exec: (cmd, args) => { calls.push([cmd, ...args]); return { status: execStatus, stdout: execStdout }; },
+    platform,
+    home: "/home/u",
+    uid: 501,
+    nodePath: "/opt/node/bin/node",
+    binPath: "/opt/wolfpack/dist/bin/wolfpack.js",
+    exec: (cmd, args) => {
+      calls.push([cmd, ...args]);
+      return { status: execStatus, stdout: execStdout };
+    },
     fs: { mkdirp: (p) => void dirs.add(p), write: (p, c) => void files.set(p, c), remove: (p) => void files.delete(p), exists: (p) => files.has(p) },
   };
   return { deps, files, calls, dirs };
@@ -22,7 +29,9 @@ describe("hub service", () => {
     const [path, plist] = [...f.files.entries()][0]!;
     expect(path).toBe("/home/u/Library/LaunchAgents/com.wolfpack.hub.plist");
     expect(plist).toContain("<string>com.wolfpack.hub</string>");
-    expect(plist).toContain("<string>/opt/node/bin/node</string>\n\t\t<string>/opt/wolfpack/dist/bin/wolfpack.js</string>\n\t\t<string>hub</string>\n\t\t<string>serve</string>");
+    expect(plist).toContain(
+      "<string>/opt/node/bin/node</string>\n\t\t<string>/opt/wolfpack/dist/bin/wolfpack.js</string>\n\t\t<string>hub</string>\n\t\t<string>serve</string>",
+    );
     expect(plist).toContain("<string>--data-dir</string>\n\t\t<string>/data/hub</string>");
     expect(plist).not.toMatch(/scripts\/|stack\.mjs|caffeinate/);
     expect(f.calls).toContainEqual(["launchctl", "bootstrap", "gui/501", path]);
@@ -55,7 +64,7 @@ describe("hub service", () => {
   });
 
   it("quotes spaces, %, $ and & in the unit and plist, and creates the launchd log dir", () => {
-    const odd = { dataDir: "/data/my hub/50%/$HOME/a&b\"q", port: 3142 };
+    const odd = { dataDir: '/data/my hub/50%/$HOME/a&b"q', port: 3142 };
     const l = fake("linux");
     l.deps.binPath = "/opt/wolf pack/bin.js";
     hubServiceBackend(l.deps).install(odd);
@@ -66,7 +75,7 @@ describe("hub service", () => {
     hubServiceBackend(m.deps).install(odd);
     const plist = [...m.files.values()][0]!;
     expect(plist).toContain("<string>/opt/wolf pack/bin.js</string>");
-    expect(plist).toContain("<string>/data/my hub/50%/$HOME/a&amp;b\"q</string>");
+    expect(plist).toContain('<string>/data/my hub/50%/$HOME/a&amp;b"q</string>');
     expect(m.dirs.has("/home/u/Library/Logs/wolfpack")).toBe(true);
   });
 
@@ -83,7 +92,10 @@ describe("hub service", () => {
   });
 
   it("logs come from journalctl on linux and the plist log file on macOS", () => {
-    expect(hubServiceBackend(fake("linux").deps).logs(20, true)).toEqual({ cmd: "journalctl", args: ["--user", "-u", "wolfpack-hub.service", "-n", "20", "-f"] });
+    expect(hubServiceBackend(fake("linux").deps).logs(20, true)).toEqual({
+      cmd: "journalctl",
+      args: ["--user", "-u", "wolfpack-hub.service", "-n", "20", "-f"],
+    });
     expect(hubServiceBackend(fake("darwin").deps).logs(20, false)).toEqual({ cmd: "tail", args: ["-n", "20", "/home/u/Library/Logs/wolfpack/hub.log"] });
   });
 });

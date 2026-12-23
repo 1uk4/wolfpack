@@ -3,30 +3,72 @@ import { describe, expect, it } from "vitest";
 import { createNeedsYou, type WolfAnswer } from "./needs-you.js";
 
 const card = (threadId: string, callId: string, raisedAt: string, title?: string) => ({
-  callId, threadId, raisedAt, card: { tool: "ask", ...(title ? { title } : {}), fields: [{ id: "q", kind: "text", label: "Which one?" }] },
+  callId,
+  threadId,
+  raisedAt,
+  card: { tool: "ask", ...(title ? { title } : {}), fields: [{ id: "q", kind: "text", label: "Which one?" }] },
 });
 const thread = (id: string, title: string, parentThreadId?: string) => ({ id, wolf: "x", kind: "home", title, ...(parentThreadId ? { parentThreadId } : {}) });
-const request = (id: string, status: string, kind: string, workId: string, requestedAt: string) => ({ id, workId, kind, status, requestedAt, requestedBy: { wolf: "a" }, preview: null, target: null });
+const request = (id: string, status: string, kind: string, workId: string, requestedAt: string) => ({
+  id,
+  workId,
+  kind,
+  status,
+  requestedAt,
+  requestedBy: { wolf: "a" },
+  preview: null,
+  target: null,
+});
 
-function setup(o: { answers?: Record<string, WolfAnswer>; unavailable?: string[]; requests?: unknown[]; now?: () => number; titles?: Record<string, string>; slow?: boolean } = {}) {
+function setup(
+  o: {
+    answers?: Record<string, WolfAnswer>;
+    unavailable?: string[];
+    requests?: unknown[];
+    now?: () => number;
+    titles?: Record<string, string>;
+    slow?: boolean;
+  } = {},
+) {
   let t = 1_000_000;
   const state = { answers: o.answers ?? {}, unavailable: o.unavailable ?? [], requests: o.requests ?? [] };
   const reads = { n: 0 };
   const ny = createNeedsYou({
     titleOf: (ids) => new Map(ids.filter((id) => o.titles?.[id]).map((id) => [id, o.titles![id]!])),
-    readWolves: async () => { reads.n++; if (o.slow) await new Promise((r) => setTimeout(r, 20)); return { answers: new Map(Object.entries(state.answers)), unavailable: state.unavailable, wolves: [...new Set([...Object.keys(state.answers), ...state.unavailable])] }; },
+    readWolves: async () => {
+      reads.n++;
+      if (o.slow) await new Promise((r) => setTimeout(r, 20));
+      return {
+        answers: new Map(Object.entries(state.answers)),
+        unavailable: state.unavailable,
+        wolves: [...new Set([...Object.keys(state.answers), ...state.unavailable])],
+      };
+    },
     pendingRequests: () => state.requests as never,
     now: o.now ?? (() => t),
   });
-  return { ny, state, reads, tick: (ms: number) => { t += ms; } };
+  return {
+    ny,
+    state,
+    reads,
+    tick: (ms: number) => {
+      t += ms;
+    },
+  };
 }
 const owner = { all: true } as const;
 
 describe("needs-you aggregate", () => {
   it("lists cards, approvals and conflicts oldest first with key as the tie-break, and counts them", async () => {
     const { ny } = setup({
-      answers: { luna: { cards: [card("t1", "c2", "2026-12-01T10:00:00Z"), card("t1", "c1", "2026-12-01T10:00:00Z", "Pick a name")], threads: [thread("t1", "Naming")] } },
-      requests: [request("r1", "pending", "graduate", "work-wolfpack-AAA", "2026-12-01T09:00:00Z"), request("r2", "pending", "conflict", "work-wolfpack-BBB", "2026-12-01T11:00:00Z"), request("r3", "approved", "archive", "work-wolfpack-CCC", "2026-12-01T08:00:00Z")],
+      answers: {
+        luna: { cards: [card("t1", "c2", "2026-12-01T10:00:00Z"), card("t1", "c1", "2026-12-01T10:00:00Z", "Pick a name")], threads: [thread("t1", "Naming")] },
+      },
+      requests: [
+        request("r1", "pending", "graduate", "work-wolfpack-AAA", "2026-12-01T09:00:00Z"),
+        request("r2", "pending", "conflict", "work-wolfpack-BBB", "2026-12-01T11:00:00Z"),
+        request("r3", "approved", "archive", "work-wolfpack-CCC", "2026-12-01T08:00:00Z"),
+      ],
     });
     const out = await ny.read(owner, {});
     expect(out.items.map((i) => i.key)).toEqual(["approval:r1", "card:luna:t1:c1", "card:luna:t1:c2", "conflict:r2"]);
@@ -38,7 +80,12 @@ describe("needs-you aggregate", () => {
 
   it("walks a sub-agent's card up to its host thread and survives a parent cycle", async () => {
     const { ny } = setup({
-      answers: { luna: { cards: [card("sub", "c1", "2026-12-01T10:00:00Z"), card("a", "c2", "2026-12-01T10:01:00Z")], threads: [thread("home", "Home"), thread("mid", "Mid", "home"), thread("sub", "Sub", "mid"), thread("a", "A", "b"), thread("b", "B", "a")] } },
+      answers: {
+        luna: {
+          cards: [card("sub", "c1", "2026-12-01T10:00:00Z"), card("a", "c2", "2026-12-01T10:01:00Z")],
+          threads: [thread("home", "Home"), thread("mid", "Mid", "home"), thread("sub", "Sub", "mid"), thread("a", "A", "b"), thread("b", "B", "a")],
+        },
+      },
     });
     const out = await ny.read(owner, {});
     expect(out.items[0]).toMatchObject({ threadId: "sub", hostThreadId: "home", hostTitle: "Home" });
@@ -91,7 +138,13 @@ describe("needs-you aggregate", () => {
   });
 
   it("carries the work item's real title on an approval row and in its headline", async () => {
-    const { ny } = setup({ titles: { "work-wolfpack-AAA": "Retire the old relay" }, requests: [request("r1", "pending", "archive", "work-wolfpack-AAA", "2026-12-01T09:00:00Z"), request("r2", "pending", "graduate", "work-wolfpack-ZZZ", "2026-12-01T09:01:00Z")] });
+    const { ny } = setup({
+      titles: { "work-wolfpack-AAA": "Retire the old relay" },
+      requests: [
+        request("r1", "pending", "archive", "work-wolfpack-AAA", "2026-12-01T09:00:00Z"),
+        request("r2", "pending", "graduate", "work-wolfpack-ZZZ", "2026-12-01T09:01:00Z"),
+      ],
+    });
     const out = await ny.read(owner, {});
     expect(out.items[0]).toMatchObject({ title: "Retire the old relay", headline: "archive approval: Retire the old relay" });
     expect(out.items[1]!.title).toBeUndefined();
@@ -100,8 +153,14 @@ describe("needs-you aggregate", () => {
 
   it("shows a non-owner only the wolves and workspaces it can read, and counts only those", async () => {
     const { ny } = setup({
-      answers: { luna: { cards: [card("t1", "c1", "2026-12-01T10:00:00Z")], threads: [] }, rex: { cards: [card("t2", "c1", "2026-12-01T10:00:00Z")], threads: [] } },
-      requests: [request("r1", "pending", "graduate", "work-wolfpack-AAA", "2026-12-01T09:00:00Z"), request("r2", "pending", "archive", "work-docs-BBB", "2026-12-01T09:30:00Z")],
+      answers: {
+        luna: { cards: [card("t1", "c1", "2026-12-01T10:00:00Z")], threads: [] },
+        rex: { cards: [card("t2", "c1", "2026-12-01T10:00:00Z")], threads: [] },
+      },
+      requests: [
+        request("r1", "pending", "graduate", "work-wolfpack-AAA", "2026-12-01T09:00:00Z"),
+        request("r2", "pending", "archive", "work-docs-BBB", "2026-12-01T09:30:00Z"),
+      ],
     });
     const out = await ny.read({ all: false, wolf: (n) => n === "luna", domain: (d) => d === "docs" }, {});
     expect(out.items.map((i) => i.key)).toEqual(["approval:r2", "card:luna:t1:c1"]);

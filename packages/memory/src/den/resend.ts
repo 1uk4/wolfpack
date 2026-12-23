@@ -30,12 +30,20 @@ export function readResendSet(denRoot: string): ResendSet {
 export function resendDenTopics(
   set: ResendSet,
   opts: Omit<PromoteOptions, "force" | "onHold">,
-  promote: typeof promoteTopics = promoteTopics
+  promote: typeof promoteTopics = promoteTopics,
 ): Promise<PromoteStats> {
   return promote(
     set.topics
       .filter((t) => t.promotable) // held in the den as a session log
-      .map((t) => ({ id: t.id, title: t.title, summary: t.summary, body: t.body, change: "create" as const, ...(t.work ? { work: t.work } : {}), ...(t.feature ? { feature: t.feature } : {}) })),
-    { ...opts, force: true }
+      .map((t) => ({
+        id: t.id,
+        title: t.title,
+        summary: t.summary,
+        body: t.body,
+        change: "create" as const,
+        ...(t.work ? { work: t.work } : {}),
+        ...(t.feature ? { feature: t.feature } : {}),
+      })),
+    { ...opts, force: true },
   );
 }

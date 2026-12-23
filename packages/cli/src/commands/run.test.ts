@@ -29,7 +29,11 @@ beforeEach(() => {
   mkdirSync(join(repo, ".wolfpack"));
   writeFileSync(join(repo, ".wolfpack", "commands.yaml"), YAML);
   mkdirSync(join(repo, "sub"));
-  out = []; spawned = []; asked = []; gated = []; answer = true;
+  out = [];
+  spawned = [];
+  asked = [];
+  gated = [];
+  answer = true;
 });
 afterEach(() => rmSync(repo, { recursive: true, force: true }));
 
@@ -39,9 +43,17 @@ const deps = (env: Record<string, string> = {}, tty = true): RunDeps => ({
   home: repo,
   tty,
   out: (s) => out.push(s),
-  confirm: async (q) => { asked.push(q); return answer; },
-  spawn: async (argv, o) => { spawned.push({ argv, cwd: o.cwd }); return 0; },
-  gate: async (info) => { gated.push(info.file); },
+  confirm: async (q) => {
+    asked.push(q);
+    return answer;
+  },
+  spawn: async (argv, o) => {
+    spawned.push({ argv, cwd: o.cwd });
+    return 0;
+  },
+  gate: async (info) => {
+    gated.push(info.file);
+  },
 });
 const opts = { args: [] as string[], json: false, yes: false };
 
@@ -175,11 +187,14 @@ describe("wolfpack run", () => {
       repoId: (file) => Object.entries(common).find(([root]) => file.startsWith(root))?.[1],
     });
     const trees: string[] = [];
-    afterEach(() => { for (const t of trees.splice(0)) rmSync(t, { recursive: true, force: true }); });
+    afterEach(() => {
+      for (const t of trees.splice(0)) rmSync(t, { recursive: true, force: true });
+    });
 
     it("passes a same-repo worktree with identical content, without storing a new entry", async () => {
       await runCmd(deps(), { ...opts, name: "hello" }); // owner approves the original
-      const wt = mkTree(YAML); trees.push(wt);
+      const wt = mkTree(YAML);
+      trees.push(wt);
       await runCmd(depsAt(wt, { [repo]: "/g/a", [wt]: "/g/a" }), { ...opts, name: "hello" });
       expect(spawned).toHaveLength(2);
       const trust = JSON.parse(readFileSync(join(state, "wolfpack", "trust.json"), "utf8"));
@@ -188,14 +203,16 @@ describe("wolfpack run", () => {
 
     it("gates a same-repo worktree whose file changed", async () => {
       await runCmd(deps(), { ...opts, name: "hello" });
-      const wt = mkTree(YAML + "  extra:\n    run: echo x\n"); trees.push(wt);
+      const wt = mkTree(YAML + "  extra:\n    run: echo x\n");
+      trees.push(wt);
       const err = await runCmd(depsAt(wt, { [repo]: "/g/a", [wt]: "/g/a" }), { ...opts, name: "hello" }).catch((e) => e);
       expect(err.exitCode).toBe(7);
     });
 
     it("gates a different repository with the same content", async () => {
       await runCmd(deps(), { ...opts, name: "hello" });
-      const wt = mkTree(YAML); trees.push(wt);
+      const wt = mkTree(YAML);
+      trees.push(wt);
       const err = await runCmd(depsAt(wt, { [repo]: "/g/a", [wt]: "/g/b" }), { ...opts, name: "hello" }).catch((e) => e);
       expect(err.exitCode).toBe(7);
     });

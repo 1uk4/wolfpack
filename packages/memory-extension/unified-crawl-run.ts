@@ -24,20 +24,22 @@ import { defineTypedTool, type DetailedToolResult } from "./typed-tool.js";
 import type { Card } from "@wolfpack/protocol";
 import { engineSteps, createEngine, loadModelTable } from "@wolfpack/engine";
 import { confirmCard, pagedCard } from "@wolfpack/engine/turn";
-import { CONCURRENCY_CHOICES, CRAWL_CONCURRENCY_MAX, CrawlServiceError, defaultEmit, envConcurrency as envConcurrencyOf, describeTarget, parseConcurrency, readPlan, runCrawl, type CrawlRunner, type CrawlService, type RunView } from "@wolfpack/memory";
-import type { CrawlCore } from "./crawl-core.js";
 import {
-  crawlEntityLabel,
-  findLatestPlan,
-  hasFile,
-  incompleteRunLabel,
-  listCrawls,
-  renderProgress,
-  agoLabel,
-  type IncompleteRun,
-} from "./crawl-runs.js";
-
-;
+  CONCURRENCY_CHOICES,
+  CRAWL_CONCURRENCY_MAX,
+  CrawlServiceError,
+  defaultEmit,
+  envConcurrency as envConcurrencyOf,
+  describeTarget,
+  parseConcurrency,
+  readPlan,
+  runCrawl,
+  type CrawlRunner,
+  type CrawlService,
+  type RunView,
+} from "@wolfpack/memory";
+import type { CrawlCore } from "./crawl-core.js";
+import { crawlEntityLabel, findLatestPlan, hasFile, incompleteRunLabel, listCrawls, renderProgress, agoLabel, type IncompleteRun } from "./crawl-runs.js";
 export type { CrawlRunner };
 
 const text = (t: string, extra: Partial<DetailedToolResult> = {}): ToolResult => ({ content: [{ type: "text", text: t }], ...extra });
@@ -89,7 +91,8 @@ export function createCrawlRunTools(i: CrawlRunToolsInput): { tools: Tool[]; sto
     const found = await ctx.conversation?.latestCard?.(tool, (c) => c.title === title);
     return found?.status === "pending";
   }
-  const waiting = (what: string): ToolResult => text(`The ${what} card is already waiting for the user's answer. Your turn ends here; their answer arrives with your next message.`, { endTurn: true });
+  const waiting = (what: string): ToolResult =>
+    text(`The ${what} card is already waiting for the user's answer. Your turn ends here; their answer arrives with your next message.`, { endTurn: true });
 
   // ── crawl_run ────────────────────────────────────────────────────────────
 
@@ -102,7 +105,11 @@ export function createCrawlRunTools(i: CrawlRunToolsInput): { tools: Tool[]; sto
       const r = outstanding[0];
       const options = [
         ...outstanding.map((o) => ({
-          label: one ? (o.missing.length ? `Resume — finish the ${o.missing.length} remaining batch(es)` : "Resume — finish the journey") : incompleteRunLabel(o),
+          label: one
+            ? o.missing.length
+              ? `Resume — finish the ${o.missing.length} remaining batch(es)`
+              : "Resume — finish the journey"
+            : incompleteRunLabel(o),
           value: o.runDir,
           ...(one ? { description: incompleteRunLabel(o) } : {}),
         })),
@@ -145,12 +152,16 @@ export function createCrawlRunTools(i: CrawlRunToolsInput): { tools: Tool[]; sto
     description:
       "Run a finalized crawl plan in the background (extract → consolidate → journey; costs model tokens). Call it only when the user asked to run the crawl. " +
       "Without `resume` / `concurrency` it asks the user (one stepped card: resume or start fresh when unfinished runs of this plan exist, then how many batches at once) " +
-      "and ends your turn; call it again with their answers (resume = the run directory they picked or \"fresh\"; if they chose Cancel, stop). " +
+      'and ends your turn; call it again with their answers (resume = the run directory they picked or "fresh"; if they chose Cancel, stop). ' +
       "Returns at once; follow progress with crawl_status, stop with crawl_stop, and release the result with crawl_release.",
     parameters: Type.Object({
       planPath: Type.Optional(Type.String({ description: "Plan path (defaults to the last plan, else the newest on disk)" })),
       concurrency: Type.Optional(Type.Number({ description: `Batches at once, 1..${CRAWL_CONCURRENCY_MAX}. Omit to have the user choose.` })),
-      resume: Type.Optional(Type.String({ description: 'An outstanding run directory to resume, or "fresh" for a new run. Omit to have the user choose when runs are outstanding.' })),
+      resume: Type.Optional(
+        Type.String({
+          description: 'An outstanding run directory to resume, or "fresh" for a new run. Omit to have the user choose when runs are outstanding.',
+        }),
+      ),
     }),
     raisesCard: true,
     async execute(args: { planPath?: string; concurrency?: number | string; resume?: string }, ctx: ToolContext) {
@@ -180,13 +191,17 @@ export function createCrawlRunTools(i: CrawlRunToolsInput): { tools: Tool[]; sto
       if ((askResume || askConcurrency) && (await canAsk(ctx))) {
         const card = wizardCard(basename(dirname(planPath)), outstanding, askResume, askConcurrency);
         if (await pendingCard(ctx, "crawl_run", card.title!)) return waiting("run options");
-        return text("Run options sent to the user as a card. Your turn ends here; their answer arrives with your next message — then call crawl_run again with it.", { card });
+        return text(
+          "Run options sent to the user as a card. Your turn ends here; their answer arrives with your next message — then call crawl_run again with it.",
+          { card },
+        );
       }
 
       let resumeRun: IncompleteRun | undefined;
       if (args.resume !== undefined && args.resume !== "fresh") {
         resumeRun = outstanding.find((r) => r.runDir === args.resume);
-        if (!resumeRun) return fail(`resume must be "fresh" or one of the outstanding runs:\n${outstanding.map((r) => `  ${r.runDir}`).join("\n") || "  (none)"}`);
+        if (!resumeRun)
+          return fail(`resume must be "fresh" or one of the outstanding runs:\n${outstanding.map((r) => `  ${r.runDir}`).join("\n") || "  (none)"}`);
       }
       const concurrency = parseConcurrency(args.concurrency) ?? envConcurrency();
       // Nothing was asked (no cards here) yet unfinished runs exist: say that this started fresh, and why.
@@ -244,8 +259,11 @@ export function createCrawlRunTools(i: CrawlRunToolsInput): { tools: Tool[]; sto
 
   const statusTool = defineTypedTool({
     name: "crawl_status",
-    description: "Progress of the crawl run(s) recorded under the crawl home (run.json: batches finished, failures, tokens; a run whose process is gone reads 'interrupted, resumable') and the state of crawls on disk. Pass runDir for one run.",
-    parameters: Type.Object({ runDir: Type.Optional(Type.String({ description: "A run directory (defaults to every run in flight and the recent crawls on disk)" })) }),
+    description:
+      "Progress of the crawl run(s) recorded under the crawl home (run.json: batches finished, failures, tokens; a run whose process is gone reads 'interrupted, resumable') and the state of crawls on disk. Pass runDir for one run.",
+    parameters: Type.Object({
+      runDir: Type.Optional(Type.String({ description: "A run directory (defaults to every run in flight and the recent crawls on disk)" })),
+    }),
     async execute(args: { runDir?: string }, ctx: ToolContext) {
       const { runs, disk } = service.status({ runDir: args.runDir, wolf: ctx.wolfName });
       const out: string[] = [];
@@ -253,7 +271,8 @@ export function createCrawlRunTools(i: CrawlRunToolsInput): { tools: Tool[]; sto
       if (args.runDir && runs.length === 0 && disk.length === 0) return fail(`No crawl at ${args.runDir}.`);
       if (disk.length > 0) {
         out.push(`On disk (${Math.min(disk.length, 10)} of ${disk.length}, newest first):`);
-        for (const e of disk.slice(0, 10)) out.push(`  [${e.status}] ${e.domain} · ${e.topics || e.files} ${e.topics ? "topics" : "files"} · ${agoLabel(e.createdAt)}\n      ${e.dir}`);
+        for (const e of disk.slice(0, 10))
+          out.push(`  [${e.status}] ${e.domain} · ${e.topics || e.files} ${e.topics ? "topics" : "files"} · ${agoLabel(e.createdAt)}\n      ${e.dir}`);
       }
       return text(out.length ? out.join("\n\n") : `No crawls yet under ${crawlHome}.`);
     },
@@ -270,9 +289,16 @@ export function createCrawlRunTools(i: CrawlRunToolsInput): { tools: Tool[]; sto
     }),
     async execute(args: { runDir?: string; force?: boolean }) {
       const r = service.stopRun(args.runDir, { force: args.force === true });
-      if ("stopped" in r && r.requested) return text(`Asked the process running ${r.stopped} to stop; it honours the request within a few seconds (check crawl_status).`);
-      if ("stopped" in r) return text(r.takenOver ? `Marked ${r.stopped} cancelled (its process was gone). Resume it with crawl_run.` : `Stopping ${r.stopped}: in-flight batches finish first. Check crawl_status; resume later with crawl_run.`);
-      if (r.error === "foreign") return fail(`${r.running[0]} is running in another process (pid ${r.pid}). Stop it there, or pass force: true to ask its owner to stop.`);
+      if ("stopped" in r && r.requested)
+        return text(`Asked the process running ${r.stopped} to stop; it honours the request within a few seconds (check crawl_status).`);
+      if ("stopped" in r)
+        return text(
+          r.takenOver
+            ? `Marked ${r.stopped} cancelled (its process was gone). Resume it with crawl_run.`
+            : `Stopping ${r.stopped}: in-flight batches finish first. Check crawl_status; resume later with crawl_run.`,
+        );
+      if (r.error === "foreign")
+        return fail(`${r.running[0]} is running in another process (pid ${r.pid}). Stop it there, or pass force: true to ask its owner to stop.`);
       if (r.error === "none") return fail("No crawl run is in progress here.");
       return fail(`Several runs are in progress; pass runDir:\n${r.running.map((d) => `  ${d}`).join("\n")}`);
     },
@@ -304,11 +330,16 @@ export function createCrawlRunTools(i: CrawlRunToolsInput): { tools: Tool[]; sto
       const asks = await canAsk(ctx);
       let runDir = args.runDir;
       if (!runDir) {
-        const all = listCrawls(bases, { opsRoot, wolf: ctx.wolfName }).filter((e) => (e.status === "complete" || e.status === "released" || e.status === "curated") && service.releasable(e.dir).ok);
+        const all = listCrawls(bases, { opsRoot, wolf: ctx.wolfName }).filter(
+          (e) => (e.status === "complete" || e.status === "released" || e.status === "curated") && service.releasable(e.dir).ok,
+        );
         if (all.length === 0) return fail("No completed crawl to release; run one with crawl_run first.");
         if (all.length === 1) runDir = all[0].dir;
         else {
-          if (!asks) return text(`Several crawls can be released; ask the user which and call crawl_release with runDir:\n${all.map((e) => `  ${e.dir} — ${crawlEntityLabel(e)}`).join("\n")}`);
+          if (!asks)
+            return text(
+              `Several crawls can be released; ask the user which and call crawl_release with runDir:\n${all.map((e) => `  ${e.dir} — ${crawlEntityLabel(e)}`).join("\n")}`,
+            );
           const card: Card = pagedCard({
             tool: "crawl_release",
             title: "Release which crawl?",
@@ -350,56 +381,82 @@ export function createCrawlRunTools(i: CrawlRunToolsInput): { tools: Tool[]; sto
         release.releasedAt || curatedNow
           ? `Already released ${release.releasedAt ? agoLabel(release.releasedAt) : ""}${curatedNow ? ` · ${curatedNow} already curated by the librarian` : ""}. Re-releasing is idempotent (unchanged are skipped).`
           : "";
-      const list = items.map((c) => `- ${c.kind === "history" ? "history" : c.topic} — ${c.title} (${c.bodyChars} chars, ${c.status === "emit" ? "new/changed" : "unchanged"})`).join("\n");
+      const list = items
+        .map((c) => `- ${c.kind === "history" ? "history" : c.topic} — ${c.title} (${c.bodyChars} chars, ${c.status === "emit" ? "new/changed" : "unchanged"})`)
+        .join("\n");
       const review = `${items.length} contribution(s) from ${dir} (domain ${plan.domain}):\n${list}`;
 
       const hubNote =
         target.kind !== "hub"
           ? ""
           : pv.hubState === "unknown"
-            ? "⚠ Hub check unavailable: the hub could not tell what it already holds or has curated, so \"new/changed\" is judged from this wolf's own record only (the hub skips duplicates)."
+            ? '⚠ Hub check unavailable: the hub could not tell what it already holds or has curated, so "new/changed" is judged from this wolf\'s own record only (the hub skips duplicates).'
             : pv.hubUnchanged
               ? `Hub check: ${pv.hubUnchanged.size} already on the hub.`
               : "Hub check: receipts read.";
-      const refusedBefore = release.refused ? `\n⚠ The hub REFUSED ${release.refused.count} entr${release.refused.count === 1 ? "y" : "ies"} in the last release attempt (a possible secret; refs ${release.refused.refs.join(", ")}). They are not released: edit the entry or leave it out, there is no override.` : "";
+      const refusedBefore = release.refused
+        ? `\n⚠ The hub REFUSED ${release.refused.count} entr${release.refused.count === 1 ? "y" : "ies"} in the last release attempt (a possible secret; refs ${release.refused.refs.join(", ")}). They are not released: edit the entry or leave it out, there is no override.`
+        : "";
       const hubWhy = `${pv.hubWarnings.length ? `\n⚠ ${pv.hubWarnings.join("; ")}` : ""}${refusedBefore}`;
-      if (target.kind === "none") return text(`${review}\n\nNo release target is configured here (neither WOLFPACK_HUB_URL nor KB_OPS), so this cannot be released.`, { isError: true });
-      if (pv.journeyMissing) return text(`${review}\n\nThe run's journey is not written yet — finish it with crawl_run (resume) before releasing.`, { isError: true });
+      if (target.kind === "none")
+        return text(`${review}\n\nNo release target is configured here (neither WOLFPACK_HUB_URL nor KB_OPS), so this cannot be released.`, { isError: true });
+      if (pv.journeyMissing)
+        return text(`${review}\n\nThe run's journey is not written yet — finish it with crawl_run (resume) before releasing.`, { isError: true });
 
       // No card, no release: without a user who can confirm in the console (a task-owned conversation, or a host without
       // cards) this only previews. There is deliberately no model-supplied way around that.
       if (!asks) {
-        return text(`${review}${hubWhy}\n\n${toEmit} would be released (${unchanged} unchanged). NOT released: a release is a SHARED, one-way handoff to the librarian and needs the user's confirmation in the console, which is not available here. Ask the user to run crawl_release from a console conversation.`);
+        return text(
+          `${review}${hubWhy}\n\n${toEmit} would be released (${unchanged} unchanged). NOT released: a release is a SHARED, one-way handoff to the librarian and needs the user's confirmation in the console, which is not available here. Ask the user to run crawl_release from a console conversation.`,
+        );
       }
 
       // The gate: a structured yes on this crawl's own confirm card (not model text), bound to this dry run's numbers
       // by the digest in the label, and spent once a release followed it.
-      const digest = createHash("sha1").update(items.map((c) => `${c.denTopicId}:${c.status}:${c.bodyChars}`).join("|")).digest("hex").slice(0, 8);
+      const digest = createHash("sha1")
+        .update(items.map((c) => `${c.denTopicId}:${c.status}:${c.bodyChars}`).join("|"))
+        .digest("hex")
+        .slice(0, 8);
       const label = releaseLabel(dir, digest);
       const found = await ctx.conversation!.latestCard!("crawl_release", (c) => c.fields.length === 1 && c.fields[0].label === label);
       if (found?.status === "pending") return waiting("release confirmation");
       const yes = found?.status === "answered" && (found.answers?.confirm as { value?: unknown } | undefined)?.value === true;
       const spent = found?.laterResults.some((m) => firstLine(m).startsWith(releasedLine(dir))) ?? false;
       if (!(yes && !spent)) {
-        const card = pagedCard(confirmCard({
-          tool: "crawl_release",
-          title: "Release to the librarian?",
-          question: label,
-          description:
-            `${already ? `${already}\n\n` : ""}${hubNote ? `${hubNote}${hubWhy}\n\n` : ""}**${toEmit}** contribution(s) in "${plan.domain}" → ${describeTarget(target, ctx.wolfName)} → the librarian` +
-            `${unchanged ? ` (${unchanged} unchanged will be skipped)` : ""}.\n\n${list}\n\n` +
-            `This is a SHARED, one-way handoff: The librarian's sweep will route, guard, and curate them into the KB.`,
-          confirmLabel: "Release",
-          rejectLabel: "Not now",
-        }));
-        return text(`${review}\n\nConfirmation sent to the user as a card. Your turn ends here; if they say yes, call crawl_release again with the same runDir.`, { card });
+        const card = pagedCard(
+          confirmCard({
+            tool: "crawl_release",
+            title: "Release to the librarian?",
+            question: label,
+            description:
+              `${already ? `${already}\n\n` : ""}${hubNote ? `${hubNote}${hubWhy}\n\n` : ""}**${toEmit}** contribution(s) in "${plan.domain}" → ${describeTarget(target, ctx.wolfName)} → the librarian` +
+              `${unchanged ? ` (${unchanged} unchanged will be skipped)` : ""}.\n\n${list}\n\n` +
+              `This is a SHARED, one-way handoff: The librarian's sweep will route, guard, and curate them into the KB.`,
+            confirmLabel: "Release",
+            rejectLabel: "Not now",
+          }),
+        );
+        return text(
+          `${review}\n\nConfirmation sent to the user as a card. Your turn ends here; if they say yes, call crawl_release again with the same runDir.`,
+          { card },
+        );
       }
 
       try {
         const r = await service.release(dir, { wolf: ctx.wolfName, roots, confirmed: true });
         const refusedN = r.rejected?.length ?? 0;
-        const head = refusedN ? (r.emitted ? `${releasedLine(dir)} ${r.emitted} released, ${refusedN} refused` : `NOT released: all ${refusedN} refused by the hub`) : `${releasedLine(dir)} ${r.emitted} contribution(s)`;
-        return text(`${head}${r.skipped ? ` (${r.skipped} unchanged)` : ""} → ${r.dest}\n${r.emitted ? "The librarian's sweep will route + curate them." : "Nothing was handed to the librarian."}${r.warnings.length ? `\nWarning: ${r.warnings.join("; ")}` : ""}`, { details: { emitted: r.emitted, skipped: r.skipped, dest: r.dest, rejected: r.rejected?.length ?? 0 }, ...(r.rejected?.length ? { isError: true } : {}) });
+        const head = refusedN
+          ? r.emitted
+            ? `${releasedLine(dir)} ${r.emitted} released, ${refusedN} refused`
+            : `NOT released: all ${refusedN} refused by the hub`
+          : `${releasedLine(dir)} ${r.emitted} contribution(s)`;
+        return text(
+          `${head}${r.skipped ? ` (${r.skipped} unchanged)` : ""} → ${r.dest}\n${r.emitted ? "The librarian's sweep will route + curate them." : "Nothing was handed to the librarian."}${r.warnings.length ? `\nWarning: ${r.warnings.join("; ")}` : ""}`,
+          {
+            details: { emitted: r.emitted, skipped: r.skipped, dest: r.dest, rejected: r.rejected?.length ?? 0 },
+            ...(r.rejected?.length ? { isError: true } : {}),
+          },
+        );
       } catch (e) {
         return fail(`Release failed: ${e instanceof Error ? e.message : String(e)}`);
       }

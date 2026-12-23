@@ -63,11 +63,11 @@ export function dateFromFrontmatter(absPath: string): string | undefined {
 /** git authored date of the last commit touching this file (ISO day). */
 export function dateFromGit(absPath: string): string | undefined {
   try {
-    const out = execFileSync(
-      "git",
-      ["log", "-1", "--format=%ad", "--date=short", "--", basename(absPath)],
-      { cwd: dirname(absPath), encoding: "utf-8", stdio: ["ignore", "pipe", "ignore"] }
-    ).trim();
+    const out = execFileSync("git", ["log", "-1", "--format=%ad", "--date=short", "--", basename(absPath)], {
+      cwd: dirname(absPath),
+      encoding: "utf-8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
     return out ? normalizeDate(out) : undefined;
   } catch {
     return undefined;
@@ -87,10 +87,7 @@ function mtimeDay(absPath: string): string | undefined {
  *   pinned(high) → frontmatter(high) → git(high) → filename(high) → mtime(low)
  * mtime is low-confidence and will NOT be used for ordering upstream.
  */
-export function resolveDate(
-  file: SourceFile,
-  opts: ResolveDateOptions = {}
-): DateInfo {
+export function resolveDate(file: SourceFile, opts: ResolveDateOptions = {}): DateInfo {
   if (opts.pinned) {
     const n = normalizeDate(opts.pinned);
     if (n) return { date: n, basis: "frontmatter", confidence: "high" };
@@ -132,9 +129,6 @@ export function ordersJourney(info: DateInfo): boolean {
 }
 
 /** Resolve dates for a batch of files (deterministic; one git check per crawl). */
-export function resolveDates(
-  files: SourceFile[],
-  opts: ResolveDateOptions = {}
-): DatedFile[] {
+export function resolveDates(files: SourceFile[], opts: ResolveDateOptions = {}): DatedFile[] {
   return files.map((f) => ({ ...f, dateInfo: resolveDate(f, opts) }));
 }

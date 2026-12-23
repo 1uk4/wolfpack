@@ -76,17 +76,29 @@ function stubEngine(): Engine {
       const marks = [...new Set(args.prompt.match(/MARK_[A-Z0-9]+/g) ?? [])];
       if (step === "classify") {
         const dom = args.prompt.match(/DOM_([a-z]+)/)?.[1];
-        return schema.parse({ observations: [{ timestamp: "2026-10-25 10:00", content: `Obs ${marks.join(",") || "none"}`, ...(dom ? { domain: dom } : {}) }] });
+        return schema.parse({
+          observations: [{ timestamp: "2026-10-25 10:00", content: `Obs ${marks.join(",") || "none"}`, ...(dom ? { domain: dom } : {}) }],
+        });
       }
       if (step === "workRecord") {
         return schema.parse({ decisions: marks.map((m) => ({ decision: `Seen ${m}`, why: "hot path" })), changes: [], findings: [], problems: [] });
       }
       if (step === "consolidate") {
         return schema.parse({
-          actions: [{ sessionTopicId: "x", action: "create", reasoning: "new", result: { id: "caching", title: "Caching", summary: "Session lookups are cached", body: "Cache session lookups for five minutes." } }],
+          actions: [
+            {
+              sessionTopicId: "x",
+              action: "create",
+              reasoning: "new",
+              result: { id: "caching", title: "Caching", summary: "Session lookups are cached", body: "Cache session lookups for five minutes." },
+            },
+          ],
         });
       }
-      if (step === "distill") return schema.parse({ contributions: [{ slug: "main", title: "Caching", summary: "Session lookups are cached", body: "## Details\nCache session lookups." }] });
+      if (step === "distill")
+        return schema.parse({
+          contributions: [{ slug: "main", title: "Caching", summary: "Session lookups are cached", body: "## Details\nCache session lookups." }],
+        });
       throw new Error(`unexpected step ${step}`);
     },
   } as unknown as Engine;
@@ -122,7 +134,13 @@ async function buildLive(): Promise<Live> {
   const work = join(root, "work");
   const srv = await startHubdWorkServer({ ledgerDir: work }); // the hubd work-server child stands in for the live one
   const http = async (body: unknown) =>
-    (await (await fetch(`${srv.url}/v1/work`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${srv.token}` }, body: JSON.stringify(body) })).json()) as { id: string };
+    (await (
+      await fetch(`${srv.url}/v1/work`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${srv.token}` },
+        body: JSON.stringify(body),
+      })
+    ).json()) as { id: string };
   const feature = await http({ kind: "feature", domain: "wolfpack", title: "acceptance feature", assignee: "owner" });
   const task = await http({ kind: "task", domain: "wolfpack", title: "acceptance task", assignee: "howler", successCriteria: "ok", partOf: feature.id });
   await srv.close();
@@ -131,7 +149,15 @@ async function buildLive(): Promise<Live> {
   mkdirSync(join(root, "den", "kb"), { recursive: true });
   writeFileSync(join(root, "den", "notes.md"), "live den note\n");
   const kb = join(root, "kb");
-  writeFileSync(join(mkdirSync(kb, { recursive: true }) ?? kb, "workspaces.json"), JSON.stringify({ workspaces: [{ name: "wolfpack", label: "Wolfpack", description: "The wolf system" }, { name: "acme", label: "Acme", description: "The sports app" }] }));
+  writeFileSync(
+    join(mkdirSync(kb, { recursive: true }) ?? kb, "workspaces.json"),
+    JSON.stringify({
+      workspaces: [
+        { name: "wolfpack", label: "Wolfpack", description: "The wolf system" },
+        { name: "acme", label: "Acme", description: "The sports app" },
+      ],
+    }),
+  );
   for (const d of ["wolfpack", "acme"]) {
     mkdirSync(join(kb, "domains", d, "entries"), { recursive: true });
     writeFileSync(join(kb, "domains", d, "INDEX.md"), `# ${d}\n`);
@@ -203,7 +229,13 @@ describe("durable memory: sandbox acceptance", { timeout: 60_000 }, () => {
       yaml: `workspaces: [wolfpack, acme]\nsandbox:\n  root: ${live.dev}\nmemory:\n  defaultDomain: wolfpack\n  consolidation:\n    trigger: manual\n    threshold: 20\n    poolTarget: 1\n`,
       hooks: {
         extensions: ({ config, den, env }) => {
-          const c = { wolfDen: den, wolfName: "howler", domains: config.identity.domains, wolfConfig: { sandbox: config.sandbox, memory: config.memory }, env: { ...env, KB_BASE: live.kb } };
+          const c = {
+            wolfDen: den,
+            wolfName: "howler",
+            domains: config.identity.domains,
+            wolfConfig: { sandbox: config.sandbox, memory: config.memory },
+            env: { ...env, KB_BASE: live.kb },
+          };
           return [
             parkExtension,
             adaptToDurable(createMemoryExtension({ ...config.memory, workLog: "fold", engine: stubEngine() }, c), { wolfDen: den, wolfName: "howler" }),
@@ -280,7 +312,9 @@ describe("durable memory: sandbox acceptance", { timeout: 60_000 }, () => {
     expect(readdirSync(sessions)).toContain("caching.md");
 
     // [D2] the bound task's feature Record (the Record lives on the feature; read through the sandbox work server) has bound + fork content, not the subagent's
-    const item = await (await fetch(`${sb.resolved.workEndpoint}/v1/work/${live.featureId}`, { headers: { Authorization: `Bearer ${sb.env.WORK_TOKEN}` } })).json();
+    const item = await (
+      await fetch(`${sb.resolved.workEndpoint}/v1/work/${live.featureId}`, { headers: { Authorization: `Bearer ${sb.env.WORK_TOKEN}` } })
+    ).json();
     const body = JSON.stringify(item);
     expect(body).toContain("MARK_BOUND");
     expect(body).toContain("MARK_FORK");
@@ -330,7 +364,10 @@ describe("durable memory: sandbox acceptance", { timeout: 60_000 }, () => {
       hooks: {
         extensions: ({ config, den, env }) => [
           adaptToDurable(
-            createMemoryExtension({ ...config.memory, engine: stubEngine() }, { wolfDen: den, wolfName: "howler", domains: ["wolfpack"], wolfConfig: { sandbox: config.sandbox }, env: { ...env, KB_BASE: kb } }),
+            createMemoryExtension(
+              { ...config.memory, engine: stubEngine() },
+              { wolfDen: den, wolfName: "howler", domains: ["wolfpack"], wolfConfig: { sandbox: config.sandbox }, env: { ...env, KB_BASE: kb } },
+            ),
             { wolfDen: den, wolfName: "howler" },
           ),
         ],

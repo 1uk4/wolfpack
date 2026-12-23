@@ -46,7 +46,10 @@ export async function releaseCmd(opts: ReleaseCmdOptions): Promise<void> {
     affected: (files) => aff.computeAffected(files, workspaces).components,
     headTags: () => git(root, "tag", "--points-at", head).split("\n").filter(Boolean),
     onSkip: (c, t) => console.log(`skipping ${c}: already tagged ${t} at HEAD`),
-    commits: (base) => git(root, "log", "--no-merges", "--format=%h %s", base ? `${base}..HEAD` : "HEAD").split("\n").filter(Boolean),
+    commits: (base) =>
+      git(root, "log", "--no-merges", "--format=%h %s", base ? `${base}..HEAD` : "HEAD")
+        .split("\n")
+        .filter(Boolean),
   };
   const items = planRelease({ components, only: opts.only, bump: opts.bump, version: opts.version, retiredVersions: catalog.retiredVersions as string[] | undefined }, deps);
   console.log(`${c.bold("release plan")} at ${head.slice(0, 7)}${opts.dryRun ? " (dry run)" : ""}\n`);
@@ -66,11 +69,18 @@ export async function releaseCmd(opts: ReleaseCmdOptions): Promise<void> {
   }
   for (const i of items) git(root, "tag", "-a", i.tag, "-m", `${i.component} ${i.version}`, head);
   // Only the tags, never a branch.
-  pushTagsAtomically((...a) => git(root, ...a), opts.remote ?? "origin", items.map((i) => i.tag));
+  pushTagsAtomically(
+    (...a) => git(root, ...a),
+    opts.remote ?? "origin",
+    items.map((i) => i.tag),
+  );
   for (const i of items) console.log(`pushed ${i.tag}`);
   // More than 3 tags in one push start no tag-triggered build: dispatch release.yml per tag.
   const gh = opts.gh ?? ((...a: string[]) => execFileSync("gh", a, { cwd: root, encoding: "utf8" }));
-  const res = dispatchTagBuilds(gh, items.map((i) => i.tag));
+  const res = dispatchTagBuilds(
+    gh,
+    items.map((i) => i.tag),
+  );
   for (const t of res.dispatched) console.log(`dispatched release.yml for ${t}`);
   if (res.failed.length) {
     console.log(c.yellow(`\ncould not dispatch ${res.failed.join(", ")}; the tags are pushed. Run:`));

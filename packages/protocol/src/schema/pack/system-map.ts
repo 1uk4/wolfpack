@@ -31,7 +31,14 @@ export const SystemMapChoiceSchema = z.object({
   pane: z.boolean().optional(),
   tools: z.array(z.string()).optional(),
 });
-export const SystemMapActorSchema = z.object({ id: z.string(), kind: z.enum(["wolf", "sub-agent", "hubd", "owner"]), label: z.string(), choices: z.array(SystemMapChoiceSchema).optional(), codeRef: codeRef.optional(), row });
+export const SystemMapActorSchema = z.object({
+  id: z.string(),
+  kind: z.enum(["wolf", "sub-agent", "hubd", "owner"]),
+  label: z.string(),
+  choices: z.array(SystemMapChoiceSchema).optional(),
+  codeRef: codeRef.optional(),
+  row,
+});
 export const SystemMapModelCallSchema = z.object({
   id: z.string(),
   label: z.string(),

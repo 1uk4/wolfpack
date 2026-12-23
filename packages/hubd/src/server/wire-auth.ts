@@ -70,14 +70,17 @@ export function wireAuth(opts: HubOptions, d: WireAuthDeps) {
       const rec = verified.rec;
       if (rec.kind === "worker" && !rec.scope) {
         if (opts.refuseLegacyTokens) {
-          if (legacySeen.size < 1000 && !legacySeen.has(rec.id)) console.warn(`hubd: refused scope-less worker token id=${rec.id} label=${JSON.stringify(rec.label).slice(0, 80)}: re-pair this machine`);
+          if (legacySeen.size < 1000 && !legacySeen.has(rec.id))
+            console.warn(`hubd: refused scope-less worker token id=${rec.id} label=${JSON.stringify(rec.label).slice(0, 80)}: re-pair this machine`);
           legacySeen.add(rec.id);
           LEGACY_REFUSED.add(req);
           return null;
         }
         if (legacySeen.size < 1000 && !legacySeen.has(rec.id)) {
           legacySeen.add(rec.id);
-          console.warn(`hubd: scope-less worker token used id=${rec.id} label=${JSON.stringify(rec.label).slice(0, 80)}: re-pair this machine before HUBD_REFUSE_LEGACY_TOKENS=1`);
+          console.warn(
+            `hubd: scope-less worker token used id=${rec.id} label=${JSON.stringify(rec.label).slice(0, 80)}: re-pair this machine before HUBD_REFUSE_LEGACY_TOKENS=1`,
+          );
         }
       }
       const scope = parsedScopeOf(rec);
@@ -86,7 +89,15 @@ export function wireAuth(opts: HubOptions, d: WireAuthDeps) {
       TOKEN_INFO.set(actor, { tokenId: rec.id, ...(rec.hostId ? { hostId: rec.hostId } : {}), scope });
       known.add(rec.id);
       tokens.touch(rec.id);
-      return { tokenId: rec.id, kind: rec.kind, ...(rec.hostId ? { hostId: rec.hostId } : {}), owner: rec.owner, scope, ...(rec.scope ? { explicitScope: true } : {}), ...(verified.gate ? { gate: true } : {}) };
+      return {
+        tokenId: rec.id,
+        kind: rec.kind,
+        ...(rec.hostId ? { hostId: rec.hostId } : {}),
+        owner: rec.owner,
+        scope,
+        ...(rec.scope ? { explicitScope: true } : {}),
+        ...(verified.gate ? { gate: true } : {}),
+      };
     }
     return null;
   }
@@ -96,4 +107,3 @@ export function wireAuth(opts: HubOptions, d: WireAuthDeps) {
   };
   return { authLimits, tokens, streams, revokeListeners, fireRevoked, authenticate, onRevoke, stopWatcher, tokensFlush };
 }
-

@@ -71,5 +71,10 @@ export function parseStoredItem(raw: unknown): OutboxItem | undefined {
 /** Why the contract refuses a candidate item (for the enqueue error), or undefined when it is valid. */
 export function outboxRefusal(candidate: unknown): string | undefined {
   const r = OutboxItemSchema.safeParse(candidate);
-  return r.success ? undefined : r.error.issues.map((i) => `${i.path.join(".") || "item"}: ${i.message}`).join("; ").slice(0, 300);
+  return r.success
+    ? undefined
+    : r.error.issues
+        .map((i) => `${i.path.join(".") || "item"}: ${i.message}`)
+        .join("; ")
+        .slice(0, 300);
 }

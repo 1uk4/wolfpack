@@ -21,7 +21,12 @@ function topic(id: string, summary: string, body: string): void {
 }
 const statePath = () => join(den, "memory", "consolidate-state.json");
 
-type Action = { sessionTopicId: string; action: "merge" | "create" | "skip"; reasoning: string; result?: { id: string; title: string; summary: string; body: string } };
+type Action = {
+  sessionTopicId: string;
+  action: "merge" | "create" | "skip";
+  reasoning: string;
+  result?: { id: string; title: string; summary: string; body: string };
+};
 /** Records every prompt; answers from `answers` in order (empty actions when it runs out). */
 function scripted(answers: Action[][]): { engine: Engine; prompts: string[] } {
   const prompts: string[] = [];
@@ -92,7 +97,12 @@ describe("consolidation sends changed topics in full and the rest as index lines
     pool(6);
     await run(scripted([[]]).engine);
     pool(6);
-    const merge = (body: string): Action => ({ sessionTopicId: "alpha", action: "merge", reasoning: "r", result: { id: "alpha", title: "ALPHA", summary: "About alpha", body } });
+    const merge = (body: string): Action => ({
+      sessionTopicId: "alpha",
+      action: "merge",
+      reasoning: "r",
+      result: { id: "alpha", title: "ALPHA", summary: "About alpha", body },
+    });
     const { engine, prompts } = scripted([[merge("blind overwrite")], [merge("alpha original body + new fact")]]);
     await run(engine);
     expect(prompts).toHaveLength(2);
@@ -107,7 +117,12 @@ describe("consolidation sends changed topics in full and the rest as index lines
     pool(6);
     await run(scripted([[]]).engine);
     pool(6);
-    const m = (id: string): Action => ({ sessionTopicId: id, action: "merge", reasoning: "r", result: { id, title: id.toUpperCase(), summary: "s", body: `rewritten ${id}` } });
+    const m = (id: string): Action => ({
+      sessionTopicId: id,
+      action: "merge",
+      reasoning: "r",
+      result: { id, title: id.toUpperCase(), summary: "s", body: `rewritten ${id}` },
+    });
     await run(scripted([[m("alpha")], [m("alpha"), m("beta")]]).engine);
     // the blind drop keeps the whole batch: not even the non-blind alpha write lands
     expect(readTopics(topicsRoot).find((t) => t.id === "alpha")!.body).toBe("alpha original body");
@@ -115,7 +130,12 @@ describe("consolidation sends changed topics in full and the rest as index lines
   });
 
   describe("a blind drop is all-or-nothing and bounded", () => {
-    const m = (id: string, body: string): Action => ({ sessionTopicId: id, action: "merge", reasoning: "r", result: { id, title: id.toUpperCase(), summary: "s", body } });
+    const m = (id: string, body: string): Action => ({
+      sessionTopicId: id,
+      action: "merge",
+      reasoning: "r",
+      result: { id, title: id.toUpperCase(), summary: "s", body },
+    });
     const blindState = async () => {
       topic("alpha", "About alpha", "alpha original body");
       topic("beta", "About beta", "beta body");
@@ -147,7 +167,12 @@ describe("consolidation sends changed topics in full and the rest as index lines
       await blindState();
       await run(scripted([[m("alpha", "x")], [m("beta", "blind beta")]]).engine);
       // retry: beta is sent in full; the model aims at index-only alpha, and the rerun is blind again on delta
-      const create: Action = { sessionTopicId: "gamma", action: "create", reasoning: "r", result: { id: "gamma", title: "GAMMA", summary: "s", body: "gamma body" } };
+      const create: Action = {
+        sessionTopicId: "gamma",
+        action: "create",
+        reasoning: "r",
+        result: { id: "gamma", title: "GAMMA", summary: "s", body: "gamma body" },
+      };
       await run(scripted([[m("alpha", "a")], [create, m("delta", "blind delta")]]).engine);
       expect(bodyOf("gamma")).toBe("gamma body");
       expect(bodyOf("delta")).toBe("delta body");
@@ -175,7 +200,13 @@ describe("consolidation sends changed topics in full and the rest as index lines
     pool(6);
     await run(scripted([[]]).engine); // durable session: marker written
     const other = { memoryRoot: join(den, ".memory", "sessions"), sessionId: "other" };
-    writeTopic(join(other.memoryRoot, other.sessionId), { id: "omega", title: "OMEGA", summary: "About omega", updated: "2026-10-01 10:00", body: "omega body text" });
+    writeTopic(join(other.memoryRoot, other.sessionId), {
+      id: "omega",
+      title: "OMEGA",
+      summary: "About omega",
+      updated: "2026-10-01 10:00",
+      body: "omega body text",
+    });
     pool(6);
     const s = scripted([[]]);
     await consolidatePool({ wolfDen: den, wolfName: "w1", engine: s.engine, skipClaims: true, workLog: "fold", sessionTopics: other });
@@ -194,8 +225,18 @@ describe("consolidation sends changed topics in full and the rest as index lines
     pool(6);
     await run(scripted([[]]).engine);
     pool(6);
-    const part = (id: string): Action => ({ sessionTopicId: id, action: "create", reasoning: "r", result: { id, title: id.toUpperCase(), summary: "s", body: `part ${id}` } });
-    const big: Action = { sessionTopicId: "gamma", action: "create", reasoning: "r", result: { id: "gamma", title: "GAMMA", summary: "s", body: "x".repeat(8001) } };
+    const part = (id: string): Action => ({
+      sessionTopicId: id,
+      action: "create",
+      reasoning: "r",
+      result: { id, title: id.toUpperCase(), summary: "s", body: `part ${id}` },
+    });
+    const big: Action = {
+      sessionTopicId: "gamma",
+      action: "create",
+      reasoning: "r",
+      result: { id: "gamma", title: "GAMMA", summary: "s", body: "x".repeat(8001) },
+    };
     await run(scripted([[big], [part("gamma-a"), part("alpha")]]).engine);
     expect(readTopics(topicsRoot).find((t) => t.id === "alpha")!.body).toBe("alpha original body");
   });
@@ -203,7 +244,11 @@ describe("consolidation sends changed topics in full and the rest as index lines
   it("a failed run writes no marker and leaves the old one", async () => {
     topic("alpha", "About alpha", "alpha body text");
     pool(6);
-    const failing = { call: async () => { throw new Error("model down"); } } as unknown as Engine;
+    const failing = {
+      call: async () => {
+        throw new Error("model down");
+      },
+    } as unknown as Engine;
     await expect(run(failing)).rejects.toThrow("model down");
     expect(existsSync(statePath())).toBe(false);
     expect((await readPool(den)).length).toBe(6);
@@ -224,6 +269,6 @@ describe("consolidation sends changed topics in full and the rest as index lines
     expect(built.full).toEqual(["beta"]);
     expect(built.index).toEqual(["alpha"]);
     expect(built.tokens.total).toBe(built.tokens.system + built.tokens.prompt);
-    expect(readFileSync(statePath(), "utf8")).toContain("\"hashes\"");
+    expect(readFileSync(statePath(), "utf8")).toContain('"hashes"');
   });
 });

@@ -52,4 +52,6 @@ export function hashTag(hash: string): string {
 
 const SAFE_KB_ID = /^[A-Za-z0-9_.-]{1,96}$/;
 /** The one id check for domains, sections and entry ids (kb tools, the kb-read activity trail, hubd kb usage). Rejects `..`, slashes and anything over 96 chars. */
-export function isSafeKbId(v: unknown): v is string { return typeof v === "string" && SAFE_KB_ID.test(v) && !v.includes(".."); }
+export function isSafeKbId(v: unknown): v is string {
+  return typeof v === "string" && SAFE_KB_ID.test(v) && !v.includes("..");
+}

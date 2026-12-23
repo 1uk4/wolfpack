@@ -23,7 +23,13 @@ export interface MacUpdate {
 /** `launchctl` with this argv, no shell. A failure to run it at all is a non-zero code. */
 const execLaunchctl: MacExec = (argv) =>
   new Promise((resolve) => {
-    execFile("launchctl", argv, { timeout: 8_000, windowsHide: true }, (err, stdout, stderr) => resolve({ code: err ? (typeof (err as { code?: unknown }).code === "number" ? (err as { code: number }).code : 1) : 0, stdout: String(stdout ?? ""), stderr: String(stderr ?? "") }));
+    execFile("launchctl", argv, { timeout: 8_000, windowsHide: true }, (err, stdout, stderr) =>
+      resolve({
+        code: err ? (typeof (err as { code?: unknown }).code === "number" ? (err as { code: number }).code : 1) : 0,
+        stdout: String(stdout ?? ""),
+        stderr: String(stderr ?? ""),
+      }),
+    );
   });
 
 /** launchd has no gui/<uid> domain at all (no desktop session); it prints this on stderr. */
@@ -49,7 +55,11 @@ const CHILD_ENV = /^(PATH|HOME|USER|LANG|TMPDIR|STACK_.*|WOLFPACK_.*)$/;
 /** Only what the updater needs: no API keys or tokens from the workerd environment reach the detached child. */
 const childEnv = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => Object.fromEntries(Object.entries(env).filter(([k]) => CHILD_ENV.test(k)));
 
-export function detachedStarter(env: NodeJS.ProcessEnv, logDir: string, deps: { spawnFn?: typeof spawn; execPath?: string; fixedDirs?: string[] } = {}): (() => boolean) | undefined {
+export function detachedStarter(
+  env: NodeJS.ProcessEnv,
+  logDir: string,
+  deps: { spawnFn?: typeof spawn; execPath?: string; fixedDirs?: string[] } = {},
+): (() => boolean) | undefined {
   const runtime = env.STACK_RUNTIME?.trim();
   const node = runtime ? resolveNode(env, deps.execPath, deps.fixedDirs) : undefined;
   if (!runtime || !node) return undefined;
@@ -57,7 +67,12 @@ export function detachedStarter(env: NodeJS.ProcessEnv, logDir: string, deps: { 
     let fd: number | undefined;
     try {
       fd = openSync(path.join(logDir, "auto-update-detached.log"), "a", 0o600);
-      const c = (deps.spawnFn ?? spawn)(node, [path.join(runtime, "scripts", "auto-update-mac.mjs"), "run"], { detached: true, stdio: ["ignore", fd, fd], cwd: runtime, env: childEnv(env) });
+      const c = (deps.spawnFn ?? spawn)(node, [path.join(runtime, "scripts", "auto-update-mac.mjs"), "run"], {
+        detached: true,
+        stdio: ["ignore", fd, fd],
+        cwd: runtime,
+        env: childEnv(env),
+      });
       // Async spawn failures (ENOENT, EACCES) arrive as an event after we have answered ok; there is nobody to tell, and an unhandled one would crash workerd. The updater status and the log show a run that never started.
       c.on("error", () => {});
       c.unref();
@@ -117,7 +132,14 @@ export function createMacUpdate(o: MacUpdateOptions = {}): MacUpdate | undefined
         const noSession = NO_DOMAIN.test(out); // nobody signed in: no gui/<uid> domain to look in
         // Agent not installed in a live gui domain: run detached, never as a child of this process (the update restarts it).
         if (!noSession && (NO_SERVICE.test(out) || printed.code === 113) && detached) useDetached = true;
-        else return { ok: false, code: "update_failed", message: noSession ? "The Mac updater cannot be reached: no one is signed in to a desktop session on this machine." : "The Mac updater is not turned on on this machine." };
+        else
+          return {
+            ok: false,
+            code: "update_failed",
+            message: noSession
+              ? "The Mac updater cannot be reached: no one is signed in to a desktop session on this machine."
+              : "The Mac updater is not turned on on this machine.",
+          };
       }
       try {
         await mkdir(path.dirname(file), { recursive: true });
@@ -125,7 +147,9 @@ export function createMacUpdate(o: MacUpdateOptions = {}): MacUpdate | undefined
         try {
           at = Number((await readFile(file, "utf8")).trim());
           if (!Number.isFinite(at)) at = (await stat(file)).mtimeMs;
-        } catch { /* no request yet */ }
+        } catch {
+          /* no request yet */
+        }
         if (!(now() - at <= FRESH_MS)) {
           const tmp = `${file}.${process.pid}.tmp`;
           await writeFile(tmp, `${now()}\n`, { mode: 0o600 });

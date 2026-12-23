@@ -45,10 +45,7 @@ export interface TaskRow {
 
 export type SelectorKey = "up" | "down" | "left" | "right" | "enter" | "space";
 
-export type SelectorEffect =
-  | { type: "bind"; id: string }
-  | { type: "unbind" }
-  | { type: "open"; id: string }; // Enter on a task (opens it for iteration)
+export type SelectorEffect = { type: "bind"; id: string } | { type: "unbind" } | { type: "open"; id: string }; // Enter on a task (opens it for iteration)
 
 /** Sort rank by phase: active work first, then ready, open, done. Waiting and closed sort before all (no rank), as before. */
 const PHASE_RANK: readonly Phase[] = ["active", "ready", "open", "done"];
@@ -73,8 +70,14 @@ export const isIdeasFolder = (i: WorkItem | undefined): boolean => !!i && String
 /** Synthetic folder row for a domain's ideas. A container, so Inbox-style guards (no move/ship/graduate) apply. */
 function ideasFolder(domain: string, shape: WorkspaceShape): WorkItem {
   return {
-    id: `${IDEAS_FOLDER_PREFIX}${domain}`, kind: stageKindOf(shape), stage: stageNameOfPhase("active", undefined, shape), partOf: null, title: "Ideas",
-    domain, dependsOn: [], container: true,
+    id: `${IDEAS_FOLDER_PREFIX}${domain}`,
+    kind: stageKindOf(shape),
+    stage: stageNameOfPhase("active", undefined, shape),
+    partOf: null,
+    title: "Ideas",
+    domain,
+    dependsOn: [],
+    container: true,
   } as unknown as WorkItem;
 }
 
@@ -157,7 +160,11 @@ export function leftRows(all: WorkItem[], expanded: string[], shape: WorkspaceSh
 
 /** Number of ideas in a folder row. */
 export function ideaCount(folder: WorkItem, all: WorkItem[], shape: WorkspaceShape = KB_WORKSPACE): number {
-  return ideasOf(all.filter((i) => !i.archived), folder.domain as string, shape).length;
+  return ideasOf(
+    all.filter((i) => !i.archived),
+    folder.domain as string,
+    shape,
+  ).length;
 }
 
 /** Right pane rows with chain info: open tasks in dependency order, shipped last. */
@@ -176,9 +183,7 @@ export function rightRows(all: WorkItem[], openId: string | null, shape: Workspa
 /** For a focused item: its direct prerequisites (▲) and direct dependents (▼). */
 export function relatedTo(focused: WorkItem | undefined, all: WorkItem[]): { prereqs: Set<string>; dependents: Set<string> } {
   const prereqs = new Set<string>((focused?.dependsOn ?? []).map(String));
-  const dependents = new Set<string>(
-    focused ? all.filter((i) => (i.dependsOn ?? []).includes(focused.id)).map((i) => i.id as string) : []
-  );
+  const dependents = new Set<string>(focused ? all.filter((i) => (i.dependsOn ?? []).includes(focused.id)).map((i) => i.id as string) : []);
   return { prereqs, dependents };
 }
 
@@ -191,9 +196,7 @@ export function firstTask(tasks: WorkItem[], all: WorkItem[], shape: WorkspaceSh
 /** Done/total work units under a workspace (initiatives count their features' tasks). */
 export function progress(ws: WorkItem, all: WorkItem[], shape: WorkspaceShape = KB_WORKSPACE): { done: number; total: number } {
   const featureIds =
-    roleOfWorkKind(ws.kind, shape) === "container"
-      ? new Set(all.filter((i) => i.partOf === ws.id).map((i) => i.id as string))
-      : new Set([ws.id as string]);
+    roleOfWorkKind(ws.kind, shape) === "container" ? new Set(all.filter((i) => i.partOf === ws.id).map((i) => i.id as string)) : new Set([ws.id as string]);
   const units = all.filter((i) => i.partOf && featureIds.has(i.partOf as string) && isBindable(i, shape));
   return { done: units.filter((i) => isCompleteIn(shape, i)).length, total: units.length };
 }
@@ -204,8 +207,14 @@ export function initialState(all: WorkItem[], boundId: string | null, shape: Wor
   const feature = bound?.partOf ? all.find((i) => i.id === bound.partOf) : undefined;
   const expanded = feature?.partOf ? [feature.partOf as string] : [];
   if (!bound || !feature) return { pane: "left", leftIdx: 0, rightIdx: 0, expanded, openId: null };
-  const leftIdx = Math.max(0, leftRows(all, expanded, shape).findIndex((r) => r.item.id === feature.id));
-  const rightIdx = Math.max(0, rightRows(all, feature.id as string, shape).findIndex((t) => t.id === bound.id));
+  const leftIdx = Math.max(
+    0,
+    leftRows(all, expanded, shape).findIndex((r) => r.item.id === feature.id),
+  );
+  const rightIdx = Math.max(
+    0,
+    rightRows(all, feature.id as string, shape).findIndex((t) => t.id === bound.id),
+  );
   return { pane: "right", leftIdx, rightIdx, expanded, openId: feature.id as string };
 }
 
@@ -217,7 +226,7 @@ export function reduce(
   key: SelectorKey,
   all: WorkItem[],
   boundId: string | null,
-  shape: WorkspaceShape = KB_WORKSPACE
+  shape: WorkspaceShape = KB_WORKSPACE,
 ): { state: SelectorState; effect?: SelectorEffect } {
   const left = leftRows(all, s.expanded, shape);
   const right = rightRows(all, s.openId, shape);
@@ -255,11 +264,19 @@ export function reduce(
     case "left": {
       if (!row) return { state: s };
       const initiativeId =
-        roleOfWorkKind(row.item.kind, shape) === "container" || isIdeasFolder(row.item) ? (row.item.id as string)
-        : row.depth === 1 ? (roleOfWorkKind(row.item.kind, shape) === "note" ? `${IDEAS_FOLDER_PREFIX}${row.item.domain}` : (row.item.partOf as string)) : null;
+        roleOfWorkKind(row.item.kind, shape) === "container" || isIdeasFolder(row.item)
+          ? (row.item.id as string)
+          : row.depth === 1
+            ? roleOfWorkKind(row.item.kind, shape) === "note"
+              ? `${IDEAS_FOLDER_PREFIX}${row.item.domain}`
+              : (row.item.partOf as string)
+            : null;
       if (!initiativeId || !s.expanded.includes(initiativeId)) return { state: s };
       const expanded = s.expanded.filter((e) => e !== initiativeId);
-      const leftIdx = Math.max(0, leftRows(all, expanded, shape).findIndex((r) => r.item.id === initiativeId));
+      const leftIdx = Math.max(
+        0,
+        leftRows(all, expanded, shape).findIndex((r) => r.item.id === initiativeId),
+      );
       return { state: { ...s, expanded, leftIdx } };
     }
     case "right":

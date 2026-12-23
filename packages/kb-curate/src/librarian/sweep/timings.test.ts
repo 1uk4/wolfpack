@@ -7,7 +7,9 @@ describe("tick timings", () => {
     t.add("quick", 1);
     await new Promise((r) => setTimeout(r, 30)); // a quiet stretch
     const end = performance.now() + 120;
-    while (performance.now() < end) { /* block the loop */ }
+    while (performance.now() < end) {
+      /* block the loop */
+    }
     await new Promise((r) => setTimeout(r, 20)); // lets the monitor sample the stall
     t.add("blocker", 120);
     const line = t.line(["quick", "blocker"]);

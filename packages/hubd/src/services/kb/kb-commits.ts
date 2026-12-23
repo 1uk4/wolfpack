@@ -34,7 +34,18 @@ import { appendLedger, invalidateLedgerCache, pruneEmptySections, readSectionInd
 import { KbEventSchema, contentHash, ev, ledgerFile, runId as newRunId, type KbRoots } from "@wolfpack/kb-store/shared";
 import { createDurableFilesPort, type DurableFilesPort } from "../../ports/durable-files.js";
 import { declaredWorkspaces } from "../../ports/pack-file.js";
-import { KB_COMMIT_PATH, KB_DEN_DOMAIN, KB_DEN_PATH, KbCommitRequestSchema, type Actor, type KbChange, type KbCommitRequest, type KbCommitResponse, KbSectionRemoveRequestSchema, type KbSectionRemoveResponse } from "@wolfpack/protocol";
+import {
+  KB_COMMIT_PATH,
+  KB_DEN_DOMAIN,
+  KB_DEN_PATH,
+  KbCommitRequestSchema,
+  type Actor,
+  type KbChange,
+  type KbCommitRequest,
+  type KbCommitResponse,
+  KbSectionRemoveRequestSchema,
+  type KbSectionRemoveResponse,
+} from "@wolfpack/protocol";
 import { HubError } from "../../server/errors.js";
 import { WriteQueue } from "../work/work-writes.js";
 
@@ -156,7 +167,9 @@ export function acquireKbWriterLock(dataDir: string, pid = process.pid, hooks: K
         held = Date.now() - (files.mtimeMs(file) ?? 0) < LOCK_TORN_MAX_AGE_MS;
       }
       if (held) {
-        throw new Error(`the KB in ${dataDir} already has a writer (${holder ? `pid ${holder}` : "unreadable lock, still fresh"}); a second hubd would corrupt it. If that process is gone, ${clearHint(file)}`);
+        throw new Error(
+          `the KB in ${dataDir} already has a writer (${holder ? `pid ${holder}` : "unreadable lock, still fresh"}); a second hubd would corrupt it. If that process is gone, ${clearHint(file)}`,
+        );
       }
       hooks.afterJudgedStale?.();
       withMutex(() => {
@@ -228,7 +241,8 @@ function resolveRel(roots: KbRoots, dataDir: string, rel: string, files: Durable
       throw new Error(`journal path rejected (${JSON.stringify(rel)}): ${e instanceof Error ? e.message : String(e)}`);
     }
   }
-  if (parts.length < 5 || parts.slice(0, 3).join("/") !== "kb/base/domains") throw new Error(`journal path outside the KB: ${JSON.stringify(rel.slice(0, 80))}`);
+  if (parts.length < 5 || parts.slice(0, 3).join("/") !== "kb/base/domains")
+    throw new Error(`journal path outside the KB: ${JSON.stringify(rel.slice(0, 80))}`);
   const domain = parts[3];
   const path = parts.slice(4).join("/");
   try {
@@ -317,7 +331,9 @@ export function recoverKbCommit(roots: KbRoots, dataDir: string, at?: (stage: st
     return false;
   }
   const refuse = (why: string): never => {
-    throw new Error(`the KB commit journal ${jrel} is ${why}; the KB may be half-applied. Refusing to start: inspect it and move it aside by hand (it is not deleted)`);
+    throw new Error(
+      `the KB commit journal ${jrel} is ${why}; the KB may be half-applied. Refusing to start: inspect it and move it aside by hand (it is not deleted)`,
+    );
   };
   let j: Journal;
   try {
@@ -325,7 +341,14 @@ export function recoverKbCommit(roots: KbRoots, dataDir: string, at?: (stage: st
   } catch {
     return refuse("unparseable");
   }
-  if (j?.v !== 1 || !Array.isArray(j.files) || typeof j.ledgerAppend !== "string" || typeof j.ledgerOffset !== "number" || j.files.some((f) => typeof f?.rel !== "string" || (f.prev !== null && typeof f.prev !== "string"))) return refuse("malformed");
+  if (
+    j?.v !== 1 ||
+    !Array.isArray(j.files) ||
+    typeof j.ledgerAppend !== "string" ||
+    typeof j.ledgerOffset !== "number" ||
+    j.files.some((f) => typeof f?.rel !== "string" || (f.prev !== null && typeof f.prev !== "string"))
+  )
+    return refuse("malformed");
   rollback(roots, dataDir, j, files, at);
   const dirs = new Set<string>();
   for (const f of j.files) {
@@ -454,7 +477,10 @@ function plan(roots: KbRoots, dataDir: string, req: KbCommitRequest, files: Dura
     const prev = files.exists(abs) ? files.readBytes(abs) : null;
     const actual = prev === null ? null : contentHash(prev.toString("utf8"));
     if (actual !== c.prevHash) {
-      throw new HubError("conflict", `stale write: ${key} changed (prevHash ${c.prevHash ?? "null"}, current ${actual ?? "absent"})`, { path: key, currentHash: actual ?? "absent" });
+      throw new HubError("conflict", `stale write: ${key} changed (prevHash ${c.prevHash ?? "null"}, current ${actual ?? "absent"})`, {
+        path: key,
+        currentHash: actual ?? "absent",
+      });
     }
     out.push({ change: c, abs, prev, entryId });
   }
@@ -478,7 +504,13 @@ export class KbRollbackError extends HubError {
 }
 
 /** Validate then apply one batch. MUST run under the KB writer lock and queue. */
-export function applyKbCommit(roots: KbRoots, dataDir: string, req: KbCommitRequest, faults: KbCommitFaults = {}, files: DurableFilesPort = defaultFiles): KbCommitResponse {
+export function applyKbCommit(
+  roots: KbRoots,
+  dataDir: string,
+  req: KbCommitRequest,
+  faults: KbCommitFaults = {},
+  files: DurableFilesPort = defaultFiles,
+): KbCommitResponse {
   assertKbLayout(roots, dataDir);
   if (files.exists(kbJournalFile(dataDir))) throw new HubError("engine_error", "an interrupted KB commit is awaiting recovery; restart the hub");
   const stage = (s: string) => faults.at?.(s);
@@ -527,7 +559,10 @@ export function applyKbCommit(roots: KbRoots, dataDir: string, req: KbCommitRequ
     });
     stage("ledger");
     appendLedger(roots, events);
-    if (appendLines.length > 0) (files.mkdir(dirname(ledgerFile(roots))), files.append(ledgerFile(roots), appendLines.map((l) => l + "\n").join("")));
+    if (appendLines.length > 0) {
+      files.mkdir(dirname(ledgerFile(roots)));
+      files.append(ledgerFile(roots), appendLines.map((l) => l + "\n").join(""));
+    }
     if (appendBytes.length > 0) files.fsyncPath(ledgerFile(roots));
     stage("journal-drop");
     files.rm(kbJournalFile(dataDir));
@@ -568,7 +603,8 @@ export function applyKbCommit(roots: KbRoots, dataDir: string, req: KbCommitRequ
     const emptied = new Map<string, Set<string>>();
     for (const p of planned) {
       if (p.change.op !== "delete" || !p.entryId || p.prev === null) continue;
-      const sec = String((parseFrontmatter(p.prev.toString("utf8")) as { fields: Record<string, unknown> }).fields.section ?? "") || listedBefore.get(p.entryId) || "";
+      const sec =
+        String((parseFrontmatter(p.prev.toString("utf8")) as { fields: Record<string, unknown> }).fields.section ?? "") || listedBefore.get(p.entryId) || "";
       if (sec) emptied.set(p.change.domain, (emptied.get(p.change.domain) ?? new Set()).add(sec));
     }
     for (const [domain, secs] of emptied) pruneEmptySections(roots, domain, secs);
@@ -586,7 +622,12 @@ export function applyKbCommit(roots: KbRoots, dataDir: string, req: KbCommitRequ
     committed: planned.length,
     entryIds: planned.flatMap((p) => (p.entryId ? [p.entryId] : [])),
     domains,
-    files: planned.map((p) => ({ domain: p.change.domain, path: p.change.path, op: p.change.op, contentHash: p.change.op === "append" ? null : p.change.contentHash })),
+    files: planned.map((p) => ({
+      domain: p.change.domain,
+      path: p.change.path,
+      op: p.change.op,
+      contentHash: p.change.op === "append" ? null : p.change.contentHash,
+    })),
   };
 }
 
@@ -618,10 +659,13 @@ export function createKbWriter(opts: KbWriterOptions) {
   return {
     commit(actor: Actor, request: unknown): Promise<KbCommitResponse> {
       // Only the curator (system, in-process) and the operator may commit; a wolf is refused.
-      if (actor.kind !== "system" && actor.kind !== "operator") return Promise.reject(new HubError("forbidden", "only the curator or the operator may commit to the KB"));
+      if (actor.kind !== "system" && actor.kind !== "operator")
+        return Promise.reject(new HubError("forbidden", "only the curator or the operator may commit to the KB"));
       const parsed = KbCommitRequestSchema.safeParse(request);
       if (!parsed.success) {
-        return Promise.reject(new HubError("invalid_request", parsed.error.issues.map((i) => `${i.path.map(String).join(".") || "body"}: ${i.message}`).join("; ")));
+        return Promise.reject(
+          new HubError("invalid_request", parsed.error.issues.map((i) => `${i.path.map(String).join(".") || "body"}: ${i.message}`).join("; ")),
+        );
       }
       const req = parsed.data;
       if (closing) return Promise.reject(new HubError("busy", "hub is shutting down; retry against the restarted hub"));
@@ -655,12 +699,16 @@ export function createKbWriter(opts: KbWriterOptions) {
     removeSection(actor: Actor, request: unknown): Promise<KbSectionRemoveResponse> {
       if (actor.kind !== "operator") return Promise.reject(new HubError("forbidden", "only the operator may remove a KB section"));
       const parsed = KbSectionRemoveRequestSchema.safeParse(request);
-      if (!parsed.success) return Promise.reject(new HubError("invalid_request", parsed.error.issues.map((i) => `${i.path.map(String).join(".") || "body"}: ${i.message}`).join("; ")));
+      if (!parsed.success)
+        return Promise.reject(
+          new HubError("invalid_request", parsed.error.issues.map((i) => `${i.path.map(String).join(".") || "body"}: ${i.message}`).join("; ")),
+        );
       const { domain, sectionId, dryRun } = parsed.data;
       if (closing) return Promise.reject(new HubError("busy", "hub is shutting down; retry against the restarted hub"));
       return queue.run(() => {
         if (poisoned) throw new HubError("engine_error", "a previous KB commit could not be rolled back; restart the hub so recovery can run");
-        if (!Object.hasOwn(declaredWorkspaces(opts.dataDir), domain)) throw new HubError("invalid_request", `domain ${domain} is not declared (no pack.yaml workspace of that name)`);
+        if (!Object.hasOwn(declaredWorkspaces(opts.dataDir), domain))
+          throw new HubError("invalid_request", `domain ${domain} is not declared (no pack.yaml workspace of that name)`);
         const r = removeEmptySection(opts.roots, domain, sectionId, { dryRun });
         if (r.status === "not_found") throw new HubError("not_found", `no section ${sectionId} in ${domain}`);
         if (r.status === "not_empty") throw new HubError("conflict", `${sectionId} cannot be removed: ${r.reason}`);
@@ -669,7 +717,8 @@ export function createKbWriter(opts: KbWriterOptions) {
       });
     },
     /** Run `fn` on the writer queue (revision scans); undefined result when the hub is shutting down. */
-    exclusive<T>(fn: () => T | Promise<T>): Promise<T | undefined> { // the queue awaits an async fn: the lock spans it
+    exclusive<T>(fn: () => T | Promise<T>): Promise<T | undefined> {
+      // the queue awaits an async fn: the lock spans it
       if (closing) return Promise.resolve(undefined);
       return queue.run(() => (closing ? undefined : fn()));
     },

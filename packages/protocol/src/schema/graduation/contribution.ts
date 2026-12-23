@@ -46,7 +46,10 @@ const ContributionFields = {
   /** Sent by the file feeders (the kb parser sets it). The hub ignores it: it derives the submitter from the acting identity. */
   submitter: z.enum(["wolf", "operator"]).optional(),
   group: z.string().regex(ANCHOR_KEY).optional(),
-  groupDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  groupDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
   /** A hint at the entry the contribution is about, never a bypass of the subject check. */
   target: z.string().optional(),
   source: z
@@ -70,11 +73,13 @@ export const ContributionBodySchema = ContributionInputSchema.superRefine((c, ct
     if (!c.targets?.length) need("targets", "an update needs targets");
     if (!c.baseHash) need("baseHash", "an update needs baseHash");
     if (c.diff === undefined && c.body === undefined) need("diff", "an update needs diff");
-    else if (c.diff !== undefined && c.body !== undefined && c.diff !== c.body) need("body", "an update names its change in diff; leave body out (or equal to diff)");
+    else if (c.diff !== undefined && c.body !== undefined && c.diff !== c.body)
+      need("body", "an update names its change in diff; leave body out (or equal to diff)");
   } else {
     if (c.body === undefined) need("body", `a ${c.change} needs body`);
     // An empty `targets` is the same as none: the file parser gives `targets: []` for a merge file.
-    for (const k of ["diff", "baseHash", "targets"] as const) if (c[k] !== undefined && !(k === "targets" && c.targets?.length === 0)) need(k, `${k} is for an update only`);
+    for (const k of ["diff", "baseHash", "targets"] as const)
+      if (c[k] !== undefined && !(k === "targets" && c.targets?.length === 0)) need(k, `${k} is for an update only`);
   }
 }).transform((c) => {
   // The change rules above guarantee the text; the fallback only satisfies the type.

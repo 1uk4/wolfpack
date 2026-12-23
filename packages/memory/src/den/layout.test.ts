@@ -7,8 +7,12 @@ import { observationIds } from "../pool/observation-id.js";
 import { denLayout, isValidWorkspaceName, layoutMarkerPath, listPlaces, parsePlace, placeDir, placeKey, writeLayoutMarker, type Place } from "./layout.js";
 
 let den: string;
-beforeEach(() => { den = mkdtempSync(join(tmpdir(), "layout-")); });
-afterEach(() => { rmSync(den, { recursive: true, force: true }); });
+beforeEach(() => {
+  den = mkdtempSync(join(tmpdir(), "layout-"));
+});
+afterEach(() => {
+  rmSync(den, { recursive: true, force: true });
+});
 
 describe("den layout marker", () => {
   it("reads as legacy when the marker is missing or garbage, focus once written", async () => {

@@ -52,7 +52,13 @@ describe("POST /v1/kb/search", () => {
     expect(res.status).toBe(200);
     const out = (await res.json()) as { hits: Record<string, unknown>[]; source: string };
     expect(out.source).toBe("hub");
-    expect(out.hits[0]).toEqual({ id: "kb-wolfpack-aaaaaaa", workspace: "wolfpack", title: "Dough rest", summary: "Resting dough overnight", score: expect.any(Number) });
+    expect(out.hits[0]).toEqual({
+      id: "kb-wolfpack-aaaaaaa",
+      workspace: "wolfpack",
+      title: "Dough rest",
+      summary: "Resting dough overnight",
+      score: expect.any(Number),
+    });
     expect(out.hits[0]!.score as number).toBeGreaterThan(out.hits[out.hits.length - 1]!.score as number);
   });
 
@@ -75,7 +81,10 @@ describe("POST /v1/kb/search", () => {
   });
 
   it("returns anchored (initiative) pages unless excludeAnchored is set", async () => {
-    const ids = async (extra: object) => ((await (await search({ query: "pizza dough", workspace: "wolfpack", limit: 50, ...extra }, cast.operator)).json()) as { hits: { id: string }[] }).hits.map((h) => h.id);
+    const ids = async (extra: object) =>
+      (
+        (await (await search({ query: "pizza dough", workspace: "wolfpack", limit: 50, ...extra }, cast.operator)).json()) as { hits: { id: string }[] }
+      ).hits.map((h) => h.id);
     expect(await ids({})).toContain("kb-wolfpack-anchor1");
     expect(await ids({ excludeAnchored: true })).not.toContain("kb-wolfpack-anchor1");
     expect(await ids({ excludeAnchored: true })).toContain("kb-wolfpack-aaaaaaa");
@@ -88,8 +97,16 @@ describe("POST /v1/kb/search", () => {
   it("leaves retired entries out by default and returns them marked retired with includeRetired", async () => {
     const dir = join(hubRoots(dataDir).kbBase, "domains", "wolfpack", "retired");
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, "kb-wolfpack-rrrrrrr.md"), '---\nid: kb-wolfpack-rrrrrrr\ntitle: "Old dough notes"\nsummary: "Retired dough notes"\nstatus: retired\nretiredAt: 2026-12-01T00:00:00.000Z\nreason: "user deleted"\n---\n\nDough, long retired.\n');
-    const hits = async (extra: object) => ((await (await search({ query: "pizza dough", workspace: "wolfpack", limit: 50, ...extra }, cast.operator)).json()) as { hits: { id: string; status?: string; summary: string }[] }).hits;
+    writeFileSync(
+      join(dir, "kb-wolfpack-rrrrrrr.md"),
+      '---\nid: kb-wolfpack-rrrrrrr\ntitle: "Old dough notes"\nsummary: "Retired dough notes"\nstatus: retired\nretiredAt: 2026-12-01T00:00:00.000Z\nreason: "user deleted"\n---\n\nDough, long retired.\n',
+    );
+    const hits = async (extra: object) =>
+      (
+        (await (await search({ query: "pizza dough", workspace: "wolfpack", limit: 50, ...extra }, cast.operator)).json()) as {
+          hits: { id: string; status?: string; summary: string }[];
+        }
+      ).hits;
     expect((await hits({})).map((h) => h.id)).not.toContain("kb-wolfpack-rrrrrrr");
     const all = await hits({ includeRetired: true });
     expect(all.find((h) => h.id === "kb-wolfpack-rrrrrrr")).toMatchObject({ status: "retired", summary: "Retired dough notes" });
@@ -100,8 +117,16 @@ describe("POST /v1/kb/search", () => {
     const dir = join(hubRoots(dataDir).kbBase, "domains", "wolfpack", "retired");
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "kb-wolfpack-aaaaaaa.md"), '---\ntitle: "Dough rest OLD"\nsummary: "stale copy"\nstatus: retired\n---\n\nDough.\n');
-    writeFileSync(join(dir, "kb-wolfpack-rranch1.md"), '---\ntitle: "Old dough initiative"\nsummary: "retired anchored"\nanchor: work-wolfpack-OlD1234\nstatus: retired\n---\n\nDough.\n');
-    const hits = async (extra: object) => ((await (await search({ query: "pizza dough", workspace: "wolfpack", limit: 50, includeRetired: true, ...extra }, cast.operator)).json()) as { hits: { id: string; title: string; status?: string }[] }).hits;
+    writeFileSync(
+      join(dir, "kb-wolfpack-rranch1.md"),
+      '---\ntitle: "Old dough initiative"\nsummary: "retired anchored"\nanchor: work-wolfpack-OlD1234\nstatus: retired\n---\n\nDough.\n',
+    );
+    const hits = async (extra: object) =>
+      (
+        (await (await search({ query: "pizza dough", workspace: "wolfpack", limit: 50, includeRetired: true, ...extra }, cast.operator)).json()) as {
+          hits: { id: string; title: string; status?: string }[];
+        }
+      ).hits;
     const all = await hits({});
     expect(all.filter((h) => h.id === "kb-wolfpack-aaaaaaa")).toEqual([expect.objectContaining({ title: "Dough rest" })]);
     expect(all.map((h) => h.id)).toContain("kb-wolfpack-rranch1");

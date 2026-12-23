@@ -23,9 +23,17 @@ const idsOf = (l: string): string[] => [...l.matchAll(/<!-- src:([^>]*?) -->/g)]
 /** The clauses one line contributes: an Earlier line gives back its own clauses, any other line its first clause (split only on `.`, `;` or `:` followed by a space). */
 function clausesOf(line: string): string[] {
   const text = line.replace(/<!--.*?-->/g, "").trim();
-  if (isEarlier(text)) return text.slice(EARLIER_PREFIX.length).split("; ").map((c) => c.trim()).filter(Boolean);
+  if (isEarlier(text))
+    return text
+      .slice(EARLIER_PREFIX.length)
+      .split("; ")
+      .map((c) => c.trim())
+      .filter(Boolean);
   const body = text.replace(/^- (?:\d\d:\d\d )?(?:\[[^\]]*\] )?/, "");
-  const first = body.split(/(?<=[.;:])\s/)[0]!.replace(/[.;:]$/, "").trim();
+  const first = body
+    .split(/(?<=[.;:])\s/)[0]!
+    .replace(/[.;:]$/, "")
+    .trim();
   const cps = [...first];
   return first ? [cps.length > CLAUSE_MAX ? `${cps.slice(0, CLAUSE_MAX - 1).join("")}\u2026` : first] : [];
 }
@@ -33,7 +41,11 @@ function clausesOf(line: string): string[] {
 function summarise(lines: string[]): string {
   const seen = new Set<string>();
   const clauses: string[] = [];
-  for (const c of lines.flatMap(clausesOf)) if (!seen.has(c)) { seen.add(c); clauses.push(c); }
+  for (const c of lines.flatMap(clausesOf))
+    if (!seen.has(c)) {
+      seen.add(c);
+      clauses.push(c);
+    }
   // Over budget: the oldest clauses go; their bullets are already in the archive.
   while (clauses.length > 1 && clauses.join("; ").length > EARLIER_BUDGET - EARLIER_PREFIX.length) clauses.shift();
   const ids = [...new Set(lines.flatMap(idsOf))].slice(-EARLIER_MAX_IDS);

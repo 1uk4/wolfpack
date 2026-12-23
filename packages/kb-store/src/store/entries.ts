@@ -157,7 +157,10 @@ export function entryContentHashes(roots: KbRoots, domain: string): Map<string, 
   const out = new Map<string, string>();
   for (const e of entryStamps(roots, domain)) {
     const hit = contentHashMemo.get(e.path);
-    if (hit && hit.stamp === e.stamp) { out.set(e.id, hit.hash); continue; }
+    if (hit && hit.stamp === e.stamp) {
+      out.set(e.id, hit.hash);
+      continue;
+    }
     const text = tryRead(e.path);
     if (text === null) continue;
     const hash = createHash("sha1").update(text).digest("hex");
@@ -200,12 +203,18 @@ export function readMarkdownFilesIn(dir: string): Array<{ file: string; text: st
   return out;
 }
 
-interface ParsedFile { value: unknown; mtimeMs: number; size: number }
+interface ParsedFile {
+  value: unknown;
+  mtimeMs: number;
+  size: number;
+}
 /** Parsed `*.md` files per directory, validated by mtime+size. A read replaces its directory's map, so deleted files drop out. */
 const parsedDirs = new Map<string, Map<string, ParsedFile>>();
 const mdNames = (dir: string): string[] => {
   try {
-    return readdirSync(dir).filter((f) => f.endsWith(".md")).sort();
+    return readdirSync(dir)
+      .filter((f) => f.endsWith(".md"))
+      .sort();
   } catch {
     return [];
   }
@@ -223,7 +232,8 @@ export function readParsedMarkdownIn<T>(dir: string, parse: (text: string) => T)
     try {
       const st = statSync(join(dir, file));
       let c = prev?.get(file);
-      if (!c || c.mtimeMs !== st.mtimeMs || c.size !== st.size) c = { value: parse(readFileSync(join(dir, file), "utf-8")), mtimeMs: st.mtimeMs, size: st.size };
+      if (!c || c.mtimeMs !== st.mtimeMs || c.size !== st.size)
+        c = { value: parse(readFileSync(join(dir, file), "utf-8")), mtimeMs: st.mtimeMs, size: st.size };
       next.set(file, c);
       out.push({ file, value: c.value as T });
     } catch {
@@ -243,7 +253,8 @@ export async function warmParsedMarkdownIn<T>(dir: string, parse: (text: string)
     try {
       const st = await stat(join(dir, file));
       let c = prev?.get(file);
-      if (!c || c.mtimeMs !== st.mtimeMs || c.size !== st.size) c = { value: parse(await readFile(join(dir, file), "utf-8")), mtimeMs: st.mtimeMs, size: st.size };
+      if (!c || c.mtimeMs !== st.mtimeMs || c.size !== st.size)
+        c = { value: parse(await readFile(join(dir, file), "utf-8")), mtimeMs: st.mtimeMs, size: st.size };
       next.set(file, c);
     } catch {
       continue;
@@ -264,7 +275,10 @@ export function readDigestFile(domainDir: string): string | null {
 /** Names of the sub-directories of `<kbBase>/domains`, sorted and unfiltered; [] when there is no domains dir (any other error throws). */
 export function listDomainDirNames(kbBase: string): string[] {
   try {
-    return readdirSync(join(kbBase, "domains"), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
+    return readdirSync(join(kbBase, "domains"), { withFileTypes: true })
+      .filter((d) => d.isDirectory())
+      .map((d) => d.name)
+      .sort();
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === "ENOENT") return [];
     throw e;

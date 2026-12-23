@@ -26,7 +26,11 @@ function consoleToken(owner: boolean) {
   return r;
 }
 const call = (token: string, method: string, path: string, body?: unknown) =>
-  fetch(hub.url + path, { method, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+  fetch(hub.url + path, {
+    method,
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
 
 const OWNER_ONLY = "only an owner device can do this";
 const OWNER_SCOPE = "a device-scoped token cannot do this"; // the scope gate (scope-policy OWNER) answers first on the workspace routes

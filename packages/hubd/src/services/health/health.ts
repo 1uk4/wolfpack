@@ -28,8 +28,20 @@ export function createHubHealth(hosts?: () => HubHealthHost[]): HubHealth {
   const stall = createStallWatch({ thresholdMs: env > 0 ? env : DEFAULT_STALL_MS });
   return {
     body: () => ({ ...baseHealth("hubd", monitor, hubVersion()), ...(hosts ? { hosts: hosts() } : {}) }),
-    self: () => ({ machine: machineName(), kind: "hubd", id: "hubd", version: hubVersion(), ...(channel ? { channel } : {}), memoryTransport: memoryTransport(), uptimeS: Math.round(process.uptime()), lagMs: Math.round(monitor.sample().p99Ms) }),
-    stop: () => { monitor.stop(); stall.stop(); },
+    self: () => ({
+      machine: machineName(),
+      kind: "hubd",
+      id: "hubd",
+      version: hubVersion(),
+      ...(channel ? { channel } : {}),
+      memoryTransport: memoryTransport(),
+      uptimeS: Math.round(process.uptime()),
+      lagMs: Math.round(monitor.sample().p99Ms),
+    }),
+    stop: () => {
+      monitor.stop();
+      stall.stop();
+    },
   };
 }
 
@@ -78,10 +90,14 @@ export function createStallWatch(opts: StallWatchOptions = {}): { tick(): void; 
       if (run.count === 1 || t - run.lastLogAt >= LOG_EVERY_MS) {
         run.logged++;
         run.lastLogAt = t;
-        warn(`${new Date(t).toISOString()} hubd: event loop stalled for ${Math.round(lag)} ms (threshold ${threshold} ms)${(d => (d ? `; ${d}` : ""))(describe(lag))}`);
+        warn(
+          `${new Date(t).toISOString()} hubd: event loop stalled for ${Math.round(lag)} ms (threshold ${threshold} ms)${((d) => (d ? `; ${d}` : ""))(describe(lag))}`,
+        );
       }
     } else if (run.count > run.logged) {
-      warn(`${new Date(t).toISOString()} hubd: event loop stalled ${run.count} times, max ${Math.round(run.max)} ms (${run.count - run.logged} not logged above)`);
+      warn(
+        `${new Date(t).toISOString()} hubd: event loop stalled ${run.count} times, max ${Math.round(run.max)} ms (${run.count - run.logged} not logged above)`,
+      );
       run = { count: 0, max: 0, logged: 0, lastLogAt: 0 };
     } else run = { count: 0, max: 0, logged: 0, lastLogAt: 0 };
   };
@@ -147,18 +163,33 @@ export function createPackSummary(src: PackSummarySource): PackSummary {
       if (src.presence(h) === "offline") since.delete(h);
       else byHost.set(h, []);
     }
-    return [...byHost.keys()].sort().slice(0, HUB_HEALTH_MAX_HOSTS).map((id) => {
-      const presence = src.presence(id);
-      const raw = labels!.get(id);
-      const label = raw !== undefined && HOSTNAME_LABEL.test(raw) ? raw : undefined; // /healthz is unauthenticated: free-text labels (a person's name) are never sent
-      const machine = normaliseMachine(src.machine?.(id)); // public /healthz: only a valid hostname label goes out
-      const at = since.get(id);
-      // /healthz is unauthenticated: list only the kinds the Machines section uses. key.set / key.remove are never listed here;
-      // the Keys section learns key capability from its own authenticated route.
-      const commands = [...(src.commands?.(id) ?? [])].filter((k) => PUBLIC_COMMANDS.has(k));
-      const status = presence === "online" ? "online" : "offline";
-      return { id, ...(label ? { label } : {}), ...(machine ? { machine } : {}), ...(commands.length ? { commands } : {}), presence, ...(at ? { since: at } : {}), wolves: byHost.get(id)!.sort().slice(0, HUB_HEALTH_MAX_WOLVES).map((name) => ({ name, status })) };
-    });
+    return [...byHost.keys()]
+      .sort()
+      .slice(0, HUB_HEALTH_MAX_HOSTS)
+      .map((id) => {
+        const presence = src.presence(id);
+        const raw = labels!.get(id);
+        const label = raw !== undefined && HOSTNAME_LABEL.test(raw) ? raw : undefined; // /healthz is unauthenticated: free-text labels (a person's name) are never sent
+        const machine = normaliseMachine(src.machine?.(id)); // public /healthz: only a valid hostname label goes out
+        const at = since.get(id);
+        // /healthz is unauthenticated: list only the kinds the Machines section uses. key.set / key.remove are never listed here;
+        // the Keys section learns key capability from its own authenticated route.
+        const commands = [...(src.commands?.(id) ?? [])].filter((k) => PUBLIC_COMMANDS.has(k));
+        const status = presence === "online" ? "online" : "offline";
+        return {
+          id,
+          ...(label ? { label } : {}),
+          ...(machine ? { machine } : {}),
+          ...(commands.length ? { commands } : {}),
+          presence,
+          ...(at ? { since: at } : {}),
+          wolves: byHost
+            .get(id)!
+            .sort()
+            .slice(0, HUB_HEALTH_MAX_WOLVES)
+            .map((name) => ({ name, status })),
+        };
+      });
   };
   return {
     hosts() {

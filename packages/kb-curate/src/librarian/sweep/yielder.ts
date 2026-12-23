@@ -23,5 +23,7 @@ export const yieldToLoop = (): Promise<void> => new Promise<void>((r) => setImme
 /** Async form: `await maybeYield()` at loop boundaries; really yields (setImmediate) only past the budget. */
 function yielder(budgetMs = DEFAULT_YIELD_BUDGET_MS, now: () => number = () => performance.now()): () => Promise<void> {
   const due = timeSlice(budgetMs, now);
-  return async () => { if (due()) await yieldToLoop(); };
+  return async () => {
+    if (due()) await yieldToLoop();
+  };
 }

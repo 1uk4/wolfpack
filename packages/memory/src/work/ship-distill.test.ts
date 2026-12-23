@@ -2,11 +2,18 @@ import { describe, it, expect } from "vitest";
 import { distillTaskToFeature, sweepPendingDistills } from "./ship-distill.js";
 import { InMemoryWorkRecordStore } from "../work-log/work-record.js";
 
-const TASK_LOG = "## Record\n\n- 10:00 [alpha\u00b7Changes] switched the cache to a TTL map <!-- src:o1 -->\n- 10:02 [alpha\u00b7Findings] eviction ran on every read <!-- src:o2 -->";
+const TASK_LOG =
+  "## Record\n\n- 10:00 [alpha\u00b7Changes] switched the cache to a TTL map <!-- src:o1 -->\n- 10:02 [alpha\u00b7Findings] eviction ran on every read <!-- src:o2 -->";
 
 function setup(over: { featureBody?: string; taskBody?: string; reply?: unknown | Error } = {}) {
   const store = new InMemoryWorkRecordStore({
-    f: { id: "f", title: "Feature", kind: "feature", stage: "in_build", body: over.featureBody ?? "## Record\n\n### Changes\n\n- 09:00 [x\u00b7Changes] earlier <!-- src:a -->" },
+    f: {
+      id: "f",
+      title: "Feature",
+      kind: "feature",
+      stage: "in_build",
+      body: over.featureBody ?? "## Record\n\n### Changes\n\n- 09:00 [x\u00b7Changes] earlier <!-- src:a -->",
+    },
     t: { id: "t", title: "Task", kind: "task", stage: "shipped", partOf: "f", body: over.taskBody ?? TASK_LOG },
   });
   const prompts: string[] = [];
@@ -14,7 +21,14 @@ function setup(over: { featureBody?: string; taskBody?: string; reply?: unknown 
     call: async (_step: string, _schema: unknown, o: { prompt: string }) => {
       prompts.push(o.prompt);
       if (over.reply instanceof Error) throw over.reply;
-      return over.reply ?? { lines: [{ group: "Decisions", text: "Use a TTL map" }, { group: "Findings", text: "Eviction ran on every read" }] };
+      return (
+        over.reply ?? {
+          lines: [
+            { group: "Decisions", text: "Use a TTL map" },
+            { group: "Findings", text: "Eviction ran on every read" },
+          ],
+        }
+      );
     },
   } as never;
   const run = () => distillTaskToFeature({ store, engine, taskId: "t", src: "alpha", now: () => new Date("2026-11-09T10:30:00Z") });
@@ -76,14 +90,19 @@ describe("distillTaskToFeature", () => {
   });
 
   it("on a full feature Record compacts it, appends, and distilling again still makes no model call", async () => {
-    const fill = Array.from({ length: 30 }, (_, i) => `- 09:00 [x·Changes] old ${i} ${"x".repeat(130)} <!-- src:${i === 0 ? "distilled:older,distilled:older:1" : `old${i}`} -->`).join("\n");
+    const fill = Array.from(
+      { length: 30 },
+      (_, i) => `- 09:00 [x·Changes] old ${i} ${"x".repeat(130)} <!-- src:${i === 0 ? "distilled:older,distilled:older:1" : `old${i}`} -->`,
+    ).join("\n");
     const { store, prompts, run } = setup({ featureBody: `## Record\n\n### Changes\n\n${fill}` });
     const steps: string[] = [];
     const engine = {
       call: async (step: string, _s: unknown, o: { prompt: string }) => {
         steps.push(step);
         prompts.push(o.prompt);
-        return step === "workCompact" ? { lines: [{ kind: "change", text: "old stuff", from: ["l2", "l3"] }] } : { lines: [{ group: "Decisions", text: "Use a TTL map" }] };
+        return step === "workCompact"
+          ? { lines: [{ kind: "change", text: "old stuff", from: ["l2", "l3"] }] }
+          : { lines: [{ group: "Decisions", text: "Use a TTL map" }] };
       },
     } as never;
     const res = await distillTaskToFeature({ store, engine, taskId: "t", src: "alpha", now: () => new Date("2026-11-09T10:30:00Z") });
@@ -134,7 +153,9 @@ describe("sweepPendingDistills", () => {
   ) {
     const items = {
       f: { id: "f", title: "Feature", kind: "feature", stage: "in_build", body: featureBody },
-      ...Object.fromEntries(tasks.map((t) => [t.id, { id: t.id, title: t.id, kind: "task", stage: t.stage ?? "shipped", partOf: "f", body: t.body ?? log(t.id) }])),
+      ...Object.fromEntries(
+        tasks.map((t) => [t.id, { id: t.id, title: t.id, kind: "task", stage: t.stage ?? "shipped", partOf: "f", body: t.body ?? log(t.id) }]),
+      ),
     };
     const store = new InMemoryWorkRecordStore(items as never);
     const calls: string[] = [];
@@ -159,7 +180,10 @@ describe("sweepPendingDistills", () => {
 
   it("distills only the shipped task whose feature lacks its marker: one model call", async () => {
     const s = sweepSetup(
-      [{ id: "t1", updated: "2026-02-01" }, { id: "t2", updated: "2026-02-02" }],
+      [
+        { id: "t1", updated: "2026-02-01" },
+        { id: "t2", updated: "2026-02-02" },
+      ],
       "## Record\n\n### Changes\n\n- 09:00 [alpha\u00b7Changes] old <!-- src:distilled:t1,distilled:t1:1 -->",
     );
     const r = await s.run();
@@ -169,14 +193,21 @@ describe("sweepPendingDistills", () => {
   });
 
   it("goes oldest first and stops at the limit", async () => {
-    const s = sweepSetup([{ id: "new", updated: "2026-03-01" }, { id: "old", updated: "2026-01-01" }, { id: "mid", updated: "2026-02-01" }]);
+    const s = sweepSetup([
+      { id: "new", updated: "2026-03-01" },
+      { id: "old", updated: "2026-01-01" },
+      { id: "mid", updated: "2026-02-01" },
+    ]);
     expect((await s.run(2)).distilled).toEqual(["old", "mid"]);
     expect(s.calls).toHaveLength(2);
     expect((await s.run(2)).distilled).toEqual(["new"]);
   });
 
   it("skips a task with an empty Record without a model call and does not spend the limit on it", async () => {
-    const s = sweepSetup([{ id: "empty", updated: "2026-01-01", body: "## Plan\n\nnothing" }, { id: "full", updated: "2026-02-01" }]);
+    const s = sweepSetup([
+      { id: "empty", updated: "2026-01-01", body: "## Plan\n\nnothing" },
+      { id: "full", updated: "2026-02-01" },
+    ]);
     const r = await s.run(1);
     expect(r.distilled).toEqual(["full"]);
     expect(s.calls).toHaveLength(1);

@@ -44,7 +44,10 @@ describe("Record caps from workspace settings", () => {
     if (set.status !== 200) throw new Error(await set.text());
     // Older lines now fold to make room, so only new lines that alone pass the cap are refused.
     expect((await r.append(task, [r.line("c".repeat(100)), r.line("d".repeat(100))])).status).toBe(200);
-    const full = await r.append(task, ["1", "2", "3", "4"].map((n) => r.line(n.repeat(200))));
+    const full = await r.append(
+      task,
+      ["1", "2", "3", "4"].map((n) => r.line(n.repeat(200))),
+    );
     expect(full.status).toBe(409);
     expect(((await full.json()) as { error: { details?: { code?: string } } }).error.details?.code).toBe("log_full");
     expect((await r.append(feature, [r.line("e".repeat(200)), r.line("f".repeat(200)), r.line("g".repeat(200))])).status).toBe(200);
@@ -91,7 +94,12 @@ describe("Record caps from workspace settings", () => {
     const before = ((await (await r.call("GET", `/v1/work/${task}`)).json()) as { body: string }).body;
     const ok = [r.line("third-" + "c".repeat(190)), r.line("fourth-" + "d".repeat(90))];
     const tooBig = Array.from({ length: 4 }, (_, i) => r.line(String(i).repeat(200)));
-    const res = await r.call("PATCH", `/v1/work/${task}`, { ops: [{ op: "recordAppend", lines: ok }, { op: "recordAppend", lines: tooBig }] });
+    const res = await r.call("PATCH", `/v1/work/${task}`, {
+      ops: [
+        { op: "recordAppend", lines: ok },
+        { op: "recordAppend", lines: tooBig },
+      ],
+    });
     expect(res.status).toBe(409);
     const after = ((await (await r.call("GET", `/v1/work/${task}`)).json()) as { body: string }).body;
     expect(after).toBe(before);

@@ -9,7 +9,22 @@
  */
 import { z } from "zod";
 
-export const COMMAND_KINDS = ["key.set", "key.remove", "wolves.restart", "workerd.restart", "logs.fetch", "update.run", "update.apply", "update.rollback", "rotate", "observations.flush", "graduation.busy", "graduation.promote", "subscription.get", "subscription.set"] as const;
+export const COMMAND_KINDS = [
+  "key.set",
+  "key.remove",
+  "wolves.restart",
+  "workerd.restart",
+  "logs.fetch",
+  "update.run",
+  "update.apply",
+  "update.rollback",
+  "rotate",
+  "observations.flush",
+  "graduation.busy",
+  "graduation.promote",
+  "subscription.get",
+  "subscription.set",
+] as const;
 // Decision 0033: the F3 command table names are canonical (`update.apply`, `update.rollback`, `rotate`); `key.set`, `key.remove` and `update.run` stay accepted aliases until F18.
 /** The components update.run may name (units wolfpack-auto-update-{now,retry}@<component>.service on the machine). */
 export const UPDATE_COMPONENTS = ["console", "hubd", "wolfd", "workerd"] as const;
@@ -79,24 +94,54 @@ export const CommandArgsSchemas = {
   "update.apply": z.object({ component: z.enum(UPDATE_COMPONENTS).optional(), clearFailed: z.boolean().optional() }).strict(), // no `version` until pinned versions are implemented
   "update.rollback": z.object({}).strict(),
   rotate: z.object({}).strict(),
-  "logs.fetch": z.object({ service: z.string().regex(/^[a-z0-9][a-z0-9._@-]*$/).max(64), lines: z.number().int().min(1).max(COMMAND_LOGS_MAX_LINES) }).strict(),
+  "logs.fetch": z
+    .object({
+      service: z
+        .string()
+        .regex(/^[a-z0-9][a-z0-9._@-]*$/)
+        .max(64),
+      lines: z.number().int().min(1).max(COMMAND_LOGS_MAX_LINES),
+    })
+    .strict(),
   "observations.flush": z.object({ workId: z.string().min(1).max(100), wolf: z.string().min(1).max(64) }).strict(),
   "graduation.busy": z.object({ workId: z.string().min(1).max(100), wolf: z.string().min(1).max(64) }).strict(),
   "graduation.promote": z.object({ workId: z.string().min(1).max(100), wolf: z.string().min(1).max(64) }).strict(),
   "subscription.get": z.object({}).strict(),
-  "subscription.set": z.object({ channel: z.enum(SUBSCRIPTION_CHANNELS), mode: z.enum(SUBSCRIPTION_MODES), components: z.partialRecord(z.enum(UPDATE_COMPONENTS), z.enum(SUBSCRIPTION_MODES)).optional() }).strict(),
+  "subscription.set": z
+    .object({
+      channel: z.enum(SUBSCRIPTION_CHANNELS),
+      mode: z.enum(SUBSCRIPTION_MODES),
+      components: z.partialRecord(z.enum(UPDATE_COMPONENTS), z.enum(SUBSCRIPTION_MODES)).optional(),
+    })
+    .strict(),
   "key.set": z.object({ slot: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/) }).strict(),
   "key.remove": z.object({ slot: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/) }).strict(),
 } as const;
 
-const AnyArgs = z.union([CommandArgsSchemas["logs.fetch"], CommandArgsSchemas["key.set"], CommandArgsSchemas["wolves.restart"], CommandArgsSchemas["workerd.restart"], CommandArgsSchemas["update.run"], CommandArgsSchemas["update.apply"], CommandArgsSchemas["update.rollback"], CommandArgsSchemas.rotate, CommandArgsSchemas["observations.flush"], CommandArgsSchemas["graduation.busy"], CommandArgsSchemas["graduation.promote"], CommandArgsSchemas["subscription.set"]]);
+const AnyArgs = z.union([
+  CommandArgsSchemas["logs.fetch"],
+  CommandArgsSchemas["key.set"],
+  CommandArgsSchemas["wolves.restart"],
+  CommandArgsSchemas["workerd.restart"],
+  CommandArgsSchemas["update.run"],
+  CommandArgsSchemas["update.apply"],
+  CommandArgsSchemas["update.rollback"],
+  CommandArgsSchemas.rotate,
+  CommandArgsSchemas["observations.flush"],
+  CommandArgsSchemas["graduation.busy"],
+  CommandArgsSchemas["graduation.promote"],
+  CommandArgsSchemas["subscription.set"],
+]);
 
 const CmdBase = z.object({
-    kind: CommandKindSchema,
-    args: AnyArgs.default({}),
-    /** Opaque to the channel; for key.set only. */
-    sealed: z.string().max(64 * 1024).optional(),
-  });
+  kind: CommandKindSchema,
+  args: AnyArgs.default({}),
+  /** Opaque to the channel; for key.set only. */
+  sealed: z
+    .string()
+    .max(64 * 1024)
+    .optional(),
+});
 const argsMatchKind = (f: { kind: CommandKind; args: unknown }) => CommandArgsSchemas[f.kind].safeParse(f.args).success;
 export const LinkCmdSchema = CmdBase.extend({ t: z.literal("cmd"), id: CommandIdSchema }).refine(argsMatchKind, { message: "args do not match kind" });
 /** Console -> hub body of POST /v1/machines/:hostId/commands. The hub assigns the command id. */

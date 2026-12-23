@@ -95,6 +95,8 @@ export type WolfLocation = "local" | "vps";
  * still resolves, so a brand-new model works before this list is updated.
  */
 export const KNOWN_MODELS: readonly string[] = [
+  "claude-opus-5-6",
+  "claude-sonnet-5-6",
   "claude-opus-5-5",
   "claude-sonnet-5-5",
   "claude-haiku-5-5",
@@ -133,7 +135,6 @@ const TRANSPORT_PROVIDERS: Record<Transport, { engine: string; pi: string }> = {
 
 /** Engine provider for a pi provider id; ids not listed here are used as-is. */
 const ENGINE_PROVIDER_FOR_PI: Record<string, string> = { "claude-stateless": "claude-agent-sdk" };
-
 
 /**
  * Engine providers that have an adapter (adapters/index.ts). Engine steps (memory, consolidation, KB sweep,
@@ -239,9 +240,7 @@ export function resolveModelTable(input: ResolveInput): ModelTable {
   // Transport: wolf.yaml > pack default for the wolf's location.
   const packTransport = pack.transport?.[location];
   if (!isTransport(packTransport)) {
-    throw new ModelConfigError(
-      `Pack models.transport.${location} must be one of ${TRANSPORTS.join("|")} (got ${JSON.stringify(packTransport)})`,
-    );
+    throw new ModelConfigError(`Pack models.transport.${location} must be one of ${TRANSPORTS.join("|")} (got ${JSON.stringify(packTransport)})`);
   }
   let transport: Transport = packTransport;
   let transportSource: ModelSource = "pack";
@@ -250,9 +249,7 @@ export function resolveModelTable(input: ResolveInput): ModelTable {
       transport = wolf.transport;
       transportSource = "wolf";
     } else {
-      warnings.push(
-        `wolf.yaml transport "${wolf.transport}" is not ${TRANSPORTS.join("|")}; using the pack default (${packTransport})`,
-      );
+      warnings.push(`wolf.yaml transport "${wolf.transport}" is not ${TRANSPORTS.join("|")}; using the pack default (${packTransport})`);
     }
   }
   const providers = TRANSPORT_PROVIDERS[transport];
@@ -289,7 +286,10 @@ export function resolveModelTable(input: ResolveInput): ModelTable {
     };
 
     // Thinking: wolf > pack, each value checked against pi's levels.
-    for (const [source, raw] of [["wolf", wolfTier?.thinking], ["pack", packTier?.thinking]] as const) {
+    for (const [source, raw] of [
+      ["wolf", wolfTier?.thinking],
+      ["pack", packTier?.thinking],
+    ] as const) {
       const value = nonEmpty(raw);
       if (value === undefined) continue;
       if (!isThinkingLevel(value)) {

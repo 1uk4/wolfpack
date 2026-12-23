@@ -30,7 +30,10 @@ vi.mock("node:fs", async (orig) => {
 });
 
 const tmp: string[] = [];
-afterEach(() => { while (tmp.length) rmSync(tmp.pop()!, { recursive: true, force: true }); trace.events.length = 0; });
+afterEach(() => {
+  while (tmp.length) rmSync(tmp.pop()!, { recursive: true, force: true });
+  trace.events.length = 0;
+});
 
 describe("graduation durability order", () => {
   it("the contribution lane is fsynced before the work ledger records the item as graduated", () => {

@@ -1,13 +1,10 @@
 /**
  * Wolfpack Memory Extension — Pi-Durable Combined Entry Point
- * 
+ *
  * Combines memory (observation/consolidation) and tasks (work system) into
  * a single extension for pi-durable runtime.
  */
-import {
-  defineExtension,
-  type ExtensionContext,
-} from "@wolfpack/engine/extension";
+import { defineExtension, type ExtensionContext } from "@wolfpack/engine/extension";
 import createMemoryExtension, { type MemoryConfig } from "./unified.js";
 import createCrawlExtension from "./unified-crawl.js";
 import createTasksExtension, { type TasksConfig } from "./unified-tasks.js";
@@ -21,17 +18,19 @@ export interface WolfpackMemoryConfig extends MemoryConfig {
 
 // ─── Combined Extension Factory ────────────────────────────────────────────
 
-export default function createWolfpackMemoryExtension(
-  config: WolfpackMemoryConfig,
-  context: ExtensionContext
-): ReturnType<typeof defineExtension> {
+export default function createWolfpackMemoryExtension(config: WolfpackMemoryConfig, context: ExtensionContext): ReturnType<typeof defineExtension> {
   // Build individual extensions
   // Forward every MemoryConfig field: a hand-picked copy silently drops whatever gets added later.
   const { tasks, ...memoryConfig } = config;
-  
+
   // memory.workLog is a memory-block field; the tasks extension needs it for its ship/archive/unbind hooks.
-  const tasksConfig: TasksConfig = { ...(memoryConfig.workLog ? { workLog: memoryConfig.workLog } : {}), ...(memoryConfig.subagentMemory ? { subagentMemory: memoryConfig.subagentMemory } : {}), ...(memoryConfig.consolidation?.timeoutMs ? { drainTimeoutMs: memoryConfig.consolidation.timeoutMs } : {}), ...(tasks ?? {}) };
-  
+  const tasksConfig: TasksConfig = {
+    ...(memoryConfig.workLog ? { workLog: memoryConfig.workLog } : {}),
+    ...(memoryConfig.subagentMemory ? { subagentMemory: memoryConfig.subagentMemory } : {}),
+    ...(memoryConfig.consolidation?.timeoutMs ? { drainTimeoutMs: memoryConfig.consolidation.timeoutMs } : {}),
+    ...(tasks ?? {}),
+  };
+
   const memoryExt = createMemoryExtension(memoryConfig, context);
   const tasksExt = createTasksExtension(tasksConfig, context);
   const crawlExt = createCrawlExtension({ defaultDomain: memoryConfig.defaultDomain }, context);
@@ -41,16 +40,9 @@ export default function createWolfpackMemoryExtension(
     name: "wolfpack-memory",
     runtimes: ["pi-durable"],
 
-    tools: [
-      ...(memoryExt.tools ?? []),
-      ...(tasksExt.tools ?? []),
-      ...(crawlExt.tools ?? []),
-    ],
+    tools: [...(memoryExt.tools ?? []), ...(tasksExt.tools ?? []), ...(crawlExt.tools ?? [])],
 
-    sections: [
-      ...(memoryExt.sections ?? []),
-      ...(tasksExt.sections ?? []),
-    ],
+    sections: [...(memoryExt.sections ?? []), ...(tasksExt.sections ?? [])],
 
     hooks: memoryExt.hooks, // Only memory has hooks (afterResponse)
 

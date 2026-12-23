@@ -15,7 +15,10 @@ hints:
   ignore: ["dist"]
 `;
 let t: TempRepo | undefined;
-afterEach(() => { t?.cleanup(); t = undefined; });
+afterEach(() => {
+  t?.cleanup();
+  t = undefined;
+});
 
 describe("workspace manifest", () => {
   it("parses a valid manifest and defaults the step timeout to 600 s", () => {

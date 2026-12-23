@@ -47,7 +47,10 @@ describe("Supervisor (fake wolf)", { timeout: 20_000 }, () => {
     sup = new Supervisor({ wolves: m.wolves, command: FAKE_COMMAND, log: (l) => lines.push(l) });
     sup.start();
     await sup.whenSettled();
-    expect(sup.status().map((s) => [s.name, s.state])).toEqual([["alpha", "online"], ["beta", "online"]]);
+    expect(sup.status().map((s) => [s.name, s.state])).toEqual([
+      ["alpha", "online"],
+      ["beta", "online"],
+    ]);
     const url = sup.upstream("alpha")!;
     expect((await (await fetch(`${url}/v1/wolves`)).json()).wolves[0].name).toBe("alpha");
     expect(lines.some((l) => l.startsWith("[alpha] ") && l.includes("serving http://"))).toBe(true);
@@ -68,7 +71,9 @@ describe("Supervisor (fake wolf)", { timeout: 20_000 }, () => {
       sup = new Supervisor({ wolves: m.wolves, command: FAKE_COMMAND });
       sup.start();
       await sup.whenSettled();
-    } finally { spy.mockRestore(); }
+    } finally {
+      spy.mockRestore();
+    }
     expect(written.find((l) => l.includes("[alpha] ") && l.includes("serving http://"))).toMatch(/^\d{4}-\d\d-\d\dT[\d:.]+Z \[alpha\] /);
   });
 
@@ -196,7 +201,13 @@ describe("Supervisor (socket transport, fake wolf)", { timeout: 20_000 }, () => 
     const sock = sockOf(m);
     orphan = spawn(process.execPath, [FAKE_WOLF, "--config", m.wolves[0].file, "--socket", sock], { stdio: "ignore" });
     await until(() => existsSync(sock), 5000, "orphan socket");
-    sup = new Supervisor({ wolves: m.wolves, command: FAKE_COMMAND, transport: "socket", backoff: { baseMs: 50, capMs: 100, healthyResetMs: 60_000 }, log: () => {} });
+    sup = new Supervisor({
+      wolves: m.wolves,
+      command: FAKE_COMMAND,
+      transport: "socket",
+      backoff: { baseMs: 50, capMs: 100, healthyResetMs: 60_000 },
+      log: () => {},
+    });
     sup.start();
     await sup.whenSettled();
     expect(sup.status()[0].adopted).toBe(true);
@@ -227,44 +238,55 @@ describe("Supervisor (real wolfd bin)", () => {
     expect(entry.endsWith("/dist/bin/wolfd.js")).toBe(true);
   });
 
-  it.skipIf(!existsSync(bin))("default spawn (stripped PATH, socket) boots, serves through the proxy, shuts down (no turns, no API key)", async () => {
-    const m = makeWolves("realwolf");
-    root = m.root;
-    const { mkdirSync } = await import("node:fs");
-    mkdirSync(join(root, "realwolf", "work"));
-    writeFileSync(
-      join(root, "realwolf", "wolf.yaml"),
-      `name: realwolf\ncwd: ${join(root, "realwolf", "work")}\nserve:\n  socket: ${join(root, "realwolf.sock")}\n`,
-    );
-    const tier = { model: "claude-haiku-5-5", modelSource: "default", provider: "anthropic", piModel: "anthropic/claude-haiku-5-5" };
-    writeFileSync(
-      join(root, "models.json"),
-      JSON.stringify({ location: "local", transport: "api", transportSource: "default", tiers: { main: tier, smart: tier, fast: tier }, steps: {}, warnings: [] }),
-    );
-    const { discoverWolves } = await import("@wolfpack/engine");
-    sup = new Supervisor({
-      wolves: discoverWolves(root).wolves.map((l) => l.config),
-      env: { WOLFPACK_MODELS_FILE: join(root, "models.json"), HOME: root, PATH: "/nonexistent" },
-      log: () => {},
-    });
-    sup.start();
-    await sup.whenSettled(20_000);
-    expect(sup.status()[0].state).toBe("online");
-    expect(sup.upstream("realwolf")).toBe(`unix:${join(root, "realwolf.sock")}`);
-    const server = new WorkerdServer({ registry: sup });
-    const base = await server.listen();
-    try {
-      const body = await (await fetch(`${base}/v1/wolves`)).json();
-      expect(body.wolves[0]).toMatchObject({ name: "realwolf", status: "online" });
-      const created = await fetch(`${base}/v1/threads?wolf=realwolf`, { method: "POST", body: '{"kind":"home"}' });
-      expect((await created.json()).id).toBe("realwolf/home");
-    } finally {
-      await server.close();
-    }
-    await sup.stop();
-    expect(sup.status()[0].state).toBe("stopped");
-    expect(existsSync(join(root, "realwolf.sock"))).toBe(false);
-  }, 40_000);
+  it.skipIf(!existsSync(bin))(
+    "default spawn (stripped PATH, socket) boots, serves through the proxy, shuts down (no turns, no API key)",
+    async () => {
+      const m = makeWolves("realwolf");
+      root = m.root;
+      const { mkdirSync } = await import("node:fs");
+      mkdirSync(join(root, "realwolf", "work"));
+      writeFileSync(
+        join(root, "realwolf", "wolf.yaml"),
+        `name: realwolf\ncwd: ${join(root, "realwolf", "work")}\nserve:\n  socket: ${join(root, "realwolf.sock")}\n`,
+      );
+      const tier = { model: "claude-haiku-5-5", modelSource: "default", provider: "anthropic", piModel: "anthropic/claude-haiku-5-5" };
+      writeFileSync(
+        join(root, "models.json"),
+        JSON.stringify({
+          location: "local",
+          transport: "api",
+          transportSource: "default",
+          tiers: { main: tier, smart: tier, fast: tier },
+          steps: {},
+          warnings: [],
+        }),
+      );
+      const { discoverWolves } = await import("@wolfpack/engine");
+      sup = new Supervisor({
+        wolves: discoverWolves(root).wolves.map((l) => l.config),
+        env: { WOLFPACK_MODELS_FILE: join(root, "models.json"), HOME: root, PATH: "/nonexistent" },
+        log: () => {},
+      });
+      sup.start();
+      await sup.whenSettled(20_000);
+      expect(sup.status()[0].state).toBe("online");
+      expect(sup.upstream("realwolf")).toBe(`unix:${join(root, "realwolf.sock")}`);
+      const server = new WorkerdServer({ registry: sup });
+      const base = await server.listen();
+      try {
+        const body = await (await fetch(`${base}/v1/wolves`)).json();
+        expect(body.wolves[0]).toMatchObject({ name: "realwolf", status: "online" });
+        const created = await fetch(`${base}/v1/threads?wolf=realwolf`, { method: "POST", body: '{"kind":"home"}' });
+        expect((await created.json()).id).toBe("realwolf/home");
+      } finally {
+        await server.close();
+      }
+      await sup.stop();
+      expect(sup.status()[0].state).toBe("stopped");
+      expect(existsSync(join(root, "realwolf.sock"))).toBe(false);
+    },
+    40_000,
+  );
 });
 
 describe("Supervisor (stale socket in a directory workerd cannot write)", { timeout: 20_000 }, () => {
@@ -418,7 +440,7 @@ describe("Supervisor (Pack key file)", { timeout: 20_000 }, () => {
   });
 
   it("names each wolf's activity lane in its env only when an activity lane root is given", async () => {
-    const m = makeWolves("alpha", "ranger");
+    const m = makeWolves("alpha");
     root = m.root;
     const dumpOf = (n: string) => join(root, `lane-${n}.txt`);
     const run = async (activityLaneRoot: string | undefined) => {
@@ -426,7 +448,12 @@ describe("Supervisor (Pack key file)", { timeout: 20_000 }, () => {
         wolves: m.wolves,
         command: FAKE_COMMAND,
         ...(activityLaneRoot ? { activityLaneRoot } : {}),
-        env: { ...process.env, WOLFPACK_ACTIVITY_LANE: undefined, FAKE_DUMP_ENV_FILE: dumpOf(activityLaneRoot ? "on" : "off"), FAKE_DUMP_ENV_NAME: "WOLFPACK_ACTIVITY_LANE" },
+        env: {
+          ...process.env,
+          WOLFPACK_ACTIVITY_LANE: undefined,
+          FAKE_DUMP_ENV_FILE: dumpOf(activityLaneRoot ? "on" : "off"),
+          FAKE_DUMP_ENV_NAME: "WOLFPACK_ACTIVITY_LANE",
+        },
         log: () => {},
       });
       s.start();
@@ -436,8 +463,8 @@ describe("Supervisor (Pack key file)", { timeout: 20_000 }, () => {
     await run(undefined);
     expect(readFileSync(dumpOf("off"), "utf8")).toBe("<unset>");
     await run(join(root, "ops", "activity"));
-    // the fake dumps the last-spawned wolf; each wolf's lane is <root>/<wolf>
-    expect(readFileSync(dumpOf("on"), "utf8")).toMatch(/ops[\\/]activity[\\/](alpha|ranger)$/);
+    // one wolf: the fake writes the shared dump file, so two wolves would race on it; the lane is <root>/<wolf>
+    expect(readFileSync(dumpOf("on"), "utf8")).toMatch(/ops[\\/]activity[\\/]alpha$/);
   });
 
   it("never hands the Pack's Anthropic key to a subscription wolf, nor to one whose transport is unknown", async () => {
@@ -450,7 +477,13 @@ describe("Supervisor (Pack key file)", { timeout: 20_000 }, () => {
     const seen: Record<string, string> = {};
     for (const w of m.wolves) {
       const dump = join(root, `${w.identity.name}.txt`);
-      const s2 = new Supervisor({ wolves: [w], command: FAKE_COMMAND, keyFile, env: { ...process.env, ANTHROPIC_API_KEY: "", FAKE_DUMP_ENV_FILE: dump, FAKE_DUMP_ENV_NAME: "ANTHROPIC_API_KEY" }, log: () => {} });
+      const s2 = new Supervisor({
+        wolves: [w],
+        command: FAKE_COMMAND,
+        keyFile,
+        env: { ...process.env, ANTHROPIC_API_KEY: "", FAKE_DUMP_ENV_FILE: dump, FAKE_DUMP_ENV_NAME: "ANTHROPIC_API_KEY" },
+        log: () => {},
+      });
       s2.start();
       await s2.whenSettled();
       seen[w.identity.name] = readFileSync(dump, "utf8");

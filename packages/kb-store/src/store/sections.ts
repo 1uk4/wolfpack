@@ -17,8 +17,7 @@ import { checkMembership, type MembershipEntry } from "./membership-check.js";
 
 // ── paths ────────────────────────────────────────────────────────────────────
 
-export const sectionsFile = (r: KbRoots) =>
-  join(r.denLocal, "sections", "_sections.json");
+export const sectionsFile = (r: KbRoots) => join(r.denLocal, "sections", "_sections.json");
 
 // ── persistence ──────────────────────────────────────────────────────────────
 
@@ -94,14 +93,20 @@ export function membershipOf(roots: KbRoots, domain: string): Membership {
     if (f.startsWith(".")) continue;
     const id = f.slice(0, -3);
     const hit = listed.get(id);
-    if (hit) { map.set(id, hit); continue; }
+    if (hit) {
+      map.set(id, hit);
+      continue;
+    }
     let line = "";
     try {
       const e = readEntryCached(join(dir, f));
       if (!e) continue; // not parseable: not an entry
       line = String(e.fields.section ?? "");
-    } catch { continue; }
-    if (line && (known.size === 0 || known.has(line))) map.set(id, line); else unplaced.push(id);
+    } catch {
+      continue;
+    }
+    if (line && (known.size === 0 || known.has(line))) map.set(id, line);
+    else unplaced.push(id);
   }
   unplaced.sort();
   return { map, unplaced };
@@ -131,7 +136,11 @@ export function digestMembership(digest: { sections?: DigestNode[] } | null | un
   walk(digest?.sections);
   return out;
 }
-export interface DigestNode { sectionId: string; entryIds?: string[]; children?: DigestNode[] }
+export interface DigestNode {
+  sectionId: string;
+  entryIds?: string[];
+  children?: DigestNode[];
+}
 
 /** Write the section tree snapshot (atomic). */
 export function writeSections(roots: KbRoots, sections: Section[]): void {
@@ -164,7 +173,11 @@ export function placeEntryIds(sections: Section[], moves: Array<{ id: string; to
   }
   for (const [id, to] of target) {
     const s = to ? byId.get(to) : undefined;
-    if (s?.entryIds && !s.entryIds.includes(id)) { s.entryIds.push(id); s.entryIds.sort(); changed = true; }
+    if (s?.entryIds && !s.entryIds.includes(id)) {
+      s.entryIds.push(id);
+      s.entryIds.sort();
+      changed = true;
+    }
   }
   return changed;
 }
@@ -178,7 +191,14 @@ export function applyPlacedEvents(sections: Section[], events: KbEvent[]): void 
 }
 
 /** Entry ids per section id of a domain, from the `section:` lines (grouped entries included). */
-export function scanEntryIds(roots: KbRoots, domain: string, current: Section[] = [], prefer: "line" | "listed" = "listed", overrides?: ReadonlyMap<string, string>, unplaced?: Set<string>): Map<string, string[]> {
+export function scanEntryIds(
+  roots: KbRoots,
+  domain: string,
+  current: Section[] = [],
+  prefer: "line" | "listed" = "listed",
+  overrides?: ReadonlyMap<string, string>,
+  unplaced?: Set<string>,
+): Map<string, string[]> {
   const out = new Map<string, string[]>();
   const dir = entriesDir(roots, domain);
   if (!existsSync(dir)) return out;
@@ -186,7 +206,11 @@ export function scanEntryIds(roots: KbRoots, domain: string, current: Section[] 
   const known = new Set<string>();
   const listed = new Map<string, string>();
   const lost = new Set<string>();
-  for (const s of current) if (String(s.domain) === domain) { known.add(String(s.id)); for (const id of s.entryIds ?? []) listed.set(id, String(s.id)); }
+  for (const s of current)
+    if (String(s.domain) === domain) {
+      known.add(String(s.id));
+      for (const id of s.entryIds ?? []) listed.set(id, String(s.id));
+    }
   for (const f of listEntryFiles(dir)) {
     if (f.startsWith(".")) continue;
     try {
@@ -195,13 +219,17 @@ export function scanEntryIds(roots: KbRoots, domain: string, current: Section[] 
       const id = f.slice(0, -3);
       const line = String(e.fields.section ?? "");
       const list = listed.get(id) ?? "";
-      const sec = overrides?.get(id) || (prefer === "listed" ? (list && known.has(list) ? list : line || list) : (line || list));
+      const sec = overrides?.get(id) || (prefer === "listed" ? (list && known.has(list) ? list : line || list) : line || list);
       if (sec && known.size > 0 && !known.has(sec)) lost.add(id); // its section is gone: never keyed under a section that does not exist
       else if (sec) out.set(sec, [...(out.get(sec) ?? []), id]);
-    } catch { /* unreadable: skipped */ }
+    } catch {
+      /* unreadable: skipped */
+    }
   }
   if (lost.size) {
-    console.warn(`kb: ${lost.size} entr${lost.size === 1 ? "y" : "ies"} of ${domain} name a section the tree does not have and are left unplaced (${[...lost].slice(0, 5).join(", ")}${lost.size > 5 ? ", ..." : ""})`);
+    console.warn(
+      `kb: ${lost.size} entr${lost.size === 1 ? "y" : "ies"} of ${domain} name a section the tree does not have and are left unplaced (${[...lost].slice(0, 5).join(", ")}${lost.size > 5 ? ", ..." : ""})`,
+    );
     if (unplaced) for (const id of lost) unplaced.add(id);
   }
   return out;
@@ -240,7 +268,12 @@ export function reconcileEntryIds(roots: KbRoots, sections: Section[], domains: 
  * as it is now, write: read, merge and write with nothing awaited in between, so the caller's one lock hold covers all of it.
  * Mutates `sections`. Returns how many sections' entryIds the reconcile changed.
  */
-export function writeSectionsMerged(roots: KbRoots, sections: Section[], touchedDomains: ReadonlySet<string>, moves: Array<{ id: string; to: string | null }> = []): number {
+export function writeSectionsMerged(
+  roots: KbRoots,
+  sections: Section[],
+  touchedDomains: ReadonlySet<string>,
+  moves: Array<{ id: string; to: string | null }> = [],
+): number {
   // The file as it is now is the base for EVERY domain (a commit that landed since this caller read the tree is listed there); the caller's own
   // recorded `moves` go on top. The caller's in-memory entryIds are never written back.
   const disk = new Map(readSections(roots).map((s) => [String(s.id), s]));
@@ -262,14 +295,19 @@ export function writeSectionsMerged(roots: KbRoots, sections: Section[], touched
  * `fallbackOthers` stands in for the other domains only when the file is missing or unreadable. Mutates `sections`.
  */
 export function writeDomainMerged(
-  roots: KbRoots, domain: string, sections: Section[],
+  roots: KbRoots,
+  domain: string,
+  sections: Section[],
   opts: { reconcile: boolean; moves?: Array<{ id: string; to: string | null }>; fallbackOthers?: Section[] },
 ): void {
   const disk = readSections(roots);
   const others = disk.length ? disk.filter((s) => String(s.domain) !== domain) : (opts.fallbackOthers ?? []).filter((s) => String(s.domain) !== domain);
   // the file's membership is the base either way (new sections keep their own list); the caller's own moves go on top; reconcile also drops ids with no file
   const onDisk = new Map(disk.filter((s) => String(s.domain) === domain).map((s) => [String(s.id), s]));
-  for (const s of sections) { const d = onDisk.get(String(s.id)); if (d?.entryIds) s.entryIds = [...d.entryIds]; }
+  for (const s of sections) {
+    const d = onDisk.get(String(s.id));
+    if (d?.entryIds) s.entryIds = [...d.entryIds];
+  }
   placeEntryIds(sections, opts.moves ?? []);
   if (opts.reconcile) reconcileEntryIds(roots, sections, [domain]);
   writeSections(roots, [...others, ...sections]);
@@ -342,7 +380,8 @@ export function foldSections(events: KbEvent[]): Section[] {
             entryIds: [],
             summary: "",
             summaryHash: "",
-            dirty: true, memberCountAtLastLabel: 0,
+            dirty: true,
+            memberCountAtLastLabel: 0,
             created: e.at as any,
             updated: e.at as any,
           });
@@ -432,9 +471,7 @@ export function getRoots(sections: Section[], domain: DomainId): Section[] {
 }
 
 /** Build a parent-to-children index for fast lookups. */
-export function buildParentIndex(
-  sections: Section[]
-): Map<SectionId | null, Section[]> {
+export function buildParentIndex(sections: Section[]): Map<SectionId | null, Section[]> {
   const index = new Map<SectionId | null, Section[]>();
   for (const s of sections) {
     const key = s.parent;

@@ -4,4 +4,11 @@ import noCrossSystemImport from "./no-cross-system-import.mjs";
 import noRawViewport from "./no-raw-viewport.mjs";
 import smallTapTarget from "./small-tap-target.mjs";
 
-export default { rules: { "icon-button-name": iconButtonName, "small-tap-target": smallTapTarget, "no-raw-viewport": noRawViewport, "no-cross-system-import": noCrossSystemImport } };
+export default {
+  rules: {
+    "icon-button-name": iconButtonName,
+    "small-tap-target": smallTapTarget,
+    "no-raw-viewport": noRawViewport,
+    "no-cross-system-import": noCrossSystemImport,
+  },
+};

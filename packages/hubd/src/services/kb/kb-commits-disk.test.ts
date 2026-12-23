@@ -95,11 +95,40 @@ const A = "kb-alpha-aaaaaaa";
 const B = "kb-alpha-bbbbbbb";
 const entry = (id: string, body = "Body.\n") => `---\nid: ${id}\ntitle: "T"\ndomain: alpha\n---\n\n# T\n\n${body}`;
 const ENTRY_A = entry(A);
-const create = (id: string, content: string) => ({ op: "create" as const, domain: "alpha", path: `entries/${id}.md`, content, contentHash: contentHash(content), prevHash: null });
-const update = (id: string, prev: string, content: string) => ({ op: "update" as const, domain: "alpha", path: `entries/${id}.md`, content, contentHash: contentHash(content), prevHash: contentHash(prev) });
-const del = (id: string, prev: string) => ({ op: "delete" as const, domain: "alpha", path: `entries/${id}.md`, contentHash: null, prevHash: contentHash(prev) });
+const create = (id: string, content: string) => ({
+  op: "create" as const,
+  domain: "alpha",
+  path: `entries/${id}.md`,
+  content,
+  contentHash: contentHash(content),
+  prevHash: null,
+});
+const update = (id: string, prev: string, content: string) => ({
+  op: "update" as const,
+  domain: "alpha",
+  path: `entries/${id}.md`,
+  content,
+  contentHash: contentHash(content),
+  prevHash: contentHash(prev),
+});
+const del = (id: string, prev: string) => ({
+  op: "delete" as const,
+  domain: "alpha",
+  path: `entries/${id}.md`,
+  contentHash: null,
+  prevHash: contentHash(prev),
+});
 const appendOp = (...lines: string[]) => ({ op: "append" as const, domain: "_den", path: "ledger/events.jsonl", lines });
-const AUDIT = JSON.stringify({ id: "ev-audit0001", at: "2026-10-02T03:04:05.678Z", t: "entry_managed", action: "retire", entryId: A, domain: "alpha", actor: "boss", reason: "why" });
+const AUDIT = JSON.stringify({
+  id: "ev-audit0001",
+  at: "2026-10-02T03:04:05.678Z",
+  t: "entry_managed",
+  action: "retire",
+  entryId: A,
+  domain: "alpha",
+  actor: "boss",
+  reason: "why",
+});
 const req = (...changes: object[]) => ({ changes }) as unknown as KbCommitRequest;
 
 function setup(files: Record<string, string> = {}) {
@@ -198,11 +227,17 @@ describe("applyKbCommit golden bytes", () => {
       },
     });
     expect(out.committed).toBe(2);
-    const EVENT = '{"id":"ev-2222222222","at":"2026-10-02T03:04:05.678Z","t":"entry_written","entryId":"kb-alpha-aaaaaaa","canonicalId":"kb-alpha-aaaaaaa","action":"create","runId":"run-010101010101"}';
+    const EVENT =
+      '{"id":"ev-2222222222","at":"2026-10-02T03:04:05.678Z","t":"entry_written","entryId":"kb-alpha-aaaaaaa","canonicalId":"kb-alpha-aaaaaaa","action":"create","runId":"run-010101010101"}';
     expect(ledgerMid).toBe("");
     expect(t.ledger()).toBe(EVENT + "\n" + AUDIT + "\n");
     expect(readFileSync(t.file(`entries/${A}.md`), "utf8")).toBe(ENTRY_A);
-    expect(JSON.parse(journal)).toEqual({ v: 1, ledgerOffset: 0, ledgerAppend: Buffer.from(EVENT + "\n" + AUDIT + "\n").toString("base64"), files: [{ rel: `kb/base/domains/alpha/entries/${A}.md`, prev: null }] });
+    expect(JSON.parse(journal)).toEqual({
+      v: 1,
+      ledgerOffset: 0,
+      ledgerAppend: Buffer.from(EVENT + "\n" + AUDIT + "\n").toString("base64"),
+      files: [{ rel: `kb/base/domains/alpha/entries/${A}.md`, prev: null }],
+    });
     expect(journal).toBe(JSON.stringify(JSON.parse(journal))); // compact, key order v, ledgerOffset, ledgerAppend, files
     expect(journalMode).toBe("644");
     expect(t.mode(t.file(`entries/${A}.md`))).toBe("644");
@@ -266,12 +301,15 @@ describe("rollback and recovery", () => {
 
   it("a failure after the ledger append restores every pre-commit byte (legacy file, created file, ledger) and clears journal and tmps", () => {
     const t = setup({ [`entries/${B}.md`]: LEGACY_B });
-    const priorLedger = '{"id":"ev-0000000000","at":"2026-01-01T00:00:00.000Z","t":"entry_written","entryId":"kb-alpha-zzzzzzz","canonicalId":"kb-alpha-zzzzzzz","action":"create"}\n';
+    const priorLedger =
+      '{"id":"ev-0000000000","at":"2026-01-01T00:00:00.000Z","t":"entry_written","entryId":"kb-alpha-zzzzzzz","canonicalId":"kb-alpha-zzzzzzz","action":"create"}\n';
     mkdirSync(join(t.dir, "ledger"), { recursive: true });
     writeFileSync(ledgerFile(t.roots), priorLedger);
     const before = t.tree();
     vi.spyOn(console, "error").mockImplementation(() => {});
-    expect(() => applyKbCommit(t.roots, t.dir, req(update(B, LEGACY_B, entry(B, "N.\n")), create(A, ENTRY_A), appendOp(AUDIT)), { at: failAt("journal-drop") })).toThrow("rolled back");
+    expect(() =>
+      applyKbCommit(t.roots, t.dir, req(update(B, LEGACY_B, entry(B, "N.\n")), create(A, ENTRY_A), appendOp(AUDIT)), { at: failAt("journal-drop") }),
+    ).toThrow("rolled back");
     expect(readFileSync(t.file(`entries/${B}.md`), "utf8")).toBe(LEGACY_B);
     expect(existsSync(t.file(`entries/${A}.md`))).toBe(false);
     expect(t.ledger()).toBe(priorLedger);
@@ -322,7 +360,9 @@ describe("rollback and recovery", () => {
     expect(existsSync(t.file(`entries/${A}.md`))).toBe(false);
     expect(t.ledger()).toBe("");
     expect(existsSync(jf)).toBe(false);
-    expect(warn.mock.calls.map((c) => String(c[0]))).toEqual(["hubd: recovered an interrupted KB commit: rolled back 2 file(s) and the KB ledger append (0 temp file(s) swept)"]);
+    expect(warn.mock.calls.map((c) => String(c[0]))).toEqual([
+      "hubd: recovered an interrupted KB commit: rolled back 2 file(s) and the KB ledger append (0 temp file(s) swept)",
+    ]);
   });
 
   it("recovers a hand-written leftover journal: restores files, cuts the ledger back to the offset, sweeps *.tmp-* leftovers, keeps unrelated files", () => {
@@ -352,7 +392,9 @@ describe("rollback and recovery", () => {
     expect(t.mode(t.file(`entries/${B}.md`))).toBe("644");
     expect(existsSync(t.file(`entries/${A}.md`))).toBe(false);
     expect(t.ledger()).toBe(prior);
-    expect(Object.keys(t.tree()).sort()).toEqual([`/kb/base/domains/alpha/entries/${B}.md`, "/kb/base/domains/alpha/entries/keep.tmp.md", "/ledger/events.jsonl"].sort());
+    expect(Object.keys(t.tree()).sort()).toEqual(
+      [`/kb/base/domains/alpha/entries/${B}.md`, "/kb/base/domains/alpha/entries/keep.tmp.md", "/ledger/events.jsonl"].sort(),
+    );
   });
 
   it("refuses to start on an unparseable journal and keeps it byte-identical", () => {

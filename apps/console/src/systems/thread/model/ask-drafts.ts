@@ -6,21 +6,21 @@ import type { Drafts } from "./drafts";
 export const ASK_NOTE_FIELD = "note";
 
 export function askDraftKey(threadId: string, callId: string, fieldId: string): string {
-	return `ask:${threadId}:${callId}:${fieldId}`;
+  return `ask:${threadId}:${callId}:${fieldId}`;
 }
 
 /** The saved text per field (only the non-empty ones) of one ask, for the given question ids and the note. */
 export async function loadAskDrafts(drafts: Drafts, threadId: string, callId: string, fieldIds: readonly string[]): Promise<Record<string, string>> {
-	const out: Record<string, string> = {};
-	for (const id of [...fieldIds, ASK_NOTE_FIELD]) {
-		const t = await drafts.load(askDraftKey(threadId, callId, id));
-		if (t !== "") out[id] = t;
-	}
-	return out;
+  const out: Record<string, string> = {};
+  for (const id of [...fieldIds, ASK_NOTE_FIELD]) {
+    const t = await drafts.load(askDraftKey(threadId, callId, id));
+    if (t !== "") out[id] = t;
+  }
+  return out;
 }
 
 /** Drops every draft of one ask (after a successful submit) and writes at once. */
 export async function clearAskDrafts(drafts: Drafts, threadId: string, callId: string, fieldIds: readonly string[]): Promise<void> {
-	for (const id of [...fieldIds, ASK_NOTE_FIELD]) drafts.set(askDraftKey(threadId, callId, id), "");
-	await drafts.flush();
+  for (const id of [...fieldIds, ASK_NOTE_FIELD]) drafts.set(askDraftKey(threadId, callId, id), "");
+  await drafts.flush();
 }

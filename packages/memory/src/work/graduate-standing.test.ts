@@ -9,7 +9,15 @@ import { tmpdir } from "node:os";
 import type { Engine } from "@wolfpack/engine";
 import type { WorkItem } from "@wolfpack/kb-core";
 import type { KbRoots } from "@wolfpack/kb-core";
-import { confirmGraduation, deliveredFor, FEATURE_ENTRY_CAP, isStanding, previewGraduation, renderFeatureEntry, type DirectGraduationClient } from "./graduate.js";
+import {
+  confirmGraduation,
+  deliveredFor,
+  FEATURE_ENTRY_CAP,
+  isStanding,
+  previewGraduation,
+  renderFeatureEntry,
+  type DirectGraduationClient,
+} from "./graduate.js";
 import { scanSecrets } from "@wolfpack/kb-core";
 import { kbFor } from "../testing/kb.js";
 
@@ -17,17 +25,50 @@ let n = 0;
 const w = (kind: string, title: string, partOf: string | null, extra: Record<string, unknown> = {}) =>
   ({
     id: `work-wp-${kind.slice(0, 3)}${String(++n).padStart(4, "0")}`.slice(0, 15),
-    kind, title, partOf, domain: "wp", stage: "shipped", successCriteria: null, created: "2026-10-14",
-    log: [], dependsOn: [], graduated: null, container: false, ...extra,
+    kind,
+    title,
+    partOf,
+    domain: "wp",
+    stage: "shipped",
+    successCriteria: null,
+    created: "2026-10-14",
+    log: [],
+    dependsOn: [],
+    graduated: null,
+    container: false,
+    ...extra,
   }) as unknown as WorkItem;
 
 const DOC = [
-  "# Period one", "",
-  "## Plan", "", "Do the thing. See work-wp-zzz9999.", "",
-  "## Outcomes", "",
-  "<!-- rollup:children -->", "<!-- rollup:item id=t1 when=2026-10-15 -->", "| item | n |", "|------|---|", "| a | 3 |", "- Task done in commit abc1234, deployed", "<!-- /rollup:item -->", "<!-- /rollup:children -->", "",
-  "## Totals", "", '<!-- rollup:totals keys="N" -->', "- N: **3**", "<!-- /rollup:totals -->", "",
-  "## Record", "", "### Decisions", "", "- Chose X — why: Y.", "",
+  "# Period one",
+  "",
+  "## Plan",
+  "",
+  "Do the thing. See work-wp-zzz9999.",
+  "",
+  "## Outcomes",
+  "",
+  "<!-- rollup:children -->",
+  "<!-- rollup:item id=t1 when=2026-10-15 -->",
+  "| item | n |",
+  "|------|---|",
+  "| a | 3 |",
+  "- Task done in commit abc1234, deployed",
+  "<!-- /rollup:item -->",
+  "<!-- /rollup:children -->",
+  "",
+  "## Totals",
+  "",
+  '<!-- rollup:totals keys="N" -->',
+  "- N: **3**",
+  "<!-- /rollup:totals -->",
+  "",
+  "## Record",
+  "",
+  "### Decisions",
+  "",
+  "- Chose X — why: Y.",
+  "",
 ].join("\n");
 
 function fakeClient(items: WorkItem[], bodies: Record<string, string>) {
@@ -35,9 +76,18 @@ function fakeClient(items: WorkItem[], bodies: Record<string, string>) {
   const client: DirectGraduationClient = {
     query: async () => items,
     getWithBody: async (id) => ({ item: items.find((i) => i.id === id)!, body: bodies[id] ?? null }),
-    graduate: async (id) => { calls.push(`graduate ${id}`); return items.find((i) => i.id === id)!; },
-    stage: async (id, to) => { calls.push(`stage ${id} ${to}`); return items.find((i) => i.id === id)!; },
-    note: async (id, text) => { calls.push(`note ${id} ${text}`); return items.find((i) => i.id === id)!; },
+    graduate: async (id) => {
+      calls.push(`graduate ${id}`);
+      return items.find((i) => i.id === id)!;
+    },
+    stage: async (id, to) => {
+      calls.push(`stage ${id} ${to}`);
+      return items.find((i) => i.id === id)!;
+    },
+    note: async (id, text) => {
+      calls.push(`note ${id} ${text}`);
+      return items.find((i) => i.id === id)!;
+    },
   };
   return { client, calls };
 }
@@ -49,15 +99,33 @@ function engineOf(...answers: unknown[]) {
 }
 
 const featureOut = { slug: "feature", feature: true, title: "whatever the model says", summary: "This period did the thing; N was 3.", body: "Short." };
-const initOut = { slug: "initiative", initiative: true, title: "Area", summary: "The area is live.", body: "## Scope\n\nThings.\n\n## History\n\n- 2026-10-22: added a period" };
-const subjectOut = (workId: string) => ({ slug: "rule", title: "A lasting rule", summary: "How X works.", body: `## Rule\n\nAlways.\n\n## History\n\n- 2026-10-22: chose X (${workId})` });
+const initOut = {
+  slug: "initiative",
+  initiative: true,
+  title: "Area",
+  summary: "The area is live.",
+  body: "## Scope\n\nThings.\n\n## History\n\n- 2026-10-22: added a period",
+};
+const subjectOut = (workId: string) => ({
+  slug: "rule",
+  title: "A lasting rule",
+  summary: "How X works.",
+  body: `## Rule\n\nAlways.\n\n## History\n\n- 2026-10-22: chose X (${workId})`,
+});
 
 describe("graduating a feature of a standing initiative", () => {
   let dir: string;
   let roots: KbRoots;
   let init: WorkItem, f: WorkItem, t1: WorkItem;
   const inbox = () => join(roots.opsRoot, "inbox", "owner");
-  const fileOf = (topic: string) => readFileSync(join(inbox(), readdirSync(inbox()).find((x) => new RegExp(`^${topic.replace(/~/g, "_")}-[0-9a-f]+\\.md$`).test(x) || x.startsWith(`${topic}-`))!), "utf8");
+  const fileOf = (topic: string) =>
+    readFileSync(
+      join(
+        inbox(),
+        readdirSync(inbox()).find((x) => new RegExp(`^${topic.replace(/~/g, "_")}-[0-9a-f]+\\.md$`).test(x) || x.startsWith(`${topic}-`))!,
+      ),
+      "utf8",
+    );
 
   beforeEach(() => {
     n = 0;
@@ -187,7 +255,10 @@ describe("an ordinary feature graduates as before", () => {
     const { engine, call } = engineOf({ contributions: [main, { ...initOut, title: "Dockerize" }] });
     const p = await previewGraduation({ kb: kbFor(), client, engine, id: f.id as string, today: "2026-10-22" });
     expect((call.mock.calls[0] as any)[2].system).not.toContain("STANDING FEATURE");
-    expect(p.contributions.map((c) => [c.id, !!c.initiative, c.feature])).toEqual([[f.id, false, undefined], [init.id, true, undefined]]);
+    expect(p.contributions.map((c) => [c.id, !!c.initiative, c.feature])).toEqual([
+      [f.id, false, undefined],
+      [init.id, true, undefined],
+    ]);
     const done = await confirmGraduation({ kb: kbFor(roots), client, roots, wolf: "owner", preview: p, ship: async () => {} });
     expect(done.sent).toEqual([f.id, init.id]);
     const dirFiles = join(roots.opsRoot, "inbox", "owner");

@@ -15,14 +15,7 @@ import { randomBytes } from "node:crypto";
 import { now } from "../shared/ids.js";
 import { atomicWrite, parseFrontmatter } from "@wolfpack/engine";
 import { type KbRoots, workDir, workLedgerFile, assertNotHubMirror } from "../shared/index.js";
-import {
-  type WorkItem,
-  type WorkId,
-  WorkEvent,
-  parseWorkEvent,
-  doneStageName,
-  foldWork,
-} from "@wolfpack/kb-core/work";
+import { type WorkItem, type WorkId, WorkEvent, parseWorkEvent, doneStageName, foldWork } from "@wolfpack/kb-core/work";
 
 // ── frontmatter parsing (read) ──────────────────────────────────────────────
 
@@ -76,9 +69,9 @@ function parseWorkFrontmatter(raw: string, filePath: string): ResolvedWorkItem |
     durationMinutes:
       typeof fields.durationMinutes === "number"
         ? fields.durationMinutes
-        : (typeof fields.durationMinutes === "string" && fields.durationMinutes !== ""
-            ? Number(fields.durationMinutes)
-            : null),
+        : typeof fields.durationMinutes === "string" && fields.durationMinutes !== ""
+          ? Number(fields.durationMinutes)
+          : null,
     schedule: fields.scheduledFor ? { at: String(fields.scheduledFor), minutes: scheduleMinutes(fields.durationMinutes) } : null,
     created: fields.created as WorkItem["created"],
     updated: fields.updated as WorkItem["updated"],
@@ -103,11 +96,7 @@ export function parseWorkFile(raw: string, filePath = ""): ResolvedWorkItem | nu
 
 // ── read ────────────────────────────────────────────────────────────────────
 
-export function resolveWorkItem(
-  roots: KbRoots,
-  domain: string,
-  id: string,
-): ResolvedWorkItem | null {
+export function resolveWorkItem(roots: KbRoots, domain: string, id: string): ResolvedWorkItem | null {
   const dir = workDir(roots, domain);
   const path = join(dir, `${id}.md`);
   const pending = txFor(roots)?.bodies.get(id);
@@ -135,7 +124,29 @@ function yamlStr(s: string): string {
 }
 
 /** @internal Top-level keys renderWorkItem owns; a guard test keeps it in sync with the render. */
-export const RENDERED_KEYS = new Set(["id", "nodeType", "kind", "domain", "area", "title", "summary", "stage", "assignee", "successCriteria", "partOf", "standing", "archived", "dependsOn", "blocks", "graduated", "created", "updated", "revision", "scheduledFor", "durationMinutes"]);
+export const RENDERED_KEYS = new Set([
+  "id",
+  "nodeType",
+  "kind",
+  "domain",
+  "area",
+  "title",
+  "summary",
+  "stage",
+  "assignee",
+  "successCriteria",
+  "partOf",
+  "standing",
+  "archived",
+  "dependsOn",
+  "blocks",
+  "graduated",
+  "created",
+  "updated",
+  "revision",
+  "scheduledFor",
+  "durationMinutes",
+]);
 
 /** What a hand-written file holds that the render would lose: its `created` as written, and every top-level key the render does not own (with its continuation lines), in file order. */
 function carriedFrontmatter(raw: string): { created?: string; extra: string[] } {
@@ -273,23 +284,25 @@ let mirrorChecked: Set<string> | undefined;
  * so a crash between the ledger append and this render leaves a stale copy that the next write or read overrides. `revision` is passed by
  * a caller that renders BEFORE its append (a content-only write); otherwise the ledger's count is used.
  */
-export function commitWorkItem(
-  roots: KbRoots,
-  item: WorkItem,
-  body: string = "",
-  revision?: number,
-): void {
+export function commitWorkItem(roots: KbRoots, item: WorkItem, body: string = "", revision?: number): void {
   const open = txFor(roots);
   if (open) {
     open.bodies.set(item.id as string, body);
     return;
   }
   const dir = workDir(roots, item.domain as string);
-  if (!mirrorChecked?.has(dir)) { assertNotHubMirror(dir); mirrorChecked?.add(dir); } // once per dir within one flush
+  if (!mirrorChecked?.has(dir)) {
+    assertNotHubMirror(dir);
+    mirrorChecked?.add(dir);
+  } // once per dir within one flush
   mkdirSync(dir, { recursive: true });
   const path = join(dir, `${item.id}.md`);
   let carried: { created?: string; extra: string[] } = { extra: [] };
-  try { carried = carriedFrontmatter(readFileSync(path, "utf-8")); } catch (e) { if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e; /* no file yet: nothing to carry */ }
+  try {
+    carried = carriedFrontmatter(readFileSync(path, "utf-8"));
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e; /* no file yet: nothing to carry */
+  }
   atomicWrite(path, renderWorkItem(item, body, revision ?? readWorkRevisions(roots).get(item.id as string) ?? 1, carried));
 }
 
@@ -454,7 +467,8 @@ export function appendWorkLedger(roots: KbRoots, events: WorkEvent[]): void {
       if (p) added.push(p);
     }
     // The fold of the file before our lines plus these lines is the fold after: keep it warm instead of a full refold on the next read.
-    if (postSig) ledgerCache.set(file, { sig: postSig, events: before.events.concat(added), ...(before.folded ? { folded: foldIncremental(added, before.folded) } : {}) });
+    if (postSig)
+      ledgerCache.set(file, { sig: postSig, events: before.events.concat(added), ...(before.folded ? { folded: foldIncremental(added, before.folded) } : {}) });
     else ledgerCache.delete(file);
   }
 }
@@ -503,7 +517,8 @@ function appendAndAdoptFold(tx: WorkTransaction, events: WorkEvent[]): void {
   appendWorkLedger(tx.roots, events);
   const memo = txFolds.get(tx);
   const entry = ledgerCacheOn ? ledgerCache.get(file) : undefined;
-  if (base && memo && entry && memo.base === base && memo.n === tx.events.length && entry.events.length === base.length + events.length) entry.folded = memo.state;
+  if (base && memo && entry && memo.base === base && memo.n === tx.events.length && entry.events.length === base.length + events.length)
+    entry.folded = memo.state;
 }
 
 /**
@@ -536,13 +551,15 @@ export function flushWorkTransaction(tx: WorkTransaction, hooks: { afterAppend?:
     const state = peekWorkState(tx.roots);
     mirrorChecked = new Set();
     try {
-    for (const id of touched) {
-      const item = state.get(id as WorkId);
-      if (!item) continue;
-      const body = tx.bodies.get(id) ?? resolveWorkItem(tx.roots, item.domain as string, id)?.body ?? "";
-      commitWorkItem(tx.roots, item, body, projected.get(id) ?? readWorkRevisions(tx.roots).get(id) ?? 1);
+      for (const id of touched) {
+        const item = state.get(id as WorkId);
+        if (!item) continue;
+        const body = tx.bodies.get(id) ?? resolveWorkItem(tx.roots, item.domain as string, id)?.body ?? "";
+        commitWorkItem(tx.roots, item, body, projected.get(id) ?? readWorkRevisions(tx.roots).get(id) ?? 1);
+      }
+    } finally {
+      mirrorChecked = undefined;
     }
-    } finally { mirrorChecked = undefined; }
   };
   // A write of content only (Record lines, body, a section) renders FIRST: the content is the payload, the ledger line only counts it, so a crash
   // in between keeps the content (a retry is harmless: Record lines dedupe by id) and the ETag stays the old one. A render failure then fails the call.

@@ -30,11 +30,37 @@ export function startWatchdog(o: WatchdogOptions): WatchdogHandle {
     cpuPct: o.cpuPct ?? WATCHDOG_DEFAULTS.cpuPct,
     cpuMinutes: o.cpuMinutes ?? WATCHDOG_DEFAULTS.cpuMinutes,
   };
-  const wd = new RunawayWatchdog({ list: listTagged, kill: realKill, now: Date.now, threadAlive: o.threadAlive, liveCmds: liveCmdIds, loadavg: os.loadavg, ownWolfd, wolfdAlive, protectedPids: () => [process.pid, process.ppid], ...(o.onKills ? { onKills: o.onKills } : {}) }, cfg);
-  const timer = setInterval(() => { try { wd.tick(); } catch { /* next tick retries */ } }, cfg.intervalS * 1000);
+  const wd = new RunawayWatchdog(
+    {
+      list: listTagged,
+      kill: realKill,
+      now: Date.now,
+      threadAlive: o.threadAlive,
+      liveCmds: liveCmdIds,
+      loadavg: os.loadavg,
+      ownWolfd,
+      wolfdAlive,
+      protectedPids: () => [process.pid, process.ppid],
+      ...(o.onKills ? { onKills: o.onKills } : {}),
+    },
+    cfg,
+  );
+  const timer = setInterval(() => {
+    try {
+      wd.tick();
+    } catch {
+      /* next tick retries */
+    }
+  }, cfg.intervalS * 1000);
   timer.unref();
   return {
-    turnEnd: (thread) => { try { wd.turnEnd(thread); } catch { /* the watchdog tick retries */ } },
+    turnEnd: (thread) => {
+      try {
+        wd.turnEnd(thread);
+      } catch {
+        /* the watchdog tick retries */
+      }
+    },
     state: () => wd.state(),
     stop: () => clearInterval(timer),
   };

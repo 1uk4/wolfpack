@@ -6,7 +6,6 @@ import { restatesParent, type TreeRules } from "../tree/tree-rules.js";
 import type { RebuildEntry, Namer, RebuildPlan } from "./rebuild-types.js";
 import type { Tree } from "./rebuild-tree.js";
 
-
 /** Members of a section removed from the tree go back to `parent` as direct entries. */
 export function foldBack(plan: LabelPlan, t: Tree, parent: Section, k: Section): void {
   for (const id of t.descendantIds(String(k.id))) {
@@ -21,17 +20,27 @@ export function foldBack(plan: LabelPlan, t: Tree, parent: Section, k: Section):
 
 /** Only for sections that already exist (reused): a new section without a real name is not split off. */
 function fallbackTitle(m: SectionMember[]): string {
-  return m.slice(0, 3).map((x) => {
-    const s = x.title.split(":")[0].split("—")[0].trim();
-    return s.length > 40 ? s.slice(0, 37) + "..." : s;
-  }).join(", ");
+  return m
+    .slice(0, 3)
+    .map((x) => {
+      const s = x.title.split(":")[0].split("—")[0].trim();
+      return s.length > 40 ? s.slice(0, 37) + "..." : s;
+    })
+    .join(", ");
 }
 
 /** The parts of a RebuildPlan the labelling pass reads and writes (labelNewSections builds just these for a sweep split). */
-export type LabelPlan = Pick<RebuildPlan, "domain" | "state" | "rejected" | "leftovers" | "splitChildren" | "unnamed" | "reused" | "noSubject" | "labelKept" | "initialTitles">;
+export type LabelPlan = Pick<
+  RebuildPlan,
+  "domain" | "state" | "rejected" | "leftovers" | "splitChildren" | "unnamed" | "reused" | "noSubject" | "labelKept" | "initialTitles"
+>;
 
 export async function labelTree(
-  plan: LabelPlan, t: Tree, byEntry: Map<string, RebuildEntry>, namer: Namer, rules: TreeRules,
+  plan: LabelPlan,
+  t: Tree,
+  byEntry: Map<string, RebuildEntry>,
+  namer: Namer,
+  rules: TreeRules,
   notify?: (m: string) => void,
 ): Promise<void> {
   const maxDepth = Math.max(0, ...plan.state.sections.map((s) => s.depth));
@@ -59,14 +68,26 @@ export async function labelTree(
       plan.noSubject.delete(String(sec.id));
       try {
         if (sec.depth > SECTION_TREE.llmNamingMaxDepth) throw new Error("auto");
-        const r = await namer({ members, depth: sec.depth, maxDepth, domain: plan.domain, parentTitle: parent?.title, siblingSummaries: done.slice(), forbidden, fixedTitle: forbidden ? undefined : plan.initialTitles.get(String(sec.id)) });
+        const r = await namer({
+          members,
+          depth: sec.depth,
+          maxDepth,
+          domain: plan.domain,
+          parentTitle: parent?.title,
+          siblingSummaries: done.slice(),
+          forbidden,
+          fixedTitle: forbidden ? undefined : plan.initialTitles.get(String(sec.id)),
+        });
         sec.title = r.title.trim() || fallbackTitle(members);
         if (!r.title.trim()) plan.noSubject.add(String(sec.id));
         sec.summary = r.summary;
       } catch (err) {
         sec.title = fallbackTitle(members);
         plan.noSubject.add(String(sec.id));
-        if ((err as Error).message !== "auto") { plan.unnamed.push(String(sec.id)); notify?.(`label failed for ${sec.id}: ${(err as Error).message}`); }
+        if ((err as Error).message !== "auto") {
+          plan.unnamed.push(String(sec.id));
+          notify?.(`label failed for ${sec.id}: ${(err as Error).message}`);
+        }
       }
       sec.dirty = false;
       sec.memberCountAtLastLabel = sec.memberCount;
@@ -85,7 +106,8 @@ export async function labelTree(
       for (const k of splitKids) {
         if (plan.noSubject.has(String(k.id))) {
           notify?.(`split child ${k.id} has no subject (the namer failed); folding it back`);
-          bad.push(k); reasonOf.set(String(k.id), "child-has-no-subject");
+          bad.push(k);
+          reasonOf.set(String(k.id), "child-has-no-subject");
           continue;
         }
         if (!restatesParent(k.title, parent.title, rules)) continue;
@@ -94,7 +116,8 @@ export async function labelTree(
         plan.labelKept.delete(String(k.id));
         await ask(k, [parent.title, first]);
         if (plan.noSubject.has(String(k.id))) {
-          bad.push(k); reasonOf.set(String(k.id), "child-has-no-subject");
+          bad.push(k);
+          reasonOf.set(String(k.id), "child-has-no-subject");
         } else if (restatesParent(k.title, parent.title, rules)) {
           notify?.(`split rejected for ${k.id}: "${k.title}" still restates "${parent.title}"`);
           bad.push(k);
@@ -106,8 +129,11 @@ export async function labelTree(
           const reason = reasonOf.get(String(k.id)) ?? (bad.includes(k) ? "child-label-restates-parent" : "too-few-children-left");
           foldBack(plan, t, parent, k);
           plan.rejected.push({
-            sectionId: String(parent.id), n: t.subtree(String(parent.id)).length, reason,
-            detail: { parent: parent.title, child: k.title } });
+            sectionId: String(parent.id),
+            n: t.subtree(String(parent.id)).length,
+            reason,
+            detail: { parent: parent.title, child: k.title },
+          });
         }
         if (fold === splitKids) plan.leftovers.delete(String(parent.id));
         t.normalize();
@@ -119,7 +145,10 @@ export async function labelTree(
       if (kids.length) await labelGroup(kids, sec);
     }
   }
-  await labelGroup(t.st.sections.filter((s) => s.parent === null), null);
+  await labelGroup(
+    t.st.sections.filter((s) => s.parent === null),
+    null,
+  );
 }
 
 export function rootTitleId(plan: LabelPlan, id: string): string {
@@ -127,4 +156,3 @@ export function rootTitleId(plan: LabelPlan, id: string): string {
   for (let g = 0; cur && cur.parent && g < 64; g++) cur = plan.state.sections.find((s) => String(s.id) === String(cur!.parent));
   return cur ? String(cur.id) : id;
 }
-

@@ -105,7 +105,9 @@ describe("strip the section: line", () => {
       const lines = warn.mock.calls.map((c) => String(c[0]));
       expect(lines.filter((l) => l.includes("a-bad-00"))).toHaveLength(1);
       expect(lines).toHaveLength(20);
-    } finally { warn.mockRestore(); }
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it("strips a CRLF file and a file with a byte-order mark", async () => {
@@ -133,7 +135,10 @@ describe("strip the section: line", () => {
   it("a patch that throws is reported with the entry id and the backup dir, and the entries already stripped are kept", async () => {
     let n = 0;
     const flaky: Pick<SweepWriter, "patchEntry"> = {
-      patchEntry: (r, d, id, c) => { if (++n === 2) throw new Error("stale write: changed"); return defaultSweepWriter.patchEntry(r, d, id, c); },
+      patchEntry: (r, d, id, c) => {
+        if (++n === 2) throw new Error("stale write: changed");
+        return defaultSweepWriter.patchEntry(r, d, id, c);
+      },
     };
     expect(await run(flaky)).toBe(1);
     const bdir = join(roots.denLocal, STRIP_BACKUP_DIR, "2026-12-01T00-00-00Z");

@@ -23,7 +23,16 @@
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { contentHash, type KbRoots } from "@wolfpack/kb-store/shared";
-import { KB_COMMIT_BODY_LIMIT, KB_DEN_DOMAIN, KB_SYNC_PATH, type KbChangesResponse, type KbCommitResponse, type KbManifestDiffResponse, type KbManifestResponse, type KbSyncFile } from "@wolfpack/protocol";
+import {
+  KB_COMMIT_BODY_LIMIT,
+  KB_DEN_DOMAIN,
+  KB_SYNC_PATH,
+  type KbChangesResponse,
+  type KbCommitResponse,
+  type KbManifestDiffResponse,
+  type KbManifestResponse,
+  type KbSyncFile,
+} from "@wolfpack/protocol";
 import { DEFAULT_RETENTION, KB_REV_DIR, type KbRetention } from "@wolfpack/kb-read";
 import { HubError } from "../../server/errors.js";
 import { createSyncFilePort, type SyncFilePort } from "../../ports/sync-files.js";
@@ -44,7 +53,12 @@ export interface RevisionRow {
 }
 /** ns-resolution stat (bigint) incl. ctime: a same-size rewrite with a restored mtime still moves ctime. */
 type Stat = { mtimeNs: bigint; ctimeNs: bigint; size: bigint; ino: bigint };
-const statOf = (st: { mtimeNs: bigint; ctimeNs: bigint; size: bigint; ino: bigint }): Stat => ({ mtimeNs: st.mtimeNs, ctimeNs: st.ctimeNs, size: st.size, ino: st.ino });
+const statOf = (st: { mtimeNs: bigint; ctimeNs: bigint; size: bigint; ino: bigint }): Stat => ({
+  mtimeNs: st.mtimeNs,
+  ctimeNs: st.ctimeNs,
+  size: st.size,
+  ino: st.ino,
+});
 const sameStat = (a: Stat, b: Stat) => a.mtimeNs === b.mtimeNs && a.ctimeNs === b.ctimeNs && a.size === b.size && a.ino === b.ino;
 const missing = (e: unknown) => ["ENOENT", "ENOTDIR"].includes((e as NodeJS.ErrnoException).code ?? "");
 interface Dom {
@@ -176,7 +190,8 @@ export function createKbRevisions(opts: KbRevisionsOptions) {
       fsyncDir(opts.dataDir);
     }
   }
-  const writeManifest = (d: string, s: Dom) => writeDurable(join(dirOf(d), "manifest.json"), JSON.stringify({ v: 1, rev: s.rev, files: Object.fromEntries(s.files) }));
+  const writeManifest = (d: string, s: Dom) =>
+    writeDurable(join(dirOf(d), "manifest.json"), JSON.stringify({ v: 1, rev: s.rev, files: Object.fromEntries(s.files) }));
   const writeState = (d: string, s: Dom) => writeDurable(join(dirOf(d), "state.json"), JSON.stringify({ v: 1, epoch: s.epoch, rev: s.rev, floor: s.floor }));
   const rewriteRows = (d: string, rows: RevisionRow[]) => writeDurable(join(dirOf(d), "changes.jsonl"), rows.map(rowLine).join(""));
 
@@ -258,7 +273,11 @@ export function createKbRevisions(opts: KbRevisionsOptions) {
       if (from < s.rev) {
         const todo = rows.filter((r) => r.rev > from);
         if (todo.length !== s.rev - from || todo[0]?.rev !== from + 1) rebuilt = true;
-        else for (const r of todo) r.op === "delete" ? s.files.delete(r.path) : s.files.set(r.path, r.contentHash!);
+        else
+          for (const r of todo) {
+            if (r.op === "delete") s.files.delete(r.path);
+            else s.files.set(r.path, r.contentHash!);
+          }
       }
     } else if (s.rev > 0 || state) rebuilt = true;
     if (rebuilt) {
@@ -479,7 +498,14 @@ export function createKbRevisions(opts: KbRevisionsOptions) {
 
   function changesSince(d: string, since: number, epoch?: string, maxBytes = KB_COMMIT_BODY_LIMIT): KbChangesResponse {
     const s = need(d);
-    const reset = (reason: "below_floor" | "epoch_mismatch" | "ahead_of_hub"): KbChangesResponse => ({ status: "reset", domain: d, epoch: s.epoch, reason, floor: s.floor, revision: s.rev });
+    const reset = (reason: "below_floor" | "epoch_mismatch" | "ahead_of_hub"): KbChangesResponse => ({
+      status: "reset",
+      domain: d,
+      epoch: s.epoch,
+      reason,
+      floor: s.floor,
+      revision: s.rev,
+    });
     if (epoch !== undefined && epoch !== s.epoch) return reset("epoch_mismatch");
     if (since > s.rev) return reset("ahead_of_hub");
     if (since < s.floor) return reset("below_floor");
@@ -549,8 +575,7 @@ export function createKbRevisions(opts: KbRevisionsOptions) {
     timer = setInterval(() => {
       if (scanning) return;
       scanning = true;
-      void opts
-        .exclusive!(() => scan())
+      void opts.exclusive!(() => scan())
         .catch((e) => console.error("hubd: kb poll failed:", e))
         .finally(() => (scanning = false));
     }, ms);

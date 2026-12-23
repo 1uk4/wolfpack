@@ -17,13 +17,24 @@ const engine = {
   call: async (step: string, schema: { parse: (v: unknown) => unknown }) => {
     if (step === "classifyToSection") return schema.parse({ section: "NEW", confidence: "low" });
     if (step === "matchSubject") return schema.parse({ match: "new", reason: "different" });
-    return schema.parse({ title: "Topic", kind: { type: "fact" }, summary: "s", detail: "d", confidence: "high", facets: {}, properties: {}, proposedRelations: [] });
+    return schema.parse({
+      title: "Topic",
+      kind: { type: "fact" },
+      summary: "s",
+      detail: "d",
+      confidence: "high",
+      facets: {},
+      properties: {},
+      proposedRelations: [],
+    });
   },
   usage: { summarize: () => ({}) },
 } as unknown as Engine;
 
 const dirs: string[] = [];
-afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
+afterEach(() => {
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
 
 function setup(lane: string): KbRoots {
   const base = mkdtempSync(join(tmpdir(), "kb-writer-"));
@@ -33,18 +44,36 @@ function setup(lane: string): KbRoots {
   mkdirSync(join(roots.opsRoot, "ledger"), { recursive: true });
   mkdirSync(roots.kbBase, { recursive: true });
   writeFileSync(join(roots.kbBase, "workspaces.json"), JSON.stringify({ workspaces: [{ name: "sj" }] })); // the declared set KbSync writes
-  writeFileSync(join(roots.opsRoot, lane, "w1", "t.md"), `---\nfrom: w1\nden_topic_id: t\ncontent_hash: c0de\nprev_hash: null\ndomain_hint: sj\n---\n\n# A title\n\nbody\n`);
+  writeFileSync(
+    join(roots.opsRoot, lane, "w1", "t.md"),
+    `---\nfrom: w1\nden_topic_id: t\ncontent_hash: c0de\nprev_hash: null\ndomain_hint: sj\n---\n\n# A title\n\nbody\n`,
+  );
   return roots;
 }
-const ctx = (roots: KbRoots, extra: object = {}) => ({ engine, roots, getEmbedder: () => ({ embed: async () => [1, 0, 0] }), loadEntryVectors: async () => [], ...extra }) as any;
-const tree = (dir: string): string[] => (existsSync(dir) ? readdirSync(dir, { recursive: true }).map(String).filter((f) => !f.endsWith("cache.jsonl")).sort() : []);
+const ctx = (roots: KbRoots, extra: object = {}) =>
+  ({ engine, roots, getEmbedder: () => ({ embed: async () => [1, 0, 0] }), loadEntryVectors: async () => [], ...extra }) as any;
+const tree = (dir: string): string[] =>
+  existsSync(dir)
+    ? readdirSync(dir, { recursive: true })
+        .map(String)
+        .filter((f) => !f.endsWith("cache.jsonl"))
+        .sort()
+    : [];
 
 describe("sweep write hook", () => {
   it("the default writer and an explicit pass-through writer give the same result", async () => {
     const a = setup("inbox");
     const b = setup("inbox");
     const calls: string[] = [];
-    const spy = Object.fromEntries(Object.entries(defaultSweepWriter).map(([k, fn]) => [k, (...args: unknown[]) => { calls.push(k); return (fn as (...a: unknown[]) => unknown)(...args); }])) as unknown as SweepWriter;
+    const spy = Object.fromEntries(
+      Object.entries(defaultSweepWriter).map(([k, fn]) => [
+        k,
+        (...args: unknown[]) => {
+          calls.push(k);
+          return (fn as (...a: unknown[]) => unknown)(...args);
+        },
+      ]),
+    ) as unknown as SweepWriter;
     const ra = await sweep(ctx(a));
     const rb = await sweep(ctx(b, { writer: spy }));
     expect(rb).toEqual(ra);
@@ -53,7 +82,8 @@ describe("sweep write hook", () => {
     expect(readdirSync(join(b.opsRoot, "receipts", "w1"))).toHaveLength(1);
     expect(readLedger(b).map((e) => (e as { t: string }).t)).toEqual(readLedger(a).map((e) => (e as { t: string }).t));
     // every kind of write went through the hook
-    for (const k of ["commitEntry", "appendLedger", "writeSectionsMerged", "renderDomain", "renderRegistry", "writeReceipt", "markProcessed"]) expect(calls).toContain(k);
+    for (const k of ["commitEntry", "appendLedger", "writeSectionsMerged", "renderDomain", "renderRegistry", "writeReceipt", "markProcessed"])
+      expect(calls).toContain(k);
   });
 
   it("does not append its mid-sweep events to the ledger array the caller handed in", async () => {
@@ -66,7 +96,12 @@ describe("sweep write hook", () => {
 
   it("reads another lane and leaves the item in place when a writer throws", async () => {
     const r = setup("contributions");
-    const boom: SweepWriter = { ...defaultSweepWriter, commitEntry: () => { throw new Error("conflict"); } };
+    const boom: SweepWriter = {
+      ...defaultSweepWriter,
+      commitEntry: () => {
+        throw new Error("conflict");
+      },
+    };
     const res = await sweep(ctx(r, { lane: "contributions", writer: boom }));
     expect(res.errors).toBe(1);
     expect(res.failures[0].reason).toContain("conflict");
@@ -145,7 +180,15 @@ describe("curator lease", () => {
     expect(countPending(r.opsRoot).total).toBe(1);
     hub.release();
     let seen: string | undefined;
-    const ran = await runSweepTick({ roots: r, createEngine: () => engine, getEmbedder: () => ({ embed: async () => [1, 0, 0], shouldCompact: () => false, compact: () => 0 }) as any, notePoster: null, notify: () => { seen ??= freshLease(join(r.opsRoot, "inbox"))?.owner; } });
+    const ran = await runSweepTick({
+      roots: r,
+      createEngine: () => engine,
+      getEmbedder: () => ({ embed: async () => [1, 0, 0], shouldCompact: () => false, compact: () => 0 }) as any,
+      notePoster: null,
+      notify: () => {
+        seen ??= freshLease(join(r.opsRoot, "inbox"))?.owner;
+      },
+    });
     expect(ran.outcome).toBe("ran");
     expect(seen).toBe("wolf");
     expect(existsSync(leaseFile(join(r.opsRoot, "inbox")))).toBe(false);
@@ -160,9 +203,17 @@ describe("curator lease", () => {
 });
 
 describe("curator lease races", () => {
-  const lease = (d: string, o: object = {}) => writeFileSync(leaseFile(d), JSON.stringify({ owner: "wolf", pid: process.pid + 99999, host: "elsewhere", at: "x", ...o }));
-  const old = (d: string, ms = LEASE_STALE_MS + 1000) => { const t = new Date(Date.now() - ms); utimesSync(leaseFile(d), t, t); };
-  const mk = () => { const d = mkdtempSync(join(tmpdir(), "kb-lease-")); dirs.push(d); return d; };
+  const lease = (d: string, o: object = {}) =>
+    writeFileSync(leaseFile(d), JSON.stringify({ owner: "wolf", pid: process.pid + 99999, host: "elsewhere", at: "x", ...o }));
+  const old = (d: string, ms = LEASE_STALE_MS + 1000) => {
+    const t = new Date(Date.now() - ms);
+    utimesSync(leaseFile(d), t, t);
+  };
+  const mk = () => {
+    const d = mkdtempSync(join(tmpdir(), "kb-lease-"));
+    dirs.push(d);
+    return d;
+  };
 
   it("an empty / unreadable lease is HELD inside the grace period, stale after it (no takeover of a half-written file)", () => {
     const d = mk();
@@ -241,7 +292,12 @@ describe("curator lease races", () => {
     const d = mk();
     lease(d);
     old(d);
-    const got = acquireLease([d], "hub", { afterJudgedStale: () => { const t = new Date(); utimesSync(leaseFile(d), t, t); } }); // the holder beats
+    const got = acquireLease([d], "hub", {
+      afterJudgedStale: () => {
+        const t = new Date();
+        utimesSync(leaseFile(d), t, t);
+      },
+    }); // the holder beats
     expect(got).toBeNull();
     expect(JSON.parse(readFileSync(leaseFile(d), "utf-8")).pid).toBe(process.pid + 99999); // untouched
     expect(existsSync(`${leaseFile(d)}.takeover`)).toBe(false);
@@ -273,7 +329,12 @@ describe("curator lease races", () => {
     for (let i = 0; i < 3; i++) await runSweepTick({ roots: r, createEngine: () => engine, notify: (m) => notes.push(m) });
     expect(notes.filter((m) => m.includes("skipped"))).toHaveLength(1);
     hub.release();
-    await runSweepTick({ roots: r, createEngine: () => engine, getEmbedder: () => ({ embed: async () => [1, 0, 0], shouldCompact: () => false, compact: () => 0 }) as any, notePoster: null });
+    await runSweepTick({
+      roots: r,
+      createEngine: () => engine,
+      getEmbedder: () => ({ embed: async () => [1, 0, 0], shouldCompact: () => false, compact: () => 0 }) as any,
+      notePoster: null,
+    });
     const hub2 = acquireLease([join(r.opsRoot, "contributions")], "hub")!;
     await runSweepTick({ roots: r, createEngine: () => engine, notify: (m) => notes.push(m) });
     expect(notes.filter((m) => m.includes("skipped"))).toHaveLength(2); // announced again after the state changed
@@ -284,7 +345,16 @@ describe("curator lease races", () => {
     const r = setup("inbox");
     const hub = acquireLease([join(r.opsRoot, "contributions")], "hub")!;
     let owner: string | undefined;
-    await runSweepTick({ roots: r, createEngine: () => engine, leaseOwner: "none", getEmbedder: () => ({ embed: async () => [1, 0, 0], shouldCompact: () => false, compact: () => 0 }) as any, notePoster: null, notify: () => { owner ??= freshLease(join(r.opsRoot, "inbox"))?.owner; } });
+    await runSweepTick({
+      roots: r,
+      createEngine: () => engine,
+      leaseOwner: "none",
+      getEmbedder: () => ({ embed: async () => [1, 0, 0], shouldCompact: () => false, compact: () => 0 }) as any,
+      notePoster: null,
+      notify: () => {
+        owner ??= freshLease(join(r.opsRoot, "inbox"))?.owner;
+      },
+    });
     expect(owner).toBeUndefined();
     hub.release();
   });
@@ -298,11 +368,37 @@ describe("idle tick heals membership", () => {
     mkdirSync(eDir, { recursive: true });
     writeFileSync(join(eDir, "e1.md"), "---\nid: e1\ndomain: sj\ntitle: E1\nsection: sec-sj-a\n---\nbody\n");
     writeFileSync(join(eDir, "e2.md"), "---\nid: e2\ndomain: sj\ntitle: E2\nsection: sec-sj-a\n---\nbody\n");
-    writeSections(r, [{ id: "sec-sj-a", domain: "sj", parent: null, depth: 0, label: "a", title: "A", centroid: [], memberCount: 2, childIds: [], summary: "", summaryHash: "", dirty: false, memberCountAtLastLabel: 2, created: "2026-10-01", updated: "2026-10-01" } as never]);
+    writeSections(r, [
+      {
+        id: "sec-sj-a",
+        domain: "sj",
+        parent: null,
+        depth: 0,
+        label: "a",
+        title: "A",
+        centroid: [],
+        memberCount: 2,
+        childIds: [],
+        summary: "",
+        summaryHash: "",
+        dirty: false,
+        memberCountAtLastLabel: 2,
+        created: "2026-10-01",
+        updated: "2026-10-01",
+      } as never,
+    ]);
     await sweep(ctx(r));
     const after = readSections(r);
     expect(after[0]!.entryIds).toEqual(["e1", "e2"]);
-    expect(checkMembership([{ id: "e1", section: "sec-sj-a" }, { id: "e2", section: "sec-sj-a" }], after)).toEqual([]);
+    expect(
+      checkMembership(
+        [
+          { id: "e1", section: "sec-sj-a" },
+          { id: "e2", section: "sec-sj-a" },
+        ],
+        after,
+      ),
+    ).toEqual([]);
     const m1 = statSync(sectionsFile(r)).mtimeMs;
     await new Promise((res) => setTimeout(res, 20));
     await sweep(ctx(r));

@@ -7,8 +7,16 @@ import { createChangeTracker } from "./index.js";
 
 let t: TempRepo | undefined;
 const dens: string[] = [];
-afterEach(() => { t?.cleanup(); t = undefined; for (const d of dens.splice(0)) rmSync(d, { recursive: true, force: true }); });
-const den = () => { const d = mkdtempSync(join(tmpdir(), "chg-den-")); dens.push(d); return d; };
+afterEach(() => {
+  t?.cleanup();
+  t = undefined;
+  for (const d of dens.splice(0)) rmSync(d, { recursive: true, force: true });
+});
+const den = () => {
+  const d = mkdtempSync(join(tmpdir(), "chg-den-"));
+  dens.push(d);
+  return d;
+};
 
 describe("git adapter", () => {
   it("summarises committed, modified and untracked files against the base and reads work ids from commits", async () => {

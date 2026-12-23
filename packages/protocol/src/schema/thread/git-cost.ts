@@ -29,15 +29,17 @@ export type WorkspaceStatus = z.infer<typeof WorkspaceStatusSchema>;
  */
 export const ThreadGitSchema = z.union([
   z.object({ worktree: z.null() }).strict(),
-  z.object({
-    branch: z.string(),
-    base: z.string().optional(),
-    ahead: z.number().int().nonnegative(),
-    behind: z.number().int().nonnegative(),
-    dirty: z.boolean(),
-    changed: z.number().int().nonnegative(),
-    head: z.object({ sha: z.string(), subject: z.string() }).strict().nullable(),
-  }).strict(),
+  z
+    .object({
+      branch: z.string(),
+      base: z.string().optional(),
+      ahead: z.number().int().nonnegative(),
+      behind: z.number().int().nonnegative(),
+      dirty: z.boolean(),
+      changed: z.number().int().nonnegative(),
+      head: z.object({ sha: z.string(), subject: z.string() }).strict().nullable(),
+    })
+    .strict(),
 ]);
 export type ThreadGit = z.infer<typeof ThreadGitSchema>;
 /**
@@ -45,20 +47,22 @@ export type ThreadGit = z.infer<typeof ThreadGitSchema>;
  * `usd` is null when no call carried a cost). `partial` is true when the ledger was too large to read whole and older rows are
  * left out. `since` is the earliest counted call (absent with no calls).
  */
-export const ThreadCostSchema = z.object({
-  input: z.number().nonnegative(),
-  output: z.number().nonnegative(),
-  cacheRead: z.number().nonnegative(),
-  cacheWrite: z.number().nonnegative(),
-  calls: z.number().int().nonnegative(),
-  usd: z.number().nullable(),
-  /** `usd` split by billing (absent from older wolves): real API spend, subscription estimate, other providers. Never sum them. */
-  apiUsd: z.number().nonnegative().optional(),
-  notionalUsd: z.number().nonnegative().optional(),
-  otherUsd: z.number().nonnegative().optional(),
-  partial: z.boolean(),
-  since: IsoSchema.optional(),
-}).strict();
+export const ThreadCostSchema = z
+  .object({
+    input: z.number().nonnegative(),
+    output: z.number().nonnegative(),
+    cacheRead: z.number().nonnegative(),
+    cacheWrite: z.number().nonnegative(),
+    calls: z.number().int().nonnegative(),
+    usd: z.number().nullable(),
+    /** `usd` split by billing (absent from older wolves): real API spend, subscription estimate, other providers. Never sum them. */
+    apiUsd: z.number().nonnegative().optional(),
+    notionalUsd: z.number().nonnegative().optional(),
+    otherUsd: z.number().nonnegative().optional(),
+    partial: z.boolean(),
+    since: IsoSchema.optional(),
+  })
+  .strict();
 export type ThreadCost = z.infer<typeof ThreadCostSchema>;
 // ---- /header git tree ---------------------------------------------------------------------------------------------
 

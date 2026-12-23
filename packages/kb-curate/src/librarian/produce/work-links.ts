@@ -24,7 +24,7 @@ import { appendState, writeStateAtomic, readState } from "../state/curator-state
 import type { KbRoots } from "@wolfpack/kb-store/shared";
 
 import { type WorkLink, linkNote } from "@wolfpack/work";
-export { workIdOfTopic, parseKbNotes,  type WorkLink } from "@wolfpack/work";
+export { workIdOfTopic, parseKbNotes, type WorkLink } from "@wolfpack/work";
 
 const queueFile = (roots: KbRoots) => join(roots.denLocal, "work-links.jsonl");
 
@@ -68,7 +68,8 @@ export function httpNotePoster(
     token,
     client: "kb/1.0.0",
     // The wolf is a hint for a host that runs several wolves; the hub checks it against the token's host.
-    fetch: (url, init) => fetchImpl(url, { ...init, headers: { ...(init?.headers as Record<string, string> | undefined), ...(wolf ? { "X-Wolf": wolf } : {}) } }),
+    fetch: (url, init) =>
+      fetchImpl(url, { ...init, headers: { ...(init?.headers as Record<string, string> | undefined), ...(wolf ? { "X-Wolf": wolf } : {}) } }),
     requestTimeoutMs: 10_000,
   });
   return async (workId, text) => {
@@ -87,11 +88,7 @@ export function httpNotePoster(
  * (the rest stay queued); a note for a deleted item is dropped. Returns what
  * was sent and what remains. Callers hold the KB lock (the file has one writer).
  */
-export async function flushWorkLinks(
-  roots: KbRoots,
-  post: NotePoster | null,
-  notify?: (msg: string) => void,
-): Promise<{ sent: number; pending: number }> {
+export async function flushWorkLinks(roots: KbRoots, post: NotePoster | null, notify?: (msg: string) => void): Promise<{ sent: number; pending: number }> {
   const queued = pendingWorkLinks(roots);
   if (queued.length === 0 || !post) return { sent: 0, pending: queued.length };
   let sent = 0;

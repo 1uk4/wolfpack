@@ -35,7 +35,17 @@ import { z } from "zod";
 import type { RECORD_LINE_KINDS } from "@wolfpack/protocol";
 import { LlmInfraError, WORK_RECORD_SYSTEM, type Engine } from "@wolfpack/engine";
 import type { PendingCause, WorkPendingState } from "./work-pending.js";
-import { formatSources, lineRef, noComments, numberRecordLines, parseRecordLines, stripSources, SOURCE_CAP, type RecordLine, type SourceRef } from "@wolfpack/work/node";
+import {
+  formatSources,
+  lineRef,
+  noComments,
+  numberRecordLines,
+  parseRecordLines,
+  stripSources,
+  SOURCE_CAP,
+  type RecordLine,
+  type SourceRef,
+} from "@wolfpack/work/node";
 
 // ── the Record section of a document ─────────────────────────────────────────
 
@@ -190,7 +200,11 @@ export interface FeatureViewTask {
 function recordTail(body: string, max: number): string[] {
   const rec = extractRecord(stripSources(body));
   if (!rec) return [];
-  const lines = rec.split("\n").slice(1).map((l) => l.trim()).filter((l) => l.startsWith("- "));
+  const lines = rec
+    .split("\n")
+    .slice(1)
+    .map((l) => l.trim())
+    .filter((l) => l.startsWith("- "));
   const out: string[] = [];
   let used = 0;
   for (let i = lines.length - 1; i >= 0; i--) {
@@ -236,7 +250,10 @@ export function renderFeatureView(feature: { title: string; body: string }, task
 // ── the Record's shape ───────────────────────────────────────────────────────
 
 /** Refs the model names for a line: `o2` a new observation, `r3` an existing Record line. Null counts as absent. */
-const From = z.array(z.string()).nullish().transform((f) => f ?? []);
+const From = z
+  .array(z.string())
+  .nullish()
+  .transform((f) => f ?? []);
 
 /** A bullet is a plain string (older answers) or `{text, from}`. */
 const Item = z.union([z.string().min(1), z.object({ text: z.string().min(1), from: From })]);
@@ -263,7 +280,11 @@ function flatten(r: WorkRecord): FlatItem[] {
   const plain = (group: FlatItem["group"], items: Array<z.input<typeof Item>>): FlatItem[] =>
     items.map((i) => (typeof i === "string" ? { group, text: one(i), from: [] } : { group, text: one(i.text), from: i.from ?? [] }));
   return [
-    ...(r.decisions ?? []).map((d): FlatItem => ({ group: "Decisions", text: d.why?.trim() ? `${one(d.decision)} — why: ${one(d.why)}` : one(d.decision), from: d.from ?? [] })),
+    ...(r.decisions ?? []).map((d): FlatItem => ({
+      group: "Decisions",
+      text: d.why?.trim() ? `${one(d.decision)} — why: ${one(d.why)}` : one(d.decision),
+      from: d.from ?? [],
+    })),
     ...plain("Changes", r.changes ?? []),
     ...plain("Findings", r.findings ?? []),
     ...plain("Problems & fixes", r.problems ?? []),
@@ -289,14 +310,27 @@ function renderLines(lines: RenderedLine[], withSources: boolean): string {
 
 /** Render the fixed layout without sources; empty groups are left out, order is fixed. */
 export function renderRecord(r: WorkRecord): string {
-  return renderLines(flatten(r).map((i) => ({ group: i.group, text: i.text, sources: [], batch: false })), false);
+  return renderLines(
+    flatten(r).map((i) => ({ group: i.group, text: i.text, sources: [], batch: false })),
+    false,
+  );
 }
 
-const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const norm = (t: string) =>
+  t
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
 
-const words = (t: string) => new Set(norm(t).split(" ").filter((w) => w.length > 2));
+const words = (t: string) =>
+  new Set(
+    norm(t)
+      .split(" ")
+      .filter((w) => w.length > 2),
+  );
 function similarity(a: string, b: string): number {
-  const x = words(a), y = words(b);
+  const x = words(a),
+    y = words(b);
   if (!x.size || !y.size) return 0;
   let both = 0;
   for (const w of x) if (y.has(w)) both++;
@@ -325,23 +359,41 @@ export function resolveSources(r: WorkRecord, current: RecordLine[], batch: Sour
     const add = (refs: SourceRef[]) => {
       for (const ref of refs) if (!sources.some((s) => s.id === ref.id)) sources.push(ref);
     };
-    const carry = (l: RecordLine) => { add(l.sources); batchLevel ||= l.batch; more += l.more; };
+    const carry = (l: RecordLine) => {
+      add(l.sources);
+      batchLevel ||= l.batch;
+      more += l.more;
+    };
     for (const f of it.from) {
       const m = /^\[?([ro])(\d+)\]?$/i.exec(f.trim());
       if (!m) continue;
       const n = Number(m[2]) - 1;
-      if (m[1].toLowerCase() === "o" && batch[n]) { mappedO = true; add([batch[n]]); }
-      else if (m[1].toLowerCase() === "r" && current[n]) { mappedR = true; carry(current[n]); }
+      if (m[1].toLowerCase() === "o" && batch[n]) {
+        mappedO = true;
+        add([batch[n]]);
+      } else if (m[1].toLowerCase() === "r" && current[n]) {
+        mappedR = true;
+        carry(current[n]);
+      }
     }
     if (!mappedR) {
       const same = byText.get(norm(text));
-      if (same) { carry(same); usedBatch = true; } // unchanged: its own sources are the whole story
+      if (same) {
+        carry(same);
+        usedBatch = true;
+      } // unchanged: its own sources are the whole story
       else {
-        const near = current.filter((l) => l.group === it.group).map((l) => [l, similarity(l.text, text)] as const).sort((a, b) => b[1] - a[1])[0];
+        const near = current
+          .filter((l) => l.group === it.group)
+          .map((l) => [l, similarity(l.text, text)] as const)
+          .sort((a, b) => b[1] - a[1])[0];
         if (near && near[1] >= REWORD_MIN) carry(near[0]); // a rewording keeps the line it replaced
       }
     }
-    if (!mappedO && !mappedR && !usedBatch) { add(batch); batchLevel = true; }
+    if (!mappedO && !mappedR && !usedBatch) {
+      add(batch);
+      batchLevel = true;
+    }
     const dropped = Math.max(0, sources.length - SOURCE_CAP);
     return { group: it.group, text, sources: sources.slice(-SOURCE_CAP), batch: batchLevel, more: more + dropped };
   });
@@ -359,7 +411,7 @@ export function recordLines(body: string): RecordLine[] {
   return rec ? parseRecordLines(rec) : [];
 }
 
-export {   type RecordLine, type SourceRef };
+export { type RecordLine, type SourceRef };
 
 /** Last resort over the cap: drop the last bullet of the fullest group until it fits. */
 function trimToCap(r: WorkRecord, cap: number): WorkRecord {
@@ -397,7 +449,11 @@ export interface WorkRecordItem {
 
 /** A Work API refusal: the HTTP status and the hub's own message. */
 export class WorkApiError extends Error {
-  constructor(public status: number, message: string, public code?: string) {
+  constructor(
+    public status: number,
+    message: string,
+    public code?: string,
+  ) {
     super(message);
     this.name = "WorkApiError";
   }
@@ -407,12 +463,15 @@ export class WorkApiError extends Error {
 export type RecordLineKind = (typeof RECORD_LINE_KINDS)[number];
 
 /** A line for `appendRecord` (the hub's `recordAppend` line): `at` ISO time, `src` label, `kind` (the protocol's line kind), one-line `text` (<= 240), source `ids` (at least one). */
-export interface RecordAppendLine { at: string; src: string; kind: RecordLineKind; text: string; ids: string[] }
+export interface RecordAppendLine {
+  at: string;
+  src: string;
+  kind: RecordLineKind;
+  text: string;
+  ids: string[];
+}
 
-export type AppendRecordResult =
-  | { ok: true }
-  | { ok: false; code: "log_full" }
-  | { ok: false; code: "archived" | "forbidden" | "error"; message: string };
+export type AppendRecordResult = { ok: true } | { ok: false; code: "log_full" } | { ok: false; code: "archived" | "forbidden" | "error"; message: string };
 
 /** Hub Record caps (hubd RECORD_CAP_TASK / RECORD_CAP_FEATURE). */
 export const APPEND_CAP_TASK = RECORD_CAP_TASK;
@@ -421,7 +480,10 @@ export const APPEND_CAP_FEATURE = RECORD_CAP_FEATURE;
 /** Deterministic key for a batch: the item plus its sorted line ids (line text when a line has none), so a retry of the same lines replays. */
 function appendKey(id: string, lines: RecordAppendLine[]): string {
   const parts = lines.map((l) => (l.ids.length ? [...l.ids].sort().join(",") : `t:${l.text}`)).sort();
-  return `ra:${createHash("sha256").update(`${id}\n${parts.join("\n")}`).digest("hex").slice(0, 40)}`;
+  return `ra:${createHash("sha256")
+    .update(`${id}\n${parts.join("\n")}`)
+    .digest("hex")
+    .slice(0, 40)}`;
 }
 
 export interface WorkRecordStore {
@@ -446,8 +508,13 @@ export class HttpWorkRecordStore implements WorkRecordStore {
   private wolf: string | undefined;
 
   /** `wolf`: the acting wolf sent as X-Wolf on the shared token; defaults to WOLF_NAME. `null`: the token is the wolf's own, send none (decision 0043). */
-  constructor(endpoint?: string, token?: string, private fetchImpl: typeof fetch = fetch, wolf?: string | null) {
-    this.wolf = wolf === null ? undefined : wolf ?? process.env.WOLF_NAME;
+  constructor(
+    endpoint?: string,
+    token?: string,
+    private fetchImpl: typeof fetch = fetch,
+    wolf?: string | null,
+  ) {
+    this.wolf = wolf === null ? undefined : (wolf ?? process.env.WOLF_NAME);
     this.endpoint = (endpoint ?? process.env.WORK_ENDPOINT ?? "").replace(/\/+$/, "");
     this.token = token ?? process.env.WORK_TOKEN ?? "";
   }
@@ -463,7 +530,11 @@ export class HttpWorkRecordStore implements WorkRecordStore {
       baseUrl: this.endpoint,
       token: this.token,
       client: "memory/1.0.0",
-      fetch: (url, init) => this.fetchImpl(url, { ...init, headers: { ...(init?.headers as Record<string, string> | undefined), ...(this.wolf ? { "X-Wolf": this.wolf } : {}), ...turnActorHeaders() } }),
+      fetch: (url, init) =>
+        this.fetchImpl(url, {
+          ...init,
+          headers: { ...(init?.headers as Record<string, string> | undefined), ...(this.wolf ? { "X-Wolf": this.wolf } : {}), ...turnActorHeaders() },
+        }),
     }));
   }
 
@@ -505,7 +576,10 @@ export class HttpWorkRecordStore implements WorkRecordStore {
   async appendRecord(id: string, lines: RecordAppendLine[], opts: { idempotencyKey?: string; group?: string } = {}): Promise<AppendRecordResult> {
     const key = opts.idempotencyKey ?? appendKey(id, lines);
     try {
-      await this.api().work.appendRecord({ path: { id }, body: { lines: lines as never, ...(opts.group ? { group: opts.group } : {}) } }, { idempotencyKey: key });
+      await this.api().work.appendRecord(
+        { path: { id }, body: { lines: lines as never, ...(opts.group ? { group: opts.group } : {}) } },
+        { idempotencyKey: key },
+      );
       return { ok: true };
     } catch (err) {
       if (!isV1Error(err)) return { ok: false, code: "error", message: err instanceof Error ? err.message : String(err) };
@@ -550,7 +624,8 @@ export class InMemoryWorkRecordStore implements WorkRecordStore {
   async setRecord(id: string, record: string, opts: { ifMatch?: string } = {}): Promise<void> {
     const it = this.items[id];
     if (!it) throw new WorkApiError(404, "not found");
-    if (opts.ifMatch !== undefined && opts.ifMatch !== this.etagOf(it.body)) throw new WorkApiError(412, "work item changed since it was read", "precondition_failed");
+    if (opts.ifMatch !== undefined && opts.ifMatch !== this.etagOf(it.body))
+      throw new WorkApiError(412, "work item changed since it was read", "precondition_failed");
     it.body = replaceRecordSection(it.body, record);
   }
 
@@ -568,7 +643,9 @@ export class InMemoryWorkRecordStore implements WorkRecordStore {
     for (const l of lines) {
       if (l.ids.length && l.ids.every((i) => seen.has(i))) continue;
       l.ids.forEach((i) => seen.add(i));
-      fresh.push(`- ${/T(\d\d:\d\d)/.exec(l.at)?.[1] ?? "00:00"} [${l.src}\u00b7${l.kind}] ${l.text.trim()}${l.ids.length ? ` <!-- src:${l.ids.join(",")} -->` : ""}`);
+      fresh.push(
+        `- ${/T(\d\d:\d\d)/.exec(l.at)?.[1] ?? "00:00"} [${l.src}\u00b7${l.kind}] ${l.text.trim()}${l.ids.length ? ` <!-- src:${l.ids.join(",")} -->` : ""}`,
+      );
     }
     if (!fresh.length) return { ok: true };
     let next: string;
@@ -578,7 +655,11 @@ export class InMemoryWorkRecordStore implements WorkRecordStore {
       if (h < 0) rl.push(...(rl.length ? [""] : []), `### ${opts.group}`, "", ...fresh);
       else {
         let end = rl.length;
-        for (let i = h + 1; i < rl.length; i++) if (/^### /.test(rl[i]!)) { end = i; break; }
+        for (let i = h + 1; i < rl.length; i++)
+          if (/^### /.test(rl[i]!)) {
+            end = i;
+            break;
+          }
         let at = end;
         while (at > h + 1 && rl[at - 1]!.trim() === "") at--;
         rl.splice(at, 0, ...fresh);
@@ -615,7 +696,15 @@ export type WorkRecordOutcome =
   /** Item archived or deleted: the observations are discarded (logged by the caller), never sent to the den. */
   | { work: string; ids: string[]; status: "discarded"; reason: string }
   /** Work API unreachable or not configured, or an infra error: the observations stay pending for the next run. */
-  | { work: string; ids: string[]; status: "pending"; reason: string; cause: PendingCause; /** Next attempt (ms epoch) while the group backs off. */ retryAt?: number; assignee?: string };
+  | {
+      work: string;
+      ids: string[];
+      status: "pending";
+      reason: string;
+      cause: PendingCause;
+      /** Next attempt (ms epoch) while the group backs off. */ retryAt?: number;
+      assignee?: string;
+    };
 
 /** The hub's code for a Record write to an archived item (hubd RECORD_CLOSED). */
 const RECORD_CLOSED_CODE = "record_closed";
@@ -681,7 +770,11 @@ export async function consolidateWorkRecords(opts: ConsolidateWorkOptions): Prom
   const reads = new Map<string, { item: WorkRecordItem | null } | { err: unknown }>();
   const readItem = async (id: string) => {
     if (!reads.has(id)) {
-      try { reads.set(id, { item: await store!.get(id) }); } catch (err) { reads.set(id, { err }); }
+      try {
+        reads.set(id, { item: await store!.get(id) });
+      } catch (err) {
+        reads.set(id, { err });
+      }
     }
     return reads.get(id)!;
   };
@@ -716,7 +809,15 @@ export async function consolidateWorkRecords(opts: ConsolidateWorkOptions): Prom
     }
     if (state && !opts.ignoreBackoff && !state.due(work)) {
       onProgress?.(`  work ${work}: backing off, ${obs.length} observation(s) stay pending`);
-      outcomes.push({ work, ids, status: "pending", reason: "backoff", cause: state.entry(work)?.cause ?? "work-api-unavailable", ...(state.entry(work)?.nextAttemptAt ? { retryAt: state.entry(work)!.nextAttemptAt } : {}), ...(state.entry(work)?.assignee ? { assignee: state.entry(work)!.assignee } : {}) });
+      outcomes.push({
+        work,
+        ids,
+        status: "pending",
+        reason: "backoff",
+        cause: state.entry(work)?.cause ?? "work-api-unavailable",
+        ...(state.entry(work)?.nextAttemptAt ? { retryAt: state.entry(work)!.nextAttemptAt } : {}),
+        ...(state.entry(work)?.assignee ? { assignee: state.entry(work)!.assignee } : {}),
+      });
       continue;
     }
     let phase: PendingCause = "work-api-unavailable";
@@ -761,7 +862,14 @@ export async function consolidateWorkRecords(opts: ConsolidateWorkOptions): Prom
         if (rendered.length > RECORD_CAP) record = trimToCap(record, RECORD_CAP);
       }
       // The cap counts what is read; the sources ride along as comments.
-      rendered = renderLines(resolveSources(record, current ? parseRecordLines(current) : [], obs.map((o) => ({ id: o.id, ...(o.timestamp ? { timestamp: o.timestamp } : {}) }))), true);
+      rendered = renderLines(
+        resolveSources(
+          record,
+          current ? parseRecordLines(current) : [],
+          obs.map((o) => ({ id: o.id, ...(o.timestamp ? { timestamp: o.timestamp } : {}) })),
+        ),
+        true,
+      );
 
       // Only the Record section is written (a section op), so a plan edit made while the model ran cannot be overwritten:
       // no re-read before the write.

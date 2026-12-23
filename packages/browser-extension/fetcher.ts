@@ -32,7 +32,11 @@ export const HOP_BY_HOP = ["host", "content-length", "connection", "keep-alive",
 /** Decode a (possibly chained) content-encoding, bounded by maxBytes. Unknown encodings throw. */
 export function decodeBody(body: Buffer, encoding: string | undefined, maxBytes: number): Buffer {
   if (body.length === 0) return body; // HEAD / 204 / 304 may still name an encoding
-  const encs = (encoding ?? "").split(",").map((e) => e.trim().toLowerCase()).filter((e) => e && e !== "identity").reverse();
+  const encs = (encoding ?? "")
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter((e) => e && e !== "identity")
+    .reverse();
   let out = body;
   for (const e of encs) {
     const opts = { maxOutputLength: maxBytes };
@@ -40,10 +44,18 @@ export function decodeBody(body: Buffer, encoding: string | undefined, maxBytes:
       if (e === "gzip" || e === "x-gzip") out = zlib.gunzipSync(out, opts);
       else if (e === "br") out = zlib.brotliDecompressSync(out, opts);
       else if (e === "deflate") {
-        try { out = zlib.inflateSync(out, opts); } catch { out = zlib.inflateRawSync(out, opts); }
+        try {
+          out = zlib.inflateSync(out, opts);
+        } catch {
+          out = zlib.inflateRawSync(out, opts);
+        }
       } else throw new Error(`unsupported content-encoding "${e}"`);
     } catch (err) {
-      throw new Error(err instanceof Error && err.message.startsWith("unsupported") ? err.message : `could not decode ${e} response: ${err instanceof Error ? err.message : err}`);
+      throw new Error(
+        err instanceof Error && err.message.startsWith("unsupported")
+          ? err.message
+          : `could not decode ${e} response: ${err instanceof Error ? err.message : err}`,
+      );
     }
   }
   return out;
@@ -65,42 +77,42 @@ export function guardedFetch(o: FetchOptions): Promise<FetchResult> {
         reject(err);
       } else resolve(res!);
     };
-    const req = lib.request(
-      u,
-      { method: o.method, headers: o.headers, lookup: o.lookup as any, agent: false },
-      (res) => {
-        if (/^text\/event-stream/i.test(String(res.headers["content-type"] ?? ""))) {
+    const req = lib.request(u, { method: o.method, headers: o.headers, lookup: o.lookup as any, agent: false }, (res) => {
+      if (/^text\/event-stream/i.test(String(res.headers["content-type"] ?? ""))) {
+        res.destroy();
+        return finish(new Error("server-sent events (text/event-stream) are not supported by this browser"));
+      }
+      const declared = Number(res.headers["content-length"]);
+      if (Number.isFinite(declared) && declared > o.maxBytes) {
+        res.destroy();
+        return finish(new Error(`response too large (${declared} bytes > ${o.maxBytes})`));
+      }
+      const chunks: Buffer[] = [];
+      let size = 0;
+      res.on("data", (c: Buffer) => {
+        arm();
+        size += c.length;
+        if (size > o.maxBytes) {
           res.destroy();
-          return finish(new Error("server-sent events (text/event-stream) are not supported by this browser"));
+          return finish(new Error(`response exceeded ${o.maxBytes} bytes`));
         }
-        const declared = Number(res.headers["content-length"]);
-        if (Number.isFinite(declared) && declared > o.maxBytes) {
-          res.destroy();
-          return finish(new Error(`response too large (${declared} bytes > ${o.maxBytes})`));
+        chunks.push(c);
+      });
+      res.on("end", () => {
+        try {
+          const headers = res.headers as FetchResult["headers"];
+          finish(undefined, {
+            status: res.statusCode ?? 0,
+            headers,
+            body: decodeBody(Buffer.concat(chunks), String(headers["content-encoding"] ?? ""), o.maxBytes),
+          });
+        } catch (e) {
+          finish(e as Error);
         }
-        const chunks: Buffer[] = [];
-        let size = 0;
-        res.on("data", (c: Buffer) => {
-          arm();
-          size += c.length;
-          if (size > o.maxBytes) {
-            res.destroy();
-            return finish(new Error(`response exceeded ${o.maxBytes} bytes`));
-          }
-          chunks.push(c);
-        });
-        res.on("end", () => {
-          try {
-            const headers = res.headers as FetchResult["headers"];
-            finish(undefined, { status: res.statusCode ?? 0, headers, body: decodeBody(Buffer.concat(chunks), String(headers["content-encoding"] ?? ""), o.maxBytes) });
-          } catch (e) {
-            finish(e as Error);
-          }
-        });
-        res.on("error", (e) => finish(e));
-        res.on("aborted", () => finish(new Error("response aborted")));
-      },
-    );
+      });
+      res.on("error", (e) => finish(e));
+      res.on("aborted", () => finish(new Error("response aborted")));
+    });
     let timer: NodeJS.Timeout;
     const arm = () => {
       clearTimeout(timer);

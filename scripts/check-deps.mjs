@@ -43,7 +43,10 @@ const isTestFile = (rel) => /\.(test|spec)\.[^/]+$/.test(rel) || /(^|\/)__tests_
 function workspaceDirs(root) {
   const dirs = [];
   for (const g of readJson(join(root, "package.json")).workspaces ?? []) {
-    if (!g.endsWith("/*")) { dirs.push(g); continue; }
+    if (!g.endsWith("/*")) {
+      dirs.push(g);
+      continue;
+    }
     const base = g.slice(0, -2);
     if (!existsSync(join(root, base))) continue;
     for (const d of readdirSync(join(root, base), { withFileTypes: true })) {
@@ -62,8 +65,7 @@ function sourceFiles(dir, skip = new Set(), isRoot = true) {
       // a nested directory with its own package.json is another package (e.g. a workspace under packages/), not part of this scan
       if (skip.size && existsSync(join(dir, e.name, "package.json"))) continue;
       out.push(...sourceFiles(join(dir, e.name), skip, false));
-    }
-    else if (SOURCE.test(e.name)) out.push(join(dir, e.name));
+    } else if (SOURCE.test(e.name)) out.push(join(dir, e.name));
   }
   return out;
 }
@@ -75,10 +77,21 @@ function aliasPatterns(pkgDir) {
   try {
     const raw = readFileSync(file, "utf8");
     let json;
-    try { json = JSON.parse(raw); } // plain JSON first: "@/*" would look like a block comment to the stripper below
-    catch { json = JSON.parse(raw.replace(/^\s*\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "").replace(/,(\s*[}\]])/g, "$1")); }
+    try {
+      json = JSON.parse(raw);
+    } // plain JSON first: "@/*" would look like a block comment to the stripper below
+    catch {
+      json = JSON.parse(
+        raw
+          .replace(/^\s*\/\/.*$/gm, "")
+          .replace(/\/\*[\s\S]*?\*\//g, "")
+          .replace(/,(\s*[}\]])/g, "$1"),
+      );
+    }
     return Object.keys(json.compilerOptions?.paths ?? {}).map((k) => (k.endsWith("*") ? { prefix: k.slice(0, -1) } : { exact: k }));
-  } catch { return []; }
+  } catch {
+    return [];
+  }
 }
 
 /** True when `idx` falls inside a quoted string that opened earlier on the same line (fixture source in tests). */
@@ -86,8 +99,10 @@ function insideString(text, idx) {
   let quote = null;
   for (let i = text.lastIndexOf("\n", idx - 1) + 1; i < idx; i++) {
     const c = text[i];
-    if (quote) { if (c === "\\") i++; else if (c === quote) quote = null; }
-    else if (c === '"' || c === "'" || c === "`") quote = c;
+    if (quote) {
+      if (c === "\\") i++;
+      else if (c === quote) quote = null;
+    } else if (c === '"' || c === "'" || c === "`") quote = c;
   }
   return quote !== null;
 }
@@ -132,22 +147,30 @@ export function checkDeps(root, allow = ALLOW) {
           const name = packageName(m[1], aliases);
           if (!name || name === pkg.name || own.has(name)) continue;
           if (isTestFile(rel) && rootDev.has(name)) continue;
-          if (name in allowed) { usedAllowed.add(name); continue; }
+          if (name in allowed) {
+            usedAllowed.add(name);
+            continue;
+          }
           if (!missing.has(name)) missing.set(name, new Set());
           missing.get(name).add(rel);
         }
       }
     }
     for (const [name, files] of [...missing].sort(([a], [b]) => a.localeCompare(b))) result.push({ pkg: pkg.name ?? dir, name, files: [...files].sort() });
-    for (const [name, reason] of Object.entries(allowed)) if (!usedAllowed.has(name)) result.push({ pkg: pkg.name ?? dir, name, stale: true, reason, files: [] });
+    for (const [name, reason] of Object.entries(allowed))
+      if (!usedAllowed.has(name)) result.push({ pkg: pkg.name ?? dir, name, stale: true, reason, files: [] });
   }
   return result;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const missing = checkDeps(process.argv[2] ?? ".");
-  for (const m of missing) if (m.stale) console.log(`${m.pkg}: stale allow-list entry "${m.name}" (${m.reason}); remove it from ALLOW in scripts/check-deps.mjs`);
-  else console.log(`${m.pkg}: missing "${m.name}" (used in ${m.files.slice(0, 3).join(", ")}${m.files.length > 3 ? `, +${m.files.length - 3} more` : ""})`);
-  if (missing.length) { console.error(`${missing.length} problem(s). Test files may use root devDependencies; source files may not.`); process.exit(1); }
+  for (const m of missing)
+    if (m.stale) console.log(`${m.pkg}: stale allow-list entry "${m.name}" (${m.reason}); remove it from ALLOW in scripts/check-deps.mjs`);
+    else console.log(`${m.pkg}: missing "${m.name}" (used in ${m.files.slice(0, 3).join(", ")}${m.files.length > 3 ? `, +${m.files.length - 3} more` : ""})`);
+  if (missing.length) {
+    console.error(`${missing.length} problem(s). Test files may use root devDependencies; source files may not.`);
+    process.exit(1);
+  }
   console.log("check-deps: every import is declared");
 }

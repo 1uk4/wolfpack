@@ -6,12 +6,18 @@ import { EventsQuerySchema, V1_ERROR_STATUS, findV1Route, matchesEventFilter, ty
 import type { EventConn, Harness } from "./conformance.suite.js";
 import { createV1Client } from "../routes/client.js";
 
-interface Stored { status: number; body: unknown }
+interface Stored {
+  status: number;
+  body: unknown;
+}
 const reply = (status: number, body: unknown, headers: Record<string, string> = {}): Response =>
   ({ ok: status < 300, status, headers: { get: (k: string) => headers[k.toLowerCase()] ?? null }, json: async () => body }) as unknown as Response;
 
 const FAKE_ROUTES = {
-  listWolves: ["GET", "/v1/wolves"], hubCreateWork: ["POST", "/v1/work"], hubListWork: ["GET", "/v1/work"], hubPatchWork: ["PATCH", "/v1/work/:id"],
+  listWolves: ["GET", "/v1/wolves"],
+  hubCreateWork: ["POST", "/v1/work"],
+  hubListWork: ["GET", "/v1/work"],
+  hubPatchWork: ["PATCH", "/v1/work/:id"],
 } as const;
 /** A success reply, parsed with the V1_ROUTES response schema first: a fake that drifts from the real shape fails here. */
 function legacy(name: keyof typeof FAKE_ROUTES, status: number, body: unknown): Response {
@@ -46,10 +52,21 @@ export function createFakeHubHarness(): Harness & { sent: { method: string; path
     const path = url.pathname;
     sent.push({ method, path, headers });
     const fail = failures.shift();
-    if (fail) return reply(V1_ERROR_STATUS[fail.code], { error: { code: fail.code, message: `scripted ${fail.code}` } }, fail.retryAfter !== undefined ? { "retry-after": String(fail.retryAfter) } : {});
+    if (fail)
+      return reply(
+        V1_ERROR_STATUS[fail.code],
+        { error: { code: fail.code, message: `scripted ${fail.code}` } },
+        fail.retryAfter !== undefined ? { "retry-after": String(fail.retryAfter) } : {},
+      );
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
 
-    if (method === "GET" && path === "/v1/wolves") { const rows = [{ id: "ranger", name: "ranger", host: "m1", state: "online", status: "online" }, { id: "lu", name: "lu", host: "m1", state: "online", status: "online" }]; return legacy("listWolves", 200, { items: rows, next: null, wolves: rows }); }
+    if (method === "GET" && path === "/v1/wolves") {
+      const rows = [
+        { id: "ranger", name: "ranger", host: "m1", state: "online", status: "online" },
+        { id: "lu", name: "lu", host: "m1", state: "online", status: "online" },
+      ];
+      return legacy("listWolves", 200, { items: rows, next: null, wolves: rows });
+    }
 
     if (method === "POST" && path === "/v1/work") {
       const key = headers["Idempotency-Key"]!;
@@ -64,7 +81,10 @@ export function createFakeHubHarness(): Harness & { sent: { method: string; path
     }
     if (method === "GET" && path === "/v1/work") {
       // The hub pages by id: `cursor` is the last id of the previous page, `next` is null on the last page.
-      const all = [...work.values()].filter((e) => e.item.domain === (url.searchParams.get("domain") ?? url.searchParams.get("workspace"))).map((e) => ({ ...e.item, dependsOn: [] })).sort((a, b) => (a.id < b.id ? -1 : 1));
+      const all = [...work.values()]
+        .filter((e) => e.item.domain === (url.searchParams.get("domain") ?? url.searchParams.get("workspace")))
+        .map((e) => ({ ...e.item, dependsOn: [] }))
+        .sort((a, b) => (a.id < b.id ? -1 : 1));
       const cursor = url.searchParams.get("cursor");
       const rest = cursor === null ? all : all.filter((i) => i.id > cursor);
       const limit = url.searchParams.get("limit");
@@ -102,20 +122,36 @@ export function createFakeHubHarness(): Harness & { sent: { method: string; path
       const c = conns[opened++] ?? { frames: [] };
       // The hub filters by `types` and `workspace` itself; `resync` always passes.
       const q = EventsQuerySchema.safeParse(Object.fromEntries(url.searchParams));
-      const keep = (e: Record<string, unknown>) => e.type === "resync" || !q.success || matchesEventFilter(q.data, { type: String(e.type), ...(typeof e.workspace === "string" ? { workspace: e.workspace } : typeof e.domain === "string" ? { workspace: e.domain } : {}) });
+      const keep = (e: Record<string, unknown>) =>
+        e.type === "resync" ||
+        !q.success ||
+        matchesEventFilter(q.data, {
+          type: String(e.type),
+          ...(typeof e.workspace === "string" ? { workspace: e.workspace } : typeof e.domain === "string" ? { workspace: e.domain } : {}),
+        });
       const queue = c.frames.map((f) => `id: ${f.id}\n${f.event && keep(f.event) ? `data: ${JSON.stringify(f.event)}\n` : ""}\n`);
       open++;
       let closed = false;
-      const close = () => { if (!closed) { closed = true; open--; } };
+      const close = () => {
+        if (!closed) {
+          closed = true;
+          open--;
+        }
+      };
       init?.signal?.addEventListener("abort", close, { once: true });
       const stream = {
         getReader: () => ({
-          cancel: async () => { close(); },
+          cancel: async () => {
+            close();
+          },
           read: async () => {
             if (init?.signal?.aborted) throw new Error("aborted");
             const next = queue.shift();
             if (next !== undefined) return { done: false, value: new TextEncoder().encode(next) };
-            if (c.drop) { close(); throw new Error("connection reset"); }
+            if (c.drop) {
+              close();
+              throw new Error("connection reset");
+            }
             close();
             return { done: true, value: undefined };
           },
@@ -130,10 +166,16 @@ export function createFakeHubHarness(): Harness & { sent: { method: string; path
     sent,
     client: createV1Client({ baseUrl: "http://hub", token: "tok", fetch: fetchFn, streamRetryBaseMs: 1 }),
     cursors: true,
-    failNext: (f) => { failures.push(f); },
+    failNext: (f) => {
+      failures.push(f);
+    },
     hubCalls: () => sent.length,
     openStreams: () => open,
-    scriptEvents: (c) => { conns = c; opened = 0; cursors.length = 0; },
+    scriptEvents: (c) => {
+      conns = c;
+      opened = 0;
+      cursors.length = 0;
+    },
     resumeCursors: () => cursors,
   };
 }

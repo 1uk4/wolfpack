@@ -72,11 +72,12 @@ export function createChangeTracker(opts: ChangeTrackerOptions) {
     return rel.split(sep).join("/");
   };
 
-  const baseOf = (s: SetState): Promise<string | undefined> => (s.base ??= (async () => {
-    const { root, baseRef } = s.meta;
-    if (baseRef) return (await gitMergeBase(root, baseRef)) || undefined;
-    return (await gitHeadSha(root)) || undefined; // a fixed commit: a later commit must not move the base
-  })());
+  const baseOf = (s: SetState): Promise<string | undefined> =>
+    (s.base ??= (async () => {
+      const { root, baseRef } = s.meta;
+      if (baseRef) return (await gitMergeBase(root, baseRef)) || undefined;
+      return (await gitHeadSha(root)) || undefined; // a fixed commit: a later commit must not move the base
+    })());
 
   async function compute(s: SetState, rel: string): Promise<FileChange | null> {
     const { threadId, id, root } = s.meta;
@@ -84,7 +85,11 @@ export function createChangeTracker(opts: ChangeTrackerOptions) {
     if (!(await underRoot(root, abs))) return null; // behind a symlinked directory
     let pre = await snaps.read(threadId, id, rel);
     let isLink = false;
-    try { isLink = (await lstat(abs)).isSymbolicLink(); } catch { /* absent */ }
+    try {
+      isLink = (await lstat(abs)).isSymbolicLink();
+    } catch {
+      /* absent */
+    }
     if (isLink) return null; // symlinks are not tracked
     const base = pre ? undefined : await baseOf(s);
     if (!pre && base) {
@@ -103,7 +108,9 @@ export function createChangeTracker(opts: ChangeTrackerOptions) {
         size = st.size;
         curBinary = size > MAX_TEXT_BYTES || isBinaryBuffer((await readFile(abs)).subarray(0, 8000));
       }
-    } catch { size = -1; }
+    } catch {
+      size = -1;
+    }
     const exists = size >= 0;
     const source = s.sources.get(rel) ?? "watcher";
     if (!pre) {
@@ -145,7 +152,8 @@ export function createChangeTracker(opts: ChangeTrackerOptions) {
         const next = await compute(s, rel);
         const prev = s.files.get(rel);
         if (JSON.stringify(prev) === JSON.stringify(next)) continue;
-        if (next) s.files.set(rel, next); else s.files.delete(rel);
+        if (next) s.files.set(rel, next);
+        else s.files.delete(rel);
         changed.push(rel);
       }
       if (changed.length) {
@@ -164,8 +172,23 @@ export function createChangeTracker(opts: ChangeTrackerOptions) {
     openSet(input: OpenSetInput): ChangeSet {
       const id = randomUUID();
       const s: SetState = {
-        meta: { id, threadId: input.threadId, parentSetId: input.parentSetId, root: input.root, files: [], workIds: input.workIds ?? [], baseRef: input.baseRef, updatedAt: now() },
-        files: new Map(), sources: new Map(), dirty: new Set(), openedAt: now(), version: 0, queue: Promise.resolve(), closed: false,
+        meta: {
+          id,
+          threadId: input.threadId,
+          parentSetId: input.parentSetId,
+          root: input.root,
+          files: [],
+          workIds: input.workIds ?? [],
+          baseRef: input.baseRef,
+          updatedAt: now(),
+        },
+        files: new Map(),
+        sources: new Map(),
+        dirty: new Set(),
+        openedAt: now(),
+        version: 0,
+        queue: Promise.resolve(),
+        closed: false,
         ignored: createIgnore({
           root: input.root,
           extraGlobs: input.ignore,
@@ -179,7 +202,20 @@ export function createChangeTracker(opts: ChangeTrackerOptions) {
         s.watchTimer = setTimeout(() => {
           s.watchTimer = undefined;
           if (s.closed || !sets.has(id)) return;
-          try { s.watcher = createWatcher({ root: input.root, isIgnored: s.ignored, clock: opts.clock, log: opts.log, pollPaths: () => [...s.dirty, ...s.files.keys()].map((r) => join(input.root, r)), onFlush: (paths) => { void refresh(id, paths).catch(() => undefined); } }); } catch { /* unwatchable root: journal still works */ }
+          try {
+            s.watcher = createWatcher({
+              root: input.root,
+              isIgnored: s.ignored,
+              clock: opts.clock,
+              log: opts.log,
+              pollPaths: () => [...s.dirty, ...s.files.keys()].map((r) => join(input.root, r)),
+              onFlush: (paths) => {
+                void refresh(id, paths).catch(() => undefined);
+              },
+            });
+          } catch {
+            /* unwatchable root: journal still works */
+          }
         }, opts.watchDelayMs ?? 0);
         s.watchTimer.unref?.();
       }
@@ -197,7 +233,10 @@ export function createChangeTracker(opts: ChangeTrackerOptions) {
     async noteBash(setId: string): Promise<void> {
       const s = need(setId);
       // Coalesce: a bash call that ends while a scan runs asks for one more scan, not one each.
-      if (s.bashRun) { s.bashAgain = true; return s.bashRun; }
+      if (s.bashRun) {
+        s.bashAgain = true;
+        return s.bashRun;
+      }
       const scan = async () => {
         do {
           s.bashAgain = false;
@@ -223,7 +262,9 @@ export function createChangeTracker(opts: ChangeTrackerOptions) {
           await refresh(setId, paths);
         } while (s.bashAgain);
       };
-      s.bashRun = scan().finally(() => { s.bashRun = undefined; });
+      s.bashRun = scan().finally(() => {
+        s.bashRun = undefined;
+      });
       return s.bashRun;
     },
     refresh,
@@ -260,16 +301,33 @@ export function createChangeTracker(opts: ChangeTrackerOptions) {
         });
       }
       const merged = [...new Set([...s.meta.workIds, ...d.workIds])];
-      if (merged.length !== s.meta.workIds.length) { s.meta.workIds = merged; s.meta.updatedAt = now(); }
-      return { files: d.files.filter((f) => !s.files.has(f.path) && !s.ignored(join(s.meta.root, f.path))), workIds: d.workIds, ...(d.baseRef ? { baseRef: d.baseRef } : {}) };
+      if (merged.length !== s.meta.workIds.length) {
+        s.meta.workIds = merged;
+        s.meta.updatedAt = now();
+      }
+      return {
+        files: d.files.filter((f) => !s.files.has(f.path) && !s.ignored(join(s.meta.root, f.path))),
+        workIds: d.workIds,
+        ...(d.baseRef ? { baseRef: d.baseRef } : {}),
+      };
     },
     /** Stops tracking and forgets the set (a resumed thread opens a fresh one); snapshots stay until closeThread. */
     closeSet(setId: string): void {
       const s = sets.get(setId);
-      if (s) { s.closed = true; clearTimeout(s.watchTimer); s.watcher?.close(); sets.delete(setId); }
+      if (s) {
+        s.closed = true;
+        clearTimeout(s.watchTimer);
+        s.watcher?.close();
+        sets.delete(setId);
+      }
     },
     async closeThread(threadId: string): Promise<void> {
-      for (const [id, s] of [...sets]) if (s.meta.threadId === threadId) { clearTimeout(s.watchTimer); s.watcher?.close(); sets.delete(id); }
+      for (const [id, s] of [...sets])
+        if (s.meta.threadId === threadId) {
+          clearTimeout(s.watchTimer);
+          s.watcher?.close();
+          sets.delete(id);
+        }
       await snaps.clearThread(threadId);
     },
     on(_event: "change", fn: (ev: ChangeEvent) => void): () => void {

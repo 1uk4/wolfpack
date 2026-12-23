@@ -3,7 +3,11 @@
 /** Ignored directories that are rebuilt from the repo: they never keep a worktree. */
 const DISPOSABLE_DIRS = new Set(["node_modules", "dist", ".turbo", ".next", "coverage"]);
 
-const disposable = (path: string): boolean => path.split("/").filter(Boolean).some((seg, i, all) => DISPOSABLE_DIRS.has(seg) || (i === all.length - 1 && seg.endsWith(".tsbuildinfo")));
+const disposable = (path: string): boolean =>
+  path
+    .split("/")
+    .filter(Boolean)
+    .some((seg, i, all) => DISPOSABLE_DIRS.has(seg) || (i === all.length - 1 && seg.endsWith(".tsbuildinfo")));
 
 /**
  * Why a worktree must be kept, or undefined when it is clean. Tracked changes and untracked files count; so does any

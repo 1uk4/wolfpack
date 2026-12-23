@@ -1,5 +1,11 @@
 import { z } from "zod";
-import { PRESENCE_CONSOLE_REPORT_EVERY_MS, PRESENCE_CONSOLE_TTL_MS, PRESENCE_MAX_CONSOLES, PRESENCE_WORKERD_REPORT_EVERY_MS, PRESENCE_WORKERD_TTL_MS } from "../activity/presence-limits.js";
+import {
+  PRESENCE_CONSOLE_REPORT_EVERY_MS,
+  PRESENCE_CONSOLE_TTL_MS,
+  PRESENCE_MAX_CONSOLES,
+  PRESENCE_WORKERD_REPORT_EVERY_MS,
+  PRESENCE_WORKERD_TTL_MS,
+} from "../activity/presence-limits.js";
 import { UPDATE_AUTO, UPDATE_CHANNELS, UPDATE_STAGES, UPDATE_TARGETS } from "./update-enums.js";
 
 /**
@@ -77,4 +83,3 @@ export const CONSOLE_TTL_MS = PRESENCE_CONSOLE_TTL_MS;
 
 /** Body of the machine key ack (work-wolfpack-6EmU8pu): the fingerprint being accepted, so a key that changed again is not accepted blind. */
 export const MachineKeyAckBodySchema = z.object({ fingerprint: z.string().min(1).max(128) });
-

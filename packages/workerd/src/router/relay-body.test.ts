@@ -22,7 +22,15 @@ async function local(onReq: (req: IncomingMessage, res: ServerResponse) => void)
   return `http://127.0.0.1:${(s.address() as AddressInfo).port}`;
 }
 const chunk = (id: string, seq: number, b: Buffer): LinkFrame => ({ t: "chunk", id, seq, enc: "b64", data: b.toString("base64") });
-const req = (id: string, contentLength?: number): Extract<LinkFrame, { t: "req" }> => ({ t: "req", id, method: "POST", path: "/v1/threads/a%2Fhome/attachments", headers: { "x-attachment-name": "a.png", "content-type": "image/png" }, streamBody: true, ...(contentLength !== undefined ? { contentLength } : {}) });
+const req = (id: string, contentLength?: number): Extract<LinkFrame, { t: "req" }> => ({
+  t: "req",
+  id,
+  method: "POST",
+  path: "/v1/threads/a%2Fhome/attachments",
+  headers: { "x-attachment-name": "a.png", "content-type": "image/png" },
+  streamBody: true,
+  ...(contentLength !== undefined ? { contentLength } : {}),
+});
 
 describe("WorkerRelay streamed request body", () => {
   it("pipes hub chunk frames to the local request in order and answers when the body ends", async () => {

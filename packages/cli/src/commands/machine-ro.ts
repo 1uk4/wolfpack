@@ -18,7 +18,10 @@ const sshRunner: Runner = (args, script) =>
     c.stdin.end(script);
   });
 
-export async function machineRoSetup(target: string, opts: { name?: string; dryRun?: boolean; adminKey?: string; home?: string; run?: Runner }): Promise<string> {
+export async function machineRoSetup(
+  target: string,
+  opts: { name?: string; dryRun?: boolean; adminKey?: string; home?: string; run?: Runner },
+): Promise<string> {
   const alias = opts.name;
   if (!alias || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(alias)) throw new UsageError("--name <alias> is required (letters, digits . _ -, not starting with -)");
   if (!/^[A-Za-z0-9][A-Za-z0-9._@:-]*$/.test(target)) throw new UsageError("the ssh target must start with a letter or digit and use only A-Z a-z 0-9 . _ @ -");
@@ -28,14 +31,24 @@ export async function machineRoSetup(target: string, opts: { name?: string; dryR
   const p = roPaths(home, alias);
   const block = roConfigBlock(alias, targetHost(target), p.key);
   if (opts.dryRun) {
-    return [`# dry run: nothing generated, nothing connected`, `# remote script (run as root on ${target}):`, roRemoteScript("ssh-ed25519 AAAAdryrunkey wolfpack-ro-dry-run"), `# key (generated if missing): ${p.key}`, `# ${p.config} gets:`, block, `# ${p.userConfig} gets once (after a backup): Include "${p.config}"`, roOpsLine(alias)].join("\n");
+    return [
+      `# dry run: nothing generated, nothing connected`,
+      `# remote script (run as root on ${target}):`,
+      roRemoteScript("ssh-ed25519 AAAAdryrunkey wolfpack-ro-dry-run"),
+      `# key (generated if missing): ${p.key}`,
+      `# ${p.config} gets:`,
+      block,
+      `# ${p.userConfig} gets once (after a backup): Include "${p.config}"`,
+      roOpsLine(alias),
+    ].join("\n");
   }
   if (!existsSync(p.key)) {
     mkdirSync(dirname(p.key), { recursive: true, mode: 0o700 });
     const r = spawnSync("ssh-keygen", ["-t", "ed25519", "-N", "", "-C", `${alias}-ro`, "-f", p.key], { stdio: "ignore" });
     if (r.status !== 0) throw new Error("ssh-keygen failed");
   }
-  if (!existsSync(`${p.key}.pub`)) throw new Error(`public key ${p.key}.pub is missing; remove ${p.key} and run again to generate a new pair, or restore the .pub`);
+  if (!existsSync(`${p.key}.pub`))
+    throw new Error(`public key ${p.key}.pub is missing; remove ${p.key} and run again to generate a new pair, or restore the .pub`);
   const script = roRemoteScript(readFileSync(`${p.key}.pub`, "utf8").trim());
   const args = [...(opts.adminKey ? sshKeyArgs(opts.adminKey) : []), "-o", "BatchMode=yes", "--", target, "sh", "-s"];
   const code = await (opts.run ?? sshRunner)(args, script);

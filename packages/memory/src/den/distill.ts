@@ -45,31 +45,50 @@ import {
 // ── schema ───────────────────────────────────────────────────────────────────
 
 const toSlug = (s: string): string =>
-  s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+  s
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60);
 
 export const DistillOutputSchema = z.object({
   contributions: z
     .array(
       z.object({
-        slug: z.string().transform(toSlug).refine((s) => s.length > 0, "slug is empty"),
+        slug: z
+          .string()
+          .transform(toSlug)
+          .refine((s) => s.length > 0, "slug is empty"),
         title: z.string().min(3).max(140),
-        summary: z.string().min(1).transform((s) => s.replace(/\s+/g, " ").trim()),
+        summary: z
+          .string()
+          .min(1)
+          .transform((s) => s.replace(/\s+/g, " ").trim()),
         body: z.string().min(1),
         /** Graduation only: the one initiative-level contribution. */
         initiative: z.boolean().optional(),
         /** Standing-feature graduation: the one contribution whose summary describes the feature itself. */
         feature: z.boolean().optional(),
         /** Graduation: the [rN] numbers of the Record lines this contribution draws on. */
-        recordLines: z.array(z.string()).nullish().transform((r) => r ?? []),
+        recordLines: z
+          .array(z.string())
+          .nullish()
+          .transform((r) => r ?? []),
         /** An id from EXISTING ENTRIES: the entry this contribution is about. Models
          *  often say "no existing entry" as null, so null means the same as absent. */
-        target: z.string().nullish().transform((t) => t ?? undefined),
-      })
+        target: z
+          .string()
+          .nullish()
+          .transform((t) => t ?? undefined),
+      }),
     )
     .min(1)
     .max(5),
   /** Graduation only: what the KB gains from this item, 1-2 sentences for the owner (the preview and the approval card). */
-  summary: z.string().nullish().transform((t) => t?.replace(/\s+/g, " ").trim() || undefined),
+  summary: z
+    .string()
+    .nullish()
+    .transform((t) => t?.replace(/\s+/g, " ").trim() || undefined),
 });
 
 export interface DistilledContribution {
@@ -173,7 +192,14 @@ export interface DistillResult {
   summary?: string;
 }
 
-function buildPrompt(input: DistillInput, failures?: LintFinding[], missing: string[] = [], noInitiative = false, noFeature = false, statusLines: string[] = []): string {
+function buildPrompt(
+  input: DistillInput,
+  failures?: LintFinding[],
+  missing: string[] = [],
+  noInitiative = false,
+  noFeature = false,
+  statusLines: string[] = [],
+): string {
   const failureLines = [
     failures?.length ? describeFindings(failures) : "",
     statusLines.length
@@ -182,12 +208,8 @@ function buildPrompt(input: DistillInput, failures?: LintFinding[], missing: str
     missing.length
       ? `- totals: these Totals values are missing or changed; each must appear unchanged (digits and unit) in the body or History: ${missing.join("; ")}`
       : "",
-    noInitiative
-      ? '- initiative: the INITIATIVE contribution is missing; add exactly one more contribution with "initiative": true and slug "initiative"'
-      : "",
-    noFeature
-      ? '- feature: the FEATURE contribution is missing; add exactly one more contribution with "feature": true and slug "feature"'
-      : "",
+    noInitiative ? '- initiative: the INITIATIVE contribution is missing; add exactly one more contribution with "initiative": true and slug "initiative"' : "",
+    noFeature ? '- feature: the FEATURE contribution is missing; add exactly one more contribution with "feature": true and slug "feature"' : "",
   ].filter(Boolean);
   const prev = input.previous?.length
     ? `PREVIOUS CONTRIBUTIONS (slug: title):\n${input.previous.map((p) => `- ${p.slug}: ${p.title}`).join("\n")}`
@@ -242,14 +264,21 @@ export async function distillTopic(engine: Engine, input: DistillInput, kb: Pick
   const isFeature = (c: { slug: string; feature?: boolean }) => !!standing && (c.feature === true || c.slug === "feature");
   // The feature's body is replaced by code, so only its summary is linted.
   const lint = (c: { slug: string; title: string; summary: string; body: string; feature?: boolean }) =>
-    isFeature(c) ? kb.lint({ title: c.title, summary: c.summary, body: "-", workIds: "history" }) : kb.lint({ title: c.title, summary: c.summary, body: cleanBody(c.summary, c.body), workIds: grad ? "history" : "none" });
+    isFeature(c)
+      ? kb.lint({ title: c.title, summary: c.summary, body: "-", workIds: "history" })
+      : kb.lint({ title: c.title, summary: c.summary, body: cleanBody(c.summary, c.body), workIds: grad ? "history" : "none" });
   // (a standing feature's totals are in the body code writes, not in the model's text)
   const missingOf = (cs: Array<{ title: string; summary: string; body: string }>) =>
     grad?.totals?.length && !standing ? missingTotals(grad.totals, cs.map((c) => `${c.summary}\n${c.body}`).join("\n")) : [];
-  const normTitle = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const normTitle = (t: string) =>
+    t
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
   /** The initiative's contribution: flagged, or slugged "initiative", or titled like the initiative. */
   const isInitiative = (c: { slug: string; title: string; initiative?: boolean }) =>
-    !!grad?.initiativeTopicId && (c.initiative === true || c.slug === "initiative" || (!!grad.initiativeTitle && normTitle(c.title) === normTitle(grad.initiativeTitle)));
+    !!grad?.initiativeTopicId &&
+    (c.initiative === true || c.slug === "initiative" || (!!grad.initiativeTitle && normTitle(c.title) === normTitle(grad.initiativeTitle)));
   const missingInitiative = (cs: Array<{ slug: string; title: string; initiative?: boolean }>) =>
     !!grad?.initiativeTopicId && grad.only !== "initiative" && !cs.some(isInitiative);
 
@@ -263,7 +292,13 @@ export async function distillTopic(engine: Engine, input: DistillInput, kb: Pick
   const before = contributions.flatMap(lint);
   let missing = missingOf(contributions);
   let retried = false;
-  if (hardFindings(before).length || before.some((f) => f.code === "oversize") || missing.length || missingInitiative(contributions) || missingFeature(contributions)) {
+  if (
+    hardFindings(before).length ||
+    before.some((f) => f.code === "oversize") ||
+    missing.length ||
+    missingInitiative(contributions) ||
+    missingFeature(contributions)
+  ) {
     retried = true;
     contributions = await run(before, missing, missingInitiative(contributions), missingFeature(contributions), statusOf(contributions));
     missing = missingOf(contributions);
@@ -322,7 +357,9 @@ export async function distillTopic(engine: Engine, input: DistillInput, kb: Pick
     if (grad.only !== "initiative" && !outputs.some((o) => !o.initiative)) warnings.push("only an initiative entry was produced");
     if (standing && !featureSeen) warnings.push("no summary of the feature was produced");
   }
-  const after = outputs.flatMap((o) => kb.lint({ title: o.title, summary: o.summary, body: o.feature ? "-" : o.body.replace(/^# [^\n]*\n+/, ""), workIds: grad ? "history" : "none" }));
+  const after = outputs.flatMap((o) =>
+    kb.lint({ title: o.title, summary: o.summary, body: o.feature ? "-" : o.body.replace(/^# [^\n]*\n+/, ""), workIds: grad ? "history" : "none" }),
+  );
   const heldCodes = [...new Set(hardFindings(after).map((f) => f.code))];
   const heldDetail = describeFindings(hardFindings(after));
   return { outputs, retried, before, after, heldCodes, heldDetail, missingTotals: missing, warnings, ...(grad && itemSummary ? { summary: itemSummary } : {}) };
@@ -336,9 +373,7 @@ const WORK_ID_ANY = /\bwork-[a-z0-9]+(?:-[a-z0-9]+)*-[0-9A-Za-z]{7}\b/g;
  */
 function missingTotals(totals: Array<{ key: string; value: string }>, text: string): string[] {
   const esc = (v: string) => v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
-  return totals
-    .filter((t) => !new RegExp(`(?<![\\d.,:])${esc(t.value)}(?![\\d]|[.,]\\d|:\\d)`, "i").test(text))
-    .map((t) => `${t.key}: ${t.value}`);
+  return totals.filter((t) => !new RegExp(`(?<![\\d.,:])${esc(t.value)}(?![\\d]|[.,]\\d|:\\d)`, "i").test(text)).map((t) => `${t.key}: ${t.value}`);
 }
 
 /**
@@ -347,14 +382,21 @@ function missingTotals(totals: Array<{ key: string; value: string }>, text: stri
  */
 function citeWork(body: string, workId: string): string {
   const at = body.search(/^## History[ \t]*$/m);
-  const strip = (t: string) => t.replace(WORK_ID_ANY, (m) => (m === workId ? m : "")).replace(/\(\s*\)/g, "").replace(/[ \t]{2,}/g, " ");
+  const strip = (t: string) =>
+    t
+      .replace(WORK_ID_ANY, (m) => (m === workId ? m : ""))
+      .replace(/\(\s*\)/g, "")
+      .replace(/[ \t]{2,}/g, " ");
   if (at < 0) return strip(body);
   const head = strip(body.slice(0, at));
-  const lines = body.slice(at).split("\n").map((l) => {
-    if (!/^\s*- /.test(l)) return strip(l);
-    const t = strip(l).trimEnd();
-    return t.includes(workId) ? t : `${t} (${workId})`;
-  });
+  const lines = body
+    .slice(at)
+    .split("\n")
+    .map((l) => {
+      if (!/^\s*- /.test(l)) return strip(l);
+      const t = strip(l).trimEnd();
+      return t.includes(workId) ? t : `${t} (${workId})`;
+    });
   return head + lines.join("\n");
 }
 
@@ -425,7 +467,10 @@ export interface PromoteStats {
  * compares domain_hint exactly (contributions.ts), so no case folding here.
  */
 export function envDomains(env: NodeJS.ProcessEnv = process.env): string[] {
-  return (env.WOLF_DOMAINS ?? "").split(",").map((d) => d.trim()).filter(Boolean);
+  return (env.WOLF_DOMAINS ?? "")
+    .split(",")
+    .map((d) => d.trim())
+    .filter(Boolean);
 }
 
 let warnedNoDomains = false;
@@ -443,7 +488,7 @@ export function subscribedDomain(
   topicDomain: string | undefined,
   defaultDomain: string,
   allowed?: readonly string[],
-  warn: (msg: string) => void = console.warn
+  warn: (msg: string) => void = console.warn,
 ): string {
   const want = topicDomain || defaultDomain;
   if (!allowed?.length) {
@@ -495,19 +540,26 @@ export async function promoteTopics(allTopics: PromoteTopic[], opts: PromoteOpti
     if (force && rec && rec.rawHash === rawHash) {
       // Unchanged raw body: reuse what was distilled (or held) before.
       outputs = rec.outputs;
-      if (rec.held) { heldCodes = rec.held.split(","); heldDetail = rec.heldDetail ?? ""; }
+      if (rec.held) {
+        heldCodes = rec.held.split(",");
+        heldDetail = rec.heldDetail ?? "";
+      }
     } else {
       try {
-        const r = await distillTopic(engine, {
-          id: topic.id,
-          title: topic.title,
-          summary: topic.summary,
-          body: topic.body,
-          domain,
-          previous: rec?.slugs,
-          date: today,
-          existing: await existingFor(kb, domain, topic),
-        }, kb);
+        const r = await distillTopic(
+          engine,
+          {
+            id: topic.id,
+            title: topic.title,
+            summary: topic.summary,
+            body: topic.body,
+            domain,
+            previous: rec?.slugs,
+            date: today,
+            existing: await existingFor(kb, domain, topic),
+          },
+          kb,
+        );
         stats.distilled++;
         outputs = r.outputs;
         heldCodes = r.heldCodes;
@@ -515,20 +567,27 @@ export async function promoteTopics(allTopics: PromoteTopic[], opts: PromoteOpti
         if (r.outputs.length > 1) stats.split++;
         onProgress?.(
           `  distilled: ${topic.id} ${topic.body.length}→${r.outputs.map((o) => o.body.length).join("+")} chars` +
-            `${r.retried ? " (retried)" : ""}${r.after.length ? ` findings: ${[...new Set(r.after.map((f) => f.code))].join(",")}` : ""}`
+            `${r.retried ? " (retried)" : ""}${r.after.length ? ` findings: ${[...new Set(r.after.map((f) => f.code))].join(",")}` : ""}`,
         );
         for (const o of r.outputs) if (!slugs.some((s) => s.slug === o.slug)) slugs = [...slugs, { slug: o.slug, title: o.title }];
       } catch (err) {
         stats.pending++;
         const infra = err instanceof LlmInfraError || (err instanceof Error && err.cause instanceof LlmInfraError);
         onProgress?.(
-          `  distill ${infra ? "unavailable" : "failed"}, topic stays pending: ${topic.id} — ${err instanceof Error ? err.message.split("\n")[0] : String(err)}`
+          `  distill ${infra ? "unavailable" : "failed"}, topic stays pending: ${topic.id} — ${err instanceof Error ? err.message.split("\n")[0] : String(err)}`,
         );
         continue;
       }
     }
 
-    const record = (held?: string): DistillRecord => ({ rawHash, rawBody: topic.body, at: new Date().toISOString(), slugs, outputs, ...(held ? { held, ...(heldDetail ? { heldDetail } : {}) } : {}) });
+    const record = (held?: string): DistillRecord => ({
+      rawHash,
+      rawBody: topic.body,
+      at: new Date().toISOString(),
+      slugs,
+      outputs,
+      ...(held ? { held, ...(heldDetail ? { heldDetail } : {}) } : {}),
+    });
 
     if (heldCodes.length) {
       stats.held++;
@@ -547,7 +606,8 @@ export async function promoteTopics(allTopics: PromoteTopic[], opts: PromoteOpti
       const diff = prevSent && was ? unifiedLineDiff(prevSent, o.body.trim()) : "";
       const h1 = /^#[ \t]+.+$/m.exec(o.body)?.[0];
       const sentDiff = diff ? `${h1 ? `${h1}\n\n` : ""}${diff}` : "";
-      const update = sentDiff && prevSent && was && sentDiff.length < o.body.trim().length ? { baseHash: contentHash(prevSent), targets: was, diff: sentDiff } : undefined;
+      const update =
+        sentDiff && prevSent && was && sentDiff.length < o.body.trim().length ? { baseHash: contentHash(prevSent), targets: was, diff: sentDiff } : undefined;
       const emitted = kb.submit(
         {
           roots,
@@ -566,7 +626,7 @@ export async function promoteTopics(allTopics: PromoteTopic[], opts: PromoteOpti
         (why) => {
           failed = true;
           onProgress?.(`  ${why}`);
-        }
+        },
       );
       if (emitted) {
         stats.emitted++;

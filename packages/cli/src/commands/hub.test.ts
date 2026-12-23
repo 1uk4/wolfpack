@@ -3,7 +3,13 @@ import type { ServiceBackend } from "../core/hub-service.js";
 import { hubService } from "./hub.js";
 
 const backend = (status: "running" | "stopped"): ServiceBackend => ({
-  name: "systemd", install: () => {}, start: () => {}, stop: () => {}, status: () => status, logs: () => ({ cmd: "true", args: [] }), uninstall: () => {},
+  name: "systemd",
+  install: () => {},
+  start: () => {},
+  stop: () => {},
+  status: () => status,
+  logs: () => ({ cmd: "true", args: [] }),
+  uninstall: () => {},
 });
 
 describe("hub service under --json", () => {

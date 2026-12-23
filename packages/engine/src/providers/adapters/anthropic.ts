@@ -10,11 +10,7 @@
  */
 import Anthropic from "@anthropic-ai/sdk";
 import type { z } from "zod";
-import type {
-  KnowledgeAdapter,
-  ExtractOptions,
-  UsageRecord,
-} from "./adapter.js";
+import type { KnowledgeAdapter, ExtractOptions, UsageRecord } from "./adapter.js";
 import { buildSystemWithSchema, extractJSON } from "./json-extract.js";
 import { effortFor } from "../../models/tiers.js";
 import { OutputTruncatedError } from "./errors.js";
@@ -42,10 +38,7 @@ export class AnthropicAdapter implements KnowledgeAdapter {
     });
   }
 
-  async extract<T>(
-    schema: z.ZodType<T>,
-    options: ExtractOptions
-  ): Promise<{ data: T; usage: UsageRecord }> {
+  async extract<T>(schema: z.ZodType<T>, options: ExtractOptions): Promise<{ data: T; usage: UsageRecord }> {
     const maxRetries = options.maxRetries ?? 2;
     let lastError: Error | null = null;
     let totalInput = 0;
@@ -92,7 +85,7 @@ export class AnthropicAdapter implements KnowledgeAdapter {
             system: systemWithSchema,
             messages,
           },
-          options.signal ? { signal: options.signal } : undefined
+          options.signal ? { signal: options.signal } : undefined,
         )
         .finalMessage();
 
@@ -122,13 +115,10 @@ export class AnthropicAdapter implements KnowledgeAdapter {
         const tail = text.length > 400 ? text.slice(-200) : "";
         if (process.env.WOLFPACK_LLM_DEBUG) {
           console.error(
-            `[anthropic] JSON extract FAILED (stop=${stop}, len=${text.length}):\n` +
-              `--- HEAD ---\n${text.slice(0, 400)}\n--- TAIL ---\n${tail}\n---`
+            `[anthropic] JSON extract FAILED (stop=${stop}, len=${text.length}):\n` + `--- HEAD ---\n${text.slice(0, 400)}\n--- TAIL ---\n${tail}\n---`,
           );
         }
-        lastError = new Error(
-          `Could not extract JSON from response (stop=${stop}, len=${text.length}): ${text.slice(0, 160)} ... ${tail}`
-        );
+        lastError = new Error(`Could not extract JSON from response (stop=${stop}, len=${text.length}): ${text.slice(0, 160)} ... ${tail}`);
         continue;
       }
 
@@ -138,7 +128,7 @@ export class AnthropicAdapter implements KnowledgeAdapter {
         return {
           data: result.data,
           usage: {
-            step: "",  // Filled in by the caller
+            step: "", // Filled in by the caller
             model: options.model,
             inputTokens: totalInput,
             outputTokens: totalOutput,
@@ -150,17 +140,10 @@ export class AnthropicAdapter implements KnowledgeAdapter {
       }
 
       // Validation failed — build error message for retry
-      lastError = new Error(
-        result.error.issues
-          .map((i) => `${i.path.join(".")}: ${i.message}`)
-          .join("; ")
-      );
+      lastError = new Error(result.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "));
     }
 
-    throw new Error(
-      `Failed to extract valid output after ${maxRetries + 1} attempts. ` +
-        `Last error: ${lastError?.message}`
-    );
+    throw new Error(`Failed to extract valid output after ${maxRetries + 1} attempts. ` + `Last error: ${lastError?.message}`);
   }
 }
 

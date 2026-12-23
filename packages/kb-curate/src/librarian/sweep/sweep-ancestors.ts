@@ -69,7 +69,11 @@ function writeJudged(roots: KbRoots, judged: Map<string, number>, liveIds: Set<s
   for (const [k, v] of judged) if (liveIds.has(k)) out[k] = v; // drop sections that no longer exist
   const text = JSON.stringify(out);
   let current: string | null = null;
-  try { current = readState(file); } catch { /* unreadable: treated as missing */ }
+  try {
+    current = readState(file);
+  } catch {
+    /* unreadable: treated as missing */
+  }
   // Write only on change: a sweep with nothing to record leaves the KB exactly as before.
   if (current === text || (current === null && text === "{}")) return;
   writeStateAtomic(file, text);
@@ -77,7 +81,12 @@ function writeJudged(roots: KbRoots, judged: Map<string, number>, liveIds: Set<s
 
 const createdFile = (r: KbRoots) => join(dirname(sectionsFile(r)), "_ancestor-created.json");
 function readCreated(roots: KbRoots): Set<string> {
-  try { const raw = JSON.parse(readState(createdFile(roots)) ?? "") as unknown; return new Set(Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : []); } catch { return new Set(); }
+  try {
+    const raw = JSON.parse(readState(createdFile(roots)) ?? "") as unknown;
+    return new Set(Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : []);
+  } catch {
+    return new Set();
+  }
 }
 function writeCreated(roots: KbRoots, ids: Set<string>): void {
   writeStateAtomic(createdFile(roots), JSON.stringify([...ids]));
@@ -106,7 +115,9 @@ const sectionLineOf = (listed: ReadonlyMap<string, string>, roots: KbRoots, doma
     const raw = readEntryFile(roots, domain, id);
     if (raw === null) return undefined;
     return listed.get(id) || String(parseFrontmatter(raw).fields.section ?? "");
-  } catch { return undefined; }
+  } catch {
+    return undefined;
+  }
 };
 
 /** The `section:` of every entry of a domain (no vectors), and the titles for the proposer. Yields to the loop every 50 files. */
@@ -114,19 +125,30 @@ async function readAssignment(roots: KbRoots, domain: string, grouped: Set<strin
   const assignment = new Map<string, string>();
   const info = new Map<string, { title: string; summary?: string }>();
   let ids: string[] = [];
-  try { ids = listEntryIds(roots, domain); } catch { return { assignment, info }; }
+  try {
+    ids = listEntryIds(roots, domain);
+  } catch {
+    return { assignment, info };
+  }
   let n = 0;
   const listed = readSectionIndex(roots); // one read per call
   for (const id of ids) {
     if (n++ % YIELD_EVERY === YIELD_EVERY - 1) await yieldLoop();
     if (grouped.has(id)) continue;
     try {
-      const { fields } = parseFrontmatter(readEntryFile(roots, domain, id) ?? (() => { throw new Error("gone"); })());
+      const { fields } = parseFrontmatter(
+        readEntryFile(roots, domain, id) ??
+          (() => {
+            throw new Error("gone");
+          })(),
+      );
       const sec = listed.get(id) || String(fields.section ?? "");
       if (!sec) continue;
       assignment.set(id, sec);
       info.set(id, { title: String(fields.title ?? id), ...(fields.summary ? { summary: String(fields.summary) } : {}) });
-    } catch { /* unreadable entry: left out of the plan */ }
+    } catch {
+      /* unreadable entry: left out of the plan */
+    }
   }
   return { assignment, info };
 }
@@ -142,7 +164,8 @@ function subtreeSizes(sections: Section[], assignment: Map<string, string>): Map
 function ancestorsOf(sections: Section[], leaf: string): string[] {
   const by = new Map(sections.map((s) => [String(s.id), s]));
   const out: string[] = [];
-  for (let cur = by.get(leaf)?.parent ? by.get(String(by.get(leaf)!.parent)) : undefined; cur; cur = cur.parent ? by.get(String(cur.parent)) : undefined) out.push(String(cur.id));
+  for (let cur = by.get(leaf)?.parent ? by.get(String(by.get(leaf)!.parent)) : undefined; cur; cur = cur.parent ? by.get(String(cur.parent)) : undefined)
+    out.push(String(cur.id));
   return out;
 }
 
@@ -173,20 +196,34 @@ export async function repairAncestorsAfterSweep(inp: AncestorRepairInput): Promi
       if (!sections.some((s) => String(s.domain) === domain)) continue;
       // (1) cheap pass: has anything grown since it was last judged?
       const { assignment, info } = await readAssignment(roots, domain, inp.grouped);
-      const size = subtreeSizes(sections.filter((s) => String(s.domain) === domain), assignment);
+      const size = subtreeSizes(
+        sections.filter((s) => String(s.domain) === domain),
+        assignment,
+      );
       let grown = false;
-      for (const leaf of leaves) for (const a of ancestorsOf(sections, leaf)) {
-        const was = valid.get(a), now = size.get(a) ?? 0;
-        if (was === undefined) valid.set(a, now); // first sight: record only
-        else if (now >= was * (1 + SECTION_TREE.rules.ancestorGrowth)) grown = true;
-      }
+      for (const leaf of leaves)
+        for (const a of ancestorsOf(sections, leaf)) {
+          const was = valid.get(a),
+            now = size.get(a) ?? 0;
+          if (was === undefined) valid.set(a, now); // first sight: record only
+          else if (now >= was * (1 + SECTION_TREE.rules.ancestorGrowth)) grown = true;
+        }
       if (!grown) continue;
       // (2) vectors (the embedder cache: unchanged entries are not re-embedded), then the judgements: no lock, no write yet
       vectors ??= await inp.loadEntryVectors();
       const vec = new Map<string, number[]>();
-      for (const v of vectors) if (v.domain === domain && !inp.grouped.has(v.entryId) && Array.isArray(v.vector) && v.vector.length > 0) vec.set(v.entryId, v.vector as number[]);
+      for (const v of vectors)
+        if (v.domain === domain && !inp.grouped.has(v.entryId) && Array.isArray(v.vector) && v.vector.length > 0) vec.set(v.entryId, v.vector as number[]);
       for (const id of [...assignment.keys()]) if (!vec.has(id)) assignment.delete(id); // no vector: not part of the plan
-      const ctx = { partitioner: enginePartitioner(inp.engine), cache: fileSplitCache(join(roots.denLocal, "split-cache.json")), info, domainSize: vec.size, notify, signal, judgeBudget: budget };
+      const ctx = {
+        partitioner: enginePartitioner(inp.engine),
+        cache: fileSplitCache(join(roots.denLocal, "split-cache.json")),
+        info,
+        domainSize: vec.size,
+        notify,
+        signal,
+        judgeBudget: budget,
+      };
       for (const leaf of leaves) {
         if (signal?.aborted) break;
         const treeHash = sectionsHash(roots);
@@ -194,23 +231,39 @@ export async function repairAncestorsAfterSweep(inp: AncestorRepairInput): Promi
         const scratch = new Map(valid);
         const state: RebuildState = { sections: structuredClone(sections.filter((s) => String(s.domain) === domain)), assignment: new Map(assignment) };
         const created = await repairAncestors(state, leaf, vec, domain, DEFAULT_RULES, { ...ctx, judged: scratch });
-        if (!created.length) { for (const [k, v] of scratch) valid.set(k, v); continue; }
+        if (!created.length) {
+          for (const [k, v] of scratch) valid.set(k, v);
+          continue;
+        }
         const out = { adopted: false };
-        let landed = false, failure: unknown;
-        try { landed = await applyResult({ ...inp, sections, domain, state, before, created: new Set(created), treeHash, out }); } catch (e) { failure = e; }
-        if (out.adopted) { // the new tree is on disk: whatever step 3 managed, the sweep must write back THIS tree, never the old one
+        let landed = false,
+          failure: unknown;
+        try {
+          landed = await applyResult({ ...inp, sections, domain, state, before, created: new Set(created), treeHash, out });
+        } catch (e) {
+          failure = e;
+        }
+        if (out.adopted) {
+          // the new tree is on disk: whatever step 3 managed, the sweep must write back THIS tree, never the old one
           for (const [k, v] of state.assignment) assignment.set(k, v);
           sections = [...sections.filter((s) => String(s.domain) !== domain), ...state.sections];
         }
         if (failure) throw failure;
-        if (!landed) { notify?.(`sweep: ancestor repair in ${domain} abandoned for this tick (the tree changed under it)`); continue; }
+        if (!landed) {
+          notify?.(`sweep: ancestor repair in ${domain} abandoned for this tick (the tree changed under it)`);
+          continue;
+        }
         for (const [k, v] of scratch) valid.set(k, v);
       }
     }
   } catch (err) {
     notify?.(`sweep: ancestor repair failed (skipped): ${err instanceof Error ? err.message : String(err)}`);
   } finally {
-    try { writeJudged(roots, valid, new Set(sections.map((s) => String(s.id)))); } catch { /* the record is advisory */ }
+    try {
+      writeJudged(roots, valid, new Set(sections.map((s) => String(s.id))));
+    } catch {
+      /* the record is advisory */
+    }
   }
   return sections;
 }
@@ -231,27 +284,46 @@ async function pruneLeftovers(roots: KbRoots, sections: Section[], writer: Sweep
   const dead = sections.filter((s) => listed.has(String(s.id)) && !live.has(String(s.id)) && !(s.childIds as unknown as string[]).length);
   const gone = new Set(dead.map((s) => String(s.id)));
   if (gone.size) {
-    if (sectionsHash(roots) !== treeHash) { notify?.("sweep: ancestor repair prune skipped (the tree changed under it)"); return sections; }
+    if (sectionsHash(roots) !== treeHash) {
+      notify?.("sweep: ancestor repair prune skipped (the tree changed under it)");
+      return sections;
+    }
     sections = sections.filter((s) => !gone.has(String(s.id)));
     for (const s of sections) s.childIds = (s.childIds as unknown as string[]).filter((c) => !gone.has(String(c))) as never;
     await writer.writeSectionsMerged(roots, sections, new Set()); // entryIds of every section come from the file as it is now
     // After the write, as the owner asked: a crash in between leaves a tree without the event, and the next sweep's prune finds nothing
     // listed to do; the fold then still has the section, which section_removed events would have dropped.
-    await writer.appendLedger(roots, dead.map((s) => ev.sectionRemoved(String(s.id), String(s.domain))));
+    await writer.appendLedger(
+      roots,
+      dead.map((s) => ev.sectionRemoved(String(s.id), String(s.domain))),
+    );
   }
   writeCreated(roots, new Set([...listed].filter((id) => !gone.has(id) && sections.some((s) => String(s.id) === id) && !live.has(id))));
   return sections;
 }
 
 /** Steps 1-4 of the write sequence (see the header). False when the result was abandoned before anything was written. `out.adopted` is set once the new tree is on disk. */
-async function applyResult(a: AncestorRepairInput & { domain: string; state: RebuildState; before: Map<string, string>; created: Set<string>; treeHash: string; out: { adopted: boolean } }): Promise<boolean> {
+async function applyResult(
+  a: AncestorRepairInput & {
+    domain: string;
+    state: RebuildState;
+    before: Map<string, string>;
+    created: Set<string>;
+    treeHash: string;
+    out: { adopted: boolean };
+  },
+): Promise<boolean> {
   const { roots, domain, state, before, created, writer } = a;
   const listedAt = readSectionIndex(roots);
   const stillThere = (id: string) => sectionLineOf(listedAt, roots, domain, id) === before.get(id);
   // 1. compare-and-set
   const moves = [...state.assignment].filter(([id, sec]) => before.get(id) !== sec);
   let skipped = 0;
-  for (const [id] of moves) if (!stillThere(id)) { state.assignment.set(id, before.get(id)!); skipped++; }
+  for (const [id] of moves)
+    if (!stillThere(id)) {
+      state.assignment.set(id, before.get(id)!);
+      skipped++;
+    }
   if (skipped) pruneAndRecount(state, created);
   if (!moves.some(([id, sec]) => state.assignment.get(id) === sec && before.get(id) !== sec)) return true; // every planned move was skipped: nothing to write, and the baselines still advance
   if (sectionsHash(roots) !== a.treeHash) return false;
@@ -261,7 +333,10 @@ async function applyResult(a: AncestorRepairInput & { domain: string; state: Reb
   // start empty); once the entry writes are done (or stopped) the membership is re-derived from the section lines on disk.
   const baseIds = new Map(state.sections.map((s) => [String(s.id), s.entryIds ? [...s.entryIds] : undefined]));
   const preMoveIds = () => {
-    for (const s of state.sections) { const had = baseIds.get(String(s.id)); s.entryIds = had ? [...had] : created.has(String(s.id)) ? [] : undefined; }
+    for (const s of state.sections) {
+      const had = baseIds.get(String(s.id));
+      s.entryIds = had ? [...had] : created.has(String(s.id)) ? [] : undefined;
+    }
   };
   // 2. the tree first; the new ids are recorded before, so a crash leaves a trail the next sweep can prune
   const listed = readCreated(roots);
@@ -276,7 +351,11 @@ async function applyResult(a: AncestorRepairInput & { domain: string; state: Reb
   try {
     for (const [id, sec] of moves) {
       if (state.assignment.get(id) !== sec) continue;
-      if (!stillThere(id)) { state.assignment.set(id, before.get(id)!); late++; continue; }
+      if (!stillThere(id)) {
+        state.assignment.set(id, before.get(id)!);
+        late++;
+        continue;
+      }
       placeEntryIds(state.sections, [{ id, to: sec }]); // membership is the tree: no entry file is written
       moved.add(id);
       await writer.appendLedger(roots, [ev.entryPlaced({ entryId: id, sectionId: sec, basis: "routed", fit: 1 })]);
@@ -285,19 +364,28 @@ async function applyResult(a: AncestorRepairInput & { domain: string; state: Reb
     // what did not move stays in its old section; children left empty leave the tree the sweep writes back
     for (const [id] of moves) if (!moved.has(id)) state.assignment.set(id, before.get(id)!);
     pruneAndRecount(state, created);
-    try { // best effort, after the entry_placed events: the ledger fold then takes the tree that is really on disk
+    try {
+      // best effort, after the entry_placed events: the ledger fold then takes the tree that is really on disk
       await writer.writeDomainSections(roots, domain, state.sections, { reconcile: true, moves: ownMoves(), fallbackOthers: others() });
       await writer.appendLedger(roots, [ev.sectionsReplaced(domain, snapshot())]);
-    } catch (e2) { a.notify?.(`sweep: ancestor repair in ${domain}: sectionsReplaced not recorded (${e2 instanceof Error ? e2.message : String(e2)})`); }
+    } catch (e2) {
+      a.notify?.(`sweep: ancestor repair in ${domain}: sectionsReplaced not recorded (${e2 instanceof Error ? e2.message : String(e2)})`);
+    }
     throw e;
   } // on a throw the trail stays: the next sweep prunes whatever is still empty
-  try { writeCreated(roots, new Set([...readCreated(roots)].filter((id) => !created.has(id)))); } catch { /* the trail is advisory */ }
+  try {
+    writeCreated(roots, new Set([...readCreated(roots)].filter((id) => !created.has(id))));
+  } catch {
+    /* the trail is advisory */
+  }
   if (late) pruneAndRecount(state, created);
   await writer.writeDomainSections(roots, domain, state.sections, { reconcile: true, moves: ownMoves(), fallbackOthers: others() }); // the file's membership plus the moves that landed
   // 4. the ledger event of the new tree
   await writer.appendLedger(roots, [ev.sectionsReplaced(domain, snapshot())]);
   // no entry file was written: the digest is how mirrors learn the new membership (a commit only when it changed)
   await writer.renderDomain(roots, domain);
-  a.notify?.(`sweep: ancestor repair in ${domain}: ${created.size} new section(s), ${moves.length - skipped - late} entr${moves.length - skipped - late === 1 ? "y" : "ies"} moved`);
+  a.notify?.(
+    `sweep: ancestor repair in ${domain}: ${created.size} new section(s), ${moves.length - skipped - late} entr${moves.length - skipped - late === 1 ? "y" : "ies"} moved`,
+  );
   return true;
 }

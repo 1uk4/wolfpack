@@ -165,7 +165,9 @@ describe("standards", () => {
     expect(body).not.toContain(GIT_MARK);
     expect(body).not.toContain("# Wolf git override");
     // A git workspace (or none declared) still gets the wolf's override of the git standard.
-    expect(loadAgent("worker", { ...folder, capabilities: { isolate: true, status: true, history: true, review: false } })?.body).toContain("# Wolf git override");
+    expect(loadAgent("worker", { ...folder, capabilities: { isolate: true, status: true, history: true, review: false } })?.body).toContain(
+      "# Wolf git override",
+    );
     expect(loadAgent("worker", { cwd: folder.cwd, agentDir, standardsDir })?.body).toContain("# Wolf git override");
     // A workspace can declare what a standard needs: a custom standard that needs review is skipped without it.
     put(agentDir + "/agents", "worker.md", "---\nname: worker\nstandards: extra\n---\nmy worker");

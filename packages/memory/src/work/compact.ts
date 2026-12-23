@@ -22,7 +22,16 @@ import { roleOfWorkKind } from "@wolfpack/kb-core";
 import { recordOverCap, recordVisibleLength } from "@wolfpack/protocol";
 import { z } from "zod";
 import { WORK_COMPACT_SYSTEM, buildWorkCompactPrompt, parseWorkCompactOutput, type Engine } from "@wolfpack/engine";
-import { APPEND_CAP_FEATURE, APPEND_CAP_TASK, RECORD_HEADING, WorkApiError, extractRecord, type AppendRecordResult, type RecordAppendLine, type WorkRecordStore } from "../work-log/work-record.js";
+import {
+  APPEND_CAP_FEATURE,
+  APPEND_CAP_TASK,
+  RECORD_HEADING,
+  WorkApiError,
+  extractRecord,
+  type AppendRecordResult,
+  type RecordAppendLine,
+  type WorkRecordStore,
+} from "../work-log/work-record.js";
 import { noComments } from "@wolfpack/work/node";
 
 export type CompactResult = { ok: true; before: number; after: number; mode: "model" | "trim" } | { ok: false; reason: string };
@@ -53,13 +62,20 @@ function parse(record: string): Line[] {
   let group = "";
   for (const raw of record.split("\n")) {
     const h = /^### (.+?)\s*$/.exec(raw);
-    if (h) { group = h[1]!; continue; }
+    if (h) {
+      group = h[1]!;
+      continue;
+    }
     if (!raw.startsWith("- ")) continue;
     const c = COMMENT.exec(raw);
     const ids = c ? c[1]!.split(/[,\s]+/).filter(Boolean) : [];
     const body = c ? raw.slice(0, c.index) : raw;
     const m = LINE.exec(body);
-    out.push(m ? { group, time: m[1]!, src: m[2]!, kind: m[3]!, text: m[4]!.trim(), ids } : { group, time: "00:00", src: "", kind: GROUP_KIND[group] ?? "change", text: body.slice(2).trim(), ids });
+    out.push(
+      m
+        ? { group, time: m[1]!, src: m[2]!, kind: m[3]!, text: m[4]!.trim(), ids }
+        : { group, time: "00:00", src: "", kind: GROUP_KIND[group] ?? "change", text: body.slice(2).trim(), ids },
+    );
   }
   return out;
 }
@@ -72,14 +88,18 @@ const render = (lines: Line[]): string => {
   return [RECORD_HEADING, "", parts.join("\n\n")].join("\n");
 };
 
-const modelKind = (l: Line): string => GROUP_KIND[l.kind] ?? (["decision", "change", "finding", "problem"].includes(l.kind) ? l.kind : GROUP_KIND[l.group] ?? "change");
+const modelKind = (l: Line): string =>
+  GROUP_KIND[l.kind] ?? (["decision", "change", "finding", "problem"].includes(l.kind) ? l.kind : (GROUP_KIND[l.group] ?? "change"));
 
 /** The model's answer applied to the input lines; null when it is unusable. */
 function applyModel(lines: Line[], answer: unknown): Line[] | null {
   const parsed = parseWorkCompactOutput(JSON.stringify(answer));
   const out: Array<Line & { cited: Line[] }> = [];
   for (const p of parsed) {
-    const cited = uniq(p.from).flatMap((f) => { const l = lines[Number(f.slice(1)) - 1]; return l ? [l] : []; });
+    const cited = uniq(p.from).flatMap((f) => {
+      const l = lines[Number(f.slice(1)) - 1];
+      return l ? [l] : [];
+    });
     if (!cited.length) continue;
     const first = cited[0]!;
     out.push({ group: first.group, time: first.time, src: first.src, kind: p.kind, text: noComments(p.text), ids: uniq(cited.flatMap((l) => l.ids)), cited });
@@ -103,7 +123,10 @@ function applyModel(lines: Line[], answer: unknown): Line[] | null {
 function trim(lines: Line[], cap: number): Line[] {
   const limit = Math.floor(cap * 0.6);
   const feature = lines.some((l) => l.group);
-  const order = [...lines.map((l, i) => ({ l, i })).filter((x) => !x.l.ids.some(isMarker)), ...lines.map((l, i) => ({ l, i })).filter((x) => x.l.ids.some(isMarker))];
+  const order = [
+    ...lines.map((l, i) => ({ l, i })).filter((x) => !x.l.ids.some(isMarker)),
+    ...lines.map((l, i) => ({ l, i })).filter((x) => x.l.ids.some(isMarker)),
+  ];
   const dropped = new Set<Line>();
   const build = (): Line[] => {
     const kept = lines.filter((l) => !dropped.has(l));

@@ -38,7 +38,11 @@ export class WriterGuard {
   /** Release every dir held by ownerId (e.g. when a child ends). Returns how many were released. */
   releaseAll(ownerId: string): number {
     let n = 0;
-    for (const [k, o] of this.holders) if (o === ownerId) { this.holders.delete(k); n++; }
+    for (const [k, o] of this.holders)
+      if (o === ownerId) {
+        this.holders.delete(k);
+        n++;
+      }
     return n;
   }
 

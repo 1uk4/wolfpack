@@ -7,12 +7,12 @@ import { WorkDetailView } from "./detail";
 import { GraduationViewerReader } from "./graduation-viewer";
 
 export function WorkViewerReader({ kind, id, onTitle, onOpen }: SlotProps["viewer.reader"]): ReactNode {
-	if (kind === "graduation") return <GraduationViewerReader id={id} onTitle={onTitle} />;
-	return <WorkItemReader id={id} onTitle={onTitle} onOpen={onOpen} />;
+  if (kind === "graduation") return <GraduationViewerReader id={id} onTitle={onTitle} />;
+  return <WorkItemReader id={id} onTitle={onTitle} onOpen={onOpen} />;
 }
 
 function WorkItemReader({ id, onTitle }: Pick<SlotProps["viewer.reader"], "id" | "onTitle" | "onOpen">): ReactNode {
-	useEffect(() => onTitle(id), [id, onTitle]);
-	return <WorkDetailView id={id} embedded />;
+  useEffect(() => onTitle(id), [id, onTitle]);
+  return <WorkDetailView id={id} embedded />;
 }
 WorkViewerReader.readerKinds = ["work", "graduation"] as const;

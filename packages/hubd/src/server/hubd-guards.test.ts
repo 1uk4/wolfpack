@@ -65,26 +65,51 @@ describe("guard-message whitelist (one case per kb message; a reword in kb fails
   const NOPE = "work-nope-zzzzzz";
   const cases: [string, string, string, (w: ReturnType<typeof world>) => unknown][] = [
     ["not found", "not_found", "not found", (w) => stageWork(w.roots, NOPE, "plan")],
-    ["unknown parent", "invalid_request", "unknown parent", (w) => createWork(w.roots, { kind: "task", domain: FIXTURE_DOMAIN, title: "x", assignee: "a", partOf: NOPE })],
-    ["placement (create/move)", "invalid_request", "placement (create/move)", (w) => createWork(w.roots, { kind: "initiative", domain: FIXTURE_DOMAIN, title: "x", assignee: "a", partOf: w.feature.id })],
+    [
+      "unknown parent",
+      "invalid_request",
+      "unknown parent",
+      (w) => createWork(w.roots, { kind: "task", domain: FIXTURE_DOMAIN, title: "x", assignee: "a", partOf: NOPE }),
+    ],
+    [
+      "placement (create/move)",
+      "invalid_request",
+      "placement (create/move)",
+      (w) => createWork(w.roots, { kind: "initiative", domain: FIXTURE_DOMAIN, title: "x", assignee: "a", partOf: w.feature.id }),
+    ],
     ["placement (create/move)", "invalid_request", "placement (create/move)", (w) => moveWork(w.roots, w.t1, w.t2)],
     ["own parent", "invalid_request", "own parent", (w) => moveWork(w.roots, w.t1, w.t1)],
     ["standing (non-initiative)", "invalid_request", "standing (non-initiative)", (w) => setStanding(w.roots, w.feature.id, true)],
-    ["standing at create", "invalid_request", "placement (create/move)", (w) => createWork(w.roots, { kind: "task", domain: FIXTURE_DOMAIN, title: "x", assignee: "a", partOf: w.feature.id, standing: true })],
+    [
+      "standing at create",
+      "invalid_request",
+      "placement (create/move)",
+      (w) => createWork(w.roots, { kind: "task", domain: FIXTURE_DOMAIN, title: "x", assignee: "a", partOf: w.feature.id, standing: true }),
+    ],
     ["dependency scope", "invalid_request", "dependency scope/cycle", (w) => linkWork(w.roots, w.t1, "depends_on", w.feature.id)],
     ["dependency self", "invalid_request", "dependency scope/cycle", (w) => linkWork(w.roots, w.t1, "depends_on", w.t1)],
-    ["dependency cycle", "invalid_request", "dependency scope/cycle", (w) => {
-      linkWork(w.roots, w.t1, "depends_on", w.t2);
-      linkWork(w.roots, w.t2, "depends_on", w.t1);
-    }],
+    [
+      "dependency cycle",
+      "invalid_request",
+      "dependency scope/cycle",
+      (w) => {
+        linkWork(w.roots, w.t1, "depends_on", w.t2);
+        linkWork(w.roots, w.t2, "depends_on", w.t1);
+      },
+    ],
     ["unsupported link rel", "invalid_request", "unsupported link rel", (w) => linkWork(w.roots, w.t1, "bogus", w.t2)],
     ["link target not found", "not_found", "not found", (w) => linkWork(w.roots, w.t1, "depends_on", NOPE)],
     ["stage outside the table", "invalid_request", "stage outside the table", (w) => stageWork(w.roots, w.t1, "bogus_stage")],
     ["stage not allowed for the kind", "invalid_request", "stage not allowed for the kind", (w) => stageWork(w.roots, w.idea, "in_build")],
-    ["waiting exits to the prior stage", "not_ready", "waiting exits to the prior stage", (w) => {
-      stageWork(w.roots, w.t1, "blocked");
-      stageWork(w.roots, w.t1, "cancelled");
-    }],
+    [
+      "waiting exits to the prior stage",
+      "not_ready",
+      "waiting exits to the prior stage",
+      (w) => {
+        stageWork(w.roots, w.t1, "blocked");
+        stageWork(w.roots, w.t1, "cancelled");
+      },
+    ],
     ["not advanceable (criteria)", "not_ready", "not advanceable (criteria)", (w) => stageWork(w.roots, w.bare, "in_build")],
     ["never ships", "not_ready", "never ships", (w) => stageWork(w.roots, w.init, "shipped")],
   ];
@@ -157,7 +182,12 @@ describe("HTTP guards, ops and ids", () => {
 
   it("invalid ids are rejected on every id route", async () => {
     const hub = await start(mk());
-    for (const [m, p, b] of [["PATCH", "/v1/work/..%2Fetc", { note: "x" }], ["DELETE", "/v1/work/not-an-id", undefined], ["POST", "/v1/work/x/graduate", undefined], ["GET", "/v1/work/zz/record", undefined]] as const) {
+    for (const [m, p, b] of [
+      ["PATCH", "/v1/work/..%2Fetc", { note: "x" }],
+      ["DELETE", "/v1/work/not-an-id", undefined],
+      ["POST", "/v1/work/x/graduate", undefined],
+      ["GET", "/v1/work/zz/record", undefined],
+    ] as const) {
       await expectCode(await req(hub, m, p, b), "invalid_request");
     }
   });
@@ -191,7 +221,12 @@ describe("request bodies", () => {
     const chunked = await fetch(hub.url + "/v1/work", {
       method: "POST",
       headers: { "Content-Type": "application/json", ...OP },
-      body: new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode(big)); c.close(); } }),
+      body: new ReadableStream({
+        start(c) {
+          c.enqueue(new TextEncoder().encode(big));
+          c.close();
+        },
+      }),
       // @ts-expect-error node fetch needs duplex for streams
       duplex: "half",
     });
@@ -239,11 +274,20 @@ describe("close vs writes", () => {
     // B: connected with headers + part of its body sent, so it is a live request when close starts.
     const bBody = mkBody("too-late");
     const bDone = new Promise<{ status: number; body: string }>((resolve, reject) => {
-      const r = request({ host: url.hostname, port: url.port, path: "/v1/work", method: "POST", headers: { "Content-Type": "application/json", "Content-Length": String(Buffer.byteLength(bBody)), ...OP } }, (res) => {
-        let t = "";
-        res.on("data", (c) => (t += c));
-        res.on("end", () => resolve({ status: res.statusCode ?? 0, body: t }));
-      });
+      const r = request(
+        {
+          host: url.hostname,
+          port: url.port,
+          path: "/v1/work",
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Content-Length": String(Buffer.byteLength(bBody)), ...OP },
+        },
+        (res) => {
+          let t = "";
+          res.on("data", (c) => (t += c));
+          res.on("end", () => resolve({ status: res.statusCode ?? 0, body: t }));
+        },
+      );
       r.on("error", reject);
       r.write(bBody.slice(0, 10));
       setTimeout(() => {
@@ -293,7 +337,12 @@ describe("post-append hook", () => {
     writer.onAppended(() => {
       throw new Error("listener boom");
     });
-    await expect(writer.write({ id: "x", kind: "operator" }, () => { appendWorkLedger(w.roots, [{ type: "work.noted", id: w.t1, at: "2026-10-29 10:02", text: "third" } as never]); return 42; })).resolves.toBe(42);
+    await expect(
+      writer.write({ id: "x", kind: "operator" }, () => {
+        appendWorkLedger(w.roots, [{ type: "work.noted", id: w.t1, at: "2026-10-29 10:02", text: "third" } as never]);
+        return 42;
+      }),
+    ).resolves.toBe(42);
     expect(log).toHaveBeenCalled();
     // writes after close are refused; the lock is released exactly once, after the queue drained
     let releases = 0;

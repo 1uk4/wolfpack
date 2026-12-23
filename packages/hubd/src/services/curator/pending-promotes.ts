@@ -63,7 +63,11 @@ export function createPendingPromotes(d: PendingPromotesDeps): PendingPromotes {
   let chain: Promise<unknown> = Promise.resolve();
   const busy = new Set<string>();
   const inflight = new Set<Promise<unknown>>();
-  const track = <T,>(p: Promise<T>): Promise<T> => { inflight.add(p); void p.finally(() => inflight.delete(p)).catch(() => undefined); return p; };
+  const track = <T>(p: Promise<T>): Promise<T> => {
+    inflight.add(p);
+    void p.finally(() => inflight.delete(p)).catch(() => undefined);
+    return p;
+  };
   const lastFail = new Map<string, number>();
   const persist = (): Promise<void> => {
     const snapshot = JSON.stringify({ v: 1, items });
@@ -77,9 +81,15 @@ export function createPendingPromotes(d: PendingPromotesDeps): PendingPromotes {
     const gone = items.filter((i) => {
       if (i.host !== host) return false;
       const age = nowMs() - Date.parse(i.graduatedAt);
-      if (Number.isFinite(age) && age > maxAgeMs) { d.log?.(`hubd: dropped pending promote ${i.itemId} for ${host}: older than ${Math.round(maxAgeMs / 86_400_000)} days`); return true; }
+      if (Number.isFinite(age) && age > maxAgeMs) {
+        d.log?.(`hubd: dropped pending promote ${i.itemId} for ${host}: older than ${Math.round(maxAgeMs / 86_400_000)} days`);
+        return true;
+      }
       const here = d.wolvesOf?.(i.host) ?? [];
-      if (here.length > 0 && !here.includes(i.wolf)) { d.log?.(`hubd: dropped pending promote ${i.itemId} for ${host}: wolf ${i.wolf} is no longer registered there`); return true; }
+      if (here.length > 0 && !here.includes(i.wolf)) {
+        d.log?.(`hubd: dropped pending promote ${i.itemId} for ${host}: wolf ${i.wolf} is no longer registered there`);
+        return true;
+      }
       return false;
     });
     if (!gone.length) return;
@@ -123,7 +133,9 @@ export function createPendingPromotes(d: PendingPromotesDeps): PendingPromotes {
     async load() {
       try {
         const raw = JSON.parse((await text.read(file)) as string) as { items?: unknown };
-        items = Array.isArray(raw.items) ? (raw.items as PendingPromote[]).filter((i) => i && typeof i.itemId === "string" && typeof i.host === "string" && typeof i.wolf === "string") : [];
+        items = Array.isArray(raw.items)
+          ? (raw.items as PendingPromote[]).filter((i) => i && typeof i.itemId === "string" && typeof i.host === "string" && typeof i.wolf === "string")
+          : [];
       } catch {
         items = [];
       }
@@ -143,9 +155,16 @@ export function createPendingPromotes(d: PendingPromotesDeps): PendingPromotes {
       };
       let timer: ReturnType<typeof setTimeout> | undefined;
       const bound = new Promise<void>((resolve) => {
-        timer = setTimeout(() => { d.log?.(`hubd: pending promotes drain gave up after ${DRAIN_BOUND_MS} ms; ${inflight.size} still in flight`); resolve(); }, DRAIN_BOUND_MS);
+        timer = setTimeout(() => {
+          d.log?.(`hubd: pending promotes drain gave up after ${DRAIN_BOUND_MS} ms; ${inflight.size} still in flight`);
+          resolve();
+        }, DRAIN_BOUND_MS);
       });
-      try { await Promise.race([settle(), bound]); } finally { clearTimeout(timer); }
+      try {
+        await Promise.race([settle(), bound]);
+      } finally {
+        clearTimeout(timer);
+      }
     },
   };
 

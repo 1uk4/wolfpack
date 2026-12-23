@@ -6,10 +6,10 @@ import { useHealthRefresh } from "../hooks";
 import { healthSummary } from "../model";
 
 export function PackHealthBadge(): ReactNode {
-	const q = useHealth();
-	useHealthRefresh(q);
-	const h = q.data;
-	if (!h) return null;
-	const tone = h.status === "ok" ? "bg-emerald-500" : h.status === "down" ? "bg-destructive" : "bg-amber-500";
-	return <span role="img" aria-label={`Pack health: ${healthSummary(h)}`} title={healthSummary(h)} className={`ml-auto size-2 rounded-full ${tone}`} />;
+  const q = useHealth();
+  useHealthRefresh(q);
+  const h = q.data;
+  if (!h) return null;
+  const tone = h.status === "ok" ? "bg-emerald-500" : h.status === "down" ? "bg-destructive" : "bg-amber-500";
+  return <span role="img" aria-label={`Pack health: ${healthSummary(h)}`} title={healthSummary(h)} className={`ml-auto size-2 rounded-full ${tone}`} />;
 }

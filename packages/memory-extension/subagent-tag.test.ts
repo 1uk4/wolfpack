@@ -13,7 +13,14 @@ it("finds a child named in either registry file", () => {
   mkdirSync(join(den, "wolfd"));
   writeFileSync(join(den, "wolfd", "subagents.json"), JSON.stringify({ children: [{ conversationId: "5", agent: "scout", name: "old", taskId: "work-x-1" }] }));
   expect(durableSubagent(den, 5)).toEqual({ agent: "scout", taskId: "work-x-1" });
-  writeFileSync(join(den, "wolfd", "child-threads.json"), JSON.stringify({ threads: [{ id: "n", conversationId: "6", summary: { agent: "scout", name: "new", taskId: "work-x-2" }, child: {} }] }));
+  writeFileSync(
+    join(den, "wolfd", "child-threads.json"),
+    JSON.stringify({ threads: [{ id: "n", conversationId: "6", summary: { agent: "scout", name: "new", taskId: "work-x-2" }, child: {} }] }),
+  );
   expect(durableSubagent(den, 6)).toEqual({ agent: "scout", taskId: "work-x-2" });
-  expect(knownChildren(den).map((c) => c.name).sort()).toEqual(["new", "old"]);
+  expect(
+    knownChildren(den)
+      .map((c) => c.name)
+      .sort(),
+  ).toEqual(["new", "old"]);
 });

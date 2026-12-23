@@ -58,7 +58,7 @@ describe("sweep: one bad contribution never blocks the queue", () => {
   const drop = (name: string, body: string, submitted: string) =>
     writeFileSync(
       join(inbox(), `${name}.md`),
-      `---\nfrom: w1\nden_topic_id: ${name}\nchange: create\ncontent_hash: ${Buffer.from(name).toString("hex")}\nprev_hash: null\ndomain_hint: wp\nsubmitted: ${submitted}\n---\n\n# ${name}\n\n${body}\n`
+      `---\nfrom: w1\nden_topic_id: ${name}\nchange: create\ncontent_hash: ${Buffer.from(name).toString("hex")}\nprev_hash: null\ndomain_hint: wp\nsubmitted: ${submitted}\n---\n\n# ${name}\n\n${body}\n`,
     );
 
   beforeEach(() => {
@@ -67,7 +67,10 @@ describe("sweep: one bad contribution never blocks the queue", () => {
     mkdirSync(inbox(), { recursive: true });
     mkdirSync(join(roots.kbBase, "domains", "wp", "entries"), { recursive: true });
     // Fake Ollama: every text embeds to the same unit vector.
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ embedding: [1, 0, 0] }))));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ embedding: [1, 0, 0] }))),
+    );
   });
 
   afterEach(() => {
@@ -75,8 +78,7 @@ describe("sweep: one bad contribution never blocks the queue", () => {
     rmSync(base, { recursive: true, force: true });
   });
 
-  const run = (engine: Engine, budgetMs = 200) =>
-    sweep({ engine, roots, loadEntryVectors: async () => [], notify: () => {}, budgetMs });
+  const run = (engine: Engine, budgetMs = 200) => sweep({ engine, roots, loadEntryVectors: async () => [], notify: () => {}, budgetMs });
 
   it("parks an item that runs over its budget; the next run processes the next one", async () => {
     drop("slow", "HANG on purpose", "2026-10-10T01:00:00Z");
@@ -86,7 +88,11 @@ describe("sweep: one bad contribution never blocks the queue", () => {
     const first = await run(fakeEngine());
     expect(first.parked).toEqual([]);
     expect(first.failures).toHaveLength(1);
-    expect(readdirSync(inbox()).filter((f) => f.endsWith(".md")).sort()).toEqual(["fine.md", "slow.md"]);
+    expect(
+      readdirSync(inbox())
+        .filter((f) => f.endsWith(".md"))
+        .sort(),
+    ).toEqual(["fine.md", "slow.md"]);
 
     const second = await run(fakeEngine());
     expect(second.parked).toEqual([{ from: "w1", denTopicId: "slow", reason: "over its 0s time budget (2 times)" }]);
@@ -98,7 +104,15 @@ describe("sweep: one bad contribution never blocks the queue", () => {
     expect(r.created).toBe(1);
     expect(readdirSync(inbox()).filter((f) => f.endsWith(".md"))).toEqual([]);
     expect(listParked(roots)).toEqual([{ wolf: "w1", file: "slow.md" }]);
-    const receipt = readFileSync(join(roots.opsRoot, "receipts", "w1", readdirSync(join(roots.opsRoot, "receipts", "w1")).find((f) => f.startsWith("slow"))!), "utf8");
+    const receipt = readFileSync(
+      join(
+        roots.opsRoot,
+        "receipts",
+        "w1",
+        readdirSync(join(roots.opsRoot, "receipts", "w1")).find((f) => f.startsWith("slow"))!,
+      ),
+      "utf8",
+    );
     expect(receipt).toContain("outcome: parked");
     expect(receipt).toContain("wolfpack-kb unpark w1/slow.md");
   });
@@ -111,7 +125,11 @@ describe("sweep: one bad contribution never blocks the queue", () => {
     const r = await run(fakeEngine());
 
     expect(r).toMatchObject({ processed: 1, created: 1, remaining: 2 });
-    expect(readdirSync(inbox()).filter((f) => f.endsWith(".md")).sort()).toEqual(["b.md", "c.md"]);
+    expect(
+      readdirSync(inbox())
+        .filter((f) => f.endsWith(".md"))
+        .sort(),
+    ).toEqual(["b.md", "c.md"]);
   });
 
   it("does no work on an empty inbox", async () => {
@@ -162,7 +180,10 @@ describe("sweep: per-item log line and in-progress state", () => {
     mkdirSync(join(roots.kbBase, "domains", "wp", "entries"), { recursive: true });
     writeFileSync(join(inbox, "t.md"), "---\nfrom: w1\nden_topic_id: topic-a\ncontent_hash: a1\nprev_hash: null\ndomain_hint: wp\n---\n\n# a\n\nbody\n");
     expect(oldestInbox(roots)?.file).toBe("t.md");
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ embedding: [1, 0, 0] }))));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ embedding: [1, 0, 0] }))),
+    );
 
     let seenDuringProduce: unknown;
     const engine = {

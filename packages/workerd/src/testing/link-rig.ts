@@ -85,7 +85,15 @@ export interface LinkRigOptions {
   feed?: boolean;
   /** Pass as workerd's hubInboxRoot; "hub" = the rig hub's inbox root. */
   hubInboxRoot?: string;
-  linkOptions?: { retryBaseMs?: number; maxItemRetries?: number; parkedRetryMs?: number; foreignRetries?: number; sendWindow?: number; knowledgeOffRetryMs?: number; noRoleRetryMs?: number };
+  linkOptions?: {
+    retryBaseMs?: number;
+    maxItemRetries?: number;
+    parkedRetryMs?: number;
+    foreignRetries?: number;
+    sendWindow?: number;
+    knowledgeOffRetryMs?: number;
+    noRoleRetryMs?: number;
+  };
   /** Registry domains created up front (the registry must know a domain before a wolf can be granted it). */
   kbDomains?: string[];
   /** Registry-granted domains per wolf (operator side). */
@@ -107,7 +115,19 @@ export async function startLinkRig(o: LinkRigOptions = {}): Promise<LinkRig> {
   const kbOps = join(ops, "worker", "librarian");
   const outboxDir = join(ops, "worker", "outbox");
   mkdirSync(receiptsRoot, { recursive: true });
-  const hubOpts = { dataDir, port: 0, authPollMs: 30, kbPollMs: 0, kbSettleMs: -1, inboxRoot, receiptsRoot, receiptPollMs: 40, receiptAckTimeoutMs: 300, linkTimers: o.hubTimers ?? { heartbeatMs: 100, deadAfterMs: 1000, helloTimeoutMs: 500, asleepOfflineMs: 60_000 }, ...o.hubOptions };
+  const hubOpts = {
+    dataDir,
+    port: 0,
+    authPollMs: 30,
+    kbPollMs: 0,
+    kbSettleMs: -1,
+    inboxRoot,
+    receiptsRoot,
+    receiptPollMs: 40,
+    receiptAckTimeoutMs: 300,
+    linkTimers: o.hubTimers ?? { heartbeatMs: 100, deadAfterMs: 1000, helloTimeoutMs: 500, asleepOfflineMs: 60_000 },
+    ...o.hubOptions,
+  };
   const hub = await createHubServer(hubOpts);
   const hubPort = hub.port;
   const store = createTokenStore(dataDir);

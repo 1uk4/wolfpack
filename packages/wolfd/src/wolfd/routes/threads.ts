@@ -59,12 +59,17 @@ export function threadsRoutes(): RouteDef[] {
         // Settings and close/reopen in one call (04-thread.md section 7). Every validation refusal comes before the first write. Settings are applied first (a refused configure restores the old record and throws), and only then is the thread closed or reopened, so a failed call never leaves a half-applied patch.
         const t = svc.checkThread(params.id);
         const body = ThreadPatchSchema.safeParse(await c.body());
-        if (!body.success) throw new HttpError("invalid_request", "body must be {tier?: main|smart|fast, autonomy?: ask|auto-ship|hands-off, steer?: boolean, color?: <palette key>|null, closed?: boolean} with at least one");
+        if (!body.success)
+          throw new HttpError(
+            "invalid_request",
+            "body must be {tier?: main|smart|fast, autonomy?: ask|auto-ship|hands-off, steer?: boolean, color?: <palette key>|null, closed?: boolean} with at least one",
+          );
         const { closed, color, autoShip, ...restWire } = body.data;
         // An older console sends only the boolean: it maps to ask or auto-ship (it never sets hands-off).
         const rest = autoShip !== undefined && restWire.autonomy === undefined ? { ...restWire, autonomy: autonomyOf({ autoShip }) } : restWire;
         const hasSettings = color !== undefined || Object.keys(rest).length > 0;
-        if (hasSettings && (t.isChild || t.summary.kind === "process")) throw new HttpError("invalid_request", `a ${t.summary.kind} thread has no composer settings`);
+        if (hasSettings && (t.isChild || t.summary.kind === "process"))
+          throw new HttpError("invalid_request", `a ${t.summary.kind} thread has no composer settings`);
         if (closed !== undefined) th.checkFeature(params.id);
         const reopening = closed === false && !!t.summary.closed;
         if (reopening) {
@@ -85,7 +90,11 @@ export function threadsRoutes(): RouteDef[] {
           try {
             await t.applySettings(next);
           } catch (e) {
-            try { th.persistSettings(t, prev); } catch { /* best effort */ }
+            try {
+              th.persistSettings(t, prev);
+            } catch {
+              /* best effort */
+            }
             throw new HttpError("engine_error", `could not switch to the ${next.tier} tier: ${e instanceof Error ? e.message : String(e)}`);
           }
           th.mirrorAutoShip(t);

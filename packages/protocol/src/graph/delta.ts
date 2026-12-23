@@ -1,4 +1,11 @@
-import { isRefetchOnlyPackGraphKind, type PackGraph, type PackGraphEdge, type PackGraphNode, type PackGraphNodeKind, type PackGraphNodeStatus } from "./schema.js";
+import {
+  isRefetchOnlyPackGraphKind,
+  type PackGraph,
+  type PackGraphEdge,
+  type PackGraphNode,
+  type PackGraphNodeKind,
+  type PackGraphNodeStatus,
+} from "./schema.js";
 
 /** A live change to apply to a built graph. `changed` mirrors the `graph.changed` event. */
 export type GraphDelta =
@@ -27,12 +34,19 @@ export function applyDelta(graph: PackGraph, delta: GraphDelta): DeltaResult {
 
   if (delta.op === "patch") {
     if (!existing) return { graph, refetch: true };
-    const patched: PackGraphNode = { ...existing, ...(delta.status ? { status: delta.status } : {}), ...(delta.counts ? { counts: { ...existing.counts, ...delta.counts } } : {}) };
+    const patched: PackGraphNode = {
+      ...existing,
+      ...(delta.status ? { status: delta.status } : {}),
+      ...(delta.counts ? { counts: { ...existing.counts, ...delta.counts } } : {}),
+    };
     return { graph: { ...graph, nodes: graph.nodes.map((n) => (n.id === id ? patched : n)) }, refetch: false };
   }
   if (delta.op === "remove") {
     if (!existing) return { graph, refetch: false };
-    return { graph: { ...graph, nodes: graph.nodes.filter((n) => n.id !== id), edges: graph.edges.filter((e) => e.from !== id && e.to !== id) }, refetch: false };
+    return {
+      graph: { ...graph, nodes: graph.nodes.filter((n) => n.id !== id), edges: graph.edges.filter((e) => e.from !== id && e.to !== id) },
+      refetch: false,
+    };
   }
   const nodes = [...graph.nodes.filter((n) => n.id !== id), delta.node].sort(byId);
   const merged = new Map(graph.edges.map((e) => [edgeKey(e), e]));

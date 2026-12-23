@@ -39,9 +39,17 @@ async function rig(wrap?: (b: ActivityBus) => ActivityBus) {
   await seed.wolf("wa", { host: "hA", domains: ["personal"] });
   const A = workerTokenFor("hA");
   const wolf = (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) =>
-    fetch(`${hub.url}/v1/work${path}`, { method, headers: { Authorization: `Bearer ${A}`, "X-Wolf": "wa", ...(body ? { "Content-Type": "application/json" } : {}), ...headers }, body: body ? JSON.stringify(body) : undefined });
+    fetch(`${hub.url}/v1/work${path}`, {
+      method,
+      headers: { Authorization: `Bearer ${A}`, "X-Wolf": "wa", ...(body ? { "Content-Type": "application/json" } : {}), ...headers },
+      body: body ? JSON.stringify(body) : undefined,
+    });
   const owner = (method: string, path: string, body?: unknown) =>
-    fetch(`${hub.url}/v1/work${path}`, { method, headers: { ...OP, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    fetch(`${hub.url}/v1/work${path}`, {
+      method,
+      headers: { ...OP, ...(body ? { "Content-Type": "application/json" } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
   const settle = () => new Promise((r) => setTimeout(r, 50));
   return { hub, seen, wolf, owner, settle };
 }
@@ -87,7 +95,14 @@ describe("derive actor trust", () => {
 
 describe("derive fan-out queue", () => {
   const ledger = (n: number) =>
-    Array.from({ length: n }, (_, i) => parseWorkEvent({ type: "work.staged", id: `work-personal-A${String.fromCharCode(97 + Math.floor(i / 26))}${String.fromCharCode(97 + (i % 26))}aaaa`, at: "2026-01-01 00:00", to: "shipped" })!);
+    Array.from({ length: n }, (_, i) =>
+      parseWorkEvent({
+        type: "work.staged",
+        id: `work-personal-A${String.fromCharCode(97 + Math.floor(i / 26))}${String.fromCharCode(97 + (i % 26))}aaaa`,
+        at: "2026-01-01 00:00",
+        to: "shipped",
+      })!,
+    );
   const mk = () => {
     const bus = createMemoryBus();
     const seen: ActivityEvent[] = [];
@@ -111,7 +126,12 @@ describe("derive fan-out queue", () => {
     expect(seen).toHaveLength(0);
     await drain();
     expect(seen).toHaveLength(20);
-    expect(seen[0]).toMatchObject({ verb: "kb-write", actor: { kind: "hub", title: "curator" }, target: { kind: "kb-entry", id: "kb-personal-a0", domain: "personal" }, domain: "personal" });
+    expect(seen[0]).toMatchObject({
+      verb: "kb-write",
+      actor: { kind: "hub", title: "curator" },
+      target: { kind: "kb-entry", id: "kb-personal-a0", domain: "personal" },
+      domain: "personal",
+    });
     expect(seen[0]!.actor.wolf).toBeUndefined();
   });
 
@@ -124,11 +144,26 @@ describe("derive fan-out queue", () => {
     d.onSweep({ type: "sweep_progress", from: "w", denTopicId: "tp1", startedAt: 4000 });
     d.onSweep({ type: "sweep_progress", from: "w", denTopicId: "tp1", startedAt: 4000 }); // route known: same item
     t = 6500;
-    d.onSweep({ type: "sweep_item", from: "w", denTopicId: "tp1", outcome: "create", entryId: "kb-wp-aaaaaaa", domain: "wp", section: "s1", sectionPath: ["s0", "s1"], sectionTitle: "Caching", decision: { reason: "new subject" } } as never);
+    d.onSweep({
+      type: "sweep_item",
+      from: "w",
+      denTopicId: "tp1",
+      outcome: "create",
+      entryId: "kb-wp-aaaaaaa",
+      domain: "wp",
+      section: "s1",
+      sectionPath: ["s0", "s1"],
+      sectionTitle: "Caching",
+      decision: { reason: "new subject" },
+    } as never);
     await drain();
     expect(seen.map((e) => e.verb)).toEqual(["curate-start", "curate-done"]);
     expect(seen[0]).toMatchObject({ actor: { kind: "hub" }, detail: { ref: "tp1" } });
-    expect(seen[1]).toMatchObject({ actor: { kind: "hub" }, target: { kind: "kb-entry", id: "kb-wp-aaaaaaa", domain: "wp" }, detail: { outcome: "create", section: "s1", sectionPath: ["s0", "s1"], sectionTitle: "Caching", ms: 2500, ref: "tp1" } });
+    expect(seen[1]).toMatchObject({
+      actor: { kind: "hub" },
+      target: { kind: "kb-entry", id: "kb-wp-aaaaaaa", domain: "wp" },
+      detail: { outcome: "create", section: "s1", sectionPath: ["s0", "s1"], sectionTitle: "Caching", ms: 2500, ref: "tp1" },
+    });
     expect("reason" in (seen[1]!.detail ?? {})).toBe(false); // the curator's reason is not broadcast on the activity bus
   });
 
@@ -168,7 +203,9 @@ describe("derive fan-out queue", () => {
     const bus = createMemoryBus();
     let during = 0;
     const marks: number[] = [];
-    bus.subscribe("p", () => { during++; });
+    bus.subscribe("p", () => {
+      during++;
+    });
     const d2 = createActivityDeriver({ bus, presence: createActorPresence(), pack: "p" });
     for (let i = 0; i < 6; i++) d2.run({}, () => d2.onLedger({ actor: { id: "owner", kind: "operator" }, events: ledger(20) }));
     setImmediate(() => marks.push(during));
@@ -185,12 +222,26 @@ describe("hub-derived activity", () => {
     const res = await fetch(r.hub.url + "/v1/events?activity=1", { headers: OP, signal: ctl.signal });
     const reader = res.body!.getReader();
     let buf = "";
-    void (async () => { try { for (;;) { const x = await reader.read(); if (x.done) return; buf += new TextDecoder().decode(x.value); } } catch { /* aborted */ } })();
+    void (async () => {
+      try {
+        for (;;) {
+          const x = await reader.read();
+          if (x.done) return;
+          buf += new TextDecoder().decode(x.value);
+        }
+      } catch {
+        /* aborted */
+      }
+    })();
     const id = await create(r, { "x-wolfpack-thread-id": "t-9", "x-wolfpack-subagent": "scout" });
     await r.settle();
     ctl.abort();
     expect(r.seen).toHaveLength(1);
-    expect(r.seen[0]).toMatchObject({ verb: "contribution", actor: { kind: "subagent", wolf: "wa", threadId: "t-9", subagent: "scout" }, target: { kind: "work-item", id, title: "Derive me" } });
+    expect(r.seen[0]).toMatchObject({
+      verb: "contribution",
+      actor: { kind: "subagent", wolf: "wa", threadId: "t-9", subagent: "scout" },
+      target: { kind: "work-item", id, title: "Derive me" },
+    });
     expect(buf).toContain('"type":"pack.activity"');
     expect(buf).toContain('"threadId":"t-9"');
   });
@@ -219,7 +270,12 @@ describe("hub-derived activity", () => {
   });
 
   it("a throwing bus does not fail the write", async () => {
-    const r = await rig((b) => ({ publish: () => { throw new Error("boom"); }, subscribe: b.subscribe.bind(b) }));
+    const r = await rig((b) => ({
+      publish: () => {
+        throw new Error("boom");
+      },
+      subscribe: b.subscribe.bind(b),
+    }));
     const res = await r.wolf("POST", "", feature);
     expect(res.status).toBe(201);
   });
@@ -230,10 +286,16 @@ describe("hub-derived activity", () => {
     const res = await fetch(r.hub.url + "/v1/kb/commits", {
       method: "POST",
       headers: { "Content-Type": "application/json", ...OP },
-      body: JSON.stringify({ changes: [{ op: "create", domain: "personal", path: "entries/kb-personal-aaaaaaa.md", content, contentHash: contentHash(content), prevHash: null }] }),
+      body: JSON.stringify({
+        changes: [{ op: "create", domain: "personal", path: "entries/kb-personal-aaaaaaa.md", content, contentHash: contentHash(content), prevHash: null }],
+      }),
     });
     expect(res.status).toBeLessThan(300);
     expect(r.seen).toHaveLength(1);
-    expect(r.seen[0]).toMatchObject({ verb: "kb-write", actor: { kind: "owner" }, target: { kind: "kb-entry", id: "kb-personal-aaaaaaa", domain: "personal" } });
+    expect(r.seen[0]).toMatchObject({
+      verb: "kb-write",
+      actor: { kind: "owner" },
+      target: { kind: "kb-entry", id: "kb-personal-aaaaaaa", domain: "personal" },
+    });
   });
 });

@@ -10,7 +10,13 @@ afterEach(() => {
   for (const c of cleanup.splice(0)) c();
 });
 
-const pack = PackFileSchema.parse({ version: 1, revision: 1, pack: { id: "demo", name: "Demo pack", owner: "owner" }, machines: { mac: { roles: ["worker"] } }, wolves: { alpha: { machine: "mac" } } });
+const pack = PackFileSchema.parse({
+  version: 1,
+  revision: 1,
+  pack: { id: "demo", name: "Demo pack", owner: "owner" },
+  machines: { mac: { roles: ["worker"] } },
+  wolves: { alpha: { machine: "mac" } },
+});
 const hubFetch = (async (_url: unknown, init?: RequestInit) => {
   const none = (init?.headers as Record<string, string> | undefined)?.["if-none-match"];
   if (none === '"e1.1"') return new Response(null, { status: 304, headers: { etag: '"e1.1"' } });
@@ -23,7 +29,15 @@ describe("createPackRuntime", () => {
     cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
     writeFileSync(join(dir, "local.yaml"), "version: 1\nmachine: mac\n");
     const calls: Array<[PackFile, PackFile | undefined]> = [];
-    const rt = createPackRuntime({ hubUrl: "http://hub.invalid", token: "t", stateDir: dir, fetch: hubFetch, intervalMs: 60_000, localPollMs: 10, onChange: (p, prev) => void calls.push([p, prev]) });
+    const rt = createPackRuntime({
+      hubUrl: "http://hub.invalid",
+      token: "t",
+      stateDir: dir,
+      fetch: hubFetch,
+      intervalMs: 60_000,
+      localPollMs: 10,
+      onChange: (p, prev) => void calls.push([p, prev]),
+    });
     rt.start();
     cleanup.push(() => rt.stop());
     await vi.waitFor(() => expect(calls).toHaveLength(1)); // the first sync: prev undefined

@@ -34,7 +34,11 @@ export interface PackSeeder {
 
 export function packSeeder(url: string, headers: Record<string, string>): PackSeeder {
   const call = async (method: string, path: string, body?: unknown, extra: Record<string, string> = {}) =>
-    fetch(url + path, { method, headers: { "Content-Type": "application/json", ...headers, ...extra }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    fetch(url + path, {
+      method,
+      headers: { "Content-Type": "application/json", ...headers, ...extra },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
   const ifMatch = async (): Promise<Record<string, string>> => {
     const tag = (await call("GET", "/v1/pack")).headers.get("etag");
     return tag ? { "If-Match": tag } : {};
@@ -49,7 +53,12 @@ export function packSeeder(url: string, headers: Record<string, string>): PackSe
     machine: (name, extra = {}) => write("POST", "/v1/machines", { name, ...extra }),
     deleteMachine: (name) => write("DELETE", `/v1/machines/${encodeURIComponent(name)}`),
     wolf: (name, { host, domains, ...rest } = {}) =>
-      write("POST", "/v1/wolves", { name, ...(host ? { machine: host } : {}), ...(domains?.length ? { roles: Object.fromEntries(domains.map((d) => [d, SUBSCRIBER_ROLE])) } : {}), ...rest }),
+      write("POST", "/v1/wolves", {
+        name,
+        ...(host ? { machine: host } : {}),
+        ...(domains?.length ? { roles: Object.fromEntries(domains.map((d) => [d, SUBSCRIBER_ROLE])) } : {}),
+        ...rest,
+      }),
     async subscribe(wolf, domains) {
       const cur = await rolesOf(wolf);
       const roles: Record<string, string | null> = {};

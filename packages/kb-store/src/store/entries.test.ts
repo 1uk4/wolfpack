@@ -36,7 +36,10 @@ describe("store entries", () => {
     writeFileSync(join(eDir("alpha"), "a.md"), "A");
     symlinkSync(join(tmp, "gone"), join(eDir("alpha"), "b.md")); // listed, but its read fails with ENOENT
     writeFileSync(join(eDir("alpha"), "c.md"), "C");
-    expect(listEntries(roots, "alpha")).toEqual([{ id: "a", markdown: "A" }, { id: "c", markdown: "C" }]);
+    expect(listEntries(roots, "alpha")).toEqual([
+      { id: "a", markdown: "A" },
+      { id: "c", markdown: "C" },
+    ]);
   });
 
   it("writes an entry file in place, leaving no temp file behind", () => {

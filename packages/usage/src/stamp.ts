@@ -60,7 +60,17 @@ const validPin = (p: unknown): p is StampPin => {
 };
 const validSnapshot = (s: unknown): s is StampSnapshot => {
   const x = s as StampSnapshot | null;
-  return !!x && typeof x === "object" && isStr(x.session) && isStr(x.machine) && isStr(x.at) && !Number.isNaN(Date.parse(x.at)) && optStr(x.workspace) && optStr(x.item) && optStr(x.thread);
+  return (
+    !!x &&
+    typeof x === "object" &&
+    isStr(x.session) &&
+    isStr(x.machine) &&
+    isStr(x.at) &&
+    !Number.isNaN(Date.parse(x.at)) &&
+    optStr(x.workspace) &&
+    optStr(x.item) &&
+    optStr(x.thread)
+  );
 };
 
 export function createStampRegistry(o: { file: string; max?: number; maxSessions?: number; maxPins?: number }): StampRegistry {
@@ -105,7 +115,12 @@ export function createStampRegistry(o: { file: string; max?: number; maxSessions
       const lastIdx = new Map<string, number>();
       state.snapshots.forEach((x, i) => lastIdx.set(x.session, i));
       if (lastIdx.size > maxSessions) {
-        const evict = new Set([...lastIdx].sort((a, b) => a[1] - b[1]).slice(0, lastIdx.size - maxSessions).map(([k]) => k));
+        const evict = new Set(
+          [...lastIdx]
+            .sort((a, b) => a[1] - b[1])
+            .slice(0, lastIdx.size - maxSessions)
+            .map(([k]) => k),
+        );
         state.snapshots = state.snapshots.filter((x) => !evict.has(x.session));
       }
       save();

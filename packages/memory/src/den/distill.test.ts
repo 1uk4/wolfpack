@@ -4,7 +4,17 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { LlmInfraError, type Engine } from "@wolfpack/engine";
 import { contentHash, type KbRoots } from "@wolfpack/kb-core";
-import { promoteTopics, subscribedDomain, envDomains, resetNoDomainsWarning, distillTopic, existingFor, readDistillRecord, DistillOutputSchema, type PromoteTopic } from "./distill.js";
+import {
+  promoteTopics,
+  subscribedDomain,
+  envDomains,
+  resetNoDomainsWarning,
+  distillTopic,
+  existingFor,
+  readDistillRecord,
+  DistillOutputSchema,
+  type PromoteTopic,
+} from "./distill.js";
 import { drainInbox } from "@wolfpack/kb-curate/librarian";
 import { kbFor, memoryKb } from "../testing/kb.js";
 import { writeDenTopic, readDenTopics } from "./den.js";
@@ -24,7 +34,14 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-const topic = (id: string, body: string, extra: Partial<PromoteTopic> = {}): PromoteTopic => ({ id, title: id, summary: "s", body, change: "create", ...extra });
+const topic = (id: string, body: string, extra: Partial<PromoteTopic> = {}): PromoteTopic => ({
+  id,
+  title: id,
+  summary: "s",
+  body,
+  change: "create",
+  ...extra,
+});
 const clean = { slug: "main", title: "Sweep performance", summary: "How the sweep budgets its time.", body: "## Design\nOne item per run." };
 const engineOf = (...answers: unknown[]) => {
   const call = vi.fn(async (_s: string, schema: { parse: (v: unknown) => unknown }) => schema.parse(answers.shift() ?? { contributions: [clean] }));
@@ -43,10 +60,7 @@ describe("DistillOutputSchema", () => {
 
 describe("distillTopic", () => {
   it("retries once with the findings, then strips; clean second answer is emitted", async () => {
-    const { call, engine } = engineOf(
-      { contributions: [{ ...clean, body: "## Design\nFixed in the sweep. 682 tests passed." }] },
-      { contributions: [clean] }
-    );
+    const { call, engine } = engineOf({ contributions: [{ ...clean, body: "## Design\nFixed in the sweep. 682 tests passed." }] }, { contributions: [clean] });
     const r = await distillTopic(engine, { id: "t", title: "T", summary: "s", body: "raw", domain: "wolfpack", date: "2026-10-22" }, kbFor(roots));
     expect(call).toHaveBeenCalledTimes(2);
     expect((call.mock.calls[1] as any)[2].prompt).toContain("test-count");
@@ -56,7 +70,15 @@ describe("distillTopic", () => {
   });
 
   it("scrubs commit hashes to 'a commit' before the lint, so hashes alone never cost a retry or a hold", async () => {
-    const hashy = { contributions: [{ ...clean, summary: "Fixed by (ee17088).", body: "## Design\nCommit ee17088 landed after 1a2b3c4d5e. Keep deadbeef as a word-like token? No: fixed in `9f8e7d6`." }] };
+    const hashy = {
+      contributions: [
+        {
+          ...clean,
+          summary: "Fixed by (ee17088).",
+          body: "## Design\nCommit ee17088 landed after 1a2b3c4d5e. Keep deadbeef as a word-like token? No: fixed in `9f8e7d6`.",
+        },
+      ],
+    };
     const { call, engine } = engineOf(hashy);
     const r = await distillTopic(engine, { id: "t", title: "T", summary: "s", body: "raw", domain: "wolfpack", date: "2026-10-22" }, kbFor(roots));
     expect(call).toHaveBeenCalledTimes(1);
@@ -107,14 +129,24 @@ describe("distillTopic", () => {
 
   it("reports hard findings still present after the retry", async () => {
     const bad = { contributions: [{ ...clean, body: "## Design\nAll 120 tests pass. Task AbC1234." }] };
-    const r = await distillTopic(engineOf(bad, bad).engine, { id: "t", title: "T", summary: "s", body: "raw", domain: "wolfpack", date: "2026-10-22" }, kbFor(roots));
+    const r = await distillTopic(
+      engineOf(bad, bad).engine,
+      { id: "t", title: "T", summary: "s", body: "raw", domain: "wolfpack", date: "2026-10-22" },
+      kbFor(roots),
+    );
     expect(r.heldCodes.sort()).toEqual(["test-count", "work-id"]);
   });
 
   it("splits: the first keeps the topic id, extras get <id>~<slug>; slugs are fed back", async () => {
-    const two = { contributions: [clean, { slug: "Telegram Reliability!", title: "Telegram reliability", summary: "Bot reconnects.", body: "## Design\nBackoff." }] };
+    const two = {
+      contributions: [clean, { slug: "Telegram Reliability!", title: "Telegram reliability", summary: "Bot reconnects.", body: "## Design\nBackoff." }],
+    };
     const { call, engine } = engineOf(two);
-    const r = await distillTopic(engine, { id: "t", title: "T", summary: "s", body: "raw", domain: "wolfpack", date: "2026-10-22", previous: [{ slug: "main", title: "Sweep performance" }] }, kbFor(roots));
+    const r = await distillTopic(
+      engine,
+      { id: "t", title: "T", summary: "s", body: "raw", domain: "wolfpack", date: "2026-10-22", previous: [{ slug: "main", title: "Sweep performance" }] },
+      kbFor(roots),
+    );
     expect(r.outputs.map((o) => o.id)).toEqual(["t", "t~telegram-reliability"]);
     expect((call.mock.calls[0] as any)[2].prompt).toContain("- main: Sweep performance");
   });
@@ -124,8 +156,19 @@ describe("distillTopic: standing feature graduation", () => {
   const grad = { workId: "work-wp-FEAT001", initiativeTopicId: "work-wp-INITI01", initiativeTitle: "Area", standingFeature: { title: "Period one" } };
   const base = { id: "work-wp-FEAT001", title: "Period one", summary: "s", body: "GRADUATION OF feature: Period one", domain: "wolfpack", date: "2026-10-22" };
   const feature = { slug: "feature", feature: true, title: "Model's own title", summary: "This period did things.", body: "short" };
-  const initiative = { slug: "initiative", initiative: true, title: "Area", summary: "Live.", body: "## Scope\n\nx\n\n## History\n\n- 2026-10-22: added (work-wp-FEAT001)" };
-  const subject = { slug: "rule", title: "A lasting rule", summary: "How X works.", body: "## Rule\n\nAlways.\n\n## History\n\n- 2026-10-22: chose X (work-wp-FEAT001)" };
+  const initiative = {
+    slug: "initiative",
+    initiative: true,
+    title: "Area",
+    summary: "Live.",
+    body: "## Scope\n\nx\n\n## History\n\n- 2026-10-22: added (work-wp-FEAT001)",
+  };
+  const subject = {
+    slug: "rule",
+    title: "A lasting rule",
+    summary: "How X works.",
+    body: "## Rule\n\nAlways.\n\n## History\n\n- 2026-10-22: chose X (work-wp-FEAT001)",
+  };
 
   it("the feature output takes the item's id and the forced title; only the initiative and subjects get other ids", async () => {
     const { call, engine } = engineOf({ contributions: [subject, feature, initiative] });
@@ -154,7 +197,11 @@ describe("distillTopic: standing feature graduation", () => {
     expect(r.retried).toBe(true);
     expect(r.outputs.some((o) => o.feature)).toBe(true);
     // recognised by slug alone
-    const bySlug = await distillTopic(engineOf({ contributions: [{ ...feature, feature: undefined }, initiative] }).engine, { ...base, graduation: grad }, kbFor(roots));
+    const bySlug = await distillTopic(
+      engineOf({ contributions: [{ ...feature, feature: undefined }, initiative] }).engine,
+      { ...base, graduation: grad },
+      kbFor(roots),
+    );
     expect(bySlug.outputs.find((o) => o.id === "work-wp-FEAT001")?.feature).toBe(true);
   });
 
@@ -166,16 +213,28 @@ describe("distillTopic: standing feature graduation", () => {
   });
 
   it("zero subject contributions is fine; Totals are not demanded of the model's text", async () => {
-    const r = await distillTopic(engineOf({ contributions: [feature, initiative] }).engine, { ...base, graduation: { ...grad, totals: [{ key: "N", value: "3" }] } }, kbFor(roots));
+    const r = await distillTopic(
+      engineOf({ contributions: [feature, initiative] }).engine,
+      { ...base, graduation: { ...grad, totals: [{ key: "N", value: "3" }] } },
+      kbFor(roots),
+    );
     expect(r.missingTotals).toEqual([]);
     expect(r.warnings).toEqual([]);
     expect(r.retried).toBe(false);
   });
 
   it("an ordinary graduation or plain topic never sees a feature flag", async () => {
-    const plain = await distillTopic(engineOf({ contributions: [{ ...clean, feature: true }] }).engine, { id: "t", title: "T", summary: "s", body: "raw", domain: "wolfpack", date: "2026-10-22" }, kbFor(roots));
+    const plain = await distillTopic(
+      engineOf({ contributions: [{ ...clean, feature: true }] }).engine,
+      { id: "t", title: "T", summary: "s", body: "raw", domain: "wolfpack", date: "2026-10-22" },
+      kbFor(roots),
+    );
     expect(plain.outputs[0].feature).toBeUndefined();
-    const ordinary = await distillTopic(engineOf({ contributions: [subject, initiative] }).engine, { ...base, graduation: { ...grad, standingFeature: undefined } }, kbFor(roots));
+    const ordinary = await distillTopic(
+      engineOf({ contributions: [subject, initiative] }).engine,
+      { ...base, graduation: { ...grad, standingFeature: undefined } },
+      kbFor(roots),
+    );
     expect(ordinary.outputs.map((o) => o.id)).toEqual(["work-wp-FEAT001", "work-wp-INITI01"]);
   });
 });
@@ -273,7 +332,11 @@ describe("promoteTopics", () => {
     const { engine } = engineOf(two);
     const stats = await promoteTopics([topic("t", "raw")], opts(engine));
     expect(stats).toMatchObject({ distilled: 1, split: 1, emitted: 2 });
-    expect(inbox().map((f) => f.split("-")[0]).sort()).toEqual(["t", "t~second"]);
+    expect(
+      inbox()
+        .map((f) => f.split("-")[0])
+        .sort(),
+    ).toEqual(["t", "t~second"]);
   });
 
   it("holds a topic whose distilled text still has junk, calls onHold, emits nothing, and does not retry unchanged", async () => {
@@ -291,7 +354,10 @@ describe("promoteTopics", () => {
   });
 
   it("an infra failure keeps the topic pending (nothing recorded), the next promote retries", async () => {
-    const call = vi.fn().mockRejectedValueOnce(new LlmInfraError("usage limit")).mockImplementation(async (_s: string, schema: any) => schema.parse({ contributions: [clean] }));
+    const call = vi
+      .fn()
+      .mockRejectedValueOnce(new LlmInfraError("usage limit"))
+      .mockImplementation(async (_s: string, schema: any) => schema.parse({ contributions: [clean] }));
     const engine = { call } as unknown as Engine;
     const progress: string[] = [];
     const first = await promoteTopics([topic("t", "raw body")], opts(engine, { onProgress: (m: string) => progress.push(m) }));
@@ -327,14 +393,20 @@ describe("reconcile with distilled contributions", () => {
   const receipt = (id: string, body: string, outcome = "create", detail = "kb-wolfpack-AAAAAAA", untrimmed = false) => {
     const dir = join(roots.opsRoot, "receipts", WOLF);
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, `${id}-${contentHash(untrimmed ? body : body.trim()).slice(7, 17)}.md`), `---\nfrom: ${WOLF}\nden_topic_id: ${id}\noutcome: ${outcome}\nprocessed: 2026-10-22 10:00\n---\n\n${detail}\n`);
+    writeFileSync(
+      join(dir, `${id}-${contentHash(untrimmed ? body : body.trim()).slice(7, 17)}.md`),
+      `---\nfrom: ${WOLF}\nden_topic_id: ${id}\noutcome: ${outcome}\nprocessed: 2026-10-22 10:00\n---\n\n${detail}\n`,
+    );
   };
 
   it("a topic is absorbed only when every distilled contribution has a receipt", async () => {
     const den = join(root, "den");
     writeDenTopic(den, { id: "t", title: "t", summary: "s", updated: "2026-10-22 10:00", body: "raw body of the topic" });
     const two = { contributions: [clean, { slug: "second", title: "Second subject", summary: "Another.", body: "## X\ny" }] };
-    await promoteTopics(readDenTopics(den).map((t) => topic(t.id, t.body)), opts(engineOf(two).engine));
+    await promoteTopics(
+      readDenTopics(den).map((t) => topic(t.id, t.body)),
+      opts(engineOf(two).engine),
+    );
     const rec = readDistillRecord(roots, "t")!;
     expect(denTopicStates(den, roots, WOLF)[0].status.kind).toBe("awaiting-sweep");
     receipt(rec.outputs[0].id, rec.outputs[0].body);
@@ -348,7 +420,10 @@ describe("reconcile with distilled contributions", () => {
   it("a legacy receipt named from the untrimmed body (ending in a newline) still counts as absorbed", async () => {
     const den = join(root, "den");
     writeDenTopic(den, { id: "t", title: "t", summary: "s", updated: "2026-10-22 10:00", body: "raw body of the topic" });
-    await promoteTopics(readDenTopics(den).map((t) => topic(t.id, t.body)), opts(engineOf({ contributions: [clean] }).engine));
+    await promoteTopics(
+      readDenTopics(den).map((t) => topic(t.id, t.body)),
+      opts(engineOf({ contributions: [clean] }).engine),
+    );
     const rec = readDistillRecord(roots, "t")!;
     const legacy = rec.outputs[0].body.endsWith("\n") ? rec.outputs[0].body : `${rec.outputs[0].body}\n`;
     expect(contentHash(legacy)).not.toBe(contentHash(legacy.trim()));
@@ -381,7 +456,8 @@ describe("distill sees the nearest existing entries", () => {
     mkdirSync(join(roots.kbBase, "domains", "wolfpack", "entries"), { recursive: true });
     writeFileSync(join(roots.kbBase, "domains", "wolfpack", "INDEX.md"), `# wolfpack — knowledge index\n\n${rows.length} entries.\n\n${rows.join("\n")}\n`);
   };
-  const SWEEP = "- [[kb-wolfpack-AbC1234|KB sweep system (shared tick, resilience, hardening)]] — How the KB sweep ticks, budgets each item and recovers from outages.";
+  const SWEEP =
+    "- [[kb-wolfpack-AbC1234|KB sweep system (shared tick, resilience, hardening)]] — How the KB sweep ticks, budgets each item and recovers from outages.";
   const OTHER = "- [[kb-wolfpack-ZzZ9999|Dashboard Work View]] — The agent serves a dashboard of the work graph.";
 
   it("lists them in the prompt and keeps only offered targets", async () => {
@@ -392,7 +468,10 @@ describe("distill sees the nearest existing entries", () => {
         { slug: "other", title: "Another subject", summary: "x.", body: "## Design\nY.", target: "kb-wolfpack-NotOffered" },
       ],
     });
-    const existing = await existingFor(kbFor(roots), "wolfpack", { title: "Sweep resilience", summary: "The KB sweep recovers from outages and budgets each item." });
+    const existing = await existingFor(kbFor(roots), "wolfpack", {
+      title: "Sweep resilience",
+      summary: "The KB sweep recovers from outages and budgets each item.",
+    });
     expect(existing[0].id).toBe("kb-wolfpack-AbC1234");
     const r = await distillTopic(engine, { id: "t", title: "T", summary: "s", body: "raw", domain: "wolfpack", date: "2026-10-22", existing }, kbFor(roots));
     const prompt = (call.mock.calls[0] as any)[2].prompt as string;
@@ -410,23 +489,33 @@ describe("distill sees the nearest existing entries", () => {
       return Response.json({ hits: [hubHit], source: "hub" });
     }) as unknown as typeof fetch;
     const input = { title: "Sweep resilience", summary: "The KB sweep recovers from outages and budgets each item." };
-    expect(await existingFor(kbFor(roots, { baseUrl: "http://hub", fetch: up }), "wolfpack", input)).toEqual([{ id: "kb-wolfpack-Hub0001", title: "Hub ranked", summary: "By vectors." }]);
+    expect(await existingFor(kbFor(roots, { baseUrl: "http://hub", fetch: up }), "wolfpack", input)).toEqual([
+      { id: "kb-wolfpack-Hub0001", title: "Hub ranked", summary: "By vectors." },
+    ]);
     expect(sent[0]).toMatchObject({ workspace: "wolfpack", limit: 6, excludeAnchored: true });
-    const down = (async () => { throw new TypeError("fetch failed"); }) as unknown as typeof fetch;
+    const down = (async () => {
+      throw new TypeError("fetch failed");
+    }) as unknown as typeof fetch;
     const viaMirror = await existingFor(kbFor(roots, { baseUrl: "http://hub", fetch: down }), "wolfpack", input);
     expect(viaMirror[0].id).toBe("kb-wolfpack-AbC1234");
   });
 
   it("an anchored (initiative) entry is never offered", async () => {
     index([SWEEP]);
-    writeFileSync(join(roots.kbBase, "domains", "wolfpack", "entries", "kb-wolfpack-AbC1234.md"), "---\nid: kb-wolfpack-AbC1234\nanchor: work-wolfpack-AbC1234\n---\n\nbody\n");
+    writeFileSync(
+      join(roots.kbBase, "domains", "wolfpack", "entries", "kb-wolfpack-AbC1234.md"),
+      "---\nid: kb-wolfpack-AbC1234\nanchor: work-wolfpack-AbC1234\n---\n\nbody\n",
+    );
     expect(await existingFor(kbFor(roots), "wolfpack", { title: "KB sweep", summary: "sweep" })).toEqual([]);
   });
 
   it("promote emits the target hint into the inbox contribution; no mirror means none offered", async () => {
     index([SWEEP]);
     const { engine } = engineOf({ contributions: [{ ...clean, target: "kb-wolfpack-AbC1234" }] });
-    await promoteTopics([topic("t", "The KB sweep ticks and budgets each item; resilience hardening.", { title: "KB sweep resilience", summary: "sweep tick" })], opts(engine));
+    await promoteTopics(
+      [topic("t", "The KB sweep ticks and budgets each item; resilience hardening.", { title: "KB sweep resilience", summary: "sweep tick" })],
+      opts(engine),
+    );
     const f = inbox()[0];
     expect(readFileSync(join(roots.opsRoot, "inbox", WOLF, f), "utf-8")).toContain("target: kb-wolfpack-AbC1234");
     rmSync(join(roots.kbBase), { recursive: true, force: true });
@@ -435,13 +524,17 @@ describe("distill sees the nearest existing entries", () => {
 });
 
 describe("re-promote of an absorbed topic", () => {
-  const lines = (n: number, edit?: [number, string]) => Array.from({ length: n }, (_, i) => (edit && edit[0] === i ? edit[1] : `Fact number ${i} about how the sweep budgets one item per run.`)).join("\n");
+  const lines = (n: number, edit?: [number, string]) =>
+    Array.from({ length: n }, (_, i) => (edit && edit[0] === i ? edit[1] : `Fact number ${i} about how the sweep budgets one item per run.`)).join("\n");
   const v1 = { ...clean, body: `## Design\n${lines(40)}` };
   const v2 = { ...clean, body: `## Design\n${lines(40, [20, "Fact number 20 now says the budget is two items per run."])}` };
   const receipt = (id: string, body: string, target: string) => {
     const dir = join(roots.opsRoot, "receipts", WOLF);
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, `${id}-${contentHash(body.trim()).slice(7, 17)}.md`), `---\nfrom: ${WOLF}\nden_topic_id: ${id}\noutcome: merge\nprocessed: 2026-10-22 10:00\nrouting: ${JSON.stringify({ targets: [target] })}\n---\n\n${target}\n`);
+    writeFileSync(
+      join(dir, `${id}-${contentHash(body.trim()).slice(7, 17)}.md`),
+      `---\nfrom: ${WOLF}\nden_topic_id: ${id}\noutcome: merge\nprocessed: 2026-10-22 10:00\nrouting: ${JSON.stringify({ targets: [target] })}\n---\n\n${target}\n`,
+    );
   };
   const first = async () => {
     await promoteTopics([topic("t", "raw v1")], opts(engineOf({ contributions: [v1] }).engine));
@@ -491,7 +584,11 @@ describe("promoteTopics through an in-memory KbPort (work-wolfpack-cSPdXPX)", ()
   });
 
   it("still submits when nearest throws", async () => {
-    const kb = memoryKb({ nearest: async () => { throw new Error("hub and mirror both down"); } });
+    const kb = memoryKb({
+      nearest: async () => {
+        throw new Error("hub and mirror both down");
+      },
+    });
     const stats = await promoteTopics([topic("t", "raw body")], { ...opts(engineOf().engine), kb });
     expect(stats.emitted).toBe(1);
     expect(kb.submitted.map((s) => s.denTopicId)).toEqual(["t"]);

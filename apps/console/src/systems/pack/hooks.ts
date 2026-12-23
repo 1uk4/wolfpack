@@ -10,6 +10,7 @@ import type { ActivityHistoryRowWire, ModelRow } from "@wolfpack/protocol";
 import { queries as frameQueries } from "../../shared/query/frame-service";
 import type { DeviceRow, HealthView, MachinesData, WolvesData } from "./model";
 import type { LoadMachine } from "./model/pack-load";
+import { PACK_SAMPLE, PACK_SAMPLE_KEY } from "./model/pack-sample";
 import {
   keyMutations,
   keyUsesMutations,
@@ -48,10 +49,17 @@ export function useWolves(): QueryShape<WolvesData> {
 /** workerd reports load every 30 s; reading faster shows nothing new. */
 const PACK_LOAD_POLL_MS = 30_000;
 /** The sidebar Pack panel's rows, re-read through the health poll's helper at the workerd report cadence. Mounted only while the panel is open. */
+function packSampleOn(): boolean {
+  try {
+    return window.localStorage.getItem(PACK_SAMPLE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
 export function usePackLoad(): QueryShape<LoadMachine[]> {
   const q = useServiceQuery(queries.load(useApi()));
   useHealthRefresh(q, PACK_LOAD_POLL_MS);
-  return q;
+  return packSampleOn() ? { ...q, data: PACK_SAMPLE, error: null } : q;
 }
 export function useHealth(): QueryShape<HealthView> {
   return useServiceQuery(queries.health(useApi()));

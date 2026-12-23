@@ -98,6 +98,14 @@ describe("sidebar Pack panel", () => {
     assert.equal(mem.get("wolfpack:sidebar-pack-open"), "0");
   });
 
+  it("shows the sample machines when wolfpack:pack-sample is 1, whatever the hub says", async () => {
+    mem.set("wolfpack:pack-sample", "1");
+    const { host } = await mountView(<PackPanel />, { hash: "#/", api: api(async () => ({ ...presence, machines: [] })) });
+    await tick();
+    assert.equal(q(host, '[data-testid="pack-machine"]').length, 3);
+    assert.equal(q(host, '[data-testid="pack-wolf"]').length, 4);
+  });
+
   it("shows an error with Retry, and Retry loads the rows", async () => {
     let fail = true;
     const { host } = await mountView(<PackPanel />, {

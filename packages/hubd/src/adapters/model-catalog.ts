@@ -4,7 +4,6 @@
 // OpenAI chat rows are deliberately absent: the engine cannot run OpenAI and the provider registry has no OpenAI key slot, so a row could never be reachable.
 import { DEFAULT_PRICES } from "@wolfpack/usage";
 import {
-  LEGACY_RESERVED_PROVIDER_IDS,
   PluginCatalogProviderSchema,
   type InventoryEntry,
   type ModelCatalog,
@@ -75,9 +74,9 @@ function pickMachines(q: ModelCatalogQuery, machines: CatalogMachine[]): Catalog
   return byName.length === 1 ? byName : [];
 }
 
-/** Plug-in provider rows a wolfd entry reports (`providers`), validated: an entry that does not parse is skipped, and a plug-in provider cannot take a built-in or legacy provider id. Kind chat; reachable only where reported. */
+/** Plug-in provider rows a wolfd entry reports (`providers`), validated: an entry that does not parse is skipped, and a plug-in provider cannot take a built-in provider id. Kind chat; reachable only where reported. */
 function pluginRows(entries: InventoryEntry[], wolf: string | undefined): ModelRow[] {
-  const taken = new Set([...BUILTIN_MODELS.map((r) => r.provider), ...LEGACY_RESERVED_PROVIDER_IDS]);
+  const taken = new Set([...BUILTIN_MODELS.map((r) => r.provider)]);
   const out = new Map<string, ModelRow>();
   for (const e of entries) {
     if (e.kind !== "wolfd" || (wolf !== undefined && e.id !== wolf)) continue;

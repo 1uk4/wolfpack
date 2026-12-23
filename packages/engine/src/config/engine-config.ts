@@ -8,7 +8,7 @@
  * Example:
  *   const { table } = loadModelTable();
  *   const config: EngineConfig = {
- *     provider: table.tiers.smart.provider,   // "claude-agent-sdk" | "anthropic"
+ *     provider: table.tiers.smart.provider,   // "anthropic" or a plug-in engine provider
  *     defaultModel: table.tiers.smart.model,  // e.g. "claude-sonnet-5-5"
  *     steps: engineSteps(table),              // each step on its tier's model
  *   };
@@ -32,14 +32,10 @@ export type StepConfigs = Partial<Record<EngineStep, ModelConfig>>;
 export interface EngineConfig {
   /** Provider name — determines which adapter is used */
   provider: string;
-  /** API key for the provider. Not required by subscription-backed providers
-   *  (e.g. claude-agent-sdk / claude-stateless), which authenticate via OAuth. */
+  /** API key for the provider. Not required by plug-in providers that bring their own credentials. */
   apiKey?: string;
   /** Base URL override (for proxies, local models, etc.) */
   baseUrl?: string;
-  /** Absolute path to the `claude` executable, for the Claude Agent SDK
-   *  provider. Omit to let the SDK resolve it from its own package. */
-  pathToClaudeCodeExecutable?: string;
   /** Per-request timeout in ms (passed to the SDK client). Bounds how long a
    *  single call can hang before failing — without it a wedged produce can
    *  block on the SDK default (~10m) and stall a whole sweep. */

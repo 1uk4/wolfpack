@@ -10,16 +10,10 @@ import type { KnowledgeAdapter } from "./adapter.js";
 import type { AdapterFactory } from "./registry.js";
 import type { EngineConfig } from "../../config/engine-config.js";
 import { AnthropicAdapter } from "./anthropic.js";
-import { ClaudeAgentSdkAdapter, warmClaudeAgentSdk } from "./claude-agent-sdk.js";
 
-import { registerBuiltInWarm, registerBuiltInAdapter, adapterIds, adapterFactory } from "./registry.js";
+import { registerBuiltInAdapter, adapterIds, adapterFactory } from "./registry.js";
 
 export { registerAdapter, registerWarm, warmFor, type AdapterFactory, type WarmFn } from "./registry.js";
-
-const claudeAgentSdkFactory: AdapterFactory = (config) =>
-  new ClaudeAgentSdkAdapter({
-    pathToClaudeCodeExecutable: config.pathToClaudeCodeExecutable,
-  });
 
 const builtIns: Record<string, AdapterFactory> = {
   anthropic: (config) =>
@@ -29,12 +23,6 @@ const builtIns: Record<string, AdapterFactory> = {
       timeoutMs: config.requestTimeoutMs,
     }),
 
-  // Route through the local `claude` binary (Claude Agent SDK) — uses the
-  // user's Claude subscription (MAX/Pro) instead of an API key. "claude-stateless"
-  // is the pi provider name.
-  "claude-agent-sdk": claudeAgentSdkFactory,
-  "claude-stateless": claudeAgentSdkFactory,
-
   // ── Add new providers here ──────────────────────────────────────────────
   // openai: (config) => new OpenAIAdapter({ apiKey: config.apiKey }),
   // local: (config) => new LocalAdapter({ baseUrl: config.baseUrl }),
@@ -42,7 +30,6 @@ const builtIns: Record<string, AdapterFactory> = {
 
 // Built-ins and plug-ins (registerAdapter) share one registry.
 for (const [id, factory] of Object.entries(builtIns)) registerBuiltInAdapter(id, factory);
-for (const id of ["claude-agent-sdk", "claude-stateless"]) registerBuiltInWarm(id, warmClaudeAgentSdk);
 
 /**
  * Create an adapter from an engine config.

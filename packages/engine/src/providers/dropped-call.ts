@@ -6,7 +6,7 @@ export const DROPPED_CALL_MESSAGE = "The model's tool call was lost (bridge drop
 export const EMPTY_ACK_MESSAGE = 'The model answered with an empty acknowledgement ("No response requested") twice; please resend';
 /**
  * Sent after every tool-result round, replacing the bridge default "[Continue from the tool result above.]"
- * (pi-claude-bridge-stateless src/stateless/plan.ts:11), which the model read as "nothing asked of me" after
+ * (a plug-in provider's plan step), which the model read as "nothing asked of me" after
  * acknowledgement-only results (launched, resumed, saved) and answered "No response requested." Passed to the bridge as
  * its `continuePrompt` option;.
  */
@@ -50,7 +50,7 @@ export const NO_TERMINAL_MESSAGE = "The model stream ended without a result";
  * - an owner message ("ok", "thanks"): a normal done whose only text is NEUTRAL_LINE, never an error;
  * - the ack after real text in the same message: a normal done, the ack block dropped, the real text kept.
  * Ack-only text blocks are removed from the final message wherever they sit.
- * Provider coverage: the Max-subscription provider (claude-stateless) is the one wrapped; the direct anthropic provider
+ * Provider coverage: a plug-in provider is the one wrapped; the direct anthropic provider
  * (also registered in providers/index.ts) does not produce the ack.
  */
 const ACK = "no response requested.";
@@ -99,7 +99,7 @@ export const withDroppedCallNet =
   (stream: (...a: any[]) => any, log: (line: string) => void = (l) => console.warn(l), forget?: (sessionId: string) => unknown) =>
   (model: any, context: any, options?: any) => {
     const out = createAssistantMessageEventStream();
-    const pid: string = model?.provider ?? "claude-stateless"; // log prefix: the wrapped provider (plug-ins reach this through ctx.kit)
+    const pid: string = model?.provider ?? "provider"; // log prefix: the wrapped provider (plug-ins reach this through ctx.kit)
     void (async () => {
       let carried: any; // usage of dropped attempts
       let lastMsg: any;

@@ -36,7 +36,6 @@ export type { KnowledgeAdapter, ExtractOptions, UsageRecord } from "./providers/
 
 // Adapters — provider implementations
 export { AnthropicAdapter } from "./providers/adapters/anthropic.js";
-export { loadQuery, warmClaudeAgentSdk, ClaudeAgentSdkAdapter, type ClaudeAgentSdkAdapterOptions } from "./providers/adapters/claude-agent-sdk.js";
 export { LlmInfraError, OutputTruncatedError } from "./providers/adapters/errors.js";
 export { createAdapter, registerAdapter, registerWarm, warmFor, type AdapterFactory, type WarmFn } from "./providers/adapters/index.js";
 

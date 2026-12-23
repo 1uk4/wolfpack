@@ -1,4 +1,3 @@
-import { legacyPickRunsOnTier } from "@wolfpack/protocol";
 import { pluginCatalog } from "@wolfpack/engine/plugins";
 import type { ThreadTier } from "@wolfpack/protocol";
 
@@ -40,7 +39,7 @@ export interface EffectiveThreadModel {
 /**
  * A stored pick is honoured when its provider is the tier's own or is registered on this wolf (`registered`); the model then runs on the picked
  * provider. Otherwise the tier's model runs and `fallback` is set. The same model id under two providers stays distinct. A pick stored before the
- * provider was part of the choice, or under a built-in engine provider id, resolves by the same rule: its provider is the tier's own or registered; the one legacy fold lives in @wolfpack/protocol.
+ * provider was part of the choice resolves by the same rule: its provider is the tier's own or registered.
  */
 export function effectiveThreadModel(input: {
   stored: { provider: string; id: string } | null | undefined;
@@ -50,8 +49,7 @@ export function effectiveThreadModel(input: {
   const { stored, tier, registered } = input;
   const base = { model: { provider: tier.provider, modelId: tier.modelId }, thinkingLevel: tier.thinking ?? null };
   if (!stored) return { ...base, fallback: false };
-  // LEGACY (removed with work-wolfpack-hvrOY4K): a catalog "anthropic" pick on a legacy subscription tier runs on the tier's provider, as before.
-  if (legacyPickRunsOnTier(stored.provider, tier.provider)) return { ...base, model: { provider: tier.provider, modelId: stored.id }, fallback: false };
+  if (stored.provider === tier.provider) return { ...base, model: { provider: tier.provider, modelId: stored.id }, fallback: false };
   if (!registered(stored.provider)) return { ...base, fallback: true };
   return { ...base, model: { provider: stored.provider, modelId: stored.id }, fallback: false };
 }

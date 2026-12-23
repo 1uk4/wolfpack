@@ -190,20 +190,6 @@ describe("test cache key and installed code outside git", () => {
     writeFileSync(target, "two");
     expect(key()).not.toBe(k);
   });
-
-  it("changes when the Mac-only pi-claude-bridge-stateless install changes, even though the lockfile did not", () => {
-    ignore();
-    const pkg = join(repo, "node_modules", "pi-claude-bridge-stateless");
-    mkdirSync(join(pkg, "dist"), { recursive: true });
-    writeFileSync(join(pkg, "package.json"), '{"name":"pi-claude-bridge","version":"0.9.3"}');
-    writeFileSync(join(pkg, "dist", "index.js"), "a");
-    const k = key();
-    writeFileSync(join(pkg, "dist", "index.js"), "b");
-    const edited = key();
-    expect(edited).not.toBe(k);
-    writeFileSync(join(pkg, "package.json"), '{"name":"pi-claude-bridge","version":"0.9.4"}');
-    expect(key()).not.toBe(edited);
-  });
 });
 
 describe("test cache store", () => {

@@ -46,14 +46,11 @@ const summarize = (blocks: SeenBlock[], stop: string | undefined) => {
  * Only valid with `maxTurns: 1`: the state below is per MESSAGE (reset on message_start), which is per query only when the SDK
  * never starts a second turn. With a larger limit a tool_use of turn 1 must not excuse a max-turns error after turn 2.
  *
- * Bridge: `pi-claude-bridge-stateless/stateless` (dist/stateless/provider.js consume()), which is what claude-stateless
- * imports. It is NOT the retired `pi-claude-bridge` (durable-core) package, which has no error_max_turns handling. Verified by max-turns-bridge.test.ts: the rewritten
- * `success` result ends a dropped-call round (tool_use only in a same-id `assistant` message) as done/stop (the call itself is lost; the log line says so).
+ * Used by provider plug-ins through `ctx.kit.rewriteTurnLimit`. The rewritten `success` result ends a dropped-call round (tool_use only in a
+ * same-id `assistant` message) as done/stop (the call itself is lost; the log line says so).
  *
- * CHECK ON BRIDGE UPGRADE: the bridge only uses the async iterator and close() (like lazySdkQuery); interrupt(),
- * setModel() and the other Query methods are not forwarded. Re-check if a bridge version calls them.
- * Also re-check that the bridge still runs the query synchronously inside stream()/streamSimple(), so the AsyncLocalStorage
- * round slot reaches this wrapper; if it stops, the dropped-call net goes inactive (logged once: "no round slot").
+ * The wrapped provider must run the query synchronously inside stream()/streamSimple(), so the AsyncLocalStorage
+ * round slot reaches this wrapper; if it does not, the dropped-call net goes inactive (logged once: "no round slot").
  */
 export const withMaxTurnsAsTurnEnd = (queryFn: (args: any) => any, log: (line: string) => void = (l) => console.warn(l)) => {
   let warnedNoSlot = false;
@@ -100,13 +97,13 @@ export const withMaxTurnsAsTurnEnd = (queryFn: (args: any) => any, log: (line: s
               sawTool = true;
           } else if (m?.type === "result" && m.subtype === "error_max_turns" && sawTool) {
             log(
-              `claude-stateless: rewrote error_max_turns to a normal turn end (sdkStopReason=${sdkStop ?? m.stop_reason ?? "unknown"}); if the round then ends with stopReason=stop and no tool call, the bridge dropped the tool_use`,
+              `max-turns: rewrote error_max_turns to a normal turn end (sdkStopReason=${sdkStop ?? m.stop_reason ?? "unknown"}); if the round then ends with stopReason=stop and no tool call, the bridge dropped the tool_use`,
             );
             const slot = roundNotes.getStore();
             if (slot) slot.rewrite = summarize(blocks, sdkStop ?? m.stop_reason);
             else if (!warnedNoSlot) {
               warnedNoSlot = true;
-              log("claude-stateless: dropped-call net inactive: no round slot");
+              log("max-turns: dropped-call net inactive: no round slot");
             }
             const { errors: _errors, ...rest } = m;
             yield { ...rest, subtype: "success", is_error: false, result: typeof m.result === "string" ? m.result : "" };

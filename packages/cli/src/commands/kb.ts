@@ -57,8 +57,6 @@ export async function kbCmd(argv: string[]): Promise<number> {
     // Usage events from manual runs are attributed to the librarian by name.
     `export WOLF_NAME=$(grep ^WOLF_NAME= ${rp.home(libId)}/.env | cut -d= -f2-)`,
     `export ANTHROPIC_API_KEY=$(grep ^ANTHROPIC_API_KEY= ${rp.home(libId)}/.env | cut -d= -f2-)`,
-    // Max transport: the Agent SDK authenticates with this token.
-    `export CLAUDE_CODE_OAUTH_TOKEN=$(grep ^CLAUDE_CODE_OAUTH_TOKEN= ${rp.home(libId)}/.env | cut -d= -f2-)`,
   ].join(" && ");
 
   const kbCli = "/opt/wolfpack-kb/cli.cjs";

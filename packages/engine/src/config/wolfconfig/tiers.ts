@@ -16,8 +16,8 @@ export interface ResolvedWolfModel {
   fellBack: boolean;
   modelId: string;
   thinking?: ThinkingLevel;
-  transport: "api" | "subscription";
-  /** pi provider id of the tier (e.g. "anthropic", "claude-stateless"). */
+  transport: "api" | "plugin";
+  /** pi provider id of the tier (e.g. "anthropic", "openrouter"). */
   provider: string;
   piModel: string;
   /** True when wolf.yaml `tiers:` overrode the models file's model. */
@@ -26,8 +26,7 @@ export interface ResolvedWolfModel {
 
 /**
  * Resolve a tier for a wolf: models file (path or parsed table) + the wolf's
- * `tiers:` overrides. Both transports resolve (subscription → the claude-stateless
- * provider); a tier missing from the table falls back to `main`.
+ * `tiers:` overrides. A tier missing from the table falls back to `main`.
  */
 export function resolveWolfModel(config: Pick<WolfConfig, "capability">, tier: string, modelsFile: string | ModelTable): ResolvedWolfModel {
   if (!isTier(tier)) {
@@ -35,8 +34,9 @@ export function resolveWolfModel(config: Pick<WolfConfig, "capability">, tier: s
   }
   const table = typeof modelsFile === "string" ? readModelTable(modelsFile) : modelsFile;
 
-  if (table.transport !== undefined && table.transport !== "api" && table.transport !== "subscription") {
-    throw new TierResolutionError(`Models file has unknown transport "${String(table.transport)}" — expected api|subscription`);
+  // A table written before the rename says "subscription": read as "plugin".
+  if (table.transport !== undefined && table.transport !== "api" && table.transport !== "plugin" && (table.transport as string) !== "subscription") {
+    throw new TierResolutionError(`Models file has unknown transport "${String(table.transport)}" — expected api|plugin`);
   }
 
   let used: Tier = tier;
@@ -96,8 +96,8 @@ export function applyWolfTierOverrides(table: ModelTable, config: Pick<WolfConfi
   return { ...table, tiers };
 }
 
-/** pi providers that serve Anthropic models (API key, or the Claude subscription): the only ones memory.model may name a model of. */
-const ANTHROPIC_PI = new Set(["anthropic", "claude-stateless"]);
+/** pi providers that serve Anthropic models: the only ones memory.model may name a model of. */
+const ANTHROPIC_PI = new Set(["anthropic"]);
 
 /**
  * The table the wolf's MEMORY engine steps read: wolf.yaml `memory.model` replaces the model of the SMART tier only (the memory's main

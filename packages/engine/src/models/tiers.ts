@@ -84,7 +84,8 @@ export function effortFor(level: Exclude<ThinkingLevel, "off">): "low" | "medium
   return level === "minimal" ? "low" : level;
 }
 
-export const TRANSPORTS = ["subscription", "api"] as const;
+/** "plugin" = the wolf runs on a provider plug-in with its own credentials; a stored "subscription" reads as "plugin". */
+export const TRANSPORTS = ["plugin", "api"] as const;
 export type Transport = (typeof TRANSPORTS)[number];
 
 export type WolfLocation = "local" | "vps";
@@ -124,29 +125,26 @@ export const STARTER_PACK_MODELS = {
   main: { model: "claude-opus-5-5" },
   smart: { model: "claude-sonnet-5-5" },
   fast: { model: "claude-haiku-5-5" },
-  transport: { local: "subscription", vps: "api" },
+  transport: { local: "api", vps: "api" },
 } as const satisfies PackModels;
 
 /** Engine provider and pi provider per transport. The model ID is identical. */
 const TRANSPORT_PROVIDERS: Record<Transport, { engine: string; pi: string }> = {
-  subscription: { engine: "claude-agent-sdk", pi: "claude-stateless" },
+  plugin: { engine: "anthropic", pi: "anthropic" },
   api: { engine: "anthropic", pi: "anthropic" },
 };
 
-/** Engine provider for a pi provider id; ids not listed here are used as-is. */
-const ENGINE_PROVIDER_FOR_PI: Record<string, string> = { "claude-stateless": "claude-agent-sdk" };
-
 /**
  * Engine providers that have an adapter (adapters/index.ts). Engine steps (memory, consolidation, KB sweep,
- * librarian) read `tiers.smart` / `tiers.fast`, so those tiers stay on anthropic or the Agent SDK providers; only
+ * librarian) read `tiers.smart` / `tiers.fast`, so those tiers stay on anthropic or a plug-in's engine provider; only
  * `main` (the pi-durable conversation path) may name any other pi provider.
  */
-const ENGINE_ADAPTER_PROVIDERS: readonly string[] = ["anthropic", "claude-agent-sdk"];
+const ENGINE_ADAPTER_PROVIDERS: readonly string[] = ["anthropic"];
 const ENGINE_STEP_TIERS: readonly Tier[] = [...new Set(Object.values(STEP_TIERS))];
 
 export interface TierSetting {
   model?: string;
-  /** pi provider id for this tier (e.g. "claude-stateless", "anthropic", "openrouter"). Wins over the transport default. */
+  /** pi provider id for this tier (e.g. "anthropic", "openrouter"). Wins over the transport default. */
   provider?: string;
   thinking?: string;
 }
@@ -173,7 +171,7 @@ export interface ResolvedTier {
   thinking?: ThinkingLevel;
   thinkingSource?: ModelSource;
   /**
-   * ENGINE provider (`createEngine({ provider })`: "anthropic" | "claude-agent-sdk"). Not the pi provider: that is
+   * ENGINE provider (`createEngine({ provider })`: "anthropic" or a plug-in's engine provider). Not the pi provider: that is
    * `piProvider`. In config INPUT (`models.<tier>.provider`) the field names the pi provider instead.
    */
   provider: string;
@@ -229,6 +227,9 @@ export function isThinkingLevel(value: unknown): value is ThinkingLevel {
   return typeof value === "string" && (THINKING_LEVELS as readonly string[]).includes(value);
 }
 
+/** A stored "subscription" (written before the rename) reads as "plugin". */
+const legacyTransport = (v: string | undefined): string | undefined => (v === "subscription" ? "plugin" : v);
+
 function isTransport(value: unknown): value is Transport {
   return typeof value === "string" && (TRANSPORTS as readonly string[]).includes(value);
 }
@@ -240,19 +241,20 @@ export function resolveModelTable(input: ResolveInput): ModelTable {
 
   // Transport: wolf.yaml > pack default for the wolf's location > the built-in default (a missing pack block or key is not an error).
   // Cosmetic when every tier sets a provider: the tier's provider wins over the transport's.
-  const rawTransport = pack?.transport?.[location];
+  const rawTransport = legacyTransport(pack?.transport?.[location]);
   if (rawTransport !== undefined && !isTransport(rawTransport)) {
     throw new ModelConfigError(`Pack models.transport.${location} must be one of ${TRANSPORTS.join("|")} (got ${JSON.stringify(rawTransport)})`);
   }
   const packTransport: Transport = rawTransport ?? DEFAULT_TRANSPORT[location];
   let transport: Transport = packTransport;
   let transportSource: ModelSource = "pack";
-  if (wolf?.transport !== undefined) {
-    if (isTransport(wolf.transport)) {
-      transport = wolf.transport;
+  const wolfTransport = legacyTransport(wolf?.transport);
+  if (wolfTransport !== undefined) {
+    if (isTransport(wolfTransport)) {
+      transport = wolfTransport;
       transportSource = "wolf";
     } else {
-      warnings.push(`wolf.yaml transport "${wolf.transport}" is not ${TRANSPORTS.join("|")}; using the pack default (${packTransport})`);
+      warnings.push(`wolf.yaml transport "${wolfTransport}" is not ${TRANSPORTS.join("|")}; using the pack default (${packTransport})`);
     }
   }
   const providers = TRANSPORT_PROVIDERS[transport];
@@ -275,7 +277,7 @@ export function resolveModelTable(input: ResolveInput): ModelTable {
     // Provider: wolf tier > pack tier > the transport's default (legacy configs).
     const configured = nonEmpty(wolfTier?.provider) ?? nonEmpty(packTier?.provider);
     const piProvider = configured ? configured : providers.pi;
-    const engineProvider = ENGINE_PROVIDER_FOR_PI[piProvider] ?? piProvider;
+    const engineProvider = piProvider;
     if (ENGINE_STEP_TIERS.includes(tier) && !ENGINE_ADAPTER_PROVIDERS.includes(engineProvider) && !hasAdapter(engineProvider)) {
       throw new ModelConfigError(
         `models.${tier}.provider "${piProvider}" has no engine adapter; engine steps (memory, consolidation, KB sweep) need ${ENGINE_ADAPTER_PROVIDERS.join("|")} or the plug-in that provides it enabled (wolf.yaml plugins:) for the ${tier} tier (only main can use other providers)`,
@@ -284,7 +286,7 @@ export function resolveModelTable(input: ResolveInput): ModelTable {
     const resolved: ResolvedTier = {
       model,
       modelSource,
-      provider: ENGINE_PROVIDER_FOR_PI[piProvider] ?? piProvider,
+      provider: piProvider,
       piModel: `${piProvider}/${model}`,
       piProvider,
     };

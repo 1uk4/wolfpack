@@ -91,8 +91,8 @@ describe("loadPlugins", () => {
     await expect(loadPlugins({ enabled: ["fixture-eclash"], dir, env: {} })).rejects.toThrow(
       'Plug-in fixture-eclash: engine adapter "anthropic" is already registered; rename the engine provider.',
     );
-    plugin("fixture-lclash", { apiVersion: 1, providers: ["claude-stateless"] }, echo());
-    await expect(loadPlugins({ enabled: ["fixture-lclash"], dir, env: {} })).rejects.toThrow(/claude-stateless.*already registered/);
+    plugin("fixture-lclash", { apiVersion: 1, providers: ["anthropic"] }, echo());
+    await expect(loadPlugins({ enabled: ["fixture-lclash"], dir, env: {} })).rejects.toThrow(/anthropic.*already registered/);
   });
 
   it("rejects a manifest whose lists are not arrays of strings", async () => {
@@ -123,14 +123,9 @@ describe("loadPlugins", () => {
     expect((PROVIDER_FACTORIES["fixture-opt2"]!({ cwd: "/w", env: {} }) as any).provider.seenEnv).toEqual({});
   });
 
-  it("refuses a provider id reserved for the legacy fold, even when no built-in registers it", async () => {
-    plugin("fixture-legacy", { apiVersion: 1, providers: ["claude-bridge"] }, echo());
-    await expect(loadPlugins({ enabled: ["fixture-legacy"], dir, env: {} })).rejects.toThrow(/claude-bridge.*reserved legacy/);
-  });
-
   it("rejects a provider id that clashes with a built-in", async () => {
-    plugin("fixture-clash", { apiVersion: 1, providers: ["claude-stateless"] }, echo());
-    await expect(loadPlugins({ enabled: ["fixture-clash"], dir, env: {} })).rejects.toThrow(/claude-stateless.*already registered/);
+    plugin("fixture-clash", { apiVersion: 1, providers: ["anthropic"] }, echo());
+    await expect(loadPlugins({ enabled: ["fixture-clash"], dir, env: {} })).rejects.toThrow(/anthropic.*already registered/);
   });
 
   it("keeps a plug-in's manifest label (default: its id) and catalog, and refuses a catalog for a provider it does not register", async () => {

@@ -55,25 +55,6 @@ describe("workspace siblings stay npm-readable", () => {
   });
 });
 
-describe("allowBuilds covers the git dependency by the commit package.json pins", () => {
-  it("the bridge's allowBuilds key carries the same sha as the dependency, so a bump cannot silently drop build permission", () => {
-    const pins = new Set<string>();
-    for (const m of manifests()) {
-      for (const field of DEP_FIELDS) {
-        for (const range of Object.values((m.json[field] ?? {}) as Record<string, string>)) {
-          const sha = /pi-claude-bridge[^#]*#([0-9a-f]{40})$/.exec(range)?.[1];
-          if (sha) pins.add(sha);
-        }
-      }
-    }
-    expect([...pins]).toHaveLength(1);
-    const keys = Object.keys(workspace.allowBuilds).filter((k) => k.startsWith("pi-claude-bridge@"));
-    expect(keys).toHaveLength(1);
-    expect(keys[0]!.endsWith(`/${[...pins][0]}`)).toBe(true);
-    expect(workspace.allowBuilds[keys[0]!]).toBe(true);
-  });
-});
-
 describe("turbo never caches tests", () => {
   it("every task named test or test:* has cache: false", () => {
     const turbo = JSON.parse(readFileSync(new URL("turbo.json", root), "utf8")) as { tasks: Record<string, { cache?: boolean }> };

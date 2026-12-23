@@ -6,7 +6,7 @@ import type { KbRoots } from "@wolfpack/kb-store/shared";
 import type { Namer, RebuildEntry } from "./rebuild.js";
 import { readSections, writeSections, sectionsFile, readSectionIndex } from "@wolfpack/kb-store/store";
 import { readLedger } from "@wolfpack/kb-store/store";
-import { restoreRebuild } from "./rebuild.js";
+import { restoreRebuild, listRebuildBackups } from "./rebuild.js";
 import { previewToFile, applyPlanFile, loadPlanFile, type PlanFlags } from "./rebuild-plan-file.js";
 import { rng } from "../tree/tree-rules.js";
 
@@ -69,6 +69,15 @@ describe("rebuild plan file: preview writes it, apply commits exactly it", () =>
     expect(sectionsBytes()).not.toBe(before);
     expect(readLedger(roots).filter((e) => e.t === "sections_replaced")).toHaveLength(1);
     expect(readdirSync(join(base, "backups"))).toContain(r.stamp);
+  });
+
+  it("names the backup copy and the returned restore point with one stamp even when the clock crosses a second", async () => {
+    const { file: planFile } = await preview();
+    const ticks = [new Date("2026-12-23T00:27:32.999Z"), new Date("2026-12-23T00:27:33.001Z")];
+    const r = applyPlanFile(roots, planFile, { ...applyOpts(), now: () => ticks.shift() ?? ticks[0] ?? new Date("2026-12-23T00:27:33.001Z") });
+    expect(r.stamp).toBe("2026-12-23T00-27-32Z");
+    expect(readdirSync(join(base, "backups"))).toEqual(["2026-12-23T00-27-32Z"]);
+    expect(listRebuildBackups(roots)).toContain("2026-12-23T00-27-32Z");
   });
 
   it("refuses when an entry was added since the plan, writing nothing", async () => {

@@ -3,11 +3,11 @@ import { execFile } from "node:child_process";
 import { existsSync, accessSync, constants, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { localPackPorts, portFree, readEnvKey } from "../core/local-pack.js";
+import { findRepoRoot, localPackPorts, portFree, readEnvKey } from "../core/local-pack.js";
 
-export const MIN_NODE = [22, 18] as const;
+const MIN_NODE = [22, 18] as const;
 
-export type CheckStatus = "pass" | "fail" | "warn";
+type CheckStatus = "pass" | "fail" | "warn";
 export interface CheckResult { id: string; status: CheckStatus; message: string; fix?: string }
 
 export interface DoctorDeps {
@@ -32,6 +32,8 @@ export interface DoctorDeps {
   reach: (url: string) => Promise<boolean>;
   /** The ports `wolfpack up` binds (same env overrides). */
   ports: { console: number; wolfd: number };
+  /** Set when WOLFPACK_UP_*_PORT is not a valid port (`up` would refuse it). */
+  portsError?: string;
 }
 
 const ok = (id: string, message: string): CheckResult => ({ id, status: "pass", message });
@@ -82,7 +84,8 @@ export async function runDoctor(d: DoctorDeps): Promise<CheckResult[]> {
 
   out.push(d.homeWritable(d.home) ? ok("home", `${d.home} is writable`) : bad("home", `${d.home} is not writable`, `fix permissions, or set WOLFPACK_HOME to a writable directory`));
 
-  for (const [name, port] of Object.entries(d.ports)) {
+  if (d.portsError) out.push(bad("ports", d.portsError, "unset WOLFPACK_UP_WOLFD_PORT / WOLFPACK_UP_CONSOLE_PORT, or set a port from 1 to 65535"));
+  else for (const [name, port] of Object.entries(d.ports)) {
     out.push(await d.portFree(port) ? ok(`port-${name}`, `port ${port} free (${name})`)
       : bad(`port-${name}`, `port ${port} is in use (${name})`, `stop what uses it: lsof -nP -iTCP:${port} -sTCP:LISTEN`));
   }
@@ -110,9 +113,11 @@ async function realDeps(): Promise<DoctorDeps> {
   const c = await import("@wolfpack/client/node");
   const env = process.env;
   const home = c.packStateDir(env);
+  let ports: Pick<DoctorDeps, "ports" | "portsError">;
+  try { ports = { ports: localPackPorts(env) }; } catch (e) { ports = { ports: { console: 0, wolfd: 0 }, portsError: (e as Error).message }; }
   return {
     platform: process.platform, nodeVersion: process.versions.node, env, home, userHome: env.HOME ?? "",
-    repoRoot: join(dirname(fileURLToPath(import.meta.url)), "../../../.."),
+    repoRoot: findRepoRoot(dirname(fileURLToPath(import.meta.url))),
     run: (cmd, args) => new Promise((res) => execFile(cmd, args, { timeout: 5000 }, (e, so) => {
       if (e && (e as NodeJS.ErrnoException).code === "ENOENT") return res(null);
       res({ code: e ? 1 : 0, out: String(so).split("\n")[0]!.trim() });
@@ -122,6 +127,6 @@ async function realDeps(): Promise<DoctorDeps> {
     homeWritable: (dir) => { try { mkdirSync(dir, { recursive: true }); accessSync(dir, constants.W_OK); return true; } catch { return false; } },
     portFree,
     reach: async (url) => { try { await fetch(url, { method: "HEAD", signal: AbortSignal.timeout(3000) }); return true; } catch { return false; } },
-    ports: localPackPorts(env),
+    ...ports,
   };
 }

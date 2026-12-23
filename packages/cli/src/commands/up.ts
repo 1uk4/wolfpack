@@ -7,15 +7,14 @@ import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { resolveModelTable, STARTER_PACK_MODELS } from "@wolfpack/engine";
 import { CliError } from "../cli/errors.js";
 import type { Flags } from "../cli/table.js";
-import { prompt } from "../core/prompts.js";
+import { promptSecret } from "../core/prompts.js";
 
-import { DEFAULT_CONSOLE_PORT, DEFAULT_WOLFD_PORT, portFree, readEnvKey } from "../core/local-pack.js";
+import { DEFAULT_CONSOLE_PORT, DEFAULT_WOLFD_PORT, findRepoRoot, parsePort, portFree, readEnvKey } from "../core/local-pack.js";
 
-export const DEFAULT_WOLF = "scout";
+const DEFAULT_WOLF = "scout";
 
 export interface UpOptions {
   home: string;
@@ -25,12 +24,6 @@ export interface UpOptions {
   subscription: boolean;
 }
 
-const portOf = (name: string, v: unknown, dflt: number): number => {
-  const n = v === undefined || v === "" ? dflt : Number(v);
-  if (!Number.isInteger(n) || n < 1 || n > 65535) throw new CliError("usage", `${name}: "${String(v)}" is not a port (1-65535)`);
-  return n;
-};
-
 /** Flags beat env beat defaults. The pack home is $WOLFPACK_HOME or ~/.wolfpack. */
 export function resolveUpOptions(flags: Flags, env: NodeJS.ProcessEnv, homedir = os.homedir()): UpOptions {
   const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
@@ -39,8 +32,8 @@ export function resolveUpOptions(flags: Flags, env: NodeJS.ProcessEnv, homedir =
   const opts: UpOptions = {
     home: env.WOLFPACK_HOME || path.join(homedir, ".wolfpack"),
     wolf,
-    wolfdPort: portOf("--wolfd-port", flags["wolfd-port"] ?? env.WOLFPACK_UP_WOLFD_PORT, DEFAULT_WOLFD_PORT),
-    consolePort: portOf("--console-port", flags["console-port"] ?? env.WOLFPACK_UP_CONSOLE_PORT, DEFAULT_CONSOLE_PORT),
+    wolfdPort: parsePort("--wolfd-port", flags["wolfd-port"] ?? env.WOLFPACK_UP_WOLFD_PORT, DEFAULT_WOLFD_PORT),
+    consolePort: parsePort("--console-port", flags["console-port"] ?? env.WOLFPACK_UP_CONSOLE_PORT, DEFAULT_CONSOLE_PORT),
     subscription: flags.subscription === true,
   };
   if (opts.wolfdPort === opts.consolePort) throw new CliError("usage", "the wolfd and console ports must differ");
@@ -84,10 +77,20 @@ export function scaffoldWolf(o: Pick<UpOptions, "home" | "wolf" | "subscription"
     const f = path.join(dir, rel);
     if (!fs.existsSync(f)) fs.writeFileSync(f, text);
   };
-  keep("wolf.yaml", `name: ${o.wolf}\nidentity: ${path.join(dir, "agent/AGENTS.md")}\ncwd: ${path.join(dir, "workspace")}\nextensions: []\nworkspaces: []\n`);
+  const q = JSON.stringify;
+  keep("wolf.yaml", `name: ${q(o.wolf)}\nidentity: ${q(path.join(dir, "agent/AGENTS.md"))}\ncwd: ${q(path.join(dir, "workspace"))}\nextensions: []\nworkspaces: []\n`);
   keep("agent/AGENTS.md", `# ${o.wolf}\n\nYou are ${o.wolf}, a helpful assistant running in a local Wolfpack. Be brief and clear.\n`);
   fs.writeFileSync(path.join(dir, "models.json"), defaultModels(o.subscription));
   return { dir, created };
+}
+
+const HUB_ENV = ["WORK_ENDPOINT", "WORK_TOKEN", "WOLFPACK_HUB_URL", "WOLFPACK_HUB_TOKEN", "WOLFPACK_TOKEN_FILE", "CREDENTIALS_DIRECTORY"];
+
+/** The env for wolfd and the console: a pack of one has no hub, so inherited hub settings are dropped (else wolfd looks up workspace instructions there and logs a 404). */
+export function localChildEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const out = { ...env };
+  for (const k of HUB_ENV) delete out[k];
+  return out;
 }
 
 async function waitHttp(url: string, ms: number, dead: () => boolean): Promise<boolean> {
@@ -103,7 +106,7 @@ async function waitHttp(url: string, ms: number, dead: () => boolean): Promise<b
   return false;
 }
 
-const repoRoot = () => path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
+const repoRoot = () => findRepoRoot(path.dirname(new URL(import.meta.url).pathname));
 
 function pipe(name: string, c: ChildProcess): void {
   for (const [stream, out] of [[c.stdout, process.stdout], [c.stderr, process.stderr]] as const) {
@@ -129,7 +132,7 @@ export async function upCmd(flags: Flags, env: NodeJS.ProcessEnv = process.env):
   let key = env.ANTHROPIC_API_KEY || readEnvKey(fileText, "ANTHROPIC_API_KEY");
   if (!key && !o.subscription) {
     if (!process.stdin.isTTY) throw new CliError("usage", `no ANTHROPIC_API_KEY: export it, put it in ${envFile}, or pass --subscription to use your Claude login`);
-    key = await prompt("Anthropic API key (from console.anthropic.com, saved to " + envFile + ")");
+    key = await promptSecret("Anthropic API key (from console.anthropic.com, saved to " + envFile + ")");
     if (!key) throw new CliError("usage", "no API key given");
     writeEnvKey(envFile, "ANTHROPIC_API_KEY", key);
   }
@@ -139,7 +142,7 @@ export async function upCmd(flags: Flags, env: NodeJS.ProcessEnv = process.env):
   const { dir, created } = scaffoldWolf(o);
   console.log(`${created ? "created" : "using"} wolf "${o.wolf}" in ${dir}`);
 
-  const base = { ...env, ...(key && !o.subscription ? { ANTHROPIC_API_KEY: key } : {}), WOLFPACK_HOME: o.home };
+  const base = { ...localChildEnv(env), ...(key && !o.subscription ? { ANTHROPIC_API_KEY: key } : {}), WOLFPACK_HOME: o.home };
   const api = `http://127.0.0.1:${o.wolfdPort}`;
   const kids: ChildProcess[] = [];
   let stopping = false;
@@ -148,6 +151,7 @@ export async function upCmd(flags: Flags, env: NodeJS.ProcessEnv = process.env):
     const c = spawn(process.execPath, args, { cwd, detached: true, stdio: ["ignore", "pipe", "pipe"], env: { ...base, ...extra } });
     pipe(name, c);
     kids.push(c);
+    c.on("error", (e) => { console.error(`${name} failed to start: ${e.message}`); if (!stopping) { exitCode = 1; stop(); } });
     c.on("exit", (code) => {
       if (!stopping) { console.error(`${name} exited (${code}); stopping`); exitCode = 1; stop(); }
     });
@@ -168,8 +172,10 @@ export async function upCmd(flags: Flags, env: NodeJS.ProcessEnv = process.env):
   for (const sg of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(sg, stop);
 
   start("wolfd", [wolfdBin, "--config", path.join(dir, "wolf.yaml"), "--port", String(o.wolfdPort)], { WOLFPACK_MODELS_FILE: path.join(dir, "models.json") }, dir);
-  if (!(await waitHttp(`${api}/v1`, 60_000, () => stopping))) { stop(); await finished; throw new CliError("not_ready", `wolfd did not answer on ${api} (see the [wolfd] log above)`); }
-  start("console", [nextBin, "dev", "static-shell", "--port", String(o.consolePort)], { WOLFPACK_API_URL: api }, path.join(root, "apps/console"));
+  if (!(await waitHttp(`${api}/v1/wolves`, 60_000, () => stopping))) { stop(); await finished; throw new CliError("not_ready", `wolfd did not answer on ${api} (see the [wolfd] log above)`); }
+  // The shell serves the console UI and sends /v1 to wolfd; plain `next dev` would not proxy the API.
+  const shell = path.join(root, "packages/devtools/src/preview/runtime-preview-shell.mjs");
+  start("console", [shell, "dev", String(o.consolePort), path.join(root, "apps/console"), nextBin], { WOLFPACK_API_URL: api }, path.join(root, "apps/console"));
   if (!(await waitHttp(`http://127.0.0.1:${o.consolePort}/`, 120_000, () => stopping))) { stop(); await finished; throw new CliError("not_ready", "the console did not start (see the [console] log above)"); }
   console.log(`\nWolfpack is up. Open http://127.0.0.1:${o.consolePort} and talk to ${o.wolf}. Ctrl-C stops it.`);
   await finished;

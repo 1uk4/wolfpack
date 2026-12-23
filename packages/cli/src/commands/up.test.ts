@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { defaultModels, mergeEnvLine, resolveUpOptions, scaffoldWolf, writeEnvKey } from "./up.js";
+import { defaultModels, localChildEnv, mergeEnvLine, resolveUpOptions, scaffoldWolf, writeEnvKey } from "./up.js";
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "up-"));
 
@@ -25,6 +25,11 @@ describe("wolfpack up", () => {
     expect(b.created).toBe(false);
     expect(fs.readFileSync(path.join(a.dir, "agent/AGENTS.md"), "utf8")).toBe("mine");
     expect(fs.readFileSync(path.join(a.dir, "wolf.yaml"), "utf8")).toContain("name: scout\n");
+  });
+
+  it("drops inherited hub settings so a local wolfd does no hub lookups", () => {
+    const out = localChildEnv({ WORK_ENDPOINT: "http://h", WORK_TOKEN: "t", WOLFPACK_HUB_URL: "u", ANTHROPIC_API_KEY: "k", PATH: "/bin" });
+    expect(out).toEqual({ ANTHROPIC_API_KEY: "k", PATH: "/bin" });
   });
 
   it("generates an api table by default and a subscription table on request", () => {
